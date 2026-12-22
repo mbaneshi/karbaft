@@ -615,15 +615,15 @@ The words (Persian, then English): `viewLabel` «نمای پاسخ» / `The answ
 
 **Files:** Modify `web/dashboard/src/lib/components/patterns/Conversation.svelte`, `Conversation.catalog.ts`, `Conversation.test.ts`, `src/routes/agent/+page.svelte`, `src/routes/agent/agent.test.ts`.
 
-- [ ] **Step 1: Write the failing tests.**
+- [x] **Step 1: Write the failing tests.**
   - `Conversation.test.ts: with views on, a turn asks for a view and draws it under the answer`: `chat` resolves with a `view`; it was called with `('…', null, null, { views: true })`; under the assistant's bubble there is a region `AGENT.viewLabel` (mock `$lib/view/apiReads` so nothing is fetched).
   - `without views a turn asks for none and draws none`: the existing first test keeps its three-argument expectation unedited; a reply that carries a `view` draws no region.
   - `a restored conversation draws its newest view and offers the older ones`: three assistant messages with views: one drawn view, two buttons `AGENT.viewShow`.
   - `agent.test.ts: the assistant screen asks for views`: the page calls `chat` with `{ views: true }`. The existing expectation `toHaveBeenCalledWith('سلام', null, null)` in `sends on Enter, not on Shift+Enter` becomes `('سلام', null, null, { views: true })`: the one existing dashboard assertion this part changes; say so in the commit.
-- [ ] **Step 2: Run and see them fail.** `pnpm -C web/dashboard test -- Conversation agent`.
-- [ ] **Step 3: Implement.** `Conversation.svelte`: the prop `views = false`; `send` calls `views ? chat(t, conversationId, context, { views: true }) : chat(t, conversationId, context)` and keeps `r.view` on the assistant message; `visible` keeps a message that has a view; in the list, `{#if views && m.view}<AnswerView root={m.view} open={i === newest || opened.has(i)} />{/if}` under the bubble, where `newest` is the index of the last visible message with a view and a press adds the index to `opened`; an `li` that holds a view gets the class `wide` (`max-inline-size: 100%`); no other rule and no markup of a message without a view changes. `+page.svelte`: `<Conversation views ... />`. `Conversation.catalog.ts`: one more line in `props` (`views`) and the two commands' `input` and `output` in words; `summary`, `fixtures` and `version` do not change (W19).
-- [ ] **Step 4: Run** `pnpm -C web/dashboard check && pnpm -C web/dashboard test && pnpm -C web/dashboard lint:styles`. Expected: pass.
-- [ ] **Step 5: Commit.** `feat(dashboard): the assistant screen asks for views and the conversation draws a reply's view under it (#670)`.
+- [x] **Step 2: Run and see them fail.** `pnpm -C web/dashboard test -- Conversation agent`.
+- [x] **Step 3: Implement.** `Conversation.svelte`: the prop `views = false`; `send` calls `views ? chat(t, conversationId, context, { views: true }) : chat(t, conversationId, context)` and keeps `r.view` on the assistant message; `visible` keeps a message that has a view; in the list, `{#if views && m.view}<AnswerView root={m.view} open={i === newest || opened.has(i)} />{/if}` under the bubble, where `newest` is the index of the last visible message with a view and a press adds the index to `opened`; an `li` that holds a view gets the class `wide` (`max-inline-size: 100%`); no other rule and no markup of a message without a view changes. `+page.svelte`: `<Conversation views ... />`. `Conversation.catalog.ts`: one more line in `props` (`views`) and the two commands' `input` and `output` in words; `summary`, `fixtures` and `version` do not change (W19).
+- [x] **Step 4: Run** `pnpm -C web/dashboard check && pnpm -C web/dashboard test && pnpm -C web/dashboard lint:styles`. Expected: pass.
+- [x] **Step 5: Commit.** `feat(dashboard): the assistant screen asks for views and the conversation draws a reply's view under it (#670)`.
 
 ### Task 11: The proof in the browser
 

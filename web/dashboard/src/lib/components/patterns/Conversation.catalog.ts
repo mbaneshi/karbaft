@@ -38,6 +38,7 @@ export const entry: CatalogEntry = {
 		{ name: 'examples', type: 'readonly string[]', doc: 'Requests offered while empty. Default: the assistant screen examples.' },
 		{ name: 'initial / error', type: 'ChatMessage[] / string', doc: 'Starting messages and error (fixtures).' },
 		{ name: 'variant', type: "'screen' | 'panel'", doc: 'screen grows with the page; panel scrolls inside 32rem.' },
+		{ name: 'views', type: 'boolean', doc: 'Default false. True: each turn says it can draw a view, and a reply that carries one gets it under its text (pattern `answer-view`): the newest drawn, each older one behind a button.' },
 		{ name: 'busy / count', type: 'boolean / number (bindable)', doc: 'A turn is running; how many messages are visible.' },
 		{ name: 'onproposal', type: '(changesetId: string) => void | Promise<void>', doc: 'Called when a turn proposes a change.' },
 		{ name: 'startOver()', type: 'method', doc: 'Forgets the conversation and its stored id.' }
@@ -59,13 +60,13 @@ export const entry: CatalogEntry = {
 	],
 	data: {
 		shape: 'records',
-		fields: 'messages: { role: user | assistant, content }[] (tool messages never reach it; the server hides its context line)',
+		fields: 'messages: { role: user | assistant, content, view? }[] (tool messages never reach it; the server hides its context line; `view` is the root node of a reply\'s view tree)',
 		source: 'agent.ChatReply, GET /v1/agent/conversations/{id}'
 	},
 	operations: {
 		commands: [
-			{ name: 'POST /v1/agent/chat', input: "{ text, conversation_id?, context?: { type: 'page', id } }", output: '{ conversation_id, reply, changeset_id }' },
-			{ name: 'GET /v1/agent/conversations/{id}', input: '-', output: '{ messages: { role, content }[] }' }
+			{ name: 'POST /v1/agent/chat', input: "{ text, conversation_id?, context?: { type: 'page', id }, views?: true }", output: '{ conversation_id, reply, changeset_id, view }' },
+			{ name: 'GET /v1/agent/conversations/{id}', input: '-', output: '{ messages: { role, content, view? }[] }' }
 		],
 		errors
 	},

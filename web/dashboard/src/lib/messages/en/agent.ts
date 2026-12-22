@@ -51,3 +51,5 @@ export const AGENT_EXAMPLES = [
 ];
 
 export const useExampleLabel = (t: string) => `Write this request: ${t}`;
+
+export const viewNth = (n: number) => `The answer's view ${n}`;
