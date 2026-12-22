@@ -1,0 +1,52 @@
+{
+  "seed": [
+    {
+      "type": "lead",
+      "key": "demo-lead-1",
+      "data": {
+        "name": "کامران نمونه",
+        "phone": "09700000181",
+        "message": "برای بیست نفر در شب جمعه جا دارید؟ (پیام نمونه)",
+        "consent": true,
+        "page": "contact",
+        "status": "new"
+      }
+    },
+    {
+      "type": "lead",
+      "key": "demo-lead-2",
+      "data": {
+        "name": "شرکت نمونهٔ پارس",
+        "phone": "09700000182",
+        "message": "برای ناهار روزانهٔ پانزده کارمند قرارداد می‌بندید؟ (پیام نمونه)",
+        "consent": true,
+        "page": "home",
+        "status": "contacted"
+      }
+    },
+    {
+      "type": "shop_request",
+      "key": "demo-request-1",
+      "data": {
+        "name": "آرش نمونه",
+        "phone": "09700000183",
+        "message": "چهار پرس، بیرون‌بر، ساعت یک. (پیام نمونه)",
+        "product": "@koobideh",
+        "page": "products",
+        "status": "new"
+      }
+    },
+    {
+      "type": "shop_request",
+      "key": "demo-request-2",
+      "data": {
+        "name": "شیما نمونه",
+        "phone": "09700000184",
+        "message": "دو پرس با برنج کمتر. (پیام نمونه)",
+        "product": "@ghormeh",
+        "page": "products",
+        "status": "done"
+      }
+    }
+  ]
+}

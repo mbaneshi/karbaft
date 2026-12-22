@@ -48,6 +48,7 @@ const UNSTABLE: &[(&str, &str)] = &[
     ("law-office", "nobat"),
     ("restaurant", "rezerv"),
     ("salon", "nobat"),
+    ("showcase", "nobat"),
 ];
 
 async fn demo_site() -> (Router, tempfile::TempDir, karb_server::app::AppState) {
@@ -80,8 +81,9 @@ fn live_pack_dirs() -> Vec<PathBuf> {
 /// pack, its leads-only variant and the full engineering pack): no longer
 /// their frozen copy arranged
 /// differently, so the comparisons with version 1 leave them out. They are
-/// still applied, rendered and hashed with the rest (`packs_v2.txt`).
-const REWRITTEN: &[&str] = &["dental", "dental-leads", "engineering"];
+/// still applied, rendered and hashed with the rest (`packs_v2.txt`). The
+/// showcase pack was added later and has no frozen copy at all.
+const REWRITTEN: &[&str] = &["dental", "dental-leads", "engineering", "showcase"];
 
 fn rewritten(dir: &Path) -> bool {
     REWRITTEN.contains(&dir.file_name().unwrap().to_string_lossy().as_ref())

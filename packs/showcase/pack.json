@@ -1,0 +1,1781 @@
+{
+  "id": "showcase",
+  "version": 1,
+  "layout": true,
+  "modules": [
+    "leads",
+    "appointments",
+    "shop",
+    "licenses",
+    "journeys",
+    "seo",
+    "redirects",
+    "aliases",
+    "faq",
+    "crm",
+    "knowledge"
+  ],
+  "theme": {
+    "preset": "custom",
+    "primary": "#1F5F8B",
+    "accent": "#D9822B",
+    "look": "minimal",
+    "type_pair": "vazirmatn",
+    "roundness": "soft",
+    "density": "comfortable",
+    "motion": "subtle",
+    "derivation_version": 1
+  },
+  "brain": {
+    "name": "{{business_name|سایت نمونهٔ کاربافت}}",
+    "industry": "سایت نمونه با همهٔ بخش‌ها",
+    "services": [
+      {
+        "name": "فروشگاه",
+        "price": null,
+        "note": "کالاهای نمونه با درخواست خرید."
+      },
+      {
+        "name": "نوبت‌دهی",
+        "price": null,
+        "note": "مشاوره و بازدید، صبح‌ها."
+      },
+      {
+        "name": "فهرست مجوزها",
+        "price": null,
+        "note": "ده مجوز ساختگی با نقشهٔ راه."
+      }
+    ],
+    "area": "{{city}}",
+    "hours": "شنبه تا چهارشنبه ۹ تا ۱۳ (نمونه)",
+    "tone": "ساده و روشن",
+    "audience": "کسانی که می‌خواهند بخش‌های کاربافت را ببینند",
+    "faqs": []
+  },
+  "site": {
+    "name": "{{business_name|سایت نمونهٔ کاربافت}}",
+    "tagline": "همهٔ بخش‌ها در یک سایت، با دادهٔ نمونه",
+    "primary_color": "#1F5F8B",
+    "show_tagline": true
+  },
+  "chrome": {
+    "menu": [
+      {
+        "label": "خانه",
+        "href": "/"
+      },
+      {
+        "label": "فروشگاه",
+        "href": "/products"
+      },
+      {
+        "label": "نوبت",
+        "href": "/nobat"
+      },
+      {
+        "label": "مجوزها",
+        "href": "/licenses"
+      },
+      {
+        "label": "وبلاگ",
+        "href": "/blog"
+      },
+      {
+        "label": "تماس",
+        "href": "/contact"
+      }
+    ],
+    "footer_links": [
+      {
+        "label": "دربارهٔ این سایت",
+        "href": "/about"
+      },
+      {
+        "label": "حریم خصوصی",
+        "href": "/privacy"
+      }
+    ],
+    "header_variant": "centered",
+    "footer_variant": "columns"
+  },
+  "pages": [
+    {
+      "slug": "home",
+      "title": "خانه",
+      "published": true,
+      "doc": {
+        "sections": [
+          {
+            "blocks": [
+              {
+                "id": "notice",
+                "type": "text",
+                "props": {
+                  "markdown": "**این یک سایت نمونه است.** همهٔ کالاها، قیمت‌ها، مجوزها و نام‌ها ساختگی‌اند تا ببینید هر بخش کاربافت چطور کار می‌کند. پیامکی فرستاده نمی‌شود و نوبت یا خریدی واقعی ثبت نمی‌شود."
+                }
+              }
+            ]
+          },
+          {
+            "blocks": [
+              {
+                "id": "hero",
+                "type": "hero",
+                "props": {
+                  "title": "{{business_name|سایت نمونهٔ کاربافت}}",
+                  "subtitle": "همهٔ بخش‌های کاربافت در یک سایت، با دادهٔ نمونه",
+                  "cta_label": "دیدن فروشگاه",
+                  "cta_href": "/products",
+                  "image_src": "media/field.webp",
+                  "image_alt": "عکس نمونه؛ جای عکس شما"
+                },
+                "variant": "split",
+                "version": 2
+              }
+            ]
+          },
+          {
+            "band": "brand",
+            "spacing": "loose",
+            "blocks": [
+              {
+                "id": "tour",
+                "type": "cards",
+                "props": {
+                  "title": "هر بخش را ببینید",
+                  "items": [
+                    {
+                      "title": "فروشگاه",
+                      "body": "دسته‌ها، کالاها و درخواست خرید.",
+                      "href": "/products"
+                    },
+                    {
+                      "title": "نوبت‌دهی آنلاین",
+                      "body": "انتخاب خدمت و زمان، بدون تماس تلفنی.",
+                      "href": "/nobat"
+                    },
+                    {
+                      "title": "فهرست مجوزها",
+                      "body": "ده مجوز نمونه با مدارک و هزینه‌ها.",
+                      "href": "/licenses"
+                    },
+                    {
+                      "title": "یک مجوز",
+                      "body": "صفحهٔ «مجوز نمونهٔ کافه و قهوه‌خانه».",
+                      "href": "/licenses/nemooneh-01"
+                    },
+                    {
+                      "title": "نقشهٔ راه",
+                      "body": "مرحله‌های گرفتن همان مجوز، قدم به قدم.",
+                      "href": "/assessment?l=nemooneh-01"
+                    },
+                    {
+                      "title": "وبلاگ",
+                      "body": "سه نوشتهٔ نمونه.",
+                      "href": "/blog"
+                    }
+                  ]
+                },
+                "variant": "grid",
+                "version": 2
+              }
+            ]
+          },
+          {
+            "blocks": [
+              {
+                "id": "latest",
+                "type": "posts",
+                "props": {
+                  "title": "تازه‌ترین نوشته‌ها",
+                  "count": 3
+                }
+              }
+            ]
+          },
+          {
+            "blocks": [
+              {
+                "id": "faq",
+                "type": "faq",
+                "props": {
+                  "title": "پرسش‌های متداول",
+                  "items": [
+                    {
+                      "question": "این سایت واقعی است؟",
+                      "answer": "نه؛ یک سایت نمونه است. همهٔ کالاها، مجوزها و نام‌ها ساختگی‌اند."
+                    },
+                    {
+                      "question": "چطور سفارش بدهم؟",
+                      "answer": "در [فروشگاه](/products) کالا را انتخاب کنید و «درخواست خرید» را بزنید؛ برای هماهنگی تماس می‌گیریم."
+                    },
+                    {
+                      "question": "نوبت آنلاین چطور است؟",
+                      "answer": "در صفحهٔ [نوبت](/nobat) خدمت و زمان را انتخاب کنید؛ نوبت همان لحظه ثبت می‌شود."
+                    },
+                    {
+                      "question": "مجوزها از کجا آمده‌اند؟",
+                      "answer": "فهرست [مجوزها](/licenses) ساختگی است و فقط نشان می‌دهد یک فهرست مرجع چطور دیده می‌شود."
+                    }
+                  ]
+                },
+                "variant": "accordion"
+              }
+            ]
+          },
+          {
+            "blocks": [
+              {
+                "id": "old-addresses",
+                "type": "text",
+                "props": {
+                  "markdown": "## نشانی‌های قدیمی\n\nنشانی [‎/shop](/shop) به فروشگاه منتقل می‌شود و نشانی [‎/درباره-ما](/درباره-ما) همان صفحهٔ «درباره» را نشان می‌دهد. این دو، نمونهٔ بخش «نشانی‌های قدیمی» هستند."
+                }
+              }
+            ]
+          },
+          {
+            "blocks": [
+              {
+                "id": "contact",
+                "type": "form",
+                "props": {
+                  "title": "پیام بدهید",
+                  "target": "lead",
+                  "submit_label": "ارسال پیام"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "slug": "nobat",
+      "title": "نوبت آنلاین",
+      "published": true,
+      "doc": {
+        "sections": [
+          {
+            "blocks": [
+              {
+                "id": "nobat",
+                "type": "booking",
+                "props": {
+                  "title": "نوبت بگیرید"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "slug": "about",
+      "title": "دربارهٔ این سایت",
+      "published": true,
+      "doc": {
+        "sections": [
+          {
+            "blocks": [
+              {
+                "id": "about",
+                "type": "image_text",
+                "props": {
+                  "title": "دربارهٔ این سایت",
+                  "markdown": "این سایت نمونه است و برای نشان دادن بخش‌های کاربافت ساخته شده: فروشگاه، نوبت‌دهی، مجوزها، نقشهٔ راه، وبلاگ، فرم تماس و سئو.\n\nهمهٔ کالاها، قیمت‌ها، مجوزها، نهادها و نام‌ها **ساختگی‌اند**. فهرست مجوزها از هیچ منبع رسمی نیامده است.",
+                  "image_src": "media/office.webp",
+                  "image_alt": "عکس نمونه؛ جای عکس دفتر شما",
+                  "cta_label": "تماس",
+                  "cta_href": "/contact"
+                },
+                "variant": "image-start",
+                "version": 2
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "slug": "contact",
+      "title": "تماس",
+      "published": true,
+      "doc": {
+        "sections": [
+          {
+            "blocks": [
+              {
+                "id": "intro",
+                "type": "text",
+                "props": {
+                  "markdown": "فرم زیر را پر کنید؛ پیام شما در بخش «سرنخ‌ها»ی پیشخوان دیده می‌شود."
+                }
+              },
+              {
+                "id": "form",
+                "type": "form",
+                "props": {
+                  "title": "پیام به ما",
+                  "target": "lead",
+                  "submit_label": "ارسال پیام"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "slug": "privacy",
+      "title": "حریم خصوصی",
+      "published": false,
+      "doc": {
+        "sections": [
+          {
+            "blocks": [
+              {
+                "id": "notice",
+                "type": "text",
+                "props": {
+                  "markdown": "این صفحه می‌گوید این سایت چه اطلاعاتی از شما می‌گیرد و با آن چه می‌کند.\n\n## چه اطلاعاتی می‌گیریم\n\n- **فرم‌های سایت:** وقتی فرمی را پر می‌کنید، همان چیزهایی که خودتان می‌نویسید (مثل نام، شمارهٔ تماس و پیام) ذخیره می‌شود تا بتوانیم به شما پاسخ بدهیم. اگر صاحب سایت بله را وصل کرده باشد، این پیام از راه بله برای او هم فرستاده می‌شود تا بتواند پاسخ شما را بدهد، و دو سال نگه داشته می‌شود.\n- **ورود با شماره:** اگر در سایت وارد شوید، شمارهٔ موبایل شما، یک کد یک‌بار مصرف که با پیامک برایتان فرستاده می‌شود، و یک کوکی برای نگه داشتن ورود شما (تا ۳۰ روز) به کار می‌رود.\n- **آمار بازدید:** برای این‌که بدانیم سایت چقدر و چطور دیده می‌شود، بازدیدها را می‌شماریم: کدام صفحه دیده شد و چه مدت باز بود، بازدیدکننده از کجا آمد، روی چه دکمه‌ها و پیوندهایی زد، نوع دستگاه و اندازهٔ تقریبی صفحهٔ نمایش، سیستم‌عامل و مرورگر، و محل تقریبی (استان و شهر در ایران؛ بیرون از ایران فقط کشور). نشانی اینترنتی (IP) شما ذخیره نمی‌شود و برای آمار از کوکی استفاده نمی‌کنیم. مسیر بازدید هر نفر در یک روز با یک شناسهٔ ناشناس کنار هم گذاشته می‌شود؛ این شناسه به روزهای دیگر وصل نمی‌شود و این مسیرها پس از ۳۰ روز پاک می‌شوند. اگر مرورگر شما درخواست «ردیابی نکن» بفرستد، فقط شمارش کلی انجام می‌شود.\n\n## با این اطلاعات چه می‌کنیم\n\n- فقط برای پاسخ به درخواست شما، ارائهٔ خدمت و بهتر کردن سایت از آن استفاده می‌کنیم.\n- آن را نمی‌فروشیم و برای تبلیغ به دیگران نمی‌دهیم.\n- اگر از دستیار هوشمند سایت استفاده شود، پیش از فرستادن متن به سرویس هوش مصنوعی، شماره‌های تلفن، نشانی‌های ایمیل و شمارهٔ کارت‌های بانکی از آن برداشته می‌شود.\n- اطلاعات روی سرورهایی در ایران نگهداری می‌شود.\n\n## حق شما\n\nهر وقت بخواهید می‌توانید بپرسید چه اطلاعاتی از شما داریم، یا بخواهید آن را اصلاح یا پاک کنیم. اگر نسخه‌ای از آن در پشتیبان‌ها مانده باشد، تا ۳۰ روز پاک می‌شود. برای این کار از صفحهٔ «تماس با ما» پیام بدهید."
+                }
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ],
+  "posts": [
+    {
+      "slug": "site-tour",
+      "title": "گشتی در این سایت نمونه",
+      "published": true,
+      "published_at": "2026-12-10T07:30:00.000Z",
+      "body": "این سایت همهٔ بخش‌های کاربافت را یک‌جا نشان می‌دهد.\n\n1. [فروشگاه](/products): دسته‌ها، کالاها و درخواست خرید.\n2. [نوبت آنلاین](/nobat): انتخاب خدمت و زمان.\n3. [مجوزها](/licenses): یک فهرست مرجع با صفحهٔ هر مجوز.\n4. [نقشهٔ راه](/assessment?l=nemooneh-01): مرحله‌های گرفتن یک مجوز.\n\nهمه‌چیز ساختگی است.\n\n_این نوشته نمونه است._"
+    },
+    {
+      "slug": "why-online-booking",
+      "title": "نوبت آنلاین چه کمکی به کسب‌وکار می‌کند؟",
+      "published": true,
+      "published_at": "2026-12-14T07:30:00.000Z",
+      "body": "تلفنی که در ساعت شلوغی زنگ می‌خورد، یا جواب داده نمی‌شود یا کار را قطع می‌کند.\n\n- **مشتری** هر ساعتی از شبانه‌روز نوبت می‌گیرد.\n- **شما** برنامهٔ روز را یک‌جا می‌بینید.\n- **نوبت‌های خالی** کمتر می‌شود.\n\nخودتان امتحان کنید: [نوبت آنلاین](/nobat).\n\n_این نوشته نمونه است._"
+    },
+    {
+      "slug": "licence-roadmap",
+      "title": "نقشهٔ راه یک مجوز را چطور بخوانیم؟",
+      "published": true,
+      "published_at": "2026-12-18T07:30:00.000Z",
+      "body": "هر مجوز چهار بخش دارد: استعلام‌ها، مدارک، شرایط و هزینه‌ها.\n\n1. اول بگویید متقاضی **شخص حقیقی، شرکت یا تبعهٔ خارجی** است.\n2. نقشهٔ راه همهٔ موارد را نشان می‌دهد و آن‌هایی را که برای شما نیست علامت می‌زند.\n3. چیزی پنهان نمی‌شود؛ فقط مرتب می‌شود.\n\nنمونه: [نقشهٔ راه مجوز کافه](/roadmap?l=nemooneh-01&who=person).\n\n_این نوشته نمونه است._"
+    }
+  ],
+  "seed": [
+    {
+      "type": "shop_category",
+      "key": "pottery",
+      "data": {
+        "name": "سفال و سرامیک",
+        "slug": "pottery",
+        "position": 1,
+        "published": true,
+        "attributes": [
+          {
+            "key": "technique",
+            "label": "روش ساخت",
+            "kind": "choice",
+            "unit": null,
+            "choices": [
+              {
+                "value": "چرخ‌کاری"
+              },
+              {
+                "value": "دست‌ساز"
+              },
+              {
+                "value": "قالبی"
+              }
+            ],
+            "required": true,
+            "on_site": true,
+            "varies": false
+          },
+          {
+            "key": "height",
+            "label": "ارتفاع",
+            "kind": "number",
+            "unit": "سانتی‌متر",
+            "choices": [],
+            "required": false,
+            "on_site": true,
+            "varies": false
+          },
+          {
+            "key": "glaze",
+            "label": "لعاب",
+            "kind": "text",
+            "unit": null,
+            "choices": [],
+            "required": false,
+            "on_site": true,
+            "varies": false
+          }
+        ]
+      }
+    },
+    {
+      "type": "shop_category",
+      "key": "textile",
+      "data": {
+        "name": "گلیم و دستبافت",
+        "slug": "textile",
+        "position": 2,
+        "published": true,
+        "attributes": [
+          {
+            "key": "material",
+            "label": "جنس",
+            "kind": "choice",
+            "unit": null,
+            "choices": [
+              {
+                "value": "پشم"
+              },
+              {
+                "value": "پنبه"
+              },
+              {
+                "value": "ابریشم"
+              }
+            ],
+            "required": true,
+            "on_site": true,
+            "varies": false
+          },
+          {
+            "key": "size",
+            "label": "اندازه",
+            "kind": "text",
+            "unit": null,
+            "choices": [],
+            "required": true,
+            "on_site": true,
+            "varies": false
+          },
+          {
+            "key": "dye",
+            "label": "رنگ‌آمیزی",
+            "kind": "choice",
+            "unit": null,
+            "choices": [
+              {
+                "value": "گیاهی"
+              },
+              {
+                "value": "شیمیایی"
+              }
+            ],
+            "required": false,
+            "on_site": true,
+            "varies": false
+          }
+        ]
+      }
+    },
+    {
+      "type": "shop_category",
+      "key": "jewelry",
+      "data": {
+        "name": "زیورآلات دست‌ساز",
+        "slug": "jewelry",
+        "position": 3,
+        "published": true,
+        "attributes": [
+          {
+            "key": "metal",
+            "label": "فلز",
+            "kind": "choice",
+            "unit": null,
+            "choices": [
+              {
+                "value": "نقره"
+              },
+              {
+                "value": "مس"
+              },
+              {
+                "value": "برنج"
+              }
+            ],
+            "required": true,
+            "on_site": true,
+            "varies": false
+          },
+          {
+            "key": "stone",
+            "label": "سنگ",
+            "kind": "text",
+            "unit": null,
+            "choices": [],
+            "required": false,
+            "on_site": true,
+            "varies": false
+          }
+        ]
+      }
+    },
+    {
+      "type": "shop_product",
+      "key": "bowl-turquoise",
+      "data": {
+        "name": "کاسهٔ سفالی لعاب‌دار فیروزه‌ای",
+        "slug": "bowl-turquoise",
+        "code": "HC-P-01",
+        "category": "@pottery",
+        "price_rial": 18000000,
+        "in_stock": true,
+        "photos": [],
+        "description": "کاسهٔ چرخ‌کاری با لعاب فیروزه‌ای، مناسب سرو و دکور.",
+        "attributes": [
+          {
+            "key": "technique",
+            "value": "چرخ‌کاری"
+          },
+          {
+            "key": "height",
+            "value": "9"
+          },
+          {
+            "key": "glaze",
+            "value": "فیروزه‌ای"
+          }
+        ],
+        "published": true
+      }
+    },
+    {
+      "type": "shop_product",
+      "key": "vase-handmade",
+      "data": {
+        "name": "گلدان سفالی دست‌ساز",
+        "slug": "vase-handmade",
+        "code": "HC-P-02",
+        "category": "@pottery",
+        "price_rial": 32000000,
+        "in_stock": true,
+        "photos": [],
+        "description": "گلدان دست‌ساز با نقش ساده، بدون لعاب داخلی.",
+        "attributes": [
+          {
+            "key": "technique",
+            "value": "دست‌ساز"
+          },
+          {
+            "key": "height",
+            "value": "28"
+          }
+        ],
+        "published": true
+      }
+    },
+    {
+      "type": "shop_product",
+      "key": "cup-set-2",
+      "data": {
+        "name": "ست فنجان سفالی دو نفره",
+        "slug": "cup-set-2",
+        "code": "HC-P-03",
+        "category": "@pottery",
+        "price_rial": 24000000,
+        "in_stock": true,
+        "photos": [],
+        "description": "دو فنجان و نعلبکی با لعاب کرم.",
+        "attributes": [
+          {
+            "key": "technique",
+            "value": "چرخ‌کاری"
+          },
+          {
+            "key": "height",
+            "value": "8"
+          },
+          {
+            "key": "glaze",
+            "value": "کرم"
+          }
+        ],
+        "published": true
+      }
+    },
+    {
+      "type": "shop_product",
+      "key": "wall-plate",
+      "data": {
+        "name": "بشقاب دیواری نقاشی‌شده",
+        "slug": "wall-plate",
+        "code": "HC-P-04",
+        "category": "@pottery",
+        "price_rial": 45000000,
+        "in_stock": true,
+        "photos": [],
+        "description": "بشقاب دیواری با نقش گل و مرغ.",
+        "attributes": [
+          {
+            "key": "technique",
+            "value": "قالبی"
+          },
+          {
+            "key": "height",
+            "value": "30"
+          },
+          {
+            "key": "glaze",
+            "value": "چندرنگ"
+          }
+        ],
+        "published": true
+      }
+    },
+    {
+      "type": "shop_product",
+      "key": "kilim-1x15",
+      "data": {
+        "name": "گلیم دستباف ۱ در ۱٫۵ متر",
+        "slug": "kilim-1x15",
+        "code": "HC-T-01",
+        "category": "@textile",
+        "price_rial": 120000000,
+        "in_stock": true,
+        "photos": [],
+        "description": "گلیم پشمی با رنگ گیاهی و نقش عشایری.",
+        "attributes": [
+          {
+            "key": "material",
+            "value": "پشم"
+          },
+          {
+            "key": "size",
+            "value": "۱ × ۱٫۵ متر"
+          },
+          {
+            "key": "dye",
+            "value": "گیاهی"
+          }
+        ],
+        "published": true
+      }
+    },
+    {
+      "type": "shop_product",
+      "key": "termeh-table",
+      "data": {
+        "name": "رومیزی ترمه",
+        "slug": "termeh-table",
+        "code": "HC-T-02",
+        "category": "@textile",
+        "price_rial": 68000000,
+        "in_stock": true,
+        "photos": [],
+        "description": "رومیزی ترمه با حاشیهٔ دوخته.",
+        "attributes": [
+          {
+            "key": "material",
+            "value": "ابریشم"
+          },
+          {
+            "key": "size",
+            "value": "۱ × ۱ متر"
+          }
+        ],
+        "published": true
+      }
+    },
+    {
+      "type": "shop_product",
+      "key": "jajim-cushion",
+      "data": {
+        "name": "کوسن جاجیم",
+        "slug": "jajim-cushion",
+        "code": "HC-T-03",
+        "category": "@textile",
+        "price_rial": 21000000,
+        "in_stock": true,
+        "photos": [],
+        "description": "روکش کوسن از جاجیم دستباف.",
+        "attributes": [
+          {
+            "key": "material",
+            "value": "پشم"
+          },
+          {
+            "key": "size",
+            "value": "۴۵ × ۴۵ سانتی‌متر"
+          },
+          {
+            "key": "dye",
+            "value": "گیاهی"
+          }
+        ],
+        "published": true
+      }
+    },
+    {
+      "type": "shop_product",
+      "key": "necklace-turquoise",
+      "data": {
+        "name": "گردنبند نقره با فیروزه",
+        "slug": "necklace-turquoise",
+        "code": "HC-J-01",
+        "category": "@jewelry",
+        "price_rial": 54000000,
+        "in_stock": true,
+        "photos": [],
+        "description": "گردنبند نقرهٔ دست‌ساز با فیروزهٔ نیشابور.",
+        "attributes": [
+          {
+            "key": "metal",
+            "value": "نقره"
+          },
+          {
+            "key": "stone",
+            "value": "فیروزه"
+          }
+        ],
+        "published": true
+      }
+    },
+    {
+      "type": "shop_product",
+      "key": "bracelet-copper",
+      "data": {
+        "name": "دستبند مسی قلمزنی",
+        "slug": "bracelet-copper",
+        "code": "HC-J-02",
+        "category": "@jewelry",
+        "price_rial": 16000000,
+        "in_stock": true,
+        "photos": [],
+        "description": "دستبند مسی با قلمزنی نقش اسلیمی.",
+        "attributes": [
+          {
+            "key": "metal",
+            "value": "مس"
+          }
+        ],
+        "published": true
+      }
+    },
+    {
+      "type": "shop_product",
+      "key": "earrings-agate",
+      "data": {
+        "name": "گوشوارهٔ نقره با عقیق",
+        "slug": "earrings-agate",
+        "code": "HC-J-03",
+        "category": "@jewelry",
+        "price_rial": 29000000,
+        "in_stock": true,
+        "photos": [],
+        "description": "گوشوارهٔ نقره با عقیق قرمز.",
+        "attributes": [
+          {
+            "key": "metal",
+            "value": "نقره"
+          },
+          {
+            "key": "stone",
+            "value": "عقیق"
+          }
+        ],
+        "published": true
+      }
+    },
+    {
+      "type": "location",
+      "key": "main",
+      "data": {
+        "name": "{{business_name|دفتر نمونه}}",
+        "address": "{{city|شهر شما}}",
+        "timezone": "Asia/Tehran"
+      }
+    },
+    {
+      "type": "provider",
+      "key": "p1",
+      "data": {
+        "name": "مریم نمونه",
+        "title": "مشاور",
+        "location": "@main"
+      }
+    },
+    {
+      "type": "service",
+      "key": "consult",
+      "data": {
+        "name": "مشاورهٔ حضوری",
+        "description": "گفت‌وگوی نیم‌ساعته دربارهٔ کار شما (نمونه).",
+        "duration_min": 30,
+        "price_text": "رایگان (نمونه)",
+        "location": "@main"
+      }
+    },
+    {
+      "type": "service",
+      "key": "visit",
+      "data": {
+        "name": "بازدید از کارگاه",
+        "description": "بازدید یک‌ساعته با هماهنگی قبلی (نمونه).",
+        "duration_min": 60,
+        "price_text": "رایگان (نمونه)",
+        "location": "@main"
+      }
+    },
+    {
+      "type": "provider_service",
+      "key": "p1-consult",
+      "data": {
+        "provider": "@p1",
+        "service": "@consult"
+      }
+    },
+    {
+      "type": "provider_service",
+      "key": "p1-visit",
+      "data": {
+        "provider": "@p1",
+        "service": "@visit"
+      }
+    },
+    {
+      "type": "availability_rule",
+      "key": "p1-sat",
+      "data": {
+        "provider": "@p1",
+        "weekday": "sat",
+        "start": "09:00",
+        "end": "13:00"
+      }
+    },
+    {
+      "type": "availability_rule",
+      "key": "p1-sun",
+      "data": {
+        "provider": "@p1",
+        "weekday": "sun",
+        "start": "09:00",
+        "end": "13:00"
+      }
+    },
+    {
+      "type": "availability_rule",
+      "key": "p1-mon",
+      "data": {
+        "provider": "@p1",
+        "weekday": "mon",
+        "start": "09:00",
+        "end": "13:00"
+      }
+    },
+    {
+      "type": "availability_rule",
+      "key": "p1-tue",
+      "data": {
+        "provider": "@p1",
+        "weekday": "tue",
+        "start": "09:00",
+        "end": "13:00"
+      }
+    },
+    {
+      "type": "availability_rule",
+      "key": "p1-wed",
+      "data": {
+        "provider": "@p1",
+        "weekday": "wed",
+        "start": "09:00",
+        "end": "13:00"
+      }
+    },
+    {
+      "type": "booking_settings",
+      "key": "site",
+      "data": {
+        "key": "site",
+        "online": true,
+        "sms_code": false,
+        "reminder": false,
+        "self_cancel": false,
+        "provider_label": "مشاور",
+        "provider_question": "با کدام مشاور؟"
+      }
+    },
+    {
+      "type": "faq_item",
+      "key": "faq-1",
+      "data": {
+        "question": "این سایت واقعی است؟",
+        "answer": "نه؛ یک سایت نمونه است. همهٔ کالاها، مجوزها و نام‌ها ساختگی‌اند.",
+        "position": 1,
+        "published": true
+      }
+    },
+    {
+      "type": "faq_item",
+      "key": "faq-2",
+      "data": {
+        "question": "چطور سفارش بدهم؟",
+        "answer": "در [فروشگاه](/products) کالا را انتخاب کنید و «درخواست خرید» را بزنید؛ برای هماهنگی تماس می‌گیریم.",
+        "position": 2,
+        "published": true
+      }
+    },
+    {
+      "type": "faq_item",
+      "key": "faq-3",
+      "data": {
+        "question": "نوبت آنلاین چطور است؟",
+        "answer": "در صفحهٔ [نوبت](/nobat) خدمت و زمان را انتخاب کنید؛ نوبت همان لحظه ثبت می‌شود.",
+        "position": 3,
+        "published": true
+      }
+    },
+    {
+      "type": "faq_item",
+      "key": "faq-4",
+      "data": {
+        "question": "مجوزها از کجا آمده‌اند؟",
+        "answer": "فهرست [مجوزها](/licenses) ساختگی است و فقط نشان می‌دهد یک فهرست مرجع چطور دیده می‌شود.",
+        "position": 4,
+        "published": true
+      }
+    },
+    {
+      "type": "faq_item",
+      "key": "faq-5",
+      "data": {
+        "question": "نقشهٔ راه مجوز چیست؟",
+        "answer": "برای هر مجوز، استعلام‌ها، مدارک، شرایط و هزینه‌ها را مرحله به مرحله نشان می‌دهد.",
+        "position": 5,
+        "published": true
+      }
+    },
+    {
+      "type": "faq_item",
+      "key": "faq-6",
+      "data": {
+        "question": "می‌توانم همین سایت را برای کسب‌وکارم داشته باشم؟",
+        "answer": "بله؛ از صفحهٔ [تماس](/contact) پیام بدهید.",
+        "position": 6,
+        "published": true
+      }
+    },
+    {
+      "type": "kb_source",
+      "key": "kb-hours",
+      "data": {
+        "title": "ساعت کاری و راه تماس (نمونه)",
+        "kind": "note",
+        "tags": "تماس, ساعت کاری",
+        "trust": "internal",
+        "verification": "unverified",
+        "content": "ساعت کاری نمونه: شنبه تا چهارشنبه ۹ تا ۱۳. راه تماس: فرم صفحهٔ تماس. این یادداشت ساختگی است و نشان می‌دهد دانش کسب‌وکار کجا نگه داشته می‌شود."
+      }
+    },
+    {
+      "type": "kb_source",
+      "key": "kb-shipping",
+      "data": {
+        "title": "روش ارسال سفارش (نمونه)",
+        "kind": "note",
+        "tags": "فروشگاه, ارسال",
+        "trust": "internal",
+        "verification": "unverified",
+        "content": "سفارش‌ها پس از هماهنگی تلفنی بسته‌بندی و با پست فرستاده می‌شوند. زمان ارسال نمونه: دو تا چهار روز کاری. کالای شکستنی با بسته‌بندی ضربه‌گیر فرستاده می‌شود."
+      }
+    },
+    {
+      "type": "kb_source",
+      "key": "kb-booking",
+      "data": {
+        "title": "قواعد نوبت‌دهی (نمونه)",
+        "kind": "note",
+        "tags": "نوبت",
+        "trust": "internal",
+        "verification": "unverified",
+        "content": "هر نوبت مشاوره نیم ساعت است. اگر مراجع نمی‌تواند بیاید، باید تماس بگیرد تا نوبت جابه‌جا شود. نوبت‌ها فقط صبح‌ها داده می‌شود."
+      }
+    },
+    {
+      "type": "kb_source",
+      "key": "kb-licences",
+      "data": {
+        "title": "دربارهٔ فهرست مجوزها (نمونه)",
+        "kind": "note",
+        "tags": "مجوز",
+        "trust": "internal",
+        "verification": "unverified",
+        "content": "فهرست مجوزهای این سایت ساختگی است: ده مجوز نمونه با استعلام‌ها، مدارک، شرایط و هزینه‌ها. در سایت واقعی این فهرست از منبع رسمی بارگذاری می‌شود."
+      }
+    },
+    {
+      "type": "seo_site",
+      "key": "seo-site",
+      "data": {
+        "name": "{{business_name|سایت نمونهٔ کاربافت}}",
+        "defaults": true
+      }
+    },
+    {
+      "type": "seo_meta",
+      "key": "seo-home",
+      "data": {
+        "address": "/",
+        "title": "{{business_name|سایت نمونهٔ کاربافت}} | همهٔ بخش‌ها در یک سایت",
+        "description": "سایت نمونه: فروشگاه، نوبت‌دهی، فهرست مجوزها، نقشهٔ راه و وبلاگ. همه‌چیز ساختگی است."
+      }
+    },
+    {
+      "type": "seo_meta",
+      "key": "seo-products",
+      "data": {
+        "address": "/products",
+        "title": "فروشگاه نمونه",
+        "description": "سفال، دستبافت و زیورآلات نمونه با قیمت و ویژگی."
+      }
+    },
+    {
+      "type": "seo_meta",
+      "key": "seo-licenses",
+      "data": {
+        "address": "/licenses",
+        "title": "فهرست مجوزهای نمونه",
+        "description": "ده مجوز ساختگی با استعلام‌ها، مدارک، شرایط و هزینه‌ها."
+      }
+    },
+    {
+      "type": "redirects_rule",
+      "key": "redirect-shop",
+      "data": {
+        "from": "/shop",
+        "to": "/products",
+        "kind": "moved",
+        "note": "نشانی قدیمی فروشگاه (نمونه)"
+      }
+    },
+    {
+      "type": "redirects_rule",
+      "key": "redirect-old-news",
+      "data": {
+        "from": "/news/*",
+        "to": "/blog",
+        "kind": "moved",
+        "note": "خبرهای قدیمی به وبلاگ می‌روند (نمونه)"
+      }
+    },
+    {
+      "type": "alias",
+      "key": "alias-about",
+      "data": {
+        "path": "/درباره-ما",
+        "kind": "page",
+        "target": "about"
+      }
+    },
+    {
+      "type": "alias",
+      "key": "alias-post",
+      "data": {
+        "path": "/articles/site-tour",
+        "kind": "post",
+        "target": "site-tour"
+      }
+    }
+  ],
+  "imports": [
+    {
+      "key": "licence-catalogue",
+      "command": "licenses.import",
+      "input": {
+        "licenses": [
+          {
+            "id": "nemooneh-01",
+            "code": "N-01",
+            "title": "مجوز نمونهٔ کافه و قهوه‌خانه",
+            "issuer": "اتحادیهٔ نمونهٔ اغذیه",
+            "sector": "خوراک و پذیرایی",
+            "introduction": "این مجوز ساختگی است و فقط برای نمایش بخش مجوزها آمده است.",
+            "receive_method": "ثبت درخواست در درگاه نمونه",
+            "issue_duration": "۷ روز کاری (نمونه)",
+            "validity": "یک سال (نمونه)",
+            "source_url": "/about",
+            "retrieved_at": "2026-12-20T00:00:00Z",
+            "receiver_types": "اشخاص حقیقی, اشخاص حقوقی",
+            "items": [
+              {
+                "kind": "inquiry",
+                "seq": 1,
+                "label": "استعلام هویت متقاضی (نمونه)",
+                "gateway": "درگاه نمونهٔ مجوزها",
+                "mode": "برخط",
+                "answered_by": "ادارهٔ نمونهٔ ثبت احوال"
+              },
+              {
+                "kind": "inquiry",
+                "seq": 2,
+                "label": "استعلام نشانی و کد پستی (نمونه)",
+                "gateway": "درگاه نمونهٔ مجوزها",
+                "mode": "برخط",
+                "answered_by": "ادارهٔ نمونهٔ پست"
+              },
+              {
+                "kind": "inquiry",
+                "seq": 3,
+                "label": "استعلام بدهی مالیاتی (نمونه)",
+                "gateway": "درگاه نمونهٔ مجوزها",
+                "mode": "غیر برخط",
+                "answered_by": "ادارهٔ نمونهٔ مالیات"
+              },
+              {
+                "kind": "inquiry",
+                "seq": 4,
+                "label": "استعلام بهداشت محیط (نمونه)",
+                "gateway": "درگاه نمونهٔ مجوزها",
+                "mode": "غیر برخط",
+                "answered_by": "ادارهٔ نمونهٔ بهداشت"
+              },
+              {
+                "kind": "document",
+                "seq": 1,
+                "label": "تصویر کارت ملی"
+              },
+              {
+                "kind": "document",
+                "seq": 2,
+                "label": "سند یا اجاره‌نامهٔ محل کار",
+                "description": "برای اشخاص حقوقی: روزنامه رسمی و اساسنامه نیز لازم است."
+              },
+              {
+                "kind": "condition",
+                "seq": 1,
+                "label": "داشتن دست‌کم ۱۸ سال سن"
+              },
+              {
+                "kind": "condition",
+                "seq": 2,
+                "label": "برای اتباع خارجی: گذرنامه و پروانه کار معتبر"
+              },
+              {
+                "kind": "document",
+                "seq": 3,
+                "label": "کارت بهداشت کارکنان"
+              },
+              {
+                "kind": "cost",
+                "seq": 1,
+                "label": "هزینهٔ صدور",
+                "amount": "۲٬۰۰۰٬۰۰۰ ریال (نمونه)"
+              }
+            ],
+            "guide": "۱. مدارک را آماده کنید. ۲. درخواست را ثبت کنید. ۳. پس از پاسخ استعلام‌ها مجوز صادر می‌شود. (راهنمای نمونه)"
+          },
+          {
+            "id": "nemooneh-02",
+            "code": "N-02",
+            "title": "مجوز نمونهٔ رستوران",
+            "issuer": "اتحادیهٔ نمونهٔ اغذیه",
+            "sector": "خوراک و پذیرایی",
+            "introduction": "این مجوز ساختگی است و فقط برای نمایش بخش مجوزها آمده است.",
+            "receive_method": "ثبت درخواست در درگاه نمونه",
+            "issue_duration": "۷ روز کاری (نمونه)",
+            "validity": "یک سال (نمونه)",
+            "source_url": "/about",
+            "retrieved_at": "2026-12-20T00:00:00Z",
+            "receiver_types": "اشخاص حقیقی, اشخاص حقوقی",
+            "items": [
+              {
+                "kind": "inquiry",
+                "seq": 1,
+                "label": "استعلام هویت متقاضی (نمونه)",
+                "gateway": "درگاه نمونهٔ مجوزها",
+                "mode": "برخط",
+                "answered_by": "ادارهٔ نمونهٔ ثبت احوال"
+              },
+              {
+                "kind": "inquiry",
+                "seq": 2,
+                "label": "استعلام نشانی و کد پستی (نمونه)",
+                "gateway": "درگاه نمونهٔ مجوزها",
+                "mode": "برخط",
+                "answered_by": "ادارهٔ نمونهٔ پست"
+              },
+              {
+                "kind": "inquiry",
+                "seq": 3,
+                "label": "استعلام بدهی مالیاتی (نمونه)",
+                "gateway": "درگاه نمونهٔ مجوزها",
+                "mode": "غیر برخط",
+                "answered_by": "ادارهٔ نمونهٔ مالیات"
+              },
+              {
+                "kind": "inquiry",
+                "seq": 4,
+                "label": "استعلام بهداشت محیط (نمونه)",
+                "gateway": "درگاه نمونهٔ مجوزها",
+                "mode": "غیر برخط",
+                "answered_by": "ادارهٔ نمونهٔ بهداشت"
+              },
+              {
+                "kind": "document",
+                "seq": 1,
+                "label": "تصویر کارت ملی"
+              },
+              {
+                "kind": "document",
+                "seq": 2,
+                "label": "سند یا اجاره‌نامهٔ محل کار",
+                "description": "برای اشخاص حقوقی: روزنامه رسمی و اساسنامه نیز لازم است."
+              },
+              {
+                "kind": "condition",
+                "seq": 1,
+                "label": "داشتن دست‌کم ۱۸ سال سن"
+              },
+              {
+                "kind": "condition",
+                "seq": 2,
+                "label": "برای اتباع خارجی: گذرنامه و پروانه کار معتبر"
+              },
+              {
+                "kind": "document",
+                "seq": 3,
+                "label": "کارت بهداشت کارکنان"
+              },
+              {
+                "kind": "cost",
+                "seq": 1,
+                "label": "هزینهٔ صدور",
+                "amount": "۳٬۰۰۰٬۰۰۰ ریال (نمونه)"
+              }
+            ],
+            "guide": "۱. مدارک را آماده کنید. ۲. درخواست را ثبت کنید. ۳. پس از پاسخ استعلام‌ها مجوز صادر می‌شود. (راهنمای نمونه)"
+          },
+          {
+            "id": "nemooneh-03",
+            "code": "N-03",
+            "title": "مجوز نمونهٔ شیرینی‌فروشی",
+            "issuer": "اتحادیهٔ نمونهٔ اغذیه",
+            "sector": "خوراک و پذیرایی",
+            "introduction": "این مجوز ساختگی است و فقط برای نمایش بخش مجوزها آمده است.",
+            "receive_method": "ثبت درخواست در درگاه نمونه",
+            "issue_duration": "۷ روز کاری (نمونه)",
+            "validity": "یک سال (نمونه)",
+            "source_url": "/about",
+            "retrieved_at": "2026-12-20T00:00:00Z",
+            "receiver_types": "اشخاص حقیقی, اشخاص حقوقی",
+            "items": [
+              {
+                "kind": "inquiry",
+                "seq": 1,
+                "label": "استعلام هویت متقاضی (نمونه)",
+                "gateway": "درگاه نمونهٔ مجوزها",
+                "mode": "برخط",
+                "answered_by": "ادارهٔ نمونهٔ ثبت احوال"
+              },
+              {
+                "kind": "inquiry",
+                "seq": 2,
+                "label": "استعلام نشانی و کد پستی (نمونه)",
+                "gateway": "درگاه نمونهٔ مجوزها",
+                "mode": "برخط",
+                "answered_by": "ادارهٔ نمونهٔ پست"
+              },
+              {
+                "kind": "inquiry",
+                "seq": 3,
+                "label": "استعلام بدهی مالیاتی (نمونه)",
+                "gateway": "درگاه نمونهٔ مجوزها",
+                "mode": "غیر برخط",
+                "answered_by": "ادارهٔ نمونهٔ مالیات"
+              },
+              {
+                "kind": "inquiry",
+                "seq": 4,
+                "label": "استعلام بهداشت محیط (نمونه)",
+                "gateway": "درگاه نمونهٔ مجوزها",
+                "mode": "غیر برخط",
+                "answered_by": "ادارهٔ نمونهٔ بهداشت"
+              },
+              {
+                "kind": "document",
+                "seq": 1,
+                "label": "تصویر کارت ملی"
+              },
+              {
+                "kind": "document",
+                "seq": 2,
+                "label": "سند یا اجاره‌نامهٔ محل کار",
+                "description": "برای اشخاص حقوقی: روزنامه رسمی و اساسنامه نیز لازم است."
+              },
+              {
+                "kind": "condition",
+                "seq": 1,
+                "label": "داشتن دست‌کم ۱۸ سال سن"
+              },
+              {
+                "kind": "condition",
+                "seq": 2,
+                "label": "برای اتباع خارجی: گذرنامه و پروانه کار معتبر"
+              },
+              {
+                "kind": "document",
+                "seq": 3,
+                "label": "کارت بهداشت کارکنان"
+              },
+              {
+                "kind": "cost",
+                "seq": 1,
+                "label": "هزینهٔ صدور",
+                "amount": "۲٬۵۰۰٬۰۰۰ ریال (نمونه)"
+              }
+            ],
+            "guide": "۱. مدارک را آماده کنید. ۲. درخواست را ثبت کنید. ۳. پس از پاسخ استعلام‌ها مجوز صادر می‌شود. (راهنمای نمونه)"
+          },
+          {
+            "id": "nemooneh-04",
+            "code": "N-04",
+            "title": "مجوز نمونهٔ فروشگاه پوشاک",
+            "issuer": "اتحادیهٔ نمونهٔ پوشاک",
+            "sector": "فروشگاه",
+            "introduction": "این مجوز ساختگی است و فقط برای نمایش بخش مجوزها آمده است.",
+            "receive_method": "ثبت درخواست در درگاه نمونه",
+            "issue_duration": "۷ روز کاری (نمونه)",
+            "validity": "یک سال (نمونه)",
+            "source_url": "/about",
+            "retrieved_at": "2026-12-20T00:00:00Z",
+            "receiver_types": "اشخاص حقیقی, اشخاص حقوقی",
+            "items": [
+              {
+                "kind": "inquiry",
+                "seq": 1,
+                "label": "استعلام هویت متقاضی (نمونه)",
+                "gateway": "درگاه نمونهٔ مجوزها",
+                "mode": "برخط",
+                "answered_by": "ادارهٔ نمونهٔ ثبت احوال"
+              },
+              {
+                "kind": "inquiry",
+                "seq": 2,
+                "label": "استعلام نشانی و کد پستی (نمونه)",
+                "gateway": "درگاه نمونهٔ مجوزها",
+                "mode": "برخط",
+                "answered_by": "ادارهٔ نمونهٔ پست"
+              },
+              {
+                "kind": "inquiry",
+                "seq": 3,
+                "label": "استعلام بدهی مالیاتی (نمونه)",
+                "gateway": "درگاه نمونهٔ مجوزها",
+                "mode": "غیر برخط",
+                "answered_by": "ادارهٔ نمونهٔ مالیات"
+              },
+              {
+                "kind": "document",
+                "seq": 1,
+                "label": "تصویر کارت ملی"
+              },
+              {
+                "kind": "document",
+                "seq": 2,
+                "label": "سند یا اجاره‌نامهٔ محل کار",
+                "description": "برای اشخاص حقوقی: روزنامه رسمی و اساسنامه نیز لازم است."
+              },
+              {
+                "kind": "condition",
+                "seq": 1,
+                "label": "داشتن دست‌کم ۱۸ سال سن"
+              },
+              {
+                "kind": "condition",
+                "seq": 2,
+                "label": "برای اتباع خارجی: گذرنامه و پروانه کار معتبر"
+              },
+              {
+                "kind": "cost",
+                "seq": 1,
+                "label": "هزینهٔ صدور",
+                "amount": "۱٬۵۰۰٬۰۰۰ ریال (نمونه)"
+              }
+            ],
+            "guide": "۱. مدارک را آماده کنید. ۲. درخواست را ثبت کنید. ۳. پس از پاسخ استعلام‌ها مجوز صادر می‌شود. (راهنمای نمونه)"
+          },
+          {
+            "id": "nemooneh-05",
+            "code": "N-05",
+            "title": "مجوز نمونهٔ فروشگاه لوازم خانگی",
+            "issuer": "اتحادیهٔ نمونهٔ لوازم خانگی",
+            "sector": "فروشگاه",
+            "introduction": "این مجوز ساختگی است و فقط برای نمایش بخش مجوزها آمده است.",
+            "receive_method": "ثبت درخواست در درگاه نمونه",
+            "issue_duration": "۷ روز کاری (نمونه)",
+            "validity": "یک سال (نمونه)",
+            "source_url": "/about",
+            "retrieved_at": "2026-12-20T00:00:00Z",
+            "receiver_types": "اشخاص حقیقی, اشخاص حقوقی",
+            "items": [
+              {
+                "kind": "inquiry",
+                "seq": 1,
+                "label": "استعلام هویت متقاضی (نمونه)",
+                "gateway": "درگاه نمونهٔ مجوزها",
+                "mode": "برخط",
+                "answered_by": "ادارهٔ نمونهٔ ثبت احوال"
+              },
+              {
+                "kind": "inquiry",
+                "seq": 2,
+                "label": "استعلام نشانی و کد پستی (نمونه)",
+                "gateway": "درگاه نمونهٔ مجوزها",
+                "mode": "برخط",
+                "answered_by": "ادارهٔ نمونهٔ پست"
+              },
+              {
+                "kind": "inquiry",
+                "seq": 3,
+                "label": "استعلام بدهی مالیاتی (نمونه)",
+                "gateway": "درگاه نمونهٔ مجوزها",
+                "mode": "غیر برخط",
+                "answered_by": "ادارهٔ نمونهٔ مالیات"
+              },
+              {
+                "kind": "document",
+                "seq": 1,
+                "label": "تصویر کارت ملی"
+              },
+              {
+                "kind": "document",
+                "seq": 2,
+                "label": "سند یا اجاره‌نامهٔ محل کار",
+                "description": "برای اشخاص حقوقی: روزنامه رسمی و اساسنامه نیز لازم است."
+              },
+              {
+                "kind": "condition",
+                "seq": 1,
+                "label": "داشتن دست‌کم ۱۸ سال سن"
+              },
+              {
+                "kind": "condition",
+                "seq": 2,
+                "label": "برای اتباع خارجی: گذرنامه و پروانه کار معتبر"
+              },
+              {
+                "kind": "cost",
+                "seq": 1,
+                "label": "هزینهٔ صدور",
+                "amount": "۱٬۵۰۰٬۰۰۰ ریال (نمونه)"
+              }
+            ],
+            "guide": "۱. مدارک را آماده کنید. ۲. درخواست را ثبت کنید. ۳. پس از پاسخ استعلام‌ها مجوز صادر می‌شود. (راهنمای نمونه)"
+          },
+          {
+            "id": "nemooneh-06",
+            "code": "N-06",
+            "title": "مجوز نمونهٔ کتاب‌فروشی",
+            "issuer": "اتحادیهٔ نمونهٔ کتاب",
+            "sector": "فروشگاه",
+            "introduction": "این مجوز ساختگی است و فقط برای نمایش بخش مجوزها آمده است.",
+            "receive_method": "ثبت درخواست در درگاه نمونه",
+            "issue_duration": "۷ روز کاری (نمونه)",
+            "validity": "یک سال (نمونه)",
+            "source_url": "/about",
+            "retrieved_at": "2026-12-20T00:00:00Z",
+            "receiver_types": "اشخاص حقیقی, اشخاص حقوقی",
+            "items": [
+              {
+                "kind": "inquiry",
+                "seq": 1,
+                "label": "استعلام هویت متقاضی (نمونه)",
+                "gateway": "درگاه نمونهٔ مجوزها",
+                "mode": "برخط",
+                "answered_by": "ادارهٔ نمونهٔ ثبت احوال"
+              },
+              {
+                "kind": "inquiry",
+                "seq": 2,
+                "label": "استعلام نشانی و کد پستی (نمونه)",
+                "gateway": "درگاه نمونهٔ مجوزها",
+                "mode": "برخط",
+                "answered_by": "ادارهٔ نمونهٔ پست"
+              },
+              {
+                "kind": "inquiry",
+                "seq": 3,
+                "label": "استعلام بدهی مالیاتی (نمونه)",
+                "gateway": "درگاه نمونهٔ مجوزها",
+                "mode": "غیر برخط",
+                "answered_by": "ادارهٔ نمونهٔ مالیات"
+              },
+              {
+                "kind": "document",
+                "seq": 1,
+                "label": "تصویر کارت ملی"
+              },
+              {
+                "kind": "document",
+                "seq": 2,
+                "label": "سند یا اجاره‌نامهٔ محل کار",
+                "description": "برای اشخاص حقوقی: روزنامه رسمی و اساسنامه نیز لازم است."
+              },
+              {
+                "kind": "condition",
+                "seq": 1,
+                "label": "داشتن دست‌کم ۱۸ سال سن"
+              },
+              {
+                "kind": "condition",
+                "seq": 2,
+                "label": "برای اتباع خارجی: گذرنامه و پروانه کار معتبر"
+              }
+            ]
+          },
+          {
+            "id": "nemooneh-07",
+            "code": "N-07",
+            "title": "مجوز نمونهٔ تعمیرگاه خودرو",
+            "issuer": "اتحادیهٔ نمونهٔ تعمیرکاران",
+            "sector": "خدمات فنی",
+            "introduction": "این مجوز ساختگی است و فقط برای نمایش بخش مجوزها آمده است.",
+            "receive_method": "ثبت درخواست در درگاه نمونه",
+            "issue_duration": "۷ روز کاری (نمونه)",
+            "validity": "یک سال (نمونه)",
+            "source_url": "/about",
+            "retrieved_at": "2026-12-20T00:00:00Z",
+            "receiver_types": "اشخاص حقیقی, اشخاص حقوقی",
+            "items": [
+              {
+                "kind": "inquiry",
+                "seq": 1,
+                "label": "استعلام هویت متقاضی (نمونه)",
+                "gateway": "درگاه نمونهٔ مجوزها",
+                "mode": "برخط",
+                "answered_by": "ادارهٔ نمونهٔ ثبت احوال"
+              },
+              {
+                "kind": "inquiry",
+                "seq": 2,
+                "label": "استعلام نشانی و کد پستی (نمونه)",
+                "gateway": "درگاه نمونهٔ مجوزها",
+                "mode": "برخط",
+                "answered_by": "ادارهٔ نمونهٔ پست"
+              },
+              {
+                "kind": "inquiry",
+                "seq": 3,
+                "label": "استعلام ایمنی کارگاه (نمونه)",
+                "gateway": "درگاه نمونهٔ مجوزها",
+                "mode": "غیر برخط",
+                "answered_by": "ادارهٔ نمونهٔ ایمنی"
+              },
+              {
+                "kind": "document",
+                "seq": 1,
+                "label": "تصویر کارت ملی"
+              },
+              {
+                "kind": "document",
+                "seq": 2,
+                "label": "سند یا اجاره‌نامهٔ محل کار",
+                "description": "برای اشخاص حقوقی: روزنامه رسمی و اساسنامه نیز لازم است."
+              },
+              {
+                "kind": "condition",
+                "seq": 1,
+                "label": "داشتن گواهی مهارت فنی"
+              },
+              {
+                "kind": "cost",
+                "seq": 1,
+                "label": "هزینهٔ صدور",
+                "amount": "۲٬۰۰۰٬۰۰۰ ریال (نمونه)"
+              }
+            ],
+            "guide": "۱. مدارک را آماده کنید. ۲. درخواست را ثبت کنید. ۳. پس از پاسخ استعلام‌ها مجوز صادر می‌شود. (راهنمای نمونه)"
+          },
+          {
+            "id": "nemooneh-08",
+            "code": "N-08",
+            "title": "مجوز نمونهٔ کارگاه نجاری",
+            "issuer": "اتحادیهٔ نمونهٔ درودگران",
+            "sector": "خدمات فنی",
+            "introduction": "این مجوز ساختگی است و فقط برای نمایش بخش مجوزها آمده است.",
+            "receive_method": "ثبت درخواست در درگاه نمونه",
+            "issue_duration": "۷ روز کاری (نمونه)",
+            "validity": "یک سال (نمونه)",
+            "source_url": "/about",
+            "retrieved_at": "2026-12-20T00:00:00Z",
+            "receiver_types": "اشخاص حقیقی, اشخاص حقوقی",
+            "items": [
+              {
+                "kind": "inquiry",
+                "seq": 1,
+                "label": "استعلام هویت متقاضی (نمونه)",
+                "gateway": "درگاه نمونهٔ مجوزها",
+                "mode": "برخط",
+                "answered_by": "ادارهٔ نمونهٔ ثبت احوال"
+              },
+              {
+                "kind": "inquiry",
+                "seq": 2,
+                "label": "استعلام نشانی و کد پستی (نمونه)",
+                "gateway": "درگاه نمونهٔ مجوزها",
+                "mode": "برخط",
+                "answered_by": "ادارهٔ نمونهٔ پست"
+              },
+              {
+                "kind": "inquiry",
+                "seq": 3,
+                "label": "استعلام ایمنی کارگاه (نمونه)",
+                "gateway": "درگاه نمونهٔ مجوزها",
+                "mode": "غیر برخط",
+                "answered_by": "ادارهٔ نمونهٔ ایمنی"
+              },
+              {
+                "kind": "document",
+                "seq": 1,
+                "label": "تصویر کارت ملی"
+              },
+              {
+                "kind": "document",
+                "seq": 2,
+                "label": "سند یا اجاره‌نامهٔ محل کار",
+                "description": "برای اشخاص حقوقی: روزنامه رسمی و اساسنامه نیز لازم است."
+              },
+              {
+                "kind": "condition",
+                "seq": 1,
+                "label": "داشتن گواهی مهارت فنی"
+              },
+              {
+                "kind": "cost",
+                "seq": 1,
+                "label": "هزینهٔ صدور",
+                "amount": "۲٬۰۰۰٬۰۰۰ ریال (نمونه)"
+              }
+            ],
+            "guide": "۱. مدارک را آماده کنید. ۲. درخواست را ثبت کنید. ۳. پس از پاسخ استعلام‌ها مجوز صادر می‌شود. (راهنمای نمونه)"
+          },
+          {
+            "id": "nemooneh-09",
+            "code": "N-09",
+            "title": "مجوز نمونهٔ آرایشگاه",
+            "issuer": "اتحادیهٔ نمونهٔ آرایشگران",
+            "sector": "خدمات",
+            "introduction": "این مجوز ساختگی است و فقط برای نمایش بخش مجوزها آمده است.",
+            "receive_method": "ثبت درخواست در درگاه نمونه",
+            "issue_duration": "۷ روز کاری (نمونه)",
+            "validity": "یک سال (نمونه)",
+            "source_url": "/about",
+            "retrieved_at": "2026-12-20T00:00:00Z",
+            "receiver_types": "اشخاص حقیقی",
+            "items": [
+              {
+                "kind": "inquiry",
+                "seq": 1,
+                "label": "استعلام هویت متقاضی (نمونه)",
+                "gateway": "درگاه نمونهٔ مجوزها",
+                "mode": "برخط",
+                "answered_by": "ادارهٔ نمونهٔ ثبت احوال"
+              },
+              {
+                "kind": "inquiry",
+                "seq": 2,
+                "label": "استعلام نشانی و کد پستی (نمونه)",
+                "gateway": "درگاه نمونهٔ مجوزها",
+                "mode": "برخط",
+                "answered_by": "ادارهٔ نمونهٔ پست"
+              },
+              {
+                "kind": "inquiry",
+                "seq": 3,
+                "label": "استعلام بدهی مالیاتی (نمونه)",
+                "gateway": "درگاه نمونهٔ مجوزها",
+                "mode": "غیر برخط",
+                "answered_by": "ادارهٔ نمونهٔ مالیات"
+              },
+              {
+                "kind": "inquiry",
+                "seq": 4,
+                "label": "استعلام بهداشت محیط (نمونه)",
+                "gateway": "درگاه نمونهٔ مجوزها",
+                "mode": "غیر برخط",
+                "answered_by": "ادارهٔ نمونهٔ بهداشت"
+              },
+              {
+                "kind": "document",
+                "seq": 1,
+                "label": "تصویر کارت ملی"
+              },
+              {
+                "kind": "document",
+                "seq": 2,
+                "label": "سند یا اجاره‌نامهٔ محل کار",
+                "description": "برای اشخاص حقوقی: روزنامه رسمی و اساسنامه نیز لازم است."
+              },
+              {
+                "kind": "condition",
+                "seq": 1,
+                "label": "داشتن دست‌کم ۱۸ سال سن"
+              },
+              {
+                "kind": "condition",
+                "seq": 2,
+                "label": "داشتن گواهی مهارت آرایشگری"
+              }
+            ],
+            "guide": "۱. مدارک را آماده کنید. ۲. درخواست را ثبت کنید. ۳. پس از پاسخ استعلام‌ها مجوز صادر می‌شود. (راهنمای نمونه)"
+          },
+          {
+            "id": "nemooneh-10",
+            "code": "N-10",
+            "title": "مجوز نمونهٔ آموزشگاه زبان",
+            "issuer": "ادارهٔ نمونهٔ آموزش",
+            "sector": "آموزش",
+            "introduction": "این مجوز ساختگی است و فقط برای نمایش بخش مجوزها آمده است.",
+            "receive_method": "ثبت درخواست در درگاه نمونه",
+            "issue_duration": "۷ روز کاری (نمونه)",
+            "validity": "یک سال (نمونه)",
+            "source_url": "/about",
+            "retrieved_at": "2026-12-20T00:00:00Z",
+            "receiver_types": "اشخاص حقیقی, اشخاص حقوقی",
+            "items": [
+              {
+                "kind": "inquiry",
+                "seq": 1,
+                "label": "استعلام هویت متقاضی (نمونه)",
+                "gateway": "درگاه نمونهٔ مجوزها",
+                "mode": "برخط",
+                "answered_by": "ادارهٔ نمونهٔ ثبت احوال"
+              },
+              {
+                "kind": "document",
+                "seq": 1,
+                "label": "مدرک تحصیلی مدیر"
+              },
+              {
+                "kind": "condition",
+                "seq": 1,
+                "label": "داشتن فضای آموزشی مناسب"
+              },
+              {
+                "kind": "cost",
+                "seq": 1,
+                "label": "هزینهٔ صدور",
+                "amount": "۴٬۰۰۰٬۰۰۰ ریال (نمونه)"
+              }
+            ]
+          }
+        ],
+        "derive": true
+      }
+    }
+  ]
+}
