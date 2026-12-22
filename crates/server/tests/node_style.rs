@@ -238,10 +238,9 @@ fn node_css_uses_logical_properties_only() {
             step,
         });
     }
-    uses.push(StyleUse::Section {
-        key: "width",
-        step: "narrow",
-    });
+    for step in ["narrow", "full"] {
+        uses.push(StyleUse::Section { key: "width", step });
+    }
     for step in ["small", "tablet", "desktop"] {
         for key in ["hide_below", "hide_from"] {
             uses.push(StyleUse::Section { key, step });
@@ -261,6 +260,10 @@ fn node_css_uses_logical_properties_only() {
         assert!(!css.contains(bad), "{bad} in {css}");
     }
     assert!(!css.contains('<'), "{css}");
+    // The full width (gap G1) is in, and reads no viewport unit: a visible
+    // scrollbar cannot make the page scroll sideways.
+    assert!(css.contains(r#"main>section[data-width="full"]"#), "{css}");
+    assert!(!css.contains("vw"), "{css}");
     assert_eq!(node_css(&scales, &[]), "");
     // Motion (stage 6a): every step on a top-level and a nested block.
     let mut uses = vec![];
@@ -434,6 +437,121 @@ async fn an_entrance_hides_nothing_outside_its_supports_block() {
     }
     assert_eq!(opacities, 3, "{css}");
     assert_eq!(names, 4, "{css}");
+}
+
+// ---- UI primitives, gap G1: a full-width section ----
+
+/// The rules a page gets, once, when a section is `width: full`: the measure
+/// moves from `main` to its sections, a full section has none, and what is
+/// in it keeps the page's gutter, as margin, or as padding for a box.
+fn full_width(page: &str, narrow: &str) -> String {
+    [
+        format!(
+            "main{{max-inline-size:none;padding-inline:0;--page-gutter:max(var(--space-inset-card),calc((100% - {page})/2 + var(--space-inset-card)))}}"
+        ),
+        "main>section{margin-inline:var(--page-gutter)}".to_owned(),
+        format!(
+            r#"main>section[data-width="narrow"]{{margin-inline:max(var(--page-gutter),calc((100% - {narrow})/2))}}"#
+        ),
+        r#"main>section[data-width="full"]{margin-inline:0}"#.to_owned(),
+        r#"main>section[data-width="full"]>*{margin-inline:var(--page-gutter)}"#.to_owned(),
+        r#"main>section[data-width="full"]>.l-box{margin-inline:0;padding-inline:var(--page-gutter)}"#
+            .to_owned(),
+    ]
+    .concat()
+}
+
+const GAP_M: &str = r#"section[data-gap="m"]>.block{margin-block-end:1rem}"#;
+const NARROW: &str = r#"section[data-width="narrow"]{max-inline-size:40rem;margin-inline:auto}"#;
+
+#[tokio::test]
+async fn a_full_width_section_emits_its_rules_once() {
+    let boxed = json!({"id": "hero-box", "type": "box", "props": {"backdrop": "/static/samples/room.svg"},
+        "style": {"surface": "inverse", "scrim": "strong", "pad": "l"}, "children": [text("n1")]});
+    let mut d = doc(
+        json!({"gap": "m", "width": "full"}),
+        json!({"width": "full"}),
+        None,
+    );
+    d["sections"][0]["blocks"][0] = boxed;
+    let t = setup(d).await;
+    let html = t.html().await;
+    assert!(
+        html.contains(
+            r#"<section data-gap="m" data-width="full"><div id="hero-box" class="block l l-box""#
+        ),
+        "{html}"
+    );
+    assert_eq!(html.matches(r#" data-width="full">"#).count(), 2);
+    let css = page_style(&html).unwrap();
+    let rules = full_width("56rem", "40rem");
+    assert!(css.starts_with(&format!("{rules}{GAP_M}")), "{css}");
+    assert_eq!(css.matches("--page-gutter:").count(), 1, "{css}");
+    assert_eq!(css.matches(r#"[data-width="full"]>.l-box"#).count(), 1);
+    // The box keeps its own rules; the last full rule outranks its inline pad.
+    assert!(
+        css.contains(r#".l-box[data-pad="l"]{padding-block:1.25rem;padding-inline:1.25rem}"#),
+        "{css}"
+    );
+    // A narrow section on the same page keeps today's rule beside the new one.
+    let t = setup(doc(
+        json!({"width": "full"}),
+        json!({"width": "narrow"}),
+        None,
+    ))
+    .await;
+    let html = t.html().await;
+    assert_eq!(page_style(&html).unwrap(), format!("{rules}{NARROW}"));
+}
+
+#[tokio::test]
+async fn a_page_without_full_width_emits_nothing_new() {
+    // Today's steps give today's bytes.
+    let t = setup(doc(json!({"gap": "m"}), json!({"width": "narrow"}), None)).await;
+    let html = t.html().await;
+    assert_eq!(page_style(&html).unwrap(), format!("{GAP_M}{NARROW}"));
+    for new in ["main", "--page-gutter", "full"] {
+        assert!(!page_style(&html).unwrap().contains(new), "{new}");
+    }
+    // The step adds its attribute and its rules to a page, nothing else.
+    let plain = setup(doc(json!({}), json!({}), None)).await;
+    let plain = plain.html().await;
+    assert!(page_style(&plain).is_none());
+    let full = setup(doc(json!({"width": "full"}), json!({}), None)).await;
+    let full = full.html().await;
+    let style = format!(
+        "\n<style data-page-style>{}</style>",
+        full_width("56rem", "40rem")
+    );
+    assert_eq!(full.matches(&style).count(), 1, "{full}");
+    assert_eq!(
+        full.replace(&style, "")
+            .replace(r#"<section data-width="full">"#, "<section>"),
+        plain
+    );
+}
+
+#[tokio::test]
+async fn full_width_follows_the_sites_own_widths() {
+    let t = setup(doc(json!({"width": "full"}), json!({}), None)).await;
+    t.set_theme(json!({"scales": {"width": {"narrow": 30, "page": 70}}}))
+        .await;
+    let html = t.html().await;
+    assert_eq!(page_style(&html).unwrap(), full_width("70rem", "30rem"));
+    // The frame's own measure moved with it, so both follow one value.
+    assert!(html.contains("max-width: 70rem"), "{html}");
+}
+
+#[test]
+fn a_width_step_no_rule_knows_writes_nothing() {
+    use karb_core::site::theme::ThemeSettings;
+    use karb_server::style::{StyleUse, node_css};
+    let scales = ThemeSettings::default().scales();
+    let wider = StyleUse::Section {
+        key: "width",
+        step: "wider",
+    };
+    assert_eq!(node_css(&scales, &[wider]), "");
 }
 
 #[test]
