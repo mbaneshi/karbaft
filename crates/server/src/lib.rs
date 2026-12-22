@@ -14,6 +14,7 @@ pub mod fleet;
 pub mod forms;
 pub mod health;
 pub mod home;
+mod home_links;
 pub mod language;
 pub mod live;
 pub mod markdown;

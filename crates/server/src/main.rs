@@ -106,7 +106,9 @@ enum HomeCommand {
     /// Write the site's definition into `--dir` as text files made to be
     /// kept in git: published pages, posts, catalogue and set-up records,
     /// the site's public settings, published translations and which modules
-    /// are on. No personal data, no draft, no secret, no timestamp. Prints `+`, `~` or `-` and a path per
+    /// are on. No personal data, no draft, no inactive row, no secret, no
+    /// timestamp; the rows of a switched-off module are kept, so switching
+    /// it on again loses nothing. Prints `+`, `~` or `-` and a path per
     /// file it adds, changes or removes; prints nothing, and writes nothing,
     /// when the directory already matches. Only the files it owns are
     /// touched: `.git` and anything else in the directory stay.
@@ -115,7 +117,8 @@ enum HomeCommand {
         config: PathBuf,
         #[arg(long)]
         dir: PathBuf,
-        /// Say what would change, write nothing.
+        /// Say what would change and write no file. The site is still opened
+        /// the normal way, so a newer binary migrates its database.
         #[arg(long)]
         dry_run: bool,
     },

@@ -4,12 +4,17 @@
 //! it owns.
 
 use assert_cmd::Command;
+use karb_core::auth::Actor;
+use karb_core::clock::SystemClock;
 use karb_core::config::Config;
+use karb_core::ctx::Ctx;
+use karb_core::ids::UuidV7;
 use karb_server::app::{AppState, build_app};
 use karb_server::home::{self, Change, RECORD_TYPES, SETTINGS_GROUPS};
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
 use std::path::Path;
+use std::sync::Arc;
 
 /// Record types of this build that are **not** exported, each with its
 /// reason. A new type must be added here or to `home::RECORD_TYPES`: the
@@ -34,6 +39,10 @@ const WITHHELD_TYPES: &[(&str, &str)] = &[
     ("lead", "a visitor's name, phone and message"),
     ("provider", "a staff member's name, title and photo"),
     ("provider_service", "tied to a staff member"),
+    (
+        "resource_unit",
+        "its label can be a staff member's name, like a provider's",
+    ),
     ("shop_request", "a buyer's name and phone"),
 ];
 
@@ -439,4 +448,401 @@ async fn drafts_and_internal_notes_stay_home() {
         let rule = String::from_utf8(tree["records/redirects_rule/r1.json"].clone()).unwrap();
         assert!(rule.contains("/old") && !rule.contains("note"), "{rule}");
     }
+}
+
+async fn put_translation(state: &AppState, type_: &str, id: &str, lang: &str, published: bool) {
+    sqlx::query(
+        "INSERT INTO translation
+             (target_type, target_id, lang, data, published, updated_at, updated_by)
+         VALUES (?, ?, ?, '{\"title\":\"t\"}', ?, '2026-12-22T00:00:00Z', 'test')",
+    )
+    .bind(type_)
+    .bind(id)
+    .bind(lang)
+    .bind(published)
+    .execute(&state.pool)
+    .await
+    .unwrap();
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn a_temporary_name_is_never_followed() {
+    let (state, _d) = site().await;
+    let outside = tempfile::tempdir().unwrap();
+    let target = outside.path().join("victim");
+    std::fs::write(&target, "keep\n").unwrap();
+    let out = tempfile::tempdir().unwrap();
+    for name in ["modules.json.tmp", "HEAD.json.tmp"] {
+        std::os::unix::fs::symlink(&target, out.path().join(name)).unwrap();
+    }
+
+    home::export(&state, out.path(), false).await.unwrap();
+
+    assert_eq!(std::fs::read_to_string(&target).unwrap(), "keep\n");
+    for name in ["modules.json", "HEAD.json"] {
+        let meta = std::fs::symlink_metadata(out.path().join(name)).unwrap();
+        assert!(meta.is_file(), "{name} is a regular file");
+    }
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn a_link_at_the_progress_marker_is_refused() {
+    let (state, _d) = site().await;
+    let outside = tempfile::tempdir().unwrap();
+    let target = outside.path().join("victim");
+    std::fs::write(&target, "keep\n").unwrap();
+    let out = tempfile::tempdir().unwrap();
+    std::os::unix::fs::symlink(&target, out.path().join(".export-in-progress")).unwrap();
+
+    let err = home::export(&state, out.path(), false).await.unwrap_err();
+    assert!(err.to_string().contains("symbolic link"), "{err}");
+    assert_eq!(std::fs::read_to_string(&target).unwrap(), "keep\n");
+}
+
+#[tokio::test]
+async fn an_interrupted_first_export_can_be_run_again() {
+    let (state, _d) = site().await;
+    put_row(
+        &state,
+        "faq_item",
+        "f1",
+        json!({"question": "q", "answer": "a", "published": true}),
+    )
+    .await;
+    let out = tempfile::tempdir().unwrap();
+    // A directory in the way of the last file stops the run just before it.
+    let in_the_way = out.path().join("HEAD.json.tmp");
+    std::fs::create_dir(&in_the_way).unwrap();
+    home::export(&state, out.path(), false).await.unwrap_err();
+    assert!(out.path().join("records/faq_item/f1.json").is_file());
+    assert!(!out.path().join("HEAD.json").exists());
+    std::fs::remove_dir(&in_the_way).unwrap();
+    // As a kill between the write and the rename would leave it.
+    std::fs::write(out.path().join("records/faq_item/f1.json.tmp"), "half").unwrap();
+
+    home::export(&state, out.path(), false).await.unwrap();
+
+    assert!(out.path().join("HEAD.json").is_file());
+    assert!(!out.path().join("records/faq_item/f1.json.tmp").exists());
+    assert!(!out.path().join(".export-in-progress").exists());
+}
+
+#[tokio::test]
+async fn record_files_of_a_type_this_build_does_not_have_are_kept() {
+    let (state, _d) = site().await;
+    let out = tempfile::tempdir().unwrap();
+    home::export(&state, out.path(), false).await.unwrap();
+    // As a newer binary, with one more record type, would have written them.
+    let kept = [
+        "definitions/zz_newer.json",
+        "records/zz_newer/a.json",
+        "translations/en/zz_newer/a.json",
+    ];
+    for rel in kept {
+        let path = out.path().join(rel);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, "{}\n").unwrap();
+    }
+
+    let changes = home::export(&state, out.path(), false).await.unwrap();
+
+    assert_eq!(changes, vec![]);
+    for rel in kept {
+        assert!(out.path().join(rel).is_file(), "{rel}");
+    }
+}
+
+#[tokio::test]
+async fn rows_that_point_at_something_unpublished_stay_home() {
+    let (state, _d) = site().await;
+    let has = |t: &str| state.modules.entity(t).is_some();
+    for (id, slug, published) in [
+        ("p1", "live", true),
+        ("p2", "secret", false),
+        ("p3", "home", true),
+    ] {
+        put_row(
+            &state,
+            "page",
+            id,
+            json!({"slug": slug, "title": "t", "doc": {}, "published": published}),
+        )
+        .await;
+    }
+    for (id, slug, published) in [("n1", "news", true), ("n2", "soon", false)] {
+        put_row(
+            &state,
+            "post",
+            id,
+            json!({"slug": slug, "title": "t", "body": "b", "published": published}),
+        )
+        .await;
+    }
+    // `(type, id, data, exported)`
+    let mut rows: Vec<(&str, &str, Value, bool)> = vec![];
+    if has("shop_product") {
+        for (id, published) in [("c1", true), ("c2", false)] {
+            put_row(
+                &state,
+                "shop_category",
+                id,
+                json!({"slug": id, "name": "n", "published": published}),
+            )
+            .await;
+        }
+        for (id, category, published, exported) in [
+            ("shown", "c1", true, true),
+            ("draft", "c1", false, false),
+            ("hidden-category", "c2", true, false),
+        ] {
+            let data =
+                json!({"slug": id, "name": "n", "category": category, "published": published});
+            rows.push(("shop_product", id, data, exported));
+        }
+    }
+    if has("seo_meta") {
+        let shop = has("shop_product");
+        for (id, address, canonical, exported) in [
+            ("s-live", "/live", "", true),
+            ("s-home", "/", "", true),
+            ("s-blog", "/blog/news", "", true),
+            ("s-module", "/products", "", true),
+            ("s-page", "/Secret/", "", false),
+            ("s-encoded", "/%73ecret", "", false),
+            ("s-lang", "/en/secret", "", false),
+            ("s-post", "/blog/soon", "", false),
+            ("s-alias", "/old/secret", "", false),
+            ("s-canonical", "/live-2", "/secret", false),
+            ("s-full", "/live-3", "http://localhost:8080/secret", false),
+            ("s-product", "/products/draft", "", !shop),
+        ] {
+            let mut data = json!({"address": address, "title": "t", "canonical": canonical});
+            if id == "s-full" {
+                let base = state.config.base_url.as_str().trim_end_matches('/');
+                data["canonical"] = json!(format!("{base}/secret"));
+            }
+            rows.push(("seo_meta", id, data, exported));
+        }
+    }
+    if has("alias") {
+        for (id, path, kind, target, exported) in [
+            ("a-live", "/old/live", "page", "live", true),
+            ("a-post", "/old/news", "post", "news", true),
+            ("a-page", "/old/secret", "page", "secret", false),
+            ("a-draft", "/old/soon", "post", "soon", false),
+            ("a-none", "/old/gone", "page", "no-such", false),
+            ("a-address", "/secret", "page", "live", false),
+        ] {
+            let data = json!({"path": path, "kind": kind, "target": target});
+            rows.push(("alias", id, data, exported));
+        }
+    }
+    if has("redirects_rule") {
+        for (id, from, to, kind, exported) in [
+            ("r-ok", "/was", "/live", "moved", true),
+            ("r-module", "/was-shop", "/products", "moved", true),
+            ("r-wild", "/articles/*", "/blog/*", "moved", true),
+            ("r-gone", "/dead", "", "gone", true),
+            ("r-to", "/was-secret", "/secret", "moved", false),
+            ("r-from", "/blog/soon", "/live", "moved", false),
+            ("r-chain", "/first", "/was-secret", "moved", false),
+        ] {
+            let data = json!({"from": from, "to": to, "kind": kind});
+            rows.push(("redirects_rule", id, data, exported));
+        }
+    }
+    for (type_, id, data, _) in &rows {
+        put_row(&state, type_, id, data.clone()).await;
+    }
+
+    let tree = home::tree(&state).await.unwrap();
+    for (type_, id, _, exported) in &rows {
+        assert_eq!(
+            tree.contains_key(&format!("records/{type_}/{id}.json")),
+            *exported,
+            "{type_} {id}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn inactive_rows_and_what_points_at_them_stay_home() {
+    let (state, _d) = site().await;
+    if state.modules.entity("service").is_none() {
+        return;
+    }
+    put_row(&state, "location", "l1", json!({"name": "n"})).await;
+    put_row(
+        &state,
+        "resource_pool",
+        "rp",
+        json!({"name": "n", "location": "l1"}),
+    )
+    .await;
+    put_row(
+        &state,
+        "resource_unit",
+        "u1",
+        json!({"pool": "rp", "label": "برچسب-کارمند", "active": true}),
+    )
+    .await;
+    for (id, active) in [("on", true), ("off", false)] {
+        put_row(
+            &state,
+            "service",
+            id,
+            json!({"name": "n", "location": "l1", "active": active}),
+        )
+        .await;
+        put_row(
+            &state,
+            "service_requirement",
+            id,
+            json!({"service": id, "pool": "rp", "quantity": 1}),
+        )
+        .await;
+    }
+
+    let tree = home::tree(&state).await.unwrap();
+    for rel in [
+        "records/service/on.json",
+        "records/service_requirement/on.json",
+        "records/resource_pool/rp.json",
+    ] {
+        assert!(tree.contains_key(rel), "{rel}");
+    }
+    assert!(!tree.contains_key("records/service/off.json"));
+    assert!(!tree.contains_key("records/service_requirement/off.json"));
+    assert!(tree.keys().all(|p| !p.contains("resource_unit")));
+}
+
+#[tokio::test]
+async fn an_exported_type_refers_only_to_exported_types() {
+    let (state, _d) = site().await;
+    for type_ in RECORD_TYPES {
+        let Some(def) = state.modules.entity(type_) else {
+            continue;
+        };
+        for (field, schema) in def.schema["properties"].as_object().unwrap() {
+            if let Some(target) = schema["x-ref"].as_str() {
+                assert!(
+                    RECORD_TYPES.contains(&target),
+                    "`{type_}.{field}` points at `{target}`, which is not exported"
+                );
+            }
+        }
+    }
+}
+
+#[tokio::test]
+async fn the_rows_of_a_switched_off_module_are_kept() {
+    let (state, _d) = site().await;
+    put_row(
+        &state,
+        "faq_item",
+        "f1",
+        json!({"question": "q", "answer": "a", "published": true}),
+    )
+    .await;
+    let mut actor = Actor::system();
+    actor.perms = vec!["modules:write".into()];
+    let ctx = Ctx {
+        lang: None,
+        actor,
+        clock: Arc::new(SystemClock),
+        ids: Arc::new(UuidV7),
+        cause: None,
+    };
+    state
+        .commands
+        .run(
+            &ctx,
+            "modules.set_enabled",
+            json!({"module": "faq", "enabled": false}),
+        )
+        .await
+        .unwrap();
+    assert!(!state.modules.is_enabled("faq"));
+
+    let tree = home::tree(&state).await.unwrap();
+    assert!(tree.contains_key("records/faq_item/f1.json"));
+}
+
+#[tokio::test]
+async fn only_published_translations_of_exported_rows_are_exported() {
+    let (state, _d) = site().await;
+    for (id, published) in [("p1", true), ("p2", false)] {
+        put_row(
+            &state,
+            "page",
+            id,
+            json!({"slug": id, "title": "t", "doc": {}, "published": published}),
+        )
+        .await;
+    }
+    put_translation(&state, "page", "p1", "en", true).await;
+    put_translation(&state, "page", "p1", "ar", false).await;
+    put_translation(&state, "page", "p2", "en", true).await;
+    put_translation(&state, "page", "no-such-row", "en", true).await;
+
+    let tree = home::tree(&state).await.unwrap();
+    let translations: Vec<&str> = tree
+        .keys()
+        .map(String::as_str)
+        .filter(|p| p.starts_with("translations/"))
+        .collect();
+    assert_eq!(translations, ["translations/en/page/p1.json"]);
+}
+
+#[tokio::test]
+async fn an_export_writes_no_event() {
+    let (state, _d) = site().await;
+    let head = || async {
+        sqlx::query_as::<_, (i64, String)>(
+            "SELECT seq, hash FROM event_log ORDER BY seq DESC LIMIT 1",
+        )
+        .fetch_optional(&state.pool)
+        .await
+        .unwrap()
+    };
+    let before = head().await;
+    let out = tempfile::tempdir().unwrap();
+
+    home::export(&state, out.path(), false).await.unwrap();
+
+    assert_eq!(head().await, before);
+}
+
+#[tokio::test]
+async fn a_published_product_in_an_unpublished_category_stays_home() {
+    let (state, _d) = site().await;
+    if state.modules.entity("shop_product").is_none() {
+        return;
+    }
+    put_row(
+        &state,
+        "shop_category",
+        "c1",
+        json!({"slug": "c1", "name": "n", "published": false}),
+    )
+    .await;
+    put_row(
+        &state,
+        "shop_product",
+        "s1",
+        json!({"slug": "s1", "name": "n", "category": "c1", "published": true}),
+    )
+    .await;
+    put_translation(&state, "shop_product", "s1", "en", true).await;
+
+    let tree = home::tree(&state).await.unwrap();
+
+    assert!(
+        tree.keys()
+            .all(|p| !p.ends_with("/s1.json") && !p.ends_with("/c1.json")),
+        "{:?}",
+        tree.keys()
+    );
 }

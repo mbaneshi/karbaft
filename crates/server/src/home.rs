@@ -16,14 +16,29 @@
 //! **What is never written:** rows of a type that holds personal data,
 //! secrets, the event log, payments, sessions, media bytes.
 //!
+//! **Which rows of an exported type stay home.**
+//! - Unpublished rows of a type that has a `published` field.
+//! - Rows with `active = false`.
+//! - SEO, alias and redirect rows whose address or target is an unpublished
+//!   page, post or product (see `home_links.rs`).
+//! - Rows that belong or refer (`x-ref`) to a row that stays home, such as a
+//!   product of an unpublished category.
+//!
+//! The rows of a **switched-off module are kept**: switching it on again
+//! must not lose them, and `modules.json` records that it is off. The record
+//! files of a type this build does not have are left as they are, so an
+//! older binary keeps what a newer one wrote.
+//!
 //! The export itself writes no row and no event: nothing personal leaves,
 //! and an event per export would move the head it records. (Opening the
 //! site, as every `karb` command does, may still run its start-up work.)
 //!
 //! **The target directory.** A directory that already has files the export
 //! would own is accepted only if it has `HEAD.json`, the mark of an earlier
-//! export; so a pack or another project is never overwritten. A symbolic
-//! link where the export would read, write or remove is refused.
+//! export, or [`MARKER`], the mark of a first export that has not finished
+//! (so it can simply be run again); so a pack or another project is never
+//! overwritten. A symbolic link where the export would read, write or remove
+//! is refused, and a temporary file is always a new file.
 //!
 //! **Layout.**
 //! ```text
@@ -38,10 +53,12 @@
 //! missing): the log moves with every visitor request, and the tree must not.
 
 use crate::app::AppState;
+use crate::home_links::Hidden;
 use anyhow::Context;
 use serde_json::{Map, Value, json};
-use sqlx::AssertSqlSafe;
+use sqlx::{AssertSqlSafe, SqliteConnection};
 use std::collections::{BTreeMap, BTreeSet};
+use std::io::Write as _;
 use std::path::{Path, PathBuf};
 
 /// The record types whose rows are part of a site's definition: content,
@@ -58,7 +75,6 @@ pub const RECORD_TYPES: &[&str] = &[
     "post",
     "redirects_rule",
     "resource_pool",
-    "resource_unit",
     "seo_meta",
     "seo_site",
     "seo_tag",
@@ -77,6 +93,8 @@ pub const SETTINGS_GROUPS: &[&str] = &["chrome", "languages", "layout", "site", 
 const OWNED_DIRS: &[&str] = &["definitions", "records", "settings", "translations"];
 const OWNED_FILES: &[&str] = &["modules.json", HEAD];
 const HEAD: &str = "HEAD.json";
+/// Present while a first export is being written.
+const MARKER: &str = ".export-in-progress";
 
 /// Fields left out of an exported row: notes for the people who run the
 /// site, never shown on it.
@@ -181,45 +199,7 @@ async fn snapshot(state: &AppState) -> anyhow::Result<(Vec<u8>, BTreeMap<String,
         file_bytes(Value::Array(modules))?,
     );
 
-    let mut exported_rows: BTreeSet<(String, String)> = BTreeSet::new();
-    for type_ in RECORD_TYPES {
-        let Some(def) = state.modules.entity(type_) else {
-            continue; // not in this build
-        };
-        anyhow::ensure!(
-            exportable(&def),
-            "record type `{type_}` holds personal data and may not be exported"
-        );
-        let has_published = def.schema["properties"]["published"].is_object();
-        files.insert(
-            format!("definitions/{}.json", safe_name(type_)),
-            file_bytes(def.definition().to_json())?,
-        );
-        let rows: Vec<(String, String)> = sqlx::query_as(AssertSqlSafe(format!(
-            "SELECT id, data FROM {} ORDER BY id",
-            def.table
-        )))
-        .fetch_all(&mut *tx)
-        .await
-        .with_context(|| format!("reading `{type_}`"))?;
-        for (id, data) in rows {
-            let mut data: Value = serde_json::from_str(&data)
-                .with_context(|| format!("a `{type_}` row is not JSON"))?;
-            if has_published && data["published"] != true {
-                continue;
-            }
-            if let Some(fields) = data.as_object_mut() {
-                for (_, field) in INTERNAL_FIELDS.iter().filter(|(t, _)| t == type_) {
-                    fields.remove(*field);
-                }
-            }
-            exported_rows.insert(((*type_).to_owned(), id.clone()));
-            files.insert(
-                format!("records/{}/{}.json", safe_name(type_), safe_name(&id)),
-                file_bytes(json!({"id": id, "type": type_, "data": data}))?,
-            );
-        }
-    }
+    let exported_rows = records(state, &mut tx, &mut files).await?;
 
     let groups: Vec<(String, String)> =
         sqlx::query_as(r#"SELECT "group", value FROM settings ORDER BY "group""#)
@@ -271,6 +251,125 @@ async fn snapshot(state: &AppState) -> anyhow::Result<(Vec<u8>, BTreeMap<String,
     Ok((head, files))
 }
 
+/// One stored row on its way to the tree.
+struct Row {
+    type_: &'static str,
+    id: String,
+    data: Value,
+    /// Its type has a `published` field.
+    has_published: bool,
+    /// `(type, id)` of each row this one belongs to or refers to (`x-ref`),
+    /// of the types that are exported.
+    refs: Vec<(&'static str, String)>,
+}
+
+/// Whether the site shows `row`: **the one place that decides it**, so it can
+/// later give way to a kernel rule in which each record type declares which
+/// of its rows are public. `public` holds the `(type, id)` of the rows still
+/// taken to be public.
+fn is_public(row: &Row, hidden: &Hidden, public: &BTreeSet<(String, String)>) -> bool {
+    (!row.has_published || row.data["published"] == true)
+        && row.data["active"] != false
+        && !hidden.hides(row.type_, &row.data)
+        // What it belongs to is public too: the shop page, for one, shows a
+        // product only in a published category.
+        && row
+            .refs
+            .iter()
+            .all(|(t, id)| public.contains(&((*t).to_owned(), id.clone())))
+}
+
+/// Adds the definitions and records to `files`; answers which rows went in.
+async fn records(
+    state: &AppState,
+    tx: &mut SqliteConnection,
+    files: &mut BTreeMap<String, Vec<u8>>,
+) -> anyhow::Result<BTreeSet<(String, String)>> {
+    let hidden = Hidden::read(state, tx).await?;
+    let mut rows: Vec<Row> = vec![];
+    for type_ in RECORD_TYPES {
+        let Some(def) = state.modules.entity(type_) else {
+            continue; // not in this build
+        };
+        anyhow::ensure!(
+            exportable(&def),
+            "record type `{type_}` holds personal data and may not be exported"
+        );
+        let has_published = def.schema["properties"]["published"].is_object();
+        let ref_fields: Vec<(&String, &'static str)> = def.schema["properties"]
+            .as_object()
+            .into_iter()
+            .flatten()
+            .filter_map(|(field, schema)| {
+                let target = schema["x-ref"].as_str()?;
+                let target = RECORD_TYPES.iter().find(|t| **t == target)?;
+                state.modules.entity(target)?;
+                Some((field, *target))
+            })
+            .collect();
+        files.insert(
+            format!("definitions/{}.json", safe_name(type_)),
+            file_bytes(def.definition().to_json())?,
+        );
+        let stored: Vec<(String, String)> = sqlx::query_as(AssertSqlSafe(format!(
+            "SELECT id, data FROM {} ORDER BY id",
+            def.table
+        )))
+        .fetch_all(&mut *tx)
+        .await
+        .with_context(|| format!("reading `{type_}`"))?;
+        for (id, data) in stored {
+            let data: Value = serde_json::from_str(&data)
+                .with_context(|| format!("a `{type_}` row is not JSON"))?;
+            let refs = ref_fields
+                .iter()
+                .filter_map(|(field, target)| {
+                    Some((*target, data[field.as_str()].as_str()?.to_owned()))
+                })
+                .collect();
+            rows.push(Row {
+                type_,
+                id,
+                data,
+                has_published,
+                refs,
+            });
+        }
+    }
+
+    // A row that goes may take the rows that belong to it along, so the
+    // question is asked again until no answer changes.
+    let exported = loop {
+        let public: BTreeSet<(String, String)> = rows
+            .iter()
+            .map(|r| (r.type_.to_owned(), r.id.clone()))
+            .collect();
+        let before = rows.len();
+        rows.retain(|r| is_public(r, &hidden, &public));
+        if rows.len() == before {
+            break public;
+        }
+    };
+    for Row {
+        type_,
+        id,
+        mut data,
+        ..
+    } in rows
+    {
+        if let Some(fields) = data.as_object_mut() {
+            for (_, field) in INTERNAL_FIELDS.iter().filter(|(t, _)| *t == type_) {
+                fields.remove(*field);
+            }
+        }
+        files.insert(
+            format!("records/{}/{}.json", safe_name(type_), safe_name(&id)),
+            file_bytes(json!({"id": id, "type": type_, "data": data}))?,
+        );
+    }
+    Ok(exported)
+}
+
 /// Every file under the directories the export owns, and its owned root
 /// files, as `/`-separated paths relative to `dir`.
 fn owned_on_disk(dir: &Path) -> anyhow::Result<BTreeSet<String>> {
@@ -315,8 +414,18 @@ fn owned_on_disk(dir: &Path) -> anyhow::Result<BTreeSet<String>> {
             out.insert((*name).to_owned());
         }
     }
+    let marker = match std::fs::symlink_metadata(dir.join(MARKER)) {
+        Ok(meta) => {
+            anyhow::ensure!(
+                !meta.file_type().is_symlink(),
+                "`{MARKER}` in the export directory is a symbolic link; remove it first"
+            );
+            meta.is_file()
+        }
+        Err(_) => false,
+    };
     anyhow::ensure!(
-        out.is_empty() || out.contains(HEAD),
+        out.is_empty() || out.contains(HEAD) || marker,
         "the directory has `records`, `settings` or the like but no {HEAD}: \
          it is not an earlier export, so it is left alone"
     );
@@ -326,6 +435,27 @@ fn owned_on_disk(dir: &Path) -> anyhow::Result<BTreeSet<String>> {
 fn at(dir: &Path, rel: &str) -> PathBuf {
     rel.split('/')
         .fold(dir.to_path_buf(), |p, part| p.join(part))
+}
+
+/// Writes `bytes` to a new file at `path`. Whatever stands at that name is
+/// removed first, never followed.
+fn write_new(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    match std::fs::remove_file(path) {
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(e),
+        _ => {}
+    }
+    std::fs::File::options()
+        .write(true)
+        .create_new(true)
+        .open(path)?
+        .write_all(bytes)
+}
+
+fn remove_if_there(path: &Path) -> std::io::Result<()> {
+    match std::fs::remove_file(path) {
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e),
+        _ => Ok(()),
+    }
 }
 
 /// Directories under an owned directory that a removal left empty, deepest
@@ -369,22 +499,28 @@ pub async fn export(state: &AppState, dir: &Path, dry_run: bool) -> anyhow::Resu
     } else {
         BTreeSet::new()
     };
-    // A type this build does not have (a module left out at compile time)
-    // keeps the files another build wrote for it.
-    let absent: BTreeSet<String> = RECORD_TYPES
-        .iter()
-        .filter(|t| state.modules.entity(t).is_none())
-        .map(|t| safe_name(t))
+    // The record files of a type this build does not have (a module left out
+    // at compile time, or a type newer than this binary) are kept.
+    let mut known: BTreeSet<String> = state
+        .modules
+        .list()
+        .as_array()
+        .into_iter()
+        .flatten()
+        .flat_map(|m| m["entities"].as_array().into_iter().flatten())
+        .filter_map(|e| e["type"].as_str().map(safe_name))
         .collect();
+    // Translations of settings are not a record type, and are all ours.
+    known.insert("settings".to_owned());
     let of_absent_type = |rel: &str| {
         let parts: Vec<&str> = rel.split('/').collect();
         let type_ = match parts.as_slice() {
-            ["records", t, ..] => Some(*t),
+            ["records", t, f] if f.ends_with(".json") => Some(*t),
             ["definitions", f] => f.strip_suffix(".json"),
-            ["translations", _, t, ..] => Some(*t),
+            ["translations", _, t, f] if f.ends_with(".json") => Some(*t),
             _ => None,
         };
-        type_.is_some_and(|t| absent.contains(t))
+        type_.is_some_and(|t| !known.contains(t))
     };
 
     let mut changes = vec![];
@@ -403,6 +539,10 @@ pub async fn export(state: &AppState, dir: &Path, dry_run: bool) -> anyhow::Resu
 
     let head_missing = !on_disk.contains(HEAD);
     if changes.is_empty() && !head_missing {
+        // Left by a run that stopped after its last file.
+        if !dry_run {
+            remove_if_there(&dir.join(MARKER))?;
+        }
         return Ok(changes);
     }
     changes.sort_by(|a, b| path_of(a).cmp(path_of(b)));
@@ -416,10 +556,18 @@ pub async fn export(state: &AppState, dir: &Path, dry_run: bool) -> anyhow::Resu
         return Ok(changes);
     }
 
+    if head_missing {
+        std::fs::create_dir_all(dir)?;
+        let marker = dir.join(MARKER);
+        write_new(&marker, b"karb home export: not finished; run it again\n")
+            .context("writing the progress marker")?;
+    }
     for change in &changes {
         match change {
+            // A leftover temporary file may already be gone: writing its
+            // file replaces it.
             Change::Removed(rel) => {
-                std::fs::remove_file(at(dir, rel)).with_context(|| format!("removing {rel}"))?
+                remove_if_there(&at(dir, rel)).with_context(|| format!("removing {rel}"))?
             }
             Change::Added(rel) | Change::Changed(rel) => {
                 let path = at(dir, rel);
@@ -429,12 +577,13 @@ pub async fn export(state: &AppState, dir: &Path, dry_run: bool) -> anyhow::Resu
                 let bytes = if rel == HEAD { &head } else { &files[rel] };
                 // Whole or not at all: a new file beside it, then a rename.
                 let tmp = path.with_extension("json.tmp");
-                std::fs::write(&tmp, bytes).with_context(|| format!("writing {rel}"))?;
+                write_new(&tmp, bytes).with_context(|| format!("writing {rel}"))?;
                 std::fs::rename(&tmp, &path).with_context(|| format!("writing {rel}"))?;
             }
         }
     }
     prune_empty(dir)?;
+    remove_if_there(&dir.join(MARKER))?;
     Ok(changes)
 }
 
