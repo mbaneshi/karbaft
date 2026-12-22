@@ -449,7 +449,7 @@ No code changes.
 
 **Files:** Modify `crates/core/src/view.rs`, `crates/core/tests/view.rs`, the claim file.
 
-- [ ] **Step 1: Write the failing test** `a_prefix_is_shown_only_when_every_op_in_it_applies`, over the test views, with `ops` as raw JSON values and the empty root:
+- [x] **Step 1: Write the failing test** `a_prefix_is_shown_only_when_every_op_in_it_applies`, over the test views, with `ops` as raw JSON values and the empty root:
   - three whole operations that give a valid tree: `(3, that tree)`;
   - the same three and a fourth that names a node that does not exist: `(3, the tree of the first three)`;
   - a last operation that is not whole (`{"op": "add", "parent": ""}` with no node; a node with `props` and no `id`; a node with an `id` and no `type`): it is held back, the count is what came before;
@@ -457,10 +457,10 @@ No code changes.
   - no operation: `(0, the root)`;
   - an operation after one that failed is never applied: a fourth valid operation after a failing third still gives 2;
   - an operation that is not offered to the assistant (`style`) stops the prefix there.
-- [ ] **Step 2: Run and see it fail.** `cargo test -p karb-core --locked --test view a_prefix`.
-- [ ] **Step 3: Implement** `view_prefix`: walk `ops` in order; stop at the first that does not read as a `ChangeOp` or that `apply_tree_with(.., &rules(by))` refuses; after each applied operation, if `check_view` of the tree is empty, remember `(count, tree)`; return the last remembered pair, or `(0, root.clone())`. The turn does not call it in this part (no streamed chat exists); it is the contract the streamed turn takes later, and the test pins it.
-- [ ] **Step 4: Run** `cargo test -p karb-core --locked --test view --test architecture`; update the claim file. Expected: pass.
-- [ ] **Step 5: Commit.** `feat(core): view_prefix, which operations of a view may be shown while more arrive (#670)`.
+- [x] **Step 2: Run and see it fail.** `cargo test -p karb-core --locked --test view a_prefix`.
+- [x] **Step 3: Implement** `view_prefix`: walk `ops` in order; stop at the first that does not read as a `ChangeOp` or that `apply_tree_with(.., &rules(by))` refuses; after each applied operation, if `check_view` of the tree is empty, remember `(count, tree)`; return the last remembered pair, or `(0, root.clone())`. The turn does not call it in this part (no streamed chat exists); it is the contract the streamed turn takes later, and the test pins it.
+- [x] **Step 4: Run** `cargo test -p karb-core --locked --test view --test architecture`; update the claim file. Expected: pass.
+- [x] **Step 5: Commit.** `feat(core): view_prefix, which operations of a view may be shown while more arrive (#670)`.
 
 ### Task 3: The assistant's catalogue as data, and the proof answer
 

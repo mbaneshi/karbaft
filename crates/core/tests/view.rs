@@ -820,3 +820,103 @@ fn an_empty_view_is_refused_for_the_assistant() {
         at("/view", "view.empty")
     );
 }
+
+#[test]
+fn a_prefix_is_shown_only_when_every_op_in_it_applies() {
+    setup();
+    let root = tree(vec![]);
+    let by = Writer::Assistant;
+    let add = |parent: &str, after: Option<&str>, node: Value| json!({"op": "add", "parent": parent, "after": after, "node": node});
+    let applied = |ops: &[Value], by: Writer| {
+        let ops: Vec<karb_core::site::change::ChangeOp> = ops
+            .iter()
+            .cloned()
+            .map(|o| serde_json::from_value(o).unwrap())
+            .collect();
+        view::apply(&root, &ops, by).unwrap()
+    };
+    let pile = add(
+        "",
+        None,
+        json!({"id": "p", "type": "test-pile", "props": {"gap": "m"}}),
+    );
+    let a = add("p", None, card_node("a", json!({"label": "الف"})));
+    let b = add("p", Some("a"), card_node("b", json!({"label": "ب"})));
+    let three = [pile.clone(), a.clone(), b.clone()];
+    let whole = applied(&three, by);
+
+    // Nothing yet; then every operation that is whole and applies.
+    assert_eq!(view::view_prefix(&root, &[], by), (0, root.clone()));
+    assert_eq!(view::view_prefix(&root, &three, by), (3, whole.clone()));
+    assert_eq!(
+        view::view_prefix(&root, &three[..2], by),
+        (2, applied(&three[..2], by))
+    );
+
+    // An operation that names a node that is not there is not shown.
+    let missing = json!({"op": "remove", "id": "nowhere"});
+    let four = [pile.clone(), a.clone(), b.clone(), missing.clone()];
+    assert_eq!(view::view_prefix(&root, &four, by), (3, whole.clone()));
+
+    // An operation that is not whole yet is held back.
+    for partial in [
+        json!({"op": "add", "parent": ""}),
+        json!({"op": "add", "parent": "p", "node": {"props": {"label": "ج"}}}),
+        json!({"op": "add", "parent": "p", "node": {"id": "c"}}),
+        json!({"op": "ad"}),
+        json!("add"),
+    ] {
+        let ops = [pile.clone(), a.clone(), b.clone(), partial.clone()];
+        assert_eq!(
+            view::view_prefix(&root, &ops, by),
+            (3, whole.clone()),
+            "{partial}"
+        );
+    }
+
+    // A state between two operations that does not pass the check is skipped:
+    // a card whose fact is a path, before its `bind` arrives.
+    let card = add(
+        "",
+        None,
+        card_node("c", json!({"label": "x", "value": "{{item.count}}"})),
+    );
+    let bind = json!({"op": "bind", "id": "c", "bind": {"from": "test.totals"}});
+    assert_eq!(
+        view::view_prefix(&root, &[card.clone()], by),
+        (0, root.clone())
+    );
+    let both = [card.clone(), bind.clone()];
+    let bound_card = applied(&both, by);
+    assert_eq!(
+        bound_card.children[0].bind,
+        Some(json!({"from": "test.totals"}))
+    );
+    assert_eq!(view::view_prefix(&root, &both, by), (2, bound_card));
+
+    // Nothing after an operation that failed is applied.
+    let after_a_failure = [pile.clone(), a.clone(), missing, b.clone()];
+    assert_eq!(
+        view::view_prefix(&root, &after_a_failure, by),
+        (2, applied(&three[..2], by))
+    );
+
+    // An operation the assistant's view does not take stops the prefix
+    // there; a person's view takes it where the view rules do.
+    let style = json!({"op": "style", "id": "p", "style": {"gap": "m"}});
+    assert_eq!(
+        view::view_prefix(&root, &[pile.clone(), style, a.clone()], by),
+        (1, applied(&three[..1], by))
+    );
+    let unwrap = json!({"op": "unwrap", "id": "p"});
+    let unwrapped = [pile.clone(), a.clone(), unwrap];
+    assert_eq!(
+        view::view_prefix(&root, &unwrapped, by),
+        (2, applied(&three[..2], by))
+    );
+    let (n, flat) = view::view_prefix(&root, &unwrapped, Writer::Person);
+    assert_eq!((n, flat.children[0].id.as_str()), (3, "a"));
+    for kind in ["on", "wrap", "pin", "detach", "style", "unwrap"] {
+        assert!(!view::ASSISTANT_OPS.contains(&kind), "{kind}");
+    }
+}

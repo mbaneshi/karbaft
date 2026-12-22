@@ -759,3 +759,32 @@ pub fn apply(
     }
     if e.is_empty() { Ok(tree) } else { Err(e) }
 }
+
+/// The operations an assistant's view takes; it is offered no other kind.
+pub const ASSISTANT_OPS: [&str; 6] = ["add", "remove", "move", "set", "variant", "bind"];
+
+/// The streaming contract: of `ops` as they have arrived, how many leading
+/// operations are shown and the tree they give. An operation counts only if
+/// it is whole (it reads as a `ChangeOp`, so a node without its id or type
+/// is held back), is one this writer's view takes, and applies after the
+/// ones before it; the shown state is the longest such prefix whose tree
+/// passes [`check_view`]. `(0, root)`: nothing yet.
+pub fn view_prefix(root: &Node, ops: &[Value], by: Writer) -> (usize, Node) {
+    let mut shown = (0, root.clone());
+    let mut tree = root.clone();
+    for (n, raw) in ops.iter().enumerate() {
+        let taken = by == Writer::Person
+            || (raw["op"].as_str()).is_some_and(|kind| ASSISTANT_OPS.contains(&kind));
+        let Some(op) = serde_json::from_value(raw.clone()).ok().filter(|_| taken) else {
+            break;
+        };
+        let Ok(next) = crate::site::change::apply_tree_with(&tree, &[op], &rules(by)) else {
+            break;
+        };
+        tree = next;
+        if check_view(&tree, by).is_empty() {
+            shown = (n + 1, tree.clone());
+        }
+    }
+    shown
+}
