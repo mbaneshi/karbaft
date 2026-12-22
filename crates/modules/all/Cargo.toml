@@ -21,6 +21,7 @@ karb-module-shop = { path = "../shop", optional = true }
 karb-module-licenses = { path = "../licenses", optional = true }
 karb-module-journeys = { path = "../journeys", optional = true }
 karb-module-cad = { path = "../cad", optional = true }
+karb-module-content = { path = "../content", optional = true }
 karb-module-redirects = { path = "../redirects", optional = true }
 karb-module-aliases = { path = "../aliases", optional = true }
 karb-module-seo = { path = "../seo", optional = true }
@@ -49,6 +50,8 @@ seo = ["dep:karb-module-seo"]
 mcp = ["dep:karb-module-mcp"]
 # `cad` mounts a browser app for signed-in end users (ADR 0027). Not default.
 cad = ["dep:karb-module-cad"]
+# `content` sends a published post to the business's own channel when a person says so (#388). Not default.
+content = ["dep:karb-module-content"]
 
 [dev-dependencies]
 karb-core = { path = "../../core", features = ["testkit"] }

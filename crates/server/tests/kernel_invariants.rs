@@ -86,6 +86,8 @@ const UNDER_OWNER_EVENT: &[&str] = &["document", "document_version", "document_p
 /// `document.history`, `document.get`: a document's versions, read-only.
 /// `crm.stage_history`, `crm.payments`: the recorded changes and payments.
 const READS: &[&str] = &[
+    #[cfg(feature = "content")]
+    "content.publication.list",
     "appointment.find_slots",
     "appointment.day",
     "appointment.hours.get",
@@ -615,6 +617,9 @@ fn sample(type_: &str, n: u32) -> Value {
         "seo_site" => json!({"name": format!("سازمان {n}"), "defaults": false}),
         // A piece version is never edited and a (type, version) is written
         // once: the same data for every `n`, so `update` saves it unchanged.
+        "channel_profile" => {
+            json!({"channel": "bale", "handle": format!("@k1_{n}"), "voice": "", "enabled": true})
+        }
         "composition" => json!({"type": "lib_k1_row", "version": 1, "label": "ردیف",
             "region": "page", "schema": {"type": "object", "additionalProperties": false,
                 "properties": {"title": {"type": "string", "maxLength": 80}}},
@@ -984,6 +989,12 @@ async fn prepare(w: &World, name: &str) -> Value {
             file_proposal(w, "k1", "k1-key").await;
             json!({})
         }
+        // Publishing by hand (#388): a channel and a published post.
+        "content.post.send" => {
+            create(w, "channel_profile").await;
+            json!({"post_id": content_post(w).await})
+        }
+        "content.publication.list" => json!({}),
         "appointment.find_slots" => json!({}),
         "appointment.day" => json!({"date": "2026-12-12"}),
         "appointment.hours.get" => {
@@ -1653,6 +1664,18 @@ async fn layout_on(w: &World) {
     .unwrap();
 }
 
+/// A published post of its own.
+async fn content_post(w: &World) -> String {
+    let data = json!({"slug": "k1-content", "title": "عنوان", "body": "متن", "published": true});
+    let out = w
+        .state
+        .commands
+        .run(&w.owner, "post.create", json!({ "data": data }))
+        .await
+        .unwrap();
+    out["id"].as_str().unwrap().to_owned()
+}
+
 /// The input of a generic entity command (`<type>.<verb>`), after its setup.
 async fn generic_input(w: &World, type_: &str, verb: &str) -> Value {
     match verb {
@@ -1945,6 +1968,9 @@ const KNOWN_CAUSE_GAPS: [&str; 0] = [];
 /// Adding a command here is a reviewed act: it exempts that command from
 /// `k1_every_change_carries_the_callers_cause`.
 const CAUSE_NOT_APPLICABLE: &[&str] = &[
+    // A list of what was sent to a channel: read only.
+    #[cfg(feature = "content")]
+    "content.publication.list",
     // The generated reads for agents (`x-agent` fields). Each is read only
     // and writes its audit event (field names, no values) and nothing else.
     #[cfg(feature = "leads")]
