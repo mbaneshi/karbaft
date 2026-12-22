@@ -360,6 +360,11 @@ pub(crate) async fn base_ctx_in(
             },
         ),
         ("look_css", Value::from_safe_string(theme.look_css())),
+        // A site's own first-level heading size wins over a look's motif.
+        (
+            "own_display",
+            Value::from(theme.scales.get("type", "display").is_some()),
+        ),
         ("fonts", Value::from(Serde(&theme.fonts()))),
         (
             "screen",
@@ -672,6 +677,9 @@ fn render_node<'a>(
         html
     };
     if nested {
+        if b.type_ == "form" && b.variant.as_deref() == Some("compact") {
+            uses.push(StyleUse::CompactFormInColumn);
+        }
         let st = b.style.unwrap_or_default();
         for (key, step) in crate::style::block_steps(&st) {
             uses.push(StyleUse::Nested {
