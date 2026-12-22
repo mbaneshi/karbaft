@@ -2,6 +2,7 @@
 """Exports the licence catalogue of rah-andaz to JSONL for `karb data import`.
 
 Usage: export-licenses.py <rah-andaz.sqlite> <out.jsonl> [--batch 200] [--oracle <oracle.json>] [--no-derive]
+                          [--sectors <rah-andaz>/src/lib/licenses/sectors.ts]
 
 Each output line is one `licenses.import` input: {"licenses": [...]}. The
 source is opened read-only and only the licence tables are read. Standard
@@ -14,9 +15,14 @@ check KarBaft's derivation against; it is not imported. The last line also
 carries `"derive": true`, so the import recomputes the base kit and families
 once, after everything is loaded (`karb data import` runs only `*.import`
 commands); `--no-derive` leaves it out.
+
+v3 adds, per licence, `tags` (search looks in them) and, with `--sectors`, the
+sectors' names on the last line (`"sectors": [{"slug", "name"}]`), read from
+rah-andaz's own taxonomy file, so the finder shows «غذا و خوراکی» for `food`.
 """
 import argparse
 import json
+import re
 import sqlite3
 import sys
 from pathlib import Path
@@ -65,13 +71,13 @@ def licenses(db):
         " t.introduction_fa, t.guide_message_fa, t.receive_method,"
         " t.issue_duration, t.issue_duration_unit, t.validity, t.validity_unit,"
         " t.source_url, COALESCE(t.detail_retrieved_at, t.catalog_retrieved_at),"
-        " t.receiver_types"
+        " t.receiver_types, t.tags"
         " FROM license_types t JOIN license_facts f ON f.license_id = t.id"
         " ORDER BY t.id"
     ).fetchall()
     for (id_, code, title, official, issuer, sector, intro, guide, receive,
          duration, duration_unit, validity, validity_unit, url, retrieved,
-         receiver_types) in rows:
+         receiver_types, tags) in rows:
         yield {
             "id": str(id_),
             "code": clean(code),
@@ -87,8 +93,21 @@ def licenses(db):
             "source_url": url,
             "retrieved_at": retrieved,
             "receiver_types": clean(receiver_types),
+            "tags": clean(tags),
             "items": items_of(db, id_),
         }
+
+
+def sector_names(path):
+    """The sectors of rah-andaz's taxonomy file as [{"slug", "name"}], plus `other`."""
+    text = Path(path).read_text(encoding="utf-8")
+    found = re.findall(r'slug:\s*"([a-z]+)",\s*name_fa:\s*"([^"]+)"', text)
+    if not found:
+        sys.exit(f"no sector found in {path}")
+    names = [{"slug": slug, "name": name} for slug, name in found]
+    if all(s["slug"] != "other" for s in names):
+        names.append({"slug": "other", "name": "سایر"})
+    return names
 
 
 def oracle(db):
@@ -119,9 +138,11 @@ def main(argv=None):
     parser.add_argument("--batch", type=int, default=200)
     parser.add_argument("--no-derive", action="store_true", help="do not ask the last line to derive")
     parser.add_argument("--oracle", help="also write rah-andaz's derived values here (JSON)")
+    parser.add_argument("--sectors", help="rah-andaz's sectors.ts: the sector names go on the last line")
     args = parser.parse_args(argv)
     if args.batch < 1:
         parser.error("--batch must be at least 1")
+    sectors = sector_names(args.sectors) if args.sectors else None
     uri = Path(args.source).resolve().as_uri() + "?mode=ro"
     db = sqlite3.connect(uri, uri=True)
     total = lines = 0
@@ -131,6 +152,8 @@ def main(argv=None):
         def write(licences, last):
             nonlocal lines
             record = {"licenses": licences}
+            if last and sectors:
+                record["sectors"] = sectors
             if last and not args.no_derive:
                 record["derive"] = True
             out.write(json.dumps(record, ensure_ascii=False) + "\n")

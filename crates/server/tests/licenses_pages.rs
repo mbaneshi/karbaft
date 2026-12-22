@@ -102,3 +102,40 @@ async fn pages_show_source_text_as_text() {
     );
     assert_eq!(get(&app, "/licenses?page=abc").await.0, StatusCode::OK);
 }
+
+#[tokio::test]
+async fn the_finder_page_searches_and_keeps_its_view_in_the_address() {
+    let (app, _d) = site(true).await;
+    // The form is a plain GET form: the whole view lives in the address.
+    let (status, list) = get(&app, "/licenses").await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(
+        list.contains(r#"<form class="lead" method="get" action="/licenses" role="search">"#),
+        "{list}"
+    );
+    assert!(list.contains(r#"name="q""#) && list.contains(r#"<select name="sector">"#));
+    assert!(!list.contains("None"), "{list}");
+    // A hit, with the query shown back in the box (escaped) and in the title.
+    let (status, hit) = get(
+        &app,
+        "/licenses?q=%D9%BE%D8%B1%D9%88%D8%A7%D9%86%D9%87&who=person",
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{hit}");
+    assert!(hit.contains(r#"value="پروانه""#), "{hit}");
+    assert!(hit.contains(r#"href="&#x2f;licenses""#) || hit.contains(r#"href="/licenses""#));
+    // The licence has no applicant data, so the applicant filter leaves nothing:
+    // the page says so and is still a page.
+    assert!(hit.contains("مجوزی با این مشخصات پیدا نشد"), "{hit}");
+    let (status, found) = get(&app, "/licenses?q=%D9%BE%D8%B1%D9%88%D8%A7%D9%86%D9%87").await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(found.contains(r#"href="/licenses/42""#), "{found}");
+    assert!(found.contains("۱ مجوز از ۱"), "{found}");
+    // What a visitor types is shown as text.
+    let (_, odd) = get(&app, "/licenses?q=%3Cscript%3E").await;
+    assert!(!odd.contains("<script>\""), "{odd}");
+    assert!(odd.contains("&lt;script&gt;"), "{odd}");
+    // The old site's page parameter.
+    assert_eq!(get(&app, "/licenses?p=2").await.0, StatusCode::NOT_FOUND);
+    assert_eq!(get(&app, "/licenses?p=1").await.0, StatusCode::OK);
+}

@@ -20,7 +20,7 @@
 | `redirects` | نشانی‌های قدیمی | 0.1.0 |  | redirects |
 | `aliases` | نشانی‌های قدیمی با محتوا | 0.1.0 |  | aliases |
 
-## Commands (145)
+## Commands (148)
 
 | name | permission | autonomy | description |
 |---|---|---|---|
@@ -113,6 +113,9 @@
 | `lead.delete` | `lead:write` | ask | Delete a lead (سرنخ); optimistic lock by version, needs approval for agents. |
 | `lead.erase` | `lead:erase` | never | Erase a lead (سرنخ); erases personal data on request; people only, never agents. |
 | `lead.find` | `lead:read` | auto | Find lead rows (سرنخ), newest first, by equal values of: page, status. Returns only those fields. |
+| `lead.followup.check` | `lead:read` | auto | Whether a lead still waits for a follow-up: it is new and its form had the consent tick. Returns {waiting} and nothing about the person. A lead that is gone does not wait. |
+| `lead.followup.due` | `lead:system` | never | System only: a day after a lead arrived, asks the engine for one follow-up run for it if it is still new and its form had the consent tick. Sends nothing and calls no model itself. |
+| `lead.followup.send` | `lead:write` | ask | Send one short follow-up message by SMS to a lead that nobody has answered yet, and mark the lead as contacted. An assistant's call is not sent: it waits in the owner's inbox for approval. Refused for a lead that was answered, is gone, or whose form had no consent tick. |
 | `lead.intake` | `lead:intake` | auto | Submit a lead (سرنخ); public form submission, only the intake fields are kept. |
 | `lead.read` | `lead:read` | auto | Read one lead (سرنخ) by id. Returns only: page, status. |
 | `lead.update` | `lead:write` | ask | Update a lead (سرنخ); optimistic lock by version. |

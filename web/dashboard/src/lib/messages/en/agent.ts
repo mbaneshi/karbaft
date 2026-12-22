@@ -34,7 +34,14 @@ export const AGENT = {
 	otherOps: 'Other actions with no preview',
 	newPiece: 'New piece',
 	version: 'version',
-	toVersion: 'to'
+	toVersion: 'to',
+	viewLabel: "The answer's view",
+	viewShow: 'Show the view',
+	viewOlder: 'This view is drawn from your data each time it is opened.',
+	viewNow: 'These figures were read from your data just now; the assistant neither saw nor wrote them.',
+	viewFailed: 'This view cannot be shown.',
+	viewEmptyTitle: 'There is no data for this view yet',
+	viewEmptyText: 'It will show here once there is some.'
 };
 
 export const AGENT_EXAMPLES = [
@@ -44,3 +51,5 @@ export const AGENT_EXAMPLES = [
 ];
 
 export const useExampleLabel = (t: string) => `Write this request: ${t}`;
+
+export const viewNth = (n: number) => `The answer's view ${n}`;

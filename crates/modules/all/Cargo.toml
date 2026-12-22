@@ -35,7 +35,7 @@ appointments = ["dep:karb-module-appointments"]
 shop = ["dep:karb-module-shop"]
 # `licenses` is a read-only reference catalogue of licence types (public pages).
 licenses = ["dep:karb-module-licenses"]
-# `journeys` builds staged roadmaps from catalogue items (public pages). Not in production builds.
+# `journeys` builds staged roadmaps from catalogue items (public pages). In production builds since 2026-12-22.
 journeys = ["dep:karb-module-journeys"]
 # `redirects` answers old addresses with a 301 or 410 (NC-14, #438).
 redirects = ["dep:karb-module-redirects"]

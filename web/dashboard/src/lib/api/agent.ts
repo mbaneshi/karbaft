@@ -1,12 +1,17 @@
 import { Problem, request } from './core';
 import type { ChangesetView, ChatContext, ChatMessage, ChatReply } from '$lib/types';
 
-/** One turn. `context` tells the server what the person is looking at (a page being edited). */
-export const chat = (text: string, conversationId?: string | null, context?: ChatContext | null) =>
+/**
+ * One turn. `context` tells the server what the person is looking at (a page
+ * being edited). `options.views` says this caller can draw a view under the
+ * reply; without it the request is as it was.
+ */
+export const chat = (text: string, conversationId?: string | null, context?: ChatContext | null, options?: { views?: boolean }) =>
 	request<ChatReply>('POST', '/v1/agent/chat', {
 		text,
 		...(conversationId ? { conversation_id: conversationId } : {}),
-		...(context ? { context } : {})
+		...(context ? { context } : {}),
+		...(options?.views ? { views: true } : {})
 	});
 export const conversation = (id: string) =>
 	request<{ messages: ChatMessage[] }>('GET', `/v1/agent/conversations/${encodeURIComponent(id)}`);
