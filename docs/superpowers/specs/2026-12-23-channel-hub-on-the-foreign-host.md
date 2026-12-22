@@ -1,6 +1,6 @@
 # Design: the channel hub on the foreign host
 
-Status: proposed, 2026-12-23. For the founder's decision (section 8). Issue: #803.
+Status: accepted by the founder 2026-12-23 ("go with your recommendation"), except the backup destination, which is still open. Decisions in section 8. Issue: #803.
 Follows: the foreign channels RFC (`2026-12-22-foreign-channels-credentials-and-relay-rfc.md`, section 10), the inbound intake design, ADR 0029.
 
 ## 1. Intent
@@ -111,12 +111,12 @@ The route stores each event and runs one handler per kind. The alert already use
 - **A long-lived Instagram access token expires and must be renewed** (the lifetime is to be confirmed in the provider's documentation); a renewal reminder or an expiry alert is a follow-up.
 - **Messages from Iranian people may pass through the hub** once the bridge exists. Their handling and retention follow the Iranian customer-data rules, so the bridge's design must say how.
 
-## 8. Decisions for the founder
-1. Approach A (a separate instance named `hub`)? Recommended.
-2. The hostname the providers call (a name that is not a client's site and is not a `.ir` name, or a subdomain of a domain the founder owns).
-3. The hub's backup destination (not the private group used for Iranian sites).
-4. Accept the WhatsApp bridge as unofficial, for his own number only.
-5. A fresh Telegram bot for the alert (the founder creates it; the token goes in by hidden prompt).
+## 8. Decisions (2026-12-23)
+1. **Approach A, a separate instance named `hub`.** Accepted.
+2. **The hostname:** a subdomain of a non-`.ir` domain the founder owns, used for nothing else and not proxied by a CDN. Accepted; the name is kept in the private notes, not in this repository.
+3. **The hub's backup destination** (not the private group used for Iranian sites). **Open.**
+4. **The WhatsApp bridge is unofficial and is used for the founder's own number only.** Accepted.
+5. **A fresh Telegram bot for the alert**, created by the founder, its token entered at a hidden prompt. Accepted; the founder creates the bot when the hub is ready.
 
 ## 9. Left to the builder
 The silence check for a logged-out WhatsApp session; the token-expiry reminder; the exact unit limits for the bridge process; whether the hub's operator account is created by `karb-ctl` or by a one-off command.
