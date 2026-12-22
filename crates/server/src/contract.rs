@@ -144,9 +144,9 @@ pub fn breaking(old: &Value, new: &Value) -> Vec<String> {
 }
 
 fn fields_removed(out: &mut Vec<String>, what: &str, old: &Value, new: &Value) {
-    let (Some(o), Some(n)) = (props(old), props(new)) else {
-        return;
-    };
+    // A schema with no `properties` has no fields, so all the old ones are gone.
+    let none = Map::new();
+    let (o, n) = (props(old).unwrap_or(&none), props(new).unwrap_or(&none));
     for f in o.keys().filter(|f| !n.contains_key(*f)) {
         out.push(format!("{what}: field {f} removed"));
     }
@@ -164,6 +164,14 @@ mod tests {
     fn cmd(name: &str, props: Value, required: Value) -> Value {
         json!({"name": name, "autonomy": "ask", "visitor": false,
                "input_schema": {"properties": props, "required": required}})
+    }
+
+    #[test]
+    fn a_new_schema_without_properties_has_lost_every_field() {
+        let old = doc(json!([cmd("a.do", json!({"x": {}, "y": {}}), json!([]))]));
+        let new = doc(json!([{"name": "a.do", "autonomy": "ask", "visitor": false,
+                              "input_schema": {}}]));
+        assert_eq!(breaking(&old, &new).len(), 2);
     }
 
     #[test]

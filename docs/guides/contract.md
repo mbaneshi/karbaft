@@ -37,6 +37,8 @@ It compares this build with an older export and prints what a client built for t
 
 Adding a command, a record type or an optional field is not reported.
 
+Not checked: a changed field type, a removed enum value, a nested field removed or newly required, a changed autonomy or permission, a record field newly required. No release is gated on the check until these are covered.
+
 ## Not in the file yet
 
 Event names with their payloads, the plain HTTP routes outside `/v1/commands`, and a generated client. They are the next steps of the same part.

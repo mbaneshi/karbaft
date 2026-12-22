@@ -624,21 +624,23 @@ async fn translations_missing(config: PathBuf, lang: String) -> anyhow::Result<(
 /// This build's contract, read from a fresh site in a temporary folder
 /// (every module, no provider), which is removed afterwards.
 async fn contract_now() -> anyhow::Result<serde_json::Value> {
-    let dir = std::env::temp_dir().join(format!("karb-contract-{}", std::process::id()));
-    std::fs::create_dir_all(&dir)?;
+    // Always a new folder with a random name, removed when `dir` is dropped.
+    let dir = tempfile::Builder::new()
+        .prefix("karb-contract-")
+        .tempdir()?;
     let built = async {
         let mut modules: Vec<Box<dyn karb_core::module::Module>> =
             vec![Box::new(karb_core::site::SiteModule)];
         modules.extend(karb_modules::all());
-        let caps = karb_server::app::capabilities(&Config::minimal(&dir))?;
-        let state = karb_server::app::build_state(Config::minimal(&dir), modules, caps).await?;
+        let caps = karb_server::app::capabilities(&Config::minimal(dir.path()))?;
+        let state =
+            karb_server::app::build_state(Config::minimal(dir.path()), modules, caps).await?;
         let doc = karb_server::contract::export(&state);
         state.pool.close().await;
         state.read_pool.close().await;
         anyhow::Ok(doc)
     }
     .await;
-    let _ = std::fs::remove_dir_all(&dir);
     built
 }
 
