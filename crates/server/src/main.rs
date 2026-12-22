@@ -909,7 +909,11 @@ async fn pack_apply(
                 PackChange::Kept { .. } => None,
             })
             .collect();
-        for line in pack::preview(&pack, &vars)? {
+        let shown = match demo.as_ref() {
+            Some(demo) => karb_server::pack_demo::effective(&pack, demo)?,
+            None => pack,
+        };
+        for line in pack::preview(&shown, &vars)? {
             if added
                 .iter()
                 .any(|a| line.trim_start().starts_with(a.as_str()))

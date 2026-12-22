@@ -1,7 +1,7 @@
-//! Pack imports and demo data (`karb pack apply --demo`): the showcase pack
-//! turns every business module on with data in each; sample people live in
-//! `demo.json`, reach a site only on request, are made up on their face, and
-//! never alert the site's owner.
+//! Pack imports and demo data (`karb pack apply --demo`): made-up content
+//! lives in `demo.json` and reaches a site only on request; the showcase pack
+//! then has data in every business module. Sample people are made up on their
+//! face and never alert the site's owner.
 #![cfg(all(feature = "leads", feature = "appointments", feature = "shop"))]
 
 use assert_cmd::Command;
@@ -14,8 +14,8 @@ use karb_server::{
     app::{AppState, build_app_with},
     pack::{self, PackChange, PackVars},
     pack_demo::{
-        self, DEMO_ACTOR, DEMO_NAME_WORD, DEMO_PHONE_KEYS, DEMO_REFUSED_KEYS, DEMO_TYPES, Demo,
-        demo_phone_ok,
+        self, DEMO_ACTOR, DEMO_CONTENT_TYPES, DEMO_NAME_WORD, DEMO_PHONE_KEYS, DEMO_REFUSED_KEYS,
+        DEMO_TYPES, Demo, demo_phone_ok,
     },
 };
 use serde_json::{Value, json};
@@ -105,6 +105,14 @@ async fn people(state: &AppState) -> i64 {
     n
 }
 
+#[cfg(feature = "licenses")]
+async fn licences(state: &AppState) -> i64 {
+    sqlx::query_scalar("SELECT COUNT(*) FROM licenses_license")
+        .fetch_one(&state.pool)
+        .await
+        .unwrap()
+}
+
 async fn outbox_rows(state: &AppState) -> i64 {
     sqlx::query_scalar("SELECT COUNT(*) FROM outbox")
         .fetch_one(&state.pool)
@@ -159,8 +167,8 @@ fn sample_lead(key: &str, phone: &str) -> Value {
         "data": {"name": "مریم نمونه", "phone": phone, "page": "contact"}})
 }
 
-/// The showcase pack on a fresh site: every module it lists is on, every
-/// module's public page answers, and a second apply adds nothing.
+/// The showcase pack with `--demo` on a fresh site: every module it lists is
+/// on, every module's public page answers, and a second apply adds nothing.
 #[cfg(all(
     feature = "licenses",
     feature = "journeys",
@@ -172,8 +180,14 @@ fn sample_lead(key: &str, phone: &str) -> Value {
 async fn the_showcase_pack_fills_every_module_and_its_pages_answer() {
     let p = pack::from_path(&packs_root().join("showcase")).unwrap();
     let (app, state, _d) = demo_site().await;
-    let preview = pack::apply(&state, &p, &vars(), true).await.unwrap();
-    let first = pack::apply(&state, &p, &vars(), false).await.unwrap();
+    let demo = Demo::of(&p).unwrap().unwrap();
+    let demo = Some(&demo);
+    let preview = pack_demo::apply(&state, &p, &vars(), demo, true)
+        .await
+        .unwrap();
+    let first = pack_demo::apply(&state, &p, &vars(), demo, false)
+        .await
+        .unwrap();
     assert_eq!(preview, first, "the dry run reports what the apply does");
     assert!(
         added(&first).contains(&"+ import licence-catalogue".to_owned()),
@@ -239,8 +253,6 @@ async fn the_showcase_pack_fills_every_module_and_its_pages_answer() {
         count("SELECT COUNT(*) FROM licenses_check WHERE is_base_kit = 1").await,
         4
     );
-    assert_eq!(people(&state).await, 0, "no sample person without --demo");
-
     // Each module's public page.
     for uri in [
         "/",
@@ -283,7 +295,9 @@ async fn the_showcase_pack_fills_every_module_and_its_pages_answer() {
     let (_, _, shop) = get(&app, "/products").await;
     assert!(shop.contains("<title>فروشگاه نمونه"), "the seo title");
 
-    let second = pack::apply(&state, &p, &vars(), false).await.unwrap();
+    let second = pack_demo::apply(&state, &p, &vars(), demo, false)
+        .await
+        .unwrap();
     assert_eq!(added(&second), Vec::<String>::new());
     assert!(second.contains(&PackChange::Kept {
         kind: "import".into(),
@@ -304,7 +318,10 @@ async fn the_showcase_pack_fills_every_module_and_its_pages_answer() {
 async fn an_import_is_not_run_again() {
     let p = pack::from_path(&packs_root().join("showcase")).unwrap();
     let (_app, state, _d) = demo_site().await;
-    pack::apply(&state, &p, &vars(), false).await.unwrap();
+    let demo = Demo::of(&p).unwrap().unwrap();
+    pack_demo::apply(&state, &p, &vars(), Some(&demo), false)
+        .await
+        .unwrap();
     sqlx::query("DELETE FROM licenses_license WHERE id = 'nemooneh-02'")
         .execute(&state.pool)
         .await
@@ -313,7 +330,9 @@ async fn an_import_is_not_run_again() {
         .execute(&state.pool)
         .await
         .unwrap();
-    pack::apply(&state, &p, &vars(), false).await.unwrap();
+    pack_demo::apply(&state, &p, &vars(), Some(&demo), false)
+        .await
+        .unwrap();
     let titles: Vec<String> = sqlx::query_scalar("SELECT title FROM licenses_license ORDER BY id")
         .fetch_all(&state.pool)
         .await
@@ -322,10 +341,12 @@ async fn an_import_is_not_run_again() {
     assert_eq!(titles[0], "عنوان صاحب سایت");
 }
 
-/// Without `--demo` no pack leaves a sample person on the site, though
-/// every pack ships a `demo.json`.
+/// Without `--demo` no pack leaves made-up content that lives in its
+/// `demo.json`: no sample person, question, note or licence, the posts are
+/// those of `pack.json`, and applying again (as on a site seeded by the pack
+/// before it had demo data) adds nothing.
 #[tokio::test]
-async fn no_pack_seeds_a_person_without_the_demo_flag() {
+async fn without_the_demo_flag_no_pack_adds_made_up_content() {
     for (name, dir) in pack_dirs() {
         assert!(dir.join("demo.json").is_file(), "{name}: no demo.json");
         let p = pack::from_path(&dir).unwrap();
@@ -338,7 +359,100 @@ async fn no_pack_seeds_a_person_without_the_demo_flag() {
             "{name}: {changes:?}"
         );
         assert_eq!(people(&state).await, 0, "{name}");
+        for ty in ["faq_item", "kb_source"] {
+            assert_eq!(rows(&state, ty).await, 0, "{name}: {ty}");
+        }
+        #[cfg(feature = "licenses")]
+        assert_eq!(licences(&state).await, 0, "{name}");
+        assert_eq!(rows(&state, "post").await, p.posts.len() as i64, "{name}");
+        // The showcase pack lists both; the industry packs neither.
+        if name != "showcase" {
+            for m in ["faq", "knowledge"] {
+                assert!(!state.modules.is_enabled(m), "{name}: {m} is on");
+            }
+        }
+        let again = pack_demo::apply(&state, &p, &vars(), None, false)
+            .await
+            .unwrap();
+        assert_eq!(added(&again), Vec::<String>::new(), "{name}");
     }
+}
+
+/// The showcase pack without `--demo` is pages and settings only: no row in
+/// any content table and no licence, and its pages still answer. The licence
+/// list is the module's page, not the pack's, and is 404 with no licence.
+#[cfg(all(
+    feature = "licenses",
+    feature = "journeys",
+    feature = "redirects",
+    feature = "seo",
+    feature = "aliases"
+))]
+#[tokio::test]
+async fn the_showcase_pack_without_the_demo_flag_has_no_rows() {
+    let p = pack::from_path(&packs_root().join("showcase")).unwrap();
+    assert!(p.posts.is_empty() && p.seed.is_empty() && p.imports.is_empty());
+    let (app, state, _d) = demo_site().await;
+    pack_demo::apply(&state, &p, &vars(), None, false)
+        .await
+        .unwrap();
+    for ty in DEMO_CONTENT_TYPES
+        .iter()
+        .chain(&DEMO_TYPES)
+        .chain(&["post", "booking"])
+    {
+        assert!(state.modules.entity(ty).is_some(), "{ty}: no such type");
+        assert_eq!(rows(&state, ty).await, 0, "{ty}");
+    }
+    assert_eq!(licences(&state).await, 0);
+    assert_eq!(get(&app, "/licenses").await.0, StatusCode::NOT_FOUND);
+    for uri in ["/", "/nobat", "/about", "/contact", "/blog", "/products"] {
+        let (status, _, body) = get(&app, uri).await;
+        assert_eq!(
+            status,
+            StatusCode::OK,
+            "{uri}: {}",
+            &body[..body.len().min(300)]
+        );
+    }
+}
+
+/// A key or a post slug in both `pack.json` and `demo.json` stops the apply
+/// before anything is written.
+#[tokio::test]
+async fn a_key_or_slug_in_both_files_is_refused() {
+    let (_app, state, _d) = demo_site().await;
+    let post = json!({"slug": "news", "title": "خبر", "body": "متن", "published": true,
+        "published_at": null});
+    let question = json!({"type": "faq_item", "key": "a",
+        "data": {"question": "پرسش؟", "answer": "پاسخ"}});
+    let mut pack = small_pack();
+    pack["modules"] = json!(["leads", "faq"]);
+    pack["posts"] = json!([post]);
+    pack["seed"] = json!([question]);
+    for (demo, want) in [
+        (json!({"posts": [post]}), "demo post `news` is used twice"),
+        (json!({"seed": [question]}), "demo key `a` is used twice"),
+        (
+            json!({"seed": [sample_lead("a", "09700000001")]}),
+            "demo key `a` is used twice",
+        ),
+    ] {
+        let dir = pack_dir(&pack, Some(&demo));
+        let p = pack::from_path(dir.path()).unwrap();
+        let demo = Demo::of(&p).unwrap().unwrap();
+        let err = pack_demo::apply(&state, &p, &vars(), Some(&demo), false)
+            .await
+            .unwrap_err()
+            .to_string();
+        assert!(err.contains(want), "{want}: {err}");
+    }
+    assert_eq!(rows(&state, "post").await, 0);
+    let pages: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM site_page")
+        .fetch_one(&state.pool)
+        .await
+        .unwrap();
+    assert_eq!(pages, 0, "a refused apply wrote a page");
 }
 
 /// With `--demo` the rows land, the dry run says so first, and a second
@@ -358,8 +472,32 @@ async fn demo_rows_land_once() {
             .unwrap_or_else(|e| panic!("{name}: {e:#}"));
         assert_eq!(preview, first, "{name}: the dry run reports the apply");
 
+        // The content beside the sample people: posts, rows and switches.
+        assert_eq!(
+            rows(&state, "post").await,
+            (p.posts.len() + demo.posts.len()) as i64,
+            "{name}"
+        );
+        for m in &demo.modules {
+            assert!(state.modules.is_enabled(m), "{name}: {m} is off");
+        }
+        let (persons, content): (Vec<_>, Vec<_>) = demo
+            .seed
+            .iter()
+            .partition(|r| DEMO_TYPES.contains(&r.type_.as_str()));
+        for row in &content {
+            let in_pack = p.seed.iter().filter(|r| r.type_ == row.type_).count();
+            let in_demo = content.iter().filter(|r| r.type_ == row.type_).count();
+            assert_eq!(
+                rows(&state, &row.type_).await,
+                (in_pack + in_demo) as i64,
+                "{name}: {} rows",
+                row.type_
+            );
+        }
+
         let mut want: BTreeMap<&str, i64> = BTreeMap::new();
-        for row in &demo.seed {
+        for row in persons {
             *want.entry(row.type_.as_str()).or_default() += 1;
             let line = format!("+ demo {} {}", row.type_, row.key);
             assert!(added(&first).contains(&line), "{name}: no {line:?}");
@@ -521,7 +659,7 @@ fn values_of<'a>(v: &'a Value, keys: &[&str], out: &mut Vec<&'a Value>) {
 }
 
 /// The made-up rules over every `packs/*/demo.json`, read as plain JSON:
-/// every row is of a demo type, every name holds «نمونه», every phone and
+/// every row is of a listed type, and in the rows of sample people every name holds «نمونه», every phone and
 /// mobile is a demo number used once, no row has an email, a Bale id or a
 /// website, and every sample person has a name and a phone.
 #[test]
@@ -542,6 +680,9 @@ fn every_demo_row_is_made_up_on_its_face() {
         for row in seed {
             let id = row["key"].as_str().unwrap();
             let type_ = row["type"].as_str().unwrap();
+            if DEMO_CONTENT_TYPES.contains(&type_) {
+                continue;
+            }
             assert!(
                 DEMO_TYPES.contains(&type_),
                 "{name}/{id}: {type_} is not a demo type"

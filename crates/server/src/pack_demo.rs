@@ -10,23 +10,28 @@
 //! owner loaded since. A module that holds personal data may not be imported
 //! into.
 //!
-//! **Demo data.** Sample people (enquiries, purchase requests, CRM rows) look
-//! like personal data, so they must never reach a real customer's site. They
-//! live in a separate file, `demo.json`, beside `pack.json`, and are read
-//! only when `karb pack apply --demo` is given. `pack.json` still may not
-//! seed a personal type. Every demo row is made up on its face: its type is
-//! one of [`DEMO_TYPES`], each `name` holds the word «نمونه», each `phone`
-//! or `mobile` is from the block set aside for sample rows
-//! ([`demo_phone_ok`]), and no row carries a way to reach anyone
-//! ([`DEMO_REFUSED_KEYS`]). A file that breaks a rule is refused before the
-//! site is opened. The rows are created as the actor [`DEMO_ACTOR`], for
-//! which the enquiry and purchase-request hooks raise no owner notice. Demo rows use the same ledger as seed rows, so a second
-//! apply adds nothing and a row the owner deleted stays deleted.
+//! **Demo data.** Made-up content reaches a site only through `demo.json`,
+//! beside `pack.json`, read only when `karb pack apply --demo` is given. It
+//! may hold module ids to add to the pack's list, posts, seed rows and
+//! imports. [`effective`] joins these to the pack before it is applied, so
+//! they are filled, checked and recorded like the pack's own.
+//!
+//! **Sample people** (enquiries, purchase requests, CRM rows) look like
+//! personal data, and `pack.json` still may not seed a personal type. Such a
+//! row is of one of [`DEMO_TYPES`] and is made up on its face: each `name`
+//! holds the word «نمونه», each `phone` or `mobile` is from the block set
+//! aside for sample rows ([`demo_phone_ok`]), and no row carries a way to
+//! reach anyone ([`DEMO_REFUSED_KEYS`]). These rows are created as the actor
+//! [`DEMO_ACTOR`], for which the enquiry and purchase-request hooks raise no
+//! owner notice. Any other seed row is of one of [`DEMO_CONTENT_TYPES`]; a
+//! type outside both lists is refused. A file that breaks a rule is refused
+//! before the site is opened. Demo rows use the same ledger as seed rows, so
+//! a second apply adds nothing and a row the owner deleted stays deleted.
 
 use crate::app::AppState;
 use crate::pack::{self, Pack, PackChange, PackVars, SeedRow};
 use anyhow::{Context, anyhow, bail};
-use karb_core::{auth::Actor, ctx::Ctx};
+use karb_core::{auth::Actor, ctx::Ctx, site::Post};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet};
@@ -55,9 +60,8 @@ pub const DEMO_NAME_WORD: &str = "نمونه";
 /// digits), so the kernel's phone check takes it. The prefix is this one
 /// constant.
 pub const DEMO_PHONE_PREFIX: &str = "09700000";
-/// The only types `demo.json` may hold: enquiries, purchase requests and the
-/// CRM's records. Any other type is refused, so a demo file cannot add, say,
-/// a booking.
+/// The types of sample people a demo file may hold: enquiries, purchase
+/// requests and the CRM's records.
 pub const DEMO_TYPES: [&str; 8] = [
     "lead",
     "shop_request",
@@ -67,6 +71,25 @@ pub const DEMO_TYPES: [&str; 8] = [
     "crm_activity",
     "crm_growth_asset",
     "crm_outreach_draft",
+];
+/// The types of made-up content a demo file may hold, seeded like the pack's
+/// own rows. A type in neither list is refused, so a demo file cannot add,
+/// say, a booking.
+pub const DEMO_CONTENT_TYPES: [&str; 14] = [
+    "faq_item",
+    "kb_source",
+    "shop_category",
+    "shop_product",
+    "location",
+    "provider",
+    "service",
+    "provider_service",
+    "availability_rule",
+    "booking_settings",
+    "seo_site",
+    "seo_meta",
+    "redirects_rule",
+    "alias",
 ];
 /// The keys that must hold a demo phone, at any depth.
 pub const DEMO_PHONE_KEYS: [&str; 2] = ["phone", "mobile"];
@@ -100,12 +123,21 @@ pub fn demo_phone_ok(s: &str) -> bool {
         && s.bytes().all(|b| b.is_ascii_digit())
 }
 
-/// A pack's demo rows (`demo.json`): seed rows that may be of a personal
-/// type, applied only on request.
+/// A pack's demo data (`demo.json`), applied only on request.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Demo {
+    /// Module ids added to the pack's list.
+    #[serde(default)]
+    pub modules: Vec<String>,
+    #[serde(default)]
+    pub posts: Vec<Post>,
+    /// Content rows ([`DEMO_CONTENT_TYPES`]) and sample people
+    /// ([`DEMO_TYPES`]).
+    #[serde(default)]
     pub seed: Vec<SeedRow>,
+    #[serde(default)]
+    pub imports: Vec<PackImport>,
 }
 
 impl Demo {
@@ -145,10 +177,11 @@ impl Demo {
         }
     }
 
-    /// Every row is of a demo type ([`DEMO_TYPES`]); every `name` holds
-    /// «نمونه»; every `phone` and `mobile` is a string from the demo block;
-    /// no `email`, `bale_id` or `website` is there. Keys are checked at any
-    /// depth. The refusal names the row and the field, never the value.
+    /// Every row is of a type in [`DEMO_TYPES`] or [`DEMO_CONTENT_TYPES`].
+    /// In a row of the former, every `name` holds «نمونه», every `phone` and
+    /// `mobile` is a string from the demo block, and no `email`, `bale_id` or
+    /// `website` is there. Keys are checked at any depth. The refusal names
+    /// the row and the field, never the value.
     pub fn check_made_up(&self) -> anyhow::Result<()> {
         fn walk(v: &Value, row: &str) -> anyhow::Result<()> {
             match v {
@@ -181,17 +214,77 @@ impl Demo {
             }
         }
         for r in &self.seed {
+            if DEMO_CONTENT_TYPES.contains(&r.type_.as_str()) {
+                continue;
+            }
             anyhow::ensure!(
-                DEMO_TYPES.contains(&r.type_.as_str()),
-                "demo `{}`: type `{}` is not a demo type ({})",
+                is_person(r),
+                "demo `{}`: type `{}` is not a demo type ({}, {})",
                 r.key,
                 r.type_,
-                DEMO_TYPES.join(", ")
+                DEMO_TYPES.join(", "),
+                DEMO_CONTENT_TYPES.join(", ")
             );
             walk(&r.data, &r.key)?;
         }
         Ok(())
     }
+}
+
+/// Whether a demo row is a sample person, created by [`apply_demo`].
+fn is_person(row: &SeedRow) -> bool {
+    DEMO_TYPES.contains(&row.type_.as_str())
+}
+
+/// The pack with its demo data joined to it: the demo's module ids added to
+/// the list, its posts, content rows and imports after the pack's own. The
+/// sample people stay in `demo`. A key or post slug used twice is refused.
+pub fn effective(pack: &Pack, demo: &Demo) -> anyhow::Result<Pack> {
+    demo.check_made_up()?;
+    let mut keys: BTreeSet<&str> = pack
+        .seed
+        .iter()
+        .map(|r| r.key.as_str())
+        .chain(pack.imports.iter().map(|i| i.key.as_str()))
+        .collect();
+    let demo_keys = demo
+        .seed
+        .iter()
+        .map(|r| r.key.as_str())
+        .chain(demo.imports.iter().map(|i| i.key.as_str()));
+    for key in demo_keys {
+        anyhow::ensure!(
+            keys.insert(key),
+            "demo key `{key}` is used twice (demo rows share keys with the pack's seed rows)"
+        );
+    }
+    let mut slugs: BTreeSet<&str> = pack.posts.iter().map(|p| p.slug.as_str()).collect();
+    for post in &demo.posts {
+        anyhow::ensure!(
+            slugs.insert(post.slug.as_str()),
+            "demo post `{}` is used twice (demo posts share slugs with the pack's posts)",
+            post.slug
+        );
+    }
+    let mut out = pack.clone();
+    if !demo.modules.is_empty() {
+        // Without a list the pack leaves every switch as it is, and a list
+        // made here would turn the others off on a fresh site.
+        let list = out
+            .modules
+            .as_mut()
+            .ok_or_else(|| anyhow!("demo modules need a pack with a module list"))?;
+        for m in &demo.modules {
+            if !list.contains(m) {
+                list.push(m.clone());
+            }
+        }
+    }
+    out.posts.extend(demo.posts.iter().cloned());
+    out.seed
+        .extend(demo.seed.iter().filter(|r| !is_person(r)).cloned());
+    out.imports.extend(demo.imports.iter().cloned());
+    Ok(out)
 }
 
 /// Whether `module` is on once the pack is applied: as the pack's list says
@@ -303,19 +396,17 @@ pub(crate) async fn apply_imports(
     Ok(())
 }
 
-/// Every demo row is of a demo type and made up on its face, names a known
-/// entity type of a module the pack has on, keys are new (among demo rows, seed rows and imports), and each `@key`
-/// names an earlier demo row or one of the pack's seed rows. Checked before
-/// any write. Personal types are allowed here, and only here.
+/// Every sample person names a known entity type of a module the pack has on,
+/// and each `@key` names an earlier sample row or one of the seed rows of
+/// `pack`, which is the [`effective`] one. Checked before any write. Personal
+/// types are allowed here, and only here.
 fn check_demo(state: &AppState, pack: &Pack, demo: &Demo) -> anyhow::Result<()> {
-    demo.check_made_up()?;
     let mut known: BTreeMap<String, String> = pack
         .seed
         .iter()
         .map(|r| (r.key.clone(), String::new()))
         .collect();
-    let imports: BTreeSet<&str> = pack.imports.iter().map(|i| i.key.as_str()).collect();
-    for row in &demo.seed {
+    for row in demo.seed.iter().filter(|r| is_person(r)) {
         let def = state.modules.entity(&row.type_).ok_or_else(|| {
             anyhow!(
                 "pack needs module: no module of this build has entity type `{}` (demo `{}`)",
@@ -334,18 +425,13 @@ fn check_demo(state: &AppState, pack: &Pack, demo: &Demo) -> anyhow::Result<()> 
             "demo `{}`: data must be an object",
             row.key
         );
-        anyhow::ensure!(
-            !known.contains_key(&row.key) && !imports.contains(row.key.as_str()),
-            "demo key `{}` is used twice (demo rows share keys with the pack's seed rows)",
-            row.key
-        );
         pack::resolve_keys(&mut row.data.clone(), &known, &row.key)?;
         known.insert(row.key.clone(), String::new());
     }
     Ok(())
 }
 
-/// Adds the demo rows the ledger does not know yet, through `<type>.create`.
+/// Adds the sample people the ledger does not know yet, through `<type>.create`.
 /// One `demo <type> <key>` change each. The actor is [`DEMO_ACTOR`]. A row is never matched to an
 /// existing one by its data: a real visitor's row is never taken for a demo.
 async fn apply_demo(
@@ -358,6 +444,7 @@ async fn apply_demo(
     let perms = demo
         .seed
         .iter()
+        .filter(|r| is_person(r))
         .map(|r| format!("{}:write", r.type_))
         .collect();
     let mut ctx = actor_ctx(state, perms);
@@ -386,7 +473,7 @@ async fn apply_demo(
             }
         }
     }
-    for row in &demo.seed {
+    for row in demo.seed.iter().filter(|r| is_person(r)) {
         let def = entity(row)?;
         let (kind, slug) = ("demo".to_owned(), format!("{} {}", row.type_, row.key));
         let refers_to_gone = pack::seed_keys_in(&row.data)
@@ -430,9 +517,9 @@ async fn apply_demo(
     Ok(())
 }
 
-/// [`pack::apply`], then the demo rows when `demo` is given. The demo rows
-/// are checked before anything is written, so a bad `demo.json` changes
-/// nothing. The demo rows are not filled from `vars`.
+/// [`pack::apply`]; with `demo`, of the [`effective`] pack and then the sample
+/// people. The demo data is checked before anything is written, so a bad
+/// `demo.json` changes nothing. The sample people are not filled from `vars`.
 pub async fn apply(
     state: &AppState,
     pack: &Pack,
@@ -440,13 +527,13 @@ pub async fn apply(
     demo: Option<&Demo>,
     dry_run: bool,
 ) -> anyhow::Result<Vec<PackChange>> {
-    if let Some(demo) = demo {
-        check_demo(state, pack, demo)?;
-    }
+    let Some(demo) = demo else {
+        return pack::apply(state, pack, vars, dry_run).await;
+    };
+    let pack = &effective(pack, demo)?;
+    check_demo(state, pack, demo)?;
     let mut out = pack::apply(state, pack, vars, dry_run).await?;
-    if let Some(demo) = demo {
-        apply_demo(state, pack, demo, dry_run, &mut out).await?;
-    }
+    apply_demo(state, pack, demo, dry_run, &mut out).await?;
     Ok(out)
 }
 
@@ -477,6 +564,9 @@ mod tests {
     #[test]
     fn a_demo_row_must_read_as_made_up() {
         let demo = |data: Value| Demo {
+            modules: vec![],
+            posts: vec![],
+            imports: vec![],
             seed: vec![SeedRow {
                 type_: "lead".into(),
                 key: "a".into(),
@@ -514,6 +604,9 @@ mod tests {
     #[test]
     fn a_demo_row_is_of_a_demo_type() {
         let demo = |type_: &str| Demo {
+            modules: vec![],
+            posts: vec![],
+            imports: vec![],
             seed: vec![SeedRow {
                 type_: type_.into(),
                 key: "a".into(),

@@ -288,15 +288,9 @@ async fn pack_v2_applied_on_a_v1_site_changes_no_page() {
         let changes = pack::apply(&state, &v2, &vars, false)
             .await
             .unwrap_or_else(|e| panic!("{name} v2: {e:#}"));
-        // Posts, rows and module switches the pack gained since version 1
-        // are added (a pack adds what is missing); this test is about the
-        // pages.
         let added: Vec<String> = changes
             .iter()
-            .filter(|c| {
-                matches!(c, PackChange::Added { kind, .. }
-                if !["post", "seed", "module"].contains(&kind.as_str()))
-            })
+            .filter(|c| matches!(c, PackChange::Added { .. }))
             .map(ToString::to_string)
             .collect();
         assert_eq!(added, ["+ layout layout"], "{name}: {changes:?}");
@@ -345,25 +339,9 @@ fn dental_leads_is_the_dental_pack_without_booking() {
     let full = pack::from_path(&root.join("dental")).unwrap();
     let leads = pack::from_path(&root.join("dental-leads")).unwrap();
     assert_eq!(leads.id, "dental-leads");
-    // The dental pack's modules without booking, and its rows without the
-    // booking setup: the same questions and knowledge notes, key for key.
-    let without_booking = |p: &pack::Pack| -> Vec<String> {
-        let mut m = p.modules.clone().unwrap();
-        m.retain(|m| m != "appointments");
-        m
-    };
-    assert_eq!(leads.modules, Some(without_booking(&full)));
-    let rows = |p: &pack::Pack| -> Vec<(String, String)> {
-        p.seed
-            .iter()
-            .filter(|r| ["faq_item", "kb_source"].contains(&r.type_.as_str()))
-            .map(|r| (r.type_.clone(), r.key.clone()))
-            .collect()
-    };
-    assert_eq!(rows(&leads), rows(&full));
-    assert_eq!(
-        rows(&leads).len(),
-        leads.seed.len(),
+    assert_eq!(leads.modules.as_deref(), Some(&["leads".to_owned()][..]));
+    assert!(
+        leads.seed.is_empty(),
         "no rows of a module it does not list"
     );
     assert_eq!(
