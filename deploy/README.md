@@ -876,6 +876,29 @@ Copy backups off the machine too: a disk failure takes the backup
 directory with it. Backups hold personal data: keep them private, and know
 that a lead erased today stays in older backups until they rotate out.
 
+### Rolling out the files backup (`rollout-backup`)
+
+One command per host replaces `karb-ctl` and the shared `karb-backup@` units
+with those of the release, after which every site's backup carries its files.
+Run it as root from a clean checkout of the release tag (it refuses anything
+else). It also refuses a release whose `karb-ctl` lacks `backup-files` or any
+command the installed one has.
+
+```bash
+bash deploy/rollout-backup --check     # looks, changes nothing
+bash deploy/rollout-backup             # installs; no site restarts
+bash deploy/rollout-backup --morning   # the next day
+bash deploy/rollout-backup --back      # puts back what was installed before
+```
+
+The install backs up the biggest site and reports the memory peak of that run.
+If the backup fails, runs out of memory, writes no files archive or does not
+match its checksums, everything is put back; the same after Ctrl-C or a lost
+terminal. After `kill -9` or a power cut run `--back`. A peak at the limit with
+a successful backup is reported and left installed. `--back` restores the units
+first and `karb-ctl` second: the new unit calls `karb-ctl backup-files`, which
+an older script does not have.
+
 ### Restore drill (`restore-drill`)
 
 Proves backup and restore on a host, on a spare site of its own. Run it as root
