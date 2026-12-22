@@ -29,6 +29,7 @@ struct T {
 }
 
 async fn setup() -> T {
+    karb_module_blocks::install();
     let dir = tempfile::tempdir().unwrap();
     let pool = db::open(dir.path()).await.unwrap();
     let admin = create_user(&pool, "admin", "pw-123456", "admin")
@@ -191,6 +192,7 @@ async fn invalid_or_other_groups_are_refused_with_pointers() {
 }
 
 fn home() -> Value {
+    karb_module_blocks::install();
     json!({
         "slug": "home", "title": "خانه", "published": true,
         "doc": {"sections": [

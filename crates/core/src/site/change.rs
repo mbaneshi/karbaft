@@ -4,7 +4,7 @@
 //! editor and the assistant both edit a page through it
 //! (`docs/superpowers/plans/2026-12-20-ui-primitives.md`, primitive 3).
 
-use super::blocks::{acts_of, reads_of};
+use super::blocks::{acts_of, is_container, reads_of};
 use super::node::{self, Node, PAGE, Path, SECTION, Style};
 use super::page::{Block, Page, PageDoc};
 use crate::command::{Autonomy, Command, CommandError, ErasedCommand, FieldErrors};
@@ -61,12 +61,48 @@ pub enum ChangeOp {
         #[serde(default)]
         on: Option<Value>,
     },
+    /// A container's children take its place, in order; its style goes
+    /// with it (UI primitives stage 5b).
+    Unwrap { id: String },
+    /// Puts the siblings `ids` (contiguous, in order) into `node`, a new empty
+    /// container, at the place of the first (UI primitives stage 5b-2).
+    Wrap { ids: Vec<String>, node: Node },
 }
 
 /// The kinds, in this order; the shared case file lists the same.
-pub const KINDS: [&str; 8] = [
-    "add", "remove", "move", "set", "style", "variant", "bind", "on",
+pub const KINDS: [&str; 10] = [
+    "add", "remove", "move", "set", "style", "variant", "bind", "on", "unwrap", "wrap",
 ];
+
+/// What the site offers beside the rules every page follows: `layout` is the
+/// page builder's switch (the `layout` settings group). Off, an `add` holding
+/// a container and a `wrap` are refused with `layout.off`; nothing else is.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct ApplyRules {
+    pub layout: bool,
+}
+
+/// `layout.off` at the first op that makes a new container.
+fn gate(ops: &[ChangeOp]) -> Result<(), FieldErrors> {
+    let off = |at: String| Err(one(&at, "layout.off", "the page builder is off"));
+    for (n, op) in ops.iter().enumerate() {
+        match op {
+            ChangeOp::Wrap { .. } => return off(format!("/ops/{n}")),
+            ChangeOp::Add { node, .. } => {
+                let mut stack = vec![(node, format!("/ops/{n}/node"))];
+                while let Some((x, at)) = stack.pop() {
+                    if is_container(&x.type_) {
+                        return off(format!("{at}/type"));
+                    }
+                    let kids = x.children.iter().enumerate().rev();
+                    stack.extend(kids.map(|(i, c)| (c, format!("{at}/children/{i}"))));
+                }
+            }
+            _ => {}
+        }
+    }
+    Ok(())
+}
 
 pub(crate) fn one(pointer: &str, code: &str, message: &str) -> FieldErrors {
     let mut e = FieldErrors::default();
@@ -284,9 +320,10 @@ fn apply_one(
                     "style must be an object",
                 ));
             };
-            let known =
-                |k: &str| node::SECTION_STYLE.contains(&k) || node::BLOCK_STYLE.contains(&k);
-            if let Some(k) = patch.keys().find(|k| !known(k)) {
+            if let Some(k) = patch
+                .keys()
+                .find(|k| !node::STYLE_KEYS.contains(&k.as_str()))
+            {
                 return Err(one(
                     &format!("{at}/style/{k}"),
                     "style.unknown",
@@ -339,12 +376,82 @@ fn apply_one(
             }
             tree.at_mut(&path).expect("path").on = on.clone().filter(|o| !o.is_null());
         }
+        ChangeOp::Unwrap { id } => {
+            not_root(id, "id")?;
+            let (path, n) = found(tree, id, at, "id")?;
+            if !is_container(&n.type_) {
+                return Err(one(
+                    &format!("{at}/id"),
+                    "unwrap.container",
+                    "only a container can be unwrapped",
+                ));
+            }
+            let (k, up) = path.split_last().expect("not the root");
+            let parent = tree.at(up).expect("path").type_.clone();
+            if n.children.iter().any(|c| !accepts(&parent, &c.type_)) {
+                return Err(one(
+                    &format!("{at}/id"),
+                    "node.parent",
+                    "its parent does not accept what it holds",
+                ));
+            }
+            let kids = detach(tree, &path).children;
+            let at_parent = &mut tree.at_mut(up).expect("path").children;
+            at_parent.splice(*k..*k, kids);
+        }
+        ChangeOp::Wrap { ids, node: new } => {
+            let mut paths = Vec::new();
+            for (k, id) in ids.iter().enumerate() {
+                not_root(id, &format!("ids/{k}"))?;
+                paths.push(found(tree, id, at, &format!("ids/{k}"))?.0);
+            }
+            let first = paths.first().and_then(|p| p.split_last());
+            let in_row = |(k0, up): (&usize, &[usize])| {
+                let at_k = |(n, p): (usize, &Path)| p.split_last() == Some((&(k0 + n), up));
+                paths.iter().enumerate().all(at_k)
+            };
+            let Some((k0, up)) = first.filter(|f| in_row(*f)) else {
+                let what = "contiguous siblings of one parent, in order";
+                return Err(one(&format!("{at}/ids"), "wrap.siblings", what));
+            };
+            let (k0, up) = (*k0, up.to_vec());
+            let what = "an empty container";
+            if !is_container(&new.type_) {
+                return Err(one(&format!("{at}/node/type"), "wrap.container", what));
+            }
+            if !new.children.is_empty() {
+                return Err(one(&format!("{at}/node/children"), "wrap.container", what));
+            }
+            let parent = tree.at(&up).expect("path").type_.clone();
+            check_new(
+                tree,
+                &parent,
+                new,
+                &format!("{at}/node"),
+                accepts,
+                style_allowed,
+            )?;
+            let siblings = &mut tree.at_mut(&up).expect("path").children;
+            if let Some(k) = siblings[k0..k0 + ids.len()]
+                .iter()
+                .position(|c| !accepts(&new.type_, &c.type_))
+            {
+                let what = "not accepted by the container";
+                return Err(one(&format!("{at}/ids/{k}"), "node.parent", what));
+            }
+            let mut boxed = new.clone();
+            if boxed.props.is_null() {
+                boxed.props = Value::Object(Map::new());
+            }
+            boxed.children = siblings.drain(k0..k0 + ids.len()).collect();
+            siblings.insert(k0, boxed);
+        }
     }
     Ok(())
 }
 
 fn known_keys() -> impl Iterator<Item = &'static str> {
-    node::SECTION_STYLE.into_iter().chain(node::BLOCK_STYLE)
+    node::STYLE_KEYS.into_iter()
 }
 
 /// Applies `ops` in order to a copy of `root`. Pure. `accepts(parent_type,
@@ -352,7 +459,9 @@ fn known_keys() -> impl Iterator<Item = &'static str> {
 /// the first failing op at "/ops/{n}/{field}" (codes `node.not_found`,
 /// `node.root`, `node.taken`, `node.id`, `node.parent`, `node.cycle`,
 /// `node.after`, `node.variant`, `style.not_allowed`, `style.unknown`,
-/// `style.value`, `type`, `node.bind`, `node.on`); then `check_limits`.
+/// `style.value`, `type`, `node.bind`, `node.on`, `unwrap.container`,
+/// `wrap.siblings`, `wrap.container`); then
+/// `check_limits`.
 pub fn apply_tree(
     root: &Node,
     ops: &[ChangeOp],
@@ -414,11 +523,25 @@ fn check(page: &Page, under: &str, to: &str) -> Result<(), FieldErrors> {
 /// The operations on the page's tree, then the fields, then `Page::check`
 /// on the whole page: its errors keep the pointers a whole-page save
 /// reports (`/doc/sections/{i}/blocks/{j}/...`, `/slug`).
+/// With the page builder off (`apply_with` with the switch off).
 pub fn apply(
     page: &Page,
     ops: &[ChangeOp],
     fields: Option<&PageFields>,
 ) -> Result<Page, FieldErrors> {
+    apply_with(page, ops, fields, ApplyRules::default())
+}
+
+/// `apply` under the site's `rules` (the page builder's switch).
+pub fn apply_with(
+    page: &Page,
+    ops: &[ChangeOp],
+    fields: Option<&PageFields>,
+    rules: ApplyRules,
+) -> Result<Page, FieldErrors> {
+    if !rules.layout {
+        gate(ops)?;
+    }
     let out = edit(page, ops, fields)?;
     check(&out, "", "")?;
     Ok(out)
@@ -453,8 +576,13 @@ pub fn set_block(page: &Page, block_id: &str, props: &Value) -> Result<Page, Fie
 }
 
 /// Alias of `Add` (decision N3): a new section holding `block`, after the
-/// section containing `after`, or last. Errors as before this stage.
+/// section containing `after`, or last. Errors as before this stage; a
+/// container is refused (`layout.off`).
 pub fn add_block(page: &Page, after: Option<&str>, block: &Block) -> Result<Page, FieldErrors> {
+    if is_container(&block.type_) {
+        // The alias predates containers: they come through `page.change`.
+        return Err(one("/block/type", "layout.off", "use page.change"));
+    }
     let ids = node::section_ids(&page.doc);
     let (at, prev) = match after {
         None => (ids.len(), ids.last().cloned()),
@@ -512,24 +640,22 @@ pub fn add_block(page: &Page, after: Option<&str>, block: &Block) -> Result<Page
 /// The operation list's schema, carrying the block catalogue as the page
 /// schema does. Built when the schema is asked for, so module blocks are in.
 /// The `style` of a `style` op lists every key with its steps (the union of
-/// the section's and the block's).
+/// every node kind's: the section's, the block's, then each container's).
 fn ops_schema(g: &mut SchemaGenerator) -> Schema {
     let mut s = g.subschema_for::<Vec<ChangeOp>>();
     super::page::with_catalogue(&mut s);
     let kinds = node::style_schema();
     let mut union = kinds["section"].clone();
-    for (k, v) in kinds["block"]["properties"]
-        .as_object()
-        .into_iter()
-        .flatten()
-    {
+    let others = kinds.as_object().into_iter().flatten();
+    let others = others.filter(|(kind, _)| *kind != "section");
+    for (k, v) in others.flat_map(|(_, f)| f["properties"].as_object().into_iter().flatten()) {
         if union["properties"].get(k).is_none() {
             union["properties"][k] = v.clone();
-            if let Some(order) = union["x-order"].as_array_mut() {
-                order.push(json!(k));
-            }
         }
     }
+    let has = |k: &&str| union["properties"].get(*k).is_some();
+    let order: Vec<&str> = node::STYLE_KEYS.into_iter().filter(has).collect();
+    union["x-order"] = json!(order);
     let ops = g.definitions_mut().get_mut("ChangeOp");
     let variants = ops
         .and_then(|o| o.get_mut("oneOf"))
@@ -599,7 +725,7 @@ struct AddBlock(Store);
 #[async_trait]
 impl Command for PageChange {
     const NAME: &'static str = "page.change";
-    const DESCRIPTION: &'static str = "Edit one page with a list of operations (add, remove, move, set, style, variant, bind, on), applied in order and checked once; optimistic lock by version.";
+    const DESCRIPTION: &'static str = "Edit one page with a list of operations (add, remove, move, set, style, variant, bind, on, unwrap, wrap), applied in order and checked once; optimistic lock by version.";
     const PERMISSION: &'static str = "page:write";
     const AUTONOMY: Autonomy = Autonomy::Ask;
     type Input = PageChangeInput;
@@ -607,8 +733,20 @@ impl Command for PageChange {
 
     async fn execute(&self, ctx: &Ctx, i: PageChangeInput) -> Result<Value, CommandError> {
         let (ops, fields) = (&i.ops, i.page.as_ref());
+        let mut conn = self
+            .0
+            .store
+            .pool()
+            .acquire()
+            .await
+            .map_err(anyhow::Error::from)?;
+        let layout = crate::settings::layout_on_in(&mut conn).await?;
+        drop(conn);
+        let rules = ApplyRules { layout };
         self.0
-            .run(ctx, &i.page_id, i.version, |p| apply(p, ops, fields))
+            .run(ctx, &i.page_id, i.version, |p| {
+                apply_with(p, ops, fields, rules)
+            })
             .await
     }
 }

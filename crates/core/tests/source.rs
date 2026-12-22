@@ -178,6 +178,7 @@ impl Module for M {
 }
 
 async fn boot(modules: Vec<Box<dyn Module>>) -> anyhow::Result<ModuleRegistry> {
+    karb_module_blocks::install();
     let dir = tempfile::tempdir().unwrap();
     let pool = db::open(dir.path()).await.unwrap();
     let mut commands = Commands::new(Arc::new(RolePolicy));
@@ -472,6 +473,7 @@ fn posts(id: &str, bind: Option<Value>) -> Value {
 
 #[test]
 fn limits_are_checked_at_save() {
+    karb_module_blocks::install();
     stand_in_posts();
     let one = |p: &str, c: &str| vec![(p.to_owned(), c.to_owned())];
     let bound = posts("n0", Some(json!({"from": "site.posts", "limit": 13})));
@@ -488,6 +490,7 @@ fn limits_are_checked_at_save() {
 
 #[test]
 fn a_block_that_does_not_read_cannot_bind() {
+    karb_module_blocks::install();
     stand_in_posts();
     let text = json!({"id": "t1", "type": "text", "props": {"markdown": "x"},
                       "bind": {"from": "site.posts"}});

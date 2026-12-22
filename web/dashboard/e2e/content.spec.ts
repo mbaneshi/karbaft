@@ -869,6 +869,84 @@ test('page editor: an action is sent as an on operation', async ({ page, externa
 	});
 });
 
+/** The page schema with the layout primitives in its catalogue, as the server lists them (UI primitives stage 5b). */
+function withLayout() {
+	const leaf = (type: string, label: string, icon: string) => ({ type, label, icon, group: 'layout', schema: { type: 'object', properties: {} } });
+	const box = (type: string, label: string, icon: string) => ({ ...leaf(type, label, icon), accepts: 'page' });
+	const doc = PAGE_SCHEMA.properties.doc;
+	const schema = {
+		...PAGE_SCHEMA,
+		properties: {
+			...PAGE_SCHEMA.properties,
+			doc: {
+				...doc,
+				'x-block-groups': [...doc['x-block-groups'].slice(0, 2), { id: 'layout', label: 'چیدمان' }, doc['x-block-groups'][2]],
+				'x-blocks': [
+					...doc['x-blocks'],
+					box('stack', 'پشته', 'list-checks'),
+					box('grid', 'شبکه', 'columns'),
+					box('box', 'کادر', 'squares'),
+					leaf('heading', 'تیتر', 'article'),
+					leaf('button', 'دکمه', 'arrow-forward'),
+					leaf('divider', 'خط جداکننده', 'menu')
+				]
+			}
+		}
+	};
+	return MODULES.map((m) => (m.id === 'site' ? { ...m, entities: m.entities.map((e) => (e.type === 'page' ? { ...e, schema } : e)) } : m));
+}
+
+test('page editor: wrapping two blocks sends one wrap operation', async ({ page, external }) => {
+	void external;
+	const about = structuredClone(ABOUT);
+	about.doc.sections[1].blocks.push({ id: 'b-more', type: 'cards', props: { title: 'و بیشتر', items: [] } } as never);
+	await mock(page, {
+		'GET /v1/modules': withLayout(),
+		'GET /v1/entities/page/about': { id: 'about', version: 2, data: about },
+		'GET /v1/settings/layout': { value: { enabled: true }, version: 1 }
+	});
+	let body: Record<string, unknown> | null = null;
+	await page.route('**/v1/commands/page.change', (route) => {
+		body = route.request().postDataJSON();
+		return route.fulfill({ json: { id: 'about', version: 3 } });
+	});
+	await open(page, '/e/page/about', 'light');
+	await settle(page);
+	// The page editor opens on the conversation (#653); this test works the form.
+	await page.getByRole('group', { name: 'شیوهٔ ویرایش' }).getByRole('button', { name: 'فرم' }).click();
+	const section = page.getByRole('group', { name: 'بخش ۲' });
+	const picks = section.getByRole('checkbox', { name: 'انتخاب' });
+	await expect(picks).toHaveCount(2);
+	await picks.nth(0).check();
+	await picks.nth(1).check();
+	await section.getByRole('group', { name: 'گذاشتن در' }).getByRole('button', { name: 'پشته' }).click();
+	await expect(section.getByRole('group', { name: 'پشته' })).toBeVisible();
+	await page.getByRole('button', { name: 'ذخیره', exact: true }).click();
+	await expect.poll(() => body).not.toBeNull();
+	expect(body).toEqual({
+		page_id: 'about',
+		version: 2,
+		ops: [{ op: 'wrap', ids: ['b-cards', 'b-more'], node: { id: expect.any(String), type: 'stack', props: {} } }]
+	});
+});
+
+test('page editor: with the page builder off nothing new is offered', async ({ page, external }) => {
+	void external;
+	await mock(page, { 'GET /v1/modules': withLayout() });
+	await page.route('**/v1/settings/layout', (route) =>
+		route.fulfill({ status: 404, json: { type: 'about:blank', title: 'not found', status: 404, code: 'settings.unknown_group' } })
+	);
+	await open(page, '/e/page/about', 'light');
+	await settle(page);
+	await page.getByRole('group', { name: 'شیوهٔ ویرایش' }).getByRole('button', { name: 'فرم' }).click();
+	await expect(page.getByRole('checkbox', { name: 'انتخاب' })).toHaveCount(0);
+	await expect(page.getByRole('group', { name: 'گذاشتن در' })).toHaveCount(0);
+	await page.getByRole('button', { name: /افزودن بلوک در این بخش \(بخش ۱\)/ }).click();
+	const dialog = page.getByRole('dialog', { name: 'افزودن بلوک' });
+	for (const name of ['پشته', 'شبکه', 'کادر']) await expect(dialog.getByRole('button', { name: new RegExp(`^${name}`) })).toHaveCount(0);
+	for (const name of ['تیتر', 'دکمه', 'خط جداکننده']) await expect(dialog.getByRole('button', { name: new RegExp(`^${name}`) })).toHaveCount(1);
+});
+
 test('entity list: each row has an edit button that opens it', async ({ page, external }) => {
 	void external;
 	await mock(page);

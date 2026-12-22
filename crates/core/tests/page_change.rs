@@ -5,7 +5,9 @@
 use karb_core::command::FieldErrors;
 use karb_core::sdk::{PageFuture, Read};
 use karb_core::site::action;
-use karb_core::site::change::{ChangeOp, KINDS, PageFields, apply, apply_tree};
+use karb_core::site::change::{
+    ApplyRules, ChangeOp, KINDS, PageFields, apply, apply_tree, apply_with,
+};
 use karb_core::site::node::{self, Node, ROOT_ID};
 use karb_core::site::source::{self, SourceDecl, SourceQuery};
 use karb_core::site::{Page, PageDoc};
@@ -13,6 +15,7 @@ use serde_json::{Value, json};
 use std::path::Path;
 
 fn fixture() -> Value {
+    karb_module_blocks::install();
     let p = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/page_ops.json");
     serde_json::from_str(&std::fs::read_to_string(p).unwrap()).unwrap()
 }
@@ -36,6 +39,7 @@ fn one(p: &str, code: &str) -> Vec<(String, String)> {
 
 /// Three sections: a hero; two texts (muted band); a closing text.
 fn home() -> Page {
+    karb_module_blocks::install();
     page(&json!({"sections": [
         {"blocks": [{"id": "hero", "type": "hero", "props": {"title": "سلام"}}]},
         {"band": "muted", "blocks": [
@@ -85,7 +89,9 @@ fn every_shared_case_applies() {
         let name = case["name"].as_str().unwrap();
         let list: Vec<ChangeOp> = serde_json::from_value(case["ops"].clone())
             .unwrap_or_else(|e| panic!("{name}: ops do not parse: {e}"));
-        let got = apply(&page(&case["before"]), &list, None)
+        // The cases are about what operations do; the switch has its own test.
+        let on = ApplyRules { layout: true };
+        let got = apply_with(&page(&case["before"]), &list, None, on)
             .unwrap_or_else(|e| panic!("{name}: {:?}", e.codes));
         assert_eq!(
             got.doc.to_node(),
@@ -307,6 +313,7 @@ fn the_end_check_reports_page_pointers() {
 
 #[test]
 fn a_props_change_stores_the_page_exactly_as_before() {
+    karb_module_blocks::install();
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../packs/dental/pack.json");
     let pack: Value = serde_json::from_str(&std::fs::read_to_string(root).unwrap()).unwrap();
     let home: Page = serde_json::from_value(pack["pages"][0].clone()).unwrap();
@@ -389,6 +396,7 @@ fn password() -> String {
 }
 
 async fn setup() -> T {
+    karb_module_blocks::install();
     let dir = tempfile::tempdir().unwrap();
     let pool = karb_core::db::open(dir.path()).await.unwrap();
     let admin = create_user(&pool, "admin", &password(), "admin")
@@ -595,6 +603,7 @@ fn style_ops_set_and_clear_steps() {
 
 #[test]
 fn bind_ops_set_and_clear() {
+    karb_module_blocks::install();
     stand_in_posts();
     let p = page(&json!({"sections": [
         {"blocks": [{"id": "news", "type": "posts", "props": {}}]}
@@ -642,6 +651,7 @@ fn bind_ops_set_and_clear() {
 
 #[test]
 fn on_ops_set_and_clear() {
+    karb_module_blocks::install();
     stand_in_posts();
     let p = page(&json!({"sections": [
         {"blocks": [{"id": "f", "type": "form", "props": {"target": "lead"}}]}
@@ -672,5 +682,210 @@ fn on_ops_set_and_clear() {
             json!([{"op": "on", "id": "f", "on": {"submit": {"command": "lead.delete"}}}])
         ),
         one("/doc/sections/0/blocks/0/on/submit/command", "on.command")
+    );
+}
+
+// ---- unwrap (UI primitives stage 5b, #670) ----
+
+fn nested_doc() -> Value {
+    json!({"sections": [{"blocks": [
+        {"id": "a", "type": "text", "props": {"markdown": "الف"}},
+        {"id": "s", "type": "stack", "props": {}, "style": {"gap": "m"}, "children": [
+            {"id": "h", "type": "heading", "props": {"text": "تیتر"}},
+            {"id": "b", "type": "button", "props": {"label": "برو", "href": "/x"}}
+        ]},
+        {"id": "c", "type": "text", "props": {"markdown": "پ"}}
+    ]}]})
+}
+
+fn ids_of(p: &Page) -> Vec<String> {
+    p.doc.sections[0]
+        .blocks
+        .iter()
+        .map(|b| b.id.clone())
+        .collect()
+}
+
+#[test]
+fn unwrap_puts_the_children_in_place() {
+    karb_module_blocks::install();
+    let before = page(&nested_doc());
+    let op = ops(json!([{"op": "unwrap", "id": "s"}]));
+    let after = apply(&before, &op, None).unwrap();
+    assert_eq!(ids_of(&after), ["a", "h", "b", "c"]);
+    assert!(after.doc.blocks().all(|b| b.children.is_empty()));
+    assert!(
+        after.doc.blocks().all(|b| b.style.is_none()),
+        "the stack's style left with it"
+    );
+}
+
+#[test]
+fn unwrap_refuses_children_the_parent_does_not_accept() {
+    karb_module_blocks::install();
+    let doc = json!({"sections": [{"blocks": [
+        {"id": "x", "type": "box", "props": {}, "children": [
+            {"id": "b", "type": "button", "props": {"label": "برو", "href": "/x"}}
+        ]}
+    ]}]});
+    let root = page(&doc).doc.to_node();
+    let accepts = |p: &str, c: &str| match p {
+        node::PAGE => c == node::SECTION,
+        node::SECTION => c == "text" || c == "box",
+        _ => node::page_accepts(p, c),
+    };
+    let e = apply_tree(
+        &root,
+        &ops(json!([{"op": "unwrap", "id": "x"}])),
+        &accepts,
+        &node::style_allowed,
+    )
+    .unwrap_err();
+    assert_eq!(
+        codes(e),
+        [("/ops/0/id".to_owned(), "node.parent".to_owned())]
+    );
+}
+
+#[test]
+fn unwrap_refuses_a_leaf_and_a_section() {
+    karb_module_blocks::install();
+    let before = page(&nested_doc());
+    for (id, code) in [
+        ("a", "unwrap.container"),
+        ("section-1", "unwrap.container"),
+        (ROOT_ID, "node.root"),
+        ("nope", "node.not_found"),
+    ] {
+        let e = apply(&before, &ops(json!([{"op": "unwrap", "id": id}])), None).unwrap_err();
+        assert_eq!(
+            codes(e),
+            [("/ops/0/id".to_owned(), code.to_owned())],
+            "{id}"
+        );
+    }
+}
+
+// ---- wrap (UI primitives stage 5b-2, #670) ----
+
+const ON: ApplyRules = ApplyRules { layout: true };
+
+fn three_texts() -> Page {
+    karb_module_blocks::install();
+    page(&json!({"sections": [
+        {"blocks": [
+            {"id": "t1", "type": "text", "props": {"markdown": "یک"}},
+            {"id": "t2", "type": "text", "props": {"markdown": "دو"}},
+            {"id": "t3", "type": "text", "props": {"markdown": "سه"}}]},
+        {"blocks": [{"id": "u1", "type": "text", "props": {"markdown": "چهار"}}]}
+    ]}))
+}
+
+fn wrap_err(p: &Page, v: Value) -> Vec<(String, String)> {
+    codes(apply_with(p, &ops(v), None, ON).unwrap_err())
+}
+
+#[test]
+fn wrap_and_unwrap_round_trip() {
+    let start = three_texts();
+    let list = ops(json!([
+        {"op": "wrap", "ids": ["t1", "t2"], "node": {"id": "b", "type": "box", "props": {}}}
+    ]));
+    let wrapped = apply_with(&start, &list, None, ON).unwrap();
+    assert_eq!(ids_of(&wrapped), ["b", "t3"]);
+    let inside: Vec<&str> = wrapped.doc.sections[0].blocks[0]
+        .children
+        .iter()
+        .map(|b| b.id.as_str())
+        .collect();
+    assert_eq!(inside, ["t1", "t2"]);
+    let back = apply(&wrapped, &ops(json!([{"op": "unwrap", "id": "b"}])), None).unwrap();
+    assert_eq!(back.doc.to_node(), start.doc.to_node());
+}
+
+#[test]
+fn wrap_needs_contiguous_siblings() {
+    let p = three_texts();
+    let stack = json!({"id": "s", "type": "stack", "props": {}});
+    for ids in [
+        json!(["t1", "t3"]),
+        json!(["t2", "t1"]),
+        json!(["t3", "u1"]),
+        json!([]),
+    ] {
+        assert_eq!(
+            wrap_err(&p, json!([{"op": "wrap", "ids": ids, "node": stack}])),
+            one("/ops/0/ids", "wrap.siblings"),
+            "{ids}"
+        );
+    }
+    assert_eq!(
+        wrap_err(
+            &p,
+            json!([{"op": "wrap", "ids": ["t1", "nope"], "node": stack}])
+        ),
+        one("/ops/0/ids/1", "node.not_found")
+    );
+}
+
+#[test]
+fn wrap_needs_an_empty_container() {
+    let p = three_texts();
+    let wrap = |node: Value| json!([{"op": "wrap", "ids": ["t1"], "node": node}]);
+    assert_eq!(
+        wrap_err(
+            &p,
+            wrap(json!({"id": "x", "type": "text", "props": {"markdown": "x"}}))
+        ),
+        one("/ops/0/node/type", "wrap.container")
+    );
+    let full = json!({"id": "s", "type": "stack", "props": {}, "children": [
+        {"id": "h", "type": "heading", "props": {"text": "تیتر"}}]});
+    assert_eq!(
+        wrap_err(&p, wrap(full)),
+        one("/ops/0/node/children", "wrap.container")
+    );
+    assert_eq!(
+        wrap_err(&p, wrap(json!({"id": "t2", "type": "stack", "props": {}}))),
+        one("/ops/0/node/id", "node.taken")
+    );
+}
+
+#[test]
+fn a_move_into_and_out_of_a_container_works() {
+    karb_module_blocks::install();
+    let p = page(&json!({"sections": [{"blocks": [
+        {"id": "g1", "type": "grid", "props": {}, "children": [
+            {"id": "t1", "type": "text", "props": {"markdown": "یک"}}]},
+        {"id": "t2", "type": "text", "props": {"markdown": "دو"}}
+    ]}]}));
+    let into = apply(
+        &p,
+        &ops(json!([{"op": "move", "id": "t2", "parent": "g1", "after": "t1"}])),
+        None,
+    )
+    .unwrap();
+    assert_eq!(ids_of(&into), ["g1"]);
+    assert_eq!(into.doc.sections[0].blocks[0].children.len(), 2);
+    let out = apply(
+        &into,
+        &ops(json!([{"op": "move", "id": "t1", "parent": "section-1", "after": "g1"}])),
+        None,
+    )
+    .unwrap();
+    assert_eq!(ids_of(&out), ["g1", "t1"]);
+    // An error inside a container keeps the whole-page pointer.
+    let bad = apply(
+        &into,
+        &ops(json!([{"op": "set", "id": "t2", "props": {"markdown": 5}}])),
+        None,
+    )
+    .unwrap_err();
+    assert!(
+        bad.codes
+            .keys()
+            .any(|k| k.starts_with("/doc/sections/0/blocks/0/children/1/props")),
+        "{:?}",
+        bad.codes
     );
 }

@@ -1371,6 +1371,7 @@ dependencies = [
  "icu_calendar",
  "image",
  "jsonschema",
+ "karb-module-blocks",
  "libsqlite3-sys",
  "rand",
  "schemars",
@@ -1474,6 +1475,16 @@ dependencies = [
  "serde_json",
  "sha2",
  "tokio",
+]
+
+[[package]]
+name = "karb-module-blocks"
+version = "0.1.0"
+dependencies = [
+ "karb-core",
+ "schemars",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]
@@ -1608,6 +1619,7 @@ dependencies = [
  "karb-core",
  "karb-module-aliases",
  "karb-module-appointments",
+ "karb-module-blocks",
  "karb-module-cad",
  "karb-module-crm",
  "karb-module-faq",

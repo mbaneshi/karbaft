@@ -82,6 +82,76 @@ steps!(
     #[schemars(extend("x-labels" = ["گوشی کوچک", "تبلت", "رایانه"]))]
     Screen { Small = "small", Tablet = "tablet", Desktop = "desktop" }
 );
+steps!(
+    #[schemars(extend("x-labels" = ["زیر هم", "کنار هم"]))]
+    Direction { Column = "column", Row = "row" }
+);
+steps!(
+    #[schemars(extend("x-labels" = ["یک ستون", "دو ستون", "سه ستون", "چهار ستون", "پنج ستون", "شش ستون"]))]
+    Columns { One = "1", Two = "2", Three = "3", Four = "4", Five = "5", Six = "6" }
+);
+steps!(
+    #[schemars(extend("x-labels" = ["برابر", "ستون آغاز پهن‌تر", "ستون پایان پهن‌تر"]))]
+    Tracks { Equal = "equal", StartWide = "start_wide", EndWide = "end_wide" }
+);
+steps!(
+    #[schemars(extend("x-labels" = ["از آغاز", "وسط", "در پایان", "کشیده"]))]
+    Align { Start = "start", Center = "center", End = "end", Stretch = "stretch" }
+);
+steps!(
+    #[schemars(extend("x-labels" = ["از آغاز", "وسط", "در پایان", "با فاصلهٔ برابر"]))]
+    Justify { Start = "start", Center = "center", End = "end", Between = "between" }
+);
+steps!(
+    #[schemars(extend("x-labels" = ["بی‌گردی", "مانند دکمه", "مانند کارت", "کاملاً گرد"]))]
+    RadiusStep { None = "none", Control = "control", Card = "card", Pill = "pill" }
+);
+steps!(
+    #[schemars(extend("x-labels" = ["به اندازهٔ محتوا", "نیم صفحه", "سه‌چهارم صفحه", "تمام صفحه"]))]
+    HeightStep { Auto = "auto", Half = "half", Tall = "tall", Screen = "screen" }
+);
+steps!(
+    #[schemars(extend("x-labels" = ["ملایم", "پررنگ"]))]
+    Scrim { Soft = "soft", Strong = "strong" }
+);
+
+/// A style value that may change by screen: one step, or the step on phones
+/// (`base`) and from the site's `tablet` and `desktop` screens up.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+#[serde(
+    untagged,
+    deny_unknown_fields,
+    bound(deserialize = "T: Deserialize<'de>")
+)]
+#[schemars(rename = "Responsive_{T}")]
+pub enum Responsive<T> {
+    One(T),
+    By {
+        base: T,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        tablet: Option<T>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        desktop: Option<T>,
+    },
+}
+
+impl<T: Copy> Responsive<T> {
+    /// (screen, step): ("", base), then ("tablet", t), ("desktop", d) when set.
+    pub fn per_screen(&self) -> Vec<(&'static str, T)> {
+        match *self {
+            Responsive::One(t) => vec![("", t)],
+            Responsive::By {
+                base,
+                tablet,
+                desktop,
+            } => [("", Some(base)), ("tablet", tablet), ("desktop", desktop)]
+                .into_iter()
+                .filter_map(|(s, v)| v.map(|v| (s, v)))
+                .collect(),
+        }
+    }
+}
+
 /// The tokens a look may set, in the order its rule writes them.
 pub const LOOK_TOKENS: [&str; 3] = ["radius.card", "radius.control", "font.heading-weight"];
 

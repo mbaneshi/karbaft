@@ -1,0 +1,85 @@
+//! The props of the six layout primitives (UI primitives stage 5b, #670).
+//! A container's look is its style (named steps of the site's scales), not
+//! its props: only a box has one prop, its decorative backdrop.
+
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
+
+/// Links a visitor can follow: in-page, site-relative, web, e-mail, phone, SMS.
+const HREF: &str = "^(#|/|https?://|mailto:|tel:|sms:)";
+/// A path on this site only (`/media/<id>`, `/static/...`): no foreign host,
+/// and no quote or bracket that could leave `url('...')` (decision B8).
+const SITE_PATH: &str = "^/[A-Za-z0-9/._-]{1,200}$";
+
+/// A block with no props (a stack, a grid, a divider).
+#[derive(Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct NoProps {}
+
+#[derive(Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct BoxProps {
+    /// Decorative: drawn as a background with no alt text. A box that sets
+    /// it must set the inverse surface and a scrim (the kernel's layout check).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(
+        regex(pattern = SITE_PATH),
+        extend("x-label" = "تصویر زمینه (تزئینی)", "x-widget" = "image")
+    )]
+    backdrop: Option<String>,
+}
+
+fn level_two() -> u8 {
+    2
+}
+
+#[derive(Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+#[schemars(extend("x-order" = ["text", "level"]))]
+pub(crate) struct HeadingProps {
+    #[schemars(
+        length(min = 1, max = 160),
+        extend("x-translatable" = true, "x-label" = "متن تیتر")
+    )]
+    text: String,
+    #[serde(default = "level_two")]
+    #[schemars(
+        default = "level_two",
+        range(min = 1, max = 4),
+        extend(
+            "enum" = [1, 2, 3, 4],
+            "x-label" = "سطح تیتر",
+            "x-labels" = ["تیتر اصلی صفحه", "تیتر بخش", "تیتر زیربخش", "تیتر کوچک"]
+        )
+    )]
+    level: u8,
+}
+
+/// How a button looks.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+#[schemars(inline, extend("x-labels" = ["پررنگ", "کم‌رنگ"]))]
+enum ButtonKind {
+    Primary,
+    Quiet,
+}
+
+fn primary() -> ButtonKind {
+    ButtonKind::Primary
+}
+
+#[derive(Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+#[schemars(extend("x-order" = ["label", "href", "kind"]))]
+pub(crate) struct ButtonProps {
+    #[schemars(
+        length(min = 1, max = 60),
+        extend("x-translatable" = true, "x-label" = "متن دکمه")
+    )]
+    label: String,
+    #[schemars(regex(pattern = HREF), extend("x-label" = "پیوند دکمه", "x-widget" = "link"))]
+    href: String,
+    #[serde(default = "primary")]
+    #[schemars(default = "primary", extend("x-label" = "نمای دکمه"))]
+    kind: ButtonKind,
+}

@@ -23,6 +23,7 @@ struct T {
 }
 
 fn home() -> Value {
+    karb_module_blocks::install();
     json!({
         "slug": "home", "title": "خانه", "published": true,
         "doc": {"sections": [
@@ -33,6 +34,7 @@ fn home() -> Value {
 }
 
 async fn setup() -> T {
+    karb_module_blocks::install();
     let dir = tempfile::tempdir().unwrap();
     let pool = db::open(dir.path()).await.unwrap();
     let admin = create_user(&pool, "admin", "pw-123456", "admin")
@@ -530,4 +532,80 @@ async fn a_page_change_that_takes_a_used_slug_is_refused() {
         Some("slug.taken"),
         "{err:?}"
     );
+}
+
+// The page builder's switch (UI primitives stage 5b-2, #670).
+
+async fn layout_switch(t: &T, on: bool) {
+    // As `settings.update` of the `layout` group stores it.
+    sqlx::query(
+        r#"INSERT INTO settings ("group", value, version) VALUES ('layout', ?, 1)
+           ON CONFLICT("group") DO UPDATE SET value = excluded.value"#,
+    )
+    .bind(json!({"enabled": on}).to_string())
+    .execute(&t.pool)
+    .await
+    .unwrap();
+}
+
+#[tokio::test]
+async fn a_changeset_with_a_container_is_refused_while_the_switch_is_off() {
+    let t = setup().await;
+    let op = change(
+        &t.page_id,
+        1,
+        json!([{"op": "add", "parent": "section-2", "after": "services",
+                "node": {"id": "b1", "type": "box", "props": {}, "children": [
+                    {"id": "h1", "type": "heading", "props": {"text": "تیتر"}}]}}]),
+    );
+    let err = t
+        .changesets
+        .propose(&t.agent, "کادر", vec![op.clone()], None)
+        .await
+        .unwrap_err();
+    let CommandError::Invalid(errors) = err else {
+        panic!("{err:?}")
+    };
+    assert_eq!(
+        errors
+            .codes
+            .get("/ops/0/input/ops/0/node/type")
+            .map(String::as_str),
+        Some("layout.off"),
+        "{errors:?}"
+    );
+    layout_switch(&t, true).await;
+    let id = t
+        .changesets
+        .propose(&t.agent, "کادر", vec![op], None)
+        .await
+        .unwrap();
+    let view = t.changesets.get(&id).await.unwrap().unwrap();
+    let after = serde_json::to_value(&view.changes[0].after).unwrap();
+    assert_eq!(block_ids(&after), ["hero", "services", "b1"]);
+    approve(&t, &t.human, &id).await.unwrap();
+    let (version, data) = page_data(&t).await;
+    assert_eq!(version, 2);
+    assert_eq!(data["doc"], after["doc"], "stored == simulated after");
+}
+
+#[tokio::test]
+async fn approval_reads_the_switch_again() {
+    // Proposed while on, approved after it was turned off: refused, nothing written.
+    let t = setup().await;
+    layout_switch(&t, true).await;
+    let op = change(
+        &t.page_id,
+        1,
+        json!([{"op": "wrap", "ids": ["services"],
+                "node": {"id": "s1", "type": "stack", "props": {}}}]),
+    );
+    let id = t
+        .changesets
+        .propose(&t.agent, "پشته", vec![op], None)
+        .await
+        .unwrap();
+    layout_switch(&t, false).await;
+    assert!(approve(&t, &t.human, &id).await.is_err());
+    assert_eq!(page_data(&t).await.0, 1);
 }
