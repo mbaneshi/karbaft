@@ -1,6 +1,6 @@
 # Spec: the host agent's outbound mode (a foreign host calls the control room, and takes its jobs from the answer)
 
-**Status:** draft, for the founder's review. Nothing here is built. **Decision owner:** the founder. **Related:** `2026-12-20-foreign-host-as-second-arvanbox.md` (slices G0 to G5, decision "the host calls out, subject to measurement"), `2026-12-17-foreign-lane-on-ger-rfc.md` (Q3, the control channel), `2026-12-11-host-agent-wireguard-rfc.md` (the agent and its signed verbs), `2026-12-20-edge-contract-and-security-baseline.md` (inbound requests), ADR 0029 (foreign lane), ADR 0020 (host agent and `karb-ctl`).
+**Status:** accepted by the founder on 2026-12-22 (answers in section 7). Slices O1 to O3 are open as pull requests; nothing is installed on a host yet. **Decision owner:** the founder. **Related:** `2026-12-20-foreign-host-as-second-arvanbox.md` (slices G0 to G5, decision "the host calls out, subject to measurement"), `2026-12-17-foreign-lane-on-ger-rfc.md` (Q3, the control channel), `2026-12-11-host-agent-wireguard-rfc.md` (the agent and its signed verbs), `2026-12-20-edge-contract-and-security-baseline.md` (inbound requests), ADR 0029 (foreign lane), ADR 0020 (host agent and `karb-ctl`).
 
 ## 1. Intent
 
@@ -87,10 +87,14 @@ O1 to O3 touch `crates/` but not `crates/core`, so no core-change label is neede
 
 ## 7. Decisions for the founder
 
-1. **Approach.** Check-in with signed commands in the reply (A, recommended), or a reverse tunnel (B)?
-2. **Reply latency.** Plain 30 to 60 s check-ins (jobs start within a minute), or hold the reply up to 25 s so a job starts almost at once (recommended once O2 works; costs nothing at rest)?
-3. **Control-room address.** A dedicated name for the check-in endpoint (recommended, so it can be rate-limited and moved on its own), or a path on the existing site?
-4. **First verbs.** Read-only (`ping`, `status`, `capabilities`) until O4 is proven (recommended), then lifecycle verbs one at a time with your go.
+Answered on 2026-12-22. The founder said to finish the foreign host and gave the check-in address; the four choices below went ahead as recommended.
+
+1. **Approach.** Check-in with signed commands in the reply (A).
+2. **Reply latency.** Plain check-ins of 30 to 60 s for now. Holding the reply for up to 25 s stays an option once O2 is proven.
+3. **Control-room address.** A dedicated name, `fleet.` plus the control room's domain (the founder gave `fleet.karbaft.ir`). The check-in URL is that name plus `/v1/fleet/checkin`.
+4. **First verbs.** Read-only (`ping`, `status`, `capabilities`) until O4 is proven; lifecycle verbs one at a time, each with the founder's go.
+
+Status of the slices: O1 (#757), O2 (#759) and O3 (#761) are ready for review; O4 (installing on the foreign host) waits for the endpoint to be deployed and the founder's go.
 
 ## 8. Risks
 
