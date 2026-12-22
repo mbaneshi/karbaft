@@ -8,6 +8,7 @@ pub mod ai;
 #[cfg(any(test, feature = "contract"))]
 pub mod contract;
 pub mod gate;
+pub mod inbound;
 pub mod messenger;
 pub mod payments;
 pub mod redact;
@@ -17,6 +18,9 @@ pub use ai::{
     AiProvider, AiRequest, AiResponse, AiSender, AiUsage, FakeAi, Message, Role, ToolCall, ToolSpec,
 };
 pub use gate::{AiCall, AiGate, AiGateError, AiMode, AiSettings};
+pub use inbound::{
+    FakeInbound, Headers, Inbound, InboundProvider, Query, Refusal, Reply, SecretSet, SiteLane,
+};
 pub use messenger::{FakeMessenger, MessengerProvider, MessengerSender, Update};
 pub use payments::{
     FakePayments, Inquiry, PaymentError, PaymentEvent, PaymentProvider, PaymentStart, Refund,
