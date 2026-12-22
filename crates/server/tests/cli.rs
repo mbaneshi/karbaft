@@ -32,6 +32,7 @@ fn karb() -> Command {
 
 #[tokio::test]
 async fn migrate_then_user_add_then_login() {
+    let _one = ONE.lock().await;
     let dir = tempfile::tempdir().unwrap();
     let cfg = write_config(dir.path());
 
@@ -172,6 +173,7 @@ fn probe_addr_maps_unspecified_bind_to_loopback() {
 
 #[tokio::test]
 async fn health_reports_ok_for_a_running_server_and_fails_without_one() {
+    let _one = ONE.lock().await;
     let dir = tempfile::tempdir().unwrap();
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let port = listener.local_addr().unwrap().port();
@@ -318,6 +320,7 @@ fn pack_with_lead_forms_is_refused_without_the_leads_module() {
 /// serves the same pages and leads, and the audit chain verifies.
 #[tokio::test]
 async fn backup_restores_into_a_fresh_directory() {
+    let _one = ONE.lock().await;
     let dir = tempfile::tempdir().unwrap();
     let cfg = write_config(dir.path());
     {
@@ -585,6 +588,7 @@ fn data_import(cfg: &Path, command: &str, file: &Path) -> assert_cmd::assert::As
 #[cfg(feature = "licenses")]
 #[tokio::test]
 async fn data_import_runs_each_line() {
+    let _one = ONE.lock().await;
     let dir = tempfile::tempdir().unwrap();
     let cfg = write_config(dir.path());
     karb()
@@ -611,6 +615,7 @@ async fn data_import_runs_each_line() {
 #[cfg(feature = "licenses")]
 #[tokio::test]
 async fn data_import_refuses_other_commands() {
+    let _one = ONE.lock().await;
     let dir = tempfile::tempdir().unwrap();
     let cfg = write_config(dir.path());
     karb()
@@ -627,6 +632,7 @@ async fn data_import_refuses_other_commands() {
 #[cfg(feature = "licenses")]
 #[tokio::test]
 async fn data_import_stops_at_a_bad_line() {
+    let _one = ONE.lock().await;
     let dir = tempfile::tempdir().unwrap();
     let cfg = write_config(dir.path());
     karb()
@@ -867,7 +873,10 @@ async fn pack_v2_dry_run_on_a_v1_site_lists_only_the_switch() {
 /// instance of each; page `b` holds none. The state is closed.
 /// The tests that boot a site holding pieces: each boot loads the
 /// process-wide piece library from its own database, so they run one at a
-/// time (as compositions.rs does).
+/// time (as compositions.rs does). Every test in this file that boots a
+/// site in this process takes the lock, also those without pieces: their
+/// boot loads an empty library, which would take the pieces away from a
+/// test that is using them.
 static ONE: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
 async fn seed_pieces(dir: &Path) -> PathBuf {
