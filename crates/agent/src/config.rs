@@ -17,7 +17,9 @@ pub struct Config {
     /// `^[a-z0-9-]{1,32}$`.
     pub host_id: String,
     /// A tunnel address; never a wildcard (checked by `self-test` and serve).
-    pub listen: SocketAddr,
+    /// Absent on a host that only checks in (`[outbound]`).
+    #[serde(default)]
+    pub listen: Option<SocketAddr>,
     /// Base64 Ed25519 public keys of the control room; at least one.
     pub trusted_keys: Vec<String>,
     /// Verbs this host answers; anything else is 404. Default: the read
@@ -43,6 +45,37 @@ pub struct Config {
     /// Where the job runner leaves a one-time setup token for `job`.
     #[serde(default = "default_result_dir")]
     pub result_dir: PathBuf,
+    /// Outbound mode: this host calls the control room (see `outbound`).
+    #[serde(default)]
+    pub outbound: Option<OutboundConfig>,
+}
+
+/// `[outbound]`: where and how a host checks in. `trusted_keys` are the
+/// control room's keys, used to verify the commands in the replies.
+#[derive(Deserialize, Clone)]
+#[serde(deny_unknown_fields)]
+pub struct OutboundConfig {
+    /// `https://<control room>/v1/fleet/checkin`: https only, and exactly that path.
+    pub checkin_url: String,
+    /// This host's own private key (PKCS#8, mode 0600), made by `outbound-keygen`.
+    pub host_key_path: PathBuf,
+    /// Seconds between check-ins, 15 to 600.
+    #[serde(default = "default_interval_secs")]
+    pub interval_secs: u64,
+    /// Command ids already seen, kept on disk so a restart cannot reopen a replay.
+    #[serde(default = "default_seen_ids_path")]
+    pub seen_ids_path: PathBuf,
+    /// Tests only: allow a plain-http check-in address.
+    #[serde(skip)]
+    pub allow_plain_http: bool,
+}
+
+fn default_interval_secs() -> u64 {
+    45
+}
+
+fn default_seen_ids_path() -> PathBuf {
+    PathBuf::from("/var/lib/karb-agent/seen-command-ids")
 }
 
 fn default_allowed_verbs() -> Vec<String> {
@@ -82,6 +115,7 @@ impl fmt::Debug for Config {
         f.debug_struct("Config")
             .field("host_id", &self.host_id)
             .field("listen", &self.listen)
+            .field("outbound", &self.outbound.as_ref().map(|o| &o.checkin_url))
             .field("trusted_keys", &self.trusted_keys.len())
             .field("allowed_verbs", &self.allowed_verbs)
             .field("ops_command", &self.ops_command)
@@ -124,6 +158,12 @@ impl Config {
                 .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-');
         if !id_ok {
             bail!("host_id must match ^[a-z0-9-]{{1,32}}$");
+        }
+        if self.listen.is_none() && self.outbound.is_none() {
+            bail!("config needs `listen` (served mode) or `[outbound]` (check-in mode)");
+        }
+        if let Some(o) = &self.outbound {
+            o.validate(&self.host_id)?;
         }
         if self.trusted_keys.is_empty() {
             bail!("trusted_keys needs at least one key");
@@ -177,4 +217,30 @@ pub fn check_program(program: &str) -> anyhow::Result<PathBuf> {
         })
     };
     found.ok_or_else(|| anyhow::anyhow!("ops_command program not found: {program}"))
+}
+
+impl OutboundConfig {
+    fn validate(&self, host_id: &str) -> anyhow::Result<()> {
+        if !karb_fleet_proto::valid_host_id(host_id) {
+            bail!("outbound mode needs host_id to match ^[a-z][a-z0-9-]{{1,30}}$");
+        }
+        if !(15..=600).contains(&self.interval_secs) {
+            bail!("outbound.interval_secs must be between 15 and 600");
+        }
+        let url = reqwest::Url::parse(&self.checkin_url)
+            .map_err(|_| anyhow::anyhow!("outbound.checkin_url is not a URL"))?;
+        if url.scheme() != "https" && !self.allow_plain_http {
+            bail!("outbound.checkin_url must be https");
+        }
+        if url.host_str().is_none() || url.path() != karb_fleet_proto::CHECKIN_PATH {
+            bail!(
+                "outbound.checkin_url must be a host and exactly {}",
+                karb_fleet_proto::CHECKIN_PATH
+            );
+        }
+        if url.query().is_some() || url.fragment().is_some() || !url.username().is_empty() {
+            bail!("outbound.checkin_url must have no query, fragment or credentials");
+        }
+        Ok(())
+    }
 }
