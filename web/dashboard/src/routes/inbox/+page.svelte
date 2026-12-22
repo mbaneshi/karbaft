@@ -162,13 +162,14 @@
 				{@const check = checks[k]}
 				{@const set = sets[k]}
 				<li class="card" data-testid="inbox-item">
-					<div class="head">
+					<!-- The card's heading: what kind of decision this is. A page change's own card has headings one level below. -->
+					<h2 class="head">
 						<Badge tone="neutral">{sourceLabel(i.source)}</Badge>
 						{#if flags(i).includes('untrusted')}<Badge tone="warning">{INBOX.untrusted}</Badge>{/if}
 						{#if flags(i).includes('stale')}<Badge tone="warning">{INBOX.stale}</Badge>{/if}
-					</div>
+					</h2>
 					{#if set}
-						<ChangesetCard changeset={set} ondecided={pageChangeDecided} heading={2} />
+						<ChangesetCard changeset={set} ondecided={pageChangeDecided} />
 					{:else}
 						<p class="summary" id={summaryId} dir="auto">{check ? check.body : i.summary}</p>
 						{#if check}
@@ -291,6 +292,10 @@
 		background: var(--color-surface-raised);
 		border: 1px solid var(--color-border-default);
 		border-radius: var(--radius-card);
+	}
+	.head {
+		margin: 0;
+		font: inherit;
 	}
 	.head,
 	.actions {
