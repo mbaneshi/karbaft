@@ -458,11 +458,11 @@ This test adds no behaviour. It states, in one file with no feature gate, what t
 
 **Files:** Modify `web/dashboard/e2e/catalog.spec.ts`; create 20 PNGs under `web/dashboard/e2e/__screenshots__/catalog.spec.ts/`.
 
-- [ ] **Step 1: The lists.** `ENTRIES` gains `host-list`, `inbox-list`, `request-list`, `view-section`, `wallet-figures`, each in its alphabetical place. `TREE` gains the four leaf views (`view-section` is a layout view and is always drawn through the tree, as `view-grid` is).
-- [ ] **Step 2: Run under the lock and see the 20 screenshot tests fail** for want of a baseline: `bash web/dashboard/scripts/e2e-docker.sh catalog.spec.ts`. Every other test of the spec passes, the index test and the 10 axe tests of the five entries included.
-- [ ] **Step 3: Make exactly those baselines**, under the lock: `bash web/dashboard/scripts/e2e-docker.sh catalog.spec.ts --update-snapshots`. `git status` shows 20 new PNGs and no changed one. Open all 20 and look: right to left, Persian digits, nothing clipped at 360, the badge's tone readable in both modes, the link in reach. Say what was seen.
-- [ ] **Step 4: Run the spec once more without the flag** under the lock: all pass, the 16 `tree:` tests of the four leaf views against the same files.
-- [ ] **Step 5: Commit.** `test(dashboard): the gallery pages of the five new views at two widths and two modes (#804)`.
+- [x] **Step 1: The lists.** `ENTRIES` gains `host-list`, `inbox-list`, `request-list`, `view-section`, `wallet-figures`, each in its alphabetical place. `TREE` gains the four leaf views (`view-section` is a layout view and is always drawn through the tree, as `view-grid` is).
+- [x] **Step 2: Run under the lock and see the 20 screenshot tests fail** for want of a baseline: `bash web/dashboard/scripts/e2e-docker.sh catalog.spec.ts`. Every other test of the spec passes, the index test and the 10 axe tests of the five entries included.
+- [x] **Step 3: Make exactly those baselines**, under the lock: `bash web/dashboard/scripts/e2e-docker.sh catalog.spec.ts --update-snapshots`. `git status` shows 20 new PNGs and no changed one. Open all 20 and look: right to left, Persian digits, nothing clipped at 360, the badge's tone readable in both modes, the link in reach. Say what was seen.
+- [x] **Step 4: Run the spec once more without the flag** under the lock: all pass, the 16 `tree:` tests of the four leaf views against the same files.
+- [x] **Step 5: Commit.** `test(dashboard): the gallery pages of the five new views at two widths and two modes (#804)`.
 
 Between Task 2 and this task the dashboard e2e is not green (an entry without its baselines). From this commit on it is.
 

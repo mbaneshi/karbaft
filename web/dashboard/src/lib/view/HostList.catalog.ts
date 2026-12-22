@@ -5,7 +5,7 @@ import StatusList from './StatusList.svelte';
 const EMPTY = { emptyTitle: 'هنوز سروری گزارش نداده است.', emptyText: 'وقتی نخستین سرور گزارش بدهد، این‌جا نشان داده می‌شود.' };
 
 const ROWS: StatusRow[] = [
-	{ key: 'host:mizban-1', title: 'mizban-1', ltr: true, sub: '۲ سایت، ۱ سایت آماده نیست', state: 'سالم', tone: 'success', when: '۲ دقیقه پیش' },
+	{ key: 'host:mizban-1', title: 'mizban-1', ltr: true, sub: '۲ سایت، ۱ آماده نیست', state: 'سالم', tone: 'success', when: '۲ دقیقه پیش' },
 	{ key: 'host:mizban-2', title: 'mizban-2', ltr: true, sub: '۱ سایت', state: 'بی‌خبر', tone: 'warning', when: '۳ ساعت پیش' },
 	{ key: 'site:mizban-1:noor', title: 'noor.example.ir', ltr: true, sub: 'mizban-1', subLtr: true, state: 'آماده نیست', tone: 'danger', when: '۲ دقیقه پیش' },
 	{ key: 'site:mizban-2:sina', title: 'sina.example.ir', ltr: true, sub: 'mizban-2', subLtr: true, state: 'نامعلوم', tone: 'neutral', when: '۳ ساعت پیش' },

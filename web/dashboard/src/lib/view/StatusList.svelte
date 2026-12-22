@@ -43,10 +43,16 @@
 			<ul role="list">
 				{#each shown as r (r.key)}
 					<li>
-						<span class="title">{#if r.ltr}<Ltr text={r.title} />{:else}{r.title}{/if}</span>
-						{#if r.state}<span class="state"><Badge tone={r.tone ?? 'neutral'}>{r.state}</Badge></span>{/if}
-						{#if r.sub}<span class="sub">{#if r.subLtr}<Ltr text={r.sub} />{:else}{r.sub}{/if}</span>{/if}
-						{#if r.when}<span class="when">{r.when}</span>{/if}
+						<div class="line">
+							<span class="title">{#if r.ltr}<Ltr text={r.title} />{:else}{r.title}{/if}</span>
+							{#if r.state}<Badge tone={r.tone ?? 'neutral'}>{r.state}</Badge>{/if}
+						</div>
+						{#if r.sub || r.when}
+							<div class="line second">
+								<span class="sub">{#if r.sub}{#if r.subLtr}<Ltr text={r.sub} />{:else}{r.sub}{/if}{/if}</span>
+								{#if r.when}<span class="when">{r.when}</span>{/if}
+							</div>
+						{/if}
 					</li>
 				{/each}
 			</ul>
@@ -73,11 +79,9 @@
 	}
 	/* Two lines a row: the name and its state, then the second line and the time. */
 	li {
-		display: grid;
-		grid-template-columns: minmax(0, 1fr) auto;
-		align-items: center;
-		column-gap: var(--space-gap-stack);
-		row-gap: 0.15rem;
+		display: flex;
+		flex-direction: column;
+		gap: 0.15rem;
 		padding: 0.6rem var(--space-inset-card);
 	}
 	li + li,
@@ -85,27 +89,27 @@
 	ul + .note {
 		border-block-start: 1px solid var(--color-border-default);
 	}
+	.line {
+		display: flex;
+		align-items: baseline;
+		justify-content: space-between;
+		column-gap: var(--space-gap-stack);
+	}
 	.title {
-		grid-column: 1;
 		font-weight: 600;
+		min-inline-size: 0;
 		overflow-wrap: anywhere;
 	}
-	.state {
-		grid-column: 2;
-		justify-self: end;
-	}
-	.sub,
-	.when {
+	.second {
 		font-size: var(--font-size-sm);
 		color: var(--color-text-muted);
 	}
 	.sub {
-		grid-column: 1;
+		min-inline-size: 0;
 		overflow-wrap: anywhere;
 	}
 	.when {
-		grid-column: 2;
-		justify-self: end;
+		flex: none;
 		white-space: nowrap;
 	}
 	.more,
