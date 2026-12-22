@@ -48,7 +48,7 @@ A skill never names a model, a provider, a price or a permission. The role names
 - **Both deploy targets.** Skills live in the site's SQLite; nothing is fetched at run time. Shipped skills and cases are files in the repository, built into the pack.
 - **Iranian providers only on the critical path.** A skill run goes through the AI gate like every model call; the case runner has no default provider.
 - **Kernel.** Two small changes, both in decision K10-1: the document commands for history, opening a version and keeping one work for the kind of any versioned record type, under that type's own read and write permissions (today the kinds are a fixed list of two); and a record type may be declared without generated write commands, so that a skill is written only through the engine's commands. `document.revert` stays as it is, for pages and the theme: a skill is reverted by `engine.skill.revert`, because its checks need the role and the command list, which the kernel does not hold. The pull request adds its claim file under `crates/core/line-budget/` with the measured lines and needs the `core-change` label. Everything else is in `crates/engine`, `crates/server`, `packs/`, `evals/` and the dashboard.
-- **Numbers.** One ADR, the next free number when the pull request opens (not added to `docs/adr/README.md`; the release pull request does that). The engine's own schema gains its next step; no kernel migration.
+- **Numbers.** One ADR, numbered by its issue as `docs/adr/README.md` says (not added to the README's table; the release pull request does that). The engine's own schema gains its next step; no kernel migration.
 - Dashboard copy is Persian with Jalali dates, built from the dashboard kit's existing components.
 
 ## Review focus
