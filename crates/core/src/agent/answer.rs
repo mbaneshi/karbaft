@@ -52,7 +52,7 @@ pub struct TurnOptions {
 }
 
 /// The sentences added to the system prompt of a turn that can draw views.
-pub(super) const INSTRUCTIONS: &str = "You can also put one small view under your reply with \
+pub const INSTRUCTIONS: &str = "You can also put one small view under your reply with \
 view__show: a glance of a few cards, one panel, one table. Call read__views first, once in a \
 conversation, and use only the views, reads, fields and filter values it lists. \
 A figure, a date or a name from the business's data is never written: it is a path \
@@ -65,7 +65,7 @@ A view changes nothing: to change the site use the page tools.";
 
 /// One turn's view: what the caller offered, the conversation's last view,
 /// what was shown in this turn, and how many calls were refused.
-pub(super) struct Answer {
+pub struct Answer {
     choices: Choices,
     last: Option<Node>,
     shown: Option<Node>,
@@ -73,7 +73,7 @@ pub(super) struct Answer {
 }
 
 impl Answer {
-    pub(super) fn new(choices: Choices, last: Option<Node>) -> Answer {
+    pub fn new(choices: Choices, last: Option<Node>) -> Answer {
         Answer {
             choices,
             last,
@@ -82,7 +82,7 @@ impl Answer {
         }
     }
 
-    pub(super) fn specs() -> [ToolSpec; 2] {
+    pub fn specs() -> [ToolSpec; 2] {
         let text = json!({"type": "string"});
         let op = json!({
             "type": "object",
@@ -126,7 +126,7 @@ impl Answer {
     }
 
     /// `Some(result)` when `call` names one of the two tools. Reads nothing.
-    pub(super) fn run(&mut self, call: &ToolCall) -> Option<String> {
+    pub fn run(&mut self, call: &ToolCall) -> Option<String> {
         match call.name.as_str() {
             CATALOGUE => Some(self.catalogue().to_string()),
             SHOW => Some(self.show(&call.arguments).to_string()),
@@ -142,7 +142,7 @@ impl Answer {
     /// The fixed sentence that takes the place of the turn's text, if any.
     /// `said` is the model's last text (`None`: the turn ran out of calls);
     /// `queued`: the turn queued a change for the owner.
-    pub(super) fn fixed_reply(&self, said: Option<&str>, queued: bool) -> Option<&'static str> {
+    pub fn fixed_reply(&self, said: Option<&str>, queued: bool) -> Option<&'static str> {
         match (said, &self.shown) {
             (Some(text), Some(_)) if text.trim().is_empty() => Some(VIEW_REPLY),
             (None, Some(_)) if !queued => Some(VIEW_REPLY),
@@ -152,7 +152,7 @@ impl Answer {
     }
 
     /// The tree to store with the reply.
-    pub(super) fn take(self) -> Option<Value> {
+    pub fn take(self) -> Option<Value> {
         self.shown
             .map(|tree| serde_json::to_value(tree).expect("a node serializes"))
     }
