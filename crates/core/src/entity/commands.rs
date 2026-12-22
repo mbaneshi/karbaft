@@ -1,6 +1,7 @@
 //! The generated `<type>.create|update|delete` commands, plus `<type>.intake`
 //! for intake entities. The three writes offer a dry run
-//! (`{"before": .., "after": ..}`); intake and erase offer none.
+//! (`{"before": .., "after": ..}`); intake and erase offer none. `before`
+//! is the stored row and is shown only to a caller who may read the type.
 
 use super::{EntityDef, EntityStore};
 use crate::command::{Autonomy, CommandError, ErasedCommand, FieldErrors};
@@ -193,6 +194,13 @@ impl ErasedCommand for CrudCommand {
                 (before, Value::Null)
             }
             Op::Intake | Op::Erase => return Ok(None),
+        };
+        // `after` is the caller's own input. `before` is the stored row: only
+        // for a caller who may read this type, as the record API requires.
+        let before = if ctx.actor.can(&format!("{}:read", self.def.type_)) {
+            before
+        } else {
+            Value::Null
         };
         Ok(Some(json!({"before": before, "after": after})))
     }

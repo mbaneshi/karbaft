@@ -2100,3 +2100,101 @@ async fn page_ops_still_go_into_the_changeset() {
     assert_eq!(stored_title(&t).await, (1, "سلام".to_owned()));
     assert_eq!(tips(&t).await, 0);
 }
+
+#[tokio::test]
+async fn a_full_queue_is_told_to_the_model_and_the_turn_still_answers() {
+    let t = setup_with(vec![], true).await;
+    t.proposals.limit("assistant", 1);
+    t.fake.script.lock().unwrap().extend([
+        calls(&[("tip__create", &tip("یک")), ("tip__create", &tip("دو"))]),
+        text("یکی را پیشنهاد دادم."),
+    ]);
+    let out = run_turn(&t.deps, &t.agent, None, "دو نکته اضافه کن")
+        .await
+        .unwrap();
+    // The first fits; the second is refused at the tool call, so the model knows.
+    assert_eq!(out.proposal_ids.len(), 1);
+    assert_eq!(waiting(&t).await.len(), 1);
+    let said = tool_messages(&t, &out.conversation_id).await;
+    assert_eq!(said[0].content, "queued for owner approval");
+    assert!(
+        said[1].content.contains("too many changes are waiting"),
+        "{}",
+        said[1].content
+    );
+}
+
+#[tokio::test]
+async fn a_change_that_cannot_be_filed_at_the_end_does_not_fail_the_turn() {
+    let t = setup_with(vec![], true).await;
+    let made = t
+        .commands
+        .run(&t.human, "tip.create", json!({"data": {"text": "قدیمی"}}))
+        .await
+        .unwrap();
+    let id = made["id"].as_str().unwrap().to_owned();
+    let args = json!({"id": id, "data": {"text": "تازه"}}).to_string();
+    t.fake.script.lock().unwrap().extend([
+        calls(&[
+            ("tip__update", &args),
+            ("tip__create", &tip("هر روز آب بنوشید")),
+        ]),
+        text("هر دو را پیشنهاد دادم."),
+    ]);
+    // The row moves on between the tool call and the end of the turn: just
+    // before the model's second answer.
+    let (commands, human) = (t.commands.clone(), t.human.clone());
+    let moved: std::pin::Pin<Box<dyn std::future::Future<Output = ()> + Send>> =
+        Box::pin(async move {
+            commands
+                .run(
+                    &human,
+                    "tip.update",
+                    json!({"id": id, "data": {"text": "دیگر"}, "version": 1}),
+                )
+                .await
+                .unwrap();
+        });
+    let mut t = t;
+    t.deps.ai = AiSender::new(vec![Arc::new(Between {
+        inner: t.fake.clone(),
+        calls: std::sync::atomic::AtomicUsize::new(0),
+        before_second: tokio::sync::Mutex::new(Some(moved)),
+    })]);
+    let out = run_turn(&t.deps, &t.agent, None, "عوض کن و اضافه کن")
+        .await
+        .unwrap();
+    // The create is filed; the stale update is not; the reply says one was left out.
+    assert_eq!(out.proposal_ids.len(), 1);
+    assert_eq!(waiting(&t).await[0].command, "tip.create");
+    assert!(out.reply.starts_with("هر دو را پیشنهاد دادم."));
+    assert!(out.reply.contains("۱ تغییر"), "{}", out.reply);
+    let stored = history(&t, &out.conversation_id).await;
+    assert_eq!(stored.last().unwrap().content, out.reply);
+}
+
+/// The fake model, with something that happens just before its second answer.
+struct Between {
+    inner: Arc<FakeAi>,
+    calls: std::sync::atomic::AtomicUsize,
+    before_second:
+        tokio::sync::Mutex<Option<std::pin::Pin<Box<dyn std::future::Future<Output = ()> + Send>>>>,
+}
+
+#[async_trait::async_trait]
+impl karb_core::capability::AiProvider for Between {
+    fn id(&self) -> &str {
+        "fake"
+    }
+    async fn complete(
+        &self,
+        req: &karb_core::capability::AiRequest,
+    ) -> Result<AiResponse, CapabilityError> {
+        if self.calls.fetch_add(1, std::sync::atomic::Ordering::SeqCst) == 1
+            && let Some(f) = self.before_second.lock().await.take()
+        {
+            f.await;
+        }
+        self.inner.complete(req).await
+    }
+}

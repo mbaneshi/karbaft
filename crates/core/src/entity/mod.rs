@@ -832,11 +832,13 @@ impl EntityStore {
         expected_version: i64,
     ) -> Result<Value, CommandError> {
         let mut conn = self.pool.acquire().await.map_err(anyhow::Error::from)?;
+        // The order of the write: references first, then the version.
+        let before = fetch_data(&mut conn, def, id).await?;
+        if before.is_some() {
+            check_unreferenced(&mut conn, def, id).await?;
+        }
         check_version(&mut conn, def, id, expected_version).await?;
-        check_unreferenced(&mut conn, def, id).await?;
-        fetch_data(&mut conn, def, id)
-            .await?
-            .ok_or(CommandError::EntityNotFound)
+        before.ok_or(CommandError::EntityNotFound)
     }
 
     /// IMMEDIATE: takes the write lock up front (see SettingsStore::put:

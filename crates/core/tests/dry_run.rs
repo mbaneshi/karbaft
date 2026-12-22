@@ -328,3 +328,41 @@ async fn an_agent_may_dry_run_an_ask_command_but_not_a_never_command() {
         .unwrap_err();
     assert!(matches!(err, CommandError::Forbidden { .. }));
 }
+
+#[tokio::test]
+async fn the_stored_data_is_shown_only_to_a_caller_who_may_read_the_type() {
+    let t = setup().await;
+    let made = t
+        .commands
+        .run(&t.admin, "note.create", json!({"data": note("one")}))
+        .await
+        .unwrap();
+    // A role that may write notes but not read them: `after` is its own
+    // input, `before` is the stored row and stays hidden.
+    let mut writer = t.admin.actor.clone();
+    writer.perms = vec!["note:write".to_owned()];
+    let writer = Ctx::system(writer);
+    let out = t
+        .commands
+        .dry_run(
+            &writer,
+            "note.update",
+            json!({"id": made["id"], "data": note("two"), "version": 1}),
+        )
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(out["before"], Value::Null);
+    assert_eq!(out["after"], note("two"));
+    let out = t
+        .commands
+        .dry_run(
+            &writer,
+            "note.delete",
+            json!({"id": made["id"], "version": 1}),
+        )
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(out, json!({"before": null, "after": null}));
+}

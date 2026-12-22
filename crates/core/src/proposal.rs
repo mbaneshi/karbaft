@@ -210,6 +210,18 @@ impl Proposals {
             .unwrap_or(DEFAULT_MAX_PENDING)
     }
 
+    /// How many more proposals of `origin` may wait before its cap is reached.
+    pub async fn room(&self, origin: &str) -> anyhow::Result<u32> {
+        let pending: i64 = sqlx::query_scalar(
+            "SELECT COUNT(*) FROM proposal WHERE origin = ? AND status = 'pending'",
+        )
+        .bind(origin)
+        .fetch_one(&self.pool)
+        .await?;
+        let pending = u32::try_from(pending).unwrap_or(u32::MAX);
+        Ok(self.cap(origin).saturating_sub(pending))
+    }
+
     /// Queues a proposal and returns its id. Idempotent while pending: the
     /// same origin, key and content again gets the pending proposal's id and
     /// writes nothing. The lookup, the cap check and the insert share one
@@ -406,7 +418,12 @@ impl Proposals {
         .await?;
         let mut rows: Vec<(u64, String)> = rows
             .into_iter()
-            .filter_map(|(key, id)| Some((key[prefix.len()..].parse().ok()?, id)))
+            .filter_map(|(key, id)| {
+                let n = &key[prefix.len()..];
+                // Digits only: `<prefix>x:0` is another proposer's key.
+                let plain = !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit());
+                Some((plain.then(|| n.parse().ok())??, id))
+            })
             .collect();
         rows.sort();
         Ok(rows.into_iter().map(|(_, id)| id).collect())

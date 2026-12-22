@@ -18,7 +18,7 @@ use crate::capability::{
     AiRequest, AiSender, CapabilityError, Message, Redactor, ToolCall, ToolSpec,
 };
 use crate::changeset::{Changesets, FieldErrorsAt, Op, SIMULATED_COMMANDS};
-use crate::command::{CommandError, Commands, FieldErrors};
+use crate::command::{Autonomy, CommandError, Commands, FieldErrors};
 use crate::ctx::Ctx;
 use crate::entity::{EntityDef, EntityStore};
 use crate::eventlog::{self, NewEvent};
@@ -44,6 +44,15 @@ const SUMMARY_CHARS: usize = 200;
 
 /// The origin of the proposals a turn files.
 pub const ASSISTANT_ORIGIN: &str = "assistant";
+
+/// Added to the reply when some record changes could not be filed at the
+/// end of the turn; `{n}` is how many, in Persian digits.
+fn not_queued_note(n: usize) -> String {
+    format!(
+        "\n\n{} تغییر در صف تأیید ثبت نشد؛ دوباره بخواهید.",
+        crate::jalali::persian_digits(&n.to_string())
+    )
+}
 
 /// Record changes the assistant may propose: the proposal store, and the
 /// record types that opted in, by type.
@@ -419,8 +428,23 @@ async fn record_tool(
     command: String,
     mut input: Value,
 ) -> anyhow::Result<String> {
-    if let Some(records) = &deps.records
-        && let Some((type_, "update")) = command.split_once('.')
+    let Some(records) = &deps.records else {
+        return Ok(tool_error("unknown tool"));
+    };
+    // Only a write that needs a person is proposed: a command an agent could
+    // run itself is never taken here.
+    if deps.commands.autonomy(&command) != Some(Autonomy::Ask) {
+        return Ok(tool_error("this change cannot be proposed"));
+    }
+    // The queue has a cap: a call that would not fit is refused now, so the
+    // model can say so, and not after the turn was billed.
+    let room = records.proposals.room(ASSISTANT_ORIGIN).await?;
+    if proposed.len() >= room as usize {
+        return Ok(tool_error(
+            "too many changes are waiting for the owner; this one was not queued",
+        ));
+    }
+    if let Some((type_, "update")) = command.split_once('.')
         && let Some(def) = records.defs.get(type_)
         && let Some(id) = input.get("id").and_then(Value::as_str)
     {
@@ -973,6 +997,7 @@ async fn run_turn_inner(
     // Each record change becomes its own proposal, keyed `<turn>:<n>`: a
     // retried bot turn carries the same key, so nothing is filed twice.
     let mut proposal_ids = Vec::new();
+    let mut not_queued = 0;
     if let Some(records) = &deps.records {
         for (n, op) in proposed.into_iter().enumerate() {
             let key = format!("{turn_ref}:{n}");
@@ -986,14 +1011,30 @@ async fn run_turn_inner(
                 .proposals
                 .submit(ctx, &op.command, op.input, why)
                 .await
-                .map_err(|e| anyhow::Error::new(e).context("filing the turn's proposals"))?
             {
-                Submitted::Proposed(id) => proposal_ids.push(id),
-                // An agent never runs a record write itself; nothing to list.
-                Submitted::Ran(_) => {}
+                Ok(Submitted::Proposed(id)) => proposal_ids.push(id),
+                // `record_tool` takes only `Ask` commands, which an agent never runs itself.
+                Ok(Submitted::Ran(_)) => debug_assert!(false, "an agent ran {}", op.command),
+                // The turn is already paid for and the model already said
+                // "queued" (the row moved on since, or the queue filled): the
+                // turn still answers, and the reply says how many were left out.
+                Err(e) => {
+                    tracing::warn!(command = %op.command, code = e.code(), "a record change was not filed");
+                    not_queued += 1;
+                }
             }
         }
     }
+    let reply = if not_queued == 0 {
+        reply
+    } else {
+        let reply = reply + &not_queued_note(not_queued);
+        // The stored reply is the one the person reads.
+        if let Some(last) = new.last_mut() {
+            last.content.clone_from(&reply);
+        }
+        reply
+    };
     store(
         deps,
         ctx,
