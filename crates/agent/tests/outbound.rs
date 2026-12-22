@@ -40,10 +40,27 @@ impl Ops for CountingOps {
 /// whatever commands the test queued.
 struct Room {
     host_key: PublicKey,
-    received: Mutex<Vec<CheckIn>>,
+    /// Raw check-in bodies that passed signature verification (parsed by `received()`).
+    raw: Mutex<Vec<Vec<u8>>>,
     queue: Mutex<Vec<SignedCommand>>,
     rejected: AtomicUsize,
     fail_next: AtomicUsize,
+}
+
+impl Room {
+    /// The check-ins received so far, parsed and shape-checked.
+    fn received(&self) -> Vec<CheckIn> {
+        self.raw
+            .lock()
+            .unwrap()
+            .iter()
+            .map(|b| {
+                let ci: CheckIn = serde_json::from_slice(b).unwrap();
+                ci.validate().unwrap();
+                ci
+            })
+            .collect()
+    }
 }
 
 async fn handle_checkin(State(r): State<Arc<Room>>, headers: HeaderMap, body: Bytes) -> Response {
@@ -58,9 +75,7 @@ async fn handle_checkin(State(r): State<Arc<Room>>, headers: HeaderMap, body: By
         r.rejected.fetch_add(1, Ordering::SeqCst);
         return StatusCode::UNAUTHORIZED.into_response();
     }
-    let ci: CheckIn = serde_json::from_slice(&body).unwrap();
-    ci.validate().unwrap();
-    r.received.lock().unwrap().push(ci);
+    r.raw.lock().unwrap().push(body.to_vec());
     let commands = std::mem::take(&mut *r.queue.lock().unwrap());
     Json(CheckInReply {
         server_time: NOW,
@@ -84,7 +99,7 @@ async fn rig() -> Rig {
     let host = SigningKey::from_pkcs8(pkcs8.as_ref()).unwrap_or(host);
     let room = Arc::new(Room {
         host_key: host.public_key(),
-        received: Mutex::new(vec![]),
+        raw: Mutex::new(vec![]),
         queue: Mutex::new(vec![]),
         rejected: AtomicUsize::new(0),
         fail_next: AtomicUsize::new(0),
@@ -174,7 +189,7 @@ async fn a_checkin_carries_status_and_a_valid_read_command_runs() {
     let n = a.checkin_once().await.unwrap();
     assert_eq!(n, 1);
     {
-        let got = r.room.received.lock().unwrap();
+        let got = r.room.received();
         assert_eq!(got.len(), 1);
         assert_eq!(got[0].host_id, HOST);
         assert_eq!(got[0].status.sites.len(), 1);
@@ -186,12 +201,12 @@ async fn a_checkin_carries_status_and_a_valid_read_command_runs() {
     // the next check-in delivers the result, once
     a.checkin_once().await.unwrap();
     {
-        let got = r.room.received.lock().unwrap();
+        let got = r.room.received();
         assert_eq!(got[1].results.len(), 1);
         assert_eq!(got[1].results[0].id, id(1));
     }
     a.checkin_once().await.unwrap();
-    assert!(r.room.received.lock().unwrap()[2].results.is_empty());
+    assert!(r.room.received()[2].results.is_empty());
 }
 
 #[tokio::test]
@@ -364,7 +379,7 @@ async fn a_failed_checkin_keeps_the_results_for_the_next_one() {
         "results survive a failed check-in"
     );
     a.checkin_once().await.unwrap();
-    let got = r.room.received.lock().unwrap();
+    let got = r.room.received();
     assert_eq!(got.last().unwrap().results[0].id, id(40));
 }
 
