@@ -1,12 +1,12 @@
-{#- A list of products as cards (module shop): `items` (products as `load_catalogue` gives them), `hl` (the heading level of a card's name) and `bp` (the address prefix). A priced product is a card in the even grid. A product priced 0 ("call us": a service, a made-to-order piece) goes to its own list below, unless nothing on the list has a price. -#}
+{#- A list of products as cards (module shop): `items` (products as `load_catalogue` gives them), `hl` (the heading level of a card's name), `bp` (the address prefix) and, for a row that scrolls sideways, `scroll` with `scroll_title` (the id of the heading that names it, or empty): the list then takes focus and has a name, so the arrow keys scroll it. A priced product is a card in the even grid. A product priced 0 ("call us": a service, a piece made on request) goes to its own list below, unless nothing on the list has a price; that list is a plain group under its heading, not a landmark, so a page with two product sections keeps its landmarks distinct. -#}
 {%- set priced = items|selectattr("price_rial", "gt", 0)|list -%}
 {%- set quoted = items|selectattr("price_rial", "le", 0)|list if priced else [] -%}
-<ul class="shop-grid plain-list">{% for p in (priced if priced else items) %}
+<ul class="shop-grid plain-list"{% if scroll %} tabindex="0"{% if scroll_title %} aria-labelledby="{{ scroll_title }}"{% else %} aria-label="{{ t("shop.products") }}"{% endif %}{% endif %}>{% for p in (priced if priced else items) %}
 <li class="card card-linked shop-card{% if not p.in_stock %} shop-card-out{% endif %}"><span class="shop-photo">{% if p.photo %}<img src="/media/{{ p.photo }}?w=640" alt="" loading="lazy">{% else %}{{ icon("image") }}{% endif %}</span><h{{ hl }} class="shop-card-name"><a class="card-link" href="{{ (bp ~ "/products/" ~ p.slug)|safe_url }}">{{ p.name }}</a></h{{ hl }}>
 <p class="price">{% if p.price_rial > 0 %}{{ p.price_rial|toman }}{% else %}{{ t("shop.call") }}{% endif %}</p>
 <p class="shop-state{% if p.in_stock %} shop-state-in{% endif %}">{% if p.in_stock %}{{ t("shop.in") }}{% else %}{{ t("shop.out") }}{% endif %}</p></li>
 {% endfor %}</ul>
-{% if quoted %}<section class="shop-services" aria-label="{{ t("shop.call_title") }}">
+{% if quoted %}<div class="shop-services">
 <h{{ hl }}>{{ t("shop.call_title") }}</h{{ hl }}>
 <p class="muted note">{{ t("shop.call_note") }}</p>
 <ul class="shop-service-list plain-list">{% for p in quoted %}
@@ -14,4 +14,4 @@
 <p class="price">{{ t("shop.call") }}</p>{% if not p.in_stock %}
 <p class="shop-state">{{ t("shop.out") }}</p>{% endif %}</div></li>
 {% endfor %}</ul>
-</section>{% endif %}
+</div>{% endif %}

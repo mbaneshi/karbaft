@@ -174,6 +174,10 @@ pub(crate) fn register(m: &mut ModuleBuilder) {
         ),
         ("shop/card.html", include_str!("../templates/card.html")),
         ("shop/style.html", include_str!("../templates/style.html")),
+        (
+            "shop/page_style.html",
+            include_str!("../templates/page_style.html"),
+        ),
     ]);
     m.sitemap(addresses);
     m.source(crate::block::products_source());
@@ -381,4 +385,73 @@ pub fn addresses(read: &mut Read) -> SitemapFuture<'_> {
         });
         Ok(index.into_iter().chain(products).collect())
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::WORDING;
+
+    /// Shop step 1 has no cart, checkout, payment or order: the way to buy
+    /// is «درخواست خرید». A Persian or Arabic stem is refused anywhere in a
+    /// word («سفارشی» too); an English word as a whole word («border» is
+    /// not «order»).
+    const STEMS: [&str; 8] = [
+        "سبد",
+        "پرداخت",
+        "سفارش",
+        "تسویه",
+        "سلة",
+        "الدفع",
+        "طلبية",
+        "تسوية",
+    ];
+    const WORDS: [&str; 10] = [
+        "cart", "carts", "basket", "baskets", "checkout", "payment", "payments", "pay", "order",
+        "orders",
+    ];
+
+    fn buying_words(text: &str) -> Vec<String> {
+        text.split(|c: char| !c.is_alphanumeric())
+            .filter(|w| {
+                STEMS.iter().any(|s| w.contains(s)) || WORDS.contains(&w.to_lowercase().as_str())
+            })
+            .map(str::to_owned)
+            .collect()
+    }
+
+    #[test]
+    fn the_check_itself_finds_the_words() {
+        assert_eq!(
+            buying_words("سبد خرید، سفارشی؛ Add to Cart, order-now; border"),
+            ["سبد", "سفارشی", "Cart", "order"]
+        );
+    }
+
+    #[test]
+    fn the_wording_says_request_never_cart_or_order() {
+        for (key, texts) in WORDING {
+            for text in texts {
+                assert_eq!(buying_words(text), [""; 0], "{key}: {text}");
+            }
+        }
+        let fa = |key: &str| WORDING.iter().find(|(k, _)| *k == key).unwrap().1[0];
+        assert_eq!(fa("shop.request"), "درخواست خرید");
+    }
+
+    #[test]
+    fn the_templates_say_neither() {
+        for (name, source) in [
+            ("catalogue", include_str!("../templates/catalogue.html")),
+            ("product", include_str!("../templates/product.html")),
+            (
+                "products_block",
+                include_str!("../templates/products_block.html"),
+            ),
+            ("card", include_str!("../templates/card.html")),
+            ("style", include_str!("../templates/style.html")),
+            ("page_style", include_str!("../templates/page_style.html")),
+        ] {
+            assert_eq!(buying_words(source), [""; 0], "{name}.html");
+        }
+    }
 }

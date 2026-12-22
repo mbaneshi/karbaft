@@ -491,6 +491,92 @@ fn product_link_inside_heading(items: &mut Vec<Item>) {
     }
 }
 
+/// Today's card writes «موجود» under the price of a product in stock (shop
+/// step 1); the data card has no stock node.
+fn no_in_stock_line(items: &mut Vec<Item>) {
+    items.retain(|i| *i != Item::Text("موجود".to_owned()));
+}
+
+/// The overlay's products by slug, oldest first: the order the pack seeds
+/// them in, which both sides list newest first.
+fn overlay_products() -> Vec<String> {
+    pack_json(&overlay().join("pack"))["seed"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|r| r["type"] == "shop_product")
+        .map(|r| r["data"]["slug"].as_str().unwrap().to_owned())
+        .collect()
+}
+
+/// Today's shop pages put the products without a price in a list of their
+/// own under the cards, with a heading and a note (shop step 1); the data
+/// page keeps one list, newest first. The heading and note go, and each
+/// entry moves to its place in that order (before the card of the product
+/// seeded just before it), one heading level up. Runs after
+/// [`no_call_line`]: an entry is then `Heading, Link, name`.
+fn priceless_products_in_place(items: &mut Vec<Item>) {
+    let product = |i: &Item| matches!(i, Item::Link(h) if h.starts_with("/products/"));
+    let Some(g) = items
+        .iter()
+        .position(|i| *i == Item::Text("قیمت با تماس".to_owned()))
+    else {
+        return;
+    };
+    let Item::Heading(level) = items[g - 1] else {
+        panic!("the list of products without a price has no heading");
+    };
+    // The heading, its text and the note.
+    items.drain(g - 1..g + 2);
+    let from = g - 1;
+    let mut to = from;
+    while items.get(to) == Some(&Item::Heading(level + 1)) && items.get(to + 1).is_some_and(product)
+    {
+        items[to] = Item::Heading(level);
+        to += 3;
+    }
+    assert!(to > from, "no product under «قیمت با تماس»");
+    let moved: Vec<Item> = items.drain(from..to).collect();
+    let seeded = overlay_products();
+    for entry in moved.chunks(3) {
+        let Item::Link(href) = &entry[1] else {
+            unreachable!()
+        };
+        let slug = href.trim_start_matches("/products/");
+        let at = seeded.iter().position(|s| s == slug).unwrap();
+        // The nearest older product that has a card in this list.
+        let before = seeded[..at]
+            .iter()
+            .rev()
+            .find_map(|older| {
+                let link = Item::Link(format!("/products/{older}"));
+                items[..from].iter().position(|i| *i == link)
+            })
+            .unwrap_or_else(|| panic!("{slug}: no older product is listed before it"));
+        items.splice(before - 1..before - 1, entry.iter().cloned());
+    }
+}
+
+/// Today's /products has a form to search, sort and filter, and a count
+/// (shop step 1): its labels, the sort names, the button and the count,
+/// from «جست‌وجو» to the first product. A page has no such form.
+fn no_finding_form(items: &mut Vec<Item>) {
+    let at = items
+        .iter()
+        .position(|i| *i == Item::Text("جست\u{200c}وجو".to_owned()))
+        .unwrap();
+    let end = at
+        + items[at..]
+            .iter()
+            .position(|i| matches!(i, Item::Heading(_)))
+            .unwrap();
+    assert!(
+        items[at..end].iter().all(|i| matches!(i, Item::Text(_))),
+        "only the form's words stand between «جست‌وجو» and the first product"
+    );
+    items.drain(at..end);
+}
+
 const STOREFRONT_KNOWN: &[Known] = &[
     (
         "/catalogue",
@@ -522,6 +608,24 @@ const STOREFRONT_KNOWN: &[Known] = &[
         "no price line at price 0",
         "as on the home: no price field, no price node",
         no_call_line,
+    ),
+    (
+        "/catalogue",
+        "the finding form",
+        "today's /products has a form to search, sort and filter, with a count; a page has none",
+        no_finding_form,
+    ),
+    (
+        "/catalogue",
+        "no «موجود» line",
+        "today's card writes the stock state of a product in stock; the source has no such node",
+        no_in_stock_line,
+    ),
+    (
+        "/catalogue",
+        "products without a price in place",
+        "today's pages list them apart, under «قیمت با تماس»; the data page keeps the one list",
+        priceless_products_in_place,
     ),
     (
         "/journal",
@@ -617,6 +721,18 @@ const STOREFRONT_KNOWN: &[Known] = &[
         "today's section writes «تماس بگیرید» for a product without a price; the source has no \
          price field then and the node is left out (the package shows no price either)",
         no_call_line,
+    ),
+    (
+        "/",
+        "no «موجود» line",
+        "today's card writes the stock state of a product in stock; the source has no such node",
+        no_in_stock_line,
+    ),
+    (
+        "/",
+        "products without a price in place",
+        "today's pages list them apart, under «قیمت با تماس»; the data page keeps the one list",
+        priceless_products_in_place,
     ),
     (
         "/",

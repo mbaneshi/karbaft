@@ -1,8 +1,9 @@
-{#- The shop's product section (module shop). `block.props.title`, `block.data.products`, `block.variant`: grid or strip. A site overrides it with theme/shop/products_block.html. -#}
+{#- The shop's product section (module shop). `block.props.title`, `block.data.products`, `block.variant`: grid or strip. A site overrides it with theme/shop/products_block.html.
+Guarantee: the strip is a CSS scroll-snap row with no script, and a keyboard user can scroll it: the list takes focus (tabindex) and has a name (the section's title, or «محصولات»), so the arrow keys move it, as in the gallery block's scroll variant. -#}
 {%- set bp = "" if site.home|default("/") == "/" else site.home -%}
 <section class="shop-block shop-block-{{ block.variant }}"{% if block.props.title %} aria-label="{{ block.props.title }}"{% endif %}>
-{% if block.props.title %}<h2>{{ block.props.title }}</h2>{% endif %}
+{% if block.props.title %}<h2 id="{{ block.id }}-t">{{ block.props.title }}</h2>{% endif %}
 {% if not block.data.products %}<p class="notice" role="note">{{ icon("info") }}<span>{{ t("shop.none") }}</span></p>
-{% else %}{% set items = block.data.products %}{% set hl = 3 %}{% include "shop/card.html" %}{% endif %}
+{% else %}{% set items = block.data.products %}{% set hl = 3 %}{% set scroll = block.variant == "strip" %}{% set scroll_title = (block.id ~ "-t") if block.props.title else "" %}{% include "shop/card.html" %}{% endif %}
 {% include "shop/style.html" %}
 </section>

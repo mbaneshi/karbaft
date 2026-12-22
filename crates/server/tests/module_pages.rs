@@ -234,6 +234,56 @@ async fn the_catalogue_renders_inside_the_site_chrome() {
     }
 }
 
+/// The guarantee of the product section's strip (as the gallery block's
+/// scroll variant): the row that scrolls sideways takes focus and has a
+/// name, so a keyboard user can scroll it; the grid needs neither.
+#[tokio::test]
+async fn the_product_strip_takes_focus_and_has_a_name() {
+    let t = setup().await;
+    let block = |id: &str, variant: &str, props: Value| json!({"blocks": [{"id": id, "type": "shop_products", "variant": variant, "props": props}]});
+    let sections = json!([
+        block("named", "strip", json!({"title": "تازه‌ها"})),
+        block("bare", "strip", json!({})),
+        block("grid", "grid", json!({"title": "همه"})),
+    ]);
+    t.state
+        .commands
+        .run(
+            &t.admin,
+            "page.create",
+            json!({"data": {"slug": "strips", "title": "ردیف‌ها", "published": true,
+                "doc": {"sections": sections}}}),
+        )
+        .await
+        .unwrap();
+    let (status, body) = get(&t, "/strips").await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    // With a title: named by its heading.
+    assert!(body.contains("<h2 id=\"named-t\">تازه‌ها</h2>"), "{body}");
+    assert!(
+        body.contains(
+            "<ul class=\"shop-grid plain-list\" tabindex=\"0\" aria-labelledby=\"named-t\">"
+        ),
+        "{body}"
+    );
+    // Without one: named by the shop's own word.
+    assert!(
+        body.contains("<ul class=\"shop-grid plain-list\" tabindex=\"0\" aria-label=\"محصولات\">"),
+        "{body}"
+    );
+    // Two strips, and only they take focus: the grid does not scroll.
+    assert_eq!(
+        body.matches("class=\"shop-block shop-block-strip\"")
+            .count(),
+        2
+    );
+    assert_eq!(body.matches("tabindex=\"0\"").count(), 2, "{body}");
+    assert!(
+        body.contains("<ul class=\"shop-grid plain-list\">"),
+        "{body}"
+    );
+}
+
 /// Search, sort and the filters are a plain GET form: the address holds
 /// them, the form shows them again, and nothing unpublished is found.
 #[tokio::test]

@@ -1,19 +1,6 @@
-{#- The store's own styles (module shop), shared by the catalogue, a product's page and the product section. Logical properties and theme tokens only; the three screen widths are the theme's. A card keeps the `card` class, so each look draws it; the grid is the shop's own, so no look can widen one card. -#}
+{#- The cards' styles (module shop), shared by the catalogue, a product's page and the product section. Logical properties and theme tokens only. A page section is given no `theme`, so the grid uses no screen width: a card is at least 8.75rem wide and at least a quarter of the row, which gives two in a row on a phone and never more than four. A card keeps the `card` class, so each look draws it; the grid is the shop's own, so no look can widen one card. -#}
 <style>
-.shop-crumbs { margin: 0 0 var(--space-gap-inline); font-size: var(--font-size-sm); color: var(--color-text-muted); }
-.shop-cats { margin-block-end: var(--space-gap-stack); }
-.shop-cats a[aria-current="page"] { background: var(--color-accent-default); color: var(--color-accent-on-accent); }
-.shop-find { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-gap-inline) var(--space-gap-stack); align-items: end; margin-block-end: var(--space-gap-stack); }
-.shop-find label { display: grid; gap: var(--space-gap-inline); font-size: var(--font-size-sm); min-inline-size: 0; }
-.shop-find :is(input[type="search"], input[type="text"], select) { font: inherit; font-size: var(--font-size-md); inline-size: 100%; min-block-size: var(--size-touch); padding: 0 var(--space-gap-inline); color: var(--color-text-default); background: var(--color-surface-raised); border: 1px solid var(--color-border-strong); border-radius: var(--radius-control); }
-.shop-find-q, .shop-find details { grid-column: 1 / -1; }
-.shop-find summary { display: inline-flex; align-items: center; min-block-size: var(--size-touch); cursor: pointer; color: var(--color-text-brand); font-weight: 700; }
-.shop-find-more { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-gap-inline) var(--space-gap-stack); align-items: end; }
-.shop-find .shop-find-check { grid-column: 1 / -1; display: flex; align-items: center; gap: var(--space-gap-inline); min-block-size: var(--size-touch); font-size: var(--font-size-md); }
-.shop-find-check input { inline-size: var(--font-size-lg); block-size: var(--font-size-lg); margin: 0; accent-color: var(--color-accent-default); }
-.shop-find-go { display: flex; flex-wrap: wrap; gap: var(--space-gap-inline); }
-.shop-count { margin: 0 0 var(--space-gap-inline); }
-.shop-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-gap-stack); }
+.shop-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(max(8.75rem, calc(25% - var(--space-gap-stack))), 1fr)); gap: var(--space-gap-stack); }
 .shop-card { display: flex; flex-direction: column; gap: var(--space-gap-inline); min-inline-size: 0; padding: var(--space-gap-inline); }
 .shop-photo { display: grid; place-items: center; inline-size: 100%; aspect-ratio: 1 / 1; overflow: hidden; border-radius: var(--radius-control); background: var(--color-surface-sunken); color: var(--color-text-muted); }
 .shop-photo img { display: block; inline-size: 100%; block-size: 100%; object-fit: cover; }
@@ -26,42 +13,10 @@
 .shop-services { margin-block-start: var(--space-gap-section); }
 .shop-services > :is(h2, h3) { margin: 0; }
 .shop-services > p { margin: 0 0 var(--space-gap-stack); }
-.shop-service-list { display: grid; gap: var(--space-gap-stack); }
+.shop-service-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr)); gap: var(--space-gap-stack); }
 .shop-service { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 3fr); gap: var(--space-gap-stack); align-items: center; padding: var(--space-gap-inline); }
 .shop-service .shop-card-name { min-block-size: 0; }
 .shop-service-body { display: grid; gap: var(--space-gap-inline); min-inline-size: 0; }
-.shop-more { margin-block-start: var(--space-gap-stack); }
 .shop-block-strip .shop-grid { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; padding-block-end: var(--space-gap-inline); }
 .shop-block-strip .shop-card { flex: 0 0 min(70%, 16rem); scroll-snap-align: start; }
-.shop-product-top { display: grid; gap: var(--space-gap-stack); align-items: start; }
-.shop-product-top > * { min-inline-size: 0; }
-.shop-gallery { display: grid; gap: var(--space-gap-inline); }
-.shop-gallery-stage .shop-photo { border-radius: var(--radius-card); }
-.shop-gallery-photo { display: none; }
-.shop-gallery-photo:first-child, .shop-gallery-photo:target { display: block; }
-.shop-gallery-stage:has(:target) .shop-gallery-photo:not(:target) { display: none; }
-.shop-thumbs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--space-gap-inline); }
-.shop-thumbs a { display: block; border: 1px solid var(--color-border-default); border-radius: var(--radius-control); overflow: hidden; }
-.shop-thumbs .shop-photo { border-radius: 0; }
-.product-buy { display: grid; gap: var(--space-gap-inline); }
-.product-buy :is(h1, p) { margin: 0; }
-.product-buy .price { font-size: var(--font-size-xl); white-space: normal; }
-.product-buy .shop-state { font-size: var(--font-size-md); }
-.shop-specs { inline-size: 100%; border-collapse: collapse; }
-.shop-specs :is(th, td) { padding: var(--space-gap-inline); text-align: start; vertical-align: top; border-block-end: 1px solid var(--color-border-default); }
-.shop-specs th { inline-size: 40%; font-weight: 400; color: var(--color-text-muted); }
-.shop-specs tr:nth-child(odd) { background: var(--color-surface-raised); }
-@media (min-width: {{ theme.screen.tablet }}) {
-  .shop-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  .shop-service-list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .shop-find { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr) auto; }
-  .shop-find-q { grid-column: auto; }
-  .shop-find-more { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  .shop-find .shop-find-check { grid-column: auto; }
-}
-@media (min-width: {{ theme.screen.desktop }}) {
-  .shop-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-  .shop-card { padding: var(--space-gap-stack); }
-  .shop-product-top { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--space-gap-section); }
-}
 </style>

@@ -3,7 +3,7 @@
 {% block title %}{% if data.current %}{{ data.current.name }} · {% endif %}{{ t("shop.products") }} · {{ site.name }}{% endblock %}
 {% block content %}
 {%- set bp = "" if site.home|default("/") == "/" else site.home -%}
-{% include "shop/style.html" %}
+{% include "shop/style.html" %}{% include "shop/page_style.html" %}
 <nav class="shop-crumbs" aria-label="{{ t("shop.path") }}"><a href="{{ (bp ~ "/products")|safe_url }}">{{ t("shop.products") }}</a>{% if data.current %} / <span aria-current="page">{{ data.current.name }}</span>{% endif %}</nav>
 <h1>{% if data.current %}{{ data.current.name }}{% else %}{{ t("shop.products") }}{% endif %}</h1>
 {% if data.categories %}<ul class="buttons plain-list shop-cats" aria-label="{{ t("shop.categories") }}">
