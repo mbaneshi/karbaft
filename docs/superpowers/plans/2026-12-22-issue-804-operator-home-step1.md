@@ -489,13 +489,13 @@ Between Task 2 and this task the dashboard e2e is not green (an entry without it
 
 **Files:** Create `web/dashboard/src/lib/screens/operator-home.json`, `en/operator-home.json`; modify `web/dashboard/src/lib/screens/index.ts`, `screens.test.ts`, `crates/server/tests/screens.rs`.
 
-- [ ] **Step 1: Write the failing tests.**
+- [x] **Step 1: Write the failing tests.**
   - `crates/server/tests/screens.rs`: the list in `every_screen_document_passes_check_view` becomes `["bazdid-overview", "daftar-table", "operator-home", "en/bazdid-overview", "en/operator-home"]`; `WORDS` gains `"more"` (nine). No other line: the five tests then check the new document as written, its twin, and that it has no argument to fill.
   - `screens.test.ts`: `FILES` gains the two files, so `each screen document names only registered views` covers them. `the switch is off for every screen on merge` compares `TREE_SCREENS` with every screen but `operator-home`. New: `the operator home has no switch` (it is in `SCREENS` and not in `TREE_SCREENS`); `each read of the operator home is bound by one node` (the four reads, each once); `each block links to a screen in the menu` (the `href` of every `view-section` is the `href` of an entry of `buildMenu(routeMenus, { controlRoom: true, perms: ['*:*'], groups: [], entities: [] })`); `the words of the operator home are today's messages, in both languages` (the four link texts and the four empty words that the message files hold, against `INBOX`, `FLEET`, `REQUESTS`, `USAGE` and their raw English exports); `fill` of the document with no value is equal to its root and is a copy.
-- [ ] **Step 2: Run and see them fail.** `cargo test -p karb-server --locked --test screens` (the list differs) and `pnpm -C web/dashboard test -- screens`.
-- [ ] **Step 3: Implement.** The two documents as in "The screen document". `index.ts`: the two imports, `ScreenName`, `SwitchedScreen`, `SCREENS['operator-home']` (the twin when `LOCALE === 'en'`), the two narrowed types; its header comment says that a screen with one drawing has no switch.
-- [ ] **Step 4: Run** `cargo test -p karb-server --locked --test screens --test views` and `pnpm -C web/dashboard check && pnpm -C web/dashboard test`. Expected: pass. Any `check_view` error is a mistake in the document: fix the document.
-- [ ] **Step 5: Commit.** `feat(dashboard): the operator home as a screen document, checked by check_view (#804)`.
+- [x] **Step 2: Run and see them fail.** `cargo test -p karb-server --locked --test screens` (the list differs) and `pnpm -C web/dashboard test -- screens`.
+- [x] **Step 3: Implement.** The two documents as in "The screen document". `index.ts`: the two imports, `ScreenName`, `SwitchedScreen`, `SCREENS['operator-home']` (the twin when `LOCALE === 'en'`), the two narrowed types; its header comment says that a screen with one drawing has no switch.
+- [x] **Step 4: Run** `cargo test -p karb-server --locked --test screens --test views` and `pnpm -C web/dashboard check && pnpm -C web/dashboard test`. Expected: pass. Any `check_view` error is a mistake in the document: fix the document.
+- [x] **Step 5: Commit.** `feat(dashboard): the operator home as a screen document, checked by check_view (#804)`.
 
 ### Task 8: The frame, the gate and the addresses
 
