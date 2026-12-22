@@ -500,3 +500,48 @@ async fn a_sector_with_no_page_is_not_found() {
         .unwrap_err();
     assert!(matches!(e, PageError::NotFound));
 }
+
+#[tokio::test]
+async fn a_sector_page_reads_its_numbers_from_the_store() {
+    let cost = |seq: i64, amount: &str| json!({"kind": "cost", "seq": seq, "label": "هزینه صدور", "amount": amount});
+    let s = site_with(vec![
+        with(
+            "1",
+            "الف",
+            json!({"sector": "food", "items": [cost(1, "1,000"), cost(2, "500"),
+                                          item("document", 1, "کارت ملی", None)]}),
+        ),
+        with(
+            "2",
+            "ب",
+            json!({"sector": "food", "items": [cost(1, "200")]}),
+        ),
+    ])
+    .await;
+    let mut read = Read::begin(s.pool()).await.unwrap();
+    let data = sector_page(&mut read, by_slug("food")).await.unwrap();
+    // Totals 1500 and 200: the upper middle is 1500.
+    assert_eq!(
+        data["fee"],
+        json!({"median": 1500, "licences": 2, "by_city": 0})
+    );
+    assert_eq!(data["fewest"][0]["href"], "/licenses/2");
+    // A fee is not a requirement; the one document is.
+    assert_eq!(data["fewest"][0]["requirements"], 0);
+    assert_eq!(data["fewest"][1]["requirements"], 1);
+    assert_eq!(data["fastest"], json!([]));
+}
+
+#[tokio::test]
+async fn a_licence_with_no_sector_makes_no_sector_page() {
+    let s = site_with(vec![
+        with("1", "الف", json!({"sector": "food"})),
+        with("2", "ب", json!({"sector": ""})),
+    ])
+    .await;
+    let mut read = Read::begin(s.pool()).await.unwrap();
+    let data = sectors_page(&mut read, PageInput::default()).await.unwrap();
+    assert_eq!(data["total"], json!(1));
+    let e = sector_page(&mut read, by_slug("")).await.unwrap_err();
+    assert!(matches!(e, PageError::NotFound));
+}

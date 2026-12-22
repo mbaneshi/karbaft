@@ -16,6 +16,7 @@ mod pages;
 pub mod search;
 mod sector_pages;
 pub mod sectors;
+pub mod summary;
 
 pub use derive::{BASE_KIT_SHARE, CheckRow, Derived, FamilyRow, Recipe, RecipeItem, derive};
 pub use derive_cmd::{Derive, DeriveInput};
