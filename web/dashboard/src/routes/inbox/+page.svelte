@@ -212,6 +212,12 @@
 								<span class="sub">{CRM.recipient}:</span>
 								{#if check.recipient_masked}<Ltr text={check.recipient_masked} />{:else}<span>{CRM.recipientManual}</span>{/if}
 							</p>
+							{#if check.site}
+								<p class="detail">
+									<span class="sub">{CRM.openSiteFirst}:</span>
+									<Link href={check.site} external>{CRM.openSite}</Link>
+								</p>
+							{/if}
 						{/if}
 						{#each detailLines(i) as line (line.label)}
 							<p class="detail">

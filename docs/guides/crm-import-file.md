@@ -50,7 +50,7 @@ checked.
 | --- | --- |
 | `status` | `ok`, `no_site`, `error` (unreachable), `robots_disallowed`, `not_html` |
 | `https`, `mobile`, `booking`, `contact` | true or false: secure connection, phone-ready, online booking, a way to ask |
-| `checked_at` | When the look was made |
+| `checked_at` | When the look was made. One older than 30 days is not a look |
 
 The site works out a score from 0 to 100 (higher means more to offer) and the
 reasons behind it. The file does not carry a score. A look with `status`
@@ -89,16 +89,20 @@ An unknown field inside `plan` is refused, so a misspelt name does not pass sile
   on the deal. The deal starts as `qualified` when the business has `verified_at`
   and the plan has `recommended_solution`; otherwise as `discovered`.
 - **A business already filed** (the same `source_ref`): only its score moves, and
-  not once a person has set it; a website a person added is the one that counts. On
+  not once a person has set it; a website a person added is the one that counts, and
+  one a person cleared does not come back. On
   its open deal the plan fills fields that are still empty and never replaces
   what a person wrote.
 - **A possible duplicate** (the same phone, site or name in the same city under
   another `source_ref`) is skipped and left for a person.
 - **A business a person rejected** is skipped.
 - **A first message**, where `asset_tag` is given, is written once per business,
-  ever, as a draft
+  ever (also after its deal is deleted), as a draft
   that waits in the inbox. Nothing is sent. A business that was contacted, said
-  no, or whose deal moved on gets none.
+  no, or whose deal moved on gets none. A waiting message is checked again at
+  approval: it is refused when the look is older than 30 days, the website has
+  changed, the finding no longer holds or the business was rejected. The approval
+  card links to the site, to be opened once before approving.
 
 For each line the command prints `{filed, updated, skipped, drafted,
 mobiles_dropped, failed, possible_duplicates, refused}`: counts, and for the last

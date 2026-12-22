@@ -29,9 +29,19 @@ fn found(n: u32) -> Value {
            "usage_restrictions": "ODbL: attribution required"})
 }
 
+/// A time `days` before now, as the finder writes it.
+fn ago(days: i64) -> String {
+    // One "now" for the run: the same look must read as the same look.
+    static NOW: std::sync::LazyLock<chrono::DateTime<chrono::Utc>> =
+        std::sync::LazyLock::new(chrono::Utc::now);
+    (*NOW - chrono::Duration::days(days))
+        .format("%Y-%m-%dT%H:%M:%S%.3fZ")
+        .to_string()
+}
+
 fn audit(https: bool, mobile: bool, booking: bool, contact: bool) -> Value {
     json!({"status": "ok", "https": https, "mobile": mobile, "booking": booking,
-           "contact": contact, "checked_at": "2026-12-21T00:00:00.000Z"})
+           "contact": contact, "checked_at": ago(1)})
 }
 
 fn prospect(business: Value, audit: Value) -> Value {
@@ -120,7 +130,7 @@ async fn the_score_follows_the_audit() {
         prospect(
             found(4),
             json!({"status": "error", "https": false, "mobile": false, "booking": false,
-                   "contact": false, "checked_at": "2026-12-21T00:00:00.000Z"}),
+                   "contact": false, "checked_at": ago(1)}),
         ),
     )
     .await;
@@ -159,7 +169,7 @@ async fn the_same_business_twice_is_one_deal_and_one_draft() {
 
     // A later check is a new audit and a new score, still no second draft.
     let mut later = audit(true, true, false, true);
-    later["checked_at"] = json!("2026-12-28T00:00:00.000Z");
+    later["checked_at"] = json!(ago(0));
     let third = file(&s, prospect(found(1), later)).await;
     assert_eq!(count(&s, "crm_crm_site_audit").await, 2);
     assert!(third["score"].as_i64() < first["score"].as_i64());
@@ -681,6 +691,138 @@ async fn an_audit_with_a_missing_or_unknown_field_files_nothing() {
     assert_eq!(out["filed"], 0);
     assert_eq!(out["failed"].as_array().unwrap().len(), 2);
     assert_eq!(count(&s, "crm_crm_business").await, 0);
+}
+
+#[tokio::test]
+async fn an_old_look_is_not_a_look() {
+    let s = site().await;
+    let mut old = audit(true, false, false, true);
+    old["checked_at"] = json!(ago(31));
+    let out = file(&s, prospect(found(1), old)).await;
+    assert_eq!(out["score"], Value::Null);
+    assert_eq!(out["draft"]["skipped"], "not_audited");
+    assert!(drafts(&s).await.is_empty());
+}
+
+/// Files business 1, lets a person change `fields` on it, and checks the
+/// waiting draft again.
+async fn check_after(fields: Value) -> Value {
+    let s = site().await;
+    let out = file(&s, prospect(found(1), audit(true, false, false, true))).await;
+    edit(&s, out["business"].as_str().unwrap(), fields).await;
+    // At midday in Tehran, so the quiet hours have no say.
+    let midday = chrono::Utc::now()
+        .date_naive()
+        .and_hms_opt(8, 30, 0)
+        .unwrap()
+        .and_utc();
+    let owner = s.owner();
+    s.run_at(
+        owner,
+        "crm.outreach.check",
+        json!({"id": out["draft"]["id"]}),
+        midday,
+    )
+    .await
+    .unwrap()
+}
+
+#[tokio::test]
+async fn a_waiting_draft_is_checked_again_after_an_edit() {
+    let same = check_after(json!({"notes": "x"})).await;
+    assert_eq!(same["ok"], true, "{same}");
+    assert_eq!(same["site"], "https://clinic1.example.ir");
+    for (fields, code) in [
+        (
+            json!({"website": "https://other.example.ir"}),
+            "site_changed",
+        ),
+        (json!({"website": ""}), "site_changed"),
+        (json!({"verification": "rejected"}), "business_rejected"),
+    ] {
+        assert_eq!(check_after(fields).await["code"], code);
+    }
+}
+
+#[tokio::test]
+async fn a_finding_that_no_longer_holds_or_grew_old_is_not_approved() {
+    let s = site().await;
+    let out = file(&s, prospect(found(1), audit(true, false, false, true))).await;
+    let draft = json!({"id": out["draft"]["id"]});
+    // A later look finds the site fit for phones.
+    let mut later = audit(true, true, false, true);
+    later["checked_at"] = json!(ago(0));
+    file(&s, prospect(found(1), later)).await;
+    let now = s.run("crm.outreach.check", draft.clone()).await.unwrap();
+    assert_eq!(now["code"], "finding_changed");
+    let approved = s
+        .run(
+            "crm.outreach.approve",
+            json!({"id": out["draft"]["id"], "version": now["version"]}),
+        )
+        .await
+        .unwrap();
+    assert_eq!(approved["refused"], "finding_changed");
+
+    // A month later the look itself says nothing.
+    let s = site().await;
+    let out = file(&s, prospect(found(1), audit(true, false, false, true))).await;
+    let later = chrono::Utc::now() + chrono::Duration::days(40);
+    let owner = s.owner();
+    let now = s
+        .run_at(
+            owner,
+            "crm.outreach.check",
+            json!({"id": out["draft"]["id"]}),
+            later,
+        )
+        .await
+        .unwrap();
+    assert_eq!(now["code"], "look_stale");
+}
+
+#[tokio::test]
+async fn a_website_a_person_cleared_does_not_come_back() {
+    let s = site().await;
+    let mut input = prospect(found(1), audit(true, false, false, true));
+    input["asset_tag"] = json!("");
+    let first = file(&s, input).await;
+    let id = first["business"].as_str().unwrap();
+    edit(&s, id, json!({"website": ""})).await;
+    let again = file(&s, prospect(found(1), audit(true, false, false, true))).await;
+    assert_eq!(again["score"], Value::Null);
+    assert_eq!(again["draft"]["skipped"], "not_audited");
+    let row = s.get("crm_business", id).await.unwrap();
+    assert_eq!(row["data"]["website"], "");
+}
+
+#[tokio::test]
+async fn deleting_the_deal_does_not_let_the_business_be_drafted_again() {
+    let s = site().await;
+    let first = file(&s, prospect(found(1), audit(true, false, false, true))).await;
+    s.run("crm.outreach.erase", json!({"id": first["draft"]["id"]}))
+        .await
+        .unwrap();
+    // A person clears the deal's history, then the deal.
+    for note in s.list("crm_activity").await {
+        s.run(
+            "crm_activity.delete",
+            json!({"id": note["id"], "version": note["version"]}),
+        )
+        .await
+        .unwrap();
+    }
+    let id = first["opportunity"].as_str().unwrap();
+    let row = s.get("crm_opportunity", id).await.unwrap();
+    s.run(
+        "crm_opportunity.delete",
+        json!({"id": id, "version": row["version"]}),
+    )
+    .await
+    .unwrap();
+    let again = file(&s, prospect(found(1), audit(true, false, false, true))).await;
+    assert_eq!(again["draft"]["skipped"], "already_drafted");
+    assert!(drafts(&s).await.is_empty());
 }
 
 async fn step(s: &Site, id: &str, step: &str, reason: &str) -> Value {

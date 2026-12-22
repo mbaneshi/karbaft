@@ -10,6 +10,7 @@
 //! activity summary, an error or a log line.
 
 use crate::guard::{Seal, sealed};
+use crate::prospect::{finding_refusal, finding_site};
 use crate::{
     Activity, Business, Channel, Contact, DraftState, Opportunity, OutreachChannel, OutreachDraft,
     OutreachSettings, load_settings,
@@ -378,6 +379,10 @@ async fn rules(
     if contact.is_some_and(|c| c.business != biz_id) {
         return Ok(Err("contact_mismatch"));
     }
+    let reason = draft.reason.as_str();
+    if let Some(code) = finding_refusal(conn, biz_id, reason, &draft.body, now).await? {
+        return Ok(Err(code));
+    }
     let Some(template) = usable_asset(conn, &draft.asset_tag).await? else {
         return Ok(Err("asset_missing"));
     };
@@ -450,6 +455,10 @@ fn refusal_label(code: &str) -> &str {
         "asset_missing" => "پیام تأییدشده پیدا نشد",
         "body_too_long" => "متن بلند است",
         "placeholder_unfilled" => "جای خالی پر نشده",
+        "look_stale" => "بررسی سایت قدیمی شده",
+        "site_changed" => "نشانی سایت عوض شده",
+        "finding_changed" => "یافتهٔ سایت عوض شده",
+        "business_rejected" => "کسب‌وکار رد شده",
         "limits_unavailable" => "سقف‌ها سنجیده نشد",
         other => other,
     }
@@ -685,6 +694,14 @@ impl Command for CheckOutreach {
                              "channel": draft.channel, "version": version, "body": body});
         if let Err(code) = v.outcome {
             out["code"] = json!(code);
+        }
+        // For a message that says something about their site: the link the
+        // founder opens before approving.
+        let (opp, _) = fetch_ref(read.conn(), SQL_OPPORTUNITY, &draft.opportunity).await?;
+        let business = opp["business"].as_str().unwrap_or("");
+        let reason = draft.reason.as_str();
+        if let Some(site) = finding_site(read.conn(), business, reason).await? {
+            out["site"] = json!(site);
         }
         Ok(out)
     }
