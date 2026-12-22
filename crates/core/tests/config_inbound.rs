@@ -101,3 +101,26 @@ fn a_misspelt_key_or_lane_is_an_error_not_a_default() {
     assert!(load("lane = \"abroad\"\n", None).1.is_err());
     assert!(load("[[inbound]]\nprovider = \"t\"\npath_secret_file = \"p\"\nsecret_files = [\"a\"]\nsecret = \"x\"\n", None).1.is_err());
 }
+
+#[test]
+fn an_alert_telegram_section_names_two_files_and_nothing_secret() {
+    let (_d, c) = load(
+        "[alert.telegram]\ntoken_file = \"/etc/s/tg-token\"\nchat_id_file = \"/etc/s/tg-chat\"\n",
+        None,
+    );
+    let t = c.unwrap().alert.telegram.unwrap();
+    assert_eq!(t.token_file, Path::new("/etc/s/tg-token"));
+    assert_eq!(t.chat_id_file, Path::new("/etc/s/tg-chat"));
+    assert!(t.api_base.is_none());
+}
+
+#[test]
+fn no_alert_section_means_no_alert_and_a_relative_path_is_refused() {
+    let (_d, c) = load("", None);
+    assert!(c.unwrap().alert.telegram.is_none());
+    let (_d, c) = load(
+        "[alert.telegram]\ntoken_file = \"a/b\"\nchat_id_file = \"chat\"\n",
+        None,
+    );
+    assert!(c.is_err());
+}

@@ -699,6 +699,33 @@ async fn build_parts(
     // Provider events: the route stores them, a run-once job processes them (F2b, F2c).
     let inbound = Arc::new(crate::hooks::Inbound::new());
     inbound.configure(config.lane, &config.inbound)?;
+    if let Some(t) = &config.alert.telegram {
+        let read = |f: &std::path::Path| -> anyhow::Result<String> {
+            let v = std::fs::read_to_string(f)
+                .map_err(|e| anyhow::anyhow!("reading {}: {}", f.display(), e.kind()))?;
+            Ok(v.trim().to_owned())
+        };
+        let telegram = karb_provider_telegram::Telegram::new(
+            read(&t.token_file)?,
+            t.api_base
+                .clone()
+                .unwrap_or_else(karb_provider_telegram::Telegram::default_api_base),
+        )?;
+        let chat_id = read(&t.chat_id_file)?;
+        anyhow::ensure!(
+            !chat_id.is_empty(),
+            "[alert.telegram] the chat id file is empty"
+        );
+        // One handler per kind: a message on any enabled channel is announced.
+        inbound.set_handler(
+            "message",
+            Arc::new(crate::inbound_alert::TelegramAlert::new(
+                telegram,
+                chat_id,
+                pool.clone(),
+            )),
+        );
+    }
     inbound.set_sink(Arc::new(crate::inbound_work::JobSink::new(
         clock.clone(),
         ids.clone(),

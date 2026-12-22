@@ -1,0 +1,3 @@
+# The [alert.telegram] configuration section (core-change, #803): where the site reads the owner's bot token and chat id from, so a message on his own channels is announced in his Telegram chat.
+# 39984 lines before, 40003 after (the base branch already holds the earlier claims).
+19

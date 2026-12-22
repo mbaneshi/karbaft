@@ -81,6 +81,33 @@ pub struct Config {
     /// `[[inbound]]`: providers that push events to this site (the intake route). Empty: none.
     #[serde(default)]
     pub inbound: Vec<InboundConfig>,
+    /// `[alert]`: where the site tells its owner that something arrived. Absent: nowhere.
+    #[serde(default)]
+    pub alert: AlertConfig,
+}
+
+/// `[alert]`.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct AlertConfig {
+    /// `[alert.telegram]`: the owner's own bot and chat.
+    #[serde(default)]
+    pub telegram: Option<TelegramAlertConfig>,
+}
+
+/// `[alert.telegram]`: a message that arrives on one of the owner's own channels is announced in
+/// his Telegram chat. Both values are files (see [`resolve_key_file`]); nothing secret is in the
+/// configuration itself.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct TelegramAlertConfig {
+    /// A file holding the bot token.
+    pub token_file: PathBuf,
+    /// A file holding the chat id the bot writes to.
+    pub chat_id_file: PathBuf,
+    /// The Bot API address; absent: Telegram's own. Only a test or a proxy sets it.
+    #[serde(default)]
+    pub api_base: Option<url::Url>,
 }
 
 /// `[[inbound]]`: one provider that pushes events to `/hooks/<provider>/<path secret>`. The
@@ -1012,6 +1039,12 @@ impl Config {
                 *f = resolve_key_file(f, path, credentials_dir)
                     .with_context(|| format!("{name} secret_files"))?;
             }
+        }
+        if let Some(t) = config.alert.telegram.as_mut() {
+            t.token_file = resolve_key_file(&t.token_file, path, credentials_dir)
+                .context("[alert.telegram] token_file")?;
+            t.chat_id_file = resolve_key_file(&t.chat_id_file, path, credentials_dir)
+                .context("[alert.telegram] chat_id_file")?;
         }
         if let Some(cr) = config.control_room.as_mut() {
             cr.validate()
