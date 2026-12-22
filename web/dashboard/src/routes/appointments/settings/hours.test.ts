@@ -57,6 +57,7 @@ describe('working hours card', () => {
 		closed = ['fri'];
 		await edit();
 		expect((await screen.findByRole('alert')).textContent).toContain('جمعه');
+		expect(screen.getByRole('link', { name: 'روزهای تعطیل (پایین همین صفحه)' }).getAttribute('href')).toBe('#f-closed_weekdays-fri');
 		expect(sent()).toEqual([{ ...wanted, check_only: true }]);
 	});
 

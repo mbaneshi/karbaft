@@ -24,6 +24,10 @@
 	]);
 	let busy = $state(false);
 	let error = $state('');
+	/** The ticked days the booking settings keep closed, by name. */
+	let closed = $state('');
+	/** The first of them, to link its box in the closed-days setting. */
+	let closedDay = $state('');
 	let warning = $state<HoursResult | null>(null);
 
 	const message = (e: unknown) => (e instanceof Problem ? problemMessage(e) : NETWORK_ERROR);
@@ -34,7 +38,7 @@
 		days = form.days;
 		ranges = form.ranges;
 		warning = null;
-		error = '';
+		error = closed = '';
 	}
 
 	async function load() {
@@ -67,17 +71,18 @@
 	/** An edit after a warning needs a new question. */
 	const edited = () => {
 		warning = null;
-		error = '';
+		error = closed = '';
 	};
 
 	async function save(confirmed: boolean) {
 		busy = true;
-		error = '';
+		error = closed = '';
 		try {
 			if (!confirmed) {
 				const out = await runCommand<HoursResult>('appointment.hours.set', { ...input(), check_only: true });
 				if (out.closed_days.length > 0) {
-					error = HOURS.closed(out.closed_days.map((d) => HOURS.weekdays[WEEK.indexOf(d as (typeof WEEK)[number])]).join('، '));
+					closedDay = out.closed_days[0];
+					closed = HOURS.closed(out.closed_days.map((d) => HOURS.weekdays[WEEK.indexOf(d as (typeof WEEK)[number])]).join('، '));
 					return;
 				}
 				const replaces = !doctor && !hours?.same && out.changed.length > 0;
@@ -150,6 +155,13 @@
 				</fieldset>
 			{/each}
 			{#if error}<p class="problem" role="alert">{error}</p>{/if}
+			{#if closed}
+				<p class="problem" role="alert">
+					{closed}
+					<Link href="#f-closed_weekdays-{closedDay}">{HOURS.toClosedDays}</Link>
+					<Link href="{base}/e/provider">{HOURS.toDoctors}</Link>
+				</p>
+			{/if}
 			{#if warning}
 				<div class="problem" role="alert">
 					{#if !doctor && !hours.same && warning.changed.length}
