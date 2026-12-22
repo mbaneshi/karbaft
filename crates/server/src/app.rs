@@ -631,8 +631,12 @@ pub async fn build_app_with(
         ))
         .with_state(state.clone());
     let app = if state.renderer.is_sample() {
-        tracing::info!("sample site: public pages say so and ask not to be indexed");
-        app.layer(axum::middleware::map_response(crate::sample_site::noindex))
+        tracing::info!("sample site: public pages say so, ask not to be indexed, and keep nothing");
+        app.layer(axum::middleware::from_fn_with_state(
+            state.clone(),
+            crate::sample_site::gate,
+        ))
+        .layer(axum::middleware::map_response(crate::sample_site::stamp))
     } else {
         app
     };

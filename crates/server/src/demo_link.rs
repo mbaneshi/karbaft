@@ -82,7 +82,8 @@ async fn open(
         .get(header::USER_AGENT)
         .and_then(|v| v.to_str().ok())
         .unwrap_or("");
-    let record = method == Method::GET && !is_preview(ua);
+    // A sample site notes nothing about a visitor.
+    let record = method == Method::GET && !is_preview(ua) && !state.renderer.is_sample();
     let out = state
         .commands
         .run(

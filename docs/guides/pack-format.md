@@ -155,6 +155,7 @@ How sample people behave:
 - Demos that already exist keep the notice inside their pages, so they are not silent; they lack `noindex` and get it when you create the file once (any content) and restart.
 - Make a new site for a demo that becomes a client's site; do not convert it. If someone converts one anyway, removing the file and restarting is the last step, after all invented content is gone.
 - A site theme that replaces `base.html` must carry the line itself.
+- **It keeps and sends nothing from a visitor.** Every POST, PUT, PATCH and DELETE is answered before any handler: a form gets a page saying the request was not recorded, with a link to https://karbaft.ir/contact; a script gets the same sentence as a `403` problem (`sample.discarded`); the visit beacon gets an empty `204`. Still open: the owner's password sign-in, the dashboard (`/v1` with its session, `/admin`) and uploads (`/blob/`). So phone-code sign-in, the setup link, members' `/u/` sign-in and the chat bot do not work there. A demo tracking link `/d/` still redirects but notes no open. Every answer carries `x-karb-sample-intake: discarded`.
 
 **What a demo job must pass.** The job that builds a demo site (`deploy/karb-job-runner`) is the one caller that should add `--demo` to its `karb pack apply` call, and only for a demo site; the flag is passed by hand until the job carries it. A customer's site, or a demo that is being turned into one, is applied without it. The flag is off by default so that forgetting it leaves a site clean.
 

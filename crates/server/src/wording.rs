@@ -13,6 +13,12 @@ pub fn t(lang: Lang, key: &str) -> &'static str {
             crate::sample_site::LINE_AR,
             crate::sample_site::LINE_EN,
         ),
+        "sample_discarded" => (
+            "این یک سایت نمونه است؛ درخواست شما جایی ثبت نشد.",
+            "هذا موقع تجريبي؛ لم يُسجَّل طلبك في أي مكان.",
+            "This is a sample site; your request was not recorded anywhere.",
+        ),
+        "sample_contact" => ("تماس با کارباف", "تواصل مع كارباف", "Contact Karbaft"),
         "demo_down" => (
             "این نمونه الان در دسترس نیست؛ درخواست بدهید تا با شما تماس بگیریم.",
             "هذا النموذج غير متاح الآن؛ أرسل طلبك لنتواصل معك.",
