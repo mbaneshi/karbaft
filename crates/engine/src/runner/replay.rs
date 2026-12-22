@@ -186,7 +186,7 @@ pub(super) fn tool_result(s: &StepRecord, call: &ToolCall, c: &Claimed) -> Strin
         return json!({ "error": "unknown tool" }).to_string();
     }
     let error = match s.attrs["error.type"].as_str().unwrap_or("internal") {
-        DENIED => match c.gate(&command_name(&call.name)) {
+        DENIED => match c.gate(&command_name(&call.name), false) {
             GateDecision::Deny { reason } => format!("denied by policy: {reason}"),
             _ => "denied by policy".to_owned(),
         },

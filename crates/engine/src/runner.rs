@@ -130,9 +130,12 @@ struct Claimed {
     /// The gate over the providers this run is routed to; `None` for a
     /// rule, which calls no model.
     gate: Option<AiGate>,
-    /// The tools offered to the model, fixed at claim time. A call outside
-    /// them is denied.
+    /// The tools the run may use, fixed at claim time: its fixed steps' and
+    /// the model's.
     tools: Vec<ToolSpec>,
+    /// The tools of the model step, offered to the model. A call of the
+    /// model outside them is denied.
+    model_tools: Vec<ToolSpec>,
     /// Command name -> kernel autonomy: the gate's floor.
     autonomy: Arc<BTreeMap<String, Autonomy>>,
     /// `None` for a workflow or agent run.
@@ -151,17 +154,23 @@ impl Claimed {
         self.kind.as_ref().is_none_or(|k| k.capped())
     }
 
-    /// Whether `command` is among the tools offered to the model for this run.
-    fn offered(&self, command: &str) -> bool {
-        self.tools.iter().any(|t| command_name(&t.name) == command)
+    /// Whether `command` is offered to this step: a fixed step's among the
+    /// run's tools, a model call's among the model step's.
+    fn offered(&self, command: &str, fixed: bool) -> bool {
+        let tools = if fixed {
+            &self.tools
+        } else {
+            &self.model_tools
+        };
+        tools.iter().any(|t| command_name(&t.name) == command)
     }
 
     /// The gate's decision for one of the run's tool calls, with the kernel
     /// autonomy as the floor. A tool the model was not offered (say, the
     /// owner lacks its permission) is denied outright: the role's
     /// allow-list alone must never reach the approval queue.
-    fn gate(&self, command: &str) -> GateDecision {
-        if !self.offered(command) {
+    fn gate(&self, command: &str, fixed: bool) -> GateDecision {
+        if !self.offered(command, fixed) {
             return GateDecision::Deny {
                 reason: format!("tool `{command}` was not offered to this run"),
             };
@@ -484,7 +493,22 @@ impl Runner {
                 (tools, None)
             }
         };
+        // A workflow's model step is offered its own tools only; any other
+        // run's model step has all the run's.
+        let model_tools = match run.workflow.as_ref().and_then(|w| cfg.workflows.get(w)) {
+            Some(def) => {
+                let role = cfg.agents.get(&run.role).map(|a| a.tools.as_slice());
+                let named = def.model_tools(role.unwrap_or_default());
+                tools
+                    .iter()
+                    .filter(|t| named.contains(&command_name(&t.name)))
+                    .cloned()
+                    .collect()
+            }
+            None => tools.clone(),
+        };
         Ok(Some(Claimed {
+            model_tools,
             lease,
             gate: own_gate.or_else(|| {
                 sender
@@ -533,7 +557,7 @@ impl Runner {
         }
         let req = AiRequest {
             messages,
-            tools: c.tools.clone(),
+            tools: c.model_tools.clone(),
             ..Default::default()
         };
         let step_no = self
@@ -742,7 +766,7 @@ impl Runner {
         };
         // A tool that was not offered is denied before anything else: no
         // hold, no approval, no command.
-        let offered = c.offered(&command);
+        let offered = c.offered(&command, fixed);
         let input = tool_input(&call.arguments);
         let step_input = json!({
             "call_id": call.id,
@@ -794,7 +818,7 @@ impl Runner {
                 None => self.fail(c, step_no, BAD_ARGUMENTS).await,
             };
         }
-        match (c.gate(&command), input) {
+        match (c.gate(&command, fixed), input) {
             (GateDecision::Deny { .. }, _) => self.fail(c, step_no, DENIED).await,
             (_, None) => self.fail(c, step_no, BAD_ARGUMENTS).await,
             (GateDecision::Run, Some(input)) => self.execute(c, step_no, &command, input).await,

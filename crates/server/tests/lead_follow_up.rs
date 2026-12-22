@@ -476,14 +476,7 @@ async fn an_unanswered_lead_gets_a_draft_the_owner_approves_across_a_restart() {
     assert!(seen.messages[1].content.contains(PAGE));
     let mut offered: Vec<&str> = seen.tools.iter().map(|t| t.name.as_str()).collect();
     offered.sort_unstable();
-    assert_eq!(
-        offered,
-        [
-            "lead__followup__check",
-            "lead__followup__send",
-            "lead__read"
-        ]
-    );
+    assert_eq!(offered, ["lead__followup__send"]);
 
     // d. The draft waits in the owner's inbox, and nothing is sent.
     // An assistant that previews the same call learns the page, not the name.

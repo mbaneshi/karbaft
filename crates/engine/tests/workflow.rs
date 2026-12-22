@@ -292,6 +292,7 @@ fn config() -> EngineConfig {
                     command("test.read", None),
                     StepDef::Model {
                         prompt: "draft".into(),
+                        tools: None,
                     },
                 ],
             ),
@@ -1147,4 +1148,37 @@ async fn a_run_stops_when_another_person_takes_its_workflow() {
         .unwrap_err();
     assert!(code(&err).contains("engine.workflow.off"), "{err:?}");
     assert!(t.ran.lock().unwrap().is_empty());
+}
+
+/// The model is offered the tools of its step and no others: what a fixed
+/// step uses is not the model's to call.
+#[tokio::test]
+async fn the_model_is_offered_the_tools_of_its_step_and_no_others() {
+    let t = setup().await;
+    t.turn_on(&t.mina(), "draft").await;
+    let id = t.started("draft").await;
+    {
+        let mut script = t.p1.script.lock().unwrap();
+        script.push_back(Ok(AiResponse {
+            content: String::new(),
+            tool_calls: vec![ToolCall {
+                id: "c1".into(),
+                name: "test__read".into(),
+                arguments: r#"{"id":"L9"}"#.into(),
+            }],
+            usage: None,
+        }));
+        script.push_back(answer("Done."));
+    }
+    assert_eq!(t.runner().work_once("w1").await.unwrap(), 1);
+    assert_eq!(t.status(&id).await, RunStatus::Done);
+
+    let seen = t.p1.seen.lock().unwrap().clone();
+    let mut offered: Vec<&str> = seen[0].tools.iter().map(|t| t.name.as_str()).collect();
+    offered.sort_unstable();
+    assert_eq!(offered, ["test__send", "test__write"]);
+    // The fixed step read once; the model's call of it was refused.
+    assert_eq!(t.reads.load(Ordering::SeqCst), 1);
+    let last = &seen.last().unwrap().messages;
+    assert!(last.last().unwrap().content.contains("denied by policy"));
 }

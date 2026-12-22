@@ -417,7 +417,8 @@ fn a_workflow_file_loads_into_the_config() {
                 stop_unless: Some("/due".into()),
             },
             StepDef::Model {
-                prompt: "follow_up".into()
+                prompt: "follow_up".into(),
+                tools: None,
             },
         ]
     );
