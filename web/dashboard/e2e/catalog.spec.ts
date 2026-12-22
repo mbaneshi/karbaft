@@ -31,7 +31,9 @@ const ENTRIES = [
 	'field',
 	'file-picker',
 	'history-diff',
+	'host-list',
 	'icon',
+	'inbox-list',
 	'iran-map',
 	'jalali-calendar',
 	'json-view',
@@ -45,6 +47,7 @@ const ENTRIES = [
 	'number-field',
 	'onboarding-checklist',
 	'report-panel',
+	'request-list',
 	'screen-guide',
 	'select',
 	'sheet',
@@ -58,12 +61,27 @@ const ENTRIES = [
 	'toggle',
 	'tooltip',
 	'view-grid',
+	'view-section',
 	'view-stack',
+	'wallet-figures',
 	'world-map'
 ];
 
 /** The composable entries: each is drawn from its view Definition through ViewTree too (UI primitives stage 6b-1). */
-const TREE = ['bar-chart', 'data-table', 'donut-chart', 'entity-form', 'line-chart', 'list-detail', 'report-panel', 'stat-card'];
+const TREE = [
+	'bar-chart',
+	'data-table',
+	'donut-chart',
+	'entity-form',
+	'host-list',
+	'inbox-list',
+	'line-chart',
+	'list-detail',
+	'report-panel',
+	'request-list',
+	'stat-card',
+	'wallet-figures'
+];
 
 test('the catalog index lists every entry', async ({ page, external }) => {
 	void external;

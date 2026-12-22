@@ -40,6 +40,8 @@ export const GUIDES = {
 	'/daftar': { why: 'All of the site\'s data, table by table.', example: 'Seeing all the requests of one month.', steps: ['Choose the table', 'Filter', 'Open a row'] },
 	'/modules': { why: 'Turn the site\'s features on or off.', example: 'Turn the shop off.', steps: ['Find the feature', 'Turn it on or off', 'Check the menu again'] },
 	'/end-users': { why: 'Visitors who signed in to the site with an SMS code (not dashboard managers).', example: 'A customer who signed in with a mobile number.', steps: ['See the list', 'Find the user', 'If they ask, delete their data'] },
+	'/control': { why: 'Everything you need to see to run Karbaft, in one place.', example: 'For example, one site request is waiting for your accept and one server has gone silent.', steps: ['Look at "Waiting for a decision" first', 'Find the server or site that is not ready', "Follow each block's link to its full screen"] },
+	'/overview': { why: 'The health, version, backup and services of this site itself.', example: 'For example, last night\'s backup was taken and SMS is not connected yet.', steps: ['Look at the health and the version', 'Find the service that is not connected', 'Tap it and connect it'] },
 	'/fleet': { why: 'The state of the servers and customer sites.', example: 'One server\'s disk is nearly full.', steps: ['Look at the server', 'Find the site that is not ready', 'Follow it up'] },
 	'/fleet/requests': { why: 'Building a new site for a customer.', example: 'A demo for a beauty salon.', steps: ['Make the request', 'Approve', 'Send the sign-in link'] },
 	'/usage': { why: 'SMS and AI usage.', example: 'The cost of each SMS and each assistant reply.', steps: ['Look at the ledger', 'Read each service\'s usage', 'Top up the wallet if needed'] },

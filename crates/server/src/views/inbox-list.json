@@ -1,0 +1,212 @@
+{
+  "type": "inbox-list",
+  "label": "فهرست منتظر تصمیم",
+  "hint": "",
+  "description": "A short list of what waits for a decision, as the inbox lists it: a summary, its source, when it was filed, and a mark on content from outside.",
+  "group": "patterns",
+  "schema": {
+    "type": "object",
+    "x-order": [
+      "entries",
+      "count",
+      "note",
+      "limit",
+      "emptyTitle",
+      "emptyText"
+    ],
+    "required": [
+      "entries",
+      "emptyTitle"
+    ],
+    "additionalProperties": false,
+    "properties": {
+      "entries": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "required": [
+            "key",
+            "title"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "key": {
+              "type": "string"
+            },
+            "title": {
+              "type": "string"
+            },
+            "ltr": {
+              "type": "boolean"
+            },
+            "sub": {
+              "type": "string"
+            },
+            "subLtr": {
+              "type": "boolean"
+            },
+            "state": {
+              "type": "string"
+            },
+            "tone": {
+              "type": "string",
+              "enum": [
+                "neutral",
+                "info",
+                "success",
+                "warning",
+                "danger"
+              ]
+            },
+            "when": {
+              "type": "string"
+            }
+          }
+        },
+        "x-fact": true,
+        "x-label": "ردیف‌ها"
+      },
+      "count": {
+        "type": "integer",
+        "minimum": 0,
+        "x-fact": true,
+        "x-label": "شمار همه"
+      },
+      "note": {
+        "type": [
+          "string",
+          "null"
+        ],
+        "x-fact": true,
+        "x-label": "یادداشت"
+      },
+      "limit": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 50,
+        "default": 5,
+        "x-label": "بیشترین ردیف"
+      },
+      "emptyTitle": {
+        "type": "string",
+        "x-label": "عنوان حالت خالی"
+      },
+      "emptyText": {
+        "type": "string",
+        "x-label": "متن حالت خالی"
+      }
+    }
+  },
+  "variants": [
+    {
+      "id": "list",
+      "label": "فهرست",
+      "hint": "",
+      "description": ""
+    }
+  ],
+  "accepts": "nothing",
+  "reads": "inbox.waiting",
+  "fixtures": [
+    {
+      "id": "waiting",
+      "label": "سه مورد منتظر تصمیم",
+      "node": {
+        "id": "waiting",
+        "type": "inbox-list",
+        "props": {
+          "entries": [
+            {
+              "key": "proposal:p1",
+              "title": "افزودن یک پرسش تازه به پرسش‌های پرتکرار",
+              "sub": "پیشنهاد دستیار",
+              "when": "۱۵ آذر ۱۴۰۵، ۱۳:۳۰"
+            },
+            {
+              "key": "changeset:c1",
+              "title": "تیتر تازه برای صفحهٔ اصلی",
+              "sub": "تغییر صفحه",
+              "when": "۱۶ آذر ۱۴۰۵، ۱۲:۰۰"
+            },
+            {
+              "key": "crm_outreach_draft:d1",
+              "title": "پیام پیگیری برای کلینیک لبخند",
+              "sub": "پیام آمادهٔ ارسال",
+              "state": "از محتوای بیرونی",
+              "tone": "warning",
+              "when": "۱۷ آذر ۱۴۰۵، ۹:۰۰"
+            }
+          ],
+          "count": 3,
+          "emptyTitle": "چیزی منتظر تصمیم شما نیست.",
+          "emptyText": "هر وقت کاری به تأیید شما نیاز داشته باشد، اینجا می‌آید."
+        }
+      }
+    },
+    {
+      "id": "more",
+      "label": "نخستین ردیف‌ها، با شمار بقیه",
+      "node": {
+        "id": "more",
+        "type": "inbox-list",
+        "props": {
+          "entries": [
+            {
+              "key": "proposal:p1",
+              "title": "افزودن یک پرسش تازه به پرسش‌های پرتکرار",
+              "sub": "پیشنهاد دستیار",
+              "when": "۱۵ آذر ۱۴۰۵، ۱۳:۳۰"
+            },
+            {
+              "key": "changeset:c1",
+              "title": "تیتر تازه برای صفحهٔ اصلی",
+              "sub": "تغییر صفحه",
+              "when": "۱۶ آذر ۱۴۰۵، ۱۲:۰۰"
+            },
+            {
+              "key": "crm_outreach_draft:d1",
+              "title": "پیام پیگیری برای کلینیک لبخند",
+              "sub": "پیام آمادهٔ ارسال",
+              "state": "از محتوای بیرونی",
+              "tone": "warning",
+              "when": "۱۷ آذر ۱۴۰۵، ۹:۰۰"
+            }
+          ],
+          "count": 9,
+          "limit": 2,
+          "emptyTitle": "چیزی منتظر تصمیم شما نیست.",
+          "emptyText": "هر وقت کاری به تأیید شما نیاز داشته باشد، اینجا می‌آید."
+        }
+      }
+    },
+    {
+      "id": "partial",
+      "label": "بخشی از فهرست در دسترس نیست",
+      "node": {
+        "id": "partial",
+        "type": "inbox-list",
+        "props": {
+          "entries": [],
+          "count": 0,
+          "note": "بخشی از فهرست در دسترس نیست.",
+          "emptyTitle": "چیزی منتظر تصمیم شما نیست.",
+          "emptyText": "هر وقت کاری به تأیید شما نیاز داشته باشد، اینجا می‌آید."
+        }
+      }
+    },
+    {
+      "id": "empty",
+      "label": "خالی",
+      "node": {
+        "id": "empty",
+        "type": "inbox-list",
+        "props": {
+          "entries": [],
+          "count": 0,
+          "emptyTitle": "چیزی منتظر تصمیم شما نیست.",
+          "emptyText": "هر وقت کاری به تأیید شما نیاز داشته باشد، اینجا می‌آید."
+        }
+      }
+    }
+  ]
+}

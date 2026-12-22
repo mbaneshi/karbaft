@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Once;
 
 /// Props that hold words a person reads; a twin may differ only in these.
-const WORDS: [&str; 8] = [
+const WORDS: [&str; 9] = [
     "label",
     "title",
     "caption",
@@ -20,6 +20,7 @@ const WORDS: [&str; 8] = [
     "note",
     "hint",
     "error",
+    "more",
 ];
 
 fn dir() -> PathBuf {
@@ -165,7 +166,13 @@ fn every_screen_document_passes_check_view() {
     let found: Vec<String> = docs.iter().map(|(s, l, _)| name(s, l)).collect();
     assert_eq!(
         found,
-        ["bazdid-overview", "daftar-table", "en/bazdid-overview"],
+        [
+            "bazdid-overview",
+            "daftar-table",
+            "operator-home",
+            "en/bazdid-overview",
+            "en/operator-home"
+        ],
         "the screen documents under web/dashboard/src/lib/screens"
     );
     for (stem, lang, doc) in &docs {
