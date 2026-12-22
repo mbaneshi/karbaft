@@ -1,6 +1,7 @@
 {
   "id": "professional",
-  "version": 1,
+  "version": 2,
+  "layout": true,
   "modules": ["leads"],
   "theme": {
     "preset": "custom",
@@ -56,59 +57,92 @@
                   "subtitle": "مشاوره، نقشه‌برداری و پیگیری پرونده‌های ملکی {{city}}",
                   "cta_label": "درخواست مشاوره",
                   "cta_href": "#contact"
-                }
+                },
+                "version": 2
               }
             ]
           },
           {
             "blocks": [
               {
-                "id": "services",
-                "type": "cards",
-                "props": {
-                  "title": "خدمات ما",
-                  "items": [
-                    {
-                      "title": "نقشه‌برداری",
-                      "body": "برداشت دقیق زمین و ساختمان و تهیهٔ نقشه‌های UTM."
+                "id": "services-row",
+                "type": "grid",
+                "props": {},
+                "style": {
+                  "tracks": "start_wide",
+                  "gap": "l",
+                  "align": "start"
+                },
+                "children": [
+                  {
+                    "id": "services",
+                    "type": "cards",
+                    "props": {
+                      "title": "خدمات ما",
+                      "items": [
+                        {
+                          "title": "نقشه‌برداری",
+                          "body": "برداشت دقیق زمین و ساختمان و تهیهٔ نقشه‌های UTM."
+                        },
+                        {
+                          "title": "مشاوره ملکی",
+                          "body": "بررسی وضعیت حقوقی و فنی ملک پیش از خرید یا ساخت."
+                        },
+                        {
+                          "title": "پیگیری سند",
+                          "body": "همراهی در مراحل اداری تا صدور سند."
+                        }
+                      ]
                     },
-                    {
-                      "title": "مشاوره ملکی",
-                      "body": "بررسی وضعیت حقوقی و فنی ملک پیش از خرید یا ساخت."
+                    "variant": "list",
+                    "version": 2
+                  },
+                  {
+                    "id": "about-box",
+                    "type": "box",
+                    "props": {},
+                    "style": {
+                      "surface": "muted",
+                      "pad": "l",
+                      "radius": "card"
                     },
-                    {
-                      "title": "پیگیری سند",
-                      "body": "همراهی در مراحل اداری تا صدور سند."
+                    "children": [
+                      {
+                        "id": "about",
+                        "type": "text",
+                        "props": {
+                          "markdown": "ما سال‌هاست در {{city}} کنار مالکان و سازندگان کار می‌کنیم. هر پرونده را با دقت و شفافیت تا پایان پیگیری می‌کنیم."
+                        },
+                        "variant": "lead"
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "blocks": [
+              {
+                "id": "contact-box",
+                "type": "box",
+                "props": {},
+                "style": {
+                  "surface": "muted",
+                  "pad": "l",
+                  "radius": "card"
+                },
+                "children": [
+                  {
+                    "id": "contact",
+                    "type": "form",
+                    "props": {
+                      "title": "درخواست مشاوره",
+                      "target": "lead",
+                      "submit_label": "ارسال درخواست"
                     }
-                  ]
-                },
-                "variant": "list"
-              }
-            ]
-          },
-          {
-            "band": "muted",
-            "blocks": [
-              {
-                "id": "about",
-                "type": "text",
-                "props": {
-                  "markdown": "ما سال‌هاست در {{city}} کنار مالکان و سازندگان کار می‌کنیم. هر پرونده را با دقت و شفافیت تا پایان پیگیری می‌کنیم."
-                },
-                "variant": "lead"
-              }
-            ]
-          },
-          {
-            "blocks": [
-              {
-                "id": "contact",
-                "type": "form",
-                "props": {
-                  "title": "درخواست مشاوره",
-                  "target": "lead",
-                  "submit_label": "ارسال درخواست"
-                }
+                  }
+                ]
               }
             ]
           }
@@ -144,24 +178,32 @@
           {
             "blocks": [
               {
-                "id": "intro",
-                "type": "text",
-                "props": {
-                  "markdown": "برای گفت‌وگو با {{business_name|ما}} فرم زیر را پر کنید؛ به‌زودی با شما تماس می‌گیریم."
-                }
-              }
-            ]
-          },
-          {
-            "blocks": [
-              {
-                "id": "contact",
-                "type": "form",
-                "props": {
-                  "title": "درخواست مشاوره",
-                  "target": "lead",
-                  "submit_label": "ارسال درخواست"
-                }
+                "id": "contact-box",
+                "type": "box",
+                "props": {},
+                "style": {
+                  "surface": "muted",
+                  "pad": "l",
+                  "radius": "card"
+                },
+                "children": [
+                  {
+                    "id": "intro",
+                    "type": "text",
+                    "props": {
+                      "markdown": "برای گفت‌وگو با {{business_name|ما}} فرم زیر را پر کنید؛ به‌زودی با شما تماس می‌گیریم."
+                    }
+                  },
+                  {
+                    "id": "contact",
+                    "type": "form",
+                    "props": {
+                      "title": "درخواست مشاوره",
+                      "target": "lead",
+                      "submit_label": "ارسال درخواست"
+                    }
+                  }
+                ]
               }
             ]
           }

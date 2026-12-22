@@ -1,0 +1,91 @@
+/**
+ * The read provider of a real screen: each declared read is the route that
+ * already serves it, called as the signed-in person (UI primitives stage
+ * 6b-1). No new door to data: the routes keep their own permission checks.
+ */
+import { me } from '$lib/api/auth';
+import { overview } from '$lib/api/bazdid';
+import { catalogue, PERM_REVEAL, type Table } from '$lib/api/daftar';
+import { getEntity } from '$lib/api/entities';
+import { modules } from '$lib/api/modules';
+import { sourceItems, type ViewBind } from '$lib/api/views';
+import { allowed } from '$lib/menu';
+import type { EntityInfo } from '$lib/types';
+import {
+	commandRunner,
+	describeRecord,
+	historyLoader,
+	linkTo,
+	revealer,
+	rowLoader,
+	tableLoader,
+	valueLoader
+} from '../../routes/daftar/describe';
+import { bazdidItem, type Item, type ReadProvider, type RecordsSource } from './reads';
+
+const day = (d: Date) => d.toISOString().slice(0, 10);
+
+/** `days` days ending today, unless the screen gives its range. */
+function range(days: unknown, context?: { range?: { from: string; to: string } }) {
+	if (context?.range) return context.range;
+	const n = typeof days === 'number' && days >= 1 && days <= 366 ? Math.floor(days) : 14;
+	const to = new Date();
+	const from = new Date(to.getTime() - (n - 1) * 86_400_000);
+	return { from: day(from), to: day(to) };
+}
+
+async function tableOf(name: string): Promise<{ t: Table; info?: EntityInfo }> {
+	const c = await catalogue();
+	const t = c.tables.find((x) => x.name === name);
+	if (!t) throw new Error(`no table ${name}`);
+	if (!t.entity_type) return { t };
+	const mods = await modules();
+	const info = mods.filter((m) => m.enabled).flatMap((m) => m.entities).find((e) => e.type === t.entity_type);
+	return { t, info };
+}
+
+export function apiReads(context?: { range?: { from: string; to: string } }): ReadProvider {
+	return {
+		item(bind: ViewBind): Promise<Item> {
+			if (bind.from !== 'bazdid.overview') return Promise.reject(new Error(`no read ${bind.from}`));
+			const w = bind.where ?? {};
+			return overview({ ...range(w.days, context), compare: w.compare === true }).then(bazdidItem);
+		},
+		async records(bind: ViewBind): Promise<RecordsSource> {
+			const w = bind.where ?? {};
+			const name = String(w.table ?? '');
+			if (bind.from === 'daftar.browse') {
+				const [{ t, info }, u] = await Promise.all([tableOf(name), me()]);
+				const canEdit = !!t.editable && !!t.entity_type && !!info;
+				const fixed = typeof w.q === 'string' ? w.q : '';
+				const load = tableLoader(t.name);
+				return {
+					entity: describeRecord(info, t),
+					load: fixed ? (q, search) => load(q, search || fixed) : load,
+					loadRow: rowLoader(t.name),
+					loadHistory: historyLoader(t.name),
+					reveal: allowed(u.perms, PERM_REVEAL) ? revealer(t.name) : undefined,
+					link: linkTo,
+					loadValue: canEdit ? valueLoader(t.entity_type!) : undefined,
+					run: canEdit ? commandRunner : undefined
+				};
+			}
+			if (bind.from === 'daftar.row') {
+				const { t, info } = await tableOf(name);
+				const entity = describeRecord(info, t);
+				const key = typeof w.key === 'string' ? w.key : undefined;
+				const source: RecordsSource = { entity, load: tableLoader(t.name), run: commandRunner };
+				if (key && t.entity_type) {
+					const e = await getEntity(t.entity_type, key);
+					const title = info ? e.data[info.title_field] : undefined;
+					source.row = { id: e.id, version: e.version, value: e.data, title: title === undefined ? undefined : String(title) };
+				}
+				return source;
+			}
+			throw new Error(`no read ${bind.from}`);
+		},
+		items(bind: ViewBind): Promise<Item[]> {
+			return sourceItems(bind.from, bind.where, bind.limit);
+		}
+	};
+}

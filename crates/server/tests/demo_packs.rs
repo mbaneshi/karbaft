@@ -189,3 +189,105 @@ async fn every_pack_applies_on_the_demo_build_and_twice_adds_nothing() {
         }
     }
 }
+
+/// The eight packs as sites applied them before stage 5d-2 (#670), frozen.
+fn frozen_pack_dir(name: &str) -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/fixtures/packs-before-stage5")
+        .join(name)
+}
+
+/// Every page row as stored, `(id, version, data, updated_at)`, by id.
+async fn page_rows(state: &AppState) -> Vec<(String, i64, String, String)> {
+    sqlx::query_as("SELECT id, version, data, updated_at FROM site_page ORDER BY id")
+        .fetch_all(&state.pool)
+        .await
+        .unwrap()
+}
+
+async fn html(app: &axum::Router, slug: &str) -> (u16, String) {
+    use http_body_util::BodyExt;
+    use tower::ServiceExt;
+    let uri = if slug == "home" {
+        "/".to_owned()
+    } else {
+        format!("/{slug}")
+    };
+    let res = app
+        .clone()
+        .oneshot(
+            axum::http::Request::get(uri)
+                .body(axum::body::Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    let status = res.status().as_u16();
+    let bytes = res.into_body().collect().await.unwrap().to_bytes();
+    (status, String::from_utf8(bytes.to_vec()).unwrap())
+}
+
+/// Manifests seed (UI primitives stage 5d-2): version 2 of a pack on a site
+/// that applied version 1 keeps every page as it is, row and render. It
+/// only seeds the page builder switch, which a version 1 site never saved.
+#[tokio::test]
+async fn pack_v2_applied_on_a_v1_site_changes_no_page() {
+    let vars = PackVars {
+        business_name: Some("نمونهٔ کاربافت".into()),
+        city: Some("شیراز".into()),
+    };
+    for dir in pack_dirs() {
+        let name = dir.file_name().unwrap().to_string_lossy().into_owned();
+        let v1 = pack::from_path(&frozen_pack_dir(&name)).unwrap();
+        let v2 = pack::from_path(&dir).unwrap();
+        assert_eq!((v1.version, v2.version), (1, 2), "{name}");
+        let d = tempfile::tempdir().unwrap();
+        let mut modules: Vec<Box<dyn Module>> = vec![Box::new(SiteModule)];
+        modules.extend(karb_modules::all());
+        let (app, state) =
+            build_app_with(Config::minimal(d.path()), modules, Capabilities::default())
+                .await
+                .unwrap();
+        pack::apply(&state, &v1, &vars, false)
+            .await
+            .unwrap_or_else(|e| panic!("{name} v1: {e:#}"));
+        let rows = page_rows(&state).await;
+        let mut pages = vec![];
+        for p in &v1.pages {
+            pages.push((p.slug.clone(), html(&app, &p.slug).await));
+        }
+
+        let changes = pack::apply(&state, &v2, &vars, false)
+            .await
+            .unwrap_or_else(|e| panic!("{name} v2: {e:#}"));
+        let added: Vec<String> = changes
+            .iter()
+            .filter(|c| matches!(c, PackChange::Added { .. }))
+            .map(ToString::to_string)
+            .collect();
+        assert_eq!(added, ["+ layout layout"], "{name}: {changes:?}");
+        for p in &v2.pages {
+            let kept = PackChange::Kept {
+                kind: "page".into(),
+                slug: p.slug.clone(),
+            };
+            assert!(changes.contains(&kept), "{name}/{}: {changes:?}", p.slug);
+        }
+        assert_eq!(page_rows(&state).await, rows, "{name}: every row as it was");
+        for (slug, before) in pages {
+            let after = html(&app, &slug).await;
+            if slug == "nobat" || slug == "rezerv" {
+                // A booking page reads its free times from the clock: only
+                // its status is compared; its row is compared above.
+                assert_eq!(after.0, before.0, "{name}/{slug}");
+                continue;
+            }
+            assert_eq!(after, before, "{name}/{slug}: the same page");
+        }
+        let pieces: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM site_composition")
+            .fetch_one(&state.pool)
+            .await
+            .unwrap();
+        assert_eq!(pieces, 0, "{name}: no piece row");
+    }
+}

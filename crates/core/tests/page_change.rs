@@ -5,7 +5,8 @@
 use karb_core::command::FieldErrors;
 use karb_core::sdk::{PageFuture, Read};
 use karb_core::site::change::{
-    ApplyRules, ChangeOp, KINDS, PageFields, apply, apply_tree, apply_with,
+    ApplyRules, ChangeOp, KINDS, PageFields, TreeRules, apply, apply_tree, apply_tree_with,
+    apply_with,
 };
 use karb_core::site::node::{self, Node, ROOT_ID};
 use karb_core::site::source::{self, SourceDecl, SourceQuery};
@@ -16,6 +17,7 @@ use std::path::Path;
 
 fn fixture() -> Value {
     karb_module_blocks::install();
+    hero_twin();
     let p = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/page_ops.json");
     let f: Value = serde_json::from_str(&std::fs::read_to_string(p).unwrap()).unwrap();
     for piece in f["pieces"].as_array().into_iter().flatten() {
@@ -320,7 +322,10 @@ fn the_end_check_reports_page_pointers() {
 #[test]
 fn a_props_change_stores_the_page_exactly_as_before() {
     karb_module_blocks::install();
-    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../packs/dental/pack.json");
+    // Today's pack files, frozen before the packs moved to version 2 (stage
+    // 5d-2): the stored pages this test means.
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../server/tests/fixtures/packs-before-stage5/dental/pack.json");
     let pack: Value = serde_json::from_str(&std::fs::read_to_string(root).unwrap()).unwrap();
     let home: Page = serde_json::from_value(pack["pages"][0].clone()).unwrap();
     let first = home.doc.blocks().next().unwrap().id.clone();
@@ -602,6 +607,59 @@ fn style_ops_set_and_clear_steps() {
             json!([{"op": "style", "id": "t1", "style": {"hide_below": "desktop", "hide_from": "small"}}])
         ),
         one("/doc/sections/1/blocks/0/style/hide_from", "style.value")
+    );
+}
+
+// ---- UI primitives stage 6a: motion steps ----
+
+#[test]
+fn a_motion_step_is_set_and_cleared_by_a_style_op() {
+    let h = home();
+    let style = |id: &str, style: Value| ops(json!([{"op": "style", "id": id, "style": style}]));
+    let rise = apply(&h, &style("t1", json!({"enter": "rise"})), None).unwrap();
+    let v = serde_json::to_value(&rise).unwrap();
+    assert_eq!(
+        v["doc"]["sections"][1]["blocks"][0]["style"],
+        json!({"enter": "rise"})
+    );
+    let both = apply(&rise, &style("t1", json!({"hover": "lift"})), None).unwrap();
+    let v = serde_json::to_value(&both).unwrap();
+    assert_eq!(
+        v["doc"]["sections"][1]["blocks"][0]["style"],
+        json!({"enter": "rise", "hover": "lift"})
+    );
+    let back = apply(
+        &both,
+        &style("t1", json!({"enter": null, "hover": null})),
+        None,
+    )
+    .unwrap();
+    assert_eq!(
+        serde_json::to_vec(&back).unwrap(),
+        serde_json::to_vec(&h).unwrap()
+    );
+}
+
+#[test]
+fn a_raw_motion_value_is_refused() {
+    let h = home();
+    for bad in [
+        json!({"enter": "300ms"}),
+        json!({"enter": "slide"}),
+        json!({"hover": {"base": "lift"}}),
+    ] {
+        assert_eq!(
+            err(&h, json!([{"op": "style", "id": "t1", "style": bad}])),
+            one("/ops/0/style", "style.value"),
+            "{bad}"
+        );
+    }
+    assert_eq!(
+        err(
+            &h,
+            json!([{"op": "style", "id": "section-1", "style": {"enter": "fade"}}])
+        ),
+        one("/ops/0/style", "style.not_allowed")
     );
 }
 
@@ -978,4 +1036,302 @@ fn a_piece_is_placed_with_add() {
     let e = on(&page(&case["before"]), list).unwrap_err();
     let path = "/ops/0/node/children/0/children/0/version";
     assert_eq!(codes(e), one(path, "composition.version"));
+}
+
+// --- twins (UI primitives stage 5d, #670) -------------------------------------
+
+/// The `hero` twin (version 2): the blocks crate installs it with the
+/// base catalogue (UI primitives stage 5d).
+fn hero_twin() {
+    karb_module_blocks::install();
+    assert!(composition::piece("hero", 2).is_some());
+}
+
+#[test]
+fn pin_converts_a_template_to_its_twin_and_back() {
+    stand_in_posts();
+    fixture();
+    let doc = json!({"sections": [{"blocks": [
+        {"id": "t1", "type": "text", "props": {"markdown": "یک"}},
+        {"id": "h1", "type": "hero", "variant": "split", "props": {"title": "سلام", "subtitle": "زیر"}}
+    ]}]});
+    let p = page(&doc);
+    let twin = on(&p, json!([{"op": "pin", "id": "h1", "version": 2}])).unwrap();
+    let h = twin.doc.block("h1").unwrap();
+    assert_eq!(h.version, Some(2));
+    assert_eq!(h.variant.as_deref(), Some("split"));
+    assert_eq!(h.props, p.doc.block("h1").unwrap().props);
+    let back = on(&twin, json!([{"op": "pin", "id": "h1", "version": 1}])).unwrap();
+    assert_eq!(
+        serde_json::to_value(&back.doc).unwrap(),
+        serde_json::to_value(&p.doc).unwrap()
+    );
+    assert!(
+        serde_json::to_value(&back.doc).unwrap()["sections"][0]["blocks"][1]
+            .get("version")
+            .is_none()
+    );
+    let e = on(&p, json!([{"op": "pin", "id": "h1", "version": 3}])).unwrap_err();
+    assert_eq!(codes(e), one("/ops/0/version", "composition.version"));
+    let e = on(&p, json!([{"op": "pin", "id": "t1", "version": 2}])).unwrap_err();
+    assert_eq!(codes(e), one("/ops/0/id", "pin.instance"));
+    // The switch off: converting is a new piece; going back is not.
+    let off = |p: &Page, v: Value| apply(p, &ops(v), None);
+    let e = off(&p, json!([{"op": "pin", "id": "h1", "version": 2}])).unwrap_err();
+    assert_eq!(codes(e), one("/ops/0/version", "layout.off"));
+    assert!(off(&twin, json!([{"op": "pin", "id": "h1", "version": 1}])).is_ok());
+}
+
+/// Both answers of one op list on one tree: `apply_tree` and
+/// `apply_tree_with` under the page's rules.
+fn same_answer(name: &str, root: &Node, list: &[ChangeOp]) {
+    let rules = TreeRules::page(&node::page_accepts, &node::style_allowed);
+    let old = apply_tree(root, list, &node::page_accepts, &node::style_allowed);
+    let new = apply_tree_with(root, list, &rules);
+    match (old, new) {
+        (Ok(a), Ok(b)) => assert_eq!(a, b, "{name}"),
+        (Err(a), Err(b)) => assert_eq!(codes(a), codes(b), "{name}"),
+        (a, b) => panic!("{name}: {a:?} against {b:?}"),
+    }
+}
+
+#[test]
+fn the_page_rules_answer_as_apply_tree_did() {
+    stand_in_posts();
+    let f = fixture();
+    for case in f["cases"].as_array().unwrap() {
+        let name = case["name"].as_str().unwrap();
+        let list: Vec<ChangeOp> = serde_json::from_value(case["ops"].clone()).unwrap();
+        same_answer(name, &page(&case["before"]).doc.to_node(), &list);
+    }
+    let text = |id: &str| json!({"id": id, "type": "text", "props": {"markdown": "x"}});
+    let table = [
+        json!([{"op": "remove", "id": "nope"}]),
+        json!([{"op": "remove", "id": ""}]),
+        json!([{"op": "add", "parent": "", "after": null,
+            "node": {"id": "h2", "type": "hero", "props": {"title": "x"}}}]),
+        json!([{"op": "move", "id": "section-1", "parent": "section-1", "after": null}]),
+        json!([{"op": "move", "id": "t1", "parent": "section-2", "after": "hero"}]),
+        json!([{"op": "move", "id": "t1", "parent": "section-2", "after": "t1"}]),
+        json!([{"op": "add", "parent": "section-2", "after": null, "node": text("t1")}]),
+        json!([{"op": "add", "parent": "section-2", "after": null, "node": text("Bad_Id")}]),
+        json!([{"op": "variant", "id": "section-1", "variant": "x"}]),
+        json!([{"op": "style", "id": "hero", "style": {"gap": "m"}}]),
+        json!([{"op": "style", "id": "section-1", "style": {"shadow": "m"}}]),
+        json!([{"op": "style", "id": "section-1", "style": {"surface": "neon"}}]),
+        json!([{"op": "set", "id": "hero", "props": "title"}]),
+        json!([{"op": "add", "parent": "section-2", "after": null,
+            "node": {"id": "n1", "type": "text", "props": {"markdown": "x"}, "bind": {}}}]),
+        json!([{"op": "add", "parent": "section-2", "after": null,
+            "node": {"id": "n1", "type": "text", "props": {"markdown": "x"}, "on": {}}}]),
+        json!([{"op": "add", "parent": "section-2", "after": null,
+            "node": {"id": "n1", "type": "text", "props": {"markdown": "x"}, "version": 2}}]),
+        json!([{"op": "unwrap", "id": "hero"}]),
+        json!([{"op": "unwrap", "id": "section-1"}]),
+        json!([{"op": "wrap", "ids": ["t1", "tail"], "node": {"id": "w", "type": "stack"}}]),
+        json!([{"op": "wrap", "ids": ["t1"], "node": {"id": "w", "type": "text"}}]),
+        json!([{"op": "wrap", "ids": ["t1", "t2"], "node": {"id": "w", "type": "stack"}}]),
+        json!([{"op": "pin", "id": "hero", "version": 2}]),
+        json!([{"op": "pin", "id": "t1", "version": 1}]),
+        json!([{"op": "detach", "id": "t1"}]),
+        json!([{"op": "variant", "id": "hero", "variant": "split"}]),
+    ];
+    let trees = [
+        home().doc.to_node(),
+        page(&nested_doc()).doc.to_node(),
+        three_texts().doc.to_node(),
+        placed().doc.to_node(),
+    ];
+    for (k, tree) in trees.iter().enumerate() {
+        for (n, list) in table.iter().enumerate() {
+            same_answer(&format!("tree {k}, list {n}"), tree, &ops(list.clone()));
+        }
+        let mut nodes = vec![];
+        for (_, n) in tree.walk() {
+            nodes.push(n.id.clone());
+        }
+        for id in nodes {
+            for list in [
+                json!([{"op": "pin", "id": id, "version": 1}]),
+                json!([{"op": "pin", "id": id, "version": 2}]),
+                json!([{"op": "detach", "id": id}]),
+                json!([{"op": "unwrap", "id": id}]),
+            ] {
+                same_answer(&format!("tree {k}, {list}"), tree, &ops(list));
+            }
+        }
+    }
+}
+
+/// The view tree's test views (owner "pc"): a leaf `pc-card` that reads
+/// `pc.totals` and a layout `pc-pile`.
+fn pc_views() {
+    use karb_core::view::{self, ReadDecl, Shape, ViewAccepts, ViewDecl, ViewFixture, ViewVariant};
+    let variant = |id: &str| ViewVariant {
+        id: id.into(),
+        label: id.into(),
+        hint: String::new(),
+        description: String::new(),
+    };
+    let fixture = |n: Value| ViewFixture {
+        id: "one".into(),
+        label: "یک".into(),
+        node: serde_json::from_value(n).unwrap(),
+    };
+    let read = ReadDecl {
+        name: "pc.totals",
+        label: "شمار",
+        shape: Shape::Scalar,
+        filters: &["days"],
+        fields: &["count"],
+        route: "GET /v1/pc/totals",
+        permission: "signed in",
+    };
+    view::register_read("pc", read).unwrap();
+    let card = ViewDecl {
+        type_: "pc-card".into(),
+        label: "کارت".into(),
+        hint: String::new(),
+        description: "یک عدد".into(),
+        group: "data".into(),
+        schema: json!({"type": "object", "required": ["label"], "properties": {
+            "label": {"type": "string"}, "value": {"type": "number", "x-fact": true}}}),
+        variants: vec![variant("plain"), variant("trend")],
+        accepts: ViewAccepts::Nothing,
+        reads: Some("pc.totals".into()),
+        fixtures: vec![fixture(
+            json!({"id": "c", "type": "pc-card", "props": {"label": "x"}}),
+        )],
+    };
+    view::register("pc", card).unwrap();
+    let pile = ViewDecl {
+        type_: "pc-pile".into(),
+        label: "پشته".into(),
+        hint: String::new(),
+        description: "زیر هم".into(),
+        group: "layout".into(),
+        schema: json!({"type": "object", "properties": {"gap": {"type": "string"}}}),
+        variants: vec![variant("stack")],
+        accepts: ViewAccepts::Views,
+        reads: None,
+        fixtures: vec![fixture(json!({"id": "p", "type": "pc-pile", "props": {}}))],
+    };
+    view::register("pc", pile).unwrap();
+}
+
+#[test]
+fn the_operations_apply_to_a_view_tree_too() {
+    use karb_core::view::{Writer, apply};
+    karb_module_blocks::install();
+    pc_views();
+    let tree = |v: Value| -> Node { serde_json::from_value(v).unwrap() };
+    let card =
+        |id: &str, label: &str| json!({"id": id, "type": "pc-card", "props": {"label": label}});
+    let start = tree(json!({"id": "", "type": "view", "props": {}, "children": [
+        {"id": "p", "type": "pc-pile", "props": {}, "children": [card("a", "الف")]}
+    ]}));
+    let run = |t: &Node, v: Value| apply(t, &ops(v), Writer::Person);
+    let ok = |t: &Node, v: Value| run(t, v).unwrap_or_else(|e| panic!("{:?}", e.codes));
+    let err = |t: &Node, v: Value| codes(run(t, v).unwrap_err());
+    let pile = |kids: Vec<Value>| {
+        tree(json!({"id": "", "type": "view", "props": {}, "children": [
+            {"id": "p", "type": "pc-pile", "props": {}, "children": kids}
+        ]}))
+    };
+
+    let added = ok(
+        &start,
+        json!([{"op": "add", "parent": "p", "after": "a", "node": card("b", "ب")}]),
+    );
+    assert_eq!(added, pile(vec![card("a", "الف"), card("b", "ب")]));
+    let moved = ok(
+        &added,
+        json!([{"op": "move", "id": "b", "parent": "p", "after": null}]),
+    );
+    assert_eq!(moved, pile(vec![card("b", "ب"), card("a", "الف")]));
+    let set = ok(
+        &start,
+        json!([{"op": "set", "id": "a", "props": {"label": "تازه"}}]),
+    );
+    assert_eq!(set, pile(vec![card("a", "تازه")]));
+    let varied = ok(
+        &start,
+        json!([{"op": "variant", "id": "a", "variant": "trend"}]),
+    );
+    assert_eq!(
+        varied,
+        pile(vec![
+            json!({"id": "a", "type": "pc-card", "variant": "trend", "props": {"label": "الف"}})
+        ])
+    );
+    let bind = json!({"from": "pc.totals", "where": {"days": 7}});
+    let bound = ok(&start, json!([{"op": "bind", "id": "a", "bind": bind}]));
+    assert_eq!(
+        bound,
+        pile(vec![
+            json!({"id": "a", "type": "pc-card", "props": {"label": "الف"}, "bind": bind})
+        ])
+    );
+    let removed = ok(&added, json!([{"op": "remove", "id": "b"}]));
+    assert_eq!(removed, start);
+    let wrapped = ok(
+        &start,
+        json!([{"op": "wrap", "ids": ["a"], "node": {"id": "w", "type": "pc-pile"}}]),
+    );
+    assert_eq!(
+        wrapped,
+        pile(vec![
+            json!({"id": "w", "type": "pc-pile", "props": {}, "children": [card("a", "الف")]})
+        ])
+    );
+    let unwrapped = ok(&wrapped, json!([{"op": "unwrap", "id": "w"}]));
+    assert_eq!(unwrapped, start);
+
+    let one = |p: &str, c: &str| vec![(p.to_owned(), c.to_owned())];
+    assert_eq!(
+        err(
+            &start,
+            json!([{"op": "style", "id": "a", "style": {"gap": "m"}}])
+        ),
+        one("/ops/0/style", "style.not_allowed")
+    );
+    assert_eq!(
+        err(&start, json!([{"op": "on", "id": "a", "on": {}}])),
+        one("/ops/0/on", "node.on")
+    );
+    assert_eq!(
+        err(&start, json!([{"op": "pin", "id": "a", "version": 2}])),
+        one("/ops/0/id", "pin.instance")
+    );
+    assert_eq!(
+        err(&start, json!([{"op": "detach", "id": "a"}])),
+        one("/ops/0/id", "detach.instance")
+    );
+    let text = json!({"id": "t", "type": "text", "props": {"markdown": "x"}});
+    assert_eq!(
+        err(
+            &start,
+            json!([{"op": "add", "parent": "p", "after": null, "node": text}])
+        ),
+        one("/view/children/0/children/0/type", "block.unknown")
+    );
+    let versioned = json!({"id": "b", "type": "pc-card", "props": {"label": "x"}, "version": 2});
+    assert_eq!(
+        err(
+            &start,
+            json!([{"op": "add", "parent": "p", "after": null, "node": versioned}])
+        ),
+        one("/ops/0/node/version", "composition.version")
+    );
+    assert_eq!(
+        err(&start, json!([{"op": "remove", "id": ""}])),
+        one("/ops/0/id", "node.root")
+    );
+    assert_eq!(
+        err(
+            &start,
+            json!([{"op": "variant", "id": "a", "variant": "nope"}])
+        ),
+        one("/view/children/0/children/0/variant", "view.variant")
+    );
 }

@@ -1,0 +1,416 @@
+{
+ "id": "storefront-neutral",
+ "version": 1,
+ "modules": [
+  "shop",
+  "leads"
+ ],
+ "theme": {
+  "preset": "custom",
+  "primary": "#243B53",
+  "accent": "#2F7D6D",
+  "type_pair": "vazirmatn-system",
+  "roundness": "soft",
+  "density": "comfortable",
+  "motion": "subtle",
+  "derivation_version": 1
+ },
+ "site": {
+  "name": "کارگاه نمونه",
+  "tagline": "مبلمان چوبی دست‌ساز",
+  "primary_color": "#243B53",
+  "show_tagline": false
+ },
+ "chrome": {
+  "header_variant": "bar",
+  "menu": [
+   {
+    "label": "خانه",
+    "href": "/"
+   },
+   {
+    "label": "محصولات",
+    "href": "/products"
+   },
+   {
+    "label": "نوشته‌ها",
+    "href": "/blog"
+   }
+  ],
+  "header_cta_label": "درخواست قیمت",
+  "header_cta_href": "/products",
+  "footer_variant": "columns",
+  "footer_note": "کارگاه نمونه · مبلمان چوبی دست‌ساز",
+  "footer_links": [
+   {
+    "label": "حریم خصوصی",
+    "href": "/privacy"
+   }
+  ]
+ },
+ "pages": [
+  {
+   "slug": "home",
+   "title": "خانه",
+   "published": true,
+   "doc": {
+    "sections": [
+     {
+      "blocks": [
+       {
+        "id": "hero",
+        "type": "hero",
+        "props": {
+         "title": "مبلمان چوبی، ساخته با دست",
+         "subtitle": "میز و صندلی از چوب جنگلی خشک‌شده، به اندازهٔ خانهٔ شما",
+         "cta_label": "دیدن محصولات",
+         "cta_href": "/products",
+         "image_src": "media/hero.png",
+         "image_alt": "طرح یک میز چوبی"
+        }
+       }
+      ]
+     },
+     {
+      "blocks": [
+       {
+        "id": "facts",
+        "type": "cards",
+        "variant": "strip",
+        "props": {
+         "items": [
+          {
+           "title": "۱۲ سال",
+           "body": "ساخت در کارگاه"
+          },
+          {
+           "title": "۵ نوع چوب",
+           "body": "خشک‌شده در کوره"
+          },
+          {
+           "title": "۲ سال",
+           "body": "ضمانت اتصال‌ها"
+          },
+          {
+           "title": "ارسال",
+           "body": "به همهٔ استان‌ها"
+          }
+         ]
+        }
+       }
+      ]
+     },
+     {
+      "band": "brand",
+      "blocks": [
+       {
+        "id": "story",
+        "type": "text",
+        "props": {
+         "markdown": "#### کارگاه\n\n## هر قطعه یک بار ساخته می‌شود\n\nچوب را خودمان انتخاب می‌کنیم، خشک می‌کنیم و می‌بُریم. هر اتصال با دست جا می‌افتد.\n\nاگر اندازهٔ دیگری لازم دارید، همان را برایتان می‌سازیم.\n\n[نوشته‌های کارگاه را بخوانید](/blog)"
+        }
+       }
+      ]
+     },
+     {
+      "blocks": [
+       {
+        "id": "media-woods",
+        "type": "cards",
+        "props": {
+         "title": "چوب‌هایی که با آن‌ها کار می‌کنیم",
+         "items": [
+          {
+           "title": "بلوط",
+           "body": "روشن, نیم‌روشن, تیره||درخواست قیمت|/products?category=tables"
+          },
+          {
+           "title": "گردو",
+           "body": "طبیعی, روغنی||درخواست قیمت|/products?category=tables"
+          },
+          {
+           "title": "راش",
+           "body": "طبیعی, سفیدشده, رنگی||درخواست قیمت|/products?category=chairs"
+          },
+          {
+           "title": "زبان‌گنجشک",
+           "body": "طبیعی, دودی||درخواست قیمت|/products?category=chairs"
+          }
+         ]
+        }
+       }
+      ]
+     },
+     {
+      "blocks": [
+       {
+        "id": "tier-tables",
+        "type": "shop_products",
+        "props": {
+         "title": "میزها",
+         "category": "tables",
+         "limit": 8
+        }
+       },
+       {
+        "id": "tier-chairs",
+        "type": "shop_products",
+        "props": {
+         "title": "صندلی‌ها",
+         "category": "chairs",
+         "limit": 8
+        }
+       }
+      ]
+     },
+     {
+      "blocks": [
+       {
+        "id": "news",
+        "type": "posts",
+        "variant": "cards",
+        "props": {
+         "title": "از دفترچهٔ کارگاه",
+         "count": 3
+        }
+       }
+      ]
+     },
+     {
+      "band": "inverse",
+      "blocks": [
+       {
+        "id": "closing",
+        "type": "actions",
+        "variant": "inline",
+        "props": {
+         "title": "اندازهٔ خودتان را می‌خواهید؟",
+         "buttons": [
+          {
+           "label": "تماس بگیرید",
+           "kind": "call",
+           "href": "tel:02100000000"
+          },
+          {
+           "label": "دیدن محصولات",
+           "kind": "link",
+           "href": "/products"
+          }
+         ]
+        }
+       }
+      ]
+     },
+     {
+      "blocks": [
+       {
+        "id": "gallery",
+        "type": "gallery",
+        "props": {
+         "title": "از کارگاه",
+         "items": [
+          {
+           "image_src": "media/table.png",
+           "image_alt": "طرح یک میز",
+           "caption": "میز"
+          },
+          {
+           "image_src": "media/chair.png",
+           "image_alt": "طرح یک صندلی",
+           "caption": "صندلی"
+          },
+          {
+           "image_src": "media/shelf.png",
+           "image_alt": "طرح یک قفسه",
+           "caption": "قفسه"
+          },
+          {
+           "image_src": "media/bench.png",
+           "image_alt": "طرح یک نیمکت",
+           "caption": "نیمکت"
+          }
+         ]
+        }
+       }
+      ]
+     }
+    ]
+   }
+  }
+ ],
+ "posts": [
+  {
+   "slug": "wood-care",
+   "title": "نگهداری از چوب در زمستان",
+   "body": "<!--excerpt: هوای خشک با چوب چه می‌کند و چه کنیم. -->\nهوای خشک زمستان چوب را جمع می‌کند. یک ظرف آب در اتاق و دوری از بخاری کمک می‌کند.",
+   "published": true,
+   "published_at": "2026-11-20T07:30:00.000Z"
+  },
+  {
+   "slug": "choosing-a-table",
+   "title": "اندازهٔ درست میز ناهارخوری",
+   "body": "<!--excerpt: برای هر نفر شصت سانتی‌متر جا بگذارید. -->\nبرای هر نفر دست‌کم شصت سانتی‌متر از لبهٔ میز لازم است و یک متر فاصله تا دیوار.",
+   "published": true,
+   "published_at": "2026-11-28T07:30:00.000Z"
+  },
+  {
+   "slug": "oil-finish",
+   "title": "روغن یا لاک؟",
+   "body": "<!--excerpt: دو پرداخت رایج و تفاوتشان در استفادهٔ روزانه. -->\nروغن حس چوب را نگه می‌دارد و ترمیمش ساده است؛ لاک در برابر لک مقاوم‌تر است.",
+   "published": true,
+   "published_at": "2026-12-05T07:30:00.000Z"
+  }
+ ],
+ "seed": [
+  {
+   "type": "shop_category",
+   "key": "tables",
+   "data": {
+    "name": "میزها",
+    "slug": "tables",
+    "position": 1,
+    "published": true,
+    "attributes": []
+   }
+  },
+  {
+   "type": "shop_category",
+   "key": "chairs",
+   "data": {
+    "name": "صندلی‌ها",
+    "slug": "chairs",
+    "position": 2,
+    "published": true,
+    "attributes": []
+   }
+  },
+  {
+   "type": "shop_product",
+   "key": "dining-four",
+   "data": {
+    "name": "میز ناهارخوری چهارنفره",
+    "slug": "dining-four",
+    "code": "DINING-FOUR",
+    "category": "@tables",
+    "price_rial": 185000000,
+    "in_stock": true,
+    "photos": [],
+    "description": "ساخته‌شده از چوب جنگلی خشک‌شده، با پرداخت روغن.",
+    "attributes": [],
+    "published": true
+   }
+  },
+  {
+   "type": "shop_product",
+   "key": "dining-six",
+   "data": {
+    "name": "میز ناهارخوری شش‌نفره",
+    "slug": "dining-six",
+    "code": "DINING-SIX",
+    "category": "@tables",
+    "price_rial": 245000000,
+    "in_stock": true,
+    "photos": [],
+    "description": "ساخته‌شده از چوب جنگلی خشک‌شده، با پرداخت روغن.",
+    "attributes": [],
+    "published": true
+   }
+  },
+  {
+   "type": "shop_product",
+   "key": "desk-plain",
+   "data": {
+    "name": "میز کار ساده",
+    "slug": "desk-plain",
+    "code": "DESK-PLAIN",
+    "category": "@tables",
+    "price_rial": 98000000,
+    "in_stock": false,
+    "photos": [],
+    "description": "ساخته‌شده از چوب جنگلی خشک‌شده، با پرداخت روغن.",
+    "attributes": [],
+    "published": true
+   }
+  },
+  {
+   "type": "shop_product",
+   "key": "side-table",
+   "data": {
+    "name": "میز کنار مبل",
+    "slug": "side-table",
+    "code": "SIDE-TABLE",
+    "category": "@tables",
+    "price_rial": 0,
+    "in_stock": true,
+    "photos": [],
+    "description": "ساخته‌شده از چوب جنگلی خشک‌شده، با پرداخت روغن.",
+    "attributes": [],
+    "published": true
+   }
+  },
+  {
+   "type": "shop_product",
+   "key": "chair-plain",
+   "data": {
+    "name": "صندلی چوبی ساده",
+    "slug": "chair-plain",
+    "code": "CHAIR-PLAIN",
+    "category": "@chairs",
+    "price_rial": 32000000,
+    "in_stock": true,
+    "photos": [],
+    "description": "ساخته‌شده از چوب جنگلی خشک‌شده، با پرداخت روغن.",
+    "attributes": [],
+    "published": true
+   }
+  },
+  {
+   "type": "shop_product",
+   "key": "chair-arms",
+   "data": {
+    "name": "صندلی دسته‌دار",
+    "slug": "chair-arms",
+    "code": "CHAIR-ARMS",
+    "category": "@chairs",
+    "price_rial": 41000000,
+    "in_stock": true,
+    "photos": [],
+    "description": "ساخته‌شده از چوب جنگلی خشک‌شده، با پرداخت روغن.",
+    "attributes": [],
+    "published": true
+   }
+  },
+  {
+   "type": "shop_product",
+   "key": "stool-high",
+   "data": {
+    "name": "صندلی بلند پیشخوان",
+    "slug": "stool-high",
+    "code": "STOOL-HIGH",
+    "category": "@chairs",
+    "price_rial": 27500000,
+    "in_stock": true,
+    "photos": [],
+    "description": "ساخته‌شده از چوب جنگلی خشک‌شده، با پرداخت روغن.",
+    "attributes": [],
+    "published": true
+   }
+  },
+  {
+   "type": "shop_product",
+   "key": "bench-two",
+   "data": {
+    "name": "نیمکت دونفره",
+    "slug": "bench-two",
+    "code": "BENCH-TWO",
+    "category": "@chairs",
+    "price_rial": 56000000,
+    "in_stock": true,
+    "photos": [],
+    "description": "ساخته‌شده از چوب جنگلی خشک‌شده، با پرداخت روغن.",
+    "attributes": [],
+    "published": true
+   }
+  }
+ ]
+}

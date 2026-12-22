@@ -67,8 +67,10 @@ pub const VOCABULARY: &[Keyword] = keywords![
     "x-style", Field, Object, "the style keys each node kind accepts, with their steps (added by the kernel)";
     "x-sources", Field, Array, "the public sources a block may read (added by the kernel)";
     "x-actions", Field, Array, "the intake commands a form may run (added by the kernel)";
+    "x-compositions", Field, Array, "the site's pieces a page may place (added by the kernel)";
     "x-timezone", Field, String, "the site's timezone (added by the server)";
     "x-translatable", Field, Bool, "an owner's text that a translation may replace";
+    "x-fact", Field, Bool, "a value shown as a fact: a path into a read, never a literal the assistant wrote";
 ];
 
 /// The values `x-widget` may name: the dashboard's `WIDGETS`
@@ -246,6 +248,7 @@ pub enum Kind {
     Block,
     Record,
     Composition,
+    View,
 }
 
 /// A named hole of a piece (UI primitives stage 5c): each use fills it with

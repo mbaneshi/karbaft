@@ -8,6 +8,7 @@
 	import { Button, EmptyState, ErrorPanel, PageHeader, Skeleton, TextField } from '$lib/components';
 	import { DataTable, type TableColumn, type TableQuery } from '$lib/components/data';
 	import RowPanel from './RowPanel.svelte';
+	import NewFromTemplate from '$lib/widgets/NewFromTemplate.svelte';
 	import { problemMessage } from '$lib/messages';
 	import { ENTITIES } from '$lib/messages/entities';
 	import type { Row } from '$lib/api/daftar';
@@ -175,6 +176,7 @@
 {:else}
 	<PageHeader title={info.label_plural} description={ENTITIES.intros[type] ?? guide?.why ?? ENTITIES.intro(info.label_plural)}>
 		{#snippet actions()}
+			{#if type === 'page'}<NewFromTemplate />{/if}
 			<Button variant="primary" icon="plus" onclick={() => goto(`${base}/e/${type}/new`)}>{ENTITIES.create(info!.label)}</Button>
 		{/snippet}
 	</PageHeader>

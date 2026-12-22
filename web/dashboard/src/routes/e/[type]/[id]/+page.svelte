@@ -13,6 +13,7 @@
 	import { problemMessage } from '$lib/messages';
 	import { ENTITIES } from '$lib/messages/entities';
 	import Revisions from '$lib/Revisions.svelte';
+	import DocHistory from '$lib/DocHistory.svelte';
 	import type { EntityInfo, Revision } from '$lib/types';
 	import { withSiteHints } from '$lib/switchHints';
 	import Button from '$lib/components/Button.svelte';
@@ -22,6 +23,8 @@
 	import { changeset as getChangeset } from '$lib/api/agent';
 	import { Conversation } from '$lib/components/patterns';
 	import type { ChangesetView } from '$lib/types';
+	import { PIECE_ACTIONS, type PieceActions } from '$lib/widgets/outline';
+	import { describeRecord } from '../../../daftar/describe';
 	import PagePreview from './PagePreview.svelte';
 	import ProposalPreview from './ProposalPreview.svelte';
 
@@ -52,6 +55,9 @@
 
 	/** The form as typed, for the live preview of a page. */
 	let live = $state<Record<string, unknown> | null>(null);
+	/** The form differs from what was saved or loaded: a revert would drop these edits. */
+	let liveBase = $state<string | null>(null);
+	const formDirty = $derived(restored || (live !== null && liveBase !== null && JSON.stringify(live) !== liveBase));
 	let sheet = $state(false);
 	/** Which way in is shown; both stay mounted so typing in the form survives a switch. */
 	let way = $state<'talk' | 'form'>('talk');
@@ -101,6 +107,7 @@
 			draftStart = saved;
 			journal.reset(docOf(saved));
 			formKey++;
+			liveBase = null;
 			info = found;
 		} catch (e) {
 			failure = e instanceof Problem ? problemMessage(e) : NETWORK_ERROR;
@@ -124,13 +131,7 @@
 
 	const entity = $derived<EntityDescription | null>(
 		info
-			? {
-					label: info.label,
-					labelPlural: info.label_plural,
-					columns: [],
-					schema: info.schema,
-					commands: { create: 'create', update: 'update', delete: 'delete' }
-				}
+			? { ...describeRecord(info), commands: { create: 'create', update: 'update', delete: 'delete' } }
 			: null
 	);
 
@@ -159,11 +160,33 @@
 			restored = false;
 			journal.reset(docOf(saved));
 			formKey++;
+			liveBase = null;
 			void loadHistory();
 		} catch (e) {
 			failure = e instanceof Problem ? problemMessage(e) : NETWORK_ERROR;
 		}
 	}
+
+	/**
+	 * What a piece's card does at once (UI primitives stage 5c-2): detach
+	 * saves the page as it stands in the form with the detach last, since only
+	 * the server can expand a piece, then reloads; an approved update of every
+	 * page reloads too.
+	 */
+	setContext<PieceActions>(PIECE_ACTIONS, {
+		detach: async (blockId: string) => {
+			try {
+				const change = pageChange(saved, live ?? saved, journal.ops);
+				const ops = [...change.ops, { op: 'detach' as const, id: blockId }];
+				await runCommand('page.change', { page_id: id, version, ...change, ops });
+				toasts.show(ENTITIES.saved, 'success');
+				await reloadSaved();
+			} catch (e) {
+				toasts.show(e instanceof Problem ? problemMessage(e) : NETWORK_ERROR, 'danger');
+			}
+		},
+		reload: () => reloadSaved()
+	});
 
 	async function onproposal(changesetId: string) {
 		proposal = await getChangeset(changesetId);
@@ -187,6 +210,7 @@
 		saved = r.data;
 		restored = false;
 		journal.reset(docOf(saved));
+		liveBase = live === null ? null : JSON.stringify(live);
 		toasts.show(ENTITIES.saved, 'success');
 		void loadHistory();
 	}
@@ -202,6 +226,7 @@
 		restored = true;
 		journal.reset(docOf(saved));
 		formKey++;
+		liveBase = null;
 	}
 
 	const title = $derived.by(() => {
@@ -270,7 +295,10 @@
 					{ondeleted}
 					oncancel={() => goto(listHref)}
 					onreload={load}
-					onchange={(d) => (live = d)}
+					onchange={(d) => {
+						if (liveBase === null) liveBase = JSON.stringify(d);
+						live = d;
+					}}
 				/>
 			{/key}
 			</div>
@@ -282,10 +310,10 @@
 				{:else}
 					<PagePreview draft={previewDraft} />
 				{/if}
-				{#if !isNew}<Revisions revisions={history} onrestore={restore} />{/if}
+				{#if !isNew}{@render historyPanel()}{/if}
 			</div>
 		{:else if !isNew}
-			<Revisions revisions={history} onrestore={restore} />
+			{@render historyPanel()}
 		{/if}
 	</div>
 	{#if type === 'page' && !wide && previewDraft}
@@ -312,6 +340,14 @@
 		</Sheet>
 	{/if}
 {/if}
+
+{#snippet historyPanel()}
+	{#if type === 'page'}
+		<DocHistory kind="page" {id} head={version} dirty={formDirty} onreverted={() => load()} older={{ revisions: history, onrestore: restore }} />
+	{:else}
+		<Revisions revisions={history} onrestore={restore} />
+	{/if}
+{/snippet}
 
 <style>
 	.layout {

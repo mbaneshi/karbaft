@@ -1762,6 +1762,93 @@ async fn an_invalid_opportunity_skips_the_stale_flag_and_the_rest_are_flagged() 
     bad.check(&s).await;
 }
 
+/// #582: stored data that is not JSON at all makes `json_extract` raise an
+/// error. The tick leaves the row out of its candidate queries and counts it
+/// once, and the other rows are still drafted, asked and flagged. The
+/// referral ask runs per opportunity from its events; asked for this row
+/// directly (as the `pulse` helper here does for every row), it answers
+/// `unreadable_row` and writes nothing.
+#[tokio::test]
+async fn an_opportunity_that_is_not_json_is_counted_once_and_the_rest_still_run() {
+    let s = site().await;
+    let f = fx_ref(&s).await;
+    settings(&s, json!({"pulse_enabled": true, "stale_days": 30})).await;
+    send_manual(&s, &f).await;
+    // A won deal whose referral ask is due, and an old open one to flag.
+    let (_, won) = second_due(&s, "کلینیک ماه").await;
+    mark_won(&s, &won).await;
+    let old = s
+        .create(
+            "crm_opportunity",
+            json!({"business": f.biz, "title": "قدیمی"}),
+        )
+        .await
+        .unwrap();
+    raw(
+        &s,
+        "UPDATE crm_crm_opportunity SET created_at = '2026-01-01T00:00:00.000Z' WHERE id = ?",
+        &old,
+    )
+    .await;
+    let bad_opp = s
+        .create(
+            "crm_opportunity",
+            json!({"business": f.biz, "title": "خراب"}),
+        )
+        .await
+        .unwrap();
+    // The table's expression indexes (the reference index on `business`,
+    // the unique one on `demo_tag`) read the data with `json_extract`, so
+    // today SQLite refuses this write. Drop them to stand for a database
+    // where the row got in while they were absent.
+    let indexes: Vec<(String,)> = sqlx::query_as(
+        "SELECT name FROM sqlite_master WHERE type = 'index'
+         AND tbl_name = 'crm_crm_opportunity' AND sql LIKE '%json_extract%'",
+    )
+    .fetch_all(s.pool())
+    .await
+    .unwrap();
+    assert!(!indexes.is_empty());
+    for (name,) in indexes {
+        sqlx::query(sqlx::AssertSqlSafe(format!("DROP INDEX {name}")))
+            .execute(s.pool())
+            .await
+            .unwrap();
+    }
+    raw(
+        &s,
+        "UPDATE crm_crm_opportunity SET data = 'not json' WHERE id = ?",
+        &bad_opp,
+    )
+    .await;
+    let events = events_of(&s, &bad_opp).await;
+
+    let out = pulse(&s, WON_31).await;
+    assert_eq!(out["drafted"], 1, "{out}");
+    assert_eq!(out["referrals_drafted"], 1, "{out}");
+    assert_eq!(out["stale_marked"], 1, "{out}");
+    // Once by the tick, once by the helper's direct referral ask of the row.
+    assert_eq!(out["skipped"], json!({"unreadable_row": 2}), "{out}");
+    assert_eq!(opp_field(&s, &old, "stale").await, true);
+    // The bad row is as it was: same text, no event of its own.
+    let (data,): (String,) = sqlx::query_as("SELECT data FROM crm_crm_opportunity WHERE id = ?")
+        .bind(&bad_opp)
+        .fetch_one(s.pool())
+        .await
+        .unwrap();
+    assert_eq!(data, "not json");
+    assert_eq!(events_of(&s, &bad_opp).await, events);
+
+    // Still counted on the next tick, so it stays visible until fixed.
+    let again = pulse(&s, WON_31).await;
+    assert_eq!(again["skipped"]["unreadable_row"], 2, "{again}");
+    let tick = s
+        .run_at(&system(), "crm.pulse.run", json!({}), utc(WON_31))
+        .await
+        .unwrap();
+    assert_eq!(tick["skipped"], json!({"unreadable_row": 1}), "{tick}");
+}
+
 #[tokio::test]
 async fn a_database_failure_still_fails_the_tick_and_writes_nothing() {
     let s = site().await;

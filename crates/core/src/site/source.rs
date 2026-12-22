@@ -104,6 +104,10 @@ pub fn register(owner: &str, d: SourceDecl) -> anyhow::Result<()> {
         (1..=MAX_ITEMS).contains(&d.max_limit),
         "source {name}: max_limit must be 1 to {MAX_ITEMS}"
     );
+    anyhow::ensure!(
+        crate::view::read(name).is_none(),
+        "source {name}: a dashboard read has this name"
+    );
     let signature = signature(&d);
     let mut table = SOURCES.write().expect("source lock");
     if let Some(old) = table.iter().find(|e| e.decl.name == name) {
@@ -311,7 +315,7 @@ pub fn repeat_errors(block: &Node, in_body: bool) -> Vec<(String, String)> {
         let inside = n.type_ == "booking"
             || super::blocks::acts_of(&n.type_).is_some()
             || reads_of(&n.type_).is_some()
-            || super::composition::is_piece(&n.type_);
+            || super::composition::is_instance(&n.type_, n.version.is_some());
         if n.bind.is_some() && !inside {
             out.push((format!("{at}/bind"), "repeat.nested".to_owned()));
         } else if inside {

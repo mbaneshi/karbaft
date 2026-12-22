@@ -8,7 +8,7 @@ use crate::app::AppState;
 use karb_core::auth::Actor;
 use karb_core::ctx::Ctx;
 use karb_core::site::change::{ChangeOp, apply};
-use karb_core::site::composition::is_piece;
+use karb_core::site::composition::{has_template, is_instance};
 use karb_core::site::{Page, is_container};
 use serde_json::{Value, json};
 
@@ -152,7 +152,7 @@ pub async fn detach_all(state: &AppState, dry_run: bool) -> anyhow::Result<Vec<D
             let next = page
                 .doc
                 .blocks()
-                .find(|b| is_piece(&b.type_))
+                .find(|b| is_instance(&b.type_, b.version.is_some()))
                 .map(|b| b.id.clone());
             let Some(next) = next else { break };
             anyhow::ensure!(detached.len() < 400, "page {slug}: pieces do not end");
@@ -180,6 +180,154 @@ pub async fn detach_all(state: &AppState, dry_run: bool) -> anyhow::Result<Vec<D
             slug,
             detached,
             repeats,
+        });
+    }
+    Ok(out)
+}
+
+/// What untwin did, or would do, to one page.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Untwinned {
+    pub slug: String,
+    /// The twins put back to their template, in page order.
+    pub untwinned: Vec<String>,
+}
+
+impl std::fmt::Display for Untwinned {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "page {}: untwinned {}", self.slug, self.untwinned.len())
+    }
+}
+
+/// `karb pages untwin`, the back-out tool of twins (UI primitives stage 5d,
+/// #670): every twin on every page (a block of a templated type with a
+/// version) goes back to its template through one `page.change` of
+/// `pin {id, version: 1}` ops per page, so the page is stored as it was
+/// before its owner converted it. `dry_run`: report only.
+pub async fn untwin(state: &AppState, dry_run: bool) -> anyhow::Result<Vec<Untwinned>> {
+    let rows: Vec<(String, String, i64)> = sqlx::query_as(
+        "SELECT id, data, version FROM site_page ORDER BY json_extract(data, '$.slug'), id",
+    )
+    .fetch_all(&state.pool)
+    .await?;
+    let mut actor = Actor::system();
+    actor.perms = vec!["page:write".to_owned()];
+    let ctx = Ctx {
+        lang: None,
+        actor,
+        clock: state.clock.clone(),
+        ids: state.ids.clone(),
+        cause: None,
+    };
+    let mut out = vec![];
+    for (id, data, version) in rows {
+        let Some(page) = serde_json::from_str::<Value>(&data)
+            .ok()
+            .as_ref()
+            .and_then(Page::lenient)
+        else {
+            continue;
+        };
+        let untwinned: Vec<String> = page
+            .doc
+            .blocks()
+            .filter(|b| is_instance(&b.type_, b.version.is_some()) && has_template(&b.type_))
+            .map(|b| b.id.clone())
+            .collect();
+        if untwinned.is_empty() {
+            continue;
+        }
+        if !dry_run {
+            let ops: Vec<Value> = untwinned
+                .iter()
+                .map(|c| json!({"op": "pin", "id": c, "version": 1}))
+                .collect();
+            let input = json!({"page_id": id, "version": version, "ops": ops});
+            state
+                .commands
+                .run(&ctx, "page.change", input)
+                .await
+                .map_err(|e| anyhow::anyhow!("page {}: {e:?}", page.slug))?;
+        }
+        out.push(Untwinned {
+            slug: page.slug,
+            untwinned,
+        });
+    }
+    Ok(out)
+}
+
+/// What unmotion did, or would do, to one page.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Unmotioned {
+    pub slug: String,
+    /// The blocks whose motion steps were cleared, in page order.
+    pub cleared: Vec<String>,
+}
+
+impl std::fmt::Display for Unmotioned {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "page {}: unmotion {}", self.slug, self.cleared.len())
+    }
+}
+
+/// `karb pages unmotion`, the back-out tool of motion steps (UI primitives
+/// stage 6a, #670, ADR 0046): every block at any depth whose style holds
+/// `enter` or `hover` loses both through one `page.change` of `style` ops
+/// per page (one revision); every other style key stays. Run it before
+/// going back to an older binary, which reads a style holding a motion key
+/// as no style at all. `dry_run`: report only.
+pub async fn unmotion(state: &AppState, dry_run: bool) -> anyhow::Result<Vec<Unmotioned>> {
+    let rows: Vec<(String, String, i64)> = sqlx::query_as(
+        "SELECT id, data, version FROM site_page ORDER BY json_extract(data, '$.slug'), id",
+    )
+    .fetch_all(&state.pool)
+    .await?;
+    let mut actor = Actor::system();
+    actor.perms = vec!["page:write".to_owned()];
+    let ctx = Ctx {
+        lang: None,
+        actor,
+        clock: state.clock.clone(),
+        ids: state.ids.clone(),
+        cause: None,
+    };
+    let mut out = vec![];
+    for (id, data, version) in rows {
+        let Some(page) = serde_json::from_str::<Value>(&data)
+            .ok()
+            .as_ref()
+            .and_then(Page::lenient)
+        else {
+            continue;
+        };
+        let cleared: Vec<String> = page
+            .doc
+            .blocks()
+            .filter(|b| {
+                b.style
+                    .is_some_and(|s| s.enter.is_some() || s.hover.is_some())
+            })
+            .map(|b| b.id.clone())
+            .collect();
+        if cleared.is_empty() {
+            continue;
+        }
+        if !dry_run {
+            let ops: Vec<Value> = cleared
+                .iter()
+                .map(|c| json!({"op": "style", "id": c, "style": {"enter": null, "hover": null}}))
+                .collect();
+            let input = json!({"page_id": id, "version": version, "ops": ops});
+            state
+                .commands
+                .run(&ctx, "page.change", input)
+                .await
+                .map_err(|e| anyhow::anyhow!("page {}: {e:?}", page.slug))?;
+        }
+        out.push(Unmotioned {
+            slug: page.slug,
+            cleared,
         });
     }
     Ok(out)

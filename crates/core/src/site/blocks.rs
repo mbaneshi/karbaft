@@ -213,6 +213,9 @@ pub struct Catalogue {
     pub groups: Vec<(&'static str, &'static str)>,
     /// In catalogue order. `group_label` is not used: the group's label comes from `groups`.
     pub blocks: Vec<ModuleBlock>,
+    /// Version 2 or later of some blocks as pieces (UI primitives stage 5d):
+    /// `{"type", "version", "variants": [{"id", "body"}], "fixtures": [..]}`.
+    pub twins: Vec<Value>,
 }
 
 struct Entry {
@@ -309,6 +312,10 @@ fn check_base_block(b: &ModuleBlock, groups: &[(&str, &str)]) -> anyhow::Result<
         "base block {t} is a kernel type"
     );
     anyhow::ensure!(
+        !["block", "motion"].contains(&t),
+        "base block {t}: the name is a style kind"
+    );
+    anyhow::ensure!(
         b.def.slot == Slot::Page,
         "base block {t}: a base block is a page block"
     );
@@ -336,7 +343,9 @@ fn check_base_block(b: &ModuleBlock, groups: &[(&str, &str)]) -> anyhow::Result<
     );
     for (i, k) in own.iter().enumerate() {
         let known = super::node::STYLE_KEYS.contains(k) && !["space_block", "width"].contains(k);
-        let again = own[..i].contains(k) || super::node::BLOCK_STYLE.contains(k);
+        let again = own[..i].contains(k)
+            || super::node::BLOCK_STYLE.contains(k)
+            || super::node::MOTION_STYLE.contains(k);
         anyhow::ensure!(
             known && !again,
             "base block {t}: style key {k} is unknown, a section's own or named twice"
@@ -356,8 +365,10 @@ fn check_base_block(b: &ModuleBlock, groups: &[(&str, &str)]) -> anyhow::Result<
 /// Adds the base catalogue, checked. The same declaration again is a no-op
 /// (a process may boot several sites); a different one while one is
 /// installed is refused; a type the kernel or a module holds is refused.
-pub fn install(c: Catalogue) -> anyhow::Result<()> {
-    install_into(&mut table_mut(), c)
+pub fn install(mut c: Catalogue) -> anyhow::Result<()> {
+    let twins = std::mem::take(&mut c.twins);
+    install_into(&mut table_mut(), c)?;
+    super::composition::install_twins(twins)
 }
 
 fn install_into(t: &mut Table, c: Catalogue) -> anyhow::Result<()> {
@@ -421,6 +432,7 @@ pub fn uninstall() -> usize {
     let before = t.entries.len();
     t.entries.retain(|e| e.owner != Owner::Base);
     t.base_groups.clear();
+    super::composition::remove_base();
     before - t.entries.len()
 }
 

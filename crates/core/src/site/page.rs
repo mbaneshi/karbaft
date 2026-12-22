@@ -276,6 +276,8 @@ impl Entity for Page {
     const TITLE_FIELD: &'static str = "title";
     /// Every field: page content is not personal, and revisions restore from these.
     const AUDIT_VALUES: &'static [&'static str] = &["slug", "title", "doc", "published"];
+    /// Every saved change of a page keeps a version (stage 7, #725).
+    const VERSIONED: bool = true;
 
     fn check(data: &Value) -> Vec<(String, String)> {
         check_doc(data, true)
@@ -285,7 +287,7 @@ impl Entity for Page {
 /// `Page::check`; `pieces`: also the page after expansion
 /// (`composition::check_page`) when it holds a piece or a source repeat.
 pub(crate) fn check_doc(data: &Value, pieces: bool) -> Vec<(String, String)> {
-    use super::composition::{check_instance, check_page, is_piece};
+    use super::composition::{check_instance, check_page, is_instance};
     let mut out = vec![];
     let slug = data["slug"].as_str().unwrap_or("");
     if !slug_ok(slug) || RESERVED.contains(&slug) || crate::module::is_public_prefix(slug) {
@@ -332,7 +334,7 @@ pub(crate) fn check_doc(data: &Value, pieces: bool) -> Vec<(String, String)> {
                 }
                 continue;
             }
-            if is_piece(type_) {
+            if is_instance(type_, block.get("version").is_some()) {
                 instances.push(ptr.clone());
                 out.extend(
                     check_instance(block)

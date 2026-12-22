@@ -1,8 +1,12 @@
 //! `site.posts`: the kernel's blog posts as a public source (UI primitives
 //! stage 4, Binding). The posts block reads it with its `count` as the
 //! limit; the list is the one `/blog` shows.
+//!
+//! Since stage 5e (the proof, #670) each item also carries `href`, `date`
+//! and `excerpt`, made here from the fields above, so a repeated card can
+//! link to a post and show its day and summary with no text in the page.
 
-use karb_core::sdk::{PageError, PageFuture, Read, SourceDecl, SourceQuery};
+use karb_core::sdk::{Lang, PageError, PageFuture, Read, SourceDecl, SourceQuery, Value};
 use karb_core::site::Post;
 
 /// Published posts, newest first; in a second language, only posts with a
@@ -15,22 +19,85 @@ fn posts<'a>(r: &'a mut Read, q: &'a SourceQuery) -> PageFuture<'a> {
                 .map_err(PageError::Failed)?,
             Some(lang) => crate::language::translated_posts_on(r.conn(), lang).await,
         };
-        let shown: Vec<Post> = posts.into_iter().take(q.limit as usize).collect();
-        serde_json::to_value(shown).map_err(|e| PageError::Failed(e.into()))
+        let shown: Vec<Value> = posts
+            .into_iter()
+            .take(q.limit as usize)
+            .map(|p| with_ready_fields(p, q.lang))
+            .collect::<Result<_, _>>()?;
+        Ok(Value::Array(shown))
     })
 }
 
+/// The post with `href` (under the language's prefix), `date` (as the posts
+/// block shows it: the Jalali day on a Persian page, the ISO day otherwise;
+/// absent without a publish time) and `excerpt` (the text of a first body
+/// line `<!--excerpt: ... -->`; absent otherwise).
+fn with_ready_fields(p: Post, lang: Option<Lang>) -> Result<Value, PageError> {
+    let prefix = match lang {
+        Some(l) if l != Lang::Fa => format!("/{}", l.as_str()),
+        _ => String::new(),
+    };
+    let href = format!("{prefix}/blog/{}", p.slug);
+    let date = p.published_at.as_deref().map(|at| match lang {
+        Some(l) if l != Lang::Fa => at.chars().take(10).collect(),
+        _ => crate::render::jalali_filter(at),
+    });
+    let excerpt = excerpt_of(&p.body);
+    let mut v = serde_json::to_value(p).map_err(|e| PageError::Failed(e.into()))?;
+    v["href"] = Value::String(href);
+    if let Some(d) = date {
+        v["date"] = Value::String(d);
+    }
+    if let Some(e) = excerpt {
+        v["excerpt"] = Value::String(e);
+    }
+    Ok(v)
+}
+
+/// The summary a post's first line may carry, as the storefront theme reads it.
+fn excerpt_of(body: &str) -> Option<String> {
+    let first = body.lines().next()?.trim();
+    let inner = first.strip_prefix("<!--excerpt:")?;
+    let text = inner.strip_suffix("-->").unwrap_or(inner).trim();
+    (!text.is_empty()).then(|| text.to_owned())
+}
+
 /// Owner "site", record "post", key "posts", the fields the posts block
-/// shows, no filters, at most 12 (the block's `count` allows 1 to 12).
+/// shows plus the three ready-made ones, no filters, at most 12 (the
+/// block's `count` allows 1 to 12).
 pub(crate) fn decl() -> SourceDecl {
     SourceDecl {
         name: "site.posts",
         record: "post",
         label: "نوشته‌های وبلاگ",
         key: "posts",
-        fields: &["slug", "title", "body", "published_at"],
+        fields: &[
+            "slug",
+            "title",
+            "body",
+            "published_at",
+            "href",
+            "date",
+            "excerpt",
+        ],
         filters: &[],
         max_limit: 12,
         read: posts,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::excerpt_of;
+
+    #[test]
+    fn the_excerpt_is_the_first_line_marker_only() {
+        assert_eq!(
+            excerpt_of("<!--excerpt: کوتاه -->\nمتن").as_deref(),
+            Some("کوتاه")
+        );
+        assert_eq!(excerpt_of("متن\n<!--excerpt: نه -->"), None);
+        assert_eq!(excerpt_of("<!--excerpt:  -->"), None);
+        assert_eq!(excerpt_of(""), None);
     }
 }
