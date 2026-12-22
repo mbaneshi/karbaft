@@ -1,0 +1,40 @@
+{#- One sector (module licenses, ADR 0026). `data`: slug, name, count, median_days, with_offline_checks, issuers (label, count), time (bins: label, count, median; known; unknown), documents and checks (label, count, offline), applicants (total, person, company, foreign), finder_href. A site overrides it with theme/licenses/sector.html. -#}
+{% extends "base.html" %}
+{% block title %}مجوزهای بخش {{ data.name }} · {{ site.name }}{% endblock %}
+{% block content %}
+<p class="muted"><a href="/sectors">بخش‌ها</a></p>
+<h1>مجوزهای بخش {{ data.name }}</h1>
+<p>{{ data.count|fa_digits }} نوع مجوز در این بخش هست.{% if data.median_days is not none %} صدور نیمی از آن‌ها {{ data.median_days|fa_digits }} روز کاری یا کمتر اعلام شده است.{% endif %} {{ data.with_offline_checks|fa_digits }} مجوز از {{ data.count|fa_digits }} دست‌کم یک استعلام غیربرخط دارند.</p>
+<p><a class="btn" href="{{ data.finder_href|safe_url }}">دیدن مجوزهای این بخش</a></p>
+<h2>چه نهادی صادر می‌کند؟</h2>
+<table>
+<thead><tr><th scope="col">نهاد صادرکننده</th><th scope="col">تعداد مجوز</th></tr></thead>
+<tbody>{% for i in data.issuers %}<tr><th scope="row">{{ i.label }}</th><td>{{ i.count|fa_digits }}</td></tr>
+{% endfor %}</tbody>
+</table>
+<h2>صدور چقدر طول می‌کشد؟</h2>
+<table>
+<thead><tr><th scope="col">روز کاری</th><th scope="col">تعداد مجوز</th></tr></thead>
+<tbody>{% for b in data.time.bins %}<tr><th scope="row">{{ b.label }}{% if b.median %} (میانه){% endif %}</th><td>{{ b.count|fa_digits }}</td></tr>
+{% endfor %}</tbody>
+</table>
+{% if data.time.unknown %}<p class="muted">{{ data.time.unknown|fa_digits }} مجوز زمان صدور را اعلام نکرده‌اند.</p>{% endif %}
+{% if data.documents %}<h2>مدارکی که بیشتر خواسته می‌شود</h2>
+<table>
+<thead><tr><th scope="col">مدرک</th><th scope="col">تعداد مجوز</th></tr></thead>
+<tbody>{% for d in data.documents %}<tr><th scope="row">{{ d.label }}</th><td>{{ d.count|fa_digits }}</td></tr>
+{% endfor %}</tbody>
+</table>{% endif %}
+{% if data.checks %}<h2>استعلام‌هایی که بیشتر گرفته می‌شود</h2>
+<table>
+<thead><tr><th scope="col">استعلام</th><th scope="col">تعداد مجوز</th><th scope="col">غیربرخط</th></tr></thead>
+<tbody>{% for c in data.checks %}<tr><th scope="row">{{ c.label }}</th><td>{{ c.count|fa_digits }}</td><td>{{ c.offline|fa_digits }}</td></tr>
+{% endfor %}</tbody>
+</table>{% endif %}
+<h2>چه کسی می‌تواند درخواست بدهد؟</h2>
+<ul>
+<li>شخص حقیقی: {{ data.applicants.person|fa_digits }} مجوز</li>
+<li>شرکت: {{ data.applicants.company|fa_digits }} مجوز</li>
+<li>اتباع خارجی: {{ data.applicants.foreign|fa_digits }} مجوز</li>
+</ul>
+{% endblock %}

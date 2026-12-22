@@ -3,7 +3,9 @@
 
 use karb_core::sdk::testkit::TestSite as Site;
 use karb_core::sdk::{PageError, PageInput, Read, Value, json, sqlx};
-use karb_module_licenses::{Licenses, addresses, detail_page, list_page};
+use karb_module_licenses::{
+    Licenses, addresses, detail_page, list_page, sector_page, sectors_page,
+};
 
 fn license(id: &str, title: &str, items: Value) -> Value {
     json!({
@@ -129,7 +131,7 @@ async fn unknown_id_is_not_found() {
 }
 
 #[tokio::test]
-async fn sitemap_lists_index_and_every_license() {
+async fn sitemap_lists_index_sectors_and_every_license() {
     let s = site_with(vec![
         license("7", "ب", json!([])),
         license("9", "الف", json!([])),
@@ -142,7 +144,18 @@ async fn sitemap_lists_index_and_every_license() {
         .into_iter()
         .map(|e| e.path)
         .collect();
-    assert_eq!(paths, ["/licenses", "/licenses/7", "/licenses/9"]);
+    // The list, the sectors and the one sector the two licences are in
+    // («صنفی», percent-encoded), then every licence.
+    assert_eq!(
+        paths,
+        [
+            "/licenses",
+            "/sectors",
+            "/sectors/%D8%B5%D9%86%D9%81%DB%8C",
+            "/licenses/7",
+            "/licenses/9"
+        ]
+    );
 }
 
 // --- The finder (stage 2): search and filters in the address.
@@ -374,4 +387,116 @@ async fn a_site_imported_before_the_finder_still_lists_and_searches_titles() {
         sorted(found(&s, &[("sector", "food")]).await),
         ["1", "2", "4"]
     );
+}
+
+// --- The sectors (stage 2).
+
+fn by_slug(slug: &str) -> PageInput {
+    let mut input = PageInput::default();
+    input.params.insert("slug".into(), slug.into());
+    input
+}
+
+#[tokio::test]
+async fn the_sectors_page_lists_each_sector_with_its_count_and_median_time() {
+    let s = finder_site().await;
+    // A licence no rule placed: its sector has no page and is not listed.
+    s.run(
+        "licenses.import",
+        json!({"licenses": [with("6", "مجوز بی‌نام", json!({"sector": "other"}))]}),
+    )
+    .await
+    .unwrap();
+    let mut read = Read::begin(s.pool()).await.unwrap();
+    let data = sectors_page(&mut read, PageInput::default()).await.unwrap();
+    // Largest first. Food: 7 and 44 working days stated, the upper middle is
+    // 44; the third states none.
+    assert_eq!(
+        data["sectors"],
+        json!([
+            {"slug": "food", "name": "غذا و خوراکی", "count": 3, "href": "/sectors/food",
+             "median_days": 44},
+            {"slug": "education", "name": "آموزش", "count": 1, "href": "/sectors/education",
+             "median_days": 45},
+            {"slug": "retail", "name": "فروشگاه و بازرگانی", "count": 1,
+             "href": "/sectors/retail", "median_days": 20}
+        ])
+    );
+    assert_eq!(data["total"], json!(5));
+}
+
+#[tokio::test]
+async fn a_sector_page_shows_its_profile() {
+    let s = finder_site().await;
+    let mut read = Read::begin(s.pool()).await.unwrap();
+    let data = sector_page(&mut read, by_slug("food")).await.unwrap();
+    assert_eq!(data["name"], json!("غذا و خوراکی"));
+    assert_eq!(data["count"], json!(3));
+    assert_eq!(data["median_days"], json!(44));
+    assert_eq!(data["with_offline_checks"], json!(1));
+    assert_eq!(data["finder_href"], json!("/licenses?sector=food"));
+    // Two of the three have no issuing body.
+    assert_eq!(
+        data["issuers"],
+        json!([{"label": "نامشخص", "count": 2}, {"label": "اتحادیه صنفی", "count": 1}])
+    );
+    // 7 days is in «۴ تا ۷», 44 in «۳۱ تا ۶۰», where the median is.
+    let bins: Vec<(i64, bool)> = data["time"]["bins"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|b| (b["count"].as_i64().unwrap(), b["median"].as_bool().unwrap()))
+        .collect();
+    assert_eq!(
+        bins,
+        [
+            (0, false),
+            (1, false),
+            (0, false),
+            (0, false),
+            (1, true),
+            (0, false)
+        ]
+    );
+    assert_eq!(data["time"]["known"], json!(2));
+    assert_eq!(data["time"]["unknown"], json!(1));
+    // «کارت ملی» is asked by two licences; one inquiry is answered offline.
+    assert_eq!(
+        data["documents"],
+        json!([{"label": "کارت ملی", "count": 2, "offline": 0}])
+    );
+    assert_eq!(
+        data["checks"],
+        json!([
+            {"label": "استعلام اماکن", "count": 1, "offline": 1},
+            {"label": "استعلام پست", "count": 1, "offline": 0}
+        ])
+    );
+    assert_eq!(
+        data["applicants"],
+        json!({"total": 3, "person": 1, "company": 1, "foreign": 0})
+    );
+}
+
+#[tokio::test]
+async fn a_sector_with_no_page_is_not_found() {
+    let s = finder_site().await;
+    s.run(
+        "licenses.import",
+        json!({"licenses": [with("6", "مجوز بی‌نام", json!({"sector": "other"}))]}),
+    )
+    .await
+    .unwrap();
+    let mut read = Read::begin(s.pool()).await.unwrap();
+    for slug in ["other", "nowhere", ""] {
+        let e = sector_page(&mut read, by_slug(slug)).await.unwrap_err();
+        assert!(matches!(e, PageError::NotFound), "{slug}");
+    }
+    // A store whose only licences are in `other` has no sectors page.
+    let lone = site_with(vec![with("1", "الف", json!({"sector": "other"}))]).await;
+    let mut read = Read::begin(lone.pool()).await.unwrap();
+    let e = sectors_page(&mut read, PageInput::default())
+        .await
+        .unwrap_err();
+    assert!(matches!(e, PageError::NotFound));
 }

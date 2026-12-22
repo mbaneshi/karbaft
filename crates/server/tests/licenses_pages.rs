@@ -139,3 +139,27 @@ async fn the_finder_page_searches_and_keeps_its_view_in_the_address() {
     assert_eq!(get(&app, "/licenses?p=2").await.0, StatusCode::NOT_FOUND);
     assert_eq!(get(&app, "/licenses?p=1").await.0, StatusCode::OK);
 }
+
+#[tokio::test]
+async fn the_sector_pages_are_served_and_show_source_text_as_text() {
+    let (app, _d) = site(true).await;
+    let (status, list) = get(&app, "/sectors").await;
+    assert_eq!(status, StatusCode::OK, "{list}");
+    // The fixture's sector is «صنفی»: its address is percent-encoded.
+    assert!(list.contains("/sectors/%D8%B5%D9%86%D9%81%DB%8C"), "{list}");
+    let (status, one) = get(&app, "/sectors/%D8%B5%D9%86%D9%81%DB%8C").await;
+    assert_eq!(status, StatusCode::OK, "{one}");
+    assert!(one.contains("مجوزهای بخش صنفی"), "{one}");
+    assert!(one.contains("&lt;b&gt;مدرک&lt;&#x2f;b&gt;"), "{one}");
+    assert!(!one.contains("<b>مدرک"), "{one}");
+    assert!(!one.contains("None"), "{one}");
+    assert_eq!(get(&app, "/sectors/nowhere").await.0, StatusCode::NOT_FOUND);
+    let (_, sitemap) = get(&app, "/sitemap.xml").await;
+    assert!(
+        sitemap.contains("/sectors/%D8%B5%D9%86%D9%81%DB%8C"),
+        "{sitemap}"
+    );
+    // A site without data has no sector pages.
+    let (empty, _d2) = site(false).await;
+    assert_eq!(get(&empty, "/sectors").await.0, StatusCode::NOT_FOUND);
+}

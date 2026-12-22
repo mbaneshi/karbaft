@@ -602,6 +602,15 @@ const REVIEWED_PUBLIC_PAGES: &[(&str, &str, Option<&str>, bool)] = &[
         None,
         cfg!(feature = "licenses"),
     ),
+    // The sectors of the licence catalogue with their counts; reference data, no visitor input.
+    ("licenses", "/sectors", None, cfg!(feature = "licenses")),
+    // One sector's profile, worked out from the imported catalogue; read-only, no form.
+    (
+        "licenses",
+        "/sectors/{slug}",
+        None,
+        cfg!(feature = "licenses"),
+    ),
     // The journeys choice of applicant: reads one licence's header; no form, no script.
     ("journeys", "/assessment", None, cfg!(feature = "journeys")),
     // The staged roadmap of one licence; answers live in the query string only,

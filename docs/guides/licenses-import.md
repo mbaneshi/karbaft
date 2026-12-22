@@ -47,6 +47,12 @@ What it reads is written by the import, per licence, into `licenses_finder`: the
 
 Checked on the real catalogue on 2026-12-22 against rah-andaz's own code run on its own database: the folded title, tags and issuer are identical for all 4,902 licences; requirement count, offline inquiries and working days are identical for all 4,902; and for 10 sampled queries and 9 filter views the totals and the whole first page are the same, in the same order.
 
+## The sector pages
+
+`/sectors` lists every sector with its number of licences and the median of the stated issuing times; `/sectors/{slug}` is one sector's profile: who issues its licences, how long issuing takes, the documents and inquiries asked for most, and who may apply. Both are in the sitemap. The sector `other` (licences no rule placed) has no page. The numbers are worked out on the way from the imported catalogue; nothing extra is stored.
+
+Checked on 2026-12-22 against rah-andaz's own profile code on its own database, for all 19 sectors: the list is identical and in the same order, and every sector's count, median, offline share, issuers, time ranges, most-asked documents and inquiries and applicant counts are identical. Not ported yet: the family map, the typical path, the fee spread and the guild split (the export does not carry what they need).
+
 ## Proof that the derivation is right
 
 `crates/modules/licenses/tests/rahandaz_parity.rs` imports the whole real catalogue, derives, and compares with what rah-andaz itself stored. CI cannot hold the 4,902 licences, so the test is ignored by default and run by hand:
