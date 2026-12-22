@@ -59,6 +59,14 @@ async fn lead(s: &Site, consent: bool) -> String {
     out["id"].as_str().unwrap().to_owned()
 }
 
+/// A lead with the consent tick whose follow-up the module has asked for.
+async fn due_lead(s: &Site) -> String {
+    let id = lead(s, true).await;
+    let out = s.run("lead.followup.due", event(&id)).await.unwrap();
+    assert_eq!(out, json!({"asked": true}));
+    id
+}
+
 async fn answer(s: &Site, id: &str) {
     let row = s.get("lead", id).await.unwrap();
     let mut data = row["data"].clone();
@@ -197,7 +205,7 @@ async fn the_check_says_whether_the_lead_still_waits_and_logs_nothing() {
 #[tokio::test]
 async fn an_approved_message_is_queued_once_and_the_lead_is_marked() {
     let s = site().await;
-    let id = lead(&s, true).await;
+    let id = due_lead(&s).await;
     let out = send_at(&s, &id, TEXT, DAYTIME).await.unwrap();
     assert_eq!(out, json!({"queued": true}));
     let sent: Vec<_> = s
@@ -237,12 +245,12 @@ async fn an_approved_message_is_queued_once_and_the_lead_is_marked() {
 async fn the_outreach_rules_hold_a_follow_up_back() {
     // No opt-out line is written: nothing goes to a person outside.
     let s = bare_site().await;
-    let id = lead(&s, true).await;
+    let id = due_lead(&s).await;
     let r = send_at(&s, &id, TEXT, DAYTIME).await;
     assert!(refused_with(&r, "optout_missing"), "{r:?}");
 
     let s = site().await;
-    let id = lead(&s, true).await;
+    let id = due_lead(&s).await;
     // An approval at 02:30 does not send at 02:30.
     let r = send_at(&s, &id, TEXT, NIGHT).await;
     assert!(refused_with(&r, "quiet_hours"), "{r:?}");
@@ -256,7 +264,7 @@ async fn the_outreach_rules_hold_a_follow_up_back() {
     s.run("crm.outreach.settings_set", json!({ "daily_cap": 1 }))
         .await
         .unwrap();
-    let second = lead(&s, true).await;
+    let second = due_lead(&s).await;
     let r = send_at(&s, &second, TEXT, DAYTIME).await;
     assert!(refused_with(&r, "cap_daily"), "{r:?}");
     assert_eq!(sms_count(&s).await, 1);
@@ -271,7 +279,7 @@ async fn the_outreach_rules_hold_a_follow_up_back() {
 #[tokio::test]
 async fn a_number_that_said_no_gets_no_follow_up() {
     let s = site().await;
-    let id = lead(&s, true).await;
+    let id = due_lead(&s).await;
     let biz = s
         .create(
             "crm_business",
@@ -296,13 +304,40 @@ async fn a_number_that_said_no_gets_no_follow_up() {
 async fn a_message_is_refused_without_consent_or_with_a_bad_text() {
     let s = site().await;
     let no = lead(&s, false).await;
-    let yes = lead(&s, true).await;
+    let yes = due_lead(&s).await;
+    // A lead nobody asked a follow-up for: a call cannot pick it.
+    let not_due = lead(&s, true).await;
     let long = "ب".repeat(follow_up::MAX_BODY + 1);
     for (id, body, want) in [
         (no.as_str(), TEXT, "no_consent"),
+        (not_due.as_str(), TEXT, "not_due"),
         (yes.as_str(), "   ", "body"),
         (yes.as_str(), long.as_str(), "body"),
         ("no-such-lead", TEXT, "gone"),
+        // More than its length is looked at before a text goes out.
+        (
+            yes.as_str(),
+            "سلام، اینجا را ببینید: https://example.com",
+            "body_link",
+        ),
+        (yes.as_str(), "سلام، به example.ir سر بزنید", "body_link"),
+        (yes.as_str(), "سلام، در t.me/example پیام بدهید", "body_link"),
+        (yes.as_str(), "سلام\u{7}، تماس می‌گیریم", "body_control"),
+        (
+            yes.as_str(),
+            "Hello, we will call you back soon.",
+            "body_language",
+        ),
+        (
+            yes.as_str(),
+            "سلام، با ۰۹۱۲۰۰۰۰۰۰۰ تماس بگیرید",
+            "body_number",
+        ),
+        (
+            yes.as_str(),
+            "سلام، مبلغ 250000 تومان واریز کنید",
+            "body_number",
+        ),
     ] {
         let r = send_at(&s, id, body, DAYTIME).await;
         assert!(refused_with(&r, want), "{want}: {r:?}");

@@ -94,6 +94,7 @@ impl Module for Leads {
     }
     fn register(&self, m: &mut ModuleBuilder) {
         m.entity::<Lead>();
+        m.setup(follow_up::SETUP);
         m.command_with(|db| follow_up::Due { db });
         m.command_with(|db| follow_up::Check { db });
         m.command_with(|db| follow_up::Send { db });

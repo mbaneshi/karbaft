@@ -37,6 +37,16 @@ pub const MAX_BODY: usize = 268;
 const WAIT: std::time::Duration = std::time::Duration::from_secs(24 * 3600);
 const MODULE: &str = "leads";
 
+/// The leads a follow-up was asked for, one row each: when the module asked
+/// the engine for the run, and when the message was queued. A message is
+/// accepted only for a lead in this table, once. No personal data.
+pub(crate) const SETUP: &str = "
+    CREATE TABLE IF NOT EXISTS leads_follow_up (
+        lead TEXT PRIMARY KEY,
+        asked_at TEXT NOT NULL,
+        sent_at TEXT
+    );";
+
 pub(crate) const SUBSCRIPTION: SubscriptionDecl = SubscriptionDecl {
     name: "leads.follow_up",
     event: "lead.created",
@@ -141,6 +151,12 @@ impl Command for Due {
         )
         .await
         .map_err(other)?;
+        sqlx::query("INSERT OR IGNORE INTO leads_follow_up (lead, asked_at) VALUES (?, ?)")
+            .bind(id)
+            .bind(ctx.clock.now().to_rfc3339())
+            .execute(tx.conn())
+            .await
+            .map_err(other)?;
         tx.audit(
             ctx,
             Audit {
@@ -199,7 +215,7 @@ pub struct Send {
 #[async_trait]
 impl Command for Send {
     const NAME: &'static str = "lead.followup.send";
-    const DESCRIPTION: &'static str = "Send one short follow-up message by SMS to a lead that nobody has answered yet, and mark the lead as contacted. An assistant's call is not sent: it waits in the owner's inbox for approval. Refused for a lead that was answered, is gone, or whose form had no consent tick.";
+    const DESCRIPTION: &'static str = "Send one short follow-up message by SMS to a lead that nobody has answered yet, and mark the lead as contacted. An assistant's call is not sent: it waits in the owner's inbox for approval. Refused for a lead that was answered, is gone, has no follow-up asked for it, or whose form had no consent tick; for a text with a link, a long number or no Persian; and whenever the outreach rules (quiet hours, daily cap, opt-out line, do-not-contact) hold it back.";
     const PERMISSION: &'static str = "lead:write";
     const AUTONOMY: Autonomy = Autonomy::Ask;
     type Input = SendInput;
@@ -221,6 +237,12 @@ impl Command for Send {
         if let Err(code) = direct::send_sms(tx.conn(), ctx, MODULE, &lead.phone, body).await? {
             return Err(held(code));
         }
+        sqlx::query("UPDATE leads_follow_up SET sent_at = ? WHERE lead = ?")
+            .bind(ctx.clock.now().to_rfc3339())
+            .bind(&input.id)
+            .execute(tx.conn())
+            .await
+            .map_err(other)?;
         lead.status = LeadStatus::Contacted;
         let data = serde_json::to_value(&lead).map_err(other)?;
         tx.update(ctx, Lead::TYPE, &input.id, data, version).await?;
@@ -268,6 +290,9 @@ fn held(code: &'static str) -> CommandError {
     refuse(code, "the outreach rules do not allow this message now")
 }
 
+/// Endings that make a word an address even without a scheme.
+const LINK_ENDINGS: [&str; 5] = [".ir", ".com", ".net", ".org", ".io"];
+
 /// The message, trimmed, if it may be sent.
 fn sendable(body: &str) -> Result<&str, CommandError> {
     let body = body.trim();
@@ -277,6 +302,43 @@ fn sendable(body: &str) -> Result<&str, CommandError> {
             &format!("the message is 1 to {MAX_BODY} characters"),
         ));
     }
+    // Plain text only: a line break is the one control character an SMS takes.
+    if body.chars().any(|c| c.is_control() && c != '\n') {
+        return Err(refuse(
+            "body_control",
+            "the message holds a control character",
+        ));
+    }
+    // No address to follow: the business did not write this text itself.
+    let lower = body.to_lowercase();
+    let has_address = ["://", "www.", "t.me/", "wa.me/", "@"]
+        .iter()
+        .any(|mark| lower.contains(mark))
+        || lower.split(|c: char| c.is_whitespace()).any(|word| {
+            LINK_ENDINGS.iter().any(|end| {
+                word.trim_end_matches(|c: char| !c.is_ascii_alphanumeric())
+                    .ends_with(end)
+                    || word.contains(&format!("{end}/"))
+            })
+        });
+    if has_address {
+        return Err(refuse(
+            "body_link",
+            "the message holds a link or an address",
+        ));
+    }
+    // Written for the site's visitors: a text with no Persian letter is not it.
+    if !body.chars().any(|c| ('\u{0621}'..='\u{06CC}').contains(&c)) {
+        return Err(refuse("body_language", "the message is not in Persian"));
+    }
+    // A long run of digits is a number to call or pay to that nobody checked.
+    let mut run = 0;
+    for c in body.chars() {
+        run = if c.is_numeric() { run + 1 } else { 0 };
+        if run >= 5 {
+            return Err(refuse("body_number", "the message holds a long number"));
+        }
+    }
     Ok(body)
 }
 
@@ -284,7 +346,21 @@ fn sendable(body: &str) -> Result<&str, CommandError> {
 async fn waiting(conn: &mut SqliteConnection, id: &str) -> Result<(Lead, i64), CommandError> {
     let lead = load(conn, id).await?;
     match (settled(lead.as_ref().map(|(l, _)| l)), lead) {
-        (None, Some(lead)) => Ok(lead),
+        (None, Some(lead)) => {
+            // Only a lead the module itself asked a follow-up for, and once:
+            // a call cannot pick some other lead.
+            let asked: Option<(Option<String>,)> =
+                sqlx::query_as("SELECT sent_at FROM leads_follow_up WHERE lead = ?")
+                    .bind(id)
+                    .fetch_optional(conn)
+                    .await
+                    .map_err(other)?;
+            match asked {
+                None => Err(refuse("not_due", "no follow-up was asked for this lead")),
+                Some((Some(_),)) => Err(refuse("answered", "this lead was already answered")),
+                Some((None,)) => Ok(lead),
+            }
+        }
         (Some("answered"), _) => Err(refuse("answered", "this lead was already answered")),
         (Some("no_consent"), _) => {
             Err(refuse("no_consent", "this lead's form had no consent tick"))
