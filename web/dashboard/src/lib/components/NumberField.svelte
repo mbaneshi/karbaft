@@ -8,7 +8,7 @@
 	/**
 	 * A number typed in any digit script (Persian, Arabic or Latin). The
 	 * value is a number or null; out-of-range and non-numbers show an error
-	 * on blur. The steppers are 44 px buttons.
+	 * on blur. The steppers are 44 px buttons, left out with `steppers={false}`.
 	 */
 	let {
 		id,
@@ -20,7 +20,8 @@
 		hint,
 		error,
 		required = false,
-		disabled = false
+		disabled = false,
+		steppers = true
 	}: {
 		id: string;
 		label: string;
@@ -32,6 +33,8 @@
 		error?: string;
 		required?: boolean;
 		disabled?: boolean;
+		/** The −/+ buttons; off for a value nobody steps through, such as money. */
+		steppers?: boolean;
 	} = $props();
 
 	let text = $state(untrack(() => (value == null ? '' : faDigits(value))));
@@ -72,7 +75,9 @@
 <Field {id} {label} {hint} error={error || ownError} {required}>
 	{#snippet control(c)}
 		<div class="num">
-			<button type="button" class="step" aria-label={KIT.decrease} {disabled} onclick={() => bump(-1)}><span aria-hidden="true">−</span></button>
+			{#if steppers}
+				<button type="button" class="step" aria-label={KIT.decrease} {disabled} onclick={() => bump(-1)}><span aria-hidden="true">−</span></button>
+			{/if}
 			<input
 				id={c.id}
 				class="kit-input"
@@ -87,7 +92,9 @@
 				aria-describedby={c.describedby}
 				aria-invalid={c.invalid || undefined}
 			/>
-			<button type="button" class="step" aria-label={KIT.increase} {disabled} onclick={() => bump(1)}><Icon name="plus" size={18} /></button>
+			{#if steppers}
+				<button type="button" class="step" aria-label={KIT.increase} {disabled} onclick={() => bump(1)}><Icon name="plus" size={18} /></button>
+			{/if}
 		</div>
 	{/snippet}
 </Field>

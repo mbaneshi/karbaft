@@ -1,0 +1,140 @@
+import AxeBuilder from '@axe-core/playwright';
+import type { Locator, Page } from '@playwright/test';
+import { expect, MODES, open, SIZES, test } from './fixtures';
+
+/**
+ * The sales desk, its payment fields and the numbers board (#377):
+ * screenshots at 360/1280 × light/dark, axe, and at 360 the stage under the
+ * business name with no cell clipped. The API is mocked here; every name,
+ * number and amount is made up.
+ */
+const stages = ['discovered', 'qualified', 'demo_prepared', 'ready_for_contact', 'contacted', 'responded', 'meeting', 'demo', 'proposal', 'negotiation', 'won', 'payment_received', 'onboarding', 'delivered', 'active', 'lost'];
+const labels = ['شناسایی‌شده', 'واجد شرایط', 'دمو آماده', 'آماده تماس', 'تماس گرفته شد', 'پاسخ دریافت شد', 'جلسه هماهنگ شد', 'نمایش محصول', 'پیشنهاد ارسال شد', 'در حال مذاکره', 'قرارداد بستیم', 'پرداخت دریافت شد', 'راه‌اندازی شد', 'تحویل شد', 'فعال', 'از دست رفته'];
+const sources = ['unknown', 'own_network', 'referral', 'discovery', 'inbound_form', 'partner', 'other'];
+const sourceLabels = ['نامشخص', 'شبکهٔ خودمان', 'معرفی', 'کشف (جست‌وجوی خودمان)', 'فرم ورودی', 'شریک', 'دیگر'];
+
+const entity = (type: string, label: string, properties: object) => ({ type, label, label_plural: label, schema: { type: 'object', properties } });
+const MODULES = [
+	{
+		id: 'crm',
+		name: 'crm',
+		enabled: true,
+		entities: [
+			entity('crm_opportunity', 'فرصت فروش', {
+				stage: { enum: stages, 'x-labels': labels },
+				owner: { type: 'string' },
+				next_action: { type: 'string' },
+				acquisition_source: { enum: sources, 'x-labels': sourceLabels }
+			}),
+			entity('crm_business', 'کسب‌وکار', {}),
+			entity('crm_activity', 'فعالیت', { kind: { enum: ['call', 'message', 'demo'], 'x-labels': ['تماس تلفنی', 'پیام', 'نمایش محصول'] } })
+		]
+	}
+];
+
+const plan = ['discovered', 'qualified', 'demo_prepared', 'contacted', 'responded', 'meeting', 'proposal', 'negotiation', 'payment_received', 'onboarding', 'lost'];
+const row = (id: string, data: object) => ({ id, version: 1, data });
+const BUSINESSES = plan.map((_, i) => row(`b${i}`, { name: `کلینیک نمونهٔ ${(i + 1).toLocaleString('fa-IR')}`, category: 'دندانپزشکی', city: 'شیراز', phone: `0713000${1000 + i}` }));
+const DEALS = plan.map((stage, i) =>
+	row(`o${i}`, {
+		business: `b${i}`,
+		title: 'سایت و نوبت‌دهی',
+		stage,
+		owner: i === 5 ? '' : 'admin',
+		next_action: i === 6 ? '' : 'تماس برای قرار بعدی',
+		next_follow_up: i < 8 ? `2026-12-${String(6 + i).padStart(2, '0')}T05:30:00.000Z` : null,
+		estimated_value_rial: 60_000_000 + 10_000_000 * i,
+		lost_reason: stage === 'lost' ? 'هزینه' : ''
+	})
+);
+const ACTIVITIES = plan.slice(0, 6).map((_, i) => row(`a${i}`, { opportunity: `o${i}`, kind: ['call', 'message', 'demo'][i % 3], occurred_at: `2026-12-0${1 + i}T09:00:00.000Z` }));
+const ENTITIES: Record<string, unknown[]> = { crm_opportunity: DEALS, crm_business: BUSINESSES, crm_activity: ACTIVITIES };
+
+const step = (opportunity: string, from: string, to: string) => ({ opportunity, from, to, at: '2026-12-07T08:00:00.000Z', actor: 'u1', actor_kind: 'human' });
+const COMMANDS: Record<string, unknown> = {
+	'crm.payments': {
+		payments: [{ id: 1, opportunity: 'o8', business: 'b8', amount_rial: 250_000_000, paid_on: '2026-12-07', reference: 'TEST-1001', verified_by: 'admin', verified_at: '2026-12-07T09:00:00.000Z' }]
+	},
+	'crm.stage_history': {
+		since: '2026-12-07T07:00:00.000Z',
+		changes: [step('o3', 'discovered', 'qualified'), step('o3', 'qualified', 'contacted'), step('o4', 'discovered', 'qualified'), step('o4', 'qualified', 'contacted'), step('o4', 'contacted', 'responded')]
+	}
+};
+
+async function mock(page: Page) {
+	await page.route('**/v1/modules', (route) => route.fulfill({ json: MODULES }));
+	await page.route('**/v1/entities/**', (route) => {
+		const type = new URL(route.request().url()).pathname.split('/').pop() ?? '';
+		return route.fulfill({ json: { items: ENTITIES[type] ?? [], next: null, ref_titles: {} } });
+	});
+	await page.route('**/v1/commands/crm.*', (route) => {
+		const name = new URL(route.request().url()).pathname.split('/').pop() ?? '';
+		return name in COMMANDS ? route.fulfill({ json: COMMANDS[name] }) : route.fulfill({ status: 204 });
+	});
+}
+
+const views = {
+	desk: async (page: Page) => {
+		await page.getByTestId('deals').waitFor();
+	},
+	numbers: async (page: Page) => {
+		await page.getByTestId('commercial').waitFor();
+	},
+	/** The dialog of the customer-stage deal with no payment, its evidence filled in. */
+	payment: async (page: Page) => {
+		await page.locator('[data-testid=deal][data-stage=onboarding]').getByRole('button', { name: 'تغییر' }).click();
+		const box = page.getByTestId('payment');
+		await box.getByLabel('مبلغ دریافت‌شده', { exact: false }).fill('۲۵۰۰۰۰۰۰');
+		await box.getByLabel('تاریخ دریافت').click();
+		await page.getByRole('button', { name: 'امروز' }).click();
+		await box.getByLabel('شمارهٔ پیگیری', { exact: false }).fill('TEST-1002');
+		await box.getByLabel('شمارهٔ پیگیری', { exact: false }).blur();
+	}
+};
+
+async function show(page: Page, view: keyof typeof views, mode: (typeof MODES)[number]) {
+	await mock(page);
+	await open(page, view === 'numbers' ? '/sales/numbers' : '/sales', mode);
+	await views[view](page);
+}
+
+for (const view of Object.keys(views) as (keyof typeof views)[]) {
+	for (const size of SIZES) {
+		for (const mode of MODES) {
+			test(`sales ${view} ${size.width} ${mode}`, async ({ page, external }) => {
+				void external;
+				await page.setViewportSize(size);
+				await show(page, view, mode);
+				await expect(page).toHaveScreenshot(`sales-${view}-${size.width}-${mode}.png`, { fullPage: view !== 'payment' });
+			});
+		}
+	}
+	for (const mode of MODES) {
+		test(`axe: sales ${view} ${mode}`, async ({ page, external }) => {
+			void external;
+			await show(page, view, mode);
+			expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+		});
+	}
+}
+
+const rect = async (of: Locator) => (await of.boundingBox()) as NonNullable<Awaited<ReturnType<Locator['boundingBox']>>>;
+
+test('sales desk at 360: the stage sits under the business name, inside the screen, and no cell clips', async ({ page, external }) => {
+	void external;
+	await page.setViewportSize(SIZES[0]);
+	await show(page, 'desk', 'light');
+	const deals = page.getByTestId('deal');
+	await expect(deals).toHaveCount(plan.length);
+	for (const deal of await deals.all()) {
+		const name = await rect(deal.locator('th a'));
+		const stage = await rect(deal.getByTestId('phone-stage'));
+		expect(stage.y).toBeGreaterThanOrEqual(name.y + name.height);
+		expect(stage.x).toBeGreaterThanOrEqual(0);
+		expect(stage.x + stage.width).toBeLessThanOrEqual(SIZES[0].width);
+	}
+	const clipped = await page.locator('[data-testid=deals] :is(th, td)').evaluateAll((cells) => cells.filter((c) => c.scrollWidth > c.clientWidth + 1).map((c) => c.textContent?.trim()));
+	expect(clipped).toEqual([]);
+	// The page itself does not scroll sideways; the table scrolls inside it.
+	expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(SIZES[0].width);
+});
