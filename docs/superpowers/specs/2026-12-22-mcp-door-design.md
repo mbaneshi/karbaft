@@ -1,7 +1,8 @@
 # The MCP door: outside agents on a karb site
 
 Issue: #459. Box: engine (every customer space gets the same door).
-Status: slices 1 and 3 are built in this change. Slices 2, 4 and 5 are proposals.
+Status: slices 1 and 3 are built, and the first half of slice 2 (the business
+profile as a resource). The rest of 2, and slices 4 and 5, are proposals.
 
 ## What it is
 
@@ -42,9 +43,19 @@ In slice 1: what the generated reads return, which is the fields each record
 chose to show an agent. Free text typed by visitors, names and phone
 numbers are not marked, so they do not leave.
 
-Slice 2 adds MCP resources for the business's own description (profile,
-services, hours, wording) from the business brain. They pass through the
-same rule: only what is marked for agents.
+The door also offers one MCP resource, `karb://business/profile`: the
+business's own description from the settings group `brain` (name, field,
+service area, opening hours, services with prices, tone, audience, common
+questions), as JSON without its empty fields.
+
+- The type is the whitelist. A field reaches an agent only by being part of
+  `Brain`, which holds the public description and no personal data. No
+  other settings group, and no other address, can be read as a resource.
+- `resources/list` names it, `resources/read` returns it, and
+  `resources/templates/list` is empty. There are no subscriptions.
+- Any valid key reads it, a key limited to some record types too: the
+  profile is the business's public face, not one of its records.
+- It is read-only. The owner edits it in the dashboard, as before.
 
 ## Who may come in
 
@@ -106,8 +117,8 @@ only for a person who holds `mcp:manage`.
 ## Slices
 
 1. **Door, keys, tools** (this change).
-2. **Resources**: the business's description as MCP resources; the
-   site's skills as MCP prompts once skills are data.
+2. **Resources**: the business's description as an MCP resource (built);
+   the site's skills as MCP prompts once skills are data (proposed).
 3. **Keys in the dashboard** (this change): a screen to make, see and
    revoke keys, with a per-key choice of which record types it may touch.
 4. **MCP client**: the site's own assistant uses outside MCP servers as

@@ -13,6 +13,8 @@
 //! - **How.** Every call goes through [`Proposals::submit`], the kernel's
 //!   door for a non-human: a read runs, a change becomes a proposal the
 //!   owner decides in the inbox, and nothing is written before that.
+//! - **What it knows.** One resource, `karb://business/profile`: the
+//!   business's own description (the settings group `brain`), read-only.
 //!
 //! The route exists only in a build with the `mcp` feature, and answers 404
 //! while the site's `mcp` module is switched off.
@@ -29,7 +31,10 @@ use axum::{
 };
 use chrono::Duration;
 use karb_core::{
-    agent::tools::{command_name, command_tools},
+    agent::{
+        Brain,
+        tools::{command_name, command_tools},
+    },
     auth::{self, Actor, ActorKind, User},
     command::CommandError,
     ctx::Ctx,
@@ -52,6 +57,10 @@ const PARSE_ERROR: i64 = -32700;
 const INVALID_REQUEST: i64 = -32600;
 const METHOD_NOT_FOUND: i64 = -32601;
 const INVALID_PARAMS: i64 = -32602;
+const INTERNAL_ERROR: i64 = -32603;
+/// The protocol's code for a resource that does not exist.
+const RESOURCE_NOT_FOUND: i64 = -32002;
+const PROFILE_URI: &str = "karb://business/profile";
 
 pub fn routes() -> Router<AppState> {
     Router::new()
@@ -253,8 +262,66 @@ async fn handle(
             Ok(result) => answer(&id, result),
             Err(message) => failure(&id, INVALID_PARAMS, &message),
         },
-        _ => failure(&id, METHOD_NOT_FOUND, "this door offers tools only"),
+        "resources/list" => answer(&id, json!({"resources": [profile_entry()]})),
+        "resources/templates/list" => answer(&id, json!({"resourceTemplates": []})),
+        "resources/read" => match params["uri"].as_str() {
+            None => failure(&id, INVALID_PARAMS, "uri must be a string"),
+            Some(PROFILE_URI) => match profile(&state).await {
+                Ok(text) => answer(
+                    &id,
+                    json!({"contents": [{
+                        "uri": PROFILE_URI, "mimeType": "application/json", "text": text,
+                    }]}),
+                ),
+                Err(e) => {
+                    tracing::error!(error = %e, "mcp: reading the business profile failed");
+                    failure(&id, INTERNAL_ERROR, "the resource could not be read")
+                }
+            },
+            Some(_) => failure(&id, RESOURCE_NOT_FOUND, "no such resource"),
+        },
+        _ => failure(
+            &id,
+            METHOD_NOT_FOUND,
+            "this door offers tools and resources only",
+        ),
     }
+}
+
+/// The one resource: the business's own description.
+fn profile_entry() -> Value {
+    json!({
+        "uri": PROFILE_URI,
+        "name": "business-profile",
+        "title": "Business profile",
+        "description": "What this business is, in the owner's words: name, field, \
+            service area, opening hours, services with prices, tone, audience and \
+            common questions. Read it before you answer for the business.",
+        "mimeType": "application/json",
+    })
+}
+
+/// The settings group `brain` as JSON, without its empty fields. The type
+/// is the whitelist: a field reaches an agent only by being part of
+/// `Brain`, which holds the public description and no personal data. Any
+/// valid key reads it, limited or not: it is not one of the site's records.
+async fn profile(state: &AppState) -> anyhow::Result<String> {
+    let brain: Brain = state.settings.get_typed().await?;
+    let mut value = serde_json::to_value(brain)?;
+    if let Some(fields) = value.as_object_mut() {
+        fields.retain(|_, v| match v {
+            Value::String(s) => !s.trim().is_empty(),
+            Value::Array(a) => !a.is_empty(),
+            Value::Null => false,
+            _ => true,
+        });
+        for list in fields.values_mut().filter_map(Value::as_array_mut) {
+            for item in list.iter_mut().filter_map(Value::as_object_mut) {
+                item.retain(|_, v| !v.is_null());
+            }
+        }
+    }
+    Ok(value.to_string())
 }
 
 fn initialize(params: &Value) -> Value {
@@ -266,10 +333,11 @@ fn initialize(params: &Value) -> Value {
         .unwrap_or(VERSIONS[0]);
     json!({
         "protocolVersion": version,
-        "capabilities": {"tools": {}},
+        "capabilities": {"tools": {}, "resources": {}},
         "serverInfo": {"name": "karb", "version": env!("KARB_VERSION")},
         "instructions": "You work for the owner of this site, as their agent. \
-            Reads return only the fields the site lets an agent see. A change is never \
+            Read the resource karb://business/profile first: it says what the business \
+            is. Reads return only the fields the site lets an agent see. A change is never \
             applied directly: it becomes a proposal that the owner approves or rejects in \
             the site's inbox, and the tool result gives you its id. Tell the owner to \
             look in their inbox; do not say a change was made until they approve it.",

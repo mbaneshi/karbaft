@@ -188,7 +188,7 @@ async fn no_key_a_wrong_key_and_a_session_cookie_are_all_refused() {
 }
 
 #[tokio::test]
-async fn initialize_answers_with_a_version_and_tools_only() {
+async fn initialize_answers_with_a_version_and_what_the_door_offers() {
     let t = setup().await;
     let (_, key) = new_key(&t).await;
     let (status, body) = mcp(
@@ -202,7 +202,10 @@ async fn initialize_answers_with_a_version_and_tools_only() {
     assert_eq!(status, StatusCode::OK);
     assert_eq!(body["id"], 1);
     assert_eq!(body["result"]["protocolVersion"], "2025-03-26");
-    assert_eq!(body["result"]["capabilities"], json!({"tools": {}}));
+    assert_eq!(
+        body["result"]["capabilities"],
+        json!({"tools": {}, "resources": {}})
+    );
     assert_eq!(body["result"]["serverInfo"]["name"], "karb");
     // An unknown version gets the newest one this door speaks.
     let (_, body) = mcp(
@@ -232,7 +235,7 @@ async fn initialize_answers_with_a_version_and_tools_only() {
     let (_, body) = mcp(
         &t,
         &key,
-        json!({"jsonrpc": "2.0", "id": 4, "method": "resources/list"}),
+        json!({"jsonrpc": "2.0", "id": 4, "method": "prompts/list"}),
     )
     .await;
     assert_eq!(body["error"]["code"], -32601);
@@ -547,4 +550,149 @@ async fn a_key_opens_the_door_and_nothing_else() {
         let (status, _) = send(&t.app, req).await;
         assert_eq!(status, StatusCode::UNAUTHORIZED, "{method} {uri}");
     }
+}
+
+/// The owner's description of the business, saved the way the dashboard
+/// saves it.
+async fn describe_business(t: &T) {
+    let (status, body) = call(
+        t,
+        "POST",
+        "/v1/commands/settings.update",
+        Some(json!({"group": "brain", "version": 0, "value": {
+            "name": "دندان‌پزشکی نمونه", "industry": "دندان‌پزشکی",
+            "area": "شیراز", "hours": "شنبه تا چهارشنبه ۹ تا ۱۷",
+            "tone": "", "audience": "",
+            "services": [{"name": "جرم‌گیری", "price": "۸۰۰ هزار تومان"}],
+            "faqs": [{"q": "پارکینگ دارید؟", "a": "بله"}],
+        }})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+}
+
+#[tokio::test]
+async fn the_business_description_is_a_resource() {
+    let t = setup().await;
+    describe_business(&t).await;
+    let (_, key) = new_key(&t).await;
+    let (_, body) = mcp(
+        &t,
+        &key,
+        json!({"jsonrpc": "2.0", "id": 1, "method": "resources/list"}),
+    )
+    .await;
+    let list = body["result"]["resources"].as_array().unwrap();
+    assert_eq!(list.len(), 1, "{body}");
+    assert_eq!(list[0]["uri"], "karb://business/profile");
+    assert_eq!(list[0]["mimeType"], "application/json");
+    assert!(list[0]["name"].is_string() && list[0]["description"].is_string());
+
+    let (_, body) = mcp(
+        &t,
+        &key,
+        json!({"jsonrpc": "2.0", "id": 2, "method": "resources/read",
+               "params": {"uri": "karb://business/profile"}}),
+    )
+    .await;
+    let contents = body["result"]["contents"].as_array().unwrap();
+    assert_eq!(contents.len(), 1, "{body}");
+    assert_eq!(contents[0]["uri"], "karb://business/profile");
+    assert_eq!(contents[0]["mimeType"], "application/json");
+    let profile: Value = serde_json::from_str(contents[0]["text"].as_str().unwrap()).unwrap();
+    assert_eq!(profile["name"], "دندان‌پزشکی نمونه");
+    assert_eq!(profile["hours"], "شنبه تا چهارشنبه ۹ تا ۱۷");
+    assert_eq!(profile["services"][0]["name"], "جرم‌گیری");
+    assert_eq!(profile["faqs"][0]["a"], "بله");
+    // Empty fields are left out, not sent as blanks.
+    assert!(profile.get("tone").is_none() && profile.get("audience").is_none());
+    // Only the description: nothing else of the site's settings comes along.
+    let keys: Vec<&str> = profile
+        .as_object()
+        .unwrap()
+        .keys()
+        .map(String::as_str)
+        .collect();
+    assert_eq!(
+        keys,
+        ["area", "faqs", "hours", "industry", "name", "services"]
+    );
+}
+
+#[tokio::test]
+async fn no_other_address_can_be_read_as_a_resource() {
+    let t = setup().await;
+    describe_business(&t).await;
+    let (_, key) = new_key(&t).await;
+    for uri in [
+        json!("karb://business/other"),
+        json!("karb://settings/sms"),
+        json!("file:///etc/passwd"),
+        json!(""),
+        Value::Null,
+        json!(7),
+    ] {
+        let (_, body) = mcp(
+            &t,
+            &key,
+            json!({"jsonrpc": "2.0", "id": 1, "method": "resources/read",
+                   "params": {"uri": uri}}),
+        )
+        .await;
+        assert!(body.get("result").is_none(), "{uri}: {body}");
+        let code = body["error"]["code"].as_i64().unwrap();
+        assert!(code == -32002 || code == -32602, "{uri}: {body}");
+    }
+    let (_, body) = mcp(
+        &t,
+        &key,
+        json!({"jsonrpc": "2.0", "id": 2, "method": "resources/templates/list"}),
+    )
+    .await;
+    assert_eq!(body["result"]["resourceTemplates"], json!([]));
+}
+
+#[tokio::test]
+async fn a_site_with_no_description_still_answers() {
+    let t = setup().await;
+    let (_, key) = new_key(&t).await;
+    let (_, body) = mcp(
+        &t,
+        &key,
+        json!({"jsonrpc": "2.0", "id": 1, "method": "resources/read",
+               "params": {"uri": "karb://business/profile"}}),
+    )
+    .await;
+    assert_eq!(body["result"]["contents"][0]["text"], "{}");
+}
+
+#[tokio::test]
+async fn a_limited_key_and_a_revoked_key_at_the_resources() {
+    let t = setup().await;
+    describe_business(&t).await;
+    // A key limited to some record types still reads the description: it is
+    // the business's public face, not one of its records.
+    let (status, made) = call(
+        &t,
+        "POST",
+        "/v1/commands/mcp.key.create",
+        Some(json!({"label": "محدود", "types": ["faq_item"]})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{made}");
+    let key = made["key"].as_str().unwrap().to_owned();
+    let read = json!({"jsonrpc": "2.0", "id": 1, "method": "resources/read",
+                      "params": {"uri": "karb://business/profile"}});
+    let (_, body) = mcp(&t, &key, read.clone()).await;
+    assert!(body["result"]["contents"][0]["text"].is_string(), "{body}");
+    let (status, _) = call(
+        &t,
+        "POST",
+        "/v1/commands/mcp.key.revoke",
+        Some(json!({"id": made["id"]})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let (status, _) = mcp(&t, &key, read).await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
 }
