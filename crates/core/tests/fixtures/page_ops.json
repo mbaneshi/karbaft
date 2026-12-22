@@ -1,6 +1,10 @@
 {
-  "about": "The contract between the kernel's apply (crates/core/tests/page_change.rs) and the dashboard's diff (web/dashboard/src/lib/pageOps.test.ts). Each case's ops are what diffDoc emits for before -> after (both with section ids filled) and what apply turns before into after with. Section ids absent in a doc are derived (section-<position>). UI primitives stage 2b, #670. A case with \"from\": \"editor\" holds an operation the editor sends itself rather than one its diff emits (wrap, unwrap; UI primitives stage 5b): the diff test skips it, apply runs it.",
-  "kinds": ["add", "remove", "move", "set", "style", "variant", "bind", "on", "unwrap", "wrap"],
+  "about": "The contract between the kernel's apply (crates/core/tests/page_change.rs) and the dashboard's diff (web/dashboard/src/lib/pageOps.test.ts). Each case's ops are what diffDoc emits for before -> after (both with section ids filled) and what apply turns before into after with. Section ids absent in a doc are derived (section-<position>). UI primitives stage 2b, #670. A case with \"from\": \"editor\" holds an operation the editor sends itself rather than one its diff emits (wrap, unwrap; UI primitives stage 5b): the diff test skips it, apply runs it. \"pieces\" are test pieces the kernel installs before the cases and the dashboard ignores (a twin, version 2 of a built-in block, comes from the blocks crate: stage 5d; a pin to version 1 of such a type removes the version); a case with \"from\": \"server\" holds an operation only the server sends (detach; UI primitives stage 5c), which the dashboard skips.",
+  "kinds": ["add", "remove", "move", "set", "style", "variant", "bind", "on", "unwrap", "wrap", "pin", "detach"],
+  "pieces": [
+    {"type": "lib_case_row", "version": 1, "label": "ردیف", "region": "page", "schema": {"type": "object", "additionalProperties": false, "required": ["title"], "properties": {"title": {"type": "string", "maxLength": 160, "x-label": "عنوان", "x-translatable": true}, "body": {"type": "string", "maxLength": 2000, "x-label": "متن"}}}, "variants": [{"id": "card", "label": "کارت", "body": {"id": "box", "type": "box", "props": {}, "children": [{"id": "title", "type": "heading", "props": {"text": "{{props.title}}", "level": 3}}, {"id": "body", "type": "text", "props": {"markdown": "{{props.body}}"}}, {"id": "media", "type": "slot", "props": {"name": "media"}}]}}], "slots": [{"name": "media", "label": "تصویر", "accepts": ["image"], "max": 2}], "fixtures": [{"title": "یک"}]},
+    {"type": "lib_case_row", "version": 2, "label": "ردیف تازه", "region": "page", "schema": {"type": "object", "additionalProperties": false, "required": ["title"], "properties": {"title": {"type": "string", "maxLength": 160, "x-label": "عنوان", "x-translatable": true}, "body": {"type": "string", "maxLength": 2000, "x-label": "متن"}}}, "variants": [{"id": "card", "label": "کارت", "body": {"id": "box", "type": "box", "props": {}, "children": [{"id": "title", "type": "heading", "props": {"text": "{{props.title}}", "level": 3}}, {"id": "body", "type": "text", "props": {"markdown": "{{props.body}}"}}, {"id": "media", "type": "slot", "props": {"name": "media"}}]}}], "slots": [{"name": "media", "label": "تصویر", "accepts": ["image"], "max": 2}], "fixtures": [{"title": "یک"}]}
+  ],
   "ids": [
     {
       "name": "no sections",
@@ -546,6 +550,52 @@
       "before": {"sections": [{"blocks": [{"id": "b1", "type": "box", "props": {}, "children": [{"id": "h2", "type": "heading", "props": {"text": "قدیم", "level": 2}}]}]}]},
       "after": {"sections": [{"blocks": [{"id": "b1", "type": "box", "props": {}, "children": [{"id": "h2", "type": "heading", "props": {"text": "تازه", "level": 2}}]}]}]},
       "ops": [{"op": "set", "id": "h2", "props": {"text": "تازه"}}]
+    },
+    {
+      "name": "place a piece with a slot fill",
+      "before": {"sections": [{"blocks": [{"id": "t1", "type": "text", "props": {"markdown": "یک"}}]}]},
+      "after": {"sections": [{"blocks": [{"id": "t1", "type": "text", "props": {"markdown": "یک"}}, {"id": "pr1", "type": "lib_case_row", "version": 1, "props": {"title": "یک"}, "children": [{"id": "pr1-media", "type": "slot", "props": {"name": "media"}, "children": [{"id": "i1", "type": "image", "props": {"image_src": "/static/samples/room.svg", "image_alt": "اتاق"}}]}]}]}]},
+      "ops": [{"op": "add", "parent": "section-1", "after": "t1", "node": {"id": "pr1", "type": "lib_case_row", "version": 1, "props": {"title": "یک"}, "children": [{"id": "pr1-media", "type": "slot", "props": {"name": "media"}, "children": [{"id": "i1", "type": "image", "props": {"image_src": "/static/samples/room.svg", "image_alt": "اتاق"}}]}]}}]
+    },
+    {
+      "name": "a prop of an instance",
+      "before": {"sections": [{"blocks": [{"id": "t1", "type": "text", "props": {"markdown": "یک"}}, {"id": "pr1", "type": "lib_case_row", "version": 1, "props": {"title": "یک"}, "children": [{"id": "pr1-media", "type": "slot", "props": {"name": "media"}, "children": [{"id": "i1", "type": "image", "props": {"image_src": "/static/samples/room.svg", "image_alt": "اتاق"}}]}]}]}]},
+      "after": {"sections": [{"blocks": [{"id": "t1", "type": "text", "props": {"markdown": "یک"}}, {"id": "pr1", "type": "lib_case_row", "version": 1, "props": {"title": "دو"}, "children": [{"id": "pr1-media", "type": "slot", "props": {"name": "media"}, "children": [{"id": "i1", "type": "image", "props": {"image_src": "/static/samples/room.svg", "image_alt": "اتاق"}}]}]}]}]},
+      "ops": [{"op": "set", "id": "pr1", "props": {"title": "دو"}}]
+    },
+    {
+      "name": "fill a slot of a stored instance",
+      "before": {"sections": [{"blocks": [{"id": "t1", "type": "text", "props": {"markdown": "یک"}}, {"id": "pr1", "type": "lib_case_row", "version": 1, "props": {"title": "یک"}, "children": [{"id": "pr1-media", "type": "slot", "props": {"name": "media"}, "children": [{"id": "i1", "type": "image", "props": {"image_src": "/static/samples/room.svg", "image_alt": "اتاق"}}]}]}]}]},
+      "after": {"sections": [{"blocks": [{"id": "t1", "type": "text", "props": {"markdown": "یک"}}, {"id": "pr1", "type": "lib_case_row", "version": 1, "props": {"title": "یک"}, "children": [{"id": "pr1-media", "type": "slot", "props": {"name": "media"}, "children": [{"id": "i2", "type": "image", "props": {"image_src": "/static/samples/room.svg", "image_alt": "اتاق"}}, {"id": "i1", "type": "image", "props": {"image_src": "/static/samples/room.svg", "image_alt": "اتاق"}}]}]}]}]},
+      "ops": [{"op": "add", "parent": "pr1-media", "after": null, "node": {"id": "i2", "type": "image", "props": {"image_src": "/static/samples/room.svg", "image_alt": "اتاق"}}}]
+    },
+    {
+      "name": "pin an instance to version 2",
+      "from": "editor",
+      "before": {"sections": [{"blocks": [{"id": "t1", "type": "text", "props": {"markdown": "یک"}}, {"id": "pr1", "type": "lib_case_row", "version": 1, "props": {"title": "یک"}, "children": [{"id": "pr1-media", "type": "slot", "props": {"name": "media"}, "children": [{"id": "i1", "type": "image", "props": {"image_src": "/static/samples/room.svg", "image_alt": "اتاق"}}]}]}]}]},
+      "after": {"sections": [{"blocks": [{"id": "t1", "type": "text", "props": {"markdown": "یک"}}, {"id": "pr1", "type": "lib_case_row", "version": 2, "props": {"title": "یک"}, "children": [{"id": "pr1-media", "type": "slot", "props": {"name": "media"}, "children": [{"id": "i1", "type": "image", "props": {"image_src": "/static/samples/room.svg", "image_alt": "اتاق"}}]}]}]}]},
+      "ops": [{"op": "pin", "id": "pr1", "version": 2}]
+    },
+    {
+      "name": "detach an instance",
+      "from": "server",
+      "before": {"sections": [{"blocks": [{"id": "t1", "type": "text", "props": {"markdown": "یک"}}, {"id": "pr1", "type": "lib_case_row", "version": 1, "props": {"title": "یک"}, "children": [{"id": "pr1-media", "type": "slot", "props": {"name": "media"}, "children": [{"id": "i1", "type": "image", "props": {"image_src": "/static/samples/room.svg", "image_alt": "اتاق"}}]}]}]}]},
+      "after": {"sections": [{"blocks": [{"id": "t1", "type": "text", "props": {"markdown": "یک"}}, {"id": "box", "type": "box", "props": {}, "children": [{"id": "title", "type": "heading", "props": {"text": "یک", "level": 3}}, {"id": "i1", "type": "image", "props": {"image_src": "/static/samples/room.svg", "image_alt": "اتاق"}}]}]}]},
+      "ops": [{"op": "detach", "id": "pr1"}]
+    },
+    {
+      "name": "pin a stored hero to its version 2",
+      "from": "editor",
+      "before": {"sections": [{"blocks": [{"id": "h1", "type": "hero", "props": {"title": "سلام"}}]}]},
+      "after": {"sections": [{"blocks": [{"id": "h1", "type": "hero", "version": 2, "props": {"title": "سلام"}}]}]},
+      "ops": [{"op": "pin", "id": "h1", "version": 2}]
+    },
+    {
+      "name": "pin a hero back to its template",
+      "from": "editor",
+      "before": {"sections": [{"blocks": [{"id": "h1", "type": "hero", "version": 2, "props": {"title": "سلام"}}]}]},
+      "after": {"sections": [{"blocks": [{"id": "h1", "type": "hero", "props": {"title": "سلام"}}]}]},
+      "ops": [{"op": "pin", "id": "h1", "version": 1}]
     }
   ]
 }

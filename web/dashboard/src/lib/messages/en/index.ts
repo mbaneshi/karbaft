@@ -71,7 +71,26 @@ export const FIELDS: Record<string, string> = {
 	'layout.off': 'The page builder is off; turn it on in the settings.',
 	'wrap.siblings': 'Only blocks next to each other in one place can go into a container together.',
 	'wrap.container': 'Blocks can only go into an empty container.',
-	'unwrap.container': 'Only a container can be removed this way.'
+	'unwrap.container': 'Only a container can be removed this way.',
+	'composition.unknown': "This piece is not in the site's library.",
+	'composition.version': 'This version of the piece does not exist.',
+	'composition.cycle': 'A piece cannot hold itself, directly or through another piece.',
+	'composition.prop': 'This field of the piece is not defined correctly.',
+	'composition.slot': 'This block does not fit in this place of the piece.',
+	'composition.type': 'The name of this piece is not right.',
+	'composition.region': 'This piece does not fit here.',
+	'composition.used': 'This version is still used on a page.',
+	'composition.taken': 'This version of the piece is already saved.',
+	'composition.immutable': 'A saved version of a piece does not change; make a new version.',
+	'composition.shape': 'This piece is not built correctly.',
+	'composition.none': 'Every page already has this version.',
+	'pin.instance': 'Only a piece can be moved to another version.',
+	'detach.instance': 'Only a piece can be detached.',
+	'repeat.child': 'A repeat holds exactly one sample block.',
+	'repeat.nested': 'A repeat cannot sit inside a repeat.',
+	'repeat.inside': 'This block cannot go inside a repeat.',
+	'repeat.field': 'This field is not in the data.',
+	'repeat.each': 'A repeat must go over a list of the piece.'
 };
 
 export const MIN_LENGTH_SHORT = 'Shorter than allowed.';

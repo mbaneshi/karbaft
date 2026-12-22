@@ -4,12 +4,15 @@
 	import { faDigits } from '$lib/components/digits';
 	import { UI } from '$lib/messages/ui';
 	import { getSettings } from '$lib/api/settings';
-	import { PAGE_JOURNAL, type PageJournal } from '$lib/pageOps';
+	import { PAGE_JOURNAL, pageBlocks, withSectionIds, type Doc as PageDoc, type PageJournal } from '$lib/pageOps';
+	import { listPieces, listShipped } from '$lib/api/compositions';
+	import { allPieceDefs, instanceOf, pieceDefs, twinDefs, type PieceRow, type Shipped } from './pieces';
+	import SaveTemplate from './SaveTemplate.svelte';
 	import BlockPicker from './BlockPicker.svelte';
 	import LessonHint from './LessonHint.svelte';
 	import StyleFields from './StyleFields.svelte';
 	import Outline from './Outline.svelte';
-	import { isContainer, type Block, type OutlineCx } from './outline';
+	import { PIECE_ACTIONS, isContainer, type Block, type OutlineCx, type PieceActions } from './outline';
 	import type { Errors, FieldSchema, ObjectSchema } from '$lib/types';
 	const BAND_LABELS = { light: UI.bandLight, muted: UI.bandMuted, brand: UI.bandBrand, inverse: UI.bandInverse };
 	type Band = keyof typeof BAND_LABELS;
@@ -67,12 +70,37 @@
 	 * still shows, and can be edited, emptied or removed.
 	 */
 	let builder = $state(false);
+	/**
+	 * The site's pieces (stage 5c-2): read with the switch on, or when the
+	 * page already holds a piece (a stored instance stays editable); never
+	 * otherwise, so with the switch off and no piece the editor is today's.
+	 */
+	let rows = $state<PieceRow[]>([]);
+	const refreshPieces = () =>
+		listPieces().then(
+			(r) => void (rows = r ?? []),
+			() => void (rows = [])
+		);
+	/** The base catalogue's twins (stage 5d), read when the pieces are. */
+	let shipped = $state<Shipped[]>([]);
+	const refreshShipped = () =>
+		Promise.resolve()
+			.then(() => listShipped())
+			.then(
+				(r) => void (shipped = r ?? []),
+				() => void (shipped = [])
+			);
 	$effect(() => {
 		getSettings('layout').then(
-			(r) => (builder = r.value?.enabled === true),
+			(r) => {
+				builder = r.value?.enabled === true;
+				const placed = [...pageBlocks(value as unknown as PageDoc).values()].some((b) => b.version !== undefined);
+				if (builder || placed) void Promise.all([refreshPieces(), refreshShipped()]);
+			},
 			() => (builder = false)
 		);
 	});
+	const actions = getContext<PieceActions | undefined>(PIECE_ACTIONS);
 	const journal = getContext<PageJournal | undefined>(PAGE_JOURNAL);
 
 	/** The picker's options by purpose group, in catalogue order; ungrouped types last. */
@@ -81,7 +109,9 @@
 		const groups = (field['x-block-groups'] ?? []).filter((g) => g.id !== 'chrome');
 		const out = groups.map((g) => ({ label: g.label, defs: offered.filter((d) => d.group === g.id) })).filter((g) => g.defs.length);
 		const rest = offered.filter((d) => !groups.some((g) => g.id === d.group));
-		return rest.length ? [...out, { label: '', defs: rest }] : out;
+		const all = rest.length ? [...out, { label: '', defs: rest }] : out;
+		const pieces = builder ? pieceDefs(rows) : [];
+		return pieces.length ? [...all, { label: UI.sitePieces, defs: pieces }] : all;
 	});
 	function newId(prefix = 'b') {
 		const bytes = crypto.getRandomValues(new Uint8Array(8));
@@ -96,12 +126,16 @@
 		value.sections.splice(i, 1);
 	}
 	function addBlock(i: number, type: string) {
-		if (!grouped.some((g) => g.defs.some((d) => d.type === type))) return;
-		value.sections[i].blocks.push({ id: newId(), type, props: {} });
+		const found = grouped.flatMap((g) => g.defs).find((d) => d.type === type);
+		// With the page builder on, a twinned type is placed as its twin (stage 5d).
+		const def = (builder && twins.find((t) => t.type === type)) || found;
+		if (!found || !def) return;
+		value.sections[i].blocks.push(def.version !== undefined ? instanceOf(def, () => newId()) : { id: newId(), type, props: {} });
 	}
 	/** Said to screen readers after a block moves. */
 	let announce = $state('');
 
+	const twins = $derived(twinDefs(shipped, defs));
 	const cx: OutlineCx = $derived({
 		id,
 		field,
@@ -110,6 +144,10 @@
 		errorCodes,
 		builder,
 		journal,
+		pieces: [...allPieceDefs(rows), ...twins],
+		twins,
+		refreshPieces,
+		actions,
 		announce: (text: string) => (announce = text),
 		newId
 	});
@@ -164,6 +202,7 @@
 		</div>
 	{/each}
 	<div><Button icon="plus" onclick={addSection}>{UI.addSection}</Button></div>
+	{#if builder}<div><SaveTemplate doc={() => withSectionIds(value as unknown as PageDoc)} onsaved={refreshPieces} /></div>{/if}
 </div>
 
 <style>

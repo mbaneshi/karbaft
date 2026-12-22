@@ -1,0 +1,219 @@
+{
+  "type": "before_after",
+  "version": 2,
+  "variants": [
+    {
+      "id": "side-by-side",
+      "body": {
+        "id": "work",
+        "type": "stack",
+        "props": {},
+        "children": [
+          {
+            "id": "title",
+            "type": "heading",
+            "props": {
+              "text": "{{props.title}}",
+              "level": 2
+            }
+          },
+          {
+            "id": "list",
+            "type": "stack",
+            "props": {},
+            "bind": {
+              "each": "{{props.items}}"
+            },
+            "children": [
+              {
+                "id": "pair",
+                "type": "stack",
+                "props": {},
+                "children": [
+                  {
+                    "id": "sides",
+                    "type": "grid",
+                    "props": {},
+                    "style": {
+                      "columns": {
+                        "base": "1",
+                        "tablet": "2"
+                      }
+                    },
+                    "children": [
+                      {
+                        "id": "before",
+                        "type": "stack",
+                        "props": {},
+                        "children": [
+                          {
+                            "id": "bimg",
+                            "type": "image",
+                            "props": {
+                              "image_src": "{{item.before_src}}",
+                              "image_alt": "{{item.before_alt}}"
+                            }
+                          },
+                          {
+                            "id": "btag",
+                            "type": "paragraph",
+                            "variant": "marker",
+                            "props": {
+                              "text": "قبل"
+                            }
+                          }
+                        ]
+                      },
+                      {
+                        "id": "after",
+                        "type": "stack",
+                        "props": {},
+                        "children": [
+                          {
+                            "id": "aimg",
+                            "type": "image",
+                            "props": {
+                              "image_src": "{{item.after_src}}",
+                              "image_alt": "{{item.after_alt}}"
+                            }
+                          },
+                          {
+                            "id": "atag",
+                            "type": "paragraph",
+                            "variant": "marker",
+                            "props": {
+                              "text": "بعد"
+                            }
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "id": "caption",
+                    "type": "paragraph",
+                    "variant": "muted",
+                    "props": {
+                      "text": "{{item.caption}}"
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "stacked",
+      "body": {
+        "id": "work",
+        "type": "stack",
+        "props": {},
+        "children": [
+          {
+            "id": "title",
+            "type": "heading",
+            "props": {
+              "text": "{{props.title}}",
+              "level": 2
+            }
+          },
+          {
+            "id": "list",
+            "type": "stack",
+            "props": {},
+            "bind": {
+              "each": "{{props.items}}"
+            },
+            "children": [
+              {
+                "id": "pair",
+                "type": "stack",
+                "props": {},
+                "children": [
+                  {
+                    "id": "sides",
+                    "type": "grid",
+                    "props": {},
+                    "style": {
+                      "columns": "1"
+                    },
+                    "children": [
+                      {
+                        "id": "before",
+                        "type": "stack",
+                        "props": {},
+                        "children": [
+                          {
+                            "id": "bimg",
+                            "type": "image",
+                            "props": {
+                              "image_src": "{{item.before_src}}",
+                              "image_alt": "{{item.before_alt}}"
+                            }
+                          },
+                          {
+                            "id": "btag",
+                            "type": "paragraph",
+                            "variant": "marker",
+                            "props": {
+                              "text": "قبل"
+                            }
+                          }
+                        ]
+                      },
+                      {
+                        "id": "after",
+                        "type": "stack",
+                        "props": {},
+                        "children": [
+                          {
+                            "id": "aimg",
+                            "type": "image",
+                            "props": {
+                              "image_src": "{{item.after_src}}",
+                              "image_alt": "{{item.after_alt}}"
+                            }
+                          },
+                          {
+                            "id": "atag",
+                            "type": "paragraph",
+                            "variant": "marker",
+                            "props": {
+                              "text": "بعد"
+                            }
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "id": "caption",
+                    "type": "paragraph",
+                    "variant": "muted",
+                    "props": {
+                      "text": "{{item.caption}}"
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ],
+  "fixtures": [
+    {
+      "items": [
+        {
+          "before_src": "/static/samples/tooth.svg",
+          "before_alt": "پیش از درمان",
+          "after_src": "/static/samples/smile.svg",
+          "after_alt": "پس از درمان"
+        }
+      ]
+    }
+  ]
+}

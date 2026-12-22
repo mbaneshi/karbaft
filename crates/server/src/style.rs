@@ -107,6 +107,7 @@ fn primitive(type_: &str) -> &'static [&'static str] {
         "divider" => {
             &[".l-divider{border:0;border-block-start:1px solid var(--color-border-default)}"]
         }
+        "paragraph" => &[".l-paragraph{margin:0}"],
         "backdrop" => &[".l-box[data-backdrop]{background-size:cover;background-position:center}"],
         _ => &[],
     }

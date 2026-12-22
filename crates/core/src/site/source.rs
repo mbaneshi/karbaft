@@ -216,7 +216,11 @@ fn filters(v: &Value) -> bool {
 /// does not filter on, or not a literal), `bind.limit` (0 or over the
 /// source's maximum). No `bind`, or null, is no error.
 pub fn bind_errors(block: &Value, reads: &BlockRead) -> Vec<(String, String)> {
-    let raw = &block["bind"];
+    source_errors(&block["bind"], Some(reads.source))
+}
+
+/// [`bind_errors`] of a raw `bind`; `only`: the one source it may name.
+fn source_errors(raw: &Value, only: Option<&str>) -> Vec<(String, String)> {
     if raw.is_null() {
         return vec![];
     }
@@ -225,7 +229,7 @@ pub fn bind_errors(block: &Value, reads: &BlockRead) -> Vec<(String, String)> {
         return one("/bind", "bind.shape");
     };
     let decl = match source(&bind.from) {
-        Some((_, d)) if bind.from == reads.source => d,
+        Some((_, d)) if only.is_none_or(|o| o == bind.from) => d,
         _ => return one("/bind/from", "bind.source"),
     };
     let mut out = vec![];
@@ -236,6 +240,101 @@ pub fn bind_errors(block: &Value, reads: &BlockRead) -> Vec<(String, String)> {
     }
     if bind.limit.is_some_and(|l| l == 0 || l > decl.max_limit) {
         out.push(("/bind/limit".to_owned(), "bind.limit".to_owned()));
+    }
+    out
+}
+
+/// The containers that may repeat their one child (UI primitives stage 5c).
+pub const REPEATS: [&str; 2] = ["stack", "grid"];
+
+/// What a repeat's `bind` holds: a list prop of the piece (`{"each":
+/// "{{props.<list>}}"}`, only in a piece's body) or a public source.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(untagged)]
+pub enum BindSpec {
+    Each(Each),
+    Source(Bind),
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Each {
+    pub each: String,
+}
+
+/// Whether a node of this type may carry `bind`.
+pub fn may_bind(type_: &str) -> bool {
+    reads_of(type_).is_some() || REPEATS.contains(&type_)
+}
+
+/// The source a repeat reads, if its `bind` names one.
+pub fn repeat_source(type_: &str, bind: Option<&Value>) -> Option<Bind> {
+    let b = bind.filter(|_| REPEATS.contains(&type_))?;
+    serde_json::from_value(b.clone()).ok()
+}
+
+/// Errors of a repeat's `bind` (pointers under the block): `bind.shape`;
+/// `repeat.each` (an `each` outside a piece's body, or not one
+/// `{{props.<name>}}`); a source's `bind.*` codes; `repeat.child` (not
+/// exactly one child); `repeat.nested` (a repeat inside); `repeat.inside`
+/// (a form, a booking, a block that reads or a piece inside); for a source,
+/// `repeat.field` (an item path that is not one declared field), `expr.*`.
+pub fn repeat_errors(block: &Node, in_body: bool) -> Vec<(String, String)> {
+    use super::action::{ExprPath, Root};
+    let raw = block.bind.clone().unwrap_or_default();
+    let mut out = match serde_json::from_value::<BindSpec>(raw.clone()) {
+        Err(_) => vec![("/bind".to_owned(), "bind.shape".to_owned())],
+        Ok(BindSpec::Each(e)) => {
+            let p = ExprPath::parse(&e.each);
+            let one = p.is_ok_and(|p| p.root == Root::Props && p.segments.len() == 1);
+            let bad = !in_body || !one;
+            bad.then(|| ("/bind/each".to_owned(), "repeat.each".to_owned()))
+                .into_iter()
+                .collect()
+        }
+        Ok(BindSpec::Source(_)) => source_errors(&raw, None),
+    };
+    if block.children.len() != 1 {
+        out.push(("/children".to_owned(), "repeat.child".to_owned()));
+    }
+    let fields = repeat_source(&block.type_, block.bind.as_ref())
+        .and_then(|b| source(&b.from))
+        .map(|(_, d)| d.fields);
+    for (path, n) in block.walk().filter(|(p, _)| !p.is_empty()) {
+        let at = format!(
+            "/children/{}",
+            path.iter()
+                .map(ToString::to_string)
+                .collect::<Vec<_>>()
+                .join("/children/")
+        );
+        let inside = n.type_ == "booking"
+            || super::blocks::acts_of(&n.type_).is_some()
+            || reads_of(&n.type_).is_some()
+            || super::composition::is_instance(&n.type_, n.version.is_some());
+        if n.bind.is_some() && !inside {
+            out.push((format!("{at}/bind"), "repeat.nested".to_owned()));
+        } else if inside {
+            out.push((at.clone(), "repeat.inside".to_owned()));
+        }
+        let Some(fields) = fields else { continue };
+        for (k, v) in n.props.as_object().into_iter().flatten() {
+            let Some(s) = v.as_str().filter(|s| s.contains("{{")) else {
+                continue;
+            };
+            let code = match ExprPath::parse(s) {
+                Err(c) => c,
+                Ok(p) if p.root == Root::Item && p.segments.len() == 1 => {
+                    if fields.contains(&p.segments[0].as_str()) {
+                        continue;
+                    }
+                    "repeat.field"
+                }
+                Ok(p) if p.root == Root::Props && in_body => continue,
+                Ok(_) => "expr.root",
+            };
+            out.push((format!("{at}/props/{k}"), code.to_owned()));
+        }
     }
     out
 }
@@ -330,16 +429,21 @@ pub async fn read(r: &mut Read, bind: &Bind, lang: Option<Lang>) -> Result<Value
 
 /// The bindings of a page tree, at every depth, with whole-page pointers:
 /// each reading block's own `bind` ([`bind_errors`]) or, without one, its
-/// Definition's source must be registered (`bind.source`); a node that does
-/// not read carries no `bind` (`node.bind`); at most [`MAX_BOUND`] blocks
-/// read (`("/doc", "bind.count")`).
+/// Definition's source must be registered (`bind.source`); a repeat's
+/// ([`repeat_errors`], stage 5c); any other node carries no `bind`
+/// (`node.bind`); at most [`MAX_BOUND`] blocks read, a source repeat
+/// counting as one (`("/doc", "bind.count")`).
 pub fn check_binds(root: &Node) -> Vec<(String, String)> {
     let mut out = vec![];
     let mut reading = 0;
     for (path, n) in root.walk() {
         let at = format!("/doc{}", doc_pointer(&path));
         let Some(reads) = reads_of(&n.type_) else {
-            if n.bind.is_some() {
+            if n.bind.is_some() && REPEATS.contains(&n.type_.as_str()) {
+                reading += usize::from(repeat_source(&n.type_, n.bind.as_ref()).is_some());
+                let errors = repeat_errors(n, false);
+                out.extend(errors.into_iter().map(|(p, c)| (format!("{at}{p}"), c)));
+            } else if n.bind.is_some() {
                 out.push((format!("{at}/bind"), "node.bind".to_owned()));
             }
             continue;

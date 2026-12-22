@@ -161,6 +161,7 @@ impl BlockDef {
                     label: v.label.to_owned(),
                     hint: v.hint.to_owned(),
                     description: v.description.to_owned(),
+                    body: None,
                 })
                 .collect(),
             slots: Vec::new(),
@@ -212,6 +213,9 @@ pub struct Catalogue {
     pub groups: Vec<(&'static str, &'static str)>,
     /// In catalogue order. `group_label` is not used: the group's label comes from `groups`.
     pub blocks: Vec<ModuleBlock>,
+    /// Version 2 or later of some blocks as pieces (UI primitives stage 5d):
+    /// `{"type", "version", "variants": [{"id", "body"}], "fixtures": [..]}`.
+    pub twins: Vec<Value>,
 }
 
 struct Entry {
@@ -242,7 +246,7 @@ static TABLE: RwLock<Table> = RwLock::new(Table {
 });
 
 /// Types the kernel keeps: its chrome blocks and the page tree's nodes.
-const KERNEL_TYPES: [&str; 4] = ["header", "footer", "page", "section"];
+const KERNEL_TYPES: [&str; 5] = ["header", "footer", "page", "section", "slot"];
 
 fn entry(owner: Owner, b: ModuleBlock) -> Entry {
     let signature = describe_entry(&b.def, &b.fixture).to_string() + b.group_label;
@@ -355,8 +359,10 @@ fn check_base_block(b: &ModuleBlock, groups: &[(&str, &str)]) -> anyhow::Result<
 /// Adds the base catalogue, checked. The same declaration again is a no-op
 /// (a process may boot several sites); a different one while one is
 /// installed is refused; a type the kernel or a module holds is refused.
-pub fn install(c: Catalogue) -> anyhow::Result<()> {
-    install_into(&mut table_mut(), c)
+pub fn install(mut c: Catalogue) -> anyhow::Result<()> {
+    let twins = std::mem::take(&mut c.twins);
+    install_into(&mut table_mut(), c)?;
+    super::composition::install_twins(twins)
 }
 
 fn install_into(t: &mut Table, c: Catalogue) -> anyhow::Result<()> {
@@ -420,6 +426,7 @@ pub fn uninstall() -> usize {
     let before = t.entries.len();
     t.entries.retain(|e| e.owner != Owner::Base);
     t.base_groups.clear();
+    super::composition::remove_base();
     before - t.entries.len()
 }
 
@@ -600,7 +607,7 @@ pub fn catalogue_groups() -> Vec<(&'static str, &'static str)> {
 }
 
 /// Links a visitor can follow: in-page, site-relative, web, e-mail, phone, SMS.
-const HREF: &str = "^(#|/|https?://|mailto:|tel:|sms:)";
+pub(crate) const HREF: &str = "^(#|/|https?://|mailto:|tel:|sms:)";
 /// The eNamad trust seal's id (digits) and code, as eNamad issues them.
 pub(crate) const ENAMAD_ID: &str = "^[0-9]{1,12}$";
 pub(crate) const ENAMAD_CODE: &str = "^[A-Za-z0-9]{16,64}$";
@@ -726,7 +733,7 @@ pub fn block_errors(type_: &str, props: &Value) -> Option<Vec<(String, String)>>
 }
 
 /// `*_src` set and non-empty → `*_alt` must be non-blank (WCAG 1.1.1).
-fn missing_alt(v: &Value, at: &str, out: &mut Vec<(String, String)>) {
+pub(crate) fn missing_alt(v: &Value, at: &str, out: &mut Vec<(String, String)>) {
     match v {
         Value::Object(o) => {
             for (k, val) in o {

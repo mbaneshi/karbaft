@@ -609,3 +609,193 @@ async fn approval_reads_the_switch_again() {
     assert!(approve(&t, &t.human, &id).await.is_err());
     assert_eq!(page_data(&t).await.0, 1);
 }
+
+// Pieces in a changeset (UI primitives stage 5c-2, #670).
+
+/// The piece tests replace the process-wide library from their own
+/// database, so they run one at a time; each uses its own type name.
+static LIB: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
+fn piece(type_: &str) -> Value {
+    json!({
+        "type": type_, "version": 1, "label": "کادر تیتر", "region": "page",
+        "schema": {"type": "object", "additionalProperties": false, "required": ["title"],
+            "properties": {"title": {"type": "string", "maxLength": 160, "x-label": "عنوان"}}},
+        "variants": [{"id": "plain", "label": "ساده", "body":
+            {"id": "box", "type": "box", "props": {}, "children": [
+                {"id": "title", "type": "heading", "props": {"text": "{{props.title}}", "level": 3}}]}}],
+        "fixtures": [{"title": "نمونه"}]
+    })
+}
+
+fn save_op(piece: Value, base: u32) -> Op {
+    Op {
+        command: "composition.save".into(),
+        input: json!({"piece": piece, "base_version": base}),
+    }
+}
+
+fn place_op(page_id: &str, version: i64, type_: &str) -> Op {
+    change(
+        page_id,
+        version,
+        json!([{"op": "add", "parent": "section-2", "after": "services",
+                "node": {"id": "pc1", "type": type_, "version": 1,
+                         "props": {"title": "قیمت"}}}]),
+    )
+}
+
+async fn rows(t: &T, type_: &str) -> i64 {
+    sqlx::query_scalar(
+        "SELECT COUNT(*) FROM site_composition WHERE json_extract(data, '$.type') = ?",
+    )
+    .bind(type_)
+    .fetch_one(&t.pool)
+    .await
+    .unwrap()
+}
+
+#[tokio::test]
+async fn a_changeset_saves_a_piece_and_places_it() {
+    let _one = LIB.lock().await;
+    let t = setup().await;
+    karb_core::site::library::load(&t.pool).await.unwrap();
+    layout_switch(&t, true).await;
+    let ty = "lib_cs_saved";
+    let ops = vec![save_op(piece(ty), 0), place_op(&t.page_id, 1, ty)];
+    let id = t
+        .changesets
+        .propose(&t.agent, "قطعهٔ تازه", ops, None)
+        .await
+        .unwrap();
+    let view = t.changesets.get(&id).await.unwrap().unwrap();
+    assert_eq!(view.pieces.len(), 1, "the card sees the piece");
+    assert_eq!(
+        (view.pieces[0].type_.as_str(), view.pieces[0].version),
+        (ty, 1)
+    );
+    let after = serde_json::to_value(&view.changes[0].after).unwrap();
+    assert_eq!(block_ids(&after), ["hero", "services", "pc1"]);
+    assert_eq!(rows(&t, ty).await, 0, "nothing written before approval");
+    assert!(karb_core::site::composition::piece(ty, 1).is_none());
+    approve(&t, &t.human, &id).await.unwrap();
+    assert_eq!(rows(&t, ty).await, 1);
+    assert!(karb_core::site::composition::piece(ty, 1).is_some());
+    let (version, data) = page_data(&t).await;
+    assert_eq!(version, 2);
+    assert_eq!(data["doc"]["sections"][1]["blocks"][1]["version"], 1);
+}
+
+#[tokio::test]
+async fn a_changeset_with_a_bad_piece_is_refused_at_its_op() {
+    let _one = LIB.lock().await;
+    let t = setup().await;
+    karb_core::site::library::load(&t.pool).await.unwrap();
+    layout_switch(&t, true).await;
+    let mut bad = piece("lib_cs_bad");
+    bad["variants"][0]["body"]["type"] = json!("marquee");
+    let err = t.changesets.simulate(&[save_op(bad, 0)]).await.unwrap_err();
+    assert_eq!(err.op, 0);
+    assert!(
+        err.errors
+            .codes
+            .iter()
+            .any(|(p, c)| p.starts_with("/piece/variants/0/body") && c == "block.unknown"),
+        "{err:?}"
+    );
+    // A stale base and the switch off are refused at the op too.
+    let err = t
+        .changesets
+        .simulate(&[save_op(piece("lib_cs_bad"), 3)])
+        .await
+        .unwrap_err();
+    assert_eq!(
+        err.errors.codes.get("/base_version").map(String::as_str),
+        Some("entity.conflict")
+    );
+    layout_switch(&t, false).await;
+    let err = t
+        .changesets
+        .simulate(&[save_op(piece("lib_cs_bad"), 0)])
+        .await
+        .unwrap_err();
+    assert_eq!(
+        err.errors.codes.get("/piece").map(String::as_str),
+        Some("layout.off")
+    );
+}
+
+#[tokio::test]
+async fn the_overlay_never_outlives_its_call() {
+    let _one = LIB.lock().await;
+    let t = setup().await;
+    karb_core::site::library::load(&t.pool).await.unwrap();
+    layout_switch(&t, true).await;
+    let ty = "lib_cs_overlay";
+    let ops = vec![save_op(piece(ty), 0), place_op(&t.page_id, 1, ty)];
+    let id = t
+        .changesets
+        .propose(&t.agent, "قطعه", ops, None)
+        .await
+        .unwrap();
+    assert!(karb_core::site::composition::piece(ty, 1).is_none());
+    t.changesets.get(&id).await.unwrap().unwrap();
+    assert!(karb_core::site::composition::piece(ty, 1).is_none());
+    // The page moves on: the approval fails as stale; nothing is left behind.
+    t.commands
+        .run(
+            &t.human,
+            "page.set_block",
+            json!({"page_id": t.page_id, "version": 1, "block_id": "hero",
+                   "props": {"title": "دیگر"}}),
+        )
+        .await
+        .unwrap();
+    assert!(approve(&t, &t.human, &id).await.is_err());
+    assert!(karb_core::site::composition::piece(ty, 1).is_none());
+    assert_eq!(rows(&t, ty).await, 0);
+    // Refused at approval (the switch was turned off since): the registry
+    // does not keep the piece.
+    let ops = vec![save_op(piece(ty), 0), place_op(&t.page_id, 2, ty)];
+    let id = t
+        .changesets
+        .propose(&t.agent, "قطعه", ops, None)
+        .await
+        .unwrap();
+    layout_switch(&t, false).await;
+    assert!(approve(&t, &t.human, &id).await.is_err());
+    assert!(karb_core::site::composition::piece(ty, 1).is_none());
+    assert_eq!(rows(&t, ty).await, 0);
+}
+
+#[tokio::test]
+async fn approval_reads_the_library_again() {
+    let _one = LIB.lock().await;
+    let t = setup().await;
+    karb_core::site::library::load(&t.pool).await.unwrap();
+    layout_switch(&t, true).await;
+    let ty = "lib_cs_removed";
+    t.commands
+        .run(
+            &t.human,
+            "composition.save",
+            json!({"piece": piece(ty), "base_version": 0}),
+        )
+        .await
+        .unwrap();
+    let id = t
+        .changesets
+        .propose(&t.agent, "قطعه", vec![place_op(&t.page_id, 1, ty)], None)
+        .await
+        .unwrap();
+    t.commands
+        .run(
+            &t.human,
+            "composition.remove",
+            json!({"type": ty, "version": 1}),
+        )
+        .await
+        .unwrap();
+    assert!(approve(&t, &t.human, &id).await.is_err());
+    assert_eq!(page_data(&t).await.0, 1);
+}

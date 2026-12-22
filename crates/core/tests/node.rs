@@ -18,6 +18,7 @@ fn block(id: &str, type_: &str) -> Block {
         type_: type_.into(),
         variant: None,
         props: json!({}),
+        version: None,
         style: None,
         bind: None,
         on: None,
@@ -39,9 +40,12 @@ fn ids(n: &Node) -> Vec<&str> {
     n.children.iter().map(|c| c.id.as_str()).collect()
 }
 
-/// Every page of every pack under `packs/`, as `(pack, page value)`.
+/// Every page of every pack as sites hold them today, as `(pack, page
+/// value)`: the copies frozen before the packs moved to version 2 (stage
+/// 5d-2), under `crates/server/tests/fixtures/packs-before-stage5/`.
 fn pack_pages() -> Vec<(String, Value)> {
-    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../packs");
+    let root =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../server/tests/fixtures/packs-before-stage5");
     let mut dirs: Vec<_> = std::fs::read_dir(&root)
         .unwrap()
         .map(|e| e.unwrap().path())
@@ -238,6 +242,7 @@ fn node(id: &str, type_: &str, children: Vec<Node>) -> Node {
         type_: type_.into(),
         variant: None,
         props: json!({}),
+        version: None,
         style: None,
         bind: None,
         on: None,

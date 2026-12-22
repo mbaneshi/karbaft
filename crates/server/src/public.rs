@@ -570,7 +570,9 @@ async fn bound_data(
             continue;
         }
         let reads = karb_core::site::reads_of(&n.type_);
-        let Some(bind) = source::binding_of(&n.props, n.bind.as_ref(), reads.as_ref()) else {
+        // A repeat over a public source reads like a block that reads (stage 5c).
+        let own = source::binding_of(&n.props, n.bind.as_ref(), reads.as_ref());
+        let Some(bind) = own.or_else(|| source::repeat_source(&n.type_, n.bind.as_ref())) else {
             if module.is_some() && reads.is_none() {
                 out.insert(n.id.clone(), serde_json::Value::Null);
             }
@@ -648,8 +650,10 @@ fn render_node<'a>(
         render_container(state, page, b, cx, uses, count)?
     } else {
         let html = render_block(state, page, b, cx.form, cx.bookings, cx.bound, cx.site)?;
-        if b.type_ == "divider" {
-            uses.push(StyleUse::Primitive { type_: "divider" });
+        match b.type_.as_str() {
+            "divider" => uses.push(StyleUse::Primitive { type_: "divider" }),
+            "paragraph" => uses.push(StyleUse::Primitive { type_: "paragraph" }),
+            _ => {}
         }
         html
     };
@@ -872,6 +876,9 @@ pub(crate) async fn render_page_in(
     site_draft: Option<&SiteSettings>,
     pl: &PageLang,
 ) -> Response {
+    // Pieces become the nodes of their bodies (UI primitives stage 5c).
+    let mut expanded = karb_core::site::expand::expanded(page);
+    let page = &expanded;
     // Each booking block reads the free times for the visitor's choices.
     let mut bookings = BTreeMap::new();
     for b in page.doc.blocks() {
@@ -884,6 +891,12 @@ pub(crate) async fn render_page_in(
     }
     let lang = (!pl.prefix.is_empty()).then_some(pl.lang);
     let bound = bound_data(state, page, lang).await;
+    // Each repeat over a source gets one child per item it read.
+    karb_core::site::expand::unroll(&mut expanded, &|id, bind| {
+        let key = source::source(&bind.from).map(|(_, d)| d.key)?;
+        bound.get(id)?[key].as_array().cloned()
+    });
+    let page = &expanded;
     let block_site = context! {
         lang => pl.lang.as_str(),
         home => if pl.prefix.is_empty() { "/" } else { pl.prefix.as_str() },

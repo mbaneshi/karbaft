@@ -25,7 +25,7 @@ fn err(at: &str, keyword: &str, code: &'static str) -> KeywordError {
 
 #[test]
 fn every_keyword_is_listed_once_and_starts_with_x() {
-    assert_eq!(VOCABULARY.len(), 22);
+    assert_eq!(VOCABULARY.len(), 23);
     let mut names: Vec<&str> = VOCABULARY.iter().map(|k| k.name).collect();
     assert!(names.iter().all(|n| n.starts_with("x-")), "{names:?}");
     names.sort_unstable();
@@ -525,4 +525,23 @@ fn the_catalogue_says_what_a_form_runs() {
     assert!(doc["x-actions"].is_array(), "{doc}");
     let errors = check_schema(&schema);
     assert!(errors.is_empty(), "{errors:?}");
+}
+
+#[test]
+fn a_slot_declares_name_label_accepts_and_max() {
+    use karb_core::definition::SlotDecl;
+    let v = json!({"name": "media", "label": "تصویر", "accepts": ["image"], "max": 1});
+    let s: SlotDecl = serde_json::from_value(v.clone()).unwrap();
+    assert_eq!(
+        s,
+        SlotDecl {
+            name: "media".into(),
+            label: "تصویر".into(),
+            accepts: vec!["image".into()],
+            max: 1
+        }
+    );
+    assert_eq!(serde_json::to_value(&s).unwrap(), v);
+    let extra = json!({"name": "media", "label": "تصویر", "accepts": ["image"], "max": 1, "x": 1});
+    assert!(serde_json::from_value::<SlotDecl>(extra).is_err());
 }

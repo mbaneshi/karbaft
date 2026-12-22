@@ -266,7 +266,9 @@ async fn turn_includes_brain_and_tools() {
                 "page__set_block",
                 "page__add_block",
                 "page__update",
-                "page__create"
+                "page__create",
+                // A piece the card shows (stage 5c-2).
+                "composition__save"
             ]
             .contains(n),
             "{n} is offered but the preview cannot show it"
@@ -1558,5 +1560,295 @@ async fn the_assistant_is_refused_containers_while_the_switch_is_off() {
         tools[0].content.contains("layout.off"),
         "{}",
         tools[0].content
+    );
+}
+
+// Pieces (UI primitives stage 5c-2, #670).
+
+/// The piece tests replace the process-wide library from their own
+/// database, so they run one at a time; each uses its own type name.
+static LIB: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
+async fn builder_on(t: &T) {
+    karb_core::site::library::load(&t.pool).await.unwrap();
+    t.deps
+        .commands
+        .run(
+            &t.human,
+            "settings.update",
+            json!({"group": "layout", "version": 0, "value": {"enabled": true}}),
+        )
+        .await
+        .unwrap();
+}
+
+fn a_piece(type_: &str) -> Value {
+    json!({
+        "type": type_, "version": 1, "label": "کادر تیتر", "region": "page",
+        "description": "A panel with one heading.",
+        "schema": {"type": "object", "additionalProperties": false, "required": ["title"],
+            "properties": {"title": {"type": "string", "maxLength": 160, "x-label": "عنوان"}}},
+        "variants": [{"id": "plain", "label": "ساده", "body":
+            {"id": "box", "type": "box", "props": {}, "children": [
+                {"id": "title", "type": "heading", "props": {"text": "{{props.title}}", "level": 3}}]}}],
+        "fixtures": [{"title": "نمونه"}]
+    })
+}
+
+fn save_args(piece: Value) -> String {
+    json!({"piece": piece, "base_version": 0}).to_string()
+}
+
+fn place_args(page_id: &str, type_: &str) -> String {
+    json!({"page_id": page_id, "ops": [
+        {"op": "add", "parent": "section-1", "after": "t2",
+         "node": {"id": "pc1", "type": type_, "version": 1, "props": {"title": "قیمت"}}}
+    ]})
+    .to_string()
+}
+
+#[tokio::test]
+async fn the_assistant_proposes_a_piece_through_a_changeset() {
+    let _one = LIB.lock().await;
+    let t = setup(vec![]).await;
+    let page_id = about(&t).await;
+    builder_on(&t).await;
+    let ty = "lib_ai_panel";
+    t.fake.script.lock().unwrap().extend([
+        call("composition__save", &save_args(a_piece(ty))),
+        call("page__change", &place_args(&page_id, ty)),
+        text("یک قطعه ساختم و در صفحه گذاشتم."),
+    ]);
+    let out = run_turn(&t.deps, &t.agent, None, "یک کادر تیتر بساز و بگذار")
+        .await
+        .unwrap();
+    let view = t
+        .deps
+        .changesets
+        .get(&out.changeset_id.expect("a changeset"))
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(view.ops.len(), 2);
+    assert_eq!(view.pieces.len(), 1);
+    assert_eq!(view.pieces[0].type_, ty);
+    let ids: Vec<&str> = view.changes[0]
+        .after
+        .doc
+        .blocks()
+        .map(|b| b.id.as_str())
+        .collect();
+    assert_eq!(ids, ["intro", "t1", "t2", "pc1"]);
+    let rows: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM site_composition")
+        .fetch_one(&t.pool)
+        .await
+        .unwrap();
+    assert_eq!(rows, 0, "nothing is written before approval");
+    assert!(karb_core::site::composition::piece(ty, 1).is_none());
+    let system = &t.fake.seen.lock().unwrap()[0].messages[0].content.clone();
+    assert!(system.contains("x-compositions"), "{system}");
+}
+
+#[tokio::test]
+async fn the_assistant_is_refused_what_a_person_is_refused() {
+    let _one = LIB.lock().await;
+    let t = setup(vec![]).await;
+    builder_on(&t).await;
+    let ty = "lib_ai_refused";
+    let mut raw = a_piece(ty);
+    raw["variants"][0]["body"]["style"] = json!({"pad": "13px"});
+    let mut cycle = a_piece(ty);
+    cycle["variants"][0]["body"]["children"][0] =
+        json!({"id": "me", "type": ty, "version": 1, "props": {"title": "x"}});
+    for (piece, code) in [(raw, "style"), (cycle, "composition.cycle")] {
+        // What a person gets from the command.
+        let person = t
+            .deps
+            .commands
+            .run(
+                &t.human,
+                "composition.save",
+                json!({"piece": piece, "base_version": 0}),
+            )
+            .await
+            .unwrap_err();
+        assert!(format!("{person:?}").contains(code), "{person:?}");
+        t.fake
+            .script
+            .lock()
+            .unwrap()
+            .extend([call("composition__save", &save_args(piece)), text("نشد.")]);
+        let out = run_turn(&t.deps, &t.agent, None, "یک قطعه بساز")
+            .await
+            .unwrap();
+        assert_eq!(out.changeset_id, None);
+        let tools = tool_messages(&t, &out.conversation_id).await;
+        assert!(tools[0].content.contains(code), "{}", tools[0].content);
+    }
+    // With the page builder off: layout.off.
+    t.deps
+        .commands
+        .run(
+            &t.human,
+            "settings.update",
+            json!({"group": "layout", "version": 1, "value": {"enabled": false}}),
+        )
+        .await
+        .unwrap();
+    t.fake.script.lock().unwrap().extend([
+        call("composition__save", &save_args(a_piece(ty))),
+        text("صفحه‌ساز خاموش است."),
+    ]);
+    let out = run_turn(&t.deps, &t.agent, None, "یک قطعه بساز")
+        .await
+        .unwrap();
+    let tools = tool_messages(&t, &out.conversation_id).await;
+    assert!(
+        tools[0].content.contains("layout.off"),
+        "{}",
+        tools[0].content
+    );
+}
+
+#[tokio::test]
+async fn the_assistant_sees_the_pieces() {
+    let _one = LIB.lock().await;
+    let t = setup(vec![]).await;
+    builder_on(&t).await;
+    let ty = "lib_ai_seen";
+    for base in [0, 1] {
+        let mut p = a_piece(ty);
+        p["label"] = json!(format!("نسخه {}", base + 1));
+        t.deps
+            .commands
+            .run(
+                &t.human,
+                "composition.save",
+                json!({"piece": p, "base_version": base}),
+            )
+            .await
+            .unwrap();
+    }
+    t.fake.script.lock().unwrap().push_back(text("سلام!"));
+    run_turn(&t.deps, &t.agent, None, "سلام").await.unwrap();
+    let seen = t.fake.seen.lock().unwrap().clone();
+    let tool = seen[0]
+        .tools
+        .iter()
+        .find(|t| t.name == "page__change")
+        .unwrap();
+    let pieces = tool.parameters["properties"]["ops"]["x-compositions"]
+        .as_array()
+        .expect("x-compositions");
+    let mine: Vec<&Value> = pieces.iter().filter(|p| p["type"] == ty).collect();
+    assert_eq!(mine.len(), 1, "{pieces:?}");
+    assert_eq!(mine[0]["version"], 2);
+    assert_eq!(mine[0]["label"], "نسخه 2");
+    assert_eq!(mine[0]["variants"], json!(["plain"]));
+    assert!(mine[0]["schema"]["properties"]["title"].is_object());
+    assert!(seen[0].tools.iter().any(|t| t.name == "composition__save"));
+}
+
+// Twins (UI primitives stage 5d, #670).
+
+#[tokio::test]
+async fn the_assistant_sees_the_twins() {
+    let t = setup(vec![]).await;
+    t.fake.script.lock().unwrap().push_back(text("سلام!"));
+    run_turn(&t.deps, &t.agent, None, "سلام").await.unwrap();
+    let seen = t.fake.seen.lock().unwrap().clone();
+    let tool = seen[0]
+        .tools
+        .iter()
+        .find(|t| t.name == "page__change")
+        .unwrap();
+    let pieces = tool.parameters["properties"]["ops"]["x-compositions"]
+        .as_array()
+        .expect("x-compositions");
+    let twins: Vec<&Value> = pieces.iter().filter(|p| p["twin"] == true).collect();
+    let types: Vec<&str> = twins.iter().map(|p| p["type"].as_str().unwrap()).collect();
+    assert_eq!(
+        types,
+        [
+            "actions",
+            "before_after",
+            "cards",
+            "hero",
+            "image_text",
+            "services",
+            "team",
+            "testimonials"
+        ]
+    );
+    for p in &twins {
+        assert_eq!(p["version"], 2, "{p}");
+        assert!(p.get("schema").is_none(), "{p}");
+        assert!(
+            p["variants"].as_array().is_some_and(|v| !v.is_empty()),
+            "{p}"
+        );
+    }
+    let hero = twins.iter().find(|p| p["type"] == "hero").unwrap();
+    assert_eq!(hero["variants"], json!(["centered", "split", "plain"]));
+    let system = &seen[0].messages[0].content;
+    assert!(system.contains("twin: true"), "{system}");
+}
+
+#[tokio::test]
+async fn the_assistant_converts_a_hero_through_a_changeset() {
+    let t = setup(vec![]).await;
+    let page_id = about(&t).await;
+    let pin = json!({"page_id": page_id, "ops": [{"op": "pin", "id": "intro", "version": 2}]})
+        .to_string();
+    // The switch off: converting is refused like adding a container.
+    t.fake
+        .script
+        .lock()
+        .unwrap()
+        .extend([call("page__change", &pin), text("صفحه‌ساز خاموش است.")]);
+    let out = run_turn(&t.deps, &t.agent, None, "بنر را به نسخهٔ چیدمانی ببر")
+        .await
+        .unwrap();
+    assert_eq!(out.changeset_id, None);
+    let tools = tool_messages(&t, &out.conversation_id).await;
+    assert!(
+        tools[0].content.contains("layout.off"),
+        "{}",
+        tools[0].content
+    );
+    // The switch on: one changeset whose page shows the twin, nothing written.
+    t.deps
+        .commands
+        .run(
+            &t.human,
+            "settings.update",
+            json!({"group": "layout", "version": 0, "value": {"enabled": true}}),
+        )
+        .await
+        .unwrap();
+    t.fake.script.lock().unwrap().extend([
+        call("page__change", &pin),
+        text("بنر را تبدیل کردم؛ پس از تأیید شما دیده می‌شود."),
+    ]);
+    let out = run_turn(&t.deps, &t.agent, None, "بنر را به نسخهٔ چیدمانی ببر")
+        .await
+        .unwrap();
+    let view = t
+        .deps
+        .changesets
+        .get(&out.changeset_id.expect("a changeset"))
+        .await
+        .unwrap()
+        .unwrap();
+    let hero = view.changes[0].after.doc.block("intro").unwrap();
+    assert_eq!((hero.type_.as_str(), hero.version), ("hero", Some(2)));
+    let stored: String = sqlx::query_scalar("SELECT data FROM site_page WHERE id = ?")
+        .bind(&page_id)
+        .fetch_one(&t.pool)
+        .await
+        .unwrap();
+    assert!(
+        !stored.contains("\"version\""),
+        "nothing is written before approval"
     );
 }

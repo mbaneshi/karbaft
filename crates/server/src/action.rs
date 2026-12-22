@@ -52,7 +52,8 @@ pub(crate) enum Outcome {
 /// depth: `None` (closed) when no block acts there, its own action is not
 /// valid, or its record is not an intake record.
 pub(crate) fn of_block(page: &Page, block_id: &str) -> Option<VisitorAction> {
-    let tree = page.doc.to_node();
+    // A form inside a piece posts to its expanded id (UI primitives stage 5c).
+    let tree = karb_core::site::expand::expanded(page).doc.to_node();
     let (_, node) = tree.find(block_id)?;
     let acts = acts_of(&node.type_)?;
     let (target, input) = action_of(&node.props, node.on.as_ref(), Some(&acts))?;

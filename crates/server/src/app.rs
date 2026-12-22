@@ -645,6 +645,8 @@ async fn build_parts(
         bus.clone(),
     )
     .await?;
+    // The site's pieces (UI primitives stage 5c), once their table exists.
+    karb_core::site::library::load(&pool).await?;
     let registry = Arc::new(registry);
     let settings = Arc::new(SettingsStore::new(
         pool.clone(),
