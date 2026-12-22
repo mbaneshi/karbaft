@@ -179,6 +179,9 @@
 								<a href="{base}/e/crm_opportunity/{encodeURIComponent(d.id)}">{d.business || d.title}</a>
 								{#if d.business && d.title}<span class="sub">{d.title}</span>{/if}
 								{#if d.category}<span class="sub">{d.category}</span>{/if}
+								<!-- On a phone the stage column is off screen; it is said here instead. -->
+								<span class="sub phone-stage" data-testid="phone-stage">{stageLabel(stageLabels, d.stage, CRM.legacyMark)}</span>
+								{#if d.unverified}<span class="phone-stage"><Badge tone="warning">{SALES.unverified}</Badge></span>{/if}
 							</th>
 							<td>{d.city || SALES.none}</td>
 							<td>
@@ -333,6 +336,15 @@
 		font-weight: 600;
 		min-inline-size: 11rem;
 		white-space: normal;
+	}
+	.phone-stage {
+		display: none;
+	}
+	@media (max-width: 40rem) {
+		.phone-stage {
+			display: block;
+			font-weight: 600;
+		}
 	}
 	td.wrap {
 		white-space: normal;
