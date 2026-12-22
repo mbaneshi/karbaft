@@ -55,7 +55,7 @@
 			const found = await loadSettings();
 			row = found ? { id: found.id, version: found.version } : null;
 			stored = ownChoices(found?.data ?? {});
-			value = shownSettings(stored);
+			value = shownSettings(stored, s);
 			// The row key is fixed; it is not a choice. The form shows only once `value` is whole.
 			schema = { ...s, properties: { ...s.properties, key: { ...s.properties?.key, 'x-hidden': true } } };
 		} catch (e) {
