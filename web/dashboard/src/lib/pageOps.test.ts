@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { Problem } from '$lib/api';
-import { KINDS, asFormProblem, diffDoc, pageBlocks, pageChange, withSectionIds, type Doc } from './pageOps';
+import { reactive } from '$lib/testing/reactive.svelte';
+import { KINDS, PageJournal, asFormProblem, diffDoc, journalled, pageBlocks, pageChange, unwrapDoc, withSectionIds, wrapDoc, type Doc, type PageOp } from './pageOps';
 
 // The case file the kernel's apply is tested against
 // (crates/core/tests/page_change.rs): one contract, two sides.
@@ -21,7 +22,7 @@ describe('pageOps', () => {
 	});
 
 	it('emits exactly the operations of every shared case', () => {
-		// A case "from" the editor holds an operation the editor sends itself (unwrap).
+		// A case "from" the editor holds an operation the editor sends itself (wrap, unwrap).
 		for (const c of fixture.cases.filter((c) => c.from !== 'editor')) {
 			expect(diffDoc(withSectionIds(c.before), withSectionIds(c.after)), c.name).toEqual(c.ops);
 		}
@@ -69,6 +70,61 @@ describe('pageOps', () => {
 			page: { title: 'ب' }
 		});
 		expect(pageChange(saved, saved)).toEqual({ ops: [] });
+	});
+
+	it('wrapDoc and unwrapDoc give the after of the editor cases', () => {
+		const editor = fixture.cases.filter((c) => c.from === 'editor');
+		expect(editor.map((c) => c.name)).toEqual(expect.arrayContaining(['wrap two blocks in a stack', 'unwrap a stack']));
+		for (const c of editor) {
+			const doc = (c.ops as PageOp[]).reduce(
+				(d, op) => (op.op === 'wrap' ? wrapDoc(d, op.ids, op.node) : op.op === 'unwrap' ? unwrapDoc(d, op.id) : d),
+				withSectionIds(c.before)
+			);
+			expect(diffDoc(doc, withSectionIds(c.after)), c.name).toEqual([]);
+		}
+	});
+
+	it('pageBlocks reaches nested blocks', () => {
+		const c = fixture.cases.find((c) => c.name === 'nest a grid in a stack')!;
+		expect([...pageBlocks(c.after).keys()]).toEqual(['s1', 'h1', 'g2', 'x1']);
+	});
+
+	it('pageChange sends the journal first, then the diff of the rest', () => {
+		const doc: Doc = {
+			sections: [
+				{
+					blocks: [
+						{ id: 't1', type: 'text', props: { markdown: 'a' } },
+						{ id: 't2', type: 'text', props: { markdown: 'b' } }
+					]
+				}
+			]
+		};
+		const saved = { slug: 'a', title: 'الف', published: true, doc: withSectionIds(doc) };
+		const wrap: PageOp = { op: 'wrap', ids: ['t1', 't2'], node: { id: 's1', type: 'stack', props: {} } };
+		expect(journalled(saved, wrap)).toBe(true);
+		const wrapped = wrapDoc(saved.doc, wrap.ids, wrap.node);
+		wrapped.sections[0].blocks[0].children![0].props = { markdown: 'تازه' };
+		expect(pageChange(saved, { ...saved, doc: wrapped }, [wrap])).toEqual({
+			ops: [wrap, { op: 'set', id: 't1', props: { markdown: 'تازه' } }]
+		});
+	});
+
+	it('the journal records a wrap on a saved page held in $state', () => {
+		// The page editor's saved page is reactive state: a proxy that structuredClone refuses.
+		const saved = reactive(withSectionIds({ sections: [{ blocks: [{ id: 't1', type: 'text', props: { markdown: 'a' } }] }] }));
+		const journal = new PageJournal();
+		journal.reset(saved);
+		const wrap: PageOp = { op: 'wrap', ids: ['t1'], node: { id: 's1', type: 'stack', props: {} } };
+		journal.record(wrap);
+		expect(journal.ops).toEqual([wrap]);
+		expect(wrapDoc(saved, ['t1'], wrap.node).sections[0].blocks[0].id).toBe('s1');
+	});
+
+	it('a wrap of unsaved blocks is not journalled', () => {
+		const saved = { doc: { sections: [{ blocks: [{ id: 't1', type: 'text', props: { markdown: 'a' } }] }] } };
+		expect(journalled(saved, { op: 'wrap', ids: ['t1', 'new-1'], node: { id: 's1', type: 'stack', props: {} } })).toBe(false);
+		expect(journalled(saved, { op: 'unwrap', id: 's9' })).toBe(false);
 	});
 
 	it('asFormProblem puts page pointers under /data and keeps /ops ones', () => {

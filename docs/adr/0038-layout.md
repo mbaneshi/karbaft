@@ -20,3 +20,20 @@
 - A backdrop's contrast is held by the scrim against the inverse surface's text colour, not proven on the photo. No check of heading order exists (B20). No full-bleed width (B7) and `gap` does not change by screen (B4).
 - A binary from before this part skips the container types at render (their content is not shown), refuses to save such a page through the editor (`block.unknown`) and drops `children` on any other write: run `karb pages flatten` before going back.
 - Back-out: `karb pages flatten --dry-run`, then without `--dry-run`, on each site whose pages hold containers; then revert.
+
+## The switch and the editor (part 5b-2)
+
+Built in part 5b-2 (decisions B13 to B17 of the plan).
+
+**Decision.**
+
+1. **A per-site switch, the settings group `layout`** (`LayoutSettings { enabled }`, off by default, «صفحه‌ساز (نسخهٔ آزمایشی)»). A new group, not a field of `site`, so a binary from before ignores it (L3). It is a product gate, not a security rule: it decides what the editor and `page.change` offer, never what renders, and turning it off hides nothing.
+2. **What it gates (B13): new containers only.** With it off, an `add` whose node or descendants hold a container is refused with `layout.off` at that node's `type`, and every `wrap` at the operation. Leaves (`heading`, `button`, `divider`) are always offered; moving into a stored container, `unwrap`, `remove` and every edit of a stored container are always allowed. `page.add_block` (an alias older than containers) refuses a container.
+3. **`wrap` joins the operations** (ten kinds): `{ids, node}` puts contiguous sibling blocks, in order, into `node`, a new empty container, at the place of the first (`wrap.siblings`, `wrap.container`, `node.parent`).
+4. **Three readers of the switch (B14).** `change::apply_with(.., ApplyRules { layout })` is called by `page.change`, the changeset's simulation and its approval, each reading `settings::layout_on_in` on the connection it holds; `apply` keeps its signature and means "off". So an approval made after the switch was turned off is refused, as a fresh proposal would be.
+5. **The assistant** is told in one fixed sentence (B15); with the switch off its proposal is refused with `layout.off` inside the changeset's simulation, and the loop returns that to the model. It cannot flip the switch (`changeset::SETTINGS_GROUPS` stays `["theme"]`).
+6. **The editor (B16, B17).** The page editor's form lists each section's blocks as an outline: a container's card lists its own blocks, with its own picker and «برداشتن کادر»; a card moves into the container above it or out of its own. With the switch on, side-by-side cards can be selected and put into a stack, grid or box. Wraps and unwraps of saved blocks are kept in a journal and sent first; everything else is the diff, now at any depth. With the switch off and no container on the page the editor draws what it drew before.
+
+**Consequences.**
+- With the switch off no visitor and no owner sees a change; a stored container still shows and can be edited, emptied, unwrapped or removed.
+- Back-out of part 5b-2: turn the switch off on every site, then revert; stored containers stay and render (part 5b-1 reads them). The `layout` settings row is ignored by an older binary.

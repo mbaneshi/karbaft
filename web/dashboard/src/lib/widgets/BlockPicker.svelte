@@ -13,11 +13,14 @@
 	let {
 		groups,
 		where,
+		label = UI.addBlockHere,
 		onpick
 	}: {
 		groups: { label: string; defs: BlockDef[] }[];
 		/** Names the place, for screen readers: «بخش ۲». */
 		where: string;
+		/** The button's text: «افزودن بلوک در این بخش» unless a container says otherwise. */
+		label?: string;
 		onpick: (type: string) => void;
 	} = $props();
 
@@ -29,7 +32,7 @@
 </script>
 
 <div class="add">
-	<Button icon="plus" aria-label="{UI.addBlockHere} ({where})" onclick={() => (open = true)}>{UI.addBlockHere}</Button>
+	<Button icon="plus" aria-label="{label} ({where})" onclick={() => (open = true)}>{label}</Button>
 </div>
 
 <Dialog bind:open title={UI.addBlock} description={UI.pickBlockHint}>

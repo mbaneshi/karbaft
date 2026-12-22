@@ -3,6 +3,7 @@
 
 pub mod commands;
 pub mod languages;
+pub mod layout;
 pub mod site;
 
 use crate::command::FieldErrors;
@@ -131,6 +132,19 @@ pub async fn base_lang_in(conn: &mut SqliteConnection) -> anyhow::Result<Lang> {
         .and_then(|v| serde_json::from_str::<Value>(&v).ok())
         .and_then(|v| serde_json::from_value(v.get("base")?.clone()).ok())
         .unwrap_or_default())
+}
+
+/// Whether the page builder is on (the `layout` group, UI primitives stage
+/// 5b-2): false without a row or when it cannot be read.
+pub async fn layout_on_in(conn: &mut SqliteConnection) -> anyhow::Result<bool> {
+    let row: Option<String> =
+        sqlx::query_scalar(r#"SELECT value FROM settings WHERE "group" = 'layout'"#)
+            .fetch_optional(&mut *conn)
+            .await?;
+    Ok(row
+        .and_then(|v| serde_json::from_str::<Value>(&v).ok())
+        .and_then(|v| v.get("enabled")?.as_bool())
+        .unwrap_or(false))
 }
 
 /// Whether the site has a second language switched on: phone fields then

@@ -6,6 +6,7 @@ use karb_core::events::{Bus, Event};
 use karb_core::policy::RolePolicy;
 use karb_core::settings::commands::UpdateSettings;
 use karb_core::settings::languages::Languages;
+use karb_core::settings::layout::LayoutSettings;
 use karb_core::settings::site::SiteSettings;
 use karb_core::settings::{Registry, SettingsError, SettingsStore};
 use serde_json::{Value, json};
@@ -36,6 +37,7 @@ async fn ctx() -> Ctx {
     let mut registry = Registry::new();
     registry.register::<SiteSettings>();
     registry.register::<Languages>();
+    registry.register::<LayoutSettings>();
     let bus = Bus::new();
     let rx = bus.subscribe();
     let store = SettingsStore::new(pool.clone(), Arc::new(registry), bus);
@@ -301,4 +303,26 @@ fn a_group_with_nothing_to_edit_is_not_listed() {
         .map(|g| g["group"].as_str().unwrap().to_owned())
         .collect();
     assert_eq!(listed, ["site"]);
+}
+
+#[tokio::test]
+async fn the_layout_switch_is_off_by_default_and_saves() {
+    // The page builder's switch (UI primitives stage 5b-2): no row is off.
+    let c = ctx().await;
+    let mut conn = c.pool.acquire().await.unwrap();
+    assert!(!karb_core::settings::layout_on_in(&mut conn).await.unwrap());
+    drop(conn);
+    assert_eq!(
+        c.put("layout", json!({"enabled": true}), 0).await.unwrap(),
+        1
+    );
+    let mut conn = c.pool.acquire().await.unwrap();
+    assert!(karb_core::settings::layout_on_in(&mut conn).await.unwrap());
+    drop(conn);
+    match c.put("layout", json!({"enabled": true, "x": 1}), 1).await {
+        Err(CommandError::Invalid(_)) => {}
+        other => panic!("expected Invalid, got {other:?}"),
+    }
+    let typed: LayoutSettings = c.store.get_typed().await.unwrap();
+    assert!(typed.enabled);
 }

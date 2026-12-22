@@ -22,6 +22,9 @@
       "header_variant": "bar",
       "menu": []
     },
+    "layout": {
+      "enabled": false
+    },
     "notify": {
       "bale_chat_id": null
     },
@@ -1281,6 +1284,29 @@
             "footer_enamad_id",
             "footer_enamad_code",
             "footer_credit_hidden"
+          ]
+        }
+      },
+      {
+        "group": "layout",
+        "label": "صفحه‌ساز",
+        "schema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "additionalProperties": false,
+          "properties": {
+            "enabled": {
+              "default": false,
+              "description": "Offer containers in the page editor and to the assistant.",
+              "type": "boolean",
+              "x-hint": "چیدن آزاد صفحه با پشته، شبکه و کادر. خاموش کردن آن چیزی از صفحه‌ها پاک نمی‌کند.",
+              "x-label": "صفحه‌ساز (نسخهٔ آزمایشی)",
+              "x-widget": "boolean"
+            }
+          },
+          "title": "LayoutSettings",
+          "type": "object",
+          "x-order": [
+            "enabled"
           ]
         }
       },
