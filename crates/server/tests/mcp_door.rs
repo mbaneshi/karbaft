@@ -511,3 +511,39 @@ async fn the_keys_screen_learns_which_record_types_a_key_can_reach() {
     let (status, _) = send(&t.app, req).await;
     assert_eq!(status, StatusCode::UNAUTHORIZED);
 }
+
+#[tokio::test]
+async fn a_key_opens_the_door_and_nothing_else() {
+    let t = setup().await;
+    let (_, key) = new_key(&t).await;
+    // The chat route takes a chat link token, and the rest take a session.
+    for (method, uri, body) in [
+        (
+            "POST",
+            "/v1/bot/chat",
+            Some(json!({"text": "سلام", "turn_ref": "r1"})),
+        ),
+        ("GET", "/v1/commands", None),
+        ("POST", "/v1/commands/mcp.key.list", Some(json!({}))),
+        (
+            "POST",
+            "/v1/commands/mcp.key.create",
+            Some(json!({"label": "x"})),
+        ),
+        ("GET", "/v1/inbox", None),
+        ("GET", "/v1/auth/me", None),
+    ] {
+        let req = Request::builder()
+            .method(method)
+            .uri(uri)
+            .header(header::AUTHORIZATION, format!("Bearer {key}"))
+            .header(header::CONTENT_TYPE, "application/json");
+        let req = match body {
+            Some(b) => req.body(Body::from(b.to_string())),
+            None => req.body(Body::empty()),
+        }
+        .unwrap();
+        let (status, _) = send(&t.app, req).await;
+        assert_eq!(status, StatusCode::UNAUTHORIZED, "{method} {uri}");
+    }
+}

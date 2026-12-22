@@ -174,7 +174,7 @@ jobs:
       - name: test (mcp feature)
         if: matrix.set == 'mcp'
         run: |
-          cargo test -p karb-server --locked --features mcp --test mcp_door --test kernel_invariants --test h0_safety --test reserved_module_prefixes
+          cargo test -p karb-server --locked --features mcp --test mcp_door --test bot_api --test kernel_invariants --test h0_safety --test reserved_module_prefixes
           cargo test -p karb-modules --locked --features mcp
           cargo test -p karb-module-mcp --locked
 
