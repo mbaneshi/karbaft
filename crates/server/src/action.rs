@@ -152,7 +152,12 @@ pub(crate) async fn run(
     };
     let input = json!({ "data": Value::Object(data) });
     let command = format!("{}.intake", a.target);
-    match state.commands.run(&ctx, &command, input).await {
+    match state
+        .commands
+        .run(&ctx, &command, input)
+        .await
+        .map_err(unwrapped)
+    {
         Ok(_) => Outcome::Created,
         Err(CommandError::Invalid(e)) => {
             let shown = |path: &str| {
@@ -174,6 +179,20 @@ pub(crate) async fn run(
             | CommandError::ModuleUnknown,
         ) => Outcome::Answer(closed(state).await),
         Err(e) => Outcome::Answer(server_error(state, "form intake", &e)),
+    }
+}
+
+/// A record's create hook can only fail with `anyhow`, so one that refuses a
+/// field wraps `CommandError::Invalid`: that, and only that, is taken back
+/// out here and shown under the fields. Every other error stays as it is.
+fn unwrapped(e: CommandError) -> CommandError {
+    match e {
+        CommandError::Other(e) => match e.downcast::<CommandError>() {
+            Ok(CommandError::Invalid(fields)) => CommandError::Invalid(fields),
+            Ok(other) => CommandError::Other(other.into()),
+            Err(e) => CommandError::Other(e),
+        },
+        e => e,
     }
 }
 
