@@ -51,7 +51,29 @@ fn owner() -> Ctx {
 }
 
 async fn fresh_site(dir: &Path) -> (Router, AppState, Vec<String>, tempfile::TempDir) {
-    let data = tempfile::tempdir().unwrap();
+    site_on(tempfile::tempdir().unwrap(), dir).await
+}
+
+/// The storefront package's footer as a site would build it, its data naming
+/// the notice in both of the lists a theme's data may carry.
+fn storefront_footer(data: &Path) {
+    let footer = include_str!("../../../themes/storefront/blocks/footer.html");
+    let stub = include_str!("../../../themes/storefront/site/data.html");
+    let link = r#"[{"href": "/privacy", "en": "Privacy"}, {"href": "/terms", "en": "Terms"}]"#;
+    let mine = stub
+        .replace(r#""footer_nav": []"#, &format!(r#""footer_nav": {link}"#))
+        .replace(r#""legal_links": []"#, &format!(r#""legal_links": {link}"#));
+    assert_ne!(mine, stub);
+    let blocks = data.join("themes/active/blocks");
+    std::fs::create_dir_all(&blocks).unwrap();
+    let built = footer.replace("{#@site-data#}", &mine);
+    std::fs::write(blocks.join("footer.html"), built).unwrap();
+}
+
+async fn site_on(
+    data: tempfile::TempDir,
+    dir: &Path,
+) -> (Router, AppState, Vec<String>, tempfile::TempDir) {
     let mut modules: Vec<Box<dyn Module>> = vec![Box::new(SiteModule)];
     modules.extend(karb_modules::all());
     let config = Config::minimal(data.path());
@@ -103,11 +125,29 @@ async fn no_fresh_site_links_to_an_unpublished_privacy_notice() {
     assert!(consent_lines > 0, "no page showed a consent line");
 }
 
-/// Once the owner publishes it, the footer and the consent line both link it.
+/// A theme prints links of its own (the owner's, and its data's): none of
+/// them may lead to the notice either, and the others stay.
 #[tokio::test]
-async fn a_published_notice_is_linked_from_footer_and_consent_line() {
+async fn a_theme_package_cannot_link_an_unpublished_notice() {
     let dir = packs().into_iter().find(|d| d.ends_with("dental")).unwrap();
-    let (app, state, uris, _data) = fresh_site(&dir).await;
+    let data = tempfile::tempdir().unwrap();
+    storefront_footer(data.path());
+    let (app, state, _uris, _data) = site_on(data, &dir).await;
+    let body = get(&app, "/").await;
+    let footer = &body[body.rfind("<footer").unwrap()..];
+    assert!(footer.contains("tf-footer"), "not the package's footer");
+    assert!(!footer.contains("/privacy\""), "{footer}");
+    // In the columns and the bottom line.
+    assert_eq!(footer.matches("href=\"/terms\"").count(), 2, "{footer}");
+
+    publish_privacy(&state).await;
+    let body = get(&app, "/").await;
+    let footer = &body[body.rfind("<footer").unwrap()..];
+    // The explore column, the owner's own link and the bottom line.
+    assert_eq!(footer.matches(LINK).count(), 3, "{footer}");
+}
+
+async fn publish_privacy(state: &AppState) {
     let (id, version, data): (String, i64, String) = sqlx::query_as(
         "SELECT id, version, data FROM site_page WHERE json_extract(data, '$.slug') = 'privacy'",
     )
@@ -125,6 +165,14 @@ async fn a_published_notice_is_linked_from_footer_and_consent_line() {
         )
         .await
         .unwrap();
+}
+
+/// Once the owner publishes it, the footer and the consent line both link it.
+#[tokio::test]
+async fn a_published_notice_is_linked_from_footer_and_consent_line() {
+    let dir = packs().into_iter().find(|d| d.ends_with("dental")).unwrap();
+    let (app, state, uris, _data) = fresh_site(&dir).await;
+    publish_privacy(&state).await;
     let mut with_consent = 0;
     for uri in uris {
         let body = get(&app, &uri).await;
