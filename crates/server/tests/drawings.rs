@@ -3,6 +3,9 @@
 //!
 //! A moving drawing has a `-still` sibling, its end frame. The stills of the treatments, the visit
 //! steps and the route have no moving sibling: they are plain pictures.
+//!
+//! The trade drawings paint their own ground in their trade's colours. They are the short way until
+//! the drawing block of #888, where a drawing takes the site's own colours.
 
 use std::{fs, path::Path};
 
@@ -43,6 +46,15 @@ const ROOM_LINES: [&str; 2] = ["#0e4f5c", "#c9573d"];
 /// sparkles and the lamp light.
 const ROOM_DECORATION: [&str; 7] = [
     "#fff", "#ddf0ed", "#f6e3c9", "#fbf7f2", "#1c8c8a", "#c98a12", "#f2b84b",
+];
+
+/// The trade drawings and the only colours each may use: the ground it paints first, then the two
+/// colours on it, each at least 3:1 against that ground. The file names them once, in a comment.
+const TRADES: [(&str, [&str; 3]); 4] = [
+    ("plot-survey", ["#13211c", "#b6e63e", "#f2a93b"]),
+    ("case-file", ["#f4eedd", "#22201c", "#7a1f2b"]),
+    ("salon-tools", ["#4a1f4f", "#ffb49a", "#e8678a"]),
+    ("phone-layers", ["#1f3fd6", "#c6f432", "#fff"]),
 ];
 
 /// Every shipped drawing as (file name, source).
@@ -218,6 +230,42 @@ fn every_still_is_the_end_frame_of_its_moving_drawing() {
     }
 }
 
+/// A trade drawing holds to its own three colours and never leans on the page's ground.
+fn check_trade(name: &str, svg: &str, colours: &[&str; 3]) {
+    let comment = format!("<!-- colours: {} -->", colours.join(" "));
+    assert!(
+        svg.contains(&comment) && svg.matches("<!--").count() == 1,
+        "{name}: name the colours once, as {comment}"
+    );
+    let [ground, lines @ ..] = colours;
+    let first = svg
+        .split("fill=\"")
+        .nth(1)
+        .and_then(|after| after.split('"').next());
+    assert_eq!(first, Some(*ground), "{name}: paint the ground first");
+    for attribute in ["fill=\"", "stroke=\""] {
+        for after in svg.split(attribute).skip(1) {
+            let colour = after.split('"').next().unwrap_or_default();
+            assert!(
+                colour == "none" || colours.contains(&colour),
+                "{name}: {colour} is not one of its colours"
+            );
+        }
+    }
+    // `#fff` is the only short form in use; `Rgb::parse` takes six digits.
+    let parse = |hex: &str| {
+        let long = if hex == "#fff" { "#ffffff" } else { hex };
+        Rgb::parse(long).expect("a hex colour")
+    };
+    for line in lines {
+        let ratio = contrast(parse(line), parse(ground));
+        assert!(
+            ratio >= 3.0,
+            "{name}: {line} on {ground} is {ratio:.2}, under 3:1"
+        );
+    }
+}
+
 /// The grounds are the page, card and picture surfaces of every built-in brand, light and dark.
 /// A custom brand pair and a coloured band are not covered.
 #[test]
@@ -248,6 +296,11 @@ fn every_line_colour_stands_out_on_every_ground() {
         // Colours are read from attributes only, so none may hide anywhere else.
         for banned in ["fill:", "stroke:", "stop-color", "fill='", "stroke='"] {
             assert!(!svg.contains(banned), "{name}: contains {banned}");
+        }
+        let stem = name.trim_end_matches(".svg").trim_end_matches("-still");
+        if let Some((_, colours)) = TRADES.iter().find(|(trade, _)| *trade == stem) {
+            check_trade(name, svg, colours);
+            continue;
         }
         let (lines, decoration, on): (&[&str], &[&str], &[(String, Rgb)]) =
             if svg.contains(ROOM_WALL) {
