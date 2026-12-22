@@ -286,6 +286,11 @@ enum PackCommand {
         /// them); without it the pack is applied as written.
         #[arg(long, value_name = "ID")]
         direction: Option<String>,
+        /// Also add the pack's sample people (`demo.json`: enquiries,
+        /// purchase requests, CRM rows). For a demo site only, never a
+        /// customer's.
+        #[arg(long)]
+        demo: bool,
     },
     /// List the looks a pack can be applied in, `default` first: one
     /// `id<TAB>label<TAB>about` line each, or a JSON array with `--json`.
@@ -528,6 +533,7 @@ async fn main() -> anyhow::Result<()> {
                     vars,
                     direction,
                     recipe,
+                    demo,
                 },
         } => {
             if let Some(recipe) = recipe {
@@ -540,6 +546,7 @@ async fn main() -> anyhow::Result<()> {
                 vars.as_deref(),
                 direction.as_deref(),
                 dry_run,
+                demo,
             )
             .await
         }
@@ -869,6 +876,7 @@ async fn pack_apply(
     vars: Option<&Path>,
     direction: Option<&str>,
     dry_run: bool,
+    demo: bool,
 ) -> anyhow::Result<()> {
     use karb_server::pack::{self, PackChange, PackVars};
     // All are read before the site is opened: a bad file or an unknown
@@ -885,12 +893,21 @@ async fn pack_apply(
         Some(path) => PackVars::from_file(path)?,
         None => PackVars::default(),
     };
+    let want_demo = demo;
+    let demo = match demo {
+        true => karb_server::pack_demo::Demo::of(&pack)?,
+        false => None,
+    };
+    if want_demo && demo.is_none() {
+        println!("pack {} has no demo data", pack.id);
+    }
     let caps = karb_server::app::capabilities(&config)?;
     let mut modules: Vec<Box<dyn karb_core::module::Module>> =
         vec![Box::new(karb_core::site::SiteModule)];
     modules.extend(karb_modules::all());
     let state = karb_server::app::build_state(config, modules, caps).await?;
-    let changes = pack::apply(&state, &pack, &vars, dry_run).await?;
+    let changes =
+        karb_server::pack_demo::apply(&state, &pack, &vars, demo.as_ref(), dry_run).await?;
     for change in &changes {
         println!("{change}");
     }

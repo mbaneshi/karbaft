@@ -1,0 +1,258 @@
+{
+  "seed": [
+    {
+      "type": "lead",
+      "key": "demo-lead-1",
+      "data": {
+        "name": "مریم نمونه",
+        "phone": "09700000201",
+        "message": "سلام، می‌خواستم بدانم این سایت برای مطب هم مناسب است؟ (پیام نمونه)",
+        "consent": true,
+        "page": "contact",
+        "status": "new"
+      }
+    },
+    {
+      "type": "lead",
+      "key": "demo-lead-2",
+      "data": {
+        "name": "رضا نمونه‌زاده",
+        "phone": "09700000202",
+        "message": "برای فروشگاه صنایع دستی سایت می‌خواهم؛ هزینه چقدر است؟ (پیام نمونه)",
+        "consent": true,
+        "page": "home",
+        "status": "contacted"
+      }
+    },
+    {
+      "type": "lead",
+      "key": "demo-lead-3",
+      "data": {
+        "name": "دفتر نمونهٔ مهندسی",
+        "phone": "09700000203",
+        "message": "لطفاً برای دیدن نمونهٔ سایت تماس بگیرید. (پیام نمونه)",
+        "consent": true,
+        "page": "contact",
+        "status": "won"
+      }
+    },
+    {
+      "type": "shop_request",
+      "key": "demo-request-1",
+      "data": {
+        "name": "لیلا نمونه",
+        "phone": "09700000204",
+        "message": "رنگ فیروزه‌ای را می‌خواهم؛ ارسال چند روزه است؟ (پیام نمونه)",
+        "product": "@bowl-turquoise",
+        "page": "products",
+        "status": "new"
+      }
+    },
+    {
+      "type": "shop_request",
+      "key": "demo-request-2",
+      "data": {
+        "name": "امیر نمونه‌زاده",
+        "phone": "09700000205",
+        "message": "برای هدیه می‌خواهم. (پیام نمونه)",
+        "product": "@necklace-turquoise",
+        "page": "products",
+        "status": "contacted"
+      }
+    },
+    {
+      "type": "crm_business",
+      "key": "demo-biz-1",
+      "data": {
+        "name": "کلینیک نمونهٔ مهر",
+        "category": "دندان‌پزشکی",
+        "city": "شیراز",
+        "district": "محلهٔ نمونه",
+        "source": "manual",
+        "verification": "verified",
+        "score": 80,
+        "score_reason": "سایت ندارد و نوبت را تلفنی می‌دهد (نمونه).",
+        "notes": "کسب‌وکار ساختگی برای نمایش."
+      }
+    },
+    {
+      "type": "crm_business",
+      "key": "demo-biz-2",
+      "data": {
+        "name": "سالن زیبایی نمونهٔ گل",
+        "category": "سالن زیبایی",
+        "city": "اصفهان",
+        "source": "manual",
+        "score": 60,
+        "score_reason": "فقط صفحهٔ اینستاگرام دارد (نمونه).",
+        "notes": "کسب‌وکار ساختگی برای نمایش."
+      }
+    },
+    {
+      "type": "crm_business",
+      "key": "demo-biz-3",
+      "data": {
+        "name": "فروشگاه نمونهٔ دست‌ساز",
+        "category": "صنایع دستی",
+        "city": "یزد",
+        "source": "manual",
+        "notes": "کسب‌وکار ساختگی برای نمایش."
+      }
+    },
+    {
+      "type": "crm_contact",
+      "key": "demo-contact-1",
+      "data": {
+        "business": "@demo-biz-1",
+        "name": "دکتر سارا نمونه",
+        "role": "مدیر کلینیک",
+        "phone": "09700000211",
+        "how_obtained": "دادهٔ ساختگی برای نمایش",
+        "consent_note": "نمونه؛ شخص واقعی نیست."
+      }
+    },
+    {
+      "type": "crm_contact",
+      "key": "demo-contact-2",
+      "data": {
+        "business": "@demo-biz-2",
+        "name": "نگار نمونه‌پور",
+        "role": "صاحب سالن",
+        "phone": "09700000212",
+        "how_obtained": "دادهٔ ساختگی برای نمایش",
+        "consent_note": "نمونه؛ شخص واقعی نیست."
+      }
+    },
+    {
+      "type": "crm_contact",
+      "key": "demo-contact-3",
+      "data": {
+        "business": "@demo-biz-3",
+        "name": "حامد نمونه",
+        "role": "فروشنده",
+        "phone": "09700000213",
+        "how_obtained": "دادهٔ ساختگی برای نمایش",
+        "consent_note": "نمونه؛ شخص واقعی نیست."
+      }
+    },
+    {
+      "type": "crm_opportunity",
+      "key": "demo-opp-1",
+      "data": {
+        "business": "@demo-biz-1",
+        "title": "سایت و نوبت‌دهی آنلاین برای کلینیک",
+        "stage": "demo",
+        "estimated_value_rial": 120000000,
+        "notes": "دمو ساخته شد؛ منتظر نظر مدیر کلینیک. (نمونه)"
+      }
+    },
+    {
+      "type": "crm_opportunity",
+      "key": "demo-opp-2",
+      "data": {
+        "business": "@demo-biz-2",
+        "title": "سایت سالن با نوبت آرایشگر",
+        "stage": "contacted",
+        "estimated_value_rial": 80000000,
+        "notes": "تماس اول گرفته شد. (نمونه)"
+      }
+    },
+    {
+      "type": "crm_opportunity",
+      "key": "demo-opp-3",
+      "data": {
+        "business": "@demo-biz-3",
+        "title": "فروشگاه آنلاین صنایع دستی",
+        "stage": "won",
+        "estimated_value_rial": 150000000,
+        "notes": "قرارداد بسته شد. (نمونه)"
+      }
+    },
+    {
+      "type": "crm_activity",
+      "key": "demo-act-1",
+      "data": {
+        "opportunity": "@demo-opp-1",
+        "kind": "call",
+        "occurred_at": "2026-12-01T09:30:00Z",
+        "summary": "تماس اول؛ برای دیدن دمو قرار گذاشته شد. (نمونه)"
+      }
+    },
+    {
+      "type": "crm_activity",
+      "key": "demo-act-2",
+      "data": {
+        "opportunity": "@demo-opp-1",
+        "kind": "demo",
+        "occurred_at": "2026-12-05T13:00:00Z",
+        "summary": "دمو نشان داده شد؛ نوبت‌دهی آنلاین را پسندیدند. (نمونه)"
+      }
+    },
+    {
+      "type": "crm_activity",
+      "key": "demo-act-3",
+      "data": {
+        "opportunity": "@demo-opp-2",
+        "kind": "message",
+        "occurred_at": "2026-12-08T07:15:00Z",
+        "summary": "پیام معرفی فرستاده شد. (نمونه)"
+      }
+    },
+    {
+      "type": "crm_activity",
+      "key": "demo-act-4",
+      "data": {
+        "opportunity": "@demo-opp-3",
+        "kind": "meeting",
+        "occurred_at": "2026-12-10T10:00:00Z",
+        "summary": "جلسهٔ حضوری و امضای قرارداد. (نمونه)"
+      }
+    },
+    {
+      "type": "crm_growth_asset",
+      "key": "demo-asset-1",
+      "data": {
+        "kind": "message",
+        "title": "پیام معرفی برای مطب‌ها (نمونه)",
+        "tag": "showcase-clinic-1",
+        "channel": "پیام دستی",
+        "status": "draft",
+        "body": "سلام؛ برای مطب شما یک سایت نمونه با نوبت‌دهی آنلاین ساخته‌ایم. اگر مایلید پیوندش را بفرستیم. (متن نمونه)"
+      }
+    },
+    {
+      "type": "crm_growth_asset",
+      "key": "demo-asset-2",
+      "data": {
+        "kind": "message",
+        "title": "پیام معرفی برای سالن‌ها (نمونه)",
+        "tag": "showcase-salon-1",
+        "channel": "پیام دستی",
+        "status": "draft",
+        "body": "سلام؛ برای سالن شما یک سایت نمونه با نوبت آرایشگر ساخته‌ایم. اگر مایلید پیوندش را بفرستیم. (متن نمونه)"
+      }
+    },
+    {
+      "type": "crm_outreach_draft",
+      "key": "demo-draft-1",
+      "data": {
+        "opportunity": "@demo-opp-1",
+        "contact": "@demo-contact-1",
+        "asset_tag": "showcase-clinic-1",
+        "channel": "manual",
+        "body": "سلام خانم دکتر؛ سایت نمونهٔ کلینیک آماده است. اگر مایلید پیوندش را بفرستم. (پیش‌نویس نمونه)"
+      }
+    },
+    {
+      "type": "crm_outreach_draft",
+      "key": "demo-draft-2",
+      "data": {
+        "opportunity": "@demo-opp-2",
+        "contact": "@demo-contact-2",
+        "asset_tag": "showcase-salon-1",
+        "channel": "manual",
+        "body": "سلام؛ برای سالن شما یک سایت نمونه ساخته‌ایم. چه زمانی برای تماس مناسب است؟ (پیش‌نویس نمونه)"
+      }
+    }
+  ]
+}

@@ -48,6 +48,7 @@ const UNSTABLE: &[(&str, &str)] = &[
     ("law-office", "nobat"),
     ("restaurant", "rezerv"),
     ("salon", "nobat"),
+    ("showcase", "nobat"),
 ];
 
 async fn demo_site() -> (Router, tempfile::TempDir, karb_server::app::AppState) {
@@ -76,22 +77,30 @@ fn live_pack_dirs() -> Vec<PathBuf> {
     dirs_under(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../../packs"))
 }
 
-/// Packs whose content was written anew after stage 5d-2 (the full dental
-/// pack, its leads-only variant and the full engineering pack): no longer
-/// their frozen copy arranged
-/// differently, so the comparisons with version 1 leave them out. They are
-/// still applied, rendered and hashed with the rest (`packs_v2.txt`).
-const REWRITTEN: &[&str] = &["dental", "dental-leads", "engineering"];
+/// Packs rewritten before their version 2 could be frozen (the full dental
+/// pack, its leads-only variant and the full engineering pack): the
+/// comparisons with version 1 have nothing of theirs to compare. The showcase
+/// pack was added later and has no frozen copy at all.
+const REWRITTEN: &[&str] = &["dental", "dental-leads", "engineering", "showcase"];
 
-fn rewritten(dir: &Path) -> bool {
-    REWRITTEN.contains(&dir.file_name().unwrap().to_string_lossy().as_ref())
-}
-
-/// The frozen and the live copy of every pack that is still its version 1
-/// content, as two lists in the same order.
+/// The version 1 and the version 2 copy of every pack that has both, as two
+/// lists in the same order. Version 2 is read from a frozen copy too
+/// (`packs-arranged-stage5`): the shipped packs are rewritten as their content
+/// grows, and these comparisons are about the layout blocks showing what the
+/// version 1 blocks showed, so they keep their own inputs.
 fn arranged_pack_dirs() -> (Vec<PathBuf>, Vec<PathBuf>) {
-    let keep = |dirs: Vec<PathBuf>| dirs.into_iter().filter(|d| !rewritten(d)).collect();
-    (keep(pack_dirs()), keep(live_pack_dirs()))
+    let arranged = dirs_under(
+        &Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/packs-arranged-stage5"),
+    );
+    let frozen = arranged
+        .iter()
+        .map(|d| {
+            Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("tests/fixtures/packs-before-stage5")
+                .join(d.file_name().unwrap())
+        })
+        .collect();
+    (frozen, arranged)
 }
 
 /// A page with the ids of its uploaded media taken out: a pack's pictures

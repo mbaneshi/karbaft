@@ -861,7 +861,17 @@ async fn pack_v2_dry_run_on_a_v1_site_lists_only_the_switch() {
     };
     let before = rows().await;
     let out = apply(&v2, true);
-    let added: Vec<&str> = out.lines().filter(|l| l.starts_with("+ ")).collect();
+    // Posts, rows and module switches the pack gained since version 1 are
+    // listed too (a pack adds what is missing); this test is about the pages.
+    let added: Vec<&str> = out
+        .lines()
+        .filter(|l| l.starts_with("+ "))
+        .filter(|l| {
+            !["+ post ", "+ seed ", "+ module "]
+                .iter()
+                .any(|p| l.starts_with(p))
+        })
+        .collect();
     assert_eq!(added, ["+ layout layout"], "{out}");
     assert!(out.contains("= page home"), "{out}");
     assert!(!out.contains("+ page") && !out.contains("+ piece"), "{out}");
