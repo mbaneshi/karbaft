@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 vi.mock('$app/paths', () => ({ base: '' }));
 vi.mock('$lib/api/inbox', () => ({ inbox: vi.fn() }));
 vi.mock('$lib/api/commands', () => ({ runCommand: vi.fn() }));
+vi.mock('$lib/api/modules', () => ({ modules: vi.fn() }));
 vi.mock('$lib/api/crm', () => ({ checkOutreach: vi.fn(), approveOutreach: vi.fn() }));
 vi.mock('$lib/api/agent', async (orig) => {
 	const real = await orig<typeof import('$lib/api/agent')>();
@@ -15,6 +16,7 @@ import { runCommand } from '$lib/api/commands';
 import { approveChangeset, changeset as changesetView } from '$lib/api/agent';
 import { approveOutreach, checkOutreach, type OutreachCheck } from '$lib/api/crm';
 import { inbox, type InboxItem } from '$lib/api/inbox';
+import { modules } from '$lib/api/modules';
 import { AGENT } from '$lib/messages/agent';
 import type { ChangesetView } from '$lib/types';
 import { refusalMessage } from '../crm/queue/logic';
@@ -261,5 +263,91 @@ describe('the inbox page', () => {
 		expect(no).toBeDisabled();
 		release({});
 		await waitFor(() => expect(ok).not.toBeDisabled());
+	});
+
+	it('a_proposal_with_a_preview_shows_the_changed_fields_with_their_labels', async () => {
+		const proposed: InboxItem = {
+			...item,
+			detail: {
+				command: 'faq_item.update',
+				origin: 'assistant',
+				provenance: 'internal',
+				input: { id: 'f1', version: 1, data: { question: 'ساعت کاری؟', answer: '۹ تا ۶' } },
+				preview: { before: { question: 'ساعت کاری؟', answer: '۹ تا ۵' }, after: { question: 'ساعت کاری؟', answer: '۹ تا ۶' } }
+			}
+		};
+		vi.mocked(inbox).mockResolvedValue({ items: [proposed], failed: [] });
+		vi.mocked(modules).mockResolvedValue([
+			{
+				id: 'faq',
+				version: '1',
+				label: 'پرسش‌ها',
+				enabled: true,
+				reason: null,
+				settings: [],
+				entities: [
+					{
+						type: 'faq_item',
+						label: 'پرسش',
+						label_plural: 'پرسش‌ها',
+						title_field: 'question',
+						schema: { type: 'object', properties: { question: { 'x-label': 'پرسش' }, answer: { 'x-label': 'پاسخ' } } }
+					}
+				]
+			}
+		] as never);
+		render(Page);
+		const table = await screen.findByTestId('preview');
+		// Only the field that changes, with its own label, before and after.
+		await waitFor(() => expect(table).toHaveTextContent('پاسخ'));
+		expect(table).toHaveTextContent('۹ تا ۵');
+		expect(table).toHaveTextContent('۹ تا ۶');
+		expect(table).not.toHaveTextContent('ساعت کاری؟');
+		// The card names the record it changes: its kind, its own title and its id.
+		const record = screen.getByTestId('preview-record');
+		await waitFor(() => expect(record).toHaveTextContent('پرسش'));
+		expect(record).toHaveTextContent('ساعت کاری؟');
+		expect(record).toHaveTextContent('f1');
+		// The table replaces the raw input; approving is still one tap.
+		expect(screen.queryByText(/"version":1/)).toBeNull();
+		expect(screen.getByRole('button', { name: label(INBOX.approve, proposed) })).toBeInTheDocument();
+	});
+
+	it('a_proposal_that_changes_nothing_says_so_and_still_names_the_record', async () => {
+		const same = { question: 'ساعت کاری؟', answer: '۹ تا ۵' };
+		const proposed: InboxItem = {
+			...item,
+			detail: { command: 'faq_item.update', origin: 'assistant', provenance: 'internal', input: { id: 'f1', version: 1, data: same }, preview: { before: same, after: same } }
+		};
+		vi.mocked(inbox).mockResolvedValue({ items: [proposed], failed: [] });
+		vi.mocked(modules).mockRejectedValue(new Error('offline'));
+		render(Page);
+		expect(await screen.findByTestId('preview-no-change')).toHaveTextContent(INBOX.noChange);
+		// Without the record types' labels the id still says which record.
+		expect(screen.getByTestId('preview-record')).toHaveTextContent('f1');
+		expect(screen.queryByTestId('preview')).toBeNull();
+	});
+
+	it('a_delete_always_says_it_deletes_even_when_the_record_cannot_be_read', async () => {
+		const proposed: InboxItem = {
+			...item,
+			detail: { command: 'faq_item.delete', origin: 'assistant', provenance: 'internal', input: { id: 'f1', version: 1 }, preview: { before: null, after: null } }
+		};
+		vi.mocked(inbox).mockResolvedValue({ items: [proposed], failed: [] });
+		vi.mocked(modules).mockResolvedValue([] as never);
+		render(Page);
+		expect(await screen.findByTestId('preview-deletes')).toHaveTextContent(INBOX.deletes);
+		expect(screen.getByTestId('preview-record')).toHaveTextContent('f1');
+		// Never "changes nothing" for a delete.
+		expect(screen.queryByTestId('preview-no-change')).toBeNull();
+	});
+
+	it('a_preview_that_cannot_be_shown_says_so_and_keeps_the_input', async () => {
+		const proposed: InboxItem = { ...item, detail: { ...item.detail, preview: null } };
+		vi.mocked(inbox).mockResolvedValue({ items: [proposed], failed: [] });
+		render(Page);
+		expect(await screen.findByTestId('preview-unavailable')).toHaveTextContent(INBOX.previewUnavailable);
+		expect(screen.getByText('{"n":1}')).toBeInTheDocument();
+		expect(modules).not.toHaveBeenCalled();
 	});
 });

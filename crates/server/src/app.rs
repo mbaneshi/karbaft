@@ -779,7 +779,10 @@ async fn build_parts(
         settings.clone(),
         entities.clone(),
         modules.entity("page"),
-    );
+    )
+    .with_record_proposals(proposals.clone(), modules.agent_proposed());
+    // At most this many of the assistant's proposals wait at once.
+    proposals.limit(karb_core::agent::ASSISTANT_ORIGIN, 20);
     let files = Arc::new(crate::storage::build(&config, pool.clone())?);
     let phone_codes = Arc::new(crate::phone_codes::PhoneCodes::new(
         caps.sms(),
