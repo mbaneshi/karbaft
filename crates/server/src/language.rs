@@ -272,9 +272,10 @@ pub async fn has_translated_post(state: &AppState, lang: Lang) -> bool {
          WHERE json_extract(p.data, '$.published') = 1
            AND (EXISTS (SELECT 1 FROM record_language r
                         WHERE r.target_id = p.id AND r.lang = ?1)
-             OR EXISTS (SELECT 1 FROM translation t
-                        WHERE t.target_id = p.id AND t.target_type = 'post'
-                          AND t.lang = ?1 AND t.published = 1))
+             OR (NOT EXISTS (SELECT 1 FROM record_language r WHERE r.target_id = p.id)
+                 AND EXISTS (SELECT 1 FROM translation t
+                             WHERE t.target_id = p.id AND t.target_type = 'post'
+                               AND t.lang = ?1 AND t.published = 1)))
          LIMIT 1",
     )
     .bind(lang.as_str())

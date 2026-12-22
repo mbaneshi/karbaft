@@ -1853,3 +1853,34 @@ async fn a_persian_post_of_an_english_first_site_lives_only_under_fa() {
     assert_eq!(count("/fa/blog/only-persian"), 1, "{xml}");
     assert_eq!(count("/blog/only-persian"), 0, "{xml}");
 }
+
+#[tokio::test]
+async fn a_translation_of_a_post_written_in_a_third_language_is_no_blog() {
+    let (_app, state, _c, _d) = persian_site().await;
+    enable_english(&state).await;
+    let ctx = karb_core::ctx::Ctx {
+        lang: Some(karb_core::text::Lang::Ar),
+        ..owner_ctx()
+    };
+    let post = state
+        .commands
+        .run(
+            &ctx,
+            "post.create",
+            json!({"data": {"slug": "only-arabic", "title": "مقال", "body": "نص",
+                "published": true, "published_at": "2026-12-02T08:00:00.000Z"}}),
+        )
+        .await
+        .unwrap();
+    let id = post["id"].as_str().expect("the new post's id").to_owned();
+    translate(
+        &state,
+        ("post", &id),
+        json!({"title": "An article", "body": "Text"}),
+        true,
+    )
+    .await;
+    // The English list leaves it out, so the menu must not link to a blog.
+    assert!(!karb_server::language::has_translated_post(&state, karb_core::text::Lang::En).await);
+    assert!(karb_server::language::has_translated_post(&state, karb_core::text::Lang::Ar).await);
+}
