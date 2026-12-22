@@ -224,14 +224,11 @@ Browser (`web/dashboard/e2e-site/phone.spec.ts`, new; a site with both features 
 | P13 | When to fold | **(a)** Always below the tablet screen, if there is anything to fold | (b) Only when there are more than a set number of links: it cannot know the width of Persian names |
 | P14 | The storefront theme's own header | **(a)** Untouched | (b) Moved onto the same markup in its own later pull request |
 
-## The founder's decisions
+## Decided for the first version
 
-None of these changes a site that has not been switched on.
+Decided on 2026-12-23 for the first version: both features are off by default and are switched on only on demo sites; the group lives outside the kernel (P4a, no `core-change` label); the Persian words are the defaults above (group «نمایش روی گوشی»; toggle «منو»; buttons «تماس» and «نوبت بگیرید»; bar name «دسترسی سریع»). Nothing in the pull requests switches either feature on for a site.
 
-1. Whether to switch both features on for the first dental site (the one that showed the gaps), so it can be looked at on a phone before anything else is decided. Nothing in the pull requests does it.
-2. Whether the fold becomes the default for every site, later, once he has seen one (P3). That is the one decision that moves existing pages.
-3. The Persian words: group «نمایش روی گوشی»; toggle «منو»; buttons «تماس» and «نوبت بگیرید»; bar name «دسترسی سریع». These are defaults for his eye.
-4. Whether the group stays outside the kernel (P4a, default), or sits beside `header_stay` in `chrome` (P4b, needs his `core-change` label).
+Left for later, each its own decision and its own pull request: making the fold the default for every site (the one step that moves existing pages, P3), and the storefront theme's own header (P14).
 
 ## Checked while writing
 
