@@ -4,10 +4,11 @@
 //! the event log or the audit table.
 
 use karb_core::auth::{
-    AuthError, ReissueError, create_user, issue_setup_link, login, redeem_setup_link,
-    reissue_setup_link, session_user,
+    AuthError, PasswordGate, ReissueError, create_user, issue_setup_link, login, redeem_setup_link,
+    reissue_setup_link, session_user, set_password,
 };
 use karb_core::db;
+use karb_core::phone_signin::set_phone;
 use sha2::{Digest, Sha256};
 use sqlx::SqlitePool;
 use std::time::Duration;
@@ -136,6 +137,45 @@ async fn an_owner_who_signed_in_gets_no_new_link() {
         .await
         .unwrap();
     assert_eq!(live, 0);
+}
+
+/// The link's own row is left as it was: nothing was issued.
+async fn assert_no_new_link(pool: &SqlitePool) {
+    let r = reissue_setup_link(pool, "owner", TTL).await;
+    assert!(matches!(r, Err(ReissueError::Active)), "{r:?}");
+    let links: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM setup_link")
+        .fetch_one(pool)
+        .await
+        .unwrap();
+    assert_eq!(links, 1);
+}
+
+#[tokio::test]
+async fn a_password_set_on_the_host_means_no_new_link() {
+    let (_d, pool, sub) = site().await;
+    issue_setup_link(&pool, &sub, TTL).await.unwrap();
+    set_password(&pool, "owner", &PASS).await.unwrap();
+    assert_no_new_link(&pool).await;
+}
+
+#[tokio::test]
+async fn a_password_the_user_changed_means_no_new_link() {
+    let (_d, pool, sub) = site().await;
+    issue_setup_link(&pool, &sub, TTL).await.unwrap();
+    let session = login(&pool, "owner", "unknown-to-anyone-1").await.unwrap();
+    PasswordGate::new(1, Duration::from_secs(60))
+        .change_password(&pool, &sub, "unknown-to-anyone-1", &PASS, &session)
+        .await
+        .unwrap();
+    assert_no_new_link(&pool).await;
+}
+
+#[tokio::test]
+async fn a_phone_that_takes_a_code_means_no_new_link() {
+    let (_d, pool, sub) = site().await;
+    issue_setup_link(&pool, &sub, TTL).await.unwrap();
+    set_phone(&pool, "owner", "09000000000").await.unwrap();
+    assert_no_new_link(&pool).await;
 }
 
 #[tokio::test]

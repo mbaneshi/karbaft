@@ -140,9 +140,9 @@ pub enum ReissueError {
     /// send again.
     #[error("the user has no setup link")]
     NoLink,
-    /// The user already set a password with a setup link. Sending another
-    /// would be a password reset, which this is not.
-    #[error("the user has already signed in")]
+    /// The user can already sign in, by a password or by a phone code.
+    /// Another link would be a password reset, which this is not.
+    #[error("the user can already sign in")]
     Active,
     #[error(transparent)]
     Other(#[from] anyhow::Error),
@@ -550,9 +550,10 @@ pub async fn issue_setup_link(
 
 /// Replaces the unused setup link of `username` with a new one (#355): the
 /// old token stops working, the new one is returned and only its hash is
-/// stored. For an owner whose link SMS never arrived. Refused for a user
-/// who already set a password with a link ([`ReissueError::Active`]) and
-/// for one who never had a link. The event log gets `user.setup_link_reissued`
+/// stored. A setup link is for an owner who has no way in yet (one whose
+/// link SMS never arrived): once the user can sign in, by a password however
+/// it was set or by a phone code, no new link is made
+/// ([`ReissueError::Active`]). Refused too for a user who never had a link. The event log gets `user.setup_link_reissued`
 /// without the token.
 pub async fn reissue_setup_link(
     pool: &SqlitePool,
@@ -571,7 +572,17 @@ pub async fn reissue_setup_link(
             .bind(&user_id)
             .fetch_one(&mut *tx)
             .await?;
-    if used > 0 {
+    // A way in: a password someone set (every path records the event), or
+    // a phone that takes a sign-in code.
+    let has_way_in: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM users WHERE id = ?1 AND phone IS NOT NULL)
+             OR EXISTS (SELECT 1 FROM event_log WHERE entity_type = 'user'
+                        AND entity_id = ?1 AND event = 'user.password_changed')",
+    )
+    .bind(&user_id)
+    .fetch_one(&mut *tx)
+    .await?;
+    if used > 0 || has_way_in {
         return Err(ReissueError::Active);
     }
     if links == 0 {
