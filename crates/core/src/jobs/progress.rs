@@ -1,6 +1,6 @@
 //! Progress and stop for run-once jobs. A long command reports through
-//! [`progress`], which renews the job's lease and tells it whether a person
-//! asked it to stop; `job.stop` is that ask. Progress writes no event (it
+//! [`progress`], which renews the job's lease and tells it to stop once a
+//! person asked for that (`job.stop`) or the job is no longer running. Progress writes no event (it
 //! would flood the log): the row is the record.
 
 use super::once::LEASE_SECS;
@@ -26,9 +26,10 @@ const MAX_TRACKED: usize = 1024;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Flow {
     Go,
-    /// A person asked the job to stop: return soon. The job ends cancelled
-    /// only if the command returns an error; an `Ok` return records it done
-    /// with the outcome `ok_after_stop`.
+    /// Return soon: a person asked the job to stop, or the job's row says it
+    /// is no longer running (it was closed or removed meanwhile). After a
+    /// person's ask the job ends cancelled only if the command returns an
+    /// error; an `Ok` return records it done with the outcome `ok_after_stop`.
     Stop,
 }
 
@@ -45,11 +46,13 @@ fn step_ok(s: &str) -> bool {
 
 /// Reports progress from inside a running run-once command (found through
 /// `ctx.cause`, `once:<id>`), and returns [`Flow::Stop`] once a person has
-/// asked the job to stop. Writes at most once a second per job and renews the
-/// job's lease; a call in between still reads the stop request. Outside a
-/// run-once job it does nothing and returns [`Flow::Go`]. On [`Flow::Stop`],
-/// return an error to end the job cancelled; returning `Ok` records it done
-/// with the outcome `ok_after_stop`.
+/// asked the job to stop, or once the job is no longer running. Writes at most
+/// once a second per job and renews the job's lease; a call in between still
+/// reads the row. Outside a run-once job it does nothing and returns
+/// [`Flow::Go`]. On [`Flow::Stop`] after a person's ask, return an error to
+/// end the job cancelled; returning `Ok` records it done with the outcome
+/// `ok_after_stop`. When the job is no longer running, the return is not
+/// recorded: the row keeps what it already says.
 ///
 /// `step` is at most 64 bytes of `a-z`, `0-9`, `_`, `.`, `-` (a stage name).
 /// Only the characters are checked, so digits are possible: never put a phone
@@ -100,14 +103,20 @@ pub async fn progress(
         .fetch_optional(pool)
         .await?
     };
-    if stop == Some(1) {
-        LAST_WRITE
-            .lock()
-            .unwrap_or_else(|p| p.into_inner())
-            .remove(id);
-        return Ok(Flow::Stop);
+    match stop {
+        Some(0) => Ok(Flow::Go),
+        Some(_) => {
+            LAST_WRITE
+                .lock()
+                .unwrap_or_else(|p| p.into_inner())
+                .remove(id);
+            Ok(Flow::Stop)
+        }
+        // No running row: the job ended or was removed while its command
+        // worked. The last write time stays, so a command that calls again
+        // only reads.
+        None => Ok(Flow::Stop),
     }
-    Ok(Flow::Go)
 }
 
 /// `job.stop`: asks a run-once job to stop. Owner only.

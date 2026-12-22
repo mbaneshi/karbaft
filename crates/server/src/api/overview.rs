@@ -37,7 +37,14 @@ pub struct Overview {
     pub backup: Backup,
     pub services: Services,
     pub outbox: Outbox,
+    pub alerts: Alerts,
     pub spend: Spend,
+}
+
+#[derive(Debug, Serialize)]
+pub struct Alerts {
+    /// Visitor requests arrive but no owner alert target is set (#321).
+    pub unheard: bool,
 }
 
 #[derive(Debug, Serialize)]
@@ -145,6 +152,10 @@ async fn overview(
     let backup_at = backup::last_recorded(pool).await.map_err(internal)?;
     let overdue = backup_at.is_some_and(|t| now - t > Duration::hours(BACKUP_MAX_AGE_HOURS));
 
+    let alerts = status::alerts(pool, &state.config)
+        .await
+        .map_err(internal)?;
+
     let has_messenger = state.config.bale.is_some();
     let level = if !checks.ready() {
         "critical"
@@ -152,6 +163,7 @@ async fn overview(
         || counts.stuck()
         || (counts.pending > 0 && !has_messenger)
         || overdue
+        || alerts.unheard()
     {
         "degraded"
     } else {
@@ -239,6 +251,9 @@ async fn overview(
             failed: counts.failed,
             failed_24h: counts.failed_24h,
             stuck: counts.stuck(),
+        },
+        alerts: Alerts {
+            unheard: alerts.unheard(),
         },
         spend: Spend {
             month_from: month_start.0.format("%Y-%m-%d").to_string(),

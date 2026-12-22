@@ -74,9 +74,12 @@ steps!(
     SpaceStep { Zero = "0", Xxs = "2xs", Xs = "xs", S = "s", M = "m", L = "l", Xl = "xl",
         Xxl = "2xl", Xxxl = "3xl" }
 );
+// `full` (gap G1, ADR 0670): the section runs from edge to edge of the
+// screen; a box placed directly in it does too, everything else in it keeps
+// the page's measure.
 steps!(
-    #[schemars(extend("x-labels" = ["باریک، برای خواندن"]))]
-    WidthStep { Narrow = "narrow" }
+    #[schemars(extend("x-labels" = ["باریک، برای خواندن", "تمام پهنا، لبه تا لبه"]))]
+    WidthStep { Narrow = "narrow", Full = "full" }
 );
 steps!(
     #[schemars(extend("x-labels" = ["گوشی کوچک", "تبلت", "رایانه"]))]

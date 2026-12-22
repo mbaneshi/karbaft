@@ -419,7 +419,7 @@ impl Command for Pause {
 
 /// `job.list`: the state of every job, as `items`, and the run-once jobs that
 /// are pending, running or finished in the last 24 hours, as `once`, without
-/// their input. Owner only.
+/// their input. Active and finished run-once jobs have a limit each. Owner only.
 pub struct List {
     pool: SqlitePool,
 }

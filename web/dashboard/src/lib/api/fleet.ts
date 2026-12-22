@@ -42,6 +42,8 @@ export interface FleetStatus {
 	hosts: HostRow[];
 	/** The domain new sites get (`<site>.<zone>`); `null` until the operator sets it. */
 	zone: string | null;
+	/** What keeps an accepted request from being built: `zone` (no domain for new sites), `sms` (no SMS provider). */
+	provision_blockers?: string[];
 }
 
 export const fleetStatus = () => request<FleetStatus>('GET', '/v1/fleet/status');

@@ -291,7 +291,7 @@ newid; put "$id" vars "$VARS"
 mkdir "$A/jobs/$id.job"
 run; refused "a directory" "$id"
 newid; put "$id" vars "$VARS"
-put "$id" job "id=$id"$'\nverb=provision\nsite=c1\npack=professional\n'"release=$(printf 'a%.0s' $(seq 1 30))"$'\n'
+put "$id" job "id=$id"$'\nverb=provision\nsite=cc1\npack=professional\n'"release=$(printf 'a%.0s' $(seq 1 30))"$'\n'
 size=$(stat -c %s "$A/jobs/$id.job")
 printf '%*s' $((1025 - size)) '' | tr ' ' '#' >>"$A/jobs/$id.job"
 check "the oversized file is 1025 bytes" [ "$(stat -c %s "$A/jobs/$id.job")" = 1025 ]
@@ -304,11 +304,11 @@ job() { # job <what> <id> <content>: a provision job with these exact lines
 	put "$2" job "$3"
 	run; refused "$1" "$2"
 }
-newid; job "unknown key" "$id" "id=$id"$'\nverb=provision\nsite=c1\npack=professional\nport=18999\n'
-newid; job "repeated key" "$id" "id=$id"$'\nverb=provision\nsite=c1\nsite=c2\npack=professional\n'
-newid; job "keys out of order" "$id" "id=$id"$'\nsite=c1\nverb=provision\npack=professional\n'
-newid; job "id differs from the file name" "$id" "id=$(printf '%032x' 999)"$'\nverb=provision\nsite=c1\npack=professional\n'
-newid; job "unknown verb" "$id" "id=$id"$'\nverb=remove\nsite=c1\npack=professional\n'
+newid; job "unknown key" "$id" "id=$id"$'\nverb=provision\nsite=cc1\npack=professional\nport=18999\n'
+newid; job "repeated key" "$id" "id=$id"$'\nverb=provision\nsite=cc1\nsite=c2\npack=professional\n'
+newid; job "keys out of order" "$id" "id=$id"$'\nsite=cc1\nverb=provision\npack=professional\n'
+newid; job "id differs from the file name" "$id" "id=$(printf '%032x' 999)"$'\nverb=provision\nsite=cc1\npack=professional\n'
+newid; job "unknown verb" "$id" "id=$id"$'\nverb=remove\nsite=cc1\npack=professional\n'
 newid; job "bad site" "$id" "id=$id"$'\nverb=provision\nsite=C1;id\npack=professional\n'
 newid; job "site too short" "$id" "id=$id"$'\nverb=provision\nsite=ab\npack=professional\n'
 newid; job "site path" "$id" "id=$id"$'\nverb=provision\nsite=../x\npack=professional\n'
@@ -321,16 +321,21 @@ touch "$R/etc/karb/old2.toml"
 newid; job "taken site (config left behind)" "$id" "id=$id"$'\nverb=provision\nsite=old2\npack=professional\n'
 echo x >"$R/traefik/karb-old3.yml"
 newid; job "taken site (route file)" "$id" "id=$id"$'\nverb=provision\nsite=old3\npack=professional\n'
-newid; job "unknown pack" "$id" "id=$id"$'\nverb=provision\nsite=c1\npack=nope\n'
-newid; job "unknown release" "$id" "id=$id"$'\nverb=provision\nsite=c1\npack=professional\nrelease=stable\n'
-newid; job "release with a path" "$id" "id=$id"$'\nverb=provision\nsite=c1\npack=professional\nrelease=../versions/karb-v1.0.0\n'
-newid; job "no trailing newline" "$id" "id=$id"$'\nverb=provision\nsite=c1\npack=professional'
-newid; job "carriage return" "$id" "id=$id"$'\r\nverb=provision\nsite=c1\npack=professional\n'
-newid; job "space around =" "$id" "id=$id"$'\nverb = provision\nsite=c1\npack=professional\n'
-newid; job "blank line" "$id" "id=$id"$'\n\nverb=provision\nsite=c1\npack=professional\n'
+# The route directory hidden from the runner, as ProtectHome= does to /home (#332).
+mv "$R/traefik" "$R/traefik.hidden"
+newid; job "route directory hidden from the runner" "$id" "id=$id"$'\nverb=provision\nsite=hidden1\npack=professional\n'
+check "that refusal names TRAEFIK_DYNAMIC" grep -q 'refused: TRAEFIK_DYNAMIC is missing or not writable' "$T/err"
+mv "$R/traefik.hidden" "$R/traefik"
+newid; job "unknown pack" "$id" "id=$id"$'\nverb=provision\nsite=cc1\npack=nope\n'
+newid; job "unknown release" "$id" "id=$id"$'\nverb=provision\nsite=cc1\npack=professional\nrelease=stable\n'
+newid; job "release with a path" "$id" "id=$id"$'\nverb=provision\nsite=cc1\npack=professional\nrelease=../versions/karb-v1.0.0\n'
+newid; job "no trailing newline" "$id" "id=$id"$'\nverb=provision\nsite=cc1\npack=professional'
+newid; job "carriage return" "$id" "id=$id"$'\r\nverb=provision\nsite=cc1\npack=professional\n'
+newid; job "space around =" "$id" "id=$id"$'\nverb = provision\nsite=cc1\npack=professional\n'
+newid; job "blank line" "$id" "id=$id"$'\n\nverb=provision\nsite=cc1\npack=professional\n'
 newid; job "NUL byte" "$id" "id=$id"$'\nverb=provision\nsite=c1\x00x\npack=professional\n'
 newid; job "suspend with a pack" "$id" "id=$id"$'\nverb=suspend\nsite=alpha1\npack=professional\n'
-newid; put "$id" job "id=$id"$'\nverb=provision\nsite=c1\npack=professional\n'
+newid; put "$id" job "id=$id"$'\nverb=provision\nsite=cc1\npack=professional\n'
 run; refused "provision without its vars file" "$id"
 mv "$R/srv/releases/new-sites" "$T/new-sites"
 newid; provision "$id" c1
@@ -351,6 +356,10 @@ newid; site_job "$id" suspend taban
 refused "suspend of a hand-provisioned site (taban) refused" "$id"
 newid; site_job "$id" resume yousefi
 refused "resume of a hand-provisioned site refused" "$id"
+mv "$R/traefik" "$R/traefik.hidden"
+newid; site_job "$id" suspend alpha1
+refused "suspend refused while the route directory is hidden" "$id"
+mv "$R/traefik.hidden" "$R/traefik"
 newid; site_job "$id" suspend alpha1
 check "suspend of a site the runner made" grep -qx 'suspend alpha1' "$T/log"
 check "suspend: only that call" [ "$(wc -l <"$T/log")" = 1 ]
