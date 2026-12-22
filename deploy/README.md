@@ -1114,6 +1114,25 @@ builds a copy of the runner with only the root prefix and uid changed, and
 covers every refusal above, the vars hand-over, the token, the same id twice,
 two queued jobs, a runner waiting on the lock, and a failure at each step.
 
+### Renewing a host's programs
+
+A release that changes the agent, the job runner or `karb-ctl` renews all
+three together, on the host first and the control room after it. Put the
+release's `karb-agent` binary, `deploy/karb-job-runner`, `deploy/karb-ctl`
+and `deploy/karb-host-renew` in one directory on the host, then (a production
+step, only with the founder's go):
+
+```sh
+sudo bash karb-host-renew --check .   # which unit runs, what would change
+sudo bash karb-host-renew .           # renew; prints the way back
+sudo bash karb-host-renew --back <stamp>
+```
+
+The old files stay beside the new ones as `<name>.before-<stamp>`. If the new
+agent fails its self-test or does not start, they are put back at once. It
+renews only: a host with no agent needs "Host agent" above first. The release
+for new sites and the packs are renewed apart (`karb-host-ops`).
+
 ### Control room
 
 The control room is the one karb site with a `[control_room]` section in its

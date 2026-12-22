@@ -1,0 +1,86 @@
+#!/usr/bin/env bash
+# Tests for karb-host-renew, on a made-up root with stubbed systemctl/runuser.
+set -u
+here=$(cd "$(dirname "$0")" && pwd)
+T=$(mktemp -d)
+trap 'rm -rf "$T"' EXIT
+passes=0 fails=0
+check() { # check <what> <command...>
+	local what=$1
+	shift
+	if "$@"; then
+		passes=$((passes + 1))
+		echo "ok   $what"
+	else
+		fails=$((fails + 1))
+		echo "FAIL $what"
+		cat "$T/out"
+	fi
+}
+not() { ! "$@"; }
+R=$T/root
+mkdir -p "$R/usr/local/bin" "$R/usr/local/sbin" "$R/usr/local/lib/karb/releases" \
+	"$R/usr/local/share/karb/packs/salon" "$T/new"
+ln -s ../versions/karb-v1 "$R/usr/local/lib/karb/releases/new-sites"
+echo '[]' >"$R/usr/local/share/karb/packs/salon/demo.json"
+old() {
+	echo old-agent >"$R/usr/local/bin/karb-agent"
+	echo old-runner >"$R/usr/local/sbin/karb-job-runner"
+	echo old-ctl >"$R/usr/local/sbin/karb-ctl"
+}
+old
+echo new-agent >"$T/new/karb-agent"
+echo new-runner >"$T/new/karb-job-runner"
+echo old-ctl >"$T/new/karb-ctl"
+# The outbound unit is the one that runs.
+cat >"$T/systemctl" <<STUB
+#!/bin/sh
+echo "\$*" >>"$T/log"
+case "\$*" in
+'is-active --quiet karb-agent.service') exit 3 ;;
+restart*) [ ! -e "$T/fail-restart" ] || { rm "$T/fail-restart"; exit 1; } ;;
+esac
+exit 0
+STUB
+cat >"$T/runuser" <<STUB
+#!/bin/sh
+[ ! -e "$T/fail-self-test" ]
+STUB
+chmod 0755 "$T/systemctl" "$T/runuser"
+run() { KARB_RENEW_ROOT=$R KARB_SYSTEMCTL=$T/systemctl KARB_RUNUSER=$T/runuser bash "$here/karb-host-renew" "$@" >"$T/out" 2>&1; }
+is() { [ "$(cat "$1")" = "$2" ]; }
+says() { grep -q -- "$1" "$T/out"; }
+olds() { is "$R/usr/local/bin/karb-agent" old-agent && is "$R/usr/local/sbin/karb-job-runner" old-runner && is "$R/usr/local/sbin/karb-ctl" old-ctl; }
+
+check "--check runs" run --check "$T/new"
+check "it names the unit" says 'agent unit: karb-agent-outbound.service'
+check "it says what would change" says 'karb-job-runner: .* -> '
+check "and what would not" says 'karb-ctl: .*, unchanged'
+check "it names the release for new sites" says 'release for new sites: karb-v1'
+check "and counts the packs with sample data" says 'packs with sample data: 1'
+check "--check changes nothing" olds
+
+check "renew" run "$T/new"
+check "the new agent is in place" is "$R/usr/local/bin/karb-agent" new-agent
+check "the unit that runs was restarted" grep -qx 'restart karb-agent-outbound.service' "$T/log"
+stamp=$(sed -n 's/.*--back //p' "$T/out")
+check "it says how to go back" test -n "$stamp"
+check "the old file is kept beside the new one" is "$R/usr/local/bin/karb-agent.before-$stamp" old-agent
+check "--back" run --back "$stamp"
+check "all three are back" olds
+
+rm "$R"/usr/local/*bin/*.before-*
+touch "$T/fail-self-test"
+check "a failing self-test fails the renewal" not run "$T/new"
+check "and the old files are back" olds
+rm "$T/fail-self-test" "$R"/usr/local/*bin/*.before-*
+touch "$T/fail-restart"
+check "a failing restart fails the renewal" not run "$T/new"
+check "and the old files are back again" olds
+
+rm "$T/new/karb-ctl"
+check "a missing file is refused" not run "$T/new"
+check "before anything is touched" olds
+check "a made-up stamp is refused" not run --back ../etc
+echo "$passes passed, $fails failed"
+[ "$fails" = 0 ]

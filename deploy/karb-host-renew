@@ -1,0 +1,134 @@
+#!/usr/bin/env bash
+# karb-host-renew: renew the host's three programs together (the agent, the
+# job runner, karb-ctl), keeping the old files beside the new ones, and put
+# them back with one command. Run as root, before the control room is
+# upgraded. See deploy/README.md, "Renewing a host's programs".
+#
+#   karb-host-renew --check <dir>   say what runs and what would change
+#   karb-host-renew <dir>           renew from <dir>
+#   karb-host-renew --back <stamp>  put the files of that renewal back
+#
+# <dir> holds karb-agent (the release's binary), karb-job-runner and karb-ctl.
+# KARB_RENEW_ROOT, KARB_SYSTEMCTL and KARB_RUNUSER are for the tests.
+set -euo pipefail
+umask 022
+
+R=${KARB_RENEW_ROOT:-}
+SYSTEMCTL=${KARB_SYSTEMCTL:-systemctl}
+RUNUSER=${KARB_RUNUSER:-runuser}
+NAMES=(karb-agent karb-job-runner karb-ctl)
+
+die() {
+	echo "karb-host-renew: $*" >&2
+	exit 1
+}
+target() {
+	case $1 in
+	karb-agent) echo "$R/usr/local/bin/$1" ;;
+	*) echo "$R/usr/local/sbin/$1" ;;
+	esac
+}
+# The agent's unit that runs here; empty when none does.
+unit() {
+	local u
+	for u in karb-agent karb-agent-outbound; do
+		if "$SYSTEMCTL" is-active --quiet "$u.service"; then
+			echo "$u.service"
+			return
+		fi
+	done
+}
+short() {
+	if [[ -f $1 ]]; then sha256sum -- "$1" | cut -c1-12; else echo missing; fi
+}
+have_files() {
+	local n
+	for n in "${NAMES[@]}"; do
+		[[ -f $1/$n && ! -L $1/$n ]] || die "no file $1/$n"
+	done
+}
+self_test() {
+	"$RUNUSER" -u karb-agent -- "$(target karb-agent)" --config "$R/etc/karb-agent/agent.toml" self-test
+}
+
+check() {
+	local dir=$1 n old new u link
+	have_files "$dir"
+	u=$(unit)
+	echo "agent unit: ${u:-none is running}"
+	for n in "${NAMES[@]}"; do
+		old=$(short "$(target "$n")")
+		new=$(short "$dir/$n")
+		if [[ $old == "$new" ]]; then
+			echo "$n: $old, unchanged"
+		else
+			echo "$n: $old -> $new"
+		fi
+	done
+	# Not renewed here, but a new site is only as new as these.
+	link=$(readlink -- "$R/usr/local/lib/karb/releases/new-sites" || true)
+	echo "release for new sites: ${link##*/}"
+	n=$(find "$R/usr/local/share/karb/packs/" -mindepth 2 -maxdepth 2 -name demo.json 2>/dev/null | wc -l)
+	echo "packs with sample data: $n"
+}
+
+# restore <stamp>: every file of that renewal back in its place.
+restore() {
+	local stamp=$1 n t
+	for n in "${NAMES[@]}"; do
+		t=$(target "$n")
+		[[ -f $t.before-$stamp ]] || die "no file $t.before-$stamp"
+	done
+	for n in "${NAMES[@]}"; do
+		t=$(target "$n")
+		install -m 0755 -- "$t.before-$stamp" "$t"
+	done
+}
+
+renew() {
+	local dir=$1 n t u stamp
+	have_files "$dir"
+	u=$(unit)
+	[[ -n $u ]] || die 'no agent is running here: install it first (deploy/README.md, "Host agent")'
+	for n in "${NAMES[@]}"; do
+		[[ -f $(target "$n") ]] || die "$(target "$n") is not installed: this renews, it does not install"
+	done
+	stamp=$(date -u +%Y%m%d-%H%M%S)
+	for n in "${NAMES[@]}"; do
+		t=$(target "$n")
+		cp -p -- "$t" "$t.before-$stamp"
+	done
+	for n in "${NAMES[@]}"; do
+		install -m 0755 -- "$dir/$n" "$(target "$n")"
+	done
+	if ! self_test || ! "$SYSTEMCTL" restart "$u" || ! "$SYSTEMCTL" is-active --quiet "$u"; then
+		restore "$stamp"
+		"$SYSTEMCTL" restart "$u" || true
+		die "the new agent did not start: the old files are back"
+	fi
+	echo "renewed, $u restarted. To go back:"
+	echo "  karb-host-renew --back $stamp"
+}
+
+back() {
+	local stamp=$1 u
+	[[ $stamp =~ ^[0-9]{8}-[0-9]{6}$ ]] || die "not a stamp: $stamp"
+	u=$(unit)
+	restore "$stamp"
+	# A stopped agent has no active unit: restart whichever is enabled.
+	if [[ -z $u ]]; then
+		for u in karb-agent.service karb-agent-outbound.service; do
+			! "$SYSTEMCTL" is-enabled --quiet "$u" || break
+		done
+	fi
+	"$SYSTEMCTL" restart "$u"
+	echo "the files of $stamp are back, $u restarted"
+}
+
+[[ -n $R || $(id -u) == 0 ]] || die 'run as root'
+case ${1:-} in
+--check) (($# == 2)) || die 'usage: karb-host-renew --check <dir>'; check "$2" ;;
+--back) (($# == 2)) || die 'usage: karb-host-renew --back <stamp>'; back "$2" ;;
+'' | -*) die 'usage: karb-host-renew [--check] <dir> | --back <stamp>' ;;
+*) (($# == 1)) || die 'usage: karb-host-renew <dir>'; renew "$1" ;;
+esac
