@@ -10,7 +10,7 @@
 
 use karb_core::sdk::{
     Autonomy, Command, CommandError, Ctx, Db, Entity, FieldErrors, JobDecl, Lane, Module,
-    ModuleBuilder, Value, anyhow, async_trait, json, sqlx,
+    ModuleBuilder, SqliteConnection, Value, anyhow, async_trait, json, sqlx,
 };
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -366,7 +366,7 @@ pub struct Opportunity {
     #[serde(default)]
     #[schemars(
         range(min = 0),
-        extend("x-label" = "ارزش قرارداد (ریال)", "x-show-when" = {"stage": "won"})
+        extend("x-label" = "ارزش قرارداد (ریال)")
     )]
     pub won_value_rial: Option<i64>,
     /// Set by the pulse in the same transaction as the referral draft; never edited by hand.
@@ -396,6 +396,28 @@ impl Entity for Opportunity {
         "won_value_rial",
         "referral_asked_at",
     ];
+
+    async fn on_created(
+        tx: &mut SqliteConnection,
+        ctx: &Ctx,
+        id: &str,
+        data: &Value,
+    ) -> anyhow::Result<()> {
+        history::record(tx, ctx, id, data).await
+    }
+
+    async fn on_updated(
+        tx: &mut SqliteConnection,
+        ctx: &Ctx,
+        id: &str,
+        data: &Value,
+    ) -> anyhow::Result<()> {
+        history::record(tx, ctx, id, data).await
+    }
+
+    async fn on_deleted(tx: &mut SqliteConnection, _ctx: &Ctx, id: &str) -> anyhow::Result<()> {
+        history::forget(tx, id).await
+    }
 
     /// A lost opportunity says why.
     fn check(data: &Value) -> Vec<(String, String)> {
@@ -1043,7 +1065,7 @@ pub struct MarkWon {
 #[async_trait]
 impl Command for MarkWon {
     const NAME: &'static str = "crm.opportunity.mark_won";
-    const DESCRIPTION: &'static str = "Close a sales opportunity as won, with the contract amount in rials if known; clears its follow-up.";
+    const DESCRIPTION: &'static str = "Move a sales opportunity to payment received, with the contract amount in rials if known; clears its follow-up. This is not payment evidence: the deal is not counted as a paying customer until a person records the payment.";
     const PERMISSION: &'static str = "crm_opportunity:write";
     const AUTONOMY: Autonomy = Autonomy::Ask;
     type Input = MarkWonInput;
@@ -1069,7 +1091,7 @@ impl Command for MarkWon {
             return Ok(json!({"refused": "already_closed"}));
         }
         let now = ctx.clock.now().format("%Y-%m-%dT%H:%M:%S%.3fZ").to_string();
-        data["stage"] = json!("won");
+        data["stage"] = json!("payment_received");
         data["won_at"] = json!(now);
         data["won_value_rial"] = json!(input.value_rial);
         data["next_follow_up"] = Value::Null;
@@ -1084,7 +1106,7 @@ impl Command for MarkWon {
         )
         .await?;
         tx.commit().await?;
-        Ok(json!({"stage": "won", "won_at": now}))
+        Ok(json!({"stage": "payment_received", "won_at": now}))
     }
 }
 
@@ -1228,6 +1250,12 @@ impl Module for Crm {
         m.entity::<OutreachSettings>();
         m.setup(SETUP);
         m.setup(guard::SETUP);
+        m.setup(history::SETUP);
+        m.setup(payments::SETUP);
+        m.command_with(|db| payments::RecordPayment { db });
+        m.command_with(|db| payments::VoidPayment { db });
+        m.command_with(|db| payments::Payments { db });
+        m.command_with(|db| history::StageHistory { db });
         m.command_with(|db| LogActivity { db });
         m.command_with(|db| AttachDemo { db });
         m.command_with(|db| MarkWon { db });
@@ -1262,7 +1290,9 @@ impl Module for Crm {
 
 mod channel;
 mod guard;
+mod history;
 mod inbox;
+mod payments;
 pub use channel::Channel;
 /// The outreach guard's boot SQL (tables, seal reset, monotone backfill);
 /// public so a test can run it again as a reboot would.

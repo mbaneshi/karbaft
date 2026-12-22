@@ -79,6 +79,7 @@ const UNDER_OWNER_EVENT: &[&str] = &["document", "document_version", "document_p
 /// `appointment.find_slots`: free times only, no personal data, no event.
 /// `appointment.day`: the schedule, read-only.
 /// `crm.outreach.check`: whether a draft would be approved, on a read snapshot.
+/// `crm.stage_history`, `crm.payments`: the recorded changes and payments.
 /// `job.list`: the state of each job, read-only.
 /// `engine.workflow.list`: the site's workflows and their switches, read-only.
 /// `document.history`, `document.get`: a document's versions, read-only.
@@ -86,6 +87,8 @@ const READS: &[&str] = &[
     "appointment.find_slots",
     "appointment.day",
     "crm.outreach.check",
+    "crm.stage_history",
+    "crm.payments",
     "job.list",
     "engine.workflow.list",
     "document.history",
@@ -1168,6 +1171,23 @@ async fn prepare(w: &World, name: &str) -> Value {
             crm_parents(w).await;
             json!({"opportunity": "k1-opp", "value_rial": 1_000_000})
         }
+        "crm.stage_history" | "crm.payments" => json!({}),
+        "crm.payment.record" => {
+            crm_parents(w).await;
+            json!({"opportunity": "k1-opp", "amount_rial": 1_000_000,
+                   "paid_on": "2026-12-01", "reference": "k1-ref-1"})
+        }
+        "crm.payment.void" => {
+            crm_parents(w).await;
+            run_owner(
+                w,
+                "crm.payment.record",
+                json!({"opportunity": "k1-opp", "amount_rial": 1_000_000,
+                       "paid_on": "2026-12-01", "reference": "k1-ref-2"}),
+            )
+            .await;
+            json!({"id": 1, "reason": "k1"})
+        }
         // An opportunity with a demo attached; opening its link notes `link_opened`.
         "crm.demo_link.open" => {
             crm_parents(w).await;
@@ -1883,6 +1903,9 @@ const CAUSE_NOT_APPLICABLE: &[&str] = &[
     "shop_product.read",
     #[cfg(feature = "shop")]
     "shop_product.find",
+    // The CRM's reads of its own side tables: they write nothing at all.
+    "crm.payments",
+    "crm.stage_history",
     // Read only; writes its audit event and nothing else.
     "engine.approval.list",
     // Read only; writes its audit event and nothing else.
