@@ -429,6 +429,8 @@ fn the_dental_and_engineering_packs_take_the_contact_keys() {
 }
 
 /// `--dry-run` shows the keys where they land: the pages and the settings.
+/// (The engineering pack needs the leads module.)
+#[cfg(feature = "leads")]
 #[test]
 fn dry_run_shows_the_contact_keys() {
     let tmp = tempfile::tempdir().unwrap();
