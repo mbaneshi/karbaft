@@ -559,6 +559,8 @@ fn sample(type_: &str, n: u32) -> Value {
         "crm_outreach_draft" => json!({"opportunity": "k1-opp", "asset_tag": "k1-asset-1",
             "body": format!("پیام {n}")}),
         "crm_outreach_settings" => json!({"daily_cap": 10 + n}),
+        "crm_site_audit" => json!({"business": "k1-biz", "score": 10 + n,
+            "checked_at": format!("2026-12-1{n}T08:00:00Z")}),
         "fleet_customer_site" => json!({"site_id": format!("site-{n}"), "host_id": "host-1",
             "business_id": "k1-biz", "brand": "karbaft", "domain": format!("site{n}.example.ir")}),
         "fleet_site_request" => json!({"site": format!("k1-site-{n}"), "pack": "professional",
@@ -764,6 +766,14 @@ async fn run_owner(w: &World, cmd: &str, input: Value) -> Value {
         .run(&w.owner, cmd, input)
         .await
         .unwrap_or_else(|e| panic!("{cmd}: {e:?}"))
+}
+
+/// One found business with the look at its site, as `crm.prospect.file` takes it.
+fn found_business(source_ref: &str) -> Value {
+    json!({"business": {"name": "کلینیک تازه", "city": "شیراز", "source": "osm",
+                        "website": "https://tazeh.example.ir", "source_ref": source_ref},
+           "audit": {"status": "ok", "https": true, "checked_at": "2026-12-21T00:00:00.000Z"},
+           "campaign": "scout:dental:shiraz", "asset_tag": "k1-msg"})
 }
 
 /// A fresh outreach draft on `k1-opp` (setup); returns its id.
@@ -1222,6 +1232,16 @@ async fn prepare(w: &World, name: &str) -> Value {
         // Erases a draft (sealed delete) and notes the erase on `k1-opp`.
         "crm.outreach.erase" => json!({"id": outreach_draft(w, "bale").await}),
         "crm.outreach.settings_set" => json!({"daily_cap": 5}),
+        // A found business with a weak site: the business, a deal, the
+        // audit and a first message drafted from the approved asset.
+        "crm.prospect.file" => {
+            outreach_parents(w).await;
+            found_business("osm:node/901")
+        }
+        "crm.import" => {
+            outreach_parents(w).await;
+            json!({"prospects": [found_business("osm:node/902")]})
+        }
         // A manual message sent on `k1-opp` whose follow-up is past due:
         // the pulse drafts the follow-up and moves the date.
         "crm.pulse.run" => {
