@@ -12,6 +12,7 @@
 
 use crate::outreach::{SQL_BUSINESS, SQL_OPPORTUNITY, TS, create_draft, fetch, no_visitors, other};
 use crate::{Business, Opportunity, OutreachChannel, Priority, Source, Stage, Verification};
+use chrono::{DateTime, Duration, Utc};
 use karb_core::sdk::{
     Autonomy, Command, CommandError, Ctx, Db, Entity, FieldErrors, SqliteConnection, Tx, Value,
     async_trait, json, sqlx,
@@ -66,6 +67,11 @@ pub struct SiteAudit {
     pub score: i64,
     #[schemars(extend("x-label" = "زمان بررسی", "x-widget" = "datetime"))]
     pub checked_at: String,
+    /// The address that was looked at, to tell when the business's site has
+    /// changed since. Never edited by hand.
+    #[serde(default)]
+    #[schemars(extend("x-label" = "نشانی بررسی‌شده", "x-hidden" = true))]
+    pub site: String,
 }
 
 impl Entity for SiteAudit {
@@ -85,6 +91,7 @@ impl Entity for SiteAudit {
         "contact",
         "score",
         "checked_at",
+        "site",
     ];
 }
 
@@ -230,6 +237,31 @@ pub struct ProspectInput {
 
 const DEFAULT_MIN_SCORE: i64 = 25;
 
+/// How long a look says something about a site.
+const MAX_LOOK_AGE_DAYS: i64 = 30;
+
+/// Whether `at` is a time within the last [`MAX_LOOK_AGE_DAYS`] (a day of
+/// clock difference into the future is allowed).
+fn fresh(at: &str, now: DateTime<Utc>) -> bool {
+    DateTime::parse_from_rfc3339(at.trim()).is_ok_and(|at| {
+        let age = now.signed_duration_since(at);
+        age <= Duration::days(MAX_LOOK_AGE_DAYS) && age >= -Duration::days(1)
+    })
+}
+
+/// What one audit's flags lack, heaviest first.
+fn findings(mobile: bool, booking: bool, https: bool, contact: bool) -> Vec<(&'static str, i64)> {
+    [
+        (!mobile, "no_mobile", 30),
+        (!booking, "no_booking", 25),
+        (!https, "no_https", 20),
+        (!contact, "no_contact", 10),
+    ]
+    .into_iter()
+    .filter_map(|(missing, code, weight)| missing.then_some((code, weight)))
+    .collect()
+}
+
 /// What one audit means: the score (0 to 100, higher = more to offer), the
 /// codes behind it and the status stored.
 struct Reading {
@@ -263,15 +295,7 @@ fn read(website: &str, audit: Option<&AuditInput>) -> Reading {
             fixed(a.status, None, "not_checked")
         }
         AuditStatus::Ok => {
-            let found: Vec<(&str, i64)> = [
-                (!a.mobile, "no_mobile", 30),
-                (!a.booking, "no_booking", 25),
-                (!a.https, "no_https", 20),
-                (!a.contact, "no_contact", 10),
-            ]
-            .into_iter()
-            .filter_map(|(missing, code, weight)| missing.then_some((code, weight)))
-            .collect();
+            let found = findings(a.mobile, a.booking, a.https, a.contact);
             Reading {
                 status: AuditStatus::Ok,
                 score: Some(found.iter().map(|(_, w)| w).sum()),
@@ -280,6 +304,15 @@ fn read(website: &str, audit: Option<&AuditInput>) -> Reading {
         }
     }
 }
+
+/// Every code [`sentence`] knows.
+const FINDING_CODES: [&str; 5] = [
+    "no_site",
+    "no_mobile",
+    "no_booking",
+    "no_https",
+    "no_contact",
+];
 
 /// The one sentence the first message carries for a finding. Fixed text:
 /// a draft never holds anything read from the site.
@@ -424,7 +457,7 @@ fn is_mobile(phone: &str) -> bool {
 /// `verified_at` counts only when it is a time.
 fn checked_time(at: Option<&str>) -> Option<&str> {
     at.map(str::trim)
-        .filter(|at| chrono::DateTime::parse_from_rfc3339(at).is_ok())
+        .filter(|at| DateTime::parse_from_rfc3339(at).is_ok())
 }
 
 struct Keys {
@@ -532,20 +565,124 @@ async fn no_draft(
     .fetch_one(&mut *conn)
     .await
     .map_err(other)?;
-    Ok((drafted > 0).then_some("already_drafted"))
+    let stamped = !biz["first_draft_at"].as_str().unwrap_or("").is_empty();
+    Ok((stamped || drafted > 0).then_some("already_drafted"))
 }
 
-/// Writes `first_draft_at` on the business's deal if it holds none yet.
-async fn stamp_first_draft(tx: &mut Tx, ctx: &Ctx, opportunity: &str) -> Result<(), CommandError> {
-    let (mut data, version) = fetch(tx.conn(), SQL_OPPORTUNITY, opportunity)
-        .await?
-        .ok_or(CommandError::EntityNotFound)?;
-    if data["first_draft_at"].as_str().unwrap_or("").is_empty() {
-        data["first_draft_at"] = json!(ctx.clock.now().format(TS).to_string());
-        tx.update(ctx, Opportunity::TYPE, opportunity, data, version)
-            .await?;
+/// Writes `first_draft_at` on the deal and on the business, where it holds
+/// none yet: deleting the deal leaves the business's.
+async fn stamp_first_draft(
+    tx: &mut Tx,
+    ctx: &Ctx,
+    business: &str,
+    opportunity: &str,
+) -> Result<(), CommandError> {
+    let at = json!(ctx.clock.now().format(TS).to_string());
+    for (sql, kind, id) in [
+        (SQL_OPPORTUNITY, Opportunity::TYPE, opportunity),
+        (SQL_BUSINESS, Business::TYPE, business),
+    ] {
+        let (mut data, version) = fetch(tx.conn(), sql, id)
+            .await?
+            .ok_or(CommandError::EntityNotFound)?;
+        if data["first_draft_at"].as_str().unwrap_or("").is_empty() {
+            data["first_draft_at"] = at.clone();
+            tx.update(ctx, kind, id, data, version).await?;
+        }
     }
     Ok(())
+}
+
+/// Why a waiting message that carries a finding may no longer be approved,
+/// read again at approval: the business or the look may have changed since.
+/// `None` when the draft is not the client loop's and holds no finding.
+pub(crate) async fn finding_refusal(
+    conn: &mut SqliteConnection,
+    business: &str,
+    reason: &str,
+    body: &str,
+    now: DateTime<Utc>,
+) -> Result<Option<&'static str>, CommandError> {
+    let said: Vec<&str> = FINDING_CODES
+        .into_iter()
+        .filter(|code| sentence(code).is_some_and(|s| body.contains(s)))
+        .collect();
+    if reason != PROSPECT_REASON && said.is_empty() {
+        return Ok(None);
+    }
+    let (biz, _) = fetch(conn, SQL_BUSINESS, business)
+        .await?
+        .ok_or(CommandError::EntityNotFound)?;
+    if biz["verification"] == json!(Verification::Rejected) {
+        return Ok(Some("business_rejected"));
+    }
+    let look: Option<(String,)> = sqlx::query_as(
+        "SELECT data FROM crm_crm_site_audit WHERE json_extract(data, '$.business') = ?
+         ORDER BY json_extract(data, '$.checked_at') DESC, created_at DESC LIMIT 1",
+    )
+    .bind(business)
+    .fetch_optional(conn)
+    .await
+    .map_err(other)?;
+    let Some((look,)) = look else {
+        return Ok(Some("look_stale"));
+    };
+    let look: Value = serde_json::from_str(&look).map_err(other)?;
+    if !fresh(look["checked_at"].as_str().unwrap_or(""), now) {
+        return Ok(Some("look_stale"));
+    }
+    let website = biz["website"].as_str().unwrap_or("").trim();
+    let flag = |k: &str| look[k] == json!(true);
+    let current = if look["status"] == json!(AuditStatus::NoSite) {
+        if !website.is_empty() {
+            return Ok(Some("site_changed"));
+        }
+        Some("no_site")
+    } else {
+        let looked_at = look["site"].as_str().unwrap_or("");
+        if website.is_empty() || !is_front_page(website) || domain_key(website) != looked_at {
+            return Ok(Some("site_changed"));
+        }
+        findings(
+            flag("mobile"),
+            flag("booking"),
+            flag("https"),
+            flag("contact"),
+        )
+        .first()
+        .map(|(code, _)| *code)
+    };
+    let holds = current.is_some() && said.iter().all(|code| Some(*code) == current);
+    Ok((!holds).then_some("finding_changed"))
+}
+
+/// The address the approval card links to for a draft that carries a
+/// finding: the business's website, only as a web address.
+pub(crate) async fn finding_site(
+    conn: &mut SqliteConnection,
+    business: &str,
+    reason: &str,
+) -> Result<Option<String>, CommandError> {
+    if reason != PROSPECT_REASON {
+        return Ok(None);
+    }
+    let Some((biz, _)) = fetch(conn, SQL_BUSINESS, business).await? else {
+        return Ok(None);
+    };
+    Ok(web_address(biz["website"].as_str().unwrap_or("")))
+}
+
+/// `website` as an http(s) link; `None` for anything else a person typed.
+fn web_address(website: &str) -> Option<String> {
+    let w = website.trim();
+    let lower = w.to_ascii_lowercase();
+    if lower.starts_with("https://") || lower.starts_with("http://") {
+        Some(w.to_owned())
+    } else if w.contains('.') && !w.contains(':') && !w.contains(char::is_whitespace) {
+        Some(format!("https://{w}"))
+    } else {
+        None
+    }
 }
 
 fn invalid(field: &str, why: &str) -> CommandError {
@@ -673,25 +810,37 @@ async fn file_one(
         let mut tx = db.write(command).await?;
 
         let found = known(tx.conn(), b).await?;
-        // For a business already filed, a website a person added wins, and a
-        // look at some other address says nothing about it.
+        // For a business already filed, what is stored is the truth: a website
+        // a person added wins, and one a person cleared does not come back.
         let stored_website = match &found {
             Known::Same(id) => fetch(tx.conn(), SQL_BUSINESS, id)
                 .await?
-                .and_then(|(data, _)| data["website"].as_str().map(str::to_owned))
-                .filter(|w| !w.trim().is_empty()),
+                .map(|(data, _)| data["website"].as_str().unwrap_or("").trim().to_owned()),
             _ => None,
         };
-        let website = stored_website.as_deref().unwrap_or(&b.website);
-        let audit = input.audit.as_ref().filter(|_| {
-            stored_website
-                .as_deref()
-                .is_none_or(|w| domain_key(w) == domain_key(&b.website))
+        let cleared = stored_website.as_deref() == Some("") && !b.website.trim().is_empty();
+        let website = stored_website
+            .as_deref()
+            .filter(|w| !w.is_empty())
+            .unwrap_or(&b.website);
+        // A look at some other address says nothing about this one, an old
+        // look nothing about today, and a page on a shared host is not the
+        // business's own site.
+        let audit = input.audit.as_ref().filter(|a| {
+            domain_key(website) == domain_key(&b.website)
+                && !shared_host(&host_of(website))
+                && fresh(&a.checked_at, ctx.clock.now())
         });
-        // A page on a shared host is not the business's own site: what was
-        // looked at there is the host's.
-        let audit = audit.filter(|_| !shared_host(&host_of(website)));
-        let reading = read(website, audit);
+        let reading = if cleared {
+            Reading {
+                status: AuditStatus::Ok,
+                score: None,
+                codes: vec!["not_checked"],
+            }
+        } else {
+            read(website, audit)
+        };
+        let site = domain_key(website);
         let reason = reading.codes.join(",");
         let mut score = reading.score;
 
@@ -800,14 +949,22 @@ async fn file_one(
         if let Some(score) = reading.score {
             let same = match audit {
                 Some(_) => "json_extract(data, '$.checked_at') = ?2",
-                None => "json_extract(data, '$.status') = 'no_site' AND ?2 != ''",
+                // Stored once while it is fresh, so an old one is renewed.
+                None => {
+                    "json_extract(data, '$.status') = 'no_site' AND json_extract(data, '$.checked_at') >= ?2"
+                }
             };
             let seen: i64 = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
                 "SELECT COUNT(*) FROM crm_crm_site_audit
              WHERE json_extract(data, '$.business') = ?1 AND {same}"
             )))
             .bind(&business)
-            .bind(&checked_at)
+            .bind(match audit {
+                Some(_) => checked_at.clone(),
+                None => (ctx.clock.now() - Duration::days(MAX_LOOK_AGE_DAYS))
+                    .format(TS)
+                    .to_string(),
+            })
             .fetch_one(tx.conn())
             .await
             .map_err(other)?;
@@ -820,7 +977,7 @@ async fn file_one(
                            "https": a.is_some_and(|a| a.https), "mobile": a.is_some_and(|a| a.mobile),
                            "booking": a.is_some_and(|a| a.booking),
                            "contact": a.is_some_and(|a| a.contact),
-                           "score": score, "checked_at": checked_at}),
+                           "score": score, "checked_at": checked_at, "site": site}),
                 )
                 .await?;
             }
@@ -852,7 +1009,7 @@ async fn file_one(
             )
             .await?;
             if made["id"].is_string() {
-                stamp_first_draft(&mut tx, ctx, opportunity).await?;
+                stamp_first_draft(&mut tx, ctx, &business, opportunity).await?;
             }
             made
         } else {
@@ -888,15 +1045,31 @@ mod tests {
 
     #[test]
     fn every_code_a_message_can_lead_with_has_a_sentence() {
-        for code in [
-            "no_site",
-            "no_mobile",
-            "no_booking",
-            "no_https",
-            "no_contact",
-        ] {
+        for code in FINDING_CODES {
             assert!(sentence(code).is_some(), "{code}");
         }
         assert!(sentence("not_checked").is_none());
+    }
+
+    #[test]
+    fn a_sentence_about_the_site_says_only_its_first_page_was_looked_at() {
+        for code in FINDING_CODES.into_iter().filter(|c| *c != "no_site") {
+            assert!(sentence(code).unwrap().contains("صفحهٔ اول"), "{code}");
+        }
+    }
+
+    #[test]
+    fn only_a_web_address_is_linked() {
+        assert_eq!(web_address("a.ir").as_deref(), Some("https://a.ir"));
+        assert_eq!(web_address("http://a.ir/").as_deref(), Some("http://a.ir/"));
+        for no in [
+            "",
+            "javascript:alert(1)",
+            "data:text/html,x",
+            "tel:123",
+            "a site",
+        ] {
+            assert_eq!(web_address(no), None, "{no}");
+        }
     }
 }

@@ -120,6 +120,11 @@ pub struct Business {
     #[serde(default)]
     #[schemars(extend("x-label" = "امتیاز خودکار", "x-hidden" = true))]
     pub scored_as: String,
+    /// When the client loop wrote this business's first message; it writes
+    /// one only once, even after the deal is deleted. Never edited by hand.
+    #[serde(default)]
+    #[schemars(extend("x-label" = "نخستین پیش‌نویس", "x-widget" = "datetime", "x-hidden" = true))]
+    pub first_draft_at: Option<String>,
     /// Wins over everything: outreach to this business is refused.
     #[serde(default)]
     #[schemars(extend("x-label" = "تماس نگیرید", "x-hint" = "روشن: هیچ پیام ارسالی برای این کسب‌وکار تأیید نمی‌شود."))]
@@ -152,6 +157,7 @@ impl Entity for Business {
         "score",
         "score_reason",
         "scored_as",
+        "first_draft_at",
         "do_not_contact",
         "notes",
     ];

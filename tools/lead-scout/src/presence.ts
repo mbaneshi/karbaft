@@ -262,7 +262,10 @@ export async function checkPresence(
       return { ...base, error: "read failed" };
     }
   };
+  // One failed connection is not a finding: https is tried twice before the
+  // plain address is looked at and "no secure connection" can be said.
   let seen = await look(origin);
+  if (seen === "unreachable") seen = await look(origin);
   if (seen === "unreachable") seen = await look(origin.replace(/^https:/, "http:"));
   return seen === "unreachable" ? { ...base } : seen;
 }
