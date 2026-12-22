@@ -10,7 +10,9 @@ use karb_core::{config::Config, module::Capabilities, module::Module, site::Site
 use karb_server::{
     app::{AppState, build_app_with},
     pack::{self, PackChange, PackVars},
-    pack_demo::{self, DEMO_NAME_WORD, Demo, demo_phone_ok},
+    pack_demo::{
+        self, DEMO_NAME_WORD, DEMO_PHONE_KEYS, DEMO_REFUSED_KEYS, DEMO_TYPES, Demo, demo_phone_ok,
+    },
 };
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet};
@@ -93,16 +95,7 @@ async fn rows(state: &AppState, entity_type: &str) -> i64 {
 /// Rows of every type that holds a sample person or a CRM record.
 async fn people(state: &AppState) -> i64 {
     let mut n = 0;
-    for t in [
-        "lead",
-        "shop_request",
-        "crm_business",
-        "crm_contact",
-        "crm_opportunity",
-        "crm_activity",
-        "crm_growth_asset",
-        "crm_outreach_draft",
-    ] {
+    for t in DEMO_TYPES {
         n += rows(state, t).await;
     }
     n
@@ -415,25 +408,26 @@ async fn a_deleted_demo_row_stays_deleted() {
     assert_eq!(rows(&state, "lead").await, before - 1);
 }
 
-/// Every string under `key` anywhere in `v`.
-fn values_of<'a>(v: &'a Value, key: &str, out: &mut Vec<&'a str>) {
+/// Every value under one of `keys` anywhere in `v`, whatever it holds.
+fn values_of<'a>(v: &'a Value, keys: &[&str], out: &mut Vec<&'a Value>) {
     match v {
         Value::Object(o) => {
             for (k, x) in o {
-                match x.as_str() {
-                    Some(s) if k == key => out.push(s),
-                    _ => values_of(x, key, out),
+                match keys.contains(&k.as_str()) {
+                    true => out.push(x),
+                    false => values_of(x, keys, out),
                 }
             }
         }
-        Value::Array(a) => a.iter().for_each(|x| values_of(x, key, out)),
+        Value::Array(a) => a.iter().for_each(|x| values_of(x, keys, out)),
         _ => {}
     }
 }
 
 /// The made-up rules over every `packs/*/demo.json`, read as plain JSON:
-/// every name holds «نمونه», every phone is a made-up number used once, and
-/// every sample person has both.
+/// every row is of a demo type, every name holds «نمونه», every phone and
+/// mobile is a demo number used once, no row has an email, a Bale id or a
+/// website, and every sample person has a name and a phone.
 #[test]
 fn every_demo_row_is_made_up_on_its_face() {
     let mut files = 0;
@@ -450,27 +444,38 @@ fn every_demo_row_is_made_up_on_its_face() {
         assert!(!seed.is_empty(), "{name}");
         let mut phones = BTreeSet::new();
         for row in seed {
-            let key = row["key"].as_str().unwrap();
-            let (mut names, mut numbers) = (vec![], vec![]);
-            values_of(&row["data"], "name", &mut names);
-            values_of(&row["data"], "phone", &mut numbers);
+            let id = row["key"].as_str().unwrap();
+            let type_ = row["type"].as_str().unwrap();
+            assert!(
+                DEMO_TYPES.contains(&type_),
+                "{name}/{id}: {type_} is not a demo type"
+            );
+            let (mut names, mut numbers, mut refused) = (vec![], vec![], vec![]);
+            values_of(&row["data"], &["name"], &mut names);
+            values_of(&row["data"], &DEMO_PHONE_KEYS, &mut numbers);
+            values_of(&row["data"], &DEMO_REFUSED_KEYS, &mut refused);
+            assert!(
+                refused.is_empty(),
+                "{name}/{id}: a way to reach someone (an email, a Bale id or a website)"
+            );
             for n in &names {
                 assert!(
-                    n.contains(DEMO_NAME_WORD),
-                    "{name}/{key}: a name without «نمونه»"
+                    n.as_str().is_some_and(|s| s.contains(DEMO_NAME_WORD)),
+                    "{name}/{id}: a name without «نمونه»"
                 );
             }
-            for p in &numbers {
-                assert!(demo_phone_ok(p), "{name}/{key}: not a made-up phone");
+            for n in &numbers {
+                let text = n.as_str().unwrap_or_default();
+                assert!(demo_phone_ok(text), "{name}/{id}: not a demo number");
                 assert!(
-                    phones.insert(p.to_owned()),
-                    "{name}/{key}: a phone used twice"
+                    phones.insert(text.to_owned()),
+                    "{name}/{id}: a number used twice"
                 );
             }
-            if PERSON_TYPES.contains(&row["type"].as_str().unwrap()) {
-                assert_eq!((names.len(), numbers.len()), (1, 1), "{name}/{key}");
+            if PERSON_TYPES.contains(&type_) {
+                assert_eq!((names.len(), numbers.len()), (1, 1), "{name}/{id}");
             }
-            assert!(key.starts_with("demo-"), "{name}/{key}: a demo key says so");
+            assert!(id.starts_with("demo-"), "{name}/{id}: a demo key says so");
         }
         // The loader agrees.
         Demo::from_dir(&dir).unwrap_or_else(|e| panic!("{name}: {e:#}"));
@@ -479,8 +484,9 @@ fn every_demo_row_is_made_up_on_its_face() {
     assert!(files >= 10, "{files} demo files");
 }
 
-/// A `demo.json` with an unknown key, a real-looking phone or a name that
-/// does not say it is a sample is refused when it is read.
+/// A `demo.json` with an unknown key, a real-looking phone or mobile, a name
+/// that does not say it is a sample, an email or a row of another type (a
+/// booking) is refused when it is read.
 #[test]
 fn a_bad_demo_file_is_refused() {
     let unknown = json!({"seed": [], "people": []});
@@ -489,16 +495,35 @@ fn a_bad_demo_file_is_refused() {
     plain_name["seed"][0]["data"]["name"] = json!("مریم");
     let extra_row_key =
         json!({"seed": [{"type": "lead", "key": "demo-a", "data": {}, "note": "x"}]});
+    let with = |field: &str, value: Value| {
+        let mut demo = json!({"seed": [sample_lead("demo-a", "09700000001")]});
+        demo["seed"][0]["data"][field] = value;
+        demo
+    };
+    let booking = json!({"seed": [{"type": "booking", "key": "demo-a",
+        "data": {"name": "مریم نمونه", "phone": "09700000001"}}]});
     for (demo, want) in [
         (unknown, "unknown field"),
-        (real_phone, "phone"),
+        (real_phone, "`phone`"),
         (plain_name, "name"),
         (extra_row_key, "unknown field"),
+        (booking, "type `booking` is not a demo type"),
+        (with("mobile", json!("09121234567")), "`mobile`"),
+        (with("mobile", json!(9121234567u64)), "`mobile`"),
+        (with("phone", json!(9121234567u64)), "`phone`"),
+        (with("email", json!("someone@example.org")), "`email`"),
+        (with("bale_id", json!("someone")), "`bale_id`"),
+        (
+            with("links", json!([{"website": "example.org"}])),
+            "`website`",
+        ),
     ] {
         let dir = pack_dir(&small_pack(), Some(&demo));
         let err = format!("{:#}", Demo::from_dir(dir.path()).unwrap_err());
         assert!(err.contains(want), "{want}: {err}");
-        assert!(!err.contains("0912"), "the value is not echoed: {err}");
+        for part in ["912", "example", "someone"] {
+            assert!(!err.contains(part), "the value is not echoed: {err}");
+        }
     }
     // No file is no demo, not an error.
     let dir = pack_dir(&small_pack(), None);
@@ -531,10 +556,6 @@ async fn personal_rows_are_refused_outside_demo_and_checked_before_any_write() {
             "pack needs module crm",
         ),
         (
-            json!([{"type": "nope", "key": "demo-b", "data": {}}]),
-            "entity type `nope`",
-        ),
-        (
             json!([
                 sample_lead("demo-a", "09700000001"),
                 sample_lead("demo-a", "09700000002")
@@ -556,12 +577,61 @@ async fn personal_rows_are_refused_outside_demo_and_checked_before_any_write() {
             .to_string();
         assert!(err.contains(want), "{want}: {err}");
     }
+    // A type outside the demo list is refused when the rows are checked,
+    // even when the file was not read from a folder.
+    let dir = pack_dir(&small_pack(), None);
+    let p = pack::from_path(dir.path()).unwrap();
+    let demo: Demo = serde_json::from_value(json!({"seed": [
+        {"type": "booking", "key": "demo-b", "data": {"name": "مریم نمونه"}}]}))
+    .unwrap();
+    let err = pack_demo::apply(&state, &p, &vars(), Some(&demo), false)
+        .await
+        .unwrap_err()
+        .to_string();
+    assert!(err.contains("type `booking` is not a demo type"), "{err}");
+
     let pages: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM site_page")
         .fetch_one(&state.pool)
         .await
         .unwrap();
     assert_eq!(pages, 0, "a refused apply wrote a page");
     assert_eq!(people(&state).await, 0);
+}
+
+/// A pack may not import into a module that holds personal data. The check
+/// comes before the command is looked up, so it does not depend on the
+/// module having an import command.
+#[tokio::test]
+async fn an_import_into_a_personal_data_module_is_refused() {
+    let (_app, state, _d) = demo_site().await;
+    for (module, modules) in [
+        ("leads", json!(["leads"])),
+        ("shop", json!(["leads", "shop"])),
+        // Refused whether or not the pack turns the module on.
+        ("appointments", json!(["leads"])),
+    ] {
+        let mut pack = small_pack();
+        pack["modules"] = modules;
+        pack["imports"] = json!([{"key": "a", "command": format!("{module}.import"),
+            "input": {"rows": [{"name": "مریم نمونه", "phone": "09700000001"}]}}]);
+        let dir = pack_dir(&pack, None);
+        let p = pack::from_path(dir.path()).unwrap();
+        let err = pack::apply(&state, &p, &vars(), false)
+            .await
+            .unwrap_err()
+            .to_string();
+        assert_eq!(
+            err,
+            format!("pack may not import personal data: {module}"),
+            "{module}"
+        );
+    }
+    let pages: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM site_page")
+        .fetch_one(&state.pool)
+        .await
+        .unwrap();
+    assert_eq!(pages, 0, "a refused apply wrote a page");
+    assert_eq!(rows(&state, "lead").await, 0);
 }
 
 /// Only a `<module>.import` command of a module the pack has on may be
@@ -653,4 +723,67 @@ fn the_demo_flag_is_off_by_default() {
     ] {
         assert!(with_demo.contains(want), "no {want:?} in:\n{with_demo}");
     }
+}
+
+/// The built-in pack carries its demo rows: `--demo` adds them, once.
+#[test]
+fn the_built_in_pack_takes_the_demo_flag() {
+    let tmp = tempfile::tempdir().unwrap();
+    let cfg = write_config(tmp.path());
+    let run = |demo: bool| {
+        let mut cmd = Command::cargo_bin("karb").unwrap();
+        cmd.args(["pack", "apply", "--pack", "professional", "--config"])
+            .arg(&cfg);
+        if demo {
+            cmd.arg("--demo");
+        }
+        let out = cmd.assert().success().get_output().clone();
+        String::from_utf8(out.stdout).unwrap()
+    };
+    let plain = run(false);
+    assert!(plain.contains("+ page home"), "{plain}");
+    assert!(!plain.contains("demo"), "{plain}");
+    let first = run(true);
+    let second = run(true);
+    for n in 1..=3 {
+        let row = format!("demo lead demo-lead-{n}");
+        assert!(
+            first.contains(&format!("+ {row}")),
+            "no + {row} in:\n{first}"
+        );
+        assert!(
+            second.contains(&format!("= {row}")),
+            "no = {row} in:\n{second}"
+        );
+    }
+    assert!(!first.contains("no demo data"), "{first}");
+}
+
+/// A pack folder without `demo.json` applies with `--demo` and says in one
+/// line that it has no demo data.
+#[test]
+fn the_demo_flag_on_a_pack_without_demo_data_says_so() {
+    let tmp = tempfile::tempdir().unwrap();
+    let cfg = write_config(tmp.path());
+    let dir = pack_dir(&small_pack(), None);
+    let run = |demo: bool| {
+        let mut cmd = Command::cargo_bin("karb").unwrap();
+        cmd.args(["pack", "apply", "--dry-run", "--config"])
+            .arg(&cfg)
+            .arg("--pack")
+            .arg(dir.path());
+        if demo {
+            cmd.arg("--demo");
+        }
+        let out = cmd.assert().success().get_output().clone();
+        String::from_utf8(out.stdout).unwrap()
+    };
+    let with_demo = run(true);
+    let said: Vec<&str> = with_demo
+        .lines()
+        .filter(|l| l.contains("no demo data"))
+        .collect();
+    assert_eq!(said, ["pack small has no demo data"], "{with_demo}");
+    assert!(with_demo.contains("+ page contact"), "{with_demo}");
+    assert!(!run(false).contains("no demo data"));
 }

@@ -79,7 +79,7 @@ in `chrome` complete a clinic pack. See `crates/server/tests/fixtures/clinic-pac
 
 ## Imports
 
-Some modules keep their data in side tables with no record type, so `seed` cannot fill them. The licence catalogue is one: an empty catalogue makes `/licenses` answer 404 even with the module on. A pack loads such data with `imports`:
+Imports are for data that has no record type, such as the licence catalogue. A module keeps such data in side tables, so `seed` cannot fill them. A pack loads it with `imports`:
 
 ```json
 "imports": [
@@ -88,7 +88,8 @@ Some modules keep their data in side tables with no record type, so `seed` canno
 ]
 ```
 
-- `command` must be a `<module>.import` command of a module the pack lists, as for `karb data import`. Anything else stops apply before any write. `input` is the command's input as one object (for licences: `docs/guides/licenses-import.md`; set `derive` so the families and the base kit are worked out).
+- `command` must be a `<module>.import` command of a module the pack lists, as for `karb data import`. Anything else stops apply before any write.
+- A module that holds personal data (a record type with a retention rule or intake fields, such as `leads`) may not be imported into: apply stops before any write with `pack may not import personal data: <module>`. Sample people go in `demo.json` (below). `input` is the command's input as one object (for licences: `docs/guides/licenses-import.md`; set `derive` so the families and the base kit are worked out).
 - It runs through the command registry as the pack's actor holding only `<module>:manage`, after the seed rows. The command's own checks and audit apply.
 - **Once.** Each `(pack id, key)` is recorded in the `pack_seed` table. An import already recorded is never run again, so applying the pack again does not overwrite what the owner loaded or changed since. Import keys share the ledger with seed keys: a key may not be used by both.
 - A dry run prints `+ import <key>` (would run) or `= import <key>` (already run).
@@ -101,7 +102,7 @@ Some modules keep their data in side tables with no record type, so `seed` canno
 A demo site should show how enquiries, purchase requests and the CRM look when they hold something. Such rows look like personal data, so they must never reach a real customer's site. They are kept apart twice:
 
 - **A separate file.** `packs/<name>/demo.json`, beside `pack.json`: `{"seed": [ ...seed rows... ]}`, nothing else. Personal types (`lead`, `shop_request`, `crm_contact`) are allowed there and only there; `pack.json` still refuses them.
-- **A flag.** The file is read only with `karb pack apply --demo`. Without the flag it is not opened. A pack without the file applies as usual with the flag.
+- **A flag.** The file is read only with `karb pack apply --demo`. Without the flag it is not opened. A pack without the file applies as usual with the flag and prints `pack <id> has no demo data`. The built-in `professional` pack carries its `demo.json` inside the binary, so `--pack professional --demo` adds its rows too.
 
 ```json
 {"seed": [
@@ -114,14 +115,16 @@ A demo site should show how enquiries, purchase requests and the CRM look when t
 
 **Every row is made up on its face.** The file is refused when it is read, before the site is opened, unless:
 
+- every row's `type` is one of `lead`, `shop_request`, `crm_business`, `crm_contact`, `crm_opportunity`, `crm_activity`, `crm_growth_asset`, `crm_outreach_draft`. Any other type (a booking, say) is refused, and the refusal names it;
 - every `name` holds the word «نمونه» (a person or a business);
-- every `phone` is `09700000` and three digits, in Latin digits. It passes the phone check (an Iranian mobile is `09` and nine more digits) but is nobody's number: the operators' codes are `090x`, `091x`, `092x`, `093x`, `0941` and `099x`, and to our knowledge no code in `095x` to `098x`, where `0970` lies, has been given out; the rest is zeros and a counter. Applying a pack sends nothing to a row's number either way. If the numbering plan ever opens `0970`, change `DEMO_PHONE_PREFIX` in `crates/server/src/pack_demo.rs` and the files. Use each number once in a file.
+- every `phone` and `mobile` is text: `09700000` plus three digits, in Latin digits. That is a fixed block set aside for sample rows, in the form of an Iranian mobile (`09` and nine more digits). The prefix is one constant, `DEMO_PHONE_PREFIX` in `crates/server/src/pack_demo.rs`. Use each number once in a file;
+- no row has an `email`, a `bale_id` or a `website`: a demo row carries no way to reach anyone.
 
-The refusal names the row and the field, never the value. A test (`crates/server/tests/pack_demo.rs`) checks both rules over every `packs/*/demo.json`, and that every sample person has a name and a phone. Start demo keys with `demo-`, and say "(نمونه)" in free text.
+The rules on `name`, `phone`, `mobile`, `email`, `bale_id` and `website` hold at any depth in a row's `data`. The refusal names the row and the field, never the value. A test (`crates/server/tests/pack_demo.rs`) checks these rules over every `packs/*/demo.json`, and that every sample person has a name and a phone. Start demo keys with `demo-`, and say "(نمونه)" in free text.
 
 How demo rows behave:
 
-- They are created through `<type>.create` after the pack, so validation and hooks apply. A new enquiry tells the owner as a real one does: on a demo site with Bale connected, the owner gets one message per sample enquiry.
+- They are created through `<type>.create` after the pack, so validation and hooks apply.
 - `@key` may name an earlier demo row or one of the pack's seed rows (a product, for a purchase request).
 - They use the same ledger as seed rows: a second `--demo` apply adds nothing, an edited row keeps its edit and a deleted row stays deleted. Demo keys share the ledger with the pack's seed keys.
 - A demo row is never matched to an existing row by its data: a real visitor's row is never taken for a sample.

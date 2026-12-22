@@ -7,17 +7,20 @@
 //! registry, like `karb data import`, so the command's own checks and audit
 //! apply. Each `(pack id, key)` is recorded in the `pack_seed` ledger: an
 //! import runs once, and applying the pack again never overwrites what the
-//! owner loaded since.
+//! owner loaded since. A module that holds personal data may not be imported
+//! into.
 //!
 //! **Demo data.** Sample people (enquiries, purchase requests, CRM rows) look
 //! like personal data, so they must never reach a real customer's site. They
 //! live in a separate file, `demo.json`, beside `pack.json`, and are read
 //! only when `karb pack apply --demo` is given. `pack.json` still may not
-//! seed a personal type. Every demo row is made up on its face: each `name`
-//! holds the word «نمونه» and each `phone` is a number no operator can have
-//! given out ([`demo_phone_ok`]). A file that breaks either rule is refused
-//! before the site is opened. Demo rows use the same ledger as seed rows, so
-//! a second apply adds nothing and a row the owner deleted stays deleted.
+//! seed a personal type. Every demo row is made up on its face: its type is
+//! one of [`DEMO_TYPES`], each `name` holds the word «نمونه», each `phone`
+//! or `mobile` is from the block set aside for sample rows
+//! ([`demo_phone_ok`]), and no row carries a way to reach anyone
+//! ([`DEMO_REFUSED_KEYS`]). A file that breaks a rule is refused before the
+//! site is opened. Demo rows use the same ledger as seed rows, so a second
+//! apply adds nothing and a row the owner deleted stays deleted.
 
 use crate::app::AppState;
 use crate::pack::{self, Pack, PackChange, PackVars, SeedRow};
@@ -46,13 +49,36 @@ pub const DEMO_FILE: &str = "demo.json";
 pub const DEMO_NAME_WORD: &str = "نمونه";
 /// What every demo phone starts with; three more digits follow.
 ///
-/// It passes the kernel's check for an Iranian mobile (`09` and nine more
-/// digits) but is not a number anyone holds. The operators' codes are
-/// `090x`, `091x`, `092x`, `093x`, `0941` and `099x`; to our knowledge no
-/// code in `095x` to `098x`, where `0970` lies, has been given out, and the
-/// subscriber part is zeros and a counter. Applying a pack sends nothing to
-/// a row's number either way.
+/// Demo phones are `09700000` plus three digits: a fixed block set aside for
+/// sample rows. It has the form of an Iranian mobile (`09` and nine more
+/// digits), so the kernel's phone check takes it. The prefix is this one
+/// constant.
 pub const DEMO_PHONE_PREFIX: &str = "09700000";
+/// The only types `demo.json` may hold: enquiries, purchase requests and the
+/// CRM's records. Any other type is refused, so a demo file cannot add, say,
+/// a booking.
+pub const DEMO_TYPES: [&str; 8] = [
+    "lead",
+    "shop_request",
+    "crm_business",
+    "crm_contact",
+    "crm_opportunity",
+    "crm_activity",
+    "crm_growth_asset",
+    "crm_outreach_draft",
+];
+/// The keys that must hold a demo phone, at any depth.
+pub const DEMO_PHONE_KEYS: [&str; 2] = ["phone", "mobile"];
+/// Keys no demo row may have, at any depth: a demo row carries no way to
+/// reach anyone.
+pub const DEMO_REFUSED_KEYS: [&str; 3] = ["email", "bale_id", "website"];
+
+/// The built-in packs' demo rows, by pack id: a built-in pack has no folder
+/// to read `demo.json` from, so the file is part of the binary.
+const BUILT_IN: &[(&str, &str)] = &[(
+    "professional",
+    include_str!("../../../packs/professional/demo.json"),
+)];
 
 /// Whether `s` is a made-up demo phone: [`DEMO_PHONE_PREFIX`] and three
 /// Latin digits, written exactly so.
@@ -88,29 +114,51 @@ impl Demo {
         Ok(Some(demo))
     }
 
-    /// The demo rows of a loaded pack; `None` for a built-in pack or a
-    /// directory without the file.
+    /// The demo rows of a loaded pack: the folder's `demo.json`, or for a
+    /// built-in pack the file built into the binary. `None` when the pack
+    /// ships none.
     pub fn of(pack: &Pack) -> anyhow::Result<Option<Demo>> {
         match &pack.dir {
             Some(dir) => Demo::from_dir(dir),
-            None => Ok(None),
+            None => BUILT_IN
+                .iter()
+                .find(|(id, _)| *id == pack.id)
+                .map(|(id, text)| {
+                    let demo: Demo = serde_json::from_str(text)
+                        .with_context(|| format!("parsing the built-in demo rows of {id}"))?;
+                    demo.check_made_up()?;
+                    Ok(demo)
+                })
+                .transpose(),
         }
     }
 
-    /// Every `name` holds «نمونه» and every `phone` is a made-up number. The
-    /// refusal names the row and the field, never the value.
+    /// Every row is of a demo type ([`DEMO_TYPES`]); every `name` holds
+    /// «نمونه»; every `phone` and `mobile` is a string from the demo block;
+    /// no `email`, `bale_id` or `website` is there. Keys are checked at any
+    /// depth. The refusal names the row and the field, never the value.
     pub fn check_made_up(&self) -> anyhow::Result<()> {
         fn walk(v: &Value, row: &str) -> anyhow::Result<()> {
             match v {
                 Value::Object(o) => {
                     for (k, x) in o {
-                        match (k.as_str(), x) {
-                            ("name", Value::String(s)) if !s.contains(DEMO_NAME_WORD) => {
+                        let k = k.as_str();
+                        if DEMO_REFUSED_KEYS.contains(&k) {
+                            bail!("demo `{row}`: `{k}` is not allowed in a demo row");
+                        }
+                        if DEMO_PHONE_KEYS.contains(&k) {
+                            if !x.as_str().is_some_and(demo_phone_ok) {
+                                bail!(
+                                    "demo `{row}`: `{k}` must be the text {DEMO_PHONE_PREFIX} \
+                                     and three digits"
+                                );
+                            }
+                            continue;
+                        }
+                        match x {
+                            Value::String(s) if k == "name" && !s.contains(DEMO_NAME_WORD) => {
                                 bail!("demo `{row}`: a name must hold the word «{DEMO_NAME_WORD}»")
                             }
-                            ("phone", Value::String(s)) if !demo_phone_ok(s) => bail!(
-                                "demo `{row}`: a phone must be {DEMO_PHONE_PREFIX} and three digits"
-                            ),
                             _ => walk(x, row)?,
                         }
                     }
@@ -120,7 +168,17 @@ impl Demo {
                 _ => Ok(()),
             }
         }
-        self.seed.iter().try_for_each(|r| walk(&r.data, &r.key))
+        for r in &self.seed {
+            anyhow::ensure!(
+                DEMO_TYPES.contains(&r.type_.as_str()),
+                "demo `{}`: type `{}` is not a demo type ({})",
+                r.key,
+                r.type_,
+                DEMO_TYPES.join(", ")
+            );
+            walk(&r.data, &r.key)?;
+        }
+        Ok(())
     }
 }
 
@@ -154,13 +212,35 @@ fn import_module(command: &str) -> anyhow::Result<&str> {
         .ok_or_else(|| anyhow!("{command:?} is not an import command (<module>.import)"))
 }
 
+/// Whether `module` declares a type that holds personal data: one with a
+/// retention rule or intake fields, the rule seed rows are held to.
+fn holds_personal_data(state: &AppState, module: &str) -> bool {
+    let list = state.modules.list();
+    let types = list
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|m| m["id"] == module)
+        .flat_map(|m| m["entities"].as_array().into_iter().flatten())
+        .filter_map(|e| e["type"].as_str());
+    types
+        .filter_map(|t| state.modules.entity(t))
+        .any(|d| d.retention_days.is_some() || !d.intake_fields.is_empty())
+}
+
 /// Every import names a known `<module>.import` command of a module the pack
 /// has on, with an object as input and a key no seed row or other import
-/// uses. Checked before any write.
+/// uses. A module that holds personal data is refused first, whatever its
+/// commands: an import is no way around the seed rule. Checked before any
+/// write.
 pub(crate) fn check_imports(state: &AppState, pack: &Pack) -> anyhow::Result<()> {
     let mut seen: BTreeSet<&str> = pack.seed.iter().map(|r| r.key.as_str()).collect();
     for imp in &pack.imports {
         let module = import_module(&imp.command)?;
+        anyhow::ensure!(
+            !holds_personal_data(state, module),
+            "pack may not import personal data: {module}"
+        );
         anyhow::ensure!(
             state.commands.autonomy(&imp.command).is_some(),
             "import `{}`: this build has no command {}",
@@ -211,8 +291,8 @@ pub(crate) async fn apply_imports(
     Ok(())
 }
 
-/// Every demo row names a known entity type of a module the pack has on,
-/// keys are new (among demo rows, seed rows and imports), and each `@key`
+/// Every demo row is of a demo type and made up on its face, names a known
+/// entity type of a module the pack has on, keys are new (among demo rows, seed rows and imports), and each `@key`
 /// names an earlier demo row or one of the pack's seed rows. Checked before
 /// any write. Personal types are allowed here, and only here.
 fn check_demo(state: &AppState, pack: &Pack, demo: &Demo) -> anyhow::Result<()> {
@@ -390,19 +470,63 @@ mod tests {
                 data,
             }],
         };
-        let ok = json!({"name": "مریم نمونه", "phone": "09700000101", "page": "contact"});
+        let ok = json!({"name": "مریم نمونه", "phone": "09700000101", "page": "contact",
+            "who": {"mobile": "09700000102"}});
         demo(ok).check_made_up().unwrap();
         for (bad, want) in [
             (json!({"name": "مریم", "phone": "09700000101"}), "name"),
             (
                 json!({"name": "مریم نمونه", "phone": "09121234567"}),
-                "phone",
+                "`phone`",
             ),
             (json!({"who": {"name": "x"}}), "name"),
+            (json!({"mobile": "09121234567"}), "`mobile`"),
+            (json!({"who": [{"mobile": "09121234567"}]}), "`mobile`"),
+            // A phone that is not text is refused, whatever it holds.
+            (json!({"phone": 9121234567u64}), "`phone`"),
+            (json!({"phone": null}), "`phone`"),
+            (json!({"mobile": ["09700000101"]}), "`mobile`"),
+            (json!({"email": "someone@example.org"}), "`email`"),
+            (json!({"who": {"bale_id": "09121234567"}}), "`bale_id`"),
+            (json!({"links": [{"website": "example.org"}]}), "`website`"),
         ] {
             let err = demo(bad).check_made_up().unwrap_err().to_string();
             assert!(err.contains(want) && err.contains("`a`"), "{err}");
-            assert!(!err.contains("0912"), "the value is not echoed: {err}");
+            for part in ["912", "example", "someone"] {
+                assert!(!err.contains(part), "the value is not echoed: {err}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_demo_row_is_of_a_demo_type() {
+        let demo = |type_: &str| Demo {
+            seed: vec![SeedRow {
+                type_: type_.into(),
+                key: "a".into(),
+                data: json!({}),
+            }],
+        };
+        for t in DEMO_TYPES {
+            demo(t).check_made_up().unwrap();
+        }
+        for other in ["booking", "page", "site_request", "nope"] {
+            let err = demo(other).check_made_up().unwrap_err().to_string();
+            assert!(
+                err.contains(&format!("type `{other}`")) && err.contains("`a`"),
+                "{err}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_built_in_pack_carries_its_demo_rows() {
+        for (id, _) in BUILT_IN {
+            let pack = pack::by_name(id).unwrap();
+            assert_eq!(&pack.id, id);
+            assert!(pack.dir.is_none());
+            let demo = Demo::of(&pack).unwrap().unwrap();
+            assert!(!demo.seed.is_empty(), "{id}");
         }
     }
 

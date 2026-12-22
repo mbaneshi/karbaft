@@ -883,10 +883,14 @@ async fn pack_apply(
         Some(path) => PackVars::from_file(path)?,
         None => PackVars::default(),
     };
+    let want_demo = demo;
     let demo = match demo {
         true => karb_server::pack_demo::Demo::of(&pack)?,
         false => None,
     };
+    if want_demo && demo.is_none() {
+        println!("pack {} has no demo data", pack.id);
+    }
     let caps = karb_server::app::capabilities(&config)?;
     let mut modules: Vec<Box<dyn karb_core::module::Module>> =
         vec![Box::new(karb_core::site::SiteModule)];
