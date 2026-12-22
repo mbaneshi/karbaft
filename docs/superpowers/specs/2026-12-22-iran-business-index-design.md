@@ -1,9 +1,24 @@
 # Iran Business Index: architecture proposal
 
-**Date:** 2026-12-22 · **Status:** architecture approved by the founder on 2026-12-22, with the daily Iran file as the OSM source. M1 is not approved yet (§14). Planning only: no code, no data collection, no outreach, no production change.
+**Date:** 2026-12-22 · **Status:** architecture approved by the founder on 2026-12-22, with the daily Iran file as the OSM source. **Parked by the founder the same day, after M1 (see below).** This document is planning only: no code, no data collection, no outreach, no production change.
 **Epic:** #745. **Separate from:** #415 (revenue circulation); §9 is the contract between the two.
 **Builds on:** `tools/lead-scout` and PR #743 (industry profiles, fail-closed source policy), the private `find-clinic` tool, ADR 0004 (Persian text), 0008, 0020, 0024, 0029, 0031 and 0042 (jobs), FD-24, FD-54, FD-57, FD-58.
 **Box (FD-24):** control room. It is a Karbaft operator tool, never part of a customer's site.
+
+## Parked: what M1 found
+
+The founder approved M1 on 2026-12-22. It was built as a local tool and run once on real data: the OSM Iran file of 2026-12-21 and Overture release 2026-12-16.0.
+
+| Surveying offices listed | Fars | All of Iran |
+|---|---|---|
+| OpenStreetMap | 0 | 36 |
+| Overture | 0 | 1 |
+
+The zero is not a reading fault: the same code finds 185 dental practices in Fars in the OSM file. It says nothing about how many surveying offices exist, only that these sources do not list them.
+
+**Why it is parked:** the permitted sources are too thin for the first loop, and widening to other provinces does not help. Running it on a schedule (M2) would refresh the same thin list.
+
+**Reopen when** a professional body or guild gives written permission to use its member list, or paying customers have used up the existing leads. Nothing after M1 is authorised. The rest of this document is kept as designed.
 
 ## 1. Intent
 
@@ -297,9 +312,9 @@ M1 starts from a copy of the profile and policy code in PR #743 (industry profil
 ## 14. Decisions for the founder
 
 1. **Approve this architecture** as the outcome of M0. **Approved 2026-12-22.**
-2. **Start M1**, as cut in §10 and §11. **Open.** M1 needs a name and a GitHub account for its private repository.
+2. **Start M1**, as cut in §10 and §11. **Approved and built 2026-12-22; then parked.** M1 needs a name and a GitHub account for its private repository.
 3. **Read OSM from the daily Iran file** instead of the Overpass server. **Approved 2026-12-22.**
-4. **Permission requests.** **Open.** Should we ask any Iranian body in writing for its list? Recommended: wait for M1's field counts, then ask one.
+4. **Permission requests.** **Not decided; a granted request is a reason to reopen.** Should we ask any Iranian body in writing for its list? Recommended: wait for M1's field counts, then ask one.
 
 Written as my call, to correct if wrong: one row per establishment; the 98% merge gate; the 10% drop limit; weekly refresh; 24-month deletion; no AI in the first loop; suspension hides and only revocation deletes; M1 stops at a dry run.
 
