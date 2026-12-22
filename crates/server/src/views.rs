@@ -2,8 +2,11 @@
 //! 0047): ten view Definitions as data under `views/`, and the dashboard
 //! reads they name, each a name for a route that already exists with its
 //! own permission checks. Installed at boot, served at `GET /v1/views`.
+//! `views_assistant.json` names the views the assistant may place in an
+//! answer (stage 6b-3); an offer is not part of a served Definition.
 
-use karb_core::view::{self, ReadDecl, Shape, ViewDecl};
+use karb_core::view::{self, Offer, ReadDecl, Shape, ViewDecl};
+use std::collections::BTreeMap;
 
 /// `(type, Definition)`, leaves before the layout views that hold them.
 pub const DEFINITIONS: [(&str, &str); 10] = [
@@ -18,6 +21,10 @@ pub const DEFINITIONS: [(&str, &str); 10] = [
     ("view-stack", include_str!("views/view-stack.json")),
     ("view-grid", include_str!("views/view-grid.json")),
 ];
+
+/// What the assistant may place in an answer's view (stage 6b-3): each view
+/// it is offered, by type, with the read fields that fit each fact prop.
+pub const ASSISTANT: &str = include_str!("views_assistant.json");
 
 /// The dashboard reads, as `(owner, read)`: the owner is the name's prefix.
 pub fn reads() -> [(&'static str, ReadDecl); 3] {
@@ -75,8 +82,9 @@ pub fn reads() -> [(&'static str, ReadDecl); 3] {
     ]
 }
 
-/// Registers the reads, then every Definition (owner "server"); the error
-/// names the file. The same again is a no-op (a process may boot twice).
+/// Registers the reads, then every Definition (owner "server"), then the
+/// assistant's offers; the error names the file. The same again is a no-op
+/// (a process may boot twice).
 pub fn install() -> anyhow::Result<()> {
     for (owner, r) in reads() {
         view::register_read(owner, r)?;
@@ -86,6 +94,12 @@ pub fn install() -> anyhow::Result<()> {
         let v: ViewDecl = serde_json::from_str(json).map_err(|e| anyhow::anyhow!("{file}: {e}"))?;
         anyhow::ensure!(v.type_ == type_, "{file}: its type is {}", v.type_);
         view::register("server", v).map_err(|e| anyhow::anyhow!("{file}: {e}"))?;
+    }
+    let file = "crates/server/src/views_assistant.json";
+    let offers: BTreeMap<String, Offer> =
+        serde_json::from_str(ASSISTANT).map_err(|e| anyhow::anyhow!("{file}: {e}"))?;
+    for (type_, offer) in offers {
+        view::offer("server", &type_, offer).map_err(|e| anyhow::anyhow!("{file}: {e}"))?;
     }
     Ok(())
 }

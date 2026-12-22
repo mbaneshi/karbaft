@@ -466,7 +466,7 @@ No code changes.
 
 **Files:** Create `crates/server/src/views/assistant.json`, `web/dashboard/e2e/fixtures/answer.json`, `crates/server/tests/answers.rs`; modify `crates/server/src/views.rs`.
 
-- [ ] **Step 1: Write the two data files** as in "Interfaces", and **the failing tests** in `crates/server/tests/answers.rs` (no feature gate at the top; no site boot; `setup()` calls `karb_server::views::install().unwrap()`; so it takes no lock and runs in every CI leg):
+- [x] **Step 1: Write the two data files** as in "Interfaces", and **the failing tests** in `crates/server/tests/answers.rs` (no feature gate at the top; no site boot; `setup()` calls `karb_server::views::install().unwrap()`; so it takes no lock and runs in every CI leg):
 
 ```rust
 #[test] fn the_assistant_is_offered_five_views() {
@@ -497,10 +497,10 @@ No code changes.
 }
 ```
 
-- [ ] **Step 2: Run and see them fail.** `cargo test -p karb-server --locked --test answers`. Expected: every test fails with `view.not_offered` or an empty list of offers (nothing is offered yet). If `the_proof_answer_passes` reports anything other than `view.not_offered`, the document is wrong: fix the document. (If `trend`, `ends` or `label` are reported, #780 is not in the tree: go back to Task 0 Step 1.)
-- [ ] **Step 3: Implement** in `crates/server/src/views.rs`: `pub const ASSISTANT: &str = include_str!("views/assistant.json");` and, at the end of `install()`, parse it as a map of type to `view::Offer` and call `view::offer("server", type, offer)` for each, the error naming the file. The header comment of the file gains one sentence. Nothing else in the file moves.
-- [ ] **Step 4: Run** `cargo test -p karb-server --locked --test answers --test views --test screens --test docker_embeds --test vocabulary`. Expected: pass; `git status` shows `web/dashboard/e2e/fixtures/views.json` unchanged (an offer is not part of a served Definition).
-- [ ] **Step 5: Commit.** `feat(server): the views the assistant is offered and the fields that fit each fact, as data; the proof answer checked by the kernel (#670)`.
+- [x] **Step 2: Run and see them fail.** `cargo test -p karb-server --locked --test answers`. Expected: every test fails with `view.not_offered` or an empty list of offers (nothing is offered yet). If `the_proof_answer_passes` reports anything other than `view.not_offered`, the document is wrong: fix the document. (If `trend`, `ends` or `label` are reported, #780 is not in the tree: go back to Task 0 Step 1.)
+- [x] **Step 3: Implement** in `crates/server/src/views.rs`: `pub const ASSISTANT: &str = include_str!("views/assistant.json");` and, at the end of `install()`, parse it as a map of type to `view::Offer` and call `view::offer("server", type, offer)` for each, the error naming the file. The header comment of the file gains one sentence. Nothing else in the file moves.
+- [x] **Step 4: Run** `cargo test -p karb-server --locked --test answers --test views --test screens --test docker_embeds --test vocabulary`. Expected: pass; `git status` shows `web/dashboard/e2e/fixtures/views.json` unchanged (an offer is not part of a served Definition).
+- [x] **Step 5: Commit.** `feat(server): the views the assistant is offered and the fields that fit each fact, as data; the proof answer checked by the kernel (#670)`.
 
 ### Task 4: The two tools, the repair bound and the turn's seams
 
