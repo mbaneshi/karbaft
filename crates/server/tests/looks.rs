@@ -157,3 +157,61 @@ async fn each_look_emits_only_its_own_small_style_and_never_a_script() {
         assert!(end - start < 2_000, "{look} style is {} bytes", end - start);
     }
 }
+
+#[tokio::test]
+async fn a_sites_own_display_wins_under_every_look() {
+    let t = setup().await;
+    let looks = [
+        "classic",
+        "soft",
+        "minimal",
+        "civic",
+        "editorial",
+        "bento",
+        "neo",
+        "nature",
+        "haft-rang",
+        "girih",
+        "orosi",
+    ];
+    // The `h1` size rules of the page, in order: the last one wins.
+    let sizes = |html: &str| -> Vec<String> {
+        html.replace("h1 {", "h1{")
+            .split("h1{")
+            .skip(1)
+            .filter_map(|rule| {
+                let rule = &rule[..rule.find('}')?];
+                let from = rule.find("font-size:")? + "font-size:".len();
+                let size = &rule[from..];
+                Some(
+                    size[..size.find(';').unwrap_or(size.len())]
+                        .trim()
+                        .to_owned(),
+                )
+            })
+            .collect()
+    };
+    let mut version = 0;
+    for look in looks {
+        for own in [None, Some(3.0)] {
+            let mut theme = json!({"preset": "orosi", "primary": "#16235A", "accent": "#C8553D", "type_pair": "vazirmatn",
+                "roundness": "soft", "density": "comfortable", "motion": "subtle", "derivation_version": 1, "look": look});
+            if let Some(v) = own {
+                theme["scales"] = json!({"type": {"display": v}});
+            }
+            let input = json!({"group": "theme", "value": theme, "version": version});
+            t.state
+                .commands
+                .run(&t.admin, "settings.update", input)
+                .await
+                .unwrap();
+            version += 1;
+            let last = sizes(&t.html().await).pop().expect("an h1 size");
+            match own {
+                Some(_) => assert_eq!(last, "clamp(2rem, 6vw, 3rem)", "{look}"),
+                None if look == "editorial" => assert_eq!(last, "clamp(2.6rem,8vw,5.5rem)"),
+                None => assert_ne!(last, "clamp(2.6rem,8vw,5.5rem)", "{look}"),
+            }
+        }
+    }
+}
