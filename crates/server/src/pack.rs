@@ -799,6 +799,12 @@ impl PackVars {
         anyhow::ensure!(len <= MAX_VARS_FILE, "vars file over {MAX_VARS_FILE} bytes");
         let text =
             std::fs::read_to_string(path).with_context(|| format!("reading {}", path.display()))?;
+        Self::from_text(&text)
+    }
+
+    /// The same lines and the same refusals as [`PackVars::from_file`],
+    /// from text already in memory (a recipe's `business` part).
+    pub fn from_text(text: &str) -> anyhow::Result<PackVars> {
         let mut vars = PackVars::default();
         for (n, line) in text.split_terminator('\n').enumerate() {
             let n = n + 1;
