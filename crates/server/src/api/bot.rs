@@ -292,6 +292,7 @@ async fn chat(
         "reply": out.reply,
         "conversation_id": out.conversation_id,
         "changeset_id": out.changeset_id,
+        "proposal_ids": out.proposal_ids,
         "review_url": review_url,
     })))
 }
