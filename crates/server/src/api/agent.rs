@@ -1,4 +1,7 @@
 //! The agent over HTTP: its tools, the chat turn and conversation history.
+//! A caller that can draw a view under a reply says so (`views`): its turn
+//! is offered the view tools, and the reply and the history carry the
+//! checked tree (UI primitives stage 6b-3).
 
 use crate::{api::auth::CurrentUser, app::AppState, problem::Problem, public::load_page_by_id};
 use axum::{
@@ -56,6 +59,9 @@ struct ChatIn {
     /// page" is (conversation-first editing, slice 1).
     #[serde(default)]
     context: Option<ChatContext>,
+    /// The caller can draw a view under the reply (the assistant screen).
+    #[serde(default)]
+    views: bool,
 }
 
 #[derive(Deserialize)]
@@ -126,6 +132,22 @@ async fn chat(
             "text must be 1 to 2000 characters",
         ));
     }
+    // The view tools go to a caller that can draw a view and is not editing
+    // a page. A table a view may list is one this person may open: the same
+    // list `GET /v1/daftar/tables` gives them, the records' tables of it.
+    let mut options = agent::TurnOptions::default();
+    if input.views && input.context.is_none() {
+        let tables = super::daftar::readable_tables(&state, &user).await?;
+        let choices = tables
+            .into_iter()
+            .filter(|t| t.entity_type.is_some())
+            .map(|t| agent::Choice {
+                label: t.label.unwrap_or_else(|| t.name.clone()),
+                value: t.name,
+            })
+            .collect();
+        options.views = Some([("daftar.browse.table".to_owned(), choices)].into());
+    }
     let text = match &input.context {
         Some(c) => format!("{}\n{}", context_line(&state, &user, c).await?, input.text),
         None => input.text,
@@ -137,37 +159,44 @@ async fn chat(
         ids: state.ids.clone(),
         cause: None,
     };
-    let out = agent::run_turn(&state.agent, &ctx, input.conversation_id.as_deref(), &text).await?;
+    let id = input.conversation_id.as_deref();
+    let out = agent::run_turn_with(&state.agent, &ctx, id, &text, options).await?;
     Ok(Json(json!({
         "conversation_id": out.conversation_id,
         "reply": out.reply,
         "changeset_id": out.changeset_id,
         "proposal_ids": out.proposal_ids,
+        "view": out.view,
     })))
 }
 
-/// `{messages: [{role, content}]}`, oldest first, without tool messages;
-/// 404 `agent.conversation_not_found` unless it is the caller's.
+/// `{messages: [{role, content, view?}]}`, oldest first, without tool
+/// messages; `view` only on a reply that carries one and still passes the
+/// check. 404 `agent.conversation_not_found` unless it is the caller's.
 async fn conversation(
     State(state): State<AppState>,
     CurrentUser(user): CurrentUser,
     Path(id): Path<String>,
 ) -> Result<Json<Value>, Problem> {
     require_chat(&state, &user)?;
-    let messages = agent::conversation(&state.pool, &user.sub, &id)
+    let messages = agent::conversation_with_views(&state.pool, &user.sub, &id)
         .await
         .map_err(|e| Problem::internal(&e))?
         .ok_or_else(Problem::conversation_not_found)?;
     let messages: Vec<Value> = messages
         .into_iter()
-        .filter(|m| m.role != karb_core::capability::Role::Tool)
-        .map(|m| {
+        .filter(|(m, _)| m.role != karb_core::capability::Role::Tool)
+        .map(|(m, view)| {
             let content = if m.role == karb_core::capability::Role::User {
                 shown_content(&m.content)
             } else {
                 &m.content
             };
-            json!({"role": m.role, "content": content})
+            let mut message = json!({"role": m.role, "content": content});
+            if let Some(view) = view {
+                message["view"] = view;
+            }
+            message
         })
         .collect();
     Ok(Json(json!({ "messages": messages })))

@@ -10,7 +10,10 @@
 //! Every model call goes through the AI gate (ADR 0052), which decides by
 //! the site's setting, meters the call on the wallet and writes its
 //! telemetry row.
+//! A turn whose caller can draw a view is also offered the two tools of
+//! `answer.rs`, and its reply may carry a view (UI primitives stage 6b-3).
 
+use super::answer::{self, Answer, TurnOptions};
 use super::brain::{Brain, brain_prompt};
 use super::tools::{command_name, command_tools};
 use crate::capability::{
@@ -280,6 +283,8 @@ pub struct TurnOutcome {
     pub changeset_id: Option<String>,
     /// The proposals this turn filed for record changes, in the order asked.
     pub proposal_ids: Vec<String>,
+    /// The view the reply carries: the root node of the checked tree.
+    pub view: Option<Value>,
 }
 
 /// The person a turn acts for: the human behind an `Actor::agent_for` sub.
@@ -297,17 +302,31 @@ pub async fn conversation(
     owner: &str,
     id: &str,
 ) -> anyhow::Result<Option<Vec<Message>>> {
-    let rows: Vec<(String, String)> = sqlx::query_as(
-        "SELECT owner, content FROM agent_message WHERE conversation_id = ? ORDER BY seq",
+    let all = conversation_with_views(pool, owner, id).await?;
+    Ok(all.map(|rows| rows.into_iter().map(|(m, _)| m).collect()))
+}
+
+/// [`conversation`], each message with the view its reply carries: the
+/// stored tree, if it still passes today's check.
+pub async fn conversation_with_views(
+    pool: &SqlitePool,
+    owner: &str,
+    id: &str,
+) -> anyhow::Result<Option<Vec<(Message, Option<Value>)>>> {
+    let rows: Vec<(String, String, Option<String>)> = sqlx::query_as(
+        "SELECT owner, content, view FROM agent_message WHERE conversation_id = ? ORDER BY seq",
     )
     .bind(id)
     .fetch_all(pool)
     .await?;
-    if rows.is_empty() || rows.iter().any(|(o, _)| o != owner) {
+    if rows.is_empty() || rows.iter().any(|(o, _, _)| o != owner) {
         return Ok(None);
     }
     rows.iter()
-        .map(|(_, c)| serde_json::from_str(c).context("stored agent message corrupt"))
+        .map(|(_, c, v)| {
+            let message = serde_json::from_str(c).context("stored agent message corrupt")?;
+            Ok((message, v.as_deref().and_then(answer::still_valid)))
+        })
         .collect::<anyhow::Result<_>>()
         .map(Some)
 }
@@ -440,7 +459,7 @@ fn simulation_error(e: &FieldErrorsAt) -> String {
 }
 
 /// Field errors as the model reads them: `{pointer: {code, message}}`.
-fn field_errors(errors: &FieldErrors) -> Value {
+pub(super) fn field_errors(errors: &FieldErrors) -> Value {
     let map: serde_json::Map<String, Value> = errors
         .codes
         .iter()
@@ -629,6 +648,18 @@ pub async fn run_turn(
     conversation_id: Option<&str>,
     text: &str,
 ) -> Result<TurnOutcome, AgentError> {
+    run_turn_with(deps, ctx, conversation_id, text, TurnOptions::default()).await
+}
+
+/// [`run_turn`] for a caller that says what it can do with the reply:
+/// `options.views` offers the turn the tools that put a view under it.
+pub async fn run_turn_with(
+    deps: &AgentDeps,
+    ctx: &Ctx,
+    conversation_id: Option<&str>,
+    text: &str,
+    options: TurnOptions,
+) -> Result<TurnOutcome, AgentError> {
     if !deps.gate.has_provider() {
         return Err(AgentError::Missing);
     }
@@ -643,6 +674,7 @@ pub async fn run_turn(
         text,
         None,
         Provenance::Internal,
+        options,
     )
     .await
 }
@@ -692,6 +724,8 @@ pub async fn run_bot_turn(
         Some(&key),
         // The bot's turn comes from the owner's linked chat.
         Provenance::Internal,
+        // A chat client shows text only: the turn is offered no view tool.
+        TurnOptions::default(),
     )
     .await;
     guard.key = None;
@@ -819,11 +853,13 @@ async fn claim(
         reply: reply.content,
         changeset_id,
         proposal_ids,
+        view: None,
     }))
 }
 
 /// The turn itself. `bot_key` is set for [`run_bot_turn`]: it is the turn's
 /// id, and the stored messages mark its `bot_turn` row done.
+#[allow(clippy::too_many_arguments)]
 async fn run_turn_inner(
     deps: &AgentDeps,
     ctx: &Ctx,
@@ -834,23 +870,35 @@ async fn run_turn_inner(
     // What the proposals this turn files say about where the request came
     // from. A new entry point that carries outside content passes `Untrusted`.
     provenance: Provenance,
+    options: TurnOptions,
 ) -> Result<TurnOutcome, AgentError> {
     let owner = owner_of(ctx);
     let _one_at_a_time = deps.locks.lock(&conversation_id).await;
     // Only an existing conversation of the caller's can be continued; a new
     // one always gets a fresh id.
     let prior = if continuing {
-        conversation(&deps.pool, owner, &conversation_id)
+        conversation_with_views(&deps.pool, owner, &conversation_id)
             .await?
             .ok_or(AgentError::ConversationNotFound)?
     } else {
         Vec::new()
     };
+    // The conversation's latest view that still passes: what a follow-up changes.
+    let last = prior.iter().rev().find_map(|(_, view)| view.clone());
+    let last = last.and_then(|view| serde_json::from_value(view).ok());
+    let prior = prior.into_iter().map(|(message, _)| message);
 
     let brain: Brain = deps.settings.get_typed().await?;
-    let mut context = vec![Message::system(&system_prompt(&brain))];
+    let mut prompt = system_prompt(&brain);
+    let mut tools = toolbox(deps, ctx);
+    // A caller that can draw a view: the two view tools and their sentences.
+    let mut answer = options.views.map(|choices| Answer::new(choices, last));
+    if answer.is_some() {
+        tools.specs.extend(Answer::specs());
+        prompt = format!("{prompt}\n\n{}", answer::INSTRUCTIONS);
+    }
+    let mut context = vec![Message::system(&prompt)];
     context.extend(prior);
-    let tools = toolbox(deps, ctx);
     let turn_ref = bot_key.map_or_else(|| ctx.ids.new_id(), str::to_owned);
     // A retried bot turn reuses its id, so its calls continue the numbering
     // of the failed attempts: a hold ref is never reused (a reused ref would
@@ -899,10 +947,26 @@ async fn run_turn_inner(
         }
         for call in &calls {
             tool_calls += 1;
-            let result = run_tool(deps, ctx, &tools, &mut draft, &mut proposed, call).await?;
+            // A view tool is the turn's own: it is taken before the commands.
+            let result = match answer.as_mut().and_then(|a| a.run(call)) {
+                Some(result) => result,
+                None => run_tool(deps, ctx, &tools, &mut draft, &mut proposed, call).await?,
+            };
             new.push(Message::tool(&call.id, &result));
         }
     }
+    // A view needs its text, and a turn that ran out of calls on a view
+    // that never passed says so: the fixed sentence is the stored reply.
+    let queued = !draft.is_empty() || !proposed.is_empty();
+    let fixed = answer.as_ref();
+    if let Some(fixed) = fixed.and_then(|a| a.fixed_reply(reply.as_deref(), queued)) {
+        if reply.is_some() {
+            new.pop();
+        }
+        new.push(Message::assistant(fixed));
+        reply = Some(fixed.to_owned());
+    }
+    let view = answer.and_then(Answer::take);
     let reply = reply.unwrap_or_else(|| {
         new.push(Message::assistant(CAPPED_REPLY));
         CAPPED_REPLY.to_owned()
@@ -960,15 +1024,21 @@ async fn run_turn_inner(
         }
         reply
     };
+    let mut after = json!({"conversation_id": conversation_id, "model_calls": model_calls,
+                           "tool_calls": tool_calls, "changeset_id": changeset_id,
+                           "proposal_ids": proposal_ids});
+    if view.is_some() {
+        // That there was a view, never the view.
+        after["view"] = json!(true);
+    }
     store(
         deps,
         ctx,
         owner,
         &conversation_id,
         &new,
-        json!({"conversation_id": conversation_id, "model_calls": model_calls,
-               "tool_calls": tool_calls, "changeset_id": changeset_id,
-               "proposal_ids": proposal_ids}),
+        view.as_ref(),
+        after,
         bot_key.map(|key| (key, changeset_id.as_deref())),
     )
     .await?;
@@ -977,19 +1047,23 @@ async fn run_turn_inner(
         reply,
         changeset_id,
         proposal_ids,
+        view,
     })
 }
 
 /// Appends the turn's messages and its `agent.turn` event in one write.
-/// `bot` (key, changeset id) marks that `bot_turn` row done in the same
+/// `view`, the reply's checked tree, goes on the last message's row. `bot`
+/// (key, changeset id) marks that `bot_turn` row done in the same
 /// write, pointing at the last message (the reply), so stored messages and
 /// a `running` row never coexist.
+#[allow(clippy::too_many_arguments)]
 async fn store(
     deps: &AgentDeps,
     ctx: &Ctx,
     owner: &str,
     conversation_id: &str,
     messages: &[Message],
+    view: Option<&Value>,
     after: Value,
     bot: Option<(&str, Option<&str>)>,
 ) -> anyhow::Result<()> {
@@ -1002,12 +1076,13 @@ async fn store(
     .fetch_one(&mut *tx)
     .await?;
     let mut reply_seq = last;
+    let end = last + i64::try_from(messages.len())?;
     for (seq, m) in (last + 1..).zip(messages) {
         reply_seq = seq;
         let role = serde_json::to_value(m.role)?;
         sqlx::query(
-            "INSERT INTO agent_message (conversation_id, owner, seq, role, content, at)
-             VALUES (?, ?, ?, ?, ?, ?)",
+            "INSERT INTO agent_message (conversation_id, owner, seq, role, content, at, view)
+             VALUES (?, ?, ?, ?, ?, ?, ?)",
         )
         .bind(conversation_id)
         .bind(owner)
@@ -1015,6 +1090,7 @@ async fn store(
         .bind(role.as_str().unwrap_or_default())
         .bind(serde_json::to_string(m)?)
         .bind(&now)
+        .bind(view.filter(|_| seq == end).map(Value::to_string))
         .execute(&mut *tx)
         .await?;
     }
