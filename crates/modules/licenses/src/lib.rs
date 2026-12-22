@@ -14,12 +14,15 @@ mod import;
 mod items;
 mod pages;
 pub mod search;
+mod sector_pages;
+pub mod sectors;
 
 pub use derive::{BASE_KIT_SHARE, CheckRow, Derived, FamilyRow, Recipe, RecipeItem, derive};
 pub use derive_cmd::{Derive, DeriveInput};
 pub use import::{Import, ImportInput, ItemIn, LicenseIn, SectorIn};
 pub use items::{LicenseItem, LicenseItems, items};
 pub use pages::{PAGE_SIZE, addresses, detail_page, list_page};
+pub use sector_pages::{sector_page, sectors_page};
 
 use karb_core::sdk::{Module, ModuleBuilder};
 
