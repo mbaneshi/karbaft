@@ -20,7 +20,7 @@
 | `redirects` | نشانی‌های قدیمی | 0.1.0 |  | redirects |
 | `aliases` | نشانی‌های قدیمی با محتوا | 0.1.0 |  | aliases |
 
-## Commands (147)
+## Commands (149)
 
 | name | permission | autonomy | description |
 |---|---|---|---|
@@ -34,6 +34,8 @@
 | `appointment.find_slots` | `appointment:visit` | auto | List the bookable services, then the providers of a service, then free days, then free start times (service, provider or "any", day). Returns no personal data. |
 | `appointment.hold` | `appointment:visit` | never | Reserve a free slot (a find_slots token) for a patient's name and mobile: held for minutes pending an SMS code, or booked outright when the code is switched off. Visitors only. |
 | `appointment.hold.expire` | `appointment:system` | never | Expire one booking's hold once it has lapsed (the hold's own run-once job). Anything not held, or not yet lapsed, is left as it is. System only. |
+| `appointment.hours.get` | `availability_rule:read` | ask | The weekly working hours of each active doctor, as days with one or two time ranges, and whether all doctors share the same hours. Read only. |
+| `appointment.hours.set` | `availability_rule:write` | ask | Set the weekly working hours in one step: the open days and one or two time ranges, for every active doctor or for one. Replaces that doctor's weekly rules. Never cancels a booking (those outside the new hours are counted and kept) and never touches a rule that has a start or end date. Refused while a chosen day is closed in the booking settings. With check_only it answers what would change and writes nothing. |
 | `appointment.low_slots` | `appointment:system` | never | Send the owner's "free times are running short" alert, at most once a local day, when the site switched it on. System only. |
 | `appointment.release_hold` | `appointment:system` | never | Release a held booking whose code could not be sent: it becomes expired and its time is free again. Any other status is left as it is. System only. |
 | `appointment.remind` | `appointment:system` | never | Queue one booking's day-before reminder SMS (the reminder's own run-once job), once: nothing when it is no longer booked or confirmed, already reminded, or not due. System only. |
