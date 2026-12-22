@@ -346,6 +346,7 @@ Layout:
 | `provision <site> <binary> [label]` | installs the version, writes `/etc/karb/<site>.toml` (never overwritten), points the symlink, installs the units, enables the site and its daily backup timer, waits for `/readyz`, then writes the Traefik route. A site that already has a database (set up before karb-ctl) is backed up first and adopted |
 | `upgrade <site> <binary> [label]` | stops the site, backs it up, switches its symlink, starts it and waits for `/readyz`. If it isn't ready, puts back the previous binary **and the pre-upgrade database** (the failed one is moved aside, never deleted), restarts and exits non-zero |
 | `backup <site>` | runs `karb-backup@<site>` once (`karb backup --dir`, as the site's user) and prints the new file |
+| `genome-commit <site>` | runs `karb-genome@<site>` once (`karb genome export`, as the site's user), then commits the exported tree to the git repository `/var/lib/karb-genome/<site>` (root only). No commit when only `cell.lock` moved; nothing is pushed (ADR 0826) |
 | `restore <site> <file>` | takes a safety backup, stops the site, moves the live database aside as `karb.db.before-<time>`, copies the file in owned by the site's user, starts and waits for `/readyz` |
 | `remove <site>` | stops and disables the site and its timer, removes its route and symlink. Data, backups and config stay |
 | `exec <site> -- <args>` | runs `karb <args>` once as the site's own user in its sandbox |
@@ -817,6 +818,23 @@ sudo ls /var/lib/private/karb-backups/<site>/
 Copy backups off the machine too: a disk failure takes the backup
 directory with it. Backups hold personal data: keep them private, and know
 that a lead erased today stays in older backups until they rotate out.
+
+### The site's shape in git (`karb-ctl genome-commit`, ADR 0826)
+
+A backup holds the data; the genome holds the shape (settings, pages, pieces, agent
+files) as text, so its history can be read with git. It needs `git` on the host. The
+units are not installed by `provision`. To switch a site on:
+
+```
+sudo install -m 0644 deploy/karb-genome@.service deploy/karb-genome-commit@.service deploy/karb-genome-commit@.timer /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo karb-ctl genome-commit <site>                              # one now
+sudo systemctl enable --now karb-genome-commit@<site>.timer     # 04:30 ± 30 min
+```
+
+The export runs as the site's own user and writes only `/var/lib/karb-genome-export/<site>`.
+The repository is `/var/lib/karb-genome/<site>`, mode 0700, root. It has no remote.
+`docs/guides/genome.md` describes the tree.
 
 ### Off-site copy (`karb-offsite`)
 

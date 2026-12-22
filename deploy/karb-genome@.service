@@ -1,0 +1,27 @@
+# Writes one site's shape as text (cell slice C1), for `karb-ctl
+# genome-commit <site>` to commit. Runs as the site's own user, like the
+# backup unit: it reads the site's data and writes only its own scratch
+# folder, /var/lib/karb-genome-export/<site>/tree. It holds no git
+# repository and no credential but the site's config.
+[Unit]
+Description=karb genome export %i
+
+[Service]
+Type=oneshot
+LoadCredential=config:/etc/karb/%i.toml
+ExecStart=/usr/local/lib/karb/sites/%i genome export --config ${CREDENTIALS_DIRECTORY}/config --out /var/lib/karb-genome-export/%i/tree
+DynamicUser=yes
+User=karb-%i
+StateDirectory=karb/%i karb-genome-export/%i
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+PrivateNetwork=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+LockPersonality=yes
+MemoryMax=128M
+Nice=10

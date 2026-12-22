@@ -1,0 +1,11 @@
+# Commits one site's shape to its local git repository under
+# /var/lib/karb-genome/<site> (cell slice C1), run by
+# karb-genome-commit@<site>.timer. Root, because the repository is kept out
+# of the site user's reach. Nothing is pushed: there is no remote.
+[Unit]
+Description=karb genome commit %i
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/karb-ctl genome-commit %i
+Nice=10

@@ -1,6 +1,8 @@
 # Cell slice C1: the genome export Implementation Plan
 
-**Status:** draft for the founder. Nothing here is built. It is not built until the table "Decisions for the founder" is answered. **Issue:** to be opened when the plan is accepted.
+**Status:** accepted by the founder on 2026-12-22 ("Accept and build C1": every default in "Decisions for the founder" stands). Built in #826; the decision record is ADR 0826. **Issue:** #826.
+
+**How the build differs from this plan.** The module is one file, `crates/server/src/genome.rs`. It opens the site the way `pack apply` does, not read-only. Plans, translations, the event log's head and stored-file facts are read with SQL, because no store lists them. `translations.json` holds the stored rows, not the import file's form. `media.lock` has no content hash (none is stored). The export's scratch folder is `/var/lib/karb-genome-export/<site>` and there are three unit files, because the commit runs as root and the export as the site's user.
 
 **Goal:** A cell can write its own shape (its settings, pages, pieces, texts and agent configuration) as a folder of small text files, the same bytes every time for the same state, and a host step can commit that folder to a git repository. Nothing personal and nothing secret is ever written to it.
 

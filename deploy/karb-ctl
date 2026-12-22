@@ -15,6 +15,7 @@
 #   karb-ctl resume    <site>
 #   karb-ctl set-host  <site> <host> [--drop-old]
 #   karb-ctl pack-apply <site> <pack> [vars-file]
+#   karb-ctl genome-commit <site>
 #   karb-ctl hub-status
 #   karb-ctl hub-upgrade <binary> <version>
 #
@@ -35,6 +36,9 @@ set -euo pipefail
 KARB_ETC=${KARB_ETC:-/etc/karb}
 KARB_LIB=${KARB_LIB:-/usr/local/lib/karb}
 KARB_STATE=${KARB_STATE:-/var/lib/private}
+# One local git repository per site, written only by root (genome-commit).
+KARB_GENOME=${KARB_GENOME:-/var/lib/karb-genome}
+GIT=${GIT:-git}
 SYSTEMD_DIR=${SYSTEMD_DIR:-/etc/systemd/system}
 SYSTEMCTL=${SYSTEMCTL:-systemctl}
 SYSTEMD_RUN=${SYSTEMD_RUN:-systemd-run}
@@ -53,7 +57,7 @@ HUB_SETTLE=${HUB_SETTLE:-8}
 
 die() { echo "karb-ctl: $*" >&2; exit 1; }
 say() { echo "== $*" >&2; }
-usage() { sed -n '2,19p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2; }
+usage() { sed -n '2,20p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2; }
 
 # shellcheck source=/dev/null
 if [[ -f $KARB_ETC/ctl.env ]]; then source "$KARB_ETC/ctl.env"; fi
@@ -604,6 +608,44 @@ cmd_remove() {
 	say "take it out of $KARB_ETC/instances when you no longer need it"
 }
 
+genome_scratch() { echo "$KARB_STATE/karb-genome-export/$1/tree"; }
+genome_repo() { echo "$KARB_GENOME/$1"; }
+
+# Exports the site's shape as text (as the site's own user, through its
+# karb-genome@ unit) and commits it to the site's local git repository,
+# which only root writes. A commit is made only when a file other than
+# cell.lock changed. No remote is configured and nothing is pushed.
+cmd_genome_commit() {
+	local site=$1 scratch repo odd seq files
+	lookup "$site" >/dev/null
+	[[ -n $(current_version "$site") ]] || die "$site is not provisioned"
+	command -v "$GIT" >/dev/null || die "git is not installed on this host; nothing exported"
+	scratch=$(genome_scratch "$site")
+	repo=$(genome_repo "$site")
+	"$SYSTEMCTL" start "karb-genome@$site.service" || die "export of $site failed (journalctl -u karb-genome@$site)"
+	[[ -f $scratch/cell.toml ]] || die "export of $site left no tree at $scratch"
+	# The tree is written by the site's user: take plain files only.
+	odd=$(find "$scratch" ! -type f ! -type d -print -quit)
+	[[ -z $odd ]] || die "the exported tree holds something that is not a plain file: $odd"
+	mkdir -p "$repo"
+	chmod 700 "$repo"
+	[[ -d $repo/.git ]] || "$GIT" -C "$repo" init -q
+	find "$repo" -mindepth 1 -maxdepth 1 ! -name .git -exec rm -rf {} +
+	cp -R -P "$scratch/." "$repo/"
+	"$GIT" -C "$repo" add -A
+	if "$GIT" -C "$repo" rev-parse -q --verify HEAD >/dev/null &&
+		"$GIT" -C "$repo" diff --cached --quiet -- . ':(exclude)cell.lock'; then
+		"$GIT" -C "$repo" reset -q --hard
+		say "$site: the shape has not changed; no commit"
+		return 0
+	fi
+	files=$("$GIT" -C "$repo" diff --cached --name-only | wc -l | tr -d ' ')
+	seq=$(sed -n 's/^event_seq = //p' "$repo/cell.lock" | head -1)
+	"$GIT" -C "$repo" -c user.name=karb-ctl -c user.email=karb-ctl@localhost \
+		commit -q -m "$site: $files files changed, event ${seq:-0}"
+	say "$site: committed $files files at $repo"
+}
+
 cmd_exec() {
 	local site=$1
 	shift
@@ -962,7 +1004,7 @@ cmd_hub_upgrade() {
 cmd=$1
 shift
 case $cmd in
-status | provision | upgrade | backup | restore | remove | exec | smoke | rollback | deploy | suspend | resume | set-host | pack-apply | hub-status | hub-upgrade) ;;
+status | provision | upgrade | backup | restore | remove | exec | smoke | rollback | deploy | suspend | resume | set-host | pack-apply | genome-commit | hub-status | hub-upgrade) ;;
 -h | --help | help) usage ;;
 *) usage ;;
 esac
@@ -991,6 +1033,7 @@ suspend) (($# == 1)) || usage; cmd_suspend "$@" ;;
 resume) (($# == 1)) || usage; cmd_resume "$@" ;;
 set-host) (($# == 2 || $# == 3)) || usage; cmd_set_host "$@" ;;
 pack-apply) (($# == 2 || $# == 3)) || usage; cmd_pack_apply "$@" ;;
+genome-commit) (($# == 1)) || usage; cmd_genome_commit "$@" ;;
 hub-status) (($# == 0)) || usage; cmd_hub_status ;;
 hub-upgrade) (($# == 2)) || usage; cmd_hub_upgrade "$@" ;;
 esac

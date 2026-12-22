@@ -12,6 +12,7 @@ mod engine;
 mod engine_alerts;
 pub mod fleet;
 pub mod forms;
+pub mod genome;
 pub mod health;
 pub mod language;
 pub mod live;

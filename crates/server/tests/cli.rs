@@ -248,6 +248,80 @@ fn pack_apply_seeds_then_keeps() {
     assert!(!second.contains('+'), "{second}");
 }
 
+/// Cell slice C1: the export writes a tree, `--check` exits 1 only when the
+/// site moved on, and the tree seeds an empty site through `pack apply`.
+#[test]
+fn genome_export_checks_and_seeds_a_fresh_site() {
+    let dir = tempfile::tempdir().unwrap();
+    let cfg = write_config(dir.path());
+    let out = dir.path().join("genome");
+    // No site yet: nothing is created just to export it.
+    karb()
+        .args(["genome", "export", "--config"])
+        .arg(&cfg)
+        .arg("--out")
+        .arg(&out)
+        .assert()
+        .failure();
+    assert!(!out.exists());
+    karb()
+        .args(["pack", "apply", "--pack", "professional", "--config"])
+        .arg(&cfg)
+        .assert()
+        .success();
+    let export = |extra: &[&str]| {
+        karb()
+            .args(["genome", "export", "--config"])
+            .arg(&cfg)
+            .arg("--out")
+            .arg(&out)
+            .args(extra)
+            .output()
+            .unwrap()
+    };
+    let first = export(&[]);
+    assert!(
+        first.status.success(),
+        "{}",
+        String::from_utf8_lossy(&first.stderr)
+    );
+    let summary = String::from_utf8_lossy(&first.stdout).into_owned();
+    assert!(
+        summary.contains("cell.toml 1") && summary.contains("pages "),
+        "{summary}"
+    );
+    assert!(out.join("settings/theme.json").is_file());
+    let same = export(&["--check"]);
+    assert!(same.status.success() && same.stdout.is_empty());
+
+    std::fs::remove_file(out.join("settings/theme.json")).unwrap();
+    let moved = export(&["--check"]);
+    assert_eq!(moved.status.code(), Some(1));
+    assert_eq!(
+        String::from_utf8_lossy(&moved.stdout),
+        "+ settings/theme.json\n"
+    );
+    assert!(!out.join("settings/theme.json").exists(), "--check wrote");
+    assert!(export(&[]).status.success());
+
+    let fresh = tempfile::tempdir().unwrap();
+    let cfg2 = write_config(fresh.path());
+    let applied = karb()
+        .args(["pack", "apply", "--config"])
+        .arg(&cfg2)
+        .arg("--pack")
+        .arg(&out)
+        .assert()
+        .success()
+        .get_output()
+        .clone();
+    let applied = String::from_utf8(applied.stdout).unwrap();
+    assert!(
+        applied.contains("+ theme theme") && applied.contains("+ page home"),
+        "{applied}"
+    );
+}
+
 /// S1 (FD-24): a customer's pack is applied from its directory, not by name.
 /// karbaft.ir's pack has a lead form, so this needs the leads module.
 #[cfg(feature = "leads")]

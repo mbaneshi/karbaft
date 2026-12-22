@@ -69,6 +69,11 @@ enum Command {
         #[arg(long, default_value_t = 30)]
         keep_days: u32,
     },
+    /// The site's shape as a folder of text files (see docs/guides/genome.md).
+    Genome {
+        #[command(subcommand)]
+        command: GenomeCommand,
+    },
     /// Seed the site from a starter pack.
     Pack {
         #[command(subcommand)]
@@ -93,6 +98,25 @@ enum Command {
     Translations {
         #[command(subcommand)]
         command: TranslationsCommand,
+    },
+}
+
+#[derive(Subcommand)]
+enum GenomeCommand {
+    /// Write the site's settings, pages, pieces, plans and agent files to
+    /// `--out` as text, the same bytes for the same state. Nothing about a
+    /// person and no key is written. Safe while the site runs.
+    Export {
+        #[arg(long)]
+        config: PathBuf,
+        /// The folder to write. It is replaced as a whole; a `.git` folder
+        /// in it is kept.
+        #[arg(long)]
+        out: PathBuf,
+        /// Write nothing: list how `--out` differs from the site now, and
+        /// exit 1 when it does.
+        #[arg(long)]
+        check: bool,
     },
 }
 
@@ -503,6 +527,9 @@ async fn main() -> anyhow::Result<()> {
             eprintln!("password set for {username}; {ended} session(s) ended");
             Ok(())
         }
+        Command::Genome {
+            command: GenomeCommand::Export { config, out, check },
+        } => genome_export(Config::load(&config)?, &out, check).await,
         Command::Pack {
             command:
                 PackCommand::Apply {
@@ -834,6 +861,38 @@ async fn pages_flatten(config: Config, dry_run: bool, tool: &str) -> anyhow::Res
     Ok(())
 }
 
+/// `karb genome export`: reads the site, writes only under `out`.
+async fn genome_export(config: Config, out: &Path, check: bool) -> anyhow::Result<()> {
+    use karb_server::genome;
+    let db_file = config.data_dir.join(db::DB_FILE);
+    // Never create an empty site just to export it.
+    anyhow::ensure!(db_file.exists(), "no database at {}", db_file.display());
+    let caps = karb_server::app::capabilities(&config)?;
+    let mut modules: Vec<Box<dyn karb_core::module::Module>> =
+        vec![Box::new(karb_core::site::SiteModule)];
+    modules.extend(karb_modules::all());
+    let state = karb_server::app::build_state(config, modules, caps).await?;
+    let tree = genome::collect(&state).await?;
+    for note in &tree.notes {
+        eprintln!("note: {note}");
+    }
+    if check {
+        let diff = genome::check(out, &tree)?;
+        for line in &diff {
+            println!("{line}");
+        }
+        if !diff.is_empty() {
+            std::process::exit(1);
+        }
+        return Ok(());
+    }
+    genome::write(out, &tree)?;
+    for line in tree.summary() {
+        println!("{line}");
+    }
+    Ok(())
+}
+
 async fn pack_apply(
     config: Config,
     name: &str,
@@ -844,6 +903,28 @@ async fn pack_apply(
     use karb_server::pack::{self, PackChange, PackVars};
     // All are read before the site is opened: a bad file or an unknown
     // direction changes nothing.
+    // A genome folder (it has a `cell.toml`) is read once the site is open:
+    // its record references need the build's record types.
+    let genome_dir = Some(Path::new(name)).filter(|p| p.join("cell.toml").is_file());
+    if let Some(dir) = genome_dir {
+        anyhow::ensure!(
+            vars.is_none() && direction.is_none(),
+            "a genome takes no --vars and no --direction"
+        );
+        let caps = karb_server::app::capabilities(&config)?;
+        let mut modules: Vec<Box<dyn karb_core::module::Module>> =
+            vec![Box::new(karb_core::site::SiteModule)];
+        modules.extend(karb_modules::all());
+        let state = karb_server::app::build_state(config, modules, caps).await?;
+        let (pack, notes) = karb_server::genome::read(dir, &state.modules)?;
+        for note in &notes {
+            eprintln!("note: {note}");
+        }
+        for change in pack::apply(&state, &pack, &PackVars::default(), dry_run).await? {
+            println!("{change}");
+        }
+        return Ok(());
+    }
     let written = pack::load(name)?;
     let pack = pack::directed(&written, direction)?;
     if let Some(chosen) = pack::directions(&written)

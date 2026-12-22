@@ -179,6 +179,8 @@ jobs:
         run: shellcheck deploy/*.sh deploy/karb-ctl deploy/migrate-ground-to-karb deploy/karbaft-ops deploy/karb-offsite deploy/karb-agent-ops deploy/karb-job-runner deploy/karb-host-ops
       - name: karb-ctl
         run: bash deploy/test-ctl.sh
+      - name: karb-ctl genome-commit
+        run: bash deploy/test-genome.sh
       - name: karbaft-ops
         run: bash deploy/test-ops.sh
       - name: karb-offsite
