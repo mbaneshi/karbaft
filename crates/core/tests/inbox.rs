@@ -645,3 +645,85 @@ async fn the_input_is_shown_only_to_a_reader_who_may_run_the_command() {
     let item = items.iter().find(|i| i.id == unknown).unwrap();
     assert!(item.detail.get("input").is_none(), "{}", item.detail);
 }
+
+/// Files a proposal for a real record write, as `submit` would.
+async fn propose_page_update(t: &T, title: &str) -> String {
+    tick(t);
+    let ctx = ctx_for(t, t.admin.clone());
+    let mut page = home();
+    page["title"] = json!(title);
+    t.props
+        .propose(
+            &ctx,
+            NewProposal {
+                origin: "assistant",
+                key: title,
+                command: "page.update",
+                input: &json!({"id": t.page_id, "data": page, "version": 1}),
+                summary: "عنوان تازه",
+                provenance: Provenance::Internal,
+                effect_key: None,
+                ttl: None,
+            },
+        )
+        .await
+        .unwrap()
+}
+
+#[tokio::test]
+async fn a_proposal_item_carries_its_preview() {
+    let t = setup().await;
+    propose_page_update(&t, "خانهٔ ما").await;
+    let ctx = ctx_for(&t, t.admin.clone());
+    let view = inbox(&t).waiting(&ctx).await;
+    let preview = &view.items[0].detail["preview"];
+    assert_eq!(preview["before"]["title"], "خانه");
+    assert_eq!(preview["after"]["title"], "خانهٔ ما");
+    // A command that offers no dry run has no `preview` key at all.
+    tick(&t);
+    t.props
+        .propose(
+            &ctx,
+            NewProposal {
+                origin: "engine",
+                key: "no-dry-run",
+                command: "page.set_block",
+                input: &json!({"page_id": t.page_id, "version": 1, "block_id": "hero", "props": {}}),
+                summary: "بدون پیش‌نمایش",
+                provenance: Provenance::Internal,
+                effect_key: None,
+                ttl: None,
+            },
+        )
+        .await
+        .unwrap();
+    let view = inbox(&t).waiting(&ctx).await;
+    assert!(view.items[1].detail.get("preview").is_none());
+    assert!(view.items[1].detail.get("input").is_some());
+    // A reader who may not run the command sees neither the input nor a preview.
+    let reader = ctx_for(&t, actor(&["proposal:read"], ActorKind::Human));
+    let view = inbox(&t).waiting(&reader).await;
+    assert!(view.items[0].detail.get("input").is_none());
+    assert!(view.items[0].detail.get("preview").is_none());
+}
+
+#[tokio::test]
+async fn a_preview_that_no_longer_validates_is_null_and_the_item_is_still_listed() {
+    let t = setup().await;
+    let id = propose_page_update(&t, "خانهٔ ما").await;
+    // The page moves on: the proposal's base version is no longer the stored one.
+    let ctx = ctx_for(&t, t.admin.clone());
+    t.commands
+        .run(
+            &ctx,
+            "page.update",
+            json!({"id": t.page_id, "data": home(), "version": 1}),
+        )
+        .await
+        .unwrap();
+    let view = inbox(&t).waiting(&ctx).await;
+    assert_eq!(view.items.len(), 1);
+    assert_eq!(view.items[0].id, id);
+    assert_eq!(view.items[0].detail["preview"], Value::Null);
+    assert!(view.items[0].detail.get("preview").is_some());
+}

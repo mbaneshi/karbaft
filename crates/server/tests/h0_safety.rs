@@ -350,6 +350,60 @@ const OUTREACH_AUTO: &[&str] = &[
     "crm.outreach.reconcile",
 ];
 
+/// The record types the assistant may propose changes to
+/// (`Entity::AGENT_PROPOSES`), reviewed: neither holds personal data, and a
+/// proposal only waits in the inbox until a person decides.
+const AGENT_PROPOSED_TYPES: &[&str] = &["faq_item", "shop_product"];
+
+/// F1: a record type opts in to the assistant's proposals only when it is on
+/// the reviewed list, and a listed type that is built in has opted in.
+#[tokio::test]
+async fn f1_only_reviewed_record_types_opt_in_to_agent_proposals() {
+    let (_app, state, _d) = setup().await;
+    let opted: Vec<String> = state
+        .modules
+        .agent_proposed()
+        .iter()
+        .map(|d| d.type_.clone())
+        .collect();
+    for type_ in &opted {
+        assert!(
+            AGENT_PROPOSED_TYPES.contains(&type_.as_str()),
+            "{type_} opts in to agent proposals but is not on the reviewed list"
+        );
+    }
+    for type_ in AGENT_PROPOSED_TYPES {
+        // A type whose module is not built in this feature set is skipped.
+        if state.modules.entity(type_).is_some() {
+            assert!(
+                opted.iter().any(|t| t == type_),
+                "{type_} is on the reviewed list but did not opt in"
+            );
+        }
+    }
+    // The assistant never runs such a write itself: it needs approval.
+    let agent = Ctx::system(Actor {
+        sub: "agent:u".into(),
+        username: "agent:u".into(),
+        perms: vec!["*:*".into()],
+        kind: ActorKind::Agent,
+    });
+    for type_ in &opted {
+        for verb in ["create", "update"] {
+            let name = format!("{type_}.{verb}");
+            let err = state
+                .commands
+                .run(&agent, &name, serde_json::json!({}))
+                .await
+                .unwrap_err();
+            assert!(
+                matches!(err, CommandError::NeedsApproval),
+                "{name}: {err:?}"
+            );
+        }
+    }
+}
+
 /// F1: over the full application registry, an agent holding every
 /// permission is stopped (needs approval, or forbidden) by every command
 /// except the reviewed allowlist.

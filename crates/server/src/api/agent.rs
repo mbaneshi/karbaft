@@ -142,6 +142,7 @@ async fn chat(
         "conversation_id": out.conversation_id,
         "reply": out.reply,
         "changeset_id": out.changeset_id,
+        "proposal_ids": out.proposal_ids,
     })))
 }
 

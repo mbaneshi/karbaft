@@ -34,6 +34,11 @@ pub trait Entity: Serialize + DeserializeOwned + JsonSchema + Send + Sync + 'sta
     /// Fields an anonymous visitor may set through `<type>.intake`; a
     /// non-empty list makes this an intake entity (e.g. a lead from a form).
     const INTAKE_FIELDS: &'static [&'static str] = &[];
+    /// The assistant may propose creating and updating rows of this type:
+    /// each change waits in the inbox with a preview until a person decides.
+    /// Off by default; the reviewed list of types that opt in lives in
+    /// `crates/server/tests/h0_safety.rs` (`AGENT_PROPOSED_TYPES`).
+    const AGENT_PROPOSES: bool = false;
     /// How long rows are kept (personal data); `None` = no retention rule.
     const RETENTION_DAYS: Option<u32> = None;
     /// Narrows the retention rule: an SQL condition the sweep ANDs onto
@@ -152,6 +157,8 @@ pub struct EntityDef {
     pub versioned: bool,
     /// Non-empty for an intake entity (see [`Entity::INTAKE_FIELDS`]).
     pub intake_fields: Vec<String>,
+    /// See [`Entity::AGENT_PROPOSES`].
+    pub agent_proposes: bool,
     pub retention_days: Option<u32>,
     /// See [`Entity::RETENTION_WHERE`].
     pub retention_where: Option<String>,
@@ -247,6 +254,7 @@ impl EntityDef {
             version: E::VERSION,
             versioned: E::VERSIONED,
             intake_fields: E::INTAKE_FIELDS.iter().map(|f| (*f).to_owned()).collect(),
+            agent_proposes: E::AGENT_PROPOSES,
             retention_days: E::RETENTION_DAYS,
             retention_where: E::RETENTION_WHERE.map(str::to_owned),
             audit_values: E::AUDIT_VALUES.iter().map(|f| (*f).to_owned()).collect(),
@@ -815,6 +823,51 @@ impl EntityStore {
         Ok(())
     }
 
+    /// What `create` would store, without writing: the same validation and
+    /// reference check, none of the module's hooks. A value only a unique
+    /// index refuses is found by the write itself.
+    pub(crate) async fn dry_create(
+        &self,
+        ctx: &Ctx,
+        def: &EntityDef,
+        data: Value,
+    ) -> Result<Value, CommandError> {
+        let mut conn = self.pool.acquire().await.map_err(anyhow::Error::from)?;
+        Ok(checked_new(&mut conn, ctx, def, data).await?.0)
+    }
+
+    /// What `update` would replace and store, without writing.
+    pub(crate) async fn dry_update(
+        &self,
+        ctx: &Ctx,
+        def: &EntityDef,
+        id: &str,
+        data: Value,
+        expected_version: i64,
+    ) -> Result<(Value, Value), CommandError> {
+        let mut conn = self.pool.acquire().await.map_err(anyhow::Error::from)?;
+        let (before, after) = checked_update(&mut conn, ctx, def, id, data).await?;
+        check_version(&mut conn, def, id, expected_version).await?;
+        Ok((before.ok_or(CommandError::EntityNotFound)?, after))
+    }
+
+    /// What `delete` would remove, without writing.
+    pub(crate) async fn dry_delete(
+        &self,
+        def: &EntityDef,
+        id: &str,
+        expected_version: i64,
+    ) -> Result<Value, CommandError> {
+        let mut conn = self.pool.acquire().await.map_err(anyhow::Error::from)?;
+        // The order of the write: references first, then the version.
+        let before = fetch_data(&mut conn, def, id).await?;
+        if before.is_some() {
+            check_unreferenced(&mut conn, def, id).await?;
+        }
+        check_version(&mut conn, def, id, expected_version).await?;
+        before.ok_or(CommandError::EntityNotFound)
+    }
+
     /// IMMEDIATE: takes the write lock up front (see SettingsStore::put:
     /// avoids SQLITE_BUSY_SNAPSHOT).
     pub(crate) async fn begin(
@@ -851,6 +904,56 @@ async fn forget_record_lang(tx: &mut SqliteConnection, id: &str) -> anyhow::Resu
     Ok(())
 }
 
+/// What a create would store: the data validated in the record's language
+/// with its references checked, then that language and the site's base
+/// language. The write and its dry run both call this.
+async fn checked_new(
+    tx: &mut SqliteConnection,
+    ctx: &Ctx,
+    def: &EntityDef,
+    data: Value,
+) -> Result<(Value, Lang, Lang), CommandError> {
+    let base = crate::settings::base_lang_in(tx).await?;
+    let lang = ctx.lang.unwrap_or(base);
+    let foreign = crate::settings::foreign_phones_in(tx).await?;
+    let data = def.validate(data, lang, foreign)?;
+    check_refs(tx, def, &data, None).await?;
+    Ok((data, lang, base))
+}
+
+/// What an update would store, with the stored data it replaces (`None`:
+/// no such row). The write and its dry run both call this.
+async fn checked_update(
+    tx: &mut SqliteConnection,
+    ctx: &Ctx,
+    def: &EntityDef,
+    id: &str,
+    data: Value,
+) -> Result<(Option<Value>, Value), CommandError> {
+    let lang = record_lang(tx, id)
+        .await?
+        .or(ctx.lang)
+        .unwrap_or(crate::settings::base_lang_in(tx).await?);
+    let foreign = crate::settings::foreign_phones_in(tx).await?;
+    let data = def.validate(data, lang, foreign)?;
+    let before = fetch_data(tx, def, id).await?;
+    check_refs(tx, def, &data, before.as_ref()).await?;
+    Ok((before, data))
+}
+
+/// Refuses a version that is not the stored one, as the guarded write does.
+async fn check_version(
+    tx: &mut SqliteConnection,
+    def: &EntityDef,
+    id: &str,
+    expected_version: i64,
+) -> Result<(), CommandError> {
+    match conflict_or_missing(tx, def, id).await {
+        CommandError::EntityConflict { current } if current == expected_version => Ok(()),
+        e => Err(e),
+    }
+}
+
 /// The create on the caller's transaction (which holds the write lock):
 /// validation, reference check, row, event (as `command`), `on_created`.
 pub(crate) async fn create_in(
@@ -860,14 +963,10 @@ pub(crate) async fn create_in(
     data: Value,
     command: &str,
 ) -> Result<(String, i64), CommandError> {
-    let base = crate::settings::base_lang_in(tx).await?;
-    let lang = ctx.lang.unwrap_or(base);
-    let foreign = crate::settings::foreign_phones_in(tx).await?;
-    let data = def.validate(data, lang, foreign)?;
+    let (data, lang, base) = checked_new(tx, ctx, def, data).await?;
     let text = serde_json::to_string(&data).map_err(|e| anyhow!(e))?;
     let id = ctx.ids.new_id();
     let now = crate::clock::to_db(ctx.clock.now());
-    check_refs(tx, def, &data, None).await?;
     sqlx::query(AssertSqlSafe(format!(
         "INSERT INTO {} (id, data, version, search_key, created_at, updated_at, created_by, updated_by)
          VALUES (?, ?, 1, ?, ?, ?, ?, ?)",
@@ -920,17 +1019,10 @@ pub(crate) async fn update_in(
     ops: Option<&Value>,
     command: &str,
 ) -> Result<i64, CommandError> {
-    let lang = record_lang(tx, id)
-        .await?
-        .or(ctx.lang)
-        .unwrap_or(crate::settings::base_lang_in(tx).await?);
-    let foreign = crate::settings::foreign_phones_in(tx).await?;
-    let data = def.validate(data, lang, foreign)?;
+    let (before, data) = checked_update(tx, ctx, def, id, data).await?;
     let text = serde_json::to_string(&data).map_err(|e| anyhow!(e))?;
     let now = crate::clock::to_db(ctx.clock.now());
     let new_version = expected_version + 1;
-    let before = fetch_data(tx, def, id).await?;
-    check_refs(tx, def, &data, before.as_ref()).await?;
     let affected = sqlx::query(AssertSqlSafe(format!(
         "UPDATE {} SET data = ?, version = ?, search_key = ?, updated_at = ?, updated_by = ?
          WHERE id = ? AND version = ?",

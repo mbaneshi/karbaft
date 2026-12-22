@@ -1,5 +1,7 @@
 //! The generated `<type>.create|update|delete` commands, plus `<type>.intake`
-//! for intake entities.
+//! for intake entities. The three writes offer a dry run
+//! (`{"before": .., "after": ..}`); intake and erase offer none. `before`
+//! is the stored row and is shown only to a caller who may read the type.
 
 use super::{EntityDef, EntityStore};
 use crate::command::{Autonomy, CommandError, ErasedCommand, FieldErrors};
@@ -172,6 +174,35 @@ impl ErasedCommand for CrudCommand {
                 Ok(json!({}))
             }
         }
+    }
+    async fn dry_run(&self, ctx: &Ctx, input: Value) -> Result<Option<Value>, CommandError> {
+        let (before, after) = match self.op {
+            Op::Create => {
+                let i: CreateIn = parse(input)?;
+                let after = self.store.dry_create(ctx, &self.def, i.data).await?;
+                (Value::Null, after)
+            }
+            Op::Update => {
+                let i: UpdateIn = parse(input)?;
+                self.store
+                    .dry_update(ctx, &self.def, &i.id, i.data, i.version)
+                    .await?
+            }
+            Op::Delete => {
+                let i: DeleteIn = parse(input)?;
+                let before = self.store.dry_delete(&self.def, &i.id, i.version).await?;
+                (before, Value::Null)
+            }
+            Op::Intake | Op::Erase => return Ok(None),
+        };
+        // `after` is the caller's own input. `before` is the stored row: only
+        // for a caller who may read this type, as the record API requires.
+        let before = if ctx.actor.can(&format!("{}:read", self.def.type_)) {
+            before
+        } else {
+            Value::Null
+        };
+        Ok(Some(json!({"before": before, "after": after})))
     }
 }
 

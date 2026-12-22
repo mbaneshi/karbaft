@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 vi.mock('$lib/api/commands', () => ({ runCommand: vi.fn() }));
 
 import { runCommand } from '$lib/api/commands';
-import { canApprove, channelLabel, countLabel, decide, detailLines, flags, hasOwnScreen, isRefusal, showEmpty, sourceLabel, type InboxItem } from './logic';
+import { canApprove, changedFields, channelLabel, countLabel, decide, detailLines, flags, hasOwnScreen, isRefusal, previewOf, showEmpty, sourceLabel, type InboxItem } from './logic';
 import { INBOX } from './messages';
 
 const item = (over: Partial<InboxItem> = {}): InboxItem => ({
@@ -104,5 +104,50 @@ describe('the approvals inbox logic', () => {
 		expect(showEmpty({ items: [], failed: [] })).toBe(true);
 		expect(showEmpty({ items: [], failed: ['crm'] })).toBe(false);
 		expect(showEmpty({ items: [item()], failed: [] })).toBe(false);
+	});
+
+	it('changed_fields_lists_only_what_differs', () => {
+		const before = { question: 'ساعت کاری؟', answer: '۹ تا ۵', published: true, position: 1 };
+		const after = { question: 'ساعت کاری؟', answer: '۹ تا ۶', published: true, position: 1 };
+		expect(changedFields(before, after)).toEqual([{ field: 'answer', before: '۹ تا ۵', after: '۹ تا ۶' }]);
+		// A field that appears or disappears counts as changed; nested values are compared whole.
+		expect(changedFields({ a: 1, tags: ['x'] }, { tags: ['x'], b: 2 })).toEqual([
+			{ field: 'a', before: 1, after: undefined },
+			{ field: 'b', before: undefined, after: 2 }
+		]);
+	});
+
+	it('a_created_record_lists_every_field_as_new', () => {
+		expect(changedFields(null, { question: 'س', answer: 'ج' })).toEqual([
+			{ field: 'question', before: undefined, after: 'س' },
+			{ field: 'answer', before: undefined, after: 'ج' }
+		]);
+		// A deleted record lists every field as removed.
+		expect(changedFields({ question: 'س' }, null)).toEqual([{ field: 'question', before: 'س', after: undefined }]);
+	});
+
+	it('a_null_preview_shows_the_fallback', () => {
+		// No `preview` key: the command offers none. `null`: it cannot be shown now.
+		expect(previewOf(item())).toEqual({ kind: 'none' });
+		expect(previewOf(item({ detail: { command: 'faq_item.update', input: {}, preview: null } }))).toEqual({ kind: 'unavailable' });
+		expect(previewOf(item({ detail: { command: 'faq_item.create', input: { data: {} }, preview: { before: null, after: { question: 'س' } } } }))).toEqual({
+			kind: 'changes',
+			type: 'faq_item',
+			verb: 'create',
+			comparable: false,
+			id: null,
+			record: { question: 'س' },
+			changes: [{ field: 'question', before: undefined, after: 'س' }]
+		});
+		// An update names its record: the id from the input, the record as it is now.
+		const update = previewOf(
+			item({ detail: { command: 'faq_item.update', input: { id: 'f1', version: 2 }, preview: { before: { question: 'س', answer: 'الف' }, after: { question: 'س', answer: 'ب' } } } })
+		);
+		expect(update).toMatchObject({ kind: 'changes', verb: 'update', comparable: true, id: 'f1', record: { question: 'س', answer: 'الف' } });
+		// A delete seen by someone who may not read the record: nothing to compare, and it is still a delete.
+		const hidden = previewOf(item({ detail: { command: 'faq_item.delete', input: { id: 'f1', version: 2 }, preview: { before: null, after: null } } }));
+		expect(hidden).toMatchObject({ kind: 'changes', verb: 'delete', comparable: false, id: 'f1', changes: [] });
+		// Only a proposal carries a preview.
+		expect(previewOf(item({ source: 'changeset', detail: { preview: null } }))).toEqual({ kind: 'none' });
 	});
 });
