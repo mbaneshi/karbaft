@@ -20,7 +20,7 @@
 | `redirects` | نشانی‌های قدیمی | 0.1.0 |  | redirects |
 | `aliases` | نشانی‌های قدیمی با محتوا | 0.1.0 |  | aliases |
 
-## Commands (144)
+## Commands (150)
 
 | name | permission | autonomy | description |
 |---|---|---|---|
@@ -54,6 +54,7 @@
 | `booking_settings.delete` | `booking_settings:write` | ask | Delete a booking_settings (تنظیمات نوبت‌دهی); optimistic lock by version, needs approval for agents. |
 | `booking_settings.update` | `booking_settings:write` | ask | Update a booking_settings (تنظیمات نوبت‌دهی); optimistic lock by version. |
 | `crm.demo_link.open` | `crm:demo_open` | never | Resolve a demo tracking link /d/<tag> to its demo address and, when asked, note a link_opened activity (at most one per ten minutes). Visitors only; reads one opportunity. |
+| `crm.import` | `crm:manage` | never | File a batch of found businesses, each as crm.prospect.file would; answers with counts. Run by the operator from the server's console (karb data import). |
 | `crm.log_activity` | `crm_activity:write` | ask | Log an activity on a sales opportunity; a next follow-up date on it also becomes the opportunity's next follow-up. |
 | `crm.opportunity.attach_demo` | `crm_opportunity:write` | ask | Attach a demo address to a sales opportunity and give it a short tracking link /d/<tag>; the tag stays when the address changes. |
 | `crm.opportunity.mark_won` | `crm_opportunity:write` | ask | Close a sales opportunity as won, with the contract amount in rials if known; clears its follow-up. |
@@ -66,6 +67,7 @@
 | `crm.outreach.reconcile` | `crm_outreach_draft:write` | auto | Move queued outreach messages to sent or failed from the delivery queue, logging each once. Safe to run any time. |
 | `crm.outreach.reject` | `crm_outreach_draft:write` | ask | Reject a drafted (or approved, not yet sent) message with a reason; nothing is sent. |
 | `crm.outreach.settings_set` | `crm_outreach_settings:write` | never | The founder sets the outreach rules (cold SMS, opt-out line, daily cap, quiet hours, time zone, re-contact days, link base, the follow-up pulse, and the referral ask on won deals: its message tag and the days to wait after closing); fields left out keep their stored value. Returns the stored settings. |
+| `crm.prospect.file` | `crm:prospect` | ask | File one found business with the audit of its public site: the business, a sales opportunity, the audit and its score, and a first message that waits for a person's approval. Sends nothing. The same business is filed once; one that was contacted, said no or is in talks gets no message. |
 | `crm.pulse.run` | `crm:system` | never | System only: drafts the due follow-ups of open sales opportunities (never sends; each draft waits for the founder's approval), drafts one referral ask per won deal once the wait after closing has passed, and flags opportunities with no recent activity as stale. Does nothing while the pulse is off in the outreach settings. |
 | `crm.referral.ask` | `crm:system` | never | System only: drafts the one referral ask of a won sales opportunity once the wait after closing has passed (never sends; the draft waits for the founder's approval), or schedules itself for when it is due. While the pulse or the referral message is off in the outreach settings it drafts nothing and looks again a day later. |
 | `crm_activity.create` | `crm_activity:write` | ask | Create a crm_activity (فعالیت); returns its id and version. |
@@ -90,6 +92,10 @@
 | `crm_outreach_settings.create` | `crm_outreach_settings:write` | ask | Create a crm_outreach_settings (تنظیمات ارسال پیام); returns its id and version. |
 | `crm_outreach_settings.delete` | `crm_outreach_settings:write` | ask | Delete a crm_outreach_settings (تنظیمات ارسال پیام); optimistic lock by version, needs approval for agents. |
 | `crm_outreach_settings.update` | `crm_outreach_settings:write` | ask | Update a crm_outreach_settings (تنظیمات ارسال پیام); optimistic lock by version. |
+| `crm_site_audit.create` | `crm_site_audit:write` | ask | Create a crm_site_audit (بررسی سایت); returns its id and version. |
+| `crm_site_audit.delete` | `crm_site_audit:write` | ask | Delete a crm_site_audit (بررسی سایت); optimistic lock by version, needs approval for agents. |
+| `crm_site_audit.erase` | `crm_site_audit:erase` | never | Erase a crm_site_audit (بررسی سایت); erases personal data on request; people only, never agents. |
+| `crm_site_audit.update` | `crm_site_audit:write` | ask | Update a crm_site_audit (بررسی سایت); optimistic lock by version. |
 | `faq_item.create` | `faq_item:write` | ask | Create a faq_item (پرسش); returns its id and version. |
 | `faq_item.delete` | `faq_item:write` | ask | Delete a faq_item (پرسش); optimistic lock by version, needs approval for agents. |
 | `faq_item.update` | `faq_item:write` | ask | Update a faq_item (پرسش); optimistic lock by version. |

@@ -1172,6 +1172,7 @@ impl Module for Crm {
         m.entity::<GrowthAsset>();
         m.entity::<OutreachDraft>();
         m.entity::<OutreachSettings>();
+        m.entity::<prospect::SiteAudit>();
         m.setup(SETUP);
         m.setup(guard::SETUP);
         m.command_with(|db| LogActivity { db });
@@ -1188,6 +1189,8 @@ impl Module for Crm {
         m.command_with(|db| outreach::EraseOutreach { db });
         m.command_with(|db| outreach::SetOutreachSettings { db });
         m.command_with(|db| pulse::PulseRun { db });
+        m.command_with(|db| prospect::FileProspect { db });
+        m.command_with(|db| prospect::ImportProspects { db });
         m.command_with(|db| referral::ReferralAsk { db });
         for subscription in referral::SUBSCRIPTIONS {
             m.on(subscription);
@@ -1209,11 +1212,13 @@ impl Module for Crm {
 mod channel;
 mod guard;
 mod inbox;
+mod prospect;
 pub use channel::Channel;
 /// The outreach guard's boot SQL (tables, seal reset, monotone backfill);
 /// public so a test can run it again as a reboot would.
 #[doc(hidden)]
 pub use guard::SETUP as GUARD_SETUP;
+pub use prospect::{AuditStatus, SiteAudit};
 pub mod outreach;
 pub use outreach::check_limits;
 mod pulse;

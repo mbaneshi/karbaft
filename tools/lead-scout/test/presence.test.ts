@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { analyseHtml, checkPresence, robotsAllowsRoot, score } from "../src/presence.ts";
+import { analyseHtml, assertPublicUrl, checkPresence, isPublicAddress, robotsAllowsRoot, score } from "../src/presence.ts";
 
 describe("robots.txt", () => {
   test("allow by default and with empty Disallow", () => {
@@ -26,6 +26,7 @@ describe("analyseHtml", () => {
       https: true,
       mobile_viewport: true,
       booking_hint: true,
+      contact_hint: false,
       social_links: ["instagram.com/clinic", "t.me/clinic"],
     });
     expect(JSON.stringify(a)).not.toContain("example.test");
@@ -39,13 +40,14 @@ describe("analyseHtml", () => {
 
 describe("checkPresence", () => {
   const now = () => "2026-12-10T00:00:00.000Z";
+  const lookup = async () => ["93.184.216.34"];
   test("robots disallow stops before the homepage", async () => {
     const calls: string[] = [];
     const fake = (async (url: string | URL | Request) => {
       calls.push(String(url));
       return new Response("User-agent: *\nDisallow: /", { status: 200 });
     }) as typeof fetch;
-    const p = await checkPresence("osm:node/1", "https://a.test/", { fetchImpl: fake, now });
+    const p = await checkPresence("osm:node/1", "https://a.test/", { fetchImpl: fake, now, lookup });
     expect(p.status).toBe("robots_disallowed");
     expect(calls).toEqual(["https://a.test/robots.txt"]);
   });
@@ -56,7 +58,7 @@ describe("checkPresence", () => {
       if (String(url).endsWith("/robots.txt")) return new Response("", { status: 404 });
       return new Response('<meta name="viewport" content="x">', { status: 200, headers: { "content-type": "text/html" } });
     }) as typeof fetch;
-    const p = await checkPresence("osm:node/1", "https://a.test/deep/page", { fetchImpl: fake, now });
+    const p = await checkPresence("osm:node/1", "https://a.test/deep/page", { fetchImpl: fake, now, lookup });
     expect(calls.map((c) => c.url)).toEqual(["https://a.test/robots.txt", "https://a.test/"]);
     expect(calls[0]!.ua).toStartWith("lead-scout/");
     expect(p.status).toBe("ok");
@@ -66,8 +68,65 @@ describe("checkPresence", () => {
     const fake = (async () => {
       throw new Error("boom");
     }) as unknown as typeof fetch;
-    const p = await checkPresence("osm:node/1", "https://a.test/", { fetchImpl: fake, now });
+    const p = await checkPresence("osm:node/1", "https://a.test/", { fetchImpl: fake, now, lookup });
     expect(p.status).toBe("error");
     expect(p.score).toBe(0);
+  });
+});
+
+describe("only public sites are read", () => {
+  const now = () => "2026-12-10T00:00:00.000Z";
+  const page = () => new Response("<form>", { status: 200, headers: { "content-type": "text/html" } });
+
+  test("private, local and reserved addresses are not public", () => {
+    for (const ip of ["127.0.0.1", "10.1.2.3", "172.16.0.1", "192.168.1.1", "169.254.169.254", "100.64.0.1", "0.0.0.0", "::1", "fd00::1", "fe80::1", "::ffff:10.0.0.1"])
+      expect(isPublicAddress(ip)).toBe(false);
+    for (const ip of ["93.184.216.34", "185.143.233.1", "2a01:4f8::1"]) expect(isPublicAddress(ip)).toBe(true);
+  });
+  test("addresses with a login, a port or another scheme are refused", async () => {
+    const lookup = async () => ["93.184.216.34"];
+    for (const url of ["ftp://a.test/", "http://u:p@a.test/", "http://a.test:8080/", "file:///etc/passwd"])
+      expect(assertPublicUrl(url, lookup)).rejects.toThrow();
+  });
+  test("a site on a private address is never requested", async () => {
+    let calls = 0;
+    const fake = (async () => {
+      calls++;
+      return page();
+    }) as unknown as typeof fetch;
+    for (const [site, ips] of [
+      ["http://192.168.1.10/", ["192.168.1.10"]],
+      ["https://intranet.test/", ["10.0.0.5"]],
+      ["https://mixed.test/", ["93.184.216.34", "127.0.0.1"]],
+    ] as const) {
+      const p = await checkPresence("osm:node/1", site, { fetchImpl: fake, now, lookup: async () => [...ips] });
+      expect(p.status).toBe("error");
+      expect(p.error).toBe("address not public");
+    }
+    expect(calls).toBe(0);
+  });
+  test("a redirect to a private address stops there", async () => {
+    const calls: string[] = [];
+    const fake = (async (url: string | URL | Request) => {
+      calls.push(String(url));
+      if (String(url).endsWith("/robots.txt")) return new Response("", { status: 404 });
+      return new Response("", { status: 302, headers: { location: "http://inside.test/admin" } });
+    }) as typeof fetch;
+    const lookup = async (host: string) => (host === "inside.test" ? ["10.0.0.5"] : ["93.184.216.34"]);
+    const p = await checkPresence("osm:node/1", "https://a.test/", { fetchImpl: fake, now, lookup });
+    expect(p.status).toBe("error");
+    expect(calls).toEqual(["https://a.test/robots.txt", "https://a.test/"]);
+  });
+  test("a redirect to another public page is followed and judged at its final address", async () => {
+    const fake = (async (url: string | URL | Request) => {
+      const u = String(url);
+      if (u.endsWith("/robots.txt")) return new Response("", { status: 404 });
+      if (u === "http://a.test/") return new Response("", { status: 301, headers: { location: "https://www.a.test/" } });
+      return new Response('<a href="tel:0">x</a>', { status: 200, headers: { "content-type": "text/html" } });
+    }) as typeof fetch;
+    const p = await checkPresence("osm:node/1", "http://a.test/", { fetchImpl: fake, now, lookup: async () => ["93.184.216.34"] });
+    expect(p.status).toBe("ok");
+    expect(p.https).toBe(true);
+    expect(p.contact_hint).toBe(true);
   });
 });

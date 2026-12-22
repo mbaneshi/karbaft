@@ -1,6 +1,7 @@
 import { isSocialUrl } from "./normalize.ts";
 import type { Presence } from "./schema.ts";
 import { USER_AGENT } from "./overpass.ts";
+import { lookup as dnsLookup } from "node:dns/promises";
 
 const UA_TOKEN = "lead-scout";
 const MAX_BYTES = 512 * 1024;
@@ -50,11 +51,18 @@ export function robotsAllowsRoot(robots: string, token = UA_TOKEN): boolean {
 
 const BOOKING_RE = /(نوبت[‌ ]?دهی|رزرو|نوبت آنلاین|دریافت نوبت|booking|appointment|book now|paziresh24|nobat\.ir|doctoreto|drsaina)/i;
 
+/** A way to reach the business from the page: a call or mail link, a chat link, a form, or a "contact us" link. */
+const CONTACT_RE = /(href\s*=\s*["']?(tel:|mailto:|https?:\/\/(wa\.me|api\.whatsapp\.com)\/)|<form[\s>]|تماس با ما|ارتباط با ما|contact[- ]us)/i;
+
 /** Pure analysis of a fetched homepage. Never extracts names, phones or emails. */
-export function analyseHtml(html: string, finalUrl: string): Pick<Presence, "https" | "mobile_viewport" | "booking_hint" | "social_links"> {
+export function analyseHtml(
+  html: string,
+  finalUrl: string,
+): Pick<Presence, "https" | "mobile_viewport" | "booking_hint" | "contact_hint" | "social_links"> {
   const https = finalUrl.startsWith("https://");
   const mobile_viewport = /<meta[^>]+name\s*=\s*["']?viewport["']?[^>]*>/i.test(html);
   const booking_hint = BOOKING_RE.test(html);
+  const contact_hint = CONTACT_RE.test(html);
   const social = new Set<string>();
   for (const m of html.matchAll(/href\s*=\s*["']([^"']+)["']/gi)) {
     const href = m[1]!;
@@ -68,7 +76,68 @@ export function analyseHtml(html: string, finalUrl: string): Pick<Presence, "htt
       }
     }
   }
-  return { https, mobile_viewport, booking_hint, social_links: [...social].sort() };
+  return { https, mobile_viewport, booking_hint, contact_hint, social_links: [...social].sort() };
+}
+
+export type Lookup = (host: string) => Promise<string[]>;
+
+const systemLookup: Lookup = async (host) => (await dnsLookup(host, { all: true })).map((a) => a.address);
+
+/** Whether an address is on the public internet (not this machine, a private network or a reserved block). */
+export function isPublicAddress(ip: string): boolean {
+  const v4 = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(ip.replace(/^::ffff:/i, ""));
+  if (v4) {
+    const [a, b] = [Number(v4[1]), Number(v4[2])];
+    if (a === 0 || a === 10 || a === 127 || a >= 224) return false;
+    if (a === 100 && b >= 64 && b <= 127) return false;
+    if (a === 169 && b === 254) return false;
+    if (a === 172 && b >= 16 && b <= 31) return false;
+    if (a === 192 && (b === 168 || b === 0)) return false;
+    if (a === 198 && (b === 18 || b === 19)) return false;
+    return true;
+  }
+  const v6 = ip.toLowerCase();
+  if (!v6.includes(":")) return false;
+  if (v6 === "::" || v6 === "::1") return false;
+  // Unique local, link local, multicast, and v4 addresses written inside v6.
+  return !/^(f[cd]|fe[89ab]|ff|64:ff9b:|::ffff:|2002:)/.test(v6);
+}
+
+/**
+ * A page this tool may read: plain http(s) on the standard port, no login in
+ * the address, and a host that resolves only to public addresses. Anything
+ * else is refused before a request is made.
+ */
+export async function assertPublicUrl(url: string, lookup: Lookup): Promise<URL> {
+  const u = new URL(url);
+  if (u.protocol !== "https:" && u.protocol !== "http:") throw new Error("not a web address");
+  if (u.username || u.password || u.port) throw new Error("address not allowed");
+  const host = u.hostname.replace(/^\[|\]$/g, "");
+  const addresses = await lookup(host);
+  if (addresses.length === 0 || !addresses.every(isPublicAddress)) throw new Error("address not public");
+  return u;
+}
+
+const MAX_HOPS = 3;
+
+/** GET that follows at most three redirects, checking each hop like the first address. */
+async function publicGet(
+  url: string,
+  doFetch: typeof fetch,
+  lookup: Lookup,
+  init: RequestInit,
+  timeoutMs: number,
+): Promise<{ res: Response; url: string }> {
+  let at = url;
+  for (let hop = 0; hop <= MAX_HOPS; hop++) {
+    await assertPublicUrl(at, lookup);
+    const res = await doFetch(at, { ...init, redirect: "manual", signal: AbortSignal.timeout(timeoutMs) });
+    const to = res.status >= 300 && res.status < 400 ? res.headers.get("location") : null;
+    if (!to) return { res, url: at };
+    await res.body?.cancel().catch(() => {});
+    at = new URL(to, at).toString();
+  }
+  throw new Error("too many redirects");
 }
 
 export function score(p: Pick<Presence, "has_website" | "https" | "mobile_viewport" | "booking_hint" | "social_links">): number {
@@ -94,9 +163,10 @@ async function readCapped(res: Response): Promise<string> {
 export async function checkPresence(
   sourceRef: string,
   website: string,
-  opts: { fetchImpl?: typeof fetch; timeoutMs?: number; now?: () => string } = {},
+  opts: { fetchImpl?: typeof fetch; timeoutMs?: number; now?: () => string; lookup?: Lookup } = {},
 ): Promise<Presence> {
   const doFetch = opts.fetchImpl ?? fetch;
+  const lookup = opts.lookup ?? systemLookup;
   const timeoutMs = opts.timeoutMs ?? 10_000;
   const checked_at = (opts.now ?? (() => new Date().toISOString()))();
   const base: Presence = {
@@ -109,6 +179,7 @@ export async function checkPresence(
     https: false,
     mobile_viewport: false,
     booking_hint: false,
+    contact_hint: false,
     social_links: [],
     score: 0,
   };
@@ -120,7 +191,13 @@ export async function checkPresence(
     return { ...base, error: "invalid url" };
   }
   try {
-    const r = await doFetch(`${origin}/robots.txt`, { headers, redirect: "follow", signal: AbortSignal.timeout(timeoutMs) });
+    await assertPublicUrl(`${origin}/`, lookup);
+  } catch {
+    // Not a public web address: no request is made at all.
+    return { ...base, error: "address not public" };
+  }
+  try {
+    const { res: r } = await publicGet(`${origin}/robots.txt`, doFetch, lookup, { headers }, timeoutMs);
     if (r.ok && !robotsAllowsRoot(await readCapped(r))) {
       const p = { ...base, status: "robots_disallowed" as const, has_website: true, https: origin.startsWith("https:") };
       return { ...p, score: score(p) };
@@ -129,12 +206,12 @@ export async function checkPresence(
     // No reachable robots.txt: treated as allow (standard behaviour).
   }
   try {
-    const res = await doFetch(`${origin}/`, { headers, redirect: "follow", signal: AbortSignal.timeout(timeoutMs) });
+    const { res, url: finalUrl } = await publicGet(`${origin}/`, doFetch, lookup, { headers }, timeoutMs);
     if (!res.ok) return { ...base, error: `HTTP ${res.status}` };
     const type = res.headers.get("content-type") ?? "";
     if (!type.includes("html")) return { ...base, status: "not_html", has_website: true };
     const html = await readCapped(res);
-    const a = analyseHtml(html, res.url || `${origin}/`);
+    const a = analyseHtml(html, finalUrl);
     const p = { ...base, ...a, status: "ok" as const, has_website: true };
     return { ...p, score: score(p) };
   } catch (e) {

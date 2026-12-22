@@ -1,0 +1,621 @@
+//! The client loop's filing step: one found business, with what a look at
+//! its own public site showed, becomes a business, a deal and a first
+//! message that waits for a person (`crm.prospect.file`).
+//!
+//! The finder (`tools/lead-scout`) does the finding and the looking; this
+//! command only files. It never sends: the message is an ordinary outreach
+//! draft, so it waits in the inbox and goes through `crm.outreach.approve`
+//! with every rule that command runs. A business is drafted at most once,
+//! and never after it was contacted, said no, or moved into talks. The
+//! finding in the message is one of this file's fixed sentences, chosen by
+//! the audit's flags: no text from the looked-at site is stored or sent.
+
+use crate::outreach::{SQL_BUSINESS, TS, create_draft, fetch, no_visitors, other};
+use crate::{Business, Opportunity, OutreachChannel, Source, Stage, Verification};
+use karb_core::sdk::{
+    Autonomy, Command, CommandError, Ctx, Db, Entity, FieldErrors, SqliteConnection, Value,
+    async_trait, json, sqlx,
+};
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
+
+/// What the look at the site ended with (the finder's own words).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+#[schemars(
+    inline,
+    extend("x-labels" = ["بررسی شد", "سایت ندارد", "باز نشد", "اجازهٔ بررسی نداد", "صفحهٔ وب نبود"])
+)]
+pub enum AuditStatus {
+    #[default]
+    Ok,
+    NoSite,
+    Error,
+    RobotsDisallowed,
+    NotHtml,
+}
+
+/// One look at a business's own public site. Flags only: nothing a person
+/// wrote on the site is kept.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[schemars(extend(
+    "x-order" = ["business", "status", "https", "mobile", "booking", "contact", "score", "checked_at"],
+    "x-icon" = "list-checks",
+    "x-section" = "audience",
+    "x-description" = "نتیجهٔ هر بار بررسی سایت یک کسب‌وکار: امن است، روی گوشی درست است، می‌شود نوبت گرفت یا پرسید."
+))]
+pub struct SiteAudit {
+    #[schemars(extend("x-label" = "کسب‌وکار", "x-ref" = "crm_business"))]
+    pub business: String,
+    #[serde(default)]
+    #[schemars(extend("x-label" = "نتیجه"))]
+    pub status: AuditStatus,
+    #[serde(default)]
+    #[schemars(extend("x-label" = "اتصال امن"))]
+    pub https: bool,
+    #[serde(default)]
+    #[schemars(extend("x-label" = "آمادهٔ گوشی"))]
+    pub mobile: bool,
+    #[serde(default)]
+    #[schemars(extend("x-label" = "نوبت‌گیری آنلاین"))]
+    pub booking: bool,
+    #[serde(default)]
+    #[schemars(extend("x-label" = "راه تماس یا پرسش"))]
+    pub contact: bool,
+    #[schemars(range(min = 0, max = 100), extend("x-label" = "امتیاز"))]
+    pub score: i64,
+    #[schemars(extend("x-label" = "زمان بررسی", "x-widget" = "datetime"))]
+    pub checked_at: String,
+}
+
+impl Entity for SiteAudit {
+    const TYPE: &'static str = "crm_site_audit";
+    const LABEL: &'static str = "بررسی سایت";
+    const LABEL_PLURAL: &'static str = "بررسی‌های سایت";
+    const TITLE_FIELD: &'static str = "checked_at";
+    /// An old look says nothing about the site today.
+    const RETENTION_DAYS: Option<u32> = Some(365);
+    /// Flags about a public site: nothing personal.
+    const AUDIT_VALUES: &'static [&'static str] = &[
+        "business",
+        "status",
+        "https",
+        "mobile",
+        "booking",
+        "contact",
+        "score",
+        "checked_at",
+    ];
+}
+
+/// The business as the finder read it at its source.
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct FoundBusiness {
+    pub name: String,
+    #[serde(default)]
+    pub category: String,
+    #[serde(default)]
+    pub city: String,
+    #[serde(default)]
+    pub district: String,
+    #[serde(default)]
+    pub address: String,
+    #[serde(default)]
+    pub website: String,
+    /// The business's public landline, never a person's number.
+    #[serde(default)]
+    pub phone: String,
+    pub source: Source,
+    /// The stable id at the source: the same value is the same business.
+    pub source_ref: String,
+    #[serde(default)]
+    pub collected_at: Option<String>,
+    #[serde(default)]
+    pub usage_restrictions: String,
+}
+
+/// What the look at the site showed.
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct AuditInput {
+    #[serde(default)]
+    pub status: AuditStatus,
+    #[serde(default)]
+    pub https: bool,
+    #[serde(default)]
+    pub mobile: bool,
+    #[serde(default)]
+    pub booking: bool,
+    #[serde(default)]
+    pub contact: bool,
+    pub checked_at: String,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct ProspectInput {
+    pub business: FoundBusiness,
+    /// Absent when the business has no site, or its site was not looked at.
+    #[serde(default)]
+    pub audit: Option<AuditInput>,
+    /// Which run found it, e.g. `scout:dental:shiraz`.
+    #[serde(default)]
+    pub campaign: String,
+    /// The approved message asset the first message is written from; empty
+    /// files the deal without a message.
+    #[serde(default)]
+    pub asset_tag: String,
+    /// A business scoring below this gets a deal and no message.
+    #[serde(default)]
+    pub min_score: Option<i64>,
+}
+
+const DEFAULT_MIN_SCORE: i64 = 25;
+
+/// What one audit means: the score (0 to 100, higher = more to offer), the
+/// codes behind it and the status stored.
+struct Reading {
+    status: AuditStatus,
+    score: Option<i64>,
+    codes: Vec<&'static str>,
+}
+
+fn read(website: &str, audit: Option<&AuditInput>) -> Reading {
+    let fixed = |status, score, code| Reading {
+        status,
+        score,
+        codes: vec![code],
+    };
+    if website.trim().is_empty() {
+        return fixed(AuditStatus::NoSite, Some(100), "no_site");
+    }
+    let Some(a) = audit else {
+        return fixed(AuditStatus::Ok, None, "not_checked");
+    };
+    match a.status {
+        AuditStatus::NoSite => fixed(AuditStatus::NoSite, Some(100), "no_site"),
+        AuditStatus::Error => fixed(AuditStatus::Error, Some(85), "unreachable"),
+        // The site asked not to be read, or is not a page: nothing is known.
+        AuditStatus::RobotsDisallowed | AuditStatus::NotHtml => {
+            fixed(a.status, None, "not_checked")
+        }
+        AuditStatus::Ok => {
+            let found: Vec<(&str, i64)> = [
+                (!a.mobile, "no_mobile", 30),
+                (!a.booking, "no_booking", 25),
+                (!a.https, "no_https", 20),
+                (!a.contact, "no_contact", 10),
+            ]
+            .into_iter()
+            .filter_map(|(missing, code, weight)| missing.then_some((code, weight)))
+            .collect();
+            Reading {
+                status: AuditStatus::Ok,
+                score: Some(found.iter().map(|(_, w)| w).sum()),
+                codes: found.into_iter().map(|(c, _)| c).collect(),
+            }
+        }
+    }
+}
+
+/// The one sentence the first message carries for a finding. Fixed text:
+/// a draft never holds anything read from the site.
+fn sentence(code: &str) -> Option<&'static str> {
+    Some(match code {
+        "no_site" => "نشانی سایتی از شما پیدا نکردیم",
+        "unreachable" => "سایت شما هنگام بررسی ما باز نشد",
+        "no_mobile" => "سایت شما برای نمایش روی گوشی تنظیم نشده است",
+        "no_booking" => "در سایت شما راهی برای گرفتن نوبت آنلاین ندیدیم",
+        "no_https" => "سایت شما اتصال امن (قفل مرورگر) ندارد",
+        "no_contact" => "در سایت شما راه روشنی برای تماس یا پرسش ندیدیم",
+        _ => return None,
+    })
+}
+
+// ---------------------------------------------------------------- matching
+
+fn fold(s: &str) -> String {
+    s.chars()
+        .filter(|c| *c != '\u{200c}')
+        .map(|c| match c {
+            'ي' => 'ی',
+            'ك' => 'ک',
+            c => c,
+        })
+        .collect::<String>()
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+        .to_lowercase()
+}
+
+/// The last ten digits (Persian and Arabic digits read as Latin).
+fn phone_key(s: &str) -> String {
+    let digits: Vec<char> = s
+        .chars()
+        .filter_map(|c| match c {
+            '0'..='9' => Some(c),
+            '۰'..='۹' => char::from_digit(c as u32 - '۰' as u32, 10),
+            '٠'..='٩' => char::from_digit(c as u32 - '٠' as u32, 10),
+            _ => None,
+        })
+        .collect();
+    if digits.len() < 8 {
+        return String::new();
+    }
+    digits[digits.len().saturating_sub(10)..].iter().collect()
+}
+
+fn domain_key(url: &str) -> String {
+    let rest = url.trim().to_lowercase();
+    let rest = rest
+        .strip_prefix("https://")
+        .or_else(|| rest.strip_prefix("http://"))
+        .unwrap_or(&rest);
+    let host = rest.split(['/', '?', '#', ':']).next().unwrap_or("");
+    host.strip_prefix("www.").unwrap_or(host).to_owned()
+}
+
+struct Keys {
+    phone: String,
+    domain: String,
+    name_city: String,
+}
+
+fn keys(name: &str, city: &str, phone: &str, website: &str) -> Keys {
+    let name = fold(name);
+    Keys {
+        phone: phone_key(phone),
+        domain: domain_key(website),
+        name_city: if name.is_empty() {
+            String::new()
+        } else {
+            format!("{name}|{}", fold(city))
+        },
+    }
+}
+
+/// The stored business with this `source_ref`, or the `source_ref` of one
+/// that shares a phone, a site or a name in the same city (a person decides
+/// those: never merged, never filed twice).
+enum Known {
+    Same(String),
+    Like(String),
+    New,
+}
+
+async fn known(conn: &mut SqliteConnection, b: &FoundBusiness) -> Result<Known, CommandError> {
+    let rows: Vec<(String, String)> = sqlx::query_as("SELECT id, data FROM crm_crm_business")
+        .fetch_all(conn)
+        .await
+        .map_err(other)?;
+    let mine = keys(&b.name, &b.city, &b.phone, &b.website);
+    let mut like = None;
+    for (id, data) in rows {
+        let v: Value = serde_json::from_str(&data).map_err(other)?;
+        let s = |k: &str| v[k].as_str().unwrap_or("");
+        if s("source_ref") == b.source_ref {
+            return Ok(Known::Same(id));
+        }
+        let theirs = keys(s("name"), s("city"), s("phone"), s("website"));
+        let shared = |a: &str, b: &str| !a.is_empty() && a == b;
+        if like.is_none()
+            && (shared(&mine.phone, &theirs.phone)
+                || shared(&mine.domain, &theirs.domain)
+                || shared(&mine.name_city, &theirs.name_city))
+        {
+            like = Some(s("source_ref").to_owned());
+        }
+    }
+    Ok(like.map_or(Known::New, Known::Like))
+}
+
+// ---------------------------------------------------------------- the rule
+
+/// Why this business gets no first message, if anything says so. The order
+/// is fixed: a "no" comes before everything else.
+async fn no_draft(
+    conn: &mut SqliteConnection,
+    business: &str,
+) -> Result<Option<&'static str>, CommandError> {
+    let (biz, _) = fetch(conn, SQL_BUSINESS, business)
+        .await?
+        .ok_or(CommandError::EntityNotFound)?;
+    let n = |sql: &'static str| sqlx::query_scalar::<_, i64>(sql).bind(business.to_owned());
+    let people_said_no = n("SELECT COUNT(*) FROM crm_crm_contact
+         WHERE json_extract(data, '$.business') = ?
+           AND json_extract(data, '$.do_not_contact') = 1")
+    .fetch_one(&mut *conn)
+    .await
+    .map_err(other)?;
+    if biz["do_not_contact"] == true || people_said_no > 0 {
+        return Ok(Some("do_not_contact"));
+    }
+    let in_talks = n("SELECT COUNT(*) FROM crm_crm_opportunity
+         WHERE json_extract(data, '$.business') = ?
+           AND COALESCE(json_extract(data, '$.stage'), 'discovered')
+               NOT IN ('discovered', 'qualified')")
+    .fetch_one(&mut *conn)
+    .await
+    .map_err(other)?;
+    if in_talks > 0 {
+        return Ok(Some("already_in_talks"));
+    }
+    let contacted = n("SELECT COUNT(*) FROM crm_crm_activity a
+         JOIN crm_crm_opportunity o ON o.id = json_extract(a.data, '$.opportunity')
+         WHERE json_extract(o.data, '$.business') = ?
+           AND json_extract(a.data, '$.kind') IN ('outreach_sent', 'message', 'call', 'meeting', 'reply')")
+    .fetch_one(&mut *conn)
+    .await
+    .map_err(other)?;
+    if contacted > 0 {
+        return Ok(Some("already_contacted"));
+    }
+    // Any draft, in any state: a rejected one is a person's "not this one".
+    let drafted = n("SELECT COUNT(*) FROM crm_crm_outreach_draft d
+         JOIN crm_crm_opportunity o ON o.id = json_extract(d.data, '$.opportunity')
+         WHERE json_extract(o.data, '$.business') = ?")
+    .fetch_one(&mut *conn)
+    .await
+    .map_err(other)?;
+    Ok((drafted > 0).then_some("already_drafted"))
+}
+
+fn invalid(field: &str, why: &str) -> CommandError {
+    CommandError::Invalid(FieldErrors::root("format", format!("{field} {why}")))
+}
+
+// ------------------------------------------------------------- the command
+
+/// Files one found business. Returns `{outcome: filed|updated|skipped, …}`;
+/// `draft` is `{id}`, `{skipped: code}` or `{refused: code}`.
+pub struct FileProspect {
+    pub(crate) db: Db,
+}
+
+#[async_trait]
+impl Command for FileProspect {
+    const NAME: &'static str = "crm.prospect.file";
+    const DESCRIPTION: &'static str = "File one found business with the audit of its public site: the business, a sales opportunity, the audit and its score, and a first message that waits for a person's approval. Sends nothing. The same business is filed once; one that was contacted, said no or is in talks gets no message.";
+    const PERMISSION: &'static str = "crm:prospect";
+    const AUTONOMY: Autonomy = Autonomy::Ask;
+    type Input = ProspectInput;
+    type Output = Value;
+
+    async fn execute(&self, ctx: &Ctx, input: ProspectInput) -> Result<Value, CommandError> {
+        no_visitors(ctx, Self::NAME)?;
+        file_one(&self.db, ctx, Self::NAME, input).await
+    }
+}
+
+/// One run of the finder: its businesses, filed one by one, each in its own
+/// transaction, so a run that stops half way keeps what it filed and the
+/// next run skips those. The answer is counts only.
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct ImportInput {
+    pub prospects: Vec<ProspectInput>,
+}
+
+pub struct ImportProspects {
+    pub(crate) db: Db,
+}
+
+#[async_trait]
+impl Command for ImportProspects {
+    const NAME: &'static str = "crm.import";
+    const DESCRIPTION: &'static str = "File a batch of found businesses, each as crm.prospect.file would; answers with counts. Run by the operator from the server's console (karb data import).";
+    const PERMISSION: &'static str = "crm:manage";
+    const AUTONOMY: Autonomy = Autonomy::Never;
+    type Input = ImportInput;
+    type Output = Value;
+
+    async fn execute(&self, ctx: &Ctx, input: ImportInput) -> Result<Value, CommandError> {
+        no_visitors(ctx, Self::NAME)?;
+        let (mut filed, mut updated, mut skipped, mut drafted) = (0u32, 0u32, 0u32, 0u32);
+        for prospect in input.prospects {
+            let out = file_one(&self.db, ctx, Self::NAME, prospect).await?;
+            match out["outcome"].as_str() {
+                Some("filed") => filed += 1,
+                Some("updated") => updated += 1,
+                _ => skipped += 1,
+            }
+            if out["draft"]["id"].is_string() {
+                drafted += 1;
+            }
+        }
+        Ok(json!({"filed": filed, "updated": updated, "skipped": skipped, "drafted": drafted}))
+    }
+}
+
+async fn file_one(
+    db: &Db,
+    ctx: &Ctx,
+    command: &'static str,
+    input: ProspectInput,
+) -> Result<Value, CommandError> {
+    {
+        let b = &input.business;
+        if b.source_ref.trim().is_empty() {
+            return Err(invalid(
+                "source_ref",
+                "must name the business at its source",
+            ));
+        }
+        if b.name.trim().is_empty() {
+            return Err(invalid("name", "must not be empty"));
+        }
+        let reading = read(&b.website, input.audit.as_ref());
+        let reason = reading.codes.join(",");
+        let now = ctx.clock.now().format(TS).to_string();
+        let mut tx = db.write(command).await?;
+
+        let (business, outcome) = match known(tx.conn(), b).await? {
+            Known::Like(like) => {
+                return Ok(
+                    json!({"outcome": "skipped", "reason": "possible_duplicate", "like": like}),
+                );
+            }
+            Known::Same(id) => {
+                let (mut data, version) = fetch(tx.conn(), SQL_BUSINESS, &id)
+                    .await?
+                    .ok_or(CommandError::EntityNotFound)?;
+                if data["verification"] == json!(Verification::Rejected) {
+                    return Ok(json!({"outcome": "skipped", "reason": "rejected", "business": id}));
+                }
+                // Only the score moves: every other field may be a person's.
+                if reading.score.is_some()
+                    && (data["score"] != json!(reading.score)
+                        || data["score_reason"] != json!(reason))
+                {
+                    data["score"] = json!(reading.score);
+                    data["score_reason"] = json!(reason);
+                    tx.update(ctx, Business::TYPE, &id, data, version).await?;
+                }
+                (id, "updated")
+            }
+            Known::New => {
+                let (id, _) = tx
+                    .create(
+                        ctx,
+                        Business::TYPE,
+                        json!({"name": b.name.trim(), "category": b.category, "city": b.city,
+                               "district": b.district, "address": b.address,
+                               "website": b.website, "phone": b.phone, "source": b.source,
+                               "source_ref": b.source_ref, "collected_at": b.collected_at,
+                               "verification": Verification::Unverified,
+                               "usage_restrictions": b.usage_restrictions,
+                               "score": reading.score, "score_reason": reason}),
+                    )
+                    .await?;
+                (id, "filed")
+            }
+        };
+
+        // One deal per business; a business whose every deal is closed gets
+        // no new one from the finder.
+        let deals: Vec<(String, String)> = sqlx::query_as(
+            "SELECT id, COALESCE(json_extract(data, '$.stage'), 'discovered')
+             FROM crm_crm_opportunity WHERE json_extract(data, '$.business') = ?
+             ORDER BY created_at",
+        )
+        .bind(&business)
+        .fetch_all(tx.conn())
+        .await
+        .map_err(other)?;
+        let open = |stage: &str| stage == "discovered" || stage == "qualified";
+        let opportunity = match deals.iter().find(|(_, stage)| open(stage)) {
+            Some((id, _)) => Some(id.clone()),
+            None if deals.is_empty() => {
+                let (id, _) = tx
+                    .create(
+                        ctx,
+                        Opportunity::TYPE,
+                        json!({"business": business, "title": format!("سایت برای {}", b.name.trim()),
+                               "stage": Stage::Discovered, "source_campaign": input.campaign}),
+                    )
+                    .await?;
+                Some(id)
+            }
+            None => None,
+        };
+
+        // The same look is stored once; "no site" is stored once, not per run.
+        let checked_at = input.audit.as_ref().map_or(now, |a| a.checked_at.clone());
+        if let Some(score) = reading.score {
+            let same = match input.audit {
+                Some(_) => "json_extract(data, '$.checked_at') = ?2",
+                None => "json_extract(data, '$.status') = 'no_site' AND ?2 != ''",
+            };
+            let seen: i64 = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+                "SELECT COUNT(*) FROM crm_crm_site_audit
+             WHERE json_extract(data, '$.business') = ?1 AND {same}"
+            )))
+            .bind(&business)
+            .bind(&checked_at)
+            .fetch_one(tx.conn())
+            .await
+            .map_err(other)?;
+            if seen == 0 {
+                let a = input.audit.as_ref();
+                tx.create(
+                    ctx,
+                    SiteAudit::TYPE,
+                    json!({"business": business, "status": reading.status,
+                           "https": a.is_some_and(|a| a.https), "mobile": a.is_some_and(|a| a.mobile),
+                           "booking": a.is_some_and(|a| a.booking),
+                           "contact": a.is_some_and(|a| a.contact),
+                           "score": score, "checked_at": checked_at}),
+                )
+                .await?;
+            }
+        }
+
+        let min = input.min_score.unwrap_or(DEFAULT_MIN_SCORE);
+        let finding = reading.codes.first().and_then(|c| sentence(c));
+        let skip = |code: &str| json!({ "skipped": code });
+        let draft = if let Some(code) = no_draft(tx.conn(), &business).await? {
+            skip(code)
+        } else if reading.score.is_none() {
+            skip("not_audited")
+        } else if reading.score < Some(min) {
+            skip("low_score")
+        } else if input.asset_tag.trim().is_empty() {
+            skip("no_message")
+        } else if let (Some(opportunity), Some(finding)) = (&opportunity, finding) {
+            // By hand: slice 1 holds no person's number, so there is nothing
+            // a channel could send to. A refusal writes nothing.
+            create_draft(
+                &mut tx,
+                ctx,
+                opportunity,
+                input.asset_tag.trim(),
+                OutreachChannel::Manual,
+                None,
+                PROSPECT_REASON,
+                Some(finding),
+            )
+            .await?
+        } else {
+            skip("already_in_talks")
+        };
+        tx.commit().await?;
+        Ok(
+            json!({"outcome": outcome, "business": business, "opportunity": opportunity,
+                  "score": reading.score, "draft": draft}),
+        )
+    }
+}
+
+/// The `reason` on a draft this command wrote.
+pub const PROSPECT_REASON: &str = "prospect";
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn keys_fold_what_differs_only_in_writing() {
+        assert_eq!(phone_key("+98 71 3230-0001"), "7132300001");
+        assert_eq!(phone_key("۰۷۱۳۲۳۰۰۰۰۱"), "7132300001");
+        assert_eq!(phone_key("123"), "");
+        assert_eq!(
+            domain_key("http://WWW.Example.ir/contact?x=1"),
+            "example.ir"
+        );
+        assert_eq!(domain_key(""), "");
+        assert_eq!(fold(" كلينيک  دندان‌پزشکی "), fold("کلینیک دندانپزشکی"));
+    }
+
+    #[test]
+    fn every_code_a_message_can_lead_with_has_a_sentence() {
+        for code in [
+            "no_site",
+            "unreachable",
+            "no_mobile",
+            "no_booking",
+            "no_https",
+            "no_contact",
+        ] {
+            assert!(sentence(code).is_some(), "{code}");
+        }
+        assert!(sentence("not_checked").is_none());
+    }
+}
