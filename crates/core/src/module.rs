@@ -7,6 +7,7 @@ use crate::clock::Clock;
 use crate::command::{Autonomy, Command, CommandError, Commands, ErasedCommand};
 use crate::ctx::Ctx;
 use crate::entity::{Entity, EntityDef, EntityStore, crud_commands};
+use crate::envelope::{Channel, Receptor};
 use crate::eventlog::{self, NewEvent};
 use crate::events::Bus;
 use crate::ids::IdGen;
@@ -52,6 +53,9 @@ const RESERVED_TABLES: &[&str] = &[
     "document_pin",
     "agent_message",
     "subscription_bookmark",
+    "envelope",
+    "envelope_artifact",
+    "envelope_link",
     "_sqlx_migrations",
 ];
 
@@ -138,6 +142,8 @@ pub struct ModuleBuilder {
     mounts: Vec<AppMount>,
     jobs: Vec<JobDecl>,
     subscriptions: Vec<SubscriptionDecl>,
+    receptors: Vec<Receptor>,
+    channels: Vec<Channel>,
     blocks: Vec<crate::site::ModuleBlock>,
     sources: Vec<crate::site::source::SourceDecl>,
 }
@@ -223,6 +229,16 @@ impl ModuleBuilder {
     /// after a delay, as a job holding the declared permissions.
     pub fn on(&mut self, subscription: SubscriptionDecl) {
         self.subscriptions.push(subscription);
+    }
+
+    /// An envelope type this module's doors admit or send.
+    pub fn receptor(&mut self, receptor: Receptor) {
+        self.receptors.push(receptor);
+    }
+
+    /// A door of this module: its trust ceiling and what it may carry.
+    pub fn channel(&mut self, channel: Channel) {
+        self.channels.push(channel);
     }
 
     /// `(name, source)`; every name starts `<module id>/`.
@@ -351,6 +367,8 @@ struct ModuleInfo {
     mounts: Vec<AppMount>,
     jobs: Vec<JobDecl>,
     subscriptions: Vec<SubscriptionDecl>,
+    receptors: Vec<Receptor>,
+    channels: Vec<Channel>,
     inbox: Vec<Arc<dyn InboxSource>>,
 }
 
@@ -536,6 +554,8 @@ impl ModuleRegistry {
                 mounts: Vec::new(),
                 jobs: Vec::new(),
                 subscriptions: Vec::new(),
+                receptors: Vec::new(),
+                channels: Vec::new(),
                 blocks: Vec::new(),
                 sources: Vec::new(),
             };
@@ -769,6 +789,8 @@ impl ModuleRegistry {
                 mounts: builder.mounts,
                 jobs: builder.jobs,
                 subscriptions: builder.subscriptions,
+                receptors: builder.receptors,
+                channels: builder.channels,
                 inbox,
             });
         }
@@ -913,6 +935,21 @@ impl ModuleRegistry {
         let m = self.inner.modules.iter();
         m.flat_map(|m| m.subscriptions.iter().map(|s| (m.manifest.id.clone(), *s)))
             .collect()
+    }
+
+    /// Every module's envelope types and channels. A type or a channel
+    /// declared twice, differently, is an error that stops the boot.
+    pub fn envelopes(&self) -> anyhow::Result<crate::envelope::Registry> {
+        let mut registry = crate::envelope::Registry::default();
+        for m in &self.inner.modules {
+            for r in &m.receptors {
+                registry.register_receptor(*r)?;
+            }
+            for c in &m.channels {
+                registry.register_channel(*c)?;
+            }
+        }
+        Ok(registry)
     }
 
     /// Every module's inbox sources. Each returns nothing while its module

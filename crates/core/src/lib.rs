@@ -14,6 +14,7 @@ pub mod definition;
 pub mod document;
 pub mod end_user;
 pub mod entity;
+pub mod envelope;
 pub mod eventlog;
 pub mod events;
 pub mod ids;

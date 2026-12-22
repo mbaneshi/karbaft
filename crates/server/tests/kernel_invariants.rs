@@ -237,6 +237,7 @@ impl PaymentProvider for RecPayments {
 /// table and a trigger, `on_updated`/`on_deleted` hooks, and a `Db`
 /// command), so K1 covers module code, not only the kernel's commands.
 mod probe {
+    use karb_core::sdk::envelope::{Channel, Direction, Receptor, Sensitivity, Trust};
     use karb_core::sdk::{
         Audit, Autonomy, Command, CommandError, Ctx, Db, Entity, Module, ModuleBuilder,
         SqliteConnection, Value, anyhow, async_trait, json,
@@ -338,6 +339,23 @@ mod probe {
             m.entity::<Note>();
             m.setup(SETUP);
             m.command_with(|db| Pin { db });
+            // A door and a type, declared through the SDK as a module does.
+            m.channel(Channel {
+                id: "bale",
+                ceiling: Trust::Verified,
+                default_sensitivity: Sensitivity::Personal,
+            });
+            m.receptor(Receptor {
+                type_id: "probe.note",
+                version: 1,
+                direction: Direction::In,
+                max_inline_bytes: 1024,
+                default_trust: Trust::Verified,
+                default_sensitivity: Sensitivity::Business,
+                retention_days: 30,
+                allowed_channels: &[],
+                validate: |_| Ok(()),
+            });
         }
     }
 }
@@ -1844,6 +1862,18 @@ async fn assert_atomic(name: &str, target: &str, at: usize) {
 }
 
 // ---------------------------------------------------------------- tests
+
+/// A module's channel and type reach the site's envelope registry through
+/// `core::sdk` alone; the product's own modules declare none (see
+/// `envelope_dark.rs`).
+#[tokio::test]
+async fn a_module_declares_its_envelope_door_through_the_sdk() {
+    let w = world().await;
+    let registry = w.state.envelopes.registry();
+    assert!(registry.channel("bale").is_some());
+    assert!(registry.receptor("probe.note").is_some());
+    assert!(registry.receptor("message.text").is_none());
+}
 
 /// K1 / F3: complete atomic audit for every registered command.
 #[tokio::test]
