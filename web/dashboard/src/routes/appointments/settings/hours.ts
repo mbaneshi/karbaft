@@ -9,6 +9,7 @@ export interface Hours {
 	providers: { id: string; name: string; days: { weekday: string; ranges: Range[] }[]; dated_rules: number }[];
 	same: boolean;
 	extra_openings: number;
+	inactive_with_hours: number;
 }
 export interface HoursResult {
 	saved: boolean;

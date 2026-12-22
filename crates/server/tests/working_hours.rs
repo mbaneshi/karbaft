@@ -291,6 +291,34 @@ mod hours {
             json!({"id": id, "version": version, "data": data}),
         )
         .await;
+        // A switched-off doctor is left exactly as they are (nothing new
+        // becomes bookable when they return), is counted so the card can say
+        // so, and their closed days hold nobody else back.
+        let rules_of = || async {
+            sqlx::query_scalar::<_, String>(
+                "SELECT data FROM appointments_availability_rule
+                 WHERE json_extract(data, '$.provider') = ? ORDER BY id",
+            )
+            .bind(&id)
+            .fetch_all(&s.state.pool)
+            .await
+            .unwrap()
+        };
+        let before = rules_of().await;
+        let (version, data): (i64, String) =
+            sqlx::query_as("SELECT version, data FROM appointments_provider WHERE id = ?")
+                .bind(&id)
+                .fetch_one(&s.state.pool)
+                .await
+                .unwrap();
+        let mut data: Value = serde_json::from_str(&data).unwrap();
+        data["closed_weekdays"] = json!(["sat"]);
+        run(
+            &s,
+            "provider.update",
+            json!({"id": id, "version": version, "data": data}),
+        )
+        .await;
         let out = run(
             &s,
             "appointment.hours.set",
@@ -298,7 +326,13 @@ mod hours {
                                                {"start": "13:00", "end": "17:00"}]}),
         )
         .await;
-        assert_eq!(out["providers"], 2, "the inactive doctor too: {out}");
+        assert_eq!(out["providers"], 1, "{out}");
+        assert_eq!(out["saved"], true);
+        assert_eq!(rules_of().await, before);
+        assert_eq!(
+            run(&s, "appointment.hours.get", json!({})).await["inactive_with_hours"],
+            1
+        );
 
         assert_eq!(
             run(&s, "appointment.hours.get", json!({})).await["extra_openings"],

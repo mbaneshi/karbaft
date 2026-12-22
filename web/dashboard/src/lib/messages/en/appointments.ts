@@ -90,6 +90,7 @@ export const HOURS = {
 	outside: (n: string) => `${n} booked appointment(s) fall outside these hours. They are not cancelled and stay as they are.`,
 	noDoctors: 'Add a doctor first.',
 	closed: (days: string) => `${days}: marked closed, so no time would be offered. If you work then, first remove it from the closed days and save; if it is closed for one doctor only, on that doctor.`,
+	inactive: (n: string) => `${n} switched-off doctor(s) keep their earlier hours and are not changed here; set their hours too if you switch them back on.`,
 	toClosedDays: 'Closed days (below on this page)',
 	toDoctors: 'Doctors',
 	openings: (n: string) => `${n} dated rule(s) or one-off opening(s) stay in force and may open times outside these hours.`,

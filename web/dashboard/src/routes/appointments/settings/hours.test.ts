@@ -11,6 +11,7 @@ const morning = [{ start: '09:00', end: '13:00' }];
 const hours: Hours = {
 	same: true,
 	extra_openings: 0,
+	inactive_with_hours: 0,
 	providers: [{ id: 'p1', name: 'دکتر الف', dated_rules: 0, days: [{ weekday: 'sat', ranges: morning }] }]
 };
 const result = (outside: number) => ({ saved: false, providers: 1, changed: [], bookings_outside: outside, closed_days: closed });
@@ -69,6 +70,7 @@ describe('working hours card', () => {
 		const two: Hours = {
 			same: true,
 			extra_openings: 0,
+			inactive_with_hours: 0,
 			providers: [{ ...hours.providers[0], days: [...hours.providers[0].days, { weekday: 'sun', ranges: [] }] }]
 		};
 		expect(fromHours(two, '').uneven).toBe(true);

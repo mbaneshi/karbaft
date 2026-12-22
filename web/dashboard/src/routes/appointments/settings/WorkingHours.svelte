@@ -121,6 +121,9 @@
 				<Link href="{base}/e/availability_rule">{HOURS.toRules}</Link>
 			</p>
 		{/if}
+		{#if hours.inactive_with_hours > 0}
+			<p class="note">{HOURS.inactive(faDigits(hours.inactive_with_hours))}</p>
+		{/if}
 		<form
 			onsubmit={(e) => {
 				e.preventDefault();

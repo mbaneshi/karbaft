@@ -64,6 +64,9 @@ pub struct Hours {
     /// Rules with dates and one-off openings not yet over. They can open
     /// times outside the weekly hours, and setting the hours leaves them.
     pub extra_openings: usize,
+    /// Switched-off doctors who still hold weekly hours of their own. Setting
+    /// for every doctor leaves them as they are.
+    pub inactive_with_hours: usize,
 }
 
 #[derive(Debug, Deserialize, JsonSchema)]
@@ -137,6 +140,10 @@ async fn extra_openings(
 async fn read_hours(conn: &mut SqliteConnection, today: &str) -> Result<Hours, CommandError> {
     let providers = load::<Provider>(conn, "appointments_provider").await?;
     let rules = load::<AvailabilityRule>(conn, "appointments_availability_rule").await?;
+    let inactive_with_hours = providers
+        .iter()
+        .filter(|(id, _, p)| !p.active && !week_of(id, &rules).is_empty())
+        .count();
     let providers: Vec<ProviderHours> = providers
         .into_iter()
         .filter(|(_, _, p)| p.active)
@@ -155,6 +162,7 @@ async fn read_hours(conn: &mut SqliteConnection, today: &str) -> Result<Hours, C
         extra_openings: extra_openings(conn, today, &rules).await?,
         providers,
         same,
+        inactive_with_hours,
     })
 }
 
@@ -181,8 +189,7 @@ impl Command for Get {
 
 #[derive(Debug, Deserialize, JsonSchema)]
 pub struct SetInput {
-    /// One doctor's id; left out, the hours are set for every doctor, the
-    /// inactive ones too, so none comes back with old hours.
+    /// One doctor's id; left out, the hours are set for every active doctor.
     #[serde(default)]
     pub provider: Option<String>,
     /// The open days. An empty list closes the week.
@@ -300,10 +307,14 @@ impl Command for Set {
                 };
                 vec![(id, p)]
             }
-            None => providers.into_iter().map(|(id, _, p)| (id, p)).collect(),
+            None => providers
+                .into_iter()
+                .filter(|(_, _, p)| p.active)
+                .map(|(id, _, p)| (id, p))
+                .collect(),
         };
         if targets.is_empty() {
-            return Err(field("/provider", "none", "the site has no doctor"));
+            return Err(field("/provider", "none", "the site has no active doctor"));
         }
         let rules = load::<AvailabilityRule>(tx.conn(), "appointments_availability_rule").await?;
         let is_target = |r: &AvailabilityRule| {
