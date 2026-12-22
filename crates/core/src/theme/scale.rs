@@ -125,6 +125,11 @@ steps!(
     #[schemars(extend("x-labels" = ["برخاستن", "درخشش"]))]
     Hover { Lift = "lift", Glow = "glow" }
 );
+// A container: its blocks that carry `enter` come in one after another.
+steps!(
+    #[schemars(extend("x-labels" = ["تند", "آرام"]))]
+    Sequence { Quick = "quick", Calm = "calm" }
+);
 
 /// A style value that may change by screen: one step, or the step on phones
 /// (`base`) and from the site's `tablet` and `desktop` screens up.

@@ -674,3 +674,67 @@ impl T {
         c.split(';').next().unwrap().to_owned()
     }
 }
+
+// ---- UI primitives, motion 5-1: a sequence ----
+
+/// A section whose stack `s1` sequences three texts that rise.
+fn sequence_section(id: &str, sequence: Option<&str>) -> Value {
+    let children: Vec<Value> = (1..=3)
+        .map(|n| {
+            let mut t = text(&format!("{id}-{n}"));
+            t["style"] = json!({"enter": "rise"});
+            t
+        })
+        .collect();
+    let mut stack = json!({"id": id, "type": "stack", "props": {}, "children": children});
+    if let Some(step) = sequence {
+        stack["style"] = json!({"sequence": step});
+    }
+    json!({"blocks": [stack]})
+}
+
+#[tokio::test]
+async fn the_first_section_opens_on_the_clock_and_the_rest_by_scrolling() {
+    let t = setup(json!({"sections": [
+        sequence_section("s1", Some("calm")),
+        sequence_section("s2", Some("quick")),
+    ]}))
+    .await;
+    let html = t.html().await;
+    assert!(html.contains(r#"data-sequence-open="calm""#), "{html}");
+    assert!(html.contains(r#"data-sequence="quick""#), "{html}");
+    assert_eq!(html.matches(r#" data-sequence-open=""#).count(), 1);
+    let css = page_style(&html).unwrap();
+    let open = r#".l[data-sequence-open="calm"]>.block"#;
+    for want in [
+        format!(
+            "{open}{{animation-timeline:auto;animation-duration:var(--motion-base);animation-timing-function:ease-out}}"
+        ),
+        format!("{open}:nth-child(2){{animation-delay:var(--motion-base)}}"),
+        format!("{open}:nth-child(n+5){{animation-delay:calc(4 * var(--motion-base))}}"),
+        r#".l[data-sequence="quick"]>.block:nth-child(3){animation-range-start:entry 30%}"#
+            .to_owned(),
+        r#".l[data-sequence="quick"]>.block:nth-child(n+5){animation-range-start:entry 60%}"#
+            .to_owned(),
+    ] {
+        assert!(css.contains(&want), "{want} in {css}");
+    }
+    // The end of a scrolled entrance never moves, and the sequence rules
+    // come after the entrances they change.
+    assert!(!css.contains("animation-range-end"));
+    assert!(css.find(".l[data-sequence").unwrap() > css.find("animation:karb-enter-rise").unwrap());
+}
+
+#[tokio::test]
+async fn a_sequence_without_motion_writes_no_rule_and_a_page_without_one_is_unchanged() {
+    let with = setup(json!({"sections": [sequence_section("s1", Some("calm"))]})).await;
+    let without = setup(json!({"sections": [sequence_section("s1", None)]})).await;
+    let without_html = without.html().await;
+    assert!(!without_html.contains("data-sequence"), "{without_html}");
+    with.set_theme(json!({"motion": "none"})).await;
+    without.set_theme(json!({"motion": "none"})).await;
+    assert_eq!(
+        page_style(&with.html().await),
+        page_style(&without.html().await)
+    );
+}

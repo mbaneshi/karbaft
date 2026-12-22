@@ -21,7 +21,7 @@ use karb_core::site::{
     Band, Block, ChromeSettings, Page, Post, Spacing, block_def, node::Node, props_valid,
     theme::ThemeSettings,
 };
-use karb_core::theme::scale::{Screen, SpaceStep, WidthStep};
+use karb_core::theme::scale::{Screen, Sequence, SpaceStep, WidthStep};
 use minijinja::{Value, context, value::Serde};
 use serde::Deserialize;
 use std::collections::BTreeMap;
@@ -634,6 +634,9 @@ struct RenderCx<'a> {
     bookings: &'a BTreeMap<String, Value>,
     bound: &'a BTreeMap<String, serde_json::Value>,
     site: &'a Value,
+    /// Whether the section being drawn is the page's first: a sequence there
+    /// opens on the clock.
+    first: std::cell::Cell<bool>,
 }
 
 /// One page block and what it holds (UI primitives stage 5b). A leaf is
@@ -709,10 +712,16 @@ fn render_container<'a>(
     }
     let variant = def.variant(b.variant.as_deref()).or(def.variant(None))?;
     let steps = crate::style::layout_steps(&b.style.unwrap_or_default());
-    let attrs: Vec<[String; 2]> = steps
+    let mut attrs: Vec<[String; 2]> = steps
         .iter()
         .map(|(key, screen, step)| [crate::style::layout_attr(key, screen), (*step).to_owned()])
         .collect();
+    let sequence = b.style.and_then(|s| s.sequence).map(Sequence::name);
+    let open = cx.first.get();
+    if let Some(step) = sequence {
+        let attr = crate::style::sequence_attr(open).to_owned();
+        attrs.push([attr, step.to_owned()]);
+    }
     let ctx = context! {
         block => context! { id => &b.id, type => &b.type_, variant => variant.id,
             props => Value::from(Serde(&b.props)), attrs => Value::from(Serde(&attrs)) },
@@ -727,6 +736,7 @@ fn render_container<'a>(
         }
     };
     uses.push(StyleUse::Primitive { type_: def.type_ });
+    uses.extend(sequence.map(|step| StyleUse::Sequence { step, open }));
     if b.props
         .get("backdrop")
         .and_then(serde_json::Value::as_str)
@@ -920,6 +930,7 @@ pub(crate) async fn render_page_in(
         bookings: &bookings,
         bound: &bound,
         site: &block_site,
+        first: false.into(),
     };
     let mut count = 0;
     let mut uses = vec![];
@@ -927,7 +938,9 @@ pub(crate) async fn render_page_in(
         .doc
         .sections
         .iter()
-        .map(|s| {
+        .enumerate()
+        .map(|(at, s)| {
+            cx.first.set(at == 0);
             let gap = s.gap.map(SpaceStep::name);
             let width = s.width.map(WidthStep::name);
             let (below, from) = (

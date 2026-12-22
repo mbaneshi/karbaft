@@ -307,7 +307,7 @@ pub async fn unmotion(state: &AppState, dry_run: bool) -> anyhow::Result<Vec<Unm
             .blocks()
             .filter(|b| {
                 b.style
-                    .is_some_and(|s| s.enter.is_some() || s.hover.is_some())
+                    .is_some_and(|s| s.enter.is_some() || s.hover.is_some() || s.sequence.is_some())
             })
             .map(|b| b.id.clone())
             .collect();
@@ -317,7 +317,7 @@ pub async fn unmotion(state: &AppState, dry_run: bool) -> anyhow::Result<Vec<Unm
         if !dry_run {
             let ops: Vec<Value> = cleared
                 .iter()
-                .map(|c| json!({"op": "style", "id": c, "style": {"enter": null, "hover": null}}))
+                .map(|c| json!({"op": "style", "id": c, "style": {"enter": null, "hover": null, "sequence": null}}))
                 .collect();
             let input = json!({"page_id": id, "version": version, "ops": ops});
             state
