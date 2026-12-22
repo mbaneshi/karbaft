@@ -104,9 +104,9 @@ pub const SETTINGS_GROUPS: &[&str] = &["chrome", "languages", "layout", "site", 
 const OWNED_DIRS: &[&str] = &["definitions", "records", "settings", "translations"];
 const OWNED_FILES: &[&str] = &["modules.json", HEAD, MANIFEST];
 const HEAD: &str = "HEAD.json";
-const MANIFEST: &str = "MANIFEST.json";
+pub(crate) const MANIFEST: &str = "MANIFEST.json";
 /// Present while a first export is being written.
-const MARKER: &str = ".export-in-progress";
+pub(crate) const MARKER: &str = ".export-in-progress";
 
 /// Fields left out of an exported row: notes for the people who run the
 /// site, never shown on it.

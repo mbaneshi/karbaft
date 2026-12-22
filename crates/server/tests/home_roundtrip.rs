@@ -31,6 +31,7 @@ fn packs() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../../packs")
 }
 
+#[cfg(all(feature = "leads", feature = "appointments", feature = "shop"))]
 fn every_pack() -> Vec<String> {
     let mut names: Vec<String> = std::fs::read_dir(packs())
         .unwrap()
@@ -46,8 +47,37 @@ async fn tree(state: &AppState) -> BTreeMap<String, Vec<u8>> {
     home::tree(state).await.unwrap()
 }
 
+async fn same_files(a: &AppState, b: &AppState, name: &str) {
+    let (want, got) = (tree(a).await, tree(b).await);
+    let only = |x: &BTreeMap<String, Vec<u8>>, y: &BTreeMap<String, Vec<u8>>| {
+        x.keys()
+            .filter(|k| !y.contains_key(*k))
+            .cloned()
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(
+        (only(&want, &got), only(&got, &want)),
+        (vec![], vec![]),
+        "{name}: files only in the first, only in the second"
+    );
+    for (path, bytes) in &want {
+        assert_eq!(
+            String::from_utf8_lossy(&got[path]),
+            String::from_utf8_lossy(bytes),
+            "{name}: {path}"
+        );
+    }
+}
+
 fn lines(changes: &[PackChange]) -> Vec<String> {
     changes.iter().map(ToString::to_string).collect()
+}
+
+async fn apply(state: &AppState, dir: &Path, dry_run: bool) -> Vec<PackChange> {
+    home_apply::apply(state, dir, dry_run, false)
+        .await
+        .unwrap()
+        .changes
 }
 
 async fn count(state: &AppState, sql: &'static str) -> i64 {
@@ -57,6 +87,8 @@ async fn count(state: &AppState, sql: &'static str) -> i64 {
         .unwrap()
 }
 
+/// The packs need the modules of a default build.
+#[cfg(all(feature = "leads", feature = "appointments", feature = "shop"))]
 #[tokio::test]
 async fn an_export_applied_into_an_empty_site_exports_the_same_files() {
     let names = every_pack();
@@ -68,12 +100,12 @@ async fn an_export_applied_into_an_empty_site_exports_the_same_files() {
         assert!(home_apply::is_export(out.path()));
 
         // A site's own tree adds nothing to it.
-        let own = lines(&home_apply::apply(&a, out.path(), true).await.unwrap());
+        let own = lines(&apply(&a, out.path(), true).await);
         assert!(own.iter().all(|l| l.starts_with("= ")), "{name}: {own:?}");
 
         let (b, _bd) = site().await;
         let events = count(&b, "SELECT COUNT(*) FROM event_log").await;
-        let planned = lines(&home_apply::apply(&b, out.path(), true).await.unwrap());
+        let planned = lines(&apply(&b, out.path(), true).await);
         assert_eq!(
             count(&b, "SELECT COUNT(*) FROM event_log").await,
             events,
@@ -83,23 +115,10 @@ async fn an_export_applied_into_an_empty_site_exports_the_same_files() {
             planned.iter().any(|l| l.starts_with("+ record page/")),
             "{name}: {planned:?}"
         );
-
-        home_apply::apply(&b, out.path(), false).await.unwrap();
-        let (want, got) = (tree(&a).await, tree(&b).await);
-        assert_eq!(
-            want.keys().collect::<Vec<_>>(),
-            got.keys().collect::<Vec<_>>(),
-            "{name}"
-        );
-        for (path, bytes) in &want {
-            assert_eq!(
-                String::from_utf8_lossy(&got[path]),
-                String::from_utf8_lossy(bytes),
-                "{name}: {path}"
-            );
-        }
+        apply(&b, out.path(), false).await;
+        same_files(&a, &b, name).await;
         // A second apply adds nothing.
-        let again = lines(&home_apply::apply(&b, out.path(), false).await.unwrap());
+        let again = lines(&apply(&b, out.path(), false).await);
         assert!(
             again.iter().all(|l| l.starts_with("= ")),
             "{name}: {again:?}"
@@ -137,8 +156,10 @@ async fn what_an_export_may_not_write_is_refused_before_any_write() {
         put(out.path(), rel, &value);
         let (b, _bd) = site().await;
         let events = count(&b, "SELECT COUNT(*) FROM event_log").await;
-        let err = home_apply::apply(&b, out.path(), false).await.unwrap_err();
-        assert!(err.to_string().contains(rel), "{rel}: {err}");
+        let err = home_apply::apply(&b, out.path(), false, true)
+            .await
+            .unwrap_err();
+        assert!(format!("{err:#}").contains(rel), "{rel}: {err}");
         assert_eq!(
             count(&b, "SELECT COUNT(*) FROM event_log").await,
             events,
@@ -153,7 +174,7 @@ async fn a_row_the_owner_deleted_is_not_brought_back_and_an_edit_is_kept() {
     let out = tempfile::tempdir().unwrap();
     home::export(&a, out.path(), false).await.unwrap();
     let (b, _bd) = site().await;
-    home_apply::apply(&b, out.path(), false).await.unwrap();
+    apply(&b, out.path(), false).await;
     let (id, version): (String, i64) =
         sqlx::query_as("SELECT id, version FROM site_page ORDER BY id LIMIT 1")
             .fetch_one(&b.pool)
@@ -165,8 +186,9 @@ async fn a_row_the_owner_deleted_is_not_brought_back_and_an_edit_is_kept() {
         .run(&ctx, "page.delete", json!({"id": id, "version": version}))
         .await
         .unwrap();
-    let again = lines(&home_apply::apply(&b, out.path(), false).await.unwrap());
-    assert!(again.contains(&format!("= record page/{id}")), "{again:?}");
+    let again = lines(&apply(&b, out.path(), false).await);
+    let want = format!("= record page/{id} (deleted here)");
+    assert!(again.contains(&want), "{again:?}");
     let gone = sqlx::query_scalar::<_, i64>("SELECT COUNT(*) FROM site_page WHERE id = ?")
         .bind(&id)
         .fetch_one(&b.pool)
@@ -219,10 +241,269 @@ async fn a_published_translation_round_trips() {
     let out = tempfile::tempdir().unwrap();
     home::export(&a, out.path(), false).await.unwrap();
     let (b, _bd) = site().await;
-    let added = lines(&home_apply::apply(&b, out.path(), false).await.unwrap());
+    let added = lines(&apply(&b, out.path(), false).await);
     assert!(
         added.contains(&format!("+ translation en/page/{page}")),
         "{added:?}"
     );
-    assert_eq!(tree(&b).await, tree(&a).await);
+    same_files(&a, &b, "translated").await;
+}
+
+/// A fresh export of `state` in its own directory.
+async fn exported(state: &AppState) -> tempfile::TempDir {
+    let out = tempfile::tempdir().unwrap();
+    home::export(state, out.path(), false).await.unwrap();
+    out
+}
+
+async fn events(state: &AppState) -> i64 {
+    count(state, "SELECT COUNT(*) FROM event_log").await
+}
+
+async fn run_as(state: &AppState, perm: &str, command: &str, input: Value) {
+    let mut actor = karb_core::auth::Actor::system();
+    actor.perms = vec![perm.into()];
+    state
+        .commands
+        .run(&Ctx::system(actor), command, input)
+        .await
+        .unwrap();
+}
+
+/// A site with English on and its first page and site name translated.
+async fn translated() -> (AppState, tempfile::TempDir, String) {
+    let (a, dir) = packed("professional").await;
+    let (_, version) = a.settings.get("languages").await.unwrap();
+    let input = json!({"group": "languages", "value": {"base": "fa", "enabled": ["en"]},
+        "version": version});
+    run_as(&a, "settings:write", "settings.update", input).await;
+    let page: String = sqlx::query_scalar("SELECT id FROM site_page ORDER BY id LIMIT 1")
+        .fetch_one(&a.pool)
+        .await
+        .unwrap();
+    translate(&a, "page", &page).await;
+    (a, dir, page)
+}
+
+#[tokio::test]
+async fn the_translation_of_a_skipped_page_is_skipped_and_said_in_both_modes() {
+    let (a, _ad, page) = translated().await;
+    let out = exported(&a).await;
+    // The same pack on another site: the same addresses under other ids.
+    let (b, _bd) = packed("professional").await;
+    let (_, version) = b.settings.get("languages").await.unwrap();
+    let input = json!({"group": "languages", "value": {"base": "fa", "enabled": ["en"]},
+        "version": version});
+    run_as(&b, "settings:write", "settings.update", input).await;
+    let planned = lines(&apply(&b, out.path(), true).await);
+    let done = lines(&apply(&b, out.path(), false).await);
+    assert_eq!(planned, done, "a dry run says what the run does");
+    let want = format!("= translation en/page/{page} (what it translates is not on this site)");
+    assert!(done.contains(&want), "{done:?}");
+    // And again: it does not fail on the retry either.
+    apply(&b, out.path(), false).await;
+}
+
+#[tokio::test]
+async fn a_bad_row_writes_nothing_at_all() {
+    let (a, _ad) = packed("professional").await;
+    let out = exported(&a).await;
+    let rel = std::fs::read_dir(out.path().join("records/page"))
+        .unwrap()
+        .next()
+        .unwrap()
+        .unwrap()
+        .file_name();
+    let rel = format!("records/page/{}", rel.to_str().unwrap());
+    let id = rel.rsplit('/').next().unwrap().trim_end_matches(".json");
+    put(
+        out.path(),
+        &rel,
+        &json!({"id": id, "type": "page", "data": {"slug": "x"}}),
+    );
+    let (b, _bd) = site().await;
+    let before = (events(&b).await, b.modules.list());
+    for dry_run in [true, false] {
+        let err = home_apply::apply(&b, out.path(), dry_run, true)
+            .await
+            .unwrap_err();
+        let text = format!("{err:#}");
+        assert!(text.starts_with("nothing was written"), "{text}");
+        assert!(text.contains(&rel), "{text}");
+        assert_eq!((events(&b).await, b.modules.list()), before);
+        let left: Vec<_> = std::fs::read_dir(_bd.path())
+            .unwrap()
+            .map(|e| e.unwrap().file_name())
+            .filter(|n| n.to_string_lossy().starts_with("rehearsal-"))
+            .collect();
+        assert!(left.is_empty(), "the copy is removed: {left:?}");
+    }
+}
+
+#[tokio::test]
+async fn a_module_that_ends_off_is_said_in_both_modes() {
+    let (a, _ad) = packed("professional").await;
+    let input = json!({"module": "faq", "enabled": false});
+    run_as(&a, "modules:write", "modules.set_enabled", input).await;
+    let out = exported(&a).await;
+    let (b, _bd) = site().await;
+    let planned = lines(&apply(&b, out.path(), true).await);
+    let done = lines(&apply(&b, out.path(), false).await);
+    assert_eq!(planned, done);
+    assert!(
+        done.iter()
+            .any(|l| l.ends_with("module faq off (on only while its rows were made)")),
+        "{done:?}"
+    );
+    assert!(!b.modules.is_enabled("faq"));
+    let table = &b.modules.entity("faq_item").unwrap().table;
+    let rows: i64 =
+        sqlx::query_scalar(sqlx::AssertSqlSafe(format!("SELECT COUNT(*) FROM {table}")))
+            .fetch_one(&b.pool)
+            .await
+            .unwrap();
+    assert!(rows > 0);
+}
+
+#[tokio::test]
+async fn a_deleted_translation_stays_deleted_and_a_module_switched_back_on_is_named() {
+    let (a, _ad, page) = translated().await;
+    let out = exported(&a).await;
+    let (b, _bd) = site().await;
+    apply(&b, out.path(), false).await;
+    let input = json!({"target_type": "page", "target_id": page, "lang": "en"});
+    run_as(&b, "translation:write", "translation.delete", input).await;
+    let again = lines(&apply(&b, out.path(), false).await);
+    let want = format!("= translation en/page/{page} (deleted here)");
+    assert!(again.contains(&want), "{again:?}");
+
+    // A module the owner switched off is switched on again, as a pack does,
+    // and the dry run names it.
+    let input = json!({"module": "faq", "enabled": false});
+    run_as(&b, "modules:write", "modules.set_enabled", input).await;
+    let planned = lines(&apply(&b, out.path(), true).await);
+    assert!(
+        planned.contains(&"+ module faq on".to_owned()),
+        "{planned:?}"
+    );
+    assert!(!b.modules.is_enabled("faq"), "a dry run switches nothing");
+}
+
+/// Writes the list again after a test changed the tree.
+fn relist(dir: &Path, change: impl FnOnce(&mut Value)) {
+    let path = dir.join("MANIFEST.json");
+    let mut list: Value = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+    change(&mut list);
+    std::fs::write(path, serde_json::to_vec(&list).unwrap()).unwrap();
+}
+
+async fn refusal(dir: &Path, edited: bool) -> String {
+    let (b, _bd) = site().await;
+    let before = events(&b).await;
+    let err = home_apply::apply(&b, dir, false, edited).await.unwrap_err();
+    assert_eq!(events(&b).await, before);
+    format!("{err:#}")
+}
+
+#[tokio::test]
+async fn an_incomplete_or_changed_export_is_refused_in_one_sentence() {
+    let (a, _ad) = packed("professional").await;
+    let theme = "settings/theme.json";
+
+    let out = exported(&a).await;
+    std::fs::remove_file(out.path().join(theme)).unwrap();
+    for edited in [false, true] {
+        assert!(
+            refusal(out.path(), edited)
+                .await
+                .contains("is listed in MANIFEST.json but missing")
+        );
+    }
+
+    let out = exported(&a).await;
+    std::fs::write(out.path().join("records/page/x.json.tmp"), "{").unwrap();
+    assert!(
+        refusal(out.path(), false)
+            .await
+            .contains("is not listed in MANIFEST.json")
+    );
+    assert!(
+        refusal(out.path(), true)
+            .await
+            .contains("not a file an export writes")
+    );
+
+    let out = exported(&a).await;
+    std::fs::write(out.path().join(".export-in-progress"), "").unwrap();
+    assert!(refusal(out.path(), true).await.contains("did not finish"));
+
+    let out = exported(&a).await;
+    relist(out.path(), |list| list["format"] = json!(2));
+    assert!(
+        refusal(out.path(), true)
+            .await
+            .contains("format this version does not know")
+    );
+
+    let out = exported(&a).await;
+    std::fs::remove_file(out.path().join("MANIFEST.json")).unwrap();
+    assert!(home_apply::is_export(out.path()));
+    assert!(refusal(out.path(), true).await.contains("export again"));
+
+    let out = exported(&a).await;
+    let mut value: Value =
+        serde_json::from_slice(&std::fs::read(out.path().join(theme)).unwrap()).unwrap();
+    value["motion"] = json!("none");
+    put(out.path(), theme, &value);
+    let text = refusal(out.path(), false).await;
+    assert!(text.contains("changed since the export"), "{text}");
+    let (b, _bd) = site().await;
+    let report = home_apply::apply(&b, out.path(), true, true).await.unwrap();
+    assert_eq!(
+        report.differs,
+        [format!("{theme} changed since the export")]
+    );
+}
+
+#[tokio::test]
+async fn what_a_newer_version_wrote_is_refused_and_not_dropped() {
+    let (a, _ad) = packed("professional").await;
+
+    let out = exported(&a).await;
+    let path = out.path().join("modules.json");
+    let mut modules: Value = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+    modules
+        .as_array_mut()
+        .unwrap()
+        .push(json!({"id": "tomorrow", "enabled": true}));
+    put(out.path(), "modules.json", &modules);
+    assert!(
+        refusal(out.path(), true)
+            .await
+            .contains("module `tomorrow`")
+    );
+
+    let out = exported(&a).await;
+    let rel = "settings/theme.json";
+    let mut value: Value =
+        serde_json::from_slice(&std::fs::read(out.path().join(rel)).unwrap()).unwrap();
+    value["tomorrow"] = json!(1);
+    put(out.path(), rel, &value);
+    let text = refusal(out.path(), true).await;
+    assert!(text.contains(rel) && text.contains("tomorrow"), "{text}");
+
+    let out = exported(&a).await;
+    let name = std::fs::read_dir(out.path().join("records/faq_item"))
+        .unwrap()
+        .next()
+        .unwrap()
+        .unwrap()
+        .file_name();
+    let rel = format!("records/faq_item/{}", name.to_str().unwrap());
+    let mut value: Value =
+        serde_json::from_slice(&std::fs::read(out.path().join(&rel)).unwrap()).unwrap();
+    value["data"]["tomorrow"] = json!(1);
+    put(out.path(), &rel, &value);
+    let text = refusal(out.path(), true).await;
+    assert!(text.contains(&rel) && text.contains("tomorrow"), "{text}");
 }

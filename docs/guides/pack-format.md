@@ -234,10 +234,22 @@ karb home export --config site.toml --dir ./site
 karb pack apply --config other.toml --pack ./site --dry-run
 ```
 
-The rule is the same: it adds what is missing and never overwrites, and a row
+The rule is the same: it adds what is missing and never overwrites, and what
 the owner deleted after an apply is not brought back. Rows keep their ids, so
 an export of an empty site after the apply writes the same files (`HEAD.json`
-aside). Only the record types and settings groups an export may write are
-read; anything else is refused before the first write. `definitions/` is not
-applied. `--vars`, `--direction` and `--demo` do not apply. A translation that
-was out of date when exported arrives marked up to date.
+aside).
+
+- **All or nothing.** The apply is first rehearsed on a temporary copy of the
+  database in the site's data folder. If anything is refused there, nothing is
+  written. A dry run prints what the rehearsal did.
+- **A whole export only.** `MANIFEST.json` must agree with the files: a
+  missing, changed or unlisted file, an unfinished export or an unknown list
+  format is refused. After a change by hand or in git, pass `--edited`: it
+  lists the files that differ and still refuses a missing one.
+- **Nothing is dropped in silence.** A module or a field this version does not
+  know is refused. A row or a translation the site has no place for is printed
+  with the reason.
+- Only the record types and settings groups an export may write are read.
+  `definitions/` is not applied. `--vars`, `--direction` and `--demo` do not
+  apply. A translation that was out of date when exported arrives marked up to
+  date.

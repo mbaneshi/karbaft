@@ -321,6 +321,11 @@ enum PackCommand {
         /// customer's.
         #[arg(long)]
         demo: bool,
+        /// For a site export only: apply files that differ from its
+        /// `MANIFEST.json` (a change made by hand or in git). A missing file
+        /// is still refused.
+        #[arg(long, conflicts_with = "recipe")]
+        edited: bool,
     },
     /// List the looks a pack can be applied in, `default` first: one
     /// `id<TAB>label<TAB>about` line each, or a JSON array with `--json`.
@@ -564,6 +569,7 @@ async fn main() -> anyhow::Result<()> {
                     direction,
                     demo,
                     recipe,
+                    edited,
                 },
         } => {
             if let Some(recipe) = recipe {
@@ -577,6 +583,7 @@ async fn main() -> anyhow::Result<()> {
                 direction.as_deref(),
                 dry_run,
                 demo,
+                edited,
             )
             .await
         }
@@ -930,6 +937,7 @@ async fn pack_apply(
     direction: Option<&str>,
     dry_run: bool,
     demo: bool,
+    edited: bool,
 ) -> anyhow::Result<()> {
     use karb_server::pack::{self, PackChange, PackVars};
     // A directory `karb home export` wrote is applied as it is: it has no
@@ -944,7 +952,12 @@ async fn pack_apply(
             vec![Box::new(karb_core::site::SiteModule)];
         modules.extend(karb_modules::all());
         let state = karb_server::app::build_state(config, modules, caps).await?;
-        for change in karb_server::home_apply::apply(&state, Path::new(name), dry_run).await? {
+        let report =
+            karb_server::home_apply::apply(&state, Path::new(name), dry_run, edited).await?;
+        for line in &report.differs {
+            println!("edited: {line}");
+        }
+        for change in &report.changes {
             println!("{change}");
         }
         if dry_run {
@@ -952,6 +965,7 @@ async fn pack_apply(
         }
         return Ok(());
     }
+    anyhow::ensure!(!edited, "--edited is for a site export");
     // All are read before the site is opened: a bad file or an unknown
     // direction changes nothing.
     let written = pack::load(name)?;
