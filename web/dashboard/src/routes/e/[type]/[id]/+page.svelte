@@ -390,6 +390,7 @@
 					{version}
 					value={draftStart}
 					unsaved={restored}
+					bar={type === 'page' || type === 'post'}
 					{title}
 					{run}
 					idPrefix=""

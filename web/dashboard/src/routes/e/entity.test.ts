@@ -745,23 +745,31 @@ describe('publishing from the header', () => {
 	});
 });
 
-describe('the form’s save button', () => {
+describe('the post editor’s save button', () => {
 	const mods = [
 		{
-			id: 'notes',
+			id: 'blog',
 			version: '1',
-			label: 'یادداشت',
+			label: 'وبلاگ',
 			enabled: true,
 			reason: null,
 			settings: [],
-			entities: [{ type: 'note', label: 'یادداشت', label_plural: 'یادداشت‌ها', title_field: 'title', schema: { properties: { title: { type: 'string', 'x-label': 'عنوان' } } } }]
+			entities: [
+				{
+					type: 'post',
+					label: 'نوشته',
+					label_plural: 'وبلاگ',
+					title_field: 'title',
+					schema: { properties: { title: { type: 'string', 'x-label': 'عنوان' }, slug: { type: 'string', 'x-label': 'نشانی' } } }
+				}
+			]
 		}
 	];
 	beforeEach(() => {
-		params.type = 'note';
+		params.type = 'post';
 		params.id = 'n1';
 		vi.mocked(modulesApi.modules).mockResolvedValue(mods as never);
-		vi.mocked(api.getEntity).mockResolvedValue({ id: 'n1', version: 1, data: { title: 'الف' } } as never);
+		vi.mocked(api.getEntity).mockResolvedValue({ id: 'n1', version: 1, data: { title: 'الف', slug: 'a' } } as never);
 		vi.mocked(api.revisions).mockResolvedValue([] as never);
 		vi.mocked(api.updateEntity).mockResolvedValue({ id: 'n1', version: 2 } as never);
 	});
@@ -770,11 +778,25 @@ describe('the form’s save button', () => {
 		render(EditPage);
 		const save = await screen.findByRole('button', { name: 'ذخیره' });
 		await waitFor(() => expect(save).toBeDisabled());
-		const title = screen.getByRole('textbox', { name: 'عنوان' });
-		await fireEvent.input(title, { target: { value: 'ب' } });
+		await fireEvent.input(screen.getByRole('textbox', { name: 'عنوان' }), { target: { value: 'ب' } });
 		expect(save).toBeEnabled();
 		await fireEvent.click(save);
 		await waitFor(() => expect(api.updateEntity).toHaveBeenCalledTimes(1));
 		await waitFor(() => expect(save).toBeDisabled());
+	});
+
+	it('is on for a new record; pressing it shows each error under its field and focuses the first', async () => {
+		params.id = 'new';
+		vi.mocked(api.createEntity).mockRejectedValue(
+			new Problem({ status: 422, title: 'v', detail: 'v', code: 'validation.failed', error_codes: { '/data/title': 'required', '/data/slug': 'minLength' } })
+		);
+		render(EditPage);
+		const save = await screen.findByRole('button', { name: 'ذخیره' });
+		expect(save).toBeEnabled();
+		await fireEvent.click(save);
+		const title = screen.getByRole('textbox', { name: 'عنوان' });
+		await waitFor(() => expect(title).toHaveFocus());
+		expect(title).toHaveAccessibleDescription(/.+/);
+		expect(screen.getByRole('textbox', { name: 'نشانی' })).toHaveAccessibleDescription(/کوتاه‌تر/);
 	});
 });

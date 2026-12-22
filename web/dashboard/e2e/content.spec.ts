@@ -728,6 +728,24 @@ for (const size of SIZES) {
 				return bar.getBoundingClientRect().top - lowest;
 			});
 			expect(gap).toBeGreaterThanOrEqual(0);
+
+			// The last field, lying under the bar, is brought above it when the
+			// keyboard reaches it (Tab, or the jump to an error: both are focus()).
+			const clear = await save.evaluate((b) => {
+				const bar = b.closest('.actions') as HTMLElement;
+				const controls = [...bar.closest('form')!.querySelectorAll<HTMLElement>('input, textarea, select, button')].filter(
+					(e) => !bar.contains(e) && e.getBoundingClientRect().height > 0 && !(e as HTMLInputElement).disabled && e.tabIndex >= 0
+				);
+				const last = controls[controls.length - 1];
+				(document.activeElement as HTMLElement | null)?.blur();
+				// Put the field where the bar is: its lower edge at the bottom of the window.
+				window.scrollBy(0, last.getBoundingClientRect().bottom - window.innerHeight + 4);
+				const hidden = last.getBoundingClientRect().bottom > bar.getBoundingClientRect().top;
+				last.focus();
+				return { hidden, gap: bar.getBoundingClientRect().top - last.getBoundingClientRect().bottom };
+			});
+			expect(clear.hidden, 'the test did not put the field under the bar').toBe(true);
+			expect(clear.gap).toBeGreaterThanOrEqual(0);
 			if (process.env.BAR_SHOTS) {
 				await page.screenshot({ path: `${process.env.BAR_SHOTS}/${name}-${size.width}-end.png` });
 				await page.evaluate(() => window.scrollTo(0, 0));
