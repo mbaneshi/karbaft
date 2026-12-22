@@ -805,8 +805,18 @@ impl std::ops::Deref for Ops {
 
 impl<'de> Deserialize<'de> for Ops {
     fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Ops, D::Error> {
+        use serde::de::Error;
         let raw = Value::deserialize(d)?;
-        let list = serde_json::from_value(raw.clone()).map_err(serde::de::Error::custom)?;
+        let Some(items) = raw.as_array() else {
+            return Err(D::Error::custom("ops: expected a list of operations"));
+        };
+        // One by one, so the error says which operation is wrong.
+        let list = items
+            .iter()
+            .enumerate()
+            .map(|(i, op)| ChangeOp::deserialize(op).map_err(|e| format!("ops[{i}]: {e}")))
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(D::Error::custom)?;
         Ok(Ops { list, raw })
     }
 }
