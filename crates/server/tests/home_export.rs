@@ -15,6 +15,11 @@ use std::path::Path;
 /// reason. A new type must be added here or to `home::RECORD_TYPES`: the
 /// test below fails until someone decides.
 const WITHHELD_TYPES: &[(&str, &str)] = &[
+    (
+        "availability_override",
+        "a staff member's absences and a free note",
+    ),
+    ("availability_rule", "a staff member's working hours"),
     ("booking", "a visitor's name and mobile"),
     ("crm_activity", "what was said to and by a contact"),
     ("crm_business", "a prospect or customer"),
@@ -27,6 +32,8 @@ const WITHHELD_TYPES: &[(&str, &str)] = &[
     ("fleet_site_request", "a requester's name and mobile"),
     ("kb_source", "uploaded documents, not reviewed for export"),
     ("lead", "a visitor's name, phone and message"),
+    ("provider", "a staff member's name, title and photo"),
+    ("provider_service", "tied to a staff member"),
     ("shop_request", "a buyer's name and phone"),
 ];
 
@@ -135,7 +142,7 @@ async fn a_second_export_changes_nothing_and_writes_nothing() {
 }
 
 #[tokio::test]
-async fn a_change_rewrites_its_file_and_the_head() {
+async fn a_change_rewrites_its_file() {
     let (state, _d) = site().await;
     put_row(
         &state,
@@ -158,7 +165,7 @@ async fn a_change_rewrites_its_file_and_the_head() {
     .unwrap();
 
     let dry = home::export(&state, out.path(), true).await.unwrap();
-    assert_eq!(paths(&dry), ["~ HEAD.json", "~ records/faq_item/f1.json"]);
+    assert_eq!(paths(&dry), ["~ records/faq_item/f1.json"]);
     let file = out.path().join("records/faq_item/f1.json");
     assert!(
         std::fs::read_to_string(&file).unwrap().contains("\"a\""),
@@ -201,6 +208,8 @@ async fn personal_data_and_withheld_settings_never_reach_the_tree() {
     assert!(seeded > 0, "no personal type in this build to test with");
     put_setting(&state, "notify", json!({"phone": "09129999999"})).await;
     put_setting(&state, "site", json!({"name": "کلینیک نمونه"})).await;
+    // A group no list has ever seen is not exported either.
+    put_setting(&state, "zz_unlisted", json!({"token": "09129999999"})).await;
 
     let tree = home::tree(&state).await.unwrap();
     assert!(tree.contains_key("settings/site.json"));
@@ -243,10 +252,7 @@ async fn a_removed_row_removes_its_file_and_foreign_files_stay() {
         .unwrap();
 
     let changes = home::export(&state, out.path(), false).await.unwrap();
-    assert_eq!(
-        paths(&changes),
-        ["~ HEAD.json", "- records/faq_item/f1.json"]
-    );
+    assert_eq!(paths(&changes), ["- records/faq_item/f1.json"]);
     assert!(
         !out.path().join("records/faq_item").exists(),
         "the empty directory goes too"
@@ -350,4 +356,36 @@ async fn the_command_prints_each_change_and_then_nothing() {
         String::from_utf8(second.get_output().stdout.clone()).unwrap(),
         ""
     );
+}
+
+#[tokio::test]
+async fn a_directory_that_is_not_an_earlier_export_is_left_alone() {
+    let (state, _d) = site().await;
+    let out = tempfile::tempdir().unwrap();
+    std::fs::create_dir_all(out.path().join("settings")).unwrap();
+    std::fs::write(out.path().join("settings/mine.json"), "{}\n").unwrap();
+
+    let err = home::export(&state, out.path(), false).await.unwrap_err();
+    assert!(err.to_string().contains("not an earlier export"), "{err}");
+    assert_eq!(
+        read_all(out.path()).len(),
+        1,
+        "nothing was written or removed"
+    );
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn a_symbolic_link_in_the_directory_is_refused() {
+    let (state, _d) = site().await;
+    let out = tempfile::tempdir().unwrap();
+    home::export(&state, out.path(), false).await.unwrap();
+    let outside = tempfile::tempdir().unwrap();
+    let target = outside.path().join("victim.json");
+    std::fs::write(&target, "keep\n").unwrap();
+    std::os::unix::fs::symlink(&target, out.path().join("definitions/link.json")).unwrap();
+
+    let err = home::export(&state, out.path(), false).await.unwrap_err();
+    assert!(err.to_string().contains("symbolic link"), "{err}");
+    assert_eq!(std::fs::read_to_string(&target).unwrap(), "keep\n");
 }

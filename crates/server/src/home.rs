@@ -16,8 +16,14 @@
 //! **What is never written:** rows of a type that holds personal data,
 //! secrets, the event log, payments, sessions, media bytes.
 //!
-//! The export reads only. It writes no event: nothing personal leaves, and
-//! an event per export would move the head it records.
+//! The export itself writes no row and no event: nothing personal leaves,
+//! and an event per export would move the head it records. (Opening the
+//! site, as every `karb` command does, may still run its start-up work.)
+//!
+//! **The target directory.** A directory that already has files the export
+//! would own is accepted only if it has `HEAD.json`, the mark of an earlier
+//! export; so a pack or another project is never overwritten. A symbolic
+//! link where the export would read, write or remove is refused.
 //!
 //! **Layout.**
 //! ```text
@@ -39,19 +45,17 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 /// The record types whose rows are part of a site's definition: content,
-/// catalogue and set-up. None holds what a visitor or a customer typed.
+/// catalogue and set-up. None holds what a visitor or a customer typed, and
+/// none describes a staff member. Rows are exported whether published or
+/// not: a draft is part of the definition, and the repository is private.
 pub const RECORD_TYPES: &[&str] = &[
     "alias",
-    "availability_override",
-    "availability_rule",
     "booking_settings",
     "composition",
     "faq_item",
     "location",
     "page",
     "post",
-    "provider",
-    "provider_service",
     "redirects_rule",
     "resource_pool",
     "resource_unit",
@@ -112,13 +116,18 @@ fn file_bytes(v: Value) -> anyhow::Result<Vec<u8>> {
     Ok(out)
 }
 
-/// A file or directory name made from an id or a language: letters, digits,
-/// `-` and `_` stay, a `.` stays unless it leads, every other byte becomes
-/// `%XX`. So no id can name `..`, a hidden file or a path.
+/// A file or directory name made from an id or a language: lower-case
+/// letters, digits, `-` and `_` stay, a `.` stays unless it leads, every
+/// other byte becomes `%XX`. So no id can name `..`, a hidden file or a
+/// path, and two ids that differ only by case get two names on any disk.
 fn safe_name(raw: &str) -> String {
     let mut out = String::with_capacity(raw.len());
     for (i, b) in raw.bytes().enumerate() {
-        let keep = b.is_ascii_alphanumeric() || b == b'-' || b == b'_' || (b == b'.' && i > 0);
+        let keep = b.is_ascii_lowercase()
+            || b.is_ascii_digit()
+            || b == b'-'
+            || b == b'_'
+            || (b == b'.' && i > 0);
         if keep {
             out.push(b as char);
         } else {
@@ -139,6 +148,19 @@ fn exportable(def: &karb_core::entity::EntityDef) -> bool {
 
 /// The whole tree, path to bytes, without [`HEAD`]. Paths use `/`.
 pub async fn tree(state: &AppState) -> anyhow::Result<BTreeMap<String, Vec<u8>>> {
+    Ok(snapshot(state).await?.1)
+}
+
+/// `HEAD.json` and the tree, read in one transaction: one state of the
+/// site, even while it serves.
+async fn snapshot(state: &AppState) -> anyhow::Result<(Vec<u8>, BTreeMap<String, Vec<u8>>)> {
+    let mut tx = state.read_pool.begin().await?;
+    let head: Option<(i64, String)> =
+        sqlx::query_as("SELECT seq, hash FROM event_log ORDER BY seq DESC LIMIT 1")
+            .fetch_optional(&mut *tx)
+            .await?;
+    let (seq, hash) = head.unwrap_or((0, String::new()));
+    let head = file_bytes(json!({"seq": seq, "hash": hash}))?;
     let mut files = BTreeMap::new();
 
     let modules: Vec<Value> = state
@@ -173,12 +195,12 @@ pub async fn tree(state: &AppState) -> anyhow::Result<BTreeMap<String, Vec<u8>>>
             "SELECT id, data FROM {} ORDER BY id",
             def.table
         )))
-        .fetch_all(&state.read_pool)
+        .fetch_all(&mut *tx)
         .await
         .with_context(|| format!("reading `{type_}`"))?;
         for (id, data) in rows {
             let data: Value = serde_json::from_str(&data)
-                .with_context(|| format!("`{type_}` row {id} is not JSON"))?;
+                .with_context(|| format!("a `{type_}` row is not JSON"))?;
             files.insert(
                 format!("records/{}/{}.json", safe_name(type_), safe_name(&id)),
                 file_bytes(json!({"id": id, "type": type_, "data": data}))?,
@@ -188,7 +210,7 @@ pub async fn tree(state: &AppState) -> anyhow::Result<BTreeMap<String, Vec<u8>>>
 
     let groups: Vec<(String, String)> =
         sqlx::query_as(r#"SELECT "group", value FROM settings ORDER BY "group""#)
-            .fetch_all(&state.read_pool)
+            .fetch_all(&mut *tx)
             .await?;
     for (group, value) in groups {
         if !SETTINGS_GROUPS.contains(&group.as_str()) {
@@ -206,7 +228,7 @@ pub async fn tree(state: &AppState) -> anyhow::Result<BTreeMap<String, Vec<u8>>>
         "SELECT target_type, target_id, lang, data, published FROM translation
          ORDER BY lang, target_type, target_id",
     )
-    .fetch_all(&state.read_pool)
+    .fetch_all(&mut *tx)
     .await?;
     for (target_type, target_id, lang, data, published) in translations {
         let wanted = match target_type.as_str() {
@@ -216,9 +238,8 @@ pub async fn tree(state: &AppState) -> anyhow::Result<BTreeMap<String, Vec<u8>>>
         if !wanted {
             continue;
         }
-        let data: Value = serde_json::from_str(&data).with_context(|| {
-            format!("translation of {target_type} {target_id} ({lang}) is not JSON")
-        })?;
+        let data: Value = serde_json::from_str(&data)
+            .with_context(|| format!("a translation of a `{target_type}` is not JSON"))?;
         files.insert(
             format!(
                 "translations/{}/{}/{}.json",
@@ -235,18 +256,7 @@ pub async fn tree(state: &AppState) -> anyhow::Result<BTreeMap<String, Vec<u8>>>
             }))?,
         );
     }
-    Ok(files)
-}
-
-/// The event log's head as `HEAD.json`: the last sequence number and its
-/// hash, or zero and an empty hash for an empty log.
-async fn head_bytes(state: &AppState) -> anyhow::Result<Vec<u8>> {
-    let head: Option<(i64, String)> =
-        sqlx::query_as("SELECT seq, hash FROM event_log ORDER BY seq DESC LIMIT 1")
-            .fetch_optional(&state.read_pool)
-            .await?;
-    let (seq, hash) = head.unwrap_or((0, String::new()));
-    file_bytes(json!({"seq": seq, "hash": hash}))
+    Ok((head, files))
 }
 
 /// Every file under the directories the export owns, and its owned root
@@ -257,7 +267,9 @@ fn owned_on_disk(dir: &Path) -> anyhow::Result<BTreeSet<String>> {
             let entry = entry?;
             let path = entry.path();
             let kind = entry.file_type()?;
-            if kind.is_dir() {
+            if kind.is_symlink() {
+                anyhow::bail!("a symbolic link is in the export directory; remove it first");
+            } else if kind.is_dir() {
                 walk(base, &path, out)?;
             } else if kind.is_file() {
                 let rel = path.strip_prefix(base)?;
@@ -271,17 +283,31 @@ fn owned_on_disk(dir: &Path) -> anyhow::Result<BTreeSet<String>> {
         Ok(())
     }
     let mut out = BTreeSet::new();
-    for sub in OWNED_DIRS {
-        let at = dir.join(sub);
-        if at.is_dir() {
+    for name in OWNED_DIRS.iter().chain(OWNED_FILES) {
+        let at = dir.join(name);
+        let Ok(meta) = std::fs::symlink_metadata(&at) else {
+            continue;
+        };
+        anyhow::ensure!(
+            !meta.file_type().is_symlink(),
+            "`{name}` in the export directory is a symbolic link; remove it first"
+        );
+        let is_dir = OWNED_DIRS.contains(name);
+        anyhow::ensure!(
+            meta.is_dir() == is_dir,
+            "`{name}` in the export directory is not what an export writes"
+        );
+        if is_dir {
             walk(dir, &at, &mut out)?;
+        } else {
+            out.insert((*name).to_owned());
         }
     }
-    for file in OWNED_FILES {
-        if dir.join(file).is_file() {
-            out.insert((*file).to_owned());
-        }
-    }
+    anyhow::ensure!(
+        out.is_empty() || out.contains(HEAD),
+        "the directory has `records`, `settings` or the like but no {HEAD}: \
+         it is not an earlier export, so it is left alone"
+    );
     Ok(out)
 }
 
@@ -318,11 +344,35 @@ fn prune_empty(dir: &Path) -> anyhow::Result<()> {
 /// path order. `dry_run`: say it, write nothing. An empty answer means the
 /// directory already matched, and then nothing at all is written.
 pub async fn export(state: &AppState, dir: &Path, dry_run: bool) -> anyhow::Result<Vec<Change>> {
-    let files = tree(state).await?;
+    let (head, files) = snapshot(state).await?;
+    match std::fs::symlink_metadata(dir) {
+        Ok(m) if m.file_type().is_symlink() => {
+            anyhow::bail!("the export directory is a symbolic link")
+        }
+        Ok(m) if !m.is_dir() => anyhow::bail!("the export path is not a directory"),
+        _ => {}
+    }
     let on_disk = if dir.is_dir() {
         owned_on_disk(dir)?
     } else {
         BTreeSet::new()
+    };
+    // A type this build does not have (a module left out at compile time)
+    // keeps the files another build wrote for it.
+    let absent: BTreeSet<String> = RECORD_TYPES
+        .iter()
+        .filter(|t| state.modules.entity(t).is_none())
+        .map(|t| safe_name(t))
+        .collect();
+    let of_absent_type = |rel: &str| {
+        let parts: Vec<&str> = rel.split('/').collect();
+        let type_ = match parts.as_slice() {
+            ["records", t, ..] => Some(*t),
+            ["definitions", f] => f.strip_suffix(".json"),
+            ["translations", _, t, ..] => Some(*t),
+            _ => None,
+        };
+        type_.is_some_and(|t| absent.contains(t))
     };
 
     let mut changes = vec![];
@@ -334,7 +384,7 @@ pub async fn export(state: &AppState, dir: &Path, dry_run: bool) -> anyhow::Resu
         }
     }
     for rel in &on_disk {
-        if rel != HEAD && !files.contains_key(rel) {
+        if rel != HEAD && !files.contains_key(rel) && !of_absent_type(rel) {
             changes.push(Change::Removed(rel.clone()));
         }
     }
@@ -343,13 +393,13 @@ pub async fn export(state: &AppState, dir: &Path, dry_run: bool) -> anyhow::Resu
     if changes.is_empty() && !head_missing {
         return Ok(changes);
     }
-    let head = head_bytes(state).await?;
-    changes.push(if head_missing {
-        Change::Added(HEAD.to_owned())
-    } else {
-        Change::Changed(HEAD.to_owned())
-    });
     changes.sort_by(|a, b| path_of(a).cmp(path_of(b)));
+    // The head goes last, so a run that stops midway leaves the old head.
+    if head_missing {
+        changes.push(Change::Added(HEAD.to_owned()));
+    } else if std::fs::read(dir.join(HEAD))? != head {
+        changes.push(Change::Changed(HEAD.to_owned()));
+    }
     if dry_run {
         return Ok(changes);
     }
@@ -365,7 +415,10 @@ pub async fn export(state: &AppState, dir: &Path, dry_run: bool) -> anyhow::Resu
                     std::fs::create_dir_all(parent)?;
                 }
                 let bytes = if rel == HEAD { &head } else { &files[rel] };
-                std::fs::write(&path, bytes).with_context(|| format!("writing {rel}"))?;
+                // Whole or not at all: a new file beside it, then a rename.
+                let tmp = path.with_extension("json.tmp");
+                std::fs::write(&tmp, bytes).with_context(|| format!("writing {rel}"))?;
+                std::fs::rename(&tmp, &path).with_context(|| format!("writing {rel}"))?;
             }
         }
     }
@@ -385,7 +438,8 @@ mod tests {
 
     #[test]
     fn names_cannot_leave_their_directory() {
-        assert_eq!(safe_name("01HZX-abc_9"), "01HZX-abc_9");
+        assert_eq!(safe_name("01hzx-abc_9"), "01hzx-abc_9");
+        assert_eq!(safe_name("Ab"), "%41b");
         assert_eq!(safe_name(".."), "%2E.");
         assert_eq!(safe_name("a/b"), "a%2Fb");
         assert_eq!(safe_name(".git"), "%2Egit");
