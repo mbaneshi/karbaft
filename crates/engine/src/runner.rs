@@ -12,7 +12,9 @@
 use crate::alert::{Alert, AlertSink};
 use crate::approval::{ApprovalError, ApprovalStore};
 use crate::budget::{BudgetDecision, BudgetGuard};
-use crate::config::{ConfigHash, ConfigStore, EngineConfig, RiskTier};
+use crate::config::{
+    Budgets, ConfigHash, ConfigStore, EngineConfig, Nodes, PolicyFile, RiskTier, Routing,
+};
 use crate::control::{Control, ControlDecision};
 use crate::credit::CostModel;
 use crate::gateway::Gateway;
@@ -170,6 +172,28 @@ impl Claimed {
             command,
             self.autonomy.get(command).copied(),
         )
+    }
+}
+
+/// A config that allows nothing, for settling a run whose own is gone.
+fn nothing() -> EngineConfig {
+    EngineConfig {
+        agents: BTreeMap::new(),
+        routing: Routing {
+            classes: BTreeMap::new(),
+        },
+        budgets: Budgets::default(),
+        policy: PolicyFile {
+            tiers: BTreeMap::new(),
+            outbound_tools: Default::default(),
+            internal_writes: Default::default(),
+        },
+        nodes: Nodes {
+            this_node: String::new(),
+            roles: BTreeMap::new(),
+        },
+        workflows: BTreeMap::new(),
+        prompts: BTreeMap::new(),
     }
 }
 
@@ -379,6 +403,26 @@ impl Runner {
                 RunStatus::Failed,
             )),
             _ => None,
+        };
+        // A settle step that was begun may have filed already: whatever has
+        // since gone, the run is finished, not failed, since failing it would
+        // free its key over those effects. Settling calls no model.
+        let settling = kind.is_some()
+            && self
+                .deps
+                .journal
+                .steps(&run.id)
+                .await?
+                .last()
+                .is_some_and(|s| s.kind == StepKind::Handoff);
+        let (cfg, plan, owner, stop) = match settling {
+            true => (
+                Some(cfg.unwrap_or_else(nothing)),
+                Ok((None, Vec::new())),
+                Some(owner.unwrap_or_else(Actor::system)),
+                None,
+            ),
+            false => (cfg, plan, owner, stop),
         };
         let (Some(cfg), Ok((prompt, fixed)), Some(owner), None) = (cfg, plan, owner, stop) else {
             let (why, status) = stop.unwrap_or(("run cannot start", RunStatus::Failed));
