@@ -20,7 +20,7 @@ mod store;
 pub use request::{Accept, RequestSite, Resume, Suspend};
 pub use store::{FleetStore, HostRow, RequestRow, SETUP, SqliteFleetStore, active_requests};
 
-use karb_core::sdk::{Entity, Module, ModuleBuilder, Value};
+use karb_core::sdk::{Entity, Module, ModuleBuilder, Value, anyhow, sqlx};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
@@ -291,6 +291,32 @@ impl Entity for SiteRequest {
         "link_sent",
         "purpose",
     ];
+
+    /// Once a job has been made for a request, what it is for is fixed: a
+    /// client's site is never relabelled a sample afterwards.
+    async fn on_updated(
+        tx: &mut karb_core::sdk::SqliteConnection,
+        _ctx: &karb_core::sdk::Ctx,
+        id: &str,
+        data: &Value,
+    ) -> anyhow::Result<()> {
+        // The update's own event is already appended: it holds the old values.
+        let before: Option<String> = sqlx::query_scalar(
+            "SELECT before FROM event_log
+             WHERE entity_type = ?1 AND entity_id = ?2 ORDER BY seq DESC LIMIT 1",
+        )
+        .bind(Self::TYPE)
+        .bind(id)
+        .fetch_one(&mut *tx)
+        .await?;
+        let before: Value = serde_json::from_str(before.as_deref().unwrap_or("null"))?;
+        if !before["job_id"].is_null()
+            && (before["purpose"] != data["purpose"] || data["job_id"].is_null())
+        {
+            anyhow::bail!("fleet request guard: what a request is for is fixed once it has a job");
+        }
+        Ok(())
+    }
 
     fn check(data: &Value) -> Vec<(String, String)> {
         use karb_fleet_proto::{valid_job_id, valid_pack, valid_release, valid_site};

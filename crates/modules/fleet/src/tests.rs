@@ -592,3 +592,36 @@ async fn the_showcase_pack_is_only_for_a_sample_with_its_data() {
         .await
         .unwrap();
 }
+
+#[tokio::test]
+async fn what_a_request_is_for_is_fixed_once_it_has_a_job() {
+    let site = requests_site().await;
+    let mut input = ask("real-one", "09120000001");
+    input["purpose"] = json!("client");
+    let id = site.run("fleet.site.request", input).await.unwrap()["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let change = async |edit: fn(&mut Value)| {
+        let row = site.get("fleet_site_request", &id).await.unwrap();
+        let mut data = row["data"].clone();
+        edit(&mut data);
+        site.run(
+            "fleet_site_request.update",
+            json!({"id": id, "data": data, "version": row["version"]}),
+        )
+        .await
+    };
+    // Before there is a job it can still be corrected.
+    change(|d| d["purpose"] = json!("sample")).await.unwrap();
+    change(|d| d["purpose"] = json!("client")).await.unwrap();
+    site.run("fleet.site.accept", json!({"id": id}))
+        .await
+        .unwrap();
+    assert!(change(|d| d["purpose"] = json!("sample")).await.is_err());
+    // Nor by taking the job away first.
+    assert!(change(|d| d["job_id"] = Value::Null).await.is_err());
+    let row = site.get("fleet_site_request", &id).await.unwrap();
+    assert_eq!(row["data"]["purpose"], "client");
+    change(|d| d["city"] = json!("تبریز")).await.unwrap();
+}
