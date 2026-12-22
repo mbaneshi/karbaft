@@ -133,12 +133,31 @@ async fn every_pack_applies_on_the_demo_build_and_twice_adds_nothing() {
         assert!(!state.modules.is_enabled("fleet"), "{name}: fleet is on");
         let menu = menu_entities(&state);
         let types: Vec<&str> = menu.iter().map(|(t, ..)| t.as_str()).collect();
-        for prefix in ["fleet_", "crm_", "kb_", "faq_"] {
-            assert!(
-                !types.iter().any(|t| t.starts_with(prefix)),
+        // A module's screens are in the menu only when the pack lists it
+        // (the showcase pack lists them all); the control room's never.
+        for (prefix, module) in [
+            ("fleet_", "fleet"),
+            ("crm_", "crm"),
+            ("kb_", "knowledge"),
+            ("faq_", "faq"),
+        ] {
+            assert_eq!(
+                types.iter().any(|t| t.starts_with(prefix)),
+                wanted.iter().any(|m| m == module),
                 "{name}: {prefix}* in the menu: {types:?}"
             );
         }
+        // What a pack's own modules put under «محتوا» beside pages and posts.
+        let lists = |m: &str| wanted.iter().any(|w| w == m);
+        let in_content = |t: &str| {
+            ["page", "post"].contains(&t)
+                || t.starts_with("shop_")
+                || (t.starts_with("faq_") && lists("faq"))
+                || (t.starts_with("kb_") && lists("knowledge"))
+                || (t.starts_with("seo_") && lists("seo"))
+                || (t == "redirects_rule" && lists("redirects"))
+                || (t == "alias" && lists("aliases"))
+        };
         let shop = wanted.iter().any(|m| m == "shop");
         assert_eq!(
             types.iter().any(|t| t.starts_with("shop_")),
@@ -164,9 +183,9 @@ async fn every_pack_applies_on_the_demo_build_and_twice_adds_nothing() {
             assert!(booking.iter().any(|(t, _, a)| t == "resource_unit" && *a));
             assert!(!types.contains(&"booking") && !types.contains(&"booking_settings"));
             assert!(
-                !menu.iter().any(|(t, s, _)| s == "content"
-                    && !["page", "post"].contains(&t.as_str())
-                    && !t.starts_with("shop_")),
+                !menu
+                    .iter()
+                    .any(|(t, s, _)| s == "content" && !in_content(t)),
                 "{name}: booking screens under content: {menu:?}"
             );
         } else {
@@ -269,9 +288,15 @@ async fn pack_v2_applied_on_a_v1_site_changes_no_page() {
         let changes = pack::apply(&state, &v2, &vars, false)
             .await
             .unwrap_or_else(|e| panic!("{name} v2: {e:#}"));
+        // Posts, rows and module switches the pack gained since version 1
+        // are added (a pack adds what is missing); this test is about the
+        // pages.
         let added: Vec<String> = changes
             .iter()
-            .filter(|c| matches!(c, PackChange::Added { .. }))
+            .filter(|c| {
+                matches!(c, PackChange::Added { kind, .. }
+                if !["post", "seed", "module"].contains(&kind.as_str()))
+            })
             .map(ToString::to_string)
             .collect();
         assert_eq!(added, ["+ layout layout"], "{name}: {changes:?}");
@@ -320,9 +345,25 @@ fn dental_leads_is_the_dental_pack_without_booking() {
     let full = pack::from_path(&root.join("dental")).unwrap();
     let leads = pack::from_path(&root.join("dental-leads")).unwrap();
     assert_eq!(leads.id, "dental-leads");
-    assert_eq!(leads.modules.as_deref(), Some(&["leads".to_owned()][..]));
-    assert!(
-        leads.seed.is_empty(),
+    // The dental pack's modules without booking, and its rows without the
+    // booking setup: the same questions and knowledge notes, key for key.
+    let without_booking = |p: &pack::Pack| -> Vec<String> {
+        let mut m = p.modules.clone().unwrap();
+        m.retain(|m| m != "appointments");
+        m
+    };
+    assert_eq!(leads.modules, Some(without_booking(&full)));
+    let rows = |p: &pack::Pack| -> Vec<(String, String)> {
+        p.seed
+            .iter()
+            .filter(|r| ["faq_item", "kb_source"].contains(&r.type_.as_str()))
+            .map(|r| (r.type_.clone(), r.key.clone()))
+            .collect()
+    };
+    assert_eq!(rows(&leads), rows(&full));
+    assert_eq!(
+        rows(&leads).len(),
+        leads.seed.len(),
         "no rows of a module it does not list"
     );
     assert_eq!(
