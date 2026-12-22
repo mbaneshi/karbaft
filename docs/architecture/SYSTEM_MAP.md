@@ -20,7 +20,7 @@
 | `redirects` | نشانی‌های قدیمی | 0.1.0 |  | redirects |
 | `aliases` | نشانی‌های قدیمی با محتوا | 0.1.0 |  | aliases |
 
-## Commands (144)
+## Commands (148)
 
 | name | permission | autonomy | description |
 |---|---|---|---|
@@ -92,6 +92,8 @@
 | `crm_outreach_settings.update` | `crm_outreach_settings:write` | ask | Update a crm_outreach_settings (تنظیمات ارسال پیام); optimistic lock by version. |
 | `faq_item.create` | `faq_item:write` | ask | Create a faq_item (پرسش); returns its id and version. |
 | `faq_item.delete` | `faq_item:write` | ask | Delete a faq_item (پرسش); optimistic lock by version, needs approval for agents. |
+| `faq_item.find` | `faq_item:read` | auto | Find faq_item rows (پرسش), newest first, by equal values of: answer, published, question. Returns only those fields. |
+| `faq_item.read` | `faq_item:read` | auto | Read one faq_item (پرسش) by id. Returns only: answer, published, question. |
 | `faq_item.update` | `faq_item:write` | ask | Update a faq_item (پرسش); optimistic lock by version. |
 | `fleet.site.accept` | `fleet:accept` | ask | Accept a site request: the control room then asks its host to build the site and texts the owner a one-time setup link. |
 | `fleet.site.request` | `fleet:request` | ask | Record a request for a new site (name, pack, business name, city, owner's phone, consent); nothing is built until the founder accepts it. |
@@ -147,6 +149,8 @@
 | `seo_tag.update` | `seo_tag:write` | ask | Update a seo_tag (برچسب تأیید); optimistic lock by version. |
 | `service.create` | `service:write` | ask | Create a service (خدمت); returns its id and version. |
 | `service.delete` | `service:write` | ask | Delete a service (خدمت); optimistic lock by version, needs approval for agents. |
+| `service.find` | `service:read` | auto | Find service rows (خدمت), newest first, by equal values of: active, description, duration_min, name, price_text. Returns only those fields. |
+| `service.read` | `service:read` | auto | Read one service (خدمت) by id. Returns only: active, description, duration_min, name, price_text. |
 | `service.update` | `service:write` | ask | Update a service (خدمت); optimistic lock by version. |
 | `service_requirement.create` | `service_requirement:write` | ask | Create a service_requirement (نیاز خدمت); returns its id and version. |
 | `service_requirement.delete` | `service_requirement:write` | ask | Delete a service_requirement (نیاز خدمت); optimistic lock by version, needs approval for agents. |

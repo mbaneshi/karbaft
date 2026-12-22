@@ -14,15 +14,15 @@ use serde::{Deserialize, Serialize};
 pub struct FaqItem {
     #[schemars(
         length(min = 1, max = 300),
-        extend("x-label" = "پرسش", "x-widget" = "text")
+        extend("x-label" = "پرسش", "x-widget" = "text", "x-agent" = true)
     )]
     pub question: String,
-    #[schemars(extend("x-label" = "پاسخ", "x-widget" = "textarea"))]
+    #[schemars(extend("x-label" = "پاسخ", "x-widget" = "textarea", "x-agent" = true))]
     pub answer: String,
     /// Kept for the list's order; not something to type by hand, so off the form.
     #[schemars(extend("x-label" = "ترتیب", "x-hidden" = true))]
     pub position: i64,
-    #[schemars(extend("x-label" = "منتشر شود"))]
+    #[schemars(extend("x-label" = "منتشر شود", "x-agent" = true))]
     pub published: bool,
 }
 
