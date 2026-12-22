@@ -30,3 +30,8 @@ Start with the three checks and send me the answers before you build on them.
 (3) Retention in the module: yes, no kernel rule for one consumer. Say in a comment, plainly, why the kernel's sweep is given a condition that selects nothing, so nobody "fixes" it later; test an order at 729 and at 731 days (buyer fields blanked, lines and totals kept, payment claims' digits blanked too), and that an order still open (not delivered or cancelled) is not blanked, whatever its age.
 The consent tick under another field name is fine; store it as what the buyer agreed to and when.
 Two server-crate changes are within this step; name them in the pull request's first lines. `ai` reviews the public side. If one of these turns out to need a kernel line after all, stop and tell me.
+
+Later amendments (the review of the public side), which override the text above where they differ:
+- The order page's address is made by the server and is not stored: the order keeps its SHA-256. The form's address is `/checkout/{key}/{items}`, where `key` is a one-time key that only recognises a second send; after placing, the buyer lands on `/orders/{token}`.
+- The mobile shows at most its last three digits, and /cart, /checkout and /orders answer no-store.
+- Each delivery choice carries its total; the form says nothing is paid online; province is a list; postal code and note are folded and optional.
