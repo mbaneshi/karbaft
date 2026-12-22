@@ -123,8 +123,9 @@ no model. Settings (one file per site, see `schedule/finder.example.json`):
 - **Only new or changed** entries are handed over; those with a landline come first,
   then those with a website. What is missing is named in the deal's next action.
 - **One finding:** the deal says one plain sentence about the site, with its date
-  (`src/finding.ts`): no site listed on the map, not checked, not set for phones, no
-  secure connection, or no online booking (only for trades that book a time).
+  (`src/finding.ts`): no site listed on the map, does not open from our machine, too
+  slow, certificate not accepted, refused the look, not checked, not set for phones,
+  no secure connection, or no online booking (only for trades that book a time).
 - **Refused:** after `max_refusals` the run fails and says so; remove `stopped` from
   the state file to start again. The state holds source ids and fingerprints only.
 - A notice on the dashboard for a stopped source is not built yet.

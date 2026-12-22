@@ -1,14 +1,187 @@
-//! The next step on a deal, chosen by a person. "Not suitable" takes a reason
-//! and marks the business rejected, so it is not filed again; choosing any
-//! other step takes that back.
+//! The next step on a deal, chosen by a person. "Not suitable" takes a reason,
+//! marks the business rejected so it is not filed again, and stops what is
+//! waiting; choosing any other step takes back that rejection, and only that.
+//!
+//! The choice is also kept in a side table only this module's commands write.
+//! The record's update hook holds the two equal, so a generic create or
+//! update cannot choose a step. The table also remembers which deal's choice
+//! rejected a business.
 
+use crate::outreach::{SQL_BUSINESS, SQL_OPPORTUNITY, fetch, withdraw_waiting};
 use crate::payments::person;
 use crate::{Business, NextStep, Opportunity, Verification};
 use karb_core::sdk::{
-    Autonomy, Command, CommandError, Ctx, Db, Entity, Value, anyhow, async_trait, json, sqlx,
+    Autonomy, Command, CommandError, Ctx, Db, Entity, SqliteConnection, Tx, Value, anyhow,
+    async_trait, json, sqlx,
 };
 use schemars::JsonSchema;
 use serde::Deserialize;
+
+pub const SETUP: &str = "
+    CREATE TABLE IF NOT EXISTS crm_next_step (
+        opportunity_id TEXT PRIMARY KEY,
+        business_id TEXT NOT NULL,
+        step TEXT NOT NULL,
+        reason TEXT NOT NULL,
+        rejected_business INTEGER NOT NULL DEFAULT 0
+    );
+";
+
+/// Refuses a record whose step or reason is not what a command last wrote.
+pub(crate) async fn hold(
+    conn: &mut SqliteConnection,
+    id: &str,
+    data: &Value,
+) -> anyhow::Result<()> {
+    let chosen: Option<(String, String)> =
+        sqlx::query_as("SELECT step, reason FROM crm_next_step WHERE opportunity_id = ?")
+            .bind(id)
+            .fetch_optional(conn)
+            .await?;
+    let (step, reason) = chosen.unwrap_or_else(|| ("none".to_owned(), String::new()));
+    anyhow::ensure!(
+        data["next_step"].as_str().unwrap_or("none") == step
+            && data["next_step_reason"].as_str().unwrap_or("") == reason,
+        "the next step is chosen only through crm.next_step.set"
+    );
+    Ok(())
+}
+
+/// A business that is no longer rejected was taken back by someone: no deal's
+/// choice may claim a later rejection.
+pub(crate) async fn release(
+    conn: &mut SqliteConnection,
+    business: &str,
+    data: &Value,
+) -> anyhow::Result<()> {
+    if data["verification"] != json!(Verification::Rejected) {
+        sqlx::query("UPDATE crm_next_step SET rejected_business = 0 WHERE business_id = ?")
+            .bind(business)
+            .execute(conn)
+            .await?;
+    }
+    Ok(())
+}
+
+pub(crate) async fn forget(conn: &mut SqliteConnection, id: &str) -> anyhow::Result<()> {
+    sqlx::query("DELETE FROM crm_next_step WHERE opportunity_id = ?")
+        .bind(id)
+        .execute(conn)
+        .await?;
+    Ok(())
+}
+
+/// Writes the choice on the deal, on the caller's transaction. `follow_up`
+/// replaces the deal's next follow-up when given.
+pub(crate) async fn choose(
+    tx: &mut Tx,
+    ctx: &Ctx,
+    opportunity: &str,
+    step: NextStep,
+    reason: &str,
+    follow_up: Option<Value>,
+) -> Result<String, CommandError> {
+    let (mut deal, version) = fetch(tx.conn(), SQL_OPPORTUNITY, opportunity)
+        .await?
+        .ok_or(CommandError::EntityNotFound)?;
+    let business = deal["business"].as_str().unwrap_or("").to_owned();
+    deal["next_step"] = json!(step);
+    deal["next_step_reason"] = json!(reason);
+    if let Some(next) = follow_up {
+        deal["next_follow_up"] = next;
+    }
+    sqlx::query(
+        "INSERT INTO crm_next_step (opportunity_id, business_id, step, reason)
+         VALUES (?, ?, ?, ?)
+         ON CONFLICT (opportunity_id) DO UPDATE
+         SET business_id = excluded.business_id, step = excluded.step, reason = excluded.reason",
+    )
+    .bind(opportunity)
+    .bind(&business)
+    .bind(json!(step).as_str().unwrap_or("none").to_owned())
+    .bind(reason)
+    .execute(tx.conn())
+    .await
+    .map_err(anyhow::Error::from)?;
+    tx.update(ctx, Opportunity::TYPE, opportunity, deal, version)
+        .await?;
+    Ok(business)
+}
+
+async fn set_verification(
+    tx: &mut Tx,
+    ctx: &Ctx,
+    business: &str,
+    to: impl FnOnce(&Value) -> Option<Verification>,
+) -> Result<bool, CommandError> {
+    let Some((mut data, version)) = fetch(tx.conn(), SQL_BUSINESS, business).await? else {
+        return Ok(false);
+    };
+    let Some(to) = to(&data) else {
+        return Ok(false);
+    };
+    data["verification"] = json!(to);
+    tx.update(ctx, Business::TYPE, business, data, version)
+        .await?;
+    Ok(true)
+}
+
+/// Sets or clears a deal's claim to having rejected its business.
+async fn claim(
+    conn: &mut SqliteConnection,
+    opportunity: &str,
+    holds: bool,
+) -> Result<(), CommandError> {
+    sqlx::query("UPDATE crm_next_step SET rejected_business = ? WHERE opportunity_id = ?")
+        .bind(holds)
+        .bind(opportunity)
+        .execute(conn)
+        .await
+        .map_err(anyhow::Error::from)?;
+    Ok(())
+}
+
+/// Takes back the rejection this deal made, unless another deal of the
+/// business is still not suitable: then the claim passes to it.
+async fn take_back(
+    tx: &mut Tx,
+    ctx: &Ctx,
+    opportunity: &str,
+    business: &str,
+) -> Result<(), CommandError> {
+    let held: Option<(bool,)> =
+        sqlx::query_as("SELECT rejected_business FROM crm_next_step WHERE opportunity_id = ?")
+            .bind(opportunity)
+            .fetch_optional(tx.conn())
+            .await
+            .map_err(anyhow::Error::from)?;
+    if held != Some((true,)) {
+        return Ok(());
+    }
+    claim(tx.conn(), opportunity, false).await?;
+    let other: Option<(String,)> = sqlx::query_as(
+        "SELECT opportunity_id FROM crm_next_step
+         WHERE business_id = ? AND opportunity_id != ? AND step = 'not_suitable' LIMIT 1",
+    )
+    .bind(business)
+    .bind(opportunity)
+    .fetch_optional(tx.conn())
+    .await
+    .map_err(anyhow::Error::from)?;
+    if let Some((other,)) = other {
+        return claim(tx.conn(), &other, true).await;
+    }
+    set_verification(tx, ctx, business, |data| {
+        // What it was before: a business a person checked keeps that date.
+        let back = match data["verified_at"].as_str() {
+            Some(at) if !at.is_empty() => Verification::Verified,
+            _ => Verification::Unverified,
+        };
+        (data["verification"] == json!(Verification::Rejected)).then_some(back)
+    })
+    .await?;
+    Ok(())
+}
 
 #[derive(Debug, Deserialize, JsonSchema)]
 pub struct SetNextStepInput {
@@ -26,7 +199,7 @@ pub struct SetNextStep {
 #[async_trait]
 impl Command for SetNextStep {
     const NAME: &'static str = "crm.next_step.set";
-    const DESCRIPTION: &'static str = "A person's choice of what to do next on a sales opportunity. Not suitable needs a reason and marks the business rejected; any other step takes that back.";
+    const DESCRIPTION: &'static str = "A person's choice of what to do next on a sales opportunity. Not suitable needs a reason, marks the business rejected and stops what is waiting; any other step takes that rejection back.";
     const PERMISSION: &'static str = "crm_opportunity:write";
     const AUTONOMY: Autonomy = Autonomy::Never;
     type Input = SetNextStepInput;
@@ -40,66 +213,29 @@ impl Command for SetNextStep {
             return Ok(json!({"refused": "reason_missing"}));
         }
         let mut tx = self.db.write(Self::NAME).await?;
-        let Some((mut deal, version)) = read(
-            tx.conn(),
-            "SELECT data, version FROM crm_crm_opportunity WHERE id = ?",
+        let business = choose(
+            &mut tx,
+            ctx,
             &input.opportunity,
+            input.step,
+            if rejects { reason } else { "" },
+            rejects.then_some(Value::Null),
         )
-        .await?
-        else {
-            return Err(CommandError::EntityNotFound);
-        };
-        let rejected_here = deal["next_step"] == json!(NextStep::NotSuitable);
-        let business = deal["business"].as_str().unwrap_or("").to_owned();
-        deal["next_step"] = json!(input.step);
-        deal["next_step_reason"] = json!(if rejects { reason } else { "" });
-        tx.update(ctx, Opportunity::TYPE, &input.opportunity, deal, version)
+        .await?;
+        if rejects {
+            let did = set_verification(&mut tx, ctx, &business, |data| {
+                (data["verification"] != json!(Verification::Rejected))
+                    .then_some(Verification::Rejected)
+            })
             .await?;
-        if rejects || rejected_here {
-            let found = read(
-                tx.conn(),
-                "SELECT data, version FROM crm_crm_business WHERE id = ?",
-                &business,
-            )
-            .await?;
-            if let Some((mut data, version)) = found {
-                let was = data["verification"] == json!(Verification::Rejected);
-                // What it was before: a business a person checked keeps that date.
-                let back = match data["verified_at"].as_str() {
-                    Some(at) if !at.is_empty() => Verification::Verified,
-                    _ => Verification::Unverified,
-                };
-                if rejects != was {
-                    data["verification"] = json!(if rejects {
-                        Verification::Rejected
-                    } else {
-                        back
-                    });
-                    tx.update(ctx, Business::TYPE, &business, data, version)
-                        .await?;
-                }
+            if did {
+                claim(tx.conn(), &input.opportunity, true).await?;
             }
+            withdraw_waiting(&mut tx, ctx, &business).await?;
+        } else {
+            take_back(&mut tx, ctx, &input.opportunity, &business).await?;
         }
         tx.commit().await?;
         Ok(json!({"step": input.step}))
     }
-}
-
-async fn read(
-    conn: &mut sqlx::SqliteConnection,
-    sql: &'static str,
-    id: &str,
-) -> Result<Option<(Value, i64)>, CommandError> {
-    let row: Option<(String, i64)> = sqlx::query_as(sql)
-        .bind(id)
-        .fetch_optional(conn)
-        .await
-        .map_err(anyhow::Error::from)?;
-    row.map(|(data, version)| {
-        Ok((
-            serde_json::from_str(&data).map_err(anyhow::Error::from)?,
-            version,
-        ))
-    })
-    .transpose()
 }

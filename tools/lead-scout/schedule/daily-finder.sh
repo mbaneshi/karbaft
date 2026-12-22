@@ -21,6 +21,9 @@ umask 077
 run="$(mktemp -d)"
 trap 'rm -rf -- "$run"' EXIT
 
+# A file left by a run whose import failed: those were never handed over.
+rm -f -- "$FINDER_STATE.pending"
+
 status=0
 bun run src/daily.ts --settings "$FINDER_SETTINGS" --state "$FINDER_STATE" --out "$run" || status=$?
 # A run that stopped half way still files what it found before it stopped.

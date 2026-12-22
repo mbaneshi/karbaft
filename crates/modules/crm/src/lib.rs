@@ -155,6 +155,15 @@ impl Entity for Business {
         "do_not_contact",
         "notes",
     ];
+
+    async fn on_updated(
+        tx: &mut SqliteConnection,
+        _ctx: &Ctx,
+        id: &str,
+        data: &Value,
+    ) -> anyhow::Result<()> {
+        assess::release(tx, id, data).await
+    }
 }
 
 /// A person at a business. Name, phone and email are personal data.
@@ -469,6 +478,8 @@ impl Entity for Opportunity {
     const LABEL_PLURAL: &'static str = "فرصت‌های فروش";
     const TITLE_FIELD: &'static str = "title";
     const AUDIT_VALUES: &'static [&'static str] = &[
+        "next_step",
+        "next_step_reason",
         "business",
         "title",
         "stage",
@@ -499,6 +510,7 @@ impl Entity for Opportunity {
         id: &str,
         data: &Value,
     ) -> anyhow::Result<()> {
+        assess::hold(tx, id, data).await?;
         history::record(tx, ctx, id, data).await
     }
 
@@ -508,10 +520,12 @@ impl Entity for Opportunity {
         id: &str,
         data: &Value,
     ) -> anyhow::Result<()> {
+        assess::hold(tx, id, data).await?;
         history::record(tx, ctx, id, data).await
     }
 
     async fn on_deleted(tx: &mut SqliteConnection, _ctx: &Ctx, id: &str) -> anyhow::Result<()> {
+        assess::forget(tx, id).await?;
         history::forget(tx, id).await
     }
 
@@ -1352,6 +1366,7 @@ impl Module for Crm {
         m.setup(SETUP);
         m.setup(guard::SETUP);
         m.setup(history::SETUP);
+        m.setup(assess::SETUP);
         m.setup(payments::SETUP);
         m.command_with(|db| assess::SetNextStep { db });
         m.command_with(|db| payments::RecordPayment { db });

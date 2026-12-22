@@ -760,3 +760,158 @@ async fn only_a_person_chooses_the_next_step() {
         assert!(s.run_as(&actor, "crm.next_step.set", input).await.is_err());
     }
 }
+
+#[tokio::test]
+async fn an_update_never_files_a_business_the_site_does_not_have() {
+    let s = site().await;
+    let mut input = prospect(found(1), Value::Null);
+    input["update_only"] = json!(true);
+    let out = file(&s, input.clone()).await;
+    assert_eq!(out["reason"], "gone");
+    assert_eq!(count(&s, "crm_crm_business").await, 0);
+    input["update_only"] = json!(false);
+    file(&s, input.clone()).await;
+    input["update_only"] = json!(true);
+    assert_eq!(file(&s, input).await["outcome"], "updated");
+}
+
+async fn first_deal(s: &Site) -> (String, String) {
+    let deal = s.list("crm_opportunity").await.remove(0)["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let business = s.list("crm_business").await.remove(0)["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    (deal, business)
+}
+
+async fn verification(s: &Site) -> Value {
+    s.list("crm_business").await.remove(0)["data"]["verification"].clone()
+}
+
+#[tokio::test]
+async fn taking_back_undoes_only_its_own_rejection() {
+    // Rejected by someone before the deal was judged.
+    let s = site().await;
+    file(&s, prospect(found(1), Value::Null)).await;
+    let (deal, business) = first_deal(&s).await;
+    edit(&s, &business, json!({"verification": "rejected"})).await;
+    step(&s, &deal, "not_suitable", "تعطیل").await;
+    step(&s, &deal, "look_at_site", "").await;
+    assert_eq!(verification(&s).await, "rejected");
+
+    // Taken back by hand and rejected again by hand: no longer the deal's.
+    edit(&s, &business, json!({"verification": "unverified"})).await;
+    step(&s, &deal, "not_suitable", "تعطیل").await;
+    edit(&s, &business, json!({"verification": "unverified"})).await;
+    edit(&s, &business, json!({"verification": "rejected"})).await;
+    step(&s, &deal, "look_at_site", "").await;
+    assert_eq!(verification(&s).await, "rejected");
+}
+
+#[tokio::test]
+async fn a_business_with_two_unsuitable_deals_stays_rejected_until_both_are_taken_back() {
+    let s = site().await;
+    file(&s, prospect(found(1), Value::Null)).await;
+    let (first, business) = first_deal(&s).await;
+    let second = s
+        .create(
+            "crm_opportunity",
+            json!({"business": business, "title": "دوم"}),
+        )
+        .await
+        .unwrap();
+    step(&s, &first, "not_suitable", "تعطیل").await;
+    step(&s, &second, "not_suitable", "تعطیل").await;
+    step(&s, &first, "look_at_site", "").await;
+    assert_eq!(verification(&s).await, "rejected");
+    step(&s, &second, "look_at_site", "").await;
+    assert_eq!(verification(&s).await, "unverified");
+}
+
+#[tokio::test]
+async fn not_suitable_stops_what_is_waiting() {
+    let s = site().await;
+    file(&s, prospect(found(1), audit(false, false, false, false))).await;
+    let (deal, _) = first_deal(&s).await;
+    let draft = drafts(&s).await.remove(0)["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let row = s.get("crm_opportunity", &deal).await.unwrap();
+    let mut data = row["data"].clone();
+    data["next_follow_up"] = json!("2099-01-01T05:30:00.000Z");
+    s.run(
+        "crm_opportunity.update",
+        json!({"id": deal, "data": data, "version": row["version"]}),
+    )
+    .await
+    .unwrap();
+
+    step(&s, &deal, "not_suitable", "تعطیل").await;
+    let data = s.get("crm_opportunity", &deal).await.unwrap()["data"].clone();
+    assert_eq!(data["next_follow_up"], Value::Null);
+    assert_eq!(drafts(&s).await.remove(0)["data"]["state"], "rejected");
+    let out = s
+        .run("crm.outreach.approve", json!({"id": draft, "version": 2}))
+        .await
+        .unwrap();
+    assert!(out["refused"].is_string(), "{out}");
+}
+
+#[tokio::test]
+async fn a_rejected_business_is_neither_approved_nor_marked_sent() {
+    let s = site().await;
+    file(&s, prospect(found(1), audit(false, false, false, false))).await;
+    let (_, business) = first_deal(&s).await;
+    let draft = drafts(&s).await.remove(0);
+    edit(&s, &business, json!({"verification": "rejected"})).await;
+    let out = s
+        .run(
+            "crm.outreach.approve",
+            json!({"id": draft["id"], "version": draft["version"]}),
+        )
+        .await
+        .unwrap();
+    assert_eq!(out["refused"], "business_rejected", "{out}");
+}
+
+#[tokio::test]
+async fn a_generic_save_cannot_choose_a_step() {
+    let s = site().await;
+    file(&s, prospect(found(1), Value::Null)).await;
+    let (deal, business) = first_deal(&s).await;
+    let row = s.get("crm_opportunity", &deal).await.unwrap();
+    let mut data = row["data"].clone();
+    data["next_step"] = json!("not_suitable");
+    data["next_step_reason"] = json!("دستی");
+    let update = json!({"id": deal, "data": data, "version": row["version"]});
+    assert!(s.run("crm_opportunity.update", update).await.is_err());
+    let new = json!({"business": business, "title": "دیگر", "next_step": "look_at_site"});
+    assert!(s.create("crm_opportunity", new).await.is_err());
+    assert_eq!(
+        s.get("crm_opportunity", &deal).await.unwrap()["data"]["next_step"],
+        "none"
+    );
+
+    // A save that leaves the choice as it is goes through.
+    step(&s, &deal, "look_at_site", "").await;
+    let row = s.get("crm_opportunity", &deal).await.unwrap();
+    let mut data = row["data"].clone();
+    data["title"] = json!("عنوان تازه");
+    s.run(
+        "crm_opportunity.update",
+        json!({"id": deal, "data": data, "version": row["version"]}),
+    )
+    .await
+    .unwrap();
+    let logged: Vec<String> = sqlx::query_scalar(
+        "SELECT coalesce(after, '') FROM event_log WHERE entity_type = 'crm_opportunity'",
+    )
+    .fetch_all(s.pool())
+    .await
+    .unwrap();
+    assert!(logged.iter().any(|row| row.contains("look_at_site")));
+}
