@@ -10,7 +10,7 @@ use axum::{
 use http_body_util::BodyExt;
 use karb_core::{
     auth::create_user,
-    config::{Config, DEFAULT_OPERATOR_NAME, OperatorConfig},
+    config::{AiConfig, Config, DEFAULT_OPERATOR_NAME, OperatorConfig},
 };
 use karb_server::app::build_app;
 use serde_json::{Value, json};
@@ -110,6 +110,56 @@ async fn version_reports_the_binary_version_and_build() {
     assert_eq!(v["version"], karb_server::api::site::VERSION);
     assert_eq!(v["build"], karb_server::api::site::BUILD);
     assert!(v["build"].as_str().is_some_and(|b| !b.is_empty()));
+}
+
+/// A provider the site never calls here: only its presence matters.
+fn model(local: bool) -> AiConfig {
+    AiConfig {
+        id: "test".into(),
+        api_base: "http://127.0.0.1:9/v1/".parse().unwrap(),
+        model: "m".into(),
+        token: None,
+        timeout_secs: 5,
+        local,
+    }
+}
+
+/// Saves the site's `ai` setting and returns what `assistant` says then.
+async fn assistant_under(ai: Vec<AiConfig>, mode: Option<&str>) -> Value {
+    let dir = tempfile::tempdir().unwrap();
+    let app = setup(Config {
+        ai,
+        ..Config::minimal(dir.path())
+    })
+    .await;
+    let cookie = login(&app).await;
+    if let Some(mode) = mode {
+        let body = json!({"value": {"mode": mode}, "version": 0});
+        let (status, out, _) =
+            call(&app, "PUT", "/v1/settings/ai", Some(&cookie), Some(body)).await;
+        assert!(status.is_success(), "{status} {out}");
+    }
+    let (_, info, _) = call(&app, "GET", "/v1/site/info", Some(&cookie), None).await;
+    info["assistant"].clone()
+}
+
+#[tokio::test]
+async fn site_info_says_whether_the_assistant_can_answer_here() {
+    assert_eq!(assistant_under(vec![], None).await, false, "no provider");
+    assert_eq!(assistant_under(vec![model(false)], None).await, true);
+    assert_eq!(
+        assistant_under(vec![model(false)], Some("off")).await,
+        false
+    );
+    // Local model only, and the one provider is not local: nothing to answer.
+    assert_eq!(
+        assistant_under(vec![model(false)], Some("local_only")).await,
+        false
+    );
+    assert_eq!(
+        assistant_under(vec![model(true)], Some("local_only")).await,
+        true
+    );
 }
 
 /// The same string `karb --version` prints.

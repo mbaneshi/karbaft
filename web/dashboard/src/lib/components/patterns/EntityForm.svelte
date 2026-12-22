@@ -161,9 +161,27 @@
 		if (first) document.getElementById(`${idPrefix}f-${first}`)?.focus();
 	}
 
+	/**
+	 * Saves the form with `patch` on top, as the save button would: field
+	 * errors land under the fields. A save that fails leaves the patched
+	 * fields as they were. Returns whether it saved.
+	 */
+	export async function saveWith(patch: Draft): Promise<boolean> {
+		if (!command || busy) return false;
+		const before = Object.fromEntries(Object.keys(patch).map((k) => [k, draft[k]]));
+		Object.assign(draft, patch);
+		const ok = await save();
+		if (!ok) Object.assign(draft, before);
+		return ok;
+	}
+
 	async function submit(e: SubmitEvent) {
 		e.preventDefault();
-		if (!command || busy) return;
+		await save();
+	}
+
+	async function save(): Promise<boolean> {
+		if (!command || busy) return false;
 		busy = true;
 		failure = '';
 		errorCodes = {};
@@ -179,8 +197,10 @@
 				baseline = snapshot();
 				onsaved?.({ id: id!, version: ver, data });
 			}
+			return true;
 		} catch (err) {
 			await fail(err);
+			return false;
 		} finally {
 			busy = false;
 		}

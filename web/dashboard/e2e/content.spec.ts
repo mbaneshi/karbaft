@@ -677,6 +677,21 @@ test('Daftar shows _sqlx_migrations under technical details, underscore first, w
 });
 
 
+test('page editor on a site without the assistant: opens on the form, the chat says why', async ({ page, external }) => {
+	void external;
+	await mock(page, {
+		'GET /v1/site/info': { site_name: 'کافه نمونه', operator_name: 'ارائه‌دهندهٔ سرویس', bale_bot: true, assistant: false }
+	});
+	await open(page, '/e/page/about', 'light');
+	await settle(page);
+	const ways = page.getByRole('group', { name: 'شیوهٔ ویرایش' });
+	await expect(ways.getByRole('button', { name: 'فرم' })).toHaveAttribute('aria-pressed', 'true');
+	await ways.getByRole('button', { name: 'گفت‌وگو' }).click();
+	await expect(page.getByText('دستیار در این سایت راه‌اندازی نشده است.', { exact: false })).toBeVisible();
+	await expect(page.getByRole('textbox', { name: 'پیام شما' })).toHaveCount(0);
+	await expect(page).toHaveScreenshot('page-editor-no-assistant-1280-light.png', { fullPage: true });
+});
+
 test('page editor: add a block from the visual picker; page blocks only', async ({ page, external }) => {
 	void external;
 	await mock(page);
