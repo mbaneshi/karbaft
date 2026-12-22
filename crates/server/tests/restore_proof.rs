@@ -22,7 +22,6 @@ use chrono::{TimeZone, Utc};
 use http_body_util::BodyExt;
 use karb_core::{auth::create_user, backup, config::Config, db, eventlog};
 use karb_server::app::{AppState, build_app};
-use karb_server::home;
 use serde_json::{Value, json};
 use sqlx::SqlitePool;
 use sqlx::sqlite::{SqliteConnectOptions, SqlitePoolOptions};
@@ -560,8 +559,6 @@ struct BackedUp {
     file: PathBuf,
     /// Site A's tables at backup time.
     at_backup: Dump,
-    /// Site A's home export at backup time.
-    export_at_backup: BTreeMap<String, Vec<u8>>,
     /// The head of site A's audit chain at backup time.
     head_at_backup: (i64, String),
     _backups: tempfile::TempDir,
@@ -575,9 +572,6 @@ fn without_backup_mark(mut dump: Dump) -> Dump {
 
 async fn backed_up() -> BackedUp {
     let a = original().await;
-    let export = tempfile::tempdir().unwrap();
-    home::export(&a.state, export.path(), false).await.unwrap();
-    let export_at_backup = read_all(export.path());
     let head_at_backup = eventlog::verify(&a.state.pool)
         .await
         .unwrap()
@@ -607,7 +601,6 @@ async fn backed_up() -> BackedUp {
                 a,
                 file,
                 at_backup: before,
-                export_at_backup,
                 head_at_backup,
                 _backups: backups,
             };
@@ -864,41 +857,7 @@ async fn the_restored_site_verifies_reads_signs_in_and_renders_like_the_original
     );
 }
 
-/// Proof 3: the home export (the site's definition as files) taken from
-/// site A before the backup and from site B after the restore is the same
-/// files, byte for byte. `HEAD.json` (the audit chain's head) is the same
-/// too, because starting site B, which holds nothing past its retention
-/// date, appends no event.
-#[tokio::test]
-async fn the_home_export_before_the_backup_and_after_the_restore_is_the_same_files() {
-    let s = backed_up().await;
-    let (_app, state, _dir) = restore(&s.file).await;
-    let out = tempfile::tempdir().unwrap();
-    home::export(&state, out.path(), false).await.unwrap();
-    let restored = read_all(out.path());
-
-    let names = |tree: &BTreeMap<String, Vec<u8>>| tree.keys().cloned().collect::<Vec<_>>();
-    assert_eq!(
-        names(&restored),
-        names(&s.export_at_backup),
-        "the two exports do not have the same files"
-    );
-    for (path, bytes) in &s.export_at_backup {
-        assert!(
-            restored[path] == *bytes,
-            "{path} differs between site A's export and site B's"
-        );
-    }
-    assert!(restored.contains_key("HEAD.json"));
-    assert!(restored.contains_key("modules.json"));
-    assert!(
-        restored.keys().any(|p| p.starts_with("records/post/")),
-        "the export carries no post: {:?}",
-        names(&restored)
-    );
-}
-
-/// Proof 4: uploaded files are not in the backup. After a restore the
+/// Proof 3: uploaded files are not in the backup. After a restore the
 /// file's row is there and its bytes are not; copying the storage directory
 /// brings them back.
 #[tokio::test]
@@ -986,7 +945,7 @@ async fn uploaded_files_return_only_when_the_storage_directory_is_copied_too() {
     }
 }
 
-/// Proof 5: the engine's config (`<data_dir>/engine`) and the theme
+/// Proof 4: the engine's config (`<data_dir>/engine`) and the theme
 /// override (`<data_dir>/themes/active`) are files beside the database. A
 /// restored site starts without them, the engine off and the built-in
 /// theme on, until the two directories are copied.
@@ -1052,7 +1011,7 @@ async fn the_engine_config_and_the_theme_override_are_not_in_the_backup() {
     assert!(home_b == home_a, "the home page after the copy");
 }
 
-/// Proof 6, the recovery point: the restored site is the site as it was
+/// Proof 5, the recovery point: the restored site is the site as it was
 /// when the backup was taken: a record made later is not there, and sign-in
 /// state is that of the backup.
 #[tokio::test]

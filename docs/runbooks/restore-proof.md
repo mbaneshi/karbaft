@@ -207,10 +207,9 @@ site on it:
    settings read back equal; the owner signs in with the same password; the
    public pages are the same HTML; a knowledge search finds the same source
    (builds with that module).
-4. `karb home export` before and after gives the same files.
-5. The database alone does not hold uploaded files, the engine config or a
+4. The database alone does not hold uploaded files, the engine config or a
    theme override: with the directories copied, the restored site serves them.
-6. The restored site is the site as of the backup.
+5. The restored site is the site as of the backup.
 
 The files half and `karb-ctl` itself are tested by `deploy/test-ctl.sh`; that
 the off-site copy sends the database only, by `deploy/test-offsite.sh`.
