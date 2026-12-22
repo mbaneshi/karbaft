@@ -95,6 +95,9 @@ const READS: &[&str] = &[
     "engine.workflow.list",
     "document.history",
     "document.get",
+    // The caller's own access keys, read-only (a build with the `mcp` feature).
+    #[cfg(feature = "mcp")]
+    "mcp.key.list",
 ];
 
 /// Commands allowed to call a provider, and the one call each may make.
@@ -1318,6 +1321,19 @@ async fn prepare(w: &World, name: &str) -> Value {
             .await;
             json!({})
         }
+        // The MCP door's keys (#459), in a build with the `mcp` feature.
+        "mcp.key.create" => json!({"label": "k1"}),
+        "mcp.key.list" => json!({}),
+        "mcp.key.revoke" => {
+            let key = run_owner(w, "mcp.key.create", json!({"label": "k1"})).await;
+            json!({"id": key["id"]})
+        }
+        // The owner holds a key and their password changes after it was made.
+        "mcp.key.revoke_for_user" => {
+            run_owner(w, "mcp.key.create", json!({"label": "k1"})).await;
+            json!({"entity_type": "user", "entity_id": "owner-1",
+                   "event": "user.password_changed", "at": "2999-01-01T00:00:00.000Z"})
+        }
         "wallet.topup_request" => json!({"amount_rial": 100_000}),
         "modules.set_enabled" => json!({"module": "faq", "enabled": false}),
         "plans.save" => json!({"slug": "pro", "name": "حرفه‌ای", "price_rial": 100_000,
@@ -1965,6 +1981,8 @@ const CAUSE_NOT_APPLICABLE: &[&str] = &[
     "engine.workflow.list",
     "document.history",
     "document.get",
+    #[cfg(feature = "mcp")]
+    "mcp.key.list",
     // Not read only: sets a flag in job_state, classed as infrastructure, and
     // appends its event, so the probe sees no business change.
     "job.pause",
