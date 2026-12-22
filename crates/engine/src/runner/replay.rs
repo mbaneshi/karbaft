@@ -182,7 +182,7 @@ pub(super) fn tool_result(s: &StepRecord, call: &ToolCall, c: &Claimed) -> Strin
         return s.output.as_ref().map(shown).unwrap_or_default();
     }
     // A kind's model is told only that there is no such tool.
-    if c.kind.is_some() && !c.offered(&command_name(&call.name)) {
+    if c.kind.is_some() && !c.offered(&command_name(&call.name), false) {
         return json!({ "error": "unknown tool" }).to_string();
     }
     let error = match s.attrs["error.type"].as_str().unwrap_or("internal") {
