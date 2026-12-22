@@ -9,7 +9,8 @@
 # into a root-only work directory (so the agent sees `queued` until the state
 # file exists), checked with lstat there (regular file, the agent's, one name
 # besides ours, size cap), copied byte-capped, and only the copy is parsed,
-# one fixed pattern per key. The vars file (business name, city) is never
+# one fixed pattern per key. The vars file (business name, city and the
+# client's other details, free text) is never
 # parsed here: its bytes are copied and handed to `karb pack apply --vars`
 # as a systemd credential of the site's own process.
 #
@@ -178,7 +179,7 @@ check_taken() {
 	return 0
 }
 
-VERB='' SITE='' PACK='' RELEASE=''
+VERB='' SITE='' PACK='' RELEASE='' LOOK=''
 # Strict: fixed key order, one pattern per value, nothing else.
 parse_job() { # parse_job <copy> <id>
 	local f=$1 id=$2 lines n bad
@@ -187,7 +188,7 @@ parse_job() { # parse_job <copy> <id>
 	[[ -s $f && $(tail -c 1 "$f" | wc -l) == 1 ]] || { refuse 'no final newline'; return 1; }
 	mapfile -t lines <"$f"
 	n=${#lines[@]}
-	((n >= 3 && n <= 5)) || { refuse 'wrong number of lines'; return 1; }
+	((n >= 3 && n <= 6)) || { refuse 'wrong number of lines'; return 1; }
 	[[ ${lines[0]} =~ ^id=([0-9a-f]{32})$ && ${BASH_REMATCH[1]} == "$id" ]] || { refuse 'bad id line'; return 1; }
 	[[ ${lines[1]} =~ ^verb=(provision|suspend|resume)$ ]] || { refuse 'bad verb line'; return 1; }
 	VERB=${BASH_REMATCH[1]}
@@ -200,10 +201,20 @@ parse_job() { # parse_job <copy> <id>
 	((n >= 4)) || { refuse 'no pack line'; return 1; }
 	[[ ${lines[3]} =~ ^pack=([a-z][a-z0-9-]{1,30})$ ]] || { refuse 'bad pack line'; return 1; }
 	PACK=${BASH_REMATCH[1]}
-	if ((n == 5)); then
-		[[ ${lines[4]} =~ ^release=([a-z0-9][a-z0-9.-]{0,31})$ ]] || { refuse 'bad release line'; return 1; }
+	# Then `release` and `look`, each only when the request named one, in
+	# that order.
+	local i=4
+	if ((i < n)) && [[ ${lines[i]} == release=* ]]; then
+		[[ ${lines[i]} =~ ^release=([a-z0-9][a-z0-9.-]{0,31})$ ]] || { refuse 'bad release line'; return 1; }
 		RELEASE=${BASH_REMATCH[1]}
+		((i += 1))
 	fi
+	if ((i < n)) && [[ ${lines[i]} == look=* ]]; then
+		[[ ${lines[i]} =~ ^look=([a-z][a-z0-9-]{1,30})$ && ${BASH_REMATCH[1]} != default ]] || { refuse 'bad look line'; return 1; }
+		LOOK=${BASH_REMATCH[1]}
+		((i += 1))
+	fi
+	((i == n)) || { refuse 'a line that is neither release nor look, or out of order'; return 1; }
 	return 0
 }
 
@@ -256,7 +267,7 @@ route_dir_ok() {
 readonly NO_ROUTE_DIR='TRAEFIK_DYNAMIC is missing or not writable from the runner (under /home? see deploy/README.md, job runner)'
 
 preflight_provision() {
-	local avail
+	local avail looks
 	reserved "$SITE" && { refuse 'reserved name'; return 1; }
 	grep -qxF -- "$SITE" < <(inventory_sites) && { refuse 'name in the inventory'; return 1; }
 	is_provisioned "$SITE" && { refuse 'name already provisioned'; return 1; }
@@ -268,6 +279,12 @@ preflight_provision() {
 	fi
 	[[ -d $R${CFG[PACKS_DIR]}/$PACK && -f $R${CFG[PACKS_DIR]}/$PACK/pack.json ]] || { refuse 'unknown pack'; return 1; }
 	release_binary || { refuse 'unknown release'; return 1; }
+	# The look is asked of the pack itself, by the release that will apply
+	# it, before a name or a port is taken.
+	if [[ -n $LOOK ]]; then
+		looks=$(ctl pack-looks "$BINARY" "$R${CFG[PACKS_DIR]}/$PACK" 2>/dev/null) || { refuse 'the looks of this pack could not be read'; return 1; }
+		grep -qxF -- "$LOOK" <<<"$looks" || { refuse 'a look this pack does not have'; return 1; }
+	fi
 	(($(inventory_sites | wc -l) < CFG[PROVISION_MAX_SITES])) || { refuse 'host full'; return 1; }
 	free_port || { refuse 'no free port'; return 1; }
 	avail=$(df -Pm -- "$DISK_PATH" | awk 'NR == 2 { print $4 }')
@@ -305,7 +322,7 @@ do_provision() {
 		return
 	fi
 	step "$id" provisioned
-	if ! ctl pack-apply "$site" "$R${CFG[PACKS_DIR]}/$PACK" "$jd/vars" >&2; then
+	if ! ctl pack-apply "$site" "$R${CFG[PACKS_DIR]}/$PACK" "$jd/vars" ${LOOK:+"$LOOK"} >&2; then
 		rm -f -- "$jd/vars"
 		ctl suspend "$site" >&2 || true
 		fail "$id" pack_applied
@@ -351,7 +368,7 @@ do_site_verb() { # suspend or resume a site the runner made
 # --- one job -----------------------------------------------------------------------
 process() {
 	local id=$1 jd=$WORK/$1 nfiles
-	VERB='' SITE='' PACK='' RELEASE='' STEPS=queued REASON='' PORT='' BINARY='' LABEL=''
+	VERB='' SITE='' PACK='' RELEASE='' LOOK='' STEPS=queued REASON='' PORT='' BINARY='' LABEL=''
 
 	# Same id again (a retry after a timeout): one job, one site.
 	if [[ -e $STATE/$id || -e $jd ]]; then

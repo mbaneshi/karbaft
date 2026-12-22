@@ -243,6 +243,140 @@ async fn request_refuses_bad_names_and_multi_line_text() {
 }
 
 #[tokio::test]
+async fn request_keeps_the_details_and_the_look() {
+    let site = requests_site().await;
+    let mut input = ask("demo-one", "09121234567");
+    input["pack"] = json!("dental");
+    for (k, v) in [
+        ("public_phone", "۰۲۱ 0000 0000"),
+        ("public_mobile", "0900 000 0000"),
+        ("address", "خیابان نمونه، پلاک ۱"),
+        ("map_link", "https://example.com/map?q=1"),
+        ("instagram", "@example_page"),
+        ("hours", " شنبه تا چهارشنبه ۹ تا ۱۷ "),
+        ("tagline", "   "),
+        ("look", "calm"),
+    ] {
+        input[k] = json!(v);
+    }
+    let out = site.run("fleet.site.request", input).await.unwrap();
+    let row = site
+        .get("fleet_site_request", out["id"].as_str().unwrap())
+        .await
+        .unwrap();
+    let d = &row["data"];
+    // The owner's own mobile and the public numbers are three fields.
+    assert_eq!(d["phone"], "09121234567");
+    assert_eq!(d["public_phone"], "۰۲۱ 0000 0000");
+    assert_eq!(d["public_mobile"], "0900 000 0000");
+    assert_eq!(d["hours"], "شنبه تا چهارشنبه ۹ تا ۱۷", "trimmed");
+    assert!(d["tagline"].is_null(), "a blank is none");
+    assert_eq!(d["look"], "calm");
+    let req: SiteRequest = serde_json::from_value(d.clone()).unwrap();
+    assert_eq!(
+        req.details().pairs().map(|(k, _)| k).collect::<Vec<_>>(),
+        [
+            "phone",
+            "mobile",
+            "address",
+            "map_link",
+            "instagram",
+            "hours"
+        ]
+    );
+    // A request stored before these fields still reads, with none of them.
+    let old: SiteRequest = serde_json::from_value(json!({
+        "site": "old-one", "pack": "dental", "business_name": "x", "city": "y",
+        "phone": "09121234567", "consent": true, "host_id": "arvan-box"
+    }))
+    .unwrap();
+    assert!(old.details().is_empty() && old.look.is_none());
+}
+
+#[tokio::test]
+async fn request_refuses_a_bad_detail_and_a_look_the_pack_does_not_have() {
+    let site = requests_site().await;
+    for (pack, field, value) in [
+        ("dental", "public_phone", json!("call me")),
+        ("dental", "public_mobile", json!("0900\t0000000")),
+        ("dental", "address", json!("ش".repeat(201))),
+        ("dental", "address", json!("خط اول\nخط دوم")),
+        ("dental", "map_link", json!("http://example.com/map")),
+        ("dental", "instagram", json!("two words")),
+        ("dental", "hours", json!("ش".repeat(81))),
+        ("dental", "tagline", json!("ش".repeat(101))),
+        // A look of another pack, of no pack, and not an id at all.
+        ("dental", "look", json!("blueprint")),
+        ("professional", "look", json!("calm")),
+        ("dental", "look", json!("Calm one")),
+    ] {
+        let mut input = ask("demo-one", "09121234567");
+        input["pack"] = json!(pack);
+        input[field] = value;
+        let e = site.run("fleet.site.request", input).await.unwrap_err();
+        let CommandError::Invalid(errors) = &e else {
+            panic!("{field}: {e:?}")
+        };
+        // Over-long text is caught by the schema, the rest by the entity's
+        // own check; either way the error names the field.
+        let shown = format!("{errors:?}");
+        assert!(
+            shown.contains(&format!("/{field}\"")),
+            "{pack} {field}: {shown}"
+        );
+    }
+    assert!(
+        site.list("fleet_site_request").await.is_empty(),
+        "nothing was recorded"
+    );
+    // `default` is the pack as written, on any pack; a pack this table does
+    // not know is left to its host.
+    for (name, pack, look) in [
+        ("demo-one", "professional", "default"),
+        ("demo-two", "their-own", "bold"),
+    ] {
+        let mut input = ask(name, "09121234567");
+        input["pack"] = json!(pack);
+        input["look"] = json!(look);
+        site.run("fleet.site.request", input).await.unwrap();
+    }
+}
+
+#[test]
+fn the_look_table_is_what_the_packs_offer() {
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../packs");
+    let mut found: Vec<(String, Vec<String>)> = std::fs::read_dir(&dir)
+        .unwrap()
+        .filter_map(|e| {
+            let e = e.unwrap();
+            let text = std::fs::read_to_string(e.path().join("pack.json")).ok()?;
+            let pack: serde_json::Value = serde_json::from_str(&text).unwrap();
+            let looks = pack["directions"]
+                .as_array()
+                .map(|a| {
+                    a.iter()
+                        .map(|d| d["id"].as_str().unwrap().to_owned())
+                        .collect()
+                })
+                .unwrap_or_default();
+            Some((e.file_name().into_string().unwrap(), looks))
+        })
+        .collect();
+    found.sort();
+    let table: Vec<(String, Vec<String>)> = crate::PACK_LOOKS
+        .iter()
+        .map(|(p, l)| ((*p).to_owned(), l.iter().map(|x| (*x).to_owned()).collect()))
+        .collect();
+    assert_eq!(
+        table, found,
+        "update PACK_LOOKS (and the form's LOOKS) from packs/"
+    );
+    for (_, looks) in &found {
+        assert!(looks.iter().all(|l| karb_fleet_proto::valid_look(l)));
+    }
+}
+
+#[tokio::test]
 async fn a_site_name_in_use_is_refused() {
     let site = requests_site().await;
     site.run("fleet.site.request", ask("demo-one", "09121234567"))

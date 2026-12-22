@@ -20,7 +20,22 @@
 	} from '$lib/components';
 	import { fieldMessage, problemMessage } from '$lib/messages';
 	import { REQUESTS, stateTone } from '$lib/messages/fleet';
-	import { CITIES, PACKS, checkSite, demoUrl, latinOnly, normalMobile, prefillFromQuery, suggestSite } from './form';
+	import {
+		CITIES,
+		DETAIL_FIELDS,
+		DETAIL_MAX,
+		PACKS,
+		checkSite,
+		demoUrl,
+		detailOk,
+		detailsToSend,
+		latinOnly,
+		looksOf,
+		normalMobile,
+		prefillFromQuery,
+		suggestSite,
+		type DetailField
+	} from './form';
 
 	type Row = { id: string; version: number; data: SiteRequest };
 
@@ -41,6 +56,20 @@
 	let businessName = $state(prefill.business);
 	let city = $state(prefill.city);
 	let phone = $state('');
+	/** One of the pack's looks; empty = the pack as written. */
+	let look = $state('');
+	/** What the site shows about the business, each optional. None is the owner's mobile above. */
+	const blankDetails = (): Record<DetailField, string> => ({
+		public_phone: '',
+		public_mobile: '',
+		address: '',
+		map_link: '',
+		instagram: '',
+		hours: '',
+		tagline: ''
+	});
+	let details = $state(blankDetails());
+	let detailsOpen = $state(false);
 	let hostId = $state('');
 	let consent = $state(false);
 	/** The opportunity this demo is for (`?opp=`); the operator still types his own mobile and ticks consent. */
@@ -87,6 +116,17 @@
 	const mobileOk = $derived(phone.trim() === '' || normalMobile(phone) !== null);
 	const nameWarning = $derived(latinOnly(businessName) ? REQUESTS.latinName : undefined);
 	const packOptions = PACKS.map((p) => ({ value: p.id, label: `${p.label} — ${p.about}` }));
+	const looks = $derived(looksOf(pack));
+	const lookOptions = $derived([
+		{ value: '', label: REQUESTS.lookDefault },
+		...looks.map((l) => ({ value: l.id, label: `${l.label} — ${l.about}` }))
+	]);
+	// A look belongs to its pack: another pack starts from its own default.
+	$effect(() => {
+		if (look && !looks.some((l) => l.id === look)) look = '';
+	});
+	/** The message under a detail that is not in the form the server takes. */
+	const detailError = (f: DetailField) => errors[f] ?? (detailOk(f, details[f]) ? undefined : REQUESTS.detailErrors[f]);
 	const cityOptions = $derived.by(() => {
 		const q = cityQuery.trim();
 		const found = (q ? CITIES.filter((c) => c.includes(q)) : CITIES).slice(0, 50).map((c) => ({ value: c, label: c }));
@@ -98,8 +138,11 @@
 		const out: Record<string, string> = {};
 		for (const [ptr, code] of Object.entries(p.error_codes ?? {})) {
 			const field = ptr.replace(/^\/(data\/)?/, '');
-			out[field || 'form'] = REQUESTS.fieldCodes[code as string] ?? fieldMessage(code as string);
+			out[field || 'form'] =
+				REQUESTS.fieldCodes[code as string] ?? REQUESTS.detailErrors[field] ?? fieldMessage(code as string);
 		}
+		// A refused detail is shown where it was typed.
+		if (DETAIL_FIELDS.some((f) => out[f])) detailsOpen = true;
 		return out;
 	}
 
@@ -114,8 +157,10 @@
 		if (!city.trim()) local.city = REQUESTS.cityRequired;
 		if (!businessName.trim()) local.business_name = REQUESTS.businessRequired;
 		if (!consent) local.consent = REQUESTS.fieldCodes.consent;
+		for (const f of DETAIL_FIELDS) if (!detailOk(f, details[f])) local[f] = REQUESTS.detailErrors[f];
 		if (Object.keys(local).length > 0) {
 			errors = local;
+			if (DETAIL_FIELDS.some((f) => local[f])) detailsOpen = true;
 			return;
 		}
 		saving = true;
@@ -126,6 +171,8 @@
 				pack: pack.trim(),
 				business_name: businessName.trim(),
 				city: city.trim(),
+				...detailsToSend(details),
+				...(look ? { look } : {}),
 				phone: mobile ?? phone.trim(),
 				consent,
 				host_id: hostId
@@ -143,7 +190,9 @@
 				}
 			}
 			opp = null;
-			site = businessName = city = phone = cityQuery = '';
+			site = businessName = city = phone = cityQuery = look = '';
+			details = blankDetails();
+			detailsOpen = false;
 			siteEdited = false;
 			consent = false;
 			await load();
@@ -185,6 +234,9 @@
 	<form onsubmit={submit} novalidate data-testid="request-form">
 		<div class="grid">
 			<Select id="rq-pack" label={REQUESTS.pack} hint={REQUESTS.packHint} options={packOptions} bind:value={pack} error={errors.pack} required />
+			{#if looks.length > 0 || errors.look}
+				<Select id="rq-look" label={REQUESTS.look} hint={REQUESTS.lookHint} options={lookOptions} bind:value={look} error={errors.look} />
+			{/if}
 			<TextField
 				id="rq-business"
 				label={REQUESTS.businessName}
@@ -240,6 +292,71 @@
 				required
 			/>
 		</div>
+		<details class="more" bind:open={detailsOpen} data-testid="site-details">
+			<summary>{REQUESTS.detailsTitle}</summary>
+			<p class="note">{REQUESTS.detailsIntro}</p>
+			<div class="grid">
+				<TextField
+					id="rq-public-phone"
+					label={REQUESTS.publicPhone}
+					hint={REQUESTS.publicPhoneHint}
+					type="tel"
+					bind:value={details.public_phone}
+					error={detailError('public_phone')}
+					dir="ltr"
+					inputmode="tel"
+					maxlength={DETAIL_MAX.public_phone}
+				/>
+				<TextField
+					id="rq-public-mobile"
+					label={REQUESTS.publicMobile}
+					hint={REQUESTS.publicMobileHint}
+					type="tel"
+					bind:value={details.public_mobile}
+					error={detailError('public_mobile')}
+					dir="ltr"
+					inputmode="tel"
+					maxlength={DETAIL_MAX.public_mobile}
+				/>
+				<TextField id="rq-address" label={REQUESTS.address} bind:value={details.address} error={detailError('address')} maxlength={DETAIL_MAX.address} />
+				<TextField
+					id="rq-map"
+					label={REQUESTS.mapLink}
+					hint={REQUESTS.mapLinkHint}
+					bind:value={details.map_link}
+					error={detailError('map_link')}
+					dir="ltr"
+					inputmode="url"
+					maxlength={DETAIL_MAX.map_link}
+				/>
+				<TextField
+					id="rq-instagram"
+					label={REQUESTS.instagram}
+					hint={REQUESTS.instagramHint}
+					bind:value={details.instagram}
+					error={detailError('instagram')}
+					dir="ltr"
+					autocomplete="off"
+					maxlength={DETAIL_MAX.instagram}
+				/>
+				<TextField
+					id="rq-hours"
+					label={REQUESTS.hours}
+					hint={REQUESTS.hoursHint}
+					bind:value={details.hours}
+					error={detailError('hours')}
+					maxlength={DETAIL_MAX.hours}
+				/>
+				<TextField
+					id="rq-tagline"
+					label={REQUESTS.tagline}
+					hint={REQUESTS.taglineHint}
+					bind:value={details.tagline}
+					error={detailError('tagline')}
+					maxlength={DETAIL_MAX.tagline}
+				/>
+			</div>
+		</details>
 		{#if opp}<p class="note" data-testid="from-opportunity">{REQUESTS.fromOpportunity}</p>{/if}
 		{#if blockers.length > 0}
 			<div class="blocked" role="status" data-testid="blocked-form">
@@ -293,7 +410,11 @@
 							<td data-label={REQUESTS.cols.state}>
 								<Badge tone={stateTone(st)}>{REQUESTS.states[st] ?? st}</Badge>
 								{#if st === 'failed' && r.data.failed_step}
-									<span class="muted">{REQUESTS.failedAt}: <Ltr text={r.data.failed_step} /></span>
+									{#if REQUESTS.failedWhy[r.data.failed_step]}
+										<span class="muted">{REQUESTS.failedWhy[r.data.failed_step]}</span>
+									{:else}
+										<span class="muted">{REQUESTS.failedAt}: <Ltr text={r.data.failed_step} /></span>
+									{/if}
 								{/if}
 								{#if st === 'link_failed'}<span class="muted">{REQUESTS.linkFailedHint}</span>{/if}
 								{#if st === 'accepted' && blockers.length > 0}
@@ -356,6 +477,22 @@
 		margin: 0;
 		color: var(--color-text-muted);
 		font-size: var(--font-size-sm);
+	}
+	.more {
+		border-block-start: 1px solid var(--color-border-default);
+	}
+	/* A list item, so the browser's own open/closed marker shows. */
+	.more summary {
+		padding-block: 0.75rem;
+		cursor: pointer;
+		font-weight: 600;
+	}
+	.more summary:focus-visible {
+		outline: var(--size-focus-ring) solid var(--color-focus-ring);
+		outline-offset: 2px;
+	}
+	.more .grid {
+		margin-block: var(--space-gap-stack);
 	}
 	.blocked {
 		padding: var(--space-inset-card);

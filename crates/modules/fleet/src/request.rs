@@ -58,7 +58,33 @@ pub struct RequestInput {
     pub business_name: String,
     /// Single line, at most 100 characters.
     pub city: String,
-    /// The owner's mobile: the setup link goes here.
+    /// The landline the site shows (digits, `+`, `-`, spaces). Not `phone`.
+    #[serde(default)]
+    pub public_phone: Option<String>,
+    /// The mobile the site shows, in the same form. Not `phone`.
+    #[serde(default)]
+    pub public_mobile: Option<String>,
+    /// The address the site shows; one line, at most 200 characters.
+    #[serde(default)]
+    pub address: Option<String>,
+    /// A link to a map service, `https://` only.
+    #[serde(default)]
+    pub map_link: Option<String>,
+    /// The Instagram page: its name, `@name` or its address.
+    #[serde(default)]
+    pub instagram: Option<String>,
+    /// Working hours in one line, at most 80 characters.
+    #[serde(default)]
+    pub hours: Option<String>,
+    /// One line under the business name, at most 100 characters.
+    #[serde(default)]
+    pub tagline: Option<String>,
+    /// One of the pack's looks, by id (`karb pack directions`); none = the
+    /// pack as written.
+    #[serde(default)]
+    pub look: Option<String>,
+    /// The owner's own mobile: the setup link goes here. Never shown on
+    /// the site.
     pub phone: String,
     /// The owner agreed to the terms and to being contacted. Must be true.
     pub consent: bool,
@@ -77,7 +103,7 @@ pub struct RequestSite {
 #[async_trait]
 impl Command for RequestSite {
     const NAME: &'static str = "fleet.site.request";
-    const DESCRIPTION: &'static str = "Record a request for a new site (name, pack, business name, city, owner's phone, consent); nothing is built until the founder accepts it.";
+    const DESCRIPTION: &'static str = "Record a request for a new site (name, pack, business name, city, owner's phone, consent; optionally the public phone, mobile, address, map link, Instagram, hours, tagline and one of the pack's looks); nothing is built until the founder accepts it.";
     const PERMISSION: &'static str = "fleet:request";
     const AUTONOMY: Autonomy = Autonomy::Ask;
     type Input = RequestInput;
@@ -91,9 +117,16 @@ impl Command for RequestSite {
                 "the owner's consent is required",
             ));
         }
+        // A blank is the same as none; `default` is the pack as written.
+        let given = |v: Option<String>| v.map(|v| v.trim().to_owned()).filter(|v| !v.is_empty());
+        let look = given(input.look).filter(|l| l != "default");
         let data = json!({
             "site": input.site, "pack": input.pack, "release": input.release,
             "business_name": input.business_name, "city": input.city,
+            "public_phone": given(input.public_phone), "public_mobile": given(input.public_mobile),
+            "address": given(input.address), "map_link": given(input.map_link),
+            "instagram": given(input.instagram), "hours": given(input.hours),
+            "tagline": given(input.tagline), "look": look,
             "phone": input.phone, "consent": true, "host_id": input.host_id,
             "state": RequestState::Requested,
         });

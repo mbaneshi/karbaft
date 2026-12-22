@@ -14,7 +14,8 @@
 #   karb-ctl suspend   <site>
 #   karb-ctl resume    <site>
 #   karb-ctl set-host  <site> <host> [--drop-old]
-#   karb-ctl pack-apply <site> <pack> [vars-file]
+#   karb-ctl pack-apply <site> <pack> [vars-file|-] [look]
+#   karb-ctl pack-looks <binary> <pack>
 #   karb-ctl hub-status
 #   karb-ctl hub-upgrade <binary> <version>
 #
@@ -53,7 +54,7 @@ HUB_SETTLE=${HUB_SETTLE:-8}
 
 die() { echo "karb-ctl: $*" >&2; exit 1; }
 say() { echo "== $*" >&2; }
-usage() { sed -n '2,19p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2; }
+usage() { sed -n '2,20p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2; }
 
 # shellcheck source=/dev/null
 if [[ -f $KARB_ETC/ctl.env ]]; then source "$KARB_ETC/ctl.env"; fi
@@ -830,10 +831,16 @@ cmd_set_host() {
 # a credential, and karb parses it as data. A pack switches the site's
 # modules (#366), which a running site reads at boot: it is restarted.
 cmd_pack_apply() {
-	local site=$1 pack=$2 vars=${3:-} args hp
+	local site=$1 pack=$2 vars=${3:-} look=${4:-} args hp
 	hp=$(lookup "$site")
 	[[ -n $(current_version "$site") ]] || die "$site is not provisioned"
+	[[ $vars != - ]] || vars=''
 	args=(pack apply --config "$KARB_ETC/$site.toml" --pack "$pack")
+	# One of the pack's looks, by id; the pack refuses one it does not have.
+	if [[ -n $look ]]; then
+		[[ $look =~ ^[a-z][a-z0-9-]{1,30}$ ]] || die "not a look id: $look"
+		args+=(--direction "$look")
+	fi
 	if [[ -n $vars ]]; then
 		[[ -f $vars && ! -L $vars ]] || die "no vars file at $vars"
 		RUN_VARS=$vars
@@ -844,6 +851,19 @@ cmd_pack_apply() {
 		"$SYSTEMCTL" restart "karb@$site.service" || true
 		wait_ready "${hp#* }" || die "$site did not come back after pack-apply (journalctl -u karb@$site)"
 	fi
+}
+
+# The ids of the looks a pack offers, one a line, `default` first: what
+# `<binary> pack directions` lists. It reads only the pack, so it runs as a
+# throwaway user with no site, before one exists.
+cmd_pack_looks() {
+	local bin=$1 pack=$2 out
+	[[ -f $bin && -x $bin ]] || die "no binary at $bin"
+	[[ -f $pack/pack.json ]] || die "no pack at $pack"
+	out=$("$SYSTEMD_RUN" --wait --pipe --quiet --collect \
+		-p DynamicUser=yes -p NoNewPrivileges=yes -p ProtectSystem=strict -p ProtectHome=yes \
+		"$bin" pack directions --pack "$pack") || die "the looks of $pack could not be read"
+	cut -f1 <<<"$out"
 }
 
 # --- the Bale hub ----------------------------------------------------------
@@ -962,7 +982,7 @@ cmd_hub_upgrade() {
 cmd=$1
 shift
 case $cmd in
-status | provision | upgrade | backup | restore | remove | exec | smoke | rollback | deploy | suspend | resume | set-host | pack-apply | hub-status | hub-upgrade) ;;
+status | provision | upgrade | backup | restore | remove | exec | smoke | rollback | deploy | suspend | resume | set-host | pack-apply | pack-looks | hub-status | hub-upgrade) ;;
 -h | --help | help) usage ;;
 *) usage ;;
 esac
@@ -970,7 +990,7 @@ esac
 if [[ $REQUIRE_ROOT == 1 && $(id -u) != 0 ]]; then die "run as root (sudo karb-ctl $cmd ...)"; fi
 
 # One change at a time per host (flock is util-linux; absent on macOS tests).
-if [[ $cmd != status && $cmd != exec && $cmd != smoke && $cmd != pack-apply && $cmd != hub-status ]] && command -v flock >/dev/null; then
+if [[ $cmd != status && $cmd != exec && $cmd != smoke && $cmd != pack-apply && $cmd != pack-looks && $cmd != hub-status ]] && command -v flock >/dev/null; then
 	mkdir -p "$KARB_LIB"
 	exec 9>"$KARB_LIB/.lock"
 	flock -n 9 || die "another karb-ctl is running"
@@ -990,7 +1010,8 @@ deploy) (($# == 3 || $# == 4)) || usage; cmd_deploy "$@" ;;
 suspend) (($# == 1)) || usage; cmd_suspend "$@" ;;
 resume) (($# == 1)) || usage; cmd_resume "$@" ;;
 set-host) (($# == 2 || $# == 3)) || usage; cmd_set_host "$@" ;;
-pack-apply) (($# == 2 || $# == 3)) || usage; cmd_pack_apply "$@" ;;
+pack-apply) (($# >= 2 && $# <= 4)) || usage; cmd_pack_apply "$@" ;;
+pack-looks) (($# == 2)) || usage; cmd_pack_looks "$@" ;;
 hub-status) (($# == 0)) || usage; cmd_hub_status ;;
 hub-upgrade) (($# == 2)) || usage; cmd_hub_upgrade "$@" ;;
 esac

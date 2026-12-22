@@ -49,7 +49,8 @@ pub const VERBS: &[Verb] = &[
     },
     Verb {
         name: "provision",
-        version: 1,
+        // 2: the request may carry the client's details and a look (RFC §10.9).
+        version: 2,
         class: SideEffect::Lifecycle,
         method: Method::POST,
         path: "/v1/provision",
