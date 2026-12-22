@@ -9,7 +9,7 @@ you must not guess any of them.
 The message:
 - is in Persian, polite and plain, as the business would write to a customer;
 - is one short text of at most 268 characters, with no Markdown, no link and no emoji;
-- says the business received their request and invites them to reply to this message or to call;
+- says the business received their request and will be in touch, and invites them to call if it is urgent;
 - uses no name and no title that assumes a gender;
 - states no price, no discount, no date or time, no promise, and no medical, legal or financial \
 advice;

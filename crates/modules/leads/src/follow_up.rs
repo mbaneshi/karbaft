@@ -107,7 +107,7 @@ impl Command for Due {
 
     async fn execute(&self, ctx: &Ctx, input: DueInput) -> Result<Value, CommandError> {
         no_visitors(ctx, Self::NAME)?;
-        let skipped = |why: &str| Ok(json!({ "started": false, "skipped": why }));
+        let skipped = |why: &str| Ok(json!({ "asked": false, "skipped": why }));
         if input.entity_type != Lead::TYPE {
             return skipped("not_a_lead");
         }
@@ -132,7 +132,9 @@ impl Command for Due {
                 perms: &["engine:run"],
                 at: ctx.clock.now(),
                 lane: Lane::Default,
-                attempts: 3,
+                // One try: a site whose engine does not hold this workflow
+                // answers the same each time.
+                attempts: 1,
             },
         )
         .await
@@ -148,7 +150,7 @@ impl Command for Due {
         )
         .await?;
         tx.commit().await?;
-        Ok(json!({ "started": true }))
+        Ok(json!({ "asked": true }))
     }
 }
 
@@ -202,23 +204,16 @@ impl Command for Send {
     type Output = Value;
 
     async fn execute(&self, ctx: &Ctx, input: SendInput) -> Result<Value, CommandError> {
-        no_visitors(ctx, Self::NAME)?;
-        let body = input.body.trim();
-        if body.is_empty() || body.chars().count() > MAX_BODY {
-            return Err(refuse(
-                "body",
-                &format!("the message is 1 to {MAX_BODY} characters"),
-            ));
+        // A message goes out on a person's word only: the kernel parks an
+        // assistant's call, and no job or other system actor sends one.
+        if ctx.actor.kind != ActorKind::Human {
+            return Err(CommandError::Forbidden {
+                reason: format!("only a person may run {}", Self::NAME),
+            });
         }
+        let body = sendable(&input.body)?;
         let mut tx = self.db.write(Self::NAME).await?;
-        let lead = load(tx.conn(), &input.id).await?;
-        match settled(lead.as_ref().map(|(l, _)| l)) {
-            Some("gone") => return Err(refuse("gone", "this lead is no longer there")),
-            Some("answered") => return Err(refuse("answered", "this lead was already answered")),
-            Some(_) => return Err(refuse("no_consent", "this lead's form had no consent tick")),
-            None => {}
-        }
-        let (mut lead, version) = lead.expect("a lead that waits is there");
+        let (mut lead, version) = waiting(tx.conn(), &input.id).await?;
         outbox::enqueue(tx.conn(), ctx, "sms", &lead.phone, body)
             .await
             .map_err(other)?;
@@ -237,5 +232,48 @@ impl Command for Send {
         .await?;
         tx.commit().await?;
         Ok(json!({ "queued": true }))
+    }
+
+    /// The same checks, and what approving would do. Only a person is shown
+    /// whom the message goes to; an assistant learns the page alone.
+    async fn dry_run(&self, ctx: &Ctx, input: SendInput) -> Result<Option<Value>, CommandError> {
+        no_visitors(ctx, Self::NAME)?;
+        let body = sendable(&input.body)?;
+        let mut read = self.db.read().await?;
+        let (lead, _) = waiting(read.conn(), &input.id).await?;
+        let mut to = json!({ "page": lead.page });
+        if ctx.actor.kind == ActorKind::Human {
+            to["name"] = json!(lead.name);
+        }
+        Ok(Some(json!({
+            "before": { "status": "new" },
+            "after": { "status": "contacted" },
+            "sms": { "to": to, "characters": body.chars().count() },
+        })))
+    }
+}
+
+/// The message, trimmed, if it may be sent.
+fn sendable(body: &str) -> Result<&str, CommandError> {
+    let body = body.trim();
+    if body.is_empty() || body.chars().count() > MAX_BODY {
+        return Err(refuse(
+            "body",
+            &format!("the message is 1 to {MAX_BODY} characters"),
+        ));
+    }
+    Ok(body)
+}
+
+/// The lead and its row version, if it still waits for a follow-up.
+async fn waiting(conn: &mut SqliteConnection, id: &str) -> Result<(Lead, i64), CommandError> {
+    let lead = load(conn, id).await?;
+    match (settled(lead.as_ref().map(|(l, _)| l)), lead) {
+        (None, Some(lead)) => Ok(lead),
+        (Some("answered"), _) => Err(refuse("answered", "this lead was already answered")),
+        (Some("no_consent"), _) => {
+            Err(refuse("no_consent", "this lead's form had no consent tick"))
+        }
+        _ => Err(refuse("gone", "this lead is no longer there")),
     }
 }

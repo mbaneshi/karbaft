@@ -83,7 +83,7 @@ async fn an_unanswered_lead_asks_for_one_run() {
     let s = site().await;
     let id = lead(&s, true).await;
     let out = s.run("lead.followup.due", event(&id)).await.unwrap();
-    assert_eq!(out, json!({"started": true}));
+    assert_eq!(out, json!({"asked": true}));
     let waiting = jobs(&s).await;
     assert_eq!(waiting.len(), 1);
     let (command, input, perms) = &waiting[0];
@@ -117,7 +117,7 @@ async fn a_lead_that_needs_no_follow_up_starts_nothing() {
         ("no-such-lead", "gone"),
     ] {
         let out = s.run("lead.followup.due", event(id)).await.unwrap();
-        assert_eq!(out, json!({"started": false, "skipped": why}));
+        assert_eq!(out, json!({"asked": false, "skipped": why}));
     }
     let mut other = event(&answered);
     other["entity_type"] = json!("faq");
@@ -230,7 +230,7 @@ async fn nobody_but_a_person_sends_and_a_visitor_reaches_none_of_it() {
         )
         .await
         .unwrap_err();
-    assert_ne!(err.code(), "validation.failed", "{err:?}");
+    assert!(matches!(err, CommandError::NeedsApproval), "{err:?}");
     assert!(s.outbox().await.iter().all(|m| m.0 != "sms"));
     for (command, input) in [
         ("lead.followup.send", json!({"id": id, "body": TEXT})),

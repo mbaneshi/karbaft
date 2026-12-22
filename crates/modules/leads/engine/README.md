@@ -29,6 +29,10 @@ A run is started by the leads module itself (`lead.followup.due`, a day after
 
 ## Installing it on a site
 
+Before switching it on, check that the site's SMS provider is set up: an
+approved message is queued for it, and the lead is marked as contacted at the
+same moment.
+
 The engine reads `<data_dir>/engine/`.
 
 1. Copy `workflows/lead_follow_up.toml`, `prompts/lead_follow_up.toml` and

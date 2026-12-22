@@ -477,6 +477,20 @@ async fn an_unanswered_lead_gets_a_draft_the_owner_approves_across_a_restart() {
     );
 
     // d. The draft waits in the owner's inbox, and nothing is sent.
+    // An assistant that previews the same call learns the page, not the name.
+    let assistant = Ctx::system(Actor::agent_for(&s.owner.actor));
+    let seen = s
+        .state
+        .commands
+        .dry_run(
+            &assistant,
+            "lead.followup.send",
+            json!({"id": lead, "body": DRAFT}),
+        )
+        .await
+        .unwrap()
+        .expect("a preview");
+    assert_eq!(seen["sms"]["to"], json!({"page": PAGE}));
     let draft_of = |view: karb_core::inbox::InboxView| {
         assert!(view.failed.is_empty());
         let item = view
@@ -490,6 +504,15 @@ async fn an_unanswered_lead_gets_a_draft_the_owner_approves_across_a_restart() {
             item.detail["input"],
             json!({"id": lead, "body": DRAFT}),
             "the owner reads the draft"
+        );
+        // What approving would do, and to whom: shown to the person only.
+        assert_eq!(
+            item.detail["preview"]["sms"]["to"],
+            json!({"page": PAGE, "name": NAME})
+        );
+        assert_eq!(
+            item.detail["preview"]["after"],
+            json!({"status": "contacted"})
         );
         assert!(item.approve.is_some() && item.reject.is_some());
         item.id
