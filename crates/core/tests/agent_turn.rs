@@ -1886,7 +1886,10 @@ use serde::{Deserialize, Serialize};
 /// Opted in: the assistant may propose a new or changed tip.
 #[derive(Serialize, Deserialize, JsonSchema)]
 struct Tip {
-    #[schemars(length(min = 1, max = 40))]
+    #[schemars(
+        length(min = 1, max = 40),
+        extend("x-label" = "نکته", "x-widget" = "text", "x-hint" = "مثلاً: هر روز آب بنوشید")
+    )]
     text: String,
 }
 impl Entity for Tip {
@@ -1998,6 +2001,16 @@ async fn an_update_is_proposed_at_the_rows_stored_version() {
         .find(|s| s.name == "tip__update")
         .unwrap();
     assert!(update.parameters["properties"].get("version").is_none());
+    // The model gets the field with its label and limits, not the form's
+    // widget or the example it shows a person.
+    let text = &update.parameters["properties"]["data"]["properties"]["text"];
+    assert_eq!(text["x-label"], "نکته");
+    assert_eq!(text["maxLength"], 40);
+    assert!(
+        text.get("x-hint").is_none() && text.get("x-widget").is_none(),
+        "{text}"
+    );
+    assert!(!format!("{:?}", seen[0].tools).contains("هر روز آب بنوشید"));
 }
 
 #[tokio::test]

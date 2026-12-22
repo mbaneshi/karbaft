@@ -353,6 +353,7 @@ fn toolbox(deps: &AgentDeps, ctx: &Ctx) -> Toolbox {
             if command.ends_with(".update") {
                 without_version(&mut spec.parameters);
             }
+            without_form_hints(&mut spec.parameters);
             records.insert(command);
             specs.push(spec);
             continue;
@@ -392,6 +393,33 @@ fn without_version(params: &mut Value) {
     }
     if let Some(r) = params.get_mut("required").and_then(Value::as_array_mut) {
         r.retain(|v| v != "version");
+    }
+}
+
+/// What only the dashboard's form reads in a record's schema. A model is
+/// given the fields, their types, limits and labels, not how the form lays
+/// them out or the examples it shows a person.
+const FORM_ONLY: &[&str] = &[
+    "x-hint",
+    "x-widget",
+    "x-order",
+    "x-icon",
+    "x-section",
+    "x-menu",
+    "x-menu-order",
+    "x-menu-advanced",
+    "x-show-when",
+];
+
+/// Removes the form-only keywords from a schema, at every depth.
+fn without_form_hints(schema: &mut Value) {
+    match schema {
+        Value::Object(o) => {
+            o.retain(|k, _| !FORM_ONLY.contains(&k.as_str()));
+            o.values_mut().for_each(without_form_hints);
+        }
+        Value::Array(a) => a.iter_mut().for_each(without_form_hints),
+        _ => {}
     }
 }
 
