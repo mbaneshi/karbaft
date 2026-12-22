@@ -1353,6 +1353,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "karb-contract"
+version = "0.1.0"
+dependencies = [
+ "schemars",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "karb-core"
 version = "0.1.0"
 dependencies = [
@@ -1767,6 +1776,7 @@ dependencies = [
  "http-body-util",
  "image",
  "karb-agent",
+ "karb-contract",
  "karb-core",
  "karb-engine",
  "karb-fleet-proto",

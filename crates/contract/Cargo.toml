@@ -1,0 +1,16 @@
+[package]
+name = "karb-contract"
+description = "What a program needs to know to talk to a karb site: the API's messages as plain data."
+edition.workspace = true
+license = "Apache-2.0"
+version.workspace = true
+authors.workspace = true
+homepage.workspace = true
+repository.workspace = true
+
+# Keep this list short: `tests/dependencies.rs` fails when a crate outside
+# its allow-list appears (no database, web server or async runtime here).
+[dependencies]
+schemars = "1"
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.154"
