@@ -631,7 +631,7 @@ The words (Persian, then English): `viewLabel` «نمای پاسخ» / `The answ
 
 The spec mocks, on top of `e2e/fixtures.ts` (a later `page.route` wins): `GET /v1/changesets` (none); `GET /v1/agent/conversations/c2` (a user message «بازدید این ماه چطور بود؟ نوشته‌ها را هم نشان بده.» and the assistant's message with the `reply` and the `view` of `e2e/fixtures/answer.json`); `POST /v1/agent/chat` (that file); `GET /v1/bazdid/overview` (thirty days with totals above zero and a previous period, as `bazdid.spec.ts` has); `GET /v1/daftar/tables` (one entity table `site_post`, label «نوشته‌ها», with a key column, a title column and a date column); `GET /v1/daftar/tables/site_post/rows` (five rows, `next: null`); `GET /v1/modules` (the fixture's). `settle(page)` waits for no `[aria-busy="true"]`, for the grid «نوشته‌ها» to hold six rows and for the fonts.
 
-- [ ] **Step 1: Write the tests:**
+- [x] **Step 1: Write the tests:**
 
 ```ts
 // web/dashboard/e2e/answers.spec.ts
@@ -656,11 +656,11 @@ test('answer: a failed read shows one panel and a retry', async ({ page, externa
 });
 ```
 
-- [ ] **Step 2: Run under the lock and see the four screenshot tests fail** (no baseline yet): `bash web/dashboard/scripts/e2e-docker.sh answers.spec.ts --project=chromium`. The other tests pass. Playwright writes a missing baseline while it fails the test, so the four files may already be there.
-- [ ] **Step 3: Make exactly those four baselines** on purpose: delete any `answer-*.png` this run wrote, then under the lock `bash web/dashboard/scripts/e2e-docker.sh answers.spec.ts --update-snapshots --project=chromium`. Open all four and look: the question on the start side; the answer's text; under it three cards with Persian digits, a change against the previous period and a trend strip with its two day labels; the panel «روند روزانه» with two lines; the table «نوشته‌ها» with five rows (cards at 360); the line about the figures; RTL; nothing clipped or overflowing at 360; both modes.
-- [ ] **Step 4: The gallery entry.** Under the lock: `bash web/dashboard/scripts/e2e-docker.sh catalog.spec.ts --project=chromium -g "answer-view"` (fails on four missing baselines), then the same with `--update-snapshots`; open `answer-view-{360,1280}-{light,dark}.png` and look at the five fixtures.
-- [ ] **Step 5: The whole dashboard suite, under the lock, without `--update-snapshots`:** `bash web/dashboard/scripts/e2e-docker.sh`. Expected: all pass, in both projects where #780 added the second. `git status` shows eight new PNGs and no changed one; `git diff --stat origin/dev -- web/dashboard/e2e/content.spec.ts web/dashboard/e2e/fixtures.ts web/dashboard/playwright.config.ts` is empty. A screenshot that differs is a bug to fix; it is never refreshed.
-- [ ] **Step 6: Commit.** `test(dashboard): an answer with stat cards, a chart and a list in the conversation, at two widths and two modes; the frame's gallery entry (#670)`.
+- [x] **Step 2: Run under the lock and see the four screenshot tests fail** (no baseline yet): `bash web/dashboard/scripts/e2e-docker.sh answers.spec.ts --project=chromium`. The other tests pass. Playwright writes a missing baseline while it fails the test, so the four files may already be there.
+- [x] **Step 3: Make exactly those four baselines** on purpose: delete any `answer-*.png` this run wrote, then under the lock `bash web/dashboard/scripts/e2e-docker.sh answers.spec.ts --update-snapshots --project=chromium`. Open all four and look: the question on the start side; the answer's text; under it three cards with Persian digits, a change against the previous period and a trend strip with its two day labels; the panel «روند روزانه» with two lines; the table «نوشته‌ها» with five rows (cards at 360); the line about the figures; RTL; nothing clipped or overflowing at 360; both modes.
+- [x] **Step 4: The gallery entry.** Under the lock: `bash web/dashboard/scripts/e2e-docker.sh catalog.spec.ts --project=chromium -g "answer-view"` (fails on four missing baselines), then the same with `--update-snapshots`; open `answer-view-{360,1280}-{light,dark}.png` and look at the five fixtures.
+- [x] **Step 5: The whole dashboard suite, under the lock, without `--update-snapshots`:** `bash web/dashboard/scripts/e2e-docker.sh`. Expected: all pass, in both projects where #780 added the second. `git status` shows eight new PNGs and no changed one; `git diff --stat origin/dev -- web/dashboard/e2e/content.spec.ts web/dashboard/e2e/fixtures.ts web/dashboard/playwright.config.ts` is empty. A screenshot that differs is a bug to fix; it is never refreshed.
+- [x] **Step 6: Commit.** `test(dashboard): an answer with stat cards, a chart and a list in the conversation, at two widths and two modes; the frame's gallery entry (#670)`.
 
 ### Task 12: Records, the whole set, the draft pull request
 
