@@ -2028,14 +2028,15 @@ async fn an_invalid_record_change_is_returned_to_the_model_and_nothing_is_filed(
 async fn a_type_that_did_not_opt_in_is_not_offered_as_a_tool() {
     let t = setup_with(vec![text("سلام")], true).await;
     run_turn(&t.deps, &t.agent, None, "سلام").await.unwrap();
-    let seen = t.fake.seen.lock().unwrap();
-    let names: Vec<&str> = seen[0].tools.iter().map(|s| s.name.as_str()).collect();
-    assert!(names.contains(&"tip__create"));
-    assert!(names.contains(&"tip__update"));
-    // Only create and update, and only for a type that opted in.
-    assert!(!names.contains(&"tip__delete"));
-    assert!(!names.iter().any(|n| n.starts_with("memo__")));
-    drop(seen);
+    {
+        let seen = t.fake.seen.lock().unwrap();
+        let names: Vec<&str> = seen[0].tools.iter().map(|s| s.name.as_str()).collect();
+        assert!(names.contains(&"tip__create"));
+        assert!(names.contains(&"tip__update"));
+        // Only create and update, and only for a type that opted in.
+        assert!(!names.contains(&"tip__delete"));
+        assert!(!names.iter().any(|n| n.starts_with("memo__")));
+    }
     // Without the proposal store the turn offers no record tools at all.
     let t = setup(vec![text("سلام")]).await;
     run_turn(&t.deps, &t.agent, None, "سلام").await.unwrap();
