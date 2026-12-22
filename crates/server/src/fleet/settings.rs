@@ -7,6 +7,7 @@
 
 use karb_core::command::FieldErrors;
 use karb_core::settings::SettingsGroup;
+use karb_fleet_proto::{PublicKey, valid_host_id};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
@@ -25,6 +26,22 @@ pub struct ControlRoomSettings {
         "x-hint" = "مثلاً karbaft.ir؛ باید با PROVISION_ZONE سرور یکی باشد"
     ))]
     pub provision_zone: Option<String>,
+    /// Hosts that call the control room instead of being polled (the agent's
+    /// outbound mode). Each entry registers the host's own public key;
+    /// removing the entry revokes the host at its next check-in. Edited
+    /// through the settings API, not the dashboard form.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub outbound_hosts: Vec<OutboundHost>,
+}
+
+/// One host registered for outbound check-ins.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct OutboundHost {
+    /// The agent's `host_id`.
+    pub id: String,
+    /// The host's Ed25519 public key, base64 (printed once by the agent).
+    pub public_key: String,
 }
 
 /// Lower-case DNS name of at least two labels: `[a-z0-9-]`, each label
@@ -49,13 +66,30 @@ impl SettingsGroup for ControlRoomSettings {
     const AUDIT_VALUES: &'static [&'static str] = &["provision_zone"];
 
     fn check(&self) -> Result<(), FieldErrors> {
-        match self.provision_zone.as_deref() {
-            Some(z) if !valid_zone(z) => Err(FieldErrors::root(
+        if let Some(z) = self.provision_zone.as_deref()
+            && !valid_zone(z)
+        {
+            return Err(FieldErrors::root(
                 "pattern",
                 "provision_zone: a lower-case domain such as karbaft.ir".into(),
-            )),
-            _ => Ok(()),
+            ));
         }
+        let mut seen = std::collections::BTreeSet::new();
+        for h in &self.outbound_hosts {
+            if !valid_host_id(&h.id) || !seen.insert(h.id.as_str()) {
+                return Err(FieldErrors::root(
+                    "pattern",
+                    "outbound_hosts: each id is a lower-case host id, once".into(),
+                ));
+            }
+            if PublicKey::from_base64(&h.public_key).is_err() {
+                return Err(FieldErrors::root(
+                    "pattern",
+                    "outbound_hosts: public_key is a base64 Ed25519 public key".into(),
+                ));
+            }
+        }
+        Ok(())
     }
 }
 

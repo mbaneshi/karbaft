@@ -6,6 +6,7 @@
 	import { entryById, fixtureAttrs, fixtureView } from '$lib/components/catalog';
 	import { views, type ViewDefinition } from '$lib/api/views';
 	import { KIT } from '$lib/messages/kit';
+	import { localTree } from '$lib/screens';
 	import { galleryReads } from '$lib/view/galleryReads';
 	import ViewTree from '$lib/view/ViewTree.svelte';
 	import Gate from '../Gate.svelte';
@@ -16,8 +17,10 @@
 	 * `?view=tree` draws each fixture from its view Definition through
 	 * `ViewTree`; `?view=compare` draws both side by side (UI primitives stage
 	 * 6b-1). Reached only from the closed facts, so the page draws as before.
+	 * In a browser whose own switch for screen documents is on (stage 6b-2),
+	 * the tree is the default drawing; `?view=` still wins.
 	 */
-	const mode = $derived(page.url.searchParams.get('view'));
+	const mode = $derived(page.url.searchParams.get('view') ?? (localTree() ? 'tree' : null));
 	let defs = $state<ViewDefinition[] | null>(null);
 	const def = $derived(defs?.find((d) => d.type === entry?.definition));
 	const fromTree = $derived(!!entry?.definition && (mode === 'tree' || mode === 'compare'));
@@ -120,7 +123,7 @@
 			{#each entry.fixtures as f (f.id)}
 				{@const V = fixtureView(entry, f)}
 				{@const node = nodeOf(f.id)}
-				<section class="fixture" aria-labelledby="fx-{f.id}" {...fixtureAttrs(f)}>
+				<section class="fixture" aria-labelledby="fx-{f.id}" data-view={mode} {...fixtureAttrs(f)}>
 					<h2 id="fx-{f.id}">{f.label}</h2>
 					{#if mode === 'compare'}
 						<div class="compare">

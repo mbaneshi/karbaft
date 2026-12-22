@@ -114,10 +114,16 @@ pub struct AiResponse {
 pub trait AiProvider: Send + Sync {
     /// "fake", "avalai", "local".
     fn id(&self) -> &str;
+    /// True for a model on the site's own machines: what it is sent never
+    /// leaves them. A site set to `local_only` reaches only these.
+    fn is_local(&self) -> bool {
+        false
+    }
     async fn complete(&self, req: &AiRequest) -> Result<AiResponse, CapabilityError>;
 }
 
-/// Tries providers in order with failover. The only path to a provider.
+/// Tries providers in order with failover. A chain is sent through only by
+/// the gate ([`super::AiGate`]), which is the one door for a model call.
 #[derive(Clone)]
 pub struct AiSender {
     providers: Vec<Arc<dyn AiProvider>>,
@@ -133,11 +139,22 @@ impl AiSender {
         !self.providers.is_empty()
     }
 
+    /// The same chain without the providers that are not local.
+    pub fn local_only(&self) -> AiSender {
+        AiSender::new(
+            self.providers
+                .iter()
+                .filter(|p| p.is_local())
+                .cloned()
+                .collect(),
+        )
+    }
+
     /// Redacts every message `content` and every tool-call `arguments` before
     /// any provider sees them, and restores both in the response.
     /// `Unavailable`, `Quota` and `Auth` fall through to the next provider;
     /// anything else stops. When all fall through, the last error is returned.
-    pub async fn complete(
+    pub(crate) async fn complete(
         &self,
         req: AiRequest,
         r: &mut Redactor,

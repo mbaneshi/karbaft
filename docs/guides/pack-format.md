@@ -77,3 +77,76 @@ in `chrome` complete a clinic pack. See `crates/server/tests/fixtures/clinic-pac
 ## Languages
 
 `"languages": {"base": "fa", "enabled": ["en"]}` sets the site's base language and the extra languages it may be offered in (`fa`, `ar`, `en`). It is applied first, before any text, and only when the site has no `languages` setting yet. A pack whose base language differs from the site's is refused once the site has pages or posts. Translations are not part of the pack: load them with `karb translations import` (`docs/guides/translations-file.md`).
+
+## Vars
+
+`karb pack apply --vars <file>` fills the pack's `{{key}}` placeholders from a file of `key=value` lines, in one pass, as data. This is how a demo is made to look like one business's site. A dry run prints each filled string under the item it lands in (`  page home: …`, `  site site: …`, `  chrome chrome: …`, `  brain brain: …`).
+
+| Key | What it is | Form |
+| --- | --- | --- |
+| `business_name` | The business's name | up to 100 characters |
+| `city` | Its city | up to 100 characters |
+| `phone` | Landline | 4 to 20 digits, `+`, `-`, spaces; Persian digits are turned into Latin ones |
+| `mobile` | Mobile | the same |
+| `address` | Street address | up to 200 characters |
+| `map_link` | A link to a map service (Neshan, Balad) | `https://…`, up to 300 characters |
+| `instagram` | The Instagram page | a name, `@name` or its `instagram.com` link; filled as `https://instagram.com/<name>` |
+| `hours` | Working hours in one line | up to 80 characters |
+| `tagline` | The line under the site's name | up to 100 characters |
+
+Every value is one line with no control characters; the file is at most 2048 bytes. An unknown key, a key given twice or a value of the wrong form refuses the whole file before the site is opened, and the refusal names the line and the key, never the value.
+
+In a pack:
+
+- `{{key}}` fills with the value, or with nothing when it is missing.
+- `{{key|text}}` fills with `text` when the value is missing or blank. Use it wherever the pack must read well on its own; make the text say it is a sample («۰۹۰۰-… », «(نشانی نمونه)»). The text may not hold `}}`.
+- `"field": "{{key?}}"` (the whole value) takes the member out when the value is missing. Use it for a field that may not be empty, such as a contact block's `map_href` or `phone`.
+- `{{phone_tel}}` and `{{mobile_tel}}` are the number with only its digits and a leading `+`, for a link: `"href": "tel:{{mobile_tel|+989000000000}}"`.
+
+The dental, dental-leads and engineering packs use every key.
+
+## Directions: other looks for the same pack
+
+A pack can ship more than one look. The pack as written is the direction `default`; each entry of `directions` is another one, as data:
+
+```json
+"directions": [
+  {
+    "id": "calm",
+    "label": "آرام و روشن",
+    "about": "آبی ملایم با خط استعداد؛ آغاز صفحه وسط‌چین و خدمات به‌صورت فهرست.",
+    "theme": { "preset": "custom", "primary": "#2B5F8A", "accent": "#5FB49C", "look": "minimal", "type_pair": "estedad", "roundness": "soft", "density": "comfortable", "motion": "subtle", "derivation_version": 1 },
+    "variants": { "home": { "hero": "centered", "home-services": "list" } }
+  }
+]
+```
+
+- `id`: lowercase letters, digits and `-`, 2 to 31 characters, unique in the pack, never `default`.
+- `label` and `about`: what a person chooses it by, in Persian.
+- `theme`: a whole theme, used in place of the pack's.
+- `variants`: page slug, then block id, then the variant that block takes. Every page and block named must exist in the pack. Nothing else changes: the words, pictures, pages and seed rows are the pack's.
+
+Choose one when the pack is applied:
+
+```
+karb pack apply --config site.toml --pack packs/dental --direction calm
+```
+
+It prints `direction calm: آرام و روشن` first. An unknown id is refused, with the choices, before the site is opened. Like the rest of a pack, a direction only lands on a site that has no theme and no such page yet; it does not restyle a site that is already seeded.
+
+List the choices, for a person or for a form (the demo form can offer them from this):
+
+```
+karb pack directions --pack packs/dental          # id<TAB>label<TAB>about, `default` first
+karb pack directions --pack packs/dental --json   # [{"id","label","about"}, …]
+```
+
+The dental, dental-leads and engineering packs each ship two directions beside `default`: `calm` and `warm`; `blueprint` and `earth`. A test applies every direction of every pack to a fresh site, so a theme or variant that the site would refuse fails there.
+
+## Placeholder pictures
+
+A pack's pictures are placeholders the owner replaces: a plain gradient with a simple shape and a caption such as «عکس مطب شما». They are drawn by `scripts/pack-placeholders.py` (Pillow with libraqm and WebP; the repository's Vazirmatn font), which lists every file per pack and writes it into the pack's `media/` folder. No photo from the web and no generated face goes into a pack. Add a picture by adding a line to the script's list and running it; `scripts/pack-placeholders.py --check` fails if a listed file is missing.
+
+## A variant without booking
+
+`packs/dental-leads` is the dental pack for a build without the `appointments` module (production is built with `--features leads`, #613): the same look, pages and pictures, with no booking page, no booking rows and every "book online" link turned into the request form. A test (`dental_leads_is_the_dental_pack_without_booking` in `crates/server/tests/demo_packs.rs`) keeps the two in step on modules, pages, links and pictures; the wording is kept in step by hand.

@@ -47,6 +47,7 @@ const INFRASTRUCTURE: &[&str] = &[
     "outbox",
     "job_state",
     "job_once",
+    "subscription_bookmark",
     "agent_message",
     "bot_turn",
     "ai_invocation",
@@ -79,12 +80,14 @@ const UNDER_OWNER_EVENT: &[&str] = &["document", "document_version", "document_p
 /// `appointment.day`: the schedule, read-only.
 /// `crm.outreach.check`: whether a draft would be approved, on a read snapshot.
 /// `job.list`: the state of each job, read-only.
+/// `engine.workflow.list`: the site's workflows and their switches, read-only.
 /// `document.history`, `document.get`: a document's versions, read-only.
 const READS: &[&str] = &[
     "appointment.find_slots",
     "appointment.day",
     "crm.outreach.check",
     "job.list",
+    "engine.workflow.list",
     "document.history",
     "document.get",
 ];
@@ -357,11 +360,39 @@ fn owner() -> Actor {
     }
 }
 
+/// A small engine folder with one workflow, `k1`, so `engine.workflow.set`
+/// and `engine.run.start` have something to switch on and to start. Only
+/// the commands read it: these tests never start the engine's tick.
+fn engine_folder(data_dir: &std::path::Path) {
+    let dir = data_dir.join("engine");
+    for (name, text) in [
+        ("budgets.toml", ""),
+        ("routing.toml", "[classes.chat]\nhub = [\"p1\"]\n"),
+        ("nodes.toml", "this_node = \"hub\"\n[roles]\n"),
+        ("policy.toml", "[tiers]\n\"job.list\" = \"R0\"\n"),
+        (
+            "agents/clerk.toml",
+            "role = \"clerk\"\nmodel_class = \"chat\"\ntools = [\"job.list\"]\nmax_turns = 1\n\
+             per_run_usd = 0.1\nnode = \"hub\"\nreads_untrusted = false\nreads_sensitive = false\n",
+        ),
+        (
+            "workflows/k1.toml",
+            "name = \"k1\"\nrole = \"clerk\"\npack = \"k1\"\n\
+             [[steps]]\nkind = \"command\"\ncommand = \"job.list\"\n",
+        ),
+    ] {
+        let path = dir.join(name);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, text).unwrap();
+    }
+}
+
 /// A fresh site with every module, recording providers, the owner's Bale
 /// chat linked (so lead writes enqueue a message) and the fault switches
 /// installed but off.
 async fn world() -> World {
     let dir = tempfile::tempdir().unwrap();
+    engine_folder(dir.path());
     let calls = Arc::new(Calls::default());
     let messenger = Arc::new(RecMessenger {
         calls: calls.clone(),
@@ -1213,6 +1244,44 @@ async fn prepare(w: &World, name: &str) -> Value {
             .await;
             json!({})
         }
+        // A manual message sent on `k1-opp`, then closed as won long ago
+        // with the referral message switched on: the ask is drafted and the
+        // opportunity stamped.
+        "crm.referral.ask" => {
+            let id = outreach_draft(w, "manual").await;
+            run_owner(w, "crm.outreach.approve", json!({"id": id, "version": 1})).await;
+            run_owner(w, "crm.outreach.mark_sent", json!({"id": id})).await;
+            sqlx::query(
+                "UPDATE crm_crm_opportunity
+                 SET data = json_set(data, '$.stage', 'won',
+                                     '$.won_at', '2020-01-01T00:00:00.000Z')
+                 WHERE id = 'k1-opp'",
+            )
+            .execute(&w.state.pool)
+            .await
+            .unwrap();
+            run_owner(
+                w,
+                "crm.outreach.settings_set",
+                json!({"pulse_enabled": true, "referral_asset_tag": "k1-msg"}),
+            )
+            .await;
+            json!({"entity_type": "crm_opportunity", "entity_id": "k1-opp",
+                   "event": "crm_opportunity.updated", "at": "2026-12-22T09:00:00.000Z"})
+        }
+        // The bookmarks are placed, then `k1-opp` is closed: the pass
+        // schedules the referral ask's job and moves a bookmark.
+        "subscription.scan" => {
+            crm_parents(w).await;
+            run_owner(w, "subscription.scan", json!({})).await;
+            run_owner(
+                w,
+                "crm.opportunity.mark_won",
+                json!({"opportunity": "k1-opp", "value_rial": 1_000_000}),
+            )
+            .await;
+            json!({})
+        }
         "wallet.topup_request" => json!({"amount_rial": 100_000}),
         "modules.set_enabled" => json!({"module": "faq", "enabled": false}),
         "plans.save" => json!({"slug": "pro", "name": "حرفه‌ای", "price_rial": 100_000,
@@ -1402,6 +1471,20 @@ async fn prepare(w: &World, name: &str) -> Value {
         "engine.pause_role" => json!({"role": "writer", "on": true}),
         "engine.pause_agents" | "engine.hold_outbox" => json!({"on": true}),
         "engine.budget.raise_today" => json!({"scope_key": "global", "usd": 1.0}),
+        // The workflow the world's engine folder holds (`engine_folder`).
+        "engine.workflow.set" => json!({"name": "k1", "on": true}),
+        "engine.workflow.list" => json!({}),
+        // A run starts only for a workflow that is on.
+        "engine.run.start" => {
+            sqlx::query(
+                "INSERT INTO engine_workflow (name, enabled, owner_sub, set_at)
+                 VALUES ('k1', 1, 'owner-1', '2026-12-22T00:00:00Z')",
+            )
+            .execute(&w.state.pool)
+            .await
+            .unwrap();
+            json!({"workflow": "k1", "key": "k1"})
+        }
         // Shop Karb: reads that log only that they read.
         "shop.catalogue" => {
             shop_parents(w).await;
@@ -1508,6 +1591,12 @@ async fn generic_input(w: &World, type_: &str, verb: &str) -> Value {
         }
         "delete" => json!({"id": create(w, type_).await, "version": 1}),
         "erase" => json!({"id": create(w, type_).await}),
+        // The generated reads for agents: one row to read, one to find.
+        "read" => json!({"id": create(w, type_).await}),
+        "find" => {
+            create(w, type_).await;
+            json!({})
+        }
         _ => panic!(
             "no K1/F4 fixture for command {type_}.{verb}: add one to prepare() in \
              crates/server/tests/kernel_invariants.rs"
@@ -1784,6 +1873,16 @@ const KNOWN_CAUSE_GAPS: [&str; 0] = [];
 /// Adding a command here is a reviewed act: it exempts that command from
 /// `k1_every_change_carries_the_callers_cause`.
 const CAUSE_NOT_APPLICABLE: &[&str] = &[
+    // The generated reads for agents (`x-agent` fields). Each is read only
+    // and writes its audit event (field names, no values) and nothing else.
+    #[cfg(feature = "leads")]
+    "lead.read",
+    #[cfg(feature = "leads")]
+    "lead.find",
+    #[cfg(feature = "shop")]
+    "shop_product.read",
+    #[cfg(feature = "shop")]
+    "shop_product.find",
     // Read only; writes its audit event and nothing else.
     "engine.approval.list",
     // Read only; writes its audit event and nothing else.
@@ -1816,7 +1915,8 @@ const CAUSE_NOT_APPLICABLE: &[&str] = &[
     "notify.link_code",
     // Read only on a snapshot; writes nothing (listed in READS).
     "job.list",
-    // Read only; write nothing (listed in READS).
+    // Read only; writes nothing (listed in READS).
+    "engine.workflow.list",
     "document.history",
     "document.get",
     // Not read only: sets a flag in job_state, classed as infrastructure, and
@@ -1829,6 +1929,9 @@ const CAUSE_NOT_APPLICABLE: &[&str] = &[
     "job.stop",
     // Delivers outbox rows (infrastructure) and writes no event (#702).
     "outbox.send",
+    // Moves a bookmark and schedules run-once jobs (both infrastructure),
+    // with each job's own event.
+    "subscription.scan",
 ];
 
 /// K1 companion: a command that changes business data writes at least one

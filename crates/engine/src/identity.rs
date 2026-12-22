@@ -1,10 +1,10 @@
 //! Per-role agent identities: an agent never holds a permission its owner
-//! lacks, nor one outside its role's tools.
+//! lacks, nor one outside its role's tools. The kernel builds the actor.
 
 use crate::config::EngineConfig;
-use karb_core::auth::{Actor, ActorKind};
+use karb_core::auth::Actor;
 use karb_core::command::{Autonomy, Commands};
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 
 /// Command name -> the permission that command requires.
 pub fn tool_permissions(commands: &Commands) -> BTreeMap<String, String> {
@@ -42,31 +42,26 @@ pub fn tool_autonomy(commands: &Commands) -> BTreeMap<String, Autonomy> {
         .collect()
 }
 
-/// The actor a role's runs execute as. Permissions are exact strings (never a
-/// wildcard): the permission of each of the role's tools that the owner's
-/// agent identity holds. An unknown role gets none. A `changeset:` permission
-/// is never granted, even when the owner's `*:*` covers it: an agent never
-/// decides changesets (`Actor::agent_for`).
+/// The actor a role's runs execute as: the kernel's agent for `owner` in
+/// that role, allowed the permission of each of the role's tools. The kernel
+/// keeps it at or below the owner (`Actor::agent_in_role`). An unknown role
+/// gets none.
 pub fn role_actor(
     owner: &Actor,
     cfg: &EngineConfig,
     role: &str,
     tool_perms: &BTreeMap<String, String>,
 ) -> Actor {
-    let ceiling = Actor::agent_for(owner);
-    let perms: BTreeSet<String> = cfg
+    let allowed: Vec<String> = cfg
         .agents
         .get(role)
         .into_iter()
         .flat_map(|a| a.tools.iter())
         .filter_map(|t| tool_perms.get(t))
-        .filter(|p| !p.starts_with("changeset:") && ceiling.can(p))
+        // The engine's own commands are for people: an agent never holds
+        // the grant that decides its approvals or switches a workflow.
+        .filter(|p| !p.starts_with("engine:"))
         .cloned()
         .collect();
-    Actor {
-        sub: format!("agent:{role}"),
-        username: format!("agent:{role}"),
-        perms: perms.into_iter().collect(),
-        kind: ActorKind::Agent,
-    }
+    Actor::agent_in_role(owner, role, &allowed)
 }

@@ -7,6 +7,7 @@ use std::sync::Arc;
 pub mod ai;
 #[cfg(any(test, feature = "contract"))]
 pub mod contract;
+pub mod gate;
 pub mod messenger;
 pub mod payments;
 pub mod redact;
@@ -15,6 +16,7 @@ pub mod sms;
 pub use ai::{
     AiProvider, AiRequest, AiResponse, AiSender, AiUsage, FakeAi, Message, Role, ToolCall, ToolSpec,
 };
+pub use gate::{AiCall, AiGate, AiGateError, AiMode, AiSettings};
 pub use messenger::{FakeMessenger, MessengerProvider, MessengerSender, Update};
 pub use payments::{
     FakePayments, Inquiry, PaymentError, PaymentEvent, PaymentProvider, PaymentStart, Refund,

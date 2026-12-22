@@ -86,6 +86,11 @@
 //! the command then returns an error; a command that returns `Ok` is recorded
 //! `done` with the outcome `ok_after_stop`.
 //!
+//! # Subscriptions
+//! `ModuleBuilder::on(SubscriptionDecl { .. })` runs a command when an event
+//! is committed, now or after a delay, exactly once per event. The command
+//! gets `{entity_type, entity_id, event, at}` and must be safe to run twice.
+//!
 //! # Tests
 //! With the `testkit` feature (a module's dev-dependency),
 //! `testkit::TestSite::new` builds a throwaway site with the given modules
@@ -99,12 +104,14 @@ pub use crate::inbox::{Call, InboxItem, InboxSource};
 pub use crate::jobs::{Flow, JobDecl, Lane, Once, at, cancel_key, progress};
 pub use crate::module::{AppMount, Module, ModuleBuilder};
 pub use crate::module_db::{Audit, Db, Read, Tx};
+pub use crate::proposal::{Provenance, Submitted, Why};
 pub use crate::public_page::{
     PageError, PageFuture, PageInput, PublicPage, SitemapEntry, SitemapFuture,
 };
 pub use crate::site::action::BlockAct;
 pub use crate::site::source::{BlockRead, SourceDecl, SourceQuery, SourceRead};
 pub use crate::site::{Accepts, BlockData, BlockDef, Layout, ModuleBlock, Slot, Variant};
+pub use crate::subscription::SubscriptionDecl;
 pub use crate::text::Lang;
 pub use crate::types::PHONE;
 /// The canonical Iranian mobile (`0912…`) of any accepted spelling; the

@@ -38,6 +38,7 @@ pub mod sdk;
 pub mod settings;
 pub mod site;
 pub mod storage;
+pub mod subscription;
 #[cfg(feature = "testkit")]
 pub mod testkit;
 pub mod text;

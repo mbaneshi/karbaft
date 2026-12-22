@@ -33,6 +33,8 @@ pub struct Lead {
     #[schemars(extend("x-label" = "تلفن", "x-widget" = "text", "x-type" = "phone"))]
     pub phone: String,
     #[serde(default)]
+    /// Free text the visitor typed: it may name people, so it is not marked
+    /// for agents (`x-agent`) like `page` and `status` are.
     #[schemars(length(max = 2000), extend("x-label" = "پیام", "x-widget" = "textarea"))]
     pub message: String,
     /// True when the form showed the consent wording and the visitor ticked it.
@@ -43,10 +45,10 @@ pub struct Lead {
     ))]
     pub consent: bool,
     /// The slug of the page the form was on; set by the server.
-    #[schemars(extend("x-label" = "صفحه", "x-widget" = "text"))]
+    #[schemars(extend("x-label" = "صفحه", "x-widget" = "text", "x-agent" = true))]
     pub page: String,
     #[serde(default)]
-    #[schemars(extend("x-label" = "وضعیت"))]
+    #[schemars(extend("x-label" = "وضعیت", "x-agent" = true))]
     pub status: LeadStatus,
 }
 
