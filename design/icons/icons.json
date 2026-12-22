@@ -335,6 +335,12 @@
       "weights": [
         "regular"
       ]
+    },
+    "power": {
+      "ph": "power",
+      "weights": [
+        "regular"
+      ]
     }
   }
 }

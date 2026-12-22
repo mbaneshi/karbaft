@@ -276,6 +276,8 @@ impl Entity for Page {
     const TITLE_FIELD: &'static str = "title";
     /// Every field: page content is not personal, and revisions restore from these.
     const AUDIT_VALUES: &'static [&'static str] = &["slug", "title", "doc", "published"];
+    /// Every saved change of a page keeps a version (stage 7, #725).
+    const VERSIONED: bool = true;
 
     fn check(data: &Value) -> Vec<(String, String)> {
         check_doc(data, true)

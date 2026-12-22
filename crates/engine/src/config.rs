@@ -5,6 +5,7 @@
 //! Errors name the file and the key, never a value: a bad line may hold a
 //! secret, and `toml`'s own error text quotes source snippets.
 
+use crate::workflow::{self, PromptDef, WorkflowDef};
 use karb_core::clock::{Clock, to_db};
 use schemars::JsonSchema;
 use serde::de::DeserializeOwned;
@@ -184,6 +185,13 @@ pub struct PolicyFile {
     /// higher (which count as outbound anyway). Each must have a tier.
     #[serde(default)]
     pub outbound_tools: BTreeSet<String>,
+    /// Writes that stay inside the business. A tool listed here does not
+    /// count as outbound for the Rule of Two when its tier is `R3` or
+    /// higher, so a person still approves every call. Anything not listed
+    /// counts as before. Each must have a tier and must not be in
+    /// `outbound_tools`.
+    #[serde(default)]
+    pub internal_writes: BTreeSet<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
@@ -204,6 +212,12 @@ pub struct EngineConfig {
     pub budgets: Budgets,
     pub policy: PolicyFile,
     pub nodes: Nodes,
+    /// Keyed by `WorkflowDef.name`, from `workflows/<name>.toml`.
+    #[serde(default)]
+    pub workflows: BTreeMap<String, WorkflowDef>,
+    /// Prompt texts by name, from `prompts/<name>.toml`.
+    #[serde(default)]
+    pub prompts: BTreeMap<String, String>,
 }
 
 /// sha256 hex over the sorted relative paths and bytes of the config files.
@@ -242,6 +256,13 @@ pub enum ConfigError {
     MissingField { file: String, field: String },
     #[error("config: {file}: outbound tool `{tool}` has no tier in policy.tiers")]
     UntieredOutboundTool { file: String, tool: String },
+    #[error("config: {file}: internal write `{tool}` has no tier in policy.tiers")]
+    UntieredInternalWrite { file: String, tool: String },
+    #[error("config: tool `{tool}` is listed as both outbound and an internal write")]
+    OutboundAndInternal { tool: String },
+    /// `problem` is one fixed word (see `workflow::validate`).
+    #[error("config: {file}: invalid workflow ({problem})")]
+    Workflow { file: String, problem: &'static str },
 }
 
 fn fmt_where(line: &Option<usize>, key: &Option<String>) -> String {
@@ -354,12 +375,31 @@ pub fn load_dir(dir: &Path) -> Result<(EngineConfig, ConfigHash), ConfigError> {
             agents.insert(a.role.clone(), a);
         }
     }
+    // The key is the file's name; `workflow::validate` checks it against
+    // the name inside.
+    let stem = |name: &str, folder: &str| {
+        name.strip_prefix(folder)
+            .and_then(|n| n.strip_suffix(".toml"))
+            .filter(|n| !n.contains('/'))
+            .map(str::to_owned)
+    };
+    let mut workflows = BTreeMap::new();
+    let mut prompts = BTreeMap::new();
+    for (name, text) in &texts {
+        if let Some(stem) = stem(name, "workflows/") {
+            workflows.insert(stem, parse::<WorkflowDef>(name, text)?);
+        } else if let Some(stem) = stem(name, "prompts/") {
+            prompts.insert(stem, parse::<PromptDef>(name, text)?.text);
+        }
+    }
     let cfg = EngineConfig {
         agents,
         routing: parse("routing.toml", get("routing.toml")?)?,
         budgets: parse("budgets.toml", get("budgets.toml")?)?,
         policy: parse("policy.toml", get("policy.toml")?)?,
         nodes: parse("nodes.toml", get("nodes.toml")?)?,
+        workflows,
+        prompts,
     };
     validate(&cfg)?;
     Ok((cfg, hash))
@@ -386,16 +426,28 @@ fn validate(cfg: &EngineConfig) -> Result<(), ConfigError> {
             });
         }
     }
+    for tool in &cfg.policy.internal_writes {
+        if !cfg.policy.tiers.contains_key(tool) {
+            return Err(ConfigError::UntieredInternalWrite {
+                file: "policy.toml".into(),
+                tool: tool.clone(),
+            });
+        }
+        if cfg.policy.outbound_tools.contains(tool) {
+            return Err(ConfigError::OutboundAndInternal { tool: tool.clone() });
+        }
+    }
     // Outbound for the Rule of Two: listed in `outbound_tools`, or tiered R3
-    // ("sends outside the company") or higher. Fails closed when the list
-    // and the tiers drift apart.
+    // ("sends outside the company") or higher and not listed as an internal
+    // write. Fails closed when the lists and the tiers drift apart.
     let outbound = |t: &String| {
         cfg.policy.outbound_tools.contains(t)
-            || cfg
+            || (cfg
                 .policy
                 .tiers
                 .get(t)
                 .is_some_and(|&tier| tier >= RiskTier::R3)
+                && !cfg.policy.internal_writes.contains(t))
     };
     for (role, a) in &cfg.agents {
         for tool in &a.tools {
@@ -410,7 +462,7 @@ fn validate(cfg: &EngineConfig) -> Result<(), ConfigError> {
             return Err(ConfigError::RuleOfTwo { role: role.clone() });
         }
     }
-    Ok(())
+    workflow::validate(cfg)
 }
 
 /// Content-addressed store of the configs runs started under.

@@ -1,0 +1,303 @@
+//! The dashboard's screen documents (UI primitives stage 6b-2, #670): every
+//! file under `web/dashboard/src/lib/screens/` is `{screen, arguments, root}`
+//! whose `root` is a view tree the kernel accepts, as written and with its
+//! arguments' examples filled in. The files are read from disk at test time:
+//! nothing is embedded, no site boots, and no feature is needed.
+
+use karb_core::site::node::Node;
+use karb_core::view::{self, Writer, check_view};
+use serde_json::{Map, Value, json};
+use std::path::{Path, PathBuf};
+use std::sync::Once;
+
+/// Props that hold words a person reads; a twin may differ only in these.
+const WORDS: [&str; 8] = [
+    "label",
+    "title",
+    "caption",
+    "emptyTitle",
+    "emptyText",
+    "note",
+    "hint",
+    "error",
+];
+
+fn dir() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../web/dashboard/src/lib/screens")
+}
+
+/// The reads and the view Definitions, once for the whole test binary.
+fn setup() {
+    static INSTALL: Once = Once::new();
+    INSTALL.call_once(|| karb_server::views::install().unwrap());
+}
+
+/// The `.json` files of one folder as `(stem, document)`.
+fn json_files(folder: &Path) -> Vec<(String, Value)> {
+    let mut out = vec![];
+    for entry in std::fs::read_dir(folder).unwrap() {
+        let path = entry.unwrap().path();
+        if path.extension().and_then(|e| e.to_str()) != Some("json") {
+            continue;
+        }
+        let stem = path.file_stem().unwrap().to_str().unwrap().to_owned();
+        let text = std::fs::read_to_string(&path).unwrap();
+        let doc = serde_json::from_str(&text)
+            .unwrap_or_else(|e| panic!("{}: not JSON: {e}", path.display()));
+        out.push((stem, doc));
+    }
+    out
+}
+
+/// Every screen document as `(stem, language folder or "", document)`,
+/// sorted: the Persian files of the folder, then each language folder's.
+fn documents() -> Vec<(String, String, Value)> {
+    let mut out: Vec<(String, String, Value)> = json_files(&dir())
+        .into_iter()
+        .map(|(stem, doc)| (stem, String::new(), doc))
+        .collect();
+    for entry in std::fs::read_dir(dir()).unwrap() {
+        let path = entry.unwrap().path();
+        if !path.is_dir() {
+            continue;
+        }
+        let lang = path.file_name().unwrap().to_str().unwrap().to_owned();
+        for (stem, doc) in json_files(&path) {
+            out.push((stem, lang.clone(), doc));
+        }
+    }
+    out.sort_by(|a, b| (&a.1, &a.0).cmp(&(&b.1, &b.0)));
+    out
+}
+
+/// "bazdid-overview" or "en/bazdid-overview", for a message.
+fn name(stem: &str, lang: &str) -> String {
+    if lang.is_empty() {
+        stem.to_owned()
+    } else {
+        format!("{lang}/{stem}")
+    }
+}
+
+fn node_of(root: &Value) -> Node {
+    serde_json::from_value(root.clone()).expect("the root reads as a node")
+}
+
+/// The node with this id, anywhere under `root`.
+fn find<'a>(root: &'a Value, id: &str) -> Option<&'a Value> {
+    if root["id"] == id {
+        return Some(root);
+    }
+    root["children"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .find_map(|c| find(c, id))
+}
+
+fn find_mut<'a>(root: &'a mut Value, id: &str) -> Option<&'a mut Value> {
+    if root["id"] == id {
+        return Some(root);
+    }
+    root.get_mut("children")?
+        .as_array_mut()?
+        .iter_mut()
+        .find_map(|c| find_mut(c, id))
+}
+
+fn arguments(doc: &Value) -> &Map<String, Value> {
+    doc["arguments"]
+        .as_object()
+        .expect("arguments is an object")
+}
+
+/// The document's root with every argument's example set, as the
+/// dashboard's `fill` sets a value: into `bind.where[<filter>]` or
+/// `props[<prop>]` of the node the argument names.
+fn filled(doc: &Value) -> Value {
+    let mut root = doc["root"].clone();
+    for (arg, a) in arguments(doc) {
+        let id = a["node"].as_str().unwrap_or_default();
+        let node =
+            find_mut(&mut root, id).unwrap_or_else(|| panic!("argument {arg}: no node {id}"));
+        let example = a["example"].clone();
+        if let Some(filter) = a["where"].as_str() {
+            node["bind"]["where"][filter] = example;
+        } else if let Some(prop) = a["prop"].as_str() {
+            node["props"][prop] = example;
+        }
+    }
+    root
+}
+
+/// A copy of `root` with every word (a [`WORDS`] prop holding text that is
+/// not a path) set to ""; whether any was found.
+fn without_words(root: &Value) -> (Value, bool) {
+    fn blank(node: &mut Value, found: &mut bool) {
+        if let Some(props) = node.get_mut("props").and_then(Value::as_object_mut) {
+            for key in WORDS {
+                let word = props
+                    .get(key)
+                    .and_then(Value::as_str)
+                    .is_some_and(|s| !s.starts_with("{{"));
+                if word {
+                    props.insert(key.to_owned(), json!(""));
+                    *found = true;
+                }
+            }
+        }
+        if let Some(children) = node.get_mut("children").and_then(Value::as_array_mut) {
+            for c in children {
+                blank(c, found);
+            }
+        }
+    }
+    let mut copy = root.clone();
+    let mut found = false;
+    blank(&mut copy, &mut found);
+    (copy, found)
+}
+
+#[test]
+fn every_screen_document_passes_check_view() {
+    setup();
+    let docs = documents();
+    let found: Vec<String> = docs.iter().map(|(s, l, _)| name(s, l)).collect();
+    assert_eq!(
+        found,
+        ["bazdid-overview", "daftar-table", "en/bazdid-overview"],
+        "the screen documents under web/dashboard/src/lib/screens"
+    );
+    for (stem, lang, doc) in &docs {
+        let file = name(stem, lang);
+        let mut keys: Vec<&str> = doc
+            .as_object()
+            .unwrap_or_else(|| panic!("{file}: not an object"))
+            .keys()
+            .map(String::as_str)
+            .collect();
+        keys.sort_unstable();
+        assert_eq!(keys, ["arguments", "root", "screen"], "{file}: its keys");
+        assert_eq!(
+            doc["screen"],
+            json!(stem),
+            "{file}: screen is the file's name"
+        );
+        let errors = check_view(&node_of(&doc["root"]), Writer::Person);
+        assert!(errors.is_empty(), "{file}: {errors:?}");
+    }
+}
+
+#[test]
+fn a_screen_document_is_written_as_the_kernel_reads_it() {
+    setup();
+    for (stem, lang, doc) in documents() {
+        let file = name(&stem, &lang);
+        let root = &doc["root"];
+        // `Node` ignores a key it does not know and writes `props` always, so
+        // a misspelt key or a node without `props` is a difference here.
+        let again = serde_json::to_value(node_of(root)).unwrap();
+        assert_eq!(
+            &again, root,
+            "{file}: the root is not as the kernel writes it"
+        );
+        assert_eq!(root["id"], json!(""), "{file}: the root's id");
+        assert_eq!(root["type"], json!("view"), "{file}: the root's type");
+        assert_eq!(root["props"], json!({}), "{file}: the root's props");
+    }
+}
+
+#[test]
+fn an_argument_names_a_filter_or_a_prop_that_is_not_a_fact() {
+    setup();
+    for (stem, lang, doc) in documents() {
+        let file = name(&stem, &lang);
+        for (arg, a) in arguments(&doc) {
+            let at = format!("{file}: argument {arg}");
+            let known = ["node", "where", "prop", "example"];
+            let object = a
+                .as_object()
+                .unwrap_or_else(|| panic!("{at}: not an object"));
+            assert!(
+                object.keys().all(|k| known.contains(&k.as_str())),
+                "{at}: an unknown key"
+            );
+            let id = a["node"]
+                .as_str()
+                .unwrap_or_else(|| panic!("{at}: no node"));
+            let node = find(&doc["root"], id).unwrap_or_else(|| panic!("{at}: no node {id}"));
+            assert!(
+                a.get("example").is_some_and(|e| !e.is_null()),
+                "{at}: no example"
+            );
+            match (a["where"].as_str(), a["prop"].as_str()) {
+                (Some(filter), None) => {
+                    let from = node["bind"]["from"]
+                        .as_str()
+                        .unwrap_or_else(|| panic!("{at}: node {id} has no bind"));
+                    let read = view::read(from).unwrap_or_else(|| panic!("{at}: no read {from}"));
+                    assert!(
+                        read.filters.contains(&filter),
+                        "{at}: {from} has no filter {filter}"
+                    );
+                }
+                (None, Some(prop)) => {
+                    let type_ = node["type"].as_str().unwrap_or_default();
+                    let decl = view::view(type_).unwrap_or_else(|| panic!("{at}: no view {type_}"));
+                    let field = &decl.schema["properties"][prop];
+                    assert!(field.is_object(), "{at}: {type_} has no prop {prop}");
+                    assert!(
+                        field["x-fact"] != json!(true),
+                        "{at}: {type_}.{prop} is a fact, and an argument never fills a fact"
+                    );
+                }
+                _ => panic!("{at}: exactly one of where and prop"),
+            }
+        }
+    }
+}
+
+#[test]
+fn a_screen_filled_with_its_examples_still_passes() {
+    setup();
+    for (stem, lang, doc) in documents() {
+        let file = name(&stem, &lang);
+        let root = filled(&doc);
+        assert!(
+            arguments(&doc).is_empty() || root != doc["root"],
+            "{file}: filling changed nothing"
+        );
+        let errors = check_view(&node_of(&root), Writer::Person);
+        assert!(errors.is_empty(), "{file}, filled: {errors:?}");
+    }
+}
+
+#[test]
+fn the_english_twin_differs_only_in_words() {
+    let docs = documents();
+    let get = |stem: &str, lang: &str| {
+        docs.iter()
+            .find(|(s, l, _)| s == stem && l == lang)
+            .map(|(_, _, d)| d)
+    };
+    for (stem, lang, doc) in &docs {
+        let (blank, has_words) = without_words(&doc["root"]);
+        if lang.is_empty() {
+            // A Persian document that holds words has an English twin.
+            assert!(
+                !has_words || get(stem, "en").is_some(),
+                "{stem}: it holds words and has no en/{stem}.json"
+            );
+            continue;
+        }
+        let file = name(stem, lang);
+        let fa = get(stem, "").unwrap_or_else(|| panic!("{file}: no Persian {stem}.json"));
+        assert_eq!(doc["screen"], fa["screen"], "{file}: screen");
+        assert_eq!(doc["arguments"], fa["arguments"], "{file}: arguments");
+        let (fa_blank, _) = without_words(&fa["root"]);
+        assert_eq!(
+            blank, fa_blank,
+            "{file}: it differs from {stem}.json in more than words"
+        );
+    }
+}

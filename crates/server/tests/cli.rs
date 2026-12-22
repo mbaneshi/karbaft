@@ -1162,3 +1162,101 @@ async fn untwin_dry_run_writes_nothing() {
     assert!(err.contains("dry run: nothing written"), "{err}");
     assert_eq!(pages(&cfg).await, before);
 }
+
+/// Page a: a top-level text that enters, a stack whose nested text hovers,
+/// and a text with spacing only; page b: no motion (UI primitives stage 6a).
+async fn seed_motion(dir: &Path) -> PathBuf {
+    use serde_json::json;
+    let cfg = write_config(dir);
+    let (_app, state) = build_app(Config::load(&cfg).unwrap()).await.unwrap();
+    let mut actor = Actor::system();
+    actor.perms = vec!["page:write".into(), "settings:write".into()];
+    let ctx = Ctx {
+        lang: None,
+        actor,
+        clock: Arc::new(SystemClock),
+        ids: Arc::new(UuidV7),
+        cause: None,
+    };
+    let run = |name: &'static str, input: serde_json::Value| {
+        let (state, ctx) = (state.clone(), ctx.clone());
+        async move { state.commands.run(&ctx, name, input).await.unwrap() }
+    };
+    run(
+        "settings.update",
+        json!({"group": "layout", "value": {"enabled": true}, "version": 0}),
+    )
+    .await;
+    let text = |id: &str, style: serde_json::Value| {
+        let mut b = json!({"id": id, "type": "text", "props": {"markdown": "یک"}});
+        if !style.is_null() {
+            b["style"] = style;
+        }
+        b
+    };
+    let a = json!({"sections": [{"blocks": [
+        text("t1", json!({"enter": "rise", "space_after": "m"})),
+        {"id": "s1", "type": "stack", "props": {}, "children": [
+            text("t2", json!({"hover": "lift"}))]},
+        text("t3", json!({"space_after": "l"}))
+    ]}]});
+    let b = json!({"sections": [{"blocks": [text("t1", json!({"space_after": "m"}))]}]});
+    for (slug, doc) in [("a", a), ("b", b)] {
+        let page = json!({"slug": slug, "title": "t", "published": true, "doc": doc});
+        run("page.create", json!({"data": page})).await;
+    }
+    state.pool.close().await;
+    cfg
+}
+
+#[tokio::test]
+async fn unmotion_clears_every_motion_key() {
+    let _one = ONE.lock().await;
+    let dir = tempfile::tempdir().unwrap();
+    let cfg = seed_motion(dir.path()).await;
+    let before = pages(&cfg).await;
+    karb()
+        .args(["pages", "unmotion", "--config"])
+        .arg(&cfg)
+        .assert()
+        .success()
+        .stdout("page a: unmotion 2\n");
+    let rows = pages(&cfg).await;
+    assert_eq!((rows[0].2, rows[1].2), (2, 1), "one new version for a");
+    assert_eq!(rows[1], before[1], "b untouched");
+    let a: serde_json::Value = serde_json::from_str(&rows[0].1).unwrap();
+    assert!(!rows[0].1.contains("\"enter\"") && !rows[0].1.contains("\"hover\""));
+    let blocks = &a["doc"]["sections"][0]["blocks"];
+    assert_eq!(blocks[0]["style"], serde_json::json!({"space_after": "m"}));
+    assert!(blocks[1]["children"][0].get("style").is_none(), "{a}");
+    assert_eq!(blocks[2]["style"], serde_json::json!({"space_after": "l"}));
+    // A second run finds nothing.
+    karb()
+        .args(["pages", "unmotion", "--config"])
+        .arg(&cfg)
+        .assert()
+        .success()
+        .stdout("");
+}
+
+#[tokio::test]
+async fn unmotion_dry_run_writes_nothing() {
+    let _one = ONE.lock().await;
+    let dir = tempfile::tempdir().unwrap();
+    let cfg = seed_motion(dir.path()).await;
+    let before = pages(&cfg).await;
+    let out = karb()
+        .args(["pages", "unmotion", "--dry-run", "--config"])
+        .arg(&cfg)
+        .output()
+        .unwrap();
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert_eq!(String::from_utf8_lossy(&out.stdout), "page a: unmotion 2\n");
+    let err = String::from_utf8_lossy(&out.stderr);
+    assert!(err.contains("dry run: nothing written"), "{err}");
+    assert_eq!(pages(&cfg).await, before);
+}

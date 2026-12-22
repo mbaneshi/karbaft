@@ -18,12 +18,22 @@ does, and stop.
 
 ## Where the program stands
 
+State on 2026-12-22, 17:00 Tehran time. The `ai` session updates this table.
+
 | Piece | State |
 |---|---|
 | Job: recurring (stage 1), run-once, lanes, progress (stage 3a) | merged (#677, #721) |
-| Proposal and the inbox (stage 2a) | merged (#701) |
-| Document: versions of pages and the theme (stage 7) | pull request #753 |
-| Everything below | open |
+| Proposal and the inbox (stage 2a); one-tap approval in the inbox | merged (#701, #760) |
+| Document: versions of pages and the theme (stage 7) | merged (#753) |
+| Package A (the assistant proposes record changes) and package C (read projection) | merged (#763, #764) |
+| Package B (subscription) | merged (#766) |
+| Package D (runs with an owner) and package E (the AI gate) | merged (#767, #778) |
+| Package I (the Persian case set) | pull request #782 |
+| Package J (follow-ups) | pull requests #783, #784 |
+| Plans H8 to H12 and K | draft pull requests #785, #786, #789, #791, #793, #794; each waits for the founder's answers |
+| Packages F, G, L0 to L3, S1 | open; see "What a session can take now" |
+
+All seven primitives of the program are on `dev`.
 
 ## The map
 
@@ -39,10 +49,69 @@ does, and stop.
 | **J** | Follow-ups: #720 (run-once jobs), then #751 (documents) | #753 for #751 | small | half a day each | 1 |
 | **F** | The lead follow-up, end to end: the first run a model starts by itself | B, C, D | none | 1 day | 2 |
 | **G** | The chat assistant becomes a run (the kernel loses about 1,300 lines) | D, E | shrinks | 2 days | 3 |
+| **K** | A plan for bounded autonomy: how an owner lets one workflow act without asking, within limits (document only) | nothing | none | 1 day | 2 |
+| **L1** | Content, slice 1: the business as safe reads for an agent, and posts ready to share | C | a little | 1 to 2 days | 2 |
+| **L2** | Content, slice 2: channel profiles and publishing to the site and a Bale channel, by hand first | nothing | a little | 1 to 2 days | 2 |
+| **L0** | The content engine design, back on `dev` as a spec on top of the primitives (document only) | nothing | none | half a day | 2 |
+| **L3** | Content, the first drafted post: asked for by the owner, drafted by a run, approved in the inbox, published by L2 | D, E, L1, L2, and L0 approved | none | 1 to 2 days | 3 |
+| **S1** | Studio: the composition module of #644 brought up to `dev`, and one medium end to end (the carousel) | nothing | none | 2 days | 2 |
 
 Wave 1 packages do not wait for each other. On one shared computer run at most three of them at once; cloud sessions, each on its own machine, can run all of them.
 
 The `ai` session keeps this map current, answers questions between packages, and builds one-tap approval in the inbox and the shared-file clean-up itself.
+
+## What a session can take now
+
+The founder's order for what comes after the foundation is fixed: the platform first (one agent loop, skills, memory, workflows), then the senses (files, images, voice), then the heartbeat (goals and a background agent per business). Nothing here moves a later part ahead of an earlier one.
+
+Two kinds of session, each working down its own list. A session takes the first item on its list that no open pull request already covers, opens one pull request, reports its number, and takes the next.
+
+| Session | Its list, in order | Starts when |
+|---|---|---|
+| **Builder** (code) | **I** (the Persian case set), then **J** (follow-ups), then **F** (the lead follow-up), then **L1** and **L2** (content, slices 1 and 2), then **L3** | now. The founder set this order on 2026-12-22: the lead follow-up first, then content slices 1 and 2. L3 waits for L0's approval |
+| **Studio builder** (code), a second session if the founder starts one | **S1** | now (#802) |
+| **Planner** (documents only) | **L0** (the content engine design, #802), then the corrections to its open plans, then any of **H8** to **H12** and **K** not yet opened | now |
+
+Package G stays with the `ai` session: it moves the code packages A and E changed.
+
+Content and the studio are tracked in #802 (the founder's brief of 2026-12-22): text to the site and Bale first (L0 to L3), then one medium end to end (S1), then video and audio in issues of their own.
+
+Paste for a studio builder session, named `ai-studio`:
+
+```
+You are a builder in the Karbaft AI lane. Read
+docs/superpowers/plans/2026-12-22-ai-lane-parallel-packages.md and issue #802,
+then build package S1 exactly as its brief says. Follow "Rules for every
+session". When your pull request is open, report its number with one line on
+what it does for a business owner, and stop.
+```
+
+A planner's pull request is one plan file. It ends with a table "Decisions for the founder": each row is one question, two or three short options, and a default. The plan is not built until the founder has answered that table.
+
+Paste for a builder session, named `ai-build`:
+
+```
+You are a builder in the Karbaft AI lane. Read
+docs/superpowers/plans/2026-12-22-ai-lane-parallel-packages.md. Work down the
+builder list in "What a session can take now": take the first package that no
+open pull request already covers, and build it exactly as its brief says.
+Follow "Rules for every session". When your pull request is open, report its
+number with one line on what it does for a business owner, then take the next
+package on the list.
+```
+
+Paste for a planner session, named `ai-plan`:
+
+```
+You are a planner in the Karbaft AI lane. Read
+docs/superpowers/plans/2026-12-22-ai-lane-parallel-packages.md and
+docs/superpowers/plans/2026-12-20-ai-native-primitives.md. Work down the
+planner list in "What a session can take now": write the first plan that no
+open pull request already covers, as its brief says. Documents only: change no
+code. End the plan with the table "Decisions for the founder". When your pull
+request is open, report its number with one line on what the plan would give a
+business owner, then take the next plan on the list.
+```
 
 ## Decisions (the founder accepted W1 to W5 on 2026-12-22)
 
@@ -203,3 +272,103 @@ Documents only, one file each under `docs/superpowers/plans/`, in the form of `2
 ## Package J: follow-ups
 
 Small pull requests from finished stages: #720 (run-once jobs: scheduling through the module's own handle, separate caps in `job.list`, `progress` answering `Stop` for a job that is no longer running), then #751 (documents) once #753 has merged. Each list item may be its own pull request. #700 (the inbox) goes with package A.
+
+## Package K: a plan for bounded autonomy
+
+**Why.** Today every write an agent wants is a proposal a person approves. That is the right start, and it is also the ceiling: nothing in the system can say "this one workflow may send up to twenty reminders a day without asking". FD-55 approves an autonomous Karbaft in principle with every approval boundary kept, and FD-56 names L0 to L5 as the proposed vocabulary for autonomy. No approved document says where a level is stored, who may raise it, or how it is taken back.
+
+**Goal.** One plan file, `docs/superpowers/plans/<date>-bounded-autonomy.md`, in the form of `2026-12-21-primitives-stage7-documents.md`. Document only: no code.
+
+**Sources.** #599 (autonomy is fixed per command in code), #598 (which loops the stop switches reach), #234 and #235 (which commands may never be agent tools; the two meanings of the highest risk tier), FD-32, FD-55 and FD-56 in `docs/architecture/reviews/2026-12-07-fable/FOUNDER_DECISIONS.md`, ADR 0025 (the engine), ADR 0037 (proposals), ADR 0051 (runs with an owner) and ADR 0052 (the AI gate) once they are on `dev`, and #393 (the missed-appointment trial) as the first workflow that would use it.
+
+**The plan must answer.**
+
+1. Where a level lives: on a workflow that a person switched on, as data, never in a prompt and never on an agent.
+2. What a standing grant holds: the one command, its scope, and its limits (how many times a day, how much money, how many people).
+3. What can never be granted, whatever the level.
+4. Who may grant it, and how it is taken back at once: the engine's stop switches, the workflow's own switch, the AI gate.
+5. What happens at a limit: the work falls back to a proposal, it does not stop silently and does not go over.
+6. How the owner sees what ran without asking: one line per action in the inbox, and how to undo it where an undo exists.
+7. What is recorded, so that "who allowed this" always has an answer.
+8. How L0 to L5 map onto what the code has today (`Auto`, `Ask`, `Never`, and the engine's risk tiers), in one table.
+9. The first workflow to run at a level above "ask", and the test that proves a limit holds.
+
+**Not here.** Any code; goals and the background agent (plan H11); pricing by outcome (#394).
+
+**Done when.** The plan is merged and its "Decisions for the founder" table is answered.
+
+## Package L1: content, slice 1: the business as safe reads, and posts ready to share
+
+**Why.** The content engine (#361, direction approved as FD-49) lets a site draft its own content from its real data. Its design was written before the seven primitives and is not on `dev`. This brief is slice 1 (#387) on top of them. No model writes anything in this slice.
+
+**Goal.** An agent can answer "which of my services has no post yet?" from the site's real records, without seeing any personal data. A post carries what a link preview and a feed need.
+
+**Spec.** #387 and #361; ADR 0050 (read projection); `docs/superpowers/specs/2026-12-20-long-form-content-series-and-addresses.md` for anything about a post's address or series.
+
+**Owns.**
+
+1. **Marks.** `x-agent` on the fields an agent may read, for the record types that describe the business and hold no personal data: `post`, `faq_item`, the services a clinic books (the `appointments` module's service record), and what else the code shows is of that kind. Never a lead beyond what is marked today, never a booking, a CRM contact or an end user. Each type and field is added to the reviewed list `AGENT_READABLE` in `crates/server/tests/h0_safety.rs`.
+2. **One summary read.** `analytics.summary`: the top pages and the top sources of the last 30 days, as counts. A read (`Auto`), no personal data, no visitor ids.
+3. **The reads in the chat.** The chat assistant is offered the generated reads, `knowledge.search` and `analytics.summary`, as reads that need no approval. Shared file: `crates/core/src/agent/turn.rs`, only where the toolbox is built. Package G will move that file, so keep the change small and proven by tests in `crates/core/tests/agent_turn.rs`.
+4. **Posts.** A post gains an excerpt, a cover (a stored file's id), tags, a category, an author name, and its own title and description for search. The public page gains what is missing of: a link-preview card, a canonical address, article data for search engines, a feed at `/rss.xml` of published posts, and related posts by tag. Read `crates/modules/seo` first: add only what it does not already give.
+
+**Contract.** No new write command. Reads are `Auto` behind `<type>:read`. A post's new fields are optional, so every stored post still loads.
+
+**Done when.** A chat test shows the model was offered the reads and that its request holds no phone, email or name of a lead, booking or contact; a post page carries the preview card, the canonical address and the article data (a snapshot test); `/rss.xml` lists published posts only; `h0_safety` passes with the reviewed list updated. **Numbers:** an ADR numbered by its issue, as `docs/adr/README.md` says; a migration, named by time, only if a table is needed; the kernel pull request carries its claim file and needs the `core-change` label. It may be two pull requests: the reads, then the posts.
+
+**Not here.** Any text written by a model (slice 3); pictures made by a model; publishing to Bale (L2).
+
+## Package L2: content, slice 2: channels and publishing, by hand first
+
+**Goal.** One post written by hand goes live on the site and on the business's Bale channel from one action by a person, at a set time, and can be withdrawn from both. Slice 2 of #361 (#388). No model is involved.
+
+**Owns.** A new module, `crates/modules/content`: the record `channel_profile` (channel, handle, voice, enabled) and the commands that publish and withdraw. One port, `Publisher`, with two adapters: `site` (the post becomes published at its time, through a run-once job) and `bale_channel` (the message is sent through the outbox, its id is kept so it can be withdrawn). The Bale provider gains what sending to a channel needs.
+
+**Defaults this brief is written for.** Anything an owner sees that is not on this list: stop and ask the founder.
+
+| # | Question | Default |
+|---|---|---|
+| L2-1 | Which bot posts to a channel | The site's own Bale bot, which the owner adds to the channel as an admin. The shared hub bot does not post to channels. |
+| L2-2 | Who may publish | A person who holds the module's publish permission. For an agent the command is `Ask`, so a later slice can file it as a proposal. |
+| L2-3 | What "withdraw" does | The post goes back to unpublished and the Bale message is deleted; if Bale refuses the delete, the screen says so. |
+| L2-4 | Pictures | The post's cover, if it has one, with the text as its caption; else text only. No card is drawn by the server in this slice. |
+| L2-5 | A site with no Bale channel | Publishing to the site still works, and the screen says the channel is not set up. |
+| L2-6 | The first real use | Karbaft's own site and channel, only on the founder's go. |
+
+**Contract.** Each publish is one command through the outbox, so it retries, is logged and can be held. A publish at a set time is a run-once job with a key, so the same post is never sent twice. No personal data in a channel message, an event or a log.
+
+**Done when.** With the test messenger: a scheduled publish runs once at its time, the post is published and the message id is stored; a withdraw undoes both; a failed send is retried by the outbox and the post's screen shows it; a site with no channel publishes to the site only. **Numbers:** an ADR numbered by its issue; a migration, named by time, only if a table is needed; the `core-change` label if the messenger port in the kernel changes.
+
+**Not here.** Drafting by a model, prompt packs and the content writer role (slice 3, which waits for the founder's answers on the skills plan, #785); other channels; pictures made by a model.
+
+## Package L0: the content engine design, back on `dev`
+
+**Why.** The design for the content engine was written on 2026-12-15 and its pull request (#362) was closed without merging, so nothing about it is on `dev`. It also predates the seven primitives. Nothing is built on a design the founder cannot read and approve (#802, step 1).
+
+**Goal.** One spec file under `docs/superpowers/specs/`, taken from #362 (`gh pr diff 362`) and rewritten where the primitives changed the answer. Document only.
+
+**What must change in it.** Reading the business is the read projection (ADR 0050), not new list and get commands. A draft reaches the owner as a proposal in the inbox (ADR 0037). A draft is made by a run that has an owner and whose steps are data (ADR 0051), started by a person, or later by a subscription (ADR 0049). Every model call goes through the AI gate (ADR 0052). Prompt packs point at the skills plan (H10) and do not repeat it. Publishing is package L2. Goals are stage 11 and come last in the founder's order.
+
+**Form.** Short. It ends with "Decisions for the founder": five rows at most, each with a default. The slices keep their issue numbers (#387 to #391).
+
+**Done when.** The spec is merged with the founder's approval recorded in it.
+
+## Package L3: content, the first drafted post
+
+**Goal.** The owner asks for a post about one of the business's real services. A run reads the business through the generated reads, drafts the post with one model step, and files it as a proposal. The owner reads the draft in the inbox and approves it; the post is created, and L2 publishes it to the site and the Bale channel. The run's cost shows in the wallet. Nothing is published without that approval, and a test holds it (#802, acceptance).
+
+**Needs.** L1 and L2 merged, and L0 approved. It needs no new primitive: a workflow with fixed steps and one model step, and a prompt file, are what ADR 0051 already gives. Skills as data (H10) can replace the prompt file later.
+
+**Owns.** The workflow and its prompt file, shipped with the `content` module of L2; the command that starts it for the owner; `post` opting in to proposals (`AGENT_PROPOSES`, with the reviewed list in `h0_safety.rs`); the end-to-end test in `crates/server/tests/`.
+
+**Done when.** The test passes with a fake provider: the draft names the reads it used, holds no personal data, waits in the inbox, and reaches the site and the test messenger only after one approval; a site with AI switched off drafts nothing and says why. Switching it on for a real site stays the founder's step.
+
+## Package S1: the studio, one medium end to end
+
+**Goal.** One carousel can be created, edited, previewed and exported from the studio module (#802, step 3; #617).
+
+**Start from.** Draft pull request #644 (the composition document with edits, time and validation). Bring it up to `dev` first. Versions of a composition use the Document primitive (ADR 0043) where #644 kept its own history; say in the pull request what was replaced.
+
+**Defaults.** The carousel is the first medium because it needs no video rendering. Export is still images. Video and audio get issues of their own, linked from #802, once this works. Anything an owner sees that #617 does not describe: stop and ask the founder.
+
+**Done when.** The module's tests show create, edit, preview and export of one carousel; no file leaves the site's own storage; the dashboard screen passes the existing browser checks.

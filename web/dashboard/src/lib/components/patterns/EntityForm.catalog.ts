@@ -12,15 +12,7 @@ export const entry: CatalogEntry = {
 	summary:
 		"Creates or edits one entity through its own commands. Fields come from the description (kit controls: text, number, rial, Jalali date, select, toggle) or from a JSON schema (SchemaForm); the server's field errors appear under each field, a summary is announced and focus moves to the first field to fix.",
 	component: EntityForm,
-	props: [
-		{ name: 'entity', type: 'EntityDescription', required: true, doc: 'Fields (or schema) and command names.' },
-		{ name: 'id / version', type: 'string / number', doc: 'Absent: create. Present: update with the version last seen.' },
-		{ name: 'value', type: 'Record<string, unknown>', doc: "The entity's full data; fields not in the form are sent back unchanged." },
-		{ name: 'run', type: 'CommandRunner', doc: 'Default: POST /v1/commands/{name}.' },
-		{ name: 'onsaved / ondeleted / oncancel / onreload', type: 'callbacks', doc: 'After a save, a delete, cancel, and the reload offered after a conflict.' },
-		{ name: 'title', type: 'string', doc: "The row's name, for the delete confirmation." },
-		{ name: 'idPrefix', type: 'string', doc: 'Field ids are `${idPrefix}f-<field>`.' }
-	],
+	definition: 'entity-form',
 	variants: ['create', 'edit', 'schema (SchemaForm)'],
 	slots: [],
 	reads: ['--color-state-danger', '--color-border-default', '--radius-card', '--space-gap-stack', '--space-gap-inline'],

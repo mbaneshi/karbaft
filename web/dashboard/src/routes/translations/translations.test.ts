@@ -37,6 +37,8 @@ describe('translations screen', () => {
 		setup([]);
 		render(Page);
 		await waitFor(() => expect(screen.getByTestId('no-language')).toBeInTheDocument());
+		// The hint leads to the screen that switches a language on.
+		expect(screen.getByRole('link', { name: T.toLanguages })).toHaveAttribute('href', expect.stringMatching(/\/languages$/));
 	});
 
 	it('shows base text beside the translation, with progress, and saves only what changed', async () => {

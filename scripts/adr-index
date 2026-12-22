@@ -1,0 +1,84 @@
+#!/usr/bin/env python3
+"""The decision-record table in docs/adr/README.md.
+
+  scripts/adr-index --check   list records that have no row; exit 1 if any
+  scripts/adr-index --write   add the missing rows, in number order
+
+A pull request does not add its own row (two lanes would edit the same
+lines). The release pull request runs --write, and check-release-note
+runs --check, so a release is not cut with a record missing from the table.
+
+A row is made from the record itself: its title
+`# NNNN — <the decision> · <one-way|two-way>` and the first sentence of
+its `**Status.**` paragraph.
+"""
+import os
+import re
+import sys
+
+ROOT = os.environ.get("ADR_ROOT") or os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
+DIR = os.path.join(ROOT, "docs", "adr")
+README = os.path.join(DIR, "README.md")
+RECORD = re.compile(r"^(\d{4})-.+\.md$")
+ROW = re.compile(r"^\| \[\d{4}\]\(([^)]+)\)")
+
+
+def listed():
+    with open(README, encoding="utf-8") as f:
+        return {m.group(1) for line in f if (m := ROW.match(line))}
+
+
+def missing():
+    have = listed()
+    return sorted(n for n in os.listdir(DIR) if RECORD.match(n) and n not in have)
+
+
+def row(name):
+    number = name[:4]
+    with open(os.path.join(DIR, name), encoding="utf-8") as f:
+        text = f.read()
+    title = next((line[2:].strip() for line in text.splitlines() if line.startswith("# ")), name)
+    title = re.sub(r"^\d{4}\s*[—:-]\s*", "", title)
+    kind = ""
+    if "·" in title:
+        title, kind = (part.strip() for part in title.rsplit("·", 1))
+    status = ""
+    m = re.search(r"\*\*Status\.?\*\*:?\.?\s*(.+)", text)
+    if m:
+        status = re.split(r"(?<=[.!?])\s", m.group(1).strip(), maxsplit=1)[0].rstrip(".")
+        status = status[:1].lower() + status[1:]
+    cells = [f"[{number}]({name})", title, kind, status]
+    return "| " + " | ".join(c.replace("|", "\\|") for c in cells) + " |"
+
+
+def write(names):
+    with open(README, encoding="utf-8") as f:
+        lines = f.read().split("\n")
+    last = max(i for i, line in enumerate(lines) if ROW.match(line))
+    lines[last + 1:last + 1] = [row(n) for n in names]
+    with open(README, "w", encoding="utf-8") as f:
+        f.write("\n".join(lines))
+
+
+def main(argv):
+    if argv not in (["--check"], ["--write"]):
+        print("usage: adr-index --check | --write", file=sys.stderr)
+        return 2
+    names = missing()
+    if argv == ["--write"]:
+        if names:
+            write(names)
+        print(f"adr table: {len(names)} row(s) added")
+        return 0
+    if names:
+        print("decision records with no row in docs/adr/README.md:", file=sys.stderr)
+        for n in names:
+            print(f"  {n}", file=sys.stderr)
+        print("add them with: scripts/adr-index --write", file=sys.stderr)
+        return 1
+    print("adr table ok")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

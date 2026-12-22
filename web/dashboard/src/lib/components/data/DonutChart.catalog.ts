@@ -10,13 +10,7 @@ export const entry: CatalogEntry = {
 	title: 'نمودار حلقه‌ای',
 	summary: 'Shares of a whole; past five parts the rest folds into «سایر». Total in the hole, shares in the legend.',
 	component: DonutChart,
-	props: [
-		{ name: 'title', type: 'string', required: true, doc: 'Chart title.' },
-		{ name: 'description', type: 'string', doc: 'One line under the title.' },
-		{ name: 'data', type: 'Rank[]', required: true, doc: 'Parts; zero values are dropped.' },
-		{ name: 'format', type: 'ValueFormat', doc: 'How values print.' },
-		{ name: 'size', type: 'number', doc: 'Diameter in px (default 180).' }
-	],
+	definition: 'donut-chart',
 	variants: ['donut'],
 	slots: [],
 	reads: ['--color-text-default', '--color-surface-raised', '--color-surface-inverse', '--color-focus-ring', '--color-data-series-1…6', '--color-data-grid', '--color-text-muted', '--color-data-other'],

@@ -1,8 +1,11 @@
 {
   "id": "dental",
-  "version": 2,
+  "version": 3,
   "layout": true,
-  "modules": ["appointments", "leads"],
+  "modules": [
+    "appointments",
+    "leads"
+  ],
   "theme": {
     "preset": "custom",
     "primary": "#0E6E6E",
@@ -15,7 +18,7 @@
     "derivation_version": 1
   },
   "brain": {
-    "name": "{{business_name|کلینیک دندانپزشکی}}",
+    "name": "{{business_name|مطب دندانپزشکی دکتر نمونه}}",
     "industry": "دندانپزشکی",
     "services": [
       {
@@ -50,14 +53,14 @@
       }
     ],
     "area": "{{city}}",
-    "hours": "شنبه تا چهارشنبه ۹ تا ۱۳ و ۱۶ تا ۲۰",
+    "hours": "{{hours|شنبه تا چهارشنبه ۹ تا ۱۳ و ۱۶ تا ۲۰ (نمونه)}}",
     "tone": "آرام، دقیق و اطمینان‌بخش",
     "audience": "خانواده‌ها و بزرگسالان {{city|شهر}}",
     "faqs": []
   },
   "site": {
-    "name": "{{business_name|کلینیک دندانپزشکی}}",
-    "tagline": "نوبت آنلاین، بدون انتظار پشت تلفن",
+    "name": "{{business_name|مطب دندانپزشکی دکتر نمونه}}",
+    "tagline": "{{tagline|نوبت آنلاین، بدون انتظار پشت تلفن}}",
     "primary_color": "#0E6E6E",
     "show_tagline": true
   },
@@ -86,13 +89,22 @@
     ],
     "header_cta_label": "نوبت بگیرید",
     "header_cta_href": "/nobat",
+    "footer_variant": "columns",
+    "footer_note": "هر چه در این سایت «نمونه» نام دارد جانگهدار است؛ اطلاعات مطب خود را جایگزین کنید.",
     "footer_links": [
+      {
+        "label": "اینستاگرام",
+        "href": "{{instagram|#}}"
+      },
+      {
+        "label": "بله (نمونه)",
+        "href": "#"
+      },
       {
         "label": "حریم خصوصی",
         "href": "/privacy"
       }
-    ],
-    "footer_variant": "columns"
+    ]
   },
   "pages": [
     {
@@ -107,7 +119,7 @@
                 "id": "notice",
                 "type": "text",
                 "props": {
-                  "markdown": "**این یک سایت نمونه است.** کلینیک، پزشکان، قیمت‌ها و نوبت‌ها ساختگی‌اند تا ببینید سایت شما با کاربافت چه شکلی می‌شود. پیامکی فرستاده نمی‌شود و نوبت یا خریدی واقعی ثبت نمی‌شود."
+                  "markdown": "**این یک سایت نمونه است.** مدارک، نظرها و قیمت‌ها ساختگی‌اند، عکس‌ها جانگهدارند و هر چه «نمونه» نام دارد باید با اطلاعات شما جایگزین شود تا ببینید سایت شما با کاربافت چه شکلی می‌شود. پیامکی فرستاده نمی‌شود و نوبت یا خریدی واقعی ثبت نمی‌شود."
                 }
               }
             ]
@@ -128,14 +140,191 @@
                     "id": "hero",
                     "type": "hero",
                     "props": {
-                      "title": "{{business_name|کلینیک دندانپزشکی}}",
-                      "subtitle": "دندانپزشکی خانواده در {{city|شهر شما}}؛ نوبت را آنلاین بگیرید",
+                      "title": "{{business_name|مطب دندانپزشکی دکتر نمونه}}",
+                      "subtitle": "دندانپزشک زیبایی و ترمیمی در {{city|شهر شما}}؛ نوبت را آنلاین بگیرید",
                       "cta_label": "نوبت آنلاین",
-                      "cta_href": "/nobat"
+                      "cta_href": "/nobat",
+                      "image_src": "media/portrait.webp",
+                      "image_alt": "عکس نمونه؛ جای عکس پزشک"
                     },
+                    "variant": "split",
                     "version": 2
                   }
                 ]
+              }
+            ]
+          },
+          {
+            "spacing": "tight",
+            "blocks": [
+              {
+                "id": "promise",
+                "type": "cards",
+                "props": {
+                  "items": [
+                    {
+                      "title": "نوبت آنلاین"
+                    },
+                    {
+                      "title": "قیمت روشن پیش از درمان"
+                    },
+                    {
+                      "title": "استریل کامل وسایل"
+                    },
+                    {
+                      "title": "پرداخت قسطی"
+                    }
+                  ]
+                },
+                "variant": "strip"
+              }
+            ]
+          },
+          {
+            "band": "muted",
+            "blocks": [
+              {
+                "id": "credentials",
+                "type": "cards",
+                "props": {
+                  "title": "مدارک و سوابق",
+                  "items": [
+                    {
+                      "marker": "۰۱",
+                      "title": "دکترای دندانپزشکی",
+                      "body": "نام دانشگاه و سال فارغ‌التحصیلی خود را اینجا بنویسید (نمونه)."
+                    },
+                    {
+                      "marker": "۰۲",
+                      "title": "شمارهٔ نظام پزشکی",
+                      "body": "شمارهٔ نظام پزشکی شما اینجا می‌آید (نمونه: ۰۰۰۰۰۰)."
+                    },
+                    {
+                      "marker": "۰۳",
+                      "title": "دوره‌ها و سال‌های کار",
+                      "body": "دوره‌های تخصصی که گذرانده‌اید و چند سال است درمان می‌کنید (نمونه)."
+                    }
+                  ]
+                },
+                "version": 2
+              }
+            ]
+          },
+          {
+            "blocks": [
+              {
+                "id": "home-services",
+                "type": "services",
+                "props": {
+                  "title": "خدمات",
+                  "intro": "هر خدمت در یک خط؛ فهرست کامل و بازهٔ قیمت در صفحهٔ خدمات است.",
+                  "items": [
+                    {
+                      "name": "معاینه و مشاوره",
+                      "description": "معاینهٔ کامل دهان و دندان و برنامهٔ درمان."
+                    },
+                    {
+                      "name": "جرم‌گیری و بروساژ",
+                      "description": "پاک‌سازی جرم و رنگ دندان‌ها."
+                    },
+                    {
+                      "name": "ترمیم هم‌رنگ دندان",
+                      "description": "پرکردن با کامپوزیت هم‌رنگ دندان."
+                    },
+                    {
+                      "name": "درمان ریشه",
+                      "description": "عصب‌کشی با دستگاه روتاری، بیشتر در یک جلسه."
+                    },
+                    {
+                      "name": "سفید کردن دندان",
+                      "description": "بلیچینگ در مطب، زیر نظر پزشک."
+                    },
+                    {
+                      "name": "ایمپلنت",
+                      "description": "مشاوره، برآورد هزینه و کاشت."
+                    }
+                  ],
+                  "note": "قیمت‌ها نمونه‌اند؛ هزینهٔ دقیق پس از معاینه گفته می‌شود."
+                },
+                "variant": "cards",
+                "version": 2
+              },
+              {
+                "id": "home-services-more",
+                "type": "actions",
+                "props": {
+                  "buttons": [
+                    {
+                      "label": "همهٔ خدمات و قیمت‌ها",
+                      "kind": "link",
+                      "href": "/services"
+                    }
+                  ]
+                },
+                "variant": "inline"
+              }
+            ]
+          },
+          {
+            "band": "muted",
+            "blocks": [
+              {
+                "id": "results",
+                "type": "before_after",
+                "props": {
+                  "title": "نمونهٔ درمان‌ها",
+                  "items": [
+                    {
+                      "before_src": "media/before-1.webp",
+                      "before_alt": "عکس نمونه؛ جای عکس قبل از درمان",
+                      "after_src": "media/after-1.webp",
+                      "after_alt": "عکس نمونه؛ جای عکس بعد از درمان",
+                      "caption": "نمونهٔ ۱: نوع درمان و مدت آن را اینجا بنویسید."
+                    },
+                    {
+                      "before_src": "media/before-2.webp",
+                      "before_alt": "عکس نمونه؛ جای عکس قبل از درمان",
+                      "after_src": "media/after-2.webp",
+                      "after_alt": "عکس نمونه؛ جای عکس بعد از درمان",
+                      "caption": "نمونهٔ ۲: نوع درمان و مدت آن را اینجا بنویسید."
+                    }
+                  ]
+                }
+              },
+              {
+                "id": "results-note",
+                "type": "text",
+                "props": {
+                  "markdown": "عکس‌های قبل و بعد را فقط با رضایت بیمار بگذارید."
+                }
+              }
+            ]
+          },
+          {
+            "blocks": [
+              {
+                "id": "reviews",
+                "type": "testimonials",
+                "props": {
+                  "title": "نظر مراجعان",
+                  "items": [
+                    {
+                      "quote": "این یک نظر نمونه است. جملهٔ یکی از مراجعان خود را، با اجازهٔ او، اینجا بنویسید.",
+                      "name": "مراجع نمونهٔ ۱",
+                      "detail": "ترمیم دندان"
+                    },
+                    {
+                      "quote": "این یک نظر نمونه است. بهتر است کوتاه باشد و از یک تجربهٔ مشخص بگوید.",
+                      "name": "مراجع نمونهٔ ۲",
+                      "detail": "درمان ریشه"
+                    },
+                    {
+                      "quote": "این یک نظر نمونه است. نام را می‌توانید کوتاه بنویسید، مثل «خانم م.».",
+                      "name": "مراجع نمونهٔ ۳",
+                      "detail": "سفید کردن دندان"
+                    }
+                  ]
+                }
               }
             ]
           },
@@ -144,50 +333,63 @@
             "spacing": "loose",
             "blocks": [
               {
-                "id": "why-row",
+                "id": "first-visit",
+                "type": "cards",
+                "props": {
+                  "title": "اولین مراجعهٔ شما در سه گام",
+                  "items": [
+                    {
+                      "title": "نوبت بگیرید",
+                      "body": "در صفحهٔ «نوبت آنلاین» خدمت، پزشک و زمان را انتخاب کنید."
+                    },
+                    {
+                      "title": "معاینه و عکس",
+                      "body": "پزشک دهان و دندان را معاینه می‌کند و اگر لازم باشد عکس می‌گیرد."
+                    },
+                    {
+                      "title": "برنامهٔ درمان و هزینه",
+                      "body": "گام‌های درمان، تعداد جلسه‌ها و هزینه را پیش از شروع می‌دانید."
+                    }
+                  ]
+                },
+                "variant": "list"
+              }
+            ]
+          },
+          {
+            "blocks": [
+              {
+                "id": "pay-row",
                 "type": "grid",
                 "props": {},
                 "style": {
-                  "tracks": "start_wide",
-                  "gap": "l",
-                  "align": "center"
+                  "columns": {
+                    "base": "1",
+                    "tablet": "2"
+                  },
+                  "gap": "l"
                 },
                 "children": [
                   {
-                    "id": "why",
-                    "type": "cards",
-                    "props": {
-                      "title": "چرا ما",
-                      "items": [
-                        {
-                          "title": "نوبت آنلاین",
-                          "body": "زمان خالی را ببینید و همان لحظه نوبت بگیرید."
-                        },
-                        {
-                          "title": "قیمت روشن",
-                          "body": "بازهٔ قیمت هر خدمت را پیش از مراجعه می‌دانید."
-                        },
-                        {
-                          "title": "تجهیزات به‌روز",
-                          "body": "عصب‌کشی روتاری و رادیوگرافی دیجیتال."
-                        }
-                      ]
-                    },
-                    "version": 2
-                  },
-                  {
-                    "id": "team",
+                    "id": "insurers",
                     "type": "text",
                     "props": {
-                      "markdown": "## پزشکان ما\n\n- **دکتر سارا نمونه**، دندانپزشک عمومی\n- **دکتر علی نمونه**، متخصص درمان ریشه"
-                    },
-                    "variant": "lead"
+                      "markdown": "## بیمه‌ها\n\n- بیمهٔ تکمیلی نمونهٔ ۱\n- بیمهٔ تکمیلی نمونهٔ ۲\n- بیمهٔ تکمیلی نمونهٔ ۳\n\nنام بیمه‌های طرف قرارداد خود را جایگزین کنید."
+                    }
+                  },
+                  {
+                    "id": "payment",
+                    "type": "text",
+                    "props": {
+                      "markdown": "## راه‌های پرداخت\n\n- کارت‌خوان در مطب\n- کارت به کارت\n- پرداخت قسطی برای درمان‌های چندجلسه‌ای (شرایط نمونه)\n\nفاکتور رسمی برای بیمه داده می‌شود."
+                    }
                   }
                 ]
               }
             ]
           },
           {
+            "band": "muted",
             "blocks": [
               {
                 "id": "faq",
@@ -205,11 +407,19 @@
                     },
                     {
                       "question": "بیمه قبول می‌کنید؟",
-                      "answer": "فهرست بیمه‌های طرف قرارداد را از مطب بپرسید."
+                      "answer": "فهرست بیمه‌های طرف قرارداد در همین صفحه آمده است؛ برای بیمه‌های دیگر فاکتور رسمی می‌دهیم."
                     },
                     {
                       "question": "هزینه‌ها ثابت است؟",
                       "answer": "قیمت‌ها حدودی است؛ هزینهٔ دقیق پس از معاینه گفته می‌شود."
+                    },
+                    {
+                      "question": "درمان درد دارد؟",
+                      "answer": "درمان با بی‌حسی موضعی انجام می‌شود. اگر نگرانید، پیش از شروع به پزشک بگویید."
+                    },
+                    {
+                      "question": "برای کودکان هم نوبت می‌دهید؟",
+                      "answer": "بله. بهتر است اولین مراجعهٔ کودک کوتاه و فقط برای آشنایی باشد."
                     }
                   ]
                 }
@@ -233,12 +443,82 @@
                     "id": "contact",
                     "type": "form",
                     "props": {
-                      "title": "سؤالی دارید؟",
+                      "title": "درخواست نوبت یا پرسش",
                       "target": "lead",
-                      "submit_label": "ارسال پیام"
+                      "submit_label": "ارسال درخواست"
                     }
                   }
                 ]
+              }
+            ]
+          },
+          {
+            "blocks": [
+              {
+                "id": "where-row",
+                "type": "grid",
+                "props": {},
+                "style": {
+                  "columns": {
+                    "base": "1",
+                    "tablet": "2"
+                  },
+                  "gap": "l"
+                },
+                "children": [
+                  {
+                    "id": "address",
+                    "type": "contact",
+                    "props": {
+                      "title": "نشانی و تماس",
+                      "address": "{{address|خیابان نمونه، ساختمان پزشکان نمونه، طبقهٔ ۲ (نشانی نمونه)}}",
+                      "phone": "{{phone?}}",
+                      "mobile": "{{mobile|0900-000-0000}}",
+                      "map_href": "{{map_link?}}"
+                    },
+                    "variant": "card"
+                  },
+                  {
+                    "id": "hours",
+                    "type": "hours",
+                    "props": {
+                      "title": "ساعت کاری",
+                      "rows": [
+                        {
+                          "days": "روزها و ساعت‌ها",
+                          "hours": "{{hours|شنبه تا چهارشنبه ۹ تا ۱۳ و ۱۶ تا ۲۰ (نمونه)}}"
+                        }
+                      ],
+                      "note": "در تعطیلات رسمی مطب بسته است."
+                    },
+                    "variant": "table"
+                  }
+                ]
+              },
+              {
+                "id": "call",
+                "type": "actions",
+                "props": {
+                  "title": "همین حالا تماس بگیرید",
+                  "buttons": [
+                    {
+                      "label": "تماس با مطب",
+                      "kind": "call",
+                      "href": "tel:{{mobile_tel|+989000000000}}"
+                    },
+                    {
+                      "label": "پیامک",
+                      "kind": "sms",
+                      "href": "sms:{{mobile_tel|+989000000000}}"
+                    },
+                    {
+                      "label": "نوبت آنلاین",
+                      "kind": "link",
+                      "href": "/nobat"
+                    }
+                  ]
+                },
+                "variant": "band"
               }
             ]
           }
@@ -329,10 +609,76 @@
             "blocks": [
               {
                 "id": "about",
-                "type": "text",
+                "type": "image_text",
                 "props": {
-                  "markdown": "## دربارهٔ {{business_name|ما}}\n\n{{business_name|این کلینیک}} در {{city|شهر شما}} خدمات دندانپزشکی عمومی و تخصصی ارائه می‌دهد. این متن را از پیشخوان به معرفی کلینیک خودتان تغییر دهید."
-                }
+                  "title": "دربارهٔ مطب",
+                  "markdown": "این متن نمونه است. در چند جمله بگویید مطب از چه سالی کار می‌کند، چه درمان‌هایی بیشتر انجام می‌دهید و چرا بیماران به شما اعتماد می‌کنند.\n\n- تجهیزات: رادیوگرافی دیجیتال، دستگاه روتاری\n- استریل: اتوکلاو کلاس B برای همهٔ وسایل",
+                  "image_src": "media/clinic-1.webp",
+                  "image_alt": "عکس نمونه؛ جای عکس مطب",
+                  "cta_label": "نوبت آنلاین",
+                  "cta_href": "/nobat"
+                },
+                "variant": "image-start",
+                "version": 2
+              }
+            ]
+          },
+          {
+            "band": "muted",
+            "blocks": [
+              {
+                "id": "team",
+                "type": "team",
+                "props": {
+                  "title": "پزشکان",
+                  "items": [
+                    {
+                      "name": "دکتر سارا نمونه",
+                      "role": "دندانپزشک زیبایی و ترمیمی",
+                      "photo_src": "media/doctor-1.webp",
+                      "photo_alt": "عکس نمونه؛ جای عکس پزشک",
+                      "bio": "معرفی کوتاه نمونه: تخصص، سال‌های کار و درمان‌هایی که بیشتر انجام می‌دهید."
+                    },
+                    {
+                      "name": "دکتر علی نمونه",
+                      "role": "متخصص درمان ریشه",
+                      "photo_src": "media/doctor-2.webp",
+                      "photo_alt": "عکس نمونه؛ جای عکس همکار",
+                      "bio": "معرفی کوتاه نمونه برای همکار شما."
+                    }
+                  ]
+                },
+                "variant": "grid",
+                "version": 2
+              }
+            ]
+          },
+          {
+            "blocks": [
+              {
+                "id": "space",
+                "type": "gallery",
+                "props": {
+                  "title": "فضای مطب",
+                  "items": [
+                    {
+                      "image_src": "media/clinic-1.webp",
+                      "image_alt": "عکس نمونه؛ جای عکس مطب",
+                      "caption": "نمای مطب"
+                    },
+                    {
+                      "image_src": "media/clinic-2.webp",
+                      "image_alt": "عکس نمونه؛ جای عکس اتاق درمان",
+                      "caption": "اتاق درمان"
+                    },
+                    {
+                      "image_src": "media/clinic-3.webp",
+                      "image_alt": "عکس نمونه؛ جای عکس پذیرش",
+                      "caption": "پذیرش و سالن انتظار"
+                    }
+                  ]
+                },
+                "variant": "grid"
               }
             ]
           }
@@ -348,6 +694,52 @@
           {
             "blocks": [
               {
+                "id": "contact-row",
+                "type": "grid",
+                "props": {},
+                "style": {
+                  "columns": {
+                    "base": "1",
+                    "tablet": "2"
+                  },
+                  "gap": "l"
+                },
+                "children": [
+                  {
+                    "id": "address",
+                    "type": "contact",
+                    "props": {
+                      "title": "نشانی و تماس",
+                      "address": "{{address|خیابان نمونه، ساختمان پزشکان نمونه، طبقهٔ ۲ (نشانی نمونه)}}",
+                      "phone": "{{phone?}}",
+                      "mobile": "{{mobile|0900-000-0000}}",
+                      "map_href": "{{map_link?}}"
+                    },
+                    "variant": "card"
+                  },
+                  {
+                    "id": "hours",
+                    "type": "hours",
+                    "props": {
+                      "title": "ساعت کاری",
+                      "rows": [
+                        {
+                          "days": "روزها و ساعت‌ها",
+                          "hours": "{{hours|شنبه تا چهارشنبه ۹ تا ۱۳ و ۱۶ تا ۲۰ (نمونه)}}"
+                        }
+                      ],
+                      "note": "در تعطیلات رسمی مطب بسته است."
+                    },
+                    "variant": "table"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "band": "light",
+            "blocks": [
+              {
                 "id": "contact-box",
                 "type": "box",
                 "props": {},
@@ -361,19 +753,48 @@
                     "id": "intro",
                     "type": "text",
                     "props": {
-                      "markdown": "**ساعت کار:** شنبه تا چهارشنبه ۹ تا ۱۳ و ۱۶ تا ۲۰\n\nبرای نوبت از [نوبت آنلاین](/nobat) استفاده کنید؛ برای پرسش‌های دیگر فرم زیر را پر کنید."
+                      "markdown": "برای نوبت یا پرسش، فرم زیر را پر کنید؛ در ساعت کاری با شما تماس می‌گیریم."
                     }
                   },
                   {
                     "id": "form",
                     "type": "form",
                     "props": {
-                      "title": "پیام به کلینیک",
+                      "title": "پیام به مطب",
                       "target": "lead",
-                      "submit_label": "ارسال پیام"
+                      "submit_label": "ارسال"
                     }
                   }
                 ]
+              }
+            ]
+          },
+          {
+            "blocks": [
+              {
+                "id": "call",
+                "type": "actions",
+                "props": {
+                  "title": "همین حالا تماس بگیرید",
+                  "buttons": [
+                    {
+                      "label": "تماس با مطب",
+                      "kind": "call",
+                      "href": "tel:{{mobile_tel|+989000000000}}"
+                    },
+                    {
+                      "label": "پیامک",
+                      "kind": "sms",
+                      "href": "sms:{{mobile_tel|+989000000000}}"
+                    },
+                    {
+                      "label": "نوبت آنلاین",
+                      "kind": "link",
+                      "href": "/nobat"
+                    }
+                  ]
+                },
+                "variant": "band"
               }
             ]
           }
@@ -689,6 +1110,54 @@
         "self_cancel": false,
         "provider_label": "پزشک",
         "provider_question": "نوبت با کدام پزشک باشد؟"
+      }
+    }
+  ],
+  "directions": [
+    {
+      "id": "calm",
+      "label": "آرام و روشن",
+      "about": "آبی ملایم با خط استعداد؛ آغاز صفحه وسط‌چین و خدمات به‌صورت فهرست.",
+      "theme": {
+        "preset": "custom",
+        "primary": "#2B5F8A",
+        "accent": "#5FB49C",
+        "look": "minimal",
+        "type_pair": "estedad",
+        "roundness": "soft",
+        "density": "comfortable",
+        "motion": "subtle",
+        "derivation_version": 1
+      },
+      "variants": {
+        "home": {
+          "hero": "centered",
+          "home-services": "list",
+          "first-visit": "grid"
+        }
+      }
+    },
+    {
+      "id": "warm",
+      "label": "گرم و خانوادگی",
+      "about": "رنگ‌های گرم با تیتر لاله‌زار؛ نظر مراجعان به‌صورت نقل‌قول و پرسش‌ها باز.",
+      "theme": {
+        "preset": "custom",
+        "primary": "#A6452C",
+        "accent": "#2F7F79",
+        "look": "nature",
+        "type_pair": "lalezar-vazirmatn",
+        "roundness": "round",
+        "density": "comfortable",
+        "motion": "subtle",
+        "derivation_version": 1
+      },
+      "variants": {
+        "home": {
+          "reviews": "quote",
+          "faq": "open",
+          "hours": "compact"
+        }
       }
     }
   ]

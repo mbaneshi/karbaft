@@ -610,6 +610,7 @@ async fn a_site_from_any_pack_starts_at_zero_and_each_sample_ticks_on_confirm() 
     let vars = karb_server::pack::PackVars {
         business_name: Some("کلینیک تابان".into()),
         city: Some("شیراز".into()),
+        ..Default::default()
     };
     for dir in dirs {
         let name = dir.file_name().unwrap().to_string_lossy().into_owned();

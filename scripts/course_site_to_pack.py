@@ -4,8 +4,10 @@
 Built for farzanica.ir: `/library.html` lists courses, `/library/c/<course>/`
 holds `index.html` and one `<nnn>.html` per chapter, each chapter being
 `<main>` with crumbs, a machine-translation notice, a contents list, an
-`<article>` and a pager. Everything is read over public HTTP (or from a folder
-of saved pages with `--from-dir`); nothing is written to any server.
+`<article>` and a pager. The site's other plain pages (`/<name>.html`: the
+home page, about, concept, place and hub pages) come along as one page each.
+Everything is read over public HTTP (or from a folder of saved pages with
+`--from-dir`); nothing is written to any server.
 
 What it writes into `--out` (a pack directory for `karb pack apply`):
 
@@ -13,14 +15,26 @@ What it writes into `--out` (a pack directory for `karb pack apply`):
   `[TOC]`, formulas as MathML (display ones in a ```mathml fence, inline ones
   as `mathml:` code spans), code as fenced blocks, tables as markdown tables,
   and a previous/next/index line;
-* one page per course index and one for the library;
+* one page per course index, one for the library and one per plain page
+  (slug = the file name), its `<main>` as markdown without form controls or
+  hidden parts;
+* the site's name, menu and footer note, read from the home page's header and
+  footer (seeded only on a site that never set its own);
 * an `alias` row for every original address (so `/library/c/<course>/004.html`
-  keeps answering 200 there) and an `seo_meta` row with the original title,
-  description and canonical;
-* a report (`report.txt`): counts per course, pages skipped, formulas, links
-  dropped because their anchor does not exist here.
+  and `/about.html` keep answering 200 there; a course index also at its
+  folder address) and an `seo_meta` row with the original title, description,
+  canonical and JSON-LD;
+* a report (`report.txt`): counts per course, pages left out, formulas, links
+  dropped because their anchor does not exist here, links left pointing at the
+  original.
 
-Atlas pages carry their own scripts and are listed in the report, not imported.
+A link to a page that is in the pack becomes a path on the new site. A link to
+a page that is not (an atlas page, a page in another language) keeps pointing
+at the original site, so nothing answers 404 while the rest is moved.
+
+Atlas pages carry their own scripts and are counted in the report, not
+imported; so are pages under a language folder (`/en/...`): a translation
+lives beside its page (ADR 0028), not in a second copy of the site.
 Re-running gives the same pack; `karb pack apply` only adds what is missing.
 """
 import argparse
@@ -29,6 +43,7 @@ import json
 import os
 import re
 import sys
+import time
 import urllib.request
 from html.parser import HTMLParser
 from urllib.parse import urljoin, urlparse, unquote
@@ -47,7 +62,10 @@ def fetch(url):
 
 # ---------------------------------------------------------------- markdown
 
-SKIP = {"script", "style", "svg", "noscript"}
+# Left out with everything inside: what a page without its scripts cannot
+# use (controls), and what the original did not show (`hidden`).
+SKIP = {"script", "style", "svg", "noscript", "button", "select", "textarea", "label", "template", "dialog"}
+VOID = {"area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "source", "track", "wbr"}
 
 
 def slug_of(text):
@@ -67,6 +85,11 @@ def slug_of(text):
     return out or "section"
 
 
+# Characters markdown would read as syntax; text from a page is plain text.
+ESC = re.compile(r"([\\`*_\[\]<>&~])")
+LIST_MARK = re.compile(r"^\n *(- |\d+\. )$")
+
+
 class MD(HTMLParser):
     def __init__(self, on_link):
         super().__init__(convert_charrefs=True)
@@ -79,11 +102,62 @@ class MD(HTMLParser):
         self.row = None
         self.table = None
         self.pre = False
+        self.code = False
+        self.fresh = False  # an emphasis mark was just opened, no text yet
+        self.depth = {"**": 0, "*": 0}  # emphasis inside the same emphasis is written once
         self.on_link = on_link
         self.dropped = 0
 
+    def buf(self):
+        return self.cell if self.cell is not None else self.out
+
     def w(self, t):
-        (self.cell if self.cell is not None else self.out).append(t)
+        self.buf().append(t)
+        self.fresh = False
+
+    def after_marker(self):
+        """Right after a list marker: the item's first text belongs on its line."""
+        buf = self.buf()
+        return bool(buf and LIST_MARK.match(buf[-1]))
+
+    def open_mark(self, mark):
+        self.depth[mark] += 1
+        if self.depth[mark] > 1:
+            return
+        buf = self.buf()
+        if buf and buf[-1] == mark:
+            buf.pop()  # right after the same emphasis: one run, not `*a**b*`
+            self.fresh = False
+            return
+        self.w(mark)
+        self.fresh = True
+
+    def close_mark(self, mark):
+        """Markdown ends emphasis only right after text: a space before the
+        closing mark moves behind it, an empty pair is dropped, and a pair
+        around a formula is dropped too."""
+        self.depth[mark] = max(0, self.depth[mark] - 1)
+        if self.depth[mark]:
+            return
+        buf, space = self.buf(), False
+        while buf and buf[-1] != mark and buf[-1][-1:].isspace():
+            buf[-1], space = buf[-1].rstrip(), True
+            if buf[-1]:
+                break
+            buf.pop()
+        opened = max((i for i, t in enumerate(buf) if t == mark), default=None)
+        inner = "".join(buf[opened + 1:]) if opened is not None else ""
+        if buf and buf[-1] == mark:
+            buf.pop()
+        elif opened is not None and ("\u0002" in inner or "\n" in inner or not any(ch.isalnum() for ch in inner)):
+            # a formula may become a fenced block and a block cannot sit inside
+            # emphasis; marks around a symbol alone do not close next to a letter
+            del buf[opened]
+        else:
+            buf.append(mark)
+        if space:
+            buf.append(" ")
+        self.fresh = False
 
     def handle_starttag(self, tag, a):
         a = dict(a)
@@ -92,13 +166,18 @@ class MD(HTMLParser):
             if tag == self.skip_name:
                 self.skip += 1  # the same tag nested inside what is skipped
             return
-        if tag in SKIP or "figomit" in cls:
+        if tag in VOID and tag != "br":
+            return
+        if tag in SKIP or "figomit" in cls or "hidden" in a:
             self.skip, self.skip_name = 1, tag
             return
         if tag in ("h1", "h2", "h3", "h4", "h5", "h6"):
+            if self.after_marker():
+                self.buf().pop()  # a card in a list: its heading starts a block, not a bullet
             self.w("\n\n" + "#" * int(tag[1]) + " ")
-        elif tag == "p":
-            self.w("\n\n")
+        elif tag in ("p", "div"):
+            if not self.after_marker():
+                self.w("\n\n")
         elif tag in ("ul", "ol"):
             self.lists.append([tag, 0])
             self.w("\n")
@@ -110,11 +189,12 @@ class MD(HTMLParser):
             self.href.append(a.get("href", ""))
             self.w("\u0001")  # placeholder, resolved at the end tag
         elif tag in ("strong", "b"):
-            self.w("**")
+            self.open_mark("**")
         elif tag in ("em", "i"):
-            self.w("*")
+            self.open_mark("*")
         elif tag == "code" and not self.pre:
             self.w("`")
+            self.code = True
         elif tag == "pre":
             self.pre = True
             self.w("\n\n```\n")
@@ -130,11 +210,16 @@ class MD(HTMLParser):
             self.w("\n\n**")
         elif tag == "blockquote":
             self.w("\n\n> ")
-        elif tag in ("div", "section", "article", "figure", "aside"):
+        elif tag in ("section", "article", "figure", "aside", "details"):
+            if self.after_marker():
+                self.buf().pop()  # the item is a container of blocks, not a line of text
             self.w("\n\n")
+        elif tag in ("summary", "dt"):
+            self.w("\n\n")
+            self.open_mark("**")
         elif tag == "span":
-            last = (self.cell if self.cell is not None else self.out)
-            if last and not last[-1][-1:].isspace():
+            last = self.buf()
+            if last and not last[-1][-1:].isspace() and not self.fresh:
                 self.w(" ")
 
     def handle_endtag(self, tag):
@@ -148,6 +233,9 @@ class MD(HTMLParser):
             if self.lists:
                 self.lists.pop()
             self.w("\n")
+        elif tag == "li":
+            if self.after_marker():
+                self.buf().pop()  # an item with nothing in it
         elif tag == "a":
             href = self.href.pop() if self.href else ""
             # find the placeholder and the text since it
@@ -163,16 +251,23 @@ class MD(HTMLParser):
             else:
                 buf.append(f"[{text}]({target})")
         elif tag in ("strong", "b"):
-            self.w("**")
+            self.close_mark("**")
         elif tag in ("em", "i"):
-            self.w("*")
+            self.close_mark("*")
         elif tag == "code" and not self.pre:
+            self.code = False
             self.w("`")
         elif tag == "pre":
             self.pre = False
             self.w("\n```\n\n")
         elif tag == "caption":
             self.w("**")
+        elif tag == "summary":
+            self.close_mark("**")
+            self.w("\n\n")
+        elif tag == "dt":
+            self.close_mark("**")
+            self.w(": ")
         elif tag in ("td", "th"):
             if self.row is not None:
                 self.row.append(re.sub(r"\s+", " ", "".join(self.cell or [])).strip().replace("|", "\\|"))
@@ -194,7 +289,20 @@ class MD(HTMLParser):
     def handle_data(self, d):
         if self.skip:
             return
-        self.w(d if self.pre else re.sub(r"\s+", " ", d))
+        if self.pre:
+            self.w(d)
+            return
+        d = re.sub(r"\s+", " ", d)
+        if self.fresh and d.startswith(" "):
+            # markdown opens emphasis only right before text: the space goes in front of the mark
+            buf = self.buf()
+            mark, d = buf.pop(), d.lstrip()
+            if buf and not buf[-1][-1:].isspace():
+                buf.append(" ")
+            buf.append(mark)
+            if not d:
+                return
+        self.w(d if self.code else ESC.sub(r"\\\1", d))
 
 
 MATH = re.compile(r"<math\b.*?</math>", re.S | re.I)
@@ -263,14 +371,43 @@ def between(h, open_re, close):
     return h[m.end(): end if end >= 0 else len(h)]
 
 
+# The seo module's limit for an owner's JSON-LD (bytes here, to stay inside it).
+JSONLD_MAX = 20_000
+
+
+def tag_attr(tag, name):
+    m = re.search(r"\b" + name + r'\s*=\s*"([^"]*)"', tag or "")
+    return re.sub(r"\s+", " ", html.unescape(m.group(1))).strip() if m else ""
+
+
+def jsonld_of(h):
+    """The page's JSON-LD as one compact text (an object, or a list when the
+    page has several); empty when there is none, or it is broken or too long."""
+    items = []
+    for raw in re.findall(r'<script\b[^>]*type="application/ld\+json"[^>]*>(.*?)</script>', h, re.S):
+        try:
+            v = json.loads(raw)
+        except ValueError:
+            return ""
+        vs = v if isinstance(v, list) else [v]
+        if not vs or not all(isinstance(x, dict) for x in vs):
+            return ""
+        items += vs
+    if not items:
+        return ""
+    text = json.dumps(items[0] if len(items) == 1 else items, ensure_ascii=False, separators=(",", ":"))
+    return text if len(text.encode("utf-8")) <= JSONLD_MAX else ""
+
+
 def head_of(h):
-    t = re.search(r"<title>(.*?)</title>", h, re.S)
-    d = re.search(r'<meta name="description" content="([^"]*)"', h)
-    c = re.search(r'<link rel="canonical" href="([^"]*)"', h)
+    t = re.search(r"<title\b[^>]*>(.*?)</title>", h, re.S)
+    d = re.search(r'<meta\b[^>]*\bname="description"[^>]*>', h, re.S)
+    c = re.search(r'<link\b[^>]*\brel="canonical"[^>]*>', h, re.S)
     return {
-        "title": html.unescape(t.group(1)).strip() if t else "",
-        "description": html.unescape(d.group(1)).strip() if d else "",
-        "canonical": c.group(1) if c else "",
+        "title": re.sub(r"\s+", " ", html.unescape(t.group(1))).strip() if t else "",
+        "description": tag_attr(d.group(0), "content") if d else "",
+        "canonical": tag_attr(c.group(0), "href") if c else "",
+        "jsonld": jsonld_of(h),
     }
 
 
@@ -289,20 +426,30 @@ class Site:
     def __init__(self, base):
         self.base = base.rstrip("/")
         self.host = urlparse(self.base).netloc
+        # `build` fills these: the addresses the pack answers, and how many
+        # links went to an address outside them.
+        self.known = None
+        self.outside = 0
 
     def path_of(self, page_path, href):
         """A link as a site path: relative links resolve against the page,
-        links to this host become paths, others stay as they are."""
+        links to this host become paths, others stay as they are. Once `known`
+        is set, a link to an address the pack does not hold keeps pointing at
+        the original site."""
+        if href.startswith(("mailto:", "tel:")):
+            return href
         if href.startswith(("http://", "https://")):
             u = urlparse(href)
             if u.netloc != self.host:
                 return href
-            return unquote(u.path) + (f"#{u.fragment}" if u.fragment else "")
-        if href.startswith(("mailto:", "tel:")):
-            return href
-        full = urljoin(f"https://{self.host}{page_path}", href)
-        u = urlparse(full)
-        return unquote(u.path) + (f"#{u.fragment}" if u.fragment else "")
+        else:
+            u = urlparse(urljoin(f"https://{self.host}{page_path}", href))
+        path = unquote(u.path) or "/"
+        frag = f"#{u.fragment}" if u.fragment else ""
+        if self.known is not None and normal(path) not in self.known:
+            self.outside += 1
+            return f"https://{self.host}{u.path or '/'}{'?' + u.query if u.query else ''}{frag}"
+        return path + frag
 
 
 def chapter_page(site, path, h):
@@ -354,11 +501,62 @@ def chapter_page(site, path, h):
     return page, head_of(h), {"formulas": formulas, "dropped_links": dropped, "course": course}
 
 
+def plain(fragment):
+    return re.sub(r"\s+", " ", html.unescape(re.sub(r"<[^>]+>", "", fragment))).strip()
+
+
+def header_of(h):
+    """The page's own header (what stands before `<main>`) without the site
+    menu: where some sites keep a page's headline and lead."""
+    cut = re.search(r"<main\b", h)
+    lead = between(h[: cut.start()] if cut else "", r"<header\b[^>]*>", "</header>")
+    return re.sub(r"<nav\b.*?</nav>", "", lead, flags=re.S)
+
+
+def chrome_of(site, h, primary):
+    """The pack's `site` and `chrome` from the home page: the name on the
+    brand link, the menu beside it, the footer's text and its link lines.
+    `(None, None)` when the page has no such menu."""
+    cut = re.search(r"<main\b", h)
+    nav = between(h[: cut.start()] if cut else h, r"<nav\b[^>]*>", "</nav>")
+    brand, menu = "", []
+    for attrs, text in re.findall(r"<a\b([^>]*)>(.*?)</a>", nav, re.S):
+        label, href = plain(text), tag_attr(attrs, "href")
+        if re.search(r'\bclass="[^"]*\bbrand\b', attrs):
+            brand = label
+        elif label and href and len(label) <= 40 and len(menu) < 12:
+            menu.append({"label": label, "href": site.path_of("/", href)})
+    if not brand or not menu:
+        return None, None
+    end = h.find("</main>")
+    foot = between(h[end:] if end >= 0 else "", r"<footer\b[^>]*>", "</footer>")
+    note, links = [], []
+    for para in re.findall(r"<p\b[^>]*>(.*?)</p>", foot, re.S):
+        only_link = re.fullmatch(r"\s*<a\b([^>]*)>(.*?)</a>\s*", para, re.S)
+        if only_link and tag_attr(only_link.group(1), "href") and len(links) < 8:
+            links.append({"label": plain(only_link.group(2))[:40], "href": site.path_of("/", tag_attr(only_link.group(1), "href"))})
+        elif plain(para) and len(" ".join(note + [plain(para)])) <= 300:
+            note.append(plain(para))
+    chrome = {"menu": menu, "footer_links": links}
+    if note:
+        chrome["footer_note"] = " ".join(note)
+    return {"name": brand[:120], "tagline": "", "primary_color": primary, "show_tagline": False}, chrome
+
+
 def simple_page(site, path, slug, h):
     main = between(h, r"<main[^>]*>", "</main>") or h
+    if not re.search(r"<h1\b", main) and re.search(r"<h1\b", header_of(h)):
+        main = header_of(h) + main
     h1 = re.search(r"<h1[^>]*>(.*?)</h1>", main, re.S)
     title = html.unescape(re.sub(r"<[^>]+>", "", h1.group(1))).strip() if h1 else slug
-    md, formulas, dropped = convert(main, lambda href: None if href.startswith("#") else site.path_of(path, href))
+    own_ids = heading_ids(convert(main, lambda href: href)[0])
+
+    def link(href):
+        if href.startswith("#"):
+            return href if href[1:] in own_ids else None
+        return site.path_of(path, href)
+
+    md, formulas, dropped = convert(main, link)
     page = {
         "slug": slug[:60],
         "title": title[:200],
@@ -368,49 +566,107 @@ def simple_page(site, path, slug, h):
     return page, head_of(h), {"formulas": formulas, "dropped_links": dropped, "course": "-"}
 
 
+def ascii_slug(name):
+    return re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")
+
+
+def plan(path):
+    """What becomes of one address: `("chapter" | "page", slug)` when it is
+    imported, `("atlas" | "language" | "other", None)` when it is left out."""
+    m = re.match(r"^/library/c/([^/]+)/([^/]+)\.html$", path)
+    if m:
+        return ("page", f"{m.group(1)}-index") if m.group(2) == "index" else ("chapter", f"{m.group(1)}-{m.group(2)}")
+    m = re.match(r"^/library/([rk])/([^/]+)\.html$", path)
+    if m:
+        return "page", f"{m.group(1)}-{ascii_slug(m.group(2))}"
+    if path in ("/", "/index.html"):
+        return "page", "home"
+    if re.match(r"^/atlas(-|\.html$)", path):
+        return "atlas", None
+    if re.match(r"^/[a-z]{2}(/|$)", path):
+        return "language", None
+    m = re.match(r"^/([^/]+)\.html$", path)
+    if m and ascii_slug(m.group(1)):
+        return "page", ascii_slug(m.group(1))
+    return "other", None
+
+
+PRIMARY = "#1F3A5F"
+
+
+def folder_of(path):
+    """`/a/b` for `/a/b/index.html`: the address a folder's index also has."""
+    return path[: -len("/index.html")] if path.endswith("/index.html") and path != "/index.html" else None
+
+
 def build(site, pages_html):
     """`pages_html`: {path: html}. Returns the pack dict and a report text."""
     pages, seed, rep = [], [], {}
-    skipped_atlas = [p for p in pages_html if re.match(r"^/atlas-", p)]
-    n_alias = 0
-    for path in sorted(pages_html):
-        h = pages_html[path]
-        m = re.match(r"^/library/c/([^/]+)/([^/]+)\.html$", path)
-        if m and m.group(2) != "index":
-            page, head, info = chapter_page(site, path, h)
-        elif m:
-            page, head, info = simple_page(site, path, f"{m.group(1)}-index", h)
-        elif re.match(r"^/library/[rk]/[^/]+\.html$", path):
-            fam, name = re.match(r"^/library/([rk])/([^/]+)\.html$", path).groups()
-            page, head, info = simple_page(site, path, f"{fam}-{re.sub(r'[^a-z0-9]+', '-', name.lower()).strip('-')}", h)
-        elif path == "/library.html":
-            page, head, info = simple_page(site, path, "library", h)
-        elif path in ("/", "/index.html"):
-            page, head, info = simple_page(site, path, "home", h)
-        else:
-            continue
-        pages.append(page)
-        r = rep.setdefault(info["course"], {"pages": 0, "formulas": 0, "dropped_links": 0})
-        r["pages"] += 1
-        r["formulas"] += info["formulas"]
-        r["dropped_links"] += info["dropped_links"]
-        key = "meta-" + page["slug"]
-        data = {"address": path, "title": head["title"], "description": head["description"]}
-        if head["canonical"]:
-            data["canonical"] = head["canonical"]
-        seed.append({"type": "seo_meta", "key": key, "data": data})
-        if path not in ("/", "/index.html"):
-            seed.append({"type": "alias", "key": "alias-" + page["slug"],
-                         "data": {"path": normal(path), "kind": "page", "target": page["slug"]}})
-            n_alias += 1
+    plans = {path: plan(path) for path in pages_html}
+    left = {k: sum(1 for kind, _ in plans.values() if kind == k) for k in ("atlas", "language", "other")}
+    wanted = sorted(p for p, (kind, _) in plans.items() if kind in ("chapter", "page"))
+    known = set()
+    for path in wanted:
+        known.add(normal(path))
+        if folder_of(path):
+            known.add(normal(folder_of(path)))
+        if plans[path][1] == "home":
+            known.update(("/", "/index.html"))
+    site.known, site.outside = known, 0
+    slugs, taken, n_alias = set(), 0, 0
+    home_html, settings, chrome = None, None, None
+    try:
+        for path in wanted:
+            h = pages_html[path]
+            kind, slug = plans[path]
+            if slug[:60] in slugs:
+                taken += 1
+                continue
+            slugs.add(slug[:60])
+            if kind == "chapter":
+                page, head, info = chapter_page(site, path, h)
+            else:
+                page, head, info = simple_page(site, path, slug, h)
+                if not path.startswith("/library/") and slug != "home":
+                    info["course"] = "site pages"
+            pages.append(page)
+            r = rep.setdefault(info["course"], {"pages": 0, "formulas": 0, "dropped_links": 0})
+            r["pages"] += 1
+            r["formulas"] += info["formulas"]
+            r["dropped_links"] += info["dropped_links"]
+            data = {"address": path, "title": head["title"], "description": head["description"]}
+            for field in ("canonical", "jsonld"):
+                if head[field]:
+                    data[field] = head[field]
+            seed.append({"type": "seo_meta", "key": "meta-" + page["slug"], "data": data})
+            if slug == "home":
+                home_html = h
+                continue
+            old = [("alias-" + page["slug"], normal(path))]
+            if folder_of(path):
+                old.append(("alias-" + page["slug"] + "-folder", normal(folder_of(path))))
+            for key, alias_path in old:
+                seed.append({"type": "alias", "key": key,
+                             "data": {"path": alias_path, "kind": "page", "target": page["slug"]}})
+                n_alias += 1
+        if home_html:
+            settings, chrome = chrome_of(site, home_html, PRIMARY)
+        outside = site.outside
+    finally:
+        site.known, site.outside = None, 0
     pack = {
         "id": "course-site", "version": 1,
         "modules": ["seo", "aliases"],
-        "theme": {"preset": "custom", "primary": "#1F3A5F", "accent": "#C8553D", "type_pair": "vazirmatn",
+        "theme": {"preset": "custom", "primary": PRIMARY, "accent": "#C8553D", "type_pair": "vazirmatn",
                   "roundness": "soft", "density": "comfortable", "motion": "subtle", "derivation_version": 1},
         "pages": pages, "posts": [], "seed": seed,
     }
-    lines = [f"pages {len(pages)}, aliases {n_alias}, atlas pages left out {len(skipped_atlas)}"]
+    if settings:
+        pack["site"], pack["chrome"] = settings, chrome
+    lines = [f"pages {len(pages)}, aliases {n_alias}, atlas pages left out {left['atlas']}",
+             f"pages in another language left out {left['language']}",
+             f"other addresses left out {left['other']}, pages left out because their slug was taken {taken}",
+             f"links left pointing at the original {outside}"]
     for c, r in sorted(rep.items()):
         lines.append(f"{c}: {r['pages']} pages, {r['formulas']} formulas, {r['dropped_links']} links dropped")
     return pack, "\n".join(lines) + "\n"
@@ -423,9 +679,9 @@ def normal(path):
 
 
 def discover(base):
+    """Every address of the sitemap; `build` says which ones it imports."""
     status, xml = fetch(base + "/sitemap.xml")
-    paths = sorted({urlparse(u).path for u in re.findall(r"<loc>(.*?)</loc>", xml)})
-    return [p for p in paths if p.startswith(("/library", "/atlas-")) or p in ("/", "/index.html")]
+    return sorted({urlparse(u).path or "/" for u in re.findall(r"<loc>(.*?)</loc>", xml)})
 
 
 def main(argv=None):
@@ -435,13 +691,15 @@ def main(argv=None):
     ap.add_argument("--from-dir", help="read saved pages from this folder (path with / as __)")
     ap.add_argument("--limit", type=int, default=0)
     ap.add_argument("--cache", help="keep fetched pages in this folder and reuse them")
+    ap.add_argument("--delay", type=float, default=0.3, help="seconds to wait after each page fetched")
     a = ap.parse_args(argv)
     site = Site(a.base)
     pages_html = {}
     if a.from_dir:
         for f in os.listdir(a.from_dir):
             if f.endswith(".html"):
-                pages_html["/" + f[:-5].replace("__", "/") + ".html"] = open(os.path.join(a.from_dir, f), encoding="utf-8").read()
+                name = f[:-5].replace("__", "/")
+                pages_html[f"/{name}.html" if name else "/"] = open(os.path.join(a.from_dir, f), encoding="utf-8").read()
     else:
         paths = discover(a.base)
         if a.limit:
@@ -449,6 +707,9 @@ def main(argv=None):
         if a.cache:
             os.makedirs(a.cache, exist_ok=True)
         for p in paths:
+            if plan(p)[0] not in ("chapter", "page"):
+                pages_html[p] = ""  # counted in the report, never fetched
+                continue
             cached = os.path.join(a.cache, p.strip("/").replace("/", "__") + ".html") if a.cache else None
             if cached and os.path.exists(cached):
                 pages_html[p] = open(cached, encoding="utf-8").read()
@@ -458,6 +719,9 @@ def main(argv=None):
                 pages_html[p] = h
                 if cached:
                     open(cached, "w", encoding="utf-8").write(h)
+            else:
+                sys.stderr.write(f"not fetched ({s}): {p}\n")
+            time.sleep(a.delay)
     pack, report = build(site, pages_html)
     os.makedirs(a.out, exist_ok=True)
     with open(os.path.join(a.out, "pack.json"), "w", encoding="utf-8") as f:

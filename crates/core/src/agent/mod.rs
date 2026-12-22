@@ -7,4 +7,7 @@ pub mod tools;
 pub mod turn;
 
 pub use brain::{Brain, Faq, Service, brain_prompt};
-pub use turn::{AgentDeps, AgentError, TurnOutcome, conversation, run_bot_turn, run_turn};
+pub use turn::{
+    ASSISTANT_ORIGIN, AgentDeps, AgentError, RecordProposals, TurnOutcome, conversation,
+    run_bot_turn, run_turn,
+};

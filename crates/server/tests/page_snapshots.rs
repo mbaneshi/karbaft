@@ -76,6 +76,42 @@ fn live_pack_dirs() -> Vec<PathBuf> {
     dirs_under(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../../packs"))
 }
 
+/// Packs whose content was written anew after stage 5d-2 (the full dental
+/// pack, its leads-only variant and the full engineering pack): no longer
+/// their frozen copy arranged
+/// differently, so the comparisons with version 1 leave them out. They are
+/// still applied, rendered and hashed with the rest (`packs_v2.txt`).
+const REWRITTEN: &[&str] = &["dental", "dental-leads", "engineering"];
+
+fn rewritten(dir: &Path) -> bool {
+    REWRITTEN.contains(&dir.file_name().unwrap().to_string_lossy().as_ref())
+}
+
+/// The frozen and the live copy of every pack that is still its version 1
+/// content, as two lists in the same order.
+fn arranged_pack_dirs() -> (Vec<PathBuf>, Vec<PathBuf>) {
+    let keep = |dirs: Vec<PathBuf>| dirs.into_iter().filter(|d| !rewritten(d)).collect();
+    (keep(pack_dirs()), keep(live_pack_dirs()))
+}
+
+/// A page with the ids of its uploaded media taken out: a pack's pictures
+/// get a new id on every apply.
+fn without_media_ids(body: &str) -> String {
+    let mut out = String::with_capacity(body.len());
+    let mut rest = body;
+    while let Some(i) = rest.find("/media/") {
+        let (head, tail) = rest.split_at(i + "/media/".len());
+        out.push_str(head);
+        let end = tail
+            .find(|c: char| !(c.is_ascii_alphanumeric() || c == '-'))
+            .unwrap_or(tail.len());
+        out.push_str("ID");
+        rest = &tail[end..];
+    }
+    out.push_str(rest);
+    out
+}
+
 fn dirs_under(root: &Path) -> Vec<PathBuf> {
     let mut dirs: Vec<PathBuf> = std::fs::read_dir(root)
         .unwrap()
@@ -91,6 +127,7 @@ fn vars() -> PackVars {
     PackVars {
         business_name: Some("نمونهٔ کاربافت".into()),
         city: Some("شیراز".into()),
+        ..Default::default()
     }
 }
 
@@ -292,6 +329,38 @@ async fn every_pack_page_translates_to_the_same_paths() {
 #[path = "common/content.rs"]
 mod content;
 
+#[path = "common/motion.rs"]
+mod motion_check;
+
+/// Reduced motion over every page we ship (UI primitives stage 6a, #670):
+/// the frozen packs, the live packs and the proof fixtures, each applied to
+/// a fresh demo site; no animation or transition on any page moves when
+/// the visitor asks for less motion.
+#[tokio::test]
+async fn every_pack_page_s_motion_stops_under_reduced_motion() {
+    let proof = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/proof");
+    let mut dirs = pack_dirs();
+    dirs.extend(live_pack_dirs());
+    if proof.is_dir() {
+        dirs.extend(dirs_under(&proof));
+    }
+    let mut pages = 0;
+    for dir in dirs {
+        let name = dir.display().to_string();
+        for (slug, status, body) in render_pack(&dir).await {
+            if status != StatusCode::OK {
+                continue;
+            }
+            pages += 1;
+            let css = motion_check::all_styles(&body);
+            assert!(css.contains("site-edge"), "{name}/{slug}: base CSS read");
+            let breaches = motion_check::motion_breaches(&css);
+            assert!(breaches.is_empty(), "{name}/{slug}: {breaches:?}");
+        }
+    }
+    assert!(pages > 50, "{pages} pages checked");
+}
+
 /// Every page of a pack applied to a fresh demo site: `(slug, status,
 /// HTML)`, slugs sorted.
 async fn render_pack(dir: &Path) -> Vec<(String, StatusCode, String)> {
@@ -335,7 +404,7 @@ async fn every_pack_v2_page_renders_stable() {
             lines.push(format!(
                 "{name}/{slug} {} {}",
                 status.as_u16(),
-                sha256_hex(&body)
+                sha256_hex(&without_media_ids(&body))
             ));
         }
     }
@@ -365,13 +434,13 @@ fn pack_fields_of(dir: &Path) -> Vec<(String, Vec<(String, String)>)> {
 #[tokio::test]
 async fn pack_v2_keeps_every_translatable_path_of_v1() {
     karb_modules::install_catalogue();
-    let (frozen, live) = (pack_dirs(), live_pack_dirs());
+    let (frozen, live) = arranged_pack_dirs();
     let names = |d: &[PathBuf]| -> Vec<String> {
         d.iter()
             .map(|p| p.file_name().unwrap().to_string_lossy().into_owned())
             .collect()
     };
-    assert_eq!(names(&frozen), names(&live), "the same eight packs");
+    assert_eq!(names(&frozen), names(&live), "the same packs");
     let mut paths = 0;
     for (v1, v2) in frozen.iter().zip(&live) {
         let name = v1.file_name().unwrap().to_string_lossy().into_owned();
@@ -393,6 +462,7 @@ async fn pack_v2_keeps_every_translatable_path_of_v1() {
     ))
     .unwrap()
     .lines()
+    .filter(|l| !REWRITTEN.iter().any(|p| l.starts_with(&format!("{p}/"))))
     .count();
     assert_eq!(paths, listed);
 }
@@ -406,7 +476,8 @@ async fn pack_v2_keeps_every_translatable_path_of_v1() {
 async fn every_pack_v2_page_shows_the_v1_content() {
     use content::{KNOWN_DIFFERENCES, main_of, reduce};
     let mut compared = 0;
-    for (v1, v2) in pack_dirs().iter().zip(live_pack_dirs().iter()) {
+    let (frozen, live) = arranged_pack_dirs();
+    for (v1, v2) in frozen.iter().zip(live.iter()) {
         let name = v1.file_name().unwrap().to_string_lossy().into_owned();
         let live: Value =
             serde_json::from_str(&std::fs::read_to_string(v2.join("pack.json")).unwrap()).unwrap();
@@ -457,5 +528,8 @@ async fn every_pack_v2_page_shows_the_v1_content() {
             compared += 1;
         }
     }
-    assert_eq!(compared, 37, "every page but the four booking pages");
+    assert_eq!(
+        compared, 26,
+        "every page of the six packs but their three booking pages"
+    );
 }

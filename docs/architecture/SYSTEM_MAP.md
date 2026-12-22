@@ -20,7 +20,7 @@
 | `redirects` | نشانی‌های قدیمی | 0.1.0 |  | redirects |
 | `aliases` | نشانی‌های قدیمی با محتوا | 0.1.0 |  | aliases |
 
-## Commands (138)
+## Commands (144)
 
 | name | permission | autonomy | description |
 |---|---|---|---|
@@ -67,6 +67,7 @@
 | `crm.outreach.reject` | `crm_outreach_draft:write` | ask | Reject a drafted (or approved, not yet sent) message with a reason; nothing is sent. |
 | `crm.outreach.settings_set` | `crm_outreach_settings:write` | never | The founder sets the outreach rules (cold SMS, opt-out line, daily cap, quiet hours, time zone, re-contact days, link base, the follow-up pulse, and the referral ask on won deals: its message tag and the days to wait after closing); fields left out keep their stored value. Returns the stored settings. |
 | `crm.pulse.run` | `crm:system` | never | System only: drafts the due follow-ups of open sales opportunities (never sends; each draft waits for the founder's approval), drafts one referral ask per won deal once the wait after closing has passed, and flags opportunities with no recent activity as stale. Does nothing while the pulse is off in the outreach settings. |
+| `crm.referral.ask` | `crm:system` | never | System only: drafts the one referral ask of a won sales opportunity once the wait after closing has passed (never sends; the draft waits for the founder's approval), or schedules itself for when it is due. While the pulse or the referral message is off in the outreach settings it drafts nothing and looks again a day later. |
 | `crm_activity.create` | `crm_activity:write` | ask | Create a crm_activity (فعالیت); returns its id and version. |
 | `crm_activity.delete` | `crm_activity:write` | ask | Delete a crm_activity (فعالیت); optimistic lock by version, needs approval for agents. |
 | `crm_activity.update` | `crm_activity:write` | ask | Update a crm_activity (فعالیت); optimistic lock by version. |
@@ -110,7 +111,9 @@
 | `lead.create` | `lead:write` | ask | Create a lead (سرنخ); returns its id and version. |
 | `lead.delete` | `lead:write` | ask | Delete a lead (سرنخ); optimistic lock by version, needs approval for agents. |
 | `lead.erase` | `lead:erase` | never | Erase a lead (سرنخ); erases personal data on request; people only, never agents. |
+| `lead.find` | `lead:read` | auto | Find lead rows (سرنخ), newest first, by equal values of: page, status. Returns only those fields. |
 | `lead.intake` | `lead:intake` | auto | Submit a lead (سرنخ); public form submission, only the intake fields are kept. |
+| `lead.read` | `lead:read` | auto | Read one lead (سرنخ) by id. Returns only: page, status. |
 | `lead.update` | `lead:write` | ask | Update a lead (سرنخ); optimistic lock by version. |
 | `licenses.derive` | `licenses:manage` | never | Recompute the base kit (checks most licences ask for) and the licence families (licences with the same requirements) from the stored catalogue. Run it after an import. |
 | `licenses.import` | `licenses:manage` | never | Import a batch of licence types with their conditions, documents, inquiries and costs, replacing any already stored by id. |
@@ -156,9 +159,12 @@
 | `shop_category.update` | `shop_category:write` | ask | Update a shop_category (دسته); optimistic lock by version. |
 | `shop_product.create` | `shop_product:write` | ask | Create a shop_product (کالا); returns its id and version. |
 | `shop_product.delete` | `shop_product:write` | ask | Delete a shop_product (کالا); optimistic lock by version, needs approval for agents. |
+| `shop_product.find` | `shop_product:read` | auto | Find shop_product rows (کالا), newest first, by equal values of: category, code, description, in_stock, name, price_rial, published. Returns only those fields. |
+| `shop_product.read` | `shop_product:read` | auto | Read one shop_product (کالا) by id. Returns only: category, code, description, in_stock, name, price_rial, published. |
 | `shop_product.update` | `shop_product:write` | ask | Update a shop_product (کالا); optimistic lock by version. |
 | `shop_request.create` | `shop_request:write` | ask | Create a shop_request (درخواست خرید); returns its id and version. |
 | `shop_request.delete` | `shop_request:write` | ask | Delete a shop_request (درخواست خرید); optimistic lock by version, needs approval for agents. |
 | `shop_request.erase` | `shop_request:erase` | never | Erase a shop_request (درخواست خرید); erases personal data on request; people only, never agents. |
 | `shop_request.intake` | `shop_request:intake` | auto | Submit a shop_request (درخواست خرید); public form submission, only the intake fields are kept. |
 | `shop_request.update` | `shop_request:write` | ask | Update a shop_request (درخواست خرید); optimistic lock by version. |
+| `subscription.scan` | `subscription:system` | never | System only: reads the events committed since the last pass and schedules the command of each subscription that names one of them. |

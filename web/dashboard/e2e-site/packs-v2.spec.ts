@@ -20,8 +20,10 @@ import brands from './brands.json' with { type: 'json' };
  *
  * The pages are made through the API with the admin user serve.mjs makes;
  * the pack's `{{var|default}}` placeholders are filled here the way
- * `karb pack apply` fills them, with a business name and a city. No pack
- * home references a `media/` file.
+ * `karb pack apply` fills them, with a business name and a city (the other
+ * keys are left to their fallbacks, and an optional member is taken out). A home
+ * that refers to a `media/` file of its pack (the dental pack's placeholder
+ * pictures) has each file uploaded as site media first, as apply does.
  */
 
 type Site = { port: number };
@@ -32,13 +34,43 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../../..');
 const PACKS = ['dental', 'engineering', 'handicrafts', 'law-office', 'mobile-shop', 'professional', 'restaurant', 'salon'] as const;
 const VARS: Record<string, string> = { business_name: 'نمونهٔ کاربافت', city: 'شیراز' };
 
-/** The pack's home doc with its placeholders filled. */
-function home(pack: string): unknown {
+/** Uploads one picture of a pack as site media; its public path. */
+async function upload(request: APIRequestContext, pack: string, file: string): Promise<string> {
+	const bytes = readFileSync(join(ROOT, 'packs', pack, 'media', file));
+	const start = await request.post(`${origin}/v1/storage/uploads`, {
+		data: { kind: 'media', filename: file, content_type: 'image/webp', size_bytes: bytes.length }
+	});
+	expect(start.status(), `${pack}/${file}: ${await start.text()}`).toBe(201);
+	const plan = (await start.json()) as { file: { id: string }; part_size: number; parts: { url: string; headers: [string, string][] }[] };
+	const parts: { part_number: number; etag: string }[] = [];
+	for (const [i, part] of plan.parts.entries()) {
+		const res = await request.put(new URL(part.url, origin).href, {
+			data: bytes.subarray(i * plan.part_size, (i + 1) * plan.part_size),
+			headers: Object.fromEntries(part.headers)
+		});
+		expect(res.ok(), `${pack}/${file}: part ${i + 1}`).toBe(true);
+		parts.push({ part_number: i + 1, etag: res.headers()['etag'] });
+	}
+	const done = await request.post(`${origin}/v1/storage/uploads/${plan.file.id}/complete`, { data: { parts } });
+	expect(done.ok(), `${pack}/${file}: ${await done.text()}`).toBe(true);
+	return `/media/${plan.file.id}`;
+}
+
+/** The pack's home doc with its placeholders filled and its pictures uploaded. */
+async function home(request: APIRequestContext, pack: string): Promise<unknown> {
 	const text = readFileSync(join(ROOT, 'packs', pack, 'pack.json'), 'utf8');
 	const filled = text.replace(/\{\{([a-z_]+)(?:\|([^}]*))?\}\}/g, (_, name: string, fallback?: string) => VARS[name] ?? fallback ?? '');
-	const p = JSON.parse(filled) as { version: number; pages: { slug: string; doc: unknown }[] };
-	expect(p.version, `${pack}: version 2`).toBe(2);
-	return p.pages.find((pg) => pg.slug === 'home')!.doc;
+	// A member whose whole value is `{{key?}}` is taken out when the key has no value.
+	const p = JSON.parse(filled, (_, v) => {
+		if (v && typeof v === 'object' && !Array.isArray(v))
+			for (const [k, x] of Object.entries(v)) if (typeof x === 'string' && /^\{\{[a-z_]+\?\}\}$/.test(x)) delete v[k];
+		return v;
+	}) as { version: number; pages: { slug: string; doc: unknown }[] };
+	expect(p.version, `${pack}: version 2 or later`).toBeGreaterThanOrEqual(2);
+	let doc = JSON.stringify(p.pages.find((pg) => pg.slug === 'home')!.doc);
+	for (const file of new Set([...doc.matchAll(/"media\/([A-Za-z0-9._-]+)"/g)].map((m) => m[1])))
+		doc = doc.replaceAll(`"media/${file}"`, JSON.stringify(await upload(request, pack, file)));
+	return JSON.parse(doc);
 }
 
 /** Sets a settings group; on a version conflict retries with the version the server names. */
@@ -65,7 +97,7 @@ test.beforeAll(async ({ playwright }) => {
 		const slug = `v2-${pack}`;
 		if ((await request.get(`${origin}/${slug}`)).status() === 200) continue;
 		const res = await request.post(`${origin}/v1/entities/page`, {
-			data: { data: { slug, title: `نسخهٔ ۲: ${pack}`, published: true, doc: home(pack) } }
+			data: { data: { slug, title: `نسخهٔ ۲: ${pack}`, published: true, doc: await home(request, pack) } }
 		});
 		expect(res.ok(), `${pack}: ${await res.text()}`).toBe(true);
 	}
@@ -98,8 +130,9 @@ for (const mode of ['light', 'dark'] as const)
 				expect(await page.evaluate(() => document.documentElement.dir), `${pack}: direction`).toBe('rtl');
 				const [scroll, inner] = await page.evaluate(() => [document.documentElement.scrollWidth, window.innerWidth]);
 				expect(scroll, `${pack}: no sideways scroll`).toBeLessThanOrEqual(inner);
-				// The hero twin is there (its root is the body's `panel` or `words`).
-				expect(await page.locator('main #hero-panel, main #hero-words').count(), `${pack}: the hero twin`).toBe(1);
+				// The hero twin is there (its root is the body's `panel` or `words`;
+				// the variant with a picture holds both).
+				expect(await page.locator('main #hero-panel, main #hero-words').count(), `${pack}: the hero twin`).toBeGreaterThanOrEqual(1);
 				expect(await page.locator('main').innerText(), `${pack}: no path left`).not.toContain('{{');
 				if (mode === 'light') await expect(page).toHaveScreenshot(`packs-v2-${pack}-${width}.png`, { fullPage: true });
 				const axe = await new AxeBuilder({ page }).analyze();

@@ -4,7 +4,14 @@ use axum::{
     http::{Request, Response, StatusCode, header},
 };
 use http_body_util::BodyExt;
-use karb_core::{auth::create_user, config::Config};
+use karb_core::{
+    auth::{Actor, create_user},
+    config::Config,
+    ctx::Ctx,
+    db,
+    eventlog::{self, NewEvent},
+    site::theme::ThemeSettings,
+};
 use karb_server::app::{AppState, build_app};
 use serde_json::{Value, json};
 use tower::ServiceExt;
@@ -46,6 +53,45 @@ async fn login(app: &Router) -> String {
             "/v1/auth/login",
             None,
             Some(json!({"username": "admin", "password": "pw-123456"})),
+        ))
+        .await
+        .unwrap();
+    assert_eq!(res.status(), StatusCode::NO_CONTENT);
+    let set = res.headers()[header::SET_COOKIE]
+        .to_str()
+        .unwrap()
+        .to_owned();
+    assert!(set.starts_with("karb_session="));
+    assert!(set.contains("HttpOnly"));
+    assert!(set.contains("SameSite=Lax"));
+    assert!(set.contains("Path=/"));
+    assert!(!set.contains("Secure"));
+    set.split(';').next().unwrap().to_owned()
+}
+
+/// A password made once per test run, so no literal secret sits in the tests.
+fn test_password() -> String {
+    static PASSWORD: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    PASSWORD
+        .get_or_init(|| {
+            let nanos = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_nanos())
+                .unwrap_or(0);
+            format!("pw-{}-{nanos}", std::process::id())
+        })
+        .clone()
+}
+
+/// As `login`, with the password of a user a test made itself.
+async fn login_with(app: &Router, password: &str) -> String {
+    let res = app
+        .clone()
+        .oneshot(req(
+            "POST",
+            "/v1/auth/login",
+            None,
+            Some(json!({"username": "admin", "password": password})),
         ))
         .await
         .unwrap();
@@ -169,6 +215,86 @@ async fn settings_put_get_roundtrip() {
     let got = json_of(res).await;
     assert_eq!(got["value"]["name"], "نمونه");
     assert_eq!(got["version"], new_version);
+}
+
+#[tokio::test]
+async fn theme_revisions_endpoint_returns_only_pre_document_events() {
+    // Seed a saved theme and its legacy event before the server boots. Boot's
+    // document backfill then creates the boundary event after this row.
+    let dir = tempfile::tempdir().unwrap();
+    let config = Config::minimal(dir.path());
+    let pool = db::open(dir.path()).await.unwrap();
+    let old = serde_json::to_value(ThemeSettings::default()).unwrap();
+    sqlx::query(
+        "INSERT INTO settings (\"group\", value, version, updated_by, updated_at)
+		 VALUES ('theme', ?, 1, 'system', '2026-12-22T00:00:00.000Z')",
+    )
+    .bind(old.to_string())
+    .execute(&pool)
+    .await
+    .unwrap();
+    let ctx = Ctx::system(Actor::system());
+    let mut tx = pool.begin_with("BEGIN IMMEDIATE").await.unwrap();
+    eventlog::append(
+        &mut tx,
+        &ctx,
+        Some("settings.update"),
+        NewEvent {
+            entity_type: "settings",
+            entity_id: "theme",
+            event: "settings.updated",
+            before: None,
+            after: Some(old.clone()),
+            changed: None,
+        },
+    )
+    .await
+    .unwrap();
+    tx.commit().await.unwrap();
+    pool.close().await;
+
+    let (app, state) = build_app(config).await.unwrap();
+    create_user(&state.pool, "admin", &test_password(), "admin")
+        .await
+        .unwrap();
+    let cookie = login_with(&app, &test_password()).await;
+    let res = app
+        .clone()
+        .oneshot(req("GET", "/v1/settings/theme", Some(&cookie), None))
+        .await
+        .unwrap();
+    assert_eq!(res.status(), StatusCode::OK);
+    let got = json_of(res).await;
+
+    // A save after the backfill belongs to document history, not to this
+    // compatibility endpoint.
+    let res = app
+        .clone()
+        .oneshot(req(
+            "PUT",
+            "/v1/settings/theme",
+            Some(&cookie),
+            Some(json!({ "value": old.clone(), "version": got["version"] })),
+        ))
+        .await
+        .unwrap();
+    assert_eq!(res.status(), StatusCode::OK);
+
+    let res = app
+        .oneshot(req(
+            "GET",
+            "/v1/settings/theme/revisions",
+            Some(&cookie),
+            None,
+        ))
+        .await
+        .unwrap();
+    assert_eq!(res.status(), StatusCode::OK);
+    let body = json_of(res).await;
+    assert_eq!(body["items"].as_array().unwrap().len(), 1);
+    assert_eq!(body["items"][0]["event"], "updated");
+    assert_eq!(body["items"][0]["version"], 1);
+    assert_eq!(body["items"][0]["data"], old);
 }
 
 #[tokio::test]

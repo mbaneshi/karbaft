@@ -4,10 +4,43 @@
 	import { ErrorPanel, Link, PageHeader } from '$lib/components';
 	import { faDigits } from '$lib/components/digits';
 	import { entryById, fixtureAttrs, fixtureView } from '$lib/components/catalog';
+	import { views, type ViewDefinition } from '$lib/api/views';
+	import { KIT } from '$lib/messages/kit';
+	import { localTree } from '$lib/screens';
+	import { galleryReads } from '$lib/view/galleryReads';
+	import ViewTree from '$lib/view/ViewTree.svelte';
 	import Gate from '../Gate.svelte';
 
 	/** One catalog entry, rendered only from its description: facts, then every fixture. */
 	const entry = $derived(entryById(page.params.id ?? ''));
+	/**
+	 * `?view=tree` draws each fixture from its view Definition through
+	 * `ViewTree`; `?view=compare` draws both side by side (UI primitives stage
+	 * 6b-1). Reached only from the closed facts, so the page draws as before.
+	 * In a browser whose own switch for screen documents is on (stage 6b-2),
+	 * the tree is the default drawing; `?view=` still wins.
+	 */
+	const mode = $derived(page.url.searchParams.get('view') ?? (localTree() ? 'tree' : null));
+	let defs = $state<ViewDefinition[] | null>(null);
+	const def = $derived(defs?.find((d) => d.type === entry?.definition));
+	const fromTree = $derived(!!entry?.definition && (mode === 'tree' || mode === 'compare'));
+
+	$effect(() => {
+		if (entry?.definition && !defs) views().then((r) => (defs = r.views), () => (defs = []));
+	});
+
+	/** A Definition's fields for the facts: name, type, required, fact. */
+	function fieldsOf(d: ViewDefinition) {
+		const req = d.schema.required ?? [];
+		return Object.entries(d.schema.properties ?? {}).map(([name, f]) => ({
+			name,
+			type: Array.isArray(f.type) ? f.type.join(' | ') : (f.type ?? ('anyOf' in f ? 'one of' : 'any')),
+			required: req.includes(name),
+			fact: (f as Record<string, unknown>)['x-fact'] === true
+		}));
+	}
+
+	const nodeOf = (id: string) => def?.fixtures.find((x) => x.id === id)?.node;
 </script>
 
 <Gate>
@@ -43,12 +76,26 @@
 						</ul>
 					</dd>
 				{/if}
-				<dt>props</dt>
-				<dd>
-					<ul>
-						{#each entry.props as p (p.name)}<li><code>{p.name}{p.required ? '' : '?'}: {p.type}</code> — {p.doc}</li>{/each}
-					</ul>
-				</dd>
+				{#if entry.definition}
+					<dt>definition</dt>
+					<dd>
+						<code>{entry.definition}</code>
+						<a href="?view=tree" dir="rtl">{KIT.treeView}</a>
+						<a href="?view=compare" dir="rtl">{KIT.compareView}</a>
+						{#if def}
+							<ul>
+								{#each fieldsOf(def) as p (p.name)}<li><code>{p.name}{p.required ? '' : '?'}: {p.type}{p.fact ? ' (x-fact)' : ''}</code></li>{/each}
+							</ul>
+						{/if}
+					</dd>
+				{:else}
+					<dt>props</dt>
+					<dd>
+						<ul>
+							{#each entry.props ?? [] as p (p.name)}<li><code>{p.name}{p.required ? '' : '?'}: {p.type}</code> — {p.doc}</li>{/each}
+						</ul>
+					</dd>
+				{/if}
 				<dt>variants</dt>
 				<dd>{entry.variants.join(', ')}</dd>
 				{#if entry.slots.length}<dt>slots</dt><dd>{entry.slots.join(', ')}</dd>{/if}
@@ -64,13 +111,31 @@
 			</dl>
 		</details>
 
-		{#each entry.fixtures as f (f.id)}
-			{@const V = fixtureView(entry, f)}
-			<section class="fixture" aria-labelledby="fx-{f.id}" {...fixtureAttrs(f)}>
-				<h2 id="fx-{f.id}">{f.label}</h2>
-				<V {...f.props} />
-			</section>
-		{/each}
+		{#if !fromTree}
+			{#each entry.fixtures as f (f.id)}
+				{@const V = fixtureView(entry, f)}
+				<section class="fixture" aria-labelledby="fx-{f.id}" {...fixtureAttrs(f)}>
+					<h2 id="fx-{f.id}">{f.label}</h2>
+					<V {...f.props} />
+				</section>
+			{/each}
+		{:else if def}
+			{#each entry.fixtures as f (f.id)}
+				{@const V = fixtureView(entry, f)}
+				{@const node = nodeOf(f.id)}
+				<section class="fixture" aria-labelledby="fx-{f.id}" data-view={mode} {...fixtureAttrs(f)}>
+					<h2 id="fx-{f.id}">{f.label}</h2>
+					{#if mode === 'compare'}
+						<div class="compare">
+							<div><V {...f.props} /></div>
+							<div>{#if node}<ViewTree root={{ id: '', type: 'view', children: [node] }} reads={galleryReads} />{/if}</div>
+						</div>
+					{:else if node}
+						<ViewTree root={{ id: '', type: 'view', children: [node] }} reads={galleryReads} />
+					{/if}
+				</section>
+			{/each}
+		{/if}
 	{/if}
 </Gate>
 
@@ -125,5 +190,10 @@
 	h2 {
 		margin: 0;
 		font-size: var(--font-size-lg);
+	}
+	.compare {
+		display: grid;
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+		gap: var(--space-gap-stack);
 	}
 </style>

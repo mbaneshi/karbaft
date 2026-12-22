@@ -1,8 +1,10 @@
 //! Entities: one Rust type declaration becomes a table, validated storage and
 //! generated create/update/delete Commands.
 
+mod agent_read;
 pub mod commands;
 
+pub use agent_read::MAX_FIND;
 pub use commands::crud_commands;
 
 use crate::command::{CommandError, FieldErrors};
@@ -32,6 +34,11 @@ pub trait Entity: Serialize + DeserializeOwned + JsonSchema + Send + Sync + 'sta
     /// Fields an anonymous visitor may set through `<type>.intake`; a
     /// non-empty list makes this an intake entity (e.g. a lead from a form).
     const INTAKE_FIELDS: &'static [&'static str] = &[];
+    /// The assistant may propose creating and updating rows of this type:
+    /// each change waits in the inbox with a preview until a person decides.
+    /// Off by default; the reviewed list of types that opt in lives in
+    /// `crates/server/tests/h0_safety.rs` (`AGENT_PROPOSED_TYPES`).
+    const AGENT_PROPOSES: bool = false;
     /// How long rows are kept (personal data); `None` = no retention rule.
     const RETENTION_DAYS: Option<u32> = None;
     /// Narrows the retention rule: an SQL condition the sweep ANDs onto
@@ -52,6 +59,11 @@ pub trait Entity: Serialize + DeserializeOwned + JsonSchema + Send + Sync + 'sta
     /// migration of stored rows; the migration hook arrives with the first
     /// record that needs one.
     const VERSION: u32 = 1;
+    /// Every saved change keeps a document version (stage 7, #725): kind
+    /// `TYPE`, id the row's id, version the row's version, body the stored
+    /// `data`. Written in the save's own transaction; a delete erases the
+    /// history with the row.
+    const VERSIONED: bool = false;
 
     /// Runs inside the create transaction, after the event-log append; an
     /// `Err` rolls the whole create back (row, event and the hook's writes).
@@ -141,13 +153,21 @@ pub struct EntityDef {
     pub schema: Value,
     /// See [`Entity::VERSION`].
     pub version: u32,
+    /// See [`Entity::VERSIONED`].
+    pub versioned: bool,
     /// Non-empty for an intake entity (see [`Entity::INTAKE_FIELDS`]).
     pub intake_fields: Vec<String>,
+    /// See [`Entity::AGENT_PROPOSES`].
+    pub agent_proposes: bool,
     pub retention_days: Option<u32>,
     /// See [`Entity::RETENTION_WHERE`].
     pub retention_where: Option<String>,
     /// See [`Entity::AUDIT_VALUES`].
     pub audit_values: Vec<String>,
+    /// Top-level properties marked `x-agent: true`, sorted: what an agent
+    /// may read through the generated `<type>.read` and `<type>.find`. Set
+    /// from the schema only: see [`EntityDef::agent_fields`].
+    agent_fields: Vec<String>,
     /// Top-level properties with `x-type: phone`, normalized on every write.
     phone_fields: Vec<String>,
     /// Top-level properties with `x-ref: <type>`: each holds the id of a row
@@ -214,6 +234,7 @@ impl EntityDef {
         let schema = serde_json::to_value(schemars::schema_for!(E)).expect("schema serializes");
         let validator = jsonschema::validator_for(&schema).expect("generated schema is valid");
         let phone_fields = fields_of_type(&schema, crate::types::PHONE);
+        let agent_fields = agent_fields(&schema);
         let refs = fields_with(&schema, "x-ref")
             .into_iter()
             .map(|(field, target)| RefField {
@@ -231,10 +252,13 @@ impl EntityDef {
             title_field: E::TITLE_FIELD.to_owned(),
             schema,
             version: E::VERSION,
+            versioned: E::VERSIONED,
             intake_fields: E::INTAKE_FIELDS.iter().map(|f| (*f).to_owned()).collect(),
+            agent_proposes: E::AGENT_PROPOSES,
             retention_days: E::RETENTION_DAYS,
             retention_where: E::RETENTION_WHERE.map(str::to_owned),
             audit_values: E::AUDIT_VALUES.iter().map(|f| (*f).to_owned()).collect(),
+            agent_fields,
             phone_fields,
             refs,
             referenced_by: Vec::new(),
@@ -265,6 +289,12 @@ impl EntityDef {
                 ),
             }
         }
+    }
+
+    /// The fields an agent may read: the top-level properties the schema
+    /// marks `x-agent: true`, in name order.
+    pub fn agent_fields(&self) -> &[String] {
+        &self.agent_fields
     }
 
     pub fn is_intake(&self) -> bool {
@@ -717,10 +747,12 @@ impl EntityStore {
         id: &str,
         data: Value,
         expected_version: i64,
+        ops: Option<&Value>,
     ) -> Result<i64, CommandError> {
         let mut tx = self.begin().await?;
         let command = format!("{}.update", def.type_);
-        let version = update_in(&mut tx, ctx, def, id, data, expected_version, &command).await?;
+        let version =
+            update_in(&mut tx, ctx, def, id, data, expected_version, ops, &command).await?;
         tx.commit().await.map_err(anyhow::Error::from)?;
         self.changed(def, id, "updated");
         Ok(version)
@@ -752,6 +784,9 @@ impl EntityStore {
             return Ok(false);
         }
         forget_record_lang(&mut tx, id).await?;
+        if def.versioned {
+            crate::document::erase_in(&mut tx, &def.type_, id).await?;
+        }
         let event = format!("{}.{verb}", def.type_);
         eventlog::append(
             &mut tx,
@@ -786,6 +821,51 @@ impl EntityStore {
         tx.commit().await.map_err(anyhow::Error::from)?;
         self.changed(def, id, "deleted");
         Ok(())
+    }
+
+    /// What `create` would store, without writing: the same validation and
+    /// reference check, none of the module's hooks. A value only a unique
+    /// index refuses is found by the write itself.
+    pub(crate) async fn dry_create(
+        &self,
+        ctx: &Ctx,
+        def: &EntityDef,
+        data: Value,
+    ) -> Result<Value, CommandError> {
+        let mut conn = self.pool.acquire().await.map_err(anyhow::Error::from)?;
+        Ok(checked_new(&mut conn, ctx, def, data).await?.0)
+    }
+
+    /// What `update` would replace and store, without writing.
+    pub(crate) async fn dry_update(
+        &self,
+        ctx: &Ctx,
+        def: &EntityDef,
+        id: &str,
+        data: Value,
+        expected_version: i64,
+    ) -> Result<(Value, Value), CommandError> {
+        let mut conn = self.pool.acquire().await.map_err(anyhow::Error::from)?;
+        let (before, after) = checked_update(&mut conn, ctx, def, id, data).await?;
+        check_version(&mut conn, def, id, expected_version).await?;
+        Ok((before.ok_or(CommandError::EntityNotFound)?, after))
+    }
+
+    /// What `delete` would remove, without writing.
+    pub(crate) async fn dry_delete(
+        &self,
+        def: &EntityDef,
+        id: &str,
+        expected_version: i64,
+    ) -> Result<Value, CommandError> {
+        let mut conn = self.pool.acquire().await.map_err(anyhow::Error::from)?;
+        // The order of the write: references first, then the version.
+        let before = fetch_data(&mut conn, def, id).await?;
+        if before.is_some() {
+            check_unreferenced(&mut conn, def, id).await?;
+        }
+        check_version(&mut conn, def, id, expected_version).await?;
+        before.ok_or(CommandError::EntityNotFound)
     }
 
     /// IMMEDIATE: takes the write lock up front (see SettingsStore::put:
@@ -824,6 +904,56 @@ async fn forget_record_lang(tx: &mut SqliteConnection, id: &str) -> anyhow::Resu
     Ok(())
 }
 
+/// What a create would store: the data validated in the record's language
+/// with its references checked, then that language and the site's base
+/// language. The write and its dry run both call this.
+async fn checked_new(
+    tx: &mut SqliteConnection,
+    ctx: &Ctx,
+    def: &EntityDef,
+    data: Value,
+) -> Result<(Value, Lang, Lang), CommandError> {
+    let base = crate::settings::base_lang_in(tx).await?;
+    let lang = ctx.lang.unwrap_or(base);
+    let foreign = crate::settings::foreign_phones_in(tx).await?;
+    let data = def.validate(data, lang, foreign)?;
+    check_refs(tx, def, &data, None).await?;
+    Ok((data, lang, base))
+}
+
+/// What an update would store, with the stored data it replaces (`None`:
+/// no such row). The write and its dry run both call this.
+async fn checked_update(
+    tx: &mut SqliteConnection,
+    ctx: &Ctx,
+    def: &EntityDef,
+    id: &str,
+    data: Value,
+) -> Result<(Option<Value>, Value), CommandError> {
+    let lang = record_lang(tx, id)
+        .await?
+        .or(ctx.lang)
+        .unwrap_or(crate::settings::base_lang_in(tx).await?);
+    let foreign = crate::settings::foreign_phones_in(tx).await?;
+    let data = def.validate(data, lang, foreign)?;
+    let before = fetch_data(tx, def, id).await?;
+    check_refs(tx, def, &data, before.as_ref()).await?;
+    Ok((before, data))
+}
+
+/// Refuses a version that is not the stored one, as the guarded write does.
+async fn check_version(
+    tx: &mut SqliteConnection,
+    def: &EntityDef,
+    id: &str,
+    expected_version: i64,
+) -> Result<(), CommandError> {
+    match conflict_or_missing(tx, def, id).await {
+        CommandError::EntityConflict { current } if current == expected_version => Ok(()),
+        e => Err(e),
+    }
+}
+
 /// The create on the caller's transaction (which holds the write lock):
 /// validation, reference check, row, event (as `command`), `on_created`.
 pub(crate) async fn create_in(
@@ -833,14 +963,10 @@ pub(crate) async fn create_in(
     data: Value,
     command: &str,
 ) -> Result<(String, i64), CommandError> {
-    let base = crate::settings::base_lang_in(tx).await?;
-    let lang = ctx.lang.unwrap_or(base);
-    let foreign = crate::settings::foreign_phones_in(tx).await?;
-    let data = def.validate(data, lang, foreign)?;
+    let (data, lang, base) = checked_new(tx, ctx, def, data).await?;
     let text = serde_json::to_string(&data).map_err(|e| anyhow!(e))?;
     let id = ctx.ids.new_id();
     let now = crate::clock::to_db(ctx.clock.now());
-    check_refs(tx, def, &data, None).await?;
     sqlx::query(AssertSqlSafe(format!(
         "INSERT INTO {} (id, data, version, search_key, created_at, updated_at, created_by, updated_by)
          VALUES (?, ?, 1, ?, ?, ?, ?, ?)",
@@ -875,11 +1001,14 @@ pub(crate) async fn create_in(
         command,
     )
     .await?;
+    record_version(tx, ctx, def, &id, 1, &data, None).await?;
     (def.on_created)(tx, ctx, &id, &data).await?;
     Ok((id, 1))
 }
 
-/// The update on the caller's transaction; `on_updated` runs last.
+/// The update on the caller's transaction; `on_updated` runs last. `ops`
+/// are the change's operations, kept with a versioned entity's version.
+#[allow(clippy::too_many_arguments)]
 pub(crate) async fn update_in(
     tx: &mut SqliteConnection,
     ctx: &Ctx,
@@ -887,19 +1016,13 @@ pub(crate) async fn update_in(
     id: &str,
     data: Value,
     expected_version: i64,
+    ops: Option<&Value>,
     command: &str,
 ) -> Result<i64, CommandError> {
-    let lang = record_lang(tx, id)
-        .await?
-        .or(ctx.lang)
-        .unwrap_or(crate::settings::base_lang_in(tx).await?);
-    let foreign = crate::settings::foreign_phones_in(tx).await?;
-    let data = def.validate(data, lang, foreign)?;
+    let (before, data) = checked_update(tx, ctx, def, id, data).await?;
     let text = serde_json::to_string(&data).map_err(|e| anyhow!(e))?;
     let now = crate::clock::to_db(ctx.clock.now());
     let new_version = expected_version + 1;
-    let before = fetch_data(tx, def, id).await?;
-    check_refs(tx, def, &data, before.as_ref()).await?;
     let affected = sqlx::query(AssertSqlSafe(format!(
         "UPDATE {} SET data = ?, version = ?, search_key = ?, updated_at = ?, updated_by = ?
          WHERE id = ? AND version = ?",
@@ -930,6 +1053,7 @@ pub(crate) async fn update_in(
         command,
     )
     .await?;
+    record_version(tx, ctx, def, id, new_version, &data, ops).await?;
     (def.on_updated)(tx, ctx, id, &data).await?;
     Ok(new_version)
 }
@@ -962,9 +1086,36 @@ pub(crate) async fn delete_in(
         return Err(conflict_or_missing(tx, def, id).await);
     }
     forget_record_lang(tx, id).await?;
+    if def.versioned {
+        crate::document::erase_in(tx, &def.type_, id).await?;
+    }
     append(tx, ctx, def, "deleted", id, before, None, command).await?;
     (def.on_deleted)(tx, ctx, id).await?;
     Ok(())
+}
+
+/// The document version of a save, for a [`Entity::VERSIONED`] entity:
+/// the stored `data` at the row's new version, in the save's transaction.
+async fn record_version(
+    tx: &mut SqliteConnection,
+    ctx: &Ctx,
+    def: &EntityDef,
+    id: &str,
+    version: i64,
+    data: &Value,
+    ops: Option<&Value>,
+) -> anyhow::Result<()> {
+    if !def.versioned {
+        return Ok(());
+    }
+    let w = crate::document::DocWrite {
+        kind: &def.type_,
+        id,
+        version,
+        body: data,
+        ops,
+    };
+    crate::document::record_in(tx, ctx, w).await
 }
 
 /// A unique violation on an index named `<table>_<field>_uq` (the convention
@@ -1057,6 +1208,24 @@ async fn append(
     )
     .await?;
     Ok(())
+}
+
+/// Top-level properties marked `x-agent: true`, in name order. A name that
+/// is not a plain identifier is left out: the generated search builds a
+/// JSON path from it.
+fn agent_fields(schema: &Value) -> Vec<String> {
+    let Some(props) = schema.get("properties").and_then(Value::as_object) else {
+        return vec![];
+    };
+    let mut out: Vec<String> = props
+        .iter()
+        .filter(|(k, p)| {
+            p.get("x-agent").and_then(Value::as_bool) == Some(true) && is_identifier(k)
+        })
+        .map(|(k, _)| k.clone())
+        .collect();
+    out.sort();
+    out
 }
 
 /// Names of the schema's top-level properties whose `x-type` is `ty`,

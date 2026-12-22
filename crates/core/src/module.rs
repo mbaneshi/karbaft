@@ -16,6 +16,7 @@ use crate::module_db::Db;
 use crate::public_page::{PublicPage, Sitemap};
 use crate::settings::{Registry, SettingsGroup};
 use crate::site::{page::RESERVED, slug_ok};
+use crate::subscription::SubscriptionDecl;
 use anyhow::{Context, bail, ensure};
 use async_trait::async_trait;
 use schemars::JsonSchema;
@@ -46,7 +47,11 @@ const RESERVED_TABLES: &[&str] = &[
     "event_log",
     "site_modules",
     "changeset",
+    "document",
+    "document_version",
+    "document_pin",
     "agent_message",
+    "subscription_bookmark",
     "_sqlx_migrations",
 ];
 
@@ -132,6 +137,7 @@ pub struct ModuleBuilder {
     sitemaps: Vec<Sitemap>,
     mounts: Vec<AppMount>,
     jobs: Vec<JobDecl>,
+    subscriptions: Vec<SubscriptionDecl>,
     blocks: Vec<crate::site::ModuleBlock>,
     sources: Vec<crate::site::source::SourceDecl>,
 }
@@ -211,6 +217,12 @@ impl ModuleBuilder {
     /// A job: a command run on a schedule, as the system actor.
     pub fn job(&mut self, job: JobDecl) {
         self.jobs.push(job);
+    }
+
+    /// A subscription: a command run when an event is committed, now or
+    /// after a delay, as a job holding the declared permissions.
+    pub fn on(&mut self, subscription: SubscriptionDecl) {
+        self.subscriptions.push(subscription);
     }
 
     /// `(name, source)`; every name starts `<module id>/`.
@@ -338,6 +350,7 @@ struct ModuleInfo {
     sitemaps: Vec<Sitemap>,
     mounts: Vec<AppMount>,
     jobs: Vec<JobDecl>,
+    subscriptions: Vec<SubscriptionDecl>,
     inbox: Vec<Arc<dyn InboxSource>>,
 }
 
@@ -392,6 +405,12 @@ impl ErasedCommand for Guarded {
             return Err(CommandError::ModuleDisabled);
         }
         self.inner.run(ctx, input).await
+    }
+    async fn dry_run(&self, ctx: &Ctx, input: Value) -> Result<Option<Value>, CommandError> {
+        if !self.available() {
+            return Err(CommandError::ModuleDisabled);
+        }
+        self.inner.dry_run(ctx, input).await
     }
 }
 
@@ -516,6 +535,7 @@ impl ModuleRegistry {
                 sitemaps: Vec::new(),
                 mounts: Vec::new(),
                 jobs: Vec::new(),
+                subscriptions: Vec::new(),
                 blocks: Vec::new(),
                 sources: Vec::new(),
             };
@@ -748,6 +768,7 @@ impl ModuleRegistry {
                 sitemaps: builder.sitemaps,
                 mounts: builder.mounts,
                 jobs: builder.jobs,
+                subscriptions: builder.subscriptions,
                 inbox,
             });
         }
@@ -812,6 +833,30 @@ impl ModuleRegistry {
             .cloned()
     }
 
+    /// Every record type with a field an agent may read (`x-agent`), and so
+    /// with the generated `<type>.read` and `<type>.find`.
+    pub fn agent_readable(&self) -> Vec<Arc<EntityDef>> {
+        self.inner
+            .modules
+            .iter()
+            .flat_map(|m| m.entities.iter())
+            .filter(|d| !d.agent_fields().is_empty())
+            .cloned()
+            .collect()
+    }
+
+    /// Every record type the assistant may propose changes to
+    /// (`Entity::AGENT_PROPOSES`).
+    pub fn agent_proposed(&self) -> Vec<Arc<EntityDef>> {
+        self.inner
+            .modules
+            .iter()
+            .flat_map(|m| m.entities.iter())
+            .filter(|d| d.agent_proposes)
+            .cloned()
+            .collect()
+    }
+
     /// Every entity with a retention rule, enabled or not: a disabled
     /// module's personal data still ages out (H0-4).
     pub fn retained_entities(&self) -> Vec<Arc<EntityDef>> {
@@ -859,6 +904,14 @@ impl ModuleRegistry {
     pub fn jobs(&self) -> Vec<(String, JobDecl)> {
         let m = self.inner.modules.iter();
         m.flat_map(|m| m.jobs.iter().map(|j| (m.manifest.id.clone(), *j)))
+            .collect()
+    }
+
+    /// Every module's subscriptions as `(module, subscription)`, like
+    /// [`Self::jobs`].
+    pub fn subscriptions(&self) -> Vec<(String, SubscriptionDecl)> {
+        let m = self.inner.modules.iter();
+        m.flat_map(|m| m.subscriptions.iter().map(|s| (m.manifest.id.clone(), *s)))
             .collect()
     }
 

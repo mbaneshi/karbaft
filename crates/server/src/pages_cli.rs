@@ -256,3 +256,79 @@ pub async fn untwin(state: &AppState, dry_run: bool) -> anyhow::Result<Vec<Untwi
     }
     Ok(out)
 }
+
+/// What unmotion did, or would do, to one page.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Unmotioned {
+    pub slug: String,
+    /// The blocks whose motion steps were cleared, in page order.
+    pub cleared: Vec<String>,
+}
+
+impl std::fmt::Display for Unmotioned {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "page {}: unmotion {}", self.slug, self.cleared.len())
+    }
+}
+
+/// `karb pages unmotion`, the back-out tool of motion steps (UI primitives
+/// stage 6a, #670, ADR 0046): every block at any depth whose style holds
+/// `enter` or `hover` loses both through one `page.change` of `style` ops
+/// per page (one revision); every other style key stays. Run it before
+/// going back to an older binary, which reads a style holding a motion key
+/// as no style at all. `dry_run`: report only.
+pub async fn unmotion(state: &AppState, dry_run: bool) -> anyhow::Result<Vec<Unmotioned>> {
+    let rows: Vec<(String, String, i64)> = sqlx::query_as(
+        "SELECT id, data, version FROM site_page ORDER BY json_extract(data, '$.slug'), id",
+    )
+    .fetch_all(&state.pool)
+    .await?;
+    let mut actor = Actor::system();
+    actor.perms = vec!["page:write".to_owned()];
+    let ctx = Ctx {
+        lang: None,
+        actor,
+        clock: state.clock.clone(),
+        ids: state.ids.clone(),
+        cause: None,
+    };
+    let mut out = vec![];
+    for (id, data, version) in rows {
+        let Some(page) = serde_json::from_str::<Value>(&data)
+            .ok()
+            .as_ref()
+            .and_then(Page::lenient)
+        else {
+            continue;
+        };
+        let cleared: Vec<String> = page
+            .doc
+            .blocks()
+            .filter(|b| {
+                b.style
+                    .is_some_and(|s| s.enter.is_some() || s.hover.is_some())
+            })
+            .map(|b| b.id.clone())
+            .collect();
+        if cleared.is_empty() {
+            continue;
+        }
+        if !dry_run {
+            let ops: Vec<Value> = cleared
+                .iter()
+                .map(|c| json!({"op": "style", "id": c, "style": {"enter": null, "hover": null}}))
+                .collect();
+            let input = json!({"page_id": id, "version": version, "ops": ops});
+            state
+                .commands
+                .run(&ctx, "page.change", input)
+                .await
+                .map_err(|e| anyhow::anyhow!("page {}: {e:?}", page.slug))?;
+        }
+        out.push(Unmotioned {
+            slug: page.slug,
+            cleared,
+        });
+    }
+    Ok(out)
+}

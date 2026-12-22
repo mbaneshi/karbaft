@@ -12,7 +12,7 @@ const H_TIMESTAMP: &str = "x-karb-timestamp";
 const H_NONCE: &str = "x-karb-nonce";
 const H_SIGNATURE: &str = "x-karb-signature";
 
-fn hex(bytes: &[u8]) -> String {
+pub(crate) fn hex(bytes: &[u8]) -> String {
     use std::fmt::Write;
     bytes.iter().fold(String::new(), |mut s, b| {
         let _ = write!(s, "{b:02x}");
@@ -70,6 +70,12 @@ impl SigningKey {
         PublicKey(k)
     }
 
+    /// Signs raw bytes and returns the base64 signature. Callers own the
+    /// domain separation of what they sign (see `outbound`).
+    pub(crate) fn sign_bytes(&self, msg: &[u8]) -> String {
+        STANDARD.encode(self.0.sign(msg).as_ref())
+    }
+
     pub fn sign_request(
         &self,
         host_id: &str,
@@ -103,6 +109,16 @@ impl PublicKey {
 
     pub fn to_base64(&self) -> String {
         STANDARD.encode(self.0)
+    }
+
+    /// Checks a base64 Ed25519 signature over raw bytes.
+    pub(crate) fn verify_bytes(&self, msg: &[u8], sig_b64: &str) -> Result<(), ProtoError> {
+        let sig = STANDARD
+            .decode(sig_b64)
+            .map_err(|_| ProtoError::BadSignature)?;
+        UnparsedPublicKey::new(&ED25519, self.0)
+            .verify(msg, &sig)
+            .map_err(|_| ProtoError::BadSignature)
     }
 
     /// First 16 lowercase hex chars of sha256(raw public key).

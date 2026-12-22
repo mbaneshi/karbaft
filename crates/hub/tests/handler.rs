@@ -300,6 +300,23 @@ async fn reply_with_changeset_mentions_review_url() {
     }
 }
 
+/// #172: the assistant's Markdown reaches Bale as plain text, with no stray
+/// `*`; the hub's own lines are not touched.
+#[tokio::test]
+async fn a_markdown_reply_is_sent_as_plain_text() {
+    let h = H::new().await;
+    h.link(USER, "main").await;
+    h.site.push_chat(chat_ok(
+        "**سلام!** این کارها را می‌توانم:\n\n* پیشنهاد *تغییر* صفحه\n* خواندن `متن` سایت",
+        "c",
+    ));
+    h.say(1, "چه کاری می‌توانی؟").await;
+    assert_eq!(
+        h.sent(),
+        vec!["سلام! این کارها را می‌توانم:\n\n• پیشنهاد تغییر صفحه\n• خواندن متن سایت".to_string()]
+    );
+}
+
 #[tokio::test]
 async fn long_reply_is_split_at_4096() {
     let h = H::new().await;
@@ -375,6 +392,8 @@ async fn each_site_error_has_its_own_fixed_message() {
         SiteError::RateLimited,
         SiteError::Unavailable,
         SiteError::ConversationNotFound,
+        SiteError::AiOff,
+        SiteError::NoLocalModel,
         SiteError::Other,
     ];
     let mut got = Vec::new();

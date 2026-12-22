@@ -14,6 +14,6 @@
 <div class="tf-foot-bar"><div>{% if s.rights %}<p>{{ s.rights }}</p>{% endif %}
 {% if s.licence %}<p>{{ s.licence }}</p>{% endif %}
 {% if s.hours %}<p>{{ s.hours }}</p>{% endif %}
-{%- if not p.credit_hidden %}<p class="footer-credit">{{ t("credit") }} <a href="https://mbaneshi.ir" rel="noopener">mbaneshi.ir</a></p>{% endif %}</div>
-<div>{% if s.privacy_note %}<p>{{ s.privacy_note }}</p>{% endif %}<p class="tf-legal"><a href="/privacy">{{ t("privacy") }}</a><a href="/admin/">{{ t("admin_login") }}</a></p></div></div>
+{%- if not p.credit_hidden %}{% if d.credit and d.credit.text %}<p class="footer-credit">{{ d.credit.text[site.lang] if site.lang in d.credit.text else d.credit.text.en }} <a href="{{ d.credit.href|safe_url }}" rel="noopener">{{ d.credit.name }}</a></p>{% else %}<p class="footer-credit">{{ t("credit") }} <a href="https://mbaneshi.ir" rel="noopener">mbaneshi.ir</a></p>{% endif %}{% endif %}</div>
+<div>{% if s.privacy_note %}<p>{{ s.privacy_note }}</p>{% endif %}<p class="tf-legal">{% if d.legal_links %}{% set pre = "" if site.home == "/" else site.home %}{% for l in d.legal_links %}<a href="{{ (pre ~ l.href)|safe_url }}">{{ l[site.lang] if site.lang in l else l.en }}</a>{% endfor %}{% else %}<a href="/privacy">{{ t("privacy") }}</a><a href="/admin/">{{ t("admin_login") }}</a>{% endif %}</p></div></div>
 </footer>

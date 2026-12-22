@@ -4,6 +4,7 @@ import { Problem } from '$lib/api/core';
 import { PATTERNS } from '$lib/messages/patterns';
 import EntityForm from './EntityForm.svelte';
 import ListDetail from './ListDetail.svelte';
+import ListActionsProbe from '$lib/testing/ListActionsProbe.svelte';
 import { business, CASE_ENTITY, SALES_ENTITY } from './fixtures';
 import { page } from './local';
 import type { Row } from '$lib/api/daftar';
@@ -114,6 +115,26 @@ describe('list → detail, one pattern for two businesses', () => {
 		const dialog = await openFirst(SALES_ENTITY.labelPlural);
 		expect(within(dialog).getByRole('link', { name: 'رفتن به ردیف مرتبط در users' })).toHaveAttribute('href', '/daftar/t/users?by=id&v=u7');
 	});
+
+	it('the toolbar snippet receives what the list shows', async () => {
+		const b = business(SALES_ENTITY, [...seedSales], 5);
+		const first = render(ListActionsProbe, { ...b });
+		const state = await screen.findByTestId('list-state');
+		expect(state.dataset.q).toBe('');
+		expect(state.dataset.filters).toBe('0');
+		expect(state.dataset.visible).toBe(String(SALES_ENTITY.columns.length));
+		// the search applies after a short pause; the snippet then holds the new text
+		await fireEvent.input(screen.getByLabelText(PATTERNS.search), { target: { value: '1003' } });
+		await waitFor(() => expect(state.dataset.q).toBe('1003'), { timeout: 1500 });
+		expect(state).toHaveTextContent('1003');
+		first.unmount();
+
+		// a list that starts filtered hands its snippet that filter
+		render(ListActionsProbe, { ...b, filters: [{ column: 'number', op: 'contains', value: '100' }], visible: ['number', 'status'] });
+		const filtered = await screen.findByTestId('list-state');
+		expect(filtered.dataset.filters).toBe('1');
+		expect(filtered.dataset.visible).toBe('2');
+	});
 });
 
 describe('entity form', () => {
@@ -195,5 +216,31 @@ describe('entity form', () => {
 		await fireEvent.click(screen.getByRole('button', { name: PATTERNS.save }));
 		await waitFor(() => expect(screen.getByText('بلندتر از حد مجاز است.')).toBeInTheDocument());
 		expect(run).toHaveBeenCalledWith('note.create', { data: { title: 'x' } });
+	});
+});
+
+describe('every description carries a schema (U9)', () => {
+	it('a description with fields draws kit controls even with a schema', () => {
+		const b = business(SALES_ENTITY, seedSales);
+		const { container, unmount } = render(EntityForm, { props: { entity: SALES_ENTITY, run: b.run, idPrefix: 'u9-' } });
+		expect(SALES_ENTITY.schema).toBeTruthy();
+		expect(screen.getByText(PATTERNS.rial)).toBeInTheDocument();
+		expect(container.querySelector('#u9-f-amount')).not.toBeNull();
+		unmount();
+		// Without fields, the same description draws its schema through SchemaForm: no rial control.
+		render(EntityForm, { props: { entity: { ...SALES_ENTITY, fields: undefined }, run: b.run, idPrefix: 'u9s-' } });
+		expect(screen.queryByText(PATTERNS.rial)).toBeNull();
+		expect(screen.getByLabelText(/مبلغ/)).toBeInTheDocument();
+	});
+
+	it("the fixtures' schema names their fields in order", () => {
+		const known = ['x-label', 'x-widget', 'x-hint', 'x-labels', 'x-order'];
+		for (const e of [SALES_ENTITY, CASE_ENTITY]) {
+			const names = e.fields!.map((f) => f.name);
+			expect(Object.keys(e.schema.properties ?? {})).toEqual(names);
+			expect(e.schema['x-order']).toEqual(names);
+			const keys = JSON.stringify(e.schema).match(/"x-[a-z-]+"/g) ?? [];
+			for (const k of keys) expect(known, k).toContain(k.slice(1, -1));
+		}
 	});
 });
