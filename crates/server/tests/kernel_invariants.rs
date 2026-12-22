@@ -47,6 +47,7 @@ const INFRASTRUCTURE: &[&str] = &[
     "outbox",
     "job_state",
     "job_once",
+    "subscription_bookmark",
     "agent_message",
     "bot_turn",
     "ai_invocation",
@@ -1213,6 +1214,44 @@ async fn prepare(w: &World, name: &str) -> Value {
             .await;
             json!({})
         }
+        // A manual message sent on `k1-opp`, then closed as won long ago
+        // with the referral message switched on: the ask is drafted and the
+        // opportunity stamped.
+        "crm.referral.ask" => {
+            let id = outreach_draft(w, "manual").await;
+            run_owner(w, "crm.outreach.approve", json!({"id": id, "version": 1})).await;
+            run_owner(w, "crm.outreach.mark_sent", json!({"id": id})).await;
+            sqlx::query(
+                "UPDATE crm_crm_opportunity
+                 SET data = json_set(data, '$.stage', 'won',
+                                     '$.won_at', '2020-01-01T00:00:00.000Z')
+                 WHERE id = 'k1-opp'",
+            )
+            .execute(&w.state.pool)
+            .await
+            .unwrap();
+            run_owner(
+                w,
+                "crm.outreach.settings_set",
+                json!({"pulse_enabled": true, "referral_asset_tag": "k1-msg"}),
+            )
+            .await;
+            json!({"entity_type": "crm_opportunity", "entity_id": "k1-opp",
+                   "event": "crm_opportunity.updated", "at": "2026-12-22T09:00:00.000Z"})
+        }
+        // The bookmarks are placed, then `k1-opp` is closed: the pass
+        // schedules the referral ask's job and moves a bookmark.
+        "subscription.scan" => {
+            crm_parents(w).await;
+            run_owner(w, "subscription.scan", json!({})).await;
+            run_owner(
+                w,
+                "crm.opportunity.mark_won",
+                json!({"opportunity": "k1-opp", "value_rial": 1_000_000}),
+            )
+            .await;
+            json!({})
+        }
         "wallet.topup_request" => json!({"amount_rial": 100_000}),
         "modules.set_enabled" => json!({"module": "faq", "enabled": false}),
         "plans.save" => json!({"slug": "pro", "name": "حرفه‌ای", "price_rial": 100_000,
@@ -1845,6 +1884,9 @@ const CAUSE_NOT_APPLICABLE: &[&str] = &[
     "job.stop",
     // Delivers outbox rows (infrastructure) and writes no event (#702).
     "outbox.send",
+    // Moves a bookmark and schedules run-once jobs (both infrastructure),
+    // with each job's own event.
+    "subscription.scan",
 ];
 
 /// K1 companion: a command that changes business data writes at least one
