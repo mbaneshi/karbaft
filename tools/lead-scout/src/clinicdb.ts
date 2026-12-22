@@ -10,6 +10,13 @@ import { BusinessRow } from "./schema.ts";
 /** `clinics.kind` values that mean a dental practice (find-clinic `classifyKind`: clinic, office). */
 export const DEFAULT_KINDS: string[] = ["clinic", "office"];
 
+/**
+ * Upstream sources whose terms forbid reuse without written permission. A business
+ * with any record from one is skipped whole: find-clinic does not store which source
+ * filled which field, so a merged row cannot be cleaned.
+ */
+export const RESTRICTED_SOURCES: ReadonlySet<string> = new Set(["exiryab"]);
+
 export interface ClinicRecord {
   id: number;
   name: string;
@@ -33,7 +40,7 @@ export interface ClinicDbOptions {
 
 export interface ClinicDbResult {
   rows: BusinessRow[];
-  skipped: { no_name: number; other_kind: number };
+  skipped: { no_name: number; other_kind: number; restricted_source: number };
   mobile_only: number;
 }
 
@@ -106,14 +113,19 @@ export function readClinicRows(dbPath: string, opts: ClinicDbOptions = {}): Clin
     const clinics = db.query<ClinicRecord, string[]>(sql).all(...params);
     const phoneQ = db.query<{ phone: string }, [number]>("SELECT phone FROM clinic_phones WHERE clinic_id = ? ORDER BY phone");
     const srcQ = db.query<{ source: string }, [number]>("SELECT DISTINCT source FROM source_records WHERE clinic_id = ? ORDER BY source");
-    const res: ClinicDbResult = { rows: [], skipped: { no_name: 0, other_kind: 0 }, mobile_only: 0 };
+    const res: ClinicDbResult = { rows: [], skipped: { no_name: 0, other_kind: 0, restricted_source: 0 }, mobile_only: 0 };
     for (const c of clinics) {
       if (!kinds.has(c.kind)) {
         res.skipped.other_kind++;
         continue;
       }
+      const sources = srcQ.all(c.id).map((s) => s.source);
+      if (sources.some((s) => RESTRICTED_SOURCES.has(s.trim().toLowerCase()))) {
+        res.skipped.restricted_source++;
+        continue;
+      }
       const phones = phoneQ.all(c.id).map((p) => p.phone);
-      const row = clinicToRow(c, phones, srcQ.all(c.id).map((s) => s.source));
+      const row = clinicToRow(c, phones, sources);
       if (!row) {
         res.skipped.no_name++;
         continue;

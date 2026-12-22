@@ -113,6 +113,7 @@ if (clinicDb !== undefined) {
   const counts = {
     skipped_no_name: res.skipped.no_name,
     skipped_other_kind: res.skipped.other_kind,
+    skipped_restricted_source: res.skipped.restricted_source,
     mobile_only: res.mobile_only,
     csv_rows: d.rows.length,
     with_phone: d.rows.filter((r) => r.phone).length,

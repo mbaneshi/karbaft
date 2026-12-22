@@ -38,6 +38,11 @@ import CSV (`leads.csv` + `report.json`). Filters: `--city`, `--province`,
   sources. Rows that came from OpenStreetMap carry the ODbL sentence.
 - **Never exported:** mobile numbers, find-clinic `status` and `notes` (private
   sales notes).
+- **Skipped whole:** any business with a record from a source whose terms forbid reuse
+  (`RESTRICTED_SOURCES` in `src/clinicdb.ts`), even when an open source lists it too,
+  because find-clinic does not record which source filled which field. The report
+  counts them as `skipped_restricted_source`. Remove a source from the list only when
+  written permission is recorded.
 - **Read-only:** the database is opened read-only and never written.
 - **Counts only:** the console prints one JSON line of counts, no row data. Keep
   the output directory under `out/` (gitignored); it holds business contact data.

@@ -72,6 +72,21 @@ describe("clinicdb", () => {
     expect(b.skipped.other_kind).toBe(0);
   });
 
+  test("restricted_sources_are_excluded_and_counted", () => {
+    const res = readClinicRows(
+      build([
+        { id: 1, name: "الف", sources: ["osm"] },
+        { id: 2, name: "ب", sources: ["exiryab"] },
+        // Merged rows go too: nothing records which source filled which field.
+        { id: 3, name: "ج", sources: ["osm", "exiryab"] },
+        { id: 4, name: "د", sources: [" ExirYab "] },
+        { id: 5, name: "ه", sources: ["overture"] },
+      ]),
+    );
+    expect(res.rows.map((r) => r.source_ref)).toEqual(["find-clinic:1", "find-clinic:5"]);
+    expect(res.skipped.restricted_source).toBe(3);
+  });
+
   test("filters_by_city_and_province", () => {
     const path = build([
       { id: 1, name: "الف" },

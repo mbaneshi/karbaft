@@ -59,6 +59,19 @@ describe("--from-clinic-db", () => {
     expect(JSON.parse(r.stdout.trim().split("\n")[0]!)).toMatchObject({ csv_rows: 2 });
   });
 
+  test("restricted_rows_reach_no_output", async () => {
+    const db = build([
+      { id: 1, name: "کلینیک یک", phones: ["07132345678"], sources: ["osm"] },
+      { id: 2, name: "کلینیک دو", phones: ["07133456789"], sources: ["osm", "exiryab"] },
+    ]);
+    const r = await run(["--from-clinic-db", db]);
+    expect(r.code).toBe(0);
+    const csv = readFileSync(join(r.out, "leads.csv"), "utf8");
+    const report = readFileSync(join(r.out, "report.json"), "utf8");
+    for (const s of ["کلینیک دو", "7133456789", "find-clinic:2"]) expect(csv + report + r.stdout + r.stderr).not.toContain(s);
+    expect(JSON.parse(report).counts).toMatchObject({ csv_rows: 1, skipped_restricted_source: 1 });
+  });
+
   test("reports_possible_duplicates", async () => {
     const shared = build([
       { id: 1, name: "الف", website: "https://same.test/a" },
