@@ -15,7 +15,7 @@ import PREVIEW from './fixtures/preview.json' with { type: 'json' };
  * (`e2e/fixtures/preview.json`, written by `cargo test -p karb-server
  * --test theme_preview`), drawn with the theme's own font and icons.
  */
-const GROUPS = ['site', 'theme', 'brain', 'notify'] as const;
+const GROUPS = ['site', 'theme', 'brain', 'ai', 'notify'] as const;
 
 const VALUES: Record<string, Record<string, unknown>> = {
 	...FIXTURE.defaults,
