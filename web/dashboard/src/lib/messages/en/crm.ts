@@ -165,6 +165,7 @@ export const CRM = {
 	closeDeal: 'Record payment',
 	closeDealTitle: (t: string) => `Payment collected for "${t}"`,
 	closeDealAmount: 'Amount collected (toman)',
+	paymentEcho: (toman: string) => `That is ${toman} toman`,
 	paymentDay: 'Day it arrived',
 	paymentReference: 'Tracking or receipt number',
 	paymentReferenceHint: 'What proves the money arrived.',

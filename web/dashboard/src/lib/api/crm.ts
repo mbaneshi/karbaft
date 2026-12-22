@@ -55,6 +55,11 @@ export type Payment = {
 };
 export type PaymentEvidence = { amount_rial: number; paid_on: string; reference: string };
 
+/** One recorded stage change; `from` is null when the deal was created. */
+export type StageChange = { opportunity: string; from: string | null; to: string; at: string; actor: string; actor_kind: string };
+/** The changes recorded since `since`; nothing before that date was recorded. */
+export const stageHistory = () => runCommand<{ since: string; changes: StageChange[] }>('crm.stage_history', {});
+
 export const listPayments = () => runCommand<{ payments: Payment[] }>('crm.payments', {});
 
 /**

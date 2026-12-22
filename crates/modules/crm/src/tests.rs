@@ -384,3 +384,24 @@ fn settings_check_quiet_hours_and_cold_sms_rules() {
     );
     assert!(OutreachSettings::check(&json!({"cold_sms_enabled": false})).is_empty());
 }
+
+#[test]
+fn acquisition_source_is_a_closed_list_that_starts_unknown() {
+    let old: Opportunity = serde_json::from_value(json!({"business": "b", "title": "t"})).unwrap();
+    assert_eq!(old.acquisition_source, AcquisitionSource::Unknown);
+    let schema = schema_of::<Opportunity>();
+    let field = &schema["properties"]["acquisition_source"];
+    assert_eq!(
+        field["enum"],
+        json!([
+            "unknown",
+            "own_network",
+            "referral",
+            "discovery",
+            "inbound_form",
+            "partner",
+            "other"
+        ])
+    );
+    assert_eq!(field["x-labels"].as_array().unwrap().len(), 7);
+}

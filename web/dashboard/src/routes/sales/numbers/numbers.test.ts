@@ -15,7 +15,7 @@ import * as entities from '$lib/api/entities';
 import * as mods from '$lib/api/modules';
 import { SALES } from '$lib/messages/sales';
 import type { EntityRow, ModuleInfo } from '$lib/types';
-import { DAYS, GOAL_WON, WEEKS, addDays, commercial, daily, lastDays, totals, weekStart, weekly } from './logic';
+import { DAYS, GOAL_WON, WEEKS, addDays, atStage, bySource, commercial, conversions, daily, lastDays, totals, weekStart, weekly } from './logic';
 import Numbers from './+page.svelte';
 
 const TZ = 'Asia/Tehran';
@@ -168,7 +168,7 @@ const page = (items: unknown[]) => ({ items, next: null, ref_titles: {} });
 function setup(data: Record<string, unknown[] | Error> = {}, paid: Payment[] | Error = [pay(1, 'o3', 'b1'), pay(2, 'o4', 'b2')]) {
 	vi.mocked(commands.runCommand).mockImplementation((async () => {
 		if (paid instanceof Error) throw paid;
-		return { payments: paid };
+		return { payments: paid, since: '2026-12-22T00:00:00.000Z', changes: [] };
 	}) as never);
 	vi.mocked(mods.modules).mockResolvedValue([
 		{ id: 'crm', enabled: true, entities: [{ type: 'crm_opportunity', schema: { properties: {} } }] } as unknown as ModuleInfo
@@ -181,6 +181,48 @@ function setup(data: Record<string, unknown[] | Error> = {}, paid: Payment[] | E
 	}) as never);
 }
 const tile = (root: HTMLElement, name: string) => root.querySelector<HTMLElement>(`[data-tile="${name}"]`)!;
+
+describe('conversion and sources', () => {
+	const change = (opportunity: string, to: string) => ({ opportunity, from: null, to, at: '2026-12-20T09:00:00.000Z', actor: 'u', actor_kind: 'human' });
+
+	it('counts only recorded entries, in order, and takes a skip as not passed', () => {
+		const got = conversions([
+			change('a', 'qualified'), change('a', 'contacted'), change('a', 'responded'),
+			// b skips straight to a proposal: it did not pass contact.
+			change('b', 'qualified'), change('b', 'proposal'),
+			// c was contacted before it was qualified.
+			change('c', 'contacted'), change('c', 'qualified')
+		]);
+		expect(got[0]).toEqual({ from: 'qualified', to: 'contacted', entered: 3, moved: 1 });
+		expect(got[1]).toEqual({ from: 'contacted', to: 'responded', entered: 2, moved: 1 });
+		expect(got[4]).toEqual({ from: 'proposal', to: 'payment_received', entered: 1, moved: 0 });
+		expect(conversions([]).every((c) => c.entered === 0)).toBe(true);
+	});
+
+	it('counts stages as they are now, and paying businesses by source', () => {
+		const opps = [row('a', { stage: 'proposal', acquisition_source: 'referral' }), row('b', { stage: 'won' }), row('c', { stage: 'nonsense', acquisition_source: 'referral' })];
+		expect(atStage(opps)).toMatchObject({ proposal: 1, won: 1, discovered: 1, contacted: 0 });
+		expect(bySource(opps, [pay(1, 'a', 'b1'), pay(2, 'a', 'b1')])).toEqual([
+			{ source: 'referral', deals: 2, paying: 1 },
+			{ source: 'unknown', deals: 1, paying: 0 }
+		]);
+		expect(bySource(opps, null)[0].paying).toBeNull();
+	});
+
+	it('counts one customer for a business with two paid deals, with the money summed', () => {
+		const opps = [row('a', { stage: 'payment_received' }), row('b', { stage: 'delivered' })];
+		const paid = [pay(1, 'a', 'b1'), pay(2, 'b', 'b1')];
+		expect(commercial(opps, [], paid)).toMatchObject({ paying: 1, unverified: 0, collectedRial: 20_000_000 });
+		expect(bySource(opps, paid)).toEqual([{ source: 'unknown', deals: 2, paying: 1 }]);
+	});
+
+	it('shows unknown, not a rate, when the history cannot be read', async () => {
+		setup({}, new Error('down'));
+		render(Numbers);
+		expect(await screen.findByTestId('conversion-unknown')).toHaveTextContent(SALES.unknown);
+		expect(screen.getByTestId('now-at')).toBeInTheDocument();
+	});
+});
 
 describe('sales numbers screen', () => {
 	beforeEach(() => {

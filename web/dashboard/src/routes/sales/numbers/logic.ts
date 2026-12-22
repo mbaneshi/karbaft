@@ -4,7 +4,7 @@
  */
 import type { EntityRow } from '$lib/types';
 import { CUSTOMER, LEGACY, STAGES, dayIn, type Stage } from '../../crm/logic';
-import type { Payment } from '$lib/api/crm';
+import type { Payment, StageChange } from '$lib/api/crm';
 
 /** The pioneer goal of #377: ten paying clinics. */
 export const GOAL_WON = 10;
@@ -212,4 +212,66 @@ export function commercial(opps: EntityRow[], activities: EntityRow[] | null, pa
 	c.legacy = LEGACY.filter((s) => legacy.has(s)).map((s) => ({ stage: s, count: legacy.get(s) ?? 0 }));
 	c.lostReasons = [...reasons.entries()].map(([reason, count]) => ({ reason, count })).sort((a, b) => b.count - a.count || a.reason.localeCompare(b.reason, 'fa'));
 	return c;
+}
+
+/** The steps of the founder's funnel whose conversion is shown. */
+export const STEPS: [Stage, Stage][] = [
+	['qualified', 'contacted'],
+	['contacted', 'responded'],
+	['responded', 'meeting'],
+	['meeting', 'proposal'],
+	['proposal', 'payment_received']
+];
+
+export interface Conversion {
+	from: Stage;
+	to: Stage;
+	/** Deals with a recorded entry into `from`. */
+	entered: number;
+	/** Of those, the ones with a later recorded entry into `to`. */
+	moved: number;
+}
+
+/**
+ * Conversion from recorded changes only. A deal that skipped `to`, or reached
+ * it before recording began, is not taken to have passed it: nothing is
+ * inferred from a present stage. `changes` are oldest first.
+ */
+export function conversions(changes: StageChange[]): Conversion[] {
+	const path = new Map<string, string[]>();
+	for (const c of changes) path.set(c.opportunity, [...(path.get(c.opportunity) ?? []), c.to]);
+	return STEPS.map(([from, to]) => {
+		let entered = 0;
+		let moved = 0;
+		for (const stages of path.values()) {
+			const start = stages.indexOf(from);
+			if (start < 0) continue;
+			entered++;
+			if (stages.indexOf(to, start + 1) > start) moved++;
+		}
+		return { from, to, entered, moved };
+	});
+}
+
+/** How many deals stand at each stage now. */
+export function atStage(opps: EntityRow[]): Record<Stage, number> {
+	const out = Object.fromEntries(STAGES.map((s) => [s, 0])) as Record<Stage, number>;
+	for (const o of opps) out[(STAGES.includes(o.data.stage as Stage) ? o.data.stage : 'discovered') as Stage]++;
+	return out;
+}
+
+/** Deals and paying businesses by acquisition source; `paying` is null when payments could not be read. */
+export function bySource(opps: EntityRow[], payments: Payment[] | null): { source: string; deals: number; paying: number | null }[] {
+	const groups = new Map<string, EntityRow[]>();
+	for (const o of opps) {
+		const source = str(o.data.acquisition_source) || 'unknown';
+		groups.set(source, [...(groups.get(source) ?? []), o]);
+	}
+	return [...groups.entries()]
+		.map(([source, list]) => {
+			const ids = new Set(list.map((o) => o.id));
+			const paying = payments ? new Set(payments.filter((p) => ids.has(p.opportunity)).map((p) => p.business || p.opportunity)).size : null;
+			return { source, deals: list.length, paying };
+		})
+		.sort((a, b) => b.deals - a.deals || a.source.localeCompare(b.source));
 }

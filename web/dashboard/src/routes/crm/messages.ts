@@ -169,6 +169,7 @@ export const CRM = bilingual({
 	closeDeal: 'ثبت پرداخت',
 	closeDealTitle: (t: string) => `پرداخت دریافت‌شده برای «${t}»`,
 	closeDealAmount: 'مبلغ دریافت‌شده (تومان)',
+	paymentEcho: (toman: string) => `یعنی ${toman} تومان`,
 	paymentDay: 'تاریخ دریافت',
 	paymentReference: 'شمارهٔ پیگیری یا رسید',
 	paymentReferenceHint: 'آنچه دریافت پول را ثابت می‌کند.',

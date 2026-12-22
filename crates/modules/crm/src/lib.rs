@@ -272,6 +272,23 @@ pub enum Stage {
     Won,
 }
 
+/// How a deal came to us; `unknown` until someone says.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+#[schemars(inline, extend("x-labels" = [
+    "نامشخص", "شبکهٔ خودمان", "معرفی", "کشف (جست‌وجوی خودمان)", "فرم ورودی", "شریک", "دیگر"
+]))]
+pub enum AcquisitionSource {
+    #[default]
+    Unknown,
+    OwnNetwork,
+    Referral,
+    Discovery,
+    InboundForm,
+    Partner,
+    Other,
+}
+
 /// Stages no new move may choose; a record that already holds one keeps it.
 pub const LEGACY_STAGES: [&str; 2] = ["demo", "won"];
 
@@ -302,7 +319,7 @@ pub const CUSTOMER_STAGES: [&str; 5] = [
 /// A chance to sign a business up.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[schemars(extend("x-order" = [
-    "business", "title", "stage", "estimated_value_rial", "won_value_rial", "next_follow_up", "lost_reason", "demo_url", "source_campaign", "notes"
+    "business", "title", "stage", "estimated_value_rial", "won_value_rial", "next_follow_up", "lost_reason", "demo_url", "source_campaign", "acquisition_source", "notes"
 ],
     "x-icon" = "chart",
     "x-section" = "audience",
@@ -346,6 +363,9 @@ pub struct Opportunity {
     #[serde(default)]
     #[schemars(length(max = 100), extend("x-label" = "از کدام کمپین", "x-widget" = "text"))]
     pub source_campaign: String,
+    #[serde(default)]
+    #[schemars(extend("x-label" = "از چه راهی آمد"))]
+    pub acquisition_source: AcquisitionSource,
     /// Links to the demo and the proposal until those have their own Karbs.
     #[serde(default)]
     #[schemars(
@@ -390,6 +410,7 @@ impl Entity for Opportunity {
         "demo_url",
         "demo_tag",
         "source_campaign",
+        "acquisition_source",
         "notes",
         "stale",
         "won_at",

@@ -8,7 +8,7 @@
 	import { problemMessage } from '$lib/messages';
 	import { SALES } from '$lib/messages/sales';
 	import { applyEdit, editOf, editValid, type Deal } from './logic';
-	import { CUSTOMER, paymentOf, type Stage } from '../crm/logic';
+	import { CUSTOMER, paymentOf, tomanEcho, type Stage } from '../crm/logic';
 	import { CRM } from '../crm/messages';
 	import { refusalMessage } from '../crm/queue/logic';
 	import { faDigits } from '$lib/components/digits';
@@ -25,6 +25,7 @@
 		deal,
 		stages,
 		ownerFields = false,
+		sources = [],
 		tz,
 		ondone
 	}: {
@@ -33,6 +34,8 @@
 		stages: Option[];
 		/** Whether this site's deals have an owner and a next action to edit. */
 		ownerFields?: boolean;
+		/** The acquisition sources to choose from; empty on a site without the field. */
+		sources?: Option[];
 		tz: string;
 		ondone: (title: string) => void;
 	} = $props();
@@ -44,6 +47,7 @@
 	let lostReason = $state(start.lostReason);
 	let owner = $state(start.owner);
 	let nextAction = $state(start.nextAction);
+	let source = $state(start.source);
 	let amount = $state('');
 	let paidOn = $state<string | null>(null);
 	let reference = $state('');
@@ -51,7 +55,7 @@
 	let busy = $state(false);
 	let failure = $state('');
 
-	const edit = $derived({ stage: stage as Stage, day, lostReason, owner, nextAction });
+	const edit = $derived({ stage: stage as Stage, day, lostReason, owner, nextAction, source });
 	const name = $derived(deal.business || deal.title);
 	const takesPayment = $derived(deal.payments !== null && CUSTOMER.includes(stage as Stage));
 	const evidence = $derived(takesPayment ? paymentOf(amount, paidOn, reference) : 'empty');
@@ -121,6 +125,9 @@
 			<TextField id="sales-row-owner" label={SALES.owner} hint={SALES.ownerHint} bind:value={owner} maxlength={64} dir="ltr" />
 			<TextField id="sales-row-next" label={SALES.nextAction} hint={SALES.nextActionHint} bind:value={nextAction} maxlength={300} />
 		{/if}
+		{#if sources.length}
+			<Select id="sales-row-source" label={SALES.source} options={sources} bind:value={source} />
+		{/if}
 		<DatePicker id="sales-row-day" label={SALES.followUpDay} hint={SALES.followUpHint} bind:value={day} />
 		{#if takesPayment}
 			<fieldset class="payment" data-testid="payment">
@@ -139,7 +146,7 @@
 				{:else}
 					<p class="note">{SALES.paymentNone}</p>
 				{/if}
-				<TextField id="sales-pay-amount" label={CRM.closeDealAmount} bind:value={amount} inputmode="numeric" dir="ltr" />
+				<TextField id="sales-pay-amount" label={CRM.closeDealAmount} hint={tomanEcho(amount) ? CRM.paymentEcho(faDigits(tomanEcho(amount))) : undefined} bind:value={amount} inputmode="numeric" dir="ltr" />
 				<DatePicker id="sales-pay-day" label={CRM.paymentDay} bind:value={paidOn} />
 				<TextField id="sales-pay-ref" label={CRM.paymentReference} hint={CRM.paymentReferenceHint} bind:value={reference} maxlength={120} dir="ltr" />
 				{#if evidence !== 'empty'}<p class="note">{CRM.closeDealConfirm}</p>{/if}

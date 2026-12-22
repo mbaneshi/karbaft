@@ -31,6 +31,8 @@ export interface Deal {
 	owner: string;
 	/** The next thing to do, in the owner's words; '' when none is set. */
 	nextAction: string;
+	/** How the deal came to us; 'unknown' until someone says. */
+	source: string;
 	/** Its verified payments; null when payments could not be read. */
 	payments: Payment[] | null;
 	/** A customer stage with no verified payment behind it. */
@@ -117,6 +119,7 @@ export function deals(
 			stale: o.data.stale === true,
 			owner: str(o.data.owner),
 			nextAction: str(o.data.next_action),
+			source: str(o.data.acquisition_source) || 'unknown',
 			payments: payments ? payments.filter((p) => p.opportunity === o.id) : null,
 			unverified: payments !== null && CUSTOMER.includes(stage) && !payments.some((p) => p.opportunity === o.id),
 			valueRial: CUSTOMER.includes(stage) ? (num(o.data.won_value_rial) ?? num(o.data.estimated_value_rial)) : num(o.data.estimated_value_rial)
@@ -184,6 +187,7 @@ export interface RowEdit {
 	lostReason: string;
 	owner: string;
 	nextAction: string;
+	source: string;
 }
 
 /** The dialog's starting values for a deal. */
@@ -194,7 +198,8 @@ export function editOf(d: Deal, tz: string): RowEdit {
 		day: at && !Number.isNaN(at.getTime()) ? dayIn(at, tz) : null,
 		lostReason: typeof d.row.data.lost_reason === 'string' ? d.row.data.lost_reason : '',
 		owner: d.owner,
-		nextAction: d.nextAction
+		nextAction: d.nextAction,
+		source: d.source
 	};
 }
 
@@ -211,12 +216,13 @@ export function applyEdit(d: Deal, e: RowEdit, tz: string): Record<string, unkno
 	const reason = e.stage === 'lost' ? e.lostReason.trim() : before.lostReason;
 	const owner = e.owner.trim();
 	const nextAction = e.nextAction.trim();
-	if (e.stage === before.stage && e.day === before.day && reason === before.lostReason && owner === before.owner && nextAction === before.nextAction)
+	if (e.stage === before.stage && e.day === before.day && reason === before.lostReason && owner === before.owner && nextAction === before.nextAction && e.source === before.source)
 		return null;
 	const data: Record<string, unknown> = { ...d.row.data, stage: e.stage, lost_reason: reason };
 	// Written only when changed, so a site whose deal has no such field yet is not sent one.
 	if (owner !== before.owner) data.owner = owner;
 	if (nextAction !== before.nextAction) data.next_action = nextAction;
+	if (e.source !== before.source) data.acquisition_source = e.source;
 	if (e.day !== before.day) data.next_follow_up = e.day ? toUtc({ day: e.day, hour: 9, minute: 0 }, tz) : null;
 	return data;
 }

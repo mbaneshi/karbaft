@@ -1,4 +1,4 @@
-import { paymentOf } from '../crm/logic';
+import { paymentOf, tomanEcho } from '../crm/logic';
 import { CRM } from '../crm/messages';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -102,8 +102,8 @@ describe('sales desk logic', () => {
 		expect(fold(' ي ك ۱٢ ')).toBe('ی ک 12');
 	});
 	it('starts the row dialog from the deal: stage, follow-up day in the site timezone, reason', () => {
-		expect(editOf(byId('o1'), TZ)).toEqual({ stage: 'contacted', day: '2026-12-20', lostReason: '', owner: '', nextAction: '' });
-		expect(editOf(byId('o4'), TZ)).toEqual({ stage: 'discovered', day: null, lostReason: '', owner: '', nextAction: '' });
+		expect(editOf(byId('o1'), TZ)).toEqual({ stage: 'contacted', day: '2026-12-20', lostReason: '', owner: '', nextAction: '', source: 'unknown' });
+		expect(editOf(byId('o4'), TZ)).toEqual({ stage: 'discovered', day: null, lostReason: '', owner: '', nextAction: '', source: 'unknown' });
 	});
 	it('writes nothing when the edit changes nothing', () => {
 		expect(applyEdit(byId('o1'), editOf(byId('o1'), TZ), TZ)).toBeNull();
@@ -121,8 +121,8 @@ describe('sales desk logic', () => {
 	});
 	it('needs a reason for a lost deal and stores it trimmed', () => {
 		const d = byId('o1');
-		expect(editValid({ stage: 'lost', day: null, lostReason: '  ', owner: '', nextAction: '' })).toBe(false);
-		expect(editValid({ stage: 'demo', day: null, lostReason: '', owner: '', nextAction: '' })).toBe(true);
+		expect(editValid({ stage: 'lost', day: null, lostReason: '  ', owner: '', nextAction: '', source: 'unknown' })).toBe(false);
+		expect(editValid({ stage: 'demo', day: null, lostReason: '', owner: '', nextAction: '', source: 'unknown' })).toBe(true);
 		expect(applyEdit(d, { ...editOf(d, TZ), stage: 'lost', lostReason: ' گران بود ' }, TZ)).toMatchObject({ stage: 'lost', lost_reason: 'گران بود' });
 	});
 	it('writes owner and next action only when they change, trimmed', () => {
@@ -349,6 +349,8 @@ describe('payment evidence on a sales row', () => {
 	it('takes evidence whole or not at all', () => {
 		expect(paymentOf('', null, ' ')).toBe('empty');
 		expect(paymentOf('۱۰۰', null, 'r')).toBe('partial');
+		expect(tomanEcho('۲۵۰۰۰۰')).toBe('250٬000');
+		expect(tomanEcho('x')).toBe('');
 		expect(paymentOf('۰', '2026-12-20', 'r')).toBe('partial');
 		expect(paymentOf('۱۰۰', '2026-12-20', ' r ')).toEqual({ amount_rial: 1000, paid_on: '2026-12-20', reference: 'r' });
 	});

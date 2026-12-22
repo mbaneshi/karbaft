@@ -3,7 +3,8 @@
 	import { recordPayment } from '$lib/api/crm';
 	import { Button, DatePicker, Dialog, TextField } from '$lib/components';
 	import { problemMessage } from '$lib/messages';
-	import { paymentOf } from './logic';
+	import { paymentOf, tomanEcho } from './logic';
+	import { faDigits } from '$lib/components/digits';
 	import { CRM } from './messages';
 	import { refusalMessage } from './queue/logic';
 
@@ -68,7 +69,7 @@
 
 <Dialog bind:open title={CRM.closeDealTitle(opportunity.title)}>
 	<form id="crm-close" class="form" onsubmit={save}>
-		<TextField id="crm-close-amount" label={CRM.closeDealAmount} bind:value={amount} inputmode="numeric" dir="ltr" required />
+		<TextField id="crm-close-amount" label={CRM.closeDealAmount} hint={tomanEcho(amount) ? CRM.paymentEcho(faDigits(tomanEcho(amount))) : undefined} bind:value={amount} inputmode="numeric" dir="ltr" required />
 		<DatePicker id="crm-close-day" label={CRM.paymentDay} bind:value={day} />
 		<TextField id="crm-close-ref" label={CRM.paymentReference} hint={CRM.paymentReferenceHint} bind:value={reference} maxlength={120} dir="ltr" required />
 		<p class="confirm">{CRM.closeDealConfirm}</p>

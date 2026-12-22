@@ -4,15 +4,15 @@
 	import { NETWORK_ERROR, Problem } from '$lib/api';
 	import { Button, ErrorPanel, PageHeader, Skeleton } from '$lib/components';
 	import { faDigits } from '$lib/components/digits';
-	import { jalaliDay } from '$lib/jalali';
+	import { jalali, jalaliDay } from '$lib/jalali';
 	import { problemMessage } from '$lib/messages';
 	import { SALES } from '$lib/messages/sales';
 	import type { EntityInfo, EntityRow } from '$lib/types';
 	import { crmInfo, enumLabels, listAll, siteTz } from '../../crm/data';
-	import { stageLabel } from '../../crm/logic';
+	import { shownStages, stageLabel } from '../../crm/logic';
 	import { CRM } from '../../crm/messages';
-	import { listPayments, type Payment } from '$lib/api/crm';
-	import { DAYS, WEEKS, commercial, daily, lastDays, totals, weekly, type Known } from './logic';
+	import { listPayments, stageHistory, type Payment, type StageChange } from '$lib/api/crm';
+	import { DAYS, WEEKS, atStage, bySource, commercial, conversions, daily, lastDays, totals, weekly, type Known } from './logic';
 
 	/**
 	 * The sales numbers (#377): read-only counts from the CRM's activities and
@@ -23,7 +23,7 @@
 	let off = $state(false);
 	let failure = $state('');
 	let noActivities = $state(false);
-	let rows = $state<{ opps: EntityRow[]; activities: EntityRow[]; payments: Payment[] | null } | null>(null);
+	let rows = $state<{ opps: EntityRow[]; activities: EntityRow[]; payments: Payment[] | null; history: { since: string; changes: StageChange[] } | null } | null>(null);
 	let attempt = $state(0);
 
 	async function load() {
@@ -36,7 +36,7 @@
 			}
 			info = i;
 			let missing = false;
-			const [opps, activities, payments] = await Promise.all([
+			const [opps, activities, payments, history] = await Promise.all([
 				listAll('crm_opportunity'),
 				listAll('crm_activity').catch(() => {
 					missing = true;
@@ -45,9 +45,10 @@
 				listPayments().then(
 					(r) => r.payments,
 					() => null
-				)
+				),
+				stageHistory().catch(() => null)
 			]);
-			rows = { opps: opps.items, activities: activities.items, payments };
+			rows = { opps: opps.items, activities: activities.items, payments, history };
 			noActivities = missing;
 		} catch (e) {
 			failure = e instanceof Problem ? problemMessage(e) : NETWORK_ERROR;
@@ -65,6 +66,10 @@
 	const weeks = $derived(rows ? weekly(rows.activities, rows.opps, now, tz, WEEKS) : []);
 	const sum = $derived(rows ? totals(rows.opps, days) : null);
 	const com = $derived(rows ? commercial(rows.opps, noActivities ? null : rows.activities, rows.payments) : null);
+	const nowAt = $derived(rows ? atStage(rows.opps) : null);
+	const conv = $derived(rows?.history ? conversions(rows.history.changes) : null);
+	const sources = $derived(rows ? bySource(rows.opps, rows.payments) : []);
+	const sourceLabels = $derived(enumLabels(info?.crm_opportunity, 'acquisition_source'));
 	const stageLabels = $derived(enumLabels(info?.crm_opportunity, 'stage'));
 	const known = (v: Known) => (v === null ? SALES.unknown : faDigits(v));
 	const n = (v: number) => faDigits(v);
@@ -123,6 +128,45 @@
 			<p class="note">{SALES.legacyBasis}</p>
 		{/if}
 	</section>
+
+	{#if nowAt}
+		<section aria-labelledby="sales-now">
+			<h2 id="sales-now">{SALES.nowTitle}</h2>
+			<ul class="reasons" data-testid="now-at">
+				{#each shownStages((s) => nowAt[s]) as s (s)}
+					<li data-stage={s}><span class="count">{n(nowAt[s])}</span> {stageLabel(stageLabels, s, CRM.legacyMark)}</li>
+				{/each}
+			</ul>
+		</section>
+	{/if}
+
+	<section aria-labelledby="sales-conversion">
+		<h2 id="sales-conversion">{SALES.conversionTitle}</h2>
+		{#if !conv || !rows?.history}
+			<p class="note" data-testid="conversion-unknown">{SALES.unknown}</p>
+		{:else}
+			<p class="note">{SALES.conversionBasis(jalali(rows.history.since))}</p>
+			<ul class="reasons" data-testid="conversion">
+				{#each conv as c (c.from)}
+					<li data-step={c.from}>
+						{stageLabel(stageLabels, c.from, CRM.legacyMark)} ← {stageLabel(stageLabels, c.to, CRM.legacyMark)}:
+						<span class="count">{c.entered === 0 ? SALES.unknown : SALES.conversionOf(c.moved, c.entered)}</span>
+					</li>
+				{/each}
+			</ul>
+		{/if}
+	</section>
+
+	{#if info?.crm_opportunity?.schema.properties?.acquisition_source}
+		<section aria-labelledby="sales-sources">
+			<h2 id="sales-sources">{SALES.sourceTitle}</h2>
+			<ul class="reasons" data-testid="sources">
+				{#each sources as r (r.source)}
+					<li data-source={r.source}>{sourceLabels[r.source] ?? r.source}: {SALES.sourceLine(r.deals, r.paying)}</li>
+				{/each}
+			</ul>
+		</section>
+	{/if}
 
 	<h2>{SALES.activityTitle}</h2>
 	<dl class="tiles" data-testid="tiles">

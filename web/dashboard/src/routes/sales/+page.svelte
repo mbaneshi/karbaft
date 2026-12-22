@@ -245,6 +245,7 @@
 			deal={editing}
 			stages={stageChoices(stageLabels, editing.stage, CRM.legacyMark)}
 			ownerFields={hasOwnerFields}
+			sources={Object.entries(enumLabels(info?.crm_opportunity, 'acquisition_source')).map(([value, label]) => ({ value, label }))}
 			{tz}
 			ondone={(title) => {
 				toasts.show(SALES.saved(title), 'success');

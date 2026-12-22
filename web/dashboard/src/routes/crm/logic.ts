@@ -430,6 +430,12 @@ export function tomanToRial(text: string): number | undefined | null {
 	return rial;
 }
 
+/** The typed toman amount grouped, to be read back beside the field; '' while it is not a number above zero. */
+export function tomanEcho(amountToman: string): string {
+	const rial = tomanToRial(amountToman);
+	return rial ? (rial / 10).toLocaleString('en-US').replace(/,/g, '٬') : '';
+}
+
 /**
  * What a payment form holds: nothing typed, an unfinished entry, or evidence
  * ready to record (amount typed in toman, sent in rials).
