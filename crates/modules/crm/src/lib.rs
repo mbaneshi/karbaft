@@ -337,6 +337,21 @@ pub enum Priority {
     High,
 }
 
+/// What a person chose to do next on a deal. Nothing sets it by itself.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+#[schemars(inline, extend("x-labels" = [
+    "انتخاب نشده", "کامل‌کردن شماره", "دیدن سایت", "ساختن سایت نمونه", "مناسب نیست"
+]))]
+pub enum NextStep {
+    #[default]
+    None,
+    CompleteNumber,
+    LookAtSite,
+    PrepareSample,
+    NotSuitable,
+}
+
 /// A chance to sign a business up.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[schemars(extend("x-order" = [
@@ -413,6 +428,14 @@ pub struct Opportunity {
         extend("x-label" = "یادداشت و پیوندها", "x-widget" = "textarea", "x-hint" = "پیوند نمایش محصول و پیشنهاد قیمت را اینجا بگذارید")
     )]
     pub notes: String,
+    /// Chosen by a person through `crm.next_step.set`.
+    #[serde(default)]
+    #[schemars(extend("x-label" = "قدم بعدی انتخاب‌شده", "x-hidden" = true))]
+    pub next_step: NextStep,
+    /// Why the deal is not suitable, in a few words.
+    #[serde(default)]
+    #[schemars(length(max = 200), extend("x-label" = "دلیل مناسب نبودن", "x-hidden" = true))]
+    pub next_step_reason: String,
     /// When the client loop wrote this deal's first message; it writes one only
     /// once, so this stays when the draft is erased. Never edited by hand.
     #[serde(default)]
@@ -496,11 +519,15 @@ impl Entity for Opportunity {
     fn check(data: &Value) -> Vec<(String, String)> {
         let lost = data["stage"] == "lost";
         let reason = data["lost_reason"].as_str().unwrap_or("").trim();
+        let mut errors = Vec::new();
         if lost && reason.is_empty() {
-            vec![("/lost_reason".to_owned(), "minLength".to_owned())]
-        } else {
-            vec![]
+            errors.push(("/lost_reason".to_owned(), "minLength".to_owned()));
         }
+        let why = data["next_step_reason"].as_str().unwrap_or("").trim();
+        if data["next_step"] == "not_suitable" && why.is_empty() {
+            errors.push(("/next_step_reason".to_owned(), "minLength".to_owned()));
+        }
+        errors
     }
 }
 
@@ -1326,6 +1353,7 @@ impl Module for Crm {
         m.setup(guard::SETUP);
         m.setup(history::SETUP);
         m.setup(payments::SETUP);
+        m.command_with(|db| assess::SetNextStep { db });
         m.command_with(|db| payments::RecordPayment { db });
         m.command_with(|db| payments::VoidPayment { db });
         m.command_with(|db| payments::Payments { db });
@@ -1364,6 +1392,7 @@ impl Module for Crm {
     }
 }
 
+mod assess;
 mod channel;
 mod guard;
 mod history;

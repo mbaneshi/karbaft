@@ -72,3 +72,7 @@ export const recordPayment = (opportunity: string, evidence: PaymentEvidence) =>
 
 export const voidPayment = (id: number, reason: string) =>
 	runCommand<Refusable<{ voided: true }>>('crm.payment.void', { id, reason });
+
+/** A person's choice of what to do next on a deal; "not suitable" needs a reason. */
+export const setNextStep = (opportunity: string, step: string, reason: string) =>
+	runCommand<Refusable<{ step: string }>>('crm.next_step.set', { opportunity, step, reason });

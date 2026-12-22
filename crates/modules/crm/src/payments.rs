@@ -38,12 +38,12 @@ fn other(e: sqlx::Error) -> CommandError {
 }
 
 /// Only a person vouches for money.
-fn person(ctx: &Ctx, command: &str) -> Result<(), CommandError> {
+pub(crate) fn person(ctx: &Ctx, command: &str) -> Result<(), CommandError> {
     no_visitors(ctx, command)?;
     match ctx.actor.kind {
         ActorKind::Human => Ok(()),
         _ => Err(CommandError::Forbidden {
-            reason: "only a person records a payment".to_owned(),
+            reason: "only a person may do this".to_owned(),
         }),
     }
 }

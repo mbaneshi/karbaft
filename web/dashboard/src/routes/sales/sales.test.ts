@@ -17,7 +17,7 @@ import { Problem } from '$lib/api';
 import * as entities from '$lib/api/entities';
 import * as mods from '$lib/api/modules';
 import type { EntityRow, ModuleInfo } from '$lib/types';
-import { NO_FILTERS, applyEdit, deals, editOf, editValid, missingOwnerOrAction, distinct, dueState, fold, lastActivities, matches, sortDeals, stageCounts } from './logic';
+import { NO_FILTERS, applyEdit, deals, editOf, editValid, missingOwnerOrAction, distinct, dueState, fold, lastActivities, matches, sortDeals, stageCounts, stepChange } from './logic';
 import { menu } from './menu';
 import { SALES } from '$lib/messages/sales';
 import Sales from './+page.svelte';
@@ -355,5 +355,40 @@ describe('payment evidence on a sales row', () => {
 		expect(tomanEcho('x')).toBe('');
 		expect(paymentOf('۰', '2026-12-20', 'r')).toBe('partial');
 		expect(paymentOf('۱۰۰', '2026-12-20', ' r ')).toEqual({ amount_rial: 1000, paid_on: '2026-12-20', reference: 'r' });
+	});
+});
+
+describe('why and what next', () => {
+	it('works out what is missing and stores nothing', () => {
+		const contacts = [row('c1', { business: 'b1', name: 'نمونه' })];
+		const list = deals(OPPS, BUSINESSES, ACTIVITIES, NOW, TZ, null, contacts);
+		expect(list.find((d) => d.id === 'o1')!.missing).toEqual(['website', 'address']);
+		expect(list.find((d) => d.id === 'o3')!.missing).toEqual(['phone', 'website', 'address', 'person']);
+		// Contacts unread: a person's name is not called missing.
+		expect(byId('o1').missing).toEqual(['website', 'address']);
+		// A deal whose business could not be read says nothing is known to lack.
+		expect(byId('o4').missing).toEqual([]);
+	});
+	it('sends a step only when it changed, with a reason only for not suitable', () => {
+		expect(stepChange(byId('o1'), 'none', 'x')).toBeNull();
+		expect(stepChange(byId('o1'), 'look_at_site', 'x')).toEqual({ step: 'look_at_site', reason: '' });
+		expect(stepChange(byId('o1'), 'not_suitable', ' بسته ')).toEqual({ step: 'not_suitable', reason: 'بسته' });
+	});
+	it('shows the block in the dialog and asks a reason before saving "not suitable"', async () => {
+		setup({}, { next_step: { enum: ['none', 'not_suitable'], 'x-labels': ['انتخاب نشده', 'مناسب نیست'] } });
+		vi.mocked(commands.runCommand).mockImplementation((async (name: string) => (name === 'crm.payments' ? { payments: [] } : { step: 'not_suitable' })) as never);
+		render(Sales);
+		const rows = within(await screen.findByTestId('deals')).getAllByTestId('deal');
+		await fireEvent.click(within(rows[0]).getByRole('button', { name: SALES.why }));
+		const why = await screen.findByTestId('why');
+		expect(why).toHaveTextContent(SALES.missing.website);
+		await fireEvent.pointerDown(within(why).getByLabelText(SALES.nextStep), { button: 0, pointerType: 'mouse' });
+		await fireEvent.pointerUp(await screen.findByRole('option', { name: 'مناسب نیست' }), { button: 0, pointerType: 'mouse' });
+		const save = screen.getByRole('button', { name: SALES.save });
+		expect(save).toBeDisabled();
+		await fireEvent.input(screen.getByLabelText(SALES.stepReason, { exact: false }), { target: { value: 'تعطیل' } });
+		await fireEvent.click(save);
+		await waitFor(() => expect(commands.runCommand).toHaveBeenCalledWith('crm.next_step.set', { opportunity: 'o1', step: 'not_suitable', reason: 'تعطیل' }));
+		expect(entities.updateEntity).not.toHaveBeenCalled();
 	});
 });

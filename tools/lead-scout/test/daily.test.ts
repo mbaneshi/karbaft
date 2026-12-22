@@ -69,7 +69,12 @@ describe("the daily finder", () => {
     expect(phone!.business.collected_at).toBeTruthy();
     expect(phone!.business.usage_restrictions).toContain("ODbL");
     expect(phone!.audit).toBeUndefined();
-    expect(phone!.plan).toMatchObject({ next_action: "تکمیل به دست آدم: وب‌سایت، نشانی", priority: "normal" });
+    expect(phone!.plan!.priority).toBe("normal");
+    // What to do next is a person's choice: the finder sends neither field.
+    for (const p of [phone!, site!]) {
+      expect(p.plan).not.toHaveProperty("next_step");
+      expect(p.plan).not.toHaveProperty("next_action");
+    }
     expect(phone!.plan!.observed_problems).toStartWith("در نقشه");
     expect(site!.plan!.observed_problems).toContain("گوشی");
     expect(site!.audit?.mobile).toBe(false);

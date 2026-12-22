@@ -682,3 +682,81 @@ async fn an_audit_with_a_missing_or_unknown_field_files_nothing() {
     assert_eq!(out["failed"].as_array().unwrap().len(), 2);
     assert_eq!(count(&s, "crm_crm_business").await, 0);
 }
+
+async fn step(s: &Site, id: &str, step: &str, reason: &str) -> Value {
+    s.run(
+        "crm.next_step.set",
+        json!({"opportunity": id, "step": step, "reason": reason}),
+    )
+    .await
+    .unwrap()
+}
+
+#[tokio::test]
+async fn filing_never_chooses_the_next_step() {
+    let s = site().await;
+    file(&s, prospect(found(1), audit(false, false, false, false))).await;
+    let deal = s.list("crm_opportunity").await.remove(0);
+    assert_eq!(deal["data"]["next_step"], "none");
+    assert_eq!(deal["data"]["next_step_reason"], "");
+}
+
+#[tokio::test]
+async fn not_suitable_needs_a_reason_and_can_be_taken_back() {
+    let s = site().await;
+    file(&s, prospect(found(1), Value::Null)).await;
+    let id = s.list("crm_opportunity").await.remove(0)["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let verification =
+        || async { s.list("crm_business").await.remove(0)["data"]["verification"].clone() };
+
+    let out = step(&s, &id, "not_suitable", "  ").await;
+    assert_eq!(out["refused"], "reason_missing");
+    assert_eq!(verification().await, "unverified");
+
+    step(&s, &id, "not_suitable", "تعطیل شده").await;
+    assert_eq!(verification().await, "rejected");
+    let again = file(&s, prospect(found(1), Value::Null)).await;
+    assert_eq!(again["reason"], "rejected");
+
+    step(&s, &id, "look_at_site", "").await;
+    assert_eq!(verification().await, "unverified");
+    let deal = s.list("crm_opportunity").await.remove(0);
+    assert_eq!(deal["data"]["next_step_reason"], "");
+}
+
+#[tokio::test]
+async fn a_step_does_not_undo_a_rejection_made_elsewhere() {
+    let s = site().await;
+    file(&s, prospect(found(1), Value::Null)).await;
+    let id = s.list("crm_opportunity").await.remove(0)["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let business = s.list("crm_business").await.remove(0)["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    edit(&s, &business, json!({"verification": "rejected"})).await;
+    step(&s, &id, "complete_number", "").await;
+    assert_eq!(
+        s.list("crm_business").await.remove(0)["data"]["verification"],
+        "rejected"
+    );
+}
+
+#[tokio::test]
+async fn only_a_person_chooses_the_next_step() {
+    let s = site().await;
+    file(&s, prospect(found(1), Value::Null)).await;
+    let id = s.list("crm_opportunity").await.remove(0)["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    for actor in [s.agent(), s.visitor()] {
+        let input = json!({"opportunity": id, "step": "prepare_sample"});
+        assert!(s.run_as(&actor, "crm.next_step.set", input).await.is_err());
+    }
+}

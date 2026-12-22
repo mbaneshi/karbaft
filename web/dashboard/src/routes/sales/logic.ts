@@ -35,10 +35,26 @@ export interface Deal {
 	source: string;
 	/** Its verified payments; null when payments could not be read. */
 	payments: Payment[] | null;
+	/** Where and when the business was found, and what was seen then. */
+	found: { source: string; at: string; restrictions: string; finding: string };
+	/** What a person still has to find out, worked out here and never stored. */
+	missing: Missing[];
+	/** The next step a person chose; 'none' until someone does. */
+	step: string;
+	stepReason: string;
 	/** A customer stage with no verified payment behind it. */
 	unverified: boolean;
 	/** Whole rials (ADR 0003): the contract value once won, the estimate before. */
 	valueRial: number | null;
+}
+
+export type Missing = 'phone' | 'website' | 'address' | 'person';
+
+/** What the records lack. `people` is null when contacts could not be read. */
+export function missingFacts(business: Record<string, unknown>, businessId: string, people: Set<string> | null): Missing[] {
+	const out: Missing[] = (['phone', 'website', 'address'] as const).filter((f) => !str(business[f]).trim());
+	if (people && !people.has(businessId)) out.push('person');
+	return out;
 }
 
 export interface Filters {
@@ -92,8 +108,10 @@ export function deals(
 	activities: EntityRow[],
 	now: Date,
 	tz: string,
-	payments: Payment[] | null = null
+	payments: Payment[] | null = null,
+	contacts: EntityRow[] | null = null
 ): Deal[] {
+	const people = contacts && new Set(contacts.filter((c) => str(c.data.name).trim()).map((c) => str(c.data.business)));
 	const biz = new Map(businesses.map((b) => [b.id, b.data]));
 	const last = lastActivities(activities);
 	return opps.map((o) => {
@@ -120,6 +138,10 @@ export function deals(
 			owner: str(o.data.owner),
 			nextAction: str(o.data.next_action),
 			source: str(o.data.acquisition_source) || 'unknown',
+			found: { source: str(b.source), at: str(b.collected_at), restrictions: str(b.usage_restrictions), finding: str(o.data.observed_problems) },
+			missing: businessId && biz.has(businessId) ? missingFacts(b, businessId, people) : [],
+			step: str(o.data.next_step) || 'none',
+			stepReason: str(o.data.next_step_reason),
 			payments: payments ? payments.filter((p) => p.opportunity === o.id) : null,
 			unverified: payments !== null && CUSTOMER.includes(stage) && !payments.some((p) => p.opportunity === o.id),
 			valueRial: CUSTOMER.includes(stage) ? (num(o.data.won_value_rial) ?? num(o.data.estimated_value_rial)) : num(o.data.estimated_value_rial)
@@ -188,6 +210,12 @@ export interface RowEdit {
 	owner: string;
 	nextAction: string;
 	source: string;
+}
+
+/** A chosen step as the command takes it, or null when the dialog left it as it was. */
+export function stepChange(d: Deal, step: string, reason: string): { step: string; reason: string } | null {
+	const why = step === 'not_suitable' ? reason.trim() : '';
+	return step === d.step && why === (d.step === 'not_suitable' ? d.stepReason : '') ? null : { step, reason: why };
 }
 
 /** The dialog's starting values for a deal. */

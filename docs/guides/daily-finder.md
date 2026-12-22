@@ -20,10 +20,14 @@ a search by hand. It is **off** until you switch it on.
 
 ## What you see on the desk
 
-Each business with where it came from, the date and the map's licence line; one
-sentence about its site, with the date it was measured; and, where something is
-missing (phone, website, address), "تکمیل به دست آدم" with what to fill in. Expect
-most to need that: the map rarely has a number or a website.
+On the sales desk, open a deal ("چرا و بعد چه"): where the business was found and
+when, the map's licence line, one sentence about its site, and what is still missing
+(phone, website, address, a person's name). Expect most to lack something: the map
+rarely has a number or a website.
+
+You choose the next step there; the finder never does. "مناسب نیست" asks for a few
+words and marks the business rejected, so it is not found again. Choosing another
+step takes that back.
 
 ## Switch it on
 

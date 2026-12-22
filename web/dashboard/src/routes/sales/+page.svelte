@@ -25,7 +25,7 @@
 	let off = $state(false);
 	let failure = $state('');
 	let notes = $state<string[]>([]);
-	let rows = $state<{ opps: EntityRow[]; businesses: EntityRow[]; activities: EntityRow[]; payments: Payment[] | null } | null>(null);
+	let rows = $state<{ opps: EntityRow[]; businesses: EntityRow[]; activities: EntityRow[]; payments: Payment[] | null; contacts: EntityRow[] | null } | null>(null);
 	let attempt = $state(0);
 	let filters = $state<Filters>({ ...NO_FILTERS });
 	let editing = $state<Deal | null>(null);
@@ -60,13 +60,19 @@
 					return null;
 				}
 			);
-			const [opps, businesses, activities, payments] = await Promise.all([
+			// Without the contacts the dialog simply does not say a person's name is missing.
+			const people = listAll('crm_contact').then(
+				(r) => r.items,
+				() => null
+			);
+			const [opps, businesses, activities, payments, contacts] = await Promise.all([
 				listAll('crm_opportunity'),
 				side('crm_business', SALES.businessesFailed, missing),
 				side('crm_activity', SALES.activitiesFailed, missing),
-				paid
+				paid,
+				people
 			]);
-			rows = { opps: opps.items, businesses, activities, payments };
+			rows = { opps: opps.items, businesses, activities, payments, contacts };
 			notes = missing;
 		} catch (e) {
 			failure = message(e);
@@ -82,7 +88,7 @@
 	const stageLabels = $derived(enumLabels(info?.crm_opportunity, 'stage'));
 	const kindLabels = $derived(enumLabels(info?.crm_activity, 'kind'));
 	const tz = $derived(siteTz(info?.crm_opportunity));
-	const all = $derived<Deal[] | null>(rows ? deals(rows.opps, rows.businesses, rows.activities, now, tz, rows.payments) : null);
+	const all = $derived<Deal[] | null>(rows ? deals(rows.opps, rows.businesses, rows.activities, now, tz, rows.payments, rows.contacts) : null);
 	// The stage chips count what the other filters leave, so a chip never promises rows it cannot show.
 	const beforeStage = $derived(all ? all.filter((d) => matches(d, { ...filters, stage: '' })) : []);
 	const counts = $derived(stageCounts(beforeStage));
@@ -95,6 +101,12 @@
 	const filtered = $derived(filters.stage !== '' || filters.city !== '' || filters.category !== '' || filters.query.trim() !== '' || filters.dueOnly || filters.gapsOnly);
 	// The two fields exist on a site once its CRM has them; until then they are neither shown nor written.
 	const hasOwnerFields = $derived(Boolean(info?.crm_opportunity?.schema.properties?.owner && info?.crm_opportunity?.schema.properties?.next_action));
+
+	const stepLabels = $derived(enumLabels(info?.crm_opportunity, 'next_step'));
+	const edited = (d: Deal) => {
+		editing = d;
+		editOpen = true;
+	};
 
 	const money = (rial: number | null) =>
 		rial === null ? SALES.none : toman(rial);
@@ -183,6 +195,7 @@
 								<!-- On a phone the stage column is off screen; it is said here instead. -->
 								<span class="sub phone-stage" data-testid="phone-stage">{stageLabel(stageLabels, d.stage, CRM.legacyMark)}</span>
 								{#if d.unverified}<span class="phone-stage"><Badge tone="warning">{SALES.unverified}</Badge></span>{/if}
+								<span class="phone-stage"><Button variant="quiet" onclick={() => edited(d)}>{SALES.why}</Button></span>
 							</th>
 							<td>{d.city || SALES.none}</td>
 							<td>
@@ -202,6 +215,7 @@
 							{#if hasOwnerFields}
 								<td class="wrap" data-testid="owner-cell">
 									{#if d.owner}<Ltr text={d.owner} />{:else if missingOwnerOrAction(d)}<Badge tone="warning">{SALES.noOwner}</Badge>{:else}{SALES.none}{/if}
+									{#if d.step !== 'none'}<span class="sub" data-testid="step">{stepLabels[d.step] ?? d.step}</span>{/if}
 									{#if d.nextAction}<span class="sub">{d.nextAction}</span>{:else if missingOwnerOrAction(d)}<Badge tone="warning">{SALES.noNextAction}</Badge>{/if}
 								</td>
 							{/if}
@@ -228,10 +242,7 @@
 								<Button
 									variant="quiet"
 									icon="pencil"
-									onclick={() => {
-										editing = d;
-										editOpen = true;
-									}}>{SALES.edit}</Button
+									onclick={() => edited(d)}>{SALES.edit}</Button
 								>
 							</td>
 						</tr>
@@ -250,6 +261,8 @@
 			stages={stageChoices(stageLabels, editing.stage, CRM.legacyMark)}
 			ownerFields={hasOwnerFields}
 			sources={Object.entries(enumLabels(info?.crm_opportunity, 'acquisition_source')).map(([value, label]) => ({ value, label }))}
+			steps={Object.entries(stepLabels).map(([value, label]) => ({ value, label }))}
+			foundBy={enumLabels(info?.crm_business, 'source')}
 			{tz}
 			ondone={(title) => {
 				toasts.show(SALES.saved(title), 'success');

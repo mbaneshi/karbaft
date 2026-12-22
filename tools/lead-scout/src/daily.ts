@@ -71,12 +71,6 @@ const PAUSE_BETWEEN_SITES_MS = 1_500;
 
 const REFUSAL = /HTTP (403|429|504)\b/;
 
-const MISSING: [keyof BusinessRow, string][] = [
-  ["phone", "تلفن"],
-  ["website", "وب‌سایت"],
-  ["address", "نشانی"],
-];
-
 function fingerprint(r: BusinessRow): string {
   return new Bun.CryptoHasher("sha256").update(JSON.stringify([r.name, r.phone, r.website, r.address])).digest("hex").slice(0, 16);
 }
@@ -156,12 +150,9 @@ export async function runDaily(settings: Settings, state: State, deps: Deps): Pr
     : [];
   for (const [i, p] of prospects.entries()) {
     const r = picked[i]!;
-    const missing = MISSING.filter(([k]) => !r[k]).map(([, label]) => label);
     const seen = finding(r.category, r.website, presence.find((x) => x.source_ref === r.source_ref), r.collected_at);
-    const plan: NonNullable<Prospect["plan"]> = {};
-    if (seen) plan.observed_problems = seen;
-    if (missing.length) Object.assign(plan, { next_action: `تکمیل به دست آدم: ${missing.join("، ")}`, priority: r.phone ? "normal" : "low" });
-    if (Object.keys(plan).length) p.plan = plan;
+    // What is missing is worked out on the desk, and the next step is a person's.
+    p.plan = { priority: r.phone ? "normal" : "low", ...(seen ? { observed_problems: seen } : {}) };
     next.seen[r.source_ref] = fingerprint(r);
   }
   next.filed_today += taken.length;

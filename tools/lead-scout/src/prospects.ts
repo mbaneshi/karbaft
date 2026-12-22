@@ -18,7 +18,7 @@ export interface Prospect {
   asset_tag: string;
   min_score?: number;
   /** What a person still has to do; fills only empty fields of the deal. */
-  plan?: { observed_problems?: string; next_action?: string; priority?: "low" | "normal" };
+  plan?: { observed_problems?: string; priority?: "low" | "normal" };
 }
 
 export interface ProspectOptions {

@@ -3,7 +3,7 @@ import type { Locator, Page } from '@playwright/test';
 import { expect, MODES, open, SIZES, test } from './fixtures';
 
 /**
- * The sales desk, its payment fields and the numbers board (#377):
+ * The sales desk, a deal's "why, and what next", its payment fields and the numbers board (#377):
  * screenshots at 360/1280 × light/dark, axe, and at 360 the stage under the
  * business name with no cell clipped. The API is mocked here; every name,
  * number and amount is made up.
@@ -24,9 +24,10 @@ const MODULES = [
 				stage: { enum: stages, 'x-labels': labels },
 				owner: { type: 'string' },
 				next_action: { type: 'string' },
-				acquisition_source: { enum: sources, 'x-labels': sourceLabels }
+				acquisition_source: { enum: sources, 'x-labels': sourceLabels },
+				next_step: { enum: ['none', 'complete_number', 'look_at_site', 'prepare_sample', 'not_suitable'], 'x-labels': ['انتخاب نشده', 'کامل‌کردن شماره', 'دیدن سایت', 'ساختن سایت نمونه', 'مناسب نیست'] }
 			}),
-			entity('crm_business', 'کسب‌وکار', {}),
+			entity('crm_business', 'کسب‌وکار', { source: { enum: ['osm', 'manual'], 'x-labels': ['نقشهٔ باز (OSM)', 'دستی'] } }),
 			entity('crm_activity', 'فعالیت', { kind: { enum: ['call', 'message', 'demo'], 'x-labels': ['تماس تلفنی', 'پیام', 'نمایش محصول'] } })
 		]
 	}
@@ -34,7 +35,7 @@ const MODULES = [
 
 const plan = ['discovered', 'qualified', 'demo_prepared', 'contacted', 'responded', 'meeting', 'proposal', 'negotiation', 'payment_received', 'onboarding', 'lost'];
 const row = (id: string, data: object) => ({ id, version: 1, data });
-const BUSINESSES = plan.map((_, i) => row(`b${i}`, { name: `کلینیک نمونهٔ ${(i + 1).toLocaleString('fa-IR')}`, category: 'دندانپزشکی', city: 'شیراز', phone: `0713000${1000 + i}` }));
+const BUSINESSES = plan.map((_, i) => row(`b${i}`, { name: `کلینیک نمونهٔ ${(i + 1).toLocaleString('fa-IR')}`, category: 'دندانپزشکی', city: 'شیراز', phone: `0713000${1000 + i}`, ...(i ? {} : { source: 'osm', collected_at: '2026-12-07T06:00:00.000Z', usage_restrictions: '© OpenStreetMap contributors, ODbL', website: 'https://clinic.example' }) }));
 const DEALS = plan.map((stage, i) =>
 	row(`o${i}`, {
 		business: `b${i}`,
@@ -44,11 +45,12 @@ const DEALS = plan.map((stage, i) =>
 		next_action: i === 6 ? '' : 'تماس برای قرار بعدی',
 		next_follow_up: i < 8 ? `2026-12-${String(6 + i).padStart(2, '0')}T05:30:00.000Z` : null,
 		estimated_value_rial: 60_000_000 + 10_000_000 * i,
-		lost_reason: stage === 'lost' ? 'هزینه' : ''
+		lost_reason: stage === 'lost' ? 'هزینه' : '',
+		...(i ? {} : { next_step: 'look_at_site', observed_problems: 'سایت دارد، ولی صفحهٔ اول آن برای نمایش روی گوشی تنظیم نشده است (۱۶ آذر ۱۴۰۵)' })
 	})
 );
 const ACTIVITIES = plan.slice(0, 6).map((_, i) => row(`a${i}`, { opportunity: `o${i}`, kind: ['call', 'message', 'demo'][i % 3], occurred_at: `2026-12-0${1 + i}T09:00:00.000Z` }));
-const ENTITIES: Record<string, unknown[]> = { crm_opportunity: DEALS, crm_business: BUSINESSES, crm_activity: ACTIVITIES };
+const ENTITIES: Record<string, unknown[]> = { crm_opportunity: DEALS, crm_business: BUSINESSES, crm_activity: ACTIVITIES, crm_contact: [] };
 
 const step = (opportunity: string, from: string, to: string) => ({ opportunity, from, to, at: '2026-12-07T08:00:00.000Z', actor: 'u1', actor_kind: 'human' });
 const COMMANDS: Record<string, unknown> = {
@@ -76,6 +78,12 @@ async function mock(page: Page) {
 const views = {
 	desk: async (page: Page) => {
 		await page.getByTestId('deals').waitFor();
+	},
+	/** A found deal's dialog, opened from where a phone or a wide screen offers it. */
+	why: async (page: Page) => {
+		const name = page.viewportSize()!.width < 600 ? 'چرا و بعد چه' : 'تغییر';
+		await page.locator('[data-testid=deal][data-stage=discovered]').getByRole('button', { name }).click();
+		await page.getByTestId('why').waitFor();
 	},
 	numbers: async (page: Page) => {
 		await page.getByTestId('commercial').waitFor();
@@ -105,7 +113,7 @@ for (const view of Object.keys(views) as (keyof typeof views)[]) {
 				void external;
 				await page.setViewportSize(size);
 				await show(page, view, mode);
-				await expect(page).toHaveScreenshot(`sales-${view}-${size.width}-${mode}.png`, { fullPage: view !== 'payment' });
+				await expect(page).toHaveScreenshot(`sales-${view}-${size.width}-${mode}.png`, { fullPage: view !== 'payment' && view !== 'why' });
 			});
 		}
 	}
@@ -137,4 +145,15 @@ test('sales desk at 360: the stage sits under the business name, inside the scre
 	expect(clipped).toEqual([]);
 	// The page itself does not scroll sideways; the table scrolls inside it.
 	expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(SIZES[0].width);
+});
+
+test('a deal at 360: why and what next is inside the screen', async ({ page, external }) => {
+	void external;
+	await page.setViewportSize(SIZES[0]);
+	await show(page, 'why', 'light');
+	const why = page.getByTestId('why');
+	const box = await rect(why);
+	expect(box.x).toBeGreaterThanOrEqual(0);
+	expect(box.x + box.width).toBeLessThanOrEqual(SIZES[0].width);
+	expect(await why.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
 });
