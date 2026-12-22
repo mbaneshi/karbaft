@@ -178,3 +178,45 @@ async fn the_log_names_what_happened_and_holds_no_label_or_key() {
     let whole = format!("{events:?}");
     assert!(!whole.contains("secret-label") && !whole.contains(&key));
 }
+
+#[tokio::test]
+async fn a_key_can_be_limited_to_some_record_types() {
+    let site = site().await;
+    let out = site
+        .run(
+            "mcp.key.create",
+            json!({"label": "shop only", "types": ["shop_product", "faq_item", "faq_item"]}),
+        )
+        .await
+        .unwrap();
+    let key = out["key"].as_str().unwrap();
+    let owner = resolve(site.pool(), Utc::now(), key)
+        .await
+        .unwrap()
+        .unwrap();
+    // Stored sorted, without repeats.
+    assert_eq!(
+        owner.types,
+        Some(vec!["faq_item".to_owned(), "shop_product".to_owned()])
+    );
+    let list = site.run("mcp.key.list", json!({})).await.unwrap();
+    assert_eq!(
+        list["keys"][0]["types"],
+        json!(["faq_item", "shop_product"])
+    );
+    // No limit: every type the site offers.
+    let (_, open) = new_key(&site, "everything").await;
+    let owner = resolve(site.pool(), Utc::now(), &open)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(owner.types, None);
+    // An empty list and a name that is no record type are refused.
+    for types in [json!([]), json!(["Not A Type"]), json!(["a.b"])] {
+        let err = site
+            .run("mcp.key.create", json!({"label": "x", "types": types}))
+            .await
+            .unwrap_err();
+        assert_eq!(err.code(), "validation.failed", "{types}");
+    }
+}

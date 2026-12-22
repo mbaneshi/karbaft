@@ -1,0 +1,46 @@
+export const MCP = {
+	nav: 'Outside assistants',
+	title: 'Access for outside assistants',
+	intro:
+		'With an access key, an AI assistant outside this site (on your computer, your phone or another service) can work with the site through the MCP standard. It can read only the fields the site lets an assistant see. It can never change anything by itself: every change it asks for waits in your inbox until you approve it.',
+	newTitle: 'New key',
+	label: 'Name',
+	labelHint: 'What will use this key, for example "desktop assistant". You will see this name in the inbox.',
+	scopeTitle: 'What the key can reach',
+	scopeAll: 'Everything the site offers assistants',
+	scopeSome: 'Limit this key to some parts',
+	scopeNone: 'Choose at least one.',
+	noTypes: 'No part of this site is offered to assistants yet.',
+	can: { read: 'read', propose: 'propose changes' },
+	create: 'Make key',
+	createdTitle: 'Your new key',
+	createdOnce: 'Copy it now. It is shown only this once; the site keeps no copy it could show you again.',
+	key: 'Key',
+	address: 'Address',
+	copy: 'Copy',
+	copied: 'Copied.',
+	copyFailed: 'Could not copy. Select the text and copy it by hand.',
+	howTo: 'In your assistant, add an MCP server with this address and send the key in the header "Authorization: Bearer <key>".',
+	done: 'I saved it',
+	listTitle: 'Active keys',
+	empty: 'No key yet.',
+	emptyText: 'Make a key to connect an outside assistant.',
+	created: 'Made',
+	expires: 'Ends',
+	lastUsed: 'Last used',
+	never: 'not used yet',
+	scope: 'Reaches',
+	all: 'everything offered',
+	revoke: 'Revoke',
+	revokeSure: 'Revoke for good?',
+	revokeYes: 'Yes, revoke',
+	cancel: 'Cancel',
+	revoked: 'The key was revoked and no longer works.',
+	off: 'This part is not switched on for this site.'
+};
+
+export const MCP_ERRORS = {
+	'mcp.too_many_keys': 'You have the most keys allowed. Revoke one first.',
+	'mcp.types': 'The chosen parts are not valid.',
+	length: 'The name must be 1 to 60 characters.'
+};

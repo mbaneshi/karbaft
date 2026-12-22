@@ -19,13 +19,13 @@
 //!
 //! [`Proposals::submit`]: karb_core::proposal::Proposals::submit
 
-use crate::{app::AppState, forms::RateLimiter, problem::Problem};
+use crate::{api::auth::CurrentUser, app::AppState, forms::RateLimiter, problem::Problem};
 use axum::{
     Json, Router,
     extract::{FromRequestParts, State},
     http::{HeaderValue, StatusCode, header, request::Parts},
     response::{IntoResponse, Response},
-    routing::post,
+    routing::{get, post},
 };
 use chrono::Duration;
 use karb_core::{
@@ -33,10 +33,11 @@ use karb_core::{
     auth::{self, Actor, ActorKind, User},
     command::CommandError,
     ctx::Ctx,
+    policy::Decision,
     proposal::{Provenance, Submitted, Why, content_hash},
 };
 use serde_json::{Value, json};
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 /// The origin of every proposal filed through this door.
 pub const ORIGIN: &str = "mcp";
@@ -53,7 +54,9 @@ const METHOD_NOT_FOUND: i64 = -32601;
 const INVALID_PARAMS: i64 = -32602;
 
 pub fn routes() -> Router<AppState> {
-    Router::new().route("/mcp", post(handle))
+    Router::new()
+        .route("/mcp", post(handle))
+        .route("/mcp/types", get(types))
 }
 
 /// Calls per key per minute.
@@ -68,6 +71,8 @@ pub struct McpCaller {
     user: User,
     key_id: String,
     label: String,
+    /// The record types the key is limited to; `None` for no limit.
+    types: Option<Vec<String>>,
 }
 
 fn unauthorized() -> Response {
@@ -101,13 +106,13 @@ impl FromRequestParts<AppState> for McpCaller {
                 return Err(unauthorized());
             }
         };
-        let (key_id, user_id, label) = key;
-        match auth::user_by_id(&state.pool, &user_id).await {
+        match auth::user_by_id(&state.pool, &key.user_id).await {
             // A key acts for a person, with the permissions they hold now.
             Ok(Some(user)) if user.kind == ActorKind::Human => Ok(McpCaller {
                 user,
-                key_id,
-                label,
+                key_id: key.key_id,
+                label: key.label,
+                types: key.types,
             }),
             Ok(_) => Err(unauthorized()),
             Err(e) => {
@@ -118,17 +123,23 @@ impl FromRequestParts<AppState> for McpCaller {
     }
 }
 
-/// The commands this door offers `agent`: what records opted in to, and of
-/// those only what the agent's person may run.
-fn offered(state: &AppState, agent: &Actor) -> Vec<Value> {
+/// The commands this door offers `agent`: what records opted in to, of
+/// those only what the agent's person may run, and of those only the record
+/// types the key is limited to (`types`; `None` for no limit).
+fn offered(state: &AppState, agent: &Actor, types: Option<&[String]>) -> Vec<Value> {
+    let within = |type_: &str| types.is_none_or(|t| t.iter().any(|x| x == type_));
     let mut names = BTreeSet::new();
     for def in state.modules.agent_readable() {
-        names.insert(format!("{}.read", def.type_));
-        names.insert(format!("{}.find", def.type_));
+        if within(&def.type_) {
+            names.insert(format!("{}.read", def.type_));
+            names.insert(format!("{}.find", def.type_));
+        }
     }
     for def in state.modules.agent_proposed() {
-        names.insert(format!("{}.create", def.type_));
-        names.insert(format!("{}.update", def.type_));
+        if within(&def.type_) {
+            names.insert(format!("{}.create", def.type_));
+            names.insert(format!("{}.update", def.type_));
+        }
     }
     state
         .commands
@@ -139,6 +150,49 @@ fn offered(state: &AppState, agent: &Actor) -> Vec<Value> {
         .filter(|c| c["name"].as_str().is_some_and(|n| names.contains(n)))
         .cloned()
         .collect()
+}
+
+/// `GET /v1/mcp/types`, for the keys screen: the record types a key of the
+/// signed-in person could reach, each with its label and whether an agent
+/// may read it and propose changes to it. Session only; a key never sees it.
+async fn types(
+    State(state): State<AppState>,
+    CurrentUser(user): CurrentUser,
+) -> Result<Json<Value>, Problem> {
+    if !state.modules.is_enabled(MODULE) {
+        return Err(Problem::module_disabled());
+    }
+    if let Decision::Deny { .. } = state.policy.check(&user, "mcp:manage") {
+        return Err(Problem::forbidden());
+    }
+    let agent = Actor::agent_for(&user);
+    let names: BTreeSet<String> = offered(&state, &agent, None)
+        .iter()
+        .filter_map(|c| c["name"].as_str().map(str::to_owned))
+        .collect();
+    let has = |type_: &str, verb: &str| names.contains(&format!("{type_}.{verb}"));
+    let mut labels = BTreeMap::new();
+    for def in state
+        .modules
+        .agent_readable()
+        .into_iter()
+        .chain(state.modules.agent_proposed())
+    {
+        labels.insert(def.type_.clone(), def.label_plural.clone());
+    }
+    let items: Vec<Value> = labels
+        .iter()
+        .map(|(type_, label)| {
+            json!({
+                "type": type_,
+                "label": label,
+                "read": has(type_, "read"),
+                "propose": has(type_, "create") || has(type_, "update"),
+            })
+        })
+        .filter(|t| t["read"] == true || t["propose"] == true)
+        .collect();
+    Ok(Json(json!({ "items": items })))
 }
 
 fn answer(id: &Value, result: Value) -> Response {
@@ -185,7 +239,10 @@ async fn handle(State(state): State<AppState>, caller: McpCaller, body: String) 
     match method {
         "initialize" => answer(&id, initialize(&params)),
         "ping" => answer(&id, json!({})),
-        "tools/list" => answer(&id, json!({"tools": tools(&state, &agent)})),
+        "tools/list" => answer(
+            &id,
+            json!({"tools": tools(&state, &agent, caller.types.as_deref())}),
+        ),
         "tools/call" => match call(&state, &caller, agent, &params).await {
             Ok(result) => answer(&id, result),
             Err(message) => failure(&id, INVALID_PARAMS, &message),
@@ -213,8 +270,8 @@ fn initialize(params: &Value) -> Value {
     })
 }
 
-fn tools(state: &AppState, agent: &Actor) -> Vec<Value> {
-    let list = Value::Array(offered(state, agent));
+fn tools(state: &AppState, agent: &Actor, types: Option<&[String]>) -> Vec<Value> {
+    let list = Value::Array(offered(state, agent, types));
     command_tools(&list)
         .into_iter()
         .map(|t| {
@@ -238,7 +295,7 @@ async fn call(
 ) -> Result<Value, String> {
     let name = params["name"].as_str().ok_or("params.name is required")?;
     let command = command_name(name);
-    if !offered(state, &agent)
+    if !offered(state, &agent, caller.types.as_deref())
         .iter()
         .any(|c| c["name"] == command.as_str())
     {

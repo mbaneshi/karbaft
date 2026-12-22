@@ -37,19 +37,33 @@ pub fn all() -> Vec<Box<dyn Module>> {
     modules
 }
 
-/// The key id, its person's id and its label behind an MCP access key
-/// (#459). `None` for an unknown, expired or revoked key, and always in a
-/// build without the `mcp` module.
+/// An active MCP access key (#459): which one, whose, what its person
+/// called it, and the record types it is limited to (`None` for no limit).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct McpKey {
+    pub key_id: String,
+    pub user_id: String,
+    pub label: String,
+    pub types: Option<Vec<String>>,
+}
+
+/// The key behind an MCP access key's text. `None` for an unknown, expired
+/// or revoked key, and always in a build without the `mcp` module.
 pub async fn mcp_key_user(
     pool: &karb_core::sdk::sqlx::SqlitePool,
     now: chrono::DateTime<chrono::Utc>,
     token: &str,
-) -> karb_core::sdk::anyhow::Result<Option<(String, String, String)>> {
+) -> karb_core::sdk::anyhow::Result<Option<McpKey>> {
     #[cfg(feature = "mcp")]
     {
         Ok(karb_module_mcp::resolve(pool, now, token)
             .await?
-            .map(|k| (k.key_id, k.user_id, k.label)))
+            .map(|k| McpKey {
+                key_id: k.key_id,
+                user_id: k.user_id,
+                label: k.label,
+                types: k.types,
+            }))
     }
     #[cfg(not(feature = "mcp"))]
     {

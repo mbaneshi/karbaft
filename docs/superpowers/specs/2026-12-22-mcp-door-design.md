@@ -1,7 +1,7 @@
 # The MCP door: outside agents on a karb site
 
 Issue: #459. Box: engine (every customer space gets the same door).
-Status: slice 1 is built in this change. Slices 2 to 5 are proposals.
+Status: slices 1 and 3 are built in this change. Slices 2, 4 and 5 are proposals.
 
 ## What it is
 
@@ -57,6 +57,8 @@ An access key, sent as `Authorization: Bearer <key>`.
   password changes. A person holds at most 10 active keys.
 - A session cookie is not accepted at the door, and a key is not accepted
   anywhere else.
+- A key can be limited to some record types. Outside its limit a tool does
+  not exist for that key.
 - The inbox shows which key a proposal came through, and the event log
   records `mcp:<key id>` as the cause of everything a call writes.
 - 120 calls a minute per key.
@@ -82,23 +84,32 @@ and calls no provider.
 cargo run -p karb-server --features mcp -- serve
 ```
 
-Make a key (signed in to the dashboard, from the browser console or any
-client that holds the session cookie):
-
-```
-POST /v1/commands/mcp.key.create   {"label": "desktop assistant"}
-```
-
-Then point an MCP client at `https://<site>/v1/mcp` with the header
+Sign in to the dashboard and open «دستیارهای بیرونی» (`/mcp`). Make a key,
+copy it, and point an MCP client at `https://<site>/v1/mcp` with the header
 `Authorization: Bearer <key>`.
+
+## The keys screen
+
+Box: customer space (the site's own dashboard). Route `/mcp`, in the menu
+under the assistant section, only while the site's `mcp` module is on and
+only for a person who holds `mcp:manage`.
+
+- Make a key: a name, and either everything the site offers agents or a
+  chosen list of record types. Each type says what an agent may do with it
+  (read, propose changes). The list comes from `GET /v1/mcp/types`, which
+  answers a session only.
+- The new key and the door's address are shown once, with copy buttons.
+  Closing the panel removes the key from the page.
+- Active keys: name, made, ends, last used (Jalali), and what each reaches.
+- Revoke asks a second time before it acts.
 
 ## Slices
 
 1. **Door, keys, tools** (this change).
 2. **Resources**: the business's description as MCP resources; the
    site's skills as MCP prompts once skills are data.
-3. **Keys in the dashboard**: a screen to make, see and revoke keys, with
-   a per-key choice of which record types it may touch.
+3. **Keys in the dashboard** (this change): a screen to make, see and
+   revoke keys, with a per-key choice of which record types it may touch.
 4. **MCP client**: the site's own assistant uses outside MCP servers as
    tools, each behind an adapter and the AI gate, with redaction before
    any text leaves.

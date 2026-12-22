@@ -31,6 +31,8 @@ mod tests;
 pub const KEY_TTL_DAYS: i64 = 90;
 /// Active keys one person may hold.
 pub const MAX_KEYS: i64 = 10;
+/// Record types one key may be limited to.
+pub const MAX_TYPES: usize = 50;
 /// The longest label, in characters.
 pub const MAX_LABEL_CHARS: usize = 60;
 /// Every key starts with this, so a leaked one is recognisable.
@@ -48,7 +50,8 @@ CREATE TABLE IF NOT EXISTS mcp_key (
     created_at TEXT NOT NULL,
     expires_at TEXT NOT NULL,
     last_used_at TEXT,
-    revoked_at TEXT
+    revoked_at TEXT,
+    types TEXT
 );
 CREATE INDEX IF NOT EXISTS mcp_key_user ON mcp_key (user_id);
 ";
@@ -74,12 +77,32 @@ fn other(e: impl Into<anyhow::Error>) -> CommandError {
     CommandError::Other(e.into())
 }
 
+/// `id, user_id, label, last_used_at, types` of one key.
+type KeyRow = (String, String, String, Option<String>, Option<String>);
+/// `id, label, created_at, expires_at, last_used_at, types` of one key.
+type ListRow = (
+    String,
+    String,
+    String,
+    String,
+    Option<String>,
+    Option<String>,
+);
+
 /// An active key: which one, whose it is, and what its person called it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct KeyOwner {
     pub key_id: String,
     pub user_id: String,
     pub label: String,
+    /// The record types the key is limited to; `None` for every type the
+    /// site offers agents.
+    pub types: Option<Vec<String>>,
+}
+
+/// The stored list of record types, or `None` when the key has no limit.
+fn stored_types(json: Option<String>) -> Option<Vec<String>> {
+    json.and_then(|t| serde_json::from_str(&t).ok())
 }
 
 /// The key behind `token`, when it is active. Records the use, at most once
@@ -94,15 +117,15 @@ pub async fn resolve(
         return Ok(None);
     }
     let at = to_db(now);
-    let row: Option<(String, String, String, Option<String>)> = sqlx::query_as(
-        "SELECT id, user_id, label, last_used_at FROM mcp_key \
+    let row: Option<KeyRow> = sqlx::query_as(
+        "SELECT id, user_id, label, last_used_at, types FROM mcp_key \
          WHERE token_hash = ? AND revoked_at IS NULL AND expires_at > ?",
     )
     .bind(token_hash(token))
     .bind(&at)
     .fetch_optional(pool)
     .await?;
-    let Some((key_id, user_id, label, last_used)) = row else {
+    let Some((key_id, user_id, label, last_used, types)) = row else {
         return Ok(None);
     };
     let stale = to_db(now - Duration::minutes(TOUCH_AFTER_MINUTES));
@@ -117,6 +140,7 @@ pub async fn resolve(
         key_id,
         user_id,
         label,
+        types: stored_types(types),
     }))
 }
 
@@ -126,6 +150,40 @@ pub struct CreateInput {
     /// What will use the key, for example "desktop assistant".
     #[schemars(length(min = 1, max = 60))]
     pub label: String,
+    /// Limit the key to these record types (for example `["shop_product"]`).
+    /// Left out: every type the site offers agents.
+    #[serde(default)]
+    #[schemars(length(min = 1, max = 50))]
+    pub types: Option<Vec<String>>,
+}
+
+fn invalid(pointer: &str, code: &str, message: String) -> CommandError {
+    let mut errors = FieldErrors::default();
+    errors.insert(pointer.to_owned(), code.to_owned(), message);
+    CommandError::Invalid(errors)
+}
+
+/// The limit as it is stored: sorted, without repeats. A type is a record
+/// type's name, so lower-case letters, digits and `_`.
+fn checked_types(types: Option<Vec<String>>) -> Result<Option<Vec<String>>, CommandError> {
+    let Some(mut types) = types else {
+        return Ok(None);
+    };
+    types.sort();
+    types.dedup();
+    let named = |t: &String| {
+        (1..=64).contains(&t.len())
+            && t.bytes()
+                .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_')
+    };
+    if types.is_empty() || types.len() > MAX_TYPES || !types.iter().all(named) {
+        return Err(invalid(
+            "/types",
+            "mcp.types",
+            format!("types must be 1 to {MAX_TYPES} record type names"),
+        ));
+    }
+    Ok(Some(types))
 }
 
 #[derive(Serialize, JsonSchema)]
@@ -158,14 +216,17 @@ impl Command for CreateKey {
         }
         let label = input.label.trim();
         if label.is_empty() || label.chars().count() > MAX_LABEL_CHARS {
-            let mut errors = FieldErrors::default();
-            errors.insert(
-                "/label".to_owned(),
-                "length".to_owned(),
+            return Err(invalid(
+                "/label",
+                "length",
                 format!("label must be 1 to {MAX_LABEL_CHARS} characters"),
-            );
-            return Err(CommandError::Invalid(errors));
+            ));
         }
+        let types = checked_types(input.types)?;
+        let stored = types
+            .as_ref()
+            .map(|t| serde_json::to_string(t).map_err(other))
+            .transpose()?;
         let now = ctx.clock.now();
         let at = to_db(now);
         let mut tx = self.db.write(Self::NAME).await?;
@@ -188,8 +249,8 @@ impl Command for CreateKey {
         let key = new_token();
         let expires_at = to_db(now + Duration::days(KEY_TTL_DAYS));
         sqlx::query(
-            "INSERT INTO mcp_key (id, user_id, label, token_hash, created_at, expires_at) \
-             VALUES (?, ?, ?, ?, ?, ?)",
+            "INSERT INTO mcp_key (id, user_id, label, token_hash, created_at, expires_at, types) \
+             VALUES (?, ?, ?, ?, ?, ?, ?)",
         )
         .bind(&id)
         .bind(&ctx.actor.sub)
@@ -197,6 +258,7 @@ impl Command for CreateKey {
         .bind(token_hash(&key))
         .bind(&at)
         .bind(&expires_at)
+        .bind(&stored)
         .execute(tx.conn())
         .await
         .map_err(other)?;
@@ -206,7 +268,7 @@ impl Command for CreateKey {
                 entity_type: "mcp_key",
                 entity_id: &id,
                 event: "mcp_key.created",
-                changed: &["label", "expires_at"],
+                changed: &["label", "expires_at", "types"],
             },
         )
         .await?;
@@ -231,6 +293,8 @@ pub struct KeyInfo {
     pub created_at: String,
     pub expires_at: String,
     pub last_used_at: Option<String>,
+    /// The record types the key is limited to; absent for no limit.
+    pub types: Option<Vec<String>>,
 }
 
 #[derive(Serialize, JsonSchema)]
@@ -254,8 +318,8 @@ impl Command for ListKeys {
 
     async fn execute(&self, ctx: &Ctx, _input: ListInput) -> Result<Keys, CommandError> {
         let mut read = self.db.read().await?;
-        let rows: Vec<(String, String, String, String, Option<String>)> = sqlx::query_as(
-            "SELECT id, label, created_at, expires_at, last_used_at FROM mcp_key \
+        let rows: Vec<ListRow> = sqlx::query_as(
+            "SELECT id, label, created_at, expires_at, last_used_at, types FROM mcp_key \
              WHERE user_id = ? AND revoked_at IS NULL AND expires_at > ? \
              ORDER BY created_at DESC, id DESC",
         )
@@ -267,12 +331,13 @@ impl Command for ListKeys {
         let keys = rows
             .into_iter()
             .map(
-                |(id, label, created_at, expires_at, last_used_at)| KeyInfo {
+                |(id, label, created_at, expires_at, last_used_at, types)| KeyInfo {
                     id,
                     label,
                     created_at,
                     expires_at,
                     last_used_at,
+                    types: stored_types(types),
                 },
             )
             .collect();

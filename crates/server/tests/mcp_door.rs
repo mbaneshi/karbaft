@@ -447,3 +447,67 @@ async fn a_key_holds_no_more_than_its_person() {
     let (_, inbox) = call(&t, "GET", "/v1/inbox", None).await;
     assert!(!inbox.to_string().contains("coffee"));
 }
+
+#[tokio::test]
+async fn a_limited_key_reaches_only_its_record_types() {
+    let t = setup().await;
+    let (status, body) = call(
+        &t,
+        "POST",
+        "/v1/commands/mcp.key.create",
+        Some(json!({"label": "faq only", "types": ["faq_item"]})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let key = body["key"].as_str().unwrap().to_owned();
+    let (_, id) = a_product(&t, "چای").await;
+
+    let (_, body) = mcp(
+        &t,
+        &key,
+        json!({"jsonrpc": "2.0", "id": 1, "method": "tools/list"}),
+    )
+    .await;
+    let mut names: Vec<&str> = body["result"]["tools"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|t| t["name"].as_str().unwrap())
+        .collect();
+    names.sort_unstable();
+    assert_eq!(names, ["faq_item__create", "faq_item__update"]);
+    // Outside the limit a tool does not exist for this key.
+    let body = tool(&t, &key, "shop_product__read", json!({"id": id})).await;
+    assert_eq!(body["error"]["code"], -32602, "{body}");
+}
+
+#[tokio::test]
+async fn the_keys_screen_learns_which_record_types_a_key_can_reach() {
+    let t = setup().await;
+    let (status, body) = call(&t, "GET", "/v1/mcp/types", None).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let items = body["items"].as_array().unwrap();
+    let of = |type_: &str| {
+        items
+            .iter()
+            .find(|i| i["type"] == type_)
+            .unwrap_or_else(|| panic!("{type_} in {items:?}"))
+    };
+    assert_eq!(of("shop_product")["read"], true);
+    assert_eq!(of("shop_product")["propose"], true);
+    assert_eq!(of("faq_item")["read"], false);
+    assert_eq!(of("faq_item")["propose"], true);
+    assert!(
+        of("faq_item")["label"]
+            .as_str()
+            .is_some_and(|l| !l.is_empty())
+    );
+    // A key is not a session: it can not ask.
+    let (_, key) = new_key(&t).await;
+    let req = Request::get("/v1/mcp/types")
+        .header(header::AUTHORIZATION, format!("Bearer {key}"))
+        .body(Body::empty())
+        .unwrap();
+    let (status, _) = send(&t.app, req).await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+}
