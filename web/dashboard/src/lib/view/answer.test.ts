@@ -1,3 +1,5 @@
+import { fireEvent, render, screen, within } from '@testing-library/svelte';
+import type { Component } from 'svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('$lib/api/core', async (orig) => ({ ...(await orig<typeof import('$lib/api/core')>()), request: vi.fn() }));
@@ -6,12 +8,25 @@ import { Problem } from '$lib/api';
 import { chat } from '$lib/api/agent';
 import { request } from '$lib/api/core';
 import type { ViewNode } from '$lib/api/views';
+import { LEAD_COLUMNS, memoryLoader } from '$lib/components/data/fixtures';
 import { problemMessage } from '$lib/messages';
 import { AGENT } from '$lib/messages/agent';
+import { KIT } from '$lib/messages/kit';
+import { settle } from '$lib/testing/drawing';
 import answer from '../../../e2e/fixtures/answer.json';
 import { bindsOf, loadAnswer, loadedReads, readOnly } from './answer';
+import { ANSWER, entry } from './AnswerView.catalog';
+import AnswerView from './AnswerView.svelte';
 import { OVERVIEW } from './galleryReads';
 import { bazdidItem, type Item, type ReadProvider, type RecordsSource } from './reads';
+import { VIEWS } from './registry';
+
+// jsdom has no ResizeObserver (Svelte's bind:clientWidth uses it); charts fall back to 640 px.
+globalThis.ResizeObserver ??= class {
+	observe() {}
+	unobserve() {}
+	disconnect() {}
+} as unknown as typeof ResizeObserver;
 
 /** The proof answer's view: three cards and a panel over one read, and a table over another. */
 const PROOF = answer.view as unknown as ViewNode;
@@ -47,7 +62,10 @@ function provider(over: Partial<ReadProvider> = {}): ReadProvider {
 }
 
 beforeEach(() => vi.mocked(request).mockReset());
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => {
+	vi.restoreAllMocks();
+	document.body.innerHTML = '';
+});
 
 describe("an answer's reads", () => {
 	it('each distinct read is listed once', () => {
@@ -190,5 +208,229 @@ describe('the chat client', () => {
 		expect(request).toHaveBeenLastCalledWith('POST', '/v1/agent/chat', { text: 'x' });
 		await chat('x', null, { type: 'page', id: 'p1' }, { views: false });
 		expect(request).toHaveBeenLastCalledWith('POST', '/v1/agent/chat', { text: 'x', context: { type: 'page', id: 'p1' } });
+	});
+});
+
+/** A records source whose list has rows, as a table of the gallery has. */
+function rows(): RecordsSource {
+	return { ...records(), entity: { ...records().entity, columns: LEAD_COLUMNS }, load: memoryLoader() };
+}
+
+/** A promise the test settles when it wants. */
+function deferred<T>() {
+	let resolve!: (v: T) => void;
+	let reject!: (e: unknown) => void;
+	const promise = new Promise<T>((res, rej) => {
+		resolve = res;
+		reject = rej;
+	});
+	return { promise, resolve, reject };
+}
+
+const cards = () => screen.queryAllByRole('article');
+const busy = (el: Element) => el.querySelectorAll('[aria-busy="true"]');
+const ONE_CARD = root({ id: 'a', type: 'stat-card', props: { label: 'بازدیدکنندگان', value: '{{item.visitors}}' }, bind: { from: 'bazdid.overview' } });
+
+describe("the frame of an answer's view", () => {
+	it('one waiting state for the whole view', async () => {
+		const item = deferred<Item>();
+		const reads = provider({ item: vi.fn(() => item.promise), records: vi.fn(async () => rows()) });
+		const { container } = render(AnswerView, { props: { root: PROOF, reads } });
+		await settle();
+		// The table's read has answered and the cards' has not: still one skeleton, and nothing drawn.
+		expect(busy(container)).toHaveLength(1);
+		expect(screen.getByRole('status')).toHaveTextContent(KIT.loading);
+		expect(cards()).toHaveLength(0);
+		expect(screen.queryByRole('grid')).toBeNull();
+		expect(screen.queryByText(AGENT.viewNow)).toBeNull();
+
+		item.resolve(ITEM);
+		await settle();
+		expect(cards().map((c) => c.getAttribute('aria-label'))).toEqual(['بازدیدکنندگان', 'بازدید', 'نرخ پرش']);
+		expect(screen.getByRole('region', { name: 'روند روزانه' })).toBeInTheDocument();
+		expect(screen.getByRole('grid', { name: 'نوشته‌ها' })).toBeInTheDocument();
+		// Nothing waits any more; only the table may, for its own rows.
+		expect([...busy(container)].filter((el) => el.tagName !== 'TABLE')).toHaveLength(0);
+		expect(screen.queryByRole('status')).toBeNull();
+		expect(screen.getByText(AGENT.viewNow)).toBeInTheDocument();
+		// Four nodes share the overview: it was read once, and the table once.
+		expect(reads.item).toHaveBeenCalledTimes(1);
+		expect(reads.records).toHaveBeenCalledTimes(1);
+	});
+
+	it('one failed state with a retry that reads again', async () => {
+		const item = vi.fn<() => Promise<Item>>().mockRejectedValueOnce(new Error('down')).mockResolvedValue(ITEM);
+		const reads = provider({ item, records: vi.fn(async () => rows()) });
+		render(AnswerView, { props: { root: PROOF, reads } });
+		await settle();
+		const alerts = screen.getAllByRole('alert');
+		expect(alerts).toHaveLength(1);
+		expect(within(alerts[0]).getByText(AGENT.viewFailed)).toBeInTheDocument();
+		expect(cards()).toHaveLength(0);
+		expect(screen.queryByRole('grid')).toBeNull();
+		expect(screen.queryByText(AGENT.viewNow)).toBeNull();
+
+		await fireEvent.click(within(alerts[0]).getByRole('button', { name: KIT.retry }));
+		await settle();
+		expect(item).toHaveBeenCalledTimes(2);
+		expect(screen.queryByRole('alert')).toBeNull();
+		expect(cards()).toHaveLength(3);
+		expect(screen.getByRole('grid', { name: 'نوشته‌ها' })).toBeInTheDocument();
+	});
+
+	it("a refused read shows the route's own words", async () => {
+		const forbidden = new Problem({ status: 403, title: 'x', detail: 'x', code: 'auth.forbidden' });
+		render(AnswerView, { props: { root: PROOF, reads: provider({ records: vi.fn(async () => Promise.reject(forbidden)) }) } });
+		await settle();
+		expect(within(screen.getByRole('alert')).getByText(problemMessage(forbidden))).toBeInTheDocument();
+		expect(cards()).toHaveLength(0);
+	});
+
+	it('a whole view with nothing to show draws one empty state', async () => {
+		const quiet = provider({ item: vi.fn(async () => ({ ...ITEM, visitors: 0, views: 0 })) });
+		const tree = root(...(PROOF.children ?? []).filter((n) => n.type !== 'data-table'));
+		render(AnswerView, { props: { root: tree, reads: quiet } });
+		await settle();
+		expect(screen.getAllByText(AGENT.viewEmptyTitle)).toHaveLength(1);
+		expect(screen.getByText(AGENT.viewEmptyText)).toBeInTheDocument();
+		expect(cards()).toHaveLength(0);
+		expect(screen.queryByRole('region', { name: 'روند روزانه' })).toBeNull();
+		expect(screen.queryByText(AGENT.viewNow)).toBeNull();
+	});
+
+	it('a drawing that throws shows the failed state', async () => {
+		const Throws = (() => {
+			throw new Error('a renderer broke');
+		}) as unknown as Component;
+		VIEWS['test-throws'] = { component: Throws, takes: 'none', adapt: () => ({}) };
+		const quiet = vi.spyOn(console, 'error').mockImplementation(() => {});
+		try {
+			const beside = document.createElement('p');
+			beside.textContent = 'پیام کناری';
+			document.body.append(beside);
+			const tree = root(...(ONE_CARD.children ?? []), { id: 'x', type: 'test-throws' });
+			render(AnswerView, { props: { root: tree, reads: provider() } });
+			await settle();
+			expect(within(screen.getByRole('alert')).getByText(AGENT.viewFailed)).toBeInTheDocument();
+			// Nothing of the broken drawing is left, and what is beside the frame stays.
+			expect(cards()).toHaveLength(0);
+			expect(screen.queryByText(AGENT.viewNow)).toBeNull();
+			expect(screen.getByRole('region', { name: AGENT.viewLabel })).toBeInTheDocument();
+			expect(screen.getByText('پیام کناری')).toBeInTheDocument();
+		} finally {
+			delete VIEWS['test-throws'];
+			quiet.mockRestore();
+		}
+	});
+
+	it('a text prop is drawn as text', async () => {
+		// A tree a person could store; the assistant's is refused by the server.
+		const markup = '<img src=x onerror=alert(1)>';
+		const tree = root({ id: 'a', type: 'stat-card', props: { label: markup, value: '{{item.visitors}}' }, bind: { from: 'bazdid.overview' } }, { id: 't', type: 'data-table', props: { label: '<b>نوشته‌ها</b>' }, bind: { from: 'daftar.browse', where: { table: 'site_post' } } });
+		const { container } = render(AnswerView, { props: { root: tree, reads: provider({ records: vi.fn(async () => rows()) }) } });
+		await settle();
+		// The characters are there as text, and no element was made of them.
+		expect(screen.getByText(markup)).toBeInTheDocument();
+		expect(screen.getByRole('article', { name: markup })).toBeInTheDocument();
+		expect(screen.getByRole('grid', { name: '<b>نوشته‌ها</b>' })).toBeInTheDocument();
+		expect(container.querySelector('img')).toBeNull();
+		expect(container.querySelector('b')).toBeNull();
+	});
+
+	it('an older view reads only on request', async () => {
+		const reads = provider({ records: vi.fn(async () => rows()) });
+		render(AnswerView, { props: { root: PROOF, reads, open: false } });
+		await settle();
+		const show = screen.getByRole('button', { name: AGENT.viewShow });
+		expect(screen.getByText(AGENT.viewOlder)).toBeInTheDocument();
+		expect(reads.item).not.toHaveBeenCalled();
+		expect(reads.records).not.toHaveBeenCalled();
+		expect(cards()).toHaveLength(0);
+		expect(screen.queryByText(AGENT.viewNow)).toBeNull();
+
+		await fireEvent.click(show);
+		await settle();
+		expect(reads.item).toHaveBeenCalledTimes(1);
+		expect(reads.records).toHaveBeenCalledTimes(1);
+		expect(cards()).toHaveLength(3);
+		expect(screen.queryByRole('button', { name: AGENT.viewShow })).toBeNull();
+		expect(screen.queryByText(AGENT.viewOlder)).toBeNull();
+		// The line about the figures is under a drawn view only.
+		expect(screen.getByText(AGENT.viewNow)).toBeInTheDocument();
+	});
+
+	it('the frame is a named region', async () => {
+		render(AnswerView, { props: { root: ONE_CARD, reads: provider() } });
+		await settle();
+		const frame = screen.getByRole('region', { name: AGENT.viewLabel });
+		expect(within(frame).getAllByRole('article')).toHaveLength(1);
+		// A screen that shows several gives each its own name.
+		render(AnswerView, { props: { root: ONE_CARD, reads: provider(), label: 'نمای دوم' } });
+		await settle();
+		expect(screen.getByRole('region', { name: 'نمای دوم' })).toBeInTheDocument();
+	});
+
+	it('the frame hands the tree read-only loaders', async () => {
+		const reads = provider({ records: vi.fn(async () => rows()) });
+		const seen: RecordsSource[] = [];
+		const table = VIEWS['data-table'];
+		VIEWS['data-table'] = {
+			...table,
+			adapt(node, read) {
+				if (read.state === 'records') seen.push(read.source);
+				return table.adapt(node, read);
+			}
+		};
+		try {
+			render(AnswerView, { props: { root: PROOF, reads } });
+			await settle();
+		} finally {
+			VIEWS['data-table'] = table;
+		}
+		expect(seen.length).toBeGreaterThan(0);
+		for (const source of seen) {
+			expect(Object.keys(source).sort()).toEqual(['entity', 'load', 'pageSize']);
+			expect(source.entity.commands).toEqual({});
+		}
+		// Nothing in the frame edits, creates or reveals.
+		const frame = screen.getByRole('region', { name: AGENT.viewLabel });
+		const names = within(frame)
+			.queryAllByRole('button')
+			.map((b) => b.getAttribute('aria-label') ?? b.textContent ?? '');
+		for (const name of names) expect(name).not.toMatch(/ویرایش|افزودن|حذف|نمایش نام|ذخیره/);
+	});
+});
+
+describe('the catalog entry of the frame', () => {
+	it('draws the tree the proof answer carries, in every state of the frame', async () => {
+		// The gallery and the conversation's browser test show the same tree.
+		expect(ANSWER).toEqual(PROOF);
+		expect(entry.id).toBe('answer-view');
+		expect(entry.fixtures.map((f) => f.id)).toEqual(['loaded', 'waiting', 'failed', 'empty', 'older']);
+		// Each fixture has a name of its own: a page that shows several has no two regions alike.
+		const labels = entry.fixtures.map((f) => f.props.label as string);
+		expect(new Set(labels).size).toBe(labels.length);
+		for (const e of entry.operations!.errors) expect(e.message, e.code).toMatch(/[\u0600-\u06FF]/);
+
+		const drawn = (id: string) => {
+			const f = entry.fixtures.find((x) => x.id === id)!;
+			const { container } = render(AnswerView, { props: f.props as { root: ViewNode } });
+			return container;
+		};
+		const loaded = drawn('loaded');
+		const waiting = drawn('waiting');
+		const failed = drawn('failed');
+		const empty = drawn('empty');
+		const older = drawn('older');
+		await settle();
+		expect(within(loaded).getAllByRole('article')).toHaveLength(3);
+		expect(within(loaded).getByRole('grid', { name: 'نوشته‌ها' })).toBeInTheDocument();
+		expect(within(loaded).getAllByRole('row')).toHaveLength(6);
+		expect(busy(waiting)).toHaveLength(1);
+		expect(within(failed).getByRole('alert')).toHaveTextContent(AGENT.viewFailed);
+		expect(within(failed).getByRole('button', { name: KIT.retry })).toBeInTheDocument();
+		expect(within(empty).getByText(AGENT.viewEmptyTitle)).toBeInTheDocument();
+		expect(within(older).getByRole('button', { name: AGENT.viewShow })).toBeInTheDocument();
+		for (const other of [waiting, failed, empty, older]) expect(within(other).queryAllByRole('article')).toHaveLength(0);
 	});
 });
