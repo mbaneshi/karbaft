@@ -172,7 +172,7 @@ section.band:has(>.block:only-child>.cards-strip){padding-block:1rem;background:
 .btn:hover{background:var(--navy);border-color:var(--navy)}
 .site-nav .btn{background:var(--orange);border-color:var(--orange);min-block-size:2.4rem;font-weight:700}
 /* the header button keeps this look's white label (the engine now sets the header button's label colour itself) */
-.site-nav a.btn{color:#fff}
+.site-nav a.btn,body .site-nav a.btn[aria-current="page"]{color:#fff}
 .btn-quiet{background:transparent;border-color:rgba(20,32,46,.2);color:var(--ink)}
 .block.hero-full p{font-size:1.125rem;line-height:1.75rem;opacity:1;color:rgba(255,255,255,.85)}
 .block.hero-full p:last-child{margin-top:.75rem}

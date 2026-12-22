@@ -615,12 +615,19 @@ async fn the_storefront_look_keeps_its_white_header_button_label() {
     ))
     .unwrap();
     let css = format!("{}{look}", all_styles(&t.get("/").await));
-    let chain = button_chain("bar", false);
-    assert_eq!(winner(&css, &chain, &["color"]).0, "#fff");
-    assert_eq!(
-        winner(&css, &chain, &["background", "background-color"]).0,
-        "var(--orange)"
-    );
+    for current in [false, true] {
+        let chain = button_chain("bar", current);
+        assert_eq!(
+            winner(&css, &chain, &["color"]).0,
+            "#fff",
+            "current: {current}"
+        );
+        assert_eq!(
+            winner(&css, &chain, &["background", "background-color"]).0,
+            "var(--orange)",
+            "current: {current}"
+        );
+    }
 }
 
 /// The coloured edge under the header drifts a counted number of times and
