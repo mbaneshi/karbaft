@@ -34,7 +34,7 @@ use karb_core::ids::IdGen;
 use karb_core::proposal::{Provenance, Submitted, Why};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
-use sqlx::SqlitePool;
+use sqlx::{SqliteConnection, SqlitePool};
 use std::collections::BTreeMap;
 use std::sync::Arc;
 use tokio::sync::Mutex;
@@ -285,6 +285,18 @@ impl Chat {
     }
 }
 
+/// Errors unless `run` is still `running` under the lease it was loaded with.
+async fn ensure_held(conn: &mut SqliteConnection, run: &RunRow) -> anyhow::Result<()> {
+    let held: Option<i64> = sqlx::query_scalar(
+        "SELECT 1 FROM engine_run WHERE id = ? AND lease_token = ? AND status = 'running'",
+    )
+    .bind(&run.id.0)
+    .bind(run.lease_token)
+    .fetch_optional(conn)
+    .await?;
+    held.map(drop).context("the run is no longer this worker's")
+}
+
 fn outcome_value(o: TurnOutcome) -> Value {
     json!({"conversation_id": o.conversation_id, "reply": o.reply,
            "changeset_id": o.changeset_id, "proposal_ids": o.proposal_ids})
@@ -354,6 +366,11 @@ impl RunKind for Chat {
         }
         let mut reply = new.last().map(|m| m.content.clone()).unwrap_or_default();
 
+        // A run ended under this worker (its person was switched off) files
+        // nothing. Asked again inside the history's write below.
+        let mut conn = self.pool.acquire().await?;
+        ensure_held(&mut conn, run).await?;
+        drop(conn);
         let Drafts { ops, records } = tools::drafts(&self.journal.steps(&run.id).await?)?;
         let summary: String = reply.chars().take(SUMMARY_CHARS).collect();
         let changeset_id = self.propose_once(ctx, run, step_no, &summary, ops).await?;
@@ -369,6 +386,7 @@ impl RunKind for Chat {
         // The history, the event and the "turn done" row are one write.
         let now = to_db(ctx.clock.now());
         let mut tx = self.pool.begin_with("BEGIN IMMEDIATE").await?;
+        ensure_held(&mut tx, run).await?;
         let seq = history::append(&mut tx, owner, conversation_id, &new, &now).await?;
         eventlog::append(
             &mut tx,
@@ -945,6 +963,44 @@ mod tests {
         };
         let assistant = Assistant::new(deps, engine, None).await.unwrap();
         (assistant, pool, owner)
+    }
+
+    #[tokio::test]
+    async fn a_run_ended_under_its_worker_files_nothing() {
+        let dir = tempfile::tempdir().unwrap();
+        let (a, pool, owner) = assistant(dir.path()).await;
+        let Claim::New(lease) = a.start(&owner, None, "salam", None).await.unwrap() else {
+            panic!("not claimed");
+        };
+        let run = a.inner.runs.get(&lease.run_id).await.unwrap().unwrap();
+        let ctx = Ctx {
+            lang: None,
+            actor: Actor::system(),
+            clock: a.inner.clock.clone(),
+            ids: a.inner.ids.clone(),
+            cause: None,
+        };
+        assert_eq!(
+            a.inner.runs.end_owned_by(&ctx, &owner.sub).await.unwrap(),
+            1
+        );
+
+        let said = [Message::assistant("done")];
+        let settled = a
+            .inner
+            .chat
+            .settle(&ctx, &run, 1, Ending::Answered, &said)
+            .await;
+
+        assert!(settled.is_err());
+        let n: i64 = sqlx::query_scalar(
+            "SELECT (SELECT COUNT(*) FROM agent_message)
+                  + (SELECT COUNT(*) FROM engine_chat_turn)",
+        )
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        assert_eq!(n, 0);
     }
 
     #[tokio::test]

@@ -7,6 +7,7 @@
 use crate::config::EngineConfig;
 use anyhow::Context;
 use chrono::{DateTime, Duration, Utc};
+use karb_core::agent::ASSISTANT_ORIGIN;
 use karb_core::clock::{Clock, to_db};
 use karb_core::ctx::Ctx;
 use karb_core::eventlog::{self, NewEvent};
@@ -695,6 +696,77 @@ impl RunStore {
         }
         tx.commit().await?;
         Ok(moved)
+    }
+
+    /// Ends every unfinished run of `owner_sub`, for a person who is
+    /// switched off or removed: each becomes `cancelled` and its lease token
+    /// moves on, so a worker still on it can write nothing more. A chat run
+    /// loses its text in the same transaction and frees its key, unless it
+    /// had filed something. An approval such a run waits on can no longer be
+    /// approved, since no run waits on it. Files nothing and calls no model.
+    /// Returns how many runs it ended; safe to call again.
+    pub async fn end_owned_by(&self, ctx: &Ctx, owner_sub: &str) -> anyhow::Result<u64> {
+        let now = to_db(self.clock.now());
+        let mut tx = self.pool.begin_with("BEGIN IMMEDIATE").await?;
+        let ids: Vec<String> = sqlx::query_scalar(
+            "SELECT id FROM engine_run
+             WHERE owner_sub = ? AND status IN ('queued', 'running', 'parked', 'waiting')
+             ORDER BY created_at, id",
+        )
+        .bind(owner_sub)
+        .fetch_all(&mut *tx)
+        .await?;
+        for id in &ids {
+            sqlx::query(
+                "UPDATE engine_run
+                 SET status = 'cancelled', wake_at = NULL, parked_on = NULL, updated_at = ?2,
+                     lease_worker = NULL, lease_expires_at = NULL,
+                     lease_token = lease_token + 1,
+                     input = CASE WHEN kind = 'chat'
+                         THEN json_replace(input, '$.text', '') ELSE input END,
+                     start_key = CASE
+                         WHEN kind = 'chat'
+                          AND NOT EXISTS (SELECT 1 FROM engine_chat_turn WHERE run_id = ?1)
+                          AND NOT EXISTS (SELECT 1 FROM event_log
+                                          WHERE substr(cause, 1, length('engine:' || ?1 || ':'))
+                                                = 'engine:' || ?1 || ':'
+                                            AND event = 'changeset.proposed')
+                          AND NOT EXISTS (SELECT 1 FROM proposal
+                                          WHERE origin = ?3
+                                            AND substr(key, 1, length(?1 || ':')) = ?1 || ':')
+                         THEN NULL ELSE start_key END
+                 WHERE id = ?1",
+            )
+            .bind(id)
+            .bind(&now)
+            .bind(ASSISTANT_ORIGIN)
+            .execute(&mut *tx)
+            .await?;
+            sqlx::query(
+                "UPDATE engine_step SET output = NULL
+                 WHERE run_id = ?1
+                   AND EXISTS (SELECT 1 FROM engine_run WHERE id = ?1 AND kind = 'chat')",
+            )
+            .bind(id)
+            .execute(&mut *tx)
+            .await?;
+            eventlog::append(
+                &mut tx,
+                ctx,
+                None,
+                NewEvent {
+                    entity_type: "engine_run",
+                    entity_id: id,
+                    event: "engine_run.cancelled",
+                    before: None,
+                    after: None,
+                    changed: None,
+                },
+            )
+            .await?;
+        }
+        tx.commit().await?;
+        Ok(ids.len() as u64)
     }
 
     pub async fn get(&self, id: &RunId) -> anyhow::Result<Option<RunRow>> {

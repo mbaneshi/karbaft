@@ -13,7 +13,8 @@
 5. **Text does not stay.** When a chat run ends, what the person wrote and every step's output are cleared from the run. The history is `agent_message`, kept 90 days (FD-11).
 6. **Records are kept 90 days** (founder decision F-2a). A finished run, chat or not, is removed 90 days after it finished, with its steps, its decided approvals and, for a chat, its turn row. A run that is queued, running, parked or waiting is never removed, nor is one with an approval still pending. What stays: `engine_spend` (money, no text), the pinned configs, and the key of a workflow run (`engine_run_key`), so that ADR 0051's rule holds: the same key starts one run.
 7. **A cut-off chat turn is ended.** A chat run can be left `running` by a restart or an error, with its text. A run whose lease is held is never touched. One left for an hour, long enough for its message to be delivered again, is finished if its settle step had begun and failed otherwise, which clears its text. A settle step that still fails after seven days is failed too. Nothing more is filed for a person who has been removed: their cut-off turn is failed, settle step begun or not.
-8. **When the sweep runs.** With the daily retention task, at start-up and then every 24 hours, whether or not the switch is on. It logs counts only.
+8. **A person who is switched off.** `RunStore::end_owned_by` ends every unfinished run of an owner: cancelled, its worker fenced, a chat run's text cleared and its key freed unless something was filed. It files nothing and calls no model. Removing a user does not call it yet.
+9. **When the sweep runs.** With the daily retention task, at start-up and then every 24 hours, whether or not the switch is on. It logs counts only.
 
 **Consequences.**
 

@@ -3060,3 +3060,22 @@ async fn chat_runs_older_than_ninety_days_are_swept() {
     // The history is the kernel's sweep's, not this one's.
     assert_eq!(count(&t, "SELECT COUNT(*) FROM agent_message").await, 4);
 }
+
+/// A person switched off while their turn is being settled: the run is ended
+/// and the worker files no history.
+#[tokio::test]
+async fn an_ended_chat_run_is_not_settled_by_a_later_message() {
+    let t = half_settled().await;
+    sql(&t, MEND_HISTORY).await;
+    let runs = karb_engine::RunStore::new(t.pool.clone(), Arc::new(karb_core::clock::SystemClock));
+    let n = runs.end_owned_by(&t.human, &t.owner_sub).await.unwrap();
+    assert_eq!(n, 1);
+    let r = run_bot_turn(&t.assistant, &t.owner, None, "تیتر و نکته", "u-1").await;
+    assert!(matches!(r, Err(ChatError::TurnInProgress)), "{r:?}");
+    assert_eq!(
+        t.assistant.sweep().await.unwrap(),
+        karb_engine::Swept::default()
+    );
+    assert_eq!(count(&t, "SELECT COUNT(*) FROM agent_message").await, 0);
+    assert_eq!(count(&t, "SELECT COUNT(*) FROM engine_chat_turn").await, 0);
+}
