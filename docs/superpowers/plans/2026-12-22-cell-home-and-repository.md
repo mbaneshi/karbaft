@@ -8,7 +8,7 @@
 
 **Spec:** `docs/superpowers/specs/2026-12-22-cell-design.md` (K1) and `docs/adr/0808-cell-home-and-repository.md`. Issue #808. Founder's go to plan K1 and K3: chat, 2026-12-22.
 
-**Status:** plan for the founder. Nothing is built. Tasks 1 to 3 need no production step. Tasks 4 to 6 each need the founder's go, because they touch a host.
+**Status:** plan for the founder, revised on 2026-12-22 after the supervisor session gave the export to one builder. **Task 1 is built by the session of pull request #811** as `karb home export` (branch `claude/home-export`); this plan follows its layout, listed in section 14 of the spec. Tasks 2 and 3 are this session's, and start once the export's pull request is up. Tasks 4 to 6 each need the founder's go, because they touch a host.
 
 ## Today (read from `dev` at `4bdbcc5`)
 
@@ -26,9 +26,9 @@
 
 - One write path. The import never writes a store directly: it builds a changeset or a proposal, and the approver executes it (ADR 0025).
 - Nothing personal leaves the database. A settings group is exported only if it is on a reviewed list; a test fails when a registered group is on neither the exported nor the not-exported list.
-- A settings value that names a stored file (`site.logo_file`, `site.favicon_file`) is exported as the file's content hash and name, and the file itself goes to `repo/media/` only when it is under a size limit.
+- The bytes of a stored file never go into the repository. A value that names one is kept as it is, and a later `media.lock` lists each such file's hash and size.
 - Serialisation is deterministic: UTF-8, keys sorted, two-space indent, one object per file, a final newline. The same state gives the same bytes.
-- File names come from stable ids, never from titles. A page file is `pages/<slug>.json`; a rename of a slug is a rename of a file.
+- File names come from ids, never from titles or addresses: `records/<type>/<id>.json`.
 - The export of a state, imported into an empty site and exported again, gives the same files (the fixed point). A test holds it.
 - No secret, token or provider key is written under `repo/`. The remote's credential is a systemd credential file, as other keys are.
 - SQL stays out of this plan's code: it reads through `Documents`, `SettingsStore`, `EntityStore` and the piece library.
@@ -57,7 +57,9 @@
 
 ---
 
-### Task 1: The export library and `karb repo export`
+### Task 1: The export (built elsewhere: `karb home export`, the session of #811)
+
+What follows is this plan's first draft of the task, kept for the record. The build differs as section 14.1 of the spec lists: the layout, names by id, a wider reviewed list of record types, `HEAD.json`, translations, and the command's name.
 
 **Files:**
 - Create: `crates/server/src/repo/mod.rs` (the tree model), `repo/export.rs`, `repo/canonical.rs`
@@ -75,6 +77,8 @@
 
 ### Task 2: The fixed point: a repository is a pack
 
+On the built layout the reader maps `records/page`, `records/post` and `records/composition` to the pack's pages, posts and pieces, every other exported type to seed rows (references between rows become `@key`, rows ordered after what they point at), `settings/` to the pack's settings and `translations/` to the translations import. A stored string that starts with `@` or holds `{{` must be escaped or refused, because `pack apply` reads them as a key and a placeholder.
+
 **Files:**
 - Modify: `crates/server/src/pack.rs` (read a directory in the Task 1 layout into a `Pack`)
 - Test: `crates/server/tests/repo_roundtrip.rs`
@@ -82,6 +86,8 @@
 **Done when:** export site A, `karb pack apply --dir` into an empty site B, export B: the two trees are equal except `cell.json`'s id. `--dry-run` on A's own tree prints only `=` lines.
 
 ### Task 3: Import as a proposal
+
+The command is `karb home apply`, in the same family as the export.
 
 **Files:**
 - Create: `crates/server/src/repo/import.rs`

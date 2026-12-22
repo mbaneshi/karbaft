@@ -157,22 +157,24 @@ Each keystone is one program with its own plan. Each ends with a test on one rea
   cell.toml      id, kind, lane, market, languages, parent, public key
   data/          the SQLite database and stored files          (never in git)
   repo/          a git work tree                               (declarative state)
-    cell.json            format version, engine version, modules
-    definitions/         record, view, block and piece Definitions made at run time
-    pages/  theme.json   documents
-    settings/            groups marked exportable
-    workflows/  skills/  roles/  goals/  receptors/
-    ext/                 sandboxed tools: source, built hash, manifest
-    packs.lock           the packs applied, with versions
+    modules.json                          which modules are on
+    definitions/<type>.json               the shape of each exported record type
+    records/<type>/<id>.json              one row of a reviewed type: {"id", "type", "data"}
+    settings/<group>.json                 a saved settings group from the reviewed list (the theme is one)
+    translations/<lang>/<type>/<id>.json  translations of exported rows
+    HEAD.json                             the event log's head: sequence number and hash
+    later, each with its own slice: workflows/ skills/ grants/ views/ ext/ media.lock packs.lock
   work/          the agent's workspace: files in progress, size-capped
 ```
+
+The `repo/` layout above is the one `karb home export` writes (branch `claude/home-export`, built by the session of pull request #811). This document follows that build; section 14 lists what changed here because of it. Pages, posts and pieces are rows under `records/`, named by id, so a changed address never renames a file.
 
 **The database stays the truth while the cell runs; the repository is its projection.** Two flows keep them equal:
 
 - **Out.** A job `repo.sync` writes each committed change of declarative state as one git commit. The author is the actor. The message names the command. A trailer carries the event's sequence number and hash, so git history and the event log can be checked against each other.
 - **In.** A commit that arrives from outside (a merged pull request, a file a person edited) is read by `repo.pull`, turned into Change operations and record writes, and placed in the inbox as one proposal with a preview. The approver executes it. The next `repo.sync` must then write nothing: export after import is a fixed point, and a test holds it.
 
-**What is never exported:** a record of a type that holds personal data, a field not marked exportable, a secret, a provider key, wallet balances, the event log. Serialisation is deterministic (sorted keys, one object per file), so a change is a small diff.
+**What is exported is a reviewed list, never "everything but".** A record type or a settings group is written only if it is named on the export's list, and a listed type with a retention rule or intake fields is refused: the rule a pack's seed rows already follow. **What is never exported:** a row of a type that holds personal data, a secret, a provider key, wallet balances, payments, sessions, the event log, and the bytes of a stored file (only its hash and size). Serialisation is deterministic (sorted keys, one object per file), so a change is a small diff.
 
 **The remote is a port.** `GitRemote` has two adapters at first: `local` (a bare repository on the host, the default for an `iran` cell) and `github` (a private repository reached with a token held outside the repository, for a `foreign` cell and for the founder's own cells). A mirror from `local` to `github` is an optional, server-side extra (FD-21).
 
@@ -338,7 +340,7 @@ Everything else in this document sits behind an interface and can be decided lat
 | C1 | Is "cell" the name, and does it replace "site" in new text? | cell · space · keep "site" | cell; old names stay valid (FD-58) |
 | C2 | The Linux account of a cell | a static system user whose home is the cell's home · today's dynamic user with a state directory | a static user, home outside `/home` |
 | C3 | The default git remote | `local` for `iran`, `github` for `foreign` and the founder's own · `github` for all · `local` for all | the first |
-| C4 | What the repository holds | declarative state only · that plus published content (posts) · that plus non-personal records | declarative state and published content |
+| C4 | What the repository holds | the reviewed list the export has today (pages, posts, pieces, the catalogue and booking set-up, settings with no secret, translations) · definitions only | the reviewed list, as built |
 | C5 | Which comes first after K2 | K1 then K3 · K3 then K1 · both at once in two sessions | both at once |
 | C6 | The desktop shell | one shared shell for desktop and Android · a shared desktop shell and a native Android app | decide by a one-week spike of each on the founder's devices |
 | C7 | Run-time types: who may add one | owner only · owner, and the assistant by proposal · any role with a permission | owner, and the assistant by proposal |
@@ -355,3 +357,70 @@ Everything else in this document sits behind an interface and can be decided lat
 - Whether a host inside Iran reaches a foreign git remote reliably was not checked. The `local` default does not depend on it.
 - Legal questions for a public body, for minors and for cross-border data are open (#636, #640).
 - The open pull requests named in section 5 may have changed since this was written.
+
+## 14. One design from four
+
+On 2026-12-22 four sessions answered the same founder note with four designs: this one (#816), "a home for every entity" (#811), "one engine for any entity" (#813) and "the cell, one architecture" (#814, with the C1 plan in #819). The supervisor session made this document the single design and gave the export to one builder, the session of #811. This section records what that changes and where each other design's own parts live. The other three documents stay as they were written; where they and this one differ, the table says which reading holds or who decides.
+
+### 14.1 What the export build changes in this document
+
+Read from `claude/home-export` at `40c3919` (`crates/server/src/home.rs`, `crates/server/tests/home_export.rs`).
+
+| # | This document said | The build does | Changed here |
+|---|---|---|---|
+| 1 | `cell.json`, `pages/`, `theme.json`, `settings/` | `modules.json`, `definitions/`, `records/<type>/<id>.json`, `settings/`, `translations/`, `HEAD.json` | K1's layout; ADR 0808 decisions 1 and 2; the K1 plan |
+| 2 | a page file named by its slug | every row named by its id | K1; the K1 plan's constraint on names |
+| 3 | pages, posts and pieces only | 21 reviewed record types: content, catalogue and booking set-up | K1 "what is exported"; decision C4; K1-5 |
+| 4 | the log's head only in a commit trailer | `HEAD.json` in the tree, rewritten only when another file changed, and a trailer later | K1 "Out"; ADR 0808 decision 5 |
+| 5 | no translations in the tree | `translations/<lang>/<type>/<id>.json` | K1's layout |
+| 6 | a small logo or favicon file may go to `repo/media/` | no file bytes in the repository, ever; hash and size only | K1; the K1 plan's constraint on stored files |
+| 7 | the command is `karb repo export` | the command is `karb home export` | the K1 plan; "repo" stays the name of the directory, "home" of the command family |
+| 8 | `definitions/` holds run-time Definitions only | `definitions/` holds the shape of every exported type | K1; K3 adds run-time types to the same directory |
+
+### 14.2 Where the four designs still disagree
+
+These are the founder's to settle. Until then no session builds on either reading.
+
+| # | Question | Readings | Section 12 |
+|---|---|---|---|
+| X1 | What "each on one Ubuntu home" binds to | each entity (#811, #813, #814, this document) · each app's source (the reading in #815) | new |
+| X2 | The Linux account and path | a named user under `/home/k-<name>` (#811) · a static user with a home outside `/home` (this document) · today's unit user and state directory (#813, and #814 for shared hosts) | C2 |
+| X3 | When a commit is made | within a minute of a change (this document) · a few minutes after, never more than one in five minutes (#811) · once a day and on demand (#819) | K1-2 |
+| X4 | The desktop shell | Tauri around the dashboard (#813) · our own small Rust window program (#814) · decide by a spike (this document) | C6 |
+| X5 | Sandboxed code | WebAssembly components (this document, #814) · a program under the home's user speaking MCP (#813 offers both) | C8 |
+| X6 | The expression language in the dashboard | a second small evaluator checked by shared vectors (the K3 plan) · the dashboard asks the server (#814) | K3-4 |
+| X7 | The `ai` settings group in the tree | left out (this document, the build) · included (#819) | K1-4 |
+| X8 | Who owns the remote repositories | a new organisation of ours (#811, #814) · not stated here | new |
+
+Settled the same way by all four, and by the supervisor: the site's process never runs git and holds no repository key; the database stays the truth; a change from git arrives only as a proposal; an `iran` cell's remote is ours, with GitHub as an optional mirror.
+
+### 14.3 Where the other designs' own parts live
+
+| From | Part | Lives in |
+|---|---|---|
+| #811 | `home create` and `home adopt` with backup, move, smoke and roll-back | K1, the plan's Task 6 |
+| #811 | three separate units: export, commit, push; one deploy key per home | K1, Tasks 4 and 5; ADR 0808 decision 8 |
+| #811 | erasing a person from a repository's history by rewriting that repository | section 8, the privacy boundary |
+| #811 | the control room shows each home's last commit and last push | K1, Task 5 |
+| #813 | the entity profile: kind, industry, geography, language as four packs | section 8, packs |
+| #813 | `intention` as the first record of the work graph | K2 |
+| #813 | `Part` and one small trait per medium beside `AiProvider` | K4, the gate's table |
+| #813 | the `Channel` trait with `metrics`, so a channel's numbers reach a goal | K4 |
+| #813 | the MCP endpoint over the command list, as an early stage | K6; its order is a founder question (it needs nothing that is not on `dev`) |
+| #813 | tools that run programs as the home's user inside `work/` | K6, beside the sandbox (X5) |
+| #813 | standing grants as reviewable files (`grants/`) | K1's layout, K2 |
+| #814 | each backup names the commit it was taken at, and restore from repository plus backup | K1, a slice after Task 5 |
+| #814 | parent and child cells, roll-up through a subscription across the boundary | K7 |
+| #814 | the shell contract and the catalogue's conformance suite for every shell | K5 |
+| #814 | links with a cardinality in one link table; a scope expression on a type; promotion of a run-time type to a module | K3, after the plan's Task 6 |
+| #814 | culture as a fourth pack beside industry, market and language | section 8, packs |
+| #814 | a `publish` module for channels | K4 |
+| #819 | plans, the engine's files (only when they parse) and the theme package in the tree | K1, slices after the export; today they are outside it |
+| #819 | `media.lock`: every stored file an exported row refers to, by both `/media/<id>` and bare-id fields | K1, with the round trip |
+| #819 | `--check` with an exit code | K1, the export |
+| #819 | five findings on a host step that copies a tree written by the site's user | K1, Task 4: its acceptance list |
+| #819 | a stored string that starts with `@` or holds `{{` is read by `pack apply` as a key or a placeholder | K1, Task 2: the reader must escape or refuse them |
+
+### 14.4 What this session holds locally
+
+Before the export had one builder, this session built its own (`karb repo export`, `status` and `import`) on a local branch, with 11 passing tests. It is not pushed and is not for merge. Two parts of it carry over to Tasks 2 and 3 once the export's pull request is up: the import that turns changed pages and the theme into one changeset proposed by an actor with no permission, and the fixed-point test (export, apply to an empty site, export again, equal trees).
