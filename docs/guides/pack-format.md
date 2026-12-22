@@ -148,6 +148,14 @@ How sample people behave:
 
 **Demonstration packs.** A pack with `"demo_only": true` (`showcase`) is refused without `--demo`, before anything is written. The demo form does not offer it.
 
+**A sample site says so.** `karb pack apply --demo` (not with `--dry-run`, and not when the apply is refused) writes the file `sample-site` in the site's data folder, before the first made-up row. If it cannot be written, the apply stops with no made-up content added. A server that finds the file at start shows «این سایت نمونه است و برای نمایش ساخته شده» above the header of every public page (in Arabic or English on those pages), answers with `noindex` and serves an empty sitemap. No pack or dashboard setting turns it on or off. For the operator:
+
+- The server reads it at start: restart after adding or removing it. `karb-ctl pack-apply` restarts a running site, but not when the apply fails; then restart by hand.
+- A restore into the same site keeps the file. A copy to another host brings it only if you copy it.
+- Demos that already exist keep the notice inside their pages, so they are not silent; they lack `noindex` and get it when you create the file once (any content) and restart.
+- Make a new site for a demo that becomes a client's site; do not convert it. If someone converts one anyway, removing the file and restarting is the last step, after all invented content is gone.
+- A site theme that replaces `base.html` must carry the line itself.
+
 **What a demo job must pass.** The job that builds a demo site (`deploy/karb-job-runner`) is the one caller that should add `--demo` to its `karb pack apply` call, and only for a demo site; the flag is passed by hand until the job carries it. A customer's site, or a demo that is being turned into one, is applied without it. The flag is off by default so that forgetting it leaves a site clean.
 
 Every pack in `packs/` ships a `demo.json`: two or three enquiries that fit the industry, two purchase requests where the shop is on, two more posts and some questions. The showcase pack's holds all of its content.

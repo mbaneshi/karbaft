@@ -22,7 +22,13 @@ pub async fn robots(State(state): State<AppState>) -> Response {
 }
 
 pub async fn sitemap(State(state): State<AppState>) -> Response {
-    match entries(&state).await {
+    // A sample site offers nothing to index.
+    let listed = if state.renderer.is_sample() {
+        Ok(Vec::new())
+    } else {
+        entries(&state).await
+    };
+    match listed {
         Ok(entries) => {
             let mut xml = String::from(
                 "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<urlset xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\">\n",
