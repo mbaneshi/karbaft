@@ -100,9 +100,12 @@ async fn a_site_with_the_bar_off_renders_todays_bytes() {
     let t = setup().await;
     let never = t.html().await;
     assert!(!never.contains("action-bar"));
-    t.save(json!({"bar_phone": "071-3000 1000", "action_bar": false}), 0)
-        .await
-        .unwrap();
+    t.save(
+        json!({"bar_phone": "071-3000 1000", "action_bar": false}),
+        0,
+    )
+    .await
+    .unwrap();
     assert_eq!(t.html().await, never);
 }
 
@@ -141,7 +144,11 @@ async fn a_missing_target_drops_its_button_and_none_is_refused() {
         refused.contains("/bar_phone") && refused.contains("/bar_book_href"),
         "{refused}"
     );
-    for bad in ["javascript:alert(1)", "//elsewhere.example", "http://x.example"] {
+    for bad in [
+        "javascript:alert(1)",
+        "//elsewhere.example",
+        "http://x.example",
+    ] {
         assert!(
             t.save(json!({"action_bar": true, "bar_book_href": bad}), 0)
                 .await
@@ -149,9 +156,12 @@ async fn a_missing_target_drops_its_button_and_none_is_refused() {
             "{bad}"
         );
     }
-    t.save(json!({"action_bar": true, "bar_book_href": "/nobat", "bar_book_label": "رزرو وقت"}), 0)
-        .await
-        .unwrap();
+    t.save(
+        json!({"action_bar": true, "bar_book_href": "/nobat", "bar_book_label": "رزرو وقت"}),
+        0,
+    )
+    .await
+    .unwrap();
     let html = t.html().await;
     let bar = bar(&html);
     assert!(!bar.contains("bar-call"), "{bar}");
