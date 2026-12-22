@@ -1,0 +1,76 @@
+name: release-image
+
+# Builds the release image (deploy/Dockerfile) the way a release does, without
+# pushing it, so a broken image is found before a tag and not after (#476:
+# v0.18.9 was tagged, its image failed to build, and the tag is dead).
+#
+# Not part of the required `check`: a cold build takes tens of minutes. It runs
+# - on a pull request that changes what the image is built from, beyond the
+#   Rust and dashboard sources the other jobs already compile;
+# - every night on dev, when dev moved in the last day;
+# - by hand (Actions → release-image → Run workflow), on any branch.
+on:
+  pull_request:
+    branches: [dev]
+    paths:
+      - deploy/Dockerfile
+      - .dockerignore
+      - rust-toolchain.toml
+      - Cargo.toml
+      - Cargo.lock
+      - crates/**/Cargo.toml
+      - crates/**/build.rs
+      - web/dashboard/package.json
+      - web/dashboard/pnpm-lock.yaml
+      - .github/workflows/release-image.yml
+  schedule:
+    # 01:17 UTC, 04:47 in Tehran.
+    - cron: "17 1 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-image-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # Enough history for the nightly "did dev move" question.
+          fetch-depth: 50
+      - id: moved
+        env:
+          EVENT: ${{ github.event_name }}
+        run: |
+          build=true
+          if [ "$EVENT" = schedule ] && [ -z "$(git log -1 --since='25 hours ago' --format=%h)" ]; then
+            build=false
+          fi
+          echo "build=$build" >>"$GITHUB_OUTPUT"
+          echo "build the image: $build"
+      # The same build `deploy/deploy.sh cloud` runs for a release: amd64, the
+      # production features. A version is given so the binary can be asked for it.
+      - name: build the release image
+        if: steps.moved.outputs.build == 'true'
+        run: |
+          docker build --platform linux/amd64 \
+            --build-arg FEATURES=leads \
+            --build-arg KARB_VERSION=v0.0.0-ci \
+            --build-arg "KARB_BUILD=$(git rev-parse --short=12 HEAD)" \
+            -f deploy/Dockerfile -t karb:ci .
+      # The image must hold the three binaries, and they must start.
+      - name: the binaries run
+        if: steps.moved.outputs.build == 'true'
+        run: |
+          set -eu
+          got=$(docker run --rm karb:ci --version)
+          echo "$got"
+          case "$got" in "karb 0.0.0-ci"*) ;; *) echo "expected karb 0.0.0-ci" >&2; exit 1 ;; esac
+          docker run --rm --entrypoint /karb-hub karb:ci --version
+          docker run --rm --entrypoint /karb-agent karb:ci --version

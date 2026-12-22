@@ -683,6 +683,20 @@ A production deploy ships a tagged release and nothing else:
   cargo's registry and build folder in BuildKit cache mounts: a release after
   a small change rebuilds only what changed. The caches live in the local
   builder; `docker builder prune` makes the next build cold again.
+- The image is built in CI before a tag, not only after it (#476). The
+  `release-image` workflow builds `deploy/Dockerfile` for amd64 with the
+  production features, without pushing, and starts the three binaries. It
+  runs on a pull request that changes what the image is built from (the
+  Dockerfile, `.dockerignore`, the toolchain, any `Cargo.toml`, `Cargo.lock`
+  or `build.rs`, the dashboard's package files), every night on `dev` when
+  `dev` moved, and by hand. Before tagging, look at its last run on `dev`; if
+  `dev` moved since, start one (Actions → release-image → Run workflow, or
+  `gh workflow run release-image --ref dev`) and tag when it is green. It is
+  not a required check: a cold build takes tens of minutes.
+- When a tag's build fails all the same: the tag stays and is never reused
+  or moved (others may have fetched it). Fix on `dev`, release the next patch
+  version, and say in that version's release notes that the failed one never
+  shipped.
 - On-prem, a failed smoke redeploys the previous version with
   `karb-ctl rollback` (binary and pre-upgrade database; writes made in the
   seconds since the upgrade stay in the database moved aside). A failed
