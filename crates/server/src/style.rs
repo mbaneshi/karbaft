@@ -149,6 +149,8 @@ pub enum StyleUse<'a> {
     /// The base rule of a primitive the page uses (`backdrop`: a box's
     /// background image), once.
     Primitive { type_: &'static str },
+    /// A compact form standing inside a container, once per page.
+    CompactFormInColumn,
 }
 
 /// The base rules of a primitive the page uses.
@@ -326,6 +328,11 @@ pub fn node_css(scales: &Scales, uses: &[StyleUse]) -> String {
             }
             StyleUse::Nested { .. } => {}
             StyleUse::Primitive { type_ } => prims.extend(primitive(type_).iter().copied()),
+            // Its two columns share the form's width, however narrow the
+            // container's column is: an input never sizes them.
+            StyleUse::CompactFormInColumn => {
+                tablet.insert(".l .lead-compact{grid-template-columns:repeat(2,minmax(0,1fr))}.l .lead-compact input:not([type=checkbox]){box-sizing:border-box;inline-size:100%;min-inline-size:0}".to_owned());
+            }
             StyleUse::Layout {
                 type_,
                 key,

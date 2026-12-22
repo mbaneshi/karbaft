@@ -840,3 +840,34 @@ async fn a_box_justifies_its_content() {
     assert_eq!(b1(&body), b1(&before));
     assert!(!b1(&body).contains("data-justify"));
 }
+
+#[tokio::test]
+async fn a_compact_form_in_a_column_keeps_its_inputs_inside() {
+    let form = |variant: &str| {
+        let mut f = leaf(
+            "contact",
+            "form",
+            json!({"title": "درخواست مشاوره", "target": "lead"}),
+        );
+        f["variant"] = json!(variant);
+        f
+    };
+    let rule = ".l .lead-compact{grid-template-columns:repeat(2,minmax(0,1fr))}";
+    let in_grid = |f: Value| {
+        section(vec![holder(
+            "g1",
+            "grid",
+            json!({"columns": "3"}),
+            vec![f, text("t1")],
+        )])
+    };
+    let body = setup(in_grid(form("compact"))).await.html("/a").await;
+    let css = page_style(&body).expect("the page's own style");
+    in_order(css, &["@media (min-width:", rule]);
+    assert_eq!(css.matches(rule).count(), 1, "{css}");
+    // Not for the full form in a column, nor for a compact form that stands alone.
+    for doc in [in_grid(form("default")), section(vec![form("compact")])] {
+        let body = setup(doc).await.html("/a").await;
+        assert!(!body.contains(rule), "{body}");
+    }
+}

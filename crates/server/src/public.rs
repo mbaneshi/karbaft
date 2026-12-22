@@ -677,6 +677,9 @@ fn render_node<'a>(
         html
     };
     if nested {
+        if b.type_ == "form" && b.variant.as_deref() == Some("compact") {
+            uses.push(StyleUse::CompactFormInColumn);
+        }
         let st = b.style.unwrap_or_default();
         for (key, step) in crate::style::block_steps(&st) {
             uses.push(StyleUse::Nested {
