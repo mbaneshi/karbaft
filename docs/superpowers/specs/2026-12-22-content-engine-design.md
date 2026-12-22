@@ -53,7 +53,9 @@ A post is a record, not a versioned document (ADR 0043 covers pages and composit
 
 An agent reads the business through the read projection. The record types that describe the business and hold no personal data mark the fields an agent may read: FAQ items, the services a clinic books, shop products, and posts. A lead, a booking, a CRM contact and an end user are not marked beyond what is marked today. Every marked field is on the reviewed list `AGENT_READABLE`, so a new mark is a reviewed change. Decision (a) covers the free text among these fields.
 
-The generated reads return every row of a type today. "Published rows only" under decision (a) is therefore new: the read projection leaves out a row whose type has a `published` (or `active`) field set to false. That filter is in the kernel and travels with the label of piece 1b; until it lands, the fields marked in piece 1a are read for every row, which the pull request of that piece states.
+The generated reads return every row of a type, published or not, and that stays: the owner's own assistant must keep answering "which of my products are not published yet?", and `published` is a marked field for exactly that. For the content engine, "published rows only" under decision (a) holds by construction: the reading is done by the workflow's fixed command steps, with the filter `published = true` written in the workflow file, and the writer's role is given no read tool of its own. Everything that workflow can see is therefore published. It needs only that `published` is a marked field on each type it reads, which is true for products; L1 marks it on posts and FAQ items.
+
+The general rule is a separate slice and not part of this design: a type declares which of its rows are public, and a caller that does not act for an owner (an outside agent's key, a visitor-facing assistant) gets only those. It is a kernel change behind the founder's label.
 
 `post` is a kernel type, so marking its fields is a kernel line and needs the founder's `core-change` label; the marks on module types (`faq_item`, `service`, `shop_product`) do not.
 
@@ -82,9 +84,9 @@ The owner asks for a post about one of the business's real services.
 
 **The start command** (`content.draft.start`, module `content`): takes the subject and an optional note from the owner. It answers at once, in words, when a draft cannot start: the site's AI setting is `off`, the workflow is not switched on, the month's cap on drafts is reached, or the wallet cannot cover one. This message belongs here because a run on a site with AI off does not start and says nothing by itself.
 
-**The workflow** is data: a workflow file and a prompt file. They ship in the repository with the `content` module, and a person copies them into the site's engine folder and switches the workflow on, as with the lead follow-up; that person is its owner, and every run acts for them and never above them. The workflow names its role, `content_writer`, which the site's engine configuration defines: its tools are the reads of 4.1 and the one command below, and its tier for that command makes every use of it a proposal. (`AGENT_PROPOSES` governs what the chat assistant may propose; a run proposes through its role's tools and tiers.)
+**The workflow** is data: a workflow file and a prompt file. They ship in the repository with the `content` module, and a person copies them into the site's engine folder and switches the workflow on, as with the lead follow-up; that person is its owner, and every run acts for them and never above them. The workflow names its role, `content_writer`, which the site's engine configuration defines: its one tool is the command below; it has no read tool, and the fixed steps do the reading, and its tier for that command makes every use of it a proposal. (`AGENT_PROPOSES` governs what the chat assistant may propose; a run proposes through its role's tools and tiers.)
 
-1. **Read:** fixed command steps call the generated reads for the subject.
+1. **Read:** fixed command steps call the generated reads for the subject, each with the filter `published = true`.
 2. **Draft and propose:** the one model step, last, writes the piece through the AI gate and files it as a proposal of one command. The draft names the reads it used.
 
 Nothing runs after the model step, so one approval can do only what one command does. That command is new and belongs to package L3:
@@ -129,7 +131,7 @@ These definitions replace the lane map's briefs where they differ.
 | # | Issue | Package | What a business owner gets | Kernel change | Model |
 |---|---|---|---|---|---|
 | 1a | #387 | L1, first piece | The assistant can be given the FAQ and the bookable services; a feed of published posts at `/rss.xml` | No | No |
-| 1b | #387 | L1, second piece | The assistant answers from the business's real records, posts included; posts carry what a link preview needs; `analytics.summary` | Yes: the reads in the assistant's toolbox, the post's new fields and marks, the published-only filter of the generated reads, the daily counts | No |
+| 1b | #387 | L1, second piece | The assistant answers from the business's real records, posts included; posts carry what a link preview needs; `analytics.summary` | Yes: the reads in the assistant's toolbox, the post's new fields and marks, the daily counts | No |
 | 2 | #388 | L2 | One post, written by hand, goes to the site now or at a set time, and to the Bale channel as text, each by one action of a person | No | No |
 | 2b | #388 | L2, later piece | A channel post can be taken back, and carries the post's cover | Yes: delete and photo on the messenger port, the provider's message id kept by the outbox | No |
 | 3 | #389 | L3, H10 | A drafted post waits in the inbox for 7 days with its cost; one approval publishes it on the site; one more action sends it to the channel | No (`content.draft.start`, `content.post.publish_new`, the workflow, the prompt, the `content_writer` role; a lifetime per workflow in the engine crate if chosen) | Yes |
