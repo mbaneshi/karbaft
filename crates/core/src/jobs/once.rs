@@ -419,6 +419,11 @@ impl Jobs {
     }
 }
 
+/// How many jobs `job.list` shows: those running or waiting, and those ended
+/// in the last 24 hours. Each kind has its own limit.
+const LIST_ACTIVE: i64 = 300;
+const LIST_ENDED: i64 = 200;
+
 /// The run-once jobs to show: pending, running, or finished within the last
 /// 24 hours; running first, then pending by `run_at`, then finished newest
 /// first, so a backlog cannot push an active job out. Never the input or the permissions.
@@ -438,18 +443,30 @@ pub(super) async fn list_recent(
         Option<String>,
         Option<String>,
     );
-    let rows: Vec<R> = sqlx::query_as(
+    // Two questions with a limit each, so neither kind can push the other
+    // out of view: what is at work or waiting, then what ended lately.
+    let mut rows: Vec<R> = sqlx::query_as(
         "SELECT id, module, key, command, lane, status, run_at, attempts, progress, last_outcome
          FROM job_once
-         WHERE status IN ('pending','running') OR finished_at > ?
-         ORDER BY CASE status WHEN 'running' THEN 0 WHEN 'pending' THEN 1 ELSE 2 END,
-                  CASE WHEN status IN ('running','pending') THEN run_at END,
-                  finished_at DESC, id
-         LIMIT 500",
+         WHERE status IN ('pending','running')
+         ORDER BY CASE status WHEN 'running' THEN 0 ELSE 1 END, run_at, id
+         LIMIT ?",
     )
-    .bind(to_db(now - ChronoDuration::hours(24)))
+    .bind(LIST_ACTIVE)
     .fetch_all(pool)
     .await?;
+    let ended: Vec<R> = sqlx::query_as(
+        "SELECT id, module, key, command, lane, status, run_at, attempts, progress, last_outcome
+         FROM job_once
+         WHERE status NOT IN ('pending','running') AND finished_at > ?
+         ORDER BY finished_at DESC, id DESC
+         LIMIT ?",
+    )
+    .bind(to_db(now - ChronoDuration::hours(24)))
+    .bind(LIST_ENDED)
+    .fetch_all(pool)
+    .await?;
+    rows.extend(ended);
     Ok(rows
         .into_iter()
         .map(

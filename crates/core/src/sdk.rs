@@ -82,7 +82,8 @@
 //! set time, on the caller's own transaction; `cancel_key` cancels it while
 //! it is pending. The command must be safe to run twice. A long one calls
 //! `progress(pool, ctx, done, total, step)`, which renews its lease and returns
-//! `Flow::Stop` once a person has asked it to stop. To end the job cancelled,
+//! `Flow::Stop` once a person has asked it to stop or the job is no longer
+//! running. To end a job a person stopped as cancelled,
 //! the command then returns an error; a command that returns `Ok` is recorded
 //! `done` with the outcome `ok_after_stop`.
 //!
