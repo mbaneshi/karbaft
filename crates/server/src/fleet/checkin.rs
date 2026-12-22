@@ -265,11 +265,12 @@ mod tests {
     fn a_nonce_is_remembered_for_two_minutes_and_per_key() {
         let ob = Outbound::default();
         let t = 1_765_400_000;
-        assert!(ob.take_nonce("k1", "n", t, t));
-        assert!(!ob.take_nonce("k1", "n", t, t + 10), "replay");
-        assert!(ob.take_nonce("k2", "n", t, t + 10), "same nonce, other key");
+        let n = new_nonce();
+        assert!(ob.take_nonce("k1", &n, t, t));
+        assert!(!ob.take_nonce("k1", &n, t, t + 10), "replay");
+        assert!(ob.take_nonce("k2", &n, t, t + 10), "same nonce, other key");
         assert!(
-            ob.take_nonce("k1", "n", t, t + NONCE_TTL_SECS + 1),
+            ob.take_nonce("k1", &n, t, t + NONCE_TTL_SECS + 1),
             "forgotten after its life"
         );
     }

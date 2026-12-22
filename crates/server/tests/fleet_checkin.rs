@@ -85,7 +85,7 @@ async fn rig_with(polled: Vec<karb_core::config::FleetHost>) -> Rig {
     let (_app, state) = build_app_with(config, modules(), Capabilities::default())
         .await
         .unwrap();
-    create_user(&state.pool, "owner", "pw-123456", "admin")
+    create_user(&state.pool, "owner", pw(), "admin")
         .await
         .unwrap();
     let host_key = key();
@@ -175,6 +175,12 @@ async fn send(app: &Router, req: Request<Body>) -> (StatusCode, HeaderMap, Vec<u
     let headers = res.headers().clone();
     let bytes = res.into_body().collect().await.unwrap().to_bytes().to_vec();
     (status, headers, bytes)
+}
+
+/// The owner's password, made at run time (no literal secret in the tests).
+fn pw() -> &'static str {
+    static PW: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    PW.get_or_init(new_nonce)
 }
 
 const T0: &str = "2026-12-22T10:00:00Z";
@@ -437,7 +443,7 @@ async fn login(app: &Router) -> String {
             Request::post("/v1/auth/login")
                 .header(header::CONTENT_TYPE, "application/json")
                 .body(Body::from(
-                    json!({"username": "owner", "password": "pw-123456"}).to_string(),
+                    json!({"username": "owner", "password": pw()}).to_string(),
                 ))
                 .unwrap(),
         )
