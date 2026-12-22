@@ -20,14 +20,16 @@
 	let shown = $state<SitePreview | null>(null);
 	let busy = $state(true);
 	let failed = $state(false);
-	/** Set while the server refuses the draft: what to tell the person. */
-	let refused = $state('');
+	/** What the server refuses in the draft, or null while it accepts it. */
+	let refused = $state<{ named: string; more: number } | null>(null);
 	let width = $state<'phone' | 'desktop'>('desktop');
 
-	/** Names the block and the field the server points at, when it does. */
-	function explain(e: Problem, doc: unknown): string {
-		const bad = badPart(Object.keys(e.error_codes ?? {})[0], doc, blocks);
-		return bad ? PAGE_PREVIEW.badField(faDigits(bad.section), bad.block, bad.field) : PAGE_PREVIEW.incomplete;
+	/** Names the block and field the server points at first, and counts the rest. */
+	function explain(e: Problem, doc: unknown) {
+		const pointers = Object.keys(e.error_codes ?? {});
+		const bad = badPart(pointers[0], doc, blocks);
+		const named = bad ? PAGE_PREVIEW.badField(faDigits(bad.section), bad.block, bad.field) : PAGE_PREVIEW.incomplete;
+		return { named, more: bad ? pointers.length - 1 : 0 };
 	}
 
 	$effect(() => {
@@ -41,7 +43,7 @@
 				if (ctl.signal.aborted) return;
 				shown = p;
 				failed = false;
-				refused = '';
+				refused = null;
 			} catch (e) {
 				if (ctl.signal.aborted) return;
 				// A 422 is a half-typed value: the last good picture stays,
@@ -64,8 +66,14 @@
 		<button type="button" aria-pressed={width === 'phone'} onclick={() => (width = 'phone')}>{PAGE_PREVIEW.phone}</button>
 		<button type="button" aria-pressed={width === 'desktop'} onclick={() => (width = 'desktop')}>{PAGE_PREVIEW.desktop}</button>
 	</div>
-	{#if failed}<p class="note" role="status">{PAGE_PREVIEW.failed}</p>
-	{:else if refused}<p class="note" role="status">{refused}</p>{/if}
+	{#if failed}<p class="notice" role="status">{PAGE_PREVIEW.failed}</p>
+	{:else if refused}
+		<p class="notice" role="status">
+			{refused.named}
+			{#if refused.more > 0}{PAGE_PREVIEW.more(faDigits(refused.more))}{/if}
+			{#if shown}{PAGE_PREVIEW.stale}{/if}
+		</p>
+	{/if}
 	<div class="stage" data-width={width} data-stale={refused ? '' : undefined}>
 		{#if shown}
 			<PreviewFrame idPrefix="page-preview" html={shown.html} height="40rem" />
@@ -108,6 +116,13 @@
 	.stage[data-width='phone'] {
 		max-inline-size: 23.5rem;
 		margin-inline: auto;
+	}
+	.notice {
+		margin: 0;
+		padding: var(--space-inset-card);
+		background: var(--color-surface-raised);
+		border: 1px solid var(--color-border-default);
+		border-radius: var(--radius-card);
 	}
 	.note {
 		margin: 0;
