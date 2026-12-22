@@ -29,6 +29,9 @@ describe('Color', () => {
 		await fireEvent.input(hex, { target: { value: '' } });
 		expect(optional.value).toBeNull();
 		expect(hex).toHaveValue('');
+		// Left out, its swatch shows no colour, not black.
+		const swatch = screen.getByLabelText('انتخاب رنگ').parentElement as HTMLElement;
+		expect(swatch.style.backgroundColor).toBe('transparent');
 		await fireEvent.input(hex, { target: { value: '#F2B84B' } });
 		expect(optional.value).toBe('#F2B84B');
 		// A colour the site must have stays text: emptied, it is the empty string.

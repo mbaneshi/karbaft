@@ -14,6 +14,7 @@
 
 	const HEX = /^#[0-9a-fA-F]{6}$/;
 	// The picker needs a valid colour: while a code is half-typed it shows black.
+	// A colour left out shows no colour at all, so six empty ones do not read as six blacks.
 	let swatch = $derived(HEX.test(value ?? '') ? (value ?? '').toLowerCase() : '#000000');
 	/** A colour that may be left out (its type allows null): emptied, it is sent as null. */
 	const optional = $derived(Array.isArray(field.type) && field.type.includes('null'));
@@ -25,7 +26,7 @@
 <Field {id} {label} hint={field['x-hint']} {error}>
 	{#snippet control(c)}
 		<div class="color">
-			<span class="swatch" style:background-color={swatch}>
+			<span class="swatch" style:background-color={value ? swatch : 'transparent'}>
 				<input
 					id="{id}-pick"
 					type="color"
