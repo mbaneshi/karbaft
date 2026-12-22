@@ -117,6 +117,14 @@ CREATE TABLE engine_workflow (
 );
 ",
     ),
+    (
+        4,
+        "
+ALTER TABLE engine_run ADD COLUMN kind TEXT NOT NULL DEFAULT 'run';
+CREATE UNIQUE INDEX engine_run_chat_key ON engine_run (kind, start_key)
+    WHERE kind = 'chat';
+",
+    ),
 ];
 
 /// Create the baseline, then bring the database up to the latest version.

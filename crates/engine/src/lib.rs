@@ -39,6 +39,9 @@ pub use journal::{
 };
 pub use park::{ApprovalLookup, ApprovalStatus, Scheduler, TickReport};
 pub use policy::{GateDecision, check_against_registry, gate};
-pub use run::{Lease, NewRun, RunId, RunRow, RunStatus, RunStore, Started};
-pub use runner::{EngineDeps, Runner};
+pub use run::{
+    CHAT_KIND, Claim, Lease, NewRun, RUN_KIND, RunId, RunRow, RunStatus, RunStore, Started,
+    StartedChat,
+};
+pub use runner::{Ending, EngineDeps, Halted, RunKind, Runner};
 pub use workflow::{FixedStep, PromptDef, StepDef, WorkflowDef, WorkflowStore, WorkflowSwitch};

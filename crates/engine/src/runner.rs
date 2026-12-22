@@ -20,7 +20,7 @@ use crate::identity::{role_actor, tool_autonomy, tool_permissions};
 use crate::journal::{Journal, Provenance, StepKind, ToolOutcome, effect_key, run_tool};
 use crate::park::ApprovalStatus;
 use crate::policy::{GateDecision, floored_tier, gate};
-use crate::run::{Lease, RunRow, RunStatus, RunStore};
+use crate::run::{Lease, RUN_KIND, RunRow, RunStatus, RunStore};
 use crate::workflow::{FixedStep, WorkflowStore};
 use anyhow::Context as _;
 use chrono::Duration;
@@ -39,8 +39,10 @@ use sqlx::SqlitePool;
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
+mod kind;
 mod replay;
 
+pub use kind::{Ending, Halted, RunKind};
 use replay::{
     BAD_ARGUMENTS, CHANGED, DENIED, EXPIRED, INSUFFICIENT_FUNDS, OVER_BUDGET, PROVIDER_FAILED,
     PROVIDER_UNAVAILABLE, REJECTED, gen_ai_attrs, replay, tool_input,
@@ -54,6 +56,14 @@ const QUEUE_FULL_RETRY_MINS: i64 = 5;
 /// What the model is told when the effect had already happened.
 fn already_done() -> Value {
     json!({ "note": "this action was already done; it was not repeated" })
+}
+
+/// How the site's own switch for AI ends an inline run.
+fn switched_off(e: &AiGateError) -> Halted {
+    match e {
+        AiGateError::NoLocalModel => Halted::NoLocalModel,
+        _ => Halted::AiOff,
+    }
 }
 
 /// What `run_tool` returns when the lease fence fails.
@@ -90,6 +100,8 @@ pub struct Runner {
     tool_perms: BTreeMap<String, String>,
     /// Command name -> kernel autonomy, computed once: the gate's floor.
     autonomy: Arc<BTreeMap<String, Autonomy>>,
+    /// `engine_run.kind` -> what runs that kind. [`RUN_KIND`] has no entry.
+    kinds: BTreeMap<&'static str, Arc<dyn RunKind>>,
 }
 
 /// Whether to keep working on the run after a step.
@@ -97,6 +109,8 @@ enum Flow {
     Next,
     /// The run left `running`, or the lease is gone: touch nothing more.
     Halt,
+    /// As `Halt`, with an outcome an inline caller is told.
+    Stop(Halted),
 }
 
 /// One claimed run and what stays fixed while this worker holds it.
@@ -119,9 +133,22 @@ struct Claimed {
     tools: Vec<ToolSpec>,
     /// Command name -> kernel autonomy: the gate's floor.
     autonomy: Arc<BTreeMap<String, Autonomy>>,
+    /// `None` for a workflow or agent run.
+    kind: Option<Arc<dyn RunKind>>,
+    /// The kind's messages before the run's own steps.
+    opening: Option<Vec<Message>>,
 }
 
 impl Claimed {
+    fn interactive(&self) -> bool {
+        self.kind.as_ref().is_some_and(|k| k.interactive())
+    }
+
+    /// Whether the engine's money limits hold this run.
+    fn capped(&self) -> bool {
+        self.kind.as_ref().is_none_or(|k| k.capped())
+    }
+
     /// Whether `command` is among the tools offered to the model for this run.
     fn offered(&self, command: &str) -> bool {
         self.tools.iter().any(|t| command_name(&t.name) == command)
@@ -188,7 +215,24 @@ impl Runner {
             deps,
             tool_perms,
             autonomy,
+            kinds: BTreeMap::new(),
         }
+    }
+
+    /// Adds what works the runs whose `engine_run.kind` is `kind_name`.
+    pub fn with_kind(mut self, kind_name: &'static str, kind: Arc<dyn RunKind>) -> Runner {
+        self.kinds.insert(kind_name, kind);
+        self
+    }
+
+    /// Works a run the caller holds until it leaves `running`, and says how
+    /// it ended. An error leaves the run as it is (`running`, to be resumed
+    /// once the lease lapses), except for a run that could not start or
+    /// asked for an approval, which has already ended.
+    pub async fn work_inline(&self, lease: Lease) -> anyhow::Result<Halted> {
+        self.work_run(lease)
+            .await?
+            .context("run stopped without an outcome: it could not start, or its lease is gone")
     }
 
     /// Claims due runs one at a time and works each until it leaves
@@ -207,9 +251,9 @@ impl Runner {
         Ok(worked)
     }
 
-    async fn work_run(&self, lease: Lease) -> anyhow::Result<()> {
+    async fn work_run(&self, lease: Lease) -> anyhow::Result<Option<Halted>> {
         let Some(c) = self.load(lease).await? else {
-            return Ok(());
+            return Ok(None);
         };
         let mut approval = c
             .run
@@ -220,14 +264,14 @@ impl Runner {
         let mut redactor = Redactor::default();
         loop {
             if !self.deps.runs.renew(&c.lease).await? {
-                return Ok(());
+                return Ok(None);
             }
             let r = replay(&self.deps.journal.steps(&c.run.id).await?, &c)?;
             // A parked approval belongs to the open tool step. Once that step
             // is settled it is cleared, before any new step begins.
             if approval.is_some() && !r.open_tool_step {
                 if !self.set(&c, RunStatus::Running, None, None).await? {
-                    return Ok(());
+                    return Ok(None);
                 }
                 approval = None;
             }
@@ -236,16 +280,25 @@ impl Runner {
             } else if let Some(call) = r.pending.front() {
                 self.tool_step(&c, call, approval.as_deref(), r.fixed)
                     .await?
-            } else if r.answered {
-                self.end(&c, RunStatus::Done).await?
-            } else if r.model_turns >= c.run.max_turns {
-                tracing::warn!(run_id = c.run.id.0, "run used all its turns");
-                self.end(&c, RunStatus::Failed).await?
+            } else if r.answered || r.model_turns >= c.run.max_turns {
+                let end = if r.answered {
+                    Ending::Answered
+                } else {
+                    tracing::warn!(run_id = c.run.id.0, "run used all its turns");
+                    Ending::OutOfTurns
+                };
+                match &c.kind {
+                    Some(kind) => self.settle_step(&c, kind.as_ref(), r.settled, end).await?,
+                    None if r.answered => self.end(&c, RunStatus::Done).await?,
+                    None => self.end(&c, RunStatus::Failed).await?,
+                }
             } else {
                 self.model_step(&c, r.messages, &mut redactor).await?
             };
-            if let Flow::Halt = flow {
-                return Ok(());
+            match flow {
+                Flow::Next => {}
+                Flow::Halt => return Ok(None),
+                Flow::Stop(halted) => return Ok(Some(halted)),
             }
         }
     }
@@ -261,6 +314,16 @@ impl Runner {
             .get(&lease.run_id)
             .await?
             .context("claimed run not found")?;
+        let kind = match run.kind.as_str() {
+            RUN_KIND => None,
+            // Left as it is: another build of the engine may know the kind.
+            other => Some(
+                self.kinds
+                    .get(other)
+                    .cloned()
+                    .context("no handler for the run's kind")?,
+            ),
+        };
         let cfg = self
             .deps
             .configs
@@ -269,7 +332,11 @@ impl Runner {
         let plan = match &cfg {
             None => Err("pinned config not found"),
             Some(cfg) if !cfg.agents.contains_key(&run.role) => Err("unknown role"),
-            Some(cfg) => plan(cfg, &run),
+            // A run of a kind is told what to do by its opening.
+            Some(cfg) => match &kind {
+                Some(_) => Ok((None, Vec::new())),
+                None => plan(cfg, &run),
+            },
         };
         // The person the run acts for, with the permissions they hold now.
         let owner = match &run.owner_sub {
@@ -296,13 +363,15 @@ impl Runner {
                 .gateway
                 .sender_with(&cfg.routing, &agent.model_class)
         });
+        let own_gate = kind.as_ref().and_then(|k| k.gate());
+        let asks_model = kind.is_some() || matches!(&plan, Ok((Some(_), _)));
         let stop = match (&plan, on) {
             (Err(why), _) => Some((*why, RunStatus::Failed)),
             (Ok(_), false) => Some((
                 "its workflow is off or has another owner",
                 RunStatus::Cancelled,
             )),
-            (Ok((Some(_), _)), true) if sender.is_none() => Some((
+            (Ok(_), true) if asks_model && own_gate.is_none() && sender.is_none() => Some((
                 "no provider route for the role's model class",
                 RunStatus::Failed,
             )),
@@ -329,25 +398,38 @@ impl Runner {
                 .as_ref()
                 .map(|owner| format!("engine:{}:for:{owner}", run.id.0)),
         };
-        // The role's tools that the gate does not deny, named as core names them.
-        let tools = command_tools(&self.deps.commands.list_for(&ctx.actor))
-            .into_iter()
-            .filter(|t| {
-                !matches!(
-                    {
-                        let name = command_name(&t.name);
-                        gate(&cfg, &run.role, &name, self.autonomy.get(&name).copied())
-                    },
-                    GateDecision::Deny { .. }
-                )
-            })
-            .collect();
+        let (tools, opening) = match &kind {
+            Some(kind) => (
+                kind.tools(&ctx, &run).await?,
+                Some(kind.opening(&run).await?),
+            ),
+            // The role's tools that the gate does not deny, named as core
+            // names them.
+            None => {
+                let tools = command_tools(&self.deps.commands.list_for(&ctx.actor))
+                    .into_iter()
+                    .filter(|t| {
+                        !matches!(
+                            {
+                                let name = command_name(&t.name);
+                                gate(&cfg, &run.role, &name, self.autonomy.get(&name).copied())
+                            },
+                            GateDecision::Deny { .. }
+                        )
+                    })
+                    .collect();
+                (tools, None)
+            }
+        };
         Ok(Some(Claimed {
             lease,
-            gate: prompt
-                .as_ref()
-                .and(sender)
-                .map(|route| self.deps.gate.over(route)),
+            gate: own_gate.or_else(|| {
+                sender
+                    .filter(|_| asks_model)
+                    .map(|route| self.deps.gate.over(route))
+            }),
+            kind,
+            opening,
             prompt,
             fixed,
             run,
@@ -379,6 +461,9 @@ impl Runner {
         match ai.check().await {
             Ok(()) => {}
             Err(e @ (AiGateError::Off | AiGateError::NoLocalModel)) => {
+                if c.interactive() {
+                    return self.stop(c, RunStatus::Failed, switched_off(&e)).await;
+                }
                 return self.hold(c, &e.to_string(), None).await;
             }
             Err(e) => return Err(anyhow::Error::new(e).context("asking the ai gate")),
@@ -399,7 +484,10 @@ impl Runner {
             )
             .await?;
 
-        let spend = self.deps.budgets.spend_lock().await;
+        let spend = match c.capped() {
+            true => Some(self.deps.budgets.spend_lock().await),
+            false => None,
+        };
         let run = self
             .deps
             .runs
@@ -413,13 +501,20 @@ impl Runner {
             return Ok(Flow::Halt);
         }
         let estimate = self.deps.cost.estimate();
-        if let BudgetDecision::Deny { scope } =
-            self.deps.budgets.preflight(&run, role, estimate).await?
+        if c.capped()
+            && let BudgetDecision::Deny { scope } =
+                self.deps.budgets.preflight(&run, role, estimate).await?
         {
             drop(spend);
             tracing::info!(run_id = run.id.0, ?scope, "model step over budget");
             return self
-                .fail_then_end(c, step_no, OVER_BUDGET, RunStatus::OverBudget)
+                .fail_then_stop(
+                    c,
+                    step_no,
+                    OVER_BUDGET,
+                    RunStatus::OverBudget,
+                    Halted::OverBudget,
+                )
                 .await;
         }
         // The gate pays for the call from the wallet (FD-20) and writes its
@@ -427,14 +522,18 @@ impl Runner {
         // so its retry is a new call of the same turn: what the crash left
         // held is released first (that money must not block the retry), and
         // the call takes the turn's next number. The spend lock is held, so
-        // no call of this step is in flight.
+        // no call of this step is in flight. A run the limits leave alone
+        // takes no lock and relies on its lease alone.
         let turn_ref = effect_key(&run.id, step_no);
         ai.release_open(&c.ctx, &turn_ref).await?;
         let call = AiCall {
             request: req,
             call_index: ai.next_index(&turn_ref).await?,
             turn_ref,
-            conversation_id: run.id.0.clone(),
+            conversation_id: match &c.kind {
+                Some(kind) => kind.conversation_id(&run),
+                None => run.id.0.clone(),
+            },
             // The person the run acts for; a run with no owner of its own
             // acts for the engine's.
             owner: run
@@ -468,19 +567,36 @@ impl Runner {
                     })
                     .await;
                 return self
-                    .fail_then_end(c, step_no, INSUFFICIENT_FUNDS, RunStatus::OverBudget)
+                    .fail_then_stop(
+                        c,
+                        step_no,
+                        INSUFFICIENT_FUNDS,
+                        RunStatus::OverBudget,
+                        Halted::InsufficientFunds {
+                            needed_rial,
+                            available_rial,
+                        },
+                    )
                     .await;
             }
             Err(AiGateError::Provider(e)) => {
                 drop(spend);
-                return self.provider_failed(c, step_no, e).await;
+                return self
+                    .provider_failed(c, step_no, e, Halted::Unavailable)
+                    .await;
             }
             // The switch moved between the check above and the call: wait,
             // as for a provider that is down.
             Err(e @ (AiGateError::Off | AiGateError::NoLocalModel)) => {
                 drop(spend);
+                let halted = switched_off(&e);
                 return self
-                    .provider_failed(c, step_no, CapabilityError::Unavailable(e.to_string()))
+                    .provider_failed(
+                        c,
+                        step_no,
+                        CapabilityError::Unavailable(e.to_string()),
+                        halted,
+                    )
                     .await;
             }
             Err(e) => {
@@ -488,12 +604,17 @@ impl Runner {
             }
         };
         let (usd_micros, rial) = self.deps.cost.charge(resp.usage.as_ref());
-        // Never retried: it can fail after the spend is stored.
-        let recorded = self
-            .deps
-            .budgets
-            .record(&run.id, role, usd_micros, rial)
-            .await;
+        // Never retried: it can fail after the spend is stored. What the
+        // limits leave alone does not count towards them either.
+        let recorded = match c.capped() {
+            true => {
+                self.deps
+                    .budgets
+                    .record(&run.id, role, usd_micros, rial)
+                    .await
+            }
+            false => Ok(()),
+        };
         drop(spend);
         recorded?;
 
@@ -543,6 +664,33 @@ impl Runner {
         // A tool that was not offered is denied before anything else: no
         // hold, no approval, no command.
         let offered = c.offered(&command);
+        let input = tool_input(&call.arguments);
+        let step_input = json!({
+            "call_id": call.id,
+            "tool": command,
+            "input": input.clone().unwrap_or_else(|| Value::String(call.arguments.clone())),
+        });
+        // The run's kind answers first: what it reads or drafts sends
+        // nothing, so only the pause switches apply (tier R0).
+        if let Some(kind) = &c.kind
+            && offered
+        {
+            if let ControlDecision::Stop { reason } =
+                self.deps.control.check(&c.run.role, RiskTier::R0).await?
+            {
+                return self.hold(c, &reason, approval).await;
+            }
+            let step_no = self
+                .deps
+                .journal
+                .begin(&c.lease, StepKind::Tool, &step_input, provenance)
+                .await?;
+            let mut earlier = self.deps.journal.steps(&c.run.id).await?;
+            earlier.retain(|s| s.step_no < step_no);
+            if let Some(output) = kind.handle(&c.ctx, &c.run, call, &earlier).await? {
+                return self.finish(c, step_no, output, 0, json!({})).await;
+            }
+        }
         // The tier the gate decides on: the config tier, floored by the
         // kernel's autonomy. An untiered or unregistered tool is denied by
         // the gate; the switch treats it as R4.
@@ -556,12 +704,6 @@ impl Runner {
         {
             return self.hold(c, &reason, approval).await;
         }
-        let input = tool_input(&call.arguments);
-        let step_input = json!({
-            "call_id": call.id,
-            "tool": command,
-            "input": input.clone().unwrap_or_else(|| Value::String(call.arguments.clone())),
-        });
         let step_no = self
             .deps
             .journal
@@ -577,6 +719,12 @@ impl Runner {
             (GateDecision::Deny { .. }, _) => self.fail(c, step_no, DENIED).await,
             (_, None) => self.fail(c, step_no, BAD_ARGUMENTS).await,
             (GateDecision::Run, Some(input)) => self.execute(c, step_no, &command, input).await,
+            // Nobody waits for a person inside a request.
+            (GateDecision::NeedsApproval, Some(_)) if c.interactive() => {
+                self.fail(c, step_no, DENIED).await?;
+                self.end(c, RunStatus::Failed).await?;
+                anyhow::bail!("tool `{command}` needs an approval, which this run cannot wait for")
+            }
             (GateDecision::NeedsApproval, Some(input)) => match approval {
                 Some(id) => self.resume_approval(c, step_no, &command, input, id).await,
                 None => {
@@ -606,6 +754,7 @@ impl Runner {
         c: &Claimed,
         step_no: i64,
         e: CapabilityError,
+        halted: Halted,
     ) -> anyhow::Result<Flow> {
         tracing::warn!(run_id = c.run.id.0, error = %e, "every provider failed");
         if !matches!(
@@ -613,7 +762,12 @@ impl Runner {
             CapabilityError::Unavailable(_) | CapabilityError::Quota | CapabilityError::Auth
         ) {
             return self
-                .fail_then_end(c, step_no, PROVIDER_FAILED, RunStatus::Failed)
+                .fail_then_stop(c, step_no, PROVIDER_FAILED, RunStatus::Failed, halted)
+                .await;
+        }
+        if c.interactive() {
+            return self
+                .fail_then_stop(c, step_no, PROVIDER_UNAVAILABLE, RunStatus::Failed, halted)
                 .await;
         }
         if let Flow::Halt = self.fail(c, step_no, PROVIDER_UNAVAILABLE).await? {
@@ -736,7 +890,7 @@ impl Runner {
     }
 
     /// A control switch stopped the step: re-check later, keeping any
-    /// approval the run was parked on.
+    /// approval the run was parked on. An interactive run ends instead.
     async fn hold(
         &self,
         c: &Claimed,
@@ -744,6 +898,9 @@ impl Runner {
         approval: Option<&str>,
     ) -> anyhow::Result<Flow> {
         tracing::info!(run_id = c.run.id.0, reason, "step held");
+        if c.interactive() {
+            return self.stop(c, RunStatus::Cancelled, Halted::Paused).await;
+        }
         let wake = self.deps.clock.now() + Duration::seconds(HELD_RECHECK_SECS);
         let on = approval.map(|id| format!("{APPROVAL_PREFIX}{id}"));
         self.set(c, RunStatus::Waiting, Some(wake), on.as_deref())
@@ -772,17 +929,66 @@ impl Runner {
         Ok(if failed { Flow::Next } else { Flow::Halt })
     }
 
-    async fn fail_then_end(
+    async fn fail_then_stop(
         &self,
         c: &Claimed,
         step_no: i64,
         kind: &str,
         status: RunStatus,
+        halted: Halted,
     ) -> anyhow::Result<Flow> {
         match self.fail(c, step_no, kind).await? {
-            Flow::Next => self.end(c, status).await,
-            Flow::Halt => Ok(Flow::Halt),
+            Flow::Next => self.stop(c, status, halted).await,
+            other => Ok(other),
         }
+    }
+
+    /// Ends the run and says why; `Halt` when the lease is gone.
+    async fn stop(&self, c: &Claimed, status: RunStatus, halted: Halted) -> anyhow::Result<Flow> {
+        Ok(match self.set(c, status, None, None).await? {
+            true => Flow::Stop(halted),
+            false => Flow::Halt,
+        })
+    }
+
+    /// Settles a run of a kind, once: a finished settle step (a crash before
+    /// the run was marked `done`) is not asked for again.
+    async fn settle_step(
+        &self,
+        c: &Claimed,
+        kind: &dyn RunKind,
+        settled: Option<Value>,
+        end: Ending,
+    ) -> anyhow::Result<Flow> {
+        let output = match settled {
+            Some(output) => output,
+            None => {
+                if let ControlDecision::Stop { reason } =
+                    self.deps.control.check(&c.run.role, RiskTier::R0).await?
+                {
+                    return self.hold(c, &reason, None).await;
+                }
+                let step_no = self
+                    .deps
+                    .journal
+                    .begin(
+                        &c.lease,
+                        StepKind::Handoff,
+                        &json!({ "settle": end.as_str() }),
+                        Provenance::Internal,
+                    )
+                    .await?;
+                let output = kind.settle(&c.ctx, &c.run, step_no, end).await?;
+                match self
+                    .finish(c, step_no, output.clone(), 0, json!({}))
+                    .await?
+                {
+                    Flow::Next => output,
+                    other => return Ok(other),
+                }
+            }
+        };
+        self.stop(c, RunStatus::Done, Halted::Done(output)).await
     }
 
     async fn end(&self, c: &Claimed, status: RunStatus) -> anyhow::Result<Flow> {

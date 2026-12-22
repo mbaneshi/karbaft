@@ -38,6 +38,8 @@ pub(super) struct Replay {
     pub(super) fixed: bool,
     /// Set by the fixed steps when they end the run.
     pub(super) ends: Option<RunStatus>,
+    /// What a finished settle step returned.
+    pub(super) settled: Option<Value>,
 }
 
 /// What follows the prompt when fixed steps ran before the model.
@@ -51,7 +53,8 @@ fn fenced(command: &str, output: &Value) -> String {
     format!("\n\n<step command=\"{command}\">\n{body}\n</step>")
 }
 
-/// Rebuilds the conversation from the journal: the prompt, then every
+/// Rebuilds the conversation from the journal: the prompt (or, for a run of
+/// a [`super::RunKind`], that kind's opening), then every
 /// finished model reply and every settled tool result, in step order.
 ///
 /// A run's fixed steps come first: they start as the pending calls, and the
@@ -73,7 +76,11 @@ pub(super) fn replay(steps: &[StepRecord], c: &Claimed) -> anyhow::Result<Replay
     let mut fixed_left = c.fixed.len();
     let mut fixed_results = String::new();
     let mut ends = None;
-    let mut messages = vec![Message::system(&system_prompt(&c.run.role))];
+    let mut messages = match &c.opening {
+        Some(opening) => opening.clone(),
+        None => vec![Message::system(&system_prompt(&c.run.role))],
+    };
+    let mut settled = None;
     let mut model_turns = 0;
     let mut answered = false;
     for s in steps {
@@ -131,6 +138,7 @@ pub(super) fn replay(steps: &[StepRecord], c: &Claimed) -> anyhow::Result<Replay
                 }
                 fixed_results.push_str(&fenced(&step.command, &output));
             }
+            (StepKind::Handoff, StepStatus::Done) => settled = s.output.clone(),
             // A model call cut off before `finish` is begun again with the
             // same request; an open tool step is the front pending call.
             _ => {}
@@ -144,7 +152,9 @@ pub(super) fn replay(steps: &[StepRecord], c: &Claimed) -> anyhow::Result<Replay
         prompt.push_str(FIXED_RESULTS);
         prompt.push_str(&fixed_results);
     }
-    messages.insert(1, Message::user(&prompt));
+    if c.opening.is_none() {
+        messages.insert(1, Message::user(&prompt));
+    }
     Ok(Replay {
         messages,
         pending,
@@ -153,6 +163,7 @@ pub(super) fn replay(steps: &[StepRecord], c: &Claimed) -> anyhow::Result<Replay
         answered,
         fixed: fixed_left > 0,
         ends,
+        settled,
     })
 }
 

@@ -75,7 +75,7 @@ async fn phase_a_database_is_migrated_and_keeps_its_rows() {
     assert!(row.get::<Option<i64>, _>("step_no").is_none());
     assert!(row.get::<Option<String>, _>("result").is_none());
     assert!(row.get::<Option<String>, _>("expires_at").is_none());
-    assert_eq!(schema::version(&pool).await.unwrap(), 3);
+    assert_eq!(schema::version(&pool).await.unwrap(), 4);
 }
 
 #[tokio::test]
