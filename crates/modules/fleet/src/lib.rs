@@ -360,6 +360,12 @@ impl Entity for SiteRequest {
             "sample_data",
             "sample_only",
         );
+        // The showcase pack is nothing but its sample rows.
+        bad(
+            s("pack") != "showcase" || (data["purpose"] == "sample" && data["sample_data"] == true),
+            "pack",
+            "showcase_sample",
+        );
         for key in ["primary_color", "accent_color"] {
             bad(
                 data[key]

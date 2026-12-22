@@ -122,7 +122,13 @@
 	);
 	const mobileOk = $derived(phone.trim() === '' || normalMobile(phone) !== null);
 	const nameWarning = $derived(latinOnly(businessName) ? REQUESTS.latinName : undefined);
-	const packOptions = PACKS.map((p) => ({ value: p.id, label: `${p.label} — ${p.about}` }));
+	// The showcase pack is nothing but sample rows: offered for a sample only.
+	const packOptions = $derived(
+		PACKS.filter((p) => p.id !== 'showcase' || purpose === 'sample').map((p) => ({ value: p.id, label: `${p.label} — ${p.about}` }))
+	);
+	$effect(() => {
+		if (pack === 'showcase' && purpose !== 'sample') pack = 'professional';
+	});
 	const looks = $derived(looksOf(pack));
 	const lookOptions = $derived([
 		{ value: '', label: REQUESTS.lookDefault },
@@ -182,7 +188,7 @@
 				...detailsToSend(details),
 				...(look ? { look } : {}),
 				purpose: purpose || undefined,
-				sample_data: purpose === 'sample' && sampleData,
+				sample_data: purpose === 'sample' && (sampleData || pack === 'showcase'),
 				...(primaryColor.trim() ? { primary_color: primaryColor.trim() } : {}),
 				...(accentColor.trim() ? { accent_color: accentColor.trim() } : {}),
 				phone: mobile ?? phone.trim(),
@@ -396,7 +402,11 @@
 			{#if errors.purpose}<p class="error" role="alert" id="rq-purpose-error">{errors.purpose}</p>{/if}
 		</fieldset>
 		{#if purpose === 'sample'}
-			<Checkbox id="rq-sample" label={REQUESTS.sampleData} bind:checked={sampleData} />
+			{#if pack === 'showcase'}
+				<p class="note">{REQUESTS.showcaseData}</p>
+			{:else}
+				<Checkbox id="rq-sample" label={REQUESTS.sampleData} bind:checked={sampleData} />
+			{/if}
 		{/if}
 		<Checkbox id="rq-consent" label={REQUESTS.consent} bind:checked={consent} />
 		{#if errors.consent}<p class="error" role="alert">{errors.consent}</p>{/if}

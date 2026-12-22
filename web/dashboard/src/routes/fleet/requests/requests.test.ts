@@ -91,6 +91,28 @@ describe('make a demo', () => {
 		await fireEvent.click(screen.getByLabelText(REQUESTS.consent));
 	}
 
+	it('offers the showcase pack for a sample only', async () => {
+		setRows([]);
+		render(Page);
+		await screen.findByTestId('empty');
+		const mouse = { button: 0, pointerType: 'mouse', pointerId: 1 };
+		const offered = async () => {
+			const field = screen.getByLabelText(new RegExp(`^${REQUESTS.pack}`));
+			await fireEvent.pointerDown(field, mouse);
+			await fireEvent.pointerUp(field, mouse);
+			await screen.findByRole('option', { name: /خدمات حرفه‌ای/ });
+			const found = screen.queryByRole('option', { name: /نمایش همهٔ بخش‌ها/ }) !== null;
+			await fireEvent.keyDown(field, { key: 'Escape' });
+			await waitFor(() => expect(screen.queryByRole('option')).toBeNull());
+			return found;
+		};
+		expect(await offered()).toBe(false);
+		await fireEvent.click(screen.getByLabelText(REQUESTS.purposes.client));
+		expect(await offered()).toBe(false);
+		await fireEvent.click(screen.getByLabelText(REQUESTS.purposes.sample));
+		expect(await offered()).toBe(true);
+	});
+
 	it('asks what the site is for, with no default, and sends no sample data for a real one', async () => {
 		setRows([]);
 		vi.mocked(api.requestSite).mockResolvedValue({ id: 'n' });

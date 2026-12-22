@@ -90,6 +90,7 @@ export const REQUESTS = {
 	purpose: 'What is this site for?',
 	purposes: { sample: 'A sample to show', client: 'A client’s real site' } as Record<string, string>,
 	purposeRequired: 'Choose one.',
+	showcaseData: 'This pack is always built with sample data.',
 	sampleData: 'Add sample data too (made-up requests and customers)',
 	detailsTitle: 'Details shown on the site (optional)',
 	detailsIntro: 'What you write here appears on the demo site. Where one is left empty, that part stays a sample or is not shown.',
@@ -162,6 +163,7 @@ export const REQUESTS = {
 		phone: 'The mobile number must look like 09xxxxxxxxx.',
 		look: 'This pack has no such look; choose one from the list.',
 		colour: 'Write the colour like #0E6E6E.',
+		showcase_sample: 'This pack is only for a sample site, with sample data.',
 		sample_only: 'Sample data is only for a sample site.',
 		too_long: 'The details are too long together; shorten the address or the map link.',
 		state: 'The current status of this request does not allow this action.'

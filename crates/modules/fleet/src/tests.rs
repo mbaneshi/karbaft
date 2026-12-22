@@ -570,3 +570,25 @@ async fn sample_data_is_refused_unless_the_site_is_a_sample() {
     input["purpose"] = json!("sample");
     site.run("fleet.site.request", input).await.unwrap();
 }
+
+#[tokio::test]
+async fn the_showcase_pack_is_only_for_a_sample_with_its_data() {
+    let site = requests_site().await;
+    let showcase = |name: &str, purpose: &str, data: bool| {
+        let mut input = ask(name, "09120000001");
+        input["pack"] = json!("showcase");
+        input["purpose"] = json!(purpose);
+        input["sample_data"] = json!(data);
+        input
+    };
+    for (name, purpose, data) in [("real-one", "client", false), ("bare-one", "sample", false)] {
+        let e = site
+            .run("fleet.site.request", showcase(name, purpose, data))
+            .await
+            .unwrap_err();
+        assert!(matches!(e, CommandError::Invalid(_)), "{name}: {e:?}");
+    }
+    site.run("fleet.site.request", showcase("show-one", "sample", true))
+        .await
+        .unwrap();
+}
