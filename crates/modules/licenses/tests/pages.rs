@@ -548,13 +548,25 @@ async fn a_comparison_shows_what_each_licence_has_apart_from_the_others() {
 #[tokio::test]
 async fn the_picks_come_from_the_address_in_either_form() {
     let s = finder_site().await;
-    // The finder's ticked boxes; an unknown id is skipped, a licence is taken once.
-    let ticked = compared(&s, &[("c.3", "1"), ("c.5", "1"), ("c.nowhere", "1")]).await;
+    // The finder's ticked boxes, named by their place in the list; an unknown
+    // id is skipped, a licence is taken once.
+    let ticked = compared(&s, &[("c.1", "3"), ("c.2", "5"), ("c.3", "nowhere")]).await;
     assert_eq!(titles(&ticked), ["3", "5"]);
+    assert_eq!(ticked["more"], json!(false));
     // The old site's list first, then the boxes; never more than three.
-    let both = compared(&s, &[("ids", "2, 1,2,<x>"), ("c.3", "1"), ("c.4", "1")]).await;
+    let both = compared(&s, &[("ids", "2, 1,2,<x>"), ("c.1", "3"), ("c.2", "4")]).await;
     assert_eq!(titles(&both), ["2", "1", "3"]);
     assert_eq!(both["max"], json!(3));
+    assert_eq!(both["more"], json!(true));
+    // More than three boxes: the three highest in the list are kept (place 10
+    // comes after place 2, not before), and the page is told that some were left.
+    let many = compared(
+        &s,
+        &[("c.10", "1"), ("c.2", "5"), ("c.3", "3"), ("c.4", "4")],
+    )
+    .await;
+    assert_eq!(titles(&many), ["5", "3", "4"]);
+    assert_eq!(many["more"], json!(true));
 }
 
 #[tokio::test]

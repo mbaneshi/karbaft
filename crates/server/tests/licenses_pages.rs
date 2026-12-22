@@ -184,7 +184,7 @@ async fn the_compare_page_is_served_without_script_and_kept_out_of_the_index() {
         "{list}"
     );
     assert!(
-        list.contains(r#"<input type="checkbox" name="c.42" value="1">"#),
+        list.contains(r#"<input type="checkbox" name="c.1" value="42" aria-label="مقایسه: "#),
         "{list}"
     );
 }
