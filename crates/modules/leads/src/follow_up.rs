@@ -267,19 +267,24 @@ impl Command for Send {
         let body = sendable(&input.body)?;
         let mut read = self.db.read().await?;
         let (lead, _) = waiting(read.conn(), &input.id).await?;
-        // What approving now would answer, so the inbox shows it beforehand.
-        let text = direct::check_sms(read.conn(), ctx.clock.now(), &lead.phone, body)
-            .await?
-            .map_err(held)?;
+        // What approving now would answer. A message the outreach rules
+        // hold back is still shown, with the rule's code: the hour passes
+        // and the owner can approve then.
+        let checked = direct::check_sms(read.conn(), ctx.clock.now(), &lead.phone, body).await?;
         let mut to = json!({ "page": lead.page });
         if ctx.actor.kind == ActorKind::Human {
             to["name"] = json!(lead.name);
         }
-        Ok(Some(json!({
+        let mut preview = json!({
             "before": { "status": "new" },
             "after": { "status": "contacted" },
-            "sms": { "to": to, "characters": text.chars().count() },
-        })))
+            "sms": { "to": to, "characters": body.chars().count() },
+        });
+        match checked {
+            Ok(text) => preview["sms"]["characters"] = json!(text.chars().count()),
+            Err(code) => preview["held"] = json!(code),
+        }
+        Ok(Some(preview))
     }
 }
 

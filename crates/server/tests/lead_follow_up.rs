@@ -39,6 +39,8 @@ const NAME: &str = "نام آزمایشی";
 const PHONE: &str = "09120000000";
 const MESSAGE: &str = "پیام آزمایشی بازدیدکننده";
 const PAGE: &str = "contact";
+/// The line the site's outreach settings add to every SMS.
+const OPTOUT: &str = "لغو۱۱";
 /// What the fake model drafts.
 const DRAFT: &str =
     "سلام، درخواست شما به دست ما رسید. برای هماهنگی به همین پیام پاسخ دهید یا تماس بگیرید.";
@@ -188,10 +190,45 @@ async fn site() -> Site {
         dir,
     };
     assert_eq!(s.scan().await, 0);
+    s.allow_sending().await;
     s
 }
 
 impl Site {
+    /// The outreach rules as a site that sends has them: an opt-out line,
+    /// and quiet hours that are not now (the server runs on the real clock,
+    /// so the quiet hour is put two hours ahead of it).
+    async fn allow_sending(&self) {
+        let hour = self.tehran_hour();
+        self.run(
+            &self.owner,
+            "crm.outreach.settings_set",
+            json!({"optout_line": OPTOUT, "quiet_from_hour": (hour + 2) % 24,
+                   "quiet_to_hour": (hour + 3) % 24}),
+        )
+        .await;
+    }
+
+    /// The quiet hours hold now: nothing may go out.
+    async fn quiet_now(&self) {
+        let hour = self.tehran_hour();
+        self.run(
+            &self.owner,
+            "crm.outreach.settings_set",
+            json!({"quiet_from_hour": hour, "quiet_to_hour": (hour + 2) % 24}),
+        )
+        .await;
+    }
+
+    fn tehran_hour(&self) -> u32 {
+        use chrono::Timelike as _;
+        self.state
+            .clock
+            .now()
+            .with_timezone(&chrono_tz::Asia::Tehran)
+            .hour()
+    }
+
     async fn run(&self, ctx: &Ctx, command: &str, input: Value) -> Value {
         self.state
             .commands
@@ -460,8 +497,8 @@ async fn an_unanswered_lead_gets_a_draft_the_owner_approves_across_a_restart() {
     assert_eq!(s.model_calls(), 1);
     let seen = s.ai.seen.lock().unwrap()[0].clone();
     let sent = serde_json::to_string(&seen).unwrap();
-    for secret in [NAME, PHONE, MESSAGE] {
-        assert!(!sent.contains(secret), "the model was sent {secret}");
+    for (i, personal) in [NAME, PHONE, MESSAGE].into_iter().enumerate() {
+        assert!(!sent.contains(personal), "the model was sent item {i}");
     }
     assert!(seen.messages[1].content.contains(&lead));
     assert!(seen.messages[1].content.contains(PAGE));
@@ -534,6 +571,29 @@ async fn an_unanswered_lead_gets_a_draft_the_owner_approves_across_a_restart() {
     assert_eq!(draft_of(s.state.inbox.waiting(&s.owner).await), approval);
     assert!(s.sms().await.is_empty());
 
+    // An approval in the quiet hours sends nothing and settles nothing: the
+    // draft still waits, and the same approval works in the day.
+    s.quiet_now().await;
+    let held = s
+        .state
+        .commands
+        .run(
+            &s.owner,
+            "proposal.decide",
+            json!({"id": approval, "approve": true}),
+        )
+        .await
+        .unwrap_err();
+    assert!(format!("{held:?}").contains("quiet_hours"), "{held:?}");
+    assert!(s.sms().await.is_empty());
+    assert_eq!(s.lead_status(&lead).await, "new");
+    // The inbox says why approving now would not send.
+    let view = s.state.inbox.waiting(&s.owner).await;
+    let waiting = view.items.iter().find(|i| i.source == "proposal").unwrap();
+    assert_eq!(waiting.detail["preview"]["held"], "quiet_hours");
+    assert_eq!(draft_of(view), approval);
+    s.allow_sending().await;
+
     // The owner approves: now the message is queued for the lead's number,
     // and the lead is marked.
     let out = s
@@ -544,7 +604,11 @@ async fn an_unanswered_lead_gets_a_draft_the_owner_approves_across_a_restart() {
         )
         .await;
     assert_eq!(out["status"], "approved");
-    assert_eq!(s.sms().await, [(PHONE.to_owned(), DRAFT.to_owned())]);
+    assert_eq!(
+        s.sms().await,
+        [(PHONE.to_owned(), format!("{DRAFT}\n{OPTOUT}"))],
+        "the opt-out line is added"
+    );
     assert_eq!(s.lead_status(&lead).await, "contacted");
     // The send is the owner's act, and its record names the run.
     let (actor, kind, cause): (String, String, Option<String>) = sqlx::query_as(
@@ -590,8 +654,8 @@ async fn an_unanswered_lead_gets_a_draft_the_owner_approves_across_a_restart() {
             .await
             .unwrap();
     let log = format!("{rows:?}");
-    for secret in [NAME, PHONE, MESSAGE, DRAFT] {
-        assert!(!log.contains(secret), "the event log holds {secret}");
+    for (i, personal) in [NAME, PHONE, MESSAGE, DRAFT].into_iter().enumerate() {
+        assert!(!log.contains(personal), "the event log holds item {i}");
     }
 }
 
