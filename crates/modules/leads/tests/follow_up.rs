@@ -128,8 +128,14 @@ async fn an_unanswered_lead_asks_for_one_run() {
     assert_eq!(
         *input,
         json!({"workflow": follow_up::WORKFLOW, "input": {"id": id},
-               "key": format!("lead:{id}")})
+               "key": format!("lead:{id}"), "missing_ok": true})
     );
+    // Three tries: the run's key makes a repeat safe.
+    let tries: i64 = karb_core::sdk::sqlx::query_scalar("SELECT max_attempts FROM job_once")
+        .fetch_one(s.pool())
+        .await
+        .unwrap();
+    assert_eq!(tries, 3);
     assert_eq!(perms, r#"["engine:run"]"#);
     // The same event again (a job is safe to run twice): still one job.
     s.run("lead.followup.due", event(&id)).await.unwrap();

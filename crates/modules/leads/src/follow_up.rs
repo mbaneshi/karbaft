@@ -120,8 +120,9 @@ impl Command for Due {
         }
         // The engine keeps one run per (workflow, key): a second ask for the
         // same lead returns that run.
-        let run =
-            json!({ "workflow": WORKFLOW, "input": { "id": id }, "key": format!("lead:{id}") });
+        // A site whose engine does not hold the workflow is skipped, not failed.
+        let run = json!({ "workflow": WORKFLOW, "input": { "id": id },
+                          "key": format!("lead:{id}"), "missing_ok": true });
         at(
             tx.conn(),
             ctx,
@@ -133,9 +134,9 @@ impl Command for Due {
                 perms: &["engine:run"],
                 at: ctx.clock.now(),
                 lane: Lane::Default,
-                // One try: a site whose engine does not hold this workflow
-                // answers the same each time.
-                attempts: 1,
+                // The run's key makes a second try safe: it returns the
+                // run the first one started.
+                attempts: 3,
             },
         )
         .await

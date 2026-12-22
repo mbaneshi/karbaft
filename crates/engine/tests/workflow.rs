@@ -665,6 +665,22 @@ async fn a_workflow_that_is_off_starts_nothing() {
         .await
         .unwrap_err();
     assert!(code(&err).contains("engine.workflow.unknown"), "{err}");
+    // A caller that cannot know what the folder holds asks to be skipped:
+    // no error, no run.
+    let out = t
+        .commands
+        .run(
+            &t.job(),
+            "engine.run.start",
+            json!({"workflow": "ghost", "missing_ok": true}),
+        )
+        .await
+        .unwrap();
+    assert_eq!(
+        out,
+        json!({"run_id": null, "started": false, "skipped": "unknown"})
+    );
+    assert_eq!(t.count("SELECT COUNT(*) FROM engine_run").await, 0);
 }
 
 #[tokio::test]
