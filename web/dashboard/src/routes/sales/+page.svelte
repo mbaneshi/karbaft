@@ -91,6 +91,7 @@
 
 <PageHeader title={SALES.title} description={SALES.intro}>
 	{#snippet actions()}
+		<Button icon="chart" onclick={() => goto(`${base}/sales/numbers`)}>{SALES.numbersAction}</Button>
 		<Button icon="columns" onclick={() => goto(`${base}/crm`)}>{SALES.pipelineAction}</Button>
 		<Button icon="table" onclick={() => goto(`${base}/crm/import`)}>{SALES.importAction}</Button>
 	{/snippet}
