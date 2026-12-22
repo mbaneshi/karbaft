@@ -75,6 +75,8 @@ test('at 360 the bar stays at the bottom, and it is not there at 1280', async ({
 	await phone.context.close();
 	const wide = await open(browser, '/contact', 1280);
 	await expect(wide.page.locator('.action-bar')).toBeHidden();
+	await toEnd(wide.page);
+	await expect(wide.page).toHaveScreenshot('no-bar-end-of-page-1280.png');
 	await wide.context.close();
 });
 
