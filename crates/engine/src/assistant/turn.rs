@@ -495,7 +495,9 @@ struct Inner {
 
 impl Assistant {
     /// `site` is the site's loaded engine config, when it has one; else the
-    /// built-in one. Either way the built-in role is added and pinned.
+    /// built-in one. Either way the built-in role is added. Every site builds
+    /// this at boot, switch on or off, so nothing is written here: each run
+    /// pins its own config.
     pub async fn new(
         deps: AssistantDeps,
         engine: AssistantEngine,
@@ -507,9 +509,6 @@ impl Assistant {
         let hex: String = digest.iter().map(|b| format!("{b:02x}")).collect();
         let hash = ConfigHash(format!("assistant-{hex}"));
         let (pool, clock) = (engine.pool, engine.clock);
-        ConfigStore::new(pool.clone(), clock.clone())
-            .pin(&hash, &config)
-            .await?;
         let runs = RunStore::new(pool.clone(), clock.clone())
             .with_lease_secs(config.budgets.run_lease_secs);
         let journal = Journal::new(pool.clone(), clock.clone());
