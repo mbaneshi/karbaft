@@ -285,6 +285,11 @@ test.describe('on a site with its own palette, ground and 2xl', () => {
 				await page.evaluate(() => document.fonts.ready);
 				await checkSizes(page, width, 'a large xl');
 				expect((await fontSizes(page))['h2-xl'], 'the large xl is drawn').toBeCloseTo(2 * (await fontSizes(page)).rem, 1);
+				// Under `editorial`, which sets its own h1 size, a site with its own `display`: the block's size still shows.
+				await setTheme(api, site, { ...own, look: 'editorial', scales: { ...scales, type: { ...scales.type, display: 5 } } });
+				await page.reload();
+				await page.evaluate(() => document.fonts.ready);
+				await checkSizes(page, width, 'editorial with its own display', { xxl: 3, display: 5 });
 				for (const type_pair of pairs) {
 					await setTheme(api, site, { ...own, type_pair });
 					await page.reload();
