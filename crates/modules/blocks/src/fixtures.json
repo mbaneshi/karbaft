@@ -114,5 +114,6 @@
   "heading": { "text": "چرا ما را انتخاب کنید", "level": 2 },
   "button": { "label": "دیدن نمونه‌کارها", "href": "/work" },
   "divider": {},
+  "palettes": { "title": "رنگ‌بندی صفحه", "choices": [ { "name": "گرم", "primary": "tone-1", "accent": "tone-2" }, { "name": "دریایی", "primary": "tone-3", "accent": "tone-4" } ] },
   "paragraph": {"text": "از ساعت ۹ صبح تا ۸ شب پذیرای شما هستیم."}
 }

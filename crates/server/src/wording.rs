@@ -13,6 +13,8 @@ pub fn t(lang: Lang, key: &str) -> &'static str {
         "blog" => ("وبلاگ", "المدونة", "Blog"),
         "privacy" => ("حریم خصوصی", "الخصوصية", "Privacy"),
         "admin_login" => ("ورود مدیر", "دخول المدير", "Admin sign-in"),
+        "palettes_legend" => ("رنگ‌بندی صفحه", "ألوان الصفحة", "Page colours"),
+        "palettes_own" => ("پیش‌فرض", "الافتراضي", "Default"),
         "dark_mode" => ("حالت تیره", "الوضع الداكن", "Dark mode"),
         "credit" => (
             "طراحی و توسعه:",

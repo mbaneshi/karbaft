@@ -49,7 +49,7 @@ fn container(style: &'static [&'static str]) -> Layout {
     }
 }
 
-/// The seven entries, in catalogue order, all in group `layout`.
+/// The entries, in catalogue order, all in group `layout`.
 pub(crate) fn defs() -> Vec<BlockDef> {
     let def = |type_, label, hint, icon, description, schema, variants, layout| BlockDef {
         type_,
@@ -160,6 +160,20 @@ pub(crate) fn defs() -> Vec<BlockDef> {
             "A thin line that separates what comes before it from what comes after.",
             schema_of::<NoProps>(),
             one("blocks/divider.html", "یک خط.", "A thin rule."),
+            Layout::LEAF,
+        ),
+        def(
+            "palettes",
+            "رنگ‌بندی",
+            "چند نمونه رنگ که با یک ضربه رنگ‌های همین صفحه را عوض می‌کنند.",
+            "sun",
+            "A few swatches: a tap repaints the page in one of two to six palettes, for this visit only, with no script. Each palette names a primary and an accent colour the site already has (`own`, or `tone-1` to `tone-6` of its palette), never a colour value. A browser that cannot do it does not draw the block; the site's own palette is always the first choice.",
+            schema_of::<PalettesProps>(),
+            one(
+                "blocks/palettes.html",
+                "چند رنگ‌بندی برای انتخاب.",
+                "Swatches that repaint the page.",
+            ),
             Layout::LEAF,
         ),
         def(
