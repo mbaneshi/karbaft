@@ -420,3 +420,65 @@ async fn retention_where_narrows_the_sweep_and_stays_audited() {
         ("contact.purged", Some("retention"), None)
     );
 }
+
+/// A run-once row, inserted as the jobs code leaves it.
+async fn once_row(pool: &SqlitePool, id: &str, status: &str, finished: Option<DateTime<Utc>>) {
+    sqlx::query(
+        "INSERT INTO job_once (id, module, key, command, input, perms, lane, status, run_at,
+                               max_attempts, created_at, finished_at)
+         VALUES (?1, 'k', ?1, 'k.noop', '{}', '[\"k:x\"]', 'default', ?2, ?3, 5, ?3, ?4)",
+    )
+    .bind(id)
+    .bind(status)
+    .bind(to_db(t0() - Duration::days(60)))
+    .bind(finished.map(to_db))
+    .execute(pool)
+    .await
+    .unwrap();
+}
+
+async fn once_ids(pool: &SqlitePool) -> Vec<String> {
+    sqlx::query_scalar("SELECT id FROM job_once ORDER BY id")
+        .fetch_all(pool)
+        .await
+        .unwrap()
+}
+
+#[tokio::test]
+async fn finished_run_once_rows_older_than_thirty_days_are_deleted() {
+    let t = setup().await;
+    let old = Some(t0() - Duration::days(31));
+    let recent = Some(t0() - Duration::days(29));
+    for (id, status, at) in [
+        ("done-old", "done", old),
+        ("cancelled-old", "cancelled", old),
+        ("failed-old", "failed", old),
+        ("done-recent", "done", recent),
+        ("failed-recent", "failed", recent),
+    ] {
+        once_row(&t.pool, id, status, at).await;
+    }
+    let report = retention::sweep(&t.pool, &t.defs, clock(t0()))
+        .await
+        .unwrap();
+    assert_eq!(report.run_once_jobs, 3);
+    assert_eq!(once_ids(&t.pool).await, ["done-recent", "failed-recent"]);
+}
+
+#[tokio::test]
+async fn pending_and_running_rows_are_never_deleted() {
+    let t = setup().await;
+    once_row(&t.pool, "pending-old", "pending", None).await;
+    once_row(&t.pool, "running-old", "running", None).await;
+    // Even with a stray old finish time, a live row stays.
+    sqlx::query("UPDATE job_once SET finished_at = ?")
+        .bind(to_db(t0() - Duration::days(400)))
+        .execute(&t.pool)
+        .await
+        .unwrap();
+    let report = retention::sweep(&t.pool, &t.defs, clock(t0()))
+        .await
+        .unwrap();
+    assert_eq!(report.run_once_jobs, 0);
+    assert_eq!(once_ids(&t.pool).await, ["pending-old", "running-old"]);
+}

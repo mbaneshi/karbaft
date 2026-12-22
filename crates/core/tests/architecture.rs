@@ -115,19 +115,62 @@ fn core_sources() -> Vec<PathBuf> {
 /// `core-change`, #670): about 331 lines (30,126 before, 30,457 after).
 /// Raised to 31,976 by proposals and the inbox (`core-change`, #685): 1,514
 /// lines (30,457 before, 31,971 after); about 650 of them left the engine.
-const CORE_LINE_BUDGET: usize = 31_976;
+/// Lowered to 31,460 by the block catalogue leaving the kernel for
+/// `crates/modules/blocks` (UI primitives stage 5a, `core-change`, #670): about
+/// 516 lines fewer (31,971 before, 31,455 after).
+/// Raised to 31,851 by layout on the page (UI primitives stage 5b-1,
+/// `core-change`, #670): about 391 lines (31,455 before, 31,846 after).
+/// Raised to 32,853 by run-once jobs, lanes and progress (`core-change`, #702):
+/// 1,002 lines (31,846 before, 32,848 after).
+/// From here on this constant does not move. A pull request that changes the
+/// kernel's size adds one claim file under `crates/core/line-budget/` instead
+/// (see the README there), so two lanes never edit the same line.
+const CORE_LINE_BUDGET: usize = 32_853;
+
+/// The base limit plus every claim in `crates/core/line-budget/*.txt`. A claim
+/// is one line holding a signed line count; lines starting with `#` say why.
+fn core_line_limit() -> usize {
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("line-budget");
+    let mut limit = CORE_LINE_BUDGET as i64;
+    for entry in std::fs::read_dir(&dir).expect("crates/core/line-budget exists") {
+        let path = entry.unwrap().path();
+        if path.extension().and_then(|e| e.to_str()) != Some("txt") {
+            continue;
+        }
+        let text = std::fs::read_to_string(&path).unwrap();
+        let counts: Vec<i64> = text
+            .lines()
+            .map(str::trim)
+            .filter(|l| !l.is_empty() && !l.starts_with('#'))
+            .map(|l| {
+                l.parse()
+                    .unwrap_or_else(|_| panic!("{}: `{l}` is not a line count", path.display()))
+            })
+            .collect();
+        assert_eq!(
+            counts.len(),
+            1,
+            "{}: a claim holds exactly one line count",
+            path.display()
+        );
+        limit += counts[0];
+    }
+    usize::try_from(limit).expect("the limit is positive")
+}
 
 #[test]
 fn f20_core_stays_within_its_line_budget() {
+    let limit = core_line_limit();
     let lines: usize = core_sources()
         .iter()
         .map(|p| std::fs::read_to_string(p).unwrap().lines().count())
         .sum();
     assert!(
-        lines <= CORE_LINE_BUDGET,
-        "crates/core/src has {lines} lines, over the budget of {CORE_LINE_BUDGET}. \
-         Move the new capability into a module, or raise the budget in a PR \
-         labelled `core-change` that says why it is kernel (KERNEL.md)."
+        lines <= limit,
+        "crates/core/src has {lines} lines, over the limit of {limit}. \
+         Move the new capability into a module, or add a claim file under \
+         crates/core/line-budget/ in a PR labelled `core-change` that says why it \
+         is kernel (KERNEL.md)."
     );
 }
 
@@ -149,11 +192,10 @@ const INDUSTRY_TERMS: &[&str] = &[
     "مطب",
 ];
 
-/// Known occurrences on 2026-12-11, as (file under crates/core/src, term).
-/// Both are example wording in block descriptions; remove an entry when the
-/// wording is made industry-neutral. Never add one.
-const KNOWN_INDUSTRY_TERMS: &[(&str, &str)] =
-    &[("site/blocks.rs", "clinic"), ("site/blocks.rs", "patient")];
+/// Known occurrences, as (file under crates/core/src, term). The last two,
+/// example wording in block descriptions, left with the block catalogue
+/// (UI primitives stage 5a, #670). Never add one.
+const KNOWN_INDUSTRY_TERMS: &[(&str, &str)] = &[];
 
 #[test]
 fn f21_no_industry_terms_in_core() {

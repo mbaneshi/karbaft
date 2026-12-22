@@ -611,6 +611,128 @@ async fn bound_data(
     out
 }
 
+/// Per-block data, by block id, at any depth: form state, booking views,
+/// bound data, and the site the block templates read.
+struct RenderCx<'a> {
+    form: &'a FormState,
+    bookings: &'a BTreeMap<String, Value>,
+    bound: &'a BTreeMap<String, serde_json::Value>,
+    site: &'a Value,
+}
+
+/// One page block and what it holds (UI primitives stage 5b). A leaf is
+/// [`render_block`] exactly as before; a container renders its children
+/// first and, if any renders, its own template with `children` (safe
+/// strings) and `block.attrs` (the data attributes of its layout keys).
+/// Pushes the style a rendered node uses: a nested block's own keys
+/// (`Nested`; a section's own blocks are pushed by the section loop), a
+/// container's layout keys and the primitives' base rules. Stops at
+/// `node::MAX_NODES` rendered blocks (logged; never a 500).
+fn render_node<'a>(
+    state: &AppState,
+    page: &Page,
+    b: &'a Block,
+    cx: &RenderCx,
+    uses: &mut Vec<StyleUse<'a>>,
+    nested: bool,
+    count: &mut usize,
+) -> Option<String> {
+    *count += 1;
+    if *count > karb_core::site::node::MAX_NODES {
+        if *count == karb_core::site::node::MAX_NODES + 1 {
+            tracing::warn!(page = %page.slug, "too many blocks; the rest skipped");
+        }
+        return None;
+    }
+    let html = if karb_core::site::is_container(&b.type_) {
+        render_container(state, page, b, cx, uses, count)?
+    } else {
+        let html = render_block(state, page, b, cx.form, cx.bookings, cx.bound, cx.site)?;
+        if b.type_ == "divider" {
+            uses.push(StyleUse::Primitive { type_: "divider" });
+        }
+        html
+    };
+    if nested {
+        let st = b.style.unwrap_or_default();
+        let keys = [
+            ("space_after", st.space_after.map(SpaceStep::name)),
+            ("hide_below", st.hide_below.map(Screen::name)),
+            ("hide_from", st.hide_from.map(Screen::name)),
+        ];
+        for (key, step) in keys {
+            uses.extend(step.map(|step| StyleUse::Nested {
+                id: &b.id,
+                key,
+                step,
+            }));
+        }
+    }
+    Some(html)
+}
+
+/// A container whose children render: its template, and its style uses.
+fn render_container<'a>(
+    state: &AppState,
+    page: &Page,
+    b: &'a Block,
+    cx: &RenderCx,
+    uses: &mut Vec<StyleUse<'a>>,
+    count: &mut usize,
+) -> Option<String> {
+    let children: Vec<Value> = b
+        .children
+        .iter()
+        .filter_map(|c| render_node(state, page, c, cx, uses, true, count))
+        .map(Value::from_safe_string)
+        .collect();
+    if children.is_empty() {
+        return None;
+    }
+    let def = block_def(&b.type_)?;
+    if props_valid(&b.type_, &b.props) != Some(true) {
+        tracing::warn!(page = %page.slug, block = %b.id, "block props invalid; skipped");
+        return None;
+    }
+    let variant = def.variant(b.variant.as_deref()).or(def.variant(None))?;
+    let steps = crate::style::layout_steps(&b.style.unwrap_or_default());
+    let attrs: Vec<[String; 2]> = steps
+        .iter()
+        .map(|(key, screen, step)| [crate::style::layout_attr(key, screen), (*step).to_owned()])
+        .collect();
+    let ctx = context! {
+        block => context! { id => &b.id, type => &b.type_, variant => variant.id,
+            props => Value::from(Serde(&b.props)), attrs => Value::from(Serde(&attrs)) },
+        children => children,
+        site => cx.site.clone(),
+    };
+    let html = match state.renderer.render(variant.template, ctx) {
+        Ok(html) => html,
+        Err(e) => {
+            tracing::warn!(page = %page.slug, block = %b.id, error = %e, "block render failed; skipped");
+            return None;
+        }
+    };
+    uses.push(StyleUse::Primitive { type_: def.type_ });
+    if b.props
+        .get("backdrop")
+        .and_then(serde_json::Value::as_str)
+        .is_some()
+    {
+        uses.push(StyleUse::Primitive { type_: "backdrop" });
+    }
+    for (key, screen, step) in steps {
+        let type_ = def.type_;
+        uses.push(StyleUse::Layout {
+            type_,
+            key,
+            screen,
+            step,
+        });
+    }
+    Some(html)
+}
+
 /// Renders one block; any problem skips the block (never a 500).
 fn render_block(
     state: &AppState,
@@ -623,7 +745,7 @@ fn render_block(
 ) -> Option<String> {
     let module = karb_core::site::module_block(&block.type_).map(|m| m.0);
     let def = karb_core::site::builtin_blocks()
-        .iter()
+        .into_iter()
         .find(|b| b.type_ == block.type_)
         .or(module);
     let Some(def) = def else {
@@ -766,6 +888,13 @@ pub(crate) async fn render_page_in(
         lang => pl.lang.as_str(),
         home => if pl.prefix.is_empty() { "/" } else { pl.prefix.as_str() },
     };
+    let cx = RenderCx {
+        form,
+        bookings: &bookings,
+        bound: &bound,
+        site: &block_site,
+    };
+    let mut count = 0;
     let mut uses = vec![];
     let sections: Vec<Value> = page
         .doc
@@ -804,7 +933,7 @@ pub(crate) async fn render_page_in(
             let blocks: Vec<Value> = s
                 .blocks
                 .iter()
-                .filter_map(|b| render_block(state, page, b, form, &bookings, &bound, &block_site))
+                .filter_map(|b| render_node(state, page, b, &cx, &mut uses, false, &mut count))
                 .map(Value::from_safe_string)
                 .collect();
             context! {

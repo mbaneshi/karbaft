@@ -9,8 +9,8 @@
 //! export shows them. No automatic outreach of any kind lives here.
 
 use karb_core::sdk::{
-    Autonomy, Command, CommandError, Ctx, Db, Entity, FieldErrors, JobDecl, Module, ModuleBuilder,
-    Value, anyhow, async_trait, json, sqlx,
+    Autonomy, Command, CommandError, Ctx, Db, Entity, FieldErrors, JobDecl, Lane, Module,
+    ModuleBuilder, Value, anyhow, async_trait, json, sqlx,
 };
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -1197,6 +1197,7 @@ impl Module for Crm {
             command: "crm.pulse.run",
             every: Duration::from_secs(10 * 60),
             perms: &["crm:system"],
+            lane: Lane::Default,
         });
     }
 }

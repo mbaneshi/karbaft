@@ -28,6 +28,7 @@ struct T {
 }
 
 fn home() -> Value {
+    karb_module_blocks::install();
     json!({
         "slug": "home", "title": "خانه", "published": true,
         "doc": {"sections": [
@@ -37,6 +38,7 @@ fn home() -> Value {
 }
 
 async fn setup(script: Vec<Result<AiResponse, CapabilityError>>) -> T {
+    karb_module_blocks::install();
     let dir = tempfile::tempdir().unwrap();
     let pool = db::open(dir.path()).await.unwrap();
     let owner = create_user(&pool, "owner", "pw-123456", "admin")
@@ -45,6 +47,7 @@ async fn setup(script: Vec<Result<AiResponse, CapabilityError>>) -> T {
     let bus = Bus::new();
     let mut registry = Registry::new();
     registry.register::<Brain>();
+    registry.register::<karb_core::settings::layout::LayoutSettings>();
     let mut commands = Commands::new(Arc::new(RolePolicy));
     let modules = ModuleRegistry::build(
         vec![Box::new(SiteModule)],
@@ -1484,5 +1487,76 @@ async fn the_style_schema_the_assistant_sees_lists_every_step() {
         seen[0].messages[0]
             .content
             .contains("named steps, never sizes")
+    );
+}
+
+// Arranging a page (UI primitives stage 5b-2, #670).
+
+fn wrap_in_grid(page_id: &str) -> String {
+    json!({"page_id": page_id, "ops": [
+        {"op": "wrap", "ids": ["t1", "t2"], "node": {"id": "g1", "type": "grid", "props": {},
+            "style": {"columns": {"base": "1", "tablet": "2"}}}}
+    ]})
+    .to_string()
+}
+
+#[tokio::test]
+async fn the_assistant_can_wrap_blocks_in_a_grid() {
+    let t = setup(vec![]).await;
+    let page_id = about(&t).await;
+    t.deps
+        .commands
+        .run(
+            &t.human,
+            "settings.update",
+            json!({"group": "layout", "version": 0, "value": {"enabled": true}}),
+        )
+        .await
+        .unwrap();
+    t.fake.script.lock().unwrap().extend([
+        call("read__page", &json!({"id": page_id}).to_string()),
+        call("page__change", &wrap_in_grid(&page_id)),
+        text("دو بند را کنار هم گذاشتم."),
+    ]);
+    let out = run_turn(&t.deps, &t.agent, None, "دو بند را در دو ستون بگذار")
+        .await
+        .unwrap();
+    let view = t
+        .deps
+        .changesets
+        .get(&out.changeset_id.expect("a changeset"))
+        .await
+        .unwrap()
+        .unwrap();
+    let after = &view.changes[0].after.doc;
+    let ids: Vec<&str> = after.blocks().map(|b| b.id.as_str()).collect();
+    assert_eq!(ids, ["intro", "g1", "t1", "t2"]);
+    let grid = &after.sections[0].blocks[1];
+    assert_eq!(grid.type_, "grid");
+    assert_eq!(
+        serde_json::to_value(grid.style).unwrap(),
+        json!({"columns": {"base": "1", "tablet": "2"}})
+    );
+    let system = &t.fake.seen.lock().unwrap()[0].messages[0].content.clone();
+    assert!(system.contains("wrap {ids, node}"), "{system}");
+}
+
+#[tokio::test]
+async fn the_assistant_is_refused_containers_while_the_switch_is_off() {
+    let t = setup(vec![]).await;
+    let page_id = about(&t).await;
+    t.fake.script.lock().unwrap().extend([
+        call("page__change", &wrap_in_grid(&page_id)),
+        text("صفحه‌ساز خاموش است."),
+    ]);
+    let out = run_turn(&t.deps, &t.agent, None, "دو بند را در دو ستون بگذار")
+        .await
+        .unwrap();
+    assert_eq!(out.changeset_id, None);
+    let tools = tool_messages(&t, &out.conversation_id).await;
+    assert!(
+        tools[0].content.contains("layout.off"),
+        "{}",
+        tools[0].content
     );
 }

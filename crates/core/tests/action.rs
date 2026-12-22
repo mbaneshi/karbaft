@@ -77,6 +77,7 @@ impl Module for M {
 
 /// Boots the test module, which registers its two intake records.
 async fn boot() {
+    karb_module_blocks::install();
     let dir = tempfile::tempdir().unwrap();
     let pool = db::open(dir.path()).await.unwrap();
     let mut commands = Commands::new(Arc::new(RolePolicy));
@@ -279,6 +280,7 @@ async fn action_of_falls_back_to_the_target() {
 
 #[test]
 fn only_a_block_that_acts_may_carry_on() {
+    karb_module_blocks::install();
     let text = json!({"id": "t", "type": "text", "props": {"markdown": "x"}, "on": {}});
     assert_eq!(check(text), one("/on", "node.on"));
     let page = Page::lenient(&json!({"slug": "p", "doc": {"sections": [{"blocks": [

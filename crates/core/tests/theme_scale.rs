@@ -98,6 +98,7 @@ fn derived_css_is_unchanged_for_every_choice() {
 
 #[test]
 fn the_page_and_theme_schemas_are_unchanged() {
+    karb_module_blocks::install();
     let schemas = json!({
         "page": EntityDef::of::<Page>("site").schema,
         "theme": schemars::schema_for!(ThemeSettings),

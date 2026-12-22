@@ -819,3 +819,51 @@ impl Command for TopupRequest {
         self.payments.request(ctx, input.amount_rial).await
     }
 }
+
+/// `payment.reconcile`: one pass of [`Payments::reconcile`] over intents
+/// open longer than `stale_after`. Run by the kernel's `payment.reconcile`
+/// job; does nothing without a gateway. Returns its counts.
+pub struct Reconcile {
+    payments: Payments,
+    stale_after: chrono::Duration,
+}
+
+impl Reconcile {
+    pub fn new(payments: Payments, stale_after: chrono::Duration) -> Reconcile {
+        Reconcile {
+            payments,
+            stale_after,
+        }
+    }
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct ReconcileInput {}
+
+#[async_trait]
+impl Command for Reconcile {
+    const NAME: &'static str = "payment.reconcile";
+    const DESCRIPTION: &'static str =
+        "Ask the gateway about payments left open and settle or expire them.";
+    const PERMISSION: &'static str = "payment:system";
+    const AUTONOMY: Autonomy = Autonomy::Never;
+    type Input = ReconcileInput;
+    type Output = serde_json::Value;
+
+    async fn execute(
+        &self,
+        ctx: &Ctx,
+        _input: ReconcileInput,
+    ) -> Result<serde_json::Value, CommandError> {
+        // Purchases need only the gateway; top-ups without a wallet stay open.
+        if !self.payments.has_provider() {
+            return Ok(json!({}));
+        }
+        let r = self.payments.reconcile(ctx, self.stale_after).await?;
+        Ok(
+            json!({ "credited": r.credited, "failed": r.failed, "expired": r.expired,
+                   "retry": r.retry }),
+        )
+    }
+}

@@ -4,10 +4,15 @@
 //! kernel reads and checks it (`docs/superpowers/plans/2026-12-20-ui-primitives.md`,
 //! primitive 2).
 
-use super::blocks::{Slot, acts_of, builtin_blocks, module_block, reads_of};
+use super::blocks::{
+    Accepts, Slot, accepts_of, acts_of, builtin_blocks, module_block, reads_of, style_of,
+};
 use super::page::{Band, Block, PageDoc, Section, Spacing};
 use crate::command::FieldErrors;
-use crate::theme::scale::{Screen, SpaceStep, WidthStep};
+use crate::theme::scale::{
+    Align, Columns, Direction, HeightStep, Justify, RadiusStep, Responsive, Screen, Scrim,
+    SpaceStep, Tracks, WidthStep,
+};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
@@ -74,6 +79,33 @@ pub struct Style {
     /// A section or a page block: hidden on screens this wide and wider.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub hide_from: Option<Screen>,
+    /// A stack: its children under each other or side by side (stage 5b).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub direction: Option<Responsive<Direction>>,
+    /// A grid: how many equal columns.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub columns: Option<Responsive<Columns>>,
+    /// A grid: two unequal columns from the tablet screen up.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tracks: Option<Tracks>,
+    /// A container: its children on the cross axis.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub align: Option<Responsive<Align>>,
+    /// A stack: its children along its direction.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub justify: Option<Responsive<Justify>>,
+    /// A box: room inside it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pad: Option<Responsive<SpaceStep>>,
+    /// A box: its corners.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub radius: Option<RadiusStep>,
+    /// A box: its least height.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub height: Option<HeightStep>,
+    /// A box with a backdrop: the veil that keeps its text readable.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub scrim: Option<Scrim>,
 }
 
 /// The style keys a section takes, in form order.
@@ -87,6 +119,25 @@ pub const SECTION_STYLE: [&str; 6] = [
 ];
 /// The style keys a page block takes, in form order.
 pub const BLOCK_STYLE: [&str; 3] = ["space_after", "hide_below", "hide_from"];
+/// Every style key: a section's, then `space_after`, then a container's own.
+pub const STYLE_KEYS: [&str; 16] = [
+    "surface",
+    "space_block",
+    "gap",
+    "width",
+    "hide_below",
+    "hide_from",
+    "space_after",
+    "direction",
+    "columns",
+    "tracks",
+    "align",
+    "justify",
+    "pad",
+    "radius",
+    "height",
+    "scrim",
+];
 
 impl Style {
     /// The keys set, by name.
@@ -98,6 +149,27 @@ impl Style {
             .map(|(k, _)| k.clone())
             .collect()
     }
+}
+
+/// A block's stored children, read leniently: a child that does not read is
+/// skipped alone, with a warning; a `children` that is not a list reads as none.
+pub(crate) fn lenient_children<'de, D>(d: D) -> Result<Vec<Block>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    let v = Value::deserialize(d)?;
+    let read = |c: &Value| match serde_json::from_value::<Block>(c.clone()) {
+        Ok(b) => Some(b),
+        Err(e) => {
+            tracing::warn!(error = %e, "malformed child block; skipped");
+            None
+        }
+    };
+    Ok(v.as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(read)
+        .collect())
 }
 
 /// A block's stored style, read leniently: what does not read is dropped.
@@ -154,30 +226,35 @@ impl Node {
     }
 }
 
-/// Which child a parent accepts on a page in this stage: the root accepts a
-/// section; a section accepts a page block (built in, `Slot::Page`, or a
-/// module block); nothing else holds children. Stage 5 moves this into the
-/// parent's Definition.
+/// Which child a parent accepts on a page: the root accepts a section; a
+/// section, and a block whose entry accepts page blocks (a container, stage
+/// 5b), accept a page block (built in, `Slot::Page`, or a module block); a
+/// leaf holds nothing.
 pub fn page_accepts(parent: &str, child: &str) -> bool {
+    let page_block = || {
+        builtin_blocks()
+            .iter()
+            .any(|b| b.type_ == child && b.slot == Slot::Page)
+            || module_block(child).is_some()
+    };
     match parent {
         PAGE => child == SECTION,
-        SECTION => {
-            builtin_blocks()
-                .iter()
-                .any(|b| b.type_ == child && b.slot == Slot::Page)
-                || module_block(child).is_some()
-        }
-        _ => false,
+        SECTION => page_block(),
+        p => accepts_of(p) == Some(Accepts::PageBlocks) && page_block(),
     }
 }
 
 /// Which style keys a node type may carry: a section [`SECTION_STYLE`], a
-/// page block (built in or module) [`BLOCK_STYLE`], the root none.
+/// page block (built in or module) [`BLOCK_STYLE`] plus its entry's own
+/// keys (a container's, stage 5b), the root none.
 pub fn style_allowed(type_: &str, key: &str) -> bool {
     match type_ {
         PAGE => false,
         SECTION => SECTION_STYLE.contains(&key),
-        t => BLOCK_STYLE.contains(&key) && page_accepts(SECTION, t),
+        t => {
+            let own = || style_of(t).is_some_and(|s| s.contains(&key));
+            page_accepts(SECTION, t) && (BLOCK_STYLE.contains(&key) || own())
+        }
     }
 }
 
@@ -187,38 +264,67 @@ fn style_fits(type_: &str, style: &Option<Style>) -> bool {
 }
 
 /// The style keys per node kind with their steps, for the editor and the
-/// assistant: `{"section": <object schema>, "block": <object schema>}`;
-/// every key optional, `null` (labelled «پیش‌فرض») to clear it.
+/// assistant: `{"section": .., "block": .., "<container type>": ..}`;
+/// "section" and "block" as before stage 5b, then one entry per base type
+/// with keys of its own ([`BLOCK_STYLE`] then its own). Every key optional,
+/// `null` (labelled «پیش‌فرض») to clear it; a key that changes by screen is
+/// `anyOf: [<its steps>, {base, tablet, desktop}]`.
 pub fn style_schema() -> Value {
     let all = schemars::generate::SchemaSettings::default()
         .with(|s| s.inline_subschemas = true)
         .into_generator()
         .into_root_schema_for::<Style>();
     let all = serde_json::to_value(all).expect("schema");
+    let steps = |p: &mut Value| {
+        for (key, last) in [("enum", Value::Null), ("x-labels", json!("پیش‌فرض"))] {
+            if let Some(a) = p.get_mut(key).and_then(Value::as_array_mut)
+                && a.last() != Some(&last)
+            {
+                a.push(last);
+            }
+        }
+        if p["type"] == "string" && p["enum"].is_array() {
+            p["type"] = json!(["string", "null"]);
+        }
+        p.as_object_mut().map(|o| o.remove("description"));
+    };
     let kind = |keys: &[&str]| {
         let props: Map<String, Value> = keys
             .iter()
             .map(|k| {
                 let mut p = all["properties"][*k].clone();
-                for (key, last) in [("enum", Value::Null), ("x-labels", json!("پیش‌فرض"))] {
-                    if let Some(a) = p.get_mut(key).and_then(Value::as_array_mut)
-                        && a.last() != Some(&last)
-                    {
-                        a.push(last);
+                let arms = p["anyOf"].as_array().map(|a| {
+                    let a = a.iter().filter(|x| x["type"] != "null");
+                    let one: Vec<Value> = a.cloned().collect();
+                    match &one[..] {
+                        [inner] if inner["anyOf"].is_array() => inner["anyOf"].clone(),
+                        _ => Value::Array(one),
                     }
+                });
+                if let Some(mut arms) = arms {
+                    arms.as_array_mut().into_iter().flatten().for_each(steps);
+                    p = json!({"anyOf": arms});
                 }
+                steps(&mut p);
                 let label = STYLE_LABELS.iter().find(|(n, _)| n == k).map(|(_, l)| *l);
                 p["x-label"] = json!(label);
-                p.as_object_mut().map(|o| o.remove("description"));
                 (k.to_string(), p)
             })
             .collect();
         json!({"type": "object", "additionalProperties": false, "x-order": keys, "properties": props})
     };
-    json!({"section": kind(&SECTION_STYLE), "block": kind(&BLOCK_STYLE)})
+    let mut out = json!({"section": kind(&SECTION_STYLE), "block": kind(&BLOCK_STYLE)});
+    for b in builtin_blocks()
+        .iter()
+        .filter(|b| !b.layout.style.is_empty())
+    {
+        let keys: Vec<&str> = BLOCK_STYLE.iter().chain(b.layout.style).copied().collect();
+        out[b.type_] = kind(&keys);
+    }
+    out
 }
 
-const STYLE_LABELS: [(&str, &str); 7] = [
+const STYLE_LABELS: [(&str, &str); 16] = [
     ("surface", "رنگ زمینه"),
     ("space_block", "فاصلهٔ بالا و پایین"),
     ("gap", "فاصلهٔ میان بلوک‌ها"),
@@ -226,6 +332,15 @@ const STYLE_LABELS: [(&str, &str); 7] = [
     ("space_after", "فاصلهٔ پس از بلوک"),
     ("hide_below", "پنهان در صفحه‌های کوچک‌تر از"),
     ("hide_from", "پنهان از این اندازه به بالا"),
+    ("direction", "جهت چیدن"),
+    ("columns", "شمار ستون‌ها"),
+    ("tracks", "پهنای ستون‌ها"),
+    ("align", "تراز"),
+    ("justify", "پخش در راستا"),
+    ("pad", "فاصلهٔ درون کادر"),
+    ("radius", "گردی گوشه"),
+    ("height", "کمترین بلندی"),
+    ("scrim", "پردهٔ روی تصویر"),
 ];
 
 /// Style a stored page holds that no screen would show (`hide_from` at or
@@ -271,6 +386,23 @@ pub fn check_limits(root: &Node) -> Vec<(String, String)> {
     .filter(|(bad, _)| *bad)
     .map(|(_, code)| ("/doc".to_owned(), code.to_owned()))
     .collect()
+}
+
+/// `node.parent` for each child a block does not accept, with whole-page
+/// pointers. The root's and the sections' children are checked as before
+/// (`block.unknown`, the section's own checks).
+pub fn check_nesting(root: &Node) -> Vec<(String, String)> {
+    let mut out = vec![];
+    for (path, n) in root.walk().filter(|(p, _)| p.len() >= 2) {
+        for (i, c) in n.children.iter().enumerate() {
+            if !page_accepts(&n.type_, &c.type_) {
+                let mut at = path.clone();
+                at.push(i);
+                out.push((format!("/doc{}", doc_pointer(&at)), "node.parent".into()));
+            }
+        }
+    }
+    out
 }
 
 /// The rule behind [`section_ids`], over each section's own id (if any)
@@ -346,6 +478,33 @@ fn refuse_common(parent: &str, n: &Node) -> Result<(), FieldErrors> {
     Ok(())
 }
 
+/// A stored block and its children as nodes.
+fn block_node(b: &Block) -> Node {
+    let mut n = Node::leaf(&b.id, &b.type_, b.variant.clone(), b.props.clone());
+    n.style = b.style.filter(|s| *s != Style::default());
+    n.bind = b.bind.clone();
+    n.on = b.on.clone();
+    n.children = b.children.iter().map(block_node).collect();
+    n
+}
+
+/// A node under a parent of type `parent` as a stored block, with its
+/// children; each must be accepted by its parent (`node.parent`).
+fn node_block(parent: &str, b: &Node) -> Result<Block, FieldErrors> {
+    refuse_common(parent, b)?;
+    let children = b.children.iter().map(|c| node_block(&b.type_, c));
+    Ok(Block {
+        id: b.id.clone(),
+        type_: b.type_.clone(),
+        variant: b.variant.clone(),
+        props: b.props.clone(),
+        style: b.style.filter(|s| *s != Style::default()),
+        bind: b.bind.clone(),
+        on: b.on.clone(),
+        children: children.collect::<Result<_, _>>()?,
+    })
+}
+
 impl PageDoc {
     /// The tree: a root ([`ROOT_ID`], [`PAGE`]) holding one [`SECTION`] node
     /// per section (id from [`section_ids`], props `{}` or `{"anchor": ..}`,
@@ -365,20 +524,10 @@ impl PageDoc {
                 width: s.width,
                 hide_below: s.hide_below,
                 hide_from: s.hide_from,
-                space_after: None,
+                ..Style::default()
             };
             n.style = (style != Style::default()).then_some(style);
-            n.children = s
-                .blocks
-                .iter()
-                .map(|b| {
-                    let mut leaf = Node::leaf(&b.id, &b.type_, b.variant.clone(), b.props.clone());
-                    leaf.style = b.style.filter(|s| *s != Style::default());
-                    leaf.bind = b.bind.clone();
-                    leaf.on = b.on.clone();
-                    leaf
-                })
-                .collect();
+            n.children = s.blocks.iter().map(block_node).collect();
             root.children.push(n);
         }
         root
@@ -415,22 +564,8 @@ impl PageDoc {
                     ));
                 }
             };
-            let mut blocks = vec![];
-            for b in &s.children {
-                refuse_common(SECTION, b)?;
-                if let Some(c) = b.children.first() {
-                    return Err(refused("node.parent", &c.id, "a block holds no children"));
-                }
-                blocks.push(Block {
-                    id: b.id.clone(),
-                    type_: b.type_.clone(),
-                    variant: b.variant.clone(),
-                    props: b.props.clone(),
-                    style: b.style.filter(|s| *s != Style::default()),
-                    bind: b.bind.clone(),
-                    on: b.on.clone(),
-                });
-            }
+            let blocks = s.children.iter().map(|b| node_block(SECTION, b));
+            let blocks = blocks.collect::<Result<Vec<_>, _>>()?;
             let style = s.style.unwrap_or_default();
             sections.push(Section {
                 id: Some(s.id.clone()),
@@ -467,27 +602,35 @@ pub fn doc_pointer(path: &[usize]) -> String {
     path.iter().enumerate().map(step).collect()
 }
 
-/// Every block of a stored page's `doc` value, in order, with its pointer
-/// under the doc ("/sections/{i}/blocks/{j}"). A section that is not an
-/// object or whose blocks are not a list is skipped.
+/// Every block of a stored page's `doc` value at any depth, in document
+/// order (parents before children), with its pointer under the doc
+/// ("/sections/{i}/blocks/{j}", then "/children/{k}"). A section that is not
+/// an object, or blocks or children that are not a list, are skipped.
 pub fn doc_blocks(doc: &Value) -> Vec<(String, &Value)> {
-    let sections = doc["sections"].as_array().into_iter().flatten().enumerate();
-    sections
-        .flat_map(|(i, s)| {
-            let blocks = s["blocks"].as_array().into_iter().flatten().enumerate();
-            blocks.map(move |(j, b)| (format!("/sections/{i}/blocks/{j}"), b))
-        })
-        .collect()
+    fn tree<'a>(at: String, b: &'a Value, out: &mut Vec<(String, &'a Value)>) {
+        let kids = b["children"].as_array().into_iter().flatten().enumerate();
+        out.push((at.clone(), b));
+        for (k, c) in kids {
+            tree(format!("{at}/children/{k}"), c, out);
+        }
+    }
+    let mut out = vec![];
+    for (i, s) in doc["sections"].as_array().into_iter().flatten().enumerate() {
+        for (j, b) in s["blocks"].as_array().into_iter().flatten().enumerate() {
+            tree(format!("/sections/{i}/blocks/{j}"), b, &mut out);
+        }
+    }
+    out
 }
 
-pub fn doc_blocks_mut(doc: &mut Value) -> Vec<&mut Value> {
-    doc.get_mut("sections")
-        .and_then(Value::as_array_mut)
-        .into_iter()
-        .flatten()
-        .filter_map(|s| s.get_mut("blocks").and_then(Value::as_array_mut))
-        .flatten()
-        .collect()
+/// Visits every block of a stored doc, depth first, parents before children.
+pub fn for_each_block_mut(doc: &mut Value, f: &mut dyn FnMut(&mut Value)) {
+    let at: Vec<String> = doc_blocks(doc).into_iter().map(|(p, _)| p).collect();
+    for p in at {
+        if let Some(b) = doc.pointer_mut(&p) {
+            f(b);
+        }
+    }
 }
 
 /// Writes every derived section id into a `doc` value (for readers that

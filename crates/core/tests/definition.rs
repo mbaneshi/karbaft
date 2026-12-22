@@ -7,7 +7,7 @@ use karb_core::definition::{KeywordError, VOCABULARY, WIDGETS, check_schema, ens
 use karb_core::entity::Entity;
 use karb_core::module::{Capabilities, Module, ModuleRegistry};
 use karb_core::policy::RolePolicy;
-use karb_core::sdk::{BlockData, BlockDef, ModuleBlock, ModuleBuilder, Slot, Variant};
+use karb_core::sdk::{BlockData, BlockDef, Layout, ModuleBlock, ModuleBuilder, Slot, Variant};
 use karb_core::settings::Registry;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -167,6 +167,7 @@ impl Module for M {
 }
 
 async fn boot(modules: Vec<Box<dyn Module>>) -> anyhow::Result<ModuleRegistry> {
+    karb_module_blocks::install();
     let dir = tempfile::tempdir().unwrap();
     let pool = db::open(dir.path()).await.unwrap();
     let mut commands = Commands::new(Arc::new(RolePolicy));
@@ -234,6 +235,7 @@ fn slider_block() -> ModuleBlock {
             }])),
             slot: Slot::Page,
             version: 1,
+            layout: Layout::LEAF,
             data: BlockData::NONE,
         },
         group_label: "یادداشت‌ها",
@@ -352,6 +354,7 @@ fn keys(v: &serde_json::Value) -> Vec<String> {
 
 #[test]
 fn a_block_and_a_record_are_described_by_the_same_keys() {
+    karb_module_blocks::install();
     use karb_core::entity::EntityDef;
     let hero = karb_core::site::block_def("hero").unwrap();
     let block = hero.definition(hero.fixture()).to_json();
@@ -365,6 +368,7 @@ fn a_block_and_a_record_are_described_by_the_same_keys() {
 
 #[test]
 fn a_block_definition_carries_its_region_version_variants_and_fixture() {
+    karb_module_blocks::install();
     use karb_core::definition::Kind;
     let hero = karb_core::site::block_def("hero").unwrap();
     let d = hero.definition(hero.fixture());
@@ -473,6 +477,7 @@ fn the_page_schema_carries_the_style_keys() {
 
 #[test]
 fn the_catalogue_says_what_a_block_reads() {
+    karb_module_blocks::install();
     let schema = karb_core::entity::EntityDef::of::<karb_core::site::Page>("site").schema;
     let doc = &schema["properties"]["doc"];
     let entry = |t: &str| {
@@ -496,6 +501,7 @@ fn the_catalogue_says_what_a_block_reads() {
 
 #[test]
 fn the_catalogue_says_what_a_form_runs() {
+    karb_module_blocks::install();
     let schema = karb_core::entity::EntityDef::of::<karb_core::site::Page>("site").schema;
     let doc = &schema["properties"]["doc"];
     let entry = |t: &str| {

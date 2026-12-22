@@ -16,11 +16,12 @@ pub mod messages;
 pub mod model;
 pub mod occupancy;
 mod release;
+mod schedule;
 mod staff;
 pub mod switches;
 pub mod tracking;
 
-use karb_core::sdk::{JobDecl, Module, ModuleBuilder};
+use karb_core::sdk::{JobDecl, Lane, Module, ModuleBuilder};
 use model::*;
 use std::time::Duration;
 
@@ -51,17 +52,32 @@ impl Module for Appointments {
         m.command_with(|db| staff::SetStatus { db });
         m.command_with(|db| staff::Day { db });
         m.command_with(|db| due::RunDue { db });
+        m.command_with(|db| due::HoldExpire { db });
+        m.command_with(|db| due::Remind { db });
+        m.command_with(|db| due::LowSlots { db });
         m.command_with(|db| cancel::CancelByLink { db });
-        // Expires lapsed holds and queues day-before reminders (the outbox
-        // sends them).
+        // Each hold and reminder has its own run-once job (`schedule`); this
+        // hourly pass catches any booking without one (made before them, or
+        // whose job failed), so a failed or cut-short pass costs an hour.
         m.job(JobDecl {
             name: "appointments.due",
             command: "appointment.run_due",
+            every: Duration::from_secs(3_600),
+            perms: &["appointment:system"],
+            lane: Lane::Default,
+        });
+        // The owner's low-slots alert keeps the five-minute pace it had
+        // inside the old sweep (sent at most once a local day).
+        m.job(JobDecl {
+            name: "appointments.low_slots",
+            command: "appointment.low_slots",
             every: Duration::from_secs(5 * 60),
             perms: &["appointment:system"],
+            lane: Lane::Default,
         });
         m.setup(occupancy::SETUP);
         m.setup(cancel::SETUP);
         m.setup(due::SETUP);
+        m.setup(schedule::SETUP);
     }
 }
