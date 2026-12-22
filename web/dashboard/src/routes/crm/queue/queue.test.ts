@@ -85,7 +85,11 @@ describe('queue copy', () => {
 		expect(settingsPatch(DEFAULT_SETTINGS, DEFAULT_SETTINGS)).toEqual({});
 	});
 	it('puts the queue in the menu right after the pipeline, only with the draft entity', () => {
-		const ctx = (types: string[]) => ({ groups: [], perms: [], entities: types.map((type) => ({ type, label: '', label_plural: '', title_field: '', schema: {} })) });
+	const ctx = (types: string[]) => ({
+		groups: [],
+		perms: [],
+		entities: types.map((type) => ({ kind: 'record' as const, type, version: 1, label: '', hint: '', description: '', label_plural: '', title_field: '', schema: {} }))
+	});
 		const items = typeof menu === 'function' ? menu(ctx(['crm_opportunity', 'crm_outreach_draft'])) : [];
 		expect(items.map((i) => [i.label, i.order])).toEqual([[CRM.pipeline, 21], [CRM.queue, 22]]);
 		expect(typeof menu === 'function' && menu(ctx(['crm_opportunity'])).map((i) => i.label)).toEqual([CRM.pipeline]);

@@ -23,9 +23,10 @@ const OWN_PATH = '/inbox';
 export const hasOwnScreen = (item: InboxItem): boolean => item.href !== OWN_PATH;
 
 /**
- * Sources whose card shows all of what an approval does. A page change's
- * preview and a message's recipient are on their own screens, so those are
- * approved there.
+ * Sources whose card shows all of what an approval does from the list item
+ * alone. A page change and a message draft are approved from the inbox too,
+ * but through what their own screens use (the change's card, the draft's
+ * check): the page decides that, not this list.
  */
 export const INLINE_APPROVE: readonly string[] = ['proposal'];
 

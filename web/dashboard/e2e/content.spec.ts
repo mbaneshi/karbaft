@@ -756,6 +756,48 @@ test('page editor: a section gap is sent as a style operation', async ({ page, e
 	expect(body).toEqual({ page_id: 'about', version: 2, ops: [{ op: 'style', id: 'section-1', style: { gap: 'm' } }] });
 });
 
+test('page editor: choosing an entrance sends one style operation', async ({ page, external }) => {
+	void external;
+	// A server that serves the motion form (UI primitives stage 6a); the shared mock keeps
+	// today's form, so the editor's screenshots stay as they are.
+	const doc = PAGE_SCHEMA.properties.doc;
+	const motion = {
+		type: 'object',
+		'x-order': ['enter', 'hover'],
+		properties: {
+			enter: choice('ورود به دید', ['fade', 'rise', 'zoom'], ['پیدا شدن', 'بالا آمدن', 'بزرگ شدن']),
+			hover: choice('زیر نشانگر', ['lift', 'glow'], ['برخاستن', 'درخشش'])
+		}
+	};
+	const schema = {
+		...PAGE_SCHEMA,
+		properties: { ...PAGE_SCHEMA.properties, doc: { ...doc, 'x-style': { ...X_STYLE, motion } } }
+	};
+	const modules = MODULES.map((m) =>
+		m.id === 'site' ? { ...m, entities: m.entities.map((e) => (e.type === 'page' ? { ...e, schema } : e)) } : m
+	);
+	await mock(page, { 'GET /v1/modules': modules });
+	let body: Record<string, unknown> | null = null;
+	await page.route('**/v1/commands/page.change', (route) => {
+		body = route.request().postDataJSON();
+		return route.fulfill({ json: { id: 'about', version: 3 } });
+	});
+	await open(page, '/e/page/about', 'light');
+	await settle(page);
+	// The page editor opens on the conversation (#653); this test works the form.
+	await page.getByRole('group', { name: 'شیوهٔ ویرایش' }).getByRole('button', { name: 'فرم' }).click();
+	const fold = page.locator('details.style').filter({ has: page.getByText('حرکت', { exact: true }) }).first();
+	await expect(fold).not.toHaveAttribute('open');
+	await fold.locator(':scope > summary').click();
+	const enter = fold.getByRole('combobox', { name: /ورود به دید/ });
+	await enter.click();
+	await page.getByRole('option', { name: 'پیدا شدن', exact: true }).click();
+	await expect(enter).toContainText('پیدا شدن');
+	await page.getByRole('button', { name: 'ذخیره', exact: true }).click();
+	await expect.poll(() => body).not.toBeNull();
+	expect(body).toEqual({ page_id: 'about', version: 2, ops: [{ op: 'style', id: 'b-hero', style: { enter: 'fade' } }] });
+});
+
 test('page editor: a binding is sent as a bind operation', async ({ page, external }) => {
 	void external;
 	// A page with the latest posts, and a catalogue that says the posts block reads `site.posts`.

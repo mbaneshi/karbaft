@@ -1,10 +1,17 @@
 <script lang="ts">
 	import { NETWORK_ERROR, Problem } from '$lib/api';
+	import { changeset as changesetView } from '$lib/api/agent';
+	import { approveOutreach, checkOutreach, type OutreachCheck } from '$lib/api/crm';
 	import { inbox, type InboxView } from '$lib/api/inbox';
 	import { modules } from '$lib/api/modules';
-	import { Badge, Button, EmptyState, ErrorPanel, Link, Ltr, PageHeader, Skeleton } from '$lib/components';
+	import ChangesetCard from '$lib/ChangesetCard.svelte';
+	import { Badge, Button, EmptyState, ErrorPanel, Link, Ltr, PageHeader, Skeleton, toasts } from '$lib/components';
 	import { jalali } from '$lib/jalali';
 	import { problemMessage } from '$lib/messages';
+	import { AGENT } from '$lib/messages/agent';
+	import type { ChangesetView } from '$lib/types';
+	import { CRM } from '../crm/messages';
+	import { refusalMessage } from '../crm/queue/logic';
 	import {
 		canApprove,
 		countLabel,
@@ -23,10 +30,15 @@
 
 	/**
 	 * Everything waiting for this person's decision, from every source. A card
-	 * shows what an approval would do and offers the item's own calls; it is
-	 * approved here only when the card shows all of it (`canApprove`), else it
-	 * is opened on its own screen. The summary and the details can be model or
-	 * visitor text, so they are rendered as plain text only.
+	 * is approved here only when it shows all of what the approval does, else
+	 * it is opened on its own screen:
+	 * - a proposal shows its command and input (`canApprove`);
+	 * - a message draft shows what the CRM's own check returns: the masked
+	 *   recipient and the exact text, and it is approved at that version;
+	 * - a page change shows the same card its own screen shows, with the
+	 *   changes and the preview link.
+	 * The summary and the details can be model or visitor text, so they are
+	 * rendered as plain text only.
 	 */
 	let view = $state<InboxView | null>(null);
 	let failure = $state('');
@@ -72,12 +84,39 @@
 	const key = (i: InboxItem) => `${i.source}:${i.id}`;
 	const message = (e: unknown) => (e instanceof Problem ? problemMessage(e) : NETWORK_ERROR);
 
+	/** What a draft's own check says, and a page change's own view; a card without one is opened on its screen. */
+	let checks = $state<Record<string, OutreachCheck>>({});
+	let sets = $state<Record<string, ChangesetView>>({});
+	let enriching = 0;
+
+	async function enrich(items: InboxItem[]) {
+		const mine = ++enriching;
+		const nextChecks: Record<string, OutreachCheck> = {};
+		const nextSets: Record<string, ChangesetView> = {};
+		await Promise.all(
+			items.map(async (i) => {
+				try {
+					if (i.source === 'crm_outreach_draft') nextChecks[key(i)] = await checkOutreach(i.id);
+					else if (i.source === 'changeset' && i.approve && !flags(i).includes('stale')) nextSets[key(i)] = await changesetView(i.id);
+				} catch {
+					// No check or no view: the card keeps its link to its own screen.
+				}
+			})
+		);
+		// A newer list has been asked for since: its answer wins.
+		if (mine !== enriching) return;
+		checks = nextChecks;
+		sets = nextSets;
+	}
+
 	async function load() {
 		try {
 			view = await inbox();
 			failure = '';
 			refreshFailed = false;
 			if (view.items.some((i) => previewOf(i).kind === 'changes')) void loadLabels();
+			// Not awaited: the list and its buttons do not wait for the slowest check.
+			void enrich(view.items);
 		} catch (e) {
 			if (view) refreshFailed = true;
 			else failure = message(e);
@@ -89,7 +128,8 @@
 		void load();
 	});
 
-	async function act(i: InboxItem, approve: boolean) {
+	/** One decision on a card: runs it, reloads the list, and puts a refusal on the card (or on the page when the card is gone). */
+	async function settle(i: InboxItem, run: () => Promise<Notice | null>) {
 		const k = key(i);
 		if (busy[k]) return;
 		busy[k] = true;
@@ -97,9 +137,7 @@
 		gone = null;
 		let notice: Notice | null = null;
 		try {
-			if (isRefusal(await decide(i, approve))) {
-				notice = { text: INBOX.notDoneHere, href: hasOwnScreen(i) ? i.href : null };
-			}
+			notice = await run();
 		} catch (e) {
 			notice = { text: message(e), href: null };
 		}
@@ -109,6 +147,25 @@
 			else gone = notice;
 		}
 		busy[k] = false;
+	}
+
+	const act = (i: InboxItem, approve: boolean) =>
+		settle(i, async () =>
+			isRefusal(await decide(i, approve)) ? { text: INBOX.notDoneHere, href: hasOwnScreen(i) ? i.href : null } : null
+		);
+
+	/** A draft is approved at the version its check read, so the text sent is the text shown. */
+	const approveDraft = (i: InboxItem, check: OutreachCheck) =>
+		settle(i, async () => {
+			const res = await approveOutreach(i.id, check.version);
+			if ('refused' in res) return { text: refusalMessage(res.refused), href: i.href };
+			toasts.show(res.state === 'approved' ? CRM.approvedManual : CRM.approvedSent, 'success');
+			return null;
+		});
+
+	function pageChangeDecided(status: string) {
+		if (status === 'approved') toasts.show(AGENT.published, 'success');
+		void load();
 	}
 
 	const staleNote = problemMessage(new Problem({ status: 409, title: '', detail: '', code: 'changeset.stale' }));
@@ -137,35 +194,49 @@
 				{@const summaryId = `inbox-summary-${n}`}
 				{@const label = sourceLabel(i.source)}
 				{@const preview = previewOf(i)}
+				{@const check = checks[k]}
+				{@const set = sets[k]}
 				<li class="card" data-testid="inbox-item">
-					<div class="head">
+					<!-- The card's heading: what kind of decision this is. A page change's own card has headings one level below. -->
+					<h2 class="head">
 						<Badge tone="neutral">{sourceLabel(i.source)}</Badge>
 						{#if flags(i).includes('untrusted')}<Badge tone="warning">{INBOX.untrusted}</Badge>{/if}
 						{#if flags(i).includes('stale')}<Badge tone="warning">{INBOX.stale}</Badge>{/if}
-					</div>
-					<p class="summary" id={summaryId} dir="auto">{i.summary}</p>
-					{#each detailLines(i) as line (line.label)}
-						<p class="detail">
-							<span class="sub">{line.label}:</span>
-							{#if line.code}<Ltr code text={line.text} />{:else}<span dir="auto">{line.text}</span>{/if}
-						</p>
-					{/each}
-					{#if preview.kind === 'changes'}
-						{@const kind = kinds[preview.type]}
-						{@const titleOf = kind ? preview.record[kind.titleField] : undefined}
-						<Preview
-							changes={preview.changes}
-							labels={labels[preview.type] ?? {}}
-							kind={kind?.label ?? ''}
-							title={typeof titleOf === 'string' ? titleOf : ''}
-							id={preview.id}
-							deleting={preview.verb === 'delete'}
-							comparable={preview.comparable}
-						/>
-					{:else if preview.kind === 'unavailable'}
-						<p class="sub" data-testid="preview-unavailable">{INBOX.previewUnavailable}</p>
+					</h2>
+					{#if set}
+						<ChangesetCard changeset={set} ondecided={pageChangeDecided} />
+					{:else}
+						<p class="summary" id={summaryId} dir="auto">{check ? check.body : i.summary}</p>
+						{#if check}
+							<p class="detail">
+								<span class="sub">{CRM.recipient}:</span>
+								{#if check.recipient_masked}<Ltr text={check.recipient_masked} />{:else}<span>{CRM.recipientManual}</span>{/if}
+							</p>
+						{/if}
+						{#each detailLines(i) as line (line.label)}
+							<p class="detail">
+								<span class="sub">{line.label}:</span>
+								{#if line.code}<Ltr code text={line.text} />{:else}<span dir="auto">{line.text}</span>{/if}
+							</p>
+						{/each}
+						{#if preview.kind === 'changes'}
+							{@const kind = kinds[preview.type]}
+							{@const titleOf = kind ? preview.record[kind.titleField] : undefined}
+							<Preview
+								changes={preview.changes}
+								labels={labels[preview.type] ?? {}}
+								kind={kind?.label ?? ''}
+								title={typeof titleOf === 'string' ? titleOf : ''}
+								id={preview.id}
+								deleting={preview.verb === 'delete'}
+								comparable={preview.comparable}
+							/>
+						{:else if preview.kind === 'unavailable'}
+							<p class="sub" data-testid="preview-unavailable">{INBOX.previewUnavailable}</p>
+						{/if}
+						{#if check && !check.ok}<p class="reason" data-testid="would-refuse">{check.code ? refusalMessage(check.code) : INBOX.notDoneHere}</p>{/if}
+						{#if flags(i).includes('stale')}<p class="sub">{staleNote}</p>{/if}
 					{/if}
-					{#if flags(i).includes('stale')}<p class="sub">{staleNote}</p>{/if}
 					<p class="sub">
 						{INBOX.filed}: {jalali(i.created_at)}
 						{#if i.expires_at}· {INBOX.expires}: {jalali(i.expires_at)}{/if}
@@ -175,6 +246,7 @@
 							{notices[k].text}{#if notices[k].href} <Link href={notices[k].href}>{INBOX.review}</Link>{/if}
 						</p>
 					{/if}
+					{#if !set}
 					<div class="actions">
 						{#if canApprove(i)}
 							<Button
@@ -183,6 +255,14 @@
 								aria-label={INBOX.actionLabel(INBOX.approve, label)}
 								aria-describedby={summaryId}
 								onclick={() => void act(i, true)}>{INBOX.approve}</Button
+							>
+						{:else if i.approve && check?.ok}
+							<Button
+								variant="primary"
+								disabled={busy[k]}
+								aria-label={INBOX.actionLabel(INBOX.approve, label)}
+								aria-describedby={summaryId}
+								onclick={() => void approveDraft(i, check)}>{INBOX.approve}</Button
 							>
 						{:else if hasOwnScreen(i)}
 							<a
@@ -200,10 +280,11 @@
 								onclick={() => void act(i, false)}>{INBOX.reject}</Button
 							>
 						{/if}
-						{#if canApprove(i) && hasOwnScreen(i)}
+						{#if (canApprove(i) || (i.approve && check?.ok)) && hasOwnScreen(i)}
 							<Link href={i.href} aria-label={INBOX.actionLabel(INBOX.review, label)} aria-describedby={summaryId}>{INBOX.review}</Link>
 						{/if}
 					</div>
+					{/if}
 				</li>
 			{/each}
 		</ul>
@@ -247,6 +328,13 @@
 		display: grid;
 		gap: 0.75rem;
 	}
+	/* A page change's own card sits inside the list's card: one frame, not two. */
+	.card :global(.changeset) {
+		padding: 0;
+		margin: 0;
+		border: 0;
+		background: none;
+	}
 	.card {
 		display: grid;
 		gap: 0.5rem;
@@ -254,6 +342,10 @@
 		background: var(--color-surface-raised);
 		border: 1px solid var(--color-border-default);
 		border-radius: var(--radius-card);
+	}
+	.head {
+		margin: 0;
+		font: inherit;
 	}
 	.head,
 	.actions {

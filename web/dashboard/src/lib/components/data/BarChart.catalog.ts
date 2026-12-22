@@ -10,14 +10,7 @@ export const entry: CatalogEntry = {
 	title: 'نمودار میله‌ای',
 	summary: 'One measure per category: a horizontal ranking with labels and values, or vertical bars over ordered categories.',
 	component: BarChart,
-	props: [
-		{ name: 'title', type: 'string', required: true, doc: 'Chart title; also the value column heading in the table.' },
-		{ name: 'description', type: 'string', doc: 'One line under the title.' },
-		{ name: 'data', type: 'Rank[]', required: true, doc: '{ key, label?, value }; a day key is shown in Jalali.' },
-		{ name: 'orientation', type: "'horizontal' | 'vertical'", doc: 'Ranking (default) or ordered categories.' },
-		{ name: 'format', type: 'ValueFormat', doc: 'How values print.' },
-		{ name: 'height', type: 'number', doc: 'Vertical only.' }
-	],
+	definition: 'bar-chart',
 	variants: ['horizontal (ranking)', 'vertical'],
 	slots: [],
 	reads: ['--color-text-default', '--color-surface-raised', '--color-surface-inverse', '--color-focus-ring', '--color-data-series-1…6', '--color-data-grid', '--color-text-muted'],

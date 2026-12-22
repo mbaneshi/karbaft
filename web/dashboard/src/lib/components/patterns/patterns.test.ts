@@ -197,3 +197,29 @@ describe('entity form', () => {
 		expect(run).toHaveBeenCalledWith('note.create', { data: { title: 'x' } });
 	});
 });
+
+describe('every description carries a schema (U9)', () => {
+	it('a description with fields draws kit controls even with a schema', () => {
+		const b = business(SALES_ENTITY, seedSales);
+		const { container, unmount } = render(EntityForm, { props: { entity: SALES_ENTITY, run: b.run, idPrefix: 'u9-' } });
+		expect(SALES_ENTITY.schema).toBeTruthy();
+		expect(screen.getByText(PATTERNS.rial)).toBeInTheDocument();
+		expect(container.querySelector('#u9-f-amount')).not.toBeNull();
+		unmount();
+		// Without fields, the same description draws its schema through SchemaForm: no rial control.
+		render(EntityForm, { props: { entity: { ...SALES_ENTITY, fields: undefined }, run: b.run, idPrefix: 'u9s-' } });
+		expect(screen.queryByText(PATTERNS.rial)).toBeNull();
+		expect(screen.getByLabelText(/مبلغ/)).toBeInTheDocument();
+	});
+
+	it("the fixtures' schema names their fields in order", () => {
+		const known = ['x-label', 'x-widget', 'x-hint', 'x-labels', 'x-order'];
+		for (const e of [SALES_ENTITY, CASE_ENTITY]) {
+			const names = e.fields!.map((f) => f.name);
+			expect(Object.keys(e.schema.properties ?? {})).toEqual(names);
+			expect(e.schema['x-order']).toEqual(names);
+			const keys = JSON.stringify(e.schema).match(/"x-[a-z-]+"/g) ?? [];
+			for (const k of keys) expect(known, k).toContain(k.slice(1, -1));
+		}
+	});
+});

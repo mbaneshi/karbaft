@@ -10,14 +10,7 @@ export const entry: CatalogEntry = {
 	title: 'نمودار خطی',
 	summary: 'Values over days for up to six series; Jalali day labels, Persian digits, crosshair tooltip, data-table fallback.',
 	component: LineChart,
-	props: [
-		{ name: 'title', type: 'string', required: true, doc: 'Chart title; also the SVG <title>.' },
-		{ name: 'description', type: 'string', doc: 'One line under the title.' },
-		{ name: 'series', type: 'Series[]', required: true, doc: 'Series share the same x values (YYYY-MM-DD days or labels).' },
-		{ name: 'format', type: 'ValueFormat', doc: 'number | percent | duration | rial | compact.' },
-		{ name: 'height', type: 'number', doc: 'Plot height in px (default 220).' },
-		{ name: 'area', type: 'boolean', doc: 'Fill under a single series.' }
-	],
+	definition: 'line-chart',
 	variants: ['line', 'area (single series)'],
 	slots: [],
 	reads: ['--color-text-default', '--color-surface-raised', '--color-surface-inverse', '--color-focus-ring', '--color-data-series-1…6', '--color-data-grid', '--color-text-muted'],
