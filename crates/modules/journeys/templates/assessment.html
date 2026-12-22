@@ -1,7 +1,30 @@
-{#- Which kind of applicant (module journeys, ADR 0026). `data`: the licence and `choices`. No script: each choice is a link and the address keeps the answer. A site overrides it with theme/journeys/assessment.html. -#}
+{#- Which kind of applicant (module journeys, ADR 0026). `data`: with `start`, the search for the licence (q, sector, sectors, searched, licenses: title, issuer, sector_name, href; total, prev_href, next_href); otherwise the licence and `choices`. No script: each choice is a link and the address keeps the answer. A site overrides it with theme/journeys/assessment.html. -#}
 {% extends "base.html" %}
-{% block title %}{{ data.title }} · مسیر دریافت · {{ site.name }}{% endblock %}
+{% block title %}{% if data.start %}ارزیابی راه‌اندازی کسب‌وکار{% else %}{{ data.title }} · مسیر دریافت{% endif %} · {{ site.name }}{% endblock %}
 {% block content %}
+{% if data.start %}
+<article class="block">
+<h1>ارزیابی راه‌اندازی کسب‌وکار</h1>
+<p>مجوز اصلی کسب‌وکارتان را از میان مجوزهای درگاه ملی مجوزها پیدا کنید؛ مسیرتان از الزام‌های واقعی همان مجوز ساخته می‌شود.</p>
+<form class="lead" method="get" action="/assessment" role="search">
+<label>جست‌وجوی مجوز<input type="search" name="q" value="{{ data.q }}" maxlength="80" placeholder="جست‌وجو، مثلاً غذا"></label>
+<label>بخش<select name="sector"><option value="">همهٔ بخش‌ها</option>{% for s in data.sectors %}<option value="{{ s.slug }}"{% if s.slug == data.sector %} selected{% endif %}>{{ s.name }} ({{ s.count|fa_digits }})</option>{% endfor %}</select></label>
+<button type="submit">پیدا کنید</button>
+</form>
+{% if data.searched %}
+<p class="muted">{{ data.total|fa_digits }} مجوز</p>
+{% if data.total == 0 %}<p>مجوزی با این مشخصات پیدا نشد. واژهٔ دیگری بنویسید یا بخش دیگری را انتخاب کنید.</p>{% endif %}
+<ul class="plain-list">{% for l in data.licenses %}
+<li class="card"><a href="{{ l.href|safe_url }}"><strong>{{ l.title }}</strong></a><p class="muted">{{ l.sector_name }}{% if l.issuer %} · {{ l.issuer }}{% endif %}</p></li>
+{% endfor %}</ul>
+<nav aria-label="صفحه‌ها">
+{% if data.prev_href %}<a class="btn btn-quiet" rel="prev" href="{{ data.prev_href|safe_url }}">قبلی</a>{% endif %}
+{% if data.pages > 1 %}<span>صفحهٔ {{ data.page|fa_digits }} از {{ data.pages|fa_digits }}</span>{% endif %}
+{% if data.next_href %}<a class="btn btn-quiet" rel="next" href="{{ data.next_href|safe_url }}">بعدی</a>{% endif %}
+</nav>
+{% endif %}
+</article>
+{% else %}
 <article class="block">
 <h1>{{ data.title }}</h1>
 <p class="muted">{{ data.sector }}{% if data.issuer %} · {{ data.issuer }}{% endif %}</p>
@@ -14,4 +37,5 @@
 <p><a href="{{ data.plain_href|safe_url }}">نمایش همه، بدون پاسخ</a></p>
 </section>
 </article>
+{% endif %}
 {% endblock %}
