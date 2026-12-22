@@ -549,6 +549,8 @@ async fn status_reports_the_provision_zone() {
     let (status, body) = fleet_status(&app, Some(&owner)).await;
     assert_eq!(status, StatusCode::OK, "{body}");
     assert_eq!(body["zone"], Value::Null, "{body}");
+    // Nothing to send the owner's link with either: both are named (#354).
+    assert_eq!(body["provision_blockers"], json!(["zone", "sms"]), "{body}");
 
     sqlx::query(
         r#"INSERT INTO settings ("group", value, version, updated_by, updated_at)
@@ -561,6 +563,7 @@ async fn status_reports_the_provision_zone() {
     let (status, body) = fleet_status(&app, Some(&owner)).await;
     assert_eq!(status, StatusCode::OK, "{body}");
     assert_eq!(body["zone"], "karbaft.ir", "{body}");
+    assert_eq!(body["provision_blockers"], json!(["sms"]), "{body}");
     assert_eq!(body["stale_after_secs"], 900);
 }
 
