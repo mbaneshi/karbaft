@@ -68,3 +68,27 @@ export const SWITCHES = {
 	off_: 'Off',
 	sameAsDuration: 'Same as the service duration'
 };
+
+/** English twin of the working-hours card. */
+export const HOURS = {
+	title: 'Bookable working hours',
+	intro: 'A patient can book only on these days and times. If you close at noon, fill the second range too.',
+	who: 'For whom',
+	everyone: 'All doctors',
+	uneven: 'The hours are not the same for every day or every doctor now; saving makes them alike.',
+	days: 'Open days',
+	weekdays: ['Saturday', 'Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'],
+	first: 'First range',
+	second: 'Second range (optional)',
+	from: 'From',
+	to: 'To',
+	save: 'Save working hours',
+	confirm: 'Yes, save',
+	saved: 'Working hours saved.',
+	invalid: 'Check the times: each range ends after it starts, minutes are multiples of 5, and the two ranges do not overlap.',
+	replaces: (names: string) => `The separate hours of these people will be replaced: ${names}`,
+	outside: (n: string) => `${n} booked appointment(s) fall outside these hours. They are not cancelled and stay as they are.`,
+	noDoctors: 'Add a doctor first.',
+	pageText: 'The working-hours text on the site pages is separate; write it the same way.',
+	toSettings: 'Site settings'
+};
