@@ -187,6 +187,7 @@ fn text_with(style: &'static [&'static str]) -> Catalogue {
             def,
             group_label: "",
         }],
+        twins: vec![],
     }
 }
 
@@ -218,7 +219,7 @@ fn the_primitives_declare_their_layout() {
         (
             "box",
             &[
-                "surface", "pad", "radius", "height", "scrim", "gap", "align",
+                "surface", "pad", "radius", "height", "scrim", "gap", "align", "justify",
             ][..],
         ),
     ] {
@@ -302,7 +303,10 @@ fn a_block_may_hold_children_and_round_trips() {
 }
 
 fn pack_pages() -> Vec<(String, Value)> {
-    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../packs");
+    // Today's pack files, frozen before the packs moved to version 2 (stage
+    // 5d-2): the stored pages this test means.
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../server/tests/fixtures/packs-before-stage5");
     let mut dirs: Vec<_> = std::fs::read_dir(&root)
         .unwrap()
         .map(|e| e.unwrap().path())
@@ -581,7 +585,7 @@ fn the_section_and_block_style_forms_are_unchanged() {
         (
             "box",
             &[
-                "surface", "pad", "radius", "height", "scrim", "gap", "align",
+                "surface", "pad", "radius", "height", "scrim", "gap", "align", "justify",
             ][..],
         ),
     ] {
@@ -769,5 +773,56 @@ fn the_layout_switch_gates_new_pieces_only() {
     ] {
         let r = apply(&stored, &ops(json!([op.clone()])), None);
         assert!(r.is_ok(), "{op}: {:?}", r.err().map(|e| e.codes));
+    }
+}
+
+// --- twins (UI primitives stage 5d, #670) -------------------------------------
+
+/// The `hero` twin (version 2): the blocks crate installs it with the
+/// base catalogue (UI primitives stage 5d).
+fn hero_twin() {
+    karb_module_blocks::install();
+    assert!(karb_core::site::composition::piece("hero", 2).is_some());
+}
+
+#[test]
+fn the_layout_switch_gates_new_twins_only() {
+    hero_twin();
+    let stored = json!({"slug": "p", "title": "t", "published": true, "doc": {"sections": [{"blocks": [
+        {"id": "t1", "type": "text", "props": {"markdown": "یک"}},
+        {"id": "h1", "type": "hero", "version": 2, "props": {"title": "سلام"}}
+    ]}]}});
+    let p: Page = serde_json::from_value(stored).unwrap();
+    let ops = |v: Value| -> Vec<ChangeOp> { serde_json::from_value(v).unwrap() };
+    assert!(
+        apply(
+            &p,
+            &ops(json!([{"op": "add", "parent": "section-1", "after": "t1",
+            "node": {"id": "h2", "type": "hero", "props": {"title": "دو"}}}])),
+            None
+        )
+        .is_ok()
+    );
+    let e = apply(
+        &p,
+        &ops(json!([{"op": "add", "parent": "section-1", "after": "t1",
+            "node": {"id": "h2", "type": "hero", "version": 2, "props": {"title": "دو"}}}])),
+        None,
+    )
+    .unwrap_err();
+    assert_eq!(
+        e.codes.get("/ops/0/node/type").map(String::as_str),
+        Some("layout.off")
+    );
+    for allowed in [
+        json!([{"op": "set", "id": "h1", "props": {"title": "نو"}}]),
+        json!([{"op": "style", "id": "h1", "style": {"space_after": "l"}}]),
+        json!([{"op": "move", "id": "h1", "parent": "section-1", "after": null}]),
+        json!([{"op": "remove", "id": "h1"}]),
+        json!([{"op": "detach", "id": "h1"}]),
+        json!([{"op": "pin", "id": "h1", "version": 1}]),
+    ] {
+        let r = apply(&p, &ops(allowed.clone()), None);
+        assert!(r.is_ok(), "{allowed}: {:?}", r.err());
     }
 }

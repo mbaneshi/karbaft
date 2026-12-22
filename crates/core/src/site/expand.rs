@@ -4,7 +4,7 @@
 //! unrolled. A path replaces a whole value and is never spliced into text.
 
 use super::action::{ExprPath, Root};
-use super::composition::{is_piece, piece};
+use super::composition::{is_instance, is_piece, piece};
 use super::node::{Node, SLOT, block_node};
 use super::page::{Block, Page};
 use serde_json::{Map, Value};
@@ -69,6 +69,32 @@ fn fill(v: &Value, props: Option<&Value>, item: Option<&Value>) -> Option<Value>
     })
 }
 
+/// `fill` of a node's props, where a path at a top-level key the node's
+/// type does not require that is empty removes the key (stage 5d); any
+/// other empty path still leaves the node out.
+fn fill_props(n: &Node, props: &Value, item: Option<&Value>) -> Option<Value> {
+    use super::blocks::{block_def, module_block};
+    let piece = n
+        .version
+        .and_then(|v| piece(&n.type_, v))
+        .map(|p| p.schema.clone());
+    let block = || block_def(&n.type_).or_else(|| module_block(&n.type_).map(|m| m.0));
+    let schema = piece
+        .or_else(|| block().map(|d| d.schema.clone()))
+        .unwrap_or_default();
+    let required = schema["required"].as_array().cloned().unwrap_or_default();
+    let mut kept = n.props.clone();
+    for (k, v) in n.props.as_object().into_iter().flatten() {
+        if v.is_string()
+            && !required.contains(&k.as_str().into())
+            && fill(v, Some(props), item).is_none()
+        {
+            kept.as_object_mut().map(|o| o.remove(k));
+        }
+    }
+    fill(&kept, Some(props), item)
+}
+
 fn body_nodes(n: &Node, at: &str, cx: &Cx) -> Vec<Node> {
     if n.type_ == SLOT {
         let name = &n.props["name"];
@@ -80,7 +106,7 @@ fn body_nodes(n: &Node, at: &str, cx: &Cx) -> Vec<Node> {
         return kids.into_iter().flat_map(|k| deep(k, cx)).collect();
     }
     let item = cx.item.map(|(v, _)| v);
-    let Some(props) = fill(&n.props, Some(cx.props), item) else {
+    let Some(props) = fill_props(n, cx.props, item) else {
         return vec![];
     };
     let suffix = cx.item.map(|(_, k)| format!("-{k}")).unwrap_or_default();
@@ -142,7 +168,7 @@ fn deep(mut n: Node, cx: &Cx) -> Vec<Node> {
     if !cx.deep {
         return vec![n];
     }
-    if is_piece(&n.type_) && cx.depth < MAX_NESTING {
+    if is_instance(&n.type_, n.version.is_some()) && cx.depth < MAX_NESTING {
         return expand_at(&n, cx.depth + 1, true).unwrap_or_else(|| vec![n]);
     }
     let kids = std::mem::take(&mut n.children);
@@ -202,7 +228,11 @@ pub(crate) fn plain_block(n: &Node) -> Block {
 /// renderer leaves it out).
 pub fn expanded(page: &Page) -> Page {
     let mut out = page.clone();
-    if !page.doc.blocks().any(|b| is_piece(&b.type_)) {
+    if !page
+        .doc
+        .blocks()
+        .any(|b| is_instance(&b.type_, b.version.is_some()))
+    {
         return out;
     }
     let cx = Cx {

@@ -5,7 +5,7 @@
 //! (`docs/superpowers/plans/2026-12-20-ui-primitives.md`, primitive 3).
 
 use super::blocks::{acts_of, is_container};
-use super::composition::{is_piece, piece};
+use super::composition::{has_template, is_instance, is_piece, piece};
 use super::node::{self, Node, PAGE, Path, SECTION, Style};
 use super::page::{Block, Page, PageDoc};
 use super::source::may_bind;
@@ -90,8 +90,9 @@ pub struct ApplyRules {
     pub layout: bool,
 }
 
-/// `layout.off` at the first op that makes a new container.
-fn gate(ops: &[ChangeOp]) -> Result<(), FieldErrors> {
+/// `layout.off` at the first op that makes a new container or a new piece
+/// (an `add` of an instance, a `pin` of a stored template to its twin).
+fn gate(page: &Page, ops: &[ChangeOp]) -> Result<(), FieldErrors> {
     let off = |at: String| Err(one(&at, "layout.off", "the page builder is off"));
     for (n, op) in ops.iter().enumerate() {
         match op {
@@ -99,11 +100,17 @@ fn gate(ops: &[ChangeOp]) -> Result<(), FieldErrors> {
             ChangeOp::Add { node, .. } => {
                 let mut stack = vec![(node, format!("/ops/{n}/node"))];
                 while let Some((x, at)) = stack.pop() {
-                    if is_container(&x.type_) || is_piece(&x.type_) {
+                    if is_container(&x.type_) || is_instance(&x.type_, x.version.is_some()) {
                         return off(format!("{at}/type"));
                     }
                     let kids = x.children.iter().enumerate().rev();
                     stack.extend(kids.map(|(i, c)| (c, format!("{at}/children/{i}"))));
+                }
+            }
+            ChangeOp::Pin { id, version } if *version > 1 => {
+                let tree = page.doc.to_node();
+                if tree.find(id).is_none_or(|(_, n)| n.version.is_none()) {
+                    return off(format!("/ops/{n}/version"));
                 }
             }
             _ => {}
@@ -161,9 +168,9 @@ fn check_new(
             ("node.id", "/id", "an id is [a-z0-9-], 1 to 40 characters")
         } else if tree.find(&n.id).is_some() || !seen.insert(n.id.as_str()) {
             ("node.taken", "/id", "this id is already used on the page")
-        } else if n.version.is_some() != is_piece(&n.type_)
-            || n.version.is_some_and(|v| piece(&n.type_, v).is_none())
-        {
+        } else if n.version.map_or(is_instance(&n.type_, false), |v| {
+            piece(&n.type_, v).is_none()
+        }) {
             let what = "a piece names an existing version, and only a piece does";
             ("composition.version", "/version", what)
         } else if n.bind.is_some() && !may_bind(&n.type_) {
@@ -461,14 +468,16 @@ fn apply_one(
         }
         ChangeOp::Pin { id, version } => {
             let (path, n) = found(tree, id, at, "id")?;
-            if !is_piece(&n.type_) || n.version.is_none() {
+            if !is_piece(&n.type_) || n.version.is_none() && !has_template(&n.type_) {
                 return Err(one(&format!("{at}/id"), "pin.instance", "not a piece"));
             }
-            if piece(&n.type_, *version).is_none() {
+            // Version 1 of a templated type is its template: no key (stage 5d).
+            let template = *version == 1 && has_template(&n.type_);
+            if !template && piece(&n.type_, *version).is_none() {
                 let what = "no such version";
                 return Err(one(&format!("{at}/version"), "composition.version", what));
             }
-            tree.at_mut(&path).expect("path").version = Some(*version);
+            tree.at_mut(&path).expect("path").version = (!template).then_some(*version);
         }
         ChangeOp::Detach { id } => {
             let (path, n) = found(tree, id, at, "id")?;
@@ -578,7 +587,7 @@ pub fn apply_with(
     rules: ApplyRules,
 ) -> Result<Page, FieldErrors> {
     if !rules.layout {
-        gate(ops)?;
+        gate(page, ops)?;
     }
     let out = edit(page, ops, fields)?;
     check(&out, "", "")?;
@@ -679,9 +688,28 @@ pub fn add_block(page: &Page, after: Option<&str>, block: &Block) -> Result<Page
 /// schema does. Built when the schema is asked for, so module blocks are in.
 /// The `style` of a `style` op lists every key with its steps (the union of
 /// every node kind's: the section's, the block's, then each container's).
+/// `x-compositions` lists the latest version of each placeable piece, when
+/// the site has one.
 fn ops_schema(g: &mut SchemaGenerator) -> Schema {
     let mut s = g.subschema_for::<Vec<ChangeOp>>();
     super::page::with_catalogue(&mut s);
+    let pieces = super::composition::latest_each().into_iter();
+    let pieces: Vec<Value> = pieces
+        .filter(|p| p.region == super::composition::Region::Page)
+        .map(|p| {
+            let variants: Vec<&str> = p.variants.iter().map(|v| v.id.as_str()).collect();
+            if has_template(&p.type_) {
+                // A twin: its schema is its block's, already in x-blocks (stage 5d).
+                return json!({"type": p.type_, "version": p.version, "twin": true, "variants": variants});
+            }
+            json!({"type": p.type_, "version": p.version, "label": p.label,
+                   "description": p.description, "schema": p.schema, "slots": p.slots,
+                   "variants": variants})
+        })
+        .collect();
+    if !pieces.is_empty() {
+        s.insert("x-compositions".into(), json!(pieces));
+    }
     let kinds = node::style_schema();
     let mut union = kinds["section"].clone();
     let others = kinds.as_object().into_iter().flatten();

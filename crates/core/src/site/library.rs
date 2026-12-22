@@ -199,7 +199,11 @@ pub async fn uses(conn: &mut SqliteConnection, type_: &str) -> anyhow::Result<Ve
         else {
             continue;
         };
-        for b in page.doc.blocks().filter(|b| b.type_ == type_) {
+        for b in page
+            .doc
+            .blocks()
+            .filter(|b| b.type_ == type_ && b.version.is_some())
+        {
             out.push(Use {
                 page_id: id.clone(),
                 slug: page.slug.clone(),
@@ -208,6 +212,39 @@ pub async fn uses(conn: &mut SqliteConnection, type_: &str) -> anyhow::Result<Ve
                 version: b.version.unwrap_or(0),
             });
         }
+    }
+    Ok(out)
+}
+
+/// Adopt: one `page.change` op per page with a linked use of `type_` at a
+/// version other than `to`, a `pin` per use, for one changeset.
+pub async fn adopt_ops(
+    conn: &mut SqliteConnection,
+    type_: &str,
+    to: u32,
+) -> anyhow::Result<Vec<crate::changeset::Op>> {
+    let mut by_page: Vec<(String, Vec<Value>)> = vec![];
+    for u in uses(conn, type_)
+        .await?
+        .into_iter()
+        .filter(|u| u.version != to)
+    {
+        let pin = json!({"op": "pin", "id": u.instance, "version": to});
+        match by_page.iter_mut().find(|(p, _)| *p == u.page_id) {
+            Some((_, pins)) => pins.push(pin),
+            None => by_page.push((u.page_id, vec![pin])),
+        }
+    }
+    let mut out = vec![];
+    for (page_id, ops) in by_page {
+        let q = "SELECT version FROM site_page WHERE id = ?";
+        let version: i64 = sqlx::query_scalar(q)
+            .bind(&page_id)
+            .fetch_one(&mut *conn)
+            .await?;
+        let input = json!({"page_id": page_id, "version": version, "ops": ops});
+        let command = "page.change".to_owned();
+        out.push(crate::changeset::Op { command, input });
     }
     Ok(out)
 }
@@ -330,6 +367,49 @@ pub async fn install_batch(
     Ok(out)
 }
 
+/// The piece `composition.save` writes: the switch on, `base_version` the
+/// latest stored (or saved earlier in the same changeset: `drafts`), the
+/// version set to the next. The checks run on the write (`Entity::check`).
+pub(crate) async fn prepare(
+    conn: &mut SqliteConnection,
+    i: &SaveInput,
+    drafts: &[PieceDef],
+) -> Result<Value, CommandError> {
+    if !crate::settings::layout_on_in(conn).await? {
+        return Err(one("/piece", "layout.off"));
+    }
+    if !i.piece.is_object() {
+        return Err(one("/piece", "composition.shape"));
+    }
+    let t = i.piece["type"].as_str().unwrap_or("");
+    let drafted = drafts.iter().filter(|d| d.type_ == t);
+    let mut all = stored_versions(conn, t, None).await?;
+    all.extend(drafted.map(|d| u64::from(d.version)));
+    let latest = all.into_iter().max().unwrap_or(0);
+    if latest != u64::from(i.base_version) {
+        let current = latest as i64;
+        return Err(CommandError::EntityConflict { current });
+    }
+    let mut piece = i.piece.clone();
+    piece["version"] = json!(latest + 1);
+    Ok(piece)
+}
+
+/// A piece as the store would write it (its schema, then every piece check),
+/// errors under `/piece`: the changeset's replay of `composition.save`.
+pub(crate) fn validate(data: Value, lang: crate::text::Lang) -> Result<PieceDef, CommandError> {
+    let def = EntityDef::of::<Composition>("site");
+    let data = def.validate(data, lang, false).map_err(|e| match e {
+        CommandError::Invalid(f) => {
+            let under = |p: &String| p.replacen("/data", "/piece", 1);
+            let codes = f.codes.iter().map(|(p, c)| (under(p), c.clone()));
+            invalid(codes.collect(), "")
+        }
+        e => e,
+    })?;
+    Ok(serde_json::from_value(data).map_err(anyhow::Error::from)?)
+}
+
 #[derive(Deserialize, JsonSchema)]
 pub struct SaveInput {
     /// The new piece; `version` is set by the command (latest + 1, or 1).
@@ -364,23 +444,9 @@ impl Command for Save {
     type Output = Value;
 
     async fn execute(&self, ctx: &Ctx, i: SaveInput) -> Result<Value, CommandError> {
-        let mut piece = i.piece;
-        let t = piece["type"].as_str().unwrap_or("").to_owned();
         let mut tx = self.0.store.begin().await?;
-        if !crate::settings::layout_on_in(&mut tx).await? {
-            return Err(one("/piece", "layout.off"));
-        }
-        let latest = stored_versions(&mut tx, &t, None)
-            .await?
-            .into_iter()
-            .max()
-            .unwrap_or(0);
-        if latest != u64::from(i.base_version) {
-            return Err(CommandError::EntityConflict {
-                current: latest as i64,
-            });
-        }
-        piece["version"] = json!(latest + 1);
+        let piece = prepare(&mut tx, &i, &[]).await?;
+        let out = json!({"type": piece["type"], "version": piece["version"]});
         let command = "composition.save";
         let (id, _) = entity::create_in(&mut tx, ctx, &self.0.def, piece, command).await?;
         tx.commit().await.map_err(anyhow::Error::from)?;
@@ -395,7 +461,7 @@ impl Command for Save {
                 .map_err(anyhow::Error::from)?,
         )
         .await?;
-        Ok(json!({"type": t, "version": latest + 1}))
+        Ok(out)
     }
 }
 

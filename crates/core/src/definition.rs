@@ -67,6 +67,7 @@ pub const VOCABULARY: &[Keyword] = keywords![
     "x-style", Field, Object, "the style keys each node kind accepts, with their steps (added by the kernel)";
     "x-sources", Field, Array, "the public sources a block may read (added by the kernel)";
     "x-actions", Field, Array, "the intake commands a form may run (added by the kernel)";
+    "x-compositions", Field, Array, "the site's pieces a page may place (added by the kernel)";
     "x-timezone", Field, String, "the site's timezone (added by the server)";
     "x-translatable", Field, Bool, "an owner's text that a translation may replace";
 ];

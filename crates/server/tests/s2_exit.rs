@@ -99,7 +99,15 @@ async fn north_star_agent() {
     // 1. Seed the site.
     pack::apply(
         &state,
-        &pack::by_name("professional").expect("built-in pack"),
+        // The professional pack as it was before version 2 (stage 5d-2,
+        // #670): the script below adds a form with the `page.add_block`
+        // alias after `services`, which that alias finds only at the top of
+        // a section; version 2 places `services` inside a grid.
+        &pack::from_path(
+            &std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("tests/fixtures/packs-before-stage5/professional"),
+        )
+        .expect("the frozen professional pack"),
         &pack::PackVars::default(),
         false,
     )

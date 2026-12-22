@@ -680,3 +680,257 @@ async fn a_pack_piece_declared_differently_is_refused() {
     .unwrap_err();
     assert!(format!("{e:#}").contains("declared differently"), "{e:#}");
 }
+
+// --- adopt (part 5c-2, Task 13) ----------------------------------------------
+
+impl T {
+    async fn get_auth(&self, uri: &str) -> (StatusCode, String) {
+        let req = Request::builder()
+            .uri(uri)
+            .header(header::COOKIE, self.cookie().await)
+            .body(Body::empty())
+            .unwrap();
+        self.send(req).await
+    }
+}
+
+/// `price_row` at version 2: the same props, one more literal text.
+fn row_v2(ty: &str) -> Value {
+    let mut p = fixture("price_row", ty);
+    let children = p["variants"][0]["body"]["children"].as_array_mut().unwrap();
+    children.push(json!({"id": "v2", "type": "text", "props": {"markdown": "نسخهٔ دو"}}));
+    p
+}
+
+/// Three pages pin `ty` v1, a fourth places nothing; v2 is saved.
+async fn three_pages(t: &T, ty: &str) -> Vec<String> {
+    t.save(fixture("price_row", ty), 0).await;
+    let mut ids = vec![];
+    for slug in ["a", "b", "c"] {
+        let props = json!({"title": format!("صفحهٔ {slug}")});
+        ids.push(t.page(slug, section(vec![row(ty, props)])).await);
+    }
+    let text = json!({"id": "t1", "type": "text", "props": {"markdown": "تنها"}});
+    ids.push(t.page("d", section(vec![text])).await);
+    t.save(row_v2(ty), 1).await;
+    ids
+}
+
+async fn bodies(t: &T) -> Vec<String> {
+    let mut out = vec![];
+    for slug in ["a", "b", "c", "d"] {
+        out.push(t.html(&format!("/{slug}")).await);
+    }
+    out
+}
+
+async fn adopt(t: &T, ty: &str, to: u32) -> (StatusCode, Value) {
+    t.post(&format!("/v1/compositions/{ty}/adopt"), json!({"to": to}))
+        .await
+}
+
+#[tokio::test]
+async fn a_linked_piece_changes_pages_only_through_adopt() {
+    let t = setup().await;
+    let ty = "lib_adopt_only";
+    three_pages(&t, ty).await;
+    let saved = bodies(&t).await;
+    assert!(saved.iter().all(|b| !b.contains("نسخهٔ دو")));
+    let (status, cs) = adopt(&t, ty, 2).await;
+    assert_eq!(status, StatusCode::OK, "{cs}");
+    assert_eq!(cs["status"], "proposed");
+    assert_eq!(bodies(&t).await, saved, "nothing moves before approval");
+    t.run("changeset.approve", json!({"id": cs["id"]})).await;
+    let after = bodies(&t).await;
+    for b in &after[..3] {
+        assert!(main_of(b).contains("نسخهٔ دو"), "{b}");
+    }
+    assert_eq!(after[3], saved[3], "a page with no use is untouched");
+}
+
+#[tokio::test]
+async fn adopt_previews_every_affected_page() {
+    let t = setup().await;
+    let ty = "lib_adopt_preview";
+    let ids = three_pages(&t, ty).await;
+    let (_, uses) = t.get_auth(&format!("/v1/compositions/{ty}/uses")).await;
+    let uses: Value = serde_json::from_str(&uses).unwrap();
+    assert_eq!(uses["items"].as_array().unwrap().len(), 3, "{uses}");
+    assert_eq!(uses["items"][0]["version"], 1);
+    let (_, cs) = adopt(&t, ty, 2).await;
+    let changes = cs["changes"].as_array().unwrap();
+    assert_eq!(changes.len(), 3, "{cs}");
+    for op in cs["ops"].as_array().unwrap() {
+        assert_eq!(op["command"], "page.change");
+        assert_eq!(
+            op["input"]["ops"],
+            json!([{"op": "pin", "id": "pr1", "version": 2}])
+        );
+    }
+    let id = cs["id"].as_str().unwrap();
+    for page in &ids[..3] {
+        let (status, html) = t
+            .get_auth(&format!("/v1/changesets/{id}/preview/{page}"))
+            .await;
+        assert_eq!(status, StatusCode::OK);
+        assert!(html.contains("نسخهٔ دو"), "{html}");
+        assert!(html.contains("پیش‌نمایش — هنوز منتشر نشده"), "{html}");
+    }
+    let (status, _) = t
+        .get_auth(&format!("/v1/changesets/{id}/preview/{}", ids[3]))
+        .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+}
+
+#[tokio::test]
+async fn adopt_can_be_undone_by_pinning_back() {
+    let t = setup().await;
+    let ty = "lib_adopt_undo";
+    three_pages(&t, ty).await;
+    let saved = bodies(&t).await;
+    let (_, cs) = adopt(&t, ty, 2).await;
+    t.run("changeset.approve", json!({"id": cs["id"]})).await;
+    let (status, back) = adopt(&t, ty, 1).await;
+    assert_eq!(status, StatusCode::OK, "{back}");
+    assert_eq!(back["changes"].as_array().unwrap().len(), 3);
+    t.run("changeset.approve", json!({"id": back["id"]})).await;
+    assert_eq!(bodies(&t).await, saved);
+    // Nothing left to move: 409.
+    let (status, body) = adopt(&t, ty, 1).await;
+    assert_eq!(status, StatusCode::CONFLICT, "{body}");
+    assert_eq!(body["code"], "composition.none", "{body}");
+    // A version that does not exist is refused.
+    let (status, _) = adopt(&t, ty, 9).await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+}
+
+#[tokio::test]
+async fn declining_adopt_changes_nothing() {
+    let t = setup().await;
+    let ty = "lib_adopt_decline";
+    three_pages(&t, ty).await;
+    let saved = bodies(&t).await;
+    let pieces = count(&t, "site_composition").await;
+    let (_, cs) = adopt(&t, ty, 2).await;
+    t.run("changeset.reject", json!({"id": cs["id"]})).await;
+    assert_eq!(bodies(&t).await, saved);
+    assert_eq!(count(&t, "site_composition").await, pieces);
+}
+
+#[tokio::test]
+async fn a_detached_use_is_not_moved() {
+    let t = setup().await;
+    let ty = "lib_adopt_detached";
+    let ids = three_pages(&t, ty).await;
+    let detach = json!({"page_id": ids[0], "version": 1,
+                        "ops": [{"op": "detach", "id": "pr1"}]});
+    t.run("page.change", detach).await;
+    let (_, uses) = t.get_auth(&format!("/v1/compositions/{ty}/uses")).await;
+    let uses: Value = serde_json::from_str(&uses).unwrap();
+    let pages: Vec<&str> = uses["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|u| u["page_id"].as_str().unwrap())
+        .collect();
+    assert_eq!(pages.len(), 2, "{uses}");
+    assert!(!pages.contains(&ids[0].as_str()), "{uses}");
+    let (_, cs) = adopt(&t, ty, 2).await;
+    let changed: Vec<&str> = cs["changes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|c| c["page_id"].as_str().unwrap())
+        .collect();
+    assert!(!changed.contains(&ids[0].as_str()), "{cs}");
+    assert_eq!(changed.len(), 2);
+}
+
+// --- page templates (part 5c-2, decision P16) --------------------------------
+
+/// A page template as the editor saves it: the page tree of `docToNode`.
+fn template(ty: &str, title: &str) -> Value {
+    json!({
+        "type": ty, "version": 1, "label": "الگو", "hint": "", "description": "",
+        "region": "page_template",
+        "schema": {"type": "object", "additionalProperties": false, "properties": {}},
+        "variants": [{"id": "default", "label": "الگو", "body": {
+            "id": "page", "type": "page", "props": {}, "children": [
+                {"id": "section-1", "type": "section", "props": {}, "style": {"surface": "muted"},
+                 "children": [{"id": "t1", "type": "text", "props": {"markdown": title}}]}
+            ]}}],
+        "slots": [],
+        "fixtures": [{}]
+    })
+}
+
+#[tokio::test]
+async fn a_page_from_a_template_is_a_copy() {
+    let t = setup().await;
+    let ty = "lib_tpl_copy";
+    t.save(template(ty, "متن الگو"), 0).await;
+    // The editor's «صفحهٔ تازه از الگو»: the body as a new page's doc (nodeToDoc).
+    let doc = json!({"sections": [{"id": "section-1", "band": "muted",
+        "blocks": [{"id": "t1", "type": "text", "props": {"markdown": "متن الگو"}}]}]});
+    t.page("from-template", doc).await;
+    let before = t.html("/from-template").await;
+    assert!(main_of(&before).contains("متن الگو"));
+    t.save(template(ty, "الگوی تازه"), 1).await;
+    assert_eq!(
+        t.html("/from-template").await,
+        before,
+        "a copy never follows"
+    );
+    // A template is never placed in a section.
+    let place = json!({"id": "x1", "type": ty, "version": 1, "props": {}});
+    let page =
+        json!({"slug": "nope", "title": "t", "published": true, "doc": section(vec![place])});
+    assert!(
+        t.try_run("page.create", json!({"data": page}))
+            .await
+            .is_err()
+    );
+}
+
+/// A piece as the editor's «ذخیره به‌عنوان قطعه» makes it (`widgets/pieces.ts`
+/// `toPiece`): the catalogue's own field schemas, bounded as `propSchema` does.
+#[tokio::test]
+async fn a_piece_saved_from_the_editor_is_accepted() {
+    let t = setup().await;
+    let field = |ty: &str, key: &str| {
+        let def = karb_core::site::blocks::block_def(ty).unwrap();
+        let mut s = def.schema["properties"][key].clone();
+        if key.ends_with("_src") {
+            s["pattern"] = json!("^(/|https://)");
+        } else if s["x-widget"] != "markdown" && s.get("enum").is_none() {
+            let max = s["maxLength"].as_u64().unwrap_or(2000).min(2000);
+            s["maxLength"] = json!(max);
+        }
+        s
+    };
+    let ty = "lib_editor_made";
+    let piece = json!({
+        "type": ty, "version": 1, "label": "کادر من", "hint": "", "description": "",
+        "region": "page",
+        "schema": {"type": "object", "additionalProperties": false,
+            "x-order": ["text", "image_src", "image_alt"],
+            "properties": {"text": field("heading", "text"), "image_src": field("image", "image_src"),
+                           "image_alt": field("image", "image_alt")}},
+        "variants": [{"id": "default", "label": "کادر من", "body":
+            {"id": "b1", "type": "box", "props": {}, "children": [
+                {"id": "h1", "type": "heading", "props": {"text": "{{props.text}}", "level": 2}},
+                {"id": "i1", "type": "image", "props": {"image_src": "{{props.image_src}}",
+                                                         "image_alt": "{{props.image_alt}}"}},
+                {"id": "x1", "type": "text", "props": {"markdown": "ثابت"}}]}}],
+        "slots": [],
+        "fixtures": [{"text": "تیتر", "image_src": "/static/samples/room.svg", "image_alt": "اتاق"}]
+    });
+    t.save(piece, 0).await;
+    let place = json!({"id": "pm1", "type": ty, "version": 1,
+        "props": {"text": "سلام", "image_src": "/static/samples/room.svg", "image_alt": "اتاق"}});
+    t.page("made", section(vec![place])).await;
+    in_order(
+        main_of(&t.html("/made").await),
+        &["سلام", "room.svg", "ثابت"],
+    );
+}

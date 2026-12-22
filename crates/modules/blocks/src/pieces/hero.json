@@ -1,0 +1,159 @@
+{
+  "type": "hero",
+  "version": 2,
+  "variants": [
+    {
+      "id": "centered",
+      "body": {
+        "id": "panel",
+        "type": "box",
+        "variant": "banner",
+        "props": {},
+        "style": {
+          "align": "center"
+        },
+        "children": [
+          {
+            "id": "title",
+            "type": "heading",
+            "props": {
+              "text": "{{props.title}}",
+              "level": 1
+            }
+          },
+          {
+            "id": "sub",
+            "type": "paragraph",
+            "variant": "lead",
+            "props": {
+              "text": "{{props.subtitle}}"
+            }
+          },
+          {
+            "id": "cta",
+            "type": "button",
+            "props": {
+              "label": "{{props.cta_label}}",
+              "href": "{{props.cta_href}}",
+              "kind": "primary"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "split",
+      "body": {
+        "id": "panel",
+        "type": "box",
+        "variant": "card",
+        "props": {},
+        "children": [
+          {
+            "id": "cols",
+            "type": "grid",
+            "props": {},
+            "style": {
+              "tracks": "start_wide",
+              "align": "center"
+            },
+            "children": [
+              {
+                "id": "words",
+                "type": "stack",
+                "props": {},
+                "children": [
+                  {
+                    "id": "title",
+                    "type": "heading",
+                    "props": {
+                      "text": "{{props.title}}",
+                      "level": 1
+                    }
+                  },
+                  {
+                    "id": "sub",
+                    "type": "paragraph",
+                    "variant": "lead",
+                    "props": {
+                      "text": "{{props.subtitle}}"
+                    }
+                  },
+                  {
+                    "id": "cta",
+                    "type": "button",
+                    "props": {
+                      "label": "{{props.cta_label}}",
+                      "href": "{{props.cta_href}}",
+                      "kind": "primary"
+                    }
+                  }
+                ],
+                "style": {
+                  "align": "start"
+                }
+              },
+              {
+                "id": "img",
+                "type": "image",
+                "props": {
+                  "image_src": "{{props.image_src}}",
+                  "image_alt": "{{props.image_alt}}"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "plain",
+      "body": {
+        "id": "words",
+        "type": "stack",
+        "props": {},
+        "children": [
+          {
+            "id": "title",
+            "type": "heading",
+            "props": {
+              "text": "{{props.title}}",
+              "level": 1
+            }
+          },
+          {
+            "id": "sub",
+            "type": "paragraph",
+            "variant": "lead",
+            "props": {
+              "text": "{{props.subtitle}}"
+            }
+          },
+          {
+            "id": "cta",
+            "type": "button",
+            "props": {
+              "label": "{{props.cta_label}}",
+              "href": "{{props.cta_href}}",
+              "kind": "primary"
+            }
+          }
+        ],
+        "style": {
+          "align": "start"
+        }
+      }
+    }
+  ],
+  "fixtures": [
+    {
+      "title": "کلینیک نمونه"
+    },
+    {
+      "title": "کلینیک نمونه",
+      "subtitle": "درمان در محیطی آرام",
+      "cta_label": "نوبت بگیرید",
+      "cta_href": "tel:02100000000"
+    }
+  ]
+}

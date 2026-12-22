@@ -405,7 +405,7 @@ pub fn check_limits(root: &Node) -> Vec<(String, String)> {
 /// `composition::check_instance`.
 pub fn check_nesting(root: &Node) -> Vec<(String, String)> {
     let mut out = vec![];
-    let own = |n: &Node| n.type_ == SLOT || composition::is_piece(&n.type_);
+    let own = |n: &Node| n.type_ == SLOT || composition::is_instance(&n.type_, n.version.is_some());
     for (path, n) in root.walk().filter(|(p, n)| p.len() >= 2 && !own(n)) {
         for (i, c) in n.children.iter().enumerate() {
             if !page_accepts(&n.type_, &c.type_) {

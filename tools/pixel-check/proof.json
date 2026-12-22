@@ -1,0 +1,19 @@
+{
+ "$comment": "The proof site (UI primitives stage 5e): today beside data. Ports are proof.sh's four local servers: 18501 the storefront package with the neutral overlay, 18502 the storefront proof pack with no theme package, 18503 houshkar.ir's pack version 1, 18504 its version 2. Read by pixel-check.ts (pages) and side-by-side.ts (notes).",
+ "live": "http://127.0.0.1:18501",
+ "local": "http://127.0.0.1:18502",
+ "pages": [
+  {"name": "storefront-home", "live": "/", "local": "/",
+   "notes": "No video and a flat scrim instead of the gradient (G2, G3); the hero is as wide as the page's measure (G1); the header does not float over it (G4); the chips are one line (G7); only names link (G8); no specs (G9)."},
+  {"name": "storefront-blog", "live": "/blog", "local": "/journal",
+   "notes": "At /journal, not /blog (E7, G10); the day is Jalali where the package writes the ISO day; at most 12 posts, no paging (G11)."},
+  {"name": "storefront-products", "live": "/products", "local": "/catalogue",
+   "notes": "At /catalogue (E7, G10); no breadcrumb and no current category mark (G11); the package's photos come from its site data map, the data side has none (a pack cannot seed a product photo); at most 24 (G11)."},
+  {"name": "houshkar-home", "live": "/", "local": "/", "live_base": "http://127.0.0.1:18503", "local_base": "http://127.0.0.1:18504",
+   "notes": "A redesign, not a fault: the same content in a new skeleton; the FAQ sits beside the form."},
+  {"name": "houshkar-about", "live": "/about", "local": "/about", "live_base": "http://127.0.0.1:18503", "local_base": "http://127.0.0.1:18504",
+   "notes": "The same text in a narrow muted card."},
+  {"name": "houshkar-contact", "live": "/contact", "local": "/contact", "live_base": "http://127.0.0.1:18503", "local_base": "http://127.0.0.1:18504",
+   "notes": "The text and the form side by side, the form in its panel."}
+ ]
+}

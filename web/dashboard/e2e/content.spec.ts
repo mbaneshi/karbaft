@@ -987,3 +987,151 @@ test('page editor: a turn about this page shows its proposal in the preview fram
 	await expect(page).toHaveScreenshot('page-editor-proposal-1280-light.png', { fullPage: true });
 	expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
 });
+
+// --- pieces (UI primitives stage 5c-2) ----------------------------------------
+
+/** A stored piece version as `GET /v1/entities/composition` lists it. */
+function pieceRow(version: number) {
+	return {
+		id: `piece-${version}`,
+		version: 1,
+		data: {
+			type: 'lib_price',
+			version,
+			label: 'ردیف قیمت',
+			hint: 'یک کادر با تیتر و تصویر',
+			description: '',
+			region: 'page',
+			schema: { type: 'object', properties: { title: { type: 'string', maxLength: 160, 'x-label': 'عنوان' } } },
+			variants: [{ id: 'card', label: 'کارت', body: { id: 'box', type: 'box', props: {} } }],
+			slots: [{ name: 'media', label: 'جای تصویر', accepts: ['image'], max: 1 }],
+			fixtures: [{ title: 'قیمت‌ها' }]
+		}
+	};
+}
+const notFound = { status: 404, json: { type: 'about:blank', title: 'not found', status: 404, code: 'settings.unknown_group' } };
+
+test('page editor: placing a piece sends one add with a version', async ({ page, external }) => {
+	void external;
+	await mock(page, {
+		'GET /v1/modules': withLayout(),
+		'GET /v1/settings/layout': { value: { enabled: true }, version: 1 },
+		'GET /v1/entities/composition': { items: [pieceRow(1)], next: null }
+	});
+	let body: Record<string, unknown> | null = null;
+	await page.route('**/v1/commands/page.change', (route) => {
+		body = route.request().postDataJSON();
+		return route.fulfill({ json: { id: 'about', version: 3 } });
+	});
+	await open(page, '/e/page/about', 'light');
+	await settle(page);
+	await page.getByRole('group', { name: 'شیوهٔ ویرایش' }).getByRole('button', { name: 'فرم' }).click();
+	await page.getByRole('button', { name: /افزودن بلوک در این بخش \(بخش ۱\)/ }).click();
+	const dialog = page.getByRole('dialog', { name: 'افزودن بلوک' });
+	await expect(dialog.getByRole('region', { name: 'قطعه‌های سایت' })).toBeVisible();
+	await dialog.getByRole('button', { name: /^ردیف قیمت/ }).click();
+	await expect(page.getByRole('group', { name: 'بخش ۱' }).getByRole('heading', { name: /ردیف قیمت · نسخهٔ ۱/ })).toBeVisible();
+	await page.getByRole('button', { name: 'ذخیره', exact: true }).click();
+	await expect.poll(() => body).not.toBeNull();
+	expect(body).toEqual({
+		page_id: 'about',
+		version: 2,
+		ops: [
+			{
+				op: 'add',
+				parent: 'section-1',
+				after: 'b-hero',
+				node: {
+					id: expect.any(String),
+					type: 'lib_price',
+					version: 1,
+					props: { title: 'قیمت‌ها' },
+					children: [{ id: expect.any(String), type: 'slot', props: { name: 'media' } }]
+				}
+			}
+		]
+	});
+});
+
+test('page editor: converting a hero sends one pin', async ({ page, external }) => {
+	void external;
+	await mock(page, {
+		'GET /v1/modules': withLayout(),
+		'GET /v1/settings/layout': { value: { enabled: true }, version: 1 },
+		'GET /v1/entities/composition': { items: [], next: null },
+		'GET /v1/compositions/shipped': [{ type: 'hero', version: 2, label: 'بنر بالای صفحه', variants: ['centered', 'split', 'plain'] }]
+	});
+	let body: Record<string, unknown> | null = null;
+	await page.route('**/v1/commands/page.change', (route) => {
+		body = route.request().postDataJSON();
+		return route.fulfill({ json: { id: 'about', version: 3 } });
+	});
+	await open(page, '/e/page/about', 'light');
+	await settle(page);
+	await page.getByRole('group', { name: 'شیوهٔ ویرایش' }).getByRole('button', { name: 'فرم' }).click();
+	await page.getByRole('button', { name: 'نسخهٔ چیدمانی' }).click();
+	await expect(page.getByRole('button', { name: 'بازگشت به قالب' })).toBeVisible();
+	await page.getByRole('button', { name: 'ذخیره', exact: true }).click();
+	await expect.poll(() => body).not.toBeNull();
+	expect(body).toEqual({ page_id: 'about', version: 2, ops: [{ op: 'pin', id: 'b-hero', version: 2 }] });
+});
+
+test('page editor: with the page builder off no piece is offered', async ({ page, external }) => {
+	void external;
+	let listed = false;
+	await mock(page, { 'GET /v1/modules': withLayout() });
+	await page.route('**/v1/settings/layout', (route) => route.fulfill(notFound));
+	await page.route('**/v1/entities/composition**', (route) => {
+		listed = true;
+		return route.fulfill({ json: { items: [pieceRow(1)], next: null } });
+	});
+	await open(page, '/e/page/about', 'light');
+	await settle(page);
+	await page.getByRole('group', { name: 'شیوهٔ ویرایش' }).getByRole('button', { name: 'فرم' }).click();
+	await page.getByRole('button', { name: /افزودن بلوک در این بخش \(بخش ۱\)/ }).click();
+	const dialog = page.getByRole('dialog', { name: 'افزودن بلوک' });
+	await expect(dialog.getByRole('button', { name: /^تیتر/ })).toBeVisible();
+	await expect(dialog.getByRole('region', { name: 'قطعه‌های سایت' })).toHaveCount(0);
+	await expect(page.getByRole('button', { name: 'ذخیره به‌عنوان قطعه' })).toHaveCount(0);
+	await expect(page.getByRole('button', { name: 'ذخیره به‌عنوان الگوی صفحه' })).toHaveCount(0);
+	expect(listed).toBe(false);
+});
+
+test('page editor: update available opens one changeset for every page', async ({ page, external }) => {
+	void external;
+	const about = structuredClone(ABOUT);
+	const instance = (version: number) => ({ id: 'pr1', type: 'lib_price', version, props: { title: 'قیمت‌ها' }, children: [{ id: 'pr1-media', type: 'slot', props: { name: 'media' }, children: [] }] });
+	about.doc.sections[1].blocks.push(instance(1) as never);
+	const after = structuredClone(about);
+	(after.doc.sections[1].blocks[1] as unknown as { version: number }).version = 2;
+	const changeset = {
+		id: 'cs-adopt',
+		status: 'proposed',
+		summary: 'به‌روزرسانی «ردیف قیمت» به نسخهٔ 2 در 3 صفحه',
+		ops: [{ command: 'page.change', input: { page_id: 'about', version: 2, ops: [{ op: 'pin', id: 'pr1', version: 2 }] } }],
+		changes: [{ page_id: 'about', slug: 'about', base_version: 2, before: about, after }],
+		stale: false
+	};
+	await mock(page, {
+		'GET /v1/modules': withLayout(),
+		'GET /v1/entities/page/about': { id: 'about', version: 2, data: about },
+		'GET /v1/settings/layout': { value: { enabled: true }, version: 1 },
+		'GET /v1/entities/composition': { items: [pieceRow(1), pieceRow(2)], next: null }
+	});
+	let adopt: Record<string, unknown> | null = null;
+	await page.route('**/v1/compositions/lib_price/adopt', (route) => {
+		adopt = route.request().postDataJSON();
+		return route.fulfill({ json: changeset });
+	});
+	await open(page, '/e/page/about', 'light');
+	await settle(page);
+	await page.getByRole('group', { name: 'شیوهٔ ویرایش' }).getByRole('button', { name: 'فرم' }).click();
+	const newer = page.getByRole('group', { name: 'نسخهٔ تازه‌تر هست' });
+	await expect(newer).toContainText('نسخهٔ ۲');
+	await newer.getByRole('button', { name: 'همهٔ صفحه‌ها' }).click();
+	await expect.poll(() => adopt).toEqual({ to: 2 });
+	const card = page.getByRole('article', { name: changeset.summary });
+	await expect(card).toBeVisible();
+	await expect(card.getByTestId('pin-pr1')).toContainText('نسخهٔ ۱ به ۲');
+	await expect(card.getByRole('link', { name: 'پیش‌نمایش' })).toHaveAttribute('href', '/v1/changesets/cs-adopt/preview/about');
+});

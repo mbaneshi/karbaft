@@ -22,6 +22,7 @@
 	import { changeset as getChangeset } from '$lib/api/agent';
 	import { Conversation } from '$lib/components/patterns';
 	import type { ChangesetView } from '$lib/types';
+	import { PIECE_ACTIONS, type PieceActions } from '$lib/widgets/outline';
 	import PagePreview from './PagePreview.svelte';
 	import ProposalPreview from './ProposalPreview.svelte';
 
@@ -164,6 +165,27 @@
 			failure = e instanceof Problem ? problemMessage(e) : NETWORK_ERROR;
 		}
 	}
+
+	/**
+	 * What a piece's card does at once (UI primitives stage 5c-2): detach
+	 * saves the page as it stands in the form with the detach last, since only
+	 * the server can expand a piece, then reloads; an approved update of every
+	 * page reloads too.
+	 */
+	setContext<PieceActions>(PIECE_ACTIONS, {
+		detach: async (blockId: string) => {
+			try {
+				const change = pageChange(saved, live ?? saved, journal.ops);
+				const ops = [...change.ops, { op: 'detach' as const, id: blockId }];
+				await runCommand('page.change', { page_id: id, version, ...change, ops });
+				toasts.show(ENTITIES.saved, 'success');
+				await reloadSaved();
+			} catch (e) {
+				toasts.show(e instanceof Problem ? problemMessage(e) : NETWORK_ERROR, 'danger');
+			}
+		},
+		reload: () => reloadSaved()
+	});
 
 	async function onproposal(changesetId: string) {
 		proposal = await getChangeset(changesetId);

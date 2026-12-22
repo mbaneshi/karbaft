@@ -1,4 +1,5 @@
-//! The props of the six layout primitives (UI primitives stage 5b, #670).
+//! The props of the layout primitives (UI primitives stage 5b, #670; the
+//! plain `paragraph` leaf since stage 5d).
 //! A container's look is its style (named steps of the site's scales), not
 //! its props: only a box has one prop, its decorative backdrop.
 
@@ -35,7 +36,7 @@ fn level_two() -> u8 {
 
 #[derive(Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
-#[schemars(extend("x-order" = ["text", "level"]))]
+#[schemars(extend("x-order" = ["text", "level", "href"]))]
 pub(crate) struct HeadingProps {
     #[schemars(
         length(min = 1, max = 160),
@@ -53,6 +54,27 @@ pub(crate) struct HeadingProps {
         )
     )]
     level: u8,
+    /// Optional: the heading's text links here.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(regex(pattern = HREF), extend("x-label" = "پیوند تیتر", "x-widget" = "link"))]
+    href: Option<String>,
+}
+
+// UI primitives stage 5d.
+/// Plain text, never read as Markdown: an owner's "1." or "#" stays as
+/// written. Its variant gives it a meaning.
+#[derive(Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+#[schemars(extend("x-order" = ["text", "href"]))]
+pub(crate) struct ParagraphProps {
+    #[schemars(
+        length(min = 1, max = 2000),
+        extend("x-translatable" = true, "x-label" = "متن", "x-widget" = "textarea")
+    )]
+    text: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(regex(pattern = HREF), extend("x-label" = "پیوند", "x-widget" = "link"))]
+    href: Option<String>,
 }
 
 /// How a button looks.

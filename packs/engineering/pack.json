@@ -1,6 +1,7 @@
 {
   "id": "engineering",
-  "version": 1,
+  "version": 2,
+  "layout": true,
   "modules": ["leads"],
   "theme": {
     "preset": "custom",
@@ -116,7 +117,8 @@
                   "cta_label": "درخواست بازدید",
                   "cta_href": "/contact"
                 },
-                "variant": "plain"
+                "variant": "plain",
+                "version": 2
               }
             ]
           },
@@ -142,7 +144,8 @@
                     }
                   ]
                 },
-                "variant": "strip"
+                "variant": "strip",
+                "version": 2
               }
             ]
           },
@@ -150,64 +153,84 @@
             "band": "muted",
             "blocks": [
               {
-                "id": "steps",
-                "type": "cards",
-                "props": {
-                  "title": "کار چطور پیش می‌رود",
-                  "items": [
-                    {
-                      "title": "۱. درخواست",
-                      "body": "فرم را پر کنید یا تماس بگیرید."
-                    },
-                    {
-                      "title": "۲. بازدید",
-                      "body": "مهندس ملک را می‌بیند و برآورد می‌دهد."
-                    },
-                    {
-                      "title": "۳. تحویل",
-                      "body": "نقشه یا گزارش را در زمان گفته‌شده می‌گیرید."
-                    }
-                  ]
+                "id": "steps-row",
+                "type": "grid",
+                "props": {},
+                "style": {
+                  "tracks": "end_wide",
+                  "gap": "l"
                 },
-                "variant": "list"
-              }
-            ]
-          },
-          {
-            "blocks": [
-              {
-                "id": "faq",
-                "type": "faq",
-                "props": {
-                  "title": "پرسش‌های متداول",
-                  "items": [
-                    {
-                      "question": "نقشهٔ UTM برای چه لازم است؟",
-                      "answer": "برای گرفتن سند تک‌برگ، تفکیک و بیشتر کارهای ثبتی، ادارهٔ ثبت نقشهٔ UTM ملک را می‌خواهد."
+                "children": [
+                  {
+                    "id": "steps",
+                    "type": "cards",
+                    "props": {
+                      "title": "کار چطور پیش می‌رود",
+                      "items": [
+                        {
+                          "title": "۱. درخواست",
+                          "body": "فرم را پر کنید یا تماس بگیرید."
+                        },
+                        {
+                          "title": "۲. بازدید",
+                          "body": "مهندس ملک را می‌بیند و برآورد می‌دهد."
+                        },
+                        {
+                          "title": "۳. تحویل",
+                          "body": "نقشه یا گزارش را در زمان گفته‌شده می‌گیرید."
+                        }
+                      ]
                     },
-                    {
-                      "question": "بازدید هزینه دارد؟",
-                      "answer": "هزینهٔ بازدید در برآورد نهایی حساب می‌شود."
-                    },
-                    {
-                      "question": "چقدر طول می‌کشد؟",
-                      "answer": "بیشتر نقشه‌های UTM در یک هفته آماده می‌شوند؛ زمان دقیق را پس از بازدید می‌گوییم."
+                    "variant": "list",
+                    "version": 2
+                  },
+                  {
+                    "id": "faq",
+                    "type": "faq",
+                    "props": {
+                      "title": "پرسش‌های متداول",
+                      "items": [
+                        {
+                          "question": "نقشهٔ UTM برای چه لازم است؟",
+                          "answer": "برای گرفتن سند تک‌برگ، تفکیک و بیشتر کارهای ثبتی، ادارهٔ ثبت نقشهٔ UTM ملک را می‌خواهد."
+                        },
+                        {
+                          "question": "بازدید هزینه دارد؟",
+                          "answer": "هزینهٔ بازدید در برآورد نهایی حساب می‌شود."
+                        },
+                        {
+                          "question": "چقدر طول می‌کشد؟",
+                          "answer": "بیشتر نقشه‌های UTM در یک هفته آماده می‌شوند؛ زمان دقیق را پس از بازدید می‌گوییم."
+                        }
+                      ]
                     }
-                  ]
-                }
+                  }
+                ]
               }
             ]
           },
           {
             "blocks": [
               {
-                "id": "contact",
-                "type": "form",
-                "props": {
-                  "title": "درخواست بازدید یا برآورد",
-                  "target": "lead",
-                  "submit_label": "ارسال درخواست"
-                }
+                "id": "contact-box",
+                "type": "box",
+                "props": {},
+                "style": {
+                  "surface": "muted",
+                  "pad": "l",
+                  "radius": "control"
+                },
+                "children": [
+                  {
+                    "id": "contact",
+                    "type": "form",
+                    "props": {
+                      "title": "درخواست بازدید یا برآورد",
+                      "target": "lead",
+                      "submit_label": "ارسال درخواست"
+                    }
+                  }
+                ]
               }
             ]
           }
@@ -255,7 +278,8 @@
                       "price": "از ۲ میلیون تومان"
                     }
                   ]
-                }
+                },
+                "version": 2
               }
             ]
           }
@@ -304,7 +328,8 @@
                       "body": "نظارت از پی تا پایان کار، ۱۴ ماه."
                     }
                   ]
-                }
+                },
+                "version": 2
               }
             ]
           }
@@ -340,24 +365,32 @@
           {
             "blocks": [
               {
-                "id": "intro",
-                "type": "text",
-                "props": {
-                  "markdown": "**ساعت کار:** شنبه تا پنجشنبه ۸ تا ۱۶\n\nنشانی ملک و کاری را که می‌خواهید بنویسید تا برای بازدید با شما تماس بگیریم."
-                }
-              }
-            ]
-          },
-          {
-            "blocks": [
-              {
-                "id": "form",
-                "type": "form",
-                "props": {
-                  "title": "درخواست بازدید یا برآورد",
-                  "target": "lead",
-                  "submit_label": "ارسال درخواست"
-                }
+                "id": "contact-box",
+                "type": "box",
+                "props": {},
+                "style": {
+                  "surface": "muted",
+                  "pad": "l",
+                  "radius": "card"
+                },
+                "children": [
+                  {
+                    "id": "intro",
+                    "type": "text",
+                    "props": {
+                      "markdown": "**ساعت کار:** شنبه تا پنجشنبه ۸ تا ۱۶\n\nنشانی ملک و کاری را که می‌خواهید بنویسید تا برای بازدید با شما تماس بگیریم."
+                    }
+                  },
+                  {
+                    "id": "form",
+                    "type": "form",
+                    "props": {
+                      "title": "درخواست بازدید یا برآورد",
+                      "target": "lead",
+                      "submit_label": "ارسال درخواست"
+                    }
+                  }
+                ]
               }
             ]
           }

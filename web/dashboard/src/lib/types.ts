@@ -71,6 +71,21 @@ export interface BlockDef {
 	accepts?: 'page';
 	/** A container's own style keys, after the block's. */
 	style?: string[];
+	/** A site's piece (UI primitives stage 5c): the version placed, its slots and its region. */
+	version?: number;
+	slots?: SlotDecl[];
+	region?: 'page' | 'page_template';
+	/** A piece's first fixture: the props a new instance starts with. */
+	fixtures?: Record<string, unknown>[];
+}
+
+/** A named place in a piece where each use puts its own blocks. */
+export interface SlotDecl {
+	name: string;
+	label: string;
+	/** Block types a fill may hold; `['page']` means any page block. */
+	accepts: string[];
+	max: number;
 }
 
 /** An intake command a form may run, with its record's label. */
@@ -210,6 +225,8 @@ export interface ChangesetView {
 	decided_by?: string | null;
 	result?: unknown;
 	changes: ChangesetChange[];
+	/** Pieces it would save (UI primitives stage 5c-2), with their versions. */
+	pieces?: { type: string; version: number; label: string }[];
 	stale: boolean;
 }
 

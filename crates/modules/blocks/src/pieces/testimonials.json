@@ -1,0 +1,140 @@
+{
+  "type": "testimonials",
+  "version": 2,
+  "variants": [
+    {
+      "id": "cards",
+      "body": {
+        "id": "quotes",
+        "type": "stack",
+        "props": {},
+        "children": [
+          {
+            "id": "title",
+            "type": "heading",
+            "props": {
+              "text": "{{props.title}}",
+              "level": 2
+            }
+          },
+          {
+            "id": "list",
+            "type": "grid",
+            "props": {},
+            "style": {
+              "columns": {
+                "base": "1",
+                "tablet": "2"
+              }
+            },
+            "bind": {
+              "each": "{{props.items}}"
+            },
+            "children": [
+              {
+                "id": "card",
+                "type": "box",
+                "variant": "card",
+                "props": {},
+                "children": [
+                  {
+                    "id": "quote",
+                    "type": "paragraph",
+                    "props": {
+                      "text": "{{item.quote}}"
+                    }
+                  },
+                  {
+                    "id": "name",
+                    "type": "paragraph",
+                    "variant": "strong",
+                    "props": {
+                      "text": "{{item.name}}"
+                    }
+                  },
+                  {
+                    "id": "detail",
+                    "type": "paragraph",
+                    "variant": "muted",
+                    "props": {
+                      "text": "{{item.detail}}"
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "quote",
+      "body": {
+        "id": "quotes",
+        "type": "stack",
+        "props": {},
+        "children": [
+          {
+            "id": "title",
+            "type": "heading",
+            "props": {
+              "text": "{{props.title}}",
+              "level": 2
+            }
+          },
+          {
+            "id": "list",
+            "type": "stack",
+            "props": {},
+            "bind": {
+              "each": "{{props.items}}"
+            },
+            "children": [
+              {
+                "id": "one",
+                "type": "stack",
+                "props": {},
+                "children": [
+                  {
+                    "id": "quote",
+                    "type": "paragraph",
+                    "variant": "lead",
+                    "props": {
+                      "text": "{{item.quote}}"
+                    }
+                  },
+                  {
+                    "id": "name",
+                    "type": "paragraph",
+                    "variant": "strong",
+                    "props": {
+                      "text": "{{item.name}}"
+                    }
+                  },
+                  {
+                    "id": "detail",
+                    "type": "paragraph",
+                    "variant": "muted",
+                    "props": {
+                      "text": "{{item.detail}}"
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ],
+  "fixtures": [
+    {
+      "items": [
+        {
+          "quote": "خوب بود.",
+          "name": "مریم"
+        }
+      ]
+    }
+  ]
+}

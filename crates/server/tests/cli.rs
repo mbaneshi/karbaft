@@ -32,6 +32,7 @@ fn karb() -> Command {
 
 #[tokio::test]
 async fn migrate_then_user_add_then_login() {
+    let _one = ONE.lock().await;
     let dir = tempfile::tempdir().unwrap();
     let cfg = write_config(dir.path());
 
@@ -172,6 +173,7 @@ fn probe_addr_maps_unspecified_bind_to_loopback() {
 
 #[tokio::test]
 async fn health_reports_ok_for_a_running_server_and_fails_without_one() {
+    let _one = ONE.lock().await;
     let dir = tempfile::tempdir().unwrap();
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let port = listener.local_addr().unwrap().port();
@@ -318,6 +320,7 @@ fn pack_with_lead_forms_is_refused_without_the_leads_module() {
 /// serves the same pages and leads, and the audit chain verifies.
 #[tokio::test]
 async fn backup_restores_into_a_fresh_directory() {
+    let _one = ONE.lock().await;
     let dir = tempfile::tempdir().unwrap();
     let cfg = write_config(dir.path());
     {
@@ -585,6 +588,7 @@ fn data_import(cfg: &Path, command: &str, file: &Path) -> assert_cmd::assert::As
 #[cfg(feature = "licenses")]
 #[tokio::test]
 async fn data_import_runs_each_line() {
+    let _one = ONE.lock().await;
     let dir = tempfile::tempdir().unwrap();
     let cfg = write_config(dir.path());
     karb()
@@ -611,6 +615,7 @@ async fn data_import_runs_each_line() {
 #[cfg(feature = "licenses")]
 #[tokio::test]
 async fn data_import_refuses_other_commands() {
+    let _one = ONE.lock().await;
     let dir = tempfile::tempdir().unwrap();
     let cfg = write_config(dir.path());
     karb()
@@ -627,6 +632,7 @@ async fn data_import_refuses_other_commands() {
 #[cfg(feature = "licenses")]
 #[tokio::test]
 async fn data_import_stops_at_a_bad_line() {
+    let _one = ONE.lock().await;
     let dir = tempfile::tempdir().unwrap();
     let cfg = write_config(dir.path());
     karb()
@@ -813,9 +819,66 @@ async fn pack_dry_run_lists_new_pieces() {
     assert_eq!(n, 0);
 }
 
+/// Version 2 of a pack on a site that applied version 1 (UI primitives
+/// stage 5d-2): the dry run lists the page builder switch as the only
+/// addition, no page and no piece, and writes nothing. The dental pack needs
+/// the appointments and leads modules, so the test exists only in a build
+/// that has both.
+#[cfg(all(feature = "leads", feature = "appointments"))]
+#[tokio::test]
+async fn pack_v2_dry_run_on_a_v1_site_lists_only_the_switch() {
+    let dir = tempfile::tempdir().unwrap();
+    let cfg = write_config(dir.path());
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let v1 = root.join("tests/fixtures/packs-before-stage5/dental");
+    let v2 = root.join("../../packs/dental");
+    let apply = |pack: &Path, dry: bool| {
+        let mut cmd = karb();
+        cmd.args(["pack", "apply", "--config"])
+            .arg(&cfg)
+            .arg("--pack")
+            .arg(pack);
+        if dry {
+            cmd.arg("--dry-run");
+        }
+        let out = cmd.assert().success().get_output().clone();
+        String::from_utf8(out.stdout).unwrap()
+    };
+    apply(&v1, false);
+    let config = Config::load(&cfg).unwrap();
+    let pool = db::open(&config.data_dir).await.unwrap();
+    let rows = || async {
+        let pages: Vec<(String, i64, String)> =
+            sqlx::query_as("SELECT id, version, data FROM site_page ORDER BY id")
+                .fetch_all(&pool)
+                .await
+                .unwrap();
+        let settings: i64 = sqlx::query_scalar("SELECT count(*) FROM settings")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+        (pages, settings)
+    };
+    let before = rows().await;
+    let out = apply(&v2, true);
+    let added: Vec<&str> = out.lines().filter(|l| l.starts_with("+ ")).collect();
+    assert_eq!(added, ["+ layout layout"], "{out}");
+    assert!(out.contains("= page home"), "{out}");
+    assert!(!out.contains("+ page") && !out.contains("+ piece"), "{out}");
+    assert_eq!(rows().await, before, "the dry run wrote nothing");
+}
+
 /// A site with the page builder on, pieces `lib_row` (price_row) and
 /// `lib_outer` (a stack placing lib_row v1), and page `a` holding an
 /// instance of each; page `b` holds none. The state is closed.
+/// The tests that boot a site holding pieces: each boot loads the
+/// process-wide piece library from its own database, so they run one at a
+/// time (as compositions.rs does). Every test in this file that boots a
+/// site in this process takes the lock, also those without pieces: their
+/// boot loads an empty library, which would take the pieces away from a
+/// test that is using them.
+static ONE: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
 async fn seed_pieces(dir: &Path) -> PathBuf {
     use serde_json::json;
     let cfg = write_config(dir);
@@ -909,6 +972,7 @@ async fn main_without_ids(cfg: &Path, slug: &str) -> String {
 
 #[tokio::test]
 async fn detach_all_leaves_plain_nodes_that_render_the_same() {
+    let _one = ONE.lock().await;
     let dir = tempfile::tempdir().unwrap();
     let cfg = seed_pieces(dir.path()).await;
     let before = main_without_ids(&cfg, "a").await;
@@ -929,6 +993,7 @@ async fn detach_all_leaves_plain_nodes_that_render_the_same() {
 
 #[tokio::test]
 async fn detach_all_dry_run_writes_nothing() {
+    let _one = ONE.lock().await;
     let dir = tempfile::tempdir().unwrap();
     let cfg = seed_pieces(dir.path()).await;
     let before = pages(&cfg).await;
@@ -943,6 +1008,156 @@ async fn detach_all_dry_run_writes_nothing() {
         String::from_utf8_lossy(&out.stderr)
     );
     assert_eq!(String::from_utf8_lossy(&out.stdout), "page a: detached 3\n");
+    let err = String::from_utf8_lossy(&out.stderr);
+    assert!(err.contains("dry run: nothing written"), "{err}");
+    assert_eq!(pages(&cfg).await, before);
+}
+
+/// Stage 5d: a template block (a hero with no version, whose type has a
+/// twin from the blocks crate) is not an instance: detach-all leaves it.
+#[tokio::test]
+async fn detach_all_leaves_template_blocks_alone() {
+    let _one = ONE.lock().await;
+    use serde_json::json;
+    let dir = tempfile::tempdir().unwrap();
+    let cfg = seed_pieces(dir.path()).await;
+    {
+        let (_app, state) = build_app(Config::load(&cfg).unwrap()).await.unwrap();
+        let mut actor = Actor::system();
+        actor.perms = vec!["page:write".into()];
+        let ctx = Ctx {
+            lang: None,
+            actor,
+            clock: Arc::new(SystemClock),
+            ids: Arc::new(UuidV7),
+            cause: None,
+        };
+        let doc = json!({"sections": [{"blocks": [
+            {"id": "h1", "type": "hero", "props": {"title": "سلام"}},
+            {"id": "o2", "type": "lib_outer", "version": 1, "props": {"title": "سه"}}
+        ]}]});
+        let page = json!({"slug": "c", "title": "c", "published": true, "doc": doc});
+        state
+            .commands
+            .run(&ctx, "page.create", json!({"data": page}))
+            .await
+            .unwrap();
+        state.pool.close().await;
+    }
+    let before = pages(&cfg).await;
+    karb()
+        .args(["pages", "detach-all", "--config"])
+        .arg(&cfg)
+        .assert()
+        .success()
+        .stdout("page a: detached 3\npage c: detached 2\n");
+    let after = pages(&cfg).await;
+    let c: serde_json::Value = serde_json::from_str(&after[2].1).unwrap();
+    let c0: serde_json::Value = serde_json::from_str(&before[2].1).unwrap();
+    assert_eq!(
+        c["doc"]["sections"][0]["blocks"][0],
+        c0["doc"]["sections"][0]["blocks"][0]
+    );
+    assert!(!after[2].1.contains("\"version\""), "{}", after[2].1);
+}
+
+/// A page with two hero twins, one inside a stack, and a template text
+/// (UI primitives stage 5d).
+async fn seed_twins(dir: &Path) -> PathBuf {
+    use serde_json::json;
+    let cfg = write_config(dir);
+    let (_app, state) = build_app(Config::load(&cfg).unwrap()).await.unwrap();
+    let mut actor = Actor::system();
+    actor.perms = vec!["page:write".into(), "settings:write".into()];
+    let ctx = Ctx {
+        lang: None,
+        actor,
+        clock: Arc::new(SystemClock),
+        ids: Arc::new(UuidV7),
+        cause: None,
+    };
+    let run = |name: &'static str, input: serde_json::Value| {
+        let (state, ctx) = (state.clone(), ctx.clone());
+        async move { state.commands.run(&ctx, name, input).await.unwrap() }
+    };
+    run(
+        "settings.update",
+        json!({"group": "layout", "value": {"enabled": true}, "version": 0}),
+    )
+    .await;
+    let hero =
+        |id: &str| json!({"id": id, "type": "hero", "props": {"title": format!("سلام {id}")}});
+    let plain = json!({"sections": [{"blocks": [
+        {"id": "t1", "type": "text", "props": {"markdown": "یک"}},
+        hero("h1"),
+        {"id": "s1", "type": "stack", "props": {}, "children": [hero("h2")]}
+    ]}]});
+    let mut twinned = plain.clone();
+    twinned["sections"][0]["blocks"][1]["version"] = json!(2);
+    twinned["sections"][0]["blocks"][2]["children"][0]["version"] = json!(2);
+    for (slug, doc) in [("a", twinned), ("b", plain)] {
+        let page = json!({"slug": slug, "title": "t", "published": true, "doc": doc});
+        run("page.create", json!({"data": page})).await;
+    }
+    state.pool.close().await;
+    cfg
+}
+
+#[tokio::test]
+async fn untwin_puts_every_twin_back_to_its_template() {
+    let _one = ONE.lock().await;
+    let dir = tempfile::tempdir().unwrap();
+    let cfg = seed_twins(dir.path()).await;
+    let before = main_without_ids(&cfg, "a").await;
+    assert!(
+        before.contains("l-paragraph") || before.contains("l-box"),
+        "{before}"
+    );
+    karb()
+        .args(["pages", "untwin", "--config"])
+        .arg(&cfg)
+        .assert()
+        .success()
+        .stdout("page a: untwinned 2\n");
+    let rows = pages(&cfg).await;
+    let (_, a, va) = &rows[0];
+    let (_, b, vb) = &rows[1];
+    assert_eq!((*va, *vb), (2, 1), "one new version for a, none for b");
+    assert!(!a.contains("\"version\""), "{a}");
+    let (a, b): (serde_json::Value, serde_json::Value) = (
+        serde_json::from_str(a).unwrap(),
+        serde_json::from_str(b).unwrap(),
+    );
+    assert_eq!(
+        a["doc"], b["doc"],
+        "a is stored as a page that never had twins"
+    );
+    assert_eq!(
+        main_without_ids(&cfg, "a").await,
+        main_without_ids(&cfg, "b").await
+    );
+}
+
+#[tokio::test]
+async fn untwin_dry_run_writes_nothing() {
+    let _one = ONE.lock().await;
+    let dir = tempfile::tempdir().unwrap();
+    let cfg = seed_twins(dir.path()).await;
+    let before = pages(&cfg).await;
+    let out = karb()
+        .args(["pages", "untwin", "--dry-run", "--config"])
+        .arg(&cfg)
+        .output()
+        .unwrap();
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert_eq!(
+        String::from_utf8_lossy(&out.stdout),
+        "page a: untwinned 2\n"
+    );
     let err = String::from_utf8_lossy(&out.stderr);
     assert!(err.contains("dry run: nothing written"), "{err}");
     assert_eq!(pages(&cfg).await, before);

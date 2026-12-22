@@ -311,7 +311,7 @@ pub fn repeat_errors(block: &Node, in_body: bool) -> Vec<(String, String)> {
         let inside = n.type_ == "booking"
             || super::blocks::acts_of(&n.type_).is_some()
             || reads_of(&n.type_).is_some()
-            || super::composition::is_piece(&n.type_);
+            || super::composition::is_instance(&n.type_, n.version.is_some());
         if n.bind.is_some() && !inside {
             out.push((format!("{at}/bind"), "repeat.nested".to_owned()));
         } else if inside {
