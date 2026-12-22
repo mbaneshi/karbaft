@@ -174,6 +174,16 @@ async fn site_with(caps: Capabilities) -> Site {
     let (app, state) = build_app_with(Config::minimal(dir.path()), modules, caps)
         .await
         .unwrap();
+    // `assistant_parity` runs this file again with the site's switch on.
+    if module_path!().starts_with("assistant_parity") {
+        sqlx::query(
+            "INSERT INTO engine_control (key, value, set_by, set_at)
+             VALUES ('assistant', 1, 'test', '2026-12-22T00:00:00.000Z')",
+        )
+        .execute(&state.pool)
+        .await
+        .unwrap();
+    }
     let owner = Ctx::system(
         create_user(&state.pool, "admin", &password(), "admin")
             .await

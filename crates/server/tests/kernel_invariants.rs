@@ -1494,7 +1494,9 @@ async fn prepare(w: &World, name: &str) -> Value {
         // A read that logs only that it listed.
         "engine.approval.list" => json!({}),
         "engine.pause_role" => json!({"role": "writer", "on": true}),
-        "engine.pause_agents" | "engine.hold_outbox" => json!({"on": true}),
+        "engine.pause_agents" | "engine.hold_outbox" | "engine.assistant.set" => {
+            json!({"on": true})
+        }
         "engine.budget.raise_today" => json!({"scope_key": "global", "usd": 1.0}),
         // The workflow the world's engine folder holds (`engine_folder`).
         "engine.workflow.set" => json!({"name": "k1", "on": true}),

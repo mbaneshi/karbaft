@@ -73,6 +73,9 @@ pub struct AppState {
     pub inbox: Arc<karb_core::inbox::Inbox>,
     /// The chat agent's dependencies (its ai sender may have no provider).
     pub agent: AgentDeps,
+    /// The same chat as runs of the engine, used while the site's switch is
+    /// on (issue #834).
+    pub assistant: karb_engine::Assistant,
     /// Per-IP limit for public form submissions.
     pub intake_limiter: Arc<RateLimiter>,
     /// Per-IP limit for booking holds and code confirms (separate budget).
@@ -797,6 +800,7 @@ async fn build_parts(
     .with_record_proposals(proposals.clone(), modules.agent_proposed());
     // At most this many of the assistant's proposals wait at once.
     proposals.limit(karb_core::agent::ASSISTANT_ORIGIN, 20);
+    let assistant = crate::engine::assistant(&engine, &pool, &clock, &ids, &agent).await?;
     let files = Arc::new(crate::storage::build(&config, pool.clone())?);
     let phone_codes = Arc::new(crate::phone_codes::PhoneCodes::new(
         caps.sms(),
@@ -854,6 +858,7 @@ async fn build_parts(
         proposals,
         inbox,
         agent,
+        assistant,
         intake_limiter: Arc::new(RateLimiter::intake()),
         booking_limiter: Arc::new(RateLimiter::booking()),
         booking_limits,
