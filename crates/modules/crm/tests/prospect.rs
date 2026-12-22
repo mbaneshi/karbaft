@@ -119,7 +119,8 @@ async fn the_score_follows_the_audit() {
         &s,
         prospect(
             found(4),
-            json!({"status": "error", "checked_at": "2026-12-21T00:00:00.000Z"}),
+            json!({"status": "error", "https": false, "mobile": false, "booking": false,
+                   "contact": false, "checked_at": "2026-12-21T00:00:00.000Z"}),
         ),
     )
     .await;
@@ -643,4 +644,41 @@ async fn two_pages_on_a_shared_host_are_two_businesses_and_neither_is_looked_at(
         assert_eq!(out["outcome"], "filed");
         assert_eq!(out["draft"]["skipped"], "not_audited");
     }
+}
+
+#[tokio::test]
+async fn not_checked_means_no_score_and_no_message() {
+    let s = site().await;
+    let weak = || audit(false, false, false, false);
+    let mut below = found(1);
+    below["website"] = json!("https://clinic1.example.ir/fa/about");
+    let mut query = found(2);
+    query["website"] = json!("https://clinic2.example.ir/?page=1");
+    let mut no_site = audit(false, false, false, false);
+    no_site["status"] = json!("no_site");
+    for (business, look) in [(below, weak()), (query, weak()), (found(3), no_site)] {
+        let out = file(&s, prospect(business, look)).await;
+        assert_eq!(out["score"], Value::Null);
+        assert_eq!(out["draft"]["skipped"], "not_audited");
+    }
+    assert!(drafts(&s).await.is_empty());
+}
+
+#[tokio::test]
+async fn an_audit_with_a_missing_or_unknown_field_files_nothing() {
+    let s = site().await;
+    let mut missing = audit(true, true, true, true);
+    missing.as_object_mut().unwrap().remove("mobile");
+    let mut misspelt = audit(true, true, true, true);
+    misspelt["moblie"] = json!(true);
+    let out = s
+        .run(
+            "crm.import",
+            json!({"prospects": [prospect(found(1), missing), prospect(found(2), misspelt)]}),
+        )
+        .await
+        .unwrap();
+    assert_eq!(out["filed"], 0);
+    assert_eq!(out["failed"].as_array().unwrap().len(), 2);
+    assert_eq!(count(&s, "crm_crm_business").await, 0);
 }

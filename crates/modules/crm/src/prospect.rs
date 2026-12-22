@@ -194,18 +194,15 @@ impl PlanInput {
     }
 }
 
-/// What the look at the site showed.
+/// What the look at the site showed. Every field is required and no other is
+/// taken: a missing or misspelt one must never read as a fault of the business.
 #[derive(Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct AuditInput {
-    #[serde(default)]
     pub status: AuditStatus,
-    #[serde(default)]
     pub https: bool,
-    #[serde(default)]
     pub mobile: bool,
-    #[serde(default)]
     pub booking: bool,
-    #[serde(default)]
     pub contact: bool,
     pub checked_at: String,
 }
@@ -250,11 +247,16 @@ fn read(website: &str, audit: Option<&AuditInput>) -> Reading {
     if website.trim().is_empty() {
         return fixed(AuditStatus::NoSite, Some(100), "no_site");
     }
+    // The look is at a host's first page: an address below it was not looked at.
+    if !is_front_page(website) {
+        return fixed(AuditStatus::Ok, None, "not_checked");
+    }
     let Some(a) = audit else {
         return fixed(AuditStatus::Ok, None, "not_checked");
     };
     match a.status {
-        AuditStatus::NoSite => fixed(AuditStatus::NoSite, Some(100), "no_site"),
+        // "No site" about an address we hold: nothing was looked at.
+        AuditStatus::NoSite => fixed(AuditStatus::Ok, None, "not_checked"),
         // A look that failed (a block, our own network), a site that asked
         // not to be read, or no page at all: nothing is known about the site.
         AuditStatus::Error | AuditStatus::RobotsDisallowed | AuditStatus::NotHtml => {
@@ -284,10 +286,10 @@ fn read(website: &str, audit: Option<&AuditInput>) -> Reading {
 fn sentence(code: &str) -> Option<&'static str> {
     Some(match code {
         "no_site" => "نشانی سایتی از شما پیدا نکردیم",
-        "no_mobile" => "سایت شما برای نمایش روی گوشی تنظیم نشده است",
-        "no_booking" => "در سایت شما راهی برای گرفتن نوبت آنلاین ندیدیم",
-        "no_https" => "سایت شما اتصال امن (قفل مرورگر) ندارد",
-        "no_contact" => "در سایت شما راه روشنی برای تماس یا پرسش ندیدیم",
+        "no_mobile" => "صفحهٔ اول سایت شما برای نمایش روی گوشی تنظیم نشده است",
+        "no_booking" => "در صفحهٔ اول سایت شما راهی برای گرفتن نوبت آنلاین ندیدیم",
+        "no_https" => "صفحهٔ اول سایت شما اتصال امن (قفل مرورگر) ندارد",
+        "no_contact" => "در صفحهٔ اول سایت شما راه روشنی برای تماس یا پرسش ندیدیم",
         _ => return None,
     })
 }
@@ -329,6 +331,14 @@ fn phone_key(s: &str) -> String {
 /// What the command last wrote, to tell its own score from a person's.
 fn scored_as(score: &Value, reason: &Value) -> String {
     format!("{score}|{}", reason.as_str().unwrap_or(""))
+}
+
+/// Whether `url` names a host's first page: no path and no query.
+fn is_front_page(url: &str) -> bool {
+    let rest = url.trim();
+    let rest = rest.split_once("://").map_or(rest, |(_, r)| r);
+    let rest = rest.split('#').next().unwrap_or("");
+    !rest.contains('?') && rest.split_once('/').is_none_or(|(_, path)| path.is_empty())
 }
 
 fn host_of(url: &str) -> String {

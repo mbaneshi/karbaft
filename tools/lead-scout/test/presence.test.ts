@@ -38,6 +38,9 @@ describe("analyseHtml", () => {
   });
 });
 
+/** Enough visible text for a page to count as a page. */
+const WORDS = `<p>${"متن صفحهٔ نمونه برای آزمون. ".repeat(12)}</p>`;
+
 describe("checkPresence", () => {
   const now = () => "2026-12-10T00:00:00.000Z";
   const lookup = async () => ["93.184.216.34"];
@@ -56,9 +59,9 @@ describe("checkPresence", () => {
     const fake = (async (url: string | URL | Request, init?: RequestInit) => {
       calls.push({ url: String(url), ua: new Headers(init?.headers).get("user-agent") });
       if (String(url).endsWith("/robots.txt")) return new Response("", { status: 404 });
-      return new Response('<meta name="viewport" content="x">', { status: 200, headers: { "content-type": "text/html" } });
+      return new Response(`<meta name="viewport" content="x">${WORDS}`, { status: 200, headers: { "content-type": "text/html" } });
     }) as typeof fetch;
-    const p = await checkPresence("osm:node/1", "https://a.test/deep/page", { fetchImpl: fake, now, lookup });
+    const p = await checkPresence("osm:node/1", "https://a.test/", { fetchImpl: fake, now, lookup });
     expect(calls.map((c) => c.url)).toEqual(["https://a.test/robots.txt", "https://a.test/"]);
     expect(calls[0]!.ua).toStartWith("lead-scout/");
     expect(p.status).toBe("ok");
@@ -67,7 +70,7 @@ describe("checkPresence", () => {
   test("a site listed as http is judged over https when it opens there", async () => {
     const fake = (async (url: string | URL | Request) => {
       if (String(url).endsWith("/robots.txt")) return new Response("", { status: 404 });
-      return new Response("<p>x</p>", { status: 200, headers: { "content-type": "text/html" } });
+      return new Response(WORDS, { status: 200, headers: { "content-type": "text/html" } });
     }) as typeof fetch;
     const p = await checkPresence("osm:node/1", "http://a.test/", { fetchImpl: fake, now, lookup });
     expect([p.status, p.https]).toEqual(["ok", true]);
@@ -76,7 +79,7 @@ describe("checkPresence", () => {
     const fake = (async (url: string | URL | Request) => {
       if (String(url).startsWith("https:")) throw new TypeError("connection refused");
       if (String(url).endsWith("/robots.txt")) return new Response("", { status: 404 });
-      return new Response("<p>x</p>", { status: 200, headers: { "content-type": "text/html" } });
+      return new Response(WORDS, { status: 200, headers: { "content-type": "text/html" } });
     }) as typeof fetch;
     const p = await checkPresence("osm:node/1", "https://a.test/", { fetchImpl: fake, now, lookup });
     expect([p.status, p.https, p.error]).toEqual(["ok", false, null]);
@@ -144,16 +147,53 @@ describe("only public sites are read", () => {
     expect(p.status).toBe("error");
     expect(calls).toEqual(["https://a.test/robots.txt", "https://a.test/"]);
   });
-  test("a redirect to another public page is followed and judged at its final address", async () => {
+  test("a redirect to a page on the same host is followed and judged at its final address", async () => {
     const fake = (async (url: string | URL | Request) => {
       const u = String(url);
-      if (u.endsWith("/robots.txt")) return new Response("", { status: 404 });
-      if (u === "http://a.test/") return new Response("", { status: 301, headers: { location: "https://www.a.test/" } });
-      return new Response('<a href="tel:0">x</a>', { status: 200, headers: { "content-type": "text/html" } });
+      if (u.endsWith("/robots.txt")) return new Response(`${WORDS}`, { status: 404 });
+      if (u === "http://a.test/") return new Response(`${WORDS}`, { status: 301, headers: { location: "https://www.a.test/" } });
+      return new Response(`<a href="tel:0">x</a>${WORDS}`, { status: 200, headers: { "content-type": "text/html" } });
     }) as typeof fetch;
     const p = await checkPresence("osm:node/1", "http://a.test/", { fetchImpl: fake, now, lookup: async () => ["93.184.216.34"] });
     expect(p.status).toBe("ok");
     expect(p.https).toBe(true);
     expect(p.contact_hint).toBe(true);
+  });
+});
+
+describe("what is not the business's own first page is never judged", () => {
+  const now = () => "2026-12-10T00:00:00.000Z";
+  const lookup = async () => ["93.184.216.34"];
+  const page = (body: string, status = 200) => new Response(body, { status, headers: { "content-type": "text/html" } });
+  const check = (home: () => Response, website = "https://a.test/") => {
+    const fake = (async (url: string | URL | Request) => {
+      if (String(url).endsWith("/robots.txt")) return new Response("", { status: 404 });
+      return home();
+    }) as typeof fetch;
+    return checkPresence("osm:node/1", website, { fetchImpl: fake, now, lookup });
+  };
+  test("an address below the first page, or with a query", async () => {
+    for (const site of ["https://a.test/clinic", "https://a.test/?id=1"]) {
+      expect((await check(() => page(WORDS), site)).status).toBe("error");
+    }
+  });
+  test("an answer other than 200, a self-refreshing page and a nearly empty one", async () => {
+    for (const home of [() => page(WORDS, 202), () => page(`<meta http-equiv="refresh" content="0">${WORDS}`), () => page("<p>parked</p>")]) {
+      expect((await check(home)).status).toBe("error");
+    }
+  });
+  test("a redirect to another host", async () => {
+    const fake = (async (url: string | URL | Request) => {
+      if (String(url).endsWith("/robots.txt")) return new Response("", { status: 404 });
+      if (String(url) === "https://a.test/") return new Response("", { status: 302, headers: { location: "https://parking.test/" } });
+      return page(WORDS);
+    }) as typeof fetch;
+    const p = await checkPresence("osm:node/1", "https://a.test/", { fetchImpl: fake, now, lookup });
+    expect([p.status, p.error]).toEqual(["error", "redirects to another host"]);
+  });
+  test("booking is found in either spelling", () => {
+    for (const words of ["نوبت‌گیری", "نوبت\u200cدهي", "نوبت&zwnj;گيري"]) {
+      expect(analyseHtml(`<p>${words}</p>`, "https://a.test/").booking_hint).toBe(true);
+    }
   });
 });

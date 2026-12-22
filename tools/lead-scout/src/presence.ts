@@ -49,10 +49,31 @@ export function robotsAllowsRoot(robots: string, token = UA_TOKEN): boolean {
   return best ? best.allow : true;
 }
 
-const BOOKING_RE = /(نوبت[‌ ]?دهی|رزرو|نوبت آنلاین|دریافت نوبت|booking|appointment|book now|paziresh24|nobat\.ir|doctoreto|drsaina)/i;
+const BOOKING_RE = /(نوبت ?دهی|نوبت ?گیری|رزرو|نوبت آنلاین|نوبت اینترنتی|دریافت نوبت|اخذ نوبت|booking|appointment|book now|paziresh24|nobat\.ir|doctoreto|drsaina)/i;
 
 /** A way to reach the business from the page: a call or mail link, a chat link, a form, or a "contact us" link. */
 const CONTACT_RE = /(href\s*=\s*["']?(tel:|mailto:|https?:\/\/(wa\.me|api\.whatsapp\.com)\/)|<form[\s>]|تماس با ما|ارتباط با ما|contact[- ]us)/i;
+
+/** One spelling for matching: Persian yeh and kaf, a space for a half-space. */
+function plainPersian(s: string): string {
+  return s.replace(/[يى]/g, "ی").replace(/ك/g, "ک").replace(/&zwnj;|[\u200c\s]+/g, " ");
+}
+
+/** Under this many characters of visible text there is no page to judge. */
+const MIN_PAGE_TEXT = 200;
+
+/** A page that is not the site itself: it sends the reader on, or holds next to nothing. */
+export function notTheSite(html: string): string | null {
+  if (/<meta[^>]+http-equiv\s*=\s*["']?refresh/i.test(html)) return "page refreshes itself";
+  const visible = html
+    .replace(/<(script|style|noscript|template)\b[\s\S]*?<\/\1\s*>/gi, " ")
+    .replace(/<[^>]*>/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  return visible.length < MIN_PAGE_TEXT ? "page is nearly empty" : null;
+}
+
+const bareHost = (url: string) => new URL(url).hostname.toLowerCase().replace(/^www\./, "");
 
 /** Pure analysis of a fetched homepage. Never extracts names, phones or emails. */
 export function analyseHtml(
@@ -61,8 +82,9 @@ export function analyseHtml(
 ): Pick<Presence, "https" | "mobile_viewport" | "booking_hint" | "contact_hint" | "social_links"> {
   const https = finalUrl.startsWith("https://");
   const mobile_viewport = /<meta[^>]+name\s*=\s*["']?viewport["']?[^>]*>/i.test(html);
-  const booking_hint = BOOKING_RE.test(html);
-  const contact_hint = CONTACT_RE.test(html);
+  const text = plainPersian(html);
+  const booking_hint = BOOKING_RE.test(text);
+  const contact_hint = CONTACT_RE.test(text);
   const social = new Set<string>();
   for (const m of html.matchAll(/href\s*=\s*["']([^"']+)["']/gi)) {
     const href = m[1]!;
@@ -199,6 +221,10 @@ export async function checkPresence(
     // Not a public web address: no request is made at all.
     return { ...base, error: "address not public" };
   }
+  // Only a host's first page is looked at: an address below it is someone's
+  // page on that host, and the look would be at the host's.
+  const asked = new URL(website);
+  if (asked.pathname !== "/" || asked.search) return { ...base, error: "not a site's first page" };
   const look = async (origin: string): Promise<Presence | "unreachable"> => {
     try {
       const { res: r } = await publicGet(`${origin}/robots.txt`, doFetch, lookup, { headers }, timeoutMs);
@@ -219,12 +245,17 @@ export async function checkPresence(
       return "unreachable";
     }
     const { res, url: finalUrl } = got;
-    // An answer, if only a refusal: what the site is like stays unknown.
-    if (!res.ok) return { ...base, error: `HTTP ${res.status}` };
+    // An answer, if only a refusal or a challenge: what the site is like
+    // stays unknown.
+    if (res.status !== 200) return { ...base, error: `HTTP ${res.status}` };
+    if (bareHost(finalUrl) !== bareHost(origin)) return { ...base, error: "redirects to another host" };
     const type = res.headers.get("content-type") ?? "";
     if (!type.includes("html")) return { ...base, status: "not_html", has_website: true };
     try {
-      const a = analyseHtml(await readCapped(res), finalUrl);
+      const html = await readCapped(res);
+      const not = notTheSite(html);
+      if (not) return { ...base, error: not };
+      const a = analyseHtml(html, finalUrl);
       const p = { ...base, ...a, error: null, status: "ok" as const, has_website: true };
       return { ...p, score: score(p) };
     } catch {

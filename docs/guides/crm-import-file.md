@@ -42,16 +42,20 @@ One JSON object per line. Each line is one batch, filed business by business;
 What a look at the business's own homepage showed. Leave it out when the business
 has no website or its site was not looked at.
 
+Every field below is required once `audit` is given, and no other is taken. The look
+is at the first page of the site: a `website` with a path or a query counts as not
+checked.
+
 | Field | Meaning |
 | --- | --- |
 | `status` | `ok`, `no_site`, `error` (unreachable), `robots_disallowed`, `not_html` |
 | `https`, `mobile`, `booking`, `contact` | true or false: secure connection, phone-ready, online booking, a way to ask |
-| `checked_at` | When the look was made (required with `audit`) |
+| `checked_at` | When the look was made |
 
 The site works out a score from 0 to 100 (higher means more to offer) and the
 reasons behind it. The file does not carry a score. A look with `status`
-`error`, `robots_disallowed` or `not_html` says nothing about the site: no score and
-no message. So does a `website` on a host many businesses share (a social page, a
+`error`, `robots_disallowed` or `not_html`, or `no_site` beside a stored website, says
+nothing about the site: no score and no message. So does a `website` on a host many businesses share (a social page, a
 directory).
 
 ### `plan` (optional)
