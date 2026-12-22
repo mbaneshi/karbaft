@@ -15,7 +15,10 @@
 //! that uses it is added, and rewritten to `/media/<id>`. Each file uploads
 //! once per apply; items already on the site are kept as they are, so a
 //! second apply uploads nothing. Seed rows may use `media/<file>` too (a
-//! share image, a logo): it becomes `/media/<id>`. Missing files fail before any write.
+//! share image, a logo): it becomes `/media/<id>`, or the bare `<id>` where
+//! the type's schema says the field holds a file id (the `image_file` widget
+//! with a pattern: a product's photo, the site's logo and tab icon). Missing
+//! files fail before any write.
 //!
 //! **Vars.** `{{business_name}}`, `{{city}}` and the contact keys
 //! ([`VAR_KEYS`]) in any string of the pack are
@@ -580,6 +583,88 @@ fn rewrite_refs(v: &mut Value, urls: &BTreeMap<String, String>) {
     }
 }
 
+/// The address a stored file is rewritten to.
+const MEDIA_URL: &str = "/media/";
+
+/// The part of `schema` that `at` points to, following a `$ref` into the
+/// root's `$defs`.
+fn deref<'a>(root: &'a Value, at: &'a Value) -> &'a Value {
+    let mut at = at;
+    // A chain of references ends; the bound only guards a schema that loops.
+    for _ in 0..8 {
+        let Some(name) = at
+            .get("$ref")
+            .and_then(Value::as_str)
+            .and_then(|r| r.strip_prefix("#/$defs/"))
+        else {
+            break;
+        };
+        match root.get("$defs").and_then(|d| d.get(name)) {
+            Some(next) => at = next,
+            None => break,
+        }
+    }
+    at
+}
+
+/// A field that holds the id of a stored file, not its address: the
+/// `image_file` widget with a pattern (a product's photo, the site's logo).
+fn holds_file_id(schema: &Value) -> bool {
+    schema.get("x-widget").and_then(Value::as_str) == Some("image_file")
+        && schema.get("pattern").is_some()
+}
+
+/// Walks `value` beside its type's schema and, where a field holds a file
+/// id, writes the id in place of the `/media/<id>` that [`rewrite_refs`]
+/// left there. Every other field keeps the address.
+fn file_ids(value: &mut Value, root: &Value, schema: &Value) {
+    let schema = deref(root, schema);
+    for key in ["anyOf", "oneOf", "allOf"] {
+        for alt in schema
+            .get(key)
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+        {
+            file_ids(value, root, alt);
+        }
+    }
+    match value {
+        Value::String(s) => {
+            if holds_file_id(schema)
+                && let Some(id) = s.strip_prefix(MEDIA_URL)
+            {
+                *s = id.to_owned();
+            }
+        }
+        Value::Array(items) => {
+            if let Some(item) = schema.get("items") {
+                items.iter_mut().for_each(|x| file_ids(x, root, item));
+            }
+        }
+        Value::Object(fields) => {
+            if let Some(props) = schema.get("properties").and_then(Value::as_object) {
+                for (name, x) in fields {
+                    if let Some(prop) = props.get(name) {
+                        file_ids(x, root, prop);
+                    }
+                }
+            }
+        }
+        _ => {}
+    }
+}
+
+/// The schema of one settings group, as the dashboard's form reads it.
+fn settings_schema(state: &AppState, group: &str) -> Option<Value> {
+    let all = state.registry.schemas();
+    all["groups"]
+        .as_array()?
+        .iter()
+        .find(|g| g["group"] == group)
+        .map(|g| g["schema"].clone())
+}
+
 fn content_type(name: &str) -> &'static str {
     match name
         .rsplit('.')
@@ -626,7 +711,8 @@ fn check_media(pack: &Pack) -> anyhow::Result<()> {
 }
 
 /// Uploads (once per apply) the media an item refers to and rewrites its
-/// references to `/media/<id>`. In a dry run it only reports the uploads.
+/// references to `/media/<id>`, or to the bare id where the item's `schema`
+/// says the field holds one. In a dry run it only reports the uploads.
 struct Media<'a> {
     dir: Option<&'a Path>,
     urls: BTreeMap<String, String>,
@@ -638,6 +724,7 @@ impl Media<'_> {
         state: &AppState,
         ctx: &Ctx,
         value: &mut Value,
+        schema: Option<&Value>,
         dry_run: bool,
         out: &mut Vec<PackChange>,
     ) -> anyhow::Result<()> {
@@ -669,7 +756,7 @@ impl Media<'_> {
                     )
                     .await
                     .map_err(|e| anyhow!("uploading media/{name}: {e}"))?;
-                format!("/media/{}", f.id)
+                format!("{MEDIA_URL}{}", f.id)
             };
             out.push(PackChange::Added {
                 kind: "media".into(),
@@ -679,6 +766,9 @@ impl Media<'_> {
         }
         if !dry_run {
             rewrite_refs(value, &self.urls);
+            if let Some(schema) = schema {
+                file_ids(value, schema, schema);
+            }
         }
         Ok(())
     }
@@ -1122,8 +1212,9 @@ pub async fn apply(
             .await
             .map_err(|e| anyhow!("reading {group} settings: {e}"))?;
         if version == 0 {
+            let schema = settings_schema(state, group);
             media
-                .resolve(state, &ctx, &mut value, dry_run, &mut out)
+                .resolve(state, &ctx, &mut value, schema.as_ref(), dry_run, &mut out)
                 .await?;
             if !dry_run {
                 let input = json!({"group": group, "value": value, "version": 0});
@@ -1190,7 +1281,7 @@ pub async fn apply(
         } else {
             let mut data = serde_json::to_value(page)?;
             media
-                .resolve(state, &ctx, &mut data, dry_run, &mut out)
+                .resolve(state, &ctx, &mut data, None, dry_run, &mut out)
                 .await?;
             if !dry_run {
                 run(state, &ctx, "page.create", json!({ "data": data })).await?;
@@ -1217,7 +1308,7 @@ pub async fn apply(
             }
             let mut data = serde_json::to_value(&post)?;
             media
-                .resolve(state, &ctx, &mut data, dry_run, &mut out)
+                .resolve(state, &ctx, &mut data, None, dry_run, &mut out)
                 .await?;
             if !dry_run {
                 run(state, &ctx, "post.create", json!({ "data": data })).await?;
@@ -1284,7 +1375,7 @@ pub async fn apply(
         let mut data = row.data.clone();
         resolve_keys(&mut data, &ids, &row.key)?;
         media
-            .resolve(state, &ctx, &mut data, dry_run, &mut out)
+            .resolve(state, &ctx, &mut data, Some(&def.schema), dry_run, &mut out)
             .await?;
         let (id, change) = match find_seeded(state, &def.table, &data).await? {
             Some(id) => {
@@ -1683,6 +1774,44 @@ mod tests {
             given.fill_str("{{business_name|ما}}/{{city|x}}/{{other|z}}"),
             "تابان|{{city|y}}/شیراز/{{other|z}}"
         );
+    }
+
+    #[test]
+    fn a_file_id_field_gets_the_bare_id_and_other_fields_keep_the_address() {
+        let schema = json!({
+            "type": "object",
+            "properties": {
+                "logo": {"type": ["string", "null"], "pattern": "^[0-9A-Za-z-]{1,64}$", "x-widget": "image_file"},
+                "share": {"type": "string", "x-widget": "image_file"},
+                "photos": {"type": "array", "items": {"$ref": "#/$defs/Photo"}},
+                "cover": {"anyOf": [{"$ref": "#/$defs/Photo"}, {"type": "null"}]},
+                "body": {"type": "string"}
+            },
+            "$defs": {"Photo": {"type": "object", "properties": {
+                "image": {"type": "string", "pattern": "^[0-9A-Za-z-]{1,64}$", "x-widget": "image_file"},
+                "alt": {"type": "string"}
+            }}}
+        });
+        let mut v = json!({
+            "logo": "/media/01A",
+            "share": "/media/01B",
+            "photos": [{"image": "/media/01C", "alt": "/media/01C"}, {"image": "01D", "alt": ""}],
+            "cover": {"image": "/media/01E", "alt": "x"},
+            "body": "/media/01F",
+            "unknown": "/media/01G"
+        });
+        file_ids(&mut v, &schema, &schema);
+        assert_eq!(v["logo"], "01A");
+        assert_eq!(
+            v["share"], "/media/01B",
+            "no pattern: the field holds an address"
+        );
+        assert_eq!(v["photos"][0]["image"], "01C");
+        assert_eq!(v["photos"][0]["alt"], "/media/01C");
+        assert_eq!(v["photos"][1]["image"], "01D", "an id is left as it is");
+        assert_eq!(v["cover"]["image"], "01E");
+        assert_eq!(v["body"], "/media/01F");
+        assert_eq!(v["unknown"], "/media/01G");
     }
 
     #[test]
