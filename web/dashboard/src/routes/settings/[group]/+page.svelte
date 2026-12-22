@@ -104,7 +104,9 @@
 
 	function restore(data: Record<string, unknown>) {
 		if (!group) return;
-		value = settingsValue(group.schema, data);
+		// Settings contain nested objects and arrays; do not let an unsaved
+		// draft mutate the history item held by the page.
+		value = settingsValue(group.schema, structuredClone(data));
 		restored = true;
 	}
 
