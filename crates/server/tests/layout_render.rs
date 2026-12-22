@@ -7,6 +7,8 @@
 mod booking_common;
 #[path = "common/content.rs"]
 mod content;
+#[path = "common/motion.rs"]
+mod motion_check;
 
 use axum::{
     Router,
@@ -839,4 +841,50 @@ async fn a_box_justifies_its_content() {
     let b1 = |html: &str| content::fragment(html, "b1").to_owned();
     assert_eq!(b1(&body), b1(&before));
     assert!(!b1(&body).contains("data-justify"));
+}
+
+// ---- The drawing leaf: a picture that draws itself once ----
+
+#[tokio::test]
+async fn a_drawing_is_written_into_the_page_in_the_sites_colours() {
+    let blocks = vec![
+        leaf("d0", "drawing", json!({"name": "tooth", "start": "load"})),
+        leaf(
+            "d1",
+            "drawing",
+            json!({"name": "route", "label": "راه <ما>"}),
+        ),
+        leaf("d2", "drawing", json!({"name": "thread"})),
+    ];
+    let t = setup(section(blocks)).await;
+    let body = t.html("/a").await;
+    let main = main_of(&body);
+    for want in [
+        r#"data-start="load" aria-hidden="true" focusable="false">"#,
+        r#"data-start="view" role="img" aria-label="راه &lt;ما&gt;""#,
+        r#"class="dr-accent dr-soft""#,
+    ] {
+        assert!(main.contains(want), "{want} in {main}");
+    }
+    assert!(body.contains(".drawing .dr-line{stroke:var(--color-border-strong)}"));
+    assert_eq!(body.matches("@keyframes karb-do-draw{").count(), 1);
+    // An unfilled line stays unfilled: the rule comes after the colour roles.
+    let none = body.find(r#".drawing [fill="none"]{fill:none}"#).unwrap();
+    assert!(none > body.find(".drawing .dr-accent{").unwrap());
+    assert_eq!(
+        motion_check::motion_breaches(&motion_check::all_styles(&body)),
+        Vec::<String>::new()
+    );
+    for bad in [
+        json!({"name": "no-such-drawing"}),
+        json!({"name": "tooth", "start": "always"}),
+        json!({}),
+    ] {
+        let page = json!({
+            "slug": "b", "title": "ب", "published": true,
+            "doc": {"sections": [{"blocks": [leaf("x", "drawing", bad.clone())]}]}
+        });
+        let errors = <karb_core::site::Page as karb_core::entity::Entity>::check(&page);
+        assert!(!errors.is_empty(), "{bad} was accepted");
+    }
 }

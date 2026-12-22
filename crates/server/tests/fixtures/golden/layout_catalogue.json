@@ -428,6 +428,115 @@
   },
   {
     "definition": {
+      "description": "A small picture of strokes and shapes, named by `name`, that draws itself once and rests, in the site's own colours. `label` says what it shows; leave it out when it only decorates. `start` load plays it as the page opens (use it on the first screen); view (the default) plays it as it comes into view.",
+      "fixtures": [
+        {
+          "label": "یک دندان",
+          "name": "tooth"
+        }
+      ],
+      "group": "layout",
+      "hint": "یک نقاشی خطی که یک بار خودش کشیده می‌شود.",
+      "icon": "image",
+      "kind": "block",
+      "label": "نقاشی متحرک",
+      "region": "page",
+      "schema": {
+        "$defs": {
+          "DrawingStart": {
+            "description": "When a drawing plays.",
+            "enum": [
+              "load",
+              "view"
+            ],
+            "type": "string",
+            "x-labels": [
+              "با باز شدن صفحه",
+              "وقتی دیده شد"
+            ]
+          }
+        },
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "description": "One drawing that draws itself, by name.",
+        "properties": {
+          "label": {
+            "description": "What a screen reader says for it; without one the drawing is decoration.",
+            "maxLength": 120,
+            "type": [
+              "string",
+              "null"
+            ],
+            "x-label": "نام نقاشی برای صفحه‌خوان",
+            "x-translatable": true
+          },
+          "name": {
+            "enum": [
+              "route",
+              "thread",
+              "tooth"
+            ],
+            "type": "string",
+            "x-label": "نقاشی"
+          },
+          "start": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/DrawingStart"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "x-label": "آغاز حرکت"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "title": "DrawingProps",
+        "type": "object",
+        "x-order": [
+          "name",
+          "label",
+          "start"
+        ]
+      },
+      "slots": [],
+      "type": "drawing",
+      "variants": [
+        {
+          "description": "A drawing.",
+          "hint": "یک نقاشی.",
+          "id": "default",
+          "label": "معمولی"
+        }
+      ],
+      "version": 1
+    },
+    "fixture": {
+      "label": "یک دندان",
+      "name": "tooth"
+    },
+    "slot": "page",
+    "translatable": {
+      "lists": [],
+      "props": [
+        "label"
+      ]
+    },
+    "type": "drawing",
+    "variants": [
+      {
+        "deprecated": false,
+        "id": "default",
+        "template": "blocks/drawing.html"
+      }
+    ],
+    "version": 1
+  },
+  {
+    "definition": {
       "description": "Plain text, never read as Markdown: a subtitle, a description, a name, a price or a small marker; its variant says which. Its text may link somewhere (href).",
       "fixtures": [
         {

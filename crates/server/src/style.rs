@@ -171,6 +171,15 @@ fn primitive(type_: &str) -> &'static [&'static str] {
             &[".l-divider{border:0;border-block-start:1px solid var(--color-border-default)}"]
         }
         "paragraph" => &[".l-paragraph{margin:0}"],
+        "drawing" => &[
+            ".drawing{display:block;inline-size:100%;max-block-size:80svh;stroke-linecap:round;stroke-linejoin:round}\
+.drawing .dr-line{stroke:var(--color-border-strong)}\
+.drawing .dr-ink{stroke:var(--color-text-default);fill:var(--color-text-default)}\
+.drawing .dr-accent{stroke:var(--color-accent-default);fill:var(--color-accent-default)}\
+.drawing .dr-soft{fill:var(--color-surface-raised)}\
+.drawing .dr-brand{stroke:var(--color-text-brand)}\
+.drawing [fill=\"none\"]{fill:none}.drawing [stroke=\"none\"]{stroke:none}",
+        ],
         "backdrop" => &[".l-box[data-backdrop]{background-size:cover;background-position:center}"],
         _ => &[],
     }
@@ -367,8 +376,29 @@ pub fn node_css(scales: &Scales, uses: &[StyleUse]) -> String {
         out.extend(frames);
         out.extend(enters);
         out.extend(hovers);
+        if uses.contains(&StyleUse::Primitive { type_: "drawing" }) {
+            out += DRAWING_MOTION;
+        }
     }
     out
 }
+
+/// How a drawing draws itself: once, in beats of `motion.base`, each element
+/// from its hidden state to its drawn one, so the resting state is the whole
+/// picture. A drawing that waits for view follows the scroll where the
+/// browser can.
+const DRAWING_MOTION: &str = "@keyframes karb-do-draw{from{stroke-dasharray:1;stroke-dashoffset:1;fill-opacity:0}to{stroke-dasharray:1;stroke-dashoffset:0}}\
+@keyframes karb-do-fade{from{opacity:0}}\
+@keyframes karb-do-rise{from{opacity:0;translate:0 12px}}\
+@keyframes karb-do-pop{from{opacity:0;scale:.6}}\
+@keyframes karb-do-swing{50%{rotate:8deg}}\
+@media (prefers-reduced-motion:no-preference){\
+.drawing [data-do]{transform-box:fill-box;transform-origin:center;animation-duration:calc(var(--for) * var(--motion-base));animation-delay:calc(var(--at) * var(--motion-base));animation-timing-function:ease-out;animation-fill-mode:backwards}\
+.drawing [data-do=\"draw\"]{animation-name:karb-do-draw}\
+.drawing [data-do=\"fade\"]{animation-name:karb-do-fade}\
+.drawing [data-do=\"rise\"]{animation-name:karb-do-rise}\
+.drawing [data-do=\"pop\"]{animation-name:karb-do-pop}\
+.drawing [data-do=\"swing\"]{animation-name:karb-do-swing}\
+@supports (animation-timeline:view()){.drawing[data-start=\"view\"] [data-do]{animation-timeline:view();animation-delay:0s;animation-duration:auto;animation-range:cover calc(var(--at) * 5%) cover calc((var(--at) + var(--for)) * 5%)}}}";
 
 const MOTION_KEYS: [&str; 2] = karb_core::site::node::MOTION_STYLE;

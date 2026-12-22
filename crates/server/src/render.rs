@@ -50,6 +50,7 @@ impl Renderer {
         env.add_filter("safe_url", safe_url_filter);
         env.add_function("icon", icon_function);
         env.add_function("t", wording_function);
+        env.add_function("drawing", drawing_function);
         env.add_filter("jalali", jalali_filter);
         let mut error_env = Environment::new();
         error_env.set_fuel(Some(FUEL));
@@ -116,6 +117,51 @@ fn sprite_symbols() -> &'static BTreeMap<String, bool> {
             })
             .collect()
     })
+}
+
+/// The generated drawings (`static/drawings.json`, from `design/drawings/`):
+/// name → (view box, inner markup).
+fn drawings() -> &'static BTreeMap<String, (String, String)> {
+    static DRAWINGS: OnceLock<BTreeMap<String, (String, String)>> = OnceLock::new();
+    DRAWINGS.get_or_init(|| {
+        let all: serde_json::Value = DefaultTheme::get("static/drawings.json")
+            .and_then(|f| serde_json::from_slice(&f.data).ok())
+            .unwrap_or_default();
+        let text = |v: &serde_json::Value| v.as_str().unwrap_or_default().to_owned();
+        all.as_object()
+            .into_iter()
+            .flatten()
+            .map(|(name, d)| (name.clone(), (text(&d["viewBox"]), text(&d["body"]))))
+            .collect()
+    })
+}
+
+/// `{{ drawing("tooth", label=.., start="load") }}`: the drawing written into
+/// the page, so it takes the site's colours. Decorative unless `label` is
+/// given; an unknown name renders nothing and logs a warning.
+fn drawing_function(
+    name: &str,
+    kwargs: minijinja::value::Kwargs,
+) -> Result<Value, minijinja::Error> {
+    let label: Option<String> = kwargs.get("label")?;
+    let start: Option<String> = kwargs.get("start")?;
+    kwargs.assert_all_used()?;
+    let Some((view_box, body)) = drawings().get(name) else {
+        tracing::warn!(drawing = name, "unknown drawing");
+        return Ok(Value::from_safe_string(String::new()));
+    };
+    let start = if start.as_deref() == Some("load") {
+        "load"
+    } else {
+        "view"
+    };
+    let a11y = match label {
+        Some(l) => format!("role=\"img\" aria-label=\"{}\"", minijinja::HtmlEscape(&l)),
+        None => "aria-hidden=\"true\"".to_owned(),
+    };
+    Ok(Value::from_safe_string(format!(
+        "<svg class=\"drawing\" viewBox=\"{view_box}\" data-start=\"{start}\" {a11y} focusable=\"false\">{body}</svg>"
+    )))
 }
 
 /// `{{ icon("arrow-forward") }}`, `{{ icon("check-circle", weight="fill",
