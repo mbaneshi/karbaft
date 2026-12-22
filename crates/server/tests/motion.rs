@@ -1,4 +1,4 @@
-//! Motion as data (UI primitives stage 6a, #670, ADR 0043): reduced motion
+//! Motion as data (UI primitives stage 6a, #670, ADR 0046): reduced motion
 //! is a checked rule over a page's whole CSS, and motion adds no script.
 //! The fixture page uses every step; `web/dashboard/e2e-site/motion.spec.ts`
 //! builds the same page in a browser.

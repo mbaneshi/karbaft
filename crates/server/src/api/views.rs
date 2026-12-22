@@ -1,4 +1,4 @@
-//! The dashboard's views (UI primitives stage 6b-1, ADR 0044): their
+//! The dashboard's views (UI primitives stage 6b-1, ADR 0047): their
 //! Definitions and reads, and the public sources a view may repeat, read by
 //! a signed-in person. Descriptions only: no row value is served here
 //! except a public source's items, which any visitor of the site sees.

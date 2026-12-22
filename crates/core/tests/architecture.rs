@@ -98,78 +98,79 @@ fn core_sources() -> Vec<PathBuf> {
 /// Raised by exactly 34 to 27,134 by three type pairs (`core-change`, #661):
 /// `TypePair::{Markazi, Estedad, LalezarVazirmatn}`, their stacks in
 /// `theme::derive` with a test, and their Persian labels. Kernel because the
-/// pairs are a theme choice and the derivation lives here. Core is 27,112.
-/// Raised by 34 for three more Persian typefaces (#669), merged into the UI
-/// stage 3 base: 28,305.
-/// Raised to 28,581 by Scale as data, the design values of derivation v1 as
+/// pairs are a theme choice and the derivation lives here.
+/// Raised to 28,305 by Change, one list of operations on a page (UI primitives
+/// stage 2b, `core-change`, #670): about 433 lines (27,867 before, 28,300 after).
+/// Raised to 28,741 by jobs, durable background work (`core-change`, #628):
+/// 436 lines (28,300 before, 28,736 after).
+/// Raised to 29,017 by Scale as data, the design values of derivation v1 as
 /// named steps (UI primitives stage 3a, `core-change`, #670): about 276 lines
-/// (28,300 before, 28,576 after).
-/// Raised to 29,205 by Scale opened, a site's own step values and style that
+/// (28,736 before, 29,012 after).
+/// Raised to 29,641 by Scale opened, a site's own step values and style that
 /// names steps (UI primitives stage 3b, `core-change`, #670): about 624 lines
-/// (28,576 before, 29,200 after).
-/// Raised to 29,695 by Binding, public sources a page block reads (UI
-/// primitives stage 4a, `core-change`, #670): about 490 lines (29,200
-/// before, 29,690 after).
-/// Raised to 30,026 by Action, a form's intake command as data (UI
-/// primitives stage 4b, `core-change`, #670): about 331 lines (29,690
-/// before, 30,021 after), 10 of them a binding's filter that cannot be
-/// used skipping its block.
-/// Lowered to 29,510 by the block catalogue leaving the kernel (UI
-/// primitives stage 5a, `core-change`, #670): about 516 lines (30,021
-/// before, 29,505 after); the seventeen page blocks are in
-/// crates/modules/blocks. Its commits moved the limit by what each changed:
-/// +218 (one table for every block), -741 (the page blocks leave), +7 (the
-/// SDK's doc paragraph).
-/// Layout primitives (UI primitives stage 5b-1, `core-change`, #670) move it
-/// by what each commit adds: +198 (the layout vocabulary: 29,505 to 29,703),
-/// +76 (nesting at any depth: 29,703 to 29,779), +90 (style by type and the
-/// layout rules: 29,779 to 29,869), +27 (unwrap: 29,869 to 29,896). Part
-/// 5b-1 in all: 29,505 before, 29,896 after (+391); the limit is the
-/// measured size plus the old headroom of 5.
-/// Arranging a page (UI primitives stage 5b-2, `core-change`, #670) moves it
-/// by what each commit adds: +41 (the page builder's switch: 29,896 to
-/// 29,937), +121 (wrap and the switch's gate: 29,937 to 30,058), +5 (the
-/// assistant's sentence: 30,058 to 30,063). Part 5b-2 in all: 29,896
-/// before, 30,063 after (+167); the limit is the measured size plus the old
-/// headroom of 5.
-/// Pieces on the page (UI primitives stage 5c-1, `core-change`, #670) move
-/// it by what each commit adds: +36 (the piece vocabulary: 30,063 to
-/// 30,099), +223 (pieces: the format, the registry, the overlay: 30,099 to
-/// 30,322), +248 (expansion: 30,322 to 30,570), +728 (the checks after
-/// expansion: 30,570 to 31,298), +450 (the piece library: 31,298 to 31,748),
-/// +38 (pin, detach and the gate: 31,748 to 31,786), +11 (rendering and
-/// translation: 31,786 to 31,797), +20 (the repeat's unroll beside the
-/// expansion: 31,797 to 31,817), +13 (an unchanged save passes the update
-/// hook: 31,817 to 31,830).
-/// Packs, detach-all and the site e2e add none. Part 5c-1 in all: 30,063
-/// before, 31,830 after (+1,767); the limit is the measured size plus the
-/// old headroom of 5.
-/// Using pieces (UI primitives stage 5c-2, `core-change`, #670): +84 (a
-/// changeset saves a piece and places it: 31,830 to 31,914), +33 (adopt's
-/// pins: 31,914 to 31,947), +48 (the assistant places and proposes pieces:
-/// 31,947 to 31,995). Part 5c-2 in all: 31,830 before, 31,995 after (+165);
-/// the limit is the measured size plus the old headroom of 5.
-/// Twins (UI primitives stage 5d-1, `core-change`, #670) move it by what
-/// each commit adds: +29 (an instance carries a version: 31,995 to 32,024),
-/// +64 (twins install with the catalogue: 32,024 to 32,088), +28 (an empty
-/// optional path drops the key; list items behind a ref: 32,088 to 32,116),
-/// +7 (the assistant places and converts twins: 32,116 to 32,123).
-/// Motion as data (UI primitives stage 6a, `core-change`, #670) moves it by
-/// what each commit adds: +38 (entrance and hover as named steps: 32,123 to
-/// 32,161), +3 (the assistant may name motion steps: 32,161 to 32,164).
-const CORE_LINE_BUDGET: usize = 32_908;
+/// (29,012 before, 29,636 after).
+/// Raised to 30,131 by Binding, public sources a page block reads (UI primitives
+/// stage 4a, `core-change`, #670): about 490 lines (29,636 before, 30,126 after).
+/// Raised to 30,462 by Action, what a page block runs (UI primitives stage 4b,
+/// `core-change`, #670): about 331 lines (30,126 before, 30,457 after).
+/// Raised to 31,976 by proposals and the inbox (`core-change`, #685): 1,514
+/// lines (30,457 before, 31,971 after); about 650 of them left the engine.
+/// Lowered to 31,460 by the block catalogue leaving the kernel for
+/// `crates/modules/blocks` (UI primitives stage 5a, `core-change`, #670): about
+/// 516 lines fewer (31,971 before, 31,455 after).
+/// Raised to 31,851 by layout on the page (UI primitives stage 5b-1,
+/// `core-change`, #670): about 391 lines (31,455 before, 31,846 after).
+/// Raised to 32,853 by run-once jobs, lanes and progress (`core-change`, #702):
+/// 1,002 lines (31,846 before, 32,848 after).
+/// From here on this constant does not move. A pull request that changes the
+/// kernel's size adds one claim file under `crates/core/line-budget/` instead
+/// (see the README there), so two lanes never edit the same line.
+const CORE_LINE_BUDGET: usize = 32_853;
+
+/// The base limit plus every claim in `crates/core/line-budget/*.txt`. A claim
+/// is one line holding a signed line count; lines starting with `#` say why.
+fn core_line_limit() -> usize {
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("line-budget");
+    let mut limit = CORE_LINE_BUDGET as i64;
+    for entry in std::fs::read_dir(&dir).expect("crates/core/line-budget exists") {
+        let path = entry.unwrap().path();
+        if path.extension().and_then(|e| e.to_str()) != Some("txt") {
+            continue;
+        }
+        let text = std::fs::read_to_string(&path).unwrap();
+        let counts: Vec<i64> = text
+            .lines()
+            .map(str::trim)
+            .filter(|l| !l.is_empty() && !l.starts_with('#'))
+            .map(|l| {
+                l.parse()
+                    .unwrap_or_else(|_| panic!("{}: `{l}` is not a line count", path.display()))
+            })
+            .collect();
+        assert_eq!(
+            counts.len(),
+            1,
+            "{}: a claim holds exactly one line count",
+            path.display()
+        );
+        limit += counts[0];
+    }
+    usize::try_from(limit).expect("the limit is positive")
+}
 
 #[test]
 fn f20_core_stays_within_its_line_budget() {
+    let limit = core_line_limit();
     let lines: usize = core_sources()
         .iter()
         .map(|p| std::fs::read_to_string(p).unwrap().lines().count())
         .sum();
     assert!(
-        lines <= CORE_LINE_BUDGET,
-        "crates/core/src has {lines} lines, over the budget of {CORE_LINE_BUDGET}. \
-         Move the new capability into a module, or raise the budget in a PR \
-         labelled `core-change` that says why it is kernel (KERNEL.md)."
+        lines <= limit,
+        "crates/core/src has {lines} lines, over the limit of {limit}. \
+         Move the new capability into a module, or add a claim file under \
+         crates/core/line-budget/ in a PR labelled `core-change` that says why it \
+         is kernel (KERNEL.md)."
     );
 }
 

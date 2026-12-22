@@ -258,12 +258,12 @@ async fn a_tampered_audit_chain_is_not_ready() {
 async fn a_crash_looping_critical_task_is_not_ready() {
     let (app, state, _dir) = setup().await;
     for _ in 0..3 {
-        state.tasks.record_panic("outbox");
+        state.tasks.record_panic("jobs-network");
     }
     assert_eq!(
         readyz(&app).await.0,
         StatusCode::OK,
-        "the outbox is not a critical task"
+        "the network lane (the outbox) is not a critical task"
     );
     for _ in 0..3 {
         state.tasks.record_panic("audit-verify");

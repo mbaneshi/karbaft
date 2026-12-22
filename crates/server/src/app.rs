@@ -14,18 +14,20 @@ use karb_core::{
     auth::{Actor, PasswordGate},
     changeset::Changesets,
     clock::{Clock, SystemClock},
-    command::{CommandError, Commands},
+    command::Commands,
     config::Config,
     ctx::Ctx,
     db,
     entity::EntityStore,
     events::Bus,
     ids::{IdGen, UuidV7},
+    jobs::{JobDecl, Lane},
     module::{Capabilities, Module, ModuleRegistry},
     notify::{self, LinkCode, NotifySettings},
     outbox,
     payment::{Payments, TopupRequest},
     policy::{Policy, RolePolicy},
+    proposal::Proposals,
     settings::{Registry, SettingsStore, commands::UpdateSettings, site::SiteSettings},
     site::{ChromeSettings, SiteModule, theme::ThemeSettings},
     wallet,
@@ -56,6 +58,8 @@ pub struct AppState {
     pub live: Arc<Live>,
     pub renderer: Arc<Renderer>,
     pub commands: Arc<Commands>,
+    /// Durable background work declared by modules (#628).
+    pub jobs: Arc<karb_core::jobs::Jobs>,
     pub policy: Arc<dyn Policy>,
     pub clock: Arc<dyn Clock>,
     pub ids: Arc<dyn IdGen>,
@@ -64,6 +68,9 @@ pub struct AppState {
     pub entities: EntityStore,
     /// Queued agent writes awaiting a person's approval.
     pub changesets: Changesets,
+    pub proposals: Proposals,
+    /// Everything waiting for a person: proposals, changesets and module sources.
+    pub inbox: Arc<karb_core::inbox::Inbox>,
     /// The chat agent's dependencies (its ai sender may have no provider).
     pub agent: AgentDeps,
     /// Per-IP limit for public form submissions.
@@ -255,36 +262,83 @@ pub fn proxy_warning(config: &Config) -> Option<&'static str> {
     )
 }
 
-const OUTBOX_EVERY: Duration = Duration::from_secs(5);
+/// Outbox rows one `outbox.send` run takes per channel.
 const OUTBOX_BATCH: u32 = 20;
 
-/// Delivers due outbox rows every 5 s. Not started when the site can send
-/// on no outbox channel, Bale or SMS (rows wait); errors are logged, panics
-/// restart it (H0-5). An SMS-only site needs it too: owner alerts go out by
-/// SMS since #209.
-fn spawn_outbox_worker(
-    tasks: &Arc<TaskBoard>,
-    pool: SqlitePool,
-    caps: Capabilities,
-    clock: Arc<dyn Clock>,
-) {
-    if !caps.has("messenger") && !caps.has("sms") {
-        return;
+/// Delivers due outbox rows every 5 s, in the network lane. Declared only
+/// when the site can send on an outbox channel, Bale or SMS (rows wait
+/// otherwise). An SMS-only site needs it too: owner alerts go out by SMS
+/// since #209.
+const OUTBOX_JOB: JobDecl = JobDecl {
+    name: "outbox.send",
+    command: "outbox.send",
+    every: Duration::from_secs(5),
+    perms: &["outbox:system"],
+    lane: Lane::Network,
+};
+
+/// Settles or expires payment intents open for more than 15 minutes, every
+/// minute. Declared only with a payment provider. Its lane is `heavy`, not
+/// `network`: a lane runs one job at a time, and a gateway that hangs must
+/// not hold up the outbox (it had a loop of its own before #702); the heavy
+/// lane has no other job yet.
+const PAYMENT_JOB: JobDecl = JobDecl {
+    name: "payment.reconcile",
+    command: "payment.reconcile",
+    every: Duration::from_secs(60),
+    perms: &["payment:system"],
+    lane: Lane::Heavy,
+};
+
+/// Releases any wallet hold past its expiry, every hour: the safety net for
+/// a hold whose own run-once job used up its attempts (the 60 s loop before
+/// #702 retried forever). Declared on every site.
+const HOLD_SWEEP_JOB: JobDecl = JobDecl {
+    name: "wallet.hold.sweep",
+    command: "wallet.hold.sweep",
+    every: Duration::from_secs(3600),
+    perms: &["wallet:system"],
+    lane: Lane::Default,
+};
+
+/// The kernel's own every-N jobs, under the module name `kernel`: the
+/// proposal sweep, the inbox notice and the hold sweep on every site, and
+/// the jobs for this site's providers.
+fn kernel_jobs(caps: &Capabilities) -> Vec<(String, JobDecl)> {
+    let mut jobs = vec![
+        (
+            KERNEL.to_owned(),
+            JobDecl {
+                name: "proposal.sweep",
+                command: "proposal.sweep",
+                every: Duration::from_secs(600),
+                perms: &["proposal:system"],
+                lane: Lane::Default,
+            },
+        ),
+        (
+            KERNEL.to_owned(),
+            JobDecl {
+                name: "inbox.notice",
+                command: "inbox.notice",
+                every: Duration::from_secs(1800),
+                perms: &["inbox:system"],
+                lane: Lane::Default,
+            },
+        ),
+        (KERNEL.to_owned(), HOLD_SWEEP_JOB),
+    ];
+    if caps.has("messenger") || caps.has("sms") {
+        jobs.push((KERNEL.to_owned(), OUTBOX_JOB));
     }
-    supervise_on(tasks, "outbox", move || {
-        let (pool, caps, clock) = (pool.clone(), caps.clone(), clock.clone());
-        async move {
-            let mut tick = tokio::time::interval(OUTBOX_EVERY);
-            tick.set_missed_tick_behavior(MissedTickBehavior::Delay);
-            loop {
-                tick.tick().await;
-                if let Err(e) = outbox::run_due(&pool, &caps, clock.as_ref(), OUTBOX_BATCH).await {
-                    tracing::warn!(error = %e, "outbox run failed; will retry");
-                }
-            }
-        }
-    });
+    if caps.payments().is_some() {
+        jobs.push((KERNEL.to_owned(), PAYMENT_JOB));
+    }
+    jobs
 }
+
+/// The module name kernel jobs are listed under.
+const KERNEL: &str = "kernel";
 
 const LINK_POLL_EVERY: Duration = Duration::from_secs(3);
 
@@ -365,6 +419,7 @@ fn spawn_retention_sweep(
                         chat_link_codes = r.chat_links.codes,
                         chat_links = r.chat_links.links,
                         user_codes = r.user_codes,
+                        run_once_jobs = r.run_once_jobs,
                         "retention sweep"
                     ),
                     Err(e) => tracing::warn!(error = %e, "retention sweep failed; will retry"),
@@ -395,143 +450,75 @@ fn spawn_analytics_flush(state: AppState) {
     });
 }
 
-const HOLD_EXPIRY_EVERY: Duration = Duration::from_secs(60);
-
-/// Releases wallet holds older than 15 minutes, every minute (C1). Errors
-/// are logged and retried at the next tick; a panic restarts it (H0-5).
-fn spawn_hold_expiry(tasks: &Arc<TaskBoard>, pool: SqlitePool, clock: Arc<dyn Clock>) {
-    supervise_on(tasks, "wallet-hold-expiry", move || {
-        let (pool, clock) = (pool.clone(), clock.clone());
-        async move {
-            let mut tick = tokio::time::interval(HOLD_EXPIRY_EVERY);
-            tick.set_missed_tick_behavior(MissedTickBehavior::Delay);
-            loop {
-                tick.tick().await;
-                match wallet::release_expired(&pool, clock.clone()).await {
-                    Ok(0) => {}
-                    Ok(n) => tracing::info!(released = n, "expired wallet holds released"),
-                    Err(e) => tracing::warn!(error = %e, "wallet hold expiry failed; will retry"),
-                }
-            }
-        }
-    });
+/// Wallet holds taken before each hold had its own expiry job (#702): the
+/// expired ones are released now and the others get their job. Runs before
+/// the lanes start; a second boot finds nothing to do. A failure is logged
+/// and does not stop the boot: the next start tries again.
+async fn adopt_open_holds(state: &AppState) {
+    match wallet::release_expired(&state.pool, state.clock.clone()).await {
+        Ok(0) => {}
+        Ok(n) => tracing::info!(released = n, "expired wallet holds released"),
+        Err(e) => tracing::warn!(error = %e, "releasing expired wallet holds failed"),
+    }
+    let ctx = Ctx {
+        lang: None,
+        actor: Actor::system(),
+        clock: state.clock.clone(),
+        ids: state.ids.clone(),
+        cause: Some("wallet.hold_expired".to_owned()),
+    };
+    match wallet::schedule_open_holds(&state.pool, &ctx).await {
+        Ok(0) => {}
+        Ok(n) => tracing::info!(scheduled = n, "open wallet holds given their expiry job"),
+        Err(e) => tracing::warn!(error = %e, "scheduling open wallet holds failed"),
+    }
 }
 
-const APPOINTMENTS_DUE_EVERY: Duration = Duration::from_secs(5 * 60);
-
-/// Runs `appointment.run_due` every 5 minutes as the system: lapsed holds
-/// expire and day-before reminders are queued (the outbox sends them). A
-/// build or site without the appointments module skips quietly; a failure
-/// is retried next tick, a panic restarts the task.
-fn spawn_appointments_due(state: &AppState) {
-    let (commands, clock, ids) = (
-        state.commands.clone(),
-        state.clock.clone(),
-        state.ids.clone(),
-    );
-    supervise_on(&state.tasks, "appointments-due", move || {
-        let (commands, clock, ids) = (commands.clone(), clock.clone(), ids.clone());
-        async move {
-            let mut tick = tokio::time::interval(APPOINTMENTS_DUE_EVERY);
-            tick.set_missed_tick_behavior(MissedTickBehavior::Delay);
-            loop {
-                tick.tick().await;
-                let ctx = Ctx {
-                    lang: None,
-                    actor: Actor {
-                        perms: vec!["appointment:system".into()],
-                        ..Actor::system()
-                    },
-                    clock: clock.clone(),
-                    ids: ids.clone(),
-                    cause: None,
-                };
-                match commands
-                    .run(&ctx, "appointment.run_due", serde_json::json!({}))
-                    .await
-                {
-                    Ok(out) => {
-                        let n = |k: &str| out[k].as_u64().unwrap_or(0);
-                        if n("expired") + n("reminded") > 0 {
-                            tracing::info!(
-                                expired = n("expired"),
-                                reminded = n("reminded"),
-                                "appointments due run"
-                            );
-                        }
-                    }
-                    Err(
-                        CommandError::NotFound(_)
-                        | CommandError::ModuleDisabled
-                        | CommandError::ModuleUnknown,
-                    ) => {}
-                    Err(e) => tracing::warn!(error = %e, "appointments due run failed; will retry"),
-                }
-            }
-        }
-    });
+/// The wait after a failed pass or a failed `next_wait`: 5 s in the network
+/// lane, as the outbox's every-5-seconds job, a minute in the others.
+fn jobs_fallback_wait(lane: karb_core::jobs::Lane) -> Duration {
+    match lane {
+        karb_core::jobs::Lane::Network => Duration::from_secs(5),
+        _ => Duration::from_secs(60),
+    }
 }
 
-const CRM_PULSE_EVERY: Duration = Duration::from_secs(10 * 60);
-
-/// Runs `crm.pulse.run` every 10 minutes as the system: due follow-ups and
-/// referral asks are drafted and stale opportunities flagged (the command itself checks that
-/// the owner switched the pulse on). A build or site without the CRM module
-/// skips quietly; a failure is retried next tick, a panic restarts the task.
-/// The log line carries counts only, never names, numbers or bodies.
-fn spawn_crm_pulse(state: &AppState) {
-    let (commands, clock, ids) = (
-        state.commands.clone(),
-        state.clock.clone(),
-        state.ids.clone(),
-    );
-    supervise_on(&state.tasks, "crm-pulse", move || {
-        let (commands, clock, ids) = (commands.clone(), clock.clone(), ids.clone());
-        async move {
-            let mut tick = tokio::time::interval(CRM_PULSE_EVERY);
-            tick.set_missed_tick_behavior(MissedTickBehavior::Delay);
-            loop {
-                tick.tick().await;
-                let ctx = Ctx {
-                    lang: None,
-                    actor: Actor {
-                        perms: vec!["crm:system".into()],
-                        ..Actor::system()
-                    },
-                    clock: clock.clone(),
-                    ids: ids.clone(),
-                    cause: None,
-                };
-                match commands
-                    .run(&ctx, "crm.pulse.run", serde_json::json!({}))
-                    .await
-                {
-                    Ok(out) => {
-                        let n = |k: &str| out[k].as_u64().unwrap_or(0);
-                        let total = n("drafted")
-                            + n("referrals_drafted")
-                            + n("stale_marked")
-                            + n("stale_cleared");
-                        if total > 0 {
-                            tracing::info!(
-                                drafted = n("drafted"),
-                                referrals_drafted = n("referrals_drafted"),
-                                stale_marked = n("stale_marked"),
-                                stale_cleared = n("stale_cleared"),
-                                "crm pulse run"
-                            );
+/// One dispatcher per lane for module jobs (#628, #702): each runs what is
+/// due in its lane, sleeps until the next job of that lane is due, and
+/// repeats, so a slow job holds up only its own lane. A failed pass is
+/// logged; after it, or when the next due time cannot be read, the task waits
+/// [`jobs_fallback_wait`]. A panic restarts the task.
+fn spawn_jobs(state: &AppState) {
+    use karb_core::jobs::Lane;
+    for lane in Lane::ALL {
+        let jobs = state.jobs.clone();
+        let name: &'static str = match lane {
+            Lane::Default => "jobs-default",
+            Lane::Network => "jobs-network",
+            Lane::Heavy => "jobs-heavy",
+        };
+        supervise_on(&state.tasks, name, move || {
+            let jobs = jobs.clone();
+            async move {
+                loop {
+                    // After a failed pass, back off: an overdue row would
+                    // otherwise make `next_wait_in` answer one second, every
+                    // second.
+                    let wait = match jobs.run_due_in(lane).await {
+                        Ok(_) => jobs
+                            .next_wait_in(lane)
+                            .await
+                            .unwrap_or(jobs_fallback_wait(lane)),
+                        Err(e) => {
+                            tracing::warn!(error = %e, lane = lane.as_str(), "jobs pass failed; will retry");
+                            jobs_fallback_wait(lane)
                         }
-                    }
-                    Err(
-                        CommandError::NotFound(_)
-                        | CommandError::ModuleDisabled
-                        | CommandError::ModuleUnknown,
-                    ) => {}
-                    Err(e) => tracing::warn!(error = %e, "crm pulse run failed; will retry"),
+                    };
+                    tokio::time::sleep(wait).await;
                 }
             }
-        }
-    });
+        });
+    }
 }
 
 /// The test seam: the module list and capabilities are injected.
@@ -559,7 +546,6 @@ pub async fn build_app_with(
             caps.sms(),
         );
     }
-    crate::pay::spawn_reconciler(state.clone());
     spawn_reloader(
         &state.tasks,
         state.live.clone(),
@@ -571,21 +557,16 @@ pub async fn build_app_with(
     spawn_analytics_flush(state.clone());
     crate::bazdid::spawn(state.clone());
     crate::health::spawn_write_probe(state.clone());
-    spawn_outbox_worker(
-        &state.tasks,
-        state.pool.clone(),
-        caps.clone(),
-        state.clock.clone(),
-    );
     spawn_retention_sweep(
         &state.tasks,
         state.pool.clone(),
         state.modules.clone(),
         state.clock.clone(),
     );
-    spawn_hold_expiry(&state.tasks, state.pool.clone(), state.clock.clone());
-    spawn_appointments_due(&state);
-    spawn_crm_pulse(&state);
+    // Only the server's start writes the job rows; one-shot commands do not.
+    state.jobs.sync().await?;
+    adopt_open_holds(&state).await;
+    spawn_jobs(&state);
     crate::engine::spawn_engine(&state, engine).await;
     crate::storage::spawn_sweep(&state);
     spawn_link_poller(
@@ -677,6 +658,9 @@ async fn build_parts(
     commands.register(UpdateSettings::new((*settings).clone()));
     commands.register(LinkCode::new(pool.clone()));
     commands.register(karb_core::outbox::Retry::new(pool.clone()));
+    commands.register(karb_core::jobs::Pause::new(pool.clone()));
+    commands.register(karb_core::jobs::List::new(pool.clone()));
+    commands.register(karb_core::jobs::Stop::new(pool.clone()));
     // Verified payments credit the wallet primitive (C1).
     let payments = Payments::new(
         pool.clone(),
@@ -685,6 +669,19 @@ async fn build_parts(
     );
     payments.set_wallet(Arc::new(crate::pay::CoreWallet));
     commands.register(TopupRequest::new(payments.clone()));
+    // The kernel's own jobs' commands (#702): always registered, declared as
+    // jobs only for the providers this site has (`kernel_jobs`).
+    commands.register(outbox::SendDue::new(
+        pool.clone(),
+        caps.clone(),
+        OUTBOX_BATCH,
+    ));
+    commands.register(karb_core::payment::Reconcile::new(
+        payments.clone(),
+        chrono::Duration::minutes(crate::pay::STALE_AFTER_MINUTES),
+    ));
+    commands.register(wallet::ExpireHold::new(pool.clone()));
+    commands.register(wallet::SweepHolds::new(pool.clone()));
     commands.register(karb_core::translation::SetTranslation::new(pool.clone()));
     commands.register(karb_core::translation::DeleteTranslation::new(pool.clone()));
     commands.register(karb_core::plans::SavePlan::new(pool.clone()));
@@ -693,18 +690,40 @@ async fn build_parts(
     let changesets = Changesets::new(entities.clone(), modules.entity("page"))
         .with_settings((*settings).clone());
     changesets.register_commands(&mut commands);
-    let engine = crate::engine::engine_boot(&config.data_dir, &pool, &clock, &ids).await?;
+    let proposals = Proposals::new(pool.clone(), clock.clone());
+    proposals.register_commands(&mut commands);
+    let engine =
+        crate::engine::engine_boot(&config.data_dir, &pool, &clock, &ids, &proposals).await?;
     register_engine_commands(
         &mut commands,
         engine.approvals.clone(),
         engine.control.clone(),
         engine.budgets.clone(),
     );
+    // Two sources of the kernel's own, then whatever modules declare. A
+    // duplicate source name stops the boot with the kernel's message.
+    let mut sources: Vec<Arc<dyn karb_core::inbox::InboxSource>> =
+        vec![Arc::new(proposals.clone()), Arc::new(changesets.clone())];
+    sources.extend(modules.inbox_sources());
+    let inbox = Arc::new(karb_core::inbox::Inbox::new(sources)?);
+    karb_core::inbox::Inbox::register_commands(&inbox, pool.clone(), &mut commands);
     let commands = Arc::new(commands);
+    // A broken job declaration stops the boot with its message. This only
+    // checks: `build_app_with` writes the rows.
+    let jobs = Arc::new(karb_core::jobs::Jobs::new(
+        pool.clone(),
+        clock.clone(),
+        ids.clone(),
+        commands.clone(),
+        kernel_jobs(&caps)
+            .into_iter()
+            .chain(modules.jobs())
+            .collect(),
+    )?);
     // `changeset.approve` runs ops through the registry it lives in.
     changesets.bind(&commands);
-    // An approved engine command runs through the registry too.
-    engine.bind(&commands);
+    // An approved proposal runs its command through the registry too.
+    proposals.bind(&commands);
     let live = Live::load(&settings).await?;
     let renderer = Arc::new(Renderer::with_modules(
         Some(config.data_dir.join("themes/active")),
@@ -767,6 +786,7 @@ async fn build_parts(
         live,
         renderer,
         commands,
+        jobs,
         policy,
         clock,
         ids,
@@ -774,6 +794,8 @@ async fn build_parts(
         modules: Arc::new(modules),
         entities,
         changesets,
+        proposals,
+        inbox,
         agent,
         intake_limiter: Arc::new(RateLimiter::intake()),
         booking_limiter: Arc::new(RateLimiter::booking()),
@@ -802,6 +824,15 @@ mod tests {
         Config {
             bale,
             ..Config::minimal("/tmp/unused")
+        }
+    }
+
+    #[test]
+    fn a_failed_network_pass_is_retried_after_five_seconds() {
+        use karb_core::jobs::Lane;
+        assert_eq!(jobs_fallback_wait(Lane::Network), Duration::from_secs(5));
+        for lane in [Lane::Default, Lane::Heavy] {
+            assert_eq!(jobs_fallback_wait(lane), Duration::from_secs(60));
         }
     }
 

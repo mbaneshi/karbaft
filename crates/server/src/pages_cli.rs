@@ -272,7 +272,7 @@ impl std::fmt::Display for Unmotioned {
 }
 
 /// `karb pages unmotion`, the back-out tool of motion steps (UI primitives
-/// stage 6a, #670, ADR 0043): every block at any depth whose style holds
+/// stage 6a, #670, ADR 0046): every block at any depth whose style holds
 /// `enter` or `hover` loses both through one `page.change` of `style` ops
 /// per page (one revision); every other style key stays. Run it before
 /// going back to an older binary, which reads a style holding a motion key

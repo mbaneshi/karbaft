@@ -1,4 +1,4 @@
-# 0044: Views: the dashboard's composable entries as Definitions, one check of a view tree by writer, facts only from declared reads · two-way
+# 0047: Views: the dashboard's composable entries as Definitions, one check of a view tree by writer, facts only from declared reads · two-way
 
 **Status.** Accepted 2026-12-21 with the UI primitives program (#670; stage 6 index `docs/superpowers/plans/2026-12-21-ui-primitives-stage6.md`, part 6b-1, decisions X5 to X8, X11, X12, X16, X18; plan `docs/superpowers/plans/2026-12-21-ui-primitives-stage6b1-views.md`, decisions Y1 to Y16), built in part 6b-1. A kernel change (`crates/core/src`: `Kind::View`, the keyword `x-fact`, `view.rs`, `TreeRules` in `site/change.rs`, `Limits` in `site/node.rs`), so it needs the founder's `core-change` label. The number is the next free one across `dev` and the stacked branches at the time of the pull request (0043 is part 6a's).
 

@@ -16,6 +16,7 @@ pub mod health;
 pub mod language;
 pub mod live;
 pub mod markdown;
+pub mod mathml;
 pub mod module_pages;
 pub mod origin;
 pub mod pack;

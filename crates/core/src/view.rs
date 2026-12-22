@@ -1,5 +1,5 @@
 //! Views: the dashboard's composable entries as Definitions of kind `view`,
-//! and the reads they may show (UI primitives stage 6b-1, ADR 0044). A view
+//! and the reads they may show (UI primitives stage 6b-1, ADR 0047). A view
 //! tree is a `Node` tree under a root of type `view`, checked by
 //! [`check_view`] by who wrote it and edited by the page's operations
 //! through [`rules`]. The kernel keeps descriptions only: a view's facts

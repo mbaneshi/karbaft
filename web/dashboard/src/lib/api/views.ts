@@ -1,5 +1,5 @@
 /**
- * The dashboard's views (UI primitives stage 6b-1, ADR 0044): their
+ * The dashboard's views (UI primitives stage 6b-1, ADR 0047): their
  * Definitions and the reads they name (`GET /v1/views`), and the items of a
  * public source a view may repeat (`GET /v1/sources/{name}`). Mirrors
  * `crates/server/src/api/views.rs` and `crates/core/src/view.rs`.

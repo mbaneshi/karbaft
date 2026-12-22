@@ -1,5 +1,5 @@
 //! Reduced motion as a checked rule over a page's whole CSS (UI primitives
-//! stage 6a, #670, ADR 0043). A small scanner written for the CSS we emit,
+//! stage 6a, #670, ADR 0046). A small scanner written for the CSS we emit,
 //! not a CSS parser: it drops comments, keeps a stack of block preludes
 //! (`@media ...`, `@supports ...`, selectors), skips `@keyframes` bodies and
 //! judges each declaration of an animation or a transition. Our CSS holds no

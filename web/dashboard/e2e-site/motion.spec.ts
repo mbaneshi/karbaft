@@ -4,7 +4,7 @@ import brands from './brands.json' with { type: 'json' };
 import { addAdmin } from './user.mjs';
 
 /**
- * Motion as data (UI primitives stage 6a, #670, ADR 0043) in a real engine:
+ * Motion as data (UI primitives stage 6a, #670, ADR 0046) in a real engine:
  * the page of `crates/server/tests/motion.rs` (an entrance of each step and
  * both hovers, top-level and nested) under two brands whose motion choices
  * differ (`karbaft` «ملایم», 2px; `light-accent` «پرجنب‌وجوش», 6px). Under

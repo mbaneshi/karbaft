@@ -1,4 +1,4 @@
-# 0042: The proof site: the storefront and houshkar.ir rebuilt from data alone, compared with today, and what data cannot do yet · two-way
+# 0045: The proof site: the storefront and houshkar.ir rebuilt from data alone, compared with today, and what data cannot do yet · two-way
 
 **Status.** Accepted 2026-12-21 with the UI primitives program (#670; stage 5 index `docs/superpowers/plans/2026-12-21-ui-primitives-stage5.md`, part 5e, decisions U11, L15, L16; plan `docs/superpowers/plans/2026-12-21-ui-primitives-stage5e-proof.md`, decisions E1 to E14), built in part 5e. Not a kernel change: `crates/core/src`, `crates/core/migrations` and `crates/core/Cargo.toml` are untouched, so it needs no `core-change` label. The number is the next free one across `dev` and the stacked branches at the time of the pull request (0041 is part 5a's, renumbered on `feat/ui-catalogue-out`).
 

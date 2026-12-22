@@ -1,4 +1,4 @@
-# 0043: Motion as data: entrance and hover steps on page blocks, CSS only, and reduced motion as a checked rule · two-way
+# 0046: Motion as data: entrance and hover steps on page blocks, CSS only, and reduced motion as a checked rule · two-way
 
 **Status.** Accepted 2026-12-21 with the UI primitives program (#670; stage 6 index `docs/superpowers/plans/2026-12-21-ui-primitives-stage6.md`, part 6a, decisions X1 and X4; plan `docs/superpowers/plans/2026-12-21-ui-primitives-stage6a-motion.md`, decisions M1 to M14), built in part 6a. A kernel change (`crates/core/src`: the two step enums, the two style keys, the `motion` style kind, one sentence for the assistant), so it needs the founder's `core-change` label. The number is the next free one across `dev` and the stacked branches at the time of the pull request (0037 is proposals on `dev`, 0041 is part 5a's, 0042 is part 5e's).
 

@@ -20,6 +20,7 @@ pub mod daftar;
 pub mod end_users;
 pub mod entities;
 pub mod fleet;
+pub mod inbox;
 pub mod modules;
 pub mod onboarding;
 pub mod outbox;
@@ -63,6 +64,7 @@ const GROUPS: &[fn() -> Router<AppState>] = &[
     onboarding::routes,
     fleet::routes,
     translations::routes,
+    inbox::routes,
     views::routes,
 ];
 

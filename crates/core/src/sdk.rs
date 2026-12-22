@@ -77,6 +77,15 @@
 //! blocks. The kernel checks every entry and keeps one table of every block
 //! with its owner (the base catalogue, its own header and footer, modules).
 //!
+//! # Run-once jobs
+//! `at(conn, ctx, module, Once { .. })` schedules a command to run once at a
+//! set time, on the caller's own transaction; `cancel_key` cancels it while
+//! it is pending. The command must be safe to run twice. A long one calls
+//! `progress(pool, ctx, done, total, step)`, which renews its lease and returns
+//! `Flow::Stop` once a person has asked it to stop. To end the job cancelled,
+//! the command then returns an error; a command that returns `Ok` is recorded
+//! `done` with the outcome `ok_after_stop`.
+//!
 //! # Tests
 //! With the `testkit` feature (a module's dev-dependency),
 //! `testkit::TestSite::new` builds a throwaway site with the given modules
@@ -86,6 +95,8 @@ pub use crate::auth::{Actor, ActorKind};
 pub use crate::command::{Autonomy, Command, CommandError, FieldErrors};
 pub use crate::ctx::Ctx;
 pub use crate::entity::Entity;
+pub use crate::inbox::{Call, InboxItem, InboxSource};
+pub use crate::jobs::{Flow, JobDecl, Lane, Once, at, cancel_key, progress};
 pub use crate::module::{AppMount, Module, ModuleBuilder};
 pub use crate::module_db::{Audit, Db, Read, Tx};
 pub use crate::public_page::{

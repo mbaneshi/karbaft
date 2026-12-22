@@ -3,7 +3,7 @@
 	import { page } from '$app/state';
 	import { ErrorPanel, Link, PageHeader } from '$lib/components';
 	import { faDigits } from '$lib/components/digits';
-	import { entryById } from '$lib/components/catalog';
+	import { entryById, fixtureAttrs, fixtureView } from '$lib/components/catalog';
 	import { views, type ViewDefinition } from '$lib/api/views';
 	import { KIT } from '$lib/messages/kit';
 	import { galleryReads } from '$lib/view/galleryReads';
@@ -44,7 +44,6 @@
 	{#if !entry}
 		<ErrorPanel title="پیدا نشد" message="این جزء در فهرست نیست." />
 	{:else}
-		{@const E = entry.component}
 		<PageHeader title={entry.title} description="{faDigits(entry.fixtures.length)} نمونه، ساخته‌شده فقط از توصیف این جزء.">
 			{#snippet actions()}<Link href="{base}/dev-kit/catalog">همهٔ اجزا</Link>{/snippet}
 		</PageHeader>
@@ -111,19 +110,21 @@
 
 		{#if !fromTree}
 			{#each entry.fixtures as f (f.id)}
-				<section class="fixture" aria-labelledby="fx-{f.id}" data-fixture={f.id}>
+				{@const V = fixtureView(entry, f)}
+				<section class="fixture" aria-labelledby="fx-{f.id}" {...fixtureAttrs(f)}>
 					<h2 id="fx-{f.id}">{f.label}</h2>
-					<E {...f.props} />
+					<V {...f.props} />
 				</section>
 			{/each}
 		{:else if def}
 			{#each entry.fixtures as f (f.id)}
+				{@const V = fixtureView(entry, f)}
 				{@const node = nodeOf(f.id)}
-				<section class="fixture" aria-labelledby="fx-{f.id}" data-fixture={f.id}>
+				<section class="fixture" aria-labelledby="fx-{f.id}" {...fixtureAttrs(f)}>
 					<h2 id="fx-{f.id}">{f.label}</h2>
 					{#if mode === 'compare'}
 						<div class="compare">
-							<div><E {...f.props} /></div>
+							<div><V {...f.props} /></div>
 							<div>{#if node}<ViewTree root={{ id: '', type: 'view', children: [node] }} reads={galleryReads} />{/if}</div>
 						</div>
 					{:else if node}

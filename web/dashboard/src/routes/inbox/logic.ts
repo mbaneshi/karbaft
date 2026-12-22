@@ -1,0 +1,91 @@
+import { runCommand } from '$lib/api/commands';
+import type { InboxItem } from '$lib/api/inbox';
+import { faDigits } from '$lib/components/digits';
+import { INBOX } from './messages';
+
+export type { InboxItem };
+
+/** The Persian label of a source; a source this screen does not know keeps its own name. */
+export const sourceLabel = (source: string): string => INBOX.sources[source] ?? source;
+
+/** The markers a card shows: content from outside, or a page that moved on. */
+export const flags = (item: InboxItem): ('untrusted' | 'stale')[] => {
+	const out: ('untrusted' | 'stale')[] = [];
+	if (item.detail?.provenance === 'untrusted') out.push('untrusted');
+	if (item.detail?.stale === true) out.push('stale');
+	return out;
+};
+
+/** The inbox's own address: an item that points here has no screen of its own to open. */
+const OWN_PATH = '/inbox';
+
+/** Whether the card's link leads somewhere other than this page. */
+export const hasOwnScreen = (item: InboxItem): boolean => item.href !== OWN_PATH;
+
+/**
+ * Sources whose card shows all of what an approval does. A page change's
+ * preview and a message's recipient are on their own screens, so those are
+ * approved there.
+ */
+export const INLINE_APPROVE: readonly string[] = ['proposal'];
+
+/**
+ * Approval from the inbox needs the item's call, a page that has not moved
+ * on, a source in `INLINE_APPROVE`, and the input shown on the card (the
+ * server leaves it out for a reader who may not run the command).
+ */
+export const canApprove = (item: InboxItem): boolean =>
+	item.approve !== null &&
+	!flags(item).includes('stale') &&
+	INLINE_APPROVE.includes(item.source) &&
+	item.detail?.input !== undefined;
+
+/** One fact a card shows: its label, its text, and whether the text is code (left to right). */
+export type DetailLine = { label: string; text: string; code: boolean };
+
+const text = (v: unknown): string => (typeof v === 'string' ? v : v === undefined || v === null ? '' : JSON.stringify(v));
+
+/** The channel in plain words; a channel this screen does not know is shown as it is. */
+export const channelLabel = (channel: string): string => INBOX.channels[channel] ?? channel;
+
+/** What the card shows of the item's `detail`; a source this screen does not know shows none. */
+export function detailLines(item: InboxItem): DetailLine[] {
+	const d = item.detail ?? {};
+	const out: DetailLine[] = [];
+	const add = (label: string, v: unknown, code: boolean) => {
+		const t = text(v);
+		if (t) out.push({ label, text: t, code });
+	};
+	switch (item.source) {
+		case 'proposal':
+			add(INBOX.command, d.command, true);
+			if (d.input !== undefined) out.push({ label: INBOX.input, text: JSON.stringify(d.input), code: true });
+			break;
+		case 'changeset':
+			add(INBOX.pages, Array.isArray(d.pages) ? d.pages.map(text).join(INBOX.listSep) : '', false);
+			break;
+		case 'crm_outreach_draft':
+			add(INBOX.channel, typeof d.channel === 'string' ? channelLabel(d.channel) : d.channel, false);
+			add(INBOX.reason, d.reason, false);
+			break;
+	}
+	return out;
+}
+
+/** The heading's count: a full page from the server may not be all there is. */
+export const INBOX_LIMIT = 100;
+export const countLabel = (n: number): string => (n >= INBOX_LIMIT ? `${faDigits(INBOX_LIMIT)}+` : faDigits(n));
+
+/** The empty promise is made only when no source failed to answer. */
+export const showEmpty = (view: { items: unknown[]; failed: string[] }): boolean => view.items.length === 0 && view.failed.length === 0;
+
+/** Whether a command's answer is a refusal given in the answer itself (`{refused: …}`). */
+export const isRefusal = (answer: unknown): boolean =>
+	typeof answer === 'object' && answer !== null && !Array.isArray(answer) && 'refused' in answer;
+
+/** Posts the item's own call and returns what the command answered; an item without that call does nothing. */
+export async function decide(item: InboxItem, approve: boolean): Promise<unknown> {
+	const call = approve ? item.approve : item.reject;
+	if (!call) return undefined;
+	return runCommand(call.command, call.input);
+}
