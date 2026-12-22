@@ -1,12 +1,15 @@
-import { render } from '@testing-library/svelte';
+import { render, within } from '@testing-library/svelte';
 import { tick } from 'svelte';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { CATALOG } from '$lib/components/catalog';
+import { axisLabel } from '$lib/components/data/format';
+import { BAZDID } from '$lib/messages/bazdid';
 import type { ViewDefinition, ViewNode } from '$lib/api/views';
 import served from '../../../e2e/fixtures/views.json';
+import { listDetail } from './adapters';
 import { apiReads } from './apiReads';
-import { galleryReads } from './galleryReads';
-import { givenReads, type ReadProvider, type RecordsSource } from './reads';
+import { galleryReads, OVERVIEW } from './galleryReads';
+import { bazdidItem, givenReads, type ReadProvider, type RecordsSource } from './reads';
 import ViewTree from './ViewTree.svelte';
 
 // jsdom has no ResizeObserver (Svelte's bind:clientWidth uses it); charts fall back to 640 px.
@@ -117,6 +120,65 @@ describe('ViewTree', () => {
 		const { container } = render(ViewTree, { props: { root: root(node), reads: givenReads({ item }) } });
 		expect(container.querySelector('[aria-busy="true"]')).toBeNull();
 		expect(container.querySelector('article.stat')).toHaveTextContent('۷');
+	});
+
+	it('a named grid is a section with a hidden heading; without a name it is the grid alone', () => {
+		const card: ViewNode = { id: 'c', type: 'stat-card', props: { label: 'بازدیدکنندگان', value: 7, compare: false } };
+		const named: ViewNode = { id: 'g', type: 'view-grid', props: { gap: 'm', min: 'card', label: 'خلاصه' }, children: [card] };
+		const a = render(ViewTree, { props: { root: root(named), reads: galleryReads } });
+		const region = within(a.container).getByRole('region', { name: 'خلاصه' });
+		expect(region.tagName).toBe('SECTION');
+		const heading = within(region).getByRole('heading', { level: 2, name: 'خلاصه' });
+		expect(heading).toHaveClass('kit-visually-hidden');
+		expect(region.getAttribute('aria-labelledby')).toBe(heading.id);
+		const grid = region.querySelector(':scope > .view-grid');
+		expect(grid).toHaveClass('gap-m', 'min-card');
+		expect(grid!.querySelector(':scope > article.stat')).toHaveTextContent('۷');
+		a.unmount();
+		document.body.innerHTML = '';
+
+		const plainGrid: ViewNode = { ...named, props: { gap: 'm', min: 'card' } };
+		const b = render(ViewTree, { props: { root: root(plainGrid), reads: galleryReads } });
+		expect(b.container.querySelector('section')).toBeNull();
+		expect(b.container.querySelector('h2')).toBeNull();
+		expect(b.container.querySelector('.view-grid > article.stat')).toHaveTextContent('۷');
+	});
+
+	it('bazdidItem holds exactly the fields the read declares', () => {
+		const declared = served.reads.find((r) => r.name === 'bazdid.overview')!.fields;
+		const item = bazdidItem(OVERVIEW);
+		expect(Object.keys(item).sort()).toEqual([...declared].sort());
+		const days = OVERVIEW.trend.map((d) => d.day);
+		expect(days.length).toBeGreaterThan(1);
+		expect(item.ends).toEqual([axisLabel(days[0]), axisLabel(days[days.length - 1])]);
+		// the trend as the Bazdid route builds it for its report panel
+		expect(item.trend).toEqual({
+			shape: 'series',
+			label: BAZDID.trendDesc,
+			series: [
+				{ id: 'visitors', label: BAZDID.visitors, points: OVERVIEW.trend.map((d) => ({ x: d.day, y: d.visitors })) },
+				{ id: 'views', label: BAZDID.views, points: OVERVIEW.trend.map((d) => ({ x: d.day, y: d.views })) }
+			]
+		});
+		// one day or none: no ends, as the route gives its cards none
+		const oneDay = bazdidItem({ ...OVERVIEW, trend: OVERVIEW.trend.slice(0, 1) });
+		expect(oneDay.ends).toBeUndefined();
+		expect(Object.keys(oneDay).sort()).toEqual([...declared].sort());
+		expect(bazdidItem({ ...OVERVIEW, trend: [] }).ends).toBeUndefined();
+	});
+
+	it('the list-detail adapter hands on the starting filters and the toolbar snippet', () => {
+		const node: ViewNode = { id: 'rows', type: 'list-detail', props: { idPrefix: 'x-' }, bind: { from: 'daftar.browse' } };
+		const base = { entity: { label: 'x', labelPlural: 'x', columns: [], schema: { type: 'object', properties: {} }, commands: {} }, load: async () => ({ rows: [], next: null }) } as RecordsSource;
+		const bare = listDetail(node, { state: 'records', source: base })!;
+		expect('filters' in bare).toBe(false);
+		expect('actions' in bare).toBe(false);
+		const filters = [{ column: 'a', op: 'eq' as const, value: 1 }];
+		const actions = (() => {}) as unknown as NonNullable<RecordsSource['actions']>;
+		const full = listDetail(node, { state: 'records', source: { ...base, filters, actions } })!;
+		expect(full.filters).toBe(filters);
+		expect(full.actions).toBe(actions);
+		expect(full.idPrefix).toBe('x-');
 	});
 
 	it('a repeat draws its child once per item', () => {
