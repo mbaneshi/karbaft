@@ -1,6 +1,6 @@
 # Cell slice C1: the genome export Implementation Plan
 
-**Status:** draft for the founder. Nothing here is built. It is not built until the table "Decisions for the founder" is answered. **Issue:** to be opened when the plan is accepted.
+**Status:** the founder accepted the eight defaults on 2026-12-22. The supervisor session then gave the export to one builder, the session of #811 (`karb home export`, branch `claude/home-export`), so this plan is **not built as its own slice**. It stays as the record of what C1 asks for; the section "What this plan has that the home export does not" lists what is still open. **Issue:** #826.
 
 **Goal:** A cell can write its own shape (its settings, pages, pieces, texts and agent configuration) as a folder of small text files, the same bytes every time for the same state, and a host step can commit that folder to a git repository. Nothing personal and nothing secret is ever written to it.
 
@@ -132,6 +132,29 @@ Left out on purpose: the `notify` and `control_room` settings groups, users, ses
 - [ ] The guide shows the tree, the two commands and how to read a diff.
 - [ ] Run the tests of `crates/server`, format and lint, `deploy/test-genome.sh` and `deploy/test-ctl.sh`. State in the pull request exactly which ran.
 - [ ] One fresh reviewer reads the whole branch once before the pull request opens.
+
+## What this plan has that the home export does not
+
+Read from `claude/home-export` at `40c3919` (`crates/server/src/home.rs`, `tests/home_export.rs`). That build writes `modules.json`, `definitions/`, `records/<type>/<id>.json`, `settings/`, `translations/` and `HEAD.json`, from a reviewed list of record types and settings groups, and touches only the files it owns. It is the export; the points below are what this plan adds to it.
+
+| # | In this plan | Why it matters |
+|---|---|---|
+| 1 | **The way back** (Task 5): a reader that turns the tree into a `Pack`, and `karb pack apply` accepting the folder. References between records become `@key` and rows are ordered after what they point at | Without it the tree can be read but cannot seed a site, and ADR 0017's round trip is not tested |
+| 2 | **The host step** (Task 6): `karb-ctl genome-commit <site>`, the export run as the site's user, the repository kept where only root writes, a daily timer | The site's process must not run git or hold a repository credential |
+| 3 | **The tie to a backup**: the commit subject carries the event number of the head file, and no commit is made when only that file moved | A commit and a backup can be matched; restore from repository plus backup (slice C2) needs it |
+| 4 | **Plans** (`plans/<slug>.json`) | A pack carries them; they are not a record type, so a list of record types misses them |
+| 5 | **The engine's files** (`engine/`: agents, workflows, prompts, routing, budgets, policy, nodes) and **the theme package** (`theme/`) | They are the shape of the site's agents and look, and live as files outside the database |
+| 6 | **The `ai` settings group** | The site's switch for model calls is shape |
+| 7 | **`media.lock`**: every stored image a held record refers to | The files travel with the backup; the tree must say which ones it needs |
+| 8 | **`--check` with an exit code** | A host or a person can ask "did the shape change" without writing |
+
+**Findings from building it once.** This plan was built on a parked branch (`claude/cell-c1-genome-parked`, no pull request, not for merge) before the export was given to one builder. An independent review of that build found points the one export and its host step should be weighed against:
+
+1. A host step that copies a tree written by the site's user must refuse every hidden name (`.git`, `.gitignore`, `.gitattributes`, `.gitmodules`) and any name outside `[A-Za-z0-9._@-]`, and run git with hooks and the file-system monitor switched off. Checking for plain files alone is not enough.
+2. The check and the copy must work on the same bytes: move the tree into a folder only root owns, then check it, then copy. Refuse hard links and cap size and file count.
+3. Images are referred to in two ways: as `/media/<id>` inside text, and as a bare id in fields with the `image_file` widget (site logo and favicon, product photos, search images). A list of needed files must follow both.
+4. A stored string that starts with `@`, at any depth, is read by `pack apply` as a key; a stored string with `{{` is read as a placeholder. The way back must say so or escape them.
+5. The engine's files should be copied only when they parse under the engine's own types, not as raw bytes.
 
 ## Not in this slice
 
