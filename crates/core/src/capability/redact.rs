@@ -36,6 +36,39 @@ fn is_sep(c: char) -> bool {
     matches!(c, ' ' | '-' | '\u{a0}' | '.' | '/')
 }
 
+/// Record-id spans (start, end exclusive) in `chars`: a token shaped exactly
+/// like a UUID (8-4-4-4-12 hex digits) that stands alone and holds at least
+/// one letter. Its digit groups are part of an id, not a phone or a card
+/// number, so they are left as they are. A token of the same shape made of
+/// decimal digits only is not an id for this purpose and is scanned as usual.
+fn record_id_spans(chars: &[char]) -> Vec<(usize, usize)> {
+    const LEN: usize = 36;
+    const HYPHENS: [usize; 4] = [8, 13, 18, 23];
+    let mut out = Vec::new();
+    let mut i = 0;
+    while i + LEN <= chars.len() {
+        let span = &chars[i..i + LEN];
+        let shaped = span.iter().enumerate().all(|(n, c)| {
+            if HYPHENS.contains(&n) {
+                *c == '-'
+            } else {
+                c.is_ascii_hexdigit()
+            }
+        });
+        let alone = (i == 0 || !chars[i - 1].is_ascii_alphanumeric())
+            && chars
+                .get(i + LEN)
+                .is_none_or(|c| !c.is_ascii_alphanumeric());
+        if shaped && alone && span.iter().any(char::is_ascii_alphabetic) {
+            out.push((i, i + LEN));
+            i += LEN;
+        } else {
+            i += 1;
+        }
+    }
+    out
+}
+
 /// Email spans (start, end exclusive) in `chars`.
 fn email_spans(chars: &[char]) -> Vec<(usize, usize)> {
     let local = |c: char| c.is_ascii_alphanumeric() || "._%+-".contains(c);
@@ -92,6 +125,13 @@ impl Redactor {
             let p = self.placeholder("EMAIL", text.to_lowercase(), &text);
             taken[a..b].iter_mut().for_each(|t| *t = true);
             reps.push((a, b, p));
+        }
+
+        // A record id is not scanned for digits: three of its groups can
+        // read as an international number, and the model would get an id
+        // with a placeholder in its middle.
+        for (a, b) in record_id_spans(&chars) {
+            taken[a..b].iter_mut().for_each(|t| *t = true);
         }
 
         // Digit tokens: maximal runs of digits not already taken; a '+'
@@ -266,6 +306,35 @@ mod tests {
             Redactor::default().redact("٠٩١٢٣٤٥٦٧٨٩ و 0098 912 345 6789"),
             "[PHONE_1] و [PHONE_1]"
         );
+    }
+
+    #[test]
+    fn a_record_id_keeps_its_digits() {
+        // Three groups of this id read as `0098 9123 4567`, an international number.
+        let id = "01a29c1e-0098-9123-4567-85c2a845ff85";
+        let line = format!("[context] page {id} /home");
+        assert_eq!(Redactor::default().redact(&line), line);
+        // A phone beside an id is still replaced, and so is one in the same text.
+        let text = format!("{id} تماس: ۰۹۱۲ ۳۴۵ ۶۷۸۹ یا 0098 912 345 6789");
+        assert_eq!(
+            Redactor::default().redact(&text),
+            format!("{id} تماس: [PHONE_1] یا [PHONE_1]")
+        );
+        // Only the exact shape, standing alone, with a letter in it.
+        for not_an_id in [
+            // decimal digits only: scanned as usual
+            "01229011-0098-9123-4567-852284500085",
+            // glued to more text
+            "x01a29c1e-0098-9123-4567-85c2a845ff85",
+            "01a29c1e-0098-9123-4567-85c2a845ff85f",
+            // one group short
+            "01a29c1e-0098-9123-4567",
+        ] {
+            assert!(
+                Redactor::default().redact(not_an_id).contains("[PHONE_1]"),
+                "{not_an_id} should still be scanned"
+            );
+        }
     }
 
     #[test]

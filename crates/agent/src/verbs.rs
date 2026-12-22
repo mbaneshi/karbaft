@@ -252,11 +252,19 @@ pub async fn job(State(st): State<AgentState>, RawQuery(query): RawQuery) -> Res
 }
 
 pub async fn status(State(st): State<AgentState>) -> Response {
+    match build_status(&st).await {
+        Some(report) => Json(report).into_response(),
+        None => ops_failed(),
+    }
+}
+
+/// The status report, or `None` when the ops path failed (already logged by kind).
+pub(crate) async fn build_status(st: &AgentState) -> Option<StatusReport> {
     let raw = match st.ops.status_json().await {
         Ok(raw) => raw,
         Err(e) => {
             tracing::warn!(error = %e, outcome = "ops_failed", "status: ops call failed");
-            return ops_failed();
+            return None;
         }
     };
     let ctl: Vec<CtlSite> = match serde_json::from_slice(&raw) {
@@ -266,7 +274,7 @@ pub async fn status(State(st): State<AgentState>) -> Response {
                 outcome = "ops_failed",
                 "status: ops output is not the expected JSON"
             );
-            return ops_failed();
+            return None;
         }
     };
     let sites = ctl
@@ -295,7 +303,7 @@ pub async fn status(State(st): State<AgentState>) -> Response {
     let generated_at = DateTime::from_timestamp(now, 0)
         .map(|t| t.to_rfc3339_opts(SecondsFormat::Secs, true))
         .unwrap_or_default();
-    Json(StatusReport {
+    Some(StatusReport {
         protocol: PROTOCOL.to_string(),
         agent_version: AGENT_VERSION.to_string(),
         host_id: st.cfg.host_id.clone(),
@@ -304,7 +312,6 @@ pub async fn status(State(st): State<AgentState>) -> Response {
         sites,
         offsite,
     })
-    .into_response()
 }
 
 /// `karb-20261211T033000Z.db` → `2026-12-11T03:30:00Z`; anything else → None.

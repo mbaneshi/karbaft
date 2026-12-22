@@ -4,4 +4,4 @@
 {%- if p.image_src %}<video class="hero-video" autoplay muted loop playsinline aria-hidden="true" poster="{{ p.image_src|safe_url }}">{% if d.hero_video.webm %}<source src="{{ d.hero_video.webm }}" type="video/webm">{% endif %}{% if d.hero_video.mp4 %}<source src="{{ d.hero_video.mp4 }}" type="video/mp4">{% endif %}</video>{% endif %}
 <h1>{{ p.title }}</h1>
 {% if p.subtitle %}<p>{{ p.subtitle }}</p>{% endif %}
-{% if p.cta_label and p.cta_href %}<p><a class="btn" href="{{ p.cta_href|safe_url }}">{{ p.cta_label }}{{ icon("arrow-forward") }}</a></p>{% endif %}</div>
+{% if d.hero_actions %}<p class="hero-actions">{% for b in d.hero_actions %}<a class="btn{% if b.quiet %} btn-quiet{% endif %}" href="{{ b.href|safe_url }}">{% for code in b.label %}<span lang="{{ code }}">{{ b.label[code] }}</span>{% endfor %}</a>{% endfor %}</p>{% elif p.cta_label and p.cta_href %}<p><a class="btn" href="{{ p.cta_href|safe_url }}">{{ p.cta_label }}{{ icon("arrow-forward") }}</a></p>{% endif %}</div>

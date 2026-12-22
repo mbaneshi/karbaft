@@ -28,3 +28,9 @@ if [[ -z "$body" ]]; then
 fi
 
 echo "release note ok: docs/releases/$tag.md"
+
+# The decision-record table lists every record (scripts/adr-index): pull
+# requests do not add their own row, the release pull request does.
+if [[ -e "$root/docs/adr/README.md" ]]; then
+  ADR_ROOT="$root" "$(CDPATH= cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/adr-index" --check
+fi
