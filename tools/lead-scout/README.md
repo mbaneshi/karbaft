@@ -1,7 +1,10 @@
 # lead-scout
 
-A userland tool that builds a lawful, provenance-tagged list of dental clinics in
-Shiraz and the wider Fars province, written as a **CRM import CSV** (CRM v1 spec).
+A userland tool that builds a lawful, provenance-tagged list of businesses (dental
+clinics, surveying offices, engineering offices) in Shiraz and the wider Fars province,
+written as a **CRM import CSV** (CRM v1 spec). What to look for is an *industry*
+profile and where is an *area*, both data in `src/profiles.ts`: a new trade or region
+is one entry there, and the CRM sees only the `category` text.
 It lives outside the engine: it talks to a site only through the CSV it produces.
 
 Discovery only. It does not verify contacts, qualify leads or contact anyone.
@@ -13,15 +16,23 @@ cd tools/lead-scout
 bun install
 bun run scout                 # Shiraz rows → out/leads.csv + out/report.json
 bun run scout --scope fars    # every named clinic in Fars province
+bun run scout --industry surveying   # surveying offices (also: engineering; default: dental)
 bun run scout --presence      # opt-in: homepage digital-presence check
 bun run scout --print-query   # show the Overpass query
 bun test                      # the gate
 ```
 
-Options: `--cache <file>` (default `.cache/overpass-fars.json`), `--refresh` (re-run the
-query), `--endpoint <url>` (another public Overpass instance when the main one is
-down), `--out <dir>` (default `out/`). `.cache/` and `out/` are gitignored: generated
-lists stay out of git.
+Options: `--industry <id>` (`dental` by default), `--cache <file>` (default
+`.cache/overpass-fars.json` for dental, `.cache/overpass-fars-<industry>.json` for the
+others, so industries never read each other's cache), `--refresh` (re-run the query),
+`--endpoint <url>` (another public Overpass instance when the main one is down),
+`--out <dir>` (default `out/` for dental, `out/<industry>/` for the others). `.cache/`
+and `out/` are gitignored: generated lists stay out of git. The same data gives the
+same CSV: rows are sorted by their stable `source_ref`, whatever order Overpass answers in.
+
+The surveying and engineering tags are a starting point and have not been checked
+against the live Overpass service; OSM coverage of Iranian offices is uneven, so a
+short result says little about the market.
 
 ## From find-clinic
 
@@ -36,6 +47,16 @@ import CSV (`leads.csv` + `report.json`). Filters: `--city`, `--province`,
 - **Exported:** the business landline only, `source=import`,
   `source_ref=find-clinic:<id>`, and `usage_restrictions` naming the upstream
   sources. Rows that came from OpenStreetMap carry the ODbL sentence.
+- **Fail closed on sources:** only rows whose every recorded source is open (today
+  `osm`) are exported. A row with any other source (`exiryab`, `divar`, `overture`, an
+  unknown one) or with no recorded source is left out and counted (`skipped_restricted`,
+  `skipped_no_provenance`, and `restricted_by_source` in the report). find-clinic merges
+  sources into one row and keeps no per-field origin, so a restricted source cannot be
+  peeled off a row. ExirYab's terms forbid reuse without written permission. To let a
+  source through, record the grant on the command line:
+  `--permission exiryab="written reply 2026-12-23"` (repeatable). The reference goes into
+  the row's `usage_restrictions` and into the report. Only the dental data lives in
+  find-clinic, so `--industry` other than dental is refused with `--from-clinic-db`.
 - **Never exported:** mobile numbers, find-clinic `status` and `notes` (private
   sales notes).
 - **Read-only:** the database is opened read-only and never written.
@@ -84,7 +105,8 @@ names, phone numbers or emails.
    never a retry loop.
 2. **Other directories**: not used until their source and licence are verified and
    written down here. Overture Maps Places (CDLA-Permissive-2.0 / Apache-2.0) is a
-   candidate for a later version.
+   candidate: until it is verified and added to `OPEN_SOURCES` in `src/policy.ts`, rows
+   that carry it are held back like any other restricted source.
 3. **Clinic websites**: homepage only, for the presence score.
 4. **Manual rows**: add them to the CSV with `source=manual`.
 

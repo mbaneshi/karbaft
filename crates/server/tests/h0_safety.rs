@@ -272,11 +272,14 @@ async fn reads_are_not_checked() {
 /// `crm.outreach.check`: a read; the recipient comes back masked.
 /// `crm.outreach.reconcile`: copies settled outbox states onto queued drafts
 /// and notes each once; sends nothing.
+/// `lead.followup.check`: a read; answers only whether a lead still waits for
+/// a follow-up, with nothing about the person, and refuses a visitor.
 fn agent_auto_allowed(name: &str) -> bool {
     name.ends_with(".intake")
         || name == "appointment.find_slots"
         || name == "appointment.day"
         || name == "knowledge.search"
+        || name == "lead.followup.check"
         || OUTREACH_AUTO.contains(&name)
 }
 
@@ -503,11 +506,13 @@ async fn f1_visitor_runs_only_the_reviewed_list() {
         // visitor check; `visitor_cannot_search_knowledge` covers it. So do
         // `crm.outreach.draft` and `.check`; the crm test
         // `visitors_cannot_run_the_auto_outreach_commands` covers all three.
+        // `lead.followup.check` likewise; `visitor_cannot_check_a_lead` covers it.
         if name.ends_with(".intake")
             || VISITOR_COMMANDS.contains(&name.as_str())
             || name == "knowledge.search"
             || name == "crm.outreach.draft"
             || name == "crm.outreach.check"
+            || name == "lead.followup.check"
         {
             continue;
         }
@@ -539,6 +544,32 @@ async fn visitor_cannot_search_knowledge() {
             &Ctx::system(visitor),
             "knowledge.search",
             json!({"query": "x"}),
+        )
+        .await;
+    assert!(
+        matches!(out, Err(CommandError::Forbidden { .. })),
+        "expected Forbidden, got {out:?}"
+    );
+}
+
+/// `lead.followup.check` is `Auto` too; it refuses any visitor itself, with
+/// a well-formed input and whatever the visitor holds.
+#[cfg(feature = "leads")]
+#[tokio::test]
+async fn visitor_cannot_check_a_lead() {
+    let (_app, state, _d) = setup().await;
+    let visitor = Actor {
+        sub: "visitor".into(),
+        username: "visitor".into(),
+        perms: vec!["*:*".into()],
+        kind: ActorKind::Visitor,
+    };
+    let out = state
+        .commands
+        .run(
+            &Ctx::system(visitor),
+            "lead.followup.check",
+            json!({"id": "any-lead"}),
         )
         .await;
     assert!(

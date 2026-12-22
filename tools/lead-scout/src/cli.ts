@@ -9,32 +9,42 @@ import { toCsv } from "./csv.ts";
 import { dedupe } from "./dedupe.ts";
 import { normaliseOsm, type Normalised } from "./normalize.ts";
 import { buildQuery, loadOverpass, OVERPASS_URL } from "./overpass.ts";
+import { parsePermissions, type Permission } from "./policy.ts";
+import { DEFAULT_INDUSTRY, INDUSTRIES, industryOf } from "./profiles.ts";
 import { checkPresence } from "./presence.ts";
 import { BusinessRow, type Presence } from "./schema.ts";
 
-const HELP = `lead-scout: dental clinics in Shiraz / Fars from OpenStreetMap → CRM import CSV
+const HELP = `lead-scout: businesses in Shiraz / Fars from OpenStreetMap → CRM import CSV
 
 Usage: bun run scout [options]
-  --cache <file>     Overpass cache file (default .cache/overpass-fars.json)
+  --industry <id>    ${Object.keys(INDUSTRIES).join(" | ")} (default ${DEFAULT_INDUSTRY}): what to look for
+  --cache <file>     Overpass cache file (default .cache/overpass-fars.json for dental,
+                     .cache/overpass-fars-<industry>.json for the others)
   --refresh          Re-run the Overpass query even if the cache exists
   --endpoint <url>   Overpass endpoint (default ${OVERPASS_URL})
-  --out <dir>        Output folder (default out/)
+  --out <dir>        Output folder (default out/ for dental, out/<industry>/ for the others)
   --scope <s>        shiraz | fars (default shiraz): which rows go in the CSV
   --from-clinic-db <file>  Build the CSV from a find-clinic SQLite export instead of OSM (no network)
   --city <name>      With --from-clinic-db: only this city
   --province <name>  With --from-clinic-db: only this province
   --kinds <a,b>      With --from-clinic-db: clinic kinds to include (default clinic,office)
+  --permission <source>=<reference>
+                     With --from-clinic-db, repeatable: let rows from a source that is not open
+                     (anything except osm and overture) through, citing the written permission.
+                     Without it such rows are left out, and so are rows with no recorded source.
   --presence         Opt-in: check each clinic's homepage (robots.txt respected)
   --print-query      Print the Overpass query and exit
 `;
 
 const { values } = parseArgs({
   options: {
-    cache: { type: "string", default: ".cache/overpass-fars.json" },
+    industry: { type: "string", default: DEFAULT_INDUSTRY },
+    cache: { type: "string" },
     refresh: { type: "boolean", default: false },
     endpoint: { type: "string" },
-    out: { type: "string", default: "out" },
+    out: { type: "string" },
     scope: { type: "string", default: "shiraz" },
+    permission: { type: "string", multiple: true },
     "from-clinic-db": { type: "string" },
     city: { type: "string" },
     province: { type: "string" },
@@ -45,18 +55,30 @@ const { values } = parseArgs({
   },
 });
 
+// Messages name the problem only: never a row, a clinic name or a phone number.
+const fail = (msg: string): never => {
+  console.error(`lead-scout: ${msg}`);
+  process.exit(2);
+};
+
 if (values.help) {
   console.log(HELP);
-  process.exit(0);
-}
-if (values["print-query"]) {
-  console.log(buildQuery());
   process.exit(0);
 }
 if (values.scope !== "shiraz" && values.scope !== "fars") {
   console.error("--scope must be shiraz or fars");
   process.exit(2);
 }
+const industry = values.industry;
+const profile = industryOf(industry);
+if (!profile) fail(`--industry must be one of: ${Object.keys(INDUSTRIES).join(", ")}`);
+if (values["print-query"]) {
+  console.log(buildQuery(industry));
+  process.exit(0);
+}
+const isDefaultIndustry = industry === DEFAULT_INDUSTRY;
+const cachePath = values.cache ?? (isDefaultIndustry ? ".cache/overpass-fars.json" : `.cache/overpass-fars-${industry}.json`);
+const outDir = values.out ?? (isDefaultIndustry ? "out" : join("out", industry));
 
 /** Write leads.csv and report.json (shared by the OSM and find-clinic paths); returns both paths. */
 async function writeOutputs(outDir: string, rows: BusinessRow[], report: object): Promise<{ csvPath: string; reportPath: string }> {
@@ -68,16 +90,21 @@ async function writeOutputs(outDir: string, rows: BusinessRow[], report: object)
   return { csvPath, reportPath };
 }
 
-// Messages name the problem only: never a row, a clinic name or a phone number.
-const fail = (msg: string): never => {
-  console.error(`lead-scout: ${msg}`);
-  process.exit(2);
-};
 const clinicDb = values["from-clinic-db"];
 if (clinicDb === undefined) {
   for (const f of ["city", "province", "kinds"] as const) {
     if (values[f] !== undefined) fail(`--${f} needs --from-clinic-db`);
   }
+  if (values.permission !== undefined) fail("--permission needs --from-clinic-db");
+}
+if (clinicDb !== undefined && !isDefaultIndustry) {
+  fail(`--industry ${industry} is not supported with --from-clinic-db (the find-clinic database holds dental clinics only)`);
+}
+let permissions: Permission[] = [];
+try {
+  permissions = parsePermissions(values.permission ?? []);
+} catch (e) {
+  fail(`--permission: ${(e as Error).message}`);
 }
 for (const f of ["city", "province"] as const) {
   if (values[f] !== undefined && !values[f]!.trim()) fail(`--${f} must not be empty`);
@@ -104,6 +131,8 @@ if (clinicDb !== undefined) {
       ...(values.city ? { city: values.city } : {}),
       ...(values.province ? { province: values.province } : {}),
       ...(kinds ? { kinds } : {}),
+      category: profile!.category,
+      permissions,
     });
   } catch {
     fail("could not read the clinics table");
@@ -113,6 +142,8 @@ if (clinicDb !== undefined) {
   const counts = {
     skipped_no_name: res.skipped.no_name,
     skipped_other_kind: res.skipped.other_kind,
+    skipped_restricted: res.skipped.restricted,
+    skipped_no_provenance: res.skipped.no_provenance,
     mobile_only: res.mobile_only,
     csv_rows: d.rows.length,
     with_phone: d.rows.filter((r) => r.phone).length,
@@ -130,16 +161,20 @@ if (clinicDb !== undefined) {
     source: { name: "find-clinic export", path_basename: basename(clinicDb) },
     scope,
     counts,
+    // Sources whose rows were held back, with how many; and the permissions that let rows through.
+    restricted_by_source: res.restricted_by_source,
+    permissions_recorded: permissions,
     certain_duplicates: d.certain,
     possible_duplicates: d.possible,
   };
-  const { csvPath, reportPath } = await writeOutputs(values.out, d.rows, report);
+  const { csvPath, reportPath } = await writeOutputs(outDir, d.rows, report);
   console.log(JSON.stringify(counts));
   console.log(`wrote ${csvPath} and ${reportPath}`);
   process.exit(0);
 }
 
-const { data, fromCache } = await loadOverpass(values.cache, {
+const { data, fromCache } = await loadOverpass(cachePath, {
+  industry,
   refresh: values.refresh,
   ...(values.endpoint ? { endpoint: values.endpoint } : {}),
 });
@@ -148,10 +183,12 @@ const collectedAt = data.osm3s?.timestamp_osm_base ?? new Date().toISOString();
 const normalised: Normalised[] = [];
 let unnamed = 0;
 for (const el of data.elements) {
-  const n = normaliseOsm(el, new Date(collectedAt).toISOString());
+  const n = normaliseOsm(el, new Date(collectedAt).toISOString(), profile!.category);
   if (n) normalised.push(n);
   else unnamed++;
 }
+// A stable order, so the same data gives the same CSV whatever order Overpass answers in.
+normalised.sort((a, b) => (a.row.source_ref < b.row.source_ref ? -1 : a.row.source_ref > b.row.source_ref ? 1 : 0));
 const scoped = normalised.filter((n) => values.scope === "fars" || n.extra.in_shiraz);
 const rows = scoped.map((n) => BusinessRow.parse(n.row));
 const d = dedupe(rows);
@@ -175,8 +212,9 @@ const report = {
     licence: "ODbL 1.0, © OpenStreetMap contributors",
     osm_base: data.osm3s?.timestamp_osm_base ?? null,
     from_cache: fromCache,
-    query: buildQuery(),
+    query: buildQuery(industry),
   },
+  industry,
   scope: values.scope,
   counts: {
     osm_elements: data.elements.length,
@@ -196,6 +234,6 @@ const report = {
   extras: d.rows.map((r) => extras.get(r.source_ref)),
   presence,
 };
-const { csvPath, reportPath } = await writeOutputs(values.out, d.rows, report);
+const { csvPath, reportPath } = await writeOutputs(outDir, d.rows, report);
 console.log(JSON.stringify(report.counts));
 console.log(`wrote ${csvPath} and ${reportPath}`);

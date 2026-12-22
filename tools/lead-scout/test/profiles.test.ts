@@ -1,0 +1,59 @@
+import { describe, expect, test } from "bun:test";
+import { buildQuery } from "../src/overpass.ts";
+import { AREAS, DEFAULT_INDUSTRY, INDUSTRIES, areaOf, industryOf } from "../src/profiles.ts";
+
+describe("industry profiles", () => {
+  test("every profile has an id that matches its key, a category and selectors", () => {
+    for (const [key, p] of Object.entries(INDUSTRIES)) {
+      expect(p.id).toBe(key);
+      expect(p.category.trim()).not.toBe("");
+      expect(p.selectors.length).toBeGreaterThan(0);
+      for (const s of p.selectors) expect(s.startsWith("nwr[")).toBe(true);
+    }
+  });
+
+  test("categories are unique, so a CRM filter can tell industries apart", () => {
+    const cats = Object.values(INDUSTRIES).map((p) => p.category);
+    expect(new Set(cats).size).toBe(cats.length);
+  });
+
+  test("dental stays the default and keeps its category", () => {
+    expect(DEFAULT_INDUSTRY).toBe("dental");
+    expect(industryOf("dental")!.category).toBe("dental clinic");
+  });
+
+  test("unknown industry or area is undefined, never a silent fallback", () => {
+    expect(industryOf("bakery")).toBeUndefined();
+    expect(industryOf("")).toBeUndefined();
+    expect(areaOf("atlantis")).toBeUndefined();
+    expect(areaOf("fars")).toBe(AREAS.fars);
+  });
+});
+
+describe("buildQuery", () => {
+  test("the default query is exactly the original dental query", () => {
+    expect(buildQuery()).toBe(`[out:json][timeout:120];
+area["boundary"="administrative"]["admin_level"="4"]["name:en"~"^Fars( Province)?$"]->.fars;
+(
+  nwr["amenity"="dentist"](area.fars);
+  nwr["healthcare"="dentist"](area.fars);
+);
+out center tags;`);
+  });
+
+  test("surveying and engineering queries use their own selectors, inside the same area", () => {
+    const s = buildQuery("surveying");
+    expect(s).toContain('nwr["office"="surveyor"](area.fars);');
+    expect(s).toContain("out center tags");
+    expect(s).not.toContain("dentist");
+    const e = buildQuery("engineering");
+    expect(e).toContain('nwr["office"="engineer"](area.fars);');
+    expect(e).not.toContain("dentist");
+    expect(e).not.toContain("surveyor");
+  });
+
+  test("an unknown industry or area throws instead of querying something else", () => {
+    expect(() => buildQuery("bakery")).toThrow(/industry/);
+    expect(() => buildQuery("dental", "atlantis")).toThrow(/area/);
+  });
+});
