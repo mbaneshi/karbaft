@@ -1,6 +1,6 @@
 # RFC: credentials, matching and relay for foreign messaging channels
 
-Status: **draft for the founder**, 2026-12-22. The founder's answers are recorded in section 8; the question on the founder's own Iranian-lane brand sites is answered in section 9, with a proposed amendment to ADR 0029 in section 10 that the founder still has to accept. Docs only. Author: the `sup` session. Starts issue #803 ("Telegram first, then the Meta family, with an RFC before any credential").
+Status: **accepted by the founder, 2026-12-22**, including the proposed amendment to ADR 0029 in section 10 (to be copied into the ADR by its own docs change). The founder's answers are recorded in section 8; the question on the founder's own Iranian-lane brand sites is answered in section 9, with a proposed amendment to ADR 0029 in section 10 that the founder still has to accept. Docs only. Author: the `sup` session. Starts issue #803 ("Telegram first, then the Meta family, with an RFC before any credential").
 Builds on: ADR 0029 (the foreign lane), ADR 0019 (provider accounts), ADR 0023 (integration taxonomy), `2026-12-21-foreign-adapter-contracts.md` (messenger v2, inbound intake, relay), `2026-12-22-host-agent-outbound-mode.md`.
 
 **No credential is created, requested, stored or typed anywhere until the founder accepts this RFC.** This document changes no code.
