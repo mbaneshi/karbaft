@@ -187,31 +187,31 @@ pub struct Order {
     #[schemars(extend("x-label" = "سفارش", "x-widget" = "text"))]
     pub title: String,
     #[serde(default)]
-    #[schemars(extend("x-label" = "شماره", "x-agent" = true, "x-hidden" = true))]
+    #[schemars(extend("x-label" = "شماره", "x-hidden" = true))]
     pub number: i64,
     #[serde(default)]
-    #[schemars(extend("x-label" = "وضعیت", "x-agent" = true))]
+    #[schemars(extend("x-label" = "وضعیت"))]
     pub state: OrderState,
     #[serde(default)]
-    #[schemars(extend("x-label" = "وضعیت پرداخت", "x-agent" = true))]
+    #[schemars(extend("x-label" = "وضعیت پرداخت"))]
     pub payment_state: PaymentState,
     #[serde(default)]
     #[schemars(extend("x-label" = "روش پرداخت"))]
     pub payment_method: PaymentMethod,
     #[serde(default)]
-    #[schemars(extend("x-label" = "کالاها", "x-agent" = true))]
+    #[schemars(extend("x-label" = "کالاها"))]
     pub lines: Vec<OrderLine>,
     #[serde(default)]
-    #[schemars(extend("x-label" = "جمع کالاها (ریال)", "x-agent" = true))]
+    #[schemars(extend("x-label" = "جمع کالاها (ریال)"))]
     pub items_rial: i64,
     #[serde(default)]
     #[schemars(length(max = 60), extend("x-label" = "روش ارسال", "x-widget" = "text"))]
     pub delivery_name: String,
     #[serde(default)]
-    #[schemars(extend("x-label" = "هزینهٔ ارسال (ریال)", "x-agent" = true))]
+    #[schemars(extend("x-label" = "هزینهٔ ارسال (ریال)"))]
     pub delivery_rial: i64,
     #[serde(default)]
-    #[schemars(extend("x-label" = "مبلغ کل (ریال)", "x-agent" = true))]
+    #[schemars(extend("x-label" = "مبلغ کل (ریال)"))]
     pub total_rial: i64,
     // What the buyer typed. Lengths only here: the hook says what is required,
     // because retention empties these and the row must stay valid.
@@ -274,7 +274,7 @@ pub struct Order {
     #[schemars(extend("x-label" = "اثر کلید فرم", "x-widget" = "text", "x-hidden" = true))]
     pub key_hash: String,
     #[serde(default)]
-    #[schemars(extend("x-label" = "زمان ثبت", "x-widget" = "text", "x-hidden" = true, "x-agent" = true))]
+    #[schemars(extend("x-label" = "زمان ثبت", "x-widget" = "text", "x-hidden" = true))]
     pub placed_at: Option<String>,
     #[serde(default)]
     #[schemars(extend("x-label" = "زمان پاک شدن مشخصات", "x-widget" = "text", "x-hidden" = true))]
@@ -657,11 +657,23 @@ pub struct ShopSettings {
     pub after_note: String,
 }
 
+/// Sixteen digits that are not all zeros: without such a number card payment
+/// is not offered.
+pub(crate) fn real_card(number: &str) -> bool {
+    let number: String = fold(number)
+        .chars()
+        .filter(|c| !matches!(c, ' ' | '-'))
+        .collect();
+    number.len() == 16
+        && number.bytes().all(|b| b.is_ascii_digit())
+        && number.bytes().any(|b| b != b'0')
+}
+
 impl ShopSettings {
     pub fn allows(&self, method: PaymentMethod) -> bool {
         match method {
             PaymentMethod::OnDelivery => self.on_delivery,
-            PaymentMethod::Card => self.card && !self.card_number.is_empty(),
+            PaymentMethod::Card => self.card && real_card(&self.card_number),
         }
     }
 }
@@ -679,12 +691,8 @@ impl Entity for ShopSettings {
         if data["key"] != json!("site") {
             errors.push(("/key".to_owned(), "pattern".to_owned()));
         }
-        let number: String = fold(data["card_number"].as_str().unwrap_or(""))
-            .chars()
-            .filter(|c| !matches!(c, ' ' | '-'))
-            .collect();
-        let sixteen = number.len() == 16 && number.bytes().all(|b| b.is_ascii_digit());
-        if !sixteen && (!number.is_empty() || data["card"] == true) {
+        let number = data["card_number"].as_str().unwrap_or("").trim();
+        if !real_card(number) && (!number.is_empty() || data["card"] == true) {
             errors.push(("/card_number".to_owned(), "pattern".to_owned()));
         }
         errors

@@ -1,5 +1,5 @@
 import AxeBuilder from '@axe-core/playwright';
-import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
+import { expect, test, type APIRequestContext, type Page, type Browser } from '@playwright/test';
 import { SHOP_PORT } from '../playwright.site.config';
 import { addAdmin } from './user.mjs';
 
@@ -262,6 +262,21 @@ test('every look draws the cards as an even grid', async ({ browser }) => {
 	await context.close();
 });
 
+/** The pack offers no card payment until a card is entered; this one is made up. */
+async function takeCards(browser: Browser) {
+	const context = await browser.newContext();
+	const api = context.request;
+	const login = await api.post(`${origin}/v1/auth/login`, { data: addAdmin('shop') });
+	expect(login.status(), 'the run-time admin signs in').toBe(204);
+	const found = await (await api.get(`${origin}/v1/entities/shop_settings`)).json();
+	const row = found.items[0];
+	const saved = await api.put(`${origin}/v1/entities/shop_settings/${row.id}`, {
+		data: { version: row.version, data: { ...row.data, card: true, card_number: '1111 2222 3333 4444', card_holder: 'نمونه (این کارت واقعی نیست)' } }
+	});
+	expect(saved.ok(), await saved.text()).toBe(true);
+	await context.close();
+}
+
 /** Fills the order form; the buyer is made up. */
 async function fill(page: Page) {
 	await page.locator('main input[name="name"]').fill('خریدار آزمایشی');
@@ -275,6 +290,7 @@ async function fill(page: Page) {
 
 test('an order is placed without script, and its status page is drawn at 360 and 1280', async ({ browser }) => {
 	test.setTimeout(120_000);
+	await takeCards(browser);
 	const plain = await browser.newContext({ viewport: { width: 360, height: 780 }, javaScriptEnabled: false, locale: 'fa-IR', timezoneId: 'Asia/Tehran' });
 	const buyer = await plain.newPage();
 	await buyer.goto(`${origin}${PRODUCT}`);

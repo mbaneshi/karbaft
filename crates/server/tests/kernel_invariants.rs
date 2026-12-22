@@ -741,7 +741,7 @@ async fn order_parents(w: &World, type_: &str) {
         rows.push((
             "shop_shop_settings",
             "k1-shop-settings",
-            r#"{"key":"site","on_delivery":true,"card":true,"card_number":"0000 0000 0000 0000","card_holder":"","after_note":""}"#.to_owned(),
+            r#"{"key":"site","on_delivery":true,"card":true,"card_number":"1111 2222 3333 4444","card_holder":"","after_note":""}"#.to_owned(),
         ));
     }
     if type_ == "shop_payment_claim" {
@@ -1604,6 +1604,10 @@ async fn prepare(w: &World, name: &str) -> Value {
             json!({"id": create(w, "shop_order").await, "reason": "پشیمان شد"})
         }
         // A delivered order older than the retention period.
+        "shop_order.note_claim" => json!({"entity_type": "shop_payment_claim",
+            "entity_id": create(w, "shop_payment_claim").await,
+            "event": "shop_payment_claim.created",
+            "at": "2026-12-22T00:00:00Z"}),
         "shop_order.retention" => {
             insert_row(
                 w,
@@ -2001,10 +2005,10 @@ const CAUSE_NOT_APPLICABLE: &[&str] = &[
     "shop_product.read",
     #[cfg(feature = "shop")]
     "shop_product.find",
+    // Writes the order's own history event and no row: the claim's hook
+    // has already moved the order.
     #[cfg(feature = "shop")]
-    "shop_order.read",
-    #[cfg(feature = "shop")]
-    "shop_order.find",
+    "shop_order.note_claim",
     // Read only; writes its audit event and nothing else.
     "engine.approval.list",
     // Read only; writes its audit event and nothing else.

@@ -20,7 +20,7 @@
 | `redirects` | نشانی‌های قدیمی | 0.1.0 |  | redirects |
 | `aliases` | نشانی‌های قدیمی با محتوا | 0.1.0 |  | aliases |
 
-## Commands (165)
+## Commands (164)
 
 | name | permission | autonomy | description |
 |---|---|---|---|
@@ -165,9 +165,8 @@
 | `shop_order.create` | `shop_order:write` | ask | Create a shop_order (سفارش); returns its id and version. |
 | `shop_order.delete` | `shop_order:write` | ask | Delete a shop_order (سفارش); optimistic lock by version, needs approval for agents. |
 | `shop_order.erase` | `shop_order:erase` | never | Erase a shop_order (سفارش); erases personal data on request; people only, never agents. |
-| `shop_order.find` | `shop_order:read` | auto | Find shop_order rows (سفارش), newest first, by equal values of: delivery_rial, items_rial, lines, number, payment_state, placed_at, state, total_rial. Returns only those fields. |
 | `shop_order.intake` | `shop_order:intake` | auto | Submit a shop_order (سفارش); public form submission, only the intake fields are kept. |
-| `shop_order.read` | `shop_order:read` | auto | Read one shop_order (سفارش) by id. Returns only: delivery_rial, items_rial, lines, number, payment_state, placed_at, state, total_rial. |
+| `shop_order.note_claim` | `shop_order:system` | never | System only: writes a buyer's payment claim into the history of its order. |
 | `shop_order.retention` | `shop_order:system` | never | Blank buyers' details on finished orders older than the retention period. |
 | `shop_order.set_state` | `shop_order:write` | ask | Move an order one step: confirmed, packed, sent or delivered. |
 | `shop_order.update` | `shop_order:write` | ask | Update a shop_order (سفارش); optimistic lock by version. |

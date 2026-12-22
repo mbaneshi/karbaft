@@ -5,7 +5,7 @@
 
 use crate::order::{Order, OrderState, PaymentState, RETENTION_DAYS, timestamp};
 use karb_core::sdk::{
-    Autonomy, Command, CommandError, Ctx, Db, FieldErrors, Tx, async_trait, json, sqlx,
+    Audit, Autonomy, Command, CommandError, Ctx, Db, FieldErrors, Tx, async_trait, json, sqlx,
 };
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -267,5 +267,83 @@ impl Command for Retention {
         Ok(RetentionOutput {
             blanked: due.len() as u64,
         })
+    }
+}
+
+/// What the subscription on a new claim hands its command.
+#[derive(Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+#[allow(dead_code)] // a subscription sends all four; only the claim's id is read
+pub struct NoteClaimInput {
+    pub entity_type: String,
+    /// The claim.
+    pub entity_id: String,
+    pub event: String,
+    pub at: String,
+}
+
+#[derive(Debug, Serialize)]
+pub struct Noted {
+    pub noted: bool,
+}
+
+/// Writes a buyer's payment claim into the order's own history. The claim's
+/// hook moved the order in the claim's transaction but can log nothing; this
+/// event follows it, caused by the claim's `created` event, which holds who
+/// sent it.
+pub struct NoteClaim {
+    pub db: Db,
+}
+
+#[async_trait]
+impl Command for NoteClaim {
+    const NAME: &'static str = "shop_order.note_claim";
+    const DESCRIPTION: &'static str =
+        "System only: writes a buyer's payment claim into the history of its order.";
+    const PERMISSION: &'static str = "shop_order:system";
+    const AUTONOMY: Autonomy = Autonomy::Never;
+    type Input = NoteClaimInput;
+    type Output = Noted;
+
+    async fn execute(&self, ctx: &Ctx, input: NoteClaimInput) -> Result<Noted, CommandError> {
+        let mut tx = self.db.write(Self::NAME).await?;
+        let order: Option<String> = sqlx::query_scalar(
+            "SELECT json_extract(data, '$.order') FROM shop_shop_payment_claim WHERE id = ?",
+        )
+        .bind(&input.entity_id)
+        .fetch_optional(tx.conn())
+        .await
+        .map_err(other)?
+        .flatten();
+        let Some(order) = order else {
+            return Ok(Noted { noted: false });
+        };
+        // One event a claim, however often the job runs.
+        let missing: bool = sqlx::query_scalar(
+            "SELECT (SELECT COUNT(*) FROM shop_shop_payment_claim
+                     WHERE json_extract(data, '$.order') = ?1)
+                  > (SELECT COUNT(*) FROM event_log
+                     WHERE entity_type = 'shop_order' AND entity_id = ?1
+                       AND event = 'shop_order.payment_claimed')",
+        )
+        .bind(&order)
+        .fetch_one(tx.conn())
+        .await
+        .map_err(other)?;
+        if !missing {
+            return Ok(Noted { noted: false });
+        }
+        tx.audit(
+            ctx,
+            Audit {
+                entity_type: "shop_order",
+                entity_id: &order,
+                event: "shop_order.payment_claimed",
+                changed: &["payment_state"],
+            },
+        )
+        .await?;
+        tx.commit().await?;
+        Ok(Noted { noted: true })
     }
 }

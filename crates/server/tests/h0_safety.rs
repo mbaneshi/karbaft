@@ -298,21 +298,6 @@ const AGENT_READABLE: &[(&str, &[&str])] = &[
             "published",
         ],
     ),
-    // An order's number, states, amounts, lines and time: never the buyer's
-    // name, mobile, address, postal code or note, nor the status token.
-    (
-        "shop_order",
-        &[
-            "delivery_rial",
-            "items_rial",
-            "lines",
-            "number",
-            "payment_state",
-            "placed_at",
-            "state",
-            "total_rial",
-        ],
-    ),
 ];
 
 /// The generated reads of the built-in record types: `<type>.read` and

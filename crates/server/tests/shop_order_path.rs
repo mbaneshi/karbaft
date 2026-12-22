@@ -96,7 +96,7 @@ async fn setup(selling: bool) -> T {
             &t,
             "shop_settings.create",
             json!({"key": "site", "on_delivery": true, "card": true,
-                "card_number": "0000 0000 0000 0000", "card_holder": "نمونه",
+                "card_number": "1111 2222 3333 4444", "card_holder": "نمونه",
                 "after_note": "تماس می‌گیریم."}),
         )
         .await;
@@ -353,7 +353,7 @@ async fn an_order_is_placed_without_script_and_reaches_the_owner() {
     for words in [
         "سفارش شما ثبت شد.",
         "۱۰۰۱",
-        "0000 0000 0000 0000",
+        "1111 2222 3333 4444",
         "این نشانی را نگه دارید",
         "با شمارهٔ سفارش به فروشگاه زنگ بزنید",
         "تماس می‌گیریم.",

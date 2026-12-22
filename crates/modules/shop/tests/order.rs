@@ -79,7 +79,7 @@ async fn store() -> Store {
         .create(
             "shop_settings",
             json!({"key": "site", "on_delivery": true, "card": true,
-                "card_number": "0000 0000 0000 0000", "card_holder": "نمونه", "after_note": ""}),
+                "card_number": "1111 2222 3333 4444", "card_holder": "نمونه", "after_note": ""}),
         )
         .await
         .unwrap();
@@ -416,7 +416,7 @@ async fn the_generated_writes_cannot_move_an_order_wrongly_or_change_its_amounts
 }
 
 #[tokio::test]
-async fn an_agent_places_and_confirms_nothing_and_reads_no_buyer_field() {
+async fn an_agent_places_confirms_and_claims_nothing() {
     let st = store().await;
     let (id, token) = placed(&st).await;
     let agent: Actor = st.s.agent();
@@ -448,38 +448,6 @@ async fn an_agent_places_and_confirms_nothing_and_reads_no_buyer_field() {
     }
     assert_eq!(orders(&st).await, 1);
     assert!(st.s.list("shop_payment_claim").await.is_empty());
-
-    let read =
-        st.s.run_as(&agent, "shop_order.read", json!({"id": id}))
-            .await
-            .unwrap();
-    let text = read.to_string();
-    for value in BUYER {
-        assert!(!text.contains(value), "an agent reads {value}");
-    }
-    assert!(!text.contains(&token), "an agent reads the token");
-    for field in [
-        "number",
-        "state",
-        "payment_state",
-        "lines",
-        "items_rial",
-        "delivery_rial",
-        "total_rial",
-        "placed_at",
-    ] {
-        assert!(text.contains(&format!("\"{field}\"")), "{field}: {text}");
-    }
-    for field in [
-        "name\":\"مریم",
-        "mobile",
-        "address",
-        "postal_code",
-        "note",
-        "province",
-    ] {
-        assert!(!text.contains(&format!("\"{field}")), "{field}: {text}");
-    }
 }
 
 async fn claim(store: &Store, page: &str, digits: &str) -> Result<Value, CommandError> {
@@ -648,8 +616,8 @@ async fn the_card_number_is_sixteen_digits_and_there_is_one_settings_row() {
     for data in [
         row("1234", "site"),
         row("", "site"),
-        row("0000 0000 0000 0000", "other"),
-        row("0000 0000 0000 0000", "site"),
+        row("1111 2222 3333 4444", "other"),
+        row("1111 2222 3333 4444", "site"),
     ] {
         assert!(st.s.create("shop_settings", data).await.is_err());
     }
@@ -762,4 +730,116 @@ async fn neither_the_token_nor_the_key_is_stored_anywhere() {
             }
         }
     }
+}
+
+/// Reads are generated from the `x-agent` marks, so their absence is what
+/// shows that no field of an order or of a claim carries one.
+#[tokio::test]
+async fn no_model_can_read_an_order_or_a_claim() {
+    let st = store().await;
+    let (id, _) = placed(&st).await;
+    let agent: Actor = st.s.agent();
+    for command in [
+        "shop_order.read",
+        "shop_order.find",
+        "shop_payment_claim.read",
+        "shop_payment_claim.find",
+    ] {
+        let out = st.s.run_as(&agent, command, json!({"id": id})).await;
+        assert!(
+            matches!(out, Err(CommandError::NotFound(_))),
+            "{command}: {out:?}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn a_claim_is_written_into_the_orders_own_history_once() {
+    let st = store().await;
+    let (id, token) = placed(&st).await;
+    let visitor = st.s.visitor();
+    st.s.run_as(
+        &visitor,
+        "shop_payment_claim.intake",
+        json!({"data": {"page": format!("orders/{token}"), "digits": "1234"}}),
+    )
+    .await
+    .unwrap();
+    let claim = st.s.list("shop_payment_claim").await[0]["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let input = json!({"entity_type": "shop_payment_claim", "entity_id": claim,
+        "event": "shop_payment_claim.created", "at": "2026-12-22T00:00:00Z"});
+    let system = Actor {
+        perms: vec!["shop_order:system".into()],
+        ..Actor::system()
+    };
+    let note = async || {
+        st.s.run_as(&system, "shop_order.note_claim", input.clone())
+            .await
+            .unwrap()["noted"]
+            .clone()
+    };
+    assert_eq!(note().await, true);
+    assert_eq!(note().await, false, "a second run adds nothing");
+    let events: Vec<(String, String)> = sqlx::query_as(
+        "SELECT event, at FROM event_log WHERE entity_type = 'shop_order' AND entity_id = ?
+         ORDER BY seq",
+    )
+    .bind(&id)
+    .fetch_all(st.s.pool())
+    .await
+    .unwrap();
+    let names: Vec<&str> = events.iter().map(|e| e.0.as_str()).collect();
+    assert_eq!(names, ["shop_order.created", "shop_order.payment_claimed"]);
+    assert!(!events[1].1.is_empty());
+    // The extra event is not a version: the order can still be changed.
+    st.s.run(
+        "shop_order.set_state",
+        json!({"id": id, "state": "confirmed"}),
+    )
+    .await
+    .unwrap();
+}
+
+#[tokio::test]
+async fn the_claim_subscription_schedules_its_command() {
+    let st = store().await;
+    let scanner = Actor {
+        perms: vec!["subscription:system".into()],
+        ..Actor::system()
+    };
+    let scan = async || {
+        st.s.run_as(&scanner, "subscription.scan", json!({}))
+            .await
+            .unwrap()["scheduled"]
+            .clone()
+    };
+    // The first pass only places the bookmark.
+    assert_eq!(scan().await, 0);
+    let (_, token) = placed(&st).await;
+    let visitor = st.s.visitor();
+    st.s.run_as(
+        &visitor,
+        "shop_payment_claim.intake",
+        json!({"data": {"page": format!("orders/{token}"), "digits": "1234"}}),
+    )
+    .await
+    .unwrap();
+    assert_eq!(scan().await, 1);
+}
+
+#[tokio::test]
+async fn a_card_of_zeros_is_refused_so_card_payment_is_not_offered() {
+    let st = store().await;
+    let data = json!({"key": "site", "on_delivery": true, "card": true,
+        "card_number": "0000 0000 0000 0000", "card_holder": "", "after_note": ""});
+    let out =
+        st.s.run(
+            "shop_settings.update",
+            json!({"id": st.settings, "data": data, "version": 1}),
+        )
+        .await;
+    assert!(out.is_err(), "{out:?}");
 }
