@@ -2,7 +2,8 @@
  * Where a view's facts come from (UI primitives stage 6b-1): a read
  * provider answers a node's `bind` at render time, as the signed-in person,
  * through the routes that already serve those screens. `apiReads` calls the
- * API; `galleryReads` answers the gallery's fixtures from memory.
+ * API; `galleryReads` answers the gallery's fixtures from memory; `givenReads`
+ * answers from what a screen's route already loaded.
  */
 import type { Snippet } from 'svelte';
 import type { Row } from '$lib/api/daftar';
@@ -45,6 +46,24 @@ export interface ReadProvider {
 	records(bind: ViewBind): RecordsSource | Promise<RecordsSource>;
 	/** The items of a public source, for a repeat. */
 	items(bind: ViewBind): Item[] | Promise<Item[]>;
+}
+
+/**
+ * A read provider made of what a screen already loaded (UI primitives stage
+ * 6b-2): nothing is fetched, so the tree draws in the same frame as the
+ * route's own markup would. The route keeps its read, its permissions and
+ * its waiting, failed and empty states; the node's `bind` still says what
+ * is read.
+ */
+export function givenReads(given: { item?: Item; records?: RecordsSource }): ReadProvider {
+	return {
+		item: () => given.item,
+		records: () => {
+			if (!given.records) throw new Error('screen: no records given');
+			return given.records;
+		},
+		items: () => []
+	};
 }
 
 /** `bazdid.overview` as one item with its declared fields. */

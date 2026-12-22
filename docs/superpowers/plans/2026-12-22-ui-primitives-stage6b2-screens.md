@@ -350,17 +350,17 @@ test('daftar table: a row opens in the sheet from the keyboard', async ({ page, 
 
 **Files:** Create `web/dashboard/src/lib/screens/index.ts`, `web/dashboard/src/lib/screens/screens.test.ts`; modify `web/dashboard/src/lib/view/reads.ts`, `web/dashboard/src/lib/view/index.ts`, `web/dashboard/src/lib/view/ViewTree.test.ts`.
 
-- [ ] **Step 1: Write the failing tests:**
+- [x] **Step 1: Write the failing tests:**
   - `screens.test.ts: each screen document names only registered views`: for every document (import the three JSON files directly, twin included) and every node below the root: `VIEWS[node.type]` exists and `e2e/fixtures/views.json` holds a Definition of that type; a `bind.from` is a read in that file; every whole-string `{{item.<field>}}` prop names a field that read declares; ids are unique in the document.
   - `the switch is off for every screen on merge`: every value of `TREE_SCREENS` is `false`, its keys equal the keys of `SCREENS`, and `useTree(name)` is `false` for each with an empty `localStorage`.
   - `the local switch turns every screen on`: after `localStorage.setItem(TREE_KEY, '1')`, `useTree` is `true` for each; any other value leaves it `false`; clear it in `afterEach`.
   - `fill sets only what the document declares`: `fill(daftar, {table: 'note', open: 'n1'})` gives node `rows` the bind `{from: 'daftar.browse', where: {table: 'note'}}` and the prop `openKey: 'n1'` beside `idPrefix`; `open: undefined` leaves `openKey` out; `fill(bazdid, {range: 'x'})` sets `caption` on `trend` only; a name the document does not declare throws; the document passed in is unchanged (compare with a deep copy taken first); two calls return two separate trees.
   - `the words of the Bazdid overview are today's messages, in both languages`: a table of `[node id, prop, message key]` for the eight words; the Persian document against `BAZDID` (`$lib/messages/bazdid`; vitest runs in Persian), the twin against the raw English export (`BAZDID` of `$lib/messages/en/bazdid`).
   - `ViewTree.test.ts: givenReads answers at once from what the screen loaded`: `givenReads({item}).item(bind)` is that item and not a promise; `givenReads({records}).records(bind)` is that source; `givenReads({}).item(bind)` is `undefined`; a `stat-card` bound to `bazdid.overview` with `value: '{{item.visitors}}'` draws its number in the first frame through `givenReads({item: {visitors: 7}})`.
-- [ ] **Step 2: Run and see them fail.** `pnpm -C web/dashboard test -- screens ViewTree`.
-- [ ] **Step 3: Implement** `index.ts` as in "Interfaces": the three JSON imports; `SCREENS['bazdid-overview']` is the twin when `LOCALE === 'en'` (`$lib/i18n`), else the Persian file; `localTree()` guards `typeof localStorage` and a throwing `getItem`; `fill` copies with `structuredClone(doc.root)`. `givenReads` in `reads.ts` (`item: () => given.item`; `records` returns the given source or throws `screen: no records given`; `items: () => []`), exported from `view/index.ts`.
-- [ ] **Step 4: Run** `pnpm -C web/dashboard check && pnpm -C web/dashboard test`. Expected: pass.
-- [ ] **Step 5: Commit.** `feat(dashboard): screen documents with declared arguments, their switch (off), and a read provider made of what a screen loaded (#670)`.
+- [x] **Step 2: Run and see them fail.** `pnpm -C web/dashboard test -- screens ViewTree`.
+- [x] **Step 3: Implement** `index.ts` as in "Interfaces": the three JSON imports; `SCREENS['bazdid-overview']` is the twin when `LOCALE === 'en'` (`$lib/i18n`), else the Persian file; `localTree()` guards `typeof localStorage` and a throwing `getItem`; `fill` copies with `structuredClone(doc.root)`. `givenReads` in `reads.ts` (`item: () => given.item`; `records` returns the given source or throws `screen: no records given`; `items: () => []`), exported from `view/index.ts`.
+- [x] **Step 4: Run** `pnpm -C web/dashboard check && pnpm -C web/dashboard test`. Expected: pass.
+- [x] **Step 5: Commit.** `feat(dashboard): screen documents with declared arguments, their switch (off), and a read provider made of what a screen loaded (#670)`.
 
 ### Task 4: What the kit and the renderer hand through (no drawing changes)
 

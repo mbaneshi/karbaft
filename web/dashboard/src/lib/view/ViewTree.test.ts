@@ -6,7 +6,7 @@ import type { ViewDefinition, ViewNode } from '$lib/api/views';
 import served from '../../../e2e/fixtures/views.json';
 import { apiReads } from './apiReads';
 import { galleryReads } from './galleryReads';
-import type { ReadProvider } from './reads';
+import { givenReads, type ReadProvider, type RecordsSource } from './reads';
 import ViewTree from './ViewTree.svelte';
 
 // jsdom has no ResizeObserver (Svelte's bind:clientWidth uses it); charts fall back to 640 px.
@@ -94,6 +94,29 @@ describe('ViewTree', () => {
 		};
 		const { container } = render(ViewTree, { props: { root: root(node), reads } });
 		expect(container.textContent).toContain('۷');
+	});
+
+	it('givenReads answers at once from what the screen loaded', () => {
+		const bind = { from: 'bazdid.overview' };
+		const item = { visitors: 7 };
+		const got = givenReads({ item }).item(bind);
+		expect(got).toBe(item);
+		expect(got instanceof Promise).toBe(false);
+		expect(givenReads({}).item(bind)).toBeUndefined();
+		const records = { entity: { label: 'x', labelPlural: 'x', columns: [], schema: { type: 'object', properties: {} }, commands: {} }, load: async () => ({ rows: [], next: null }) } as RecordsSource;
+		expect(givenReads({ records }).records({ from: 'daftar.browse' })).toBe(records);
+		expect(() => givenReads({}).records({ from: 'daftar.browse' })).toThrow('screen: no records given');
+		expect(givenReads({ item }).items({ from: 'site.posts' })).toEqual([]);
+		// the number is there in the first frame: nothing was fetched
+		const node: ViewNode = {
+			id: 'v',
+			type: 'stat-card',
+			props: { label: 'بازدیدکنندگان', value: '{{item.visitors}}', compare: false },
+			bind
+		};
+		const { container } = render(ViewTree, { props: { root: root(node), reads: givenReads({ item }) } });
+		expect(container.querySelector('[aria-busy="true"]')).toBeNull();
+		expect(container.querySelector('article.stat')).toHaveTextContent('۷');
 	});
 
 	it('a repeat draws its child once per item', () => {

@@ -3,6 +3,6 @@ export { default as ViewTree } from './ViewTree.svelte';
 export { default as ViewStack } from './ViewStack.svelte';
 export { default as ViewGrid } from './ViewGrid.svelte';
 export { VIEWS, type ViewRenderer } from './registry';
-export { bazdidItem, type Item, type ReadProvider, type RecordsSource } from './reads';
+export { bazdidItem, givenReads, type Item, type ReadProvider, type RecordsSource } from './reads';
 export { apiReads } from './apiReads';
 export { galleryReads } from './galleryReads';
