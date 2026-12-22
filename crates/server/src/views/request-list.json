@@ -1,0 +1,177 @@
+{
+  "type": "request-list",
+  "label": "فهرست درخواست‌های سایت",
+  "hint": "",
+  "description": "A short list of the site requests in progress, each with its business, its state and when it last changed; one that waits for the operator's accept comes first.",
+  "group": "patterns",
+  "schema": {
+    "type": "object",
+    "x-order": [
+      "entries",
+      "count",
+      "note",
+      "limit",
+      "emptyTitle",
+      "emptyText"
+    ],
+    "required": [
+      "entries",
+      "emptyTitle"
+    ],
+    "additionalProperties": false,
+    "properties": {
+      "entries": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "required": [
+            "key",
+            "title"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "key": {
+              "type": "string"
+            },
+            "title": {
+              "type": "string"
+            },
+            "ltr": {
+              "type": "boolean"
+            },
+            "sub": {
+              "type": "string"
+            },
+            "subLtr": {
+              "type": "boolean"
+            },
+            "state": {
+              "type": "string"
+            },
+            "tone": {
+              "type": "string",
+              "enum": [
+                "neutral",
+                "info",
+                "success",
+                "warning",
+                "danger"
+              ]
+            },
+            "when": {
+              "type": "string"
+            }
+          }
+        },
+        "x-fact": true,
+        "x-label": "ردیف‌ها"
+      },
+      "count": {
+        "type": "integer",
+        "minimum": 0,
+        "x-fact": true,
+        "x-label": "شمار همه"
+      },
+      "note": {
+        "type": [
+          "string",
+          "null"
+        ],
+        "x-fact": true,
+        "x-label": "یادداشت"
+      },
+      "limit": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 50,
+        "default": 5,
+        "x-label": "بیشترین ردیف"
+      },
+      "emptyTitle": {
+        "type": "string",
+        "x-label": "عنوان حالت خالی"
+      },
+      "emptyText": {
+        "type": "string",
+        "x-label": "متن حالت خالی"
+      }
+    }
+  },
+  "variants": [
+    {
+      "id": "list",
+      "label": "فهرست",
+      "hint": "",
+      "description": ""
+    }
+  ],
+  "accepts": "nothing",
+  "reads": "fleet.requests",
+  "fixtures": [
+    {
+      "id": "requests",
+      "label": "چهار درخواست، هر کدام در یک وضعیت",
+      "node": {
+        "id": "requests",
+        "type": "request-list",
+        "props": {
+          "entries": [
+            {
+              "key": "r1",
+              "title": "demo-lab",
+              "ltr": true,
+              "sub": "کلینیک لبخند",
+              "state": "در انتظار تأیید",
+              "tone": "neutral",
+              "when": "۱۷ آذر ۱۴۰۵، ۹:۰۰"
+            },
+            {
+              "key": "r2",
+              "title": "demo-noor",
+              "ltr": true,
+              "sub": "سالن زیبایی نور",
+              "state": "در حال ساخت",
+              "tone": "info",
+              "when": "۱۷ آذر ۱۴۰۵، ۷:۴۰"
+            },
+            {
+              "key": "r3",
+              "title": "demo-rose",
+              "ltr": true,
+              "sub": "دفتر وکالت رز",
+              "state": "پیوند نرسید",
+              "tone": "danger",
+              "when": "۱۶ آذر ۱۴۰۵، ۱۲:۰۰"
+            },
+            {
+              "key": "r4",
+              "title": "demo-park",
+              "ltr": true,
+              "sub": "فروشگاه پارک",
+              "state": "ناموفق",
+              "tone": "danger",
+              "when": "۱۵ آذر ۱۴۰۵، ۱۳:۳۰"
+            }
+          ],
+          "count": 4,
+          "emptyTitle": "درخواستی در جریان نیست.",
+          "emptyText": "درخواست‌های آماده و متوقف در «ساخت دمو» هستند."
+        }
+      }
+    },
+    {
+      "id": "empty",
+      "label": "خالی",
+      "node": {
+        "id": "empty",
+        "type": "request-list",
+        "props": {
+          "entries": [],
+          "count": 0,
+          "emptyTitle": "درخواستی در جریان نیست.",
+          "emptyText": "درخواست‌های آماده و متوقف در «ساخت دمو» هستند."
+        }
+      }
+    }
+  ]
+}

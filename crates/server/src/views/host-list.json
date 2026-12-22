@@ -1,0 +1,190 @@
+{
+  "type": "host-list",
+  "label": "فهرست سرورها و سایت‌ها",
+  "hint": "",
+  "description": "A short list of every host and every site it reported, each with its state and its last report; the sites that are not ready come first.",
+  "group": "patterns",
+  "schema": {
+    "type": "object",
+    "x-order": [
+      "entries",
+      "count",
+      "note",
+      "limit",
+      "emptyTitle",
+      "emptyText"
+    ],
+    "required": [
+      "entries",
+      "emptyTitle"
+    ],
+    "additionalProperties": false,
+    "properties": {
+      "entries": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "required": [
+            "key",
+            "title"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "key": {
+              "type": "string"
+            },
+            "title": {
+              "type": "string"
+            },
+            "ltr": {
+              "type": "boolean"
+            },
+            "sub": {
+              "type": "string"
+            },
+            "subLtr": {
+              "type": "boolean"
+            },
+            "state": {
+              "type": "string"
+            },
+            "tone": {
+              "type": "string",
+              "enum": [
+                "neutral",
+                "info",
+                "success",
+                "warning",
+                "danger"
+              ]
+            },
+            "when": {
+              "type": "string"
+            }
+          }
+        },
+        "x-fact": true,
+        "x-label": "ردیف‌ها"
+      },
+      "count": {
+        "type": "integer",
+        "minimum": 0,
+        "x-fact": true,
+        "x-label": "شمار همه"
+      },
+      "note": {
+        "type": [
+          "string",
+          "null"
+        ],
+        "x-fact": true,
+        "x-label": "یادداشت"
+      },
+      "limit": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 50,
+        "default": 5,
+        "x-label": "بیشترین ردیف"
+      },
+      "emptyTitle": {
+        "type": "string",
+        "x-label": "عنوان حالت خالی"
+      },
+      "emptyText": {
+        "type": "string",
+        "x-label": "متن حالت خالی"
+      }
+    }
+  },
+  "variants": [
+    {
+      "id": "list",
+      "label": "فهرست",
+      "hint": "",
+      "description": ""
+    }
+  ],
+  "accepts": "nothing",
+  "reads": "fleet.status",
+  "fixtures": [
+    {
+      "id": "hosts",
+      "label": "دو سرور و سه سایت",
+      "node": {
+        "id": "hosts",
+        "type": "host-list",
+        "props": {
+          "entries": [
+            {
+              "key": "host:mizban-1",
+              "title": "mizban-1",
+              "ltr": true,
+              "sub": "۲ سایت، ۱ آماده نیست",
+              "state": "سالم",
+              "tone": "success",
+              "when": "۲ دقیقه پیش"
+            },
+            {
+              "key": "host:mizban-2",
+              "title": "mizban-2",
+              "ltr": true,
+              "sub": "۱ سایت",
+              "state": "بی‌خبر",
+              "tone": "warning",
+              "when": "۳ ساعت پیش"
+            },
+            {
+              "key": "site:mizban-1:noor",
+              "title": "noor.example.ir",
+              "ltr": true,
+              "sub": "mizban-1",
+              "subLtr": true,
+              "state": "آماده نیست",
+              "tone": "danger",
+              "when": "۲ دقیقه پیش"
+            },
+            {
+              "key": "site:mizban-2:sina",
+              "title": "sina.example.ir",
+              "ltr": true,
+              "sub": "mizban-2",
+              "subLtr": true,
+              "state": "نامعلوم",
+              "tone": "neutral",
+              "when": "۳ ساعت پیش"
+            },
+            {
+              "key": "site:mizban-1:lab",
+              "title": "lab.example.ir",
+              "ltr": true,
+              "sub": "mizban-1",
+              "subLtr": true,
+              "state": "آماده",
+              "tone": "success",
+              "when": "۲ دقیقه پیش"
+            }
+          ],
+          "count": 5,
+          "limit": 12,
+          "emptyTitle": "هنوز سروری گزارش نداده است.",
+          "emptyText": "وقتی نخستین سرور گزارش بدهد، این‌جا نشان داده می‌شود."
+        }
+      }
+    },
+    {
+      "id": "empty",
+      "label": "خالی",
+      "node": {
+        "id": "empty",
+        "type": "host-list",
+        "props": {
+          "entries": [],
+          "count": 0,
+          "emptyTitle": "هنوز سروری گزارش نداده است.",
+          "emptyText": "وقتی نخستین سرور گزارش بدهد، این‌جا نشان داده می‌شود."
+        }
+      }
+    }
+  ]
+}
