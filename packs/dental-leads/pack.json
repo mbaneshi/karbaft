@@ -805,5 +805,53 @@
       "published_at": null,
       "body": "بیشتر ما مسواک می‌زنیم، ولی نه درست.\n\n1. **دو دقیقه، دو بار در روز.**\n2. **زاویهٔ ۴۵ درجه** رو به لثه.\n3. **نخ دندان** پیش از خواب.\n\nاگر لثه‌تان خونریزی می‌کند، برای [معاینه درخواست نوبت](/contact) بدهید."
     }
+  ],
+  "directions": [
+    {
+      "id": "calm",
+      "label": "آرام و روشن",
+      "about": "آبی ملایم با خط استعداد؛ آغاز صفحه وسط‌چین و خدمات به‌صورت فهرست.",
+      "theme": {
+        "preset": "custom",
+        "primary": "#2B5F8A",
+        "accent": "#5FB49C",
+        "look": "minimal",
+        "type_pair": "estedad",
+        "roundness": "soft",
+        "density": "comfortable",
+        "motion": "subtle",
+        "derivation_version": 1
+      },
+      "variants": {
+        "home": {
+          "hero": "centered",
+          "home-services": "list",
+          "first-visit": "grid"
+        }
+      }
+    },
+    {
+      "id": "warm",
+      "label": "گرم و خانوادگی",
+      "about": "رنگ‌های گرم با تیتر لاله‌زار؛ نظر مراجعان به‌صورت نقل‌قول و پرسش‌ها باز.",
+      "theme": {
+        "preset": "custom",
+        "primary": "#A6452C",
+        "accent": "#2F7F79",
+        "look": "nature",
+        "type_pair": "lalezar-vazirmatn",
+        "roundness": "round",
+        "density": "comfortable",
+        "motion": "subtle",
+        "derivation_version": 1
+      },
+      "variants": {
+        "home": {
+          "reviews": "quote",
+          "faq": "open",
+          "hours": "compact"
+        }
+      }
+    }
   ]
 }

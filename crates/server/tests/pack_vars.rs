@@ -469,3 +469,96 @@ fn dry_run_shows_the_contact_keys() {
     }
     assert!(!stdout.contains("{{"), "{stdout}");
 }
+
+/// Item 6 of the dentist brief: `karb pack directions` lists a pack's looks,
+/// `default` first, as lines or as JSON; `--direction` chooses one and an
+/// unknown id is refused before the site is opened.
+#[test]
+fn the_cli_lists_and_takes_a_direction() {
+    let dental = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../packs/dental");
+    let out = Command::cargo_bin("karb")
+        .unwrap()
+        .args(["pack", "directions", "--pack"])
+        .arg(&dental)
+        .assert()
+        .success()
+        .get_output()
+        .clone();
+    let lines: Vec<String> = String::from_utf8(out.stdout)
+        .unwrap()
+        .lines()
+        .map(str::to_owned)
+        .collect();
+    assert_eq!(lines.len(), 3, "{lines:?}");
+    assert!(lines[0].starts_with("default\t"), "{lines:?}");
+    assert!(lines[1].starts_with("calm\tآرام و روشن\t"), "{lines:?}");
+    assert!(lines[2].starts_with("warm\tگرم و خانوادگی\t"), "{lines:?}");
+
+    let out = Command::cargo_bin("karb")
+        .unwrap()
+        .args(["pack", "directions", "--json", "--pack"])
+        .arg(&dental)
+        .assert()
+        .success()
+        .get_output()
+        .clone();
+    let json: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
+    let ids: Vec<&str> = json
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|c| c["id"].as_str().unwrap())
+        .collect();
+    assert_eq!(ids, ["default", "calm", "warm"]);
+    assert!(json[1]["label"].is_string() && json[1]["about"].is_string());
+
+    // A built-in pack without directions lists only `default`.
+    let out = Command::cargo_bin("karb")
+        .unwrap()
+        .args(["pack", "directions", "--pack", "professional"])
+        .assert()
+        .success()
+        .get_output()
+        .clone();
+    assert_eq!(String::from_utf8(out.stdout).unwrap().lines().count(), 1);
+
+    // The dental pack needs both modules.
+    #[cfg(all(feature = "appointments", feature = "leads"))]
+    {
+        let tmp = tempfile::tempdir().unwrap();
+        let cfg = write_config(tmp.path());
+        let out = Command::cargo_bin("karb")
+            .unwrap()
+            .args(["pack", "apply", "--config"])
+            .arg(&cfg)
+            .arg("--pack")
+            .arg(&dental)
+            .args(["--direction", "warm", "--dry-run"])
+            .assert()
+            .success()
+            .get_output()
+            .clone();
+        let stdout = String::from_utf8(out.stdout).unwrap();
+        assert!(
+            stdout.starts_with("direction warm: گرم و خانوادگی\n"),
+            "{stdout}"
+        );
+        assert!(stdout.contains("+ page home"), "{stdout}");
+    }
+    let tmp = tempfile::tempdir().unwrap();
+    let cfg = write_config(tmp.path());
+    let out = Command::cargo_bin("karb")
+        .unwrap()
+        .args(["pack", "apply", "--config"])
+        .arg(&cfg)
+        .arg("--pack")
+        .arg(&dental)
+        .args(["--direction", "loud", "--dry-run"])
+        .assert()
+        .failure()
+        .get_output()
+        .clone();
+    let stderr = String::from_utf8(out.stderr).unwrap();
+    assert!(stderr.contains("default, calm, warm"), "{stderr}");
+    assert!(!tmp.path().join("data").exists(), "the site was opened");
+}

@@ -88,10 +88,142 @@ pub struct Pack {
     /// The page builder's switch, seeded only on a site that never set it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub layout: Option<bool>,
+    /// Other looks the same pack can be applied in (see [`Direction`]); the
+    /// pack as written is the direction `default`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub directions: Vec<Direction>,
     /// The directory the pack was loaded from: `media/<file>` references
     /// resolve against it. `None` for built-in packs.
     #[serde(skip)]
     pub dir: Option<PathBuf>,
+}
+
+/// The id of the direction every pack has: the pack as it is written.
+pub const DEFAULT_DIRECTION: &str = "default";
+const DEFAULT_DIRECTION_LABEL: &str = "پیش‌فرض";
+
+/// Another look for the same pack, as data: a whole theme, and for some
+/// blocks another variant. The words, pictures, pages and seed rows stay the
+/// pack's. One is chosen when the pack is applied (`--direction <id>`) and,
+/// like the rest of a pack, only lands on a site that has no theme and no
+/// such page yet.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Direction {
+    /// `^[a-z][a-z0-9-]{1,30}$`, unique in the pack, never `default`.
+    pub id: String,
+    /// The name a person chooses it by, in Persian.
+    pub label: String,
+    /// One line on how it looks.
+    #[serde(default)]
+    pub about: String,
+    /// The theme in place of the pack's.
+    #[serde(deserialize_with = "theme_any_version")]
+    pub theme: ThemeSettings,
+    /// Page slug → block id → variant. Each must name a block the pack has.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub variants: BTreeMap<String, BTreeMap<String, String>>,
+}
+
+/// One choice of direction, as `karb pack directions` lists it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct DirectionChoice {
+    pub id: String,
+    pub label: String,
+    pub about: String,
+}
+
+/// The directions a pack can be applied in, `default` first.
+pub fn directions(pack: &Pack) -> Vec<DirectionChoice> {
+    let mut out = vec![DirectionChoice {
+        id: DEFAULT_DIRECTION.to_owned(),
+        label: DEFAULT_DIRECTION_LABEL.to_owned(),
+        about: String::new(),
+    }];
+    out.extend(pack.directions.iter().map(|d| DirectionChoice {
+        id: d.id.clone(),
+        label: d.label.clone(),
+        about: d.about.clone(),
+    }));
+    out
+}
+
+fn direction_id_ok(id: &str) -> bool {
+    let b = id.as_bytes();
+    (2..=31).contains(&b.len())
+        && b[0].is_ascii_lowercase()
+        && b.iter()
+            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || *c == b'-')
+        && id != DEFAULT_DIRECTION
+}
+
+/// Sets `variant` on the block `id` anywhere under `node`; whether it was found.
+fn set_variant(node: &mut Value, id: &str, variant: &str) -> bool {
+    match node {
+        Value::Object(o) => {
+            if o.get("id").and_then(Value::as_str) == Some(id) && o.contains_key("type") {
+                o.insert("variant".to_owned(), Value::String(variant.to_owned()));
+                return true;
+            }
+            o.values_mut().any(|v| set_variant(v, id, variant))
+        }
+        Value::Array(a) => a.iter_mut().any(|v| set_variant(v, id, variant)),
+        _ => false,
+    }
+}
+
+/// The pack in one of its directions: `None` or `default` is the pack as
+/// written. An unknown id is refused with the choices; so is a direction
+/// that names a page or block the pack does not have. The variants
+/// themselves are checked where every page is, when the pack is applied.
+pub fn directed(pack: &Pack, id: Option<&str>) -> anyhow::Result<Pack> {
+    let mut seen = BTreeSet::new();
+    for d in &pack.directions {
+        anyhow::ensure!(
+            direction_id_ok(&d.id) && seen.insert(d.id.as_str()),
+            "pack {}: direction id {:?} is not a new lowercase id",
+            pack.id,
+            d.id
+        );
+        anyhow::ensure!(
+            !d.label.trim().is_empty(),
+            "pack {}: direction {} has no label",
+            pack.id,
+            d.id
+        );
+    }
+    let id = id.unwrap_or(DEFAULT_DIRECTION);
+    if id == DEFAULT_DIRECTION {
+        return Ok(pack.clone());
+    }
+    let Some(dir) = pack.directions.iter().find(|d| d.id == id) else {
+        bail!(
+            "pack {} has no direction {id:?}; it has: {}",
+            pack.id,
+            directions(pack)
+                .iter()
+                .map(|d| d.id.as_str())
+                .collect::<Vec<_>>()
+                .join(", ")
+        );
+    };
+    let mut v = serde_json::to_value(pack)?;
+    v["theme"] = serde_json::to_value(&dir.theme)?;
+    for (slug, blocks) in &dir.variants {
+        let page = v["pages"]
+            .as_array_mut()
+            .and_then(|pages| pages.iter_mut().find(|p| p["slug"] == slug.as_str()))
+            .ok_or_else(|| anyhow!("direction {id}: the pack has no page {slug:?}"))?;
+        for (block, variant) in blocks {
+            anyhow::ensure!(
+                set_variant(page, block, variant),
+                "direction {id}: page {slug} has no block {block:?}"
+            );
+        }
+    }
+    let mut out: Pack = serde_json::from_value(v).context("applying the direction")?;
+    out.dir.clone_from(&pack.dir);
+    Ok(out)
 }
 
 /// A plan in a pack: what `plans.save` takes, minus `active` (seeded plans
@@ -1431,6 +1563,75 @@ mod tests {
             json!({"props": {"map_href": "https://example.org/m", "note": "شیراز", "x": "{{other?}}"},
                 "list": ["https://example.org/m"], "tel": "tel:+98713234"})
         );
+    }
+
+    #[test]
+    fn a_direction_changes_the_theme_and_the_named_variants_only() {
+        let pack: Pack = serde_json::from_value(json!({
+            "id": "t", "version": 1,
+            "theme": {"preset": "custom", "primary": "#0F766E", "accent": "#C8553D", "type_pair": "vazirmatn", "roundness": "soft", "density": "comfortable", "motion": "subtle", "derivation_version": 1},
+            "pages": [{"slug": "home", "title": "خانه", "published": true, "doc": {"sections": [{"blocks": [
+                {"id": "h", "type": "hero", "variant": "split", "props": {"title": "سلام"}},
+                {"id": "c", "type": "cards", "props": {"items": [{"title": "یک"}]}}
+            ]}]}}],
+            "posts": [],
+            "directions": [{"id": "quiet", "label": "آرام", "theme": {"preset": "custom", "primary": "#1D4E89", "accent": "#C8553D", "type_pair": "vazirmatn", "roundness": "soft", "density": "comfortable", "motion": "subtle", "derivation_version": 1},
+                "variants": {"home": {"h": "plain"}}}]
+        }))
+        .unwrap();
+        assert_eq!(
+            directions(&pack)
+                .iter()
+                .map(|d| d.id.as_str())
+                .collect::<Vec<_>>(),
+            ["default", "quiet"]
+        );
+        // The pack as written, by no id and by `default`.
+        for id in [None, Some("default")] {
+            let same = directed(&pack, id).unwrap();
+            assert_eq!(
+                serde_json::to_value(&same).unwrap(),
+                serde_json::to_value(&pack).unwrap()
+            );
+        }
+        let quiet = serde_json::to_value(directed(&pack, Some("quiet")).unwrap()).unwrap();
+        let before = serde_json::to_value(&pack).unwrap();
+        assert_eq!(quiet["theme"]["primary"], "#1D4E89");
+        assert_eq!(
+            quiet["pages"][0]["doc"]["sections"][0]["blocks"][0]["variant"],
+            "plain"
+        );
+        assert_eq!(
+            quiet["pages"][0]["doc"]["sections"][0]["blocks"][1],
+            before["pages"][0]["doc"]["sections"][0]["blocks"][1]
+        );
+        assert_eq!(
+            quiet["pages"][0]["doc"]["sections"][0]["blocks"][0]["props"],
+            before["pages"][0]["doc"]["sections"][0]["blocks"][0]["props"]
+        );
+
+        let err = directed(&pack, Some("loud")).unwrap_err().to_string();
+        assert!(err.contains("default, quiet"), "{err}");
+        // A direction that names what the pack does not have is refused,
+        // whichever direction is asked for.
+        for (variants, want) in [
+            (json!({"about": {"h": "plain"}}), "no page"),
+            (json!({"home": {"x": "plain"}}), "no block"),
+        ] {
+            let mut v = serde_json::to_value(&pack).unwrap();
+            v["directions"][0]["variants"] = variants;
+            let bad: Pack = serde_json::from_value(v).unwrap();
+            let err = directed(&bad, Some("quiet")).unwrap_err().to_string();
+            assert!(err.contains(want), "{err}");
+        }
+        for id in ["default", "Quiet", "q", "quiet"] {
+            let mut v = serde_json::to_value(&pack).unwrap();
+            let again = v["directions"][0].clone();
+            v["directions"].as_array_mut().unwrap().push(again);
+            v["directions"][1]["id"] = json!(id);
+            let bad: Pack = serde_json::from_value(v).unwrap();
+            assert!(directed(&bad, None).is_err(), "{id} was accepted");
+        }
     }
 
     #[test]
