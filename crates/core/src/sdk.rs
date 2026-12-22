@@ -99,6 +99,7 @@ pub use crate::inbox::{Call, InboxItem, InboxSource};
 pub use crate::jobs::{Flow, JobDecl, Lane, Once, at, cancel_key, progress};
 pub use crate::module::{AppMount, Module, ModuleBuilder};
 pub use crate::module_db::{Audit, Db, Read, Tx};
+pub use crate::proposal::{Provenance, Submitted, Why};
 pub use crate::public_page::{
     PageError, PageFuture, PageInput, PublicPage, SitemapEntry, SitemapFuture,
 };

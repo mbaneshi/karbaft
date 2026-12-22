@@ -1,6 +1,9 @@
 //! One chat turn of the site agent. The agent reads pages and the business
 //! brain directly; every write it asks for is simulated and queued into one
 //! changeset for the owner to approve, never run (rulings S2-R2, S2-R3).
+//! A change to a record whose type opted in (`Entity::AGENT_PROPOSES`) is
+//! checked with the command's dry run and filed as a proposal when the turn
+//! ends: it waits in the inbox with its preview, and nothing is written.
 //! Everything sent to the model goes through one `Redactor` per turn; the
 //! stored history is the restored text, because it is the owner's own data
 //! (S2-R4). The event log gets counts only, never the text.
@@ -15,16 +18,17 @@ use crate::capability::{
     AiRequest, AiSender, CapabilityError, Message, Redactor, ToolCall, ToolSpec,
 };
 use crate::changeset::{Changesets, FieldErrorsAt, Op, SIMULATED_COMMANDS};
-use crate::command::Commands;
+use crate::command::{Autonomy, CommandError, Commands, FieldErrors};
 use crate::ctx::Ctx;
 use crate::entity::{EntityDef, EntityStore};
 use crate::eventlog::{self, NewEvent};
+use crate::proposal::{Proposals, Provenance, Submitted, Why};
 use crate::settings::SettingsStore;
 use crate::wallet::{self, AI_CAPABILITY, WalletCtx, WalletError};
 use anyhow::{Context, anyhow};
 use serde_json::{Value, json};
 use sqlx::SqlitePool;
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::{Arc, Weak};
 use std::time::Instant;
 use tokio::sync::{Mutex, OwnedMutexGuard};
@@ -37,6 +41,26 @@ pub const CAPPED_REPLY: &str = "کار را تا همین‌جا آماده کر
 
 /// The changeset summary is the reply, cut to this many characters.
 const SUMMARY_CHARS: usize = 200;
+
+/// The origin of the proposals a turn files.
+pub const ASSISTANT_ORIGIN: &str = "assistant";
+
+/// Added to the reply when some record changes could not be filed at the
+/// end of the turn; `{n}` is how many, in Persian digits.
+fn not_queued_note(n: usize) -> String {
+    format!(
+        "\n\n{} تغییر در صف تأیید ثبت نشد؛ دوباره بخواهید.",
+        crate::jalali::persian_digits(&n.to_string())
+    )
+}
+
+/// Record changes the assistant may propose: the proposal store, and the
+/// record types that opted in, by type.
+#[derive(Clone)]
+pub struct RecordProposals {
+    pub proposals: Proposals,
+    pub defs: BTreeMap<String, Arc<EntityDef>>,
+}
 
 const INSTRUCTIONS: &str = "You are the site assistant of a small Iranian business. \
 Always reply in Persian. \
@@ -184,6 +208,8 @@ pub struct AgentDeps {
     /// `[wallet.prices]` from the site config; `None` uses the operator's
     /// stored list or the defaults (see [`wallet::prices`]).
     pub config_prices: Option<Arc<wallet::PriceList>>,
+    /// `None`: the turn offers no record tools.
+    pub records: Option<RecordProposals>,
 }
 
 impl AgentDeps {
@@ -206,7 +232,26 @@ impl AgentDeps {
             page,
             locks: ConversationLocks::default(),
             config_prices: None,
+            records: None,
         }
+    }
+
+    /// Lets the assistant propose changes to the record types that opted in
+    /// (`Entity::AGENT_PROPOSES`); types that did not are left out.
+    pub fn with_record_proposals(
+        mut self,
+        proposals: Proposals,
+        defs: Vec<Arc<EntityDef>>,
+    ) -> AgentDeps {
+        self.records = Some(RecordProposals {
+            proposals,
+            defs: defs
+                .into_iter()
+                .filter(|d| d.agent_proposes)
+                .map(|d| (d.type_.clone(), d))
+                .collect(),
+        });
+        self
     }
 
     /// The prices from the site config file, which take precedence.
@@ -221,6 +266,8 @@ pub struct TurnOutcome {
     pub conversation_id: String,
     pub reply: String,
     pub changeset_id: Option<String>,
+    /// The proposals this turn filed for record changes, in the order asked.
+    pub proposal_ids: Vec<String>,
 }
 
 /// The person a turn acts for: the human behind an `Actor::agent_for` sub.
@@ -260,6 +307,8 @@ struct Toolbox {
     reads: BTreeSet<&'static str>,
     /// Commands offered, by command name.
     commands: BTreeSet<String>,
+    /// Record writes offered (`<type>.create`, `<type>.update`): proposed, never queued in the changeset.
+    records: BTreeSet<String>,
 }
 
 impl Toolbox {
@@ -299,8 +348,19 @@ fn toolbox(deps: &AgentDeps, ctx: &Ctx) -> Toolbox {
     }
     let list = deps.commands.list_for(&ctx.actor);
     let mut commands = BTreeSet::new();
+    let mut records = BTreeSet::new();
     for mut spec in command_tools(&list) {
         let command = command_name(&spec.name);
+        if proposes(deps, &command) {
+            // The loop fills the version of the row an update names.
+            if command.ends_with(".update") {
+                without_version(&mut spec.parameters);
+            }
+            without_form_hints(&mut spec.parameters);
+            records.insert(command);
+            specs.push(spec);
+            continue;
+        }
         // Only what the changeset preview can show (`SIMULATED_COMMANDS`).
         if !SIMULATED_COMMANDS.contains(&command.as_str()) {
             continue;
@@ -315,7 +375,18 @@ fn toolbox(deps: &AgentDeps, ctx: &Ctx) -> Toolbox {
         specs,
         reads,
         commands,
+        records,
     }
+}
+
+/// True for `<type>.create` and `<type>.update` of a record type that opted in.
+fn proposes(deps: &AgentDeps, command: &str) -> bool {
+    let Some(records) = &deps.records else {
+        return false;
+    };
+    command.split_once('.').is_some_and(|(type_, verb)| {
+        matches!(verb, "create" | "update") && records.defs.contains_key(type_)
+    })
 }
 
 /// The loop owns page versions, so the model is not asked for one.
@@ -328,23 +399,103 @@ fn without_version(params: &mut Value) {
     }
 }
 
+/// What only the dashboard's form reads in a record's schema. A model is
+/// given the fields, their types, limits and labels, not how the form lays
+/// them out or the examples it shows a person.
+const FORM_ONLY: &[&str] = &[
+    "x-hint",
+    "x-widget",
+    "x-order",
+    "x-icon",
+    "x-section",
+    "x-menu",
+    "x-menu-order",
+    "x-menu-advanced",
+    "x-show-when",
+];
+
+/// Removes the form-only keywords from a schema, at every depth.
+fn without_form_hints(schema: &mut Value) {
+    match schema {
+        Value::Object(o) => {
+            o.retain(|k, _| !FORM_ONLY.contains(&k.as_str()));
+            o.values_mut().for_each(without_form_hints);
+        }
+        Value::Array(a) => a.iter_mut().for_each(without_form_hints),
+        _ => {}
+    }
+}
+
 fn tool_error(message: &str) -> String {
     json!({ "error": message }).to_string()
 }
 
 fn simulation_error(e: &FieldErrorsAt) -> String {
-    let errors: serde_json::Map<String, Value> = e
-        .errors
+    json!({"error": "the edit was not queued", "errors": field_errors(&e.errors)}).to_string()
+}
+
+/// Field errors as the model reads them: `{pointer: {code, message}}`.
+fn field_errors(errors: &FieldErrors) -> Value {
+    let map: serde_json::Map<String, Value> = errors
         .codes
         .iter()
         .map(|(ptr, code)| {
             (
                 ptr.clone(),
-                json!({"code": code, "message": e.errors.messages[ptr]}),
+                json!({"code": code, "message": errors.messages[ptr]}),
             )
         })
         .collect();
-    json!({"error": "the edit was not queued", "errors": errors}).to_string()
+    Value::Object(map)
+}
+
+/// A record change the model asked for: checked now with the command's dry
+/// run, so the model sees a refusal and can correct it; filed when the turn
+/// ends. An update gets the version of the row it names.
+async fn record_tool(
+    deps: &AgentDeps,
+    ctx: &Ctx,
+    proposed: &mut Vec<Op>,
+    command: String,
+    mut input: Value,
+) -> anyhow::Result<String> {
+    let Some(records) = &deps.records else {
+        return Ok(tool_error("unknown tool"));
+    };
+    // Only a write that needs a person is proposed: a command an agent could
+    // run itself is never taken here.
+    if deps.commands.autonomy(&command) != Some(Autonomy::Ask) {
+        return Ok(tool_error("this change cannot be proposed"));
+    }
+    // The queue has a cap: a call that would not fit is refused now, so the
+    // model can say so, and not after the turn was billed.
+    let room = records.proposals.room(ASSISTANT_ORIGIN).await?;
+    if proposed.len() >= room as usize {
+        return Ok(tool_error(
+            "too many changes are waiting for the owner; this one was not queued",
+        ));
+    }
+    if let Some((type_, "update")) = command.split_once('.')
+        && let Some(def) = records.defs.get(type_)
+        && let Some(id) = input.get("id").and_then(Value::as_str)
+    {
+        let stored = deps.entities.get(def, id).await?;
+        input["version"] = json!(stored.and_then(|row| row["version"].as_i64()).unwrap_or(0));
+    }
+    Ok(
+        match deps.commands.dry_run(ctx, &command, input.clone()).await {
+            Ok(Some(_)) => {
+                proposed.push(Op { command, input });
+                "queued for owner approval".to_owned()
+            }
+            Ok(None) => tool_error("this change cannot be proposed"),
+            Err(CommandError::Invalid(errors)) => {
+                json!({"error": "the change was not queued", "errors": field_errors(&errors)})
+                    .to_string()
+            }
+            Err(e) => json!({"error": "the change was not queued", "code": e.code()}).to_string(),
+        },
+    )
 }
 
 /// The `version` the next op on `page_id` must carry: the stored version
@@ -414,13 +565,16 @@ async fn read_tool(deps: &AgentDeps, name: &str, args: &Value) -> anyhow::Result
 /// Runs one tool call; the result is what goes back to the model.
 async fn run_tool(
     deps: &AgentDeps,
+    ctx: &Ctx,
     tools: &Toolbox,
     draft: &mut Vec<Op>,
+    proposed: &mut Vec<Op>,
     call: &ToolCall,
 ) -> anyhow::Result<String> {
     let command = command_name(&call.name);
     let is_read = tools.reads.contains(call.name.as_str());
-    if !is_read && !tools.commands.contains(&command) {
+    let is_record = tools.records.contains(&command);
+    if !is_read && !is_record && !tools.commands.contains(&command) {
         return Ok(tool_error("unknown tool"));
     }
     let raw = call.arguments.trim();
@@ -434,6 +588,9 @@ async fn run_tool(
     };
     if is_read {
         return read_tool(deps, &call.name, &args).await;
+    }
+    if is_record {
+        return record_tool(deps, ctx, proposed, command, args).await;
     }
     let mut input = args;
     if let Some(key) = page_key(&command)
@@ -472,7 +629,17 @@ pub async fn run_turn(
     }
     let continuing = conversation_id.is_some();
     let conversation_id = conversation_id.map_or_else(|| ctx.ids.new_id(), str::to_owned);
-    run_turn_inner(deps, ctx, continuing, conversation_id, text, None).await
+    // The dashboard's chat: the text is the signed-in person's own.
+    run_turn_inner(
+        deps,
+        ctx,
+        continuing,
+        conversation_id,
+        text,
+        None,
+        Provenance::Internal,
+    )
+    .await
 }
 
 /// One turn sent by an external client that may deliver the same message
@@ -518,6 +685,8 @@ pub async fn run_bot_turn(
         conversation,
         text,
         Some(&key),
+        // The bot's turn comes from the owner's linked chat.
+        Provenance::Internal,
     )
     .await;
     guard.key = None;
@@ -631,10 +800,20 @@ async fn claim(
         return Err(AgentError::ConversationNotFound);
     };
     let reply: Message = serde_json::from_str(&content).context("stored agent message corrupt")?;
+    // The turn keyed its proposals `<key>:<n>`: the same ones are found again.
+    let proposal_ids = match &deps.records {
+        Some(records) => records
+            .proposals
+            .ids_by_key_prefix(ASSISTANT_ORIGIN, &format!("{key}:"))
+            .await
+            .context("reading the turn's proposals")?,
+        None => Vec::new(),
+    };
     Ok(Claim::Replay(TurnOutcome {
         conversation_id: conversation,
         reply: reply.content,
         changeset_id,
+        proposal_ids,
     }))
 }
 
@@ -674,6 +853,9 @@ async fn run_turn_inner(
     conversation_id: String,
     text: &str,
     bot_key: Option<&str>,
+    // What the proposals this turn files say about where the request came
+    // from. A new entry point that carries outside content passes `Untrusted`.
+    provenance: Provenance,
 ) -> Result<TurnOutcome, AgentError> {
     let owner = owner_of(ctx);
     let _one_at_a_time = deps.locks.lock(&conversation_id).await;
@@ -705,6 +887,7 @@ async fn run_turn_inner(
     let mut new = vec![Message::user(text)];
     let mut redactor = Redactor::default();
     let mut draft: Vec<Op> = Vec::new();
+    let mut proposed: Vec<Op> = Vec::new();
     let mut model_calls = 0;
     let mut tool_calls = 0;
     let mut reply = None;
@@ -822,7 +1005,7 @@ async fn run_turn_inner(
         }
         for call in &calls {
             tool_calls += 1;
-            let result = run_tool(deps, &tools, &mut draft, call).await?;
+            let result = run_tool(deps, ctx, &tools, &mut draft, &mut proposed, call).await?;
             new.push(Message::tool(&call.id, &result));
         }
     }
@@ -831,16 +1014,57 @@ async fn run_turn_inner(
         CAPPED_REPLY.to_owned()
     });
 
+    let summary: String = reply.chars().take(SUMMARY_CHARS).collect();
     let changeset_id = if draft.is_empty() {
         None
     } else {
-        let summary: String = reply.chars().take(SUMMARY_CHARS).collect();
         Some(
             deps.changesets
                 .propose(ctx, &summary, draft, Some(&conversation_id))
                 .await
                 .map_err(|e| anyhow::Error::new(e).context("proposing the turn's changeset"))?,
         )
+    };
+    // Each record change becomes its own proposal, keyed `<turn>:<n>`: a
+    // retried bot turn carries the same key, so nothing is filed twice.
+    let mut proposal_ids = Vec::new();
+    let mut not_queued = 0;
+    if let Some(records) = &deps.records {
+        for (n, op) in proposed.into_iter().enumerate() {
+            let key = format!("{turn_ref}:{n}");
+            let why = Why {
+                origin: ASSISTANT_ORIGIN,
+                key: &key,
+                summary: &summary,
+                provenance,
+            };
+            match records
+                .proposals
+                .submit(ctx, &op.command, op.input, why)
+                .await
+            {
+                Ok(Submitted::Proposed(id)) => proposal_ids.push(id),
+                // `record_tool` takes only `Ask` commands, which an agent never runs itself.
+                Ok(Submitted::Ran(_)) => debug_assert!(false, "an agent ran {}", op.command),
+                // The turn is already paid for and the model already said
+                // "queued" (the row moved on since, or the queue filled): the
+                // turn still answers, and the reply says how many were left out.
+                Err(e) => {
+                    tracing::warn!(command = %op.command, code = e.code(), "a record change was not filed");
+                    not_queued += 1;
+                }
+            }
+        }
+    }
+    let reply = if not_queued == 0 {
+        reply
+    } else {
+        let reply = reply + &not_queued_note(not_queued);
+        // The stored reply is the one the person reads.
+        if let Some(last) = new.last_mut() {
+            last.content.clone_from(&reply);
+        }
+        reply
     };
     store(
         deps,
@@ -849,7 +1073,8 @@ async fn run_turn_inner(
         &conversation_id,
         &new,
         json!({"conversation_id": conversation_id, "model_calls": model_calls,
-               "tool_calls": tool_calls, "changeset_id": changeset_id}),
+               "tool_calls": tool_calls, "changeset_id": changeset_id,
+               "proposal_ids": proposal_ids}),
         bot_key.map(|key| (key, changeset_id.as_deref())),
     )
     .await?;
@@ -857,6 +1082,7 @@ async fn run_turn_inner(
         conversation_id,
         reply,
         changeset_id,
+        proposal_ids,
     })
 }
 

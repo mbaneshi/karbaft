@@ -32,6 +32,8 @@ impl Entity for FaqItem {
     const LABEL_PLURAL: &'static str = "پرسش‌های متداول";
     const TITLE_FIELD: &'static str = "question";
     const AUDIT_VALUES: &'static [&'static str] = &["question", "answer", "position", "published"];
+    /// The assistant may propose a new or changed question; the owner decides.
+    const AGENT_PROPOSES: bool = true;
 }
 
 pub struct Faq;

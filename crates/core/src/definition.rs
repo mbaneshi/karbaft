@@ -71,6 +71,7 @@ pub const VOCABULARY: &[Keyword] = keywords![
     "x-timezone", Field, String, "the site's timezone (added by the server)";
     "x-translatable", Field, Bool, "an owner's text that a translation may replace";
     "x-fact", Field, Bool, "a value shown as a fact: a path into a read, never a literal the assistant wrote";
+    "x-agent", Field, Bool, "a field an agent may read through the record's generated reads";
 ];
 
 /// The values `x-widget` may name: the dashboard's `WIDGETS`

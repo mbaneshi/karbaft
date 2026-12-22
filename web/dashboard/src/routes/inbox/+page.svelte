@@ -3,6 +3,7 @@
 	import { changeset as changesetView } from '$lib/api/agent';
 	import { approveOutreach, checkOutreach, type OutreachCheck } from '$lib/api/crm';
 	import { inbox, type InboxView } from '$lib/api/inbox';
+	import { modules } from '$lib/api/modules';
 	import ChangesetCard from '$lib/ChangesetCard.svelte';
 	import { Badge, Button, EmptyState, ErrorPanel, Link, Ltr, PageHeader, Skeleton, toasts } from '$lib/components';
 	import { jalali } from '$lib/jalali';
@@ -19,11 +20,13 @@
 		flags,
 		hasOwnScreen,
 		isRefusal,
+		previewOf,
 		showEmpty,
 		sourceLabel,
 		type InboxItem
 	} from './logic';
 	import { INBOX } from './messages';
+	import Preview from './Preview.svelte';
 
 	/**
 	 * Everything waiting for this person's decision, from every source. A card
@@ -47,6 +50,36 @@
 	let notices = $state<Record<string, Notice>>({});
 	/** A refusal whose item is no longer listed. */
 	let gone = $state<Notice | null>(null);
+
+	/** The field labels of each record type, for a proposal's preview; read once, when a preview needs them. */
+	let labels = $state<Record<string, Record<string, string>>>({});
+	/** Each record type's own label and the field its title is in. */
+	let kinds = $state<Record<string, { label: string; titleField: string }>>({});
+	let labelsAsked = false;
+
+	async function loadLabels() {
+		if (labelsAsked) return;
+		labelsAsked = true;
+		try {
+			const out: Record<string, Record<string, string>> = {};
+			const types: Record<string, { label: string; titleField: string }> = {};
+			for (const m of await modules()) {
+				for (const e of m.entities) {
+					types[e.type] = { label: e.label, titleField: e.title_field };
+					const byField: Record<string, string> = {};
+					for (const [field, s] of Object.entries(e.schema?.properties ?? {})) {
+						const label = (s as Record<string, unknown>)['x-label'];
+						if (typeof label === 'string') byField[field] = label;
+					}
+					out[e.type] = byField;
+				}
+			}
+			labels = out;
+			kinds = types;
+		} catch {
+			// Without labels the preview shows the fields' own names.
+		}
+	}
 
 	const key = (i: InboxItem) => `${i.source}:${i.id}`;
 	const message = (e: unknown) => (e instanceof Problem ? problemMessage(e) : NETWORK_ERROR);
@@ -81,6 +114,7 @@
 			view = await inbox();
 			failure = '';
 			refreshFailed = false;
+			if (view.items.some((i) => previewOf(i).kind === 'changes')) void loadLabels();
 			// Not awaited: the list and its buttons do not wait for the slowest check.
 			void enrich(view.items);
 		} catch (e) {
@@ -159,6 +193,7 @@
 				{@const k = key(i)}
 				{@const summaryId = `inbox-summary-${n}`}
 				{@const label = sourceLabel(i.source)}
+				{@const preview = previewOf(i)}
 				{@const check = checks[k]}
 				{@const set = sets[k]}
 				<li class="card" data-testid="inbox-item">
@@ -184,6 +219,21 @@
 								{#if line.code}<Ltr code text={line.text} />{:else}<span dir="auto">{line.text}</span>{/if}
 							</p>
 						{/each}
+						{#if preview.kind === 'changes'}
+							{@const kind = kinds[preview.type]}
+							{@const titleOf = kind ? preview.record[kind.titleField] : undefined}
+							<Preview
+								changes={preview.changes}
+								labels={labels[preview.type] ?? {}}
+								kind={kind?.label ?? ''}
+								title={typeof titleOf === 'string' ? titleOf : ''}
+								id={preview.id}
+								deleting={preview.verb === 'delete'}
+								comparable={preview.comparable}
+							/>
+						{:else if preview.kind === 'unavailable'}
+							<p class="sub" data-testid="preview-unavailable">{INBOX.previewUnavailable}</p>
+						{/if}
 						{#if check && !check.ok}<p class="reason" data-testid="would-refuse">{check.code ? refusalMessage(check.code) : INBOX.notDoneHere}</p>{/if}
 						{#if flags(i).includes('stale')}<p class="sub">{staleNote}</p>{/if}
 					{/if}
