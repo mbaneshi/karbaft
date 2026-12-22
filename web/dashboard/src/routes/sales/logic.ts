@@ -1,0 +1,144 @@
+/**
+ * The sales desk (#377): one row per deal, joined from the CRM's own records.
+ * Pure functions; the page does the reads through the generic entity API.
+ */
+import type { EntityRow } from '$lib/types';
+import { CLOSED, STAGES, dayIn, type Stage } from '../crm/logic';
+
+export interface Deal {
+	id: string;
+	title: string;
+	stage: Stage;
+	businessId: string;
+	business: string;
+	category: string;
+	city: string;
+	phone: string;
+	doNotContact: boolean;
+	/** ISO instant of the next follow-up, or '' when none is set. */
+	followUp: string;
+	/** `overdue` and `today` only on an open deal. */
+	due: 'overdue' | 'today' | null;
+	/** The newest activity of the deal, if any was read. */
+	last: { kind: string; at: string } | null;
+	hasDemo: boolean;
+	stale: boolean;
+	/** Whole rials (ADR 0003): the contract value once won, the estimate before. */
+	valueRial: number | null;
+}
+
+export interface Filters {
+	stage: Stage | '';
+	city: string;
+	category: string;
+	query: string;
+	dueOnly: boolean;
+}
+
+export const NO_FILTERS: Filters = { stage: '', city: '', category: '', query: '', dueOnly: false };
+
+const str = (v: unknown): string => (typeof v === 'string' ? v : '');
+const num = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null);
+
+/** Whether an open deal's follow-up day is before today, today, or neither (in `tz`). */
+export function dueState(at: string, stage: Stage, now: Date, tz: string): Deal['due'] {
+	if (!at || CLOSED.includes(stage)) return null;
+	const d = new Date(at);
+	if (Number.isNaN(d.getTime())) return null;
+	const day = dayIn(d, tz);
+	const today = dayIn(now, tz);
+	return day < today ? 'overdue' : day === today ? 'today' : null;
+}
+
+/** Opportunity id → its newest activity. */
+export function lastActivities(activities: EntityRow[]): Map<string, { kind: string; at: string }> {
+	const out = new Map<string, { kind: string; at: string }>();
+	for (const a of activities) {
+		const opp = str(a.data.opportunity);
+		const at = str(a.data.occurred_at);
+		if (!opp || !at) continue;
+		const seen = out.get(opp);
+		if (!seen || at > seen.at) out.set(opp, { kind: str(a.data.kind), at });
+	}
+	return out;
+}
+
+/** One row per opportunity; a deal whose business could not be read keeps its title. */
+export function deals(opps: EntityRow[], businesses: EntityRow[], activities: EntityRow[], now: Date, tz: string): Deal[] {
+	const biz = new Map(businesses.map((b) => [b.id, b.data]));
+	const last = lastActivities(activities);
+	return opps.map((o) => {
+		const stage = STAGES.includes(o.data.stage as Stage) ? (o.data.stage as Stage) : 'discovered';
+		const businessId = str(o.data.business);
+		const b = biz.get(businessId) ?? {};
+		const followUp = str(o.data.next_follow_up);
+		return {
+			id: o.id,
+			title: str(o.data.title),
+			stage,
+			businessId,
+			business: str(b.name),
+			category: str(b.category),
+			city: str(b.city),
+			phone: str(b.phone),
+			doNotContact: b.do_not_contact === true,
+			followUp,
+			due: dueState(followUp, stage, now, tz),
+			last: last.get(o.id) ?? null,
+			hasDemo: str(o.data.demo_url) !== '',
+			stale: o.data.stale === true,
+			valueRial: stage === 'won' ? (num(o.data.won_value_rial) ?? num(o.data.estimated_value_rial)) : num(o.data.estimated_value_rial)
+		};
+	});
+}
+
+/** Yeh, kaf and digits folded, so a search typed either way matches. */
+export function fold(s: string): string {
+	return s
+		.toLowerCase()
+		.replace(/[يى]/g, 'ی')
+		.replace(/ك/g, 'ک')
+		.replace(/[۰-۹]/g, (d) => String(d.charCodeAt(0) - 0x06f0))
+		.replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x0660))
+		.replace(/\u200c/g, ' ')
+		.trim();
+}
+
+export function matches(d: Deal, f: Filters): boolean {
+	if (f.stage && d.stage !== f.stage) return false;
+	if (f.city && d.city !== f.city) return false;
+	if (f.category && d.category !== f.category) return false;
+	if (f.dueOnly && !d.due) return false;
+	const q = fold(f.query);
+	if (!q) return true;
+	const digits = q.replace(/\D/g, '');
+	if (digits.length >= 3 && d.phone.replace(/\D/g, '').includes(digits)) return true;
+	return [d.business, d.title, d.city].some((v) => fold(v).includes(q));
+}
+
+/**
+ * The order a seller works in: overdue first, then today's, then by stage, and
+ * inside a stage the sooner follow-up first (a deal with none comes last).
+ */
+export function sortDeals(list: Deal[]): Deal[] {
+	const dueRank = (d: Deal) => (d.due === 'overdue' ? 0 : d.due === 'today' ? 1 : 2);
+	return [...list].sort(
+		(a, b) =>
+			dueRank(a) - dueRank(b) ||
+			STAGES.indexOf(a.stage) - STAGES.indexOf(b.stage) ||
+			(a.followUp || '9').localeCompare(b.followUp || '9') ||
+			(a.business || a.title).localeCompare(b.business || b.title, 'fa')
+	);
+}
+
+/** How many deals sit in each stage. */
+export function stageCounts(list: Deal[]): Record<Stage, number> {
+	const out = Object.fromEntries(STAGES.map((s) => [s, 0])) as Record<Stage, number>;
+	for (const d of list) out[d.stage]++;
+	return out;
+}
+
+/** The distinct non-empty values of a field, sorted for Persian. */
+export function distinct(list: Deal[], field: 'city' | 'category'): string[] {
+	return [...new Set(list.map((d) => d[field]).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'fa'));
+}

@@ -1,0 +1,210 @@
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
+vi.mock('$lib/api/modules', () => ({ modules: vi.fn() }));
+vi.mock('$lib/api/entities', async (orig) => {
+	const real = await orig<typeof import('$lib/api/entities')>();
+	return { ...real, listEntities: vi.fn() };
+});
+
+import { Problem } from '$lib/api';
+import * as entities from '$lib/api/entities';
+import * as mods from '$lib/api/modules';
+import type { EntityRow, ModuleInfo } from '$lib/types';
+import { NO_FILTERS, deals, distinct, dueState, fold, lastActivities, matches, sortDeals, stageCounts } from './logic';
+import { menu } from './menu';
+import { SALES } from '$lib/messages/sales';
+import Sales from './+page.svelte';
+
+type D = Record<string, unknown>;
+const row = (id: string, data: D): EntityRow => ({ id, version: 1, data });
+const TZ = 'Asia/Tehran';
+const NOW = new Date('2026-12-22T09:00:00Z');
+
+const BUSINESSES = [
+	row('b1', { name: 'کلینیک نمونهٔ یک', category: 'دندانپزشکی', city: 'شیراز', phone: '07130000001' }),
+	row('b2', { name: 'کلینیک نمونهٔ دو', category: 'دندانپزشکی', city: 'مرودشت', phone: '07130000002', do_not_contact: true }),
+	row('b3', { name: 'فروشگاه نمونه', category: 'فروشگاه', city: 'شیراز', phone: '' })
+];
+const OPPS = [
+	row('o1', { business: 'b1', title: 'سایت و نوبت‌دهی', stage: 'contacted', next_follow_up: '2026-12-20T08:00:00Z', estimated_value_rial: 50_000_000 }),
+	row('o2', { business: 'b2', title: 'سایت', stage: 'demo', next_follow_up: '2026-12-22T10:00:00Z', demo_url: 'https://demo.example', stale: true }),
+	row('o3', { business: 'b3', title: 'فروشگاه اینترنتی', stage: 'won', next_follow_up: '2026-12-01T08:00:00Z', won_value_rial: 90_000_000, estimated_value_rial: 1 }),
+	row('o4', { business: 'gone', title: 'بدون کسب‌وکار', stage: 'nonsense' })
+];
+const ACTIVITIES = [
+	row('a1', { opportunity: 'o1', kind: 'call', occurred_at: '2026-12-18T08:00:00Z' }),
+	row('a2', { opportunity: 'o1', kind: 'message', occurred_at: '2026-12-19T08:00:00Z' }),
+	row('a3', { opportunity: 'o2', kind: 'demo', occurred_at: '2026-12-21T08:00:00Z' }),
+	row('a4', { kind: 'note', occurred_at: '2026-12-21T08:00:00Z' })
+];
+const all = () => deals(OPPS, BUSINESSES, ACTIVITIES, NOW, TZ);
+const byId = (id: string) => all().find((d) => d.id === id)!;
+
+describe('sales desk logic', () => {
+	it('joins a deal with its business and its newest activity', () => {
+		expect(byId('o1')).toMatchObject({
+			business: 'کلینیک نمونهٔ یک',
+			city: 'شیراز',
+			phone: '07130000001',
+			stage: 'contacted',
+			last: { kind: 'message', at: '2026-12-19T08:00:00Z' },
+			hasDemo: false,
+			valueRial: 50_000_000
+		});
+		expect(lastActivities(ACTIVITIES).size).toBe(2);
+	});
+	it('keeps a deal whose business is missing and counts an unknown stage as discovered', () => {
+		expect(byId('o4')).toMatchObject({ business: '', title: 'بدون کسب‌وکار', stage: 'discovered', last: null, valueRial: null });
+	});
+	it('marks overdue and today only on open deals', () => {
+		expect(byId('o1').due).toBe('overdue');
+		expect(byId('o2').due).toBe('today');
+		expect(byId('o3').due).toBeNull();
+		expect(dueState('not a date', 'demo', NOW, TZ)).toBeNull();
+		expect(dueState('2026-12-23T08:00:00Z', 'demo', NOW, TZ)).toBeNull();
+	});
+	it('shows the contract value once won, the estimate before', () => {
+		expect(byId('o3').valueRial).toBe(90_000_000);
+	});
+	it('carries do-not-contact, demo and stale flags', () => {
+		expect(byId('o2')).toMatchObject({ doNotContact: true, hasDemo: true, stale: true });
+	});
+	it('sorts overdue first, then today, then by stage', () => {
+		expect(sortDeals(all()).map((d) => d.id)).toEqual(['o1', 'o2', 'o4', 'o3']);
+	});
+	it('counts per stage and lists cities and categories', () => {
+		expect(stageCounts(all())).toMatchObject({ discovered: 1, contacted: 1, demo: 1, won: 1, lost: 0 });
+		expect(distinct(all(), 'city')).toEqual(['شیراز', 'مرودشت']);
+		expect(distinct(all(), 'category')).toHaveLength(2);
+	});
+	it('filters by stage, city, category and due', () => {
+		const ids = (f: Partial<typeof NO_FILTERS>) => all().filter((d) => matches(d, { ...NO_FILTERS, ...f })).map((d) => d.id);
+		expect(ids({ stage: 'demo' })).toEqual(['o2']);
+		expect(ids({ city: 'شیراز' })).toEqual(['o1', 'o3']);
+		expect(ids({ category: 'فروشگاه' })).toEqual(['o3']);
+		expect(ids({ dueOnly: true })).toEqual(['o1', 'o2']);
+		expect(ids({})).toHaveLength(4);
+	});
+	it('searches name, title, city and phone, with Arabic letters and Persian digits folded', () => {
+		const ids = (query: string) => all().filter((d) => matches(d, { ...NO_FILTERS, query })).map((d) => d.id);
+		expect(ids('كلينيك')).toEqual(['o1', 'o2']);
+		expect(ids('نوبت')).toEqual(['o1']);
+		expect(ids('مرودشت')).toEqual(['o2']);
+		expect(ids('۰۰۰۲')).toEqual(['o2']);
+		expect(ids('هیچ')).toEqual([]);
+		expect(fold(' ي ك ۱٢ ')).toBe('ی ک 12');
+	});
+	it('is in the menu only with the deal type, after the queue', () => {
+		const ctx = (types: string[]) => ({
+			groups: [],
+			perms: [],
+			entities: types.map((type) => ({ kind: 'record' as const, type, version: 1, label: '', hint: '', description: '', label_plural: '', title_field: '', schema: {} }))
+		});
+		const items = typeof menu === 'function' ? menu(ctx(['crm_opportunity'])) : [];
+		expect(items.map((i) => [i.label, i.href, i.order])).toEqual([[SALES.menu, '/sales', 23]]);
+		expect(typeof menu === 'function' && menu(ctx(['page']))).toEqual([]);
+	});
+});
+
+const page = (items: unknown[]) => ({ items, next: null, ref_titles: {} });
+const STAGE_ENUM = ['discovered', 'qualified', 'contacted', 'meeting', 'demo', 'proposal', 'won', 'lost', 'onboarding'];
+const STAGE_LABELS = ['پیدا شده', 'مناسب است', 'تماس گرفتیم', 'جلسه', 'نمایش محصول', 'پیشنهاد قیمت', 'قرارداد بستیم', 'از دست رفت', 'راه‌اندازی'];
+
+function setup(data: Record<string, unknown[] | Error> = {}) {
+	vi.mocked(mods.modules).mockResolvedValue([
+		{
+			id: 'crm',
+			enabled: true,
+			entities: [
+				{ type: 'crm_opportunity', schema: { properties: { stage: { enum: STAGE_ENUM, 'x-labels': STAGE_LABELS } } } },
+				{ type: 'crm_activity', schema: { properties: { kind: { enum: ['call', 'message', 'demo'], 'x-labels': ['تماس تلفنی', 'پیام', 'نمایش محصول'] } } } }
+			]
+		} as unknown as ModuleInfo
+	]);
+	const sets: Record<string, unknown[] | Error> = { crm_opportunity: OPPS, crm_business: BUSINESSES, crm_activity: ACTIVITIES, ...data };
+	vi.mocked(entities.listEntities).mockImplementation((async (t: string) => {
+		const v = sets[t] ?? [];
+		if (v instanceof Error) throw v;
+		return page(v);
+	}) as never);
+}
+
+describe('sales desk screen', () => {
+	beforeEach(() => {
+		vi.clearAllMocks();
+		vi.useFakeTimers({ toFake: ['Date'] });
+		vi.setSystemTime(NOW);
+	});
+
+	it('shows every deal in one table with its stage, city, phone and last activity', async () => {
+		setup();
+		render(Sales);
+		const table = await screen.findByTestId('deals');
+		const rows = within(table).getAllByTestId('deal');
+		expect(rows).toHaveLength(4);
+		const first = within(rows[0]);
+		expect(first.getByText('کلینیک نمونهٔ یک')).toBeInTheDocument();
+		expect(first.getByText('شیراز')).toBeInTheDocument();
+		expect(first.getByText('07130000001')).toBeInTheDocument();
+		expect(first.getByText('تماس گرفتیم')).toBeInTheDocument();
+		expect(first.getByText(SALES.overdue)).toBeInTheDocument();
+		expect(first.getByText('پیام')).toBeInTheDocument();
+		expect(screen.getByTestId('shown')).toHaveTextContent(SALES.shown(4, 4));
+	});
+
+	it('hides the phone of a business marked do-not-contact', async () => {
+		setup();
+		render(Sales);
+		const rows = within(await screen.findByTestId('deals')).getAllByTestId('deal');
+		expect(within(rows[1]).getByText(SALES.noContact)).toBeInTheDocument();
+		expect(within(rows[1]).queryByText('07130000002')).toBeNull();
+	});
+
+	it('filters by a stage chip and clears again', async () => {
+		setup();
+		render(Sales);
+		const chips = await screen.findByTestId('stage-chips');
+		await fireEvent.click(chips.querySelector<HTMLButtonElement>('[data-stage="demo"]')!);
+		expect(within(screen.getByTestId('deals')).getAllByTestId('deal')).toHaveLength(1);
+		expect(screen.getByTestId('shown')).toHaveTextContent(SALES.shown(1, 4));
+		await fireEvent.click(screen.getByRole('button', { name: SALES.clear }));
+		expect(within(screen.getByTestId('deals')).getAllByTestId('deal')).toHaveLength(4);
+	});
+
+	it('searches as the seller types and says so when nothing matches', async () => {
+		setup();
+		render(Sales);
+		const box = await screen.findByLabelText(SALES.search);
+		await fireEvent.input(box, { target: { value: 'مرودشت' } });
+		expect(within(screen.getByTestId('deals')).getAllByTestId('deal')).toHaveLength(1);
+		await fireEvent.input(box, { target: { value: 'چیزی که نیست' } });
+		expect(screen.getByText(SALES.noMatch)).toBeInTheDocument();
+		expect(screen.queryByTestId('deals')).toBeNull();
+	});
+
+	it('still shows the deals when activities cannot be read, and says what is missing', async () => {
+		setup({ crm_activity: new Problem({ status: 403, title: 'forbidden', detail: '' }) });
+		render(Sales);
+		expect(within(await screen.findByTestId('deals')).getAllByTestId('deal')).toHaveLength(4);
+		expect(screen.getByText(SALES.activitiesFailed)).toBeInTheDocument();
+	});
+
+	it('shows the empty state, the off note and a failure with retry', async () => {
+		setup({ crm_opportunity: [] });
+		const empty = render(Sales);
+		expect(await screen.findByText(SALES.empty)).toBeInTheDocument();
+		empty.unmount();
+
+		vi.mocked(mods.modules).mockResolvedValue([]);
+		const offView = render(Sales);
+		expect(await screen.findByText(SALES.off)).toBeInTheDocument();
+		offView.unmount();
+
+		setup({ crm_opportunity: new Error('down') });
+		render(Sales);
+		await waitFor(() => expect(screen.getByRole('alert')).toBeInTheDocument());
+		expect(screen.queryByTestId('deals')).toBeNull();
+	});
+});
