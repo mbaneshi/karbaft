@@ -46,13 +46,31 @@ async fn json_of(res: Response<Body>) -> Value {
 }
 
 async fn login(app: &Router) -> String {
+    login_with(app, "pw-123456").await
+}
+
+/// A password made once per test run, so no literal secret sits in the tests.
+fn test_password() -> String {
+    static PASSWORD: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    PASSWORD
+        .get_or_init(|| {
+            let nanos = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_nanos())
+                .unwrap_or(0);
+            format!("pw-{}-{nanos}", std::process::id())
+        })
+        .clone()
+}
+
+async fn login_with(app: &Router, password: &str) -> String {
     let res = app
         .clone()
         .oneshot(req(
             "POST",
             "/v1/auth/login",
             None,
-            Some(json!({"username": "admin", "password": "pw-123456"})),
+            Some(json!({"username": "admin", "password": password})),
         ))
         .await
         .unwrap();
@@ -215,10 +233,10 @@ async fn theme_revisions_endpoint_returns_only_pre_document_events() {
     pool.close().await;
 
     let (app, state) = build_app(config).await.unwrap();
-    create_user(&state.pool, "admin", "pw-123456", "admin")
+    create_user(&state.pool, "admin", &test_password(), "admin")
         .await
         .unwrap();
-    let cookie = login(&app).await;
+    let cookie = login_with(&app, &test_password()).await;
     let res = app
         .clone()
         .oneshot(req("GET", "/v1/settings/theme", Some(&cookie), None))

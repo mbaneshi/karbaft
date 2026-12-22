@@ -30,12 +30,26 @@ struct T {
     agent: Ctx,
 }
 
+/// A password made once per test run, so no literal secret sits in the tests.
+fn test_password() -> String {
+    static PASSWORD: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    PASSWORD
+        .get_or_init(|| {
+            let nanos = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_nanos())
+                .unwrap_or(0);
+            format!("pw-{}-{nanos}", std::process::id())
+        })
+        .clone()
+}
+
 async fn setup() -> T {
     // The page blocks live in their own crate since UI stage 5a (#706).
     karb_module_blocks::install();
     let dir = tempfile::tempdir().unwrap();
     let pool = db::open(dir.path()).await.unwrap();
-    let admin = create_user(&pool, "admin", "pw-123456", "admin")
+    let admin = create_user(&pool, "admin", &test_password(), "admin")
         .await
         .unwrap();
     let mut commands = Commands::new(Arc::new(RolePolicy));
