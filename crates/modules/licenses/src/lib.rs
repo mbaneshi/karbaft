@@ -9,13 +9,15 @@
 
 mod derive;
 mod derive_cmd;
+pub mod facts;
 mod import;
 mod items;
 mod pages;
+pub mod search;
 
 pub use derive::{BASE_KIT_SHARE, CheckRow, Derived, FamilyRow, Recipe, RecipeItem, derive};
 pub use derive_cmd::{Derive, DeriveInput};
-pub use import::{Import, ImportInput, ItemIn, LicenseIn};
+pub use import::{Import, ImportInput, ItemIn, LicenseIn, SectorIn};
 pub use items::{LicenseItem, LicenseItems, items};
 pub use pages::{PAGE_SIZE, addresses, detail_page, list_page};
 
@@ -81,6 +83,22 @@ const SETUP: &str = "
         id TEXT PRIMARY KEY,
         size INTEGER NOT NULL,
         sample_title TEXT NOT NULL
+    );
+    -- v3 (additive), written by the import: what the finder on `/licenses`
+    -- searches (title, tags and issuer, folded) and filters and orders by; and
+    -- the names of the sectors.
+    CREATE TABLE IF NOT EXISTS licenses_finder (
+        license_id TEXT PRIMARY KEY,
+        title_n TEXT NOT NULL,
+        tags_n TEXT NOT NULL,
+        issuer_n TEXT NOT NULL,
+        requirement_count INTEGER NOT NULL,
+        offline_check_count INTEGER NOT NULL,
+        issue_working_days INTEGER
+    );
+    CREATE TABLE IF NOT EXISTS licenses_sector (
+        slug TEXT PRIMARY KEY,
+        name TEXT NOT NULL
     );";
 
 pub struct Licenses;

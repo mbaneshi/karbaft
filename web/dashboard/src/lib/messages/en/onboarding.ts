@@ -9,6 +9,7 @@ export const ONBOARDING = {
 		logo: 'Add your logo',
 		privacy: 'Read the privacy text and publish it',
 		bale: 'Link the Bale chat so requests reach you',
+		alerts: 'Set up notifications so requests reach you',
 		phone: 'Add your mobile number so you can sign in with an SMS code instead of a password',
 		first_post: 'Publish your first blog post'
 	} as Record<StepKey, string>,

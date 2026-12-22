@@ -96,7 +96,16 @@
 		if (ov.outbox.failed_24h > 0) out.push(`${faDigits(ov.outbox.failed_24h)} ${T.outboxFailed}`);
 		if (ov.outbox.stuck) out.push(T.outboxStuck);
 		if (ov.backup.overdue) out.push(T.backupOverdue);
+		if (ov.alerts?.unheard) out.push(T.alertsUnheard);
 		return out;
+	});
+
+	/** Where the health tile leads: the failed sends first, then the missing alert target (#321). */
+	const healthHref = $derived.by(() => {
+		if (!ov || !reasons.length) return undefined;
+		if (ov.outbox.failed > 0) return `${base}/outbox`;
+		if (ov.alerts?.unheard) return `${base}/settings/notify`;
+		return undefined;
 	});
 
 	interface Service {
@@ -154,10 +163,10 @@
 	{:else}
 		<div class="tiles" data-testid="status">
 			<svelte:element
-				this={reasons.length && ov.outbox.failed > 0 ? 'a' : 'div'}
-				href={reasons.length && ov.outbox.failed > 0 ? `${base}/outbox` : undefined}
+				this={healthHref ? 'a' : 'div'}
+				href={healthHref}
 				class="tile"
-				class:link={reasons.length > 0 && ov.outbox.failed > 0}
+				class:link={!!healthHref}
 			>
 				<span class="mark {levelTone[ov.health.level]}" aria-hidden="true">
 					<span class="dots"><i></i><i></i><i></i></span>

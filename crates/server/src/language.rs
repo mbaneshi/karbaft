@@ -69,6 +69,8 @@ pub fn parse(code: &str) -> Option<Lang> {
     match code {
         "ar" => Some(Lang::Ar),
         "en" => Some(Lang::En),
+        // Persian is a second language on a site whose base is another one.
+        "fa" => Some(Lang::Fa),
         _ => None,
     }
 }

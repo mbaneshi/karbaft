@@ -48,8 +48,10 @@ fn not_yet(host_id: &str) -> Value {
     })
 }
 
-/// `{ stale_after_secs, hosts: [HostRow…], zone }`: one entry per configured host,
-/// in config order. Rows of hosts no longer configured are left out.
+/// `{ stale_after_secs, hosts: [HostRow…], zone, provision_blockers }`: one
+/// entry per configured host, in config order. Rows of hosts no longer
+/// configured are left out. `provision_blockers` lists what keeps an accepted
+/// site request waiting (`zone`, `sms`); empty when nothing does.
 async fn status(
     State(state): State<AppState>,
     CurrentUser(user): CurrentUser,
@@ -112,7 +114,12 @@ async fn status(
     // The domain new sites get (`<site>.<zone>`), so the dashboard can build
     // a demo's address; `null` until the operator sets it.
     let zone = settings.and_then(|s| s.provision_zone);
-    Ok(Json(
-        json!({ "stale_after_secs": cr.stale_after_secs, "hosts": hosts, "zone": zone }),
-    ))
+    let blockers =
+        crate::fleet::provision_blockers(zone.as_deref(), state.phone_codes.sms.configured());
+    Ok(Json(json!({
+        "stale_after_secs": cr.stale_after_secs,
+        "hosts": hosts,
+        "zone": zone,
+        "provision_blockers": blockers,
+    })))
 }

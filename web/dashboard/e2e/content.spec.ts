@@ -756,6 +756,44 @@ test('page editor: a section gap is sent as a style operation', async ({ page, e
 	expect(body).toEqual({ page_id: 'about', version: 2, ops: [{ op: 'style', id: 'section-1', style: { gap: 'm' } }] });
 });
 
+test('page editor: a full width is sent as a style operation', async ({ page, external }) => {
+	void external;
+	// A server that serves the full width (UI primitives, gap G1); the shared mock keeps
+	// today's form, so the editor's screenshots stay as they are.
+	const doc = PAGE_SCHEMA.properties.doc;
+	const width = choice('پهنای محتوا', ['narrow', 'full'], ['باریک، برای خواندن', 'تمام پهنا، لبه تا لبه']);
+	const section = { ...X_STYLE.section, properties: { ...X_STYLE.section.properties, width } };
+	const schema = {
+		...PAGE_SCHEMA,
+		properties: { ...PAGE_SCHEMA.properties, doc: { ...doc, 'x-style': { ...X_STYLE, section } } }
+	};
+	const modules = MODULES.map((m) =>
+		m.id === 'site' ? { ...m, entities: m.entities.map((e) => (e.type === 'page' ? { ...e, schema } : e)) } : m
+	);
+	await mock(page, { 'GET /v1/modules': modules });
+	let body: Record<string, unknown> | null = null;
+	await page.route('**/v1/commands/page.change', (route) => {
+		body = route.request().postDataJSON();
+		return route.fulfill({ json: { id: 'about', version: 3 } });
+	});
+	await open(page, '/e/page/about', 'light');
+	await settle(page);
+	// The page editor opens on the conversation (#653); this test works the form.
+	await page.getByRole('group', { name: 'شیوهٔ ویرایش' }).getByRole('button', { name: 'فرم' }).click();
+	const first = page.getByRole('group', { name: 'بخش ۱' });
+	const fold = first.locator('details', { has: page.getByText('ظاهر بخش', { exact: true }) }).first();
+	await expect(fold).not.toHaveAttribute('open');
+	await fold.locator(':scope > summary').click();
+	const choose = fold.getByRole('combobox', { name: /پهنای محتوا/ });
+	await choose.click();
+	await expect(page.getByRole('option', { name: 'باریک، برای خواندن', exact: true })).toBeVisible();
+	await page.getByRole('option', { name: 'تمام پهنا، لبه تا لبه', exact: true }).click();
+	await expect(choose).toContainText('تمام پهنا، لبه تا لبه');
+	await page.getByRole('button', { name: 'ذخیره', exact: true }).click();
+	await expect.poll(() => body).not.toBeNull();
+	expect(body).toEqual({ page_id: 'about', version: 2, ops: [{ op: 'style', id: 'section-1', style: { width: 'full' } }] });
+});
+
 test('page editor: choosing an entrance sends one style operation', async ({ page, external }) => {
 	void external;
 	// A server that serves the motion form (UI primitives stage 6a); the shared mock keeps
