@@ -280,6 +280,67 @@ fn agent_auto_allowed(name: &str) -> bool {
         || OUTREACH_AUTO.contains(&name)
 }
 
+/// The fields an agent may read through the generated reads (`x-agent`),
+/// per record type: reviewed. A lead's name and phone are not among them;
+/// a product holds no personal data. Each read is audited with the field
+/// names only, and refuses a visitor.
+const AGENT_READABLE: &[(&str, &[&str])] = &[
+    ("lead", &["message", "page", "status"]),
+    (
+        "shop_product",
+        &[
+            "category",
+            "code",
+            "description",
+            "in_stock",
+            "name",
+            "price_rial",
+            "published",
+        ],
+    ),
+];
+
+/// The generated reads of the built-in record types: `<type>.read` and
+/// `<type>.find` for each type with a field an agent may read.
+fn generated_reads(state: &AppState) -> Vec<String> {
+    state
+        .modules
+        .agent_readable()
+        .iter()
+        .flat_map(|d| [format!("{}.read", d.type_), format!("{}.find", d.type_)])
+        .collect()
+}
+
+/// F1: a record type lets an agent read exactly the reviewed fields.
+#[tokio::test]
+async fn f1_agents_read_only_the_reviewed_fields() {
+    let (_app, state, _d) = setup().await;
+    let marked = state.modules.agent_readable();
+    for def in &marked {
+        let reviewed = AGENT_READABLE.iter().find(|(t, _)| *t == def.type_);
+        let Some((_, fields)) = reviewed else {
+            panic!(
+                "{} marks fields for agents but is not on the reviewed list",
+                def.type_
+            );
+        };
+        assert_eq!(
+            def.agent_fields, *fields,
+            "{}: the fields an agent may read must equal the reviewed list",
+            def.type_
+        );
+    }
+    for (type_, _) in AGENT_READABLE {
+        // A type whose module is not built in this feature set is skipped.
+        if state.modules.entity(type_).is_some() {
+            assert!(
+                marked.iter().any(|d| d.type_ == *type_),
+                "{type_} is on the reviewed list but marks no field"
+            );
+        }
+    }
+}
+
 /// The `Auto` outreach commands. Each refuses any visitor itself
 /// (`crm/tests/outreach.rs` `visitors_cannot_run_the_auto_outreach_commands`).
 const OUTREACH_AUTO: &[&str] = &[
@@ -310,9 +371,12 @@ async fn f1_agent_default_deny_over_every_command() {
         .map(|c| c["name"].as_str().unwrap().to_owned())
         .collect();
     assert!(names.len() > 5, "registry looks empty: {names:?}");
+    // The generated reads are `Auto` by design: they return only the
+    // reviewed fields (`f1_agents_read_only_the_reviewed_fields`).
+    let reads = generated_reads(&state);
     let mut leaks = vec![];
     for name in &names {
-        if agent_auto_allowed(name) {
+        if agent_auto_allowed(name) || reads.contains(name) {
             continue;
         }
         match state.commands.run(&ctx, name, json!({})).await {

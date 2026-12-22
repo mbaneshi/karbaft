@@ -1,8 +1,10 @@
 //! Entities: one Rust type declaration becomes a table, validated storage and
 //! generated create/update/delete Commands.
 
+mod agent_read;
 pub mod commands;
 
+pub use agent_read::MAX_FIND;
 pub use commands::crud_commands;
 
 use crate::command::{CommandError, FieldErrors};
@@ -148,6 +150,9 @@ pub struct EntityDef {
     pub retention_where: Option<String>,
     /// See [`Entity::AUDIT_VALUES`].
     pub audit_values: Vec<String>,
+    /// Top-level properties marked `x-agent: true`, sorted: what an agent
+    /// may read through the generated `<type>.read` and `<type>.find`.
+    pub agent_fields: Vec<String>,
     /// Top-level properties with `x-type: phone`, normalized on every write.
     phone_fields: Vec<String>,
     /// Top-level properties with `x-ref: <type>`: each holds the id of a row
@@ -214,6 +219,7 @@ impl EntityDef {
         let schema = serde_json::to_value(schemars::schema_for!(E)).expect("schema serializes");
         let validator = jsonschema::validator_for(&schema).expect("generated schema is valid");
         let phone_fields = fields_of_type(&schema, crate::types::PHONE);
+        let agent_fields = agent_fields(&schema);
         let refs = fields_with(&schema, "x-ref")
             .into_iter()
             .map(|(field, target)| RefField {
@@ -235,6 +241,7 @@ impl EntityDef {
             retention_days: E::RETENTION_DAYS,
             retention_where: E::RETENTION_WHERE.map(str::to_owned),
             audit_values: E::AUDIT_VALUES.iter().map(|f| (*f).to_owned()).collect(),
+            agent_fields,
             phone_fields,
             refs,
             referenced_by: Vec::new(),
@@ -1061,6 +1068,20 @@ async fn append(
 
 /// Names of the schema's top-level properties whose `x-type` is `ty`,
 /// looking through `Option` wrappers (`anyOf`/`oneOf` with `null`).
+/// Top-level properties marked `x-agent: true`, in name order.
+fn agent_fields(schema: &Value) -> Vec<String> {
+    let Some(props) = schema.get("properties").and_then(Value::as_object) else {
+        return vec![];
+    };
+    let mut out: Vec<String> = props
+        .iter()
+        .filter(|(_, p)| p.get("x-agent").and_then(Value::as_bool) == Some(true))
+        .map(|(k, _)| k.clone())
+        .collect();
+    out.sort();
+    out
+}
+
 fn fields_of_type(schema: &Value, ty: &str) -> Vec<String> {
     let Some(props) = schema.get("properties").and_then(Value::as_object) else {
         return vec![];

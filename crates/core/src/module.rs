@@ -812,6 +812,18 @@ impl ModuleRegistry {
             .cloned()
     }
 
+    /// Every record type with a field an agent may read (`x-agent`), and so
+    /// with the generated `<type>.read` and `<type>.find`.
+    pub fn agent_readable(&self) -> Vec<Arc<EntityDef>> {
+        self.inner
+            .modules
+            .iter()
+            .flat_map(|m| m.entities.iter())
+            .filter(|d| !d.agent_fields.is_empty())
+            .cloned()
+            .collect()
+    }
+
     /// Every entity with a retention rule, enabled or not: a disabled
     /// module's personal data still ages out (H0-4).
     pub fn retained_entities(&self) -> Vec<Arc<EntityDef>> {

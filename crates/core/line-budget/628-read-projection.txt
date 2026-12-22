@@ -1,0 +1,3 @@
+# Generated reads for agents: the `x-agent` keyword, `<type>.read` and `<type>.find` (read projection, core-change, #628).
+# 34,782 lines before, 35,083 after.
+301

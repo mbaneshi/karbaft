@@ -176,7 +176,9 @@ impl ErasedCommand for CrudCommand {
 }
 
 /// `<type>.create`, `<type>.update`, `<type>.delete`, in that order, then
-/// `<type>.intake` (permission `<type>:intake`) for an intake entity.
+/// `<type>.intake` (permission `<type>:intake`) for an intake entity, then
+/// `<type>.read` and `<type>.find` for a record with a field marked
+/// `x-agent` (see `agent_read`).
 pub fn crud_commands(def: Arc<EntityDef>, store: EntityStore) -> Vec<Box<dyn ErasedCommand>> {
     let mut ops = vec![
         (Op::Create, "create", "Create"),
@@ -189,6 +191,7 @@ pub fn crud_commands(def: Arc<EntityDef>, store: EntityStore) -> Vec<Box<dyn Era
     if def.retention_days.is_some() {
         ops.push((Op::Erase, "erase", "Erase"));
     }
+    let reads = super::agent_read::agent_read_commands(&def, &store);
     ops.into_iter()
         .map(|(op, verb, text)| {
             Box::new(CrudCommand {
@@ -215,5 +218,6 @@ pub fn crud_commands(def: Arc<EntityDef>, store: EntityStore) -> Vec<Box<dyn Era
                 ),
             }) as Box<dyn ErasedCommand>
         })
+        .chain(reads)
         .collect()
 }

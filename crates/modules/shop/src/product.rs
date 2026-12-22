@@ -36,7 +36,10 @@ pub struct Photo {
     "x-description" = "کالاهای فروشگاه با قیمت، عکس و ویژگی‌های هر کدام."
 ))]
 pub struct Product {
-    #[schemars(length(min = 1, max = 160), extend("x-label" = "نام کالا", "x-widget" = "text"))]
+    #[schemars(
+        length(min = 1, max = 160),
+        extend("x-label" = "نام کالا", "x-widget" = "text", "x-agent" = true)
+    )]
     pub name: String,
     #[schemars(
         regex(pattern = "^[a-z0-9-]{1,60}$"),
@@ -53,28 +56,32 @@ pub struct Product {
         extend(
             "x-label" = "کد کالا",
             "x-widget" = "text",
-            "x-hint" = "کدی که خود فروشگاه به این کالا داده است؛ مثلاً SM-A55-256"
+            "x-hint" = "کدی که خود فروشگاه به این کالا داده است؛ مثلاً SM-A55-256",
+            "x-agent" = true
         )
     )]
     pub code: String,
-    #[schemars(extend("x-label" = "دسته", "x-ref" = "shop_category"))]
+    #[schemars(extend("x-label" = "دسته", "x-ref" = "shop_category", "x-agent" = true))]
     pub category: String,
     /// Whole rials (K11); never toman, never a fraction.
-    #[schemars(range(min = 0), extend("x-label" = "قیمت (ریال)"))]
+    #[schemars(range(min = 0), extend("x-label" = "قیمت (ریال)", "x-agent" = true))]
     pub price_rial: i64,
-    #[schemars(extend("x-label" = "موجود است"))]
+    #[schemars(extend("x-label" = "موجود است", "x-agent" = true))]
     pub in_stock: bool,
     #[schemars(length(max = 12), extend("x-label" = "عکس‌ها"))]
     pub photos: Vec<Photo>,
     /// Defaulted: the dashboard form leaves an empty text out of what it sends.
     #[serde(default)]
-    #[schemars(length(max = 5000), extend("x-label" = "توضیح", "x-widget" = "textarea"))]
+    #[schemars(
+        length(max = 5000),
+        extend("x-label" = "توضیح", "x-widget" = "textarea", "x-agent" = true)
+    )]
     pub description: String,
     /// Checked against the category's set by `shop.product.check`, not on
     /// save: a save sees one row only.
     #[schemars(length(max = 30), extend("x-label" = "ویژگی‌ها"))]
     pub attributes: Vec<AttrValue>,
-    #[schemars(extend("x-label" = "منتشر شود"))]
+    #[schemars(extend("x-label" = "منتشر شود", "x-agent" = true))]
     pub published: bool,
 }
 

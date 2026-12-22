@@ -115,3 +115,45 @@ async fn the_owner_erases_a_lead() {
     let events = s.events(&id).await;
     assert_eq!(events.last().unwrap().0, "lead.erased");
 }
+
+#[tokio::test]
+async fn an_agent_reads_a_lead_without_its_name_or_phone() {
+    let s = site().await;
+    let id = intake(&s, form()).await.unwrap();
+    let agent = s.agent();
+    // One lead: the message, the page and the status; never who sent it.
+    let one = s
+        .run_as(&agent, "lead.read", json!({ "id": id }))
+        .await
+        .unwrap();
+    assert_eq!(
+        one["data"],
+        json!({"message": "سلام", "page": "home", "status": "new"})
+    );
+    // The leads still waiting for an answer.
+    let found = s
+        .run_as(&agent, "lead.find", json!({"where": {"status": "new"}}))
+        .await
+        .unwrap();
+    assert_eq!(found["items"].as_array().unwrap().len(), 1);
+    for answer in [one.to_string(), found.to_string()] {
+        assert!(!answer.contains("مریم"), "{answer}");
+        assert!(!answer.contains("0912"), "{answer}");
+    }
+    // The phone cannot be searched either.
+    let err = s
+        .run_as(
+            &agent,
+            "lead.find",
+            json!({"where": {"phone": "09123456789"}}),
+        )
+        .await
+        .unwrap_err();
+    assert!(matches!(err, CommandError::Invalid(_)));
+    // A visitor gets nothing from either command.
+    let err = s
+        .run_as(&s.visitor(), "lead.find", json!({}))
+        .await
+        .unwrap_err();
+    assert!(matches!(err, CommandError::Forbidden { .. }));
+}
