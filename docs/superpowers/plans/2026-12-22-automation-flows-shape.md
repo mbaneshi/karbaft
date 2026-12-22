@@ -73,10 +73,11 @@ The lead follow-up is not moved in this slice. It keeps its Rust subscription. I
 
 ### Where it lives
 
-- **A trigger is a subscription.** No second reader of the event log. At boot the server adds, to the declarations it already collects from modules, one subscription per event name that a loaded flow's trigger names, with no delay, running one new engine command, `engine.trigger.event` (system only). That command finds the flows that are on and whose trigger names the event, and for each starts a run through the same path as `engine.run.start`, with `wake_at = the event's time + after`.
+- **A trigger is a subscription.** No second reader of the event log. At start-up the server appends, to the list of declarations it already builds from the modules (the `Subscriptions::new` call in `crates/server/src/app.rs`), one subscription per event name that **any** flow file in the folder names, whether that flow is on or off, so switching a flow on later never needs a restart. Each is named `engine.trigger.<event name>`, has no delay, and runs one new engine command, `engine.trigger.event` (system only). The engine makes these declarations once at start-up (one kept string per distinct event name, a bounded number, never on reload). That command finds the flows that are on and whose trigger names the event, and for each starts a run through the same path as `engine.run.start`, with `wake_at = the event's time + after`.
 - `crates/engine`: `TriggerDef` and `max_runs_per_day` on `WorkflowDef`; `engine.trigger.event`; `engine.config.reload` (a person only), which reads the folder again, checks it whole, and swaps it in or refuses it whole.
 - `crates/server`: the wiring above.
-- **No kernel change expected.** One limit follows from subscriptions being fixed at boot: a reload picks up new and changed flows, steps and prompts, but a trigger that names an event no flow named at boot starts working at the next restart, and the reload's answer says so (decision A-1).
+- **No kernel change.** The list of subscriptions is built once at start-up and held as a fixed list, each with its own reading position. So a reload picks up new and changed flows, steps and prompts, but a trigger on an event name that no flow file named at start-up works from the next restart: the reload's answer names each such trigger as "waiting for a restart", and the flow's own screen shows the same. Subscriptions that can be added while the site runs are a labelled kernel change and wait for a second consumer.
+- **What the command is given.** A subscription hands its command four values only: the record's type, its id, the event's name and the time. Nothing is added to that: the lead follow-up's input refuses unknown fields, so a fifth value would be a kernel change and a change to a merged consumer.
 
 ### Fields
 
@@ -85,7 +86,7 @@ The lead follow-up is not moved in this slice. It keeps its Rust subscription. I
 | `kind` | `event` | |
 | `event` | an event name, e.g. `lead.created` | Exact match; no pattern |
 | `after` | `0s` to `366d` | The run sleeps this long from the event's time |
-| `key` | text with `{{event.entity_id}}`, `{{event.at}}` | The run's start key. Default: the flow's name, the entity id and the event's time |
+| the run's key | not a field: always the event's name, the record's id and the event's time | Unique per flow, so one event starts one run. The event's number is not available to the command, so it is not part of the key |
 | `input` | a table; `{{event.entity_type}}`, `{{event.entity_id}}`, `{{event.event}}`, `{{event.at}}` | The run's input: names, an id and a time, as a subscription hands them. Never a value of the record |
 | `max_runs_per_day` | 1 to 1,000, required with a trigger | Runs this flow may start in a day, with or without a model step |
 
@@ -95,7 +96,7 @@ A condition on the record ("only if still unanswered") is not a trigger field: t
 
 1. An event starts at most one run per flow, and none is lost across a restart: the subscription's own guarantee, plus the unique start key. Test: the command run twice for one event creates one run.
 2. A flow that is off starts nothing and calls no model; events that pass while it is off are not replayed when it is switched on. Test.
-3. A flow cannot be started by an event its own run caused. Test: a flow whose step writes the event its trigger names runs once, and the second event is recorded as "own event, not started".
+3. A flow cannot be started by an event its own run caused. The command looks the event's row up in the event log by the four values it was given; the row holds the cause. Where more than one row matches, the safe side is taken: the event counts as the flow's own if any matching row leads back to a run of that flow. Test: a flow whose step writes the event its trigger names runs once, and the second event is recorded as "own event, not started"; and two rows with the same four values, one of them the flow's own, start nothing.
 4. The daily cap holds for a flow with no model step. Test: the run after the cap is not created, the owner gets one alert, and the count starts again the next day.
 5. A run started by a trigger acts for the flow's owner, as every run does. Test.
 6. A reload is all or nothing: a folder with one bad file changes nothing and names the file. A run in flight finishes on the version it started with (the configuration hash it is pinned to). Test: both.
@@ -298,7 +299,7 @@ None. Remove the menu entry; flows keep running.
 
 | # | Question | Default | Other option | Whose |
 |---|---|---|---|---|
-| A-1 | A trigger naming an event that no flow named at boot | It starts working at the next restart, and the reload says so: no kernel change | A kernel change so a subscription can be added while the site runs (label) | `ai` session |
+| A-1 | A trigger naming an event that no flow file named at start-up | **Settled by the `ai` session:** it works from the next restart, and the reload and the flow's screen say "waiting for a restart". No kernel change | | |
 | A-2 | The first flow shipped with slice 1 | None shipped: the slice lands the mechanism with a flow used by its tests, and the first real flow is chosen with the pack that needs it | Ship one small flow with no model step from an existing pack | `ai` session |
 | A-3 | A "run now" click by a person who is not the flow's owner | Allowed with the start permission; the run acts for the owner and records the clicker | Only the owner may click | Founder |
 | A-4 | The word in the product | Keep `workflow` in code and tables; say "flow" / «خودکارسازی» to people | Rename in code | Founder |
@@ -308,6 +309,4 @@ None. Remove the menu entry; flows keep running.
 ## What this document did not check
 
 - Nothing was compiled or run. Names come from reading `dev` at `1fff263` and from the descriptions of the pull requests named above, not from their full text.
-- How `engine.trigger.event` learns that an event was caused by a run of the same flow (slice 1, guarantee 3): the subscription hands the command the entity, the event's name and its time, and the event log records a cause. The builder confirms the lookup before relying on it.
-- Whether the server can add the engine's subscriptions beside the modules' without a kernel change (the declaration's fields are fixed text set at boot). If it cannot, slice 1 needs the label and says so before it starts.
 - The size of each slice. A builder states it in the slice's own plan.
