@@ -279,7 +279,7 @@ pub fn t(lang: Lang, key: &str) -> &'static str {
         "member_send_code" => ("فرستادن کد", "إرسال الرمز", "Send code"),
         "member_privacy" => (
             "با ورود، {link}شیوهٔ نگه‌داری اطلاعات{end} را می‌پذیرید.",
-            "بتسجيل الدخول، أنت توافق على {link}طريقة حفظ المعلومات{end}.",
+            "بتسجيل الدخول فإنك توافق على {link}طريقة حفظ المعلومات{end}.",
             "By signing in, you accept {link}how we keep your information{end}.",
         ),
         "member_code_h" => ("کد را وارد کنید", "أدخل الرمز", "Enter the code"),
@@ -323,7 +323,7 @@ pub fn t(lang: Lang, key: &str) -> &'static str {
         "member_err_phone" => (
             "شمارهٔ موبایل درست نیست. یک شمارهٔ موبایل ایرانی بنویسید، مثل ۰۹۱۲۱۲۳۴۵۶۷.",
             "رقم الجوال غير صحيح. اكتب رقم جوال إيرانيًا، مثل 09121234567.",
-            "That mobile number is not right. Enter an Iranian mobile number, like 09121234567.",
+            "That mobile number is not valid. Enter an Iranian mobile number, like 09121234567.",
         ),
         "member_err_too_many" => (
             "درخواست‌ها بیش از حد بود. کمی بعد دوباره امتحان کنید.",
@@ -348,7 +348,7 @@ pub fn t(lang: Lang, key: &str) -> &'static str {
         "member_err_burnt" => (
             "کد چند بار اشتباه وارد شد و باطل شد. یک کد تازه بگیرید.",
             "أُدخل الرمز خطأً عدة مرات فأُلغي. اطلب رمزًا جديدًا.",
-            "The code was entered wrongly several times and was cancelled. Get a new code.",
+            "The code was entered incorrectly too many times and has been cancelled. Get a new code.",
         ),
         "member_err_confirm" => (
             "برای پاک کردن حساب، گزینهٔ تأیید را بزنید.",
@@ -358,7 +358,7 @@ pub fn t(lang: Lang, key: &str) -> &'static str {
         "member_wait" => (
             "کد قبلی هنوز معتبر است. برای کد تازه {n} ثانیهٔ دیگر صبر کنید.",
             "الرمز السابق ما زال صالحًا. مدة الانتظار لرمز جديد بالثواني: {n}.",
-            "The last code is still valid. Seconds to wait for a new one: {n}.",
+            "The last code is still valid. You can get a new one in {n} sec.",
         ),
         "member_sms" => (
             "کد ورود شما به {site}: {code}\nاین کد را به کسی ندهید.",

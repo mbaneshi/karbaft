@@ -1243,6 +1243,7 @@ struct Words {
     erased_step: [&'static str; 3],
     sms: [&'static str; 2],
     wait: &'static str,
+    wait_end: &'static str,
     bad_number: &'static str,
     wrong_code: &'static str,
     burnt: &'static str,
@@ -1289,10 +1290,11 @@ const ENGLISH: Words = Words {
         "Your sign-in code for The Workshop: ",
         "\nDo not give this code to anyone.",
     ],
-    wait: "The last code is still valid. Seconds to wait for a new one: ",
-    bad_number: "That mobile number is not right. Enter an Iranian mobile number, like 09121234567.",
+    wait: "The last code is still valid. You can get a new one in ",
+    wait_end: " sec.</p>",
+    bad_number: "That mobile number is not valid. Enter an Iranian mobile number, like 09121234567.",
     wrong_code: "That code is not right. Tries left: 4.",
-    burnt: "The code was entered wrongly several times and was cancelled. Get a new code.",
+    burnt: "The code was entered incorrectly too many times and has been cancelled. Get a new code.",
     expired: "This code is no longer valid. Get a new code.",
     too_many: "Too many requests. Try again shortly.",
     sms_failed: "The text message could not be sent right now. Try again in a few minutes.",
@@ -1309,7 +1311,7 @@ const ARABIC: Words = Words {
         "<p class=\"muted\">اكتب رقم جوالك؛ سنرسل إليك رمزًا من 6 أرقام برسالة نصية. إن لم يكن لديك حساب فسيُنشأ بهذه الخطوة.</p>",
         "<label>رقم الجوال<input type=\"tel\" name=\"phone\" inputmode=\"tel\" dir=\"ltr\" maxlength=\"20\" required autocomplete=\"tel\" placeholder=\"09xxxxxxxxx\" autofocus></label>",
         "<button type=\"submit\">إرسال الرمز</button>",
-        "<p class=\"muted\">بتسجيل الدخول، أنت توافق على <a href=\"/privacy\">طريقة حفظ المعلومات</a>.</p>",
+        "<p class=\"muted\">بتسجيل الدخول فإنك توافق على <a href=\"/privacy\">طريقة حفظ المعلومات</a>.</p>",
     ],
     code_step: [
         "<h1>أدخل الرمز</h1>",
@@ -1334,6 +1336,7 @@ const ARABIC: Words = Words {
     ],
     sms: ["رمز دخولك إلى الورشة: ", "\nلا تعطِ هذا الرمز لأحد."],
     wait: "الرمز السابق ما زال صالحًا. مدة الانتظار لرمز جديد بالثواني: ",
+    wait_end: ".</p>",
     bad_number: "رقم الجوال غير صحيح. اكتب رقم جوال إيرانيًا، مثل 09121234567.",
     wrong_code: "الرمز غير صحيح. المحاولات المتبقية: 4.",
     burnt: "أُدخل الرمز خطأً عدة مرات فأُلغي. اطلب رمزًا جديدًا.",
@@ -1347,6 +1350,11 @@ const ARABIC: Words = Words {
 /// and direction, with none of the Persian wording.
 fn assert_page(r: &Res, w: &Words, title: &str, what: &str) {
     assert_eq!(r.headers[header::CACHE_CONTROL], "no-store", "{what}");
+    assert_eq!(r.headers["x-robots-tag"], "noindex", "{what}");
+    assert!(
+        !member_lines(&r.body).join("\n").contains("<script"),
+        "{what}: a script of its own"
+    );
     let html = format!("<html lang=\"{}\" dir=\"{}\"", w.lang, w.dir);
     assert!(r.body.contains(&html), "{what}: lang and dir");
     assert_eq!(title_of(&r.body), format!("{title} · {}", w.site), "{what}");
@@ -1409,7 +1417,7 @@ async fn the_pages_speak(w: &Words) {
         .expect("a notice");
     let secs = notice
         .strip_prefix(&format!("<p class=\"notice\" role=\"status\">{}", w.wait))
-        .and_then(|l| l.strip_suffix(".</p>"))
+        .and_then(|l| l.strip_suffix(w.wait_end))
         .expect("the words of the notice");
     assert!(!secs.is_empty() && secs.chars().all(|c| c.is_ascii_digit()));
     assert_eq!(t.sms.sent.lock().unwrap().len(), 1);
@@ -1521,16 +1529,18 @@ fn every_member_wording_exists_in_three_languages() {
 
 /// The pages are never cached and are not listed for search engines.
 #[tokio::test]
-async fn the_pages_are_never_cached_and_not_in_the_sitemap() {
+async fn the_pages_are_never_cached_or_indexed_and_carry_no_script_of_their_own() {
     let t = setup().await;
     let ip = "198.51.100.1";
-    let r = call(&t, "GET", "/u/sign-in", ip, None, &[]).await;
-    assert_eq!(r.headers[header::CACHE_CONTROL], "no-store");
-    let r = ask_code(&t, ip, FAKE).await;
-    assert_eq!(r.headers[header::CACHE_CONTROL], "no-store");
+    let page = |r: &Res| {
+        assert_eq!(r.headers[header::CACHE_CONTROL], "no-store");
+        assert_eq!(r.headers["x-robots-tag"], "noindex");
+        assert!(!member_lines(&r.body).join("\n").contains("<script"));
+    };
+    page(&call(&t, "GET", "/u/sign-in", ip, None, &[]).await);
+    page(&ask_code(&t, ip, FAKE).await);
     let member = sign_in(&t, "198.51.100.2", "09120000001").await;
-    let r = call(&t, "GET", "/u/account", ip, Some(&member), &[]).await;
-    assert_eq!(r.headers[header::CACHE_CONTROL], "no-store");
+    page(&call(&t, "GET", "/u/account", ip, Some(&member), &[]).await);
     let r = call(&t, "GET", "/u/account/export", ip, Some(&member), &[]).await;
     assert_eq!(r.headers[header::CACHE_CONTROL], "no-store");
     let r = erase_own(&t, &member).await;

@@ -324,6 +324,15 @@ struct View<'a> {
     sessions: i64,
 }
 
+/// The Arabic and English sentences name the code's digits and its minutes in
+/// the plural, which holds from 3 to 10.
+const _: () = assert!(
+    end_user::CODE_DIGITS >= 3
+        && end_user::CODE_DIGITS <= 10
+        && end_user::CODE_TTL_SECS / 60 >= 3
+        && end_user::CODE_TTL_SECS / 60 <= 10
+);
+
 async fn render(state: &AppState, status: StatusCode, v: View<'_>) -> Response {
     let (site, theme) = base_ctx(state).await;
     // The language of the header and footer around the page.
@@ -356,7 +365,13 @@ async fn render(state: &AppState, status: StatusCode, v: View<'_>) -> Response {
     match state.renderer.render("member.html", ctx) {
         Ok(html) => (
             status,
-            [(header::CACHE_CONTROL, HeaderValue::from_static("no-store"))],
+            [
+                (header::CACHE_CONTROL, HeaderValue::from_static("no-store")),
+                (
+                    header::HeaderName::from_static("x-robots-tag"),
+                    HeaderValue::from_static("noindex"),
+                ),
+            ],
             Html(html),
         )
             .into_response(),
