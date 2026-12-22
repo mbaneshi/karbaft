@@ -267,9 +267,11 @@ async fn public_chrome_icon_switch_and_script_budget() {
     // The site icon is a same-origin file (never a data: placeholder).
     assert!(body.contains("<link rel=\"icon\" href=\"/admin/favicon.svg\""));
     assert!(!body.contains("href=\"data:"));
-    // Logo and name link home, in the header and the footer.
-    let brand = "<a class=\"brand\" href=\"/\"><img class=\"brand-mark\"";
+    // The name links home, in the header and the footer; with no logo
+    // uploaded there is no picture beside it.
+    let brand = "<a class=\"brand\" href=\"/\">";
     assert!(body.matches(brand).count() >= 2);
+    assert!(!body.contains("<img class=\"brand-mark\""));
     // The light/dark switch is hidden until the script shows it (no JS:
     // the OS decides).
     assert!(body.contains("data-mode-switch aria-label=\"حالت تیره\" hidden>"));
