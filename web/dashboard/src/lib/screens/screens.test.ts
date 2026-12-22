@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ReadInfo, ViewDefinition, ViewNode } from '$lib/api/views';
 import { BAZDID } from '$lib/messages/bazdid';
 import { BAZDID as EN_BAZDID } from '$lib/messages/en/bazdid';
@@ -145,5 +145,20 @@ describe('screen documents', () => {
 		// this page load is Persian, so the screen is the Persian document
 		expect(SCREENS['bazdid-overview']).toEqual(FILES['bazdid-overview.json']);
 		expect(SCREENS['daftar-table']).toEqual(FILES['daftar-table.json']);
+	});
+
+	it('an English page load takes the English twin', async () => {
+		localStorage.setItem('karb.dashboard.lang', 'en');
+		vi.resetModules();
+		try {
+			const english = await import('./index');
+			expect(english.SCREENS['bazdid-overview']).toEqual(FILES['en/bazdid-overview.json']);
+			// a document without words has no twin: it is the same file in both languages
+			expect(english.SCREENS['daftar-table']).toEqual(FILES['daftar-table.json']);
+			expect(Object.values(english.TREE_SCREENS)).toEqual([false, false]);
+		} finally {
+			localStorage.removeItem('karb.dashboard.lang');
+			vi.resetModules();
+		}
 	});
 });
