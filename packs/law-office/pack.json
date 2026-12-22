@@ -1,8 +1,13 @@
 {
   "id": "law-office",
-  "version": 2,
+  "version": 3,
   "layout": true,
-  "modules": ["appointments", "leads", "faq", "knowledge"],
+  "modules": [
+    "appointments",
+    "leads",
+    "faq",
+    "knowledge"
+  ],
   "theme": {
     "preset": "custom",
     "primary": "#1F3A5F",
@@ -15,7 +20,7 @@
     "derivation_version": 1
   },
   "brain": {
-    "name": "{{business_name|دفتر وکالت}}",
+    "name": "{{business_name|دفتر وکالت نمونه}}",
     "industry": "وکالت و مشاورهٔ حقوقی",
     "services": [
       {
@@ -56,8 +61,8 @@
     "faqs": []
   },
   "site": {
-    "name": "{{business_name|دفتر وکالت}}",
-    "tagline": "مشاورهٔ حقوقی روشن، با نوبت آنلاین",
+    "name": "{{business_name|دفتر وکالت نمونه}}",
+    "tagline": "{{tagline|مشاورهٔ حقوقی روشن، با نوبت آنلاین}}",
     "primary_color": "#1F3A5F",
     "show_tagline": true
   },
@@ -88,13 +93,70 @@
     "header_cta_href": "/nobat",
     "footer_links": [
       {
+        "label": "اینستاگرام",
+        "href": "{{instagram|#}}"
+      },
+      {
+        "label": "بله (نمونه)",
+        "href": "#"
+      },
+      {
         "label": "حریم خصوصی",
         "href": "/privacy"
       }
     ],
     "header_variant": "centered",
-    "footer_variant": "columns"
+    "footer_variant": "columns",
+    "footer_note": "هر چه در این سایت «نمونه» نام دارد جانگهدار است؛ اطلاعات دفتر خود را جایگزین کنید."
   },
+  "directions": [
+    {
+      "id": "modern",
+      "label": "امروزی و روشن",
+      "about": "سبز تیره با خط استعداد؛ آغاز صفحه وسط‌چین و خدمات به‌صورت فهرست.",
+      "theme": {
+        "preset": "custom",
+        "primary": "#1E5145",
+        "accent": "#C9772B",
+        "look": "minimal",
+        "type_pair": "estedad",
+        "roundness": "soft",
+        "density": "comfortable",
+        "motion": "subtle",
+        "derivation_version": 1
+      },
+      "variants": {
+        "home": {
+          "hero": "centered",
+          "home-services": "list",
+          "steps": "grid"
+        }
+      }
+    },
+    {
+      "id": "classic",
+      "label": "رسمی و کلاسیک",
+      "about": "زرشکی و طلایی با خط مرکزی؛ نظر موکلان به‌صورت نقل‌قول و پرسش‌ها باز.",
+      "theme": {
+        "preset": "custom",
+        "primary": "#6B1F2A",
+        "accent": "#A8842C",
+        "look": "classic",
+        "type_pair": "markazi",
+        "roundness": "sharp",
+        "density": "comfortable",
+        "motion": "none",
+        "derivation_version": 1
+      },
+      "variants": {
+        "home": {
+          "reviews": "quote",
+          "faq": "open",
+          "hours": "compact"
+        }
+      }
+    }
+  ],
   "pages": [
     {
       "slug": "home",
@@ -108,24 +170,93 @@
                 "id": "notice",
                 "type": "text",
                 "props": {
-                  "markdown": "**این یک سایت نمونه است.** دفتر، وکلا، تعرفه‌ها و نوبت‌ها ساختگی‌اند تا ببینید سایت شما با کاربافت چه شکلی می‌شود. پیامکی فرستاده نمی‌شود و درخواست یا نوبتی واقعی ثبت نمی‌شود."
+                  "markdown": "**این یک سایت نمونه است.** دفتر، وکلا، تعرفه‌ها، نظرها و نوبت‌ها ساختگی‌اند، عکس‌ها جانگهدارند و هر چه «نمونه» نام دارد باید با اطلاعات شما جایگزین شود تا ببینید سایت شما با کاربافت چه شکلی می‌شود. پیامکی فرستاده نمی‌شود و درخواست یا نوبتی واقعی ثبت نمی‌شود."
                 }
               }
             ]
           },
           {
-            "spacing": "loose",
             "blocks": [
               {
-                "id": "hero",
-                "type": "hero",
-                "props": {
-                  "title": "{{business_name|دفتر وکالت}}",
-                  "subtitle": "وکالت و مشاورهٔ حقوقی در {{city|شهر شما}}؛ نوبت مشاوره را آنلاین بگیرید",
-                  "cta_label": "نوبت مشاوره",
-                  "cta_href": "/nobat"
+                "id": "hero-box",
+                "type": "box",
+                "props": {},
+                "style": {
+                  "surface": "muted",
+                  "pad": "xl",
+                  "radius": "card"
                 },
-                "variant": "plain",
+                "children": [
+                  {
+                    "id": "hero",
+                    "type": "hero",
+                    "props": {
+                      "title": "{{business_name|دفتر وکالت نمونه}}",
+                      "subtitle": "وکالت و مشاورهٔ حقوقی در {{city|شهر شما}}؛ نوبت مشاوره را آنلاین بگیرید",
+                      "cta_label": "نوبت مشاوره",
+                      "cta_href": "/nobat",
+                      "image_src": "media/lawyer.webp",
+                      "image_alt": "عکس نمونه؛ جای عکس وکیل"
+                    },
+                    "variant": "split",
+                    "version": 2
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "spacing": "tight",
+            "blocks": [
+              {
+                "id": "promise",
+                "type": "cards",
+                "props": {
+                  "items": [
+                    {
+                      "title": "پاسخ روشن، به زبان ساده"
+                    },
+                    {
+                      "title": "هزینهٔ معلوم پیش از جلسه"
+                    },
+                    {
+                      "title": "نوبت آنلاین و تلفنی"
+                    },
+                    {
+                      "title": "رازداری کامل"
+                    }
+                  ]
+                },
+                "variant": "strip"
+              }
+            ]
+          },
+          {
+            "band": "muted",
+            "blocks": [
+              {
+                "id": "credentials",
+                "type": "cards",
+                "props": {
+                  "title": "پروانه و سوابق",
+                  "items": [
+                    {
+                      "marker": "۰۱",
+                      "title": "پروانهٔ وکالت پایه‌یک",
+                      "body": "شمارهٔ پروانه و کانون وکلای خود را اینجا بنویسید (نمونه: ۰۰۰۰۰)."
+                    },
+                    {
+                      "marker": "۰۲",
+                      "title": "حوزه‌های اصلی کار",
+                      "body": "دو یا سه حوزه‌ای که بیشتر پرونده می‌گیرید، مثل ملک، خانواده یا قرارداد (نمونه)."
+                    },
+                    {
+                      "marker": "۰۳",
+                      "title": "سال‌های کار",
+                      "body": "از چه سالی وکالت می‌کنید و در کدام شهرها پرونده داشته‌اید (نمونه)."
+                    }
+                  ]
+                },
                 "version": 2
               }
             ]
@@ -133,61 +264,183 @@
           {
             "blocks": [
               {
-                "id": "why-row",
+                "id": "home-services",
+                "type": "services",
+                "props": {
+                  "title": "خدمات",
+                  "intro": "هر خدمت در یک خط؛ تعرفهٔ کامل در صفحهٔ خدمات است.",
+                  "items": [
+                    {
+                      "name": "مشاورهٔ حضوری",
+                      "description": "بررسی پرونده یا مسئلهٔ حقوقی شما و راه‌های پیش رو."
+                    },
+                    {
+                      "name": "مشاورهٔ تلفنی",
+                      "description": "پاسخ کوتاه به پرسش حقوقی، بدون نیاز به مراجعه."
+                    },
+                    {
+                      "name": "بررسی و تنظیم قرارداد",
+                      "description": "خواندن قرارداد پیش از امضا یا نوشتن قرارداد تازه."
+                    },
+                    {
+                      "name": "دعاوی ملکی",
+                      "description": "اجاره، خرید و فروش، الزام به تنظیم سند."
+                    },
+                    {
+                      "name": "امور خانواده",
+                      "description": "مهریه، نفقه، حضانت و طلاق توافقی."
+                    },
+                    {
+                      "name": "چک و مطالبات",
+                      "description": "وصول چک برگشتی و مطالبهٔ وجه."
+                    }
+                  ],
+                  "note": "تعرفه‌ها نمونه‌اند؛ هزینهٔ پرونده پس از مشاوره گفته می‌شود."
+                },
+                "variant": "cards",
+                "version": 2
+              },
+              {
+                "id": "home-services-more",
+                "type": "actions",
+                "props": {
+                  "buttons": [
+                    {
+                      "label": "همهٔ خدمات و تعرفه‌ها",
+                      "kind": "link",
+                      "href": "/services"
+                    }
+                  ]
+                },
+                "variant": "inline"
+              }
+            ]
+          },
+          {
+            "band": "muted",
+            "spacing": "loose",
+            "blocks": [
+              {
+                "id": "steps",
+                "type": "cards",
+                "props": {
+                  "title": "کار شما در چهار گام",
+                  "items": [
+                    {
+                      "title": "نوبت بگیرید",
+                      "body": "در صفحهٔ «نوبت مشاوره» خدمت، وکیل و زمان را انتخاب کنید."
+                    },
+                    {
+                      "title": "جلسهٔ مشاوره",
+                      "body": "وکیل مدارک را می‌بیند و راه‌های پیش رو و احتمال هر کدام را می‌گوید."
+                    },
+                    {
+                      "title": "قرارداد وکالت",
+                      "body": "اگر خواستید پرونده را بسپارید، حق‌الوکاله و مرحله‌های کار نوشته و امضا می‌شود."
+                    },
+                    {
+                      "title": "پیگیری و خبر",
+                      "body": "پس از هر جلسهٔ دادگاه یا ابلاغیه، وضعیت پرونده به شما گفته می‌شود."
+                    }
+                  ]
+                },
+                "variant": "list",
+                "version": 2
+              }
+            ]
+          },
+          {
+            "blocks": [
+              {
+                "id": "home-team",
+                "type": "team",
+                "props": {
+                  "title": "وکلای دفتر",
+                  "items": [
+                    {
+                      "name": "مریم نمونه",
+                      "role": "وکیل پایه‌یک دادگستری؛ دعاوی ملکی و قراردادها",
+                      "photo_src": "media/lawyer-1.webp",
+                      "photo_alt": "عکس نمونه؛ جای عکس وکیل",
+                      "bio": "معرفی کوتاه نمونه: حوزهٔ کار، سال‌های وکالت و نوع پرونده‌هایی که بیشتر می‌گیرید."
+                    },
+                    {
+                      "name": "رضا نمونه",
+                      "role": "وکیل پایه‌یک دادگستری؛ امور خانواده و مطالبات",
+                      "photo_src": "media/lawyer-2.webp",
+                      "photo_alt": "عکس نمونه؛ جای عکس همکار",
+                      "bio": "معرفی کوتاه نمونه برای همکار شما."
+                    }
+                  ]
+                },
+                "variant": "grid",
+                "version": 2
+              }
+            ]
+          },
+          {
+            "band": "muted",
+            "blocks": [
+              {
+                "id": "reviews",
+                "type": "testimonials",
+                "props": {
+                  "title": "نظر موکلان",
+                  "items": [
+                    {
+                      "quote": "این یک نظر نمونه است. جملهٔ یکی از موکلان خود را، با اجازهٔ او و بدون جزئیات پرونده، اینجا بنویسید.",
+                      "name": "موکل نمونهٔ ۱",
+                      "detail": "دعوای ملکی"
+                    },
+                    {
+                      "quote": "این یک نظر نمونه است. بهتر است کوتاه باشد و از یک تجربهٔ مشخص بگوید.",
+                      "name": "موکل نمونهٔ ۲",
+                      "detail": "تنظیم قرارداد"
+                    },
+                    {
+                      "quote": "این یک نظر نمونه است. نام را می‌توانید کوتاه بنویسید، مثل «آقای ر.».",
+                      "name": "موکل نمونهٔ ۳",
+                      "detail": "وصول چک"
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "blocks": [
+              {
+                "id": "know-row",
                 "type": "grid",
                 "props": {},
                 "style": {
-                  "tracks": "start_wide",
-                  "gap": "xl"
+                  "columns": {
+                    "base": "1",
+                    "tablet": "2"
+                  },
+                  "gap": "l"
                 },
                 "children": [
                   {
-                    "id": "why",
-                    "type": "cards",
+                    "id": "bring",
+                    "type": "text",
                     "props": {
-                      "title": "چرا ما",
-                      "items": [
-                        {
-                          "title": "پاسخ روشن",
-                          "body": "وضعیت پرونده و راه‌های پیش رو را به زبان ساده می‌گوییم."
-                        },
-                        {
-                          "title": "هزینهٔ شفاف",
-                          "body": "تعرفهٔ مشاوره را پیش از جلسه می‌دانید."
-                        },
-                        {
-                          "title": "نوبت آنلاین",
-                          "body": "زمان خالی را ببینید و بدون تماس نوبت بگیرید."
-                        }
-                      ]
-                    },
-                    "variant": "list",
-                    "version": 2
+                      "markdown": "## با خودتان بیاورید\n\n- کارت ملی\n- قرارداد، سند یا قولنامه\n- چک، رسید یا ابلاغیه\n- هر نامه یا پیامی که به موضوع ربط دارد"
+                    }
                   },
                   {
-                    "id": "team-box",
-                    "type": "box",
-                    "props": {},
-                    "style": {
-                      "surface": "inverse",
-                      "pad": "l",
-                      "radius": "card"
-                    },
-                    "children": [
-                      {
-                        "id": "team",
-                        "type": "text",
-                        "props": {
-                          "markdown": "## وکلای ما\n\n- **مریم نمونه**، وکیل پایه‌یک دادگستری، دعاوی ملکی و قراردادها\n- **رضا نمونه**، وکیل پایه‌یک دادگستری، امور خانواده و مطالبات"
-                        }
-                      }
-                    ]
+                    "id": "pay",
+                    "type": "text",
+                    "props": {
+                      "markdown": "## هزینه و پرداخت\n\n- هزینهٔ مشاوره هنگام گرفتن نوبت معلوم است\n- حق‌الوکاله در قرارداد نوشته می‌شود\n- پرداخت مرحله‌ای، با رسید (نمونه)\n- کارت‌خوان در دفتر"
+                    }
                   }
                 ]
               }
             ]
           },
           {
+            "band": "muted",
             "blocks": [
               {
                 "id": "faq",
@@ -210,14 +463,22 @@
                     {
                       "question": "اطلاعات من محرمانه می‌ماند؟",
                       "answer": "بله؛ رازداری بخشی از تعهد حرفه‌ای وکیل است."
+                    },
+                    {
+                      "question": "جلسهٔ اول چقدر طول می‌کشد؟",
+                      "answer": "بیشتر جلسه‌های مشاوره ۳۰ تا ۴۵ دقیقه است؛ اگر پرونده مدارک زیادی دارد، هنگام گرفتن نوبت بنویسید."
+                    },
+                    {
+                      "question": "از شهر دیگری هم می‌توانم پرونده بدهم؟",
+                      "answer": "بله؛ جلسهٔ اول را تلفنی بگیرید و مدارک را با پیام‌رسان بفرستید. اگر حضور لازم باشد پیش از آن می‌گوییم."
                     }
                   ]
-                },
-                "variant": "open"
+                }
               }
             ]
           },
           {
+            "band": "light",
             "blocks": [
               {
                 "id": "contact-box",
@@ -225,7 +486,8 @@
                 "props": {},
                 "style": {
                   "surface": "muted",
-                  "pad": "l"
+                  "pad": "l",
+                  "radius": "card"
                 },
                 "children": [
                   {
@@ -238,6 +500,76 @@
                     }
                   }
                 ]
+              }
+            ]
+          },
+          {
+            "blocks": [
+              {
+                "id": "where-row",
+                "type": "grid",
+                "props": {},
+                "style": {
+                  "columns": {
+                    "base": "1",
+                    "tablet": "2"
+                  },
+                  "gap": "l"
+                },
+                "children": [
+                  {
+                    "id": "address",
+                    "type": "contact",
+                    "props": {
+                      "title": "نشانی و تماس",
+                      "address": "{{address|خیابان نمونه، ساختمان وکلا، طبقهٔ ۳ (نشانی نمونه)}}",
+                      "phone": "{{phone?}}",
+                      "mobile": "{{mobile|0900-000-0000}}",
+                      "map_href": "{{map_link?}}"
+                    },
+                    "variant": "card"
+                  },
+                  {
+                    "id": "hours",
+                    "type": "hours",
+                    "props": {
+                      "title": "ساعت کاری",
+                      "rows": [
+                        {
+                          "days": "روزها و ساعت‌ها",
+                          "hours": "{{hours|شنبه تا چهارشنبه ۱۰ تا ۱۸ (نمونه)}}"
+                        }
+                      ],
+                      "note": "جلسهٔ مشاوره فقط با نوبت قبلی است."
+                    },
+                    "variant": "table"
+                  }
+                ]
+              },
+              {
+                "id": "call",
+                "type": "actions",
+                "props": {
+                  "title": "همین حالا تماس بگیرید",
+                  "buttons": [
+                    {
+                      "label": "تماس",
+                      "kind": "call",
+                      "href": "tel:{{mobile_tel|+989000000000}}"
+                    },
+                    {
+                      "label": "پیامک",
+                      "kind": "sms",
+                      "href": "sms:{{mobile_tel|+989000000000}}"
+                    },
+                    {
+                      "label": "نوبت مشاوره",
+                      "kind": "link",
+                      "href": "/nobat"
+                    }
+                  ]
+                },
+                "variant": "band"
               }
             ]
           }
@@ -328,10 +660,76 @@
             "blocks": [
               {
                 "id": "about",
-                "type": "text",
+                "type": "image_text",
                 "props": {
-                  "markdown": "## دربارهٔ {{business_name|ما}}\n\n{{business_name|این دفتر}} در {{city|شهر شما}} به خانواده‌ها و کسب‌وکارهای کوچک مشاورهٔ حقوقی و وکالت می‌دهد. این متن را از پیشخوان به معرفی دفتر خودتان تغییر دهید."
-                }
+                  "title": "دربارهٔ دفتر",
+                  "markdown": "این متن نمونه است. در چند جمله بگویید دفتر از چه سالی کار می‌کند، بیشتر چه پرونده‌هایی می‌گیرید و چرا موکلان به شما اعتماد می‌کنند.\n\n- حوزه‌ها: ملک، خانواده، قرارداد و مطالبات\n- جلسهٔ حضوری در {{city|شهر شما}} و مشاورهٔ تلفنی برای شهرهای دیگر",
+                  "image_src": "media/office-1.webp",
+                  "image_alt": "عکس نمونه؛ جای عکس دفتر",
+                  "cta_label": "نوبت مشاوره",
+                  "cta_href": "/nobat"
+                },
+                "variant": "image-start",
+                "version": 2
+              }
+            ]
+          },
+          {
+            "band": "muted",
+            "blocks": [
+              {
+                "id": "team",
+                "type": "team",
+                "props": {
+                  "title": "وکلا",
+                  "items": [
+                    {
+                      "name": "مریم نمونه",
+                      "role": "وکیل پایه‌یک دادگستری؛ دعاوی ملکی و قراردادها",
+                      "photo_src": "media/lawyer-1.webp",
+                      "photo_alt": "عکس نمونه؛ جای عکس وکیل",
+                      "bio": "معرفی کوتاه نمونه: حوزهٔ کار، سال‌های وکالت و نوع پرونده‌هایی که بیشتر می‌گیرید."
+                    },
+                    {
+                      "name": "رضا نمونه",
+                      "role": "وکیل پایه‌یک دادگستری؛ امور خانواده و مطالبات",
+                      "photo_src": "media/lawyer-2.webp",
+                      "photo_alt": "عکس نمونه؛ جای عکس همکار",
+                      "bio": "معرفی کوتاه نمونه برای همکار شما."
+                    }
+                  ]
+                },
+                "variant": "grid",
+                "version": 2
+              }
+            ]
+          },
+          {
+            "blocks": [
+              {
+                "id": "space",
+                "type": "gallery",
+                "props": {
+                  "title": "فضای دفتر",
+                  "items": [
+                    {
+                      "image_src": "media/office-1.webp",
+                      "image_alt": "عکس نمونه؛ جای عکس دفتر",
+                      "caption": "نمای دفتر"
+                    },
+                    {
+                      "image_src": "media/office-2.webp",
+                      "image_alt": "عکس نمونه؛ جای عکس اتاق جلسه",
+                      "caption": "اتاق جلسه"
+                    },
+                    {
+                      "image_src": "media/office-3.webp",
+                      "image_alt": "عکس نمونه؛ جای عکس پذیرش",
+                      "caption": "پذیرش"
+                    }
+                  ]
+                },
+                "variant": "grid"
               }
             ]
           }
@@ -347,6 +745,52 @@
           {
             "blocks": [
               {
+                "id": "contact-row",
+                "type": "grid",
+                "props": {},
+                "style": {
+                  "columns": {
+                    "base": "1",
+                    "tablet": "2"
+                  },
+                  "gap": "l"
+                },
+                "children": [
+                  {
+                    "id": "address",
+                    "type": "contact",
+                    "props": {
+                      "title": "نشانی و تماس",
+                      "address": "{{address|خیابان نمونه، ساختمان وکلا، طبقهٔ ۳ (نشانی نمونه)}}",
+                      "phone": "{{phone?}}",
+                      "mobile": "{{mobile|0900-000-0000}}",
+                      "map_href": "{{map_link?}}"
+                    },
+                    "variant": "card"
+                  },
+                  {
+                    "id": "hours",
+                    "type": "hours",
+                    "props": {
+                      "title": "ساعت کاری",
+                      "rows": [
+                        {
+                          "days": "روزها و ساعت‌ها",
+                          "hours": "{{hours|شنبه تا چهارشنبه ۱۰ تا ۱۸ (نمونه)}}"
+                        }
+                      ],
+                      "note": "جلسهٔ مشاوره فقط با نوبت قبلی است."
+                    },
+                    "variant": "table"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "band": "light",
+            "blocks": [
+              {
                 "id": "contact-box",
                 "type": "box",
                 "props": {},
@@ -360,7 +804,7 @@
                     "id": "intro",
                     "type": "text",
                     "props": {
-                      "markdown": "**ساعت کار:** شنبه تا چهارشنبه ۱۰ تا ۱۸\n\nبرای جلسه از [نوبت مشاوره](/nobat) استفاده کنید؛ برای پرسش‌های دیگر فرم زیر را پر کنید."
+                      "markdown": "برای جلسه از [نوبت مشاوره](/nobat) استفاده کنید؛ برای پرسش‌های دیگر موضوع را در چند خط بنویسید تا با شما تماس بگیریم."
                     }
                   },
                   {
@@ -373,6 +817,35 @@
                     }
                   }
                 ]
+              }
+            ]
+          },
+          {
+            "blocks": [
+              {
+                "id": "call",
+                "type": "actions",
+                "props": {
+                  "title": "تماس با دفتر",
+                  "buttons": [
+                    {
+                      "label": "تماس",
+                      "kind": "call",
+                      "href": "tel:{{mobile_tel|+989000000000}}"
+                    },
+                    {
+                      "label": "پیامک",
+                      "kind": "sms",
+                      "href": "sms:{{mobile_tel|+989000000000}}"
+                    },
+                    {
+                      "label": "نوبت مشاوره",
+                      "kind": "link",
+                      "href": "/nobat"
+                    }
+                  ]
+                },
+                "variant": "band"
               }
             ]
           }
