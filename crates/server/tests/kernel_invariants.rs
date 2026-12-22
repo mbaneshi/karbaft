@@ -1368,6 +1368,7 @@ async fn prepare(w: &World, name: &str) -> Value {
         "fleet.site.accept" => json!({"id": site_request(w, "requested").await}),
         "fleet.site.suspend" => json!({"id": site_request(w, "ready").await}),
         "fleet.site.resume" => json!({"id": site_request(w, "suspended").await}),
+        "fleet.site.relink" => json!({"id": site_request(w, "link_failed").await}),
         // Knowledge Karb: a read that logs only that it searched.
         "knowledge.search" => {
             create(w, "kb_source").await;

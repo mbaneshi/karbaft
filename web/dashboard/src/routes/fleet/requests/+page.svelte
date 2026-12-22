@@ -3,7 +3,7 @@
 	import { page } from '$app/state';
 	import { NETWORK_ERROR, Problem } from '$lib/api';
 	import { attachDemo } from '$lib/api/crm';
-	import { fleetStatus, listSiteRequests, requestSite, siteAction, type SiteRequest } from '$lib/api/fleet';
+	import { fleetStatus, listSiteRequests, relinkSite, requestSite, siteAction, type SiteRequest } from '$lib/api/fleet';
 	import {
 		Badge,
 		Button,
@@ -157,11 +157,28 @@
 		}
 	}
 
-	async function act(verb: 'accept' | 'suspend' | 'resume', id: string) {
+	/** A corrected number per `link_failed` request, typed next to its resend button. */
+	let relinkPhones = $state<Record<string, string>>({});
+
+	async function act(verb: 'accept' | 'suspend' | 'resume' | 'relink', id: string) {
+		let mobile: string | undefined;
+		if (verb === 'relink') {
+			const typed = (relinkPhones[id] ?? '').trim();
+			mobile = typed === '' ? undefined : (normalMobile(typed) ?? '');
+			if (mobile === '') {
+				toasts.show(REQUESTS.fieldCodes.phone, 'danger');
+				return;
+			}
+		}
 		busy = `${verb}:${id}`;
 		try {
-			await siteAction(verb, id);
-			toasts.show({ accept: REQUESTS.accepted, suspend: REQUESTS.suspended, resume: REQUESTS.resumed }[verb], 'success');
+			if (verb === 'relink') await relinkSite(id, mobile);
+			else await siteAction(verb, id);
+			if (verb === 'relink') delete relinkPhones[id];
+			toasts.show(
+				{ accept: REQUESTS.accepted, suspend: REQUESTS.suspended, resume: REQUESTS.resumed, relink: REQUESTS.relinked }[verb],
+				'success'
+			);
 			await load();
 		} catch (err) {
 			const codes = err instanceof Problem ? Object.values(err.error_codes ?? {}) : [];
@@ -295,7 +312,12 @@
 								{#if st === 'failed' && r.data.failed_step}
 									<span class="muted">{REQUESTS.failedAt}: <Ltr text={r.data.failed_step} /></span>
 								{/if}
-								{#if st === 'link_failed'}<span class="muted">{REQUESTS.linkFailedHint}</span>{/if}
+								{#if st === 'link_failed'}
+									<span class="muted" data-testid="link-error">
+										{REQUESTS.linkFailedHint}
+										{REQUESTS.linkErrors[r.data.link_error ?? ''] ?? ''}
+									</span>
+								{/if}
 								{#if st === 'accepted' && blockers.length > 0}
 									<span class="muted" data-testid="blocked-row">
 										{REQUESTS.blockedRow}
@@ -309,7 +331,22 @@
 							<td class="actions" data-label={REQUESTS.cols.actions}>
 								{#if st === 'requested'}
 									<Button variant="primary" loading={busy === `accept:${r.id}`} onclick={() => act('accept', r.id)}>{REQUESTS.accept}</Button>
-								{:else if st === 'ready' || st === 'link_failed'}
+								{:else if st === 'link_failed'}
+									<div class="relink">
+									<input
+										class="relink-phone"
+										type="tel"
+										dir="ltr"
+										inputmode="tel"
+										placeholder="09xxxxxxxxx"
+										aria-label={REQUESTS.relinkPhone}
+										title={REQUESTS.relinkPhone}
+										bind:value={relinkPhones[r.id]}
+									/>
+									<Button variant="primary" loading={busy === `relink:${r.id}`} onclick={() => act('relink', r.id)}>{REQUESTS.relink}</Button>
+									<Button loading={busy === `suspend:${r.id}`} onclick={() => act('suspend', r.id)}>{REQUESTS.suspend}</Button>
+									</div>
+								{:else if st === 'ready'}
 									<Button loading={busy === `suspend:${r.id}`} onclick={() => act('suspend', r.id)}>{REQUESTS.suspend}</Button>
 								{:else if st === 'suspended'}
 									<Button loading={busy === `resume:${r.id}`} onclick={() => act('resume', r.id)}>{REQUESTS.resume}</Button>
@@ -399,6 +436,21 @@
 	.actions {
 		white-space: nowrap;
 	}
+	.relink {
+		display: inline-flex;
+		align-items: center;
+		gap: var(--space-gap-inline);
+	}
+	.relink-phone {
+		inline-size: 9.5rem;
+		min-block-size: var(--size-touch);
+		padding: 0.5rem 0.6rem;
+		border: 1px solid var(--color-border-default);
+		border-radius: var(--radius-control);
+		background: var(--color-surface-raised);
+		color: var(--color-text-default);
+		font: inherit;
+	}
 	/* A phone: one block per request, each cell under its column name. */
 	@media (max-width: 40rem) {
 		table,
@@ -429,6 +481,16 @@
 			content: attr(data-label);
 			color: var(--color-text-muted);
 			font-weight: 600;
+		}
+		/* The number, the resend and the stop button, one under the other. */
+		.relink {
+			display: flex;
+			flex-direction: column;
+			align-items: stretch;
+			white-space: normal;
+		}
+		.relink-phone {
+			inline-size: auto;
 		}
 		td.actions:empty,
 		td.actions:not(:has(button)) {

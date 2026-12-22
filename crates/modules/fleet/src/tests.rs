@@ -311,6 +311,7 @@ async fn accept_is_the_owners_and_an_agent_must_ask() {
         ("fleet.site.request", "fleet:request"),
         ("fleet.site.accept", "fleet:accept"),
         ("fleet.site.suspend", "fleet:lifecycle"),
+        ("fleet.site.relink", "fleet:lifecycle"),
         ("fleet.site.resume", "fleet:lifecycle"),
     ] {
         let c = cmds
@@ -375,6 +376,87 @@ async fn suspend_and_resume_follow_the_states() {
         .await
         .unwrap();
     assert_eq!(again["job_id"], s["job_id"]);
+}
+
+/// #355: a new link only for `link_failed`, three times a day, and the
+/// number can be corrected with it.
+#[tokio::test]
+async fn relink_acts_only_on_link_failed_and_is_limited() {
+    let site = requests_site().await;
+    let id = site
+        .run("fleet.site.request", ask("demo-one", "09121234567"))
+        .await
+        .unwrap()["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let e = site
+        .run("fleet.site.relink", json!({"id": id}))
+        .await
+        .unwrap_err();
+    assert!(matches!(e, CommandError::Invalid(_)), "{e:?}");
+
+    let set_state = async |state: &str| {
+        let row = site.get("fleet_site_request", &id).await.unwrap();
+        let mut data = row["data"].clone();
+        data["state"] = json!(state);
+        site.run(
+            "fleet_site_request.update",
+            json!({"id": id, "data": data, "version": row["version"]}),
+        )
+        .await
+        .unwrap();
+    };
+    set_state("ready").await;
+    let e = site
+        .run("fleet.site.relink", json!({"id": id}))
+        .await
+        .unwrap_err();
+    assert!(matches!(e, CommandError::Invalid(_)), "ready: {e:?}");
+
+    set_state("link_failed").await;
+    let first = site
+        .run(
+            "fleet.site.relink",
+            json!({"id": id, "phone": "09351112233"}),
+        )
+        .await
+        .unwrap();
+    let row = site.get("fleet_site_request", &id).await.unwrap();
+    assert_eq!(row["data"]["state"], "relinking");
+    assert_eq!(row["data"]["job_id"], first["job_id"]);
+    assert!(
+        row["data"]["phone"]
+            .as_str()
+            .unwrap()
+            .ends_with("9351112233"),
+        "{}",
+        row["data"]["phone"]
+    );
+    // A double tap is one job and one count.
+    let again = site
+        .run("fleet.site.relink", json!({"id": id}))
+        .await
+        .unwrap();
+    assert_eq!(again["job_id"], first["job_id"]);
+
+    for _ in 1..crate::RELINKS_PER_DAY {
+        set_state("link_failed").await;
+        site.run("fleet.site.relink", json!({"id": id}))
+            .await
+            .unwrap();
+    }
+    set_state("link_failed").await;
+    let e = site
+        .run("fleet.site.relink", json!({"id": id}))
+        .await
+        .unwrap_err();
+    assert!(matches!(e, CommandError::Invalid(_)), "fourth: {e:?}");
+    let row = site.get("fleet_site_request", &id).await.unwrap();
+    assert_eq!(
+        row["data"]["state"], "link_failed",
+        "the refusal changed nothing"
+    );
 }
 
 #[tokio::test]

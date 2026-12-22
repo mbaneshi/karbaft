@@ -3,8 +3,8 @@
 //!
 //! - `accepted`: posts `/v1/provision` (the job id makes a repeat the same
 //!   job), then the request is `provisioning`;
-//! - `provisioning`, `suspending`, `resuming`: `GET /v1/job?id=`; a job the
-//!   host does not know (404) is posted again, same id.
+//! - `provisioning`, `suspending`, `resuming`, `relinking`: `GET /v1/job?id=`;
+//!   a job the host does not know (404) is posted again, same id.
 //!
 //! A job has succeeded when its last step is the runner's final step for its
 //! verb: `ready` for provision, `suspended` and `resumed` for the others
@@ -14,7 +14,14 @@
 //! link `https://<site>.<zone>/admin/setup?token=…` goes out by SMS there and
 //! then, straight through the sms capability and never through the outbox,
 //! so the token is never written anywhere. A send that fails marks the
-//! request `link_failed` for a person. Nothing is retried on its own.
+//! request `link_failed` for a person, with the reason as a code in
+//! `link_error`. Nothing is retried on its own.
+//!
+//! `relinking` (#355) is the person's retry: `/v1/relink` has the site issue
+//! a new link, which goes out the same way. It never ends in `failed`: the
+//! site is built whatever happens to the link, so every failure goes back to
+//! `link_failed` with its reason, and an owner who already signed in
+//! (`owner_active`) makes the request `ready`.
 //!
 //! State changes go through `fleet_site_request.update` as the system actor
 //! with exactly that permission and cause `fleet:job`, so each is in the
@@ -35,6 +42,9 @@ use serde_json::json;
 pub const JOB_CAUSE: &str = "fleet:job";
 /// The step stored when the host refuses the request itself (422).
 pub const REFUSED: &str = "refused";
+/// The failed step the job runner writes for a relink when the owner has
+/// already set a password (`deploy/karb-job-runner`).
+pub const OWNER_ACTIVE: &str = "owner_active";
 /// The step stored when the request names a host the config does not list.
 pub const NO_HOST: &str = "host";
 
@@ -89,7 +99,11 @@ pub async fn follow_jobs(
     };
     for row in rows {
         let Some(host) = hosts.iter().find(|h| h.id == row.data.host_id) else {
-            f.fail(&row, NO_HOST).await;
+            if row.data.state == RequestState::Relinking {
+                f.link_failed(&row, "host").await;
+            } else {
+                f.fail(&row, NO_HOST).await;
+            }
             continue;
         };
         f.one(&row, host).await;
@@ -153,15 +167,25 @@ impl Follower<'_> {
                 };
                 ("/v1/provision", serde_json::to_vec(&req))
             }
-            RequestState::Suspending | RequestState::Resuming => {
+            RequestState::Suspending | RequestState::Resuming | RequestState::Relinking => {
+                if r.state == RequestState::Relinking {
+                    // As for a provision: no token is minted that could not
+                    // be sent. Here a person is waiting, so say why.
+                    if self.zone.is_none() {
+                        return self.link_failed(row, "no_zone").await;
+                    }
+                    if !self.sms.configured() {
+                        return self.link_failed(row, "no_sms").await;
+                    }
+                }
                 let req = SiteJobRequest {
                     job_id: job_id.to_owned(),
                     site: r.site.clone(),
                 };
-                let path = if r.state == RequestState::Suspending {
-                    "/v1/suspend"
-                } else {
-                    "/v1/resume"
+                let path = match r.state {
+                    RequestState::Suspending => "/v1/suspend",
+                    RequestState::Resuming => "/v1/resume",
+                    _ => "/v1/relink",
                 };
                 (path, serde_json::to_vec(&req))
             }
@@ -175,6 +199,14 @@ impl Follower<'_> {
                 self.save(row, next).await;
             }
             Ok(_) => {}
+            // The site stands; only the link did not go.
+            Err(TransportError::Status(422)) if r.state == RequestState::Relinking => {
+                self.link_failed(row, "refused").await
+            }
+            // A host whose agent has no relink verb, or does not allow it.
+            Err(TransportError::Status(404)) if r.state == RequestState::Relinking => {
+                self.link_failed(row, "unsupported").await
+            }
             Err(TransportError::Status(422)) => self.fail(row, REFUSED).await,
             Err(e) => {
                 tracing::warn!(request = %row.id, error = %e.kind(), "fleet jobs: post failed")
@@ -187,23 +219,51 @@ impl Follower<'_> {
         let mut next = row.data.clone();
         if let Some(token) = job.setup_token.take() {
             match self.send_link(&next, &token).await {
-                Ok(()) => next.link_sent = true,
+                Ok(()) => {
+                    next.link_sent = true;
+                    next.link_error = None;
+                }
                 Err(kind) => {
                     tracing::warn!(request = %row.id, error = kind, "fleet jobs: setup link not sent");
                     next.state = RequestState::LinkFailed;
+                    next.link_error = Some(kind.to_owned());
                     self.save(row, next).await;
                     return;
                 }
             }
         }
+        let relinking = row.data.state == RequestState::Relinking;
         if let Some(step) = job.failed_step {
-            next.state = RequestState::Failed;
-            next.failed_step = Some(step.chars().take(64).collect());
+            if !relinking {
+                next.state = RequestState::Failed;
+                next.failed_step = Some(step.chars().take(64).collect());
+            } else if step == OWNER_ACTIVE {
+                // The owner set a password with an earlier link: nothing to
+                // send, and nothing wrong.
+                next.state = RequestState::Ready;
+                next.link_error = None;
+            } else {
+                next.state = RequestState::LinkFailed;
+                next.link_error = Some(
+                    if step == "preflight" {
+                        "refused"
+                    } else {
+                        "host"
+                    }
+                    .to_owned(),
+                );
+            }
         } else if job.steps.last().map(String::as_str) == Some(done_step(row.data.state)) {
+            let no_token = |next: &mut karb_module_fleet::SiteRequest| {
+                next.link_error = Some("no_token".to_owned());
+                RequestState::LinkFailed
+            };
             next.state = match row.data.state {
-                RequestState::Provisioning if next.link_sent => RequestState::Ready,
+                RequestState::Provisioning | RequestState::Relinking if next.link_sent => {
+                    RequestState::Ready
+                }
                 // Built, but the owner has no way in: a person sends it.
-                RequestState::Provisioning => RequestState::LinkFailed,
+                RequestState::Provisioning | RequestState::Relinking => no_token(&mut next),
                 RequestState::Suspending => RequestState::Suspended,
                 RequestState::Resuming => RequestState::Ready,
                 other => other,
@@ -220,12 +280,12 @@ impl Follower<'_> {
         r: &karb_module_fleet::SiteRequest,
         token: &str,
     ) -> Result<(), &'static str> {
-        let zone = self.zone.ok_or("no zone")?;
+        let zone = self.zone.ok_or("no_zone")?;
         if !token
             .bytes()
             .all(|b| b.is_ascii_alphanumeric() || b"-_.~".contains(&b))
         {
-            return Err("token unusable");
+            return Err("no_token");
         }
         let text = format!(
             "کاربافت: سایت «{}» ساخته شد. برای گذاشتن رمز ورود این پیوند را باز کنید (یک بار، تا ۷۲ ساعت):\nhttps://{}.{zone}/admin/setup?token={token}",
@@ -237,11 +297,19 @@ impl Follower<'_> {
             .await
             .map(|_| ())
             .map_err(|e| match e {
-                karb_core::capability::CapabilityError::InvalidRecipient => "invalid recipient",
+                karb_core::capability::CapabilityError::InvalidRecipient => "invalid_recipient",
                 karb_core::capability::CapabilityError::Quota => "quota",
                 karb_core::capability::CapabilityError::Auth => "auth",
                 _ => "unavailable",
             })
+    }
+
+    /// The site is built but its owner has no link; `code` says why.
+    async fn link_failed(&self, row: &RequestRow, code: &str) {
+        let mut next = row.data.clone();
+        next.state = RequestState::LinkFailed;
+        next.link_error = Some(code.to_owned());
+        self.save(row, next).await;
     }
 
     async fn fail(&self, row: &RequestRow, step: &str) {
@@ -283,6 +351,7 @@ fn done_step(state: RequestState) -> &'static str {
     match state {
         RequestState::Suspending => "suspended",
         RequestState::Resuming => "resumed",
+        RequestState::Relinking => "link_issued",
         _ => "ready",
     }
 }
