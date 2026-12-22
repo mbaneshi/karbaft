@@ -1386,6 +1386,8 @@ const UNREAD: [&str; 2] = [
     "page home: /pages/0/doc/sections/0/blocks/0/style/space_after: style.value",
 ];
 
+// It ends by applying the dental pack as shipped, which needs these modules.
+#[cfg(all(feature = "leads", feature = "appointments"))]
 #[test]
 fn a_pack_with_an_unread_style_key_is_refused_before_anything_is_written() {
     let dir = tempfile::tempdir().unwrap();

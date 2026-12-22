@@ -10,10 +10,10 @@
 			"roundness": "soft",
 			"density": "comfortable",
 			"motion": "subtle",
-			"derivation_version": 1,
-			"palette": {
-				"blends": { "blend-1": { "from": "accent" }, "blend-2": { "from": "tone-1", "to": "tone-2" }, "blend-3": { "from": "tone-4" } }
-			}
+			"derivation_version": 1
+		},
+		"palette": {
+			"blends": { "blend-1": { "from": "accent" }, "blend-2": { "from": "tone-1", "to": "tone-2" }, "blend-3": { "from": "tone-4" } }
 		}
 	},
 	"law": {
@@ -26,10 +26,10 @@
 			"roundness": "sharp",
 			"density": "comfortable",
 			"motion": "subtle",
-			"derivation_version": 1,
-			"palette": {
-				"blends": { "blend-1": { "from": "accent" }, "blend-2": { "from": "tone-1", "to": "tone-2" }, "blend-3": { "from": "tone-4" } }
-			}
+			"derivation_version": 1
+		},
+		"palette": {
+			"blends": { "blend-1": { "from": "accent" }, "blend-2": { "from": "tone-1", "to": "tone-2" }, "blend-3": { "from": "tone-4" } }
 		}
 	},
 	"light-accent": {
@@ -42,10 +42,10 @@
 			"roundness": "round",
 			"density": "compact",
 			"motion": "expressive",
-			"derivation_version": 1,
-			"palette": {
-				"blends": { "blend-1": { "from": "accent" }, "blend-2": { "from": "tone-1", "to": "tone-2" }, "blend-3": { "from": "tone-4" } }
-			}
+			"derivation_version": 1
+		},
+		"palette": {
+			"blends": { "blend-1": { "from": "accent" }, "blend-2": { "from": "tone-1", "to": "tone-2" }, "blend-3": { "from": "tone-4" } }
 		}
 	},
 	"publish": {

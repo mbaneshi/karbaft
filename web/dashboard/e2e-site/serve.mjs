@@ -18,7 +18,7 @@ if (!bin) throw new Error('set KARB_BIN to the karb binary');
 
 const BRANDS = JSON.parse(readFileSync(join(dirname(fileURLToPath(import.meta.url)), 'brands.json'), 'utf8'));
 if (!(id in BRANDS) || id.startsWith('$')) throw new Error(`unknown brand ${id}`);
-const { port, theme } = BRANDS[id];
+const { port, theme, palette } = BRANDS[id];
 
 const dataDir = (brand) => join(tmpdir(), 'karb-site-e2e', brand);
 const dir = dataDir(id);
@@ -39,7 +39,9 @@ const pack = JSON.parse(
 		'utf8'
 	)
 );
-pack.theme = theme;
+// A brand's palette (steps.spec.ts) stands beside its theme, so the theme stays
+// the one its pack ships.
+pack.theme = palette ? { ...theme, palette } : theme;
 // Every module stays on: the block catalogue (catalogue.spec.ts) renders the
 // booking block too, which needs appointments (the pack would switch it off, #366).
 delete pack.modules;
