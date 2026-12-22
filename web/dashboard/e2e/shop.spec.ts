@@ -64,6 +64,8 @@ interface Mock {
 	products?: typeof PRODUCTS;
 	categories?: typeof CATEGORIES;
 	requests?: typeof REQUESTS;
+	/** The product list always says there is another page, so the screen stops at its cap. */
+	endless?: boolean;
 }
 
 /** What the mocked API saw: the searches asked of the product list, and what was saved. */
@@ -95,9 +97,11 @@ async function mock(page: Page, m: Mock = {}): Promise<Seen> {
 		}
 		const q = url.searchParams.get('q') ?? '';
 		if (type === 'shop_product' && q) seen.searches.push(q);
-		const items = q ? rows.filter((r) => String(r.data.name).includes(q)) : rows;
+		// The pages after the first are empty, so no row is listed twice.
+		const items = url.searchParams.get('after') ? [] : q ? rows.filter((r) => String(r.data.name).includes(q)) : rows;
 		const ref_titles = type === 'shop_product' ? NAMES : type === 'shop_request' ? Object.fromEntries(PRODUCTS.map((p) => [p.id, p.data.name])) : undefined;
-		return route.fulfill({ json: { items, next: null, ...(ref_titles ? { ref_titles } : {}) } });
+		const next = m.endless && type === 'shop_product' ? 'more' : null;
+		return route.fulfill({ json: { items, next, ...(ref_titles ? { ref_titles } : {}) } });
 	});
 	return seen;
 }
@@ -117,6 +121,8 @@ async function show(page: Page, view: View, mode: (typeof MODES)[number]): Promi
 	await open(page, v.path, mode);
 	await v.ready(page);
 	// Every photo on the page has been drawn (or has given way to its placeholder).
+	// Photos below the fold are lazy; ask for all of them so a full-page shot has them.
+	await page.evaluate(() => document.querySelectorAll('img').forEach((i) => (i.loading = 'eager')));
 	await page.waitForFunction(() => [...document.images].every((i) => i.complete));
 	return seen;
 }
@@ -203,6 +209,43 @@ test('search asks the list API; the category filter narrows what was loaded', as
 	await expect(page.getByText('کالایی با این مشخصات پیدا نشد')).toBeVisible();
 	await page.getByRole('button', { name: 'نمایش همهٔ کالاها' }).click();
 	await expect(cards(page)).toHaveCount(6);
+});
+
+test('when not every product is loaded the screen says so, above the cards and when a category finds none', async ({ page, external }) => {
+	void external;
+	await mock(page, { endless: true, categories: [...CATEGORIES, { ...CATEGORIES[2], id: 'c-none', data: { ...CATEGORIES[2].data, name: 'هدفون', slug: 'headphones' } }] });
+	await open(page, '/shop', 'light');
+	const note = page.getByRole('note').filter({ hasText: 'فقط محصولات بارگذاری‌شده' });
+	await expect(note).toBeVisible();
+	await page.getByRole('combobox', { name: 'دسته' }).click();
+	await page.getByRole('option', { name: 'هدفون' }).click();
+	await expect(page.getByText('کالایی با این مشخصات پیدا نشد')).toBeVisible();
+	await expect(note).toBeVisible();
+});
+
+test('on a phone there is one card to a row, the photo first and the price whole', async ({ page, external }) => {
+	void external;
+	await page.setViewportSize({ width: 360, height: 780 });
+	await show(page, 'products', 'light');
+	const list = (await page.getByRole('list', { name: 'فهرست کالاها' }).boundingBox())!;
+	const all = await cards(page).all();
+	expect(all.length).toBe(6);
+	let below = 0;
+	for (const card of all) {
+		const box = (await card.boundingBox())!;
+		expect(Math.abs(box.x - list.x)).toBeLessThan(1);
+		expect(Math.abs(box.width - list.width)).toBeLessThan(1);
+		expect(box.y).toBeGreaterThanOrEqual(below);
+		below = box.y + box.height;
+		const price = card.getByText('ریال');
+		const at = (await price.boundingBox())!;
+		expect(at.x).toBeGreaterThanOrEqual(box.x);
+		expect(at.x + at.width).toBeLessThanOrEqual(box.x + box.width);
+		expect(at.y + at.height).toBeLessThanOrEqual(box.y + box.height);
+		expect(await price.evaluate((e) => e.scrollWidth <= e.clientWidth && e.scrollHeight <= e.clientHeight)).toBe(true);
+		const photo = (await card.getByRole('img').or(card.getByText('بدون عکس')).first().boundingBox())!;
+		expect(photo.y).toBeLessThan(at.y);
+	}
 });
 
 test('a card opens the generated form; «کالای تازه» opens an empty one', async ({ page, external }) => {

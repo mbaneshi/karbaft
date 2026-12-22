@@ -17,7 +17,7 @@ export const SHOP = {
 	list: 'Product list',
 	count: (n: string) => `${n} products`,
 	countOf: (shown: string, all: string) => `${shown} of ${all} products`,
-	capped: (n: string) => `Only the ${n} newest products are here. To find the rest, search for their name or code.`,
+	capped: (n: string) => `Only the loaded products (the ${n} newest) are here, and the category filter shows only these. To find the rest, search for their name or code.`,
 
 	inStock: 'In stock',
 	outOfStock: 'Out of stock',

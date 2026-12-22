@@ -122,6 +122,8 @@
 			<Select id="shop-category" label={SHOP.category} {options} bind:value={category} placeholder={SHOP.allCategories} />
 		</form>
 
+		{#if capped}<p class="count partial" role="note">{SHOP.capped(faDigits(products.length))}</p>{/if}
+
 		{#if cards.length === 0}
 			<EmptyState title={SHOP.noMatchTitle} text={SHOP.noMatchText} icon="search">
 				{#snippet action()}<Button onclick={clearFilters}>{SHOP.clearFilters}</Button>{/snippet}
@@ -134,7 +136,6 @@
 				{/each}
 			</ul>
 		{/if}
-		{#if capped}<p class="count">{SHOP.capped(faDigits(products.length))}</p>{/if}
 	{/if}
 {/if}
 
@@ -155,9 +156,10 @@
 		font-size: var(--font-size-sm);
 		color: var(--color-text-muted);
 	}
+	/* One card to a row on a phone: the photo first, the price never squeezed. */
 	.grid {
 		display: grid;
-		grid-template-columns: repeat(auto-fill, minmax(9.25rem, 1fr));
+		grid-template-columns: minmax(0, 1fr);
 		gap: var(--space-gap-stack);
 		margin: 0 0 var(--space-gap-stack);
 		padding: 0;
@@ -166,6 +168,11 @@
 	.grid > li {
 		display: grid;
 		min-inline-size: 0;
+	}
+	@media (min-width: 30rem) {
+		.grid {
+			grid-template-columns: repeat(auto-fill, minmax(9.25rem, 1fr));
+		}
 	}
 	@media (min-width: 48rem) {
 		.grid {
