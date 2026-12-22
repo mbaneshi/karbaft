@@ -64,6 +64,39 @@ async fn a_fresh_site_is_healthy() {
     assert!(out.contains("messenger: none; ai: none"), "{out}");
 }
 
+/// #321: requests arrive, the Notifications page is empty.
+#[tokio::test]
+async fn requests_with_no_alert_target_are_degraded() {
+    let dir = tempfile::tempdir().unwrap();
+    let (cfg, state) = site(dir.path()).await;
+    let (_, out) = status(&cfg);
+    assert!(out.contains("no module takes visitor requests"), "{out}");
+
+    sqlx::query(
+        "INSERT INTO site_modules (module, enabled, updated_at) VALUES ('leads', 1, ?)
+         ON CONFLICT(module) DO UPDATE SET enabled = 1",
+    )
+    .bind(minutes_ago(0))
+    .execute(&state.pool)
+    .await
+    .unwrap();
+    let (code, out) = status(&cfg);
+    assert_eq!(code, 1, "{out}");
+    assert!(out.contains("nobody is alerted"), "{out}");
+    assert!(out.contains("/settings/notify"), "{out}");
+
+    sqlx::query(
+        r#"INSERT INTO settings ("group", value, version) VALUES ('notify', '{"bale_chat_id":"777"}', 1)"#,
+    )
+    .execute(&state.pool)
+    .await
+    .unwrap();
+    let (code, out) = status(&cfg);
+    assert_eq!(code, 0, "{out}");
+    assert!(out.contains("owner target: bale"), "{out}");
+    assert!(!out.contains("777"), "the chat id is personal: {out}");
+}
+
 #[tokio::test]
 async fn a_terminal_outbox_failure_is_degraded_not_critical() {
     let dir = tempfile::tempdir().unwrap();
