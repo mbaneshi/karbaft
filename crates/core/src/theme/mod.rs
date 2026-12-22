@@ -17,6 +17,7 @@
 
 pub mod color;
 mod derive;
+pub mod palette;
 mod presets;
 pub mod scale;
 
@@ -130,6 +131,8 @@ pub struct Input {
     pub heading_face: Option<String>,
     /// A face id that replaces the pair's body face.
     pub body_face: Option<String>,
+    /// The site's own palette: its ground, tones and blends.
+    pub palette: palette::Palette,
     pub version: u32,
 }
 
@@ -146,6 +149,7 @@ impl Input {
             scales: scale::ScaleValues::default(),
             heading_face: None,
             body_face: None,
+            palette: palette::Palette::default(),
             version: CURRENT_DERIVATION,
         }
     }

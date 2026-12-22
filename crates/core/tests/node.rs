@@ -7,7 +7,7 @@ use karb_core::site::node::{
     check_limits_with, doc_blocks, fill_section_ids, page_accepts, section_ids,
 };
 use karb_core::site::translatable::page_fields;
-use karb_core::site::{Band, Block, Page, PageDoc, Section, Spacing};
+use karb_core::site::{Band, Block, Page, PageDoc, Section, Spacing, Surface};
 use karb_core::theme::scale::{Screen, SpaceStep, WidthStep};
 use serde_json::{Value, json};
 use std::path::Path;
@@ -28,7 +28,7 @@ fn block(id: &str, type_: &str) -> Block {
 
 fn two_level() -> PageDoc {
     let mut first = Section::of(vec![block("h1", "hero")]);
-    first.band = Some(Band::Muted);
+    first.band = Some(Surface::Band(Band::Muted));
     let mut second = Section::of(vec![block("t1", "text"), block("t2", "text")]);
     second.spacing = Some(Spacing::Loose);
     PageDoc {
@@ -79,7 +79,7 @@ fn a_two_level_page_is_a_three_level_tree() {
     assert_eq!(
         root.children[0].style,
         Some(Style {
-            surface: Some(Band::Muted),
+            surface: Some(Surface::Band(Band::Muted)),
             space_block: None,
             ..Style::default()
         })
@@ -320,7 +320,7 @@ fn a_style_has_only_the_known_keys() {
     let s: Style = serde_json::from_value(json!({"gap": "m"})).unwrap();
     assert_eq!(s.gap, Some(SpaceStep::M));
     let s: Style = serde_json::from_value(json!({"surface": "brand"})).unwrap();
-    assert_eq!(s.surface, Some(Band::Brand));
+    assert_eq!(s.surface, Some(Surface::Band(Band::Brand)));
 }
 
 #[test]
@@ -362,7 +362,7 @@ fn before(v: &Value) -> Option<Page> {
         .flatten()
         .map(|s| Section {
             id: s["id"].as_str().map(str::to_owned),
-            band: serde_json::from_value::<Band>(s["band"].clone()).ok(),
+            band: serde_json::from_value::<Surface>(s["band"].clone()).ok(),
             spacing: serde_json::from_value::<Spacing>(s["spacing"].clone()).ok(),
             anchor: s["anchor"].as_str().map(str::to_owned),
             gap: None,
@@ -696,7 +696,7 @@ fn an_unknown_width_step_reads_as_no_width_and_only_that() {
     let s = &page.doc.sections[0];
     assert_eq!(s.width, None);
     assert_eq!(s.id.as_deref(), Some("top"));
-    assert_eq!(s.band, Some(Band::Muted));
+    assert_eq!(s.band, Some(Surface::Band(Band::Muted)));
     assert_eq!(s.spacing, Some(Spacing::Loose));
     assert_eq!(s.gap, Some(SpaceStep::M));
     assert_eq!(s.hide_below, Some(Screen::Tablet));
@@ -901,4 +901,154 @@ fn every_stored_style_in_the_shipped_packs_reads_whole() {
         }
     }
     assert!(styles > 0);
+}
+
+#[test]
+fn a_style_that_reads_whole_reads_the_same_key_by_key() {
+    karb_module_blocks::install();
+    for (pack, page) in every_pack_page() {
+        for (at, b) in doc_blocks(&page["doc"]) {
+            let Some(style) = b.get("style").filter(|s| !s.is_null()) else {
+                continue;
+            };
+            let whole: Option<Style> = serde_json::from_value(style.clone()).unwrap();
+            assert_eq!(node::read_style(style), whole, "{pack} {at}");
+            // Key by key gives the same style: every key, alone, reads.
+            let mut merged = serde_json::Map::new();
+            for (k, x) in style.as_object().unwrap() {
+                let alone: Style = serde_json::from_value(json!({ k: x })).unwrap();
+                merged.extend(
+                    serde_json::to_value(alone)
+                        .unwrap()
+                        .as_object()
+                        .unwrap()
+                        .clone(),
+                );
+            }
+            let again: Style = serde_json::from_value(Value::Object(merged)).unwrap();
+            assert_eq!(Some(again), whole, "{pack} {at}");
+        }
+        assert!(node::style_problems(&page["doc"]).is_empty(), "{pack}");
+    }
+}
+
+fn styled(style: Value) -> Value {
+    json!({"sections": [{"blocks": [
+        {"id": "b1", "type": "box", "props": {}, "style": style, "children": [
+            {"id": "h1", "type": "heading", "props": {"text": "تیتر"},
+                "style": {"size": "9xl", "space_after": "l"}}]}]}]})
+}
+
+#[test]
+fn one_bad_style_key_is_dropped_alone() {
+    karb_module_blocks::install();
+    // A key a later version writes, and a step this version does not have.
+    let doc = styled(json!({"pad": "xl", "glow": "soft", "surface": "tone-9", "radius": "card"}));
+    let page =
+        Page::lenient(&json!({"slug": "a", "title": "t", "published": true, "doc": doc})).unwrap();
+    let b = page.doc.block("b1").unwrap().style.unwrap();
+    let want: Style = serde_json::from_value(json!({"pad": "xl", "radius": "card"})).unwrap();
+    assert_eq!(b, want);
+    let h = page.doc.block("h1").unwrap().style.unwrap();
+    assert_eq!(
+        h,
+        serde_json::from_value(json!({"space_after": "l"})).unwrap()
+    );
+    // What is not a style at all still reads as none, as before.
+    for none in [json!(null), json!("pad"), json!(3), json!({"glow": 1})] {
+        assert_eq!(node::read_style(&none), None, "{none}");
+    }
+    assert_eq!(node::read_style(&json!({})), Some(Style::default()));
+}
+
+#[test]
+fn style_problems_names_each_bad_key() {
+    karb_module_blocks::install();
+    let doc = styled(json!({"pad": "xl", "glow": "soft", "surface": "tone-9"}));
+    assert_eq!(
+        node::style_problems(&doc),
+        [
+            ("/doc/sections/0/blocks/0/style/glow", "style.unknown"),
+            ("/doc/sections/0/blocks/0/style/surface", "style.value"),
+            (
+                "/doc/sections/0/blocks/0/children/0/style/size",
+                "style.value"
+            ),
+        ]
+        .map(|(a, b)| (a.to_owned(), b.to_owned()))
+    );
+    assert!(
+        node::style_problems(&styled(json!({"pad": "xl"})))[..1]
+            .iter()
+            .all(|(at, _)| at.ends_with("/style/size"))
+    );
+}
+
+#[test]
+fn size_is_taken_by_the_kinds_that_declare_it() {
+    karb_module_blocks::install();
+    for t in ["heading", "paragraph", "button"] {
+        assert!(node::style_allowed(t, "size"), "{t}");
+        assert!(node::style_allowed(t, "space_after"), "{t}");
+        assert!(!node::style_allowed(t, "surface"), "{t}");
+    }
+    for t in [
+        "text", "hero", "divider", "image", "stack", "grid", "box", SECTION, PAGE,
+    ] {
+        assert!(!node::style_allowed(t, "size"), "{t}");
+    }
+    assert_eq!(node::STYLE_KEYS.len(), 19);
+    assert_eq!(node::STYLE_KEYS[18], "size");
+    assert_eq!(node::LEAF_STYLE, ["size"]);
+    let s: Style = serde_json::from_value(json!({"size": "2xl"})).unwrap();
+    assert_eq!(serde_json::to_value(s).unwrap(), json!({"size": "2xl"}));
+    for raw in ["2rem", "32px", "huge", "3xl", "1.5"] {
+        assert!(
+            serde_json::from_value::<Style>(json!({"size": raw})).is_err(),
+            "{raw}"
+        );
+    }
+}
+
+#[test]
+fn a_section_and_a_box_take_a_palette_step() {
+    karb_module_blocks::install();
+    let doc = json!({"sections": [{"band": "blend-1", "blocks": [
+        {"id": "b1", "type": "box", "props": {}, "style": {"surface": "tone-2", "pad": "xl"},
+            "children": [{"id": "p1", "type": "paragraph", "props": {"text": "متن"}}]}]}]});
+    let page: Page =
+        serde_json::from_value(json!({"slug": "a", "title": "t", "published": true, "doc": doc}))
+            .unwrap();
+    assert_eq!(page.doc.sections[0].band.unwrap().name(), "blend-1");
+    // Stored flat, as the same strings, and exact through the tree.
+    let stored = serde_json::to_value(&page.doc).unwrap();
+    assert_eq!(stored, doc);
+    let root = page.doc.to_node();
+    assert_eq!(
+        root.children[0].style.unwrap().surface.unwrap().name(),
+        "blend-1"
+    );
+    assert_eq!(PageDoc::from_node(&root).unwrap(), page.doc);
+    assert!(node::check_style(&doc).is_empty());
+    // Every surface name reads; the four bands are the names they were.
+    for s in Surface::all() {
+        let read: Surface = serde_json::from_value(json!(s.name())).unwrap();
+        assert_eq!(read, s);
+    }
+    let names: Vec<&str> = Surface::all().into_iter().map(Surface::name).collect();
+    assert_eq!(names[..4], ["light", "muted", "brand", "inverse"]);
+    assert_eq!(names.len(), 13);
+}
+
+#[test]
+fn an_unknown_surface_reads_as_no_band_and_only_that() {
+    let v = json!({"slug": "a", "title": "t", "published": true, "doc": {"sections": [
+        {"band": "tone-9", "spacing": "loose", "gap": "m", "blocks": []},
+        {"band": "#ff0000", "blocks": []}]}});
+    let page = Page::lenient(&v).unwrap();
+    let s = &page.doc.sections[0];
+    assert_eq!(s.band, None);
+    assert_eq!(s.spacing, Some(Spacing::Loose));
+    assert_eq!(s.gap, Some(SpaceStep::M));
+    assert_eq!(page.doc.sections[1].band, None);
 }

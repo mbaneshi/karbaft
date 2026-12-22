@@ -125,6 +125,32 @@ steps!(
     #[schemars(extend("x-labels" = ["برخاستن", "درخشش"]))]
     Hover { Lift = "lift", Glow = "glow" }
 );
+// A text node's size (#670 package 1): the type steps, and `2xl` between
+// `xl` and `display`.
+steps!(
+    #[schemars(extend("x-labels" = ["نوشتهٔ کوچک", "نوشتهٔ معمولی", "نوشتهٔ درشت", "عنوان میانی",
+        "عنوان بزرگ", "بزرگ‌ترین عنوان"]))]
+    SizeStep { Sm = "sm", Md = "md", Lg = "lg", Xl = "xl", Xxl = "2xl", Display = "display" }
+);
+// The site's palette (#670 package 1): six colours and three blends a
+// section or a box may be painted with, named in a neutral order. Their
+// labels are `palette::Surface`'s.
+steps!(Tone { T1 = "tone-1", T2 = "tone-2", T3 = "tone-3", T4 = "tone-4", T5 = "tone-5",
+    T6 = "tone-6" });
+steps!(Blend { B1 = "blend-1", B2 = "blend-2", B3 = "blend-3" });
+// What a blend's stop may name: a colour the site already has.
+steps!(
+    #[schemars(extend("x-labels" = ["رنگ اصلی", "رنگ تأکید", "رنگ ۱", "رنگ ۲", "رنگ ۳", "رنگ ۴",
+        "رنگ ۵", "رنگ ۶"]))]
+    Stop { Primary = "primary", Accent = "accent", T1 = "tone-1", T2 = "tone-2", T3 = "tone-3",
+        T4 = "tone-4", T5 = "tone-5", T6 = "tone-6" }
+);
+impl Tone {
+    pub const ALL: [Tone; 6] = [Tone::T1, Tone::T2, Tone::T3, Tone::T4, Tone::T5, Tone::T6];
+}
+impl Blend {
+    pub const ALL: [Blend; 3] = [Blend::B1, Blend::B2, Blend::B3];
+}
 
 /// A style value that may change by screen: one step, or the step on phones
 /// (`base`) and from the site's `tablet` and `desktop` screens up.
@@ -240,7 +266,23 @@ pub struct TypeSteps {
     pub md: Css,
     pub lg: Css,
     pub xl: Css,
+    #[serde(rename = "2xl")]
+    pub xxl: Css,
     pub display: Css,
+}
+
+/// The platform's numbers for the palette (`v1.palette`): a default tone's
+/// lightness, chroma and turn of hue; how far a blend's shade is from its
+/// stop; the paper range a page ground must be in.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PaletteData {
+    pub tone_lightness: f64,
+    pub tone_chroma: f64,
+    pub tone_turn: f64,
+    pub shade: f64,
+    pub ground_min_lightness: f64,
+    pub ground_max_chroma: f64,
 }
 
 /// `site-scales.json`'s "v1": the steps and the rows each choice selects.
@@ -258,6 +300,7 @@ pub struct Data {
     pub motion: BTreeMap<String, MotionValues>,
     pub width: Width,
     pub screen: Screens,
+    pub palette: PaletteData,
     /// The steps a site may set itself (rung 2), in form order.
     pub ranges: Vec<Family>,
 }
@@ -459,6 +502,16 @@ impl Scales {
                 s.set(family, step, *v);
             }
         }
+        // Left to the platform, `2xl` is never drawn smaller than the site's
+        // `xl`, nor larger than its `display`.
+        if input.scales.get("type", "2xl").is_none() {
+            let (xl, top) = (num(&s.type_.steps.xl), fluid_top(&s.type_.steps.display));
+            let own = fluid_top(&s.type_.steps.xxl);
+            let v = own.min(top).max(xl);
+            if v != own {
+                s.set("type", "2xl", v);
+            }
+        }
         s
     }
 
@@ -468,6 +521,7 @@ impl Scales {
         let Some(r) = range(family, step) else { return };
         let css = match (family, step) {
             ("type", "display") => format!("clamp(2rem, 6vw, {v}rem)"),
+            ("type", "2xl") => format!("clamp(1.5rem, 4vw, {v}rem)"),
             _ => format!("{v}{}", r.unit.as_deref().unwrap_or("")),
         };
         if let (Some(slot), Ok(css)) = (self.step(family, step), Css::try_from(css)) {
@@ -486,6 +540,7 @@ impl Scales {
             ("type", "md") => &mut t.steps.md,
             ("type", "lg") => &mut t.steps.lg,
             ("type", "xl") => &mut t.steps.xl,
+            ("type", "2xl") => &mut t.steps.xxl,
             ("type", "display") => &mut t.steps.display,
             ("type", "heading_weight") => &mut t.heading_weight,
             ("width", "narrow") => &mut self.width.narrow,
@@ -553,6 +608,13 @@ fn num(c: &Css) -> f64 {
     s[..end].parse().unwrap_or(0.0)
 }
 
+/// The top of a fluid size: the last number of `clamp(a, b, <n>rem)`.
+fn fluid_top(c: &Css) -> f64 {
+    let s = c.as_str().trim_end_matches(')').trim_end_matches("rem");
+    let start = s.rfind([' ', ',', '(']).map_or(0, |i| i + 1);
+    s[start..].parse().unwrap_or(0.0)
+}
+
 /// The steps that must not shrink, in order, per family.
 const ORDER: [(&str, &[&str]); 5] = [
     ("space", &["2xs", "xs", "s", "m", "l", "xl", "2xl", "3xl"]),
@@ -586,6 +648,13 @@ pub fn check_order(input: &Input) -> Vec<(String, String)> {
                     out.push(e);
                 }
             }
+        }
+    }
+    // A site's own `2xl` keeps its place between its `xl` and its `display`.
+    if let Some(v) = input.scales.get("type", "2xl") {
+        let t = &s.type_.steps;
+        if v < num(&t.xl) || v > fluid_top(&t.display) {
+            out.push(("/scales/type/2xl".to_owned(), "scale.order".to_owned()));
         }
     }
     out

@@ -18,13 +18,13 @@ use axum::{
 use karb_core::settings::site::SiteSettings;
 use karb_core::site::source;
 use karb_core::site::{
-    Band, Block, ChromeSettings, Page, Post, Spacing, block_def, node::Node, props_valid,
+    Block, ChromeSettings, Page, Post, Spacing, Surface, block_def, node::Node, props_valid,
     theme::ThemeSettings,
 };
 use karb_core::theme::scale::{Screen, SpaceStep, WidthStep};
 use minijinja::{Value, context, value::Serde};
 use serde::Deserialize;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 pub fn public_router() -> Router<AppState> {
     Router::new()
@@ -918,11 +918,13 @@ pub(crate) async fn render_page_in(
     };
     let mut count = 0;
     let mut uses = vec![];
+    let mut surfaces: BTreeSet<Surface> = BTreeSet::new();
     let sections: Vec<Value> = page
         .doc
         .sections
         .iter()
         .map(|s| {
+            surfaces.extend(s.band);
             let gap = s.gap.map(SpaceStep::name);
             let width = s.width.map(WidthStep::name);
             let (below, from) = (
@@ -954,7 +956,7 @@ pub(crate) async fn render_page_in(
                 .map(Value::from_safe_string)
                 .collect();
             context! {
-                band => s.band.map(Band::name),
+                band => s.band.map(Surface::name),
                 spacing => s.spacing.map(Spacing::name),
                 anchor => &s.anchor,
                 gap, width, hide_below => below, hide_from => from,
@@ -966,8 +968,11 @@ pub(crate) async fn render_page_in(
         Some(t) => t.clone(),
         None => self::theme(state).await,
     };
-    // Only the style this page uses, sized by the site's own scales.
-    let page_css = crate::style::node_css(&resolved.scales(), &uses);
+    // Only the style this page uses, sized by the site's own scales; then
+    // the scheme of each palette step the page names.
+    surfaces.extend(page.doc.blocks().filter_map(|b| b.style?.surface));
+    let mut page_css = crate::style::node_css(&resolved.scales(), &uses);
+    page_css += &crate::style::schemes_css(&resolved, &surfaces);
     let (site, theme) = base_ctx_in(state, Some(&resolved), site_draft, pl).await;
     let page_css = Value::from_safe_string(page_css);
     match state.renderer.render(

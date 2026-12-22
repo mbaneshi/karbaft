@@ -36,6 +36,12 @@ fn variant(
     }
 }
 
+/// A text leaf: it takes `size`, how large its text is drawn.
+const SIZED: Layout = Layout {
+    accepts: Accepts::Nothing,
+    style: &["size"],
+};
+
 fn container(style: &'static [&'static str]) -> Layout {
     Layout {
         accepts: Accepts::PageBlocks,
@@ -130,7 +136,7 @@ pub(crate) fn defs() -> Vec<BlockDef> {
             "One heading line, level 1 to 4 (1 is the page's main heading, use it once when the page has no hero); its text may link somewhere (href).",
             schema_of::<HeadingProps>(),
             one("blocks/heading.html", "یک تیتر.", "A heading."),
-            Layout::LEAF,
+            SIZED,
         ),
         def(
             "button",
@@ -144,7 +150,7 @@ pub(crate) fn defs() -> Vec<BlockDef> {
                 "یک دکمه.",
                 "A link drawn as a button.",
             ),
-            Layout::LEAF,
+            SIZED,
         ),
         def(
             "divider",
@@ -207,7 +213,7 @@ pub(crate) fn defs() -> Vec<BlockDef> {
                     "A short marker, such as 01.",
                 ),
             ])),
-            Layout::LEAF,
+            SIZED,
         ),
     ]
 }

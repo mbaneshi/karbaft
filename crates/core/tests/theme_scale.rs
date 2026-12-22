@@ -630,11 +630,12 @@ fn the_schema_passes_the_vocabulary() {
     assert!(errors.is_empty(), "{errors:?}");
     assert_eq!(s["properties"]["heading_face"]["x-label"], "فونت عنوان‌ها");
     let order = s["x-order"].as_array().unwrap();
-    let tail: Vec<&str> = order[order.len() - 3..]
+    let tail: Vec<&str> = order[order.len() - 4..order.len() - 1]
         .iter()
         .map(|v| v.as_str().unwrap())
         .collect();
     assert_eq!(tail, ["heading_face", "body_face", "scales"]);
+    assert_eq!(order.last().unwrap(), "palette");
 }
 
 #[test]
@@ -681,4 +682,65 @@ fn a_step_or_face_left_to_the_platform_is_stored_absent() {
     v["scales"] = json!({"space": {"m": null}});
     let up = ThemeSettings::upgrade_value(v);
     assert_eq!(up, serde_json::to_value(ThemeSettings::default()).unwrap());
+}
+
+// ---- Steps on a node (#670 package 1): the 2xl type step ----
+
+#[test]
+fn the_2xl_step_is_data_and_a_site_may_set_it() {
+    use karb_core::settings::SettingsGroup;
+    let plain = ThemeSettings::default();
+    let steps = plain.scales().type_.steps;
+    assert_eq!(steps.xxl.as_str(), "clamp(1.5rem, 4vw, 2.5rem)");
+    // Nothing drawn today reads it: the derived CSS does not name it.
+    assert!(!plain.derive().unwrap().css().contains("2xl"));
+    let r = karb_core::theme::scale::range("type", "2xl").unwrap();
+    assert_eq!((r.min, r.max, r.unit.as_deref()), (1.5, 4.0, Some("rem")));
+    let own = with(json!({"scales": {"type": {"2xl": 3}}}));
+    assert!(own.check().is_ok());
+    assert_eq!(
+        own.scales().type_.steps.xxl.as_str(),
+        "clamp(1.5rem, 4vw, 3rem)"
+    );
+    assert_eq!(own.derive().unwrap().css(), plain.derive().unwrap().css());
+    let schema = serde_json::to_value(schemars::schema_for!(ThemeSettings)).unwrap();
+    let field = &schema["properties"]["scales"]["properties"]["type"]["properties"]["2xl"];
+    assert_eq!(field["minimum"], 1.5);
+    assert_eq!(field["maximum"], 4.0);
+    assert_eq!(field["x-label"], "عنوان‌های بزرگ");
+}
+
+#[test]
+fn a_sites_2xl_keeps_its_place_between_xl_and_display() {
+    use karb_core::settings::SettingsGroup;
+    let codes = |t: &ThemeSettings| t.check().err().map(|e| e.codes);
+    let order = |at: &str| {
+        Some(std::collections::BTreeMap::from([(
+            at.to_owned(),
+            "scale.order".to_owned(),
+        )]))
+    };
+    // Its own 2xl below its xl, or above its display, is refused on 2xl.
+    let low = with(json!({"scales": {"type": {"xl": 2.5, "2xl": 2}}}));
+    assert_eq!(codes(&low), order("/scales/type/2xl"));
+    let high = with(json!({"scales": {"type": {"2xl": 4, "display": 3}}}));
+    assert_eq!(codes(&high), order("/scales/type/2xl"));
+    assert_eq!(
+        codes(&with(json!({"scales": {"type": {"2xl": 3.5}}}))),
+        None
+    );
+    // Left to the platform it follows the site: never below xl, never above
+    // display, and a theme that does not set it is never refused for it.
+    let big_xl = with(json!({"scales": {"type": {"xl": 3}}}));
+    assert_eq!(codes(&big_xl), None);
+    assert_eq!(
+        big_xl.scales().type_.steps.xxl.as_str(),
+        "clamp(1.5rem, 4vw, 3rem)"
+    );
+    let small_display = with(json!({"scales": {"type": {"display": 2}}}));
+    assert_eq!(codes(&small_display), None);
+    assert_eq!(
+        small_display.scales().type_.steps.xxl.as_str(),
+        "clamp(1.5rem, 4vw, 2rem)"
+    );
 }

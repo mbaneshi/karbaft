@@ -72,6 +72,10 @@ hide_from, a block takes space_after, hide_below and hide_from; the site decides
 step is. \
 A section with width full runs from edge to edge of the screen: a box placed directly in it (a \
 banner with a backdrop photo) fills the whole width, and every other block keeps the page's measure. \
+A heading, a paragraph and a button may take size (sm, md, lg, xl, 2xl, display): a heading's \
+level says what it is, its size how large it is drawn. A section and a box may take a surface \
+from the site's palette (tone-1 to tone-6, blend-1 to blend-3) beside light, muted, brand and \
+inverse; never write a colour or a gradient, the owner sets those in the theme. \
 Any block may also take enter (fade, rise, zoom) and hover (lift, glow), named motion steps the \
 site sizes; add motion only when the owner asks for it, and say that visitors who turned motion \
 off will not see it. \
@@ -550,6 +554,11 @@ async fn read_tool(deps: &AgentDeps, name: &str, args: &Value) -> anyhow::Result
                 Some(mut row) => {
                     // Every section's id, so page__change can name it.
                     crate::site::node::fill_section_ids(&mut row["data"]["doc"]);
+                    // Style keys this version cannot read, so it can say so.
+                    let bad = crate::site::node::style_problems(&row["data"]["doc"]);
+                    if !bad.is_empty() {
+                        row["style_problems"] = json!(bad);
+                    }
                     row.to_string()
                 }
                 None => tool_error("no page with this id"),

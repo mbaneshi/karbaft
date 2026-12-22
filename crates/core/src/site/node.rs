@@ -6,11 +6,12 @@
 
 use super::blocks::{Accepts, Slot, accepts_of, acts_of, builtin_blocks, module_block, style_of};
 use super::composition::{self, Region};
-use super::page::{Band, Block, PageDoc, Section, Spacing};
+use super::page::{Block, PageDoc, Section, Spacing};
 use crate::command::FieldErrors;
+use crate::theme::palette::Surface;
 use crate::theme::scale::{
     Align, Columns, Direction, Enter, HeightStep, Hover, Justify, RadiusStep, Responsive, Screen,
-    Scrim, SpaceStep, Tracks, WidthStep,
+    Scrim, SizeStep, SpaceStep, Tracks, WidthStep,
 };
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -62,9 +63,9 @@ pub struct Node {
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Style {
-    /// A section's `band`.
+    /// A section's `band`; a box's ground: a band or a step of the site's palette.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub surface: Option<Band>,
+    pub surface: Option<Surface>,
     /// A section's `spacing`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub space_block: Option<Spacing>,
@@ -116,6 +117,9 @@ pub struct Style {
     /// A page block: what it does under a pointer.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub hover: Option<Hover>,
+    /// A heading, a paragraph or a button: how large its text is drawn.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub size: Option<SizeStep>,
 }
 
 /// The style keys a section takes, in form order.
@@ -132,9 +136,11 @@ pub const BLOCK_STYLE: [&str; 3] = ["space_after", "hide_below", "hide_from"];
 /// The motion keys every page block takes, in form order (stage 6a); served
 /// as their own kind so the section and block forms stay as they were.
 pub const MOTION_STYLE: [&str; 2] = ["enter", "hover"];
+/// The look keys a leaf block may declare on its entry (#670 package 1).
+pub const LEAF_STYLE: [&str; 1] = ["size"];
 /// Every style key: a section's, then `space_after`, then a container's own,
-/// then the motion keys.
-pub const STYLE_KEYS: [&str; 18] = [
+/// then the motion keys, then a leaf's look keys.
+pub const STYLE_KEYS: [&str; 19] = [
     "surface",
     "space_block",
     "gap",
@@ -153,6 +159,7 @@ pub const STYLE_KEYS: [&str; 18] = [
     "scrim",
     "enter",
     "hover",
+    "size",
 ];
 
 impl Style {
@@ -188,13 +195,52 @@ where
         .collect())
 }
 
-/// A block's stored style, read leniently: what does not read is dropped.
+/// A block's stored style, read leniently. A style that reads whole is read
+/// as before; otherwise it is read key by key: each key that reads alone is
+/// kept, each that does not is dropped alone, with a warning.
 pub(crate) fn lenient_style<'de, D>(d: D) -> Result<Option<Style>, D::Error>
 where
     D: serde::Deserializer<'de>,
 {
     let v = Value::deserialize(d)?;
-    Ok(serde_json::from_value(v).ok())
+    Ok(read_style(&v))
+}
+
+/// [`lenient_style`] on a value.
+pub fn read_style(v: &Value) -> Option<Style> {
+    if let Ok(whole) = serde_json::from_value(v.clone()) {
+        return whole;
+    }
+    let mut good = Map::new();
+    for (k, x) in v.as_object()? {
+        if serde_json::from_value::<Style>(json!({ k: x })).is_ok() {
+            good.insert(k.clone(), x.clone());
+        } else {
+            tracing::warn!(key = %k, "a style key this version cannot read; dropped alone");
+        }
+    }
+    let kept: Option<Style> = serde_json::from_value(Value::Object(good)).ok();
+    kept.filter(|s| *s != Style::default())
+}
+
+/// Each style key of a stored or authored page that this version cannot
+/// read, with whole-page pointers: `style.unknown` for a key that is no
+/// style key, `style.value` for a value that does not read.
+pub fn style_problems(doc: &Value) -> Vec<(String, String)> {
+    let mut out = vec![];
+    for (ptr, b) in doc_blocks(doc) {
+        for (k, x) in b["style"].as_object().into_iter().flatten() {
+            let code = if !STYLE_KEYS.contains(&k.as_str()) {
+                "style.unknown"
+            } else if serde_json::from_value::<Style>(json!({ k: x })).is_err() {
+                "style.value"
+            } else {
+                continue;
+            };
+            out.push((format!("/doc{ptr}/style/{k}"), code.to_owned()));
+        }
+    }
+    out
 }
 
 /// Child indices from the root; the root's path is empty.
@@ -357,7 +403,7 @@ pub fn style_schema() -> Value {
 const MOTION_HINT: &str =
     "فقط وقتی دیده می‌شود که پویانمایی سایت روشن باشد و بازدیدکننده حرکت کمتر نخواسته باشد.";
 
-const STYLE_LABELS: [(&str, &str); 18] = [
+const STYLE_LABELS: [(&str, &str); 19] = [
     ("surface", "رنگ زمینه"),
     ("space_block", "فاصلهٔ بالا و پایین"),
     ("gap", "فاصلهٔ میان بلوک‌ها"),
@@ -376,6 +422,7 @@ const STYLE_LABELS: [(&str, &str); 18] = [
     ("scrim", "پردهٔ روی تصویر"),
     ("enter", "ورود به دید"),
     ("hover", "زیر نشانگر"),
+    ("size", "اندازهٔ نوشته"),
 ];
 
 /// Style a stored page holds that no screen would show (`hide_from` at or
