@@ -122,3 +122,35 @@ describe("the daily finder", () => {
     expect(out.problem).toContain("unknown trade");
   });
 });
+
+describe("the day's places", () => {
+  const shop = (id: number, tags: Record<string, string>) => office(id, { phone: `+98 71 3230 ${String(1000 + id)}`, ...tags });
+  // The fake map answers both trades with the same rows, filed under each.
+  const two = () => Settings.parse({ enabled: true, per_day: 4, targets: [{ trade: "law", city: "شیراز" }, { trade: "salon", city: "شیراز" }] });
+  const bySide = () => {
+    let asked = 0;
+    return (async () => {
+      const base = asked++ === 0 ? 100 : 200;
+      return new Response(JSON.stringify({ elements: [1, 2, 3, 4, 5].map((i) => shop(base + i, {})) }));
+    }) as unknown as typeof fetch;
+  };
+
+  test("go evenly round the trades", async () => {
+    const out = await run(two(), State.parse({}), bySide());
+    const per = Map.groupBy(out.prospects, (p) => p.business.category);
+    expect([...per.values()].map((v) => v.length)).toEqual([2, 2]);
+  });
+
+  test("take first, within a trade, a number with a site that does not open", async () => {
+    const map = source([shop(1, {}), shop(2, { website: "https://up.test/" }), shop(3, { website: "https://down.test/" })]);
+    const cacheDir = await mkdtemp(join(tmpdir(), "finder-"));
+    const down = async (source_ref: string, website: string): Promise<Presence> => {
+      const seen = await presence(source_ref, website);
+      return website.includes("down") ? { ...seen, status: "error", why: "unreachable" } : seen;
+    };
+    const out = await runDaily(settings({ per_day: 2 }), State.parse({}), { fetchImpl: map.fetchImpl, presence: down, sleep: async () => {}, now, cacheDir });
+    await rm(cacheDir, { recursive: true, force: true });
+    expect(out.prospects.map((p) => p.business.source_ref)).toEqual(["osm:node/3", "osm:node/1"]);
+    expect(out.prospects[0]!.plan!.observed_problems).toContain("باز نشد");
+  });
+});

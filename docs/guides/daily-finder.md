@@ -7,8 +7,10 @@ a search by hand. It is **off** until you switch it on.
 
 1. Asks the open map (OpenStreetMap, one server) once for each trade you listed.
 2. Keeps what is new or changed since the last run, in the cities you listed.
-3. Takes at most your daily number, those with a landline first.
-4. Looks at the first page of the site of those that have one.
+3. Takes at most your daily number, shared evenly over your trades. Within a trade,
+   first those with a landline whose site does not open or is not there.
+4. Looks at the first page of those that have one, one visit at a time. Some it then
+   leaves for another day.
 5. Files each one on the desk as a deal at the first stage.
 
 ## What it never does
@@ -34,6 +36,9 @@ your trades and cities, set `per_day` and `"enabled": true`. Copy the two
 ```bash
 sudo systemctl enable --now daily-finder.timer
 ```
+
+To work on one trade only, for example this week only dentists, list only that trade
+in `targets`. The day's places are shared evenly over the trades you list.
 
 Trades: `dental`, `salon`, `law`, `mobile-shop`, `restaurant`, `handicrafts`,
 `surveying`, `engineering`.

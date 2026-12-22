@@ -81,8 +81,15 @@ function fingerprint(r: BusinessRow): string {
   return new Bun.CryptoHasher("sha256").update(JSON.stringify([r.name, r.phone, r.website, r.address])).digest("hex").slice(0, 16);
 }
 
-/** With a number first, then with a site, then the rest. */
-const rank = (r: BusinessRow) => (r.phone ? 0 : r.website ? 1 : 2);
+const byRef = (a: BusinessRow, b: BusinessRow) => (a.source_ref < b.source_ref ? -1 : a.source_ref > b.source_ref ? 1 : 0);
+
+/** A number first; with it, a site that does not open or is not there at all. */
+function rank(r: BusinessRow, looks: Map<string, Presence>): number {
+  if (!r.phone) return r.website ? 3 : 4;
+  const why = looks.get(r.source_ref)?.why;
+  if (why === "unreachable" || why === "slow") return 0;
+  return r.website ? 2 : 1;
+}
 
 export async function runDaily(settings: Settings, state: State, deps: Deps): Promise<Run> {
   const now = deps.now ?? (() => new Date());
@@ -135,21 +142,39 @@ export async function runDaily(settings: Settings, state: State, deps: Deps): Pr
   const rows = dedupe(found).rows;
   counts.found = rows.length;
   const changed = rows.filter((r) => next.seen[r.source_ref] !== undefined && next.seen[r.source_ref] !== fingerprint(r));
-  const fresh = rows
-    .filter((r) => next.seen[r.source_ref] === undefined)
-    .sort((a, b) => rank(a) - rank(b) || (a.source_ref < b.source_ref ? -1 : 1));
+  const fresh = rows.filter((r) => next.seen[r.source_ref] === undefined);
   counts.new_or_changed = changed.length + fresh.length;
   const room = Math.max(0, settings.per_day - next.filed_today);
-  const taken = fresh.slice(0, room);
+
+  const looks = new Map<string, Presence>();
+  const look = async (r: BusinessRow) => {
+    if (!r.website || looks.has(r.source_ref)) return;
+    if (looks.size) await sleep(PAUSE_BETWEEN_SITES_MS);
+    looks.set(r.source_ref, await (deps.presence ?? checkPresence)(r.source_ref, r.website));
+  };
+
+  // The day's places go round the trades in turn, starting with another one
+  // each day. Whether a site opens is only known by looking, so up to a
+  // trade's share of those with a number and a site are looked at first.
+  const groups = trades.map((t) => fresh.filter((r) => r.category === industryOf(t)!.category));
+  const share = Math.ceil(room / Math.max(1, groups.filter((g) => g.length).length));
+  for (const g of groups) {
+    g.sort(byRef);
+    for (const r of g.filter((r) => r.phone && r.website).slice(0, share)) await look(r);
+    g.sort((a, b) => rank(a, looks) - rank(b, looks) || byRef(a, b));
+  }
+  const first = Math.floor(now().getTime() / 86_400_000) % trades.length;
+  const turns = [...groups.slice(first), ...groups.slice(0, first)];
+  const taken: BusinessRow[] = [];
+  for (let i = 0; taken.length < room && turns.some((g) => i < g.length); i++) {
+    for (const g of turns) if (i < g.length && taken.length < room) taken.push(g[i]!);
+  }
   counts.waiting = fresh.length - taken.length;
   const picked = [...taken, ...changed.slice(0, settings.per_day)];
 
-  const presence: Presence[] = [];
-  for (const r of picked.filter((r) => r.website)) {
-    if (presence.length) await sleep(PAUSE_BETWEEN_SITES_MS);
-    presence.push(await (deps.presence ?? checkPresence)(r.source_ref, r.website));
-  }
-  counts.sites_looked_at = presence.length;
+  for (const r of picked) await look(r);
+  const presence = picked.flatMap((r) => looks.get(r.source_ref) ?? []);
+  counts.sites_looked_at = looks.size;
 
   const prospects = picked.length
     ? toProspects(toCsv(picked), presence, { campaign: `finder:${today}`, assetTag: settings.asset_tag })
