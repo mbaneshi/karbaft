@@ -55,7 +55,9 @@ karb data import --config site.toml --command crm.import --input out/loop/prospe
 ```
 
 `prospects` turns `leads.csv` + `report.json` into `prospects.jsonl`, the input of
-the site's `crm.import` command. The site then, for each business: files it once
+the site's `crm.import` command. The file's format is in
+`docs/guides/crm-import-file.md`; a file written by hand or by another tool is
+imported the same way. The site then, for each business: files it once
 (the same `source_ref` is the same business; a shared phone, site or name in the
 same city is left for a person), stores the audit and a score from 0 to 100, opens
 one deal, and writes a first message from the approved message asset named by

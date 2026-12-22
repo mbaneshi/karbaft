@@ -383,3 +383,130 @@ async fn a_run_is_filed_as_a_batch_and_a_second_run_changes_nothing() {
             .is_err()
     );
 }
+
+fn plan() -> Value {
+    json!({"observed_problems": "سایت روی گوشی به‌هم می‌ریزد و نوبت آنلاین ندارد",
+           "recommended_solution": "سایت تازه با نوبت‌دهی آنلاین",
+           "effort_days": 5, "estimated_value_rial": 450_000_000_i64,
+           "priority": "high", "next_action": "تماس با مدیر کلینیک",
+           "next_follow_up": "2026-12-24T08:00:00.000Z", "owner": "mehdi"})
+}
+
+#[tokio::test]
+async fn a_qualified_prospect_carries_its_plan_onto_the_deal() {
+    let s = site().await;
+    let mut b = found(40);
+    b["verified_at"] = json!("2026-12-22T09:00:00.000Z");
+    let mut input = prospect(b, audit(true, false, false, true));
+    input["plan"] = plan();
+    let out = file(&s, input).await;
+    assert_eq!(out["outcome"], "filed");
+
+    let biz = s
+        .get("crm_business", out["business"].as_str().unwrap())
+        .await
+        .unwrap();
+    // The file says when a person checked it at its source.
+    assert_eq!(biz["data"]["verified_at"], "2026-12-22T09:00:00.000Z");
+    assert_eq!(biz["data"]["verification"], "verified");
+    assert_eq!(biz["data"]["category"], "dental clinic");
+    assert_eq!(biz["data"]["city"], "شیراز");
+
+    let opp = s
+        .get("crm_opportunity", out["opportunity"].as_str().unwrap())
+        .await
+        .unwrap();
+    let d = &opp["data"];
+    // Checked by a person and with a solution written down: qualified.
+    assert_eq!(d["stage"], "qualified");
+    assert_eq!(d["observed_problems"], plan()["observed_problems"]);
+    assert_eq!(d["recommended_solution"], plan()["recommended_solution"]);
+    assert_eq!(d["effort_days"], 5);
+    assert_eq!(d["estimated_value_rial"], 450_000_000_i64);
+    assert_eq!(d["priority"], "high");
+    assert_eq!(d["next_action"], plan()["next_action"]);
+    assert_eq!(d["next_follow_up"], "2026-12-24T08:00:00.000Z");
+    assert_eq!(d["owner"], "mehdi");
+}
+
+#[tokio::test]
+async fn a_prospect_without_a_plan_files_as_before() {
+    let s = site().await;
+    let out = file(&s, prospect(found(41), audit(true, true, false, true))).await;
+    let opp = s
+        .get("crm_opportunity", out["opportunity"].as_str().unwrap())
+        .await
+        .unwrap();
+    assert_eq!(opp["data"]["priority"], "normal");
+    assert_eq!(opp["data"]["owner"], "");
+    assert_eq!(opp["data"]["effort_days"], Value::Null);
+    let biz = s
+        .get("crm_business", out["business"].as_str().unwrap())
+        .await
+        .unwrap();
+    assert_eq!(biz["data"]["verified_at"], Value::Null);
+    assert_eq!(biz["data"]["verification"], "unverified");
+}
+
+#[tokio::test]
+async fn a_second_file_fills_what_is_empty_and_keeps_a_persons_words() {
+    let s = site().await;
+    let first = file(&s, prospect(found(42), audit(true, false, false, true))).await;
+    let id = first["opportunity"].as_str().unwrap();
+    // A person writes the next action and takes the deal.
+    let opp = s.get("crm_opportunity", id).await.unwrap();
+    let mut data = opp["data"].clone();
+    data["next_action"] = json!("خودم سر می‌زنم");
+    data["owner"] = json!("sara");
+    s.run(
+        "crm_opportunity.update",
+        json!({"id": id, "data": data, "version": opp["version"]}),
+    )
+    .await
+    .unwrap();
+
+    let mut again = prospect(found(42), audit(true, false, false, true));
+    again["plan"] = plan();
+    let out = file(&s, again).await;
+    assert_eq!(out["opportunity"], first["opportunity"]);
+    let d = s.get("crm_opportunity", id).await.unwrap()["data"].clone();
+    assert_eq!(d["next_action"], "خودم سر می‌زنم");
+    assert_eq!(d["owner"], "sara");
+    // What nobody had written is filled from the file.
+    assert_eq!(d["recommended_solution"], plan()["recommended_solution"]);
+    assert_eq!(d["effort_days"], 5);
+    assert_eq!(d["priority"], "high");
+    assert_eq!(count(&s, "crm_crm_opportunity").await, 1);
+}
+
+#[tokio::test]
+async fn a_plan_out_of_bounds_files_nothing() {
+    let s = site().await;
+    let mut input = prospect(found(43), audit(true, false, false, true));
+    input["plan"] = json!({"effort_days": 9000});
+    assert!(s.run("crm.prospect.file", input).await.is_err());
+    assert_eq!(count(&s, "crm_crm_business").await, 0);
+}
+
+#[tokio::test]
+async fn a_prospect_is_qualified_only_when_checked_and_given_a_solution() {
+    let s = site().await;
+    // A plan with no verification date.
+    let mut a = prospect(found(44), audit(true, false, false, true));
+    a["plan"] = plan();
+    // A verification date with no recommended solution.
+    let mut b = found(45);
+    b["verified_at"] = json!("2026-12-22T09:00:00.000Z");
+    let mut b = prospect(b, audit(true, false, false, true));
+    b["plan"] = json!({"priority": "high"});
+    for input in [a, b] {
+        let out = file(&s, input).await;
+        let opp = s
+            .get("crm_opportunity", out["opportunity"].as_str().unwrap())
+            .await
+            .unwrap();
+        assert_eq!(opp["data"]["stage"], "discovered");
+        // Either way it is still open to the finder: the first message waits.
+        assert_eq!(out["draft"]["id"].as_str().map(str::is_empty), Some(false));
+    }
+}

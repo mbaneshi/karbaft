@@ -46,7 +46,7 @@ pub enum Verification {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[schemars(extend("x-order" = [
     "name", "category", "city", "district", "address", "website", "phone",
-    "source", "source_ref", "collected_at", "verification", "usage_restrictions", "score", "score_reason",
+    "source", "source_ref", "collected_at", "verification", "verified_at", "usage_restrictions", "score", "score_reason",
     "do_not_contact", "notes"
 ],
     "x-icon" = "map-pin",
@@ -98,6 +98,10 @@ pub struct Business {
     #[serde(default)]
     #[schemars(extend("x-label" = "بررسی"))]
     pub verification: Verification,
+    /// When a person checked the business at its source.
+    #[serde(default)]
+    #[schemars(extend("x-label" = "تاریخ بررسی", "x-widget" = "datetime"))]
+    pub verified_at: Option<String>,
     #[serde(default)]
     #[schemars(
         length(max = 500),
@@ -138,6 +142,7 @@ impl Entity for Business {
         "source_ref",
         "collected_at",
         "verification",
+        "verified_at",
         "usage_restrictions",
         "score",
         "score_reason",
@@ -246,10 +251,20 @@ pub enum Stage {
     Onboarding,
 }
 
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "lowercase")]
+#[schemars(inline, extend("x-labels" = ["کم", "معمولی", "زیاد"]))]
+pub enum Priority {
+    Low,
+    #[default]
+    Normal,
+    High,
+}
+
 /// A chance to sign a business up.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[schemars(extend("x-order" = [
-    "business", "title", "stage", "estimated_value_rial", "won_value_rial", "next_follow_up", "lost_reason", "demo_url", "source_campaign", "notes"
+    "business", "title", "stage", "priority", "owner", "observed_problems", "recommended_solution", "effort_days", "estimated_value_rial", "won_value_rial", "next_action", "next_follow_up", "lost_reason", "demo_url", "source_campaign", "notes"
 ],
     "x-icon" = "chart",
     "x-section" = "audience",
@@ -271,6 +286,25 @@ pub struct Opportunity {
     /// until 2026-12-14, renamed while no stored opportunity had a value.
     #[schemars(range(min = 0), extend("x-label" = "ارزش تخمینی (ریال)"))]
     pub estimated_value_rial: Option<i64>,
+    #[serde(default)]
+    #[schemars(extend("x-label" = "اولویت"))]
+    pub priority: Priority,
+    /// The username of the person who works this deal.
+    #[serde(default)]
+    #[schemars(length(max = 100), extend("x-label" = "مسئول", "x-widget" = "text"))]
+    pub owner: String,
+    #[serde(default)]
+    #[schemars(length(max = 1000), extend("x-label" = "مشکل‌های دیده‌شده", "x-widget" = "textarea"))]
+    pub observed_problems: String,
+    #[serde(default)]
+    #[schemars(length(max = 1000), extend("x-label" = "راه‌حل پیشنهادی", "x-widget" = "textarea"))]
+    pub recommended_solution: String,
+    #[serde(default)]
+    #[schemars(range(min = 0, max = 365), extend("x-label" = "برآورد زمان تحویل (روز)"))]
+    pub effort_days: Option<i64>,
+    #[serde(default)]
+    #[schemars(length(max = 300), extend("x-label" = "اقدام بعدی", "x-widget" = "text"))]
+    pub next_action: String,
     #[serde(default)]
     #[schemars(extend("x-label" = "پیگیری بعدی", "x-widget" = "datetime"))]
     pub next_follow_up: Option<String>,
@@ -332,6 +366,12 @@ impl Entity for Opportunity {
         "title",
         "stage",
         "estimated_value_rial",
+        "priority",
+        "owner",
+        "observed_problems",
+        "recommended_solution",
+        "effort_days",
+        "next_action",
         "next_follow_up",
         "lost_reason",
         "demo_url",

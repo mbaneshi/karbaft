@@ -10,8 +10,8 @@
 //! finding in the message is one of this file's fixed sentences, chosen by
 //! the audit's flags: no text from the looked-at site is stored or sent.
 
-use crate::outreach::{SQL_BUSINESS, TS, create_draft, fetch, no_visitors, other};
-use crate::{Business, Opportunity, OutreachChannel, Source, Stage, Verification};
+use crate::outreach::{SQL_BUSINESS, SQL_OPPORTUNITY, TS, create_draft, fetch, no_visitors, other};
+use crate::{Business, Opportunity, OutreachChannel, Priority, Source, Stage, Verification};
 use karb_core::sdk::{
     Autonomy, Command, CommandError, Ctx, Db, Entity, FieldErrors, SqliteConnection, Value,
     async_trait, json, sqlx,
@@ -110,8 +110,88 @@ pub struct FoundBusiness {
     pub source_ref: String,
     #[serde(default)]
     pub collected_at: Option<String>,
+    /// When a person checked the business at its source; with it the
+    /// business is filed as verified.
+    #[serde(default)]
+    pub verified_at: Option<String>,
     #[serde(default)]
     pub usage_restrictions: String,
+}
+
+/// What the person who qualified the prospect wrote down for the deal.
+/// Every field is optional; on a deal that exists, only empty fields are
+/// filled.
+#[derive(Debug, Default, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct PlanInput {
+    #[serde(default)]
+    pub observed_problems: String,
+    #[serde(default)]
+    pub recommended_solution: String,
+    /// Estimated delivery effort in working days, 0 to 365.
+    #[serde(default)]
+    pub effort_days: Option<i64>,
+    /// Whole rials.
+    #[serde(default)]
+    pub estimated_value_rial: Option<i64>,
+    #[serde(default)]
+    pub priority: Option<Priority>,
+    #[serde(default)]
+    pub next_action: String,
+    #[serde(default)]
+    pub next_follow_up: Option<String>,
+    /// The username of the person who works the deal.
+    #[serde(default)]
+    pub owner: String,
+}
+
+impl PlanInput {
+    fn check(&self) -> Result<(), CommandError> {
+        if self.effort_days.is_some_and(|d| !(0..=365).contains(&d)) {
+            return Err(invalid("plan.effort_days", "must be 0 to 365"));
+        }
+        if self.estimated_value_rial.is_some_and(|v| v < 0) {
+            return Err(invalid("plan.estimated_value_rial", "must not be negative"));
+        }
+        Ok(())
+    }
+
+    /// Writes each given value into a field of `deal` that is still empty;
+    /// returns whether anything changed.
+    fn fill(&self, deal: &mut Value) -> bool {
+        let mut changed = false;
+        let mut put = |key: &str, value: Value, empty: Value| {
+            let given = !value.is_null() && value != json!("") && value != empty;
+            let unset = deal
+                .get(key)
+                .is_none_or(|v| v.is_null() || *v == json!("") || *v == empty);
+            if given && unset {
+                deal[key] = value;
+                changed = true;
+            }
+        };
+        put(
+            "observed_problems",
+            json!(self.observed_problems.trim()),
+            Value::Null,
+        );
+        put(
+            "recommended_solution",
+            json!(self.recommended_solution.trim()),
+            Value::Null,
+        );
+        put("effort_days", json!(self.effort_days), Value::Null);
+        put(
+            "estimated_value_rial",
+            json!(self.estimated_value_rial),
+            Value::Null,
+        );
+        put("priority", json!(self.priority), json!(Priority::Normal));
+        put("next_action", json!(self.next_action.trim()), Value::Null);
+        put("next_follow_up", json!(self.next_follow_up), Value::Null);
+        put("owner", json!(self.owner.trim()), Value::Null);
+        changed
+    }
 }
 
 /// What the look at the site showed.
@@ -146,6 +226,9 @@ pub struct ProspectInput {
     /// A business scoring below this gets a deal and no message.
     #[serde(default)]
     pub min_score: Option<i64>,
+    /// The qualifier's notes for the deal.
+    #[serde(default)]
+    pub plan: Option<PlanInput>,
 }
 
 const DEFAULT_MIN_SCORE: i64 = 25;
@@ -442,6 +525,9 @@ async fn file_one(
         if b.name.trim().is_empty() {
             return Err(invalid("name", "must not be empty"));
         }
+        if let Some(plan) = &input.plan {
+            plan.check()?;
+        }
         let reading = read(&b.website, input.audit.as_ref());
         let reason = reading.codes.join(",");
         let now = ctx.clock.now().format(TS).to_string();
@@ -480,7 +566,8 @@ async fn file_one(
                                "district": b.district, "address": b.address,
                                "website": b.website, "phone": b.phone, "source": b.source,
                                "source_ref": b.source_ref, "collected_at": b.collected_at,
-                               "verification": Verification::Unverified,
+                               "verification": if b.verified_at.is_some() { Verification::Verified } else { Verification::Unverified },
+                               "verified_at": b.verified_at,
                                "usage_restrictions": b.usage_restrictions,
                                "score": reading.score, "score_reason": reason}),
                     )
@@ -502,16 +589,37 @@ async fn file_one(
         .map_err(other)?;
         let open = |stage: &str| stage == "discovered" || stage == "qualified";
         let opportunity = match deals.iter().find(|(_, stage)| open(stage)) {
-            Some((id, _)) => Some(id.clone()),
+            Some((id, _)) => {
+                // A person's words stay: the plan fills only what is empty.
+                if let Some(plan) = &input.plan {
+                    let (mut data, version) = fetch(tx.conn(), SQL_OPPORTUNITY, id)
+                        .await?
+                        .ok_or(CommandError::EntityNotFound)?;
+                    if plan.fill(&mut data) {
+                        tx.update(ctx, Opportunity::TYPE, id, data, version).await?;
+                    }
+                }
+                Some(id.clone())
+            }
             None if deals.is_empty() => {
-                let (id, _) = tx
-                    .create(
-                        ctx,
-                        Opportunity::TYPE,
-                        json!({"business": business, "title": format!("سایت برای {}", b.name.trim()),
-                               "stage": Stage::Discovered, "source_campaign": input.campaign}),
-                    )
-                    .await?;
+                // Qualified is what the founder defined it as: a person
+                // checked the business and wrote what we would build.
+                let qualified = b.verified_at.is_some()
+                    && input
+                        .plan
+                        .as_ref()
+                        .is_some_and(|p| !p.recommended_solution.trim().is_empty());
+                let stage = if qualified {
+                    Stage::Qualified
+                } else {
+                    Stage::Discovered
+                };
+                let mut data = json!({"business": business, "title": format!("سایت برای {}", b.name.trim()),
+                               "stage": stage, "source_campaign": input.campaign});
+                if let Some(plan) = &input.plan {
+                    plan.fill(&mut data);
+                }
+                let (id, _) = tx.create(ctx, Opportunity::TYPE, data).await?;
                 Some(id)
             }
             None => None,
