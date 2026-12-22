@@ -1,0 +1,10 @@
+[Unit]
+Description=KarBaft daily finder, once a day
+
+[Timer]
+OnCalendar=*-*-* 05:30 Asia/Tehran
+RandomizedDelaySec=45min
+Persistent=true
+
+[Install]
+WantedBy=timers.target
