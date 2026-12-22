@@ -27,10 +27,10 @@ pub(crate) const TS: &str = "%Y-%m-%dT%H:%M:%S%.3fZ";
 /// `OutreachDraft.body`'s schema maximum.
 const MAX_BODY_CHARS: usize = 1000;
 
-const DRAFT_PERMISSION: &str = "crm_outreach_draft:write";
+pub(crate) const DRAFT_PERMISSION: &str = "crm_outreach_draft:write";
 /// Approving a send and recording a manual one: a separate grant, so staff
 /// who write and reject drafts cannot send.
-const APPROVE_PERMISSION: &str = "crm_outreach:approve";
+pub(crate) const APPROVE_PERMISSION: &str = "crm_outreach:approve";
 
 pub(crate) const SQL_OPPORTUNITY: &str =
     "SELECT data, version FROM crm_crm_opportunity WHERE id = ?";

@@ -1,19 +1,30 @@
-//! `appointment.run_due`: the periodic system task (every 5 minutes, from
-//! the server). It expires lapsed holds and sends the day-before reminder,
-//! once, in each location's own timezone. Hold correctness never depends
-//! on it: a lapsed hold already frees its cells for every reader (§5.4);
-//! this only tidies the status and drops the code.
+//! `appointment.run_due`: the hourly safety pass (the module's declared job
+//! `appointments.due`). Each hold and each reminder has its own run-once job
+//! (`schedule`); this pass catches any booking without one, such as those
+//! made before the jobs existed: it expires lapsed holds and sends the
+//! day-before reminder, once, in each location's own timezone. Hold
+//! correctness never depends on it: a lapsed hold already frees its cells for
+//! every reader (§5.4); this only tidies the status and drops the code.
+//!
+//! Also here: the jobs' own commands `appointment.hold.expire` and
+//! `appointment.remind`, which go through the same code as the pass, and
+//! `appointment.low_slots`, the owner's alert, every five minutes.
 
 use crate::messages::{location_tz, queue_reminder};
 use crate::occupancy::db_time;
+use crate::schedule::{self, REMINDED};
 use crate::switches::Effective;
-use chrono::{Duration, NaiveDate, Timelike};
-use karb_core::sdk::{Autonomy, Command, CommandError, Ctx, Db, Value, anyhow, async_trait, sqlx};
+use chrono::{DateTime, Duration, NaiveDate, Timelike, Utc};
+use karb_core::sdk::{
+    Autonomy, Command, CommandError, Ctx, Db, Tx, Value, anyhow, async_trait, sqlx,
+};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-/// Rows handled per run; the rest wait for the next run five minutes on.
+/// Rows handled per run; the rest wait for the next run.
 const BATCH: i64 = 500;
+/// Bookings the hourly pass checks for a missing job per run, nearest first.
+const BACKFILL: i64 = 5_000;
 
 /// One row per local day on which the "slots running short" alert went out,
 /// so it goes out once a day, not every five minutes.
@@ -73,14 +84,8 @@ impl Command for RunDue {
         .map_err(other)?;
         let mut expired = 0;
         for (id, text, version) in held {
-            let mut data: Value = serde_json::from_str(&text).map_err(other)?;
-            data["status"] = Value::from("expired");
-            tx.update(ctx, "booking", &id, data, version).await?;
-            sqlx::query("DELETE FROM appointments_hold_code WHERE booking_id = ?")
-                .bind(&id)
-                .execute(tx.conn())
-                .await
-                .map_err(other)?;
+            let data: Value = serde_json::from_str(&text).map_err(other)?;
+            expire_one(&mut tx, ctx, &id, data, version).await?;
             expired += 1;
         }
 
@@ -106,27 +111,49 @@ impl Command for RunDue {
         .map_err(other)?;
         let mut reminded = 0;
         for (id, text, version) in due {
-            let mut data: Value = serde_json::from_str(&text).map_err(other)?;
-            let Ok(eff) = serde_json::from_value::<Effective>(data["switches"].clone()) else {
-                continue;
-            };
-            if !eff.reminder {
-                continue;
+            let data: Value = serde_json::from_str(&text).map_err(other)?;
+            if remind_one(&mut tx, ctx, now, &id, data, version).await? {
+                reminded += 1;
             }
-            let tz = location_tz(tx.conn(), data["location"].as_str().unwrap_or_default()).await;
-            let local = now.with_timezone(&tz);
-            let tomorrow = local.date_naive() + Duration::days(1);
-            let day = data["local_date"]
-                .as_str()
-                .and_then(|d| NaiveDate::parse_from_str(d, "%Y-%m-%d").ok());
-            if day != Some(tomorrow) || local.hour() < u32::from(eff.reminder_hour) {
-                continue;
-            }
-            queue_reminder(&mut tx, ctx, &data).await?;
-            data["reminded_at"] = Value::from(now_db.as_str());
-            tx.update(ctx, "booking", &id, data, version).await?;
-            reminded += 1;
         }
+        // 3. Backfill: every booking that still wants a job gets one, at
+        // whatever hour this pass runs (a reminder is sent by its own job at
+        // its own time); then the records of finished keys go.
+        let live: Vec<(String, String)> = sqlx::query_as(
+            "SELECT id, data FROM appointments_booking
+             WHERE (json_extract(data, '$.status') = 'held'
+                    AND json_extract(data, '$.hold_expires_at') > ?1)
+                OR (json_extract(data, '$.status') IN ('booked', 'confirmed')
+                    AND json_extract(data, '$.reminded_at') IS NULL
+                    AND json_extract(data, '$.start_at') > ?1)
+             ORDER BY json_extract(data, '$.start_at'), id LIMIT ?2",
+        )
+        .bind(&now_db)
+        .bind(BACKFILL)
+        .fetch_all(tx.conn())
+        .await
+        .map_err(other)?;
+        let mut scheduled = false;
+        for (id, text) in live {
+            let data: Value = serde_json::from_str(&text).map_err(other)?;
+            scheduled |= schedule::sync(tx.conn(), ctx, &id, &data)
+                .await
+                .map_err(other)?;
+        }
+        let forgot = schedule::forget(tx.conn(), &now_db).await.map_err(other)?;
+        if scheduled || forgot > 0 {
+            tx.audit(
+                ctx,
+                karb_core::sdk::Audit {
+                    entity_type: "booking_jobs",
+                    entity_id: "daily",
+                    event: "booking_jobs.synced",
+                    changed: &["jobs"],
+                },
+            )
+            .await?;
+        }
+        // Kept here as well: the alert goes out at most once a local day.
         let slot_alerts = low_slots(&mut tx, ctx, now).await?;
         tx.commit().await?;
         Ok(RunDueOut {
@@ -137,16 +164,195 @@ impl Command for RunDue {
     }
 }
 
+/// Sets a lapsed hold to `expired` and drops its code (the update hook frees
+/// the cells and ends its job). The caller has checked it is `held` and past
+/// its `hold_expires_at`.
+async fn expire_one(
+    tx: &mut Tx,
+    ctx: &Ctx,
+    id: &str,
+    mut data: Value,
+    version: i64,
+) -> Result<(), CommandError> {
+    data["status"] = Value::from("expired");
+    tx.update(ctx, "booking", id, data, version).await?;
+    sqlx::query("DELETE FROM appointments_hold_code WHERE booking_id = ?")
+        .bind(id)
+        .execute(tx.conn())
+        .await
+        .map_err(other)?;
+    Ok(())
+}
+
+/// Queues the day-before reminder of booking `id` and stamps `reminded_at`
+/// in the same transaction, when it is due at `now`: `booked` or `confirmed`,
+/// not yet reminded, still ahead, reminder on, its date tomorrow in its
+/// location's timezone and the reminder hour reached. Returns whether it
+/// was sent. A second call finds `reminded_at` set and sends nothing.
+async fn remind_one(
+    tx: &mut Tx,
+    ctx: &Ctx,
+    now: DateTime<Utc>,
+    id: &str,
+    mut data: Value,
+    version: i64,
+) -> Result<bool, CommandError> {
+    let now_db = db_time(now);
+    if !data["status"]
+        .as_str()
+        .is_some_and(|s| REMINDED.contains(&s))
+        || !data["reminded_at"].is_null()
+        || !data["start_at"]
+            .as_str()
+            .is_some_and(|t| t > now_db.as_str())
+    {
+        return Ok(false);
+    }
+    let Ok(eff) = serde_json::from_value::<Effective>(data["switches"].clone()) else {
+        return Ok(false);
+    };
+    if !eff.reminder {
+        return Ok(false);
+    }
+    let tz = location_tz(tx.conn(), data["location"].as_str().unwrap_or_default()).await;
+    let local = now.with_timezone(&tz);
+    let tomorrow = local.date_naive() + Duration::days(1);
+    let day = data["local_date"]
+        .as_str()
+        .and_then(|d| NaiveDate::parse_from_str(d, "%Y-%m-%d").ok());
+    if day != Some(tomorrow) || local.hour() < u32::from(eff.reminder_hour) {
+        return Ok(false);
+    }
+    queue_reminder(tx, ctx, &data).await?;
+    data["reminded_at"] = Value::from(now_db.as_str());
+    tx.update(ctx, "booking", id, data, version).await?;
+    Ok(true)
+}
+
+/// The booking `id`'s data and version, if it still exists.
+async fn load(tx: &mut Tx, id: &str) -> Result<Option<(Value, i64)>, CommandError> {
+    let row: Option<(String, i64)> =
+        sqlx::query_as("SELECT data, version FROM appointments_booking WHERE id = ?")
+            .bind(id)
+            .fetch_optional(tx.conn())
+            .await
+            .map_err(other)?;
+    row.map(|(text, v)| Ok((serde_json::from_str(&text).map_err(other)?, v)))
+        .transpose()
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct BookingJobInput {
+    /// The booking the job is for.
+    pub booking: String,
+}
+
+#[derive(Debug, Serialize, JsonSchema)]
+pub struct HoldExpired {
+    /// True when this run set a lapsed hold to `expired`.
+    pub expired: bool,
+}
+
+pub struct HoldExpire {
+    pub(crate) db: Db,
+}
+
+#[async_trait]
+impl Command for HoldExpire {
+    const NAME: &'static str = crate::schedule::EXPIRE;
+    const DESCRIPTION: &'static str = "Expire one booking's hold once it has lapsed (the hold's own run-once job). Anything not held, or not yet lapsed, is left as it is. System only.";
+    const PERMISSION: &'static str = "appointment:system";
+    const AUTONOMY: Autonomy = Autonomy::Never;
+    type Input = BookingJobInput;
+    type Output = HoldExpired;
+
+    async fn execute(
+        &self,
+        ctx: &Ctx,
+        input: BookingJobInput,
+    ) -> Result<HoldExpired, CommandError> {
+        let now_db = db_time(ctx.clock.now());
+        let mut tx = self.db.write(Self::NAME).await?;
+        let Some((data, version)) = load(&mut tx, input.booking.trim()).await? else {
+            return Ok(HoldExpired { expired: false });
+        };
+        let lapsed = data["status"].as_str() == Some("held")
+            && data["hold_expires_at"]
+                .as_str()
+                .is_some_and(|t| t <= now_db.as_str());
+        if lapsed {
+            expire_one(&mut tx, ctx, input.booking.trim(), data, version).await?;
+        }
+        tx.commit().await?;
+        Ok(HoldExpired { expired: lapsed })
+    }
+}
+
+#[derive(Debug, Serialize, JsonSchema)]
+pub struct Reminded {
+    /// True when this run queued the reminder.
+    pub reminded: bool,
+}
+
+pub struct Remind {
+    pub(crate) db: Db,
+}
+
+#[async_trait]
+impl Command for Remind {
+    const NAME: &'static str = crate::schedule::REMIND;
+    const DESCRIPTION: &'static str = "Queue one booking's day-before reminder SMS (the reminder's own run-once job), once: nothing when it is no longer booked or confirmed, already reminded, or not due. System only.";
+    const PERMISSION: &'static str = "appointment:system";
+    const AUTONOMY: Autonomy = Autonomy::Never;
+    type Input = BookingJobInput;
+    type Output = Reminded;
+
+    async fn execute(&self, ctx: &Ctx, input: BookingJobInput) -> Result<Reminded, CommandError> {
+        let id = input.booking.trim();
+        let mut tx = self.db.write(Self::NAME).await?;
+        let Some((data, version)) = load(&mut tx, id).await? else {
+            return Ok(Reminded { reminded: false });
+        };
+        let reminded = remind_one(&mut tx, ctx, ctx.clock.now(), id, data, version).await?;
+        tx.commit().await?;
+        Ok(Reminded { reminded })
+    }
+}
+
+#[derive(Debug, Serialize, JsonSchema)]
+pub struct LowSlotsOut {
+    /// "Slots running short" owner alerts queued by this run (0 or 1).
+    pub slot_alerts: u32,
+}
+
+pub struct LowSlots {
+    pub(crate) db: Db,
+}
+
+#[async_trait]
+impl Command for LowSlots {
+    const NAME: &'static str = "appointment.low_slots";
+    const DESCRIPTION: &'static str = "Send the owner's \"free times are running short\" alert, at most once a local day, when the site switched it on. System only.";
+    const PERMISSION: &'static str = "appointment:system";
+    const AUTONOMY: Autonomy = Autonomy::Never;
+    type Input = RunDueInput;
+    type Output = LowSlotsOut;
+
+    async fn execute(&self, ctx: &Ctx, _input: RunDueInput) -> Result<LowSlotsOut, CommandError> {
+        let mut tx = self.db.write(Self::NAME).await?;
+        let slot_alerts = low_slots(&mut tx, ctx, ctx.clock.now()).await?;
+        tx.commit().await?;
+        Ok(LowSlotsOut { slot_alerts })
+    }
+}
+
 /// The owner's "free times are running short" alert, at most once a local day.
 /// It counts the free start times of the shortest online service over the next
 /// `low_slots_days` and alerts when the count is under `low_slots_threshold`.
 /// Nothing is counted (and nothing sent) unless the site switched it on and an
 /// owner channel is chosen.
-async fn low_slots(
-    tx: &mut karb_core::sdk::Tx,
-    ctx: &Ctx,
-    now: chrono::DateTime<chrono::Utc>,
-) -> Result<u32, CommandError> {
+async fn low_slots(tx: &mut Tx, ctx: &Ctx, now: DateTime<Utc>) -> Result<u32, CommandError> {
     use crate::browse::{service_ctx_as, settings, starts_on};
     use crate::model::Service;
     use crate::switches::{OwnerAlert, resolve};

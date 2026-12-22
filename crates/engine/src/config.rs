@@ -128,8 +128,9 @@ fn d_alert_percents() -> Vec<u8> {
 fn d_max_pending_approvals() -> u32 {
     20
 }
+/// The kernel's default wait for a decision: one definition of it.
 fn d_approval_ttl_hours() -> u32 {
-    24
+    u32::try_from(karb_core::proposal::DEFAULT_TTL_HOURS).expect("a positive number of hours")
 }
 fn d_max_sends_per_channel_day() -> u32 {
     15

@@ -184,7 +184,7 @@ section.band:has(>.block:only-child>.cards-strip){padding-block:1rem;background:
 .tf-footer .tf-foot-grid a,.tf-footer .tf-foot-grid p{font-size:.875rem;line-height:1.25rem;min-block-size:0;margin:0 0 .5rem}
 .tf-footer .tf-foot-grid a.brand{font-size:1.125rem;line-height:1.75rem;font-weight:800;margin:0}
 .tf-footer .footer-note{margin-top:.5rem;font-size:.875rem;line-height:1.25rem;color:rgba(245,242,234,.7)}
-.tf-foot-bar{padding:1.5rem 1.25rem;font-size:.75rem;line-height:1rem;color:rgba(245,242,234,.6);border-top:1px solid rgba(255,255,255,.1);max-width:none;margin:0}
+.tf-foot-bar{padding:1.5rem max(1.25rem,calc((100% - 64rem)/2 + 1.25rem));font-size:.75rem;line-height:1rem;color:rgba(245,242,234,.6);border-top:1px solid rgba(255,255,255,.1);max-width:none;margin:0}
 .tf-foot-bar>div{max-width:none}
 .tf-foot-bar p{margin:0 0 .25rem}
 .tf-legal{margin-top:.75rem;gap:1rem}

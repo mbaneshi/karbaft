@@ -1,4 +1,4 @@
-# 0037 — The block catalogue leaves the kernel: the kernel keeps the contract, a crate declares the page blocks · two-way
+# 0041 — The block catalogue leaves the kernel: the kernel keeps the contract, a crate declares the page blocks · two-way
 
 **Status.** Accepted 2026-12-21 with the UI primitives program (#670; stage 5 index `docs/superpowers/plans/2026-12-21-ui-primitives-stage5.md`, part 5a; plan `docs/superpowers/plans/2026-12-21-ui-primitives-stage5a-catalogue-out.md`; page-model RFC `docs/superpowers/specs/2026-12-20-page-model-layout-as-data-rfc.md` §5.1), built in part 5a. A kernel change: it needs the founder's `core-change` label. The number is provisional: the next free one at the time of the PR.
 

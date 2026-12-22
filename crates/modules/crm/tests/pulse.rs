@@ -1687,3 +1687,17 @@ async fn a_refused_draft_create_on_an_otherwise_empty_tick_commits_nothing() {
     bad.check(&s).await;
     assert_eq!(count(&s, "SELECT COUNT(*) FROM event_log").await, events);
 }
+
+#[tokio::test]
+async fn the_module_declares_its_pulse_job() {
+    let s = site().await;
+    let jobs = s.jobs();
+    let (module, job) = jobs
+        .iter()
+        .find(|(_, j)| j.name == "crm.pulse")
+        .expect("the pulse job is declared");
+    assert_eq!(module, "crm");
+    assert_eq!(job.command, "crm.pulse.run");
+    assert_eq!(job.every, std::time::Duration::from_secs(10 * 60));
+    assert_eq!(job.perms, &["crm:system"]);
+}

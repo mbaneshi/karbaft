@@ -10,6 +10,8 @@ use crate::entity::{Entity, EntityDef, EntityStore, crud_commands};
 use crate::eventlog::{self, NewEvent};
 use crate::events::Bus;
 use crate::ids::IdGen;
+use crate::inbox::{InboxItem, InboxSource};
+use crate::jobs::JobDecl;
 use crate::module_db::Db;
 use crate::public_page::{PublicPage, Sitemap};
 use crate::settings::{Registry, SettingsGroup};
@@ -107,6 +109,7 @@ struct SettingsDecl {
 }
 
 type DbCommand = Box<dyn FnOnce(Db) -> Box<dyn ErasedCommand> + Send>;
+type DbSource = Box<dyn FnOnce(Db) -> Arc<dyn InboxSource> + Send>;
 
 /// A built browser app served under `/<prefix>/` from the directory the site
 /// config names in `[apps] <module id>` (ADR 0027).
@@ -123,10 +126,12 @@ pub struct ModuleBuilder {
     store_commands: Vec<StoreCommands>,
     setup: Vec<&'static str>,
     db_commands: Vec<DbCommand>,
+    inbox: Vec<DbSource>,
     pages: Vec<PublicPage>,
     templates: Vec<(&'static str, &'static str)>,
     sitemaps: Vec<Sitemap>,
     mounts: Vec<AppMount>,
+    jobs: Vec<JobDecl>,
     blocks: Vec<crate::site::ModuleBlock>,
     sources: Vec<crate::site::source::SourceDecl>,
 }
@@ -171,6 +176,19 @@ impl ModuleBuilder {
         }));
     }
 
+    /// A source of waiting work for the inbox, built once at boot with the
+    /// module's [`Db`]: `m.inbox_with(|db| Drafts { db })`. It reads nothing
+    /// while the module is off.
+    pub fn inbox_with<S, F>(&mut self, build: F)
+    where
+        S: InboxSource + 'static,
+        F: FnOnce(Db) -> S + Send + 'static,
+    {
+        self.inbox.push(Box::new(move |db| {
+            Arc::new(build(db)) as Arc<dyn InboxSource>
+        }));
+    }
+
     /// Idempotent DDL for the module's own side tables (e.g. an FTS5 index
     /// and the triggers that keep it in step with an entity table), run at
     /// every boot after the module's entity tables exist. Every object must
@@ -188,6 +206,11 @@ impl ModuleBuilder {
     /// A place for a built browser app (ADR 0027); checked at boot.
     pub fn app_mount(&mut self, mount: AppMount) {
         self.mounts.push(mount);
+    }
+
+    /// A job: a command run on a schedule, as the system actor.
+    pub fn job(&mut self, job: JobDecl) {
+        self.jobs.push(job);
     }
 
     /// `(name, source)`; every name starts `<module id>/`.
@@ -314,6 +337,8 @@ struct ModuleInfo {
     templates: Vec<(&'static str, &'static str)>,
     sitemaps: Vec<Sitemap>,
     mounts: Vec<AppMount>,
+    jobs: Vec<JobDecl>,
+    inbox: Vec<Arc<dyn InboxSource>>,
 }
 
 struct Inner {
@@ -367,6 +392,42 @@ impl ErasedCommand for Guarded {
             return Err(CommandError::ModuleDisabled);
         }
         self.inner.run(ctx, input).await
+    }
+}
+
+/// An inbox source that is silent while its module is off.
+struct EnabledOnly {
+    module: String,
+    cache: Cache,
+    inner: Arc<dyn InboxSource>,
+}
+
+impl EnabledOnly {
+    fn on(&self) -> bool {
+        self.cache
+            .read()
+            .expect("module cache lock")
+            .get(&self.module)
+            .is_some_and(|(e, _)| *e)
+    }
+}
+
+#[async_trait]
+impl InboxSource for EnabledOnly {
+    fn name(&self) -> &'static str {
+        self.inner.name()
+    }
+    async fn waiting(&self, ctx: &Ctx, limit: u32) -> anyhow::Result<Vec<InboxItem>> {
+        if !self.on() {
+            return Ok(Vec::new());
+        }
+        self.inner.waiting(ctx, limit).await
+    }
+    async fn count(&self) -> anyhow::Result<u64> {
+        if !self.on() {
+            return Ok(0);
+        }
+        self.inner.count().await
     }
 }
 
@@ -449,10 +510,12 @@ impl ModuleRegistry {
                 store_commands: Vec::new(),
                 setup: Vec::new(),
                 db_commands: Vec::new(),
+                inbox: Vec::new(),
                 pages: Vec::new(),
                 templates: Vec::new(),
                 sitemaps: Vec::new(),
                 mounts: Vec::new(),
+                jobs: Vec::new(),
                 blocks: Vec::new(),
                 sources: Vec::new(),
             };
@@ -576,6 +639,17 @@ impl ModuleRegistry {
                 manifest.id.clone(),
                 entities.clone(),
             );
+            let inbox: Vec<Arc<dyn InboxSource>> = builder
+                .inbox
+                .into_iter()
+                .map(|build| {
+                    Arc::new(EnabledOnly {
+                        module: manifest.id.clone(),
+                        cache: cache.clone(),
+                        inner: build(db.clone()),
+                    }) as Arc<dyn InboxSource>
+                })
+                .collect();
             for build in builder.db_commands {
                 guarded.push(Guarded {
                     module: manifest.id.clone(),
@@ -673,6 +747,8 @@ impl ModuleRegistry {
                 templates: builder.templates,
                 sitemaps: builder.sitemaps,
                 mounts: builder.mounts,
+                jobs: builder.jobs,
+                inbox,
             });
         }
 
@@ -776,6 +852,21 @@ impl ModuleRegistry {
         let m = self.inner.modules.iter();
         m.flat_map(|m| m.mounts.iter().map(|a| (m.manifest.id.clone(), *a)))
             .collect()
+    }
+
+    /// Every module's jobs as `(module, job)`, enabled or not, like
+    /// [`Self::public_pages`].
+    pub fn jobs(&self) -> Vec<(String, JobDecl)> {
+        let m = self.inner.modules.iter();
+        m.flat_map(|m| m.jobs.iter().map(|j| (m.manifest.id.clone(), *j)))
+            .collect()
+    }
+
+    /// Every module's inbox sources. Each returns nothing while its module
+    /// is off, checked at every read: the inbox is built once at boot.
+    pub fn inbox_sources(&self) -> Vec<Arc<dyn InboxSource>> {
+        let m = self.inner.modules.iter();
+        m.flat_map(|m| m.inbox.iter().cloned()).collect()
     }
 
     /// Every module's templates, `(name, source)`.
