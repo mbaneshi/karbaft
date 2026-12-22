@@ -61,7 +61,7 @@
   - Tables: `document (kind TEXT, id TEXT, head INTEGER, created_at TEXT, PRIMARY KEY (kind, id))`; `document_version (kind, id, version INTEGER, body TEXT NOT NULL, ops TEXT NULL, hash TEXT NOT NULL, author TEXT, cause TEXT, at TEXT, PRIMARY KEY (kind, id, version))`; `document_pin (kind, id, version, label TEXT NULL, by TEXT, at TEXT, PRIMARY KEY (kind, id, version))`. No triggers that block delete.
   - `pub struct VersionMeta { pub version: i64, pub hash: String, pub author: String, pub at: String, pub has_ops: bool, pub pinned: Option<Pin> }`, `pub struct Pin { pub label: Option<String>, pub by: String, pub at: String }`, `pub struct DocVersion { pub meta: VersionMeta, pub body: Value }`
   - `pub struct DocWrite<'a> { pub kind: &'a str, pub id: &'a str, pub version: i64, pub body: &'a Value, pub ops: Option<&'a Value> }`
-  - `pub(crate) async fn record_in(conn: &mut SqliteConnection, ctx: &Ctx, w: DocWrite<'_>) -> anyhow::Result<()>`: inserts the version and moves `head`. It refuses a version that is not `head + 1` (or any version for a new document). Callers already hold the write lock.
+  - `pub(crate) async fn record_in(conn: &mut SqliteConnection, ctx: &Ctx, w: DocWrite<'_>) -> anyhow::Result<()>`: inserts the version and moves `head`. It refuses a version at or below `head` (or below 1 for a new document); a higher version is accepted when the owner moved without versioning. Callers already hold the write lock.
   - `pub(crate) async fn erase_in(conn, kind, id) -> anyhow::Result<u64>`: deletes the document, its versions and its pins.
   - `pub(crate) async fn pin_in(conn, ctx, kind, id, version, label: Option<&str>)` and `unpin_in(conn, kind, id, version)`. A label is at most 60 characters.
   - `Documents { pool, clock }` with `head(kind, id)`, `history(kind, id, before: Option<i64>, limit: u32) -> Vec<VersionMeta>` (newest first, at most 100), and `version(kind, id, v) -> Option<DocVersion>`.
@@ -69,7 +69,7 @@
 
 - [ ] **Step 1: Write the failing tests** in `crates/core/tests/document.rs`:
   - `a_version_is_stored_with_its_hash`: `record_in` versions 1 and 2, then `history` gives `[2, 1]`, and `version(..,1).body` equals what was written. `hash` equals `proposal::canonical_hash(body)`.
-  - `a_gap_or_repeat_is_refused`: after version 1, writing version 3, or version 1 again, is an error.
+  - `a_repeat_is_refused_and_a_gap_follows_the_owner`: after version 1, writing version 1 again is an error; writing version 3 is accepted and moves the head to 3.
   - `a_rolled_back_write_leaves_nothing`: `record_in` inside a transaction that is dropped, then `head` is `None`.
   - `history_pages_newest_first`: 130 versions, `limit 100`, then `before` gives the next 30.
   - `prune_keeps_pinned_newest_and_recent`: 40 versions, the first 30 at 200 days old, version 3 pinned. After `prune`, the kept versions are 3 and 21 to 40.

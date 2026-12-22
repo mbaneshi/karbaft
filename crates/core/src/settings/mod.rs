@@ -56,9 +56,9 @@ pub enum SettingsError {
     Other(#[from] anyhow::Error),
 }
 
-/// One saved settings value for the dashboard's older-history view. Settings
-/// keep their complete value in `revisions`; the document store owns only the
-/// post-versioning history and does not replace this compatibility history.
+/// One saved settings value for the dashboard's older-history view. The
+/// pre-document event log keeps the compatibility history; the document store
+/// owns only the post-versioning history and does not replace it.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct SettingsRevision {
     pub at: String,
@@ -192,32 +192,79 @@ impl SettingsStore {
     }
 
     /// The pre-document history of a settings group, newest first. The
-    /// `revisions` table remains the compatibility owner for older changes;
-    /// document history is shown beside it rather than copied into it.
+    /// event log remains the compatibility owner for older changes; rows
+    /// written after document versioning began belong only to `document`.
     pub async fn revisions(&self, group: &str) -> Result<Vec<SettingsRevision>, SettingsError> {
         let entry = self
             .registry
             .entry(group)
             .ok_or(SettingsError::UnknownGroup)?;
-        type Row = (i64, String, Option<String>, Option<String>, String);
+        type Row = (
+            i64,
+            String,
+            Option<String>,
+            Option<String>,
+            Option<String>,
+            String,
+            Option<String>,
+        );
+        // The boot backfill marks the boundary between the old event-log
+        // history and document versions. The timestamp fallback handles a
+        // database upgraded by an intermediate build that backfilled before
+        // this marker was added.
+        let boundary: Option<i64> = sqlx::query_scalar(
+            "SELECT MIN(seq) FROM event_log
+             WHERE entity_type = 'document' AND entity_id = ? AND event = 'document.backfilled'",
+        )
+        .bind(format!("settings:{group}"))
+        .fetch_one(&self.pool)
+        .await?;
+        let first_document_at: Option<String> =
+            sqlx::query_scalar("SELECT MIN(at) FROM document_version WHERE kind = ? AND id = ?")
+                .bind(format!("settings:{group}"))
+                .bind(group)
+                .fetch_one(&self.pool)
+                .await?;
         let rows: Vec<Row> = sqlx::query_as(
-            r#"SELECT r.version, r.at, r.author, u.username, r.value
-               FROM revisions r
-               LEFT JOIN users u ON u.id = CASE WHEN r.author LIKE 'agent:%'
-                   THEN substr(r.author, 7) ELSE r.author END
-               WHERE r.entity = 'settings' AND r.entity_id = ?
-               ORDER BY r.version DESC, r.at DESC"#,
+            r#"SELECT e.seq, e.at, e.actor, e.actor_kind, u.username, e.event, e.after
+               FROM event_log e
+               LEFT JOIN users u ON u.id = CASE WHEN e.actor LIKE 'agent:%'
+                   THEN substr(e.actor, 7) ELSE e.actor END
+               WHERE e.entity_type = 'settings' AND e.entity_id = ?
+               ORDER BY e.seq"#,
         )
         .bind(group)
         .fetch_all(&self.pool)
         .await?;
-        rows.into_iter()
-            .map(|(version, at, author, actor_name, text)| {
-                let actor = author.unwrap_or_else(|| "system".to_owned());
-                let data = serde_json::from_str(&text)
-                    .map(|value| (entry.upgrade)(value))
-                    .map_err(|e| anyhow!("stored settings revision corrupt: {e}"))?;
-                let actor_kind = Some(
+
+        let mut version = 0_i64;
+        let mut out = Vec::new();
+        for (seq, at, author, stored_kind, actor_name, event, text) in rows {
+            let before_documents = match boundary {
+                Some(cutoff) => seq < cutoff,
+                None => first_document_at
+                    .as_ref()
+                    .is_none_or(|first| at.as_str() < first.as_str()),
+            };
+            if !before_documents {
+                continue;
+            }
+            let Some(verb) = event.strip_prefix("settings.") else {
+                continue;
+            };
+            if !matches!(verb, "created" | "updated") {
+                continue;
+            }
+            let Some(text) = text else {
+                continue;
+            };
+            version += 1;
+            let actor = author.unwrap_or_else(|| "system".to_owned());
+            let data = serde_json::from_str(&text)
+                .map(|value| (entry.upgrade)(value))
+                .map_err(|e| anyhow!("stored settings event corrupt: {e}"))?;
+            let actor_kind = stored_kind.or_else(|| {
+                Some(
                     match actor.as_str() {
                         "system" => "system",
                         "visitor" => "visitor",
@@ -225,18 +272,20 @@ impl SettingsStore {
                         _ => "human",
                     }
                     .to_owned(),
-                );
-                Ok(SettingsRevision {
-                    at,
-                    actor,
-                    actor_kind,
-                    actor_name,
-                    event: if version == 1 { "created" } else { "updated" }.to_owned(),
-                    version,
-                    data,
-                })
-            })
-            .collect()
+                )
+            });
+            out.push(SettingsRevision {
+                at,
+                actor,
+                actor_kind,
+                actor_name,
+                event: verb.to_owned(),
+                version,
+                data,
+            });
+        }
+        out.reverse();
+        Ok(out)
     }
 
     /// [`SettingsStore::get`] on the caller's connection or transaction.

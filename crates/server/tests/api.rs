@@ -4,7 +4,14 @@ use axum::{
     http::{Request, Response, StatusCode, header},
 };
 use http_body_util::BodyExt;
-use karb_core::{auth::create_user, config::Config};
+use karb_core::{
+    auth::{Actor, create_user},
+    config::Config,
+    ctx::Ctx,
+    db,
+    eventlog::{self, NewEvent},
+    site::theme::ThemeSettings,
+};
 use karb_server::app::{AppState, build_app};
 use serde_json::{Value, json};
 use tower::ServiceExt;
@@ -172,8 +179,45 @@ async fn settings_put_get_roundtrip() {
 }
 
 #[tokio::test]
-async fn theme_revisions_endpoint_returns_old_values() {
-    let (app, _s, _d) = setup().await;
+async fn theme_revisions_endpoint_returns_only_pre_document_events() {
+    // Seed a saved theme and its legacy event before the server boots. Boot's
+    // document backfill then creates the boundary event after this row.
+    let dir = tempfile::tempdir().unwrap();
+    let config = Config::minimal(dir.path());
+    let pool = db::open(dir.path()).await.unwrap();
+    let old = serde_json::to_value(ThemeSettings::default()).unwrap();
+    sqlx::query(
+        "INSERT INTO settings (\"group\", value, version, updated_by, updated_at)
+		 VALUES ('theme', ?, 1, 'system', '2026-12-22T00:00:00.000Z')",
+    )
+    .bind(old.to_string())
+    .execute(&pool)
+    .await
+    .unwrap();
+    let ctx = Ctx::system(Actor::system());
+    let mut tx = pool.begin_with("BEGIN IMMEDIATE").await.unwrap();
+    eventlog::append(
+        &mut tx,
+        &ctx,
+        Some("settings.update"),
+        NewEvent {
+            entity_type: "settings",
+            entity_id: "theme",
+            event: "settings.updated",
+            before: None,
+            after: Some(old.clone()),
+            changed: None,
+        },
+    )
+    .await
+    .unwrap();
+    tx.commit().await.unwrap();
+    pool.close().await;
+
+    let (app, state) = build_app(config).await.unwrap();
+    create_user(&state.pool, "admin", "pw-123456", "admin")
+        .await
+        .unwrap();
     let cookie = login(&app).await;
     let res = app
         .clone()
@@ -182,13 +226,16 @@ async fn theme_revisions_endpoint_returns_old_values() {
         .unwrap();
     assert_eq!(res.status(), StatusCode::OK);
     let got = json_of(res).await;
+
+    // A save after the backfill belongs to document history, not to this
+    // compatibility endpoint.
     let res = app
         .clone()
         .oneshot(req(
             "PUT",
             "/v1/settings/theme",
             Some(&cookie),
-            Some(json!({ "value": got["value"], "version": got["version"] })),
+            Some(json!({ "value": old.clone(), "version": got["version"] })),
         ))
         .await
         .unwrap();
@@ -205,9 +252,10 @@ async fn theme_revisions_endpoint_returns_old_values() {
         .unwrap();
     assert_eq!(res.status(), StatusCode::OK);
     let body = json_of(res).await;
-    assert_eq!(body["items"][0]["event"], "created");
+    assert_eq!(body["items"].as_array().unwrap().len(), 1);
+    assert_eq!(body["items"][0]["event"], "updated");
     assert_eq!(body["items"][0]["version"], 1);
-    assert!(body["items"][0]["data"].is_object());
+    assert_eq!(body["items"][0]["data"], old);
 }
 
 #[tokio::test]
