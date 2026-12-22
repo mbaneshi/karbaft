@@ -22,7 +22,7 @@ Open-source platform for Iran on Rust + Svelte. Horizon 1 = an Iranian WordPress
 
 ## Stack
 SvelteKit frontend, Rust backend. Designs live in `docs/superpowers/specs/`.
-Crates: `core` (the kernel, with `core::sdk` as the only surface modules may use), `server` (the `karb` binary), `engine` (durable AI runs, approvals, budgets; ADR 0025), `hub` (`karb-hub`, the shared Bale bot), `agent` + `fleet-proto` (`karb-agent`, the host agent), `modules/*` (faq, leads, crm, knowledge, fleet, shop, licenses; `modules/all` wires them), `providers/*` (bale, kavenegar, openai_compat, s3, smsgate, zibal). Production builds `--no-default-features --features leads`.
+Crates: `core` (the kernel, with `core::sdk` as the only surface modules may use), `server` (the `karb` binary), `engine` (durable AI runs, approvals, budgets; ADR 0025), `hub` (`karb-hub`, the shared Bale bot), `agent` + `fleet-proto` (`karb-agent`, the host agent), `modules/*` (faq, leads, crm, knowledge, fleet, shop, licenses; `modules/all` wires them), `providers/*` (bale, kavenegar, openai_compat, s3, smsgate, zibal). Production (karbaft.ir) builds the eight default features from the release after v0.18.22, `--no-default-features --features leads,appointments,shop,licenses,journeys,redirects,seo,aliases` (the founder's decision of 2026-12-22: "build karbaft.ir with all modules"); `cad` stays out. Until his first upgrade to that build, karbaft.ir runs the leads-only build. On an existing site a newly carried module switches itself on at the first start; booking and shop stay switched off on karbaft.ir until its privacy text covers them.
 
 ## Repo layout
 - `dev` = default branch; `main` moves only via `scripts/promote vX.Y.Z`.

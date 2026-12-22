@@ -6,9 +6,10 @@
 	import EmptyState from '../EmptyState.svelte';
 	import ErrorPanel from '../ErrorPanel.svelte';
 	import Field from '../Field.svelte';
-	import { AGENT, AGENT_EXAMPLES, useExampleLabel } from '$lib/messages/agent';
+	import { AGENT, AGENT_EXAMPLES, useExampleLabel, viewNth } from '$lib/messages/agent';
 	import { problemMessage } from '$lib/messages';
 	import type { ChatContext, ChatMessage } from '$lib/types';
+	import AnswerView from '$lib/view/AnswerView.svelte';
 
 	/**
 	 * The conversation with the assistant (catalog pattern `conversation`):
@@ -16,7 +17,9 @@
 	 * error panel and the message box. One turn is `POST /v1/agent/chat`; a
 	 * turn that proposes a change hands its changeset id to `onproposal`, and
 	 * the screen decides where the proposal is shown. Used by the assistant
-	 * screen and by the page editor (with the page as `context`).
+	 * screen and by the page editor (with the page as `context`). With `views`
+	 * a turn says it can draw a view, and a reply that carries one gets it
+	 * under its text (catalog pattern `answer-view`).
 	 */
 	let {
 		idPrefix = 'agent',
@@ -27,6 +30,7 @@
 		initial = [],
 		error = '',
 		variant = 'screen',
+		views = false,
 		busy = $bindable(false),
 		count = $bindable(0),
 		onproposal
@@ -46,6 +50,8 @@
 		error?: string;
 		/** `screen`: grows with the page. `panel`: the messages scroll inside a fixed height. */
 		variant?: 'screen' | 'panel';
+		/** This screen draws a reply's view: each turn asks for views, and a view is drawn under its reply. */
+		views?: boolean;
 		/** True while a turn runs. */
 		busy?: boolean;
 		/** Visible messages, for the screen's own controls. */
@@ -61,7 +67,14 @@
 	let failure = $state(error);
 	let conversationId = $state<string | null>(null);
 
-	const visible = $derived(messages.filter((m) => m.content !== ''));
+	const visible = $derived(messages.filter((m) => m.content !== '' || (views && !!m.view)));
+	/** The newest answer with a view draws by itself; an older one reads when the person asks. */
+	const newest = $derived(views ? visible.findLastIndex((m) => !!m.view) : -1);
+	/** A name of its own for each view's region, in the order of the answers. */
+	const viewNames = $derived.by(() => {
+		let n = 0;
+		return visible.map((m) => (m.view ? (++n === 1 ? AGENT.viewLabel : viewNth(n)) : ''));
+	});
 	$effect(() => {
 		count = visible.length;
 	});
@@ -88,10 +101,10 @@
 		messages = [...messages, { role: 'user', content: t }];
 		text = '';
 		try {
-			const r = await chat(t, conversationId, context);
+			const r = views ? await chat(t, conversationId, context, { views: true }) : await chat(t, conversationId, context);
 			conversationId = r.conversation_id;
 			if (storageKey) sessionStorage.setItem(storageKey, r.conversation_id);
-			messages = [...messages, { role: 'assistant', content: r.reply }];
+			messages = [...messages, { role: 'assistant', content: r.reply, ...(r.view ? { view: r.view } : {}) }];
 			if (r.changeset_id) await onproposal?.(r.changeset_id);
 		} catch (e) {
 			failure = message(e);
@@ -137,9 +150,12 @@
 	{:else}
 		<ol class="messages">
 			{#each visible as m, i (i)}
-				<li class={m.role === 'user' ? 'user' : 'assistant'}>
+				<li class={m.role === 'user' ? 'user' : 'assistant'} class:wide={views && !!m.view}>
 					<span class="who">{m.role === 'user' ? AGENT.you : AGENT.assistant}</span>
-					<div class="bubble" dir="auto">{m.content}</div>
+					{#if m.content !== ''}<div class="bubble" dir="auto">{m.content}</div>{/if}
+					{#if views && m.view}
+						<div class="view"><AnswerView root={m.view} open={i === newest} label={viewNames[i]} /></div>
+					{/if}
 				</li>
 			{/each}
 		</ol>
@@ -213,6 +229,19 @@
 		flex-direction: column;
 		gap: 0.25rem;
 		max-inline-size: min(36rem, 90%);
+	}
+	/* A reply with a view takes the whole width; its text keeps its place and size. */
+	.messages li.wide {
+		align-self: stretch;
+		align-items: flex-end;
+		max-inline-size: 100%;
+	}
+	.wide .bubble {
+		max-inline-size: min(36rem, 90%);
+	}
+	.view {
+		align-self: stretch;
+		min-inline-size: 0;
 	}
 	.user {
 		align-self: flex-start;
