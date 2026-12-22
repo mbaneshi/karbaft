@@ -57,6 +57,8 @@ pub struct Report {
     pub document_versions: u64,
     /// Inbound provider events: bodies emptied and rows deleted (`inbound::sweep`).
     pub inbound: crate::inbound::Swept,
+    /// Opt-in rows a year past the person's last message (`conversation::sweep`).
+    pub conversations: u64,
 }
 
 /// The ids an entity's retention rule selects, oldest first; `?1` is the cutoff.
@@ -154,6 +156,7 @@ pub async fn sweep(
     .rows_affected();
 
     report.inbound = crate::inbound::sweep(pool, now).await?;
+    report.conversations = crate::conversation::sweep(pool, now).await?;
     report.end_users = crate::end_user::sweep(pool, now).await?;
     report.chat_links = crate::bot_link::sweep(pool, now).await?;
     report.user_codes = crate::phone_signin::sweep(pool, now).await?;

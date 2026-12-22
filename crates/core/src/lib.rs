@@ -7,6 +7,7 @@ pub mod changeset;
 pub mod clock;
 pub mod command;
 pub mod config;
+pub mod conversation;
 pub mod ctx;
 pub mod daftar;
 pub mod db;

@@ -25,6 +25,47 @@ pub struct Update {
     pub chat_type: String,
 }
 
+/// A message to a chat. A template or media is for networks that need or allow them; a provider
+/// that cannot send one refuses the whole message and sends nothing.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Message {
+    pub text: String,
+    pub template: Option<Template>,
+    pub media: Option<Media>,
+    /// The provider's id of the message this answers.
+    pub reply_to: Option<String>,
+}
+
+impl Message {
+    pub fn text(text: &str) -> Message {
+        Message {
+            text: text.to_owned(),
+            ..Message::default()
+        }
+    }
+}
+
+/// A message the network approved in advance, with its fill-ins in order.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Template {
+    pub name: String,
+    pub params: Vec<String>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MediaKind {
+    Image,
+    Document,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Media {
+    pub kind: MediaKind,
+    /// An address or the provider's file id.
+    pub reference: String,
+    pub caption: String,
+}
+
 #[async_trait]
 pub trait MessengerProvider: Send + Sync {
     /// "fake", "bale".
@@ -33,6 +74,28 @@ pub trait MessengerProvider: Send + Sync {
     async fn send(&self, chat_id: &str, text: &str) -> Result<String, CapabilityError>;
     /// Updates with `update_id >= offset`, oldest first.
     async fn updates(&self, offset: i64) -> Result<Vec<Update>, CapabilityError>;
+
+    /// Sends `m`. The default sends plain text and refuses a template or media.
+    async fn send_message(&self, to: &str, m: &Message) -> Result<String, CapabilityError> {
+        if m.template.is_some() || m.media.is_some() {
+            return Err(CapabilityError::Other(anyhow::anyhow!(
+                "{}: this messenger sends plain text only",
+                self.id()
+            )));
+        }
+        self.send(to, &m.text).await
+    }
+
+    /// True where a bot may write only to someone who has written to it (or agreed) first.
+    fn requires_opt_in(&self) -> bool {
+        false
+    }
+
+    /// `Some(hours)` where free text is allowed only that long after the person's last message,
+    /// and a template is needed after.
+    fn reply_window_hours(&self) -> Option<u32> {
+        None
+    }
 }
 
 /// Tries providers in order with failover.
@@ -44,6 +107,11 @@ pub struct MessengerSender {
 impl MessengerSender {
     pub fn new(providers: Vec<Arc<dyn MessengerProvider>>) -> MessengerSender {
         MessengerSender { providers }
+    }
+
+    /// The provider with this id, for a send that must go to that one and no other.
+    pub fn provider(&self, id: &str) -> Option<Arc<dyn MessengerProvider>> {
+        self.providers.iter().find(|p| p.id() == id).cloned()
     }
 
     /// Whether any provider is set up.

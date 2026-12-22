@@ -1,0 +1,3 @@
+# Messenger v2, core part F3 (core-change, #803): message types, the opt-in record, the reply window and the send that goes to one named messenger.
+# 39881 lines before, 40126 after (the base branch already holds the F2a claim).
+245

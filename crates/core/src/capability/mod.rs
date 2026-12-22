@@ -21,7 +21,10 @@ pub use gate::{AiCall, AiGate, AiGateError, AiMode, AiSettings};
 pub use inbound::{
     FakeInbound, Headers, Inbound, InboundProvider, Query, Refusal, Reply, SecretSet, SiteLane,
 };
-pub use messenger::{FakeMessenger, MessengerProvider, MessengerSender, Update};
+pub use messenger::{
+    FakeMessenger, Media, MediaKind, Message as MessengerMessage, MessengerProvider,
+    MessengerSender, Template, Update,
+};
 pub use payments::{
     FakePayments, Inquiry, PaymentError, PaymentEvent, PaymentProvider, PaymentStart, Refund,
     Settlement, Verified,
