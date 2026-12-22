@@ -44,7 +44,7 @@ Wave 1 packages do not wait for each other. On one shared computer run at most t
 
 The `ai` session keeps this map current, answers questions between packages, and builds one-tap approval in the inbox and the shared-file clean-up itself.
 
-## Decisions (defaults; the founder approves them once for all packages)
+## Decisions (the founder accepted W1 to W5 on 2026-12-22)
 
 | # | Question | Default |
 |---|---|---|
