@@ -156,6 +156,17 @@ async function setTheme(request: APIRequestContext, value: Record<string, unknow
 	throw new Error('theme version kept changing');
 }
 
+test('on a phone the price and the way to buy are on the first screen of a product', async ({ browser }) => {
+	const context = await browser.newContext({ viewport: { width: 360, height: 780 }, locale: 'fa-IR', timezoneId: 'Asia/Tehran', reducedMotion: 'reduce' });
+	const page = await context.newPage();
+	await open(page, PRODUCT);
+	for (const part of [page.locator('.product-buy .price'), page.locator('.product-buy .shop-state'), page.locator('.product-buy a[href="#request"]')]) {
+		const box = (await part.boundingBox())!;
+		expect(box.y + box.height).toBeLessThanOrEqual(780);
+	}
+	await context.close();
+});
+
 test('the product strip scrolls by keyboard and has a name', async ({ browser }) => {
 	const context = await browser.newContext({ viewport: { width: 360, height: 900 }, locale: 'fa-IR', timezoneId: 'Asia/Tehran', reducedMotion: 'reduce' });
 	const api = context.request;

@@ -18,6 +18,9 @@
 .shop-product-top > * { min-inline-size: 0; }
 .shop-gallery { display: grid; gap: var(--space-gap-inline); }
 .shop-gallery-stage .shop-photo { border-radius: var(--radius-card); }
+/* On a phone the large picture is wider than tall, so the price and the way to buy are on the first screen. */
+.shop-gallery-stage .shop-photo { aspect-ratio: 4 / 3; }
+.shop-gallery-stage .shop-photo img { object-fit: contain; }
 .shop-gallery-photo { display: none; }
 .shop-gallery-photo:first-child, .shop-gallery-photo:target { display: block; }
 .shop-gallery-stage:has(:target) .shop-gallery-photo:not(:target) { display: none; }
@@ -40,5 +43,6 @@
 }
 @media (min-width: {{ theme.screen.desktop }}) {
   .shop-product-top { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--space-gap-section); }
+  .shop-gallery-stage .shop-photo { aspect-ratio: 1 / 1; }
 }
 </style>
