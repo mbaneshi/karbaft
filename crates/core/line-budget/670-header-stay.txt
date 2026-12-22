@@ -1,0 +1,4 @@
+# A header that can stay in view: one switch in the chrome settings, stored only
+# while on, and the header block's prop for it (UI primitives 5-2, core-change, #670).
+# 40,040 lines before, 40,065 after (measured on dev).
+25
