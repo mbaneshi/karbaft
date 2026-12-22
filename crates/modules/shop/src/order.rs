@@ -228,6 +228,21 @@ pub fn is_token(text: &str) -> bool {
     text.len() == TOKEN_BYTES * 2 && text.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
 }
 
+/// Refuses any text over its limit. The schema holds the same limits, but
+/// what a visitor may send is not left to it alone.
+fn within(fields: &[(&str, &str, usize)]) -> anyhow::Result<()> {
+    let over: Vec<(&str, &str)> = fields
+        .iter()
+        .filter(|(_, text, max)| text.chars().count() > *max)
+        .map(|(field, ..)| (*field, "maxLength"))
+        .collect();
+    if over.is_empty() {
+        Ok(())
+    } else {
+        Err(refuse(&over))
+    }
+}
+
 /// Field errors as a hook can return them (the server shows them under
 /// their fields); `fields` are `(field, code)`.
 fn refuse(fields: &[(&str, &str)]) -> anyhow::Error {
@@ -335,6 +350,19 @@ impl Entity for Order {
     ) -> anyhow::Result<()> {
         no_agents(ctx)?;
         let mut order: Order = serde_json::from_value(data.clone())?;
+        within(&[
+            ("name", &order.name, 80),
+            ("mobile", order.mobile.as_deref().unwrap_or(""), 20),
+            ("province", &order.province, 40),
+            ("city", &order.city, 60),
+            ("address", &order.address, 400),
+            ("postal_code", &order.postal_code, 20),
+            ("note", &order.note, 500),
+            ("items", &order.items, 2500),
+            ("delivery", &order.delivery, 64),
+            ("agree", &order.agree, 8),
+            ("token", &order.token, TOKEN_BYTES * 2),
+        ])?;
         // A create brings no number, state or amount of its own.
         if order.number != 0
             || order.state != OrderState::New
@@ -618,6 +646,10 @@ impl Entity for PaymentClaim {
     ) -> anyhow::Result<()> {
         no_agents(ctx)?;
         let mut claim: PaymentClaim = serde_json::from_value(data.clone())?;
+        within(&[
+            ("digits", &claim.digits, 40),
+            ("page", claim.page.as_deref().unwrap_or(""), 200),
+        ])?;
         claim.digits = fold(&claim.digits)
             .chars()
             .filter(|c| !matches!(c, ' ' | '-'))

@@ -640,3 +640,65 @@ async fn the_card_number_is_sixteen_digits_and_there_is_one_settings_row() {
         assert!(st.s.create("shop_settings", data).await.is_err());
     }
 }
+
+/// Every text a visitor sends has a limit that is held, whatever enforces it.
+#[tokio::test]
+async fn an_overlong_value_is_refused_for_every_field_a_visitor_sends() {
+    let st = store().await;
+    let long = |unit: &str, n: usize| unit.repeat(n);
+    let cases = [
+        ("name", long("ا", 81)),
+        ("mobile", long("0", 101)),
+        ("province", long("ا", 41)),
+        ("city", long("ا", 61)),
+        ("address", long("ا", 401)),
+        ("postal_code", format!("71345{}67890", long("-", 30))),
+        ("note", long("ا", 501)),
+        ("items", long("case:1,", 400)),
+        ("delivery", long("a", 65)),
+        ("agree", long("1", 9)),
+        ("token", long("a", 49)),
+    ];
+    let mut accepted = vec![];
+    for (field, value) in cases {
+        let mut form = order(&st, &token());
+        form[field] = json!(value);
+        match intake(&st, form).await {
+            Ok(_) => accepted.push((field.to_owned(), "accepted".to_owned())),
+            Err(e) => {
+                let found = codes(e);
+                println!("{field}: {found:?}");
+                if found
+                    .iter()
+                    .any(|(path, _)| path != &format!("/data/{field}"))
+                {
+                    accepted.push((field.to_owned(), format!("{found:?}")));
+                }
+            }
+        }
+    }
+    let (_, token) = placed(&st).await;
+    let page = format!("orders/{token}");
+    let spaced = format!("12{}34", long(" ", 50));
+    for (field, page, digits) in [
+        ("digits", page.clone(), long("1", 41)),
+        ("digits", page.clone(), spaced),
+        (
+            "page",
+            format!("{}{page}", long("a/", 100)),
+            "1234".to_owned(),
+        ),
+    ] {
+        match claim(&st, &page, &digits).await {
+            Ok(_) => accepted.push((field.to_owned(), "accepted".to_owned())),
+            Err(e) => println!("{field}: {:?}", codes(e)),
+        }
+    }
+    assert!(accepted.is_empty(), "{accepted:?}");
+    // A valid number padded with spaces is normalized before any hook sees
+    // it: only its eleven digits are ever stored.
+    let mut form = order(&st, &self::token());
+    form["mobile"] = json!(format!("0912{}1234567", long(" ", 40)));
+    let id = intake(&st, form).await.unwrap();
+    assert_eq!(data(&st, &id).await["mobile"], "09121234567");
+}
