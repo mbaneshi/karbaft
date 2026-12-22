@@ -219,4 +219,43 @@ test.describe('the connector', () => {
 			await context.close();
 		}
 	});
+
+	/**
+	 * The worst case of "in view": a short container that has only just fully
+	 * entered, at the bottom of the screen, in the middle of a page and as its
+	 * last one.
+	 */
+	test('is whole as soon as a short container is in full view, the last one too', async ({ browser }) => {
+		const short = (id: string) => node(id, 'stack', { connector: 'line', sequence: 'calm' }, [step(id, 1), step(id, 2)]);
+		const filler = (id: string) => node(id, 'box', { height: 'screen' }, [text(`${id}-t`, 'فاصله')]);
+		const request = await (await browser.newContext()).request;
+		const site = origin('karbaft');
+		const login = await request.post(`${site}/v1/auth/login`, { data: { username: 'admin', password: 'e2e-password-123' } });
+		expect(login.status()).toBe(204);
+		if ((await request.get(`${site}/connector-short`)).status() !== 200) {
+			const doc = { sections: [filler('f1'), short('middle'), filler('f2'), short('last')].map((b) => ({ blocks: [b] })) };
+			const res = await request.post(`${site}/v1/entities/page`, {
+				data: { data: { slug: 'connector-short', title: 'کوتاه', published: true, doc } }
+			});
+			expect(res.ok(), await res.text()).toBe(true);
+		}
+		for (const width of [360, 1280]) {
+			const context = await browser.newContext({ viewport: { width, height: 900 }, reducedMotion: 'no-preference' });
+			const page = await context.newPage();
+			await page.goto(`${site}/connector-short`);
+			const scale = (block: string) => page.locator(`#${block}`).evaluate((e) => getComputedStyle(e, '::before').transform);
+			const whole = (transform: string) => transform === 'none' || transform === 'matrix(1, 0, 0, 1, 0, 0)';
+			// Still to be drawn below the screen, so the checks after mean something.
+			expect(whole(await scale('middle'))).toBe(false);
+			for (const block of ['middle', 'last']) {
+				// One pixel past the end: a position may round to a fraction short of full view.
+				await page.locator(`#${block}`).evaluate((e) => {
+					e.scrollIntoView({ block: 'end', behavior: 'instant' });
+					window.scrollBy({ top: 1, behavior: 'instant' });
+				});
+				await expect.poll(async () => whole(await scale(block)), { message: `${block} at ${width}` }).toBe(true);
+			}
+			await context.close();
+		}
+	});
 });
