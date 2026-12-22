@@ -1633,3 +1633,146 @@ async fn the_site_cap_counts_every_kind_and_the_multipart_path() {
     .await;
     assert_eq!(r.status, StatusCode::CREATED, "{}", r.json());
 }
+
+// ---- Published files beyond pictures: the public door ----
+
+async fn publish(app: &Router, cookie: &str, name: &str, ct: &str, body: Vec<u8>) -> Resp {
+    send(
+        app,
+        "POST",
+        &format!("/v1/storage/small?filename={name}&kind=media"),
+        &[("cookie", cookie), ("content-type", ct)],
+        body,
+    )
+    .await
+}
+
+#[tokio::test]
+async fn a_published_document_is_downloaded_through_its_own_door() {
+    let (app, _state, cookie, _dir) = setup().await;
+    let pdf = b"%PDF-1.7\n1 0 obj\n<<>>\nendobj\n".to_vec();
+    let r = publish(&app, &cookie, "list.pdf", "application/pdf", pdf.clone()).await;
+    assert_eq!(r.status, StatusCode::CREATED, "{}", r.json());
+    let id = r.json()["id"].as_str().unwrap().to_owned();
+
+    // No sign-in: the door answers anyone, with a short-lived address.
+    let r = send(&app, "GET", &format!("/media/{id}/file"), &[], vec![]).await;
+    assert_eq!(r.status, StatusCode::FOUND);
+    let v = send(
+        &app,
+        "GET",
+        &local(r.headers["location"].to_str().unwrap()),
+        &[],
+        vec![],
+    )
+    .await;
+    assert_eq!(v.status, StatusCode::OK);
+    assert_eq!(v.body, pdf);
+    assert_eq!(v.headers["content-type"], "application/pdf");
+    assert_eq!(v.headers["x-content-type-options"], "nosniff");
+    assert_eq!(
+        v.headers["content-security-policy"],
+        "default-src 'none'; sandbox"
+    );
+    let shown = v.headers["content-disposition"].to_str().unwrap();
+    assert!(shown.starts_with("attachment;"), "{shown}");
+    // The pictures' door does not serve it.
+    assert_eq!(
+        send(&app, "GET", &format!("/media/{id}"), &[], vec![])
+            .await
+            .status,
+        StatusCode::NOT_FOUND
+    );
+
+    // A private file of the same type has no door, signed in or not.
+    let r = send(
+        &app,
+        "POST",
+        "/v1/storage/small?filename=private.pdf",
+        &[
+            ("cookie", cookie.as_str()),
+            ("content-type", "application/pdf"),
+        ],
+        pdf,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::CREATED);
+    let private = r.json()["id"].as_str().unwrap().to_owned();
+    for auth in [vec![], vec![("cookie", cookie.as_str())]] {
+        let r = send(
+            &app,
+            "GET",
+            &format!("/media/{private}/file"),
+            &auth,
+            vec![],
+        )
+        .await;
+        assert_eq!(r.status, StatusCode::NOT_FOUND);
+    }
+    assert_eq!(
+        send(&app, "GET", "/media/nope/file", &[], vec![])
+            .await
+            .status,
+        StatusCode::NOT_FOUND
+    );
+}
+
+#[tokio::test]
+async fn a_page_or_a_drawing_is_never_published_and_a_sound_plays_in_place() {
+    let (app, _state, cookie, _dir) = setup().await;
+    let page = b"<!doctype html><script>alert(1)</script>".to_vec();
+    let drawing = br#"<svg xmlns="http://www.w3.org/2000/svg" onload="alert(1)"/>"#.to_vec();
+    let located = [
+        &[0, 0, 0, 16][..],
+        b"ftypisom\0\0\0\0",
+        &[0, 0, 0, 28][..],
+        b"moov",
+        &[0, 0, 0, 20][..],
+        b"udta",
+        &[0, 0, 0, 12][..],
+        b"\xA9xyz+35/",
+    ]
+    .concat();
+    let cases: [(&str, &str, &[u8], &str); 7] = [
+        ("x.html", "text/html", &page, "storage.not_public_type"),
+        (
+            "x.svg",
+            "image/svg+xml",
+            &drawing,
+            "storage.not_public_type",
+        ),
+        ("x.pdf", "application/pdf", &page, "storage.type_mismatch"),
+        (
+            "x.pdf",
+            "application/pdf",
+            &drawing,
+            "storage.type_mismatch",
+        ),
+        ("x.mp4", "video/mp4", &page, "storage.type_mismatch"),
+        ("x.mp3", "audio/mpeg", &drawing, "storage.type_mismatch"),
+        ("x.mp4", "video/mp4", &located, "storage.has_location"),
+    ];
+    for (i, (name, ct, body, code)) in cases.into_iter().enumerate() {
+        let r = publish(&app, &cookie, name, ct, body.to_vec()).await;
+        assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY, "case {i}");
+        assert_eq!(r.json()["code"], code, "case {i}");
+    }
+
+    let sound = [&b"ID3\x04\0\0\0\0\0\0"[..], &[0u8; 64]].concat();
+    let r = publish(&app, &cookie, "a.mp3", "audio/mpeg", sound).await;
+    assert_eq!(r.status, StatusCode::CREATED, "{}", r.json());
+    let id = r.json()["id"].as_str().unwrap().to_owned();
+    let r = send(&app, "GET", &format!("/media/{id}/file"), &[], vec![]).await;
+    let v = send(
+        &app,
+        "GET",
+        &local(r.headers["location"].to_str().unwrap()),
+        &[],
+        vec![],
+    )
+    .await;
+    assert_eq!(v.headers["content-type"], "audio/mpeg");
+    assert_eq!(v.headers["x-content-type-options"], "nosniff");
+    let shown = v.headers["content-disposition"].to_str().unwrap();
+    assert!(shown.starts_with("inline;"), "{shown}");
+}

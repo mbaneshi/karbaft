@@ -566,6 +566,49 @@ pub(crate) const SOURCE_READ_LIMIT: std::time::Duration = std::time::Duration::f
 /// block whose module or whose source's module is off, whose binding is
 /// invalid, or whose read fails or is late is left out (and so skipped). A
 /// module block that reads nothing maps to null, as before.
+/// The type and size of the published file a download block names, worded
+/// for the page (`type_label`, `size_label`); `None` when there is no such
+/// file.
+async fn download_facts(
+    state: &AppState,
+    props: &serde_json::Value,
+    lang: Option<karb_core::text::Lang>,
+) -> Option<serde_json::Value> {
+    let id = props
+        .get("src")?
+        .as_str()?
+        .strip_prefix("/media/")?
+        .strip_suffix("/file")?;
+    let (ct, size) = state.files.storage.file_facts(id).await.ok()?;
+    let lang = lang.unwrap_or(karb_core::text::Lang::Fa);
+    let kind = match ct.as_str() {
+        "application/pdf" => "file_pdf",
+        t if t.starts_with("video/") => "file_video",
+        _ => "file_audio",
+    };
+    Some(serde_json::json!({
+        "type_label": crate::wording::t(lang, kind),
+        "size_label": size_label(size, lang),
+    }))
+}
+
+/// A file's size in the page's language: whole kilobytes under one
+/// megabyte, megabytes with one decimal above it.
+fn size_label(bytes: u64, lang: karb_core::text::Lang) -> String {
+    const MB: u64 = 1024 * 1024;
+    let (number, unit) = if bytes < MB {
+        (bytes.div_ceil(1024).max(1).to_string(), "unit_kb")
+    } else {
+        let tenths = (bytes * 10 + MB / 2) / MB;
+        (format!("{}.{}", tenths / 10, tenths % 10), "unit_mb")
+    };
+    let number = match lang {
+        karb_core::text::Lang::En => number,
+        _ => karb_core::jalali::persian_digits(&number).replace('.', "٫"),
+    };
+    format!("{number} {}", crate::wording::t(lang, unit))
+}
+
 async fn bound_data(
     state: &AppState,
     page: &Page,
@@ -581,6 +624,14 @@ async fn bound_data(
             .as_ref()
             .is_some_and(|m| !state.modules.is_enabled(m))
         {
+            continue;
+        }
+        // A download shows the type and size of its stored file; a file that
+        // is gone leaves no data, and the block then draws nothing.
+        if n.type_ == "download" {
+            if let Some(facts) = download_facts(state, &n.props, lang).await {
+                out.insert(n.id.clone(), facts);
+            }
             continue;
         }
         let reads = karb_core::site::reads_of(&n.type_);
@@ -770,7 +821,7 @@ fn render_block(
     // (see `bound_data`).
     let reads = def.data.reads.is_some();
     let data = bound.get(&block.id);
-    if (reads || module.is_some()) && data.is_none() {
+    if (reads || module.is_some() || block.type_ == "download") && data.is_none() {
         return None;
     }
     if props_valid(&block.type_, &block.props) != Some(true) {

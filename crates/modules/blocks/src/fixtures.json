@@ -112,6 +112,7 @@
   "grid": {},
   "box": {},
   "heading": { "text": "چرا ما را انتخاب کنید", "level": 2 },
+  "download": { "src": "/media/sample-price-list/file", "label": "دریافت فهرست قیمت" },
   "frame": { "label": "نمونهٔ سایت یک مطب دندان‌پزشکی", "address": "shoma.karbaft.ir" },
   "icon": { "name": "check", "label": "انجام شد" },
   "button": { "label": "دیدن نمونه‌کارها", "href": "/work" },

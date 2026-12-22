@@ -206,7 +206,7 @@ fn every_catalogue_template_is_in_the_default_theme() {
             n += 1;
         }
     }
-    assert_eq!(n, 56, "every variant of the 28 built-in types");
+    assert_eq!(n, 58, "every variant of the 29 built-in types");
 }
 
 /// The six layout primitives (UI primitives stage 5b, decision B11): each

@@ -302,6 +302,28 @@ pub struct Storage {
     prices: Option<PriceList>,
 }
 
+/// The three reasons a file is refused as public media, as
+/// [`StorageError::Invalid`] carries them: a type that is never published,
+/// bytes that are not the type they claim, a video that says where it was
+/// recorded. Problem codes `storage.not_public_type`,
+/// `storage.type_mismatch`, `storage.has_location`.
+pub const NOT_PUBLIC: &str = "a published file must be a JPEG, PNG, WebP or GIF picture, a PDF, an MP4 or WebM video, or an MP3, M4A or OGG sound";
+pub const TYPE_MISMATCH: &str = "the file is not the type it says it is";
+pub const HAS_LOCATION: &str =
+    "this video carries the place it was recorded; export it without location and upload again";
+
+/// `Ok` when `bytes` are a file of `ct` (one of [`content::FILE_TYPES`])
+/// that may be published.
+fn public_file(bytes: &[u8], ct: &str) -> Result<(), StorageError> {
+    if !content::is_type(bytes, ct) {
+        return Err(StorageError::Invalid(TYPE_MISMATCH.into()));
+    }
+    if matches!(ct, "video/mp4" | "audio/mp4") && content::mp4_has_location(bytes) {
+        return Err(StorageError::Invalid(HAS_LOCATION.into()));
+    }
+    Ok(())
+}
+
 impl Storage {
     pub fn new(
         pool: SqlitePool,
@@ -435,10 +457,8 @@ impl Storage {
             });
         }
         let content_type = content::normalize_type(&req.content_type);
-        if req.kind == Kind::Media && !content::IMAGE_TYPES.contains(&content_type.as_str()) {
-            return Err(StorageError::Invalid(
-                "media must be a JPEG, PNG, WebP or GIF image".into(),
-            ));
+        if req.kind == Kind::Media && !content::public_type(&content_type) {
+            return Err(StorageError::Invalid(NOT_PUBLIC.into()));
         }
         let filename = content::safe_filename(&req.filename);
         let now = ctx.clock.now();
@@ -592,9 +612,12 @@ impl Storage {
                 "the uploaded file is larger than declared".into(),
             ));
         }
-        if r.2 == "media"
-            && let Err(e) = self.make_variants(id, &key, &r.5).await
-        {
+        let checked = match (r.2.as_str(), content::FILE_TYPES.contains(&r.5.as_str())) {
+            ("media", true) => self.check_public_file(&key, &r.5).await,
+            ("media", false) => self.make_variants(id, &key, &r.5).await,
+            _ => Ok(()),
+        };
+        if let Err(e) = checked {
             self.blob.delete(&key).await?;
             self.mark_deleted(ctx, id, "storage.rejected").await?;
             self.release_hold(ctx, hold_id).await;
@@ -764,10 +787,11 @@ impl Storage {
         }
         let ct = content::normalize_type(content_type);
         let is_image = content::IMAGE_TYPES.contains(&ct.as_str());
+        if kind == Kind::Media && !content::public_type(&ct) {
+            return Err(StorageError::Invalid(NOT_PUBLIC.into()));
+        }
         if kind == Kind::Media && !is_image {
-            return Err(StorageError::Invalid(
-                "media must be a JPEG, PNG, WebP or GIF image".into(),
-            ));
+            public_file(&bytes, &ct)?;
         }
         let bytes = if is_image {
             let ct2 = ct.clone();
@@ -827,7 +851,7 @@ impl Storage {
         };
         let stored = async {
             self.blob.put(&key, bytes, &ct).await?;
-            if kind == Kind::Media {
+            if kind == Kind::Media && is_image {
                 self.make_variants(&id, &key, &ct).await?;
             }
             Ok::<(), StorageError>(())
@@ -1154,6 +1178,77 @@ impl Storage {
     }
 
     // ---- media ------------------------------------------------------------
+
+    /// A published file that is not a picture is what it says it is, and a
+    /// video says nothing of where it was recorded.
+    async fn check_public_file(&self, key: &BlobKey, ct: &str) -> Result<(), StorageError> {
+        let bytes = self
+            .blob
+            .get(key, media::MAX_SOURCE_BYTES)
+            .await
+            .map_err(|e| match e {
+                BlobError::Invalid(_) => StorageError::TooLarge {
+                    max: media::MAX_SOURCE_BYTES,
+                },
+                e => e.into(),
+            })?;
+        public_file(&bytes, ct)
+    }
+
+    /// The public door for a published file that is not a picture: a
+    /// short-lived URL for the file itself, a document as a download, a
+    /// video or a sound to play in place. Only ready `media` objects of
+    /// [`content::FILE_TYPES`]: a private file can never be reached here,
+    /// and a picture keeps its own door ([`Self::media_url`]).
+    pub async fn file_url(
+        &self,
+        id: &str,
+        now: DateTime<Utc>,
+    ) -> Result<PresignedRequest, StorageError> {
+        let (key, name, ct) = self.public_file_row(id).await?;
+        let disposition = if content::playable(&ct) {
+            Disposition::Inline
+        } else {
+            Disposition::Attachment
+        };
+        Ok(self.blob.presign_get(
+            &BlobKey::parse(&key)?,
+            &name,
+            &ct,
+            disposition,
+            now,
+            Duration::minutes(GET_URL_MINUTES),
+        )?)
+    }
+
+    /// `(content type, size)` of a published file, for the page that offers it.
+    pub async fn file_facts(&self, id: &str) -> Result<(String, u64), StorageError> {
+        let row: Option<(String, Option<i64>)> = sqlx::query_as(
+            "SELECT content_type, size_bytes FROM storage_object
+             WHERE id = ? AND kind = 'media' AND state = 'ready'",
+        )
+        .bind(id)
+        .fetch_optional(&self.pool)
+        .await?;
+        match row {
+            Some((ct, size)) if content::FILE_TYPES.contains(&ct.as_str()) => {
+                Ok((ct, size.unwrap_or(0) as u64))
+            }
+            _ => Err(StorageError::NotFound),
+        }
+    }
+
+    async fn public_file_row(&self, id: &str) -> Result<(String, String, String), StorageError> {
+        let row: Option<(String, String, String)> = sqlx::query_as(
+            "SELECT blob_key, filename, content_type FROM storage_object
+             WHERE id = ? AND kind = 'media' AND state = 'ready'",
+        )
+        .bind(id)
+        .fetch_optional(&self.pool)
+        .await?;
+        row.filter(|r| content::FILE_TYPES.contains(&r.2.as_str()))
+            .ok_or(StorageError::NotFound)
+    }
 
     async fn make_variants(&self, id: &str, key: &BlobKey, ct: &str) -> Result<(), StorageError> {
         let bytes = self

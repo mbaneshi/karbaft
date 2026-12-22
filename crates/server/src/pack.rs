@@ -593,6 +593,12 @@ fn content_type(name: &str) -> &'static str {
         Some("gif") => "image/gif",
         Some("avif") => "image/avif",
         Some("svg") => "image/svg+xml",
+        Some("pdf") => "application/pdf",
+        Some("mp4") => "video/mp4",
+        Some("webm") => "video/webm",
+        Some("mp3") => "audio/mpeg",
+        Some("m4a") => "audio/mp4",
+        Some("ogg") => "audio/ogg",
         _ => "application/octet-stream",
     }
 }
@@ -669,7 +675,12 @@ impl Media<'_> {
                     )
                     .await
                     .map_err(|e| anyhow!("uploading media/{name}: {e}"))?;
-                format!("/media/{}", f.id)
+                // A picture is served in sizes; any other published file as itself.
+                if karb_core::storage::content::FILE_TYPES.contains(&content_type(&name)) {
+                    format!("/media/{}/file", f.id)
+                } else {
+                    format!("/media/{}", f.id)
+                }
             };
             out.push(PackChange::Added {
                 kind: "media".into(),

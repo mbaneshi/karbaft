@@ -695,6 +695,33 @@
     },
     {
       "fixture": {
+        "label": "دریافت فهرست قیمت",
+        "src": "/media/sample-price-list/file"
+      },
+      "slot": "page",
+      "translatable": {
+        "lists": [],
+        "props": [
+          "label"
+        ]
+      },
+      "type": "download",
+      "variants": [
+        {
+          "deprecated": false,
+          "id": "button",
+          "template": "blocks/download.html"
+        },
+        {
+          "deprecated": false,
+          "id": "card",
+          "template": "blocks/download.html"
+        }
+      ],
+      "version": 1
+    },
+    {
+      "fixture": {
         "cta_href": "tel:02100000000",
         "cta_label": "تماس"
       },
@@ -2618,6 +2645,68 @@
             "hint": "گام‌ها زیر هم، روی کادر.",
             "id": "default",
             "label": "معمولی"
+          }
+        ],
+        "version": 1
+      },
+      {
+        "description": "A file the visitor downloads (a PDF such as a price list or a form), named by `src`, the address of a file already published on this site (`/media/<id>/file`). `label` is the button's text; the file's type and size are shown beside it by the site. The block draws nothing when the file is gone.",
+        "fixtures": [
+          {
+            "label": "دریافت فهرست قیمت",
+            "src": "/media/sample-price-list/file"
+          }
+        ],
+        "group": "media",
+        "hint": "دکمه‌ای برای دریافت یک فایل، مثل فهرست قیمت.",
+        "icon": "file",
+        "kind": "block",
+        "label": "دانلود فایل",
+        "region": "page",
+        "schema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "additionalProperties": false,
+          "description": "A file to download. Its type and size are read from the stored file\nwhen the page is drawn, so they are never stale.",
+          "properties": {
+            "label": {
+              "maxLength": 120,
+              "minLength": 1,
+              "type": "string",
+              "x-label": "نوشتهٔ دکمه",
+              "x-translatable": true
+            },
+            "src": {
+              "pattern": "^/media/[A-Za-z0-9_-]{1,64}/file$",
+              "type": "string",
+              "x-label": "فایل",
+              "x-widget": "file"
+            }
+          },
+          "required": [
+            "src",
+            "label"
+          ],
+          "title": "DownloadProps",
+          "type": "object",
+          "x-order": [
+            "src",
+            "label"
+          ]
+        },
+        "slots": [],
+        "type": "download",
+        "variants": [
+          {
+            "description": "One button, with the file's type and size.",
+            "hint": "یک دکمه با نوع و حجم فایل.",
+            "id": "button",
+            "label": "دکمه"
+          },
+          {
+            "description": "A card with the label, the file's type and size, and the button.",
+            "hint": "یک کارت با نام، نوع و حجم فایل.",
+            "id": "card",
+            "label": "کارت"
           }
         ],
         "version": 1
@@ -4589,6 +4678,68 @@
             "hint": "گام‌ها زیر هم، روی کادر.",
             "id": "default",
             "label": "معمولی"
+          }
+        ],
+        "version": 1
+      },
+      {
+        "description": "A file the visitor downloads (a PDF such as a price list or a form), named by `src`, the address of a file already published on this site (`/media/<id>/file`). `label` is the button's text; the file's type and size are shown beside it by the site. The block draws nothing when the file is gone.",
+        "fixtures": [
+          {
+            "label": "دریافت فهرست قیمت",
+            "src": "/media/sample-price-list/file"
+          }
+        ],
+        "group": "media",
+        "hint": "دکمه‌ای برای دریافت یک فایل، مثل فهرست قیمت.",
+        "icon": "file",
+        "kind": "block",
+        "label": "دانلود فایل",
+        "region": "page",
+        "schema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "additionalProperties": false,
+          "description": "A file to download. Its type and size are read from the stored file\nwhen the page is drawn, so they are never stale.",
+          "properties": {
+            "label": {
+              "maxLength": 120,
+              "minLength": 1,
+              "type": "string",
+              "x-label": "نوشتهٔ دکمه",
+              "x-translatable": true
+            },
+            "src": {
+              "pattern": "^/media/[A-Za-z0-9_-]{1,64}/file$",
+              "type": "string",
+              "x-label": "فایل",
+              "x-widget": "file"
+            }
+          },
+          "required": [
+            "src",
+            "label"
+          ],
+          "title": "DownloadProps",
+          "type": "object",
+          "x-order": [
+            "src",
+            "label"
+          ]
+        },
+        "slots": [],
+        "type": "download",
+        "variants": [
+          {
+            "description": "One button, with the file's type and size.",
+            "hint": "یک دکمه با نوع و حجم فایل.",
+            "id": "button",
+            "label": "دکمه"
+          },
+          {
+            "description": "A card with the label, the file's type and size, and the button.",
+            "hint": "یک کارت با نام، نوع و حجم فایل.",
+            "id": "card",
+            "label": "کارت"
           }
         ],
         "version": 1

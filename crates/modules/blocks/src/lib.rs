@@ -364,6 +364,23 @@ pub fn catalogue() -> Catalogue {
             layout: Layout::LEAF,
             data: BlockData::NONE,
         },
+        BlockDef {
+            type_: "download",
+            label: "دانلود فایل",
+            hint: "دکمه‌ای برای دریافت یک فایل، مثل فهرست قیمت.",
+            icon: "file",
+            group: "media",
+            description: "A file the visitor downloads (a PDF such as a price list or a form), named by `src`, the address of a file already published on this site (`/media/<id>/file`). `label` is the button's text; the file's type and size are shown beside it by the site. The block draws nothing when the file is gone.",
+            schema: schema_of::<DownloadProps>(),
+            variants: variants![
+                "button", "دکمه", "blocks/download.html", "یک دکمه با نوع و حجم فایل.", "One button, with the file's type and size.";
+                "card", "کارت", "blocks/download.html", "یک کارت با نام، نوع و حجم فایل.", "A card with the label, the file's type and size, and the button.";
+            ],
+            slot: Slot::Page,
+            version: 1,
+            layout: Layout::LEAF,
+            data: BlockData::NONE,
+        },
     ];
     let defs = defs.into_iter().chain(layout::defs());
     Catalogue {

@@ -14,6 +14,12 @@ pub fn t(lang: Lang, key: &str) -> &'static str {
         "privacy" => ("حریم خصوصی", "الخصوصية", "Privacy"),
         "admin_login" => ("ورود مدیر", "دخول المدير", "Admin sign-in"),
         "dark_mode" => ("حالت تیره", "الوضع الداكن", "Dark mode"),
+        "download" => ("دریافت", "تنزيل", "Download"),
+        "file_pdf" => ("فایل PDF", "ملف PDF", "PDF file"),
+        "file_video" => ("ویدیو", "فيديو", "Video"),
+        "file_audio" => ("فایل صوتی", "ملف صوتي", "Sound file"),
+        "unit_kb" => ("کیلوبایت", "كيلوبايت", "KB"),
+        "unit_mb" => ("مگابایت", "ميغابايت", "MB"),
         "credit" => (
             "طراحی و توسعه:",
             "التصميم والتطوير:",

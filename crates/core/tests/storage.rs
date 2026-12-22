@@ -631,3 +631,255 @@ async fn aborting_an_interrupted_small_upload_removes_its_bytes() {
     t.s.delete(&ctx, &id, Scope::All).await.unwrap();
     assert!(!path.exists());
 }
+
+// ---- Published files beyond pictures ----
+
+fn mp4_box(kind: &[u8; 4], body: &[u8]) -> Vec<u8> {
+    let mut b = ((body.len() + 8) as u32).to_be_bytes().to_vec();
+    b.extend_from_slice(kind);
+    b.extend_from_slice(body);
+    b
+}
+
+fn media_start(name: &str, content_type: &str, size: usize) -> StartUpload {
+    StartUpload {
+        subject_id: storage::SITE_SUBJECT.into(),
+        kind: Kind::Media,
+        filename: name.into(),
+        content_type: content_type.into(),
+        size_bytes: size as u64,
+        expires_in_hours: None,
+    }
+}
+
+#[tokio::test]
+async fn a_published_file_has_its_own_door_and_a_private_one_never_does() {
+    let t = setup().await;
+    let ctx = human();
+    let pdf = b"%PDF-1.7\n1 0 obj\n<<>>\nendobj\n".to_vec();
+    let clip = [
+        mp4_box(b"ftyp", b"isom\0\0\0\0"),
+        mp4_box(b"moov", &mp4_box(b"mvhd", &[0; 20])),
+        mp4_box(b"mdat", &[7; 64]),
+    ]
+    .concat();
+
+    // A document, in one call: served as a download, as itself.
+    let doc =
+        t.s.put_small(
+            &ctx,
+            storage::SITE_SUBJECT,
+            Kind::Media,
+            "فهرست.pdf",
+            "application/pdf",
+            pdf.clone(),
+        )
+        .await
+        .unwrap();
+    let u = t.s.file_url(&doc.id, Utc::now()).await.unwrap();
+    let g = t.disk.verify_get(&query(&u.url), Utc::now()).unwrap();
+    assert_eq!(g.key.as_str(), format!("o/{}", doc.id));
+    assert_eq!(g.content_type, "application/pdf");
+    assert_eq!(g.disposition, storage::Disposition::Attachment);
+    assert_eq!(
+        t.s.file_facts(&doc.id).await.unwrap(),
+        ("application/pdf".to_owned(), pdf.len() as u64)
+    );
+    // It has no picture sizes, so the pictures' door does not know it.
+    assert!(t.s.variants(&doc.id).await.unwrap().is_empty());
+    assert!(matches!(
+        t.s.media_url(&doc.id, 400, Utc::now()).await,
+        Err(StorageError::NotFound)
+    ));
+
+    // A video, through the browser's upload: played in place.
+    let film = upload(
+        &t,
+        &ctx,
+        media_start("a.mp4", "video/mp4", clip.len()),
+        &clip,
+    )
+    .await;
+    let u = t.s.file_url(&film.id, Utc::now()).await.unwrap();
+    let g = t.disk.verify_get(&query(&u.url), Utc::now()).unwrap();
+    assert_eq!(g.content_type, "video/mp4");
+    assert_eq!(g.disposition, storage::Disposition::Inline);
+
+    // A private file of the same type is not found at the door, whoever asks.
+    let mut req = start("s", pdf.len() as u64);
+    req.content_type = "application/pdf".into();
+    let private = upload(&t, &ctx, req, &pdf).await;
+    assert!(matches!(
+        t.s.file_url(&private.id, Utc::now()).await,
+        Err(StorageError::NotFound)
+    ));
+    assert!(matches!(
+        t.s.file_facts(&private.id).await,
+        Err(StorageError::NotFound)
+    ));
+    // A picture keeps its own door; a deleted or unknown file has none.
+    let img = image::RgbImage::from_pixel(8, 8, image::Rgb([1, 2, 3]));
+    let mut png = Vec::new();
+    image::DynamicImage::ImageRgb8(img)
+        .write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png)
+        .unwrap();
+    let pic =
+        t.s.put_small(
+            &ctx,
+            storage::SITE_SUBJECT,
+            Kind::Media,
+            "p.png",
+            "image/png",
+            png,
+        )
+        .await
+        .unwrap();
+    for id in [pic.id.as_str(), "no-such-file"] {
+        assert!(matches!(
+            t.s.file_url(id, Utc::now()).await,
+            Err(StorageError::NotFound)
+        ));
+    }
+    t.s.delete(&ctx, &doc.id, Scope::All).await.unwrap();
+    assert!(matches!(
+        t.s.file_url(&doc.id, Utc::now()).await,
+        Err(StorageError::NotFound)
+    ));
+}
+
+#[tokio::test]
+async fn a_file_that_is_not_what_it_says_is_never_published() {
+    let t = setup().await;
+    let ctx = human();
+    let page = b"<!doctype html><script>alert(1)</script>".to_vec();
+    let drawing = br#"<svg xmlns="http://www.w3.org/2000/svg"><script>1</script></svg>"#.to_vec();
+
+    // Types that are never public are refused before a byte is sent.
+    for ct in [
+        "text/html",
+        "image/svg+xml",
+        "application/zip",
+        "video/quicktime",
+    ] {
+        assert!(
+            t.s.start_upload(&ctx, media_start("x", ct, 10))
+                .await
+                .is_err(),
+            "{ct} at start"
+        );
+        let small =
+            t.s.put_small(
+                &ctx,
+                storage::SITE_SUBJECT,
+                Kind::Media,
+                "x",
+                ct,
+                page.clone(),
+            )
+            .await;
+        assert!(matches!(small, Err(StorageError::Invalid(_))), "{ct}");
+    }
+
+    // A page or a drawing sent under a public type is refused by its bytes,
+    // in one call and at the end of a browser upload, and nothing is kept.
+    for ct in storage::content::FILE_TYPES {
+        for (i, bytes) in [&page, &drawing].into_iter().enumerate() {
+            let small =
+                t.s.put_small(
+                    &ctx,
+                    storage::SITE_SUBJECT,
+                    Kind::Media,
+                    "x",
+                    ct,
+                    bytes.clone(),
+                )
+                .await;
+            assert!(matches!(small, Err(StorageError::Invalid(_))), "{ct} {i}");
+
+            let plan =
+                t.s.start_upload(&ctx, media_start("x", ct, bytes.len()))
+                    .await
+                    .unwrap();
+            let (k, u, n) = t
+                .disk
+                .verify_part(&query(&plan.parts[0].url), Utc::now())
+                .unwrap();
+            let etag = t.disk.write_part(&k, &u, n, bytes).await.unwrap();
+            let done =
+                t.s.complete_upload(
+                    &ctx,
+                    &plan.file.id,
+                    Scope::All,
+                    &[CompletedPart {
+                        part_number: n,
+                        etag,
+                    }],
+                )
+                .await;
+            assert!(matches!(done, Err(StorageError::Invalid(_))), "{ct} {i}");
+            assert!(matches!(
+                t.s.file_url(&plan.file.id, Utc::now()).await,
+                Err(StorageError::NotFound)
+            ));
+            let key = BlobKey::object(&plan.file.id).unwrap();
+            assert!(t.disk.head(&key).await.unwrap().is_none(), "{ct} {i}");
+        }
+    }
+
+    // A video that says where it was recorded is refused with a plain line.
+    let place = mp4_box(
+        b"moov",
+        &mp4_box(
+            b"udta",
+            &mp4_box(b"\xA9xyz", b"\0\x12\x15\xC7+35.6892+051.3890/"),
+        ),
+    );
+    let clip = [mp4_box(b"ftyp", b"isom\0\0\0\0"), place].concat();
+    let refused =
+        t.s.put_small(
+            &ctx,
+            storage::SITE_SUBJECT,
+            Kind::Media,
+            "a.mp4",
+            "video/mp4",
+            clip,
+        )
+        .await;
+    match refused {
+        Err(StorageError::Invalid(why)) => assert!(why.contains("place it was recorded"), "{why}"),
+        other => panic!("a located video was accepted: {:?}", other.map(|f| f.id)),
+    }
+}
+
+#[tokio::test]
+async fn a_published_file_counts_against_the_quota_like_a_picture() {
+    let limits = Limits {
+        default_quota_bytes: 100,
+        ..Limits::default()
+    };
+    let t = setup_with(limits, None).await;
+    let ctx = human();
+    let mut pdf = b"%PDF-1.7\n".to_vec();
+    pdf.resize(80, b' ');
+    t.s.put_small(
+        &ctx,
+        storage::SITE_SUBJECT,
+        Kind::Media,
+        "a.pdf",
+        "application/pdf",
+        pdf.clone(),
+    )
+    .await
+    .unwrap();
+    let second =
+        t.s.put_small(
+            &ctx,
+            storage::SITE_SUBJECT,
+            Kind::Media,
+            "b.pdf",
+            "application/pdf",
+            pdf,
+        )
+        .await;
+    assert!(matches!(second, Err(StorageError::QuotaExceeded { .. })));
+}

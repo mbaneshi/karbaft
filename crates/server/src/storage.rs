@@ -398,7 +398,16 @@ pub fn problem(e: StorageError) -> Problem {
             "storage.too_large",
             format!("the file is larger than {max} bytes"),
         ),
-        E::Invalid(m) => Problem::new(StatusCode::UNPROCESSABLE_ENTITY, "storage.invalid", m),
+        E::Invalid(m) => {
+            // A file refused as public media says which of the three reasons.
+            let code = match m.as_str() {
+                karb_core::storage::NOT_PUBLIC => "storage.not_public_type",
+                karb_core::storage::TYPE_MISMATCH => "storage.type_mismatch",
+                karb_core::storage::HAS_LOCATION => "storage.has_location",
+                _ => "storage.invalid",
+            };
+            Problem::new(StatusCode::UNPROCESSABLE_ENTITY, code, m)
+        }
         E::Blob(BlobError::Invalid(m)) => {
             Problem::new(StatusCode::UNPROCESSABLE_ENTITY, "storage.invalid", m)
         }
@@ -433,6 +442,7 @@ pub fn public_routes() -> Router<AppState> {
         .route("/blob/get", get(local_get))
         .route("/s/{token}", get(share))
         .route("/media/{id}", get(media))
+        .route("/media/{id}/file", get(media_file))
 }
 
 fn local(state: &AppState) -> Result<&Arc<LocalDisk>, Problem> {
@@ -531,8 +541,10 @@ async fn local_get(
         }
     });
     let mut r = Body::from_stream(stream).into_response();
+    // Shown in place only when storage asked for it, and only a picture, a
+    // video or a sound: never a document, never a page.
     let inline = g.disposition == karb_core::storage::Disposition::Inline
-        && content::inline_safe(&g.content_type);
+        && (content::inline_safe(&g.content_type) || content::playable(&g.content_type));
     safe_headers(
         r.headers_mut(),
         &g.content_type,
@@ -587,6 +599,21 @@ async fn media(
         .files
         .storage
         .media_url(&id, q.w.unwrap_or(1280).min(4096), state.clock.now())
+        .await
+        .map_err(problem)?;
+    redirect(&url.url, "public, max-age=300")
+}
+
+/// A published file that is not a picture (a document, a video, a sound):
+/// the file itself. Only site media is found here; a private file never is.
+async fn media_file(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+) -> Result<Response, Problem> {
+    let url = state
+        .files
+        .storage
+        .file_url(&id, state.clock.now())
         .await
         .map_err(problem)?;
     redirect(&url.url, "public, max-age=300")

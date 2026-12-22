@@ -107,6 +107,9 @@ export const PROBLEMS: Record<string, string> = bilingual({
 	'storage.quota_exceeded': 'فضای ذخیره‌سازی پر است.',
 	'storage.too_large': 'فایل بزرگ‌تر از حد مجاز است.',
 	'storage.invalid': 'این فایل پذیرفته نشد.',
+	'storage.not_public_type': 'این نوع فایل را نمی‌توان منتشر کرد. تصویر، PDF، ویدیوی MP4 یا WebM و صدای MP3، M4A یا OGG پذیرفته می‌شود.',
+	'storage.type_mismatch': 'محتوای این فایل با نوعش نمی‌خواند. فایل را از برنامهٔ اصلی دوباره خروجی بگیرید.',
+	'storage.has_location': 'این ویدیو مکان ضبط را در خود دارد و نمی‌توانیم آن را برداریم. ویدیو را بدون مکان خروجی بگیرید و دوباره بارگذاری کنید.',
 	'storage.not_found': 'فایل پیدا نشد.',
 	'storage.link_gone': 'پیوند منقضی شده یا سقف دانلودش پر شده است.',
 	'storage.unavailable': 'فضای ذخیره‌سازی در دسترس نیست؛ کمی بعد دوباره امتحان کنید.'

@@ -987,3 +987,106 @@ async fn a_frame_takes_only_its_two_props_and_align() {
     tablet["variant"] = json!("tablet");
     assert!(!check(tablet).is_empty(), "an unknown device was accepted");
 }
+
+// ---- The download block: a published file, with its type and size ----
+
+#[tokio::test]
+async fn a_download_shows_its_files_type_and_size_and_nothing_when_it_is_gone() {
+    // The page is saved first, then the file is published under the id the
+    // page names: the type and size are read when the page is drawn.
+    let dl = |id: &str, variant: &str, file: &str| {
+        let mut n = leaf(
+            id,
+            "download",
+            json!({"src": format!("/media/{file}/file"), "label": "فهرست <قیمت>"}),
+        );
+        n["variant"] = json!(variant);
+        n
+    };
+    let t = setup(section(vec![leaf(
+        "h",
+        "heading",
+        json!({"text": "الف", "level": 2}),
+    )]))
+    .await;
+    let ctx = Ctx::system(karb_core::auth::Actor {
+        sub: "u".into(),
+        username: "owner".into(),
+        perms: vec!["*:*".into()],
+        kind: karb_core::auth::ActorKind::Human,
+    });
+    let mut pdf = b"%PDF-1.7\n".to_vec();
+    pdf.resize(3 * 1024 * 1024 / 2, b' ');
+    let big = t
+        .state
+        .files
+        .storage
+        .put_small(
+            &ctx,
+            karb_core::storage::SITE_SUBJECT,
+            karb_core::storage::Kind::Media,
+            "list.pdf",
+            "application/pdf",
+            pdf,
+        )
+        .await
+        .unwrap();
+    let small = t
+        .state
+        .files
+        .storage
+        .put_small(
+            &ctx,
+            karb_core::storage::SITE_SUBJECT,
+            karb_core::storage::Kind::Media,
+            "form.pdf",
+            "application/pdf",
+            b"%PDF-1.7\n".to_vec(),
+        )
+        .await
+        .unwrap();
+    let page = json!({
+        "slug": "files", "title": "فایل‌ها", "published": true,
+        "doc": {"sections": [{"blocks": [
+            dl("d1", "button", &big.id),
+            dl("d2", "card", &small.id),
+            dl("d3", "button", "no-such-file"),
+        ]}]}
+    });
+    let out = t.run("page.create", json!({"data": page})).await;
+    assert!(out["id"].is_string() || out["data"].is_object(), "{out}");
+    let body = t.html("/files").await;
+    let main = main_of(&body);
+    for want in [
+        format!(r#"<p id="d1" class="block download"><a class="btn" href="/media/{}/file" download>"#, big.id),
+        "فهرست &lt;قیمت&gt;</a> <span class=\"muted download-facts\">فایل PDF، ۱٫۵ مگابایت</span></p>".to_owned(),
+        r#"<div id="d2" class="block card download"><p class="download-name"><strong>فهرست &lt;قیمت&gt;</strong></p>"#.to_owned(),
+        "<span class=\"muted download-facts\">فایل PDF، ۱ کیلوبایت</span>".to_owned(),
+        "aria-label=\"دریافت: فهرست &lt;قیمت&gt;\"".to_owned(),
+    ] {
+        assert!(main.contains(&want), "{want} in {main}");
+    }
+    // The file that does not exist draws nothing.
+    assert!(!main.contains(r#"id="d3""#), "{main}");
+    assert!(!main.contains("<script"), "{main}");
+
+    // Only the door's own address is a file: no other host, path or scheme.
+    let bad = [
+        "https://example.com/a.pdf",
+        "/media/abc",
+        "/v1/storage/abc/download",
+        "/media/../x/file",
+        "javascript:alert(1)",
+        "media/list.pdf",
+    ];
+    for (i, src) in bad.into_iter().enumerate() {
+        let page = json!({
+            "slug": "b", "title": "ب", "published": true,
+            "doc": {"sections": [{"blocks": [
+                leaf("x", "download", json!({"src": src, "label": "x"}))
+            ]}]}
+        });
+        let errors = <karb_core::site::Page as karb_core::entity::Entity>::check(&page);
+        assert!(!errors.is_empty(), "address case {i} was accepted");
+    }
+}

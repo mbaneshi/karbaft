@@ -14,6 +14,7 @@ import Color from './Color.svelte';
 import DateTime from './DateTime.svelte';
 import Image from './Image.svelte';
 import ImageFile from './ImageFile.svelte';
+import FileField from './FileField.svelte';
 import JalaliDate from './JalaliDate.svelte';
 import Link from './Link.svelte';
 import Markdown from './Markdown.svelte';
@@ -47,6 +48,7 @@ const BUILT_IN: Record<string, WidgetComponent> = {
 	markdown: Markdown,
 	ref: Ref,
 	image_file: ImageFile,
+	file: FileField,
 	color: Color,
 	number: Number,
 	select: Select

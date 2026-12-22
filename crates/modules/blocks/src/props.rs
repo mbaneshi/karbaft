@@ -10,6 +10,10 @@ const HREF: &str = "^(#|/|https?://|mailto:|tel:|sms:)";
 /// Images: from this site (`/…`) or an HTTPS address (the media library
 /// serves uploads from this site).
 const IMG: &str = "^(/|https://)";
+/// A published file of this site: only the address of the public door
+/// (`/media/<id>/file`), so a page can never name a private file or
+/// another host.
+const FILE: &str = "^/media/[A-Za-z0-9_-]{1,64}/file$";
 
 // --- props ---------------------------------------------------------------
 // Flat fields only (no nested objects): the generic editor shows one widget
@@ -134,6 +138,18 @@ pub(crate) struct ImageProps {
     image_alt: String,
     #[schemars(length(max = 200), extend("x-translatable" = true, "x-label" = "زیرنویس"))]
     caption: Option<String>,
+}
+
+/// A file to download. Its type and size are read from the stored file
+/// when the page is drawn, so they are never stale.
+#[derive(Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+#[schemars(extend("x-order" = ["src", "label"]))]
+pub(crate) struct DownloadProps {
+    #[schemars(regex(pattern = FILE), extend("x-label" = "فایل", "x-widget" = "file"))]
+    src: String,
+    #[schemars(length(min = 1, max = 120), extend("x-translatable" = true, "x-label" = "نوشتهٔ دکمه"))]
+    label: String,
 }
 
 #[derive(Serialize, Deserialize, JsonSchema)]

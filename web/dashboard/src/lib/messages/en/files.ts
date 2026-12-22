@@ -87,6 +87,9 @@ export const PROBLEMS = {
 	'storage.quota_exceeded': 'Storage is full.',
 	'storage.too_large': 'The file is larger than allowed.',
 	'storage.invalid': 'This file was not accepted.',
+	'storage.not_public_type': 'This kind of file cannot be published. A picture, a PDF, an MP4 or WebM video, and an MP3, M4A or OGG sound are accepted.',
+	'storage.type_mismatch': 'What is inside this file does not match its type. Export it again from the program that made it.',
+	'storage.has_location': 'This video carries the place it was recorded and we cannot remove it. Export it without location and upload it again.',
 	'storage.not_found': 'The file was not found.',
 	'storage.link_gone': 'The link has expired or reached its download limit.',
 	'storage.unavailable': 'Storage is not available; try again in a moment.'

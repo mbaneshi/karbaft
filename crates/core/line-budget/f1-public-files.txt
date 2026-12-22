@@ -1,0 +1,5 @@
+# Public files beyond pictures: the media kind also takes a PDF, an MP4 or WebM video and an MP3, M4A or OGG
+# sound, each checked by its first bytes; a video that says where it was recorded is refused; one public door
+# for such a file; the widget name `file` (core-change).
+# 39,405 lines before, 39,667 after.
+262
