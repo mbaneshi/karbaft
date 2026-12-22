@@ -77,10 +77,11 @@ fn live_pack_dirs() -> Vec<PathBuf> {
 }
 
 /// Packs whose content was written anew after stage 5d-2 (the full dental
-/// pack and its leads-only variant): no longer their frozen copy arranged
+/// pack, its leads-only variant and the full engineering pack): no longer
+/// their frozen copy arranged
 /// differently, so the comparisons with version 1 leave them out. They are
 /// still applied, rendered and hashed with the rest (`packs_v2.txt`).
-const REWRITTEN: &[&str] = &["dental", "dental-leads"];
+const REWRITTEN: &[&str] = &["dental", "dental-leads", "engineering"];
 
 fn rewritten(dir: &Path) -> bool {
     REWRITTEN.contains(&dir.file_name().unwrap().to_string_lossy().as_ref())
@@ -495,7 +496,7 @@ async fn every_pack_v2_page_shows_the_v1_content() {
         }
     }
     assert_eq!(
-        compared, 32,
-        "every page of the seven packs but their three booking pages"
+        compared, 26,
+        "every page of the six packs but their three booking pages"
     );
 }

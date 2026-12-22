@@ -44,9 +44,21 @@ DENTAL = [
     ("after-2.webp", 800, 600, "picture", "بعد از درمان", "نمونهٔ کار ۲"),
 ]
 
+ENGINEERING = [
+    ("field.webp", 1000, 800, "picture", "عکس کار میدانی شما", SAMPLE),
+    ("office.webp", 1200, 800, "picture", "عکس دفتر شما", SAMPLE),
+    ("engineer-1.webp", 800, 600, "person", "عکس شما", SAMPLE),
+    ("engineer-2.webp", 800, 600, "person", "عکس همکار شما", SAMPLE),
+    ("project-1.webp", 1200, 800, "picture", "عکس پروژهٔ شما", "نمونهٔ ۱"),
+    ("project-2.webp", 1200, 800, "picture", "عکس پروژهٔ شما", "نمونهٔ ۲"),
+    ("project-3.webp", 1200, 800, "picture", "عکس پروژهٔ شما", "نمونهٔ ۳"),
+    ("project-4.webp", 1200, 800, "picture", "عکس پروژهٔ شما", "نمونهٔ ۴"),
+]
+
 # A pack and the folders that receive its pictures.
 PACKS = {
     "dental": (DENTAL, ["packs/dental/media", "packs/dental-leads/media"]),
+    "engineering": (ENGINEERING, ["packs/engineering/media"]),
 }
 
 
