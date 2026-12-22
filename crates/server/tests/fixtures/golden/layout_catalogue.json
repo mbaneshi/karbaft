@@ -428,6 +428,142 @@
   },
   {
     "definition": {
+      "description": "One small drawing from the shared icon set, named by `name`; it takes the size and colour of the text around it. `label` is its accessible name; leave it out when the icon only decorates.",
+      "fixtures": [
+        {
+          "label": "انجام شد",
+          "name": "check"
+        }
+      ],
+      "group": "layout",
+      "hint": "یک نشانهٔ کوچک از مجموعهٔ نشانه‌های سایت.",
+      "icon": "image",
+      "kind": "block",
+      "label": "نشانه",
+      "region": "page",
+      "schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "description": "One drawing from the shared set, by name. It takes the size and colour\nof the text around it.",
+        "properties": {
+          "label": {
+            "description": "What a screen reader says for it; without one the icon is decoration.",
+            "maxLength": 80,
+            "type": [
+              "string",
+              "null"
+            ],
+            "x-label": "نام نشانه برای صفحه‌خوان",
+            "x-translatable": true
+          },
+          "name": {
+            "enum": [
+              "address-book",
+              "alert",
+              "arrow-down",
+              "arrow-forward",
+              "arrow-up",
+              "article",
+              "assistant",
+              "bell",
+              "brain",
+              "calendar",
+              "chart",
+              "chat",
+              "chat-text",
+              "check",
+              "check-circle",
+              "chevron-down",
+              "chevron-end",
+              "chevron-start",
+              "clock",
+              "close",
+              "columns",
+              "copy",
+              "database",
+              "device-mobile",
+              "empty",
+              "envelope",
+              "file",
+              "folder",
+              "globe",
+              "image",
+              "images",
+              "info",
+              "list-checks",
+              "logout",
+              "map-pin",
+              "megaphone",
+              "menu",
+              "meter",
+              "moon",
+              "outbox",
+              "palette",
+              "pencil",
+              "phone",
+              "plus",
+              "power",
+              "question",
+              "quotes",
+              "search",
+              "settings",
+              "squares",
+              "sun",
+              "table",
+              "trash",
+              "user",
+              "users",
+              "wallet"
+            ],
+            "type": "string",
+            "x-label": "نشانه"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "title": "IconProps",
+        "type": "object",
+        "x-order": [
+          "name",
+          "label"
+        ]
+      },
+      "slots": [],
+      "type": "icon",
+      "variants": [
+        {
+          "description": "An icon from the shared set.",
+          "hint": "یک نشانه.",
+          "id": "default",
+          "label": "معمولی"
+        }
+      ],
+      "version": 1
+    },
+    "fixture": {
+      "label": "انجام شد",
+      "name": "check"
+    },
+    "slot": "page",
+    "translatable": {
+      "lists": [],
+      "props": [
+        "label"
+      ]
+    },
+    "type": "icon",
+    "variants": [
+      {
+        "deprecated": false,
+        "id": "default",
+        "template": "blocks/icon.html"
+      }
+    ],
+    "version": 1
+  },
+  {
+    "definition": {
       "description": "Plain text, never read as Markdown: a subtitle, a description, a name, a price or a small marker; its variant says which. Its text may link somewhere (href).",
       "fixtures": [
         {

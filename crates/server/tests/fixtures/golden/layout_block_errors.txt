@@ -16,6 +16,9 @@ button unknown :additionalProperties
 divider fixture -
 divider empty -
 divider unknown :additionalProperties
+icon fixture -
+icon empty /name:required
+icon unknown :additionalProperties
 paragraph fixture -
 paragraph empty /text:required
 paragraph unknown :additionalProperties

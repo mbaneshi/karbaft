@@ -840,3 +840,39 @@ async fn a_box_justifies_its_content() {
     assert_eq!(b1(&body), b1(&before));
     assert!(!b1(&body).contains("data-justify"));
 }
+
+// ---- The icon leaf: one drawing of the shared set, by name ----
+
+#[tokio::test]
+async fn an_icon_draws_one_of_the_shared_set_and_nothing_else() {
+    let blocks = vec![
+        leaf("i0", "icon", json!({"name": "check"})),
+        leaf("i1", "icon", json!({"name": "phone", "label": "تلفن <ما>"})),
+    ];
+    let t = setup(section(blocks)).await;
+    let body = t.html("/a").await;
+    let main = main_of(&body);
+    for want in [
+        r##"<span id="i0" class="block l-icon"><svg class="icon" width="1.25em" height="1.25em" aria-hidden="true" focusable="false"><use href="/static/icons.svg#check"></use></svg></span>"##,
+        r##"role="img" aria-label="تلفن &lt;ما&gt;" focusable="false"><use href="/static/icons.svg#phone">"##,
+    ] {
+        assert!(main.contains(want), "{want} in {main}");
+    }
+    assert!(body.contains(".l-icon{display:inline-flex;line-height:1}"));
+
+    // A name outside the set, a path or markup is refused when the page is saved.
+    for bad in [
+        json!({"name": "no-such-icon"}),
+        json!({"name": "/media/abc"}),
+        json!({"name": "<svg onload=x>"}),
+        json!({"name": "check", "src": "/media/abc"}),
+        json!({}),
+    ] {
+        let page = json!({
+            "slug": "b", "title": "ب", "published": true,
+            "doc": {"sections": [{"blocks": [leaf("x", "icon", bad.clone())]}]}
+        });
+        let errors = <karb_core::site::Page as karb_core::entity::Entity>::check(&page);
+        assert!(!errors.is_empty(), "{bad} was accepted");
+    }
+}

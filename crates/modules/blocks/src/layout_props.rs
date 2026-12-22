@@ -77,6 +77,36 @@ pub(crate) struct ParagraphProps {
     href: Option<String>,
 }
 
+/// The names of the shared icon set (`design/icons/icons.json`): the only
+/// drawings an icon may name.
+fn icon_names(_: &mut schemars::SchemaGenerator) -> schemars::Schema {
+    let set: serde_json::Value =
+        serde_json::from_str(include_str!("../../../../design/icons/icons.json"))
+            .expect("design/icons/icons.json is JSON");
+    let names: Vec<&str> = set["icons"]
+        .as_object()
+        .map(|icons| icons.keys().map(String::as_str).collect())
+        .unwrap_or_default();
+    schemars::json_schema!({ "type": "string", "enum": names })
+}
+
+/// One drawing from the shared set, by name. It takes the size and colour
+/// of the text around it.
+#[derive(Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+#[schemars(extend("x-order" = ["name", "label"]))]
+pub(crate) struct IconProps {
+    #[schemars(schema_with = "icon_names", extend("x-label" = "نشانه"))]
+    name: String,
+    /// What a screen reader says for it; without one the icon is decoration.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(
+        length(max = 80),
+        extend("x-translatable" = true, "x-label" = "نام نشانه برای صفحه‌خوان")
+    )]
+    label: Option<String>,
+}
+
 /// How a button looks.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
