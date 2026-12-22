@@ -366,6 +366,12 @@ printf 'phi phi.example 18095\n' >>"$KARB_ETC/instances"
 check "provision a site on a release with the demo flags" run provision phi "$T/t050.bin" v0.5.0
 check "pack-apply with sample data and both colours" run pack-apply phi "$T/packs/pro" - calm sample 'primary=#112233' 'accent=#aabbcc'
 check "--demo and both colours reach the release" grep -Eq "^karb t050 pack apply --config .*/phi/config --pack $T/packs/pro --direction calm --demo --primary[ =]#112233 --accent[ =]#aabbcc$|^karb t050 pack apply --config .*/phi/config --pack $T/packs/pro --direction calm --demo primary=#112233 accent=#aabbcc$" "$T/out"
+# A client's site: the runner passes no `sample`, so no --demo, even on a
+# release that has it.
+: >"$T/out"
+check "pack-apply without sample on a release with --demo" run pack-apply phi "$T/packs/pro" - calm 'primary=#112233'
+check "no sample data is asked for" not grep -q -- '--demo' "$T/out"
+check "the pack itself was applied" grep -q "^karb t050 pack apply " "$T/out"
 check "pack-flags: a release that knows both" run pack-flags "$T/t050.bin"
 check "both are named" [ "$(cat "$T/out")" = "$(printf 'demo\ncolours')" ]
 check "pack-flags: an older release" run pack-flags "$T/t020.bin"

@@ -631,6 +631,33 @@ async fn sample_data_and_colours_wait_for_a_host_that_takes_them() {
     assert!(w.agent.posts().is_empty());
 }
 
+/// A real client's site never asks the host for sample data; a sample that
+/// asked for it does.
+#[tokio::test]
+async fn only_a_sample_asks_the_host_for_sample_data() {
+    let w = world().await;
+    for (site, phone, purpose, sample_data) in [
+        ("real-one", "09120000001", "client", false),
+        ("demo-one", "09120000002", "sample", true),
+    ] {
+        let input = json!({"site": site, "pack": "dental", "purpose": purpose,
+            "sample_data": sample_data, "business_name": "کلینیک نمونه", "city": "شیراز",
+            "phone": phone, "consent": true, "host_id": "h1"});
+        let id = w.run("fleet.site.request", input).await["id"]
+            .as_str()
+            .unwrap()
+            .to_owned();
+        w.run("fleet.site.accept", json!({"id": id})).await;
+    }
+    w.follow().await;
+    let posts = w.agent.posts();
+    assert_eq!(posts.len(), 2, "{posts:?}");
+    for (_, body) in &posts {
+        let wanted = body["site"] == "demo-one";
+        assert_eq!(body["sample_data"] == true, wanted, "{body}");
+    }
+}
+
 #[tokio::test]
 async fn nothing_is_posted_without_a_zone() {
     let w = world_with_zone(None).await;
