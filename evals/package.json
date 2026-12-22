@@ -1,0 +1,11 @@
+{
+  "name": "karbaft-evals",
+  "private": true,
+  "type": "module",
+  "description": "Persian cases to judge a model or a prompt, and the runner that scores them.",
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "test": "node --test test/*.test.mjs",
+    "fake": "node run.mjs --fake"
+  }
+}

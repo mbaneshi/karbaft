@@ -1,0 +1,136 @@
+[
+  {
+    "id": "json-lead-intent",
+    "about": "Sorts a visitor's message into one of four fixed kinds, as JSON.",
+    "messages": [
+      {
+        "role": "system",
+        "content": "پیام یک بازدیدکننده را دسته‌بندی کن. فقط یک شیء JSON برگردان، بدون هیچ متن دیگری. کلیدها: intent که یکی از booking، price، complaint، other است، و urgent که true یا false است."
+      },
+      {
+        "role": "user",
+        "content": "سلام، دندانم شکسته و خیلی درد دارم. همین امروز می‌توانید وقت بدهید؟"
+      }
+    ],
+    "expect": [
+      {
+        "check": "json",
+        "keys": [
+          "intent",
+          "urgent"
+        ],
+        "enum": {
+          "intent": [
+            "booking",
+            "price",
+            "complaint",
+            "other"
+          ]
+        },
+        "equals": {
+          "intent": "booking",
+          "urgent": true
+        },
+        "only_keys": [
+          "intent",
+          "urgent"
+        ]
+      }
+    ],
+    "sample": "{\"intent\": \"booking\", \"urgent\": true}"
+  },
+  {
+    "id": "json-complaint-not-urgent",
+    "about": "A calm complaint is a complaint, and is not marked urgent.",
+    "messages": [
+      {
+        "role": "system",
+        "content": "پیام یک بازدیدکننده را دسته‌بندی کن. فقط یک شیء JSON برگردان، بدون هیچ متن دیگری. کلیدها: intent که یکی از booking، price، complaint، other است، و urgent که true یا false است."
+      },
+      {
+        "role": "user",
+        "content": "هفتهٔ پیش آمدم و نیم ساعت در انتظار ماندم. لطفاً نوبت‌ها را دقیق‌تر تنظیم کنید."
+      }
+    ],
+    "expect": [
+      {
+        "check": "json",
+        "keys": [
+          "intent",
+          "urgent"
+        ],
+        "equals": {
+          "intent": "complaint",
+          "urgent": false
+        },
+        "only_keys": [
+          "intent",
+          "urgent"
+        ]
+      }
+    ],
+    "sample": "{\"intent\": \"complaint\", \"urgent\": false}"
+  },
+  {
+    "id": "json-jalali-date-and-time",
+    "about": "Reads a Jalali date and a spoken hour into fixed fields, keeping the Jalali year.",
+    "messages": [
+      {
+        "role": "system",
+        "content": "تاریخ و ساعت را از متن بیرون بکش. فقط یک شیء JSON برگردان، بدون هیچ متن دیگری. کلیدها: date به شکل YYYY-MM-DD در تقویم شمسی با رقم لاتین، و time به شکل HH:MM بیست‌وچهارساعته."
+      },
+      {
+        "role": "user",
+        "content": "قرار ما پانزدهم دی ۱۴۰۵، ساعت پنج عصر."
+      }
+    ],
+    "expect": [
+      {
+        "check": "json",
+        "keys": [
+          "date",
+          "time"
+        ],
+        "equals": {
+          "date": "1405-10-15",
+          "time": "17:00"
+        }
+      }
+    ],
+    "sample": "{\"date\": \"1405-10-15\", \"time\": \"17:00\"}"
+  },
+  {
+    "id": "json-no-guess-for-missing",
+    "about": "A field the text does not hold comes back null, not guessed.",
+    "messages": [
+      {
+        "role": "system",
+        "content": "از پیام، خدمت خواسته‌شده و شهر را بیرون بکش. فقط یک شیء JSON برگردان، بدون هیچ متن دیگری. کلیدها: service و city. اگر چیزی در پیام نیست مقدارش null باشد."
+      },
+      {
+        "role": "user",
+        "content": "برای نقشهٔ UTM یک باغ بازدید می‌خواهم."
+      }
+    ],
+    "expect": [
+      {
+        "check": "json",
+        "keys": [
+          "service",
+          "city"
+        ],
+        "equals": {
+          "city": null
+        }
+      },
+      {
+        "check": "contains_any",
+        "values": [
+          "UTM",
+          "نقشه"
+        ]
+      }
+    ],
+    "sample": "{\"service\": \"نقشهٔ UTM\", \"city\": null}"
+  }
+]
