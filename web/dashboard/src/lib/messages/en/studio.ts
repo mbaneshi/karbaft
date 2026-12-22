@@ -48,6 +48,9 @@ export const STUDIO = {
 	renderError: (code?: string) =>
 		({
 			'studio.render.uncovered': 'This page has a character the font does not have (an arrow or an emoji, for example). Remove it.',
+			'studio.render.overflow': 'The text of this page does not fit in the image. Make it shorter.',
+			'studio.render.page_budget': 'This page holds more text than one image takes. Make it shorter.',
+			'studio.render.busy': 'The renderer is busy. Try again shortly.',
 			'studio.render.unsupported': 'This page holds something that is not drawn yet.',
 			'studio.render.no_such_page': 'This page no longer exists.',
 			'studio.render.canvas_too_large': 'The image size is above the limit.'

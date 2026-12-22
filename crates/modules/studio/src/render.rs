@@ -30,6 +30,16 @@ pub enum RenderError {
     Uncovered {
         count: usize,
     },
+    /// The page holds more than one page draws: more `what` than `max`.
+    Budget {
+        what: &'static str,
+        max: usize,
+    },
+    /// The text of this page does not fit inside it at its size. It would
+    /// be cut off, so the page is not drawn.
+    Overflow {
+        page: u32,
+    },
     /// The drawing library failed at this step.
     Engine(&'static str),
 }
@@ -45,6 +55,8 @@ impl RenderError {
             RenderError::Presentation(_) => "studio.render.props",
             RenderError::Unsupported { .. } => "studio.render.unsupported",
             RenderError::Uncovered { .. } => "studio.render.uncovered",
+            RenderError::Budget { .. } => "studio.render.page_budget",
+            RenderError::Overflow { .. } => "studio.render.overflow",
             RenderError::Engine(_) => "studio.render.failed",
         }
     }
@@ -69,6 +81,12 @@ impl std::fmt::Display for RenderError {
             RenderError::Uncovered { count } => {
                 write!(f, "{count} character(s) have no shape in the font")
             }
+            RenderError::Budget { what, max } => {
+                write!(f, "a page draws at most {max} {what}")
+            }
+            RenderError::Overflow { page } => {
+                write!(f, "the text of page {page} does not fit inside the page")
+            }
             RenderError::Engine(step) => write!(f, "the renderer failed at {step}"),
         }
     }
@@ -83,8 +101,14 @@ pub trait PageRenderer: Send + Sync {
     fn render_page(&self, composition: &Composition, page: u32) -> Result<Vec<u8>, RenderError>;
 }
 
+/// Changes when the same composition would be drawn differently by a new
+/// build (a layout rule, a default size, the font). A cached picture is
+/// good for one version of a record and one revision of the renderer.
+pub const RENDER_REVISION: u32 = 1;
+
 /// Every page, in order, each through [`PageRenderer::render_page`]. All or
-/// nothing: one page that cannot be drawn refuses the whole export.
+/// nothing: one page that cannot be drawn refuses the whole export. It holds
+/// every picture in memory; a caller that stores them draws page by page.
 pub fn render_all(
     renderer: &dyn PageRenderer,
     composition: &Composition,

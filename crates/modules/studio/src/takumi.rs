@@ -40,13 +40,17 @@ impl TakumiRenderer {
     }
 }
 
+/// Space around the text and between two texts, in canvas pixels.
+fn spacing(look: &PageLook<'_>) -> (u32, u32) {
+    (look.width * 8 / 100, look.width * 3 / 100)
+}
+
 /// The page as a node tree. Every value written into a class was checked by
 /// `page_look` (a colour is `#` and six hex digits, a size is a number), and
 /// the text goes in as text, never as a class.
 fn node(look: &PageLook<'_>) -> Result<Node, RenderError> {
     let tw = |classes: String| classes.parse().map_err(|_| RenderError::Engine("style"));
-    let pad = look.width * 8 / 100;
-    let gap = look.width * 3 / 100;
+    let (pad, gap) = spacing(look);
     let mut texts = Vec::with_capacity(look.texts.len());
     for t in &look.texts {
         let align = match t.align {
@@ -91,6 +95,23 @@ impl PageRenderer for TakumiRenderer {
             return Err(RenderError::Uncovered {
                 count: missing.len(),
             });
+        }
+        // Text that does not fit would be cut at the edge of the page: measure
+        // first. Too tall: the texts and the gaps between them need more than
+        // the height inside the padding. Too wide: a run that cannot break
+        // is wider than its line.
+        let measured =
+            takumi::measure(options(node(&look)?)).map_err(|_| RenderError::Engine("measure"))?;
+        let (pad, gap) = spacing(&look);
+        let room = look.height.saturating_sub(2 * pad) as f32;
+        let texts = &measured.children;
+        let needed: f32 = texts.iter().map(|t| t.height).sum::<f32>()
+            + (gap as f32) * texts.len().saturating_sub(1) as f32;
+        let too_wide = texts
+            .iter()
+            .any(|t| t.runs.iter().any(|run| run.width > t.width + 0.5));
+        if needed > room + 0.5 || too_wide {
+            return Err(RenderError::Overflow { page: look.page });
         }
         let image =
             takumi::render(options(node(&look)?)).map_err(|_| RenderError::Engine("paint"))?;

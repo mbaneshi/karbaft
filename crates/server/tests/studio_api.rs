@@ -34,7 +34,21 @@ impl Resp {
 }
 
 async fn call(app: &Router, method: &str, uri: &str, cookie: &str, body: Option<Value>) -> Resp {
+    call_with(app, method, uri, cookie, body, &[]).await
+}
+
+async fn call_with(
+    app: &Router,
+    method: &str,
+    uri: &str,
+    cookie: &str,
+    body: Option<Value>,
+    extra: &[(&str, &str)],
+) -> Resp {
     let mut req = Request::builder().method(method).uri(uri);
+    for (k, v) in extra {
+        req = req.header(*k, *v);
+    }
     if !cookie.is_empty() {
         req = req.header(header::COOKIE, cookie);
     }
@@ -182,7 +196,7 @@ async fn a_carousel_is_previewed_and_exported_into_the_sites_own_storage() {
         .await;
         assert_eq!(r.status, StatusCode::OK);
         assert_eq!(r.headers[header::CONTENT_TYPE], "image/png");
-        assert_eq!(r.headers[header::CACHE_CONTROL], "private, no-store");
+        assert_eq!(r.headers[header::CACHE_CONTROL], "private, no-cache");
         assert_eq!(
             r.body,
             TakumiRenderer::new().render_page(&doc, page).unwrap()
@@ -233,7 +247,12 @@ async fn a_carousel_is_previewed_and_exported_into_the_sites_own_storage() {
             .unwrap();
         assert_eq!(view.kind, Kind::File);
         assert_eq!(view.content_type, "image/png");
-        assert_eq!(view.filename, format!("carousel-{:02}.png", page + 1));
+        // The end of the record's id, its version, the page from 1.
+        let tail = &id[id.len() - 8..];
+        assert_eq!(
+            view.filename,
+            format!("carousel-{tail}-v2-{:02}.png", page + 1)
+        );
         // The store re-encodes every image to drop metadata, so the bytes
         // may differ; the picture may not.
         assert_eq!(pixels(&bytes), pixels(&previews[page]), "page {page}");
@@ -327,6 +346,8 @@ async fn preview_needs_read_and_export_needs_write() {
     sqlx::query(
         "INSERT INTO roles (id, name, perms) VALUES
          ('role-reader', 'reader', '[\"studio_composition:read\"]'),
+         ('role-editor', 'editor', '[\"studio_composition:read\", \"studio_composition:write\"]'),
+         ('role-maker', 'maker', '[\"studio_composition:write\", \"storage:write\"]'),
          ('role-other', 'other', '[\"faq_item:read\"]')",
     )
     .execute(&state.pool)
@@ -348,6 +369,18 @@ async fn preview_needs_read_and_export_needs_write() {
         call(&app, "POST", &export, &reader, None).await.status,
         StatusCode::FORBIDDEN
     );
+    // Writing the record is not writing files: the export needs both.
+    for (name, expected) in [("editor", StatusCode::FORBIDDEN), ("maker", StatusCode::OK)] {
+        create_user(&state.pool, name, &password, name)
+            .await
+            .unwrap();
+        let cookie = login(&app, name, &password).await;
+        assert_eq!(
+            call(&app, "POST", &export, &cookie, None).await.status,
+            expected,
+            "{name}"
+        );
+    }
     let other = login(&app, "other", &password).await;
     assert_eq!(
         call(&app, "GET", &preview, &other, None).await.status,
@@ -364,8 +397,204 @@ async fn preview_needs_read_and_export_needs_write() {
     )
     .await;
     assert_eq!(r.status, StatusCode::NOT_FOUND);
+}
+
+/// A page that did not change is not drawn again: the preview carries a tag
+/// of the record's version, and a caller who holds it gets `304`.
+#[tokio::test]
+async fn an_unchanged_preview_is_not_redrawn() {
+    let (app, _state, cookie, _dir) = setup().await;
+    let id = carousel(&app, &cookie).await;
+    let uri = format!("/v1/studio/compositions/{id}/pages/1/preview");
+    let first = call(&app, "GET", &uri, &cookie, None).await;
+    assert_eq!(first.status, StatusCode::OK);
+    let tag = first.headers[header::ETAG].to_str().unwrap().to_owned();
+
+    let again = call_with(&app, "GET", &uri, &cookie, None, &[("if-none-match", &tag)]).await;
+    assert_eq!(again.status, StatusCode::NOT_MODIFIED);
+    assert!(again.body.is_empty());
+    assert_eq!(again.headers[header::ETAG].to_str().unwrap(), tag);
+    assert_eq!(again.headers[header::CACHE_CONTROL], "private, no-cache");
+    // The tag is no way round the permission check.
+    let nobody = call_with(&app, "GET", &uri, "", None, &[("if-none-match", &tag)]).await;
+    assert_eq!(nobody.status, StatusCode::UNAUTHORIZED);
+
+    // An edit moves the version, so the old tag no longer holds.
+    let r = call(
+        &app,
+        "POST",
+        "/v1/commands/studio_composition.change",
+        &cookie,
+        Some(
+            json!({"id": id, "base": 2, "ops": [{"op": "set_content", "id": "b1",
+            "content": {"type": "text", "text": "فقط سه گام"}}]}),
+        ),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.json());
+    let after = call_with(&app, "GET", &uri, &cookie, None, &[("if-none-match", &tag)]).await;
+    assert_eq!(after.status, StatusCode::OK);
+    assert_ne!(after.headers[header::ETAG].to_str().unwrap(), tag);
+    assert_ne!(after.body, first.body);
+}
+
+/// Text that does not fit refuses the page, with the page number only.
+#[tokio::test]
+async fn a_page_whose_text_does_not_fit_is_refused() {
+    let (app, _state, cookie, _dir) = setup().await;
+    let id = carousel(&app, &cookie).await;
+    let long = "نوبت‌دهی آنلاین برای همه ".repeat(70);
+    let r = call(
+        &app,
+        "POST",
+        "/v1/commands/studio_composition.change",
+        &cookie,
+        Some(
+            json!({"id": id, "base": 2, "ops": [{"op": "set_content", "id": "b0",
+            "content": {"type": "text", "text": long}}]}),
+        ),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.json());
+    let r = call(
+        &app,
+        "GET",
+        &format!("/v1/studio/compositions/{id}/pages/0/preview"),
+        &cookie,
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(r.json()["code"], "studio.render.overflow");
+    let text = String::from_utf8(r.body).unwrap();
+    assert!(text.contains("page 0") && !text.contains("نوبت"), "{text}");
+}
+
+/// A store that fails part of the way leaves no page behind: the pages
+/// already stored are removed, and the caller gets the store's own error.
+#[tokio::test]
+async fn an_export_that_fails_part_way_leaves_nothing() {
+    let (app, state, cookie, _dir) = setup().await;
+    let id = carousel(&app, &cookie).await;
+    // One whole export, to learn what the pages weigh once stored.
+    let uri = format!("/v1/studio/compositions/{id}/export");
+    let first = call(&app, "POST", &uri, &cookie, None).await.json();
+    let size = |n: usize| first["files"][n]["size_bytes"].as_u64().unwrap();
+    let used = size(0) + size(1) + size(2);
+    // Room for the first page of a second export, and not for its second.
+    let r = call(
+        &app,
+        "PUT",
+        "/v1/storage/quota",
+        &cookie,
+        Some(json!({"subject_id": "site", "max_bytes": used + size(0) + size(1) - 1})),
+    )
+    .await;
+    assert!(r.status.is_success(), "{}", r.json());
+    let r = call(
+        &app,
+        "POST",
+        &format!("/v1/studio/compositions/{id}/export"),
+        &cookie,
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::CONFLICT, "{}", r.json());
+    assert_eq!(r.json()["code"], "storage.quota_exceeded");
     let listed = call(&app, "GET", "/v1/storage/files", &cookie, None)
         .await
         .json();
-    assert_eq!(listed["items"].as_array().unwrap().len(), 0);
+    assert_eq!(listed["items"].as_array().unwrap().len(), 3);
+    // It did fail part of the way: a page had been stored, and was removed.
+    let removed: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM storage_object WHERE state = 'deleted'")
+            .fetch_one(&state.pool)
+            .await
+            .unwrap();
+    assert!(removed >= 1, "{removed}");
+}
+
+/// The edit command offers a dry run, so an agent's edit can be proposed
+/// (ADR 0037): the checks of the real edit, a before and an after, and
+/// nothing written.
+#[tokio::test]
+async fn an_agent_can_dry_run_an_edit_and_nothing_is_written() {
+    use karb_core::{auth::Actor, command::CommandError, ctx::Ctx};
+
+    let (app, state, cookie, _dir) = setup().await;
+    let id = carousel(&app, &cookie).await;
+    let owner_id: String = sqlx::query_scalar("SELECT id FROM users WHERE username = 'owner'")
+        .fetch_one(&state.pool)
+        .await
+        .unwrap();
+    let human = Actor {
+        sub: owner_id,
+        username: "owner".into(),
+        perms: vec!["*:*".into()],
+        kind: karb_core::auth::ActorKind::Human,
+    };
+    let agent = Ctx::system(Actor::agent_for(&human));
+    let events = || async {
+        sqlx::query_scalar::<_, i64>("SELECT count(*) FROM event_log")
+            .fetch_one(&state.pool)
+            .await
+            .unwrap()
+    };
+    let before_events = events().await;
+
+    let input = json!({"id": id, "base": 2, "ops": [{"op": "set_content", "id": "t0",
+        "content": {"type": "text", "text": "تیتر تازه"}}]});
+    let out = state
+        .commands
+        .dry_run(&agent, "studio_composition.change", input.clone())
+        .await
+        .unwrap()
+        .expect("the command offers a dry run");
+    let text_of = |side: &Value| {
+        side["document"]["tracks"][0]["items"][0]["content"]["text"]
+            .as_str()
+            .unwrap()
+            .to_owned()
+    };
+    assert_eq!(text_of(&out["before"]), "کلینیک تابان");
+    assert_eq!(text_of(&out["after"]), "تیتر تازه");
+    assert_eq!(out["after"]["title"], "معرفی کلینیک");
+
+    // What the edit would refuse, the dry run refuses the same way.
+    let stale = json!({"id": id, "base": 1, "ops": input["ops"]});
+    let err = state
+        .commands
+        .dry_run(&agent, "studio_composition.change", stale)
+        .await
+        .unwrap_err();
+    assert!(
+        matches!(err, CommandError::EntityConflict { current: 2 }),
+        "{err:?}"
+    );
+    let bad = json!({"id": id, "base": 2, "ops": [{"op": "remove_item", "id": "nobody"}]});
+    let err = state
+        .commands
+        .dry_run(&agent, "studio_composition.change", bad)
+        .await
+        .unwrap_err();
+    assert!(matches!(err, CommandError::Invalid(_)), "{err:?}");
+
+    // Nothing was written, and the agent still cannot run the edit itself.
+    assert_eq!(events().await, before_events);
+    let row = call(
+        &app,
+        "GET",
+        &format!("/v1/entities/studio_composition/{id}"),
+        &cookie,
+        None,
+    )
+    .await
+    .json();
+    assert_eq!(row["version"], 2);
+    let err = state
+        .commands
+        .run(&agent, "studio_composition.change", input)
+        .await
+        .unwrap_err();
+    assert!(matches!(err, CommandError::NeedsApproval), "{err:?}");
 }

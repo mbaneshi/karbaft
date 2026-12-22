@@ -268,6 +268,96 @@ fn a_page_with_no_text_is_its_background() {
     assert_eq!(ink(&img, [0x0f, 0x76, 0x6e, 0xff]), (0, 0));
 }
 
+/// A page draws a bounded amount: a few texts, a bounded number of
+/// characters. More is refused before anything is laid out.
+#[test]
+fn a_page_has_a_budget() {
+    use karb_module_studio::present::{MAX_CHARS_PER_PAGE, MAX_TEXTS_PER_PAGE};
+    let r = TakumiRenderer::new();
+    let mut ops = Vec::new();
+    for n in 0..MAX_TEXTS_PER_PAGE - 1 {
+        ops.push(Op::AddTrack {
+            id: format!("extra{n}"),
+            kind: TrackKind::Visual,
+            index: None,
+        });
+        ops.push(add(
+            &format!("extra{n}"),
+            text(&format!("x{n}"), 0, "متن", json!({"size": 16})),
+        ));
+    }
+    let crowded = carousel().apply(&ops).unwrap();
+    assert_eq!(
+        r.render_page(&crowded, 0).unwrap_err(),
+        RenderError::Budget {
+            what: "texts",
+            max: MAX_TEXTS_PER_PAGE
+        }
+    );
+    assert_eq!(crowded.presentation_issues()[0].code, "studio.page.budget");
+    assert_eq!(crowded.presentation_issues()[0].at, "pages[0]");
+    // The other pages are within it.
+    r.render_page(&crowded, 1).unwrap();
+
+    let long = carousel()
+        .apply(&[Op::SetContent {
+            id: "b1".into(),
+            content: Content::Text {
+                text: "ب".repeat(MAX_CHARS_PER_PAGE),
+            },
+        }])
+        .unwrap();
+    let err = r.render_page(&long, 1).unwrap_err();
+    assert_eq!(
+        err,
+        RenderError::Budget {
+            what: "characters",
+            max: MAX_CHARS_PER_PAGE
+        }
+    );
+    assert_eq!(err.code(), "studio.render.page_budget");
+}
+
+/// Text that does not fit the page is never cut off without a word: the
+/// page is refused, and the error names the page and nothing of the text.
+#[test]
+fn text_that_does_not_fit_refuses_the_page() {
+    let r = TakumiRenderer::new();
+    let set = |text: &str, size: u32| {
+        carousel()
+            .apply(&[
+                Op::SetContent {
+                    id: "b1".into(),
+                    content: Content::Text { text: text.into() },
+                },
+                Op::SetProps {
+                    id: "b1".into(),
+                    set: serde_json::from_value(json!({"size": size})).unwrap(),
+                    remove: vec![],
+                },
+            ])
+            .unwrap()
+    };
+    // Too many lines for the height.
+    let tall = set(&"نوبت‌دهی آنلاین برای همه ".repeat(40), 40);
+    let err = r.render_page(&tall, 1).unwrap_err();
+    assert_eq!(err, RenderError::Overflow { page: 1 });
+    assert_eq!(err.code(), "studio.render.overflow");
+    assert!(!err.to_string().contains("نوبت"), "{err}");
+    // One word wider than the page.
+    let wide = set(&"م".repeat(60), 60);
+    assert_eq!(
+        r.render_page(&wide, 1).unwrap_err(),
+        RenderError::Overflow { page: 1 }
+    );
+    // The same words at a size that fits are drawn.
+    r.render_page(&set("نوبت‌دهی آنلاین برای همه", 40), 1)
+        .unwrap();
+    // A page full to the edge but inside it is drawn.
+    r.render_page(&set(&"نوبت‌دهی آنلاین برای همه ".repeat(6), 24), 1)
+        .unwrap();
+}
+
 /// Printed with `--nocapture`: how long a three-page carousel takes at the
 /// Instagram portrait size.
 #[test]

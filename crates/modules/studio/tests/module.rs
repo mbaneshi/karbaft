@@ -151,6 +151,17 @@ async fn a_refused_change_leaves_the_carousel_as_it_was() {
         .unwrap_err();
     assert_eq!(code(&err, "/ops"), "studio.props.color");
 
+    // More text than one page draws.
+    let err = site
+        .run(
+            "studio_composition.change",
+            json!({"id": id, "base": 1,
+                   "ops": page_ops(0, "یک", &"ب".repeat(2001), "#000000")}),
+        )
+        .await
+        .unwrap_err();
+    assert_eq!(code(&err, "/ops"), "studio.page.budget");
+
     // An op of an unknown shape, and no ops at all.
     let err = site
         .run(

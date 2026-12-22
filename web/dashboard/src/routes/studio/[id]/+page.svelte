@@ -1,15 +1,16 @@
 <script lang="ts">
+	import { beforeNavigate } from '$app/navigation';
 	import { base } from '$app/paths';
 	import { page } from '$app/state';
 	import { NETWORK_ERROR, Problem } from '$lib/api';
 	import { downloadUrl } from '$lib/api/storage';
-	import { Badge, Button, EmptyState, ErrorPanel, Link, PageHeader, Skeleton, TextField, toasts } from '$lib/components';
+	import { Badge, Button, EmptyState, ErrorPanel, Link, Ltr, PageHeader, Skeleton, TextField, toasts } from '$lib/components';
 	import { problemMessage } from '$lib/messages';
 	import Color from '$lib/widgets/Color.svelte';
 	import Textarea from '$lib/widgets/Textarea.svelte';
 	import Preview from '../Preview.svelte';
 	import { change, exportCarousel, type ExportedFile, loadCarousel } from '../data';
-	import { type Composition, editable, MAX_PAGES, newPage, opsFor, type Page, pagesOf } from '../logic';
+	import { type Composition, editable, MAX_PAGES, newPage, opsFor, type Page, pagesOf, withIds, withTracks } from '../logic';
 	import { STUDIO } from '../messages';
 
 	/**
@@ -17,6 +18,7 @@
 	 * chosen page's title, text and background, and the export. Every edit is
 	 * saved a moment after typing stops (one `studio_composition.change` on
 	 * the version this screen holds); the pictures follow the saved version.
+	 * Leaving the screen sends what is still waiting instead of dropping it.
 	 */
 	const id = $derived(page.params.id ?? '');
 
@@ -63,7 +65,10 @@
 		void attempt;
 		void load();
 	});
-	$effect(() => () => clearTimeout(timer));
+	/** Where each page on screen sits in the stored carousel; absent until it is saved. */
+	const storedAt = $derived(new Map(stored.map((p, n) => [p.key, n])));
+	/** Set once the screen is being left: what is waiting is sent at once, with no timer. */
+	let leaving = false;
 
 	/** An edit happened: save once typing has stopped. */
 	function touch() {
@@ -74,9 +79,11 @@
 	}
 
 	async function save() {
+		clearTimeout(timer);
 		if (!doc || status === 'saving' || status === 'conflict') return;
+		const held = doc;
 		const sent = pages.map((p) => ({ ...p }));
-		const ops = opsFor(doc, stored, sent);
+		const ops = opsFor(held, stored, sent);
 		if (ops.length === 0) {
 			status = 'saved';
 			return;
@@ -84,16 +91,22 @@
 		status = 'saving';
 		saveError = '';
 		try {
-			await change(id, version, ops);
-			const c = await loadCarousel(id);
-			doc = c.document;
-			version = c.version;
-			stored = pagesOf(c.document);
+			// The answer's version is the next base. What was sent, with the ids
+			// the ops gave its new items, is what is stored: no second read whose
+			// failure could leave this screen on a stale base.
+			const out = await change(id, version, ops);
+			version = out.version;
+			const now = withIds(held, sent);
+			stored = now;
+			doc = withTracks(held);
 			// What was typed during the save stays; the stored ids come in by key.
-			const ids = new Map(stored.map((p) => [p.key, p]));
+			const ids = new Map(now.map((p) => [p.key, p]));
 			pages = pages.map((p) => ({ ...p, titleId: ids.get(p.key)?.titleId, bodyId: ids.get(p.key)?.bodyId }));
 			status = 'saved';
-			if (opsFor(c.document, stored, pages).length > 0) touch();
+			if (opsFor(doc, stored, pages).length > 0) {
+				if (leaving) void save();
+				else touch();
+			}
 		} catch (e) {
 			if (e instanceof Problem && e.code === 'entity.conflict') {
 				status = 'conflict';
@@ -104,13 +117,35 @@
 		}
 	}
 
+	/** The screen is being left or hidden: send what is waiting now. */
+	function flush() {
+		if (status === 'unsaved') void save();
+	}
+	beforeNavigate(() => {
+		leaving = true;
+		flush();
+	});
+	$effect(() => {
+		const hidden = () => {
+			if (document.visibilityState === 'hidden') flush();
+		};
+		document.addEventListener('visibilitychange', hidden);
+		window.addEventListener('pagehide', flush);
+		return () => {
+			document.removeEventListener('visibilitychange', hidden);
+			window.removeEventListener('pagehide', flush);
+			leaving = true;
+			flush();
+		};
+	});
+
 	function addPage() {
 		if (pages.length >= MAX_PAGES) {
 			toasts.show(STUDIO.tooManyPages, 'danger');
 			return;
 		}
-		const key = `p${Date.now().toString(36)}${Math.floor(Math.random() * 1296).toString(36)}`;
-		pages = [...pages, newPage(pages, key)];
+		const unique = `${Date.now().toString(36)}${Math.floor(Math.random() * 1296).toString(36)}`;
+		pages = [...pages, newPage(pages, unique)];
 		chosen = pages.length - 1;
 		touch();
 	}
@@ -188,10 +223,12 @@
 		{:else}
 			<ol class="strip" data-testid="pages">
 				{#each pages as p, n (p.key)}
+					{@const at = storedAt.get(p.key)}
 					<li>
 						<button type="button" class="page" aria-current={n === chosen ? 'true' : undefined} onclick={() => (chosen = n)}>
-							{#if n < stored.length}
-								<Preview {id} page={n} {version} {ratio} />
+							{#if at !== undefined}
+								<!-- The picture of this page, by its own place in the saved carousel: never a neighbour's. -->
+								<Preview {id} page={at} {version} {ratio} />
 							{:else}
 								<div class="pending" style:aspect-ratio={ratio}><Skeleton lines={3} /></div>
 							{/if}
@@ -211,7 +248,7 @@
 			</div>
 			{#key current.key}
 				<TextField id="studio-title" label={STUDIO.pageTitle} bind:value={pages[chosen].title} maxlength={200} dir="auto" />
-				<Textarea id="studio-body" label={STUDIO.pageBody} field={{ maxLength: 2000 }} bind:value={pages[chosen].body} />
+				<Textarea id="studio-body" label={STUDIO.pageBody} field={{ maxLength: 1500 }} bind:value={pages[chosen].body} />
 				<Color id="studio-bg" label={STUDIO.background} field={{}} bind:value={pages[chosen].background} />
 			{/key}
 		</section>
@@ -226,7 +263,7 @@
 			<ul class="files">
 				{#each files as f (f.id)}
 					<li>
-						<span dir="ltr">{f.filename}</span>
+						<Ltr text={f.filename} />
 						<Button onclick={() => download(f)}>{STUDIO.download}</Button>
 					</li>
 				{/each}

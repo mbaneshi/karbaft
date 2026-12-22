@@ -15,7 +15,7 @@
 
 use karb_core::sdk::{
     Autonomy, Command, CommandError, Ctx, Db, Entity, FieldErrors, Module, ModuleBuilder, Value,
-    async_trait, json,
+    anyhow, async_trait, json,
 };
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -146,6 +146,44 @@ impl Command for Change {
     type Output = Value;
 
     async fn execute(&self, ctx: &Ctx, input: ChangeInput) -> Result<Value, CommandError> {
+        let planned = self.plan(&input).await?;
+        let mut tx = self.db.write(Self::NAME).await?;
+        // The lock is the record's own: a save that slipped in since the
+        // plan was made turns this update into a conflict.
+        let version = tx
+            .update(ctx, TYPE, &input.id, planned.after, input.base)
+            .await?;
+        tx.commit().await?;
+        Ok(json!({"id": input.id, "version": version, "pages": planned.pages}))
+    }
+
+    /// The same checks as `execute`, and nothing written: this is the
+    /// preview a proposal carries, so an agent's edit can wait for a person.
+    /// `before` is the stored record, only for a caller who may read it.
+    async fn dry_run(&self, ctx: &Ctx, input: ChangeInput) -> Result<Option<Value>, CommandError> {
+        let planned = self.plan(&input).await?;
+        let before = if ctx.actor.can(&format!("{TYPE}:read")) {
+            planned.before
+        } else {
+            Value::Null
+        };
+        Ok(Some(json!({"before": before, "after": planned.after})))
+    }
+}
+
+/// A change worked out against the stored record, not yet written.
+struct Planned {
+    /// The record's data as stored.
+    before: Value,
+    /// The record's data with the ops applied.
+    after: Value,
+    pages: u32,
+}
+
+impl Change {
+    /// Reads the record, checks `base`, applies the ops and checks the
+    /// result. Every refusal of the command is decided here.
+    async fn plan(&self, input: &ChangeInput) -> Result<Planned, CommandError> {
         if input.ops.is_empty() || input.ops.len() > limits::OPS {
             return Err(invalid(
                 "/ops".into(),
@@ -162,10 +200,10 @@ impl Command for Change {
         if current != input.base {
             return Err(CommandError::EntityConflict { current });
         }
-        let mut data = row["data"].clone();
+        let before = row["data"].clone();
         let composition: Composition =
-            serde_json::from_value(data["document"].clone()).map_err(|_| {
-                CommandError::Other(karb_core::sdk::anyhow::anyhow!(
+            serde_json::from_value(before["document"].clone()).map_err(|_| {
+                CommandError::Other(anyhow::anyhow!(
                     "stored composition {} does not parse",
                     input.id
                 ))
@@ -186,15 +224,14 @@ impl Command for Change {
         if let Some(first) = refused.first() {
             return Err(invalid("/ops".into(), first.code, words(&refused)));
         }
-        let pages = next.page_count();
-        data["document"] =
+        let mut after = before.clone();
+        after["document"] =
             serde_json::to_value(&next).map_err(|e| CommandError::Other(e.into()))?;
-        let mut tx = self.db.write(Self::NAME).await?;
-        // The lock is the record's own: a save that slipped in since the
-        // read above makes this update a conflict.
-        let version = tx.update(ctx, TYPE, &input.id, data, input.base).await?;
-        tx.commit().await?;
-        Ok(json!({"id": input.id, "version": version, "pages": pages}))
+        Ok(Planned {
+            before,
+            after,
+            pages: next.page_count(),
+        })
     }
 }
 

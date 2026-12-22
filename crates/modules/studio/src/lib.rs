@@ -32,7 +32,7 @@ use serde::{Deserialize, Serialize};
 
 pub use edit::{EditError, Op};
 pub use module::{Change, ChangeInput, StoredComposition, Studio, TYPE, starter_carousel};
-pub use render::{PageRenderer, RenderError, render_all};
+pub use render::{PageRenderer, RENDER_REVISION, RenderError, render_all};
 #[cfg(feature = "takumi")]
 pub use takumi::TakumiRenderer;
 pub use time::{FrameRate, TICKS_PER_SECOND, Time};

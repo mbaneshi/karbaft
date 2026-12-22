@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { type Composition, editable, inkOn, newPage, opsFor, pagesOf, previewPath } from './logic';
+import { type Composition, editable, inkOn, newPage, opsFor, pagesOf, previewPath, withIds, withTracks } from './logic';
 
 const text = (id: string, page: number, t: string, props: Record<string, unknown> = {}) => ({
 	id,
@@ -29,6 +29,23 @@ describe('the carousel model', () => {
 		expect(pages[1].bodyId).toBe('b-b');
 	});
 
+	it('a page that names no background shows what the server draws: white', () => {
+		const plain = doc();
+		plain.tracks[0].items[0].props = { role: 'title' };
+		expect(pagesOf(plain)[0].background).toBe('#ffffff');
+	});
+
+	it('reads the background as the server does: the lowest track that names one', () => {
+		const d = doc();
+		d.tracks.reverse(); // body below title
+		d.tracks[0].items[0].props = { background: '#123456' };
+		expect(pagesOf(d)[0].background).toBe('#123456');
+		// Recolouring that page takes the body's own background away.
+		const before = pagesOf(d);
+		const after = before.map((p, n) => (n === 0 ? { ...p, background: '#000000' } : p));
+		expect(opsFor(d, before, after)).toContainEqual({ op: 'set_props', id: 'b-a', set: { role: 'body', color: '#ffffff' }, remove: ['background'] });
+	});
+
 	it('an empty composition has no pages, and no change means no ops', () => {
 		const empty: Composition = { format: 1, kind: 'paged', tracks: [{ id: 'title', kind: 'visual', items: [] }, { id: 'body', kind: 'visual', items: [] }] };
 		expect(pagesOf(empty)).toEqual([]);
@@ -46,6 +63,43 @@ describe('the carousel model', () => {
 		]);
 	});
 
+	it('page keys and new ids never collide, whatever ids the document holds', () => {
+		// Ids `x` and `t-x` side by side: two pages, two keys.
+		const odd: Composition = {
+			format: 1,
+			kind: 'paged',
+			canvas: { width: 10, height: 10 },
+			tracks: [
+				{ id: 'title', kind: 'visual', items: [text('x', 0, 'الف'), text('t-x', 1, 'ب')] },
+				{ id: 'body', kind: 'visual', items: [text('b-x', 2, 'ج')] }
+			]
+		};
+		const pages = pagesOf(odd);
+		expect(new Set(pages.map((p) => p.key)).size).toBe(3);
+		// The new ids are free in the document and among themselves.
+		const named = withIds(odd, [...pages, newPage(pages, 'x')]);
+		const ids = named.flatMap((p) => [p.titleId, p.bodyId]);
+		expect(new Set(ids).size).toBe(ids.length);
+		expect(ids.filter((i) => i === 'x' || i === 't-x' || i === 'b-x')).toHaveLength(3);
+		// And they are the ids the ops carry.
+		const added = opsFor(odd, pages, [...pages, newPage(pages, 'x')])
+			.filter((o) => o.op === 'add_item')
+			.map((o) => (o.item as { id: string }).id);
+		expect(added.every((i) => ids.includes(i))).toBe(true);
+		expect(new Set(added).size).toBe(added.length);
+	});
+
+	it('what was sent, with its ids, is what is stored: a second save sends nothing', () => {
+		const before = pagesOf(doc());
+		const sent = [...before, newPage(before, 'k3')];
+		const stored = withIds(doc(), sent);
+		expect(stored[2].key).toBe(sent[2].key);
+		expect(opsFor(withTracks(doc()), stored, stored)).toEqual([]);
+		// An edit of the new page afterwards is an edit, not a second add.
+		const edited = stored.map((p, n) => (n === 2 ? { ...p, title: 'سه' } : p));
+		expect(opsFor(withTracks(doc()), stored, edited)).toEqual([{ op: 'set_content', id: 't-k3', content: { type: 'text', text: 'سه' } }]);
+	});
+
 	it('an edit of one text is one op', () => {
 		const before = pagesOf(doc());
 		const after = before.map((p, n) => (n === 1 ? { ...p, body: 'تازه' } : p));
@@ -57,7 +111,7 @@ describe('the carousel model', () => {
 		const after = before.map((p, n) => (n === 1 ? { ...p, background: '#111111' } : p));
 		expect(opsFor(doc(), before, after)).toEqual([
 			{ op: 'set_props', id: 't-b', set: { role: 'title', background: '#111111', color: '#ffffff' } },
-			{ op: 'set_props', id: 'b-b', set: { role: 'body', color: '#ffffff' } }
+			{ op: 'set_props', id: 'b-b', set: { role: 'body', color: '#ffffff' }, remove: ['background'] }
 		]);
 	});
 
@@ -79,6 +133,7 @@ describe('the carousel model', () => {
 			{ op: 'add_track', id: 'body', kind: 'visual' }
 		]);
 		expect(ops).toHaveLength(4);
+		expect(withTracks(bare).tracks.map((t) => t.id)).toEqual(['title', 'body']);
 	});
 
 	it('knows what it can edit', () => {
@@ -87,6 +142,10 @@ describe('the carousel model', () => {
 		const media = doc();
 		media.tracks[0].items[0].content = { type: 'media', asset: 'f1' } as never;
 		expect(editable(media)).toBe(false);
+		// A second item on one page of one track: this screen would lose it.
+		const doubled = doc();
+		doubled.tracks[1].items.push(text('b-again', 0, 'دوباره'));
+		expect(editable(doubled)).toBe(false);
 	});
 
 	it('picks readable text for a background', () => {

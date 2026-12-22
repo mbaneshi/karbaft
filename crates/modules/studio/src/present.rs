@@ -20,6 +20,12 @@ use crate::{Composition, Content, Issue, Item, Kind, Placement, RenderError};
 /// the picture is held in memory whole.
 pub const MAX_RENDER_SIDE: u32 = 4096;
 
+/// The most text items one page draws.
+pub const MAX_TEXTS_PER_PAGE: usize = 8;
+/// The most characters one page draws, over all its texts. A still read on
+/// a phone holds far fewer; the limit bounds what one render lays out.
+pub const MAX_CHARS_PER_PAGE: usize = 2000;
+
 pub const DEFAULT_BACKGROUND: &str = "#ffffff";
 pub const DEFAULT_COLOR: &str = "#111827";
 
@@ -57,10 +63,22 @@ pub struct TextLook<'a> {
     pub align: Align,
 }
 
+/// What a page asks of the renderer beyond its budget, if anything.
+fn over_budget(texts: usize, chars: usize) -> Option<(&'static str, usize)> {
+    if texts > MAX_TEXTS_PER_PAGE {
+        Some(("texts", MAX_TEXTS_PER_PAGE))
+    } else if chars > MAX_CHARS_PER_PAGE {
+        Some(("characters", MAX_CHARS_PER_PAGE))
+    } else {
+        None
+    }
+}
+
 /// One page as it is drawn: a background, then its titles, then its bodies,
 /// from top to bottom.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PageLook<'a> {
+    pub page: u32,
     pub width: u32,
     pub height: u32,
     /// `#rrggbb`, checked.
@@ -157,6 +175,26 @@ impl Composition {
                 read(item, &format!("tracks[{t}].items[{i}]"), &mut out);
             }
         }
+        // Each page's budget: the texts it holds and their characters.
+        let mut pages: std::collections::BTreeMap<u32, (usize, usize)> = Default::default();
+        for (_, item) in self.items() {
+            if let (Placement::Page { page }, Content::Text { text }) = (item.at, &item.content)
+                && !text.trim().is_empty()
+            {
+                let sum = pages.entry(page).or_default();
+                sum.0 += 1;
+                sum.1 += text.chars().count();
+            }
+        }
+        for (page, (texts, chars)) in pages {
+            if let Some((what, max)) = over_budget(texts, chars) {
+                out.push(Issue {
+                    code: "studio.page.budget",
+                    at: format!("pages[{page}]"),
+                    message: format!("a page draws at most {max} {what}"),
+                });
+            }
+        }
         out
     }
 
@@ -200,9 +238,14 @@ impl Composition {
             return Err(RenderError::Presentation(issues));
         }
         texts.retain(|t| !t.text.trim().is_empty());
+        let chars = texts.iter().map(|t| t.text.chars().count()).sum();
+        if let Some((what, max)) = over_budget(texts.len(), chars) {
+            return Err(RenderError::Budget { what, max });
+        }
         // Titles above bodies; inside each, the order of the tracks.
         texts.sort_by_key(|t| t.role != Role::Title);
         Ok(PageLook {
+            page,
             width: canvas.width,
             height: canvas.height,
             background: background.unwrap_or(DEFAULT_BACKGROUND),

@@ -54,6 +54,9 @@ export const STUDIO = bilingual(
 		renderError: (code?: string) =>
 			({
 				'studio.render.uncovered': 'در متن این صفحه نویسه‌ای هست که قلم آن را ندارد (مثل پیکان یا شکلک). آن را بردارید.',
+				'studio.render.overflow': 'متن این صفحه در تصویر جا نمی‌شود. کوتاه‌ترش کنید.',
+				'studio.render.page_budget': 'متن این صفحه بیشتر از اندازهٔ یک تصویر است. کوتاه‌ترش کنید.',
+				'studio.render.busy': 'ساخت تصویرها شلوغ است. کمی بعد دوباره امتحان کنید.',
 				'studio.render.unsupported': 'این صفحه چیزی دارد که هنوز رسم نمی‌شود.',
 				'studio.render.no_such_page': 'این صفحه دیگر وجود ندارد.',
 				'studio.render.canvas_too_large': 'اندازهٔ تصویر بزرگ‌تر از حد مجاز است.'
