@@ -224,6 +224,10 @@ pub fn inbound_suite(
     );
 
     if signs_body {
+        assert!(
+            !raw.is_empty(),
+            "the suite needs a non-empty body to tamper with"
+        );
         let mut tampered = raw.to_vec();
         let last = tampered.len() - 1;
         tampered[last] ^= 0x01;

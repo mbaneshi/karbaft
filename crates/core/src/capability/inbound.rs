@@ -28,9 +28,18 @@ pub fn check_lane(provider: &dyn InboundProvider, site: SiteLane) -> Result<(), 
     ))
 }
 
-/// Request headers, looked up without regard to case.
-#[derive(Debug, Clone, Default)]
+/// Request headers, looked up without regard to case. `Debug` shows the names only: a header can
+/// hold the token or the signature.
+#[derive(Clone, Default)]
 pub struct Headers(Vec<(String, String)>);
+
+impl fmt::Debug for Headers {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_list()
+            .entries(self.0.iter().map(|(k, _)| k))
+            .finish()
+    }
+}
 
 impl Headers {
     pub fn with(mut self, name: &str, value: &str) -> Headers {
@@ -47,9 +56,17 @@ impl Headers {
     }
 }
 
-/// Query-string pairs.
-#[derive(Debug, Clone, Default)]
+/// Query-string pairs. `Debug` shows the names only: a challenge request carries a token.
+#[derive(Clone, Default)]
 pub struct Query(Vec<(String, String)>);
+
+impl fmt::Debug for Query {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_list()
+            .entries(self.0.iter().map(|(k, _)| k))
+            .finish()
+    }
+}
 
 impl Query {
     pub fn with(mut self, name: &str, value: &str) -> Query {
@@ -103,7 +120,8 @@ pub fn constant_time_eq(a: &[u8], b: &[u8]) -> bool {
 pub struct Verified {
     /// The provider's own id for the event; with the provider's id it is the de-duplication key.
     pub event_id: String,
-    /// The provider's timestamp, where it sends one (the replay window applies).
+    /// The provider's timestamp, where it sends one (the replay window applies). `None` means the
+    /// provider sends none, and the window is skipped: de-duplication alone guards against replay.
     pub timestamp: Option<DateTime<Utc>>,
 }
 
