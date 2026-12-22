@@ -59,7 +59,8 @@ export const ICONS: Record<string, { weights: readonly IconWeight[]; flip: boole
 	'pencil': { weights: ["regular"], flip: false },
 	'arrow-up': { weights: ["regular"], flip: false },
 	'arrow-down': { weights: ["regular"], flip: false },
-	'trash': { weights: ["regular"], flip: false }
+	'trash': { weights: ["regular"], flip: false },
+	'power': { weights: ["regular"], flip: false }
 };
 
 /** The sprite's URL (served by the binary for both the site and the dashboard). */

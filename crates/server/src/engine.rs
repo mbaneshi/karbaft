@@ -12,8 +12,8 @@ use karb_core::proposal::Proposals;
 use karb_engine::{
     AlertSink, ApprovalStore, BudgetGuard, ConfigHash, ConfigStore, Control, Credit, CreditSource,
     CreditWatch, EngineConfig, EngineDeps, EngineGuard, ExchangeRate, Gateway, GuardLimits,
-    Guarded, Journal, ProviderCost, RunStore, Runner, Scheduler, check_against_registry,
-    gateway::Jitter, tool_autonomy,
+    Guarded, Journal, ProviderCost, RunStore, Runner, Scheduler, WorkflowStore, Workflows,
+    check_against_registry, gateway::Jitter, tool_autonomy,
 };
 use karb_provider_openai_compat::OpenAiCompat;
 use sqlx::SqlitePool;
@@ -37,10 +37,12 @@ pub(crate) struct EngineBoot {
     pub(crate) approvals: ApprovalStore,
     pub(crate) control: Control,
     pub(crate) budgets: BudgetGuard,
+    /// What `engine.workflow.*` and `engine.run.start` work with.
+    pub(crate) workflows: Workflows,
     sink: Arc<dyn AlertSink>,
     /// The site's engine config, when present and valid: only then does
     /// the engine tick run.
-    loaded: Option<(EngineConfig, ConfigHash)>,
+    loaded: Option<Arc<(EngineConfig, ConfigHash)>>,
 }
 
 /// Creates the engine's tables and stores. A missing or broken engine
@@ -62,9 +64,10 @@ pub(crate) async fn engine_boot(
         karb_engine::load_dir(&dir)
             .inspect_err(|e| tracing::error!(error = %e, "engine config invalid; agent engine off"))
             .ok()
+            .map(Arc::new)
     };
     let budgets = loaded
-        .as_ref()
+        .as_deref()
         .map(|(cfg, _)| cfg.budgets.clone())
         .unwrap_or_default();
     let sink: Arc<dyn AlertSink> = Arc::new(OwnerAlertSink::new(
@@ -84,6 +87,12 @@ pub(crate) async fn engine_boot(
             chrono::Duration::hours(i64::from(budgets.approval_ttl_hours)),
         ),
         control,
+        workflows: Workflows {
+            runs: RunStore::new(pool.clone(), clock.clone()),
+            switches: WorkflowStore::new(pool.clone(), clock.clone()),
+            loaded: loaded.clone(),
+            pool: pool.clone(),
+        },
         budgets: BudgetGuard::new(pool.clone(), clock.clone(), budgets, sink.clone()),
         sink,
         loaded,
@@ -169,13 +178,16 @@ async fn engine_tick(
     let jitter: Jitter = Arc::new(engine_backoff);
     let mut providers: BTreeMap<String, Arc<dyn AiProvider>> = BTreeMap::new();
     for a in &state.config.ai {
-        let p = Arc::new(OpenAiCompat::new(
-            a.id.clone(),
-            a.api_base.clone(),
-            a.token.clone(),
-            a.model.clone(),
-            Duration::from_secs(a.timeout_secs),
-        )?);
+        let p = Arc::new(
+            OpenAiCompat::new(
+                a.id.clone(),
+                a.api_base.clone(),
+                a.token.clone(),
+                a.model.clone(),
+                Duration::from_secs(a.timeout_secs),
+            )?
+            .local(a.local),
+        );
         providers.entry(a.id.clone()).or_insert_with(|| {
             Arc::new(Guarded::new(
                 p,
@@ -199,18 +211,18 @@ async fn engine_tick(
         gateway: Arc::new(gateway),
         commands: state.commands.clone(),
         configs,
-        // Phase A has no owner identity: the system actor holds no
-        // permissions, so the model is offered no tools, and the runner
+        // A run a workflow started acts for the person who turned the
+        // workflow on. Any other run has no owner: the system actor holds
+        // no permissions, so the model is offered no tools, and the runner
         // denies any call to a tool it was not offered before it can reach
-        // the approval queue (fail closed). A later phase supplies the
-        // real owner.
+        // the approval queue (fail closed).
         owner: Actor::system(),
         clock: clock.clone(),
         ids: state.ids.clone(),
         sink: engine.sink.clone(),
         pool: pool.clone(),
         cost: Arc::new(cost),
-        prices: state.config.wallet.as_ref().and_then(|w| w.prices.clone()),
+        gate: state.agent.gate.clone(),
     });
     let scheduler = Scheduler::new(runs, Arc::new(engine.approvals.clone()), clock.clone());
     Ok(EngineTick { runner, scheduler })
@@ -226,7 +238,7 @@ async fn engine_tick(
 /// the registry check: a config the registry refuses stops the tick but
 /// cannot silence the balance alert (#237).
 pub(crate) async fn spawn_engine(state: &AppState, engine: EngineBoot) {
-    let Some((cfg, hash)) = engine.loaded.clone() else {
+    let Some((cfg, hash)) = engine.loaded.as_deref().cloned() else {
         return;
     };
     let rate = ExchangeRate::default();

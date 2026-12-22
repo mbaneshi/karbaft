@@ -45,10 +45,47 @@ fn system() -> Actor {
     }
 }
 
+/// What the subscription hands `crm.referral.ask` for one opportunity.
+async fn ask(s: &Site, opp: &str, now: &str) -> Value {
+    s.run_at(
+        &system(),
+        "crm.referral.ask",
+        json!({"entity_type": "crm_opportunity", "entity_id": opp,
+               "event": "crm_opportunity.updated", "at": now}),
+        utc(now),
+    )
+    .await
+    .unwrap()
+}
+
+/// One tick as the site sees it: the pulse, then the referral ask for every
+/// opportunity, as its subscription delivers it after any change. The asks
+/// written are reported as `referrals_drafted` and their skip codes join the
+/// pulse's. A deal that is not won, already stamped, not yet due or switched
+/// off is not a skip.
 async fn pulse(s: &Site, now: &str) -> Value {
-    s.run_at(&system(), "crm.pulse.run", json!({}), utc(now))
+    let mut out = s
+        .run_at(&system(), "crm.pulse.run", json!({}), utc(now))
         .await
-        .unwrap()
+        .unwrap();
+    let ids: Vec<(String,)> = sqlx::query_as("SELECT id FROM crm_crm_opportunity ORDER BY id")
+        .fetch_all(s.pool())
+        .await
+        .unwrap();
+    let mut asked = 0;
+    for (id,) in ids {
+        let r = ask(s, &id, now).await;
+        if r["asked"] == true {
+            asked += 1;
+        } else if let Some(code) = r["skipped"].as_str()
+            && !["not_won", "asked", "off"].contains(&code)
+        {
+            let n = out["skipped"][code].as_u64().unwrap_or(0);
+            out["skipped"][code] = json!(n + 1);
+        }
+    }
+    out["referrals_drafted"] = json!(asked);
+    out
 }
 
 struct Fx {
@@ -1134,7 +1171,7 @@ async fn a_pulse_referral_keeps_its_reason_but_its_body_is_editable() {
 }
 
 #[tokio::test]
-async fn batch_of_twenty_is_shared_by_follow_ups_and_referrals() {
+async fn referral_asks_are_not_held_to_the_follow_up_batch() {
     let s = site().await;
     let f = fx_ref(&s).await;
     // 15 due follow-ups and 6 won deals past the wait, each with a sent
@@ -1168,12 +1205,137 @@ async fn batch_of_twenty_is_shared_by_follow_ups_and_referrals() {
     }
     let out = pulse(&s, LATER).await;
     assert_eq!(out["drafted"], 15, "{out}");
-    assert_eq!(out["referrals_drafted"], 5, "{out}");
-    // Oldest close first: the last one waits, untouched.
-    assert!(opp_field(&s, &won[5], "referral_asked_at").await.is_null());
-    let out = pulse(&s, LATER).await;
-    assert_eq!(out["referrals_drafted"], 1, "{out}");
+    assert_eq!(out["referrals_drafted"], 6, "{out}");
     assert_eq!(referrals(&s).await.len(), 6);
+    for opp in &won {
+        assert!(opp_field(&s, opp, "referral_asked_at").await.is_string());
+    }
+    let out = pulse(&s, LATER).await;
+    assert_eq!(out["referrals_drafted"], 0, "{out}");
+}
+
+// ------------------------- the referral ask on its subscription (ADR 0049)
+
+/// The live run-once jobs of the CRM as `(key, command, run_at)`.
+async fn waiting_jobs(s: &Site) -> Vec<(String, String, String)> {
+    sqlx::query_as(
+        "SELECT key, command, run_at FROM job_once
+         WHERE module = 'crm' AND status = 'pending' ORDER BY run_at, key",
+    )
+    .fetch_all(s.pool())
+    .await
+    .unwrap()
+}
+
+#[tokio::test]
+async fn the_module_declares_its_referral_subscriptions() {
+    let s = site().await;
+    let subs = s.subscriptions();
+    let events: Vec<&str> = subs.iter().map(|(_, d)| d.event).collect();
+    assert_eq!(
+        events,
+        ["crm_opportunity.updated", "crm_opportunity.created"]
+    );
+    for (module, d) in subs {
+        assert_eq!(module, "crm");
+        assert_eq!(d.command, "crm.referral.ask");
+        assert_eq!(d.perms, ["crm:system"]);
+        assert!(d.delay.is_zero());
+    }
+}
+
+#[tokio::test]
+async fn a_deal_won_today_waits_in_one_job_until_it_is_due() {
+    let s = site().await;
+    let f = fx_ref(&s).await;
+    send_manual(&s, &f).await;
+    mark_won(&s, &f.opp).await;
+    let out = ask(&s, &f.opp, WON).await;
+    assert_eq!(out["asked"], false, "{out}");
+    assert_eq!(out["scheduled"], "2027-01-17T09:00:00.000Z", "{out}");
+    // A second event for the same deal schedules nothing new.
+    ask(&s, &f.opp, WON_29).await;
+    let jobs = waiting_jobs(&s).await;
+    assert_eq!(jobs.len(), 1, "{jobs:?}");
+    assert!(jobs[0].0.starts_with(&format!("referral:{}:d", f.opp)));
+    assert_eq!(jobs[0].1, "crm.referral.ask");
+    assert_eq!(jobs[0].2, "2027-01-17T09:00:00.000Z");
+    assert!(referrals(&s).await.is_empty());
+    // The job's run writes the ask, also when it starts a moment early.
+    let out = ask(&s, &f.opp, "2027-01-17T08:59:59.999Z").await;
+    assert_eq!(out["asked"], true, "{out}");
+    assert_eq!(referrals(&s).await.len(), 1);
+}
+
+#[tokio::test]
+async fn a_due_deal_that_cannot_be_asked_is_tried_daily_for_thirty_days() {
+    let s = site().await;
+    let f = fx_ref(&s).await;
+    send_manual(&s, &f).await;
+    mark_won(&s, &f.opp).await;
+    settings(&s, json!({"pulse_enabled": false})).await;
+    let out = ask(&s, &f.opp, WON_31).await;
+    assert_eq!(
+        out,
+        json!({"asked": false, "skipped": "off", "retry": true})
+    );
+    // More events for the same deal that day join the one waiting job.
+    ask(&s, &f.opp, "2027-01-18T11:00:00Z").await;
+    ask(&s, &f.opp, "2027-01-18T15:00:00Z").await;
+    let jobs = waiting_jobs(&s).await;
+    assert_eq!(jobs.len(), 1, "{jobs:?}");
+    assert_eq!(jobs[0].2, "2027-01-19T09:00:00.000Z");
+    // Switched on meanwhile: the next try asks.
+    settings(&s, json!({"pulse_enabled": true})).await;
+    assert_eq!(ask(&s, &f.opp, "2027-01-19T09:00:00Z").await["asked"], true);
+
+    // Another deal stays off: thirty days past its due time it is dropped.
+    let (_, opp2) = second_due(&s, "کلینیک ماه").await;
+    mark_won(&s, &opp2).await;
+    settings(&s, json!({"referral_asset_tag": ""})).await;
+    let before = waiting_jobs(&s).await.len();
+    let out = ask(&s, &opp2, "2027-02-16T09:00:00Z").await;
+    assert_eq!(out, json!({"asked": false, "skipped": "off"}));
+    assert_eq!(waiting_jobs(&s).await.len(), before);
+}
+
+#[tokio::test]
+async fn winning_a_deal_reaches_the_ask_through_the_subscription() {
+    let s = site().await;
+    let f = fx_ref(&s).await;
+    send_manual(&s, &f).await;
+    let scanner = Actor {
+        perms: vec!["subscription:system".into()],
+        ..Actor::system()
+    };
+    let scan = async |now: &str| {
+        s.run_at(&scanner, "subscription.scan", json!({}), utc(now))
+            .await
+            .unwrap()["scheduled"]
+            .clone()
+    };
+    // The first pass only places the bookmarks: nothing older fires.
+    assert_eq!(scan(SEND).await, 0);
+    mark_won(&s, &f.opp).await;
+    assert_eq!(scan(WON).await, 1);
+    assert_eq!(scan(WON).await, 0);
+    let jobs = waiting_jobs(&s).await;
+    assert_eq!(jobs.len(), 1, "{jobs:?}");
+    assert!(jobs[0].0.starts_with("sub:crm.referral.updated:"));
+    assert_eq!(jobs[0].1, "crm.referral.ask");
+    let (input,): (String,) = sqlx::query_as("SELECT input FROM job_once WHERE module = 'crm'")
+        .fetch_one(s.pool())
+        .await
+        .unwrap();
+    let input: Value = serde_json::from_str(&input).unwrap();
+    assert_eq!(input["entity_type"], "crm_opportunity");
+    assert_eq!(input["entity_id"], f.opp);
+    // What the job runner does with it.
+    let out = s
+        .run_at(&system(), "crm.referral.ask", input, utc(WON))
+        .await
+        .unwrap();
+    assert_eq!(out["scheduled"], "2027-01-17T09:00:00.000Z", "{out}");
 }
 
 /// The generic update with `fields` over the stored data, not unwrapped.
@@ -1554,7 +1716,16 @@ async fn an_invalid_won_deal_skips_its_referral_and_leaves_no_draft() {
     assert_eq!(r.len(), 1);
     assert_eq!(r[0]["opportunity"], f.opp);
     assert!(opp_field(&s, &opp2, "referral_asked_at").await.is_null());
-    bad.check(&s).await;
+    // No draft and no write to the row; its one new event says the ask
+    // waits for another try.
+    let marked = referrals(&s).await;
+    assert!(marked.iter().all(|d| d["opportunity"] != opp2.as_str()));
+    assert_eq!(
+        s.get("crm_opportunity", &opp2).await.unwrap()["version"],
+        bad.version
+    );
+    assert_eq!(events_of(&s, &opp2).await, bad.events + 1);
+    assert_eq!(count(&s, "SELECT COUNT(*) FROM crm_outreach_seal").await, 0);
 }
 
 #[tokio::test]
@@ -1592,8 +1763,11 @@ async fn an_invalid_opportunity_skips_the_stale_flag_and_the_rest_are_flagged() 
 }
 
 /// #582: stored data that is not JSON at all makes `json_extract` raise an
-/// error. The row is left out of all three candidate queries and counted
-/// once, and the other rows are still drafted, asked and flagged.
+/// error. The tick leaves the row out of its candidate queries and counts it
+/// once, and the other rows are still drafted, asked and flagged. The
+/// referral ask runs per opportunity from its events; asked for this row
+/// directly (as the `pulse` helper here does for every row), it answers
+/// `unreadable_row` and writes nothing.
 #[tokio::test]
 async fn an_opportunity_that_is_not_json_is_counted_once_and_the_rest_still_run() {
     let s = site().await;
@@ -1653,7 +1827,8 @@ async fn an_opportunity_that_is_not_json_is_counted_once_and_the_rest_still_run(
     assert_eq!(out["drafted"], 1, "{out}");
     assert_eq!(out["referrals_drafted"], 1, "{out}");
     assert_eq!(out["stale_marked"], 1, "{out}");
-    assert_eq!(out["skipped"], json!({"unreadable_row": 1}), "{out}");
+    // Once by the tick, once by the helper's direct referral ask of the row.
+    assert_eq!(out["skipped"], json!({"unreadable_row": 2}), "{out}");
     assert_eq!(opp_field(&s, &old, "stale").await, true);
     // The bad row is as it was: same text, no event of its own.
     let (data,): (String,) = sqlx::query_as("SELECT data FROM crm_crm_opportunity WHERE id = ?")
@@ -1666,7 +1841,12 @@ async fn an_opportunity_that_is_not_json_is_counted_once_and_the_rest_still_run(
 
     // Still counted on the next tick, so it stays visible until fixed.
     let again = pulse(&s, WON_31).await;
-    assert_eq!(again["skipped"]["unreadable_row"], 1, "{again}");
+    assert_eq!(again["skipped"]["unreadable_row"], 2, "{again}");
+    let tick = s
+        .run_at(&system(), "crm.pulse.run", json!({}), utc(WON_31))
+        .await
+        .unwrap();
+    assert_eq!(tick["skipped"], json!({"unreadable_row": 1}), "{tick}");
 }
 
 #[tokio::test]

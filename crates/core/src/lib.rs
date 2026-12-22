@@ -22,6 +22,7 @@ pub mod jalali;
 pub mod jobs;
 pub mod module;
 pub mod module_db;
+pub mod money;
 pub mod notify;
 pub mod otp;
 pub mod outbox;
@@ -37,6 +38,7 @@ pub mod sdk;
 pub mod settings;
 pub mod site;
 pub mod storage;
+pub mod subscription;
 #[cfg(feature = "testkit")]
 pub mod testkit;
 pub mod text;

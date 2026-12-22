@@ -181,6 +181,10 @@ impl AiProvider for Guarded {
         self.inner.id()
     }
 
+    fn is_local(&self) -> bool {
+        self.inner.is_local()
+    }
+
     async fn complete(&self, req: &AiRequest) -> Result<AiResponse, CapabilityError> {
         let mut attempt = 0;
         loop {

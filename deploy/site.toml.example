@@ -31,6 +31,8 @@ trust_proxy = true
 # id = "local"
 # api_base = "http://127.0.0.1:8080/v1"
 # model = "qwen2.5"
+# local = true                        # this model runs on your own machines: a site whose
+#                                     # AI setting is "local model only" may reach it
 
 # Zibal payment gateway, for wallet top-ups. Absent: top-up is refused.
 # Zibal only accepts requests from Iranian IP addresses. "zibal" is Zibal's

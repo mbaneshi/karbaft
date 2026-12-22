@@ -168,6 +168,60 @@ async fn chat_without_ai_is_capability_missing() {
 }
 
 #[tokio::test]
+async fn chat_on_a_site_with_ai_off_is_refused_and_asks_no_model() {
+    let f = fake(vec![]);
+    let t = setup(Capabilities::default().with_ai(f.clone())).await;
+    let (status, body) = call(
+        &t.app,
+        "PUT",
+        "/v1/settings/ai",
+        Some(&t.owner),
+        Some(json!({"value": {"mode": "off"}, "version": 0})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+
+    let (status, body) = call(
+        &t.app,
+        "POST",
+        "/v1/agent/chat",
+        Some(&t.owner),
+        Some(json!({"text": "سلام"})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
+    assert_eq!(body["code"], "ai.off");
+    assert!(f.seen.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn chat_on_a_local_only_site_without_a_local_model_says_so() {
+    let f = fake(vec![]);
+    let t = setup(Capabilities::default().with_ai(f.clone())).await;
+    let (status, body) = call(
+        &t.app,
+        "PUT",
+        "/v1/settings/ai",
+        Some(&t.owner),
+        Some(json!({"value": {"mode": "local_only"}, "version": 0})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+
+    let (status, body) = call(
+        &t.app,
+        "POST",
+        "/v1/agent/chat",
+        Some(&t.owner),
+        Some(json!({"text": "سلام"})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE, "{body}");
+    assert_eq!(body["code"], "ai.no_local_model");
+    assert!(f.seen.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
 async fn chat_ai_down_is_agent_unavailable() {
     let f = fake(vec![Err(CapabilityError::Unavailable("down".into()))]);
     let t = setup(Capabilities::default().with_ai(f)).await;
