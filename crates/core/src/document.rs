@@ -4,14 +4,13 @@
 //! written in the owner's transaction through the `*_in` functions below.
 //! Every query is in `document/sqlite.rs`; nothing here is in `sdk`.
 
-use crate::clock::{Clock, to_db};
+use crate::clock::to_db;
 use crate::ctx::Ctx;
 use crate::eventlog::{self, NewEvent};
 use chrono::{DateTime, Duration, Utc};
 use serde::Serialize;
 use serde_json::Value;
 use sqlx::{SqliteConnection, SqlitePool};
-use std::sync::Arc;
 
 pub mod commands;
 mod sqlite;
