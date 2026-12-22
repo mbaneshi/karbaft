@@ -194,18 +194,30 @@ impl Recipe {
 
 /// `karb pack apply --recipe <file>`: the recipe is read and resolved
 /// before the site is opened, so a bad file changes nothing.
-pub async fn apply_cli(config: Config, path: &Path, dry_run: bool) -> anyhow::Result<()> {
+pub async fn apply_cli(
+    config: Config,
+    path: &Path,
+    dry_run: bool,
+    with_demo: bool,
+) -> anyhow::Result<()> {
     let recipe = Recipe::from_file(path)?;
     let (pack, vars) = (recipe.pack()?, recipe.vars()?);
     if let Some(d) = &recipe.direction {
         println!("direction {d}");
+    }
+    let demo = match with_demo {
+        true => crate::pack_demo::Demo::of(&pack)?,
+        false => None,
+    };
+    if with_demo && demo.is_none() {
+        println!("pack {} has no demo data", pack.id);
     }
     let caps = crate::app::capabilities(&config)?;
     let mut modules: Vec<Box<dyn karb_core::module::Module>> =
         vec![Box::new(karb_core::site::SiteModule)];
     modules.extend(karb_modules::all());
     let state = crate::app::build_state(config, modules, caps).await?;
-    for change in pack::apply(&state, &pack, &vars, dry_run).await? {
+    for change in crate::pack_demo::apply(&state, &pack, &vars, demo.as_ref(), dry_run).await? {
         println!("{change}");
     }
     if dry_run {

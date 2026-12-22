@@ -1,0 +1,40 @@
+{
+  "seed": [
+    {
+      "type": "lead",
+      "key": "demo-lead-1",
+      "data": {
+        "name": "مریم نمونه",
+        "phone": "09700000111",
+        "message": "سلام، برای جرم‌گیری وقت می‌خواستم. عصرها می‌توانم بیایم. (پیام نمونه)",
+        "consent": true,
+        "page": "contact",
+        "status": "new"
+      }
+    },
+    {
+      "type": "lead",
+      "key": "demo-lead-2",
+      "data": {
+        "name": "رضا نمونه‌زاده",
+        "phone": "09700000112",
+        "message": "هزینهٔ ایمپلنت یک دندان حدوداً چقدر است؟ (پیام نمونه)",
+        "consent": true,
+        "page": "contact",
+        "status": "contacted"
+      }
+    },
+    {
+      "type": "lead",
+      "key": "demo-lead-3",
+      "data": {
+        "name": "خانوادهٔ نمونه",
+        "phone": "09700000113",
+        "message": "برای معاینهٔ دختر پنج‌ساله‌ام نوبت می‌خواهم. (پیام نمونه)",
+        "consent": true,
+        "page": "home",
+        "status": "won"
+      }
+    }
+  ]
+}
