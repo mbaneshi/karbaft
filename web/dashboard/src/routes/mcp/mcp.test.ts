@@ -115,4 +115,15 @@ describe('outside assistants page', () => {
 		expect(hrefs(['faq', 'mcp'])).toContain('/mcp');
 		expect(buildMenu(routeMenus, { ...ctx, perms: ['lead:read'], modules: ['mcp'] }).map((e) => e.href)).not.toContain('/mcp');
 	});
+
+	it('says that reading covers unpublished rows, only when something can be read', async () => {
+		vi.mocked(api.mcpKeys).mockResolvedValue({ keys: [] });
+		const first = render(Page);
+		await waitFor(() => expect(screen.getByText(MCP.readsAll)).toBeInTheDocument());
+		first.unmount();
+		vi.mocked(api.mcpTypes).mockResolvedValue({ items: [TYPES[0]] });
+		render(Page);
+		await screen.findByLabelText(MCP.scopeSome, { exact: false });
+		expect(screen.queryByText(MCP.readsAll)).not.toBeInTheDocument();
+	});
 });

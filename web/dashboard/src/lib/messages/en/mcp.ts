@@ -10,6 +10,7 @@ export const MCP = {
 	scopeAll: 'Everything the site offers assistants',
 	scopeSome: 'Limit this key to some parts',
 	scopeNone: 'Choose at least one.',
+	readsAll: 'Read access also covers unpublished rows.',
 	noTypes: 'No part of this site is offered to assistants yet.',
 	can: { read: 'read', propose: 'propose changes' },
 	create: 'Make key',

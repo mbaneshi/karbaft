@@ -170,6 +170,9 @@
 							{/each}
 						</div>
 					{/if}
+					{#if types.some((t) => t.read)}
+						<p class="muted">{MCP.readsAll}</p>
+					{/if}
 				{/if}
 			</fieldset>
 			<Button type="submit" variant="primary" icon="plus" loading={creating}>{MCP.create}</Button>

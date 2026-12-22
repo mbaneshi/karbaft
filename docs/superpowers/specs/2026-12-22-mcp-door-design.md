@@ -99,7 +99,7 @@ Two things follow:
 - **Until then, the keys screen says so.** Next to the list of what a key
   may read, the screen shows: «دسترسی خواندن، ردیف‌های منتشرنشده را هم
   در بر می‌گیرد.» (a read permission covers unpublished rows too). The
-  sentence is decided here; the screen gets it in a later change.
+  screen shows it whenever a key could read anything.
 
 ### People who sign in by phone code
 
