@@ -554,6 +554,9 @@ pub struct AiConfig {
     /// Secret: absent for a local model. Never logged or shown.
     pub token: Option<String>,
     pub timeout_secs: u64,
+    /// The model runs on the site's own machines, so a site set to
+    /// `local_only` may reach it. The operator vouches for it; default false.
+    pub local: bool,
 }
 
 impl<'de> Deserialize<'de> for AiConfig {
@@ -565,12 +568,12 @@ impl<'de> Deserialize<'de> for AiConfig {
         if let Some(k) = t.keys().find(|k| {
             !matches!(
                 k.as_str(),
-                "id" | "api_base" | "model" | "token" | "timeout_secs"
+                "id" | "api_base" | "model" | "token" | "timeout_secs" | "local"
             )
         }) {
             let k: String = k.chars().take(32).collect();
             return Err(D::Error::custom(format!(
-                "unknown key `{k}` in [[ai]]; expected `id`, `api_base`, `model`, `token` or `timeout_secs`"
+                "unknown key `{k}` in [[ai]]; expected `id`, `api_base`, `model`, `token`, `timeout_secs` or `local`"
             )));
         }
         let string = |key: &str| -> Result<Option<String>, D::Error> {
@@ -599,12 +602,18 @@ impl<'de> Deserialize<'de> for AiConfig {
                 ));
             }
         };
+        let local = match t.get("local") {
+            None => false,
+            Some(toml::Value::Boolean(b)) => *b,
+            Some(_) => return Err(D::Error::custom("[[ai]] local must be true or false")),
+        };
         Ok(AiConfig {
             id,
             api_base,
             model,
             token,
             timeout_secs,
+            local,
         })
     }
 }
@@ -617,6 +626,7 @@ impl std::fmt::Debug for AiConfig {
             .field("model", &self.model)
             .field("token", &self.token.as_ref().map(|_| "[redacted]"))
             .field("timeout_secs", &self.timeout_secs)
+            .field("local", &self.local)
             .finish()
     }
 }
@@ -1018,6 +1028,20 @@ mod ai_tests {
         assert_eq!(c.ai[1].timeout_secs, 5);
         assert!(c.ai[1].token.is_none());
         assert!(!format!("{:?}", c.ai[0]).contains("\"t\""));
+    }
+
+    #[test]
+    fn an_ai_entry_is_local_only_when_it_says_so() {
+        let entry = |extra: &str| {
+            load(&format!(
+                "[[ai]]\nid = \"local\"\napi_base = \"http://127.0.0.1:8080/v1\"\nmodel = \"m\"\n{extra}"
+            ))
+        };
+        assert!(!entry("").unwrap().ai[0].local);
+        assert!(entry("local = true\n").unwrap().ai[0].local);
+        assert!(!entry("local = false\n").unwrap().ai[0].local);
+        let e = format!("{:#}", entry("local = \"yes\"\n").err().unwrap());
+        assert!(e.contains("local must be true or false"), "{e}");
     }
 
     #[test]

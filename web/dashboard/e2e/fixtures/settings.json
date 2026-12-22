@@ -1,5 +1,8 @@
 {
   "defaults": {
+    "ai": {
+      "mode": "online"
+    },
     "brain": {
       "area": "",
       "audience": "",
@@ -1442,6 +1445,39 @@
             "tone",
             "services",
             "faqs"
+          ]
+        }
+      },
+      {
+        "group": "ai",
+        "label": "هوش مصنوعی",
+        "schema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "additionalProperties": false,
+          "description": "The `ai` settings group: the site's switch for every model call. A site\nthat never saved it is `online`.",
+          "properties": {
+            "mode": {
+              "default": "online",
+              "description": "Where a site's model calls may go. `Off`: nowhere. `Online`: any\nconfigured provider, in order. `LocalOnly`: only a provider that says it\nruns on the site's own machines ([`super::AiProvider::is_local`]).",
+              "enum": [
+                "off",
+                "online",
+                "local_only"
+              ],
+              "type": "string",
+              "x-hint": "خاموش: هیچ متنی برای مدل فرستاده نمی‌شود. روشن: متن پس از پوشاندن شماره‌ها و ایمیل‌ها برای سرویس هوش مصنوعی فرستاده می‌شود. فقط مدل محلی: متن فقط به مدلی می‌رسد که روی سرور خود این سایت اجرا می‌شود.",
+              "x-label": "هوش مصنوعی",
+              "x-labels": [
+                "خاموش",
+                "روشن (آنلاین)",
+                "فقط مدل محلی"
+              ]
+            }
+          },
+          "title": "AiSettings",
+          "type": "object",
+          "x-order": [
+            "mode"
           ]
         }
       },

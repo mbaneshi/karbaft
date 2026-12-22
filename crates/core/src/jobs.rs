@@ -26,7 +26,7 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 use std::time::Duration;
 
-mod once;
+pub(crate) mod once;
 mod progress;
 pub use once::{Once, at, cancel_key};
 pub use progress::{Flow, Stop, StopInput, progress};

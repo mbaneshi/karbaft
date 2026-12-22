@@ -73,7 +73,7 @@ fn perm_ok(p: &str) -> bool {
 }
 
 /// 1 to [`MAX_PERMS`] permissions, each [`perm_ok`].
-fn perms_ok<S: AsRef<str>>(perms: &[S]) -> bool {
+pub(crate) fn perms_ok<S: AsRef<str>>(perms: &[S]) -> bool {
     (1..=MAX_PERMS).contains(&perms.len()) && perms.iter().all(|p| perm_ok(p.as_ref()))
 }
 

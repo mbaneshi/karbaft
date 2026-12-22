@@ -19,6 +19,7 @@ pub struct OpenAiCompat {
     token: Option<String>,
     model: String,
     client: reqwest::Client,
+    local: bool,
 }
 
 impl std::fmt::Debug for OpenAiCompat {
@@ -57,7 +58,15 @@ impl OpenAiCompat {
             token,
             model,
             client,
+            local: false,
         })
+    }
+
+    /// Marks the model as running on the site's own machines (`[[ai]]
+    /// local = true`): a site set to `local_only` may reach it.
+    pub fn local(mut self, local: bool) -> OpenAiCompat {
+        self.local = local;
+        self
     }
 
     /// `{api_base}/chat/completions`.
@@ -289,6 +298,10 @@ impl AiProvider for OpenAiCompat {
         &self.id
     }
 
+    fn is_local(&self) -> bool {
+        self.local
+    }
+
     async fn complete(&self, req: &AiRequest) -> Result<AiResponse, CapabilityError> {
         let mut resp = self.send(req).await?;
         if let Some(wait) = retry_wait(&resp) {
@@ -353,6 +366,13 @@ mod tests {
             Duration::from_secs(1),
         )
         .unwrap()
+    }
+
+    #[test]
+    fn a_provider_is_local_only_when_marked() {
+        assert!(!p("http://127.0.0.1:8080/v1").is_local());
+        assert!(p("http://127.0.0.1:8080/v1").local(true).is_local());
+        assert!(!p("http://127.0.0.1:8080/v1").local(false).is_local());
     }
 
     #[test]

@@ -64,6 +64,9 @@ impl TestSite {
             bus.clone(),
         )
         .await?;
+        // `subscription.scan`, as the server registers it.
+        crate::subscription::Subscriptions::new(pool.clone(), registry.subscriptions())?
+            .register_commands(&mut commands);
         Ok(TestSite {
             _dir: dir,
             store: EntityStore::new(pool.clone(), bus),
@@ -77,6 +80,11 @@ impl TestSite {
     /// Every job the registered modules declare, as `(module, job)`.
     pub fn jobs(&self) -> Vec<(String, JobDecl)> {
         self.registry.jobs()
+    }
+
+    /// Every subscription the registered modules declare, as `(module, subscription)`.
+    pub fn subscriptions(&self) -> Vec<(String, crate::subscription::SubscriptionDecl)> {
+        self.registry.subscriptions()
     }
 
     /// Every inbox source the registered modules declare.

@@ -11,14 +11,9 @@
 //! today's follow-up list. Sender limits are not checked here; they apply at
 //! approval. The log line carries counts only, never a name, number or body.
 //!
-//! S6: a won deal (stage `won` or `onboarding`) gets one referral ask
-//! `referral_after_days` after it closed (`won_at`, else the row's
-//! `updated_at`), from the referral asset, on the same inherited channel and
-//! contact. `referral_asked_at` is set in the same transaction as the draft
-//! as a fast filter; the referral draft itself (any state) is the record
-//! that keeps each opportunity to one ask (skip `already_asked`). Referral asks share the tick's
-//! [`BATCH`] with follow-ups and do not count toward `max_followups`; an
-//! empty `referral_asset_tag` turns them off.
+//! The referral ask of a won deal (S6) is not part of the tick: it runs
+//! from a subscription on the opportunity's events (`referral.rs`) and
+//! shares [`draft_one`] with the follow-ups here.
 //!
 //! One bad row does not stop the tick (#566): a row whose opportunity,
 //! business, contact or last outreach is gone or cannot be read, or whose
@@ -51,8 +46,7 @@ pub const FOLLOWUP_REASON: &str = "پیگیری خودکار";
 pub const REFERRAL_REASON: &str = "درخواست معرفی";
 /// The reasons only the pulse writes (and reject keeps as a prefix).
 pub(crate) const MARKERS: [&str; 2] = [FOLLOWUP_REASON, REFERRAL_REASON];
-/// Drafts (follow-ups and referral asks together) written per tick; the
-/// rest wait for the next tick.
+/// Follow-up drafts written per tick; the rest wait for the next tick.
 const BATCH: u32 = 20;
 /// Opportunities read per tick: a bound on one tick's work, not a rule.
 const SCAN: i64 = 5000;
@@ -77,8 +71,6 @@ pub struct PulseOut {
     pub ran: bool,
     /// Follow-up drafts written by this tick.
     pub drafted: u32,
-    /// Referral asks written by this tick (one per won deal, ever).
-    pub referrals_drafted: u32,
     /// Due opportunities not drafted, rows the stale pass could not write
     /// back and opportunities whose stored data is not JSON
     /// (`unreadable_row`), by reason.
@@ -115,18 +107,16 @@ impl Command for PulseRun {
         };
         not_json(&mut tx, &mut out).await?;
         follow_ups(&mut tx, ctx, &settings, now, &mut out).await?;
-        referrals(&mut tx, ctx, &settings, now, &mut out).await?;
         stale(&mut tx, ctx, &settings, now, &mut out).await?;
         // A tick that kept no write is dropped, not committed: there is
         // nothing to keep. Committing it would trip the kernel's
         // no-unlogged-change check (K1) when a rolled-back row had inserted
         // a seal but its create was refused, since `total_changes()` still
         // counts that insert and no event was counted.
-        if out.drafted + out.referrals_drafted + out.stale_marked + out.stale_cleared > 0 {
+        if out.drafted + out.stale_marked + out.stale_cleared > 0 {
             tx.commit().await?;
             tracing::info!(
                 drafted = out.drafted,
-                referrals_drafted = out.referrals_drafted,
                 skipped = ?out.skipped,
                 stale_marked = out.stale_marked,
                 stale_cleared = out.stale_cleared,
@@ -144,7 +134,7 @@ impl Command for PulseRun {
 
 /// Counts the opportunities whose stored data is not JSON at all (#582),
 /// once per tick, as `unreadable_row`. `json_extract` raises an error on
-/// such a row, which would fail the whole query, so the three candidate
+/// such a row, which would fail the whole query, so the candidate
 /// queries below leave these rows out; this count keeps them visible. The
 /// `CASE` in those queries is what guarantees `json_valid` is checked
 /// before `json_extract` runs (SQLite does not promise an order for `AND`).
@@ -206,59 +196,6 @@ async fn follow_ups(
     Ok(())
 }
 
-/// Drafts the referral asks that are due, oldest close first, while the
-/// tick's [`BATCH`] has room. Off while `referral_asset_tag` is empty.
-async fn referrals(
-    tx: &mut Tx,
-    ctx: &Ctx,
-    settings: &OutreachSettings,
-    now: DateTime<Utc>,
-    out: &mut PulseOut,
-) -> Result<(), CommandError> {
-    if settings.referral_asset_tag.trim().is_empty() {
-        return Ok(());
-    }
-    let rows: Vec<(String, Option<String>, String)> = sqlx::query_as(
-        "SELECT id, json_extract(data, '$.won_at'), updated_at FROM crm_crm_opportunity
-         WHERE CASE WHEN json_valid(data) THEN
-                   json_extract(data, '$.stage') IN ('won', 'onboarding')
-                   AND COALESCE(json_extract(data, '$.referral_asked_at'), '') = ''
-               ELSE 0 END
-         ORDER BY id LIMIT ?",
-    )
-    .bind(SCAN)
-    .fetch_all(tx.conn())
-    .await
-    .map_err(other)?;
-    let wait = Duration::days(i64::from(settings.referral_after_days.max(1)));
-    let mut due = Vec::new();
-    for (id, won_at, updated_at) in rows {
-        // The close time, else the row's last change (a stage set by hand).
-        let clock = match won_at.as_deref().map(str::trim) {
-            Some(w) if !w.is_empty() => w.to_owned(),
-            _ => updated_at,
-        };
-        match clock.parse::<DateTime<Utc>>() {
-            Ok(at) if at + wait <= now => due.push((at, id)),
-            Ok(_) => {}
-            Err(_) => skip(out, "unreadable_date"),
-        }
-    }
-    due.sort();
-    for (_, id) in due {
-        if out.drafted + out.referrals_drafted >= BATCH {
-            break;
-        }
-        savepoint(tx).await?;
-        let row = referral_row(tx, ctx, settings, now, &id).await;
-        match settle(tx, row).await? {
-            Ok(()) => out.referrals_drafted += 1,
-            Err(code) => skip(out, &code),
-        }
-    }
-    Ok(())
-}
-
 /// One due follow-up: the draft, then `next_follow_up` moved
 /// `recontact_days` (at least one day) past the tick.
 async fn follow_up_row(
@@ -278,29 +215,12 @@ async fn follow_up_row(
     Ok(())
 }
 
-/// One due referral ask: the draft, then `referral_asked_at` stamped.
-async fn referral_row(
-    tx: &mut Tx,
-    ctx: &Ctx,
-    settings: &OutreachSettings,
-    now: DateTime<Utc>,
-    id: &str,
-) -> Result<(), RowErr> {
-    draft_one(tx, ctx, settings, id, Kind::Referral).await?;
-    let (mut opp, version) = row(tx.conn(), SQL_OPPORTUNITY, id).await?;
-    opp["referral_asked_at"] = json!(now.format(TS).to_string());
-    tx.update(ctx, Opportunity::TYPE, id, opp, version)
-        .await
-        .map_err(refused_write)?;
-    Ok(())
-}
-
 /// The skip code of a row the pulse cannot read or write back.
-const UNREADABLE: &str = "unreadable_row";
+pub(crate) const UNREADABLE: &str = "unreadable_row";
 
 /// Why one row is not done: a skip code (the tick goes on), or a failure
 /// that fails the whole tick (a database error).
-enum RowErr {
+pub(crate) enum RowErr {
     Skip(String),
     Fail(CommandError),
 }
@@ -317,7 +237,7 @@ fn unreadable<E>(_: E) -> RowErr {
 
 /// A write the row itself made impossible (the schema or a reference
 /// refuses it, the row is gone) skips the row; anything else fails the tick.
-fn refused_write(e: CommandError) -> RowErr {
+pub(crate) fn refused_write(e: CommandError) -> RowErr {
     match e {
         CommandError::Invalid(_)
         | CommandError::EntityNotFound
@@ -328,7 +248,7 @@ fn refused_write(e: CommandError) -> RowErr {
 
 /// One row's `(data, version)` by id, `None` when it is gone. Stored data
 /// that is not JSON is `unreadable_row`; a database error fails the tick.
-async fn row_opt(
+pub(crate) async fn row_opt(
     conn: &mut SqliteConnection,
     sql: &'static str,
     id: &str,
@@ -348,7 +268,7 @@ async fn row_opt(
 }
 
 /// [`row_opt`] for a row that should be there: gone is `unreadable_row`.
-async fn row(
+pub(crate) async fn row(
     conn: &mut SqliteConnection,
     sql: &'static str,
     id: &str,
@@ -362,7 +282,7 @@ fn read<T: serde::de::DeserializeOwned>(data: &serde_json::Value) -> Result<T, R
 }
 
 /// Opens the savepoint that holds one row's writes; [`settle`] closes it.
-async fn savepoint(tx: &mut Tx) -> Result<(), CommandError> {
+pub(crate) async fn savepoint(tx: &mut Tx) -> Result<(), CommandError> {
     exec(tx, "SAVEPOINT crm_pulse_row").await
 }
 
@@ -372,7 +292,10 @@ async fn savepoint(tx: &mut Tx) -> Result<(), CommandError> {
 /// A rolled-back create still leaves its in-memory `Tx` `emitted` entry (a
 /// bus event after commit); nothing in production subscribes, and dropping
 /// it would need a kernel change.
-async fn settle(tx: &mut Tx, row: Result<(), RowErr>) -> Result<Result<(), String>, CommandError> {
+pub(crate) async fn settle(
+    tx: &mut Tx,
+    row: Result<(), RowErr>,
+) -> Result<Result<(), String>, CommandError> {
     match row {
         Ok(()) => {
             exec(tx, "RELEASE crm_pulse_row").await?;
@@ -417,7 +340,7 @@ fn skip(out: &mut PulseOut, reason: &str) {
 
 /// What [`draft_one`] writes.
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum Kind {
+pub(crate) enum Kind {
     FollowUp,
     Referral,
 }
@@ -425,7 +348,7 @@ enum Kind {
 /// One due opportunity: a follow-up or referral draft, or the reason there
 /// is none. Both inherit the channel and contact of the latest decided
 /// outreach; only a follow-up is held to `max_followups`.
-async fn draft_one(
+pub(crate) async fn draft_one(
     tx: &mut Tx,
     ctx: &Ctx,
     settings: &OutreachSettings,
@@ -693,13 +616,7 @@ mod tests {
     fn the_log_lines_are_counts_only() {
         assert_eq!(
             log_fields("tracing::info!("),
-            [
-                "drafted",
-                "referrals_drafted",
-                "skipped",
-                "stale_marked",
-                "stale_cleared"
-            ]
+            ["drafted", "skipped", "stale_marked", "stale_cleared"]
         );
         assert_eq!(log_fields("tracing::warn!("), ["unreadable_row"]);
         let src = include_str!("pulse.rs");
