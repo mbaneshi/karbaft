@@ -6,8 +6,8 @@
 
 Two hand-written landing sketches ("notebook" and "counter", plain HTML and CSS, about 44 KB each) were rebuilt as packs, using only what `dev` offers at `ff1e516`: sections, blocks, the layout blocks (`stack`, `grid`, `box`, `heading`, `paragraph`, `button`, `divider`), one piece, a look, theme settings with scales, the chrome settings and the form action.
 
-- `packs/sketch-notebook/pack.json`: 8 sections, 110 nodes, look `neo`, faces Lalezar and Vazirmatn, one piece `lib_step`.
-- `packs/sketch-counter/pack.json`: 8 sections, 80 nodes, look `soft`, one piece `lib_step`.
+- `docs/research/2026-12-22-two-sketches/notebook/pack.json`: 8 sections, 110 nodes, look `neo`, faces Lalezar and Vazirmatn, one piece `lib_step`.
+- `docs/research/2026-12-22-two-sketches/counter/pack.json`: 8 sections, 80 nodes, look `soft`, one piece `lib_step`.
 
 Each pack was applied to a fresh site with `karb pack apply` and served with `karb serve`; both applied without a refusal. Each page was then compared with its sketch in a browser at 1280 and 360 pixels wide, with motion on and with reduced motion. Nothing under `crates/` or `web/` was touched. Where a part could not be said as data it was left out, or a still stand-in made of boxes and text was put in its place and is marked below.
 
@@ -111,8 +111,8 @@ Items 1 to 3 alone would move notebook from 1 to about 3 whole sections and coun
 
 ```
 karb migrate    --config site.toml
-karb pack apply --config site.toml --pack packs/sketch-notebook    # or packs/sketch-counter
+karb pack apply --config site.toml --pack docs/research/2026-12-22-two-sketches/notebook    # or …/counter
 karb serve      --config site.toml
 ```
 
-Use a fresh `data_dir` for each pack. The two packs are research fixtures: they list the `leads` module, carry no pictures, and are not offered as industry packs.
+Use a fresh `data_dir` for each pack. The two packs are research fixtures: they list the `leads` module, carry no pictures, and are not offered as industry packs. They live outside `packs/` because every folder there is a demo the sales form must offer (a dashboard test holds that), so the every-pack test does not apply them; while they sat in `packs/` that test passed with them.
