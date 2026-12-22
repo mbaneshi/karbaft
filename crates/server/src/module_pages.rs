@@ -7,8 +7,12 @@
 //! - `POST` (only when the page names an intake entity): the same-origin
 //!   check, then the one visitor path (`crate::action`) with every intake
 //!   field of the entity: honeypot, per-IP limit, `<entity>.intake` as an
-//!   anonymous visitor; success answers 303 to `<address>?sent=1`, field
+//!   anonymous visitor; success answers 303 to the record's own address
+//!   where it has one (`crate::action`), else to `<address>?sent=1`; field
 //!   errors re-render the page.
+//! - A page at an address that belongs to one visitor
+//!   (`crate::analytics::is_private`) answers `Cache-Control: no-store` and
+//!   `Referrer-Policy: same-origin`, whatever it answers.
 
 use crate::action::{self, Outcome};
 use crate::app::AppState;
@@ -142,9 +146,24 @@ fn page_route(
             },
         );
     }
-    route
+    let route = route
         .layer(DefaultBodyLimit::max(forms::BODY_LIMIT))
-        .layer(middleware::from_fn(crate::origin::same_origin))
+        .layer(middleware::from_fn(crate::origin::same_origin));
+    if crate::analytics::is_private(page.path) {
+        route.layer(middleware::map_response(private))
+    } else {
+        route
+    }
+}
+
+async fn private(mut res: Response) -> Response {
+    let headers = res.headers_mut();
+    headers.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    headers.insert(
+        header::REFERRER_POLICY,
+        HeaderValue::from_static("same-origin"),
+    );
+    res
 }
 
 fn page_input(params: &RawPathParams, query: BTreeMap<String, String>) -> PageInput {
@@ -216,10 +235,11 @@ async fn submit(
         return not_found(state).await;
     }
     let path = uri.path();
-    let sent = || match HeaderValue::try_from(format!("{path}?sent=1")) {
+    let see = |to: String| match HeaderValue::try_from(to) {
         Ok(to) => (StatusCode::SEE_OTHER, [(header::LOCATION, to)]).into_response(),
         Err(e) => server_error(state, "form redirect", &e),
     };
+    let sent = || see(format!("{path}?sent=1"));
     let Some(act) = action::of_module_page(target, path) else {
         return forms::closed(state).await;
     };
@@ -228,7 +248,11 @@ async fn submit(
         Lane::Lang(l, _) => Some(*l),
     };
     match action::run(state, &act, client, &fields, lang).await {
-        Outcome::Pretend | Outcome::Created => sent(),
+        Outcome::Created { next: Some(next) } => see(match lang {
+            Some(l) => format!("/{}{next}", l.as_str()),
+            None => next,
+        }),
+        Outcome::Pretend | Outcome::Created { next: None } => sent(),
         Outcome::Fields { errors, values } => {
             let form = FormState {
                 errors,

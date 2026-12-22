@@ -233,8 +233,14 @@ pub fn normalize_path(raw: &str) -> String {
     p.chars().take(MAX_PATH).collect()
 }
 
-/// First path segments after which nothing is stored.
+/// First path segments of addresses that belong to one visitor: nothing
+/// after them is stored, and module pages there are never cached.
 const MASKED: [&str; 3] = ["orders", "checkout", "cart"];
+
+/// Whether an address (a path, or a route pattern) is under [`MASKED`].
+pub(crate) fn is_private(path: &str) -> bool {
+    masked(path).is_some()
+}
 
 /// `/orders/x` -> `/orders`, `/en/checkout/a/b` -> `/en/checkout`; `None`
 /// for any other path.

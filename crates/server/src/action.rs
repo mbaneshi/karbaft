@@ -10,6 +10,7 @@ use crate::forms::{closed, rate_limited};
 use crate::public::server_error;
 use crate::wording::t;
 use axum::response::Response;
+use hmac::{Hmac, KeyInit, Mac};
 use karb_core::site::action::{action_of, default_input, intake};
 use karb_core::site::{Page, acts_of};
 use karb_core::{
@@ -19,7 +20,9 @@ use karb_core::{
     text::Lang,
 };
 use serde_json::{Map, Value, json};
+use sha2::Sha256;
 use std::collections::BTreeMap;
+use std::sync::LazyLock;
 
 /// What a visitor's submit runs.
 pub(crate) struct VisitorAction {
@@ -38,7 +41,9 @@ pub(crate) struct VisitorAction {
 pub(crate) enum Outcome {
     /// The honeypot was filled: answer as if it worked.
     Pretend,
-    Created,
+    /// Stored. `next` is the record's own address, for a record that has
+    /// one ([`ADDRESSED`]).
+    Created { next: Option<String> },
     /// Field errors and the posted values, both by posted field.
     Fields {
         errors: BTreeMap<String, String>,
@@ -81,6 +86,31 @@ pub(crate) fn of_module_page(target: &str, path: &str) -> Option<VisitorAction> 
             .any(|f| f == "page")
             .then(|| path.trim_start_matches('/').to_owned()),
     })
+}
+
+/// Records that get an address of their own when a visitor sends one:
+/// `(type, address prefix)`. The token in the address is made by the server
+/// and is not stored.
+///
+/// The server puts it into the data as `token`, whatever was posted there.
+/// The record's create hook keeps only a hash of it. It is derived from
+/// everything sent, so the same form sent twice has the same token: a hook
+/// that finds it has already stored that one refuses with the code `again`
+/// on `/data/token`, and the visitor lands where the first send did.
+const ADDRESSED: &[(&str, &str)] = &[("shop_order", "/orders/")];
+
+/// Made at process start and kept in memory only.
+static SECRET: LazyLock<[u8; 32]> = LazyLock::new(rand::random);
+
+/// 48 hex letters from everything in `data` but `token` itself.
+fn address_token(data: &Map<String, Value>) -> String {
+    let sent: BTreeMap<&String, &Value> = data.iter().filter(|(k, _)| *k != "token").collect();
+    let mut mac = <Hmac<Sha256>>::new_from_slice(SECRET.as_slice()).expect("any key length");
+    mac.update(json!(sent).to_string().as_bytes());
+    mac.finalize().into_bytes()[..24]
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect()
 }
 
 /// The first value of a posted field, trimmed.
@@ -141,6 +171,14 @@ pub(crate) async fn run(
     if consent {
         values.insert("consent".to_owned(), "1".to_owned());
     }
+    let address = ADDRESSED
+        .iter()
+        .find(|(type_, _)| *type_ == a.target)
+        .map(|(_, prefix)| {
+            let token = address_token(&data);
+            data.insert("token".to_owned(), json!(token));
+            format!("{prefix}{token}?placed=1")
+        });
     // 5. The intake command, as an anonymous visitor holding only the intake
     // permissions of enabled modules.
     let ctx = Ctx {
@@ -158,7 +196,13 @@ pub(crate) async fn run(
         .await
         .map_err(unwrapped)
     {
-        Ok(_) => Outcome::Created,
+        Ok(_) => Outcome::Created { next: address },
+        Err(CommandError::Invalid(e))
+            if address.is_some()
+                && e.codes.get("/data/token").map(String::as_str) == Some("again") =>
+        {
+            Outcome::Created { next: address }
+        }
         Err(CommandError::Invalid(e)) => {
             let shown = |path: &str| {
                 let f = path.split('/').next()?;
@@ -235,6 +279,20 @@ pub(crate) fn field_errors(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_token_follows_what_was_sent_and_never_what_was_posted_as_a_token() {
+        let data = |name: &str, token: &str| {
+            json!({"name": name, "token": token})
+                .as_object()
+                .unwrap()
+                .clone()
+        };
+        let first = address_token(&data("a", ""));
+        assert_eq!(first.len(), 48);
+        assert_eq!(first, address_token(&data("a", "chosen")));
+        assert_ne!(first, address_token(&data("b", "")));
+    }
 
     #[test]
     fn codes_map_to_persian() {
