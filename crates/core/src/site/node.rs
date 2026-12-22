@@ -229,18 +229,26 @@ pub fn read_style(v: &Value) -> Option<Style> {
 pub fn style_problems(doc: &Value) -> Vec<(String, String)> {
     let mut out = vec![];
     for (ptr, b) in doc_blocks(doc) {
-        for (k, x) in b["style"].as_object().into_iter().flatten() {
-            let code = if !STYLE_KEYS.contains(&k.as_str()) {
-                "style.unknown"
-            } else if serde_json::from_value::<Style>(json!({ k: x })).is_err() {
-                "style.value"
-            } else {
-                continue;
-            };
+        for (k, code) in unread_keys(&b["style"]) {
             out.push((format!("/doc{ptr}/style/{k}"), code.to_owned()));
         }
     }
     out
+}
+
+/// The keys of one written style this binary cannot read, each with its code.
+pub fn unread_keys(style: &Value) -> Vec<(&String, &'static str)> {
+    let keys = style.as_object().into_iter().flatten();
+    keys.filter_map(|(k, x)| {
+        if !STYLE_KEYS.contains(&k.as_str()) {
+            Some((k, "style.unknown"))
+        } else if serde_json::from_value::<Style>(json!({ k: x })).is_err() {
+            Some((k, "style.value"))
+        } else {
+            None
+        }
+    })
+    .collect()
 }
 
 /// Child indices from the root; the root's path is empty.

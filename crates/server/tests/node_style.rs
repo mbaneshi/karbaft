@@ -916,20 +916,37 @@ async fn no_write_path_stores_a_style_this_binary_cannot_read() {
             .is_err()
     );
     assert_eq!(stored().await, before);
-    // The older alias reads its block as a stored one is read: a key it
-    // cannot read never reaches the page, whether it refuses or adds.
+    // The older alias refuses it with the code `page.change` gives: only a
+    // read of a stored page is lenient, never a write.
+    let codes = [
+        "style.unknown",
+        "style.value",
+        "style.value",
+        "style.unknown",
+    ];
     for (i, bad) in bad_styles.iter().enumerate() {
-        let mut block = heading(bad);
-        block["id"] = json!(format!("n{i}"));
-        let (_, version) = stored().await;
-        let input = json!({"page_id": id, "version": version, "block": block});
-        let _ = t
+        let input = json!({"page_id": id, "version": version, "block": heading(bad)});
+        let e = t
             .state
             .commands
             .run(&t.admin, "page.add_block", input)
             .await;
-        let doc: Value = serde_json::from_str(&stored().await.0).unwrap();
-        let unread = karb_core::site::node::style_problems(&doc["doc"]);
-        assert!(unread.is_empty(), "style {i}: {unread:?}");
+        let e = format!("{:?}", e.unwrap_err());
+        assert!(
+            e.contains("/block/style") && e.contains(codes[i]),
+            "style {i}: {e}"
+        );
+        assert_eq!(stored().await, before, "style {i}");
     }
+    // A style that reads is added as written.
+    let good = heading(&json!({"size": "lg", "space_after": "l"}));
+    let input = json!({"page_id": id, "version": version, "block": good});
+    t.state
+        .commands
+        .run(&t.admin, "page.add_block", input)
+        .await
+        .unwrap();
+    let doc: Value = serde_json::from_str(&stored().await.0).unwrap();
+    let added = &doc["doc"]["sections"][1]["blocks"][0];
+    assert_eq!(added["style"], json!({"space_after": "l", "size": "lg"}));
 }

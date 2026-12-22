@@ -367,6 +367,10 @@ fn scheme_css_uses_logical_properties_only() {
         karb_server::style::schemes_css(&theme, &Default::default()),
         ""
     );
+    // One rule per step, outside any colour mode: a scheme is the same in both.
+    for mode in ["prefers-color-scheme", "data-color-mode", "@media"] {
+        assert!(!css.contains(mode), "{mode} in {css}");
+    }
 }
 
 #[tokio::test]

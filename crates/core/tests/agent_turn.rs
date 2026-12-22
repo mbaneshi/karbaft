@@ -2362,6 +2362,22 @@ async fn the_assistant_sets_a_size_and_a_palette_surface() {
         "{}",
         tools[0].content
     );
+    // A new block with a style key this version cannot read is refused too,
+    // never added without it.
+    let add = json!({"page_id": page_id, "block": {"id": "n1", "type": "heading",
+        "props": {"text": "نو"}, "style": {"size": "lg", "glow": "soft"}}});
+    t.fake
+        .script
+        .lock()
+        .unwrap()
+        .extend([call("page__add_block", &add.to_string()), text("نشد.")]);
+    let out = run_turn(&t.deps, &t.agent, None, "یک تیتر درخشان بگذار")
+        .await
+        .unwrap();
+    assert!(out.changeset_id.is_none());
+    let tools = tool_messages(&t, &out.conversation_id).await;
+    let said = &tools[0].content;
+    assert!(said.contains("style.unknown"), "{said}");
 }
 
 #[tokio::test]

@@ -744,3 +744,79 @@ fn a_sites_2xl_keeps_its_place_between_xl_and_display() {
         "clamp(1.5rem, 4vw, 2rem)"
     );
 }
+
+#[test]
+fn the_type_ladder_stays_ordered_at_the_ends_of_what_a_site_may_set() {
+    use karb_core::settings::SettingsGroup;
+    use karb_core::theme::scale::range;
+    let (xl, xxl, display) = (
+        range("type", "xl").unwrap(),
+        range("type", "2xl").unwrap(),
+        range("type", "display").unwrap(),
+    );
+    let top = |css: &str| -> f64 {
+        let last = css.rsplit(", ").next().unwrap_or(css);
+        let n = last.trim_end_matches(')').trim_end_matches("rem");
+        n.parse().unwrap()
+    };
+    // Every corner of the three ranges: a theme that saves with its xl at
+    // most its display keeps xl <= 2xl <= display; a 2xl out of place is
+    // refused, never reordered.
+    let ends = |min: f64, max: f64| [None, Some(min), Some(max)];
+    let (mut saved, mut refused) = (0, 0);
+    for a in ends(xl.min, xl.max) {
+        for b in ends(xxl.min, xxl.max) {
+            for c in ends(display.min, display.max) {
+                let mut own = serde_json::Map::new();
+                for (k, v) in [("xl", a), ("2xl", b), ("display", c)] {
+                    if let Some(v) = v {
+                        own.insert(k.to_owned(), json!(v));
+                    }
+                }
+                let t = with(json!({"scales": {"type": own}}));
+                if t.check().is_err() {
+                    refused += 1;
+                    continue;
+                }
+                saved += 1;
+                let s = t.scales().type_.steps;
+                let (x, y, z) = (
+                    top(s.xl.as_str()),
+                    top(s.xxl.as_str()),
+                    top(s.display.as_str()),
+                );
+                if x <= z {
+                    assert!(x <= y && y <= z, "{a:?} {b:?} {c:?}: {x} {y} {z}");
+                } else {
+                    // A site may set its xl above its display (accepted before
+                    // this step existed, and still): 2xl then stays at xl,
+                    // never below it, and such a theme sets no 2xl of its own.
+                    assert_eq!((b, y), (None, x), "{a:?} {c:?}");
+                }
+                assert!(s.xxl.as_str().starts_with("clamp(1.5rem, 4vw, "));
+            }
+        }
+    }
+    assert!(
+        saved >= 8 && refused >= 4,
+        "{saved} saved, {refused} refused"
+    );
+    // The smallest and the largest 2xl a site may set, beside steps that allow them.
+    let small = with(json!({"scales": {"type": {"2xl": xxl.min}}}));
+    assert!(small.check().is_ok());
+    assert_eq!(
+        small.scales().type_.steps.xxl.as_str(),
+        "clamp(1.5rem, 4vw, 1.5rem)"
+    );
+    let large = with(json!({"scales": {"type": {"2xl": xxl.max, "display": display.max}}}));
+    assert!(large.check().is_ok());
+    assert_eq!(
+        large.scales().type_.steps.xxl.as_str(),
+        "clamp(1.5rem, 4vw, 4rem)"
+    );
+    // Out of the range it is refused as any step is.
+    for out in [xxl.min - 0.1, xxl.max + 0.1] {
+        let t = with(json!({"scales": {"type": {"2xl": out}}}));
+        assert!(t.check().is_err(), "{out}");
+    }
+}

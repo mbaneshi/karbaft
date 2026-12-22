@@ -364,3 +364,32 @@ fn an_emptied_palette_field_is_stored_absent() {
         assert!(!check.is_valid(&v), "{bad}");
     }
 }
+
+#[test]
+fn a_tone_or_a_blend_is_one_scheme_for_both_modes() {
+    // A palette step's colour is the site's in both modes, so every token of
+    // its scheme must be too: the page carries one rule for it, outside any
+    // mode. The root differs by mode, and a ground changes the light root
+    // only; neither reaches a palette scheme.
+    for site in sites() {
+        let root = karb_core::theme::derive(&site).unwrap();
+        assert_ne!(root.modes[&Mode::Light], root.modes[&Mode::Dark]);
+        let mut own = site.clone();
+        own.palette.ground = Some("#FFF8ED".to_owned());
+        let shade = Stops {
+            from: Stop::T1,
+            to: None,
+        };
+        own.palette.blends.insert(Blend::B1, shade);
+        for s in Surface::all().into_iter().filter(|s| s.is_palette()) {
+            let Ok(Some(with_ground)) = palette::scheme(&own, s) else {
+                continue;
+            };
+            if let Ok(Some(plain)) = palette::scheme(&site, s) {
+                assert_eq!(plain.tokens, with_ground.tokens, "{}", s.name());
+            }
+            // Its text reads on its own ground whatever the mode around it.
+            assert_pairs(&with_ground, s.name());
+        }
+    }
+}
