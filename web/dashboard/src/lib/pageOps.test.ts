@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { Problem } from '$lib/api';
 import { reactive } from '$lib/testing/reactive.svelte';
-import { KINDS, PageJournal, asFormProblem, diffDoc, journalled, pageBlocks, pageChange, unwrapDoc, withSectionIds, wrapDoc, type Doc, type PageOp } from './pageOps';
+import { KINDS, PageJournal, asFormProblem, diffDoc, journalled, pageBlocks, pageChange, pinDoc, unwrapDoc, withSectionIds, wrapDoc, type Doc, type PageOp } from './pageOps';
 
 // The case file the kernel's apply is tested against
 // (crates/core/tests/page_change.rs): one contract, two sides.
@@ -13,7 +13,7 @@ const files = import.meta.glob<string>('../../../../crates/core/tests/fixtures/p
 const fixture = JSON.parse(Object.values(files)[0]) as {
 	kinds: string[];
 	ids: { name: string; doc: Doc; ids: string[] }[];
-	cases: { name: string; from?: 'editor'; before: Doc; after: Doc; ops: unknown[] }[];
+	cases: { name: string; from?: 'editor' | 'server'; before: Doc; after: Doc; ops: unknown[] }[];
 };
 
 describe('pageOps', () => {
@@ -23,7 +23,7 @@ describe('pageOps', () => {
 
 	it('emits exactly the operations of every shared case', () => {
 		// A case "from" the editor holds an operation the editor sends itself (wrap, unwrap).
-		for (const c of fixture.cases.filter((c) => c.from !== 'editor')) {
+		for (const c of fixture.cases.filter((c) => c.from === undefined)) {
 			expect(diffDoc(withSectionIds(c.before), withSectionIds(c.after)), c.name).toEqual(c.ops);
 		}
 	});
@@ -77,7 +77,7 @@ describe('pageOps', () => {
 		expect(editor.map((c) => c.name)).toEqual(expect.arrayContaining(['wrap two blocks in a stack', 'unwrap a stack']));
 		for (const c of editor) {
 			const doc = (c.ops as PageOp[]).reduce(
-				(d, op) => (op.op === 'wrap' ? wrapDoc(d, op.ids, op.node) : op.op === 'unwrap' ? unwrapDoc(d, op.id) : d),
+				(d, op) => (op.op === 'wrap' ? wrapDoc(d, op.ids, op.node) : op.op === 'unwrap' ? unwrapDoc(d, op.id) : op.op === 'pin' ? pinDoc(d, op.id, op.version) : d),
 				withSectionIds(c.before)
 			);
 			expect(diffDoc(doc, withSectionIds(c.after)), c.name).toEqual([]);

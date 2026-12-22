@@ -715,3 +715,59 @@ fn the_layout_switch_gates_new_containers_only() {
         assert!(r.is_ok(), "{allowed}: {:?}", r.err());
     }
 }
+
+// --- pieces (UI primitives stage 5c, #670) -----------------------------------
+
+#[test]
+fn a_version_round_trips_and_is_absent_by_default() {
+    karb_module_blocks::install();
+    let b = json!({"id": "pr1", "type": "text", "version": 3, "props": {"markdown": "x"}});
+    let doc_v = json!({"sections": [{"blocks": [b]}]});
+    let doc: PageDoc = serde_json::from_value(doc_v.clone()).unwrap();
+    assert_eq!(doc.sections[0].blocks[0].version, Some(3));
+    assert_eq!(serde_json::to_value(&doc).unwrap(), doc_v);
+    let tree = doc.to_node();
+    assert_eq!(tree.find("pr1").unwrap().1.version, Some(3));
+    let back = PageDoc::from_node(&tree).unwrap();
+    assert_eq!(serde_json::to_value(back).unwrap(), doc_v);
+    for (pack, page) in pack_pages() {
+        let doc: PageDoc = serde_json::from_value(page["doc"].clone()).unwrap();
+        let back = serde_json::to_value(PageDoc::from_node(&doc.to_node()).unwrap()).unwrap();
+        assert!(!any_key(&back, "version"), "{pack}/{}", page["slug"]);
+    }
+}
+
+#[test]
+fn the_layout_switch_gates_new_pieces_only() {
+    karb_module_blocks::install();
+    let t = "lib_t_switch_row";
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/fixtures/pieces/price_row.json");
+    let mut p: Value = serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
+    p["type"] = json!(t);
+    let owner = karb_core::site::composition::PieceOwner::Module("t".into());
+    karb_core::site::composition::install(owner, serde_json::from_value(p).unwrap()).unwrap();
+    let inst = json!({"id": "pr1", "type": t, "version": 1, "props": {"title": "x"}});
+    let ops = |v: Value| -> Vec<ChangeOp> { serde_json::from_value(v).unwrap() };
+    let empty: Page = serde_json::from_value(page_of(json!([text("t1")]))).unwrap();
+    let add =
+        ops(json!([{"op": "add", "parent": "section-1", "after": "t1", "node": inst.clone()}]));
+    let e = apply(&empty, &add, None).unwrap_err();
+    let got: Vec<(String, String)> = e.codes.into_iter().collect();
+    assert_eq!(
+        got,
+        [("/ops/0/node/type".to_owned(), "layout.off".to_owned())]
+    );
+    let stored: Page = serde_json::from_value(page_of(json!([text("t1"), inst]))).unwrap();
+    for op in [
+        json!({"op": "pin", "id": "pr1", "version": 1}),
+        json!({"op": "set", "id": "pr1", "props": {"title": "y"}}),
+        json!({"op": "style", "id": "pr1", "style": {"space_after": "l"}}),
+        json!({"op": "move", "id": "pr1", "parent": "section-1", "after": null}),
+        json!({"op": "detach", "id": "pr1"}),
+        json!({"op": "remove", "id": "pr1"}),
+    ] {
+        let r = apply(&stored, &ops(json!([op.clone()])), None);
+        assert!(r.is_ok(), "{op}: {:?}", r.err().map(|e| e.codes));
+    }
+}

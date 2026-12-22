@@ -77,6 +77,14 @@ pub struct Pack {
     /// [`SeedRow`]); this is how an industry pack ships its booking setup.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub seed: Vec<SeedRow>,
+    /// Pieces (UI primitives stage 5c), each a version: checked as one
+    /// batch before anything is written, added when missing, never a pin
+    /// moved on a page that exists.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub compositions: Vec<Value>,
+    /// The page builder's switch, seeded only on a site that never set it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub layout: Option<bool>,
     /// The directory the pack was loaded from: `media/<file>` references
     /// resolve against it. `None` for built-in packs.
     #[serde(skip)]
@@ -737,6 +745,7 @@ pub async fn apply(
     check_seed(state, pack)?;
     check_base_language(state, pack).await?;
     let ctx = seeder(state, pack);
+    let pieces = check_compositions(state, &ctx, pack).await?;
     let mut out = Vec::new();
     let mut media = Media {
         dir: pack.dir.as_deref(),
@@ -835,6 +844,46 @@ pub async fn apply(
             out.push(PackChange::Kept {
                 kind: kind.into(),
                 slug: group.into(),
+            });
+        }
+    }
+
+    if let Some(on) = pack.layout {
+        let (_, version) = state
+            .settings
+            .get("layout")
+            .await
+            .map_err(|e| anyhow!("reading layout settings: {e}"))?;
+        let kind = "layout".to_owned();
+        if version == 0 {
+            if !dry_run {
+                let input = json!({"group": "layout", "value": {"enabled": on}, "version": 0});
+                run(state, &ctx, "settings.update", input).await?;
+            }
+            out.push(PackChange::Added {
+                kind,
+                slug: "layout".into(),
+            });
+        } else {
+            out.push(PackChange::Kept {
+                kind,
+                slug: "layout".into(),
+            });
+        }
+    }
+
+    if !pieces.is_empty() {
+        let mut tx = state.pool.begin_with("BEGIN IMMEDIATE").await?;
+        let done = karb_core::site::library::install_batch(&mut tx, &ctx, &pieces, !dry_run)
+            .await
+            .map_err(|e| pieces_error(&pieces, e))?;
+        tx.commit().await?;
+        karb_core::site::library::sync(&mut *state.pool.acquire().await?).await?;
+        for (t, v, added) in done {
+            let (kind, slug) = ("piece".to_owned(), format!("{t}@{v}"));
+            out.push(match added {
+                true => PackChange::Added { kind, slug },
+                false => PackChange::Kept { kind, slug },
             });
         }
     }
@@ -1032,6 +1081,50 @@ async fn row_exists(state: &AppState, table: &str, id: &str) -> anyhow::Result<b
 
 /// Every seed row names a known entity type of an enabled module, keys are
 /// unique, and each `@key` names an earlier row. Checked before any write.
+/// The pack's pieces, read and checked as one batch against the library
+/// (`library::install_batch` without writing); the error names each piece.
+async fn check_compositions(
+    state: &AppState,
+    ctx: &Ctx,
+    pack: &Pack,
+) -> anyhow::Result<Vec<karb_core::site::composition::PieceDef>> {
+    let mut pieces = vec![];
+    for (i, v) in pack.compositions.iter().enumerate() {
+        let p = serde_json::from_value(v.clone())
+            .map_err(|e| anyhow!("pack piece {i} ({}): {e}", v["type"]))?;
+        pieces.push(p);
+    }
+    if !pieces.is_empty() {
+        let mut conn = state.pool.acquire().await?;
+        karb_core::site::library::install_batch(&mut conn, ctx, &pieces, false)
+            .await
+            .map_err(|e| pieces_error(&pieces, e))?;
+    }
+    Ok(pieces)
+}
+
+/// A refusal of a pack's pieces, naming each piece and pointer.
+fn pieces_error(
+    pieces: &[karb_core::site::composition::PieceDef],
+    e: karb_core::command::CommandError,
+) -> anyhow::Error {
+    let karb_core::command::CommandError::Invalid(f) = e else {
+        return anyhow!("pack pieces: {e}");
+    };
+    let lines: Vec<String> = f
+        .codes
+        .iter()
+        .map(|(ptr, code)| {
+            let rest = ptr.strip_prefix("/compositions/").unwrap_or(ptr);
+            let (i, at) = rest.split_once('/').unwrap_or((rest, ""));
+            let name = i.parse::<usize>().ok().and_then(|i| pieces.get(i));
+            let name = name.map_or("?".to_owned(), |p| format!("{}@{}", p.type_, p.version));
+            format!("piece {name}: /{at} {code}")
+        })
+        .collect();
+    anyhow!("pack pieces refused: {}", lines.join("; "))
+}
+
 fn check_seed(state: &AppState, pack: &Pack) -> anyhow::Result<()> {
     let mut seen = BTreeSet::new();
     for row in &pack.seed {

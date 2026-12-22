@@ -35,12 +35,18 @@ pub struct Act {
 pub enum Root {
     /// A field the block posts.
     Form,
-    /// An item of the nearest bound ancestor (refused until map stage 5).
+    /// An item of the nearest repeat (stage 5c); never a posted field.
     Item,
+    /// A prop of the piece instance (stage 5c); never a posted field.
+    Props,
 }
 
 /// Every root a path may name, in one list.
-pub const ROOTS: [(&str, Root); 2] = [("form", Root::Form), ("item", Root::Item)];
+pub const ROOTS: [(&str, Root); 3] = [
+    ("form", Root::Form),
+    ("item", Root::Item),
+    ("props", Root::Props),
+];
 
 /// Intake fields the server always sets itself.
 pub const SERVER_FIELDS: [&str; 2] = ["page", "consent"];
@@ -142,7 +148,7 @@ pub fn default_input(target: &str) -> Option<BTreeMap<String, String>> {
 /// `on.command` (not `<type>.intake` of a registered intake record);
 /// `on.target` (not the record of the block's target prop); `on.input` (a
 /// key that is `page`, `consent` or not an intake field of the record);
-/// `expr.path`, `expr.root` (`item` is refused in this stage), `expr.field`
+/// `expr.path`, `expr.root` (any root but `form`), `expr.field`
 /// (not exactly one field the block posts). Null is no error.
 pub fn on_errors(block: &Value, acts: &BlockAct) -> Vec<(String, String)> {
     let raw = &block["on"];
@@ -173,7 +179,7 @@ pub fn on_errors(block: &Value, acts: &BlockAct) -> Vec<(String, String)> {
         } else {
             match ExprPath::parse(path) {
                 Err(code) => code,
-                Ok(p) if p.root == Root::Item => "expr.root",
+                Ok(p) if p.root != Root::Form => "expr.root",
                 Ok(p) if p.segments.len() == 1 && acts.posts.contains(&p.segments[0].as_str()) => {
                     continue;
                 }
