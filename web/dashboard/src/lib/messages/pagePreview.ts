@@ -8,6 +8,7 @@ export const PAGE_PREVIEW = bilingual({
 	desktop: 'رایانه',
 	loading: 'در حال کشیدن صفحه…',
 	failed: 'پیش‌نمایش در دسترس نیست؛ ویرایش شما همچنان بالا می‌ماند.',
+	incomplete: 'یک بخش هنوز کامل نیست؛ پیش‌نمایش پس از کامل شدنش به‌روز می‌شود.',
 	open: 'پیش‌نمایش'
 } as const, EN_PAGE_PREVIEW);
 

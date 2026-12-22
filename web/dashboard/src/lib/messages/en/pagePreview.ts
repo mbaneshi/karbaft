@@ -5,6 +5,7 @@ export const PAGE_PREVIEW = {
 	desktop: 'Computer',
 	loading: 'Loading the page…',
 	failed: 'The preview is not available; your edit is still up.',
+	incomplete: 'One part is not complete yet; the preview updates once it is.',
 	open: 'Preview'
 };
 

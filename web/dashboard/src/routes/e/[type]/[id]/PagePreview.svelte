@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { previewSite, type SitePreview } from '$lib/api/settings';
 	import { Problem } from '$lib/api';
+	import { pruneEmpty } from '$lib/entityPayload';
 	import PreviewFrame from '../../../settings/PreviewFrame.svelte';
 	import { PAGE_PREVIEW } from '$lib/messages/pagePreview';
 
@@ -8,17 +9,20 @@
 	 * The page as the public renderer draws it, from what is typed and not
 	 * yet saved (`draft_page` of `POST /v1/theme/preview`). Edits are
 	 * debounced; a newer edit cancels the one in flight; a half-typed draft
-	 * (422) keeps the last good picture; nothing is written.
+	 * (422) keeps the last good picture; nothing is written. The draft goes
+	 * as a save would send it: an optional field left empty is absent.
 	 */
 	let { draft }: { draft: { slug: string; title: string; doc: unknown } } = $props();
 
 	let shown = $state<SitePreview | null>(null);
 	let busy = $state(true);
 	let failed = $state(false);
+	let incomplete = $state(false);
 	let width = $state<'phone' | 'desktop'>('desktop');
 
 	$effect(() => {
-		const body = $state.snapshot(draft);
+		const typed = $state.snapshot(draft);
+		const body = { ...typed, doc: pruneEmpty(typed.doc) };
 		const ctl = new AbortController();
 		busy = true;
 		const t = setTimeout(async () => {
@@ -27,10 +31,13 @@
 				if (ctl.signal.aborted) return;
 				shown = p;
 				failed = false;
+				incomplete = false;
 			} catch (e) {
 				if (ctl.signal.aborted) return;
-				// A 422 is a half-typed value: the last good picture stays.
-				if (!(e instanceof Problem && e.status === 422)) failed = true;
+				// A 422 is a half-typed value: the last good picture stays,
+				// and the person is told why it does not follow the edit.
+				if (e instanceof Problem && e.status === 422) incomplete = true;
+				else failed = true;
 			} finally {
 				if (!ctl.signal.aborted) busy = false;
 			}
@@ -47,7 +54,8 @@
 		<button type="button" aria-pressed={width === 'phone'} onclick={() => (width = 'phone')}>{PAGE_PREVIEW.phone}</button>
 		<button type="button" aria-pressed={width === 'desktop'} onclick={() => (width = 'desktop')}>{PAGE_PREVIEW.desktop}</button>
 	</div>
-	{#if failed}<p class="note" role="status">{PAGE_PREVIEW.failed}</p>{/if}
+	{#if failed}<p class="note" role="status">{PAGE_PREVIEW.failed}</p>
+	{:else if incomplete}<p class="note" role="status">{PAGE_PREVIEW.incomplete}</p>{/if}
 	<div class="stage" data-width={width}>
 		{#if shown}
 			<PreviewFrame idPrefix="page-preview" html={shown.html} height="40rem" />

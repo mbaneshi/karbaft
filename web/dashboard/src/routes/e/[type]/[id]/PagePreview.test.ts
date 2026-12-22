@@ -38,6 +38,19 @@ describe('page preview', () => {
 		await vi.advanceTimersByTimeAsync(400);
 		expect(frame().srcdoc).toContain('خوب');
 		expect(screen.queryByRole('status', { name: /خطا/ })).toBeNull();
+		// It says why the picture does not follow the edit.
+		expect(screen.getByRole('status').textContent).toContain('کامل نیست');
+	});
+
+	it('sends an optional field left empty as absent, as a save does', async () => {
+		vi.mocked(settings.previewSite).mockResolvedValue(shown('<p>خانه</p>'));
+		const doc = { sections: [{ blocks: [{ id: 'h', type: 'hero', props: { title: 'سلام', subtitle: '', cta: { label: '', href: '' } } }] }] };
+		render(PagePreview, { draft: { slug: 'home', title: 'خانه', doc } });
+		await vi.advanceTimersByTimeAsync(400);
+		expect(vi.mocked(settings.previewSite).mock.calls[0][0]).toEqual({
+			draft_page: { slug: 'home', title: 'خانه', doc: { sections: [{ blocks: [{ id: 'h', type: 'hero', props: { title: 'سلام', cta: {} } }] }] } }
+		});
+		expect(frame().srcdoc).toContain('خانه');
 	});
 
 	it('ignores an older answer that arrives after a newer one', async () => {
