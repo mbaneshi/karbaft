@@ -11,6 +11,14 @@ use karb_server::{
 };
 use std::path::{Path, PathBuf};
 
+/// A pack as the content tests apply it: a demonstration pack is taken
+/// without its demo data here (`pack_demo.rs` holds the rule).
+fn from_path(dir: &Path) -> anyhow::Result<pack::Pack> {
+    let mut p = pack::from_path(dir)?;
+    p.demo_only = false;
+    Ok(p)
+}
+
 async fn demo_site() -> (AppState, tempfile::TempDir) {
     let dir = tempfile::tempdir().unwrap();
     let mut modules: Vec<Box<dyn Module>> = vec![Box::new(SiteModule)];
@@ -95,7 +103,7 @@ async fn every_pack_applies_on_the_demo_build_and_twice_adds_nothing() {
     };
     for dir in pack_dirs() {
         let name = dir.file_name().unwrap().to_string_lossy().into_owned();
-        let p = pack::from_path(&dir).unwrap_or_else(|e| panic!("{name}: {e:#}"));
+        let p = from_path(&dir).unwrap_or_else(|e| panic!("{name}: {e:#}"));
         let (state, _d) = demo_site().await;
 
         let preview = pack::apply(&state, &p, &vars, true)
@@ -263,8 +271,8 @@ async fn pack_v2_applied_on_a_v1_site_changes_no_page() {
         if !frozen_pack_dir(&name).is_dir() {
             continue;
         }
-        let v1 = pack::from_path(&frozen_pack_dir(&name)).unwrap();
-        let v2 = pack::from_path(&dir).unwrap();
+        let v1 = from_path(&frozen_pack_dir(&name)).unwrap();
+        let v2 = from_path(&dir).unwrap();
         // Version 3 of the dental pack (its full version) keeps the slugs of
         // version 1, so the same holds for it.
         assert_eq!(v1.version, 1, "{name}");
@@ -336,8 +344,8 @@ fn strings(v: &serde_json::Value, out: &mut Vec<String>) {
 #[test]
 fn dental_leads_is_the_dental_pack_without_booking() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../packs");
-    let full = pack::from_path(&root.join("dental")).unwrap();
-    let leads = pack::from_path(&root.join("dental-leads")).unwrap();
+    let full = from_path(&root.join("dental")).unwrap();
+    let leads = from_path(&root.join("dental-leads")).unwrap();
     assert_eq!(leads.id, "dental-leads");
     assert_eq!(leads.modules.as_deref(), Some(&["leads".to_owned()][..]));
     assert!(
@@ -388,7 +396,7 @@ async fn every_direction_of_every_pack_applies() {
     let mut shipped = std::collections::BTreeMap::new();
     for dir in pack_dirs() {
         let name = dir.file_name().unwrap().to_string_lossy().into_owned();
-        let p = pack::from_path(&dir).unwrap_or_else(|e| panic!("{name}: {e:#}"));
+        let p = from_path(&dir).unwrap_or_else(|e| panic!("{name}: {e:#}"));
         let choices = pack::directions(&p);
         assert_eq!(choices[0].id, pack::DEFAULT_DIRECTION, "{name}");
         shipped.insert(name.clone(), choices.len() - 1);
@@ -441,7 +449,7 @@ async fn a_second_apply_keeps_the_modules_the_owner_switched_on() {
         ctx::Ctx,
     };
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../packs/dental");
-    let p = pack::from_path(&root).unwrap();
+    let p = from_path(&root).unwrap();
     let (state, _dir) = demo_site().await;
     pack::apply(&state, &p, &PackVars::default(), false)
         .await

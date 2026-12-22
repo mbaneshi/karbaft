@@ -267,6 +267,8 @@ pub fn effective(pack: &Pack, demo: &Demo) -> anyhow::Result<Pack> {
         );
     }
     let mut out = pack.clone();
+    // With its demo data a demonstration pack may be applied.
+    out.demo_only = false;
     if !demo.modules.is_empty() {
         // Without a list the pack leaves every switch as it is, and a list
         // made here would turn the others off on a fresh site.

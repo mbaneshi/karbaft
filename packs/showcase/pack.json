@@ -1,4 +1,5 @@
 {
+  "demo_only": true,
   "id": "showcase",
   "version": 1,
   "layout": true,

@@ -82,6 +82,10 @@ pub struct Pack {
     /// [`SeedRow`]); this is how an industry pack ships its booking setup.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub seed: Vec<SeedRow>,
+    /// A demonstration pack: it is applied only with its demo data
+    /// (`karb pack apply --demo`), never on its own.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub demo_only: bool,
     /// Loads through a module's import command, run once each, after the
     /// seed rows (see [`crate::pack_demo`]); for data with no record type.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -1064,6 +1068,11 @@ pub async fn apply(
     vars: &PackVars,
     dry_run: bool,
 ) -> anyhow::Result<Vec<PackChange>> {
+    anyhow::ensure!(
+        !pack.demo_only,
+        "pack `{}` is a demonstration: apply it with --demo",
+        pack.id
+    );
     let pack = &fill(pack, vars)?;
     check_modules(state, pack)?;
     let fresh = is_fresh(state).await?;

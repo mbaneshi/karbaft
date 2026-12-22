@@ -146,6 +146,8 @@ How sample people behave:
 - Checks (types, modules, keys, `@key`) run before anything is written. `{{key}}` placeholders are not filled in sample people.
 - A dry run prints `+ demo <type> <key>` or `= demo <type> <key>`.
 
+**Demonstration packs.** A pack with `"demo_only": true` (`showcase`) is refused without `--demo`, before anything is written. The demo form does not offer it.
+
 **What a demo job must pass.** The job that builds a demo site (`deploy/karb-job-runner`) is the one caller that should add `--demo` to its `karb pack apply` call, and only for a demo site; the flag is passed by hand until the job carries it. A customer's site, or a demo that is being turned into one, is applied without it. The flag is off by default so that forgetting it leaves a site clean.
 
 Every pack in `packs/` ships a `demo.json`: two or three enquiries that fit the industry, two purchase requests where the shop is on, two more posts and some questions. The showcase pack's holds all of its content.

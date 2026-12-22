@@ -51,6 +51,14 @@ const UNSTABLE: &[(&str, &str)] = &[
     ("showcase", "nobat"),
 ];
 
+/// A pack as the content tests apply it: a demonstration pack is taken
+/// without its demo data here (`pack_demo.rs` holds the rule).
+fn from_path(dir: &Path) -> anyhow::Result<pack::Pack> {
+    let mut p = pack::from_path(dir)?;
+    p.demo_only = false;
+    Ok(p)
+}
+
 async fn demo_site() -> (Router, tempfile::TempDir, karb_server::app::AppState) {
     let dir = tempfile::tempdir().unwrap();
     let mut modules: Vec<Box<dyn Module>> = vec![Box::new(SiteModule)];
@@ -270,7 +278,7 @@ async fn every_pack_page_renders_unchanged() {
     let mut lines = vec![];
     for dir in pack_dirs() {
         let name = dir.file_name().unwrap().to_string_lossy().into_owned();
-        let p = pack::from_path(&dir).unwrap_or_else(|e| panic!("{name}: {e:#}"));
+        let p = from_path(&dir).unwrap_or_else(|e| panic!("{name}: {e:#}"));
         let (app, _d, state) = demo_site().await;
         pack::apply(&state, &p, &vars(), false)
             .await
@@ -310,7 +318,7 @@ async fn every_pack_page_translates_to_the_same_paths() {
     let mut lines = vec![];
     for dir in pack_dirs() {
         let name = dir.file_name().unwrap().to_string_lossy().into_owned();
-        let p = pack::from_path(&dir).unwrap_or_else(|e| panic!("{name}: {e:#}"));
+        let p = from_path(&dir).unwrap_or_else(|e| panic!("{name}: {e:#}"));
         let p = pack::fill(&p, &vars()).unwrap_or_else(|e| panic!("{name}: {e:#}"));
         let mut pages: Vec<Value> = p
             .pages
@@ -367,7 +375,7 @@ async fn every_pack_page_s_motion_stops_under_reduced_motion() {
 /// HTML)`, slugs sorted.
 async fn render_pack(dir: &Path) -> Vec<(String, StatusCode, String)> {
     let name = dir.file_name().unwrap().to_string_lossy().into_owned();
-    let p = pack::from_path(dir).unwrap_or_else(|e| panic!("{name}: {e:#}"));
+    let p = from_path(dir).unwrap_or_else(|e| panic!("{name}: {e:#}"));
     let (app, _d, state) = demo_site().await;
     pack::apply(&state, &p, &vars(), false)
         .await
@@ -417,7 +425,7 @@ async fn every_pack_v2_page_renders_stable() {
 /// with the test's vars.
 fn pack_fields_of(dir: &Path) -> Vec<(String, Vec<(String, String)>)> {
     let name = dir.file_name().unwrap().to_string_lossy().into_owned();
-    let p = pack::from_path(dir).unwrap_or_else(|e| panic!("{name}: {e:#}"));
+    let p = from_path(dir).unwrap_or_else(|e| panic!("{name}: {e:#}"));
     let p = pack::fill(&p, &vars()).unwrap_or_else(|e| panic!("{name}: {e:#}"));
     let mut pages: Vec<Value> = p
         .pages

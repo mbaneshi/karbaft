@@ -347,7 +347,8 @@ async fn an_import_is_not_run_again() {
 /// before it had demo data) adds nothing.
 #[tokio::test]
 async fn without_the_demo_flag_no_pack_adds_made_up_content() {
-    for (name, dir) in pack_dirs() {
+    // A demonstration pack is refused without the flag (the next test).
+    for (name, dir) in pack_dirs().into_iter().filter(|(n, _)| n != "showcase") {
         assert!(dir.join("demo.json").is_file(), "{name}: no demo.json");
         let p = pack::from_path(&dir).unwrap();
         let (_app, state, _d) = demo_site().await;
@@ -365,11 +366,8 @@ async fn without_the_demo_flag_no_pack_adds_made_up_content() {
         #[cfg(feature = "licenses")]
         assert_eq!(licences(&state).await, 0, "{name}");
         assert_eq!(rows(&state, "post").await, p.posts.len() as i64, "{name}");
-        // The showcase pack lists both; the industry packs neither.
-        if name != "showcase" {
-            for m in ["faq", "knowledge"] {
-                assert!(!state.modules.is_enabled(m), "{name}: {m} is on");
-            }
+        for m in ["faq", "knowledge"] {
+            assert!(!state.modules.is_enabled(m), "{name}: {m} is on");
         }
         let again = pack_demo::apply(&state, &p, &vars(), None, false)
             .await
@@ -378,9 +376,8 @@ async fn without_the_demo_flag_no_pack_adds_made_up_content() {
     }
 }
 
-/// The showcase pack without `--demo` is pages and settings only: no row in
-/// any content table and no licence, and its pages still answer. The licence
-/// list is the module's page, not the pack's, and is 404 with no licence.
+/// The showcase pack is a demonstration: without `--demo` it is refused in
+/// one sentence, dry run or not, and nothing is written.
 #[cfg(all(
     feature = "licenses",
     feature = "journeys",
@@ -389,32 +386,24 @@ async fn without_the_demo_flag_no_pack_adds_made_up_content() {
     feature = "aliases"
 ))]
 #[tokio::test]
-async fn the_showcase_pack_without_the_demo_flag_has_no_rows() {
+async fn the_showcase_pack_without_the_demo_flag_is_refused_and_writes_nothing() {
     let p = pack::from_path(&packs_root().join("showcase")).unwrap();
-    assert!(p.posts.is_empty() && p.seed.is_empty() && p.imports.is_empty());
-    let (app, state, _d) = demo_site().await;
-    pack_demo::apply(&state, &p, &vars(), None, false)
-        .await
-        .unwrap();
-    for ty in DEMO_CONTENT_TYPES
-        .iter()
-        .chain(&DEMO_TYPES)
-        .chain(&["post", "booking"])
-    {
-        assert!(state.modules.entity(ty).is_some(), "{ty}: no such type");
-        assert_eq!(rows(&state, ty).await, 0, "{ty}");
-    }
-    assert_eq!(licences(&state).await, 0);
-    assert_eq!(get(&app, "/licenses").await.0, StatusCode::NOT_FOUND);
-    for uri in ["/", "/nobat", "/about", "/contact", "/blog", "/products"] {
-        let (status, _, body) = get(&app, uri).await;
+    let (_app, state, _d) = demo_site().await;
+    for dry_run in [true, false] {
+        let err = pack_demo::apply(&state, &p, &vars(), None, dry_run)
+            .await
+            .unwrap_err()
+            .to_string();
         assert_eq!(
-            status,
-            StatusCode::OK,
-            "{uri}: {}",
-            &body[..body.len().min(300)]
+            err,
+            "pack `showcase` is a demonstration: apply it with --demo"
         );
     }
+    let theme: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM settings")
+        .fetch_one(&state.read_pool)
+        .await
+        .unwrap();
+    assert_eq!(theme, 0, "a refused apply wrote a setting");
 }
 
 /// A key or a post slug in both `pack.json` and `demo.json` stops the apply
