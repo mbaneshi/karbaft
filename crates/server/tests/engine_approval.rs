@@ -6,6 +6,7 @@ use karb_core::auth::{Actor, ActorKind};
 use karb_core::command::CommandError;
 use karb_core::config::Config;
 use karb_core::ctx::Ctx;
+use karb_core::proposal::NewProposal;
 use karb_engine::{
     ApprovalStore, Journal, NewRun, Provenance, RunId, RunStatus, RunStore, StepKind,
 };
@@ -55,7 +56,7 @@ async fn world(tool: &str, input: Value) -> World {
     let owner = owner(&state);
     let runs = RunStore::new(state.pool.clone(), state.clock.clone());
     let journal = Journal::new(state.pool.clone(), state.clock.clone());
-    let approvals = ApprovalStore::new(state.pool.clone(), state.clock.clone(), 20);
+    let approvals = ApprovalStore::new(state.proposals.clone(), state.pool.clone());
     runs.create(
         &owner,
         NewRun {
@@ -110,16 +111,12 @@ async fn world(tool: &str, input: Value) -> World {
 async fn decide(w: &World, by: &Ctx) -> Result<Value, CommandError> {
     w.state
         .commands
-        .run(
-            by,
-            "engine.approval.decide",
-            json!({"id": w.id, "approve": true}),
-        )
+        .run(by, "proposal.decide", json!({"id": w.id, "approve": true}))
         .await
 }
 
 async fn status(w: &World) -> String {
-    sqlx::query_scalar("SELECT status FROM engine_approval WHERE id = ?")
+    sqlx::query_scalar("SELECT status FROM proposal WHERE id = ?")
         .bind(&w.id)
         .fetch_one(&w.state.pool)
         .await
@@ -168,12 +165,21 @@ async fn the_agent_actor_is_refused_the_same_command() {
 #[tokio::test]
 async fn an_approver_without_the_permission_cannot_approve_it() {
     let w = world("faq_item.create", faq_input()).await;
+    // Holds the decide permission, not `faq_item:write`: nobody approves
+    // what they could not do themselves (ADR 0025). The refusal must come
+    // from the inner command, not from `proposal.decide`'s own check.
     let approver = ctx(
         &w.state,
-        actor("approver-1", ActorKind::Human, &["engine:approve"]),
+        actor("approver-1", ActorKind::Human, &["proposal:decide"]),
     );
     let err = decide(&w, &approver).await.unwrap_err();
-    assert!(matches!(err, CommandError::Forbidden { .. }), "{err:?}");
+    match &err {
+        CommandError::Forbidden { reason } => {
+            assert!(!reason.contains("proposal"), "{reason}");
+            assert!(reason.contains("faq_item:write"), "{reason}");
+        }
+        other => panic!("{other:?}"),
+    }
     assert_eq!(status(&w).await, "pending");
     assert_eq!(events_of(&w, "faq_item").await, 0);
 }
@@ -215,4 +221,126 @@ async fn approval_is_refused_while_agents_are_paused() {
     let out = decide(&w, &owner(&w.state)).await.unwrap();
     assert_eq!(out["status"], "approved");
     assert_eq!(events_of(&w, "faq_item").await, 1);
+}
+
+/// `proposal.decide` is `Never`: an agent is refused before anything runs,
+/// and the approval stays pending.
+#[tokio::test]
+async fn an_agent_actor_cannot_decide_through_the_registry() {
+    let w = world("faq_item.create", faq_input()).await;
+    let agent = ctx(&w.state, actor("agent-1", ActorKind::Agent, &["*:*"]));
+    let err = decide(&w, &agent).await.unwrap_err();
+    match &err {
+        CommandError::Forbidden { reason } => {
+            assert!(reason.contains("agents may not run"), "{reason}");
+        }
+        other => panic!("{other:?}"),
+    }
+    assert_eq!(status(&w).await, "pending");
+    assert_eq!(events_of(&w, "faq_item").await, 0);
+}
+
+/// `engine:approve` must not reach proposals of other origins.
+#[tokio::test]
+async fn the_engine_alias_decides_only_engine_proposals() {
+    let w = world("faq_item.create", faq_input()).await;
+    let owner = owner(&w.state);
+    let id = w
+        .state
+        .proposals
+        .propose(
+            &owner,
+            NewProposal {
+                origin: "assistant",
+                key: "chat-1",
+                command: "faq_item.create",
+                input: &faq_input(),
+                summary: "summary",
+                provenance: Provenance::Untrusted,
+                effect_key: None,
+                ttl: None,
+            },
+        )
+        .await
+        .unwrap();
+    let err = w
+        .state
+        .commands
+        .run(
+            &owner,
+            "engine.approval.decide",
+            json!({"id": id, "approve": true}),
+        )
+        .await
+        .unwrap_err();
+    assert!(matches!(err, CommandError::NotFound(_)), "{err:?}");
+    // An unknown id looks the same.
+    let err = w
+        .state
+        .commands
+        .run(
+            &owner,
+            "engine.approval.decide",
+            json!({"id": "nope", "approve": true}),
+        )
+        .await
+        .unwrap_err();
+    assert!(matches!(err, CommandError::NotFound(_)), "{err:?}");
+    let pending = |id: String| {
+        let pool = w.state.pool.clone();
+        async move {
+            sqlx::query_scalar::<_, String>("SELECT status FROM proposal WHERE id = ?")
+                .bind(id)
+                .fetch_one(&pool)
+                .await
+                .unwrap()
+        }
+    };
+    assert_eq!(pending(id.clone()).await, "pending");
+    assert_eq!(events_of(&w, "faq_item").await, 0);
+
+    // The kernel command decides it.
+    let out = w
+        .state
+        .commands
+        .run(
+            &owner,
+            "proposal.decide",
+            json!({"id": id, "approve": false}),
+        )
+        .await
+        .unwrap();
+    assert_eq!(out["status"], "rejected");
+    assert_eq!(pending(id).await, "rejected");
+}
+
+/// A role granted only `engine:approve` (plus what the command needs) keeps
+/// approving the engine's approvals under the old name.
+#[tokio::test]
+async fn a_role_with_only_engine_approve_still_decides_an_engine_approval() {
+    let w = world("faq_item.create", faq_input()).await;
+    let role = ctx(
+        &w.state,
+        actor(
+            "role-1",
+            ActorKind::Human,
+            &["engine:approve", "faq_item:write"],
+        ),
+    );
+    let out = w
+        .state
+        .commands
+        .run(
+            &role,
+            "engine.approval.decide",
+            json!({"id": w.id, "approve": true}),
+        )
+        .await
+        .unwrap();
+    assert_eq!(out["status"], "approved");
+    assert_eq!(status(&w).await, "approved");
+    assert_eq!(events_of(&w, "faq_item").await, 1);
+    // `proposal.decide` stays closed to it.
+    let err = decide(&w, &role).await.unwrap_err();
+    assert!(matches!(err, CommandError::Forbidden { .. }), "{err:?}");
 }

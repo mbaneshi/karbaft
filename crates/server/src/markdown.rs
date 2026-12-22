@@ -228,6 +228,51 @@ fn isolate_ltr<'a>(text: &str) -> Option<Vec<Event<'a>>> {
     Some(out)
 }
 
+/// Turns a ```mathml fence, or an inline code span that starts with
+/// `mathml:`, into sanitised MathML (see `crate::mathml`). Anything that is
+/// not a usable formula stays what it was: a code block or a code span.
+fn math_events<'a>(events: Vec<Event<'a>>) -> Vec<Event<'a>> {
+    let mut out = Vec::with_capacity(events.len());
+    let mut i = 0;
+    while i < events.len() {
+        match &events[i] {
+            Event::Start(Tag::CodeBlock(pulldown_cmark::CodeBlockKind::Fenced(info)))
+                if info.trim() == "mathml" =>
+            {
+                let mut j = i + 1;
+                let mut src = String::new();
+                while j < events.len() && !matches!(events[j], Event::End(TagEnd::CodeBlock)) {
+                    if let Event::Text(t) = &events[j] {
+                        src.push_str(t);
+                    }
+                    j += 1;
+                }
+                match crate::mathml::sanitize(src.trim()) {
+                    Some(m) if j < events.len() => {
+                        out.push(Event::Html(CowStr::from(format!(
+                            "<div class=\"math-block\">{m}</div>\n"
+                        ))));
+                        i = j + 1;
+                        continue;
+                    }
+                    _ => {}
+                }
+            }
+            Event::Code(c) if c.starts_with("mathml:") => {
+                if let Some(m) = crate::mathml::sanitize(c["mathml:".len()..].trim()) {
+                    out.push(Event::InlineHtml(CowStr::from(m)));
+                    i += 1;
+                    continue;
+                }
+            }
+            _ => {}
+        }
+        out.push(events[i].clone());
+        i += 1;
+    }
+    out
+}
+
 fn isolate_all<'a>(events: Vec<Event<'a>>) -> Vec<Event<'a>> {
     let mut out = Vec::with_capacity(events.len());
     let mut code = 0u32;
@@ -291,7 +336,7 @@ pub fn markdown_to_html(md: &str) -> String {
         }),
         other => other,
     });
-    let mut events: Vec<Event> = parser.collect();
+    let mut events: Vec<Event> = math_events(parser.collect());
     let heads = heading_ids(&mut events);
     let events = insert_toc(events, &heads);
     let events = isolate_all(events);
@@ -420,6 +465,37 @@ mod rich_tests {
         assert!(h.contains("کوتاه شد"), "the notice");
         // A document just under the cap has none.
         assert!(!markdown_to_html("سلام").contains("کوتاه شد"));
+    }
+
+    #[test]
+    fn mathml_fences_and_inline_spans_become_safe_formulas() {
+        let h = markdown_to_html(
+            "```mathml\n<math display=\"block\"><mi>x</mi></math>\n```\n\nدر `mathml:<math><semantics><mn>5</mn><annotation>5</annotation></semantics></math>` است",
+        );
+        assert!(h.contains("<div class=\"math-block\"><math xmlns="), "{h}");
+        assert!(h.contains("<mi>x</mi>"), "{h}");
+        assert!(
+            h.contains("<math xmlns=\"http://www.w3.org/1998/Math/MathML\"><mn>5</mn></math>"),
+            "{h}"
+        );
+        assert!(!h.contains("annotation"), "{h}");
+    }
+
+    #[test]
+    fn mathml_with_script_or_no_root_stays_inert() {
+        let h = markdown_to_html(
+            "```mathml\n<math><script>alert(1)</script><mi onclick=\"1\">x</mi></math>\n```",
+        );
+        assert!(!h.contains("<script") && !h.contains("onclick"), "{h}");
+        // Not a formula: it stays an ordinary code block / code span.
+        let h = markdown_to_html("```mathml\nnot math\n```\n\n`mathml:nope`");
+        assert!(
+            h.contains("<pre><code class=\"language-mathml\">not math"),
+            "{h}"
+        );
+        assert!(h.contains("<code>mathml:nope</code>"), "{h}");
+        // Other fences are untouched.
+        assert!(markdown_to_html("```rust\n<math>x</math>\n```").contains("&lt;math&gt;"));
     }
 
     #[test]

@@ -233,6 +233,11 @@ impl Commands {
         assert!(previous.is_none(), "duplicate command: {name}");
     }
 
+    /// The autonomy a registered command declares; `None` for an unknown name.
+    pub fn autonomy(&self, name: &str) -> Option<Autonomy> {
+        self.by_name.get(name).map(|c| c.autonomy())
+    }
+
     /// Order is fixed: not-found, policy, agent/visitor autonomy, input, execute.
     /// Policy runs before deserialization so an unauthorised caller learns
     /// nothing about the input shape.

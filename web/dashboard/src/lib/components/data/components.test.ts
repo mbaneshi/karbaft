@@ -1,6 +1,6 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
 import { describe, expect, it, vi } from 'vitest';
-import { CATALOG } from '../catalog';
+import { CATALOG, fixtureView } from '../catalog';
 import DataTable from './DataTable.svelte';
 import HistoryDiff from './HistoryDiff.svelte';
 import IranMap from './IranMap.svelte';
@@ -39,7 +39,7 @@ describe('catalog descriptions', () => {
 	it('every fixture renders', () => {
 		for (const e of CATALOG)
 			for (const f of e.fixtures) {
-				const { unmount } = render(e.component, { props: f.props });
+				const { unmount } = render(fixtureView(e, f), { props: f.props }); // the story when there is one, as the gallery
 				unmount();
 			}
 	});
