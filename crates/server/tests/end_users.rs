@@ -1236,10 +1236,10 @@ struct Words {
     dir: &'static str,
     site: &'static str,
     sign_in: &'static str,
-    account: &'static str,
+    signed_in: &'static str,
     phone_step: [&'static str; 4],
     code_step: [&'static str; 4],
-    account_step: [&'static str; 8],
+    signed_in_step: [&'static str; 8],
     erased_step: [&'static str; 3],
     sms: [&'static str; 2],
     wait: &'static str,
@@ -1258,7 +1258,7 @@ const ENGLISH: Words = Words {
     dir: "ltr",
     site: "The Workshop",
     sign_in: "Sign in",
-    account: "Your account",
+    signed_in: "Your account",
     phone_step: [
         "<p class=\"muted\">Enter your mobile number; we will send you a 6-digit code by text message. If you do not have an account, this creates one.</p>",
         "<label>Mobile number<input type=\"tel\" name=\"phone\" inputmode=\"tel\" dir=\"ltr\" maxlength=\"20\" required autocomplete=\"tel\" placeholder=\"09xxxxxxxxx\" autofocus></label>",
@@ -1271,7 +1271,7 @@ const ENGLISH: Words = Words {
         "<label>Sign-in code<input class=\"code-input\" type=\"text\" name=\"code\" inputmode=\"numeric\" autocomplete=\"one-time-code\" maxlength=\"6\" required autofocus></label>",
         ">Change the number or get a new code</a></p>",
     ],
-    account_step: [
+    signed_in_step: [
         "<dt>Mobile number</dt><dd><span class=\"ltr\">•••0000</span></dd>",
         "<dt>Member since</dt><dd>",
         "<dt>Active sign-ins</dt><dd>1</dd>",
@@ -1306,7 +1306,7 @@ const ARABIC: Words = Words {
     dir: "rtl",
     site: "الورشة",
     sign_in: "تسجيل الدخول",
-    account: "الحساب",
+    signed_in: "الحساب",
     phone_step: [
         "<p class=\"muted\">اكتب رقم جوالك؛ سنرسل إليك رمزًا من 6 أرقام برسالة نصية. إن لم يكن لديك حساب فسيُنشأ بهذه الخطوة.</p>",
         "<label>رقم الجوال<input type=\"tel\" name=\"phone\" inputmode=\"tel\" dir=\"ltr\" maxlength=\"20\" required autocomplete=\"tel\" placeholder=\"09xxxxxxxxx\" autofocus></label>",
@@ -1319,7 +1319,7 @@ const ARABIC: Words = Words {
         "<label>رمز الدخول<input class=\"code-input\" type=\"text\" name=\"code\" inputmode=\"numeric\" autocomplete=\"one-time-code\" maxlength=\"6\" required autofocus></label>",
         ">غيّر الرقم أو اطلب رمزًا جديدًا</a></p>",
     ],
-    account_step: [
+    signed_in_step: [
         "<dt>رقم الجوال</dt><dd><span class=\"ltr\">•••0000</span></dd>",
         "<dt>عضو منذ</dt><dd>",
         "<dt>جلسات الدخول النشطة</dt><dd>1</dd>",
@@ -1357,7 +1357,10 @@ fn assert_page(r: &Res, w: &Words, title: &str, what: &str) {
     );
     let html = format!("<html lang=\"{}\" dir=\"{}\"", w.lang, w.dir);
     assert!(r.body.contains(&html), "{what}: lang and dir");
-    assert_eq!(title_of(&r.body), format!("{title} · {}", w.site), "{what}");
+    assert!(
+        title_of(&r.body) == format!("{title} · {}", w.site),
+        "{what}: the title"
+    );
     assert_no_persian_wording(&r.body, what);
     if w.lang == "en" {
         let text = own_text(&r.body);
@@ -1432,9 +1435,9 @@ async fn the_pages_speak(w: &Words) {
     let member = r.cookie().unwrap();
     let r = call(&t, "GET", "/u/account", ip, Some(&member), &[]).await;
     assert_eq!(r.status, StatusCode::OK);
-    assert_page(&r, w, w.account, "account");
-    assert_has(&r, &[&format!("<h1>{}</h1>", w.account)], "account");
-    assert_has(&r, &w.account_step, "account");
+    assert_page(&r, w, w.signed_in, "account");
+    assert_has(&r, &[&format!("<h1>{}</h1>", w.signed_in)], "account");
+    assert_has(&r, &w.signed_in_step, "account");
     // The day the account was made: the plain day in the site's zone.
     let today = t
         .state
@@ -1445,7 +1448,7 @@ async fn the_pages_speak(w: &Words) {
         .to_string();
     assert_has(
         &r,
-        &[&format!("{}{today}</dd>", w.account_step[1])],
+        &[&format!("{}{today}</dd>", w.signed_in_step[1])],
         "account",
     );
     let r = call(
@@ -1457,13 +1460,13 @@ async fn the_pages_speak(w: &Words) {
         &[],
     )
     .await;
-    assert_page(&r, w, w.account, "erase not confirmed");
+    assert_page(&r, w, w.signed_in, "erase not confirmed");
     assert_eq!(error_of(&r.body), w.confirm);
 
     // Erased.
     let r = erase_own(&t, &member).await;
     assert_eq!(r.status, StatusCode::OK);
-    assert_page(&r, w, w.account, "erased");
+    assert_page(&r, w, w.signed_in, "erased");
     assert_has(&r, &w.erased_step, "erased");
 
     // A code past its time.
