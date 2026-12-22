@@ -3,7 +3,7 @@
 	import { listEntities } from '$lib/api/entities';
 	import { modules } from '$lib/api/modules';
 	import { Badge, Link, Ltr } from '$lib/components';
-	import { faDigits } from '$lib/components/digits';
+	import { faDigits, latinDigits } from '$lib/components/digits';
 	import { jalali } from '$lib/jalali';
 	import { REQUESTS as T } from '$lib/messages/requests';
 	import type { EntityRow } from '$lib/types';
@@ -19,12 +19,18 @@
 	let waiting = $state<EntityRow[]>([]);
 	/** More rows exist than were read, so the count is a floor. */
 	let more = $state(false);
+	/** The number as a phone dials it: Latin digits and a leading `+`. */
+	const dial = (phone: string) => latinDigits(phone).replace(/[^0-9+]/g, '');
 
 	$effect(() => {
 		(async () => {
 			try {
 				const on = (await modules()).some((m) => m.id === 'leads' && m.enabled);
 				if (!on) return;
+				// Limit: only the 200 most recently changed rows are read, so an
+				// older new request can be missing from the list and the count
+				// (the `+` says more rows exist). Sorting by arrival waits for
+				// `created_at` on list rows.
 				const page = await listEntities('lead', { sort: 'updated_at', desc: true, limit: 200 });
 				waiting = page.items.filter((r) => r.data.status === 'new');
 				more = Boolean(page.next);
@@ -45,8 +51,10 @@
 			{#each waiting.slice(0, SHOWN) as r (r.id)}
 				<li>
 					<a href="{base}/e/lead/{encodeURIComponent(r.id)}">{String(r.data.name ?? '')}</a>
-					<Ltr text={String(r.data.phone ?? '')} />
 					{#if r.updated_at}<span class="sub">{jalali(r.updated_at)}</span>{/if}
+					{#if r.data.phone}
+						<span class="call"><a href="tel:{dial(String(r.data.phone))}"><Ltr text={String(r.data.phone)} /></a></span>
+					{/if}
 				</li>
 			{/each}
 		</ul>
@@ -81,6 +89,10 @@
 		display: inline-flex;
 		align-items: center;
 		min-block-size: var(--size-touch);
+	}
+	/* A row of its own, so a tap on the number never opens the request. */
+	.call {
+		flex-basis: 100%;
 	}
 	.sub {
 		color: var(--color-text-muted);

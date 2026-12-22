@@ -27,6 +27,14 @@ describe('new requests on the home screen', () => {
 		expect(screen.queryByRole('link', { name: 'نام b' })).toBeNull();
 	});
 
+	it('dials the phone in one tap, on a link apart from the name', async () => {
+		vi.mocked(entities.listEntities).mockResolvedValue({ items: [row('a', 'new')], next: null });
+		render(NewRequests);
+		const call = await screen.findByRole('link', { name: '09120000000' });
+		expect(call.getAttribute('href')).toBe('tel:09120000000');
+		expect(screen.getByRole('link', { name: 'نام a' }).contains(call)).toBe(false);
+	});
+
 	it('shows nothing with no new request, or with requests off', async () => {
 		vi.mocked(entities.listEntities).mockResolvedValue({ items: [row('b', 'contacted')], next: null });
 		const { unmount } = render(NewRequests);
