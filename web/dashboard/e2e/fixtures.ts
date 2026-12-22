@@ -45,7 +45,21 @@ export const NOW = new Date('2026-12-08T09:00:00+03:30');
 
 export type Mode = 'light' | 'dark';
 
-export const test = base.extend<{ external: string[] }>({
+/** A project's options. `tree`: every screen that has a document draws from it (UI primitives stage 6b-2). */
+export interface Options {
+	tree: boolean;
+}
+
+export const test = base.extend<{ external: string[]; treeSwitch: void } & Options>({
+	tree: [false, { option: true }],
+	// Sets the browser's own switch before every page loads, as `open()` sets the colour mode.
+	treeSwitch: [
+		async ({ page, tree }, use) => {
+			if (tree) await page.addInitScript(() => localStorage.setItem('karb.screens.tree', '1'));
+			await use();
+		},
+		{ auto: true }
+	],
 	external: async ({ page }, use) => {
 		const external: string[] = [];
 		await page.clock.setFixedTime(NOW);

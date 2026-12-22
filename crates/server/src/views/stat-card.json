@@ -85,6 +85,7 @@
         },
         "minItems": 2,
         "maxItems": 2,
+        "x-fact": true,
         "x-label": "برچسب دو سر"
       },
       "hint": {

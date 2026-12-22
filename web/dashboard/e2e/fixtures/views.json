@@ -12,7 +12,9 @@
         "previous_bounce_rate",
         "visitors_by_day",
         "views_by_day",
-        "days"
+        "days",
+        "ends",
+        "trend"
       ],
       "filters": [
         "days",
@@ -1789,6 +1791,7 @@
             "maxItems": 2,
             "minItems": 2,
             "type": "array",
+            "x-fact": true,
             "x-label": "برچسب دو سر"
           },
           "format": {
@@ -1956,6 +1959,10 @@
               "زیاد"
             ]
           },
+          "label": {
+            "type": "string",
+            "x-label": "نام گروه"
+          },
           "min": {
             "default": "card",
             "enum": [
@@ -1974,7 +1981,8 @@
         "type": "object",
         "x-order": [
           "gap",
-          "min"
+          "min",
+          "label"
         ]
       },
       "slots": [],

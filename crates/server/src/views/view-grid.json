@@ -8,7 +8,8 @@
     "type": "object",
     "x-order": [
       "gap",
-      "min"
+      "min",
+      "label"
     ],
     "required": [],
     "additionalProperties": false,
@@ -40,6 +41,10 @@
           "کارت",
           "پهن"
         ]
+      },
+      "label": {
+        "type": "string",
+        "x-label": "نام گروه"
       }
     }
   },

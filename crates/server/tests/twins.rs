@@ -242,6 +242,7 @@ async fn pinning_a_block_to_its_twin_and_back_is_lossless() {
     let vars = karb_server::pack::PackVars {
         business_name: Some("نمونهٔ کاربافت".into()),
         city: Some("شیراز".into()),
+        ..Default::default()
     };
     let pack = karb_server::pack::fill(&pack, &vars).unwrap();
     let home = pack.pages.iter().find(|p| p.slug == "home").unwrap();

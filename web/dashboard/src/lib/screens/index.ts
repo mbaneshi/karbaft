@@ -1,0 +1,108 @@
+/**
+ * Screen documents (UI primitives stage 6b-2): the content of a dashboard
+ * screen as a view tree (ADR 0047) with declared arguments, shipped with
+ * the dashboard as `<screen>.json`. The route keeps the screen's frame (its
+ * header, what it loads, its whole-screen waiting, failed and empty states)
+ * and hands the tree what it loaded; `ViewTree` draws the content.
+ *
+ * A document that holds words has an English twin under `en/`, chosen by
+ * the language of this page load as the message files are. A server test
+ * (`crates/server/tests/screens.rs`) checks every file with the kernel's
+ * `check_view`, as written and with its arguments' examples filled in.
+ *
+ * A screen draws from its document only when its switch is on. Every
+ * switch is off: to try the documents in one browser, run
+ * `localStorage.setItem('karb.screens.tree', '1'); location.reload()` in
+ * the console, and `localStorage.removeItem('karb.screens.tree')` to go back.
+ */
+import type { ViewNode } from '$lib/api/views';
+import { LOCALE } from '$lib/i18n';
+import bazdidOverview from './bazdid-overview.json';
+import daftarTable from './daftar-table.json';
+import bazdidOverviewEn from './en/bazdid-overview.json';
+
+export type ScreenName = 'bazdid-overview' | 'daftar-table';
+
+/** One hole the route fills: a filter of the node's bind, or one of its props. */
+export interface ScreenArgument {
+	/** The id of the node the argument belongs to. */
+	node: string;
+	/** A filter of that node's `bind`. */
+	where?: string;
+	/** A prop of that node; never one that shows a fact. */
+	prop?: string;
+	/** A value the server test fills in to check the filled document. */
+	example: unknown;
+}
+
+export interface ScreenDocument {
+	screen: ScreenName;
+	arguments: Record<string, ScreenArgument>;
+	root: ViewNode;
+}
+
+/** A JSON file as a document; its shape is checked by the server test, not here. */
+const document = (file: unknown) => file as ScreenDocument;
+
+/** Each screen's document, in the language of this page load (the English twin where one exists). */
+export const SCREENS: Record<ScreenName, ScreenDocument> = {
+	'bazdid-overview': document(LOCALE === 'en' ? bazdidOverviewEn : bazdidOverview),
+	'daftar-table': document(daftarTable)
+};
+
+/**
+ * Which screens draw from their document for everyone. All off on merge:
+ * turning one on is its own one-line change, after the founder has looked.
+ */
+export const TREE_SCREENS: Record<ScreenName, boolean> = {
+	'bazdid-overview': false,
+	'daftar-table': false
+};
+
+export const TREE_KEY = 'karb.screens.tree';
+
+/** The browser's own switch: every screen that has a document draws from it. */
+export function localTree(): boolean {
+	try {
+		return typeof localStorage !== 'undefined' && localStorage.getItem(TREE_KEY) === '1';
+	} catch {
+		// storage refused (private mode): the switch is off
+		return false;
+	}
+}
+
+export function useTree(screen: ScreenName): boolean {
+	return TREE_SCREENS[screen] || localTree();
+}
+
+function find(node: ViewNode, id: string): ViewNode | undefined {
+	if (node.id === id) return node;
+	for (const c of node.children ?? []) {
+		const hit = find(c, id);
+		if (hit) return hit;
+	}
+	return undefined;
+}
+
+/**
+ * The document's tree with the given arguments set, as a copy: the document
+ * is never changed. `undefined` leaves an argument unset; a name the
+ * document does not declare throws, so a route can set nothing else.
+ */
+export function fill(doc: ScreenDocument, values: Record<string, unknown> = {}): ViewNode {
+	const root = structuredClone(doc.root);
+	for (const [name, value] of Object.entries(values)) {
+		if (!Object.hasOwn(doc.arguments, name)) throw new Error(`screen ${doc.screen}: no argument ${name}`);
+		if (value === undefined) continue;
+		const arg = doc.arguments[name];
+		const node = find(root, arg.node);
+		if (!node) throw new Error(`screen ${doc.screen}: argument ${name} names no node`);
+		if (arg.where !== undefined) {
+			if (!node.bind) throw new Error(`screen ${doc.screen}: argument ${name} filters a node that reads nothing`);
+			node.bind = { ...node.bind, where: { ...node.bind.where, [arg.where]: value } };
+		} else if (arg.prop !== undefined) {
+			node.props = { ...node.props, [arg.prop]: value };
+		}
+	}
+	return root;
+}
