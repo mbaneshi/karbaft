@@ -1,6 +1,6 @@
 # Shape of the phone header and the phone action bar: a folded menu, and a bottom bar with "call" and "book"
 
-Date: 2026-12-23. Part of #670 (the UI primitives program). A builder holds its pull requests against this note; a reviewer checks them against it. Code read on `dev` at `b0a0c356` (nothing compiled, nothing run). Every path is relative to the repository root.
+Date: 2026-12-22. Part of #670 (the UI primitives program). A builder holds its pull requests against this note; a reviewer checks them against it. Code read on `dev` at `b0a0c356` (nothing compiled, nothing run). Every path is relative to the repository root.
 
 Rules for whoever builds this: the section of that name in `docs/superpowers/plans/2026-12-22-ui-expressiveness-steps-badge-connector.md` applies to every pull request below, whole (kernel label, never merge, public repository, snapshots first, the pre-push list, the browser lock, the release image, tests, machine, words, standing guarantees). Where this note says "the rules", it means that section. The form of this note follows `docs/superpowers/specs/2026-12-22-ui-shape-frame.md`.
 
@@ -224,9 +224,9 @@ Browser (`web/dashboard/e2e-site/phone.spec.ts`, new; a site with both features 
 | P13 | When to fold | **(a)** Always below the tablet screen, if there is anything to fold | (b) Only when there are more than a set number of links: it cannot know the width of Persian names |
 | P14 | The storefront theme's own header | **(a)** Untouched | (b) Moved onto the same markup in its own later pull request |
 
-## Decided for the first version
+## Defaults for the first version
 
-Decided on 2026-12-23 for the first version: both features are off by default and are switched on only on demo sites; the group lives outside the kernel (P4a, no `core-change` label); the Persian words are the defaults above (group «نمایش روی گوشی»; toggle «منو»; buttons «تماس» and «نوبت بگیرید»; bar name «دسترسی سریع»). Nothing in the pull requests switches either feature on for a site.
+Defaults chosen by `ui` and accepted by the coordinating session for the first version; the founder has not ruled on them. Both features are off by default and are switched on only on demo sites; the group lives outside the kernel (P4a, no `core-change` label); the Persian words are the defaults above (group «نمایش روی گوشی»; toggle «منو»; buttons «تماس» and «نوبت بگیرید»; bar name «دسترسی سریع»). Nothing in the pull requests switches either feature on for a site.
 
 Left for later, each its own decision and its own pull request: making the fold the default for every site (the one step that moves existing pages, P3), and the storefront theme's own header (P14).
 
