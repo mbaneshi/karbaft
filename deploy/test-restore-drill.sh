@@ -17,6 +17,8 @@ export KARB_ETC=$T/etc/karb KARB_LIB=$T/lib/karb KARB_STATE=$T/var/private VAR_L
 export SBIN_DIR=$T/sbin SYSTEMD_DIR=$T/systemd DRILL_UNDO=$T/root/drill-undo.sh CGROUP_ROOT=$T/cgroup
 export SYSTEMCTL=$T/bin/systemctl JOURNALCTL=$T/bin/journalctl CURL=$T/bin/curl SS=$T/bin/ss DF=$T/bin/df
 export REQUIRE_ROOT=0 STUB=$T TRAEFIK_DYNAMIC=$T/traefik MODE=''
+# The stand-in checkout is no release: the tag is tested on its own below.
+export DRILL_ANY_CHECKOUT=1
 
 mkdir -p "$T/bin" "$T/new"
 cp "$root/deploy/restore-drill" "$root/deploy/karb-backup@.service" "$T/new/"
@@ -173,6 +175,34 @@ check "--check passes" drill --check spare 8099 shop1
 check "--check: says so" says 'check passed'
 check "--check: nothing changed" left_as_found
 check "--check: nothing kept" no_traces
+
+# --- only from a clean release tag ----------------------------------------------
+g() { git -C "$T/release" -c user.name=t -c user.email=t@t -c tag.gpgSign=false -c commit.gpgSign=false "$@"; }
+mkdir -p "$T/release/deploy"
+cp "$T/new/restore-drill" "$T/new/karb-ctl" "$T/new/karb-backup@.service" "$T/release/deploy/"
+tagged() { env -u DRILL_ANY_CHECKOUT bash "$T/release/deploy/restore-drill" "$@" --check spare 8099 shop1 >"$T/out" 2>&1; }
+host; found=$(tree)
+check "tag: refused outside a checkout" not tagged
+check "tag: says none was found" says 'no release tag was found'
+g init -q; g add -A; g commit -qm one
+check "tag: refused without a tag" not tagged
+g tag nightly
+check "tag: a tag that is no release does not count" not tagged
+check "tag: says none was found" says 'no release tag was found'
+g tag v1.2.3
+check "tag: a clean release tag passes" tagged
+check "tag: and is named" says '^release v1.2.3$'
+echo '# edit' >>"$T/release/deploy/karb-ctl"
+check "tag: changed files are refused" not tagged
+check "tag: names the tag it found" says 'checkout of v1.2.3 .* has changed files'
+check "tag: one sentence" [ "$(wc -l <"$T/out")" = 1 ]
+g checkout -q -- deploy/karb-ctl; echo x >"$T/release/deploy/extra"
+check "tag: a file added beside the script is refused" not tagged
+rm "$T/release/deploy/extra"; g commit -qm two --allow-empty
+check "tag: a commit past the tag is refused" not tagged
+# shellcheck disable=SC2016 # expanded by the inner bash
+check "tag: the drill too, not only --check" not env -u DRILL_ANY_CHECKOUT bash -c 'bash "$0" spare 8099 shop1 >"$1" 2>&1' "$T/release/deploy/restore-drill" "$T/out"
+check "tag: nothing changed" left_as_found
 
 # --- a drill that passes ------------------------------------------------------
 for leftover in yes no-leftover; do

@@ -879,7 +879,8 @@ that a lead erased today stays in older backups until they rotate out.
 ### Restore drill (`restore-drill`)
 
 Proves backup and restore on a host, on a spare site of its own. Run it as root
-from a checkout of the release to be rolled out; it uses that checkout's
+from a clean checkout of the release tag to be rolled out (it refuses anything
+else); it uses that checkout's
 `karb-ctl` and backup unit from a side path, for the spare only. Nothing is
 installed for the other sites.
 

@@ -10,7 +10,8 @@
 # <port>   a free local port
 # <live>   any listed site; only its program is reused
 #
-# Run it as root from a checkout of the release to be rolled out: the karb-ctl
+# Run it as root from a clean checkout of a release tag (it refuses anything
+# else), the release to be rolled out: the karb-ctl
 # and karb-backup@.service beside this file are used from a side path, for the
 # spare only. Whatever happens (a difference, an error, Ctrl-C, a lost
 # terminal) the undo runs at the end and prints UNCHANGED or what differs.
@@ -68,6 +69,29 @@ BACKUPS=$KARB_STATE/karb-backups/$SPARE
 LIMIT=100663296
 
 listed() { awk '!/^[[:space:]]*(#|$)/ { print $1 }' "$INSTANCES"; }
+
+# What is run here as root must be a release, so the checkout must be a clean
+# one of a release tag. The host's checkout may belong to another user: git is
+# told to read this one, and only for these commands, without writing to it.
+release_only() {
+	local top cfg tag changed
+	top=$(dirname "$here")
+	cfg=$(mktemp) || die "cannot make a temporary file; nothing was changed"
+	printf '[safe]\n\tdirectory = %s\n' "$top" >"$cfg"
+	release_git() { GIT_CONFIG_GLOBAL=$cfg git --no-optional-locks -c core.fsmonitor=false -C "$top" "$@"; }
+	if ! tag=$(release_git describe --tags --exact-match --match 'v[0-9]*.[0-9]*.[0-9]*' 2>/dev/null); then
+		rm -f "$cfg"
+		die "it runs only from a clean checkout of a release tag, and no release tag was found in $top; nothing was changed"
+	fi
+	if ! changed=$(release_git status --porcelain --untracked-files=no && release_git status --porcelain -- "$here") || [[ -n $changed ]]; then
+		rm -f "$cfg"
+		die "it runs only from a clean checkout of a release tag, and the checkout of $tag in $top has changed files; nothing was changed"
+	fi
+	rm -f "$cfg"
+	echo "release $tag"
+}
+# DRILL_ANY_CHECKOUT is for the tests of this script.
+[[ ${DRILL_ANY_CHECKOUT:-} == 1 ]] || release_only
 
 # --- step 1: look, change nothing ---------------------------------------------
 problems=0

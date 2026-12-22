@@ -495,7 +495,7 @@ except Exception as e:
 	esac
 	[[ ${3:-} == --damaged ]] ||
 		die "the integrity check of $2 could not run (see above); nothing was changed. To restore it without that check, add --damaged (which also takes no safety backup)"
-	say "WARNING: --damaged: the integrity check could not run, $2 is restored unchecked"
+	say "WARNING: this backup was NOT checked (the check could not run on this host); it is restored as it is"
 }
 
 # The checksums written beside a backup set.

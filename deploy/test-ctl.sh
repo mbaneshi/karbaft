@@ -770,7 +770,7 @@ for py in "$T/nocheck" "$T/not-installed"; do
 done
 check "no check: the error is shown" env KARB_PYTHON="$T/nocheck" bash -c '! bash "$0" restore phi "$1" 2>&1 | grep -q "no _sqlite3" && exit 1; exit 0' "$ctl" "$set7"
 check "no check: --damaged restores" env KARB_PYTHON="$T/nocheck" bash -c 'bash "$0" restore phi "$1" --damaged >"$2" 2>&1' "$ctl" "$set7" "$T/out"
-check "no check: and says it was unchecked" grep -q 'restored unchecked' "$T/out"
+check "no check: and says it was unchecked" grep -q 'this backup was NOT checked (the check could not run on this host); it is restored as it is' "$T/out"
 
 # --- the Bale hub ----------------------------------------------------------------
 # A stub `karb-hub` per build: mkhub <name> <reported version> [badcheck|crashloop].
