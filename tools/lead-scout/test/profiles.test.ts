@@ -58,7 +58,7 @@ out center tags;`);
       restaurant: ['nwr["amenity"="restaurant"](area.fars);', "restaurant"],
       law: ['nwr["office"="lawyer"](area.fars);', "law office"],
       "mobile-shop": ['nwr["shop"="mobile_phone"](area.fars);', "mobile shop"],
-      handicrafts: ['nwr["shop"="gift"](area.fars);', "handicrafts shop"],
+      handicrafts: ['nwr["name"~"', "handicrafts shop"],
     } as const;
     for (const [id, [selector, category]] of Object.entries(trades)) {
       expect(industryOf(id)!.category).toBe(category);
@@ -72,6 +72,27 @@ out center tags;`);
         for (const s of p.selectors) expect(q).not.toContain(`${s}(area.fars);`);
       }
     }
+  });
+
+  test("a name typed with Arabic letters is found as the Persian spelling is", () => {
+    const patterns = (id: string) =>
+      industryOf(id)!.selectors.flatMap((s) => [...s.matchAll(/"name"~"([^"]+)"/g)].map((m) => new RegExp(m[1]!)));
+    const found = (id: string, name: string) => patterns(id).some((re) => re.test(name));
+    for (const [id, persian, arabic] of [
+      ["handicrafts", "صنایع دستی نمونه", "صنايع دستي نمونه"],
+      ["law", "موسسه حقوقی نمونه", "موسسه حقوقي نمونه"],
+      ["law", "دفتر وکالت نمونه", "دفتر وكالت نمونه"],
+      ["surveying", "نقشه برداری نمونه", "نقشه برداري نمونه"],
+      ["engineering", "دفتر مهندسی نمونه", "دفتر مهندسي نمونه"],
+    ] as const) {
+      expect(found(id, persian)).toBe(true);
+      expect(found(id, arabic)).toBe(true);
+    }
+  });
+
+  test("a café is not a restaurant and a gift shop is not a handicrafts seller", () => {
+    expect(buildQuery("restaurant")).not.toContain("cafe");
+    expect(buildQuery("handicrafts")).not.toContain('"shop"');
   });
 
   test("an unknown industry or area throws instead of querying something else", () => {

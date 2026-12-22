@@ -16,6 +16,13 @@ export interface IndustryProfile {
   selectors: string[];
 }
 
+/**
+ * A Persian name pattern that also matches names typed with the Arabic letters
+ * (ي for ی, ك for ک). Alternation, not a class, so it does not depend on how
+ * the regex engine reads multi-byte characters.
+ */
+const fa = (pattern: string) => pattern.replace(/ی/g, "(ی|ي)").replace(/ک/g, "(ک|ك)");
+
 export const INDUSTRIES = {
   dental: {
     id: "dental",
@@ -25,12 +32,12 @@ export const INDUSTRIES = {
   surveying: {
     id: "surveying",
     category: "surveying office",
-    selectors: ['nwr["office"="surveyor"]', 'nwr["name"~"نقشه.?برداری"]'],
+    selectors: ['nwr["office"="surveyor"]', `nwr["name"~"${fa("نقشه.?برداری")}"]`],
   },
   engineering: {
     id: "engineering",
     category: "engineering office",
-    selectors: ['nwr["office"="engineer"]', 'nwr["name"~"مهندسین مشاور|دفتر مهندسی"]'],
+    selectors: ['nwr["office"="engineer"]', `nwr["name"~"${fa("مهندسین مشاور|دفتر مهندسی")}"]`],
   },
   salon: {
     id: "salon",
@@ -40,12 +47,12 @@ export const INDUSTRIES = {
   restaurant: {
     id: "restaurant",
     category: "restaurant",
-    selectors: ['nwr["amenity"="restaurant"]', 'nwr["amenity"="cafe"]'],
+    selectors: ['nwr["amenity"="restaurant"]'],
   },
   law: {
     id: "law",
     category: "law office",
-    selectors: ['nwr["office"="lawyer"]', 'nwr["name"~"دفتر وکالت|موسسه حقوقی|مؤسسه حقوقی"]'],
+    selectors: ['nwr["office"="lawyer"]', `nwr["name"~"${fa("دفتر وکالت|موسسه حقوقی|مؤسسه حقوقی")}"]`],
   },
   "mobile-shop": {
     id: "mobile-shop",
@@ -55,7 +62,7 @@ export const INDUSTRIES = {
   handicrafts: {
     id: "handicrafts",
     category: "handicrafts shop",
-    selectors: ['nwr["shop"="art"]', 'nwr["shop"="gift"]', 'nwr["name"~"صنایع.?دستی"]'],
+    selectors: [`nwr["name"~"${fa("صنایع.?دستی")}"]`],
   },
 } as const satisfies Record<string, IndustryProfile>;
 
