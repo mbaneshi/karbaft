@@ -772,5 +772,51 @@
       "body": "نقشهٔ UTM مختصات دقیق گوشه‌های ملک را روی نقشهٔ سراسری نشان می‌دهد.\n\n- **برای چه:** سند تک‌برگ، تفکیک، و جلوگیری از اختلاف مرزی با همسایه.\n- **چطور:** نقشه‌بردار با GPS مرزها را برداشت می‌کند و نقشه را برای ثبت آماده می‌کند.\n- **چه همراه داشته باشید:** سند یا قولنامه و کارت ملی مالک.\n\nبرای [درخواست بازدید](/contact) فرم را پر کنید.\n\n_این نوشته نمونه است._"
     }
   ],
-  "seed": []
+  "seed": [],
+  "directions": [
+    {
+      "id": "blueprint",
+      "label": "نقشه‌ای",
+      "about": "آبی نقشه با تیتر پررنگ؛ آغاز صفحهٔ ساده و خدمات به‌صورت فهرست.",
+      "theme": {
+        "preset": "custom",
+        "primary": "#1D4E89",
+        "accent": "#F2A541",
+        "look": "civic",
+        "type_pair": "vazirmatn-display",
+        "roundness": "soft",
+        "density": "comfortable",
+        "motion": "subtle",
+        "derivation_version": 1
+      },
+      "variants": {
+        "home": {
+          "hero": "plain",
+          "home-services": "list"
+        }
+      }
+    },
+    {
+      "id": "earth",
+      "label": "خاکی",
+      "about": "قهوه‌ای و سبز با خط مرکزی؛ آغاز صفحه وسط‌چین و پرسش‌ها باز.",
+      "theme": {
+        "preset": "custom",
+        "primary": "#5A4632",
+        "accent": "#2F6F4F",
+        "look": "nature",
+        "type_pair": "markazi",
+        "roundness": "soft",
+        "density": "comfortable",
+        "motion": "none",
+        "derivation_version": 1
+      },
+      "variants": {
+        "home": {
+          "hero": "centered",
+          "faq": "open"
+        }
+      }
+    }
+  ]
 }

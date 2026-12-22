@@ -105,6 +105,44 @@ In a pack:
 
 The dental, dental-leads and engineering packs use every key.
 
+## Directions: other looks for the same pack
+
+A pack can ship more than one look. The pack as written is the direction `default`; each entry of `directions` is another one, as data:
+
+```json
+"directions": [
+  {
+    "id": "calm",
+    "label": "آرام و روشن",
+    "about": "آبی ملایم با خط استعداد؛ آغاز صفحه وسط‌چین و خدمات به‌صورت فهرست.",
+    "theme": { "preset": "custom", "primary": "#2B5F8A", "accent": "#5FB49C", "look": "minimal", "type_pair": "estedad", "roundness": "soft", "density": "comfortable", "motion": "subtle", "derivation_version": 1 },
+    "variants": { "home": { "hero": "centered", "home-services": "list" } }
+  }
+]
+```
+
+- `id`: lowercase letters, digits and `-`, 2 to 31 characters, unique in the pack, never `default`.
+- `label` and `about`: what a person chooses it by, in Persian.
+- `theme`: a whole theme, used in place of the pack's.
+- `variants`: page slug, then block id, then the variant that block takes. Every page and block named must exist in the pack. Nothing else changes: the words, pictures, pages and seed rows are the pack's.
+
+Choose one when the pack is applied:
+
+```
+karb pack apply --config site.toml --pack packs/dental --direction calm
+```
+
+It prints `direction calm: آرام و روشن` first. An unknown id is refused, with the choices, before the site is opened. Like the rest of a pack, a direction only lands on a site that has no theme and no such page yet; it does not restyle a site that is already seeded.
+
+List the choices, for a person or for a form (the demo form can offer them from this):
+
+```
+karb pack directions --pack packs/dental          # id<TAB>label<TAB>about, `default` first
+karb pack directions --pack packs/dental --json   # [{"id","label","about"}, …]
+```
+
+The dental, dental-leads and engineering packs each ship two directions beside `default`: `calm` and `warm`; `blueprint` and `earth`. A test applies every direction of every pack to a fresh site, so a theme or variant that the site would refuse fails there.
+
 ## Placeholder pictures
 
 A pack's pictures are placeholders the owner replaces: a plain gradient with a simple shape and a caption such as «عکس مطب شما». They are drawn by `scripts/pack-placeholders.py` (Pillow with libraqm and WebP; the repository's Vazirmatn font), which lists every file per pack and writes it into the pack's `media/` folder. No photo from the web and no generated face goes into a pack. Add a picture by adding a line to the script's list and running it; `scripts/pack-placeholders.py --check` fails if a listed file is missing.

@@ -359,3 +359,54 @@ fn dental_leads_is_the_dental_pack_without_booking() {
     };
     assert_eq!(files("dental-leads"), files("dental"));
 }
+
+/// Item 6 of the dentist brief: every direction a pack ships applies on a
+/// fresh site (so its theme and every variant it names are valid), lands the
+/// direction's theme, and keeps the pack's words. The dental and engineering
+/// packs each ship two beside `default`.
+#[tokio::test]
+async fn every_direction_of_every_pack_applies() {
+    let mut shipped = std::collections::BTreeMap::new();
+    for dir in pack_dirs() {
+        let name = dir.file_name().unwrap().to_string_lossy().into_owned();
+        let p = pack::from_path(&dir).unwrap_or_else(|e| panic!("{name}: {e:#}"));
+        let choices = pack::directions(&p);
+        assert_eq!(choices[0].id, pack::DEFAULT_DIRECTION, "{name}");
+        shipped.insert(name.clone(), choices.len() - 1);
+        let mut written = vec![];
+        strings(&serde_json::to_value(&p.pages).unwrap(), &mut written);
+        for choice in &choices[1..] {
+            let id = choice.id.as_str();
+            assert!(
+                !choice.label.is_empty() && !choice.about.is_empty(),
+                "{name} {id}"
+            );
+            let directed =
+                pack::directed(&p, Some(id)).unwrap_or_else(|e| panic!("{name} {id}: {e:#}"));
+            assert_ne!(
+                serde_json::to_value(&directed.theme).unwrap(),
+                serde_json::to_value(&p.theme).unwrap(),
+                "{name} {id}: the pack's own theme"
+            );
+            let (state, _d) = demo_site().await;
+            pack::apply(&state, &directed, &PackVars::default(), false)
+                .await
+                .unwrap_or_else(|e| panic!("{name} {id}: {e:#}"));
+            let (theme, _) = state.settings.get("theme").await.unwrap();
+            assert_eq!(
+                theme["primary"],
+                serde_json::to_value(&directed.theme).unwrap()["primary"],
+                "{name} {id}"
+            );
+            // Only variants differ in the pages: every string the pack wrote is still there.
+            let mut now = vec![];
+            strings(&serde_json::to_value(&directed.pages).unwrap(), &mut now);
+            for s in &written {
+                assert!(now.contains(s) || s.len() < 12, "{name} {id}: lost {s:?}");
+            }
+        }
+    }
+    for name in ["dental", "dental-leads", "engineering"] {
+        assert_eq!(shipped[name], 2, "{name}");
+    }
+}
