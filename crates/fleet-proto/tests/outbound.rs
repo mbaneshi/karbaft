@@ -5,7 +5,6 @@ use ring::signature::Ed25519KeyPair;
 
 // TEST-ONLY key (the same one the request vectors use). Published on purpose.
 const TEST_ONLY_PKCS8_HEX: &str = "3051020101300506032b6570042204204bafdcd5181e39f8eb807c8f7d72c9fc88b9ce13eb76ebaa8dac73e5c5142baa812100aa061e539de1cb56b823f058bffaa1b094b2e369e0d0ae688f5f3517e144ac61";
-const NONCE: &str = "00112233445566778899aabbccddeeff";
 const HOST: &str = "ger";
 const NOW: i64 = 1_765_400_000;
 
@@ -228,7 +227,7 @@ fn host_ids_never_equal_the_control_room() {
 fn checkin_signs_for_the_control_room_and_roundtrips() {
     let k = fresh();
     let body = serde_json::to_vec(&checkin(HOST)).unwrap();
-    let h = k.sign_checkin(&body, NOW, NONCE);
+    let h = k.sign_checkin(&body, NOW, &new_nonce());
     let keys = [k.public_key()];
     verify_checkin(&keys, &body, &h).unwrap();
     // a changed body, or a signature from another key, fails
@@ -250,13 +249,13 @@ fn a_checkin_is_not_a_request_for_an_agent_and_the_reverse() {
     let keys = [k.public_key()];
     let body = serde_json::to_vec(&checkin(HOST)).unwrap();
     // a check-in signature does not verify as a request to any host
-    let h = k.sign_checkin(&body, NOW, NONCE);
+    let h = k.sign_checkin(&body, NOW, &new_nonce());
     assert!(matches!(
         verify(&keys, HOST, "POST", CHECKIN_PATH, &body, &h),
         Err(ProtoError::BadSignature)
     ));
     // a request signature for a host does not verify as a check-in
-    let r = k.sign_request(HOST, "POST", CHECKIN_PATH, &body, NOW, NONCE);
+    let r = k.sign_request(HOST, "POST", CHECKIN_PATH, &body, NOW, &new_nonce());
     assert!(matches!(
         verify_checkin(&keys, &body, &r),
         Err(ProtoError::BadSignature)
@@ -269,7 +268,14 @@ fn a_request_signature_cannot_stand_in_for_a_command_signature() {
     let keys = [k.public_key()];
     let c = cmd();
     // sign the nearest request-shaped string and graft it onto a command
-    let r = k.sign_request(HOST, "POST", "/v1/status", c.body.as_bytes(), NOW, NONCE);
+    let r = k.sign_request(
+        HOST,
+        "POST",
+        "/v1/status",
+        c.body.as_bytes(),
+        NOW,
+        &new_nonce(),
+    );
     let sc = SignedCommand {
         key_id: r.key_id.clone(),
         signature: r.signature,
