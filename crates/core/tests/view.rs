@@ -6,7 +6,8 @@ use karb_core::sdk::{PageFuture, Read};
 use karb_core::site::node::Node;
 use karb_core::site::source::{self, SourceDecl, SourceQuery};
 use karb_core::view::{
-    self, ReadDecl, Shape, ViewAccepts, ViewDecl, ViewFixture, ViewVariant, Writer, check_view,
+    self, Offer, ReadDecl, Shape, ViewAccepts, ViewDecl, ViewFixture, ViewVariant, Writer,
+    check_view,
 };
 use serde_json::{Value, json};
 
@@ -114,6 +115,37 @@ fn pile() -> ViewDecl {
     }
 }
 
+/// A view whose one prop is a list of words.
+fn list() -> ViewDecl {
+    ViewDecl {
+        type_: "test-list".into(),
+        label: "فهرست".into(),
+        hint: String::new(),
+        description: "چند واژه زیر هم".into(),
+        group: "data".into(),
+        schema: json!({
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {"items": {"type": "array", "items": {"type": "string"}}}
+        }),
+        variants: vec![variant("plain")],
+        accepts: ViewAccepts::Nothing,
+        reads: None,
+        fixtures: vec![ViewFixture {
+            id: "one".into(),
+            label: "یک".into(),
+            node: node(json!({"id": "l", "type": "test-list", "props": {"items": ["الف"]}})),
+        }],
+    }
+}
+
+/// An offer of one fact prop with the one field that fits it.
+fn fits(prop: &str, field: &str) -> Offer {
+    Offer {
+        facts: [(prop.to_owned(), vec![field.to_owned()])].into(),
+    }
+}
+
 /// A stand-in for the server's `site.posts`.
 fn stand_in_posts() {
     fn nothing<'a>(_: &'a mut Read, _: &'a SourceQuery) -> PageFuture<'a> {
@@ -135,7 +167,8 @@ fn stand_in_posts() {
     .unwrap();
 }
 
-/// The test views of owner "t", and the stand-in source.
+/// The test views of owner "t", and the stand-in source. The assistant is
+/// offered every one of them but `test-closed`.
 fn setup() {
     stand_in_posts();
     view::register_read("test", totals()).unwrap();
@@ -143,6 +176,12 @@ fn setup() {
     view::register("t", card()).unwrap();
     view::register("t", pile()).unwrap();
     view::register("t", card_named("test-plain", None)).unwrap();
+    view::register("t", card_named("test-closed", Some("test.totals"))).unwrap();
+    view::register("t", list()).unwrap();
+    view::offer("t", "test-card", fits("value", "count")).unwrap();
+    for plain in ["test-pile", "test-plain", "test-list"] {
+        view::offer("t", plain, Offer::default()).unwrap();
+    }
 }
 
 fn tree(children: Vec<Value>) -> Node {
@@ -569,8 +608,12 @@ fn digits_in_a_repeat_are_refused_for_the_assistant() {
     }
     let r = repeat(posts, vec![card_node("c", json!({"label": "نوشته‌ها"}))]);
     assert!(check(vec![r], Writer::Assistant).is_empty());
+    // Outside a repeat too (stage 6b-3): no figure is written by the assistant.
     let outside = card_node("c", json!({"label": "۱۲"}));
-    assert!(check(vec![outside], Writer::Assistant).is_empty());
+    assert_eq!(
+        check(vec![outside], Writer::Assistant),
+        at("/view/children/0/props/label", "view.fact")
+    );
 }
 
 #[test]
@@ -591,4 +634,189 @@ fn the_assistant_s_limits_are_smaller() {
         .collect();
     assert!(person(wide.clone()).is_empty());
     assert_eq!(codes(check(wide, Writer::Assistant)), ["node.children"]);
+}
+
+#[test]
+fn a_view_is_offered_to_the_assistant_only_by_name() {
+    let closed = json!({"id": "a", "type": "test-closed", "props": {"label": "x"}});
+    assert!(person(vec![closed.clone()]).is_empty());
+    assert_eq!(
+        check(vec![closed], Writer::Assistant),
+        at("/view/children/0/type", "view.not_offered")
+    );
+    assert!(view::offered("test-card").is_some());
+    assert!(view::offered("test-closed").is_none());
+    assert!(view::offered("test-nowhere").is_none());
+    // Exactly the offered views, each once, by type. Other tests add and
+    // remove views of their own owners meanwhile, so only "t"'s are compared.
+    let all = view::offers();
+    let types: Vec<&str> = all.iter().map(|(d, _)| d.type_.as_str()).collect();
+    let mut sorted = types.clone();
+    sorted.sort_unstable();
+    sorted.dedup();
+    assert_eq!(types, sorted);
+    let ours: Vec<&str> = types
+        .iter()
+        .copied()
+        .filter(|t| t.starts_with("test-"))
+        .collect();
+    assert_eq!(ours, ["test-card", "test-list", "test-pile", "test-plain"]);
+    let (_, card) = all.iter().find(|(d, _)| d.type_ == "test-card").unwrap();
+    assert_eq!(**card, fits("value", "count"));
+}
+
+#[test]
+fn an_offer_names_fact_props_and_declared_fields() {
+    setup();
+    view::register("t", card_named("test-bare", None)).unwrap();
+    let refused = |owner: &str, type_: &str, o: Offer| {
+        assert!(view::offer(owner, type_, o).is_err(), "{owner} {type_}");
+    };
+    // Not registered; another owner's.
+    refused("t", "test-nowhere", Offer::default());
+    refused("other", "test-closed", Offer::default());
+    // Not a prop; a prop that is not a fact; a field the read does not declare.
+    refused("t", "test-closed", fits("colour", "count"));
+    refused("t", "test-closed", fits("label", "count"));
+    refused("t", "test-closed", fits("value", "nope"));
+    // A fact on a view that reads nothing, with a field or with none.
+    refused("t", "test-bare", fits("value", "count"));
+    let none = Offer {
+        facts: [("value".to_owned(), vec![])].into(),
+    };
+    refused("t", "test-bare", none);
+    assert!(view::offered("test-closed").is_none());
+    assert!(view::offered("test-bare").is_none());
+    // The same offer again is a no-op; a different one is refused.
+    view::offer("t", "test-card", fits("value", "count")).unwrap();
+    refused("t", "test-card", fits("value", "count_previous"));
+    refused("t", "test-card", Offer::default());
+    assert_eq!(*view::offered("test-card").unwrap(), fits("value", "count"));
+    // An offer is read from data, and an unknown key in it is refused.
+    let read: Offer = serde_json::from_value(json!({"facts": {"value": ["count"]}})).unwrap();
+    assert_eq!(read, fits("value", "count"));
+    assert_eq!(
+        serde_json::from_value::<Offer>(json!({})).unwrap(),
+        Offer::default()
+    );
+    assert!(serde_json::from_value::<Offer>(json!({"fact": {}})).is_err());
+}
+
+#[test]
+fn removing_an_owner_takes_its_offers() {
+    view::register_read("rm2", totals_named("rm2.totals")).unwrap();
+    let card = || card_named("rm2-card", Some("rm2.totals"));
+    view::register("rm2", card()).unwrap();
+    view::offer("rm2", "rm2-card", fits("value", "count")).unwrap();
+    assert!(view::offered("rm2-card").is_some());
+    assert_eq!(view::remove("rm2"), 1);
+    assert!(view::offered("rm2-card").is_none());
+    view::register("rm2", card()).unwrap();
+    assert!(view::offered("rm2-card").is_none());
+    assert_eq!(view::remove("rm2"), 1);
+    assert_eq!(view::remove_reads("rm2"), 1);
+}
+
+#[test]
+fn an_assistant_fact_names_a_field_that_fits() {
+    let b = json!({"from": "test.totals"});
+    let fitting = bound(b.clone(), json!({"label": "x", "value": "{{item.count}}"}));
+    assert!(check(vec![fitting], Writer::Assistant).is_empty());
+    // Declared by the read, and not listed for this prop.
+    let other = bound(
+        b.clone(),
+        json!({"label": "x", "value": "{{item.count_previous}}"}),
+    );
+    assert!(person(vec![other.clone()]).is_empty());
+    assert_eq!(
+        check(vec![other], Writer::Assistant),
+        at("/view/children/0/props/value", "view.field")
+    );
+    // A field the read does not declare keeps its own code.
+    let unknown = bound(b, json!({"label": "x", "value": "{{item.nope}}"}));
+    assert_eq!(
+        check(vec![unknown], Writer::Assistant),
+        at("/view/children/0/props/value", "repeat.field")
+    );
+    // Inside a repeat a fact takes any field the source declares, as before.
+    let posts = json!({"from": "site.posts"});
+    let each = card_node("c", json!({"label": "x", "value": "{{item.title}}"}));
+    let r = repeat(posts, vec![each]);
+    assert!(person(vec![r.clone()]).is_empty());
+    assert!(check(vec![r], Writer::Assistant).is_empty());
+}
+
+#[test]
+fn the_assistant_writes_no_digit_anywhere() {
+    let p = "/view/children/0/props";
+    for label in ["۱۲ سفارش", "12 orders", "٣ مورد", "１２ سفارش", "نیمهٔ ½"]
+    {
+        let n = card_node("c", json!({"label": label}));
+        assert!(person(vec![n.clone()]).is_empty(), "{label}");
+        assert_eq!(
+            check(vec![n], Writer::Assistant),
+            at(&format!("{p}/label"), "view.fact"),
+            "{label}"
+        );
+    }
+    let words = card_node("c", json!({"label": "سفارش‌ها"}));
+    assert!(check(vec![words], Writer::Assistant).is_empty());
+    // At any depth: a word inside a list.
+    let list = |items: Value| json!({"id": "l", "type": "test-list", "props": {"items": items}});
+    assert!(check(vec![list(json!(["الف", "ب"]))], Writer::Assistant).is_empty());
+    let deep = list(json!(["الف", "ب ۲"]));
+    assert!(person(vec![deep.clone()]).is_empty());
+    assert_eq!(
+        check(vec![deep], Writer::Assistant),
+        at(&format!("{p}/items"), "view.fact")
+    );
+}
+
+#[test]
+fn the_assistant_writes_no_markup() {
+    let p = "/view/children/0";
+    for label in ["<b>x</b>", "a > b", "<img src=x>"] {
+        let n = card_node("c", json!({"label": label}));
+        assert!(person(vec![n.clone()]).is_empty(), "{label}");
+        assert_eq!(
+            check(vec![n], Writer::Assistant),
+            at(&format!("{p}/props/label"), "view.markup"),
+            "{label}"
+        );
+    }
+    // Markup first, and one error for the prop: a figure in markup is markup.
+    let both = card_node("c", json!({"label": "<b>۱۲</b>"}));
+    assert_eq!(
+        check(vec![both], Writer::Assistant),
+        at(&format!("{p}/props/label"), "view.markup")
+    );
+    let inside = json!({"id": "l", "type": "test-list", "props": {"items": ["الف", "<i>ب</i>"]}});
+    assert_eq!(
+        check(vec![inside], Writer::Assistant),
+        at(&format!("{p}/props/items"), "view.markup")
+    );
+    // A filter's value is plain text too.
+    let filter = |v: &str| {
+        bound(
+            json!({"from": "test.totals", "where": {"days": v}}),
+            json!({"label": "x", "value": "{{item.count}}"}),
+        )
+    };
+    assert!(person(vec![filter("<b>")]).is_empty());
+    assert_eq!(
+        check(vec![filter("<b>")], Writer::Assistant),
+        at(&format!("{p}/bind"), "view.markup")
+    );
+    assert!(check(vec![filter("هفته")], Writer::Assistant).is_empty());
+}
+
+#[test]
+fn an_empty_view_is_refused_for_the_assistant() {
+    setup();
+    let root = tree(vec![]);
+    assert!(check_view(&root, Writer::Person).is_empty());
+    assert_eq!(
+        check_view(&root, Writer::Assistant),
+        at("/view", "view.empty")
+    );
 }
