@@ -238,6 +238,7 @@ async fn initialize_answers_with_a_version_and_tools_only() {
     assert_eq!(body["error"]["code"], -32601);
     let req = Request::post("/v1/mcp")
         .header(header::AUTHORIZATION, format!("Bearer {key}"))
+        .header(header::CONTENT_TYPE, "application/json")
         .body(Body::from("not json"))
         .unwrap();
     let (_, body) = send(&t.app, req).await;

@@ -22,7 +22,7 @@
 use crate::{api::auth::CurrentUser, app::AppState, forms::RateLimiter, problem::Problem};
 use axum::{
     Json, Router,
-    extract::{FromRequestParts, State},
+    extract::{FromRequestParts, State, rejection::JsonRejection},
     http::{HeaderValue, StatusCode, header, request::Parts},
     response::{IntoResponse, Response},
     routing::{get, post},
@@ -204,8 +204,14 @@ fn failure(id: &Value, code: i64, message: &str) -> Response {
         .into_response()
 }
 
-async fn handle(State(state): State<AppState>, caller: McpCaller, body: String) -> Response {
-    let Ok(msg) = serde_json::from_str::<Value>(&body) else {
+/// The body is read the way every other route reads one (`Json`, under the
+/// server's body limit), after the key was checked.
+async fn handle(
+    State(state): State<AppState>,
+    caller: McpCaller,
+    body: Result<Json<Value>, JsonRejection>,
+) -> Response {
+    let Ok(Json(msg)) = body else {
         return failure(&Value::Null, PARSE_ERROR, "the body is not JSON");
     };
     // One message per request: batches left the protocol in 2025-06-18.
