@@ -4,6 +4,7 @@ use super::ai::{AiProvider, AiRequest, Message, ToolSpec};
 use super::messenger::MessengerProvider;
 use super::payments::{Inquiry, PaymentError, PaymentProvider};
 use super::sms::{CapabilityError, SmsProvider};
+use crate::money::{Currency, Money};
 use std::sync::Arc;
 
 pub async fn sms_contract(make: impl Fn() -> Arc<dyn SmsProvider>) {
@@ -139,5 +140,33 @@ pub async fn payments_suite(p: &dyn PaymentProvider, paid_track: &str, unpaid_tr
     match p.inquire(paid_track).await {
         Ok(Inquiry::Verified(v)) => assert_eq!(v.amount_rial, first.amount_rial),
         other => panic!("a verified payment must inquire as Verified, got {other:?}"),
+    }
+}
+
+/// A provider that takes rial only (every Iran gateway) must refuse, loudly,
+/// everything payments version 2 adds: other currencies, refunds, events. It
+/// still takes rial through `request_money`. No network is needed to check it.
+pub async fn payments_rial_only_suite(p: &dyn PaymentProvider) {
+    assert_eq!(
+        p.currencies(),
+        &[Currency::IRR],
+        "a rial gateway takes rial only"
+    );
+    let cb: url::Url = "https://site.example/pay/callback"
+        .parse()
+        .expect("static url");
+    for c in [Currency::AED, Currency::USD, Currency::EUR] {
+        match p.request_money(&Money::new(1_000, c), &cb, "order:1").await {
+            Err(PaymentError::Unsupported(_)) => {}
+            other => panic!("{c} must be Unsupported on a rial gateway, got {other:?}"),
+        }
+    }
+    match p.refund("any-track", &Money::rial(1_000), "key-1").await {
+        Err(PaymentError::Unsupported(_)) => {}
+        other => panic!("refund must be Unsupported on a rial gateway, got {other:?}"),
+    }
+    match p.parse_event(&[], b"{}") {
+        Err(PaymentError::Unsupported(_)) => {}
+        other => panic!("events must be Unsupported on a rial gateway, got {other:?}"),
     }
 }
