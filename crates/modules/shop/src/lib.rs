@@ -78,6 +78,7 @@ impl Module for Shop {
             lane: Lane::Default,
         });
         m.command_with(|db| order_commands::NoteClaim { db });
+        m.command_with(|db| order_commands::Waiting { db });
         m.on(SubscriptionDecl {
             name: "shop.claim_note",
             event: "shop_payment_claim.created",

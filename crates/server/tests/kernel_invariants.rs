@@ -1604,6 +1604,7 @@ async fn prepare(w: &World, name: &str) -> Value {
             json!({"id": create(w, "shop_order").await, "reason": "پشیمان شد"})
         }
         // A delivered order older than the retention period.
+        "shop_order.waiting" => json!({}),
         "shop_order.note_claim" => json!({"entity_type": "shop_payment_claim",
             "entity_id": create(w, "shop_payment_claim").await,
             "event": "shop_payment_claim.created",
@@ -2005,6 +2006,9 @@ const CAUSE_NOT_APPLICABLE: &[&str] = &[
     "shop_product.read",
     #[cfg(feature = "shop")]
     "shop_product.find",
+    // Read only; writes its audit event and nothing else.
+    #[cfg(feature = "shop")]
+    "shop_order.waiting",
     // Read only; writes its audit event and nothing else.
     "engine.approval.list",
     // Read only; writes its audit event and nothing else.

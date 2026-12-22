@@ -20,7 +20,7 @@
 | `redirects` | نشانی‌های قدیمی | 0.1.0 |  | redirects |
 | `aliases` | نشانی‌های قدیمی با محتوا | 0.1.0 |  | aliases |
 
-## Commands (164)
+## Commands (165)
 
 | name | permission | autonomy | description |
 |---|---|---|---|
@@ -170,6 +170,7 @@
 | `shop_order.retention` | `shop_order:system` | never | Blank buyers' details on finished orders older than the retention period. |
 | `shop_order.set_state` | `shop_order:write` | ask | Move an order one step: confirmed, packed, sent or delivered. |
 | `shop_order.update` | `shop_order:write` | ask | Update a shop_order (سفارش); optimistic lock by version. |
+| `shop_order.waiting` | `shop_order:count` | auto | Count the orders waiting for the shop: `new`, `payment_claimed` and `oldest_hours`. Numbers only; no order and no buyer is named. |
 | `shop_payment_claim.create` | `shop_payment_claim:write` | ask | Create a shop_payment_claim (اعلام پرداخت); returns its id and version. |
 | `shop_payment_claim.delete` | `shop_payment_claim:write` | ask | Delete a shop_payment_claim (اعلام پرداخت); optimistic lock by version, needs approval for agents. |
 | `shop_payment_claim.intake` | `shop_payment_claim:intake` | auto | Submit a shop_payment_claim (اعلام پرداخت); public form submission, only the intake fields are kept. |

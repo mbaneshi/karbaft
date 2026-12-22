@@ -5,7 +5,8 @@
 
 use crate::order::{Order, OrderState, PaymentState, RETENTION_DAYS, timestamp};
 use karb_core::sdk::{
-    Audit, Autonomy, Command, CommandError, Ctx, Db, FieldErrors, Tx, async_trait, json, sqlx,
+    ActorKind, Audit, Autonomy, Command, CommandError, Ctx, Db, FieldErrors, Tx, async_trait, json,
+    sqlx,
 };
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -341,5 +342,79 @@ impl Command for NoteClaim {
         .await?;
         tx.commit().await?;
         Ok(Noted { noted: true })
+    }
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct WaitingInput {}
+
+/// Counts only: nothing here names an order, an amount or a buyer.
+#[derive(Debug, Serialize)]
+pub struct WaitingCounts {
+    /// Orders nobody has confirmed yet.
+    pub new: i64,
+    /// Orders, not cancelled, whose buyer says they paid and nobody has
+    /// checked.
+    pub payment_claimed: i64,
+    /// Whole hours since the oldest of either was placed; 0 when none waits.
+    pub oldest_hours: i64,
+}
+
+pub struct Waiting {
+    pub db: Db,
+}
+
+#[async_trait]
+impl Command for Waiting {
+    const NAME: &'static str = "shop_order.waiting";
+    const DESCRIPTION: &'static str = "Count the orders waiting for the shop: `new`, `payment_claimed` \
+         and `oldest_hours`. Numbers only; no order and no buyer is named.";
+    const PERMISSION: &'static str = "shop_order:count";
+    const AUTONOMY: Autonomy = Autonomy::Auto;
+    type Input = WaitingInput;
+    type Output = WaitingCounts;
+
+    async fn execute(
+        &self,
+        ctx: &Ctx,
+        _input: WaitingInput,
+    ) -> Result<WaitingCounts, CommandError> {
+        if ctx.actor.kind == ActorKind::Visitor {
+            return Err(CommandError::Forbidden {
+                reason: "not for visitors".into(),
+            });
+        }
+        let mut tx = self.db.write(Self::NAME).await?;
+        let (new, payment_claimed, oldest_hours): (i64, i64, i64) = sqlx::query_as(
+            "SELECT
+               COUNT(*) FILTER (WHERE json_extract(data, '$.state') = 'new'),
+               COUNT(*) FILTER (WHERE json_extract(data, '$.payment_state') = 'claimed'),
+               COALESCE(MAX(0, CAST((julianday(?) - julianday(MIN(created_at))) * 24 AS INTEGER)), 0)
+             FROM shop_shop_order
+             WHERE json_extract(data, '$.state') <> 'cancelled'
+               AND (json_extract(data, '$.state') = 'new'
+                    OR json_extract(data, '$.payment_state') = 'claimed')",
+        )
+        .bind(timestamp(ctx))
+        .fetch_one(tx.conn())
+        .await
+        .map_err(other)?;
+        tx.audit(
+            ctx,
+            Audit {
+                entity_type: "shop_order",
+                entity_id: "waiting",
+                event: "shop_order.counted",
+                changed: &[],
+            },
+        )
+        .await?;
+        tx.commit().await?;
+        Ok(WaitingCounts {
+            new,
+            payment_claimed,
+            oldest_hours,
+        })
     }
 }

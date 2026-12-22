@@ -855,3 +855,60 @@ async fn a_card_of_zeros_is_refused_so_card_payment_is_not_offered() {
         .await;
     assert!(out.is_err(), "{out:?}");
 }
+
+#[tokio::test]
+async fn waiting_orders_are_counted_without_naming_any() {
+    let st = store().await;
+    let agent: Actor = st.s.agent();
+    let count = async || {
+        st.s.run_as(&agent, "shop_order.waiting", json!({}))
+            .await
+            .unwrap()
+    };
+    assert_eq!(
+        count().await,
+        json!({"new": 0, "payment_claimed": 0, "oldest_hours": 0})
+    );
+    let (first, token) = placed(&st).await;
+    let (second, _) = placed(&st).await;
+    let (gone, _) = placed(&st).await;
+    st.s.run("shop_order.cancel", json!({"id": gone, "reason": "x"}))
+        .await
+        .unwrap();
+    st.s.run(
+        "shop_order.set_state",
+        json!({"id": first, "state": "confirmed"}),
+    )
+    .await
+    .unwrap();
+    let visitor = st.s.visitor();
+    st.s.run_as(
+        &visitor,
+        "shop_payment_claim.intake",
+        json!({"data": {"page": format!("orders/{token}"), "digits": "1234"}}),
+    )
+    .await
+    .unwrap();
+    sqlx::query("UPDATE shop_shop_order SET created_at = ? WHERE id = ?")
+        .bind("2026-01-01T00:00:00.000Z")
+        .bind(&second)
+        .execute(st.s.pool())
+        .await
+        .unwrap();
+    let out = count().await;
+    // Exactly these three keys, all whole numbers.
+    let keys: Vec<&String> = out.as_object().unwrap().keys().collect();
+    assert_eq!(keys, ["new", "oldest_hours", "payment_claimed"]);
+    assert_eq!(out["new"], 1);
+    assert_eq!(out["payment_claimed"], 1);
+    assert!(out["oldest_hours"].as_i64().unwrap() > 24, "{out}");
+    let text = out.to_string();
+    for value in BUYER.iter().copied().chain([first.as_str(), &second]) {
+        assert!(!text.contains(value), "{value}");
+    }
+    assert!(
+        st.s.run_as(&visitor, "shop_order.waiting", json!({}))
+            .await
+            .is_err()
+    );
+}
