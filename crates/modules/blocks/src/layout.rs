@@ -161,7 +161,7 @@ pub(crate) fn defs() -> Vec<BlockDef> {
             "نقاشی متحرک",
             "یک نقاشی خطی که یک بار خودش کشیده می‌شود.",
             "image",
-            "A small picture of strokes and shapes, named by `name`, that draws itself once and rests, in the site's own colours. `label` says what it shows; leave it out when it only decorates. `start` load plays it as the page opens (use it on the first screen); view (the default) plays it as it comes into view.",
+            "A small picture of strokes and shapes, named by `name`, that draws itself once and rests, in the site's own colours. `label` says what it shows; leave it out when it only decorates. `start` load plays it as the page opens (use it on the first screen); view (the default) plays it as it comes into view. `pace` brisk or calm (the default) sets how fast it draws.",
             schema_of::<DrawingProps>(),
             one("blocks/drawing.html", "یک نقاشی.", "A drawing."),
             Layout::LEAF,

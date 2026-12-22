@@ -428,7 +428,7 @@
   },
   {
     "definition": {
-      "description": "A small picture of strokes and shapes, named by `name`, that draws itself once and rests, in the site's own colours. `label` says what it shows; leave it out when it only decorates. `start` load plays it as the page opens (use it on the first screen); view (the default) plays it as it comes into view.",
+      "description": "A small picture of strokes and shapes, named by `name`, that draws itself once and rests, in the site's own colours. `label` says what it shows; leave it out when it only decorates. `start` load plays it as the page opens (use it on the first screen); view (the default) plays it as it comes into view. `pace` brisk or calm (the default) sets how fast it draws.",
       "fixtures": [
         {
           "label": "یک دندان",
@@ -443,6 +443,18 @@
       "region": "page",
       "schema": {
         "$defs": {
+          "DrawingPace": {
+            "description": "How fast a drawing draws itself.",
+            "enum": [
+              "brisk",
+              "calm"
+            ],
+            "type": "string",
+            "x-labels": [
+              "تند",
+              "آرام"
+            ]
+          },
           "DrawingStart": {
             "description": "When a drawing plays.",
             "enum": [
@@ -479,6 +491,18 @@
             "type": "string",
             "x-label": "نقاشی"
           },
+          "pace": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/DrawingPace"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Absent means calm.",
+            "x-label": "سرعت"
+          },
           "start": {
             "anyOf": [
               {
@@ -499,7 +523,8 @@
         "x-order": [
           "name",
           "label",
-          "start"
+          "start",
+          "pace"
         ]
       },
       "slots": [],

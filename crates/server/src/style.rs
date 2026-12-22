@@ -175,7 +175,7 @@ fn primitive(type_: &str) -> &'static [&'static str] {
             ".drawing{display:block;inline-size:100%;max-block-size:80svh;stroke-linecap:round;stroke-linejoin:round}\
 .drawing .dr-line{stroke:var(--color-border-strong)}\
 .drawing .dr-ink{stroke:var(--color-text-default);fill:var(--color-text-default)}\
-.drawing .dr-accent{stroke:var(--color-accent-default);fill:var(--color-accent-default)}\
+.drawing .dr-accent{stroke:var(--color-accent-edge);fill:var(--color-accent-edge)}\
 .drawing .dr-soft{fill:var(--color-surface-raised)}\
 .drawing .dr-brand{stroke:var(--color-text-brand)}\
 .drawing [fill=\"none\"]{fill:none}.drawing [stroke=\"none\"]{stroke:none}",
@@ -377,13 +377,14 @@ pub fn node_css(scales: &Scales, uses: &[StyleUse]) -> String {
         out.extend(enters);
         out.extend(hovers);
         if uses.contains(&StyleUse::Primitive { type_: "drawing" }) {
+            out += &drawing_beats();
             out += DRAWING_MOTION;
         }
     }
     out
 }
 
-/// How a drawing draws itself: once, in beats of `motion.base`, each element
+/// How a drawing draws itself: once, in beats of its pace, each element
 /// from its hidden state to its drawn one, so the resting state is the whole
 /// picture. A drawing that waits for view follows the scroll where the
 /// browser can.
@@ -393,12 +394,29 @@ const DRAWING_MOTION: &str = "@keyframes karb-do-draw{from{stroke-dasharray:1;st
 @keyframes karb-do-pop{from{opacity:0;scale:.6}}\
 @keyframes karb-do-swing{50%{rotate:8deg}}\
 @media (prefers-reduced-motion:no-preference){\
-.drawing [data-do]{transform-box:fill-box;transform-origin:center;animation-duration:calc(var(--for) * var(--motion-base));animation-delay:calc(var(--at) * var(--motion-base));animation-timing-function:ease-out;animation-fill-mode:backwards}\
+.drawing [data-do]{transform-box:fill-box;transform-origin:center;animation-duration:calc(var(--for) * var(--beat));animation-delay:calc(var(--at) * var(--beat));animation-timing-function:ease-out;animation-fill-mode:backwards}\
 .drawing [data-do=\"draw\"]{animation-name:karb-do-draw}\
 .drawing [data-do=\"fade\"]{animation-name:karb-do-fade}\
 .drawing [data-do=\"rise\"]{animation-name:karb-do-rise}\
 .drawing [data-do=\"pop\"]{animation-name:karb-do-pop}\
 .drawing [data-do=\"swing\"]{animation-name:karb-do-swing}\
-@supports (animation-timeline:view()){.drawing[data-start=\"view\"] [data-do]{animation-timeline:view();animation-delay:0s;animation-duration:auto;animation-range:cover calc(var(--at) * 5%) cover calc((var(--at) + var(--for)) * 5%)}}}";
+@supports (animation-timeline:view()){.drawing[data-start=\"view\"] [data-do]{animation-timeline:view();animation-delay:0s;animation-duration:auto;animation-range:cover calc(var(--at) * 3.5%) cover calc((var(--at) + var(--for)) * 3.5%)}}}";
+
+/// One beat at each pace, from the scales data: calm unless the drawing says
+/// brisk. Not tied to the site's `motion.base`.
+fn drawing_beats() -> String {
+    static BEATS: std::sync::LazyLock<String> = std::sync::LazyLock::new(|| {
+        let data: serde_json::Value =
+            serde_json::from_str(include_str!("../../../design/tokens/site-scales.json"))
+                .expect("site-scales.json is JSON");
+        let ms = |pace: &str| data["drawing_pace"][pace].as_u64().unwrap_or_default();
+        format!(
+            ".drawing{{--beat:{}ms}}.drawing[data-pace=\"brisk\"]{{--beat:{}ms}}",
+            ms("calm"),
+            ms("brisk")
+        )
+    });
+    BEATS.clone()
+}
 
 const MOTION_KEYS: [&str; 2] = karb_core::site::node::MOTION_STYLE;

@@ -99,10 +99,19 @@ pub(crate) enum DrawingStart {
     View,
 }
 
+/// How fast a drawing draws itself.
+#[derive(Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+#[schemars(extend("x-labels" = ["تند", "آرام"]))]
+pub(crate) enum DrawingPace {
+    Brisk,
+    Calm,
+}
+
 /// One drawing that draws itself, by name.
 #[derive(Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
-#[schemars(extend("x-order" = ["name", "label", "start"]))]
+#[schemars(extend("x-order" = ["name", "label", "start", "pace"]))]
 pub(crate) struct DrawingProps {
     #[schemars(schema_with = "drawing_names", extend("x-label" = "نقاشی"))]
     name: String,
@@ -116,6 +125,10 @@ pub(crate) struct DrawingProps {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[schemars(extend("x-label" = "آغاز حرکت"))]
     start: Option<DrawingStart>,
+    /// Absent means calm.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(extend("x-label" = "سرعت"))]
+    pace: Option<DrawingPace>,
 }
 
 /// How a button looks.

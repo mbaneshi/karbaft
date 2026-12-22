@@ -848,7 +848,11 @@ async fn a_box_justifies_its_content() {
 #[tokio::test]
 async fn a_drawing_is_written_into_the_page_in_the_sites_colours() {
     let blocks = vec![
-        leaf("d0", "drawing", json!({"name": "tooth", "start": "load"})),
+        leaf(
+            "d0",
+            "drawing",
+            json!({"name": "tooth", "start": "load", "pace": "brisk"}),
+        ),
         leaf(
             "d1",
             "drawing",
@@ -860,8 +864,8 @@ async fn a_drawing_is_written_into_the_page_in_the_sites_colours() {
     let body = t.html("/a").await;
     let main = main_of(&body);
     for want in [
-        r#"data-start="load" aria-hidden="true" focusable="false">"#,
-        r#"data-start="view" role="img" aria-label="راه &lt;ما&gt;""#,
+        r#"data-start="load" data-pace="brisk" aria-hidden="true""#,
+        r#"data-start="view" data-pace="calm" role="img" aria-label="راه &lt;ما&gt;""#,
         r#"class="dr-accent dr-soft""#,
     ] {
         assert!(main.contains(want), "{want} in {main}");
@@ -887,4 +891,30 @@ async fn a_drawing_is_written_into_the_page_in_the_sites_colours() {
         let errors = <karb_core::site::Page as karb_core::entity::Entity>::check(&page);
         assert!(!errors.is_empty(), "{bad} was accepted");
     }
+}
+
+/// The drawing's movement is inside the motion gate: a site with motion off
+/// draws the whole picture still, and a visitor who asks for less motion too
+/// (no drawing animation outside that query).
+#[tokio::test]
+async fn a_drawing_stands_still_with_motion_off_or_reduced() {
+    let blocks = vec![leaf("d0", "drawing", json!({"name": "tooth"}))];
+    let t = setup(section(blocks)).await;
+    let moving = t.html("/a").await;
+    let css = motion_check::all_styles(&moving);
+    assert!(css.contains(".drawing{--beat:400ms}.drawing[data-pace=\"brisk\"]{--beat:200ms}"));
+    let gate = css
+        .find(".drawing [data-do]{")
+        .expect("the drawing's animation");
+    let media = css[..gate].rfind("@media").unwrap();
+    assert!(css[media..gate].starts_with("@media (prefers-reduced-motion:no-preference){"));
+    t.set_theme(json!({"motion": "none"})).await;
+    let still = t.html("/a").await;
+    let css = motion_check::all_styles(&still);
+    assert!(css.contains(".drawing .dr-line{"), "still drawn");
+    assert!(
+        !css.contains("karb-do-") && !css.contains("--beat:"),
+        "{css}"
+    );
+    assert!(still.contains("class=\"drawing\""));
 }

@@ -145,6 +145,7 @@ fn drawing_function(
 ) -> Result<Value, minijinja::Error> {
     let label: Option<String> = kwargs.get("label")?;
     let start: Option<String> = kwargs.get("start")?;
+    let pace: Option<String> = kwargs.get("pace")?;
     kwargs.assert_all_used()?;
     let Some((view_box, body)) = drawings().get(name) else {
         tracing::warn!(drawing = name, "unknown drawing");
@@ -155,12 +156,17 @@ fn drawing_function(
     } else {
         "view"
     };
+    let pace = if pace.as_deref() == Some("brisk") {
+        "brisk"
+    } else {
+        "calm"
+    };
     let a11y = match label {
         Some(l) => format!("role=\"img\" aria-label=\"{}\"", minijinja::HtmlEscape(&l)),
         None => "aria-hidden=\"true\"".to_owned(),
     };
     Ok(Value::from_safe_string(format!(
-        "<svg class=\"drawing\" viewBox=\"{view_box}\" data-start=\"{start}\" {a11y} focusable=\"false\">{body}</svg>"
+        "<svg class=\"drawing\" viewBox=\"{view_box}\" data-start=\"{start}\" data-pace=\"{pace}\" {a11y} focusable=\"false\">{body}</svg>"
     )))
 }
 

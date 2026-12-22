@@ -1,9 +1,9 @@
 <svg viewBox="0 0 800 600">
   <path class="line" fill="none" stroke-width="5" d="M130 520V270C130 130 280 90 400 22C520 90 670 130 670 270V520Z"/>
-  <path class="accent soft" stroke-width="12" data-do="draw" data-at="0" data-for="4" d="M400 124.2C363 94.6 277.9 87.2 263.1 164.9C252 224.1 285.3 257.4 296.4 309.2C307.5 368.4 314.9 446.1 351.9 446.1C381.5 446.1 370.4 338.8 400 338.8C429.6 338.8 418.5 446.1 448.1 446.1C485.1 446.1 492.5 368.4 503.6 309.2C514.7 257.4 548 224.1 536.9 164.9C522.1 87.2 437 94.6 400 124.2Z"/>
-  <path class="brand" fill="none" stroke-width="16" data-do="fade" data-at="3" data-for="2" d="M295 178c5-32 27-48 57-46"/>
-  <path class="accent" fill="none" stroke-width="10" data-do="draw" data-at="3" data-for="3" d="M430 440C455 515 565 525 600 460S672 330 690 410S630 560 400 566"/>
-  <circle class="accent" cx="400" cy="566" r="17" data-do="pop" data-at="6" data-for="1"/>
-  <path class="accent" data-do="pop" data-at="5" data-for="2" d="M610 108Q615.88 144.12 652 150Q615.88 155.88 610 192Q604.12 155.88 568 150Q604.12 144.12 610 108Z"/>
-  <path class="accent" data-do="pop" data-at="6" data-for="2" d="M205 67Q208.92 91.08 233 95Q208.92 98.92 205 123Q201.08 98.92 177 95Q201.08 91.08 205 67Z"/>
+  <path class="accent soft" stroke-width="12" data-do="draw" data-at="0" data-for="6" d="M400 124.2C363 94.6 277.9 87.2 263.1 164.9C252 224.1 285.3 257.4 296.4 309.2C307.5 368.4 314.9 446.1 351.9 446.1C381.5 446.1 370.4 338.8 400 338.8C429.6 338.8 418.5 446.1 448.1 446.1C485.1 446.1 492.5 368.4 503.6 309.2C514.7 257.4 548 224.1 536.9 164.9C522.1 87.2 437 94.6 400 124.2Z"/>
+  <path class="brand" fill="none" stroke-width="16" data-do="fade" data-at="4" data-for="3" d="M295 178c5-32 27-48 57-46"/>
+  <path class="accent" fill="none" stroke-width="10" data-do="draw" data-at="5" data-for="4" d="M430 440C455 515 565 525 600 460S672 330 690 410S630 560 400 566"/>
+  <circle class="accent" cx="400" cy="566" r="17" data-do="pop" data-at="9" data-for="2"/>
+  <path class="accent" data-do="pop" data-at="8" data-for="2" d="M610 108Q615.88 144.12 652 150Q615.88 155.88 610 192Q604.12 155.88 568 150Q604.12 144.12 610 108Z"/>
+  <path class="accent" data-do="pop" data-at="9" data-for="3" d="M205 67Q208.92 91.08 233 95Q208.92 98.92 205 123Q201.08 98.92 177 95Q201.08 91.08 205 67Z"/>
 </svg>

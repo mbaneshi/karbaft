@@ -12,7 +12,7 @@ const GEOMETRY: [&str; 13] = [
 ];
 const ROLES: [&str; 5] = ["line", "ink", "accent", "soft", "brand"];
 const MOVES: [&str; 5] = ["draw", "fade", "rise", "pop", "swing"];
-/// The beats a drawing may last: five seconds at the slowest `motion.base`.
+/// A drawing lasts five seconds at most at the slower pace.
 const MAX_SOURCE: usize = 8 * 1024;
 const MAX_FRAGMENT: usize = 6 * 1024;
 
@@ -25,16 +25,11 @@ fn root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..")
 }
 
-/// The largest `motion.base` a site may set, from the scales data.
-fn slowest_base() -> u32 {
-    let motion = &karb_core::theme::scale::data().ranges;
-    let motion = motion.iter().find(|f| f.id == "motion").expect("motion");
-    motion
-        .steps
-        .iter()
-        .find(|s| s.id == "base")
-        .expect("base")
-        .max as u32
+/// One beat's length at each pace, in milliseconds, from the scales data.
+fn pace(name: &str) -> u32 {
+    let data = fs::read_to_string(root().join("design/tokens/site-scales.json")).unwrap();
+    let data: serde_json::Value = serde_json::from_str(&data).unwrap();
+    u32::try_from(data["drawing_pace"][name].as_u64().expect("a pace")).unwrap()
 }
 
 fn number(v: &str, max: f32) -> bool {
@@ -103,7 +98,7 @@ fn element(name: &str, attrs: &[(String, String)], beats: u32) -> Result<String,
                 .parse()
                 .map_err(|_| "data-for")?;
             if !(1..=6).contains(&span) || at.saturating_add(span) > beats {
-                return bad("longer than five seconds at the slowest setting");
+                return bad("longer than five seconds at the calm pace");
             }
             out += &format!(" data-do=\"{word}\" style=\"--at:{at};--for:{span}\"");
             if word == "draw" {
@@ -120,7 +115,7 @@ fn read(source: &str) -> Result<Drawing, String> {
     if source.len() > MAX_SOURCE {
         return Err("source over 8 KB".into());
     }
-    let beats = 5000 / slowest_base();
+    let beats = 5000 / pace("calm");
     let (mut rest, mut open) = (source.trim(), Vec::<String>::new());
     let (mut view_box, mut body) = (None, String::new());
     while !rest.is_empty() {
@@ -184,13 +179,14 @@ fn read(source: &str) -> Result<Drawing, String> {
 }
 
 /// The standalone file: fixed neutral colours, its own movement at the
-/// default speed, behind the reduced-motion setting.
+/// calm pace, behind the reduced-motion setting.
 fn standalone(d: &Drawing) -> String {
+    let beat = format!("{}ms", pace("calm"));
     const STYLE: &str = "path,circle,ellipse,rect,line,polyline,polygon{stroke-linecap:round;stroke-linejoin:round}\
 .dr-line{stroke:#6b7280}.dr-ink{stroke:#1f2937;fill:#1f2937}.dr-accent{stroke:#b4532a;fill:#b4532a}\
 .dr-soft{fill:#ffffff}.dr-brand{stroke:#155e63}[fill=none]{fill:none}[stroke=none]{stroke:none}\
 @media (prefers-reduced-motion:no-preference){[data-do]{transform-box:fill-box;transform-origin:center;\
-animation:calc(var(--for)*.2s) ease-out calc(var(--at)*.2s) backwards}\
+animation:calc(var(--for)*BEAT) ease-out calc(var(--at)*BEAT) backwards}\
 [data-do=draw]{animation-name:draw}[data-do=fade]{animation-name:fade}[data-do=rise]{animation-name:rise}\
 [data-do=pop]{animation-name:pop}[data-do=swing]{animation-name:swing}}\
 @keyframes draw{from{stroke-dasharray:1;stroke-dashoffset:1;fill-opacity:0}to{stroke-dasharray:1;stroke-dashoffset:0}}\
@@ -200,6 +196,7 @@ animation:calc(var(--for)*.2s) ease-out calc(var(--at)*.2s) backwards}\
         "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"{}\"><style>{STYLE}</style>{}</svg>\n",
         d.view_box, d.body
     )
+    .replace("BEAT", &beat)
 }
 
 #[test]
@@ -254,11 +251,46 @@ fn the_dialect_refuses_everything_outside_it() {
         r#"<path class="gold" d="M0 0"/>"#,
         r#"<path d="url(x)"/>"#,
         r#"<path data-do="spin" d="M0 0"/>"#,
-        r#"<path data-do="draw" data-at="8" data-for="1" d="M0 0"/>"#,
+        r#"<path data-do="draw" data-at="12" data-for="1" d="M0 0"/>"#,
         r#"<path data-do="draw" data-for="7" d="M0 0"/>"#,
         "words",
         "<!DOCTYPE x>",
     ] {
         assert!(read(&wrap(bad)).is_err(), "{bad}");
     }
+}
+
+/// A line must be seen on the page and on a card a page draws it on, under every brand
+/// and both modes: 3 to 1 for a drawn line, 4.5 to 1 for ink. `soft` is a
+/// fill behind a line, not a line.
+#[test]
+fn every_role_stands_out_on_every_surface() {
+    use karb_core::theme::{Input, Mode, PRESETS, contrast, derive};
+    let mut low = vec![];
+    for preset in PRESETS {
+        let derived = derive(&Input::with_colors(preset.primary, preset.accent))
+            .expect("a built-in preset derives");
+        for mode in Mode::ALL {
+            let colors = &derived.modes[&mode].colors;
+            for (role, token, least) in [
+                ("line", "color.border.strong", 3.0),
+                ("ink", "color.text.default", 4.5),
+                ("accent", "color.accent.edge", 3.0),
+                ("brand", "color.text.brand", 3.0),
+            ] {
+                for surface in ["page", "raised"] {
+                    let ground = colors[format!("color.surface.{surface}").as_str()];
+                    let ratio = contrast(colors[token], ground);
+                    if ratio < least {
+                        low.push(format!(
+                            "{} {} {role} on {surface}: {ratio:.2}",
+                            preset.id,
+                            mode.name()
+                        ));
+                    }
+                }
+            }
+        }
+    }
+    assert!(low.is_empty(), "{low:#?}");
 }
