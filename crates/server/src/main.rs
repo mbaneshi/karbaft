@@ -281,9 +281,9 @@ enum PackCommand {
         /// them); without it the pack is applied as written.
         #[arg(long, value_name = "ID")]
         direction: Option<String>,
-        /// Also add the pack's sample CRM rows (`demo.json`: businesses,
-        /// contacts, opportunities and what hangs on them). For a demo site
-        /// only, never a customer's.
+        /// Also add the pack's sample people (`demo.json`: enquiries,
+        /// purchase requests, CRM rows). For a demo site only, never a
+        /// customer's.
         #[arg(long)]
         demo: bool,
     },

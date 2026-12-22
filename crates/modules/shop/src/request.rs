@@ -47,6 +47,11 @@ pub struct Request {
     pub status: RequestStatus,
 }
 
+/// The actor `karb pack apply --demo` creates sample rows as. The same text
+/// as `DEMO_ACTOR` in `crates/server/src/pack_demo.rs` and in
+/// `crates/modules/leads/src/lib.rs`; change all three together.
+const DEMO_ACTOR: &str = "system:pack-demo";
+
 /// The message for the owner: who asked and for what. No phone number and
 /// no message text.
 pub fn owner_text(name: &str, product: Option<&str>) -> String {
@@ -73,6 +78,10 @@ impl Entity for Request {
         _id: &str,
         data: &Value,
     ) -> anyhow::Result<()> {
+        // Sample rows from a pack's demo file raise no owner notice.
+        if ctx.actor.sub == DEMO_ACTOR {
+            return Ok(());
+        }
         let product: Option<String> = match data["product"].as_str() {
             Some(id) => sqlx::query_scalar::<_, Option<String>>(
                 "SELECT json_extract(data, '$.name') FROM shop_shop_product WHERE id = ?",
@@ -86,5 +95,39 @@ impl Entity for Request {
         let name = data["name"].as_str().unwrap_or("");
         notify::owner(tx, ctx, &owner_text(name, product.as_deref())).await?;
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::Shop;
+    use karb_core::sdk::testkit::TestSite;
+    use karb_core::sdk::{Actor, json};
+
+    /// `karb pack apply --demo` creates its sample rows as this actor: the
+    /// row is made, the owner is not told. The same create by a plain system
+    /// actor does tell the owner.
+    #[tokio::test]
+    async fn a_sample_request_from_a_demo_file_raises_no_owner_notice() {
+        let s = TestSite::new(vec![Box::new(Shop)]).await;
+        s.link_owner_chat("chat-1").await;
+        let input = json!({"data": {"name": "لیلا نمونه", "phone": "09700000163"}});
+        let system = Actor::job(&["shop_request:write"]);
+        let demo = Actor {
+            sub: "system:pack-demo".to_owned(),
+            ..system.clone()
+        };
+        let out = s
+            .run_as(&demo, "shop_request.create", input.clone())
+            .await
+            .unwrap();
+        let id = out["id"].as_str().unwrap();
+        assert!(s.get("shop_request", id).await.is_some());
+        assert!(s.outbox().await.is_empty(), "a sample row told the owner");
+
+        s.run_as(&system, "shop_request.create", input)
+            .await
+            .unwrap();
+        assert_eq!(s.outbox().await.len(), 1);
     }
 }
