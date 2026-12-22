@@ -506,7 +506,7 @@ check "files: nothing half-written is left" [ -z "$(find "$B" -name '.karb-*')" 
 check "files: a link is reported" run backup-files "$D" "$B"
 check "files: says it is not carried" grep -q 'links under .* not carried' "$T/out"
 check "files: status" run status phi
-check "files: the newest backup is still the database" grep -q "$(basename "$set1")\$" "$T/out"
+check "files: the newest backup is still the database" grep -qE "$(basename "$set1") +[0-9-]{10}\$" "$T/out"
 set2=$(backup_of)
 check "files: unchanged files are stored once" [ "$(inode "$(arch "$set1")")" = "$(inode "$(arch "$set2")")" ]
 echo more >"$D/storage/objects/o/second"
@@ -718,6 +718,59 @@ head -c 1024 "$keep7" >"$tar7"; refused "no checksums, an archive cut between fi
 printf 'junk' | dd of="$tar7" bs=1 seek=148 conv=notrunc status=none; refused "no checksums, a broken archive header" 'cannot be read'
 mv "$T/sums7" "${set7%.db}.sha256"
 check "damaged set: the whole set restores" run restore phi "$set7"
+
+# A sums file must name what it is asked about.
+sums7=${set7%.db}.sha256
+cp "$sums7" "$T/sums.keep"
+nosum() { # name, sums content command
+	: >"$T/log"
+	D_before=$(ls "$D" "$B")
+	check "sums: $1 is refused" not run restore phi "$set7"
+	check "sums: $1: says why" grep -q 'has no checksum for .*nothing was changed' "$T/out"
+	check "sums: $1: the site was not stopped" not grep -qE '(stop|start) karb' "$T/log"
+	cp "$T/sums.keep" "$sums7"
+}
+: >"$sums7"; nosum "an empty sums file"
+echo 'garbage' >"$sums7"; nosum "a garbled sums file"
+head -n 1 "$T/sums.keep" >"$sums7"; nosum "a sums file cut after its first line"
+sed 's/karb-/renamed-/' "$T/sums.keep" >"$sums7"; nosum "a set renamed with its sums file"
+
+# The database's checksum is written even when the files step fails.
+ln -s /etc "$D/engine.link"; mv "$D/engine" "$D/engine.real"; mv "$D/engine.link" "$D/engine"
+check "sums: a failed files step fails the backup" not run backup-files "$D" "$B"
+dbn=$(find -H "$B" -name 'karb-*.db' | sort | tail -1)
+check "sums: and leaves the database's checksum" grep -q "  ${dbn##*/}\$" "${dbn%.db}.sha256"
+rm "$D/engine"; mv "$D/engine.real" "$D/engine"
+
+# Since when the sets have checksums, as status says it.
+since() { bash "$ctl" status --json phi | jq -r '.[0].checked_since'; }
+mkdir -p "$T/held"; mv "$B"/karb-* "$T/held/"
+day() { printf 'SQLite format 3\n' >"$B/karb-$1T000000Z.db"; }
+sum() { (cd "$B" && sha256sum "$@" >"${1%.db}.sha256"); }
+day 20250101
+check "since: none yet" [ "$(since)" = null ]
+check "since: and in the table" eval 'run status phi && grep -q "none yet" "$T/out"'
+day 20250102; sum karb-20250102T000000Z.db
+day 20250103; sum karb-20250103T000000Z.db
+check "since: the first of the unbroken run" [ "$(since)" = 2025-01-02 ]
+check "since: in the table" eval 'run status phi && grep -q "CHECKED SINCE" "$T/out" && grep -q " 2025-01-02\$" "$T/out"'
+tar -cf "$B/karb-20250102T000000Z.files.tar" -T /dev/null
+check "since: a set whose sums miss its archive does not count" [ "$(since)" = 2025-01-03 ]
+day 20250104
+check "since: the newest set without sums means none" [ "$(since)" = null ]
+rm "$B"/karb-*; mv "$T/held"/* "$B/"
+
+# The check itself cannot run: stop, unless the operator says --damaged.
+printf '#!/bin/sh\necho "ModuleNotFoundError: no _sqlite3" >&2; exit 1\n' >"$T/nocheck"; chmod +x "$T/nocheck"
+for py in "$T/nocheck" "$T/not-installed"; do
+	: >"$T/log"
+	check "no check (${py##*/}): refused" not env KARB_PYTHON="$py" bash -c 'bash "$0" restore phi "$1" >"$2" 2>&1' "$ctl" "$set7" "$T/out"
+	check "no check (${py##*/}): not called damaged" grep -q 'could not run.*--damaged' "$T/out"
+	check "no check (${py##*/}): the site was not stopped" not grep -qE '(stop|start) karb' "$T/log"
+done
+check "no check: the error is shown" env KARB_PYTHON="$T/nocheck" bash -c '! bash "$0" restore phi "$1" 2>&1 | grep -q "no _sqlite3" && exit 1; exit 0' "$ctl" "$set7"
+check "no check: --damaged restores" env KARB_PYTHON="$T/nocheck" bash -c 'bash "$0" restore phi "$1" --damaged >"$2" 2>&1' "$ctl" "$set7" "$T/out"
+check "no check: and says it was unchecked" grep -q 'restored unchecked' "$T/out"
 
 # --- the Bale hub ----------------------------------------------------------------
 # A stub `karb-hub` per build: mkhub <name> <reported version> [badcheck|crashloop].

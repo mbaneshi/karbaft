@@ -467,25 +467,80 @@ swap_files() {
 }
 
 # Reads every page and index of the database copy $1 (shown as $2) without
-# writing to it. A header alone says nothing about a damaged or cut file.
+# writing to it. $3 is --damaged or empty: with it, a host where the check
+# cannot run at all goes on unchecked; a copy found damaged never does.
 check_database() {
-	command -v "$KARB_PYTHON" >/dev/null || die "$KARB_PYTHON is needed to check $2 before it is restored; nothing was changed"
-	"$KARB_PYTHON" -I -c 'import sqlite3, sys
-db = sqlite3.connect("file:" + sys.argv[1] + "?mode=ro&immutable=1", uri=True)
-sys.exit(db.execute("PRAGMA integrity_check(1)").fetchall() != [("ok",)])' "$1" 2>/dev/null ||
-		die "$2 is damaged (the integrity check failed); nothing was changed"
+	local rc=0
+	if command -v "$KARB_PYTHON" >/dev/null; then
+		# 3: SQLite says the copy is damaged. Anything else that is not 0: the
+		# check itself failed, and its error is on stderr.
+		"$KARB_PYTHON" -I -c 'import sys
+try:
+    import sqlite3
+    db = sqlite3.connect("file:" + sys.argv[1] + "?mode=ro&immutable=1", uri=True)
+    sys.exit(0 if db.execute("PRAGMA integrity_check(1)").fetchall() == [("ok",)] else 3)
+except SystemExit:
+    raise
+except Exception as e:
+    print(type(e).__name__ + ": " + str(e), file=sys.stderr)
+    damaged = type(e).__name__ == "DatabaseError"
+    sys.exit(3 if damaged else 1)' "$1" || rc=$?
+	else
+		echo "$KARB_PYTHON is not installed" >&2
+		rc=127
+	fi
+	case $rc in
+	0) return 0 ;;
+	3) die "$2 is damaged (the integrity check failed); nothing was changed" ;;
+	esac
+	[[ ${3:-} == --damaged ]] ||
+		die "the integrity check of $2 could not run (see above); nothing was changed. To restore it without that check, add --damaged (which also takes no safety backup)"
+	say "WARNING: --damaged: the integrity check could not run, $2 is restored unchecked"
 }
 
 # The checksums written beside a backup set.
 sums_of() { echo "${1%.db}.sha256"; }
 
-# Dies when the sums file $1 names $2 and the held copy $3 no longer matches.
+# The checksum the sums file $1 holds for the file name $2; empty when none.
+sum_in() { awk -v n="$2" 'length($1) == 64 && $2 == n { print $1; exit }' "$1"; }
+
+# Dies unless the sums file $1 has the checksum of $2, equal to that of the
+# held copy $3. A set with no sums file is not passed here.
 check_sum() {
 	local want
-	want=$(awk -v n="${2##*/}" '$2 == n { print $1 }' "$1")
-	[[ -n $want ]] || return 0
+	want=$(sum_in "$1" "${2##*/}")
+	[[ -n $want ]] ||
+		die "$1 has no checksum for ${2##*/}; nothing was changed. Move that file aside to restore without it (the files archive, or the sums file if the set was renamed)"
 	[[ $(sha256sum "$3" | cut -d' ' -f1) == "$want" ]] ||
 		die "$2 is not what was written at backup time (its checksum differs); nothing was changed"
+}
+
+# Adds the checksum of $3 (a name in $1) to the sums file $2, by rename.
+add_sum() {
+	local tmp=$1/.${2##*/}.partial
+	if { [[ ! -f $2 ]] || cat "$2"; } >"$tmp" 2>/dev/null && (cd "$1" && sha256sum "$3") >>"$tmp" 2>/dev/null; then
+		mv -f "$tmp" "$2"
+	else
+		rm -f "$tmp"
+		say "WARNING: no checksum could be written for $3: a restore can only check its structure"
+		return 1
+	fi
+}
+
+# The date from which every backup set in $1 has a checksum for each of its
+# files; empty when the newest set has not.
+checked_since() {
+	local db sums since=''
+	while IFS= read -r db; do
+		sums=$(sums_of "$db")
+		[[ -f $sums && -n $(sum_in "$sums" "${db##*/}") ]] || break
+		if [[ -e $(files_of "$db") ]]; then
+			[[ -n $(sum_in "$sums" "$(basename "$(files_of "$db")")") ]] || break
+		fi
+		since=${db##*/karb-}
+	done < <(find -H "$1" -maxdepth 1 -type f -name 'karb-*.db' 2>/dev/null | sort -r)
+	[[ $since =~ ^([0-9]{4})([0-9]{2})([0-9]{2})T ]] || return 0
+	echo "${BASH_REMATCH[1]}-${BASH_REMATCH[2]}-${BASH_REMATCH[3]}"
 }
 
 # Keeps $1 readable as $2 whatever happens to the name $1: the safety backup
@@ -515,11 +570,13 @@ prune_archives() {
 cmd_backup_files() {
 	local data=$1 out=$2 db new partial list f d i kb=0 db_kb reserve avail links prev present=() gnu=()
 	umask 077
-	[[ -d $data ]] || die "no data directory at $data"
 	# -H: under DynamicUser= the unit's $out is a symlink into private/, and
 	# find does not follow one it starts from without it.
 	db=$(find -H "$out" -maxdepth 1 -type f -name 'karb-*.db' | sort | tail -1)
 	[[ -n $db ]] || die "no database copy in $out to put the files beside"
+	rm -f "$(sums_of "$db")" "$out"/.karb-*.sha256.partial
+	add_sum "$out" "$(sums_of "$db")" "${db##*/}" || true
+	[[ -d $data ]] || die "no data directory at $data"
 	new=$(files_of "$db")
 	partial=$out/.${new##*/}.partial
 	list=$out/.${new##*/}.list
@@ -531,7 +588,6 @@ cmd_backup_files() {
 	for f in "$out"/karb-*.sha256; do
 		if [[ -e $f && ! -e ${f%.sha256}.db ]]; then rm -f "$f"; fi
 	done
-	rm -f "$(sums_of "$db")"
 	rm -f "$out"/.karb-*.files.tar.partial "$out"/.karb-*.files.tar.list
 	for d in $FILE_DIRS; do
 		[[ ! -L $data/$d ]] || die "$data/$d is a link: the files are NOT in this backup (the database is: $db)"
@@ -572,12 +628,7 @@ cmd_backup_files() {
 				mv -f "$partial" "$new"
 			fi
 			say "files: $new"
-			if (cd "$out" && sha256sum "${db##*/}" "${new##*/}") >"$partial" 2>/dev/null; then
-				mv -f "$partial" "$(sums_of "$db")"
-			else
-				rm -f "$partial"
-				say "WARNING: no checksums for this backup: a restore can only check its structure"
-			fi
+			add_sum "$out" "$(sums_of "$db")" "${new##*/}" || true
 			prune_archives "$out" "$new"
 			return 0
 		fi
@@ -679,14 +730,14 @@ EOF
 # --- commands --------------------------------------------------------------
 
 cmd_status() {
-	local list site hp host port json=0 objs='' unit ver ready nb
+	local list site hp host port json=0 objs='' unit ver ready nb cs
 	if [[ ${1:-} == --json ]]; then
 		json=1
 		shift
 		command -v jq >/dev/null || die "status --json needs jq (not installed)"
 	fi
 	if (($#)); then list=$1; else list=$(sites); fi
-	((json)) || printf '%-14s %-24s %-10s %-22s %-6s %s\n' SITE HOST UNIT VERSION READY "NEWEST BACKUP"
+	((json)) || printf '%-14s %-24s %-10s %-22s %-6s %-28s %s\n' SITE HOST UNIT VERSION READY "NEWEST BACKUP" "CHECKED SINCE"
 	for site in $list; do
 		hp=$(lookup "$site")
 		host=${hp% *} port=${hp#* }
@@ -694,16 +745,18 @@ cmd_status() {
 		ver=$(current_version "$site")
 		ready=$(ready_code "$port")
 		nb=$(newest_backup "$site")
+		cs=$(checked_since "$(backup_dir "$site")")
 		if ((json)); then
 			objs+=$(jq -nc --arg site "$site" --arg domain "$host" --arg unit "$unit" \
-				--arg version "$(base "$ver")" --arg code "$ready" --arg nb "$(base "$nb")" \
+				--arg version "$(base "$ver")" --arg code "$ready" --arg nb "$(base "$nb")" --arg cs "$cs" \
 				'{site: $site, domain: $domain, unit: $unit,
 				  version: (if $version == "-" then null else $version end),
 				  ready: ($code == "200"),
-				  newest_backup: (if $nb == "-" then null else $nb end)}')
+				  newest_backup: (if $nb == "-" then null else $nb end),
+				  checked_since: (if $cs == "" then null else $cs end)}')
 			objs+=$'\n'
 		else
-			printf '%-14s %-24s %-10s %-22s %-6s %s\n' "$site" "$host" "$unit" "$(base "$ver")" "$ready" "$(base "$nb")"
+			printf '%-14s %-24s %-10s %-22s %-6s %-28s %s\n' "$site" "$host" "$unit" "$(base "$ver")" "$ready" "$(base "$nb")" "${cs:-none yet}"
 		fi
 	done
 	if ((json)); then printf '%s' "$objs" | jq -s .; fi
@@ -803,7 +856,7 @@ cmd_restore() {
 	trap 'rm -rf "$RESTORE_HOLD"' EXIT
 	hold "$file" "$RESTORE_HOLD/karb.db"
 	[[ -z $sums ]] || check_sum "$sums" "$file" "$RESTORE_HOLD/karb.db"
-	check_database "$RESTORE_HOLD/karb.db" "$file"
+	check_database "$RESTORE_HOLD/karb.db" "$file" "$damaged"
 	if [[ -n $files ]]; then
 		hold "$files" "$RESTORE_HOLD/files.tar"
 		[[ -z $sums ]] || check_sum "$sums" "$files" "$RESTORE_HOLD/files.tar"

@@ -921,8 +921,14 @@ Before anything is touched the chosen set is checked: the database copy is read
 in full (SQLite's integrity check, through `python3`), the archive must be
 listable to its end, and both must match `karb-<time>.sha256`, written beside
 them at backup time. A set that fails is refused and the site is left as it is.
-A backup with no `.sha256` file (made before it was written) gets the first two
-checks only, which do not see a changed byte inside a stored file or text.
+A set made before checksums were written is checked for database integrity and
+a complete archive. `karb-ctl status` shows, for each site, the date from which
+every set has its checksums (`CHECKED SINCE`, `none yet` until the first one;
+`checked_since` in `--json`). If the integrity check itself cannot run,
+`restore` stops; `--damaged` then restores without it.
+
+Writing the checksums reads the files archive once more: about one second per
+GiB of files, which `karb upgrade` spends with the site stopped.
 
 If the current database is unreadable the safety backup cannot be taken and
 the command stops. `karb-ctl restore <site> <file> --damaged` sets the
