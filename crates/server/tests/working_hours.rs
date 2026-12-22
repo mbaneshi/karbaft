@@ -259,4 +259,65 @@ mod hours {
             other
         );
     }
+
+    /// What would otherwise surprise the owner: a day the settings keep
+    /// closed, a doctor switched off, and a one-off opening.
+    #[tokio::test]
+    async fn closed_days_inactive_doctors_and_openings_are_not_silent() {
+        let s = site().await;
+        let friday =
+            json!({"days": ["sat", "fri"], "ranges": [{"start": "16:00", "end": "20:00"}]});
+        let mut check = friday.clone();
+        check["check_only"] = json!(true);
+        let out = run(&s, "appointment.hours.set", check).await;
+        assert_eq!(out["closed_days"], json!(["fri"]));
+        let r = s
+            .state
+            .commands
+            .run(&owner(), "appointment.hours.set", friday)
+            .await;
+        assert!(format!("{r:?}").contains("closed"), "{r:?}");
+
+        let (id, version, data): (String, i64, String) =
+            sqlx::query_as("SELECT id, version, data FROM appointments_provider LIMIT 1")
+                .fetch_one(&s.state.pool)
+                .await
+                .unwrap();
+        let mut data: Value = serde_json::from_str(&data).unwrap();
+        data["active"] = json!(false);
+        run(
+            &s,
+            "provider.update",
+            json!({"id": id, "version": version, "data": data}),
+        )
+        .await;
+        let out = run(
+            &s,
+            "appointment.hours.set",
+            json!({"days": ["sat"], "ranges": [{"start": "09:00", "end": "13:00"},
+                                               {"start": "13:00", "end": "17:00"}]}),
+        )
+        .await;
+        assert_eq!(out["providers"], 2, "the inactive doctor too: {out}");
+
+        assert_eq!(
+            run(&s, "appointment.hours.get", json!({})).await["extra_openings"],
+            0
+        );
+        let (location,): (String,) = sqlx::query_as("SELECT id FROM appointments_location")
+            .fetch_one(&s.state.pool)
+            .await
+            .unwrap();
+        run(
+            &s,
+            "availability_override.create",
+            json!({"data": {"location": location, "from": "2099-01-01", "until": "2099-01-02",
+                            "kind": "open", "start": "08:00", "end": "09:00"}}),
+        )
+        .await;
+        assert_eq!(
+            run(&s, "appointment.hours.get", json!({})).await["extra_openings"],
+            1
+        );
+    }
 }

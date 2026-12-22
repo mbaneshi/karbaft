@@ -8,12 +8,14 @@ export interface Range {
 export interface Hours {
 	providers: { id: string; name: string; days: { weekday: string; ranges: Range[] }[]; dated_rules: number }[];
 	same: boolean;
+	extra_openings: number;
 }
 export interface HoursResult {
 	saved: boolean;
 	providers: number;
 	changed: string[];
 	bookings_outside: number;
+	closed_days: string[];
 }
 
 /** «۱۶», «16», «۱۶:۳۰» → `HH:MM`; anything else is left for the server to refuse. */

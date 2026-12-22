@@ -76,6 +76,10 @@
 		try {
 			if (!confirmed) {
 				const out = await runCommand<HoursResult>('appointment.hours.set', { ...input(), check_only: true });
+				if (out.closed_days.length > 0) {
+					error = HOURS.closed(out.closed_days.map((d) => HOURS.weekdays[WEEK.indexOf(d as (typeof WEEK)[number])]).join('، '));
+					return;
+				}
 				const replaces = !doctor && !hours?.same && out.changed.length > 0;
 				if (replaces || out.bookings_outside > 0) {
 					warning = out;
@@ -105,6 +109,13 @@
 		<p class="note">{HOURS.noDoctors}</p>
 	{:else}
 		<p class="note">{HOURS.intro}</p>
+		{#if hours.extra_openings > 0}
+			<p class="problem" role="note">
+				{HOURS.openings(faDigits(hours.extra_openings))}
+				<Link href="{base}/e/availability_override">{HOURS.toOverrides}</Link>
+				<Link href="{base}/e/availability_rule">{HOURS.toRules}</Link>
+			</p>
+		{/if}
 		<form
 			onsubmit={(e) => {
 				e.preventDefault();

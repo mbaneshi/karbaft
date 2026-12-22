@@ -89,6 +89,10 @@ export const HOURS = {
 	replaces: (names: string) => `The separate hours of these people will be replaced: ${names}`,
 	outside: (n: string) => `${n} booked appointment(s) fall outside these hours. They are not cancelled and stay as they are.`,
 	noDoctors: 'Add a doctor first.',
+	closed: (days: string) => `${days}: closed in the booking settings, so no time would be offered. Remove it from the closed days first (below on this page, or on the doctor).`,
+	openings: (n: string) => `${n} dated rule(s) or one-off opening(s) stay in force and may open times outside these hours.`,
+	toOverrides: 'Exceptions',
+	toRules: 'Dated working hours',
 	pageText: 'The working-hours text on the site pages is separate; write it the same way.',
 	toSettings: 'Site settings'
 };

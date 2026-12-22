@@ -9,7 +9,9 @@
 //! exception stays), or touch a resource's rules.
 
 use crate::hold::{field, other};
-use crate::model::{AvailabilityRule, Booking, Location, Provider, Weekday};
+use crate::model::{
+    AvailabilityOverride, AvailabilityRule, Booking, Location, OverrideKind, Provider, Weekday,
+};
 use chrono::{DateTime, Datelike, Utc};
 use chrono_tz::Tz;
 use karb_core::sdk::{
@@ -59,6 +61,9 @@ pub struct Hours {
     pub providers: Vec<ProviderHours>,
     /// True when every doctor has the same weekly hours.
     pub same: bool,
+    /// Rules with dates and one-off openings not yet over. They can open
+    /// times outside the weekly hours, and setting the hours leaves them.
+    pub extra_openings: usize,
 }
 
 #[derive(Debug, Deserialize, JsonSchema)]
@@ -110,7 +115,26 @@ fn week_of(provider: &str, rules: &[(String, i64, AvailabilityRule)]) -> Vec<Day
         .collect()
 }
 
-async fn read_hours(conn: &mut SqliteConnection) -> Result<Hours, CommandError> {
+/// Dated rules and "open" overrides still in force on or after `today`.
+async fn extra_openings(
+    conn: &mut SqliteConnection,
+    today: &str,
+    rules: &[(String, i64, AvailabilityRule)],
+) -> Result<usize, CommandError> {
+    let over = |until: &Option<String>| until.as_deref().is_some_and(|u| u < today);
+    let rules = rules
+        .iter()
+        .filter(|(_, _, r)| r.provider.is_some() && dated(r) && !over(&r.valid_until))
+        .count();
+    let opened = load::<AvailabilityOverride>(conn, "appointments_availability_override").await?;
+    let opened = opened
+        .iter()
+        .filter(|(_, _, o)| o.kind == OverrideKind::Open && o.until.as_str() >= today)
+        .count();
+    Ok(rules + opened)
+}
+
+async fn read_hours(conn: &mut SqliteConnection, today: &str) -> Result<Hours, CommandError> {
     let providers = load::<Provider>(conn, "appointments_provider").await?;
     let rules = load::<AvailabilityRule>(conn, "appointments_availability_rule").await?;
     let providers: Vec<ProviderHours> = providers
@@ -127,7 +151,11 @@ async fn read_hours(conn: &mut SqliteConnection) -> Result<Hours, CommandError> 
         })
         .collect();
     let same = providers.windows(2).all(|w| w[0].days == w[1].days);
-    Ok(Hours { providers, same })
+    Ok(Hours {
+        extra_openings: extra_openings(conn, today, &rules).await?,
+        providers,
+        same,
+    })
 }
 
 #[async_trait]
@@ -146,13 +174,15 @@ impl Command for Get {
             });
         }
         let mut read = self.db.read().await?;
-        read_hours(read.conn()).await
+        let today = ctx.clock.now().with_timezone(&chrono_tz::Asia::Tehran);
+        read_hours(read.conn(), &today.format("%Y-%m-%d").to_string()).await
     }
 }
 
 #[derive(Debug, Deserialize, JsonSchema)]
 pub struct SetInput {
-    /// One doctor's id; left out, the hours are set for every active doctor.
+    /// One doctor's id; left out, the hours are set for every doctor, the
+    /// inactive ones too, so none comes back with old hours.
     #[serde(default)]
     pub provider: Option<String>,
     /// The open days. An empty list closes the week.
@@ -175,6 +205,9 @@ pub struct SetOut {
     pub changed: Vec<String>,
     /// Bookings still to come that lie outside the new hours. They are kept.
     pub bookings_outside: usize,
+    /// Days asked for that the booking settings (the site's or a doctor's
+    /// closed days) keep closed. Saving is refused while there are any.
+    pub closed_days: Vec<Weekday>,
     /// Rules with a start or end date, left as they are.
     pub dated_rules_kept: usize,
 }
@@ -236,7 +269,7 @@ fn weekday_of(d: chrono::Weekday) -> Weekday {
 #[async_trait]
 impl Command for Set {
     const NAME: &'static str = "appointment.hours.set";
-    const DESCRIPTION: &'static str = "Set the weekly working hours in one step: the open days and one or two time ranges, for every active doctor or for one. Replaces that doctor's weekly rules. Never cancels a booking (those outside the new hours are counted and kept) and never touches a rule that has a start or end date. With check_only it answers what would change and writes nothing.";
+    const DESCRIPTION: &'static str = "Set the weekly working hours in one step: the open days and one or two time ranges, for every active doctor or for one. Replaces that doctor's weekly rules. Never cancels a booking (those outside the new hours are counted and kept) and never touches a rule that has a start or end date. Refused while a chosen day is closed in the booking settings. With check_only it answers what would change and writes nothing.";
     const PERMISSION: &'static str = "availability_rule:write";
     const AUTONOMY: Autonomy = Autonomy::Ask;
     type Input = SetInput;
@@ -267,14 +300,10 @@ impl Command for Set {
                 };
                 vec![(id, p)]
             }
-            None => providers
-                .into_iter()
-                .filter(|(_, _, p)| p.active)
-                .map(|(id, _, p)| (id, p))
-                .collect(),
+            None => providers.into_iter().map(|(id, _, p)| (id, p)).collect(),
         };
         if targets.is_empty() {
-            return Err(field("/provider", "none", "the site has no active doctor"));
+            return Err(field("/provider", "none", "the site has no doctor"));
         }
         let rules = load::<AvailabilityRule>(tx.conn(), "appointments_availability_rule").await?;
         let is_target = |r: &AvailabilityRule| {
@@ -292,15 +321,37 @@ impl Command for Set {
             .filter(|(_, _, r)| is_target(r) && dated(r))
             .count();
         let bookings_outside = outside(tx.conn(), ctx.clock.now(), &targets, &days, &spans).await?;
+        // A day the settings keep closed would save and then offer nothing.
+        let site = crate::browse::settings(tx.conn()).await?;
+        let closed_for = |p: &Provider| {
+            p.switches
+                .closed_weekdays
+                .clone()
+                .or_else(|| site.closed_weekdays.clone())
+                .unwrap_or_else(|| vec![Weekday::Fri])
+        };
+        let closed_days: Vec<Weekday> = days
+            .iter()
+            .copied()
+            .filter(|d| targets.iter().any(|(_, p)| closed_for(p).contains(d)))
+            .collect();
         let mut out = SetOut {
             saved: false,
             providers: targets.len(),
             changed,
             bookings_outside,
+            closed_days,
             dated_rules_kept,
         };
         if input.check_only {
             return Ok(out);
+        }
+        if !out.closed_days.is_empty() {
+            return Err(field(
+                "/days",
+                "closed",
+                "a chosen day is closed in the booking settings",
+            ));
         }
         for (id, version, r) in &rules {
             if is_target(r) && !dated(r) {
@@ -339,12 +390,19 @@ async fn outside(
         "SELECT data FROM appointments_booking
          WHERE json_extract(data, '$.status') IN
                ('held','booked','confirmed','pending_approval','pending_payment')
-           AND json_extract(data, '$.start_at') > ?",
+           AND json_extract(data, '$.start_at') > ?1
+           AND NOT (json_extract(data, '$.status') = 'held'
+                    AND COALESCE(json_extract(data, '$.hold_expires_at'), '') < ?1)",
     )
     .bind(now.to_rfc3339())
     .fetch_all(&mut *conn)
     .await
     .map_err(other)?;
+    // Ranges that touch are one stretch of free time.
+    let spans: Vec<(u32, u32)> = match spans {
+        [(a, b), (c, d)] if b == c => vec![(*a, *d)],
+        other => other.to_vec(),
+    };
     let mut count = 0;
     for (data,) in rows {
         let b: Booking = serde_json::from_str(&data).map_err(other)?;
