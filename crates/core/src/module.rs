@@ -338,6 +338,91 @@ fn resolve_refs(builders: &mut [&mut ModuleBuilder]) -> anyhow::Result<()> {
     Ok(())
 }
 
+/// Checks every [`Entity::PUBLIC`] rule and writes it as SQL. Runs after
+/// [`resolve_refs`]: a rule may lead through a reference to another type's.
+///
+/// [`Entity::PUBLIC`]: crate::entity::Entity::PUBLIC
+fn resolve_public(builders: &mut [&mut ModuleBuilder]) -> anyhow::Result<()> {
+    let defs: HashMap<String, &EntityDef> = builders
+        .iter()
+        .flat_map(|b| b.entities.iter())
+        .map(|d| (d.type_.clone(), d))
+        .collect();
+    let mut sql: HashMap<String, String> = HashMap::new();
+    for def in defs.values() {
+        if def.public.is_some() {
+            let condition = public_sql(def, "{row}", &defs, &mut Vec::new())
+                .with_context(|| format!("entity {}.{}: public rule", def.module, def.type_))?;
+            sql.insert(def.type_.clone(), condition);
+        }
+    }
+    for b in builders.iter_mut() {
+        for def in &mut b.entities {
+            def.public_sql = sql.remove(&def.type_);
+        }
+    }
+    Ok(())
+}
+
+/// The condition for the row `row` of `def`. `path` holds the types already
+/// passed through, to refuse a rule that leads back to itself.
+fn public_sql(
+    def: &EntityDef,
+    row: &str,
+    defs: &HashMap<String, &EntityDef>,
+    path: &mut Vec<String>,
+) -> anyhow::Result<String> {
+    let Some(rule) = def.public else {
+        bail!("type {:?} declares none", def.type_);
+    };
+    ensure!(
+        !def.is_intake() && def.retention_days.is_none(),
+        "type {:?} holds personal data",
+        def.type_
+    );
+    ensure!(
+        !path.contains(&def.type_),
+        "type {:?} leads back to itself",
+        def.type_
+    );
+    let properties = &def.schema["properties"];
+    for field in rule.fields {
+        ensure!(properties.get(field).is_some(), "{field:?} is not a field");
+    }
+    // `flag` and each reference field are plain identifiers, checked here
+    // and in `resolve_refs`; the tables are built from identifiers too.
+    let flag = match rule.flag {
+        None => "1".to_owned(),
+        Some(flag) => {
+            ensure!(
+                is_identifier(flag) && properties[flag]["type"] == "boolean",
+                "{flag:?} is not a true/false field"
+            );
+            format!("json_type({row}.data, '$.\"{flag}\"') IS 'true'")
+        }
+    };
+    let mut sql = format!("CASE WHEN json_valid({row}.data) THEN {flag}");
+    path.push(def.type_.clone());
+    for field in rule.through {
+        let Some(reference) = def.refs.iter().find(|r| r.field == *field) else {
+            bail!("{field:?} is not a reference field");
+        };
+        let target = defs
+            .get(&reference.target)
+            .context("reference to an unknown type")?;
+        let alias = format!("public_{}", path.len());
+        let inner = public_sql(target, &alias, defs, path)?;
+        sql.push_str(&format!(
+            " AND EXISTS (SELECT 1 FROM {} AS {alias} \
+             WHERE {alias}.id = json_extract({row}.data, '$.\"{field}\"') AND {inner})",
+            reference.target_table
+        ));
+    }
+    path.pop();
+    sql.push_str(" ELSE 0 END");
+    Ok(sql)
+}
+
 /// `module -> (enabled, reason)`. Never held across an `.await`.
 type Cache = Arc<RwLock<HashMap<String, (bool, Option<String>)>>>;
 
@@ -614,6 +699,12 @@ impl ModuleRegistry {
             .expect("prefix lock")
             .extend(claimed.into_keys().map(str::to_owned));
         resolve_refs(
+            &mut collected
+                .iter_mut()
+                .map(|c| &mut c.builder)
+                .collect::<Vec<_>>(),
+        )?;
+        resolve_public(
             &mut collected
                 .iter_mut()
                 .map(|c| &mut c.builder)

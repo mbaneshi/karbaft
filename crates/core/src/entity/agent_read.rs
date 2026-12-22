@@ -3,6 +3,9 @@
 //! and `<type>.find`, so reading business data is not one hand-written
 //! command per need. The answer holds only the marked fields. Each call is
 //! audited with the field names, never with values.
+//!
+//! Both take `rows`: `"all"` (the default) or `"public"`, which answers only
+//! what the type's [`super::Entity::PUBLIC`] rule lets a visitor see.
 
 use super::{EntityDef, EntityStore};
 use crate::auth::ActorKind;
@@ -28,10 +31,22 @@ struct ReadCommand {
     description: String,
 }
 
+/// Which rows a read answers from.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+enum Rows {
+    #[default]
+    All,
+    /// Only what the type's public rule lets a visitor see.
+    Public,
+}
+
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct ReadIn {
     id: String,
+    #[serde(default)]
+    rows: Rows,
 }
 
 #[derive(Deserialize)]
@@ -41,6 +56,8 @@ struct FindIn {
     filter: Map<String, Value>,
     #[serde(default)]
     limit: Option<u32>,
+    #[serde(default)]
+    rows: Rows,
 }
 
 fn parse<T: serde::de::DeserializeOwned>(input: Value) -> Result<T, CommandError> {
@@ -59,10 +76,38 @@ fn invalid(pointer: String, code: &str, message: &str) -> CommandError {
 }
 
 impl ReadCommand {
-    /// Only the marked fields of a stored row.
-    fn project(&self, data: &Value) -> Value {
+    /// The fields an answer may hold: the marked ones, and for public rows
+    /// only those a visitor sees too.
+    fn visible(&self, rows: Rows) -> Vec<String> {
+        let marked = self.def.agent_fields().iter();
+        match rows {
+            Rows::All => marked.cloned().collect(),
+            Rows::Public => {
+                let public = self.def.public.map_or(&[][..], |r| r.fields);
+                marked
+                    .filter(|f| public.contains(&f.as_str()))
+                    .cloned()
+                    .collect()
+            }
+        }
+    }
+
+    /// What narrows a query on this type's table to the rows asked for.
+    fn narrowed_to(&self, rows: Rows) -> String {
+        match rows {
+            Rows::All => "1 = 1".to_owned(),
+            // No rule: no row.
+            Rows::Public => self
+                .def
+                .public_condition(&self.def.table)
+                .unwrap_or_else(|| "0".to_owned()),
+        }
+    }
+
+    /// Only the `fields` of a stored row.
+    fn project(&self, data: &Value, fields: &[String]) -> Value {
         let mut out = Map::new();
-        for f in self.def.agent_fields() {
+        for f in fields {
             if let Some(v) = data.get(f) {
                 out.insert(f.clone(), v.clone());
             }
@@ -72,7 +117,13 @@ impl ReadCommand {
 
     /// One event per call: which record (or `*` for a search), which fields,
     /// and for a search how many rows and which fields it searched on.
-    async fn audit(&self, ctx: &Ctx, id: &str, after: Option<Value>) -> Result<(), CommandError> {
+    async fn audit(
+        &self,
+        ctx: &Ctx,
+        id: &str,
+        fields: Vec<String>,
+        after: Option<Value>,
+    ) -> Result<(), CommandError> {
         let mut tx = self.store.begin().await?;
         eventlog::append(
             &mut tx,
@@ -88,7 +139,7 @@ impl ReadCommand {
                 ),
                 before: None,
                 after,
-                changed: Some(self.def.agent_fields().to_vec()),
+                changed: Some(fields),
             },
         )
         .await?;
@@ -98,13 +149,33 @@ impl ReadCommand {
 
     async fn read(&self, ctx: &Ctx, input: Value) -> Result<Value, CommandError> {
         let i: ReadIn = parse(input)?;
-        let row = self
-            .store
-            .get(&self.def, &i.id)
-            .await?
-            .ok_or(CommandError::EntityNotFound)?;
-        self.audit(ctx, &i.id, None).await?;
-        Ok(json!({"id": i.id, "data": self.project(&row["data"])}))
+        let data = match i.rows {
+            Rows::All => self
+                .store
+                .get(&self.def, &i.id)
+                .await?
+                .map(|mut row| row["data"].take()),
+            Rows::Public => {
+                let sql = format!(
+                    "SELECT data FROM {} WHERE id = ? AND {}",
+                    self.def.table,
+                    self.narrowed_to(i.rows)
+                );
+                sqlx::query_scalar::<_, String>(AssertSqlSafe(sql))
+                    .bind(&i.id)
+                    .fetch_optional(&self.store.pool)
+                    .await
+                    .map_err(anyhow::Error::from)?
+                    .map(|data| stored(&data))
+                    .transpose()?
+            }
+        }
+        // A hidden row answers as one that is not there.
+        .ok_or(CommandError::EntityNotFound)?;
+        let fields = self.visible(i.rows);
+        let shown = self.project(&data, &fields);
+        self.audit(ctx, &i.id, fields, None).await?;
+        Ok(json!({"id": i.id, "data": shown}))
     }
 
     async fn find(&self, ctx: &Ctx, input: Value) -> Result<Value, CommandError> {
@@ -119,9 +190,14 @@ impl ReadCommand {
         }
         // Only a marked field may be searched: a search on another field
         // would tell whether a value is on file.
-        let mut sql = format!("SELECT id, data FROM {} WHERE 1 = 1", self.def.table);
+        let fields = self.visible(i.rows);
+        let mut sql = format!(
+            "SELECT id, data FROM {} WHERE {}",
+            self.def.table,
+            self.narrowed_to(i.rows)
+        );
         for (field, value) in &i.filter {
-            if !self.def.agent_fields().contains(field) {
+            if !fields.contains(field) {
                 return Err(invalid(
                     format!("/where/{field}"),
                     "field.not_readable",
@@ -159,19 +235,23 @@ impl ReadCommand {
             .map_err(anyhow::Error::from)?;
         let mut items = Vec::with_capacity(rows.len());
         for (id, data) in rows {
-            let data: Value = serde_json::from_str(&data)
-                .map_err(|e| CommandError::Other(anyhow::anyhow!("stored entity corrupt: {e}")))?;
-            items.push(json!({"id": id, "data": self.project(&data)}));
+            items.push(json!({"id": id, "data": self.project(&stored(&data)?, &fields)}));
         }
         let searched: Vec<&String> = i.filter.keys().collect();
         self.audit(
             ctx,
             "*",
+            fields,
             Some(json!({"count": items.len(), "where": searched})),
         )
         .await?;
         Ok(json!({"items": items}))
     }
+}
+
+fn stored(data: &str) -> Result<Value, CommandError> {
+    serde_json::from_str(data)
+        .map_err(|e| CommandError::Other(anyhow::anyhow!("stored entity corrupt: {e}")))
 }
 
 #[async_trait]
@@ -190,8 +270,25 @@ impl ErasedCommand for ReadCommand {
         Autonomy::Auto
     }
     fn input_schema(&self) -> Value {
+        // Offered only where a rule exists; asking a type without one for
+        // its public rows is still answered, with none.
+        let rows = self.def.public.map(|_| {
+            json!({
+                "type": "string",
+                "enum": ["all", "public"],
+                "description": "public: only what a visitor of the site sees.",
+            })
+        });
+        let with_rows = |mut schema: Value| {
+            if let Some(rows) = &rows {
+                schema["properties"]["rows"] = rows.clone();
+            }
+            schema
+        };
         if !self.find {
-            return json!({"type": "object", "properties": {"id": {"type": "string"}}, "required": ["id"]});
+            return with_rows(
+                json!({"type": "object", "properties": {"id": {"type": "string"}}, "required": ["id"]}),
+            );
         }
         let conditions: Map<String, Value> = self
             .def
@@ -199,7 +296,7 @@ impl ErasedCommand for ReadCommand {
             .iter()
             .map(|f| (f.clone(), json!({"type": ["string", "number", "boolean"]})))
             .collect();
-        json!({
+        with_rows(json!({
             "type": "object",
             "properties": {
                 "where": {
@@ -210,7 +307,7 @@ impl ErasedCommand for ReadCommand {
                 },
                 "limit": {"type": "integer", "minimum": 1, "maximum": MAX_FIND},
             },
-        })
+        }))
     }
     async fn run(&self, ctx: &Ctx, input: Value) -> Result<Value, CommandError> {
         // `Auto` would let an anonymous visitor in: these reads are for a
