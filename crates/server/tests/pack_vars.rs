@@ -225,7 +225,7 @@ fn professional_pack_names_the_business() {
         "hero: {filled}"
     );
     assert!(
-        filled.contains("پرونده‌های ملکی شیراز"),
+        filled.contains("برای کسب‌وکارها و خانواده‌ها در شیراز"),
         "subtitle: {filled}"
     );
     assert!(
@@ -239,10 +239,7 @@ fn professional_pack_names_the_business() {
 
     let plain = serde_json::to_string(&pack::fill(&pro, &PackVars::default()).unwrap()).unwrap();
     assert!(!plain.contains("{{"), "{plain}");
-    assert!(
-        plain.contains(r#""title":"دفتر خدمات مهندسی""#),
-        "hero: {plain}"
-    );
+    assert!(plain.contains(r#""title":"دفتر مشاوره""#), "hero: {plain}");
     assert!(plain.contains("## درباره ما"), "about: {plain}");
     assert!(plain.contains("در شهر شما"), "about: {plain}");
     assert!(plain.contains("به وب‌سایت دفتر خوش آمدید"), "post: {plain}");
