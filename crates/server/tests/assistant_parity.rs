@@ -234,3 +234,53 @@ async fn a_bale_message_the_engine_holds_is_not_run_again_with_the_switch_off() 
     assert_eq!(old, 0);
     assert_eq!(runs(&state).await, 1);
 }
+
+/// What the subscriber wrote, shared with the test.
+#[derive(Clone, Default)]
+struct Log(Arc<std::sync::Mutex<Vec<u8>>>);
+
+impl std::io::Write for Log {
+    fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+        self.0.lock().unwrap().extend_from_slice(buf);
+        Ok(buf.len())
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
+#[tokio::test]
+async fn retention_log_has_counts_only() {
+    let (app, state, cookie, owner, _dir) = site().await;
+    command(&state, &owner, "engine.assistant.set", json!({"on": true})).await;
+    let secret = json!({"text": "SECRET-WORDS"});
+    let (status, body) = post(&app, "/v1/agent/chat", Some(&cookie), secret).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    sqlx::query("UPDATE engine_run SET updated_at = '2020-01-01T00:00:00.000Z'")
+        .execute(&state.pool)
+        .await
+        .unwrap();
+
+    let log = Log::default();
+    let writer = log.clone();
+    let subscriber = tracing_subscriber::fmt()
+        .with_ansi(false)
+        .with_writer(move || writer.clone())
+        .finish();
+    {
+        let _capture = tracing::subscriber::set_default(subscriber);
+        karb_server::app::sweep_engine_records(&state.assistant).await;
+    }
+
+    assert_eq!(runs(&state).await, 0);
+    let written = String::from_utf8(log.0.lock().unwrap().clone()).unwrap();
+    let line = written
+        .lines()
+        .find(|l| l.contains("engine retention sweep"))
+        .unwrap_or_else(|| panic!("no sweep line in {written}"));
+    assert!(line.contains("runs=1"), "{line}");
+    for said in ["SECRET-WORDS", "باشه", &owner.sub] {
+        assert!(!written.contains(said), "{written}");
+    }
+}

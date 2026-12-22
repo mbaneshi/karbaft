@@ -39,6 +39,15 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 use tokio::sync::Mutex;
 
+/// What [`Assistant::end_one`] did with a run.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Ended {
+    Finished,
+    Failed,
+    /// Held by a worker again, or its settle step failed once more.
+    Left,
+}
+
 /// The changeset summary is the reply, cut to this many characters.
 const SUMMARY_CHARS: usize = 200;
 /// The worker name on a chat run's lease.
@@ -484,19 +493,25 @@ fn built_in() -> EngineConfig {
 /// The dashboard chat and the Bale bot on the engine. Cheap to clone.
 #[derive(Clone)]
 pub struct Assistant {
-    inner: Arc<Inner>,
+    pub(super) inner: Arc<Inner>,
 }
 
-struct Inner {
+pub(super) struct Inner {
     chat: Arc<Chat>,
     runner: Runner,
-    runs: RunStore,
+    pub(super) runs: RunStore,
     control: Control,
     config: EngineConfig,
     hash: ConfigHash,
-    locks: ConversationLocks,
-    clock: Arc<dyn Clock>,
+    pub(super) locks: ConversationLocks,
+    pub(super) clock: Arc<dyn Clock>,
     ids: Arc<dyn IdGen>,
+}
+
+impl Inner {
+    pub(super) fn pool(&self) -> &SqlitePool {
+        &self.chat.pool
+    }
 }
 
 impl Assistant {
@@ -768,22 +783,35 @@ impl Assistant {
     async fn end_cut_off(&self, conversation_id: &str) -> anyhow::Result<()> {
         let inner = &self.inner;
         for id in inner.runs.cut_off_chats(conversation_id).await? {
-            let Some(lease) = inner.runs.claim_cut_off(&id, WORKER).await? else {
-                continue;
-            };
-            if self.settle_begun(&id).await? {
-                if let Err(e) = inner.runner.work_inline(lease.clone()).await {
-                    tracing::warn!(run_id = id.0, error = %e, "cut-off chat turn not finished");
-                    self.give_up(&lease).await;
-                }
-            } else {
-                inner
-                    .runs
-                    .set_status(&lease, RunStatus::Failed, None, None)
-                    .await?;
-            }
+            self.end_one(&id).await?;
         }
         Ok(())
+    }
+
+    /// Ends one cut-off chat run: finished when its settle step was begun,
+    /// else failed. Call it with the conversation's lock held. A run whose
+    /// lease is held is left alone.
+    pub(super) async fn end_one(&self, id: &RunId) -> anyhow::Result<Ended> {
+        let inner = &self.inner;
+        let Some(lease) = inner.runs.claim_cut_off(id, WORKER).await? else {
+            return Ok(Ended::Left);
+        };
+        if self.settle_begun(id).await? {
+            let Err(e) = inner.runner.work_inline(lease.clone()).await else {
+                return Ok(Ended::Finished);
+            };
+            tracing::warn!(run_id = id.0, error = %e, "cut-off chat turn not finished");
+            self.give_up(&lease).await;
+            // Failed when it had filed nothing, else left to be tried again.
+            let run = inner.runs.get(id).await?;
+            let failed = run.is_some_and(|r| r.status == RunStatus::Failed);
+            return Ok(if failed { Ended::Failed } else { Ended::Left });
+        }
+        inner
+            .runs
+            .set_status(&lease, RunStatus::Failed, None, None)
+            .await?;
+        Ok(Ended::Failed)
     }
 
     async fn settle_begun(&self, id: &RunId) -> anyhow::Result<bool> {

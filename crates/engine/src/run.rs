@@ -282,7 +282,10 @@ impl RunStore {
         let mut tx = self.pool.begin_with("BEGIN IMMEDIATE").await?;
         if let Some(key) = &s.key {
             let existing: Option<String> = sqlx::query_scalar(
-                "SELECT id FROM engine_run WHERE workflow = ? AND start_key = ?",
+                "SELECT id FROM engine_run WHERE workflow = ?1 AND start_key = ?2
+                 UNION ALL
+                 SELECT run_id FROM engine_run_key WHERE workflow = ?1 AND start_key = ?2
+                 LIMIT 1",
             )
             .bind(&s.workflow)
             .bind(key)
@@ -567,6 +570,23 @@ impl RunStore {
         .fetch_all(&self.pool)
         .await?;
         Ok(ids.into_iter().map(RunId).collect())
+    }
+
+    /// Every chat run still `running` whose lease ran out at or before
+    /// `lapsed_by`, oldest first.
+    pub(crate) async fn lapsed_chats(
+        &self,
+        lapsed_by: DateTime<Utc>,
+    ) -> anyhow::Result<Vec<RunRow>> {
+        let rows = sqlx::query(
+            "SELECT * FROM engine_run
+             WHERE kind = 'chat' AND status = 'running' AND lease_expires_at <= ?
+             ORDER BY created_at, id",
+        )
+        .bind(to_db(lapsed_by))
+        .fetch_all(&self.pool)
+        .await?;
+        rows.iter().map(row_of).collect()
     }
 
     /// Claims one cut-off chat run; `None` when it is no longer cut off.

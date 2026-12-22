@@ -10,6 +10,7 @@
 mod history;
 mod prompt;
 mod replay;
+mod sweep;
 mod tools;
 mod turn;
 

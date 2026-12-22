@@ -2876,3 +2876,187 @@ async fn the_model_is_sent_what_the_kernel_sent() {
         serde_json::to_value(&seen[1]).unwrap()
     );
 }
+
+// ---- the retention sweep (G3) ----
+
+/// Long past every window the sweep uses.
+const LONG_AGO: &str = "2020-01-01T00:00:00.000Z";
+
+/// A chat run left `running` by a worker that is gone (or, with a lease in
+/// the future, one that is still at work), holding what was written.
+async fn left_running(t: &T, id: &str, key: Option<&str>, lease_expires_at: &str) {
+    sqlx::query(
+        "INSERT INTO engine_run (id, role, pack, config_hash, code_version, status, input,
+                                 max_turns, budget_usd_micros, spent_usd_micros, created_at,
+                                 updated_at, owner_sub, start_key, kind, lease_worker,
+                                 lease_token, lease_expires_at)
+         VALUES (?1, 'assistant', 'assistant', 'h', '0', 'running',
+                 json_object('conversation_id', 'c-' || ?1, 'text', 'SECRET-TEXT'),
+                 6, 0, 0, ?4, ?4, ?5, ?2, 'chat', 'chat', 1, ?3)",
+    )
+    .bind(id)
+    .bind(key)
+    .bind(lease_expires_at)
+    .bind(LONG_AGO)
+    .bind(&t.owner_sub)
+    .execute(&t.pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO engine_step (run_id, step_no, kind, input_hash, provenance, output, status,
+                                  started_at)
+         VALUES (?, 1, 'model', 'h', 'internal', '{\"said\":\"SECRET-REPLY\"}', 'done', ?)",
+    )
+    .bind(id)
+    .bind(LONG_AGO)
+    .execute(&t.pool)
+    .await
+    .unwrap();
+}
+
+/// Runs of the engine that still hold what was written.
+const TEXT_HELD: &str = "SELECT (SELECT COUNT(*) FROM engine_run
+                                 WHERE input LIKE '%SECRET%')
+                              + (SELECT COUNT(*) FROM engine_step
+                                 WHERE output LIKE '%SECRET%')";
+
+#[tokio::test]
+async fn a_cut_off_chat_run_is_failed_and_its_text_cleared() {
+    let t = setup(vec![]).await;
+    left_running(&t, "dash", None, LONG_AGO).await;
+    left_running(&t, "bot", Some("k"), LONG_AGO).await;
+    let swept = t.assistant.sweep().await.unwrap();
+    assert_eq!((swept.chats_failed, swept.chats_finished), (2, 0));
+    assert_eq!(
+        count(
+            &t,
+            "SELECT COUNT(*) FROM engine_run WHERE status = 'failed'"
+        )
+        .await,
+        2
+    );
+    assert_eq!(count(&t, TEXT_HELD).await, 0);
+    assert_eq!(count(&t, KEYS_HELD).await, 0);
+}
+
+#[tokio::test]
+async fn the_sweep_leaves_a_live_or_just_lapsed_chat_run() {
+    let t = setup(vec![]).await;
+    left_running(&t, "live", None, "2999-01-01T00:00:00.000Z").await;
+    // Just cut off: its message may still be delivered again.
+    let now = karb_core::clock::to_db(chrono::Utc::now());
+    left_running(&t, "lapsed", Some("k"), &now).await;
+    let swept = t.assistant.sweep().await.unwrap();
+    assert_eq!(swept, karb_engine::Swept::default());
+    assert_eq!(
+        count(
+            &t,
+            "SELECT COUNT(*) FROM engine_run WHERE status = 'running' AND lease_token = 1"
+        )
+        .await,
+        2
+    );
+    assert_eq!(count(&t, TEXT_HELD).await, 4);
+}
+
+/// A bot turn that filed its changeset and then could not commit, so its run
+/// stays `running`; its lease is then long gone.
+async fn half_settled() -> T {
+    let t = setup_with(vec![], true).await;
+    let script = page_and_tip(&t);
+    t.fake.script.lock().unwrap().extend(script);
+    sql(&t, BREAK_HISTORY).await;
+    let r = run_bot_turn(&t.assistant, &t.owner, None, "تیتر و نکته", "u-1").await;
+    assert!(r.is_err(), "{r:?}");
+    sql(
+        &t,
+        "UPDATE engine_run SET lease_expires_at = '2020-01-01T00:00:00.000Z'",
+    )
+    .await;
+    t
+}
+
+#[tokio::test]
+async fn the_sweep_finishes_a_cut_off_run_whose_settle_began() {
+    let t = half_settled().await;
+    sql(&t, MEND_HISTORY).await;
+    let swept = t.assistant.sweep().await.unwrap();
+    assert_eq!((swept.chats_finished, swept.chats_failed), (1, 0));
+    assert_eq!(
+        count(&t, "SELECT COUNT(*) FROM engine_run WHERE status = 'done'").await,
+        1
+    );
+    assert_eq!(count(&t, "SELECT COUNT(*) FROM changeset").await, 1);
+    assert_eq!(count(&t, "SELECT COUNT(*) FROM engine_chat_turn").await, 1);
+    assert_eq!(
+        count(
+            &t,
+            "SELECT COUNT(*) FROM engine_run WHERE json_extract(input, '$.text') != ''"
+        )
+        .await,
+        0
+    );
+}
+
+#[tokio::test]
+async fn a_settle_that_keeps_failing_is_given_up_after_a_week() {
+    let t = half_settled().await;
+    let running = "SELECT COUNT(*) FROM engine_run WHERE status = 'running'";
+    // Young: left to be tried again.
+    let swept = t.assistant.sweep().await.unwrap();
+    assert_eq!((swept.chats_finished, swept.chats_failed), (0, 0));
+    assert_eq!(count(&t, running).await, 1);
+    sql(
+        &t,
+        "UPDATE engine_run SET created_at = '2020-01-01T00:00:00.000Z',
+                               lease_expires_at = '2020-01-01T00:00:00.000Z'",
+    )
+    .await;
+    let swept = t.assistant.sweep().await.unwrap();
+    assert_eq!(swept.chats_failed, 1);
+    assert_eq!(count(&t, running).await, 0);
+    assert_eq!(
+        count(
+            &t,
+            "SELECT COUNT(*) FROM engine_run WHERE json_extract(input, '$.text') != ''"
+        )
+        .await,
+        0
+    );
+    assert_eq!(
+        count(
+            &t,
+            "SELECT COUNT(*) FROM engine_step WHERE output IS NOT NULL"
+        )
+        .await,
+        0
+    );
+}
+
+#[tokio::test]
+async fn chat_runs_older_than_ninety_days_are_swept() {
+    let t = setup(vec![text("سلام"), text("سلام")]).await;
+    run_turn(&t.assistant, &t.owner, None, "یک").await.unwrap();
+    sql(
+        &t,
+        "UPDATE engine_run SET updated_at = '2020-01-01T00:00:00.000Z'",
+    )
+    .await;
+    run_turn(&t.assistant, &t.owner, None, "دو").await.unwrap();
+    let swept = t.assistant.sweep().await.unwrap();
+    assert_eq!(swept.runs, 1);
+    assert!(swept.steps > 0);
+    assert_eq!(count(&t, "SELECT COUNT(*) FROM engine_run").await, 1);
+    assert_eq!(count(&t, "SELECT COUNT(*) FROM engine_chat_turn").await, 1);
+    assert_eq!(
+        count(
+            &t,
+            "SELECT COUNT(*) FROM engine_step
+             WHERE run_id NOT IN (SELECT id FROM engine_run)"
+        )
+        .await,
+        0
+    );
+    // The history is the kernel's sweep's, not this one's.
+    assert_eq!(count(&t, "SELECT COUNT(*) FROM agent_message").await, 4);
+}

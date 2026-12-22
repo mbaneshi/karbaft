@@ -13,6 +13,7 @@ pub mod identity;
 pub mod journal;
 pub mod park;
 pub mod policy;
+pub mod retention;
 pub mod run;
 pub mod runner;
 pub mod schema;
@@ -44,6 +45,7 @@ pub use journal::{
 };
 pub use park::{ApprovalLookup, ApprovalStatus, Scheduler, TickReport};
 pub use policy::{GateDecision, check_against_registry, gate};
+pub use retention::{Swept, sweep_records};
 pub use run::{
     CHAT_KIND, Claim, Lease, NewRun, RUN_KIND, RunId, RunRow, RunStatus, RunStore, Started,
     StartedChat,

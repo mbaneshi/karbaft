@@ -140,6 +140,17 @@ CREATE TABLE engine_chat_turn (
 );
 ",
     ),
+    (
+        6,
+        "
+CREATE TABLE engine_run_key (
+    workflow TEXT NOT NULL,
+    start_key TEXT NOT NULL,
+    run_id TEXT NOT NULL,
+    PRIMARY KEY (workflow, start_key)
+);
+",
+    ),
 ];
 
 /// Create the baseline, then bring the database up to the latest version.

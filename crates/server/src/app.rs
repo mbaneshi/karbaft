@@ -431,9 +431,11 @@ fn spawn_retention_sweep(
     pool: SqlitePool,
     modules: Arc<ModuleRegistry>,
     clock: Arc<dyn Clock>,
+    assistant: karb_engine::Assistant,
 ) {
     supervise_on(tasks, "retention-sweep", move || {
         let (pool, modules, clock) = (pool.clone(), modules.clone(), clock.clone());
+        let assistant = assistant.clone();
         async move {
             let mut tick = tokio::time::interval(RETENTION_EVERY);
             tick.set_missed_tick_behavior(MissedTickBehavior::Delay);
@@ -458,9 +460,26 @@ fn spawn_retention_sweep(
                     ),
                     Err(e) => tracing::warn!(error = %e, "retention sweep failed; will retry"),
                 }
+                sweep_engine_records(&assistant).await;
             }
         }
     });
+}
+
+/// The engine's part of the retention sweep (#834): cut-off chat turns are
+/// ended and the records of old finished runs removed. Logs counts only.
+pub async fn sweep_engine_records(assistant: &karb_engine::Assistant) {
+    match assistant.sweep().await {
+        Ok(s) => tracing::info!(
+            runs = s.runs,
+            steps = s.steps,
+            approvals = s.approvals,
+            chats_finished = s.chats_finished,
+            chats_failed = s.chats_failed,
+            "engine retention sweep"
+        ),
+        Err(e) => tracing::warn!(error = %e, "engine retention sweep failed; will retry"),
+    }
 }
 
 const ANALYTICS_EVERY: Duration = Duration::from_secs(60);
@@ -597,6 +616,7 @@ pub async fn build_app_with(
         state.pool.clone(),
         state.modules.clone(),
         state.clock.clone(),
+        state.assistant.clone(),
     );
     // Only the server's start writes the job rows; one-shot commands do not.
     state.jobs.sync().await?;
