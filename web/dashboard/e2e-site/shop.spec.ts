@@ -266,7 +266,7 @@ test('every look draws the cards as an even grid', async ({ browser }) => {
 async function fill(page: Page) {
 	await page.locator('main input[name="name"]').fill('خریدار آزمایشی');
 	await page.locator('main input[name="mobile"]').fill('09121234567');
-	await page.locator('main input[name="province"]').fill('فارس');
+	await page.locator('main select[name="province"]').selectOption('فارس');
 	await page.locator('main input[name="city"]').fill('شیراز');
 	await page.locator('main textarea[name="address"]').fill('خیابان نمونه، پلاک ۱');
 	await page.locator('main input[name="payment_method"][value="card"]').check();
@@ -288,11 +288,11 @@ test('an order is placed without script, and its status page is drawn at 360 and
 	await buyer.waitForURL((url) => url.pathname === '/checkout');
 	await fill(buyer);
 	await buyer.locator('main .shop-checkout button[type="submit"]').click();
-	await buyer.waitForURL((url) => url.searchParams.get('sent') === '1');
-	const link = buyer.locator('main a[href^="/orders/"]');
-	const order = (await link.getAttribute('href'))!;
-	await link.click();
-	await buyer.waitForURL((url) => url.pathname === order);
+	// The buyer lands on the order's page, with the notice at its top.
+	await buyer.waitForURL((url) => url.pathname.startsWith('/orders/'));
+	await expect(buyer.locator('main .shop-placed')).toBeVisible();
+	const order = new URL(buyer.url()).pathname;
+	await buyer.goto(`${origin}${order}`);
 	await buyer.locator('main input[name="digits"]').fill('۱۲۳۴');
 	await buyer.locator('main .shop-checkout button[type="submit"]').click();
 	await buyer.waitForURL((url) => url.searchParams.get('sent') === '1');
@@ -346,7 +346,8 @@ test('the cart is kept by the script, counted in the header and emptied by an or
 	await page.locator('main a.btn[href^="/checkout"]').click();
 	await fill(page);
 	await page.locator('main .shop-checkout button[type="submit"]').click();
-	await page.waitForURL((url) => url.searchParams.get('sent') === '1');
+	await page.waitForURL((url) => url.pathname.startsWith('/orders/') && !url.search);
+	await expect(page.locator('main .shop-placed')).toBeVisible();
 	await expect(link).toHaveCount(0);
 	await context.close();
 });
