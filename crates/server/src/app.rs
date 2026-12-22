@@ -441,6 +441,9 @@ fn spawn_retention_sweep(
             tick.set_missed_tick_behavior(MissedTickBehavior::Delay);
             loop {
                 tick.tick().await;
+                // Before the kernel's sweep, whose checkpoint then drops the
+                // text this one clears from the write-ahead log too.
+                sweep_engine_records(&assistant).await;
                 let defs = modules.retained_entities();
                 match karb_core::retention::sweep(&pool, &defs, clock.clone()).await {
                     Ok(r) => tracing::info!(
@@ -460,7 +463,6 @@ fn spawn_retention_sweep(
                     ),
                     Err(e) => tracing::warn!(error = %e, "retention sweep failed; will retry"),
                 }
-                sweep_engine_records(&assistant).await;
             }
         }
     });

@@ -700,7 +700,9 @@ impl RunStore {
 
     /// Ends every unfinished run of `owner_sub`, for a person who is
     /// switched off or removed: each becomes `cancelled` and its lease token
-    /// moves on, so a worker still on it can write nothing more. A chat run
+    /// moves on, so a worker still on it cannot finish a step or write history.
+    /// One already filing may still file, so a run whose settle step began
+    /// keeps its key and is never filed twice. A chat run
     /// loses its text in the same transaction and frees its key, unless it
     /// had filed something. An approval such a run waits on can no longer be
     /// approved, since no run waits on it. Files nothing and calls no model.
@@ -726,6 +728,8 @@ impl RunStore {
                          THEN json_replace(input, '$.text', '') ELSE input END,
                      start_key = CASE
                          WHEN kind = 'chat'
+                          AND NOT EXISTS (SELECT 1 FROM engine_step
+                                          WHERE run_id = ?1 AND kind = 'handoff')
                           AND NOT EXISTS (SELECT 1 FROM engine_chat_turn WHERE run_id = ?1)
                           AND NOT EXISTS (SELECT 1 FROM event_log
                                           WHERE substr(cause, 1, length('engine:' || ?1 || ':'))

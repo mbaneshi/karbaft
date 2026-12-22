@@ -245,3 +245,21 @@ async fn a_pending_approval_of_an_ended_run_can_no_longer_be_approved() {
         Some("approval.stale")
     );
 }
+
+#[tokio::test]
+async fn a_chat_run_that_began_to_settle_keeps_its_key() {
+    let t = setup().await;
+    run(&t, "a", "gone", "chat", "running").await;
+    sqlx::query(
+        "INSERT INTO engine_step (run_id, step_no, kind, input_hash, provenance, status,
+                                  started_at)
+         VALUES ('a', 2, 'handoff', 'h', 'internal', 'started', '2026-12-23T08:00:00.000Z')",
+    )
+    .execute(&t.pool)
+    .await
+    .unwrap();
+
+    assert_eq!(t.runs.end_owned_by(&t.ctx, "gone").await.unwrap(), 1);
+
+    assert_eq!(key(&t, "a").await.as_deref(), Some("k-a"));
+}
