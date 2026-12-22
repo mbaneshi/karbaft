@@ -2,7 +2,7 @@
 	import { goto } from '$app/navigation';
 	import { base } from '$app/paths';
 	import { NETWORK_ERROR, Problem } from '$lib/api';
-	import { Badge, Button, EmptyState, ErrorPanel, Ltr, PageHeader, Select, Skeleton, TextField, Toggle, toasts } from '$lib/components';
+	import { Badge, Button, EmptyState, ErrorPanel, Ltr, PageHeader, Select, Skeleton, TextField, Toggle, ToggleGroup, toasts } from '$lib/components';
 	import { faDigits } from '$lib/components/digits';
 	import { jalali } from '$lib/jalali';
 	import { problemMessage } from '$lib/messages';
@@ -98,7 +98,12 @@
 
 	const money = (rial: number | null) =>
 		rial === null ? SALES.none : toman(rial);
-	const pick = (s: Stage | '') => (filters.stage = filters.stage === s ? '' : s);
+	const chips = $derived([
+		{ value: 'all', label: SALES.all, note: faDigits(beforeStage.length) },
+		...shownStages((s) => counts[s]).map((s) => ({ value: s, label: stageLabel(stageLabels, s, CRM.legacyMark), note: faDigits(counts[s]) }))
+	]);
+	// One stage or all of them: releasing the pressed button goes back to all.
+	const pick = (v: string) => (filters.stage = v === 'all' ? '' : (v as Stage | ''));
 </script>
 
 <PageHeader title={SALES.title} description={SALES.intro}>
@@ -124,15 +129,8 @@
 		<p class="note" role="status">{note}</p>
 	{/each}
 
-	<div class="stages" role="group" aria-label={SALES.colStage} data-testid="stage-chips">
-		<button type="button" class="chip" aria-pressed={filters.stage === ''} onclick={() => pick('')}>
-			{SALES.all} <span class="count">{faDigits(beforeStage.length)}</span>
-		</button>
-		{#each shownStages((s) => counts[s]) as s (s)}
-			<button type="button" class="chip" aria-pressed={filters.stage === s} data-stage={s} onclick={() => pick(s)}>
-				{stageLabel(stageLabels, s, CRM.legacyMark)} <span class="count">{faDigits(counts[s])}</span>
-			</button>
-		{/each}
+	<div class="stages" data-testid="stage-chips">
+		<ToggleGroup label={SALES.colStage} items={chips} bind:value={() => filters.stage || 'all', pick} />
 	</div>
 
 	<div class="filters">
@@ -277,33 +275,7 @@
 		font-weight: 400;
 	}
 	.stages {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 0.4rem;
 		margin-block-end: var(--space-gap-stack);
-	}
-	.chip {
-		min-block-size: var(--size-touch);
-		padding: 0.3rem 0.8rem;
-		font: inherit;
-		font-size: var(--font-size-sm);
-		color: var(--color-text-default);
-		background: var(--color-surface-raised);
-		border: 1px solid var(--color-border-default);
-		border-radius: var(--radius-card);
-		cursor: pointer;
-	}
-	.chip[aria-pressed='true'] {
-		border-color: var(--color-accent-default);
-		background: var(--color-surface-selected);
-		font-weight: 600;
-	}
-	.chip:focus-visible {
-		outline: 2px solid var(--color-focus-ring);
-		outline-offset: 2px;
-	}
-	.count {
-		color: var(--color-text-muted);
 	}
 	.filters {
 		display: grid;
