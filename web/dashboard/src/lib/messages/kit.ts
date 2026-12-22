@@ -40,6 +40,7 @@ export const KIT = bilingual({
 	nextMonth: 'ماه بعد',
 	today: 'امروز',
 	clear: 'پاک کردن',
+	stepDone: 'انجام شده',
 	rangeFrom: 'از',
 	rangeTo: 'تا',
 	required: 'الزامی',
