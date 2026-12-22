@@ -6,6 +6,12 @@
 
 One page per decision. **one-way** = it lives in stored data or the public API contract and can't be undone cheaply; lock it before it's needed. **two-way** = reversible behind an interface; decide late on purpose.
 
+## Adding a record
+
+- **Its number is its issue's number,** four digits: the record for issue #725 is `0725-<name>.md`. Two lanes cannot pick the same number, so nobody reserves one. (Records up to 0052 were numbered by hand, before 2026-12-22.)
+- **Its first paragraph after the title is one sentence that says the decision,** then its kind (one-way or two-way) and its status.
+- **A pull request does not add a row to the table below.** The release pull request adds the rows of the records merged since the last release, copying that first sentence. One writer, so the table never conflicts.
+
 | # | Decision | Kind | Status |
 |---|---|---|---|
 | [0001](0001-ids-uuidv7.md) | UUIDv7 for every record id | one-way | accepted, in M1 |
