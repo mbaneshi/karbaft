@@ -1,7 +1,7 @@
 /** English twin of $lib/messages/sales.ts (same shape). */
 export const SALES = {
 	title: 'Sales desk',
-	intro: 'Every sales opportunity in one table: business, city, phone, stage, next follow-up and the last thing done.',
+	intro: 'Every sales opportunity at a glance: business, city, phone, stage, next follow-up and the last thing done.',
 	menu: 'Sales desk',
 	off: 'The customers section is not switched on for this site.',
 	empty: 'There are no sales opportunities yet',

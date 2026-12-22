@@ -134,6 +134,11 @@ test('sales desk at 360: a card per deal, stage beside the name, nothing off the
 		expect(card.x + card.width).toBeLessThanOrEqual(SIZES[0].width);
 		// «تغییر» spans the card and closes it.
 		expect(button.width).toBeGreaterThan(card.width * 0.85);
+		// The number is a thumb's height and does not run into the name's link.
+		const name = await rect(deal.locator('a.name'));
+		const tel = await rect(deal.locator('a.tel'));
+		expect(tel.height).toBeGreaterThanOrEqual(44);
+		expect(tel.y).toBeGreaterThanOrEqual(name.y + name.height);
 		expect(button.y + button.height).toBeGreaterThan(card.y + card.height - 40);
 	}
 	expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(SIZES[0].width);

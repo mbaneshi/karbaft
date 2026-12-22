@@ -32,10 +32,11 @@
 	let editOpen = $state(false);
 
 	/** A phone gets a card per deal instead of the table. */
-	let narrow = $state(false);
+	// Read at once: a phone must not be shown the table first.
+	const query = typeof matchMedia === 'function' ? matchMedia('(max-width: 40rem)') : null;
+	let narrow = $state(query?.matches ?? false);
 	$effect(() => {
-		if (typeof matchMedia !== 'function') return;
-		const query = matchMedia('(max-width: 40rem)');
+		if (!query) return;
 		const set = () => (narrow = query.matches);
 		set();
 		query.addEventListener('change', set);
@@ -225,7 +226,7 @@
 		{#if d.doNotContact}
 			<Badge tone="danger">{SALES.noContact}</Badge>
 		{:else if d.phone}
-			<a href="tel:{d.phone}"><Ltr text={d.phone} /></a>
+			<a class="tel" href="tel:{d.phone}"><Ltr text={d.phone} /></a>
 		{/if}
 	</span>
 {/snippet}
@@ -400,6 +401,12 @@
 	}
 	.at {
 		text-align: end;
+	}
+	/* A thumb's height for the number; the name above it stays its own target. */
+	.card .tel {
+		display: inline-flex;
+		align-items: center;
+		min-block-size: var(--size-touch);
 	}
 	/* The next action keeps to one line on a phone. */
 	.card .action {
