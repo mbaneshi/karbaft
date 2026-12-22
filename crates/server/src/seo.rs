@@ -158,6 +158,12 @@ fn day(ts: &str) -> String {
 }
 
 fn escape(s: &str) -> String {
+    // XML 1.0 has no way to write a control character other than tab and
+    // the two line ends, so one pasted into a title is dropped.
+    let s: String = s
+        .chars()
+        .filter(|c| !c.is_control() || matches!(c, '\t' | '\n' | '\r'))
+        .collect();
     s.replace('&', "&amp;")
         .replace('<', "&lt;")
         .replace('>', "&gt;")
@@ -238,4 +244,67 @@ async fn post_dates(state: &AppState, path: &str) -> Option<(String, String)> {
         .and_then(|v| v["published_at"].as_str().map(str::to_owned))
         .unwrap_or(created);
     Some((day(&published), day(&updated)))
+}
+
+/// `/rss.xml`: the published posts, newest first, at most 50, as RSS 2.0.
+/// The item's text is the post's excerpt line when it has one; the body is
+/// never put in the feed. A post marked `noindex` is left out, as in the
+/// sitemap.
+pub async fn rss(State(state): State<AppState>) -> Response {
+    let posts = match crate::public::published_posts(&state).await {
+        Ok(p) => p,
+        Err(e) => return server_error(&state, "rss", &e),
+    };
+    let (site, _) = match state.settings.get("site").await {
+        Ok(s) => s,
+        Err(e) => return server_error(&state, "rss", &anyhow::Error::from(e)),
+    };
+    let base = state.config.base_url.as_str().trim_end_matches('/');
+    let hidden = if state.modules.is_enabled("seo") {
+        karb_modules::seo_noindex(&state.read_pool).await
+    } else {
+        Vec::new()
+    };
+    let title = site["name"].as_str().unwrap_or_default();
+    let mut xml = String::from(
+        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<rss version=\"2.0\"><channel>\n",
+    );
+    let _ = writeln!(xml, "<title>{}</title>", escape(title));
+    let _ = writeln!(xml, "<link>{}/blog</link>", escape(base));
+    let _ = writeln!(xml, "<description>{}</description>", escape(title));
+    let shown = posts.iter().filter(|post| {
+        let path = format!("/blog/{}", post.slug);
+        !hidden
+            .iter()
+            .any(|k| karb_module_seo_key(&path).as_deref() == Some(k.as_str()))
+    });
+    for post in shown.take(50) {
+        let path = format!("/blog/{}", post.slug);
+        let link = format!("{base}{path}");
+        let _ = write!(
+            xml,
+            "<item><title>{}</title><link>{}</link><guid isPermaLink=\"true\">{}</guid>",
+            escape(&post.title),
+            escape(&link),
+            escape(&link)
+        );
+        // A full time, or a bare day (taken as its first minute, UTC).
+        if let Some(date) = post.published_at.as_deref().and_then(|at| {
+            chrono::DateTime::parse_from_rfc3339(at)
+                .or_else(|_| chrono::DateTime::parse_from_rfc3339(&format!("{at}T00:00:00Z")))
+                .ok()
+        }) {
+            let _ = write!(xml, "<pubDate>{}</pubDate>", date.to_rfc2822());
+        }
+        if let Some(excerpt) = crate::posts_source::excerpt_of(&post.body) {
+            let _ = write!(xml, "<description>{}</description>", escape(&excerpt));
+        }
+        xml.push_str("</item>\n");
+    }
+    xml.push_str("</channel></rss>\n");
+    (
+        [(header::CONTENT_TYPE, "application/rss+xml; charset=utf-8")],
+        xml,
+    )
+        .into_response()
 }

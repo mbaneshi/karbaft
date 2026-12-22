@@ -35,6 +35,7 @@ pub fn public_router() -> Router<AppState> {
         .route("/static/{*path}", get(static_file))
         .route("/robots.txt", get(crate::seo::robots))
         .route("/sitemap.xml", get(crate::seo::sitemap))
+        .route("/rss.xml", get(crate::seo::rss))
         .route("/whats-new", get(crate::whats_new::whats_new))
         .route(
             "/f/{slug}/{block_id}",
@@ -1120,7 +1121,7 @@ async fn has_published_post(state: &AppState) -> bool {
     })
 }
 
-async fn published_posts(state: &AppState) -> anyhow::Result<Vec<Post>> {
+pub(crate) async fn published_posts(state: &AppState) -> anyhow::Result<Vec<Post>> {
     let mut conn = state.pool.acquire().await?;
     published_posts_on(&mut conn).await
 }
