@@ -1,6 +1,6 @@
 # The cell: one architecture for any person, business, organisation or public body
 
-**Date:** 2026-12-22 · **Status:** draft for the founder. Planning only: nothing here is built, and no code, host, DNS or provider account changes with this document. Written from the founder's chat of 2026-12-22. **Decision owner:** the founder (section 8).
+**Date:** 2026-12-22 · **Status:** accepted by the founder on 2026-12-22 ("Accept the defaults": every default in section 8 stands). Nothing here is built, and no code, host, DNS or provider account changes with this document. Written from the founder's chat of 2026-12-22. **Decision owner:** the founder. The first plan is C1's.
 **Box:** all three. Each section names its box.
 **Builds on:** `PRINCIPLES.md`, `KERNEL.md`, ADR 0005, 0006, 0009, 0016, 0017, 0019, 0020, 0025, 0029, 0032 to 0043, 0047, 0049 to 0052, FD-24, FD-41, FD-52, FD-53, FD-55 to FD-58, `2026-12-17-ai-native-business-os-design.md`, `2026-12-18-envelope-design.md`, `2026-12-19-multi-brand-multi-market-model.md`, `2026-12-20-roles-staff-and-accounts-design.md`, `2026-12-21-foreign-adapter-contracts.md`, `2026-12-17-android-owner-app-design.md`, `docs/superpowers/plans/2026-12-20-ai-native-primitives.md`, `docs/superpowers/plans/2026-12-20-ui-primitives.md`.
 **It does not replace those documents.** It is the map that joins them and names what none of them covers yet. Where a section here and an accepted document differ, the accepted document wins until the founder says otherwise.
@@ -234,7 +234,7 @@ A dentist signs up. The control room provisions a cell: home, database, private 
 
 ## 7. Slices, in dependency order
 
-Each slice is one issue, one plan under `docs/superpowers/plans/`, and its own pull requests. None starts until the founder says so.
+Each slice is one issue, one plan under `docs/superpowers/plans/`, and its own pull requests. A slice's plan ends with its own decisions for the founder, and the slice is not built until those are answered. C1's plan is written first (D9).
 
 | # | Slice | Needs first | Kernel |
 |---|---|---|---|
@@ -254,7 +254,7 @@ Each slice is one issue, one plan under `docs/superpowers/plans/`, and its own p
 | C14 | The ledger; a chain adapter and the anchor Job | #748 | small |
 | C15 | The sandbox for tools | its RFC (C4 of the AI-native OS spec) | grows |
 
-## 8. Decisions for the founder
+## 8. Decisions (the founder accepted every default on 2026-12-22)
 
 | # | Question | Options | Default |
 |---|---|---|---|
