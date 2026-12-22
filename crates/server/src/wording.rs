@@ -266,6 +266,105 @@ pub fn t(lang: Lang, key: &str) -> &'static str {
             "Someone else took it first, or it can no longer be booked. Your choices are kept; tap another time.",
         ),
         "bk_other_time" => ("انتخاب ساعت دیگر", "اختر ساعة أخرى", "Choose another time"),
+        // The visitor sign-in and account pages (`member.html`, #448). `{…}`
+        // marks a value the page puts in; `{link}…{end}` wraps the linked words.
+        "member_sign_in" => ("ورود", "تسجيل الدخول", "Sign in"),
+        "member_account" => ("حساب کاربری", "الحساب", "Your account"),
+        "member_intro" => (
+            "شمارهٔ موبایلتان را بنویسید؛ یک کد {digits}رقمی با پیامک برایتان می‌فرستیم. اگر حساب نداشته باشید، با همین کار ساخته می‌شود.",
+            "اكتب رقم جوالك؛ سنرسل إليك رمزًا من {digits} أرقام برسالة نصية. إن لم يكن لديك حساب فسيُنشأ بهذه الخطوة.",
+            "Enter your mobile number; we will send you a {digits}-digit code by text message. If you do not have an account, this creates one.",
+        ),
+        "member_phone" => ("شمارهٔ موبایل", "رقم الجوال", "Mobile number"),
+        "member_send_code" => ("فرستادن کد", "إرسال الرمز", "Send code"),
+        "member_privacy" => (
+            "با ورود، {link}شیوهٔ نگه‌داری اطلاعات{end} را می‌پذیرید.",
+            "بتسجيل الدخول، أنت توافق على {link}طريقة حفظ المعلومات{end}.",
+            "By signing in, you accept {link}how we keep your information{end}.",
+        ),
+        "member_code_h" => ("کد را وارد کنید", "أدخل الرمز", "Enter the code"),
+        "member_code_sent" => (
+            "کد به شماره‌ای که به {hint} ختم می‌شود فرستاده شد و {minutes} دقیقه اعتبار دارد.",
+            "أُرسل الرمز إلى الرقم المنتهي بـ {hint} وهو صالح لمدة {minutes} دقائق.",
+            "The code was sent to the number ending in {hint} and is valid for {minutes} minutes.",
+        ),
+        "member_code" => ("کد ورود", "رمز الدخول", "Sign-in code"),
+        "member_change" => (
+            "شماره را عوض کنید یا کد تازه بگیرید",
+            "غيّر الرقم أو اطلب رمزًا جديدًا",
+            "Change the number or get a new code",
+        ),
+        "member_since" => ("عضو از", "عضو منذ", "Member since"),
+        "member_sessions" => ("ورودهای فعال", "جلسات الدخول النشطة", "Active sign-ins"),
+        "member_export" => ("دریافت اطلاعات من", "تنزيل بياناتي", "Download my data"),
+        "member_sign_out" => ("خروج", "تسجيل الخروج", "Sign out"),
+        "member_erase" => ("پاک کردن حساب", "حذف الحساب", "Erase my account"),
+        "member_erase_text" => (
+            "حساب و همهٔ ورودهای شما پاک می‌شود و برنمی‌گردد. ممکن است تا ۳۰ روز در نسخه‌های پشتیبان بماند.",
+            "سيُحذف حسابك وكل جلسات دخولك ولا يمكن استرجاعها. قد يبقى في النسخ الاحتياطية حتى 30 يومًا.",
+            "Your account and all your sign-ins will be erased and cannot be brought back. It may stay in backups for up to 30 days.",
+        ),
+        "member_erase_confirm" => (
+            "می‌خواهم حسابم پاک شود.",
+            "أريد حذف حسابي.",
+            "I want my account erased.",
+        ),
+        "member_erased_h" => ("حساب پاک شد", "حُذف الحساب", "Account erased"),
+        "member_erased_text" => (
+            "حساب شما و ورودهایش پاک شد. هر وقت بخواهید می‌توانید دوباره وارد شوید.",
+            "حُذف حسابك وجلسات دخوله. يمكنك تسجيل الدخول من جديد متى شئت.",
+            "Your account and its sign-ins were erased. You can sign in again whenever you like.",
+        ),
+        "member_home" => (
+            "بازگشت به صفحهٔ اصلی",
+            "العودة إلى الصفحة الرئيسية",
+            "Back to the home page",
+        ),
+        "member_err_phone" => (
+            "شمارهٔ موبایل درست نیست. یک شمارهٔ موبایل ایرانی بنویسید، مثل ۰۹۱۲۱۲۳۴۵۶۷.",
+            "رقم الجوال غير صحيح. اكتب رقم جوال إيرانيًا، مثل 09121234567.",
+            "That mobile number is not right. Enter an Iranian mobile number, like 09121234567.",
+        ),
+        "member_err_too_many" => (
+            "درخواست‌ها بیش از حد بود. کمی بعد دوباره امتحان کنید.",
+            "الطلبات كثيرة جدًا. أعد المحاولة بعد قليل.",
+            "Too many requests. Try again shortly.",
+        ),
+        "member_err_sms" => (
+            "فرستادن پیامک الان ممکن نشد. چند دقیقهٔ دیگر دوباره امتحان کنید.",
+            "تعذّر إرسال الرسالة النصية الآن. أعد المحاولة بعد بضع دقائق.",
+            "The text message could not be sent right now. Try again in a few minutes.",
+        ),
+        "member_err_wrong" => (
+            "کد درست نیست. {n} بار دیگر می‌توانید امتحان کنید.",
+            "الرمز غير صحيح. المحاولات المتبقية: {n}.",
+            "That code is not right. Tries left: {n}.",
+        ),
+        "member_err_no_code" => (
+            "این کد دیگر معتبر نیست. یک کد تازه بگیرید.",
+            "هذا الرمز لم يعد صالحًا. اطلب رمزًا جديدًا.",
+            "This code is no longer valid. Get a new code.",
+        ),
+        "member_err_burnt" => (
+            "کد چند بار اشتباه وارد شد و باطل شد. یک کد تازه بگیرید.",
+            "أُدخل الرمز خطأً عدة مرات فأُلغي. اطلب رمزًا جديدًا.",
+            "The code was entered wrongly several times and was cancelled. Get a new code.",
+        ),
+        "member_err_confirm" => (
+            "برای پاک کردن حساب، گزینهٔ تأیید را بزنید.",
+            "لحذف الحساب، ضع علامة على خيار التأكيد.",
+            "To erase your account, tick the confirmation box.",
+        ),
+        "member_wait" => (
+            "کد قبلی هنوز معتبر است. برای کد تازه {n} ثانیهٔ دیگر صبر کنید.",
+            "الرمز السابق ما زال صالحًا. مدة الانتظار لرمز جديد بالثواني: {n}.",
+            "The last code is still valid. Seconds to wait for a new one: {n}.",
+        ),
+        "member_sms" => (
+            "کد ورود شما به {site}: {code}\nاین کد را به کسی ندهید.",
+            "رمز دخولك إلى {site}: {code}\nلا تعطِ هذا الرمز لأحد.",
+            "Your sign-in code for {site}: {code}\nDo not give this code to anyone.",
+        ),
         "form_name" => ("نام", "الاسم", "Name"),
         "form_phone" => ("تلفن", "الهاتف", "Phone"),
         "form_message" => ("پیام", "الرسالة", "Message"),
@@ -340,5 +439,53 @@ pub fn lang_of(code: &str) -> Lang {
         "ar" => Lang::Ar,
         "en" => Lang::En,
         _ => Lang::Fa,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Every `member_*` key of the table above, read from this file.
+    fn member_keys() -> Vec<&'static str> {
+        include_str!("wording.rs")
+            .lines()
+            .filter_map(|l| l.trim_start().strip_prefix("\"member_"))
+            .filter_map(|l| l.split_once("\" =>"))
+            .map(|(k, _)| k)
+            .collect()
+    }
+
+    #[test]
+    fn every_member_key_has_all_three_languages() {
+        let keys = member_keys();
+        assert!(keys.len() >= 28, "{keys:?}");
+        for key in keys {
+            let key = format!("member_{key}");
+            let texts = [Lang::Fa, Lang::Ar, Lang::En].map(|l| t(l, &key));
+            for text in texts {
+                assert!(!text.trim().is_empty() && text != "??", "{key}");
+            }
+            // The same values are named in every language.
+            let marks = |s: &'static str| -> Vec<&'static str> {
+                let mut m: Vec<&str> = s
+                    .split('{')
+                    .skip(1)
+                    .filter_map(|p| p.split_once('}'))
+                    .map(|(name, _)| name)
+                    .collect();
+                m.sort_unstable();
+                m
+            };
+            assert_eq!(marks(texts[0]), marks(texts[1]), "{key}");
+            assert_eq!(marks(texts[0]), marks(texts[2]), "{key}");
+            // English is written in Latin letters, with no Persian digit.
+            assert!(
+                !texts[2]
+                    .chars()
+                    .any(|c| ('\u{600}'..='\u{6ff}').contains(&c)),
+                "{key}"
+            );
+        }
     }
 }
