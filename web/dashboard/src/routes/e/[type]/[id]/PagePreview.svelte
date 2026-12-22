@@ -1,7 +1,10 @@
 <script lang="ts">
 	import { previewSite, type SitePreview } from '$lib/api/settings';
 	import { Problem } from '$lib/api';
+	import { faDigits } from '$lib/components/digits';
 	import { pruneEmpty } from '$lib/entityPayload';
+	import type { BlockDef } from '$lib/types';
+	import { badPart } from './badPart';
 	import PreviewFrame from '../../../settings/PreviewFrame.svelte';
 	import { PAGE_PREVIEW } from '$lib/messages/pagePreview';
 
@@ -12,13 +15,20 @@
 	 * (422) keeps the last good picture; nothing is written. The draft goes
 	 * as a save would send it: an optional field left empty is absent.
 	 */
-	let { draft }: { draft: { slug: string; title: string; doc: unknown } } = $props();
+	let { draft, blocks = [] }: { draft: { slug: string; title: string; doc: unknown }; blocks?: BlockDef[] } = $props();
 
 	let shown = $state<SitePreview | null>(null);
 	let busy = $state(true);
 	let failed = $state(false);
-	let incomplete = $state(false);
+	/** Set while the server refuses the draft: what to tell the person. */
+	let refused = $state('');
 	let width = $state<'phone' | 'desktop'>('desktop');
+
+	/** Names the block and the field the server points at, when it does. */
+	function explain(e: Problem, doc: unknown): string {
+		const bad = badPart(Object.keys(e.error_codes ?? {})[0], doc, blocks);
+		return bad ? PAGE_PREVIEW.badField(faDigits(bad.section), bad.block, bad.field) : PAGE_PREVIEW.incomplete;
+	}
 
 	$effect(() => {
 		const typed = $state.snapshot(draft);
@@ -31,12 +41,12 @@
 				if (ctl.signal.aborted) return;
 				shown = p;
 				failed = false;
-				incomplete = false;
+				refused = '';
 			} catch (e) {
 				if (ctl.signal.aborted) return;
 				// A 422 is a half-typed value: the last good picture stays,
 				// and the person is told why it does not follow the edit.
-				if (e instanceof Problem && e.status === 422) incomplete = true;
+				if (e instanceof Problem && e.status === 422) refused = explain(e, body.doc);
 				else failed = true;
 			} finally {
 				if (!ctl.signal.aborted) busy = false;
@@ -55,8 +65,8 @@
 		<button type="button" aria-pressed={width === 'desktop'} onclick={() => (width = 'desktop')}>{PAGE_PREVIEW.desktop}</button>
 	</div>
 	{#if failed}<p class="note" role="status">{PAGE_PREVIEW.failed}</p>
-	{:else if incomplete}<p class="note" role="status">{PAGE_PREVIEW.incomplete}</p>{/if}
-	<div class="stage" data-width={width}>
+	{:else if refused}<p class="note" role="status">{refused}</p>{/if}
+	<div class="stage" data-width={width} data-stale={refused ? '' : undefined}>
 		{#if shown}
 			<PreviewFrame idPrefix="page-preview" html={shown.html} height="40rem" />
 		{:else if busy}
@@ -89,6 +99,11 @@
 	.widths button[aria-pressed='true'] {
 		background: var(--color-surface-selected);
 		border-color: var(--color-text-brand);
+	}
+	/* The picture is of an earlier draft: it must not pass for the current one. */
+	.stage[data-stale] {
+		opacity: 0.35;
+		filter: grayscale(1);
 	}
 	.stage[data-width='phone'] {
 		max-inline-size: 23.5rem;
