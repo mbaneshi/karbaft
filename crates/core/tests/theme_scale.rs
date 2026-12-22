@@ -836,3 +836,28 @@ fn the_type_ladder_stays_ordered_at_the_ends_of_what_a_site_may_set() {
         assert!(t.check().is_err(), "{out}");
     }
 }
+
+#[test]
+fn a_pinned_mode_changes_no_derived_byte_and_auto_is_stored_absent() {
+    use karb_core::settings::SettingsGroup;
+    let auto = ThemeSettings::default();
+    let css = auto.derive().unwrap().css();
+    assert!(serde_json::to_value(&auto).unwrap().get("mode").is_none());
+    assert_eq!(auto.mode.pinned(), None);
+    for mode in ["light", "dark"] {
+        let t = with(json!({"mode": mode}));
+        assert!(t.check().is_ok());
+        assert_eq!(t.mode.pinned(), Some(mode));
+        assert_eq!(serde_json::to_value(&t).unwrap()["mode"], mode);
+        assert_eq!(t.derive().unwrap().css(), css, "{mode}");
+    }
+    assert!(
+        serde_json::to_value(with(json!({"mode": "auto"})))
+            .unwrap()
+            .get("mode")
+            .is_none()
+    );
+    let mut bad = serde_json::to_value(&auto).unwrap();
+    bad["mode"] = json!("sepia");
+    assert!(serde_json::from_value::<ThemeSettings>(bad).is_err());
+}

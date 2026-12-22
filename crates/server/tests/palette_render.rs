@@ -397,3 +397,34 @@ async fn two_sites_with_one_page_and_different_palettes_differ_and_pass_contrast
         }
     }
 }
+
+#[tokio::test]
+async fn a_pinned_site_carries_its_mode_and_draws_no_switch() {
+    let t = setup(base_doc()).await;
+    t.set_theme(json!({})).await;
+    let auto = t.html().await;
+    assert!(
+        auto.contains("data-mode-switch aria-label"),
+        "the switch is drawn"
+    );
+    assert!(auto.contains("<script data-site-mode>"));
+    assert!(
+        !auto.contains("data-color-mode=\"light\"") && !auto.contains("data-color-mode=\"dark\"")
+    );
+    for mode in ["light", "dark"] {
+        t.set_theme(json!({"mode": mode})).await;
+        let page = t.html().await;
+        let root = page.split("<head>").next().unwrap();
+        assert!(
+            root.contains(&format!("data-color-mode=\"{mode}\"")),
+            "{root}"
+        );
+        assert!(!page.contains("<script data-site-mode>"), "{mode}");
+        assert!(!page.contains("data-mode-switch aria-label"), "{mode}");
+        // The rest of the page's own script stays: it marks the current link.
+        assert!(page.contains("<script data-site-chrome>"), "{mode}");
+    }
+    // Back to auto, the page is the one it was.
+    t.set_theme(json!({})).await;
+    assert_eq!(t.html().await, auto);
+}
