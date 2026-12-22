@@ -348,6 +348,9 @@ fn only_the_bot_routes_read_authorization() {
 /// Routes that answer the same with or without a session. A bot token must
 /// make no difference on them either.
 const PUBLIC: &[(&str, &str)] = &[
+    // What the sign-in screen may offer, asked before sign-in: whether the
+    // site can send a code. Nothing about any account.
+    ("GET", "/v1/auth/methods"),
     // Phone-code sign-in (#192): the code is the credential, like a password.
     ("POST", "/v1/auth/code"),
     ("POST", "/v1/auth/code/verify"),
