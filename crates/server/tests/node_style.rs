@@ -738,3 +738,43 @@ async fn a_sequence_without_motion_writes_no_rule_and_a_page_without_one_is_unch
         page_style(&without.html().await)
     );
 }
+
+/// The whole opening of a page's first section, in milliseconds: the last
+/// block's wait (the largest multiple of a motion duration in the rules of
+/// `step`) plus one entrance, at the site's `fast` and `base`.
+fn opening_ms(css: &str, step: &str, fast: u32, base: u32) -> u32 {
+    let at = format!(r#".l[data-sequence-open="{step}"]>.block"#);
+    let fifth = format!("{at}:nth-child(n+5){{animation-delay:calc(");
+    let rule = &css[css.find(&fifth).expect("the fifth wait") + fifth.len()..];
+    let (waits, rest) = rule.split_once(" * var(--motion-").unwrap();
+    let wait = if rest.starts_with("fast") { fast } else { base };
+    waits.parse::<u32>().unwrap() * wait + base
+}
+
+#[tokio::test]
+async fn the_whole_opening_stays_within_three_seconds_at_any_speed_a_site_may_set() {
+    let d = karb_core::theme::scale::data();
+    let motion = d.ranges.iter().find(|f| f.id == "motion").expect("motion");
+    let ms = |id: &str, top: bool| {
+        let step = motion.steps.iter().find(|s| s.id == id).expect(id);
+        (if top { step.max } else { step.min }) as u32
+    };
+    let t = setup(json!({"sections": [sequence_section("s1", Some("quick"))]})).await;
+    let calm = setup(json!({"sections": [sequence_section("s1", Some("calm"))]})).await;
+    for top in [false, true] {
+        let (fast, base) = (ms("fast", top), ms("base", top));
+        for (site, step) in [(&t, "quick"), (&calm, "calm")] {
+            site.set_theme(json!({"scales": {"motion": {"fast": fast, "base": base}}}))
+                .await;
+            let html = site.html().await;
+            // A base of zero is a site without motion: nothing opens.
+            if base == 0 {
+                assert!(!page_style(&html).unwrap_or("").contains("animation"));
+                continue;
+            }
+            assert!(html.contains(&format!("--motion-base:{base}ms")), "{step}");
+            let whole = opening_ms(page_style(&html).unwrap(), step, fast, base);
+            assert!(whole <= 3000, "{step} at {fast}/{base}: {whole} ms");
+        }
+    }
+}
