@@ -4,7 +4,7 @@
 //! names, ids and hashes only, never the input or the summary.
 
 use crate::clock::{Clock, to_db};
-use crate::command::{Command as _, Commands};
+use crate::command::{Command as _, CommandError, Commands, FieldErrors};
 use crate::ctx::Ctx;
 use crate::eventlog::{self, NewEvent};
 use crate::inbox::{Call, InboxItem, InboxSource};
@@ -139,6 +139,24 @@ pub fn canonical_hash(v: &Value) -> String {
         .collect()
 }
 
+/// What [`Proposals::submit`] did with a non-human's request.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Submitted {
+    /// The caller may run the command itself: it ran, and this is its answer.
+    Ran(Value),
+    /// The command needs a person: a proposal with this id waits.
+    Proposed(String),
+}
+
+/// Why a non-human asks: who files it, its own key for the request, and what
+/// the person reads.
+pub struct Why<'a> {
+    pub origin: &'a str,
+    pub key: &'a str,
+    pub summary: &'a str,
+    pub provenance: Provenance,
+}
+
 /// The hash a proposal pins: the command and its exact input.
 pub fn content_hash(command: &str, input: &Value) -> String {
     canonical_hash(&json!({"tool": command, "input": input}))
@@ -271,6 +289,55 @@ impl Proposals {
         Ok(id)
     }
 
+    /// The door for a non-human. A command the caller may run runs, and the
+    /// answer is `Ran`. An `Ask` command the caller holds the permission for
+    /// becomes a proposal a person decides, and the answer is `Proposed`,
+    /// but only when the command offers a dry run: nothing is approved
+    /// unseen. The dry run is called first, so an input the command would
+    /// refuse is refused here with the command's own errors and nothing is
+    /// filed. Every other refusal (unknown command, no permission, a `Never`
+    /// command) is returned as the registry gives it.
+    pub async fn submit(
+        &self,
+        ctx: &Ctx,
+        command: &str,
+        input: Value,
+        why: Why<'_>,
+    ) -> Result<Submitted, CommandError> {
+        let registry = self.registry()?;
+        match registry.authorize(ctx, command) {
+            Ok(cmd) => return Ok(Submitted::Ran(cmd.run(ctx, input).await?)),
+            Err(CommandError::NeedsApproval) => {}
+            Err(e) => return Err(e),
+        }
+        if registry
+            .dry_run(ctx, command, input.clone())
+            .await?
+            .is_none()
+        {
+            return Err(CommandError::Forbidden {
+                reason: format!("{command} cannot be proposed: it offers no dry run"),
+            });
+        }
+        let new = NewProposal {
+            origin: why.origin,
+            key: why.key,
+            command,
+            input: &input,
+            summary: why.summary,
+            provenance: why.provenance,
+            effect_key: None,
+            ttl: None,
+        };
+        match self.propose(ctx, new).await {
+            Ok(id) => Ok(Submitted::Proposed(id)),
+            Err(e) if e.downcast_ref::<ProposalError>().is_some() => Err(CommandError::Invalid(
+                FieldErrors::root("approval.queue_full", e.to_string()),
+            )),
+            Err(e) => Err(e.into()),
+        }
+    }
+
     /// A pending proposal past its expiry reports `Expired`, though its row
     /// still says `pending` until something settles it.
     pub async fn status(&self, id: &str) -> anyhow::Result<ProposalStatus> {
@@ -399,31 +466,38 @@ impl InboxSource for Proposals {
                 .as_ref()
                 .is_some_and(|r| r.authorize(ctx, command).is_ok())
         };
-        Ok(self
-            .pending(None)
-            .await?
-            .into_iter()
-            .take(limit as usize)
-            .map(|p| {
-                let mut detail = json!({
-                    "command": p.command, "origin": p.origin, "provenance": p.provenance,
-                });
-                if may_see(&p.command) {
-                    detail["input"] = p.input;
+        let mut items = Vec::new();
+        for p in self.pending(None).await?.into_iter().take(limit as usize) {
+            let mut detail = json!({
+                "command": p.command, "origin": p.origin, "provenance": p.provenance,
+            });
+            if may_see(&p.command) {
+                // What approving would do, from the command's dry run as this
+                // reader. No `preview` key: the command offers no dry run.
+                // `null`: it cannot be shown now (the input no longer
+                // validates, or the record it changes has moved on).
+                if let Some(r) = &registry {
+                    match r.dry_run(ctx, &p.command, p.input.clone()).await {
+                        Ok(Some(preview)) => detail["preview"] = preview,
+                        Ok(None) => {}
+                        Err(_) => detail["preview"] = Value::Null,
+                    }
                 }
-                InboxItem {
-                    source: "proposal",
-                    approve: decide(&p.id, true),
-                    reject: decide(&p.id, false),
-                    detail,
-                    id: p.id,
-                    summary: p.summary,
-                    created_at: p.created_at,
-                    expires_at: Some(p.expires_at),
-                    href: "/inbox",
-                }
-            })
-            .collect())
+                detail["input"] = p.input;
+            }
+            items.push(InboxItem {
+                source: "proposal",
+                approve: decide(&p.id, true),
+                reject: decide(&p.id, false),
+                detail,
+                id: p.id,
+                summary: p.summary,
+                created_at: p.created_at,
+                expires_at: Some(p.expires_at),
+                href: "/inbox",
+            });
+        }
+        Ok(items)
     }
 
     async fn count(&self) -> anyhow::Result<u64> {

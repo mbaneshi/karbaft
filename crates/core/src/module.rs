@@ -393,6 +393,12 @@ impl ErasedCommand for Guarded {
         }
         self.inner.run(ctx, input).await
     }
+    async fn dry_run(&self, ctx: &Ctx, input: Value) -> Result<Option<Value>, CommandError> {
+        if !self.available() {
+            return Err(CommandError::ModuleDisabled);
+        }
+        self.inner.dry_run(ctx, input).await
+    }
 }
 
 /// An inbox source that is silent while its module is off.
