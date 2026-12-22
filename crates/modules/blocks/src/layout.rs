@@ -43,7 +43,7 @@ fn container(style: &'static [&'static str]) -> Layout {
     }
 }
 
-/// The seven entries, in catalogue order, all in group `layout`.
+/// The entries, in catalogue order, all in group `layout`.
 pub(crate) fn defs() -> Vec<BlockDef> {
     let def = |type_, label, hint, icon, description, schema, variants, layout| BlockDef {
         type_,
@@ -121,6 +121,31 @@ pub(crate) fn defs() -> Vec<BlockDef> {
             container(&[
                 "surface", "pad", "radius", "height", "scrim", "gap", "align", "justify",
             ]),
+        ),
+        def(
+            "frame",
+            "قاب دستگاه",
+            "تصویری از یک سایت، در قاب مرورگر یا گوشی.",
+            "device-mobile",
+            "A device drawn around its children, as a picture of a site: a browser window (a top bar with an address line) or a phone. Its content is shown and never used: nothing inside can be clicked, focused or submitted, and the whole frame is one image named by `label`. Put one image (a screenshot) in it, or a small tree of box, heading, paragraph and grid. Its size comes from its column; `align` places a phone at the start, the middle or the end.",
+            schema_of::<FrameProps>(),
+            Box::leak(Box::new([
+                variant(
+                    "browser",
+                    "مرورگر",
+                    "blocks/frame.html",
+                    "پنجرهٔ مرورگر با نوار نشانی.",
+                    "A browser window: a top bar with three dots and an address line.",
+                ),
+                variant(
+                    "phone",
+                    "گوشی",
+                    "blocks/frame.html",
+                    "یک گوشی با بدنهٔ گرد.",
+                    "A phone: a rounded body with a notch, one fixed width, never wider than its column.",
+                ),
+            ])),
+            container(&["align"]),
         ),
         def(
             "heading",

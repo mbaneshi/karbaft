@@ -30,6 +30,23 @@ pub(crate) struct BoxProps {
     backdrop: Option<String>,
 }
 
+/// A device drawn around its children: a picture of a site.
+#[derive(Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+#[schemars(extend("x-order" = ["label", "address"]))]
+pub(crate) struct FrameProps {
+    /// What the picture shows: the frame's accessible name.
+    #[schemars(
+        length(min = 1, max = 160),
+        extend("x-translatable" = true, "x-label" = "این تصویر چه چیزی را نشان می‌دهد")
+    )]
+    label: String,
+    /// The browser's address line, drawn left to right; a phone has none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(length(max = 60), extend("x-label" = "نشانی در نوار مرورگر"))]
+    address: Option<String>,
+}
+
 fn level_two() -> u8 {
     2
 }

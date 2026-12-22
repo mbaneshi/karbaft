@@ -172,6 +172,20 @@ fn primitive(type_: &str) -> &'static [&'static str] {
         }
         "paragraph" => &[".l-paragraph{margin:0}"],
         "icon" => &[".l-icon{display:inline-flex;line-height:1}"],
+        // A device drawn around a picture of a site: sizes are the site's own steps.
+        "frame" => &[
+            RESET,
+            ".l-frame{display:flex;flex-direction:column;align-items:stretch;min-inline-size:0}",
+            ".frame-device{box-sizing:border-box;max-inline-size:100%;min-inline-size:0;overflow:hidden;background:var(--color-surface-raised);color:var(--color-text-default);border:1px solid var(--color-border-strong);border-radius:var(--radius-card)}",
+            ".frame-bar{display:flex;align-items:center;gap:var(--space-gap-inline);padding:var(--space-gap-inline) var(--space-inset-card);background:var(--color-surface-sunken);border-block-end:1px solid var(--color-border-default)}",
+            ".frame-dots{display:inline-flex;gap:calc(var(--space-gap-inline)/2)}",
+            ".frame-dots i{inline-size:var(--space-gap-inline);block-size:var(--space-gap-inline);border-radius:var(--radius-pill);background:var(--color-border-strong)}",
+            ".frame-address{flex:1 1 0;min-inline-size:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:center;font-size:var(--font-size-sm);color:var(--color-text-muted);background:var(--color-surface-raised);border-radius:var(--radius-pill);padding-inline:var(--space-inset-card)}",
+            ".frame-screen{display:flex;flex-direction:column;gap:var(--space-gap-stack);padding:var(--space-inset-card);min-inline-size:0;overflow:hidden;pointer-events:none;user-select:none}",
+            ".frame-screen>.block{margin-block:0;max-inline-size:100%}",
+            ".l-frame[data-variant=\"phone\"] .frame-device{inline-size:min(100%,calc(var(--size-touch)*7));border:var(--space-gap-inline) solid var(--color-text-default);border-radius:calc(var(--radius-card)*2)}",
+            ".frame-notch{display:block;inline-size:30%;block-size:var(--space-gap-inline);margin-inline:auto;background:var(--color-text-default);border-end-start-radius:var(--radius-control);border-end-end-radius:var(--radius-control)}",
+        ],
         "backdrop" => &[".l-box[data-backdrop]{background-size:cover;background-position:center}"],
         _ => &[],
     }
@@ -310,7 +324,7 @@ pub fn node_css(scales: &Scales, uses: &[StyleUse]) -> String {
                 screen,
                 step,
             } => {
-                if !["stack", "grid", "box"].contains(&type_) {
+                if !["stack", "grid", "box", "frame"].contains(&type_) {
                     continue;
                 }
                 let on = if ["gap", "align", "justify"].contains(&key) {

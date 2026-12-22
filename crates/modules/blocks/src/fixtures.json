@@ -112,6 +112,7 @@
   "grid": {},
   "box": {},
   "heading": { "text": "چرا ما را انتخاب کنید", "level": 2 },
+  "frame": { "label": "نمونهٔ سایت یک مطب دندان‌پزشکی", "address": "shoma.karbaft.ir" },
   "icon": { "name": "check", "label": "انجام شد" },
   "button": { "label": "دیدن نمونه‌کارها", "href": "/work" },
   "divider": {},

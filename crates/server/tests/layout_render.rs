@@ -876,3 +876,114 @@ async fn an_icon_draws_one_of_the_shared_set_and_nothing_else() {
         assert!(!errors.is_empty(), "{bad} was accepted");
     }
 }
+
+// ---- The frame container: a device drawn around a picture of a site ----
+
+fn frame(id: &str, variant: &str, props: Value, children: Vec<Value>) -> Value {
+    json!({"id": id, "type": "frame", "variant": variant, "props": props, "children": children})
+}
+
+#[tokio::test]
+async fn a_frame_is_one_named_picture_and_its_content_is_inert() {
+    let shot = leaf(
+        "shot",
+        "image",
+        json!({"image_src": "/static/samples/room.svg", "image_alt": "نمای سایت"}),
+    );
+    let tree = json!({"id": "inner", "type": "box", "props": {}, "children": [
+        leaf("in-h", "heading", json!({"text": "مطب دکتر نمونه", "level": 3})),
+        leaf("in-b", "button", json!({"label": "نوبت بگیرید", "href": "/contact"})),
+    ]});
+    let blocks = vec![
+        frame(
+            "f1",
+            "browser",
+            json!({"label": "نمونهٔ سایت <مطب>", "address": "shoma.karbaft.ir/<x>"}),
+            vec![shot],
+        ),
+        frame(
+            "f2",
+            "phone",
+            json!({"label": "همان سایت روی گوشی", "address": "x.ir"}),
+            vec![tree],
+        ),
+    ];
+    let t = setup(section(blocks)).await;
+    let body = t.html("/a").await;
+    let main = main_of(&body);
+
+    // One image, named by its label; the device and all it holds are hidden
+    // from a screen reader, so nothing is read twice.
+    for want in [
+        r#"<div id="f1" class="block l l-frame" data-variant="browser" role="img" aria-label="نمونهٔ سایت &lt;مطب&gt;"><div class="frame-device" aria-hidden="true">"#,
+        r#"<div id="f2" class="block l l-frame" data-variant="phone" role="img" aria-label="همان سایت روی گوشی"><div class="frame-device" aria-hidden="true"><span class="frame-notch"></span><div class="frame-screen" inert>"#,
+        // The address is escaped and stays left to right on a right-to-left page.
+        r#"<bdi class="frame-address" dir="ltr">shoma.karbaft.ir&#x2f;&lt;x&gt;</bdi></div><div class="frame-screen" inert>"#,
+    ] {
+        assert!(main.contains(want), "{want} in {main}");
+    }
+    // Every child sits inside an inert screen: not focusable, not clickable.
+    for (i, child) in ["id=\"shot\"", "id=\"in-b\""].iter().enumerate() {
+        let at = main
+            .find(child)
+            .unwrap_or_else(|| panic!("child {i} is missing"));
+        let open = main[..at].rfind(r#"<div class="frame-screen" inert>"#);
+        assert!(open.is_some(), "child {i} is outside the screen");
+    }
+    // A phone has no address line; the chrome is markup and CSS only.
+    let phone = &main[main.find(r#"id="f2""#).unwrap()..];
+    assert!(!phone.contains("frame-address"), "{phone}");
+    for no in [
+        "<iframe", "<script", "<object", "<embed", "http://", "https://",
+    ] {
+        assert!(!main.contains(no), "{no} in {main}");
+    }
+}
+
+#[tokio::test]
+async fn a_frame_takes_only_its_two_props_and_align() {
+    let child = || vec![leaf("c", "heading", json!({"text": "الف", "level": 3}))];
+    // Booting a site installs the block catalogue the check reads.
+    let _site = setup(section(child())).await;
+    let check = |node: Value| {
+        let page = json!({
+            "slug": "b", "title": "ب", "published": true,
+            "doc": {"sections": [{"blocks": [node]}]}
+        });
+        <karb_core::site::Page as karb_core::entity::Entity>::check(&page)
+    };
+    let ok = frame("f", "phone", json!({"label": "یک سایت"}), child());
+    assert!(check(ok.clone()).is_empty(), "{:?}", check(ok));
+    let mut aligned = frame("f", "browser", json!({"label": "یک سایت"}), child());
+    aligned["style"] = json!({"align": "center"});
+    assert!(check(aligned.clone()).is_empty(), "{:?}", check(aligned));
+
+    let long = "ا".repeat(161);
+    let bad_props = [
+        json!({}),
+        json!({"label": ""}),
+        json!({"label": long}),
+        json!({"label": "x", "address": "a".repeat(61)}),
+        json!({"label": "x", "src": "https://example.com"}),
+        json!({"label": "x", "width": "400px"}),
+    ];
+    for (i, props) in bad_props.into_iter().enumerate() {
+        let node = frame("f", "browser", props, child());
+        assert!(!check(node).is_empty(), "props case {i} was accepted");
+    }
+    for (i, style) in [
+        json!({"pad": "l"}),
+        json!({"surface": "inverse"}),
+        json!({"columns": "2"}),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let mut node = frame("f", "browser", json!({"label": "x"}), child());
+        node["style"] = style;
+        assert!(!check(node).is_empty(), "style case {i} was accepted");
+    }
+    let mut tablet = frame("f", "browser", json!({"label": "x"}), child());
+    tablet["variant"] = json!("tablet");
+    assert!(!check(tablet).is_empty(), "an unknown device was accepted");
+}
