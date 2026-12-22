@@ -64,7 +64,8 @@ fn well_formed(name: &str) -> bool {
 
 impl Subscriptions {
     /// Checks the declarations: names well-formed and unique, an event named,
-    /// a delay of at most 366 days. Touches no table.
+    /// permissions as a run-once job holds them, a delay of at most 366
+    /// days. Touches no table.
     pub fn new(
         pool: SqlitePool,
         mut decls: Vec<(String, SubscriptionDecl)>,
@@ -86,6 +87,14 @@ impl Subscriptions {
                     "subscription {}: event {:?} cannot be subscribed to",
                     d.name,
                     d.event
+                );
+            }
+            // As a run-once job holds them: checked here so a bad list stops
+            // the boot, not the first scan that meets an event.
+            if !jobs::once::perms_ok(d.perms) {
+                bail!(
+                    "subscription {}: 1 to 8 permissions of group:action, no wildcard",
+                    d.name
                 );
             }
             if d.delay.as_secs() > MAX_DELAY_SECS {

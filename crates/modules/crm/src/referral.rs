@@ -66,7 +66,7 @@ pub struct ReferralAsk {
 #[async_trait]
 impl Command for ReferralAsk {
     const NAME: &'static str = "crm.referral.ask";
-    const DESCRIPTION: &'static str = "System only: drafts the one referral ask of a won sales opportunity once the wait after closing has passed (never sends; the draft waits for the founder's approval), or schedules itself for when it is due. Does nothing while the pulse or the referral message is off in the outreach settings.";
+    const DESCRIPTION: &'static str = "System only: drafts the one referral ask of a won sales opportunity once the wait after closing has passed (never sends; the draft waits for the founder's approval), or schedules itself for when it is due. While the pulse or the referral message is off in the outreach settings it drafts nothing and looks again a day later.";
     const PERMISSION: &'static str = "crm:system";
     const AUTONOMY: Autonomy = Autonomy::Never;
     type Input = ReferralAskInput;
@@ -110,7 +110,8 @@ impl Command for ReferralAsk {
             return done("unreadable_date");
         };
         let due = closed + Duration::days(i64::from(settings.referral_after_days.max(1)));
-        if due > now {
+        // A job runs within a millisecond of its time: that is due.
+        if due > now + Duration::seconds(1) {
             again(&mut tx, ctx, &input, due).await?;
             tx.commit().await?;
             return Ok(json!({ "asked": false, "scheduled": due.format(TS).to_string() }));
@@ -156,16 +157,20 @@ async fn ask(
 }
 
 /// Runs this command again for the same opportunity at `when`. The key holds
-/// the opportunity's id and the time, so a second event for the same deal
-/// schedules nothing new, and a run that needs a later time can ask for one
-/// while it is itself the running job.
+/// the opportunity's id and the day of `when`, so however many events a deal
+/// gets, it has at most one waiting job per day, and a run that needs a
+/// later day can ask for one while it is itself the running job.
 async fn again(
     tx: &mut Tx,
     ctx: &Ctx,
     input: &ReferralAskInput,
     when: DateTime<Utc>,
 ) -> Result<(), CommandError> {
-    let key = format!("referral:{}:{}", input.entity_id, when.timestamp());
+    let key = format!(
+        "referral:{}:d{}",
+        input.entity_id,
+        when.timestamp().div_euclid(86_400)
+    );
     let job = json!({ "entity_type": input.entity_type, "entity_id": input.entity_id,
                       "event": input.event, "at": input.at });
     at(

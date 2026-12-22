@@ -180,11 +180,10 @@ async fn an_event_runs_the_command_once_with_names_only() {
     assert_eq!(run(&t).await, 0);
     assert_eq!(scan(&t).await, 0);
 
-    let seen = t.seen.lock().unwrap();
-    assert_eq!(seen.len(), 1);
-    let (kind, perms, cause, input) = &seen[0];
-    assert_eq!(*kind, ActorKind::System);
-    assert_eq!(perms, &["test:system"]);
+    assert_eq!(t.seen.lock().unwrap().len(), 1);
+    let (kind, perms, cause, input) = t.seen.lock().unwrap()[0].clone();
+    assert_eq!(kind, ActorKind::System);
+    assert_eq!(perms, ["test:system"]);
     assert!(cause.as_deref().unwrap().starts_with("once:"), "{cause:?}");
     assert_eq!(input["entity_type"], "thing");
     assert_eq!(input["entity_id"], "t-1");
@@ -300,6 +299,14 @@ async fn a_bad_declaration_is_refused() {
     assert!(
         new(vec![SubscriptionDecl {
             event: "job_once.scheduled",
+            ..NOW
+        }])
+        .is_err()
+    );
+    assert!(new(vec![SubscriptionDecl { perms: &[], ..NOW }]).is_err());
+    assert!(
+        new(vec![SubscriptionDecl {
+            perms: &["test:*"],
             ..NOW
         }])
         .is_err()

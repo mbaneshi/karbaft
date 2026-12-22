@@ -1257,12 +1257,12 @@ async fn a_deal_won_today_waits_in_one_job_until_it_is_due() {
     ask(&s, &f.opp, WON_29).await;
     let jobs = waiting_jobs(&s).await;
     assert_eq!(jobs.len(), 1, "{jobs:?}");
-    assert!(jobs[0].0.starts_with(&format!("referral:{}:", f.opp)));
+    assert!(jobs[0].0.starts_with(&format!("referral:{}:d", f.opp)));
     assert_eq!(jobs[0].1, "crm.referral.ask");
     assert_eq!(jobs[0].2, "2027-01-17T09:00:00.000Z");
     assert!(referrals(&s).await.is_empty());
-    // The job's run at the due time writes the ask.
-    let out = ask(&s, &f.opp, "2027-01-17T09:00:00Z").await;
+    // The job's run writes the ask, also when it starts a moment early.
+    let out = ask(&s, &f.opp, "2027-01-17T08:59:59.999Z").await;
     assert_eq!(out["asked"], true, "{out}");
     assert_eq!(referrals(&s).await.len(), 1);
 }
@@ -1279,6 +1279,9 @@ async fn a_due_deal_that_cannot_be_asked_is_tried_daily_for_thirty_days() {
         out,
         json!({"asked": false, "skipped": "off", "retry": true})
     );
+    // More events for the same deal that day join the one waiting job.
+    ask(&s, &f.opp, "2027-01-18T11:00:00Z").await;
+    ask(&s, &f.opp, "2027-01-18T15:00:00Z").await;
     let jobs = waiting_jobs(&s).await;
     assert_eq!(jobs.len(), 1, "{jobs:?}");
     assert_eq!(jobs[0].2, "2027-01-19T09:00:00.000Z");

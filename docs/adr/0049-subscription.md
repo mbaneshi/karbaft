@@ -21,6 +21,8 @@
 - A deal that could not be asked is tried once a day, not every ten minutes, and is dropped 30 days past its due time.
 - A deal won before this change, whose ask was still waiting, is not picked up: a subscription starts at the tip. Any later change to that deal picks it up.
 - Each change to an opportunity now adds one run-once row and its events to the log.
+- The ask now rests on its waiting job. If that job ends without a retry (the CRM module was off when it ran, or five attempts failed), the deal is not asked until it changes again. The earlier scan read every won deal at every tick.
+- Shortening `referral_after_days` does not move a job that already waits; lengthening it does, when that job runs.
 
 **Consequences.**
 
