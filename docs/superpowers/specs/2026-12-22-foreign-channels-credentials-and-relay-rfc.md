@@ -1,6 +1,6 @@
 # RFC: credentials, matching and relay for foreign messaging channels
 
-Status: **draft for the founder**, 2026-12-22. Docs only. Author: the `sup` session. Starts issue #803 ("Telegram first, then the Meta family, with an RFC before any credential").
+Status: **draft for the founder**, 2026-12-22. The founder's answers are recorded in section 8; one question (the lane of the founder's own Iranian-lane brand sites) is still open (section 9). Docs only. Author: the `sup` session. Starts issue #803 ("Telegram first, then the Meta family, with an RFC before any credential").
 Builds on: ADR 0029 (the foreign lane), ADR 0019 (provider accounts), ADR 0023 (integration taxonomy), `2026-12-21-foreign-adapter-contracts.md` (messenger v2, inbound intake, relay), `2026-12-22-host-agent-outbound-mode.md`.
 
 **No credential is created, requested, stored or typed anywhere until the founder accepts this RFC.** This document changes no code.
@@ -48,7 +48,7 @@ Who may read a secret: root and the site's own service. **Not** the host agent's
 - **Revoke:** remove the file, restart the site, revoke at the provider. A leaked bot token is revoked in seconds through the chat app's bot owner.
 - **Who:** the operator, with the founder's go on a live host, as for any production step.
 
-### 3.4 Telegram: poll or receive
+### 3.4 Telegram: poll or receive (superseded by the founder's answer, section 8)
 
 | | How | Trade-off |
 |---|---|---|
@@ -86,6 +86,18 @@ A customer's message is personal data. It gets a retention rule, an audit entry 
 
 T1 does not wait for F2. T0 can run beside T1, since the first alerts can be read in the dashboard.
 
+**Revised after the founder's answers (section 8):** Telegram is received by webhook, so the inbound intake (F2) comes first and T1 follows it.
+
+| Order | Slice | Core change |
+|---|---|---|
+| 1 | F2: inbound intake (signature or secret-token check, replay window, de-duplication, size limits, fast acknowledgement) | yes, label |
+| 2 | T0: channel-neutral owner alerts and chat linking | yes, label |
+| 3 | T1: Telegram adapter on webhook plus send, lane guard test, per-site token file | no |
+| 4 | T2: a message becomes an enquiry; an approved reply goes back | no |
+| 5 | M0, M1: the Meta RFC, then the relay and the Meta adapters | docs, then no |
+
+Webhook details for the builder, to verify against the provider's current documentation: one webhook per bot, a public HTTPS address with a secret path and the provider's secret-token header, and the webhook hostname must pass the edge's allow rules (the host currently only accepts the CDN's addresses).
+
 ## 5. Threats this design must hold against
 
 A leaked bot token; a forged or replayed update; a stranger or a bot flooding the channel; the bot added to a group the owner did not intend; a message that tries to instruct an agent; the cost of a channel left open. Mitigations are in 3.2 to 3.7 and in the intake's signature, replay and size checks. This RFC records the target baseline only.
@@ -94,7 +106,7 @@ A leaked bot token; a forged or replayed update; a stranger or a bot flooding th
 
 No credential before acceptance. No change to Iranian-lane behaviour or to Iranian providers. No new page scripts. No client-specific provider baked into the kernel.
 
-## 7. Questions for the founder
+## 7. Questions for the founder (answered, see section 8)
 
 1. Telegram: one bot per site, owned by the operator (3.1 A)?
 2. Meta: each client's own business account (3.1 B), and will you start the business verification now, since it has lead time?
@@ -102,3 +114,16 @@ No credential before acceptance. No change to Iranian-lane behaviour or to Irani
 4. Telegram by polling from the site's own process (3.4)?
 5. Which site is first? The default is the first foreign-lane client's site.
 6. May owner-alert generalisation (T0) be a core change with your label, or should Telegram alerts wait?
+
+## 8. The founder's answers (2026-12-22)
+
+1. **Telegram bot:** one bot per site, owned by the operator, handed to the client on request.
+2. **Meta:** each client's own business account, the operator as partner. The business verification should start now.
+3. **Secrets:** the existing root-only file mechanism first; the encrypted store later as its own change.
+4. **Receiving:** not polling. Event-driven in both directions: webhooks to receive, the site's interface and adapters to send. This replaces the polling recommendation in 3.4.
+5. **First users:** the founder's own sites first (karbaft, aiautobiz, houshkar), acting on the founder's behalf, sending and receiving; then the first foreign client's site.
+6. **Owner alerts (T0):** a core change; the founder applies the label himself.
+
+## 9. Still open
+
+The founder's own sites are not all in the foreign lane. The aiautobiz brand is; karbaft.ir and houshkar.ir are Iranian-lane sites. ADR 0029 says an Iranian site never loads or calls a foreign provider, and neither lane's critical path may depend on the other. Wiring those two to Telegram or the Meta family needs one of: (a) a channel hub on the foreign host that the brand sites talk to through the control room, with a short ADR 0029 amendment for a non-critical, one-way-per-event bridge; (b) only aiautobiz first, the Iranian brand sites keep their Iranian channels; (c) an explicit exception for the founder's own Iranian brand sites. Also to check: whether an Iranian server can reach the provider's API at all.
