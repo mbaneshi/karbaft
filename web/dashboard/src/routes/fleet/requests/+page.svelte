@@ -306,6 +306,7 @@
 								{#if st === 'requested'}
 									<Button variant="primary" loading={busy === `accept:${r.id}`} onclick={() => act('accept', r.id)}>{REQUESTS.accept}</Button>
 								{:else if st === 'link_failed'}
+									<div class="relink">
 									<input
 										class="relink-phone"
 										type="tel"
@@ -318,6 +319,7 @@
 									/>
 									<Button variant="primary" loading={busy === `relink:${r.id}`} onclick={() => act('relink', r.id)}>{REQUESTS.relink}</Button>
 									<Button loading={busy === `suspend:${r.id}`} onclick={() => act('suspend', r.id)}>{REQUESTS.suspend}</Button>
+									</div>
 								{:else if st === 'ready'}
 									<Button loading={busy === `suspend:${r.id}`} onclick={() => act('suspend', r.id)}>{REQUESTS.suspend}</Button>
 								{:else if st === 'suspended'}
@@ -399,6 +401,11 @@
 	.actions {
 		white-space: nowrap;
 	}
+	.relink {
+		display: inline-flex;
+		align-items: center;
+		gap: var(--space-gap-inline);
+	}
 	.relink-phone {
 		inline-size: 9.5rem;
 		min-block-size: var(--size-touch);
@@ -439,6 +446,16 @@
 			content: attr(data-label);
 			color: var(--color-text-muted);
 			font-weight: 600;
+		}
+		/* The number, the resend and the stop button, one under the other. */
+		.relink {
+			display: flex;
+			flex-direction: column;
+			align-items: stretch;
+			white-space: normal;
+		}
+		.relink-phone {
+			inline-size: auto;
 		}
 		td.actions:empty,
 		td.actions:not(:has(button)) {
