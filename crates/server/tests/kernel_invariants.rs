@@ -233,6 +233,7 @@ impl PaymentProvider for RecPayments {
 /// table and a trigger, `on_updated`/`on_deleted` hooks, and a `Db`
 /// command), so K1 covers module code, not only the kernel's commands.
 mod probe {
+    use karb_core::envelope::{Channel, Direction, Receptor, Sensitivity, Trust};
     use karb_core::sdk::{
         Audit, Autonomy, Command, CommandError, Ctx, Db, Entity, Module, ModuleBuilder,
         SqliteConnection, Value, anyhow, async_trait, json,
@@ -334,6 +335,30 @@ mod probe {
             m.entity::<Note>();
             m.setup(SETUP);
             m.command_with(|db| Pin { db });
+            // Doors and types for the envelope commands' fixtures.
+            m.channel(Channel {
+                id: "bale",
+                ceiling: Trust::Verified,
+                default_sensitivity: Sensitivity::Personal,
+                carries: Sensitivity::Medical,
+            });
+            let note = Receptor {
+                type_id: "probe.note",
+                version: 1,
+                direction: Direction::In,
+                max_inline_bytes: 1024,
+                default_trust: Trust::Verified,
+                default_sensitivity: Sensitivity::Business,
+                retention_days: 30,
+                allowed_channels: &[],
+                validate: |_| Ok(()),
+            };
+            m.receptor(note);
+            m.receptor(Receptor {
+                type_id: "probe.out",
+                direction: Direction::Out,
+                ..note
+            });
         }
     }
 }
@@ -889,11 +914,42 @@ async fn file_proposal(w: &World, origin: &str, key: &str) {
     .unwrap();
 }
 
+fn envelope_input() -> Value {
+    json!({"type": "probe.note", "source": "bale", "principal_kind": "channel",
+           "principal_id": "bale", "payload": {"text": "یادداشت"}})
+}
+
 /// Does any setup `name` needs and returns an input on which it succeeds
 /// and writes. Panics for a command it does not know, so a new command
 /// cannot slip past these invariants.
 async fn prepare(w: &World, name: &str) -> Value {
     match name {
+        "envelope.admit" => envelope_input(),
+        "envelope.send" => json!({"type": "probe.out", "channel": "bale",
+            "recipient": "chat-1", "body": "سلام"}),
+        // An agent's transcript of an admitted envelope waits for a person.
+        "envelope.accept_artifact" => {
+            let out = run_owner(w, "envelope.admit", envelope_input()).await;
+            let agent = Ctx::system(Actor::agent_for(&w.owner.actor));
+            let new = karb_core::envelope::NewArtifact {
+                envelope_id: out["id"].as_str().unwrap().to_owned(),
+                kind: karb_core::envelope::ArtifactKind::Transcript,
+                processor: "probe".into(),
+                processor_version: "1".into(),
+                model: None,
+                language: None,
+                confidence: 0.5,
+                content: json!({"text": "متن"}),
+            };
+            let (id, _) = w
+                .state
+                .envelopes
+                .propose_artifact(&agent, &w.state.proposals, new)
+                .await
+                .unwrap();
+            let a = w.state.envelopes.artifact(&id).await.unwrap().unwrap();
+            json!({"artifact_id": id, "hash": a.content_hash})
+        }
         "settings.update" => json!({"group": "theme", "version": 0,
             "value": {"primary": "#112233", "accent": "#445566", "radius": 4, "scale": 1.0}}),
         "notify.link_code" => json!({}),

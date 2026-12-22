@@ -69,6 +69,8 @@ pub struct AppState {
     /// Queued agent writes awaiting a person's approval.
     pub changesets: Changesets,
     pub proposals: Proposals,
+    /// What entered or left the site's space, with its labels (#575).
+    pub envelopes: karb_core::envelope::Envelopes,
     /// Everything waiting for a person: proposals, changesets and module sources.
     pub inbox: Arc<karb_core::inbox::Inbox>,
     /// The chat agent's dependencies (its ai sender may have no provider).
@@ -755,6 +757,10 @@ async fn build_parts(
     sources.extend(modules.inbox_sources());
     let inbox = Arc::new(karb_core::inbox::Inbox::new(sources)?);
     karb_core::inbox::Inbox::register_commands(&inbox, pool.clone(), &mut commands);
+    // The envelope doors (#575). No module declares a channel yet, so every
+    // admit and send is refused until one does.
+    let envelopes = karb_core::envelope::Envelopes::new(pool.clone(), modules.envelopes()?);
+    envelopes.register_commands(&mut commands);
     let subscriptions =
         karb_core::subscription::Subscriptions::new(pool.clone(), modules.subscriptions())?;
     subscriptions.register_commands(&mut commands);
@@ -852,6 +858,7 @@ async fn build_parts(
         entities,
         changesets,
         proposals,
+        envelopes,
         inbox,
         agent,
         intake_limiter: Arc::new(RateLimiter::intake()),

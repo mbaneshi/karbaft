@@ -46,14 +46,28 @@ pub async fn enqueue(
     recipient: &str,
     body: &str,
 ) -> anyhow::Result<String> {
+    enqueue_for(tx, ctx, channel, recipient, body, None).await
+}
+
+/// [`enqueue`] for an outbound envelope: the row names it, and the row's
+/// status is that envelope's delivery state.
+pub async fn enqueue_for(
+    tx: &mut SqliteConnection,
+    ctx: &Ctx,
+    channel: &str,
+    recipient: &str,
+    body: &str,
+    envelope_id: Option<&str>,
+) -> anyhow::Result<String> {
     if !CHANNELS.iter().any(|(c, _)| *c == channel) {
         anyhow::bail!("unknown outbox channel {channel:?}");
     }
     let id = ctx.ids.new_id();
     let now = to_db(ctx.clock.now());
     sqlx::query(
-        "INSERT INTO outbox (id, channel, recipient, body, status, attempts, next_at, created_at)
-         VALUES (?, ?, ?, ?, 'pending', 0, ?, ?)",
+        "INSERT INTO outbox (id, channel, recipient, body, status, attempts, next_at, created_at,
+                             envelope_id)
+         VALUES (?, ?, ?, ?, 'pending', 0, ?, ?, ?)",
     )
     .bind(&id)
     .bind(channel)
@@ -61,6 +75,7 @@ pub async fn enqueue(
     .bind(body)
     .bind(&now)
     .bind(&now)
+    .bind(envelope_id)
     .execute(&mut *tx)
     .await?;
     Ok(id)
