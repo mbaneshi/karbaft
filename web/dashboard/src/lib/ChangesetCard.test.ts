@@ -189,4 +189,32 @@ describe('ChangesetCard', () => {
 		expect(row).toHaveTextContent('lead.intake');
 		expect(row).toHaveTextContent('{{form.name}}');
 	});
+
+	it('a saved piece is shown, not flagged as unseen', () => {
+		const piece = { type: 'lib_x', version: 1, label: 'کادر تیتر', region: 'page', schema: {}, variants: [], slots: [], fixtures: [] };
+		render(ChangesetCard, {
+			changeset: view({
+				ops: [
+					{ command: 'composition.save', input: { piece: { ...piece, version: 0 }, base_version: 0 } },
+					{ command: 'page.change', input: { page_id: 'p1', version: 1, ops: [] } }
+				],
+				pieces: [piece]
+			})
+		});
+		expect(screen.queryByTestId('other-ops')).toBeNull();
+		expect(screen.getByTestId('piece-lib_x')).toHaveTextContent('قطعهٔ تازه: کادر تیتر، نسخهٔ ۱');
+	});
+
+	it('pins show their versions', () => {
+		const at = (version: number) => ({
+			slug: 'home',
+			title: 'خانه',
+			published: true,
+			doc: { sections: [{ blocks: [{ id: 'pr1', type: 'lib_x', version, props: { title: 'یک' } }] }] }
+		});
+		render(ChangesetCard, {
+			changeset: view({ changes: [{ page_id: 'p1', slug: 'home', base_version: 1, before: at(1), after: at(2) }] })
+		});
+		expect(screen.getByTestId('pin-pr1')).toHaveTextContent('lib_x: نسخهٔ ۱ به ۲');
+	});
 });

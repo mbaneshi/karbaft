@@ -35,7 +35,7 @@ fn textless(t: &str) -> bool {
 /// props schema (stage 5c), any other block's from its type.
 fn spec_of(b: &Value) -> Option<Translatable> {
     let t = b["type"].as_str()?;
-    match super::composition::is_piece(t) {
+    match super::composition::is_instance(t, !b["version"].is_null()) {
         true => super::composition::translatable_of(b),
         false => block_translatable(t),
     }

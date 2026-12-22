@@ -284,7 +284,10 @@ fn an_unknown_version_expands_to_none() {
 #[test]
 fn expanded_is_the_identity_without_pieces() {
     blocks();
-    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../packs");
+    // Today's pack files, frozen before the packs moved to version 2 (stage
+    // 5d-2): the stored pages this test means.
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../server/tests/fixtures/packs-before-stage5");
     let mut n = 0;
     for d in std::fs::read_dir(root).unwrap() {
         let f = d.unwrap().path().join("pack.json");
@@ -1048,4 +1051,318 @@ async fn the_library_loads_at_boot() {
     assert!(versions(t).is_empty());
     library::load(&s.pool).await.unwrap();
     assert_eq!(versions(t), [1, 2]);
+}
+
+// --- twins: an instance carries a version (UI primitives stage 5d) ----------
+
+use karb_core::site::change::{ApplyRules, ChangeOp, apply, apply_with};
+use karb_core::site::composition::{has_template, is_instance};
+use karb_core::site::translatable::{page_fields, untranslatable_blocks};
+
+/// The `hero` twin (version 2): the blocks crate installs it with the
+/// base catalogue (UI primitives stage 5d).
+fn hero_twin() {
+    karb_module_blocks::install();
+    assert!(piece("hero", 2).is_some());
+}
+
+fn hero(id: &str, version: Option<u32>) -> Value {
+    let mut h = json!({"id": id, "type": "hero", "props": {"title": format!("تیتر {id}")}});
+    if let Some(v) = version {
+        h["version"] = json!(v);
+    }
+    h
+}
+
+fn checked(blocks: Vec<Value>) -> Vec<(String, String)> {
+    karb_core::site::Page::check(&page_with(blocks))
+}
+
+#[test]
+fn a_templated_type_without_a_version_is_its_template() {
+    hero_twin();
+    sources();
+    assert!(is_piece("hero") && has_template("hero"));
+    assert!(!is_instance("hero", false) && is_instance("hero", true));
+    assert!(!has_template("lib_t_none") && !is_instance("text", true));
+    // Every pack page checks as it did: the heroes there carry no version.
+    // Today's pack files, frozen before the packs moved to version 2 (stage
+    // 5d-2): the stored pages this test means.
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../server/tests/fixtures/packs-before-stage5");
+    let mut n = 0;
+    for d in std::fs::read_dir(root).unwrap() {
+        let Ok(text) = std::fs::read_to_string(d.unwrap().path().join("pack.json")) else {
+            continue;
+        };
+        let pack: Value = serde_json::from_str(&text).unwrap();
+        for page in pack["pages"].as_array().into_iter().flatten() {
+            let got = karb_core::site::Page::check(page);
+            assert!(
+                got.iter().all(|(_, c)| !c.starts_with("composition.")),
+                "{got:?}"
+            );
+            let p = Page::lenient(page).unwrap();
+            assert_eq!(expanded(&p), p);
+            n += 1;
+        }
+    }
+    assert!(n > 20);
+    assert!(checked(vec![hero("h1", None)]).is_empty());
+    assert!(checked(vec![hero("h1", Some(2))]).is_empty());
+    for v in [1, 9] {
+        let got = checked(vec![hero("h1", Some(v))]);
+        assert_eq!(
+            got,
+            [(format!("{P}/version"), "composition.version".to_owned())]
+        );
+    }
+    let mut bad = hero("h1", Some(2));
+    bad["props"]["title"] = json!(5);
+    assert!(has(
+        &checked(vec![bad]),
+        &format!("{P}/props/title"),
+        "type"
+    ));
+    // The translatable paths of a template hero are its block's.
+    let page = page_with(vec![hero("h1", None)]);
+    assert_eq!(
+        page_fields(&page),
+        [
+            ("title".to_owned(), "p".to_owned()),
+            ("block:h1/title".to_owned(), "تیتر h1".to_owned())
+        ]
+    );
+    assert!(untranslatable_blocks(&page).is_empty());
+}
+
+#[test]
+fn the_instance_test_is_the_same_everywhere() {
+    hero_twin();
+    sources();
+    let (template, twin) = (hero("h1", None), hero("h2", Some(2)));
+    let stack = json!({"id": "s1", "type": "stack", "props": {},
+                       "children": [template.clone(), twin.clone()]});
+    let page = page_with(vec![stack]);
+    // check_nesting and Page::check: the template is a leaf, the twin an instance.
+    assert!(karb_core::site::Page::check(&page).is_empty());
+    // expanded: the template stays, the twin becomes its body.
+    let p = Page::lenient(&page).unwrap();
+    let ex = expanded(&p);
+    let kids: Vec<String> = ex.doc.sections[0].blocks[0]
+        .children
+        .iter()
+        .map(|b| format!("{}:{}", b.id, b.type_))
+        .collect();
+    assert_eq!(kids, ["h1:hero", "h2-panel:box"]);
+    // repeat_errors: a template inside a list repeat is allowed, a twin is not.
+    let repeat = |child: Value| {
+        node(json!({"id": "r", "type": "stack", "props": {},
+                    "bind": {"each": "{{props.items}}"}, "children": [child]}))
+    };
+    assert!(source::repeat_errors(&repeat(template.clone()), true).is_empty());
+    assert_eq!(
+        source::repeat_errors(&repeat(twin.clone()), true),
+        [("/children/0".to_owned(), "repeat.inside".to_owned())]
+    );
+    // Translation: the same paths for both.
+    let fields = page_fields(&page);
+    assert!(fields.iter().any(|(k, _)| k == "block:h1/title"));
+    assert!(fields.iter().any(|(k, _)| k == "block:h2/title"));
+    assert!(untranslatable_blocks(&page).is_empty());
+    // The gate (switch off): adding the template is allowed, the twin is not.
+    let stored = Page::lenient(&page_with(vec![text_block("t1")])).unwrap();
+    let ops = |v: Value| -> Vec<ChangeOp> { serde_json::from_value(v).unwrap() };
+    let add = |node: Value| {
+        ops(json!([{"op": "add", "parent": "section-1", "after": "t1", "node": node}]))
+    };
+    assert!(apply(&stored, &add(template.clone()), None).is_ok());
+    let e = apply(&stored, &add(twin.clone()), None).unwrap_err();
+    assert_eq!(
+        e.codes.get("/ops/0/node/type"),
+        Some(&"layout.off".to_owned())
+    );
+    assert!(apply_with(&stored, &add(twin), None, ApplyRules { layout: true }).is_ok());
+    // Detach: a template is not an instance.
+    let placed = Page::lenient(&page).unwrap();
+    let e = apply(&placed, &ops(json!([{"op": "detach", "id": "h1"}])), None).unwrap_err();
+    assert_eq!(
+        e.codes.get("/ops/0/id"),
+        Some(&"detach.instance".to_owned())
+    );
+    assert!(apply(&placed, &ops(json!([{"op": "detach", "id": "h2"}])), None).is_ok());
+}
+
+fn text_block(id: &str) -> Value {
+    json!({"id": id, "type": "text", "props": {"markdown": "یک"}})
+}
+
+// --- twins install with the catalogue (UI primitives stage 5d, Task 3) -------
+
+use karb_core::site::composition::install_twins;
+
+/// A hero twin file at `version` (a version no other test uses): bodies of
+/// one heading and one paragraph, one extra fixture.
+fn twin_file(version: u32) -> Value {
+    let body = json!({"id": "words", "type": "stack", "props": {}, "children": [
+        {"id": "title", "type": "heading", "props": {"text": "{{props.title}}", "level": 1}},
+        {"id": "sub", "type": "paragraph", "variant": "lead", "props": {"text": "{{props.subtitle}}"}}]});
+    json!({"type": "hero", "version": version, "variants": [
+        {"id": "centered", "body": body}, {"id": "split", "body": body}, {"id": "plain", "body": body}],
+        "fixtures": [{"title": "کلینیک نمونه"}]})
+}
+
+fn refused(twin: Value) -> String {
+    install_twins(vec![twin]).unwrap_err().to_string()
+}
+
+#[test]
+fn a_twin_keeps_its_blocks_variants_and_schema() {
+    blocks();
+    install_twins(vec![twin_file(7)]).unwrap();
+    let p = piece("hero", 7).unwrap();
+    let def = karb_core::site::blocks::block_def("hero").unwrap();
+    assert_eq!(p.schema, def.schema);
+    let ids: Vec<&str> = p.variants.iter().map(|v| v.id.as_str()).collect();
+    assert_eq!(ids, ["centered", "split", "plain"]);
+    for (v, b) in p.variants.iter().zip(def.variants) {
+        assert_eq!((v.label.as_str(), v.hint.as_str()), (b.label, b.hint));
+    }
+    assert_eq!(p.label, def.label);
+    assert_eq!(&p.fixtures[0], def.fixture());
+    assert_eq!(p.fixtures.len(), 2);
+    assert_eq!(p.region, Region::Page);
+    assert!(p.slots.is_empty());
+    install_twins(vec![twin_file(7)]).unwrap();
+    assert_eq!(versions("hero").iter().filter(|v| **v == 7).count(), 1);
+}
+
+#[test]
+fn a_bad_twin_stops_the_install() {
+    blocks();
+    let with = |f: &dyn Fn(&mut Value)| {
+        let mut t = twin_file(8);
+        f(&mut t);
+        refused(t)
+    };
+    let e = with(&|t| t["variants"][0]["body"]["type"] = json!("nope"));
+    assert!(
+        e.contains("twin hero@8") && e.contains("/variants/0/body") && e.contains("block.unknown"),
+        "{e}"
+    );
+    let e = with(&|t| t["version"] = json!(1));
+    assert!(e.contains("twin hero@1"), "{e}");
+    let e = with(&|t| t["type"] = json!("lib_x"));
+    assert!(e.contains("twin lib_x@8"), "{e}");
+    let e = with(&|t| t["type"] = json!("header"));
+    assert!(e.contains("twin header@8"), "{e}");
+    let e = with(&|t| t["variants"].as_array_mut().unwrap().swap(0, 1));
+    assert!(e.contains("twin hero@8") && e.contains("variants"), "{e}");
+    let e = with(&|t| {
+        t["variants"].as_array_mut().unwrap().pop();
+    });
+    assert!(e.contains("twin hero@8") && e.contains("variants"), "{e}");
+    let e = with(&|t| {
+        t["variants"][1]["body"]["children"][0]["props"]["text"] = json!("{{props.nope}}")
+    });
+    assert!(
+        e.contains("/variants/1/body/children/0/props/text composition.prop"),
+        "{e}"
+    );
+    let e = with(&|t| {
+        t["variants"][2]["body"] =
+            json!({"id": "me", "type": "hero", "version": 8, "props": {"title": "x"}})
+    });
+    assert!(e.contains("/variants/2/body composition.cycle"), "{e}");
+    assert!(piece("hero", 8).is_none());
+}
+
+#[test]
+fn a_twin_is_checked_like_a_page() {
+    blocks();
+    let mut t = twin_file(9);
+    t["variants"][0]["body"]["style"] = json!({"pad": "13px"});
+    let e = refused(t);
+    assert!(
+        e.contains("twin hero@9") && e.contains("/variants/0/body"),
+        "{e}"
+    );
+    let mut t = twin_file(9);
+    t["variants"][0]["body"]["children"][0]["props"]["level"] = json!(9);
+    let e = refused(t);
+    assert!(e.contains("/variants/0/body/children/0/props/level"), "{e}");
+    assert!(piece("hero", 9).is_none());
+}
+
+// --- paths: optional keys, list items behind $ref (stage 5d, Task 4) ---------
+
+/// A piece of type `t` with a list prop `items` of `{title, href?}` whose
+/// one item node is a heading with text `{{item.title}}` and href `{{item.href}}`.
+fn linked_list(t: &str) -> PieceDef {
+    let mut p = fixture("price_row", t);
+    p.schema = json!({"type": "object", "additionalProperties": false, "properties": {
+        "items": {"type": "array", "maxItems": 4, "items": {"type": "object", "properties": {
+            "title": {"type": "string", "maxLength": 100},
+            "href": {"type": "string", "pattern": "^(#|/|https?://|mailto:|tel:|sms:)"}}}}}});
+    p.slots.clear();
+    p.fixtures = vec![json!({"items": [{"title": "x"}]})];
+    p.variants[0].body = node(json!({"id": "list", "type": "stack", "props": {},
+        "bind": {"each": "{{props.items}}"}, "children": [
+            {"id": "h", "type": "heading", "props": {"text": "{{item.title}}", "href": "{{item.href}}", "level": 3}}]}));
+    p
+}
+
+#[test]
+fn an_empty_optional_path_drops_the_key_not_the_node() {
+    blocks();
+    let t = "lib_t_optional_list";
+    install(t_owner(), linked_list(t)).unwrap();
+    let inst = node(json!({"id": "l1", "type": t, "version": 1,
+        "props": {"items": [{"title": "بی‌پیوند"}, {"title": "با پیوند", "href": "/x"}, {"title": "تهی", "href": ""}]}}));
+    let out = expand(&inst).unwrap();
+    let hs = &out[0].children;
+    assert_eq!(hs.len(), 3);
+    assert_eq!(hs[0].props, json!({"text": "بی‌پیوند", "level": 3}));
+    assert_eq!(
+        hs[1].props,
+        json!({"text": "با پیوند", "href": "/x", "level": 3})
+    );
+    assert_eq!(hs[2].props, json!({"text": "تهی", "level": 3}));
+}
+
+#[test]
+fn an_empty_required_path_still_drops_the_node() {
+    blocks();
+    let t = "lib_t_required_list";
+    install(t_owner(), linked_list(t)).unwrap();
+    let inst = node(json!({"id": "l1", "type": t, "version": 1,
+        "props": {"items": [{"href": "/x"}, {"title": "", "href": "/y"}, {"title": "یک"}]}}));
+    let out = expand(&inst).unwrap();
+    let ids: Vec<&str> = out[0].children.iter().map(|n| n.id.as_str()).collect();
+    assert_eq!(ids, ["l1-h-3"]);
+}
+
+#[test]
+fn an_item_path_follows_a_ref() {
+    blocks();
+    let cards = karb_core::site::blocks::block_def("cards").unwrap();
+    assert!(cards.schema["properties"]["items"]["items"]["$ref"].is_string());
+    let with_item = |field: &str| {
+        let mut p = with_body(
+            "lib_t_ref_cards",
+            json!({"id": "g", "type": "grid", "props": {},
+            "bind": {"each": "{{props.items}}"}, "children": [
+                {"id": "h", "type": "heading", "props": {"text": format!("{{{{item.{field}}}}}"), "level": 3}}]}),
+        );
+        p.schema = cards.schema.clone();
+        p.fixtures = vec![cards.fixture().clone()];
+        check_body(&p)
+    };
+    let got = with_item("title");
+    assert!(got.iter().all(|(_, c)| c != "repeat.field"), "{got:?}");
+    let got = with_item("nope");
+    assert!(
+        has(&got, &format!("{B}/children/0/props/text"), "repeat.field"),
+        "{got:?}"
+    );
 }
