@@ -343,22 +343,33 @@ const fn rule(
     }
 }
 
-broken!(FlagIsText, A, rule("name", &[], &[]),);
-broken!(FlagIsMissing, B, rule("live", &[], &[]),);
+broken!(FlagIsText, A, rule("name", &[], &["name"]),);
+broken!(FlagIsMissing, B, rule("live", &[], &["name"]),);
 broken!(FieldIsMissing, C, rule("published", &[], &["price"]),);
-broken!(ThroughIsNotAReference, D, rule("published", &["name"], &[]),);
-broken!(ThroughHasNoRule, E, rule("published", &["memo"], &[]),);
-broken!(ThroughItself, F, rule("published", &["twin"], &[]),);
+broken!(
+    ThroughIsNotAReference,
+    D,
+    rule("published", &["name"], &["name"]),
+);
+broken!(ThroughHasNoRule, E, rule("published", &["memo"], &["name"]),);
+broken!(ThroughItself, F, rule("published", &["twin"], &["name"]),);
 broken!(
     PersonalRecord,
     G,
-    rule("published", &[], &[]),
+    rule("published", &[], &["name"]),
     const RETENTION_DAYS: Option<u32> = Some(30);
 );
+broken!(
+    VisitorInput,
+    H,
+    rule("published", &[], &["name"]),
+    const INTAKE_FIELDS: &'static [&'static str] = &["name"];
+);
+broken!(NoPublicField, I, rule("published", &[], &[]),);
 
 #[tokio::test]
 async fn a_rule_that_cannot_be_applied_stops_the_boot() {
-    let cases: [(&str, Box<dyn Module>); 7] = [
+    let cases: [(&str, Box<dyn Module>); 9] = [
         ("flag is not true/false", Box::new(FlagIsText)),
         ("flag is not a field", Box::new(FlagIsMissing)),
         ("a public field is not a field", Box::new(FieldIsMissing)),
@@ -369,6 +380,8 @@ async fn a_rule_that_cannot_be_applied_stops_the_boot() {
         ("through a type with no rule", Box::new(ThroughHasNoRule)),
         ("through itself", Box::new(ThroughItself)),
         ("a record with a retention rule", Box::new(PersonalRecord)),
+        ("a record a visitor fills in", Box::new(VisitorInput)),
+        ("no public field named", Box::new(NoPublicField)),
     ];
     for (why, module) in cases {
         let Err(e) = build(vec![module]).await else {

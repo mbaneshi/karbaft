@@ -386,6 +386,7 @@ fn public_sql(
         def.type_
     );
     let properties = &def.schema["properties"];
+    ensure!(!rule.fields.is_empty(), "no public field is named");
     for field in rule.fields {
         ensure!(properties.get(field).is_some(), "{field:?} is not a field");
     }
