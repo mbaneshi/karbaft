@@ -85,6 +85,14 @@ pub struct Pack {
     /// [`SeedRow`]); this is how an industry pack ships its booking setup.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub seed: Vec<SeedRow>,
+    /// A demonstration pack: it is applied only with its demo data
+    /// (`karb pack apply --demo`), never on its own.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub demo_only: bool,
+    /// Loads through a module's import command, run once each, after the
+    /// seed rows (see [`crate::pack_demo`]); for data with no record type.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub imports: Vec<crate::pack_demo::PackImport>,
     /// Pieces (UI primitives stage 5c), each a version: checked as one
     /// batch before anything is written, added when missing, never a pin
     /// moved on a page that exists.
@@ -1157,12 +1165,18 @@ pub async fn apply(
     vars: &PackVars,
     dry_run: bool,
 ) -> anyhow::Result<Vec<PackChange>> {
+    anyhow::ensure!(
+        !pack.demo_only,
+        "pack `{}` is a demonstration: apply it with --demo",
+        pack.id
+    );
     let pack = &fill(pack, vars)?;
     check_modules(state, pack)?;
     let fresh = is_fresh(state).await?;
     check_form_targets(state, pack, fresh)?;
     check_media(pack)?;
     check_seed(state, pack, fresh)?;
+    crate::pack_demo::check_imports(state, pack)?;
     check_base_language(state, pack).await?;
     let ctx = seeder(state, pack);
     let pieces = check_compositions(state, &ctx, pack).await?;
@@ -1447,11 +1461,12 @@ pub async fn apply(
             kept
         });
     }
+    crate::pack_demo::apply_imports(state, pack, dry_run, &mut out).await?;
     Ok(out)
 }
 
 /// The `@key` names a seed row's data refers to.
-fn seed_keys_in(v: &Value) -> Vec<&str> {
+pub(crate) fn seed_keys_in(v: &Value) -> Vec<&str> {
     match v {
         Value::String(s) => s.strip_prefix('@').into_iter().collect(),
         Value::Array(a) => a.iter().flat_map(seed_keys_in).collect(),
@@ -1461,7 +1476,11 @@ fn seed_keys_in(v: &Value) -> Vec<&str> {
 }
 
 /// The row a pack's seed key made or found earlier (`pack_seed`).
-async fn ledger_get(state: &AppState, pack: &str, key: &str) -> anyhow::Result<Option<String>> {
+pub(crate) async fn ledger_get(
+    state: &AppState,
+    pack: &str,
+    key: &str,
+) -> anyhow::Result<Option<String>> {
     Ok(
         sqlx::query_scalar("SELECT entity_id FROM pack_seed WHERE pack_id = ? AND key = ?")
             .bind(pack)
@@ -1471,7 +1490,7 @@ async fn ledger_get(state: &AppState, pack: &str, key: &str) -> anyhow::Result<O
     )
 }
 
-async fn ledger_put(
+pub(crate) async fn ledger_put(
     state: &AppState,
     pack: &str,
     key: &str,
@@ -1490,7 +1509,7 @@ async fn ledger_put(
     Ok(())
 }
 
-async fn row_exists(state: &AppState, table: &str, id: &str) -> anyhow::Result<bool> {
+pub(crate) async fn row_exists(state: &AppState, table: &str, id: &str) -> anyhow::Result<bool> {
     // `table` comes from the module registry, never from the pack.
     let sql = format!("SELECT COUNT(*) FROM {table} WHERE id = ?");
     let n: i64 = sqlx::query_scalar(sqlx::AssertSqlSafe(sql))
@@ -1580,7 +1599,11 @@ fn check_seed(state: &AppState, pack: &Pack, fresh: bool) -> anyhow::Result<()> 
 }
 
 /// Replaces each string that is exactly `@<key>` with that key's id.
-fn resolve_keys(v: &mut Value, ids: &BTreeMap<String, String>, row: &str) -> anyhow::Result<()> {
+pub(crate) fn resolve_keys(
+    v: &mut Value,
+    ids: &BTreeMap<String, String>,
+    row: &str,
+) -> anyhow::Result<()> {
     match v {
         Value::String(s) => {
             if let Some(key) = s.strip_prefix('@') {

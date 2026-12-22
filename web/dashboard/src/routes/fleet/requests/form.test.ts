@@ -35,8 +35,15 @@ describe('demo form checks (#363)', () => {
 		expect(latinOnly('۱۲۳')).toBe(false);
 	});
 
-	it('ships every pack in packs/ and no city twice', () => {
-		const dirs = Object.keys(import.meta.glob('../../../../../../packs/*/pack.json')).map((p) => p.split('/').at(-2));
+	it('ships every pack in packs/ but the demonstration ones, and no city twice', () => {
+		// A demo_only pack is applied only with --demo, which a request does not send.
+		const packs = import.meta.glob<{ demo_only?: boolean }>('../../../../../../packs/*/pack.json', {
+			eager: true,
+			import: 'default'
+		});
+		const dirs = Object.entries(packs)
+			.filter(([, pack]) => !pack.demo_only)
+			.map(([path]) => path.split('/').at(-2));
 		expect(PACKS.map((p) => p.id).sort()).toEqual(dirs.sort());
 		expect(new Set(CITIES).size).toBe(CITIES.length);
 	});
