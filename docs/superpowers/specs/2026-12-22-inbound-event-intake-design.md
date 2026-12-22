@@ -1,6 +1,6 @@
 # Inbound event intake (slice F2 of the foreign adapter contracts)
 
-Status: **draft for the founder**, 2026-12-22. Docs only. Author: the `dubaisup` session. A kernel change once built: the core part needs the founder's own `core-change` label.
+Status: **accepted by the founder, 2026-12-22**, with the four defaults in section 9. Docs only. Author: the `dubaisup` session. A kernel change once built: the core part needs the founder's own `core-change` label.
 Builds on: `2026-12-21-foreign-adapter-contracts.md` (section "Inbound intake"), `2026-12-22-foreign-channels-credentials-and-relay-rfc.md` (accepted: webhooks in both directions, per-site secrets in root-only files), `2026-12-20-edge-contract-and-security-baseline.md` (the client-address resolver and limits), ADR 0029, ADR 0023. Issue #803.
 
 ## 1. Intent
@@ -107,9 +107,9 @@ No provider adapter, no outbound sending, no dashboard beyond a failure list and
 - **Raw bodies are personal data kept for retries.** A short erase time and the existing sweep.
 - **A webhook address leaks.** The signature or token is still required; the path secret is rotatable.
 
-## 9. Decisions for the founder
+## 9. Decisions (the founder accepted the defaults, 2026-12-22)
 
-1. The default body cap (64 KiB, up to 1 MiB per provider) and the replay window (5 minutes).
-2. Keeping raw bodies 7 days and the de-duplication row 30 days (both settings).
-3. The route on every foreign-lane site (recommended), and also on the channel hub for your own brand sites.
-4. F2a as one core PR that you label yourself, with F2b and F2c as separate server PRs.
+1. Body cap 64 KiB, up to 1 MiB per provider; replay window 5 minutes.
+2. Raw bodies kept 7 days and the de-duplication row 30 days, both as settings.
+3. The route on every foreign-lane site, and also on the channel hub for the founder's own brand sites.
+4. F2a as one core PR that the founder labels himself; F2b and F2c as separate server PRs.
