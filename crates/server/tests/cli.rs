@@ -815,7 +815,10 @@ async fn pack_dry_run_lists_new_pieces() {
 
 /// Version 2 of a pack on a site that applied version 1 (UI primitives
 /// stage 5d-2): the dry run lists the page builder switch as the only
-/// addition, no page and no piece, and writes nothing.
+/// addition, no page and no piece, and writes nothing. The dental pack needs
+/// the appointments and leads modules, so the test exists only in a build
+/// that has both.
+#[cfg(all(feature = "leads", feature = "appointments"))]
 #[tokio::test]
 async fn pack_v2_dry_run_on_a_v1_site_lists_only_the_switch() {
     let dir = tempfile::tempdir().unwrap();
