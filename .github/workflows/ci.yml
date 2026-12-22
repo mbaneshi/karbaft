@@ -205,6 +205,8 @@ jobs:
         run: shellcheck deploy/*.sh deploy/karb-ctl deploy/migrate-ground-to-karb deploy/karbaft-ops deploy/karb-offsite deploy/karb-agent-ops deploy/karb-job-runner deploy/karb-host-ops
       - name: karb-ctl
         run: bash deploy/test-ctl.sh
+      - name: karb-backup under real systemd
+        run: sudo REQUIRE_SYSTEMD=1 bash deploy/test-backup-systemd.sh
       - name: karbaft-ops
         run: bash deploy/test-ops.sh
       - name: karb-offsite
