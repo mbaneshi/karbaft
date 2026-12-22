@@ -1,6 +1,6 @@
 # The shared contract: one crate every client, device and adapter builds on. Plan
 
-> **For agentic workers:** this plan is not built until the founder has answered the table "Decisions for the founder" at the end. Then build it stage by stage, tests first. Steps use checkbox (`- [ ]`) syntax.
+> **For agentic workers:** the founder accepted the defaults C1 to C6 on 2026-12-22 ("Accept all defaults"). Build it stage by stage, tests first. Steps use checkbox (`- [ ]`) syntax.
 
 **Date:** 2026-12-22 · **Issues:** #589 (execution across Android, desktop and cloud machines), #459 (MCP server design), #733 (third-party types in the public SDK), #611 (provider contracts), #575 (the envelope) · **Box:** 1 (the engine). No customer data is stored by anything here.
 
