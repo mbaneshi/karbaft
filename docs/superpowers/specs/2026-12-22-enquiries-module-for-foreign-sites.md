@@ -1,6 +1,6 @@
 # Enquiries: a lead module for foreign-lane sites (slice S2)
 
-Status: **draft for the founder**, 2026-12-22. Docs only. Author: the `sup` session.
+Status: **draft for the founder**, 2026-12-22. Docs only. Author: the `sup` session. Answers 1 to 3 of section 9 are recorded; the choice between a new module and extending `leads` is **not decided** (section 2).
 Builds on: `2026-12-17-foreign-lane-on-ger-rfc.md` (slice S2), `2026-12-21-foreign-adapter-contracts.md` (F2 event intake, F4 Telegram), the payments v2 work (`Money`, PR #748).
 
 ## 1. Why
@@ -9,7 +9,7 @@ Slice S2 of the foreign-lane migration moves a client's lead forms and admin int
 
 | Need of a foreign site | `leads` today |
 |---|---|
-| Contact by email or by phone | one required `phone`, validated as an Iranian mobile; no email |
+| Contact by email or by phone | one required `phone`; a site with a second language switched on also accepts an international number; no email |
 | Interest (which product line or segment) | no field |
 | Pipeline new, contacted, quoted, won, lost | `new`, `contacted`, `won`, `lost`; no `quoted` |
 | A quote amount in a foreign currency | none (the CRM has `estimated_value_rial`) |
@@ -17,7 +17,9 @@ Slice S2 of the foreign-lane migration moves a client's lead forms and admin int
 | English and Arabic labels in the dashboard | Persian labels only |
 | Owner alert that works outside Iran | the platform Bale bot, inside the create transaction |
 
-## 2. Decision
+## 2. Decision (open)
+
+The founder has not yet chosen between approach A (a new module) and approach B (extending `leads`). A read-only comparison is being prepared for that choice. Until then the rest of this document describes approach A, and the name `enquiries` is on hold.
 
 **Approach A: a new module `enquiries`**, shipped next to `leads`. Iranian sites keep `leads` unchanged. The alternative, widening `leads`, would change behaviour for every Iranian site and mix Persian with English and Arabic labelling in one entity; rejected.
 
@@ -39,11 +41,11 @@ The module lives under `crates/modules/enquiries`, so it is not a kernel change:
 | `lost_reason` | text | no | |
 | `ref_code` | text, max 80 | yes (hidden field) | a campaign or chat reference, as used in links shared by the owner |
 | `attribution` | JSON text, max 2 KiB | yes (hidden field, S5) | first and last touch: click ids, campaign tags, landing path, referrer, time. Written only after consent. In S2 the field exists and stays empty |
-| `received_at` | timestamp | no | the original time for imported rows; the kernel's own created time is kept as well |
+| `received_at` | timestamp | no | **only if the import check in section 9 fails**: the original time for imported rows; sorting and the retention clock would use it |
 
 The record's language (English or Arabic) is the platform's existing record language, not a field.
 
-Labels are English with Arabic translations through the normal translation path. Personal-data rules are the same as `leads`: readable only with a new `enquiry:read`, never logged, `AUDIT_VALUES` empty (every field is personal data), retention days set per site (the module default is 730, as in `leads`; the client confirms before go-live).
+Labels are English with Arabic translations through the normal translation path. Personal-data rules are the same as `leads`: readable only with a new `enquiry:read`, never logged, `AUDIT_VALUES` empty (every field is personal data), retention is **730 days, as a per-site setting** (founder's answer, 2026-12-22).
 
 Stage history (when it became contacted, quoted, won) is read from the audit log, not stored as extra fields.
 
@@ -55,9 +57,8 @@ Spam rules are the platform's existing ones: honeypot, per-address intake limit,
 
 ## 5. Owner alert
 
-- **S2:** the enquiry appears in the dashboard list and the "new" count. No outbound alert, because the Bale bot does not reach this audience. The entity does not call `notify::owner`.
+- **S2 (decided by the founder, 2026-12-22):** the enquiry appears in the dashboard list and the "new" count. No outbound alert, because the Bale bot does not reach this audience. The entity does not call `notify::owner`. **Cutover (S5) waits until the Telegram adapter (F4) is ready.** No interim email alert is built.
 - **After F4:** the Telegram adapter delivers an alert from the same create hook. The module exposes one function building the alert text so both channels use it.
-- **If the founder wants an alert before F4:** a plain email to one owner address is possible (needs the email adapter configured on the host); not assumed here.
 
 ## 6. Import
 
@@ -68,7 +69,7 @@ The client's existing leads (3 rows in production at the time of the field map) 
 - source or page to `page`; WhatsApp reference to `ref_code`
 - status `new, contacted, quoted, won, lost` one to one
 - quote value (whole AED) to `quote_amount_minor` (times 100) and `quote_currency = AED`
-- original created time to `received_at`
+- original created time to the record's created time if the import can set it, else to `received_at` (section 9, answer 3)
 - attribution blob to `attribution` as is
 
 The importer reports counts per status; the count must match the source. Bookings from the reserve form (none today) would be imported as enquiries with date and size as message lines.
@@ -91,9 +92,14 @@ The money fields are an interim shape. When `Money` is merged, one follow-up mig
 - `leads` tests and Iranian sites are unchanged.
 - Test lead rows are deleted from the production database before go-live.
 
-## 9. Open questions for the founder
+## 9. Answers and open points
 
-1. Is 730 days of retention acceptable to the client?
-2. Is a dashboard-only alert acceptable until Telegram (F4) lands, or should an interim email alert be set up?
-3. Should the module name be `enquiries` (proposed) or something shorter?
-4. May an importer set the original created time, or is `received_at` alongside the kernel's own time enough? (`received_at` is assumed.)
+Decided by the founder, 2026-12-22:
+
+1. **Retention:** 730 days, as a per-site setting.
+2. **Owner alerts:** dashboard-only for now. The cutover to the new site waits for the Telegram adapter (F4). No interim email.
+3. **Original dates of imported rows:** first check whether the import can set the system created time for the 3 rows; if it can, no extra field is added; if it cannot, `received_at` is added, and sorting and the retention clock use it. The result of the check is reported to the founder before anything is built.
+
+Still open:
+
+4. **Module choice:** a new module, or optional fields added to `leads`. The name `enquiries` waits on this.
