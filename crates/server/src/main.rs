@@ -628,7 +628,7 @@ async fn contract_now() -> anyhow::Result<serde_json::Value> {
     let dir = tempfile::Builder::new()
         .prefix("karb-contract-")
         .tempdir()?;
-    let built = async {
+    async {
         let mut modules: Vec<Box<dyn karb_core::module::Module>> =
             vec![Box::new(karb_core::site::SiteModule)];
         modules.extend(karb_modules::all());
@@ -640,8 +640,7 @@ async fn contract_now() -> anyhow::Result<serde_json::Value> {
         state.read_pool.close().await;
         anyhow::Ok(doc)
     }
-    .await;
-    built
+    .await
 }
 
 /// `karb translations import`: as the operator, holding only
