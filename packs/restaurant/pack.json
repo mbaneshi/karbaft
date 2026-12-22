@@ -1213,6 +1213,38 @@
         "provider_label": "سالن",
         "provider_question": "کدام سالن؟"
       }
+    },
+    {
+      "type": "shop_delivery_method",
+      "key": "delivery-pickup",
+      "data": {
+        "name": "تحویل حضوری",
+        "price_rial": 0,
+        "position": 1,
+        "active": true
+      }
+    },
+    {
+      "type": "shop_delivery_method",
+      "key": "delivery-courier",
+      "data": {
+        "name": "پیک درون شهر",
+        "price_rial": 600000,
+        "position": 2,
+        "active": true
+      }
+    },
+    {
+      "type": "shop_settings",
+      "key": "site",
+      "data": {
+        "key": "site",
+        "on_delivery": true,
+        "card": true,
+        "card_number": "0000 0000 0000 0000",
+        "card_holder": "نمونه (این کارت واقعی نیست)",
+        "after_note": "برای هماهنگی با شما تماس می‌گیریم."
+      }
     }
   ]
 }
