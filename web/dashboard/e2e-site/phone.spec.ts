@@ -286,4 +286,9 @@ test('at 1280 a folded header lays out as the plain one', async ({ browser }) =>
 		// The plain header has no toggle at all, so `layout` holds for it too.
 		expect(folded, header_variant).toEqual(await layout());
 	}
+	await save('phone', { ...ON, fold_menu: true });
+	const { page, context } = await open(browser, '/', 1280);
+	await expect(page.locator('.site-nav')).toHaveScreenshot('folded-header-1280.png');
+	await context.close();
+	await save('phone', ON);
 });
