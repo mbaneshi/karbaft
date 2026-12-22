@@ -1,0 +1,11 @@
+{
+  "recipe": 1,
+  "pack": "packs/dental",
+  "direction": "calm",
+  "theme": { "look": "minimal" },
+  "business": {
+    "business_name": "دندان‌پزشکی نمونه",
+    "city": "شیراز",
+    "phone": "071-1234567"
+  }
+}
