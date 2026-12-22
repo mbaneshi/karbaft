@@ -1,16 +1,21 @@
 # Daily backup of one site (H0-6), run by karb-backup@<site>.timer.
-# Writes /var/lib/karb-backups/<site>/karb-<UTC time>.db and keeps 30
-# days (D3). Runs as the site's own user, so it never re-owns its data.
+# Writes /var/lib/karb-backups/<site>/karb-<UTC time>.db, then beside it
+# karb-<UTC time>.files.tar (storage/, engine/, themes/, apps/), and keeps
+# 30 days (D3). Runs as the site's own user, so it never re-owns its data.
 # The binary is the site's own pinned version, a symlink managed by
 # karb-ctl (H0-13): /usr/local/lib/karb/sites/<site>.
 [Unit]
 Description=karb backup %i
+# Installed with the off-site copy (deploy/README.md); ignored without it.
+OnFailure=karb-backup-alert@%i.service
 
 [Service]
 Type=oneshot
 # Root-only config (0600), read through a systemd credential (see karb.service).
 LoadCredential=config:/etc/karb/%i.toml
 ExecStart=/usr/local/lib/karb/sites/%i backup --config ${CREDENTIALS_DIRECTORY}/config --dir /var/lib/karb-backups/%i --keep-days 30
+# Runs only when the database copy succeeded.
+ExecStart=/usr/local/sbin/karb-ctl backup-files /var/lib/karb/%i /var/lib/karb-backups/%i
 DynamicUser=yes
 User=karb-%i
 StateDirectory=karb/%i karb-backups/%i

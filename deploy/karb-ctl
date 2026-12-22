@@ -5,7 +5,8 @@
 #   karb-ctl provision <site> <binary> [label]
 #   karb-ctl upgrade   <site> <binary> [label]
 #   karb-ctl backup    <site>
-#   karb-ctl restore   <site> <backup-file>
+#   karb-ctl restore   <site> <backup-file> [--damaged]
+#   karb-ctl backup-files <data-dir> <backup-dir>   (run by karb-backup@)
 #   karb-ctl remove    <site>
 #   karb-ctl exec      <site> -- <karb arguments>
 #   karb-ctl smoke     <site> [version]
@@ -28,7 +29,9 @@
 # by provision and upgrade. Each site's provider keys live root-only in
 # $KARB_ETC/<site>.d, which provision and upgrade create for every listed
 # site (the unit fails to start without it). Nothing here ever deletes a
-# database. The Bale hub (karb-hub.service, one per host) runs the same way
+# database. A backup is karb-<UTC>.db and, beside it, karb-<UTC>.files.tar
+# with the data directory's storage/, engine/, themes/ and apps/; restore
+# puts both back and keeps what it replaces. The Bale hub (karb-hub.service, one per host) runs the same way
 # through $KARB_LIB/hub/current, a symlink into $KARB_LIB/hub/versions.
 set -euo pipefail
 
@@ -42,6 +45,13 @@ CURL=${CURL:-curl}
 READY_TIMEOUT=${READY_TIMEOUT:-60}
 READY_INTERVAL=${READY_INTERVAL:-1}
 TIMEZONE=${TIMEZONE:-Asia/Tehran}
+TAR=${TAR:-tar}
+DF=${DF:-df}
+# Free space the files archive must leave for the site and tomorrow's
+# database copy (or 3 times the database, if that is more).
+FILES_RESERVE_KB=${FILES_RESERVE_KB:-2097152}
+# What a backup carries beside the database, under the data directory.
+FILE_DIRS="storage engine themes apps"
 # The tests run unprivileged against a temporary root.
 REQUIRE_ROOT=${REQUIRE_ROOT:-1}
 UNITS="karb@.service karb-backup@.service karb-backup@.timer"
@@ -53,10 +63,11 @@ HUB_SETTLE=${HUB_SETTLE:-8}
 
 die() { echo "karb-ctl: $*" >&2; exit 1; }
 say() { echo "== $*" >&2; }
-usage() { sed -n '2,19p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2; }
+usage() { sed -n '2,20p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2; }
 
 # shellcheck source=/dev/null
-if [[ -f $KARB_ETC/ctl.env ]]; then source "$KARB_ETC/ctl.env"; fi
+# -r: the backup unit runs backup-files as the site's user.
+if [[ -r $KARB_ETC/ctl.env ]]; then source "$KARB_ETC/ctl.env"; fi
 TRAEFIK_DYNAMIC=${TRAEFIK_DYNAMIC:-}
 PAUSED_URL=${PAUSED_URL:-}
 
@@ -347,38 +358,173 @@ newest_backup() {
 }
 
 # Runs the site's backup unit once (as the site's own user) and prints the
-# new file.
+# new database copy. Returns 3 when the copy landed but the unit failed
+# afterwards: the database is saved, the files may not be.
 take_backup() {
-	local site=$1 before after
+	local site=$1 before after rc=0
 	before=$(newest_backup "$site")
-	"$SYSTEMCTL" start "karb-backup@$site.service" || die "backup of $site failed (journalctl -u karb-backup@$site)"
+	"$SYSTEMCTL" start "karb-backup@$site.service" || rc=$?
 	after=$(newest_backup "$site")
-	[[ -n $after && $after != "$before" ]] || die "backup of $site produced no new file"
+	if [[ -z $after || $after == "$before" ]]; then
+		((rc == 0)) || die "backup of $site failed (journalctl -u karb-backup@$site)"
+		die "backup of $site produced no new file"
+	fi
 	echo "$after"
+	((rc == 0)) && return 0
+	say "WARNING: the database of $site is saved, but the backup unit failed after it: the files are NOT in this backup (journalctl -u karb-backup@$site)"
+	return 3
 }
 
+# The files archive that belongs to a database copy.
+files_of() { echo "${1%.db}.files.tar"; }
+
+# The owner and group of $1.
+owner_of() { stat -c %u:%g "$1" 2>/dev/null || stat -f %u:%g "$1"; }
+
 # Gives $2 the owner and group of $1.
-chown_like() {
-	local owner
-	owner=$(stat -c %u:%g "$1" 2>/dev/null || stat -f %u:%g "$1")
-	chown "$owner" "$2"
+chown_like() { chown "$(owner_of "$1")" "$2"; }
+
+# A suffix no file or directory moved aside in $1 has yet.
+aside_stamp() {
+	local s t n=1
+	s=$(date -u +%Y%m%dT%H%M%SZ)
+	t=$s
+	while compgen -G "$1/*.before-$t" >/dev/null; do
+		n=$((n + 1))
+		t=$s-$n
+	done
+	echo "$t"
 }
 
 # Moves the live database aside (never deletes it) and puts $2 in its place,
-# owned like the data directory. The site must be stopped.
+# owned like the data directory. The new copy is written first, so a full
+# disk leaves the live database where it was. The site must be stopped.
 put_database() {
-	local site=$1 file=$2 dir stamp f
+	local site=$1 file=$2 stamp=${3:-} dir f
 	dir=$(data_dir "$site")
 	[[ -d $dir ]] || die "no data directory at $dir"
-	stamp=$(date -u +%Y%m%dT%H%M%SZ)
+	[[ -n $stamp ]] || stamp=$(aside_stamp "$dir")
+	cp "$file" "$dir/karb.db.tmp" || { rm -f "$dir/karb.db.tmp"; return 1; }
+	chmod 0600 "$dir/karb.db.tmp" || return 1
+	chown_like "$dir" "$dir/karb.db.tmp" || return 1
 	for f in karb.db karb.db-wal karb.db-shm; do
-		if [[ -e $dir/$f ]]; then mv "$dir/$f" "$dir/$f.before-$stamp"; fi
+		if [[ -e $dir/$f ]]; then mv "$dir/$f" "$dir/$f.before-$stamp" || return 1; fi
 	done
-	cp "$file" "$dir/karb.db.tmp"
-	chmod 0600 "$dir/karb.db.tmp"
-	chown_like "$dir" "$dir/karb.db.tmp"
-	mv "$dir/karb.db.tmp" "$dir/karb.db"
+	mv "$dir/karb.db.tmp" "$dir/karb.db" || return 1
 	say "previous database kept as $dir/karb.db.before-$stamp"
+}
+
+# Refuses a files archive that holds anything but plain files and directories
+# under FILE_DIRS. $2 is the name shown.
+check_archive() {
+	local tar=$1 shown=$2 names types
+	names=$(LC_ALL=C "$TAR" -tf "$tar") || die "$shown cannot be read; nothing was changed"
+	types=$(LC_ALL=C "$TAR" -tvf "$tar") || die "$shown cannot be read; nothing was changed"
+	[[ -n $names ]] || return 0
+	if grep -Evq '^(storage|engine|themes|apps)(/|$)' <<<"$names" ||
+		grep -Eq '(^|/)\.\.(/|$)' <<<"$names" || grep -q '^[^-d]' <<<"$types"; then
+		die "$shown holds a path or a link that a karb backup never does; nothing was changed (to restore the database alone, move that file away)"
+	fi
+}
+
+# Unpacks a checked files archive into a new directory inside the data
+# directory, owned like it, and prints that directory.
+unpack_files() {
+	local tar=$1 dir=$2 stage
+	stage=$(mktemp -d "$dir/.restore-files.XXXXXX") || return 1
+	if (umask 022 && "$TAR" -xf "$tar" -C "$stage" --no-same-owner --no-same-permissions) &&
+		chown -R "$(owner_of "$dir")" "$stage"; then
+		echo "$stage"
+		return 0
+	fi
+	rm -rf "$stage"
+	return 1
+}
+
+# Moves the current directories aside (never deletes them) and puts the
+# unpacked ones in their place.
+swap_files() {
+	local stage=$1 dir=$2 stamp=$3 d
+	for d in $FILE_DIRS; do
+		if [[ -e $dir/$d || -L $dir/$d ]]; then
+			mv "$dir/$d" "$dir/$d.before-$stamp"
+			say "previous $d/ kept as $dir/$d.before-$stamp"
+		fi
+		if [[ -d $stage/$d ]]; then mv "$stage/$d" "$dir/$d"; fi
+	done
+	rmdir "$stage"
+}
+
+# Keeps $1 readable as $2 whatever happens to the name $1: the safety backup
+# of a restore rotates old backups, and the chosen one may be among them.
+hold() {
+	if [[ ! -L $1 ]] && ln "$1" "$2" 2>/dev/null; then return 0; fi
+	cp "$1" "$2"
+}
+
+# Writes the files archive that belongs to the newest database copy in $2
+# from the data directory $1. The backup unit runs this after `karb backup`,
+# as the site's user. The archive gets its name only when it is complete.
+cmd_backup_files() {
+	local data=$1 out=$2 db new partial list f d i kb=0 db_kb reserve avail links prev present=() gnu=()
+	umask 077
+	[[ -d $data ]] || die "no data directory at $data"
+	db=$(find "$out" -maxdepth 1 -type f -name 'karb-*.db' | sort | tail -1)
+	[[ -n $db ]] || die "no database copy in $out to put the files beside"
+	new=$(files_of "$db")
+	partial=$out/.${new##*/}.partial
+	list=$out/.${new##*/}.list
+	# An archive goes when its database copy has been rotated away.
+	for f in "$out"/karb-*.files.tar; do
+		if [[ -e $f && ! -e ${f%.files.tar}.db ]]; then rm -f "$f"; fi
+	done
+	rm -f "$out"/.karb-*.files.tar.partial "$out"/.karb-*.files.tar.list
+	for d in $FILE_DIRS; do
+		[[ ! -L $data/$d ]] || die "$data/$d is a link: the files are NOT in this backup (the database is: $db)"
+		if [[ -d $data/$d ]]; then
+			present+=("$d")
+			kb=$((kb + $(du -sk "$data/$d" | cut -f1)))
+		fi
+	done
+	db_kb=$(($(wc -c <"$db") / 1024))
+	reserve=$((db_kb * 3 > FILES_RESERVE_KB ? db_kb * 3 : FILES_RESERVE_KB))
+	avail=$("$DF" -Pk "$out" | awk 'NR == 2 { print $4 }')
+	[[ $avail =~ ^[0-9]+$ ]] || die "cannot read the free space under $out: the files are NOT in this backup (the database is: $db)"
+	((avail >= kb + reserve)) ||
+		die "not enough space for the files: $kb KiB to write and $reserve KiB to keep free, $avail KiB free under $out. The files are NOT in this backup (the database is: $db)"
+	if ((${#present[@]})); then
+		links=$(cd "$data" && find "${present[@]}" -type l | wc -l)
+		((links == 0)) || say "WARNING: $((links)) links under $data are not carried by the backup"
+	fi
+	if "$TAR" --version 2>/dev/null | grep -q 'GNU tar'; then gnu=(--hard-dereference); fi
+	# Uploads still in progress are left out. A file that goes away while it
+	# is being read fails the attempt, so it is tried again.
+	for i in 1 2 3; do
+		if {
+			: >"$list"
+			if ((${#present[@]})); then
+				(cd "$data" && find "${present[@]}" \
+					\( -path storage/uploads -o -path storage/tmp -o -path 'storage/*.tmp' \) -prune \
+					-o \( -type f -o -type d \) -print0) | LC_ALL=C sort -z >"$list"
+			fi
+		} && "$TAR" -cf "$partial" -C "$data" ${gnu[@]+"${gnu[@]}"} --no-recursion --null -T "$list"; then
+			rm -f "$list"
+			# The same bytes as the last archive are stored once: an archive
+			# is never written again, so the two names can share them.
+			prev=$(find "$out" -maxdepth 1 -type f -name 'karb-*.files.tar' | sort | tail -1)
+			if [[ -n $prev && $prev != "$new" ]] && cmp -s "$prev" "$partial" && ln -f "$prev" "$new" 2>/dev/null; then
+				rm -f "$partial"
+			else
+				mv -f "$partial" "$new"
+			fi
+			say "files: $new"
+			return 0
+		fi
+		rm -f "$partial" "$list"
+		say "archiving the files failed (attempt $i of 3)"
+		sleep "$READY_INTERVAL"
+	done
+	die "the files could not be archived: they are NOT in this backup (the database is: $db)"
 }
 
 # Runs the site's pinned binary once as the site's own user, in its sandbox:
@@ -520,7 +666,7 @@ cmd_provision() {
 	# adopted: back it up first, then restart it on the pinned binary.
 	if [[ -f $(data_dir "$site")/karb.db ]]; then
 		say "existing database found: backup before adopting $site"
-		take_backup "$site" >/dev/null
+		take_backup "$site" >/dev/null || (($? == 3)) || exit 1
 	fi
 	"$SYSTEMCTL" enable "karb@$site.service"
 	"$SYSTEMCTL" restart "karb@$site.service" || true
@@ -547,7 +693,11 @@ cmd_upgrade() {
 	# old binary left: a rollback loses no write.
 	"$SYSTEMCTL" stop "karb@$site.service"
 	say "backup before upgrade"
-	if ! pre=$(take_backup "$site"); then
+	# 3: the database is saved and the files are not. An upgrade and its
+	# rollback change only the database, so it goes on.
+	local rc=0
+	pre=$(take_backup "$site") || rc=$?
+	if ((rc != 0 && rc != 3)); then
 		"$SYSTEMCTL" start "karb@$site.service" || true
 		die "no backup, no upgrade: $site restarted on $(basename "$prev")"
 	fi
@@ -572,21 +722,57 @@ cmd_upgrade() {
 
 cmd_backup() {
 	lookup "$1" >/dev/null
-	take_backup "$1"
+	take_backup "$1" || exit 1
 }
 
+RESTORE_HOLD=''
+
 cmd_restore() {
-	local site=$1 file=$2 hp port
+	local site=$1 file=$2 damaged=${3:-} hp port dir files='' stage='' stamp rc=0
 	hp=$(lookup "$site")
 	port=${hp#* }
+	[[ -z $damaged || $damaged == --damaged ]] || usage
 	[[ -f $file ]] || die "no backup at $file"
 	is_sqlite "$file" || die "$file is not a SQLite database"
-	say "safety backup of the current database"
-	take_backup "$site" >/dev/null
+	dir=$(data_dir "$site")
+	[[ -d $dir ]] || die "no data directory at $dir"
+	if [[ $file == *.db && -f $(files_of "$file") ]]; then files=$(files_of "$file"); fi
+	RESTORE_HOLD=$(mktemp -d "$KARB_STATE/.karb-restore.XXXXXX")
+	trap 'rm -rf "$RESTORE_HOLD"' EXIT
+	hold "$file" "$RESTORE_HOLD/karb.db"
+	if [[ -n $files ]]; then
+		hold "$files" "$RESTORE_HOLD/files.tar"
+		check_archive "$RESTORE_HOLD/files.tar" "$files"
+	fi
+	if [[ -n $damaged ]]; then
+		say "--damaged: NO safety backup of the current database is taken"
+	else
+		say "safety backup of the current database"
+		# In a subshell: a failed backup must not end the run before the message.
+		(take_backup "$site") >/dev/null || rc=$?
+		((rc == 0 || rc == 3)) ||
+			die "no safety backup, so nothing was changed. If the current database is damaged, run: karb-ctl restore $site $file --damaged"
+	fi
 	"$SYSTEMCTL" stop "karb@$site.service"
-	put_database "$site" "$file"
+	if [[ -n $files ]] && ! stage=$(unpack_files "$RESTORE_HOLD/files.tar" "$dir"); then
+		"$SYSTEMCTL" start "karb@$site.service" || true
+		die "could not unpack $files (is the disk full?); nothing was changed"
+	fi
+	stamp=$(aside_stamp "$dir")
+	if ! put_database "$site" "$RESTORE_HOLD/karb.db" "$stamp"; then
+		[[ -z $stage ]] || rm -rf "$stage"
+		"$SYSTEMCTL" start "karb@$site.service" || true
+		die "could not put $file in place; look in $dir before doing anything else"
+	fi
+	if [[ -n $stage ]]; then swap_files "$stage" "$dir" "$stamp"; fi
 	"$SYSTEMCTL" start "karb@$site.service" || true
 	wait_ready "$port" || die "$site is not ready after the restore (journalctl -u karb@$site)"
+	if [[ -n $damaged ]]; then
+		say "NOT saved: there is no safety backup of the database that was replaced. Its files, as they were, are $dir/karb.db*.before-$stamp: keep them"
+	fi
+	if [[ -z $files ]]; then
+		say "this backup has no files archive: storage, engine, themes and apps were NOT restored and are as they were"
+	fi
 	say "$site restored from $file; check it with: karb-ctl exec $site -- audit verify --config $KARB_ETC/$site.toml"
 }
 
@@ -650,6 +836,7 @@ cmd_rollback() {
 	"$SYSTEMCTL" stop "karb@$site.service" || true
 	put_database "$site" "$pre"
 	point "$site" "$prev"
+	say "the database goes back; files in $FILE_DIRS stay as they are"
 	mv "$f" "$f.used-$(date -u +%Y%m%dT%H%M%SZ)"
 	"$SYSTEMCTL" start "karb@$site.service" || true
 	wait_ready "$port" || die "$site is not ready after the rollback: look at journalctl -u karb@$site now"
@@ -962,10 +1149,17 @@ cmd_hub_upgrade() {
 cmd=$1
 shift
 case $cmd in
-status | provision | upgrade | backup | restore | remove | exec | smoke | rollback | deploy | suspend | resume | set-host | pack-apply | hub-status | hub-upgrade) ;;
+status | provision | upgrade | backup | backup-files | restore | remove | exec | smoke | rollback | deploy | suspend | resume | set-host | pack-apply | hub-status | hub-upgrade) ;;
 -h | --help | help) usage ;;
 *) usage ;;
 esac
+
+# The backup unit's step: as the site's user, under the caller's lock.
+if [[ $cmd == backup-files ]]; then
+	(($# == 2)) || usage
+	cmd_backup_files "$@"
+	exit
+fi
 
 if [[ $REQUIRE_ROOT == 1 && $(id -u) != 0 ]]; then die "run as root (sudo karb-ctl $cmd ...)"; fi
 
@@ -981,7 +1175,7 @@ status) (($# <= 1)) || [[ $# -eq 2 && $1 == --json ]] || usage; cmd_status "$@" 
 provision) (($# == 2 || $# == 3)) || usage; cmd_provision "$@" ;;
 upgrade) (($# == 2 || $# == 3)) || usage; cmd_upgrade "$@" ;;
 backup) (($# == 1)) || usage; cmd_backup "$@" ;;
-restore) (($# == 2)) || usage; cmd_restore "$@" ;;
+restore) (($# == 2 || $# == 3)) || usage; cmd_restore "$@" ;;
 remove) (($# == 1)) || usage; cmd_remove "$@" ;;
 exec) (($# >= 2)) || usage; cmd_exec "$@" ;;
 smoke) (($# == 1 || $# == 2)) || usage; cmd_smoke "$@" ;;

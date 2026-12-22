@@ -13,6 +13,8 @@ export KARB_ETC=$T/etc/karb KARB_LIB=$T/lib/karb KARB_STATE=$T/var/lib/private
 export SYSTEMD_DIR=$T/etc/systemd/system SYSTEMCTL=$T/bin/systemctl SYSTEMD_RUN=$T/bin/systemd-run
 export CURL=$T/bin/curl READY_TIMEOUT=3 READY_INTERVAL=0 REQUIRE_ROOT=0 STUB=$T
 export HUB_LEGACY_BIN=$T/legacy/karb-hub HUB_SETTLE=0
+# The backup unit's second step; no free space is kept back in the tests.
+export CTL=$ctl FILES_RESERVE_KB=0
 mkdir -p "$T/bin" "$T/ready" "$KARB_ETC" "$T/traefik" "$KARB_LIB/units"
 cp "$root/deploy/karb.service" "$KARB_LIB/units/karb@.service"
 cp "$root/deploy/karb-backup@.service" "$root/deploy/karb-backup@.timer" "$KARB_LIB/units/"
@@ -53,7 +55,9 @@ mkbin t030 v0.3.0 broken
 mkbin t040 v0.4.0 badaudit
 
 # systemctl: logs every call; start/restart runs the site's pinned binary;
-# the backup unit copies the database like `karb backup --dir` would.
+# the backup unit copies the database like `karb backup --dir` would (an
+# unreadable one fails; $STUB/rotate names a file rotation removes), then
+# runs the unit's second step, `karb-ctl backup-files`.
 cat >"$T/bin/systemctl" <<'EOF'
 #!/usr/bin/env bash
 set -eu
@@ -66,7 +70,10 @@ start | restart)
 		s=${unit#karb-backup@}; s=${s%.service}
 		n=$(($(cat "$STUB/backups" 2>/dev/null || echo 0) + 1)); echo "$n" >"$STUB/backups"
 		d=$KARB_STATE/karb-backups/$s; mkdir -p "$d"
-		cp "$KARB_STATE/karb/$s/karb.db" "$d/karb-20261208T$(printf %06d "$n")Z.db" ;;
+		[[ $(head -c 15 "$KARB_STATE/karb/$s/karb.db") == "SQLite format 3" ]] || exit 1
+		cp "$KARB_STATE/karb/$s/karb.db" "$d/karb-20261208T$(printf %06d "$n")Z.db"
+		if [[ -f $STUB/rotate ]]; then rm -f "$(cat "$STUB/rotate")" "$STUB/rotate"; fi
+		bash "$CTL" backup-files "$KARB_STATE/karb/$s" "$d" ;;
 	karb@*.service)
 		s=${unit#karb@}; s=${s%.service}
 		# Test hooks: one restart that fails, or one that never gets ready.
@@ -448,6 +455,150 @@ rm -f "$T/traefik/karb-tau.yml"; run provision tau "$T/v1.bin" v1 || true
 run suspend tau
 check "set-host: a suspended site is refused" not run set-host tau tau.ir
 check "set-host: suspended refusal says resume" grep -q 'resume' "$T/out"
+
+# --- a backup carries the files (storage, engine, themes, apps) ------------------
+# Its own site, so that nothing above or below depends on it.
+printf 'phi phi.example 18095\n' >>"$KARB_ETC/instances"
+check "files: provision phi" run provision phi "$T/v1.bin" v1
+D=$KARB_STATE/karb/phi B=$KARB_STATE/karb-backups/phi
+check "backup unit archives the files after the database" [ "$(grep '^ExecStart=' "$SYSTEMD_DIR/karb-backup@.service" | sed -n 2p)" = 'ExecStart=/usr/local/sbin/karb-ctl backup-files /var/lib/karb/%i /var/lib/karb-backups/%i' ]
+check "backup unit names its failure alert" grep -qx 'OnFailure=karb-backup-alert@%i.service' "$SYSTEMD_DIR/karb-backup@.service"
+mkdir -p "$D/storage/objects/o" "$D/storage/uploads/u1" "$D/storage/tmp" "$D/engine/agents" "$D/themes/active" "$D/apps/cad"
+printf 'PICTURE\n' >"$D/storage/objects/o/picture one"
+printf 'key\n' >"$D/storage/signing.key"
+chmod 0600 "$D/storage/signing.key"
+echo part >"$D/storage/uploads/u1/1"
+echo joined >"$D/storage/tmp/u1"
+echo half >"$D/storage/objects/o/x.tmp"
+echo budget >"$D/engine/agents/drafter.toml"
+echo theme >"$D/themes/active/home.html"
+echo app >"$D/apps/cad/index.html"
+ln -s /etc/hostname "$D/apps/cad/outside"
+backup_of() { run backup phi && tail -1 "$T/out"; }
+arch() { echo "${1%.db}.files.tar"; }
+listed() { tar -tf "$(arch "$1")" | grep -qx "$2"; }
+inode() { stat -c %i "$1" 2>/dev/null || stat -f %i "$1"; }
+set1=$(backup_of)
+check "files: the archive is beside the database copy" [ -f "$(arch "$set1")" ]
+check "files: the archive is 0600" [ "$(mode_of "$(arch "$set1")")" = 600 ]
+for f in 'storage/objects/o/picture one' storage/signing.key engine/agents/drafter.toml themes/active/home.html apps/cad/index.html; do
+	check "files: carries $f" listed "$set1" "$f"
+done
+check "files: leaves out unfinished uploads and links" not grep -Eq 'uploads/|storage/tmp|x\.tmp|outside' <(tar -tf "$(arch "$set1")")
+check "files: nothing half-written is left" [ -z "$(find "$B" -name '.karb-*')" ]
+check "files: a link is reported" run backup-files "$D" "$B"
+check "files: says it is not carried" grep -q 'links under .* not carried' "$T/out"
+check "files: status" run status phi
+check "files: the newest backup is still the database" grep -q "$(basename "$set1")\$" "$T/out"
+set2=$(backup_of)
+check "files: unchanged files are stored once" [ "$(inode "$(arch "$set1")")" = "$(inode "$(arch "$set2")")" ]
+echo more >"$D/storage/objects/o/second"
+set3=$(backup_of)
+check "files: changed files get their own archive" [ "$(inode "$(arch "$set2")")" != "$(inode "$(arch "$set3")")" ]
+check "files: and the earlier archive is as it was" not listed "$set2" storage/objects/o/second
+rm "$set1"
+check "files: backup after a database copy is rotated away" run backup phi
+check "files: its archive goes too" [ ! -e "$(arch "$set1")" ]
+check "files: the others stay" [ -f "$(arch "$set2")" ]
+
+# A short disk, and an archiver that dies: the database is saved, no archive
+# appears, and it is reported.
+printf '#!/usr/bin/env bash\necho "Filesystem 1024-blocks Used Available Capacity Mounted"\necho "x 100 99 1 99%% /"\n' >"$T/bin/df-full"
+printf '#!/usr/bin/env bash\n[[ $1 == -cf ]] || exec tar "$@"\necho half >"$2"; exit 2\n' >"$T/bin/tar-dies"
+chmod +x "$T/bin/df-full" "$T/bin/tar-dies"
+count() { find "$B" -name "$1" | wc -l | tr -d ' '; }
+for broken in "DF=$T/bin/df-full" "TAR=$T/bin/tar-dies" "FILES_RESERVE_KB=999999999999"; do
+	dbs=$(count 'karb-*.db') tars=$(count 'karb-*.files.tar')
+	check "${broken%%=*}: backup exits non-zero" not env "$broken" bash "$ctl" backup phi >"$T/out" 2>&1
+	check "${broken%%=*}: says the files are not in it" grep -q 'NOT in this backup' "$T/out"
+	check "${broken%%=*}: the database copy landed" [ "$(count 'karb-*.db')" = $((dbs + 1)) ]
+	check "${broken%%=*}: no archive, whole or half" [ "$(count 'karb-*.files.tar')" = "$tars" -a -z "$(find "$B" -name '.karb-*')" ]
+done
+check "short disk: an upgrade still goes on" env "DF=$T/bin/df-full" bash "$ctl" upgrade phi "$T/v2.bin" v2 >"$T/out" 2>&1
+echo after-upgrade >"$D/storage/objects/o/after-upgrade"
+check "rollback: works" run rollback phi
+check "rollback: leaves newer files where they are" [ -f "$D/storage/objects/o/after-upgrade" ]
+check "rollback: says so" grep -q 'files in .* stay as they are' "$T/out"
+rm "$D/storage/objects/o/after-upgrade"
+
+# --- restore puts the files back ---------------------------------------------
+rm "$D/apps/cad/outside"
+set4=$(backup_of)
+rm "$D/storage/objects/o/picture one"
+rm -r "$D/themes"
+echo newer >"$D/storage/objects/o/newer"
+if [[ $(id -u) == 0 ]]; then chown -R 65534:65534 "$D"; fi
+owner() { stat -c %u:%g "$1" 2>/dev/null || stat -f %u:%g "$1"; }
+check "restore with files" run restore phi "$set4"
+check "restore: the uploaded picture is back" [ "$(cat "$D/storage/objects/o/picture one" 2>/dev/null)" = PICTURE ]
+check "restore: engine, themes and apps are back" [ -f "$D/engine/agents/drafter.toml" -a -f "$D/themes/active/home.html" -a -f "$D/apps/cad/index.html" ]
+check "restore: a file uploaded since is kept aside, not overwritten" [ -n "$(ls "$D"/storage.before-*/objects/o/newer 2>/dev/null)" ]
+check "restore: it is not in the restored storage" [ ! -e "$D/storage/objects/o/newer" ]
+check "restore: files are owned like the data directory" [ "$(owner "$D/storage/objects/o/picture one")" = "$(owner "$D")" ]
+check "restore: the signing key stays 0600" [ "$(mode_of "$D/storage/signing.key")" = 600 ]
+check "restore: no staging left" [ -z "$(find "$D" -maxdepth 1 -name '.restore-*')$(find "$KARB_STATE" -maxdepth 1 -name '.karb-restore.*')" ]
+
+# The chosen backup is rotated away by the restore's own safety backup.
+echo "$set4" >"$T/rotate"
+rm "$D/storage/objects/o/picture one"
+check "restore of a backup the safety backup rotates" run restore phi "$set4"
+check "rotated: it was rotated away" [ ! -e "$set4" ]
+check "rotated: and still restored, with its files" [ -f "$D/storage/objects/o/picture one" -a -f "$D/karb.db" ]
+check "rotated: the site is ready" [ -f "$T/ready/phi" ]
+
+# A backup from before files were carried.
+cp "$set3" "$T/old.db"
+echo keep >"$D/storage/objects/o/keep"
+check "restore of a backup with no files archive" run restore phi "$T/old.db"
+check "restore: says the files were not restored" grep -q 'NOT restored' "$T/out"
+check "restore: and leaves them" [ -f "$D/storage/objects/o/keep" ]
+
+# Archives a backup never writes are refused before anything changes.
+if command -v python3 >/dev/null; then
+	cp "$set3" "$T/bad.db"
+	before=$(db phi)
+	for kind in dotdot absolute other symlink hardlink; do
+		python3 -I -c '
+import io, sys, tarfile
+out, kind = sys.argv[1], sys.argv[2]
+with tarfile.open(out, "w") as t:
+    names = {"dotdot": "storage/../../escape", "absolute": "/tmp/karb-escape", "other": "karb.db"}
+    i = tarfile.TarInfo(names.get(kind, "storage/link"))
+    if kind in ("symlink", "hardlink"):
+        i.type = tarfile.SYMTYPE if kind == "symlink" else tarfile.LNKTYPE
+        i.linkname = "/etc/passwd"
+        t.addfile(i)
+    else:
+        i.size = 1
+        t.addfile(i, io.BytesIO(b"x"))
+' "$T/bad.files.tar" "$kind"
+		: >"$T/log"
+		check "restore refuses an archive with: $kind" not run restore phi "$T/bad.db"
+		check "$kind: says why" grep -q 'a karb backup never does' "$T/out"
+		check "$kind: nothing changed, site not stopped" [ "$(db phi)" = "$before" -a -f "$D/storage/objects/o/keep" -a ! -s "$T/log" ]
+	done
+	check "no file escaped the data directory" [ ! -e "$KARB_STATE/karb/escape" -a ! -e /tmp/karb-escape ]
+	echo garbage >"$T/bad.files.tar"
+	check "restore refuses an unreadable archive" not run restore phi "$T/bad.db"
+fi
+
+# --- restore over a damaged database -----------------------------------------
+set5=$(backup_of)
+printf 'CORRUPT' >"$D/karb.db"
+echo wal >"$D/karb.db-wal"
+echo shm >"$D/karb.db-shm"
+: >"$T/log"
+check "damaged: restore without the flag is refused" not run restore phi "$set5"
+check "damaged: the refusal names the flag" grep -q -- "karb-ctl restore phi $set5 --damaged" "$T/out"
+check "damaged: nothing changed" [ "$(cat "$D/karb.db")" = CORRUPT -a -f "$D/karb.db-wal" ]
+check "damaged: the site was not stopped" not grep -q 'stop karb@phi' "$T/log"
+check "damaged: an unknown flag is refused" not run restore phi "$set5" --force
+check "damaged: restore with the flag" run restore phi "$set5" --damaged
+check "damaged: the database is the backup's" grep -q 'SQLite format 3' "$D/karb.db"
+check "damaged: the damaged database is kept" grep -qx CORRUPT <(for f in "$D"/karb.db.before-*; do cat "$f"; echo; done)
+check "damaged: its wal and shm are kept" [ "$(cat "$D"/karb.db-wal.before-*)" = wal -a "$(cat "$D"/karb.db-shm.before-*)" = shm ]
+check "damaged: says what was not saved and where it is" grep -q "NOT saved: .*$D/karb.db\*.before-" "$T/out"
+check "damaged: the site is ready" [ -f "$T/ready/phi" ]
 
 # --- remove --------------------------------------------------------------------
 check "remove alpha" run remove alpha
