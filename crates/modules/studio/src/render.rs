@@ -15,6 +15,10 @@ pub enum RenderError {
     CanvasTooLarge {
         max: u32,
     },
+    /// Both sides are allowed, but together they hold too many pixels.
+    CanvasTooManyPixels {
+        max: u64,
+    },
     NoSuchPage {
         page: u32,
         pages: u32,
@@ -50,7 +54,9 @@ impl RenderError {
         match self {
             RenderError::NotPaged => "studio.render.not_paged",
             RenderError::NoCanvas => "studio.render.no_canvas",
-            RenderError::CanvasTooLarge { .. } => "studio.render.canvas_too_large",
+            RenderError::CanvasTooLarge { .. } | RenderError::CanvasTooManyPixels { .. } => {
+                "studio.render.canvas_too_large"
+            }
             RenderError::NoSuchPage { .. } => "studio.render.no_such_page",
             RenderError::Presentation(_) => "studio.render.props",
             RenderError::Unsupported { .. } => "studio.render.unsupported",
@@ -70,6 +76,9 @@ impl std::fmt::Display for RenderError {
             RenderError::NoCanvas => write!(f, "the composition has no canvas"),
             RenderError::CanvasTooLarge { max } => {
                 write!(f, "a side of the canvas is above {max} pixels")
+            }
+            RenderError::CanvasTooManyPixels { max } => {
+                write!(f, "the canvas holds more than {max} pixels")
             }
             RenderError::NoSuchPage { page, pages } => {
                 write!(f, "page {page} does not exist; there are {pages}")

@@ -20,6 +20,12 @@ use crate::{Composition, Content, Issue, Item, Kind, Placement, RenderError};
 /// the picture is held in memory whole.
 pub const MAX_RENDER_SIDE: u32 = 4096;
 
+/// The most pixels the renderer draws in one picture: the size of a phone
+/// story (1080 by 1920), so a post, a portrait and a story all fit. A picture
+/// is held in memory whole, several bytes a pixel, inside the site's memory
+/// limit.
+pub const MAX_RENDER_PIXELS: u64 = 1080 * 1920;
+
 /// The most text items one page draws.
 pub const MAX_TEXTS_PER_PAGE: usize = 8;
 /// The most characters one page draws, over all its texts. A still read on
@@ -207,6 +213,11 @@ impl Composition {
         if canvas.width > MAX_RENDER_SIDE || canvas.height > MAX_RENDER_SIDE {
             return Err(RenderError::CanvasTooLarge {
                 max: MAX_RENDER_SIDE,
+            });
+        }
+        if u64::from(canvas.width) * u64::from(canvas.height) > MAX_RENDER_PIXELS {
+            return Err(RenderError::CanvasTooManyPixels {
+                max: MAX_RENDER_PIXELS,
             });
         }
         let pages = self.page_count();

@@ -248,6 +248,32 @@ fn what_cannot_be_drawn_is_refused_with_a_code() {
     r.render_page(&media, 1).unwrap();
 }
 
+/// The largest picture is a phone story: a post, a portrait and a story are
+/// drawn, and a canvas with more pixels is refused whatever its shape.
+#[test]
+fn a_canvas_is_bounded_by_its_pixels() {
+    let r = TakumiRenderer::new();
+    let sized = |width: u32, height: u32| {
+        carousel()
+            .apply(&[Op::SetCanvas {
+                canvas: Some(Canvas { width, height }),
+            }])
+            .unwrap()
+    };
+    for (w, h) in [(1080, 1920), (1920, 1080)] {
+        let img = pixels(&r.render_page(&sized(w, h), 0).unwrap());
+        assert_eq!((img.width(), img.height()), (w, h));
+    }
+    for (w, h) in [(1080, 1921), (2048, 2048), (4096, 4096)] {
+        let refused = r.render_page(&sized(w, h), 0).unwrap_err();
+        assert_eq!(
+            refused.code(),
+            "studio.render.canvas_too_large",
+            "{w}x{h}: {refused}"
+        );
+    }
+}
+
 #[test]
 fn a_page_with_no_text_is_its_background() {
     let c = carousel()
