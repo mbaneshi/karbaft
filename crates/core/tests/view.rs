@@ -883,10 +883,10 @@ fn a_prefix_is_shown_only_when_every_op_in_it_applies() {
     );
     let bind = json!({"op": "bind", "id": "c", "bind": {"from": "test.totals"}});
     assert_eq!(
-        view::view_prefix(&root, &[card.clone()], by),
+        view::view_prefix(&root, std::slice::from_ref(&card), by),
         (0, root.clone())
     );
-    let both = [card.clone(), bind.clone()];
+    let both = [card, bind];
     let bound_card = applied(&both, by);
     assert_eq!(
         bound_card.children[0].bind,

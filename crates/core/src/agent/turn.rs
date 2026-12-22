@@ -10,7 +10,10 @@
 //! Every model call is metered (C1): a wallet hold of the price list's
 //! estimate before it, the actual cost captured after, the hold released if
 //! the call fails.
+//! A turn whose caller can draw a view is also offered the two tools of
+//! `answer.rs`, and its reply may carry a view (UI primitives stage 6b-3).
 
+use super::answer::{self, Answer, TurnOptions};
 use super::brain::{Brain, brain_prompt};
 use super::telemetry::{self, ErrorCategory, InvStatus, Invocation};
 use super::tools::{command_name, command_tools};
@@ -268,6 +271,8 @@ pub struct TurnOutcome {
     pub changeset_id: Option<String>,
     /// The proposals this turn filed for record changes, in the order asked.
     pub proposal_ids: Vec<String>,
+    /// The view the reply carries: the root node of the checked tree.
+    pub view: Option<Value>,
 }
 
 /// The person a turn acts for: the human behind an `Actor::agent_for` sub.
@@ -435,7 +440,7 @@ fn simulation_error(e: &FieldErrorsAt) -> String {
 }
 
 /// Field errors as the model reads them: `{pointer: {code, message}}`.
-fn field_errors(errors: &FieldErrors) -> Value {
+pub(super) fn field_errors(errors: &FieldErrors) -> Value {
     let map: serde_json::Map<String, Value> = errors
         .codes
         .iter()
@@ -624,6 +629,18 @@ pub async fn run_turn(
     conversation_id: Option<&str>,
     text: &str,
 ) -> Result<TurnOutcome, AgentError> {
+    run_turn_with(deps, ctx, conversation_id, text, TurnOptions::default()).await
+}
+
+/// [`run_turn`] for a caller that says what it can do with the reply:
+/// `options.views` offers the turn the tools that put a view under it.
+pub async fn run_turn_with(
+    deps: &AgentDeps,
+    ctx: &Ctx,
+    conversation_id: Option<&str>,
+    text: &str,
+    options: TurnOptions,
+) -> Result<TurnOutcome, AgentError> {
     if !deps.ai.has_provider() {
         return Err(AgentError::Missing);
     }
@@ -638,6 +655,7 @@ pub async fn run_turn(
         text,
         None,
         Provenance::Internal,
+        options,
     )
     .await
 }
@@ -687,6 +705,8 @@ pub async fn run_bot_turn(
         Some(&key),
         // The bot's turn comes from the owner's linked chat.
         Provenance::Internal,
+        // A chat client shows text only: the turn is offered no view tool.
+        TurnOptions::default(),
     )
     .await;
     guard.key = None;
@@ -814,6 +834,7 @@ async fn claim(
         reply: reply.content,
         changeset_id,
         proposal_ids,
+        view: None,
     }))
 }
 
@@ -846,6 +867,7 @@ async fn next_call_index(pool: &SqlitePool, key: &str) -> anyhow::Result<i64> {
 
 /// The turn itself. `bot_key` is set for [`run_bot_turn`]: it is the turn's
 /// id, and the stored messages mark its `bot_turn` row done.
+#[allow(clippy::too_many_arguments)]
 async fn run_turn_inner(
     deps: &AgentDeps,
     ctx: &Ctx,
@@ -856,6 +878,7 @@ async fn run_turn_inner(
     // What the proposals this turn files say about where the request came
     // from. A new entry point that carries outside content passes `Untrusted`.
     provenance: Provenance,
+    options: TurnOptions,
 ) -> Result<TurnOutcome, AgentError> {
     let owner = owner_of(ctx);
     let _one_at_a_time = deps.locks.lock(&conversation_id).await;
@@ -870,9 +893,16 @@ async fn run_turn_inner(
     };
 
     let brain: Brain = deps.settings.get_typed().await?;
-    let mut context = vec![Message::system(&system_prompt(&brain))];
+    let mut prompt = system_prompt(&brain);
+    let mut tools = toolbox(deps, ctx);
+    // A caller that can draw a view: the two view tools and their sentences.
+    let mut answer = options.views.map(|choices| Answer::new(choices, None));
+    if answer.is_some() {
+        tools.specs.extend(Answer::specs());
+        prompt = format!("{prompt}\n\n{}", answer::INSTRUCTIONS);
+    }
+    let mut context = vec![Message::system(&prompt)];
     context.extend(prior);
-    let tools = toolbox(deps, ctx);
     let (prices, _) = wallet::prices(&deps.pool, deps.config_prices.as_deref()).await?;
     let purse = WalletCtx::new(&deps.pool, ctx);
     let turn_ref = bot_key.map_or_else(|| ctx.ids.new_id(), str::to_owned);
@@ -1005,10 +1035,26 @@ async fn run_turn_inner(
         }
         for call in &calls {
             tool_calls += 1;
-            let result = run_tool(deps, ctx, &tools, &mut draft, &mut proposed, call).await?;
+            // A view tool is the turn's own: it is taken before the commands.
+            let result = match answer.as_mut().and_then(|a| a.run(call)) {
+                Some(result) => result,
+                None => run_tool(deps, ctx, &tools, &mut draft, &mut proposed, call).await?,
+            };
             new.push(Message::tool(&call.id, &result));
         }
     }
+    // A view needs its text, and a turn that ran out of calls on a view
+    // that never passed says so: the fixed sentence is the stored reply.
+    let queued = !draft.is_empty() || !proposed.is_empty();
+    let fixed = answer.as_ref();
+    if let Some(fixed) = fixed.and_then(|a| a.fixed_reply(reply.as_deref(), queued)) {
+        if reply.is_some() {
+            new.pop();
+        }
+        new.push(Message::assistant(fixed));
+        reply = Some(fixed.to_owned());
+    }
+    let view = answer.and_then(Answer::take);
     let reply = reply.unwrap_or_else(|| {
         new.push(Message::assistant(CAPPED_REPLY));
         CAPPED_REPLY.to_owned()
@@ -1066,15 +1112,20 @@ async fn run_turn_inner(
         }
         reply
     };
+    let mut after = json!({"conversation_id": conversation_id, "model_calls": model_calls,
+                           "tool_calls": tool_calls, "changeset_id": changeset_id,
+                           "proposal_ids": proposal_ids});
+    if view.is_some() {
+        // That there was a view, never the view.
+        after["view"] = json!(true);
+    }
     store(
         deps,
         ctx,
         owner,
         &conversation_id,
         &new,
-        json!({"conversation_id": conversation_id, "model_calls": model_calls,
-               "tool_calls": tool_calls, "changeset_id": changeset_id,
-               "proposal_ids": proposal_ids}),
+        after,
         bot_key.map(|key| (key, changeset_id.as_deref())),
     )
     .await?;
@@ -1083,6 +1134,7 @@ async fn run_turn_inner(
         reply,
         changeset_id,
         proposal_ids,
+        view,
     })
 }
 
