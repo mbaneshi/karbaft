@@ -222,7 +222,17 @@ impl Tx {
         version: i64,
     ) -> Result<i64, CommandError> {
         let def = self.db.def(type_)?;
-        let v = update_in(&mut self.tx, ctx, &def, id, data, version, &self.command).await?;
+        let v = update_in(
+            &mut self.tx,
+            ctx,
+            &def,
+            id,
+            data,
+            version,
+            None,
+            &self.command,
+        )
+        .await?;
         self.events += 1;
         self.emitted.push((def, id.to_owned(), "updated"));
         Ok(v)
