@@ -10,6 +10,9 @@ pub fn t(lang: Lang, key: &str) -> &'static str {
     let (fa, ar, en) = match key {
         "main_nav" => ("اصلی", "الرئيسية", "Main"),
         "footer_nav" => ("پانویس", "التذييل", "Footer"),
+        "bar_label" => ("دسترسی سریع", "وصول سريع", "Quick actions"),
+        "bar_call" => ("تماس", "اتصال", "Call"),
+        "bar_book" => ("نوبت بگیرید", "احجز موعدًا", "Book"),
         "blog" => ("وبلاگ", "المدونة", "Blog"),
         "privacy" => ("حریم خصوصی", "الخصوصية", "Privacy"),
         "admin_login" => ("ورود مدیر", "دخول المدير", "Admin sign-in"),

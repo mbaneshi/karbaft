@@ -24,6 +24,7 @@ pub mod pack_demo;
 pub mod pages_cli;
 pub mod pay;
 pub mod phone_codes;
+pub mod phone_ui;
 pub mod plans;
 mod posts_source;
 pub mod problem;

@@ -13,7 +13,7 @@ import brands from './e2e-site/brands.json' with { type: 'json' };
  */
 const ids = Object.keys(brands).filter((k) => !k.startsWith('$'));
 /** The proof sites (UI primitives stage 5e): a pack each, no theme package. */
-export const PROOF_PORTS = { storefront: 4309, houshkar: 4310 } as const;
+export const PROOF_PORTS = { storefront: 4309, houshkar: 4310, dental: 4311 } as const;
 
 export default defineConfig({
 	testDir: 'e2e-site',

@@ -1,5 +1,6 @@
 //! The public site: pages, blog, theme static files, form submissions.
 
+use crate::phone_ui::PhoneSettings;
 use crate::style::StyleUse;
 use crate::{
     analytics::{self, Visit},
@@ -327,7 +328,17 @@ pub(crate) async fn base_ctx_in(
         (has_posts, &blog_href),
         pl.lang,
     );
+    let bar = state
+        .settings
+        .get_typed::<PhoneSettings>()
+        .await
+        .unwrap_or_else(|e| {
+            tracing::warn!(error = %e, "phone settings unreadable; the features stay off");
+            PhoneSettings::default()
+        })
+        .bar(&pl.prefix, pl.lang);
     let site = context! {
+        bar => bar,
         nav_pages => nav_pages,
         has_posts => has_posts,
         header => header,
