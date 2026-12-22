@@ -101,6 +101,10 @@ const READS: &[&str] = &[
     "mcp.key.list",
     "crm.stage_history",
     "crm.payments",
+    // Colleagues: the list writes nothing, and the server's place for ending
+    // a switched-off user's turns does nothing until the engine offers it.
+    "users.list",
+    "colleagues.end_turns",
 ];
 
 /// Commands allowed to call a provider, and the one call each may make.
@@ -916,6 +920,34 @@ async fn file_proposal(w: &World, origin: &str, key: &str) {
 /// cannot slip past these invariants.
 async fn prepare(w: &World, name: &str) -> Value {
     match name {
+        // Colleagues: the acting owner and one more user have to exist.
+        "users.list" => {
+            staff_rows(w).await;
+            json!({})
+        }
+        "users.add" => {
+            staff_rows(w).await;
+            json!({"username": "k1-hamkar", "phone": "09121234567", "role": "admin"})
+        }
+        "users.set_role" => {
+            staff_rows(w).await;
+            karb_core::staff::ensure_role(&w.state.pool, "k1-role", &["page:read".to_owned()])
+                .await
+                .unwrap();
+            json!({"id": "k1-user", "role": "k1-role"})
+        }
+        "users.set_active" => {
+            staff_rows(w).await;
+            json!({"id": "k1-user", "active": false})
+        }
+        "users.sign_in_link" => {
+            staff_rows(w).await;
+            json!({"id": "k1-user"})
+        }
+        "colleagues.end_turns" => {
+            json!({"entity_type": "user", "entity_id": "k1-user",
+                   "event": "user.switched_off", "at": "2026-12-22T09:00:00.000Z"})
+        }
         "settings.update" => json!({"group": "theme", "version": 0,
             "value": {"primary": "#112233", "accent": "#445566", "radius": 4, "scale": 1.0}}),
         "notify.link_code" => json!({}),
@@ -1653,6 +1685,29 @@ async fn layout_on(w: &World) {
     .unwrap();
 }
 
+/// Two owners in the database: the acting one (`owner-1`) and `k1-user`.
+async fn staff_rows(w: &World) {
+    for (id, name) in [("owner-1", "owner"), ("k1-user", "k1-other")] {
+        sqlx::query(
+            "INSERT INTO users (id, username, password_hash, created_at)
+             VALUES (?, ?, '!', '2026-12-22T00:00:00.000Z')",
+        )
+        .bind(id)
+        .bind(name)
+        .execute(&w.state.pool)
+        .await
+        .unwrap();
+        sqlx::query(
+            "INSERT INTO user_roles (user_id, role_id)
+             SELECT ?, id FROM roles WHERE name = 'admin'",
+        )
+        .bind(id)
+        .execute(&w.state.pool)
+        .await
+        .unwrap();
+    }
+}
+
 /// The input of a generic entity command (`<type>.<verb>`), after its setup.
 async fn generic_input(w: &World, type_: &str, verb: &str) -> Value {
     match verb {
@@ -2019,6 +2074,10 @@ const CAUSE_NOT_APPLICABLE: &[&str] = &[
     // Moves a bookmark and schedules run-once jobs (both infrastructure),
     // with each job's own event.
     "subscription.scan",
+    // Writes nothing (listed in READS).
+    "users.list",
+    // Writes nothing yet (listed in READS).
+    "colleagues.end_turns",
 ];
 
 /// K1 companion: a command that changes business data writes at least one
