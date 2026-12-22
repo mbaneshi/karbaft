@@ -1,6 +1,6 @@
 # Iran Business Index: architecture proposal
 
-**Date:** 2026-12-22 · **Status:** draft for the founder. Planning only: no code, no data collection, no outreach, no production change.
+**Date:** 2026-12-22 · **Status:** architecture approved by the founder on 2026-12-22, with the daily Iran file as the OSM source. M1 is not approved yet (§14). Planning only: no code, no data collection, no outreach, no production change.
 **Epic:** #745. **Separate from:** #415 (revenue circulation); §9 is the contract between the two.
 **Builds on:** `tools/lead-scout` and PR #743 (industry profiles, fail-closed source policy), the private `find-clinic` tool, ADR 0004 (Persian text), 0008, 0020, 0024, 0029, 0031 and 0042 (jobs), FD-24, FD-54, FD-57, FD-58.
 **Box (FD-24):** control room. It is a Karbaft operator tool, never part of a customer's site.
@@ -296,14 +296,14 @@ M1 starts from a copy of the profile and policy code in PR #743 (industry profil
 
 ## 14. Decisions for the founder
 
-1. **Approve this architecture** as the outcome of M0.
-2. **Start M1**, as cut in §10 and §11. M1 needs a name and a GitHub account for its private repository.
-3. **Read OSM from the daily Iran file** instead of the Overpass server. Recommended: yes.
-4. **Permission requests.** Should we ask any Iranian body in writing for its list? Recommended: wait for M1's field counts, then ask one.
+1. **Approve this architecture** as the outcome of M0. **Approved 2026-12-22.**
+2. **Start M1**, as cut in §10 and §11. **Open.** M1 needs a name and a GitHub account for its private repository.
+3. **Read OSM from the daily Iran file** instead of the Overpass server. **Approved 2026-12-22.**
+4. **Permission requests.** **Open.** Should we ask any Iranian body in writing for its list? Recommended: wait for M1's field counts, then ask one.
 
 Written as my call, to correct if wrong: one row per establishment; the 98% merge gate; the 10% drop limit; weekly refresh; 24-month deletion; no AI in the first loop; suspension hides and only revocation deletes; M1 stops at a dry run.
 
-If approved, two records follow: an ADR for the permanent id and `source_ref` format, and an M1 plan. The ADR must be accepted before the first real import, because the format is a one-way door once the CRM stores it.
+Two records follow: an ADR for the permanent id and `source_ref` format, and an M1 plan. The ADR must be accepted before the first real import, because the format is a one-way door once the CRM stores it.
 
 ## Sources
 
