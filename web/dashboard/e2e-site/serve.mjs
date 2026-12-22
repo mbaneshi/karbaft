@@ -1,11 +1,15 @@
 // @ts-nocheck -- a Node test helper; the dashboard tsconfig has no Node types.
 // Starts one `karb serve` for a conformance brand: a fresh data dir, the
 // professional pack with the brand's theme, an admin user, then serve.
-// Usage: KARB_BIN=<path to karb> node e2e-site/serve.mjs <brand-id>
+// Usage: KARB_BIN=<path to karb> node e2e-site/serve.mjs <brand-id> [member]
+// With `member`, a second site of the same brand with visitor sign-in on
+// (`[end_users]` and an SMS provider that is never called), on its own port and data dir (member.spec.ts): the brand's
+// first site, and every baseline made from it, stays as it is.
 // The data dir is `$TMPDIR/karb-site-e2e/<brand>` (the publish test opens
 // its SQLite file to queue a changeset).
 
 import { spawn, spawnSync } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
@@ -18,16 +22,27 @@ if (!bin) throw new Error('set KARB_BIN to the karb binary');
 
 const BRANDS = JSON.parse(readFileSync(join(dirname(fileURLToPath(import.meta.url)), 'brands.json'), 'utf8'));
 if (!(id in BRANDS) || id.startsWith('$')) throw new Error(`unknown brand ${id}`);
-const { port, theme, palette } = BRANDS[id];
+const member = process.argv[3] === 'member';
+if (process.argv[3] && !member) throw new Error('usage: serve.mjs <brand-id> [member]');
+const { theme, palette } = BRANDS[id];
+const port = BRANDS[id].port + (member ? 20 : 0);
 
 const dataDir = (brand) => join(tmpdir(), 'karb-site-e2e', brand);
-const dir = dataDir(id);
+const dir = dataDir(member ? `${id}-member` : id);
 rmSync(dir, { recursive: true, force: true });
 mkdirSync(join(dir, 'data'), { recursive: true });
 const config = join(dir, 'site.toml');
+// A sign-in page asks for a number only where an SMS provider is set. This one
+// is never called (no test posts a number); its key is made here.
+let sms = '';
+if (member) {
+	const key = join(dir, 'sms.key');
+	writeFileSync(key, randomUUID(), { mode: 0o600 });
+	sms = `\n[[sms]]\nprovider = "smsgate"\nkey_file = "${key}"\napi_base = "http://127.0.0.1:9"\nuser = "test"\n`;
+}
 writeFileSync(
 	config,
-	`data_dir = "${join(dir, 'data')}"\nbind = "127.0.0.1:${port}"\nbase_url = "http://127.0.0.1:${port}/"\n`
+	`data_dir = "${join(dir, 'data')}"\nbind = "127.0.0.1:${port}"\nbase_url = "http://127.0.0.1:${port}/"\n${member ? '\n[end_users]\n' : ''}${sms}`
 );
 // The professional pack as it was before the packs moved to version 2 (UI
 // primitives stage 5d-2): the brand baselines (two-brands.spec.ts,
