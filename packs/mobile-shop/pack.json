@@ -969,7 +969,7 @@
     },
     {
       "type": "shop_settings",
-      "key": "site",
+      "key": "shop-settings",
       "data": {
         "key": "site",
         "on_delivery": true,
