@@ -33,6 +33,12 @@ pub(crate) fn register(m: &mut ModuleBuilder) {
         intake: None,
     });
     m.public_page(PublicPage {
+        path: "/licenses/compare",
+        load: crate::compare_page::compare_page,
+        template: "licenses/compare.html",
+        intake: None,
+    });
+    m.public_page(PublicPage {
         path: "/sectors",
         load: crate::sector_pages::sectors_page,
         template: "licenses/sectors.html",
@@ -49,6 +55,10 @@ pub(crate) fn register(m: &mut ModuleBuilder) {
         (
             "licenses/detail.html",
             include_str!("../templates/detail.html"),
+        ),
+        (
+            "licenses/compare.html",
+            include_str!("../templates/compare.html"),
         ),
         (
             "licenses/sectors.html",

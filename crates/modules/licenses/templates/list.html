@@ -1,4 +1,4 @@
-{#- The licence finder (module licenses, ADR 0026). `data`: licenses (id, title, issuer, sector, sector_name, requirements, days, offline), total, catalogue, page, pages, prev_href, next_href, the view (q, sector, who, speed, offline, filtered) and sectors (slug, name, count). The whole view is in the address: no script. A site overrides it with theme/licenses/list.html. -#}
+{#- The licence finder (module licenses, ADR 0026). `data`: licenses (id, title, issuer, sector, sector_name, requirements, days, offline), total, catalogue, page, pages, prev_href, next_href, the view (q, sector, who, speed, offline, filtered) and sectors (slug, name, count). The whole view is in the address: no script. Each card has a box to tick; the ticked ones go to /licenses/compare. A site overrides it with theme/licenses/list.html. -#}
 {% extends "base.html" %}
 {% block title %}{% if data.q %}{{ data.q }} · {% endif %}مجوزها{% if data.page > 1 %} · صفحهٔ {{ data.page|fa_digits }}{% endif %} · {{ site.name }}{% endblock %}
 {% block content %}
@@ -13,9 +13,12 @@
 </form>
 <p class="muted">{% if data.filtered %}{{ data.total|fa_digits }} مجوز از {{ data.catalogue|fa_digits }} · <a href="/licenses">همهٔ مجوزها</a>{% else %}{{ data.total|fa_digits }} مجوز{% endif %}</p>
 {% if data.total == 0 %}<p>مجوزی با این مشخصات پیدا نشد. واژهٔ دیگری بنویسید یا یکی از فیلترها را بردارید.</p>{% endif %}
+<form method="get" action="/licenses/compare">
 <ul class="plain-list">{% for l in data.licenses %}
-<li class="card"><a href="/licenses/{{ l.id }}"><strong>{{ l.title }}</strong></a>{% if l.issuer %}<p class="muted">{{ l.issuer }}</p>{% endif %}<p class="muted">{{ l.sector_name }}{% if l.requirements is not none %} · {{ l.requirements|fa_digits }} پیش‌نیاز{% endif %}{% if l.days %} · {{ l.days|fa_digits }} روز کاری{% endif %}{% if l.offline %} · استعلام غیربرخط دارد{% endif %}</p></li>
+<li class="card"><a href="/licenses/{{ l.id }}"><strong>{{ l.title }}</strong></a>{% if l.issuer %}<p class="muted">{{ l.issuer }}</p>{% endif %}<p class="muted">{{ l.sector_name }}{% if l.requirements is not none %} · {{ l.requirements|fa_digits }} پیش‌نیاز{% endif %}{% if l.days %} · {{ l.days|fa_digits }} روز کاری{% endif %}{% if l.offline %} · استعلام غیربرخط دارد{% endif %}</p><label><input type="checkbox" name="c.{{ l.id }}" value="1"> مقایسه</label></li>
 {% endfor %}</ul>
+{% if data.licenses|length > 1 %}<p><button type="submit">مقایسهٔ مجوزهای تیک‌خورده (تا ۳ مجوز)</button></p>{% endif %}
+</form>
 <nav aria-label="صفحه‌ها">
 {% if data.prev_href %}<a class="btn btn-quiet" rel="prev" href="{{ data.prev_href|safe_url }}">قبلی</a>{% endif %}
 <span>صفحهٔ {{ data.page|fa_digits }} از {{ data.pages|fa_digits }}</span>

@@ -163,3 +163,28 @@ async fn the_sector_pages_are_served_and_show_source_text_as_text() {
     let (empty, _d2) = site(false).await;
     assert_eq!(get(&empty, "/sectors").await.0, StatusCode::NOT_FOUND);
 }
+
+#[tokio::test]
+async fn the_compare_page_is_served_without_script_and_kept_out_of_the_index() {
+    let (app, _d) = site(true).await;
+    // One licence only: the page says how to pick, and is still a page.
+    let (status, one) = get(&app, "/licenses/compare?ids=42").await;
+    assert_eq!(status, StatusCode::OK, "{one}");
+    assert!(one.contains("برای مقایسه دست‌کم دو مجوز"), "{one}");
+    assert!(
+        one.contains(r#"<meta name="robots" content="noindex, follow">"#),
+        "{one}"
+    );
+    // `compare` is the comparison, never a licence id.
+    assert!(!one.contains("None"), "{one}");
+    // The finder's cards carry a box to tick, in a plain GET form to the comparison.
+    let (_, list) = get(&app, "/licenses").await;
+    assert!(
+        list.contains(r#"<form method="get" action="/licenses/compare">"#),
+        "{list}"
+    );
+    assert!(
+        list.contains(r#"<input type="checkbox" name="c.42" value="1">"#),
+        "{list}"
+    );
+}

@@ -53,6 +53,10 @@ Checked on the real catalogue on 2026-12-22 against rah-andaz's own code run on 
 
 Checked on 2026-12-22 against rah-andaz's own profile code on its own database, for all 19 sectors: the list is identical and in the same order, and every sector's count, median, offline share, issuers, time ranges, most-asked documents and inquiries and applicant counts are identical. Not ported yet: the family map, the typical path, the fee spread and the guild split (the export does not carry what they need).
 
+## The comparison
+
+`/licenses/compare` puts two or three licences side by side: issuer, stated time, validity, who may apply, the number of real requirements, and in the last row only the requirements each licence has apart from the others. The picks are in the address: `?ids=a,b,c` (as on rah-andaz) or one `c.<id>=1` per box ticked on the finder, whose cards each carry a box and one button. No script; the page is `noindex`. Checked on 2026-12-22 against rah-andaz's own comparison logic for six sets of real licences: 15 of 15 columns identical.
+
 ## Proof that the derivation is right
 
 `crates/modules/licenses/tests/rahandaz_parity.rs` imports the whole real catalogue, derives, and compares with what rah-andaz itself stored. CI cannot hold the 4,902 licences, so the test is ignored by default and run by hand:
