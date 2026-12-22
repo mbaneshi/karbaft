@@ -1,27 +1,56 @@
 //! The footer's link to a visitor's account: there where visitor sign-in is
-//! switched on for the site, between the privacy notice and the admin sign-in
-//! link, in the site's language; absent where it is off.
+//! switched on and an SMS provider is set to carry the code, between the
+//! privacy notice and the admin sign-in link, in the site's language. Where
+//! sign-in is off, or no provider is set, the footer is as if there were no
+//! such link. A set provider does not prove that it delivers.
 
+use async_trait::async_trait;
 use axum::{Router, body::Body, http::Request};
 use http_body_util::BodyExt;
 use karb_core::{
     auth::{Actor, ActorKind},
+    capability::{Capabilities, CapabilityError, SmsProvider},
     config::{Config, EndUsersConfig},
     ctx::Ctx,
+    module::Module,
+    site::SiteModule,
 };
-use karb_server::app::{AppState, build_app};
+use karb_server::app::{AppState, build_app_with};
 use serde_json::{Value, json};
-use std::path::Path;
+use std::{path::Path, sync::Arc};
 use tower::ServiceExt;
 
 const LINK: &str = "<a href=\"/u/account\">";
 
-async fn site(on: bool, dir: &Path) -> (Router, AppState) {
+/// A configured provider. Drawing a page sends nothing.
+struct Sms;
+
+#[async_trait]
+impl SmsProvider for Sms {
+    fn id(&self) -> &'static str {
+        "test"
+    }
+    async fn send(&self, _to: &str, _text: &str) -> Result<String, CapabilityError> {
+        panic!("drawing a page sends nothing")
+    }
+}
+
+async fn site_with(on: bool, provider: bool, dir: &Path) -> (Router, AppState) {
     let config = Config {
         end_users: on.then(EndUsersConfig::default),
         ..Config::minimal(dir)
     };
-    build_app(config).await.unwrap()
+    let modules: Vec<Box<dyn Module>> = vec![Box::new(SiteModule)];
+    let mut caps = Capabilities::default();
+    if provider {
+        caps = caps.with_sms(Arc::new(Sms));
+    }
+    build_app_with(config, modules, caps).await.unwrap()
+}
+
+/// Sign-in `on` or off, with a provider set.
+async fn site(on: bool, dir: &Path) -> (Router, AppState) {
+    site_with(on, true, dir).await
 }
 
 async fn set(state: &AppState, group: &str, value: Value) {
@@ -115,6 +144,26 @@ async fn a_storefront_site_shows_the_link_only_where_sign_in_is_on() {
             "the storefront footer"
         );
         assert_eq!(footer(&html).contains(LINK), on, "on: {on}");
+    }
+}
+
+/// Sign-in switched on with no provider draws the same footer, byte for
+/// byte, as sign-in switched off: in the default theme and in the storefront.
+#[tokio::test]
+async fn without_a_provider_the_footer_is_as_if_sign_in_were_off() {
+    for storefront in [false, true] {
+        let mut footers = Vec::new();
+        for on in [true, false] {
+            let dir = tempfile::tempdir().unwrap();
+            if storefront {
+                install_storefront(dir.path());
+            }
+            let (app, _state) = site_with(on, false, dir.path()).await;
+            let html = get(&app, "/").await;
+            assert!(!html.contains("/u/account"), "on: {on}");
+            footers.push(footer(&html).to_owned());
+        }
+        assert!(footers[0] == footers[1], "storefront: {storefront}");
     }
 }
 
