@@ -1529,6 +1529,22 @@ async fn the_style_schema_the_assistant_sees_lists_every_step() {
             .content
             .contains("named steps, never sizes")
     );
+    let steps = |k: &str| -> Vec<Value> {
+        keys[k]["enum"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|v| !v.is_null())
+            .cloned()
+            .collect()
+    };
+    assert_eq!(steps("enter"), ["fade", "rise", "zoom"].map(|s| json!(s)));
+    assert_eq!(steps("hover"), ["lift", "glow"].map(|s| json!(s)));
+    assert!(
+        seen[0].messages[0]
+            .content
+            .contains("enter (fade, rise, zoom) and hover (lift, glow)")
+    );
 }
 
 // Arranging a page (UI primitives stage 5b-2, #670).

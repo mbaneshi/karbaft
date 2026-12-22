@@ -2,12 +2,15 @@
 //! rules for exactly the style a page uses, sized by the site's scales.
 //! Every part is a step name, a checked scale value or a block id
 //! (`[a-z0-9-]`), so the result is safe inside a `<style>`. Logical
-//! properties only, so right-to-left holds.
+//! properties only, so right-to-left holds. Motion steps (stage 6a, ADR
+//! 0043) are pure CSS: an entrance is a scroll-driven animation and a hover
+//! a transition, both gated by `prefers-reduced-motion:no-preference`, and
+//! nothing at all is emitted when the site's motion base step is zero.
 
 use karb_core::site::{Band, Style};
 use karb_core::theme::scale::{
-    Align, Columns, Css, Direction, HeightStep, Justify, RadiusStep, Responsive, Scales, Scrim,
-    SpaceStep, Tracks,
+    Align, Columns, Css, Direction, Enter, HeightStep, Hover, Justify, RadiusStep, Responsive,
+    Scales, Screen, Scrim, SpaceStep, Tracks,
 };
 use std::collections::BTreeSet;
 
@@ -43,6 +46,66 @@ pub fn layout_steps(st: &Style) -> Vec<LayoutStep> {
     steps
         .flat_map(|(k, v)| v.into_iter().map(move |(s, step)| (k, s, step)))
         .collect()
+}
+
+/// A page block's own keys with the step each names, in form order:
+/// `space_after`, `hide_below`, `hide_from` (3b), then `enter`, `hover` (6a).
+pub fn block_steps(st: &Style) -> Vec<(&'static str, &'static str)> {
+    let keys = [
+        ("space_after", st.space_after.map(SpaceStep::name)),
+        ("hide_below", st.hide_below.map(Screen::name)),
+        ("hide_from", st.hide_from.map(Screen::name)),
+        ("enter", st.enter.map(Enter::name)),
+        ("hover", st.hover.map(Hover::name)),
+    ];
+    keys.into_iter()
+        .filter_map(|(k, step)| step.map(|s| (k, s)))
+        .collect()
+}
+
+/// Whether the site moves at all: its resolved `motion.base` is not zero
+/// (the choice «بدون حرکت», or the site's own value 0).
+pub fn motion_on(scales: &Scales) -> bool {
+    !matches!(scales.motion.base.as_str(), "0ms" | "0s" | "0")
+}
+
+/// Where a motion step's rules go: the keyframes it needs, its entrance rule
+/// or its hover rule.
+enum MotionRule {
+    Enter(&'static str, String),
+    Hover(String),
+}
+
+/// One motion step's rules on selector `sel`; `None` for an unknown step.
+/// Durations and distances are the derived motion variables only, which the
+/// derivation zeroes under reduced motion; the start state of an entrance
+/// lives only in its keyframes, which run only where scroll-driven
+/// animation is supported and motion is wanted, so nothing is ever hidden.
+fn motion_rule(sel: &str, key: &str, step: &str) -> Option<MotionRule> {
+    let keyframes = match (key, step) {
+        ("enter", "fade") => "@keyframes karb-enter-fade{from{opacity:0}}",
+        ("enter", "rise") => {
+            "@keyframes karb-enter-rise{from{opacity:0;translate:0 calc(4 * var(--motion-distance))}}"
+        }
+        ("enter", "zoom") => "@keyframes karb-enter-zoom{from{opacity:0;scale:.94}}",
+        ("hover", "lift") => {
+            return Some(MotionRule::Hover(format!(
+                "@media (hover:hover) and (prefers-reduced-motion:no-preference){{{sel}{{transition:transform var(--motion-fast) ease-out}}{sel}:hover{{transform:translateY(calc(-1 * var(--motion-distance)))}}}}"
+            )));
+        }
+        ("hover", "glow") => {
+            return Some(MotionRule::Hover(format!(
+                "@media (hover:hover){{{sel}:hover{{box-shadow:0 0 0 2px var(--color-accent-edge)}}}}"
+            )));
+        }
+        _ => return None,
+    };
+    Some(MotionRule::Enter(
+        keyframes,
+        format!(
+            "@media (prefers-reduced-motion:no-preference){{@supports (animation-timeline:view()){{{sel}{{animation:karb-enter-{step} linear both;animation-timeline:view();animation-range:entry 0% entry 100%}}}}}}"
+        ),
+    ))
 }
 
 /// The attribute a layout key writes on its container: `data-band` for a
@@ -157,7 +220,10 @@ fn layout_rules(scales: &Scales, key: &str, step: &str, sel: &str) -> Option<Vec
 /// values from the site's scales; "" when there are none. An unknown key or
 /// step writes nothing. Then, for layout (stage 5b): the primitives' base
 /// rules, the layout rules at the base, from the tablet screen up, from the
-/// desktop screen up, and last the nested blocks' own rules.
+/// desktop screen up, and last the nested blocks' own rules. Then, only
+/// when [`motion_on`] (stage 6a): the keyframes, the entrances and the
+/// hovers, each set sorted; a page without motion gets exactly the rules it
+/// got before.
 pub fn node_css(scales: &Scales, uses: &[StyleUse]) -> String {
     let screen = |step: &str| -> Option<&Css> {
         match step {
@@ -200,6 +266,17 @@ pub fn node_css(scales: &Scales, uses: &[StyleUse]) -> String {
     let mut blocks = BTreeSet::new();
     let (mut prims, mut nested) = (BTreeSet::new(), BTreeSet::new());
     let (mut base, mut tablet, mut desktop) = (BTreeSet::new(), BTreeSet::new(), BTreeSet::new());
+    let (mut frames, mut enters, mut hovers) = (BTreeSet::new(), BTreeSet::new(), BTreeSet::new());
+    let mut motion = |sel: &str, key: &str, step: &str| match motion_rule(sel, key, step) {
+        Some(MotionRule::Enter(k, r)) => {
+            frames.insert(k);
+            enters.insert(r);
+        }
+        Some(MotionRule::Hover(r)) => {
+            hovers.insert(r);
+        }
+        None => {}
+    };
     for u in uses {
         match *u {
             StyleUse::Section { key, step } => {
@@ -209,12 +286,20 @@ pub fn node_css(scales: &Scales, uses: &[StyleUse]) -> String {
             }
             StyleUse::Block { id, key, step } if id_ok(id) => {
                 let sel = format!("section>.block[id=\"{id}\"]");
-                blocks.extend(rule(sel, key, step));
+                if MOTION_KEYS.contains(&key) {
+                    motion(&sel, key, step);
+                } else {
+                    blocks.extend(rule(sel, key, step));
+                }
             }
             StyleUse::Block { .. } => {}
             StyleUse::Nested { id, key, step } if id_ok(id) => {
                 let sel = format!(".l>.block[id=\"{id}\"]");
-                nested.extend(rule(sel, key, step));
+                if MOTION_KEYS.contains(&key) {
+                    motion(&sel, key, step);
+                } else {
+                    nested.extend(rule(sel, key, step));
+                }
             }
             StyleUse::Nested { .. } => {}
             StyleUse::Primitive { type_ } => prims.extend(primitive(type_).iter().copied()),
@@ -255,5 +340,12 @@ pub fn node_css(scales: &Scales, uses: &[StyleUse]) -> String {
     out += &media(&scales.screen.tablet, tablet);
     out += &media(&scales.screen.desktop, desktop);
     out.extend(nested);
+    if motion_on(scales) {
+        out.extend(frames);
+        out.extend(enters);
+        out.extend(hovers);
+    }
     out
 }
+
+const MOTION_KEYS: [&str; 2] = karb_core::site::node::MOTION_STYLE;

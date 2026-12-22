@@ -41,5 +41,7 @@ export const KIT = bilingual({
 	rangeFrom: 'از',
 	rangeTo: 'تا',
 	required: 'الزامی',
+	treeView: 'درخت',
+	compareView: 'کنار هم',
 	footer: 'ساخته‌شده با karb، نرم‌افزار آزاد'
 } as const, EN_KIT);
