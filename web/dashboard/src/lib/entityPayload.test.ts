@@ -78,4 +78,8 @@ describe('emptyFor (UI primitives stage 3b)', () => {
 	it('an optional choice starts as null, not an empty string', () => {
 		expect(emptyFor({ type: ['string', 'null'], enum: ['a', null] })).toBeNull();
 	});
+	it('a colour that may be left out starts as null, a required one as an empty text', () => {
+		expect(emptyFor({ type: ['string', 'null'], 'x-widget': 'color' })).toBeNull();
+		expect(emptyFor({ type: 'string', 'x-widget': 'color' })).toBe('');
+	});
 });

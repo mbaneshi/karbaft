@@ -19,7 +19,7 @@ use crate::inbox::{Call, InboxItem, InboxSource};
 use crate::settings::{SettingsError, SettingsStore};
 use crate::site::Page;
 use crate::site::change::{
-    AddBlockInput, ApplyRules, PageChangeInput, SetBlockInput, add_block, apply_with, set_block,
+    AddBlockInput, ApplyRules, PageChangeInput, SetBlockInput, apply_with, set_block,
 };
 use crate::site::composition::{PieceDef, with_drafts};
 use crate::site::library::{self, Composition, SaveInput};
@@ -793,8 +793,7 @@ impl Changesets {
                     let d = self
                         .draft(conn, def, &mut drafts, n, "/page_id", &i.page_id, i.version)
                         .await?;
-                    let page = add_block(&drafts[d].page, i.after.as_deref(), &i.block)
-                        .map_err(|e| at(n, e))?;
+                    let page = i.add(&drafts[d].page).map_err(|e| at(n, e))?;
                     drafts[d].page = Self::canonical(def, n, json!(page), lang, &pieces)?;
                     drafts[d].version += 1;
                 }
@@ -1072,8 +1071,7 @@ impl Changesets {
             "page.add_block" => {
                 let i: AddBlockInput = input(op)?;
                 let page = Self::load_page(tx, def, &i.page_id).await?;
-                let page = add_block(&page, i.after.as_deref(), &i.block)
-                    .map_err(CommandError::Invalid)?;
+                let page = i.add(&page).map_err(CommandError::Invalid)?;
                 (i.page_id, json!(page), i.version)
             }
             "page.update" => {

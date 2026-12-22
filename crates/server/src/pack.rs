@@ -307,6 +307,7 @@ pub fn names() -> Vec<&'static str> {
 /// A built-in pack by name; `None` if there is no such pack.
 pub fn by_name(name: &str) -> Option<Pack> {
     let (_, text) = PACKS.iter().find(|(n, _)| *n == name)?;
+    refuse_unread_style(text).expect("built-in pack styles read");
     Some(serde_json::from_str(text).expect("built-in pack parses"))
 }
 
@@ -1519,10 +1520,33 @@ pub fn from_path(path: &Path) -> anyhow::Result<Pack> {
     };
     let text =
         std::fs::read_to_string(&file).with_context(|| format!("reading {}", file.display()))?;
+    refuse_unread_style(&text).with_context(|| format!("checking {}", file.display()))?;
     let mut pack: Pack =
         serde_json::from_str(&text).with_context(|| format!("parsing {}", file.display()))?;
     pack.dir = file.parent().map(Path::to_path_buf);
     Ok(pack)
+}
+
+/// Refuses a pack whose pages hold a style key this version cannot read
+/// (#670 package 1), before anything is written: a pack is authored, so an
+/// unknown style word is named with its place, as an unknown block type is.
+fn refuse_unread_style(text: &str) -> anyhow::Result<()> {
+    let Ok(pack) = serde_json::from_str::<serde_json::Value>(text) else {
+        return Ok(()); // Not JSON: the typed read below says why.
+    };
+    let mut bad = vec![];
+    for (i, page) in pack["pages"].as_array().into_iter().flatten().enumerate() {
+        for (at, code) in karb_core::site::node::style_problems(&page["doc"]) {
+            let slug = page["slug"].as_str().unwrap_or("");
+            bad.push(format!("page {slug}: /pages/{i}{at}: {code}"));
+        }
+    }
+    anyhow::ensure!(
+        bad.is_empty(),
+        "the pack names a style this version does not have; nothing was written:\n{}",
+        bad.join("\n")
+    );
+    Ok(())
 }
 
 /// Loads a pack for the CLI: a built-in name, or else a path to a directory

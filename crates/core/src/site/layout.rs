@@ -2,6 +2,7 @@
 
 use super::node::{Node, doc_pointer};
 use crate::theme::Band;
+use crate::theme::palette::Surface;
 use crate::theme::scale::Responsive;
 use serde_json::Value;
 
@@ -28,7 +29,7 @@ pub fn check_layout(root: &Node) -> Vec<(String, String)> {
         let s = n.style.unwrap_or_default();
         let backdrop = n.props.get("backdrop").and_then(Value::as_str);
         if backdrop.is_some_and(|b| !b.is_empty()) {
-            if s.surface != Some(Band::Inverse) {
+            if s.surface != Some(Surface::Band(Band::Inverse)) {
                 bad("surface");
             }
             if s.scrim.is_none() {
