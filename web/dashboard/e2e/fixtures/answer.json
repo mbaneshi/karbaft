@@ -1,0 +1,68 @@
+{
+  "conversation_id": "c2",
+  "reply": "نمای بازدید یک ماه گذشته و فهرست نوشته‌ها را زیر همین پیام گذاشتم. عددها را خود داشبورد از داده‌های شما می‌خواند.",
+  "changeset_id": null,
+  "proposal_ids": [],
+  "view": {
+    "id": "",
+    "type": "view",
+    "props": {},
+    "children": [
+      {
+        "id": "totals",
+        "type": "view-grid",
+        "props": { "gap": "m", "min": "card", "label": "خلاصهٔ بازدید" },
+        "children": [
+          {
+            "id": "visitors",
+            "type": "stat-card",
+            "props": {
+              "label": "بازدیدکنندگان",
+              "value": "{{item.visitors}}",
+              "previous": "{{item.previous_visitors}}",
+              "series": "{{item.visitors_by_day}}",
+              "ends": "{{item.ends}}"
+            },
+            "bind": { "from": "bazdid.overview", "where": { "days": 30, "compare": true } }
+          },
+          {
+            "id": "views",
+            "type": "stat-card",
+            "props": {
+              "label": "بازدید",
+              "value": "{{item.views}}",
+              "previous": "{{item.previous_views}}",
+              "series": "{{item.views_by_day}}",
+              "ends": "{{item.ends}}"
+            },
+            "bind": { "from": "bazdid.overview", "where": { "days": 30, "compare": true } }
+          },
+          {
+            "id": "bounce",
+            "type": "stat-card",
+            "props": {
+              "label": "نرخ پرش",
+              "value": "{{item.bounce_rate}}",
+              "previous": "{{item.previous_bounce_rate}}",
+              "format": "percent",
+              "better": "down"
+            },
+            "bind": { "from": "bazdid.overview", "where": { "days": 30, "compare": true } }
+          }
+        ]
+      },
+      {
+        "id": "trend",
+        "type": "report-panel",
+        "props": { "title": "روند روزانه", "data": "{{item.trend}}" },
+        "bind": { "from": "bazdid.overview", "where": { "days": 30, "compare": true } }
+      },
+      {
+        "id": "posts",
+        "type": "data-table",
+        "props": { "label": "نوشته‌ها", "pageSize": 5, "tools": false },
+        "bind": { "from": "daftar.browse", "where": { "table": "site_post" } }
+      }
+    ]
+  }
+}

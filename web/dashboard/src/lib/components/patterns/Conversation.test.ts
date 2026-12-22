@@ -2,15 +2,30 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/svelte';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('$lib/api/agent', async (orig) => ({ ...(await orig<typeof import('$lib/api/agent')>()), chat: vi.fn(), conversation: vi.fn() }));
+// A view under an answer reads through `apiReads`: here it answers from memory, so nothing is fetched.
+const reads = vi.hoisted(() => ({ item: vi.fn(), records: vi.fn(), items: vi.fn() }));
+vi.mock('$lib/view/apiReads', () => ({ apiReads: () => reads }));
 
 import * as api from '$lib/api/agent';
 import { Problem } from '$lib/api';
+import type { ViewNode } from '$lib/api/views';
+import { AGENT, viewNth } from '$lib/messages/agent';
+import { settle } from '$lib/testing/drawing';
+import { VIEWS } from '$lib/view/registry';
 import Conversation from './Conversation.svelte';
 import { entry } from './Conversation.catalog';
+
+/** A reply's view: one card over the visit overview. */
+const view = (id: string, label = 'بازدیدکنندگان'): ViewNode => ({
+	id: '',
+	type: 'view',
+	children: [{ id, type: 'stat-card', props: { label, value: '{{item.visitors}}' }, bind: { from: 'bazdid.overview' } }]
+});
 
 beforeEach(() => {
 	vi.resetAllMocks();
 	sessionStorage.clear();
+	reads.item.mockResolvedValue({ visitors: 7 });
 });
 
 async function say(text: string) {
@@ -48,5 +63,109 @@ describe('conversation pattern', () => {
 
 	it('lists a Persian message for every error code it can show', () => {
 		for (const e of entry.operations!.errors) expect(e.message, e.code).toMatch(/[؀-ۿ]/);
+	});
+
+	it('with views on, a turn asks for a view and draws it under the answer', async () => {
+		vi.mocked(api.chat).mockResolvedValue({ conversation_id: 'k1', reply: 'نمای بازدید را گذاشتم.', changeset_id: null, view: view('a') });
+		render(Conversation, { props: { idPrefix: 't', views: true } });
+		await say('بازدید این ماه چطور بود؟');
+		await waitFor(() => expect(api.chat).toHaveBeenCalledWith('بازدید این ماه چطور بود؟', null, null, { views: true }));
+		// The text is there, and under it, in the same message, the view.
+		const bubble = await screen.findByText('نمای بازدید را گذاشتم.');
+		await settle();
+		const frame = screen.getByRole('region', { name: AGENT.viewLabel });
+		expect(bubble.closest('li')).toBe(frame.closest('li'));
+		expect(bubble.compareDocumentPosition(frame) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+		expect(screen.getByRole('article', { name: 'بازدیدکنندگان' })).toHaveTextContent('۷');
+		expect(reads.item).toHaveBeenCalledTimes(1);
+		// The next turn of the conversation asks for views too.
+		vi.mocked(api.chat).mockResolvedValue({ conversation_id: 'k1', reply: 'باشه.', changeset_id: null, view: null });
+		await say('ممنون');
+		await waitFor(() => expect(api.chat).toHaveBeenLastCalledWith('ممنون', 'k1', null, { views: true }));
+		await screen.findByText('باشه.');
+		expect(screen.getAllByRole('region', { name: AGENT.viewLabel })).toHaveLength(1);
+	});
+
+	it('without views a turn asks for none and draws none', async () => {
+		// A reply that carries a view all the same (it should not): the text alone is drawn.
+		vi.mocked(api.chat).mockResolvedValue({ conversation_id: 'k1', reply: 'پاسخ.', changeset_id: null, view: view('a') });
+		render(Conversation, { props: { idPrefix: 't' } });
+		await say('سلام');
+		await screen.findByText('پاسخ.');
+		await settle();
+		expect(api.chat).toHaveBeenCalledWith('سلام', null, null);
+		expect(screen.queryByRole('region', { name: AGENT.viewLabel })).toBeNull();
+		expect(screen.queryByRole('article')).toBeNull();
+		expect(reads.item).not.toHaveBeenCalled();
+		// A stored conversation with a view: the same.
+		vi.mocked(api.conversation).mockResolvedValue({ messages: [{ role: 'assistant', content: 'قدیمی', view: view('b') }] });
+		sessionStorage.setItem('kept', 'k9');
+		render(Conversation, { props: { idPrefix: 'u', storageKey: 'kept' } });
+		await screen.findByText('قدیمی');
+		await settle();
+		expect(screen.queryByRole('article')).toBeNull();
+		expect(reads.item).not.toHaveBeenCalled();
+	});
+
+	it('a restored conversation draws its newest view and offers the older ones', async () => {
+		vi.mocked(api.conversation).mockResolvedValue({
+			messages: [
+				{ role: 'user', content: 'یک' },
+				{ role: 'assistant', content: 'پاسخ یک', view: view('a', 'کارت یک') },
+				{ role: 'user', content: 'دو' },
+				{ role: 'assistant', content: 'پاسخ دو', view: view('b', 'کارت دو') },
+				{ role: 'assistant', content: 'بدون نما' },
+				{ role: 'assistant', content: 'پاسخ سه', view: view('c', 'کارت سه') }
+			]
+		});
+		sessionStorage.setItem('kept', 'k9');
+		render(Conversation, { props: { idPrefix: 't', storageKey: 'kept', views: true } });
+		await screen.findByText('پاسخ سه');
+		await settle();
+		// Only the newest reads and draws; each older one waits for its button.
+		expect(screen.getAllByRole('article').map((c) => c.getAttribute('aria-label'))).toEqual(['کارت سه']);
+		expect(screen.getAllByRole('button', { name: AGENT.viewShow })).toHaveLength(2);
+		expect(reads.item).toHaveBeenCalledTimes(1);
+		// Every view is a region with a name of its own.
+		const names = screen.getAllByRole('region').map((r) => r.getAttribute('aria-label')).filter((n) => n?.startsWith(AGENT.viewLabel));
+		expect(names).toEqual([AGENT.viewLabel, viewNth(2), viewNth(3)]);
+		expect(new Set(names).size).toBe(3);
+
+		// Opening an older one reads then, and it stays drawn.
+		await fireEvent.click(screen.getAllByRole('button', { name: AGENT.viewShow })[0]);
+		await settle();
+		expect(reads.item).toHaveBeenCalledTimes(2);
+		expect(screen.getAllByRole('article').map((c) => c.getAttribute('aria-label'))).toEqual(['کارت یک', 'کارت سه']);
+		// A new answer with a view draws by itself; the views drawn before stay as they are.
+		vi.mocked(api.chat).mockResolvedValue({ conversation_id: 'k9', reply: 'پاسخ چهار', changeset_id: null, view: view('d', 'کارت چهار') });
+		await say('چهار');
+		await screen.findByText('پاسخ چهار');
+		await settle();
+		expect(screen.getAllByRole('article').map((c) => c.getAttribute('aria-label'))).toEqual(['کارت یک', 'کارت سه', 'کارت چهار']);
+		expect(screen.getAllByRole('button', { name: AGENT.viewShow })).toHaveLength(1);
+	});
+
+	it('a view that cannot be drawn leaves the messages as they are', async () => {
+		const Throws = (() => {
+			throw new Error('a renderer broke');
+		}) as unknown as (typeof VIEWS)[string]['component'];
+		VIEWS['test-throws'] = { component: Throws, takes: 'none', adapt: () => ({}) };
+		const quiet = vi.spyOn(console, 'error').mockImplementation(() => {});
+		try {
+			const broken: ViewNode = { id: '', type: 'view', children: [{ id: 'x', type: 'test-throws' }] };
+			vi.mocked(api.chat).mockResolvedValue({ conversation_id: 'k1', reply: 'پاسخ با نمای خراب', changeset_id: null, view: broken });
+			render(Conversation, { props: { idPrefix: 't', views: true } });
+			await say('پرسش');
+			await screen.findByText('پاسخ با نمای خراب');
+			await settle();
+			expect(screen.getByText(AGENT.viewFailed)).toBeInTheDocument();
+			// The question, the answer's text and the message box are all still there.
+			expect(screen.getByText('پرسش')).toBeInTheDocument();
+			expect(screen.getByText('پاسخ با نمای خراب')).toBeInTheDocument();
+			expect(screen.getByRole('textbox', { name: 'پیام شما' })).toBeEnabled();
+		} finally {
+			delete VIEWS['test-throws'];
+			quiet.mockRestore();
+		}
 	});
 });

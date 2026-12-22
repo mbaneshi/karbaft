@@ -12,7 +12,8 @@
 	/**
 	 * The assistant on the kit: heading and explanation, pending changesets
 	 * to approve or reject, and the conversation pattern (kept per browser
-	 * session and restored from the API).
+	 * session and restored from the API). This screen can draw a view under
+	 * a reply, so its turns ask for views.
 	 */
 	let cards = $state<ChangesetView[]>([]);
 	let failure = $state('');
@@ -57,6 +58,7 @@
 		bind:this={chat}
 		bind:busy
 		bind:count
+		views
 		storageKey="agent.conversation"
 		onproposal={async (id) => addCard(await getChangeset(id))}
 	/>

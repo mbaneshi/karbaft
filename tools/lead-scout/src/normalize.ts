@@ -146,7 +146,7 @@ export interface Normalised {
  * Deliberately ignored tags: `mobile`, `email`, `operator` (likely personal),
  * and mobile numbers in `phone`.
  */
-export function normaliseOsm(el: OverpassElement, collectedAt: string): Normalised | null {
+export function normaliseOsm(el: OverpassElement, collectedAt: string, category: string = CATEGORY): Normalised | null {
   const tags = el.tags ?? {};
   const nameFa = cleanText(tags["name:fa"] ?? tags["name"]) || null;
   const nameEn = cleanText(tags["name:en"]) || null;
@@ -165,7 +165,7 @@ export function normaliseOsm(el: OverpassElement, collectedAt: string): Normalis
   return {
     row: {
       name,
-      category: CATEGORY,
+      category,
       city,
       district,
       address: addressOf(tags),

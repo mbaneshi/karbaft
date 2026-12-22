@@ -1,0 +1,7 @@
+# The tiers the lead follow-up needs. Merge these lines into the [tiers]
+# table of the site's own policy.toml (see README.md).
+[tiers]
+"lead.followup.check" = "R0"
+"lead.read" = "R0"
+# R3: every call waits for a person's approval, and counts as outbound.
+"lead.followup.send" = "R3"

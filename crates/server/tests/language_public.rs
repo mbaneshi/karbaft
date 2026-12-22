@@ -17,7 +17,8 @@ use tower::ServiceExt;
 
 /// A Persian site with a `home` and an `about` page, signed in as an admin.
 /// Returns the router, the state, the admin cookie and the data directory.
-async fn persian_site() -> (Router, AppState, String, tempfile::TempDir) {
+/// An empty site and its admin's session cookie.
+async fn empty_site() -> (Router, AppState, String, tempfile::TempDir) {
     let dir = tempfile::tempdir().unwrap();
     let config = Config::minimal(dir.path());
     let (app, state) = build_app(config).await.unwrap();
@@ -52,6 +53,11 @@ async fn persian_site() -> (Router, AppState, String, tempfile::TempDir) {
         .next()
         .unwrap()
         .to_owned();
+    (app, state, cookie, dir)
+}
+
+async fn persian_site() -> (Router, AppState, String, tempfile::TempDir) {
+    let (app, state, cookie, dir) = empty_site().await;
     create_page(
         &app,
         &cookie,
@@ -163,10 +169,20 @@ async fn page_id(state: &AppState, slug: &str) -> String {
 }
 
 async fn translate(state: &AppState, target: (&str, &str), fields: Value, published: bool) {
+    translate_in(state, "en", target, fields, published).await;
+}
+
+async fn translate_in(
+    state: &AppState,
+    lang: &str,
+    target: (&str, &str),
+    fields: Value,
+    published: bool,
+) {
     run(
         state,
         "translation.set",
-        json!({"target_type": target.0, "target_id": target.1, "lang": "en",
+        json!({"target_type": target.0, "target_id": target.1, "lang": lang,
                "fields": fields, "published": published}),
     )
     .await;
@@ -313,7 +329,7 @@ async fn markdown_in_a_translation_is_sanitised() {
 #[tokio::test]
 async fn a_slug_named_like_a_language_is_refused() {
     let (app, _state, cookie, _d) = persian_site().await;
-    for slug in ["en", "ar"] {
+    for slug in ["en", "ar", "fa"] {
         let data = json!({"slug": slug, "title": "x", "published": true,
                           "doc": {"sections": [{"blocks": []}]}});
         let res = app
@@ -1372,4 +1388,245 @@ async fn an_english_request_to_buy_is_saved_with_its_language() {
     .await;
     assert_eq!(status, StatusCode::OK, "{body}");
     assert!(body.contains("valid phone number") && body.contains(r#"<html lang="en" dir="ltr">"#));
+}
+
+/// An English-first site (English at the root) with Persian switched on and
+/// its two pages, its name and its menu translated and published.
+async fn english_first_site() -> (Router, AppState, String, tempfile::TempDir) {
+    let (app, state, cookie, dir) = empty_site().await;
+    run(
+        &state,
+        "settings.update",
+        json!({"group": "languages", "version": 0, "value": {"base": "en", "enabled": ["fa"]}}),
+    )
+    .await;
+    create_page(
+        &app,
+        &cookie,
+        "home",
+        "Home",
+        json!([
+            {"id": "h1", "type": "hero", "props": {"title": "Land surveying office", "subtitle": "Accuracy in every metre"}},
+            {"id": "t1", "type": "text", "props": {"markdown": "Read [about us](/about) first"}}
+        ]),
+    )
+    .await;
+    create_page(
+        &app,
+        &cookie,
+        "about",
+        "About",
+        json!([{"id": "t2", "type": "text", "props": {"markdown": "About us"}}]),
+    )
+    .await;
+    run(
+        &state,
+        "settings.update",
+        json!({"group": "site", "version": 0, "value": {"name": "Farzanica", "tagline": "",
+               "primary_color": "#16235A", "show_tagline": true}}),
+    )
+    .await;
+    run(
+        &state,
+        "settings.update",
+        json!({"group": "chrome", "version": 0, "value": {"menu": [
+            {"label": "Home", "href": "/"}, {"label": "About", "href": "/about"}]}}),
+    )
+    .await;
+    translate_in(
+        &state,
+        "fa",
+        ("settings", "site"),
+        json!({"name": "فرزانیکا"}),
+        true,
+    )
+    .await;
+    translate_in(
+        &state,
+        "fa",
+        ("settings", "chrome"),
+        json!({"menu://label": "خانه", "menu:/about/label": "درباره"}),
+        true,
+    )
+    .await;
+    let home = page_id(&state, "home").await;
+    translate_in(
+        &state,
+        "fa",
+        ("page", &home),
+        json!({"title": "خانه", "block:h1/title": "دفتر مهندسی نقشه‌برداری",
+               "block:h1/subtitle": "دقت در هر متر",
+               "block:t1/markdown": "اول [دربارهٔ ما](/about) را بخوانید"}),
+        true,
+    )
+    .await;
+    let about = page_id(&state, "about").await;
+    translate_in(
+        &state,
+        "fa",
+        ("page", &about),
+        json!({"title": "درباره", "block:t2/markdown": "درباره ما"}),
+        true,
+    )
+    .await;
+    (app, state, cookie, dir)
+}
+
+#[tokio::test]
+async fn an_english_first_site_serves_persian_under_fa() {
+    let (app, _state, _c, _d) = english_first_site().await;
+    let (status, fa) = get(&app, "/fa").await;
+    assert_eq!(status, StatusCode::OK, "{fa}");
+    assert!(fa.contains(r#"<html lang="fa" dir="rtl">"#), "{fa}");
+    assert!(fa.contains("دفتر مهندسی نقشه‌برداری") && fa.contains("فرزانیکا"));
+    assert!(
+        fa.contains(r#"href="/" hreflang="en""#),
+        "a link back to English: {}",
+        &fa[fa.find("<body").unwrap_or(0)..]
+    );
+    assert!(
+        fa.contains(r#"href="/fa/about""#),
+        "links stay in Persian: {fa}"
+    );
+    let (status, en) = get(&app, "/").await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(en.contains(r#"<html lang="en" dir="ltr">"#));
+    assert!(
+        en.contains(r#"href="/fa" hreflang="fa""#),
+        "the English page links to Persian"
+    );
+    let (status, about) = get(&app, "/fa/about").await;
+    assert_eq!(status, StatusCode::OK, "{about}");
+    assert!(about.contains("درباره ما") && about.contains(r#"<html lang="fa" dir="rtl">"#));
+}
+
+#[tokio::test]
+async fn a_persian_site_has_no_fa_address() {
+    let (app, state, _c, _d) = persian_site().await;
+    enable_english(&state).await;
+    for uri in ["/fa", "/fa/about", "/fa/blog", "/fa/blog/first"] {
+        let (status, _) = get(&app, uri).await;
+        assert_eq!(status, StatusCode::NOT_FOUND, "{uri}");
+    }
+}
+
+#[tokio::test]
+async fn the_persian_blog_of_an_english_first_site() {
+    let (app, state, cookie, _d) = english_first_site().await;
+    let first = create_post(&app, &cookie, "first", "The first post", "Text **one**").await;
+    create_post(&app, &cookie, "second", "The second post", "Text two").await;
+    translate_in(
+        &state,
+        "fa",
+        ("post", &first),
+        json!({"title": "نخستین نوشته", "body": "متن **اول** و [خانه](/)"}),
+        true,
+    )
+    .await;
+    let (status, fa) = get(&app, "/fa/blog").await;
+    assert_eq!(status, StatusCode::OK, "{fa}");
+    assert!(fa.contains(r#"<html lang="fa" dir="rtl">"#));
+    assert!(
+        fa.contains(r#"href="/fa/blog/first""#) && fa.contains("نخستین نوشته"),
+        "{fa}"
+    );
+    assert!(!fa.contains("The second post"), "{fa}");
+    assert!(fa.contains("<h1>وبلاگ</h1>"), "{fa}");
+    let (status, post) = get(&app, "/fa/blog/first").await;
+    assert_eq!(status, StatusCode::OK, "{post}");
+    assert!(post.contains("<h1>نخستین نوشته</h1>") && post.contains("<strong>اول</strong>"));
+    assert!(post.contains(r#"href="/fa""#), "its links stay in Persian");
+    // The English blog at the root is unchanged: both posts, the English heading.
+    let (_, en) = get(&app, "/blog").await;
+    assert!(en.contains("The first post") && en.contains("The second post"));
+    assert!(en.contains("<h1>Blog</h1>"), "{en}");
+    // A posts block on a Persian page links into the Persian blog.
+    create_page(
+        &app,
+        &cookie,
+        "news",
+        "News",
+        json!([{"id": "p1", "type": "posts", "props": {"title": "Latest", "count": 3}}]),
+    )
+    .await;
+    let id = page_id(&state, "news").await;
+    translate_in(
+        &state,
+        "fa",
+        ("page", &id),
+        json!({"title": "اخبار", "block:p1/title": "آخرین‌ها"}),
+        true,
+    )
+    .await;
+    let (status, news) = get(&app, "/fa/news").await;
+    assert_eq!(status, StatusCode::OK, "{news}");
+    assert!(
+        news.contains(r#"href="/fa/blog/first""#) && news.contains("نخستین نوشته"),
+        "{news}"
+    );
+    assert!(!news.contains("The second post"));
+    assert!(news.contains("۱۴۰۵"), "the Jalali day on a Persian page");
+}
+
+#[tokio::test]
+async fn the_sitemap_of_an_english_first_site_lists_persian() {
+    let (app, state, _c, _d) = english_first_site().await;
+    let (status, xml) = get(&app, "/sitemap.xml").await;
+    assert_eq!(status, StatusCode::OK);
+    let count = |needle: &str| {
+        xml.matches(&format!("<loc>{}</loc>", abs(&state, needle)))
+            .count()
+    };
+    assert_eq!(count("/fa"), 1, "{xml}");
+    assert_eq!(count("/fa/about"), 1, "{xml}");
+    assert_eq!(count("/about"), 1, "{xml}");
+}
+
+#[tokio::test]
+#[cfg(feature = "leads")]
+async fn the_persian_form_of_an_english_first_site_speaks_persian() {
+    let (app, state, cookie, _d) = english_first_site().await;
+    create_page(
+        &app,
+        &cookie,
+        "contact",
+        "Contact",
+        json!([{"id": "c1", "type": "form", "props": {"target": "lead"}}]),
+    )
+    .await;
+    let id = page_id(&state, "contact").await;
+    translate_in(&state, "fa", ("page", &id), json!({"title": "تماس"}), true).await;
+    let (status, fa) = get(&app, "/fa/contact").await;
+    assert_eq!(status, StatusCode::OK, "{fa}");
+    assert!(fa.contains(r#"name="lang" value="fa""#), "{fa}");
+    assert!(
+        fa.contains("نام<input") && fa.contains("تلفن<input"),
+        "{fa}"
+    );
+    // Sent: back to the Persian page.
+    let (status, location, body) = post_form(
+        &app,
+        &[
+            ("lang", "fa"),
+            ("name", "آدا"),
+            ("phone", "09121234567"),
+            ("message", "سلام"),
+        ],
+    )
+    .await;
+    assert_eq!(status, StatusCode::SEE_OTHER, "{body}");
+    assert_eq!(location.as_deref(), Some("/fa/contact?sent=1#c1"));
+    // Refused: the Persian page again, with the Persian message.
+    let (_, _, body) = post_form(
+        &app,
+        &[
+            ("lang", "fa"),
+            ("name", "آدا"),
+            ("phone", "12"),
+            ("message", "سلام"),
+        ],
+    )
+    .await;
+    assert!(body.contains(r#"<html lang="fa" dir="rtl">"#), "{body}");
+    assert!(body.contains("شمارهٔ موبایل درست نیست."), "{body}");
 }

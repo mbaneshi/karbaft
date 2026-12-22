@@ -11,6 +11,7 @@ import { expect, MODES, open, SIZES, test } from './fixtures';
  * table follow.
  */
 const ENTRIES = [
+	'answer-view',
 	'avatar',
 	'badge',
 	'bar-chart',

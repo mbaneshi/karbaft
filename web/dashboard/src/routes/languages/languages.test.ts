@@ -58,6 +58,14 @@ describe('languages screen', () => {
 		expect(screen.getByTestId('main-language')).toHaveTextContent(T.names.en);
 	});
 
+	it('a site written in another language may switch Persian on', async () => {
+		vi.mocked(settings.getSettings).mockResolvedValue(stored(['ar'], 2, 'en'));
+		vi.mocked(settings.putSettings).mockResolvedValue({ version: 3 });
+		render(Page);
+		await fireEvent.click(await screen.findByRole('switch', { name: T.names.fa }));
+		expect(settings.putSettings).toHaveBeenCalledWith('languages', { base: 'en', enabled: ['fa', 'ar'] }, 2);
+	});
+
 	it('on a conflict says so and shows what is stored now', async () => {
 		vi.mocked(settings.getSettings).mockResolvedValueOnce(stored([], 3)).mockResolvedValueOnce(stored(['ar'], 4));
 		vi.mocked(settings.putSettings).mockRejectedValue(new Problem({ status: 409, title: 'conflict', detail: '' }));
