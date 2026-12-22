@@ -281,7 +281,7 @@ route_dir_ok() {
 readonly NO_ROUTE_DIR='TRAEFIK_DYNAMIC is missing or not writable from the runner (under /home? see deploy/README.md, job runner)'
 
 preflight_provision() {
-	local avail looks
+	local avail looks can
 	reserved "$SITE" && { refuse 'reserved name'; return 1; }
 	grep -qxF -- "$SITE" < <(inventory_sites) && { refuse 'name in the inventory'; return 1; }
 	is_provisioned "$SITE" && { refuse 'name already provisioned'; return 1; }
@@ -291,13 +291,25 @@ preflight_provision() {
 		refuse 'a route file exists for this name'
 		return 1
 	fi
-	[[ -d $R${CFG[PACKS_DIR]}/$PACK && -f $R${CFG[PACKS_DIR]}/$PACK/pack.json ]] || { refuse 'unknown pack'; return 1; }
+	[[ -d $R${CFG[PACKS_DIR]}/$PACK && -f $R${CFG[PACKS_DIR]}/$PACK/pack.json ]] || { REFUSED_AS=old_pack; refuse 'unknown pack'; return 1; }
 	release_binary || { refuse 'unknown release'; return 1; }
 	# The look is asked of the pack itself, by the release that will apply
 	# it, before a name or a port is taken.
 	if [[ -n $LOOK ]]; then
 		looks=$(ctl pack-looks "$BINARY" "$R${CFG[PACKS_DIR]}/$PACK" 2>/dev/null) || { refuse 'the looks of this pack could not be read'; return 1; }
 		grep -qxF -- "$LOOK" <<<"$looks" || { refuse 'a look this pack does not have'; return 1; }
+	fi
+	# Sample data and colours that were asked for are never left out quietly:
+	# a release or a pack too old for them refuses the job.
+	if [[ -n $SAMPLE$PRIMARY$ACCENT ]]; then
+		can=$(ctl pack-flags "$BINARY" 2>/dev/null) || { REFUSED_AS=old_release; refuse 'what this release can apply could not be read'; return 1; }
+		if [[ -n $SAMPLE ]]; then
+			grep -qx demo <<<"$can" || { REFUSED_AS=old_release; refuse 'this release adds no sample data'; return 1; }
+			[[ -f $R${CFG[PACKS_DIR]}/$PACK/demo.json ]] || { REFUSED_AS=old_pack; refuse 'this pack has no sample data'; return 1; }
+		fi
+		if [[ -n $PRIMARY$ACCENT ]]; then
+			grep -qx colours <<<"$can" || { REFUSED_AS=old_release; refuse 'this release cannot set the colours'; return 1; }
+		fi
 	fi
 	(($(inventory_sites | wc -l) < CFG[PROVISION_MAX_SITES])) || { refuse 'host full'; return 1; }
 	free_port || { refuse 'no free port'; return 1; }
@@ -388,7 +400,7 @@ do_site_verb() { # suspend or resume a site the runner made
 # --- one job -----------------------------------------------------------------------
 process() {
 	local id=$1 jd=$WORK/$1 nfiles
-	VERB='' SITE='' PACK='' RELEASE='' LOOK='' SAMPLE='' PRIMARY='' ACCENT='' STEPS=queued REASON='' PORT='' BINARY='' LABEL=''
+	VERB='' SITE='' PACK='' RELEASE='' LOOK='' SAMPLE='' PRIMARY='' ACCENT='' STEPS=queued REASON='' REFUSED_AS='' PORT='' BINARY='' LABEL=''
 
 	# Same id again (a retry after a timeout): one job, one site.
 	if [[ -e $STATE/$id || -e $jd ]]; then
@@ -402,7 +414,7 @@ process() {
 
 	if ! take "$id" "$nfiles"; then
 		log "job $id: refused: $REASON"
-		write_state "$id" "${VERB:-unknown}" preflight
+		write_state "$id" "${VERB:-unknown}" "${REFUSED_AS:-preflight}"
 		rm -f -- "$jd/vars"
 		drop "$id" job
 		drop "$id" vars

@@ -16,6 +16,7 @@
 #   karb-ctl set-host  <site> <host> [--drop-old]
 #   karb-ctl pack-apply <site> <pack> [vars-file|-] [look|-] [sample] [primary=#rrggbb] [accent=#rrggbb]
 #   karb-ctl pack-looks <binary> <pack>
+#   karb-ctl pack-flags <binary>
 #   karb-ctl hub-status
 #   karb-ctl hub-upgrade <binary> <version>
 #
@@ -893,6 +894,18 @@ cmd_pack_looks() {
 	cut -f1 <<<"$out"
 }
 
+# What a release's `pack apply` can do beyond the pack itself, one per line:
+# `demo` (sample data) and `colours`. The job runner asks before it builds.
+cmd_pack_flags() {
+	local bin=$1 out
+	[[ -f $bin && -x $bin ]] || die "no binary at $bin"
+	out=$("$SYSTEMD_RUN" --wait --pipe --quiet --collect \
+		-p DynamicUser=yes -p NoNewPrivileges=yes -p ProtectSystem=strict -p ProtectHome=yes \
+		"$bin" pack apply --help) || die "$bin could not be asked"
+	[[ $out != *--demo* ]] || echo demo
+	[[ $out != *--primary* ]] || echo colours
+}
+
 # --- the Bale hub ----------------------------------------------------------
 
 # The path the unit runs. A literal, like the sites' /usr/local/lib/karb/
@@ -1009,7 +1022,7 @@ cmd_hub_upgrade() {
 cmd=$1
 shift
 case $cmd in
-status | provision | upgrade | backup | restore | remove | exec | smoke | rollback | deploy | suspend | resume | set-host | pack-apply | pack-looks | hub-status | hub-upgrade) ;;
+status | provision | upgrade | backup | restore | remove | exec | smoke | rollback | deploy | suspend | resume | set-host | pack-apply | pack-looks | pack-flags | hub-status | hub-upgrade) ;;
 -h | --help | help) usage ;;
 *) usage ;;
 esac
@@ -1017,7 +1030,7 @@ esac
 if [[ $REQUIRE_ROOT == 1 && $(id -u) != 0 ]]; then die "run as root (sudo karb-ctl $cmd ...)"; fi
 
 # One change at a time per host (flock is util-linux; absent on macOS tests).
-if [[ $cmd != status && $cmd != exec && $cmd != smoke && $cmd != pack-apply && $cmd != pack-looks && $cmd != hub-status ]] && command -v flock >/dev/null; then
+if [[ $cmd != status && $cmd != exec && $cmd != smoke && $cmd != pack-apply && $cmd != pack-looks && $cmd != pack-flags && $cmd != hub-status ]] && command -v flock >/dev/null; then
 	mkdir -p "$KARB_LIB"
 	exec 9>"$KARB_LIB/.lock"
 	flock -n 9 || die "another karb-ctl is running"
@@ -1039,6 +1052,7 @@ resume) (($# == 1)) || usage; cmd_resume "$@" ;;
 set-host) (($# == 2 || $# == 3)) || usage; cmd_set_host "$@" ;;
 pack-apply) (($# >= 2 && $# <= 7)) || usage; cmd_pack_apply "$@" ;;
 pack-looks) (($# == 2)) || usage; cmd_pack_looks "$@" ;;
+pack-flags) (($# == 1)) || usage; cmd_pack_flags "$@" ;;
 hub-status) (($# == 0)) || usage; cmd_hub_status ;;
 hub-upgrade) (($# == 2)) || usage; cmd_hub_upgrade "$@" ;;
 esac

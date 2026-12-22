@@ -78,6 +78,7 @@ mkdir -p "$R/usr/local/sbin" "$R/etc/karb" "$A/jobs" "$A/results" "$R/var/lib/pr
 chmod 0755 "$A"
 chmod 0770 "$A/jobs" "$A/results"
 echo '{}' >"$R/srv/packs/professional/pack.json"
+echo '{}' >"$R/srv/packs/professional/demo.json"
 for v in v1.0.0 v1.1.0-beta; do printf '#!/bin/sh\n' >"$R/srv/versions/karb-$v"; chmod 0755 "$R/srv/versions/karb-$v"; done
 ln -s ../versions/karb-v1.0.0 "$R/srv/releases/new-sites"
 ln -s ../versions/karb-v1.1.0-beta "$R/srv/releases/beta"
@@ -134,6 +135,7 @@ pack-apply)
 		echo "\$4" >"$T/vars-path"
 	fi ;;
 pack-looks) printf 'default\ncalm\n' ;;
+pack-flags) [ -e "$T/old-release" ] || printf 'demo\ncolours\n' ;;
 exec)
 	case "\$*" in *'user create-owner'*'--setup-link'*) echo 'tokABCDEFGHIJKLMNOP_0123456789-xyz' ;; esac ;;
 esac
@@ -333,7 +335,8 @@ mv "$R/traefik" "$R/traefik.hidden"
 newid; job "route directory hidden from the runner" "$id" "id=$id"$'\nverb=provision\nsite=hidden1\npack=professional\n'
 check "that refusal names TRAEFIK_DYNAMIC" grep -q 'refused: TRAEFIK_DYNAMIC is missing or not writable' "$T/err"
 mv "$R/traefik.hidden" "$R/traefik"
-newid; job "unknown pack" "$id" "id=$id"$'\nverb=provision\nsite=cc1\npack=nope\n'
+newid; put "$id" vars "$VARS"; put "$id" job "id=$id"$'\nverb=provision\nsite=cc1\npack=nope\n'; run
+check "unknown pack: refused, and the step names the packs" grep -qx 'failed=old_pack' "$A/state/$id"
 newid; job "unknown release" "$id" "id=$id"$'\nverb=provision\nsite=cc1\npack=professional\nrelease=stable\n'
 newid; job "release with a path" "$id" "id=$id"$'\nverb=provision\nsite=cc1\npack=professional\nrelease=../versions/karb-v1.0.0\n'
 newid; job "no trailing newline" "$id" "id=$id"$'\nverb=provision\nsite=cc1\npack=professional'
@@ -499,5 +502,30 @@ run; refused "a look before the release" "$id"
 newid; look_job "$id" look4 $'look=calm\nlook=calm\n'
 run; refused "a look given twice" "$id"
 
+# A host too old for what was asked: refused before anything is built.
+too_old() { # too_old <what> <id> <step>
+	if [ "$rc" = 0 ] && [ "$(grep -c '^provision ' "$T/log")" = 0 ] && [ "$(inv)" = "$inv0" ] && spool_empty &&
+		grep -qx "failed=$3" "$A/state/$2" && grep -qx 'steps=queued' "$A/state/$2"; then
+		ok "$1"
+	else
+		bad "$1 (rc=$rc err=$err state=$(state "$2") log=$(cat "$T/log"))"
+	fi
+}
+inv0=$(inv)
+touch "$T/old-release"
+newid; look_job "$id" aged-host1 $'sample=1\n'
+run; too_old "sample data on a release without it: refused" "$id" old_release
+newid; look_job "$id" aged-host2 $'primary=112233\n'
+run; too_old "a colour on a release without it: refused" "$id" old_release
+rm "$T/old-release"
+touch "$T/fail-pack-flags"
+newid; look_job "$id" aged-host3 $'sample=1\n'
+run; too_old "a karb-ctl that cannot say what the release does: refused" "$id" old_release
+rm "$T/fail-pack-flags"
+mv "$R/srv/packs/professional/demo.json" "$T/demo.json"
+newid; look_job "$id" aged-host4 $'sample=1\n'
+run; too_old "sample data from an old pack folder: refused" "$id" old_pack
+check "the log says why" grep -q 'this pack has no sample data' "$T/err"
+mv "$T/demo.json" "$R/srv/packs/professional/demo.json"
 echo "$passes passed, $fails failed"
 [ "$fails" = 0 ]

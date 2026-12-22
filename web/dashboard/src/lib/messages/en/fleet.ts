@@ -136,7 +136,11 @@ export const REQUESTS = {
 	suspended: 'The suspend request was sent.',
 	resumed: 'The resume request was sent.',
 	failedAt: 'Failed step',
-	failedWhy: { host_old: 'Update the host first' } as Record<string, string>,
+	failedWhy: {
+		host_old: 'Update the host first',
+		old_release: 'Not built: the release for new sites on the host is too old. Update it and request again.',
+		old_pack: 'Not built: the packs on the host are too old. Update them and request again.'
+	} as Record<string, string>,
 	blockedForm: 'Until these are fixed, an accepted request is not built:',
 	blockedRow: 'Waiting:',
 	blockers: {
