@@ -196,6 +196,20 @@ describe('the inbox page', () => {
 		expect(screen.queryByTestId('preview')).toBeNull();
 	});
 
+	it('a_delete_always_says_it_deletes_even_when_the_record_cannot_be_read', async () => {
+		const proposed: InboxItem = {
+			...item,
+			detail: { command: 'faq_item.delete', origin: 'assistant', provenance: 'internal', input: { id: 'f1', version: 1 }, preview: { before: null, after: null } }
+		};
+		vi.mocked(inbox).mockResolvedValue({ items: [proposed], failed: [] });
+		vi.mocked(modules).mockResolvedValue([] as never);
+		render(Page);
+		expect(await screen.findByTestId('preview-deletes')).toHaveTextContent(INBOX.deletes);
+		expect(screen.getByTestId('preview-record')).toHaveTextContent('f1');
+		// Never "changes nothing" for a delete.
+		expect(screen.queryByTestId('preview-no-change')).toBeNull();
+	});
+
 	it('a_preview_that_cannot_be_shown_says_so_and_keeps_the_input', async () => {
 		const proposed: InboxItem = { ...item, detail: { ...item.detail, preview: null } };
 		vi.mocked(inbox).mockResolvedValue({ items: [proposed], failed: [] });

@@ -13,7 +13,9 @@
 		labels = {},
 		kind = '',
 		title = '',
-		id = null
+		id = null,
+		deleting = false,
+		comparable = true
 	}: {
 		changes: FieldChange[];
 		labels?: Record<string, string>;
@@ -23,6 +25,10 @@
 		title?: string;
 		/** The record's id; `null` for a record that does not exist yet. */
 		id?: string | null;
+		/** The command deletes the record: said in words, whatever the table can show. */
+		deleting?: boolean;
+		/** The stored record was readable; only then does an empty list mean "no change". */
+		comparable?: boolean;
 	} = $props();
 
 	const show = (v: unknown): string => (typeof v === 'string' ? v : JSON.stringify(v));
@@ -34,8 +40,9 @@
 	{#if title}<strong dir="auto">{title}</strong>{/if}
 	{#if id}<Ltr code text={id} />{:else}<span class="sub">({INBOX.newRecord})</span>{/if}
 </p>
+{#if deleting}<p class="deletes" data-testid="preview-deletes">{INBOX.deletes}</p>{/if}
 {#if changes.length === 0}
-	<p class="sub" data-testid="preview-no-change">{INBOX.noChange}</p>
+	{#if !deleting && comparable}<p class="sub" data-testid="preview-no-change">{INBOX.noChange}</p>{/if}
 {:else}
 <table class="preview" data-testid="preview">
 	<caption class="sub">{INBOX.previewTitle}</caption>
@@ -65,9 +72,13 @@
 {/if}
 
 <style>
-	.record {
+	.record,
+	.deletes {
 		margin: 0;
 		overflow-wrap: anywhere;
+	}
+	.deletes {
+		color: var(--color-state-danger);
 	}
 	.preview {
 		inline-size: 100%;

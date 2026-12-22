@@ -101,6 +101,10 @@ export type Preview =
 			kind: 'changes';
 			/** The record type the command names. */
 			type: string;
+			/** What the command does to the record; '' for a command that is not a generated record write. */
+			verb: 'create' | 'update' | 'delete' | '';
+			/** True when the stored record was readable, so "nothing differs" really means no change. */
+			comparable: boolean;
 			/** The id of the record an update or a delete names; none for a create. */
 			id: string | null;
 			/** The record as it is (or, for a create, as it would be): where its title is read from. */
@@ -120,11 +124,13 @@ export function previewOf(item: InboxItem): Preview {
 	const p = d.preview;
 	if (typeof p !== 'object' || p === null) return { kind: 'unavailable' };
 	const { before, after } = p as { before?: unknown; after?: unknown };
-	const type = typeof d.command === 'string' ? d.command.split('.')[0] : '';
+	const [type, action] = typeof d.command === 'string' ? d.command.split('.') : ['', ''];
+	const verb = action === 'create' || action === 'update' || action === 'delete' ? action : '';
+	const comparable = typeof before === 'object' && before !== null;
 	const input = fieldsOf(d.input);
 	const id = typeof input.id === 'string' ? input.id : null;
 	const record = before === null || before === undefined ? fieldsOf(after) : fieldsOf(before);
-	return { kind: 'changes', type, id, record, changes: changedFields(before, after) };
+	return { kind: 'changes', type, verb, comparable, id, record, changes: changedFields(before, after) };
 }
 
 /** The heading's count: a full page from the server may not be all there is. */

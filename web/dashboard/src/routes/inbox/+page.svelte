@@ -159,6 +159,8 @@
 							kind={kind?.label ?? ''}
 							title={typeof titleOf === 'string' ? titleOf : ''}
 							id={preview.id}
+							deleting={preview.verb === 'delete'}
+							comparable={preview.comparable}
 						/>
 					{:else if preview.kind === 'unavailable'}
 						<p class="sub" data-testid="preview-unavailable">{INBOX.previewUnavailable}</p>

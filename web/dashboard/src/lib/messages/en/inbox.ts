@@ -32,6 +32,7 @@ export const INBOX = {
 	empty_value: 'empty',
 	previewUnavailable: 'Preview not available',
 	noChange: 'This proposal changes nothing.',
+	deletes: 'Approving deletes this record.',
 	record: 'Record',
 	newRecord: 'new',
 	listSep: ', ',

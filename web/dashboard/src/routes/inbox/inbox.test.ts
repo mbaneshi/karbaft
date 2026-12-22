@@ -133,6 +133,8 @@ describe('the approvals inbox logic', () => {
 		expect(previewOf(item({ detail: { command: 'faq_item.create', input: { data: {} }, preview: { before: null, after: { question: 'س' } } } }))).toEqual({
 			kind: 'changes',
 			type: 'faq_item',
+			verb: 'create',
+			comparable: false,
 			id: null,
 			record: { question: 'س' },
 			changes: [{ field: 'question', before: undefined, after: 'س' }]
@@ -141,7 +143,10 @@ describe('the approvals inbox logic', () => {
 		const update = previewOf(
 			item({ detail: { command: 'faq_item.update', input: { id: 'f1', version: 2 }, preview: { before: { question: 'س', answer: 'الف' }, after: { question: 'س', answer: 'ب' } } } })
 		);
-		expect(update).toMatchObject({ kind: 'changes', id: 'f1', record: { question: 'س', answer: 'الف' } });
+		expect(update).toMatchObject({ kind: 'changes', verb: 'update', comparable: true, id: 'f1', record: { question: 'س', answer: 'الف' } });
+		// A delete seen by someone who may not read the record: nothing to compare, and it is still a delete.
+		const hidden = previewOf(item({ detail: { command: 'faq_item.delete', input: { id: 'f1', version: 2 }, preview: { before: null, after: null } } }));
+		expect(hidden).toMatchObject({ kind: 'changes', verb: 'delete', comparable: false, id: 'f1', changes: [] });
 		// Only a proposal carries a preview.
 		expect(previewOf(item({ source: 'changeset', detail: { preview: null } }))).toEqual({ kind: 'none' });
 	});

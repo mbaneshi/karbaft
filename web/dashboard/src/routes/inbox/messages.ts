@@ -36,6 +36,7 @@ export const INBOX = bilingual(
 		empty_value: 'خالی',
 		previewUnavailable: 'پیش‌نمایش در دسترس نیست',
 		noChange: 'این پیشنهاد چیزی را عوض نمی‌کند.',
+		deletes: 'با تأیید، این مورد حذف می‌شود.',
 		record: 'مورد',
 		newRecord: 'تازه',
 		listSep: '، ',
