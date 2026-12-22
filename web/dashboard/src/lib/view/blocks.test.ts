@@ -3,8 +3,11 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('$app/paths', () => ({ base: '/admin' }));
 
-import type { ViewNode } from '$lib/api/views';
+import type { ViewDefinition, ViewNode } from '$lib/api/views';
+import { HOME } from '$lib/messages/home';
+import served from '../../../e2e/fixtures/views.json';
 import { galleryReads } from './galleryReads';
+import type { StatusRow } from './operatorItems';
 import ViewTree from './ViewTree.svelte';
 
 /**
@@ -14,6 +17,15 @@ import ViewTree from './ViewTree.svelte';
 const root = (...children: ViewNode[]): ViewNode => ({ id: '', type: 'view', children });
 
 const draw = (node: ViewNode) => render(ViewTree, { props: { root: root(node), reads: galleryReads } }).container;
+
+const DEFS = served.views as unknown as ViewDefinition[];
+
+/** A fixture's node, as its view Definition holds it. */
+function fixture(type: string, id: string): ViewNode {
+	const node = DEFS.find((d) => d.type === type)?.fixtures.find((f) => f.id === id)?.node;
+	if (!node) throw new Error(`no fixture ${type} ${id}`);
+	return node;
+}
 
 afterEach(() => {
 	document.body.innerHTML = '';
@@ -47,5 +59,93 @@ describe('view-section', () => {
 		const node: ViewNode = { id: 's', type: 'view-section', props: { title: 'پول و مصرف', href: '/usage' } };
 		const region = within(draw(node)).getByRole('region', { name: 'پول و مصرف' });
 		expect(within(region).getByRole('link', { name: 'پول و مصرف' })).toHaveAttribute('href', '/admin/usage');
+	});
+});
+
+describe('the status lists', () => {
+	const EMPTY = { emptyTitle: 'چیزی منتظر تصمیم شما نیست.', emptyText: 'هر وقت کاری به تأیید شما نیاز داشته باشد، اینجا می‌آید.' };
+	const list = (entries: StatusRow[], props: Record<string, unknown> = {}, type = 'inbox-list'): ViewNode => ({ id: 'l', type, props: { entries, ...EMPTY, ...props } });
+	const rows = (n: number): StatusRow[] => Array.from({ length: n }, (_, i) => ({ key: `k${i}`, title: `مورد ${i}` }));
+
+	it('a status list is a list of rows with a state and a time', () => {
+		const node = fixture('inbox-list', 'waiting');
+		const entries = node.props!.entries as StatusRow[];
+		expect(entries).toHaveLength(3);
+		const ul = within(draw(node)).getByRole('list');
+		const items = within(ul).getAllByRole('listitem');
+		expect(items).toHaveLength(3);
+		entries.forEach((e, i) => {
+			expect(items[i]).toHaveTextContent(e.title);
+			expect(items[i]).toHaveTextContent(e.sub!);
+			expect(items[i]).toHaveTextContent(e.when!);
+		});
+		// only the row marked from outside content carries a state
+		const marked = entries.findIndex((e) => e.state);
+		expect(marked).toBe(2);
+		expect(within(items[marked]).getByText(entries[marked].state!)).toHaveClass('badge', 'warning');
+		expect(ul.querySelectorAll('.badge')).toHaveLength(1);
+	});
+
+	it('the three list types draw the same list', () => {
+		for (const type of ['inbox-list', 'host-list', 'request-list']) {
+			const c = draw(list(rows(2), {}, type));
+			expect(within(c).getAllByRole('listitem'), type).toHaveLength(2);
+			document.body.innerHTML = '';
+		}
+	});
+
+	it('a name marked left to right is drawn left to right', () => {
+		const entries: StatusRow[] = [
+			{ key: 'a', title: 'clinic.example.ir', ltr: true, sub: 'mizban-1', subLtr: true },
+			{ key: 'b', title: 'کلینیک لبخند', sub: 'شیراز' }
+		];
+		const c = draw(list(entries, {}, 'host-list'));
+		expect(within(c).getByText('clinic.example.ir')).toHaveAttribute('dir', 'ltr');
+		expect(within(c).getByText('mizban-1')).toHaveAttribute('dir', 'ltr');
+		expect(within(c).getByText('کلینیک لبخند')).not.toHaveAttribute('dir');
+		expect(within(c).getByText('شیراز')).not.toHaveAttribute('dir');
+	});
+
+	it('only the first rows show, and the rest is a count', () => {
+		const c = draw(list(rows(7), { limit: 5, count: 9 }));
+		expect(within(c).getAllByRole('listitem')).toHaveLength(5);
+		expect(within(c).getByText(HOME.more(4))).toBeInTheDocument();
+		expect(HOME.more(4)).toContain('۴');
+		expect(c).not.toHaveTextContent('مورد 5');
+	});
+
+	it('without a limit five rows show, and a list that fits says nothing more', () => {
+		const long = draw(list(rows(7)));
+		expect(within(long).getAllByRole('listitem')).toHaveLength(5);
+		expect(within(long).getByText(HOME.more(2))).toBeInTheDocument();
+		document.body.innerHTML = '';
+		const short = draw(list(rows(3), { count: 3 }));
+		expect(within(short).getAllByRole('listitem')).toHaveLength(3);
+		expect(short).not.toHaveTextContent(HOME.more(0));
+		expect(short.querySelector('.more')).toBeNull();
+	});
+
+	it('the empty state shows only when nothing is missing', () => {
+		const empty = draw(list([]));
+		expect(within(empty).getByText(EMPTY.emptyTitle)).toBeInTheDocument();
+		expect(within(empty).getByText(EMPTY.emptyText)).toBeInTheDocument();
+		expect(within(empty).queryByRole('list')).toBeNull();
+		document.body.innerHTML = '';
+		const partial = draw(list([], { note: 'بخشی از فهرست در دسترس نیست.' }));
+		expect(within(partial).getByText('بخشی از فهرست در دسترس نیست.')).toBeInTheDocument();
+		expect(within(partial).queryByText(EMPTY.emptyTitle)).toBeNull();
+		document.body.innerHTML = '';
+		// a note beside rows: both show
+		const both = draw(list(rows(1), { note: 'بخشی از فهرست در دسترس نیست.' }));
+		expect(within(both).getAllByRole('listitem')).toHaveLength(1);
+		expect(within(both).getByText('بخشی از فهرست در دسترس نیست.')).toBeInTheDocument();
+	});
+
+	it("a row's text is drawn as text", () => {
+		const hostile = '<img src=x>';
+		const c = draw(list([{ key: 'a', title: hostile, sub: hostile, state: hostile, when: hostile }]));
+		const li = within(c).getByRole('listitem');
+		expect(within(li).getAllByText(hostile)).toHaveLength(4);
+		expect(c.querySelector('img')).toBeNull();
 	});
 });

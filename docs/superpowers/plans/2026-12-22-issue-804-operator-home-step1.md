@@ -431,7 +431,7 @@ This test adds no behaviour. It states, in one file with no feature gate, what t
 
 **Files:** Create `crates/server/src/views/inbox-list.json`, `host-list.json`, `request-list.json`, `web/dashboard/src/lib/view/StatusList.svelte`, `InboxList.catalog.ts`, `HostList.catalog.ts`, `RequestList.catalog.ts`, `web/dashboard/src/lib/messages/home.ts`, `messages/en/home.ts`; modify `crates/server/src/views.rs`, `crates/server/tests/views.rs`, `registry.ts`, `ViewTree.test.ts`, `catalog.test.ts`, `blocks.test.ts`; regenerate `views.json`.
 
-- [ ] **Step 1: Write the failing tests.**
+- [x] **Step 1: Write the failing tests.**
   - `views.rs`: 14 views; the reads are `["bazdid.overview", "daftar.browse", "daftar.row", "fleet.requests", "fleet.status", "inbox.waiting"]`. `a_dashboard_read_names_a_route_that_exists` stays as written and now also checks `GET /v1/inbox`, `GET /v1/fleet/status` and `GET /v1/entities/{type}`.
   - `catalog.test.ts`, `ViewTree.test.ts`: 14.
   - `blocks.test.ts`:
@@ -440,10 +440,10 @@ This test adds no behaviour. It states, in one file with no feature gate, what t
     - `only the first rows show, and the rest is a count`: seven rows, `limit: 5`, `count: 9`: five `listitem`s and the line `HOME.more(4)`.
     - `the empty state shows only when nothing is missing`: no row and no note draws the empty title and text; no row and a note draws the note and no empty title.
     - `a row's text is drawn as text`: a title `<img src=x>` is in the document as text (`getByText`) and the list holds no `img` element.
-- [ ] **Step 2: Run and see them fail.**
-- [ ] **Step 3: Implement.** The three reads in `reads()` (the array's length becomes 6) and the three Definitions as in "Interfaces", each with its fixtures; `DEFINITIONS` in the order of "Interfaces". `StatusList.svelte`: a `ul` of `li`; in each, the title (through the kit's `Ltr` when `ltr`), the second line, the kit's `Badge` in the row's tone when it has a state, and the time; then `HOME.more(n)` when `count` is above the rows shown; the note as a paragraph; the kit's `EmptyState` when there is no row and no note. One column at 360 px; tokens only. `home.ts` and `en/home.ts` hold `more(n)` (the other words come with Tasks 6 and 8). The three catalog files: `id` equal to the type, `kind: 'pattern'`, `component: StatusList`, `definition`, `version: '1.0.0'`, `data: { shape: 'records', .. }` naming the route, `permissions` naming the route's own, fixtures equal to the Definition's props. `registry.ts`: three lines.
-- [ ] **Step 4: Refresh `views.json`**, read the diff (three Definitions, three reads), and **run** as in Task 2 Step 5.
-- [ ] **Step 5: Commit.** `feat(dashboard): three list views over the inbox, the fleet's status and site requests, each bound to its own read (#804)`.
+- [x] **Step 2: Run and see them fail.**
+- [x] **Step 3: Implement.** The three reads in `reads()` (the array's length becomes 6) and the three Definitions as in "Interfaces", each with its fixtures; `DEFINITIONS` in the order of "Interfaces". `StatusList.svelte`: a `ul` of `li`; in each, the title (through the kit's `Ltr` when `ltr`), the second line, the kit's `Badge` in the row's tone when it has a state, and the time; then `HOME.more(n)` when `count` is above the rows shown; the note as a paragraph; the kit's `EmptyState` when there is no row and no note. One column at 360 px; tokens only. `home.ts` and `en/home.ts` hold `more(n)` (the other words come with Tasks 6 and 8). The three catalog files: `id` equal to the type, `kind: 'pattern'`, `component: StatusList`, `definition`, `version: '1.0.0'`, `data: { shape: 'records', .. }` naming the route, `permissions` naming the route's own, fixtures equal to the Definition's props. `registry.ts`: three lines.
+- [x] **Step 4: Refresh `views.json`**, read the diff (three Definitions, three reads), and **run** as in Task 2 Step 5.
+- [x] **Step 5: Commit.** `feat(dashboard): three list views over the inbox, the fleet's status and site requests, each bound to its own read (#804)`.
 
 ### Task 4: The figures view and its read
 

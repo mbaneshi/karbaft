@@ -1,5 +1,5 @@
 //! The dashboard's views as Definitions (UI primitives stage 6b-1, ADR
-//! 0047; the operator home's views, #804): eleven view Definitions as data
+//! 0047; the operator home's views, #804): fourteen view Definitions as data
 //! under `views/`, and the dashboard reads they name, each a name for a
 //! route that already exists with its own permission checks. Installed at
 //! boot, served at `GET /v1/views`.
@@ -10,7 +10,7 @@ use karb_core::view::{self, Offer, ReadDecl, Shape, ViewDecl};
 use std::collections::BTreeMap;
 
 /// `(type, Definition)`, leaves before the layout views that hold them.
-pub const DEFINITIONS: [(&str, &str); 11] = [
+pub const DEFINITIONS: [(&str, &str); 14] = [
     ("stat-card", include_str!("views/stat-card.json")),
     ("report-panel", include_str!("views/report-panel.json")),
     ("list-detail", include_str!("views/list-detail.json")),
@@ -21,6 +21,9 @@ pub const DEFINITIONS: [(&str, &str); 11] = [
     ("donut-chart", include_str!("views/donut-chart.json")),
     ("view-stack", include_str!("views/view-stack.json")),
     ("view-grid", include_str!("views/view-grid.json")),
+    ("inbox-list", include_str!("views/inbox-list.json")),
+    ("host-list", include_str!("views/host-list.json")),
+    ("request-list", include_str!("views/request-list.json")),
     ("view-section", include_str!("views/view-section.json")),
 ];
 
@@ -29,7 +32,7 @@ pub const DEFINITIONS: [(&str, &str); 11] = [
 pub const ASSISTANT: &str = include_str!("views_assistant.json");
 
 /// The dashboard reads, as `(owner, read)`: the owner is the name's prefix.
-pub fn reads() -> [(&'static str, ReadDecl); 3] {
+pub fn reads() -> [(&'static str, ReadDecl); 6] {
     [
         (
             "bazdid",
@@ -79,6 +82,44 @@ pub fn reads() -> [(&'static str, ReadDecl); 3] {
                 fields: &[],
                 route: "GET /v1/daftar/tables/{table}/rows/{key}",
                 permission: "signed in, and <type>:read on an entity table",
+            },
+        ),
+        // The operator home's reads (#804): each one item whose fields the
+        // dashboard makes from the route's answer.
+        (
+            "inbox",
+            ReadDecl {
+                name: "inbox.waiting",
+                label: "منتظر تصمیم",
+                shape: Shape::Scalar,
+                filters: &[],
+                fields: &["entries", "count", "note"],
+                route: "GET /v1/inbox",
+                permission: "signed in; each source lists only what the person may read",
+            },
+        ),
+        (
+            "fleet",
+            ReadDecl {
+                name: "fleet.status",
+                label: "سرورها و سایت‌ها",
+                shape: Shape::Scalar,
+                filters: &[],
+                fields: &["entries", "count"],
+                route: "GET /v1/fleet/status",
+                permission: "fleet:read, and only on the control room",
+            },
+        ),
+        (
+            "fleet",
+            ReadDecl {
+                name: "fleet.requests",
+                label: "درخواست‌های سایت",
+                shape: Shape::Scalar,
+                filters: &[],
+                fields: &["entries", "count"],
+                route: "GET /v1/entities/{type}",
+                permission: "fleet_site_request:read",
             },
         ),
     ]
