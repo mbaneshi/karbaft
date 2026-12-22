@@ -1,6 +1,6 @@
 # The feature gate: every feature behind an entitlement
 
-**Status:** draft for the founder, 2026-12-22. Nothing here is built. Step 1 of the founder's direction "each feature behind a gate for payment": how far the engine is from it, and the smallest gate. No price is named anywhere; `<price>` and `<days>` are placeholders.
+**Status:** accepted by the founder on 2026-12-22 ("Accept gate defaults": every default in section 6 stands). Nothing here is built; the first slice (section 5) needs its own plan and the `core-change` label. Step 1 of the founder's direction "each feature behind a gate for payment": how far the engine is from it, and the smallest gate. No price is named anywhere; `<price>` and `<days>` are placeholders.
 
 **Box:** 1 (engine: the gate and the site's entitlements), 2 (control room: the operator's grants and the catalogue of what is sold), 3 (the owner's screen).
 
@@ -110,7 +110,7 @@ One locked feature on a scratch site, unlocked by a test payment, end to end.
 
 Not in the slice: bundles, trials, automatic renewal, the operator's screen in the control room (the grant is a command), finer features, `onprem` signing, any real price.
 
-## 6. Decisions for the founder
+## 6. Decisions (the founder accepted every default on 2026-12-22)
 
 | # | Question | Options, default first |
 |---|---|---|
