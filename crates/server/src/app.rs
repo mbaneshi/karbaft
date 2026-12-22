@@ -73,6 +73,8 @@ pub struct AppState {
     pub inbox: Arc<karb_core::inbox::Inbox>,
     /// The chat agent's dependencies (its ai sender may have no provider).
     pub agent: AgentDeps,
+    /// Providers that push events to this site: limits, counters and the sink (F2b).
+    pub inbound: Arc<crate::hooks::Inbound>,
     /// Per-IP limit for public form submissions.
     pub intake_limiter: Arc<RateLimiter>,
     /// Per-IP limit for booking holds and code confirms (separate budget).
@@ -613,6 +615,7 @@ pub async fn build_app_with(
         .merge(admin::admin_router())
         .merge(health::health_router())
         .merge(crate::pay::callback_routes())
+        .merge(crate::hooks::routes())
         .merge(api::bazdid::public_routes())
         .merge(crate::storage::public_routes())
         .merge(crate::plans::public_routes())
@@ -854,6 +857,7 @@ async fn build_parts(
         proposals,
         inbox,
         agent,
+        inbound: Arc::new(crate::hooks::Inbound::new()),
         intake_limiter: Arc::new(RateLimiter::intake()),
         booking_limiter: Arc::new(RateLimiter::booking()),
         booking_limits,
