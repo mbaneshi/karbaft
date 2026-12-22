@@ -12,12 +12,14 @@ use karb_core::{
     site::SiteModule,
 };
 use karb_fleet_proto::{JobAccepted, JobState, ProvisionRequest, SiteJobRequest};
+use karb_module_fleet::SqliteFleetStore;
 use karb_server::app::{AppState, build_state};
-use karb_server::fleet::{Transport, TransportError, follow_jobs};
+use karb_server::fleet::{Transport, TransportError, follow_jobs, spawn_poller};
 use serde_json::{Value, json};
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 const TOKEN: &str = "Zq8tokenVALUEthatMUSTneverBEstored4321xyz";
 
@@ -763,4 +765,80 @@ async fn follower_writes_are_audited_with_their_cause() {
             .await
             .unwrap();
     assert_eq!(causes.last().unwrap().as_deref(), Some("fleet:job"));
+}
+
+/// Two rounds meeting on one accepted request send one job: the same number,
+/// which the host takes once.
+#[tokio::test]
+async fn two_rounds_at_once_make_one_job() {
+    let w = world().await;
+    let (id, job) = w.accepted().await;
+    tokio::join!(w.follow(), w.follow());
+    let posts = w.agent.posts();
+    assert!(!posts.is_empty());
+    assert!(
+        posts.iter().all(|(_, b)| b["job_id"] == job.as_str()),
+        "{posts:?}"
+    );
+    assert_eq!(w.agent.jobs.lock().unwrap().len(), 1);
+    assert_eq!(w.row(&id).await["state"], "provisioning");
+}
+
+/// The program stops right after the send, before the state is saved: the
+/// next start sends the same job number again.
+#[tokio::test]
+async fn a_stop_right_after_the_send_repeats_the_same_job() {
+    let w = world().await;
+    let (id, job) = w.accepted().await;
+    w.follow().await;
+    // What was not saved: the request is still `accepted`.
+    let def = w.state.modules.entity("fleet_site_request").unwrap();
+    let row = w.state.entities.get(&def, &id).await.unwrap().unwrap();
+    let mut data = row["data"].clone();
+    data["state"] = json!("accepted");
+    w.run(
+        "fleet_site_request.update",
+        json!({"id": id, "data": data, "version": row["version"]}),
+    )
+    .await;
+    w.follow().await;
+    let posts = w.agent.posts();
+    assert_eq!(posts.len(), 2);
+    assert_eq!(posts[1].1["job_id"], job.as_str());
+    assert_eq!(w.agent.jobs.lock().unwrap().len(), 1);
+    assert_eq!(w.row(&id).await["state"], "provisioning");
+}
+
+/// The server's own poller, its next status round five minutes away: an
+/// accepted request reaches the host at once, and its steps are stored.
+#[tokio::test]
+async fn an_accepted_request_is_sent_at_once_and_its_steps_arrive() {
+    let w = world().await;
+    let agent = Arc::new(FakeAgent::default());
+    spawn_poller(
+        &w.state,
+        w.state.config.control_room.as_ref().unwrap(),
+        agent.clone(),
+        Arc::new(SqliteFleetStore::new(w.state.pool.clone())),
+        w.caps.sms(),
+    );
+    // The poller's first round, over nothing.
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    let (id, job) = w.accepted().await;
+    let until = async |state: &str, step: Option<&str>| {
+        for _ in 0..100 {
+            let row = w.row(&id).await;
+            if row["state"] == state && step.is_none_or(|s| row["job_step"] == s) {
+                return;
+            }
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
+        panic!("never {state} {step:?}: {}", w.row(&id).await["state"]);
+    };
+    until("provisioning", None).await;
+    assert_eq!(agent.posts().len(), 1);
+    agent.jobs.lock().unwrap().get_mut(&job).unwrap().steps =
+        vec!["queued".into(), "allocated".into(), "provisioned".into()];
+    until("provisioning", Some("provisioned")).await;
+    assert_eq!(agent.posts().len(), 1);
 }

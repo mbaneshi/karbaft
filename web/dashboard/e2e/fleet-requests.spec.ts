@@ -26,7 +26,7 @@ const row = (id: string, site: string, state: string, extra: Record<string, unkn
 
 const ROWS = [
 	row('r1', 'demo-lab', 'requested', { purpose: 'sample' }),
-	row('r2', 'demo-noor', 'provisioning'),
+	row('r2', 'demo-noor', 'provisioning', { job_step: 'provisioned' }),
 	row('r3', 'demo-sina', 'ready', { link_sent: true, purpose: 'client' }),
 	row('r4', 'demo-rose', 'link_failed'),
 	row('r5', 'demo-park', 'failed', { failed_step: 'pack_applied' }),

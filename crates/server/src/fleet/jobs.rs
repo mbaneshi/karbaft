@@ -1,5 +1,8 @@
-//! The job follower: run by `fleet-poller` after each status round. For
-//! every site request with a host job in flight it asks the host:
+//! The job follower: run by `fleet-poller`, and only by it, so one request
+//! is never sent twice at the same moment. It runs after each status round,
+//! at once when a person accepts, suspends or resumes, and every few seconds
+//! while a host is working. For a site request with a host job in flight it
+//! asks the host:
 //!
 //! - `accepted`: posts `/v1/provision` (the job id makes a repeat the same
 //!   job), then the request is `provisioning`;
@@ -30,6 +33,7 @@ use karb_core::ctx::Ctx;
 use karb_fleet_proto::{Capabilities, ClientDetails, JobState, ProvisionRequest, SiteJobRequest};
 use karb_module_fleet::{RequestRow, RequestState, active_requests};
 use serde_json::json;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 /// `event_log.cause` of every write the follower makes.
 pub const JOB_CAUSE: &str = "fleet:job";
@@ -64,6 +68,29 @@ pub fn provision_blockers(zone: Option<&str>, sms_ready: bool) -> Vec<&'static s
     missing
 }
 
+/// Which requests a round takes up.
+#[derive(Clone, Copy)]
+pub enum Round<'a> {
+    /// Every request in flight: the status poll's round, and the retry.
+    All,
+    /// One request a person has just accepted, suspended or resumed.
+    Asked(&'a str),
+    /// Those a host is working on, to show their steps as they arrive.
+    Working,
+}
+
+impl Round<'_> {
+    fn takes(self, row: &RequestRow) -> bool {
+        use RequestState::{Accepted, Provisioning, Resuming, Suspending};
+        let state = row.data.state;
+        match self {
+            Round::All => true,
+            Round::Asked(id) => row.id == id && matches!(state, Accepted | Suspending | Resuming),
+            Round::Working => matches!(state, Provisioning | Suspending | Resuming),
+        }
+    }
+}
+
 /// One round over every request in flight. Errors are logged per request
 /// and never stop the others.
 pub async fn follow_jobs(
@@ -72,15 +99,27 @@ pub async fn follow_jobs(
     hosts: &[FleetHost],
     sms: &SmsSender,
 ) {
-    let rows = match active_requests(&state.pool).await {
+    follow(state, t, hosts, sms, Round::All).await;
+}
+
+/// [`follow_jobs`] over part of them. False when a host could not be reached.
+pub async fn follow(
+    state: &AppState,
+    t: &dyn Transport,
+    hosts: &[FleetHost],
+    sms: &SmsSender,
+    round: Round<'_>,
+) -> bool {
+    let mut rows = match active_requests(&state.pool).await {
         Ok(rows) => rows,
         Err(e) => {
             tracing::warn!(error = %e, "fleet jobs: requests not read");
-            return;
+            return false;
         }
     };
+    rows.retain(|row| round.takes(row));
     if rows.is_empty() {
-        return;
+        return true;
     }
     let zone = state
         .settings
@@ -93,6 +132,7 @@ pub async fn follow_jobs(
         t,
         sms,
         zone: zone.as_deref(),
+        unreached: Default::default(),
     };
     for row in rows {
         let Some(host) = hosts.iter().find(|h| h.id == row.data.host_id) else {
@@ -101,6 +141,7 @@ pub async fn follow_jobs(
         };
         f.one(&row, host).await;
     }
+    !f.unreached.load(Ordering::Relaxed)
 }
 
 struct Follower<'a> {
@@ -108,6 +149,7 @@ struct Follower<'a> {
     t: &'a dyn Transport,
     sms: &'a SmsSender,
     zone: Option<&'a str>,
+    unreached: AtomicBool,
 }
 
 impl Follower<'_> {
@@ -129,6 +171,7 @@ impl Follower<'_> {
             // The host lost or never took the job: post it again, same id.
             Err(TransportError::Status(404)) => self.post(row, host, job_id).await,
             Err(e) => {
+                self.unreached.store(true, Ordering::Relaxed);
                 tracing::warn!(request = %row.id, error = %e.kind(), "fleet jobs: job not read")
             }
         }
@@ -206,6 +249,7 @@ impl Follower<'_> {
             Ok(_) => {}
             Err(TransportError::Status(422)) => self.fail(row, REFUSED).await,
             Err(e) => {
+                self.unreached.store(true, Ordering::Relaxed);
                 tracing::warn!(request = %row.id, error = %e.kind(), "fleet jobs: post failed")
             }
         }
@@ -242,6 +286,9 @@ impl Follower<'_> {
                     return;
                 }
             }
+        }
+        if row.data.state == RequestState::Provisioning {
+            next.job_step = job.steps.last().map(|s| s.chars().take(64).collect());
         }
         if let Some(step) = job.failed_step {
             next.state = RequestState::Failed;

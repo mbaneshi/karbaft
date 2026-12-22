@@ -111,6 +111,40 @@
 		load();
 	});
 
+	/** How often the rows are read again while a host is working. */
+	const REFRESH_MS = 3000;
+	/** The build's steps as a person counts them. */
+	const BUILD_STEPS = ['queued', 'provisioned', 'pack_applied', 'owner_created', 'ready'] as const;
+	/** How many of them the host has finished; `allocated` is still the queue. */
+	const stepsDone = (step: string | null | undefined) =>
+		BUILD_STEPS.indexOf((step === 'allocated' ? 'queued' : step) as (typeof BUILD_STEPS)[number]) + 1;
+
+	let hidden = $state(typeof document !== 'undefined' && document.visibilityState === 'hidden');
+	$effect(() => {
+		const onVisibility = () => (hidden = document.visibilityState === 'hidden');
+		document.addEventListener('visibilitychange', onVisibility);
+		return () => document.removeEventListener('visibilitychange', onVisibility);
+	});
+	const moving = $derived(
+		rows?.some(
+			(r) =>
+				(r.data.state === 'accepted' && blockers.length === 0) ||
+				['provisioning', 'suspending', 'resuming'].includes(r.data.state)
+		) ?? false
+	);
+	$effect(() => {
+		if (!moving || hidden) return;
+		// The rows only, and quietly: the form and the page stay as they are.
+		const t = setInterval(async () => {
+			try {
+				rows = (await listSiteRequests()).items;
+			} catch {
+				/* the next round asks again */
+			}
+		}, REFRESH_MS);
+		return () => clearInterval(t);
+	});
+
 	// The site name follows the business name until the operator types one.
 	$effect(() => {
 		const suggested = suggestSite(businessName);
@@ -449,6 +483,18 @@
 							<td data-label={REQUESTS.cols.city}>{r.data.city}</td>
 							<td data-label={REQUESTS.cols.state}>
 								<Badge tone={stateTone(st)}>{REQUESTS.states[st] ?? st}</Badge>
+								{#if st === 'provisioning' || (st === 'accepted' && blockers.length === 0)}
+									<ol class="steps" aria-label={REQUESTS.buildSteps}>
+										{#each BUILD_STEPS as step, i (step)}
+											{@const done = i < stepsDone(r.data.job_step)}
+											<li class:done>
+												<span aria-hidden="true">{done ? '✓' : '○'}</span>
+												{REQUESTS.steps[step]}
+												{#if done}<span class="visually-hidden">{REQUESTS.stepDone}</span>{/if}
+											</li>
+										{/each}
+									</ol>
+								{/if}
 								{#if st === 'failed' && r.data.failed_step}
 									{#if REQUESTS.failedWhy[r.data.failed_step]}
 										<span class="muted">{REQUESTS.failedWhy[r.data.failed_step]}</span>
@@ -485,6 +531,24 @@
 </section>
 
 <style>
+	.steps {
+		list-style: none;
+		margin: 0;
+		padding: 0;
+		color: var(--color-text-muted);
+		font-size: var(--font-size-sm);
+	}
+	.visually-hidden {
+		position: absolute;
+		inline-size: 1px;
+		block-size: 1px;
+		overflow: hidden;
+		clip-path: inset(50%);
+		white-space: nowrap;
+	}
+	.steps .done {
+		color: var(--color-text-default);
+	}
 	.card,
 	.list {
 		display: flex;
@@ -615,6 +679,10 @@
 			gap: var(--space-gap-inline);
 			border: 0;
 			padding-block: 0.25rem;
+		}
+		/* Everything a cell holds stays beside its label, one under the other. */
+		td > :global(*) {
+			grid-column: 2;
 		}
 		td::before {
 			content: attr(data-label);

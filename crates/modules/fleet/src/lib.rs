@@ -201,6 +201,10 @@ pub struct SiteRequest {
     #[serde(default)]
     #[schemars(extend("x-label" = "شناسهٔ کار", "x-hidden" = true))]
     pub job_id: Option<String>,
+    /// The last step the host reported while building the site.
+    #[serde(default)]
+    #[schemars(length(max = 64), extend("x-label" = "مرحلهٔ ساخت", "x-hidden" = true))]
+    pub job_step: Option<String>,
     /// The host step that failed; the job stopped there and is not retried.
     #[serde(default)]
     #[schemars(length(max = 64), extend("x-label" = "مرحلهٔ ناموفق", "x-widget" = "text"))]
@@ -287,6 +291,7 @@ impl Entity for SiteRequest {
         "host_id",
         "state",
         "job_id",
+        "job_step",
         "failed_step",
         "link_sent",
         "purpose",

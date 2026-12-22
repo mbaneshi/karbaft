@@ -176,6 +176,9 @@ export const REQUESTS = bilingual({
 	accepted: 'تأیید شد؛ سرور ساخت را شروع می‌کند.',
 	suspended: 'درخواست توقف فرستاده شد.',
 	resumed: 'درخواست ادامه فرستاده شد.',
+	buildSteps: 'مرحله‌های ساخت',
+	steps: { queued: 'در صف', provisioned: 'سایت ساخته شد', pack_applied: 'بسته چیده شد', owner_created: 'حساب صاحب ساخته شد', ready: 'آماده' },
+	stepDone: '(انجام شد)',
 	failedAt: 'مرحلهٔ ناموفق',
 	/** Steps that say what to do, shown in place of the step's code. */
 	failedWhy: {

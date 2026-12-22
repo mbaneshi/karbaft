@@ -135,6 +135,9 @@ export const REQUESTS = {
 	accepted: 'Accepted; the server is starting the build.',
 	suspended: 'The suspend request was sent.',
 	resumed: 'The resume request was sent.',
+	buildSteps: 'Build steps',
+	steps: { queued: 'Queued', provisioned: 'Site made', pack_applied: 'Pack applied', owner_created: 'Owner made', ready: 'Ready' },
+	stepDone: '(done)',
 	failedAt: 'Failed step',
 	failedWhy: {
 		host_old: 'Update the host first',

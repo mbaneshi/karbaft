@@ -65,6 +65,20 @@ describe('make a demo', () => {
 		expect(screen.getByText(REQUESTS.states.provisioning)).toBeInTheDocument();
 	});
 
+	it('shows the build steps the host has finished, and reads the rows again', async () => {
+		vi.useFakeTimers({ shouldAdvanceTime: true });
+		setRows([req('a', 'demo-a', 'provisioning', { job_step: 'provisioned' })]);
+		render(Page);
+		await screen.findByText('demo-a');
+		const list = screen.getByRole('list', { name: REQUESTS.buildSteps });
+		expect(list.querySelectorAll('li.done')).toHaveLength(2);
+		setRows([req('a', 'demo-a', 'ready', { job_step: 'ready' })]);
+		await vi.advanceTimersByTimeAsync(3100);
+		await screen.findByText(REQUESTS.states.ready);
+		expect(screen.queryByRole('list', { name: REQUESTS.buildSteps })).toBeNull();
+		vi.useRealTimers();
+	});
+
 	it('accept runs fleet.site.accept and reloads', async () => {
 		setRows([req('a', 'demo-a', 'requested')]);
 		vi.mocked(api.siteAction).mockResolvedValue({ id: 'a', job_id: 'j' });

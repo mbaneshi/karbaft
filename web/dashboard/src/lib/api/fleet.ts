@@ -59,6 +59,7 @@ export interface SiteRequest {
 	consent: boolean;
 	host_id: string;
 	state: string;
+	job_step?: string | null;
 	failed_step?: string | null;
 	link_sent?: boolean;
 	/** Absent on a request from before this was asked. */
