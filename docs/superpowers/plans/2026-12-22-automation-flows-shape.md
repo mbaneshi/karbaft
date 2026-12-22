@@ -2,90 +2,81 @@
 
 **Goal.** An owner, or the assistant on the owner's behalf, describes "when this happens, do these steps" once, as data, and the site runs it: a restart loses nothing, a budget can stop it, and anything that sends or spends waits for a person. Today each such loop is hand-written code in a module.
 
-**Where this comes from.** The founder, 2026-12-22: "suppose we want combination of claude app wix and shopify, framer.com, figma, notion, but ai native, automation like n8n, what we missed on our stack". `docs/PRIMITIVES.md` row 11 ("Workflow: trigger → condition → action (or agent) → approval") is marked planned. The client loop (find, audit, file, draft) met the missing piece directly: a module has no way to read an outside address, so its schedule is a host timer.
+**Where this comes from.** The founder, 2026-12-22: "suppose we want combination of claude app wix and shopify, framer.com, figma, notion, but ai native, automation like n8n, what we missed on our stack". `docs/PRIMITIVES.md` row 11 ("Workflow: trigger → condition → action (or agent) → approval") is marked planned.
 
-**Box:** engine (`karb`) for the code, customer space for each site's flows. **Status:** a shape with defaults; nothing is built. The decisions in the last table are the founder's and the `ai` session's (the engine is its lane).
+**Box:** engine (`karb`) for the code, customer space for each site's flows. **Status:** a shape with defaults, reworked after the `ai` session's review (the engine is its lane). Nothing is built, and nothing is started from this document until the founder says so.
 
-**Code read:** `dev` at `ef3008b`, reading only, nothing compiled. File and type names below are from that reading; a builder checks each before relying on it.
+**Code read:** `dev` at `1fff263`, reading only, nothing compiled. File and type names below are from that reading; a builder checks each before relying on it.
 
-**Rule of this document.** A flow is an extension of what the engine already has (`WorkflowDef`, ADR 0051). Nothing here stands beside the engine, the command registry, the event log, proposals, the inbox, jobs or the wallet.
+**Rule of this document.** A flow is an extension of what the engine already has (`WorkflowDef`, ADR 0051). Nothing here stands beside the engine, the command registry, the event log, subscriptions, proposals, the inbox, jobs or the wallet. Where this shape and the entity architecture spec (#813) differ, this shape's choices stand for the engine: TOML files, and conditions by equality only.
 
-## Borders with open work
+## Borders with other work
 
-One row each, so the `ai` session can rule on all of them in one pass.
-
-| Pull request | What it is | Where this shape touches it | Default border |
-|---|---|---|---|
-| #789 (bounded autonomy, plan) | A standing grant: one workflow may run one ask-first command without asking, within limits | A flow that sends needs a person each time until such a grant exists | This shape adds no way to skip approval. A flow's send step always parks; #789 alone decides when it need not |
-| #785 (skills as data, plan) | Prompts and skills stored and versioned per site, edited on a screen | Slice 5 stores a flow's definition the same way | One store and one versioning rule for both. Whichever is built first defines it; the other uses it. This shape does not define prompt storage |
-| #835 (the chat assistant as an engine run, plan) | One agent loop: chat becomes a kind of run | Slice 3 lets a flow hold more than one model step | Slice 3's model-step change waits for #835's runner seam (G1), so the runner is changed once |
-| #822 (the MCP door for outside agents) | Outside agents call a site's opted-in tools through `POST /v1/mcp` | An outside agent could start or edit a flow | Not through this shape. Flow commands are not opted in to the door; a later decision may add `engine.run.start` for named flows |
-| #813 (one engine for any entity, spec) | The home as a git repository of definitions; MCP both ways; a channel port | Where a flow's definition lives; the outbound door | Compatible: slice 5 keeps a flow exportable as the same TOML the engine reads today, so a home repository can hold it. The outbound door of slice 4 is the port #813's "edges" would use |
-| #828 (the envelope spine) | Labels (trust, sensitivity) set at the door | The incoming call of slice 4b and what a flow may send out | Slice 4 works without it (a per-host ceiling and the redactor). When the envelope has its first consumer, an incoming call becomes an envelope and the ceiling reads its label |
-| #820, #821 (shared contract crate, contract export) | One set of types for clients | The editor of slice 6 reads flow and trigger types | The types added in slices 1 to 5 are exported there; no second description |
+| Work | What it is | Border |
+|---|---|---|
+| #789 (bounded autonomy, plan) | A standing grant: one workflow may run one ask-first command without asking, within limits | This shape adds no way to skip approval. A flow step that sends, spends or reaches outside is an ask-first command and parks on a proposal every time. #789 alone decides when it need not |
+| #785 (skills as data, plan) | Prompts and skills stored and versioned per site | Stored, versioned flows (slice 4) use the storage #785 defines. Until it exists a flow is a file |
+| #835 (package G: the chat assistant as an engine run, plan) | One agent loop; a seam in the runner (G1 to G3) | Slices 1 and 2 touch triggers only and may go before it. Slice 3 changes the same runner loop and waits for G1 to G3. G's seam allows one model step in a run; this shape assumes no more |
+| Inbound event intake (`docs/superpowers/specs/2026-12-22-inbound-event-intake-design.md`, accepted; built in #839, #845, #848) | The one inbound door: a signed call from outside is verified, stored once, and handled by a job | This shape adds no inbound route. An outside call becomes an event through the intake's handler, and a flow's event trigger (slice 1) starts the run |
+| Credentials RFC (`docs/superpowers/specs/2026-12-22-foreign-channels-credentials-and-relay-rfc.md`, accepted) | Per-site secrets in root-only files on the host | This shape defines no secret store |
+| #822 (the MCP door for outside agents) | Outside agents call a site's opted-in tools | No overlap: flow commands are not opted in to that door |
+| #828 (the envelope spine) | Labels set at the door | No dependency. When the envelope has a consumer, its admitted event is one more event a trigger can name |
+| #820, #821 (shared contract crate, contract export) | One set of types for clients | The flow types of slices 1 to 4 are exported there for the screen of slice 5 |
 
 ## What stands on `dev`
 
 | Piece | Where | What it gives a flow | What it lacks |
 |---|---|---|---|
-| A workflow as data | `crates/engine/src/workflow.rs`: `WorkflowDef {name, role, pack, max_turns, budget_usd, steps}`; `StepDef::Command {command, input, stop_unless}`, `StepDef::Model {prompt}`; files in `<data_dir>/engine/workflows/*.toml`, read at boot | Steps, a budget, a role that bounds its tools | No trigger. One model step, last. A step cannot read an earlier step's result (only `{{input.<key>}}`). No wait, no branch. A change needs a restart |
-| Runs | `engine_run`, `engine_step`; `engine.run.start {workflow, input?, key?}` (a person or the system; `key` is unique per workflow); `wake_at`, `parked_on`; a lease per step, replay after a crash | Durable steps; "one run per key"; a run can sleep until a time | Only code starts a run |
-| On/off per site | `engine_workflow {name, enabled, owner_sub}`; `engine.workflow.set`, `.list` | A person switches a workflow on and becomes its owner | |
-| Approval | A run parks on a kernel proposal (`parked_on = approval:<id>`); the inbox shows it; the approver's decision runs the command | "Ask a person" exists for any ask-first command | The engine files proposals without the command's dry run |
-| Budgets | `Budgets`, `BudgetGuard::preflight` (run, role-day, global day and month); a wallet hold per model call | A budget stops a run | Only model calls are metered |
-| Event trigger, in code | `SubscriptionDecl {name, event, command, delay, perms}`; one run-once job per event; declared at compile time, no filter | "When this event is committed, after a delay" | Not data |
-| Schedule, in code | `JobDecl {name, command, every, perms, lane}`: an interval, input always `{}`; `Once` for a set time | Recurring work | No time of day; not data |
-| The first flow written by hand | The lead follow-up (#825, merged): subscription on `lead.created` + 24 h → `lead.followup.due` → `engine.run.start` keyed `lead:<id>` → workflow `lead_follow_up` (`lead.followup.check` with `stop_unless`, `lead.read`, one model step that calls ask-first `lead.followup.send`) | The pattern this shape generalises | Its trigger is Rust |
-| Outbound network | Provider crates only (AI, SMS, Bale, payments, storage). Outbox channels: `bale`, `sms` | | No generic outbound request, no host allow-list, no private-address guard, no per-site secret store (credentials sit in the site's config file) |
-| Redaction | `crates/core/src/capability/redact.rs`: phones, emails, card numbers | Applied before a model call | Not names or addresses |
+| A workflow as data | `crates/engine/src/workflow.rs`: `WorkflowDef {name, role, pack, max_turns, budget_usd, steps}`; `StepDef::Command {command, input, stop_unless}`, `StepDef::Model {prompt}`; files in `<data_dir>/engine/workflows/*.toml`, read at boot (`load_dir`) | Steps, a budget, a role that bounds its tools | No trigger. A step reads only `{{input.<key>}}`. No wait, no condition. A change needs a restart |
+| Runs | `engine.run.start {workflow, input?, key?}`; a start key unique per workflow; `wake_at`; a lease per step; replay after a crash | Durable steps; "one run per key"; a run can sleep | Only code starts a run |
+| On/off and owner | `engine.workflow.set`: the person who switches a workflow on becomes its owner, and every run acts for that owner (`owner_sub` on the run, checked by the runner) | A named person answers for each flow | |
+| Approval | A run parks on a kernel proposal; the inbox shows it | "Ask a person" exists for any ask-first command | |
+| Budgets | Per run, per role and day, global day and month; a wallet hold per model call | A budget stops a run | Only model calls are counted; a flow with no model step has no limit |
+| Subscriptions | `crates/core/src/subscription.rs` (ADR 0049): a bookmark on the event log; one run-once job per matching event, written in the transaction that moves the bookmark; a new subscription starts at the log's tip; the command gets `{entity_type, entity_id, event, at}`, never a value of the record | "When this event is committed, run this command", exactly once, surviving a restart | Declared in Rust by a module, fixed at boot |
+| Jobs | `JobDecl`: an interval; `Once`: a set time | Recurring work | No time of day; not data |
+| The first loop written by hand | The lead follow-up (#825, merged): a subscription on `lead.created` with a 24-hour delay runs `lead.followup.due`, which starts the workflow `lead_follow_up` keyed by the lead | The pattern this shape generalises | Its trigger is Rust. **It stays as it is** (see slice 1) |
 
 ## The whole shape in one file
 
-A flow is today's workflow file with three additions: a trigger, step ids, and three new step kinds. Everything else in the file is unchanged, and a file without the additions means what it means today.
+A flow is today's workflow file with a trigger and, later, step ids and two more step forms. A file without the additions means what it means today.
 
 ```toml
-name = "lead_follow_up"
-role = "lead_follow_up"
-pack = "leads"
-max_turns = 3
-budget_usd = 0.05
+name = "order_note"
+role = "order_note"
+pack = "shop"
+max_turns = 0
+budget_usd = 0.0
+max_runs_per_day = 50          # slice 1: every flow with a trigger has one
 
 [trigger]                      # slice 1
-kind = "event"                 # event | schedule | manual | hook
-event = "lead.created"
-after = "24h"
-key = "lead:{{event.entity_id}}"
+kind = "event"                 # event | schedule | manual
+event = "shop.order.created"
+after = "10m"
 input = { id = "{{event.entity_id}}" }
 
 [[steps]]
-id = "check"                   # slice 3: a step has a name
+id = "order"                   # slice 3: a step has a name
 kind = "command"
-command = "lead.followup.check"
+command = "shop.order.read"
 input = { id = "{{input.id}}" }
-stop_unless = "/waiting"
-
-[[steps]]
-id = "lead"
-kind = "command"
-command = "lead.read"
-input = { id = "{{input.id}}" }
-
-[[steps]]
-kind = "model"
-prompt = "lead_follow_up"
 ```
 
-## Slice 1. An event trigger as data: the lead follow-up as a flow
+The flow, event and command names in this example are placeholders; the first real flow is decision A-2.
+
+## Slice 1. An event trigger as data, on a new flow, and reloading without a restart
 
 ### What
 
-A workflow file may carry `[trigger] kind = "event"`. When the named event is committed, the engine creates one run of that workflow, asleep until `after` has passed. The lead follow-up's trigger moves from Rust into its file; what the owner sees does not change.
+A workflow file may carry `[trigger] kind = "event"`. When the named event is committed, one run of that workflow is created, asleep until `after` has passed. The engine's folder can be read again while the site runs.
+
+The lead follow-up is not moved in this slice. It keeps its Rust subscription. It moves later, in a pull request of its own that states the starting point of the new reader (a subscription starts at the log's tip, so a silent change-over would either drop the leads of the last 24 hours or draft for old ones).
 
 ### Where it lives
 
-- `crates/engine`: `TriggerDef` on `WorkflowDef`; a scanner in the engine's tick that reads `event_log` from its own bookmark (`engine_trigger_bookmark`, one row) and, for each new event that matches an enabled workflow's trigger, creates a run with `wake_at = event time + after` and the trigger's `key`.
-- `crates/modules/leads`: the `[trigger]` block in `engine/workflows/lead_follow_up.toml`; `SUBSCRIPTION` and `lead.followup.due` are removed in the same pull request.
-- **No kernel change.** The engine already reads `event_log` (to skip a step whose cause is recorded), and a sleeping run already exists (`wake_at`).
+- **A trigger is a subscription.** No second reader of the event log. At boot the server adds, to the declarations it already collects from modules, one subscription per event name that a loaded flow's trigger names, with no delay, running one new engine command, `engine.trigger.event` (system only). That command finds the flows that are on and whose trigger names the event, and for each starts a run through the same path as `engine.run.start`, with `wake_at = the event's time + after`.
+- `crates/engine`: `TriggerDef` and `max_runs_per_day` on `WorkflowDef`; `engine.trigger.event`; `engine.config.reload` (a person only), which reads the folder again, checks it whole, and swaps it in or refuses it whole.
+- `crates/server`: the wiring above.
+- **No kernel change expected.** One limit follows from subscriptions being fixed at boot: a reload picks up new and changed flows, steps and prompts, but a trigger that names an event no flow named at boot starts working at the next restart, and the reload's answer says so (decision A-1).
 
 ### Fields
 
@@ -93,63 +84,65 @@ A workflow file may carry `[trigger] kind = "event"`. When the named event is co
 |---|---|---|
 | `kind` | `event` | |
 | `event` | an event name, e.g. `lead.created` | Exact match; no pattern |
-| `where` | a table of JSON pointer → value, e.g. `{ "/after/status" = "new" }` | Every pair must equal. It reads only what the event log holds, so it can never match on a masked (personal) value |
 | `after` | `0s` to `366d` | The run sleeps this long from the event's time |
-| `key` | text with `{{event.entity_id}}`, `{{event.id}}` | The run's start key. Default `"<workflow>:{{event.id}}"` |
-| `input` | a table; `{{event.entity_type}}`, `{{event.entity_id}}`, `{{event.event}}`, `{{event.at}}` | The run's input. Never the event's `before` or `after` |
+| `key` | text with `{{event.entity_id}}`, `{{event.at}}` | The run's start key. Default: the flow's name, the entity id and the event's time |
+| `input` | a table; `{{event.entity_type}}`, `{{event.entity_id}}`, `{{event.event}}`, `{{event.at}}` | The run's input: names, an id and a time, as a subscription hands them. Never a value of the record |
+| `max_runs_per_day` | 1 to 1,000, required with a trigger | Runs this flow may start in a day, with or without a model step |
+
+A condition on the record ("only if still unanswered") is not a trigger field: the trigger never sees the record. It is a first step with `stop_unless`, as the lead follow-up does.
 
 ### Guarantees, each with a test
 
-1. An event is turned into at most one run per workflow: the bookmark moves in the transaction that creates the runs, and the start key is unique. Test: the scanner stopped between two events and started again creates no second run.
-2. No event is skipped, including events committed while the server was down. Test: events written with the engine stopped get their runs on the next tick, with `wake_at` counted from the event's time, not from the tick.
-3. A workflow that is off creates no run and calls no model, and events that pass while it is off are not replayed when it is switched on. Test.
-4. The follow-up behaves as #825 does: the suites `crates/modules/leads/tests/follow_up.rs` and `crates/server/tests/lead_follow_up.rs` pass with only their set-up changed. A lead answered within the day, or one whose form had no consent tick, ends the run at `lead.followup.check` with no model call: that command and `lead.followup.due` apply the same rule (`settled` in `crates/modules/leads/src/follow_up.rs`).
-5. During the change-over a lead gets one follow-up, not two: the trigger's key is `lead:<id>`, the key the code path used. Test: a lead whose run-once job from the old path is still waiting when the new binary boots gets one run.
-6. The trigger gives a run nothing personal: `input` cannot name `before` or `after`. Test: a file that tries is refused at load.
+1. An event starts at most one run per flow, and none is lost across a restart: the subscription's own guarantee, plus the unique start key. Test: the command run twice for one event creates one run.
+2. A flow that is off starts nothing and calls no model; events that pass while it is off are not replayed when it is switched on. Test.
+3. A flow cannot be started by an event its own run caused. Test: a flow whose step writes the event its trigger names runs once, and the second event is recorded as "own event, not started".
+4. The daily cap holds for a flow with no model step. Test: the run after the cap is not created, the owner gets one alert, and the count starts again the next day.
+5. A run started by a trigger acts for the flow's owner, as every run does. Test.
+6. A reload is all or nothing: a folder with one bad file changes nothing and names the file. A run in flight finishes on the version it started with (the configuration hash it is pinned to). Test: both.
+7. Every existing workflow file loads and runs unchanged, and the lead follow-up's suites pass untouched. Test.
 
 ### What stays out
 
-A pattern in `event`; more than one trigger per workflow; a trigger on another site's events; replaying past events on switch-on.
-
-### One difference to accept
-
-Today a run row is created only for a lead that is still waiting after a day. As a flow, the run row is created when the lead arrives and sleeps for the day, then ends at its first step if the lead was answered. The owner sees the same thing; the run list holds one short ended run per answered lead. If that is unwanted, `where` plus a "check before creating" option is the alternative (decision A-2).
+A pattern in `event`; more than one trigger per flow; filtering on a record's values in the trigger; replaying past events on switch-on; moving the lead follow-up.
 
 ### Kernel change
 
-None. No label.
+None expected. No label.
 
 ### The back-out
 
-Revert the pull request: the subscription and `lead.followup.due` return. Sleeping runs created by the trigger still wake and finish, and the shared key keeps the two paths from doubling.
+Revert the pull request. Sleeping runs created by a trigger still wake and finish; no new ones are created.
 
 ## Slice 2. Triggers by schedule and by a person's click
 
 ### What
 
-`kind = "schedule"`: a time of day on chosen days, in the site's time zone. `kind = "manual"`: the workflow appears with a "run now" button; nothing else starts it.
+`kind = "schedule"`: a time of day on chosen days, in the site's time zone. `kind = "manual"`: the flow shows a "run now" button and nothing else starts it.
 
 ### Where it lives
 
-`crates/engine` only: the tick works out which occurrences are due. Jobs are not used, because a job has an interval and no time of day. The click is `engine.run.start`, which exists; the dashboard shows it for workflows whose trigger is `manual` (or any trigger, as "run once now").
+`crates/engine`: the engine's tick works out which occurrences are due and starts their runs. The click is `engine.run.start`, which exists; the dashboard shows the button.
 
 ### Fields
 
 | Field | Values | Meaning |
 |---|---|---|
 | `at` | `"08:30"`, or a list of times | Local time of the site (`timezone` in its config), shown in the dashboard with the Jalali date of the next run |
-| `days` | `["sat", "sun", …]`, default every day | Week starts on Saturday |
+| `days` | `["sat", "sun", …]`, default every day | The week starts on Saturday |
 | `every` | `"15m"` to `"24h"`, instead of `at` | A plain interval, counted from switch-on |
 | `catch_up` | `"one"` (default), `"none"` | After downtime: run the latest missed occurrence once, or none. Never all of them |
-| `input` | a table; `{{run.date}}`, `{{run.at}}` | |
+
+### Who owns a clicked run
+
+The run acts for the flow's owner (the person who switched it on), not for the person who clicked: that is what the code does today, and the runner stops a run whose owner differs from the flow's. So a click by another person, who must hold the permission to start runs, starts a run with the owner's reach and none of the clicker's, and the run's record names who clicked. A person who should not act with the owner's reach is not given that permission (decision A-3).
 
 ### Guarantees, each with a test
 
-1. One run per occurrence: the key is `<workflow>:<local date>T<time>`. Test: two ticks in the same minute create one run.
-2. Downtime does not cause a burst. Test: three missed occurrences with `catch_up = "one"` create one run; with `"none"`, none.
-3. The clock changing (the site's time zone edited) never runs an occurrence twice. Test.
-4. A person's click on a workflow that is off is refused with a plain message; on one that is on it starts a run owned by that person. Test.
-5. The shortest interval is 15 minutes and a site holds at most 50 scheduled workflows (both in engine config). Test: a file outside the limits is refused at load.
+1. One run per occurrence: the key is the flow's name with the local date and time. Test: two ticks in the same minute create one run.
+2. Downtime causes no burst. Test: three missed occurrences with `catch_up = "one"` create one run; with `"none"`, none.
+3. A change of the site's time zone never runs an occurrence twice. Test.
+4. A click on a flow that is off is refused with a plain message. A click by a person other than the owner starts a run that acts for the owner and records the clicker. Test: both.
+5. The shortest interval is 15 minutes, a site holds at most 50 scheduled flows, and the daily cap of slice 1 applies. Test: a file outside the limits is refused at load.
 
 ### What stays out
 
@@ -161,234 +154,160 @@ None. No label.
 
 ### The back-out
 
-Revert; scheduled workflows stop creating runs. Runs already created finish.
+Revert; scheduled flows stop creating runs. Runs already created finish.
 
 ## Slice 3. Steps: a wait, a condition, and reading an earlier step
 
+Waits for package G's runner seam (G1 to G3), which changes the same loop. A run still has at most one model step.
+
 ### What
 
-A step has an `id`. A later step's input may read an earlier step's result. A step may be skipped by a condition. A flow may pause for a set time. With these, "check, wait two days, check again, then draft" is one file.
+A step has an `id`. A later step's input may read an earlier step's result. A step may be skipped by a condition. A flow may pause for a set time.
 
 ### Where it lives
 
-`crates/engine`: `StepDef` gains `id` and `when` on every kind, the kind `wait`, and `{{steps.<id><pointer>}}` in the input template. `StepKind::Wait` exists in the journal and is used only by tests today; this slice gives it a definition and the runner's handling.
+`crates/engine`: `StepDef` gains `id` and `when`, the kind `wait`, and `{{steps.<id>/<pointer>}}` in the input template.
 
 ### Fields
 
 | Addition | Form | Meaning |
 |---|---|---|
 | `id` | `a-z`, `0-9`, `_`; unique in the file | Names the step's stored result |
-| template | a string that is exactly `{{steps.<id>/<json pointer>}}` | Replaced by that value of that step's result, typed as it is (no text splicing) |
+| template | a string that is exactly `{{steps.<id>/<json pointer>}}` | Replaced by that value, typed as it is (no text splicing) |
 | `when` | `{ "steps.check/waiting" = true }` | The step runs only if every pair equals; otherwise it is recorded as skipped |
-| `kind = "wait"` | `for = "2d"`, or `until = "{{steps.x/at}}"` | The run sleeps (`wake_at`) and holds no lease |
-| ask a person | no new kind: a `command` step whose command is ask-first | The run parks on a proposal, as today |
-| model steps | more than one, anywhere | Each counts against `max_turns` and the budget. Waits for #835's runner seam |
+| `kind = "wait"` | `for = "2d"` | The run sleeps (`wake_at`) and holds no lease |
+| ask a person | no new kind: a command step whose command is ask-first | The run parks on a proposal, as today |
 
 ### Guarantees, each with a test
 
-1. A step can read only what an earlier step returned through its command, which is already the agent-readable projection for reads (`<type>.read` returns `x-agent` fields only). Test: a flow cannot obtain a lead's name or number through `{{steps…}}` from `lead.read`.
-2. A restart during a wait loses nothing and does not shorten or lengthen it. Test: the runner stopped across `wake_at` resumes the next step once.
+1. An earlier step's output reaches a later step only through agent-safe fields. Step results are not projected today, so the template may read only from a step whose command returns the agent-readable projection (the generated reads, `x-agent` fields) or declares its result agent-safe; a reference to any other step is refused at load. Test: a flow cannot carry a lead's name or number from one step into another.
+2. A restart during a wait loses nothing and neither shortens nor lengthens it. Test.
 3. A skipped step runs nothing and costs nothing, and the journal says why. Test.
-4. A reference to a step that does not exist, comes later, or may have been skipped without a default is refused at load, not at run time. Test.
-5. A whole flow is bounded: at most 50 steps, at most 366 days asleep in total. No loops. Test: a file past either limit is refused.
-6. Every existing workflow file loads and runs unchanged. Test: the shipped files and #825's suites.
+4. A reference to a step that does not exist, comes later, or may have been skipped is refused at load, not at run time. Test.
+5. A flow is bounded: at most 50 steps, at most 366 days asleep in total, no loops. Test: a file past a limit is refused.
+6. Every existing workflow file loads and runs unchanged. Test.
 
 ### What stays out
 
-Loops, parallel branches, sub-flows, expressions beyond "equals", code steps (WASM is parked). A flow that needs one of these is a module command, called as a step.
+Loops, parallel branches, sub-flows, expressions beyond "equals", code steps, more than one model step.
 
 ### Kernel change
 
-None. No label.
+None expected. No label.
 
 ### The back-out
 
-Revert. A run that was asleep on a `wait` cannot be resumed by the older runner: the pull request ships a migration note and a command that cancels such runs by name, and no shipped workflow uses `wait` until the slice after it.
+Revert. A run asleep on a `wait` cannot be resumed by the older runner, so the pull request ships a command that cancels such runs by name, and no shipped flow uses `wait` until the release after.
 
-## Slice 4. The outside door
+## Slice 4. One description, same powers: stored flows, a dry run, approval
 
-Two pull requests: 4a outbound (the kernel port), 4b inbound (an incoming call as a trigger).
-
-### What (4a)
-
-A flow step, and a module, can make an HTTPS request to an address outside the site. The door is closed by default: a site can reach only hosts its owner has allowed, with credentials the owner stored once and that are never shown again.
-
-### Where it lives (4a)
-
-- `crates/core`: a new port, `core::egress`, offered to modules as `sdk::egress`. It owns the allow-list, the secret store, the address guard, and the single HTTP client used for these calls. **Kernel change.**
-- `crates/engine`: the step kinds `fetch` and `send`.
-- The outbox gains the channel `http` for `send` (delivery with retries, as for SMS and Bale).
-- Two consumers on the day it merges, as `KERNEL.md` asks: flows, and the client loop's site audit (which then runs as a job inside the site instead of on a host timer).
-
-### Fields (4a)
-
-**A connection** (one allowed host), table `egress_connection`, edited on the Connections page:
-
-| Field | Meaning |
-|---|---|
-| `name` | What flows call it, e.g. `accounting` |
-| `host` | One exact host name. HTTPS, port 443. No pattern, no IP address |
-| `lane` | `iran` or `foreign`, chosen by the owner and shown beside the host |
-| `ceiling` | The most private data it may receive: `public`, `business` (default), `personal` |
-| `secret` | Write-only. Stored sealed with a key file in the site's data directory; the dashboard shows only that one is set and when |
-| `auth` | How the secret is sent: `bearer`, a named header, or `basic` |
-| `daily_cap`, `price` | Calls a day, and what one call costs the site's wallet (0 for the owner's own systems) |
-
-**The steps:**
-
-| Step | Fields | Meaning |
-|---|---|---|
-| `fetch` | `connection`, `path`, `query` | A GET. The answer (JSON, at most 64 KiB) is the step's result |
-| `send` | `connection`, `method` (`POST`, `PUT`), `path`, `body`, `on_failure` (`stop`, `continue`) | Queued in the outbox with an idempotency key (`<run>:<step>`), retried, never repeated after success. Its answer is not read |
-
-### Guarantees, each with a test (4a)
-
-1. A site with no connection reaches nothing. Test: a `fetch` on a fresh site is refused before any name is resolved.
-2. Only the allowed host is reached. The name is resolved once and the request goes to that address; an address that is private, loopback, link-local, carrier-grade NAT or a cloud metadata address is refused; a redirect is followed only to the same host. Test: each address class, a redirect elsewhere, and a name that resolves to a private address.
-3. A secret is never shown again and never written to the event log, a run's journal, an error or a log line. Test: the journal and the logs of a failing call hold no secret (as `booking_logs.rs` does for personal values).
-4. Personal data leaves only where the owner said it may. A body or query goes through the redactor unless the connection's ceiling is `personal`; setting that ceiling is a person's act on the dashboard and is recorded with a reason. Test: a phone number in a body reaches a `business` connection redacted and a `personal` one whole.
-5. A flow cannot name a host, only a connection, and cannot create one. Adding a connection or a secret is `Never` for an agent: a person does it. Test.
-6. Iranian providers stay the critical path. A `foreign` connection is optional by construction: a flow whose `send` or `fetch` to a foreign connection has no `on_failure = "continue"` or `when`-guarded alternative is refused at load on an `iran`-lane site (ADR 0029, FD-21). Test: such a file is refused; with the fallback it loads, and with the foreign host down the run completes.
-7. Outbound calls are metered and capped: a wallet hold per call at the connection's price, and the daily cap. Test: the call after the cap is refused and costs nothing.
-8. `send` is delivered once per step however often the run is replayed. Test: a crash after the outbox row is written does not write a second.
-
-### What (4b)
-
-`[trigger] kind = "hook"`: an outside system calls an address on the site and a run starts.
-
-### Where it lives, fields, guarantees (4b)
-
-- `crates/server`: `POST /v1/hooks/<id>`; `crates/engine`: the hook table and the trigger. No kernel change.
-- A hook has an unguessable id and a secret shown once. The caller signs the body (HMAC-SHA256 header) or sends the secret in a header.
-- The body (JSON, at most 8 KiB, the run-input limit) becomes the run's input under `hook`. It is treated as outside text: trust `external`, and a model step sees it marked as such.
-- Guarantees, each with a test: a wrong or missing signature gets 401 and creates nothing; the same delivery id twice creates one run; a hook is rate-limited (default 60 a minute) and the limit is answered with 429; a hook's body never appears in the event log (only its hash and size); switching the workflow off makes the address answer 404.
-
-### What stays out (4)
-
-Wildcard hosts; plain HTTP; non-JSON bodies and file transfer (they come with the envelope and storage); OAuth sign-in flows for third-party services; a library of ready-made connections (see "Left for later"); outbound MCP.
-
-### Kernel change
-
-4a: **yes.** The `core-change` label, a claim file under `crates/core/line-budget/`, an ADR, and a `KERNEL.md` row naming its two consumers. 4b: none.
-
-### The back-out
-
-4a: the port ships with no connection on any site, so reverting it before an owner adds one changes nothing. After that, switching off is deleting the site's connections (flows that use them stop at that step with a plain reason); the tables stay. 4b: revert; hook addresses answer 404.
-
-## Slice 5. One description, same powers: stored flows, a dry run, approval
+Waits for #785, whose storage and versioning it uses. Until then a flow is a file and is changed by editing the file and reloading (slice 1).
 
 ### What
 
-A flow can be made and changed while the site runs, by a person in the dashboard and by the assistant through the same commands. A change is tried before it is saved, and a change that lets the flow send or spend more goes through a person.
-
-### Where it lives
-
-`crates/engine`: flow definitions as versioned rows (the engine already pins a run to its configuration by hash, `engine_config_version`), seeded from the shipped files. "Manifests seed, the dashboard owns": a file adds a flow that is missing and never overwrites one a person changed.
+A flow can be made and changed while the site runs, by a person in the dashboard and by the assistant through the same commands. A change is tried before it is saved, and a change that lets the flow do more goes through a person.
 
 ### Commands
 
 | Command | Who | What |
 |---|---|---|
 | `engine.flow.put {name, definition, base_version}` | ask-first, with a dry run | Saves a new version. The dry run returns the report below and writes nothing |
-| `engine.flow.test {name, sample}` | anyone who may read the flow | Runs the flow on a sample trigger without effects: each command step through its own dry run, model steps not called (their place is marked), nothing sent, nothing queued. Returns the path taken |
+| `engine.flow.test {name, sample}` | anyone who may read the flow | Walks the flow on a sample trigger without effects: each command step through its own dry run, the model step not called, nothing sent or queued. Returns the path taken |
 | `engine.flow.revert {name, version}` | ask-first | Back to an earlier version or to the shipped one |
 | `engine.flow.export {name}` | read | The TOML the engine reads today |
-| `engine.workflow.set` | a person only, as today | On and off |
 
-**The dry-run report** of `put`: what triggers it; each command it may run with that command's autonomy; which steps can send (SMS, Bale, `send`) or spend (model steps, priced connections); the most it can spend in a day at its limits; what changed from the stored version.
+**The dry-run report** of `put`: what triggers the flow; each command it may run with that command's autonomy; which steps can send or spend; its daily cap and the most it can spend in a day; what changed from the stored version.
 
 ### Guarantees, each with a test
 
-1. The same command saves a flow from the dashboard and from the assistant. An agent's `put` is a proposal in the inbox showing the dry-run report; a person's `put` saves at once. Test: both paths, one stored result.
-2. A change that adds a step that can send or spend, raises `budget_usd` or `max_turns`, adds a trigger, or adds a connection use is marked "widens" in the report, and switches the flow **off** until a person switches it on again. Test: each of the five.
-3. A run uses the version it started with; a change never alters a run in flight. Test: a run asleep across a `put` finishes on its own version.
-4. A flow can only name commands its role may run; `put` refuses others. Editing a flow grants no permission. Test.
-5. `test` has no effect outside itself: no event, no outbox row, no wallet hold, no run. Test: the tables are compared before and after.
-6. A flow a person changed survives an upgrade that ships a newer file; the dashboard offers the shipped version as a choice. Test.
-7. An exported flow, loaded as a file on a fresh site, is the same flow. Test: round trip.
+1. The same command saves a flow from the dashboard and from the assistant. The assistant's `put` is a proposal in the inbox showing the report; a person's `put` saves at once. Test.
+2. A change widens a flow if it adds a step that can send or spend, raises `budget_usd`, `max_turns` or `max_runs_per_day`, adds or loosens a trigger, or **removes or weakens a guard step** (a step with `stop_unless`, or a `when`). A widening change is marked in the report and switches the flow off until a person switches it on. Test: each case.
+3. A run uses the version it started with. Test.
+4. A flow can name only commands its role may run. Editing a flow grants no permission. Test.
+5. `test` has no effect outside itself: no event, no outbox row, no wallet hold, no run. Test: the tables compared before and after.
+6. "Manifests seed, the dashboard owns": a shipped file adds a flow that is missing and never overwrites one a person changed. Test.
+7. An exported flow, loaded as a file on a fresh site, is the same flow. Test.
 
 ### What stays out
 
-Sharing a flow between sites (the control room's job, through each site's API); a flow editing itself or another flow from a step; draft versions shared between people.
+Sharing a flow between sites; a flow that edits a flow; the storage itself (it is #785's).
 
 ### Kernel change
 
-None expected: the commands are the engine's. If the engine must start filing proposals through `Proposals::submit` (which requires the dry run) and that needs a change in `crates/core`, that part alone takes the label; the builder says so before starting.
+None expected.
 
 ### The back-out
 
-Revert; the engine reads the files again. Stored versions stay in their table, unused. Because of guarantee 7, a site's changed flows can be exported to files first.
+Revert; the engine reads the files again. Changed flows can be exported to files first (guarantee 7).
 
-## Slice 6. The editor screen
+## Slice 5. The editor screen
 
 ### What
 
-A dashboard screen «خودکارسازی»: the list of flows with their state, last run and next run (Jalali); one flow as a form (the trigger at the top, the steps as an ordered list, each step a card with its fields); the buttons "try it" (`engine.flow.test`, showing the path on a sample) and "save" (showing the dry-run report first); the run history of the flow with each step's outcome.
+A dashboard screen «خودکارسازی»: the list of flows with their state, owner, last run and next run (Jalali); one flow as a form (the trigger at the top, the steps as an ordered list of cards); "try it" (`engine.flow.test`) and "save" (the report first); the flow's run history with each step's outcome.
 
 ### Where it lives
 
-`web/dashboard`. It reads the flow types from the shared contract and calls only the commands of slice 5. Every part is a UI catalog entry (FD-27). Persian first, RTL, with the English twin.
+`web/dashboard`, reading the flow types from the shared contract and calling only the commands above. Every part is a UI catalog entry (FD-27). Persian first, RTL, with the English twin.
 
 ### Guarantees, each with a test
 
-1. The screen can express everything the file can and nothing else: it is generated from the contract's types, and a round trip through the screen leaves a flow unchanged. Test.
-2. Saving always shows the report first; a widening change says the flow will be switched off until switched on. Test (end to end).
+1. The screen expresses what the file can and nothing else: a round trip through it leaves a flow unchanged. Test.
+2. Saving always shows the report first; a widening change says the flow will be switched off. Test.
 3. A person without the permission sees flows and runs but no edit control. Test.
-4. The conformance suite of the catalog passes (brands, modes, widths, motion).
+4. The catalog's conformance suite passes.
 
 ### What stays out
 
-A node canvas (see below). Editing prompts (that is #785's screen; this one links to it).
+A node canvas. Editing prompts (#785's screen; this one links to it).
 
-### Kernel change
+### Kernel change, back-out
 
-None. No label.
+None. Remove the menu entry; flows keep running.
 
-### The back-out
+## Reaching outside: not a slice of this shape
 
-Remove the menu entry; flows keep running and stay editable through the commands.
+- **Inward.** The inbound event intake is the one door. A generic signed caller is one adapter on it; its handler writes an event; a flow's event trigger starts the run.
+- **Outward.** A flow reaches an outside system only through a module command that is ask-first, so the call parks on a proposal every time until a grant under #789 exists. This shape adds no step that makes a request by itself.
+- **A general outbound port** (allowed hosts per site, a guard against private addresses, secrets under the accepted credentials RFC, a rule for what personal data may leave) is its own RFC, with the founder's go. It is not designed here.
+- **The client loop's site audit** stays a timer on the host, as built, until that port exists.
 
 ## Left for later, and where each attaches
 
-| Left out | Why now | Where it attaches |
-|---|---|---|
-| A visual node canvas | A list is enough for steps without loops or parallel branches, and it is testable | A second view of slice 6 over the same definition; it needs nothing from the engine |
-| A marketplace of ready connections | Each needs its terms read and its lane decided; the door must exist first | A pack: it proposes connections (the owner still approves each host and enters each secret) and ships flows, through `karb pack apply` |
-| MCP | Inbound is #822's door; outbound is one more protocol on the outside door | Inbound: opt named flows in to the door. Outbound: a connection type of slice 4a |
-| Code steps (WASM) | Parked (`PARKING.md`) | A step kind, later |
-| Loops, parallel branches, sub-flows | They make the dry-run report and the bounds hard to state | `StepDef`, after the limits of slice 3 have held in use |
-| Flows across sites | The control room talks to sites only through their API (FD-24) | The fleet module starts runs through `engine.run.start` on each site |
-| Other senses as triggers (a file, a voice note) | They arrive as envelopes | A `kind = "event"` trigger on the envelope's admitted event |
+| Left out | Where it attaches |
+|---|---|
+| The lead follow-up as a flow | A pull request after slice 1 that states the new reader's starting point |
+| A general outbound port | Its own RFC; then a step kind and a connection list |
+| A visual node canvas | A second view of slice 5 over the same definition |
+| A library of ready connections | A pack, after the outbound port |
+| MCP | Inbound is #822's door; outbound comes with the outbound port |
+| Loops, parallel branches, sub-flows, code steps, more than one model step | `StepDef`, after slice 3's limits have held in use |
+| Flows across sites | The control room, through each site's `engine.run.start` |
 
 ## Order and labels
 
-| Slice | Pull request | `core-change` label | The founder can open |
-|---|---|---|---|
-| 1 | The event trigger; the lead follow-up as a flow | No | The inbox: the same follow-up draft as today, now from a file |
-| 2 | Schedule and click triggers | No | A "run now" button and a next-run time on a workflow |
-| 3 | Step ids, `when`, `wait`, reading a step | No (model-step part after #835 G1) | A two-touch follow-up written only as a file |
-| 4a | The outbound door | **Yes** | The Connections page: add a host, store a secret, see it refuse everything else |
-| 4b | The incoming call | No | A hook address that starts a flow from another system |
-| 5 | Stored flows, dry run, approval | No (see the note in slice 5) | The assistant proposing a flow, with its report, in the inbox |
-| 6 | The editor screen | No | «خودکارسازی» |
-
-The client loop's second slice (sources as plug-ins) does not wait for any of these. Its site audit moves inside the site when 4a exists.
+| Slice | Pull request | Waits for | `core-change` label | The founder can open |
+|---|---|---|---|---|
+| 1 | An event trigger on a new flow; reload without a restart | The founder's go | No | A flow that starts by itself from an event, and a file change taking effect without a restart |
+| 2 | Schedule and click triggers | Slice 1 | No | A "run now" button and a next-run time |
+| 3 | Step ids, `when`, `wait`, reading a step | Package G (G1 to G3) | No | A flow that checks, waits two days and checks again, written only as a file |
+| 4 | Stored flows, dry run, approval | #785's storage | No | The assistant proposing a flow, with its report, in the inbox |
+| 5 | The editor screen | Slice 4 | No | «خودکارسازی» |
 
 ## Decisions
 
 | # | Question | Default | Other option | Whose |
 |---|---|---|---|---|
-| A-1 | Does the engine read the event log with its own bookmark (slice 1), or does the kernel's subscription store learn to hold rows made from data? | The engine's own bookmark: no kernel change, and the engine already reads the log | A kernel change to subscriptions, so there is one bookmark | `ai` session |
-| A-2 | Slice 1: a sleeping run per lead, or check before creating | A sleeping run per lead | A `check` command named in the trigger, run when `after` has passed, before any run exists | `ai` session |
-| A-3 | The word in the product: «خودکارسازی» and "flow", over the engine's "workflow" in code | Keep `workflow` in code and tables; say "flow" / «خودکارسازی» to people | Rename in code | Founder |
-| A-4 | Slice 4a: may a connection's ceiling be `personal` at all on an `iran`-lane site for a `foreign` host? | No: refused | Allowed with a recorded reason | Founder |
-| A-5 | Slice 4a: where secrets are sealed | A key file in the site's data directory, outside the database and its backups | The operating system's keyring on the host | Founder |
-| A-6 | Slice 5: after a widening change, the flow is switched off until a person switches it on | Yes | Stay on when a person (not the assistant) made the change | Founder |
-| A-7 | One store for flows and for #785's skills | One | Two | `ai` session |
-| A-8 | Order of 4 and 5 | 4 before 5, as asked: the door is what the client loop needs | 5 first, so flows are editable before they can reach outside | Founder |
+| A-1 | A trigger naming an event that no flow named at boot | It starts working at the next restart, and the reload says so: no kernel change | A kernel change so a subscription can be added while the site runs (label) | `ai` session |
+| A-2 | The first flow shipped with slice 1 | None shipped: the slice lands the mechanism with a flow used by its tests, and the first real flow is chosen with the pack that needs it | Ship one small flow with no model step from an existing pack | `ai` session |
+| A-3 | A "run now" click by a person who is not the flow's owner | Allowed with the start permission; the run acts for the owner and records the clicker | Only the owner may click | Founder |
+| A-4 | The word in the product | Keep `workflow` in code and tables; say "flow" / «خودکارسازی» to people | Rename in code | Founder |
+| A-5 | After a widening change, the flow is switched off until a person switches it on | Yes, whoever made the change | Stays on when a person (not the assistant) made it | Founder |
+| A-6 | The default daily cap of a flow | 50 runs a day unless the file says otherwise, at most 1,000 | Another number | Founder |
 
 ## What this document did not check
 
-- Nothing was compiled or run. Names come from reading `dev` at `ef3008b` and from the descriptions of the open pull requests named above, not from their full text.
-- Whether the engine's tick (60 s today) is often enough for hooks and short intervals; slice 4b may need the run created in the request and woken at once.
+- Nothing was compiled or run. Names come from reading `dev` at `1fff263` and from the descriptions of the pull requests named above, not from their full text.
+- How `engine.trigger.event` learns that an event was caused by a run of the same flow (slice 1, guarantee 3): the subscription hands the command the entity, the event's name and its time, and the event log records a cause. The builder confirms the lookup before relying on it.
+- Whether the server can add the engine's subscriptions beside the modules' without a kernel change (the declaration's fields are fixed text set at boot). If it cannot, slice 1 needs the label and says so before it starts.
 - The size of each slice. A builder states it in the slice's own plan.
