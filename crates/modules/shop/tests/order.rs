@@ -758,43 +758,55 @@ async fn a_claim_is_written_into_the_orders_own_history_once() {
     let st = store().await;
     let (id, token) = placed(&st).await;
     let visitor = st.s.visitor();
-    st.s.run_as(
-        &visitor,
-        "shop_payment_claim.intake",
-        json!({"data": {"page": format!("orders/{token}"), "digits": "1234"}}),
-    )
-    .await
-    .unwrap();
-    let claim = st.s.list("shop_payment_claim").await[0]["id"]
-        .as_str()
-        .unwrap()
-        .to_owned();
-    let input = json!({"entity_type": "shop_payment_claim", "entity_id": claim,
-        "event": "shop_payment_claim.created", "at": "2026-12-22T00:00:00Z"});
+    for digits in ["1234", "5678"] {
+        st.s.run_as(
+            &visitor,
+            "shop_payment_claim.intake",
+            json!({"data": {"page": format!("orders/{token}"), "digits": digits}}),
+        )
+        .await
+        .unwrap();
+    }
+    let claims: Vec<String> =
+        st.s.list("shop_payment_claim")
+            .await
+            .iter()
+            .map(|c| c["id"].as_str().unwrap().to_owned())
+            .collect();
     let system = Actor {
         perms: vec!["shop_order:system".into()],
         ..Actor::system()
     };
-    let note = async || {
-        st.s.run_as(&system, "shop_order.note_claim", input.clone())
+    let note = async |claim: &str| {
+        let input = json!({"entity_type": "shop_payment_claim", "entity_id": claim,
+            "event": "shop_payment_claim.created", "at": "2026-12-22T00:00:00Z"});
+        st.s.run_as(&system, "shop_order.note_claim", input)
             .await
             .unwrap()["noted"]
             .clone()
     };
-    assert_eq!(note().await, true);
-    assert_eq!(note().await, false, "a second run adds nothing");
-    let events: Vec<(String, String)> = sqlx::query_as(
-        "SELECT event, at FROM event_log WHERE entity_type = 'shop_order' AND entity_id = ?
-         ORDER BY seq",
-    )
-    .bind(&id)
-    .fetch_all(st.s.pool())
-    .await
-    .unwrap();
-    let names: Vec<&str> = events.iter().map(|e| e.0.as_str()).collect();
-    assert_eq!(names, ["shop_order.created", "shop_order.payment_claimed"]);
-    assert!(!events[1].1.is_empty());
-    // The extra event is not a version: the order can still be changed.
+    let lines = async || -> Vec<String> {
+        sqlx::query_scalar(
+            "SELECT event FROM event_log WHERE entity_type = 'shop_order' AND entity_id = ?
+             ORDER BY seq",
+        )
+        .bind(&id)
+        .fetch_all(st.s.pool())
+        .await
+        .unwrap()
+    };
+    // The same claim event delivered twice: one line, though another claim
+    // is still to come.
+    assert_eq!(note(&claims[0]).await, true);
+    assert_eq!(note(&claims[0]).await, false);
+    assert_eq!(
+        lines().await,
+        ["shop_order.created", "shop_order.payment_claimed"]
+    );
+    assert_eq!(note(&claims[1]).await, true);
+    assert_eq!(note(&claims[1]).await, false);
+    assert_eq!(lines().await.len(), 3);
+    // The extra events are not versions: the order can still be changed.
     st.s.run(
         "shop_order.set_state",
         json!({"id": id, "state": "confirmed"}),

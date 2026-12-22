@@ -88,6 +88,8 @@ pub(crate) const SETUP: &str = "
         ON shop_shop_order (json_extract(data, '$.key_hash'));
     CREATE UNIQUE INDEX IF NOT EXISTS shop_shop_settings_key_uq
         ON shop_shop_settings (json_extract(data, '$.key'));
+    -- The claims already written into their order's history.
+    CREATE TABLE IF NOT EXISTS shop_claim_noted (claim TEXT PRIMARY KEY);
     CREATE TABLE IF NOT EXISTS shop_order_counter (
         id INTEGER PRIMARY KEY CHECK (id = 1), last INTEGER NOT NULL);
     CREATE TRIGGER IF NOT EXISTS shop_shop_order_guard

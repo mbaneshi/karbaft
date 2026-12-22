@@ -318,19 +318,15 @@ impl Command for NoteClaim {
         let Some(order) = order else {
             return Ok(Noted { noted: false });
         };
-        // One event a claim, however often the job runs.
-        let missing: bool = sqlx::query_scalar(
-            "SELECT (SELECT COUNT(*) FROM shop_shop_payment_claim
-                     WHERE json_extract(data, '$.order') = ?1)
-                  > (SELECT COUNT(*) FROM event_log
-                     WHERE entity_type = 'shop_order' AND entity_id = ?1
-                       AND event = 'shop_order.payment_claimed')",
-        )
-        .bind(&order)
-        .fetch_one(tx.conn())
-        .await
-        .map_err(other)?;
-        if !missing {
+        // The job may run twice: one line a claim, told by the claim's id.
+        let first = sqlx::query("INSERT OR IGNORE INTO shop_claim_noted (claim) VALUES (?)")
+            .bind(&input.entity_id)
+            .execute(tx.conn())
+            .await
+            .map_err(other)?
+            .rows_affected()
+            == 1;
+        if !first {
             return Ok(Noted { noted: false });
         }
         tx.audit(

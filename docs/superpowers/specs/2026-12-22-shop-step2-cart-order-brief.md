@@ -38,3 +38,4 @@ Later amendments (the review of the public side), which override the text above 
 - No model reads an order or a claim: no field of either carries `x-agent`, so no read command exists (a test holds it). A count for the owner's morning brief is its own later pull request.
 - Card-to-card is offered only with a real card number (sixteen digits, not all zeros). The packs seed no card. Their delivery methods and payment settings are added only to a new site (`new_site_only`), so applying a pack never switches ordering or a way to pay on for a business already at work.
 - A payment claim is also an event of the order (`shop_order.payment_claimed`), written just after by a subscription and caused by the claim's own `created` event, which holds who sent it.
+- For the dashboard pull request: the order's timeline shows the buyer as the one who said "I have paid", read from the order's claims (`shop_payment_claim`, with its time), not the system that wrote the event.

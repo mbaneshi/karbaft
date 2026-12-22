@@ -2005,10 +2005,6 @@ const CAUSE_NOT_APPLICABLE: &[&str] = &[
     "shop_product.read",
     #[cfg(feature = "shop")]
     "shop_product.find",
-    // Writes the order's own history event and no row: the claim's hook
-    // has already moved the order.
-    #[cfg(feature = "shop")]
-    "shop_order.note_claim",
     // Read only; writes its audit event and nothing else.
     "engine.approval.list",
     // Read only; writes its audit event and nothing else.
