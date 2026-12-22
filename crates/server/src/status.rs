@@ -9,7 +9,7 @@
 //! is `degraded`, never `critical` by itself: the site still serves.
 
 use chrono::{DateTime, Utc};
-use karb_core::{backup, clock, config::Config, db, eventlog};
+use karb_core::{backup, clock, config::Config, db, eventlog, notify::NotifySettings};
 use sqlx::SqlitePool;
 use std::fmt;
 use std::path::Path;
@@ -21,6 +21,10 @@ pub const OUTBOX_MAX_WAIT_MINUTES: i64 = 15;
 pub const HEARTBEAT_MAX_AGE_SECS: i64 = 90;
 /// Backups run daily; older than this is overdue.
 pub const BACKUP_MAX_AGE_HOURS: i64 = 26;
+
+/// The modules whose visitor requests tell the owner (`notify::owner`): a
+/// contact form (leads) and a purchase request (shop).
+pub const REQUEST_MODULES: &[&str] = &["leads", "shop"];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Level {
@@ -179,6 +183,17 @@ pub async fn collect(
 
     sms(&mut r, pool, config).await;
 
+    match alerts(pool, config).await {
+        Ok(a) if a.unheard() => r.push(
+            "alerts",
+            Level::Degraded,
+            "requests arrive but nobody is alerted: link a Bale chat or set a mobile \
+             on the Notifications page (/settings/notify)",
+        ),
+        Ok(a) => r.push("alerts", Level::Healthy, a.to_string()),
+        Err(e) => r.push("alerts", Level::Degraded, format!("unreadable: {e:#}")),
+    }
+
     key_files(&mut r, config);
 
     r.push(
@@ -284,6 +299,67 @@ async fn outbox(r: &mut Report, pool: &SqlitePool, now: DateTime<Utc>, has_messe
         Level::Healthy
     };
     r.push("outbox", level, detail);
+}
+
+/// Whether an owner alert has somewhere to go (#321). On 2026-12-14 a form
+/// stored requests while the Notifications page was empty, and nothing said
+/// so.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Alerts {
+    /// A module in [`REQUEST_MODULES`] is switched on.
+    pub takes_requests: bool,
+    /// A Bale chat is linked.
+    pub bale: bool,
+    /// A mobile is set and the site has an SMS provider to reach it.
+    pub sms: bool,
+}
+
+impl Alerts {
+    /// Requests arrive but nobody is alerted.
+    pub fn unheard(&self) -> bool {
+        self.takes_requests && !self.bale && !self.sms
+    }
+}
+
+impl fmt::Display for Alerts {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let target = match (self.bale, self.sms) {
+            (true, true) => "bale, sms",
+            (true, false) => "bale",
+            (false, true) => "sms",
+            (false, false) => "none",
+        };
+        write!(f, "owner target: {target}")?;
+        if !self.takes_requests {
+            write!(f, "; no module takes visitor requests")?;
+        }
+        Ok(())
+    }
+}
+
+pub async fn alerts(pool: &SqlitePool, config: &Config) -> anyhow::Result<Alerts> {
+    let marks = vec!["?"; REQUEST_MODULES.len()].join(", ");
+    let sql =
+        format!("SELECT COUNT(*) FROM site_modules WHERE enabled = 1 AND module IN ({marks})");
+    let mut q = sqlx::query_scalar::<_, i64>(sqlx::AssertSqlSafe(sql));
+    for m in REQUEST_MODULES {
+        q = q.bind(*m);
+    }
+    let on = q.fetch_one(pool).await?;
+    let stored: Option<String> =
+        sqlx::query_scalar(r#"SELECT value FROM settings WHERE "group" = 'notify'"#)
+            .fetch_optional(pool)
+            .await?;
+    let notify: NotifySettings = match stored {
+        Some(v) => serde_json::from_str(&v)?,
+        None => NotifySettings::default(),
+    };
+    let set = |v: &Option<String>| v.as_deref().is_some_and(|s| !s.trim().is_empty());
+    Ok(Alerts {
+        takes_requests: on > 0,
+        bale: set(&notify.bale_chat_id),
+        sms: set(&notify.sms_phone) && !config.sms.is_empty(),
+    })
 }
 
 /// The `sms` line: providers in failover order, and since when the phone

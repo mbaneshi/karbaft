@@ -507,6 +507,43 @@ async fn page_change_conflicts_on_a_stale_version() {
 }
 
 #[tokio::test]
+async fn a_malformed_operation_is_named_by_its_place_in_the_list() {
+    let t = setup().await;
+    let run = async |ops: Value| {
+        let input = json!({"page_id": t.id, "version": 1, "ops": ops});
+        let err = t
+            .commands
+            .run(&t.admin, "page.change", input)
+            .await
+            .unwrap_err();
+        assert_eq!(err.code(), "validation.failed", "{err:?}");
+        format!("{err:?}")
+    };
+    // The third operation lacks `parent`: the error says which one and what.
+    let msg = run(json!([
+        {"op": "remove", "id": "t2"},
+        {"op": "set", "id": "hero", "props": {"title": "نو"}},
+        {"op": "move", "id": "tail"}
+    ]))
+    .await;
+    assert!(msg.contains("ops[2]") && msg.contains("parent"), "{msg}");
+    let msg = run(json!([{"op": "paint", "id": "hero"}])).await;
+    assert!(msg.contains("ops[0]") && msg.contains("paint"), "{msg}");
+    let msg = run(json!([{"op": "remove", "id": "t2"}, "remove t1"])).await;
+    assert!(msg.contains("ops[1]"), "{msg}");
+    // Not a list at all.
+    let msg = run(json!({"op": "remove", "id": "t2"})).await;
+    assert!(msg.contains("ops: expected a list of operations"), "{msg}");
+    // Nothing was saved.
+    let v: i64 = sqlx::query_scalar("SELECT version FROM site_page WHERE id = ?")
+        .bind(&t.id)
+        .fetch_one(&t.pool)
+        .await
+        .unwrap();
+    assert_eq!(v, 1);
+}
+
+#[tokio::test]
 async fn page_change_needs_page_write() {
     let t = setup().await;
     let err = t
@@ -660,6 +697,41 @@ fn a_raw_motion_value_is_refused() {
             json!([{"op": "style", "id": "section-1", "style": {"enter": "fade"}}])
         ),
         one("/ops/0/style", "style.not_allowed")
+    );
+}
+
+// ---- UI primitives, gap G1: a full-width section ----
+
+#[test]
+fn a_full_width_is_set_and_cleared_by_a_style_op() {
+    let h = home();
+    let style = |id: &str, style: Value| ops(json!([{"op": "style", "id": id, "style": style}]));
+    let full = apply(&h, &style("section-1", json!({"width": "full"})), None).unwrap();
+    assert_eq!(
+        full.doc.sections[0].width,
+        Some(karb_core::theme::scale::WidthStep::Full)
+    );
+    let v = serde_json::to_value(&full).unwrap();
+    assert_eq!(v["doc"]["sections"][0]["width"], "full");
+    let back = apply(&full, &style("section-1", json!({"width": null})), None).unwrap();
+    assert_eq!(
+        serde_json::to_vec(&back).unwrap(),
+        serde_json::to_vec(&h).unwrap()
+    );
+    // Not on a block, and never a raw value.
+    assert_eq!(
+        err(
+            &h,
+            json!([{"op": "style", "id": "t1", "style": {"width": "full"}}])
+        ),
+        one("/ops/0/style", "style.not_allowed")
+    );
+    assert_eq!(
+        err(
+            &h,
+            json!([{"op": "style", "id": "section-1", "style": {"width": "100%"}}])
+        ),
+        one("/ops/0/style", "style.value")
     );
 }
 
