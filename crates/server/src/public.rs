@@ -276,7 +276,11 @@ pub(crate) async fn base_ctx_in(
     site_draft: Option<&SiteSettings>,
     pl: &PageLang,
 ) -> (Value, Value) {
-    let nav_pages = nav_pages(state).await;
+    let published = published_pages(state).await;
+    // The privacy notice is linked only once the owner has published it:
+    // until then the address answers "not found".
+    let privacy_page = published.iter().any(|(slug, _)| slug == "privacy");
+    let nav_pages = menu_pages(published);
     // A second language lists only the pages it has, under its own address.
     let nav_pages: Vec<Value> = if pl.prefix.is_empty() {
         nav_pages
@@ -316,6 +320,7 @@ pub(crate) async fn base_ctx_in(
     let site_info = context! {
         lang => pl.lang.as_str(), dir => pl.dir, alternates => alternates,
         home => if pl.prefix.is_empty() { "/" } else { pl.prefix.as_str() },
+        privacy_page => privacy_page,
         hreflangs => hreflangs, canonical => &pl.canonical, x_default => &pl.x_default,
         ..site_info
     };
@@ -507,6 +512,33 @@ async fn not_found_in(state: &AppState, pl: &PageLang) -> Response {
 /// `Page::lenient`: a slug that is text, a title that is text or else empty,
 /// published only when it is `true`; a row that is not JSON is skipped.
 pub(crate) async fn nav_pages(state: &AppState) -> Vec<Value> {
+    menu_pages(published_pages(state).await)
+}
+
+fn menu_pages(published: Vec<(String, String)>) -> Vec<Value> {
+    published
+        .into_iter()
+        .filter(|(slug, _)| slug != "home" && slug != "privacy")
+        .map(|(slug, title)| context! { slug => slug, title => title })
+        .collect()
+}
+
+/// Whether the privacy notice is published, so a link to it leads somewhere.
+async fn privacy_published(state: &AppState) -> bool {
+    sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM site_page
+         WHERE CASE WHEN json_valid(data)
+                    THEN json_extract(data, '$.slug') = 'privacy'
+                         AND json_type(data, '$.published') = 'true'
+                    ELSE 0 END)",
+    )
+    .fetch_one(&state.pool)
+    .await
+    .unwrap_or(false)
+}
+
+/// Every published page, `(slug, title)`, oldest first.
+async fn published_pages(state: &AppState) -> Vec<(String, String)> {
     let rows: Vec<(String, String)> = match sqlx::query_as(
         "SELECT json_extract(data, '$.slug'),
                 CASE WHEN json_type(data, '$.title') = 'text'
@@ -527,10 +559,7 @@ pub(crate) async fn nav_pages(state: &AppState) -> Vec<Value> {
             return Vec::new();
         }
     };
-    rows.into_iter()
-        .filter(|(slug, _)| slug != "home" && slug != "privacy")
-        .map(|(slug, title)| context! { slug => slug, title => title })
-        .collect()
+    rows
 }
 
 pub(crate) async fn load_page(state: &AppState, slug: &str) -> anyhow::Result<Option<Page>> {
@@ -909,8 +938,11 @@ pub(crate) async fn render_page_in(
         bound.get(id)?[key].as_array().cloned()
     });
     let page = &expanded;
+    // A form's consent line links the privacy notice only once it is published.
+    let privacy_page = privacy_published(state).await;
     let block_site = context! {
         lang => pl.lang.as_str(),
+        privacy_page => privacy_page,
         home => if pl.prefix.is_empty() { "/" } else { pl.prefix.as_str() },
         // The page is in a second language of the site (it has a prefix).
         second => !pl.prefix.is_empty(),

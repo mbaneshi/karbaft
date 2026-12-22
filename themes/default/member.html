@@ -31,7 +31,7 @@
 <label>شمارهٔ موبایل<input type="tel" name="phone" inputmode="tel" dir="ltr" maxlength="20" required autocomplete="tel" placeholder="09xxxxxxxxx" autofocus{% if error %} aria-invalid="true" aria-describedby="member-error"{% endif %}></label>
 <button type="submit">فرستادن کد</button>
 </form>
-<p class="muted">با ورود، <a href="/privacy">شیوهٔ نگه‌داری اطلاعات</a> را می‌پذیرید.</p>
+{% if site.privacy_page %}<p class="muted">با ورود، <a href="/privacy">شیوهٔ نگه‌داری اطلاعات</a> را می‌پذیرید.</p>{% endif %}
 {% elif step == "code" %}
 <h1>کد را وارد کنید</h1>
 <p>کد به شماره‌ای که به <span class="ltr">{{ hint }}</span> ختم می‌شود فرستاده شد و {{ ttl_minutes }} دقیقه اعتبار دارد.</p>
