@@ -715,10 +715,10 @@ async fn an_interactive_run_ends_instead_of_waiting_on_an_approval() {
 }
 
 /// A settle step that was begun may have filed already: losing the route (or
-/// the owner, or the pinned config) must not fail the run and free its key.
+/// the pinned config) must not fail the run and free its key.
 #[tokio::test]
 async fn a_half_done_settle_is_finished_when_the_run_could_no_longer_start() {
-    for lost in ["route", "owner", "config"] {
+    for lost in ["route", "config"] {
         let t = setup().await;
         t.script(vec![says("done")]);
         t.chat.fail_once.store(true, Ordering::SeqCst);
@@ -730,12 +730,6 @@ async fn a_half_done_settle_is_finished_when_the_run_could_no_longer_start() {
         match lost {
             "route" => {
                 deps.gateway = Arc::new(Gateway::new(config().routing, "n1", BTreeMap::new()));
-            }
-            "owner" => {
-                sqlx::query("DELETE FROM users")
-                    .execute(&t.pool)
-                    .await
-                    .unwrap();
             }
             _ => {
                 sqlx::query("DELETE FROM engine_config_version")
@@ -761,4 +755,29 @@ async fn a_half_done_settle_is_finished_when_the_run_could_no_longer_start() {
         assert_eq!(t.status(&id).await, RunStatus::Done, "{lost}");
         assert_eq!(t.model_calls(), 1, "{lost}");
     }
+}
+
+/// Nothing more is filed for a person who has been removed.
+#[tokio::test]
+async fn a_half_done_settle_of_a_removed_owner_is_dropped() {
+    let t = setup().await;
+    t.script(vec![says("done")]);
+    t.chat.fail_once.store(true, Ordering::SeqCst);
+    let lease = t.new_run(Some("k1"), 6).await;
+    let id = lease.run_id.clone();
+    assert!(t.runner().work_inline(lease).await.is_err());
+    sqlx::query("DELETE FROM users")
+        .execute(&t.pool)
+        .await
+        .unwrap();
+    t.clock.advance(Duration::hours(1));
+    let Claim::Resume(lease) = t.claim(Some("k1"), 6).await else {
+        panic!("the cut-off run was not resumed");
+    };
+    let settled = t.settles().len();
+
+    assert!(t.runner().work_inline(lease).await.is_err());
+
+    assert_eq!(t.status(&id).await, RunStatus::Failed);
+    assert_eq!(t.settles().len(), settled);
 }

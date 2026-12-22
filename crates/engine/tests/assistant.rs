@@ -2703,10 +2703,10 @@ async fn a_crash_between_answer_and_settle_files_once() {
     assert_eq!(again, out);
 }
 
-/// The person is gone when a begun settle is taken up again: it needs no
-/// permission, finishes, and the run keeps its key as a done run does.
+/// The person is gone when a begun settle is taken up again: nothing more is
+/// filed for them, and the run ends without its text.
 #[tokio::test]
-async fn a_half_done_settle_finishes_without_its_owner() {
+async fn a_half_done_settle_of_a_removed_person_is_dropped() {
     let t = setup_with(vec![], true).await;
     let script = page_and_tip(&t);
     t.fake.script.lock().unwrap().extend(script);
@@ -2724,20 +2724,24 @@ async fn a_half_done_settle_finishes_without_its_owner() {
     sql(&t, MEND_HISTORY).await;
     sql(&t, "DELETE FROM users").await;
 
-    let out = run_bot_turn(&t.assistant, &t.owner, None, "تیتر و نکته", "u-1")
-        .await
-        .unwrap();
-    // Nobody may ask for the record change any more: the reply says so.
-    assert!(out.proposal_ids.is_empty());
-    assert!(out.reply.contains("۱ تغییر"), "{}", out.reply);
-    assert!(out.changeset_id.is_some());
-    assert_eq!(count(&t, "SELECT COUNT(*) FROM changeset").await, 1);
-    let status: String = sqlx::query_scalar("SELECT status FROM engine_run")
-        .fetch_one(&t.pool)
-        .await
-        .unwrap();
-    assert_eq!(status, "done");
-    assert_eq!(count(&t, KEYS_HELD).await, 1);
+    let r = run_bot_turn(&t.assistant, &t.owner, None, "تیتر و نکته", "u-1").await;
+    assert!(r.is_err(), "{r:?}");
+    for (query, want) in [
+        ("SELECT COUNT(*) FROM proposal", 0),
+        ("SELECT COUNT(*) FROM agent_message", 0),
+        ("SELECT COUNT(*) FROM engine_chat_turn", 0),
+        (
+            "SELECT COUNT(*) FROM engine_step WHERE output IS NOT NULL",
+            0,
+        ),
+        (
+            "SELECT COUNT(*) FROM engine_run WHERE status = 'failed'
+             AND json_extract(input, '$.text') = ''",
+            1,
+        ),
+    ] {
+        assert_eq!(count(&t, query).await, want, "{query}");
+    }
     assert_eq!(t.fake.seen.lock().unwrap().len(), 2);
 }
 

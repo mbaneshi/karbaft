@@ -413,8 +413,11 @@ impl Runner {
         };
         // A settle step that was begun may have filed already: whatever has
         // since gone, the run is finished, not failed, since failing it would
-        // free its key over those effects. Settling calls no model.
+        // free its key over those effects. Settling calls no model. A person
+        // who has been removed is the exception: nothing more is filed for
+        // them, and nobody is left to send their message again.
         let settling = kind.is_some()
+            && owner.is_some()
             && self
                 .deps
                 .journal
@@ -426,7 +429,7 @@ impl Runner {
             true => (
                 Some(cfg.unwrap_or_else(nothing)),
                 Ok((None, Vec::new())),
-                Some(owner.unwrap_or_else(Actor::system)),
+                owner,
                 None,
             ),
             false => (cfg, plan, owner, stop),
