@@ -52,6 +52,11 @@ pub trait Entity: Serialize + DeserializeOwned + JsonSchema + Send + Sync + 'sta
     /// migration of stored rows; the migration hook arrives with the first
     /// record that needs one.
     const VERSION: u32 = 1;
+    /// Every saved change keeps a document version (stage 7, #725): kind
+    /// `TYPE`, id the row's id, version the row's version, body the stored
+    /// `data`. Written in the save's own transaction; a delete erases the
+    /// history with the row.
+    const VERSIONED: bool = false;
 
     /// Runs inside the create transaction, after the event-log append; an
     /// `Err` rolls the whole create back (row, event and the hook's writes).
@@ -141,6 +146,8 @@ pub struct EntityDef {
     pub schema: Value,
     /// See [`Entity::VERSION`].
     pub version: u32,
+    /// See [`Entity::VERSIONED`].
+    pub versioned: bool,
     /// Non-empty for an intake entity (see [`Entity::INTAKE_FIELDS`]).
     pub intake_fields: Vec<String>,
     pub retention_days: Option<u32>,
@@ -231,6 +238,7 @@ impl EntityDef {
             title_field: E::TITLE_FIELD.to_owned(),
             schema,
             version: E::VERSION,
+            versioned: E::VERSIONED,
             intake_fields: E::INTAKE_FIELDS.iter().map(|f| (*f).to_owned()).collect(),
             retention_days: E::RETENTION_DAYS,
             retention_where: E::RETENTION_WHERE.map(str::to_owned),
@@ -717,10 +725,12 @@ impl EntityStore {
         id: &str,
         data: Value,
         expected_version: i64,
+        ops: Option<&Value>,
     ) -> Result<i64, CommandError> {
         let mut tx = self.begin().await?;
         let command = format!("{}.update", def.type_);
-        let version = update_in(&mut tx, ctx, def, id, data, expected_version, &command).await?;
+        let version =
+            update_in(&mut tx, ctx, def, id, data, expected_version, ops, &command).await?;
         tx.commit().await.map_err(anyhow::Error::from)?;
         self.changed(def, id, "updated");
         Ok(version)
@@ -752,6 +762,9 @@ impl EntityStore {
             return Ok(false);
         }
         forget_record_lang(&mut tx, id).await?;
+        if def.versioned {
+            crate::document::erase_in(&mut tx, &def.type_, id).await?;
+        }
         let event = format!("{}.{verb}", def.type_);
         eventlog::append(
             &mut tx,
@@ -875,11 +888,14 @@ pub(crate) async fn create_in(
         command,
     )
     .await?;
+    record_version(tx, ctx, def, &id, 1, &data, None).await?;
     (def.on_created)(tx, ctx, &id, &data).await?;
     Ok((id, 1))
 }
 
-/// The update on the caller's transaction; `on_updated` runs last.
+/// The update on the caller's transaction; `on_updated` runs last. `ops`
+/// are the change's operations, kept with a versioned entity's version.
+#[allow(clippy::too_many_arguments)]
 pub(crate) async fn update_in(
     tx: &mut SqliteConnection,
     ctx: &Ctx,
@@ -887,6 +903,7 @@ pub(crate) async fn update_in(
     id: &str,
     data: Value,
     expected_version: i64,
+    ops: Option<&Value>,
     command: &str,
 ) -> Result<i64, CommandError> {
     let lang = record_lang(tx, id)
@@ -930,6 +947,7 @@ pub(crate) async fn update_in(
         command,
     )
     .await?;
+    record_version(tx, ctx, def, id, new_version, &data, ops).await?;
     (def.on_updated)(tx, ctx, id, &data).await?;
     Ok(new_version)
 }
@@ -962,9 +980,36 @@ pub(crate) async fn delete_in(
         return Err(conflict_or_missing(tx, def, id).await);
     }
     forget_record_lang(tx, id).await?;
+    if def.versioned {
+        crate::document::erase_in(tx, &def.type_, id).await?;
+    }
     append(tx, ctx, def, "deleted", id, before, None, command).await?;
     (def.on_deleted)(tx, ctx, id).await?;
     Ok(())
+}
+
+/// The document version of a save, for a [`Entity::VERSIONED`] entity:
+/// the stored `data` at the row's new version, in the save's transaction.
+async fn record_version(
+    tx: &mut SqliteConnection,
+    ctx: &Ctx,
+    def: &EntityDef,
+    id: &str,
+    version: i64,
+    data: &Value,
+    ops: Option<&Value>,
+) -> anyhow::Result<()> {
+    if !def.versioned {
+        return Ok(());
+    }
+    let w = crate::document::DocWrite {
+        kind: &def.type_,
+        id,
+        version,
+        body: data,
+        ops,
+    };
+    crate::document::record_in(tx, ctx, w).await
 }
 
 /// A unique violation on an index named `<table>_<field>_uq` (the convention

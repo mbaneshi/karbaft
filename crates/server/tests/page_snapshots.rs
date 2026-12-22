@@ -292,6 +292,38 @@ async fn every_pack_page_translates_to_the_same_paths() {
 #[path = "common/content.rs"]
 mod content;
 
+#[path = "common/motion.rs"]
+mod motion_check;
+
+/// Reduced motion over every page we ship (UI primitives stage 6a, #670):
+/// the frozen packs, the live packs and the proof fixtures, each applied to
+/// a fresh demo site; no animation or transition on any page moves when
+/// the visitor asks for less motion.
+#[tokio::test]
+async fn every_pack_page_s_motion_stops_under_reduced_motion() {
+    let proof = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/proof");
+    let mut dirs = pack_dirs();
+    dirs.extend(live_pack_dirs());
+    if proof.is_dir() {
+        dirs.extend(dirs_under(&proof));
+    }
+    let mut pages = 0;
+    for dir in dirs {
+        let name = dir.display().to_string();
+        for (slug, status, body) in render_pack(&dir).await {
+            if status != StatusCode::OK {
+                continue;
+            }
+            pages += 1;
+            let css = motion_check::all_styles(&body);
+            assert!(css.contains("site-edge"), "{name}/{slug}: base CSS read");
+            let breaches = motion_check::motion_breaches(&css);
+            assert!(breaches.is_empty(), "{name}/{slug}: {breaches:?}");
+        }
+    }
+    assert!(pages > 50, "{pages} pages checked");
+}
+
 /// Every page of a pack applied to a fresh demo site: `(slug, status,
 /// HTML)`, slugs sorted.
 async fn render_pack(dir: &Path) -> Vec<(String, StatusCode, String)> {

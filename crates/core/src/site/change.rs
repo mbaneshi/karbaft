@@ -119,13 +119,57 @@ fn gate(page: &Page, ops: &[ChangeOp]) -> Result<(), FieldErrors> {
     Ok(())
 }
 
+/// Every answer `apply_tree` asks of the tree's kind (UI primitives stage
+/// 6b-1): a page's answers, or another tree's (a dashboard view tree).
+pub struct TreeRules<'a> {
+    /// `(parent type, child type)`.
+    pub accepts: &'a dyn Fn(&str, &str) -> bool,
+    /// `(type, style key)`.
+    pub style_allowed: &'a dyn Fn(&str, &str) -> bool,
+    pub may_bind: &'a dyn Fn(&str) -> bool,
+    pub acts: &'a dyn Fn(&str) -> bool,
+    /// Unwrap and wrap take only a container.
+    pub is_container: &'a dyn Fn(&str) -> bool,
+    pub has_variant: &'a dyn Fn(&str) -> bool,
+    /// Pieces exist: `version`, `pin` and `detach` (page: true).
+    pub pieces: bool,
+    pub limits: node::Limits,
+}
+
+fn page_acts(t: &str) -> bool {
+    acts_of(t).is_some()
+}
+
+fn page_has_variant(t: &str) -> bool {
+    t != PAGE && t != SECTION
+}
+
+impl<'a> TreeRules<'a> {
+    /// Today's page answers, with the given nesting and style functions.
+    pub fn page(
+        accepts: &'a dyn Fn(&str, &str) -> bool,
+        style_allowed: &'a dyn Fn(&str, &str) -> bool,
+    ) -> TreeRules<'a> {
+        TreeRules {
+            accepts,
+            style_allowed,
+            may_bind: &may_bind,
+            acts: &page_acts,
+            is_container: &is_container,
+            has_variant: &page_has_variant,
+            pieces: true,
+            limits: node::PAGE_LIMITS,
+        }
+    }
+}
+
 pub(crate) fn one(pointer: &str, code: &str, message: &str) -> FieldErrors {
     let mut e = FieldErrors::default();
     e.insert(pointer.to_owned(), code.to_owned(), message.to_owned());
     e
 }
 
-fn id_ok(id: &str) -> bool {
+pub(crate) fn id_ok(id: &str) -> bool {
     (1..=40).contains(&id.len())
         && id
             .bytes()
@@ -152,30 +196,35 @@ fn check_new(
     parent: &str,
     new: &Node,
     at: &str,
-    accepts: &dyn Fn(&str, &str) -> bool,
-    style_allowed: &dyn Fn(&str, &str) -> bool,
+    rules: &TreeRules,
 ) -> Result<(), FieldErrors> {
     let fits = |n: &Node| {
         n.style
-            .is_none_or(|s| s.keys().iter().all(|k| style_allowed(&n.type_, k)))
+            .is_none_or(|s| s.keys().iter().all(|k| (rules.style_allowed)(&n.type_, k)))
+    };
+    let bad_version = |n: &Node| {
+        if !rules.pieces {
+            return n.version.is_some();
+        }
+        n.version.map_or(is_instance(&n.type_, false), |v| {
+            piece(&n.type_, v).is_none()
+        })
     };
     let mut seen = HashSet::new();
     let mut stack = vec![(parent.to_owned(), new, at.to_owned())];
     while let Some((parent, n, at)) = stack.pop() {
-        let (code, ptr, what) = if !accepts(&parent, &n.type_) {
+        let (code, ptr, what) = if !(rules.accepts)(&parent, &n.type_) {
             ("node.parent", "", "not accepted by its parent")
         } else if !id_ok(&n.id) {
             ("node.id", "/id", "an id is [a-z0-9-], 1 to 40 characters")
         } else if tree.find(&n.id).is_some() || !seen.insert(n.id.as_str()) {
             ("node.taken", "/id", "this id is already used on the page")
-        } else if n.version.map_or(is_instance(&n.type_, false), |v| {
-            piece(&n.type_, v).is_none()
-        }) {
+        } else if bad_version(n) {
             let what = "a piece names an existing version, and only a piece does";
             ("composition.version", "/version", what)
-        } else if n.bind.is_some() && !may_bind(&n.type_) {
+        } else if n.bind.is_some() && !(rules.may_bind)(&n.type_) {
             ("node.bind", "", "only a block that reads may bind")
-        } else if n.on.is_some() && acts_of(&n.type_).is_none() {
+        } else if n.on.is_some() && !(rules.acts)(&n.type_) {
             ("node.on", "", "only a block that acts may carry on")
         } else if !fits(n) {
             (
@@ -183,7 +232,7 @@ fn check_new(
                 "/style",
                 "a style key this node does not take",
             )
-        } else if n.variant.is_some() && (n.type_ == PAGE || n.type_ == SECTION) {
+        } else if n.variant.is_some() && !(rules.has_variant)(&n.type_) {
             ("node.variant", "/variant", "a section has no variant")
         } else if !(n.props.is_object() || n.props.is_null()) {
             ("type", "/props", "props must be an object")
@@ -247,9 +296,9 @@ fn apply_one(
     tree: &mut Node,
     op: &ChangeOp,
     at: &str,
-    accepts: &dyn Fn(&str, &str) -> bool,
-    style_allowed: &dyn Fn(&str, &str) -> bool,
+    rules: &TreeRules,
 ) -> Result<(), FieldErrors> {
+    let (accepts, style_allowed) = (rules.accepts, rules.style_allowed);
     let not_root = |id: &str, field: &str| {
         if id == node::ROOT_ID {
             Err(one(
@@ -268,14 +317,7 @@ fn apply_one(
             node: new,
         } => {
             let (ppath, p) = found(tree, parent, at, "parent")?;
-            check_new(
-                tree,
-                &p.type_.clone(),
-                new,
-                &format!("{at}/node"),
-                accepts,
-                style_allowed,
-            )?;
+            check_new(tree, &p.type_.clone(), new, &format!("{at}/node"), rules)?;
             let k = slot(tree, &ppath, after.as_deref(), at)?;
             let mut new = new.clone();
             if new.props.is_null() {
@@ -365,7 +407,7 @@ fn apply_one(
         }
         ChangeOp::Variant { id, variant } => {
             let (path, n) = found(tree, id, at, "id")?;
-            if n.type_ == PAGE || n.type_ == SECTION {
+            if !(rules.has_variant)(&n.type_) {
                 return Err(one(
                     &format!("{at}/variant"),
                     "node.variant",
@@ -376,7 +418,7 @@ fn apply_one(
         }
         ChangeOp::Bind { id, bind } => {
             let (path, n) = found(tree, id, at, "id")?;
-            if !may_bind(&n.type_) {
+            if !(rules.may_bind)(&n.type_) {
                 return Err(one(
                     &format!("{at}/bind"),
                     "node.bind",
@@ -387,7 +429,7 @@ fn apply_one(
         }
         ChangeOp::On { id, on } => {
             let (path, n) = found(tree, id, at, "id")?;
-            if acts_of(&n.type_).is_none() {
+            if !(rules.acts)(&n.type_) {
                 return Err(one(
                     &format!("{at}/on"),
                     "node.on",
@@ -399,7 +441,7 @@ fn apply_one(
         ChangeOp::Unwrap { id } => {
             not_root(id, "id")?;
             let (path, n) = found(tree, id, at, "id")?;
-            if !is_container(&n.type_) {
+            if !(rules.is_container)(&n.type_) {
                 return Err(one(
                     &format!("{at}/id"),
                     "unwrap.container",
@@ -436,21 +478,14 @@ fn apply_one(
             };
             let (k0, up) = (*k0, up.to_vec());
             let what = "an empty container";
-            if !is_container(&new.type_) {
+            if !(rules.is_container)(&new.type_) {
                 return Err(one(&format!("{at}/node/type"), "wrap.container", what));
             }
             if !new.children.is_empty() {
                 return Err(one(&format!("{at}/node/children"), "wrap.container", what));
             }
             let parent = tree.at(&up).expect("path").type_.clone();
-            check_new(
-                tree,
-                &parent,
-                new,
-                &format!("{at}/node"),
-                accepts,
-                style_allowed,
-            )?;
+            check_new(tree, &parent, new, &format!("{at}/node"), rules)?;
             let siblings = &mut tree.at_mut(&up).expect("path").children;
             if let Some(k) = siblings[k0..k0 + ids.len()]
                 .iter()
@@ -468,7 +503,10 @@ fn apply_one(
         }
         ChangeOp::Pin { id, version } => {
             let (path, n) = found(tree, id, at, "id")?;
-            if !is_piece(&n.type_) || n.version.is_none() && !has_template(&n.type_) {
+            if !rules.pieces
+                || !is_piece(&n.type_)
+                || n.version.is_none() && !has_template(&n.type_)
+            {
                 return Err(one(&format!("{at}/id"), "pin.instance", "not a piece"));
             }
             // Version 1 of a templated type is its template: no key (stage 5d).
@@ -481,7 +519,7 @@ fn apply_one(
         }
         ChangeOp::Detach { id } => {
             let (path, n) = found(tree, id, at, "id")?;
-            if !is_piece(&n.type_) || n.version.is_none() {
+            if !rules.pieces || !is_piece(&n.type_) || n.version.is_none() {
                 return Err(one(&format!("{at}/id"), "detach.instance", "not a piece"));
             }
             let Some(nodes) = super::expand::detached(tree, n) else {
@@ -508,19 +546,28 @@ fn known_keys() -> impl Iterator<Item = &'static str> {
 /// `style.value`, `type`, `node.bind`, `node.on`, `unwrap.container`,
 /// `wrap.siblings`, `wrap.container`, `pin.instance`, `detach.instance`,
 /// `composition.version`); then
-/// `check_limits`.
+/// `check_limits`. Every other answer is the page's ([`TreeRules::page`]).
 pub fn apply_tree(
     root: &Node,
     ops: &[ChangeOp],
     accepts: &dyn Fn(&str, &str) -> bool,
     style_allowed: &dyn Fn(&str, &str) -> bool,
 ) -> Result<Node, FieldErrors> {
+    apply_tree_with(root, ops, &TreeRules::page(accepts, style_allowed))
+}
+
+/// [`apply_tree`] under the given rules, then the rules' limits.
+pub fn apply_tree_with(
+    root: &Node,
+    ops: &[ChangeOp],
+    rules: &TreeRules,
+) -> Result<Node, FieldErrors> {
     let mut tree = root.clone();
     for (n, op) in ops.iter().enumerate() {
-        apply_one(&mut tree, op, &format!("/ops/{n}"), accepts, style_allowed)?;
+        apply_one(&mut tree, op, &format!("/ops/{n}"), rules)?;
     }
     let mut e = FieldErrors::default();
-    for (ptr, code) in node::check_limits(&tree) {
+    for (ptr, code) in node::check_limits_with(&tree, &rules.limits) {
         e.insert(ptr, code.clone(), code);
     }
     if e.is_empty() { Ok(tree) } else { Err(e) }
@@ -734,12 +781,42 @@ fn ops_schema(g: &mut SchemaGenerator) -> Schema {
     s
 }
 
+/// A change's operation list, parsed, plus the JSON exactly as the caller
+/// sent it: a page version keeps the latter (S7-3). Derefs to the ops.
+#[derive(Debug, Clone)]
+pub struct Ops {
+    list: Vec<ChangeOp>,
+    raw: Value,
+}
+
+impl Ops {
+    /// The ops as the caller sent them.
+    pub fn raw(&self) -> &Value {
+        &self.raw
+    }
+}
+
+impl std::ops::Deref for Ops {
+    type Target = [ChangeOp];
+    fn deref(&self) -> &[ChangeOp] {
+        &self.list
+    }
+}
+
+impl<'de> Deserialize<'de> for Ops {
+    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Ops, D::Error> {
+        let raw = Value::deserialize(d)?;
+        let list = serde_json::from_value(raw.clone()).map_err(serde::de::Error::custom)?;
+        Ok(Ops { list, raw })
+    }
+}
+
 #[derive(Debug, Clone, Deserialize, JsonSchema)]
 pub struct PageChangeInput {
     pub page_id: String,
     pub version: i64,
     #[schemars(schema_with = "ops_schema")]
-    pub ops: Vec<ChangeOp>,
+    pub ops: Ops,
     #[serde(default)]
     pub page: Option<PageFields>,
 }
@@ -771,6 +848,7 @@ impl Store {
         ctx: &Ctx,
         id: &str,
         version: i64,
+        ops: Option<&Value>,
         f: impl FnOnce(&Page) -> Result<Page, FieldErrors>,
     ) -> Result<Value, CommandError> {
         let row = self.store.get(&self.def, id).await?;
@@ -779,7 +857,10 @@ impl Store {
             .map_err(|e| CommandError::Other(anyhow::anyhow!("stored page corrupt: {e}")))?;
         let page = f(&page).map_err(CommandError::Invalid)?;
         let data = serde_json::to_value(page).map_err(|e| anyhow::anyhow!(e))?;
-        let version = self.store.update(ctx, &self.def, id, data, version).await?;
+        let version = self
+            .store
+            .update(ctx, &self.def, id, data, version, ops)
+            .await?;
         Ok(json!({"id": id, "version": version}))
     }
 }
@@ -809,8 +890,9 @@ impl Command for PageChange {
         let layout = crate::settings::layout_on_in(&mut conn).await?;
         drop(conn);
         let rules = ApplyRules { layout };
+        // The version keeps the ops as given (S7-3).
         self.0
-            .run(ctx, &i.page_id, i.version, |p| {
+            .run(ctx, &i.page_id, i.version, Some(ops.raw()), |p| {
                 apply_with(p, ops, fields, rules)
             })
             .await
@@ -829,7 +911,9 @@ impl Command for SetBlock {
     async fn execute(&self, ctx: &Ctx, i: SetBlockInput) -> Result<Value, CommandError> {
         let (id, props) = (&i.block_id, &i.props);
         self.0
-            .run(ctx, &i.page_id, i.version, |p| set_block(p, id, props))
+            .run(ctx, &i.page_id, i.version, None, |p| {
+                set_block(p, id, props)
+            })
             .await
     }
 }
@@ -846,7 +930,9 @@ impl Command for AddBlock {
     async fn execute(&self, ctx: &Ctx, i: AddBlockInput) -> Result<Value, CommandError> {
         let (after, block) = (i.after.as_deref(), &i.block);
         self.0
-            .run(ctx, &i.page_id, i.version, |p| add_block(p, after, block))
+            .run(ctx, &i.page_id, i.version, None, |p| {
+                add_block(p, after, block)
+            })
             .await
     }
 }

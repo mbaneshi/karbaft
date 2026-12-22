@@ -37,5 +37,7 @@ export const KIT = {
 	rangeFrom: 'From',
 	rangeTo: 'To',
 	required: 'Required',
+	treeView: 'Tree',
+	compareView: 'Side by side',
 	footer: 'Built with karb, free software'
 };

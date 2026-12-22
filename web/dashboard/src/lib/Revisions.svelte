@@ -3,6 +3,7 @@
 	import { Button, Ltr } from '$lib/components';
 	import { faDigits } from '$lib/components/digits';
 	import { ENTITIES } from '$lib/messages/entities';
+	import { whoActed } from './actors';
 	import type { Revision } from './types';
 
 	/** An entity's saved versions, newest first; restore puts one into the form, unsaved. */
@@ -11,21 +12,6 @@
 		onrestore,
 		idPrefix = 'rev-'
 	}: { revisions: Revision[]; onrestore: (data: Record<string, unknown>) => void; idPrefix?: string } = $props();
-
-	/**
-	 * Who saved a version: the person's username, or a Persian label for the
-	 * system, the assistant and visitors; never the raw `sub`. Servers before
-	 * `actor_kind` only send `actor`, read the same way.
-	 */
-	function who(r: Revision): { name?: string; label?: string } {
-		const kind = r.actor_kind ?? (r.actor === 'system' ? 'system' : r.actor.startsWith('agent:') ? 'agent' : r.actor === 'visitor' ? 'visitor' : 'human');
-		const name = r.actor_name ?? (r.actor_kind ? undefined : kind === 'human' ? r.actor : undefined);
-		if (kind === 'human') return name ? { name } : { label: ENTITIES.actors.unknown };
-		if (kind === 'agent') return name ? { label: ENTITIES.agentFor, name } : { label: ENTITIES.actors.agent };
-		if (kind === 'system') return { label: ENTITIES.actors.system };
-		if (kind === 'visitor') return { label: ENTITIES.actors.visitor };
-		return { label: ENTITIES.actors.unknown };
-	}
 </script>
 
 <section class="revisions" aria-labelledby="{idPrefix}title">
@@ -36,7 +22,7 @@
 	{:else}
 		<ol>
 			{#each revisions as r, i (r.version + r.event + r.at)}
-				{@const by = who(r)}
+				{@const by = whoActed(r)}
 				<li>
 					<div class="what" id="{idPrefix}{i}">
 						<span class="version">{ENTITIES.version(faDigits(String(r.version)))}</span>

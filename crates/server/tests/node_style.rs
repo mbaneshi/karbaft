@@ -262,6 +262,178 @@ fn node_css_uses_logical_properties_only() {
     }
     assert!(!css.contains('<'), "{css}");
     assert_eq!(node_css(&scales, &[]), "");
+    // Motion (stage 6a): every step on a top-level and a nested block.
+    let mut uses = vec![];
+    for (key, steps) in [
+        ("enter", &["fade", "rise", "zoom"][..]),
+        ("hover", &["lift", "glow"][..]),
+    ] {
+        for &step in steps {
+            uses.push(StyleUse::Block {
+                id: "b1",
+                key,
+                step,
+            });
+            uses.push(StyleUse::Nested {
+                id: "n1",
+                key,
+                step,
+            });
+        }
+    }
+    let css = node_css(&scales, &uses);
+    assert!(
+        css.contains("karb-enter-zoom") && css.contains(":hover"),
+        "{css}"
+    );
+    for bad in [
+        "left", "right", "-top", "top:", "bottom", "margin:", "{width:", ";width:", "height",
+    ] {
+        assert!(!css.contains(bad), "{bad} in {css}");
+    }
+    assert!(!css.contains('<'), "{css}");
+}
+
+// ---- UI primitives stage 6a: motion steps ----
+
+const KEYFRAME_RISE: &str =
+    "@keyframes karb-enter-rise{from{opacity:0;translate:0 calc(4 * var(--motion-distance))}}";
+
+fn entrance(sel: &str, name: &str) -> String {
+    format!(
+        "@media (prefers-reduced-motion:no-preference){{@supports (animation-timeline:view()){{{sel}{{animation:{name} linear both;animation-timeline:view();animation-range:entry 0% entry 100%}}}}}}"
+    )
+}
+
+fn lift(sel: &str) -> String {
+    format!(
+        "@media (hover:hover) and (prefers-reduced-motion:no-preference){{{sel}{{transition:transform var(--motion-fast) ease-out}}{sel}:hover{{transform:translateY(calc(-1 * var(--motion-distance)))}}}}"
+    )
+}
+
+fn glow(sel: &str) -> String {
+    format!("@media (hover:hover){{{sel}:hover{{box-shadow:0 0 0 2px var(--color-accent-edge)}}}}")
+}
+
+/// `doc` with b1 {enter: rise, hover: lift, space_after: l} and b3 {enter: rise}.
+fn moving_doc(motion: bool) -> Value {
+    let mut d = doc(
+        json!({"gap": "m"}),
+        json!({}),
+        Some(json!({"space_after": "l"})),
+    );
+    if motion {
+        d["sections"][0]["blocks"][0]["style"] =
+            json!({"space_after": "l", "enter": "rise", "hover": "lift"});
+        d["sections"][1]["blocks"][0]["style"] = json!({"enter": "rise"});
+    }
+    d
+}
+
+#[tokio::test]
+async fn a_motion_step_emits_its_rules_once() {
+    let plain = setup(moving_doc(false)).await;
+    let plain = plain.html().await;
+    let plain = page_style(&plain).unwrap().to_owned();
+    let t = setup(moving_doc(true)).await;
+    let html = t.html().await;
+    let css = page_style(&html).unwrap();
+    let b1 = r#"section>.block[id="b1"]"#;
+    let b3 = r#"section>.block[id="b3"]"#;
+    let tail = format!(
+        "{KEYFRAME_RISE}{}{}{}",
+        entrance(b1, "karb-enter-rise"),
+        entrance(b3, "karb-enter-rise"),
+        lift(b1)
+    );
+    assert_eq!(css, format!("{plain}{tail}"), "{css}");
+    assert_eq!(css.matches("@keyframes karb-enter-rise{").count(), 1);
+    assert!(!css.contains("karb-enter-fade"));
+    assert!(!css.contains(&lift(b3)));
+}
+
+#[tokio::test]
+async fn motion_rules_select_the_block_at_any_depth() {
+    let mut inner = text("n1");
+    inner["style"] = json!({"enter": "fade", "hover": "glow"});
+    let stack = json!({"id": "s1", "type": "stack", "props": {}, "children": [inner]});
+    let t = setup(json!({"sections": [{"blocks": [stack]}]})).await;
+    let html = t.html().await;
+    let css = page_style(&html).unwrap();
+    let sel = r#".l>.block[id="n1"]"#;
+    for want in [
+        "@keyframes karb-enter-fade{from{opacity:0}}".to_owned(),
+        entrance(sel, "karb-enter-fade"),
+        glow(sel),
+    ] {
+        assert!(css.contains(&want), "{want} in {css}");
+    }
+    assert!(html.contains(r#"id="n1""#), "{html}");
+}
+
+#[tokio::test]
+async fn a_site_without_motion_emits_no_motion_rules() {
+    let t = setup(moving_doc(true)).await;
+    let plain = setup(moving_doc(false)).await;
+    let plain = page_style(&plain.html().await).unwrap().to_owned();
+    t.set_theme(json!({"motion": "none"})).await;
+    let html = t.html().await;
+    let css = page_style(&html).unwrap();
+    for bad in ["karb-enter", ":hover", "transition", "@supports"] {
+        assert!(!css.contains(bad), "{bad} in {css}");
+    }
+    assert_eq!(css, plain);
+    t.set_theme(json!({"motion": "subtle", "scales": {"motion": {"base": 0, "fast": 0}}}))
+        .await;
+    let html = t.html().await;
+    assert!(html.contains("--motion-base:0ms"), "the own value applies");
+    assert_eq!(page_style(&html).unwrap(), plain);
+    t.set_theme(json!({"motion": "subtle"})).await;
+    assert!(
+        page_style(&t.html().await)
+            .unwrap()
+            .contains("karb-enter-rise")
+    );
+}
+
+#[tokio::test]
+async fn an_entrance_hides_nothing_outside_its_supports_block() {
+    let mut d = moving_doc(true);
+    d["sections"][1]["blocks"][1]["style"] = json!({"enter": "zoom", "hover": "glow"});
+    d["sections"][0]["blocks"][1]["style"] = json!({"enter": "fade"});
+    let t = setup(d).await;
+    let html = t.html().await;
+    let css = page_style(&html).unwrap();
+    // Walk the at-rule nesting: what encloses each opacity and each name use.
+    let mut stack: Vec<String> = vec![];
+    let mut head = String::new();
+    let (mut opacities, mut names) = (0, 0);
+    for c in css.chars() {
+        match c {
+            '{' => stack.push(std::mem::take(&mut head)),
+            '}' => {
+                let body = std::mem::take(&mut head);
+                let at = stack.join(" / ");
+                if body.contains("opacity:0") {
+                    opacities += 1;
+                    assert!(at.starts_with("@keyframes karb-enter-"), "{at} {{{body}}}");
+                }
+                if body.contains("karb-enter-") {
+                    names += 1;
+                    assert!(
+                        at.starts_with(
+                            "@media (prefers-reduced-motion:no-preference) / @supports (animation-timeline:view())"
+                        ),
+                        "{at} {{{body}}}"
+                    );
+                }
+                stack.pop();
+            }
+            c => head.push(c),
+        }
+    }
+    assert_eq!(opacities, 3, "{css}");
+    assert_eq!(names, 4, "{css}");
 }
 
 #[test]

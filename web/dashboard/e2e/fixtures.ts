@@ -1,4 +1,5 @@
 import { test as base, expect, type Page } from '@playwright/test';
+import VIEWS from './fixtures/views.json' with { type: 'json' };
 
 /** What the mocked API answers; enough for the frame and the gallery. */
 const API: Record<string, unknown> = {
@@ -17,7 +18,26 @@ const API: Record<string, unknown> = {
 		}
 	],
 	'GET /v1/site/info': { site_name: 'کافه نمونه', operator_name: 'ارائه‌دهندهٔ سرویس', bale_bot: true },
-	'GET /v1/version': { version: '0.9.0', build: 'abc123def456' }
+	'GET /v1/version': { version: '0.9.0', build: 'abc123def456' },
+	// The saved versions of a page or the theme (the history panel).
+	'POST /v1/commands/document.history': {
+		items: [
+			{ version: 2, hash: 'b2', author: 'u1', author_kind: 'human', author_name: 'admin', at: '2026-12-07T08:30:00Z', has_ops: true, pinned: null },
+			{
+				version: 1,
+				hash: 'a1',
+				author: 'system',
+				author_kind: 'system',
+				author_name: null,
+				at: '2026-12-06T10:00:00Z',
+				has_ops: false,
+				pinned: { label: 'پیش از بازطراحی', pinned_by: 'u1', pinned_by_name: 'admin', at: '2026-12-06T11:00:00Z' }
+			}
+		]
+	},
+	'GET /v1/settings/theme/revisions': { items: [] },
+	// The view Definitions, as `GET /v1/views` serves them (written by `cargo test -p karb-server --test views`).
+	'GET /v1/views': VIEWS
 };
 
 /** Fixed clock so "today" in the date pickers is stable: 17 Azar 1405. */

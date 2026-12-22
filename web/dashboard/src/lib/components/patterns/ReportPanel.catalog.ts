@@ -11,18 +11,7 @@ export const entry: CatalogEntry = {
 	summary:
 		'Title + range caption + the view the data shape calls for: scalar → StatCard, series → LineChart, ranking → BarChart (or DonutChart for shares) over the first measure plus a DataTable of every measure. Loading, error and empty (with the reason) are part of the pattern. Data-driven: the caller (a screen or an agent-built view) only describes the data.',
 	component: ReportPanel,
-	props: [
-		{ name: 'title', type: 'string', required: true, doc: 'Panel heading; also the table name.' },
-		{ name: 'caption', type: 'string', doc: 'The range in words.' },
-		{ name: 'data', type: 'ReportData | null', required: true, doc: "{ shape: 'scalar' | 'series' | 'ranking', … } (ReportPanel.data.ts)." },
-		{ name: 'status', type: "'loading' | 'ready' | 'error'", doc: 'Default ready.' },
-		{ name: 'error', type: 'string', doc: 'Shown in the error panel.' },
-		{ name: 'onretry', type: '() => void', doc: 'Retry button in the error panel.' },
-		{ name: 'emptyTitle', type: 'string', doc: 'Empty-state title.' },
-		{ name: 'emptyText', type: 'string', doc: 'Why the report may be empty.' },
-		{ name: 'note', type: 'string', doc: 'One line under the view (e.g. rows left out).' },
-		{ name: 'level', type: '2 | 3', doc: 'Heading level (default 2).' }
-	],
+	definition: 'report-panel',
 	variants: ['scalar', 'series', "ranking: chart 'bar' | 'donut' | 'none'"],
 	slots: [],
 	reads: ['--space-gap-stack', '--font-size-lg', '--font-size-sm', '--color-text-muted', 'and what StatCard, LineChart, BarChart, DonutChart, DataTable read'],
