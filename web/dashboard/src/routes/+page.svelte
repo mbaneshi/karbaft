@@ -297,7 +297,11 @@
 					label={T.failed}
 					value={ov.outbox.failed}
 					compare={false}
-					hint={ov.outbox.failed ? T.failedSome : T.failedNone}
+					hint={ov.outbox.pending
+						? T.waiting(faDigits(ov.outbox.pending), jalali(ov.outbox.waiting_since ?? undefined))
+						: ov.outbox.failed
+							? T.failedSome
+							: T.failedNone}
 				/>
 			{:else if ownerOnly || ovError}
 				<span class="card-error">{T.failed}: —</span>

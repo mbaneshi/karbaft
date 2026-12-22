@@ -114,6 +114,8 @@ pub struct Outbox {
     pub failed: i64,
     pub failed_24h: i64,
     pub stuck: bool,
+    /// When the oldest message still waiting was queued.
+    pub waiting_since: Option<String>,
 }
 
 #[derive(Debug, Serialize)]
@@ -137,6 +139,10 @@ async fn overview(
 
     let checks = health::ready_checks(&state).await;
     let counts = status::outbox_counts(pool, now)
+        .await
+        .map_err(|e| internal(e.into()))?;
+
+    let (_, waiting_since) = status::outbox_waiting(pool)
         .await
         .map_err(|e| internal(e.into()))?;
 
@@ -251,6 +257,7 @@ async fn overview(
             failed: counts.failed,
             failed_24h: counts.failed_24h,
             stuck: counts.stuck(),
+            waiting_since,
         },
         alerts: Alerts {
             unheard: alerts.unheard(),
