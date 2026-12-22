@@ -75,6 +75,7 @@ cmd=$1 s=$2 D=$KARB_STATE/karb/$2
 case $cmd in
 provision)
 	[[ $MODE != provision-fails ]] || exit 1
+	if [[ $MODE == slow-provision ]]; then touch "$STUB/in-backup"; sleep 3; fi
 	mkdir -p "$D/storage/objects" "$KARB_ETC/$s.d" "$KARB_LIB/sites" "$VAR_LIB/karb"
 	printf 'SQLite format 3\nspare data\n' >"$D/karb.db"
 	ln -s "$3" "$KARB_LIB/sites/$s"; ln -s "../private/karb/$s" "$VAR_LIB/karb/$s"
@@ -225,18 +226,21 @@ start_slow() {
 	for _ in $(seq 200); do [[ -e $T/in-backup ]] && break; sleep 0.1; done
 }
 # A background job ignores INT and cannot trap it: python restores it first.
-for sig in INT TERM HUP; do
+# In the backup, and in a command whose output goes to the log.
+for run in INT:slow TERM:slow HUP:slow INT:slow-provision TERM:slow-provision HUP:slow-provision; do
+	sig=${run%:*} mode=${run#*:}
 	host; found=$(tree)
-	MODE=slow python3 -I -c 'import os,signal,sys
+	MODE=$mode python3 -I -c 'import os,signal,sys
 signal.signal(signal.SIGINT, signal.SIG_DFL); os.setsid(); os.execvp("bash", ["bash"] + sys.argv[1:])' \
 		"$T/new/restore-drill" spare 8099 shop1 >"$T/out" 2>&1 &
 	pid=$!
 	for _ in $(seq 200); do [[ -e $T/in-backup ]] && break; sleep 0.1; done
 	kill "-$sig" -- "-$pid"
 	wait "$pid"
-	check "$sig: UNCHANGED" grep -qx UNCHANGED "$T/out"
-	check "$sig: the host is as found" left_as_found
-	check "$sig: the undo file is gone" [ ! -e "$DRILL_UNDO" ]
+	check "$sig ($mode): the report ends UNCHANGED" grep -qx UNCHANGED "$T/out"
+	check "$sig ($mode): and says what happened" says '^STOPPED: '
+	check "$sig ($mode): the host is as found" left_as_found
+	check "$sig ($mode): the undo file is gone" [ ! -e "$DRILL_UNDO" ]
 done
 
 host; found=$(tree)

@@ -184,6 +184,8 @@ finish() {
 	local rc=$? undo_start=$SECONDS end i code
 	trap '' INT TERM HUP PIPE
 	trap - EXIT
+	# A signal can arrive while a command's output goes to the log.
+	exec 1>&3 2>&4
 	bash "$UNDO" >"$KEEP/undo.log" 2>&1
 	code=$?
 	if ((code == 0)); then end=UNCHANGED; else end="CHANGED (see $KEEP/undo.log)"; fi
@@ -210,6 +212,7 @@ finish() {
 trap 'reason="interrupted (Ctrl-C)"; exit 130' INT
 trap 'reason="ended by a signal"; exit 143' TERM
 trap 'reason="the terminal was lost"; exit 129' HUP
+exec 3>&1 4>&2
 trap finish EXIT
 # The undo appears complete or not at all.
 mv "$KEEP/undo.sh" "$UNDO" || die "cannot write $UNDO; nothing was changed"
