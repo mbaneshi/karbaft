@@ -310,7 +310,7 @@ test('daftar table: a row opens in the sheet from the keyboard', async ({ page, 
 
 **Files:** Create `web/dashboard/src/lib/screens/bazdid-overview.json`, `web/dashboard/src/lib/screens/en/bazdid-overview.json`, `web/dashboard/src/lib/screens/daftar-table.json`, `crates/server/tests/screens.rs`; modify `crates/server/src/views/view-grid.json`, `crates/server/src/views/stat-card.json`, `crates/server/src/views.rs`; regenerate `web/dashboard/e2e/fixtures/views.json`.
 
-- [ ] **Step 1: Write the three documents** as in "The two screen documents", and **the failing tests** (no feature gate at the top of the file; helpers `dir()`, `documents()` returning `(stem, language folder or "", Value)` sorted, `find(root, id)`, `filled(doc)` that sets each argument's example into `bind.where[<filter>]` or `props[<prop>]`, `setup()` calling `karb_server::views::install().unwrap()`):
+- [x] **Step 1: Write the three documents** as in "The two screen documents", and **the failing tests** (no feature gate at the top of the file; helpers `dir()`, `documents()` returning `(stem, language folder or "", Value)` sorted, `find(root, id)`, `filled(doc)` that sets each argument's example into `bind.where[<filter>]` or `props[<prop>]`, `setup()` calling `karb_server::views::install().unwrap()`):
 
 ```rust
 // crates/server/tests/screens.rs
@@ -340,11 +340,11 @@ test('daftar table: a row opens in the sheet from the keyboard', async ({ page, 
 }
 ```
 
-- [ ] **Step 2: Run and see them fail.** `cargo test -p karb-server --locked --test screens`. Expected: `every_screen_document_passes_check_view` fails on `bazdid-overview` only, with a schema error on the grid's props (`label` is not a prop of `view-grid` yet), `view.path` at `/view/children/0/children/0/props/ends` and `/view/children/0/children/1/props/ends` (`ends` is not a fact yet) and `repeat.field` at `/view/children/1/props/data` (`trend` is not declared yet); `daftar-table` passes already. Any other error is a mistake in a document: fix the document.
-- [ ] **Step 3: Implement** the three data edits of "Interfaces": `label` in `view-grid.json`, `"x-fact": true` on `ends` in `stat-card.json`, `"ends", "trend"` at the end of the fields of `bazdid.overview` in `crates/server/src/views.rs`. Nothing else in those files moves; each JSON file still ends with a newline.
-- [ ] **Step 4: Refresh the dashboard's copy and read the diff.** `UPDATE_FIXTURES=1 cargo test -p karb-server --locked --test views the_dashboard_copy`; `git diff web/dashboard/e2e/fixtures/views.json` shows exactly three changes (the `label` property and its `x-order` entry on `view-grid`; `x-fact` on `stat-card.ends`; two field names on `bazdid.overview`). Paste the diff into the pull request.
-- [ ] **Step 5: Run** `cargo test -p karb-server --locked --test screens --test views --test vocabulary --test docker_embeds --test bot_api` and `pnpm -C web/dashboard test` (the gallery's fixtures still equal the Definitions'; `ViewTree.test.ts` still passes). Expected: pass.
-- [ ] **Step 6: Commit.** `feat(server): two screen documents checked by check_view; view-grid takes a name, the Bazdid read offers the trend and its ends (#670)`.
+- [x] **Step 2: Run and see them fail.** `cargo test -p karb-server --locked --test screens`. Expected: `every_screen_document_passes_check_view` fails on `bazdid-overview` only, with a schema error on the grid's props (`label` is not a prop of `view-grid` yet), `view.path` at `/view/children/0/children/0/props/ends` and `/view/children/0/children/1/props/ends` (`ends` is not a fact yet) and `repeat.field` at `/view/children/1/props/data` (`trend` is not declared yet); `daftar-table` passes already. Any other error is a mistake in a document: fix the document.
+- [x] **Step 3: Implement** the three data edits of "Interfaces": `label` in `view-grid.json`, `"x-fact": true` on `ends` in `stat-card.json`, `"ends", "trend"` at the end of the fields of `bazdid.overview` in `crates/server/src/views.rs`. Nothing else in those files moves; each JSON file still ends with a newline.
+- [x] **Step 4: Refresh the dashboard's copy and read the diff.** `UPDATE_FIXTURES=1 cargo test -p karb-server --locked --test views the_dashboard_copy`; `git diff web/dashboard/e2e/fixtures/views.json` shows exactly three changes (the `label` property and its `x-order` entry on `view-grid`; `x-fact` on `stat-card.ends`; two field names on `bazdid.overview`). Paste the diff into the pull request.
+- [x] **Step 5: Run** `cargo test -p karb-server --locked --test screens --test views --test vocabulary --test docker_embeds --test bot_api` and `pnpm -C web/dashboard test` (the gallery's fixtures still equal the Definitions'; `ViewTree.test.ts` still passes). Expected: pass.
+- [x] **Step 6: Commit.** `feat(server): two screen documents checked by check_view; view-grid takes a name, the Bazdid read offers the trend and its ends (#670)`.
 
 ### Task 3: The dashboard's screen module and `givenReads`
 

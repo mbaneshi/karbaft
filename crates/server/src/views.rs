@@ -1,5 +1,5 @@
 //! The dashboard's views as Definitions (UI primitives stage 6b-1, ADR
-//! 0044): ten view Definitions as data under `views/`, and the dashboard
+//! 0047): ten view Definitions as data under `views/`, and the dashboard
 //! reads they name, each a name for a route that already exists with its
 //! own permission checks. Installed at boot, served at `GET /v1/views`.
 
@@ -41,6 +41,8 @@ pub fn reads() -> [(&'static str, ReadDecl); 3] {
                     "visitors_by_day",
                     "views_by_day",
                     "days",
+                    "ends",
+                    "trend",
                 ],
                 route: "GET /v1/bazdid/overview",
                 permission: "signed in",

@@ -1,0 +1,20 @@
+{
+  "screen": "daftar-table",
+  "arguments": {
+    "table": { "node": "rows", "where": "table", "example": "site_post" },
+    "open": { "node": "rows", "prop": "openKey", "example": "tax-1405" }
+  },
+  "root": {
+    "id": "",
+    "type": "view",
+    "props": {},
+    "children": [
+      {
+        "id": "rows",
+        "type": "list-detail",
+        "props": { "idPrefix": "daftar-" },
+        "bind": { "from": "daftar.browse" }
+      }
+    ]
+  }
+}
