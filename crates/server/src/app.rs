@@ -327,6 +327,16 @@ fn kernel_jobs(caps: &Capabilities) -> Vec<(String, JobDecl)> {
             },
         ),
         (KERNEL.to_owned(), HOLD_SWEEP_JOB),
+        (
+            KERNEL.to_owned(),
+            JobDecl {
+                name: "subscription.scan",
+                command: "subscription.scan",
+                every: Duration::from_secs(10),
+                perms: &["subscription:system"],
+                lane: Lane::Default,
+            },
+        ),
     ];
     if caps.has("messenger") || caps.has("sms") {
         jobs.push((KERNEL.to_owned(), OUTBOX_JOB));
@@ -705,7 +715,11 @@ async fn build_parts(
     sources.extend(modules.inbox_sources());
     let inbox = Arc::new(karb_core::inbox::Inbox::new(sources)?);
     karb_core::inbox::Inbox::register_commands(&inbox, pool.clone(), &mut commands);
+    let subscriptions =
+        karb_core::subscription::Subscriptions::new(pool.clone(), modules.subscriptions())?;
+    subscriptions.register_commands(&mut commands);
     let commands = Arc::new(commands);
+    subscriptions.check(&commands)?;
     // A broken job declaration stops the boot with its message. This only
     // checks: `build_app_with` writes the rows.
     let jobs = Arc::new(karb_core::jobs::Jobs::new(
