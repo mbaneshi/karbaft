@@ -16,6 +16,7 @@
 .shop-sums { display: grid; gap: var(--space-gap-inline); margin: 0; }
 .shop-sums > div { display: flex; justify-content: space-between; gap: var(--space-gap-stack); }
 .shop-sums :is(dt, dd) { margin: 0; }
+.shop-sums dd { white-space: nowrap; }
 .shop-sums .shop-total { font-size: var(--font-size-lg); font-weight: 700; border-block-start: 1px solid var(--color-border-default); padding-block-start: var(--space-gap-inline); }
 .shop-choices { display: grid; gap: var(--space-gap-inline); }
 .shop-choice, .shop-checkout label.shop-choice { display: flex; flex-direction: row; gap: var(--space-gap-inline); align-items: center; min-block-size: var(--size-touch); padding: var(--space-gap-inline); border: 1px solid var(--color-border-strong); border-radius: var(--radius-control); }
