@@ -1,6 +1,6 @@
 # Stage 8: the envelope, first phase (files). Plan
 
-> **For agentic workers:** this plan is not built yet. **Working gate:** nothing of the envelope is built before the founder's own sites are ported, and files come after the platform work in the founder's order of work (FD-42). The gate holds until the founder says otherwise. Then: REQUIRED SUB-SKILL: use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans, task by task. Steps use checkbox (`- [ ]`) syntax.
+> **For agentic workers:** this plan is not built yet. Then: REQUIRED SUB-SKILL: use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans, task by task. Steps use checkbox (`- [ ]`) syntax.
 
 **Date:** 2026-12-22 · **Package:** H8 of `2026-12-22-ai-lane-parallel-packages.md` · **Issues:** #628 (program), #575 (envelope code), #627 (every way in and out) · **Box:** 1 (the kernel) for the code, 3 (customer space) for the data.
 
@@ -18,9 +18,9 @@ The design and two plans are merged and are the authority for the envelope as a 
 
 Since those were written, the program has added pieces they could not name: the proposal store and the inbox (ADR 0037), jobs that run once and in lanes (ADR 0042), versioned documents (ADR 0043), runs with an owner (ADR 0051), the AI gate (ADR 0052), subscriptions (ADR 0049), and new rules for migrations, kernel line claims and storage behind a port (#758, #719). The program also set the order "files first" (Revision 1, stage 8, 2026-12-20) and settled the two file ids (R2).
 
-**When it is built.** The phase 0 plan's gate holds: nothing of the envelope is built before the founder's own sites are ported. After that, files follow the platform work in the founder's order (FD-42). This is the working gate until the founder says otherwise; it is one gate, and no part of this plan starts ahead of it.
+**When it is built.** The founder's answer on E8-11 is "Merge dark now": the envelope's code merges now, with nothing switched on by it. The earlier working gate (nothing of the envelope before the own sites are ported) no longer holds.
 
-**What enters the kernel, and when.** The kernel's rule is two consumers to enter (`KERNEL.md`), and the founder has confirmed that the envelope gets no exception: it does not enter the kernel before something uses it. So this stage does not ship the spine on its own. It builds the parts of the spine that files call, inside file storage (`crates/core/src/storage`, which is kernel code already), in the same pull request as the first files tasks. No `KERNEL.md` row is added until a second consumer exists.
+**What enters the kernel, and when.** The kernel's rule is two consumers to enter (`KERNEL.md`), and the founder's answer for the envelope is "Merge dark now": its code may merge before a second consumer calls it, dark. This stage still does not ship the spine on its own. It builds the parts of the spine that files call, inside file storage (`crates/core/src/storage`, which is kernel code already), in the same pull request as the first files tasks. No `KERNEL.md` row is added until a second consumer exists.
 
 **So this plan is two things:** which parts of the phase 0 plan are built here and how they change (Part A), and the plan for the files phase (Part B), which the design calls phase 2 and the program moves to the front. They are built together.
 
@@ -178,7 +178,7 @@ A private file starts `personal` because an owner's private file is as likely a 
 
 ## Pull requests
 
-Two, in order, each `core-change`, and neither before the working gate opens: Part A with Part B tasks B1 to B3 (files admitted, nothing visible changes); Part B tasks B4 to B6 (the labels and the screen). There is no pull request for the spine alone.
+Two, in order, each `core-change`: Part A with Part B tasks B1 to B3 (files admitted, nothing visible changes); Part B tasks B4 to B6 (the labels and the screen). There is no pull request for the spine alone.
 
 ## Not here
 
@@ -208,6 +208,4 @@ No decision is open: every row this plan raised is settled, and the list below r
 - **E8-7 and E8-9, lowering a file's privacy label, and a public link for a private file (one answer).** An owner may make a private file less private or share it by a public link, with one recorded confirmation, by a person only, never an agent. Source: answered by the founder, 2026-12-22, as relayed by the supervisor session.
 - **E8-8, the word on screen.** No word: the Files screen shows origin and privacy, and "envelope" stays a code name. Source: a wording choice of this plan.
 - **E8-10, a file of a type the registry does not know.** Admitted as a generic file with the door's trust, so no upload that works today starts failing. Source: an engineering choice of this plan.
-- **E8-11, the kernel's two-consumer rule.** No exception: the envelope does not enter the kernel before something uses it. This stage builds only what files use, inside file storage, and adds no `KERNEL.md` row until a second consumer exists. Source: answered by the founder, 2026-12-22, as relayed by the supervisor session.
-
-**Timing (the working gate, not a founder decision).** Nothing of the envelope is built before the founder's own sites are ported, and files come after the platform work. Source: the gate of `2026-12-18-envelope-phase0.md` and the order of work FD-42; it holds until the founder says otherwise.
+- **E8-11, the kernel's two-consumer rule.** "Merge dark now": the envelope's code merges ahead of its second consumer, with nothing switched on by it. This plan's own shape is unchanged: it builds what files use, inside file storage, and the `KERNEL.md` row is written when a second consumer exists. Source: answered by the founder, 2026-12-22, in the `contract-crate` session, as relayed by the supervisor session.
