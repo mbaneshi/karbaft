@@ -81,7 +81,8 @@
 			view = await inbox();
 			failure = '';
 			refreshFailed = false;
-			await enrich(view.items);
+			// Not awaited: the list and its buttons do not wait for the slowest check.
+			void enrich(view.items);
 		} catch (e) {
 			if (view) refreshFailed = true;
 			else failure = message(e);
@@ -182,7 +183,7 @@
 								{#if line.code}<Ltr code text={line.text} />{:else}<span dir="auto">{line.text}</span>{/if}
 							</p>
 						{/each}
-						{#if check && !check.ok && check.code}<p class="reason" data-testid="would-refuse">{refusalMessage(check.code)}</p>{/if}
+						{#if check && !check.ok}<p class="reason" data-testid="would-refuse">{check.code ? refusalMessage(check.code) : INBOX.notDoneHere}</p>{/if}
 						{#if flags(i).includes('stale')}<p class="sub">{staleNote}</p>{/if}
 					{/if}
 					<p class="sub">

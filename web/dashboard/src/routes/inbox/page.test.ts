@@ -170,6 +170,22 @@ describe('the inbox page', () => {
 		expect(screen.getByRole('button', { name: label(INBOX.reject, draft) })).toBeInTheDocument();
 	});
 
+	it('a_refusing_check_without_a_code_still_says_it_cannot_be_done_here', async () => {
+		vi.mocked(inbox).mockResolvedValue({ items: [draft], failed: [] });
+		vi.mocked(checkOutreach).mockResolvedValue(check({ ok: false }));
+		render(Page);
+		await waitFor(() => expect(screen.getByTestId('would-refuse')).toHaveTextContent(INBOX.notDoneHere));
+		expect(screen.queryByRole('button', { name: label(INBOX.approve, draft) })).toBeNull();
+	});
+
+	it('the_list_shows_before_a_slow_check_answers', async () => {
+		vi.mocked(inbox).mockResolvedValue({ items: [draft], failed: [] });
+		vi.mocked(checkOutreach).mockReturnValue(new Promise(() => undefined));
+		render(Page);
+		expect(await screen.findByText(draft.summary)).toBeInTheDocument();
+		expect(screen.getByRole('button', { name: label(INBOX.reject, draft) })).not.toBeDisabled();
+	});
+
 	it('a_draft_whose_check_fails_is_opened_on_its_own_screen', async () => {
 		vi.mocked(inbox).mockResolvedValue({ items: [draft], failed: [] });
 		vi.mocked(checkOutreach).mockRejectedValue(new Problem({ status: 403, title: 'x', detail: 'x', code: 'forbidden' }));
