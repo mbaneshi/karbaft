@@ -79,20 +79,20 @@ const UNDER_OWNER_EVENT: &[&str] = &["document", "document_version", "document_p
 /// `appointment.find_slots`: free times only, no personal data, no event.
 /// `appointment.day`: the schedule, read-only.
 /// `crm.outreach.check`: whether a draft would be approved, on a read snapshot.
-/// `crm.stage_history`, `crm.payments`: the recorded changes and payments.
 /// `job.list`: the state of each job, read-only.
 /// `engine.workflow.list`: the site's workflows and their switches, read-only.
 /// `document.history`, `document.get`: a document's versions, read-only.
+/// `crm.stage_history`, `crm.payments`: the recorded changes and payments.
 const READS: &[&str] = &[
     "appointment.find_slots",
     "appointment.day",
     "crm.outreach.check",
-    "crm.stage_history",
-    "crm.payments",
     "job.list",
     "engine.workflow.list",
     "document.history",
     "document.get",
+    "crm.stage_history",
+    "crm.payments",
 ];
 
 /// Commands allowed to call a provider, and the one call each may make.
