@@ -695,6 +695,57 @@
     },
     {
       "fixture": {
+        "items": [
+          {
+            "term": "نشانی",
+            "value": "تهران، خیابان نمونه، پلاک ۱"
+          },
+          {
+            "term": "ساعت کار",
+            "value": "شنبه تا چهارشنبه، ۹ تا ۱۷"
+          },
+          {
+            "href": "tel:02100000000",
+            "term": "تلفن",
+            "value": "۰۲۱ ۰۰۰۰ ۰۰۰۰"
+          }
+        ],
+        "note": "در تعطیلات رسمی تعطیل هستیم.",
+        "title": "کجا و کی"
+      },
+      "slot": "page",
+      "translatable": {
+        "lists": [
+          [
+            "items",
+            [
+              "term",
+              "value"
+            ]
+          ]
+        ],
+        "props": [
+          "title",
+          "note"
+        ]
+      },
+      "type": "facts",
+      "variants": [
+        {
+          "deprecated": false,
+          "id": "rows",
+          "template": "blocks/facts.html"
+        },
+        {
+          "deprecated": false,
+          "id": "cells",
+          "template": "blocks/facts.html"
+        }
+      ],
+      "version": 1
+    },
+    {
+      "fixture": {
         "cta_href": "tel:02100000000",
         "cta_label": "تماس"
       },
@@ -2618,6 +2669,140 @@
             "hint": "گام‌ها زیر هم، روی کادر.",
             "id": "default",
             "label": "معمولی"
+          }
+        ],
+        "version": 1
+      },
+      {
+        "description": "Small repeated facts as term and value pairs: where, when, how to reach us, licence number, areas served. Plain text, each value with an optional link. Use instead of loose paragraphs.",
+        "fixtures": [
+          {
+            "items": [
+              {
+                "term": "نشانی",
+                "value": "تهران، خیابان نمونه، پلاک ۱"
+              },
+              {
+                "term": "ساعت کار",
+                "value": "شنبه تا چهارشنبه، ۹ تا ۱۷"
+              },
+              {
+                "href": "tel:02100000000",
+                "term": "تلفن",
+                "value": "۰۲۱ ۰۰۰۰ ۰۰۰۰"
+              }
+            ],
+            "note": "در تعطیلات رسمی تعطیل هستیم.",
+            "title": "کجا و کی"
+          }
+        ],
+        "group": "content",
+        "hint": "نشانی، ساعت، تلفن و مانند آن، هر کدام با عنوانش.",
+        "icon": "list-checks",
+        "kind": "block",
+        "label": "اطلاعات در یک نگاه",
+        "region": "page",
+        "schema": {
+          "$defs": {
+            "Fact": {
+              "additionalProperties": false,
+              "description": "One fact: a term and its value (the `facts` block).",
+              "properties": {
+                "href": {
+                  "description": "The same link the `button` block takes.",
+                  "pattern": "^(#|/|https?://|mailto:|tel:|sms:)",
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "x-label": "پیوند (tel:، mailto:، sms: یا نشانی در سایت)",
+                  "x-widget": "link"
+                },
+                "term": {
+                  "maxLength": 60,
+                  "minLength": 1,
+                  "type": "string",
+                  "x-label": "عنوان",
+                  "x-translatable": true
+                },
+                "value": {
+                  "description": "Plain text, never markup.",
+                  "maxLength": 300,
+                  "minLength": 1,
+                  "type": "string",
+                  "x-label": "مقدار",
+                  "x-translatable": true,
+                  "x-widget": "textarea"
+                }
+              },
+              "required": [
+                "term",
+                "value"
+              ],
+              "type": "object",
+              "x-order": [
+                "term",
+                "value",
+                "href"
+              ]
+            }
+          },
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "additionalProperties": false,
+          "properties": {
+            "items": {
+              "items": {
+                "$ref": "#/$defs/Fact"
+              },
+              "maxItems": 24,
+              "minItems": 1,
+              "type": "array",
+              "x-label": "موردها"
+            },
+            "note": {
+              "maxLength": 300,
+              "type": [
+                "string",
+                "null"
+              ],
+              "x-label": "یادداشت",
+              "x-translatable": true
+            },
+            "title": {
+              "maxLength": 120,
+              "type": [
+                "string",
+                "null"
+              ],
+              "x-label": "تیتر",
+              "x-translatable": true
+            }
+          },
+          "required": [
+            "items"
+          ],
+          "title": "FactsProps",
+          "type": "object",
+          "x-order": [
+            "title",
+            "items",
+            "note"
+          ]
+        },
+        "slots": [],
+        "type": "facts",
+        "variants": [
+          {
+            "description": "One row per fact, the term beside its value; the term above it on a narrow screen.",
+            "hint": "هر مورد در یک ردیف، عنوان کنار مقدار.",
+            "id": "rows",
+            "label": "ردیفی"
+          },
+          {
+            "description": "Facts in cells side by side, term above value; one column on a phone.",
+            "hint": "موردها کنار هم، عنوان بالای مقدار.",
+            "id": "cells",
+            "label": "خانه‌ای"
           }
         ],
         "version": 1
@@ -4589,6 +4774,140 @@
             "hint": "گام‌ها زیر هم، روی کادر.",
             "id": "default",
             "label": "معمولی"
+          }
+        ],
+        "version": 1
+      },
+      {
+        "description": "Small repeated facts as term and value pairs: where, when, how to reach us, licence number, areas served. Plain text, each value with an optional link. Use instead of loose paragraphs.",
+        "fixtures": [
+          {
+            "items": [
+              {
+                "term": "نشانی",
+                "value": "تهران، خیابان نمونه، پلاک ۱"
+              },
+              {
+                "term": "ساعت کار",
+                "value": "شنبه تا چهارشنبه، ۹ تا ۱۷"
+              },
+              {
+                "href": "tel:02100000000",
+                "term": "تلفن",
+                "value": "۰۲۱ ۰۰۰۰ ۰۰۰۰"
+              }
+            ],
+            "note": "در تعطیلات رسمی تعطیل هستیم.",
+            "title": "کجا و کی"
+          }
+        ],
+        "group": "content",
+        "hint": "نشانی، ساعت، تلفن و مانند آن، هر کدام با عنوانش.",
+        "icon": "list-checks",
+        "kind": "block",
+        "label": "اطلاعات در یک نگاه",
+        "region": "page",
+        "schema": {
+          "$defs": {
+            "Fact": {
+              "additionalProperties": false,
+              "description": "One fact: a term and its value (the `facts` block).",
+              "properties": {
+                "href": {
+                  "description": "The same link the `button` block takes.",
+                  "pattern": "^(#|/|https?://|mailto:|tel:|sms:)",
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "x-label": "پیوند (tel:، mailto:، sms: یا نشانی در سایت)",
+                  "x-widget": "link"
+                },
+                "term": {
+                  "maxLength": 60,
+                  "minLength": 1,
+                  "type": "string",
+                  "x-label": "عنوان",
+                  "x-translatable": true
+                },
+                "value": {
+                  "description": "Plain text, never markup.",
+                  "maxLength": 300,
+                  "minLength": 1,
+                  "type": "string",
+                  "x-label": "مقدار",
+                  "x-translatable": true,
+                  "x-widget": "textarea"
+                }
+              },
+              "required": [
+                "term",
+                "value"
+              ],
+              "type": "object",
+              "x-order": [
+                "term",
+                "value",
+                "href"
+              ]
+            }
+          },
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "additionalProperties": false,
+          "properties": {
+            "items": {
+              "items": {
+                "$ref": "#/$defs/Fact"
+              },
+              "maxItems": 24,
+              "minItems": 1,
+              "type": "array",
+              "x-label": "موردها"
+            },
+            "note": {
+              "maxLength": 300,
+              "type": [
+                "string",
+                "null"
+              ],
+              "x-label": "یادداشت",
+              "x-translatable": true
+            },
+            "title": {
+              "maxLength": 120,
+              "type": [
+                "string",
+                "null"
+              ],
+              "x-label": "تیتر",
+              "x-translatable": true
+            }
+          },
+          "required": [
+            "items"
+          ],
+          "title": "FactsProps",
+          "type": "object",
+          "x-order": [
+            "title",
+            "items",
+            "note"
+          ]
+        },
+        "slots": [],
+        "type": "facts",
+        "variants": [
+          {
+            "description": "One row per fact, the term beside its value; the term above it on a narrow screen.",
+            "hint": "هر مورد در یک ردیف، عنوان کنار مقدار.",
+            "id": "rows",
+            "label": "ردیفی"
+          },
+          {
+            "description": "Facts in cells side by side, term above value; one column on a phone.",
+            "hint": "موردها کنار هم، عنوان بالای مقدار.",
+            "id": "cells",
+            "label": "خانه‌ای"
           }
         ],
         "version": 1

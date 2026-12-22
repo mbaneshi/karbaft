@@ -137,7 +137,7 @@ pub(crate) fn defs() -> Vec<BlockDef> {
             "دکمه",
             "یک دکمه با یک پیوند.",
             "arrow-forward",
-            "One button that links somewhere: a label, a link and its kind (primary or quiet).",
+            "One button that links somewhere: a label, a link and its kind: primary (the accent colour), brand (the site's primary colour) or quiet.",
             schema_of::<ButtonProps>(),
             one(
                 "blocks/button.html",

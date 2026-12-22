@@ -77,12 +77,16 @@ pub(crate) struct ParagraphProps {
     href: Option<String>,
 }
 
+// `primary` is filled with the accent colour, `brand` with the site's primary
+// colour in the brand band's checked pair. No `///` on a variant: the schema
+// would then lose its `enum`.
 /// How a button looks.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
-#[schemars(inline, extend("x-labels" = ["پررنگ", "کم‌رنگ"]))]
+#[schemars(inline, extend("x-labels" = ["پررنگ", "رنگ اصلی سایت", "آرام"]))]
 enum ButtonKind {
     Primary,
+    Brand,
     Quiet,
 }
 

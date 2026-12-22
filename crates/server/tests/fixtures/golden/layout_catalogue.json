@@ -292,7 +292,7 @@
   },
   {
     "definition": {
-      "description": "One button that links somewhere: a label, a link and its kind (primary or quiet).",
+      "description": "One button that links somewhere: a label, a link and its kind: primary (the accent colour), brand (the site's primary colour) or quiet.",
       "fixtures": [
         {
           "href": "/work",
@@ -320,13 +320,15 @@
             "description": "How a button looks.",
             "enum": [
               "primary",
+              "brand",
               "quiet"
             ],
             "type": "string",
             "x-label": "نمای دکمه",
             "x-labels": [
               "پررنگ",
-              "کم‌رنگ"
+              "رنگ اصلی سایت",
+              "آرام"
             ]
           },
           "label": {
