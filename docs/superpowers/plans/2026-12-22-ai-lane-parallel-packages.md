@@ -58,8 +58,8 @@ The `ai` session keeps this map current, answers questions between packages, and
 
 1. Read `.claude/CLAUDE.md` first. One package is one branch off `dev` and one pull request. Never merge and never update someone else's branch. On the founder's computer, tell the `release-agent` session the pull request number.
 2. **Own only your files.** Each brief lists what the package owns. Touch a shared file only at the place the brief names, with the fewest lines.
-3. **Numbers.** Use the ADR and migration numbers reserved in your brief, and no others. A kernel pull request adds its own claim file `crates/core/line-budget/<issue>-<name>.txt` (see the README there) and needs the founder's `core-change` label.
-4. **Kernel rules a new command must meet:** a fixture in `crates/server/tests/kernel_invariants.rs` (the test stops at an unknown command), `READS` for a pure read, the cause on every write, `Ask` or `Never` for a write an agent could reach (`h0_safety.rs`), modules use `karb_core::sdk` only, a new migration gets its line in `FROZEN.sha256`, a new kernel table is reserved in `module.rs`.
+3. **Numbers.** Use the ADR number reserved in your brief and do not add a row to the table in `docs/adr/README.md` (the release pull request does). Name a new migration by its UTC time and record its checksum in its own file, as `crates/core/migrations/README.md` says (#758). A kernel pull request adds its own claim file `crates/core/line-budget/<issue>-<name>.txt` (see the README there) and needs the founder's `core-change` label.
+4. **Kernel rules a new command must meet:** a fixture in `crates/server/tests/kernel_invariants.rs` (the test stops at an unknown command), `READS` for a pure read, the cause on every write, `Ask` or `Never` for a write an agent could reach (`h0_safety.rs`), modules use `karb_core::sdk` only, a new migration has its checksum file, a new kernel table is reserved in `module.rs`.
 5. **Storage behind a port (#719).** New kernel storage keeps all its SQL in one file and joins the caller's transaction through `*_in` functions, as `crates/core/src/document/sqlite.rs` does. Nothing new is exported from `sdk.rs` that shows `sqlx`.
 6. **Privacy.** No name, phone or message text in a log, an event or an error. Events carry names, ids and hashes. The repository is public: a pull request, a commit message and an ADR say what was built, never what is weak (#557).
 7. **Tests first,** then the code. Before the pull request: one fresh reviewer reads the whole branch once; fix what it finds. State in the pull request exactly which tests you ran.
@@ -108,7 +108,7 @@ pub struct SubscriptionDecl { pub name: &'static str, pub event: &'static str, p
 ```
 The scanner is a job. Delayed work is a run-once job (`jobs::once::at`) with the key `sub:<name>:<event sequence number>`, so one event makes exactly one job. A subscription starts at the log's tip when it is first seen: older events do not fire. The command runs with the declared permissions and the cause of its run-once job.
 
-**Done when.** An event creates exactly one delayed command across a restart; events from before the subscription existed do not fire; the CRM referral ask behaves as before, now through a subscription. **Numbers:** migration `0031_subscription.sql`, ADR 0049.
+**Done when.** An event creates exactly one delayed command across a restart; events from before the subscription existed do not fire; the CRM referral ask behaves as before, now through a subscription. **Numbers:** one migration, named by time; ADR 0049.
 
 ## Package C: Read projection
 
@@ -162,7 +162,7 @@ impl AiGate { pub async fn call(&self, ctx: &Ctx, call: AiCall, r: &mut Redactor
 ```
 The engine's routing, retries and circuit breaker stay provider wrappers handed to the gate. Iranian providers only on the critical path.
 
-**Done when.** Neither the chat assistant nor the engine runner holds the wallet or writes telemetry itself; an engine call writes one `ai_invocation` row; a site switched to `off` makes no model call from either. **Numbers:** ADR 0052; migration `0032_ai_gate.sql` only if a table is needed.
+**Done when.** Neither the chat assistant nor the engine runner holds the wallet or writes telemetry itself; an engine call writes one `ai_invocation` row; a site switched to `off` makes no model call from either. **Numbers:** ADR 0052; a migration, named by time, only if a table is needed.
 
 ## Package F: the lead follow-up, end to end (wave 2)
 
