@@ -9,6 +9,7 @@ use crate::app::AppState;
 use crate::pack::{self, Pack, PackChange, PackVars};
 use anyhow::Context;
 use karb_core::config::Config;
+use karb_core::settings::SettingsGroup;
 use karb_core::settings::languages::Languages;
 use karb_core::site::theme::ThemeSettings;
 use schemars::JsonSchema;
@@ -132,7 +133,7 @@ impl Recipe {
     }
 
     /// The business part as the pack's vars, through the vars file's own
-    /// checks. A refusal names the key, never the value.
+    /// checks. A refused business value is named by its key, not repeated.
     pub fn vars(&self) -> anyhow::Result<PackVars> {
         let Some(b) = &self.business else {
             return Ok(PackVars::default());
@@ -161,6 +162,11 @@ impl Recipe {
             themed(&mut pack, t)?;
         }
         if let Some(languages) = &self.languages {
+            // Here, not at the settings write: by then modules are switched.
+            anyhow::ensure!(
+                languages.check().is_ok(),
+                "recipe languages: the base is not listed again, none twice, and `fa` is not an extra language"
+            );
             pack.languages = Some(languages.clone());
         }
         Ok(pack)
@@ -284,6 +290,12 @@ mod tests {
         assert!(bad(r#"{"look": "no-such-look"}"#).is_err());
         assert!(bad(r#"{"primary": "red"}"#).is_err());
         assert!(bad(r#"{"type_pair": "comic"}"#).is_err());
+
+        let langs = |l: &str| recipe(&format!(r#", "languages": {l}"#)).unwrap().pack();
+        assert!(langs(r#"{"enabled": ["en"]}"#).is_ok());
+        assert!(langs(r#"{"enabled": ["fa"]}"#).is_err());
+        assert!(langs(r#"{"enabled": ["en", "en"]}"#).is_err());
+        assert!(langs(r#"{"base": "en", "enabled": ["en"]}"#).is_err());
     }
 
     #[test]
