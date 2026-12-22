@@ -328,3 +328,26 @@ async fn erase_removes_versions_and_pins() {
     record(&t, "p1", 1).await.unwrap();
     assert_eq!(versions(&t, "p1").await, [1]);
 }
+
+#[tokio::test]
+async fn prune_keeps_the_newest_20_rows_across_a_gap() {
+    let t = setup().await;
+    // Twenty-five old versions, then the owner's row jumps to 1,000 (an
+    // operator edit): the newest 20 rows are 7 to 25 and 1,000.
+    *t.clock.0.lock().unwrap() = start() - Duration::days(200);
+    for v in 1..=25 {
+        record(&t, "g", v).await.unwrap();
+    }
+    record(&t, "g", 1_000).await.unwrap();
+
+    let mut tx = t.pool.begin_with("BEGIN IMMEDIATE").await.unwrap();
+    let gone = document::prune(&mut tx, start()).await.unwrap();
+    tx.commit().await.unwrap();
+
+    assert_eq!(gone, 6);
+    let mut kept = versions(&t, "g").await;
+    kept.sort_unstable();
+    let mut want: Vec<i64> = (7..=25).collect();
+    want.push(1_000);
+    assert_eq!(kept, want);
+}
