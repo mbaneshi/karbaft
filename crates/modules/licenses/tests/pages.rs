@@ -4,7 +4,7 @@
 use karb_core::sdk::testkit::TestSite as Site;
 use karb_core::sdk::{PageError, PageInput, Read, Value, json, sqlx};
 use karb_module_licenses::{
-    Licenses, addresses, detail_page, list_page, sector_page, sectors_page,
+    Licenses, addresses, compare_page, detail_page, list_page, sector_page, sectors_page,
 };
 
 fn license(id: &str, title: &str, items: Value) -> Value {
@@ -499,4 +499,97 @@ async fn a_sector_with_no_page_is_not_found() {
         .await
         .unwrap_err();
     assert!(matches!(e, PageError::NotFound));
+}
+
+// --- The comparison (stage 2).
+
+async fn compared(s: &Site, pairs: &[(&str, &str)]) -> Value {
+    let mut read = Read::begin(s.pool()).await.unwrap();
+    compare_page(&mut read, asks(pairs)).await.unwrap()
+}
+
+fn titles(data: &Value) -> Vec<&str> {
+    data["columns"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|c| c["id"].as_str().unwrap())
+        .collect()
+}
+
+#[tokio::test]
+async fn a_comparison_shows_what_each_licence_has_apart_from_the_others() {
+    let s = finder_site().await;
+    let data = compared(&s, &[("ids", "1,2")]).await;
+    assert_eq!(data["enough"], json!(true));
+    assert_eq!(titles(&data), ["1", "2"]);
+    // Licence 1: seven working days, two requirements; both share «کارت ملی»,
+    // so only its online inquiry is its own.
+    assert_eq!(
+        data["columns"][0],
+        json!({"id": "1", "title": "پروانه کسب رستوران", "issuer": "اتحادیه صنفی", "days": 7,
+               "validity": null, "receivers": "اشخاص حقیقی", "requirements": 2,
+               "offline_checks": 0,
+               "only_here": [{"kind": "inquiry", "kind_name": "استعلام",
+                              "label": "استعلام پست", "offline": false}]})
+    );
+    // Licence 2: a condition and an offline inquiry of its own, in the order stored.
+    assert_eq!(
+        data["columns"][1]["only_here"],
+        json!([
+            {"kind": "condition", "kind_name": "شرط", "label": "حداقل سن ۱۸ سال", "offline": false},
+            {"kind": "inquiry", "kind_name": "استعلام", "label": "استعلام اماکن", "offline": true}
+        ])
+    );
+    assert_eq!(data["columns"][1]["days"], json!(44));
+    assert_eq!(data["columns"][1]["offline_checks"], json!(1));
+}
+
+#[tokio::test]
+async fn the_picks_come_from_the_address_in_either_form() {
+    let s = finder_site().await;
+    // The finder's ticked boxes, named by their place in the list; an unknown
+    // id is skipped, a licence is taken once.
+    let ticked = compared(&s, &[("c.1", "3"), ("c.2", "5"), ("c.3", "nowhere")]).await;
+    assert_eq!(titles(&ticked), ["3", "5"]);
+    assert_eq!(ticked["more"], json!(false));
+    // The old site's list first, then the boxes; never more than three.
+    let both = compared(&s, &[("ids", "2, 1,2,<x>"), ("c.1", "3"), ("c.2", "4")]).await;
+    assert_eq!(titles(&both), ["2", "1", "3"]);
+    assert_eq!(both["max"], json!(3));
+    assert_eq!(both["more"], json!(true));
+    // More than three boxes: the three highest in the list are kept (place 10
+    // comes after place 2, not before), and the page is told that some were left.
+    let many = compared(
+        &s,
+        &[("c.10", "1"), ("c.2", "5"), ("c.3", "3"), ("c.4", "4")],
+    )
+    .await;
+    assert_eq!(titles(&many), ["5", "3", "4"]);
+    assert_eq!(many["more"], json!(true));
+}
+
+#[tokio::test]
+async fn fewer_than_two_licences_is_a_page_that_says_how_to_pick() {
+    let s = finder_site().await;
+    for pairs in [
+        &[][..],
+        &[("ids", "1")][..],
+        &[("ids", "nowhere,also-nowhere")][..],
+    ] {
+        let data = compared(&s, pairs).await;
+        assert_eq!(data["enough"], json!(false), "{pairs:?}");
+    }
+    // Rules and costs never count as a licence's own requirement.
+    s.run(
+        "licenses.import",
+        json!({"licenses": [with("8", "مجوز هشت", json!({"items": [
+            item("condition", 1, "* شرایط ابطال پروانه", None),
+            {"kind": "cost", "seq": 1, "label": "هزینه صدور"}]}))]}),
+    )
+    .await
+    .unwrap();
+    let data = compared(&s, &[("ids", "8,3")]).await;
+    assert_eq!(data["columns"][0]["only_here"], json!([]));
+    assert_eq!(data["columns"][0]["requirements"], json!(0));
 }

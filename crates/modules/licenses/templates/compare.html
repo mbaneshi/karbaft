@@ -1,0 +1,27 @@
+{#- The comparison of two or three licences (module licenses, ADR 0026). `data`: enough, max, more (more than `max` were picked), columns (id, title, issuer, days, validity, receivers, requirements, offline_checks, only_here: kind_name, label, offline). No script; the page is noindex because its address is an ad-hoc combination. A site overrides it with theme/licenses/compare.html. -#}
+{% extends "base.html" %}
+{% block title %}مقایسهٔ مجوزها · {{ site.name }}{% endblock %}
+{% block description %}
+<meta name="robots" content="noindex, follow">
+{% endblock %}
+{% block content %}
+<p class="muted"><a href="/licenses">بازگشت به جست‌وجو</a></p>
+<h1>مقایسهٔ مجوزها</h1>
+{% if data.more %}<p class="notice" role="status">بیش از {{ data.max|fa_digits }} مجوز انتخاب شده بود؛ فقط {{ data.max|fa_digits }} مورد اول مقایسه می‌شوند.</p>{% endif %}
+{% if not data.enough %}
+<p>برای مقایسه دست‌کم دو مجوز از صفحهٔ جست‌وجو انتخاب کنید (تا {{ data.max|fa_digits }} مجوز).</p>
+{% else %}
+<p class="muted">آنچه میان این مجوزها مشترک است کنار گذاشته شده؛ در ردیف آخر فقط الزام‌هایی آمده که هر مجوز جدا از بقیه دارد.</p>
+<div class="prose" style="overflow-x:auto;min-width:0" tabindex="0" role="region" aria-label="جدول مقایسه"><table style="min-width:32rem">
+<thead><tr><td></td>{% for c in data.columns %}<th scope="col"><a href="/licenses/{{ c.id }}">{{ c.title }}</a></th>{% endfor %}</tr></thead>
+<tbody>
+<tr><th scope="row">صادرکننده</th>{% for c in data.columns %}<td>{{ c.issuer or "—" }}</td>{% endfor %}</tr>
+<tr><th scope="row">زمان اعلام‌شده</th>{% for c in data.columns %}<td>{% if c.days %}{{ c.days|fa_digits }} روز کاری{% else %}—{% endif %}</td>{% endfor %}</tr>
+<tr><th scope="row">اعتبار</th>{% for c in data.columns %}<td>{{ c.validity or "—" }}</td>{% endfor %}</tr>
+<tr><th scope="row">متقاضیان</th>{% for c in data.columns %}<td>{{ c.receivers or "—" }}</td>{% endfor %}</tr>
+<tr><th scope="row">الزام‌ها</th>{% for c in data.columns %}<td>{{ c.requirements|fa_digits }} الزام واقعی{% if c.offline_checks %}، {{ c.offline_checks|fa_digits }} استعلام غیربرخط{% endif %}</td>{% endfor %}</tr>
+<tr><th scope="row">فقط در این مجوز</th>{% for c in data.columns %}<td>{% if c.only_here %}<ul>{% for r in c.only_here %}<li>{{ r.kind_name }}: {{ r.label }}{% if r.offline %} (غیربرخط){% endif %}</li>{% endfor %}</ul>{% else %}—{% endif %}</td>{% endfor %}</tr>
+</tbody>
+</table></div>
+{% endif %}
+{% endblock %}

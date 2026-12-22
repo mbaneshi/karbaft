@@ -7,6 +7,7 @@
 //! Uses the engine only through `karb_core::sdk` (the boundary test
 //! enforces it).
 
+mod compare_page;
 mod derive;
 mod derive_cmd;
 pub mod facts;
@@ -17,6 +18,7 @@ pub mod search;
 mod sector_pages;
 pub mod sectors;
 
+pub use compare_page::{MAX_COMPARE, compare_page};
 pub use derive::{BASE_KIT_SHARE, CheckRow, Derived, FamilyRow, Recipe, RecipeItem, derive};
 pub use derive_cmd::{Derive, DeriveInput};
 pub use import::{Import, ImportInput, ItemIn, LicenseIn, SectorIn};
