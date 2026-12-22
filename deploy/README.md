@@ -1004,8 +1004,17 @@ file `<id>.vars` with the business name and city) into
   `/etc/karb/instances`, then out of `/var/lib/karb-agent/provisioned`; a new
   attempt is a new job id. A job id that already
   has a state file is dropped (a retry after a timeout makes one site);
-- `suspend` and `resume` act only on sites listed in `provisioned`, never on
-  a site provisioned by hand.
+- `suspend`, `resume` and `relink` act only on sites listed in `provisioned`,
+  never on a site provisioned by hand;
+- `relink` (#355) is for an owner whose setup link SMS never arrived: it runs
+  `karb user setup-link owner` as the site's user, which replaces the unused
+  link, and hands the new token to the agent as a provision does
+  (`steps=queued,link_issued`). When the owner has already set a password
+  the site issues nothing and the state says `failed=owner_active`; any other
+  failure is `failed=link_issued`. Neither stops or changes the site. A site
+  gets at most `RELINK_MAX_PER_SITE_PER_DAY` links in 24 hours (the count is
+  in `/var/lib/karb-agent/runner/relinks`); past that the job is refused at
+  preflight. The site's binary must have the `user setup-link` command.
 
 Keys in `/etc/karb/ctl.env` (root-owned, not writable by others; the runner
 parses only these, each against its own pattern, and never sources the
@@ -1018,6 +1027,7 @@ file; `"..."` around a value is allowed, a repeated key is an error):
 | `PROVISION_MAX_SITES` | inventory lines (hand-made sites included) above which a provision is refused |
 | `PROVISION_MIN_FREE_MB` | free MB on `/var/lib` needed before a provision starts |
 | `PROVISION_MAX_JOBS_PER_HOUR`, `PROVISION_MAX_JOBS_PER_DAY` | provisions that passed preflight in the last hour / day |
+| `RELINK_MAX_PER_SITE_PER_DAY` | optional, default 3: new setup links (`relink` jobs) one site may be issued in 24 hours |
 | `SPOOL_MAX_FILES` | a job is refused while the spool holds more files than this |
 | `PACKS_DIR` | root-owned directory of packs; a job's `pack` is a directory name in it (`0755`, so the site's user can read it) |
 | `RELEASES_DIR` | root-owned directory of release pointers: `new-sites` (the default) and any name a job may give as `release`, each a symlink to an installed binary such as `/usr/local/lib/karb/versions/karb-v0.13.0` (its `karb-` suffix becomes the label) |

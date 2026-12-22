@@ -69,6 +69,13 @@ pub const VERBS: &[Verb] = &[
         path: "/v1/resume",
     },
     Verb {
+        name: "relink",
+        version: 1,
+        class: SideEffect::Lifecycle,
+        method: Method::POST,
+        path: "/v1/relink",
+    },
+    Verb {
         name: "job",
         version: 1,
         class: SideEffect::Read,
@@ -230,6 +237,12 @@ pub async fn suspend(State(st): State<AgentState>, body: Bytes) -> Response {
 
 pub async fn resume(State(st): State<AgentState>, body: Bytes) -> Response {
     submit(st, "resume", body).await
+}
+
+/// A new setup link for the owner of a site (#355). The job's token comes
+/// back once through `job`, as after a provision.
+pub async fn relink(State(st): State<AgentState>, body: Bytes) -> Response {
+    submit(st, "relink", body).await
 }
 
 /// `GET /v1/job?id=<job id>`. Unknown id: bare 404. The setup token, when
@@ -473,6 +486,7 @@ mod tests {
             ("provision", "/v1/provision"),
             ("suspend", "/v1/suspend"),
             ("resume", "/v1/resume"),
+            ("relink", "/v1/relink"),
         ] {
             assert_eq!(
                 class(name),

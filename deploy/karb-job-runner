@@ -48,7 +48,10 @@ export LC_ALL=C
 
 readonly SPOOL=$BASE/jobs STATE=$BASE/state RESULTS=$BASE/results
 readonly PROVISIONED=$BASE/provisioned LOCK=$BASE/runner.lock WORK=$BASE/runner
-readonly HISTORY=$BASE/runner/history
+readonly HISTORY=$BASE/runner/history RELINKS=$BASE/runner/relinks
+# Setup links one site may be sent in a day, unless ctl.env sets
+# RELINK_MAX_PER_SITE_PER_DAY.
+readonly RELINK_DEFAULT_PER_DAY=3
 
 log() { echo "karb-job-runner: $*" >&2; }
 fatal() { log "$1"; exit "$2"; }
@@ -98,7 +101,7 @@ agent_ids() {
 
 # --- ctl.env: only our keys, each with its own pattern; never sourced ----------
 declare -A CFG=()
-readonly KEYS='TRAEFIK_DYNAMIC PAUSED_URL PROVISION_ZONE PROVISION_PORT_MIN PROVISION_PORT_MAX PROVISION_MAX_SITES PROVISION_MIN_FREE_MB PROVISION_MAX_JOBS_PER_HOUR PROVISION_MAX_JOBS_PER_DAY SPOOL_MAX_FILES PACKS_DIR RELEASES_DIR'
+readonly KEYS='TRAEFIK_DYNAMIC PAUSED_URL PROVISION_ZONE PROVISION_PORT_MIN PROVISION_PORT_MAX PROVISION_MAX_SITES PROVISION_MIN_FREE_MB PROVISION_MAX_JOBS_PER_HOUR PROVISION_MAX_JOBS_PER_DAY RELINK_MAX_PER_SITE_PER_DAY SPOOL_MAX_FILES PACKS_DIR RELEASES_DIR'
 valid_value() {
 	local k=$1 v=$2
 	case $k in
@@ -122,8 +125,9 @@ read_config() {
 		CFG[$k]=$v
 	done <"$f"
 	for k in $KEYS; do
-		[[ $k == TRAEFIK_DYNAMIC || -n ${CFG[$k]+x} ]] || fatal "ctl.env: $k is missing" 4
+		[[ $k == TRAEFIK_DYNAMIC || $k == RELINK_MAX_PER_SITE_PER_DAY || -n ${CFG[$k]+x} ]] || fatal "ctl.env: $k is missing" 4
 	done
+	[[ -n ${CFG[RELINK_MAX_PER_SITE_PER_DAY]+x} ]] || CFG[RELINK_MAX_PER_SITE_PER_DAY]=$RELINK_DEFAULT_PER_DAY
 	((CFG[PROVISION_PORT_MIN] >= 1024 && CFG[PROVISION_PORT_MIN] <= CFG[PROVISION_PORT_MAX] && CFG[PROVISION_PORT_MAX] <= 65535)) ||
 		fatal 'ctl.env: bad port range' 4
 	return 0
@@ -189,7 +193,7 @@ parse_job() { # parse_job <copy> <id>
 	n=${#lines[@]}
 	((n >= 3 && n <= 5)) || { refuse 'wrong number of lines'; return 1; }
 	[[ ${lines[0]} =~ ^id=([0-9a-f]{32})$ && ${BASH_REMATCH[1]} == "$id" ]] || { refuse 'bad id line'; return 1; }
-	[[ ${lines[1]} =~ ^verb=(provision|suspend|resume)$ ]] || { refuse 'bad verb line'; return 1; }
+	[[ ${lines[1]} =~ ^verb=(provision|suspend|resume|relink)$ ]] || { refuse 'bad verb line'; return 1; }
 	VERB=${BASH_REMATCH[1]}
 	[[ ${lines[2]} =~ ^site=([a-z][a-z0-9-]{2,30})$ ]] || { refuse 'bad site line'; return 1; }
 	SITE=${BASH_REMATCH[1]}
@@ -231,6 +235,11 @@ free_port() {
 jobs_since() { # jobs_since <seconds>: provisions started in that window
 	[[ -f $HISTORY ]] || { echo 0; return; }
 	awk -v t=$(($(date +%s) - $1)) '$1 > t' "$HISTORY" | wc -l
+}
+
+relinks_today() { # relinks_today <site>: setup links issued for it in 24 hours
+	[[ -f $RELINKS ]] || { echo 0; return; }
+	awk -v t=$(($(date +%s) - 86400)) -v s="$1" '$1 > t && $2 == s' "$RELINKS" | wc -l
 }
 
 release_binary() {
@@ -326,6 +335,34 @@ do_provision() {
 	log "job $id: $site ready"
 }
 
+# A new setup link for the owner of a site the runner made (#355): for an
+# owner whose link SMS never arrived. The site replaces the unused link and
+# refuses (exit 3) an owner who already signed in. The token takes the same
+# path as in do_provision.
+do_relink() {
+	local id=$1 jd=$WORK/$1 rc=0
+	echo "$(date +%s) $SITE" >>"$RELINKS"
+	ctl exec "$SITE" -- user setup-link --config "/etc/karb/$SITE.toml" owner >"$jd/token" || rc=$?
+	if ((rc == 3)); then
+		rm -rf --one-file-system -- "$jd"
+		write_state "$id" "$VERB" owner_active
+		log "job $id: $SITE: the owner has already signed in; no link issued"
+		return
+	fi
+	if ((rc != 0)) || ! token_ok "$jd/token"; then
+		rm -rf --one-file-system -- "$jd"
+		write_state "$id" "$VERB" link_issued
+		log "job $id: relink $SITE failed"
+		return
+	fi
+	chown "$AGENT_UID:$AGENT_GID" "$jd/token"
+	chmod 0600 "$jd/token"
+	mv -f -T -- "$jd/token" "$RESULTS/$id.token"
+	step "$id" link_issued
+	rm -rf --one-file-system -- "$jd"
+	log "job $id: $SITE link issued"
+}
+
 do_site_verb() { # suspend or resume a site the runner made
 	local id=$1 done_step
 	if [[ $VERB == suspend ]]; then done_step=suspended; else done_step=resumed; fi
@@ -367,6 +404,7 @@ process() {
 	drop "$id" job
 	case $VERB in
 	provision) do_provision "$id" ;;
+	relink) do_relink "$id" ;;
 	*) do_site_verb "$id" ;;
 	esac
 }
@@ -385,6 +423,10 @@ take() {
 	(($2 <= CFG[SPOOL_MAX_FILES])) || { refuse 'spool over SPOOL_MAX_FILES'; return 1; }
 	if [[ $VERB != provision ]]; then
 		is_provisioned "$SITE" || { refuse 'not a site this runner provisioned'; return 1; }
+		if [[ $VERB == relink ]] && (($(relinks_today "$SITE") >= CFG[RELINK_MAX_PER_SITE_PER_DAY])); then
+			refuse 'daily setup-link limit for this site'
+			return 1
+		fi
 		return 0
 	fi
 	# The vars file: renamed in, checked, its bytes copied. Never parsed.

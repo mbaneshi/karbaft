@@ -80,7 +80,7 @@ pub struct ProvisionRequest {
     pub city: String,
 }
 
-/// `POST /v1/suspend` and `POST /v1/resume`.
+/// `POST /v1/suspend`, `POST /v1/resume` and `POST /v1/relink`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct SiteJobRequest {
     pub job_id: String,
