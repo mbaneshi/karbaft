@@ -3,6 +3,9 @@ name: ci
 on:
   pull_request:
     branches: [dev]
+    # `ready_for_review` is here so that a draft, which runs only the short
+    # jobs, gets the full set the moment it is marked ready.
+    types: [opened, synchronize, reopened, ready_for_review]
   push:
     branches: [dev]
 
@@ -27,6 +30,7 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       code: ${{ steps.diff.outputs.code }}
+      full: ${{ steps.diff.outputs.full }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -36,6 +40,7 @@ jobs:
           EVENT: ${{ github.event_name }}
           BASE: ${{ github.event.pull_request.base.sha }}
           HEAD: ${{ github.event.pull_request.head.sha }}
+          DRAFT: ${{ github.event.pull_request.draft }}
         run: |
           code=true
           if [ "$EVENT" = pull_request ]; then
@@ -51,7 +56,13 @@ jobs:
             done < <(git diff --name-only "$BASE...$HEAD")
           fi
           echo "code=$code" >>"$GITHUB_OUTPUT"
-          echo "code checks needed: $code"
+          # A draft pull request runs only the short jobs (web, rust lint):
+          # the long ones wait until it is marked ready. Pushes to dev are
+          # never drafts and always run everything.
+          full=$code
+          if [ "$EVENT" = pull_request ] && [ "$DRAFT" = true ]; then full=false; fi
+          echo "full=$full" >>"$GITHUB_OUTPUT"
+          echo "code checks needed: $code; long jobs: $full"
 
   # Heavy jobs run on the repository variable CI_RUNNER (a label of our own runner,
   # docs/ci-runner.md) when it is set, and on GitHub's ubuntu-latest when it is not.
@@ -91,7 +102,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        set: [lint, test, binary, without-leads, release, cad]
+        set: ${{ fromJSON(needs.changes.outputs.full == 'true' && '["lint","test","binary","without-leads","release","cad"]' || '["lint"]') }}
     steps:
       - uses: actions/checkout@v4
 
@@ -169,7 +180,7 @@ jobs:
   # Deploy scripts: no Rust needed (test-ctl stubs cargo).
   deploy:
     needs: changes
-    if: needs.changes.outputs.code == 'true'
+    if: needs.changes.outputs.full == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -201,12 +212,15 @@ jobs:
         env:
           NEEDS: ${{ toJSON(needs) }}
           CODE: ${{ needs.changes.outputs.code }}
+          FULL: ${{ needs.changes.outputs.full }}
         run: |
-          echo "$NEEDS" | jq -e --arg code "$CODE" '
+          # On a draft `deploy` is skipped, and `rust` ran its lint leg only.
+          echo "$NEEDS" | jq -e --arg code "$CODE" --arg full "$FULL" '
             .changes.result == "success"
             and (del(.changes) | to_entries
                  | all(.value.result == "success"
-                       or ($code == "false" and .value.result == "skipped")))'
+                       or ($code == "false" and .value.result == "skipped")
+                       or ($full == "false" and .key == "deploy" and .value.result == "skipped")))'
 
   # Dashboard kit gate (W1-B): screenshots at 360/1280 px in light and dark,
   # axe and keyboard checks, in Chromium. Offline: the suite serves the built
@@ -215,7 +229,7 @@ jobs:
   # (`pnpm -C web/dashboard e2e:update` regenerates them the same way).
   dashboard-e2e:
     needs: changes
-    if: needs.changes.outputs.code == 'true'
+    if: needs.changes.outputs.full == 'true'
     runs-on: ${{ (vars.CI_RUNNER != '' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)) && vars.CI_RUNNER || 'ubuntu-latest' }}
     container:
       image: mcr.microsoft.com/playwright:v1.66.0-noble
@@ -261,7 +275,7 @@ jobs:
   # baselines the same way).
   site-e2e:
     needs: [changes, rust]
-    if: needs.changes.outputs.code == 'true'
+    if: needs.changes.outputs.full == 'true'
     runs-on: ${{ (vars.CI_RUNNER != '' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)) && vars.CI_RUNNER || 'ubuntu-latest' }}
     container:
       image: mcr.microsoft.com/playwright:v1.66.0-noble

@@ -278,17 +278,18 @@ async fn enabled_refuses_base_and_duplicates() {
 }
 
 #[tokio::test]
-async fn persian_cannot_be_a_second_language_yet() {
-    // Only `ar` and `en` have public addresses; `fa` as an extra language
-    // would give a switcher link to a 404.
+async fn persian_may_be_a_second_language() {
+    // An English-first or Arabic-first site offers Persian under `/fa`.
     let c = ctx().await;
-    match c
-        .put("languages", json!({"base": "ar", "enabled": ["fa"]}), 0)
-        .await
-    {
-        Err(CommandError::Invalid(e)) => assert!(e.codes.contains_key("/enabled"), "{e:?}"),
-        other => panic!("expected Invalid at /enabled, got {other:?}"),
-    }
+    c.put(
+        "languages",
+        json!({"base": "en", "enabled": ["fa", "ar"]}),
+        0,
+    )
+    .await
+    .unwrap();
+    let (got, _) = c.store.get("languages").await.unwrap();
+    assert_eq!(got["enabled"], json!(["fa", "ar"]));
 }
 
 #[test]

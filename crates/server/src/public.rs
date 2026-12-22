@@ -892,9 +892,12 @@ pub(crate) async fn render_page_in(
     let mut bookings = BTreeMap::new();
     for b in page.doc.blocks() {
         if b.type_ == "booking" {
-            let view =
-                booking::with_lang(pl.lang, booking::block_view(state, page, b, &form.booking))
-                    .await;
+            let view = booking::with_lang(
+                pl.lang,
+                !pl.prefix.is_empty(),
+                booking::block_view(state, page, b, &form.booking),
+            )
+            .await;
             bookings.insert(b.id.clone(), view);
         }
     }
@@ -909,6 +912,8 @@ pub(crate) async fn render_page_in(
     let block_site = context! {
         lang => pl.lang.as_str(),
         home => if pl.prefix.is_empty() { "/" } else { pl.prefix.as_str() },
+        // The page is in a second language of the site (it has a prefix).
+        second => !pl.prefix.is_empty(),
     };
     let cx = RenderCx {
         form,

@@ -79,6 +79,8 @@ const UNDER_OWNER_EVENT: &[&str] = &["document", "document_version", "document_p
 /// `appointment.find_slots`: free times only, no personal data, no event.
 /// `appointment.day`: the schedule, read-only.
 /// `crm.outreach.check`: whether a draft would be approved, on a read snapshot.
+/// `lead.followup.check`: whether a lead still waits for a follow-up; a yes or
+/// no, nothing about the person, no event.
 /// `job.list`: the state of each job, read-only.
 /// `engine.workflow.list`: the site's workflows and their switches, read-only.
 /// `document.history`, `document.get`: a document's versions, read-only.
@@ -86,6 +88,8 @@ const READS: &[&str] = &[
     "appointment.find_slots",
     "appointment.day",
     "crm.outreach.check",
+    #[cfg(feature = "leads")]
+    "lead.followup.check",
     "job.list",
     "engine.workflow.list",
     "document.history",
@@ -823,6 +827,17 @@ async fn create(w: &World, type_: &str) -> String {
     out["id"].as_str().unwrap().to_owned()
 }
 
+/// A lead that still waits for a follow-up: new, and its form had the
+/// consent tick (setup); returns its id.
+async fn waiting_lead(w: &World) -> String {
+    let mut data = sample("lead", 1);
+    data["consent"] = json!(true);
+    run_owner(w, "lead.create", json!({ "data": data })).await["id"]
+        .as_str()
+        .unwrap()
+        .to_owned()
+}
+
 /// A page saved twice (versions 1 and 2), made by the owner (setup).
 async fn page_v2(w: &World) -> String {
     let id = create(w, "page").await;
@@ -1201,6 +1216,16 @@ async fn prepare(w: &World, name: &str) -> Value {
         }
         // Read only (listed in READS).
         "crm.outreach.check" => json!({"id": outreach_draft(w, "bale").await}),
+        // The lead follow-up (package F). The look a day later: one
+        // run-once job for the engine and one event, in one transaction.
+        "lead.followup.due" => json!({"entity_type": "lead",
+            "entity_id": waiting_lead(w).await, "event": "lead.created",
+            "at": "2026-12-22T09:00:00Z"}),
+        // Read only (listed in READS).
+        "lead.followup.check" => json!({"id": waiting_lead(w).await}),
+        // The approved message: one SMS in the outbox, the lead marked.
+        "lead.followup.send" => json!({"id": waiting_lead(w).await,
+            "body": "سلام، برای هماهنگی به همین پیام پاسخ دهید."}),
         // A bale draft: approving it enqueues one message and logs outreach_sent.
         "crm.outreach.approve" => {
             json!({"id": outreach_draft(w, "bale").await, "version": 1})
@@ -1927,6 +1952,14 @@ const CAUSE_NOT_APPLICABLE: &[&str] = &[
     "appointment.find_slots",
     // Read only on a snapshot; writes nothing (listed in READS).
     "crm.outreach.check",
+    // Read only; writes nothing (listed in READS).
+    #[cfg(feature = "leads")]
+    "lead.followup.check",
+    // Not read only: schedules one run-once job (job_once, classed as
+    // infrastructure) and appends its events, so the probe sees no business
+    // change. The cause is unchecked here.
+    #[cfg(feature = "leads")]
+    "lead.followup.due",
     // Not read only: requeues an outbox row, a table classed as infrastructure
     // (INFRASTRUCTURE), so the probe cannot see it. The cause is unchecked.
     "outbox.retry",
