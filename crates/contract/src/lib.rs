@@ -6,9 +6,13 @@
 //! same definitions.
 //!
 //! The types follow the API's version (`/v1`, ADR 0007): a field is added,
-//! never renamed or removed. Every type refuses a field it does not know, and
+//! never renamed or removed. So every type reads past a field it does not
+//! know, and `Autonomy`, `Kind` and `Shape` read a new value as `Unknown`: an
+//! older client keeps working against a newer site.
 //! `crates/server/tests/contract_matches.rs` reads a running site's answers
-//! with them, so an answer that changes without this crate fails the build.
+//! with these types and fails on a field they do not carry, so a field added
+//! to an answer it reads fails the build until this crate has it. A field
+//! that is optional here may still be removed there without it noticing.
 //!
 //! Where a type's doc line says "personal data", its content may name a
 //! person: a client does not log it.

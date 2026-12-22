@@ -1,7 +1,7 @@
 //! The shared contract (`karb-contract`) against a running site: every
 //! answer a client reads to learn the site is read here with the contract's
-//! own types, which refuse a field they do not know. An answer that changes
-//! without the contract fails this suite.
+//! own types and written back: a key the answer had and the types did not
+//! carry fails this suite.
 
 use axum::{
     Router,
@@ -20,7 +20,7 @@ use karb_core::{
     proposal::{NewProposal, Provenance},
 };
 use karb_server::app::{AppState, build_app};
-use serde::de::DeserializeOwned;
+use serde::{Serialize, de::DeserializeOwned};
 use serde_json::{Value, json};
 use tower::ServiceExt;
 
@@ -39,9 +39,8 @@ struct Answer {
 
 impl Answer {
     /// The body as a contract type; the panic names what did not fit.
-    fn read<C: DeserializeOwned>(&self, what: &str) -> C {
-        serde_json::from_value(self.body.clone())
-            .unwrap_or_else(|e| panic!("{what} does not read as its contract type: {e}"))
+    fn read<C: DeserializeOwned + Serialize>(&self, what: &str) -> C {
+        read(&self.body, what)
     }
 
     fn problem(&self) -> Problem {
@@ -51,6 +50,71 @@ impl Answer {
         assert_eq!(p.status, self.status.as_u16());
         p
     }
+}
+
+/// `value` as a contract type, with nothing of it lost on the way.
+fn read<C: DeserializeOwned + Serialize>(value: &Value, what: &str) -> C {
+    let parsed: C = serde_json::from_value(value.clone())
+        .unwrap_or_else(|e| panic!("{what} does not read as its contract type: {e}"));
+    let mut lost = Vec::new();
+    missing(
+        value,
+        &serde_json::to_value(&parsed).unwrap(),
+        "",
+        &mut lost,
+    );
+    assert!(
+        lost.is_empty(),
+        "{what} has keys its contract type does not carry: {lost:?}"
+    );
+    parsed
+}
+
+/// The keys of `answer`, at every depth, that `written` does not have.
+fn missing(answer: &Value, written: &Value, at: &str, out: &mut Vec<String>) {
+    match (answer, written) {
+        (Value::Object(a), Value::Object(w)) => {
+            for (k, v) in a {
+                match w.get(k) {
+                    Some(w) => missing(v, w, &format!("{at}/{k}"), out),
+                    None => out.push(format!("{at}/{k}")),
+                }
+            }
+        }
+        (Value::Array(a), Value::Array(w)) => {
+            for (i, (a, w)) in a.iter().zip(w).enumerate() {
+                missing(a, w, &format!("{at}/{i}"), out);
+            }
+        }
+        _ => {}
+    }
+}
+
+#[test]
+fn a_key_the_types_do_not_carry_is_found_at_any_depth() {
+    let answer = json!({"a": [{"b": 1, "new": 2}]});
+    let mut lost = Vec::new();
+    missing(&answer, &json!({"a": [{"b": 1}]}), "", &mut lost);
+    assert_eq!(lost, ["/a/0/new"]);
+}
+
+/// The contract file (`karb contract export`) lists each record with the
+/// module that owns it, a key these types read past.
+#[tokio::test]
+async fn a_record_of_the_contract_file_reads() {
+    let t = setup().await;
+    let modules = get(&t, view::MODULES).await.body;
+    let mut read_any = false;
+    for module in modules.as_array().unwrap() {
+        for entity in module["entities"].as_array().into_iter().flatten() {
+            let mut record = entity.clone();
+            record["module"] = module["id"].clone();
+            let def: karb_contract::Definition = serde_json::from_value(record).unwrap();
+            assert_eq!(def.kind, view::Kind::Record);
+            read_any = true;
+        }
+    }
+    assert!(read_any);
 }
 
 async fn call(
@@ -248,8 +312,7 @@ async fn every_view_document_reads() {
         assert_eq!(def.kind, view::Kind::View, "{}", def.type_);
         assert!(!def.variants.is_empty(), "{} has no variant", def.type_);
         for fixture in &def.fixtures {
-            let _: Node = serde_json::from_value(fixture["node"].clone())
-                .unwrap_or_else(|e| panic!("a fixture of {} is not a node: {e}", def.type_));
+            let _: Node = read(&fixture["node"], &format!("a fixture of {}", def.type_));
             nodes += 1;
         }
         if let Some(read) = def.reads.as_ref().and_then(|r| r["source"].as_str()) {

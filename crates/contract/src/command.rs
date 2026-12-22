@@ -26,11 +26,14 @@ pub enum Autonomy {
     Ask,
     /// Never offered to an agent.
     Never,
+    /// A value this build does not know: a newer site's. Treat it as `Never`.
+    #[serde(other)]
+    #[schemars(skip)]
+    Unknown,
 }
 
 /// One command, as the site describes it.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
-#[serde(deny_unknown_fields)]
 pub struct CommandInfo {
     pub name: String,
     pub description: String,
@@ -45,14 +48,12 @@ pub struct CommandInfo {
 
 /// The answer of [`AGENT_TOOLS`].
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
-#[serde(deny_unknown_fields)]
 pub struct Tools {
     pub tools: Vec<Tool>,
 }
 
 /// A command in the function-tool form models take.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
-#[serde(deny_unknown_fields)]
 pub struct Tool {
     /// Always `function`.
     #[serde(rename = "type")]
@@ -62,7 +63,6 @@ pub struct Tool {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
-#[serde(deny_unknown_fields)]
 pub struct ToolFunction {
     /// The command's name in the form a model accepts.
     pub name: String,
@@ -79,5 +79,7 @@ mod tests {
     fn autonomy_is_lowercase_on_the_wire() {
         assert_eq!(serde_json::to_string(&Autonomy::Ask).unwrap(), r#""ask""#);
         assert_eq!(run_path("lead.update"), "/v1/commands/lead.update");
+        let newer: Autonomy = serde_json::from_str(r#""sometimes""#).unwrap();
+        assert_eq!(newer, Autonomy::Unknown);
     }
 }

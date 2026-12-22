@@ -20,11 +20,14 @@ pub enum Kind {
     Record,
     Composition,
     View,
+    /// A value this build does not know: a newer site's. Leave such a Definition out.
+    #[serde(other)]
+    #[schemars(skip)]
+    Unknown,
 }
 
 /// A named hole of a piece, which each use fills with its own blocks.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
-#[serde(deny_unknown_fields)]
 pub struct SlotDecl {
     pub name: String,
     pub label: String,
@@ -34,7 +37,6 @@ pub struct SlotDecl {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
-#[serde(deny_unknown_fields)]
 pub struct VariantInfo {
     pub id: String,
     pub label: String,
@@ -48,7 +50,6 @@ pub struct VariantInfo {
 /// One description of a type (a page block, a record, a piece or a view), in
 /// the one format every screen and the assistant read.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
-#[serde(deny_unknown_fields)]
 pub struct Definition {
     pub kind: Kind,
     #[serde(rename = "type")]
@@ -93,7 +94,6 @@ pub struct Definition {
 /// are checked by the site against the node's Definition; here they are
 /// carried as they are.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
-#[serde(deny_unknown_fields)]
 pub struct Node {
     pub id: String,
     #[serde(rename = "type")]
@@ -126,11 +126,14 @@ pub enum Shape {
     Scalar,
     /// Rows, consumed whole by the view.
     Records,
+    /// A value this build does not know: a newer site's. Do not offer such a read.
+    #[serde(other)]
+    #[schemars(skip)]
+    Unknown,
 }
 
 /// A named read a view may show. The route keeps its own permission checks.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
-#[serde(deny_unknown_fields)]
 pub struct ReadDecl {
     /// `<owner>.<name>`.
     pub name: String,
@@ -147,7 +150,6 @@ pub struct ReadDecl {
 
 /// The answer of [`VIEWS`].
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
-#[serde(deny_unknown_fields)]
 pub struct Views {
     pub views: Vec<Definition>,
     pub reads: Vec<ReadDecl>,
@@ -155,7 +157,6 @@ pub struct Views {
 
 /// One module, as [`MODULES`] lists it.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
-#[serde(deny_unknown_fields)]
 pub struct ModuleInfo {
     pub id: String,
     pub version: String,
@@ -170,7 +171,6 @@ pub struct ModuleInfo {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
-#[serde(deny_unknown_fields)]
 pub struct SettingsGroup {
     pub group: String,
     pub label: String,
@@ -179,7 +179,6 @@ pub struct SettingsGroup {
 
 /// The answer of [`SCHEMA`].
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
-#[serde(deny_unknown_fields)]
 pub struct SettingsSchemas {
     pub groups: Vec<SettingsGroup>,
 }

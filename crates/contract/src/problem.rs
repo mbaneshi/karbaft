@@ -9,7 +9,6 @@ pub const CONTENT_TYPE: &str = "application/problem+json";
 
 /// An error answer. A client branches on `code`, never on `detail`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
-#[serde(deny_unknown_fields)]
 pub struct Problem {
     /// `/errors/<code>`.
     #[serde(rename = "type")]
@@ -69,7 +68,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_problem_reads_and_refuses_an_unknown_field() {
+    fn a_problem_reads_and_reads_past_an_unknown_field() {
         let p: Problem = serde_json::from_str(
             r#"{"type":"/errors/entity.conflict","code":"entity.conflict","title":"Conflict",
                 "status":409,"detail":"changed","current_version":3}"#,
@@ -79,6 +78,6 @@ mod tests {
         assert_eq!(p.current_version, Some(3));
         let extra =
             r#"{"type":"/errors/x","code":"x","title":"t","status":400,"detail":"d","new":1}"#;
-        assert!(serde_json::from_str::<Problem>(extra).is_err());
+        assert_eq!(serde_json::from_str::<Problem>(extra).unwrap().code, "x");
     }
 }

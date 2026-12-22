@@ -9,7 +9,6 @@ pub const INBOX: &str = "/v1/inbox";
 
 /// A command and its input, as a screen would run it.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
-#[serde(deny_unknown_fields)]
 pub struct Call {
     pub command: String,
     pub input: Value,
@@ -18,7 +17,6 @@ pub struct Call {
 /// One waiting decision. Personal data: `summary` and `detail` may hold a
 /// draft or a proposal's input.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
-#[serde(deny_unknown_fields)]
 pub struct InboxItem {
     /// `proposal`, `changeset`, or a module's source name.
     pub source: String,
@@ -38,7 +36,6 @@ pub struct InboxItem {
 
 /// The answer of [`INBOX`].
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
-#[serde(deny_unknown_fields)]
 pub struct InboxView {
     /// Oldest first.
     pub items: Vec<InboxItem>,
