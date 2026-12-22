@@ -46,8 +46,8 @@ use std::path::{Path, PathBuf};
 
 /// The record types whose rows are part of a site's definition: content,
 /// catalogue and set-up. None holds what a visitor or a customer typed, and
-/// none describes a staff member. Rows are exported whether published or
-/// not: a draft is part of the definition, and the repository is private.
+/// none describes a staff member. Of a type that has a `published` field,
+/// only published rows are exported: what leaves is what the site shows.
 pub const RECORD_TYPES: &[&str] = &[
     "alias",
     "booking_settings",
@@ -68,15 +68,19 @@ pub const RECORD_TYPES: &[&str] = &[
     "shop_product",
 ];
 
-/// The settings groups a pack may carry, plus the layout: none holds a
-/// secret or a person's contact details.
-pub const SETTINGS_GROUPS: &[&str] = &["brain", "chrome", "languages", "layout", "site", "theme"];
+/// The settings groups that describe the site a visitor sees: none holds a
+/// secret, a person's contact details or an internal profile.
+pub const SETTINGS_GROUPS: &[&str] = &["chrome", "languages", "layout", "site", "theme"];
 
 /// The directories and root files the export owns. Anything else in the
 /// target directory (`.git`, a README, `home.toml`) is never touched.
 const OWNED_DIRS: &[&str] = &["definitions", "records", "settings", "translations"];
 const OWNED_FILES: &[&str] = &["modules.json", HEAD];
 const HEAD: &str = "HEAD.json";
+
+/// Fields left out of an exported row: notes for the people who run the
+/// site, never shown on it.
+const INTERNAL_FIELDS: &[(&str, &str)] = &[("redirects_rule", "note")];
 
 /// One line of what an export did, or would do, to the target directory.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -177,7 +181,7 @@ async fn snapshot(state: &AppState) -> anyhow::Result<(Vec<u8>, BTreeMap<String,
         file_bytes(Value::Array(modules))?,
     );
 
-    let mut exported_types = BTreeSet::new();
+    let mut exported_rows: BTreeSet<(String, String)> = BTreeSet::new();
     for type_ in RECORD_TYPES {
         let Some(def) = state.modules.entity(type_) else {
             continue; // not in this build
@@ -186,7 +190,7 @@ async fn snapshot(state: &AppState) -> anyhow::Result<(Vec<u8>, BTreeMap<String,
             exportable(&def),
             "record type `{type_}` holds personal data and may not be exported"
         );
-        exported_types.insert((*type_).to_owned());
+        let has_published = def.schema["properties"]["published"].is_object();
         files.insert(
             format!("definitions/{}.json", safe_name(type_)),
             file_bytes(def.definition().to_json())?,
@@ -199,8 +203,17 @@ async fn snapshot(state: &AppState) -> anyhow::Result<(Vec<u8>, BTreeMap<String,
         .await
         .with_context(|| format!("reading `{type_}`"))?;
         for (id, data) in rows {
-            let data: Value = serde_json::from_str(&data)
+            let mut data: Value = serde_json::from_str(&data)
                 .with_context(|| format!("a `{type_}` row is not JSON"))?;
+            if has_published && data["published"] != true {
+                continue;
+            }
+            if let Some(fields) = data.as_object_mut() {
+                for (_, field) in INTERNAL_FIELDS.iter().filter(|(t, _)| t == type_) {
+                    fields.remove(*field);
+                }
+            }
+            exported_rows.insert(((*type_).to_owned(), id.clone()));
             files.insert(
                 format!("records/{}/{}.json", safe_name(type_), safe_name(&id)),
                 file_bytes(json!({"id": id, "type": type_, "data": data}))?,
@@ -233,9 +246,9 @@ async fn snapshot(state: &AppState) -> anyhow::Result<(Vec<u8>, BTreeMap<String,
     for (target_type, target_id, lang, data, published) in translations {
         let wanted = match target_type.as_str() {
             "settings" => SETTINGS_GROUPS.contains(&target_id.as_str()),
-            t => exported_types.contains(t),
+            _ => exported_rows.contains(&(target_type.clone(), target_id.clone())),
         };
-        if !wanted {
+        if !wanted || !published {
             continue;
         }
         let data: Value = serde_json::from_str(&data)
@@ -251,7 +264,6 @@ async fn snapshot(state: &AppState) -> anyhow::Result<(Vec<u8>, BTreeMap<String,
                 "target_type": target_type,
                 "target_id": target_id,
                 "lang": lang,
-                "published": published,
                 "data": data,
             }))?,
         );

@@ -40,6 +40,10 @@ const WITHHELD_TYPES: &[(&str, &str)] = &[
 /// Settings groups that are **not** exported, each with its reason.
 const WITHHELD_GROUPS: &[(&str, &str)] = &[
     ("ai", "provider choices kept with the operator"),
+    (
+        "brain",
+        "an internal profile: tone, audience, notes on services",
+    ),
     ("control_room", "the operator's fleet settings"),
     ("notify", "the owner's alert targets"),
 ];
@@ -110,7 +114,7 @@ async fn a_second_export_changes_nothing_and_writes_nothing() {
         &state,
         "faq_item",
         "f1",
-        json!({"question": "ساعت کار؟", "answer": "۹ تا ۱۷"}),
+        json!({"question": "ساعت کار؟", "answer": "۹ تا ۱۷", "published": true}),
     )
     .await;
     let out = tempfile::tempdir().unwrap();
@@ -148,7 +152,7 @@ async fn a_change_rewrites_its_file() {
         &state,
         "faq_item",
         "f1",
-        json!({"question": "q", "answer": "a"}),
+        json!({"question": "q", "answer": "a", "published": true}),
     )
     .await;
     let out = tempfile::tempdir().unwrap();
@@ -159,7 +163,7 @@ async fn a_change_rewrites_its_file() {
         "UPDATE {} SET data = ? WHERE id = 'f1'",
         def.table
     )))
-    .bind(json!({"question": "q", "answer": "b"}).to_string())
+    .bind(json!({"question": "q", "answer": "b", "published": true}).to_string())
     .execute(&state.pool)
     .await
     .unwrap();
@@ -178,7 +182,7 @@ async fn a_change_rewrites_its_file() {
     let v: Value = serde_json::from_str(&text).unwrap();
     assert_eq!(
         v,
-        json!({"id": "f1", "type": "faq_item", "data": {"question": "q", "answer": "b"}})
+        json!({"id": "f1", "type": "faq_item", "data": {"question": "q", "answer": "b", "published": true}})
     );
     assert!(
         text.find("\"data\"").unwrap() < text.find("\"id\"").unwrap()
@@ -235,7 +239,7 @@ async fn a_removed_row_removes_its_file_and_foreign_files_stay() {
         &state,
         "faq_item",
         "f1",
-        json!({"question": "q", "answer": "a"}),
+        json!({"question": "q", "answer": "a", "published": true}),
     )
     .await;
     let out = tempfile::tempdir().unwrap();
@@ -268,7 +272,7 @@ async fn an_id_cannot_write_outside_its_directory() {
         &state,
         "faq_item",
         "../../escape",
-        json!({"question": "q", "answer": "a"}),
+        json!({"question": "q", "answer": "a", "published": true}),
     )
     .await;
     let tree = home::tree(&state).await.unwrap();
@@ -388,4 +392,51 @@ async fn a_symbolic_link_in_the_directory_is_refused() {
     let err = home::export(&state, out.path(), false).await.unwrap_err();
     assert!(err.to_string().contains("symbolic link"), "{err}");
     assert_eq!(std::fs::read_to_string(&target).unwrap(), "keep\n");
+}
+
+#[tokio::test]
+async fn drafts_and_internal_notes_stay_home() {
+    let (state, _d) = site().await;
+    put_row(
+        &state,
+        "faq_item",
+        "live",
+        json!({"question": "q", "answer": "a", "published": true}),
+    )
+    .await;
+    put_row(
+        &state,
+        "faq_item",
+        "draft",
+        json!({"question": "q", "answer": "a", "published": false}),
+    )
+    .await;
+    put_row(
+        &state,
+        "faq_item",
+        "unmarked",
+        json!({"question": "q", "answer": "a"}),
+    )
+    .await;
+    put_setting(&state, "brain", json!({"tone": "internal-tone"})).await;
+    let with_note = state.modules.entity("redirects_rule").is_some();
+    if with_note {
+        put_row(
+            &state,
+            "redirects_rule",
+            "r1",
+            json!({"from": "/old", "to": "/new", "note": "internal-note"}),
+        )
+        .await;
+    }
+
+    let tree = home::tree(&state).await.unwrap();
+    assert!(tree.contains_key("records/faq_item/live.json"));
+    assert!(!tree.contains_key("records/faq_item/draft.json"));
+    assert!(!tree.contains_key("records/faq_item/unmarked.json"));
+    assert!(!tree.contains_key("settings/brain.json"));
+    if with_note {
+        let rule = String::from_utf8(tree["records/redirects_rule/r1.json"].clone()).unwrap();
+        assert!(rule.contains("/old") && !rule.contains("note"), "{rule}");
+    }
 }

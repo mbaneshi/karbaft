@@ -104,9 +104,9 @@ enum Command {
 #[derive(Subcommand)]
 enum HomeCommand {
     /// Write the site's definition into `--dir` as text files made to be
-    /// kept in git: pages, posts, catalogue and set-up records, the settings
-    /// a pack may carry, translations and which modules are on. No personal
-    /// data, no secret, no timestamp. Prints `+`, `~` or `-` and a path per
+    /// kept in git: published pages, posts, catalogue and set-up records,
+    /// the site's public settings, published translations and which modules
+    /// are on. No personal data, no draft, no secret, no timestamp. Prints `+`, `~` or `-` and a path per
     /// file it adds, changes or removes; prints nothing, and writes nothing,
     /// when the directory already matches. Only the files it owns are
     /// touched: `.git` and anything else in the directory stay.
