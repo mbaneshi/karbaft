@@ -1630,3 +1630,226 @@ async fn the_persian_form_of_an_english_first_site_speaks_persian() {
     assert!(body.contains(r#"<html lang="fa" dir="rtl">"#), "{body}");
     assert!(body.contains("شمارهٔ موبایل درست نیست."), "{body}");
 }
+
+// --- A post written in a second language (no base-language version).
+
+/// A published post written in English on a Persian site that has English on.
+async fn english_only_post(state: &AppState) {
+    let ctx = karb_core::ctx::Ctx {
+        lang: Some(karb_core::text::Lang::En),
+        ..owner_ctx()
+    };
+    state
+        .commands
+        .run(
+            &ctx,
+            "post.create",
+            json!({"data": {"slug": "only-english", "title": "Only in English",
+                "body": "Written in **English**, see [about](/about).", "published": true,
+                "published_at": "2026-12-02T08:00:00.000Z"}}),
+        )
+        .await
+        .unwrap();
+}
+
+#[tokio::test]
+async fn a_post_written_in_a_second_language_lives_only_there() {
+    let (app, state, cookie, _d) = persian_site().await;
+    blog_in_english(&app, &state, &cookie).await;
+    english_only_post(&state).await;
+    // The Persian blog keeps its two posts and does not list the English one.
+    let (_, fa) = get(&app, "/blog").await;
+    assert!(
+        fa.contains("نخستین نوشته") && fa.contains("نوشتهٔ دوم"),
+        "{fa}"
+    );
+    assert!(
+        !fa.contains("Only in English") && !fa.contains("only-english"),
+        "{fa}"
+    );
+    assert_eq!(
+        get(&app, "/blog/only-english").await.0,
+        StatusCode::NOT_FOUND
+    );
+    // The English blog lists it beside the translated post, newest first.
+    let (status, en) = get(&app, "/en/blog").await;
+    assert_eq!(status, StatusCode::OK, "{en}");
+    let (own, translated) = (
+        en.find(r#"href="/en/blog/only-english""#),
+        en.find(r#"href="/en/blog/first""#),
+    );
+    assert!(
+        own.is_some() && translated.is_some() && own < translated,
+        "{en}"
+    );
+    assert!(
+        en.contains("Only in English") && !en.contains("second"),
+        "{en}"
+    );
+    // It is served as written; its links stay in English.
+    let (status, post) = get(&app, "/en/blog/only-english").await;
+    assert_eq!(status, StatusCode::OK, "{post}");
+    assert!(post.contains(r#"<html lang="en" dir="ltr">"#), "{post}");
+    assert!(post.contains("<h1>Only in English</h1>") && post.contains("<strong>English</strong>"));
+    assert!(post.contains(r#"href="/en/about""#), "{post}");
+    // Its switcher goes to the Persian blog, not to a post that is not there.
+    assert!(post.contains(r#"href="/blog" hreflang="fa""#), "{post}");
+    assert!(!post.contains(r#"href="/blog/only-english""#), "{post}");
+}
+
+#[tokio::test]
+async fn the_sitemap_and_the_posts_block_follow_a_posts_own_language() {
+    let (app, state, cookie, _d) = persian_site().await;
+    blog_in_english(&app, &state, &cookie).await;
+    english_only_post(&state).await;
+    let (_, xml) = get(&app, "/sitemap.xml").await;
+    let count = |needle: &str| {
+        xml.matches(&format!("<loc>{}</loc>", abs(&state, needle)))
+            .count()
+    };
+    assert_eq!(count("/en/blog/only-english"), 1, "{xml}");
+    assert_eq!(count("/blog/only-english"), 0, "{xml}");
+    assert_eq!(count("/en/blog"), 1, "{xml}");
+    assert_eq!(count("/en/blog/first"), 1, "{xml}");
+    // A posts block lists it on the English page only.
+    create_page(
+        &app,
+        &cookie,
+        "news",
+        "اخبار",
+        json!([{"id": "p1", "type": "posts", "props": {"title": "آخرین‌ها", "count": 3}}]),
+    )
+    .await;
+    let id = page_id(&state, "news").await;
+    translate(
+        &state,
+        ("page", &id),
+        json!({"title": "News", "block:p1/title": "Latest"}),
+        true,
+    )
+    .await;
+    let (_, fa) = get(&app, "/news").await;
+    assert!(!fa.contains("Only in English"), "{fa}");
+    let (_, en) = get(&app, "/en/news").await;
+    assert!(en.contains(r#"href="/en/blog/only-english""#), "{en}");
+}
+
+#[tokio::test]
+async fn a_site_whose_only_english_posts_are_written_in_english_still_has_an_english_blog() {
+    let (app, state, _c, _d) = persian_site().await;
+    enable_english(&state).await;
+    english_only_post(&state).await;
+    // No Persian post at all: the Persian blog is empty, the English one is not.
+    let (status, en) = get(&app, "/en/blog").await;
+    assert_eq!(status, StatusCode::OK, "{en}");
+    assert!(en.contains("Only in English"), "{en}");
+    let (_, fa) = get(&app, "/blog").await;
+    assert!(!fa.contains("Only in English"), "{fa}");
+}
+
+#[tokio::test]
+async fn a_pack_seeds_posts_in_a_second_language() {
+    let (app, state, _c, _d) = persian_site().await;
+    enable_english(&state).await;
+    let dir = tempfile::tempdir().unwrap();
+    let write = |pack: Value| {
+        std::fs::write(dir.path().join("pack.json"), pack.to_string()).unwrap();
+        karb_server::pack::load(dir.path().to_str().unwrap()).unwrap()
+    };
+    let theme = json!({"preset": "custom", "primary": "#16235A", "accent": "#C8553D",
+        "type_pair": "vazirmatn", "roundness": "soft", "density": "comfortable",
+        "motion": "subtle", "derivation_version": 1});
+    let post = json!({"slug": "from-a-pack", "title": "From a pack", "body": "English text.",
+        "published": true, "published_at": "2026-12-03T08:00:00.000Z"});
+    // A language the site does not offer is refused before anything is written.
+    let wrong = write(
+        json!({"id": "t", "version": 1, "theme": theme, "pages": [], "posts": [],
+        "posts_in": {"ar": [post]}}),
+    );
+    let err = karb_server::pack::apply(
+        &state,
+        &wrong,
+        &karb_server::pack::PackVars::default(),
+        false,
+    )
+    .await
+    .unwrap_err();
+    assert!(
+        err.to_string()
+            .contains("not one of this site's extra languages"),
+        "{err}"
+    );
+    let (_, en) = get(&app, "/en/blog").await;
+    assert!(!en.contains("From a pack"));
+    // In a language the site offers, it lands under that language only.
+    let right = write(
+        json!({"id": "t", "version": 1, "theme": theme, "pages": [], "posts": [],
+        "posts_in": {"en": [post]}}),
+    );
+    karb_server::pack::apply(
+        &state,
+        &right,
+        &karb_server::pack::PackVars::default(),
+        false,
+    )
+    .await
+    .unwrap();
+    let (status, post) = get(&app, "/en/blog/from-a-pack").await;
+    assert_eq!(status, StatusCode::OK, "{post}");
+    assert_eq!(
+        get(&app, "/blog/from-a-pack").await.0,
+        StatusCode::NOT_FOUND
+    );
+    // Applying it again adds nothing.
+    let again = karb_server::pack::apply(
+        &state,
+        &right,
+        &karb_server::pack::PackVars::default(),
+        false,
+    )
+    .await
+    .unwrap();
+    assert!(
+        again
+            .iter()
+            .all(|c| !matches!(c, karb_server::pack::PackChange::Added { .. })),
+        "{again:?}"
+    );
+}
+
+#[tokio::test]
+async fn a_persian_post_of_an_english_first_site_lives_only_under_fa() {
+    let (app, state, _c, _d) = english_first_site().await;
+    let ctx = karb_core::ctx::Ctx {
+        lang: Some(karb_core::text::Lang::Fa),
+        ..owner_ctx()
+    };
+    state
+        .commands
+        .run(
+            &ctx,
+            "post.create",
+            json!({"data": {"slug": "only-persian", "title": "فقط فارسی",
+                "body": "متن، [دربارهٔ ما](/about).", "published": true,
+                "published_at": "2026-12-02T08:00:00.000Z"}}),
+        )
+        .await
+        .unwrap();
+    let (status, post) = get(&app, "/fa/blog/only-persian").await;
+    assert_eq!(status, StatusCode::OK, "{post}");
+    assert!(post.contains(r#"<html lang="fa" dir="rtl">"#), "{post}");
+    assert!(post.contains(r#"href="/fa/about""#), "{post}");
+    let (_, fa) = get(&app, "/fa/blog").await;
+    assert!(fa.contains(r#"href="/fa/blog/only-persian""#), "{fa}");
+    assert_eq!(
+        get(&app, "/blog/only-persian").await.0,
+        StatusCode::NOT_FOUND
+    );
+    let (_, xml) = get(&app, "/sitemap.xml").await;
+    let count = |needle: &str| {
+        xml.matches(&format!("<loc>{}</loc>", abs(&state, needle)))
+            .count()
+    };
+    assert_eq!(count("/fa/blog/only-persian"), 1, "{xml}");
+    assert_eq!(count("/blog/only-persian"), 0, "{xml}");
+}

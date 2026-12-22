@@ -3,7 +3,7 @@
 A pack seeds a site: `karb pack apply <name-or-dir> [--dry-run]`. It only
 adds what is missing; the owner's edits are kept. Top-level keys: `id`,
 `version`, `modules`, `theme`, `languages`, `brain`, `site`, `chrome`, `pages`, `posts`,
-`plans`, `seed`. Images live in `media/` next to `pack.json` (see `crates/server/src/pack.rs`).
+`posts_in`, `plans`, `seed`. Images live in `media/` next to `pack.json` (see `crates/server/src/pack.rs`).
 
 ## Modules
 
@@ -77,6 +77,12 @@ in `chrome` complete a clinic pack. See `crates/server/tests/fixtures/clinic-pac
 ## Languages
 
 `"languages": {"base": "fa", "enabled": ["en"]}` sets the site's base language and the extra languages it may be offered in (`fa`, `ar`, `en`). It is applied first, before any text, and only when the site has no `languages` setting yet. A pack whose base language differs from the site's is refused once the site has pages or posts. Translations are not part of the pack: load them with `karb translations import` (`docs/guides/translations-file.md`).
+
+### Posts written in an extra language
+
+`"posts_in": {"en": [ ...posts... ]}` seeds posts that were written in one of the site's extra languages and have no base-language version. Each is listed and served only under its language (`/en/blog/<slug>`, the English blog, a posts block on an English page, the sitemap); the base blog does not show it and `/blog/<slug>` is not found. The language must be one of the site's extra languages, as the site has them or as this pack's `languages` sets them: otherwise apply stops before any write. A post is still added by slug only when missing.
+
+Use `posts` for the base language and translations (`karb translations import`) for a post that exists in both. Use `posts_in` for an article that exists in one extra language only.
 
 ## Vars
 

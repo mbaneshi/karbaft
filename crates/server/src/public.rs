@@ -1110,7 +1110,8 @@ fn date_key(post: &Post) -> Option<&str> {
 /// only then). If the lookup fails the link stays, as it always was.
 async fn has_published_post(state: &AppState) -> bool {
     let found: Result<bool, sqlx::Error> = sqlx::query_scalar(
-        "SELECT EXISTS(SELECT 1 FROM site_post WHERE json_extract(data, '$.published') = 1)",
+        "SELECT EXISTS(SELECT 1 FROM site_post p WHERE json_extract(p.data, '$.published') = 1
+            AND NOT EXISTS (SELECT 1 FROM record_language r WHERE r.target_id = p.id))",
     )
     .fetch_one(&state.pool)
     .await;
@@ -1125,14 +1126,19 @@ async fn published_posts(state: &AppState) -> anyhow::Result<Vec<Post>> {
     published_posts_on(&mut conn).await
 }
 
-/// The published posts, newest first, on a given connection (the public
-/// source `site.posts` reads them on the read-only snapshot).
+/// The published posts of the base language, newest first, on a given
+/// connection (the public source `site.posts` reads them on the read-only
+/// snapshot). A post written in a second language is not among them: it is
+/// listed under its own language (`language::translated_posts`).
 pub(crate) async fn published_posts_on(
     conn: &mut sqlx::SqliteConnection,
 ) -> anyhow::Result<Vec<Post>> {
-    let rows: Vec<(String,)> = sqlx::query_as("SELECT data FROM site_post")
-        .fetch_all(&mut *conn)
-        .await?;
+    let rows: Vec<(String,)> = sqlx::query_as(
+        "SELECT p.data FROM site_post p
+         WHERE NOT EXISTS (SELECT 1 FROM record_language r WHERE r.target_id = p.id)",
+    )
+    .fetch_all(&mut *conn)
+    .await?;
     let mut posts: Vec<Post> = rows
         .into_iter()
         .filter_map(|(d,)| match serde_json::from_str::<Post>(&d) {
