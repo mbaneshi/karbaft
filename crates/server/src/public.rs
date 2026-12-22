@@ -317,6 +317,10 @@ pub(crate) async fn base_ctx_in(
         lang => pl.lang.as_str(), dir => pl.dir, alternates => alternates,
         home => if pl.prefix.is_empty() { "/" } else { pl.prefix.as_str() },
         hreflangs => hreflangs, canonical => &pl.canonical, x_default => &pl.x_default,
+        // The footer links to the visitor's account only where sign-in is on
+        // and a provider is set to carry the code. Read from configuration;
+        // a set provider does not prove that it delivers.
+        member_login => state.end_users.enabled() && state.end_users.sms_ready(),
         ..site_info
     };
     let (header, footer) = render_chrome(
