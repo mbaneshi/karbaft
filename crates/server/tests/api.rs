@@ -46,7 +46,27 @@ async fn json_of(res: Response<Body>) -> Value {
 }
 
 async fn login(app: &Router) -> String {
-    login_with(app, "pw-123456").await
+    let res = app
+        .clone()
+        .oneshot(req(
+            "POST",
+            "/v1/auth/login",
+            None,
+            Some(json!({"username": "admin", "password": "pw-123456"})),
+        ))
+        .await
+        .unwrap();
+    assert_eq!(res.status(), StatusCode::NO_CONTENT);
+    let set = res.headers()[header::SET_COOKIE]
+        .to_str()
+        .unwrap()
+        .to_owned();
+    assert!(set.starts_with("karb_session="));
+    assert!(set.contains("HttpOnly"));
+    assert!(set.contains("SameSite=Lax"));
+    assert!(set.contains("Path=/"));
+    assert!(!set.contains("Secure"));
+    set.split(';').next().unwrap().to_owned()
 }
 
 /// A password made once per test run, so no literal secret sits in the tests.
@@ -63,6 +83,7 @@ fn test_password() -> String {
         .clone()
 }
 
+/// As `login`, with the password of a user a test made itself.
 async fn login_with(app: &Router, password: &str) -> String {
     let res = app
         .clone()
