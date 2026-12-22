@@ -163,6 +163,20 @@ fn primitive(type_: &str) -> &'static [&'static str] {
             RESET,
             ".l-grid{display:grid;grid-template-columns:minmax(0,1fr);gap:var(--space-gap-stack)}",
         ],
+        "rail" => &[
+            RESET,
+            ".l-rail{display:grid;grid-auto-flow:column;grid-auto-columns:min(80%,18rem);gap:var(--space-gap-stack);overflow-x:auto;overscroll-behavior-x:contain;scroll-snap-type:inline mandatory;padding-block-end:var(--space-gap-inline)}",
+            ".l-rail>.block{min-inline-size:0;scroll-snap-align:start}",
+            ".l-rail::scroll-button(inline-start){content:\"‹\"}",
+            ".l-rail::scroll-button(inline-end){content:\"›\"}",
+            // Right to left the start is on the right: the arrows swap.
+            ".l-rail:dir(rtl)::scroll-button(inline-start){content:\"›\"}",
+            ".l-rail:dir(rtl)::scroll-button(inline-end){content:\"‹\"}",
+            ".l-rail::scroll-button(*){min-inline-size:var(--size-touch);min-block-size:var(--size-touch);padding:0;border:1px solid var(--color-border-strong);border-radius:var(--radius-pill);background:var(--color-surface-raised);color:var(--color-text-default);box-shadow:none;font-size:var(--font-size-lg)}",
+            ".l-rail::scroll-button(*):disabled{opacity:.4}",
+            // The buttons follow the row: the block gap moves to after them.
+            "@supports selector(::scroll-button(*)){.block.l-rail{margin-block-end:var(--space-gap-inline)}.l-rail::scroll-button(*){margin-block-end:var(--space-gap-section)}}",
+        ],
         "box" => &[
             RESET,
             ".l-box{display:flex;flex-direction:column;gap:var(--space-gap-stack);padding-block:var(--space-inset-card);padding-inline:var(--space-inset-card)}",
@@ -235,6 +249,28 @@ fn full_width(scales: &Scales, full: &str) -> String {
          main>{full}>*{{margin-inline:var(--page-gutter)}}\
          main>{full}>.l-box{{margin-inline:0;padding-inline:var(--page-gutter)}}"
     )
+}
+
+/// A rail that runs to both edges of the screen: only directly in a section
+/// (inside a box it already runs under the box's own room). Its first and
+/// last tile still start and end on the page's gutter, measured from `main`,
+/// so a scrollbar cannot make the page scroll sideways.
+fn rail_bleed(scales: &Scales) -> [String; 4] {
+    let (page, narrow) = (scales.width.page.as_str(), scales.width.narrow.as_str());
+    let gutter =
+        format!("max(var(--space-inset-card),(100cqi - {page})/2 + var(--space-inset-card))");
+    let rail = "main>section>.l-rail[data-bleed]";
+    [
+        "main{container-type:inline-size}".to_owned(),
+        format!(
+            "{rail}{{--bleed:{gutter};--peek:var(--bleed);margin-inline:calc(-1 * var(--bleed));padding-inline:var(--bleed);scroll-padding-inline:var(--bleed)}}"
+        ),
+        format!(
+            "main>section[data-width=\"narrow\"]>.l-rail[data-bleed]{{--bleed:max({gutter},(100cqi - {narrow})/2)}}"
+        ),
+        // A full section has no margin of its own: the gutter is its blocks'.
+        "main>section[data-width=\"full\"]>.l-rail[data-bleed]{margin-inline:0}".to_owned(),
+    ]
 }
 
 /// The rules for exactly the uses given, deduplicated, section rules before
@@ -325,6 +361,14 @@ pub fn node_css(scales: &Scales, uses: &[StyleUse]) -> String {
                 }
             }
             StyleUse::Nested { .. } => {}
+            StyleUse::Primitive {
+                type_: "rail_bleed",
+            } => {
+                // The page's measure moves to its sections (as with a full
+                // section), so that the row can reach past it to the screen.
+                sections.insert(full_width(scales, "section[data-width=\"full\"]"));
+                nested.extend(rail_bleed(scales));
+            }
             StyleUse::Primitive { type_ } => prims.extend(primitive(type_).iter().copied()),
             StyleUse::Layout {
                 type_,
@@ -332,7 +376,7 @@ pub fn node_css(scales: &Scales, uses: &[StyleUse]) -> String {
                 screen,
                 step,
             } => {
-                if !["stack", "grid", "box"].contains(&type_) {
+                if !["stack", "grid", "box", "rail"].contains(&type_) {
                     continue;
                 }
                 let on = if ["gap", "align", "justify"].contains(&key) {
@@ -346,6 +390,15 @@ pub fn node_css(scales: &Scales, uses: &[StyleUse]) -> String {
                     (_, "desktop") => &mut desktop,
                     _ => &mut base,
                 };
+                // A rail's columns say how many are in view, with the start of the next.
+                if type_ == "rail" && key == "columns" {
+                    if matches!(step, "1" | "2" | "3" | "4" | "5" | "6") {
+                        group.insert(format!(
+                            "{sel}{{grid-auto-columns:calc((100% + var(--peek,0px) - {step} * var(--space-gap-stack)) / {step}.2)}}"
+                        ));
+                    }
+                    continue;
+                }
                 group.extend(layout_rules(scales, key, step, &sel).into_iter().flatten());
             }
         }

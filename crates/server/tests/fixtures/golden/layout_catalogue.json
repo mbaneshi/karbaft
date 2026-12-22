@@ -104,6 +104,97 @@
   {
     "definition": {
       "accepts": "page",
+      "description": "A container: its blocks in one row the visitor scrolls sideways, with the start of the next one in view. label names the row for a screen reader. Style: columns (1 to 6, may change by screen: how many are in view), gap, align. edge bleed lets the row run to both edges of the screen (only directly in a section). Not for a list that must be seen whole.",
+      "fixtures": [
+        {
+          "label": "نمونه‌کارها"
+        }
+      ],
+      "group": "layout",
+      "hint": "بلوک‌ها در یک ردیف که با کشیدن ورق می‌خورد.",
+      "icon": "columns",
+      "kind": "block",
+      "label": "ردیف کشیدنی",
+      "region": "page",
+      "schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "properties": {
+          "edge": {
+            "description": "Where a rail's scrolling area ends.",
+            "enum": [
+              "contained",
+              "bleed",
+              null
+            ],
+            "type": [
+              "string",
+              "null"
+            ],
+            "x-label": "لبهٔ ردیف",
+            "x-labels": [
+              "داخل صفحه",
+              "تا لبهٔ صفحه"
+            ]
+          },
+          "label": {
+            "maxLength": 120,
+            "minLength": 1,
+            "type": "string",
+            "x-label": "نام ردیف (برای صفحه‌خوان)",
+            "x-translatable": true
+          }
+        },
+        "required": [
+          "label"
+        ],
+        "title": "RailProps",
+        "type": "object",
+        "x-order": [
+          "label",
+          "edge"
+        ]
+      },
+      "slots": [],
+      "style": [
+        "columns",
+        "gap",
+        "align"
+      ],
+      "type": "rail",
+      "variants": [
+        {
+          "description": "A row scrolled sideways.",
+          "hint": "یک ردیف کشیدنی.",
+          "id": "default",
+          "label": "معمولی"
+        }
+      ],
+      "version": 1
+    },
+    "fixture": {
+      "label": "نمونه‌کارها"
+    },
+    "slot": "page",
+    "translatable": {
+      "lists": [],
+      "props": [
+        "label"
+      ]
+    },
+    "type": "rail",
+    "variants": [
+      {
+        "deprecated": false,
+        "id": "default",
+        "template": "blocks/rail.html"
+      }
+    ],
+    "version": 1
+  },
+  {
+    "definition": {
+      "accepts": "page",
       "description": "A container drawn as a panel: a surface colour, inner room (pad, may change by screen), rounded corners, a least height (half, tall or the whole screen), justify, which places its content from the top, in the middle, at the bottom or spread, and an optional decorative backdrop image from this site, which needs surface inverse and a scrim so its text stays readable.",
       "fixtures": [
         {}

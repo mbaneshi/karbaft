@@ -110,6 +110,9 @@
   "booking": { "title": "نوبت آنلاین", "submit_label": "گرفتن نوبت" },
   "stack": {},
   "grid": {},
+  "rail": {
+    "label": "نمونه‌کارها"
+  },
   "box": {},
   "heading": { "text": "چرا ما را انتخاب کنید", "level": 2 },
   "button": { "label": "دیدن نمونه‌کارها", "href": "/work" },

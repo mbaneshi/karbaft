@@ -19,6 +19,28 @@ pub(crate) struct NoProps {}
 
 #[derive(Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
+#[schemars(extend("x-order" = ["label", "edge"]))]
+pub(crate) struct RailProps {
+    #[schemars(
+        length(min = 1, max = 120),
+        extend("x-translatable" = true, "x-label" = "نام ردیف (برای صفحه‌خوان)")
+    )]
+    label: String,
+    #[schemars(extend("x-label" = "لبهٔ ردیف"))]
+    edge: Option<RailEdge>,
+}
+
+/// Where a rail's scrolling area ends.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+#[schemars(inline, extend("x-labels" = ["داخل صفحه", "تا لبهٔ صفحه"]))]
+pub(crate) enum RailEdge {
+    Contained,
+    Bleed,
+}
+
+#[derive(Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub(crate) struct BoxProps {
     /// Decorative: drawn as a background with no alt text. A box that sets
     /// it must set the inverse surface and a scrim (the kernel's layout check).

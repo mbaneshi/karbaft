@@ -209,6 +209,9 @@ enum PagesCommand {
         /// Report what would change, write nothing.
         #[arg(long)]
         dry_run: bool,
+        /// Unwrap only containers of this type, such as `rail`.
+        #[arg(long = "type", value_name = "TYPE")]
+        only: Option<String>,
     },
     /// Turn every piece placed on every page into the page's own blocks
     /// (the back-out of UI primitives stage 5c; run it before going back to
@@ -537,20 +540,25 @@ async fn main() -> anyhow::Result<()> {
             command: PackCommand::Directions { pack, json },
         } => pack_directions(&pack, json),
         Command::Pages {
-            command: PagesCommand::Flatten { config, dry_run },
-        } => pages_flatten(Config::load(&config)?, dry_run, "flatten").await,
+            command:
+                PagesCommand::Flatten {
+                    config,
+                    dry_run,
+                    only,
+                },
+        } => pages_flatten(Config::load(&config)?, dry_run, "flatten", only.as_deref()).await,
         Command::Pages {
             command: PagesCommand::DetachAll { config, dry_run },
-        } => pages_flatten(Config::load(&config)?, dry_run, "detach-all").await,
+        } => pages_flatten(Config::load(&config)?, dry_run, "detach-all", None).await,
         Command::Pages {
             command: PagesCommand::Untwin { config, dry_run },
-        } => pages_flatten(Config::load(&config)?, dry_run, "untwin").await,
+        } => pages_flatten(Config::load(&config)?, dry_run, "untwin", None).await,
         Command::Pages {
             command: PagesCommand::Unmotion { config, dry_run },
-        } => pages_flatten(Config::load(&config)?, dry_run, "unmotion").await,
+        } => pages_flatten(Config::load(&config)?, dry_run, "unmotion", None).await,
         Command::Pages {
             command: PagesCommand::Unfull { config, dry_run },
-        } => pages_flatten(Config::load(&config)?, dry_run, "unfull").await,
+        } => pages_flatten(Config::load(&config)?, dry_run, "unfull", None).await,
         Command::Wallet { command } => wallet_command(command).await,
         Command::Data { command } => data_command(command).await,
         Command::Translations {
@@ -808,7 +816,12 @@ async fn wallet_command(command: WalletCommand) -> anyhow::Result<()> {
 
 /// `karb pages flatten`: as the system actor, through `page.change`.
 /// `pages flatten`, `detach-all`, `untwin`, `unmotion` or `unfull`, by `tool`.
-async fn pages_flatten(config: Config, dry_run: bool, tool: &str) -> anyhow::Result<()> {
+async fn pages_flatten(
+    config: Config,
+    dry_run: bool,
+    tool: &str,
+    only: Option<&str>,
+) -> anyhow::Result<()> {
     let db_file = config.data_dir.join(db::DB_FILE);
     anyhow::ensure!(db_file.exists(), "no database at {}", db_file.display());
     let caps = karb_server::app::capabilities(&config)?;
@@ -838,7 +851,7 @@ async fn pages_flatten(config: Config, dry_run: bool, tool: &str) -> anyhow::Res
             .iter()
             .map(ToString::to_string)
             .collect(),
-        _ => pages_cli::flatten(&state, dry_run)
+        _ => pages_cli::flatten(&state, dry_run, only)
             .await?
             .iter()
             .map(ToString::to_string)

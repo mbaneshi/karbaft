@@ -413,7 +413,9 @@ async fn deep_pages_stay_under_fuel() {
 #[test]
 fn no_layout_template_has_a_script() {
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../themes/default/blocks");
-    for t in ["stack", "grid", "box", "heading", "button", "divider"] {
+    for t in [
+        "stack", "grid", "box", "rail", "heading", "button", "divider",
+    ] {
         let src = std::fs::read_to_string(root.join(format!("{t}.html"))).unwrap();
         assert!(!src.contains("<script"), "{t}");
         let lower = src.to_ascii_lowercase();
@@ -839,4 +841,66 @@ async fn a_box_justifies_its_content() {
     let b1 = |html: &str| content::fragment(html, "b1").to_owned();
     assert_eq!(b1(&body), b1(&before));
     assert!(!b1(&body).contains("data-justify"));
+}
+
+// ---- Package 4-4: the rail ----
+
+fn rail(id: &str, edge: Option<&str>, style: Value) -> Value {
+    let mut n = holder(id, "rail", style, vec![text("t1"), text("t2")]);
+    n["props"] = json!({"label": "نمونه‌کارها"});
+    if let Some(e) = edge {
+        n["props"]["edge"] = e.into();
+    }
+    n
+}
+
+#[tokio::test]
+async fn a_rail_is_one_named_region_that_scrolls_inside_itself() {
+    let t = setup(section(vec![rail(
+        "r1",
+        None,
+        json!({"columns": {"base": "1", "tablet": "3"}}),
+    )]))
+    .await;
+    let body = t.html("/a").await;
+    in_order(
+        main_of(&body),
+        &[
+            r#"<div id="r1" class="block l l-rail" role="region" tabindex="0" aria-label="نمونه‌کارها" data-columns="1" data-columns-tablet="3">"#,
+            r#"<div id="t1""#,
+            r#"<div id="t2""#,
+        ],
+    );
+    assert!(body.contains("overflow-x:auto") && body.contains("::scroll-button(inline-end)"));
+    assert!(body.contains(
+        ".l-rail[data-columns=\"1\"]{grid-auto-columns:calc((100% + var(--peek,0px) - 1 * var(--space-gap-stack)) / 1.2)}"
+    ));
+    // Contained: the page's measure stays on `main`.
+    assert!(!body.contains("data-bleed") && !body.contains("container-type:inline-size"));
+}
+
+#[tokio::test]
+async fn a_bleeding_rail_reaches_the_screen_edge_without_a_full_section() {
+    let t = setup(section(vec![rail("r1", Some("bleed"), Value::Null)])).await;
+    let body = t.html("/a").await;
+    assert!(body.contains(" data-bleed>"), "{body}");
+    assert!(body.contains("--page-gutter:"), "{body}");
+    assert!(body.contains("main{container-type:inline-size}"), "{body}");
+    assert!(
+        body.contains("main>section>.l-rail[data-bleed]{--bleed:max("),
+        "{body}"
+    );
+    assert!(
+        body.contains("scroll-padding-inline:var(--bleed)"),
+        "{body}"
+    );
+    // Logical properties only.
+    for physical in [
+        "margin-left",
+        "margin-right",
+        "padding-left",
+        "padding-right",
+    ] {
+        assert!(!body.contains(physical), "{physical}");
+    }
 }
