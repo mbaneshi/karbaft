@@ -1,3 +1,4 @@
+import { PAGE_PREVIEW } from '$lib/messages/pagePreview';
 import { fireEvent, render, screen } from '@testing-library/svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -40,6 +41,33 @@ describe('page preview', () => {
 		expect(screen.queryByRole('status', { name: /خطا/ })).toBeNull();
 		// It says why the picture does not follow the edit.
 		expect(screen.getByRole('status').textContent).toContain('کامل نیست');
+	});
+
+	it('names the block and field the server refuses, and marks the old picture', async () => {
+		vi.mocked(settings.previewSite).mockResolvedValueOnce(shown('<p>خوب</p>'));
+		const blocks = [{ type: 'hero', label: 'سرصفحه', schema: { type: 'object', properties: { title: { type: 'string', 'x-label': 'عنوان' } } } }] as never;
+		const { rerender } = render(PagePreview, { draft: draft('a'), blocks });
+		await vi.advanceTimersByTimeAsync(400);
+		vi.mocked(settings.previewSite).mockRejectedValueOnce(
+			new Problem({ status: 422, title: 'x', detail: 'x', error_codes: { '/doc/sections/0/blocks/0/props/title': 'maxLength' } })
+		);
+		await rerender({ draft: draft('b'), blocks });
+		await vi.advanceTimersByTimeAsync(400);
+		const said = screen.getByRole('status').textContent;
+		expect(said).toContain('سرصفحه');
+		expect(said).toContain('عنوان');
+		expect(frame().closest('[data-width]')?.hasAttribute('data-stale')).toBe(true);
+	});
+
+	it('counts further refused fields, and does not mention a picture that is not there', async () => {
+		vi.mocked(settings.previewSite).mockRejectedValue(
+			new Problem({ status: 422, title: 'x', detail: 'x', error_codes: { '/doc/sections/0/blocks/0/props/title': 'maxLength', '/doc/sections/0/blocks/0/props/text': 'required' } })
+		);
+		render(PagePreview, { draft: draft('a') });
+		await vi.advanceTimersByTimeAsync(400);
+		const said = screen.getByRole('status').textContent;
+		expect(said).toContain(PAGE_PREVIEW.more('۱'));
+		expect(said).not.toContain(PAGE_PREVIEW.stale);
 	});
 
 	it('sends an optional field left empty as absent, as a save does', async () => {

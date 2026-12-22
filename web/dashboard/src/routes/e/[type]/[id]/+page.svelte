@@ -410,7 +410,7 @@
 				{#if proposal}
 					<ProposalPreview changeset={proposal} pageId={id} {ondecided} />
 				{:else}
-					<PagePreview draft={previewDraft} />
+					<PagePreview draft={previewDraft} blocks={info.schema?.properties?.doc?.['x-blocks']} />
 				{/if}
 				{#if !isNew}{@render historyPanel()}{/if}
 			</div>
@@ -437,7 +437,7 @@
 					}}
 				/>
 			{:else}
-				<PagePreview draft={previewDraft} />
+				<PagePreview draft={previewDraft} blocks={info.schema?.properties?.doc?.['x-blocks']} />
 			{/if}
 		</Sheet>
 	{/if}
