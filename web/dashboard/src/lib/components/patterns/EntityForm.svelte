@@ -39,8 +39,7 @@
 		oncancel,
 		onreload,
 		onchange,
-		unsaved = false,
-		bar = false
+		unsaved = false
 	}: {
 		entity: EntityDescription;
 		/** Absent: create. */
@@ -63,8 +62,6 @@
 		onchange?: (draft: Record<string, unknown>) => void;
 		/** `value` is not what is saved (a restored revision): save is offered at once. */
 		unsaved?: boolean;
-		/** The action row sticks to the bottom, and save waits for a change. */
-		bar?: boolean;
 	} = $props();
 
 	const isNew = $derived(id === undefined);
@@ -115,7 +112,7 @@
 	let baseline = $state('');
 	const snapshot = () => JSON.stringify($state.snapshot(draft));
 	/** Nothing to save yet. A new record can always be saved: the errors then say what is missing. */
-	const pristine = $derived(bar && !isNew && !unsaved && baseline !== '' && JSON.stringify(draft) === baseline);
+	const pristine = $derived(!isNew && !unsaved && baseline !== '' && JSON.stringify(draft) === baseline);
 
 	let actionRow = $state<HTMLElement>();
 	/**
@@ -124,7 +121,7 @@
 	 */
 	function clearOfBar(e: FocusEvent) {
 		const field = e.target as HTMLElement;
-		if (!bar || !actionRow || actionRow.contains(field)) return;
+		if (!actionRow || actionRow.contains(field)) return;
 		const box = field.getBoundingClientRect();
 		const top = actionRow.getBoundingClientRect().top;
 		if (box.bottom > top && box.top < top + actionRow.offsetHeight) field.scrollIntoView({ block: 'center' });
@@ -258,7 +255,7 @@
 
 <!-- Esc from any field inside the form is Cancel; the fields stay the interactive elements. -->
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
-<form class="entity-form" class:bar onfocusin={clearOfBar} novalidate aria-label={isNew ? PATTERNS.newTitle(entity.label) : PATTERNS.editTitle(entity.label)} onsubmit={submit} {onkeydown}>
+<form class="entity-form" onfocusin={clearOfBar} novalidate aria-label={isNew ? PATTERNS.newTitle(entity.label) : PATTERNS.editTitle(entity.label)} onsubmit={submit} {onkeydown}>
 	{#if failure}
 		<div class="failure" role="alert">
 			<p>{failure}</p>
@@ -313,15 +310,11 @@
 		{#if oncancel}<Button variant="quiet" onclick={cancel}>{PATTERNS.cancel}</Button>{/if}
 		{#if !isNew && entity.commands.delete}
 			<span class="spacer"></span>
-			{#if bar}
-				<span class="delete">
-					<Button variant="quiet" icon="trash" disabled={busy} onclick={() => (confirming = true)}>
-						<span class="delete-label">{PATTERNS.delete}</span>
-					</Button>
-				</span>
-			{:else}
-				<Button variant="danger" disabled={busy} onclick={() => (confirming = true)}>{PATTERNS.delete}</Button>
-			{/if}
+			<span class="delete">
+				<Button variant="quiet" icon="trash" disabled={busy} onclick={() => (confirming = true)}>
+					<span class="delete-label">{PATTERNS.delete}</span>
+				</Button>
+			</span>
 		{/if}
 	</div>
 </form>
@@ -370,33 +363,26 @@
 	.failure p {
 		margin: 0;
 	}
-	.actions {
-		display: flex;
-		flex-wrap: wrap;
-		gap: var(--space-gap-inline);
-		align-items: center;
-	}
-	.save {
-		display: contents;
-	}
-	.spacer {
-		flex: 1;
-	}
 	/* Save stays within reach on a long record: the row sticks to the bottom
 	   of what scrolls (not the viewport, so an on-screen keyboard is fine). At
 	   the end of the form it sits in its own place and covers nothing. */
-	.bar .actions {
+	.actions {
 		position: sticky;
 		inset-block-end: 0;
 		z-index: 1;
-		flex-wrap: nowrap;
+		display: flex;
+		gap: var(--space-gap-inline);
+		align-items: center;
 		padding-block: var(--space-gap-stack) calc(var(--space-gap-stack) + env(safe-area-inset-bottom));
 		background: var(--color-surface-raised);
 		border-block-start: 1px solid var(--color-border-default);
 	}
-	.bar .save {
+	.save {
 		display: flex;
 		flex-direction: column;
+	}
+	.spacer {
+		flex: 1;
 	}
 	.delete {
 		color: var(--color-state-danger);
@@ -405,14 +391,14 @@
 		color: inherit;
 	}
 	/* A field scrolled to by the browser stops clear of the bar. */
-	.entity-form.bar :global(:is(input, textarea, select, [contenteditable])) {
+	.entity-form :global(:is(input, textarea, select, [contenteditable])) {
 		scroll-margin-block-end: calc(var(--size-touch) + 2 * var(--space-gap-stack));
 	}
 	@media (max-width: 40rem) {
-		.bar .save {
+		.save {
 			flex: 1;
 		}
-		.bar .spacer {
+		.spacer {
 			flex: 0;
 		}
 		.delete-label {
