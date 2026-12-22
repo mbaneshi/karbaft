@@ -128,3 +128,5 @@ export const REVISION_EVENTS: Record<string, string> = {
 };
 
 export const timeIn = (tz: string) => `${tz} time`;
+
+export const itemMoved = (from: string, to: string) => `Item ${from} moved to position ${to}.`;
