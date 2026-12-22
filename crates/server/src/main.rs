@@ -115,7 +115,7 @@ enum TranslationsCommand {
         #[arg(long)]
         config: PathBuf,
         #[arg(long)]
-        /// `ar` or `en`.
+        /// `fa`, `ar` or `en`.
         lang: String,
     },
 }
@@ -556,7 +556,7 @@ async fn main() -> anyhow::Result<()> {
 /// `karb translations missing`: read-only, no command is run.
 async fn translations_missing(config: PathBuf, lang: String) -> anyhow::Result<()> {
     let lang: karb_core::text::Lang = serde_json::from_value(serde_json::Value::String(lang))
-        .context("the language is `ar` or `en`")?;
+        .context("the language is `fa`, `ar` or `en`")?;
     let config = Config::load(&config)?;
     let db_file = config.data_dir.join(db::DB_FILE);
     anyhow::ensure!(db_file.exists(), "no database at {}", db_file.display());
