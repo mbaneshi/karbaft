@@ -446,3 +446,87 @@ Three contradictions, each with the default this document now takes. They stay t
 ### 14.5 What this session holds locally
 
 Before the export had one builder, this session built its own (`karb repo export`, `status` and `import`) on a local branch, with 11 passing tests. It is not pushed and is not for merge. Two parts of it carry over to Tasks 2 and 3 once the export's pull request is up: the import that turns changed pages and the theme into one changeset proposed by an actor with no permission, and the fixed-point test (export, apply to an empty site, export again, equal trees).
+
+## 15. Ownership: a cell and its sites (D17)
+
+The founder confirmed this on 2026-12-22 as decision D17. Until then this document used "cell" for two things at once: the entity that owns, and the running site. D17 separates them. This section is the contract between the two. Where it differs from an earlier section, this section wins; 15.6 lists the places.
+
+### 15.1 The decision
+
+1. A cell may exist without a site.
+2. A cell may own several sites.
+3. Who owns a site is a logical fact. It does not depend on where or how the site is deployed.
+4. Today's shape is kept during the move: one process and one SQLite database per site (ADR 0020).
+
+### 15.2 The words
+
+| Word | Means | Has |
+|---|---|---|
+| **Cell** | The owner: one person, business, organisation, public body or international entity | An id, a kind, a name, a parent cell if any, a lane and market, and the list of what it owns |
+| **Site** | One deployed unit of the engine | One process, one SQLite database, one address, its own users, settings, records and event log |
+| **Home** | Where one site's files live on a host (K1) | `data/`, `repo/`, `work/` |
+| **Ownership** | The link from a site to the one cell that owns it | The cell's id, the site's id, a role for the site, the day it began |
+
+A cell is a row in a registry. A site is a running thing. The registry says which cell each site belongs to.
+
+### 15.3 The rules
+
+1. **A cell's id does not come from a site.** It is given when the cell is registered and never changes. No address, host name or site name is part of it.
+2. **Zero sites is a valid state.** A cell can be a prospect, a customer waiting for its first site, a person with no site, or a parent body whose members hold the sites. Nothing that reads the registry may assume a site exists.
+3. **Several sites is a valid state.** Branches, brands, a public site beside an internal one, a site in each lane. Each site names its role within the cell (for example `main`, `branch`, `shop`).
+4. **A site has exactly one owning cell at a time.** A site with no owner is an error the control room reports. Shared work between cells goes through the cell network (K7), never through shared ownership.
+5. **Ownership changes only by a recorded transfer.** The transfer names the site, the old cell, the new cell, who approved it and when. It is an audited step in the control room. It moves no data.
+6. **Deployment does not change ownership.** Moving a site to another host, changing its address, rebuilding it from its repository or restoring it from a backup leaves its owner as it was. The reverse also holds: a transfer of ownership moves no file and restarts nothing.
+7. **The boundary stays the site.** Two sites of one cell do not read each other's database. They talk through the site API with a grant, as any two sites do (FD-24, ADR 0020). Owning both gives the right to ask for a grant; it does not give access.
+8. **The lane belongs to the site.** A cell may hold one site in the `iran` lane and one in the foreign lane. Each site follows its own lane's provider and page-script rules (ADR 0029). The cell records its home market; it does not override a site's lane.
+9. **The registry is in the control room's box.** Today that is the `fleet` module inside karbaft.ir's own instance, and later a central store (FD-24). The control room reaches a site only through its API. A site learns its owner from the control room and keeps a copy for display; the registry is the truth.
+10. **A site works without the registry.** If the control room cannot be reached, every site keeps serving and keeps its own data. Ownership is needed to provision, bill, transfer and report across sites, not to run one.
+
+### 15.4 What stays per site during the move
+
+Nothing below changes for a running site. Each line is today's behaviour, kept.
+
+| Thing | Stays with |
+|---|---|
+| Process, systemd unit, memory limit | the site |
+| SQLite database, stored files, event log | the site |
+| Dashboard users, roles and sessions | the site |
+| Settings, pages, records, modules | the site |
+| The home and its repository (K1), one per site | the site |
+| Address and certificates | the site |
+
+A cell with three sites therefore has three homes and three repositories. Each home's `home.toml` carries the cell's id, so the three can be found as one cell's.
+
+### 15.5 The move, in steps that each leave the system working
+
+| Step | What changes | What does not |
+|---|---|---|
+| **O0, today** | Nothing. Every site is, in effect, its own cell | Everything |
+| **O1, the registry** | The control room gets a cell record and an ownership record. Every existing site gets one cell that owns only it | No site is touched; no site reads the registry |
+| **O2, a cell without a site** | A cell can be registered before any site exists: a paying customer waiting for provisioning, a prospect the founder chooses to track as a cell | Sites |
+| **O3, a second site** | Provisioning a site takes a cell id. A cell can then own two sites | The first site |
+| **O4, transfer** | The recorded transfer of a site from one cell to another | The site's data |
+| **O5, across sites** | Reports and grants that span one cell's sites, through each site's API | The boundary of rule 7 |
+
+O1 is the only step with a data model. It lives in the `fleet` module, not in the kernel. Each later step needs the founder's go before it touches a production host.
+
+### 15.6 What this changes elsewhere in this document
+
+| Place | Was | Now |
+|---|---|---|
+| Section 2, "Cell" | identity, boundary, state, policy, agents in one thing | The cell holds identity and policy that span sites. Boundary and state are each site's. Agents run in a site and act for the cell |
+| K1 | "the cell's home" | A home is one site's. A cell has as many homes as it has sites, and none when it has no site |
+| K7, the cell network | cells talk to cells | Sites talk, each on behalf of its owning cell; a grant names both the site and the cell |
+| Packs (section 8) | a pack is applied to a cell | A pack is applied to a site. Which packs a cell's sites should carry is the cell's policy |
+
+### 15.7 Still open, for the founder
+
+| # | Question | Readings |
+|---|---|---|
+| O-1 | The wallet (FD-20 says one per business) | one per cell, spent by all its sites · one per site, as it is stored today |
+| O-2 | People | a person is a user of each site separately, as today · a person is a member of the cell and gets a role in each site |
+| O-3 | When a CRM prospect becomes a cell | at payment · at qualification · never automatically; the founder registers it |
+| O-4 | The form of a cell's id | a random id with no meaning · a readable handle chosen at registration |
+| O-5 | A cell with no site: where its documents and tasks live until it has one | in the control room only · in a small site made for every cell |
+
+This section was written from the decision's words and from the code as read earlier in this document. Nothing in it was built or run.
