@@ -307,15 +307,6 @@ enum UserCommand {
     /// with `--setup-link` a one-time setup token is printed on stdout, and
     /// nothing else: the owner sets a first password with it within 72
     /// hours (`/admin/setup`). At least one of the two is required.
-    /// Replace an owner's unused setup link with a new one (#355) and print
-    /// its token on stdout, and nothing else. For an owner whose link SMS
-    /// never arrived. Exits 3, printing nothing on stdout, when the user
-    /// already set a password or never had a setup link.
-    SetupLink {
-        username: String,
-        #[arg(long)]
-        config: PathBuf,
-    },
     CreateOwner {
         username: String,
         #[arg(long)]
@@ -326,6 +317,15 @@ enum UserCommand {
         /// The owner's mobile, stored as verified: sign-in by code.
         #[arg(long)]
         phone: Option<String>,
+    },
+    /// Replace an owner's unused setup link with a new one (#355) and print
+    /// its token on stdout, and nothing else. For an owner whose link SMS
+    /// never arrived. Exits 3, printing nothing on stdout, when the user
+    /// already set a password or never had a setup link.
+    SetupLink {
+        username: String,
+        #[arg(long)]
+        config: PathBuf,
     },
     /// Break-glass (#192): set a user's verified phone without a code, so
     /// they can sign in by code. Refuses a number another user has.

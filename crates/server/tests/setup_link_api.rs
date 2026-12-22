@@ -224,6 +224,25 @@ async fn cli_setup_link_replaces_an_unused_link_and_refuses_an_active_owner() {
     assert!(out.stdout.is_empty());
 }
 
+/// Each command's `--help` shows its own text and not its neighbour's.
+#[test]
+fn cli_help_of_the_two_link_commands_is_each_its_own() {
+    let help = |cmd: &str| {
+        let out = Command::cargo_bin("karb")
+            .unwrap()
+            .args(["user", cmd, "--help"])
+            .output()
+            .unwrap();
+        String::from_utf8(out.stdout).unwrap()
+    };
+    let create = help("create-owner");
+    assert!(create.contains("Add the site's owner"), "{create}");
+    assert!(!create.contains("Replace an owner's unused"), "{create}");
+    let link = help("setup-link");
+    assert!(link.contains("Replace an owner's unused"), "{link}");
+    assert!(!link.contains("Add the site's owner"), "{link}");
+}
+
 #[test]
 fn cli_create_owner_needs_setup_link() {
     let dir = tempfile::tempdir().unwrap();
