@@ -1,6 +1,6 @@
 # One engine for any entity: the home, the work graph, the agent and the edges
 
-**Date:** 2026-12-22 · **Status:** draft for the founder. Planning only: nothing here is built, and no code, server, DNS or provider account changes with this document. Written from the founder's chat of 2026-12-22.
+**Date:** 2026-12-22 · **Status:** draft for the founder, written from his chat of 2026-12-22. The same day he chose stage 1 (D9) to be built first; its first slice, `karb home export`, is in `docs/guides/home-export.md`. Everything else here is planning: no server, DNS or provider account changes with this document.
 **Builds on:** ADR 0005 (event log), 0006 (commands), 0016 (the agent is an operator), 0017 (export), 0020 (deployment model), 0025 (engine), 0028 (language layer), 0029 (foreign lane), 0037 (proposals), 0043 (documents), 0047 (views), 0049 (subscription), 0050 (read projection), 0670 (screens on the tree); the AI-native primitives program (`docs/superpowers/plans/2026-12-20-ai-native-primitives.md`, #628) and its package plan (`2026-12-22-ai-lane-parallel-packages.md`); `2026-12-17-ai-native-business-os-design.md`; `2026-12-18-envelope-design.md`; `2026-12-19-multi-brand-multi-market-model.md`; `2026-12-15-project-management-design.md`; `2026-12-17-android-owner-app-design.md`.
 **Box (FD-24):** engine and customer space. The control room keeps talking to a home only through its API.
 
@@ -43,7 +43,7 @@ Checked against `dev` at `4bdbcc5` on 2026-12-22. "Found" means the file or symb
 | The list of every command an actor could run | yes | `crates/server/src/api/commands.rs`, written as "the seed of the future MCP tool list" |
 | Outbound queue | yes | `crates/core/src/outbox.rs` |
 
-Not found in `crates`, `deploy`, `tools` or the dashboard source: a git repository per site, an export that writes definitions to files, an MCP server or client, a desktop shell, an Android app, a WASM runtime, speech, image, video or 3D model calls, adapters for Instagram, Facebook, X, Telegram or YouTube, a module for tasks and projects, and a record type defined at run time.
+Not found in `crates`, `deploy`, `tools` or the dashboard source when this was written: a git repository per site, an export that writes definitions to files (now `karb home export`), an MCP server or client, a desktop shell, an Android app, a WASM runtime, speech, image, video or 3D model calls, adapters for Instagram, Facebook, X, Telegram or YouTube, a module for tasks and projects, and a record type defined at run time.
 
 In plans and open pull requests, not on `dev`: skills as data (#785), memory and goals (#786), bounded autonomy (#789), the envelope's first phases (#791), senses on the gate (#793), export and erase (#794), money in any currency (#748), the Persian case set (#782), the Android owner app (spec only), project management (spec only).
 
@@ -77,6 +77,7 @@ packs.lock         which packs were applied, and their versions
 Rules:
 
 - **Rows stay in SQLite, definitions go to git.** No lead, customer, message, phone number or secret is ever written under `repo/`. This keeps personal data inside the home and makes the repository safe to host anywhere.
+- **The first slice uses the pack format.** A pack is already "definitions as files", and `karb pack apply` already adds what is missing with a dry run. So `karb home export` writes a pack: `pack.json` and `media/`. The layout above is where the tree grows as records, workflows, skills, views and grants become files.
 - **Two commands, both through the kernel.** `karb home export` writes the current definitions as files, in a stable order, so an unchanged state gives an unchanged tree. `karb home apply` reads the files and runs the matching commands; it has `--dry-run`, it adds and changes but deletes only with `--prune`, and when the author is an agent each change becomes a proposal. This is the export the project instructions name as planned and missing; `karb pack apply` already has the "add what is missing, with a dry run" half.
 - **One commit per applied change.** A commit's trailer carries the event-log sequence number; the event carries the commit hash. History can be read from either side.
 - **The remote is a port.** `GitRemote` has `push`, `fetch` and `create`. Adapters: GitHub through `gh` for the foreign lane, and a self-hosted git server for an `iran` site, with GitHub as an optional mirror (ADR 0029, FD-21).

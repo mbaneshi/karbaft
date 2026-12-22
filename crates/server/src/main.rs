@@ -74,6 +74,11 @@ enum Command {
         #[command(subcommand)]
         command: PackCommand,
     },
+    /// The site's definitions as files: the home as a repository.
+    Home {
+        #[command(subcommand)]
+        command: HomeCommand,
+    },
     /// The site's pages.
     Pages {
         #[command(subcommand)]
@@ -280,6 +285,30 @@ enum PackCommand {
         pack: String,
         #[arg(long)]
         json: bool,
+    },
+}
+
+#[derive(Subcommand)]
+enum HomeCommand {
+    /// Write the site's definitions under `--to` as `pack.json` and `media/`,
+    /// the form `karb pack apply` reads: the theme, the settings a pack
+    /// seeds, the module switches, pages, posts, plans and pieces. No row of
+    /// any other kind and no provider key is written. Runs no command; an
+    /// unchanged site rewrites nothing. Prints `+ file` for a file written,
+    /// `= file` for one already the same and `- file` for one removed.
+    Export {
+        #[arg(long)]
+        config: PathBuf,
+        /// The directory to write; empty, or one written by an earlier export.
+        #[arg(long, value_name = "DIR")]
+        to: PathBuf,
+        /// The `id` of the pack written.
+        #[arg(long, default_value = "home")]
+        id: String,
+        /// Record the export with git: `git init` on the first run, then one
+        /// commit when something changed, naming the newest event's number.
+        #[arg(long)]
+        commit: bool,
     },
 }
 
@@ -525,6 +554,15 @@ async fn main() -> anyhow::Result<()> {
         Command::Pack {
             command: PackCommand::Directions { pack, json },
         } => pack_directions(&pack, json),
+        Command::Home {
+            command:
+                HomeCommand::Export {
+                    config,
+                    to,
+                    id,
+                    commit,
+                },
+        } => home_export(Config::load(&config)?, &to, &id, commit).await,
         Command::Pages {
             command: PagesCommand::Flatten { config, dry_run },
         } => pages_flatten(Config::load(&config)?, dry_run, "flatten").await,
@@ -884,6 +922,82 @@ async fn pack_apply(
         eprintln!("dry run: nothing written");
     }
     Ok(())
+}
+
+/// `karb home export`: runs no command on the site; writes only under `to`.
+async fn home_export(config: Config, to: &Path, id: &str, commit: bool) -> anyhow::Result<()> {
+    use karb_server::home;
+    let db_file = config.data_dir.join(db::DB_FILE);
+    anyhow::ensure!(db_file.exists(), "no database at {}", db_file.display());
+    let caps = karb_server::app::capabilities(&config)?;
+    let mut modules: Vec<Box<dyn karb_core::module::Module>> =
+        vec![Box::new(karb_core::site::SiteModule)];
+    modules.extend(karb_modules::all());
+    let state = karb_server::app::build_state(config, modules, caps).await?;
+    // Read first: the commit then never names an event newer than the tree.
+    let seq = home::event_seq(&state).await?;
+    let export = home::export(&state, id).await?;
+    for change in home::write(to, &export)? {
+        println!("{change}");
+    }
+    for note in &export.notes {
+        eprintln!("note: {note}");
+    }
+    if commit {
+        match home_commit(to, seq)? {
+            true => println!("committed at event {seq}"),
+            false => println!("nothing to commit"),
+        }
+    }
+    Ok(())
+}
+
+/// Commits everything under `dir` when it differs from the last commit;
+/// `git init` first where there is no repository. Whether a commit was made.
+fn home_commit(dir: &Path, seq: i64) -> anyhow::Result<bool> {
+    let git = |args: &[&str]| -> anyhow::Result<std::process::Output> {
+        // This directory's repository, whatever a caller's environment names.
+        std::process::Command::new("git")
+            .env_remove("GIT_DIR")
+            .env_remove("GIT_WORK_TREE")
+            .env_remove("GIT_INDEX_FILE")
+            .arg("-C")
+            .arg(dir)
+            .args(args)
+            .output()
+            .context("running git (is it installed?)")
+    };
+    let must = |args: &[&str]| -> anyhow::Result<()> {
+        let out = git(args)?;
+        anyhow::ensure!(
+            out.status.success(),
+            "git {} failed: {}",
+            args.first().copied().unwrap_or_default(),
+            String::from_utf8_lossy(&out.stderr).trim()
+        );
+        Ok(())
+    };
+    if !dir.join(".git").exists() {
+        must(&["init", "--quiet"])?;
+    }
+    must(&["add", "--all"])?;
+    // Exit 0: the index equals the last commit. With no commit yet, an empty
+    // index is equal too.
+    if git(&["diff", "--cached", "--quiet"])?.status.success() {
+        return Ok(false);
+    }
+    let message = format!("home: export\n\nKarb-Event-Seq: {seq}");
+    must(&[
+        "-c",
+        "user.name=karb",
+        "-c",
+        "user.email=karb@localhost",
+        "commit",
+        "--quiet",
+        "--message",
+        &message,
+    ])?;
+    Ok(true)
 }
 
 /// `karb pack directions`: the choices, for a person or for a form.

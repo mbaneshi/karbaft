@@ -359,12 +359,12 @@ async fn run(
 }
 
 /// The kernel's own module: always on, never a pack's to switch.
-const KERNEL_MODULE: &str = "site";
+pub(crate) const KERNEL_MODULE: &str = "site";
 /// The control room's module: never a pack's to choose (see the module notes).
 pub const FLEET_MODULE: &str = "fleet";
 
 /// Every module id of this build, in registry order.
-fn module_ids(state: &AppState) -> Vec<String> {
+pub(crate) fn module_ids(state: &AppState) -> Vec<String> {
     state
         .modules
         .list()
@@ -499,9 +499,9 @@ fn check_form_targets(state: &AppState, pack: &Pack) -> anyhow::Result<()> {
     Ok(())
 }
 
-const MEDIA_PREFIX: &str = "media/";
+pub(crate) const MEDIA_PREFIX: &str = "media/";
 
-fn media_name_char(b: u8) -> bool {
+pub(crate) fn media_name_char(b: u8) -> bool {
     b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'-')
 }
 
