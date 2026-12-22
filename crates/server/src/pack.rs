@@ -57,8 +57,10 @@ pub struct Pack {
     #[serde(default)]
     pub brain: Option<Brain>,
     /// The modules the business uses (module ids, e.g. `appointments`,
-    /// `leads`): `apply` enables exactly these and disables the rest. `None`
-    /// leaves every module as it is (see the module notes).
+    /// `leads`). The first apply, on a site with no theme yet, enables
+    /// exactly these and disables the rest; a later apply only switches on a
+    /// listed module that is off. `None` leaves every module as it is (see
+    /// the module notes).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub modules: Option<Vec<String>>,
     /// The site's base language and extra languages (ADR 0028); seeded first,
@@ -381,16 +383,29 @@ fn module_ids(state: &AppState) -> Vec<String> {
         .unwrap_or_default()
 }
 
-/// Whether `module` is on once the pack is applied: as the pack's list says
-/// when it has one, as the site has it otherwise. The kernel and the control
-/// room's module are never the pack's to switch.
-fn will_enable(state: &AppState, pack: &Pack, module: &str) -> bool {
+/// Whether `module` is on once the pack is applied. On a fresh site, as the
+/// pack's list says when it has one. On a seeded site the list only adds:
+/// what is on stays on. Without a list, as the site has it. The kernel and
+/// the control room's module are never the pack's to switch.
+fn will_enable(state: &AppState, pack: &Pack, fresh: bool, module: &str) -> bool {
     match &pack.modules {
         Some(list) if module != KERNEL_MODULE && module != FLEET_MODULE => {
-            list.iter().any(|m| m == module)
+            list.iter().any(|m| m == module) || (!fresh && state.modules.is_enabled(module))
         }
         _ => state.modules.is_enabled(module),
     }
+}
+
+/// A site no pack and no person has given a theme yet: the first apply.
+/// The theme is the mark because every pack carries one and it is saved
+/// once (see the top of this file); it is read before this apply saves it.
+async fn is_fresh(state: &AppState) -> anyhow::Result<bool> {
+    let (_, version) = state
+        .settings
+        .get(ThemeSettings::GROUP)
+        .await
+        .map_err(|e| anyhow!("reading theme settings: {e}"))?;
+    Ok(version == 0)
 }
 
 /// The pack's module list names modules of this build, each once, and
@@ -415,12 +430,16 @@ fn check_modules(state: &AppState, pack: &Pack) -> anyhow::Result<()> {
     Ok(())
 }
 
-/// Switches the modules to the pack's list (see the module notes): one
-/// `module` change per module, `<id> on` or `<id> off`.
+/// The pack's module list (see the module notes), one `module` change per
+/// module. On a fresh site the modules are switched to the list: `<id> on`
+/// or `<id> off`. On a seeded site the dashboard owns the switches: a
+/// listed module that is off is switched on, and a module that is on but
+/// not listed is kept, reported as `<id> on (not in the pack's list)`.
 async fn apply_modules(
     state: &AppState,
     ctx: &Ctx,
     pack: &Pack,
+    fresh: bool,
     dry_run: bool,
     out: &mut Vec<PackChange>,
 ) -> anyhow::Result<()> {
@@ -432,9 +451,19 @@ async fn apply_modules(
         if id == KERNEL_MODULE || (id == FLEET_MODULE && control_room) {
             continue;
         }
-        let want = id != FLEET_MODULE && list.contains(&id);
+        let listed = id != FLEET_MODULE && list.contains(&id);
+        let on = state.modules.is_enabled(&id);
+        // The control room's module is never left on for a business.
+        if !fresh && on && !listed && id != FLEET_MODULE {
+            out.push(PackChange::Kept {
+                kind: "module".into(),
+                slug: format!("{id} on (not in the pack's list)"),
+            });
+            continue;
+        }
+        let want = listed;
         let slug = format!("{id} {}", if want { "on" } else { "off" });
-        if state.modules.is_enabled(&id) == want {
+        if on == want {
             out.push(PackChange::Kept {
                 kind: "module".into(),
                 slug,
@@ -457,14 +486,14 @@ async fn apply_modules(
 /// it would render and silently store nothing (for example the professional
 /// pack in a build without the leads module). Likewise a booking block needs
 /// the appointments module. Checked before any write.
-fn check_form_targets(state: &AppState, pack: &Pack) -> anyhow::Result<()> {
+fn check_form_targets(state: &AppState, pack: &Pack, fresh: bool) -> anyhow::Result<()> {
     let accepts = |target: &str| {
         state
             .modules
             .entity(target)
-            .is_some_and(|d| d.is_intake() && will_enable(state, pack, &d.module))
+            .is_some_and(|d| d.is_intake() && will_enable(state, pack, fresh, &d.module))
     };
-    let bookings = will_enable(state, pack, crate::booking::MODULE);
+    let bookings = will_enable(state, pack, fresh, crate::booking::MODULE);
     for page in &pack.pages {
         let doc = serde_json::to_value(page)?;
         let mut stack = vec![&doc];
@@ -1037,9 +1066,10 @@ pub async fn apply(
 ) -> anyhow::Result<Vec<PackChange>> {
     let pack = &fill(pack, vars)?;
     check_modules(state, pack)?;
-    check_form_targets(state, pack)?;
+    let fresh = is_fresh(state).await?;
+    check_form_targets(state, pack, fresh)?;
     check_media(pack)?;
-    check_seed(state, pack)?;
+    check_seed(state, pack, fresh)?;
     crate::pack_demo::check_imports(state, pack)?;
     check_base_language(state, pack).await?;
     let ctx = seeder(state, pack);
@@ -1051,7 +1081,7 @@ pub async fn apply(
     };
 
     // First: the checks above and the seed below assume the pack's modules.
-    apply_modules(state, &ctx, pack, dry_run, &mut out).await?;
+    apply_modules(state, &ctx, pack, fresh, dry_run, &mut out).await?;
 
     if let Some(languages) = &pack.languages {
         let group = Languages::GROUP;
@@ -1428,7 +1458,7 @@ fn pieces_error(
     anyhow!("pack pieces refused: {}", lines.join("; "))
 }
 
-fn check_seed(state: &AppState, pack: &Pack) -> anyhow::Result<()> {
+fn check_seed(state: &AppState, pack: &Pack, fresh: bool) -> anyhow::Result<()> {
     let mut seen = BTreeSet::new();
     for row in &pack.seed {
         let def = state.modules.entity(&row.type_).ok_or_else(|| {
@@ -1438,7 +1468,7 @@ fn check_seed(state: &AppState, pack: &Pack) -> anyhow::Result<()> {
                 row.key
             )
         })?;
-        if !will_enable(state, pack, &def.module) {
+        if !will_enable(state, pack, fresh, &def.module) {
             return Err(anyhow!("pack needs module {}", def.module));
         }
         if def.retention_days.is_some() || !def.intake_fields.is_empty() {
