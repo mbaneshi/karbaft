@@ -178,7 +178,7 @@ describe('make a demo', () => {
 		await screen.findByTestId('empty');
 		await fillValid();
 		const lookField = screen.getByLabelText(new RegExp(`^${REQUESTS.look}`));
-		expect(lookField).toHaveTextContent(REQUESTS.lookDefault);
+		expect(lookField).toHaveTextContent(REQUESTS.lookAuto);
 		const mouse = { button: 0, pointerType: 'mouse', pointerId: 1 };
 		await fireEvent.pointerDown(lookField, mouse);
 		await fireEvent.pointerUp(lookField, mouse);
@@ -203,6 +203,32 @@ describe('make a demo', () => {
 				host_id: 'arvan-box'
 			})
 		);
+	});
+
+	it('leaves the look to the site name unless one is chosen, and can ask for the pack as written', async () => {
+		pageState.url = new URL('http://x/admin/fleet/requests?pack=dental');
+		setRows([]);
+		vi.mocked(api.requestSite).mockResolvedValue({ id: 'n' });
+		render(Page);
+		await screen.findByTestId('empty');
+		await fillValid();
+		await fireEvent.click(screen.getByRole('button', { name: REQUESTS.submit }));
+		await waitFor(() => expect(api.requestSite).toHaveBeenCalledTimes(1));
+		// Automatic: no look is sent; the control room picks one from the name.
+		expect(vi.mocked(api.requestSite).mock.calls[0][0]).not.toHaveProperty('look');
+
+		await fillValid();
+		const lookField = screen.getByLabelText(new RegExp(`^${REQUESTS.look}`));
+		const mouse = { button: 0, pointerType: 'mouse', pointerId: 1 };
+		await fireEvent.pointerDown(lookField, mouse);
+		await fireEvent.pointerUp(lookField, mouse);
+		const asWritten = await screen.findByRole('option', { name: REQUESTS.lookDefault });
+		await fireEvent.pointerDown(asWritten, mouse);
+		await fireEvent.pointerUp(asWritten, mouse);
+		await fireEvent.click(asWritten);
+		await fireEvent.click(screen.getByRole('button', { name: REQUESTS.submit }));
+		await waitFor(() => expect(api.requestSite).toHaveBeenCalledTimes(2));
+		expect(vi.mocked(api.requestSite).mock.calls[1][0]).toMatchObject({ look: 'default' });
 	});
 
 	it('offers a look only for a pack that has looks', async () => {

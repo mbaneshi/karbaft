@@ -79,8 +79,8 @@ pub struct RequestInput {
     /// One line under the business name, at most 100 characters.
     #[serde(default)]
     pub tagline: Option<String>,
-    /// One of the pack's looks, by id (`karb pack directions`); none = the
-    /// pack as written.
+    /// One of the pack's looks, by id (`karb pack directions`), or `default`
+    /// for the pack as written; none = picked from the site's name.
     #[serde(default)]
     pub look: Option<String>,
     /// The owner's own mobile: the setup link goes here. Never shown on
@@ -103,7 +103,7 @@ pub struct RequestSite {
 #[async_trait]
 impl Command for RequestSite {
     const NAME: &'static str = "fleet.site.request";
-    const DESCRIPTION: &'static str = "Record a request for a new site (name, pack, business name, city, owner's phone, consent; optionally the public phone, mobile, address, map link, Instagram, hours, tagline and one of the pack's looks); nothing is built until the founder accepts it.";
+    const DESCRIPTION: &'static str = "Record a request for a new site (name, pack, business name, city, owner's phone, consent; optionally the public phone, mobile, address, map link, Instagram, hours, tagline and a look: one of the pack's, or `default` for the pack as written; with none, a look is picked from the site's name); nothing is built until the founder accepts it.";
     const PERMISSION: &'static str = "fleet:request";
     const AUTONOMY: Autonomy = Autonomy::Ask;
     type Input = RequestInput;
@@ -117,9 +117,9 @@ impl Command for RequestSite {
                 "the owner's consent is required",
             ));
         }
-        // A blank is the same as none; `default` is the pack as written.
+        // A blank is the same as none.
         let given = |v: Option<String>| v.map(|v| v.trim().to_owned()).filter(|v| !v.is_empty());
-        let look = given(input.look).filter(|l| l != "default");
+        let look = given(input.look);
         let data = json!({
             "site": input.site, "pack": input.pack, "release": input.release,
             "business_name": input.business_name, "city": input.city,

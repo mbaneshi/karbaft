@@ -55,7 +55,7 @@
 	let businessName = $state(prefill.business);
 	let city = $state(prefill.city);
 	let phone = $state('');
-	/** One of the pack's looks; empty = the pack as written. */
+	/** One of the pack's looks, or `default` for the pack as written; empty = picked from the site's name. */
 	let look = $state('');
 	/** What the site shows about the business, each optional. None is the owner's mobile above. */
 	const blankDetails = (): Record<DetailField, string> => ({
@@ -114,12 +114,13 @@
 	const packOptions = PACKS.map((p) => ({ value: p.id, label: `${p.label} — ${p.about}` }));
 	const looks = $derived(looksOf(pack));
 	const lookOptions = $derived([
-		{ value: '', label: REQUESTS.lookDefault },
+		{ value: '', label: REQUESTS.lookAuto },
+		{ value: 'default', label: REQUESTS.lookDefault },
 		...looks.map((l) => ({ value: l.id, label: `${l.label} — ${l.about}` }))
 	]);
-	// A look belongs to its pack: another pack starts from its own default.
+	// A look belongs to its pack: another pack starts on automatic again.
 	$effect(() => {
-		if (look && !looks.some((l) => l.id === look)) look = '';
+		if (look && (looks.length === 0 || (look !== 'default' && !looks.some((l) => l.id === look)))) look = '';
 	});
 	/** The message under a detail that is not in the form the server takes. */
 	const detailError = (f: DetailField) => errors[f] ?? (detailOk(f, details[f]) ? undefined : REQUESTS.detailErrors[f]);

@@ -130,7 +130,7 @@ impl Follower<'_> {
                     business_name: r.business_name.clone(),
                     city: r.city.clone(),
                     details: r.details(),
-                    look: r.look.clone(),
+                    look: karb_module_fleet::look_to_build(&r.pack, &r.site, r.look.as_deref()),
                 };
                 ("/v1/provision", serde_json::to_vec(&req))
             }

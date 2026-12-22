@@ -166,7 +166,8 @@ pub struct SiteRequest {
     #[serde(default)]
     #[schemars(length(max = 100), extend("x-label" = "شعار", "x-widget" = "text"))]
     pub tagline: Option<String>,
-    /// One of the pack's looks, by id; none = the pack as written.
+    /// One of the pack's looks, by id, or `default` for the pack as
+    /// written; none = picked from the site's name ([`look_to_build`]).
     #[serde(default)]
     #[schemars(length(max = 31), extend("x-label" = "ظاهر", "x-widget" = "text"))]
     pub look: Option<String>,
@@ -230,6 +231,31 @@ pub fn look_offered(pack: &str, look: &str) -> bool {
         .iter()
         .find(|(p, _)| *p == pack)
         .is_none_or(|(_, looks)| looks.contains(&look))
+}
+
+/// The request's word for "the pack as written": a choice, unlike no look.
+pub const LOOK_AS_WRITTEN: &str = "default";
+
+/// The look a site is built with. A look that was chosen is kept
+/// (`default` is the pack as written: none). With no choice, one is picked
+/// from the site's name among the pack as written and its looks, so two
+/// businesses of one trade differ without anyone choosing; the same name
+/// always gives the same look. A pack with no looks, or one this table does
+/// not know, is built as written.
+pub fn look_to_build(pack: &str, site: &str, chosen: Option<&str>) -> Option<String> {
+    match chosen {
+        Some(LOOK_AS_WRITTEN) => None,
+        Some(look) => Some(look.to_owned()),
+        None => {
+            let looks = PACK_LOOKS.iter().find(|(p, _)| *p == pack)?.1;
+            // FNV-1a: fixed by its definition, so a release never moves a site's look.
+            let hash = site.bytes().fold(0xcbf2_9ce4_8422_2325_u64, |h, b| {
+                (h ^ u64::from(b)).wrapping_mul(0x0000_0100_0000_01b3)
+            });
+            let pick = (hash % (looks.len() as u64 + 1)) as usize;
+            pick.checked_sub(1).map(|i| looks[i].to_owned())
+        }
+    }
 }
 
 impl SiteRequest {
@@ -318,9 +344,10 @@ impl Entity for SiteRequest {
             "too_long",
         );
         bad(
-            data["look"]
-                .as_str()
-                .is_none_or(|l| karb_fleet_proto::valid_look(l) && look_offered(s("pack"), l)),
+            data["look"].as_str().is_none_or(|l| {
+                l == LOOK_AS_WRITTEN
+                    || (karb_fleet_proto::valid_look(l) && look_offered(s("pack"), l))
+            }),
             "look",
             "look",
         );

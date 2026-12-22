@@ -462,6 +462,8 @@ The limits are the ones `karb pack apply --vars` already enforces (`VAR_KEYS` in
 
 `karb-ctl pack-apply <site> <pack> [vars-file|-] [look]` then passes the look to `karb pack apply --direction`.
 
+**A look nobody chose is picked from the site's name.** The request's `look` is one of three things: a look of the pack; `default`, the pack as written; or empty. For an empty one the control room picks, when it sends the job, among the pack as written and the pack's looks by a fixed hash (FNV-1a) of the site's name, so two businesses of one trade differ without anyone choosing and the same name always gives the same look. The host sees no difference: it is still sent a look id or none, and `default` never travels. A pack with no looks is built as written.
+
 **Versions that differ.** Every new field has a default, so each pair still understands the other:
 
 | Control room | Agent and runner | What happens |

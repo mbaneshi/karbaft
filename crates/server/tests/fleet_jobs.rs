@@ -280,6 +280,37 @@ async fn assert_token_nowhere(state: &AppState) {
     }
 }
 
+/// No look chosen: the host is told the one the site's name gives, the same
+/// one every time; `default` asks for the pack as written.
+#[tokio::test]
+async fn provision_picks_a_look_from_the_site_name_when_none_is_chosen() {
+    let w = world().await;
+    for (site, look) in [("demo-one", None), ("demo-two", Some("default"))] {
+        let mut input = json!({"site": site, "pack": "dental",
+                   "business_name": "کلینیک نمونه", "city": "شیراز",
+                   "phone": "0912 123 4567", "consent": true, "host_id": "h1"});
+        if let Some(look) = look {
+            input["look"] = json!(look);
+        }
+        let id = w.run("fleet.site.request", input).await["id"]
+            .as_str()
+            .unwrap()
+            .to_owned();
+        w.run("fleet.site.accept", json!({"id": id})).await;
+        w.follow().await;
+    }
+    let posts = w.agent.posts();
+    assert_eq!(posts.len(), 2, "{posts:?}");
+    let sent = |i: usize| serde_json::from_value::<ProvisionRequest>(posts[i].1.clone()).unwrap();
+    assert_eq!(sent(0).site, "demo-one");
+    assert_eq!(
+        sent(0).look,
+        karb_module_fleet::look_to_build("dental", "demo-one", None)
+    );
+    assert_eq!(sent(0).look.as_deref(), Some("warm"));
+    assert_eq!(sent(1).look, None, "the pack as written was asked for");
+}
+
 #[tokio::test]
 async fn provision_carries_the_details_and_the_look_but_never_the_owners_mobile() {
     let w = world().await;

@@ -342,6 +342,50 @@ async fn request_refuses_a_bad_detail_and_a_look_the_pack_does_not_have() {
     }
 }
 
+/// What the name `demo-one` gives on a pack with the looks calm and warm.
+const LOOK_OF_DEMO_ONE: Option<&str> = Some("warm");
+
+#[test]
+fn a_look_is_picked_from_the_site_name_when_none_is_chosen() {
+    use crate::look_to_build;
+    // A choice is kept; `default` is the pack as written.
+    assert_eq!(
+        look_to_build("dental", "demo-one", Some("warm")).as_deref(),
+        Some("warm")
+    );
+    assert_eq!(look_to_build("dental", "demo-one", Some("default")), None);
+    // No choice: the same name always gives the same look, and it is one
+    // the pack has (or the pack as written).
+    let names: Vec<String> = (1..=60).map(|i| format!("clinic-{i}")).collect();
+    let mut seen = std::collections::BTreeSet::new();
+    for name in &names {
+        let look = look_to_build("dental", name, None);
+        assert_eq!(look, look_to_build("dental", name, None));
+        assert!(
+            look.as_deref()
+                .is_none_or(|l| crate::look_offered("dental", l))
+        );
+        seen.insert(look);
+    }
+    assert_eq!(
+        seen.len(),
+        3,
+        "the pack as written and its two looks all turn up"
+    );
+    // Fixed for good: a release must not move a site that is rebuilt.
+    assert_eq!(
+        look_to_build("dental", "demo-one", None).as_deref(),
+        LOOK_OF_DEMO_ONE
+    );
+    assert_eq!(
+        look_to_build("dental-leads", "demo-one", None).as_deref(),
+        LOOK_OF_DEMO_ONE
+    );
+    // A pack with no looks, or one of the host's own, is built as written.
+    assert_eq!(look_to_build("salon", "demo-one", None), None);
+    assert_eq!(look_to_build("their-own", "demo-one", None), None);
+}
+
 #[test]
 fn the_look_table_is_what_the_packs_offer() {
     let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../packs");
