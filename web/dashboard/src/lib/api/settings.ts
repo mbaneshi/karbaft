@@ -1,5 +1,5 @@
 import { request } from './core';
-import type { Group } from '$lib/types';
+import type { Group, Revision } from '$lib/types';
 
 export const schema = () => request<{ groups: Group[] }>('GET', '/v1/schema');
 export const getSettings = (group: string) =>
@@ -7,6 +7,8 @@ export const getSettings = (group: string) =>
 		'GET',
 		`/v1/settings/${encodeURIComponent(group)}`
 	);
+export const themeRevisions = () =>
+	request<{ items: Revision[] }>('GET', '/v1/settings/theme/revisions').then((r) => r.items);
 export const putSettings = (group: string, value: Record<string, unknown>, version: number) =>
 	request<{ version: number }>('PUT', `/v1/settings/${encodeURIComponent(group)}`, {
 		value,
