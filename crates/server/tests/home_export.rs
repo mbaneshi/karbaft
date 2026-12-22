@@ -183,13 +183,22 @@ async fn a_change_rewrites_its_file_and_the_head() {
 #[tokio::test]
 async fn personal_data_and_withheld_settings_never_reach_the_tree() {
     let (state, _d) = site().await;
-    put_row(
-        &state,
-        "lead",
-        "l1",
-        json!({"name": "نام-محرمانه", "phone": "09120000000", "message": "پیام-محرمانه"}),
-    )
-    .await;
+    // `lead` is absent from a build without the leads module; `crm_contact`
+    // is in every build.
+    let mut seeded = 0;
+    for type_ in ["lead", "crm_contact"] {
+        if state.modules.entity(type_).is_some() {
+            put_row(
+                &state,
+                type_,
+                "l1",
+                json!({"name": "نام-محرمانه", "phone": "09120000000", "message": "پیام-محرمانه"}),
+            )
+            .await;
+            seeded += 1;
+        }
+    }
+    assert!(seeded > 0, "no personal type in this build to test with");
     put_setting(&state, "notify", json!({"phone": "09129999999"})).await;
     put_setting(&state, "site", json!({"name": "کلینیک نمونه"})).await;
 
