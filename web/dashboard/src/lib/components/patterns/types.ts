@@ -4,7 +4,7 @@
  * patterns know nothing else about the entity; a screen (Daftar, a pack)
  * builds this description and passes it in.
  */
-import type { ForeignKey, HistoryEntry, Row } from '$lib/api/daftar';
+import type { Filter, ForeignKey, HistoryEntry, Row } from '$lib/api/daftar';
 import type { ObjectSchema } from '$lib/types';
 import type { Option } from '../types';
 import type { TableColumn, TablePage, TableQuery } from '../data/table';
@@ -56,6 +56,13 @@ export interface EntityDescription {
 	 */
 	fields?: EntityField[];
 	commands: EntityCommands;
+}
+
+/** What a list shows now: the applied search, the filters and the visible columns. */
+export interface ListState {
+	q: string;
+	filters: Filter[];
+	visible: string[];
 }
 
 /** The list's loader: a table query plus the search text. */

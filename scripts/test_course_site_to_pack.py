@@ -99,9 +99,225 @@ class Convert(unittest.TestCase):
         self.assertEqual(c.split_markdown("short"), ["short"])
 
     def test_atlas_pages_are_reported_not_imported(self):
-        pack, report = c.build(SITE, {"/atlas-x.html": "<main>x</main>"})
+        pack, report = c.build(SITE, {"/atlas-x.html": "<main>x</main>", "/atlas.html": "<main>x</main>"})
         self.assertEqual(pack["pages"], [])
-        self.assertIn("atlas pages left out 1", report)
+        self.assertIn("atlas pages left out 2", report)
+
+    def test_top_level_pages_are_imported_with_an_alias_at_the_html_address(self):
+        pages = {
+            "/concept-bridge-uncertainty.html": "<main><h1>عدم قطعیت</h1><p>متن</p></main>",
+            "/disciplines.html": "<main><h1>رشته‌ها</h1><p>متن</p></main>",
+            "/About.html": "<main><h1>درباره</h1><p>متن</p></main>",
+        }
+        pack, report = c.build(SITE, pages)
+        self.assertEqual({p["slug"] for p in pack["pages"]}, {"concept-bridge-uncertainty", "disciplines", "about"})
+        aliases = {r["data"]["path"]: r["data"]["target"] for r in pack["seed"] if r["type"] == "alias"}
+        self.assertEqual(aliases["/concept-bridge-uncertainty.html"], "concept-bridge-uncertainty")
+        self.assertEqual(aliases["/about.html"], "about")
+        self.assertIn("site pages: 3 pages", report)
+
+    def test_pages_in_another_language_are_reported_not_imported(self):
+        pack, report = c.build(SITE, {"/en/about.html": "<main>x</main>", "/en/": "<main>x</main>"})
+        self.assertEqual(pack["pages"], [])
+        self.assertIn("pages in another language left out 2", report)
+
+    def test_a_course_index_also_answers_at_its_folder_address(self):
+        pack, _ = c.build(SITE, {"/library/c/dl/index.html": "<main><h1>درس</h1></main>"})
+        aliases = {r["data"]["path"]: r["data"]["target"] for r in pack["seed"] if r["type"] == "alias"}
+        self.assertEqual(aliases["/library/c/dl"], "dl-index")
+        self.assertEqual(aliases["/library/c/dl/index.html"], "dl-index")
+        self.assertEqual(len({r["key"] for r in pack["seed"]}), len(pack["seed"]))
+
+    def test_links_to_pages_outside_the_pack_keep_pointing_at_the_original(self):
+        pages = {
+            "/a.html": "<main><h1>الف</h1><p><a href='b.html'>ب</a> <a href='atlas-x.html'>اطلس</a> "
+                       "<a href='/en/a.html'>English</a> <a href='gone.html#part'>نیست</a> "
+                       "<a href='/library/c/dl/'>درس</a> <a href='./'>خانه</a> <a href='https://doi.org/1'>منبع</a></p></main>",
+            "/b.html": "<main><h1>ب</h1></main>",
+            "/": "<main><h1>خانه</h1></main>",
+            "/library/c/dl/index.html": "<main><h1>درس</h1></main>",
+        }
+        pack, report = c.build(SITE, pages)
+        md = next(p for p in pack["pages"] if p["slug"] == "a")["doc"]["sections"][0]["blocks"][0]["props"]["markdown"]
+        self.assertIn("[ب](/b.html)", md)  # in the pack: stays on this site
+        self.assertIn("[درس](/library/c/dl/)", md)  # the folder form of a course index
+        self.assertIn("[خانه](/)", md)
+        self.assertIn("[اطلس](https://farzanica.ir/atlas-x.html)", md)  # left out: the original answers
+        self.assertIn("[English](https://farzanica.ir/en/a.html)", md)
+        self.assertIn("[نیست](https://farzanica.ir/gone.html#part)", md)
+        self.assertIn("[منبع](https://doi.org/1)", md)
+        self.assertIn("links left pointing at the original 3", report)
+
+    def test_form_controls_and_hidden_parts_are_left_out(self):
+        h = ("<main><h1>منابع</h1><section class='controls'><label>جستجو <input type='search'></label>"
+             "<button>پاک‌کردن</button><select><option>همه</option></select></section>"
+             "<p hidden>پنهان</p><details><summary>راهنما</summary><p>توضیح</p></details><p>متن اصلی</p></main>")
+        page, _, _ = c.simple_page(SITE, "/sources.html", "sources", h)
+        md = page["doc"]["sections"][0]["blocks"][0]["props"]["markdown"]
+        for gone in ("جستجو", "پاک‌کردن", "همه", "پنهان"):
+            self.assertNotIn(gone, md)
+        self.assertIn("**راهنما**", md)
+        self.assertIn("توضیح", md)
+        self.assertIn("متن اصلی", md)
+
+    def test_text_is_escaped_so_markdown_does_not_read_it_as_syntax(self):
+        h = ("<main><h1>عنوان</h1><p>توکن &lt;unk&gt; و ![](x.jpg) و A*STAR و tom_wujec و $$a\\\\ b$$ و &amp;lt; و [12]</p>"
+             "<p><code>x_y*z</code></p><pre>a_b &lt;c&gt;</pre></main>")
+        page, _, _ = c.simple_page(SITE, "/x.html", "x", h)
+        md = page["doc"]["sections"][0]["blocks"][0]["props"]["markdown"]
+        for kept in ("\\<unk\\>", "!\\[\\](x.jpg)", "A\\*STAR", "tom\\_wujec", "$$a\\\\\\\\ b$$", "\\&lt;", "\\[12\\]"):
+            self.assertIn(kept, md)
+        self.assertIn("`x_y*z`", md)  # code is left as it is
+        self.assertIn("```\na_b <c>\n```", md)
+
+    def test_emphasis_never_starts_or_ends_with_a_space(self):
+        h = ("<main><h1>عنوان</h1><p class='caution'><strong>نکتهٔ احتیاط: </strong><span>متن</span> و<em> کج </em>پایان"
+             " <strong></strong><b> </b>.</p></main>")
+        page, _, _ = c.simple_page(SITE, "/x.html", "x", h)
+        md = page["doc"]["sections"][0]["blocks"][0]["props"]["markdown"]
+        self.assertIn("**نکتهٔ احتیاط:** متن و *کج* پایان", md)
+        self.assertNotIn("****", md)
+
+    def test_a_formula_inside_emphasis_loses_the_emphasis_not_the_formula(self):
+        h = '<main><h1>عنوان</h1><p>(<strong><math display="block"><mi>x</mi></math></strong>) و <b>متن</b></p></main>'
+        page, _, info = c.simple_page(SITE, "/x.html", "x", h)
+        md = page["doc"]["sections"][0]["blocks"][0]["props"]["markdown"]
+        self.assertIn('```mathml\n<math display="block"><mi>x</mi></math>\n```', md)
+        self.assertEqual(md.count("**"), 2)  # only around the plain text
+        self.assertIn("**متن**", md)
+        self.assertEqual(info["formulas"], 1)
+
+    def test_a_summary_holding_a_heading_is_not_made_bold_and_leaves_no_empty_bullet(self):
+        h = ("<main><h1>رشته‌ها</h1><ul class='tree'><li><details><summary><h3>ریاضیات</h3><span class='sub'>۵ زیرشاخه</span></summary>"
+             "<p>مطالعهٔ عدد</p></details></li></ul></main>")
+        page, _, _ = c.simple_page(SITE, "/x.html", "x", h)
+        md = page["doc"]["sections"][0]["blocks"][0]["props"]["markdown"]
+        self.assertIn("### ریاضیات ۵ زیرشاخه", md)
+        self.assertNotIn("**", md)
+        self.assertNotRegex(md, r"(?m)^\s*-\s*$")  # no bullet with nothing after it
+        self.assertIn("مطالعهٔ عدد", md)
+
+    def test_a_list_item_that_starts_with_a_paragraph_keeps_its_bullet(self):
+        h = "<main><h1>منابع</h1><ul><li><p>یک</p></li><li><p>دو</p><p>ادامه</p></li></ul><ol><li><div>سه</div></li></ol></main>"
+        page, _, _ = c.simple_page(SITE, "/x.html", "x", h)
+        md = page["doc"]["sections"][0]["blocks"][0]["props"]["markdown"]
+        self.assertIn("- یک\n- دو", md)
+        self.assertIn("1. سه", md)
+        self.assertIn("ادامه", md)
+
+    def test_emphasis_around_a_symbol_alone_is_dropped(self):
+        h = "<main><h1>عنوان</h1><p>رادیکال (<strong><sup>•</sup></strong>OH) و <em>متن</em></p></main>"
+        page, _, _ = c.simple_page(SITE, "/x.html", "x", h)
+        md = page["doc"]["sections"][0]["blocks"][0]["props"]["markdown"]
+        self.assertIn("(•OH)", md)
+        self.assertNotIn("**", md)
+        self.assertIn("*متن*", md)
+
+    def test_emphasis_inside_the_same_emphasis_is_written_once(self):
+        h = "<main><h1>عنوان</h1><p>الگوی <em>I<em>r</em></em>(<em>x</em>) و <strong>الف <b>ب</b> ج</strong></p></main>"
+        page, _, _ = c.simple_page(SITE, "/x.html", "x", h)
+        md = page["doc"]["sections"][0]["blocks"][0]["props"]["markdown"]
+        self.assertIn("*Ir*(*x*)", md)
+        self.assertIn("**الف ب ج**", md)
+
+    def test_emphasis_right_after_the_same_emphasis_is_one_run(self):
+        h = "<main><h1>عنوان</h1><p>مرجع <em>I</em><sub><em>r</em></sub>(<em>x</em>, <em>y</em>)</p></main>"
+        page, _, _ = c.simple_page(SITE, "/x.html", "x", h)
+        md = page["doc"]["sections"][0]["blocks"][0]["props"]["markdown"]
+        self.assertIn("مرجع *Ir*(*x*, *y*)", md)
+
+    def test_a_list_of_cards_becomes_headings_not_stray_bullets(self):
+        h = ("<main><h1>نقشه</h1><ul class='cards'><li><h3><a href='place-x.html'>فیزیک</a></h3><p>پرسش</p>"
+             "<p class='meta'>۴ کشف</p></li><li><h3>شیمی</h3><p>پرسش دوم</p></li><li></li></ul></main>")
+        page, _, _ = c.simple_page(SITE, "/x.html", "x", h)
+        md = page["doc"]["sections"][0]["blocks"][0]["props"]["markdown"]
+        self.assertIn("### [فیزیک](/place-x.html)", md)
+        self.assertIn("### شیمی", md)
+        # a line holding only "-" under a text line would turn that line into a heading
+        self.assertNotRegex(md, r"(?m)^\s*-\s*$")
+
+    def test_a_definition_list_reads_as_term_and_value_lines(self):
+        h = "<main><h1>نهاد</h1><dl><dt>دفترِ مرکزی</dt><dd>هایدلبرگ، آلمان</dd><dt>سالِ تأسیس</dt><dd>۱۹۷۴</dd></dl></main>"
+        page, _, _ = c.simple_page(SITE, "/x.html", "x", h)
+        md = page["doc"]["sections"][0]["blocks"][0]["props"]["markdown"]
+        self.assertIn("**دفترِ مرکزی**: هایدلبرگ، آلمان\n\n**سالِ تأسیس**: ۱۹۷۴", md)
+
+    def test_an_anchor_to_a_heading_of_the_same_page_is_kept(self):
+        h = "<main><h1>صفحه</h1><p><a href='#بخش-دو'>پرش</a> <a href='#nowhere'>هیچ</a></p><h2>بخش دو</h2></main>"
+        page, _, info = c.simple_page(SITE, "/x.html", "x", h)
+        md = page["doc"]["sections"][0]["blocks"][0]["props"]["markdown"]
+        self.assertIn("[پرش](#بخش-دو)", md)
+        self.assertNotIn("(#nowhere)", md)
+        self.assertEqual(info["dropped_links"], 1)
+
+    def test_a_headline_kept_in_the_page_header_comes_first(self):
+        h = ('<body><header class="top"><nav class="nav"><a class="brand" href="./">فرزانیکا</a><a href="about.html">درباره</a></nav>'
+             '<div class="tools"><button>English</button></div>'
+             '<div class="hero"><p class="eyebrow">پل · <a href="place-x.html">فیزیک</a></p><h1>عدم قطعیت</h1><p class="deck">سه معنا</p></div></header>'
+             '<main><p>متن اصلی</p></main></body>')
+        page, _, _ = c.simple_page(SITE, "/concept-x.html", "concept-x", h)
+        md = page["doc"]["sections"][0]["blocks"][0]["props"]["markdown"]
+        self.assertEqual(page["title"], "عدم قطعیت")
+        self.assertLess(md.index("# عدم قطعیت"), md.index("متن اصلی"))
+        self.assertLess(md.index("پل"), md.index("# عدم قطعیت"))
+        self.assertIn("سه معنا", md)
+        self.assertIn("[فیزیک](/place-x.html)", md)
+        for gone in ("English", "درباره", "فرزانیکا"):
+            self.assertNotIn(gone, md)  # the menu and the controls are not page content
+
+    def test_a_page_with_its_headline_in_main_ignores_the_page_header(self):
+        h = '<body><header><h1>سربرگ سایت</h1></header><main><h1>صفحه</h1><p>متن</p></main></body>'
+        page, _, _ = c.simple_page(SITE, "/x.html", "x", h)
+        md = page["doc"]["sections"][0]["blocks"][0]["props"]["markdown"]
+        self.assertEqual(page["title"], "صفحه")
+        self.assertNotIn("سربرگ سایت", md)
+
+    def test_the_site_name_menu_and_footer_note_come_from_the_home_page(self):
+        home = ('<body><header><nav aria-label="site"><a class="brand" href="./">فرزانیکا</a>'
+                '<a href="./" aria-current="page">نقشه</a><a href="disciplines.html">رشته‌ها</a>'
+                '<a href="atlas.html">اطلس</a><a href="https://example.org/">بیرون</a></nav><h1>خانه</h1></header>'
+                '<main><p>متن</p></main>'
+                '<footer><p>پیش‌نویسِ عمومی.</p><p>مجوز <bdi>CC BY 4.0</bdi></p><p><a href="about.html">دربارهٔ این سایت</a></p></footer></body>')
+        pack, _ = c.build(SITE, {"/": home, "/disciplines.html": "<main><h1>رشته‌ها</h1></main>",
+                                 "/about.html": "<main><h1>درباره</h1></main>"})
+        self.assertEqual(pack["site"]["name"], "فرزانیکا")
+        self.assertEqual(pack["chrome"]["menu"], [
+            {"label": "نقشه", "href": "/"},
+            {"label": "رشته‌ها", "href": "/disciplines.html"},
+            {"label": "اطلس", "href": "https://farzanica.ir/atlas.html"},  # left out of the pack
+            {"label": "بیرون", "href": "https://example.org/"},
+        ])
+        self.assertEqual(pack["chrome"]["footer_note"], "پیش‌نویسِ عمومی. مجوز CC BY 4.0")
+        self.assertEqual(pack["chrome"]["footer_links"], [{"label": "دربارهٔ این سایت", "href": "/about.html"}])
+
+    def test_a_site_without_a_home_page_menu_gets_no_site_settings(self):
+        pack, _ = c.build(SITE, {"/library/c/dl/index.html": "<main><h1>درس</h1></main>"})
+        self.assertNotIn("site", pack)
+        self.assertNotIn("chrome", pack)
+
+    def test_head_reads_tags_that_carry_other_attributes_and_the_json_ld(self):
+        h = ('<html><head><title data-fa="الف" data-en="A">عنوان — فرزانیکا</title>'
+             '<meta name="description" data-fa="x" data-en="y" content="توضیح &amp; بیشتر">'
+             '<link rel="canonical" href="https://farzanica.ir/c.html">'
+             '<script type="application/ld+json">{"@context": "https://schema.org",\n "@type": "Article", "headline": "عنوان"}</script>'
+             '</head><body><main><h1>عنوان</h1></main></body></html>')
+        head = c.head_of(h)
+        self.assertEqual(head["title"], "عنوان — فرزانیکا")
+        self.assertEqual(head["description"], "توضیح & بیشتر")
+        self.assertEqual(head["canonical"], "https://farzanica.ir/c.html")
+        self.assertEqual(head["jsonld"], '{"@context":"https://schema.org","@type":"Article","headline":"عنوان"}')
+        pack, _ = c.build(SITE, {"/c.html": h})
+        seo = next(r for r in pack["seed"] if r["type"] == "seo_meta")["data"]
+        self.assertEqual(seo["jsonld"], head["jsonld"])
+        self.assertEqual(seo["title"], "عنوان — فرزانیکا")
+
+    def test_json_ld_that_is_broken_or_too_long_is_left_out(self):
+        self.assertEqual(c.head_of('<script type="application/ld+json">{oops</script>')["jsonld"], "")
+        long = '<script type="application/ld+json">{"a": "%s"}</script>' % ("x" * 21000)
+        self.assertEqual(c.head_of(long)["jsonld"], "")
+        two = ('<script type="application/ld+json">{"a": 1}</script>'
+               '<script type="application/ld+json">{"b": 2}</script>')
+        self.assertEqual(c.head_of(two)["jsonld"], '[{"a":1},{"b":2}]')
 
 
 if __name__ == "__main__":

@@ -499,23 +499,37 @@ async fn not_found_in(state: &AppState, pl: &PageLang) -> Response {
 
 /// Published pages for the site menu (`site.nav_pages`): every page but the
 /// home page and the privacy notice (which the footer links), oldest first.
+///
+/// This runs for every public page, the 404 page included, so the database
+/// picks the slug, title and published flag out of each row. Loading the
+/// pages whole here made a site with long pages parse all of its content
+/// (tens of megabytes) for every visitor. The rules are those of
+/// `Page::lenient`: a slug that is text, a title that is text or else empty,
+/// published only when it is `true`; a row that is not JSON is skipped.
 pub(crate) async fn nav_pages(state: &AppState) -> Vec<Value> {
-    let rows: Vec<(String,)> =
-        match sqlx::query_as("SELECT data FROM site_page ORDER BY created_at, id")
-            .fetch_all(&state.pool)
-            .await
-        {
-            Ok(rows) => rows,
-            Err(e) => {
-                tracing::warn!(error = %e, "menu pages failed to load");
-                return Vec::new();
-            }
-        };
-    rows.iter()
-        .filter_map(|(data,)| serde_json::from_str::<serde_json::Value>(data).ok())
-        .filter_map(|v| Page::lenient(&v))
-        .filter(|p| p.published && p.slug != "home" && p.slug != "privacy")
-        .map(|p| context! { slug => p.slug, title => p.title })
+    let rows: Vec<(String, String)> = match sqlx::query_as(
+        "SELECT json_extract(data, '$.slug'),
+                CASE WHEN json_type(data, '$.title') = 'text'
+                     THEN json_extract(data, '$.title') ELSE '' END
+         FROM site_page
+         WHERE CASE WHEN json_valid(data)
+                    THEN json_type(data, '$.slug') = 'text'
+                         AND json_type(data, '$.published') = 'true'
+                    ELSE 0 END
+         ORDER BY created_at, id",
+    )
+    .fetch_all(&state.pool)
+    .await
+    {
+        Ok(rows) => rows,
+        Err(e) => {
+            tracing::warn!(error = %e, "menu pages failed to load");
+            return Vec::new();
+        }
+    };
+    rows.into_iter()
+        .filter(|(slug, _)| slug != "home" && slug != "privacy")
+        .map(|(slug, title)| context! { slug => slug, title => title })
         .collect()
 }
 

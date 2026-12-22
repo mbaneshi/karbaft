@@ -4,7 +4,8 @@ export const TRANSLATIONS = {
 	intro:
 		"See each page's text beside its translation and write it. Translations stay drafts, hidden from visitors, until you publish them. Translating never changes the Persian text of the site.",
 	noLanguage: 'No second language is switched on for the site yet.',
-	noLanguageText: 'In the site settings, under "Languages", switch on Arabic or English.',
+	noLanguageText: 'Switch on Arabic or English on the "Languages" screen; then write the translations here.',
+	toLanguages: 'Go to "Languages"',
 	languages: 'Language',
 	targets: 'Parts of the site',
 	siteName: 'Site name and tagline',

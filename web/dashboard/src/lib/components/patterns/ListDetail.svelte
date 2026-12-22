@@ -23,6 +23,7 @@
 		HistoryLoader,
 		Linker,
 		ListLoader,
+		ListState,
 		PatternColumn,
 		Revealer,
 		RowLoader,
@@ -37,6 +38,9 @@
 	 * create open the `EntityForm` pattern in the same sheet. Everything
 	 * specific comes from `entity` and the loaders; the screen decides
 	 * permissions by passing (or not passing) `reveal`, `loadValue` and `run`.
+	 * The `actions` snippet is handed what the list shows (the applied search,
+	 * the filters, the visible columns), so a toolbar button such as export
+	 * needs no binding to them.
 	 */
 	let {
 		entity,
@@ -76,8 +80,8 @@
 		/** A row to open on arrival (a foreign-key link). */
 		openKey?: string;
 		idPrefix?: string;
-		/** Extra toolbar buttons (export, …). */
-		actions?: Snippet;
+		/** Extra toolbar buttons (export, …); receives what the list shows. */
+		actions?: Snippet<[ListState]>;
 	} = $props();
 
 	const canEdit = $derived(!!loadValue && !!entity.commands.update);
@@ -236,7 +240,7 @@
 			</form>
 		{/if}
 		<div class="bar-actions">
-			{@render actions?.()}
+			{@render actions?.({ q, filters, visible })}
 			{#if canCreate}
 				<Button variant="primary" icon="plus" onclick={startCreate}>{PATTERNS.create(entity.label)}</Button>
 			{/if}

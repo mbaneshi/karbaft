@@ -5,8 +5,22 @@
 # The dashboard source and the public theme's static files (the icon sprite)
 # are copied into the container (host node_modules hold native binaries for
 # the host); baselines and results are copied back.
+# Only the project `chromium` writes a baseline: `chromium-tree` shares its
+# files and must match them, so a refresh that names no project is given
+# `--project=chromium`.
 set -euo pipefail
 cd "$(dirname "$0")/.."
+update=0
+project=0
+for arg in "$@"; do
+	case "$arg" in
+		--update-snapshots | --update-snapshots=* | -u) update=1 ;;
+		--project | --project=*) project=1 ;;
+	esac
+done
+if [ "$update" = 1 ] && [ "$project" = 0 ]; then
+	set -- "$@" --project=chromium
+fi
 version=$(node -p "require('./node_modules/@playwright/test/package.json').version")
 exec docker run --rm --ipc=host -e CI=1 -v "$PWD":/src -v "$PWD/../../themes/default/static":/theme-static:ro "mcr.microsoft.com/playwright:v${version}-noble" bash -c '
 	set -u

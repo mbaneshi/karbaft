@@ -78,6 +78,27 @@ async fn post(app: &Router, cookie: &str, slug: &str, published: bool) {
     assert!(status.is_success(), "create post: {status} {body}");
 }
 
+async fn page(
+    app: &Router,
+    cookie: &str,
+    slug: &str,
+    title: Value,
+    published: Value,
+) -> StatusCode {
+    let data = json!({"slug": slug, "title": title, "published": published,
+        "doc": {"sections": [{"blocks": [{"id": "t", "type": "text",
+            "props": {"markdown": "متن ".repeat(2000)}}]}]}});
+    send(
+        app,
+        "POST",
+        "/v1/entities/page",
+        Some(cookie),
+        Some(json!({"data": data})),
+    )
+    .await
+    .0
+}
+
 /// The header's menu and the footer's copy of it, from any public page.
 async fn chrome(app: &Router) -> (String, String) {
     let (_, _, html) = send(app, "GET", "/blog", None, None).await;
@@ -130,4 +151,43 @@ async fn the_owners_own_menu_is_left_alone() {
     assert_eq!(status, StatusCode::OK, "{body}");
     let (nav, _) = chrome(&app).await;
     assert!(nav.contains(BLOG), "{nav}");
+}
+
+/// The menu is built on every public page, from the slug, title and
+/// published flag alone: a page's content, however long, is not read for it.
+/// What it lists must stay what it always listed.
+#[tokio::test]
+async fn the_menu_lists_published_pages_by_title_and_nothing_else() {
+    let (app, cookie, _dir) = setup().await;
+    assert!(
+        page(&app, &cookie, "about", json!("دربارهٔ ما"), json!(true))
+            .await
+            .is_success()
+    );
+    assert!(
+        page(&app, &cookie, "services", json!("خدمات"), json!(true))
+            .await
+            .is_success()
+    );
+    assert!(
+        page(&app, &cookie, "draft", json!("پیش‌نویس"), json!(false))
+            .await
+            .is_success()
+    );
+    // The home page and the privacy notice are never menu entries; a fresh
+    // site may already have them, so their creation may be refused.
+    page(&app, &cookie, "home", json!("خانه"), json!(true)).await;
+    page(&app, &cookie, "privacy", json!("حریم خصوصی"), json!(true)).await;
+
+    let (nav, _) = chrome(&app).await;
+    let about = nav.find(r#"<a href="/about">دربارهٔ ما</a>"#);
+    let services = nav.find(r#"<a href="/services">خدمات</a>"#);
+    assert!(
+        about.is_some() && services.is_some(),
+        "published pages: {nav}"
+    );
+    assert!(about < services, "oldest first: {nav}");
+    for absent in [r#"href="/draft""#, r#"href="/home""#, r#"href="/privacy""#] {
+        assert!(!nav.contains(absent), "{absent} is not a menu entry: {nav}");
+    }
 }

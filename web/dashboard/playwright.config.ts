@@ -1,4 +1,5 @@
 import { defineConfig, devices } from '@playwright/test';
+import type { Options } from './e2e/fixtures';
 
 /**
  * Dashboard kit end-to-end gate (W1-B): screenshots of the frame and the
@@ -11,7 +12,7 @@ import { defineConfig, devices } from '@playwright/test';
  * one CI runs (`pnpm e2e:docker`, `pnpm e2e:update`); fonts render
  * differently on macOS, so run screenshots through Docker locally.
  */
-export default defineConfig({
+export default defineConfig<Options>({
 	testDir: 'e2e',
 	snapshotPathTemplate: '{testDir}/__screenshots__/{testFilePath}/{arg}{ext}',
 	fullyParallel: true,
@@ -27,7 +28,17 @@ export default defineConfig({
 		timezoneId: 'Asia/Tehran',
 		trace: 'retain-on-failure'
 	},
-	projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'] } }],
+	projects: [
+		{ name: 'chromium', use: { ...devices['Desktop Chrome'] } },
+		// Draws every screen that has a document from that document (UI primitives stage 6b-2),
+		// against the same baselines: `snapshotPathTemplate` holds no project name. It never
+		// writes a baseline: `--update-snapshots` always goes with `--project=chromium`.
+		{
+			name: 'chromium-tree',
+			testMatch: /(bazdid|patterns|daftar-table|screens)\.spec\.ts$/,
+			use: { ...devices['Desktop Chrome'], tree: true }
+		}
+	],
 	webServer: {
 		command: 'pnpm build && pnpm preview --port 4173 --strictPort',
 		url: 'http://localhost:4173/admin/',
