@@ -27,9 +27,11 @@ Rules:
 
 - The first line is `# نسخه …`; the page draws its own heading, so that line
   is dropped. Everything after it is Markdown (raw HTML is escaped).
-- Claim only what the code does in the build that ships. Production builds with
-  `--no-default-features --features leads`, so shop, licences and CAD are off:
-  do not announce them as available.
+- Claim only what the code does in the build that ships. Since v0.18.23 production
+  builds the eight default features (leads, appointments, shop, licenses, journeys,
+  redirects, seo, aliases; FD-60), so those may be announced. CAD is off: do not
+  announce it as available. A module can be switched off for one site, so write
+  "a site that has X" where a feature needs its module.
 - No external links or images (no foreign assets on public pages).
 - Keep it short: a handful of bullets per section; drop a section that is empty.
 - The filename must be exactly `vMAJOR.MINOR.PATCH.md`; anything else is

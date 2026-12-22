@@ -2,7 +2,7 @@
 //! server runs them.
 
 use karb_core::sdk::testkit::TestSite as Site;
-use karb_core::sdk::{PageError, PageInput, Read, Value, json};
+use karb_core::sdk::{PageError, PageInput, Read, Value, json, sqlx};
 use karb_module_licenses::{Licenses, addresses, detail_page, list_page};
 
 fn license(id: &str, title: &str, items: Value) -> Value {
@@ -143,4 +143,235 @@ async fn sitemap_lists_index_and_every_license() {
         .map(|e| e.path)
         .collect();
     assert_eq!(paths, ["/licenses", "/licenses/7", "/licenses/9"]);
+}
+
+// --- The finder (stage 2): search and filters in the address.
+
+/// [`license`] with some fields replaced.
+fn with(id: &str, title: &str, extra: Value) -> Value {
+    let mut l = license(id, title, json!([]));
+    for (k, v) in extra.as_object().unwrap() {
+        l[k] = v.clone();
+    }
+    l
+}
+
+fn item(kind: &str, seq: i64, label: &str, mode: Option<&str>) -> Value {
+    json!({"kind": kind, "seq": seq, "label": label, "mode": mode})
+}
+
+/// Five licences (those of rah-andaz's own search test) with what the
+/// filters read, and the names of their three sectors.
+async fn finder_site() -> Site {
+    let s = Site::new(vec![Box::new(Licenses)]).await;
+    let licenses = json!([
+        with(
+            "1",
+            "پروانه کسب رستوران",
+            json!({
+            "tags": "غذا، پذیرایی", "issuer": "اتحادیه صنفی", "sector": "food",
+            "issue_duration": "7 روز کاری", "receiver_types": "اشخاص حقیقی",
+            "items": [item("document", 1, "کارت ملی", None),
+                      item("inquiry", 1, "استعلام پست", Some("برخط"))]})
+        ),
+        with(
+            "2",
+            "پروانه کسب رستوران سنتی (عرضه قلیان ممنوع است)",
+            json!({
+            "tags": "غذا", "sector": "food", "issue_duration": "2 ماه",
+            "receiver_types": "اشخاص حقوقی",
+            "items": [item("condition", 1, "حداقل سن ۱۸ سال", None),
+                      item("document", 1, "کارت ملی", None),
+                      item("inquiry", 1, "استعلام اماکن", Some("غیر برخط"))]})
+        ),
+        with(
+            "3",
+            "پروانه کسب خرده فروشی لبنیات ارگانيك",
+            json!({
+            "tags": "شیر، ماست", "sector": "retail", "issue_duration": "20 روز کاری",
+            "receiver_types": "اشخاص حقیقی، اشخاص حقوقی"})
+        ),
+        with(
+            "4",
+            "پروانه کسب کافی شاپ",
+            json!({
+            "tags": "قهوه، رستوران کوچک", "sector": "food"})
+        ),
+        with(
+            "5",
+            "مجوز آموزشگاه رانندگی",
+            json!({
+            "issuer": "پلیس راهور", "sector": "education", "issue_duration": "45 روز",
+            "receiver_types": "اشخاص حقیقی، اتباع خارجی حقیقی"})
+        ),
+    ]);
+    s.run(
+        "licenses.import",
+        json!({"licenses": licenses, "sectors": [
+            {"slug": "food", "name": "غذا و خوراکی"},
+            {"slug": "retail", "name": "فروشگاه و بازرگانی"},
+            {"slug": "education", "name": "آموزش"}]}),
+    )
+    .await
+    .unwrap();
+    s
+}
+
+fn asks(pairs: &[(&str, &str)]) -> PageInput {
+    let mut input = PageInput::default();
+    for (k, v) in pairs {
+        input.query.insert((*k).into(), (*v).into());
+    }
+    input
+}
+
+async fn found(s: &Site, pairs: &[(&str, &str)]) -> Vec<String> {
+    let mut read = Read::begin(s.pool()).await.unwrap();
+    let data = list_page(&mut read, asks(pairs)).await.unwrap();
+    ids(&data).into_iter().map(str::to_owned).collect()
+}
+
+fn sorted(mut v: Vec<String>) -> Vec<String> {
+    v.sort();
+    v
+}
+
+#[tokio::test]
+async fn the_finder_searches_title_tags_and_issuer() {
+    let s = finder_site().await;
+    // Title hits first, the shorter title first; then the tag hit.
+    assert_eq!(found(&s, &[("q", "رستوران")]).await, ["1", "2", "4"]);
+    // Arabic or Persian spelling, in the data or in the query.
+    assert_eq!(found(&s, &[("q", "لبنیات ارگانیک")]).await, ["3"]);
+    assert_eq!(found(&s, &[("q", "ماست")]).await, ["3"]);
+    assert_eq!(found(&s, &[("q", "راهور")]).await, ["5"]);
+    assert_eq!(found(&s, &[("q", "رستوران سنتی")]).await, ["2"]);
+}
+
+#[tokio::test]
+async fn a_view_that_matches_nothing_is_a_page_that_says_so() {
+    let s = finder_site().await;
+    let mut read = Read::begin(s.pool()).await.unwrap();
+    let data = list_page(&mut read, asks(&[("q", "رستوران رانندگی")]))
+        .await
+        .unwrap();
+    assert_eq!(data["total"], json!(0));
+    assert_eq!(data["filtered"], json!(true));
+    assert_eq!(data["catalogue"], json!(5));
+    assert!(ids(&data).is_empty());
+    // A page past the last is still not found.
+    let e = list_page(&mut read, asks(&[("q", "رستوران"), ("p", "2")]))
+        .await
+        .unwrap_err();
+    assert!(matches!(e, PageError::NotFound));
+}
+
+#[tokio::test]
+async fn the_finder_filters_by_sector_applicant_speed_and_offline_checks() {
+    let s = finder_site().await;
+    assert_eq!(
+        sorted(found(&s, &[("sector", "food")]).await),
+        ["1", "2", "4"]
+    );
+    assert_eq!(found(&s, &[("who", "foreign")]).await, ["5"]);
+    assert_eq!(sorted(found(&s, &[("who", "company")]).await), ["2", "3"]);
+    // Up to a working week; up to 30 working days; longer (2 months are 44).
+    assert_eq!(found(&s, &[("speed", "fast")]).await, ["1"]);
+    assert_eq!(found(&s, &[("speed", "mid")]).await, ["3"]);
+    assert_eq!(sorted(found(&s, &[("speed", "slow")]).await), ["2", "5"]);
+    assert_eq!(found(&s, &[("offline", "some")]).await, ["2"]);
+    assert_eq!(
+        sorted(found(&s, &[("offline", "none")]).await),
+        ["1", "3", "4", "5"]
+    );
+    // Filters combine with each other and with a query.
+    assert_eq!(
+        found(
+            &s,
+            &[("q", "رستوران"), ("sector", "food"), ("who", "company")]
+        )
+        .await,
+        ["2"]
+    );
+    // A value that is not one of the choices is no filter.
+    assert_eq!(found(&s, &[("speed", "instant")]).await.len(), 5);
+}
+
+#[tokio::test]
+async fn without_a_query_the_lightest_licences_come_first() {
+    let s = finder_site().await;
+    // Requirements 0, 0, 0, 2, 3; among the three with none: 20 days, 45
+    // days, no stated time.
+    assert_eq!(found(&s, &[]).await, ["3", "5", "4", "1", "2"]);
+}
+
+#[tokio::test]
+async fn the_list_carries_what_a_card_shows_and_the_sectors_by_name() {
+    let s = finder_site().await;
+    let mut read = Read::begin(s.pool()).await.unwrap();
+    let data = list_page(&mut read, asks(&[("q", "رستوران سنتی")]))
+        .await
+        .unwrap();
+    assert_eq!(
+        data["licenses"][0],
+        json!({"id": "2", "title": "پروانه کسب رستوران سنتی (عرضه قلیان ممنوع است)",
+               "issuer": null, "sector": "food", "sector_name": "غذا و خوراکی",
+               "requirements": 3, "days": 44, "offline": true})
+    );
+    assert_eq!(
+        data["sectors"],
+        json!([
+            {"slug": "food", "name": "غذا و خوراکی", "count": 3},
+            {"slug": "education", "name": "آموزش", "count": 1},
+            {"slug": "retail", "name": "فروشگاه و بازرگانی", "count": 1}
+        ])
+    );
+    assert_eq!(data["q"], json!("رستوران سنتی"));
+}
+
+#[tokio::test]
+async fn paging_links_keep_the_view() {
+    let s = site_with(thirty_one()).await;
+    let mut read = Read::begin(s.pool()).await.unwrap();
+    let one = list_page(&mut read, asks(&[("q", "مجوز"), ("who", "nobody")]))
+        .await
+        .unwrap();
+    assert_eq!(one["total"], json!(31));
+    assert_eq!(one["prev_href"], json!(null));
+    assert_eq!(
+        one["next_href"],
+        json!("/licenses?q=%D9%85%D8%AC%D9%88%D8%B2&p=2")
+    );
+    // `?p=` is the page, as on the old site; `?page=` still works.
+    let two = list_page(&mut read, asks(&[("q", "مجوز"), ("p", "2")]))
+        .await
+        .unwrap();
+    assert_eq!(ids(&two).len(), 1);
+    assert_eq!(
+        two["prev_href"],
+        json!("/licenses?q=%D9%85%D8%AC%D9%88%D8%B2")
+    );
+    let plain = list_page(&mut read, asks(&[("page", "2")])).await.unwrap();
+    assert_eq!(plain["page"], json!(2));
+    assert_eq!(plain["prev_href"], json!("/licenses"));
+    assert_eq!(plain["filtered"], json!(false));
+}
+
+#[tokio::test]
+async fn a_site_imported_before_the_finder_still_lists_and_searches_titles() {
+    let s = finder_site().await;
+    sqlx::query("DELETE FROM licenses_finder")
+        .execute(s.pool())
+        .await
+        .unwrap();
+    assert_eq!(found(&s, &[]).await.len(), 5);
+    // The title is folded on the way; tags and the issuer are not there.
+    assert_eq!(found(&s, &[("q", "رستوران")]).await, ["1", "2"]);
+    assert!(found(&s, &[("q", "ماست")]).await.is_empty());
+    // What was never worked out matches no speed or offline filter.
+    assert!(found(&s, &[("speed", "fast")]).await.is_empty());
+    assert_eq!(
+        sorted(found(&s, &[("sector", "food")]).await),
+        ["1", "2", "4"]
+    );
 }

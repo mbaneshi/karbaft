@@ -101,6 +101,13 @@ export const REQUESTS = {
 	suspended: 'The suspend request was sent.',
 	resumed: 'The resume request was sent.',
 	failedAt: 'Failed step',
+	blockedForm: 'Until these are fixed, an accepted request is not built:',
+	blockedRow: 'Waiting:',
+	blockers: {
+		zone: '"Domain for new sites" is empty in the control room settings.',
+		sms: 'No SMS provider is switched on for this site, so the setup link cannot reach the business owner.'
+	} as Record<string, string>,
+	fixZone: 'Set the domain',
 	linkFailedHint: 'The site was built but the link SMS did not arrive; send a new link by hand.',
 	states: {
 		requested: 'Waiting for approval',

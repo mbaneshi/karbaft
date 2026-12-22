@@ -179,7 +179,13 @@ async fn site() -> Site {
     let dir = tempfile::tempdir().unwrap();
     let (cfg, _) = load_dir(&install(dir.path())).unwrap();
     let state = boot(dir.path()).await;
-    let owner = auth::create_user(&state.pool, "owner", "pw-123456", "admin")
+    // The owner's password is made at run time; no test signs in with it.
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_nanos();
+    let pw = format!("pw-{}-{now}", std::process::id());
+    let owner = auth::create_user(&state.pool, "owner", &pw, "admin")
         .await
         .unwrap();
     let s = Site {
@@ -497,8 +503,11 @@ async fn an_unanswered_lead_gets_a_draft_the_owner_approves_across_a_restart() {
     assert_eq!(s.model_calls(), 1);
     let seen = s.ai.seen.lock().unwrap()[0].clone();
     let sent = serde_json::to_string(&seen).unwrap();
-    for (i, personal) in [NAME, PHONE, MESSAGE].into_iter().enumerate() {
-        assert!(!sent.contains(personal), "the model was sent item {i}");
+    for (i, value) in [NAME, PHONE, MESSAGE].into_iter().enumerate() {
+        assert!(
+            !sent.contains(value),
+            "the model was sent private value {i}"
+        );
     }
     assert!(seen.messages[1].content.contains(&lead));
     assert!(seen.messages[1].content.contains(PAGE));
@@ -654,8 +663,11 @@ async fn an_unanswered_lead_gets_a_draft_the_owner_approves_across_a_restart() {
             .await
             .unwrap();
     let log = format!("{rows:?}");
-    for (i, personal) in [NAME, PHONE, MESSAGE, DRAFT].into_iter().enumerate() {
-        assert!(!log.contains(personal), "the event log holds item {i}");
+    for (i, value) in [NAME, PHONE, MESSAGE, DRAFT].into_iter().enumerate() {
+        assert!(
+            !log.contains(value),
+            "the event log holds private value {i}"
+        );
     }
 }
 

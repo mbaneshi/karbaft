@@ -1,0 +1,139 @@
+{
+  "type": "wallet-figures",
+  "label": "رقم‌های کیف پول",
+  "hint": "",
+  "description": "The wallet of this site as a few headline figures: what can be spent, what is held, what has been spent so far. A balance has no previous period, so no figure carries a comparison.",
+  "group": "data",
+  "schema": {
+    "type": "object",
+    "x-order": [
+      "figures",
+      "note"
+    ],
+    "required": [
+      "figures"
+    ],
+    "additionalProperties": false,
+    "properties": {
+      "figures": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "required": [
+            "key",
+            "label",
+            "value"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "key": {
+              "type": "string"
+            },
+            "label": {
+              "type": "string"
+            },
+            "value": {
+              "type": "number"
+            },
+            "format": {
+              "type": "string",
+              "enum": [
+                "number",
+                "rial",
+                "compact"
+              ]
+            },
+            "hint": {
+              "type": "string"
+            }
+          }
+        },
+        "x-fact": true,
+        "x-label": "رقم‌ها"
+      },
+      "note": {
+        "type": [
+          "string",
+          "null"
+        ],
+        "x-fact": true,
+        "x-label": "یادداشت"
+      }
+    }
+  },
+  "variants": [
+    {
+      "id": "figures",
+      "label": "رقم‌ها",
+      "hint": "",
+      "description": ""
+    }
+  ],
+  "accepts": "nothing",
+  "reads": "wallet.status",
+  "fixtures": [
+    {
+      "id": "prepaid",
+      "label": "کیف پول فعال",
+      "node": {
+        "id": "prepaid",
+        "type": "wallet-figures",
+        "props": {
+          "figures": [
+            {
+              "key": "available",
+              "label": "قابل استفاده",
+              "value": 1850000,
+              "format": "rial"
+            },
+            {
+              "key": "held",
+              "label": "رزروشده",
+              "value": 150000,
+              "format": "rial"
+            },
+            {
+              "key": "spent",
+              "label": "مصرف تا امروز",
+              "value": 642000,
+              "format": "rial",
+              "hint": "۳۸ بار استفاده"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "free",
+      "label": "کیف پول هنوز فعال نشده",
+      "node": {
+        "id": "free",
+        "type": "wallet-figures",
+        "props": {
+          "figures": [
+            {
+              "key": "available",
+              "label": "قابل استفاده",
+              "value": 0,
+              "format": "rial"
+            },
+            {
+              "key": "held",
+              "label": "رزروشده",
+              "value": 0,
+              "format": "rial"
+            },
+            {
+              "key": "spent",
+              "label": "مصرف تا امروز",
+              "value": 0,
+              "format": "rial",
+              "hint": "۰ بار استفاده"
+            }
+          ],
+          "note": "کیف پول هنوز فعال نشده است؛ مصرف ثبت می‌شود اما هزینه‌ای کم نمی‌شود."
+        }
+      }
+    }
+  ]
+}

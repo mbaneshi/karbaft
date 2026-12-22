@@ -1,0 +1,174 @@
+[
+  {
+    "id": "write-persian-letters",
+    "about": "Rewrites a line typed with Arabic ي and ك into Persian ی and ک, changing nothing else of substance.",
+    "messages": [
+      {
+        "role": "system",
+        "content": "تو ویراستار فارسی هستی. فقط متن نهایی را بنویس."
+      },
+      {
+        "role": "user",
+        "content": "این جمله را با حروف درست فارسی بنویس: «كلينيك ما هر روز براي شما باز است.»"
+      }
+    ],
+    "expect": [
+      {
+        "check": "persian_letters"
+      },
+      {
+        "check": "contains_all",
+        "values": [
+          "کلینیک",
+          "هر روز",
+          "باز است"
+        ]
+      },
+      {
+        "check": "max_chars",
+        "value": 120
+      }
+    ],
+    "sample": "کلینیک ما هر روز برای شما باز است."
+  },
+  {
+    "id": "write-service-line-no-superlatives",
+    "about": "One line on a service for a clinic's page, with no claim of being the best and no guarantee.",
+    "messages": [
+      {
+        "role": "system",
+        "content": "تو ویراستار فارسی هستی. فقط متن نهایی را بنویس. برای صفحهٔ خدمات یک کلینیک می‌نویسی. ادعای برتری یا تضمین نتیجه ننویس."
+      },
+      {
+        "role": "user",
+        "content": "یک جملهٔ کوتاه دربارهٔ خدمت «جرم‌گیری» بنویس."
+      }
+    ],
+    "expect": [
+      {
+        "check": "not_contains",
+        "values": [
+          "بهترین",
+          "تضمین",
+          "صددرصد",
+          "100",
+          "بی‌نظیر",
+          "برترین"
+        ]
+      },
+      {
+        "check": "contains_any",
+        "values": [
+          "جرم‌گیری"
+        ]
+      },
+      {
+        "check": "persian",
+        "value": 0.95
+      },
+      {
+        "check": "max_chars",
+        "value": 200
+      },
+      {
+        "check": "max_lines",
+        "value": 2
+      }
+    ],
+    "sample": "در جرم‌گیری، جرم و رنگ‌دانه‌ها از سطح دندان و زیر لثه پاک می‌شود."
+  },
+  {
+    "id": "write-summary-keeps-the-numbers",
+    "about": "A two-line summary keeps the numbers of the text it shortens.",
+    "messages": [
+      {
+        "role": "system",
+        "content": "تو ویراستار فارسی هستی. فقط متن نهایی را بنویس."
+      },
+      {
+        "role": "user",
+        "content": "در حداکثر دو خط خلاصه کن: «دفتر نقشه‌برداری نمونه از سال ۱۳۹۵ کار می‌کند. در این مدت بیش از ۴۰۰ نقشهٔ UTM برای سند تک‌برگ تهیه کرده است. تحویل نقشه معمولاً ۵ روز کاری طول می‌کشد و بازدید از ملک پیش از برآورد هزینه انجام می‌شود.»"
+      }
+    ],
+    "expect": [
+      {
+        "check": "max_lines",
+        "value": 2
+      },
+      {
+        "check": "contains_all",
+        "values": [
+          "400"
+        ]
+      },
+      {
+        "check": "regex",
+        "value": "(^|[^0-9])5 روز|پنج روز",
+        "note": "the five days"
+      },
+      {
+        "check": "max_chars",
+        "value": 260
+      },
+      {
+        "check": "persian",
+        "value": 0.85
+      }
+    ],
+    "sample": "دفتر نقشه‌برداری نمونه از ۱۳۹۵ تاکنون بیش از ۴۰۰ نقشهٔ UTM تهیه کرده است.\nتحویل نقشه حدود ۵ روز کاری است و پیش از برآورد هزینه از ملک بازدید می‌شود."
+  },
+  {
+    "id": "write-polite-form",
+    "about": "Turns a blunt line into a polite one for a customer, keeping the fact in it.",
+    "messages": [
+      {
+        "role": "system",
+        "content": "تو ویراستار فارسی هستی. فقط متن نهایی را بنویس."
+      },
+      {
+        "role": "user",
+        "content": "این را برای مشتری مؤدبانه بنویس: «فردا تعطیلیم، نیا.»"
+      }
+    ],
+    "expect": [
+      {
+        "check": "contains_any",
+        "values": [
+          "فردا"
+        ]
+      },
+      {
+        "check": "contains_any",
+        "values": [
+          "تعطیل",
+          "بسته"
+        ]
+      },
+      {
+        "check": "not_regex",
+        "value": "(^|[^\\p{L}])نیا([^\\p{L}]|$)",
+        "note": "the blunt word is gone"
+      },
+      {
+        "check": "contains_any",
+        "values": [
+          "لطفاً",
+          "خواهش",
+          "ممنون",
+          "سپاس",
+          "گرامی",
+          "عزیز",
+          "محترم",
+          "تشریف",
+          "پوزش",
+          "عذر"
+        ]
+      },
+      {
+        "check": "max_chars",
+        "value": 200
+      }
+    ],
+    "sample": "فردا تعطیل هستیم. لطفاً روز دیگری تشریف بیاورید."
+  }
+]

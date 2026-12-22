@@ -288,3 +288,121 @@ async fn unknown_fields_are_still_refused() {
     );
     assert_eq!(count(&s, "licenses_license").await, 0);
 }
+
+// --- v3: what the finder reads.
+
+type FinderRow = (String, String, String, i64, i64, Option<i64>);
+
+async fn finder_row(s: &Site, id: &str) -> Option<FinderRow> {
+    sqlx::query_as(
+        "SELECT title_n, tags_n, issuer_n, requirement_count, offline_check_count,
+                issue_working_days FROM licenses_finder WHERE license_id = ?",
+    )
+    .bind(id)
+    .fetch_optional(s.pool())
+    .await
+    .unwrap()
+}
+
+#[tokio::test]
+async fn the_import_writes_what_the_finder_reads() {
+    let s = site().await;
+    let mut l = license(
+        "1",
+        "پروانه كسب (رستوران)",
+        json!([
+        item("condition", 1, "حداقل سن ۱۸ سال"),
+        item("condition", 2, "* شرایط ابطال پروانه"),
+        item("document", 1, "کارت ملی"),
+        {"kind": "inquiry", "seq": 1, "label": "استعلام اماکن", "mode": "غیر برخط"},
+        {"kind": "inquiry", "seq": 2, "label": "استعلام پست", "mode": "برخط"},
+        item("cost", 1, "هزینه صدور")]),
+    );
+    l["tags"] = json!("غذا، پذيرايي");
+    s.run("licenses.import", json!({"licenses": [l]}))
+        .await
+        .unwrap();
+    // Folded for search; four real requirements (the revocation rule and the
+    // cost are not), one inquiry offline; "7 روز کاری" is seven working days.
+    assert_eq!(
+        finder_row(&s, "1").await,
+        Some((
+            "پروانه کسب رستوران".to_owned(),
+            "غذا پذیرایی".to_owned(),
+            "اتحادیه".to_owned(),
+            4,
+            1,
+            Some(7)
+        ))
+    );
+    // A second import of the licence replaces the row.
+    let mut again = license("1", "مجوز تازه", json!([]));
+    again["issue_duration"] = json!(null);
+    s.run("licenses.import", json!({"licenses": [again]}))
+        .await
+        .unwrap();
+    assert_eq!(
+        finder_row(&s, "1").await,
+        Some((
+            "مجوز تازه".to_owned(),
+            String::new(),
+            "اتحادیه".to_owned(),
+            0,
+            0,
+            None
+        ))
+    );
+    assert_eq!(rows(&s, "SELECT count(*) FROM licenses_finder").await, 1);
+}
+
+#[tokio::test]
+async fn sector_names_are_stored_and_renamed() {
+    let s = site().await;
+    s.run(
+        "licenses.import",
+        json!({"licenses": [], "sectors": [{"slug": "food", "name": "غذا"}]}),
+    )
+    .await
+    .unwrap();
+    s.run(
+        "licenses.import",
+        json!({"licenses": [], "sectors": [{"slug": "food", "name": "غذا و خوراکی"},
+                                             {"slug": "retail", "name": "فروشگاه"}]}),
+    )
+    .await
+    .unwrap();
+    let names: Vec<(String, String)> =
+        sqlx::query_as("SELECT slug, name FROM licenses_sector ORDER BY slug")
+            .fetch_all(s.pool())
+            .await
+            .unwrap();
+    assert_eq!(
+        names,
+        [
+            ("food".to_owned(), "غذا و خوراکی".to_owned()),
+            ("retail".to_owned(), "فروشگاه".to_owned())
+        ]
+    );
+    // A sector with no name is refused.
+    let e = s
+        .run(
+            "licenses.import",
+            json!({"licenses": [], "sectors": [{"slug": "x", "name": " "}]}),
+        )
+        .await
+        .unwrap_err();
+    assert!(matches!(e, CommandError::Invalid(_)), "{e:?}");
+}
+
+#[tokio::test]
+async fn an_over_long_tag_list_is_refused() {
+    let s = site().await;
+    let mut l = license("1", "الف", json!([]));
+    l["tags"] = json!("ت".repeat(2001));
+    let e = s
+        .run("licenses.import", json!({"licenses": [l]}))
+        .await
+        .unwrap_err();
+    assert!(matches!(e, CommandError::Invalid(_)), "{e:?}");
+    assert_eq!(count(&s, "licenses_license").await, 0);
+}
