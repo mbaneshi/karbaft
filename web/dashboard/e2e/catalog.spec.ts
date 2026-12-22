@@ -56,8 +56,13 @@ const ENTRIES = [
 	'toaster',
 	'toggle',
 	'tooltip',
+	'view-grid',
+	'view-stack',
 	'world-map'
 ];
+
+/** The composable entries: each is drawn from its view Definition through ViewTree too (UI primitives stage 6b-1). */
+const TREE = ['bar-chart', 'data-table', 'donut-chart', 'entity-form', 'line-chart', 'list-detail', 'report-panel', 'stat-card'];
 
 test('the catalog index lists every entry', async ({ page, external }) => {
 	void external;
@@ -100,6 +105,31 @@ for (const id of ENTRIES) {
 				expect(open.violations, `${id}/${o.id} open`).toEqual([]);
 				await closeOverlay(page, trigger);
 			}
+		});
+	}
+}
+
+for (const id of TREE) {
+	for (const size of SIZES) {
+		for (const mode of MODES) {
+			test(`tree: ${id} ${size.width} ${mode}`, async ({ page, external }) => {
+				void external;
+				await page.setViewportSize(size);
+				await open(page, `/dev-kit/catalog/${id}?view=tree`, mode);
+				await expect(page.locator('[data-fixture]').first()).toBeVisible();
+				await settle(page);
+				// Today's baseline, under the same name: the tree draws the gallery exactly.
+				await expect(page).toHaveScreenshot(`${id}-${size.width}-${mode}.png`, { fullPage: true });
+			});
+		}
+	}
+	for (const mode of MODES) {
+		test(`axe: tree ${id} ${mode}`, async ({ page, external }) => {
+			void external;
+			await open(page, `/dev-kit/catalog/${id}?view=tree`, mode);
+			await expect(page.locator('[data-fixture]').first()).toBeVisible();
+			await settle(page);
+			expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
 		});
 	}
 }

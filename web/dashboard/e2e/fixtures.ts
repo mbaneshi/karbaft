@@ -1,4 +1,5 @@
 import { test as base, expect, type Page } from '@playwright/test';
+import VIEWS from './fixtures/views.json' with { type: 'json' };
 
 /** What the mocked API answers; enough for the frame and the gallery. */
 const API: Record<string, unknown> = {
@@ -17,7 +18,9 @@ const API: Record<string, unknown> = {
 		}
 	],
 	'GET /v1/site/info': { site_name: 'کافه نمونه', operator_name: 'ارائه‌دهندهٔ سرویس', bale_bot: true },
-	'GET /v1/version': { version: '0.9.0', build: 'abc123def456' }
+	'GET /v1/version': { version: '0.9.0', build: 'abc123def456' },
+	// The view Definitions, as `GET /v1/views` serves them (written by `cargo test -p karb-server --test views`).
+	'GET /v1/views': VIEWS
 };
 
 /** Fixed clock so "today" in the date pickers is stable: 17 Azar 1405. */

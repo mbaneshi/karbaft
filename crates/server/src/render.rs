@@ -198,7 +198,7 @@ fn persian_digits(s: &str) -> String {
 
 /// `{{ "2026-12-08T…"|jalali }}` → `۱۷ آذر ۱۴۰۵`. Anything that does not
 /// start `YYYY-MM-DD` is returned unchanged.
-fn jalali_filter(s: &str) -> String {
+pub(crate) fn jalali_filter(s: &str) -> String {
     let part = |r: std::ops::Range<usize>| s.get(r).and_then(|p| p.parse::<i64>().ok());
     let ok = s.len() >= 10 && s.as_bytes()[4] == b'-' && s.as_bytes()[7] == b'-';
     match (ok, part(0..4), part(5..7), part(8..10)) {

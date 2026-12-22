@@ -4,6 +4,7 @@
 	import { movedTo } from '$lib/messages/pagePreview';
 	import { UI } from '$lib/messages/ui';
 	import BlockCard from './BlockCard.svelte';
+	import SavePiece from './SavePiece.svelte';
 	import { dropIndex, reorder } from './reorder';
 	import { isContainer, type Block, type OutlineCx } from './outline';
 
@@ -100,6 +101,18 @@
 		cx.journal?.record({ op: 'wrap', ids, node: { id, type, props: {} } });
 		picked = [];
 	}
+
+	/** «ذخیره به‌عنوان قطعه» (stage 5c-2): one selected block that is not a piece itself. */
+	const one = $derived(selection.length === 1 ? list[at(selection[0])] : undefined);
+	const savable = $derived(cx.builder && one !== undefined && one.version === undefined);
+	let saving = $state(false);
+	function saved(instance: Block) {
+		const k = at(instance.id);
+		if (k >= 0) list.splice(k, 1, instance);
+		picked = [];
+		cx.announce(UI.pieceSaved);
+		void cx.refreshPieces();
+	}
 </script>
 
 {#each list as block, j (block.id)}
@@ -121,6 +134,12 @@
 		after={(b) => list.splice(at(block.id) + 1, 0, b)}
 	/>
 {/each}
+{#if savable && one}
+	<div class="wrap">
+		<Button onclick={() => (saving = true)}>{UI.saveAsPiece}</Button>
+	</div>
+	{#if saving}<SavePiece bind:open={saving} block={one} defs={cx.defs} idPrefix="{prefix}-piece" onsaved={saved} />{/if}
+{/if}
 {#if cx.builder && sideBySide && containers.length}
 	<div class="wrap" role="group" aria-label={UI.wrapIn}>
 		<span>{UI.wrapIn}</span>

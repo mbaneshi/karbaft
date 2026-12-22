@@ -1,0 +1,248 @@
+{
+  "type": "cards",
+  "version": 2,
+  "variants": [
+    {
+      "id": "grid",
+      "body": {
+        "id": "cards",
+        "type": "stack",
+        "props": {},
+        "children": [
+          {
+            "id": "title",
+            "type": "heading",
+            "props": {
+              "text": "{{props.title}}",
+              "level": 2
+            }
+          },
+          {
+            "id": "list",
+            "type": "grid",
+            "props": {},
+            "style": {
+              "columns": {
+                "base": "1",
+                "tablet": "2",
+                "desktop": "3"
+              }
+            },
+            "bind": {
+              "each": "{{props.items}}"
+            },
+            "children": [
+              {
+                "id": "card",
+                "type": "box",
+                "variant": "card",
+                "props": {},
+                "children": [
+                  {
+                    "id": "img",
+                    "type": "image",
+                    "props": {
+                      "image_src": "{{item.image_src}}",
+                      "image_alt": "{{item.image_alt}}"
+                    }
+                  },
+                  {
+                    "id": "mark",
+                    "type": "paragraph",
+                    "variant": "marker",
+                    "props": {
+                      "text": "{{item.marker}}"
+                    }
+                  },
+                  {
+                    "id": "name",
+                    "type": "heading",
+                    "props": {
+                      "text": "{{item.title}}",
+                      "level": 3,
+                      "href": "{{item.href}}"
+                    }
+                  },
+                  {
+                    "id": "body",
+                    "type": "paragraph",
+                    "props": {
+                      "text": "{{item.body}}"
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "list",
+      "body": {
+        "id": "cards",
+        "type": "stack",
+        "props": {},
+        "children": [
+          {
+            "id": "title",
+            "type": "heading",
+            "props": {
+              "text": "{{props.title}}",
+              "level": 2
+            }
+          },
+          {
+            "id": "list",
+            "type": "grid",
+            "props": {},
+            "style": {
+              "columns": "1"
+            },
+            "bind": {
+              "each": "{{props.items}}"
+            },
+            "children": [
+              {
+                "id": "card",
+                "type": "box",
+                "variant": "card",
+                "props": {},
+                "children": [
+                  {
+                    "id": "img",
+                    "type": "image",
+                    "props": {
+                      "image_src": "{{item.image_src}}",
+                      "image_alt": "{{item.image_alt}}"
+                    }
+                  },
+                  {
+                    "id": "mark",
+                    "type": "paragraph",
+                    "variant": "marker",
+                    "props": {
+                      "text": "{{item.marker}}"
+                    }
+                  },
+                  {
+                    "id": "name",
+                    "type": "heading",
+                    "props": {
+                      "text": "{{item.title}}",
+                      "level": 3,
+                      "href": "{{item.href}}"
+                    }
+                  },
+                  {
+                    "id": "body",
+                    "type": "paragraph",
+                    "props": {
+                      "text": "{{item.body}}"
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "strip",
+      "body": {
+        "id": "cards",
+        "type": "stack",
+        "props": {},
+        "children": [
+          {
+            "id": "title",
+            "type": "heading",
+            "props": {
+              "text": "{{props.title}}",
+              "level": 2
+            }
+          },
+          {
+            "id": "list",
+            "type": "stack",
+            "props": {},
+            "style": {
+              "direction": "row",
+              "gap": "m",
+              "justify": "center"
+            },
+            "bind": {
+              "each": "{{props.items}}"
+            },
+            "children": [
+              {
+                "id": "card",
+                "type": "stack",
+                "props": {},
+                "children": [
+                  {
+                    "id": "mark",
+                    "type": "paragraph",
+                    "variant": "marker",
+                    "props": {
+                      "text": "{{item.marker}}"
+                    }
+                  },
+                  {
+                    "id": "name",
+                    "type": "paragraph",
+                    "variant": "strong",
+                    "props": {
+                      "text": "{{item.title}}",
+                      "href": "{{item.href}}"
+                    }
+                  },
+                  {
+                    "id": "body",
+                    "type": "paragraph",
+                    "props": {
+                      "text": "{{item.body}}"
+                    },
+                    "variant": "muted"
+                  }
+                ],
+                "style": {
+                  "direction": "row",
+                  "gap": "xs",
+                  "align": "center"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ],
+  "fixtures": [
+    {
+      "items": [
+        {
+          "title": "یک"
+        }
+      ]
+    },
+    {
+      "title": "چرا ما",
+      "items": [
+        {
+          "title": "با پیوند",
+          "body": "متن کارت",
+          "href": "/about",
+          "image_src": "/static/samples/room.svg",
+          "image_alt": "اتاق",
+          "marker": "۰۱"
+        },
+        {
+          "title": "بی‌پیوند",
+          "marker": "۰۲"
+        }
+      ]
+    }
+  ]
+}

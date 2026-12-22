@@ -1,0 +1,131 @@
+{
+  "type": "image_text",
+  "version": 2,
+  "variants": [
+    {
+      "id": "image-start",
+      "body": {
+        "id": "cols",
+        "type": "grid",
+        "props": {},
+        "style": {
+          "columns": {
+            "base": "1",
+            "tablet": "2"
+          },
+          "align": "center"
+        },
+        "children": [
+          {
+            "id": "img",
+            "type": "image",
+            "props": {
+              "image_src": "{{props.image_src}}",
+              "image_alt": "{{props.image_alt}}"
+            }
+          },
+          {
+            "id": "words",
+            "type": "stack",
+            "props": {},
+            "children": [
+              {
+                "id": "title",
+                "type": "heading",
+                "props": {
+                  "text": "{{props.title}}",
+                  "level": 2
+                }
+              },
+              {
+                "id": "text",
+                "type": "text",
+                "props": {
+                  "markdown": "{{props.markdown}}"
+                }
+              },
+              {
+                "id": "cta",
+                "type": "button",
+                "props": {
+                  "label": "{{props.cta_label}}",
+                  "href": "{{props.cta_href}}",
+                  "kind": "primary"
+                }
+              }
+            ],
+            "style": {
+              "align": "start"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "image-end",
+      "body": {
+        "id": "cols",
+        "type": "grid",
+        "props": {},
+        "style": {
+          "columns": {
+            "base": "1",
+            "tablet": "2"
+          },
+          "align": "center"
+        },
+        "children": [
+          {
+            "id": "words",
+            "type": "stack",
+            "props": {},
+            "children": [
+              {
+                "id": "title",
+                "type": "heading",
+                "props": {
+                  "text": "{{props.title}}",
+                  "level": 2
+                }
+              },
+              {
+                "id": "text",
+                "type": "text",
+                "props": {
+                  "markdown": "{{props.markdown}}"
+                }
+              },
+              {
+                "id": "cta",
+                "type": "button",
+                "props": {
+                  "label": "{{props.cta_label}}",
+                  "href": "{{props.cta_href}}",
+                  "kind": "primary"
+                }
+              }
+            ],
+            "style": {
+              "align": "start"
+            }
+          },
+          {
+            "id": "img",
+            "type": "image",
+            "props": {
+              "image_src": "{{props.image_src}}",
+              "image_alt": "{{props.image_alt}}"
+            }
+          }
+        ]
+      }
+    }
+  ],
+  "fixtures": [
+    {
+      "markdown": "متن کوتاه",
+      "image_src": "/static/samples/room.svg",
+      "image_alt": "اتاق"
+    }
+  ]
+}

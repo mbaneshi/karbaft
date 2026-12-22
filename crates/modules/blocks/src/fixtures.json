@@ -113,5 +113,6 @@
   "box": {},
   "heading": { "text": "چرا ما را انتخاب کنید", "level": 2 },
   "button": { "label": "دیدن نمونه‌کارها", "href": "/work" },
-  "divider": {}
+  "divider": {},
+  "paragraph": {"text": "از ساعت ۹ صبح تا ۸ شب پذیرای شما هستیم."}
 }

@@ -26,6 +26,10 @@ pub struct Block {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub variant: Option<String>,
     pub props: Value,
+    /// The piece version an instance is linked to (UI primitives stage 5c);
+    /// absent on every other block.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub version: Option<u32>,
     /// Steps of the site's scales (`space_after`, `hide_below`,
     /// `hide_from`); absent when none is set. Read leniently: a style this
     /// binary cannot read is dropped, never the block.
@@ -274,71 +278,112 @@ impl Entity for Page {
     const AUDIT_VALUES: &'static [&'static str] = &["slug", "title", "doc", "published"];
 
     fn check(data: &Value) -> Vec<(String, String)> {
-        let mut out = vec![];
-        let slug = data["slug"].as_str().unwrap_or("");
-        if !slug_ok(slug) || RESERVED.contains(&slug) || crate::module::is_public_prefix(slug) {
-            out.push(("/slug".to_owned(), "slug".to_owned()));
+        check_doc(data, true)
+    }
+}
+
+/// `Page::check`; `pieces`: also the page after expansion
+/// (`composition::check_page`) when it holds a piece or a source repeat.
+pub(crate) fn check_doc(data: &Value, pieces: bool) -> Vec<(String, String)> {
+    use super::composition::{check_instance, check_page, is_instance};
+    let mut out = vec![];
+    let slug = data["slug"].as_str().unwrap_or("");
+    if !slug_ok(slug) || RESERVED.contains(&slug) || crate::module::is_public_prefix(slug) {
+        out.push(("/slug".to_owned(), "slug".to_owned()));
+    }
+    let mut seen = HashSet::new();
+    let id_ok = |id: &str| {
+        id.bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
+    };
+    // Stage 5c: pointers of the instances and of the source repeats so far.
+    let (mut instances, mut repeats) = (vec![], vec![]);
+    let mut blocks = node::doc_blocks(&data["doc"]).into_iter().peekable();
+    let sections = data["doc"]["sections"].as_array().into_iter().flatten();
+    for (i, section) in sections.enumerate() {
+        if let Some(a) = section["anchor"].as_str()
+            && !slug_ok(a)
+        {
+            out.push((format!("/doc/sections/{i}/anchor"), "slug".to_owned()));
         }
-        let mut seen = HashSet::new();
-        let id_ok = |id: &str| {
-            id.bytes()
-                .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
-        };
-        let mut blocks = node::doc_blocks(&data["doc"]).into_iter().peekable();
-        let sections = data["doc"]["sections"].as_array().into_iter().flatten();
-        for (i, section) in sections.enumerate() {
-            if let Some(a) = section["anchor"].as_str()
-                && !slug_ok(a)
-            {
-                out.push((format!("/doc/sections/{i}/anchor"), "slug".to_owned()));
+        if let Some(id) = section["id"].as_str() {
+            if !id_ok(id) {
+                out.push((format!("/doc/sections/{i}/id"), "block.id".to_owned()));
+            } else if !seen.insert(id.to_owned()) {
+                out.push((format!("/doc/sections/{i}/id"), "block.duplicate_id".into()));
             }
-            if let Some(id) = section["id"].as_str() {
-                if !id_ok(id) {
-                    out.push((format!("/doc/sections/{i}/id"), "block.id".to_owned()));
-                } else if !seen.insert(id.to_owned()) {
-                    out.push((format!("/doc/sections/{i}/id"), "block.duplicate_id".into()));
-                }
+        }
+        let mine = format!("/sections/{i}/");
+        while let Some((ptr, block)) = blocks.next_if(|(p, _)| p.starts_with(&mine)) {
+            let at = format!("/doc{ptr}");
+            let id = block["id"].as_str().unwrap_or("");
+            // URL-safe: the id goes unencoded into the form `action` and
+            // the redirect fragment. Length is the schema's (1..=40).
+            if !id.is_empty() && !id_ok(id) {
+                out.push((format!("{at}/id"), "block.id".to_owned()));
+            } else if !seen.insert(id.to_owned()) {
+                out.push((format!("{at}/id"), "block.duplicate_id".to_owned()));
             }
-            let mine = format!("/sections/{i}/");
-            while let Some((ptr, block)) = blocks.next_if(|(p, _)| p.starts_with(&mine)) {
-                let at = format!("/doc{ptr}");
-                let id = block["id"].as_str().unwrap_or("");
-                // URL-safe: the id goes unencoded into the form `action` and
-                // the redirect fragment. Length is the schema's (1..=40).
-                if !id.is_empty() && !id_ok(id) {
-                    out.push((format!("{at}/id"), "block.id".to_owned()));
-                } else if !seen.insert(id.to_owned()) {
-                    out.push((format!("{at}/id"), "block.duplicate_id".to_owned()));
+            let type_ = block["type"].as_str().unwrap_or("");
+            if type_ == node::SLOT {
+                let up = ptr.rsplit_once("/children/").map(|(u, _)| u);
+                if !up.is_some_and(|u| instances.iter().any(|i| i == u)) {
+                    out.push((format!("{at}/type"), "block.unknown".to_owned()));
                 }
-                let type_ = block["type"].as_str().unwrap_or("");
-                let def = builtin_blocks()
-                    .into_iter()
-                    .find(|b| b.type_ == type_)
-                    .or_else(|| super::blocks::module_block(type_).map(|m| m.0));
-                match def {
-                    None => out.push((format!("{at}/type"), "block.unknown".to_owned())),
-                    Some(def) => {
-                        let variant = block.get("variant").and_then(Value::as_str);
-                        if def.variant(variant).is_none() {
-                            out.push((format!("{at}/variant"), "block.variant".to_owned()));
+                continue;
+            }
+            if is_instance(type_, block.get("version").is_some()) {
+                instances.push(ptr.clone());
+                out.extend(
+                    check_instance(block)
+                        .into_iter()
+                        .map(|(p, c)| (format!("{at}{p}"), c)),
+                );
+                continue;
+            }
+            if block.get("version").is_some() {
+                out.push((format!("{at}/version"), "composition.version".to_owned()));
+            }
+            if super::source::REPEATS.contains(&type_) && block["bind"]["from"].is_string() {
+                repeats.push(ptr.clone());
+            }
+            let def = builtin_blocks()
+                .into_iter()
+                .find(|b| b.type_ == type_)
+                .or_else(|| super::blocks::module_block(type_).map(|m| m.0));
+            match def {
+                None => out.push((format!("{at}/type"), "block.unknown".to_owned())),
+                Some(def) => {
+                    let variant = block.get("variant").and_then(Value::as_str);
+                    if def.variant(variant).is_none() {
+                        out.push((format!("{at}/variant"), "block.variant".to_owned()));
+                    }
+                    // An item path in a source repeat is filled and checked at render.
+                    let repeated = repeats.iter().any(|r| ptr.starts_with(&format!("{r}/")));
+                    for (ptr, code) in block_errors(type_, &block["props"]).unwrap_or_default() {
+                        let v = block["props"].pointer(&ptr).and_then(Value::as_str);
+                        if repeated && v.is_some_and(|s| s.starts_with("{{item.")) {
+                            continue;
                         }
-                        for (ptr, code) in block_errors(type_, &block["props"]).unwrap_or_default()
-                        {
-                            out.push((format!("{at}/props{ptr}"), code));
-                        }
+                        out.push((format!("{at}/props{ptr}"), code));
                     }
                 }
             }
         }
-        out.extend(node::check_style(&data["doc"]));
-        if let Some(page) = Page::lenient(data) {
-            let tree = page.doc.to_node();
-            out.extend(node::check_limits(&tree));
-            out.extend(node::check_nesting(&tree));
-            out.extend(super::layout::check_layout(&tree));
-            out.extend(super::source::check_binds(&tree));
-            out.extend(super::action::check_ons(&tree));
-        }
-        out
     }
+    out.extend(node::check_style(&data["doc"]));
+    if let Some(page) = Page::lenient(data) {
+        let tree = page.doc.to_node();
+        out.extend(node::check_limits(&tree));
+        out.extend(node::check_nesting(&tree));
+        out.extend(super::layout::check_layout(&tree));
+        out.extend(super::source::check_binds(&tree));
+        out.extend(super::action::check_ons(&tree));
+        if pieces && !(instances.is_empty() && repeats.is_empty()) {
+            out.extend(check_page(&page));
+            let mut seen = HashSet::new();
+            out.retain(|e| seen.insert(e.clone()));
+        }
+    }
+    out
 }

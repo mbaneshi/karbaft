@@ -5,6 +5,7 @@
 	import { UI } from '$lib/messages/ui';
 	import { problemMessage } from '$lib/messages';
 	import { Badge, Button, Link, Ltr } from '$lib/components';
+	import { faDigits } from '$lib/components/digits';
 	import { diffDoc, pageBlocks, withSectionIds } from './pageOps';
 	import type { ChangesetChange, ChangesetOp, ChangesetView } from './types';
 
@@ -28,6 +29,9 @@
 		bind?: { before: string; after: string };
 		/** What a block that acts runs, when it changes (UI primitives stage 4b). */
 		on?: { before: string; after: string };
+		/** A piece instance moved to another version (stage 5c-2). */
+		pin?: { before: number; after: number };
+		type?: string;
 	};
 
 	const show = (v: unknown) => (typeof v === 'string' ? v : JSON.stringify(v ?? ''));
@@ -63,8 +67,9 @@
 			const isMoved = moved.has(b.id);
 			const bind = bindOf(old.bind, b.bind);
 			const on = bindOf(old.on, b.on);
-			const changed = props.length > 0 || bind !== undefined || on !== undefined;
-			if (changed || isMoved) out.push({ id: b.id, kind: changed ? 'changed' : 'moved', moved: isMoved, props, bind, on });
+			const pin = old.version !== undefined && b.version !== undefined && old.version !== b.version ? { before: old.version, after: b.version } : undefined;
+			const changed = props.length > 0 || bind !== undefined || on !== undefined || pin !== undefined;
+			if (changed || isMoved) out.push({ id: b.id, kind: changed ? 'changed' : 'moved', moved: isMoved, props, bind, on, pin, type: b.type });
 		}
 		for (const b of before.values()) if (!after.has(b.id)) out.push({ id: b.id, kind: 'removed', moved: false, props: [] });
 		return out;
@@ -100,6 +105,8 @@
 				return has(op.input.id);
 			case 'page.create':
 				return has(`new-${n}`);
+			case 'composition.save':
+				return (changeset.pieces ?? []).some((p) => p.type === (op.input.piece as { type?: string } | undefined)?.type);
 			default:
 				return false;
 		}
@@ -140,6 +147,11 @@
 	{#if isStale}
 		<p class="error" role="alert">{problemMessage(new Problem({ status: 409, title: '', detail: '', code: 'changeset.stale' }))}</p>
 	{/if}
+	{#each changeset.pieces ?? [] as p (p.type)}
+		<p class="prop" data-testid="piece-{p.type}">
+			<strong>{AGENT.newPiece}:</strong> <span dir="auto">{p.label}</span>، {AGENT.version} {faDigits(p.version)}
+		</p>
+	{/each}
 	{#each changeset.changes as c (c.page_id)}
 		<section class="page-change">
 			<h3><span dir="auto">{c.after.title}</span> <Ltr code text="/{c.slug}" /></h3>
@@ -166,6 +178,11 @@
 							<div class="prop" data-testid="bind-{d.id}"><strong>{UI.bindData}</strong>
 								{#if d.kind === 'changed'}<div class="before">{AGENT.before}: <Ltr code text={d.bind.before} /></div>{/if}
 								<div class="after">{AGENT.after}: <Ltr code text={d.bind.after} /></div>
+							</div>
+						{/if}
+						{#if d.pin}
+							<div class="prop" data-testid="pin-{d.id}">
+								<Ltr code text={d.type ?? ''} />: {AGENT.version} {faDigits(d.pin.before)} {AGENT.toVersion} {faDigits(d.pin.after)}
 							</div>
 						{/if}
 						{#if d.on}

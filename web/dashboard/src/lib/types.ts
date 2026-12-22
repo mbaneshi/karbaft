@@ -71,6 +71,21 @@ export interface BlockDef {
 	accepts?: 'page';
 	/** A container's own style keys, after the block's. */
 	style?: string[];
+	/** A site's piece (UI primitives stage 5c): the version placed, its slots and its region. */
+	version?: number;
+	slots?: SlotDecl[];
+	region?: 'page' | 'page_template';
+	/** A piece's first fixture: the props a new instance starts with. */
+	fixtures?: Record<string, unknown>[];
+}
+
+/** A named place in a piece where each use puts its own blocks. */
+export interface SlotDecl {
+	name: string;
+	label: string;
+	/** Block types a fill may hold; `['page']` means any page block. */
+	accepts: string[];
+	max: number;
 }
 
 /** An intake command a form may run, with its record's label. */
@@ -131,13 +146,26 @@ export interface Group {
 
 export type Errors = Record<string, string>;
 
-export interface EntityInfo {
+/**
+ * A record Definition as `/v1/modules` serves it (`Definition::to_json` plus
+ * `label_plural` and `title_field`). These fields are part of the served
+ * contract; callers and mocks should provide the same complete definition.
+ */
+export interface RecordDefinition {
+	kind: 'record';
 	type: string;
+	version: number;
 	label: string;
+	hint: string;
+	description: string;
+	icon?: string | null;
+	group?: string | null;
+	schema: ObjectSchema;
 	label_plural: string;
 	title_field: string;
-	schema: ObjectSchema;
 }
+
+export type EntityInfo = RecordDefinition;
 
 export interface ModuleInfo {
 	id: string;
@@ -210,6 +238,8 @@ export interface ChangesetView {
 	decided_by?: string | null;
 	result?: unknown;
 	changes: ChangesetChange[];
+	/** Pieces it would save (UI primitives stage 5c-2), with their versions. */
+	pieces?: { type: string; version: number; label: string }[];
 	stale: boolean;
 }
 

@@ -35,7 +35,10 @@ export const AGENT = bilingual({
 	fieldPublished: 'منتشرشده',
 	yes: 'بله',
 	no: 'خیر',
-	otherOps: 'کارهای دیگری که پیش‌نمایش ندارند'
+	otherOps: 'کارهای دیگری که پیش‌نمایش ندارند',
+	newPiece: 'قطعهٔ تازه',
+	version: 'نسخهٔ',
+	toVersion: 'به'
 } as const, EN_AGENT);
 
 /** Example requests offered while the conversation is empty. */

@@ -1,6 +1,6 @@
-//! The six layout primitives (UI primitives stage 5b, #670): three containers
-//! that hold any page block (`stack`, `grid`, `box`) and three small leaves
-//! (`heading`, `button`, `divider`). A container's own style keys are named
+//! The layout primitives (UI primitives stage 5b, #670): three containers
+//! that hold any page block (`stack`, `grid`, `box`) and small leaves
+//! (`heading`, `button`, `divider`; `paragraph` since stage 5d). A container's own style keys are named
 //! steps of the site's scales; the kernel checks them and the server turns
 //! them into CSS (only what a page uses).
 
@@ -19,6 +19,23 @@ fn one(tpl: &'static str, hint: &'static str, desc: &'static str) -> &'static [V
     }]))
 }
 
+fn variant(
+    id: &'static str,
+    label: &'static str,
+    tpl: &'static str,
+    hint: &'static str,
+    description: &'static str,
+) -> Variant {
+    Variant {
+        id,
+        label,
+        hint,
+        description,
+        template: tpl,
+        deprecated: false,
+    }
+}
+
 fn container(style: &'static [&'static str]) -> Layout {
     Layout {
         accepts: Accepts::PageBlocks,
@@ -26,7 +43,7 @@ fn container(style: &'static [&'static str]) -> Layout {
     }
 }
 
-/// The six entries, in catalogue order, all in group `layout`.
+/// The seven entries, in catalogue order, all in group `layout`.
 pub(crate) fn defs() -> Vec<BlockDef> {
     let def = |type_, label, hint, icon, description, schema, variants, layout| BlockDef {
         type_,
@@ -76,11 +93,33 @@ pub(crate) fn defs() -> Vec<BlockDef> {
             "کادر",
             "یک کادر با زمینه، فاصله و گوشهٔ گرد.",
             "squares",
-            "A container drawn as a panel: a surface colour, inner room (pad, may change by screen), rounded corners, a least height (half, tall or the whole screen) and an optional decorative backdrop image from this site, which needs surface inverse and a scrim so its text stays readable.",
+            "A container drawn as a panel: a surface colour, inner room (pad, may change by screen), rounded corners, a least height (half, tall or the whole screen), justify, which places its content from the top, in the middle, at the bottom or spread, and an optional decorative backdrop image from this site, which needs surface inverse and a scrim so its text stays readable.",
             schema_of::<BoxProps>(),
-            one("blocks/box.html", "یک کادر.", "A panel holding blocks."),
+            Box::leak(Box::new([
+                variant(
+                    "default",
+                    "معمولی",
+                    "blocks/box.html",
+                    "یک کادر.",
+                    "A panel holding blocks.",
+                ),
+                variant(
+                    "card",
+                    "کارت",
+                    "blocks/box.html",
+                    "یک کارت، به شیوهٔ کارت‌های سایت.",
+                    "A panel drawn as one of the site's cards (the look's card style).",
+                ),
+                variant(
+                    "banner",
+                    "بنر",
+                    "blocks/box.html",
+                    "یک بنر، به شیوهٔ بنر بالای صفحه.",
+                    "A panel drawn as the site's opening banner (the look's hero style).",
+                ),
+            ])),
             container(&[
-                "surface", "pad", "radius", "height", "scrim", "gap", "align",
+                "surface", "pad", "radius", "height", "scrim", "gap", "align", "justify",
             ]),
         ),
         def(
@@ -88,7 +127,7 @@ pub(crate) fn defs() -> Vec<BlockDef> {
             "تیتر",
             "یک تیتر کوتاه، برای آغاز یک بخش.",
             "article",
-            "One heading line, level 1 to 4 (1 is the page's main heading, use it once when the page has no hero).",
+            "One heading line, level 1 to 4 (1 is the page's main heading, use it once when the page has no hero); its text may link somewhere (href).",
             schema_of::<HeadingProps>(),
             one("blocks/heading.html", "یک تیتر.", "A heading."),
             Layout::LEAF,
@@ -115,6 +154,59 @@ pub(crate) fn defs() -> Vec<BlockDef> {
             "A thin line that separates what comes before it from what comes after.",
             schema_of::<NoProps>(),
             one("blocks/divider.html", "یک خط.", "A thin rule."),
+            Layout::LEAF,
+        ),
+        def(
+            "paragraph",
+            "بند",
+            "یک بند نوشتهٔ ساده.",
+            "article",
+            "Plain text, never read as Markdown: a subtitle, a description, a name, a price or a small marker; its variant says which. Its text may link somewhere (href).",
+            schema_of::<ParagraphProps>(),
+            Box::leak(Box::new([
+                variant(
+                    "default",
+                    "معمولی",
+                    "blocks/paragraph.html",
+                    "نوشتهٔ معمولی.",
+                    "Body text.",
+                ),
+                variant(
+                    "muted",
+                    "کم‌رنگ",
+                    "blocks/paragraph.html",
+                    "نوشتهٔ فرعی و کم‌رنگ.",
+                    "Secondary text, quieter.",
+                ),
+                variant(
+                    "lead",
+                    "درشت",
+                    "blocks/paragraph.html",
+                    "جملهٔ آغازین، درشت‌تر.",
+                    "A larger opening line, such as a subtitle.",
+                ),
+                variant(
+                    "strong",
+                    "پررنگ",
+                    "blocks/paragraph.html",
+                    "نوشتهٔ پررنگ، مثل یک نام.",
+                    "Strong text, such as a name.",
+                ),
+                variant(
+                    "price",
+                    "قیمت",
+                    "blocks/paragraph.html",
+                    "یک قیمت.",
+                    "A price.",
+                ),
+                variant(
+                    "marker",
+                    "نشانگر",
+                    "blocks/paragraph.html",
+                    "یک نشانگر کوتاه، مثل ۰۱.",
+                    "A short marker, such as 01.",
+                ),
+            ])),
             Layout::LEAF,
         ),
     ]

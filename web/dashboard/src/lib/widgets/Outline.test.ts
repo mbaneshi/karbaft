@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import Blocks from './Blocks.svelte';
 import { UI } from '$lib/messages/ui';
 import { PAGE_JOURNAL, PageJournal, withSectionIds, type Doc } from '$lib/pageOps';
+import { PIECE_ACTIONS } from './outline';
 import type { BlockDef } from '$lib/types';
 import { reactive } from '$lib/testing/reactive.svelte';
 import { dom, domDoc, domField } from './outlineDom';
@@ -12,6 +13,9 @@ import today from './fixtures/blocks-before-outline.html?raw';
 const settings = vi.hoisted(() => ({ getSettings: vi.fn() }));
 vi.mock('$lib/api/settings', () => settings);
 const builder = (on: boolean) => settings.getSettings.mockResolvedValue({ value: { enabled: on }, version: on ? 1 : 0 });
+// The site's pieces (stage 5c-2).
+const pieces = vi.hoisted(() => ({ listPieces: vi.fn(), savePiece: vi.fn(), adoptPiece: vi.fn(), pieceUses: vi.fn(), listShipped: vi.fn() }));
+vi.mock('$lib/api/compositions', () => pieces);
 
 const choice = (label: string, values: string[], labels = values) => ({
 	type: ['string', 'null'],
@@ -60,7 +64,7 @@ const field = {
 		}
 	}
 };
-type B = { id: string; type: string; props: Record<string, unknown>; style?: Record<string, unknown>; children?: B[] };
+type B = { id: string; type: string; version?: number; props: Record<string, unknown>; style?: Record<string, unknown>; children?: B[] };
 const text = (id: string): B => ({ id, type: 'text', props: { markdown: id } });
 const box = (id: string, type: string, children: B[]): B => ({ id, type, props: {}, children });
 
@@ -89,7 +93,10 @@ async function choose(where: HTMLElement, label: string, name: string) {
 }
 
 describe('Outline (UI primitives stage 5b-2)', () => {
-	beforeEach(() => settings.getSettings.mockReset());
+	beforeEach(() => {
+		settings.getSettings.mockReset();
+		pieces.listPieces.mockReset().mockResolvedValue([]);
+	});
 
 	it('shows nested nodes', async () => {
 		builder(false);
@@ -188,5 +195,200 @@ describe('Outline (UI primitives stage 5b-2)', () => {
 		await fireEvent.click(within(dialog).getByRole('button', { name: /تیتر/ }));
 		expect(value.sections[0].blocks[0].children!.map((b) => b.type)).toEqual(['text', 'heading']);
 		expect(screen.getByRole('button', { name: UI.unwrap })).toBeInTheDocument();
+	});
+});
+
+// --- pieces (UI primitives stage 5c-2) ---------------------------------------
+
+const image = { type: 'image', label: 'تصویر', group: 'content', schema: { type: 'object', properties: { image_src: { type: 'string', 'x-label': 'تصویر' } } } } as BlockDef;
+const pieceField = { ...field, 'x-blocks': [...field['x-blocks'], image] };
+const row = (version: number) => ({
+	id: `r${version}`,
+	version: 1,
+	data: {
+		type: 'lib_row',
+		version,
+		label: 'ردیف',
+		hint: '',
+		description: '',
+		region: 'page',
+		schema: { type: 'object', properties: { title: { type: 'string', 'x-label': 'عنوان' } } },
+		variants: [{ id: 'card', label: 'کارت', body: { id: 'box', type: 'box', props: {} } }],
+		slots: [{ name: 'media', label: 'جای تصویر', accepts: ['image'], max: 1 }],
+		fixtures: [{ title: 'نمونه' }]
+	}
+});
+const instance = (version: number, fill: B[] = []): B & { version: number } => ({
+	id: 'pr1',
+	type: 'lib_row',
+	version,
+	props: { title: 'یک' },
+	children: [{ id: 'pr1-media', type: 'slot', props: { name: 'media' }, children: fill }]
+});
+
+function mountPieces(doc: { sections: { id?: string; blocks: B[] }[] }, actions?: { detach: (id: string) => Promise<void>; reload: () => Promise<void> }) {
+	const value = reactive(structuredClone(doc) as { sections: { id?: string; blocks: B[] }[] });
+	const journal = new PageJournal(withSectionIds(structuredClone(doc) as Doc));
+	const context = new Map<unknown, unknown>([[PAGE_JOURNAL, journal]]);
+	if (actions) context.set(PIECE_ACTIONS, actions);
+	const r = render(Blocks, { props: { id: 'f-doc', label: 'محتوا', field: pieceField as never, value: value as never }, context });
+	return { value, journal, ...r };
+}
+
+describe('Outline: pieces (UI primitives stage 5c-2)', () => {
+	beforeEach(() => {
+		settings.getSettings.mockReset();
+		for (const f of Object.values(pieces)) f.mockReset();
+		pieces.listPieces.mockResolvedValue([row(1), row(2)]);
+	});
+
+	it('save a selection as a piece', async () => {
+		builder(true);
+		pieces.savePiece.mockResolvedValue({ type: 'lib_x', version: 1 });
+		const { value } = mountPieces({ sections: [{ blocks: [text('t1'), text('t2')] }] });
+		const picks = await screen.findAllByRole('checkbox', { name: UI.select });
+		await fireEvent.click(picks[0]);
+		await fireEvent.click(screen.getByRole('button', { name: UI.saveAsPiece }));
+		const dialog = await screen.findByRole('dialog');
+		await fireEvent.input(within(dialog).getByRole('textbox', { name: UI.pieceName }), { target: { value: 'متن من' } });
+		await fireEvent.click(within(dialog).getByRole('checkbox', { name: new RegExp(UI.perUse) }));
+		await fireEvent.click(within(dialog).getByRole('button', { name: UI.savePiece }));
+		await waitFor(() => expect(pieces.savePiece).toHaveBeenCalledTimes(1));
+		const [piece, base] = pieces.savePiece.mock.calls[0];
+		expect(base).toBe(0);
+		expect(piece.label).toBe('متن من');
+		expect(piece.variants[0].body).toEqual({ id: 't1', type: 'text', props: { markdown: '{{props.markdown}}' } });
+		expect(piece.fixtures).toEqual([{ markdown: 't1' }]);
+		// The instance takes the type and version the server saved.
+		await waitFor(() => expect(value.sections[0].blocks[0].type).toBe('lib_x'));
+		expect(value.sections[0].blocks[0]).toMatchObject({ version: 1, props: { markdown: 't1' } });
+		expect(value.sections[0].blocks[1].id).toBe('t2');
+	});
+
+	it('fill a slot', async () => {
+		builder(true);
+		const { value } = mountPieces({ sections: [{ blocks: [instance(2)] }] });
+		const slot = await screen.findByRole('group', { name: 'جای تصویر' });
+		await fireEvent.click(within(slot).getByRole('button', { name: new RegExp(UI.addInSlot) }));
+		const dialog = await screen.findByRole('dialog');
+		await fireEvent.click(within(dialog).getByRole('button', { name: /تصویر/ }));
+		const fill = value.sections[0].blocks[0].children![0];
+		expect(fill.children!.map((b) => b.type)).toEqual(['image']);
+		// At its max (1): no more picker.
+		await waitFor(() => expect(within(slot).queryByRole('button', { name: new RegExp(UI.addInSlot) })).toBeNull());
+	});
+
+	it('a slot refuses what it does not accept', async () => {
+		builder(true);
+		mountPieces({ sections: [{ blocks: [instance(2)] }] });
+		const slot = await screen.findByRole('group', { name: 'جای تصویر' });
+		await fireEvent.click(within(slot).getByRole('button', { name: new RegExp(UI.addInSlot) }));
+		const dialog = await screen.findByRole('dialog');
+		expect(within(dialog).queryByRole('button', { name: /متن/ })).toBeNull();
+		expect(within(dialog).queryByRole('button', { name: /پشته/ })).toBeNull();
+		expect(within(dialog).getByRole('button', { name: /تصویر/ })).toBeInTheDocument();
+	});
+
+	it('update available offers here or everywhere', async () => {
+		builder(true);
+		const changeset = {
+			id: 'c9',
+			status: 'proposed',
+			summary: 'به‌روزرسانی «ردیف» به نسخهٔ 2 در 3 صفحه',
+			changes: [],
+			stale: false
+		};
+		pieces.adoptPiece.mockResolvedValue(changeset);
+		const { value, journal } = mountPieces({ sections: [{ blocks: [instance(1)] }] });
+		const card = await screen.findByRole('group', { name: 'ردیف' });
+		expect(await within(card).findByText(new RegExp(UI.newerVersion))).toBeInTheDocument();
+		await fireEvent.click(within(card).getByRole('button', { name: UI.adoptAll }));
+		await waitFor(() => expect(pieces.adoptPiece).toHaveBeenCalledWith('lib_row', 2));
+		expect(await screen.findByText(changeset.summary)).toBeInTheDocument();
+		expect(value.sections[0].blocks[0].version).toBe(1);
+		await fireEvent.click(within(card).getByRole('button', { name: UI.pinHere }));
+		expect(value.sections[0].blocks[0].version).toBe(2);
+		expect(journal.ops).toEqual([{ op: 'pin', id: 'pr1', version: 2 }]);
+		await waitFor(() => expect(within(card).queryByText(new RegExp(UI.newerVersion))).toBeNull());
+	});
+
+	it('detach asks first', async () => {
+		builder(true);
+		const detach = vi.fn().mockResolvedValue(undefined);
+		mountPieces({ sections: [{ blocks: [instance(2)] }] }, { detach, reload: vi.fn() });
+		const card = await screen.findByRole('group', { name: 'ردیف' });
+		await fireEvent.click(within(card).getByRole('button', { name: UI.detach }));
+		const dialog = await screen.findByRole('dialog');
+		expect(within(dialog).getByText(UI.detachConfirm)).toBeInTheDocument();
+		expect(detach).not.toHaveBeenCalled();
+		await fireEvent.click(within(dialog).getByRole('button', { name: UI.detachYes }));
+		await waitFor(() => expect(detach).toHaveBeenCalledWith('pr1'));
+	});
+});
+
+// --- twins (UI primitives stage 5d) ------------------------------------------
+
+const hero = {
+	type: 'hero',
+	label: 'بنر بالای صفحه',
+	group: 'content',
+	schema: { type: 'object', properties: { title: { type: 'string', 'x-label': 'عنوان' } } },
+	variants: [
+		{ id: 'centered', label: 'وسط‌چین', description: '' },
+		{ id: 'plain', label: 'ساده', description: '' }
+	]
+} as BlockDef;
+const twinField = { ...field, 'x-blocks': [...field['x-blocks'], hero] };
+
+function mountTwins(doc: { sections: { id?: string; blocks: B[] }[] }) {
+	const value = reactive(structuredClone(doc) as { sections: { id?: string; blocks: B[] }[] });
+	const journal = new PageJournal(withSectionIds(structuredClone(doc) as Doc));
+	const context = new Map<unknown, unknown>([[PAGE_JOURNAL, journal]]);
+	const r = render(Blocks, { props: { id: 'f-doc', label: 'محتوا', field: twinField as never, value: value as never }, context });
+	return { value, journal, ...r };
+}
+
+describe('Outline: twins (UI primitives stage 5d)', () => {
+	beforeEach(() => {
+		settings.getSettings.mockReset();
+		for (const f of Object.values(pieces)) f.mockReset();
+		pieces.listPieces.mockResolvedValue([]);
+		pieces.listShipped.mockResolvedValue([{ type: 'hero', version: 2, label: 'بنر بالای صفحه', variants: ['centered', 'plain'] }]);
+	});
+
+	it('convert a block to its twin and back', async () => {
+		builder(true);
+		const { value, journal } = mountTwins({ sections: [{ blocks: [{ id: 'h1', type: 'hero', props: { title: 'سلام' } }] }] });
+		const card = await screen.findByRole('group', { name: 'بنر بالای صفحه' });
+		await fireEvent.click(await within(card).findByRole('button', { name: UI.toTwin }));
+		expect(value.sections[0].blocks[0].version).toBe(2);
+		expect(journal.ops).toEqual([{ op: 'pin', id: 'h1', version: 2 }]);
+		expect(await within(card).findByRole('heading', { name: new RegExp(UI.versionWord) })).toBeInTheDocument();
+		await fireEvent.click(await within(card).findByRole('button', { name: UI.toTemplate }));
+		expect('version' in value.sections[0].blocks[0]).toBe(false);
+		expect(journal.ops).toEqual([
+			{ op: 'pin', id: 'h1', version: 2 },
+			{ op: 'pin', id: 'h1', version: 1 }
+		]);
+		await within(card).findByRole('button', { name: UI.toTwin });
+	});
+
+	it('with the builder off no convert is offered', async () => {
+		builder(false);
+		mountTwins({ sections: [{ blocks: [{ id: 'h1', type: 'hero', props: { title: 'سلام' } }] }] });
+		const card = await screen.findByRole('group', { name: 'بنر بالای صفحه' });
+		await waitFor(() => expect(settings.getSettings).toHaveBeenCalled());
+		expect(within(card).queryByRole('button', { name: UI.toTwin })).toBeNull();
+		expect(pieces.listShipped).not.toHaveBeenCalled();
+	});
+
+	it('with the builder on the picker places the twin', async () => {
+		builder(true);
+		const { value } = mountTwins({ sections: [{ blocks: [] }] });
+		await waitFor(() => expect(pieces.listShipped).toHaveBeenCalled());
+		await fireEvent.click(await screen.findByRole('button', { name: new RegExp(UI.addBlockHere) }));
+		const dialog = await screen.findByRole('dialog');
+		await fireEvent.click(within(dialog).getByRole('button', { name: /بنر بالای صفحه/ }));
+		expect(value.sections[0].blocks[0]).toMatchObject({ type: 'hero', version: 2, props: {} });
 	});
 });

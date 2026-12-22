@@ -15,6 +15,7 @@ pub mod bazdid;
 pub mod bot;
 pub mod changesets;
 pub mod commands;
+pub mod compositions;
 pub mod daftar;
 pub mod end_users;
 pub mod entities;
@@ -30,6 +31,7 @@ pub mod site;
 pub mod storage;
 pub mod theme;
 pub mod translations;
+pub mod views;
 pub mod wallet;
 
 use crate::app::AppState;
@@ -41,6 +43,7 @@ const GROUPS: &[fn() -> Router<AppState>] = &[
     analytics::routes,
     agent::routes,
     changesets::routes,
+    compositions::routes,
     settings::routes,
     commands::routes,
     modules::routes,
@@ -62,6 +65,7 @@ const GROUPS: &[fn() -> Router<AppState>] = &[
     fleet::routes,
     translations::routes,
     inbox::routes,
+    views::routes,
 ];
 
 /// All `/v1` routes, behind the same-origin guard for mutations.

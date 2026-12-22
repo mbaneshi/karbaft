@@ -1,6 +1,7 @@
 {
   "id": "law-office",
-  "version": 1,
+  "version": 2,
+  "layout": true,
   "modules": ["appointments", "leads"],
   "theme": {
     "preset": "custom",
@@ -124,45 +125,65 @@
                   "cta_label": "نوبت مشاوره",
                   "cta_href": "/nobat"
                 },
-                "variant": "plain"
+                "variant": "plain",
+                "version": 2
               }
             ]
           },
           {
             "blocks": [
               {
-                "id": "why",
-                "type": "cards",
-                "props": {
-                  "title": "چرا ما",
-                  "items": [
-                    {
-                      "title": "پاسخ روشن",
-                      "body": "وضعیت پرونده و راه‌های پیش رو را به زبان ساده می‌گوییم."
-                    },
-                    {
-                      "title": "هزینهٔ شفاف",
-                      "body": "تعرفهٔ مشاوره را پیش از جلسه می‌دانید."
-                    },
-                    {
-                      "title": "نوبت آنلاین",
-                      "body": "زمان خالی را ببینید و بدون تماس نوبت بگیرید."
-                    }
-                  ]
+                "id": "why-row",
+                "type": "grid",
+                "props": {},
+                "style": {
+                  "tracks": "start_wide",
+                  "gap": "xl"
                 },
-                "variant": "list"
-              }
-            ]
-          },
-          {
-            "band": "inverse",
-            "blocks": [
-              {
-                "id": "team",
-                "type": "text",
-                "props": {
-                  "markdown": "## وکلای ما\n\n- **مریم نمونه**، وکیل پایه‌یک دادگستری، دعاوی ملکی و قراردادها\n- **رضا نمونه**، وکیل پایه‌یک دادگستری، امور خانواده و مطالبات"
-                }
+                "children": [
+                  {
+                    "id": "why",
+                    "type": "cards",
+                    "props": {
+                      "title": "چرا ما",
+                      "items": [
+                        {
+                          "title": "پاسخ روشن",
+                          "body": "وضعیت پرونده و راه‌های پیش رو را به زبان ساده می‌گوییم."
+                        },
+                        {
+                          "title": "هزینهٔ شفاف",
+                          "body": "تعرفهٔ مشاوره را پیش از جلسه می‌دانید."
+                        },
+                        {
+                          "title": "نوبت آنلاین",
+                          "body": "زمان خالی را ببینید و بدون تماس نوبت بگیرید."
+                        }
+                      ]
+                    },
+                    "variant": "list",
+                    "version": 2
+                  },
+                  {
+                    "id": "team-box",
+                    "type": "box",
+                    "props": {},
+                    "style": {
+                      "surface": "inverse",
+                      "pad": "l",
+                      "radius": "card"
+                    },
+                    "children": [
+                      {
+                        "id": "team",
+                        "type": "text",
+                        "props": {
+                          "markdown": "## وکلای ما\n\n- **مریم نمونه**، وکیل پایه‌یک دادگستری، دعاوی ملکی و قراردادها\n- **رضا نمونه**، وکیل پایه‌یک دادگستری، امور خانواده و مطالبات"
+                        }
+                      }
+                    ]
+                  }
+                ]
               }
             ]
           },
@@ -199,13 +220,24 @@
           {
             "blocks": [
               {
-                "id": "contact",
-                "type": "form",
-                "props": {
-                  "title": "پرسش حقوقی دارید؟",
-                  "target": "lead",
-                  "submit_label": "ارسال پیام"
-                }
+                "id": "contact-box",
+                "type": "box",
+                "props": {},
+                "style": {
+                  "surface": "muted",
+                  "pad": "l"
+                },
+                "children": [
+                  {
+                    "id": "contact",
+                    "type": "form",
+                    "props": {
+                      "title": "پرسش حقوقی دارید؟",
+                      "target": "lead",
+                      "submit_label": "ارسال پیام"
+                    }
+                  }
+                ]
               }
             ]
           }
@@ -278,7 +310,8 @@
                       "price": "پس از مشاوره"
                     }
                   ]
-                }
+                },
+                "version": 2
               }
             ]
           }
@@ -314,24 +347,32 @@
           {
             "blocks": [
               {
-                "id": "intro",
-                "type": "text",
-                "props": {
-                  "markdown": "**ساعت کار:** شنبه تا چهارشنبه ۱۰ تا ۱۸\n\nبرای جلسه از [نوبت مشاوره](/nobat) استفاده کنید؛ برای پرسش‌های دیگر فرم زیر را پر کنید."
-                }
-              }
-            ]
-          },
-          {
-            "blocks": [
-              {
-                "id": "form",
-                "type": "form",
-                "props": {
-                  "title": "پیام به دفتر",
-                  "target": "lead",
-                  "submit_label": "ارسال پیام"
-                }
+                "id": "contact-box",
+                "type": "box",
+                "props": {},
+                "style": {
+                  "surface": "muted",
+                  "pad": "l",
+                  "radius": "card"
+                },
+                "children": [
+                  {
+                    "id": "intro",
+                    "type": "text",
+                    "props": {
+                      "markdown": "**ساعت کار:** شنبه تا چهارشنبه ۱۰ تا ۱۸\n\nبرای جلسه از [نوبت مشاوره](/nobat) استفاده کنید؛ برای پرسش‌های دیگر فرم زیر را پر کنید."
+                    }
+                  },
+                  {
+                    "id": "form",
+                    "type": "form",
+                    "props": {
+                      "title": "پیام به دفتر",
+                      "target": "lead",
+                      "submit_label": "ارسال پیام"
+                    }
+                  }
+                ]
               }
             ]
           }

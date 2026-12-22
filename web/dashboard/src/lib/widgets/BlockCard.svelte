@@ -11,8 +11,14 @@
 	import BindFields from './BindFields.svelte';
 	import ActionFields from './ActionFields.svelte';
 	import Outline from './Outline.svelte';
-	import { isContainer, type Block, type OutlineCx } from './outline';
-	import type { BlockDef } from '$lib/types';
+	import Dialog from '$lib/components/Dialog.svelte';
+	import ChangesetCard from '$lib/ChangesetCard.svelte';
+	import { NETWORK_ERROR, Problem } from '$lib/api';
+	import { adoptPiece } from '$lib/api/compositions';
+	import { problemMessage } from '$lib/messages';
+	import { instanceOf, SLOT } from './pieces';
+	import { isContainer, pieceOf, twinOf, type Block, type OutlineCx } from './outline';
+	import type { BlockDef, ChangesetView, SlotDecl } from '$lib/types';
 
 	/**
 	 * One block of the page editor (moved from `Blocks.svelte`, UI primitives
@@ -60,14 +66,19 @@
 		after: (b: Block) => void;
 	} = $props();
 
-	const def = $derived(cx.defs.find((d) => d.type === block.type));
+	/** A piece instance's entry at its pinned version (stage 5c-2); absent on any other block. */
+	const piece = $derived(block.version !== undefined ? pieceOf(cx, block.type, block.version) : undefined);
+	const def = $derived(piece ?? cx.defs.find((d) => d.type === block.type));
 	const container = $derived(isContainer(def));
 	/** A heading's card names its level: «تیتر ۲». */
 	const title = $derived.by(() => {
 		const name = def?.label ?? block.type;
+		if (block.version !== undefined) return `${name} · ${UI.versionWord} ${faDigits(block.version)}`;
 		return block.type === 'heading' ? `${name} ${faDigits(Number(block.props.level ?? 2))}` : name;
 	});
 	const styleSchema = $derived(container ? (cx.field['x-style']?.[block.type] ?? cx.field['x-style']?.block) : cx.field['x-style']?.block);
+	/** Entrance and hover (UI primitives stage 6a): every page block's own fold; absent on an older server. */
+	const motionSchema = $derived(cx.field['x-style']?.motion);
 
 	function blockWrite(k: string, v: unknown) {
 		const style = { ...(block.style ?? {}) };
@@ -101,7 +112,68 @@
 	});
 	function addInside(type: string) {
 		if (!cx.grouped.some((g) => g.defs.some((d) => d.type === type))) return;
-		(block.children ??= []).push({ id: cx.newId(), type, props: {} });
+		const twin = twinOf(cx, type);
+		(block.children ??= []).push(twin ? instanceOf(twin, () => cx.newId()) : { id: cx.newId(), type, props: {} });
+	}
+
+	// --- a piece instance (stage 5c-2) ---
+	/** Every declared slot has its fill node, so its outline can edit the list in place. */
+	$effect.pre(() => {
+		for (const s of piece?.slots ?? []) {
+			const kids = (block.children ??= []);
+			const fill = kids.find((c) => c.type === SLOT && c.props.name === s.name);
+			if (!fill) kids.push({ id: `${block.id}-${s.name}`.slice(0, 40), type: SLOT, props: { name: s.name }, children: [] });
+			else if (!fill.children) fill.children = [];
+		}
+	});
+	const slotOf = (fill: Block) => piece?.slots?.find((s) => s.name === fill.props.name);
+	/** What a slot's picker offers: the types it accepts (`page`: any page block). */
+	const slotGroups = (s: SlotDecl) =>
+		cx.grouped
+			.map((g) => ({ ...g, defs: g.defs.filter((d) => s.accepts.includes('page') || s.accepts.includes(d.type)) }))
+			.filter((g) => g.defs.length);
+	function addInSlot(fill: Block, s: SlotDecl, type: string) {
+		const d = slotGroups(s).flatMap((g) => g.defs).find((x) => x.type === type);
+		if (!d || (fill.children?.length ?? 0) >= s.max) return;
+		(fill.children ??= []).push(d.version !== undefined ? instanceOf(d, () => cx.newId()) : { id: cx.newId(), type, props: {} });
+	}
+	const latest = $derived(block.version !== undefined ? pieceOf(cx, block.type) : undefined);
+	const newer = $derived(latest?.version !== undefined && block.version !== undefined && latest.version > block.version ? latest.version : undefined);
+	/** «فقط همین‌جا»: this use moves to the newest version when the page is saved. */
+	function pinHere(version: number) {
+		block.version = version;
+		cx.journal?.record({ op: 'pin', id: block.id, version });
+	}
+	let adopted = $state<ChangesetView | null>(null);
+	let adoptFailure = $state('');
+	/** «همهٔ صفحه‌ها»: one changeset that moves every linked use, previewed page by page. */
+	async function adoptAll(version: number) {
+		adoptFailure = '';
+		try {
+			adopted = await adoptPiece(block.type, version);
+		} catch (e) {
+			adoptFailure = e instanceof Problem ? problemMessage(e) : NETWORK_ERROR;
+		}
+	}
+	// --- a twin (stage 5d): a block of a templated type, converted and back ---
+	/** Offered on a template block whose type has a twin, with the page builder on. */
+	const twin = $derived(block.version === undefined ? twinOf(cx, block.type) : undefined);
+	/** A twin of a block: its type has a template, so pin 1 puts it back. */
+	const twinned = $derived(block.version !== undefined && cx.twins.some((t) => t.type === block.type));
+	/** «نسخهٔ چیدمانی»: a journalled pin, seen in the page preview, saved with the page. */
+	function toTwin(version: number) {
+		block.version = version;
+		cx.journal?.record({ op: 'pin', id: block.id, version });
+	}
+	/** «بازگشت به قالب»: version 1 is the template, stored with no version. */
+	function toTemplate() {
+		delete block.version;
+		cx.journal?.record({ op: 'pin', id: block.id, version: 1 });
+	}
+	let confirmDetach = $state(false);
+	async function detach() {
+		confirmDetach = false;
+		await cx.actions?.detach(block.id);
 	}
 </script>
 
@@ -118,6 +190,7 @@
 			{#if oninto}<Button variant="quiet" onclick={oninto}>{UI.intoAbove}</Button>{/if}
 			{#if onout}<Button variant="quiet" onclick={onout}>{UI.outOf}</Button>{/if}
 			{#if container}<Button variant="quiet" onclick={onunwrap}>{UI.unwrap}</Button>{/if}
+			{#if piece && cx.actions}<Button variant="quiet" onclick={() => (confirmDetach = true)}>{UI.detach}</Button>{/if}
 			<Button variant="quiet" icon="trash" onclick={onremove}>{UI.removeBlock}</Button>
 		</div>
 	</div>
@@ -147,6 +220,25 @@
 			<LessonHint id="ladder" />
 		</fieldset>
 	{/if}
+	{#if twin?.version !== undefined}
+		<div class="newer" role="group" aria-label={UI.toTwin}>
+			<span>{UI.toTwinHint}</span>
+			<Button onclick={() => toTwin(twin!.version!)}>{UI.toTwin}</Button>
+		</div>
+	{:else if twinned}
+		<div class="newer"><Button onclick={toTemplate}>{UI.toTemplate}</Button></div>
+	{/if}
+	{#if newer !== undefined}
+		<div class="newer" role="group" aria-label={UI.newerVersion}>
+			<span>{UI.newerVersion} ({UI.versionWord} {faDigits(newer)})</span>
+			<Button onclick={() => pinHere(newer!)}>{UI.pinHere}</Button>
+			<Button onclick={() => adoptAll(newer!)}>{UI.adoptAll}</Button>
+		</div>
+	{/if}
+	{#if adoptFailure}<p class="error" role="alert">{adoptFailure}</p>{/if}
+	{#if adopted}
+		<ChangesetCard changeset={adopted} ondecided={(s) => s === 'approved' && void cx.actions?.reload()} />
+	{/if}
 	{#if def}
 		<SchemaForm bare idPrefix="{prefix}-" schema={def.schema} bind:value={block.props} errorCodes={under(cx.errorCodes, `${ptr}/props`)} />
 	{/if}
@@ -162,6 +254,15 @@
 			write={(k, v) => blockWrite(k, v)}
 		/>
 	{/if}
+	{#if motionSchema}
+		<StyleFields
+			idPrefix="{prefix}-motion-"
+			label={UI.blockMotion}
+			schema={motionSchema}
+			read={(k) => block.style?.[k]}
+			write={(k, v) => blockWrite(k, v)}
+		/>
+	{/if}
 	{#if sourceOf(def)}
 		<BindFields idPrefix="{prefix}-bind-" source={sourceOf(def)!} read={() => block.bind} write={(b) => bindWrite(b)} />
 	{/if}
@@ -173,6 +274,29 @@
 			read={() => block.on}
 			write={(o) => onWrite(o)}
 		/>
+	{/if}
+	{#if piece}
+		{#each block.children ?? [] as fill, k (fill.id)}
+			{@const s = slotOf(fill)}
+			{#if s && fill.children}
+				<div class="inside" role="group" aria-label={s.label}>
+					<h4>{s.label}</h4>
+					<Outline {cx} bind:list={block.children![k].children!} prefix="{prefix}-{k}" ptr="{ptr}/children/{k}/children" />
+					{#if fill.children.length < s.max}
+						<BlockPicker groups={slotGroups(s)} where={s.label} label={UI.addInSlot} onpick={(t) => addInSlot(block.children![k], s, t)} />
+					{/if}
+				</div>
+			{/if}
+		{/each}
+		{#if confirmDetach}
+			<Dialog bind:open={confirmDetach} title={UI.detach}>
+				<p>{UI.detachConfirm}</p>
+				{#snippet actions()}
+					<Button variant="primary" onclick={detach}>{UI.detachYes}</Button>
+					<Button variant="quiet" onclick={() => (confirmDetach = false)}>{UI.cancel}</Button>
+				{/snippet}
+			</Dialog>
+		{/if}
 	{/if}
 	{#if container}
 		<div class="inside">
@@ -309,6 +433,19 @@
 	.note {
 		margin: 0 0 var(--space-gap-inline);
 		color: var(--color-text-muted);
+		font-size: var(--font-size-sm);
+	}
+	.newer {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 0.5rem;
+		margin-block-end: var(--space-gap-inline);
+		font-size: var(--font-size-sm);
+		font-weight: 600;
+	}
+	h4 {
+		margin: 0;
 		font-size: var(--font-size-sm);
 	}
 	.inside {

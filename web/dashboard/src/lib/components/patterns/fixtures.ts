@@ -9,6 +9,7 @@
  */
 import type { Cell, HistoryEntry, Row } from '$lib/api/daftar';
 import { Problem } from '$lib/api/core';
+import type { FieldSchema, ObjectSchema } from '$lib/types';
 import { page } from './local';
 import type { CommandRunner, EntityDescription, EntityField, HistoryLoader, ListLoader, Revealer, RowLoader, ValueLoader } from './types';
 
@@ -25,6 +26,49 @@ export interface Business {
 	pageSize: number;
 }
 
+/**
+ * A record schema made from kit fields (U9): every description carries a
+ * schema; the gallery's businesses keep `fields` too, because a rial field
+ * has no schema keyword.
+ */
+export function schemaOf(fields: EntityField[]): ObjectSchema {
+	const prop = (f: EntityField): FieldSchema => {
+		const base: FieldSchema = { 'x-label': f.label, ...(f.hint ? { 'x-hint': f.hint } : {}) };
+		switch (f.kind) {
+			case 'text':
+			case 'textarea':
+				return { ...base, type: 'string', ...(f.kind === 'textarea' ? { 'x-widget': 'textarea' } : {}) };
+			case 'number':
+			case 'rial':
+				return { ...base, type: 'integer', minimum: 1 };
+			case 'date':
+				return { ...base, type: 'string', 'x-widget': 'date' };
+			case 'select':
+				return { ...base, type: 'string', enum: (f.options ?? []).map((o) => o.value), 'x-labels': (f.options ?? []).map((o) => o.label) };
+			case 'boolean':
+				return { ...base, type: 'boolean' };
+		}
+	};
+	return {
+		type: 'object',
+		required: fields.filter((f) => f.required).map((f) => f.name),
+		'x-order': fields.map((f) => f.name),
+		properties: Object.fromEntries(fields.map((f) => [f.name, prop(f)]))
+	};
+}
+
+const SALES_FIELDS: EntityField[] = [
+	{ name: 'number', label: 'شمارهٔ سفارش', kind: 'text', required: true },
+	{ name: 'customer', label: 'مشتری', kind: 'text' },
+	{ name: 'amount', label: 'مبلغ', kind: 'rial', required: true },
+	{
+		name: 'status',
+		label: 'وضعیت',
+		kind: 'select',
+		options: ['ثبت‌شده', 'پرداخت‌شده', 'ارسال‌شده', 'لغوشده'].map((v) => ({ value: v, label: v }))
+	}
+];
+
 export const SALES_ENTITY: EntityDescription = {
 	label: 'سفارش',
 	labelPlural: 'سفارش‌ها',
@@ -35,19 +79,22 @@ export const SALES_ENTITY: EntityDescription = {
 		{ key: 'amount', label: 'مبلغ (ریال)', kind: 'integer', sortable: true, mask: 'visible' },
 		{ key: 'status', label: 'وضعیت', kind: 'text', sortable: true, mask: 'visible' }
 	],
-	fields: [
-		{ name: 'number', label: 'شمارهٔ سفارش', kind: 'text', required: true },
-		{ name: 'customer', label: 'مشتری', kind: 'text' },
-		{ name: 'amount', label: 'مبلغ', kind: 'rial', required: true },
-		{
-			name: 'status',
-			label: 'وضعیت',
-			kind: 'select',
-			options: ['ثبت‌شده', 'پرداخت‌شده', 'ارسال‌شده', 'لغوشده'].map((v) => ({ value: v, label: v }))
-		}
-	],
+	fields: SALES_FIELDS,
+	schema: schemaOf(SALES_FIELDS),
 	commands: { create: 'order.create', update: 'order.update', delete: 'order.delete' }
 };
+
+const CASE_FIELDS: EntityField[] = [
+	{ name: 'number', label: 'شمارهٔ پرونده', kind: 'text', required: true },
+	{ name: 'client', label: 'موکل', kind: 'text' },
+	{ name: 'hearing', label: 'تاریخ جلسه', kind: 'date', required: true },
+	{
+		name: 'status',
+		label: 'وضعیت',
+		kind: 'select',
+		options: ['باز', 'در جریان', 'مختومه'].map((v) => ({ value: v, label: v }))
+	}
+];
 
 export const CASE_ENTITY: EntityDescription = {
 	label: 'پرونده',
@@ -59,17 +106,8 @@ export const CASE_ENTITY: EntityDescription = {
 		{ key: 'hearing', label: 'تاریخ جلسه', kind: 'datetime', sortable: true, mask: 'visible' },
 		{ key: 'status', label: 'وضعیت', kind: 'text', sortable: true, mask: 'visible' }
 	],
-	fields: [
-		{ name: 'number', label: 'شمارهٔ پرونده', kind: 'text', required: true },
-		{ name: 'client', label: 'موکل', kind: 'text' },
-		{ name: 'hearing', label: 'تاریخ جلسه', kind: 'date', required: true },
-		{
-			name: 'status',
-			label: 'وضعیت',
-			kind: 'select',
-			options: ['باز', 'در جریان', 'مختومه'].map((v) => ({ value: v, label: v }))
-		}
-	],
+	fields: CASE_FIELDS,
+	schema: schemaOf(CASE_FIELDS),
 	commands: { create: 'case.create', update: 'case.update', delete: 'case.delete' }
 };
 

@@ -3,8 +3,8 @@
 
 use karb_core::entity::Entity;
 use karb_core::site::node::{
-    self, MAX_CHILDREN, Node, PAGE, ROOT_ID, SECTION, Style, check_limits, doc_blocks,
-    fill_section_ids, page_accepts, section_ids,
+    self, Limits, MAX_CHILDREN, Node, PAGE, PAGE_LIMITS, ROOT_ID, SECTION, Style, check_limits,
+    check_limits_with, doc_blocks, fill_section_ids, page_accepts, section_ids,
 };
 use karb_core::site::translatable::page_fields;
 use karb_core::site::{Band, Block, Page, PageDoc, Section, Spacing};
@@ -18,6 +18,7 @@ fn block(id: &str, type_: &str) -> Block {
         type_: type_.into(),
         variant: None,
         props: json!({}),
+        version: None,
         style: None,
         bind: None,
         on: None,
@@ -39,9 +40,12 @@ fn ids(n: &Node) -> Vec<&str> {
     n.children.iter().map(|c| c.id.as_str()).collect()
 }
 
-/// Every page of every pack under `packs/`, as `(pack, page value)`.
+/// Every page of every pack as sites hold them today, as `(pack, page
+/// value)`: the copies frozen before the packs moved to version 2 (stage
+/// 5d-2), under `crates/server/tests/fixtures/packs-before-stage5/`.
 fn pack_pages() -> Vec<(String, Value)> {
-    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../packs");
+    let root =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../server/tests/fixtures/packs-before-stage5");
     let mut dirs: Vec<_> = std::fs::read_dir(&root)
         .unwrap()
         .map(|e| e.unwrap().path())
@@ -238,6 +242,7 @@ fn node(id: &str, type_: &str, children: Vec<Node>) -> Node {
         type_: type_.into(),
         variant: None,
         props: json!({}),
+        version: None,
         style: None,
         bind: None,
         on: None,
@@ -630,6 +635,76 @@ fn style_keys_by_node_kind() {
     assert_eq!(keys("block"), ["hide_below", "hide_from", "space_after"]);
 }
 
+// ---- UI primitives stage 6a: motion as named steps ----
+
+#[test]
+fn motion_keys_are_allowed_on_every_page_block_only() {
+    use karb_core::site::{Slot, builtin_blocks};
+    karb_module_blocks::install();
+    let page_blocks: Vec<&str> = builtin_blocks()
+        .iter()
+        .filter(|b| b.slot == Slot::Page)
+        .map(|b| b.type_)
+        .collect();
+    for t in ["text", "hero", "stack", "grid", "box", "heading", "image"] {
+        assert!(page_blocks.contains(&t), "{t}");
+    }
+    for t in &page_blocks {
+        for k in ["enter", "hover"] {
+            assert!(node::style_allowed(t, k), "{t} {k}");
+        }
+    }
+    for t in [SECTION, PAGE, "header", "footer", node::SLOT] {
+        for k in ["enter", "hover"] {
+            assert!(!node::style_allowed(t, k), "{t} {k}");
+        }
+    }
+    // A stored section has no style object: an `enter` beside its keys is
+    // not a key it holds, so it is dropped on read and never rendered.
+    let stored = json!({"slug": "a", "title": "a", "published": true, "doc": {"sections": [
+        {"enter": "fade", "blocks": [{"id": "t", "type": "text", "props": {"markdown": "x"},
+        "style": {"enter": "fade", "hover": "lift"}}]}]}});
+    assert!(
+        Page::check(&stored).is_empty(),
+        "{:?}",
+        Page::check(&stored)
+    );
+    let p: Page = serde_json::from_value(stored).unwrap();
+    let v = serde_json::to_value(&p).unwrap();
+    assert!(v["doc"]["sections"][0].get("enter").is_none());
+    assert_eq!(
+        v["doc"]["sections"][0]["blocks"][0]["style"],
+        json!({"enter": "fade", "hover": "lift"})
+    );
+}
+
+#[test]
+fn the_motion_form_lists_its_steps() {
+    karb_module_blocks::install();
+    let s = node::style_schema();
+    let m = &s["motion"];
+    assert_eq!(m["x-order"], json!(["enter", "hover"]));
+    assert_eq!(m["additionalProperties"], json!(false));
+    assert_eq!(m["type"], json!("object"));
+    let enter = &m["properties"]["enter"];
+    assert_eq!(enter["enum"], json!(["fade", "rise", "zoom", null]));
+    assert_eq!(
+        enter["x-labels"],
+        json!(["پیدا شدن", "بالا آمدن", "بزرگ شدن", "پیش‌فرض"])
+    );
+    let hover = &m["properties"]["hover"];
+    assert_eq!(hover["enum"], json!(["lift", "glow", null]));
+    assert_eq!(hover["x-labels"], json!(["برخاستن", "درخشش", "پیش‌فرض"]));
+    for k in ["enter", "hover"] {
+        let p = &m["properties"][k];
+        assert!(p["x-label"].is_string(), "{k}");
+        assert!(p["x-hint"].is_string(), "{k}");
+        assert!(p.get("description").is_none(), "{k}");
+    }
+    assert_eq!(karb_core::definition::check_schema(m), vec![]);
+    assert!(s["block"]["properties"].get("enter").is_none());
+}
+
 // ---- UI primitives stage 4a: a binding on a block that reads ----
 
 #[test]
@@ -677,4 +752,33 @@ fn a_reading_block_needs_its_source_at_save() {
             "bind.source".to_owned()
         )]
     );
+}
+
+#[test]
+fn check_limits_with_takes_its_bounds() {
+    let wide = node(
+        ROOT_ID,
+        PAGE,
+        (0..=MAX_CHILDREN)
+            .map(|i| node(&format!("s{i}"), SECTION, vec![]))
+            .collect(),
+    );
+    assert_eq!(check_limits_with(&wide, &PAGE_LIMITS), check_limits(&wide));
+    let three = node(
+        ROOT_ID,
+        PAGE,
+        (0..3)
+            .map(|i| node(&format!("s{i}"), SECTION, vec![]))
+            .collect(),
+    );
+    let small = Limits {
+        depth: 8,
+        nodes: 3,
+        children: 24,
+    };
+    let at = |code: &str| vec![("/doc".to_owned(), code.to_owned())];
+    assert_eq!(check_limits_with(&three, &small), at("node.count"));
+    let flat = Limits { depth: 1, ..small };
+    let flat = Limits { nodes: 400, ..flat };
+    assert_eq!(check_limits_with(&three, &flat), at("node.depth"));
 }

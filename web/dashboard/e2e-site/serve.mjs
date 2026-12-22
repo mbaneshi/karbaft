@@ -29,7 +29,16 @@ writeFileSync(
 	config,
 	`data_dir = "${join(dir, 'data')}"\nbind = "127.0.0.1:${port}"\nbase_url = "http://127.0.0.1:${port}/"\n`
 );
-const pack = JSON.parse(readFileSync(join(ROOT, 'packs/professional/pack.json'), 'utf8'));
+// The professional pack as it was before the packs moved to version 2 (UI
+// primitives stage 5d-2): the brand baselines (two-brands.spec.ts,
+// type-pairs.spec.ts) compare brands, not a pack's design, so a pack redesign
+// must not move them. packs-v2.spec.ts shows the version 2 homes.
+const pack = JSON.parse(
+	readFileSync(
+		join(ROOT, 'crates/server/tests/fixtures/packs-before-stage5/professional/pack.json'),
+		'utf8'
+	)
+);
 pack.theme = theme;
 // Every module stays on: the block catalogue (catalogue.spec.ts) renders the
 // booking block too, which needs appointments (the pack would switch it off, #366).
