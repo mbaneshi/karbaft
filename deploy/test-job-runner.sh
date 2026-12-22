@@ -473,6 +473,14 @@ newid; look_job "$id" look4 $'look=c\n'
 run; refused "a one-letter look" "$id"
 newid; look_job "$id" look4 $'look=9calm\n'
 run; refused "a look that starts with a digit" "$id"
+newid; look_job "$id" smpl1 $'sample=1\n'
+run
+check "sample data: pack-apply gets no look and the word sample" grep -Eq "^pack-apply smpl1 $R/srv/packs/professional $A/runner/$id/vars - sample$" "$T/log"
+newid; look_job "$id" smpl2 $'look=calm\nsample=1\n'
+run
+check "a look and sample data: both reach pack-apply" grep -Eq "^pack-apply smpl2 .* calm sample$" "$T/log"
+newid; look_job "$id" smpl3 $'sample=yes\n'
+run; refused "a sample line that is not sample=1" "$id"
 newid; look_job "$id" look4 $'look=calm\nrelease=stable\n'
 run; refused "a look before the release" "$id"
 newid; look_job "$id" look4 $'look=calm\nlook=calm\n'

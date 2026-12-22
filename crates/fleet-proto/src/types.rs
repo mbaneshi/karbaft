@@ -86,6 +86,10 @@ pub struct ProvisionRequest {
     /// One of the pack's looks, by id; `None` means the pack as written.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub look: Option<String>,
+    /// Also add the pack's made-up sample people (`pack apply --demo`), so a
+    /// demo does not open empty. Never for a client's own site.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub sample_data: bool,
 }
 
 /// The public contact details of the business, as the pack prints them.

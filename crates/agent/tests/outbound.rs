@@ -307,6 +307,7 @@ async fn a_lifecycle_verb_writes_a_job_only_when_allowed_and_job_is_not_carried(
         city: "Dubai".into(),
         details: Default::default(),
         look: None,
+        sample_data: false,
     })
     .unwrap();
     r.queue(

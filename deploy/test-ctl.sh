@@ -353,7 +353,9 @@ check "the look is the pack's direction, the vars still a credential" grep -Eq "
 check "pack-apply with a look and no vars" run pack-apply beta "$T/packs/pro" - calm
 check "a look without a vars flag" grep -Eq "^karb t020 pack apply --config .*/beta/config --pack $T/packs/pro --direction calm$" "$T/out"
 check "pack-apply refuses a look that is not an id" not run pack-apply beta "$T/packs/pro" "$T/vars" 'Calm look'
-check "pack-apply refuses a fifth argument" not run pack-apply beta "$T/packs/pro" "$T/vars" calm extra
+check "pack-apply takes sample data from a release that has no --demo" run pack-apply beta "$T/packs/pro" - - sample
+check "that release is applied without it" grep -Eq "^karb t020 pack apply --config .*/beta/config --pack $T/packs/pro$" "$T/out"
+check "pack-apply refuses a fifth argument that is not sample" not run pack-apply beta "$T/packs/pro" "$T/vars" calm extra
 # pack-looks: what the pack offers, read by a throwaway user, no site needed.
 : >"$T/log"
 echo '{}' >"$T/packs/pro/pack.json"

@@ -239,6 +239,9 @@ impl Spool {
                 if let Some(look) = &p.look {
                     job.push_str(&format!("look={look}\n"));
                 }
+                if p.sample_data {
+                    job.push_str("sample=1\n");
+                }
                 let vars =
                     vars_file(&p.business_name, &p.city, &p.details).ok_or(SpoolError::Invalid)?;
                 Ok((job, Some(vars)))

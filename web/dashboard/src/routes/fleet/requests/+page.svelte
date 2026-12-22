@@ -58,6 +58,8 @@
 	let phone = $state('');
 	/** One of the pack's looks; empty = the pack as written. */
 	let look = $state('');
+	/** Fill the demo with the pack's made-up sample rows. */
+	let sampleData = $state(true);
 	/** What the site shows about the business, each optional. None is the owner's mobile above. */
 	const blankDetails = (): Record<DetailField, string> => ({
 		public_phone: '',
@@ -173,6 +175,7 @@
 				city: city.trim(),
 				...detailsToSend(details),
 				...(look ? { look } : {}),
+				sample_data: sampleData,
 				phone: mobile ?? phone.trim(),
 				consent,
 				host_id: hostId
@@ -191,6 +194,7 @@
 			}
 			opp = null;
 			site = businessName = city = phone = cityQuery = look = '';
+			sampleData = true;
 			details = blankDetails();
 			detailsOpen = false;
 			siteEdited = false;
@@ -371,6 +375,7 @@
 				</ul>
 			</div>
 		{/if}
+		<Checkbox id="rq-sample" label={REQUESTS.sampleData} bind:checked={sampleData} />
 		<Checkbox id="rq-consent" label={REQUESTS.consent} bind:checked={consent} />
 		{#if errors.consent}<p class="error" role="alert">{errors.consent}</p>{/if}
 		{#if formError || errors.form}<p class="error" role="alert">{formError || errors.form}</p>{/if}

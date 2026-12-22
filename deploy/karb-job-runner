@@ -179,7 +179,7 @@ check_taken() {
 	return 0
 }
 
-VERB='' SITE='' PACK='' RELEASE='' LOOK=''
+VERB='' SITE='' PACK='' RELEASE='' LOOK='' SAMPLE=''
 # Strict: fixed key order, one pattern per value, nothing else.
 parse_job() { # parse_job <copy> <id>
 	local f=$1 id=$2 lines n bad
@@ -201,7 +201,7 @@ parse_job() { # parse_job <copy> <id>
 	((n >= 4)) || { refuse 'no pack line'; return 1; }
 	[[ ${lines[3]} =~ ^pack=([a-z][a-z0-9-]{1,30})$ ]] || { refuse 'bad pack line'; return 1; }
 	PACK=${BASH_REMATCH[1]}
-	# Then `release` and `look`, each only when the request named one, in
+	# Then `release`, `look` and `sample`, each only when the request asked, in
 	# that order.
 	local i=4
 	if ((i < n)) && [[ ${lines[i]} == release=* ]]; then
@@ -214,7 +214,11 @@ parse_job() { # parse_job <copy> <id>
 		LOOK=${BASH_REMATCH[1]}
 		((i += 1))
 	fi
-	((i == n)) || { refuse 'a line that is neither release nor look, or out of order'; return 1; }
+	if ((i < n)) && [[ ${lines[i]} == sample=1 ]]; then
+		SAMPLE=1
+		((i += 1))
+	fi
+	((i == n)) || { refuse 'a line that is not release, look or sample, or out of order'; return 1; }
 	return 0
 }
 
@@ -322,7 +326,14 @@ do_provision() {
 		return
 	fi
 	step "$id" provisioned
-	if ! ctl pack-apply "$site" "$R${CFG[PACKS_DIR]}/$PACK" "$jd/vars" ${LOOK:+"$LOOK"} >&2; then
+	# `[look [sample]]`; `-` stands for no look when sample data is asked.
+	local look_args=()
+	if [[ -n $SAMPLE ]]; then
+		look_args=("${LOOK:--}" sample)
+	elif [[ -n $LOOK ]]; then
+		look_args=("$LOOK")
+	fi
+	if ! ctl pack-apply "$site" "$R${CFG[PACKS_DIR]}/$PACK" "$jd/vars" "${look_args[@]}" >&2; then
 		rm -f -- "$jd/vars"
 		ctl suspend "$site" >&2 || true
 		fail "$id" pack_applied
@@ -368,7 +379,7 @@ do_site_verb() { # suspend or resume a site the runner made
 # --- one job -----------------------------------------------------------------------
 process() {
 	local id=$1 jd=$WORK/$1 nfiles
-	VERB='' SITE='' PACK='' RELEASE='' LOOK='' STEPS=queued REASON='' PORT='' BINARY='' LABEL=''
+	VERB='' SITE='' PACK='' RELEASE='' LOOK='' SAMPLE='' STEPS=queued REASON='' PORT='' BINARY='' LABEL=''
 
 	# Same id again (a retry after a timeout): one job, one site.
 	if [[ -e $STATE/$id || -e $jd ]]; then

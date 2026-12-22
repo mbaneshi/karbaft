@@ -383,6 +383,7 @@ async fn accept_posts_provision_once() {
             city: "شیراز".into(),
             details: Default::default(),
             look: None,
+            sample_data: false,
         }
     );
     assert!(

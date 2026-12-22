@@ -119,7 +119,7 @@ impl RequestState {
 /// A request for a new site on one of our hosts (a demo or a trial).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[schemars(extend(
-    "x-order" = ["site", "pack", "look", "release", "business_name", "city", "public_phone",
+    "x-order" = ["site", "pack", "look", "sample_data", "release", "business_name", "city", "public_phone",
         "public_mobile", "address", "map_link", "instagram", "hours", "tagline", "phone", "consent",
                  "host_id", "state", "failed_step"],
     "x-icon" = "clock",
@@ -170,6 +170,10 @@ pub struct SiteRequest {
     #[serde(default)]
     #[schemars(length(max = 31), extend("x-label" = "ظاهر", "x-widget" = "text"))]
     pub look: Option<String>,
+    /// Sample enquiries and rows on the demo, made up on their face.
+    #[serde(default)]
+    #[schemars(extend("x-label" = "دادهٔ نمونه"))]
+    pub sample_data: bool,
     #[schemars(extend("x-label" = "موبایل صاحب کسب‌وکار", "x-widget" = "text", "x-type" = "phone"))]
     pub phone: String,
     /// The owner agreed to the terms and to being contacted about the site.

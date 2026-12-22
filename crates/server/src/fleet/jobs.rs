@@ -152,6 +152,7 @@ impl Follower<'_> {
                     city: r.city.clone(),
                     details: r.details(),
                     look: r.look.clone(),
+                    sample_data: r.sample_data,
                 };
                 ("/v1/provision", serde_json::to_vec(&req))
             }

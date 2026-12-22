@@ -84,6 +84,7 @@ export const REQUESTS = {
 	look: 'Look',
 	lookHint: 'The sample site\'s colours, type and layout.',
 	lookDefault: 'The pack\'s default',
+	sampleData: 'Add sample data too (made-up requests and customers; untick for a client’s real site)',
 	detailsTitle: 'Details shown on the site (optional)',
 	detailsIntro: 'What you write here appears on the demo site. Where one is left empty, that part stays a sample or is not shown.',
 	publicPhone: 'Landline on the site',
