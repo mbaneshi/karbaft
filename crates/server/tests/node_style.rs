@@ -542,6 +542,43 @@ async fn full_width_follows_the_sites_own_widths() {
     assert!(html.contains("max-width: 70rem"), "{html}");
 }
 
+/// What a binary without the step does with a stored page that holds it.
+/// The step "wider" stands in for `full` on an older binary: the public
+/// page shows the section on the page's measure with everything else it
+/// had, and an edit of that page is refused until the step is cleared
+/// (`karb pages unfull`, run before going back).
+#[tokio::test]
+async fn a_width_step_this_binary_does_not_know_shows_on_the_measure_and_refuses_edits() {
+    let t = setup(doc(
+        json!({"band": "muted", "gap": "m", "width": "narrow"}),
+        json!({}),
+        None,
+    ))
+    .await;
+    let wider = "UPDATE site_page SET data = json_set(data, '$.doc.sections[0].width', 'wider')";
+    let done = sqlx::query(wider).execute(&t.state.pool).await.unwrap();
+    assert_eq!(done.rows_affected(), 1);
+    let html = t.html().await;
+    assert!(
+        html.contains(r#"<section class="band" data-band="muted" data-gap="m">"#),
+        "{html}"
+    );
+    assert!(!html.contains("data-width"), "{html}");
+    assert_eq!(page_style(&html), Some(GAP_M));
+    let (id, version): (String, i64) = sqlx::query_as("SELECT id, version FROM site_page")
+        .fetch_one(&t.state.pool)
+        .await
+        .unwrap();
+    let ops = json!([{"op": "style", "id": "b1", "style": {"space_after": "l"}}]);
+    let input = json!({"page_id": id, "version": version, "ops": ops});
+    let refused = t.state.commands.run(&t.admin, "page.change", input).await;
+    let e = format!("{:?}", refused.unwrap_err());
+    assert!(
+        e.contains("stored page corrupt") && e.contains("wider"),
+        "{e}"
+    );
+}
+
 #[test]
 fn a_width_step_no_rule_knows_writes_nothing() {
     use karb_core::site::theme::ThemeSettings;
