@@ -1198,6 +1198,11 @@ async fn prepare(w: &World, name: &str) -> Value {
             crm_parents(w).await;
             json!({"opportunity": "k1-opp", "value_rial": 1_000_000})
         }
+        // Marks `k1-opp` not suitable and its business rejected (two entity writes).
+        "crm.next_step.set" => {
+            crm_parents(w).await;
+            json!({"opportunity": "k1-opp", "step": "not_suitable", "reason": "تعطیل شده"})
+        }
         "crm.stage_history" | "crm.payments" => json!({}),
         "crm.payment.record" => {
             crm_parents(w).await;
