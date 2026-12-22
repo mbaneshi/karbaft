@@ -470,7 +470,7 @@ Between Task 2 and this task the dashboard e2e is not green (an entry without it
 
 **Files:** Create `web/dashboard/src/lib/view/operatorItems.ts`, `operatorItems.test.ts`; modify `web/dashboard/src/lib/view/apiReads.ts`, `messages/home.ts`, `messages/en/home.ts`.
 
-- [ ] **Step 1: Write the failing tests** (fake `Date` at a fixed instant, as `fleet.test.ts` does):
+- [x] **Step 1: Write the failing tests** (fake `Date` at a fixed instant, as `fleet.test.ts` does):
   - `each item holds exactly the fields its read declares`: for the four functions, the sorted keys of the item equal the sorted `fields` of its read in `e2e/fixtures/views.json`.
   - `the inbox rows are the route's, in its order`: three items give three rows with `key` `<source>:<id>`, the summary, the source's name from `INBOX.sources` (an unknown source keeps its own name) and `jalali(created_at)`; an item whose `detail.provenance` is `untrusted` has the state `INBOX.untrusted` and the tone `warning`; `count` is the number of items; `note` is `null`, and `INBOX.partial` when `failed` is not empty.
   - `a host says how it is and when it last reported`: a healthy host (success, `HOME.hostOk`), a failing one (danger, `FLEET.errorLabel('unreachable')`), a silent one (warning, `FLEET.silent`), one not yet reached (neutral, `HOME.hostNoReport`, no time); the time is `ageText` of the age; the second line counts its sites and the ones not ready.
@@ -480,10 +480,10 @@ Between Task 2 and this task the dashboard e2e is not green (an entry without it
   - `the wallet's three figures`: available, held and the sum of `spent_rial`, each `format: 'rial'`; the hint of the third is `HOME.uses` of the sum of `uses`; `note` is `USAGE.freeMode` in free mode and `null` otherwise.
   - `times are Jalali in Persian digits`: for `2026-12-08T05:30:00Z` the text holds `۱۴۰۵` and no Latin digit.
   - `apiReads answers the four reads from their routes`: with `fetch` stubbed as in `ViewTree.test.ts: apiReads calls the existing routes`, `item({from})` for each read calls `/v1/inbox`, `/v1/fleet/status`, `/v1/entities/fleet_site_request?sort=updated_at&desc=true&limit=100` and `/v1/wallet`, once each. `a refusal is the route's Persian message`: a 403 answer rejects with `problemMessage` of it; a network failure with `NETWORK_ERROR`. `a read nobody declared is refused`.
-- [ ] **Step 2: Run and see them fail.** `pnpm -C web/dashboard test -- operatorItems`.
-- [ ] **Step 3: Implement** as in "Interfaces" and "What a row holds". `silence` and `isCurrent` follow `src/routes/fleet/+page.svelte` lines 78 to 86 (the same rule, taking `now`). The four reads sit in a small table in `apiReads.ts` looked up with `Object.hasOwn`; `bazdid.overview` keeps its lines. The new words go into `home.ts` and its twin.
-- [ ] **Step 4: Run** `pnpm -C web/dashboard check && pnpm -C web/dashboard test`. Expected: pass.
-- [ ] **Step 5: Commit.** `feat(dashboard): the inbox, the fleet's status, site requests and the wallet as reads of a view tree (#804)`.
+- [x] **Step 2: Run and see them fail.** `pnpm -C web/dashboard test -- operatorItems`.
+- [x] **Step 3: Implement** as in "Interfaces" and "What a row holds". `silence` and `isCurrent` follow `src/routes/fleet/+page.svelte` lines 78 to 86 (the same rule, taking `now`). The four reads sit in a small table in `apiReads.ts` looked up with `Object.hasOwn`; `bazdid.overview` keeps its lines. The new words go into `home.ts` and its twin.
+- [x] **Step 4: Run** `pnpm -C web/dashboard check && pnpm -C web/dashboard test`. Expected: pass.
+- [x] **Step 5: Commit.** `feat(dashboard): the inbox, the fleet's status, site requests and the wallet as reads of a view tree (#804)`.
 
 ### Task 7: The screen document and its checks
 
