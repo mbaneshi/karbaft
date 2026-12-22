@@ -1,8 +1,15 @@
 //! Wire protocol shared by the karb host agent and the control room.
 
+pub mod outbound;
 pub mod sign;
 pub mod types;
 
+pub use outbound::{
+    CHECKIN_PATH, CLOCK_SKEW_SECS, CONTROL_AUDIENCE, CheckIn, CheckInReply, Command,
+    CommandOutcome, CommandResult, MAX_CHECKIN_BODY, MAX_COMMAND_BODY, MAX_COMMAND_TTL_SECS,
+    MAX_COMMANDS, MAX_RESULTS, SignedCommand, command_string_to_sign, valid_command_id,
+    valid_host_id, valid_verb, verify_checkin, verify_command,
+};
 pub use sign::{PublicKey, SignedHeaders, SigningKey, new_nonce, string_to_sign, verify};
 pub use types::{
     Capabilities, JobAccepted, JobState, MAX_FREE_TEXT, OffsiteStatus, Pong, ProvisionRequest,
@@ -26,4 +33,14 @@ pub enum ProtoError {
     UnknownKey,
     #[error("signature verification failed")]
     BadSignature,
+    #[error("malformed command or check-in")]
+    BadCommand,
+    #[error("command is addressed to another host")]
+    CommandWrongHost,
+    #[error("command has expired")]
+    CommandExpired,
+    #[error("command is not valid yet")]
+    CommandNotYetValid,
+    #[error("too many commands or results")]
+    TooMany,
 }
