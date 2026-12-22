@@ -596,6 +596,24 @@
       "before": {"sections": [{"blocks": [{"id": "h1", "type": "hero", "version": 2, "props": {"title": "سلام"}}]}]},
       "after": {"sections": [{"blocks": [{"id": "h1", "type": "hero", "props": {"title": "سلام"}}]}]},
       "ops": [{"op": "pin", "id": "h1", "version": 1}]
+    },
+    {
+      "name": "set a heading's size",
+      "before": {"sections": [{"blocks": [{"id": "h1", "type": "heading", "props": {"text": "تیتر", "level": 2}}]}]},
+      "after": {"sections": [{"blocks": [{"id": "h1", "type": "heading", "props": {"text": "تیتر", "level": 2}, "style": {"size": "2xl"}}]}]},
+      "ops": [{"op": "style", "id": "h1", "style": {"size": "2xl"}}]
+    },
+    {
+      "name": "put a section on a tone of the site's palette",
+      "before": {"sections": [{"band": "muted", "blocks": [{"id": "t1", "type": "text", "props": {"markdown": "یک"}}]}]},
+      "after": {"sections": [{"band": "tone-3", "blocks": [{"id": "t1", "type": "text", "props": {"markdown": "یک"}}]}]},
+      "ops": [{"op": "style", "id": "section-1", "style": {"surface": "tone-3"}}]
+    },
+    {
+      "name": "put a box on a blend and clear a button's size",
+      "before": {"sections": [{"blocks": [{"id": "b1", "type": "box", "props": {}, "children": [{"id": "k1", "type": "button", "props": {"label": "دکمه", "href": "/"}, "style": {"size": "lg", "space_after": "m"}}]}]}]},
+      "after": {"sections": [{"blocks": [{"id": "b1", "type": "box", "props": {}, "style": {"surface": "blend-1"}, "children": [{"id": "k1", "type": "button", "props": {"label": "دکمه", "href": "/"}, "style": {"space_after": "m"}}]}]}]},
+      "ops": [{"op": "style", "id": "b1", "style": {"surface": "blend-1"}}, {"op": "style", "id": "k1", "style": {"size": null}}]
     }
   ]
 }

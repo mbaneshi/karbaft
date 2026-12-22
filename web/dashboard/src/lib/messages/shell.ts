@@ -16,6 +16,7 @@ export const SHELL = bilingual({
 	sections: {
 		home: 'خانه',
 		booking: 'نوبت‌دهی',
+		shop: 'فروشگاه',
 		site: 'ظاهر سایت',
 		content: 'نوشته‌ها و صفحه‌ها',
 		assistant: 'دستیار',

@@ -14,16 +14,59 @@ fn stages_in_pipeline_order_with_labels() {
         json!([
             "discovered",
             "qualified",
+            "demo_prepared",
+            "ready_for_contact",
             "contacted",
+            "responded",
             "meeting",
-            "demo",
             "proposal",
-            "won",
+            "negotiation",
+            "payment_received",
+            "onboarding",
+            "delivered",
+            "active",
             "lost",
-            "onboarding"
+            "demo",
+            "won"
         ])
     );
-    assert_eq!(stage["x-labels"].as_array().unwrap().len(), 9);
+    let labels = stage["x-labels"].as_array().unwrap();
+    assert_eq!(labels.len(), 16);
+    // The founder's wording for the fourteen, and the old wording kept for the two legacy keys.
+    assert_eq!(labels[0], "شناسایی‌شده");
+    assert_eq!(labels[9], "پرداخت دریافت شد");
+    assert_eq!(labels[13], "از دست رفته");
+    assert_eq!(labels[14], "نمایش محصول");
+    assert_eq!(labels[15], "قرارداد بستیم");
+    for legacy in crate::LEGACY_STAGES {
+        assert!(stage["enum"].as_array().unwrap()[14..].contains(&json!(legacy)));
+    }
+    // Every stage but `lost` is open or a customer stage, never both and never neither.
+    let all = stage["enum"].as_array().unwrap();
+    for s in all
+        .iter()
+        .filter_map(Value::as_str)
+        .filter(|s| *s != "lost")
+    {
+        assert!(
+            crate::OPEN_STAGES.contains(&s) != crate::CUSTOMER_STAGES.contains(&s),
+            "{s} is open or a customer stage, never both and never neither"
+        );
+    }
+    // A stored row keeps its meaning: the nine keys of before this list all still parse.
+    for old in [
+        "discovered",
+        "qualified",
+        "contacted",
+        "meeting",
+        "demo",
+        "proposal",
+        "won",
+        "lost",
+        "onboarding",
+    ] {
+        assert!(all.contains(&json!(old)), "{old} is still a stage");
+    }
 }
 
 #[test]
@@ -340,4 +383,25 @@ fn settings_check_quiet_hours_and_cold_sms_rules() {
             .is_empty()
     );
     assert!(OutreachSettings::check(&json!({"cold_sms_enabled": false})).is_empty());
+}
+
+#[test]
+fn acquisition_source_is_a_closed_list_that_starts_unknown() {
+    let old: Opportunity = serde_json::from_value(json!({"business": "b", "title": "t"})).unwrap();
+    assert_eq!(old.acquisition_source, AcquisitionSource::Unknown);
+    let schema = schema_of::<Opportunity>();
+    let field = &schema["properties"]["acquisition_source"];
+    assert_eq!(
+        field["enum"],
+        json!([
+            "unknown",
+            "own_network",
+            "referral",
+            "discovery",
+            "inbound_form",
+            "partner",
+            "other"
+        ])
+    );
+    assert_eq!(field["x-labels"].as_array().unwrap().len(), 7);
 }

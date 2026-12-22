@@ -31,7 +31,13 @@ import {
 	keysOf,
 	readImport,
 	summarize,
-	tomanToRial
+	tomanToRial,
+	STAGES,
+	OFFERED,
+	LEGACY,
+	shownStages,
+	stageChoices,
+	stageLabel
 } from './logic';
 
 const header = CSV_COLUMNS.join(',');
@@ -139,7 +145,13 @@ describe('pipeline and follow-ups', () => {
 
 	it('groups by stage in order', () => {
 		const g = byStage([opp('a', 'demo'), opp('b', 'proposal'), opp('c', '??')]);
-		expect(Object.keys(g)).toEqual(['discovered', 'qualified', 'contacted', 'meeting', 'demo', 'proposal', 'won', 'lost', 'onboarding']);
+		expect(Object.keys(g)).toEqual([...STAGES]);
+		expect(OFFERED).toHaveLength(14);
+		expect(STAGES.filter((x) => !OFFERED.includes(x))).toEqual(LEGACY);
+		expect(shownStages((x) => g[x].length)).toEqual([...OFFERED.slice(0, 7), 'demo', ...OFFERED.slice(7)]);
+		expect(stageChoices({}, 'won', 'قدیمی').map((o) => o.value)).toContain('won');
+		expect(stageChoices({}, 'meeting', 'قدیمی').map((o) => o.value)).not.toContain('won');
+		expect(stageLabel({ demo: 'نمایش محصول' }, 'demo', 'قدیمی')).toBe('نمایش محصول (قدیمی)');
 		expect(g.demo.map((o) => o.id)).toEqual(['a']);
 		expect(g.discovered.map((o) => o.id)).toEqual(['c']);
 	});

@@ -844,7 +844,43 @@ pub struct AddBlockInput {
     pub page_id: String,
     pub version: i64,
     pub after: Option<String>,
+    #[schemars(with = "Block")]
+    pub block: GivenBlock,
+}
+
+/// A block as a caller wrote it. Only a read of a stored page is lenient:
+/// a style key this binary cannot read is kept here by name, and the add
+/// is refused with the code `page.change` gives for it.
+pub struct GivenBlock {
     pub block: Block,
+    unread: Option<&'static str>,
+}
+
+impl<'de> Deserialize<'de> for GivenBlock {
+    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        let v = Value::deserialize(d)?;
+        let unread = match node::unread_keys(&v["style"]).first() {
+            Some((_, code)) => Some(*code),
+            None if !node::is_style_shaped(&v["style"]) => Some("style.value"),
+            None => None,
+        };
+        let block = Block::deserialize(v).map_err(serde::de::Error::custom)?;
+        Ok(GivenBlock { block, unread })
+    }
+}
+
+impl AddBlockInput {
+    /// `add_block` of its block, refusing a style key that was not read.
+    pub fn add(&self, page: &Page) -> Result<Page, FieldErrors> {
+        if let Some(code) = self.block.unread {
+            return Err(one(
+                "/block/style",
+                code,
+                "a style key this version cannot read",
+            ));
+        }
+        add_block(page, self.after.as_deref(), &self.block.block)
+    }
 }
 
 struct Store {
@@ -938,11 +974,8 @@ impl Command for AddBlock {
     type Output = Value;
 
     async fn execute(&self, ctx: &Ctx, i: AddBlockInput) -> Result<Value, CommandError> {
-        let (after, block) = (i.after.as_deref(), &i.block);
         self.0
-            .run(ctx, &i.page_id, i.version, None, |p| {
-                add_block(p, after, block)
-            })
+            .run(ctx, &i.page_id, i.version, None, |p| i.add(p))
             .await
     }
 }
