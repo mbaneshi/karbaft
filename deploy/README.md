@@ -937,6 +937,28 @@ user: `karb-offsite` writes it `0644` in a `0755` directory
 hashes. A missing file is reported as no offsite; an unreadable or malformed
 one is logged by kind and also reported as no offsite.
 
+### Outbound mode: the host calls the control room
+
+For a host where a tunnel from the control room does not fit (a host abroad), the
+same binary can check in instead of being polled. Design:
+`docs/superpowers/specs/2026-12-22-host-agent-outbound-mode.md`.
+
+- **No listening socket.** Config: `trusted_keys` (the control room's keys, used to
+  verify commands), an `[outbound]` section (see `deploy/agent.toml.example`), and no
+  `listen`. Unit: `deploy/karb-agent-outbound.service` instead of `karb-agent.service`.
+- **The host's own key.** Run once as the agent's user:
+  `karb-agent --config /etc/karb-agent/agent.toml outbound-keygen`. It writes a
+  private key (mode 0600, never overwritten) and prints the public key once. The
+  founder registers that public key for this host in the control room.
+- **What it does.** Every `interval_secs` it POSTs a signed check-in (status, results of
+  earlier commands) and reads the reply. A command runs only when it is signed by a
+  trusted control-room key, addressed to this host, unexpired and not seen before (the
+  id is written to `seen_ids_path` first). It runs through the same verb handlers and
+  the same `allowed_verbs` list as a served request: no new verb, no new privilege.
+- **Failure.** Backoff up to five minutes. The host keeps serving its sites whatever
+  the control room does.
+- `karb-agent --config ... self-test` also checks the host key is readable and private.
+
 ### Job runner: provision, suspend, resume (#191)
 
 The agent gains **no sudo right** for writes (`karb-agent.sudoers` is

@@ -1,5 +1,7 @@
 use clap::{Parser, Subcommand};
-use karb_agent::{AgentState, CommandOps, Config, config, router, self_test, system_clock};
+use karb_agent::{
+    AgentState, CommandOps, Config, config, outbound, router, self_test, system_clock,
+};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::sync::Arc;
@@ -23,6 +25,11 @@ struct Cli {
 enum Cmd {
     /// Check the config, keys, ops command and listen address; serve nothing.
     SelfTest,
+    /// Make this host's key for outbound mode (refuses to overwrite) and print
+    /// its public key once, for the control room's settings.
+    OutboundKeygen,
+    /// Outbound mode: check in with the control room and run the commands it signs.
+    Outbound,
 }
 
 /// Small runtime: requests are rare (one poll a minute or so).
@@ -52,6 +59,23 @@ async fn run_cli() -> ExitCode {
             Ok(_) => ExitCode::SUCCESS,
             Err(_) => ExitCode::from(2),
         },
+        Some(Cmd::OutboundKeygen) => match Config::load(&config).and_then(outbound_keygen) {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(e) => {
+                eprintln!("karb-agent: {e}");
+                ExitCode::FAILURE
+            }
+        },
+        Some(Cmd::Outbound) => {
+            init_logging();
+            match run_outbound(&config).await {
+                Ok(()) => ExitCode::SUCCESS,
+                Err(e) => {
+                    tracing::error!(error = %e, "outbound agent failed");
+                    ExitCode::FAILURE
+                }
+            }
+        }
         None => {
             init_logging();
             match serve(&config).await {
@@ -78,9 +102,11 @@ fn init_logging() {
 
 async fn serve(config_path: &Path) -> anyhow::Result<()> {
     let cfg = Config::load(config_path)?;
+    let listen = cfg
+        .listen
+        .ok_or_else(|| anyhow::anyhow!("no `listen` address in the config; use `outbound`"))?;
     // Same refusal as self-test: never bind every interface.
-    config::check_listen(&cfg.listen)?;
-    let listen = cfg.listen;
+    config::check_listen(&listen)?;
     let ops = Arc::new(CommandOps::new(cfg.ops_command.clone()));
     let state = AgentState::new(cfg, ops, system_clock())?;
     let listener = tokio::net::TcpListener::bind(listen).await?;
@@ -93,6 +119,41 @@ async fn serve(config_path: &Path) -> anyhow::Result<()> {
     axum::serve(listener, router(state))
         .with_graceful_shutdown(shutdown())
         .await?;
+    Ok(())
+}
+
+fn outbound_keygen(cfg: Config) -> anyhow::Result<()> {
+    let o = cfg
+        .outbound
+        .ok_or_else(|| anyhow::anyhow!("the config has no [outbound] section"))?;
+    let public = outbound::keygen(&o.host_key_path)?;
+    println!("host key written (private part stays on this host)");
+    println!("public key : {}", public.to_base64());
+    println!("key id     : {}", public.key_id());
+    println!(
+        "Register the public key for host `{}` in the control room.",
+        cfg.host_id
+    );
+    Ok(())
+}
+
+async fn run_outbound(config_path: &Path) -> anyhow::Result<()> {
+    let cfg = Config::load(config_path)?;
+    let o = cfg
+        .outbound
+        .clone()
+        .ok_or_else(|| anyhow::anyhow!("the config has no [outbound] section"))?;
+    let key = outbound::load_host_key(&o.host_key_path)?;
+    let ops = Arc::new(CommandOps::new(cfg.ops_command.clone()));
+    let state = AgentState::new(cfg, ops, system_clock())?;
+    tracing::info!(
+        host_id = %state.config().host_id,
+        verbs = ?state.config().allowed_verbs,
+        interval_secs = o.interval_secs,
+        "outbound agent starting"
+    );
+    let agent = outbound::Outbound::new(state, o, key)?;
+    agent.run(shutdown()).await;
     Ok(())
 }
 
