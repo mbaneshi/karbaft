@@ -556,6 +556,70 @@ async fn a_site_without_its_own_bot_has_no_bale_step() {
     assert_eq!(body["total"], 5, "{body}");
 }
 
+/// #321: no own bot, but the site takes requests: the list sends the owner
+/// to the Notifications page until an alert target is set.
+#[tokio::test]
+async fn a_site_that_takes_requests_without_a_bot_gets_an_alerts_step() {
+    let dir = tempfile::tempdir().unwrap();
+    let key = dir.path().join("kavenegar.key");
+    std::fs::write(&key, "KEY").unwrap();
+    let modules: Vec<Box<dyn Module>> = vec![Box::new(SiteModule)];
+    let (app, state) = build_app_with(
+        Config {
+            sms: vec![karb_core::config::SmsConfig {
+                provider: "kavenegar".into(),
+                key_file: key,
+                api_base: None,
+                sender: None,
+                user: None,
+                daily_cap: None,
+                cooldown_secs: None,
+                template: None,
+                timeout_secs: 10,
+            }],
+            ..Config::minimal(dir.path())
+        },
+        modules,
+        Capabilities::default(),
+    )
+    .await
+    .unwrap();
+    create_user(&state.pool, "owner", "pw-123456", "admin")
+        .await
+        .unwrap();
+    let owner = login(&app, "owner").await;
+    // Nothing takes requests yet: no step.
+    let (_, body, _) = get(&app, Some(&owner)).await;
+    assert!(
+        body["steps"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|s| s["key"] != "alerts"),
+        "{body}"
+    );
+    sqlx::query(
+        "INSERT INTO site_modules (module, enabled, updated_at) VALUES ('leads', 1, '2026-12-14T00:00:00.000Z')
+         ON CONFLICT(module) DO UPDATE SET enabled = 1",
+    )
+    .execute(&state.pool)
+    .await
+    .unwrap();
+    let (_, body, _) = get(&app, Some(&owner)).await;
+    let s = step(&body, "alerts");
+    assert_eq!(s["done"], false, "{body}");
+    assert_eq!(s["href"], "/settings/notify", "{body}");
+
+    sqlx::query(
+        r#"INSERT INTO settings ("group", value, version) VALUES ('notify', '{"bale_chat_id":null,"sms_phone":"09121234567"}', 1)"#,
+    )
+    .execute(&state.pool)
+    .await
+    .unwrap();
+    let (_, body, _) = get(&app, Some(&owner)).await;
+    assert_eq!(step(&body, "alerts")["done"], true, "{body}");
+}
+
 #[tokio::test]
 async fn deleting_the_only_post_reopens_the_first_post_step() {
     let (app, _state, _dir) = setup().await;
