@@ -18,7 +18,7 @@ use crate::config::{
 use crate::control::{Control, ControlDecision};
 use crate::credit::CostModel;
 use crate::gateway::Gateway;
-use crate::identity::{role_actor, tool_autonomy, tool_permissions};
+use crate::identity::{role_actor_with, tool_autonomy, tool_permissions};
 use crate::journal::{Journal, Provenance, StepKind, ToolOutcome, effect_key, run_tool};
 use crate::park::ApprovalStatus;
 use crate::policy::{GateDecision, floored_tier, gate};
@@ -251,10 +251,16 @@ impl Runner {
 
     /// Works a run the caller holds until it leaves `running`, and says how
     /// it ended. An error leaves the run as it is (`running`, to be resumed
-    /// once the lease lapses), except for a run that could not start or
-    /// asked for an approval, which has already ended.
+    /// once the lease lapses), except for a run that could not start, asked
+    /// for an approval, or whose model answer is not used, which has already
+    /// ended. The lease is renewed for as long as the run is worked, so a
+    /// long model call or settle step is never taken for a run that was
+    /// cut off.
     pub async fn work_inline(&self, lease: Lease) -> anyhow::Result<Halted> {
-        self.work_run(lease)
+        let held = lease.clone();
+        self.deps
+            .runs
+            .keep_leased(&held, self.work_run(lease))
             .await?
             .context("run stopped without an outcome: it could not start, or its lease is gone")
     }
@@ -313,7 +319,8 @@ impl Runner {
                 };
                 match &c.kind {
                     Some(kind) => {
-                        self.settle_step(&c, kind.as_ref(), r.settled, r.settling, end)
+                        let said = &r.messages[c.opening.as_ref().map_or(0, Vec::len)..];
+                        self.settle_step(&c, kind.as_ref(), r.settled, r.settling, end, said)
                             .await?
                     }
                     None if r.answered => self.end(&c, RunStatus::Done).await?,
@@ -435,7 +442,13 @@ impl Runner {
         };
         let ctx = Ctx {
             lang: None,
-            actor: role_actor(&owner, &cfg, &run.role, &self.tool_perms),
+            actor: role_actor_with(
+                &owner,
+                &cfg,
+                &run.role,
+                &self.tool_perms,
+                &kind.as_ref().map(|k| k.grants()).unwrap_or_default(),
+            ),
             clock: self.deps.clock.clone(),
             ids: self.deps.ids.clone(),
             // What the run writes outside a tool's effect (an approval it
@@ -593,6 +606,19 @@ impl Runner {
             // The call happened and was paid for: a failed capture must not
             // fail the step, or the step would be redone and the provider
             // paid twice.
+            // A request is not redone, so its answer is not used.
+            Err(AiGateError::NotCaptured { error, .. }) if c.interactive() => {
+                drop(spend);
+                self.fail_then_stop(
+                    c,
+                    step_no,
+                    PROVIDER_FAILED,
+                    RunStatus::Failed,
+                    Halted::Unavailable,
+                )
+                .await?;
+                return Err(anyhow::Error::new(error).context("the model call was not charged"));
+            }
             Err(AiGateError::NotCaptured { response, error }) => {
                 tracing::warn!(run_id = run.id.0, error = %error, "wallet capture failed after a model call");
                 *response
@@ -606,13 +632,16 @@ impl Runner {
                     run_id = run.id.0,
                     "model step: wallet cannot cover the call"
                 );
-                self.deps
-                    .sink
-                    .send(Alert::WalletShort {
-                        needed_rial,
-                        available_rial,
-                    })
-                    .await;
+                // A person is waiting and is told; no alert for them.
+                if !c.interactive() {
+                    self.deps
+                        .sink
+                        .send(Alert::WalletShort {
+                            needed_rial,
+                            available_rial,
+                        })
+                        .await;
+                }
                 return self
                     .fail_then_stop(
                         c,
@@ -808,9 +837,14 @@ impl Runner {
             e,
             CapabilityError::Unavailable(_) | CapabilityError::Quota | CapabilityError::Auth
         ) {
-            return self
+            let flow = self
                 .fail_then_stop(c, step_no, PROVIDER_FAILED, RunStatus::Failed, halted)
-                .await;
+                .await?;
+            // Not an outage: a waiting person is told it went wrong.
+            if c.interactive() {
+                return Err(anyhow::Error::new(e).context("the model call failed"));
+            }
+            return Ok(flow);
         }
         if c.interactive() {
             return self
@@ -1009,6 +1043,7 @@ impl Runner {
         settled: Option<Value>,
         settling: bool,
         end: Ending,
+        said: &[Message],
     ) -> anyhow::Result<Flow> {
         let output = match settled {
             Some(output) => output,
@@ -1029,7 +1064,7 @@ impl Runner {
                         Provenance::Internal,
                     )
                     .await?;
-                let output = kind.settle(&c.ctx, &c.run, step_no, end).await?;
+                let output = kind.settle(&c.ctx, &c.run, step_no, end, said).await?;
                 match self
                     .finish(c, step_no, output.clone(), 0, json!({}))
                     .await?

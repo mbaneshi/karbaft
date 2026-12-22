@@ -2,12 +2,16 @@
 //! package G). Nothing the assistant asks for runs: a page edit is simulated
 //! and drafted, a record change is dry-run and proposed, and the one settle
 //! step files them.
+//!
+//! Not here: the views a dashboard reply may carry (`views` on the chat
+//! request) need `agent::answer`, which the kernel does not export. The
+//! server keeps those turns on the kernel's path.
 
-// Wired into the turn by the next task of this package.
-#[allow(dead_code)]
+mod history;
 mod prompt;
-#[allow(dead_code)]
+mod replay;
 mod tools;
+mod turn;
 
 use crate::config::AgentDef;
 use karb_core::agent::RecordProposals;
@@ -18,6 +22,7 @@ use karb_core::settings::SettingsStore;
 use std::sync::Arc;
 
 pub use prompt::CAPPED_REPLY;
+pub use turn::{Assistant, AssistantEngine, ChatError, TurnOutcome};
 
 /// The built-in role. A site's engine folder may not declare it.
 pub const ASSISTANT_ROLE: &str = "assistant";

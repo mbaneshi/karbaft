@@ -125,6 +125,21 @@ CREATE UNIQUE INDEX engine_run_chat_key ON engine_run (kind, start_key)
     WHERE kind = 'chat';
 ",
     ),
+    (
+        5,
+        "
+CREATE TABLE engine_chat_turn (
+    run_id TEXT PRIMARY KEY,
+    key TEXT UNIQUE,
+    conversation_id TEXT NOT NULL,
+    owner_sub TEXT NOT NULL,
+    reply_seq INTEGER NOT NULL,
+    changeset_id TEXT,
+    proposal_ids TEXT NOT NULL,
+    at TEXT NOT NULL
+);
+",
+    ),
 ];
 
 /// Create the baseline, then bring the database up to the latest version.

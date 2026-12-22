@@ -123,7 +123,7 @@ pub struct Lease {
     pub expires_at: DateTime<Utc>,
 }
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Clone, PartialEq)]
 pub struct RunRow {
     pub id: RunId,
     pub role: String,
@@ -150,6 +150,19 @@ pub struct RunRow {
     pub start_key: Option<String>,
     /// [`RUN_KIND`] or [`CHAT_KIND`].
     pub kind: String,
+}
+
+/// Never the input or the key: a chat run's input holds what a person wrote.
+impl std::fmt::Debug for RunRow {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("RunRow")
+            .field("id", &self.id)
+            .field("kind", &self.kind)
+            .field("role", &self.role)
+            .field("status", &self.status)
+            .field("lease_token", &self.lease_token)
+            .finish_non_exhaustive()
+    }
 }
 
 fn parse_time(s: &str) -> anyhow::Result<DateTime<Utc>> {
@@ -490,9 +503,126 @@ impl RunStore {
         Ok(res.rows_affected() == 1)
     }
 
+    /// Runs `work` while renewing `l` three times per lease length, so the
+    /// run is not taken for cut off however long one step lasts.
+    pub(crate) async fn keep_leased<T>(&self, l: &Lease, work: impl Future<Output = T>) -> T {
+        let every = std::time::Duration::from_millis(u64::from(self.lease_secs.max(1)) * 333);
+        tokio::select! {
+            out = work => out,
+            () = async {
+                loop {
+                    tokio::time::sleep(every).await;
+                    if let Err(e) = self.renew(l).await {
+                        tracing::warn!(run_id = l.run_id.0, error = %e, "lease not renewed");
+                    }
+                }
+            } => unreachable!("the renewal loop never ends"),
+        }
+    }
+
+    /// Ends the lease now, leaving the run `running`: the next request for
+    /// it takes it up at once.
+    pub(crate) async fn release(&self, l: &Lease) -> anyhow::Result<()> {
+        sqlx::query(
+            "UPDATE engine_run SET lease_expires_at = ?
+             WHERE id = ? AND lease_token = ? AND status = 'running'",
+        )
+        .bind(to_db(self.clock.now()))
+        .bind(&l.run_id.0)
+        .bind(l.token)
+        .execute(&self.pool)
+        .await?;
+        Ok(())
+    }
+
+    /// The chat run holding `key`, and whether its lease has run out while
+    /// it was `running`. A failed run holds no key.
+    pub(crate) async fn chat_by_key(&self, key: &str) -> anyhow::Result<Option<(RunRow, bool)>> {
+        let row = sqlx::query("SELECT * FROM engine_run WHERE kind = 'chat' AND start_key = ?")
+            .bind(key)
+            .fetch_optional(&self.pool)
+            .await?;
+        let now = self.clock.now();
+        row.as_ref()
+            .map(|r| {
+                let run = row_of(r)?;
+                let lapsed = run.status == RunStatus::Running
+                    && run.lease_expires_at.is_some_and(|t| t <= now);
+                Ok((run, lapsed))
+            })
+            .transpose()
+    }
+
+    /// The chat runs of `conversation_id` with no key (no client will send
+    /// their message again) that were cut off.
+    pub(crate) async fn cut_off_chats(&self, conversation_id: &str) -> anyhow::Result<Vec<RunId>> {
+        let ids: Vec<String> = sqlx::query_scalar(
+            "SELECT id FROM engine_run
+             WHERE kind = 'chat' AND status = 'running' AND start_key IS NULL
+               AND lease_expires_at <= ? AND json_extract(input, '$.conversation_id') = ?
+             ORDER BY created_at, id",
+        )
+        .bind(to_db(self.clock.now()))
+        .bind(conversation_id)
+        .fetch_all(&self.pool)
+        .await?;
+        Ok(ids.into_iter().map(RunId).collect())
+    }
+
+    /// Claims one cut-off chat run; `None` when it is no longer cut off.
+    pub(crate) async fn claim_cut_off(
+        &self,
+        id: &RunId,
+        worker: &str,
+    ) -> anyhow::Result<Option<Lease>> {
+        let now = self.clock.now();
+        let expires_at = now + self.lease();
+        let token: Option<i64> = sqlx::query_scalar(
+            "UPDATE engine_run
+             SET lease_worker = ?1, lease_token = lease_token + 1,
+                 lease_expires_at = ?2, updated_at = ?3
+             WHERE id = ?4 AND kind = 'chat' AND status = 'running' AND lease_expires_at <= ?3
+             RETURNING lease_token",
+        )
+        .bind(worker)
+        .bind(to_db(expires_at))
+        .bind(to_db(now))
+        .bind(&id.0)
+        .fetch_optional(&self.pool)
+        .await?;
+        Ok(token.map(|token| Lease {
+            run_id: id.clone(),
+            worker: worker.to_owned(),
+            token,
+            expires_at,
+        }))
+    }
+
+    /// Records, once, the last stored message of the chat run's conversation
+    /// that it sees (`input.history_seq`), so a resumed run rebuilds the same
+    /// context. Call it with the conversation's lock held.
+    pub(crate) async fn set_history_seq(&self, l: &Lease) -> anyhow::Result<()> {
+        sqlx::query(
+            "UPDATE engine_run
+             SET input = json_set(input, '$.history_seq',
+                 (SELECT COALESCE(MAX(seq), 0) FROM agent_message
+                  WHERE conversation_id = json_extract(engine_run.input, '$.conversation_id')))
+             WHERE id = ? AND lease_token = ? AND kind = 'chat'
+               AND json_extract(input, '$.history_seq') IS NULL",
+        )
+        .bind(&l.run_id.0)
+        .bind(l.token)
+        .execute(&self.pool)
+        .await?;
+        Ok(())
+    }
+
     /// Moves the run to `s` while the lease token matches (the fence); false
     /// otherwise. Leaving `running` releases the lease but keeps its token.
-    /// A chat run that ends without finishing frees its key.
+    /// A chat run that ends without finishing frees its key, and a chat run
+    /// that ends for any reason loses its text in the same transaction: what
+    /// the person wrote and every step's output. Hashes, statuses, costs and
+    /// attributes stay.
     pub async fn set_status(
         &self,
         l: &Lease,
@@ -501,6 +631,11 @@ impl RunStore {
         parked_on: Option<&str>,
     ) -> anyhow::Result<bool> {
         let released = s != RunStatus::Running;
+        let ended = matches!(
+            s,
+            RunStatus::Done | RunStatus::Failed | RunStatus::Cancelled | RunStatus::OverBudget
+        );
+        let mut tx = self.pool.begin_with("BEGIN IMMEDIATE").await?;
         let res = sqlx::query(
             "UPDATE engine_run
              SET status = ?1, wake_at = ?2, parked_on = ?3, updated_at = ?4,
@@ -518,9 +653,28 @@ impl RunStore {
         .bind(released)
         .bind(&l.run_id.0)
         .bind(l.token)
-        .execute(&self.pool)
+        .execute(&mut *tx)
         .await?;
-        Ok(res.rows_affected() == 1)
+        let moved = res.rows_affected() == 1;
+        if moved && ended {
+            sqlx::query(
+                "UPDATE engine_run SET input = json_replace(input, '$.text', '')
+                 WHERE id = ? AND kind = 'chat'",
+            )
+            .bind(&l.run_id.0)
+            .execute(&mut *tx)
+            .await?;
+            sqlx::query(
+                "UPDATE engine_step SET output = NULL
+                 WHERE run_id = ?1
+                   AND EXISTS (SELECT 1 FROM engine_run WHERE id = ?1 AND kind = 'chat')",
+            )
+            .bind(&l.run_id.0)
+            .execute(&mut *tx)
+            .await?;
+        }
+        tx.commit().await?;
+        Ok(moved)
     }
 
     pub async fn get(&self, id: &RunId) -> anyhow::Result<Option<RunRow>> {

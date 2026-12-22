@@ -175,7 +175,15 @@ pub(super) fn replay(steps: &[StepRecord], c: &Claimed) -> anyhow::Result<Replay
 /// What the model is told about a settled tool step.
 pub(super) fn tool_result(s: &StepRecord, call: &ToolCall, c: &Claimed) -> String {
     if s.status == StepStatus::Done {
-        return s.output.as_ref().map(Value::to_string).unwrap_or_default();
+        let shown = |o: &Value| match &c.kind {
+            Some(kind) => kind.shown(o),
+            None => o.to_string(),
+        };
+        return s.output.as_ref().map(shown).unwrap_or_default();
+    }
+    // A kind's model is told only that there is no such tool.
+    if c.kind.is_some() && !c.offered(&command_name(&call.name)) {
+        return json!({ "error": "unknown tool" }).to_string();
     }
     let error = match s.attrs["error.type"].as_str().unwrap_or("internal") {
         DENIED => match c.gate(&command_name(&call.name)) {

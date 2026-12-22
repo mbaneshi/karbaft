@@ -35,14 +35,17 @@ pub trait RunKind: Send + Sync {
         call: &ToolCall,
         earlier: &[StepRecord],
     ) -> anyhow::Result<Option<Value>>;
-    /// Once, when the model answered or the turns ran out. A crash asks
-    /// again with the same `step_no`, so it must be idempotent by it.
+    /// Once, when the model answered or the turns ran out. `said` is what
+    /// the run added after its opening: the model's replies and the tool
+    /// results, in order. A crash asks again with the same `step_no`, so it
+    /// must be idempotent by it.
     async fn settle(
         &self,
         ctx: &Ctx,
         run: &RunRow,
         step_no: i64,
         end: Ending,
+        said: &[Message],
     ) -> anyhow::Result<Value>;
     /// True: never wait; an outcome that would wait ends the run instead.
     fn interactive(&self) -> bool;
@@ -54,6 +57,15 @@ pub trait RunKind: Send + Sync {
     fn gate(&self) -> Option<AiGate>;
     /// The conversation id written on each model call's telemetry row.
     fn conversation_id(&self, run: &RunRow) -> String;
+    /// Permissions the run's actor holds beyond its role's tools, each only
+    /// when the owner holds it (what the kind's own reads need).
+    fn grants(&self) -> Vec<String> {
+        Vec::new()
+    }
+    /// A finished tool step's stored output as the model reads it.
+    fn shown(&self, output: &Value) -> String {
+        output.to_string()
+    }
 }
 
 /// Why a run is being settled.

@@ -22,7 +22,10 @@ pub use alert::{Alert, AlertSink, FakeAlertSink, LogAlertSink};
 pub use approval::{
     ApprovalError, ApprovalStore, EngineGuard, PendingApproval, register_approval_commands,
 };
-pub use assistant::{ASSISTANT_ROLE, AssistantDeps, MAX_MODEL_CALLS, assistant_role};
+pub use assistant::{
+    ASSISTANT_ROLE, Assistant, AssistantDeps, AssistantEngine, ChatError, MAX_MODEL_CALLS,
+    TurnOutcome, assistant_role,
+};
 pub use budget::{BudgetDecision, BudgetGuard, BudgetScope};
 pub use commands::{Workflows, register_engine_commands};
 pub use config::{

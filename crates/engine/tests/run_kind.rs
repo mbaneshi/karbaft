@@ -153,6 +153,7 @@ impl RunKind for Chat {
         run: &RunRow,
         step_no: i64,
         end: Ending,
+        _said: &[Message],
     ) -> anyhow::Result<Value> {
         self.settled
             .lock()
@@ -463,7 +464,8 @@ async fn a_run_kind_answers_a_drafted_call_without_running_a_command() {
             (StepKind::Handoff, StepStatus::Done),
         ]
     );
-    assert_eq!(steps[1].output, Some(json!({"drafted": true, "after": 1})));
+    // A chat run that ended keeps no step output.
+    assert!(steps.iter().all(|s| s.output.is_none()));
     // The model saw the kind's opening, then the drafted answer.
     let seen = t.ai.seen.lock().unwrap().clone();
     let roles: Vec<Role> = seen[1].messages.iter().map(|m| m.role).collect();
@@ -472,7 +474,10 @@ async fn a_run_kind_answers_a_drafted_call_without_running_a_command() {
         [Role::System, Role::User, Role::Assistant, Role::Tool]
     );
     assert_eq!(seen[1].messages[1].content, "salam");
-    assert!(seen[1].messages[3].content.contains("drafted"));
+    assert_eq!(
+        serde_json::from_str::<Value>(&seen[1].messages[3].content).unwrap(),
+        json!({"drafted": true, "after": 1})
+    );
     assert_eq!(seen[0].tools.len(), 2);
 }
 
