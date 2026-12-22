@@ -1,3 +1,5 @@
+import type { ViewNode } from '$lib/api/views';
+
 export interface FieldSchema {
 	type?: string | string[];
 	items?: FieldSchema;
@@ -246,6 +248,8 @@ export interface ChangesetView {
 export interface ChatMessage {
 	role: string;
 	content: string;
+	/** The view a reply of the assistant carries (UI primitives stage 6b-3): its root node. */
+	view?: ViewNode | null;
 }
 
 /** What a chat turn is about, checked by the server (`POST /v1/agent/chat`). */
@@ -258,6 +262,8 @@ export interface ChatReply {
 	conversation_id: string;
 	reply: string;
 	changeset_id: string | null;
+	/** The reply's view, when the turn asked for views and the assistant showed one. */
+	view?: ViewNode | null;
 }
 
 /** `GET /v1/wallet`: amounts are integer rials. */

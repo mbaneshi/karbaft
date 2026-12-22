@@ -1,0 +1,103 @@
+{
+  "screen": "operator-home",
+  "arguments": {},
+  "root": {
+    "id": "",
+    "type": "view",
+    "props": {},
+    "children": [
+      {
+        "id": "blocks",
+        "type": "view-stack",
+        "props": { "gap": "l" },
+        "children": [
+          {
+            "id": "first",
+            "type": "view-stack",
+            "props": { "gap": "l", "direction": "row-from-tablet" },
+            "children": [
+              {
+                "id": "waiting",
+                "type": "view-section",
+                "props": { "title": "منتظر تصمیم", "href": "/inbox", "more": "صندوق تأیید" },
+                "children": [
+                  {
+                    "id": "waiting-list",
+                    "type": "inbox-list",
+                    "props": {
+                      "entries": "{{item.entries}}",
+                      "count": "{{item.count}}",
+                      "note": "{{item.note}}",
+                      "limit": 5,
+                      "emptyTitle": "چیزی منتظر تصمیم شما نیست.",
+                      "emptyText": "هر وقت کاری به تأیید شما نیاز داشته باشد، اینجا می‌آید."
+                    },
+                    "bind": { "from": "inbox.waiting" }
+                  }
+                ]
+              },
+              {
+                "id": "fleet",
+                "type": "view-section",
+                "props": { "title": "سرورها و سایت‌ها", "href": "/fleet", "more": "سایت‌های مشتری" },
+                "children": [
+                  {
+                    "id": "fleet-list",
+                    "type": "host-list",
+                    "props": {
+                      "entries": "{{item.entries}}",
+                      "count": "{{item.count}}",
+                      "limit": 12,
+                      "emptyTitle": "هنوز سروری گزارش نداده است.",
+                      "emptyText": "وقتی نخستین سرور گزارش بدهد، این‌جا نشان داده می‌شود."
+                    },
+                    "bind": { "from": "fleet.status" }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "id": "second",
+            "type": "view-stack",
+            "props": { "gap": "l", "direction": "row-from-tablet" },
+            "children": [
+              {
+                "id": "requests",
+                "type": "view-section",
+                "props": { "title": "درخواست‌های در جریان", "href": "/fleet/requests", "more": "ساخت دمو" },
+                "children": [
+                  {
+                    "id": "requests-list",
+                    "type": "request-list",
+                    "props": {
+                      "entries": "{{item.entries}}",
+                      "count": "{{item.count}}",
+                      "limit": 5,
+                      "emptyTitle": "درخواستی در جریان نیست.",
+                      "emptyText": "درخواست‌های آماده و متوقف در «ساخت دمو» هستند."
+                    },
+                    "bind": { "from": "fleet.requests" }
+                  }
+                ]
+              },
+              {
+                "id": "money",
+                "type": "view-section",
+                "props": { "title": "پول و مصرف", "href": "/usage", "more": "گزارش مصرف" },
+                "children": [
+                  {
+                    "id": "money-figures",
+                    "type": "wallet-figures",
+                    "props": { "figures": "{{item.figures}}", "note": "{{item.note}}" },
+                    "bind": { "from": "wallet.status" }
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

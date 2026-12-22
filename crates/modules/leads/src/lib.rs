@@ -84,6 +84,8 @@ impl Entity for Lead {
     }
 }
 
+pub mod follow_up;
+
 pub struct Leads;
 
 impl Module for Leads {
@@ -92,6 +94,10 @@ impl Module for Leads {
     }
     fn register(&self, m: &mut ModuleBuilder) {
         m.entity::<Lead>();
+        m.command_with(|db| follow_up::Due { db });
+        m.command_with(|db| follow_up::Check { db });
+        m.command_with(|db| follow_up::Send { db });
+        m.on(follow_up::SUBSCRIPTION);
     }
 }
 

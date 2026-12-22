@@ -13,7 +13,7 @@ TYPES = """CREATE TABLE license_types (
   id TEXT PRIMARY KEY, uid TEXT, code TEXT, title_fa TEXT NOT NULL, official_title_fa TEXT,
   org1_name TEXT, introduction_fa TEXT, guide_message_fa TEXT, receive_method TEXT, receiver_types TEXT,
   issue_duration TEXT, issue_duration_unit TEXT, validity TEXT, validity_unit TEXT,
-  source_url TEXT NOT NULL, catalog_retrieved_at TEXT NOT NULL, detail_retrieved_at TEXT)"""
+  source_url TEXT NOT NULL, catalog_retrieved_at TEXT NOT NULL, detail_retrieved_at TEXT, tags TEXT)"""
 FACTS = """CREATE TABLE license_facts (license_id TEXT PRIMARY KEY, sector TEXT NOT NULL,
   family_id TEXT, for_person INTEGER NOT NULL DEFAULT 0, for_company INTEGER NOT NULL DEFAULT 0,
   for_foreign INTEGER NOT NULL DEFAULT 0)"""
@@ -47,6 +47,8 @@ def build(path):
         db.execute("INSERT INTO license_facts VALUES (?, ?, ?, ?, ?, ?)", (r[0], "صنفی", *families[r[0]]))
         db.execute("UPDATE license_types SET receiver_types = ? WHERE id = ?",
                    ("اشخاص حقیقی" if r[0] == "1" else None, r[0]))
+        db.execute("UPDATE license_types SET tags = ? WHERE id = ?",
+                   ({"1": "غذا، پذیرایی", "2": "  "}.get(r[0]), r[0]))
     db.executemany(
         "INSERT INTO license_items VALUES (?,?,?,?,?,?,?,?,?)",
         [
@@ -159,6 +161,24 @@ class Export(unittest.TestCase):
     def test_no_derive_leaves_the_flag_out(self):
         lines = self.run_export("--batch", "1", "--no-derive")
         self.assertTrue(all("derive" not in l for l in lines))
+
+    def test_tags_are_exported_and_a_blank_one_is_null(self):
+        lics = [l for line in self.run_export() for l in line["licenses"]]
+        self.assertEqual([l["tags"] for l in lics], ["غذا، پذیرایی", None, None])
+
+    def test_sector_names_go_on_the_last_line_only(self):
+        taxonomy = os.path.join(self.dir.name, "sectors.ts")
+        with open(taxonomy, "w", encoding="utf-8") as f:
+            f.write('export const SECTORS = [\n  {\n    slug: "food",\n    name_fa: "غذا و خوراکی",\n'
+                    '    keywords: ["غذا"],\n  },\n  { slug: "retail", name_fa: "فروشگاه و بازرگانی", keywords: [] },\n];\n')
+        lines = self.run_export("--batch", "2", "--sectors", taxonomy)
+        self.assertNotIn("sectors", lines[0])
+        self.assertEqual(lines[-1]["sectors"], [
+            {"slug": "food", "name": "غذا و خوراکی"},
+            {"slug": "retail", "name": "فروشگاه و بازرگانی"},
+            {"slug": "other", "name": "سایر"},
+        ])
+        self.assertNotIn("sectors", self.run_export()[-1])
 
     def test_source_is_opened_read_only(self):
         before = os.path.getmtime(self.src)

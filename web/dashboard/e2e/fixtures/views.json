@@ -49,6 +49,55 @@
       "permission": "signed in, and <type>:read on an entity table",
       "route": "GET /v1/daftar/tables/{table}/rows/{key}",
       "shape": "records"
+    },
+    {
+      "fields": [
+        "entries",
+        "count"
+      ],
+      "filters": [],
+      "label": "درخواست‌های سایت",
+      "name": "fleet.requests",
+      "permission": "fleet_site_request:read",
+      "route": "GET /v1/entities/{type}",
+      "shape": "scalar"
+    },
+    {
+      "fields": [
+        "entries",
+        "count"
+      ],
+      "filters": [],
+      "label": "سرورها و سایت‌ها",
+      "name": "fleet.status",
+      "permission": "fleet:read, and only on the control room",
+      "route": "GET /v1/fleet/status",
+      "shape": "scalar"
+    },
+    {
+      "fields": [
+        "entries",
+        "count",
+        "note"
+      ],
+      "filters": [],
+      "label": "منتظر تصمیم",
+      "name": "inbox.waiting",
+      "permission": "signed in; each source lists only what the person may read",
+      "route": "GET /v1/inbox",
+      "shape": "scalar"
+    },
+    {
+      "fields": [
+        "figures",
+        "note"
+      ],
+      "filters": [],
+      "label": "کیف پول",
+      "name": "wallet.status",
+      "permission": "wallet:read",
+      "route": "GET /v1/wallet",
+      "shape": "scalar"
     }
   ],
   "views": [
@@ -675,6 +724,420 @@
           "hint": "",
           "id": "edit",
           "label": "ویرایش"
+        }
+      ],
+      "version": 1
+    },
+    {
+      "description": "A short list of every host and every site it reported, each with its state and its last report; the sites that are not ready come first.",
+      "fixtures": [
+        {
+          "id": "hosts",
+          "label": "دو سرور و سه سایت",
+          "node": {
+            "id": "hosts",
+            "props": {
+              "count": 5,
+              "emptyText": "وقتی نخستین سرور گزارش بدهد، این‌جا نشان داده می‌شود.",
+              "emptyTitle": "هنوز سروری گزارش نداده است.",
+              "entries": [
+                {
+                  "key": "host:mizban-1",
+                  "ltr": true,
+                  "state": "سالم",
+                  "sub": "۲ سایت، ۱ آماده نیست",
+                  "title": "mizban-1",
+                  "tone": "success",
+                  "when": "۲ دقیقه پیش"
+                },
+                {
+                  "key": "host:mizban-2",
+                  "ltr": true,
+                  "state": "بی‌خبر",
+                  "sub": "۱ سایت",
+                  "title": "mizban-2",
+                  "tone": "warning",
+                  "when": "۳ ساعت پیش"
+                },
+                {
+                  "key": "site:mizban-1:noor",
+                  "ltr": true,
+                  "state": "آماده نیست",
+                  "sub": "mizban-1",
+                  "subLtr": true,
+                  "title": "noor.example.ir",
+                  "tone": "danger",
+                  "when": "۲ دقیقه پیش"
+                },
+                {
+                  "key": "site:mizban-2:sina",
+                  "ltr": true,
+                  "state": "نامعلوم",
+                  "sub": "mizban-2",
+                  "subLtr": true,
+                  "title": "sina.example.ir",
+                  "tone": "neutral",
+                  "when": "۳ ساعت پیش"
+                },
+                {
+                  "key": "site:mizban-1:lab",
+                  "ltr": true,
+                  "state": "آماده",
+                  "sub": "mizban-1",
+                  "subLtr": true,
+                  "title": "lab.example.ir",
+                  "tone": "success",
+                  "when": "۲ دقیقه پیش"
+                }
+              ],
+              "limit": 12
+            },
+            "type": "host-list"
+          }
+        },
+        {
+          "id": "empty",
+          "label": "خالی",
+          "node": {
+            "id": "empty",
+            "props": {
+              "count": 0,
+              "emptyText": "وقتی نخستین سرور گزارش بدهد، این‌جا نشان داده می‌شود.",
+              "emptyTitle": "هنوز سروری گزارش نداده است.",
+              "entries": []
+            },
+            "type": "host-list"
+          }
+        }
+      ],
+      "group": "patterns",
+      "hint": "",
+      "icon": null,
+      "kind": "view",
+      "label": "فهرست سرورها و سایت‌ها",
+      "reads": {
+        "source": "fleet.status"
+      },
+      "region": "dashboard",
+      "schema": {
+        "additionalProperties": false,
+        "properties": {
+          "count": {
+            "minimum": 0,
+            "type": "integer",
+            "x-fact": true,
+            "x-label": "شمار همه"
+          },
+          "emptyText": {
+            "type": "string",
+            "x-label": "متن حالت خالی"
+          },
+          "emptyTitle": {
+            "type": "string",
+            "x-label": "عنوان حالت خالی"
+          },
+          "entries": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "key": {
+                  "type": "string"
+                },
+                "ltr": {
+                  "type": "boolean"
+                },
+                "state": {
+                  "type": "string"
+                },
+                "sub": {
+                  "type": "string"
+                },
+                "subLtr": {
+                  "type": "boolean"
+                },
+                "title": {
+                  "type": "string"
+                },
+                "tone": {
+                  "enum": [
+                    "neutral",
+                    "info",
+                    "success",
+                    "warning",
+                    "danger"
+                  ],
+                  "type": "string"
+                },
+                "when": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "key",
+                "title"
+              ],
+              "type": "object"
+            },
+            "type": "array",
+            "x-fact": true,
+            "x-label": "ردیف‌ها"
+          },
+          "limit": {
+            "default": 5,
+            "maximum": 50,
+            "minimum": 1,
+            "type": "integer",
+            "x-label": "بیشترین ردیف"
+          },
+          "note": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "x-fact": true,
+            "x-label": "یادداشت"
+          }
+        },
+        "required": [
+          "entries",
+          "emptyTitle"
+        ],
+        "type": "object",
+        "x-order": [
+          "entries",
+          "count",
+          "note",
+          "limit",
+          "emptyTitle",
+          "emptyText"
+        ]
+      },
+      "slots": [],
+      "type": "host-list",
+      "variants": [
+        {
+          "description": "",
+          "hint": "",
+          "id": "list",
+          "label": "فهرست"
+        }
+      ],
+      "version": 1
+    },
+    {
+      "description": "A short list of what waits for a decision, as the inbox lists it: a summary, its source, when it was filed, and a mark on content from outside.",
+      "fixtures": [
+        {
+          "id": "waiting",
+          "label": "سه مورد منتظر تصمیم",
+          "node": {
+            "id": "waiting",
+            "props": {
+              "count": 3,
+              "emptyText": "هر وقت کاری به تأیید شما نیاز داشته باشد، اینجا می‌آید.",
+              "emptyTitle": "چیزی منتظر تصمیم شما نیست.",
+              "entries": [
+                {
+                  "key": "proposal:p1",
+                  "sub": "پیشنهاد دستیار",
+                  "title": "افزودن یک پرسش تازه به پرسش‌های پرتکرار",
+                  "when": "۱۵ آذر ۱۴۰۵، ۱۳:۳۰"
+                },
+                {
+                  "key": "changeset:c1",
+                  "sub": "تغییر صفحه",
+                  "title": "تیتر تازه برای صفحهٔ اصلی",
+                  "when": "۱۶ آذر ۱۴۰۵، ۱۲:۰۰"
+                },
+                {
+                  "key": "crm_outreach_draft:d1",
+                  "state": "از محتوای بیرونی",
+                  "sub": "پیام آمادهٔ ارسال",
+                  "title": "پیام پیگیری برای کلینیک لبخند",
+                  "tone": "warning",
+                  "when": "۱۷ آذر ۱۴۰۵، ۹:۰۰"
+                }
+              ]
+            },
+            "type": "inbox-list"
+          }
+        },
+        {
+          "id": "more",
+          "label": "نخستین ردیف‌ها، با شمار بقیه",
+          "node": {
+            "id": "more",
+            "props": {
+              "count": 9,
+              "emptyText": "هر وقت کاری به تأیید شما نیاز داشته باشد، اینجا می‌آید.",
+              "emptyTitle": "چیزی منتظر تصمیم شما نیست.",
+              "entries": [
+                {
+                  "key": "proposal:p1",
+                  "sub": "پیشنهاد دستیار",
+                  "title": "افزودن یک پرسش تازه به پرسش‌های پرتکرار",
+                  "when": "۱۵ آذر ۱۴۰۵، ۱۳:۳۰"
+                },
+                {
+                  "key": "changeset:c1",
+                  "sub": "تغییر صفحه",
+                  "title": "تیتر تازه برای صفحهٔ اصلی",
+                  "when": "۱۶ آذر ۱۴۰۵، ۱۲:۰۰"
+                },
+                {
+                  "key": "crm_outreach_draft:d1",
+                  "state": "از محتوای بیرونی",
+                  "sub": "پیام آمادهٔ ارسال",
+                  "title": "پیام پیگیری برای کلینیک لبخند",
+                  "tone": "warning",
+                  "when": "۱۷ آذر ۱۴۰۵، ۹:۰۰"
+                }
+              ],
+              "limit": 2
+            },
+            "type": "inbox-list"
+          }
+        },
+        {
+          "id": "partial",
+          "label": "بخشی از فهرست در دسترس نیست",
+          "node": {
+            "id": "partial",
+            "props": {
+              "count": 0,
+              "emptyText": "هر وقت کاری به تأیید شما نیاز داشته باشد، اینجا می‌آید.",
+              "emptyTitle": "چیزی منتظر تصمیم شما نیست.",
+              "entries": [],
+              "note": "بخشی از فهرست در دسترس نیست."
+            },
+            "type": "inbox-list"
+          }
+        },
+        {
+          "id": "empty",
+          "label": "خالی",
+          "node": {
+            "id": "empty",
+            "props": {
+              "count": 0,
+              "emptyText": "هر وقت کاری به تأیید شما نیاز داشته باشد، اینجا می‌آید.",
+              "emptyTitle": "چیزی منتظر تصمیم شما نیست.",
+              "entries": []
+            },
+            "type": "inbox-list"
+          }
+        }
+      ],
+      "group": "patterns",
+      "hint": "",
+      "icon": null,
+      "kind": "view",
+      "label": "فهرست منتظر تصمیم",
+      "reads": {
+        "source": "inbox.waiting"
+      },
+      "region": "dashboard",
+      "schema": {
+        "additionalProperties": false,
+        "properties": {
+          "count": {
+            "minimum": 0,
+            "type": "integer",
+            "x-fact": true,
+            "x-label": "شمار همه"
+          },
+          "emptyText": {
+            "type": "string",
+            "x-label": "متن حالت خالی"
+          },
+          "emptyTitle": {
+            "type": "string",
+            "x-label": "عنوان حالت خالی"
+          },
+          "entries": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "key": {
+                  "type": "string"
+                },
+                "ltr": {
+                  "type": "boolean"
+                },
+                "state": {
+                  "type": "string"
+                },
+                "sub": {
+                  "type": "string"
+                },
+                "subLtr": {
+                  "type": "boolean"
+                },
+                "title": {
+                  "type": "string"
+                },
+                "tone": {
+                  "enum": [
+                    "neutral",
+                    "info",
+                    "success",
+                    "warning",
+                    "danger"
+                  ],
+                  "type": "string"
+                },
+                "when": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "key",
+                "title"
+              ],
+              "type": "object"
+            },
+            "type": "array",
+            "x-fact": true,
+            "x-label": "ردیف‌ها"
+          },
+          "limit": {
+            "default": 5,
+            "maximum": 50,
+            "minimum": 1,
+            "type": "integer",
+            "x-label": "بیشترین ردیف"
+          },
+          "note": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "x-fact": true,
+            "x-label": "یادداشت"
+          }
+        },
+        "required": [
+          "entries",
+          "emptyTitle"
+        ],
+        "type": "object",
+        "x-order": [
+          "entries",
+          "count",
+          "note",
+          "limit",
+          "emptyTitle",
+          "emptyText"
+        ]
+      },
+      "slots": [],
+      "type": "inbox-list",
+      "variants": [
+        {
+          "description": "",
+          "hint": "",
+          "id": "list",
+          "label": "فهرست"
         }
       ],
       "version": 1
@@ -1691,6 +2154,189 @@
       "version": 1
     },
     {
+      "description": "A short list of the site requests in progress, each with its business, its state and when it last changed; one that waits for the operator's accept comes first.",
+      "fixtures": [
+        {
+          "id": "requests",
+          "label": "چهار درخواست، هر کدام در یک وضعیت",
+          "node": {
+            "id": "requests",
+            "props": {
+              "count": 4,
+              "emptyText": "درخواست‌های آماده و متوقف در «ساخت دمو» هستند.",
+              "emptyTitle": "درخواستی در جریان نیست.",
+              "entries": [
+                {
+                  "key": "r1",
+                  "ltr": true,
+                  "state": "در انتظار تأیید",
+                  "sub": "کلینیک لبخند",
+                  "title": "demo-lab",
+                  "tone": "neutral",
+                  "when": "۱۷ آذر ۱۴۰۵، ۹:۰۰"
+                },
+                {
+                  "key": "r2",
+                  "ltr": true,
+                  "state": "در حال ساخت",
+                  "sub": "سالن زیبایی نور",
+                  "title": "demo-noor",
+                  "tone": "info",
+                  "when": "۱۷ آذر ۱۴۰۵، ۷:۴۰"
+                },
+                {
+                  "key": "r3",
+                  "ltr": true,
+                  "state": "پیوند نرسید",
+                  "sub": "دفتر وکالت رز",
+                  "title": "demo-rose",
+                  "tone": "danger",
+                  "when": "۱۶ آذر ۱۴۰۵، ۱۲:۰۰"
+                },
+                {
+                  "key": "r4",
+                  "ltr": true,
+                  "state": "ناموفق",
+                  "sub": "فروشگاه پارک",
+                  "title": "demo-park",
+                  "tone": "danger",
+                  "when": "۱۵ آذر ۱۴۰۵، ۱۳:۳۰"
+                }
+              ]
+            },
+            "type": "request-list"
+          }
+        },
+        {
+          "id": "empty",
+          "label": "خالی",
+          "node": {
+            "id": "empty",
+            "props": {
+              "count": 0,
+              "emptyText": "درخواست‌های آماده و متوقف در «ساخت دمو» هستند.",
+              "emptyTitle": "درخواستی در جریان نیست.",
+              "entries": []
+            },
+            "type": "request-list"
+          }
+        }
+      ],
+      "group": "patterns",
+      "hint": "",
+      "icon": null,
+      "kind": "view",
+      "label": "فهرست درخواست‌های سایت",
+      "reads": {
+        "source": "fleet.requests"
+      },
+      "region": "dashboard",
+      "schema": {
+        "additionalProperties": false,
+        "properties": {
+          "count": {
+            "minimum": 0,
+            "type": "integer",
+            "x-fact": true,
+            "x-label": "شمار همه"
+          },
+          "emptyText": {
+            "type": "string",
+            "x-label": "متن حالت خالی"
+          },
+          "emptyTitle": {
+            "type": "string",
+            "x-label": "عنوان حالت خالی"
+          },
+          "entries": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "key": {
+                  "type": "string"
+                },
+                "ltr": {
+                  "type": "boolean"
+                },
+                "state": {
+                  "type": "string"
+                },
+                "sub": {
+                  "type": "string"
+                },
+                "subLtr": {
+                  "type": "boolean"
+                },
+                "title": {
+                  "type": "string"
+                },
+                "tone": {
+                  "enum": [
+                    "neutral",
+                    "info",
+                    "success",
+                    "warning",
+                    "danger"
+                  ],
+                  "type": "string"
+                },
+                "when": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "key",
+                "title"
+              ],
+              "type": "object"
+            },
+            "type": "array",
+            "x-fact": true,
+            "x-label": "ردیف‌ها"
+          },
+          "limit": {
+            "default": 5,
+            "maximum": 50,
+            "minimum": 1,
+            "type": "integer",
+            "x-label": "بیشترین ردیف"
+          },
+          "note": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "x-fact": true,
+            "x-label": "یادداشت"
+          }
+        },
+        "required": [
+          "entries",
+          "emptyTitle"
+        ],
+        "type": "object",
+        "x-order": [
+          "entries",
+          "count",
+          "note",
+          "limit",
+          "emptyTitle",
+          "emptyText"
+        ]
+      },
+      "slots": [],
+      "type": "request-list",
+      "variants": [
+        {
+          "description": "",
+          "hint": "",
+          "id": "list",
+          "label": "فهرست"
+        }
+      ],
+      "version": 1
+    },
+    {
       "description": "One headline number with its change against the previous period, in words and an arrow; optional trend strip.",
       "fixtures": [
         {
@@ -1999,6 +2645,92 @@
     },
     {
       "accepts": "views",
+      "description": "A titled part of a screen: a visible heading, an optional link to the full screen, then the views it holds.",
+      "fixtures": [
+        {
+          "id": "with-link",
+          "label": "با پیوند به صفحهٔ کامل",
+          "node": {
+            "children": [
+              {
+                "id": "available",
+                "props": {
+                  "compare": false,
+                  "format": "rial",
+                  "label": "قابل استفاده",
+                  "value": 250000
+                },
+                "type": "stat-card"
+              }
+            ],
+            "id": "with-link",
+            "props": {
+              "href": "/usage",
+              "more": "گزارش مصرف",
+              "title": "پول و مصرف"
+            },
+            "type": "view-section"
+          }
+        },
+        {
+          "id": "plain",
+          "label": "فقط عنوان",
+          "node": {
+            "id": "plain",
+            "props": {
+              "title": "سرورها و سایت‌ها"
+            },
+            "type": "view-section"
+          }
+        }
+      ],
+      "group": "layout",
+      "hint": "",
+      "icon": null,
+      "kind": "view",
+      "label": "بخش نما",
+      "region": "dashboard",
+      "schema": {
+        "additionalProperties": false,
+        "properties": {
+          "href": {
+            "pattern": "^/([a-z0-9_-]+(/[a-z0-9_-]+)*)?$",
+            "type": "string",
+            "x-label": "نشانی صفحهٔ کامل"
+          },
+          "more": {
+            "type": "string",
+            "x-label": "متن پیوند"
+          },
+          "title": {
+            "type": "string",
+            "x-label": "عنوان"
+          }
+        },
+        "required": [
+          "title"
+        ],
+        "type": "object",
+        "x-order": [
+          "title",
+          "href",
+          "more"
+        ]
+      },
+      "slots": [],
+      "type": "view-section",
+      "variants": [
+        {
+          "description": "",
+          "hint": "",
+          "id": "section",
+          "label": "بخش"
+        }
+      ],
+      "version": 1
+    },
+    {
+      "accepts": "views",
       "description": "Views under each other, or side by side from the tablet screen up.",
       "fixtures": [
         {
@@ -2086,6 +2818,151 @@
           "hint": "",
           "id": "stack",
           "label": "پشته"
+        }
+      ],
+      "version": 1
+    },
+    {
+      "description": "The wallet of this site as a few headline figures: what can be spent, what is held, what has been spent so far. A balance has no previous period, so no figure carries a comparison.",
+      "fixtures": [
+        {
+          "id": "prepaid",
+          "label": "کیف پول فعال",
+          "node": {
+            "id": "prepaid",
+            "props": {
+              "figures": [
+                {
+                  "format": "rial",
+                  "key": "available",
+                  "label": "قابل استفاده",
+                  "value": 1850000
+                },
+                {
+                  "format": "rial",
+                  "key": "held",
+                  "label": "رزروشده",
+                  "value": 150000
+                },
+                {
+                  "format": "rial",
+                  "hint": "۳۸ بار استفاده",
+                  "key": "spent",
+                  "label": "مصرف تا امروز",
+                  "value": 642000
+                }
+              ]
+            },
+            "type": "wallet-figures"
+          }
+        },
+        {
+          "id": "free",
+          "label": "کیف پول هنوز فعال نشده",
+          "node": {
+            "id": "free",
+            "props": {
+              "figures": [
+                {
+                  "format": "rial",
+                  "key": "available",
+                  "label": "قابل استفاده",
+                  "value": 0
+                },
+                {
+                  "format": "rial",
+                  "key": "held",
+                  "label": "رزروشده",
+                  "value": 0
+                },
+                {
+                  "format": "rial",
+                  "hint": "۰ بار استفاده",
+                  "key": "spent",
+                  "label": "مصرف تا امروز",
+                  "value": 0
+                }
+              ],
+              "note": "کیف پول هنوز فعال نشده است؛ مصرف ثبت می‌شود اما هزینه‌ای کم نمی‌شود."
+            },
+            "type": "wallet-figures"
+          }
+        }
+      ],
+      "group": "data",
+      "hint": "",
+      "icon": null,
+      "kind": "view",
+      "label": "رقم‌های کیف پول",
+      "reads": {
+        "source": "wallet.status"
+      },
+      "region": "dashboard",
+      "schema": {
+        "additionalProperties": false,
+        "properties": {
+          "figures": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "format": {
+                  "enum": [
+                    "number",
+                    "rial",
+                    "compact"
+                  ],
+                  "type": "string"
+                },
+                "hint": {
+                  "type": "string"
+                },
+                "key": {
+                  "type": "string"
+                },
+                "label": {
+                  "type": "string"
+                },
+                "value": {
+                  "type": "number"
+                }
+              },
+              "required": [
+                "key",
+                "label",
+                "value"
+              ],
+              "type": "object"
+            },
+            "type": "array",
+            "x-fact": true,
+            "x-label": "رقم‌ها"
+          },
+          "note": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "x-fact": true,
+            "x-label": "یادداشت"
+          }
+        },
+        "required": [
+          "figures"
+        ],
+        "type": "object",
+        "x-order": [
+          "figures",
+          "note"
+        ]
+      },
+      "slots": [],
+      "type": "wallet-figures",
+      "variants": [
+        {
+          "description": "",
+          "hint": "",
+          "id": "figures",
+          "label": "رقم‌ها"
         }
       ],
       "version": 1

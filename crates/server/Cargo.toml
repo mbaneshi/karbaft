@@ -14,7 +14,8 @@ path = "src/main.rs"
 [features]
 default = ["leads", "appointments", "shop", "licenses", "journeys", "redirects", "seo", "aliases", "studio"]
 # The leads module (visitor intake of personal data). Off for builds that
-# must carry no lead surface. Production ships `leads` without `shop`.
+# must carry no lead surface. Production ships every default feature since
+# 2026-12-22 (the founder's decision); before that, `leads` only.
 leads = ["karb-modules/leads"]
 # Slot booking for clinics; holds visitor names and mobiles.
 appointments = ["karb-modules/appointments"]
@@ -22,7 +23,7 @@ appointments = ["karb-modules/appointments"]
 shop = ["karb-modules/shop"]
 # The licences module: a public reference catalogue of licence types, no visitor input.
 licenses = ["karb-modules/licenses"]
-# The journeys module: staged roadmaps from catalogue items. Off in production builds until the founder says so.
+# The journeys module: staged roadmaps from catalogue items. In production builds since 2026-12-22 (the founder's decision).
 journeys = ["karb-modules/journeys"]
 # The studio module: carousels drawn in-process to PNG files in the site's own storage (#617). Off in production builds until the founder says so.
 studio = ["karb-modules/studio", "dep:karb-module-studio"]
