@@ -60,6 +60,27 @@ async fn log(
     Ok(())
 }
 
+/// A type id: 1 to 64 of `a-z`, `0-9`, `.`, `_`, `-`. It is written to the
+/// event log, so it is never free text.
+fn type_id_ok(s: &str) -> bool {
+    (1..=64).contains(&s.len())
+        && s.bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b"._-".contains(&b))
+}
+
+/// The envelope something is made from or answers. A quarantined one is
+/// not a source of anything.
+async fn source_in(
+    conn: &mut SqliteConnection,
+    pointer: &str,
+    id: &str,
+) -> Result<Envelope, CommandError> {
+    sqlite::get_in(conn, id)
+        .await?
+        .filter(|e| e.state != State::Quarantined)
+        .ok_or_else(|| bad(pointer, "envelope.unknown_parent", "no such envelope"))
+}
+
 fn policy_of(e: &Envelope) -> Policy {
     Policy {
         sensitivity: e.sensitivity,
@@ -95,7 +116,12 @@ impl Envelopes {
     }
 
     pub async fn artifact(&self, id: &str) -> anyhow::Result<Option<Artifact>> {
-        sqlite::artifact_in(&mut *self.pool.acquire().await?, id).await
+        sqlite::artifact_in(
+            &mut *self.pool.acquire().await?,
+            id,
+            crate::clock::now_utc(),
+        )
+        .await
     }
 
     /// What this envelope points at: its parent, the message it answers,

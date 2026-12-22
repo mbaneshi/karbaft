@@ -1,6 +1,6 @@
 //! The door in: `envelope.admit`.
 
-use super::{Envelopes, bad, db, log, policy_of, sqlite};
+use super::{Envelopes, bad, db, log, policy_of, source_in, sqlite, type_id_ok};
 use super::{Policy, Registry, inherit, types::*};
 use crate::command::{Autonomy, Command, CommandError};
 use crate::ctx::Ctx;
@@ -9,7 +9,7 @@ use async_trait::async_trait;
 use chrono::{DateTime, Duration, Utc};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
+use serde_json::{Value, json};
 use sqlx::SqliteConnection;
 
 /// An envelope of a type nobody declared is kept this long and no longer.
@@ -58,6 +58,9 @@ pub async fn admit_in(
     registry: &Registry,
     new: NewEnvelope,
 ) -> Result<Admitted, CommandError> {
+    if !type_id_ok(&new.type_) {
+        return Err(bad("/type", "envelope.invalid_type", "not a type id"));
+    }
     if !ctx.actor.can(&format!("envelope:admit:{}", new.type_)) {
         return Err(CommandError::Forbidden {
             reason: format!("this actor may not admit {}", new.type_),
@@ -70,15 +73,6 @@ pub async fn admit_in(
             "no such channel",
         ));
     };
-    if let Some(key) = &new.dedupe_key
-        && let Some((id, state)) = sqlite::by_key_in(conn, &new.source, key).await?
-    {
-        return Ok(Admitted {
-            id,
-            state: State::parse(&state)?,
-            duplicate: true,
-        });
-    }
     let now = ctx.clock.now();
     let occurred_at = new.occurred_at.unwrap_or(now);
     if occurred_at > now + Duration::days(1) {
@@ -104,6 +98,15 @@ pub async fn admit_in(
                 "this type does not come through this channel",
             ));
         }
+    }
+    if let Some(key) = &new.dedupe_key
+        && let Some((id, state)) = sqlite::by_key_in(conn, &new.source, key).await?
+    {
+        return Ok(Admitted {
+            id,
+            state: State::parse(&state)?,
+            duplicate: true,
+        });
     }
     let (kind, inline, blob_id, hash, mime, size) = match new.payload {
         Payload::Inline(v) => {
@@ -137,11 +140,7 @@ pub async fn admit_in(
     };
     let parent = match &new.caused_by {
         None => None,
-        Some(id) => Some(
-            sqlite::get_in(conn, id)
-                .await?
-                .ok_or_else(|| bad("/caused_by", "envelope.unknown_parent", "no such envelope"))?,
-        ),
+        Some(id) => Some(source_in(conn, "/caused_by", id).await?),
     };
     let stricter = |a: Sensitivity, b: Sensitivity| if a.rank() >= b.rank() { a } else { b };
     let (trust, own, days, state) = match receptor {
@@ -161,6 +160,11 @@ pub async fn admit_in(
             QUARANTINE_DAYS,
             State::Quarantined,
         ),
+    };
+    // What is made from a less trusted source is no more trusted than it.
+    let trust = match &parent {
+        Some(p) if p.trust.rank() < trust.rank() => p.trust,
+        _ => trust,
     };
     let own = Policy {
         sensitivity: own,
@@ -253,6 +257,18 @@ impl Command for Admit {
     type Output = Admitted;
 
     async fn execute(&self, ctx: &Ctx, i: AdmitInput) -> Result<Admitted, CommandError> {
+        self.run(ctx, i, true).await
+    }
+
+    /// The labels it would get, with every check the door runs.
+    async fn dry_run(&self, ctx: &Ctx, i: AdmitInput) -> Result<Option<Value>, CommandError> {
+        let out = self.run(ctx, i, false).await?;
+        Ok(Some(json!({"before": Value::Null, "after": out})))
+    }
+}
+
+impl Admit {
+    async fn run(&self, ctx: &Ctx, i: AdmitInput, commit: bool) -> Result<Admitted, CommandError> {
         let occurred_at = match i.occurred_at.as_deref().map(DateTime::parse_from_rfc3339) {
             None => None,
             Some(Ok(t)) => Some(t.with_timezone(&Utc)),
@@ -278,7 +294,9 @@ impl Command for Admit {
             payload: Payload::Inline(i.payload),
         };
         let out = admit_in(&mut tx, ctx, &self.0.registry, new).await?;
-        tx.commit().await.map_err(db)?;
+        if commit {
+            tx.commit().await.map_err(db)?;
+        }
         Ok(out)
     }
 }

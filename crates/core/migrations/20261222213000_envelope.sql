@@ -52,7 +52,7 @@ CREATE TABLE envelope_artifact (
     content_hash TEXT NOT NULL,
     sensitivity TEXT NOT NULL,
     retention_until TEXT,
-    status TEXT NOT NULL CHECK (status IN ('proposed', 'accepted', 'superseded')),
+    status TEXT NOT NULL CHECK (status IN ('proposed', 'accepted', 'rejected', 'superseded')),
     created_by TEXT NOT NULL,
     created_at TEXT NOT NULL
 );

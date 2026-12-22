@@ -1,6 +1,6 @@
 //! The door out: `envelope.send`. Delivery is the outbox's (K5, K7).
 
-use super::{Envelopes, bad, db, log, policy_of, sqlite};
+use super::{Envelopes, bad, db, log, policy_of, source_in, sqlite};
 use super::{Policy, inherit, types::*};
 use crate::auth::ActorKind;
 use crate::command::{Autonomy, Command, CommandError};
@@ -40,6 +40,19 @@ impl Command for Send {
     type Output = Value;
 
     async fn execute(&self, ctx: &Ctx, i: SendInput) -> Result<Value, CommandError> {
+        self.run(ctx, i, true).await
+    }
+
+    /// The labels it would leave with, with every check the door runs.
+    async fn dry_run(&self, ctx: &Ctx, i: SendInput) -> Result<Option<Value>, CommandError> {
+        let out = self.run(ctx, i, false).await?;
+        Ok(Some(json!({"before": Value::Null, "after": {
+            "channel": out["channel"], "sensitivity": out["sensitivity"]}})))
+    }
+}
+
+impl Send {
+    async fn run(&self, ctx: &Ctx, i: SendInput, commit: bool) -> Result<Value, CommandError> {
         let registry = &self.0.registry;
         let Some(r) = registry
             .receptor(&i.type_)
@@ -73,10 +86,7 @@ impl Command for Send {
         let mut sources = Vec::new();
         for (pointer, id) in [("/reply_to", &i.reply_to), ("/caused_by", &i.caused_by)] {
             if let Some(id) = id {
-                let e = sqlite::get_in(&mut tx, id)
-                    .await?
-                    .ok_or_else(|| bad(pointer, "envelope.unknown_parent", "no such envelope"))?;
-                sources.push(policy_of(&e));
+                sources.push(policy_of(&source_in(&mut tx, pointer, id).await?));
             }
         }
         let now = ctx.clock.now();
@@ -106,6 +116,9 @@ impl Command for Send {
             ActorKind::Visitor => (PrincipalKind::Channel, Trust::External),
         };
         let inline = json!({"body": i.body});
+        if let Err(why) = (r.validate)(&inline) {
+            return Err(bad("/body", "envelope.invalid_payload", why));
+        }
         let envelope = Envelope {
             id: ctx.ids.new_id(),
             direction: Direction::Out,
@@ -151,15 +164,23 @@ impl Command for Send {
             Some(&envelope.id),
         )
         .await
-        .map_err(|_| {
-            bad(
-                "/channel",
-                "envelope.channel_not_allowed",
-                "nothing delivers it",
-            )
-        })?;
+        .map_err(
+            |e| match e.to_string().starts_with("unknown outbox channel") {
+                true => bad(
+                    "/channel",
+                    "envelope.channel_not_allowed",
+                    "nothing delivers it",
+                ),
+                false => CommandError::Other(e),
+            },
+        )?;
         log(&mut tx, ctx, Self::NAME, "envelope.queued", &envelope).await?;
-        tx.commit().await.map_err(db)?;
-        Ok(json!({"id": envelope.id, "outbox_id": outbox_id, "state": "admitted"}))
+        if commit {
+            tx.commit().await.map_err(db)?;
+        }
+        Ok(
+            json!({"id": envelope.id, "outbox_id": outbox_id, "state": "admitted",
+                  "channel": envelope.source, "sensitivity": envelope.sensitivity.as_str()}),
+        )
     }
 }

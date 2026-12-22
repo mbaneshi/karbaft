@@ -148,7 +148,8 @@ pub(super) async fn set_state_in(
 /// what was made from it keeps its policy.
 pub(super) async fn tombstone_in(conn: &mut SqliteConnection, id: &str) -> anyhow::Result<bool> {
     let n = sqlx::query(
-        "UPDATE envelope SET state = 'tombstoned', inline = NULL, subject = NULL
+        "UPDATE envelope SET state = 'tombstoned', inline = NULL, subject = NULL,
+            content_hash = CASE WHEN payload_kind = 'inline' THEN NULL ELSE content_hash END
          WHERE id = ? AND state != 'tombstoned'",
     )
     .bind(id)
@@ -157,8 +158,17 @@ pub(super) async fn tombstone_in(conn: &mut SqliteConnection, id: &str) -> anyho
     .rows_affected();
     sqlx::query("UPDATE envelope_artifact SET content = NULL WHERE envelope_id = ?")
         .bind(id)
-        .execute(conn)
+        .execute(&mut *conn)
         .await?;
+    // What it was to deliver goes too: a message not yet sent is not sent.
+    sqlx::query(
+        "UPDATE outbox SET body = '', recipient = '',
+            status = CASE WHEN status = 'pending' THEN 'failed' ELSE status END
+         WHERE envelope_id = ?",
+    )
+    .bind(id)
+    .execute(conn)
+    .await?;
     Ok(n > 0)
 }
 
@@ -229,17 +239,20 @@ pub(super) async fn insert_artifact_in(
     Ok(())
 }
 
-/// An artifact whose acceptance a person rejected, or left to expire, reads
-/// as `rejected`: the proposal store holds that decision.
+/// An artifact whose acceptance a person rejected, or left to expire (swept
+/// or not), reads as `rejected`: the proposal store holds that decision.
 pub(super) async fn artifact_in(
     conn: &mut SqliteConnection,
     id: &str,
+    now: DateTime<Utc>,
 ) -> anyhow::Result<Option<Artifact>> {
     let Some(r) = sqlx::query(
         "SELECT a.*, EXISTS (SELECT 1 FROM proposal p WHERE p.origin = 'envelope'
-                AND p.key = a.id AND p.status IN ('rejected', 'expired')) AS refused
+                AND p.key = a.id AND (p.status IN ('rejected', 'expired')
+                    OR (p.status = 'pending' AND p.expires_at <= ?))) AS refused
          FROM envelope_artifact a WHERE a.id = ?",
     )
+    .bind(to_db(now))
     .bind(id)
     .fetch_optional(conn)
     .await?
@@ -293,4 +306,16 @@ pub(super) async fn accept_in(
         .execute(conn)
         .await?;
     Ok(old)
+}
+
+/// Marks a proposed artifact whose acceptance could not be asked for.
+pub(super) async fn reject_in(conn: &mut SqliteConnection, id: &str) -> anyhow::Result<()> {
+    sqlx::query(
+        "UPDATE envelope_artifact SET status = 'rejected', content = NULL
+         WHERE id = ? AND status = 'proposed'",
+    )
+    .bind(id)
+    .execute(conn)
+    .await?;
+    Ok(())
 }

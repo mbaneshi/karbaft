@@ -4,10 +4,13 @@
 
 use super::{Envelopes, bad, db, sqlite, types::*};
 use crate::auth::ActorKind;
+use crate::command::FieldErrors;
 use crate::command::{Autonomy, Command, CommandError};
 use crate::ctx::Ctx;
 use crate::eventlog::{self, NewEvent};
-use crate::proposal::{Proposals, Provenance, Submitted, Why, canonical_hash};
+use crate::proposal::{
+    NewProposal, ProposalError, Proposals, Provenance, Submitted, Why, canonical_hash,
+};
 use async_trait::async_trait;
 use schemars::JsonSchema;
 use serde::Deserialize;
@@ -61,6 +64,11 @@ impl Envelopes {
         if !(0.0..=1.0).contains(&new.confidence) {
             return Err(bad("/confidence", "envelope.invalid_confidence", "0 to 1"));
         }
+        if !ctx.actor.can("envelope:derive") {
+            return Err(CommandError::Forbidden {
+                reason: "this actor may not derive from an envelope".into(),
+            });
+        }
         let mut tx = self.pool.begin_with("BEGIN IMMEDIATE").await.map_err(db)?;
         let envelope = sqlite::get_in(&mut tx, &new.envelope_id)
             .await?
@@ -97,15 +105,55 @@ impl Envelopes {
         tx.commit().await.map_err(db)?;
         let input = json!({"artifact_id": artifact.id, "hash": artifact.content_hash});
         let summary = format!("{} · {}", artifact.kind.as_str(), artifact.processor);
-        let why = Why {
-            origin: "envelope",
-            key: &artifact.id,
-            summary: &summary,
-            provenance: Provenance::Untrusted,
+        // A person who may accept accepts by proposing; anyone else's ask
+        // waits in the inbox.
+        let asked = if ctx.actor.kind == ActorKind::Human {
+            let why = Why {
+                origin: "envelope",
+                key: &artifact.id,
+                summary: &summary,
+                provenance: Provenance::Untrusted,
+            };
+            proposals
+                .submit(ctx, AcceptArtifact::NAME, input, why)
+                .await
+        } else {
+            let new = NewProposal {
+                origin: "envelope",
+                key: &artifact.id,
+                command: AcceptArtifact::NAME,
+                input: &input,
+                summary: &summary,
+                provenance: Provenance::Untrusted,
+                effect_key: None,
+                ttl: None,
+            };
+            match proposals.propose(ctx, new).await {
+                Ok(id) => Ok(Submitted::Proposed(id)),
+                Err(e) if e.downcast_ref::<ProposalError>().is_some() => Err(
+                    CommandError::Invalid(FieldErrors::root("approval.queue_full", e.to_string())),
+                ),
+                Err(e) => Err(e.into()),
+            }
         };
-        let submitted = proposals
-            .submit(ctx, AcceptArtifact::NAME, input, why)
-            .await?;
+        let submitted = match asked {
+            Ok(s) => s,
+            // Nobody was asked, so the artifact does not stay waiting.
+            Err(e) => {
+                let mut tx = self.pool.begin_with("BEGIN IMMEDIATE").await.map_err(db)?;
+                sqlite::reject_in(&mut tx, &artifact.id).await?;
+                log(
+                    &mut tx,
+                    ctx,
+                    "envelope.artifact_rejected",
+                    &artifact,
+                    ArtifactStatus::Rejected,
+                )
+                .await?;
+                tx.commit().await.map_err(db)?;
+                return Err(e);
+            }
+        };
         Ok((artifact.id, submitted))
     }
 }
@@ -121,10 +169,20 @@ pub struct AcceptInput {
 pub(super) struct AcceptArtifact(pub Envelopes);
 
 /// The proposed artifact this input names, unchanged since it was shown.
-async fn proposed(conn: &mut SqliteConnection, i: &AcceptInput) -> Result<Artifact, CommandError> {
-    let a = sqlite::artifact_in(conn, &i.artifact_id)
+async fn proposed(
+    conn: &mut SqliteConnection,
+    ctx: &Ctx,
+    i: &AcceptInput,
+) -> Result<Artifact, CommandError> {
+    let gone = || CommandError::NotFound("artifact".into());
+    let a = sqlite::artifact_in(conn, &i.artifact_id, ctx.clock.now())
         .await?
-        .ok_or_else(|| CommandError::NotFound("artifact".into()))?;
+        .ok_or_else(gone)?;
+    // Its envelope was deleted: there is nothing left to accept.
+    sqlite::get_in(conn, &a.envelope_id)
+        .await?
+        .filter(|e| !matches!(e.state, State::Quarantined | State::Tombstoned))
+        .ok_or_else(gone)?;
     if a.content_hash != i.hash {
         return Err(bad(
             "/hash",
@@ -163,7 +221,7 @@ impl Command for AcceptArtifact {
             .begin_with("BEGIN IMMEDIATE")
             .await
             .map_err(db)?;
-        let a = proposed(&mut tx, &i).await?;
+        let a = proposed(&mut tx, ctx, &i).await?;
         let superseded = sqlite::accept_in(&mut tx, &a).await?;
         sqlite::set_state_in(&mut tx, &a.envelope_id, State::Admitted, State::Understood).await?;
         log(
@@ -178,9 +236,9 @@ impl Command for AcceptArtifact {
         Ok(json!({"id": a.id, "status": "accepted", "superseded": superseded}))
     }
 
-    async fn dry_run(&self, _ctx: &Ctx, i: AcceptInput) -> Result<Option<Value>, CommandError> {
+    async fn dry_run(&self, ctx: &Ctx, i: AcceptInput) -> Result<Option<Value>, CommandError> {
         let mut conn = self.0.pool.acquire().await.map_err(db)?;
-        let a = proposed(&mut conn, &i).await?;
+        let a = proposed(&mut conn, ctx, &i).await?;
         Ok(Some(json!({"before": Value::Null, "after": {
             "kind": a.kind.as_str(), "processor": a.processor,
             "processor_version": a.processor_version, "model": a.model,

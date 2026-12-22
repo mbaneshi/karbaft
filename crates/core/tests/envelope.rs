@@ -410,16 +410,16 @@ async fn payload_text_never_appears_in_the_event_log() {
     admit(&t, input("gps.point", "bale", json!({"phone": secret})))
         .await
         .unwrap();
-    let rows: Vec<(Option<String>, Option<String>, Option<String>, String)> = sqlx::query_as(
-        "SELECT before, after, changed, entity_id FROM event_log
-             WHERE entity_type = 'envelope'",
+    let rows: Vec<String> = sqlx::query_scalar(
+        "SELECT coalesce(before, '') || coalesce(after, '') || coalesce(changed, '') || entity_id
+         FROM event_log WHERE entity_type = 'envelope'",
     )
     .fetch_all(&t.pool)
     .await
     .unwrap();
     assert_eq!(rows.len(), 2);
     for row in rows {
-        assert!(!format!("{row:?}").contains(secret));
+        assert!(!row.contains(secret));
     }
 }
 
@@ -649,4 +649,212 @@ async fn a_medical_derived_reply_cannot_go_by_sms() {
         .run(&agent(&t), "envelope.send", send("bale"))
         .await;
     assert!(matches!(agent_send, Err(CommandError::NeedsApproval)));
+}
+
+// ------------------------------------------------------ what a review found
+
+#[tokio::test]
+async fn what_is_made_from_an_external_source_is_no_more_trusted_than_it() {
+    let t = setup().await;
+    let outside = admitted(&t, input("message.text", "form", json!({"text": "x"}))).await;
+    assert_eq!(outside.trust, Trust::External);
+    let mut child = input("notice.public", "desk", json!({}));
+    child["caused_by"] = json!(outside.id);
+    let child = admitted(&t, child).await;
+    assert_eq!(child.trust, Trust::External);
+    assert!(!child.trust.authorizes());
+}
+
+#[tokio::test]
+async fn a_quarantined_envelope_is_a_source_of_nothing() {
+    let t = setup().await;
+    let held = admitted(&t, input("gps.point", "desk", json!({}))).await;
+    let mut child = input("notice.public", "desk", json!({}));
+    child["caused_by"] = json!(held.id);
+    assert!(code(admit(&t, child).await.unwrap_err()).contains("envelope.unknown_parent"));
+    let mut reply = send("bale");
+    reply["reply_to"] = json!(held.id);
+    let refused = t.commands.run(&t.owner, "envelope.send", reply).await;
+    assert!(code(refused.unwrap_err()).contains("envelope.unknown_parent"));
+}
+
+#[tokio::test]
+async fn a_type_id_is_never_free_text() {
+    let t = setup().await;
+    for bad in ["", "Has Space", "09121234567 رضا", &"x".repeat(65)] {
+        let refused = admit(&t, input(bad, "desk", json!({}))).await;
+        assert!(
+            code(refused.unwrap_err()).contains("envelope.invalid_type"),
+            "{bad:?}"
+        );
+    }
+    assert_eq!(
+        count(
+            &t,
+            "SELECT COUNT(*) FROM event_log WHERE entity_type = 'envelope'"
+        )
+        .await,
+        0
+    );
+}
+
+async fn proposed_transcript(t: &T, envelope_id: &str) -> (String, String) {
+    let (id, asked) = t
+        .envelopes
+        .propose_artifact(&agent(t), &t.props, transcript(envelope_id, "1", "متن"))
+        .await
+        .unwrap();
+    let Submitted::Proposed(proposal) = asked else {
+        panic!("not proposed");
+    };
+    (id, proposal)
+}
+
+#[tokio::test]
+async fn nothing_is_accepted_after_its_envelope_is_deleted_or_its_ask_expired() {
+    let t = setup().await;
+    // Deleted: the artifact cannot be accepted, by the inbox or directly.
+    let e = admitted(&t, input("message.text", "desk", json!({"text": "x"}))).await;
+    let (id, proposal) = proposed_transcript(&t, &e.id).await;
+    let hash = t
+        .envelopes
+        .artifact(&id)
+        .await
+        .unwrap()
+        .unwrap()
+        .content_hash;
+    let mut tx = t.pool.begin().await.unwrap();
+    envelope::tombstone_in(&mut tx, &t.owner, "test.delete", &e.id)
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+    assert!(t.props.decide(&t.owner, &proposal, true).await.is_err());
+    let direct = json!({"artifact_id": id, "hash": hash});
+    let refused = t
+        .commands
+        .run(&t.owner, "envelope.accept_artifact", direct)
+        .await;
+    assert!(matches!(refused, Err(CommandError::NotFound(_))));
+    let gone = t.envelopes.get(&e.id).await.unwrap().unwrap();
+    assert_eq!(
+        gone.content_hash, None,
+        "a short payload's hash goes with it"
+    );
+
+    // Expired and not yet swept: it reads as rejected and stays so.
+    let e = admitted(&t, input("message.text", "desk", json!({"text": "y"}))).await;
+    let (id, proposal) = proposed_transcript(&t, &e.id).await;
+    sqlx::query("UPDATE proposal SET expires_at = '2000-01-01T00:00:00.000Z' WHERE id = ?")
+        .bind(&proposal)
+        .execute(&t.pool)
+        .await
+        .unwrap();
+    let a = t.envelopes.artifact(&id).await.unwrap().unwrap();
+    assert_eq!(a.status, ArtifactStatus::Rejected);
+    let direct = json!({"artifact_id": id, "hash": a.content_hash});
+    let refused = t
+        .commands
+        .run(&t.owner, "envelope.accept_artifact", direct)
+        .await;
+    assert!(code(refused.unwrap_err()).contains("envelope.artifact_decided"));
+}
+
+#[tokio::test]
+async fn an_ask_that_reaches_nobody_leaves_no_artifact_waiting() {
+    let t = setup().await;
+    let e = admitted(&t, input("message.text", "desk", json!({"text": "x"}))).await;
+    // The kernel's own processor asks like an agent does.
+    let mut system = Actor::agent_for(&t.owner.actor);
+    system.kind = karb_core::auth::ActorKind::System;
+    system.perms = vec!["envelope:derive".into()];
+    let (_, asked) = t
+        .envelopes
+        .propose_artifact(
+            &Ctx::system(system),
+            &t.props,
+            transcript(&e.id, "0", "الف"),
+        )
+        .await
+        .unwrap();
+    assert!(matches!(asked, Submitted::Proposed(_)));
+    // Without the permission nothing is stored.
+    let mut stranger = Actor::agent_for(&t.owner.actor);
+    stranger.perms = vec![];
+    let refused = t
+        .envelopes
+        .propose_artifact(
+            &Ctx::system(stranger),
+            &t.props,
+            transcript(&e.id, "1", "ب"),
+        )
+        .await;
+    assert!(matches!(refused, Err(CommandError::Forbidden { .. })));
+    assert_eq!(count(&t, "SELECT COUNT(*) FROM envelope_artifact").await, 1);
+    // A full inbox: the artifact is stored, then marked rejected and blanked.
+    t.props.limit("envelope", 1);
+    let full = t
+        .envelopes
+        .propose_artifact(&agent(&t), &t.props, transcript(&e.id, "2", "ج"))
+        .await;
+    assert!(code(full.unwrap_err()).contains("approval.queue_full"));
+    assert_eq!(
+        count(
+            &t,
+            "SELECT COUNT(*) FROM envelope_artifact WHERE status = 'rejected' AND content IS NULL"
+        )
+        .await,
+        1
+    );
+    assert_eq!(
+        count(
+            &t,
+            "SELECT COUNT(*) FROM envelope_artifact WHERE status = 'proposed'"
+        )
+        .await,
+        1
+    );
+}
+
+#[tokio::test]
+async fn an_agents_send_waits_for_a_person_and_a_deleted_message_is_not_sent() {
+    let t = setup().await;
+    let why = karb_core::proposal::Why {
+        origin: "assistant",
+        key: "chat-1",
+        summary: "پاسخ",
+        provenance: karb_core::proposal::Provenance::Internal,
+    };
+    let asked = t
+        .props
+        .submit(&agent(&t), "envelope.send", send("bale"), why)
+        .await
+        .unwrap();
+    let Submitted::Proposed(proposal) = asked else {
+        panic!("an agent sent without a person");
+    };
+    assert_eq!(
+        count(&t, "SELECT COUNT(*) FROM envelope").await,
+        0,
+        "a dry run writes nothing"
+    );
+    assert_eq!(count(&t, "SELECT COUNT(*) FROM outbox").await, 0);
+    let out = t.props.decide(&t.owner, &proposal, true).await.unwrap();
+    let id = out["result"]["id"].as_str().unwrap().to_owned();
+    assert_eq!(
+        count(&t, "SELECT COUNT(*) FROM outbox WHERE status = 'pending'").await,
+        1
+    );
+
+    let mut tx = t.pool.begin().await.unwrap();
+    envelope::tombstone_in(&mut tx, &t.owner, "test.delete", &id)
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+    let row: (String, String, String) =
+        sqlx::query_as("SELECT status, body, recipient FROM outbox WHERE envelope_id = ?")
+            .bind(&id)
+            .fetch_one(&t.pool)
+            .await
+            .unwrap();
+    assert_eq!(row, ("failed".into(), String::new(), String::new()));
 }
