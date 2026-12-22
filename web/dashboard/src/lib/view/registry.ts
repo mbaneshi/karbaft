@@ -11,6 +11,7 @@ import { EntityForm, ListDetail } from '$lib/components/patterns';
 import ReportPanel from '$lib/components/patterns/ReportPanel.svelte';
 import { dataTable, entityForm, layout, listDetail, plain, report, type Props, type ReadAnswer } from './adapters';
 import ViewGrid from './ViewGrid.svelte';
+import ViewSection from './ViewSection.svelte';
 import ViewStack from './ViewStack.svelte';
 
 export interface ViewRenderer {
@@ -32,5 +33,6 @@ export const VIEWS: Record<string, ViewRenderer> = {
 	'bar-chart': { component: BarChart, takes: 'item', adapt: plain },
 	'donut-chart': { component: DonutChart, takes: 'item', adapt: plain },
 	'view-stack': { component: ViewStack, takes: 'none', container: true, adapt: layout },
-	'view-grid': { component: ViewGrid, takes: 'none', container: true, adapt: layout }
+	'view-grid': { component: ViewGrid, takes: 'none', container: true, adapt: layout },
+	'view-section': { component: ViewSection, takes: 'none', container: true, adapt: layout }
 };

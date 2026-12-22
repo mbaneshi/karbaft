@@ -1999,6 +1999,92 @@
     },
     {
       "accepts": "views",
+      "description": "A titled part of a screen: a visible heading, an optional link to the full screen, then the views it holds.",
+      "fixtures": [
+        {
+          "id": "with-link",
+          "label": "با پیوند به صفحهٔ کامل",
+          "node": {
+            "children": [
+              {
+                "id": "available",
+                "props": {
+                  "compare": false,
+                  "format": "rial",
+                  "label": "قابل استفاده",
+                  "value": 250000
+                },
+                "type": "stat-card"
+              }
+            ],
+            "id": "with-link",
+            "props": {
+              "href": "/usage",
+              "more": "گزارش مصرف",
+              "title": "پول و مصرف"
+            },
+            "type": "view-section"
+          }
+        },
+        {
+          "id": "plain",
+          "label": "فقط عنوان",
+          "node": {
+            "id": "plain",
+            "props": {
+              "title": "سرورها و سایت‌ها"
+            },
+            "type": "view-section"
+          }
+        }
+      ],
+      "group": "layout",
+      "hint": "",
+      "icon": null,
+      "kind": "view",
+      "label": "بخش نما",
+      "region": "dashboard",
+      "schema": {
+        "additionalProperties": false,
+        "properties": {
+          "href": {
+            "pattern": "^/([a-z0-9_-]+(/[a-z0-9_-]+)*)?$",
+            "type": "string",
+            "x-label": "نشانی صفحهٔ کامل"
+          },
+          "more": {
+            "type": "string",
+            "x-label": "متن پیوند"
+          },
+          "title": {
+            "type": "string",
+            "x-label": "عنوان"
+          }
+        },
+        "required": [
+          "title"
+        ],
+        "type": "object",
+        "x-order": [
+          "title",
+          "href",
+          "more"
+        ]
+      },
+      "slots": [],
+      "type": "view-section",
+      "variants": [
+        {
+          "description": "",
+          "hint": "",
+          "id": "section",
+          "label": "بخش"
+        }
+      ],
+      "version": 1
+    },
+    {
+      "accepts": "views",
       "description": "Views under each other, or side by side from the tablet screen up.",
       "fixtures": [
         {

@@ -1,7 +1,8 @@
 //! The dashboard's views as Definitions (UI primitives stage 6b-1, ADR
-//! 0047): ten view Definitions as data under `views/`, and the dashboard
-//! reads they name, each a name for a route that already exists with its
-//! own permission checks. Installed at boot, served at `GET /v1/views`.
+//! 0047; the operator home's views, #804): eleven view Definitions as data
+//! under `views/`, and the dashboard reads they name, each a name for a
+//! route that already exists with its own permission checks. Installed at
+//! boot, served at `GET /v1/views`.
 //! `views_assistant.json` names the views the assistant may place in an
 //! answer (stage 6b-3); an offer is not part of a served Definition.
 
@@ -9,7 +10,7 @@ use karb_core::view::{self, Offer, ReadDecl, Shape, ViewDecl};
 use std::collections::BTreeMap;
 
 /// `(type, Definition)`, leaves before the layout views that hold them.
-pub const DEFINITIONS: [(&str, &str); 10] = [
+pub const DEFINITIONS: [(&str, &str); 11] = [
     ("stat-card", include_str!("views/stat-card.json")),
     ("report-panel", include_str!("views/report-panel.json")),
     ("list-detail", include_str!("views/list-detail.json")),
@@ -20,6 +21,7 @@ pub const DEFINITIONS: [(&str, &str); 10] = [
     ("donut-chart", include_str!("views/donut-chart.json")),
     ("view-stack", include_str!("views/view-stack.json")),
     ("view-grid", include_str!("views/view-grid.json")),
+    ("view-section", include_str!("views/view-section.json")),
 ];
 
 /// What the assistant may place in an answer's view (stage 6b-3): each view
