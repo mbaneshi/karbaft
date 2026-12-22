@@ -66,6 +66,18 @@ export interface NewSiteRequest {
 	pack: string;
 	business_name: string;
 	city: string;
+	/** The landline the site shows. Not the owner's mobile. */
+	public_phone?: string;
+	/** The mobile the site shows. Not the owner's mobile. */
+	public_mobile?: string;
+	address?: string;
+	map_link?: string;
+	instagram?: string;
+	hours?: string;
+	tagline?: string;
+	/** One of the pack's looks, by id; left out = the pack as written. */
+	look?: string;
+	/** The owner's own mobile: the sign-in link goes here and it is never shown on the site. */
 	phone: string;
 	consent: boolean;
 	host_id: string;

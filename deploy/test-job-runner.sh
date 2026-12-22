@@ -126,6 +126,7 @@ pack-apply)
 		cp -- "\$4" "$T/vars-seen"
 		echo "\$4" >"$T/vars-path"
 	fi ;;
+pack-looks) printf 'default\ncalm\n' ;;
 exec)
 	case "\$*" in *'user create-owner'*'--setup-link'*) echo 'tokABCDEFGHIJKLMNOP_0123456789-xyz' ;; esac ;;
 esac
@@ -418,6 +419,55 @@ newid; provision "$id" eee3
 run
 check "failed readiness: failed=ready, token still handed over" [ "$(state "$id")" = $'verb=provision\nsteps=queued,allocated,provisioned,pack_applied,owner_created\nfailed=ready' ]
 rm "$T/fail-smoke"
+
+# --- a look (RFC §10.9) --------------------------------------------------------
+# The look is a line of the job, after the release when there is one. It is
+# asked of the pack before a name or a port is taken, and goes to pack-apply.
+look_job() { # look_job <id> <site> <lines after pack>
+	put "$1" vars "$VARS"
+	put "$1" job "id=$1"$'\n'"verb=provision"$'\n'"site=$2"$'\n'"pack=professional"$'\n'"$3"
+	echo "$1" >"$T/cur"
+}
+newid; look_job "$id" look1 $'look=calm\n'
+run
+check "a look: the site is built" [ "$(state "$id")" = $'verb=provision\nsteps=queued,allocated,provisioned,pack_applied,owner_created,ready' ]
+check "a look: asked of the pack first, with the release that applies it" [ "$(head -1 "$T/log")" = "pack-looks $R/srv/versions/karb-v1.0.0 $R/srv/packs/professional" ]
+check "a look: pack-apply gets it after the vars copy" grep -Eq "^pack-apply look1 $R/srv/packs/professional $A/runner/$id/vars calm$" "$T/log"
+ln -s ../versions/karb-v1.0.0 "$R/srv/releases/stable"
+newid; look_job "$id" look2 $'release=stable\nlook=calm\n'
+run
+check "a release and a look: both honoured" grep -Eq "^pack-apply look2 .* calm$" "$T/log"
+rm "$R/srv/releases/stable"
+newid; provision "$id" look3
+run
+check "no look: pack-apply gets none, and the pack is not asked" [ "$(grep -c '^pack-looks ' "$T/log")" = 0 -a "$(grep -c "^pack-apply look3 $R/srv/packs/professional $A/runner/$id/vars$" "$T/log")" = 1 ]
+# Refused before anything is built: nothing but the question to the pack.
+only_asked() { # only_asked <what> <id>
+	if [ "$rc" = 0 ] && [ "$(cut -d' ' -f1 "$T/log" | sort -u)" = pack-looks ] && [ "$(inv)" = "$inv0" ] && spool_empty &&
+		grep -qx 'failed=preflight' "$A/state/$2" && grep -qx 'steps=queued' "$A/state/$2"; then
+		ok "$1"
+	else
+		bad "$1 (rc=$rc err=$err state=$(state "$2") log=$(cat "$T/log"))"
+	fi
+}
+inv0=$(inv)
+newid; look_job "$id" look4 $'look=warm\n'
+run; only_asked "a look the pack does not have: refused, nothing built" "$id"
+check "the log says why" grep -q 'a look this pack does not have' "$T/err"
+touch "$T/fail-pack-looks"
+newid; look_job "$id" look4 $'look=calm\n'
+run; only_asked "the pack's looks cannot be read: refused, nothing built" "$id"
+rm "$T/fail-pack-looks"
+newid; look_job "$id" look4 $'look=default\n'
+run; refused "the look default is not a look" "$id"
+newid; look_job "$id" look4 $'look=c\n'
+run; refused "a one-letter look" "$id"
+newid; look_job "$id" look4 $'look=9calm\n'
+run; refused "a look that starts with a digit" "$id"
+newid; look_job "$id" look4 $'look=calm\nrelease=stable\n'
+run; refused "a look before the release" "$id"
+newid; look_job "$id" look4 $'look=calm\nlook=calm\n'
+run; refused "a look given twice" "$id"
 
 echo "$passes passed, $fails failed"
 [ "$fails" = 0 ]

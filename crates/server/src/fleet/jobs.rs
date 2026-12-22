@@ -129,6 +129,8 @@ impl Follower<'_> {
                     release: r.release.clone(),
                     business_name: r.business_name.clone(),
                     city: r.city.clone(),
+                    details: r.details(),
+                    look: r.look.clone(),
                 };
                 ("/v1/provision", serde_json::to_vec(&req))
             }
