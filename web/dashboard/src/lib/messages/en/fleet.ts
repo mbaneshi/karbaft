@@ -84,6 +84,8 @@ export const REQUESTS = {
 	look: 'Look',
 	lookHint: 'The sample site\'s colours, type and layout.',
 	lookDefault: 'The pack\'s default',
+	enlarge: 'See it larger',
+	seeAll: 'See all',
 	primaryColor: 'Business main colour (optional)',
 	accentColor: 'Second colour (optional)',
 	colorHint: 'Like #0E6E6E; empty keeps the pack\'s own.',

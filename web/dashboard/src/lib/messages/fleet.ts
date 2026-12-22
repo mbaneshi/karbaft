@@ -124,6 +124,8 @@ export const REQUESTS = bilingual({
 	look: 'ظاهر',
 	lookHint: 'رنگ، خط و چیدمان نمونهٔ سایت.',
 	lookDefault: 'پیش‌فرض بسته',
+	enlarge: 'بزرگ‌تر ببینید',
+	seeAll: 'همه را ببینید',
 	primaryColor: 'رنگ اصلی کسب‌وکار (اختیاری)',
 	accentColor: 'رنگ دوم (اختیاری)',
 	colorHint: 'به شکل ‎#0E6E6E؛ خالی یعنی رنگ خود بسته.',

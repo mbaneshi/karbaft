@@ -120,7 +120,7 @@ for (const size of SIZES) {
 		void external;
 		await page.setViewportSize(size);
 		await fillDetails(page);
-		await expect(page.getByRole('combobox', { name: /^ظاهر/ })).toBeVisible();
+		await expect(page.getByRole('group', { name: 'ظاهر', exact: true })).toBeVisible();
 		// The map link is not https: said under the field, before anything is sent.
 		await expect(page.getByText('پیوند نقشه با https:// شروع شود و فاصله نداشته باشد.')).toBeVisible();
 		// The page as read from the top, with no field in focus.

@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/svelte';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const pageState = vi.hoisted(() => ({ url: new URL('http://x/admin/fleet/requests') }));
@@ -124,22 +124,12 @@ describe('make a demo', () => {
 		setRows([]);
 		render(Page);
 		await screen.findByTestId('empty');
-		const mouse = { button: 0, pointerType: 'mouse', pointerId: 1 };
-		const offered = async () => {
-			const field = screen.getByLabelText(new RegExp(`^${REQUESTS.pack}`));
-			await fireEvent.pointerDown(field, mouse);
-			await fireEvent.pointerUp(field, mouse);
-			await screen.findByRole('option', { name: /خدمات حرفه‌ای/ });
-			const found = screen.queryByRole('option', { name: /نمایش همهٔ بخش‌ها/ }) !== null;
-			await fireEvent.keyDown(field, { key: 'Escape' });
-			await waitFor(() => expect(screen.queryByRole('option')).toBeNull());
-			return found;
-		};
-		expect(await offered()).toBe(false);
+		const offered = () => screen.queryByRole('radio', { name: 'نمایش همهٔ بخش‌ها' }) !== null;
+		expect(offered()).toBe(false);
 		await fireEvent.click(screen.getByLabelText(REQUESTS.purposes.client));
-		expect(await offered()).toBe(false);
+		expect(offered()).toBe(false);
 		await fireEvent.click(screen.getByLabelText(REQUESTS.purposes.sample));
-		expect(await offered()).toBe(true);
+		expect(offered()).toBe(true);
 	});
 
 	it('asks what the site is for, with no default, and sends no sample data for a real one', async () => {
@@ -248,15 +238,9 @@ describe('make a demo', () => {
 		render(Page);
 		await screen.findByTestId('empty');
 		await fillValid();
-		const lookField = screen.getByLabelText(new RegExp(`^${REQUESTS.look}`));
-		expect(lookField).toHaveTextContent(REQUESTS.lookDefault);
-		const mouse = { button: 0, pointerType: 'mouse', pointerId: 1 };
-		await fireEvent.pointerDown(lookField, mouse);
-		await fireEvent.pointerUp(lookField, mouse);
-		const warm = await screen.findByRole('option', { name: /گرم و خانوادگی/ });
-		await fireEvent.pointerDown(warm, mouse);
-		await fireEvent.pointerUp(warm, mouse);
-		await fireEvent.click(warm);
+		const looks = screen.getByRole('group', { name: REQUESTS.look });
+		expect(within(looks).getByRole('radio', { name: REQUESTS.lookDefault })).toBeChecked();
+		await fireEvent.click(within(looks).getByRole('radio', { name: 'گرم و خانوادگی' }));
 		await fireEvent.input(screen.getByLabelText(new RegExp(REQUESTS.publicPhone)), { target: { value: ' 021 0000 0000 ' } });
 		await fireEvent.input(screen.getByLabelText(new RegExp(REQUESTS.hours)), { target: { value: 'شنبه تا چهارشنبه ۹ تا ۱۷' } });
 		await fireEvent.click(screen.getByRole('button', { name: REQUESTS.submit }));
@@ -282,7 +266,7 @@ describe('make a demo', () => {
 		setRows([]);
 		render(Page);
 		await screen.findByTestId('empty');
-		expect(screen.queryByLabelText(new RegExp(`^${REQUESTS.look}`))).toBeNull();
+		expect(screen.queryByRole('group', { name: REQUESTS.look })).toBeNull();
 	});
 
 	it('refuses a detail in the wrong form without sending, and shows it where it was typed', async () => {

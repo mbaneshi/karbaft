@@ -36,6 +36,8 @@
 		suggestSite,
 		type DetailField
 	} from './form';
+	import PickCards from './PickCards.svelte';
+	import { previewOf } from './previews';
 
 	type Row = { id: string; version: number; data: SiteRequest };
 
@@ -158,15 +160,20 @@
 	const nameWarning = $derived(latinOnly(businessName) ? REQUESTS.latinName : undefined);
 	// The showcase pack is nothing but sample rows: offered for a sample only.
 	const packOptions = $derived(
-		PACKS.filter((p) => p.id !== 'showcase' || purpose === 'sample').map((p) => ({ value: p.id, label: `${p.label} — ${p.about}` }))
+		PACKS.filter((p) => p.id !== 'showcase' || purpose === 'sample').map((p) => ({
+			value: p.id,
+			label: p.label,
+			about: p.about,
+			preview: previewOf(base, p.id)
+		}))
 	);
 	$effect(() => {
 		if (pack === 'showcase' && purpose !== 'sample') pack = 'professional';
 	});
 	const looks = $derived(looksOf(pack));
 	const lookOptions = $derived([
-		{ value: '', label: REQUESTS.lookDefault },
-		...looks.map((l) => ({ value: l.id, label: `${l.label} — ${l.about}` }))
+		{ value: '', label: REQUESTS.lookDefault, preview: previewOf(base, pack) },
+		...looks.map((l) => ({ value: l.id, label: l.label, about: l.about, preview: previewOf(base, pack, l.id) }))
 	]);
 	// A look belongs to its pack: another pack starts from its own default.
 	$effect(() => {
@@ -306,11 +313,11 @@
 <section class="card" aria-labelledby="new-request">
 	<h2 id="new-request">{REQUESTS.formTitle}</h2>
 	<form onsubmit={submit} novalidate data-testid="request-form">
+		<PickCards id="rq-pack" legend={REQUESTS.pack} hint={REQUESTS.packHint} options={packOptions} bind:value={pack} error={errors.pack} required first={4} />
+		{#if looks.length > 0 || errors.look}
+			<PickCards id="rq-look" legend={REQUESTS.look} hint={REQUESTS.lookHint} options={lookOptions} bind:value={look} error={errors.look} />
+		{/if}
 		<div class="grid">
-			<Select id="rq-pack" label={REQUESTS.pack} hint={REQUESTS.packHint} options={packOptions} bind:value={pack} error={errors.pack} required />
-			{#if looks.length > 0 || errors.look}
-				<Select id="rq-look" label={REQUESTS.look} hint={REQUESTS.lookHint} options={lookOptions} bind:value={look} error={errors.look} />
-			{/if}
 			<TextField
 				id="rq-business"
 				label={REQUESTS.businessName}
