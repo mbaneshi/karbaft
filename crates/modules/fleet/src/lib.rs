@@ -314,7 +314,12 @@ impl Entity for SiteRequest {
         };
         bad(
             karb_fleet_proto::vars_file(s("business_name"), s("city"), &details).is_some(),
-            "address",
+            // Said on the longest detail: the one to shorten.
+            DETAIL_FIELDS
+                .iter()
+                .map(|(f, _)| *f)
+                .max_by_key(|f| data[*f].as_str().map_or(0, str::len))
+                .unwrap_or("address"),
             "too_long",
         );
         bad(

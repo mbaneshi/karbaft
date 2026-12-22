@@ -169,6 +169,8 @@ export const REQUESTS = bilingual({
 	suspended: 'درخواست توقف فرستاده شد.',
 	resumed: 'درخواست ادامه فرستاده شد.',
 	failedAt: 'مرحلهٔ ناموفق',
+	/** Steps that say what to do, shown in place of the step's code. */
+	failedWhy: { host_old: 'ابتدا میزبان را به‌روز کنید' } as Record<string, string>,
 	/** #354: why an accepted request is not being built, on the form and on the row. */
 	blockedForm: 'تا این موارد درست نشود، درخواست تأییدشده ساخته نمی‌شود:',
 	blockedRow: 'منتظر است:',

@@ -27,7 +27,7 @@ use karb_core::auth::Actor;
 use karb_core::capability::SmsSender;
 use karb_core::config::FleetHost;
 use karb_core::ctx::Ctx;
-use karb_fleet_proto::{JobState, ProvisionRequest, SiteJobRequest};
+use karb_fleet_proto::{Capabilities, ClientDetails, JobState, ProvisionRequest, SiteJobRequest};
 use karb_module_fleet::{RequestRow, RequestState, active_requests};
 use serde_json::json;
 
@@ -37,6 +37,11 @@ pub const JOB_CAUSE: &str = "fleet:job";
 pub const REFUSED: &str = "refused";
 /// The step stored when the request names a host the config does not list.
 pub const NO_HOST: &str = "host";
+/// The step stored when the host is too old for what the request carries:
+/// it would build the site with the pack's sample details instead.
+pub const HOST_OLD: &str = "host_old";
+/// The first version of the `provision` verb that takes details and a look.
+const PROVISION_WITH_DETAILS: u64 = 2;
 
 /// `provision_zone` is not set: a new site would have no address.
 pub const BLOCKER_ZONE: &str = "zone";
@@ -143,6 +148,14 @@ impl Follower<'_> {
                     );
                     return;
                 }
+                if r.look.is_some() || r.details() != ClientDetails::default() {
+                    match self.provision_version(host).await {
+                        Some(v) if v >= PROVISION_WITH_DETAILS => {}
+                        Some(_) => return self.fail(row, HOST_OLD).await,
+                        // Not read: asked again next round, like a failed post.
+                        None => return,
+                    }
+                }
                 let req = ProvisionRequest {
                     job_id: job_id.to_owned(),
                     site: r.site.clone(),
@@ -182,6 +195,24 @@ impl Follower<'_> {
                 tracing::warn!(request = %row.id, error = %e.kind(), "fleet jobs: post failed")
             }
         }
+    }
+
+    /// The version of the host's `provision` verb: 0 when it does not offer
+    /// the verb, none when its capabilities cannot be read.
+    async fn provision_version(&self, host: &FleetHost) -> Option<u64> {
+        let body = match self.t.get(host, "/v1/capabilities").await {
+            Ok(body) => body,
+            Err(e) => {
+                tracing::warn!(host = %host.id, error = %e.kind(), "fleet jobs: capabilities not read");
+                return None;
+            }
+        };
+        let Ok(caps) = serde_json::from_slice::<Capabilities>(&body) else {
+            tracing::warn!(host = %host.id, "fleet jobs: capabilities unreadable");
+            return None;
+        };
+        let verb = caps.verbs.iter().find(|v| v.name == "provision");
+        Some(verb.map_or(0, |v| u64::from(v.version)))
     }
 
     /// What the host says about the job.
