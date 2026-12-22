@@ -1050,6 +1050,8 @@ impl Changesets {
         }
         // Block edits save through the page update, so their events carry
         // `page.update`, as when `page.set_block` runs on its own.
+        // A `page.change` keeps its ops with the page's new version.
+        let mut ops = None;
         let (id, data, version) = match op.command.as_str() {
             "page.change" => {
                 let i: PageChangeInput = input(op)?;
@@ -1057,6 +1059,7 @@ impl Changesets {
                 let rules = Self::rules(tx).await?;
                 let page = apply_with(&page, &i.ops, i.page.as_ref(), rules)
                     .map_err(CommandError::Invalid)?;
+                ops = Some(i.ops.raw().clone());
                 (i.page_id, json!(page), i.version)
             }
             "page.set_block" => {
@@ -1076,7 +1079,7 @@ impl Changesets {
             "page.update" => {
                 let i: UpdateIn = input(op)?;
                 let version =
-                    entity::update_in(tx, ctx, def, &i.id, i.data, i.version, "page.update")
+                    entity::update_in(tx, ctx, def, &i.id, i.data, i.version, None, "page.update")
                         .await?;
                 return Ok((json!({"version": version}), Changed::Page(i.id, "updated")));
             }
@@ -1091,7 +1094,17 @@ impl Changesets {
             // `replay` refuses anything else before this point.
             _ => return Err(unknown()),
         };
-        let version = entity::update_in(tx, ctx, def, &id, data, version, "page.update").await?;
+        let version = entity::update_in(
+            tx,
+            ctx,
+            def,
+            &id,
+            data,
+            version,
+            ops.as_ref(),
+            "page.update",
+        )
+        .await?;
         Ok((
             json!({"id": id, "version": version}),
             Changed::Page(id, "updated"),
