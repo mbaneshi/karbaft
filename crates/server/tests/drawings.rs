@@ -5,7 +5,9 @@
 //! steps and the route have no moving sibling: they are plain pictures.
 //!
 //! The trade drawings paint their own ground in their trade's colours. They are the short way until
-//! the drawing block of #888, where a drawing takes the site's own colours.
+//! the drawing block of #888, where a drawing takes the site's own colours. The tooth drawing
+//! (#890) is the only one without a ground of its own, so it belongs on light, cream-like pages; a
+//! version with its own ground can come later.
 
 use std::{fs, path::Path};
 
@@ -262,6 +264,36 @@ fn check_trade(name: &str, svg: &str, colours: &[&str; 3]) {
         assert!(
             ratio >= 3.0,
             "{name}: {line} on {ground} is {ratio:.2}, under 3:1"
+        );
+    }
+    // A faded line is measured as it looks on the ground; only the map's grid and contour lines
+    // are backdrop.
+    let attribute = |element: &str, key: &str| -> Option<String> {
+        let after = element.split(key).nth(1)?;
+        after.split('"').next().map(str::to_owned)
+    };
+    for element in svg.split('<') {
+        let Some(opacity) = attribute(element, "stroke-opacity=\"") else {
+            continue;
+        };
+        if name.starts_with("plot-survey") && [".12", ".45"].contains(&opacity.as_str()) {
+            continue;
+        }
+        let line = parse(&attribute(element, "stroke=\"").expect("a faded line has a colour"));
+        let under = parse(ground);
+        let share: f32 = opacity.parse().expect("an opacity");
+        let mix = |top: u8, low: u8| {
+            (f32::from(top) * share + f32::from(low) * (1.0 - share)).round() as u8
+        };
+        let seen = Rgb(
+            mix(line.0, under.0),
+            mix(line.1, under.1),
+            mix(line.2, under.2),
+        );
+        let ratio = contrast(seen, under);
+        assert!(
+            ratio >= 3.0,
+            "{name}: a line at {opacity} on {ground} is {ratio:.2}, under 3:1"
         );
     }
 }
