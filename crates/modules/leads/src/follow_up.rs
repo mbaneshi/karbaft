@@ -1,0 +1,241 @@
+//! The lead follow-up (AI lane, package F): a lead that nobody answered gets
+//! one drafted message, which the owner approves in the inbox before
+//! anything is sent.
+//!
+//! The parts, in the order they run:
+//! 1. [`SUBSCRIPTION`]: a day after `lead.created`, the kernel runs
+//!    [`Due`] for that lead.
+//! 2. [`Due`] looks at the lead. If it is still new and its form had the
+//!    consent tick, it asks the engine for one run of the workflow
+//!    [`WORKFLOW`] (`engine.run.start`, keyed by the lead, so a lead gets one
+//!    run however often this is called). Otherwise nothing starts and no
+//!    model is called.
+//! 3. The run (the workflow file in `engine/`, on the role of the same name)
+//!    calls [`Check`] again, reads the lead through `lead.read` (the page and
+//!    the status, never the name or the number), and lets the model call
+//!    [`Send`] with a text.
+//! 4. [`Send`] is `Ask`: a model's call is parked as a proposal in the
+//!    owner's inbox. Only on the owner's approval does it run, and it checks
+//!    the lead once more before it queues the message.
+//!
+//! The workflow is off until a person switches it on (`engine.workflow.set`).
+
+use crate::{Lead, LeadStatus};
+use karb_core::sdk::{
+    ActorKind, Audit, Autonomy, Command, CommandError, Ctx, Db, Entity, FieldErrors, Lane, Once,
+    SqliteConnection, SubscriptionDecl, Value, async_trait, at, json, outbox, sqlx,
+};
+use schemars::JsonSchema;
+use serde::Deserialize;
+
+/// The workflow a follow-up runs, and the role it runs on.
+pub const WORKFLOW: &str = "lead_follow_up";
+/// The longest message, in characters (about four SMS parts in Persian).
+pub const MAX_BODY: usize = 268;
+/// How long a lead waits for a person before a follow-up is drafted.
+const WAIT: std::time::Duration = std::time::Duration::from_secs(24 * 3600);
+const MODULE: &str = "leads";
+
+pub(crate) const SUBSCRIPTION: SubscriptionDecl = SubscriptionDecl {
+    name: "leads.follow_up",
+    event: "lead.created",
+    command: Due::NAME,
+    delay: WAIT,
+    perms: &["lead:system"],
+};
+
+fn other(e: impl Into<karb_core::sdk::anyhow::Error>) -> CommandError {
+    CommandError::Other(e.into())
+}
+
+fn refuse(code: &str, message: &str) -> CommandError {
+    CommandError::Invalid(FieldErrors::root(code, message.to_owned()))
+}
+
+fn no_visitors(ctx: &Ctx, name: &str) -> Result<(), CommandError> {
+    if ctx.actor.kind == ActorKind::Visitor {
+        return Err(CommandError::Forbidden {
+            reason: format!("visitors may not run {name}"),
+        });
+    }
+    Ok(())
+}
+
+/// The lead and its row version, if it is there and readable.
+async fn load(conn: &mut SqliteConnection, id: &str) -> Result<Option<(Lead, i64)>, CommandError> {
+    let row: Option<(String, i64)> =
+        sqlx::query_as("SELECT data, version FROM leads_lead WHERE id = ?")
+            .bind(id)
+            .fetch_optional(conn)
+            .await
+            .map_err(other)?;
+    Ok(row.and_then(|(data, version)| Some((serde_json::from_str(&data).ok()?, version))))
+}
+
+/// Why a lead gets no follow-up, or `None` when it still waits for one.
+fn settled(lead: Option<&Lead>) -> Option<&'static str> {
+    match lead {
+        None => Some("gone"),
+        Some(l) if l.status != LeadStatus::New => Some("answered"),
+        Some(l) if !l.consent => Some("no_consent"),
+        Some(_) => None,
+    }
+}
+
+/// What a subscription hands its command.
+#[derive(Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct DueInput {
+    pub entity_type: String,
+    pub entity_id: String,
+    pub event: String,
+    pub at: String,
+}
+
+pub struct Due {
+    pub(crate) db: Db,
+}
+
+#[async_trait]
+impl Command for Due {
+    const NAME: &'static str = "lead.followup.due";
+    const DESCRIPTION: &'static str = "System only: a day after a lead arrived, asks the engine for one follow-up run for it if it is still new and its form had the consent tick. Sends nothing and calls no model itself.";
+    const PERMISSION: &'static str = "lead:system";
+    const AUTONOMY: Autonomy = Autonomy::Never;
+    type Input = DueInput;
+    type Output = Value;
+
+    async fn execute(&self, ctx: &Ctx, input: DueInput) -> Result<Value, CommandError> {
+        no_visitors(ctx, Self::NAME)?;
+        let skipped = |why: &str| Ok(json!({ "started": false, "skipped": why }));
+        if input.entity_type != Lead::TYPE {
+            return skipped("not_a_lead");
+        }
+        let id = input.entity_id.as_str();
+        let mut tx = self.db.write(Self::NAME).await?;
+        let lead = load(tx.conn(), id).await?;
+        if let Some(why) = settled(lead.as_ref().map(|(l, _)| l)) {
+            return skipped(why);
+        }
+        // The engine keeps one run per (workflow, key): a second ask for the
+        // same lead returns that run.
+        let run =
+            json!({ "workflow": WORKFLOW, "input": { "id": id }, "key": format!("lead:{id}") });
+        at(
+            tx.conn(),
+            ctx,
+            MODULE,
+            Once {
+                key: &format!("followup:{id}"),
+                command: "engine.run.start",
+                input: &run,
+                perms: &["engine:run"],
+                at: ctx.clock.now(),
+                lane: Lane::Default,
+                attempts: 3,
+            },
+        )
+        .await
+        .map_err(other)?;
+        tx.audit(
+            ctx,
+            Audit {
+                entity_type: Lead::TYPE,
+                entity_id: id,
+                event: "lead.followup_due",
+                changed: &[],
+            },
+        )
+        .await?;
+        tx.commit().await?;
+        Ok(json!({ "started": true }))
+    }
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct CheckInput {
+    pub id: String,
+}
+
+pub struct Check {
+    pub(crate) db: Db,
+}
+
+#[async_trait]
+impl Command for Check {
+    const NAME: &'static str = "lead.followup.check";
+    const DESCRIPTION: &'static str = "Whether a lead still waits for a follow-up: it is new and its form had the consent tick. Returns {waiting} and nothing about the person. A lead that is gone does not wait.";
+    const PERMISSION: &'static str = "lead:read";
+    const AUTONOMY: Autonomy = Autonomy::Auto;
+    type Input = CheckInput;
+    type Output = Value;
+
+    async fn execute(&self, ctx: &Ctx, input: CheckInput) -> Result<Value, CommandError> {
+        no_visitors(ctx, Self::NAME)?;
+        let mut read = self.db.read().await?;
+        let lead = load(read.conn(), &input.id).await?;
+        Ok(json!({ "waiting": settled(lead.as_ref().map(|(l, _)| l)).is_none() }))
+    }
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct SendInput {
+    /// The lead to write to.
+    pub id: String,
+    /// The message, in the site's language, as plain text.
+    pub body: String,
+}
+
+pub struct Send {
+    pub(crate) db: Db,
+}
+
+#[async_trait]
+impl Command for Send {
+    const NAME: &'static str = "lead.followup.send";
+    const DESCRIPTION: &'static str = "Send one short follow-up message by SMS to a lead that nobody has answered yet, and mark the lead as contacted. An assistant's call is not sent: it waits in the owner's inbox for approval. Refused for a lead that was answered, is gone, or whose form had no consent tick.";
+    const PERMISSION: &'static str = "lead:write";
+    const AUTONOMY: Autonomy = Autonomy::Ask;
+    type Input = SendInput;
+    type Output = Value;
+
+    async fn execute(&self, ctx: &Ctx, input: SendInput) -> Result<Value, CommandError> {
+        no_visitors(ctx, Self::NAME)?;
+        let body = input.body.trim();
+        if body.is_empty() || body.chars().count() > MAX_BODY {
+            return Err(refuse(
+                "body",
+                &format!("the message is 1 to {MAX_BODY} characters"),
+            ));
+        }
+        let mut tx = self.db.write(Self::NAME).await?;
+        let lead = load(tx.conn(), &input.id).await?;
+        match settled(lead.as_ref().map(|(l, _)| l)) {
+            Some("gone") => return Err(refuse("gone", "this lead is no longer there")),
+            Some("answered") => return Err(refuse("answered", "this lead was already answered")),
+            Some(_) => return Err(refuse("no_consent", "this lead's form had no consent tick")),
+            None => {}
+        }
+        let (mut lead, version) = lead.expect("a lead that waits is there");
+        outbox::enqueue(tx.conn(), ctx, "sms", &lead.phone, body)
+            .await
+            .map_err(other)?;
+        lead.status = LeadStatus::Contacted;
+        let data = serde_json::to_value(&lead).map_err(other)?;
+        tx.update(ctx, Lead::TYPE, &input.id, data, version).await?;
+        tx.audit(
+            ctx,
+            Audit {
+                entity_type: Lead::TYPE,
+                entity_id: &input.id,
+                event: "lead.followup_sent",
+                changed: &["status"],
+            },
+        )
+        .await?;
+        tx.commit().await?;
+        Ok(json!({ "queued": true }))
+    }
+}
