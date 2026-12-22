@@ -1,4 +1,4 @@
-# 0809 — Record types at run time: a Definition creates the table, the commands and the forms, under the reserved module id `cell` · one-way
+# 0809 — Record types at run time: a stored description creates the table, the commands and the forms, under the reserved name `cell` · one-way
 
 **Status.** Proposed 2026-12-22 with the cell design (`docs/superpowers/specs/2026-12-22-cell-design.md`, #807); waits for the founder's answer C7 there. Nothing is built. Issue #809.
 
@@ -7,12 +7,12 @@
 **Decision.**
 
 1. **A run-time type is a Definition of kind record, stored as data.** It is a Document, so it has history, revert and keep (ADR 0043).
-2. **Storage is the shape compiled types use.** One table per type with the same columns. A field marked `x-index` gets a generated column and an index. No entity-attribute-value tables (ADR 0010). `x-index`, `x-intake` and the personal-data mark are new keywords in the checked table of ADR 0032; `x-agent` and `x-ref` exist.
-3. **One reserved module id, `cell`.** A run-time type is `cell.<type>` and its table is `cell_<type>`. No module may take that id, so a run-time type cannot collide with a compiled one.
+2. **Storage is the shape compiled types use.** One table per type with the same columns. A field marked `x-index` gets an expression index on its JSON path, as reference fields have today. No entity-attribute-value tables (ADR 0010). `x-index`, `x-intake` and the personal-data mark are new keywords in the checked table of ADR 0032; `x-agent` and `x-ref` exist.
+3. **One reserved name, `cell`.** No module may take the id `cell`, and no module's type may start with `cell_`, so a run-time type cannot collide with a compiled one. Until module-qualified names are built (ADR 0022), a run-time type's stored name and table are both `cell_<name>`, and its commands are `cell_<name>.<verb>`. When qualified names land, `cell.<name>` becomes the canonical form and `cell_<name>` stays as an alias for ever (FD-58).
 4. **The generated surface is the compiled one.** `<type>.create`, `.update`, `.delete`; `.read` and `.find` from `x-agent` fields; `.intake` from `x-intake` fields; a form and a list from the `x-` keywords. For an agent a write is `Ask`. A run-time type can never be marked so that an agent writes it without a person.
 5. **Personal data is a mark on the type and on the field.** A type or field that holds it is never exported to the repository (ADR 0808), is redacted before a model call, and gets a retention rule before it can be saved.
 6. **Evolution.** Adding an optional field needs nothing. A rename keeps the old name as an alias. Any other change is a new Definition version carrying a list of migration steps, checked by a dry run and run as a job; a failed step leaves the old version in force.
-7. **Relations.** `x-ref` is checked on save and has a reverse lookup.
+7. **Relations.** `x-ref` keeps today's check on save and guard on delete, and gains a reverse lookup.
 8. **Expressions.** One pure language with a step limit, no loops and no input or output, for computed fields, validation, `x-show-when`, view filters and workflow conditions. One evaluator, in Rust.
 9. **Compiled types stay.** A module's types remain structs. A type may move from `cell` to a module later: its old name stays as an alias.
 

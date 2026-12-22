@@ -1,6 +1,6 @@
 # The cell: one digital home for every entity
 
-**Date:** 2026-12-22 · **Status:** draft for the founder (issue #807). Design only: nothing here is built, and no code, server, DNS or provider account changes with this document. No keystone gets a plan until the founder has answered the table in section 12.
+**Date:** 2026-12-22 · **Status:** draft for the founder (issue #807). Design only: nothing here is built, and no code, server, DNS or provider account changes with this document. The founder asked for plans of K1 and K3 on 2026-12-22: `docs/superpowers/plans/2026-12-22-cell-home-and-repository.md` and `docs/superpowers/plans/2026-12-22-run-time-record-types.md`. No other keystone gets a plan until the founder has answered the table in section 12.
 **Asked for by the founder on 2026-12-22**, in chat. His words are kept in section 1.
 **Box:** all three. The engine gains primitives, the customer space becomes the cell, the control room becomes the registry of cells.
 **Builds on:** `PRINCIPLES.md`, `KERNEL.md`, FD-52 to FD-58, ADR 0005, 0006, 0009, 0010, 0014, 0015, 0016, 0017, 0020, 0022, 0025, 0029, 0032 to 0050, `2026-12-17-ai-native-business-os-design.md`, `2026-12-20-ai-native-primitives.md` (#628), `2026-12-18-envelope-design.md` (#575), `2026-12-19-multi-brand-multi-market-model.md`, `2026-12-17-android-owner-app-design.md`, `2026-12-20-roles-staff-and-accounts-design.md`, `2026-12-21-foreign-adapter-contracts.md`.
@@ -102,7 +102,7 @@ Read from `dev` at `4bdbcc5` on 2026-12-22. "Built" means merged; whether it is 
 | Money with a currency | in pull request #748 | |
 | Languages | built (Persian, Arabic, English, translations) | ADR 0028 |
 | Packs | nine industry packs; `pack apply` adds what is missing | `packs/`, `server/src/pack.rs` |
-| Export of state to text | not built; ADR 0017 accepted it | |
+| Export of state to text | not built; ADR 0017 accepted it. Engine workflows, agents and prompts are already text files in the data folder | `crates/engine/src/config.rs` |
 | A cell's process | one process and one SQLite per site, a systemd template unit, a dynamic user `karb-<site>`, state in `/var/lib/karb/<site>` | `deploy/karb.service`, ADR 0020 |
 | Provisioning | the host agent and the job runner make a site from a request (FD-48) | `crates/agent`, `deploy/karb-job-runner` |
 | Signed messages between hosts | built: Ed25519, check-in and signed commands, outbound mode | `crates/fleet-proto`, `crates/agent/src/outbound.rs` |
@@ -203,11 +203,11 @@ A new module `work` owns `goal`, `project` and `task` as ordinary records, so th
 
 **What.** A person or the assistant adds a record type as data. The kernel creates its table, commands, form, list, agent reads and intake from the Definition, with no build.
 
-- **Storage.** The same shape compiled types use today: one table per type with `id`, `data`, `version`, `search_key` and the stamps. A field marked `x-index` gets a generated column and an index (ADR 0010). No entity-attribute-value tables.
-- **Names.** Run-time types live under one reserved module id, `cell`, so `cell.<type>` can never collide with a module's type (ADR 0022). A renamed type or field keeps its old name as an alias for ever (FD-58).
+- **Storage.** The same shape compiled types use today: one table per type with `id`, `data`, `version`, `search_key` and the stamps. A field marked `x-index` gets an expression index on its JSON path, as reference fields have today. No entity-attribute-value tables.
+- **Names.** Run-time types live under one reserved name, `cell`, so they can never collide with a module's type. Until module-qualified names are built (ADR 0022) the stored name is `cell_<type>`; `cell.<type>` becomes canonical with them. A renamed type or field keeps its old name as an alias for ever (FD-58).
 - **Generated surface.** `<type>.create`, `.update`, `.delete` (`Ask` for an agent), `.read` and `.find` from `x-agent` fields, `.intake` from `x-intake` fields, a form and a list from the existing `x-` keywords. `x-index` and `x-intake` are new keywords in the checked table of ADR 0032; compiled types state the same two things as constants today.
 - **Evolution.** Adding an optional field is free. Any other change is a new Definition version with a list of migration steps, checked by a dry run and run as a job. The Definition is a Document, so it has history and revert.
-- **Relations.** `x-ref` exists. It gains a referential check on save and a reverse lookup.
+- **Relations.** `x-ref` exists, with a check on save and a guard on delete. It gains a reverse lookup an agent and a view can use.
 - **Expressions.** One small pure language: paths, comparison, arithmetic, boolean logic, a short list of functions, a step limit, no loops and no input or output. It serves computed fields, validation rules, `x-show-when`, view filters and workflow conditions. One evaluator in Rust, used by the server and compiled for the dashboard.
 - **Scope per record.** A role may be limited to its own records, decided on the server from the signed-in identity, as the roles spec states.
 
