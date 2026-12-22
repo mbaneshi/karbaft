@@ -774,6 +774,9 @@ fn render_container<'a>(
             .iter()
             .map(|&(screen, across)| StyleUse::Rail { screen, across }),
     );
+    if connector == Some("line") && sequence.is_some() {
+        uses.push(StyleUse::DrawnRail { open });
+    }
     if open && sequence.is_some() {
         uses.extend(b.children.iter().filter_map(|c| {
             let step = c.style.and_then(|s| s.enter)?.name();

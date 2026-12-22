@@ -302,6 +302,7 @@ fn node_css_uses_logical_properties_only() {
             uses.push(StyleUse::Rail { screen, across });
         }
     }
+    uses.extend([false, true].map(|open| StyleUse::DrawnRail { open }));
     let css = node_css(&scales, &uses);
     assert!(css.contains("border-inline-start"), "{css}");
     for bad in [
@@ -854,5 +855,42 @@ async fn a_connector_value_outside_the_two_words_is_refused_on_create() {
             .run(&t.admin, "page.create", json!({"data": page}))
             .await;
         assert!(made.is_err(), "{style}");
+    }
+}
+
+#[tokio::test]
+async fn a_line_with_a_sequence_is_drawn_and_nothing_else_is() {
+    let line = json!({"connector": "line", "sequence": "calm"});
+    let dashed = json!({"connector": "dashed", "sequence": "calm"});
+    let still = json!({"connector": "line"});
+    for (style, drawn) in [(line.clone(), true), (dashed, false), (still, false)] {
+        let t = setup(json!({"sections": [
+            joined("s1", "stack", style.clone()),
+            joined("s2", "stack", style.clone()),
+        ]}))
+        .await;
+        let html = t.html().await;
+        let css = page_style(&html).unwrap();
+        assert_eq!(css.contains("karb-rail-down"), drawn, "{style} {css}");
+        if drawn {
+            // The first section's on the clock, outside `@supports`; the
+            // next by scrolling, inside it. Both for screens with motion only.
+            let gate = "@media screen and (prefers-reduced-motion:no-preference){";
+            assert!(
+                css.contains(&format!(
+                    "{gate}.l[data-connector=\"line\"][data-sequence-open]"
+                )),
+                "{css}"
+            );
+            assert!(css.contains(&format!("{gate}@supports (animation-timeline:view()){{.l[data-connector=\"line\"][data-sequence]")), "{css}");
+            t.set_theme(json!({"motion": "none"})).await;
+            let html = t.html().await;
+            let css = page_style(&html).unwrap();
+            assert!(
+                !css.contains("karb-rail") && !css.contains("transparent"),
+                "{css}"
+            );
+            assert!(css.contains(".l[data-rail=\"down\"]{"), "{css}");
+        }
     }
 }

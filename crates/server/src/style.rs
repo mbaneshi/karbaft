@@ -124,6 +124,56 @@ fn rail_rule(sel: &str, across: bool) -> String {
     )
 }
 
+/// The drawn rail, for a `line` connector on a sequencing container: a
+/// pseudo-element of the same line grows from start to end over the still
+/// rail, which turns clear only where the drawing runs. In the first section
+/// once on the clock (no scroll timeline needed), elsewhere on the
+/// container's own view timeline, whole once it has fully entered. Screen
+/// only, so print keeps the still rail.
+fn drawn_rail(screen: &str, across: bool, open: bool) -> String {
+    let way = if across { "across" } else { "down" };
+    let sel = format!(
+        ".l[data-connector=\"line\"][{}][{}=\"{way}\"]",
+        sequence_attr(open),
+        layout_attr("rail", screen)
+    );
+    let (on, place) = if across {
+        (
+            "block-start",
+            "inset-inline:0;inset-block:-2px auto;border-inline-start:0",
+        )
+    } else {
+        (
+            "inline-start",
+            "inset-block:0;inset-inline:-2px auto;border-block-start:0",
+        )
+    };
+    let play = if open {
+        format!("animation:karb-rail-{way} calc(var(--motion-base) * 4) ease-out both")
+    } else {
+        format!(
+            "animation:karb-rail-{way} linear both;animation-timeline:--karb-rail;animation-range:entry 0% entry 100%"
+        )
+    };
+    // A line across starts where the reading does.
+    let rtl = if across {
+        format!("[dir=\"rtl\"] {sel}::before{{transform-origin:100% 0}}")
+    } else {
+        String::new()
+    };
+    let rules = format!(
+        "{sel}{{position:relative;view-timeline:--karb-rail block;border-{on}-color:transparent}}{sel}::before{{content:\"\";position:absolute;{place};border-{on}:2px solid var(--color-border-strong);transform-origin:0 0;{play}}}{rtl}"
+    );
+    let rules = if open {
+        rules
+    } else {
+        format!("@supports (animation-timeline:view()){{{rules}}}")
+    };
+    format!("@media screen and (prefers-reduced-motion:no-preference){{{rules}}}")
+}
+
+const RAIL_FRAMES: &str = "@keyframes karb-rail-down{from{transform:scaleY(0)}}@keyframes karb-rail-across{from{transform:scaleX(0)}}";
+
 /// The attribute a sequencing container carries: on the clock in the page's
 /// first section, else by scrolling.
 pub fn sequence_attr(open: bool) -> &'static str {
@@ -232,6 +282,8 @@ pub enum StyleUse<'a> {
     /// A container with a connector: which way its rail runs from a screen
     /// on ("" for the base): across when the blocks are side by side.
     Rail { screen: &'static str, across: bool },
+    /// A `line` connector on a sequencing container: it is drawn.
+    DrawnRail { open: bool },
     /// A container's layout key at a screen ("" for the base): one rule
     /// shared by every node of the page that uses it.
     Layout {
@@ -386,6 +438,7 @@ pub fn node_css(scales: &Scales, uses: &[StyleUse]) -> String {
     let (mut frames, mut enters, mut hovers) = (BTreeSet::new(), BTreeSet::new(), BTreeSet::new());
     let (mut openings, mut sequences) = (BTreeSet::new(), BTreeSet::new());
     let mut rails: BTreeSet<(&str, bool)> = BTreeSet::new();
+    let mut drawn: BTreeSet<bool> = BTreeSet::new();
     let mut motion = |sel: &str, key: &str, step: &str| match motion_rule(sel, key, step) {
         Some(MotionRule::Enter(k, r)) => {
             frames.insert(k);
@@ -426,6 +479,9 @@ pub fn node_css(scales: &Scales, uses: &[StyleUse]) -> String {
             StyleUse::Opening { .. } => {}
             StyleUse::Rail { screen, across } => {
                 rails.insert((screen, across));
+            }
+            StyleUse::DrawnRail { open } => {
+                drawn.insert(open);
             }
             StyleUse::Primitive { type_ } => prims.extend(primitive(type_).iter().copied()),
             StyleUse::Layout {
@@ -495,6 +551,29 @@ pub fn node_css(scales: &Scales, uses: &[StyleUse]) -> String {
         out.extend(openings);
         out.extend(sequences);
         out.extend(hovers);
+        if !drawn.is_empty() {
+            out += RAIL_FRAMES;
+        }
+        // Base first: a later screen turns the line.
+        for (screen, at) in [
+            ("", None),
+            ("tablet", Some(&scales.screen.tablet)),
+            ("desktop", Some(&scales.screen.desktop)),
+        ] {
+            let inner: BTreeSet<String> = rails
+                .iter()
+                .filter(|(s, _)| *s == screen)
+                .flat_map(|&(_, across)| {
+                    drawn
+                        .iter()
+                        .map(move |&open| drawn_rail(screen, across, open))
+                })
+                .collect();
+            match at {
+                None => out.extend(inner),
+                Some(at) => out += &media(at, inner),
+            }
+        }
     }
     out
 }
