@@ -1,3 +1,3 @@
 # The assistant answers with a view (UI primitives stage 6b-3, core-change, #670).
-# 38,772 lines before, 39,374 after (measured on dev 4bdbcc51, with the AI gate in).
+# 39,448 lines before, 40,050 after (measured on dev d8d4e992).
 602
