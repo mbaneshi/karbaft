@@ -15,7 +15,7 @@ export const entry: CatalogEntry = {
 	component: ListDetail,
 	definition: 'list-detail',
 	variants: ['read-only', 'editable', 'with reveal'],
-	slots: ['actions: extra toolbar buttons (export)'],
+	slots: ['actions: extra toolbar buttons (export); the snippet receives what the list shows: the applied search, the filters and the visible columns'],
 	reads: ['--color-surface-raised', '--color-border-default', '--color-state-success', '--color-state-danger', '--color-text-muted', '--size-touch', '--font-size-sm', '--font-size-md', '--space-gap-stack', '--space-gap-inline'],
 	data: {
 		shape: 'records',

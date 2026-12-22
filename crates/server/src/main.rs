@@ -271,10 +271,26 @@ enum PackCommand {
         /// `--vars`, also the filled text of the pages and posts it would add.
         #[arg(long)]
         dry_run: bool,
-        /// A file of `business_name=…` and `city=…` lines that fill the
-        /// pack's `{{business_name}}` and `{{city}}` (as data, in one pass).
+        /// A file of `key=value` lines that fill the pack's `{{key}}`
+        /// placeholders (as data, in one pass): `business_name`, `city`,
+        /// `phone`, `mobile`, `address`, `map_link`, `instagram`, `hours`,
+        /// `tagline`.
         #[arg(long, value_name = "FILE")]
         vars: Option<PathBuf>,
+        /// One of the pack's looks, by id (`karb pack directions` lists
+        /// them); without it the pack is applied as written.
+        #[arg(long, value_name = "ID")]
+        direction: Option<String>,
+    },
+    /// List the looks a pack can be applied in, `default` first: one
+    /// `id<TAB>label<TAB>about` line each, or a JSON array with `--json`.
+    /// Reads only the pack; no site is opened.
+    Directions {
+        /// A built-in pack name, or a directory holding a `pack.json`.
+        #[arg(long, value_name = "NAME|DIR")]
+        pack: String,
+        #[arg(long)]
+        json: bool,
     },
 }
 
@@ -505,8 +521,21 @@ async fn main() -> anyhow::Result<()> {
                     pack,
                     dry_run,
                     vars,
+                    direction,
                 },
-        } => pack_apply(Config::load(&config)?, &pack, vars.as_deref(), dry_run).await,
+        } => {
+            pack_apply(
+                Config::load(&config)?,
+                &pack,
+                vars.as_deref(),
+                direction.as_deref(),
+                dry_run,
+            )
+            .await
+        }
+        Command::Pack {
+            command: PackCommand::Directions { pack, json },
+        } => pack_directions(&pack, json),
         Command::Pages {
             command: PagesCommand::Flatten { config, dry_run },
         } => pages_flatten(Config::load(&config)?, dry_run, "flatten").await,
@@ -828,11 +857,20 @@ async fn pack_apply(
     config: Config,
     name: &str,
     vars: Option<&Path>,
+    direction: Option<&str>,
     dry_run: bool,
 ) -> anyhow::Result<()> {
     use karb_server::pack::{self, PackChange, PackVars};
-    // Both are read before the site is opened: a bad file changes nothing.
-    let pack = pack::load(name)?;
+    // All are read before the site is opened: a bad file or an unknown
+    // direction changes nothing.
+    let written = pack::load(name)?;
+    let pack = pack::directed(&written, direction)?;
+    if let Some(chosen) = pack::directions(&written)
+        .into_iter()
+        .find(|c| Some(c.id.as_str()) == direction)
+    {
+        println!("direction {}: {}", chosen.id, chosen.label);
+    }
     let vars = match vars {
         Some(path) => PackVars::from_file(path)?,
         None => PackVars::default(),
@@ -863,6 +901,23 @@ async fn pack_apply(
             }
         }
         eprintln!("dry run: nothing written");
+    }
+    Ok(())
+}
+
+/// `karb pack directions`: the choices, for a person or for a form.
+fn pack_directions(name: &str, json: bool) -> anyhow::Result<()> {
+    use karb_server::pack;
+    let pack = pack::load(name)?;
+    // Refuses a pack whose directions are not well formed.
+    pack::directed(&pack, None)?;
+    let choices = pack::directions(&pack);
+    if json {
+        println!("{}", serde_json::to_string_pretty(&choices)?);
+    } else {
+        for c in choices {
+            println!("{}\t{}\t{}", c.id, c.label, c.about);
+        }
     }
     Ok(())
 }

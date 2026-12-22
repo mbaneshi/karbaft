@@ -17,13 +17,16 @@
 //! second apply uploads nothing. Seed rows may use `media/<file>` too (a
 //! share image, a logo): it becomes `/media/<id>`. Missing files fail before any write.
 //!
-//! **Vars.** `{{business_name}}` and `{{city}}` in any string of the pack are
+//! **Vars.** `{{business_name}}`, `{{city}}` and the contact keys
+//! ([`VAR_KEYS`]) in any string of the pack are
 //! filled from [`PackVars`] before anything else, in one pass: a value is
 //! never expanded again, so a name holding `{{city}}`, quotes or `$(…)` lands
 //! verbatim. A missing value fills with nothing, so a pack must read well
 //! either way; `{{business_name|text}}` fills with `text` instead when the
 //! value is missing or blank (the fallback is the pack's own text, copied
-//! as it is). Any other `{{…}}` is left as it is. A pack without its own
+//! as it is). A member whose whole value is `{{key?}}` is taken out when
+//! the value is missing, for a field that may not be empty (a map link).
+//! Any other `{{…}}` is left as it is. A pack without its own
 //! `site` settings is given the site name from a non-blank `business_name`
 //! (#336), so a demo's header carries the business's name.
 
@@ -85,10 +88,142 @@ pub struct Pack {
     /// The page builder's switch, seeded only on a site that never set it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub layout: Option<bool>,
+    /// Other looks the same pack can be applied in (see [`Direction`]); the
+    /// pack as written is the direction `default`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub directions: Vec<Direction>,
     /// The directory the pack was loaded from: `media/<file>` references
     /// resolve against it. `None` for built-in packs.
     #[serde(skip)]
     pub dir: Option<PathBuf>,
+}
+
+/// The id of the direction every pack has: the pack as it is written.
+pub const DEFAULT_DIRECTION: &str = "default";
+const DEFAULT_DIRECTION_LABEL: &str = "پیش‌فرض";
+
+/// Another look for the same pack, as data: a whole theme, and for some
+/// blocks another variant. The words, pictures, pages and seed rows stay the
+/// pack's. One is chosen when the pack is applied (`--direction <id>`) and,
+/// like the rest of a pack, only lands on a site that has no theme and no
+/// such page yet.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Direction {
+    /// `^[a-z][a-z0-9-]{1,30}$`, unique in the pack, never `default`.
+    pub id: String,
+    /// The name a person chooses it by, in Persian.
+    pub label: String,
+    /// One line on how it looks.
+    #[serde(default)]
+    pub about: String,
+    /// The theme in place of the pack's.
+    #[serde(deserialize_with = "theme_any_version")]
+    pub theme: ThemeSettings,
+    /// Page slug → block id → variant. Each must name a block the pack has.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub variants: BTreeMap<String, BTreeMap<String, String>>,
+}
+
+/// One choice of direction, as `karb pack directions` lists it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct DirectionChoice {
+    pub id: String,
+    pub label: String,
+    pub about: String,
+}
+
+/// The directions a pack can be applied in, `default` first.
+pub fn directions(pack: &Pack) -> Vec<DirectionChoice> {
+    let mut out = vec![DirectionChoice {
+        id: DEFAULT_DIRECTION.to_owned(),
+        label: DEFAULT_DIRECTION_LABEL.to_owned(),
+        about: String::new(),
+    }];
+    out.extend(pack.directions.iter().map(|d| DirectionChoice {
+        id: d.id.clone(),
+        label: d.label.clone(),
+        about: d.about.clone(),
+    }));
+    out
+}
+
+fn direction_id_ok(id: &str) -> bool {
+    let b = id.as_bytes();
+    (2..=31).contains(&b.len())
+        && b[0].is_ascii_lowercase()
+        && b.iter()
+            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || *c == b'-')
+        && id != DEFAULT_DIRECTION
+}
+
+/// Sets `variant` on the block `id` anywhere under `node`; whether it was found.
+fn set_variant(node: &mut Value, id: &str, variant: &str) -> bool {
+    match node {
+        Value::Object(o) => {
+            if o.get("id").and_then(Value::as_str) == Some(id) && o.contains_key("type") {
+                o.insert("variant".to_owned(), Value::String(variant.to_owned()));
+                return true;
+            }
+            o.values_mut().any(|v| set_variant(v, id, variant))
+        }
+        Value::Array(a) => a.iter_mut().any(|v| set_variant(v, id, variant)),
+        _ => false,
+    }
+}
+
+/// The pack in one of its directions: `None` or `default` is the pack as
+/// written. An unknown id is refused with the choices; so is a direction
+/// that names a page or block the pack does not have. The variants
+/// themselves are checked where every page is, when the pack is applied.
+pub fn directed(pack: &Pack, id: Option<&str>) -> anyhow::Result<Pack> {
+    let mut seen = BTreeSet::new();
+    for d in &pack.directions {
+        anyhow::ensure!(
+            direction_id_ok(&d.id) && seen.insert(d.id.as_str()),
+            "pack {}: direction id {:?} is not a new lowercase id",
+            pack.id,
+            d.id
+        );
+        anyhow::ensure!(
+            !d.label.trim().is_empty(),
+            "pack {}: direction {} has no label",
+            pack.id,
+            d.id
+        );
+    }
+    let id = id.unwrap_or(DEFAULT_DIRECTION);
+    if id == DEFAULT_DIRECTION {
+        return Ok(pack.clone());
+    }
+    let Some(dir) = pack.directions.iter().find(|d| d.id == id) else {
+        bail!(
+            "pack {} has no direction {id:?}; it has: {}",
+            pack.id,
+            directions(pack)
+                .iter()
+                .map(|d| d.id.as_str())
+                .collect::<Vec<_>>()
+                .join(", ")
+        );
+    };
+    let mut v = serde_json::to_value(pack)?;
+    v["theme"] = serde_json::to_value(&dir.theme)?;
+    for (slug, blocks) in &dir.variants {
+        let page = v["pages"]
+            .as_array_mut()
+            .and_then(|pages| pages.iter_mut().find(|p| p["slug"] == slug.as_str()))
+            .ok_or_else(|| anyhow!("direction {id}: the pack has no page {slug:?}"))?;
+        for (block, variant) in blocks {
+            anyhow::ensure!(
+                set_variant(page, block, variant),
+                "direction {id}: page {slug} has no block {block:?}"
+            );
+        }
+    }
+    let mut out: Pack = serde_json::from_value(v).context("applying the direction")?;
+    out.dir.clone_from(&pack.dir);
+    Ok(out)
 }
 
 /// A plan in a pack: what `plans.save` takes, minus `active` (seeded plans
@@ -554,19 +689,109 @@ pub const MAX_VAR_CHARS: usize = 100;
 /// The largest vars file read, in bytes (the job runner's limit too).
 pub const MAX_VARS_FILE: u64 = 2048;
 
-/// What a site's pack is filled with (RFC §10): the business name and city a
-/// person typed, so they are data, never code. Each is at most
-/// [`MAX_VAR_CHARS`] characters, one line, with no control characters.
+/// What a site's pack is filled with (RFC §10): what a person typed about
+/// the business, so each is data, never code. Each is one line with no
+/// control characters, at most as long as [`VAR_KEYS`] says.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct PackVars {
     pub business_name: Option<String>,
     pub city: Option<String>,
+    /// Landline, as the visitor reads it: digits, `+`, `-` and spaces.
+    pub phone: Option<String>,
+    /// Mobile, in the same form.
+    pub mobile: Option<String>,
+    pub address: Option<String>,
+    /// A link to a map service; `https://` only.
+    pub map_link: Option<String>,
+    /// The page's address, `https://instagram.com/<name>`; the file may give
+    /// the name alone.
+    pub instagram: Option<String>,
+    /// Working hours in one line, e.g. «شنبه تا چهارشنبه ۹ تا ۱۷».
+    pub hours: Option<String>,
+    pub tagline: Option<String>,
+}
+
+/// The keys of a vars file and the longest value each may hold, in
+/// characters. A pack also reads `phone_tel` and `mobile_tel`: the number
+/// with only its digits and a leading `+`, for a `tel:` or `sms:` link.
+pub const VAR_KEYS: &[(&str, usize)] = &[
+    ("business_name", MAX_VAR_CHARS),
+    ("city", MAX_VAR_CHARS),
+    ("phone", 20),
+    ("mobile", 20),
+    ("address", 200),
+    ("map_link", 300),
+    ("instagram", MAX_VAR_CHARS),
+    ("hours", 80),
+    ("tagline", MAX_VAR_CHARS),
+];
+
+/// A phone number as a contact block takes it: Persian and Arabic digits
+/// become Latin ones; then 4 to 20 digits, `+`, `-` or spaces.
+fn phone_value(v: &str) -> Option<String> {
+    let v: String = v
+        .trim()
+        .chars()
+        .map(|c| match c {
+            '۰'..='۹' => char::from(b'0' + (c as u32 - '۰' as u32) as u8),
+            '٠'..='٩' => char::from(b'0' + (c as u32 - '٠' as u32) as u8),
+            c => c,
+        })
+        .collect();
+    let ok = (4..=20).contains(&v.len())
+        && v.bytes().any(|b| b.is_ascii_digit())
+        && v.bytes()
+            .all(|b| b.is_ascii_digit() || matches!(b, b'+' | b'-' | b' '));
+    ok.then_some(v)
+}
+
+/// An Instagram page as a link: a name, `@name` or the page's address.
+fn instagram_value(v: &str) -> Option<String> {
+    let v = v.trim();
+    let name = ["https://www.instagram.com/", "https://instagram.com/"]
+        .iter()
+        .find_map(|p| v.strip_prefix(p))
+        .map(|rest| rest.trim_end_matches('/'))
+        .unwrap_or_else(|| v.strip_prefix('@').unwrap_or(v));
+    let ok = (1..=30).contains(&name.len())
+        && name
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_'));
+    ok.then(|| format!("https://instagram.com/{name}"))
+}
+
+/// A link to a map: `https://`, with no space or quote in it.
+fn map_value(v: &str) -> Option<String> {
+    let v = v.trim();
+    let ok = v.len() > "https://".len()
+        && v.starts_with("https://")
+        && !v
+            .chars()
+            .any(|c| c.is_whitespace() || matches!(c, '"' | '<' | '>'));
+    ok.then(|| v.to_owned())
 }
 
 impl PackVars {
-    /// Reads `key=value` lines (`business_name`, `city`); anything else, a
-    /// repeated key, an over-long or control-character value, refuses the
-    /// whole file. The value is everything after the first `=`.
+    fn slot(&mut self, key: &str) -> Option<&mut Option<String>> {
+        Some(match key {
+            "business_name" => &mut self.business_name,
+            "city" => &mut self.city,
+            "phone" => &mut self.phone,
+            "mobile" => &mut self.mobile,
+            "address" => &mut self.address,
+            "map_link" => &mut self.map_link,
+            "instagram" => &mut self.instagram,
+            "hours" => &mut self.hours,
+            "tagline" => &mut self.tagline,
+            _ => return None,
+        })
+    }
+
+    /// Reads `key=value` lines (the keys of [`VAR_KEYS`]); anything else, a
+    /// repeated key, an over-long or control-character value, or a phone,
+    /// map link or Instagram name of the wrong form, refuses the whole
+    /// file. The value is everything after the first `=`. A refusal names
+    /// the line and the key, never the value.
     pub fn from_file(path: &Path) -> anyhow::Result<PackVars> {
         let len = std::fs::metadata(path)
             .with_context(|| format!("reading {}", path.display()))?
@@ -580,35 +805,91 @@ impl PackVars {
             let (key, value) = line
                 .split_once('=')
                 .ok_or_else(|| anyhow!("vars line {n}: not key=value"))?;
+            let Some(&(_, max)) = VAR_KEYS.iter().find(|(k, _)| *k == key) else {
+                anyhow::bail!("vars line {n}: unknown key {key:?}");
+            };
             anyhow::ensure!(
-                value.chars().count() <= MAX_VAR_CHARS,
-                "vars line {n}: {key} is over {MAX_VAR_CHARS} characters"
+                value.chars().count() <= max,
+                "vars line {n}: {key} is over {max} characters"
             );
             anyhow::ensure!(
                 !value.chars().any(char::is_control),
                 "vars line {n}: {key} holds a control character"
             );
-            let slot = match key {
-                "business_name" => &mut vars.business_name,
-                "city" => &mut vars.city,
-                _ => anyhow::bail!("vars line {n}: unknown key {key:?}"),
+            // A blank value is the same as none; the forms are for a value.
+            let value = if value.trim().is_empty() {
+                value.to_owned()
+            } else {
+                match key {
+                    "phone" | "mobile" => phone_value(value).ok_or_else(|| {
+                        anyhow!("vars line {n}: {key} takes 4 to 20 digits, +, - and spaces")
+                    })?,
+                    "map_link" => map_value(value)
+                        .ok_or_else(|| anyhow!("vars line {n}: {key} takes an https:// link"))?,
+                    "instagram" => instagram_value(value).ok_or_else(|| {
+                        anyhow!("vars line {n}: {key} takes a page name or its instagram.com link")
+                    })?,
+                    _ => value.to_owned(),
+                }
             };
+            let slot = vars.slot(key).expect("a key of VAR_KEYS");
             anyhow::ensure!(slot.is_none(), "vars line {n}: {key} given twice");
-            *slot = Some(value.to_owned());
+            *slot = Some(value);
         }
         Ok(vars)
     }
 
+    /// The value of a key a pack may name, non-blank; `None` for a missing
+    /// or blank value. `Err` for a key that is not a var.
+    fn get(&self, key: &str) -> Result<Option<String>, ()> {
+        let tel = |v: &Option<String>| {
+            v.as_deref().map(|v| {
+                v.chars()
+                    .enumerate()
+                    .filter(|(i, c)| c.is_ascii_digit() || (*i == 0 && *c == '+'))
+                    .map(|(_, c)| c)
+                    .collect::<String>()
+            })
+        };
+        let value = match key {
+            "business_name" => self.business_name.clone(),
+            "city" => self.city.clone(),
+            "phone" => self.phone.clone(),
+            "mobile" => self.mobile.clone(),
+            "address" => self.address.clone(),
+            "map_link" => self.map_link.clone(),
+            "instagram" => self.instagram.clone(),
+            "hours" => self.hours.clone(),
+            "tagline" => self.tagline.clone(),
+            "phone_tel" => tel(&self.phone),
+            "mobile_tel" => tel(&self.mobile),
+            _ => return Err(()),
+        };
+        Ok(value.filter(|v| !v.trim().is_empty()))
+    }
+
     /// `key` or `key|fallback`: the value, or the fallback (empty for a bare
     /// key) when the value is missing or blank. `None` for an unknown key.
-    fn value<'a>(&'a self, inner: &'a str) -> Option<&'a str> {
+    fn value(&self, inner: &str) -> Option<String> {
         let (key, fallback) = inner.split_once('|').unwrap_or((inner, ""));
-        let value = match key {
-            "business_name" => self.business_name.as_deref(),
-            "city" => self.city.as_deref(),
-            _ => return None,
-        };
-        Some(value.filter(|v| !v.trim().is_empty()).unwrap_or(fallback))
+        let value = self.get(key).ok()?;
+        Some(value.unwrap_or_else(|| fallback.to_owned()))
+    }
+
+    /// `s` is exactly `{{key?}}` for a known key with no value: the member
+    /// that holds it is taken out.
+    fn drops(&self, s: &str) -> bool {
+        s.strip_prefix("{{")
+            .and_then(|r| r.strip_suffix("?}}"))
+            .is_some_and(|key| self.get(key) == Ok(None))
+    }
+
+    /// `{{key?}}` with a value reads as `{{key}}`.
+    fn optional<'a>(&self, inner: &'a str) -> &'a str {
+        match inner.strip_suffix('?') {
+            Some(key) if self.get(key).is_ok() => key,
+            _ => inner,
+        }
     }
 
     /// One pass over `s`: each known placeholder becomes its value, which is
@@ -621,10 +902,10 @@ impl PackVars {
             let after = &rest[i + 2..];
             match after
                 .find("}}")
-                .and_then(|j| Some((j, self.value(&after[..j])?)))
+                .and_then(|j| Some((j, self.value(self.optional(&after[..j]))?)))
             {
                 Some((j, value)) => {
-                    out.push_str(value);
+                    out.push_str(&value);
                     rest = &after[j + 2..];
                 }
                 None => {
@@ -641,7 +922,10 @@ impl PackVars {
         match v {
             Value::String(s) if s.contains("{{") => *s = self.fill_str(s),
             Value::Array(a) => a.iter_mut().for_each(|x| self.fill_value(x)),
-            Value::Object(o) => o.values_mut().for_each(|x| self.fill_value(x)),
+            Value::Object(o) => {
+                o.retain(|_, x| !matches!(x, Value::String(s) if self.drops(s)));
+                o.values_mut().for_each(|x| self.fill_value(x));
+            }
             _ => {}
         }
     }
@@ -657,11 +941,13 @@ pub fn fill(pack: &Pack, vars: &PackVars) -> anyhow::Result<Pack> {
 }
 
 /// What a dry run shows of the filled text: `  <kind> <slug>: <text>` for
-/// each page or post string that held a placeholder, filled from `vars`.
+/// each string of a page, a post or the `site`, `chrome` and `brain`
+/// settings that held a placeholder, filled from `vars`. A member taken out
+/// for a missing `{{key?}}` is not listed.
 pub fn preview(pack: &Pack, vars: &PackVars) -> anyhow::Result<Vec<String>> {
     fn walk(vars: &PackVars, v: &Value, head: &str, out: &mut Vec<String>) {
         match v {
-            Value::String(s) if s.contains("{{") => {
+            Value::String(s) if s.contains("{{") && !vars.drops(s) => {
                 let filled = vars.fill_str(s);
                 if filled != *s {
                     out.push(format!("  {head}: {filled}"));
@@ -680,6 +966,13 @@ pub fn preview(pack: &Pack, vars: &PackVars) -> anyhow::Result<Vec<String>> {
     for post in &pack.posts {
         let head = format!("post {}", post.slug);
         walk(vars, &serde_json::to_value(post)?, &head, &mut out);
+    }
+    for (head, value) in [
+        ("site site", serde_json::to_value(&pack.site)?),
+        ("chrome chrome", serde_json::to_value(&pack.chrome)?),
+        ("brain brain", serde_json::to_value(&pack.brain)?),
+    ] {
+        walk(vars, &value, head, &mut out);
     }
     Ok(out)
 }
@@ -1247,6 +1540,101 @@ mod tests {
     use super::*;
 
     #[test]
+    fn an_optional_member_is_taken_out_when_its_value_is_missing() {
+        let doc = json!({"props": {"map_href": "{{map_link?}}", "note": "{{city?}}", "x": "{{other?}}"},
+            "list": ["{{map_link?}}"], "tel": "tel:{{phone_tel|+980}}"});
+        let mut none = doc.clone();
+        PackVars::default().fill_value(&mut none);
+        // An unknown key and a list item are left as they are.
+        assert_eq!(
+            none,
+            json!({"props": {"x": "{{other?}}"}, "list": [""], "tel": "tel:+980"})
+        );
+        let mut some = doc;
+        PackVars {
+            city: Some("شیراز".into()),
+            map_link: Some("https://example.org/m".into()),
+            phone: Some("+98 71-3234".into()),
+            ..Default::default()
+        }
+        .fill_value(&mut some);
+        assert_eq!(
+            some,
+            json!({"props": {"map_href": "https://example.org/m", "note": "شیراز", "x": "{{other?}}"},
+                "list": ["https://example.org/m"], "tel": "tel:+98713234"})
+        );
+    }
+
+    #[test]
+    fn a_direction_changes_the_theme_and_the_named_variants_only() {
+        let pack: Pack = serde_json::from_value(json!({
+            "id": "t", "version": 1,
+            "theme": {"preset": "custom", "primary": "#0F766E", "accent": "#C8553D", "type_pair": "vazirmatn", "roundness": "soft", "density": "comfortable", "motion": "subtle", "derivation_version": 1},
+            "pages": [{"slug": "home", "title": "خانه", "published": true, "doc": {"sections": [{"blocks": [
+                {"id": "h", "type": "hero", "variant": "split", "props": {"title": "سلام"}},
+                {"id": "c", "type": "cards", "props": {"items": [{"title": "یک"}]}}
+            ]}]}}],
+            "posts": [],
+            "directions": [{"id": "quiet", "label": "آرام", "theme": {"preset": "custom", "primary": "#1D4E89", "accent": "#C8553D", "type_pair": "vazirmatn", "roundness": "soft", "density": "comfortable", "motion": "subtle", "derivation_version": 1},
+                "variants": {"home": {"h": "plain"}}}]
+        }))
+        .unwrap();
+        assert_eq!(
+            directions(&pack)
+                .iter()
+                .map(|d| d.id.as_str())
+                .collect::<Vec<_>>(),
+            ["default", "quiet"]
+        );
+        // The pack as written, by no id and by `default`.
+        for id in [None, Some("default")] {
+            let same = directed(&pack, id).unwrap();
+            assert_eq!(
+                serde_json::to_value(&same).unwrap(),
+                serde_json::to_value(&pack).unwrap()
+            );
+        }
+        let quiet = serde_json::to_value(directed(&pack, Some("quiet")).unwrap()).unwrap();
+        let before = serde_json::to_value(&pack).unwrap();
+        assert_eq!(quiet["theme"]["primary"], "#1D4E89");
+        assert_eq!(
+            quiet["pages"][0]["doc"]["sections"][0]["blocks"][0]["variant"],
+            "plain"
+        );
+        assert_eq!(
+            quiet["pages"][0]["doc"]["sections"][0]["blocks"][1],
+            before["pages"][0]["doc"]["sections"][0]["blocks"][1]
+        );
+        assert_eq!(
+            quiet["pages"][0]["doc"]["sections"][0]["blocks"][0]["props"],
+            before["pages"][0]["doc"]["sections"][0]["blocks"][0]["props"]
+        );
+
+        let err = directed(&pack, Some("loud")).unwrap_err().to_string();
+        assert!(err.contains("default, quiet"), "{err}");
+        // A direction that names what the pack does not have is refused,
+        // whichever direction is asked for.
+        for (variants, want) in [
+            (json!({"about": {"h": "plain"}}), "no page"),
+            (json!({"home": {"x": "plain"}}), "no block"),
+        ] {
+            let mut v = serde_json::to_value(&pack).unwrap();
+            v["directions"][0]["variants"] = variants;
+            let bad: Pack = serde_json::from_value(v).unwrap();
+            let err = directed(&bad, Some("quiet")).unwrap_err().to_string();
+            assert!(err.contains(want), "{err}");
+        }
+        for id in ["default", "Quiet", "q", "quiet"] {
+            let mut v = serde_json::to_value(&pack).unwrap();
+            let again = v["directions"][0].clone();
+            v["directions"].as_array_mut().unwrap().push(again);
+            v["directions"][1]["id"] = json!(id);
+            let bad: Pack = serde_json::from_value(v).unwrap();
+            assert!(directed(&bad, None).is_err(), "{id} was accepted");
+        }
+    }
+
+    #[test]
     fn refs_whole_and_markdown_only() {
         assert_eq!(refs_in("media/a.jpg"), vec!["a.jpg"]);
         assert_eq!(
@@ -1264,6 +1652,7 @@ mod tests {
         let vars = PackVars {
             business_name: Some("{{city}} $(x)".into()),
             city: Some("شیراز".into()),
+            ..Default::default()
         };
         assert_eq!(
             vars.fill_str("{{business_name}}/{{city}}/{{other}}/{{"),
@@ -1282,11 +1671,13 @@ mod tests {
         let blank = PackVars {
             business_name: Some("  ".into()),
             city: Some(String::new()),
+            ..Default::default()
         };
         assert_eq!(blank.fill_str("{{business_name|ما}}/{{city|x}}"), "ما/x");
         let given = PackVars {
             business_name: Some("تابان|{{city|y}}".into()),
             city: Some("شیراز".into()),
+            ..Default::default()
         };
         assert_eq!(
             given.fill_str("{{business_name|ما}}/{{city|x}}/{{other|z}}"),

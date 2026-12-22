@@ -7,6 +7,9 @@
 	import ReportPanel from '$lib/components/patterns/ReportPanel.svelte';
 	import { KIT } from '$lib/messages/kit';
 	import { BAZDID } from '$lib/messages/bazdid';
+	import { fill, SCREENS, useTree } from '$lib/screens';
+	import { bazdidItem, givenReads } from '$lib/view/reads';
+	import ViewTree from '$lib/view/ViewTree.svelte';
 	import { Loaded } from './load.svelte';
 	import { query, rangeText, readRange } from './range';
 
@@ -26,8 +29,22 @@
 	const ends = $derived<[string, string] | undefined>(
 		o && o.trend.length > 1 ? [axisLabel(o.trend[0].day), axisLabel(o.trend[o.trend.length - 1].day)] : undefined
 	);
+
+	/**
+	 * The overview from its screen document (UI primitives stage 6b-2), behind
+	 * a switch that is off: once the read has answered with data, the document
+	 * draws the totals and the trend from that answer through `ViewTree`. The
+	 * route keeps the read, the range and the waiting, failed and empty states.
+	 */
+	const tree = useTree('bazdid-overview');
+	// The previous period shows only when the address asks to compare, as on the cards below.
+	const reads = $derived(o && !empty ? givenReads({ item: bazdidItem(range.compare ? o : { ...o, previous: null }) }) : null);
+	const doc = $derived(fill(SCREENS['bazdid-overview'], { range: rangeText(range) }));
 </script>
 
+{#if tree && r.status === 'ready' && reads}
+	<ViewTree root={doc} {reads} />
+{:else}
 <section aria-labelledby="bz-totals" class="totals-wrap" aria-busy={r.status === 'loading'}>
 	<h2 id="bz-totals" class="kit-visually-hidden">{BAZDID.section.overview}</h2>
 	{#if r.status === 'loading'}
@@ -65,6 +82,7 @@
 			]
 		}}
 	/>
+{/if}
 {/if}
 
 <style>

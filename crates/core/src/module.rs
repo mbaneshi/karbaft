@@ -396,6 +396,12 @@ impl ErasedCommand for Guarded {
         }
         self.inner.run(ctx, input).await
     }
+    async fn dry_run(&self, ctx: &Ctx, input: Value) -> Result<Option<Value>, CommandError> {
+        if !self.available() {
+            return Err(CommandError::ModuleDisabled);
+        }
+        self.inner.dry_run(ctx, input).await
+    }
 }
 
 /// An inbox source that is silent while its module is off.
@@ -813,6 +819,30 @@ impl ModuleRegistry {
             .flat_map(|m| m.entities.iter())
             .find(|d| d.type_ == type_)
             .cloned()
+    }
+
+    /// Every record type with a field an agent may read (`x-agent`), and so
+    /// with the generated `<type>.read` and `<type>.find`.
+    pub fn agent_readable(&self) -> Vec<Arc<EntityDef>> {
+        self.inner
+            .modules
+            .iter()
+            .flat_map(|m| m.entities.iter())
+            .filter(|d| !d.agent_fields().is_empty())
+            .cloned()
+            .collect()
+    }
+
+    /// Every record type the assistant may propose changes to
+    /// (`Entity::AGENT_PROPOSES`).
+    pub fn agent_proposed(&self) -> Vec<Arc<EntityDef>> {
+        self.inner
+            .modules
+            .iter()
+            .flat_map(|m| m.entities.iter())
+            .filter(|d| d.agent_proposes)
+            .cloned()
+            .collect()
     }
 
     /// Every entity with a retention rule, enabled or not: a disabled

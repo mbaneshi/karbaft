@@ -148,6 +148,18 @@ pub trait Command: Send + Sync {
     type Output: Serialize + Send;
 
     async fn execute(&self, ctx: &Ctx, input: Self::Input) -> Result<Self::Output, CommandError>;
+
+    /// What `execute` would do with this input, without writing anything:
+    /// by convention `{"before": .., "after": ..}`. `Ok(None)` (the default)
+    /// means the command offers no dry run. It runs the checks the command
+    /// runs, so an input the command would refuse fails here the same way.
+    async fn dry_run(
+        &self,
+        _ctx: &Ctx,
+        _input: Self::Input,
+    ) -> Result<Option<Value>, CommandError> {
+        Ok(None)
+    }
 }
 
 /// Object-safe erasure of `Command`, so heterogeneous (including
@@ -170,6 +182,20 @@ pub trait ErasedCommand: Send + Sync {
         true
     }
     async fn run(&self, ctx: &Ctx, input: Value) -> Result<Value, CommandError>;
+    /// See [`Command::dry_run`].
+    async fn dry_run(&self, _ctx: &Ctx, _input: Value) -> Result<Option<Value>, CommandError> {
+        Ok(None)
+    }
+}
+
+/// An input that does not match the command's schema.
+fn typed<T: DeserializeOwned>(input: Value) -> Result<T, CommandError> {
+    serde_json::from_value(input).map_err(|e| {
+        CommandError::Invalid(FieldErrors::root(
+            "invalid",
+            format!("input does not match the command's schema: {e}"),
+        ))
+    })
 }
 
 #[async_trait]
@@ -193,14 +219,11 @@ impl<C: Command + 'static> ErasedCommand for C {
         serde_json::to_value(schemars::schema_for!(C::Input)).expect("schema serializes")
     }
     async fn run(&self, ctx: &Ctx, input: Value) -> Result<Value, CommandError> {
-        let input: C::Input = serde_json::from_value(input).map_err(|e| {
-            CommandError::Invalid(FieldErrors::root(
-                "invalid",
-                format!("input does not match the command's schema: {e}"),
-            ))
-        })?;
-        let out = self.execute(ctx, input).await?;
+        let out = self.execute(ctx, typed(input)?).await?;
         serde_json::to_value(out).map_err(|e| CommandError::Other(e.into()))
+    }
+    async fn dry_run(&self, ctx: &Ctx, input: Value) -> Result<Option<Value>, CommandError> {
+        Command::dry_run(self, ctx, typed(input)?).await
     }
 }
 
@@ -250,6 +273,27 @@ impl Commands {
     /// command's effect itself on its own transaction (an approved
     /// changeset), so the registry's checks keep applying to it.
     pub fn authorize(&self, ctx: &Ctx, name: &str) -> Result<&dyn ErasedCommand, CommandError> {
+        self.gate(ctx, name, false)
+    }
+
+    /// What the command would do with this input, without writing
+    /// ([`Command::dry_run`]). The checks of [`Commands::run`] apply in the
+    /// same order, except that an agent may dry-run an `Ask` command: a dry
+    /// run writes nothing, and it is how a proposal gets its preview. An
+    /// agent is still refused a `Never` command, and a visitor anything it
+    /// may not run. `Ok(None)`: the command offers no dry run.
+    pub async fn dry_run(
+        &self,
+        ctx: &Ctx,
+        name: &str,
+        input: Value,
+    ) -> Result<Option<Value>, CommandError> {
+        self.gate(ctx, name, true)?.dry_run(ctx, input).await
+    }
+
+    /// Not-found, policy, agent/visitor autonomy. `dry`: nothing will be
+    /// written, so an agent's `Ask` command passes.
+    fn gate(&self, ctx: &Ctx, name: &str, dry: bool) -> Result<&dyn ErasedCommand, CommandError> {
         let cmd = self
             .by_name
             .get(name)
@@ -262,6 +306,7 @@ impl Commands {
             ActorKind::Human | ActorKind::System => {}
             ActorKind::Agent => match cmd.autonomy() {
                 Autonomy::Auto => {}
+                Autonomy::Ask if dry => {}
                 Autonomy::Ask => return Err(CommandError::NeedsApproval),
                 Autonomy::Never => {
                     return Err(CommandError::Forbidden {
