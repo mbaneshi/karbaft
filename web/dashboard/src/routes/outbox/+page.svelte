@@ -11,6 +11,8 @@
 	let items = $state<OutboxFailure[]>([]);
 	let total = $state(0);
 	let loaded = $state(false);
+	/** Messages not sent yet: the page must not then say all arrived. */
+	let waiting = $state<{ n: number; since: string | null }>({ n: 0, since: null });
 	let loadError = $state('');
 	let error = $state('');
 	let notice = $state('');
@@ -28,6 +30,7 @@
 			const r = await outboxFailures();
 			items = r.items;
 			total = r.total;
+			waiting = { n: r.waiting, since: r.waiting_since };
 			loaded = true;
 		} catch (e) {
 			loadError = message(e);
@@ -59,12 +62,18 @@
 {#if error}<p class="error" role="alert">{error}</p>{/if}
 {#if notice}<p class="notice" role="status">{notice}</p>{/if}
 
+{#if loaded && waiting.n > 0}
+	<p class="waiting" role="status">{OUTBOX.waiting(faDigits(waiting.n), jalali(waiting.since ?? undefined))}</p>
+{/if}
+
 {#if loadError}
 	<ErrorPanel message={loadError} onretry={load} />
 {:else if !loaded}
 	<Skeleton lines={4} />
 {:else if items.length === 0}
-	<div data-testid="empty"><EmptyState title={OUTBOX.empty} text={OUTBOX.emptyText} icon="check-circle" /></div>
+	<div data-testid="empty">
+		<EmptyState title={waiting.n > 0 ? OUTBOX.waitingTitle : OUTBOX.empty} text={OUTBOX.emptyText} icon={waiting.n > 0 ? 'clock' : 'check-circle'} />
+	</div>
 {:else}
 	<p class="total" data-testid="total">{OUTBOX.total(total)}</p>
 	<ul class="failures">
@@ -93,6 +102,9 @@
 {/if}
 
 <style>
+	.waiting {
+		margin: 0 0 var(--space-gap-stack);
+	}
 	.total {
 		margin: 0 0 var(--space-gap-stack);
 		color: var(--color-text-muted);
