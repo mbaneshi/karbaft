@@ -40,6 +40,8 @@ pub(super) struct Replay {
     pub(super) ends: Option<RunStatus>,
     /// What a finished settle step returned.
     pub(super) settled: Option<Value>,
+    /// A settle step was begun and not finished: its effects may be filed.
+    pub(super) settling: bool,
 }
 
 /// What follows the prompt when fixed steps ran before the model.
@@ -164,6 +166,9 @@ pub(super) fn replay(steps: &[StepRecord], c: &Claimed) -> anyhow::Result<Replay
         fixed: fixed_left > 0,
         ends,
         settled,
+        settling: steps
+            .last()
+            .is_some_and(|s| s.kind == StepKind::Handoff && s.status == StepStatus::Started),
     })
 }
 

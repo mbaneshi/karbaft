@@ -288,7 +288,10 @@ impl Runner {
                     Ending::OutOfTurns
                 };
                 match &c.kind {
-                    Some(kind) => self.settle_step(&c, kind.as_ref(), r.settled, end).await?,
+                    Some(kind) => {
+                        self.settle_step(&c, kind.as_ref(), r.settled, r.settling, end)
+                            .await?
+                    }
                     None if r.answered => self.end(&c, RunStatus::Done).await?,
                     None => self.end(&c, RunStatus::Failed).await?,
                 }
@@ -952,19 +955,23 @@ impl Runner {
     }
 
     /// Settles a run of a kind, once: a finished settle step (a crash before
-    /// the run was marked `done`) is not asked for again.
+    /// the run was marked `done`) is not asked for again. One that was begun
+    /// and cut off is finished whatever the switches say: it may have filed
+    /// already, and ending the run here would free its key over those effects.
     async fn settle_step(
         &self,
         c: &Claimed,
         kind: &dyn RunKind,
         settled: Option<Value>,
+        settling: bool,
         end: Ending,
     ) -> anyhow::Result<Flow> {
         let output = match settled {
             Some(output) => output,
             None => {
-                if let ControlDecision::Stop { reason } =
-                    self.deps.control.check(&c.run.role, RiskTier::R0).await?
+                if !settling
+                    && let ControlDecision::Stop { reason } =
+                        self.deps.control.check(&c.run.role, RiskTier::R0).await?
                 {
                     return self.hold(c, &reason, None).await;
                 }

@@ -15,12 +15,13 @@ use karb_core::ctx::Ctx;
 use karb_core::ids::UuidV7;
 use karb_core::policy::RolePolicy;
 use karb_core::proposal::Proposals;
+use karb_core::settings::commands::{UpdateSettings, UpdateSettingsInput};
 use karb_engine::gateway::Jitter;
 use karb_engine::{
     AgentDef, ApprovalStore, BudgetGuard, Budgets, Claim, ConfigStore, Control, CostModel, Ending,
     EngineConfig, EngineDeps, FakeAlertSink, Gateway, GuardLimits, Guarded, Halted, Journal, Lease,
-    NewRun, Nodes, PolicyFile, RiskTier, Routing, RunId, RunKind, RunRow, RunStatus, RunStore,
-    Runner, StartedChat, StepKind, StepRecord, StepStatus, schema,
+    NewRun, Nodes, PolicyFile, Provenance, RiskTier, Routing, RunId, RunKind, RunRow, RunStatus,
+    RunStore, Runner, StartedChat, StepKind, StepRecord, StepStatus, schema,
 };
 use schemars::JsonSchema;
 use serde::Deserialize;
@@ -92,6 +93,24 @@ impl Command for TestWrite {
     }
 }
 
+/// An `Ask` command the chat kind offers and does not answer itself.
+struct TestSend(Arc<AtomicUsize>);
+
+#[async_trait]
+impl Command for TestSend {
+    const NAME: &'static str = "test.send";
+    const DESCRIPTION: &'static str = "Sends a message outside the company.";
+    const PERMISSION: &'static str = "test:send";
+    const AUTONOMY: Autonomy = Autonomy::Ask;
+    type Input = NoInput;
+    type Output = Value;
+
+    async fn execute(&self, _ctx: &Ctx, _input: NoInput) -> Result<Value, CommandError> {
+        self.0.fetch_add(1, Ordering::SeqCst);
+        Ok(json!({}))
+    }
+}
+
 /// A chat kind: drafts `test.write`, and records every settle.
 #[derive(Default)]
 struct Chat {
@@ -102,11 +121,13 @@ struct Chat {
 #[async_trait]
 impl RunKind for Chat {
     async fn tools(&self, _ctx: &Ctx, _run: &RunRow) -> anyhow::Result<Vec<ToolSpec>> {
-        Ok(vec![ToolSpec {
-            name: "test__write".into(),
-            description: "Drafts one record.".into(),
-            parameters: json!({"type": "object"}),
-        }])
+        Ok(["test__write", "test__send"]
+            .map(|name| ToolSpec {
+                name: name.into(),
+                description: "A test tool.".into(),
+                parameters: json!({"type": "object"}),
+            })
+            .into())
     }
 
     async fn opening(&self, run: &RunRow) -> anyhow::Result<Vec<Message>> {
@@ -184,7 +205,7 @@ fn config() -> EngineConfig {
                 role: "assistant".into(),
                 model_class: "chat".into(),
                 skills: vec![],
-                tools: vec!["test.write".into()],
+                tools: vec!["test.write".into(), "test.send".into()],
                 max_turns: 6,
                 per_run_usd: 0.3,
                 node: "n1".into(),
@@ -202,7 +223,11 @@ fn config() -> EngineConfig {
         },
         budgets: Budgets::default(),
         policy: PolicyFile {
-            tiers: [("test.write".to_string(), RiskTier::R2)].into(),
+            tiers: [
+                ("test.write".to_string(), RiskTier::R2),
+                ("test.send".to_string(), RiskTier::R3),
+            ]
+            .into(),
             outbound_tools: BTreeSet::new(),
             internal_writes: BTreeSet::new(),
         },
@@ -266,6 +291,7 @@ async fn setup() -> T {
     let ran = Arc::new(AtomicUsize::new(0));
     let mut commands = Commands::new(Arc::new(RolePolicy));
     commands.register(TestWrite(ran.clone()));
+    commands.register(TestSend(ran.clone()));
     let deps = EngineDeps {
         runs: runs.clone(),
         journal: journal.clone(),
@@ -312,11 +338,15 @@ fn says(text: &str) -> Result<AiResponse, CapabilityError> {
 }
 
 fn drafts(id: &str) -> Result<AiResponse, CapabilityError> {
+    calls(id, "test__write")
+}
+
+fn calls(id: &str, name: &str) -> Result<AiResponse, CapabilityError> {
     Ok(AiResponse {
         content: String::new(),
         tool_calls: vec![ToolCall {
             id: id.into(),
-            name: "test__write".into(),
+            name: name.into(),
             arguments: "{}".into(),
         }],
         usage: None,
@@ -443,7 +473,7 @@ async fn a_run_kind_answers_a_drafted_call_without_running_a_command() {
     );
     assert_eq!(seen[1].messages[1].content, "salam");
     assert!(seen[1].messages[3].content.contains("drafted"));
-    assert_eq!(seen[0].tools.len(), 1);
+    assert_eq!(seen[0].tools.len(), 2);
 }
 
 #[tokio::test]
@@ -572,4 +602,109 @@ async fn a_failed_chat_run_frees_its_key() {
 
     let again = t.new_run(Some("k1"), 6).await;
     assert_ne!(again.run_id, failed);
+}
+
+#[tokio::test]
+async fn a_pause_does_not_cancel_a_half_done_settle() {
+    let t = setup().await;
+    t.script(vec![says("hello")]);
+    let lease = t.new_run(Some("k1"), 6).await;
+    let id = lease.run_id.clone();
+    // Settle filed something, then the process died before its step finished.
+    t.chat.fail_once.store(true, Ordering::SeqCst);
+    assert!(t.runner().work_inline(lease).await.is_err());
+    t.control.pause_agents(&person(&t), true).await.unwrap();
+
+    t.clock.advance(Duration::seconds(61));
+    let Claim::Resume(lease) = t.claim(Some("k1"), 6).await else {
+        panic!("expected a resume");
+    };
+    let end = t.runner().work_inline(lease).await.unwrap();
+    assert_eq!(end, Halted::Done(json!({"reply": "settled"})));
+    assert_eq!(t.status(&id).await, RunStatus::Done);
+    assert_eq!(t.settles().len(), 2);
+}
+
+#[tokio::test]
+async fn a_finished_settle_step_is_not_settled_again() {
+    let t = setup().await;
+    let lease = t.new_run(None, 6).await;
+    let id = lease.run_id.clone();
+    // The process died after the settle step finished, before the run did.
+    let said = serde_json::to_value(Message::assistant("hello")).unwrap();
+    for (kind, input, output) in [
+        (StepKind::Model, json!({}), said),
+        (
+            StepKind::Handoff,
+            json!({"settle": "answered"}),
+            json!({"reply": "stored"}),
+        ),
+    ] {
+        let no = t
+            .journal
+            .begin(&lease, kind, &input, Provenance::Internal)
+            .await
+            .unwrap();
+        assert!(
+            t.journal
+                .finish(&lease, no, output, 0, json!({}))
+                .await
+                .unwrap()
+        );
+    }
+    let end = t.runner().work_inline(lease).await.unwrap();
+
+    assert_eq!(end, Halted::Done(json!({"reply": "stored"})));
+    assert_eq!(t.status(&id).await, RunStatus::Done);
+    assert!(t.settles().is_empty());
+    assert_eq!(t.model_calls(), 0);
+}
+
+#[tokio::test]
+async fn an_interactive_run_ends_instead_of_waiting_on_ai_off() {
+    let t = setup().await;
+    let mut registry = karb_core::settings::Registry::new();
+    registry.register::<AiSettings>();
+    let settings = karb_core::settings::SettingsStore::new(
+        t.pool.clone(),
+        Arc::new(registry),
+        karb_core::events::Bus::new(),
+    );
+    UpdateSettings::new(settings)
+        .execute(
+            &Ctx::system(Actor::system()),
+            UpdateSettingsInput {
+                group: "ai".into(),
+                value: json!({"mode": "off"}),
+                version: 0,
+            },
+        )
+        .await
+        .unwrap();
+    let lease = t.new_run(None, 6).await;
+    let id = lease.run_id.clone();
+    let end = t.runner().work_inline(lease).await.unwrap();
+
+    assert_eq!(end, Halted::AiOff);
+    let run = t.runs.get(&id).await.unwrap().unwrap();
+    assert_eq!((run.status, run.wake_at), (RunStatus::Failed, None));
+    assert_eq!(t.model_calls(), 0);
+    assert!(t.settles().is_empty());
+}
+
+#[tokio::test]
+async fn an_interactive_run_ends_instead_of_waiting_on_an_approval() {
+    let t = setup().await;
+    t.script(vec![calls("c1", "test__send")]);
+    let lease = t.new_run(Some("k1"), 6).await;
+    let id = lease.run_id.clone();
+    assert!(t.runner().work_inline(lease).await.is_err());
+
+    assert_eq!(t.status(&id).await, RunStatus::Failed);
+    assert_eq!(t.ran.load(Ordering::SeqCst), 0);
+    assert_eq!(t.count("SELECT COUNT(*) FROM proposal").await, 0);
+    let steps = t.journal.steps(&id).await.unwrap();
+    assert_eq!(steps.last().unwrap().attrs["error.type"], "policy.denied");
+    assert!(t.settles().is_empty());
+    t.new_run(Some("k1"), 6).await;
 }

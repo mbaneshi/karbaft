@@ -13,6 +13,8 @@ use karb_core::capability::{AiGate, Message, ToolCall, ToolSpec};
 use karb_core::ctx::Ctx;
 use serde_json::Value;
 
+/// A chat kind must be [`RunKind::interactive`]: the tick never claims a chat
+/// run, so one left waiting would never be worked again.
 #[async_trait]
 pub trait RunKind: Send + Sync {
     /// Tools offered for this run, fixed at claim time.
