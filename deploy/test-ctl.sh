@@ -73,7 +73,14 @@ start | restart)
 		[[ $(head -c 15 "$KARB_STATE/karb/$s/karb.db") == "SQLite format 3" ]] || exit 1
 		cp "$KARB_STATE/karb/$s/karb.db" "$d/karb-20261208T$(printf %06d "$n")Z.db"
 		if [[ -f $STUB/rotate ]]; then rm -f "$(cat "$STUB/rotate")" "$STUB/rotate"; fi
-		bash "$CTL" backup-files "$KARB_STATE/karb/$s" "$d" ;;
+		# Like systemd with DynamicUser: the unit names both directories
+		# through symlinks into private/.
+		lib=${KARB_STATE%/private}
+		for kind in karb karb-backups; do
+			mkdir -p "$lib/$kind"
+			[[ -L $lib/$kind/$s ]] || ln -s "../private/$kind/$s" "$lib/$kind/$s"
+		done
+		bash "$CTL" backup-files "$lib/karb/$s" "$lib/karb-backups/$s" ;;
 	karb@*.service)
 		s=${unit#karb@}; s=${s%.service}
 		# Test hooks: one restart that fails, or one that never gets ready.

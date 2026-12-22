@@ -478,7 +478,7 @@ prune_archives() {
 	while IFS= read -r f; do
 		n=$((n + 1))
 		if ((n > FILES_KEEP)) && [[ $f != "$new" ]]; then rm -f "$f"; fi
-	done < <(find "$out" -maxdepth 1 -type f -name 'karb-*.files.tar' | sort -r)
+	done < <(find -H "$out" -maxdepth 1 -type f -name 'karb-*.files.tar' | sort -r)
 }
 
 # Writes the files archive that belongs to the newest database copy in $2
@@ -488,7 +488,9 @@ cmd_backup_files() {
 	local data=$1 out=$2 db new partial list f d i kb=0 db_kb reserve avail links prev present=() gnu=()
 	umask 077
 	[[ -d $data ]] || die "no data directory at $data"
-	db=$(find "$out" -maxdepth 1 -type f -name 'karb-*.db' | sort | tail -1)
+	# -H: under DynamicUser= the unit's $out is a symlink into private/, and
+	# find does not follow one it starts from without it.
+	db=$(find -H "$out" -maxdepth 1 -type f -name 'karb-*.db' | sort | tail -1)
 	[[ -n $db ]] || die "no database copy in $out to put the files beside"
 	new=$(files_of "$db")
 	partial=$out/.${new##*/}.partial
@@ -530,7 +532,7 @@ cmd_backup_files() {
 			rm -f "$list"
 			# The same bytes as the last archive are stored once: an archive
 			# is never written again, so the two names can share them.
-			prev=$(find "$out" -maxdepth 1 -type f -name 'karb-*.files.tar' | sort | tail -1)
+			prev=$(find -H "$out" -maxdepth 1 -type f -name 'karb-*.files.tar' | sort | tail -1)
 			if [[ -n $prev && $prev != "$new" ]] && cmp -s "$prev" "$partial" && ln -f "$prev" "$new" 2>/dev/null; then
 				rm -f "$partial"
 			else
