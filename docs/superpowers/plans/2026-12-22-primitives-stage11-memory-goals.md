@@ -177,7 +177,7 @@ A **measure** is one line of a catalogue the `goals` module holds as data: a nam
 
 ### Task B3: The record
 
-- [ ] Write one ADR for each part when it is built (the next free numbers; form of `docs/adr/0042-jobs-once-lanes-progress.md`): the decisions below as answered, what is stored about a person and how it is erased. Update `docs/PRIMITIVES.md`. `KERNEL.md` notes the two SDK exports.
+- [ ] Write one ADR for each part when it is built (each numbered by its issue, as `docs/adr/README.md` says; form of `docs/adr/0042-jobs-once-lanes-progress.md`): the decisions below as answered, what is stored about a person and how it is erased. Update `docs/PRIMITIVES.md`. `KERNEL.md` notes the two SDK exports.
 - [ ] Before each pull request: format, lint, the tests of the crates touched, `cargo test -p karb-server --no-default-features --features leads`, the dashboard build. State exactly which ran.
 
 **Part B is done when:** on a demo site with sample data, three goals of three different measures show the right number for the current Jalali month, and the number is the same after a restart.
