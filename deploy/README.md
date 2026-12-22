@@ -917,6 +917,13 @@ current `storage/`, `engine/`, `themes/` and `apps/` are moved aside the same
 way and the archive's are put in their place; without it the command says the
 files were not restored and leaves them.
 
+Before anything is touched the chosen set is checked: the database copy is read
+in full (SQLite's integrity check, through `python3`), the archive must be
+listable to its end, and both must match `karb-<time>.sha256`, written beside
+them at backup time. A set that fails is refused and the site is left as it is.
+A backup with no `.sha256` file (made before it was written) gets the first two
+checks only, which do not see a changed byte inside a stored file or text.
+
 If the current database is unreadable the safety backup cannot be taken and
 the command stops. `karb-ctl restore <site> <file> --damaged` sets the
 damaged files aside and restores without it.

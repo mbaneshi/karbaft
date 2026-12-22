@@ -15,6 +15,16 @@ export CURL=$T/bin/curl READY_TIMEOUT=3 READY_INTERVAL=0 REQUIRE_ROOT=0 STUB=$T
 export HUB_LEGACY_BIN=$T/legacy/karb-hub HUB_SETTLE=0
 # The backup unit's second step; no free space is kept back in the tests.
 export CTL=$ctl FILES_RESERVE_KB=0
+# The stand-in databases are text behind the SQLite header: the check of a
+# restore passes them and reads only real ones (their header ends in a NUL).
+export KARB_PYTHON=$T/dbcheck
+cat >"$T/dbcheck" <<'EOF'
+#!/usr/bin/env bash
+db=${!#}
+[[ $(head -c 16 "$db" | od -An -tx1 | tr -d ' \n') == *00 ]] || exit 0
+exec python3 "$@"
+EOF
+chmod +x "$T/dbcheck"
 mkdir -p "$T/bin" "$T/ready" "$KARB_ETC" "$T/traefik" "$KARB_LIB/units"
 cp "$root/deploy/karb.service" "$KARB_LIB/units/karb@.service"
 cp "$root/deploy/karb-backup@.service" "$root/deploy/karb-backup@.timer" "$KARB_LIB/units/"
@@ -483,7 +493,7 @@ echo app >"$D/apps/cad/index.html"
 ln -s /etc/hostname "$D/apps/cad/outside"
 backup_of() { run backup phi && tail -1 "$T/out"; }
 arch() { echo "${1%.db}.files.tar"; }
-listed() { tar -tf "$(arch "$1")" | grep -qx "$2"; }
+listed() { tar -tf "$(arch "$1")" | grep -x "$2" >/dev/null; }
 inode() { stat -c %i "$1" 2>/dev/null || stat -f %i "$1"; }
 set1=$(backup_of)
 check "files: the archive is beside the database copy" [ -f "$(arch "$set1")" ]
@@ -664,6 +674,50 @@ check "alpha backups kept" [ -f "$first" ]
 check "alpha config kept" [ -f "$KARB_ETC/alpha.toml" ]
 check "alpha keys kept" [ -f "$KARB_ETC/alpha.d/kavenegar.key" ]
 check "beta route kept" [ -f "$T/traefik/karb-beta.yml" ]
+
+# --- a damaged backup set is refused before anything changes ------------------
+# Real databases, so the real check runs (the stand-ins elsewhere are text).
+set6=$(backup_of)
+B=$(dirname "$set6")
+check "damaged set: backup writes checksums" grep -q "  ${set6##*/}\$" "${set6%.db}.sha256"
+python3 -I -c 'import sqlite3, sys
+db = sqlite3.connect(sys.argv[1]); db.execute("create table t(a text)"); db.execute("create index i on t(a)")
+db.executemany("insert into t values (?)", [("row %d " % n * 20,) for n in range(2000)]); db.commit()' "$T/good.db"
+size=$(wc -c <"$T/good.db")
+head -c $((size / 2)) "$T/good.db" >"$T/cut.db"
+cp "$T/good.db" "$T/page.db"
+head -c 4096 /dev/zero | tr '\0' x | dd of="$T/page.db" bs=4096 seek=$((size / 8192)) conv=notrunc status=none
+before=$(cat "$D/karb.db"; ls "$D" "$B")
+for bad in cut page; do
+	: >"$T/log"
+	check "damaged set: a $bad database is refused" not run restore phi "$T/$bad.db"
+	check "damaged set: $bad: says why" grep -q 'integrity check failed); nothing was changed' "$T/out"
+	check "damaged set: $bad: with --damaged too" not run restore phi "$T/$bad.db" --damaged
+	check "damaged set: $bad: the site was not stopped or backed up" not grep -qE '(stop|start) karb' "$T/log"
+done
+check "damaged set: a whole database passes" run restore phi "$T/good.db" --damaged
+echo "file contents" >"$D/storage/objects/o/big"
+set7=$(backup_of)
+tar7=${set7%.db}.files.tar
+keep7=$(mktemp "$T/tar.XXXXXX"); cp "$tar7" "$keep7"
+refused() { # name, message
+	: >"$T/log"
+	D_before=$(ls "$D" "$B")
+	check "damaged set: $1 is refused" not run restore phi "$set7"
+	check "damaged set: $1: says why" grep -q "$2.*nothing was changed" "$T/out"
+	check "damaged set: $1: nothing changed" [ "$(ls "$D" "$B")" = "$D_before" ]
+	check "damaged set: $1: the site was not stopped" not grep -qE '(stop|start) karb' "$T/log"
+	cp "$keep7" "$tar7"
+}
+# Writing into the archive also changes an identical earlier one it shares
+# bytes with; only this set is read below, and it is put back each time.
+head -c 1536 "$keep7" >"$tar7"; refused "an archive cut short" 'checksum differs'
+printf 'X' | dd of="$tar7" bs=1 seek=1600 conv=notrunc status=none; refused "an archive with a changed byte" 'checksum differs'
+mv "${set7%.db}.sha256" "$T/sums7"
+head -c 1024 "$keep7" >"$tar7"; refused "no checksums, an archive cut between files" 'cut short'
+printf 'junk' | dd of="$tar7" bs=1 seek=148 conv=notrunc status=none; refused "no checksums, a broken archive header" 'cannot be read'
+mv "$T/sums7" "${set7%.db}.sha256"
+check "damaged set: the whole set restores" run restore phi "$set7"
 
 # --- the Bale hub ----------------------------------------------------------------
 # A stub `karb-hub` per build: mkhub <name> <reported version> [badcheck|crashloop].

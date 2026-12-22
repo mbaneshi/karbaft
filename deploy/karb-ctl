@@ -55,6 +55,8 @@ FILES_RESERVE_KB=${FILES_RESERVE_KB:-2097152}
 # How many files archives a site keeps (the newest ones). `-`, not `:-`: an
 # empty value is a mistake, not the default.
 FILES_KEEP=${FILES_KEEP-7}
+# Reads a database copy before it is restored.
+KARB_PYTHON=${KARB_PYTHON:-python3}
 # What a backup carries beside the database, under the data directory.
 FILE_DIRS="storage engine themes apps"
 # The tests run unprivileged against a temporary root.
@@ -423,6 +425,10 @@ put_database() {
 # under FILE_DIRS. $2 is the name shown.
 check_archive() {
 	local tar=$1 shown=$2 names types
+	# tar stops quietly at an archive cut between two files, so its closing
+	# blocks of zeros must be there.
+	[[ $(wc -c <"$tar") -ge 1024 && $(tail -c 1024 "$tar" | tr -d '\0' | wc -c) -eq 0 ]] ||
+		die "$shown is cut short; nothing was changed (to restore the database alone, move that file away)"
 	names=$(LC_ALL=C "$TAR" -tf "$tar") || die "$shown cannot be read; nothing was changed"
 	types=$(LC_ALL=C "$TAR" -tvf "$tar") || die "$shown cannot be read; nothing was changed"
 	[[ -n $names ]] || return 0
@@ -460,6 +466,28 @@ swap_files() {
 	rmdir "$stage"
 }
 
+# Reads every page and index of the database copy $1 (shown as $2) without
+# writing to it. A header alone says nothing about a damaged or cut file.
+check_database() {
+	command -v "$KARB_PYTHON" >/dev/null || die "$KARB_PYTHON is needed to check $2 before it is restored; nothing was changed"
+	"$KARB_PYTHON" -I -c 'import sqlite3, sys
+db = sqlite3.connect("file:" + sys.argv[1] + "?mode=ro&immutable=1", uri=True)
+sys.exit(db.execute("PRAGMA integrity_check(1)").fetchall() != [("ok",)])' "$1" 2>/dev/null ||
+		die "$2 is damaged (the integrity check failed); nothing was changed"
+}
+
+# The checksums written beside a backup set.
+sums_of() { echo "${1%.db}.sha256"; }
+
+# Dies when the sums file $1 names $2 and the held copy $3 no longer matches.
+check_sum() {
+	local want
+	want=$(awk -v n="${2##*/}" '$2 == n { print $1 }' "$1")
+	[[ -n $want ]] || return 0
+	[[ $(sha256sum "$3" | cut -d' ' -f1) == "$want" ]] ||
+		die "$2 is not what was written at backup time (its checksum differs); nothing was changed"
+}
+
 # Keeps $1 readable as $2 whatever happens to the name $1: the safety backup
 # of a restore rotates old backups, and the chosen one may be among them.
 hold() {
@@ -495,10 +523,15 @@ cmd_backup_files() {
 	new=$(files_of "$db")
 	partial=$out/.${new##*/}.partial
 	list=$out/.${new##*/}.list
-	# An archive goes when its database copy has been rotated away.
+	# An archive and a sums file go when their database copy has been rotated
+	# away. The sums of this copy are written again below.
 	for f in "$out"/karb-*.files.tar; do
 		if [[ -e $f && ! -e ${f%.files.tar}.db ]]; then rm -f "$f"; fi
 	done
+	for f in "$out"/karb-*.sha256; do
+		if [[ -e $f && ! -e ${f%.sha256}.db ]]; then rm -f "$f"; fi
+	done
+	rm -f "$(sums_of "$db")"
 	rm -f "$out"/.karb-*.files.tar.partial "$out"/.karb-*.files.tar.list
 	for d in $FILE_DIRS; do
 		[[ ! -L $data/$d ]] || die "$data/$d is a link: the files are NOT in this backup (the database is: $db)"
@@ -539,6 +572,12 @@ cmd_backup_files() {
 				mv -f "$partial" "$new"
 			fi
 			say "files: $new"
+			if (cd "$out" && sha256sum "${db##*/}" "${new##*/}") >"$partial" 2>/dev/null; then
+				mv -f "$partial" "$(sums_of "$db")"
+			else
+				rm -f "$partial"
+				say "WARNING: no checksums for this backup: a restore can only check its structure"
+			fi
 			prune_archives "$out" "$new"
 			return 0
 		fi
@@ -750,7 +789,7 @@ cmd_backup() {
 RESTORE_HOLD=''
 
 cmd_restore() {
-	local site=$1 file=$2 damaged=${3:-} hp port dir files='' stage='' stamp rc=0
+	local site=$1 file=$2 damaged=${3:-} hp port dir files='' stage='' sums='' stamp rc=0
 	hp=$(lookup "$site")
 	port=${hp#* }
 	[[ -z $damaged || $damaged == --damaged ]] || usage
@@ -759,11 +798,15 @@ cmd_restore() {
 	dir=$(data_dir "$site")
 	[[ -d $dir ]] || die "no data directory at $dir"
 	if [[ $file == *.db && -f $(files_of "$file") ]]; then files=$(files_of "$file"); fi
+	if [[ $file == *.db && -f $(sums_of "$file") ]]; then sums=$(sums_of "$file"); fi
 	RESTORE_HOLD=$(mktemp -d "$KARB_STATE/.karb-restore.XXXXXX")
 	trap 'rm -rf "$RESTORE_HOLD"' EXIT
 	hold "$file" "$RESTORE_HOLD/karb.db"
+	[[ -z $sums ]] || check_sum "$sums" "$file" "$RESTORE_HOLD/karb.db"
+	check_database "$RESTORE_HOLD/karb.db" "$file"
 	if [[ -n $files ]]; then
 		hold "$files" "$RESTORE_HOLD/files.tar"
+		[[ -z $sums ]] || check_sum "$sums" "$files" "$RESTORE_HOLD/files.tar"
 		check_archive "$RESTORE_HOLD/files.tar" "$files"
 	fi
 	if [[ -n $damaged ]]; then
