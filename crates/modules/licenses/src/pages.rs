@@ -393,6 +393,13 @@ pub fn detail_page(read: &mut Read, input: PageInput) -> PageFuture<'_> {
         .fetch_all(read.conn())
         .await
         .map_err(failed)?;
+        let sector_name: Option<String> =
+            sqlx::query_scalar("SELECT name FROM licenses_sector WHERE slug = ?")
+                .bind(&sector)
+                .fetch_optional(read.conn())
+                .await
+                .map_err(failed)?;
+        let sector_name = sector_name.unwrap_or_else(|| sector.clone());
         let mut groups = vec![];
         for (kind, heading) in GROUPS {
             let of_kind: Vec<Value> = items
@@ -410,7 +417,8 @@ pub fn detail_page(read: &mut Read, input: PageInput) -> PageFuture<'_> {
         Ok(json!({
             "id": id, "code": text(code), "title": title,
             "official_title": text(official).filter(|o| *o != title),
-            "issuer": text(issuer), "sector": sector, "introduction": text(introduction),
+            "issuer": text(issuer), "sector": sector, "sector_name": sector_name,
+            "introduction": text(introduction),
             "guide": text(guide), "receive_method": text(receive_method),
             "issue_duration": text(issue_duration), "validity": text(validity),
             "source_url": source_url, "retrieved_at": retrieved_at, "groups": groups,

@@ -217,6 +217,15 @@ async fn finder_site() -> Site {
     s
 }
 
+#[tokio::test]
+async fn a_licence_names_its_sector() {
+    let s = finder_site().await;
+    let mut read = Read::begin(s.pool()).await.unwrap();
+    let d = detail_page(&mut read, by_id("1")).await.unwrap();
+    assert_eq!(d["sector"], "food");
+    assert_eq!(d["sector_name"], "غذا و خوراکی");
+}
+
 fn asks(pairs: &[(&str, &str)]) -> PageInput {
     let mut input = PageInput::default();
     for (k, v) in pairs {
