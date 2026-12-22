@@ -214,6 +214,8 @@ impl Inbound {
 fn provider_for(id: &str) -> Option<Arc<dyn InboundProvider>> {
     match id {
         "telegram" => Some(Arc::new(karb_provider_telegram::TelegramHook)),
+        "instagram" => Some(Arc::new(karb_provider_instagram::InstagramHook)),
+        "gowa" => Some(Arc::new(karb_provider_gowa::GowaHook)),
         _ => None,
     }
 }

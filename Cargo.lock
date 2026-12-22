@@ -1650,6 +1650,38 @@ dependencies = [
 ]
 
 [[package]]
+name = "karb-provider-gowa"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "async-trait",
+ "axum",
+ "hmac",
+ "karb-core",
+ "reqwest",
+ "serde_json",
+ "sha2",
+ "tokio",
+ "url",
+]
+
+[[package]]
+name = "karb-provider-instagram"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "async-trait",
+ "axum",
+ "hmac",
+ "karb-core",
+ "reqwest",
+ "serde_json",
+ "sha2",
+ "tokio",
+ "url",
+]
+
+[[package]]
 name = "karb-provider-kavenegar"
 version = "0.1.0"
 dependencies = [
@@ -1788,6 +1820,8 @@ dependencies = [
  "karb-module-fleet",
  "karb-modules",
  "karb-provider-bale",
+ "karb-provider-gowa",
+ "karb-provider-instagram",
  "karb-provider-kavenegar",
  "karb-provider-mellipayamak",
  "karb-provider-openai-compat",

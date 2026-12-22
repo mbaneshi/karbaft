@@ -45,6 +45,8 @@ karb-fleet-proto = { path = "../fleet-proto" }
 karb-module-fleet = { path = "../modules/fleet" }
 karb-modules = { path = "../modules/all", default-features = false }
 karb-provider-bale = { path = "../providers/bale" }
+karb-provider-gowa = { path = "../providers/gowa" }
+karb-provider-instagram = { path = "../providers/instagram" }
 karb-provider-telegram = { path = "../providers/telegram" }
 karb-provider-kavenegar = { path = "../providers/kavenegar" }
 karb-provider-mellipayamak = { path = "../providers/mellipayamak" }
