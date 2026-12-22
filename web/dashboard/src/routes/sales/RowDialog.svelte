@@ -9,6 +9,7 @@
 	import { SALES } from '$lib/messages/sales';
 	import { applyEdit, editOf, editValid, type Deal } from './logic';
 	import { CUSTOMER, paymentOf, tomanEcho, type Stage } from '../crm/logic';
+	import { tomanDigits } from './money';
 	import { CRM } from '../crm/messages';
 	import { refusalMessage } from '../crm/queue/logic';
 	import { faDigits } from '$lib/components/digits';
@@ -62,7 +63,6 @@
 	const typed = $derived(amount === null ? '' : String(amount));
 	const evidence = $derived(takesPayment ? paymentOf(typed, paidOn, reference) : 'empty');
 	const echo = $derived(tomanEcho(typed));
-	const toman = (rial: number) => faDigits(Math.trunc(rial / 10).toLocaleString('en-US').replace(/,/g, '٬'));
 
 	const message = (err: unknown) => (err instanceof Problem ? problemMessage(err) : NETWORK_ERROR);
 
@@ -139,7 +139,7 @@
 					<ul>
 						{#each deal.payments as p (p.id)}
 							<li>
-								<span>{SALES.paymentLine(toman(p.amount_rial), jalaliDay(p.paid_on), p.reference, p.verified_by)}</span>
+								<span>{SALES.paymentLine(tomanDigits(p.amount_rial), jalaliDay(p.paid_on), p.reference, p.verified_by)}</span>
 								<Button variant="quiet" disabled={!voidReason.trim() || busy} onclick={() => void voidOne(p.id)}>{SALES.paymentVoid}</Button>
 							</li>
 						{/each}
@@ -149,7 +149,7 @@
 				{:else}
 					<p class="note">{SALES.paymentNone}</p>
 				{/if}
-				<NumberField id="sales-pay-amount" label={CRM.closeDealAmount} bind:value={amount} min={1} />
+				<NumberField id="sales-pay-amount" label={CRM.closeDealAmount} bind:value={amount} min={1} steppers={false} />
 				<p class="note" aria-live="polite">{echo ? CRM.paymentEcho(faDigits(echo)) : ''}</p>
 				<DatePicker id="sales-pay-day" label={CRM.paymentDay} bind:value={paidOn} />
 				<TextField id="sales-pay-ref" label={CRM.paymentReference} hint={CRM.paymentReferenceHint} bind:value={reference} maxlength={120} dir="ltr" />
