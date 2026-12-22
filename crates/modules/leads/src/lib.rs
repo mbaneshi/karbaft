@@ -82,9 +82,19 @@ impl Entity for Lead {
         notify::owner(tx, ctx, &owner_text(data)).await?;
         Ok(())
     }
+
+    /// The follow-up notes are about the person: they go with the lead.
+    async fn on_deleted(tx: &mut SqliteConnection, _ctx: &Ctx, id: &str) -> anyhow::Result<()> {
+        karb_core::sdk::sqlx::query("DELETE FROM leads_note WHERE lead = ?")
+            .bind(id)
+            .execute(tx)
+            .await?;
+        Ok(())
+    }
 }
 
 pub mod follow_up;
+pub mod notes;
 
 pub struct Leads;
 
@@ -94,6 +104,9 @@ impl Module for Leads {
     }
     fn register(&self, m: &mut ModuleBuilder) {
         m.entity::<Lead>();
+        m.setup(notes::SETUP);
+        m.command_with(|db| notes::Add { db });
+        m.command_with(|db| notes::List { db });
         m.command_with(|db| follow_up::Due { db });
         m.command_with(|db| follow_up::Check { db });
         m.command_with(|db| follow_up::Send { db });

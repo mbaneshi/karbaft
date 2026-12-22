@@ -25,6 +25,7 @@
 	import type { ChangesetView } from '$lib/types';
 	import { PIECE_ACTIONS, type PieceActions } from '$lib/widgets/outline';
 	import { describeRecord } from '../../../daftar/describe';
+	import LeadNotes from './LeadNotes.svelte';
 	import PagePreview from './PagePreview.svelte';
 	import ProposalPreview from './ProposalPreview.svelte';
 
@@ -313,6 +314,7 @@
 				{#if !isNew}{@render historyPanel()}{/if}
 			</div>
 		{:else if !isNew}
+			{#if type === 'lead'}<LeadNotes {id} />{/if}
 			{@render historyPanel()}
 		{/if}
 	</div>
