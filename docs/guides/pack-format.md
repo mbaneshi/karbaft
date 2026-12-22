@@ -133,7 +133,7 @@ How demo rows behave:
 - Checks (types, modules, keys, `@key`) run before anything is written. `{{key}}` placeholders are not filled in `demo.json`.
 - A dry run prints `+ demo <type> <key>` or `= demo <type> <key>`.
 
-**What a demo job must pass.** The job that builds a demo site (`deploy/karb-job-runner`) adds `--demo` to its `karb pack apply` call, and only for a demo site. A customer's site, or a demo that is being turned into one, is applied without it. The flag is off by default so that forgetting it leaves a site clean.
+**What a demo job must pass.** The job that builds a demo site (`deploy/karb-job-runner`) is the one caller that should add `--demo` to its `karb pack apply` call, and only for a demo site; the flag is passed by hand until the job carries it. A customer's site, or a demo that is being turned into one, is applied without it. The flag is off by default so that forgetting it leaves a site clean.
 
 One pack in `packs/` ships a `demo.json`: the showcase pack, with a small CRM set. The industry packs have none.
 
