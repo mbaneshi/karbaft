@@ -33,10 +33,7 @@ fn posts<'a>(r: &'a mut Read, q: &'a SourceQuery) -> PageFuture<'a> {
 /// absent without a publish time) and `excerpt` (the text of a first body
 /// line `<!--excerpt: ... -->`; absent otherwise).
 fn with_ready_fields(p: Post, lang: Option<Lang>) -> Result<Value, PageError> {
-    let prefix = match lang {
-        Some(l) if l != Lang::Fa => format!("/{}", l.as_str()),
-        _ => String::new(),
-    };
+    let prefix = lang.map_or(String::new(), |l| format!("/{}", l.as_str()));
     let href = format!("{prefix}/blog/{}", p.slug);
     let date = p.published_at.as_deref().map(|at| match lang {
         Some(l) if l != Lang::Fa => at.chars().take(10).collect(),

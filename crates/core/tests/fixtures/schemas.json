@@ -516,7 +516,7 @@
                 "type": "null"
               }
             ],
-            "description": "Its content's measure, a width step."
+            "description": "Its content's measure, a width step; `full` runs from edge to edge."
           }
         },
         "required": [
@@ -763,7 +763,7 @@
                 "type": "null"
               }
             ],
-            "description": "A section: its content's measure."
+            "description": "A section: its content's measure, or `full`: from edge to edge."
           }
         },
         "type": "object"
@@ -783,11 +783,13 @@
       },
       "WidthStep": {
         "enum": [
-          "narrow"
+          "narrow",
+          "full"
         ],
         "type": "string",
         "x-labels": [
-          "باریک، برای خواندن"
+          "باریک، برای خواندن",
+          "تمام پهنا، لبه تا لبه"
         ]
       }
     },
@@ -4239,6 +4241,7 @@
               "width": {
                 "enum": [
                   "narrow",
+                  "full",
                   null
                 ],
                 "type": [
@@ -4248,6 +4251,7 @@
                 "x-label": "پهنای محتوا",
                 "x-labels": [
                   "باریک، برای خواندن",
+                  "تمام پهنا، لبه تا لبه",
                   "پیش‌فرض"
                 ]
               }

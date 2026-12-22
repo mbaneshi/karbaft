@@ -1,5 +1,6 @@
 import { mkdir } from "node:fs/promises";
 import { dirname } from "node:path";
+import { DEFAULT_AREA, DEFAULT_INDUSTRY, areaOf, industryOf } from "./profiles.ts";
 import { OverpassResponse } from "./schema.ts";
 
 export const OVERPASS_URL = "https://overpass-api.de/api/interpreter";
@@ -7,15 +8,21 @@ export const OVERPASS_URL = "https://overpass-api.de/api/interpreter";
 export const USER_AGENT = "lead-scout/0.1 (OpenStreetMap data tool; one cached query per run)";
 
 /**
- * One query for the whole of Fars province: dentists tagged either way,
- * as nodes, ways or relations. `out center tags` gives a point for areas.
+ * One query for a whole area (Fars province by default) and one industry
+ * (dental by default), as nodes, ways or relations. `out center tags` gives a
+ * point for areas. Industries and areas are data in `profiles.ts`; an unknown
+ * id throws, so a typo can never fall back to some other industry's query.
  */
-export function buildQuery(): string {
+export function buildQuery(industry: string = DEFAULT_INDUSTRY, area: string = DEFAULT_AREA): string {
+  const profile = industryOf(industry);
+  if (!profile) throw new Error(`unknown industry: ${industry}`);
+  const where = areaOf(area);
+  if (!where) throw new Error(`unknown area: ${area}`);
+  const statements = profile.selectors.map((s) => `  ${s}(area.${where.id});`).join("\n");
   return `[out:json][timeout:120];
-area["boundary"="administrative"]["admin_level"="4"]["name:en"~"^Fars( Province)?$"]->.fars;
+${where.define}
 (
-  nwr["amenity"="dentist"](area.fars);
-  nwr["healthcare"="dentist"](area.fars);
+${statements}
 );
 out center tags;`;
 }
@@ -26,7 +33,7 @@ out center tags;`;
  */
 export async function loadOverpass(
   cachePath: string,
-  opts: { refresh?: boolean; endpoint?: string; fetchImpl?: typeof fetch } = {},
+  opts: { refresh?: boolean; endpoint?: string; fetchImpl?: typeof fetch; industry?: string } = {},
 ): Promise<{ data: OverpassResponse; fromCache: boolean }> {
   const file = Bun.file(cachePath);
   if (!opts.refresh && (await file.exists())) {
@@ -36,7 +43,7 @@ export async function loadOverpass(
   const res = await doFetch(opts.endpoint ?? OVERPASS_URL, {
     method: "POST",
     headers: { "User-Agent": USER_AGENT, "Content-Type": "application/x-www-form-urlencoded" },
-    body: new URLSearchParams({ data: buildQuery() }),
+    body: new URLSearchParams({ data: buildQuery(opts.industry) }),
     signal: AbortSignal.timeout(180_000),
   });
   if (res.status === 429 || res.status === 504) {

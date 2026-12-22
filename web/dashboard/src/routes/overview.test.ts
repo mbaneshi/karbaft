@@ -25,7 +25,7 @@ import * as wallet from '$lib/api/wallet';
 import { ONBOARDING as TO } from '$lib/messages/onboarding';
 import { OVERVIEW as T } from '$lib/messages/overview';
 import type { WalletStatus } from '$lib/types';
-import Page from './+page.svelte';
+import Page from './SiteOverview.svelte';
 
 // jsdom has no ResizeObserver (Svelte's bind:clientWidth uses it); charts fall back to 640 px.
 globalThis.ResizeObserver ??= class {
@@ -121,6 +121,21 @@ describe('dashboard home (site overview)', () => {
 		expect(screen.getByTestId('failed')).toHaveTextContent('۳');
 		expect(screen.getByTestId('failed')).toHaveAttribute('href', '/admin/outbox');
 		expect(within(screen.getByTestId('week')).getAllByText(T.week).length).toBeGreaterThan(0);
+	});
+
+	it('says when requests arrive but nobody is alerted, and leads to the notifications page', async () => {
+		vi.mocked(ov.siteOverview).mockResolvedValue({
+			...healthy,
+			health: { level: 'degraded', checks: healthy.health.checks },
+			alerts: { unheard: true }
+		});
+		render(Page);
+		const status = await screen.findByTestId('status');
+		expect(status).toHaveTextContent(T.alertsUnheard);
+		expect(within(status).getByRole('link', { name: new RegExp(T.health) })).toHaveAttribute(
+			'href',
+			'/admin/settings/notify'
+		);
 	});
 
 	it('names what needs attention when the site is not healthy', async () => {

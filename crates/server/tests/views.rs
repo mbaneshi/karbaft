@@ -1,6 +1,7 @@
-//! The dashboard's views (UI primitives stage 6b-1, #670): ten view
-//! Definitions as data, three dashboard reads, `GET /v1/views` and
-//! `GET /v1/sources/{name}`, and the dashboard's copy of the served list.
+//! The dashboard's views (UI primitives stage 6b-1, #670; the operator
+//! home's views, #804): fifteen view Definitions as data, seven dashboard
+//! reads, `GET /v1/views` and `GET /v1/sources/{name}`, and the dashboard's
+//! copy of the served list.
 #![cfg(all(feature = "leads", feature = "shop"))]
 
 use axum::{
@@ -124,7 +125,7 @@ async fn the_views_route_lists_every_view_as_a_definition() {
     let t = setup().await;
     let body = t.json("/v1/views").await;
     let views = body["views"].as_array().unwrap();
-    assert_eq!(views.len(), 10);
+    assert_eq!(views.len(), 15);
     let types: Vec<&str> = views.iter().map(|v| v["type"].as_str().unwrap()).collect();
     let mut sorted = types.clone();
     sorted.sort();
@@ -143,7 +144,18 @@ async fn the_views_route_lists_every_view_as_a_definition() {
         .iter()
         .map(|r| r["name"].as_str().unwrap())
         .collect();
-    assert_eq!(reads, ["bazdid.overview", "daftar.browse", "daftar.row"]);
+    assert_eq!(
+        reads,
+        [
+            "bazdid.overview",
+            "daftar.browse",
+            "daftar.row",
+            "fleet.requests",
+            "fleet.status",
+            "inbox.waiting",
+            "wallet.status"
+        ]
+    );
     assert_eq!(t.get("/v1/views", false).await.0, StatusCode::UNAUTHORIZED);
     let mut files: Vec<String> = std::fs::read_dir(views_dir())
         .unwrap()

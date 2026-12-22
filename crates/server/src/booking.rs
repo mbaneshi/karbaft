@@ -132,20 +132,23 @@ pub fn routes() -> Router<AppState> {
 }
 
 tokio::task_local! {
-    /// The language of the booking request being served (Persian when unset).
-    static LANG: Lang;
+    /// The language of the booking request being served, and whether it is a
+    /// second language of the site (Persian and the base language when unset).
+    static LANG: (Lang, bool);
 }
 
 fn cur() -> Lang {
-    LANG.try_with(|l| *l).unwrap_or(Lang::Fa)
+    LANG.try_with(|l| l.0).unwrap_or(Lang::Fa)
 }
 
-/// `""` for Persian, else `/en`: what the flow's own addresses start with.
+/// The request's language when it is a second language of the site.
+fn second() -> Option<Lang> {
+    LANG.try_with(|l| l.1.then_some(l.0)).ok().flatten()
+}
+
+/// `""` for the base language, else `/en`: what the flow's own addresses start with.
 fn lp() -> String {
-    match cur() {
-        Lang::Fa => String::new(),
-        l => format!("/{}", l.as_str()),
-    }
+    second().map_or(String::new(), |l| format!("/{}", l.as_str()))
 }
 
 fn w(key: &str) -> &'static str {
@@ -153,9 +156,9 @@ fn w(key: &str) -> &'static str {
 }
 
 /// Runs `f` as a request in `lang` (the booking block is rendered inside a
-/// page in a second language).
-pub(crate) async fn with_lang<F: std::future::Future>(lang: Lang, f: F) -> F::Output {
-    LANG.scope(lang, f).await
+/// page); `second` says the page is in a second language of the site.
+pub(crate) async fn with_lang<F: std::future::Future>(lang: Lang, second: bool, f: F) -> F::Output {
+    LANG.scope((lang, second), f).await
 }
 
 /// Puts a `/{lang}/b/...` request in its language; a code that is no second
@@ -167,17 +170,14 @@ async fn lang_scope(params: RawPathParams, req: axum::extract::Request, next: Ne
         .map(|(_, v)| v.to_owned())
         .unwrap_or_default();
     match language::parse(&code) {
-        Some(l) if l != Lang::Fa => LANG.scope(l, next.run(req)).await,
-        _ => StatusCode::NOT_FOUND.into_response(),
+        Some(l) => LANG.scope((l, true), next.run(req)).await,
+        None => StatusCode::NOT_FOUND.into_response(),
     }
 }
 
 /// `Some(answer)` when the request is in a second language that is not ready.
 async fn lang_gate(state: &AppState) -> Option<Response> {
-    let lang = cur();
-    if lang == Lang::Fa {
-        return None;
-    }
+    let lang = second()?;
     match language::for_lang_of(state, lang, language::Subject::Page(None)).await {
         Some(_) => None,
         None => Some(closed(state).await),
@@ -282,10 +282,7 @@ fn page_path(slug: &str) -> String {
 
 fn visitor(state: &AppState) -> Ctx {
     Ctx {
-        lang: match cur() {
-            Lang::Fa => None,
-            l => Some(l),
-        },
+        lang: second(),
         actor: Actor::visitor(vec![VISIT.to_owned()]),
         clock: state.clock.clone(),
         ids: state.ids.clone(),
@@ -463,9 +460,9 @@ async fn booking_block(
 }
 
 async fn page_ctx(state: &AppState, status: StatusCode, template: &str, extra: Value) -> Response {
-    let (site, theme) = match cur() {
-        Lang::Fa => base_ctx(state).await,
-        l => match language::for_lang_of(state, l, language::Subject::Page(None)).await {
+    let (site, theme) = match second() {
+        None => base_ctx(state).await,
+        Some(l) => match language::for_lang_of(state, l, language::Subject::Page(None)).await {
             Some(pl) => crate::public::base_ctx_in(state, None, None, &pl).await,
             None => base_ctx(state).await,
         },
@@ -520,9 +517,9 @@ async fn not_found(state: &AppState) -> Response {
 /// The site's name in the request's language (the base name when it has none).
 async fn site_name(state: &AppState) -> String {
     let base = state.live.site().name.clone();
-    match cur() {
-        Lang::Fa => base,
-        l => language::for_lang_of(state, l, language::Subject::Page(None))
+    match second() {
+        None => base,
+        Some(l) => language::for_lang_of(state, l, language::Subject::Page(None))
             .await
             .and_then(|pl| pl.site.map(|s| s.name))
             .unwrap_or(base),
@@ -764,7 +761,7 @@ pub async fn hold(
             "maxLength"
         };
         let errors = BTreeMap::from([("name".to_owned(), field_message(cur(), code).to_owned())]);
-        return crate::forms::render_in_lang(&state, &page, &rerender(errors), cur()).await;
+        return crate::forms::render_in_lang(&state, &page, &rerender(errors), second()).await;
     }
     let key = Some(first(&fields, "k")).filter(|k| !k.is_empty() && k.len() <= MAX_KEY);
 
@@ -851,7 +848,7 @@ pub async fn hold(
                         tracing::warn!(codes = ?e.codes, "booking hold rejected");
                         return taken(&state, &page, &block, &query).await;
                     }
-                    crate::forms::render_in_lang(&state, &page, &rerender(errors), cur()).await
+                    crate::forms::render_in_lang(&state, &page, &rerender(errors), second()).await
                 }
                 code => {
                     tracing::warn!(code = %code, "booking hold refused");

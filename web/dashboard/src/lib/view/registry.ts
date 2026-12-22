@@ -10,7 +10,10 @@ import { BarChart, DataTable, DonutChart, LineChart, StatCard } from '$lib/compo
 import { EntityForm, ListDetail } from '$lib/components/patterns';
 import ReportPanel from '$lib/components/patterns/ReportPanel.svelte';
 import { dataTable, entityForm, layout, listDetail, plain, report, type Props, type ReadAnswer } from './adapters';
+import StatusList from './StatusList.svelte';
 import ViewGrid from './ViewGrid.svelte';
+import ViewSection from './ViewSection.svelte';
+import WalletFigures from './WalletFigures.svelte';
 import ViewStack from './ViewStack.svelte';
 
 export interface ViewRenderer {
@@ -32,5 +35,11 @@ export const VIEWS: Record<string, ViewRenderer> = {
 	'bar-chart': { component: BarChart, takes: 'item', adapt: plain },
 	'donut-chart': { component: DonutChart, takes: 'item', adapt: plain },
 	'view-stack': { component: ViewStack, takes: 'none', container: true, adapt: layout },
-	'view-grid': { component: ViewGrid, takes: 'none', container: true, adapt: layout }
+	'view-grid': { component: ViewGrid, takes: 'none', container: true, adapt: layout },
+	// The operator home's blocks (#804): one list component, a view type per read.
+	'inbox-list': { component: StatusList, takes: 'item', adapt: plain },
+	'host-list': { component: StatusList, takes: 'item', adapt: plain },
+	'request-list': { component: StatusList, takes: 'item', adapt: plain },
+	'wallet-figures': { component: WalletFigures, takes: 'item', adapt: plain },
+	'view-section': { component: ViewSection, takes: 'none', container: true, adapt: layout }
 };

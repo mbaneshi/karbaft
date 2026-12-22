@@ -10,18 +10,27 @@
  * (`crates/server/tests/screens.rs`) checks every file with the kernel's
  * `check_view`, as written and with its arguments' examples filled in.
  *
- * A screen draws from its document only when its switch is on. Every
- * switch is off: to try the documents in one browser, run
+ * A screen that also has a route's own drawing draws from its document
+ * only when its switch is on. Every switch is off: to try the documents in
+ * one browser, run
  * `localStorage.setItem('karb.screens.tree', '1'); location.reload()` in
  * the console, and `localStorage.removeItem('karb.screens.tree')` to go back.
+ * A screen with one drawing, its document, has no switch: the operator home
+ * (#804) is drawn from `operator-home.json` and by nothing else, and each of
+ * its blocks reads for itself through `apiReads`.
  */
 import type { ViewNode } from '$lib/api/views';
 import { LOCALE } from '$lib/i18n';
 import bazdidOverview from './bazdid-overview.json';
 import daftarTable from './daftar-table.json';
 import bazdidOverviewEn from './en/bazdid-overview.json';
+import operatorHomeEn from './en/operator-home.json';
+import operatorHome from './operator-home.json';
 
-export type ScreenName = 'bazdid-overview' | 'daftar-table';
+export type ScreenName = 'bazdid-overview' | 'daftar-table' | 'operator-home';
+
+/** The screens that also have a route's own drawing, and so a switch. */
+export type SwitchedScreen = Exclude<ScreenName, 'operator-home'>;
 
 /** One hole the route fills: a filter of the node's bind, or one of its props. */
 export interface ScreenArgument {
@@ -47,14 +56,15 @@ const document = (file: unknown) => file as ScreenDocument;
 /** Each screen's document, in the language of this page load (the English twin where one exists). */
 export const SCREENS: Record<ScreenName, ScreenDocument> = {
 	'bazdid-overview': document(LOCALE === 'en' ? bazdidOverviewEn : bazdidOverview),
-	'daftar-table': document(daftarTable)
+	'daftar-table': document(daftarTable),
+	'operator-home': document(LOCALE === 'en' ? operatorHomeEn : operatorHome)
 };
 
 /**
  * Which screens draw from their document for everyone. All off on merge:
  * turning one on is its own one-line change, after the founder has looked.
  */
-export const TREE_SCREENS: Record<ScreenName, boolean> = {
+export const TREE_SCREENS: Record<SwitchedScreen, boolean> = {
 	'bazdid-overview': false,
 	'daftar-table': false
 };
@@ -71,7 +81,7 @@ export function localTree(): boolean {
 	}
 }
 
-export function useTree(screen: ScreenName): boolean {
+export function useTree(screen: SwitchedScreen): boolean {
 	return TREE_SCREENS[screen] || localTree();
 }
 

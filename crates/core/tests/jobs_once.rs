@@ -797,7 +797,7 @@ async fn progress_outside_a_job_does_nothing() {
     let id = schedule(&t, once("k", "test.ok", &input, t.clock.now())).await;
     make_running(&t, &id, t.clock.now() + Cd::minutes(1)).await;
     let before = progress_row(&t, &id).await;
-    for cause in [None, Some("job:x".to_owned()), Some("once:nope".to_owned())] {
+    for cause in [None, Some("job:x".to_owned())] {
         let c = ctx_as(&t, Actor::system(), cause);
         assert_eq!(
             progress(&t.pool, &c, 1, Some(2), "x").await.unwrap(),
@@ -805,6 +805,54 @@ async fn progress_outside_a_job_does_nothing() {
         );
     }
     assert_eq!(progress_row(&t, &id).await, before);
+}
+
+#[tokio::test]
+async fn progress_answers_stop_for_a_job_that_is_no_longer_running() {
+    let t = setup().await;
+    let input = json!({});
+    let now = t.clock.now();
+    // A job whose row says it ended while its command was still at work: the
+    // command is told to stop, on the write path and on the read path alike.
+    for (i, status) in ["cancelled", "failed", "done", "pending"]
+        .iter()
+        .enumerate()
+    {
+        let id = schedule(&t, once(&format!("k{i}"), "test.ok", &input, now)).await;
+        make_running(&t, &id, now + Cd::minutes(1)).await;
+        let c = ctx_as(&t, Actor::system(), Some(format!("once:{id}")));
+        assert_eq!(
+            progress(&t.pool, &c, 1, Some(4), "a").await.unwrap(),
+            Flow::Go
+        );
+        let before = progress_row(&t, &id).await;
+        sqlx::query("UPDATE job_once SET status = ? WHERE id = ?")
+            .bind(status)
+            .bind(&id)
+            .execute(&t.pool)
+            .await
+            .unwrap();
+        // Within the same second: no write, the row is only read.
+        assert_eq!(
+            progress(&t.pool, &c, 2, Some(4), "b").await.unwrap(),
+            Flow::Stop,
+            "{status}, read"
+        );
+        t.clock.advance(Cd::seconds(2));
+        assert_eq!(
+            progress(&t.pool, &c, 3, Some(4), "c").await.unwrap(),
+            Flow::Stop,
+            "{status}, write"
+        );
+        // A job that is not running takes no progress and no new lease.
+        assert_eq!(progress_row(&t, &id).await, before, "{status}");
+    }
+    // A job whose row is gone.
+    let c = ctx_as(&t, Actor::system(), Some("once:nope".to_owned()));
+    assert_eq!(
+        progress(&t.pool, &c, 1, None, "a").await.unwrap(),
+        Flow::Stop
+    );
 }
 
 #[tokio::test]
@@ -1035,7 +1083,7 @@ async fn progress_on_a_job_that_is_not_running_changes_nothing() {
         let c = ctx_as(&t, Actor::system(), Some(format!("once:{id}")));
         assert_eq!(
             progress(&t.pool, &c, 1, Some(2), "x").await.unwrap(),
-            Flow::Go
+            Flow::Stop
         );
         assert_eq!(progress_row(&t, id).await, before);
     }
@@ -1068,7 +1116,87 @@ async fn running_jobs_stay_in_the_list_behind_a_large_backlog() {
     let out = t.commands.run(&c, "job.list", json!({})).await.unwrap();
     let list = out["once"].as_array().unwrap();
     assert_eq!(list[0]["id"], running.as_str());
-    assert!(list.len() <= 500);
+    assert_eq!(list.len(), 300);
+}
+
+/// Rows written straight to the table: `n` jobs of one status, with ids and
+/// keys `<prefix><i>`, each a minute after the one before.
+async fn fill(t: &T, prefix: &str, n: i64, status: &str, first: DateTime<Utc>) {
+    let finished = status != "pending";
+    let mut tx = t.pool.begin().await.unwrap();
+    for i in 0..n {
+        let at = karb_core::clock::to_db(first + Cd::minutes(i));
+        sqlx::query(
+            "INSERT INTO job_once (id, module, key, command, input, perms, lane, status,
+                                   run_at, max_attempts, created_at, finished_at)
+             VALUES (?, 'test', ?, 'test.ok', '{}', '[\"test:system\"]', 'default', ?,
+                     ?, 5, ?, ?)",
+        )
+        .bind(format!("{prefix}{i}"))
+        .bind(format!("{prefix}{i}"))
+        .bind(status)
+        .bind(&at)
+        .bind(&at)
+        .bind(finished.then_some(&at))
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+    }
+    tx.commit().await.unwrap();
+}
+
+async fn listed(t: &T) -> Vec<(String, String)> {
+    let c = ctx_as(t, owner(), None);
+    let out = t.commands.run(&c, "job.list", json!({})).await.unwrap();
+    out["once"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|j| {
+            (
+                j["id"].as_str().unwrap().to_owned(),
+                j["status"].as_str().unwrap().to_owned(),
+            )
+        })
+        .collect()
+}
+
+#[tokio::test]
+async fn a_long_queue_of_waiting_jobs_does_not_hide_the_finished_ones() {
+    let t = setup().await;
+    let now = t.clock.now();
+    fill(&t, "w", 600, "pending", now + Cd::days(30)).await;
+    fill(&t, "d", 3, "done", now - Cd::hours(2)).await;
+    fill(&t, "x", 2, "failed", now - Cd::hours(1)).await;
+    let list = listed(&t).await;
+    let ended: Vec<&str> = list
+        .iter()
+        .filter(|(_, s)| s != "pending")
+        .map(|(id, _)| id.as_str())
+        .collect();
+    // Every finished job is there, the newest first, after the waiting ones.
+    assert_eq!(ended, ["x1", "x0", "d2", "d1", "d0"]);
+    let waiting = list.iter().take_while(|(_, s)| s == "pending").count();
+    assert_eq!(waiting, list.len() - 5);
+    // The waiting ones shown are the next to run.
+    assert_eq!(list[0].0, "w0");
+    assert_eq!(waiting, 300);
+}
+
+#[tokio::test]
+async fn many_finished_jobs_do_not_hide_the_waiting_ones() {
+    let t = setup().await;
+    let now = t.clock.now();
+    fill(&t, "d", 700, "done", now - Cd::hours(20)).await;
+    fill(&t, "w", 2, "pending", now + Cd::hours(1)).await;
+    let list = listed(&t).await;
+    assert_eq!(list[0].0, "w0");
+    assert_eq!(list[1].0, "w1");
+    // The finished ones shown are the latest, and they have a limit of their own.
+    assert_eq!(list[2].0, "d699");
+    let done = list.len() - 2;
+    assert_eq!(done, 200);
+    assert!(list[2..].iter().all(|(_, s)| s == "done"));
 }
 
 // ---------------------------------------------------------------- logs

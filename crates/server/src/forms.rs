@@ -287,16 +287,17 @@ pub(crate) async fn rate_limited(state: &AppState, client: &str) -> Option<Respo
     Some(res)
 }
 
-/// The page again with a form's errors, in `lang` (Persian: the page itself).
+/// The page again with a form's errors, in the second language `lang`
+/// (`None`, the base language: the page itself).
 pub(crate) async fn render_in_lang(
     state: &AppState,
     page: &Page,
     form: &FormState,
-    lang: Lang,
+    lang: Option<Lang>,
 ) -> Response {
-    if lang == Lang::Fa {
+    let Some(lang) = lang else {
         return render_page(state, page, form, false, None).await;
-    }
+    };
     match language::for_lang_of(state, lang, language::Subject::Page(Some(&page.slug))).await {
         Some(pl) => {
             let shown = language::translated_page(state, lang, &page.slug)
@@ -345,7 +346,7 @@ pub async fn submit(
         .map(|(_, v)| v.trim().to_owned())
         .unwrap_or_default();
     let wanted: Option<Lang> = serde_json::from_value(serde_json::Value::String(lang_field)).ok();
-    let (lang, shown, pl) = match wanted.filter(|l| *l != Lang::Fa) {
+    let (lang, shown, pl) = match wanted {
         Some(l) => match language::for_lang(&state, l, Some(&page.slug)).await {
             Some(pl) => {
                 let shown = language::translated_page(&state, l, &page.slug)

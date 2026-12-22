@@ -6,3 +6,4 @@ export { VIEWS, type ViewRenderer } from './registry';
 export { bazdidItem, givenReads, type Item, type ReadProvider, type RecordsSource } from './reads';
 export { apiReads } from './apiReads';
 export { galleryReads } from './galleryReads';
+export { default as AnswerView } from './AnswerView.svelte';

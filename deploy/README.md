@@ -231,8 +231,8 @@ api_base = "http://<phone-private-ip>:8080"
 user = "<gateway-user>"
 key_file = "smsgate.key"     # /etc/karb/<site>.d/smsgate.key: the gateway password
 # daily_cap = 20             # messages per Tehran day; past it, the next provider
-# cooldown_secs = 600        # after a failure the phone is skipped this long
-# timeout_secs = 2           # per call
+# cooldown_secs = 600        # skipped this long from the second failure in a row (a minute after the first)
+# timeout_secs = 15          # per call; a sleeping phone needs a few seconds to wake
 
 [[sms]]
 provider = "kavenegar"
@@ -246,6 +246,14 @@ phone's address, user or password into this repo.
 
 The daily cap, the cooldown and the "failing since" time are kept in memory:
 a restart resets the day's count and ends a cooldown early.
+
+**Keep the phone awake.** On the phone, exempt both the SMSGate app and the
+WireGuard app from battery optimisation (Android settings, Apps, the app,
+Battery, "Unrestricted" or "Don't optimise"; the wording differs by maker),
+and keep it on a charger. On 2026-12-14 Android had put the gateway to sleep
+and an owner's setup link was lost (#355). The provider now waits 15 s per
+call and tries once more when it cannot connect at all, but an exempted app
+is what keeps sign-in codes fast.
 
 **Silent-gateway alarm.** A phone can stop sending without a sound (battery
 optimisation, lost network). When smsgate sends start failing, the server
@@ -685,6 +693,18 @@ A production deploy ships a tagged release and nothing else:
   cargo's registry and build folder in BuildKit cache mounts: a release after
   a small change rebuilds only what changed. The caches live in the local
   builder; `docker builder prune` makes the next build cold again.
+- The image is built in CI before a tag, not only after it (#476). The
+  `release-image` workflow builds `deploy/Dockerfile` for amd64 with the
+  production features, without pushing, and starts the three binaries. It
+  runs on a pull request that changes the Dockerfile or the workflow itself,
+  every night on `dev` when `dev` moved, and by hand. Before tagging, look at its last run on `dev`; if
+  `dev` moved since, start one (Actions → release-image → Run workflow, or
+  `gh workflow run release-image --ref dev`) and tag when it is green. It is
+  not a required check: a cold build takes tens of minutes.
+- When a tag's build fails all the same: the tag stays and is never reused
+  or moved (others may have fetched it). Fix on `dev`, release the next patch
+  version, and say in that version's release notes that the failed one never
+  shipped.
 - On-prem, a failed smoke redeploys the previous version with
   `karb-ctl rollback` (binary and pre-upgrade database; writes made in the
   seconds since the upgrade stay in the database moved aside). A failed
@@ -1024,11 +1044,33 @@ file; `"..."` around a value is allowed, a repeated key is an error):
 | `PACKS_DIR` | root-owned directory of packs; a job's `pack` is a directory name in it (`0755`, so the site's user can read it) |
 | `RELEASES_DIR` | root-owned directory of release pointers: `new-sites` (the default) and any name a job may give as `release`, each a symlink to an installed binary such as `/usr/local/lib/karb/versions/karb-v0.13.0` (its `karb-` suffix becomes the label) |
 | `PAUSED_URL` | as for `karb-ctl suspend`; required here because a failed job is suspended |
-| `TRAEFIK_DYNAMIC` | optional, as for karb-ctl; a route file for the name refuses a provision |
+| `TRAEFIK_DYNAMIC` | optional, as for karb-ctl; a route file for the name refuses a provision. The runner must be able to write here from inside its own sandbox (see below) |
 
 A bad or missing key makes the runner exit 4 and leave every job queued; the
 path unit's trigger limit then stops it until the operator fixes `ctl.env`
 and runs `systemctl reset-failed karb-job-runner.path`.
+
+**`TRAEFIK_DYNAMIC` under `/home`.** `karb-job-runner.service` sets
+`ProtectHome=yes`, which hides all of `/home` from the runner, so a route
+directory such as `/home/<user>/traefik/dynamic` does not exist for it
+(`karb-ctl` run by hand is not sandboxed and still works). Either keep
+`TRAEFIK_DYNAMIC` outside `/home`, or install a drop-in that exposes only
+that one directory:
+
+```sh
+install -d -m 0755 /etc/systemd/system/karb-job-runner.service.d
+cat >/etc/systemd/system/karb-job-runner.service.d/traefik.conf <<'EOF'
+[Service]
+ProtectHome=tmpfs
+BindPaths=<TRAEFIK_DYNAMIC>
+EOF
+systemctl daemon-reload
+```
+
+The runner checks this in its preflight: a job (provision, suspend or
+resume) is refused with `TRAEFIK_DYNAMIC is missing or not writable from
+the runner` before anything is changed, where it used to fail in the middle
+of a provision (#332).
 
 Install (as root; a production step, only with the founder's go):
 

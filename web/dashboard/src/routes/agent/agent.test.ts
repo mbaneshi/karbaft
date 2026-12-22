@@ -27,7 +27,7 @@ describe('agent page', () => {
 		await fireEvent.keyDown(box, { key: 'Enter', shiftKey: true });
 		expect(api.chat).not.toHaveBeenCalled();
 		await fireEvent.keyDown(box, { key: 'Enter' });
-		await waitFor(() => expect(api.chat).toHaveBeenCalledWith('سلام', null, null));
+		await waitFor(() => expect(api.chat).toHaveBeenCalledWith('سلام', null, null, { views: true }));
 		await waitFor(() => expect(screen.getByText('سلام!')).toBeInTheDocument());
 		expect(sessionStorage.getItem('agent.conversation')).toBe('k1');
 	});
@@ -79,5 +79,17 @@ describe('agent page', () => {
 		expect(screen.queryByText('پرسش')).not.toBeInTheDocument();
 		expect(sessionStorage.getItem('agent.conversation')).toBeNull();
 		expect(screen.getByText(AGENT.emptyTitle)).toBeInTheDocument();
+	});
+
+	it('the assistant screen asks for views and draws a reply that carries one', async () => {
+		const view = { id: '', type: 'view', children: [{ id: 'g', type: 'view-grid', props: { label: 'خلاصه' } }] };
+		vi.mocked(api.chat).mockResolvedValue({ conversation_id: 'k1', reply: 'نما را گذاشتم.', changeset_id: null, view });
+		render(Page);
+		const box = screen.getByRole('textbox');
+		await fireEvent.input(box, { target: { value: 'بازدید' } });
+		await fireEvent.keyDown(box, { key: 'Enter' });
+		await waitFor(() => expect(api.chat).toHaveBeenCalledWith('بازدید', null, null, { views: true }));
+		await screen.findByText('نما را گذاشتم.');
+		expect(await screen.findByRole('region', { name: AGENT.viewLabel })).toBeInTheDocument();
 	});
 });
