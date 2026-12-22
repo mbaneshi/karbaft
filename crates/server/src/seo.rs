@@ -94,9 +94,10 @@ async fn entries(state: &AppState) -> anyhow::Result<Vec<(String, String)>> {
         }
     }
     let posts: Vec<(String, String)> = sqlx::query_as(
-        "SELECT json_extract(data, '$.slug'), updated_at FROM site_post
-         WHERE json_extract(data, '$.published') = 1
-         ORDER BY updated_at DESC, json_extract(data, '$.slug')",
+        "SELECT json_extract(p.data, '$.slug'), p.updated_at FROM site_post p
+         WHERE json_extract(p.data, '$.published') = 1
+           AND NOT EXISTS (SELECT 1 FROM record_language r WHERE r.target_id = p.id)
+         ORDER BY p.updated_at DESC, json_extract(p.data, '$.slug')",
     )
     .fetch_all(&state.pool)
     .await?;
@@ -108,11 +109,18 @@ async fn entries(state: &AppState) -> anyhow::Result<Vec<(String, String)>> {
     }
     // Posts and the blog index in each ready second language.
     let translated_posts: Vec<(String, String, String)> = sqlx::query_as(
-        "SELECT t.lang, json_extract(p.data, '$.slug'), p.updated_at
-         FROM translation t JOIN site_post p ON p.id = t.target_id
-         WHERE t.target_type = 'post' AND t.published = 1
-           AND json_extract(p.data, '$.published') = 1
-         ORDER BY t.lang, p.updated_at DESC, json_extract(p.data, '$.slug')",
+        "SELECT lang, slug, updated_at FROM (
+            SELECT t.lang AS lang, json_extract(p.data, '$.slug') AS slug, p.updated_at AS updated_at
+            FROM translation t JOIN site_post p ON p.id = t.target_id
+            WHERE t.target_type = 'post' AND t.published = 1
+              AND json_extract(p.data, '$.published') = 1
+              AND NOT EXISTS (SELECT 1 FROM record_language r WHERE r.target_id = p.id)
+            UNION ALL
+            -- Posts written in a second language.
+            SELECT r.lang, json_extract(p.data, '$.slug'), p.updated_at
+            FROM record_language r JOIN site_post p ON p.id = r.target_id
+            WHERE json_extract(p.data, '$.published') = 1)
+         ORDER BY lang, updated_at DESC, slug",
     )
     .fetch_all(&state.pool)
     .await?;

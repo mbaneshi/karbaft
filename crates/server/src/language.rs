@@ -184,6 +184,20 @@ async fn page_row(conn: &mut SqliteConnection, slug: &str) -> Option<(String, Va
     (v["published"] == true).then_some((id, v))
 }
 
+/// The language a post was written in when it is not the site's base
+/// language (`record_language`, ADR 0028): such a post has no base version,
+/// it is listed and served only under its own language.
+pub(crate) async fn own_lang(conn: &mut SqliteConnection, id: &str) -> Option<Lang> {
+    let code: Option<String> =
+        sqlx::query_scalar("SELECT lang FROM record_language WHERE target_id = ?")
+            .bind(id)
+            .fetch_optional(&mut *conn)
+            .await
+            .ok()
+            .flatten();
+    code.and_then(|c| serde_json::from_value(Value::String(c)).ok())
+}
+
 async fn post_row(conn: &mut SqliteConnection, slug: &str) -> Option<(String, Value)> {
     let row: Option<(String, String)> =
         sqlx::query_as("SELECT id, data FROM site_post WHERE json_extract(data, '$.slug') = ?")
@@ -197,8 +211,9 @@ async fn post_row(conn: &mut SqliteConnection, slug: &str) -> Option<(String, Va
     (v["published"] == true).then_some((id, v))
 }
 
-/// The published posts that have a published translation in `lang`, with
-/// the translated title and body, newest first.
+/// The published posts of `lang`, newest first: those written in it, as
+/// written, and the base-language posts that have a published translation,
+/// with the translated title and body.
 pub async fn translated_posts(state: &AppState, lang: Lang) -> Vec<Post> {
     let Ok(mut conn) = state.pool.acquire().await else {
         return vec![];
@@ -209,24 +224,35 @@ pub async fn translated_posts(state: &AppState, lang: Lang) -> Vec<Post> {
 /// [`translated_posts`] on a given connection (the public source
 /// `site.posts` reads it on the read-only snapshot).
 pub(crate) async fn translated_posts_on(conn: &mut SqliteConnection, lang: Lang) -> Vec<Post> {
-    let rows: Vec<(String, String)> = sqlx::query_as("SELECT id, data FROM site_post")
-        .fetch_all(&mut *conn)
-        .await
-        .unwrap_or_default();
+    let rows: Vec<(String, String, Option<String>)> = sqlx::query_as(
+        "SELECT p.id, p.data, r.lang FROM site_post p
+         LEFT JOIN record_language r ON r.target_id = p.id",
+    )
+    .fetch_all(&mut *conn)
+    .await
+    .unwrap_or_default();
     let prefix = format!("/{}", lang.as_str());
     let mut out = vec![];
-    for (id, data) in rows {
+    for (id, data, own) in rows {
         let Ok(mut v) = serde_json::from_str::<Value>(&data) else {
             continue;
         };
         if v["published"] != true {
             continue;
         }
-        let Some(tr) = published(conn, "post", &id, lang).await else {
-            continue;
-        };
-        let m = merge(&post_fields(&v), &tr);
-        apply_post(&mut v, &m);
+        match own.as_deref() {
+            // Written in this language: shown as written.
+            Some(code) if code == lang.as_str() => {}
+            // Written in another second language: not this language's.
+            Some(_) => continue,
+            None => {
+                let Some(tr) = published(conn, "post", &id, lang).await else {
+                    continue;
+                };
+                let m = merge(&post_fields(&v), &tr);
+                apply_post(&mut v, &m);
+            }
+        }
         if let Some(b) = v["body"].as_str() {
             v["body"] = localize_markdown(&prefix, b).into();
         }
@@ -238,13 +264,19 @@ pub(crate) async fn translated_posts_on(conn: &mut SqliteConnection, lang: Lang)
     out
 }
 
-/// Whether `lang` has a published translation of a published post (the
-/// automatic menu links to the blog only then).
+/// Whether `lang` has a published post, written in it or translated into it
+/// (the automatic menu links to the blog only then).
 pub async fn has_translated_post(state: &AppState, lang: Lang) -> bool {
     sqlx::query_scalar::<_, i64>(
-        "SELECT 1 FROM translation t JOIN site_post p ON p.id = t.target_id
-         WHERE t.target_type = 'post' AND t.lang = ? AND t.published = 1
-           AND json_extract(p.data, '$.published') = 1 LIMIT 1",
+        "SELECT 1 FROM site_post p
+         WHERE json_extract(p.data, '$.published') = 1
+           AND (EXISTS (SELECT 1 FROM record_language r
+                        WHERE r.target_id = p.id AND r.lang = ?1)
+             OR (NOT EXISTS (SELECT 1 FROM record_language r WHERE r.target_id = p.id)
+                 AND EXISTS (SELECT 1 FROM translation t
+                             WHERE t.target_id = p.id AND t.target_type = 'post'
+                               AND t.lang = ?1 AND t.published = 1)))
+         LIMIT 1",
     )
     .bind(lang.as_str())
     .fetch_optional(&state.pool)
@@ -350,6 +382,11 @@ async fn links(
         Subject::Post(s) => post_row(&mut conn, s).await.map(|(id, _)| (s, id)),
         _ => None,
     };
+    // A post written in a second language exists only there.
+    let post_lang = match &post {
+        Some((_, id)) => own_lang(&mut conn, id).await,
+        None => None,
+    };
     let mut all = vec![];
     for lang in std::iter::once(base).chain(ready.iter().copied()) {
         let (href, exact) = if matches!(subject, Subject::Blog | Subject::Post(_)) {
@@ -359,6 +396,13 @@ async fn links(
                 format!("/{}/blog", lang.as_str())
             };
             match &post {
+                Some((s, _)) if post_lang.is_some() => {
+                    if post_lang == Some(lang) {
+                        (format!("{blog}/{s}"), true)
+                    } else {
+                        (blog, false)
+                    }
+                }
                 Some((s, _)) if lang == base => (format!("{blog}/{s}"), true),
                 Some((s, id)) if published(&mut conn, "post", id, lang).await.is_some() => {
                     (format!("{blog}/{s}"), true)

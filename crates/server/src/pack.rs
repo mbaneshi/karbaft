@@ -78,6 +78,12 @@ pub struct Pack {
     pub chrome: Option<ChromeSettings>,
     pub pages: Vec<Page>,
     pub posts: Vec<Post>,
+    /// Posts written in one of the site's extra languages, by language
+    /// (ADR 0028): `{"fa": [...]}` on a site whose base is English. Such a
+    /// post has no base-language version: it is listed and served only under
+    /// its own language (`/fa/blog/<slug>`).
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub posts_in: BTreeMap<String, Vec<Post>>,
     /// Plans for `/plans`, added by slug when missing, always archived.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub plans: Vec<PackPlan>,
@@ -1156,6 +1162,33 @@ async fn check_base_language(state: &AppState, pack: &Pack) -> anyhow::Result<()
     Ok(())
 }
 
+/// A language of `posts_in` must be one of the site's extra languages, as the
+/// site has them or as this pack sets them. Checked before any write.
+async fn check_post_languages(state: &AppState, pack: &Pack) -> anyhow::Result<()> {
+    if pack.posts_in.is_empty() {
+        return Ok(());
+    }
+    let have: Languages = state.settings.get_typed().await.unwrap_or_default();
+    for code in pack.posts_in.keys() {
+        let lang = language_of(code)?;
+        let on = have.enabled.contains(&lang)
+            || pack
+                .languages
+                .as_ref()
+                .is_some_and(|l| l.enabled.contains(&lang));
+        if !on {
+            bail!("the pack has posts in {code}, which is not one of this site's extra languages");
+        }
+    }
+    Ok(())
+}
+
+/// The language a `posts_in` key names (`fa`, `ar` or `en`).
+fn language_of(code: &str) -> anyhow::Result<karb_core::text::Lang> {
+    serde_json::from_value(Value::String(code.to_owned()))
+        .map_err(|_| anyhow!("posts_in: `{code}` is not a language (fa, ar or en)"))
+}
+
 /// Adds what the site lacks; with `dry_run`, writes nothing and reports
 /// what would be added or kept. Returns one change per theme, page and post.
 /// The pack is filled from `vars` first ([`fill`]).
@@ -1178,6 +1211,7 @@ pub async fn apply(
     check_seed(state, pack, fresh)?;
     crate::pack_demo::check_imports(state, pack)?;
     check_base_language(state, pack).await?;
+    check_post_languages(state, pack).await?;
     let ctx = seeder(state, pack);
     let pieces = check_compositions(state, &ctx, pack).await?;
     let mut out = Vec::new();
@@ -1345,7 +1379,18 @@ pub async fn apply(
         out.push(change);
     }
 
-    for post in &pack.posts {
+    // Base-language posts, then the posts written in an extra language (saved
+    // with that language, so they are listed only under it).
+    let mut in_language = vec![];
+    for (code, posts) in &pack.posts_in {
+        let lang = language_of(code)?;
+        in_language.extend(posts.iter().map(move |p| (Some(lang), p)));
+    }
+    for (lang, post) in pack.posts.iter().map(|p| (None, p)).chain(in_language) {
+        let ctx = Ctx {
+            lang,
+            ..ctx.clone()
+        };
         let change = if slug_exists(state, "site_post", &post.slug).await? {
             PackChange::Kept {
                 kind: "post".into(),
