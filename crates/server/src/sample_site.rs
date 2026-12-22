@@ -14,6 +14,18 @@ use std::path::Path;
 /// The marker's name, directly in the data folder and nowhere else.
 pub const FILE: &str = "sample-site";
 
+/// The line a sample site shows, per language. The control room's demo check
+/// looks for it.
+pub const LINE_FA: &str = "این سایت نمونه است و برای نمایش ساخته شده";
+pub const LINE_AR: &str = "هذا موقع تجريبي أُنشئ للعرض";
+pub const LINE_EN: &str = "This is a sample site, made for demonstration";
+
+/// The answer header, with [`INTAKE_DISCARDED`] as its value, by which a
+/// sample site says it keeps nothing a visitor sends. The control room's demo
+/// check reads it.
+pub const INTAKE_HEADER: &str = "x-karb-sample-intake";
+pub const INTAKE_DISCARDED: &str = "discarded";
+
 /// Only a missing file means no: in doubt the site is a sample. Its content
 /// is never read.
 pub fn is_sample(data_dir: &Path) -> bool {

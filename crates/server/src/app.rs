@@ -580,6 +580,7 @@ pub async fn build_app_with(
             Arc::new(karb_module_fleet::SqliteFleetStore::new(state.pool.clone())),
             caps.sms(),
         );
+        crate::fleet::spawn_demo_checker(&state, Arc::new(crate::fleet::HttpProbe::new()?));
     }
     spawn_reloader(
         &state.tasks,
