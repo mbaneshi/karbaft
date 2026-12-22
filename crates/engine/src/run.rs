@@ -587,7 +587,15 @@ impl RunStore {
         .bind(to_db(lapsed_by))
         .fetch_all(&self.pool)
         .await?;
-        rows.iter().map(row_of).collect()
+        // One row that cannot be read does not hide the others.
+        Ok(rows
+            .iter()
+            .filter_map(|r| {
+                row_of(r)
+                    .inspect_err(|e| tracing::warn!(error = %e, "cut-off chat run not read"))
+                    .ok()
+            })
+            .collect())
     }
 
     /// Claims one cut-off chat run; `None` when it is no longer cut off.

@@ -37,8 +37,28 @@ struct Deps {
     gate: AiGate,
 }
 
+/// The wall clock, moved by a number of seconds a test sets.
+#[derive(Default)]
+struct Shifted(std::sync::atomic::AtomicI64);
+
+impl Clock for Shifted {
+    fn now(&self) -> chrono::DateTime<chrono::Utc> {
+        chrono::Utc::now()
+            + chrono::Duration::seconds(self.0.load(std::sync::atomic::Ordering::SeqCst))
+    }
+}
+
 async fn assistant(pool: &sqlx::SqlitePool, deps: &Deps, site: Option<EngineConfig>) -> Assistant {
     let clock: Arc<dyn Clock> = Arc::new(karb_core::clock::SystemClock);
+    assistant_on(pool, deps, site, clock).await
+}
+
+async fn assistant_on(
+    pool: &sqlx::SqlitePool,
+    deps: &Deps,
+    site: Option<EngineConfig>,
+    clock: Arc<dyn Clock>,
+) -> Assistant {
     let sink = Arc::new(FakeAlertSink::default());
     let control = Control::new(pool.clone(), clock.clone());
     let engine = AssistantEngine {
@@ -62,6 +82,14 @@ async fn assistant(pool: &sqlx::SqlitePool, deps: &Deps, site: Option<EngineConf
 }
 
 impl T {
+    /// The same site in a process that started two hours ago.
+    async fn booted_long_ago(&mut self) {
+        let clock = Arc::new(Shifted::default());
+        clock.0.store(-7200, std::sync::atomic::Ordering::SeqCst);
+        self.assistant = assistant_on(&self.pool, &self.deps, None, clock.clone()).await;
+        clock.0.store(0, std::sync::atomic::Ordering::SeqCst);
+    }
+
     async fn regate(&mut self, gate: AiGate) {
         self.deps.gate = gate;
         self.assistant = assistant(&self.pool, &self.deps, None).await;
@@ -2922,7 +2950,8 @@ const TEXT_HELD: &str = "SELECT (SELECT COUNT(*) FROM engine_run
 
 #[tokio::test]
 async fn a_cut_off_chat_run_is_failed_and_its_text_cleared() {
-    let t = setup(vec![]).await;
+    let mut t = setup(vec![]).await;
+    t.booted_long_ago().await;
     left_running(&t, "dash", None, LONG_AGO).await;
     left_running(&t, "bot", Some("k"), LONG_AGO).await;
     let swept = t.assistant.sweep().await.unwrap();
@@ -2978,7 +3007,8 @@ async fn half_settled() -> T {
 
 #[tokio::test]
 async fn the_sweep_finishes_a_cut_off_run_whose_settle_began() {
-    let t = half_settled().await;
+    let mut t = half_settled().await;
+    t.booted_long_ago().await;
     sql(&t, MEND_HISTORY).await;
     let swept = t.assistant.sweep().await.unwrap();
     assert_eq!((swept.chats_finished, swept.chats_failed), (1, 0));
@@ -3000,7 +3030,8 @@ async fn the_sweep_finishes_a_cut_off_run_whose_settle_began() {
 
 #[tokio::test]
 async fn a_settle_that_keeps_failing_is_given_up_after_a_week() {
-    let t = half_settled().await;
+    let mut t = half_settled().await;
+    t.booted_long_ago().await;
     let running = "SELECT COUNT(*) FROM engine_run WHERE status = 'running'";
     // Young: left to be tried again.
     let swept = t.assistant.sweep().await.unwrap();
@@ -3071,11 +3102,26 @@ async fn an_ended_chat_run_is_not_settled_by_a_later_message() {
     let n = runs.end_owned_by(&t.human, &t.owner_sub).await.unwrap();
     assert_eq!(n, 1);
     let r = run_bot_turn(&t.assistant, &t.owner, None, "تیتر و نکته", "u-1").await;
-    assert!(matches!(r, Err(ChatError::TurnInProgress)), "{r:?}");
+    // A final answer, not "still running".
+    assert_eq!(r.unwrap().reply, karb_engine::assistant::STOPPED_REPLY);
     assert_eq!(
         t.assistant.sweep().await.unwrap(),
         karb_engine::Swept::default()
     );
     assert_eq!(count(&t, "SELECT COUNT(*) FROM agent_message").await, 0);
     assert_eq!(count(&t, "SELECT COUNT(*) FROM engine_chat_turn").await, 0);
+}
+
+/// A message with a key can be delivered again: a process that has just
+/// started does not end its run before the sender had the chance.
+#[tokio::test]
+async fn a_fresh_process_leaves_a_cut_off_run_that_has_a_key() {
+    let t = setup(vec![]).await;
+    left_running(&t, "dash", None, LONG_AGO).await;
+    left_running(&t, "bot", Some("k"), LONG_AGO).await;
+
+    let swept = t.assistant.sweep().await.unwrap();
+
+    assert_eq!((swept.chats_failed, swept.chats_finished), (1, 0));
+    assert_eq!(count(&t, KEYS_HELD).await, 1);
 }

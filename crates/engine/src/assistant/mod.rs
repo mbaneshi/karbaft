@@ -22,7 +22,7 @@ use karb_core::entity::{EntityDef, EntityStore};
 use karb_core::settings::SettingsStore;
 use std::sync::Arc;
 
-pub use prompt::CAPPED_REPLY;
+pub use prompt::{CAPPED_REPLY, STOPPED_REPLY};
 pub use turn::{Assistant, AssistantEngine, ChatError, TurnOutcome};
 
 /// The built-in role. A site's engine folder may not declare it.

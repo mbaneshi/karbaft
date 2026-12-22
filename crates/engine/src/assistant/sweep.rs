@@ -23,10 +23,20 @@ impl Assistant {
         let now = self.inner.clock.now();
         let runs = &self.inner.runs;
         let (mut finished, mut failed) = (0, 0);
-        for run in runs
+        // A message with a key may be delivered again. After a long stop its
+        // sender gets the same hour from the start of this process.
+        let settled_in = now >= self.inner.booted + Duration::minutes(RESUME_MINUTES);
+        let lapsed = runs
             .lapsed_chats(now - Duration::minutes(RESUME_MINUTES))
-            .await?
-        {
+            .await
+            .unwrap_or_else(|e| {
+                tracing::warn!(error = %e, "cut-off chat turns not listed");
+                Vec::new()
+            });
+        for run in lapsed {
+            if run.start_key.is_some() && !settled_in {
+                continue;
+            }
             match self.sweep_one(&run).await {
                 Ok(Ended::Finished) => finished += 1,
                 Ok(Ended::Failed) => failed += 1,

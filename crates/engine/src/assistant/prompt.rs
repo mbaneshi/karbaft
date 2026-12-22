@@ -3,6 +3,10 @@
 
 use karb_core::agent::{Brain, brain_prompt};
 
+/// The final reply to a message delivered again after its turn was stopped
+/// for good.
+pub const STOPPED_REPLY: &str = "این درخواست متوقف شد و کامل نشد.";
+
 /// The reply when the model is still calling tools after `MAX_MODEL_CALLS`.
 pub const CAPPED_REPLY: &str = "کار را تا همین‌جا آماده کردم؛ پیشنهاد را بررسی کنید.";
 

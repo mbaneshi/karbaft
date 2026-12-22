@@ -4,7 +4,7 @@
 //! and the history.
 
 use super::history::{self, ConversationLocks};
-use super::prompt::{CAPPED_REPLY, not_queued_note, system_prompt};
+use super::prompt::{CAPPED_REPLY, STOPPED_REPLY, not_queued_note, system_prompt};
 use super::tools::{self, Drafts};
 use super::{ASSISTANT_ROLE, AssistantDeps, MAX_MODEL_CALLS, assistant_role, replay};
 use crate::alert::AlertSink;
@@ -23,6 +23,7 @@ use crate::run::{
 use crate::runner::{Ending, EngineDeps, Halted, RunKind, Runner};
 use anyhow::{Context as _, anyhow};
 use async_trait::async_trait;
+use chrono::{DateTime, Utc};
 use karb_core::agent::{ASSISTANT_ORIGIN, Brain};
 use karb_core::auth::Actor;
 use karb_core::capability::{AiGate, AiGateError, AiUsage, Message, Role, ToolCall, ToolSpec};
@@ -524,6 +525,8 @@ pub(super) struct Inner {
     pub(super) locks: ConversationLocks,
     pub(super) clock: Arc<dyn Clock>,
     ids: Arc<dyn IdGen>,
+    /// When this process built the assistant.
+    pub(super) booted: DateTime<Utc>,
 }
 
 impl Inner {
@@ -591,6 +594,7 @@ impl Assistant {
                 config,
                 hash,
                 locks: ConversationLocks::default(),
+                booted: clock.now(),
                 clock,
                 ids: engine.ids,
             }),
@@ -659,9 +663,22 @@ impl Assistant {
             // Cut off: taken up below.
             Some((_, true)) => {}
             Some((run, false)) => {
-                return replay::chat_turn(&inner.chat.pool, &run.id, &owner.sub)
-                    .await?
-                    .ok_or(ChatError::TurnInProgress);
+                if let Some(done) = replay::chat_turn(&inner.chat.pool, &run.id, &owner.sub).await?
+                {
+                    return Ok(done);
+                }
+                // Stopped with something already filed: the key stays, so
+                // that nothing is filed twice, and this is the final answer.
+                if run.status == RunStatus::Cancelled {
+                    let conversation = run.input.get("conversation_id").and_then(Value::as_str);
+                    return Ok(TurnOutcome {
+                        conversation_id: conversation.unwrap_or_default().to_owned(),
+                        reply: STOPPED_REPLY.to_owned(),
+                        changeset_id: None,
+                        proposal_ids: Vec::new(),
+                    });
+                }
+                return Err(ChatError::TurnInProgress);
             }
             None => {
                 let records = inner.chat.deps.records.as_ref();
