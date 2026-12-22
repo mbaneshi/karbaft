@@ -42,13 +42,33 @@ export type OutreachSettings = {
 };
 export const setOutreachSettings = (patch: Partial<OutreachSettings>) => runCommand<Record<string, unknown>>('crm.outreach.settings_set', patch);
 
+/** One verified payment: money collected on a deal, without the voided ones. */
+export type Payment = {
+	id: number;
+	opportunity: string;
+	business: string;
+	amount_rial: number;
+	paid_on: string;
+	reference: string;
+	verified_by: string;
+	verified_at: string;
+};
+export type PaymentEvidence = { amount_rial: number; paid_on: string; reference: string };
+
+/** One recorded stage change; `from` is null when the deal was created. */
+export type StageChange = { opportunity: string; from: string | null; to: string; at: string; actor: string; actor_kind: string };
+/** The changes recorded since `since`; nothing before that date was recorded. */
+export const stageHistory = () => runCommand<{ since: string; changes: StageChange[] }>('crm.stage_history', {});
+
+export const listPayments = () => runCommand<{ payments: Payment[] }>('crm.payments', {});
+
 /**
- * `crm.opportunity.mark_won`: closes an open deal by hand. `value_rial` is
- * optional and in rials. A refusal (`already_closed`, `value_negative`) is a
- * normal result, not an error; an unknown id is an error.
+ * `crm.payment.record`: whoever runs it vouches for the money; an open deal
+ * moves to payment received. A refusal (`deal_lost`, `reference_used`, ...) is
+ * a normal result, not an error.
  */
-export const markWon = (opportunity: string, valueRial?: number) =>
-	runCommand<Refusable<{ stage: 'won'; won_at: string }>>('crm.opportunity.mark_won', {
-		opportunity,
-		...(valueRial === undefined ? {} : { value_rial: valueRial })
-	});
+export const recordPayment = (opportunity: string, evidence: PaymentEvidence) =>
+	runCommand<Refusable<{ recorded: true; stage: string }>>('crm.payment.record', { opportunity, ...evidence });
+
+export const voidPayment = (id: number, reason: string) =>
+	runCommand<Refusable<{ voided: true }>>('crm.payment.void', { id, reason });

@@ -50,16 +50,9 @@ pub(crate) const MARKERS: [&str; 2] = [FOLLOWUP_REASON, REFERRAL_REASON];
 const BATCH: u32 = 20;
 /// Opportunities read per tick: a bound on one tick's work, not a rule.
 const SCAN: i64 = 5000;
-/// Stages still worked on; `won`, `lost` and `onboarding` are never followed
-/// up. The SQL below repeats the list.
-const OPEN: [&str; 6] = [
-    "discovered",
-    "qualified",
-    "contacted",
-    "meeting",
-    "demo",
-    "proposal",
-];
+/// Stages still worked on; a paid or lost deal is never followed up. The SQL
+/// below repeats the list.
+const OPEN: [&str; 10] = crate::OPEN_STAGES;
 
 #[derive(Debug, Default, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
@@ -163,7 +156,9 @@ async fn follow_ups(
         "SELECT id, json_extract(data, '$.next_follow_up') FROM crm_crm_opportunity
          WHERE CASE WHEN json_valid(data) THEN
                    COALESCE(json_extract(data, '$.stage'), 'discovered')
-                       IN ('discovered', 'qualified', 'contacted', 'meeting', 'demo', 'proposal')
+                       IN ('discovered', 'qualified', 'demo_prepared', 'ready_for_contact',
+                           'contacted', 'responded', 'meeting', 'demo', 'proposal',
+                           'negotiation')
                    AND json_extract(data, '$.next_follow_up') <> ''
                ELSE 0 END
          ORDER BY id LIMIT ?",
@@ -496,7 +491,9 @@ async fn stale(
         "SELECT id, data, version, created_at FROM crm_crm_opportunity
          WHERE CASE WHEN json_valid(data) THEN
                    COALESCE(json_extract(data, '$.stage'), 'discovered')
-                       IN ('discovered', 'qualified', 'contacted', 'meeting', 'demo', 'proposal')
+                       IN ('discovered', 'qualified', 'demo_prepared', 'ready_for_contact',
+                           'contacted', 'responded', 'meeting', 'demo', 'proposal',
+                           'negotiation')
                    OR json_extract(data, '$.stale') = 1
                ELSE 0 END
          ORDER BY id LIMIT ?",
