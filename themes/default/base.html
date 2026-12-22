@@ -73,6 +73,8 @@ a { color: var(--color-text-brand); }
 .site-nav a:not(.brand, .btn):hover, .site-nav a[aria-current="page"] { color: var(--color-text-brand); }
 .site-nav a:not(.brand, .btn):hover::before, .site-nav a[aria-current="page"]::before { transform: scaleX(1); }
 .site-nav a[aria-current="page"] { font-weight: 700; }
+/* The header button is a filled button: its label takes the colour paired with the accent, not the menu links' colour. */
+.site-nav a.btn { color: var(--color-accent-on-accent); }
 .site-nav .brand { font-family: var(--font-heading); font-weight: var(--font-heading-weight); color: var(--color-text-brand); }
 .brand-mark { flex: none; inline-size: 1.75rem; block-size: 1.75rem; border-radius: var(--radius-control); }
 /* The site's own logo may be wide: keep the height, let the width follow. */
