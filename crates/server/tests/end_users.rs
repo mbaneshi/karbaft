@@ -963,7 +963,7 @@ async fn a_persian_site_keeps_its_words_on_every_step() {
         [
             "<div class=\"member\">",
             "<h1>ورود</h1>",
-            "<p class=\"muted\">شمارهٔ موبایلتان را بنویسید؛ یک کد 6رقمی با پیامک برایتان می‌فرستیم. اگر حساب نداشته باشید، با همین کار ساخته می‌شود.</p>",
+            "<p class=\"muted\">شمارهٔ موبایلتان را بنویسید؛ یک کد ۶ رقمی با پیامک برایتان می‌فرستیم. اگر حساب نداشته باشید، با همین کار ساخته می‌شود.</p>",
             "<form class=\"lead\" method=\"post\" action=\"/u/sign-in\">",
             "<div class=\"hp\" aria-hidden=\"true\"><input type=\"text\" name=\"website\" value=\"\" tabindex=\"-1\" autocomplete=\"off\"></div>",
             "<input type=\"hidden\" name=\"next\" value=\"&#x2f;files&#x2f;x\">",
@@ -1643,4 +1643,43 @@ async fn a_storefront_site_renders_the_sign_in_step() {
     assert!(r.body.contains("--orange-strong") && r.body.contains("nav-burger"));
     assert_page(&r, &ENGLISH, ENGLISH.sign_in, "storefront, English");
     assert_has(&r, &ENGLISH.phone_step, "storefront, English");
+}
+
+/// Sign-in switched on with no SMS provider: the page says in one sentence
+/// that sign-in is not available yet, in the site's language, and offers no
+/// form; a posted number is answered the same way.
+#[tokio::test]
+async fn without_a_provider_the_sign_in_page_says_it_is_not_available() {
+    for (lang, words) in [
+        ("fa", "ورود کاربران هنوز در این سایت فعال نشده است."),
+        ("ar", "تسجيل الدخول غير متاح في هذا الموقع بعد."),
+        ("en", "Sign-in is not available on this site yet."),
+    ] {
+        let dir = tempfile::tempdir().unwrap();
+        let config = Config {
+            end_users: Some(EndUsersConfig::default()),
+            ..Config::minimal(dir.path())
+        };
+        let modules: Vec<Box<dyn Module>> = vec![Box::new(SiteModule)];
+        let (app, state) = build_app_with(config, modules, Capabilities::default())
+            .await
+            .unwrap();
+        let t = T {
+            app,
+            state,
+            sms: Arc::new(Sms::default()),
+            _dir: dir,
+        };
+        speak(&t, lang, "Site").await;
+        let ip = "198.51.100.9";
+        let page = call(&t, "GET", "/u/sign-in", ip, None, &[]).await;
+        let posted = ask_code(&t, ip, PHONE).await;
+        assert_eq!(page.status, StatusCode::OK);
+        assert_eq!(posted.status, StatusCode::SERVICE_UNAVAILABLE);
+        for r in [page, posted] {
+            assert!(r.body.contains(&format!("<p>{words}</p>")), "{lang}");
+            assert!(!r.body.contains("action=\"/u/sign-in\""), "{lang}");
+            assert!(!r.body.contains("name=\"phone\""), "{lang}");
+        }
+    }
 }

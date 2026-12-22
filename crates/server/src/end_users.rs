@@ -346,7 +346,7 @@ async fn render(state: &AppState, status: StatusCode, v: View<'_>) -> Response {
         minijinja::HtmlEscape(&v.hint)
     );
     let ctx = context! {
-        intro => sentence(lang, "member_intro", &[("{digits}", &end_user::CODE_DIGITS.to_string())]),
+        intro => sentence(lang, "member_intro", &[("{digits}", &number(lang, end_user::CODE_DIGITS as i64))]),
         code_sent => sentence(lang, "member_code_sent", &[("{hint}", &hint), ("{minutes}", &ttl_minutes)]),
         privacy => sentence(lang, "member_privacy", &[("{link}", "<a href=\"/privacy\">"), ("{end}", "</a>")]),
         site, theme,
@@ -483,11 +483,18 @@ async fn sign_in_page(
     if who.is_some() {
         return see_other(next);
     }
+    // No provider to carry a code: say so instead of a form that would fail.
+    // A set provider does not prove that it delivers.
+    let step = if state.end_users.sms_ready() {
+        "phone"
+    } else {
+        "unavailable"
+    };
     render(
         &state,
         StatusCode::OK,
         View {
-            step: "phone",
+            step,
             next,
             ..View::default()
         },
@@ -521,6 +528,13 @@ async fn send_code(
     let eu = &state.end_users;
     if !eu.enabled() {
         return not_found(&state).await;
+    }
+    if !state.end_users.sms_ready() {
+        let view = View {
+            step: "unavailable",
+            ..View::default()
+        };
+        return render(&state, StatusCode::SERVICE_UNAVAILABLE, view).await;
     }
     let next = safe_next(f.next.as_deref());
     let phone_form = |error: Msg| View {

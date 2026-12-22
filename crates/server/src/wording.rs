@@ -271,7 +271,7 @@ pub fn t(lang: Lang, key: &str) -> &'static str {
         "member_sign_in" => ("ورود", "تسجيل الدخول", "Sign in"),
         "member_account" => ("حساب کاربری", "الحساب", "Your account"),
         "member_intro" => (
-            "شمارهٔ موبایلتان را بنویسید؛ یک کد {digits}رقمی با پیامک برایتان می‌فرستیم. اگر حساب نداشته باشید، با همین کار ساخته می‌شود.",
+            "شمارهٔ موبایلتان را بنویسید؛ یک کد {digits} رقمی با پیامک برایتان می‌فرستیم. اگر حساب نداشته باشید، با همین کار ساخته می‌شود.",
             "اكتب رقم جوالك؛ سنرسل إليك رمزًا من {digits} أرقام برسالة نصية. إن لم يكن لديك حساب فسيُنشأ بهذه الخطوة.",
             "Enter your mobile number; we will send you a {digits}-digit code by text message. If you do not have an account, this creates one.",
         ),
@@ -314,6 +314,11 @@ pub fn t(lang: Lang, key: &str) -> &'static str {
             "حساب شما و ورودهایش پاک شد. هر وقت بخواهید می‌توانید دوباره وارد شوید.",
             "حُذف حسابك وجلسات دخوله. يمكنك تسجيل الدخول من جديد متى شئت.",
             "Your account and its sign-ins were erased. You can sign in again whenever you like.",
+        ),
+        "member_unavailable" => (
+            "ورود کاربران هنوز در این سایت فعال نشده است.",
+            "تسجيل الدخول غير متاح في هذا الموقع بعد.",
+            "Sign-in is not available on this site yet.",
         ),
         "member_home" => (
             "بازگشت به صفحهٔ اصلی",

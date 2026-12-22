@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{#- End-user sign-in and account (#91): no JavaScript, theme tokens only. `step` is phone, code, account or erased. The words follow the site's language: `t("member_…")`, and the sentences that carry a value (`intro`, `code_sent`, `privacy`) come ready from the handler. -#}
+{#- End-user sign-in and account (#91): no JavaScript, theme tokens only. `step` is phone, unavailable, code, account or erased. The words follow the site's language: `t("member_…")`, and the sentences that carry a value (`intro`, `code_sent`, `privacy`) come ready from the handler. -#}
 {% block title %}{% if step == "account" or step == "erased" %}{{ t("member_account") }}{% else %}{{ t("member_sign_in") }}{% endif %} · {{ site.name }}{% endblock %}
 {% block content %}
 <style>
@@ -32,6 +32,10 @@
 <button type="submit">{{ t("member_send_code") }}</button>
 </form>
 <p class="muted">{{ privacy }}</p>
+{% elif step == "unavailable" %}
+<h1>{{ t("member_sign_in") }}</h1>
+<p>{{ t("member_unavailable") }}</p>
+<p><a href="/">{{ t("member_home") }}</a></p>
 {% elif step == "code" %}
 <h1>{{ t("member_code_h") }}</h1>
 <p>{{ code_sent }}</p>
