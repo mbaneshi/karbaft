@@ -97,13 +97,22 @@ export function changedFields(before: unknown, after: unknown): FieldChange[] {
 export type Preview =
 	| { kind: 'none' }
 	| { kind: 'unavailable' }
-	| { kind: 'changes'; type: string; changes: FieldChange[] };
+	| {
+			kind: 'changes';
+			/** The record type the command names. */
+			type: string;
+			/** The id of the record an update or a delete names; none for a create. */
+			id: string | null;
+			/** The record as it is (or, for a create, as it would be): where its title is read from. */
+			record: Record<string, unknown>;
+			changes: FieldChange[];
+	  };
 
 /**
  * A proposal's preview. No `preview` in its detail: the command offers none.
  * `null`: it cannot be shown now (the input no longer validates, or the
- * record has moved on). Otherwise the fields it changes, with the record
- * type its command names.
+ * record has moved on). Otherwise the fields it changes, with which record
+ * it is: the card must say what is changed, not only how.
  */
 export function previewOf(item: InboxItem): Preview {
 	const d = item.detail ?? {};
@@ -112,7 +121,10 @@ export function previewOf(item: InboxItem): Preview {
 	if (typeof p !== 'object' || p === null) return { kind: 'unavailable' };
 	const { before, after } = p as { before?: unknown; after?: unknown };
 	const type = typeof d.command === 'string' ? d.command.split('.')[0] : '';
-	return { kind: 'changes', type, changes: changedFields(before, after) };
+	const input = fieldsOf(d.input);
+	const id = typeof input.id === 'string' ? input.id : null;
+	const record = before === null || before === undefined ? fieldsOf(after) : fieldsOf(before);
+	return { kind: 'changes', type, id, record, changes: changedFields(before, after) };
 }
 
 /** The heading's count: a full page from the server may not be all there is. */

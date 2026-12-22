@@ -8,11 +8,35 @@
 	 * record's own field labels where the dashboard has them; a field without
 	 * one shows its name. Values can be model text: rendered as text only.
 	 */
-	let { changes, labels = {} }: { changes: FieldChange[]; labels?: Record<string, string> } = $props();
+	let {
+		changes,
+		labels = {},
+		kind = '',
+		title = '',
+		id = null
+	}: {
+		changes: FieldChange[];
+		labels?: Record<string, string>;
+		/** The record type's own label («پرسش»), when the dashboard has it. */
+		kind?: string;
+		/** The record's title, read from the record itself. */
+		title?: string;
+		/** The record's id; `null` for a record that does not exist yet. */
+		id?: string | null;
+	} = $props();
 
 	const show = (v: unknown): string => (typeof v === 'string' ? v : JSON.stringify(v));
 </script>
 
+<!-- Which record: its own title and id, never only the summary's word for it. -->
+<p class="record" data-testid="preview-record">
+	<span class="sub">{kind || INBOX.record}:</span>
+	{#if title}<strong dir="auto">{title}</strong>{/if}
+	{#if id}<Ltr code text={id} />{:else}<span class="sub">({INBOX.newRecord})</span>{/if}
+</p>
+{#if changes.length === 0}
+	<p class="sub" data-testid="preview-no-change">{INBOX.noChange}</p>
+{:else}
 <table class="preview" data-testid="preview">
 	<caption class="sub">{INBOX.previewTitle}</caption>
 	<thead>
@@ -38,8 +62,13 @@
 		{/each}
 	</tbody>
 </table>
+{/if}
 
 <style>
+	.record {
+		margin: 0;
+		overflow-wrap: anywhere;
+	}
 	.preview {
 		inline-size: 100%;
 		border-collapse: collapse;

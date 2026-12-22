@@ -31,6 +31,9 @@ export const INBOX = {
 	after: 'After',
 	empty_value: 'empty',
 	previewUnavailable: 'Preview not available',
+	noChange: 'This proposal changes nothing.',
+	record: 'Record',
+	newRecord: 'new',
 	listSep: ', ',
 	actionLabel: (action: string, source: string) => `${action}: ${source}`
 };

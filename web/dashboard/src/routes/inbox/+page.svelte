@@ -41,6 +41,8 @@
 
 	/** The field labels of each record type, for a proposal's preview; read once, when a preview needs them. */
 	let labels = $state<Record<string, Record<string, string>>>({});
+	/** Each record type's own label and the field its title is in. */
+	let kinds = $state<Record<string, { label: string; titleField: string }>>({});
 	let labelsAsked = false;
 
 	async function loadLabels() {
@@ -48,8 +50,10 @@
 		labelsAsked = true;
 		try {
 			const out: Record<string, Record<string, string>> = {};
+			const types: Record<string, { label: string; titleField: string }> = {};
 			for (const m of await modules()) {
 				for (const e of m.entities) {
+					types[e.type] = { label: e.label, titleField: e.title_field };
 					const byField: Record<string, string> = {};
 					for (const [field, s] of Object.entries(e.schema?.properties ?? {})) {
 						const label = (s as Record<string, unknown>)['x-label'];
@@ -59,6 +63,7 @@
 				}
 			}
 			labels = out;
+			kinds = types;
 		} catch {
 			// Without labels the preview shows the fields' own names.
 		}
@@ -146,7 +151,15 @@
 						</p>
 					{/each}
 					{#if preview.kind === 'changes'}
-						<Preview changes={preview.changes} labels={labels[preview.type] ?? {}} />
+						{@const kind = kinds[preview.type]}
+						{@const titleOf = kind ? preview.record[kind.titleField] : undefined}
+						<Preview
+							changes={preview.changes}
+							labels={labels[preview.type] ?? {}}
+							kind={kind?.label ?? ''}
+							title={typeof titleOf === 'string' ? titleOf : ''}
+							id={preview.id}
+						/>
 					{:else if preview.kind === 'unavailable'}
 						<p class="sub" data-testid="preview-unavailable">{INBOX.previewUnavailable}</p>
 					{/if}

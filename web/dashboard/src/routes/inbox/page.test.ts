@@ -171,9 +171,29 @@ describe('the inbox page', () => {
 		expect(table).toHaveTextContent('۹ تا ۵');
 		expect(table).toHaveTextContent('۹ تا ۶');
 		expect(table).not.toHaveTextContent('ساعت کاری؟');
+		// The card names the record it changes: its kind, its own title and its id.
+		const record = screen.getByTestId('preview-record');
+		await waitFor(() => expect(record).toHaveTextContent('پرسش'));
+		expect(record).toHaveTextContent('ساعت کاری؟');
+		expect(record).toHaveTextContent('f1');
 		// The table replaces the raw input; approving is still one tap.
 		expect(screen.queryByText(/"version":1/)).toBeNull();
 		expect(screen.getByRole('button', { name: label(INBOX.approve, proposed) })).toBeInTheDocument();
+	});
+
+	it('a_proposal_that_changes_nothing_says_so_and_still_names_the_record', async () => {
+		const same = { question: 'ساعت کاری؟', answer: '۹ تا ۵' };
+		const proposed: InboxItem = {
+			...item,
+			detail: { command: 'faq_item.update', origin: 'assistant', provenance: 'internal', input: { id: 'f1', version: 1, data: same }, preview: { before: same, after: same } }
+		};
+		vi.mocked(inbox).mockResolvedValue({ items: [proposed], failed: [] });
+		vi.mocked(modules).mockRejectedValue(new Error('offline'));
+		render(Page);
+		expect(await screen.findByTestId('preview-no-change')).toHaveTextContent(INBOX.noChange);
+		// Without the record types' labels the id still says which record.
+		expect(screen.getByTestId('preview-record')).toHaveTextContent('f1');
+		expect(screen.queryByTestId('preview')).toBeNull();
 	});
 
 	it('a_preview_that_cannot_be_shown_says_so_and_keeps_the_input', async () => {

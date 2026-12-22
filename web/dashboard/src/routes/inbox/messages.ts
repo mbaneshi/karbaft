@@ -35,6 +35,9 @@ export const INBOX = bilingual(
 		after: 'بعد',
 		empty_value: 'خالی',
 		previewUnavailable: 'پیش‌نمایش در دسترس نیست',
+		noChange: 'این پیشنهاد چیزی را عوض نمی‌کند.',
+		record: 'مورد',
+		newRecord: 'تازه',
 		listSep: '، ',
 		actionLabel: (action: string, source: string) => `${action}: ${source}`
 	},

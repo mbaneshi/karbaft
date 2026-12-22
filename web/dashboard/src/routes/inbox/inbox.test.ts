@@ -130,11 +130,18 @@ describe('the approvals inbox logic', () => {
 		// No `preview` key: the command offers none. `null`: it cannot be shown now.
 		expect(previewOf(item())).toEqual({ kind: 'none' });
 		expect(previewOf(item({ detail: { command: 'faq_item.update', input: {}, preview: null } }))).toEqual({ kind: 'unavailable' });
-		expect(previewOf(item({ detail: { command: 'faq_item.create', input: {}, preview: { before: null, after: { question: 'س' } } } }))).toEqual({
+		expect(previewOf(item({ detail: { command: 'faq_item.create', input: { data: {} }, preview: { before: null, after: { question: 'س' } } } }))).toEqual({
 			kind: 'changes',
 			type: 'faq_item',
+			id: null,
+			record: { question: 'س' },
 			changes: [{ field: 'question', before: undefined, after: 'س' }]
 		});
+		// An update names its record: the id from the input, the record as it is now.
+		const update = previewOf(
+			item({ detail: { command: 'faq_item.update', input: { id: 'f1', version: 2 }, preview: { before: { question: 'س', answer: 'الف' }, after: { question: 'س', answer: 'ب' } } } })
+		);
+		expect(update).toMatchObject({ kind: 'changes', id: 'f1', record: { question: 'س', answer: 'الف' } });
 		// Only a proposal carries a preview.
 		expect(previewOf(item({ source: 'changeset', detail: { preview: null } }))).toEqual({ kind: 'none' });
 	});
