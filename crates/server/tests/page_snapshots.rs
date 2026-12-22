@@ -127,6 +127,7 @@ fn vars() -> PackVars {
     PackVars {
         business_name: Some("نمونهٔ کاربافت".into()),
         city: Some("شیراز".into()),
+        ..Default::default()
     }
 }
 

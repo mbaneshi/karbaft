@@ -20,7 +20,8 @@ import brands from './brands.json' with { type: 'json' };
  *
  * The pages are made through the API with the admin user serve.mjs makes;
  * the pack's `{{var|default}}` placeholders are filled here the way
- * `karb pack apply` fills them, with a business name and a city. A home
+ * `karb pack apply` fills them, with a business name and a city (the other
+ * keys are left to their fallbacks, and an optional member is taken out). A home
  * that refers to a `media/` file of its pack (the dental pack's placeholder
  * pictures) has each file uploaded as site media first, as apply does.
  */
@@ -59,7 +60,12 @@ async function upload(request: APIRequestContext, pack: string, file: string): P
 async function home(request: APIRequestContext, pack: string): Promise<unknown> {
 	const text = readFileSync(join(ROOT, 'packs', pack, 'pack.json'), 'utf8');
 	const filled = text.replace(/\{\{([a-z_]+)(?:\|([^}]*))?\}\}/g, (_, name: string, fallback?: string) => VARS[name] ?? fallback ?? '');
-	const p = JSON.parse(filled) as { version: number; pages: { slug: string; doc: unknown }[] };
+	// A member whose whole value is `{{key?}}` is taken out when the key has no value.
+	const p = JSON.parse(filled, (_, v) => {
+		if (v && typeof v === 'object' && !Array.isArray(v))
+			for (const [k, x] of Object.entries(v)) if (typeof x === 'string' && /^\{\{[a-z_]+\?\}\}$/.test(x)) delete v[k];
+		return v;
+	}) as { version: number; pages: { slug: string; doc: unknown }[] };
 	expect(p.version, `${pack}: version 2 or later`).toBeGreaterThanOrEqual(2);
 	let doc = JSON.stringify(p.pages.find((pg) => pg.slug === 'home')!.doc);
 	for (const file of new Set([...doc.matchAll(/"media\/([A-Za-z0-9._-]+)"/g)].map((m) => m[1])))

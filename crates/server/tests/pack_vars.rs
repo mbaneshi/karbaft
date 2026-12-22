@@ -119,7 +119,7 @@ async fn vars_text_is_data() {
 fn unknown_key_is_refused() {
     let dir = tempfile::tempdir().unwrap();
     for text in [
-        "business_name=a\nphone=0912\n",
+        "business_name=a\nfax=0912\n",
         "business_name=a\nbusiness_name=b\n",
         "no equals sign\n",
         "city=شیراز\u{7}\n",
@@ -189,7 +189,7 @@ fn a_bad_vars_file_fails_before_writing() {
     let tmp = tempfile::tempdir().unwrap();
     let cfg = write_config(tmp.path());
     let dir = vars_pack();
-    let f = vars_file(tmp.path(), "phone=0912\n");
+    let f = vars_file(tmp.path(), "fax=0912\n");
     let out = Command::cargo_bin("karb")
         .unwrap()
         .args(["pack", "apply", "--config"])
@@ -203,7 +203,7 @@ fn a_bad_vars_file_fails_before_writing() {
         .get_output()
         .clone();
     let stderr = String::from_utf8(out.stderr).unwrap();
-    assert!(stderr.contains("phone"), "{stderr}");
+    assert!(stderr.contains("fax"), "{stderr}");
     // Refused before the site was opened: not even a database was made.
     assert!(!tmp.path().join("data").exists());
 }
@@ -216,6 +216,7 @@ fn professional_pack_names_the_business() {
     let vars = PackVars {
         business_name: Some("دفتر فنی تابان".into()),
         city: Some("شیراز".into()),
+        ..Default::default()
     };
     let filled = serde_json::to_string(&pack::fill(&pro, &vars).unwrap()).unwrap();
     assert!(!filled.contains("{{"), "{filled}");
@@ -261,6 +262,7 @@ async fn a_demo_is_named_after_the_business() {
     let vars = PackVars {
         business_name: Some("  کلینیک تابان ".into()),
         city: Some("شیراز".into()),
+        ..Default::default()
     };
     let preview = pack::apply(&state, &p, &vars, true).await.unwrap();
     assert!(
@@ -285,6 +287,7 @@ async fn a_demo_is_named_after_the_business() {
         PackVars {
             business_name: Some("   ".into()),
             city: None,
+            ..Default::default()
         },
     ] {
         // Without the pages, whose titles need the name.
@@ -307,4 +310,160 @@ async fn a_demo_is_named_after_the_business() {
     pack::apply(&state, &own, &vars, false).await.unwrap();
     let s: SiteSettings = state.settings.get_typed().await.unwrap();
     assert_eq!(s.name, "  کلینیک تابان  و همکاران");
+}
+
+/// Item 3 of the dentist brief: the contact keys. A vars file gives them in
+/// the form a person types; the pack gets them in the form a block takes.
+#[test]
+fn a_vars_file_reads_the_contact_keys() {
+    let tmp = tempfile::tempdir().unwrap();
+    let f = vars_file(
+        tmp.path(),
+        "business_name=مطب تابان\ncity=شیراز\nphone=۰۷۱-۳۲۳۴ ۵۶۷۸\nmobile=0917 000 0000\n\
+         address=بلوار نمونه، کوچهٔ ۴\nmap_link=https://example.org/m/abc\ninstagram=@taban.clinic\n\
+         hours=شنبه تا چهارشنبه ۹ تا ۱۷\ntagline=لبخند سالم\n",
+    );
+    let v = PackVars::from_file(&f).unwrap();
+    assert_eq!(v.phone.as_deref(), Some("071-3234 5678"));
+    assert_eq!(v.mobile.as_deref(), Some("0917 000 0000"));
+    assert_eq!(v.address.as_deref(), Some("بلوار نمونه، کوچهٔ ۴"));
+    assert_eq!(v.map_link.as_deref(), Some("https://example.org/m/abc"));
+    assert_eq!(
+        v.instagram.as_deref(),
+        Some("https://instagram.com/taban.clinic")
+    );
+    assert_eq!(v.hours.as_deref(), Some("شنبه تا چهارشنبه ۹ تا ۱۷"));
+    assert_eq!(v.tagline.as_deref(), Some("لبخند سالم"));
+    // The page's own address is taken as it is.
+    let f = vars_file(
+        tmp.path(),
+        "instagram=https://www.instagram.com/taban.clinic/\n",
+    );
+    assert_eq!(
+        PackVars::from_file(&f).unwrap().instagram.as_deref(),
+        Some("https://instagram.com/taban.clinic")
+    );
+}
+
+/// A value of the wrong form refuses the file, and the refusal names the
+/// line and the key, never what was typed.
+#[test]
+fn a_contact_key_of_the_wrong_form_is_refused_by_name() {
+    let tmp = tempfile::tempdir().unwrap();
+    for (line, key) in [
+        ("phone=call-me-9123", "phone"),
+        ("mobile=12", "mobile"),
+        ("map_link=http://example.org/secret-place", "map_link"),
+        ("map_link=javascript:secret-place", "map_link"),
+        ("instagram=secret place/x", "instagram"),
+        ("instagram=https://example.org/secret-place", "instagram"),
+    ] {
+        let f = vars_file(tmp.path(), &format!("city=شیراز\n{line}\n"));
+        let err = format!("{:#}", PackVars::from_file(&f).unwrap_err());
+        assert!(err.contains("vars line 2") && err.contains(key), "{err}");
+        let typed = line.split_once('=').unwrap().1;
+        assert!(!err.contains(typed), "the refusal quotes the value: {err}");
+    }
+    let long = format!("hours={}\n", "۹".repeat(81));
+    let f = vars_file(tmp.path(), &long);
+    let err = format!("{:#}", PackVars::from_file(&f).unwrap_err());
+    assert!(err.contains("hours is over 80"), "{err}");
+}
+
+fn contact_vars() -> PackVars {
+    PackVars {
+        business_name: Some("مطب تابان".into()),
+        city: Some("شیراز".into()),
+        phone: Some("071-3234 5678".into()),
+        mobile: Some("0917 000 0000".into()),
+        address: Some("بلوار نمونه، کوچهٔ ۴".into()),
+        map_link: Some("https://example.org/m/abc".into()),
+        instagram: Some("https://instagram.com/taban.clinic".into()),
+        hours: Some("شنبه تا چهارشنبه ۹ تا ۱۷".into()),
+        tagline: Some("لبخند سالم".into()),
+    }
+}
+
+fn directory_pack(name: &str) -> pack::Pack {
+    pack::from_path(
+        &std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../packs")
+            .join(name),
+    )
+    .unwrap()
+}
+
+/// The dental and the engineering pack take every contact key, and read as
+/// a sample without them.
+#[test]
+fn the_dental_and_engineering_packs_take_the_contact_keys() {
+    for name in ["dental", "dental-leads", "engineering"] {
+        let p = directory_pack(name);
+        let filled = serde_json::to_string(&pack::fill(&p, &contact_vars()).unwrap()).unwrap();
+        assert!(!filled.contains("{{"), "{name}: {filled}");
+        for want in [
+            r#""phone":"071-3234 5678""#,
+            r#""mobile":"0917 000 0000""#,
+            r#""address":"بلوار نمونه، کوچهٔ ۴""#,
+            r#""map_href":"https://example.org/m/abc""#,
+            r#""href":"https://instagram.com/taban.clinic""#,
+            r#""hours":"شنبه تا چهارشنبه ۹ تا ۱۷""#,
+            r#""tagline":"لبخند سالم""#,
+            r#""href":"tel:09170000000""#,
+            r#""href":"sms:09170000000""#,
+        ] {
+            assert!(filled.contains(want), "{name}: no {want}");
+        }
+        assert!(!filled.contains("0900-000-0000"), "{name}: a sample number");
+        assert!(!filled.contains("نشانی نمونه"), "{name}: a sample address");
+
+        let plain = serde_json::to_string(&pack::fill(&p, &PackVars::default()).unwrap()).unwrap();
+        assert!(!plain.contains("{{"), "{name}: {plain}");
+        // A field that may not be empty is left out, not filled with nothing.
+        assert!(!plain.contains(r#""map_href""#), "{name}");
+        assert!(!plain.contains(r#""phone""#), "{name}");
+        assert!(plain.contains(r#""mobile":"0900-000-0000""#), "{name}");
+        assert!(plain.contains("(نشانی نمونه)"), "{name}");
+        assert!(plain.contains(r#""href":"tel:+989000000000""#), "{name}");
+    }
+}
+
+/// `--dry-run` shows the keys where they land: the pages and the settings.
+#[test]
+fn dry_run_shows_the_contact_keys() {
+    let tmp = tempfile::tempdir().unwrap();
+    let cfg = write_config(tmp.path());
+    let f = vars_file(
+        tmp.path(),
+        "business_name=مطب تابان\ncity=شیراز\nmobile=0917 000 0000\n\
+         address=بلوار نمونه، کوچهٔ ۴\nmap_link=https://example.org/m/abc\ninstagram=taban.clinic\n\
+         hours=شنبه تا چهارشنبه ۹ تا ۱۷\ntagline=لبخند سالم\n",
+    );
+    let out = Command::cargo_bin("karb")
+        .unwrap()
+        .args(["pack", "apply", "--config"])
+        .arg(&cfg)
+        .arg("--pack")
+        .arg(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../packs/engineering"))
+        .arg("--vars")
+        .arg(&f)
+        .arg("--dry-run")
+        .assert()
+        .success()
+        .get_output()
+        .clone();
+    let stdout = String::from_utf8(out.stdout).unwrap();
+    for want in [
+        "  page home: 0917 000 0000",
+        "  page home: بلوار نمونه، کوچهٔ ۴",
+        "  page home: https://example.org/m/abc",
+        "  page home: tel:09170000000",
+        "  page contact: شنبه تا چهارشنبه ۹ تا ۱۷",
+        "  site site: لبخند سالم",
+        "  chrome chrome: https://instagram.com/taban.clinic",
+        "  brain brain: شنبه تا چهارشنبه ۹ تا ۱۷",
+    ] {
+        assert!(stdout.contains(want), "no {want:?} in:\n{stdout}");
+    }
+    assert!(!stdout.contains("{{"), "{stdout}");
 }

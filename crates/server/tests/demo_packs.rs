@@ -91,6 +91,7 @@ async fn every_pack_applies_on_the_demo_build_and_twice_adds_nothing() {
     let vars = PackVars {
         business_name: Some("نمونهٔ کاربافت".into()),
         city: Some("شیراز".into()),
+        ..Default::default()
     };
     for dir in pack_dirs() {
         let name = dir.file_name().unwrap().to_string_lossy().into_owned();
@@ -235,6 +236,7 @@ async fn pack_v2_applied_on_a_v1_site_changes_no_page() {
     let vars = PackVars {
         business_name: Some("نمونهٔ کاربافت".into()),
         city: Some("شیراز".into()),
+        ..Default::default()
     };
     for dir in pack_dirs() {
         let name = dir.file_name().unwrap().to_string_lossy().into_owned();

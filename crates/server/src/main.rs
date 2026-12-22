@@ -249,8 +249,10 @@ enum PackCommand {
         /// `--vars`, also the filled text of the pages and posts it would add.
         #[arg(long)]
         dry_run: bool,
-        /// A file of `business_name=…` and `city=…` lines that fill the
-        /// pack's `{{business_name}}` and `{{city}}` (as data, in one pass).
+        /// A file of `key=value` lines that fill the pack's `{{key}}`
+        /// placeholders (as data, in one pass): `business_name`, `city`,
+        /// `phone`, `mobile`, `address`, `map_link`, `instagram`, `hours`,
+        /// `tagline`.
         #[arg(long, value_name = "FILE")]
         vars: Option<PathBuf>,
     },
