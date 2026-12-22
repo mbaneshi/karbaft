@@ -1,6 +1,6 @@
 # RFC: credentials, matching and relay for foreign messaging channels
 
-Status: **draft for the founder**, 2026-12-22. The founder's answers are recorded in section 8; one question (the lane of the founder's own Iranian-lane brand sites) is still open (section 9). Docs only. Author: the `sup` session. Starts issue #803 ("Telegram first, then the Meta family, with an RFC before any credential").
+Status: **draft for the founder**, 2026-12-22. The founder's answers are recorded in section 8; the question on the founder's own Iranian-lane brand sites is answered in section 9, with a proposed amendment to ADR 0029 in section 10 that the founder still has to accept. Docs only. Author: the `sup` session. Starts issue #803 ("Telegram first, then the Meta family, with an RFC before any credential").
 Builds on: ADR 0029 (the foreign lane), ADR 0019 (provider accounts), ADR 0023 (integration taxonomy), `2026-12-21-foreign-adapter-contracts.md` (messenger v2, inbound intake, relay), `2026-12-22-host-agent-outbound-mode.md`.
 
 **No credential is created, requested, stored or typed anywhere until the founder accepts this RFC.** This document changes no code.
@@ -124,6 +124,21 @@ No credential before acceptance. No change to Iranian-lane behaviour or to Irani
 5. **First users:** the founder's own sites first (karbaft, aiautobiz, houshkar), acting on the founder's behalf, sending and receiving; then the first foreign client's site.
 6. **Owner alerts (T0):** a core change; the founder applies the label himself.
 
-## 9. Still open
+## 9. The founder's own Iranian-lane brand sites (answered 2026-12-22)
 
-The founder's own sites are not all in the foreign lane. The aiautobiz brand is; karbaft.ir and houshkar.ir are Iranian-lane sites. ADR 0029 says an Iranian site never loads or calls a foreign provider, and neither lane's critical path may depend on the other. Wiring those two to Telegram or the Meta family needs one of: (a) a channel hub on the foreign host that the brand sites talk to through the control room, with a short ADR 0029 amendment for a non-critical, one-way-per-event bridge; (b) only aiautobiz first, the Iranian brand sites keep their Iranian channels; (c) an explicit exception for the founder's own Iranian brand sites. Also to check: whether an Iranian server can reach the provider's API at all.
+The aiautobiz brand is in the foreign lane; karbaft.ir and houshkar.ir are Iranian-lane sites, and ADR 0029 says an Iranian site never loads or calls a foreign provider and that neither lane's critical path depends on the other. The founder chose: **a channel hub on the foreign host, plus a short amendment to ADR 0029.**
+
+## 10. The hub on the foreign host, and the proposed ADR 0029 amendment
+
+**The hub** is a small service on the foreign host, beside the sites. It owns the brand bots and Meta applications of the founder's own brands, receives their webhooks through the inbound intake, and sends through the same adapters.
+
+**The bridge to an Iranian brand site** runs only through the control room, one event at a time:
+- Inbound: the hub hands the verified event to the control room (an outbound call from the foreign host, as the agent already makes); the Iranian site fetches it from the control room. The Iranian site never opens a connection to the foreign host or to a foreign provider.
+- Outbound: the Iranian site asks the control room to queue a send; the hub collects it on its next check-in as a signed command. A send command is a write verb, which the outbound agent does not carry today; it needs its own design and the founder's go.
+- The bridge is best-effort with a time-to-live. If the foreign host or the control room is down, no Iranian page, form or login is affected. Events in transit are not kept past their time-to-live, and customer messages are not stored in the control room after delivery.
+
+**Proposed amendment to ADR 0029** (to be accepted by the founder, then copied into the ADR):
+
+> A foreign-lane host may run a channel hub for the operator's own Iranian-lane brand sites. An Iranian-lane site never calls a foreign provider. It exchanges events with the hub only through the control room, as a non-critical, best-effort bridge with a time-to-live. The bridge may fail without affecting any Iranian site's pages, forms or logins. Events are not kept past their time-to-live.
+
+**Consequences:** a new write verb for the agent (own design); a small inbox in the control room for brand-site events; the hub's own slice after Telegram works for aiautobiz. Iranian customers' data rules and Bale stay as they are.
