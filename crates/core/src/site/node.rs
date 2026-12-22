@@ -4,14 +4,13 @@
 //! kernel reads and checks it (`docs/superpowers/plans/2026-12-20-ui-primitives.md`,
 //! primitive 2).
 
-use super::blocks::{
-    Accepts, Slot, accepts_of, acts_of, builtin_blocks, module_block, reads_of, style_of,
-};
+use super::blocks::{Accepts, Slot, accepts_of, acts_of, builtin_blocks, module_block, style_of};
+use super::composition::{self, Region};
 use super::page::{Band, Block, PageDoc, Section, Spacing};
 use crate::command::FieldErrors;
 use crate::theme::scale::{
-    Align, Columns, Direction, HeightStep, Justify, RadiusStep, Responsive, Screen, Scrim,
-    SpaceStep, Tracks, WidthStep,
+    Align, Columns, Direction, Enter, HeightStep, Hover, Justify, RadiusStep, Responsive, Screen,
+    Scrim, SpaceStep, Tracks, WidthStep,
 };
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -22,6 +21,8 @@ use std::collections::HashSet;
 pub const ROOT_ID: &str = "";
 pub const PAGE: &str = "page";
 pub const SECTION: &str = "section";
+/// A piece instance's child that fills one of its slots (stage 5c).
+pub const SLOT: &str = "slot";
 /// RFC §5.4 limits, checked by [`check_limits`].
 pub const MAX_DEPTH: usize = 8;
 pub const MAX_NODES: usize = 400;
@@ -38,6 +39,9 @@ pub struct Node {
     /// An object; `{}` for the root and a section without an anchor.
     #[serde(default)]
     pub props: Value,
+    /// The piece version an instance is linked to (stage 5c).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub version: Option<u32>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub style: Option<Style>,
     /// What a block that reads shows (map stage 4); refused on any other
@@ -106,6 +110,12 @@ pub struct Style {
     /// A box with a backdrop: the veil that keeps its text readable.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub scrim: Option<Scrim>,
+    /// A page block: how it comes into view (UI primitives stage 6a).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub enter: Option<Enter>,
+    /// A page block: what it does under a pointer.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hover: Option<Hover>,
 }
 
 /// The style keys a section takes, in form order.
@@ -119,8 +129,12 @@ pub const SECTION_STYLE: [&str; 6] = [
 ];
 /// The style keys a page block takes, in form order.
 pub const BLOCK_STYLE: [&str; 3] = ["space_after", "hide_below", "hide_from"];
-/// Every style key: a section's, then `space_after`, then a container's own.
-pub const STYLE_KEYS: [&str; 16] = [
+/// The motion keys every page block takes, in form order (stage 6a); served
+/// as their own kind so the section and block forms stay as they were.
+pub const MOTION_STYLE: [&str; 2] = ["enter", "hover"];
+/// Every style key: a section's, then `space_after`, then a container's own,
+/// then the motion keys.
+pub const STYLE_KEYS: [&str; 18] = [
     "surface",
     "space_block",
     "gap",
@@ -137,6 +151,8 @@ pub const STYLE_KEYS: [&str; 16] = [
     "radius",
     "height",
     "scrim",
+    "enter",
+    "hover",
 ];
 
 impl Style {
@@ -191,6 +207,7 @@ impl Node {
             type_: type_.to_owned(),
             variant,
             props,
+            version: None,
             style: None,
             bind: None,
             on: None,
@@ -227,33 +244,40 @@ impl Node {
 }
 
 /// Which child a parent accepts on a page: the root accepts a section; a
-/// section, and a block whose entry accepts page blocks (a container, stage
-/// 5b), accept a page block (built in, `Slot::Page`, or a module block); a
-/// leaf holds nothing.
+/// section, a slot fill and a block whose entry accepts page blocks (a
+/// container, stage 5b) accept a page block (built in, `Slot::Page`, a
+/// module block or a piece of region page, stage 5c); a piece holds only
+/// its slot fills; a leaf holds nothing.
 pub fn page_accepts(parent: &str, child: &str) -> bool {
+    let region = |t: &str| composition::latest(t).map(|p| p.region);
+    if parent != PAGE && region(parent).is_some() {
+        return child == SLOT;
+    }
     let page_block = || {
         builtin_blocks()
             .iter()
             .any(|b| b.type_ == child && b.slot == Slot::Page)
             || module_block(child).is_some()
+            || region(child) == Some(Region::Page)
     };
     match parent {
         PAGE => child == SECTION,
-        SECTION => page_block(),
+        SECTION | SLOT => page_block(),
         p => accepts_of(p) == Some(Accepts::PageBlocks) && page_block(),
     }
 }
 
 /// Which style keys a node type may carry: a section [`SECTION_STYLE`], a
-/// page block (built in or module) [`BLOCK_STYLE`] plus its entry's own
-/// keys (a container's, stage 5b), the root none.
+/// page block (built in or module) [`BLOCK_STYLE`], [`MOTION_STYLE`] and
+/// its entry's own keys (a container's, stage 5b), the root none.
 pub fn style_allowed(type_: &str, key: &str) -> bool {
     match type_ {
         PAGE => false,
         SECTION => SECTION_STYLE.contains(&key),
         t => {
             let own = || style_of(t).is_some_and(|s| s.contains(&key));
-            page_accepts(SECTION, t) && (BLOCK_STYLE.contains(&key) || own())
+            let block = BLOCK_STYLE.contains(&key) || MOTION_STYLE.contains(&key);
+            page_accepts(SECTION, t) && (block || own())
         }
     }
 }
@@ -264,8 +288,9 @@ fn style_fits(type_: &str, style: &Option<Style>) -> bool {
 }
 
 /// The style keys per node kind with their steps, for the editor and the
-/// assistant: `{"section": .., "block": .., "<container type>": ..}`;
-/// "section" and "block" as before stage 5b, then one entry per base type
+/// assistant: `{"section": .., "block": .., "motion": .., "<container type>": ..}`;
+/// "section" and "block" as before stage 5b, "motion" the keys every page
+/// block takes besides (stage 6a, with a hint), then one entry per base type
 /// with keys of its own ([`BLOCK_STYLE`] then its own). Every key optional,
 /// `null` (labelled «پیش‌فرض») to clear it; a key that changes by screen is
 /// `anyOf: [<its steps>, {base, tablet, desktop}]`.
@@ -313,7 +338,12 @@ pub fn style_schema() -> Value {
             .collect();
         json!({"type": "object", "additionalProperties": false, "x-order": keys, "properties": props})
     };
-    let mut out = json!({"section": kind(&SECTION_STYLE), "block": kind(&BLOCK_STYLE)});
+    let mut motion = kind(&MOTION_STYLE);
+    for k in MOTION_STYLE {
+        motion["properties"][k]["x-hint"] = json!(MOTION_HINT);
+    }
+    let mut out = json!({"section": kind(&SECTION_STYLE), "block": kind(&BLOCK_STYLE),
+        "motion": motion});
     for b in builtin_blocks()
         .iter()
         .filter(|b| !b.layout.style.is_empty())
@@ -324,7 +354,10 @@ pub fn style_schema() -> Value {
     out
 }
 
-const STYLE_LABELS: [(&str, &str); 16] = [
+const MOTION_HINT: &str =
+    "فقط وقتی دیده می‌شود که پویانمایی سایت روشن باشد و بازدیدکننده حرکت کمتر نخواسته باشد.";
+
+const STYLE_LABELS: [(&str, &str); 18] = [
     ("surface", "رنگ زمینه"),
     ("space_block", "فاصلهٔ بالا و پایین"),
     ("gap", "فاصلهٔ میان بلوک‌ها"),
@@ -341,6 +374,8 @@ const STYLE_LABELS: [(&str, &str); 16] = [
     ("radius", "گردی گوشه"),
     ("height", "کمترین بلندی"),
     ("scrim", "پردهٔ روی تصویر"),
+    ("enter", "ورود به دید"),
+    ("hover", "زیر نشانگر"),
 ];
 
 /// Style a stored page holds that no screen would show (`hide_from` at or
@@ -368,18 +403,38 @@ pub fn check_style(doc: &Value) -> Vec<(String, String)> {
     out
 }
 
+/// Bounds on a tree's depth, node count and children per node.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Limits {
+    pub depth: usize,
+    pub nodes: usize,
+    pub children: usize,
+}
+
+/// A page's bounds (RFC §5.4).
+pub const PAGE_LIMITS: Limits = Limits {
+    depth: MAX_DEPTH,
+    nodes: MAX_NODES,
+    children: MAX_CHILDREN,
+};
+
 /// Depth, node count and children per node, as `("/doc", code)` with codes
 /// `node.depth`, `node.count`, `node.children`, each at most once.
 pub fn check_limits(root: &Node) -> Vec<(String, String)> {
+    check_limits_with(root, &PAGE_LIMITS)
+}
+
+/// [`check_limits`] with the given bounds; the same pointer and codes.
+pub fn check_limits_with(root: &Node, l: &Limits) -> Vec<(String, String)> {
     let (mut depth, mut count, mut wide) = (false, 0, false);
     for (path, n) in root.walk() {
-        depth |= path.len() + 1 > MAX_DEPTH;
+        depth |= path.len() + 1 > l.depth;
         count += 1;
-        wide |= n.children.len() > MAX_CHILDREN;
+        wide |= n.children.len() > l.children;
     }
     [
         (depth, "node.depth"),
-        (count > MAX_NODES, "node.count"),
+        (count > l.nodes, "node.count"),
         (wide, "node.children"),
     ]
     .into_iter()
@@ -390,10 +445,12 @@ pub fn check_limits(root: &Node) -> Vec<(String, String)> {
 
 /// `node.parent` for each child a block does not accept, with whole-page
 /// pointers. The root's and the sections' children are checked as before
-/// (`block.unknown`, the section's own checks).
+/// (`block.unknown`, the section's own checks); a piece's and a slot's by
+/// `composition::check_instance`.
 pub fn check_nesting(root: &Node) -> Vec<(String, String)> {
     let mut out = vec![];
-    for (path, n) in root.walk().filter(|(p, _)| p.len() >= 2) {
+    let own = |n: &Node| n.type_ == SLOT || composition::is_instance(&n.type_, n.version.is_some());
+    for (path, n) in root.walk().filter(|(p, n)| p.len() >= 2 && !own(n)) {
         for (i, c) in n.children.iter().enumerate() {
             if !page_accepts(&n.type_, &c.type_) {
                 let mut at = path.clone();
@@ -454,7 +511,7 @@ fn refuse_common(parent: &str, n: &Node) -> Result<(), FieldErrors> {
     if !page_accepts(parent, &n.type_) {
         return Err(refused("node.parent", &n.id, "not accepted by its parent"));
     }
-    if n.bind.is_some() && reads_of(&n.type_).is_none() {
+    if n.bind.is_some() && !super::source::may_bind(&n.type_) {
         return Err(refused(
             "node.bind",
             &n.id,
@@ -479,8 +536,9 @@ fn refuse_common(parent: &str, n: &Node) -> Result<(), FieldErrors> {
 }
 
 /// A stored block and its children as nodes.
-fn block_node(b: &Block) -> Node {
+pub(crate) fn block_node(b: &Block) -> Node {
     let mut n = Node::leaf(&b.id, &b.type_, b.variant.clone(), b.props.clone());
+    n.version = b.version;
     n.style = b.style.filter(|s| *s != Style::default());
     n.bind = b.bind.clone();
     n.on = b.on.clone();
@@ -498,6 +556,7 @@ fn node_block(parent: &str, b: &Node) -> Result<Block, FieldErrors> {
         type_: b.type_.clone(),
         variant: b.variant.clone(),
         props: b.props.clone(),
+        version: b.version,
         style: b.style.filter(|s| *s != Style::default()),
         bind: b.bind.clone(),
         on: b.on.clone(),

@@ -250,6 +250,7 @@ Estimates, each replaced by the measured number when its pull request opens. The
 | Stage 2b, submit and dry run | about +250 | stage 2 plan |
 | Stages 3 to 6 | about +500, +15, +100, then −1,300 | this program |
 | Page model, first stage | about +60 and −890 | the page model RFC |
+| Stage 7, versioned Document | +1,239 (measured, PR #725, rebased on stage 3a: 32,848 before, 34,087 after; the limit becomes 34,092) | stage 7 plan |
 | UI primitives, stage 1 (Definition) | measured, PR #679; alone it sets the limit to 27,441 | the UI lane |
 | UI primitives, stage 2a (Node) and 2b (Change) | 2a +397 measured (draft PR #683); 2b about +200 | the UI lane |
 | UI primitives, later stages | the rest of about +910 and −250 | the UI primitives inventory |

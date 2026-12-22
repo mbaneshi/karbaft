@@ -65,17 +65,28 @@ const INFRASTRUCTURE: &[&str] = &[
 /// The audit trail itself (append-only).
 const AUDIT_TRAIL: &[&str] = &["event_log", "revisions", "audit"];
 
+/// Business data with no event of its own: it is written only inside its
+/// owner's command, in the same transaction as the owner's event. A page's
+/// versions are written under `page.*`, the theme's under `settings.update`
+/// (stage 7, #725). They are deliberately in neither list above, so K1
+/// treats them as business tables: a write to them without an event, or one
+/// a failed command leaves behind, still fails here.
+const UNDER_OWNER_EVENT: &[&str] = &["document", "document_version", "document_pin"];
+
 /// Pure reads: they write nothing, so K1 holds for them trivially and the
 /// fault injection has nothing to bite on. K3 still runs them.
 /// `appointment.find_slots`: free times only, no personal data, no event.
 /// `appointment.day`: the schedule, read-only.
 /// `crm.outreach.check`: whether a draft would be approved, on a read snapshot.
 /// `job.list`: the state of each job, read-only.
+/// `document.history`, `document.get`: a document's versions, read-only.
 const READS: &[&str] = &[
     "appointment.find_slots",
     "appointment.day",
     "crm.outreach.check",
     "job.list",
+    "document.history",
+    "document.get",
 ];
 
 /// Commands allowed to call a provider, and the one call each may make.
@@ -560,6 +571,14 @@ fn sample(type_: &str, n: u32) -> Value {
         "seo_meta" => json!({"address": format!("/k1-seo-{n}"), "title": format!("عنوان {n}")}),
         "seo_tag" => json!({"name": format!("k1-tag-{n}"), "content": "x"}),
         "seo_site" => json!({"name": format!("سازمان {n}"), "defaults": false}),
+        // A piece version is never edited and a (type, version) is written
+        // once: the same data for every `n`, so `update` saves it unchanged.
+        "composition" => json!({"type": "lib_k1_row", "version": 1, "label": "ردیف",
+            "region": "page", "schema": {"type": "object", "additionalProperties": false,
+                "properties": {"title": {"type": "string", "maxLength": 80}}},
+            "variants": [{"id": "card", "label": "کارت", "body": {"id": "title",
+                "type": "heading", "props": {"text": "{{props.title}}", "level": 2}}}],
+            "fixtures": [{"title": "نمونه"}]}),
         other => panic!(
             "no sample data for entity type {other:?}: add one to sample() in \
              crates/server/tests/kernel_invariants.rs"
@@ -763,6 +782,23 @@ async fn create(w: &World, type_: &str) -> String {
     out["id"].as_str().unwrap().to_owned()
 }
 
+/// A page saved twice (versions 1 and 2), made by the owner (setup).
+async fn page_v2(w: &World) -> String {
+    let id = create(w, "page").await;
+    let mut data = sample("page", 1);
+    data["title"] = json!("صفحه دوم");
+    w.state
+        .commands
+        .run(
+            &w.owner,
+            "page.update",
+            json!({"id": id, "version": 1, "data": data}),
+        )
+        .await
+        .unwrap();
+    id
+}
+
 /// A `fleet_site_request` row in `state`, made by the owner (setup).
 async fn site_request(w: &World, state: &str) -> String {
     let mut data = sample("fleet_site_request", 1);
@@ -831,6 +867,26 @@ async fn prepare(w: &World, name: &str) -> Value {
             "value": {"primary": "#112233", "accent": "#445566", "radius": 4, "scale": 1.0}}),
         "notify.link_code" => json!({}),
         "job.list" => json!({}),
+        // A page at version 2, put back to version 1.
+        "document.revert" => {
+            let id = page_v2(w).await;
+            json!({"kind": "page", "id": id, "version": 1, "base": 2})
+        }
+        "document.history" => json!({"kind": "page", "id": page_v2(w).await}),
+        "document.get" => json!({"kind": "page", "id": page_v2(w).await, "version": 1}),
+        "document.pin" => {
+            json!({"kind": "page", "id": create(w, "page").await, "version": 1, "label": "خوب"})
+        }
+        // An existing pin, removed.
+        "document.unpin" => {
+            let input = json!({"kind": "page", "id": create(w, "page").await, "version": 1});
+            w.state
+                .commands
+                .run(&w.owner, "document.pin", input.clone())
+                .await
+                .unwrap();
+            input
+        }
         // Two proposals past their expiry and one settled row older than 30
         // days that still holds text: the pass writes three events in one
         // transaction.
@@ -1405,8 +1461,21 @@ async fn prepare(w: &World, name: &str) -> Value {
                 set
             }
         }
+        // Pieces are saved only with the page builder on.
+        "composition.save" => {
+            layout_on(w).await;
+            json!({"piece": sample("composition", 1), "base_version": 0})
+        }
+        "composition.remove" => {
+            layout_on(w).await;
+            create(w, "composition").await;
+            json!({"type": "lib_k1_row", "version": 1})
+        }
         _ => {
             let (type_, verb) = name.rsplit_once('.').expect("qualified command name");
+            if type_ == "composition" {
+                layout_on(w).await;
+            }
             crm_parents(w).await;
             shop_parents(w).await;
             let input = generic_input(w, type_, verb).await;
@@ -1416,6 +1485,17 @@ async fn prepare(w: &World, name: &str) -> Value {
             input
         }
     }
+}
+
+/// Turns the page builder on (pieces are saved only with it on).
+async fn layout_on(w: &World) {
+    sqlx::query(
+        r#"INSERT OR REPLACE INTO settings ("group", value, version, updated_by, updated_at)
+           VALUES ('layout', '{"enabled":true}', 1, 'k1', '2026-12-21T00:00:00.000Z')"#,
+    )
+    .execute(&w.state.pool)
+    .await
+    .unwrap();
 }
 
 /// The input of a generic entity command (`<type>.<verb>`), after its setup.
@@ -1736,6 +1816,9 @@ const CAUSE_NOT_APPLICABLE: &[&str] = &[
     "notify.link_code",
     // Read only on a snapshot; writes nothing (listed in READS).
     "job.list",
+    // Read only; write nothing (listed in READS).
+    "document.history",
+    "document.get",
     // Not read only: sets a flag in job_state, classed as infrastructure, and
     // appends its event, so the probe sees no business change.
     "job.pause",
@@ -1792,6 +1875,31 @@ async fn known_cause_gaps_are_still_gaps() {
             Some(false),
             "{name} now carries the cause (or changes nothing): remove it from KNOWN_CAUSE_GAPS"
         );
+    }
+}
+
+/// Document versions are business data covered by their owner's event: a
+/// page save and a theme save each change `document_version` and append an
+/// event, and the fault injection of `k1_f3_...` reaches them (both commands
+/// are in the registry).
+#[tokio::test]
+async fn k1_document_versions_are_written_under_the_owners_event() {
+    for t in UNDER_OWNER_EVENT {
+        assert!(is_business(t), "{t} must be business data for K1 to see it");
+    }
+    for name in [
+        "page.update",
+        "page.change",
+        "settings.update",
+        "document.revert",
+    ] {
+        let run = run_ok(name).await;
+        assert!(
+            run.business.contains("document_version"),
+            "{name} wrote no version: {:?}",
+            run.business
+        );
+        assert!(run.events >= 1, "{name} wrote no event");
     }
 }
 

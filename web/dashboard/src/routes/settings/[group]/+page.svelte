@@ -1,14 +1,16 @@
 <script lang="ts">
 	import { page } from '$app/state';
-	import { getSettings, putSettings, schema } from '$lib/api/settings';
+	import { getSettings, putSettings, schema, themeRevisions } from '$lib/api/settings';
 	import { NETWORK_ERROR, Problem } from '$lib/api';
 	import { Button, ErrorPanel, PageHeader, Skeleton, toasts } from '$lib/components';
 	import { fieldMessage, problemMessage } from '$lib/messages';
+	import { ENTITIES } from '$lib/messages/entities';
 	import { KIT } from '$lib/messages/kit';
 	import { SETTINGS } from '$lib/messages/settings';
 	import SchemaForm from '$lib/SchemaForm.svelte';
+	import DocHistory from '$lib/DocHistory.svelte';
 	import { settingsValue } from '$lib/entityPayload';
-	import type { Errors, Group } from '$lib/types';
+	import type { Errors, Group, Revision } from '$lib/types';
 	import { siteInfo } from '$lib/api/site';
 	import ThemePreview from '../ThemePreview.svelte';
 	import HeaderPreview from '../HeaderPreview.svelte';
@@ -21,6 +23,9 @@
 	let group = $state<Group | null>(null);
 	let value = $state<Record<string, unknown>>({});
 	let version = $state(0);
+	/** The values as last loaded or saved, to tell unsaved edits. */
+	let savedJson = $state('');
+	const dirty = $derived(savedJson !== '' && JSON.stringify(value) !== savedJson);
 	let errorCodes = $state<Errors>({});
 	let failure = $state('');
 	let loadFailure = $state('');
@@ -28,6 +33,8 @@
 	let busy = $state(false);
 	let loading = $state(true);
 	let reloadKey = $state(0);
+	let history = $state<Revision[]>([]);
+	let restored = $state(false);
 
 	$effect(() => {
 		const name = page.params.group ?? '';
@@ -37,6 +44,8 @@
 		failure = loadFailure = '';
 		conflict = false;
 		errorCodes = {};
+		history = [];
+		restored = false;
 		(async () => {
 			try {
 				const [s, got] = await Promise.all([schema(), getSettings(name)]);
@@ -44,7 +53,16 @@
 				value = found ? settingsValue(found.schema, got.value) : got.value;
 				group = found;
 				version = got.version;
+				savedJson = JSON.stringify(value);
 				if (!group) loadFailure = SETTINGS.notFound;
+				if (name === 'theme') {
+					try {
+						history = await themeRevisions();
+					} catch {
+						// Older history is useful but must not hide the working form.
+						history = [];
+					}
+				}
 			} catch (e) {
 				loadFailure = e instanceof Problem ? problemMessage(e) : NETWORK_ERROR;
 			} finally {
@@ -62,6 +80,8 @@
 		try {
 			const res = await putSettings(group.group, v, version);
 			version = res.version;
+			savedJson = JSON.stringify(v);
+			restored = false;
 			toasts.show(SETTINGS.saved, 'success');
 		} catch (e) {
 			if (!(e instanceof Problem)) failure = NETWORK_ERROR;
@@ -80,6 +100,14 @@
 		} finally {
 			busy = false;
 		}
+	}
+
+	function restore(data: Record<string, unknown>) {
+		if (!group) return;
+		// Settings contain nested objects and arrays; do not let an unsaved
+		// draft mutate the history item held by the page.
+		value = settingsValue(group.schema, structuredClone(data));
+		restored = true;
 	}
 
 	const isTheme = $derived(group?.group === 'theme');
@@ -120,6 +148,7 @@
 	{:else}
 		<div class="screen" class:with-preview={isTheme || isSite} class:theme={isTheme}>
 			<div class="form">
+				{#if restored}<p class="notice" role="status">{ENTITIES.restoredNotice}</p>{/if}
 				{#if failure}
 					<div class="failure" role="alert">
 						<p>{failure}</p>
@@ -127,6 +156,16 @@
 					</div>
 				{/if}
 				<SchemaForm schema={formSchema ?? group.schema} bind:value {errorCodes} {busy} onsubmit={save} />
+				{#if isTheme}
+					<DocHistory
+						kind="settings:theme"
+						id="theme"
+						head={version}
+						{dirty}
+						onreverted={() => void reloadKey++}
+						older={{ revisions: history, onrestore: restore }}
+					/>
+				{/if}
 			</div>
 			{#if isTheme}
 				<div class="side">

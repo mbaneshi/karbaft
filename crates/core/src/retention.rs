@@ -53,6 +53,8 @@ pub struct Report {
     pub user_codes: u64,
     /// Finished run-once jobs past [`JOB_ONCE_DAYS`].
     pub run_once_jobs: u64,
+    /// Document versions past the keep rule (`document::prune`).
+    pub document_versions: u64,
 }
 
 /// The ids an entity's retention rule selects, oldest first; `?1` is the cutoff.
@@ -152,6 +154,9 @@ pub async fn sweep(
     report.end_users = crate::end_user::sweep(pool, now).await?;
     report.chat_links = crate::bot_link::sweep(pool, now).await?;
     report.user_codes = crate::phone_signin::sweep(pool, now).await?;
+    let mut tx = pool.begin_with("BEGIN IMMEDIATE").await?;
+    report.document_versions = crate::document::prune(&mut tx, now).await?;
+    tx.commit().await?;
     // Last: the table's append-only trigger aborts a delete of rows younger
     // than SQLite's own 400 days, which only an injected clock running ahead
     // of the real one can ask for. Running last, that abort cannot skip the

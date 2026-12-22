@@ -46,6 +46,9 @@ const RESERVED_TABLES: &[&str] = &[
     "event_log",
     "site_modules",
     "changeset",
+    "document",
+    "document_version",
+    "document_pin",
     "agent_message",
     "_sqlx_migrations",
 ];
@@ -494,6 +497,10 @@ impl ModuleRegistry {
                     "invalid module id {:?}: must match ^[a-z][a-z0-9_]*$",
                     manifest.id
                 );
+            }
+            // `lib_` is the prefix of a site's pieces (UI primitives stage 5c).
+            if manifest.id == "lib" {
+                bail!("module id lib is reserved for a site's pieces");
             }
             if !ids.insert(manifest.id.clone()) {
                 bail!("duplicate module id: {}", manifest.id);

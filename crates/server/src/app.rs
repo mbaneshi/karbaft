@@ -146,6 +146,24 @@ async fn fleet_only_on_control_room(state: &AppState) -> anyhow::Result<()> {
     Ok(())
 }
 
+/// Stage 7 (#725): pages and the theme saved before versions existed get
+/// one starting version each, before any lane or job can write. Idempotent:
+/// a later boot finds nothing to do. Runs as the system actor.
+async fn backfill_documents(state: &AppState) -> anyhow::Result<()> {
+    let ctx = Ctx {
+        lang: None,
+        actor: Actor::system(),
+        clock: state.clock.clone(),
+        ids: state.ids.clone(),
+        cause: None,
+    };
+    let n = karb_core::document::backfill(&state.pool, &ctx).await?;
+    if n > 0 {
+        tracing::info!(versions = n, "starting document versions written");
+    }
+    Ok(())
+}
+
 /// Providers from the site config: Bale when `[bale]` is present, each
 /// `[[sms]]` and then each `[[ai]]` in file order (failover order), then
 /// Zibal when `[zibal]` is.
@@ -537,6 +555,7 @@ pub async fn build_app_with(
         None => None,
     };
     let (state, engine) = build_parts(config, modules, caps.clone()).await?;
+    backfill_documents(&state).await?;
     if let (Some(cr), Some(transport)) = (&state.config.control_room, fleet_transport) {
         crate::fleet::spawn_poller(
             &state,
@@ -604,7 +623,11 @@ pub async fn build_state(
     modules: Vec<Box<dyn Module>>,
     caps: Capabilities,
 ) -> anyhow::Result<AppState> {
-    Ok(build_parts(config, modules, caps).await?.0)
+    let state = build_parts(config, modules, caps).await?.0;
+    // A one-shot command may save a page before the server first boots on
+    // this version: the starting versions come first.
+    backfill_documents(&state).await?;
+    Ok(state)
 }
 
 /// [`build_state`] plus the engine's stores, for the background tick.
@@ -645,6 +668,10 @@ async fn build_parts(
         bus.clone(),
     )
     .await?;
+    // The dashboard's views and reads (stage 6b-1), once every source is in.
+    crate::views::install()?;
+    // The site's pieces (UI primitives stage 5c), once their table exists.
+    karb_core::site::library::load(&pool).await?;
     let registry = Arc::new(registry);
     let settings = Arc::new(SettingsStore::new(
         pool.clone(),
@@ -686,6 +713,16 @@ async fn build_parts(
     let changesets = Changesets::new(entities.clone(), modules.entity("page"))
         .with_settings((*settings).clone());
     changesets.register_commands(&mut commands);
+    karb_core::document::commands::register(
+        &mut commands,
+        karb_core::document::commands::Deps {
+            pool: pool.clone(),
+            policy: policy.clone(),
+            entities: entities.clone(),
+            page: modules.entity("page"),
+            settings: (*settings).clone(),
+        },
+    );
     let proposals = Proposals::new(pool.clone(), clock.clone());
     proposals.register_commands(&mut commands);
     let engine =

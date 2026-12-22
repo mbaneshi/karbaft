@@ -2,6 +2,7 @@ import { fireEvent, render, screen } from '@testing-library/svelte';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import Ref from './Ref.svelte';
 import { UI } from '$lib/messages/ui';
+import { NETWORK_ERROR } from '$lib/api';
 
 const json = (body: unknown) => new Response(JSON.stringify(body), { headers: { 'content-type': 'application/json' } });
 const MODULES = [
@@ -61,5 +62,18 @@ describe('Ref', () => {
 		await vi.waitFor(() => expect(screen.getByRole('combobox', { name: 'مخاطب' })).toHaveValue(UI.refRemoved));
 		await fireEvent.click(screen.getByRole('button', { name: `${UI.refClear}: مخاطب` }));
 		expect(screen.queryByRole('button', { name: `${UI.refClear}: مخاطب` })).toBeNull();
+	});
+
+	it('reports a server failure while searching', async () => {
+		vi.stubGlobal(
+			'fetch',
+			vi.fn(async (input: RequestInfo | URL) => {
+				const path = new URL(String(input), 'http://x').pathname;
+				if (path === '/v1/modules') return json(MODULES);
+				return new Response('', { status: 503 });
+			})
+		);
+		render(Ref, { id: 'f-contact4', label: 'مخاطب', field, value: null });
+		expect(await screen.findByRole('alert')).toHaveTextContent(NETWORK_ERROR);
 	});
 });

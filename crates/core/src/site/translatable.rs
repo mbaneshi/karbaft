@@ -3,6 +3,7 @@
 
 use super::blocks::{block_def, block_translatable, is_container};
 use super::node::{doc_blocks, for_each_block_mut};
+use crate::definition::Translatable;
 use crate::translation::{Translation, source_hash};
 use serde_json::Value;
 use std::collections::BTreeMap;
@@ -26,7 +27,18 @@ fn item_text(v: &Value) -> Option<&str> {
 /// Whether a type shows no text of its own: a container (its children
 /// carry the text) or a built-in block without props (a divider).
 fn textless(t: &str) -> bool {
-    is_container(t) || block_def(t).is_some_and(|d| d.schema.get("properties").is_none())
+    let piece = t == super::node::SLOT || super::composition::is_piece(t);
+    piece || is_container(t) || block_def(t).is_some_and(|d| d.schema.get("properties").is_none())
+}
+
+/// A block's translatable fields: a piece instance's from its version's
+/// props schema (stage 5c), any other block's from its type.
+fn spec_of(b: &Value) -> Option<Translatable> {
+    let t = b["type"].as_str()?;
+    match super::composition::is_instance(t, !b["version"].is_null()) {
+        true => super::composition::translatable_of(b),
+        false => block_translatable(t),
+    }
 }
 
 /// Ids of the page's blocks whose text cannot be translated yet (every
@@ -39,7 +51,7 @@ pub fn untranslatable_blocks(page: &Value) -> Vec<String> {
         .filter(|b| {
             b["type"]
                 .as_str()
-                .is_none_or(|t| block_translatable(t).is_none() && !textless(t))
+                .is_none_or(|t| spec_of(b).is_none() && !textless(t))
         })
         .map(|b| b["id"].as_str().unwrap_or_default().to_owned())
         .collect()
@@ -65,10 +77,7 @@ pub fn page_fields(page: &Value) -> Fields {
         out.push(("title".into(), t.into()));
     }
     for (_, b) in doc_blocks(&page["doc"]) {
-        let (Some(id), Some(ty)) = (b["id"].as_str(), b["type"].as_str()) else {
-            continue;
-        };
-        let Some(spec) = block_translatable(ty) else {
+        let (Some(id), Some(spec)) = (b["id"].as_str(), spec_of(b)) else {
             continue;
         };
         for p in &spec.props {
@@ -173,11 +182,7 @@ fn apply_block(b: &mut Value, m: &Merged) {
         .and_then(Value::as_str)
         .unwrap_or_default()
         .to_owned();
-    let Some(spec) = b
-        .get("type")
-        .and_then(Value::as_str)
-        .and_then(block_translatable)
-    else {
+    let Some(spec) = spec_of(b) else {
         return;
     };
     let Some(props) = b.get_mut("props").and_then(Value::as_object_mut) else {

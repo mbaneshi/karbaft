@@ -210,6 +210,39 @@ enum PagesCommand {
         #[arg(long)]
         dry_run: bool,
     },
+    /// Turn every piece placed on every page into the page's own blocks
+    /// (the back-out of UI primitives stage 5c; run it before going back to
+    /// an older binary). Prints `page <slug>: detached <n>` per page, with
+    /// the number of repeats over a source when there are any.
+    DetachAll {
+        #[arg(long)]
+        config: PathBuf,
+        /// Report what would change, write nothing.
+        #[arg(long)]
+        dry_run: bool,
+    },
+    /// Put every twin (version 2 of a built-in block) on every page back to
+    /// its template, so the page is stored as before its owner converted it
+    /// (the back-out of UI primitives stage 5d; run it before going back to
+    /// an older binary). Prints `page <slug>: untwinned <n>` per page.
+    Untwin {
+        #[arg(long)]
+        config: PathBuf,
+        /// Report what would change, write nothing.
+        #[arg(long)]
+        dry_run: bool,
+    },
+    /// Clear every motion step (`enter`, `hover`) on every page, keeping
+    /// every other style key (the back-out of UI primitives stage 6a; run it
+    /// before going back to an older binary). Prints `page <slug>: unmotion
+    /// <n>` per page.
+    Unmotion {
+        #[arg(long)]
+        config: PathBuf,
+        /// Report what would change, write nothing.
+        #[arg(long)]
+        dry_run: bool,
+    },
 }
 
 #[derive(Subcommand)]
@@ -465,7 +498,16 @@ async fn main() -> anyhow::Result<()> {
         } => pack_apply(Config::load(&config)?, &pack, vars.as_deref(), dry_run).await,
         Command::Pages {
             command: PagesCommand::Flatten { config, dry_run },
-        } => pages_flatten(Config::load(&config)?, dry_run).await,
+        } => pages_flatten(Config::load(&config)?, dry_run, "flatten").await,
+        Command::Pages {
+            command: PagesCommand::DetachAll { config, dry_run },
+        } => pages_flatten(Config::load(&config)?, dry_run, "detach-all").await,
+        Command::Pages {
+            command: PagesCommand::Untwin { config, dry_run },
+        } => pages_flatten(Config::load(&config)?, dry_run, "untwin").await,
+        Command::Pages {
+            command: PagesCommand::Unmotion { config, dry_run },
+        } => pages_flatten(Config::load(&config)?, dry_run, "unmotion").await,
         Command::Wallet { command } => wallet_command(command).await,
         Command::Data { command } => data_command(command).await,
         Command::Translations {
@@ -722,7 +764,8 @@ async fn wallet_command(command: WalletCommand) -> anyhow::Result<()> {
 }
 
 /// `karb pages flatten`: as the system actor, through `page.change`.
-async fn pages_flatten(config: Config, dry_run: bool) -> anyhow::Result<()> {
+/// `pages flatten`, `pages detach-all` or `pages untwin`, by `tool`.
+async fn pages_flatten(config: Config, dry_run: bool, tool: &str) -> anyhow::Result<()> {
     let db_file = config.data_dir.join(db::DB_FILE);
     anyhow::ensure!(db_file.exists(), "no database at {}", db_file.display());
     let caps = karb_server::app::capabilities(&config)?;
@@ -730,8 +773,31 @@ async fn pages_flatten(config: Config, dry_run: bool) -> anyhow::Result<()> {
         vec![Box::new(karb_core::site::SiteModule)];
     modules.extend(karb_modules::all());
     let state = karb_server::app::build_state(config, modules, caps).await?;
-    for page in karb_server::pages_cli::flatten(&state, dry_run).await? {
-        println!("{page}");
+    use karb_server::pages_cli;
+    let lines: Vec<String> = match tool {
+        "detach-all" => pages_cli::detach_all(&state, dry_run)
+            .await?
+            .iter()
+            .map(ToString::to_string)
+            .collect(),
+        "untwin" => pages_cli::untwin(&state, dry_run)
+            .await?
+            .iter()
+            .map(ToString::to_string)
+            .collect(),
+        "unmotion" => pages_cli::unmotion(&state, dry_run)
+            .await?
+            .iter()
+            .map(ToString::to_string)
+            .collect(),
+        _ => pages_cli::flatten(&state, dry_run)
+            .await?
+            .iter()
+            .map(ToString::to_string)
+            .collect(),
+    };
+    for line in lines {
+        println!("{line}");
     }
     if dry_run {
         eprintln!("dry run: nothing written");

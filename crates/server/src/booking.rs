@@ -453,7 +453,8 @@ async fn booking_block(
         Ok(None) => return Ok(None),
         Err(e) => return Err(server_error(state, "booking page lookup", &e)),
     };
-    let block = page
+    // A booking inside a piece is found at its expanded id (stage 5c).
+    let block = karb_core::site::expand::expanded(&page)
         .doc
         .blocks()
         .find(|b| b.id == block_id && b.type_ == "booking")

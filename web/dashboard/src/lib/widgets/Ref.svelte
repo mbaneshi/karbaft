@@ -2,6 +2,7 @@
 	import Button from '$lib/components/Button.svelte';
 	import Combobox from '$lib/components/Combobox.svelte';
 	import type { Option } from '$lib/components/types';
+	import { NETWORK_ERROR } from '$lib/api';
 	import { getEntity, listEntities } from '$lib/api/entities';
 	import { modules } from '$lib/api/modules';
 	import { UI } from '$lib/messages/ui';
@@ -29,6 +30,7 @@
 	let options = $state<Option[]>([]);
 	/** The picked row, kept so its title shows even when a search left it out. */
 	let current = $state<Option | null>(null);
+	let searchFailure = $state('');
 	let seq = 0;
 
 	function titleOf(r: EntityRow): string {
@@ -39,8 +41,17 @@
 	async function search(q: string) {
 		if (!info) return;
 		const mine = ++seq;
-		const res = await listEntities(target, { q: q || undefined, limit: 20 });
-		if (mine === seq) options = res.items.map((r) => ({ value: r.id, label: titleOf(r) }));
+		options = [];
+		searchFailure = '';
+		try {
+			const res = await listEntities(target, { q: q || undefined, limit: 20 });
+			if (mine === seq) options = res.items.map((r) => ({ value: r.id, label: titleOf(r) }));
+		} catch {
+			if (mine === seq) {
+				options = [];
+				searchFailure = NETWORK_ERROR;
+			}
+		}
 	}
 
 	$effect(() => {
@@ -81,7 +92,7 @@
 			{label}
 			options={shown}
 			hint={field['x-hint'] ?? UI.refHint}
-			{error}
+			error={error ?? searchFailure}
 			bind:value={() => value ?? '', pick}
 			onsearch={(q) => void search(q)}
 		/>

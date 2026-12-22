@@ -1,0 +1,119 @@
+{
+  "type": "actions",
+  "version": 2,
+  "variants": [
+    {
+      "id": "band",
+      "body": {
+        "id": "panel",
+        "type": "box",
+        "variant": "card",
+        "props": {},
+        "style": {
+          "align": "center"
+        },
+        "children": [
+          {
+            "id": "title",
+            "type": "heading",
+            "props": {
+              "text": "{{props.title}}",
+              "level": 2
+            }
+          },
+          {
+            "id": "text",
+            "type": "paragraph",
+            "props": {
+              "text": "{{props.text}}"
+            }
+          },
+          {
+            "id": "buttons",
+            "type": "stack",
+            "props": {},
+            "style": {
+              "direction": "row",
+              "justify": "center",
+              "gap": "s"
+            },
+            "bind": {
+              "each": "{{props.buttons}}"
+            },
+            "children": [
+              {
+                "id": "button",
+                "type": "button",
+                "props": {
+                  "label": "{{item.label}}",
+                  "href": "{{item.href}}",
+                  "kind": "primary"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "inline",
+      "body": {
+        "id": "panel",
+        "type": "stack",
+        "props": {},
+        "children": [
+          {
+            "id": "title",
+            "type": "heading",
+            "props": {
+              "text": "{{props.title}}",
+              "level": 2
+            }
+          },
+          {
+            "id": "text",
+            "type": "paragraph",
+            "props": {
+              "text": "{{props.text}}"
+            }
+          },
+          {
+            "id": "buttons",
+            "type": "stack",
+            "props": {},
+            "style": {
+              "direction": "row",
+              "justify": "start",
+              "gap": "s"
+            },
+            "bind": {
+              "each": "{{props.buttons}}"
+            },
+            "children": [
+              {
+                "id": "button",
+                "type": "button",
+                "props": {
+                  "label": "{{item.label}}",
+                  "href": "{{item.href}}",
+                  "kind": "primary"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ],
+  "fixtures": [
+    {
+      "buttons": [
+        {
+          "label": "تماس",
+          "kind": "call",
+          "href": "tel:02100000000"
+        }
+      ]
+    }
+  ]
+}

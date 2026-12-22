@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { Problem } from '$lib/api';
 import { reactive } from '$lib/testing/reactive.svelte';
-import { KINDS, PageJournal, asFormProblem, diffDoc, journalled, pageBlocks, pageChange, unwrapDoc, withSectionIds, wrapDoc, type Doc, type PageOp } from './pageOps';
+import { KINDS, PageJournal, asFormProblem, diffDoc, journalled, pageBlocks, pageChange, pinDoc, replay, unwrapDoc, withSectionIds, wrapDoc, type Doc, type PageOp } from './pageOps';
 
 // The case file the kernel's apply is tested against
 // (crates/core/tests/page_change.rs): one contract, two sides.
@@ -13,7 +13,7 @@ const files = import.meta.glob<string>('../../../../crates/core/tests/fixtures/p
 const fixture = JSON.parse(Object.values(files)[0]) as {
 	kinds: string[];
 	ids: { name: string; doc: Doc; ids: string[] }[];
-	cases: { name: string; from?: 'editor'; before: Doc; after: Doc; ops: unknown[] }[];
+	cases: { name: string; from?: 'editor' | 'server'; before: Doc; after: Doc; ops: unknown[] }[];
 };
 
 describe('pageOps', () => {
@@ -23,7 +23,7 @@ describe('pageOps', () => {
 
 	it('emits exactly the operations of every shared case', () => {
 		// A case "from" the editor holds an operation the editor sends itself (wrap, unwrap).
-		for (const c of fixture.cases.filter((c) => c.from !== 'editor')) {
+		for (const c of fixture.cases.filter((c) => c.from === undefined)) {
 			expect(diffDoc(withSectionIds(c.before), withSectionIds(c.after)), c.name).toEqual(c.ops);
 		}
 	});
@@ -77,7 +77,7 @@ describe('pageOps', () => {
 		expect(editor.map((c) => c.name)).toEqual(expect.arrayContaining(['wrap two blocks in a stack', 'unwrap a stack']));
 		for (const c of editor) {
 			const doc = (c.ops as PageOp[]).reduce(
-				(d, op) => (op.op === 'wrap' ? wrapDoc(d, op.ids, op.node) : op.op === 'unwrap' ? unwrapDoc(d, op.id) : d),
+				(d, op) => (op.op === 'wrap' ? wrapDoc(d, op.ids, op.node) : op.op === 'unwrap' ? unwrapDoc(d, op.id) : op.op === 'pin' ? pinDoc(d, op.id, op.version, (t) => t === 'hero') : d),
 				withSectionIds(c.before)
 			);
 			expect(diffDoc(doc, withSectionIds(c.after)), c.name).toEqual([]);
@@ -125,6 +125,34 @@ describe('pageOps', () => {
 		const saved = { doc: { sections: [{ blocks: [{ id: 't1', type: 'text', props: { markdown: 'a' } }] }] } };
 		expect(journalled(saved, { op: 'wrap', ids: ['t1', 'new-1'], node: { id: 's1', type: 'stack', props: {} } })).toBe(false);
 		expect(journalled(saved, { op: 'unwrap', id: 's9' })).toBe(false);
+	});
+
+	it('a pin to 1 of a templated type removes the version (stage 5d)', () => {
+		const back = fixture.cases.find((c) => c.name === 'pin a hero back to its template')!;
+		const doc = withSectionIds(back.before);
+		const out = replay(doc, back.ops as PageOp[], (t) => t === 'hero');
+		expect(out).toEqual(withSectionIds(back.after));
+		expect('version' in out.sections[0].blocks[0]).toBe(false);
+		// A library piece pinned to 1 keeps its version.
+		expect(pinDoc(withSectionIds({ sections: [{ blocks: [{ id: 'p', type: 'lib_x', version: 2, props: {} }] }] }), 'p', 1).sections[0].blocks[0].version).toBe(1);
+		// The journal keeps a convert of a saved template block.
+		const journal = new PageJournal(doc);
+		journal.record({ op: 'pin', id: 'h1', version: 1 });
+		expect(journal.ops).toHaveLength(1);
+	});
+
+	it('the journal replays a pin', () => {
+		// A pin is not seen by the diff (a version is not a prop): the editor journals it (stage 5c-2).
+		const doc = withSectionIds({ sections: [{ blocks: [{ id: 'pr1', type: 'lib_x', version: 1, props: { title: 'a' } }] }] });
+		const journal = new PageJournal(doc);
+		const pin: PageOp = { op: 'pin', id: 'pr1', version: 2 };
+		journal.record(pin);
+		journal.record({ op: 'pin', id: 'nowhere', version: 2 });
+		expect(journal.ops).toEqual([pin]);
+		expect(replay(doc, journal.ops).sections[0].blocks[0].version).toBe(2);
+		const saved = { slug: 'a', title: 'a', published: true, doc };
+		const edited = { ...saved, doc: pinDoc(doc, 'pr1', 2) };
+		expect(pageChange(saved, edited, journal.ops)).toEqual({ ops: [pin] });
 	});
 
 	it('asFormProblem puts page pointers under /data and keeps /ops ones', () => {

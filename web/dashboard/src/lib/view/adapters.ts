@@ -1,0 +1,98 @@
+/**
+ * From a view node and its read's answer to the component's props (UI
+ * primitives stage 6b-1). Function props are never in a node: they come
+ * from the read. `null` draws nothing.
+ */
+import type { ViewNode } from '$lib/api/views';
+import type { Item, RecordsSource } from './reads';
+
+export type ReadAnswer =
+	| { state: 'none' }
+	| { state: 'pending' }
+	| { state: 'error'; message: string }
+	| { state: 'item'; item: Item }
+	| { state: 'records'; source: RecordsSource }
+	| { state: 'items'; items: Item[] };
+
+export type Props = Record<string, unknown>;
+
+const PATH = /^\{\{item\.([a-z][a-z0-9_]*)\}\}$/;
+
+/** The node's props, each whole `{{item.x}}` replaced by the item's `x`. */
+export function resolve(props: Props | undefined, item?: Item): Props {
+	const out: Props = {};
+	for (const [k, v] of Object.entries(props ?? {})) {
+		const m = typeof v === 'string' ? PATH.exec(v) : null;
+		out[k] = m ? item?.[m[1]] : v;
+	}
+	return out;
+}
+
+/** Leaves out undefined values, so a component's own defaults apply. */
+export function defined(p: Props): Props {
+	return Object.fromEntries(Object.entries(p).filter(([, v]) => v !== undefined));
+}
+
+const itemOf = (a: ReadAnswer) => (a.state === 'item' ? a.item : undefined);
+
+/** stat-card and the charts: props as they are after path replacement. */
+export function plain(node: ViewNode, a: ReadAnswer): Props | null {
+	if (a.state === 'pending' || a.state === 'error') return null;
+	return defined(resolve(node.props, itemOf(a)));
+}
+
+/** report-panel: its own loading and error states. */
+export function report(node: ViewNode, a: ReadAnswer): Props | null {
+	const p = defined(resolve(node.props, itemOf(a)));
+	if (a.state === 'pending') return { ...p, data: null, status: 'loading' };
+	if (a.state === 'error') return { ...p, data: null, status: 'error', error: a.message };
+	return p;
+}
+
+const never = () => new Promise<never>(() => {});
+
+export function dataTable(node: ViewNode, a: ReadAnswer): Props | null {
+	const p = node.props ?? {};
+	const own = { label: p.label, pageSize: p.pageSize, selectable: p.selectable, tools: p.tools };
+	if (a.state === 'pending') return defined({ ...own, columns: [], load: never });
+	if (a.state !== 'records') return null;
+	const s = a.source;
+	return defined({ ...own, columns: s.entity.columns, load: s.load, reveal: s.revealSlot });
+}
+
+export function listDetail(node: ViewNode, a: ReadAnswer): Props | null {
+	if (a.state !== 'records') return null;
+	const p = node.props ?? {};
+	const s = a.source;
+	return defined({
+		entity: s.entity,
+		pageSize: p.pageSize ?? s.pageSize,
+		load: s.load,
+		loadRow: s.loadRow,
+		loadHistory: s.loadHistory,
+		reveal: s.reveal,
+		loadValue: s.loadValue,
+		run: s.run,
+		link: s.link,
+		searchable: p.searchable,
+		idPrefix: p.idPrefix,
+		openKey: p.openKey
+	});
+}
+
+export function entityForm(node: ViewNode, a: ReadAnswer): Props | null {
+	if (a.state !== 'records') return null;
+	const s = a.source;
+	const row = s.row ? { id: s.row.id, version: s.row.version, value: s.row.value, title: s.row.title } : {};
+	return defined({ entity: s.entity, run: s.run, ...row, idPrefix: node.props?.idPrefix });
+}
+
+/** view-stack and view-grid: their named steps; the children are drawn by the tree. */
+export function layout(node: ViewNode, a: ReadAnswer): Props | null {
+	// A bound layout must not draw its children once while its repeat read is
+	// pending, and an error must reach ViewNode's shared error panel. Without
+	// this guard an error was hidden by the layout and its child was rendered
+	// once with no item.
+	if (a.state === 'pending' || a.state === 'error') return null;
+	return defined({ ...(node.props ?? {}) });
+}

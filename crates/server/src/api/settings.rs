@@ -11,6 +11,7 @@ pub fn routes() -> Router<AppState> {
     Router::new()
         .route("/schema", get(schema))
         .route("/settings/{group}", get(get_group).put(put_group))
+        .route("/settings/theme/revisions", get(theme_revisions))
 }
 
 async fn schema(
@@ -29,6 +30,15 @@ async fn get_group(
     require_read(&state, &user)?;
     let (value, version) = state.settings.get(&group).await?;
     Ok(Json(json!({ "value": value, "version": version })))
+}
+
+async fn theme_revisions(
+    State(state): State<AppState>,
+    CurrentUser(user): CurrentUser,
+) -> Result<Json<Value>, Problem> {
+    require_read(&state, &user)?;
+    let items = state.settings.revisions("theme").await?;
+    Ok(Json(json!({ "items": items })))
 }
 
 fn require_read(state: &AppState, user: &karb_core::auth::Actor) -> Result<(), Problem> {
