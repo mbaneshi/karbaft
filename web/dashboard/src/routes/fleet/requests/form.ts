@@ -16,7 +16,8 @@ export const PACKS: { id: string; label: string; about: string }[] = [
 	{ id: 'handicrafts', label: 'صنایع دستی', about: 'کارگاه و فروشگاه دست‌ساخته‌ها' },
 	{ id: 'law-office', label: 'دفتر وکالت', about: 'مشاورهٔ حقوقی با نوبت آنلاین' },
 	{ id: 'engineering', label: 'دفتر مهندسی و نقشه‌برداری', about: 'نقشه، طراحی و نظارت' },
-	{ id: 'professional', label: 'خدمات حرفه‌ای', about: 'دفتر خدماتی عمومی، فرم تماس' }
+	{ id: 'professional', label: 'خدمات حرفه‌ای', about: 'دفتر خدماتی عمومی، فرم تماس' },
+	{ id: 'showcase', label: 'نمایش همهٔ بخش‌ها', about: 'همهٔ بخش‌ها روشن، با دادهٔ نمونه در هر کدام' }
 ];
 
 /** Never a customer site name (the job runner's `BUILTIN_RESERVED`). */

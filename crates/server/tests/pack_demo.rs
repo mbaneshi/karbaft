@@ -1,0 +1,656 @@
+//! Pack imports and demo data (`karb pack apply --demo`): the showcase pack
+//! turns every business module on with data in each; sample people live in
+//! `demo.json`, reach a site only on request, and are made up on their face.
+#![cfg(all(feature = "leads", feature = "appointments", feature = "shop"))]
+
+use assert_cmd::Command;
+use axum::http::{Request, StatusCode, header};
+use http_body_util::BodyExt;
+use karb_core::{config::Config, module::Capabilities, module::Module, site::SiteModule};
+use karb_server::{
+    app::{AppState, build_app_with},
+    pack::{self, PackChange, PackVars},
+    pack_demo::{self, DEMO_NAME_WORD, Demo, demo_phone_ok},
+};
+use serde_json::{Value, json};
+use std::collections::{BTreeMap, BTreeSet};
+use std::path::{Path, PathBuf};
+use tower::ServiceExt;
+
+/// The showcase pack lists modules that only the default build has.
+const SHOWCASE_BUILD: bool = cfg!(all(
+    feature = "licenses",
+    feature = "journeys",
+    feature = "redirects",
+    feature = "seo",
+    feature = "aliases"
+));
+
+/// The types that hold a sample person.
+const PERSON_TYPES: [&str; 3] = ["lead", "shop_request", "crm_contact"];
+
+async fn demo_site() -> (axum::Router, AppState, tempfile::TempDir) {
+    let dir = tempfile::tempdir().unwrap();
+    let mut modules: Vec<Box<dyn Module>> = vec![Box::new(SiteModule)];
+    modules.extend(karb_modules::all());
+    let (app, state) = build_app_with(
+        Config::minimal(dir.path()),
+        modules,
+        Capabilities::default(),
+    )
+    .await
+    .unwrap();
+    (app, state, dir)
+}
+
+fn packs_root() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../packs")
+}
+
+/// Every pack folder this build can apply, by name.
+fn pack_dirs() -> Vec<(String, PathBuf)> {
+    let mut dirs: Vec<(String, PathBuf)> = std::fs::read_dir(packs_root())
+        .unwrap()
+        .map(|e| e.unwrap().path())
+        .filter(|p| p.join("pack.json").is_file())
+        .map(|p| (p.file_name().unwrap().to_string_lossy().into_owned(), p))
+        .filter(|(name, _)| SHOWCASE_BUILD || name != "showcase")
+        .collect();
+    dirs.sort();
+    assert!(dirs.len() >= 9, "{} packs found", dirs.len());
+    dirs
+}
+
+fn vars() -> PackVars {
+    PackVars {
+        business_name: Some("نمونهٔ کاربافت".into()),
+        city: Some("شیراز".into()),
+        ..Default::default()
+    }
+}
+
+fn added(changes: &[PackChange]) -> Vec<String> {
+    changes
+        .iter()
+        .filter(|c| matches!(c, PackChange::Added { .. }))
+        .map(ToString::to_string)
+        .collect()
+}
+
+/// Rows of an entity type; 0 when this build has no such type.
+async fn rows(state: &AppState, entity_type: &str) -> i64 {
+    let Some(def) = state.modules.entity(entity_type) else {
+        return 0;
+    };
+    // The table name comes from the module registry.
+    let sql = format!("SELECT COUNT(*) FROM {}", def.table);
+    sqlx::query_scalar(sqlx::AssertSqlSafe(sql))
+        .fetch_one(&state.pool)
+        .await
+        .unwrap()
+}
+
+/// Rows of every type that holds a sample person or a CRM record.
+async fn people(state: &AppState) -> i64 {
+    let mut n = 0;
+    for t in [
+        "lead",
+        "shop_request",
+        "crm_business",
+        "crm_contact",
+        "crm_opportunity",
+        "crm_activity",
+        "crm_growth_asset",
+        "crm_outreach_draft",
+    ] {
+        n += rows(state, t).await;
+    }
+    n
+}
+
+async fn get(app: &axum::Router, uri: &str) -> (StatusCode, Option<String>, String) {
+    let res = app
+        .clone()
+        .oneshot(Request::get(uri).body(axum::body::Body::empty()).unwrap())
+        .await
+        .unwrap();
+    let status = res.status();
+    let location = res
+        .headers()
+        .get(header::LOCATION)
+        .map(|v| v.to_str().unwrap().to_owned());
+    let bytes = res.into_body().collect().await.unwrap().to_bytes();
+    (
+        status,
+        location,
+        String::from_utf8_lossy(&bytes).into_owned(),
+    )
+}
+
+/// A directory pack made of `pack` and, when given, a `demo.json`.
+fn pack_dir(pack: &Value, demo: Option<&Value>) -> tempfile::TempDir {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(dir.path().join("pack.json"), pack.to_string()).unwrap();
+    if let Some(demo) = demo {
+        std::fs::write(dir.path().join("demo.json"), demo.to_string()).unwrap();
+    }
+    dir
+}
+
+/// A small pack with the leads module and a contact page.
+fn small_pack() -> Value {
+    json!({
+        "id": "small", "version": 1, "modules": ["leads"],
+        "theme": {"preset": "custom", "primary": "#0F766E", "accent": "#C8553D",
+            "type_pair": "vazirmatn", "roundness": "soft", "density": "comfortable",
+            "motion": "subtle", "derivation_version": 1},
+        "pages": [{"slug": "contact", "title": "تماس", "published": true, "doc": {"sections": [
+            {"blocks": [{"id": "t", "type": "text", "props": {"markdown": "سلام"}}]}]}}],
+        "posts": []
+    })
+}
+
+fn sample_lead(key: &str, phone: &str) -> Value {
+    json!({"type": "lead", "key": key,
+        "data": {"name": "مریم نمونه", "phone": phone, "page": "contact"}})
+}
+
+/// The showcase pack on a fresh site: every module it lists is on, every
+/// module's public page answers, and a second apply adds nothing.
+#[cfg(all(
+    feature = "licenses",
+    feature = "journeys",
+    feature = "redirects",
+    feature = "seo",
+    feature = "aliases"
+))]
+#[tokio::test]
+async fn the_showcase_pack_fills_every_module_and_its_pages_answer() {
+    let p = pack::from_path(&packs_root().join("showcase")).unwrap();
+    let (app, state, _d) = demo_site().await;
+    let preview = pack::apply(&state, &p, &vars(), true).await.unwrap();
+    let first = pack::apply(&state, &p, &vars(), false).await.unwrap();
+    assert_eq!(preview, first, "the dry run reports what the apply does");
+    assert!(
+        added(&first).contains(&"+ import licence-catalogue".to_owned()),
+        "{first:?}"
+    );
+
+    // Every default business module, and each is on.
+    let listed: BTreeSet<&str> = p
+        .modules
+        .as_ref()
+        .unwrap()
+        .iter()
+        .map(String::as_str)
+        .collect();
+    let all: BTreeSet<String> = state
+        .modules
+        .list()
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|m| m["id"].as_str().unwrap().to_owned())
+        .filter(|id| id != "site" && id != "fleet" && id != "cad")
+        .collect();
+    assert_eq!(
+        listed,
+        all.iter().map(String::as_str).collect::<BTreeSet<_>>(),
+        "every business module of the default build"
+    );
+    for m in &listed {
+        assert!(state.modules.is_enabled(m), "{m} is off");
+    }
+
+    // Data in each module.
+    for (ty, at_least) in [
+        ("shop_category", 3),
+        ("shop_product", 8),
+        ("service", 2),
+        ("faq_item", 6),
+        ("kb_source", 4),
+        ("seo_meta", 3),
+        ("seo_site", 1),
+        ("redirects_rule", 2),
+        ("alias", 2),
+    ] {
+        assert!(rows(&state, ty).await >= at_least, "{ty} rows");
+    }
+    let count = |sql: &'static str| {
+        let pool = state.pool.clone();
+        async move {
+            sqlx::query_scalar::<_, i64>(sql)
+                .fetch_one(&pool)
+                .await
+                .unwrap()
+        }
+    };
+    assert_eq!(count("SELECT COUNT(*) FROM licenses_license").await, 10);
+    // Derived with the import: three families and a base kit.
+    assert_eq!(
+        count("SELECT COUNT(*) FROM licenses_family WHERE size > 1").await,
+        3
+    );
+    assert_eq!(
+        count("SELECT COUNT(*) FROM licenses_check WHERE is_base_kit = 1").await,
+        4
+    );
+    assert_eq!(people(&state).await, 0, "no sample person without --demo");
+
+    // Each module's public page.
+    for uri in [
+        "/",
+        "/products",
+        "/products/bowl-turquoise",
+        "/nobat",
+        "/blog",
+        "/blog/site-tour",
+        "/licenses",
+        "/licenses/nemooneh-01",
+        "/assessment?l=nemooneh-01",
+        "/roadmap?l=nemooneh-01&who=person",
+        "/contact",
+        // Aliases: an old address serving a page, and one serving a post.
+        "/%D8%AF%D8%B1%D8%A8%D8%A7%D8%B1%D9%87-%D9%85%D8%A7",
+        "/articles/site-tour",
+    ] {
+        let (status, _, body) = get(&app, uri).await;
+        assert_eq!(
+            status,
+            StatusCode::OK,
+            "{uri}: {}",
+            &body[..body.len().min(300)]
+        );
+    }
+    let (_, _, roadmap) = get(&app, "/roadmap?l=nemooneh-01&who=person").await;
+    assert!(
+        roadmap.contains("استعلام هویت متقاضی"),
+        "the journey's items"
+    );
+    let (_, _, list) = get(&app, "/licenses").await;
+    assert!(list.contains("مجوز نمونهٔ رستوران"));
+    // Redirects: an exact rule and a prefix rule.
+    for (from, to) in [("/shop", "/products"), ("/news/old-item", "/blog")] {
+        let (status, location, _) = get(&app, from).await;
+        assert_eq!(status, StatusCode::MOVED_PERMANENTLY, "{from}");
+        assert_eq!(location.as_deref(), Some(to), "{from}");
+    }
+    // SEO: the owner's title for the shop.
+    let (_, _, shop) = get(&app, "/products").await;
+    assert!(shop.contains("<title>فروشگاه نمونه"), "the seo title");
+
+    let second = pack::apply(&state, &p, &vars(), false).await.unwrap();
+    assert_eq!(added(&second), Vec::<String>::new());
+    assert!(second.contains(&PackChange::Kept {
+        kind: "import".into(),
+        slug: "licence-catalogue".into()
+    }));
+}
+
+/// An import runs once: what the owner did to the catalogue afterwards is
+/// not overwritten by applying the pack again.
+#[cfg(all(
+    feature = "licenses",
+    feature = "journeys",
+    feature = "redirects",
+    feature = "seo",
+    feature = "aliases"
+))]
+#[tokio::test]
+async fn an_import_is_not_run_again() {
+    let p = pack::from_path(&packs_root().join("showcase")).unwrap();
+    let (_app, state, _d) = demo_site().await;
+    pack::apply(&state, &p, &vars(), false).await.unwrap();
+    sqlx::query("DELETE FROM licenses_license WHERE id = 'nemooneh-02'")
+        .execute(&state.pool)
+        .await
+        .unwrap();
+    sqlx::query("UPDATE licenses_license SET title = 'عنوان صاحب سایت' WHERE id = 'nemooneh-01'")
+        .execute(&state.pool)
+        .await
+        .unwrap();
+    pack::apply(&state, &p, &vars(), false).await.unwrap();
+    let titles: Vec<String> = sqlx::query_scalar("SELECT title FROM licenses_license ORDER BY id")
+        .fetch_all(&state.pool)
+        .await
+        .unwrap();
+    assert_eq!(titles.len(), 9);
+    assert_eq!(titles[0], "عنوان صاحب سایت");
+}
+
+/// Without `--demo` no pack leaves a sample person on the site, though
+/// every pack ships a `demo.json`.
+#[tokio::test]
+async fn no_pack_seeds_a_person_without_the_demo_flag() {
+    for (name, dir) in pack_dirs() {
+        assert!(dir.join("demo.json").is_file(), "{name}: no demo.json");
+        let p = pack::from_path(&dir).unwrap();
+        let (_app, state, _d) = demo_site().await;
+        let changes = pack_demo::apply(&state, &p, &vars(), None, false)
+            .await
+            .unwrap_or_else(|e| panic!("{name}: {e:#}"));
+        assert!(
+            !changes.iter().any(|c| c.to_string().contains(" demo ")),
+            "{name}: {changes:?}"
+        );
+        assert_eq!(people(&state).await, 0, "{name}");
+    }
+}
+
+/// With `--demo` the rows land, the dry run says so first, and a second
+/// apply adds nothing.
+#[tokio::test]
+async fn demo_rows_land_once() {
+    for (name, dir) in pack_dirs() {
+        let p = pack::from_path(&dir).unwrap();
+        let demo = Demo::of(&p).unwrap().expect("a demo.json");
+        let (_app, state, _d) = demo_site().await;
+        let preview = pack_demo::apply(&state, &p, &vars(), Some(&demo), true)
+            .await
+            .unwrap_or_else(|e| panic!("{name} (dry run): {e:#}"));
+        assert_eq!(people(&state).await, 0, "{name}: a dry run writes nothing");
+        let first = pack_demo::apply(&state, &p, &vars(), Some(&demo), false)
+            .await
+            .unwrap_or_else(|e| panic!("{name}: {e:#}"));
+        assert_eq!(preview, first, "{name}: the dry run reports the apply");
+
+        let mut want: BTreeMap<&str, i64> = BTreeMap::new();
+        for row in &demo.seed {
+            *want.entry(row.type_.as_str()).or_default() += 1;
+            let line = format!("+ demo {} {}", row.type_, row.key);
+            assert!(added(&first).contains(&line), "{name}: no {line:?}");
+        }
+        assert!(want["lead"] >= 2, "{name}: sample enquiries");
+        for (ty, n) in &want {
+            assert_eq!(rows(&state, ty).await, *n, "{name}: {ty} rows");
+        }
+        // A pack with a shop shows how a purchase request looks.
+        let shop = p.modules.as_ref().unwrap().iter().any(|m| m == "shop");
+        assert_eq!(want.contains_key("shop_request"), shop, "{name}");
+        if name == "showcase" {
+            for (ty, n) in [
+                ("crm_business", 3),
+                ("crm_contact", 3),
+                ("crm_opportunity", 3),
+                ("crm_growth_asset", 2),
+                ("crm_outreach_draft", 2),
+            ] {
+                assert_eq!(want[ty], n, "showcase: {ty}");
+            }
+            assert!(want["crm_activity"] >= 3);
+        }
+
+        let before = people(&state).await;
+        let second = pack_demo::apply(&state, &p, &vars(), Some(&demo), false)
+            .await
+            .unwrap_or_else(|e| panic!("{name} (second apply): {e:#}"));
+        assert_eq!(added(&second), Vec::<String>::new(), "{name}");
+        assert_eq!(people(&state).await, before, "{name}");
+    }
+}
+
+/// A demo row the owner deleted is not brought back.
+#[tokio::test]
+async fn a_deleted_demo_row_stays_deleted() {
+    let dir = packs_root().join("professional");
+    let p = pack::from_path(&dir).unwrap();
+    let demo = Demo::of(&p).unwrap().unwrap();
+    let (_app, state, _d) = demo_site().await;
+    pack_demo::apply(&state, &p, &vars(), Some(&demo), false)
+        .await
+        .unwrap();
+    let table = state.modules.entity("lead").unwrap().table.clone();
+    let before = rows(&state, "lead").await;
+    let sql = format!(
+        "DELETE FROM {table} WHERE id = (SELECT entity_id FROM pack_seed WHERE key = 'demo-lead-1')"
+    );
+    sqlx::query(sqlx::AssertSqlSafe(sql))
+        .execute(&state.pool)
+        .await
+        .unwrap();
+    let again = pack_demo::apply(&state, &p, &vars(), Some(&demo), false)
+        .await
+        .unwrap();
+    assert_eq!(added(&again), Vec::<String>::new());
+    assert_eq!(rows(&state, "lead").await, before - 1);
+}
+
+/// Every string under `key` anywhere in `v`.
+fn values_of<'a>(v: &'a Value, key: &str, out: &mut Vec<&'a str>) {
+    match v {
+        Value::Object(o) => {
+            for (k, x) in o {
+                match x.as_str() {
+                    Some(s) if k == key => out.push(s),
+                    _ => values_of(x, key, out),
+                }
+            }
+        }
+        Value::Array(a) => a.iter().for_each(|x| values_of(x, key, out)),
+        _ => {}
+    }
+}
+
+/// The made-up rules over every `packs/*/demo.json`, read as plain JSON:
+/// every name holds «نمونه», every phone is a made-up number used once, and
+/// every sample person has both.
+#[test]
+fn every_demo_row_is_made_up_on_its_face() {
+    let mut files = 0;
+    for entry in std::fs::read_dir(packs_root()).unwrap() {
+        let dir = entry.unwrap().path();
+        if !dir.join("pack.json").is_file() {
+            continue;
+        }
+        let name = dir.file_name().unwrap().to_string_lossy().into_owned();
+        let text = std::fs::read_to_string(dir.join("demo.json"))
+            .unwrap_or_else(|_| panic!("{name}: no demo.json"));
+        let demo: Value = serde_json::from_str(&text).unwrap();
+        let seed = demo["seed"].as_array().unwrap();
+        assert!(!seed.is_empty(), "{name}");
+        let mut phones = BTreeSet::new();
+        for row in seed {
+            let key = row["key"].as_str().unwrap();
+            let (mut names, mut numbers) = (vec![], vec![]);
+            values_of(&row["data"], "name", &mut names);
+            values_of(&row["data"], "phone", &mut numbers);
+            for n in &names {
+                assert!(
+                    n.contains(DEMO_NAME_WORD),
+                    "{name}/{key}: a name without «نمونه»"
+                );
+            }
+            for p in &numbers {
+                assert!(demo_phone_ok(p), "{name}/{key}: not a made-up phone");
+                assert!(
+                    phones.insert(p.to_owned()),
+                    "{name}/{key}: a phone used twice"
+                );
+            }
+            if PERSON_TYPES.contains(&row["type"].as_str().unwrap()) {
+                assert_eq!((names.len(), numbers.len()), (1, 1), "{name}/{key}");
+            }
+            assert!(key.starts_with("demo-"), "{name}/{key}: a demo key says so");
+        }
+        // The loader agrees.
+        Demo::from_dir(&dir).unwrap_or_else(|e| panic!("{name}: {e:#}"));
+        files += 1;
+    }
+    assert!(files >= 10, "{files} demo files");
+}
+
+/// A `demo.json` with an unknown key, a real-looking phone or a name that
+/// does not say it is a sample is refused when it is read.
+#[test]
+fn a_bad_demo_file_is_refused() {
+    let unknown = json!({"seed": [], "people": []});
+    let real_phone = json!({"seed": [sample_lead("demo-a", "09121234567")]});
+    let mut plain_name = json!({"seed": [sample_lead("demo-a", "09700000001")]});
+    plain_name["seed"][0]["data"]["name"] = json!("مریم");
+    let extra_row_key =
+        json!({"seed": [{"type": "lead", "key": "demo-a", "data": {}, "note": "x"}]});
+    for (demo, want) in [
+        (unknown, "unknown field"),
+        (real_phone, "phone"),
+        (plain_name, "name"),
+        (extra_row_key, "unknown field"),
+    ] {
+        let dir = pack_dir(&small_pack(), Some(&demo));
+        let err = format!("{:#}", Demo::from_dir(dir.path()).unwrap_err());
+        assert!(err.contains(want), "{want}: {err}");
+        assert!(!err.contains("0912"), "the value is not echoed: {err}");
+    }
+    // No file is no demo, not an error.
+    let dir = pack_dir(&small_pack(), None);
+    assert!(Demo::from_dir(dir.path()).unwrap().is_none());
+}
+
+/// `pack.json` still may not seed a personal type, and a demo row that
+/// cannot land stops the apply before anything is written.
+#[tokio::test]
+async fn personal_rows_are_refused_outside_demo_and_checked_before_any_write() {
+    let (_app, state, _d) = demo_site().await;
+
+    let mut personal = small_pack();
+    personal["seed"] = json!([sample_lead("a", "09700000001")]);
+    let dir = pack_dir(&personal, None);
+    let p = pack::from_path(dir.path()).unwrap();
+    let err = pack::apply(&state, &p, &vars(), false)
+        .await
+        .unwrap_err()
+        .to_string();
+    assert!(
+        err.contains("pack may not seed personal data: lead"),
+        "{err}"
+    );
+
+    for (rows, want) in [
+        // A type of a module the pack leaves off.
+        (
+            json!([{"type": "crm_business", "key": "demo-b", "data": {"name": "دفتر نمونه"}}]),
+            "pack needs module crm",
+        ),
+        (
+            json!([{"type": "nope", "key": "demo-b", "data": {}}]),
+            "entity type `nope`",
+        ),
+        (
+            json!([
+                sample_lead("demo-a", "09700000001"),
+                sample_lead("demo-a", "09700000002")
+            ]),
+            "used twice",
+        ),
+        (
+            json!([{"type": "lead", "key": "demo-a", "data": {"name": "مریم نمونه",
+                "phone": "09700000001", "page": "@nowhere"}}]),
+            "names no earlier seed row",
+        ),
+    ] {
+        let dir = pack_dir(&small_pack(), Some(&json!({ "seed": rows })));
+        let p = pack::from_path(dir.path()).unwrap();
+        let demo = Demo::of(&p).unwrap().unwrap();
+        let err = pack_demo::apply(&state, &p, &vars(), Some(&demo), false)
+            .await
+            .unwrap_err()
+            .to_string();
+        assert!(err.contains(want), "{want}: {err}");
+    }
+    let pages: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM site_page")
+        .fetch_one(&state.pool)
+        .await
+        .unwrap();
+    assert_eq!(pages, 0, "a refused apply wrote a page");
+    assert_eq!(people(&state).await, 0);
+}
+
+/// Only a `<module>.import` command of a module the pack has on may be
+/// listed under `imports`, and a refused import writes nothing.
+#[cfg(feature = "licenses")]
+#[tokio::test]
+async fn only_an_import_command_runs_from_a_pack() {
+    let (_app, state, _d) = demo_site().await;
+    let on = json!(["leads", "licenses"]);
+    for (import, modules, want) in [
+        (
+            json!({"key": "a", "command": "licenses.derive", "input": {}}),
+            on.clone(),
+            "not an import command",
+        ),
+        (
+            json!({"key": "a", "command": "nope.import", "input": {}}),
+            on.clone(),
+            "no command nope.import",
+        ),
+        (
+            json!({"key": "a", "command": "licenses.import", "input": []}),
+            on.clone(),
+            "input must be an object",
+        ),
+        // A module the pack leaves off.
+        (
+            json!({"key": "a", "command": "licenses.import", "input": {"licenses": []}}),
+            json!(["leads"]),
+            "pack needs module licenses",
+        ),
+    ] {
+        let mut pack = small_pack();
+        pack["modules"] = modules;
+        pack["imports"] = json!([import]);
+        let dir = pack_dir(&pack, None);
+        let p = pack::from_path(dir.path()).unwrap();
+        let err = pack::apply(&state, &p, &vars(), false)
+            .await
+            .unwrap_err()
+            .to_string();
+        assert!(err.contains(want), "{want}: {err}");
+    }
+    let pages: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM site_page")
+        .fetch_one(&state.pool)
+        .await
+        .unwrap();
+    assert_eq!(pages, 0);
+}
+
+fn write_config(dir: &Path) -> PathBuf {
+    let path = dir.join("site.toml");
+    std::fs::write(
+        &path,
+        format!(
+            "data_dir = {:?}\nbind = \"127.0.0.1:0\"\nbase_url = \"http://127.0.0.1/\"\n",
+            dir.join("data")
+        ),
+    )
+    .unwrap();
+    path
+}
+
+/// The command line: `--demo` is off by default, and a dry run prints the
+/// demo rows as `+ demo <type> <key>`.
+#[test]
+fn the_demo_flag_is_off_by_default() {
+    let tmp = tempfile::tempdir().unwrap();
+    let cfg = write_config(tmp.path());
+    let run = |demo: bool| {
+        let mut cmd = Command::cargo_bin("karb").unwrap();
+        cmd.args(["pack", "apply", "--dry-run", "--config"])
+            .arg(&cfg)
+            .arg("--pack")
+            .arg(packs_root().join("handicrafts"));
+        if demo {
+            cmd.arg("--demo");
+        }
+        let out = cmd.assert().success().get_output().clone();
+        String::from_utf8(out.stdout).unwrap()
+    };
+    let plain = run(false);
+    assert!(plain.contains("+ page home"), "{plain}");
+    assert!(!plain.contains("demo"), "{plain}");
+    let with_demo = run(true);
+    for want in [
+        "+ demo lead demo-lead-1",
+        "+ demo shop_request demo-request-1",
+    ] {
+        assert!(with_demo.contains(want), "no {want:?} in:\n{with_demo}");
+    }
+}
