@@ -1,6 +1,6 @@
 # 0575 — The envelope: what enters or leaves a business's space is labelled at the door · one-way
 
-**Status.** Proposed 2026-12-22. Part A of stage 8 of the AI lane (`docs/superpowers/plans/2026-12-22-primitives-stage8-envelope.md`), which amends `docs/superpowers/plans/2026-12-18-envelope-phase0.md`. Design: `docs/superpowers/specs/2026-12-18-envelope-design.md`. The founder accepted the first version's defaults E8-1 to E8-11 on 2026-12-22; for E8-11 see Consequences. Builds on ADR 0037 (proposals and the inbox) and ADR 0052 (the AI gate).
+**Status.** Proposed 2026-12-22. Part A of stage 8 of the AI lane (its plan is pull request #791, not yet merged), which amends `docs/superpowers/plans/2026-12-18-envelope-phase0.md`. Design: `docs/superpowers/specs/2026-12-18-envelope-design.md`. The founder accepted the first version's defaults E8-1 to E8-11 on 2026-12-22; for E8-11 see Consequences. Builds on ADR 0037 (proposals and the inbox) and ADR 0052 (the AI gate).
 
 **Context.** A message, a form, a file and a photo each came in through their own door, and each door decided for itself how far to trust what it took and how private it was. Nothing recorded those two facts in one place, so nothing later (a model call, a share link, a reply) could check them. The assistant cannot safely read a photo or a PDF until they are recorded.
 
@@ -16,9 +16,9 @@
 
 **Shipped dark.** No module of the product declares a channel or a type, so on a booted site the registry is empty and nothing can be admitted; no command is registered and no existing door is moved. A test asserts the empty registry for both builds (every default feature, and leads only). Files are the first consumer (Part B of the same plan).
 
-**What returns with the stage that uses it.** The migration also creates `envelope_artifact` and `envelope_link`; `envelope_artifact` stays empty until the senses stage, which brings back the artifact path (a processor's transcript or OCR, accepted by a person through the one approval store). The door out (`envelope.send`) returns with the outbox as a consumer, holding no second copy of a message's text or recipient. Where a model call on labelled content may go is decided with the AI gate in the senses stage, to match the founder's setting for redacted text.
+**What comes with the stage that uses it.** The migration also creates `envelope_artifact` and `envelope_link`; `envelope_artifact` stays empty until the senses stage, which adds the artifact path (a processor's transcript or OCR, accepted by a person through the one approval store). The door out (`envelope.send`) comes with the outbox as a consumer, holding no second copy of a message's text or recipient. Where a model call on labelled content may go is decided with the AI gate in the senses stage, to match the founder's setting for redacted text.
 
-**First tasks of the next slice, before the first real row is written.** Apply the keep-until date (a sweep that tombstones what is past it) and the quarantine's 30 days; give `envelope::tombstone_in` its callers (the owner's delete of what the envelope carried). The pull request that brings the artifact path back makes a rejected or expired artifact lose its text.
+**First tasks of the next slice, before the first real row is written.** Apply the keep-until date (a sweep that tombstones what is past it) and the quarantine's 30 days; give `envelope::tombstone_in` its callers (the owner's delete of what the envelope carried). `core::sdk::envelope` does not yet export `admit_in`, `NewEnvelope`, `Payload`, `PrincipalKind` or `tombstone_in`; the files slice needs them first. The pull request that adds the artifact path makes a rejected or expired artifact lose its text.
 
 **Consequences.**
 

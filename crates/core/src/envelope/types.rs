@@ -47,8 +47,8 @@ impl Trust {
 }
 
 words!(
-    /// How private the content is. `Personal` and stricter never go to an
-    /// online model.
+    /// How private the content is, least first. Where a model call on it
+    /// may go is not decided here.
     Sensitivity {
         Public = "public",
         Business = "business",

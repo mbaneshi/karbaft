@@ -134,15 +134,15 @@ pub mod notify {
     pub use crate::notify::{owner, owner_via};
 }
 
-/// The transactional outbox: `enqueue(tx, ctx, "sms" | "bale", recipient,
-/// body)` queues a message that exists only if the caller's transaction
-/// commits. Commands never call a provider themselves (K5).
 /// What a module declares so an envelope can come through its door: a
 /// channel and the types it carries (`ModuleBuilder::channel`, `::receptor`).
 pub mod envelope {
     pub use crate::envelope::{Channel, Direction, Receptor, Sensitivity, Trust};
 }
 
+/// The transactional outbox: `enqueue(tx, ctx, "sms" | "bale", recipient,
+/// body)` queues a message that exists only if the caller's transaction
+/// commits. Commands never call a provider themselves (K5).
 pub mod outbox {
     pub use crate::outbox::enqueue;
 }

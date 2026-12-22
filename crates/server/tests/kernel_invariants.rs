@@ -1838,7 +1838,6 @@ async fn assert_atomic(name: &str, target: &str, at: usize) {
 
 // ---------------------------------------------------------------- tests
 
-/// K1 / F3: complete atomic audit for every registered command.
 /// A module's channel and type reach the site's envelope registry through
 /// `core::sdk` alone; the product's own modules declare none (see
 /// `envelope_dark.rs`).
@@ -1851,6 +1850,7 @@ async fn a_module_declares_its_envelope_door_through_the_sdk() {
     assert!(registry.receptor("message.text").is_none());
 }
 
+/// K1 / F3: complete atomic audit for every registered command.
 #[tokio::test]
 async fn k1_f3_every_command_is_completely_and_atomically_audited() {
     let mut checked = 0;
