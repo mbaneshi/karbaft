@@ -707,9 +707,9 @@ async fn the_first_section_opens_on_the_clock_and_the_rest_by_scrolling() {
     let css = page_style(&html).unwrap();
     let open = r#".l[data-sequence-open="calm"]>.block"#;
     for want in [
-        format!(
-            "{open}{{animation-timeline:auto;animation-duration:var(--motion-base);animation-timing-function:ease-out}}"
-        ),
+        // On the clock in every browser: the name is declared outside `@supports`.
+        r#"@media (prefers-reduced-motion:no-preference){.l[data-sequence-open]>.block[id="s1-2"]{animation:karb-enter-rise var(--motion-base) ease-out both;animation-timeline:auto}}"#
+            .to_owned(),
         format!("{open}:nth-child(2){{animation-delay:var(--motion-base)}}"),
         format!("{open}:nth-child(n+5){{animation-delay:calc(4 * var(--motion-base))}}"),
         r#".l[data-sequence="quick"]>.block:nth-child(3){animation-range-start:entry 30%}"#

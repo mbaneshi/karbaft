@@ -737,6 +737,12 @@ fn render_container<'a>(
     };
     uses.push(StyleUse::Primitive { type_: def.type_ });
     uses.extend(sequence.map(|step| StyleUse::Sequence { step, open }));
+    if open && sequence.is_some() {
+        uses.extend(b.children.iter().filter_map(|c| {
+            let step = c.style.and_then(|s| s.enter)?.name();
+            Some(StyleUse::Opening { id: &c.id, step })
+        }));
+    }
     if b.props
         .get("backdrop")
         .and_then(serde_json::Value::as_str)
