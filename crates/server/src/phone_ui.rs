@@ -16,9 +16,13 @@ use serde::{Deserialize, Serialize};
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 #[schemars(extend("x-order" = [
-    "action_bar", "bar_phone", "bar_book_href", "bar_call_label", "bar_book_label"
+    "fold_menu", "action_bar", "bar_phone", "bar_book_href", "bar_call_label", "bar_book_label"
 ]))]
 pub struct PhoneSettings {
+    /// The header's links behind a «menu» button on a phone's screen.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[schemars(extend("x-label" = "منوی تاشو روی گوشی"))]
+    pub fold_menu: bool,
     /// A bar with "call" and "book" at the bottom of a phone's screen.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     #[schemars(extend("x-label" = "نوار تماس و نوبت پایین صفحه"))]
@@ -54,6 +58,7 @@ impl SettingsGroup for PhoneSettings {
     const GROUP: &'static str = "phone";
     const LABEL: &'static str = "نمایش روی گوشی";
     const AUDIT_VALUES: &'static [&'static str] = &[
+        "fold_menu",
         "action_bar",
         "bar_book_href",
         "bar_call_label",

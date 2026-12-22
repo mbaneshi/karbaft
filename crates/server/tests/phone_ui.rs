@@ -71,7 +71,11 @@ async fn setup() -> T {
 
 impl T {
     async fn save(&self, value: Value, version: i64) -> Result<(), String> {
-        let input = json!({"group": "phone", "value": value, "version": version});
+        self.save_group("phone", value, version).await
+    }
+
+    async fn save_group(&self, group: &str, value: Value, version: i64) -> Result<(), String> {
+        let input = json!({"group": group, "value": value, "version": version});
         self.state
             .commands
             .run(&self.admin, "settings.update", input)
@@ -180,4 +184,58 @@ async fn an_unreadable_phone_row_leaves_the_bar_off() {
         .await
         .unwrap();
     assert_eq!(t.html().await, never);
+}
+
+fn header(html: &str) -> &str {
+    let from = html.find("<nav class=\"site-nav").expect("the header");
+    &html[from..from + html[from..].find("</nav>").unwrap()]
+}
+
+#[tokio::test]
+async fn the_folded_menu_holds_each_link_once_inside_the_disclosure() {
+    let t = setup().await;
+    let never = t.html().await;
+    t.save(json!({"fold_menu": true}), 0).await.unwrap();
+    for (version, variant) in [(0, "bar"), (1, "centered")] {
+        t.save_group("chrome", json!({"header_variant": variant, "menu": [{"label": "خدمات", "href": "/services"}], "header_cta_label": "نوبت", "header_cta_href": "/nobat"}), version)
+            .await
+            .unwrap();
+        let html = t.html().await;
+        let nav = header(&html);
+        assert!(
+            nav.contains("data-fold") && nav.contains("aria-label=\"اصلی\""),
+            "{nav}"
+        );
+        let panel = &nav[nav.find("<details class=\"site-fold\"").unwrap()..];
+        for href in ["href=\"/services\"", "href=\"/nobat\""] {
+            assert_eq!(nav.matches(href).count(), 1, "{nav}");
+            assert!(panel.contains(href), "{nav}");
+        }
+        assert!(panel.contains("<span>منو</span>"), "{nav}");
+        assert!(
+            nav.find("data-mode-switch").unwrap() < nav.find("<details").unwrap(),
+            "{nav}"
+        );
+        assert_eq!(
+            html.matches("<script").count(),
+            never.matches("<script").count()
+        );
+    }
+}
+
+#[tokio::test]
+async fn nothing_to_fold_leaves_the_plain_header() {
+    let t = setup().await;
+    t.save_group(
+        "chrome",
+        json!({"menu": [{"label": "خدمات", "href": "/services"}]}),
+        0,
+    )
+    .await
+    .unwrap();
+    let never = t.html().await;
+    t.save(json!({"fold_menu": false}), 0).await.unwrap();
+    assert_eq!(t.html().await, never);
+    t.save(json!({"fold_menu": true}), 1).await.unwrap();
+    assert!(header(&t.html().await).contains("<details"));
 }
