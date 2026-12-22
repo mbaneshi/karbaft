@@ -4,14 +4,25 @@
 //! (no `[control_room]`) it is a 404, like an unknown route.
 
 use crate::{api::auth::CurrentUser, app::AppState, problem::Problem};
-use axum::{Json, Router, extract::State, http::StatusCode, routing::get};
+use axum::{
+    Json, Router,
+    extract::State,
+    http::StatusCode,
+    routing::{get, post},
+};
 use karb_core::policy::Decision;
 use karb_module_fleet::{FleetStore, HostRow, SqliteFleetStore};
 use serde_json::{Value, json};
 use std::collections::HashMap;
 
 pub fn routes() -> Router<AppState> {
-    Router::new().route("/fleet/status", get(status))
+    // Plain route calls only (the route sweep in `tests/bot_api.rs` reads this
+    // source). The check-in's replay cache, rate budget and
+    // command queue are per app, carried by the `Extension`.
+    Router::new()
+        .route("/fleet/status", get(status))
+        .route("/fleet/checkin", post(crate::fleet::checkin_handler))
+        .layer(axum::Extension(crate::fleet::Outbound::new()))
 }
 
 fn row(r: HostRow) -> Value {
@@ -62,7 +73,7 @@ async fn status(
         .into_iter()
         .map(|r| (r.host_id.clone(), r))
         .collect();
-    let hosts: Vec<Value> = cr
+    let mut hosts: Vec<Value> = cr
         .hosts
         .iter()
         .map(|h| {
@@ -71,14 +82,36 @@ async fn status(
                 .unwrap_or_else(|| not_yet(&h.id))
         })
         .collect();
-    // The domain new sites get (`<site>.<zone>`), so the dashboard can build
-    // a demo's address; `null` until the operator sets it.
-    let zone = state
+    let settings = state
         .settings
         .get_typed::<crate::fleet::ControlRoomSettings>()
         .await
-        .ok()
-        .and_then(|s| s.provision_zone);
+        .ok();
+    // Hosts that call the control room (outbound mode) follow the polled
+    // ones, in registration order. `last_seen` is their last check-in and
+    // `silent` says it is older than `stale_after_secs`.
+    let now = state.clock.now();
+    for h in settings.iter().flat_map(|s| s.outbound_hosts.iter()) {
+        if cr.hosts.iter().any(|p| p.id == h.id) {
+            continue;
+        }
+        let mut v = rows
+            .remove(&h.id)
+            .map(row)
+            .unwrap_or_else(|| not_yet(&h.id));
+        let seen = v["received_at"].as_str().map(str::to_owned);
+        let silent = seen
+            .as_deref()
+            .and_then(|t| chrono::DateTime::parse_from_rfc3339(t).ok())
+            .is_some_and(|t| (now - t.to_utc()).num_seconds() > cr.stale_after_secs as i64);
+        v["transport"] = json!("outbound");
+        v["last_seen"] = json!(seen);
+        v["silent"] = json!(silent);
+        hosts.push(v);
+    }
+    // The domain new sites get (`<site>.<zone>`), so the dashboard can build
+    // a demo's address; `null` until the operator sets it.
+    let zone = settings.and_then(|s| s.provision_zone);
     Ok(Json(
         json!({ "stale_after_secs": cr.stale_after_secs, "hosts": hosts, "zone": zone }),
     ))
