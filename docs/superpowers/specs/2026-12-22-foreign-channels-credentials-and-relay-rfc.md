@@ -1,0 +1,104 @@
+# RFC: credentials, matching and relay for foreign messaging channels
+
+Status: **draft for the founder**, 2026-12-22. Docs only. Author: the `sup` session. Starts issue #803 ("Telegram first, then the Meta family, with an RFC before any credential").
+Builds on: ADR 0029 (the foreign lane), ADR 0019 (provider accounts), ADR 0023 (integration taxonomy), `2026-12-21-foreign-adapter-contracts.md` (messenger v2, inbound intake, relay), `2026-12-22-host-agent-outbound-mode.md`.
+
+**No credential is created, requested, stored or typed anywhere until the founder accepts this RFC.** This document changes no code.
+
+## 1. Intent
+
+A foreign-lane site should receive a customer's chat message as an enquiry in its dashboard, and send an approved reply back, over Telegram first and the Meta family (WhatsApp, Instagram, Messenger) after. The adapters are the easy half. This RFC settles the half that is hard to undo: whose accounts, where the secrets live, who can read them, how a site is matched to its channel account, and whether a relay is needed.
+
+## 2. What exists today (read from the repository)
+
+- **Messenger contract:** `send(chat_id, text) -> message id` and `updates(offset) -> updates`. The sender polls. One adapter exists (an Iranian messenger); its calls are the same shape as Telegram's bot interface (`sendMessage`, `getUpdates` with an offset).
+- **Who polls:** for the Iranian messenger, one shared hub in Iran polls on behalf of all sites. A foreign messenger cannot be polled from there.
+- **Owner alerts:** the owner is linked to one chat with a short-lived code, and alerts go out through that messenger and by SMS. Both are Iranian-only today.
+- **Secrets at rest:** a provider key is a file or config value, mode 0600, root-owned, handed to the service as a systemd credential. Rotation is a file edit and a restart.
+- **Accepted contracts (not built):** messenger v2 (push events, templates, opt-in record), one inbound intake per site, a relay only for providers with a single callback address per application, a lane flag per provider.
+- **Outbound mode:** the foreign host calls the control room; nothing listens on the host for it.
+
+## 3. Decisions
+
+Each has a recommendation. The founder answers; nothing is built before.
+
+### 3.1 Whose accounts
+
+| Channel | Options | Recommendation |
+|---|---|---|
+| Telegram | A. one bot per site, owned by the operator. B. one shared bot for all sites. C. the client creates its own bot | **A.** A bot is free and quick; one per site keeps customers' chats, tokens and rate limits apart. The operator hands the bot to the client on request (the chat network's bot manager offers an ownership transfer; to verify before relying on it). A shared bot would put every client's customers behind one token. |
+| Meta family | A. the operator's business account for all clients. B. each client's own business account, the operator added as a partner | **B.** Meta verifies the legal entity that runs the number and the app, and a WhatsApp number belongs to the business. Using one account for many clients risks all of them on one ban. The verification takes weeks and is the founder's step. |
+
+This follows the contracts spec ("each client holds its own provider accounts") for Meta and the issue's default ("the operator, per site") for Telegram.
+
+### 3.2 Where the secret lives, and who can read it
+
+The contracts spec says credentials sit in the site's database, encrypted, shown once. Today every provider secret is a root-only file read through systemd. These differ.
+
+- **Option 1 (recommended for the first slice):** the existing mechanism: one file per secret under the site's config folder, mode 0600, root-owned, loaded as a systemd credential. No core change, the same pattern as every provider today.
+- **Option 2:** the spec's encrypted store in the database. Needs a site key, a rotation path and a core change with the founder's label.
+
+Recommendation: Option 1 now, Option 2 later as its own change. The founder confirms, because it departs from the spec's wording.
+
+Who may read a secret: root and the site's own service. **Not** the host agent's user, **not** the control room, **not** any Claude session. Values are typed by a person into the root-only file on the host (from standard input, never as a command argument, never in chat, a ticket or the repository). The event log records that a connection changed, never the value. A secret is never in an export or a backup that leaves the host unencrypted.
+
+### 3.3 Rotation and revocation
+
+- **Rotate:** write the new value to a new file, restart the one site, check the channel, revoke the old value at the provider. Done through one narrow, audited operation, not a shell.
+- **Revoke:** remove the file, restart the site, revoke at the provider. A leaked bot token is revoked in seconds through the chat app's bot owner.
+- **Who:** the operator, with the founder's go on a live host, as for any production step.
+
+### 3.4 Telegram: poll or receive
+
+| | How | Trade-off |
+|---|---|---|
+| **Poll (recommended)** | The site's own process asks for updates over HTTPS, outbound only | Fits the contract as built. Nothing listens on the host. Latency is the poll interval. |
+| Receive | Telegram posts to a public address on the host | Needs a public path, a secret in the address and the inbound intake first. Adds an open door for no gain at this volume. |
+
+Each site polls for its own bot, on the foreign host (a foreign network is the point). The poll loop is server code, not kernel code. Meta has no polling, so the Meta family is receive-only and needs the intake.
+
+### 3.5 Matching a site to its channel account
+
+- **Telegram:** the bot token belongs to one site, so the match is the token. Nothing to route.
+- **Meta family:** one application has one callback address, so a small **relay** on the foreign host receives every event, checks the signature, reads the business-account id in the event, looks it up in a routing table (account id to site) and forwards the verified event to that site's intake over loopback.
+  - The relay holds the application's secret and the routing table. It holds no client credentials and stores no message bodies.
+  - The routing table lives **on the host**, edited by the operator through the same narrow operation as secrets, with an audit entry. The control room does not hold it (ADR 0029 point 5).
+  - Packaging (a separate small service, supervised by systemd, loopback only) is decided in the Meta RFC, after provider choice and cost are known.
+
+### 3.6 Lane guard
+
+A provider declares its lane in code. Enabling a foreign provider on an Iranian site is refused when the configuration is checked, and one test per adapter holds it (ADR 0029). The Iranian lane never loads this code path.
+
+### 3.7 Customer messages
+
+A customer's message is personal data. It gets a retention rule, an audit entry on export, and redaction before any text goes to a model. Text from a customer is untrusted: it is never an instruction to an agent. Chat networks keep their own copy of a conversation outside our control, and the site's privacy text must say so before the channel is switched on.
+
+## 4. What the first slices are
+
+| Slice | What | Core change |
+|---|---|---|
+| T0 | Owner alerts and chat linking made channel-neutral (today they are tied to the Iranian messenger) | yes, label |
+| T1 | Telegram adapter, lane guard test, per-site token file, poll loop on the foreign host, against a sandbox bot | no |
+| T2 | A message to the first site's bot becomes an enquiry; a reply written in the dashboard goes back after a person approves it | no |
+| F2 | Inbound intake (already in the contracts spec) | yes, label |
+| M0 | Meta RFC: provider choice, cost, business verification, relay packaging | docs |
+| M1 | Relay and the Meta adapters | no |
+
+T1 does not wait for F2. T0 can run beside T1, since the first alerts can be read in the dashboard.
+
+## 5. Threats this design must hold against
+
+A leaked bot token; a forged or replayed update; a stranger or a bot flooding the channel; the bot added to a group the owner did not intend; a message that tries to instruct an agent; the cost of a channel left open. Mitigations are in 3.2 to 3.7 and in the intake's signature, replay and size checks. This RFC records the target baseline only.
+
+## 6. Non-goals
+
+No credential before acceptance. No change to Iranian-lane behaviour or to Iranian providers. No new page scripts. No client-specific provider baked into the kernel.
+
+## 7. Questions for the founder
+
+1. Telegram: one bot per site, owned by the operator (3.1 A)?
+2. Meta: each client's own business account (3.1 B), and will you start the business verification now, since it has lead time?
+3. Secrets: the existing root-only file mechanism first, the encrypted store later (3.2)?
+4. Telegram by polling from the site's own process (3.4)?
+5. Which site is first? The default is the first foreign-lane client's site.
+6. May owner-alert generalisation (T0) be a core change with your label, or should Telegram alerts wait?
