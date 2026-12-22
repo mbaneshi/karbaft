@@ -1,0 +1,180 @@
+use super::*;
+use karb_core::sdk::testkit::TestSite;
+use karb_core::sdk::{Actor, json};
+
+async fn site() -> TestSite {
+    TestSite::new(vec![Box::new(Mcp)]).await
+}
+
+async fn new_key(site: &TestSite, label: &str) -> (String, String) {
+    let out = site
+        .run("mcp.key.create", json!({"label": label}))
+        .await
+        .expect("key is made");
+    (
+        out["id"].as_str().unwrap().to_owned(),
+        out["key"].as_str().unwrap().to_owned(),
+    )
+}
+
+#[tokio::test]
+async fn a_key_resolves_to_the_person_who_made_it() {
+    let site = site().await;
+    let (id, key) = new_key(&site, "desktop assistant").await;
+    assert!(key.starts_with(KEY_PREFIX));
+    let owner = resolve(site.pool(), Utc::now(), &key)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(owner.user_id, site.owner().sub);
+    assert_eq!(owner.key_id, id);
+    assert_eq!(owner.label, "desktop assistant");
+    // Anything else is nobody: a wrong key, and a key without the prefix.
+    let wrong = format!("{KEY_PREFIX}nope");
+    assert_eq!(
+        resolve(site.pool(), Utc::now(), &wrong).await.unwrap(),
+        None
+    );
+    assert_eq!(
+        resolve(site.pool(), Utc::now(), "nope").await.unwrap(),
+        None
+    );
+}
+
+#[tokio::test]
+async fn only_the_hash_is_stored_and_the_list_never_shows_a_key() {
+    let site = site().await;
+    let (id, key) = new_key(&site, "phone").await;
+    let stored: String = sqlx::query_scalar("SELECT token_hash FROM mcp_key WHERE id = ?")
+        .bind(&id)
+        .fetch_one(site.pool())
+        .await
+        .unwrap();
+    assert_eq!(stored, token_hash(&key));
+    assert!(!stored.contains(&key));
+    let list = site.run("mcp.key.list", json!({})).await.unwrap();
+    let text = list.to_string();
+    assert!(text.contains("phone"));
+    assert!(!text.contains(&key) && !text.contains(&stored));
+    assert_eq!(list["keys"].as_array().unwrap().len(), 1);
+}
+
+#[tokio::test]
+async fn an_agent_never_makes_lists_or_revokes_a_key() {
+    let site = site().await;
+    let (id, _) = new_key(&site, "phone").await;
+    for (command, input) in [
+        ("mcp.key.create", json!({"label": "x"})),
+        ("mcp.key.list", json!({})),
+        ("mcp.key.revoke", json!({"id": id})),
+    ] {
+        let err = site
+            .run_as(&site.agent(), command, input)
+            .await
+            .unwrap_err();
+        assert_eq!(err.code(), "auth.forbidden", "{command}");
+    }
+}
+
+#[tokio::test]
+async fn a_revoked_key_stops_working_at_once() {
+    let site = site().await;
+    let (id, key) = new_key(&site, "phone").await;
+    site.run("mcp.key.revoke", json!({"id": id})).await.unwrap();
+    assert_eq!(resolve(site.pool(), Utc::now(), &key).await.unwrap(), None);
+    // A second revoke, and an unknown id, find nothing.
+    for id in [id.as_str(), "no-such-key"] {
+        let err = site
+            .run("mcp.key.revoke", json!({"id": id}))
+            .await
+            .unwrap_err();
+        assert_eq!(err.code(), "entity.not_found");
+    }
+}
+
+#[tokio::test]
+async fn a_key_ends_after_its_term() {
+    let site = site().await;
+    let (_, key) = new_key(&site, "phone").await;
+    let before = Utc::now() + Duration::days(KEY_TTL_DAYS - 1);
+    let after = Utc::now() + Duration::days(KEY_TTL_DAYS + 1);
+    assert!(resolve(site.pool(), before, &key).await.unwrap().is_some());
+    assert_eq!(resolve(site.pool(), after, &key).await.unwrap(), None);
+}
+
+#[tokio::test]
+async fn a_password_change_revokes_the_keys_made_before_it() {
+    let site = site().await;
+    let (_, old) = new_key(&site, "old").await;
+    let changed_at = to_db(Utc::now() + Duration::seconds(1));
+    let later = Utc::now() + Duration::seconds(2);
+    let out = site
+        .run_at(
+            site.owner(),
+            "mcp.key.create",
+            json!({"label": "new"}),
+            later,
+        )
+        .await
+        .unwrap();
+    let new = out["key"].as_str().unwrap().to_owned();
+    let job = Actor::job(&["mcp:system"]);
+    let input = json!({
+        "entity_type": "user", "entity_id": site.owner().sub,
+        "event": "user.password_changed", "at": changed_at,
+    });
+    let first = site
+        .run_as(&job, "mcp.key.revoke_for_user", input.clone())
+        .await
+        .unwrap();
+    assert_eq!(first["revoked"], 1);
+    assert_eq!(resolve(site.pool(), later, &old).await.unwrap(), None);
+    assert!(resolve(site.pool(), later, &new).await.unwrap().is_some());
+    // Run twice: nothing more to revoke, nothing written.
+    let second = site
+        .run_as(&job, "mcp.key.revoke_for_user", input)
+        .await
+        .unwrap();
+    assert_eq!(second["revoked"], 0);
+}
+
+#[tokio::test]
+async fn the_password_subscription_is_declared() {
+    let site = site().await;
+    let subs = site.subscriptions();
+    assert!(subs.iter().any(|(module, s)| module == "mcp"
+        && s.event == "user.password_changed"
+        && s.command == "mcp.key.revoke_for_user"));
+}
+
+#[tokio::test]
+async fn a_person_holds_a_bounded_number_of_keys_and_a_label_is_bounded() {
+    let site = site().await;
+    for n in 0..MAX_KEYS {
+        new_key(&site, &format!("k{n}")).await;
+    }
+    let err = site
+        .run("mcp.key.create", json!({"label": "one more"}))
+        .await
+        .unwrap_err();
+    assert_eq!(err.code(), "validation.failed");
+    for label in ["", "   ", &"x".repeat(MAX_LABEL_CHARS + 1)] {
+        let err = site
+            .run("mcp.key.create", json!({"label": label}))
+            .await
+            .unwrap_err();
+        assert_eq!(err.code(), "validation.failed", "{label:?}");
+    }
+}
+
+#[tokio::test]
+async fn the_log_names_what_happened_and_holds_no_label_or_key() {
+    let site = site().await;
+    let (id, key) = new_key(&site, "secret-label").await;
+    site.run("mcp.key.revoke", json!({"id": id})).await.unwrap();
+    let events = site.events(&id).await;
+    let names: Vec<&str> = events.iter().map(|(e, _)| e.as_str()).collect();
+    assert_eq!(names, ["mcp_key.created", "mcp_key.revoked"]);
+    let whole = format!("{events:?}");
+    assert!(!whole.contains("secret-label") && !whole.contains(&key));
+}

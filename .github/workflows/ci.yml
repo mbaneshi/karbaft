@@ -91,7 +91,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        set: [lint, test, binary, without-leads, release, cad]
+        set: [lint, test, binary, without-leads, release, cad, mcp]
     steps:
       - uses: actions/checkout@v4
 
@@ -165,6 +165,18 @@ jobs:
         run: |
           cargo test -p karb-server --locked --features cad --test app_mounts --test storage_api
           cargo test -p karb-module-cad --locked
+
+      # The optional `mcp` feature (#459) is off by default too. Default features
+      # plus mcp: lint, then the door's tests and the kernel's safety suites with it on.
+      - name: clippy (mcp feature)
+        if: matrix.set == 'mcp'
+        run: cargo clippy --workspace --all-targets --locked --features mcp -- -D warnings
+      - name: test (mcp feature)
+        if: matrix.set == 'mcp'
+        run: |
+          cargo test -p karb-server --locked --features mcp --test mcp_door --test kernel_invariants --test h0_safety --test reserved_module_prefixes
+          cargo test -p karb-modules --locked --features mcp
+          cargo test -p karb-module-mcp --locked
 
   # Deploy scripts: no Rust needed (test-ctl stubs cargo).
   deploy:

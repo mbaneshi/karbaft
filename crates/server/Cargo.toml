@@ -31,6 +31,8 @@ redirects = ["karb-modules/redirects"]
 aliases = ["karb-modules/aliases"]
 # Titles, descriptions, canonical, Open Graph and JSON-LD per address (NC-15).
 seo = ["karb-modules/seo"]
+# The MCP door: outside agents reach the site at `/v1/mcp` with an access key (#459). Off unless a build asks for it.
+mcp = ["karb-modules/mcp"]
 
 [dependencies]
 anyhow = "1.0.105"

@@ -32,7 +32,30 @@ pub fn all() -> Vec<Box<dyn Module>> {
     modules.push(Box::new(karb_module_redirects::Redirects));
     #[cfg(feature = "aliases")]
     modules.push(Box::new(karb_module_aliases::Aliases));
+    #[cfg(feature = "mcp")]
+    modules.push(Box::new(karb_module_mcp::Mcp));
     modules
+}
+
+/// The key id, its person's id and its label behind an MCP access key
+/// (#459). `None` for an unknown, expired or revoked key, and always in a
+/// build without the `mcp` module.
+pub async fn mcp_key_user(
+    pool: &karb_core::sdk::sqlx::SqlitePool,
+    now: chrono::DateTime<chrono::Utc>,
+    token: &str,
+) -> karb_core::sdk::anyhow::Result<Option<(String, String, String)>> {
+    #[cfg(feature = "mcp")]
+    {
+        Ok(karb_module_mcp::resolve(pool, now, token)
+            .await?
+            .map(|k| (k.key_id, k.user_id, k.label)))
+    }
+    #[cfg(not(feature = "mcp"))]
+    {
+        let _ = (pool, now, token);
+        Ok(None)
+    }
 }
 
 /// What an alias serves: a page or a post by slug. `None` in a build without
