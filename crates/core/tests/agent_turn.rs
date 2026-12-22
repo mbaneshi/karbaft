@@ -942,6 +942,37 @@ async fn capture_failure_after_a_model_call_still_writes_a_row() {
     assert!(rows[0].latency_ms.is_some());
 }
 
+#[tokio::test]
+async fn a_site_with_ai_off_refuses_the_turn_before_any_call() {
+    let t = setup(vec![]).await;
+    fund(&t, 100_000).await;
+    let off = json!({"group": "ai", "version": 0, "value": {"mode": "off"}});
+    t.deps
+        .commands
+        .run(&t.human, "settings.update", off)
+        .await
+        .unwrap();
+
+    let r = run_turn(&t.deps, &t.agent, None, "سلام").await;
+    assert!(matches!(r, Err(AgentError::Off)), "{r:?}");
+    assert!(t.fake.seen.lock().unwrap().is_empty());
+    assert!(invocations(&t).await.is_empty());
+    assert_eq!(count(&t, "SELECT COUNT(*) FROM wallet_hold").await, 0);
+    assert_eq!(count(&t, "SELECT COUNT(*) FROM agent_message").await, 0);
+
+    // The assistant cannot switch it back on: a settings change is the owner's.
+    let on = json!({"group": "ai", "version": 1, "value": {"mode": "online"}});
+    assert!(
+        t.deps
+            .commands
+            .run(&t.agent, "settings.update", on)
+            .await
+            .is_err()
+    );
+    let r = run_turn(&t.deps, &t.agent, None, "سلام").await;
+    assert!(matches!(r, Err(AgentError::Off)), "{r:?}");
+}
+
 // --- Replay-safe bot turns ---
 
 use karb_core::agent::run_bot_turn;

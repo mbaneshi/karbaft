@@ -3,6 +3,7 @@
 
 use async_trait::async_trait;
 use chrono::{DateTime, Duration, TimeZone, Utc};
+use karb_core::agent::telemetry::{self, InvStatus, InvocationFilter};
 use karb_core::auth::{Actor, ActorKind};
 use karb_core::capability::{
     AiGate, AiProvider, AiRequest, AiResponse, AiSender, AiSettings, AiUsage, CapabilityError,
@@ -15,6 +16,7 @@ use karb_core::eventlog::{self, NewEvent};
 use karb_core::ids::UuidV7;
 use karb_core::policy::RolePolicy;
 use karb_core::proposal::Proposals;
+use karb_core::settings::commands::{UpdateSettings, UpdateSettingsInput};
 use karb_core::wallet::{self, AiModelPrice, PriceList, WalletCtx};
 use karb_engine::credit::{Credit, CreditSource, CreditWatch, ExchangeRate};
 use karb_engine::gateway::Jitter;
@@ -1200,6 +1202,95 @@ async fn a_model_call_is_captured_from_the_wallet() {
     let w = wallet_now(&t).await;
     assert_eq!(w.balance_rial, 1_000_000 - 18);
     assert_eq!(w.held_rial, 0);
+}
+
+#[tokio::test]
+async fn a_model_step_leaves_one_invocation_row() {
+    let t = setup(cheap()).await;
+    fund(&t, 1_000_000).await;
+    let runner = Runner::new(t.deps.clone());
+    let id = new_run(&t, 300_000).await;
+    script(&t.p1, vec![answer("ok")]);
+
+    assert_eq!(runner.work_once("w1").await.unwrap(), 1);
+    assert_eq!(status(&t, &id).await, RunStatus::Done);
+    let rows = telemetry::list(&t.pool, &InvocationFilter::default())
+        .await
+        .unwrap();
+    assert_eq!(rows.len(), 1);
+    let r = &rows[0].inv;
+    assert_eq!(r.turn_ref, format!("engine:{}:1", id.0));
+    assert_eq!(r.call_index, 0);
+    assert_eq!(r.conversation_id, id.0);
+    // The role's agent made the call, for the engine's owner.
+    assert_eq!(
+        (r.actor_sub.as_str(), r.agent_sub.as_str()),
+        ("u1", "agent:writer")
+    );
+    assert_eq!(r.status, InvStatus::Ok);
+    assert_eq!(r.prompt_tokens, Some(12));
+    // The ledger and the telemetry agree for an engine call too.
+    assert!(
+        telemetry::captures_without_invocation(&t.pool)
+            .await
+            .unwrap()
+            .is_empty()
+    );
+}
+
+/// Saves the site's `ai` setting, as its owner does on the settings screen.
+async fn set_ai_mode(t: &T, mode: &str, version: i64) {
+    let mut registry = karb_core::settings::Registry::new();
+    registry.register::<AiSettings>();
+    let store = karb_core::settings::SettingsStore::new(
+        t.pool.clone(),
+        Arc::new(registry),
+        karb_core::events::Bus::new(),
+    );
+    UpdateSettings::new(store)
+        .execute(
+            &t.human,
+            UpdateSettingsInput {
+                group: "ai".into(),
+                value: json!({"mode": mode}),
+                version,
+            },
+        )
+        .await
+        .unwrap();
+}
+
+#[tokio::test]
+async fn a_site_with_ai_off_makes_no_model_call_and_the_run_waits() {
+    let t = setup(cheap()).await;
+    fund(&t, 1_000_000).await;
+    set_ai_mode(&t, "off", 0).await;
+    let runner = Runner::new(t.deps.clone());
+    let id = new_run(&t, 300_000).await;
+    script(&t.p1, vec![answer("ok")]);
+
+    assert_eq!(runner.work_once("w1").await.unwrap(), 1);
+    // Nothing was sent, held, journalled or recorded.
+    assert_eq!(t.p1.seen.lock().unwrap().len(), 0);
+    assert!(holds(&t).await.is_empty());
+    assert!(t.journal.steps(&id).await.unwrap().is_empty());
+    assert!(
+        telemetry::list(&t.pool, &InvocationFilter::default())
+            .await
+            .unwrap()
+            .is_empty()
+    );
+    let run = t.runs.get(&id).await.unwrap().unwrap();
+    assert_eq!(run.status, RunStatus::Waiting);
+    assert_eq!(run.wake_at, Some(t.clock.now() + Duration::seconds(60)));
+
+    // Switched on again, the run goes on from where it waited.
+    set_ai_mode(&t, "online", 1).await;
+    t.clock.advance(Duration::seconds(60));
+    assert_eq!(t.sched.tick().await.unwrap().woken, 1);
+    assert_eq!(runner.work_once("w1").await.unwrap(), 1);
+    assert_eq!(status(&t, &id).await, RunStatus::Done);
+    assert_eq!(t.p1.seen.lock().unwrap().len(), 1);
 }
 
 #[tokio::test]
