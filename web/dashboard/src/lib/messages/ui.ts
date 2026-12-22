@@ -21,6 +21,8 @@ export const UI = bilingual({
 	blockVariant: 'چیدمان',
 	sectionBand: 'رنگ زمینه‌ی بخش',
 	sectionStyle: 'ظاهر بخش',
+	paletteSurface: 'رنگی از رنگ‌های سایت',
+	unreadStyle: 'این بلوک تنظیمی دارد که این نسخه نمی‌شناسد و با ذخیرهٔ بعدی برداشته می‌شود.',
 	blockStyle: 'ظاهر بلوک',
 	blockMotion: 'حرکت',
 	bindData: 'داده‌ها',

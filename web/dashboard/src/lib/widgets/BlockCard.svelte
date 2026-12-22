@@ -76,9 +76,25 @@
 		if (block.version !== undefined) return `${name} · ${UI.versionWord} ${faDigits(block.version)}`;
 		return block.type === 'heading' ? `${name} ${faDigits(Number(block.props.level ?? 2))}` : name;
 	});
-	const styleSchema = $derived(container ? (cx.field['x-style']?.[block.type] ?? cx.field['x-style']?.block) : cx.field['x-style']?.block);
+	/** A type's own form where it has one (a container; a text node with a size), else every block's. */
+	const styleSchema = $derived(cx.field['x-style']?.[block.type] ?? cx.field['x-style']?.block);
 	/** Entrance and hover (UI primitives stage 6a): every page block's own fold; absent on an older server. */
 	const motionSchema = $derived(cx.field['x-style']?.motion);
+
+	/**
+	 * A stored style key the forms this card holds do not offer, or a value
+	 * that is none of its steps: a later version wrote it, and this one
+	 * drops it at the next save.
+	 */
+	const unread = $derived.by(() => {
+		if (!styleSchema) return false;
+		const known = { ...(styleSchema.properties ?? {}), ...(motionSchema?.properties ?? {}) };
+		return Object.entries(block.style ?? {}).some(([k, v]) => {
+			const f = known[k];
+			if (!f) return true;
+			return typeof v === 'string' && Array.isArray(f.enum) && !f.enum.includes(v);
+		});
+	});
 
 	function blockWrite(k: string, v: unknown) {
 		const style = { ...(block.style ?? {}) };
@@ -245,6 +261,7 @@
 	{#if block.type === 'box' && block.props.backdrop}
 		<p class="note">{UI.backdropNote}</p>
 	{/if}
+	{#if unread}<p class="note">{UI.unreadStyle}</p>{/if}
 	{#if styleSchema}
 		<StyleFields
 			idPrefix="{prefix}-style-"

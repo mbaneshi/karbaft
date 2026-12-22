@@ -10,11 +10,16 @@
 		field,
 		value = $bindable(''),
 		error
-	}: { id: string; label: string; field: FieldSchema; value: string; error?: string } = $props();
+	}: { id: string; label: string; field: FieldSchema; value: string | null; error?: string } = $props();
 
 	const HEX = /^#[0-9a-fA-F]{6}$/;
 	// The picker needs a valid colour: while a code is half-typed it shows black.
-	let swatch = $derived(HEX.test(value) ? value.toLowerCase() : '#000000');
+	let swatch = $derived(HEX.test(value ?? '') ? (value ?? '').toLowerCase() : '#000000');
+	/** A colour that may be left out (its type allows null): emptied, it is sent as null. */
+	const optional = $derived(Array.isArray(field.type) && field.type.includes('null'));
+	function typed(text: string) {
+		value = text === '' && optional ? null : text;
+	}
 </script>
 
 <Field {id} {label} hint={field['x-hint']} {error}>
@@ -34,7 +39,8 @@
 				class="kit-input"
 				type="text"
 				dir="ltr"
-				bind:value
+				value={value ?? ''}
+				oninput={(e) => typed(e.currentTarget.value)}
 				maxlength={field.maxLength ?? 7}
 				spellcheck="false"
 				autocomplete="off"
