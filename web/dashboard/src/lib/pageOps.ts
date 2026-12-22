@@ -18,6 +18,8 @@ export interface PageBlock {
 	bind?: Record<string, unknown>;
 	/** What a block that acts runs (stage 4b); absent: its props decide. */
 	on?: Record<string, unknown>;
+	/** The piece version an instance is linked to (stage 5c); absent on any other block. */
+	version?: number;
 	/** A container's blocks (UI primitives stage 5b); absent on a leaf. */
 	children?: PageBlock[];
 }
@@ -52,6 +54,7 @@ export interface PageNode {
 	style?: Record<string, unknown>;
 	bind?: Record<string, unknown>;
 	on?: Record<string, unknown>;
+	version?: number;
 	children?: PageNode[];
 }
 
@@ -65,9 +68,11 @@ export type PageOp =
 	| { op: 'bind'; id: string; bind: Record<string, unknown> | null }
 	| { op: 'on'; id: string; on: Record<string, unknown> | null }
 	| { op: 'unwrap'; id: string }
-	| { op: 'wrap'; ids: string[]; node: PageNode };
+	| { op: 'wrap'; ids: string[]; node: PageNode }
+	| { op: 'pin'; id: string; version: number }
+	| { op: 'detach'; id: string };
 
-export const KINDS: PageOp['op'][] = ['add', 'remove', 'move', 'set', 'style', 'variant', 'bind', 'on', 'unwrap', 'wrap'];
+export const KINDS: PageOp['op'][] = ['add', 'remove', 'move', 'set', 'style', 'variant', 'bind', 'on', 'unwrap', 'wrap', 'pin', 'detach'];
 
 /** The page itself, as a parent. */
 const ROOT = '';
@@ -139,7 +144,8 @@ function blockNode(b: PageBlock): PageNode {
 	const style = b.style && Object.keys(b.style).length ? { style: b.style } : {};
 	const bind = b.bind ? { bind: b.bind } : {};
 	const on = b.on ? { on: b.on } : {};
-	return { id: b.id, type: b.type, ...(b.variant ? { variant: b.variant } : {}), props: b.props ?? {}, ...style, ...bind, ...on };
+	const version = b.version !== undefined ? { version: b.version } : {};
+	return { id: b.id, type: b.type, ...(b.variant ? { variant: b.variant } : {}), ...version, props: b.props ?? {}, ...style, ...bind, ...on };
 }
 
 function sectionNode(s: DocSection): PageNode {
@@ -334,6 +340,14 @@ export function unwrapDoc(doc: Doc, id: string): Doc {
 	if (!list) return out;
 	const k = list.findIndex((b) => b.id === id);
 	list.splice(k, 1, ...(list[k].children ?? []));
+	return out;
+}
+
+/** A copy of `doc` with the piece instance `id` linked to `version` (the kernel's `pin`). */
+export function pinDoc(doc: Doc, id: string, version: number): Doc {
+	const out = copy(doc);
+	const b = listOf(out, id)?.find((x) => x.id === id);
+	if (b) b.version = version;
 	return out;
 }
 

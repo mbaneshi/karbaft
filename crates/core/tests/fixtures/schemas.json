@@ -74,6 +74,15 @@
               "string",
               "null"
             ]
+          },
+          "version": {
+            "description": "The piece version an instance is linked to (UI primitives stage 5c);\nabsent on every other block.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
           }
         },
         "required": [

@@ -2,7 +2,8 @@
 //! record, its JSON Schema and the `x-` keywords that annotate it. Map:
 //! `docs/superpowers/plans/2026-12-20-ui-primitives.md` (primitive 1).
 
-use serde::Serialize;
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 /// Where a keyword may appear. Documentation for the table and its JSON
@@ -244,6 +245,19 @@ pub fn translatable(schema: &Value) -> Translatable {
 pub enum Kind {
     Block,
     Record,
+    Composition,
+}
+
+/// A named hole of a piece (UI primitives stage 5c): each use fills it with
+/// its own blocks, of the types `accepts` names (`["page"]`: any page block).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct SlotDecl {
+    pub name: String,
+    pub label: String,
+    pub accepts: Vec<String>,
+    /// 1..=48.
+    pub max: u8,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -252,6 +266,9 @@ pub struct VariantInfo {
     pub label: String,
     pub hint: String,
     pub description: String,
+    /// A piece's node tree for this variant (stage 5c); absent on a block.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub body: Option<Value>,
 }
 
 /// One description of a type, a page block or a record, in one format.
@@ -272,8 +289,8 @@ pub struct Definition {
     pub schema: Value,
     /// Not deprecated, first is the default. Empty for a record.
     pub variants: Vec<VariantInfo>,
-    /// Named holes of a composition (map stage 5). Always empty in this stage.
-    pub slots: Vec<String>,
+    /// Named holes of a piece (stage 5c); empty for a block and a record.
+    pub slots: Vec<SlotDecl>,
     pub fixtures: Vec<Value>,
     /// `{source, limit_prop, default_limit, where_props}` of a block that
     /// reads (map stage 4); absent otherwise.

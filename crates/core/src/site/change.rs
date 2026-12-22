@@ -4,9 +4,11 @@
 //! editor and the assistant both edit a page through it
 //! (`docs/superpowers/plans/2026-12-20-ui-primitives.md`, primitive 3).
 
-use super::blocks::{acts_of, is_container, reads_of};
+use super::blocks::{acts_of, is_container};
+use super::composition::{is_piece, piece};
 use super::node::{self, Node, PAGE, Path, SECTION, Style};
 use super::page::{Block, Page, PageDoc};
+use super::source::may_bind;
 use crate::command::{Autonomy, Command, CommandError, ErasedCommand, FieldErrors};
 use crate::ctx::Ctx;
 use crate::entity::{Entity, EntityDef, EntityStore};
@@ -67,16 +69,22 @@ pub enum ChangeOp {
     /// Puts the siblings `ids` (contiguous, in order) into `node`, a new empty
     /// container, at the place of the first (UI primitives stage 5b-2).
     Wrap { ids: Vec<String>, node: Node },
+    /// Links a piece instance to another existing version (stage 5c).
+    Pin { id: String, version: u32 },
+    /// Replaces a piece instance by its expansion, as nodes the page owns.
+    Detach { id: String },
 }
 
 /// The kinds, in this order; the shared case file lists the same.
-pub const KINDS: [&str; 10] = [
-    "add", "remove", "move", "set", "style", "variant", "bind", "on", "unwrap", "wrap",
+pub const KINDS: [&str; 12] = [
+    "add", "remove", "move", "set", "style", "variant", "bind", "on", "unwrap", "wrap", "pin",
+    "detach",
 ];
 
 /// What the site offers beside the rules every page follows: `layout` is the
 /// page builder's switch (the `layout` settings group). Off, an `add` holding
-/// a container and a `wrap` are refused with `layout.off`; nothing else is.
+/// a container or a piece and a `wrap` are refused with `layout.off`; nothing
+/// else is (a stored instance stays pinnable and detachable).
 #[derive(Debug, Clone, Copy, Default)]
 pub struct ApplyRules {
     pub layout: bool,
@@ -91,7 +99,7 @@ fn gate(ops: &[ChangeOp]) -> Result<(), FieldErrors> {
             ChangeOp::Add { node, .. } => {
                 let mut stack = vec![(node, format!("/ops/{n}/node"))];
                 while let Some((x, at)) = stack.pop() {
-                    if is_container(&x.type_) {
+                    if is_container(&x.type_) || is_piece(&x.type_) {
                         return off(format!("{at}/type"));
                     }
                     let kids = x.children.iter().enumerate().rev();
@@ -153,7 +161,12 @@ fn check_new(
             ("node.id", "/id", "an id is [a-z0-9-], 1 to 40 characters")
         } else if tree.find(&n.id).is_some() || !seen.insert(n.id.as_str()) {
             ("node.taken", "/id", "this id is already used on the page")
-        } else if n.bind.is_some() && reads_of(&n.type_).is_none() {
+        } else if n.version.is_some() != is_piece(&n.type_)
+            || n.version.is_some_and(|v| piece(&n.type_, v).is_none())
+        {
+            let what = "a piece names an existing version, and only a piece does";
+            ("composition.version", "/version", what)
+        } else if n.bind.is_some() && !may_bind(&n.type_) {
             ("node.bind", "", "only a block that reads may bind")
         } else if n.on.is_some() && acts_of(&n.type_).is_none() {
             ("node.on", "", "only a block that acts may carry on")
@@ -356,7 +369,7 @@ fn apply_one(
         }
         ChangeOp::Bind { id, bind } => {
             let (path, n) = found(tree, id, at, "id")?;
-            if reads_of(&n.type_).is_none() {
+            if !may_bind(&n.type_) {
                 return Err(one(
                     &format!("{at}/bind"),
                     "node.bind",
@@ -446,6 +459,30 @@ fn apply_one(
             boxed.children = siblings.drain(k0..k0 + ids.len()).collect();
             siblings.insert(k0, boxed);
         }
+        ChangeOp::Pin { id, version } => {
+            let (path, n) = found(tree, id, at, "id")?;
+            if !is_piece(&n.type_) || n.version.is_none() {
+                return Err(one(&format!("{at}/id"), "pin.instance", "not a piece"));
+            }
+            if piece(&n.type_, *version).is_none() {
+                let what = "no such version";
+                return Err(one(&format!("{at}/version"), "composition.version", what));
+            }
+            tree.at_mut(&path).expect("path").version = Some(*version);
+        }
+        ChangeOp::Detach { id } => {
+            let (path, n) = found(tree, id, at, "id")?;
+            if !is_piece(&n.type_) || n.version.is_none() {
+                return Err(one(&format!("{at}/id"), "detach.instance", "not a piece"));
+            }
+            let Some(nodes) = super::expand::detached(tree, n) else {
+                let what = "its version is not in the library";
+                return Err(one(&format!("{at}/id"), "composition.version", what));
+            };
+            let (k, up) = path.split_last().expect("not the root");
+            let siblings = &mut tree.at_mut(up).expect("path").children;
+            siblings.splice(*k..=*k, nodes);
+        }
     }
     Ok(())
 }
@@ -460,7 +497,8 @@ fn known_keys() -> impl Iterator<Item = &'static str> {
 /// `node.root`, `node.taken`, `node.id`, `node.parent`, `node.cycle`,
 /// `node.after`, `node.variant`, `style.not_allowed`, `style.unknown`,
 /// `style.value`, `type`, `node.bind`, `node.on`, `unwrap.container`,
-/// `wrap.siblings`, `wrap.container`); then
+/// `wrap.siblings`, `wrap.container`, `pin.instance`, `detach.instance`,
+/// `composition.version`); then
 /// `check_limits`.
 pub fn apply_tree(
     root: &Node,
@@ -759,7 +797,7 @@ struct AddBlock(Store);
 #[async_trait]
 impl Command for PageChange {
     const NAME: &'static str = "page.change";
-    const DESCRIPTION: &'static str = "Edit one page with a list of operations (add, remove, move, set, style, variant, bind, on, unwrap, wrap), applied in order and checked once; optimistic lock by version.";
+    const DESCRIPTION: &'static str = "Edit one page with a list of operations (add, remove, move, set, style, variant, bind, on, unwrap, wrap, pin, detach), applied in order and checked once; optimistic lock by version.";
     const PERMISSION: &'static str = "page:write";
     const AUTONOMY: Autonomy = Autonomy::Ask;
     type Input = PageChangeInput;

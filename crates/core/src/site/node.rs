@@ -4,9 +4,8 @@
 //! kernel reads and checks it (`docs/superpowers/plans/2026-12-20-ui-primitives.md`,
 //! primitive 2).
 
-use super::blocks::{
-    Accepts, Slot, accepts_of, acts_of, builtin_blocks, module_block, reads_of, style_of,
-};
+use super::blocks::{Accepts, Slot, accepts_of, acts_of, builtin_blocks, module_block, style_of};
+use super::composition::{self, Region};
 use super::page::{Band, Block, PageDoc, Section, Spacing};
 use crate::command::FieldErrors;
 use crate::theme::scale::{
@@ -22,6 +21,8 @@ use std::collections::HashSet;
 pub const ROOT_ID: &str = "";
 pub const PAGE: &str = "page";
 pub const SECTION: &str = "section";
+/// A piece instance's child that fills one of its slots (stage 5c).
+pub const SLOT: &str = "slot";
 /// RFC §5.4 limits, checked by [`check_limits`].
 pub const MAX_DEPTH: usize = 8;
 pub const MAX_NODES: usize = 400;
@@ -38,6 +39,9 @@ pub struct Node {
     /// An object; `{}` for the root and a section without an anchor.
     #[serde(default)]
     pub props: Value,
+    /// The piece version an instance is linked to (stage 5c).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub version: Option<u32>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub style: Option<Style>,
     /// What a block that reads shows (map stage 4); refused on any other
@@ -191,6 +195,7 @@ impl Node {
             type_: type_.to_owned(),
             variant,
             props,
+            version: None,
             style: None,
             bind: None,
             on: None,
@@ -227,19 +232,25 @@ impl Node {
 }
 
 /// Which child a parent accepts on a page: the root accepts a section; a
-/// section, and a block whose entry accepts page blocks (a container, stage
-/// 5b), accept a page block (built in, `Slot::Page`, or a module block); a
-/// leaf holds nothing.
+/// section, a slot fill and a block whose entry accepts page blocks (a
+/// container, stage 5b) accept a page block (built in, `Slot::Page`, a
+/// module block or a piece of region page, stage 5c); a piece holds only
+/// its slot fills; a leaf holds nothing.
 pub fn page_accepts(parent: &str, child: &str) -> bool {
+    let region = |t: &str| composition::latest(t).map(|p| p.region);
+    if parent != PAGE && region(parent).is_some() {
+        return child == SLOT;
+    }
     let page_block = || {
         builtin_blocks()
             .iter()
             .any(|b| b.type_ == child && b.slot == Slot::Page)
             || module_block(child).is_some()
+            || region(child) == Some(Region::Page)
     };
     match parent {
         PAGE => child == SECTION,
-        SECTION => page_block(),
+        SECTION | SLOT => page_block(),
         p => accepts_of(p) == Some(Accepts::PageBlocks) && page_block(),
     }
 }
@@ -390,10 +401,12 @@ pub fn check_limits(root: &Node) -> Vec<(String, String)> {
 
 /// `node.parent` for each child a block does not accept, with whole-page
 /// pointers. The root's and the sections' children are checked as before
-/// (`block.unknown`, the section's own checks).
+/// (`block.unknown`, the section's own checks); a piece's and a slot's by
+/// `composition::check_instance`.
 pub fn check_nesting(root: &Node) -> Vec<(String, String)> {
     let mut out = vec![];
-    for (path, n) in root.walk().filter(|(p, _)| p.len() >= 2) {
+    let own = |n: &Node| n.type_ == SLOT || composition::is_piece(&n.type_);
+    for (path, n) in root.walk().filter(|(p, n)| p.len() >= 2 && !own(n)) {
         for (i, c) in n.children.iter().enumerate() {
             if !page_accepts(&n.type_, &c.type_) {
                 let mut at = path.clone();
@@ -454,7 +467,7 @@ fn refuse_common(parent: &str, n: &Node) -> Result<(), FieldErrors> {
     if !page_accepts(parent, &n.type_) {
         return Err(refused("node.parent", &n.id, "not accepted by its parent"));
     }
-    if n.bind.is_some() && reads_of(&n.type_).is_none() {
+    if n.bind.is_some() && !super::source::may_bind(&n.type_) {
         return Err(refused(
             "node.bind",
             &n.id,
@@ -479,8 +492,9 @@ fn refuse_common(parent: &str, n: &Node) -> Result<(), FieldErrors> {
 }
 
 /// A stored block and its children as nodes.
-fn block_node(b: &Block) -> Node {
+pub(crate) fn block_node(b: &Block) -> Node {
     let mut n = Node::leaf(&b.id, &b.type_, b.variant.clone(), b.props.clone());
+    n.version = b.version;
     n.style = b.style.filter(|s| *s != Style::default());
     n.bind = b.bind.clone();
     n.on = b.on.clone();
@@ -498,6 +512,7 @@ fn node_block(parent: &str, b: &Node) -> Result<Block, FieldErrors> {
         type_: b.type_.clone(),
         variant: b.variant.clone(),
         props: b.props.clone(),
+        version: b.version,
         style: b.style.filter(|s| *s != Style::default()),
         bind: b.bind.clone(),
         on: b.on.clone(),

@@ -150,6 +150,11 @@ fn a_path_is_parsed() {
     );
     let p = ExprPath::parse("{{form.a.b.c.d}}").unwrap();
     assert_eq!(p.segments.len(), 4);
+    let p = ExprPath::parse("{{props.title}}").unwrap();
+    assert_eq!(
+        (p.root, p.segments),
+        (Root::Props, vec!["title".to_owned()])
+    );
 }
 
 #[tokio::test]
@@ -312,4 +317,19 @@ fn the_catalogue_lists_the_intake_commands() {
             vec!["name".to_owned(), "page".to_owned()]
         ))
     );
+}
+
+/// A piece's props path is never a posted field (UI primitives stage 5c):
+/// `on_errors` refuses every root but `form`.
+#[tokio::test]
+async fn a_props_path_is_never_a_form_field() {
+    boot().await;
+    let on = submit("t_lead.intake", json!({"name": "{{props.name}}"}));
+    assert_eq!(check(form(on)), one("/on/submit/input/name", "expr.root"));
+    let on = submit("t_lead.intake", json!({"name": "{{item.name}}"}));
+    assert_eq!(check(form(on)), one("/on/submit/input/name", "expr.root"));
+    let props = json!({"target": "t_lead"});
+    let on = submit("t_lead.intake", json!({"name": "{{props.name}}"}));
+    let acts = acts_of("form").unwrap();
+    assert_eq!(action_of(&props, Some(&on), Some(&acts)), None);
 }

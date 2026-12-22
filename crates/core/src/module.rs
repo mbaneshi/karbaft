@@ -498,6 +498,10 @@ impl ModuleRegistry {
                     manifest.id
                 );
             }
+            // `lib_` is the prefix of a site's pieces (UI primitives stage 5c).
+            if manifest.id == "lib" {
+                bail!("module id lib is reserved for a site's pieces");
+            }
             if !ids.insert(manifest.id.clone()) {
                 bail!("duplicate module id: {}", manifest.id);
             }

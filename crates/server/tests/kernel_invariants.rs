@@ -571,6 +571,14 @@ fn sample(type_: &str, n: u32) -> Value {
         "seo_meta" => json!({"address": format!("/k1-seo-{n}"), "title": format!("عنوان {n}")}),
         "seo_tag" => json!({"name": format!("k1-tag-{n}"), "content": "x"}),
         "seo_site" => json!({"name": format!("سازمان {n}"), "defaults": false}),
+        // A piece version is never edited and a (type, version) is written
+        // once: the same data for every `n`, so `update` saves it unchanged.
+        "composition" => json!({"type": "lib_k1_row", "version": 1, "label": "ردیف",
+            "region": "page", "schema": {"type": "object", "additionalProperties": false,
+                "properties": {"title": {"type": "string", "maxLength": 80}}},
+            "variants": [{"id": "card", "label": "کارت", "body": {"id": "title",
+                "type": "heading", "props": {"text": "{{props.title}}", "level": 2}}}],
+            "fixtures": [{"title": "نمونه"}]}),
         other => panic!(
             "no sample data for entity type {other:?}: add one to sample() in \
              crates/server/tests/kernel_invariants.rs"
@@ -1453,8 +1461,21 @@ async fn prepare(w: &World, name: &str) -> Value {
                 set
             }
         }
+        // Pieces are saved only with the page builder on.
+        "composition.save" => {
+            layout_on(w).await;
+            json!({"piece": sample("composition", 1), "base_version": 0})
+        }
+        "composition.remove" => {
+            layout_on(w).await;
+            create(w, "composition").await;
+            json!({"type": "lib_k1_row", "version": 1})
+        }
         _ => {
             let (type_, verb) = name.rsplit_once('.').expect("qualified command name");
+            if type_ == "composition" {
+                layout_on(w).await;
+            }
             crm_parents(w).await;
             shop_parents(w).await;
             let input = generic_input(w, type_, verb).await;
@@ -1464,6 +1485,17 @@ async fn prepare(w: &World, name: &str) -> Value {
             input
         }
     }
+}
+
+/// Turns the page builder on (pieces are saved only with it on).
+async fn layout_on(w: &World) {
+    sqlx::query(
+        r#"INSERT OR REPLACE INTO settings ("group", value, version, updated_by, updated_at)
+           VALUES ('layout', '{"enabled":true}', 1, 'k1', '2026-12-21T00:00:00.000Z')"#,
+    )
+    .execute(&w.state.pool)
+    .await
+    .unwrap();
 }
 
 /// The input of a generic entity command (`<type>.<verb>`), after its setup.
