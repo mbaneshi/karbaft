@@ -75,6 +75,7 @@ pub struct Hook {
 /// The providers enabled on this site, the limits, the counters and the sink.
 pub struct Inbound {
     lane: Mutex<SiteLane>,
+    handlers: RwLock<HashMap<String, Arc<dyn crate::inbound_work::InboundHandler>>>,
     hooks: RwLock<HashMap<String, Arc<Hook>>>,
     sink: RwLock<Arc<dyn EventSink>>,
     by_route: RateLimiter,
@@ -94,6 +95,7 @@ impl Inbound {
     pub fn new() -> Inbound {
         Inbound {
             lane: Mutex::new(SiteLane::Iran),
+            handlers: RwLock::default(),
             hooks: RwLock::default(),
             sink: RwLock::new(Arc::new(NoSink)),
             by_route: RateLimiter::new(600, Duration::minutes(1), 64),
@@ -155,6 +157,31 @@ impl Inbound {
         Ok(())
     }
 
+    /// Who handles events of `kind` once the processing job has read them. One handler per kind;
+    /// a kind with none is counted as unhandled and its event is marked done.
+    pub fn set_handler(&self, kind: &str, handler: Arc<dyn crate::inbound_work::InboundHandler>) {
+        self.handlers
+            .write()
+            .unwrap_or_else(|p| p.into_inner())
+            .insert(kind.to_owned(), handler);
+    }
+
+    pub(crate) fn handler(
+        &self,
+        kind: &str,
+    ) -> Option<Arc<dyn crate::inbound_work::InboundHandler>> {
+        self.handlers
+            .read()
+            .unwrap_or_else(|p| p.into_inner())
+            .get(kind)
+            .cloned()
+    }
+
+    /// The enabled provider with this id, for the processing job.
+    pub(crate) fn provider(&self, id: &str) -> Option<Arc<dyn InboundProvider>> {
+        self.hook(id).map(|h| h.provider.clone())
+    }
+
     fn hook(&self, provider: &str) -> Option<Arc<Hook>> {
         self.hooks
             .read()
@@ -172,7 +199,7 @@ impl Inbound {
             .clone()
     }
 
-    fn count(&self, provider: &str, outcome: &str) {
+    pub(crate) fn count(&self, provider: &str, outcome: &str) {
         tracing::info!(provider, outcome, "inbound");
         *self
             .counts

@@ -696,6 +696,16 @@ async fn build_parts(
         bus.clone(),
     ));
     commands.register(UpdateSettings::new((*settings).clone()));
+    // Provider events: the route stores them, a run-once job processes them (F2b, F2c).
+    let inbound = Arc::new(crate::hooks::Inbound::new());
+    inbound.set_sink(Arc::new(crate::inbound_work::JobSink::new(
+        clock.clone(),
+        ids.clone(),
+    )));
+    commands.register(crate::inbound_work::Process::new(
+        pool.clone(),
+        inbound.clone(),
+    ));
     commands.register(LinkCode::new(pool.clone()));
     commands.register(karb_core::outbox::Retry::new(pool.clone()));
     commands.register(karb_core::jobs::Pause::new(pool.clone()));
@@ -857,7 +867,7 @@ async fn build_parts(
         proposals,
         inbox,
         agent,
-        inbound: Arc::new(crate::hooks::Inbound::new()),
+        inbound,
         intake_limiter: Arc::new(RateLimiter::intake()),
         booking_limiter: Arc::new(RateLimiter::booking()),
         booking_limits,
