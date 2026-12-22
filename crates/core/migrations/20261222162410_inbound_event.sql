@@ -4,8 +4,8 @@
 -- the row itself is kept 30 days so the de-duplication key outlives the replay window and the retry horizon.
 CREATE TABLE inbound_event (
     id          TEXT PRIMARY KEY,
-    provider    TEXT NOT NULL,
-    event_id    TEXT NOT NULL,
+    provider    TEXT NOT NULL CHECK (provider <> ''),
+    event_id    TEXT NOT NULL CHECK (event_id <> ''),
     received_at TEXT NOT NULL,
     status      TEXT NOT NULL DEFAULT 'new' CHECK (status IN ('new', 'done', 'failed')),
     body        TEXT NOT NULL DEFAULT '',

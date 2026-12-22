@@ -1,7 +1,7 @@
 //! The inbound provider contract's helpers, through the public API.
 
 use karb_core::capability::inbound::{Reply, check_lane, constant_time_eq};
-use karb_core::capability::{FakeInbound, InboundProvider, Query, SecretSet, SiteLane};
+use karb_core::capability::{FakeInbound, Headers, InboundProvider, Query, SecretSet, SiteLane};
 
 fn secrets() -> SecretSet {
     SecretSet::new(vec![b"s3cret-value".to_vec()])
@@ -44,4 +44,30 @@ fn comparison_needs_equal_bytes() {
     assert!(constant_time_eq(b"abc", b"abc"));
     assert!(!constant_time_eq(b"abc", b"abd"));
     assert!(!constant_time_eq(b"abc", b"ab"));
+}
+
+#[test]
+fn an_empty_secret_set_answers_no_challenge() {
+    let q = Query::default().with("token", "x").with("challenge", "42");
+    assert_eq!(
+        FakeInbound::default().handshake(&q, &SecretSet::default()),
+        None
+    );
+    assert_eq!(
+        FakeInbound::default().handshake(&q, &SecretSet::new(vec![Vec::new()])),
+        None,
+        "an empty secret is dropped, not matched"
+    );
+}
+
+#[test]
+fn headers_and_queries_print_their_names_and_never_their_values() {
+    let h = Headers::default().with("X-Fake-Token", "TOPSECRETVALUE");
+    let q = Query::default().with("token", "TOPSECRETVALUE");
+    let shown = format!("{h:?} {q:?}");
+    assert!(
+        shown.contains("x-fake-token") && shown.contains("token"),
+        "{shown}"
+    );
+    assert!(!shown.contains("TOPSECRETVALUE"), "{shown}");
 }
