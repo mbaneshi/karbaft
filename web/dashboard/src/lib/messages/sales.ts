@@ -38,6 +38,16 @@ export const SALES = bilingual({
 	hasDemo: 'دارد',
 	none: '—',
 	toman: (n: string) => `${n} تومان`,
+	colEdit: 'تغییر',
+	edit: 'تغییر',
+	editFor: (title: string) => `تغییر «${title}»`,
+	stage: 'مرحله',
+	followUpDay: 'پیگیری بعدی',
+	followUpHint: 'خالی بگذارید اگر پیگیری لازم نیست.',
+	lostReason: 'چرا از دست رفت؟',
+	save: 'ذخیره',
+	cancel: 'انصراف',
+	saved: (title: string) => `«${title}» ذخیره شد.`,
 	activitiesFailed: 'فعالیت‌ها خوانده نشد؛ ستون «آخرین کار» خالی است.',
 	businessesFailed: 'کسب‌وکارها خوانده نشد؛ شهر و تلفن خالی است.'
 }, EN_SALES);

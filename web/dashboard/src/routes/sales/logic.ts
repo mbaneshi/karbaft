@@ -3,10 +3,13 @@
  * Pure functions; the page does the reads through the generic entity API.
  */
 import type { EntityRow } from '$lib/types';
+import { toUtc } from '$lib/widgets/datetime';
 import { CLOSED, STAGES, dayIn, type Stage } from '../crm/logic';
 
 export interface Deal {
 	id: string;
+	/** The stored record, for an update that keeps every other field. */
+	row: EntityRow;
 	title: string;
 	stage: Stage;
 	businessId: string;
@@ -74,6 +77,7 @@ export function deals(opps: EntityRow[], businesses: EntityRow[], activities: En
 		const followUp = str(o.data.next_follow_up);
 		return {
 			id: o.id,
+			row: o,
 			title: str(o.data.title),
 			stage,
 			businessId,
@@ -141,4 +145,39 @@ export function stageCounts(list: Deal[]): Record<Stage, number> {
 /** The distinct non-empty values of a field, sorted for Persian. */
 export function distinct(list: Deal[], field: 'city' | 'category'): string[] {
 	return [...new Set(list.map((d) => d[field]).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'fa'));
+}
+
+/** What the row dialog lets a seller change. */
+export interface RowEdit {
+	stage: Stage;
+	/** `YYYY-MM-DD` in the site's timezone, or null for no follow-up. */
+	day: string | null;
+	lostReason: string;
+}
+
+/** The dialog's starting values for a deal. */
+export function editOf(d: Deal, tz: string): RowEdit {
+	const at = d.followUp ? new Date(d.followUp) : null;
+	return {
+		stage: d.stage,
+		day: at && !Number.isNaN(at.getTime()) ? dayIn(at, tz) : null,
+		lostReason: typeof d.row.data.lost_reason === 'string' ? d.row.data.lost_reason : ''
+	};
+}
+
+/** A lost deal needs its reason; nothing else is required. */
+export const editValid = (e: RowEdit): boolean => e.stage !== 'lost' || e.lostReason.trim() !== '';
+
+/**
+ * The record's new data, or null when the edit changes nothing. Every other
+ * field is kept; a follow-up whose day did not change keeps its hour, a new
+ * day is set to 09:00 in the site's timezone.
+ */
+export function applyEdit(d: Deal, e: RowEdit, tz: string): Record<string, unknown> | null {
+	const before = editOf(d, tz);
+	const reason = e.stage === 'lost' ? e.lostReason.trim() : before.lostReason;
+	if (e.stage === before.stage && e.day === before.day && reason === before.lostReason) return null;
+	const data: Record<string, unknown> = { ...d.row.data, stage: e.stage, lost_reason: reason };
+	if (e.day !== before.day) data.next_follow_up = e.day ? toUtc({ day: e.day, hour: 9, minute: 0 }, tz) : null;
+	return data;
 }

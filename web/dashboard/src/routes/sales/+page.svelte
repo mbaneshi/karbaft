@@ -2,7 +2,7 @@
 	import { goto } from '$app/navigation';
 	import { base } from '$app/paths';
 	import { NETWORK_ERROR, Problem } from '$lib/api';
-	import { Badge, Button, EmptyState, ErrorPanel, Ltr, PageHeader, Select, Skeleton, TextField, Toggle } from '$lib/components';
+	import { Badge, Button, EmptyState, ErrorPanel, Ltr, PageHeader, Select, Skeleton, TextField, Toggle, toasts } from '$lib/components';
 	import { faDigits } from '$lib/components/digits';
 	import { jalali } from '$lib/jalali';
 	import { problemMessage } from '$lib/messages';
@@ -11,10 +11,12 @@
 	import { STAGES, type Stage } from '../crm/logic';
 	import { NO_FILTERS, deals, distinct, matches, sortDeals, stageCounts, type Deal, type Filters } from './logic';
 	import { SALES } from '$lib/messages/sales';
+	import RowDialog from './RowDialog.svelte';
 
 	/**
-	 * Every deal in one table (#377). Read-only: a deal is changed on its own
-	 * form or in the pipeline, so every change stays one audited command.
+	 * Every deal in one table (#377). A row's stage and next follow-up are
+	 * changed in a dialog, as one update of the opportunity; everything else is
+	 * changed on the deal's own form or in the pipeline.
 	 */
 	let info = $state<Record<string, EntityInfo> | null>(null);
 	let off = $state(false);
@@ -23,6 +25,8 @@
 	let rows = $state<{ opps: EntityRow[]; businesses: EntityRow[]; activities: EntityRow[] } | null>(null);
 	let attempt = $state(0);
 	let filters = $state<Filters>({ ...NO_FILTERS });
+	let editing = $state<Deal | null>(null);
+	let editOpen = $state(false);
 
 	const message = (e: unknown) => (e instanceof Problem ? problemMessage(e) : NETWORK_ERROR);
 
@@ -81,6 +85,7 @@
 
 	const money = (rial: number | null) =>
 		rial === null ? SALES.none : SALES.toman(faDigits(Math.trunc(rial / 10).toLocaleString('en-US').replace(/,/g, '٬')));
+	const stageOptions = $derived(STAGES.map((s) => ({ value: s, label: stageLabels[s] ?? s })));
 	const pick = (s: Stage | '') => (filters.stage = filters.stage === s ? '' : s);
 </script>
 
@@ -150,6 +155,7 @@
 						<th scope="col">{SALES.colLast}</th>
 						<th scope="col">{SALES.colDemo}</th>
 						<th scope="col">{SALES.colValue}</th>
+						<th scope="col">{SALES.colEdit}</th>
 					</tr>
 				</thead>
 				<tbody>
@@ -193,12 +199,37 @@
 							</td>
 							<td>{d.hasDemo ? SALES.hasDemo : SALES.none}</td>
 							<td>{money(d.valueRial)}</td>
+							<td>
+								<Button
+									variant="quiet"
+									icon="pencil"
+									onclick={() => {
+										editing = d;
+										editOpen = true;
+									}}>{SALES.edit}</Button
+								>
+							</td>
 						</tr>
 					{/each}
 				</tbody>
 			</table>
 		</div>
 	{/if}
+{/if}
+
+{#if editing}
+	{#key editing.id + ':' + editing.row.version}
+		<RowDialog
+			bind:open={editOpen}
+			deal={editing}
+			stages={stageOptions}
+			{tz}
+			ondone={(title) => {
+				toasts.show(SALES.saved(title), 'success');
+				attempt++;
+			}}
+		/>
+	{/key}
 {/if}
 
 <style>

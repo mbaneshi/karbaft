@@ -34,6 +34,16 @@ export const SALES = {
 	hasDemo: 'Yes',
 	none: '—',
 	toman: (n: string) => `${n} toman`,
+	colEdit: 'Change',
+	edit: 'Change',
+	editFor: (title: string) => `Change "${title}"`,
+	stage: 'Stage',
+	followUpDay: 'Next follow-up',
+	followUpHint: 'Leave empty if no follow-up is needed.',
+	lostReason: 'Why was it lost?',
+	save: 'Save',
+	cancel: 'Cancel',
+	saved: (title: string) => `"${title}" was saved.`,
 	activitiesFailed: 'Activities could not be read; the "Last activity" column is empty.',
 	businessesFailed: 'Businesses could not be read; city and phone are empty.'
 };

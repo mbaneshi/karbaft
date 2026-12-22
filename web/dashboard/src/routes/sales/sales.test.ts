@@ -5,14 +5,14 @@ vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
 vi.mock('$lib/api/modules', () => ({ modules: vi.fn() }));
 vi.mock('$lib/api/entities', async (orig) => {
 	const real = await orig<typeof import('$lib/api/entities')>();
-	return { ...real, listEntities: vi.fn() };
+	return { ...real, listEntities: vi.fn(), updateEntity: vi.fn() };
 });
 
 import { Problem } from '$lib/api';
 import * as entities from '$lib/api/entities';
 import * as mods from '$lib/api/modules';
 import type { EntityRow, ModuleInfo } from '$lib/types';
-import { NO_FILTERS, deals, distinct, dueState, fold, lastActivities, matches, sortDeals, stageCounts } from './logic';
+import { NO_FILTERS, applyEdit, deals, editOf, editValid, distinct, dueState, fold, lastActivities, matches, sortDeals, stageCounts } from './logic';
 import { menu } from './menu';
 import { SALES } from '$lib/messages/sales';
 import Sales from './+page.svelte';
@@ -96,6 +96,30 @@ describe('sales desk logic', () => {
 		expect(ids('هیچ')).toEqual([]);
 		expect(fold(' ي ك ۱٢ ')).toBe('ی ک 12');
 	});
+	it('starts the row dialog from the deal: stage, follow-up day in the site timezone, reason', () => {
+		expect(editOf(byId('o1'), TZ)).toEqual({ stage: 'contacted', day: '2026-12-20', lostReason: '' });
+		expect(editOf(byId('o4'), TZ)).toEqual({ stage: 'discovered', day: null, lostReason: '' });
+	});
+	it('writes nothing when the edit changes nothing', () => {
+		expect(applyEdit(byId('o1'), editOf(byId('o1'), TZ), TZ)).toBeNull();
+	});
+	it('changes the stage and keeps every other field and the follow-up hour', () => {
+		const d = byId('o1');
+		const data = applyEdit(d, { ...editOf(d, TZ), stage: 'demo' }, TZ);
+		expect(data).toEqual({ ...d.row.data, stage: 'demo', lost_reason: '' });
+		expect(data?.next_follow_up).toBe('2026-12-20T08:00:00Z');
+	});
+	it('sets a new follow-up day at 09:00 in the site timezone, and clears it', () => {
+		const d = byId('o1');
+		expect(applyEdit(d, { ...editOf(d, TZ), day: '2026-12-25' }, TZ)?.next_follow_up).toBe('2026-12-25T05:30:00.000Z');
+		expect(applyEdit(d, { ...editOf(d, TZ), day: null }, TZ)?.next_follow_up).toBeNull();
+	});
+	it('needs a reason for a lost deal and stores it trimmed', () => {
+		const d = byId('o1');
+		expect(editValid({ stage: 'lost', day: null, lostReason: '  ' })).toBe(false);
+		expect(editValid({ stage: 'demo', day: null, lostReason: '' })).toBe(true);
+		expect(applyEdit(d, { ...editOf(d, TZ), stage: 'lost', lostReason: ' گران بود ' }, TZ)).toMatchObject({ stage: 'lost', lost_reason: 'گران بود' });
+	});
 	it('is in the menu only with the deal type, after the queue', () => {
 		const ctx = (types: string[]) => ({
 			groups: [],
@@ -107,6 +131,17 @@ describe('sales desk logic', () => {
 		expect(typeof menu === 'function' && menu(ctx(['page']))).toEqual([]);
 	});
 });
+
+/** Open the kit select labelled `label` inside `root` and choose the option named `option`. */
+async function choose(root: HTMLElement, label: string, option: string) {
+	const trigger = within(root).getByLabelText(label);
+	trigger.focus();
+	await fireEvent.keyDown(trigger, { key: 'ArrowDown' });
+	const item = await screen.findByRole('option', { name: option });
+	await fireEvent.pointerMove(item);
+	await fireEvent.pointerUp(item);
+	await fireEvent.click(item);
+}
 
 const page = (items: unknown[]) => ({ items, next: null, ref_titles: {} });
 const STAGE_ENUM = ['discovered', 'qualified', 'contacted', 'meeting', 'demo', 'proposal', 'won', 'lost', 'onboarding'];
@@ -182,6 +217,33 @@ describe('sales desk screen', () => {
 		await fireEvent.input(box, { target: { value: 'چیزی که نیست' } });
 		expect(screen.getByText(SALES.noMatch)).toBeInTheDocument();
 		expect(screen.queryByTestId('deals')).toBeNull();
+	});
+
+	it('changes a stage from the row with one update, then reloads', async () => {
+		setup();
+		vi.mocked(entities.updateEntity).mockResolvedValue({ version: 2 } as never);
+		render(Sales);
+		const rows = within(await screen.findByTestId('deals')).getAllByTestId('deal');
+		await fireEvent.click(within(rows[0]).getByRole('button', { name: SALES.edit }));
+		const dialog = await screen.findByRole('dialog');
+		await choose(dialog, SALES.stage, 'نمایش محصول');
+		await fireEvent.click(within(dialog).getByRole('button', { name: SALES.save }));
+		await waitFor(() => expect(entities.updateEntity).toHaveBeenCalledTimes(1));
+		expect(entities.updateEntity).toHaveBeenCalledWith('crm_opportunity', 'o1', { ...OPPS[0].data, stage: 'demo', lost_reason: '' }, 1);
+		await waitFor(() => expect(vi.mocked(entities.listEntities).mock.calls.filter((c) => c[0] === 'crm_opportunity')).toHaveLength(2));
+	});
+
+	it('will not save a lost deal without its reason', async () => {
+		setup();
+		render(Sales);
+		const rows = within(await screen.findByTestId('deals')).getAllByTestId('deal');
+		await fireEvent.click(within(rows[0]).getByRole('button', { name: SALES.edit }));
+		const dialog = await screen.findByRole('dialog');
+		await choose(dialog, SALES.stage, 'از دست رفت');
+		expect(within(dialog).getByRole('button', { name: SALES.save })).toBeDisabled();
+		await fireEvent.input(within(dialog).getByLabelText(SALES.lostReason, { exact: false }), { target: { value: 'گران بود' } });
+		expect(within(dialog).getByRole('button', { name: SALES.save })).toBeEnabled();
+		expect(entities.updateEntity).not.toHaveBeenCalled();
 	});
 
 	it('still shows the deals when activities cannot be read, and says what is missing', async () => {
