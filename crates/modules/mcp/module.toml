@@ -1,0 +1,6 @@
+id = "mcp"
+version = "0.1.0"
+label = "درِ عامل‌های بیرونی (MCP)"
+kernel = ">=0.0.1"
+requires = []
+provides = ["mcp"]

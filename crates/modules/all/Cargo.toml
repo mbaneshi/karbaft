@@ -9,6 +9,7 @@ repository.workspace = true
 
 [dependencies]
 karb-core = { path = "../../core" }
+chrono = { version = "0.4.45", default-features = false, features = ["clock"] }
 karb-module-blocks = { path = "../blocks" }
 karb-module-faq = { path = "../faq" }
 karb-module-crm = { path = "../crm" }
@@ -23,6 +24,7 @@ karb-module-cad = { path = "../cad", optional = true }
 karb-module-redirects = { path = "../redirects", optional = true }
 karb-module-aliases = { path = "../aliases", optional = true }
 karb-module-seo = { path = "../seo", optional = true }
+karb-module-mcp = { path = "../mcp", optional = true }
 
 [features]
 # `leads` accepts personal data from visitors. A build without it carries no
@@ -43,6 +45,8 @@ redirects = ["dep:karb-module-redirects"]
 aliases = ["dep:karb-module-aliases"]
 # `seo` sets titles, descriptions, canonical, Open Graph and JSON-LD per address (NC-15, #439).
 seo = ["dep:karb-module-seo"]
+# `mcp` holds the access keys of the MCP door for outside agents (#459). Not default.
+mcp = ["dep:karb-module-mcp"]
 # `cad` mounts a browser app for signed-in end users (ADR 0027). Not default.
 cad = ["dep:karb-module-cad"]
 

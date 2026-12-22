@@ -12,6 +12,7 @@ mod confirm;
 mod due;
 pub mod engine;
 pub mod hold;
+pub mod hours;
 pub mod messages;
 pub mod model;
 pub mod occupancy;
@@ -56,6 +57,8 @@ impl Module for Appointments {
         m.command_with(|db| due::Remind { db });
         m.command_with(|db| due::LowSlots { db });
         m.command_with(|db| cancel::CancelByLink { db });
+        m.command_with(|db| hours::Get { db });
+        m.command_with(|db| hours::Set { db });
         // Each hold and reminder has its own run-once job (`schedule`); this
         // hourly pass catches any booking without one (made before them, or
         // whose job failed), so a failed or cut-short pass costs an hour.
