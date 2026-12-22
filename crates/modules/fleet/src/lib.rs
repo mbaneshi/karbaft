@@ -12,12 +12,13 @@
 //! server) posts the job to the host, follows it to `ready` and sends the
 //! owner's one-time setup link by SMS, never storing it (`link_failed` when
 //! the SMS cannot go). `fleet.site.suspend` / `fleet.site.resume` do the
-//! same for a built site.
+//! same for a built site. `fleet.site.relink` sends a `link_failed` owner a
+//! new link (`relinking`), optionally to a corrected number.
 
 mod request;
 mod store;
 
-pub use request::{Accept, RequestSite, Resume, Suspend};
+pub use request::{Accept, RELINKS_PER_DAY, Relink, RequestSite, Resume, Suspend};
 pub use store::{FleetStore, HostRow, RequestRow, SETUP, SqliteFleetStore, active_requests};
 
 use karb_core::sdk::{Entity, Module, ModuleBuilder, Value};
@@ -79,15 +80,16 @@ impl Entity for CustomerSite {
     ];
 }
 
-/// Where a site request is. `suspending` and `resuming` are the two
-/// lifecycle jobs in flight.
+/// Where a site request is. `suspending`, `resuming` and `relinking` are
+/// the lifecycle jobs in flight.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 #[schemars(
     inline,
     extend("x-labels" = [
         "در انتظار تأیید", "تأیید شد", "در حال ساخت", "آماده", "ناموفق",
-        "پیوند نرسید", "در حال توقف", "متوقف", "در حال ادامه"
+        "پیوند نرسید", "در حال توقف", "متوقف", "در حال ادامه",
+        "در حال ارسال دوبارهٔ پیوند"
     ])
 )]
 pub enum RequestState {
@@ -101,6 +103,7 @@ pub enum RequestState {
     Suspending,
     Suspended,
     Resuming,
+    Relinking,
 }
 
 impl RequestState {
@@ -112,6 +115,7 @@ impl RequestState {
                 | RequestState::Provisioning
                 | RequestState::Suspending
                 | RequestState::Resuming
+                | RequestState::Relinking
         )
     }
 }
@@ -120,7 +124,7 @@ impl RequestState {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[schemars(extend(
     "x-order" = ["site", "pack", "release", "business_name", "city", "phone", "consent",
-                 "host_id", "state", "failed_step"],
+                 "host_id", "state", "failed_step", "link_error"],
     "x-icon" = "clock",
     "x-section" = "audience",
     "x-description" = "درخواست‌های ساخت سایت تازه، از ثبت تا آماده شدن، با شمارهٔ صاحب کسب‌وکار."
@@ -163,7 +167,36 @@ pub struct SiteRequest {
     #[serde(default)]
     #[schemars(extend("x-label" = "پیوند فرستاده شد", "x-hidden" = true))]
     pub link_sent: bool,
+    /// Why the setup link did not reach the owner, while `link_failed`: a
+    /// code from [`LINK_ERRORS`], never a provider's message.
+    #[serde(default)]
+    #[schemars(length(max = 32), extend("x-label" = "دلیل نرسیدن پیوند", "x-widget" = "text"))]
+    pub link_error: Option<String>,
+    /// When a new link was asked for (`fleet.site.relink`), Unix seconds;
+    /// the last few only, for the daily limit.
+    #[serde(default)]
+    #[schemars(extend("x-label" = "ارسال‌های دوباره", "x-hidden" = true))]
+    pub relinked_at: Vec<i64>,
 }
+
+/// The values `SiteRequest::link_error` takes. The SMS could not go:
+/// `invalid_recipient`, `quota`, `auth`, `unavailable` (the provider),
+/// `no_sms` (none configured), `no_zone` (no address to link to). The host
+/// did not issue a link: `no_token` (built, but no token came back),
+/// `unsupported` (the host has no relink verb), `refused` (the host refused
+/// the job, e.g. its daily limit), `host` (the job failed there).
+pub const LINK_ERRORS: &[&str] = &[
+    "invalid_recipient",
+    "quota",
+    "auth",
+    "unavailable",
+    "no_sms",
+    "no_zone",
+    "no_token",
+    "unsupported",
+    "refused",
+    "host",
+];
 
 /// Single line, at most [`karb_fleet_proto::MAX_FREE_TEXT`] characters.
 fn one_line(s: &str) -> bool {
@@ -190,6 +223,8 @@ impl Entity for SiteRequest {
         "job_id",
         "failed_step",
         "link_sent",
+        "link_error",
+        "relinked_at",
     ];
 
     fn check(data: &Value) -> Vec<(String, String)> {
@@ -216,6 +251,13 @@ impl Entity for SiteRequest {
             "job_id",
             "pattern",
         );
+        bad(
+            data["link_error"]
+                .as_str()
+                .is_none_or(|e| LINK_ERRORS.contains(&e)),
+            "link_error",
+            "pattern",
+        );
         errors
     }
 }
@@ -234,6 +276,7 @@ impl Module for Fleet {
         m.command_with(|db| Accept { db });
         m.command_with(|db| Suspend { db });
         m.command_with(|db| Resume { db });
+        m.command_with(|db| Relink { db });
     }
 }
 

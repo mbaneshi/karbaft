@@ -183,6 +183,7 @@ async fn start_job(
     req.state = to;
     req.job_id = Some(job_id.clone());
     req.failed_step = None;
+    req.link_error = None;
     let data = serde_json::to_value(&req).map_err(anyhow::Error::from)?;
     tx.update(ctx, SiteRequest::TYPE, id, data, version).await?;
     tx.commit().await?;
@@ -276,5 +277,87 @@ impl Command for Resume {
             RequestState::Resuming,
         )
         .await
+    }
+}
+
+/// New setup links one request may ask for in 24 hours. The host's job
+/// runner holds the same limit on its side.
+pub const RELINKS_PER_DAY: usize = 3;
+
+#[derive(Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct RelinkInput {
+    /// The site request's id.
+    pub id: String,
+    /// A corrected mobile number for the owner; none keeps the one on file.
+    #[serde(default)]
+    pub phone: Option<String>,
+}
+
+/// `fleet.site.relink` (#355): the owner's setup link never arrived. Asks
+/// the host for a new link, which the job follower texts to the owner; the
+/// old link stops working. Only for a request that is `link_failed`, at
+/// most [`RELINKS_PER_DAY`] times in 24 hours. The number can be corrected
+/// here and nowhere else. A resend is not a reset: an owner who already set
+/// a password gets no link and the request becomes `ready`.
+pub struct Relink {
+    pub db: Db,
+}
+
+#[async_trait]
+impl Command for Relink {
+    const NAME: &'static str = "fleet.site.relink";
+    const DESCRIPTION: &'static str = "Send the owner of a built site a new one-time setup link when the first one never arrived, optionally to a corrected mobile number; at most three times a day.";
+    const PERMISSION: &'static str = "fleet:lifecycle";
+    const AUTONOMY: Autonomy = Autonomy::Ask;
+    type Input = RelinkInput;
+    type Output = JobOutput;
+
+    async fn execute(&self, ctx: &Ctx, input: RelinkInput) -> Result<JobOutput, CommandError> {
+        let mut tx = self.db.write(Self::NAME).await?;
+        let (version, mut req) = load(&mut tx, &input.id).await?;
+        // A double tap is one job.
+        if req.state == RequestState::Relinking
+            && let Some(job_id) = req.job_id.clone()
+        {
+            return Ok(JobOutput {
+                id: input.id,
+                job_id,
+            });
+        }
+        if req.state != RequestState::LinkFailed {
+            return Err(invalid(
+                "/id",
+                "state",
+                "a new link is sent only when the first one did not arrive",
+            ));
+        }
+        let now = ctx.clock.now().timestamp();
+        req.relinked_at.retain(|t| *t > now - 86_400);
+        if req.relinked_at.len() >= RELINKS_PER_DAY {
+            return Err(invalid(
+                "/id",
+                "relink_limit",
+                "this site was already sent three new links in the last 24 hours",
+            ));
+        }
+        req.relinked_at.push(now);
+        if let Some(phone) = input.phone {
+            req.phone = phone;
+        }
+        let job_id = new_job_id(ctx)?;
+        req.state = RequestState::Relinking;
+        req.job_id = Some(job_id.clone());
+        req.failed_step = None;
+        req.link_error = None;
+        req.link_sent = false;
+        let data = serde_json::to_value(&req).map_err(anyhow::Error::from)?;
+        tx.update(ctx, SiteRequest::TYPE, &input.id, data, version)
+            .await?;
+        tx.commit().await?;
+        Ok(JobOutput {
+            id: input.id,
+            job_id,
+        })
     }
 }

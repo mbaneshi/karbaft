@@ -142,7 +142,22 @@ export const REQUESTS = bilingual({
 	suspended: 'درخواست توقف فرستاده شد.',
 	resumed: 'درخواست ادامه فرستاده شد.',
 	failedAt: 'مرحلهٔ ناموفق',
-	linkFailedHint: 'سایت ساخته شد ولی پیامک پیوند نرسید؛ پیوند تازه را دستی بفرستید.',
+	linkFailedHint: 'سایت ساخته شد ولی پیوند ورود به دست صاحب کسب‌وکار نرسید.',
+	relink: 'ارسال دوبارهٔ پیوند ورود',
+	relinked: 'پیوند تازه در راه است؛ پیوند قبلی دیگر کار نمی‌کند.',
+	relinkPhone: 'شمارهٔ درست (اگر عوض شده)',
+	linkErrors: {
+		invalid_recipient: 'شمارهٔ موبایل پذیرفته نشد؛ شمارهٔ درست را بنویسید و دوباره بفرستید.',
+		quota: 'اعتبار پیامک تمام شده است.',
+		auth: 'سرویس پیامک کلید ما را نپذیرفت.',
+		unavailable: 'سرویس پیامک در دسترس نبود.',
+		no_sms: 'سرویس پیامک برای اتاق کنترل تنظیم نشده است.',
+		no_zone: 'دامنهٔ سایت‌های تازه در تنظیمات اتاق کنترل خالی است.',
+		no_token: 'سرور پیوندی برنگرداند.',
+		unsupported: 'این سرور هنوز ارسال دوباره را بلد نیست؛ باید به‌روز شود.',
+		refused: 'سرور این درخواست را نپذیرفت (شاید سقف روزانه پر شده باشد).',
+		host: 'ساخت پیوند تازه روی سرور ناموفق بود.'
+	} as Record<string, string>,
 	states: {
 		requested: 'در انتظار تأیید',
 		accepted: 'تأیید شد',
@@ -152,7 +167,8 @@ export const REQUESTS = bilingual({
 		link_failed: 'پیوند نرسید',
 		suspending: 'در حال توقف',
 		suspended: 'متوقف',
-		resuming: 'در حال ادامه'
+		resuming: 'در حال ادامه',
+		relinking: 'در حال ارسال دوبارهٔ پیوند'
 	} as Record<string, string>,
 	/** Field codes the request command adds to the schema keywords. */
 	fieldCodes: {
@@ -160,7 +176,8 @@ export const REQUESTS = bilingual({
 		taken: 'این نام سایت پیش‌تر درخواست شده است.',
 		consent: 'بدون رضایت صاحب کسب‌وکار نمی‌شود درخواست داد.',
 		phone: 'شمارهٔ موبایل به شکل ۰۹xxxxxxxxx باشد.',
-		state: 'وضعیت این درخواست اجازهٔ این کار را نمی‌دهد.'
+		state: 'وضعیت این درخواست اجازهٔ این کار را نمی‌دهد.',
+		relink_limit: 'برای این سایت در ۲۴ ساعت گذشته سه بار پیوند تازه فرستاده شده است.'
 	} as Record<string, string>
 }, EN_REQUESTS);
 

@@ -6,7 +6,7 @@ vi.mock('$app/state', () => ({ page: pageState }));
 vi.mock('$lib/api/crm', () => ({ attachDemo: vi.fn() }));
 vi.mock('$lib/api/fleet', async (orig) => {
 	const real = await orig<typeof import('$lib/api/fleet')>();
-	return { ...real, fleetStatus: vi.fn(), listSiteRequests: vi.fn(), requestSite: vi.fn(), siteAction: vi.fn() };
+	return { ...real, fleetStatus: vi.fn(), listSiteRequests: vi.fn(), requestSite: vi.fn(), siteAction: vi.fn(), relinkSite: vi.fn() };
 });
 
 import { Problem } from '$lib/api';
@@ -62,6 +62,29 @@ describe('make a demo', () => {
 		expect(screen.getAllByRole('button', { name: REQUESTS.resume })).toHaveLength(1);
 		expect(screen.getByText('provisioned')).toBeInTheDocument();
 		expect(screen.getByText(REQUESTS.states.provisioning)).toBeInTheDocument();
+	});
+
+	it('a link that did not arrive shows why and can be sent again, to a corrected number', async () => {
+		setRows([req('f', 'demo-f', 'link_failed', { link_error: 'invalid_recipient' })]);
+		vi.mocked(api.relinkSite).mockResolvedValue({ id: 'f', job_id: 'j' });
+		render(Page);
+		expect(await screen.findByTestId('link-error')).toHaveTextContent(REQUESTS.linkErrors.invalid_recipient);
+		expect(screen.getByRole('button', { name: REQUESTS.suspend })).toBeInTheDocument();
+		await fireEvent.input(screen.getByLabelText(REQUESTS.relinkPhone), { target: { value: 'not a number' } });
+		await fireEvent.click(screen.getByRole('button', { name: REQUESTS.relink }));
+		expect(api.relinkSite).not.toHaveBeenCalled();
+		await fireEvent.input(screen.getByLabelText(REQUESTS.relinkPhone), { target: { value: '0935 111 2233' } });
+		await fireEvent.click(screen.getByRole('button', { name: REQUESTS.relink }));
+		await waitFor(() => expect(api.relinkSite).toHaveBeenCalledWith('f', '09351112233'));
+		await waitFor(() => expect(api.listSiteRequests).toHaveBeenCalledTimes(2));
+	});
+
+	it('sends the link again to the number on file when none is typed', async () => {
+		setRows([req('f', 'demo-f', 'link_failed', { link_error: 'unavailable' })]);
+		vi.mocked(api.relinkSite).mockResolvedValue({ id: 'f', job_id: 'j' });
+		render(Page);
+		await fireEvent.click(await screen.findByRole('button', { name: REQUESTS.relink }));
+		await waitFor(() => expect(api.relinkSite).toHaveBeenCalledWith('f', undefined));
 	});
 
 	it('accept runs fleet.site.accept and reloads', async () => {

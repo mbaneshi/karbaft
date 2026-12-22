@@ -59,6 +59,8 @@ export interface SiteRequest {
 	state: string;
 	failed_step?: string | null;
 	link_sent?: boolean;
+	/** Why the setup link did not reach the owner, while `link_failed`: a code, see `REQUESTS.linkErrors`. */
+	link_error?: string | null;
 }
 
 export interface NewSiteRequest {
@@ -80,5 +82,8 @@ export const listSiteRequests = () =>
 const command = <T>(name: string, input: unknown) => request<T>('POST', `/v1/commands/${name}`, input);
 export const requestSite = (input: NewSiteRequest) => command<{ id: string }>('fleet.site.request', input);
 /** `fleet.site.accept`, `fleet.site.suspend` or `fleet.site.resume` on one request. */
+/** `fleet.site.relink` (#355): a new setup link for a `link_failed` request, to `phone` when given. */
+export const relinkSite = (id: string, phone?: string) =>
+	command<{ id: string; job_id: string }>('fleet.site.relink', phone ? { id, phone } : { id });
 export const siteAction = (verb: 'accept' | 'suspend' | 'resume', id: string) =>
 	command<{ id: string; job_id: string }>(`fleet.site.${verb}`, { id });

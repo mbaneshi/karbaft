@@ -551,6 +551,165 @@ async fn suspend_then_resume() {
     assert_eq!(w.sms.sent.lock().unwrap().len(), 1, "one link, ever");
 }
 
+/// A built site whose first link SMS failed: `link_failed`, reason kept.
+async fn link_failed(w: &World) -> String {
+    let (id, job) = w.accepted().await;
+    w.follow().await;
+    w.sms.down.store(true, Ordering::SeqCst);
+    w.agent
+        .set(&job, &["queued", "owner_created", "ready"], None);
+    w.agent.give_token(&job);
+    w.follow().await;
+    let row = w.row(&id).await;
+    assert_eq!(row["state"], "link_failed");
+    assert_eq!(row["link_error"], "unavailable");
+    w.sms.down.store(false, Ordering::SeqCst);
+    id
+}
+
+async fn relink(w: &World, id: &str) -> String {
+    w.run("fleet.site.relink", json!({"id": id})).await["job_id"]
+        .as_str()
+        .unwrap()
+        .to_owned()
+}
+
+/// #355: the person's retry reaches the owner and the request is ready.
+#[tokio::test]
+async fn relink_sends_a_new_link() {
+    let w = world().await;
+    let id = link_failed(&w).await;
+    let job = relink(&w, &id).await;
+    assert_eq!(w.row(&id).await["state"], "relinking");
+    w.follow().await;
+    let posts = w.agent.posts();
+    assert_eq!(posts.last().unwrap().0, "/v1/relink");
+    let body: SiteJobRequest = serde_json::from_value(posts.last().unwrap().1.clone()).unwrap();
+    assert_eq!(body.site, "demo-one");
+    assert_eq!(body.job_id, job);
+
+    w.agent.set(&job, &["queued", "link_issued"], None);
+    w.agent.give_token(&job);
+    w.follow().await;
+    let row = w.row(&id).await;
+    assert_eq!(row["state"], "ready");
+    assert_eq!(row["link_sent"], true);
+    assert_eq!(row["link_error"], Value::Null);
+    let sent = w.sms.sent.lock().unwrap().clone();
+    assert_eq!(sent.len(), 1);
+    assert!(sent[0].1.contains(&format!("/admin/setup?token={TOKEN}")));
+    assert_token_nowhere(&w.state).await;
+}
+
+#[tokio::test]
+async fn relink_can_correct_the_number() {
+    let w = world().await;
+    let id = link_failed(&w).await;
+    let job = w
+        .run(
+            "fleet.site.relink",
+            json!({"id": id, "phone": "0935 111 2233"}),
+        )
+        .await["job_id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    w.follow().await;
+    w.agent.set(&job, &["queued", "link_issued"], None);
+    w.agent.give_token(&job);
+    w.follow().await;
+    let sent = w.sms.sent.lock().unwrap().clone();
+    assert_eq!(sent.len(), 1);
+    assert_eq!(sent[0].0, w.row(&id).await["phone"].as_str().unwrap());
+    assert!(sent[0].0.ends_with("9351112233"), "{}", sent[0].0);
+}
+
+/// A resend is not a reset: the host says the owner is in, nothing is sent.
+#[tokio::test]
+async fn relink_for_an_owner_who_signed_in_is_ready() {
+    let w = world().await;
+    let id = link_failed(&w).await;
+    let job = relink(&w, &id).await;
+    w.follow().await;
+    w.agent.set(&job, &["queued"], Some("owner_active"));
+    w.follow().await;
+    let row = w.row(&id).await;
+    assert_eq!(row["state"], "ready");
+    assert_eq!(row["failed_step"], Value::Null);
+    assert!(w.sms.sent.lock().unwrap().is_empty());
+}
+
+/// Whatever goes wrong with a relink, the built site is never `failed`.
+#[tokio::test]
+async fn a_relink_that_fails_goes_back_to_link_failed_with_a_reason() {
+    let w = world().await;
+    let id = link_failed(&w).await;
+
+    // The SMS fails again.
+    let job = relink(&w, &id).await;
+    w.follow().await;
+    w.sms.down.store(true, Ordering::SeqCst);
+    w.agent.set(&job, &["queued", "link_issued"], None);
+    w.agent.give_token(&job);
+    w.follow().await;
+    let row = w.row(&id).await;
+    assert_eq!(
+        (row["state"].as_str(), row["link_error"].as_str()),
+        (Some("link_failed"), Some("unavailable"))
+    );
+    w.sms.down.store(false, Ordering::SeqCst);
+
+    // The host's runner refuses the job (its own daily limit, say).
+    let job = relink(&w, &id).await;
+    w.follow().await;
+    w.agent.set(&job, &["queued"], Some("preflight"));
+    w.follow().await;
+    let row = w.row(&id).await;
+    assert_eq!(
+        (row["state"].as_str(), row["link_error"].as_str()),
+        (Some("link_failed"), Some("refused"))
+    );
+
+    // The site's command fails.
+    let job = relink(&w, &id).await;
+    w.follow().await;
+    w.agent.set(&job, &["queued"], Some("link_issued"));
+    w.follow().await;
+    let row = w.row(&id).await;
+    assert_eq!(
+        (row["state"].as_str(), row["link_error"].as_str()),
+        (Some("link_failed"), Some("host"))
+    );
+    assert_eq!(row["failed_step"], Value::Null);
+    assert!(w.sms.sent.lock().unwrap().is_empty());
+    assert_token_nowhere(&w.state).await;
+}
+
+#[tokio::test]
+async fn a_host_that_refuses_the_relink_post_is_link_failed() {
+    let w = world().await;
+    let id = link_failed(&w).await;
+    relink(&w, &id).await;
+    w.agent.refuse_posts.store(true, Ordering::SeqCst);
+    w.follow().await;
+    let row = w.row(&id).await;
+    assert_eq!(
+        (row["state"].as_str(), row["link_error"].as_str()),
+        (Some("link_failed"), Some("refused"))
+    );
+}
+
+#[tokio::test]
+async fn the_first_link_failure_keeps_its_reason() {
+    let w = world().await;
+    let (id, job) = w.accepted().await;
+    w.follow().await;
+    w.agent
+        .set(&job, &["queued", "owner_created", "ready"], None);
+    w.follow().await;
+    assert_eq!(w.row(&id).await["link_error"], "no_token");
+}
+
 #[tokio::test]
 async fn follower_writes_are_audited_with_their_cause() {
     let w = world().await;

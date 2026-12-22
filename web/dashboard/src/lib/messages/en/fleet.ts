@@ -101,7 +101,22 @@ export const REQUESTS = {
 	suspended: 'The suspend request was sent.',
 	resumed: 'The resume request was sent.',
 	failedAt: 'Failed step',
-	linkFailedHint: 'The site was built but the link SMS did not arrive; send a new link by hand.',
+	linkFailedHint: 'The site was built but the sign-in link did not reach the owner.',
+	relink: 'Send the sign-in link again',
+	relinked: 'A new link is on its way; the old one no longer works.',
+	relinkPhone: 'Correct number (if it changed)',
+	linkErrors: {
+		invalid_recipient: 'The mobile number was not accepted; enter the correct one and send again.',
+		quota: 'The SMS credit has run out.',
+		auth: 'The SMS service did not accept our key.',
+		unavailable: 'The SMS service was not reachable.',
+		no_sms: 'No SMS service is set up for the control room.',
+		no_zone: 'The domain for new sites is empty in the control room settings.',
+		no_token: 'The host returned no link.',
+		unsupported: 'This host cannot send a link again yet; it needs an update.',
+		refused: 'The host refused the request (the daily limit may be reached).',
+		host: 'Making a new link failed on the host.'
+	} as Record<string, string>,
 	states: {
 		requested: 'Waiting for approval',
 		accepted: 'Accepted',
@@ -111,13 +126,15 @@ export const REQUESTS = {
 		link_failed: 'Link not delivered',
 		suspending: 'Suspending',
 		suspended: 'Suspended',
-		resuming: 'Resuming'
+		resuming: 'Resuming',
+		relinking: 'Sending the link again'
 	} as Record<string, string>,
 	fieldCodes: {
 		throttle: 'This number already made a request in the last 24 hours.',
 		taken: 'This site name has already been requested.',
 		consent: 'A request cannot be made without the business owner\'s consent.',
 		phone: 'The mobile number must look like 09xxxxxxxxx.',
-		state: 'The current status of this request does not allow this action.'
+		state: 'The current status of this request does not allow this action.',
+		relink_limit: 'This site was already sent three new links in the last 24 hours.'
 	} as Record<string, string>
 };
