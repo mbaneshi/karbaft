@@ -121,11 +121,7 @@
                 "props": {
                   "markdown": "**این یک سایت نمونه است.** مدارک، نظرها و قیمت‌ها ساختگی‌اند، عکس‌ها جانگهدارند و هر چه «نمونه» نام دارد باید با اطلاعات شما جایگزین شود تا ببینید سایت شما با کاربافت چه شکلی می‌شود. پیامکی فرستاده نمی‌شود و نوبت یا خریدی واقعی ثبت نمی‌شود."
                 }
-              }
-            ]
-          },
-          {
-            "blocks": [
+              },
               {
                 "id": "hero-frame",
                 "type": "box",
@@ -137,18 +133,70 @@
                 },
                 "children": [
                   {
-                    "id": "hero",
-                    "type": "hero",
-                    "props": {
-                      "title": "{{business_name|مطب دندانپزشکی دکتر نمونه}}",
-                      "subtitle": "دندانپزشک زیبایی و ترمیمی در {{city|شهر شما}}؛ نوبت را آنلاین بگیرید",
-                      "cta_label": "نوبت آنلاین",
-                      "cta_href": "/nobat",
-                      "image_src": "media/portrait.webp",
-                      "image_alt": "عکس نمونه؛ جای عکس پزشک"
+                    "id": "hero-split",
+                    "type": "grid",
+                    "props": {},
+                    "style": {
+                      "columns": {
+                        "base": "1",
+                        "tablet": "2"
+                      },
+                      "align": "center",
+                      "gap": "l"
                     },
-                    "variant": "split",
-                    "version": 2
+                    "children": [
+                      {
+                        "id": "hero-words",
+                        "type": "stack",
+                        "props": {},
+                        "style": {
+                          "gap": "m",
+                          "sequence": "calm"
+                        },
+                        "children": [
+                          {
+                            "id": "hero-title",
+                            "type": "heading",
+                            "props": {
+                              "text": "{{business_name|مطب دندانپزشکی دکتر نمونه}}",
+                              "level": 1
+                            },
+                            "style": {
+                              "enter": "rise"
+                            }
+                          },
+                          {
+                            "id": "hero-sub",
+                            "type": "paragraph",
+                            "props": {
+                              "text": "دندانپزشک زیبایی و ترمیمی در {{city|شهر شما}}؛ نوبت را آنلاین بگیرید"
+                            },
+                            "style": {
+                              "enter": "rise"
+                            }
+                          },
+                          {
+                            "id": "hero-cta",
+                            "type": "button",
+                            "props": {
+                              "label": "نوبت آنلاین",
+                              "href": "/nobat"
+                            },
+                            "style": {
+                              "enter": "rise"
+                            }
+                          }
+                        ]
+                      },
+                      {
+                        "id": "hero-picture",
+                        "type": "image",
+                        "props": {
+                          "image_src": "/static/drawings/hero-tooth.svg",
+                          "image_alt": "طرح یک دندان"
+                        }
+                      }
+                    ]
                   }
                 ]
               }
@@ -1131,7 +1179,6 @@
       },
       "variants": {
         "home": {
-          "hero": "centered",
           "home-services": "list",
           "first-visit": "grid"
         }
