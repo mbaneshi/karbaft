@@ -16,7 +16,9 @@ startup when it binds a loopback address with `trust_proxy` off.
 
 AI providers are optional `[[ai]]` entries (see the example; first entry wins,
 the rest are failover). An `[[ai]]` `token` is a secret like the Bale token: keep
-the file mode 0600 and out of git (`karb-ctl` writes it 0600, root-owned). A local model needs no token. The optional
+the file mode 0600 and out of git (`karb-ctl` writes it 0600, root-owned). A local model needs no token; mark it `local = true` so that a site whose
+AI setting is "local model only" may reach it (you vouch that the model runs on
+your own machines). The optional
 `[zibal]` section (wallet top-ups) holds a merchant id, which is a secret too;
 Zibal accepts requests only from Iranian addresses. Then, once per site:
 
