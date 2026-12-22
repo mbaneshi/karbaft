@@ -18,12 +18,12 @@
 
 **What returns with the stage that uses it.** The migration also creates `envelope_artifact` and `envelope_link`; `envelope_artifact` stays empty until the senses stage, which brings back the artifact path (a processor's transcript or OCR, accepted by a person through the one approval store). The door out (`envelope.send`) returns with the outbox as a consumer, holding no second copy of a message's text or recipient. Where a model call on labelled content may go is decided with the AI gate in the senses stage, to match the founder's setting for redacted text.
 
-**First tasks of the next slice, before the first real row is written.** Apply the keep-until date (a sweep that tombstones what is past it) and the quarantine's 30 days; give `envelope::tombstone_in` its caller (the owner's delete of what the envelope carried); make a rejected or expired artifact lose its text when the artifact path returns.
+**First tasks of the next slice, before the first real row is written.** Apply the keep-until date (a sweep that tombstones what is past it) and the quarantine's 30 days; give `envelope::tombstone_in` its callers (the owner's delete of what the envelope carried). The pull request that brings the artifact path back makes a rejected or expired artifact lose its text.
 
 **Consequences.**
 
 - The kernel grows by 824 lines (`crates/core/line-budget/575-envelope-spine.txt`).
-- The envelope enters the kernel with no consumer in use. This is an exception to the two-consumer rule of `KERNEL.md`, and it is the founder's to give: decision E8-11 of the stage 8 plan. In the plan's first version its default was "the spine enters dark with no consumer and files as its first; its row carries a 60-day review date and names the second consumer", and the founder accepted the plan's defaults on 2026-12-22 in the session that built this. The plan's later revision records the opposite answer (the envelope waits for a consumer and is built inside file storage); asked on 2026-12-22 which of the two stands for this pull request, the founder answered "merge dark now". Its review date is 2027-02-20, by which files use it and a second consumer (the outbox or the Bale path) is named.
+- The envelope enters the kernel with no consumer in use. This is an exception to the two-consumer rule of `KERNEL.md`, and the founder gave it: decision E8-11 of the stage 8 plan, answered by him on 2026-12-22 ("merge dark now"). Its review date is 2027-02-20, by which files use it and a second consumer (the outbox or the Bale path) is named.
 - New names. Tables `envelope`, `envelope_artifact`, `envelope_link` (migration `20261222213000_envelope.sql`, which only adds). No command. `AppState.envelopes`.
 - Compared with the phase 0 plan: admission is an in-process function, not a command; a stored object is admitted by the store that holds it, so a caller cannot supply a hash.
 
