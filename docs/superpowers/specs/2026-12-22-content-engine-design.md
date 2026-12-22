@@ -4,6 +4,18 @@
 > **Tracking:** #361 (the content engine), its slices #387 to #391, and #802 (the starting brief with the studio). Work packages: L0 (this file), L1, L2 and L3 in `docs/superpowers/plans/2026-12-22-ai-lane-parallel-packages.md`.
 > **Box (FD-24):** engine and customer space. A site plans, writes and publishes its own content.
 
+## Decisions for the founder
+
+| # | Question | Default |
+|---|---|---|
+| C1 | Approve this design | Yes, with amendments noted on the pull request |
+| C2 | Which records an agent may read in slice 1 | Posts, FAQ items, bookable services and shop products; nothing about a person |
+| C3 | Which bot posts to a business's Bale channel | The site's own bot, added by the owner as an admin; the shared hub bot never posts to channels |
+| C4 | May a post ever be published without a person's approval | No. Every publish by an agent is a proposal |
+| C5 | Where the first real post is published | Karbaft's own site and Bale channel, only on the founder's go |
+
+**Approval:** _not yet recorded._
+
 ## 1. Intent
 
 Every business site, Karbaft's own first, becomes a content engine. It knows the business from the site's own records. It drafts content in the business's voice, shows the draft to the owner, publishes what the owner approves to the site and to the business's Bale channel, and measures what worked.
@@ -93,15 +105,3 @@ Each published piece carries a campaign tag in its links, and the site's own ana
 | Content as runs, proposals and a publisher port, on the primitives (this file) | Chosen: it adds one module and no new mechanism |
 | Extend the chat assistant to write and post | A conversation is not a durable, scheduled, approved workflow |
 | Run an outside social-media tool beside the site | Against FD-41, and it puts a foreign-facing service on the site's host |
-
-## 7. Decisions for the founder
-
-| # | Question | Default |
-|---|---|---|
-| C1 | Approve this design | Yes, with amendments noted on the pull request |
-| C2 | Which records an agent may read in slice 1 | Posts, FAQ items, bookable services and shop products; nothing about a person |
-| C3 | Which bot posts to a business's Bale channel | The site's own bot, added by the owner as an admin; the shared hub bot never posts to channels |
-| C4 | May a post ever be published without a person's approval | No. Every publish by an agent is a proposal |
-| C5 | Where the first real post is published | Karbaft's own site and Bale channel, only on the founder's go |
-
-**Approval:** _not yet recorded._
