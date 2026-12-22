@@ -1,6 +1,6 @@
 # Spec: resend the owner's setup link (a `relink` job through the host agent)
 
-**Status:** proposed on 2026-12-22; nothing is built. **Decision owner:** the founder (four questions in section 9). **Issue:** #355. **Related:** #354 (the reason on a waiting row), #356 (SMS reliability), `2026-12-11-host-agent-wireguard-rfc.md` (the agent's trust model), `2026-12-22-host-agent-outbound-mode.md` (jobs carried in a check-in answer).
+**Status:** accepted by the founder on 2026-12-22 (answers in section 9); nothing is built. **Decision owner:** the founder. **Issue:** #355. **Related:** #354 (the reason on a waiting row), #356 (SMS reliability), `2026-12-11-host-agent-wireguard-rfc.md` (the agent's trust model), `2026-12-22-host-agent-outbound-mode.md` (jobs carried in a check-in answer).
 
 **Box:** control room (the button, the state, the SMS), engine (one CLI subcommand on the site), and the host agent with its job runner.
 
@@ -19,7 +19,7 @@ A failed SMS must not end in work on a server. The operator presses one button, 
 - The row says why the first send failed.
 
 **Non-goals**
-- Resetting the password of an owner who already has one. This is a resend, not a reset (question 1).
+- Resetting the password of an owner who already has one. This is a resend, not a reset (answer 1).
 - A general "run a command on a site" verb. The agent gains one narrow verb.
 - Retrying the SMS on its own. A person presses the button.
 
@@ -62,7 +62,7 @@ A new CLI subcommand next to `create-owner`. In one transaction it:
 
 Steps 2 to 4 belong in one function in `core::auth` (`reissue_setup_link`), next to `issue_setup_link`. That is a kernel change and needs the `core-change` label.
 
-One edge: today, redeeming an expired link deletes its row, after which step 2 would refuse. The function therefore treats "this user was created with a setup link and never redeemed one" as the condition. The simplest truthful record is a `redeemed_at` column on `setup_link` instead of deleting on use (question 2).
+One edge: today, redeeming an expired link deletes its row, after which step 2 would refuse. The function therefore treats "this user was created with a setup link and never redeemed one" as the condition. The record is a `redeemed_at` column on `setup_link` instead of deleting on use (answer 2).
 
 ### 5.2 The runner: verb `relink`
 
@@ -80,9 +80,10 @@ One edge: today, redeeming an expired link deletes its row, after which step 2 w
 
 ### 5.4 The control room
 
-- **State.** `RequestState` gains `Relinking`, in flight. Allowed from `link_failed` only (question 1). A new job id is made for each resend.
+- **State.** `RequestState` gains `Relinking`, in flight. Allowed from `link_failed` only (answer 1). A new job id is made for each resend.
 - **Command.** `fleet.request.relink { id }`, permission `fleet_site_request:write`. It refuses when the host's capabilities do not list `relink`, when a job is in flight for the request, or when the request had 3 resends in the last 24 hours. It sets `Relinking` and the new job id. The operator who ran it is in the audit log through the command.
 - **Follower.** `Relinking` posts `/v1/relink`. When the answer carries the token, the existing `send_link` runs. Sent: `ready`. Not sent: back to `link_failed`. Failed at `owner_active`: `ready`, since the owner is already in.
+- **Phone.** While a request is `link_failed`, its phone number may be edited (answer 3); in every other state after `requested` it stays fixed.
 - **Reason.** `SiteRequest` gains `link_error`: one of `invalid_recipient`, `quota`, `auth`, `unavailable`, `no_zone`. It is the kind the follower already computes and only logs. No provider message is stored.
 - **Alert.** When a request enters `link_failed`, the operator is told once through `notify::owner_via` on Bale only, never on the SMS path that just failed. The text names the site, not the phone.
 
@@ -125,9 +126,9 @@ R1 and R2 can go in parallel. R3 needs R2's verb name only. Nothing reaches a ho
 - R4: the button appears only on `link_failed` with a capable host; the reason text matches `link_error`.
 - End to end, on a test host only: provision with SMS off, see `link_failed`, turn SMS on, resend, open the link, set a password, resend again and see `owner_active`.
 
-## 9. Questions for the founder
+## 9. The founder's answers (2026-12-22)
 
-1. **Resend only, or reset too?** Recommended: resend only, from `link_failed`. A reset of an owner who already has a password would let the control room take over a customer's site, and the owner can use phone-code sign-in instead.
-2. **Keep a used link as a row** (`redeemed_at`) instead of deleting it, so the site can tell "never signed in" from "signed in"? Recommended: yes. It is one migration in the kernel.
-3. **May the operator correct the phone number before a resend?** A wrong number is a likely cause of `invalid_recipient`. Recommended: yes, only while `link_failed`, through the request's normal edit, which is audited.
-4. **Limits.** Recommended: 3 resends per request per 24 hours in the control room, and 3 per site per day on the host.
+1. **Resend only.** The action works from `link_failed`, for an owner who never signed in. It never resets an owner who already has a password; that owner uses phone-code sign-in.
+2. **A used link stays as a row.** `setup_link` gains `redeemed_at` instead of the row being deleted on use, so the site can tell "never signed in" from "signed in". One kernel migration, under the `core-change` label.
+3. **The operator may correct the phone number** before a resend, only while the request is `link_failed`, through the request's normal edit, which is audited.
+4. **Limits:** 3 resends per request per 24 hours in the control room, and 3 per site per day on the host.
