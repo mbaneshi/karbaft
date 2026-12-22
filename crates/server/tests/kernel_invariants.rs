@@ -90,6 +90,8 @@ const READS: &[&str] = &[
     "crm.outreach.check",
     #[cfg(feature = "leads")]
     "lead.followup.check",
+    #[cfg(feature = "leads")]
+    "lead.note.list",
     "job.list",
     "engine.workflow.list",
     "document.history",
@@ -1213,6 +1215,9 @@ async fn prepare(w: &World, name: &str) -> Value {
             "at": "2026-12-22T09:00:00Z"}),
         // Read only (listed in READS).
         "lead.followup.check" => json!({"id": waiting_lead(w).await}),
+        // A follow-up note on a request, and reading them back.
+        "lead.note.add" => json!({"lead": waiting_lead(w).await, "note": "تماس گرفته شد."}),
+        "lead.note.list" => json!({"lead": waiting_lead(w).await}),
         // The approved message: one SMS in the outbox, the lead marked.
         "lead.followup.send" => json!({"id": waiting_lead(w).await,
             "body": "سلام، برای هماهنگی به همین پیام پاسخ دهید."}),
@@ -1935,6 +1940,8 @@ const CAUSE_NOT_APPLICABLE: &[&str] = &[
     // Read only; writes nothing (listed in READS).
     #[cfg(feature = "leads")]
     "lead.followup.check",
+    #[cfg(feature = "leads")]
+    "lead.note.list",
     // Not read only: schedules one run-once job (job_once, classed as
     // infrastructure) and appends its events, so the probe sees no business
     // change. The cause is unchecked here.
