@@ -757,7 +757,9 @@ async fn flatten_dry_run_writes_nothing() {
 }
 
 /// A pack directory holding the professional pack plus one piece, the page
-/// builder on and a page placing the piece.
+/// builder on and a page placing the piece. The professional pack needs the
+/// leads module, so this and its test exist only in a build that has it.
+#[cfg(feature = "leads")]
 fn piece_pack(dir: &Path) -> PathBuf {
     use serde_json::json;
     let mut v = serde_json::to_value(karb_server::pack::by_name("professional").unwrap()).unwrap();
@@ -779,6 +781,7 @@ fn piece_pack(dir: &Path) -> PathBuf {
     at
 }
 
+#[cfg(feature = "leads")]
 #[tokio::test]
 async fn pack_dry_run_lists_new_pieces() {
     let dir = tempfile::tempdir().unwrap();
