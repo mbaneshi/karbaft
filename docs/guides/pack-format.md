@@ -9,10 +9,12 @@ Sample people live in a second file, `demo.json` (see "Demo data" below).
 ## Modules
 
 `modules` lists the modules the business uses, e.g. `["appointments", "leads"]`
-for a clinic or `["shop", "leads"]` for a store (#366). Apply turns exactly
-those on and every other module off, so the owner's menu shows only what the
-business uses; the owner can switch the rest on under «امکانات سایت» (the full
-CRM, say). Applying the pack again switches them back to the list. Every pack
+for a clinic or `["shop", "leads"]` for a store (#366). The first apply, on a
+site with no theme yet, turns exactly those on and every other module off, so
+the owner's menu shows only what the business uses; the owner can switch the
+rest on under «امکانات سایت» (the full CRM, say). After that the dashboard owns
+the switches: applying a pack again switches on a listed module that is off
+and never switches one off. Every pack
 in `packs/` lists its modules (the every-pack test checks it and the resulting
 menu); a pack without the key (the operator's own `sites/karbaft.ir`) leaves
 every module as it is.
@@ -27,7 +29,9 @@ The nine industry packs also list `faq`, with five or six questions as `faq_item
   alone.
 - Switches are read when the server boots: `karb-ctl pack-apply` restarts a
   running site afterwards. A dry run prints `+ module <id> on|off` for a switch
-  it would make and `= module <id> on|off` for one already so.
+  it would make and `= module <id> on|off` for one already so. On a seeded
+  site, a module that is on but not in the list prints
+  `= module <id> on (not in the pack's list)`.
 
 ## Seed rows
 
