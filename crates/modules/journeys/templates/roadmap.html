@@ -1,10 +1,17 @@
 {#- The staged roadmap of one licence (module journeys, ADR 0026). `data`: the licence, `stages` and who the visitor said they are. Nothing is dropped: an item for another applicant is only marked. No script; the page is noindex because its address holds a visitor's answer. A site overrides it with theme/journeys/roadmap.html. -#}
 {% extends "base.html" %}
-{% block title %}{{ data.title }} · نقشهٔ راه · {{ site.name }}{% endblock %}
+{% block title %}{% if data.start %}مسیر راه‌اندازی کسب‌وکار{% else %}{{ data.title }} · نقشهٔ راه{% endif %} · {{ site.name }}{% endblock %}
 {% block description %}
 <meta name="robots" content="noindex, nofollow">
 {% endblock %}
 {% block content %}
+{% if data.start %}
+<article class="block">
+<h1>مسیر راه‌اندازی کسب‌وکار</h1>
+<p>مسیر از الزام‌های واقعی یک مجوز ساخته می‌شود. اول مجوز اصلی کسب‌وکارت را پیدا کن.</p>
+<p><a class="btn" href="/assessment">شروع ارزیابی</a></p>
+</article>
+{% else %}
 <nav aria-label="مسیر"><a href="{{ data.assessment_href|safe_url }}">تغییر پاسخ</a></nav>
 <article class="block">
 <h1>{{ data.title }}</h1>
@@ -17,4 +24,5 @@
 {% endif %}{% endfor %}
 <p class="muted note">منبع: <a href="{{ data.source_url|safe_url }}" rel="noopener nofollow">{{ data.source_url }}</a> · دریافت‌شده در {{ data.retrieved_at|jalali }}</p>
 </article>
+{% endif %}
 {% endblock %}
