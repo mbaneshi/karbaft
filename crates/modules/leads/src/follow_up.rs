@@ -23,8 +23,9 @@
 use crate::{Lead, LeadStatus};
 use karb_core::sdk::{
     ActorKind, Audit, Autonomy, Command, CommandError, Ctx, Db, Entity, FieldErrors, Lane, Once,
-    SqliteConnection, SubscriptionDecl, Value, async_trait, at, json, outbox, sqlx,
+    SqliteConnection, SubscriptionDecl, Value, async_trait, at, json, sqlx,
 };
+use karb_module_crm::direct;
 use schemars::JsonSchema;
 use serde::Deserialize;
 
@@ -214,9 +215,11 @@ impl Command for Send {
         let body = sendable(&input.body)?;
         let mut tx = self.db.write(Self::NAME).await?;
         let (mut lead, version) = waiting(tx.conn(), &input.id).await?;
-        outbox::enqueue(tx.conn(), ctx, "sms", &lead.phone, body)
-            .await
-            .map_err(other)?;
+        // The one outreach path: quiet hours, the daily cap, the opt-out
+        // line and do-not-contact are the CRM's, and this send counts there.
+        if let Err(code) = direct::send_sms(tx.conn(), ctx, MODULE, &lead.phone, body).await? {
+            return Err(held(code));
+        }
         lead.status = LeadStatus::Contacted;
         let data = serde_json::to_value(&lead).map_err(other)?;
         tx.update(ctx, Lead::TYPE, &input.id, data, version).await?;
@@ -241,6 +244,10 @@ impl Command for Send {
         let body = sendable(&input.body)?;
         let mut read = self.db.read().await?;
         let (lead, _) = waiting(read.conn(), &input.id).await?;
+        // What approving now would answer, so the inbox shows it beforehand.
+        let text = direct::check_sms(read.conn(), ctx.clock.now(), &lead.phone, body)
+            .await?
+            .map_err(held)?;
         let mut to = json!({ "page": lead.page });
         if ctx.actor.kind == ActorKind::Human {
             to["name"] = json!(lead.name);
@@ -248,9 +255,16 @@ impl Command for Send {
         Ok(Some(json!({
             "before": { "status": "new" },
             "after": { "status": "contacted" },
-            "sms": { "to": to, "characters": body.chars().count() },
+            "sms": { "to": to, "characters": text.chars().count() },
         })))
     }
+}
+
+/// A send the outreach rules hold back, by their own code (`quiet_hours`,
+/// `cap_daily`, `do_not_contact`, `optout_missing`, ...). Nothing was
+/// queued and the lead is unchanged: it can be approved again later.
+fn held(code: &'static str) -> CommandError {
+    refuse(code, "the outreach rules do not allow this message now")
 }
 
 /// The message, trimmed, if it may be sent.

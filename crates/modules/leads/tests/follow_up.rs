@@ -4,14 +4,49 @@
 
 use karb_core::sdk::testkit::TestSite as Site;
 use karb_core::sdk::{CommandError, Value, json};
+use karb_module_crm::Crm;
 use karb_module_leads::{Leads, follow_up};
 
 const NAME: &str = "نام آزمایشی";
 const PHONE: &str = "09120000000";
 const TEXT: &str = "سلام، برای هماهنگی وقت با شما تماس می‌گیریم.";
 
+/// The line every SMS to a person outside ends with.
+const OPTOUT: &str = "لغو۱۱";
+/// 12:30 in Tehran: inside the default sending hours.
+const DAYTIME: &str = "2026-12-17T09:00:00Z";
+/// 02:30 in Tehran: inside the default quiet hours.
+const NIGHT: &str = "2026-12-17T23:00:00Z";
+
+/// A site with the outreach rules set up: an opt-out line is written.
 async fn site() -> Site {
-    Site::new(vec![Box::new(Leads)]).await
+    let s = bare_site().await;
+    s.run(
+        "crm.outreach.settings_set",
+        json!({ "optout_line": OPTOUT }),
+    )
+    .await
+    .unwrap();
+    s
+}
+
+async fn bare_site() -> Site {
+    Site::new(vec![Box::new(Leads), Box::new(Crm)]).await
+}
+
+/// The owner sends at `now`.
+async fn send_at(s: &Site, id: &str, body: &str, now: &str) -> Result<Value, CommandError> {
+    let input = json!({"id": id, "body": body});
+    s.run_at(s.owner(), "lead.followup.send", input, now.parse().unwrap())
+        .await
+}
+
+fn refused_with(r: &Result<Value, CommandError>, want: &str) -> bool {
+    matches!(r, Err(CommandError::Invalid(e)) if e.codes[""] == want)
+}
+
+async fn sms_count(s: &Site) -> usize {
+    s.outbox().await.iter().filter(|m| m.0 == "sms").count()
 }
 
 async fn lead(s: &Site, consent: bool) -> String {
@@ -67,7 +102,9 @@ async fn log(s: &Site) -> String {
 #[tokio::test]
 async fn a_new_lead_is_looked_at_again_a_day_later() {
     let s = site().await;
-    let subs = s.subscriptions();
+    // The CRM is loaded beside it; this is the leads module's one subscription.
+    let mut subs = s.subscriptions();
+    subs.retain(|(module, _)| module == "leads");
     assert_eq!(subs.len(), 1);
     let (module, sub) = &subs[0];
     assert_eq!(module, "leads");
@@ -155,10 +192,7 @@ async fn the_check_says_whether_the_lead_still_waits_and_logs_nothing() {
 async fn an_approved_message_is_queued_once_and_the_lead_is_marked() {
     let s = site().await;
     let id = lead(&s, true).await;
-    let out = s
-        .run("lead.followup.send", json!({"id": id, "body": TEXT}))
-        .await
-        .unwrap();
+    let out = send_at(&s, &id, TEXT, DAYTIME).await.unwrap();
     assert_eq!(out, json!({"queued": true}));
     let sent: Vec<_> = s
         .outbox()
@@ -168,7 +202,12 @@ async fn an_approved_message_is_queued_once_and_the_lead_is_marked() {
         .collect();
     assert_eq!(
         sent,
-        [("sms".to_owned(), PHONE.to_owned(), TEXT.to_owned())]
+        [(
+            "sms".to_owned(),
+            PHONE.to_owned(),
+            format!("{TEXT}\n{OPTOUT}")
+        )],
+        "the opt-out line is added"
     );
     assert_eq!(
         s.get("lead", &id).await.unwrap()["data"]["status"],
@@ -177,19 +216,74 @@ async fn an_approved_message_is_queued_once_and_the_lead_is_marked() {
     // The log names what happened, never the text, the name or the number.
     let log = log(&s).await;
     assert!(log.contains("lead.followup_sent"), "{log}");
-    for secret in [TEXT, PHONE, NAME] {
-        assert!(!log.contains(secret), "the log holds {secret}");
+    for (i, personal) in [TEXT, PHONE, NAME].into_iter().enumerate() {
+        assert!(!log.contains(personal), "the log holds item {i}");
     }
     // A second message to an answered lead is refused, and nothing is queued.
-    let err = s
-        .run("lead.followup.send", json!({"id": id, "body": TEXT}))
+    let again = send_at(&s, &id, TEXT, DAYTIME).await;
+    assert!(refused_with(&again, "answered"), "{again:?}");
+    assert_eq!(sms_count(&s).await, 1);
+}
+
+/// There is one outreach path: the CRM's rules hold a follow-up back too,
+/// and a held message changes nothing, so it can be approved later.
+#[tokio::test]
+async fn the_outreach_rules_hold_a_follow_up_back() {
+    // No opt-out line is written: nothing goes to a person outside.
+    let s = bare_site().await;
+    let id = lead(&s, true).await;
+    let r = send_at(&s, &id, TEXT, DAYTIME).await;
+    assert!(refused_with(&r, "optout_missing"), "{r:?}");
+
+    let s = site().await;
+    let id = lead(&s, true).await;
+    // An approval at 02:30 does not send at 02:30.
+    let r = send_at(&s, &id, TEXT, NIGHT).await;
+    assert!(refused_with(&r, "quiet_hours"), "{r:?}");
+    assert_eq!(sms_count(&s).await, 0);
+    assert_eq!(s.get("lead", &id).await.unwrap()["data"]["status"], "new");
+    // The same approval in the day goes out.
+    send_at(&s, &id, TEXT, DAYTIME).await.unwrap();
+    assert_eq!(sms_count(&s).await, 1);
+
+    // The daily cap is the CRM's, and a follow-up counts toward it.
+    s.run("crm.outreach.settings_set", json!({ "daily_cap": 1 }))
         .await
-        .unwrap_err();
-    assert!(
-        matches!(&err, CommandError::Invalid(e) if e.codes[""] == "answered"),
-        "{err:?}"
-    );
-    assert_eq!(s.outbox().await.iter().filter(|m| m.0 == "sms").count(), 1);
+        .unwrap();
+    let second = lead(&s, true).await;
+    let r = send_at(&s, &second, TEXT, DAYTIME).await;
+    assert!(refused_with(&r, "cap_daily"), "{r:?}");
+    assert_eq!(sms_count(&s).await, 1);
+    // The next day's count starts again.
+    send_at(&s, &second, TEXT, "2026-12-18T09:00:00Z")
+        .await
+        .unwrap();
+}
+
+/// A person the CRM holds as do-not-contact gets no follow-up, whatever
+/// form their number was written in.
+#[tokio::test]
+async fn a_number_that_said_no_gets_no_follow_up() {
+    let s = site().await;
+    let id = lead(&s, true).await;
+    let biz = s
+        .create(
+            "crm_business",
+            json!({"name": "کسب‌وکار نمونه", "city": "شیراز"}),
+        )
+        .await
+        .unwrap();
+    s.create(
+        "crm_contact",
+        json!({"business": biz, "name": "مخاطب نمونه", "phone": "+98 912 000 0000",
+               "how_obtained": "نمونه", "do_not_contact": true}),
+    )
+    .await
+    .unwrap();
+    let r = send_at(&s, &id, TEXT, DAYTIME).await;
+    assert!(refused_with(&r, "do_not_contact"), "{r:?}");
+    assert_eq!(sms_count(&s).await, 0);
+    assert_eq!(s.get("lead", &id).await.unwrap()["data"]["status"], "new");
 }
 
 #[tokio::test]
@@ -198,20 +292,14 @@ async fn a_message_is_refused_without_consent_or_with_a_bad_text() {
     let no = lead(&s, false).await;
     let yes = lead(&s, true).await;
     let long = "ب".repeat(follow_up::MAX_BODY + 1);
-    for (id, body, code) in [
+    for (id, body, want) in [
         (no.as_str(), TEXT, "no_consent"),
         (yes.as_str(), "   ", "body"),
         (yes.as_str(), long.as_str(), "body"),
         ("no-such-lead", TEXT, "gone"),
     ] {
-        let err = s
-            .run("lead.followup.send", json!({"id": id, "body": body}))
-            .await
-            .unwrap_err();
-        assert!(
-            matches!(&err, CommandError::Invalid(e) if e.codes[""] == code),
-            "{code}: {err:?}"
-        );
+        let r = send_at(&s, id, body, DAYTIME).await;
+        assert!(refused_with(&r, want), "{want}: {r:?}");
     }
     assert!(s.outbox().await.iter().all(|m| m.0 != "sms"));
     assert_eq!(s.get("lead", &yes).await.unwrap()["data"]["status"], "new");
