@@ -79,13 +79,19 @@ const UNDER_OWNER_EVENT: &[&str] = &["document", "document_version", "document_p
 /// `appointment.find_slots`: free times only, no personal data, no event.
 /// `appointment.day`: the schedule, read-only.
 /// `crm.outreach.check`: whether a draft would be approved, on a read snapshot.
+/// `lead.followup.check`: whether a lead still waits for a follow-up; a yes or
+/// no, nothing about the person, no event.
 /// `job.list`: the state of each job, read-only.
+/// `engine.workflow.list`: the site's workflows and their switches, read-only.
 /// `document.history`, `document.get`: a document's versions, read-only.
 const READS: &[&str] = &[
     "appointment.find_slots",
     "appointment.day",
     "crm.outreach.check",
+    #[cfg(feature = "leads")]
+    "lead.followup.check",
     "job.list",
+    "engine.workflow.list",
     "document.history",
     "document.get",
     // The caller's own access keys, read-only (a build with the `mcp` feature).
@@ -361,11 +367,39 @@ fn owner() -> Actor {
     }
 }
 
+/// A small engine folder with one workflow, `k1`, so `engine.workflow.set`
+/// and `engine.run.start` have something to switch on and to start. Only
+/// the commands read it: these tests never start the engine's tick.
+fn engine_folder(data_dir: &std::path::Path) {
+    let dir = data_dir.join("engine");
+    for (name, text) in [
+        ("budgets.toml", ""),
+        ("routing.toml", "[classes.chat]\nhub = [\"p1\"]\n"),
+        ("nodes.toml", "this_node = \"hub\"\n[roles]\n"),
+        ("policy.toml", "[tiers]\n\"job.list\" = \"R0\"\n"),
+        (
+            "agents/clerk.toml",
+            "role = \"clerk\"\nmodel_class = \"chat\"\ntools = [\"job.list\"]\nmax_turns = 1\n\
+             per_run_usd = 0.1\nnode = \"hub\"\nreads_untrusted = false\nreads_sensitive = false\n",
+        ),
+        (
+            "workflows/k1.toml",
+            "name = \"k1\"\nrole = \"clerk\"\npack = \"k1\"\n\
+             [[steps]]\nkind = \"command\"\ncommand = \"job.list\"\n",
+        ),
+    ] {
+        let path = dir.join(name);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, text).unwrap();
+    }
+}
+
 /// A fresh site with every module, recording providers, the owner's Bale
 /// chat linked (so lead writes enqueue a message) and the fault switches
 /// installed but off.
 async fn world() -> World {
     let dir = tempfile::tempdir().unwrap();
+    engine_folder(dir.path());
     let calls = Arc::new(Calls::default());
     let messenger = Arc::new(RecMessenger {
         calls: calls.clone(),
@@ -786,6 +820,17 @@ async fn create(w: &World, type_: &str) -> String {
     out["id"].as_str().unwrap().to_owned()
 }
 
+/// A lead that still waits for a follow-up: new, and its form had the
+/// consent tick (setup); returns its id.
+async fn waiting_lead(w: &World) -> String {
+    let mut data = sample("lead", 1);
+    data["consent"] = json!(true);
+    run_owner(w, "lead.create", json!({ "data": data })).await["id"]
+        .as_str()
+        .unwrap()
+        .to_owned()
+}
+
 /// A page saved twice (versions 1 and 2), made by the owner (setup).
 async fn page_v2(w: &World) -> String {
     let id = create(w, "page").await;
@@ -1164,6 +1209,16 @@ async fn prepare(w: &World, name: &str) -> Value {
         }
         // Read only (listed in READS).
         "crm.outreach.check" => json!({"id": outreach_draft(w, "bale").await}),
+        // The lead follow-up (package F). The look a day later: one
+        // run-once job for the engine and one event, in one transaction.
+        "lead.followup.due" => json!({"entity_type": "lead",
+            "entity_id": waiting_lead(w).await, "event": "lead.created",
+            "at": "2026-12-22T09:00:00Z"}),
+        // Read only (listed in READS).
+        "lead.followup.check" => json!({"id": waiting_lead(w).await}),
+        // The approved message: one SMS in the outbox, the lead marked.
+        "lead.followup.send" => json!({"id": waiting_lead(w).await,
+            "body": "سلام، برای هماهنگی به همین پیام پاسخ دهید."}),
         // A bale draft: approving it enqueues one message and logs outreach_sent.
         "crm.outreach.approve" => {
             json!({"id": outreach_draft(w, "bale").await, "version": 1})
@@ -1457,6 +1512,20 @@ async fn prepare(w: &World, name: &str) -> Value {
         "engine.pause_role" => json!({"role": "writer", "on": true}),
         "engine.pause_agents" | "engine.hold_outbox" => json!({"on": true}),
         "engine.budget.raise_today" => json!({"scope_key": "global", "usd": 1.0}),
+        // The workflow the world's engine folder holds (`engine_folder`).
+        "engine.workflow.set" => json!({"name": "k1", "on": true}),
+        "engine.workflow.list" => json!({}),
+        // A run starts only for a workflow that is on.
+        "engine.run.start" => {
+            sqlx::query(
+                "INSERT INTO engine_workflow (name, enabled, owner_sub, set_at)
+                 VALUES ('k1', 1, 'owner-1', '2026-12-22T00:00:00Z')",
+            )
+            .execute(&w.state.pool)
+            .await
+            .unwrap();
+            json!({"workflow": "k1", "key": "k1"})
+        }
         // Shop Karb: reads that log only that they read.
         "shop.catalogue" => {
             shop_parents(w).await;
@@ -1879,6 +1948,14 @@ const CAUSE_NOT_APPLICABLE: &[&str] = &[
     "appointment.find_slots",
     // Read only on a snapshot; writes nothing (listed in READS).
     "crm.outreach.check",
+    // Read only; writes nothing (listed in READS).
+    #[cfg(feature = "leads")]
+    "lead.followup.check",
+    // Not read only: schedules one run-once job (job_once, classed as
+    // infrastructure) and appends its events, so the probe sees no business
+    // change. The cause is unchecked here.
+    #[cfg(feature = "leads")]
+    "lead.followup.due",
     // Not read only: requeues an outbox row, a table classed as infrastructure
     // (INFRASTRUCTURE), so the probe cannot see it. The cause is unchecked.
     "outbox.retry",
@@ -1887,7 +1964,8 @@ const CAUSE_NOT_APPLICABLE: &[&str] = &[
     "notify.link_code",
     // Read only on a snapshot; writes nothing (listed in READS).
     "job.list",
-    // Read only; write nothing (listed in READS).
+    // Read only; writes nothing (listed in READS).
+    "engine.workflow.list",
     "document.history",
     "document.get",
     #[cfg(feature = "mcp")]

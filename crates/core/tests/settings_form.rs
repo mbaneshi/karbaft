@@ -6,6 +6,7 @@
 //! Refresh it with `UPDATE_FIXTURES=1 cargo test -p karb-core --test settings_form`.
 
 use karb_core::agent::brain::Brain;
+use karb_core::capability::AiSettings;
 use karb_core::notify::NotifySettings;
 use karb_core::settings::Registry;
 use karb_core::settings::layout::LayoutSettings;
@@ -22,6 +23,7 @@ fn registry() -> Registry {
     r.register::<ChromeSettings>();
     r.register::<LayoutSettings>();
     r.register::<Brain>();
+    r.register::<AiSettings>();
     r.register::<NotifySettings>();
     r
 }
@@ -135,6 +137,7 @@ fn fixture() -> Value {
             "chrome": serde_json::to_value(ChromeSettings::default()).unwrap(),
             "layout": serde_json::to_value(LayoutSettings::default()).unwrap(),
             "brain": serde_json::to_value(Brain::default()).unwrap(),
+            "ai": serde_json::to_value(AiSettings::default()).unwrap(),
             "notify": serde_json::to_value(NotifySettings::default()).unwrap(),
         },
         "derive": derive,

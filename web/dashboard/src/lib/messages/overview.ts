@@ -26,6 +26,7 @@ export const OVERVIEW = bilingual({
 	outboxFailed: 'ارسال ناموفق در ۲۴ ساعت گذشته',
 	outboxStuck: 'ارسال پیام‌ها عقب افتاده',
 	backupOverdue: 'پشتیبان روزانه گرفته نشده',
+	alertsUnheard: 'درخواست‌ها می‌رسند ولی به کسی خبر داده نمی‌شود؛ اعلان‌ها را تنظیم کنید',
 
 	version: 'نسخه',
 	build: 'ساخت ',

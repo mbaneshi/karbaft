@@ -31,7 +31,7 @@ How to read it: the storefront numbers measure a different design system on the 
 
 | # | Cannot yet | Seen on | Goes to |
 |---|---|---|---|
-| G1 | An edge-to-edge section image (a backdrop wider than the page's measure) | storefront home | `width: full` on a section, a small kernel change (E2 (b), about +6 lines) |
+| ~~G1~~ | ~~An edge-to-edge section image (a backdrop wider than the page's measure)~~ | storefront home | **Done 2026-12-22** ([ADR 0670](0670-full-width-section.md)): `width: full` on a section, +5 kernel lines. The proof pack adopts the step in a later data change |
 | G2 | Background video | storefront home | a `video` leaf (code, later) |
 | G3 | Gradients (the hero's dark gradient; houshkar's candy gradient) | storefront home | rung 3 or the fenced hatch (RFC stage 0) |
 | G4 | A header that floats over the hero and turns solid on scroll; a contact column and localized strings in the footer | every storefront page | the chrome as nodes (L16, later) |

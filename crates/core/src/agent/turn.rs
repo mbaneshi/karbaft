@@ -7,15 +7,17 @@
 //! Everything sent to the model goes through one `Redactor` per turn; the
 //! stored history is the restored text, because it is the owner's own data
 //! (S2-R4). The event log gets counts only, never the text.
-//! Every model call is metered (C1): a wallet hold of the price list's
-//! estimate before it, the actual cost captured after, the hold released if
-//! the call fails.
+//! Every model call goes through the AI gate (ADR 0052), which decides by
+//! the site's setting, meters the call on the wallet and writes its
+//! telemetry row.
+//! A turn whose caller can draw a view is also offered the two tools of
+//! `answer.rs`, and its reply may carry a view (UI primitives stage 6b-3).
 
+use super::answer::{self, Answer, TurnOptions};
 use super::brain::{Brain, brain_prompt};
-use super::telemetry::{self, ErrorCategory, InvStatus, Invocation};
 use super::tools::{command_name, command_tools};
 use crate::capability::{
-    AiRequest, AiSender, CapabilityError, Message, Redactor, ToolCall, ToolSpec,
+    AiCall, AiGate, AiGateError, AiRequest, CapabilityError, Message, Redactor, ToolCall, ToolSpec,
 };
 use crate::changeset::{Changesets, FieldErrorsAt, Op, SIMULATED_COMMANDS};
 use crate::command::{Autonomy, CommandError, Commands, FieldErrors};
@@ -24,13 +26,12 @@ use crate::entity::{EntityDef, EntityStore};
 use crate::eventlog::{self, NewEvent};
 use crate::proposal::{Proposals, Provenance, Submitted, Why};
 use crate::settings::SettingsStore;
-use crate::wallet::{self, AI_CAPABILITY, WalletCtx, WalletError};
+use crate::wallet::WalletError;
 use anyhow::{Context, anyhow};
 use serde_json::{Value, json};
 use sqlx::SqlitePool;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::{Arc, Weak};
-use std::time::Instant;
 use tokio::sync::{Mutex, OwnedMutexGuard};
 
 /// Model calls per turn, at most.
@@ -72,6 +73,8 @@ parent with the empty id. Put all edits to one page in one page__change call. \
 Style values are named steps, never sizes: a section takes gap, width, hide_below and \
 hide_from, a block takes space_after, hide_below and hide_from; the site decides how large each \
 step is. \
+A section with width full runs from edge to edge of the screen: a box placed directly in it (a \
+banner with a backdrop photo) fills the whole width, and every other block keeps the page's measure. \
 Any block may also take enter (fade, rise, zoom) and hover (lift, glow), named motion steps the \
 site sizes; add motion only when the owner asks for it, and say that visitors who turned motion \
 off will not see it. \
@@ -139,6 +142,13 @@ pub enum AgentError {
     /// (`agent.turn_in_progress`).
     #[error("turn in progress")]
     TurnInProgress,
+    /// The site's `ai` setting is `off` (`ai.off`).
+    #[error("ai is switched off for this site")]
+    Off,
+    /// The site's `ai` setting is `local_only` and no local model is
+    /// configured (`ai.no_local_model`).
+    #[error("this site uses a local model only and none is configured")]
+    NoLocalModel,
     #[error(transparent)]
     Other(#[from] anyhow::Error),
 }
@@ -172,6 +182,20 @@ impl From<WalletError> for AgentError {
     }
 }
 
+impl From<AiGateError> for AgentError {
+    fn from(e: AiGateError) -> AgentError {
+        match e {
+            AiGateError::Off => AgentError::Off,
+            AiGateError::NoLocalModel => AgentError::NoLocalModel,
+            AiGateError::Provider(e) => e.into(),
+            // A call the wallet did not charge fails the turn: its answer
+            // is not used.
+            AiGateError::Wallet(e) | AiGateError::NotCaptured { error: e, .. } => e.into(),
+            AiGateError::Other(e) => AgentError::Other(e),
+        }
+    }
+}
+
 /// One lock per conversation, so turns on it run one after another.
 #[derive(Clone, Default)]
 pub struct ConversationLocks(Arc<std::sync::Mutex<HashMap<String, Weak<Mutex<()>>>>>);
@@ -197,7 +221,8 @@ impl ConversationLocks {
 #[derive(Clone)]
 pub struct AgentDeps {
     pub pool: SqlitePool,
-    pub ai: AiSender,
+    /// The one door for the turn's model calls.
+    pub gate: AiGate,
     pub commands: Arc<Commands>,
     pub changesets: Changesets,
     pub settings: Arc<SettingsStore>,
@@ -205,9 +230,6 @@ pub struct AgentDeps {
     /// The `page` entity; `None` without the site module (no page tools).
     pub page: Option<Arc<EntityDef>>,
     pub locks: ConversationLocks,
-    /// `[wallet.prices]` from the site config; `None` uses the operator's
-    /// stored list or the defaults (see [`wallet::prices`]).
-    pub config_prices: Option<Arc<wallet::PriceList>>,
     /// `None`: the turn offers no record tools.
     pub records: Option<RecordProposals>,
 }
@@ -215,7 +237,7 @@ pub struct AgentDeps {
 impl AgentDeps {
     pub fn new(
         pool: SqlitePool,
-        ai: AiSender,
+        gate: AiGate,
         commands: Arc<Commands>,
         changesets: Changesets,
         settings: Arc<SettingsStore>,
@@ -224,14 +246,13 @@ impl AgentDeps {
     ) -> AgentDeps {
         AgentDeps {
             pool,
-            ai,
+            gate,
             commands,
             changesets,
             settings,
             entities,
             page,
             locks: ConversationLocks::default(),
-            config_prices: None,
             records: None,
         }
     }
@@ -253,12 +274,6 @@ impl AgentDeps {
         });
         self
     }
-
-    /// The prices from the site config file, which take precedence.
-    pub fn with_config_prices(mut self, prices: Option<wallet::PriceList>) -> AgentDeps {
-        self.config_prices = prices.map(Arc::new);
-        self
-    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -268,6 +283,8 @@ pub struct TurnOutcome {
     pub changeset_id: Option<String>,
     /// The proposals this turn filed for record changes, in the order asked.
     pub proposal_ids: Vec<String>,
+    /// The view the reply carries: the root node of the checked tree.
+    pub view: Option<Value>,
 }
 
 /// The person a turn acts for: the human behind an `Actor::agent_for` sub.
@@ -285,17 +302,31 @@ pub async fn conversation(
     owner: &str,
     id: &str,
 ) -> anyhow::Result<Option<Vec<Message>>> {
-    let rows: Vec<(String, String)> = sqlx::query_as(
-        "SELECT owner, content FROM agent_message WHERE conversation_id = ? ORDER BY seq",
+    let all = conversation_with_views(pool, owner, id).await?;
+    Ok(all.map(|rows| rows.into_iter().map(|(m, _)| m).collect()))
+}
+
+/// [`conversation`], each message with the view its reply carries: the
+/// stored tree, if it still passes today's check.
+pub async fn conversation_with_views(
+    pool: &SqlitePool,
+    owner: &str,
+    id: &str,
+) -> anyhow::Result<Option<Vec<(Message, Option<Value>)>>> {
+    let rows: Vec<(String, String, Option<String>)> = sqlx::query_as(
+        "SELECT owner, content, view FROM agent_message WHERE conversation_id = ? ORDER BY seq",
     )
     .bind(id)
     .fetch_all(pool)
     .await?;
-    if rows.is_empty() || rows.iter().any(|(o, _)| o != owner) {
+    if rows.is_empty() || rows.iter().any(|(o, _, _)| o != owner) {
         return Ok(None);
     }
     rows.iter()
-        .map(|(_, c)| serde_json::from_str(c).context("stored agent message corrupt"))
+        .map(|(_, c, v)| {
+            let message = serde_json::from_str(c).context("stored agent message corrupt")?;
+            Ok((message, v.as_deref().and_then(answer::still_valid)))
+        })
         .collect::<anyhow::Result<_>>()
         .map(Some)
 }
@@ -309,13 +340,6 @@ struct Toolbox {
     commands: BTreeSet<String>,
     /// Record writes offered (`<type>.create`, `<type>.update`): proposed, never queued in the changeset.
     records: BTreeSet<String>,
-}
-
-impl Toolbox {
-    /// True when `name` is one of the tools this turn offered.
-    fn offers(&self, name: &str) -> bool {
-        self.specs.iter().any(|s| s.name == name)
-    }
 }
 
 fn object(properties: Value, required: &[&str]) -> Value {
@@ -435,7 +459,7 @@ fn simulation_error(e: &FieldErrorsAt) -> String {
 }
 
 /// Field errors as the model reads them: `{pointer: {code, message}}`.
-fn field_errors(errors: &FieldErrors) -> Value {
+pub(super) fn field_errors(errors: &FieldErrors) -> Value {
     let map: serde_json::Map<String, Value> = errors
         .codes
         .iter()
@@ -624,7 +648,19 @@ pub async fn run_turn(
     conversation_id: Option<&str>,
     text: &str,
 ) -> Result<TurnOutcome, AgentError> {
-    if !deps.ai.has_provider() {
+    run_turn_with(deps, ctx, conversation_id, text, TurnOptions::default()).await
+}
+
+/// [`run_turn`] for a caller that says what it can do with the reply:
+/// `options.views` offers the turn the tools that put a view under it.
+pub async fn run_turn_with(
+    deps: &AgentDeps,
+    ctx: &Ctx,
+    conversation_id: Option<&str>,
+    text: &str,
+    options: TurnOptions,
+) -> Result<TurnOutcome, AgentError> {
+    if !deps.gate.has_provider() {
         return Err(AgentError::Missing);
     }
     let continuing = conversation_id.is_some();
@@ -638,6 +674,7 @@ pub async fn run_turn(
         text,
         None,
         Provenance::Internal,
+        options,
     )
     .await
 }
@@ -665,7 +702,7 @@ pub async fn run_bot_turn(
     text: &str,
     turn_ref: &str,
 ) -> Result<TurnOutcome, AgentError> {
-    if !deps.ai.has_provider() {
+    if !deps.gate.has_provider() {
         return Err(AgentError::Missing);
     }
     let key = format!("{}:{turn_ref}", owner_of(ctx));
@@ -687,6 +724,8 @@ pub async fn run_bot_turn(
         Some(&key),
         // The bot's turn comes from the owner's linked chat.
         Provenance::Internal,
+        // A chat client shows text only: the turn is offered no view tool.
+        TurnOptions::default(),
     )
     .await;
     guard.key = None;
@@ -814,38 +853,13 @@ async fn claim(
         reply: reply.content,
         changeset_id,
         proposal_ids,
+        view: None,
     }))
-}
-
-/// The first call index not yet used by an earlier attempt of turn `key`:
-/// one past the highest `n` among its holds and its telemetry rows. The
-/// numbering can have gaps (a refused hold uses an index and leaves a
-/// telemetry row but no hold), so the holds are read by their highest index,
-/// never counted. Only refs that are exactly `ai:{key}:` plus digits count,
-/// so key `a:1` never sees the holds of key `a:1:x`.
-async fn next_call_index(pool: &SqlitePool, key: &str) -> anyhow::Result<i64> {
-    let prefix = format!("ai:{key}:");
-    let holds: i64 = sqlx::query_scalar(
-        "SELECT COALESCE(MAX(CAST(substr(ref, length(?1) + 1) AS INTEGER)) + 1, 0)
-         FROM wallet_hold
-         WHERE substr(ref, 1, length(?1)) = ?1
-           AND substr(ref, length(?1) + 1) <> ''
-           AND substr(ref, length(?1) + 1) NOT GLOB '*[^0-9]*'",
-    )
-    .bind(&prefix)
-    .fetch_one(pool)
-    .await?;
-    let rows: i64 = sqlx::query_scalar(
-        "SELECT COALESCE(MAX(call_index) + 1, 0) FROM ai_invocation WHERE turn_ref = ?",
-    )
-    .bind(key)
-    .fetch_one(pool)
-    .await?;
-    Ok(holds.max(rows))
 }
 
 /// The turn itself. `bot_key` is set for [`run_bot_turn`]: it is the turn's
 /// id, and the stored messages mark its `bot_turn` row done.
+#[allow(clippy::too_many_arguments)]
 async fn run_turn_inner(
     deps: &AgentDeps,
     ctx: &Ctx,
@@ -856,31 +870,41 @@ async fn run_turn_inner(
     // What the proposals this turn files say about where the request came
     // from. A new entry point that carries outside content passes `Untrusted`.
     provenance: Provenance,
+    options: TurnOptions,
 ) -> Result<TurnOutcome, AgentError> {
     let owner = owner_of(ctx);
     let _one_at_a_time = deps.locks.lock(&conversation_id).await;
     // Only an existing conversation of the caller's can be continued; a new
     // one always gets a fresh id.
     let prior = if continuing {
-        conversation(&deps.pool, owner, &conversation_id)
+        conversation_with_views(&deps.pool, owner, &conversation_id)
             .await?
             .ok_or(AgentError::ConversationNotFound)?
     } else {
         Vec::new()
     };
+    // The conversation's latest view that still passes: what a follow-up changes.
+    let last = prior.iter().rev().find_map(|(_, view)| view.clone());
+    let last = last.and_then(|view| serde_json::from_value(view).ok());
+    let prior = prior.into_iter().map(|(message, _)| message);
 
     let brain: Brain = deps.settings.get_typed().await?;
-    let mut context = vec![Message::system(&system_prompt(&brain))];
+    let mut prompt = system_prompt(&brain);
+    let mut tools = toolbox(deps, ctx);
+    // A caller that can draw a view: the two view tools and their sentences.
+    let mut answer = options.views.map(|choices| Answer::new(choices, last));
+    if answer.is_some() {
+        tools.specs.extend(Answer::specs());
+        prompt = format!("{prompt}\n\n{}", answer::INSTRUCTIONS);
+    }
+    let mut context = vec![Message::system(&prompt)];
     context.extend(prior);
-    let tools = toolbox(deps, ctx);
-    let (prices, _) = wallet::prices(&deps.pool, deps.config_prices.as_deref()).await?;
-    let purse = WalletCtx::new(&deps.pool, ctx);
     let turn_ref = bot_key.map_or_else(|| ctx.ids.new_id(), str::to_owned);
     // A retried bot turn reuses its id, so its calls continue the numbering
     // of the failed attempts: a hold ref is never reused (a reused ref would
     // return the old, settled hold and the call would go unbilled).
     let first_call = match bot_key {
-        Some(key) => next_call_index(&deps.pool, key).await?,
+        Some(key) => deps.gate.next_index(key).await?,
         None => 0,
     };
 
@@ -894,106 +918,24 @@ async fn run_turn_inner(
     while model_calls < MAX_MODEL_CALLS {
         let messages = context.iter().chain(&new).cloned().collect();
         let call_index = first_call + i64::try_from(model_calls).unwrap_or(i64::MAX);
-        let failed = |category, latency_ms| {
-            Invocation::failed(
-                &turn_ref,
-                call_index,
-                &conversation_id,
-                owner,
-                &ctx.actor.sub,
-                category,
-                latency_ms,
-            )
-        };
-        let held = match wallet::hold(
-            &purse,
-            AI_CAPABILITY,
-            &format!("ai:{turn_ref}:{call_index}"),
-            prices.ai_hold_rial,
-        )
-        .await
-        {
-            Ok(held) => held,
-            Err(e) => {
-                if matches!(e, WalletError::InsufficientFunds { .. }) {
-                    note(deps, ctx, &failed(ErrorCategory::InsufficientFunds, None)).await;
-                }
-                return Err(e.into());
-            }
-        };
-        let started = Instant::now();
-        let resp = match deps
-            .ai
-            .complete(
-                AiRequest {
-                    messages,
-                    tools: tools.specs.clone(),
-                    ..Default::default()
+        let resp = deps
+            .gate
+            .call(
+                ctx,
+                AiCall {
+                    request: AiRequest {
+                        messages,
+                        tools: tools.specs.clone(),
+                        ..Default::default()
+                    },
+                    turn_ref: turn_ref.clone(),
+                    call_index,
+                    conversation_id: conversation_id.clone(),
+                    owner: owner.to_owned(),
                 },
                 &mut redactor,
             )
-            .await
-        {
-            Ok(resp) => resp,
-            Err(e) => {
-                let latency = i64::try_from(started.elapsed().as_millis()).ok();
-                // A failed release is not fatal: the expiry task frees it.
-                let _ = wallet::release(&purse, held).await;
-                note(deps, ctx, &failed(ErrorCategory::from(&e), latency)).await;
-                return Err(e.into());
-            }
-        };
-        let latency_ms = i64::try_from(started.elapsed().as_millis()).ok();
-        let usage = resp.usage.as_ref();
-        let list_price_rial = prices.ai_charge(usage);
-        let mut row = Invocation {
-            provider: usage.map(|u| u.provider.clone()),
-            model: usage.map(|u| u.model.clone()),
-            prompt_tokens: usage.map(|u| u.prompt_tokens),
-            completion_tokens: usage.map(|u| u.completion_tokens),
-            estimated_cost_rial: usage.and_then(|u| u.cost_rial),
-            list_price_rial,
-            latency_ms,
-            status: InvStatus::Ok,
-            error_category: None,
-            // Only names the turn offered: anything else is free text
-            // chosen by the model and is kept as "unknown".
-            tool_call_names: resp
-                .tool_calls
-                .iter()
-                .map(|c| {
-                    if tools.offers(&c.name) {
-                        c.name.clone()
-                    } else {
-                        "unknown".to_owned()
-                    }
-                })
-                .collect(),
-            ..failed(ErrorCategory::Other, None)
-        };
-        let captured = wallet::capture(
-            &purse,
-            held,
-            list_price_rial,
-            "token",
-            usage.map_or(0.0, |u| (u.prompt_tokens + u.completion_tokens) as f64),
-            usage.map_or("", |u| u.provider.as_str()),
-        )
-        .await;
-        if captured.is_err() {
-            // The model call happened even though billing failed: keep its row.
-            row.status = InvStatus::Error;
-            row.error_category = Some(ErrorCategory::Other);
-        }
-        row.customer_charge_rial = match wallet::charged_for_hold(&deps.pool, held).await {
-            Ok(v) => v,
-            Err(e) => {
-                tracing::warn!(error = %e, "charge for ai invocation not read");
-                0
-            }
-        };
-        note(deps, ctx, &row).await;
-        captured?;
+            .await?;
         model_calls += 1;
         let mut said = Message::assistant(&resp.content);
         said.tool_calls = resp.tool_calls;
@@ -1005,10 +947,26 @@ async fn run_turn_inner(
         }
         for call in &calls {
             tool_calls += 1;
-            let result = run_tool(deps, ctx, &tools, &mut draft, &mut proposed, call).await?;
+            // A view tool is the turn's own: it is taken before the commands.
+            let result = match answer.as_mut().and_then(|a| a.run(call)) {
+                Some(result) => result,
+                None => run_tool(deps, ctx, &tools, &mut draft, &mut proposed, call).await?,
+            };
             new.push(Message::tool(&call.id, &result));
         }
     }
+    // A view needs its text, and a turn that ran out of calls on a view
+    // that never passed says so: the fixed sentence is the stored reply.
+    let queued = !draft.is_empty() || !proposed.is_empty();
+    let fixed = answer.as_ref();
+    if let Some(fixed) = fixed.and_then(|a| a.fixed_reply(reply.as_deref(), queued)) {
+        if reply.is_some() {
+            new.pop();
+        }
+        new.push(Message::assistant(fixed));
+        reply = Some(fixed.to_owned());
+    }
+    let view = answer.and_then(Answer::take);
     let reply = reply.unwrap_or_else(|| {
         new.push(Message::assistant(CAPPED_REPLY));
         CAPPED_REPLY.to_owned()
@@ -1066,15 +1024,21 @@ async fn run_turn_inner(
         }
         reply
     };
+    let mut after = json!({"conversation_id": conversation_id, "model_calls": model_calls,
+                           "tool_calls": tool_calls, "changeset_id": changeset_id,
+                           "proposal_ids": proposal_ids});
+    if view.is_some() {
+        // That there was a view, never the view.
+        after["view"] = json!(true);
+    }
     store(
         deps,
         ctx,
         owner,
         &conversation_id,
         &new,
-        json!({"conversation_id": conversation_id, "model_calls": model_calls,
-               "tool_calls": tool_calls, "changeset_id": changeset_id,
-               "proposal_ids": proposal_ids}),
+        view.as_ref(),
+        after,
         bot_key.map(|key| (key, changeset_id.as_deref())),
     )
     .await?;
@@ -1083,27 +1047,23 @@ async fn run_turn_inner(
         reply,
         changeset_id,
         proposal_ids,
+        view,
     })
 }
 
-/// Records one invocation. Telemetry never fails a turn (the ledger is the
-/// truth); the warning carries the error only, never message content.
-async fn note(deps: &AgentDeps, ctx: &Ctx, row: &Invocation) {
-    if let Err(e) = telemetry::record(&deps.pool, ctx.clock.as_ref(), row).await {
-        tracing::warn!(error = %e, "ai invocation not recorded");
-    }
-}
-
 /// Appends the turn's messages and its `agent.turn` event in one write.
-/// `bot` (key, changeset id) marks that `bot_turn` row done in the same
+/// `view`, the reply's checked tree, goes on the last message's row. `bot`
+/// (key, changeset id) marks that `bot_turn` row done in the same
 /// write, pointing at the last message (the reply), so stored messages and
 /// a `running` row never coexist.
+#[allow(clippy::too_many_arguments)]
 async fn store(
     deps: &AgentDeps,
     ctx: &Ctx,
     owner: &str,
     conversation_id: &str,
     messages: &[Message],
+    view: Option<&Value>,
     after: Value,
     bot: Option<(&str, Option<&str>)>,
 ) -> anyhow::Result<()> {
@@ -1116,12 +1076,13 @@ async fn store(
     .fetch_one(&mut *tx)
     .await?;
     let mut reply_seq = last;
+    let end = last + i64::try_from(messages.len())?;
     for (seq, m) in (last + 1..).zip(messages) {
         reply_seq = seq;
         let role = serde_json::to_value(m.role)?;
         sqlx::query(
-            "INSERT INTO agent_message (conversation_id, owner, seq, role, content, at)
-             VALUES (?, ?, ?, ?, ?, ?)",
+            "INSERT INTO agent_message (conversation_id, owner, seq, role, content, at, view)
+             VALUES (?, ?, ?, ?, ?, ?, ?)",
         )
         .bind(conversation_id)
         .bind(owner)
@@ -1129,6 +1090,7 @@ async fn store(
         .bind(role.as_str().unwrap_or_default())
         .bind(serde_json::to_string(m)?)
         .bind(&now)
+        .bind(view.filter(|_| seq == end).map(Value::to_string))
         .execute(&mut *tx)
         .await?;
     }

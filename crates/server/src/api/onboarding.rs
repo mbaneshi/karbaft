@@ -326,6 +326,22 @@ async fn steps(state: &AppState, user: &karb_core::auth::User) -> Result<Vec<Ste
             .as_deref()
             .is_some_and(|c| !c.is_empty());
         steps.push(step("bale", (linked, false), NOTIFY_SETTINGS.into(), false));
+    } else {
+        // #321: without its own bot the site still takes requests, and they
+        // must reach someone. The one target the owner can set here is the
+        // SMS mobile, so the step shows only where the site can send SMS.
+        let alerts = crate::status::alerts(&state.pool, &state.config)
+            .await
+            .map_err(internal)?;
+        if alerts.takes_requests && !state.config.sms.is_empty() {
+            let heard = !alerts.unheard();
+            steps.push(step(
+                "alerts",
+                (heard, false),
+                NOTIFY_SETTINGS.into(),
+                false,
+            ));
+        }
     }
     // #192: where the site can send SMS, the owner adds a phone to sign in
     // with a code. Done for whoever looks once their own phone is verified.

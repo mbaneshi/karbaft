@@ -27,10 +27,14 @@ async fn page_id(t: &T, slug: &str) -> String {
 }
 
 async fn translate(t: &T, target: (&str, &str), fields: Value) {
+    translate_in(t, "en", target, fields).await;
+}
+
+async fn translate_in(t: &T, lang: &str, target: (&str, &str), fields: Value) {
     run(
         t,
         "translation.set",
-        json!({"target_type": target.0, "target_id": target.1, "lang": "en",
+        json!({"target_type": target.0, "target_id": target.1, "lang": lang,
                "fields": fields, "published": true}),
     )
     .await;
@@ -211,5 +215,113 @@ async fn a_language_that_is_not_ready_has_no_booking() {
     let (status, _, _) = post(&t, "/ar/b/book/bk/hold", &[("website", "")]).await;
     assert_eq!(status, StatusCode::NOT_FOUND);
     let (status, _, _) = get(&t, "/xx/b/cancel/abc").await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+}
+
+/// The same clinic as an English-first site: English is the base language and
+/// Persian the second one, with the site name, chrome, a home page and the
+/// `book` page translated.
+async fn persian_second(t: &T) {
+    run(
+        t,
+        "settings.update",
+        json!({"group": "languages", "version": 0, "value": {"base": "en", "enabled": ["fa"]}}),
+    )
+    .await;
+    run(
+        t,
+        "settings.update",
+        json!({"group": "site", "version": 0, "value": {"name": "The Clinic", "tagline": "",
+               "primary_color": "#16235A", "show_tagline": true}}),
+    )
+    .await;
+    run(
+        t,
+        "page.create",
+        json!({"data": {"slug": "home", "title": "Home", "published": true,
+            "doc": {"sections": [{"blocks": [{"id": "t1", "type": "text", "props": {"markdown": "Hello"}}]}]}}}),
+    )
+    .await;
+    translate_in(t, "fa", ("settings", "site"), json!({"name": "کلینیک"})).await;
+    translate_in(t, "fa", ("settings", "chrome"), json!({})).await;
+    let home = page_id(t, "home").await;
+    translate_in(
+        t,
+        "fa",
+        ("page", &home),
+        json!({"title": "خانه", "block:t1/markdown": "سلام"}),
+    )
+    .await;
+    let book = page_id(t, "book").await;
+    translate_in(
+        t,
+        "fa",
+        ("page", &book),
+        json!({"title": "نوبت", "block:bk/title": "نوبت بگیرید"}),
+    )
+    .await;
+}
+
+#[tokio::test]
+async fn persian_as_a_second_language_books_under_fa() {
+    let t = setup(Setup::default()).await;
+    persian_second(&t).await;
+    let (status, _, page) = get(&t, "/fa/book").await;
+    assert_eq!(status, StatusCode::OK, "{page}");
+    assert!(page.contains(r#"<html lang="fa" dir="rtl">"#), "{page}");
+    assert!(page.contains("خدمت را انتخاب کنید"), "{page}");
+    let (_, _, day) = get(&t, &format!("/fa/book?s={}&p={}&d={WED}", t.svc, t.p1)).await;
+    assert!(day.contains(r#"action="/fa/b/book/bk/hold""#), "{day}");
+    let token = tokens(&day)[0].clone();
+    let (status, location, body) = post(
+        &t,
+        "/fa/b/book/bk/hold",
+        &[
+            ("token", &token),
+            ("name", "آدا"),
+            ("mobile", "09123456789"),
+            ("s", &t.svc),
+            ("p", &t.p1),
+            ("d", WED),
+            ("website", ""),
+        ],
+    )
+    .await;
+    assert_eq!(status, StatusCode::SEE_OTHER, "{body}");
+    let to = location.unwrap();
+    assert!(to.starts_with("/fa/b/book/bk/done/"), "{to}");
+    let (_, _, done) = get(&t, &to).await;
+    assert!(done.contains(r#"<html lang="fa" dir="rtl">"#), "{done}");
+    // The booking remembers its language.
+    let lang: Option<String> = sqlx::query_scalar(
+        "SELECT lang FROM record_language WHERE target_id IN (SELECT id FROM appointments_booking)",
+    )
+    .fetch_optional(&t.state.pool)
+    .await
+    .unwrap();
+    assert_eq!(lang.as_deref(), Some("fa"));
+}
+
+#[tokio::test]
+async fn the_base_page_of_an_english_first_site_books_at_the_plain_address() {
+    let t = setup(Setup::default()).await;
+    persian_second(&t).await;
+    let (status, _, day) = get(&t, &format!("/book?s={}&p={}&d={WED}", t.svc, t.p1)).await;
+    assert_eq!(status, StatusCode::OK, "{day}");
+    assert!(day.contains(r#"<html lang="en" dir="ltr">"#), "{day}");
+    assert!(day.contains(r#"action="/b/book/bk/hold""#), "{day}");
+    assert!(
+        day.contains("Full name") && day.contains("Mobile"),
+        "the block speaks the base language: {day}"
+    );
+}
+
+#[tokio::test]
+async fn a_persian_site_has_no_booking_under_fa() {
+    let t = setup(Setup::default()).await;
+    english(&t).await;
+    let (status, _, _) = post(&t, "/fa/b/book/bk/hold", &[("website", "")]).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    let (status, _, _) = get(&t, "/fa/b/cancel/abc").await;
     assert_eq!(status, StatusCode::NOT_FOUND);
 }

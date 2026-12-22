@@ -1,7 +1,7 @@
 use karb_core::agent::{AgentDeps, AgentError, Brain, run_turn};
 use karb_core::auth::{Actor, create_user};
 use karb_core::capability::{
-    AiResponse, AiSender, CapabilityError, FakeAi, Message, Role, ToolCall,
+    AiGate, AiResponse, AiSender, AiSettings, CapabilityError, FakeAi, Message, Role, ToolCall,
 };
 use karb_core::changeset::Changesets;
 use karb_core::command::Commands;
@@ -56,6 +56,7 @@ async fn setup_with(script: Vec<Result<AiResponse, CapabilityError>>, records: b
     let bus = Bus::new();
     let mut registry = Registry::new();
     registry.register::<Brain>();
+    registry.register::<AiSettings>();
     registry.register::<karb_core::settings::layout::LayoutSettings>();
     let mut commands = Commands::new(Arc::new(RolePolicy));
     let mut list: Vec<Box<dyn karb_core::module::Module>> = vec![Box::new(SiteModule)];
@@ -110,7 +111,11 @@ async fn setup_with(script: Vec<Result<AiResponse, CapabilityError>>, records: b
     let fake = Arc::new(fake);
     let deps = AgentDeps::new(
         pool.clone(),
-        AiSender::new(vec![fake.clone()]),
+        AiGate::new(
+            pool.clone(),
+            settings.clone(),
+            AiSender::new(vec![fake.clone()]),
+        ),
         commands.clone(),
         changesets,
         settings,
@@ -433,7 +438,7 @@ async fn ai_unavailable_returns_error_and_queues_nothing() {
 #[tokio::test]
 async fn no_provider_is_missing() {
     let mut t = setup(vec![]).await;
-    t.deps.ai = AiSender::new(vec![]);
+    t.deps.gate = t.deps.gate.over(AiSender::new(vec![]));
     let r = run_turn(&t.deps, &t.agent, None, "سلام").await;
     assert!(matches!(r, Err(AgentError::Missing)), "{r:?}");
 }
@@ -649,9 +654,9 @@ async fn no_usage_charges_the_minimum_and_releases_the_rest() {
 async fn config_prices_take_precedence_in_the_turn() {
     let mut t = setup(vec![text("سلام.")]).await;
     fund(&t, 100_000).await;
-    t.deps = t
+    t.deps.gate = t
         .deps
-        .clone()
+        .gate
         .with_config_prices(Some(karb_core::wallet::PriceList {
             min_charge_rial: 50,
             ..karb_core::wallet::PriceList::default()
@@ -944,7 +949,10 @@ impl karb_core::capability::AiProvider for VoidsHold {
 async fn capture_failure_after_a_model_call_still_writes_a_row() {
     let mut t = setup(vec![]).await;
     fund(&t, 100_000).await;
-    t.deps.ai = AiSender::new(vec![Arc::new(VoidsHold(t.pool.clone()))]);
+    t.deps.gate = t
+        .deps
+        .gate
+        .over(AiSender::new(vec![Arc::new(VoidsHold(t.pool.clone()))]));
     assert!(run_turn(&t.deps, &t.agent, None, "سلام").await.is_err());
     let rows = invocations(&t).await;
     assert_eq!(rows.len(), 1);
@@ -955,6 +963,37 @@ async fn capture_failure_after_a_model_call_still_writes_a_row() {
     assert!(rows[0].list_price_rial > 0);
     assert_eq!(rows[0].customer_charge_rial, 0);
     assert!(rows[0].latency_ms.is_some());
+}
+
+#[tokio::test]
+async fn a_site_with_ai_off_refuses_the_turn_before_any_call() {
+    let t = setup(vec![]).await;
+    fund(&t, 100_000).await;
+    let off = json!({"group": "ai", "version": 0, "value": {"mode": "off"}});
+    t.deps
+        .commands
+        .run(&t.human, "settings.update", off)
+        .await
+        .unwrap();
+
+    let r = run_turn(&t.deps, &t.agent, None, "سلام").await;
+    assert!(matches!(r, Err(AgentError::Off)), "{r:?}");
+    assert!(t.fake.seen.lock().unwrap().is_empty());
+    assert!(invocations(&t).await.is_empty());
+    assert_eq!(count(&t, "SELECT COUNT(*) FROM wallet_hold").await, 0);
+    assert_eq!(count(&t, "SELECT COUNT(*) FROM agent_message").await, 0);
+
+    // The assistant cannot switch it back on: a settings change is the owner's.
+    let on = json!({"group": "ai", "version": 1, "value": {"mode": "online"}});
+    assert!(
+        t.deps
+            .commands
+            .run(&t.agent, "settings.update", on)
+            .await
+            .is_err()
+    );
+    let r = run_turn(&t.deps, &t.agent, None, "سلام").await;
+    assert!(matches!(r, Err(AgentError::Off)), "{r:?}");
 }
 
 // --- Replay-safe bot turns ---
@@ -1273,7 +1312,7 @@ async fn panicked_turn_clears_its_running_row() {
     run_bot_turn(&t.deps, &t.agent, None, "سلام", "u-0")
         .await
         .unwrap();
-    t.deps.ai = AiSender::new(vec![Arc::new(Panics)]);
+    t.deps.gate = t.deps.gate.over(AiSender::new(vec![Arc::new(Panics)]));
     let (deps, agent) = (t.deps.clone(), t.agent.clone());
     let joined =
         tokio::spawn(async move { run_bot_turn(&deps, &agent, None, "سلام", "u-1").await }).await;
@@ -1294,7 +1333,7 @@ async fn panicked_turn_clears_its_running_row() {
         1
     );
     // The same turn_ref can be retried.
-    t.deps.ai = AiSender::new(vec![t.fake.clone()]);
+    t.deps.gate = t.deps.gate.over(AiSender::new(vec![t.fake.clone()]));
     let out = run_bot_turn(&t.deps, &t.agent, None, "سلام", "u-1")
         .await
         .unwrap();
@@ -1522,6 +1561,13 @@ async fn the_style_schema_the_assistant_sees_lists_every_step() {
             .cloned()
             .collect()
     };
+    // Gap G1: the full width is a step of a section's width, with one sentence.
+    assert_eq!(steps("width"), ["narrow", "full"].map(|s| json!(s)));
+    assert!(
+        seen[0].messages[0]
+            .content
+            .contains("A section with width full runs from edge to edge of the screen")
+    );
     assert_eq!(steps("enter"), ["fade", "rise", "zoom"].map(|s| json!(s)));
     assert_eq!(steps("hover"), ["lift", "glow"].map(|s| json!(s)));
     assert!(
@@ -2185,11 +2231,11 @@ async fn a_change_that_cannot_be_filed_at_the_end_does_not_fail_the_turn() {
                 .unwrap();
         });
     let mut t = t;
-    t.deps.ai = AiSender::new(vec![Arc::new(Between {
+    t.deps.gate = t.deps.gate.over(AiSender::new(vec![Arc::new(Between {
         inner: t.fake.clone(),
         calls: std::sync::atomic::AtomicUsize::new(0),
         before_second: tokio::sync::Mutex::new(Some(moved)),
-    })]);
+    })]));
     let out = run_turn(&t.deps, &t.agent, None, "عوض کن و اضافه کن")
         .await
         .unwrap();

@@ -1,5 +1,5 @@
 import { bilingual } from '$lib/i18n';
-import { AGENT as EN_AGENT, AGENT_EXAMPLES as EN_AGENT_EXAMPLES, useExampleLabel as EN_useExampleLabel } from './en/agent';
+import { AGENT as EN_AGENT, AGENT_EXAMPLES as EN_AGENT_EXAMPLES, useExampleLabel as EN_useExampleLabel, viewNth as EN_viewNth } from './en/agent';
 
 /** Copy for the agent chat panel and changeset cards. */
 export const AGENT = bilingual({
@@ -38,7 +38,14 @@ export const AGENT = bilingual({
 	otherOps: 'کارهای دیگری که پیش‌نمایش ندارند',
 	newPiece: 'قطعهٔ تازه',
 	version: 'نسخهٔ',
-	toVersion: 'به'
+	toVersion: 'به',
+	viewLabel: 'نمای پاسخ',
+	viewShow: 'نمایش نما',
+	viewOlder: 'این نما هر بار که باز شود، با دادهٔ همان لحظه کشیده می‌شود.',
+	viewNow: 'عددها همین حالا از داده‌های شما خوانده شده‌اند؛ دستیار آن‌ها را ندیده و ننوشته است.',
+	viewFailed: 'این نما را نمی‌شود نشان داد.',
+	viewEmptyTitle: 'هنوز داده‌ای برای این نما نیست',
+	viewEmptyText: 'وقتی داده‌ای ثبت شود، همین‌جا دیده می‌شود.'
 } as const, EN_AGENT);
 
 /** Example requests offered while the conversation is empty. */
@@ -50,3 +57,6 @@ export const AGENT_EXAMPLES = bilingual([
 
 /** The accessible name of an example button. */
 export const useExampleLabel = bilingual((t: string) => `نوشتن این درخواست: ${t}`, EN_useExampleLabel);
+
+/** The accessible name of the second and later views of a conversation (the first is `AGENT.viewLabel`). */
+export const viewNth = bilingual((n: number) => `نمای پاسخ ${n.toLocaleString('fa-IR')}`, EN_viewNth);

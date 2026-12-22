@@ -1,9 +1,14 @@
 use async_trait::async_trait;
 use chrono::{DateTime, Duration as Delta, TimeZone, Utc};
+use karb_core::auth::Actor;
 use karb_core::capability::{
-    AiProvider, AiRequest, AiResponse, CapabilityError, FakeAi, Message, Redactor,
+    AiCall, AiGate, AiProvider, AiRequest, AiResponse, AiSender, AiSettings, CapabilityError,
+    FakeAi, Message, Redactor,
 };
 use karb_core::clock::Clock;
+use karb_core::command::Command;
+use karb_core::ctx::Ctx;
+use karb_core::settings::commands::{UpdateSettings, UpdateSettingsInput};
 use karb_engine::alert::{Alert, FakeAlertSink};
 use karb_engine::gateway::{Gateway, GuardLimits, Guarded};
 use karb_engine::{Budgets, Routing};
@@ -253,15 +258,130 @@ async fn class_routes_in_configured_order_and_fails_over() {
         )]),
     };
     let gw = Gateway::new(routing, "n1", providers);
-    let sender = gw.sender_for("chat").unwrap();
-    let r = sender
-        .complete(ask(), &mut Redactor::default())
+    // A routed chain is sent through only by the gate.
+    let gate = gate_over(gw.sender_for("chat").unwrap(), None).await;
+    let call = AiCall {
+        request: ask(),
+        turn_ref: "t1".into(),
+        call_index: 0,
+        conversation_id: "c1".into(),
+        owner: "u1".into(),
+    };
+    let r = gate
+        .call(
+            &Ctx::system(Actor::system()),
+            call,
+            &mut Redactor::default(),
+        )
         .await
         .unwrap();
     assert_eq!(r.content, "from p2");
     assert_eq!(r.usage, None);
     assert_eq!(seen(&f1), 3, "p1 got its three attempts first");
     assert_eq!(seen(&f2), 1);
+}
+
+/// A model on the site's own machines.
+struct Local;
+
+#[async_trait]
+impl AiProvider for Local {
+    fn id(&self) -> &str {
+        "local"
+    }
+    fn is_local(&self) -> bool {
+        true
+    }
+    async fn complete(&self, _: &AiRequest) -> Result<AiResponse, CapabilityError> {
+        ok("from the local model")
+    }
+}
+
+#[tokio::test]
+async fn a_guarded_provider_stays_local_and_a_local_only_site_reaches_only_it() {
+    let online = fake(vec![]);
+    let clock = Arc::new(ManualClock(Mutex::new(
+        Utc.with_ymd_and_hms(2026, 12, 13, 8, 0, 0).unwrap(),
+    )));
+    let sink = Arc::new(FakeAlertSink::default());
+    let wrap = |p: Arc<dyn AiProvider>| -> Arc<dyn AiProvider> {
+        Arc::new(Guarded::new(
+            p,
+            clock.clone(),
+            sink.clone(),
+            Arc::new(|_| Duration::ZERO),
+            GuardLimits::from(&Budgets::default()),
+        ))
+    };
+    let (p1, p2) = (wrap(Arc::new(named("p1", &online))), wrap(Arc::new(Local)));
+    assert!(!p1.is_local());
+    assert!(p2.is_local());
+
+    let mut providers: BTreeMap<String, Arc<dyn AiProvider>> = BTreeMap::new();
+    providers.insert("p1".into(), p1);
+    providers.insert("p2".into(), p2);
+    let routing = Routing {
+        classes: BTreeMap::from([(
+            "chat".to_owned(),
+            BTreeMap::from([("n1".to_owned(), vec!["p1".to_owned(), "p2".to_owned()])]),
+        )]),
+    };
+    let gw = Gateway::new(routing, "n1", providers);
+    let gate = gate_over(gw.sender_for("chat").unwrap(), Some("local_only")).await;
+    let call = AiCall {
+        request: ask(),
+        turn_ref: "t1".into(),
+        call_index: 0,
+        conversation_id: "c1".into(),
+        owner: "u1".into(),
+    };
+    let r = gate
+        .call(
+            &Ctx::system(Actor::system()),
+            call,
+            &mut Redactor::default(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(r.content, "from the local model");
+    assert_eq!(
+        seen(&online),
+        0,
+        "the online provider ahead of it saw nothing"
+    );
+}
+
+/// The AI gate over `sender`, on a fresh database: the wallet is in free
+/// mode, and the site's `ai` setting is `mode` when given, else never saved
+/// (online).
+async fn gate_over(sender: AiSender, mode: Option<&str>) -> AiGate {
+    let pool = sqlx::sqlite::SqlitePoolOptions::new()
+        .max_connections(1)
+        .connect("sqlite::memory:")
+        .await
+        .unwrap();
+    karb_core::db::MIGRATOR.run(&pool).await.unwrap();
+    let mut registry = karb_core::settings::Registry::new();
+    registry.register::<AiSettings>();
+    let settings = karb_core::settings::SettingsStore::new(
+        pool.clone(),
+        Arc::new(registry),
+        karb_core::events::Bus::new(),
+    );
+    if let Some(mode) = mode {
+        UpdateSettings::new(settings.clone())
+            .execute(
+                &Ctx::system(Actor::system()),
+                UpdateSettingsInput {
+                    group: "ai".into(),
+                    value: serde_json::json!({"mode": mode}),
+                    version: 0,
+                },
+            )
+            .await
+            .unwrap();
+    }
+    AiGate::new(pool, Arc::new(settings), sender)
 }
 
 #[tokio::test]

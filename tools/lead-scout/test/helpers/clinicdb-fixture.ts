@@ -16,6 +16,8 @@ export type Fx = {
   website?: string | null;
 };
 
+let seq = 0;
+
 export function build(fixtures: Fx[], opts: { allowDuplicateIds?: boolean } = {}): string {
   const path = join(mkdtempSync(join(tmpdir(), "clinicdb-")), "clinics.db");
   const db = new Database(path, { create: true });
@@ -45,8 +47,8 @@ export function build(fixtures: Fx[], opts: { allowDuplicateIds?: boolean } = {}
       "خیابان تست", f.website === undefined ? "https://example.test" : f.website, "testclinic", 29.61, 52.53, f.status ?? "new", f.notes ?? "", "2026-12-01 10:30:00",
     );
     for (const p of f.phones ?? []) db.query("INSERT INTO clinic_phones (phone, clinic_id) VALUES (?,?)").run(p, f.id);
-    for (const [i, s] of (f.sources ?? []).entries())
-      db.query("INSERT INTO source_records (source, source_id, clinic_id, raw) VALUES (?,?,?,'{}')").run(s, `${s}-${f.id}-${i}`, f.id);
+    for (const [i, s] of (f.sources ?? ["osm"]).entries())
+      db.query("INSERT INTO source_records (source, source_id, clinic_id, raw) VALUES (?,?,?,'{}')").run(s, `${s}-${f.id}-${i}-${seq++}`, f.id);
   }
   db.close();
   return path;

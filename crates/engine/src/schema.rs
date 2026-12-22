@@ -92,14 +92,32 @@ CREATE TABLE IF NOT EXISTS engine_control (
 /// Ordered schema steps applied on top of `SETUP` (version 1). Versions are
 /// strictly ascending and start at 2. Each step runs in its own transaction
 /// together with the version bump.
-pub const MIGRATIONS: &[(i64, &str)] = &[(
-    2,
-    "
+pub const MIGRATIONS: &[(i64, &str)] = &[
+    (
+        2,
+        "
 ALTER TABLE engine_approval ADD COLUMN step_no INTEGER;
 ALTER TABLE engine_approval ADD COLUMN result TEXT;
 ALTER TABLE engine_approval ADD COLUMN expires_at TEXT;
 ",
-)];
+    ),
+    (
+        3,
+        "
+ALTER TABLE engine_run ADD COLUMN owner_sub TEXT;
+ALTER TABLE engine_run ADD COLUMN workflow TEXT;
+ALTER TABLE engine_run ADD COLUMN start_key TEXT;
+CREATE UNIQUE INDEX engine_run_start_key ON engine_run (workflow, start_key)
+    WHERE start_key IS NOT NULL;
+CREATE TABLE engine_workflow (
+    name TEXT PRIMARY KEY,
+    enabled INTEGER NOT NULL,
+    owner_sub TEXT NOT NULL,
+    set_at TEXT NOT NULL
+);
+",
+    ),
+];
 
 /// Create the baseline, then bring the database up to the latest version.
 /// Safe to call any number of times.

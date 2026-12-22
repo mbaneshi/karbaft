@@ -307,3 +307,260 @@ fn outbound_tool_without_a_tier_is_rejected() {
     assert!(text.contains("policy.toml"), "{text}");
     assert!(text.contains("`send_mesage`"), "{text}");
 }
+
+/// The fixture with `drafter` reading untrusted and sensitive data, and the
+/// given policy file.
+fn drafter_reads_both(policy: &str) -> tempfile::TempDir {
+    let tmp = copy_fixture();
+    std::fs::write(tmp.path().join("policy.toml"), policy).unwrap();
+    let p = tmp.path().join("agents/drafter.toml");
+    let s = std::fs::read_to_string(&p)
+        .unwrap()
+        .replace("reads_untrusted = false", "reads_untrusted = true");
+    std::fs::write(&p, s).unwrap();
+    tmp
+}
+
+#[test]
+fn a_role_reading_untrusted_and_sensitive_may_hold_an_internal_write() {
+    let tmp = drafter_reads_both(
+        "internal_writes = [\"send_message\"]\n[tiers]\nread_kb = \"R0\"\nsend_message = \"R3\"\n",
+    );
+    let (cfg, _) = load_dir(tmp.path()).unwrap();
+    assert!(cfg.policy.internal_writes.contains("send_message"));
+}
+
+#[test]
+fn an_r3_tool_that_is_not_listed_still_counts_as_outbound() {
+    let tmp = drafter_reads_both(
+        "internal_writes = [\"read_kb\"]\n[tiers]\nread_kb = \"R0\"\nsend_message = \"R3\"\n",
+    );
+    assert!(matches!(
+        load_dir(tmp.path()).unwrap_err(),
+        ConfigError::RuleOfTwo { role } if role == "drafter"
+    ));
+}
+
+#[test]
+fn a_tool_cannot_be_both_outbound_and_internal() {
+    let tmp = drafter_reads_both(
+        "outbound_tools = [\"send_message\"]\ninternal_writes = [\"send_message\"]\n\
+         [tiers]\nread_kb = \"R0\"\nsend_message = \"R3\"\n",
+    );
+    assert!(matches!(
+        load_dir(tmp.path()).unwrap_err(),
+        ConfigError::OutboundAndInternal { tool } if tool == "send_message"
+    ));
+}
+
+#[test]
+fn an_internal_write_needs_a_tier() {
+    let tmp = drafter_reads_both(
+        "internal_writes = [\"file_note\"]\n[tiers]\nread_kb = \"R0\"\nsend_message = \"R3\"\n",
+    );
+    assert!(matches!(
+        load_dir(tmp.path()).unwrap_err(),
+        ConfigError::UntieredInternalWrite { tool, .. } if tool == "file_note"
+    ));
+}
+
+#[test]
+fn a_policy_file_without_the_list_still_loads() {
+    let (cfg, _) = load_dir(&fixture()).unwrap();
+    assert!(cfg.policy.internal_writes.is_empty());
+    assert!(cfg.workflows.is_empty() && cfg.prompts.is_empty());
+}
+
+const RULE: &str = r#"name = "follow_up"
+role = "drafter"
+pack = "leads"
+max_turns = 2
+budget_usd = 0.05
+
+[[steps]]
+kind = "command"
+command = "read_kb"
+input = { lead = "{{input.lead_id}}", depth = 2 }
+stop_unless = "/due"
+
+[[steps]]
+kind = "model"
+prompt = "follow_up"
+"#;
+
+fn with_workflow(text: &str) -> tempfile::TempDir {
+    let tmp = copy_fixture();
+    std::fs::create_dir_all(tmp.path().join("workflows")).unwrap();
+    std::fs::create_dir_all(tmp.path().join("prompts")).unwrap();
+    std::fs::write(tmp.path().join("workflows/follow_up.toml"), text).unwrap();
+    std::fs::write(
+        tmp.path().join("prompts/follow_up.toml"),
+        "text = \"Draft one short follow-up.\"\n",
+    )
+    .unwrap();
+    tmp
+}
+
+#[test]
+fn a_workflow_file_loads_into_the_config() {
+    use karb_engine::StepDef;
+    let tmp = with_workflow(RULE);
+    let (cfg, _) = load_dir(tmp.path()).unwrap();
+    let w = &cfg.workflows["follow_up"];
+    assert_eq!((w.role.as_str(), w.max_turns), ("drafter", 2));
+    assert_eq!(
+        w.steps,
+        [
+            StepDef::Command {
+                command: "read_kb".into(),
+                input: json!({"lead": "{{input.lead_id}}", "depth": 2}),
+                stop_unless: Some("/due".into()),
+            },
+            StepDef::Model {
+                prompt: "follow_up".into()
+            },
+        ]
+    );
+    assert_eq!(cfg.prompts["follow_up"], "Draft one short follow-up.");
+    assert_eq!(w.input_keys(), ["lead_id"]);
+    // Only a string that is exactly one placeholder is filled.
+    let fixed = w.fixed_steps(&json!({"lead_id": "L1"})).unwrap();
+    assert_eq!(fixed.len(), 1);
+    assert_eq!(fixed[0].input, json!({"lead": "L1", "depth": 2}));
+    assert!(w.fixed_steps(&json!({})).is_none());
+}
+
+#[test]
+fn the_folder_hash_changes_when_a_workflow_or_a_prompt_changes() {
+    let tmp = with_workflow(RULE);
+    let (_, before) = load_dir(tmp.path()).unwrap();
+    std::fs::write(
+        tmp.path().join("workflows/follow_up.toml"),
+        RULE.replace("max_turns = 2", "max_turns = 3"),
+    )
+    .unwrap();
+    let (_, after) = load_dir(tmp.path()).unwrap();
+    assert_ne!(before, after);
+    std::fs::write(
+        tmp.path().join("prompts/follow_up.toml"),
+        "text = \"Another prompt.\"\n",
+    )
+    .unwrap();
+    assert_ne!(after, load_dir(tmp.path()).unwrap().1);
+}
+
+#[test]
+fn each_bad_workflow_names_its_problem_and_quotes_nothing() {
+    let rule_only = RULE
+        .split("[[steps]]\nkind = \"model\"")
+        .next()
+        .unwrap()
+        .to_owned();
+    let cases: Vec<(&str, String)> = vec![
+        (
+            "name",
+            RULE.replace("\"follow_up\"\nrole", "\"other\"\nrole"),
+        ),
+        (
+            "unknown_role",
+            RULE.replace("\"drafter\"", "\"ghost-role\""),
+        ),
+        (
+            "command_not_in_role",
+            RULE.replace("\"read_kb\"", "\"wire_money\""),
+        ),
+        (
+            "placeholder",
+            RULE.replace("{{input.lead_id}}", "id {{input.lead_id}}"),
+        ),
+        (
+            "placeholder",
+            RULE.replace("{{input.lead_id}}", "{{secret}}"),
+        ),
+        ("pointer", RULE.replace("\"/due\"", "\"due\"")),
+        (
+            "empty",
+            "name = \"follow_up\"\nrole = \"drafter\"\npack = \"leads\"\nsteps = []\n".into(),
+        ),
+        (
+            "model_step",
+            format!("{RULE}\n[[steps]]\nkind = \"command\"\ncommand = \"read_kb\"\n"),
+        ),
+        (
+            "unknown_prompt",
+            RULE.replace("prompt = \"follow_up\"", "prompt = \"missing\""),
+        ),
+        ("turns", RULE.replace("max_turns = 2", "max_turns = 0")),
+        (
+            "budget",
+            RULE.replace("budget_usd = 0.05", "budget_usd = 0.0"),
+        ),
+        (
+            "budget",
+            RULE.replace("budget_usd = 0.05", "budget_usd = 9.0"),
+        ),
+        // More than the role allows, though the site would allow it.
+        (
+            "budget",
+            RULE.replace("budget_usd = 0.05", "budget_usd = 0.25"),
+        ),
+        ("turns", RULE.replace("max_turns = 2", "max_turns = 25")),
+        (
+            "budget",
+            rule_only.replace("budget_usd = 0.05", "budget_usd = -1.0"),
+        ),
+    ];
+    for (want, text) in cases {
+        let tmp = with_workflow(&text);
+        let err = load_dir(tmp.path()).unwrap_err();
+        match &err {
+            ConfigError::Workflow { file, problem } => {
+                assert_eq!(*problem, want);
+                assert_eq!(file, "workflows/follow_up.toml");
+            }
+            other => panic!("{want}: {other:?}"),
+        }
+        let shown = err.to_string();
+        for value in ["ghost-role", "wire_money", "secret", "missing", "leads"] {
+            assert!(!shown.contains(value), "{shown}");
+        }
+    }
+    // A rule needs no turns and no budget.
+    let tmp = with_workflow(
+        &rule_only
+            .replace("max_turns = 2\n", "")
+            .replace("budget_usd = 0.05\n", ""),
+    );
+    let (cfg, _) = load_dir(tmp.path()).unwrap();
+    assert_eq!(cfg.workflows["follow_up"].prompt(), None);
+}
+
+#[tokio::test]
+async fn a_config_pinned_before_workflows_existed_still_reads() {
+    let pool = SqlitePoolOptions::new()
+        .max_connections(1)
+        .connect("sqlite::memory:")
+        .await
+        .unwrap();
+    schema::setup(&pool).await.unwrap();
+    let (cfg, _) = load_dir(&fixture()).unwrap();
+    let mut body = serde_json::to_value(&cfg).unwrap();
+    let old = body.as_object_mut().unwrap();
+    old.remove("workflows");
+    old.remove("prompts");
+    old["policy"]
+        .as_object_mut()
+        .unwrap()
+        .remove("internal_writes");
+    sqlx::query("INSERT INTO engine_config_version (hash, body, loaded_at) VALUES ('old', ?, 'x')")
+        .bind(body.to_string())
+        .execute(&pool)
+        .await
+        .unwrap();
+    let read = ConfigStore::new(pool, clock())
+        .get(&karb_engine::ConfigHash("old".into()))
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(read, cfg);
+}

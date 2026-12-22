@@ -15,13 +15,14 @@ pub mod policy;
 pub mod run;
 pub mod runner;
 pub mod schema;
+pub mod workflow;
 
 pub use alert::{Alert, AlertSink, FakeAlertSink, LogAlertSink};
 pub use approval::{
     ApprovalError, ApprovalStore, EngineGuard, PendingApproval, register_approval_commands,
 };
 pub use budget::{BudgetDecision, BudgetGuard, BudgetScope};
-pub use commands::register_engine_commands;
+pub use commands::{Workflows, register_engine_commands};
 pub use config::{
     AgentDef, Budgets, ConfigError, ConfigHash, ConfigStore, EngineConfig, Nodes, PolicyFile,
     RiskTier, Routing, load_dir,
@@ -33,10 +34,11 @@ pub use credit::{
 pub use gateway::{Gateway, GuardLimits, Guarded};
 pub use identity::{role_actor, tool_autonomy, tool_permissions};
 pub use journal::{
-    Journal, Provenance, StepKind, StepRecord, StepStatus, ToolOutcome, effect_applied, effect_key,
-    run_tool,
+    Journal, Provenance, StepKind, StepRecord, StepStatus, ToolOutcome, effect_applied,
+    effect_cause, effect_key, run_tool,
 };
 pub use park::{ApprovalLookup, ApprovalStatus, Scheduler, TickReport};
 pub use policy::{GateDecision, check_against_registry, gate};
-pub use run::{Lease, NewRun, RunId, RunRow, RunStatus, RunStore};
+pub use run::{Lease, NewRun, RunId, RunRow, RunStatus, RunStore, Started};
 pub use runner::{EngineDeps, Runner};
+pub use workflow::{FixedStep, PromptDef, StepDef, WorkflowDef, WorkflowStore, WorkflowSwitch};
