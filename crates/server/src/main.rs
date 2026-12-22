@@ -113,6 +113,7 @@ enum HomeCommand {
     /// when the directory already matches. Only the files it owns are
     /// touched: `.git` and anything else in the directory stay. Links in
     /// menus and ids inside page documents are not checked yet.
+    /// `MANIFEST.json`, written last, lists every file with its SHA-256.
     Export {
         #[arg(long)]
         config: PathBuf,

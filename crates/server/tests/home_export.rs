@@ -12,6 +12,7 @@ use karb_core::ids::UuidV7;
 use karb_server::app::{AppState, build_app};
 use karb_server::home::{self, Change, RECORD_TYPES, SETTINGS_GROUPS};
 use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
 use std::collections::BTreeMap;
 use std::path::Path;
 use std::sync::Arc;
@@ -178,7 +179,10 @@ async fn a_change_rewrites_its_file() {
     .unwrap();
 
     let dry = home::export(&state, out.path(), true).await.unwrap();
-    assert_eq!(paths(&dry), ["~ records/faq_item/f1.json"]);
+    assert_eq!(
+        paths(&dry),
+        ["~ records/faq_item/f1.json", "~ MANIFEST.json"]
+    );
     let file = out.path().join("records/faq_item/f1.json");
     assert!(
         std::fs::read_to_string(&file).unwrap().contains("\"a\""),
@@ -265,7 +269,10 @@ async fn a_removed_row_removes_its_file_and_foreign_files_stay() {
         .unwrap();
 
     let changes = home::export(&state, out.path(), false).await.unwrap();
-    assert_eq!(paths(&changes), ["- records/faq_item/f1.json"]);
+    assert_eq!(
+        paths(&changes),
+        ["- records/faq_item/f1.json", "~ MANIFEST.json"]
+    );
     assert!(
         !out.path().join("records/faq_item").exists(),
         "the empty directory goes too"
@@ -473,14 +480,14 @@ async fn a_temporary_name_is_never_followed() {
     let target = outside.path().join("victim");
     std::fs::write(&target, "keep\n").unwrap();
     let out = tempfile::tempdir().unwrap();
-    for name in ["modules.json.tmp", "HEAD.json.tmp"] {
+    for name in ["modules.json.tmp", "HEAD.json.tmp", "MANIFEST.json.tmp"] {
         std::os::unix::fs::symlink(&target, out.path().join(name)).unwrap();
     }
 
     home::export(&state, out.path(), false).await.unwrap();
 
     assert_eq!(std::fs::read_to_string(&target).unwrap(), "keep\n");
-    for name in ["modules.json", "HEAD.json"] {
+    for name in ["modules.json", "HEAD.json", "MANIFEST.json"] {
         let meta = std::fs::symlink_metadata(out.path().join(name)).unwrap();
         assert!(meta.is_file(), "{name} is a regular file");
     }
@@ -548,10 +555,11 @@ async fn record_files_of_a_type_this_build_does_not_have_are_kept() {
 
     let changes = home::export(&state, out.path(), false).await.unwrap();
 
-    assert_eq!(changes, vec![]);
+    assert_eq!(paths(&changes), ["~ MANIFEST.json"]);
     for rel in kept {
         assert!(out.path().join(rel).is_file(), "{rel}");
     }
+    assert_manifest_matches(out.path());
 }
 
 #[tokio::test]
@@ -953,4 +961,119 @@ async fn a_row_whose_state_or_parent_is_unknown_stays_home() {
             "{id}"
         );
     }
+}
+
+/// The manifest names every other file in `dir`, each with its SHA-256.
+fn assert_manifest_matches(dir: &Path) {
+    let mut on_disk = read_all(dir);
+    let manifest = on_disk.remove("MANIFEST.json").expect("MANIFEST.json");
+    let manifest: Value = serde_json::from_slice(&manifest).unwrap();
+    let files: BTreeMap<String, String> = on_disk
+        .iter()
+        .map(|(path, bytes)| {
+            let hex = Sha256::digest(bytes)
+                .iter()
+                .map(|b| format!("{b:02x}"))
+                .collect();
+            (path.clone(), hex)
+        })
+        .collect();
+    assert_eq!(
+        manifest,
+        json!({"format": 1, "count": files.len(), "files": files})
+    );
+}
+
+#[tokio::test]
+async fn the_manifest_lists_every_file_with_its_hash() {
+    let (state, _d) = site().await;
+    put_row(
+        &state,
+        "faq_item",
+        "f1",
+        json!({"question": "q", "answer": "a", "published": true}),
+    )
+    .await;
+    let out = tempfile::tempdir().unwrap();
+
+    let changes = home::export(&state, out.path(), false).await.unwrap();
+
+    assert_eq!(
+        paths(&changes).last().map(String::as_str),
+        Some("+ MANIFEST.json")
+    );
+    assert!(out.path().join("HEAD.json").is_file());
+    assert_manifest_matches(out.path());
+}
+
+#[tokio::test]
+async fn the_manifest_is_written_after_everything_else() {
+    let (state, _d) = site().await;
+    let out = tempfile::tempdir().unwrap();
+    let in_the_way = out.path().join("MANIFEST.json.tmp");
+    std::fs::create_dir(&in_the_way).unwrap();
+
+    home::export(&state, out.path(), false).await.unwrap_err();
+
+    assert!(out.path().join("HEAD.json").is_file());
+    assert!(!out.path().join("MANIFEST.json").exists());
+    std::fs::remove_dir(&in_the_way).unwrap();
+    home::export(&state, out.path(), false).await.unwrap();
+    assert!(!out.path().join(".export-in-progress").exists());
+    assert_manifest_matches(out.path());
+}
+
+#[tokio::test]
+async fn an_earlier_export_without_a_manifest_gets_one() {
+    let (state, _d) = site().await;
+    let out = tempfile::tempdir().unwrap();
+    home::export(&state, out.path(), false).await.unwrap();
+    std::fs::remove_file(out.path().join("MANIFEST.json")).unwrap();
+    // A head that differs from the log's: only another change rewrites it.
+    std::fs::write(out.path().join("HEAD.json"), "{}\n").unwrap();
+    let before = read_all(out.path());
+
+    let dry = home::export(&state, out.path(), true).await.unwrap();
+    assert_eq!(paths(&dry), ["+ MANIFEST.json"]);
+    assert_eq!(read_all(out.path()), before, "a dry run writes nothing");
+
+    let real = home::export(&state, out.path(), false).await.unwrap();
+    assert_eq!(real, dry);
+    assert_manifest_matches(out.path());
+    assert_eq!(
+        home::export(&state, out.path(), false).await.unwrap(),
+        vec![]
+    );
+}
+
+#[tokio::test]
+async fn a_manifest_alone_does_not_make_an_earlier_export() {
+    let (state, _d) = site().await;
+    let out = tempfile::tempdir().unwrap();
+    home::export(&state, out.path(), false).await.unwrap();
+    std::fs::remove_file(out.path().join("HEAD.json")).unwrap();
+    let before = read_all(out.path());
+
+    let err = home::export(&state, out.path(), false).await.unwrap_err();
+
+    assert!(err.to_string().contains("not an earlier export"), "{err}");
+    assert_eq!(read_all(out.path()), before);
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn a_link_at_the_manifest_is_refused() {
+    let (state, _d) = site().await;
+    let out = tempfile::tempdir().unwrap();
+    home::export(&state, out.path(), false).await.unwrap();
+    let outside = tempfile::tempdir().unwrap();
+    let target = outside.path().join("victim");
+    std::fs::write(&target, "keep\n").unwrap();
+    std::fs::remove_file(out.path().join("MANIFEST.json")).unwrap();
+    std::os::unix::fs::symlink(&target, out.path().join("MANIFEST.json")).unwrap();
+
+    let err = home::export(&state, out.path(), false).await.unwrap_err();
+
+    assert!(err.to_string().contains("symbolic link"), "{err}");
+    assert_eq!(std::fs::read_to_string(&target).unwrap(), "keep\n");
 }
