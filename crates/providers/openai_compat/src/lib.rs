@@ -19,6 +19,7 @@ pub struct OpenAiCompat {
     token: Option<String>,
     model: String,
     client: reqwest::Client,
+    local: bool,
 }
 
 impl std::fmt::Debug for OpenAiCompat {
@@ -57,7 +58,15 @@ impl OpenAiCompat {
             token,
             model,
             client,
+            local: false,
         })
+    }
+
+    /// Marks the model as running on the site's own machines (`[[ai]]
+    /// local = true`): a site set to `local_only` may reach it.
+    pub fn local(mut self, local: bool) -> OpenAiCompat {
+        self.local = local;
+        self
     }
 
     /// `{api_base}/chat/completions`.
@@ -287,6 +296,10 @@ fn avalai_cost_rial(body: &Value) -> Option<i64> {
 impl AiProvider for OpenAiCompat {
     fn id(&self) -> &str {
         &self.id
+    }
+
+    fn is_local(&self) -> bool {
+        self.local
     }
 
     async fn complete(&self, req: &AiRequest) -> Result<AiResponse, CapabilityError> {

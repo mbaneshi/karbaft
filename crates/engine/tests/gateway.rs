@@ -1,9 +1,12 @@
 use async_trait::async_trait;
 use chrono::{DateTime, Duration as Delta, TimeZone, Utc};
+use karb_core::auth::Actor;
 use karb_core::capability::{
-    AiProvider, AiRequest, AiResponse, CapabilityError, FakeAi, Message, Redactor,
+    AiCall, AiGate, AiProvider, AiRequest, AiResponse, AiSender, AiSettings, CapabilityError,
+    FakeAi, Message, Redactor,
 };
 use karb_core::clock::Clock;
+use karb_core::ctx::Ctx;
 use karb_engine::alert::{Alert, FakeAlertSink};
 use karb_engine::gateway::{Gateway, GuardLimits, Guarded};
 use karb_engine::{Budgets, Routing};
@@ -253,15 +256,46 @@ async fn class_routes_in_configured_order_and_fails_over() {
         )]),
     };
     let gw = Gateway::new(routing, "n1", providers);
-    let sender = gw.sender_for("chat").unwrap();
-    let r = sender
-        .complete(ask(), &mut Redactor::default())
+    // A routed chain is sent through only by the gate.
+    let gate = gate_over(gw.sender_for("chat").unwrap()).await;
+    let call = AiCall {
+        request: ask(),
+        turn_ref: "t1".into(),
+        call_index: 0,
+        conversation_id: "c1".into(),
+        owner: "u1".into(),
+    };
+    let r = gate
+        .call(
+            &Ctx::system(Actor::system()),
+            call,
+            &mut Redactor::default(),
+        )
         .await
         .unwrap();
     assert_eq!(r.content, "from p2");
     assert_eq!(r.usage, None);
     assert_eq!(seen(&f1), 3, "p1 got its three attempts first");
     assert_eq!(seen(&f2), 1);
+}
+
+/// The AI gate over `sender`, on a fresh database: the wallet is in free
+/// mode and the site's `ai` setting was never saved (online).
+async fn gate_over(sender: AiSender) -> AiGate {
+    let pool = sqlx::sqlite::SqlitePoolOptions::new()
+        .max_connections(1)
+        .connect("sqlite::memory:")
+        .await
+        .unwrap();
+    karb_core::db::MIGRATOR.run(&pool).await.unwrap();
+    let mut registry = karb_core::settings::Registry::new();
+    registry.register::<AiSettings>();
+    let settings = karb_core::settings::SettingsStore::new(
+        pool.clone(),
+        Arc::new(registry),
+        karb_core::events::Bus::new(),
+    );
+    AiGate::new(pool, Arc::new(settings), sender)
 }
 
 #[tokio::test]

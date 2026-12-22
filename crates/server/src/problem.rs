@@ -322,6 +322,16 @@ impl From<AgentError> for Problem {
                 "agent.turn_in_progress",
                 "this message is still being answered; try again shortly",
             ),
+            AgentError::Off => Problem::new(
+                StatusCode::FORBIDDEN,
+                "ai.off",
+                "ai is switched off in this site's settings",
+            ),
+            AgentError::NoLocalModel => Problem::new(
+                StatusCode::SERVICE_UNAVAILABLE,
+                "ai.no_local_model",
+                "this site uses a local model only and none is set up",
+            ),
             AgentError::Other(err) => Problem::internal(&err),
         }
     }

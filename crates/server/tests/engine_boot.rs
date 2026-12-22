@@ -63,6 +63,7 @@ async fn boot_with_avalai(data_dir: &Path) -> AppState {
         model: "m".into(),
         token: None,
         timeout_secs: 1,
+        local: false,
     }];
     let (_app, state) = build_app(config).await.unwrap();
     state

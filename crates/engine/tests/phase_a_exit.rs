@@ -5,7 +5,8 @@ use async_trait::async_trait;
 use chrono::{DateTime, Duration, TimeZone, Utc};
 use karb_core::auth::{Actor, ActorKind};
 use karb_core::capability::{
-    AiProvider, AiRequest, AiResponse, AiUsage, CapabilityError, FakeAi, Role, ToolCall,
+    AiGate, AiProvider, AiRequest, AiResponse, AiSender, AiSettings, AiUsage, CapabilityError,
+    FakeAi, Role, ToolCall,
 };
 use karb_core::clock::{Clock, to_db};
 use karb_core::command::{Autonomy, Command, CommandError, Commands};
@@ -268,6 +269,19 @@ struct T {
     pause_on_run: Arc<AtomicBool>,
 }
 
+/// The gate with the site's `ai` setting registered (never saved: online).
+/// Each run reaches it over its own provider route.
+fn ai_gate(pool: &SqlitePool) -> AiGate {
+    let mut registry = karb_core::settings::Registry::new();
+    registry.register::<AiSettings>();
+    let settings = karb_core::settings::SettingsStore::new(
+        pool.clone(),
+        Arc::new(registry),
+        karb_core::events::Bus::new(),
+    );
+    AiGate::new(pool.clone(), Arc::new(settings), AiSender::new(vec![]))
+}
+
 async fn setup(cost: FlatCost) -> T {
     let pool = SqlitePoolOptions::new()
         .max_connections(1)
@@ -358,7 +372,7 @@ async fn setup(cost: FlatCost) -> T {
         sink: sink.clone(),
         pool: pool.clone(),
         cost: Arc::new(cost),
-        prices: None,
+        gate: ai_gate(&pool),
     };
     let sched = Scheduler::new(runs.clone(), Arc::new(approvals.clone()), clock.clone());
     T {
@@ -1175,7 +1189,7 @@ async fn holds(t: &T) -> Vec<(String, String, i64)> {
 #[tokio::test]
 async fn a_model_call_is_captured_from_the_wallet() {
     let mut t = setup(cheap()).await;
-    t.deps.prices = Some(priced());
+    t.deps.gate = t.deps.gate.with_config_prices(Some(priced()));
     fund(&t, 1_000_000).await;
     let runner = Runner::new(t.deps.clone());
     let id = new_run(&t, 300_000).await;
@@ -1233,7 +1247,7 @@ async fn a_retried_step_takes_a_new_hold() {
     let old = wallet::hold(
         &WalletCtx::new(&t.pool, &agent),
         wallet::AI_CAPABILITY,
-        &format!("engine:{}:1:0", id.0),
+        &format!("ai:engine:{}:1:0", id.0),
         50_000,
     )
     .await
@@ -1245,7 +1259,7 @@ async fn a_retried_step_takes_a_new_hold() {
 
     assert_eq!(runner.work_once("w1").await.unwrap(), 1);
     assert_eq!(status(&t, &id).await, RunStatus::Done);
-    let new = format!("engine:{}:1:1", id.0);
+    let new = format!("ai:engine:{}:1:1", id.0);
     assert!(
         holds(&t)
             .await
@@ -1286,7 +1300,7 @@ async fn a_crashed_steps_own_open_hold_does_not_block_its_retry() {
     wallet::hold(
         &WalletCtx::new(&t.pool, &t.human),
         wallet::AI_CAPABILITY,
-        &format!("engine:{}:1:0", id.0),
+        &format!("ai:engine:{}:1:0", id.0),
         50_000,
     )
     .await

@@ -169,13 +169,16 @@ async fn engine_tick(
     let jitter: Jitter = Arc::new(engine_backoff);
     let mut providers: BTreeMap<String, Arc<dyn AiProvider>> = BTreeMap::new();
     for a in &state.config.ai {
-        let p = Arc::new(OpenAiCompat::new(
-            a.id.clone(),
-            a.api_base.clone(),
-            a.token.clone(),
-            a.model.clone(),
-            Duration::from_secs(a.timeout_secs),
-        )?);
+        let p = Arc::new(
+            OpenAiCompat::new(
+                a.id.clone(),
+                a.api_base.clone(),
+                a.token.clone(),
+                a.model.clone(),
+                Duration::from_secs(a.timeout_secs),
+            )?
+            .local(a.local),
+        );
         providers.entry(a.id.clone()).or_insert_with(|| {
             Arc::new(Guarded::new(
                 p,
@@ -210,7 +213,7 @@ async fn engine_tick(
         sink: engine.sink.clone(),
         pool: pool.clone(),
         cost: Arc::new(cost),
-        prices: state.config.wallet.as_ref().and_then(|w| w.prices.clone()),
+        gate: state.agent.gate.clone(),
     });
     let scheduler = Scheduler::new(runs, Arc::new(engine.approvals.clone()), clock.clone());
     Ok(EngineTick { runner, scheduler })

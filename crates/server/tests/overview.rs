@@ -158,6 +158,7 @@ async fn counts_spend_failures_and_backups_and_names_no_secret() {
         model: "m".into(),
         token: Some(AI_TOKEN.into()),
         timeout_secs: 10,
+        local: false,
     }];
     config.zibal = Some(ZibalConfig {
         merchant: MERCHANT.into(),

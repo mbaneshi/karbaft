@@ -17,7 +17,7 @@ use crate::control::{Control, ControlDecision};
 use crate::credit::CostModel;
 use crate::gateway::Gateway;
 use crate::identity::{role_actor, tool_autonomy, tool_permissions};
-use crate::journal::{Journal, Provenance, StepKind, ToolOutcome, run_tool};
+use crate::journal::{Journal, Provenance, StepKind, ToolOutcome, effect_key, run_tool};
 use crate::park::ApprovalStatus;
 use crate::policy::{GateDecision, floored_tier, gate};
 use crate::run::{Lease, RunRow, RunStatus, RunStore};
@@ -26,13 +26,13 @@ use chrono::Duration;
 use karb_core::agent::tools::{command_name, command_tools};
 use karb_core::auth::Actor;
 use karb_core::capability::{
-    AiRequest, AiSender, CapabilityError, Message, Redactor, ToolCall, ToolSpec,
+    AiCall, AiGate, AiGateError, AiRequest, CapabilityError, Message, Redactor, ToolCall, ToolSpec,
 };
 use karb_core::clock::Clock;
 use karb_core::command::{Autonomy, CommandError, Commands};
 use karb_core::ctx::Ctx;
 use karb_core::ids::IdGen;
-use karb_core::wallet::{self, AI_CAPABILITY, PriceList, WalletCtx, WalletError};
+use karb_core::wallet::WalletError;
 use serde_json::{Value, json};
 use sqlx::SqlitePool;
 use std::collections::BTreeMap;
@@ -77,9 +77,9 @@ pub struct EngineDeps {
     /// For `run_tool`'s applied and fence checks.
     pub pool: SqlitePool,
     pub cost: Arc<dyn CostModel>,
-    /// The price list from the config file; `None` reads the operator's
-    /// stored list, else the defaults (as the site assistant does).
-    pub prices: Option<PriceList>,
+    /// The one door for a model call (the site's switch, the wallet, the
+    /// telemetry row); each run reaches it over its own provider route.
+    pub gate: AiGate,
 }
 
 pub struct Runner {
@@ -106,7 +106,8 @@ struct Claimed {
     cfg: EngineConfig,
     /// The role's agent actor, with the injected clock and ids.
     ctx: Ctx,
-    sender: AiSender,
+    /// The gate over the providers this run is routed to.
+    gate: AiGate,
     /// The tools offered to the model, fixed at claim time. A call outside
     /// them is denied.
     tools: Vec<ToolSpec>,
@@ -271,7 +272,7 @@ impl Runner {
             run,
             cfg,
             ctx,
-            sender,
+            gate: self.deps.gate.over(sender),
             tools,
             autonomy: self.autonomy.clone(),
         }))
@@ -290,6 +291,15 @@ impl Runner {
             self.deps.control.check(role, RiskTier::R0).await?
         {
             return self.hold(c, &reason, None).await;
+        }
+        // The site's own switch for AI: a run waits while it says no, as it
+        // does for a control switch.
+        match c.gate.check().await {
+            Ok(()) => {}
+            Err(e @ (AiGateError::Off | AiGateError::NoLocalModel)) => {
+                return self.hold(c, &e.to_string(), None).await;
+            }
+            Err(e) => return Err(anyhow::Error::new(e).context("asking the ai gate")),
         }
         let req = AiRequest {
             messages,
@@ -330,22 +340,34 @@ impl Runner {
                 .fail_then_end(c, step_no, OVER_BUDGET, RunStatus::OverBudget)
                 .await;
         }
-        // The wallet pays for the call: hold before it, capture after (FD-20).
-        let (prices, _) = wallet::prices(&self.deps.pool, self.deps.prices.as_ref()).await?;
-        let purse = WalletCtx::new(&self.deps.pool, &c.ctx);
-        let held = match wallet::hold(
-            &purse,
-            AI_CAPABILITY,
-            &self.next_hold_ref(&purse, &run.id.0, step_no).await?,
-            prices.ai_hold_rial,
-        )
-        .await
-        {
-            Ok(held) => held,
-            Err(WalletError::InsufficientFunds {
+        // The gate pays for the call from the wallet (FD-20) and writes its
+        // telemetry row. A crashed step resumes with the same step number,
+        // so its retry is a new call of the same turn: what the crash left
+        // held is released first (that money must not block the retry), and
+        // the call takes the turn's next number. The spend lock is held, so
+        // no call of this step is in flight.
+        let turn_ref = effect_key(&run.id, step_no);
+        c.gate.release_open(&c.ctx, &turn_ref).await?;
+        let call = AiCall {
+            request: req,
+            call_index: c.gate.next_index(&turn_ref).await?,
+            turn_ref,
+            conversation_id: run.id.0.clone(),
+            owner: self.deps.owner.sub.clone(),
+        };
+        let resp = match c.gate.call(&c.ctx, call, redactor).await {
+            Ok(resp) => resp,
+            // The call happened and was paid for: a failed capture must not
+            // fail the step, or the step would be redone and the provider
+            // paid twice.
+            Err(AiGateError::NotCaptured { response, error }) => {
+                tracing::warn!(run_id = run.id.0, error = %error, "wallet capture failed after a model call");
+                *response
+            }
+            Err(AiGateError::Wallet(WalletError::InsufficientFunds {
                 needed_rial,
                 available_rial,
-            }) => {
+            })) => {
                 drop(spend);
                 tracing::info!(
                     run_id = run.id.0,
@@ -362,36 +384,22 @@ impl Runner {
                     .fail_then_end(c, step_no, INSUFFICIENT_FUNDS, RunStatus::OverBudget)
                     .await;
             }
-            Err(e) => {
-                return Err(anyhow::Error::new(e).context("holding the wallet for a model call"));
-            }
-        };
-        let resp = match c.sender.complete(req, redactor).await {
-            Ok(resp) => resp,
-            Err(e) => {
-                // A failed release is not fatal: the expiry task frees it.
-                if let Err(re) = wallet::release(&purse, held).await {
-                    tracing::warn!(run_id = run.id.0, error = %re, "wallet hold not released");
-                }
+            Err(AiGateError::Provider(e)) => {
                 drop(spend);
                 return self.provider_failed(c, step_no, e).await;
             }
+            // The switch moved between the check above and the call: wait,
+            // as for a provider that is down.
+            Err(e @ (AiGateError::Off | AiGateError::NoLocalModel)) => {
+                drop(spend);
+                return self
+                    .provider_failed(c, step_no, CapabilityError::Unavailable(e.to_string()))
+                    .await;
+            }
+            Err(e) => {
+                return Err(anyhow::Error::new(e).context("a model call through the ai gate"));
+            }
         };
-        // The call happened and was paid for: a failed capture must not fail
-        // the step, or the step would be redone and the provider paid twice.
-        let usage = resp.usage.as_ref();
-        if let Err(ce) = wallet::capture(
-            &purse,
-            held,
-            prices.ai_charge(usage),
-            "token",
-            usage.map_or(0.0, |u| (u.prompt_tokens + u.completion_tokens) as f64),
-            usage.map_or("", |u| u.provider.as_str()),
-        )
-        .await
-        {
-            tracing::warn!(run_id = run.id.0, error = %ce, "wallet capture failed after a model call");
-        }
         let (usd_micros, rial) = self.deps.cost.charge(resp.usage.as_ref());
         // Never retried: it can fail after the spend is stored.
         let recorded = self
@@ -407,37 +415,6 @@ impl Runner {
         said.tool_calls = resp.tool_calls;
         let output = serde_json::to_value(&said)?;
         self.finish(c, step_no, output, usd_micros, attrs).await
-    }
-
-    /// The wallet reference for the next hold of this model step:
-    /// `engine:{run}:{step}:{n}`, `n` counting the step's earlier holds. A
-    /// crashed step resumes with the same step number, and `wallet::hold`
-    /// hands back an old hold for a repeated reference, so a retry must use
-    /// a new one. The crash may have left an earlier hold open (it expires
-    /// after 15 minutes, the retry comes after the lease), and that money
-    /// must not block the retry: this step's open holds are released first.
-    /// Called under the spend lock, so no call of this step is in flight.
-    async fn next_hold_ref(
-        &self,
-        purse: &WalletCtx<'_>,
-        run_id: &str,
-        step_no: i64,
-    ) -> anyhow::Result<String> {
-        let prefix = format!("engine:{run_id}:{step_no}:");
-        let earlier: Vec<(i64, String)> = sqlx::query_as(
-            "SELECT id, state FROM wallet_hold WHERE substr(ref, 1, length(?1)) = ?1",
-        )
-        .bind(&prefix)
-        .fetch_all(&self.deps.pool)
-        .await?;
-        for (id, state) in &earlier {
-            if state == "open"
-                && let Err(e) = wallet::release(purse, wallet::HoldId(*id)).await
-            {
-                tracing::warn!(run_id, step_no, error = %e, "stale wallet hold not released");
-            }
-        }
-        Ok(format!("{prefix}{}", earlier.len()))
     }
 
     /// One tool call: a step resuming on an approved approval finishes from
