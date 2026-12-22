@@ -357,6 +357,10 @@ enum PackCommand {
         /// customer's.
         #[arg(long)]
         demo: bool,
+        /// Close visitors' forms: the «نمونهٔ عمومی» setting, for a sample
+        /// that strangers see. Never for a customer's demo or site.
+        #[arg(long)]
+        public_sample: bool,
     },
     /// List the looks a pack can be applied in, `default` first: one
     /// `id<TAB>label<TAB>about` line each, or a JSON array with `--json`.
@@ -600,6 +604,7 @@ async fn main() -> anyhow::Result<()> {
                     direction,
                     recipe,
                     demo,
+                    public_sample,
                 },
         } => {
             if let Some(recipe) = recipe {
@@ -613,6 +618,7 @@ async fn main() -> anyhow::Result<()> {
                 direction.as_deref(),
                 dry_run,
                 demo,
+                public_sample,
             )
             .await
         }
@@ -1048,6 +1054,7 @@ async fn pack_apply(
     direction: Option<&str>,
     dry_run: bool,
     demo: bool,
+    public_sample: bool,
 ) -> anyhow::Result<()> {
     use karb_server::pack::{self, PackChange, PackVars};
     // All are read before the site is opened: a bad file or an unknown
@@ -1083,6 +1090,14 @@ async fn pack_apply(
         karb_server::pack_demo::apply(&state, &pack, &vars, demo.as_ref(), dry_run).await?;
     for change in &changes {
         println!("{change}");
+    }
+    // After the pack: a refused apply switches nothing.
+    if public_sample {
+        if dry_run || karb_server::sample_site::close_forms(&state).await? {
+            println!("+ setting public_sample on");
+        } else {
+            println!("= setting public_sample on");
+        }
     }
     if dry_run {
         let added: Vec<String> = changes

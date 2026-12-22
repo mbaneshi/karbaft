@@ -5,8 +5,11 @@
 //! field or dashboard setting reaches it (operator notes:
 //! `docs/guides/pack-format.md`).
 //!
-//! It also keeps nothing a visitor sends: [`gate`] refuses every write but
-//! the dashboard's before any handler, rate limiter or body read.
+//! A public sample, one strangers walk into, also keeps nothing a visitor
+//! sends. That is a setting of its own ([`PublicSample`]), off by default
+//! and not tied to the marker: a demo made for one customer takes its forms
+//! like any site. While it is on, [`gate`] refuses every write but the
+//! dashboard's before any handler, rate limiter or body read.
 
 use crate::api::auth::CurrentUser;
 use crate::app::AppState;
@@ -21,7 +24,11 @@ use axum::{
     response::{Html, IntoResponse, Response},
 };
 use chrono::{DateTime, Utc};
+use karb_core::{auth::Actor, ctx::Ctx, settings::SettingsGroup};
 use minijinja::context;
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
+use serde_json::json;
 use std::io::{ErrorKind, Write};
 use std::path::Path;
 
@@ -35,10 +42,72 @@ pub const LINE_AR: &str = "هذا موقع تجريبي أُنشئ للعرض";
 pub const LINE_EN: &str = "This is a sample site, made for demonstration";
 
 /// The answer header, with [`INTAKE_DISCARDED`] as its value, by which a
-/// sample site says it keeps nothing a visitor sends. The control room's demo
+/// public sample says it keeps nothing a visitor sends. The control room's demo
 /// check reads it.
 pub const INTAKE_HEADER: &str = "x-karb-sample-intake";
 pub const INTAKE_DISCARDED: &str = "discarded";
+
+/// «نمونهٔ عمومی»: the switch that closes visitors' forms.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct PublicSample {
+    #[serde(default)]
+    #[schemars(extend(
+        "x-label" = "فرم‌های بازدیدکننده بسته است",
+        "x-widget" = "boolean",
+        "x-hint" = "فقط برای نمونهٔ عمومی که غریبه‌ها می‌بینند: هیچ درخواستی ثبت یا فرستاده نمی‌شود. برای سایت نمایشی یک مشتری خاموش بماند."
+    ))]
+    pub forms_closed: bool,
+}
+
+impl SettingsGroup for PublicSample {
+    const GROUP: &'static str = "public_sample";
+    const LABEL: &'static str = "نمونهٔ عمومی";
+    const AUDIT_VALUES: &'static [&'static str] = &["forms_closed"];
+}
+
+/// The switch as stored now, read on every use: a change from the panel or
+/// the command line holds from the next request, with no restart. Unreadable
+/// means off, so a real site never turns its visitors away by mistake.
+pub(crate) async fn forms_closed(state: &AppState) -> bool {
+    match state.settings.get_typed::<PublicSample>().await {
+        Ok(s) => s.forms_closed,
+        Err(e) => {
+            tracing::warn!(error = %e, "public sample setting unreadable; taken as off");
+            false
+        }
+    }
+}
+
+/// Switches it on for the operator (`karb pack apply --public-sample`);
+/// false when it already was.
+pub async fn close_forms(state: &AppState) -> anyhow::Result<bool> {
+    let group = PublicSample::GROUP;
+    let (value, version) = state
+        .settings
+        .get(group)
+        .await
+        .map_err(|e| anyhow::anyhow!("reading {group} settings: {e}"))?;
+    if value["forms_closed"] == true {
+        return Ok(false);
+    }
+    let mut actor = Actor::system();
+    actor.perms = vec!["settings:write".into()];
+    let ctx = Ctx {
+        lang: None,
+        actor,
+        clock: state.clock.clone(),
+        ids: state.ids.clone(),
+        cause: Some("cli:public-sample".to_owned()),
+    };
+    let input = json!({"group": group, "value": {"forms_closed": true}, "version": version});
+    state
+        .commands
+        .run(&ctx, "settings.update", input)
+        .await
+        .map_err(|e| anyhow::anyhow!("switching {group} on: {e:?}"))?;
+    Ok(true)
+}
 
 /// Only a missing file means no: in doubt the site is a sample. Its content
 /// is never read.
@@ -69,38 +138,45 @@ pub fn mark(data_dir: &Path, pack_id: &str, now: DateTime<Utc>) -> anyhow::Resul
     })
 }
 
-/// The headers every answer of a sample site carries.
-pub(crate) async fn stamp(mut res: Response) -> Response {
-    let h = res.headers_mut();
-    h.insert("x-robots-tag", HeaderValue::from_static("noindex"));
-    h.insert(INTAKE_HEADER, HeaderValue::from_static(INTAKE_DISCARDED));
+/// The header every answer of a sample site carries.
+pub(crate) async fn noindex(mut res: Response) -> Response {
+    res.headers_mut()
+        .insert("x-robots-tag", HeaderValue::from_static("noindex"));
     res
 }
 
 /// Where a visitor's "a person wants a site" goes instead.
 const CONTACT: &str = "https://karbaft.ir/contact";
 
-/// The sample site's one gate, layered on such a site only: a request that
-/// could write is answered here, unless [`open`] names it. The body is never
-/// read.
+/// The public sample's one gate. With the switch off the request passes
+/// untouched. With it on, the answer says so, and a request that could write
+/// is answered here unless [`open`] names it, its body never read.
 pub(crate) async fn gate(State(state): State<AppState>, req: Request, next: Next) -> Response {
-    if matches!(*req.method(), Method::GET | Method::HEAD | Method::OPTIONS) {
+    if !forms_closed(&state).await {
         return next.run(req).await;
     }
-    let (mut parts, body) = req.into_parts();
-    if open(&state, &mut parts).await {
-        return next.run(Request::from_parts(parts, body)).await;
-    }
-    discarded(&state, &parts).await
+    let mut res = if matches!(*req.method(), Method::GET | Method::HEAD | Method::OPTIONS) {
+        next.run(req).await
+    } else {
+        let (mut parts, body) = req.into_parts();
+        if open(&state, &mut parts).await {
+            next.run(Request::from_parts(parts, body)).await
+        } else {
+            discarded(&state, &parts).await
+        }
+    };
+    res.headers_mut()
+        .insert(INTAKE_HEADER, HeaderValue::from_static(INTAKE_DISCARDED));
+    res
 }
 
-/// The writes a sample site still takes: the owner's password sign-in, the
-/// dashboard and its uploads, and `/v1` with a dashboard session. The routes
+/// The writes a public sample still takes: the owner's password sign-in, the
+/// one-time setup link we hand out, the dashboard and its uploads, and `/v1` with a dashboard session. The routes
 /// a visitor uses without one are refused whoever asks.
 async fn open(state: &AppState, parts: &mut Parts) -> bool {
     let path = parts.uri.path().to_owned();
     match path.as_str() {
-        "/v1/auth/login" | "/admin" => true,
+        "/v1/auth/login" | "/v1/auth/setup" | "/admin" => true,
         "/v1/auth/code" | "/v1/auth/code/verify" | "/v1/bot/links/redeem" | "/v1/bot/chat" => false,
         p if p.starts_with("/admin/") || p.starts_with("/blob/") => true,
         p if p.starts_with("/v1/") => CurrentUser::from_request_parts(parts, state).await.is_ok(),

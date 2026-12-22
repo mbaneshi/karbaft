@@ -1,5 +1,5 @@
-//! A sample site takes a visitor's forms and keeps and sends nothing; a real
-//! site has no such gate. The showcase pack has every public form (needs the
+//! A public sample (the `public_sample` setting) takes a visitor's forms and
+//! keeps and sends nothing; a customer's demo takes them like any site. The showcase pack has every public form (needs the
 //! default build).
 #![cfg(all(
     feature = "leads",
@@ -30,7 +30,7 @@ use karb_core::{
 };
 use karb_server::{
     app::{AppState, build_app_with},
-    sample_site::{self, INTAKE_DISCARDED, INTAKE_HEADER},
+    sample_site::{INTAKE_DISCARDED, INTAKE_HEADER},
 };
 use serde_json::json;
 use std::collections::{BTreeMap, BTreeSet};
@@ -76,13 +76,16 @@ fn empty_folder() -> tempfile::TempDir {
     dir
 }
 
-/// The showcase pack with its demo rows; a sample.
-fn folder() -> tempfile::TempDir {
+/// The showcase pack with its demo rows, applied with `flags` besides
+/// `--demo`.
+fn folder(flags: &[&str]) -> tempfile::TempDir {
     let dir = empty_folder();
     let pack = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../packs/showcase");
     Command::cargo_bin("karb")
         .unwrap()
-        .args(["pack", "apply", "--demo", "--config"])
+        .args(["pack", "apply", "--demo"])
+        .args(flags)
+        .arg("--config")
         .arg(dir.path().join("site.toml"))
         .arg("--pack")
         .arg(pack)
@@ -209,15 +212,40 @@ async fn hold_body(app: &Router) -> String {
 const LEAD: &str = "name=Sara&phone=09121234567&message=hello&website=";
 const SIGN_IN: &str = "phone=09121234567";
 
-#[tokio::test]
-async fn a_real_site_takes_the_forms_and_the_same_site_as_a_sample_keeps_nothing() {
-    let dir = folder();
-    let marker = dir.path().join("data").join(sample_site::FILE);
-    std::fs::remove_file(&marker).unwrap();
+/// The owner's session cookie, by password.
+async fn owner_cookie(site: &Site) -> String {
+    let password = format!("pw-{:016x}", rand::random::<u64>());
+    karb_core::auth::create_user(&site.state.pool, "owner", &password, "admin")
+        .await
+        .unwrap();
+    let h = [(header::CONTENT_TYPE, JSON)];
+    let body = json!({"username": "owner", "password": password}).to_string();
+    let res = send(&site.app, Method::POST, "/v1/auth/login", &h, body).await;
+    assert_eq!(res.status, StatusCode::NO_CONTENT, "{}", res.body);
+    let cookie = res.headers[header::SET_COOKIE].to_str().unwrap();
+    cookie.split(';').next().unwrap().to_owned()
+}
 
-    // Real: stored and sent, as before.
+/// The switch, as the panel saves it.
+async fn switch(site: &Site, cookie: &str, closed: bool, version: i64) {
+    let h = [(header::COOKIE, cookie), (header::CONTENT_TYPE, JSON)];
+    let body = json!({"value": {"forms_closed": closed}, "version": version}).to_string();
+    let uri = "/v1/settings/public_sample";
+    let res = send(&site.app, Method::PUT, uri, &h, body).await;
+    assert_eq!(res.status, StatusCode::OK, "{}", res.body);
+}
+
+#[tokio::test]
+async fn a_customer_demo_takes_the_forms_until_the_panel_closes_them() {
+    let dir = folder(&[]);
     let site = start(dir.path()).await;
     let hold = hold_body(&site.app).await;
+
+    // Switch off: stored and sent, as on any site. Still marked a sample.
+    let first = get(&site.app, "/").await;
+    assert_eq!(first.headers["x-robots-tag"], "noindex");
+    assert!(first.body.contains("class=\"sample-strip\""));
+    assert!(!first.headers.contains_key(INTAKE_HEADER));
 
     let before = rows(&site.state).await;
     let res = post(&site.app, "/f/contact/form", LEAD).await;
@@ -243,12 +271,12 @@ async fn a_real_site_takes_the_forms_and_the_same_site_as_a_sample_keeps_nothing
     assert_eq!(site.sms.count(), sent + 1);
     assert!(!gained(&before, &rows(&site.state).await).is_empty());
 
-    // The same folder as a sample.
-    std::fs::write(&marker, "x").unwrap();
-    let site = start(dir.path()).await;
+    // Switched on from the panel, on the running server.
+    let cookie = owner_cookie(&site).await;
+    switch(&site, &cookie, true, 0).await;
     let first = get(&site.app, "/").await;
     assert_eq!(first.headers[INTAKE_HEADER], INTAKE_DISCARDED);
-    let before = rows(&site.state).await;
+    let (before, sent) = (rows(&site.state).await, site.sms.count());
     for (uri, body) in [
         ("/f/contact/form", LEAD),
         ("/b/nobat/nobat/hold", hold.as_str()),
@@ -270,7 +298,13 @@ async fn a_real_site_takes_the_forms_and_the_same_site_as_a_sample_keeps_nothing
         assert!(!res.headers.contains_key(header::SET_COOKIE), "{uri}");
     }
     assert_eq!(gained(&before, &rows(&site.state).await), BTreeMap::new());
-    assert_eq!(site.sms.count(), 0);
+    assert_eq!(site.sms.count(), sent);
+
+    // And off again.
+    switch(&site, &cookie, false, 1).await;
+    let res = post(&site.app, "/f/contact/form", LEAD).await;
+    assert_eq!(res.status, StatusCode::SEE_OTHER, "{}", res.body);
+    assert!(!res.headers.contains_key(INTAKE_HEADER));
 }
 
 /// English on, with what it takes to be served: the site's name, the chrome
@@ -333,7 +367,7 @@ fn routes(app: &Router) -> BTreeSet<String> {
 
 #[tokio::test]
 async fn no_write_on_any_route_changes_a_table() {
-    let dir = folder();
+    let dir = folder(&["--public-sample"]);
     let site = start(dir.path()).await;
     let mut paths = routes(&site.app);
     for known in [
@@ -356,6 +390,7 @@ async fn no_write_on_any_route_changes_a_table() {
         // What the dashboard is left with; tried below without a session
         // for `/v1`, which refuses it like anything else.
         if path == "/v1/auth/login"
+            || path == "/v1/auth/setup"
             || path == "/admin"
             || path.starts_with("/admin/")
             || path.starts_with("/blob/")
@@ -390,11 +425,14 @@ async fn no_write_on_any_route_changes_a_table() {
 
 #[tokio::test]
 async fn shapes_languages_and_the_owner() {
+    // No `--demo` marker: the switch alone closes the forms.
     let dir = empty_folder();
-    let data = dir.path().join("data");
-    std::fs::create_dir_all(&data).unwrap();
-    std::fs::write(data.join(sample_site::FILE), "x").unwrap();
     let site = start(dir.path()).await;
+    assert!(
+        karb_server::sample_site::close_forms(&site.state)
+            .await
+            .unwrap()
+    );
     let app = &site.app;
 
     // Before any limiter or body read: never 413 or 429.
@@ -424,17 +462,17 @@ async fn shapes_languages_and_the_owner() {
     let res = send(app, Method::POST, "/f/contact/form", &h, LEAD.into()).await;
     assert!(res.body.contains(english), "{}", res.body);
 
-    // The owner signs in by password and works in the dashboard.
-    let password = format!("pw-{:016x}", rand::random::<u64>());
-    karb_core::auth::create_user(&site.state.pool, "owner", &password, "admin")
-        .await
-        .unwrap();
+    let res = get(app, "/").await;
+    assert_eq!(res.headers[INTAKE_HEADER], INTAKE_DISCARDED);
+    assert!(!res.headers.contains_key("x-robots-tag"));
+
+    // The setup link we hand out works, and so does the password after it.
     let h = [(header::CONTENT_TYPE, JSON)];
-    let body = json!({"username": "owner", "password": password}).to_string();
-    let res = send(app, Method::POST, "/v1/auth/login", &h, body).await;
-    assert_eq!(res.status, StatusCode::NO_CONTENT, "{}", res.body);
-    let cookie = res.headers[header::SET_COOKIE].to_str().unwrap();
-    let cookie = cookie.split(';').next().unwrap();
+    let body = json!({"token": "nothing", "password": "a-long-password-1"}).to_string();
+    let res = send(app, Method::POST, "/v1/auth/setup", &h, body).await;
+    assert!(res.body.contains("auth.link_"), "{}", res.body);
+    let cookie = owner_cookie(&site).await;
+    let cookie = cookie.as_str();
     let h = [
         (header::COOKIE, cookie),
         (header::CONTENT_TYPE, "text/plain"),

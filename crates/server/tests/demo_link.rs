@@ -328,10 +328,9 @@ async fn a_disabled_crm_module_answers_not_found() {
 }
 
 #[tokio::test]
-async fn a_sample_site_redirects_and_notes_no_open() {
-    let (_, _, tag, dir) = site().await;
-    std::fs::write(dir.path().join(karb_server::sample_site::FILE), "x").unwrap();
-    let (app, state) = build_app(Config::minimal(dir.path())).await.unwrap();
+async fn a_public_sample_redirects_and_notes_no_open() {
+    let (app, state, tag, _d) = site().await;
+    karb_server::sample_site::close_forms(&state).await.unwrap();
     let res = send(&app, "GET", &format!("/d/{tag}"), Some("curl/8.0"), None).await;
     assert_eq!(res.status(), StatusCode::FOUND);
     assert_eq!(location(&res), DEMO);
