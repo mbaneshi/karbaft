@@ -1174,6 +1174,7 @@ impl Module for Crm {
         m.entity::<OutreachSettings>();
         m.setup(SETUP);
         m.setup(guard::SETUP);
+        m.setup(direct::SETUP);
         m.command_with(|db| LogActivity { db });
         m.command_with(|db| AttachDemo { db });
         m.command_with(|db| MarkWon { db });
@@ -1207,6 +1208,7 @@ impl Module for Crm {
 }
 
 mod channel;
+pub mod direct;
 mod guard;
 mod inbox;
 pub use channel::Channel;
