@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { base } from '$app/paths';
 	import { page } from '$app/state';
 	import { NETWORK_ERROR, Problem } from '$lib/api';
 	import { attachDemo } from '$lib/api/crm';
@@ -74,6 +75,8 @@
 	/** The opportunity this demo is for (`?opp=`); the operator still types his own mobile and ticks consent. */
 	let opp = $state<string | null>(prefill.opp);
 	let zone = $state<string | null>(null);
+	/** Why an accepted request would wait (`zone`, `sms`); empty when nothing blocks a build. */
+	let blockers = $state<string[]>([]);
 	let errors = $state<Record<string, string>>({});
 	let formError = $state('');
 	let saving = $state(false);
@@ -85,6 +88,7 @@
 			const [list, status] = await Promise.all([listSiteRequests(), fleetStatus()]);
 			rows = list.items;
 			zone = status.zone ?? null;
+			blockers = status.provision_blockers ?? [];
 			hosts = status.hosts.map((h) => h.host_id);
 			taken = [
 				...list.items.filter((r) => r.data.state !== 'failed').map((r) => r.data.site),
@@ -354,6 +358,19 @@
 			</div>
 		</details>
 		{#if opp}<p class="note" data-testid="from-opportunity">{REQUESTS.fromOpportunity}</p>{/if}
+		{#if blockers.length > 0}
+			<div class="blocked" role="status" data-testid="blocked-form">
+				<p>{REQUESTS.blockedForm}</p>
+				<ul>
+					{#each blockers as b (b)}
+						<li>
+							{REQUESTS.blockers[b] ?? b}
+							{#if b === 'zone'}<a href="{base}/settings/control_room">{REQUESTS.fixZone}</a>{/if}
+						</li>
+					{/each}
+				</ul>
+			</div>
+		{/if}
 		<Checkbox id="rq-consent" label={REQUESTS.consent} bind:checked={consent} />
 		{#if errors.consent}<p class="error" role="alert">{errors.consent}</p>{/if}
 		{#if formError || errors.form}<p class="error" role="alert">{formError || errors.form}</p>{/if}
@@ -396,6 +413,15 @@
 									<span class="muted">{REQUESTS.failedAt}: <Ltr text={r.data.failed_step} /></span>
 								{/if}
 								{#if st === 'link_failed'}<span class="muted">{REQUESTS.linkFailedHint}</span>{/if}
+								{#if st === 'accepted' && blockers.length > 0}
+									<span class="muted" data-testid="blocked-row">
+										{REQUESTS.blockedRow}
+										{#each blockers as b (b)}
+											{REQUESTS.blockers[b] ?? b}
+											{#if b === 'zone'}<a href="{base}/settings/control_room">{REQUESTS.fixZone}</a>{/if}
+										{/each}
+									</span>
+								{/if}
 							</td>
 							<td class="actions" data-label={REQUESTS.cols.actions}>
 								{#if st === 'requested'}
@@ -463,6 +489,15 @@
 	}
 	.more .grid {
 		margin-block: var(--space-gap-stack);
+	}
+	.blocked {
+		padding: var(--space-inset-card);
+		border-inline-start: 4px solid var(--color-state-warning);
+		font-size: var(--font-size-sm);
+	}
+	.blocked p,
+	.blocked ul {
+		margin: 0;
 	}
 	.error {
 		margin: 0;

@@ -139,6 +139,7 @@ async fn a_fresh_site_reports_its_state_without_writing() {
         o["outbox"],
         json!({"pending": 0, "failed": 0, "failed_24h": 0, "stuck": false})
     );
+    assert_eq!(o["alerts"], json!({"unheard": false}));
     assert_eq!(o["spend"]["month_rial"], 0);
 
     let after: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM event_log")
@@ -214,4 +215,39 @@ async fn counts_spend_failures_and_backups_and_names_no_secret() {
     for secret in [AI_TOKEN, MERCHANT, "chat-777", "secret body", "ai.example"] {
         assert!(!text.contains(secret), "the overview leaks {secret}");
     }
+}
+
+/// #321: a form that stores requests while no alert target is set.
+#[tokio::test]
+async fn requests_with_no_alert_target_are_degraded_until_one_is_set() {
+    let dir = tempfile::tempdir().unwrap();
+    let (app, state) = setup(Config::minimal(dir.path())).await;
+    let owner = login(&app, "owner").await;
+    sqlx::query(
+        "INSERT INTO site_modules (module, enabled, updated_at) VALUES ('leads', 1, '2026-12-14T00:00:00.000Z')
+         ON CONFLICT(module) DO UPDATE SET enabled = 1",
+    )
+    .execute(&state.pool)
+    .await
+    .unwrap();
+    let (_, o, _) = get(&app, Some(&owner)).await;
+    assert_eq!(o["alerts"]["unheard"], true, "{o}");
+    assert_ne!(o["health"]["level"], "healthy", "{o}");
+
+    // A mobile alone is not a target while the site has no SMS provider.
+    sqlx::query(
+        r#"INSERT INTO settings ("group", value, version) VALUES ('notify', '{"bale_chat_id":null,"sms_phone":"09121234567"}', 1)"#,
+    )
+    .execute(&state.pool)
+    .await
+    .unwrap();
+    let (_, o, _) = get(&app, Some(&owner)).await;
+    assert_eq!(o["alerts"]["unheard"], true, "{o}");
+
+    sqlx::query(r#"UPDATE settings SET value = '{"bale_chat_id":"777"}' WHERE "group" = 'notify'"#)
+        .execute(&state.pool)
+        .await
+        .unwrap();
+    let (_, o, _) = get(&app, Some(&owner)).await;
+    assert_eq!(o["alerts"]["unheard"], false, "{o}");
 }

@@ -257,12 +257,22 @@ release_binary() {
 	return 0
 }
 
+# The runner's own sandbox may hide the route directory (ProtectHome= hides
+# /home, #332): found here, before any change, not in the middle of a job.
+route_dir_ok() {
+	local d=${CFG[TRAEFIK_DYNAMIC]:-}
+	[[ -z $d ]] && return 0
+	[[ -d $R$d && -w $R$d ]]
+}
+readonly NO_ROUTE_DIR='TRAEFIK_DYNAMIC is missing or not writable from the runner (under /home? see deploy/README.md, job runner)'
+
 preflight_provision() {
 	local avail looks
 	reserved "$SITE" && { refuse 'reserved name'; return 1; }
 	grep -qxF -- "$SITE" < <(inventory_sites) && { refuse 'name in the inventory'; return 1; }
 	is_provisioned "$SITE" && { refuse 'name already provisioned'; return 1; }
 	[[ -e $ETC/$SITE.toml || -e $ETC/$SITE.d || -e $SITE_DATA/$SITE ]] && { refuse 'config or data left behind for this name'; return 1; }
+	route_dir_ok || { refuse "$NO_ROUTE_DIR"; return 1; }
 	if [[ -n ${CFG[TRAEFIK_DYNAMIC]:-} && -e $R${CFG[TRAEFIK_DYNAMIC]}/karb-$SITE.yml ]]; then
 		refuse 'a route file exists for this name'
 		return 1
@@ -402,6 +412,7 @@ take() {
 	(($2 <= CFG[SPOOL_MAX_FILES])) || { refuse 'spool over SPOOL_MAX_FILES'; return 1; }
 	if [[ $VERB != provision ]]; then
 		is_provisioned "$SITE" || { refuse 'not a site this runner provisioned'; return 1; }
+		route_dir_ok || { refuse "$NO_ROUTE_DIR"; return 1; }
 		return 0
 	fi
 	# The vars file: renamed in, checked, its bytes copied. Never parsed.

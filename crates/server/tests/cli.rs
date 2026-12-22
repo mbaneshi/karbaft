@@ -1260,3 +1260,97 @@ async fn unmotion_dry_run_writes_nothing() {
     assert!(err.contains("dry run: nothing written"), "{err}");
     assert_eq!(pages(&cfg).await, before);
 }
+
+/// Page a: a full-width section with a band and a gap, a narrow section,
+/// a plain one and a second full one with its own id; page b: no full
+/// width (UI primitives, gap G1).
+async fn seed_full(dir: &Path) -> PathBuf {
+    use serde_json::json;
+    let cfg = write_config(dir);
+    let (_app, state) = build_app(Config::load(&cfg).unwrap()).await.unwrap();
+    let mut actor = Actor::system();
+    actor.perms = vec!["page:write".into()];
+    let ctx = Ctx {
+        lang: None,
+        actor,
+        clock: Arc::new(SystemClock),
+        ids: Arc::new(UuidV7),
+        cause: None,
+    };
+    let text = |id: &str| json!({"id": id, "type": "text", "props": {"markdown": "یک"}});
+    let a = json!({"sections": [
+        {"band": "muted", "gap": "m", "width": "full", "blocks": [text("t1")]},
+        {"width": "narrow", "blocks": [text("t2")]},
+        {"blocks": [text("t3")]},
+        {"id": "wide", "width": "full", "hide_below": "tablet", "blocks": [text("t4")]}
+    ]});
+    let b = json!({"sections": [{"width": "narrow", "blocks": [text("t1")]}]});
+    for (slug, doc) in [("a", a), ("b", b)] {
+        let page = json!({"slug": slug, "title": "t", "published": true, "doc": doc});
+        state
+            .commands
+            .run(&ctx, "page.create", json!({"data": page}))
+            .await
+            .unwrap();
+    }
+    state.pool.close().await;
+    cfg
+}
+
+#[tokio::test]
+async fn unfull_clears_every_full_width() {
+    let _one = ONE.lock().await;
+    let dir = tempfile::tempdir().unwrap();
+    let cfg = seed_full(dir.path()).await;
+    let before = pages(&cfg).await;
+    karb()
+        .args(["pages", "unfull", "--config"])
+        .arg(&cfg)
+        .assert()
+        .success()
+        .stdout("page a: unfull 2\n");
+    let rows = pages(&cfg).await;
+    assert_eq!((rows[0].2, rows[1].2), (2, 1), "one new version for a");
+    assert_eq!(rows[1], before[1], "b untouched");
+    assert!(!rows[0].1.contains("\"full\""), "{}", rows[0].1);
+    // Only the width went: every other key of every section is as it was.
+    let mut want: serde_json::Value = serde_json::from_str(&before[0].1).unwrap();
+    for i in [0, 3] {
+        want["doc"]["sections"][i]
+            .as_object_mut()
+            .unwrap()
+            .remove("width");
+    }
+    let a: serde_json::Value = serde_json::from_str(&rows[0].1).unwrap();
+    assert_eq!(a, want);
+    assert_eq!(a["doc"]["sections"][1]["width"], "narrow");
+    // A second run finds nothing.
+    karb()
+        .args(["pages", "unfull", "--config"])
+        .arg(&cfg)
+        .assert()
+        .success()
+        .stdout("");
+}
+
+#[tokio::test]
+async fn unfull_dry_run_writes_nothing() {
+    let _one = ONE.lock().await;
+    let dir = tempfile::tempdir().unwrap();
+    let cfg = seed_full(dir.path()).await;
+    let before = pages(&cfg).await;
+    let out = karb()
+        .args(["pages", "unfull", "--dry-run", "--config"])
+        .arg(&cfg)
+        .output()
+        .unwrap();
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert_eq!(String::from_utf8_lossy(&out.stdout), "page a: unfull 2\n");
+    let err = String::from_utf8_lossy(&out.stderr);
+    assert!(err.contains("dry run: nothing written"), "{err}");
+    assert_eq!(pages(&cfg).await, before);
+}

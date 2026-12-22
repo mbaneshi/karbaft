@@ -292,6 +292,35 @@ describe('from an opportunity (#415)', () => {
 		expect(crm.attachDemo).not.toHaveBeenCalled();
 	});
 
+	it('says why an accepted request is waiting, on the form and on its row (#354)', async () => {
+		setRows([req('a', 'demo-a', 'accepted'), req('b', 'demo-b', 'ready')]);
+		vi.mocked(api.fleetStatus).mockResolvedValue({
+			stale_after_secs: 900,
+			zone: null,
+			provision_blockers: ['zone', 'sms'],
+			hosts: [{ host_id: 'arvan-box', received_at: null, ok: false, error: null, report: null, last_ok_at: null }]
+		});
+		render(Page);
+		await screen.findByText('demo-a');
+		const form = screen.getByTestId('blocked-form');
+		expect(form).toHaveTextContent(REQUESTS.blockers.zone);
+		expect(form).toHaveTextContent(REQUESTS.blockers.sms);
+		// Only the accepted row waits; the built one says nothing.
+		const rows = screen.getAllByTestId('blocked-row');
+		expect(rows).toHaveLength(1);
+		expect(rows[0]).toHaveTextContent(REQUESTS.blockers.zone);
+		const links = screen.getAllByRole('link', { name: REQUESTS.fixZone });
+		expect(links[0]).toHaveAttribute('href', expect.stringMatching(/\/settings\/control_room$/));
+	});
+
+	it('shows no waiting note when nothing blocks a build', async () => {
+		setRows([req('a', 'demo-a', 'accepted')]);
+		render(Page);
+		await screen.findByText('demo-a');
+		expect(screen.queryByTestId('blocked-form')).toBeNull();
+		expect(screen.queryByTestId('blocked-row')).toBeNull();
+	});
+
 	it('says the request still exists when the attach fails', async () => {
 		setRows([]);
 		open('opp=o1&business=x&city=%D8%B4%DB%8C%D8%B1%D8%A7%D8%B2');
