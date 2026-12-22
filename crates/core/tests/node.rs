@@ -857,3 +857,48 @@ fn check_limits_with_takes_its_bounds() {
     let flat = Limits { nodes: 400, ..flat };
     assert_eq!(check_limits_with(&three, &flat), at("node.depth"));
 }
+
+// ---- Steps on a node (#670 package 1): a block's style is read key by key ----
+
+/// Every page of every pack directory in the repository, as `(pack, page value)`.
+fn every_pack_page() -> Vec<(String, Value)> {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let mut out = vec![];
+    for dir in [
+        "packs",
+        "sites",
+        "crates/server/tests/fixtures/packs-before-stage5",
+        "crates/server/tests/fixtures/proof",
+    ] {
+        let mut packs: Vec<_> = std::fs::read_dir(root.join(dir))
+            .unwrap()
+            .map(|e| e.unwrap().path())
+            .filter(|p| p.join("pack.json").is_file())
+            .collect();
+        packs.sort();
+        assert!(!packs.is_empty(), "{dir}");
+        for d in packs {
+            let text = std::fs::read_to_string(d.join("pack.json")).unwrap();
+            let pack: Value = serde_json::from_str(&text).unwrap();
+            for page in pack["pages"].as_array().into_iter().flatten() {
+                out.push((d.display().to_string(), page.clone()));
+            }
+        }
+    }
+    out
+}
+
+#[test]
+fn every_stored_style_in_the_shipped_packs_reads_whole() {
+    let mut styles = 0;
+    for (pack, page) in every_pack_page() {
+        for (at, b) in doc_blocks(&page["doc"]) {
+            if b.get("style").is_some_and(|s| !s.is_null()) {
+                styles += 1;
+                let read = serde_json::from_value::<Style>(b["style"].clone());
+                assert!(read.is_ok(), "{pack} {} {at}: {read:?}", page["slug"]);
+            }
+        }
+    }
+    assert!(styles > 0);
+}
