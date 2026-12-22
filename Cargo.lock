@@ -1793,6 +1793,7 @@ dependencies = [
  "karb-provider-openai-compat",
  "karb-provider-s3",
  "karb-provider-smsgate",
+ "karb-provider-telegram",
  "karb-provider-zarinpal",
  "karb-provider-zibal",
  "mime_guess",

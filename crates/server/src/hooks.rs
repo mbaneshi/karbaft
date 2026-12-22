@@ -210,6 +210,53 @@ impl Inbound {
     }
 }
 
+/// The provider a configuration entry names, or `None` for an id this build does not know.
+fn provider_for(id: &str) -> Option<Arc<dyn InboundProvider>> {
+    match id {
+        "telegram" => Some(Arc::new(karb_provider_telegram::TelegramHook)),
+        _ => None,
+    }
+}
+
+/// A secret read from its file: surrounding whitespace is trimmed, and an error names the file
+/// but never what it held.
+fn read_secret(path: &std::path::Path) -> anyhow::Result<Vec<u8>> {
+    let text = std::fs::read_to_string(path)
+        .map_err(|e| anyhow::anyhow!("reading {}: {}", path.display(), e.kind()))?;
+    Ok(text.trim().as_bytes().to_vec())
+}
+
+impl Inbound {
+    /// Sets the site's lane and enables every `[[inbound]]` entry. Any problem is an error, so a
+    /// site with a wrong lane, an unknown provider or an unreadable or weak secret does not start.
+    pub fn configure(
+        &self,
+        lane: SiteLane,
+        entries: &[karb_core::config::InboundConfig],
+    ) -> anyhow::Result<()> {
+        self.set_lane(lane);
+        for e in entries {
+            let provider = provider_for(&e.provider)
+                .ok_or_else(|| anyhow::anyhow!("[[inbound]] {}: no such provider", e.provider))?;
+            let path = SecretSet::new(vec![read_secret(&e.path_secret_file)?]);
+            let secrets = SecretSet::new(
+                e.secret_files
+                    .iter()
+                    .map(|f| read_secret(f))
+                    .collect::<anyhow::Result<_>>()?,
+            );
+            self.register(
+                provider,
+                path,
+                secrets,
+                e.max_body.unwrap_or(DEFAULT_BODY_CAP),
+            )
+            .map_err(|m| anyhow::anyhow!("[[inbound]] {}: {m}", e.provider))?;
+        }
+        Ok(())
+    }
+}
+
 pub fn routes() -> Router<AppState> {
     Router::new().route("/hooks/{provider}/{secret}", post(receive).get(challenge))
 }

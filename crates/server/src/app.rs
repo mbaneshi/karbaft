@@ -698,6 +698,7 @@ async fn build_parts(
     commands.register(UpdateSettings::new((*settings).clone()));
     // Provider events: the route stores them, a run-once job processes them (F2b, F2c).
     let inbound = Arc::new(crate::hooks::Inbound::new());
+    inbound.configure(config.lane, &config.inbound)?;
     inbound.set_sink(Arc::new(crate::inbound_work::JobSink::new(
         clock.clone(),
         ids.clone(),

@@ -7,9 +7,12 @@ use chrono::{DateTime, Utc};
 use serde_json::Value;
 use std::fmt;
 
-/// Which lane a site or a provider belongs to (ADR 0029).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// Which lane a site or a provider belongs to (ADR 0029). A site is in the Iranian lane unless its
+/// configuration says `lane = "foreign"`.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
 pub enum SiteLane {
+    #[default]
     Iran,
     Foreign,
 }

@@ -74,6 +74,50 @@ pub struct Config {
     /// 0027). Absent: nothing is served and nothing new is allowed.
     #[serde(default)]
     pub apps: std::collections::BTreeMap<String, PathBuf>,
+    /// `lane`: `"iran"` (the default) or `"foreign"` (ADR 0029). A foreign provider can only be
+    /// enabled on a foreign site.
+    #[serde(default)]
+    pub lane: crate::capability::inbound::SiteLane,
+    /// `[[inbound]]`: providers that push events to this site (the intake route). Empty: none.
+    #[serde(default)]
+    pub inbound: Vec<InboundConfig>,
+}
+
+/// `[[inbound]]`: one provider that pushes events to `/hooks/<provider>/<path secret>`. The
+/// secrets are files, like every provider key (see [`resolve_key_file`]); nothing secret is in
+/// this file.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct InboundConfig {
+    /// The provider's id, for example `telegram`.
+    pub provider: String,
+    /// A file holding the secret segment of the address (22 or more of `A-Z a-z 0-9 - _`).
+    pub path_secret_file: PathBuf,
+    /// Files holding the credential the provider sends: one, or two while one is being rotated.
+    pub secret_files: Vec<PathBuf>,
+    /// The most bytes of a request body; absent: the route's default.
+    #[serde(default)]
+    pub max_body: Option<usize>,
+}
+
+impl InboundConfig {
+    fn validate(&self) -> anyhow::Result<()> {
+        let id_ok = !self.provider.is_empty()
+            && self
+                .provider
+                .bytes()
+                .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_');
+        anyhow::ensure!(
+            id_ok,
+            "[[inbound]] provider must be lower-case letters, digits and _"
+        );
+        anyhow::ensure!(
+            (1..=2).contains(&self.secret_files.len()),
+            "[[inbound]] {}: secret_files lists one file, or two during a rotation",
+            self.provider
+        );
+        Ok(())
+    }
 }
 
 /// `[auth]`. Sign-in codes go out through the `[[sms]]` providers.
@@ -950,6 +994,24 @@ impl Config {
         if let Some(s3) = config.storage.s3.as_mut() {
             s3.secret_key_file = resolve_key_file(&s3.secret_key_file, path, credentials_dir)
                 .context("[storage.s3] secret_key_file")?;
+        }
+        let mut seen = std::collections::BTreeSet::new();
+        for i in &mut config.inbound {
+            i.validate()
+                .with_context(|| format!("config {}", path.display()))?;
+            anyhow::ensure!(
+                seen.insert(i.provider.clone()),
+                "config {}: [[inbound]] {} is listed twice",
+                path.display(),
+                i.provider
+            );
+            let name = format!("[[inbound]] {}", i.provider);
+            i.path_secret_file = resolve_key_file(&i.path_secret_file, path, credentials_dir)
+                .with_context(|| format!("{name} path_secret_file"))?;
+            for f in &mut i.secret_files {
+                *f = resolve_key_file(f, path, credentials_dir)
+                    .with_context(|| format!("{name} secret_files"))?;
+            }
         }
         if let Some(cr) = config.control_room.as_mut() {
             cr.validate()
