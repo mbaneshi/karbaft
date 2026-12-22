@@ -94,6 +94,43 @@ enum Command {
         #[command(subcommand)]
         command: TranslationsCommand,
     },
+    /// The site's declarative state as text files (a cell's repository).
+    Repo {
+        #[command(subcommand)]
+        command: RepoCommand,
+    },
+}
+
+#[derive(Subcommand)]
+enum RepoCommand {
+    /// Write the site's pages, posts, pieces, theme and exportable settings
+    /// into a directory, one file per object. Running it again changes
+    /// nothing. Personal data and keys are never written.
+    Export {
+        #[arg(long)]
+        config: PathBuf,
+        /// The directory to write; files it no longer needs are removed.
+        #[arg(long)]
+        to: PathBuf,
+    },
+    /// Say how a directory differs from the site, write nothing.
+    Status {
+        #[arg(long)]
+        config: PathBuf,
+        #[arg(long)]
+        dir: PathBuf,
+    },
+    /// Propose a directory's changed pages and theme as one change in the
+    /// inbox. Nothing is applied until a person approves it there.
+    Import {
+        #[arg(long)]
+        config: PathBuf,
+        #[arg(long)]
+        from: PathBuf,
+        /// Where the files came from, shown on the inbox item.
+        #[arg(long, default_value = "karb repo import")]
+        source: String,
+    },
 }
 
 #[derive(Subcommand)]
@@ -550,7 +587,62 @@ async fn main() -> anyhow::Result<()> {
         Command::Translations {
             command: TranslationsCommand::Missing { config, lang },
         } => translations_missing(config, lang).await,
+        Command::Repo { command } => repo_command(command).await,
     }
+}
+
+/// `karb repo`: export and status run no command; import only proposes.
+async fn repo_command(command: RepoCommand) -> anyhow::Result<()> {
+    use karb_server::repo;
+    let config = match &command {
+        RepoCommand::Export { config, .. }
+        | RepoCommand::Status { config, .. }
+        | RepoCommand::Import { config, .. } => Config::load(config)?,
+    };
+    let db_file = config.data_dir.join(db::DB_FILE);
+    anyhow::ensure!(db_file.exists(), "no database at {}", db_file.display());
+    let caps = karb_server::app::capabilities(&config)?;
+    let mut modules: Vec<Box<dyn karb_core::module::Module>> =
+        vec![Box::new(karb_core::site::SiteModule)];
+    modules.extend(karb_modules::all());
+    let state = karb_server::app::build_state(config, modules, caps).await?;
+    match command {
+        RepoCommand::Export { to, .. } => {
+            let changed = repo::write(&repo::export(&state).await?, &to)?;
+            for path in &changed.written {
+                println!("+ {path}");
+            }
+            for path in &changed.removed {
+                println!("- {path}");
+            }
+            if changed.is_empty() {
+                println!("nothing changed");
+            }
+        }
+        RepoCommand::Status { dir, .. } => {
+            let lines = repo::diff(&repo::export(&state).await?, &repo::read_tree(&dir)?);
+            for line in &lines {
+                println!("{line}");
+            }
+            if lines.is_empty() {
+                println!("the directory equals the site");
+            }
+        }
+        RepoCommand::Import { from, source, .. } => {
+            let report = repo::import(&state, &repo::read_tree(&from)?, &source).await?;
+            for line in &report.proposed {
+                println!("{line}");
+            }
+            for line in &report.left_out {
+                println!("not applied: {line}");
+            }
+            match &report.changeset {
+                Some(id) => println!("proposed as changeset {id}; approve it in the inbox"),
+                None => println!("nothing to propose"),
+            }
+        }
+    }
+    Ok(())
 }
 
 /// `karb translations missing`: read-only, no command is run.

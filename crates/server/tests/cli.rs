@@ -1260,3 +1260,52 @@ async fn unmotion_dry_run_writes_nothing() {
     assert!(err.contains("dry run: nothing written"), "{err}");
     assert_eq!(pages(&cfg).await, before);
 }
+
+/// `karb repo` end to end (#808): export, a second export, status, and an
+/// edited page that is proposed and not applied.
+#[cfg(feature = "leads")]
+#[test]
+fn repo_export_status_and_import() {
+    let dir = tempfile::tempdir().unwrap();
+    let cfg = write_config(dir.path());
+    let out_dir = dir.path().join("repo");
+    karb()
+        .args(["pack", "apply", "--config"])
+        .arg(&cfg)
+        .args(["--pack", "professional"])
+        .assert()
+        .success();
+    let run = |verb: &str, flag: &str| {
+        let out = karb()
+            .args(["repo", verb, "--config"])
+            .arg(&cfg)
+            .arg(flag)
+            .arg(&out_dir)
+            .assert()
+            .success()
+            .get_output()
+            .clone();
+        String::from_utf8(out.stdout).unwrap()
+    };
+    let first = run("export", "--to");
+    assert!(first.contains("+ cell.json"), "{first}");
+    assert!(first.contains("+ pages/home.json"), "{first}");
+    assert_eq!(run("export", "--to").trim(), "nothing changed");
+    assert_eq!(
+        run("status", "--dir").trim(),
+        "the directory equals the site"
+    );
+    assert_eq!(run("import", "--from").trim(), "nothing to propose");
+
+    let page = out_dir.join("pages/home.json");
+    let mut v: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(&page).unwrap()).unwrap();
+    v["title"] = serde_json::json!("عنوان تازه");
+    std::fs::write(&page, serde_json::to_string_pretty(&v).unwrap()).unwrap();
+    assert_eq!(run("status", "--dir").trim(), "~ pages/home.json");
+    let proposed = run("import", "--from");
+    assert!(proposed.contains("~ page home"), "{proposed}");
+    assert!(proposed.contains("proposed as changeset"), "{proposed}");
+    // Proposed, not applied: the site still differs from the directory.
+    assert_eq!(run("status", "--dir").trim(), "~ pages/home.json");
+}

@@ -28,6 +28,7 @@ mod posts_source;
 pub mod problem;
 pub mod public;
 pub mod render;
+pub mod repo;
 pub mod seo;
 pub mod sms_alarm;
 pub mod status;

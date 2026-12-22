@@ -1504,8 +1504,16 @@ async fn find_seeded(
     Ok(None)
 }
 
-/// A pack from a directory holding `pack.json`, or from that file itself.
+/// A pack from a directory holding `pack.json`, or from that file itself. A
+/// directory in the layout of a cell's repository (`cell.json`, one file per
+/// object) is read as a pack too.
 pub fn from_path(path: &Path) -> anyhow::Result<Pack> {
+    if path.is_dir()
+        && !path.join("pack.json").exists()
+        && path.join(crate::repo::CELL_FILE).exists()
+    {
+        return crate::repo::read_dir(path);
+    }
     let file = if path.is_dir() {
         path.join("pack.json")
     } else {
