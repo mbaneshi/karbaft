@@ -87,6 +87,7 @@ const UNDER_OWNER_EVENT: &[&str] = &["document", "document_version", "document_p
 const READS: &[&str] = &[
     "appointment.find_slots",
     "appointment.day",
+    "appointment.hours.get",
     "crm.outreach.check",
     #[cfg(feature = "leads")]
     "lead.followup.check",
@@ -979,6 +980,16 @@ async fn prepare(w: &World, name: &str) -> Value {
         }
         "appointment.find_slots" => json!({}),
         "appointment.day" => json!({"date": "2026-12-12"}),
+        "appointment.hours.get" => {
+            appointment_clinic(w).await;
+            json!({})
+        }
+        // New weekly hours for the clinic's doctor.
+        "appointment.hours.set" => {
+            let c = appointment_clinic(w).await;
+            json!({"provider": c.provider, "days": ["sat", "mon"],
+                   "ranges": [{"start": "16:00", "end": "20:00"}]})
+        }
         // A staff booking into a free slot of its own clinic.
         "appointment.book" => {
             let c = appointment_clinic(w).await;
@@ -1930,6 +1941,8 @@ const CAUSE_NOT_APPLICABLE: &[&str] = &[
     "appointment.day",
     #[cfg(feature = "appointments")]
     "appointment.find_slots",
+    #[cfg(feature = "appointments")]
+    "appointment.hours.get",
     // Read only on a snapshot; writes nothing (listed in READS).
     "crm.outreach.check",
     // Read only; writes nothing (listed in READS).
