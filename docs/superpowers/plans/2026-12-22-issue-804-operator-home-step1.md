@@ -376,9 +376,9 @@ Not touched: anything under `crates/core`; `crates/server/src/api/`; `crates/mod
 
 No code changes.
 
-- [ ] **Step 1: The worktree.** It exists: the worktree of this branch, on `feat/804-operator-home` at `4bdbcc51`, with `.sid-identity`, `.envrc` and its line in `~/.local/share/karbaft-ops/lanes.tsv`. `git fetch origin dev`; if `origin/dev` has moved and nothing is committed yet, start from the new `origin/dev` and note what it adds. `direnv allow .`. Commit this plan as `docs/superpowers/plans/<the day it is committed>-issue-804-operator-home-step1.md` as the first commit (`docs(plan): the operator home, step 1: a read-only screen from a document (#804)`).
-- [ ] **Step 2: Confirm the base.** `df -h /` first (under 40 GB free: dashboard-only, say so). `pnpm -C web/dashboard install --frozen-lockfile && pnpm -C web/dashboard build`, then `cargo test -p karb-server --locked --test screens --test views --test fleet --test wallet_api --test inbox_api --test docker_embeds`, then `pnpm -C web/dashboard check && pnpm -C web/dashboard test`. Expected: all pass. A failure is the base's: stop and report.
-- [ ] **Step 3: Read and note differences** from this plan's names, for the pull request: `crates/core/src/view.rs` (`bind_check`, `props_check`); `crates/server/src/views.rs`; `crates/server/src/api/{inbox,fleet,entities,wallet,site}.rs`; `web/dashboard/src/lib/view/{ViewNode.svelte,adapters.ts,apiReads.ts,registry.ts}`; `src/lib/api/{inbox,fleet,wallet,site,auth}.ts`; `src/routes/+page.svelte`, `fleet/+page.svelte` (`silence`, `isCurrent`), `fleet/requests/+page.svelte`, `inbox/logic.ts`; `src/lib/messages/fleet.ts` (`ageText`, `errorKind`, `stateTone`); `src/lib/screens/index.ts`; `src/lib/components/catalog.test.ts`; `e2e/catalog.spec.ts`. Check which of these open pull requests have merged: #805 (the assistant answers with views, stage 6b-3), #790 (say why an accepted site request waits), #801 (send the setup link again from the demo page) and #818 (the sales loop and the server dashboard come off hold).
+- [x] **Step 1: The worktree.** It exists: the worktree of this branch, on `feat/804-operator-home` at `4bdbcc51`, with `.sid-identity`, `.envrc` and its line in `~/.local/share/karbaft-ops/lanes.tsv`. `git fetch origin dev`; if `origin/dev` has moved and nothing is committed yet, start from the new `origin/dev` and note what it adds. `direnv allow .`. Commit this plan as `docs/superpowers/plans/<the day it is committed>-issue-804-operator-home-step1.md` as the first commit (`docs(plan): the operator home, step 1: a read-only screen from a document (#804)`).
+- [x] **Step 2: Confirm the base.** `df -h /` first (under 40 GB free: dashboard-only, say so). `pnpm -C web/dashboard install --frozen-lockfile && pnpm -C web/dashboard build`, then `cargo test -p karb-server --locked --test screens --test views --test fleet --test wallet_api --test inbox_api --test docker_embeds`, then `pnpm -C web/dashboard check && pnpm -C web/dashboard test`. Expected: all pass. A failure is the base's: stop and report.
+- [x] **Step 3: Read and note differences** from this plan's names, for the pull request: `crates/core/src/view.rs` (`bind_check`, `props_check`); `crates/server/src/views.rs`; `crates/server/src/api/{inbox,fleet,entities,wallet,site}.rs`; `web/dashboard/src/lib/view/{ViewNode.svelte,adapters.ts,apiReads.ts,registry.ts}`; `src/lib/api/{inbox,fleet,wallet,site,auth}.ts`; `src/routes/+page.svelte`, `fleet/+page.svelte` (`silence`, `isCurrent`), `fleet/requests/+page.svelte`, `inbox/logic.ts`; `src/lib/messages/fleet.ts` (`ageText`, `errorKind`, `stateTone`); `src/lib/screens/index.ts`; `src/lib/components/catalog.test.ts`; `e2e/catalog.spec.ts`. Check which of these open pull requests have merged: #805 (the assistant answers with views, stage 6b-3), #790 (say why an accepted site request waits), #801 (send the setup link again from the demo page) and #818 (the sales loop and the server dashboard come off hold).
 
 ### Task 1: The four routes refuse who they should (today's server, before anything is built)
 
@@ -386,7 +386,7 @@ No code changes.
 
 This test adds no behaviour. It states, in one file with no feature gate, what the screen relies on. It should pass on its first run; a failure means the screen's ground is not as read, so stop and report.
 
-- [ ] **Step 1: Write the tests.** Helpers as in `crates/server/tests/fleet.rs` (`modules()`, `control_room_api(state, hosts)`, `control_room(key_file)`, `host(id)`), with `Config::minimal`, two users made with `create_user` (the owner with the role `admin`; a second with a role whose permissions are `["page:*"]`) and passwords from the process id and the clock.
+- [x] **Step 1: Write the tests.** Helpers as in `crates/server/tests/fleet.rs` (`modules()`, `control_room_api(state, hosts)`, `control_room(key_file)`, `host(id)`), with `Config::minimal`, two users made with `create_user` (the owner with the role `admin`; a second with a role whose permissions are `["page:*"]`) and passwords from the process id and the clock.
 
 ```rust
 // crates/server/tests/operator_home.rs
@@ -410,8 +410,8 @@ This test adds no behaviour. It states, in one file with no feature gate, what t
 }
 ```
 
-- [ ] **Step 2: Run.** `cargo test -p karb-server --locked --test operator_home`, then the same with `--no-default-features`. Expected: pass in both. If the fleet module is not enabled on a fresh site, enable it in the test with `modules.set_enabled` and say so.
-- [ ] **Step 3: Commit.** `test(server): the four routes behind the operator home refuse a person without their permissions (#804)`.
+- [x] **Step 2: Run.** `cargo test -p karb-server --locked --test operator_home`, then the same with `--no-default-features`. Expected: pass in both. If the fleet module is not enabled on a fresh site, enable it in the test with `modules.set_enabled` and say so.
+- [x] **Step 3: Commit.** `test(server): the four routes behind the operator home refuse a person without their permissions (#804)`.
 
 ### Task 2: The section view
 
