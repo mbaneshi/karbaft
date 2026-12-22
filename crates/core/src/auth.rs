@@ -573,7 +573,9 @@ pub async fn reissue_setup_link(
             .fetch_one(&mut *tx)
             .await?;
     // A way in: a password someone set (every path records the event), or
-    // a phone that takes a sign-in code.
+    // a phone that takes a sign-in code. Nothing trims the event log today;
+    // whoever adds trimming must keep `user.password_changed`, or this
+    // would offer a new link to an owner who already has a password.
     let has_way_in: bool = sqlx::query_scalar(
         "SELECT EXISTS (SELECT 1 FROM users WHERE id = ?1 AND phone IS NOT NULL)
              OR EXISTS (SELECT 1 FROM event_log WHERE entity_type = 'user'

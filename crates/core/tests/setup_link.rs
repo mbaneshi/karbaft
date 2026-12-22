@@ -24,14 +24,16 @@ static PASS: std::sync::LazyLock<String> = std::sync::LazyLock::new(|| {
     s
 });
 
+/// The password a site's owner starts with, which nobody is told.
+static FIRST: std::sync::LazyLock<String> =
+    std::sync::LazyLock::new(|| format!("first-{}", PASS.as_str()));
+
 const TTL: Duration = Duration::from_secs(72 * 3600);
 
 async fn site() -> (tempfile::TempDir, SqlitePool, String) {
     let dir = tempfile::tempdir().unwrap();
     let pool = db::open(dir.path()).await.unwrap();
-    let user = create_user(&pool, "owner", "unknown-to-anyone-1", "admin")
-        .await
-        .unwrap();
+    let user = create_user(&pool, "owner", &FIRST, "admin").await.unwrap();
     (dir, pool, user.sub)
 }
 
@@ -162,9 +164,9 @@ async fn a_password_set_on_the_host_means_no_new_link() {
 async fn a_password_the_user_changed_means_no_new_link() {
     let (_d, pool, sub) = site().await;
     issue_setup_link(&pool, &sub, TTL).await.unwrap();
-    let session = login(&pool, "owner", "unknown-to-anyone-1").await.unwrap();
+    let session = login(&pool, "owner", &FIRST).await.unwrap();
     PasswordGate::new(1, Duration::from_secs(60))
-        .change_password(&pool, &sub, "unknown-to-anyone-1", &PASS, &session)
+        .change_password(&pool, &sub, &FIRST, &PASS, &session)
         .await
         .unwrap();
     assert_no_new_link(&pool).await;
@@ -197,7 +199,7 @@ async fn unknown_token_is_refused() {
 #[tokio::test]
 async fn redeeming_ends_the_users_sessions() {
     let (_d, pool, sub) = site().await;
-    let old = login(&pool, "owner", "unknown-to-anyone-1").await.unwrap();
+    let old = login(&pool, "owner", &FIRST).await.unwrap();
     let token = issue_setup_link(&pool, &sub, TTL).await.unwrap();
     redeem_setup_link(&pool, &token, &PASS).await.unwrap();
     assert!(session_user(&pool, &old).await.unwrap().is_none());
