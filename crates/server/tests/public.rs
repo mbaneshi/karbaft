@@ -329,3 +329,37 @@ async fn tagline_becomes_meta_description_escaped() {
     let (_, blog) = get_page(&app, "/blog").await;
     assert!(blog.contains("name=\"description\""));
 }
+
+#[tokio::test]
+async fn a_header_that_stays_writes_its_rule_and_a_site_without_it_gets_todays_bytes() {
+    let (app, _state, _d) = setup().await;
+    let cookie = login(&app).await;
+    let (_, never) = get_page(&app, "/").await;
+    assert!(!never.contains("data-stay") && !never.contains("scroll-padding"));
+    let set = async |stay: bool, version: i64| {
+        let res = app
+            .clone()
+            .oneshot(req(
+                "PUT",
+                "/v1/settings/chrome",
+                Some(&cookie),
+                Some(json!({"value": {"header_stay": stay}, "version": version})),
+            ))
+            .await
+            .unwrap();
+        let status = res.status();
+        assert!(status.is_success(), "{status} {}", text_of(res).await);
+    };
+    set(true, 0).await;
+    let (_, on) = get_page(&app, "/").await;
+    assert!(on.contains("<nav class=\"site-nav\" data-stay aria-label="), "{on}");
+    // The one rule, from the tablet screen up, on a screen at least as tall.
+    assert!(
+        on.contains("@media (min-width:40rem) and (min-height:40rem){.site-nav[data-stay]{position:sticky;inset-block-start:0;z-index:10}html:has(.site-nav[data-stay]){scroll-padding-block-start:5rem}"),
+        "{on}"
+    );
+    // Set back, the page is byte for byte what it was.
+    set(false, 1).await;
+    let (_, off) = get_page(&app, "/").await;
+    assert_eq!(off, never);
+}

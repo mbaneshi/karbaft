@@ -327,3 +327,20 @@ async fn the_layout_switch_is_off_by_default_and_saves() {
     let typed: LayoutSettings = c.store.get_typed().await.unwrap();
     assert!(typed.enabled);
 }
+
+/// A header that stays is stored only while it is on: a site that leaves it
+/// off, or sets it back, keeps the stored value it had.
+#[tokio::test]
+async fn a_header_set_back_is_stored_without_the_key() {
+    use karb_core::settings::SettingsGroup;
+    use karb_core::site::chrome::ChromeSettings;
+    let stored = |v: serde_json::Value| {
+        let c: ChromeSettings = serde_json::from_value(ChromeSettings::upgrade(v)).unwrap();
+        serde_json::to_value(c).unwrap()
+    };
+    for off in [json!({}), json!({"header_stay": false}), json!({"header_stay": ""}), json!({"header_stay": null})] {
+        assert!(stored(off.clone()).get("header_stay").is_none(), "{off}");
+    }
+    assert_eq!(stored(json!({"header_stay": true}))["header_stay"], json!(true));
+}
+

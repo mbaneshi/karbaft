@@ -1573,6 +1573,12 @@
               ],
               "x-label": "متن دکمهٔ سربرگ"
             },
+            "header_stay": {
+              "description": "The header stays in view from the tablet screen up. Stored only when on.",
+              "type": "boolean",
+              "x-hint": "از اندازهٔ تبلت به بالا",
+              "x-label": "سربرگ هنگام پیمایش بماند"
+            },
             "header_variant": {
               "default": "bar",
               "enum": [
@@ -1601,6 +1607,7 @@
           "type": "object",
           "x-order": [
             "header_variant",
+            "header_stay",
             "menu",
             "header_cta_label",
             "header_cta_href",
