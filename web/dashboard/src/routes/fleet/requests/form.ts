@@ -8,6 +8,7 @@
 
 /** The packs `packs/` ships, with their Persian names (the dropdown). */
 export const PACKS: { id: string; label: string; about: string }[] = [
+	{ id: 'one-page', label: 'یک صفحه با فرم درخواست', about: 'برای هر کسب‌وکار؛ معرفی، خدمات، نشانی و فرم' },
 	{ id: 'dental', label: 'دندان‌پزشکی', about: 'مطب و کلینیک، با نوبت‌دهی آنلاین' },
 	{ id: 'dental-leads', label: 'دندان‌پزشکی (بدون نوبت‌دهی)', about: 'مطب و کلینیک، با فرم درخواست نوبت' },
 	{ id: 'salon', label: 'سالن زیبایی', about: 'آرایشگاه و سالن، با نوبت آرایشگر' },

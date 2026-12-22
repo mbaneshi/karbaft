@@ -512,7 +512,7 @@ fn the_cli_lists_and_takes_a_direction() {
     assert_eq!(ids, ["default", "calm", "warm"]);
     assert!(json[1]["label"].is_string() && json[1]["about"].is_string());
 
-    // A built-in pack without directions lists only `default`.
+    // The built-in pack lists `default` and its two looks.
     let out = Command::cargo_bin("karb")
         .unwrap()
         .args(["pack", "directions", "--pack", "professional"])
@@ -520,7 +520,7 @@ fn the_cli_lists_and_takes_a_direction() {
         .success()
         .get_output()
         .clone();
-    assert_eq!(String::from_utf8(out.stdout).unwrap().lines().count(), 1);
+    assert_eq!(String::from_utf8(out.stdout).unwrap().lines().count(), 3);
 
     // The dental pack needs both modules.
     #[cfg(all(feature = "appointments", feature = "leads"))]
