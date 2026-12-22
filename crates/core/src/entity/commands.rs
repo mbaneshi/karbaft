@@ -153,7 +153,7 @@ impl ErasedCommand for CrudCommand {
                 let i: UpdateIn = parse(input)?;
                 let version = self
                     .store
-                    .update(ctx, &self.def, &i.id, i.data, i.version)
+                    .update(ctx, &self.def, &i.id, i.data, i.version, None)
                     .await?;
                 Ok(json!({"version": version}))
             }

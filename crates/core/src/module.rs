@@ -46,6 +46,9 @@ const RESERVED_TABLES: &[&str] = &[
     "event_log",
     "site_modules",
     "changeset",
+    "document",
+    "document_version",
+    "document_pin",
     "agent_message",
     "_sqlx_migrations",
 ];
