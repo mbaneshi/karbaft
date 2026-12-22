@@ -1,13 +1,14 @@
 import type { MenuDecl, SectionId } from '$lib/menu';
 
-/** One distinct icon per kernel settings group; the switch for AI and a module's own group get the gear. */
+/** One distinct icon per kernel settings group; a module's own group gets the gear. */
 export const GROUP_ICONS: Record<string, string> = {
 	site: 'globe',
 	theme: 'palette',
 	brain: 'brain',
 	notify: 'bell',
 	chrome: 'menu',
-	layout: 'columns'
+	layout: 'columns',
+	ai: 'power'
 };
 
 /**
