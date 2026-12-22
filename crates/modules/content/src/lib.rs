@@ -2,11 +2,15 @@
 //! sends a published post to one of them when a person says so, and the
 //! record of every publication: who, when and which text. A post goes to a
 //! channel once. Nothing here sends by itself.
+//!
+//! Publishing on the website is the ordinary edit of the post. It is recorded
+//! from the change that published it ([`RecordSite`]), so the text is the
+//! text of that change, and publishing from the editor is recorded too.
 
 use karb_core::sdk::sqlx::{self, SqliteConnection};
 use karb_core::sdk::{
     Audit, Autonomy, Command, CommandError, Ctx, Db, Entity, FieldErrors, Module, ModuleBuilder,
-    Value, async_trait, json, outbox,
+    SubscriptionDecl, Value, async_trait, json, outbox,
 };
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -26,9 +30,11 @@ CREATE TABLE IF NOT EXISTS content_publication (
     text TEXT NOT NULL,
     sent_by TEXT NOT NULL,
     sent_at TEXT NOT NULL,
-    outbox_id TEXT NOT NULL,
-    UNIQUE (post_id, channel)
+    outbox_id TEXT,
+    event_id TEXT UNIQUE
 );
+CREATE UNIQUE INDEX IF NOT EXISTS content_publication_bale
+    ON content_publication (post_id) WHERE channel = 'bale';
 ";
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
@@ -75,9 +81,12 @@ pub struct Publication {
     pub text: String,
     pub sent_by: String,
     pub sent_at: String,
-    /// `pending`, `sent` or `failed`, as the outbox has it. A failed send is
-    /// retried from the failed messages list, not by sending again.
+    /// For a channel: `pending`, `sent` or `failed`, as the outbox has it (a
+    /// failed send is retried from the failed messages list, not by sending
+    /// again). For the website: `published`.
     pub state: String,
+    /// For the website: the id of the change that published the post.
+    pub event_id: Option<String>,
 }
 
 type Row = (
@@ -89,10 +98,12 @@ type Row = (
     String,
     String,
     Option<String>,
+    Option<String>,
 );
 
 const SELECT: &str = "SELECT p.id, p.post_id, p.channel, p.handle, p.text, p.sent_by, p.sent_at, \
-    o.status FROM content_publication p LEFT JOIN outbox o ON o.id = p.outbox_id";
+    CASE p.channel WHEN 'site' THEN 'published' ELSE o.status END, p.event_id \
+    FROM content_publication p LEFT JOIN outbox o ON o.id = p.outbox_id";
 
 fn publication(r: Row) -> Publication {
     Publication {
@@ -105,6 +116,7 @@ fn publication(r: Row) -> Publication {
         sent_at: r.6,
         // The outbox drops nothing it still has to send.
         state: r.7.unwrap_or_else(|| "sent".to_owned()),
+        event_id: r.8,
     }
 }
 
@@ -275,6 +287,125 @@ impl Command for SendPost {
     }
 }
 
+/// What a subscription gives its command.
+#[derive(Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct RecordSiteInput {
+    pub entity_type: String,
+    pub entity_id: String,
+    pub event: String,
+    pub at: String,
+}
+
+/// `(id, actor, at, before, after)` of a logged change.
+type Change = (
+    String,
+    Option<String>,
+    String,
+    Option<String>,
+    Option<String>,
+);
+
+/// The title and body a change left published, if that change published the
+/// post: published after it and not before. The log holds every field of a
+/// post.
+fn published_by(before: Option<&str>, after: Option<&str>) -> Option<String> {
+    let parse = |t: Option<&str>| t.and_then(|t| serde_json::from_str::<Value>(t).ok());
+    let (before, after) = (parse(before), parse(after)?);
+    let published = |v: &Value| v["published"] == json!(true);
+    if !published(&after) || before.as_ref().is_some_and(published) {
+        return None;
+    }
+    let field = |name: &str| after[name].as_str().unwrap_or("").to_owned();
+    let post = StoredPost {
+        published: true,
+        title: field("title"),
+        body: field("body"),
+    };
+    Some(post.text())
+}
+
+/// Records a publication on the website from the change that made it. Run by
+/// the subscriptions on `post`; running it again records nothing twice.
+pub struct RecordSite {
+    db: Db,
+}
+
+#[async_trait]
+impl Command for RecordSite {
+    const NAME: &'static str = "content.publication.record";
+    const DESCRIPTION: &'static str =
+        "System only: record a publication of a post on the website from the change that made it.";
+    const PERMISSION: &'static str = RECORD_PERMISSION;
+    const AUTONOMY: Autonomy = Autonomy::Never;
+    type Input = RecordSiteInput;
+    type Output = Value;
+
+    async fn execute(&self, ctx: &Ctx, input: RecordSiteInput) -> Result<Value, CommandError> {
+        let mut tx = self.db.write(Self::NAME).await?;
+        let changes: Vec<Change> = sqlx::query_as(
+            "SELECT id, actor, at, before, after FROM event_log \
+             WHERE entity_type = 'post' AND entity_id = ? AND event = ? AND at = ? ORDER BY seq",
+        )
+        .bind(&input.entity_id)
+        .bind(&input.event)
+        .bind(&input.at)
+        .fetch_all(tx.conn())
+        .await
+        .map_err(other)?;
+        let mut recorded = 0;
+        for (event_id, actor, at, before, after) in changes {
+            let Some(text) = published_by(before.as_deref(), after.as_deref()) else {
+                continue;
+            };
+            let id = ctx.ids.new_id();
+            let added = sqlx::query(
+                "INSERT OR IGNORE INTO content_publication \
+                 (id, post_id, channel, handle, text, sent_by, sent_at, event_id) \
+                 VALUES (?, ?, 'site', '', ?, ?, ?, ?)",
+            )
+            .bind(&id)
+            .bind(&input.entity_id)
+            .bind(&text)
+            .bind(actor.unwrap_or_default())
+            .bind(&at)
+            .bind(&event_id)
+            .execute(tx.conn())
+            .await
+            .map_err(other)?
+            .rows_affected();
+            if added == 1 {
+                tx.audit(
+                    ctx,
+                    Audit {
+                        entity_type: "content_publication",
+                        entity_id: &id,
+                        event: "content_publication.published",
+                        changed: &["post_id", "channel", "text", "event_id"],
+                    },
+                )
+                .await?;
+                recorded += 1;
+            }
+        }
+        tx.commit().await?;
+        Ok(json!({ "recorded": recorded }))
+    }
+}
+
+const RECORD_PERMISSION: &str = "content:record";
+const RECORD_PERMS: &[&str] = &[RECORD_PERMISSION];
+
+fn on_post(name: &'static str, event: &'static str) -> SubscriptionDecl {
+    SubscriptionDecl {
+        name,
+        event,
+        command: RecordSite::NAME,
+        delay: std::time::Duration::ZERO,
+        perms: RECORD_PERMS,
+    }
+}
+
 #[derive(Debug, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct ListInput {
@@ -289,7 +420,7 @@ pub struct ListPublications {
 #[async_trait]
 impl Command for ListPublications {
     const NAME: &'static str = "content.publication.list";
-    const DESCRIPTION: &'static str = "What was sent to a channel: who, when, which text and its state, newest first (100 at most). People only.";
+    const DESCRIPTION: &'static str = "What was published or sent: who, when, which text and its state, newest first (100 at most). People only.";
     const PERMISSION: &'static str = "content:publish";
     const AUTONOMY: Autonomy = Autonomy::Never;
     type Input = ListInput;
@@ -298,7 +429,7 @@ impl Command for ListPublications {
     async fn execute(&self, _ctx: &Ctx, input: ListInput) -> Result<Value, CommandError> {
         let mut read = self.db.read().await?;
         let sql = format!(
-            "{SELECT} WHERE ?1 IS NULL OR p.post_id = ?1 ORDER BY p.sent_at DESC, p.id DESC LIMIT 100"
+            "{SELECT} WHERE ?1 IS NULL OR p.post_id = ?1 ORDER BY p.sent_at DESC, p.event_id DESC, p.id DESC LIMIT 100"
         );
         let rows: Vec<Row> = sqlx::query_as(sqlx::AssertSqlSafe(sql))
             .bind(input.post_id)
@@ -320,6 +451,9 @@ impl Module for Content {
         m.entity::<ChannelProfile>();
         m.setup(SETUP);
         m.command_with(|db| SendPost { db });
+        m.command_with(|db| RecordSite { db });
         m.command_with(|db| ListPublications { db });
+        m.on(on_post("content.post.created", "post.created"));
+        m.on(on_post("content.post.updated", "post.updated"));
     }
 }

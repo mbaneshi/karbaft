@@ -995,6 +995,18 @@ async fn prepare(w: &World, name: &str) -> Value {
             json!({"post_id": content_post(w).await})
         }
         "content.publication.list" => json!({}),
+        // A post that was created published, told as its subscription tells it.
+        "content.publication.record" => {
+            let id = content_post(w).await;
+            let at: String = sqlx::query_scalar(
+                "SELECT at FROM event_log WHERE entity_id = ? AND event = 'post.created'",
+            )
+            .bind(&id)
+            .fetch_one(&w.state.pool)
+            .await
+            .unwrap();
+            json!({"entity_type": "post", "entity_id": id, "event": "post.created", "at": at})
+        }
         "appointment.find_slots" => json!({}),
         "appointment.day" => json!({"date": "2026-12-12"}),
         "appointment.hours.get" => {
