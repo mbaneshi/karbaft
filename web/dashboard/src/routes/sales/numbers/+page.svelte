@@ -13,6 +13,7 @@
 	import { CRM } from '../../crm/messages';
 	import { listPayments, stageHistory, type Payment, type StageChange } from '$lib/api/crm';
 	import { DAYS, WEEKS, atStage, bySource, commercial, conversions, daily, lastDays, totals, weekly, type Known } from './logic';
+	import { toman } from '../money';
 
 	/**
 	 * The sales numbers (#377): read-only counts from the CRM's activities and
@@ -73,7 +74,6 @@
 	const stageLabels = $derived(enumLabels(info?.crm_opportunity, 'stage'));
 	const known = (v: Known) => (v === null ? SALES.unknown : faDigits(v));
 	const n = (v: number) => faDigits(v);
-	const money = (rial: number) => SALES.toman(faDigits(Math.trunc(rial / 10).toLocaleString('en-US').replace(/,/g, '٬')));
 </script>
 
 <PageHeader title={SALES.numbersTitle} description={SALES.numbersIntro}>
@@ -95,7 +95,7 @@
 		<h2 id="sales-commercial">{SALES.commercialTitle}</h2>
 		<dl class="tiles" data-testid="commercial">
 			<div data-tile="paying"><dt>{SALES.cPaying}</dt><dd>{com.paying === null ? SALES.unknown : SALES.tileWonOf(com.paying, com.goal)}</dd></div>
-			<div data-tile="collected"><dt>{SALES.collected}</dt><dd>{com.collectedRial === null ? SALES.unknown : money(com.collectedRial)}</dd></div>
+			<div data-tile="collected"><dt>{SALES.collected}</dt><dd>{com.collectedRial === null ? SALES.unknown : toman(com.collectedRial)}</dd></div>
 			<div data-tile="unverified"><dt>{SALES.paymentUnverified}</dt><dd>{known(com.unverified)}</dd></div>
 			<div data-tile="qualified"><dt>{SALES.cQualified}</dt><dd>{n(com.qualified)}</dd></div>
 			<div data-tile="conversations"><dt>{SALES.cConversations}</dt><dd>{known(com.conversations)}</dd></div>
@@ -171,7 +171,7 @@
 	<h2>{SALES.activityTitle}</h2>
 	<dl class="tiles" data-testid="tiles">
 		<div data-tile="won"><dt>{SALES.tileWon}</dt><dd>{n(sum.won)}</dd></div>
-		<div data-tile="won-value"><dt>{SALES.tileWonValue}</dt><dd>{money(sum.wonValueRial)}</dd></div>
+		<div data-tile="won-value"><dt>{SALES.tileWonValue}</dt><dd>{toman(sum.wonValueRial)}</dd></div>
 		<div data-tile="open"><dt>{SALES.tileOpen}</dt><dd>{n(sum.open)}</dd></div>
 		<div data-tile="demo"><dt>{SALES.tileDemo}</dt><dd>{n(sum.withDemo)}</dd></div>
 		<div data-tile="lost"><dt>{SALES.tileLost}</dt><dd>{n(sum.lost)}</dd></div>

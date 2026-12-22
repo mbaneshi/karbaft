@@ -9,6 +9,7 @@
 	import type { EntityInfo, EntityRow } from '$lib/types';
 	import { crmInfo, enumLabels, listAll, siteTz } from '../crm/data';
 	import { shownStages, stageChoices, stageLabel, type Stage } from '../crm/logic';
+	import { toman } from './money';
 	import { CRM } from '../crm/messages';
 	import { listPayments, type Payment } from '$lib/api/crm';
 	import { NO_FILTERS, deals, distinct, matches, missingOwnerOrAction, sortDeals, stageCounts, type Deal, type Filters } from './logic';
@@ -96,7 +97,7 @@
 	const hasOwnerFields = $derived(Boolean(info?.crm_opportunity?.schema.properties?.owner && info?.crm_opportunity?.schema.properties?.next_action));
 
 	const money = (rial: number | null) =>
-		rial === null ? SALES.none : SALES.toman(faDigits(Math.trunc(rial / 10).toLocaleString('en-US').replace(/,/g, '٬')));
+		rial === null ? SALES.none : toman(rial);
 	const pick = (s: Stage | '') => (filters.stage = filters.stage === s ? '' : s);
 </script>
 
