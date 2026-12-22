@@ -3,7 +3,7 @@
  * opportunities, computed in the browser. Pure functions.
  */
 import type { EntityRow } from '$lib/types';
-import { dayIn } from '../../crm/logic';
+import { PAID, STAGES, dayIn, type Stage } from '../../crm/logic';
 
 /** The pioneer goal of #377: ten paying clinics. */
 export const GOAL_WON = 10;
@@ -83,7 +83,7 @@ export function weekly(activities: EntityRow[], opps: EntityRow[], now: Date, tz
 		if (row) bump(row, str(a.data.kind));
 	}
 	for (const o of opps) {
-		if (o.data.stage !== 'won' && o.data.stage !== 'onboarding') continue;
+		if (!PAID.includes(o.data.stage as Stage)) continue;
 		const day = dayOf(o.data.won_at, tz);
 		const row = day ? by.get(weekStart(day)) : undefined;
 		if (row) row.won++;
@@ -114,7 +114,7 @@ export function totals(opps: EntityRow[], rows: Counts[]): Totals {
 	const t: Totals = { open: 0, withDemo: 0, won: 0, wonValueRial: 0, lost: 0, goal: GOAL_WON, contacts: 0, replies: 0, replyRate: null };
 	for (const o of opps) {
 		const stage = str(o.data.stage);
-		if (stage === 'won' || stage === 'onboarding') {
+		if (PAID.includes(stage as Stage)) {
 			t.won++;
 			if (typeof o.data.won_value_rial === 'number') t.wonValueRial += o.data.won_value_rial;
 		} else if (stage === 'lost') t.lost++;
@@ -129,4 +129,74 @@ export function totals(opps: EntityRow[], rows: Counts[]): Totals {
 	}
 	t.replyRate = messages > 0 ? Math.round((t.replies / messages) * 100) : null;
 	return t;
+}
+
+/** A count that was read, or null when there was no data to read it from ("unknown", never a guess). */
+export type Known = number | null;
+
+export interface Commercial {
+	/** Deals now at "qualified" or further along, lost ones left out. */
+	qualified: number;
+	/** Deals with a reply on record, or now at "responded" or further along. */
+	conversations: Known;
+	/** Deals with a demo site attached. */
+	demosPrepared: number;
+	/** Deals with a demo activity on record. */
+	demosPresented: Known;
+	/** Deals now at "proposal sent" or further along. */
+	proposals: number;
+	/** Deals now at "negotiation". */
+	negotiations: number;
+	/** Deals in a paid stage. */
+	paying: number;
+	goal: number;
+	lost: number;
+	/** Lost deals by their recorded reason, most frequent first; '' is a lost deal with no reason. */
+	lostReasons: { reason: string; count: number }[];
+}
+
+const at = (stage: Stage) => STAGES.indexOf(stage);
+
+/**
+ * The founder's commercial counts. Every number comes from a deal's present
+ * stage or from a recorded activity: a deal that was lost counts only as lost,
+ * because its earlier stages are not read here. `activities` is null when they
+ * could not be read; the two counts that need them are then unknown.
+ */
+export function commercial(opps: EntityRow[], activities: EntityRow[] | null): Commercial {
+	const withKind = (kind: string) => new Set((activities ?? []).filter((a) => a.data.kind === kind).map((a) => str(a.data.opportunity)));
+	const replied = withKind('reply');
+	const shown = withKind('demo');
+	const c: Commercial = {
+		qualified: 0,
+		conversations: activities ? 0 : null,
+		demosPrepared: 0,
+		demosPresented: activities ? 0 : null,
+		proposals: 0,
+		negotiations: 0,
+		paying: 0,
+		goal: GOAL_WON,
+		lost: 0,
+		lostReasons: []
+	};
+	const reasons = new Map<string, number>();
+	for (const o of opps) {
+		const stage = (STAGES.includes(o.data.stage as Stage) ? o.data.stage : 'discovered') as Stage;
+		if (str(o.data.demo_url)) c.demosPrepared++;
+		if (c.demosPresented !== null && shown.has(o.id)) c.demosPresented++;
+		if (stage === 'lost') {
+			c.lost++;
+			const reason = str(o.data.lost_reason).trim();
+			reasons.set(reason, (reasons.get(reason) ?? 0) + 1);
+			if (c.conversations !== null && replied.has(o.id)) c.conversations++;
+			continue;
+		}
+		if (at(stage) >= at('qualified')) c.qualified++;
+		if (c.conversations !== null && (replied.has(o.id) || at(stage) >= at('responded'))) c.conversations++;
+		if (at(stage) >= at('proposal')) c.proposals++;
+		if (stage === 'negotiation') c.negotiations++;
+		if (PAID.includes(stage)) c.paying++;
+	}
+	c.lostReasons = [...reasons.entries()].map(([reason, count]) => ({ reason, count })).sort((a, b) => b.count - a.count || a.reason.localeCompare(b.reason, 'fa'));
+	return c;
 }

@@ -9,7 +9,7 @@
 	import type { EntityInfo, EntityRow } from '$lib/types';
 	import { crmInfo, enumLabels, listAll, siteTz } from '../crm/data';
 	import { STAGES, type Stage } from '../crm/logic';
-	import { NO_FILTERS, deals, distinct, matches, sortDeals, stageCounts, type Deal, type Filters } from './logic';
+	import { NO_FILTERS, deals, distinct, matches, missingOwnerOrAction, sortDeals, stageCounts, type Deal, type Filters } from './logic';
 	import { SALES } from '$lib/messages/sales';
 	import RowDialog from './RowDialog.svelte';
 
@@ -81,7 +81,9 @@
 		{ value: '', label: SALES.allCategories },
 		...distinct(all ?? [], 'category').map((c) => ({ value: c, label: c }))
 	]);
-	const filtered = $derived(filters.stage !== '' || filters.city !== '' || filters.category !== '' || filters.query.trim() !== '' || filters.dueOnly);
+	const filtered = $derived(filters.stage !== '' || filters.city !== '' || filters.category !== '' || filters.query.trim() !== '' || filters.dueOnly || filters.gapsOnly);
+	// The two fields exist on a site once its CRM has them; until then they are neither shown nor written.
+	const hasOwnerFields = $derived(Boolean(info?.crm_opportunity?.schema.properties?.owner && info?.crm_opportunity?.schema.properties?.next_action));
 
 	const money = (rial: number | null) =>
 		rial === null ? SALES.none : SALES.toman(faDigits(Math.trunc(rial / 10).toLocaleString('en-US').replace(/,/g, '٬')));
@@ -134,6 +136,7 @@
 			bind:value={filters.category}
 		/>
 		<Toggle id="sales-due" label={SALES.dueOnly} showState={false} bind:checked={filters.dueOnly} />
+		{#if hasOwnerFields}<Toggle id="sales-gaps" label={SALES.gapsOnly} showState={false} bind:checked={filters.gapsOnly} />{/if}
 	</div>
 
 	<p class="summary" data-testid="shown">
@@ -152,6 +155,7 @@
 						<th scope="col">{SALES.colCity}</th>
 						<th scope="col">{SALES.colPhone}</th>
 						<th scope="col">{SALES.colStage}</th>
+						{#if hasOwnerFields}<th scope="col">{SALES.colOwner}</th>{/if}
 						<th scope="col">{SALES.colFollowUp}</th>
 						<th scope="col">{SALES.colLast}</th>
 						<th scope="col">{SALES.colDemo}</th>
@@ -181,6 +185,12 @@
 								{stageLabels[d.stage] ?? d.stage}
 								{#if d.stale}<Badge tone="warning">{SALES.stale}</Badge>{/if}
 							</td>
+							{#if hasOwnerFields}
+								<td class="wrap" data-testid="owner-cell">
+									{#if d.owner}<Ltr text={d.owner} />{:else if missingOwnerOrAction(d)}<Badge tone="warning">{SALES.noOwner}</Badge>{:else}{SALES.none}{/if}
+									{#if d.nextAction}<span class="sub">{d.nextAction}</span>{:else if missingOwnerOrAction(d)}<Badge tone="warning">{SALES.noNextAction}</Badge>{/if}
+								</td>
+							{/if}
 							<td>
 								{#if d.followUp}
 									{jalali(d.followUp)}
@@ -224,6 +234,7 @@
 			bind:open={editOpen}
 			deal={editing}
 			stages={stageOptions}
+			ownerFields={hasOwnerFields}
 			{tz}
 			ondone={(title) => {
 				toasts.show(SALES.saved(title), 'success');
@@ -311,6 +322,10 @@
 		font-weight: 600;
 		min-inline-size: 11rem;
 		white-space: normal;
+	}
+	td.wrap {
+		white-space: normal;
+		min-inline-size: 10rem;
 	}
 	tbody th a,
 	td a {

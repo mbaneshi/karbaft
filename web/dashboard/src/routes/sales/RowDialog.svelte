@@ -18,12 +18,15 @@
 		open = $bindable(false),
 		deal,
 		stages,
+		ownerFields = false,
 		tz,
 		ondone
 	}: {
 		open?: boolean;
 		deal: Deal;
 		stages: Option[];
+		/** Whether this site's deals have an owner and a next action to edit. */
+		ownerFields?: boolean;
 		tz: string;
 		ondone: (title: string) => void;
 	} = $props();
@@ -33,10 +36,12 @@
 	let stage = $state<string>(start.stage);
 	let day = $state<string | null>(start.day);
 	let lostReason = $state(start.lostReason);
+	let owner = $state(start.owner);
+	let nextAction = $state(start.nextAction);
 	let busy = $state(false);
 	let failure = $state('');
 
-	const edit = $derived({ stage: stage as Stage, day, lostReason });
+	const edit = $derived({ stage: stage as Stage, day, lostReason, owner, nextAction });
 	const name = $derived(deal.business || deal.title);
 
 	async function save(e: SubmitEvent) {
@@ -66,6 +71,10 @@
 		<Select id="sales-row-stage" label={SALES.stage} options={stages} bind:value={stage} />
 		{#if stage === 'lost'}
 			<TextField id="sales-row-lost" label={SALES.lostReason} bind:value={lostReason} required maxlength={500} />
+		{/if}
+		{#if ownerFields}
+			<TextField id="sales-row-owner" label={SALES.owner} hint={SALES.ownerHint} bind:value={owner} maxlength={64} dir="ltr" />
+			<TextField id="sales-row-next" label={SALES.nextAction} hint={SALES.nextActionHint} bind:value={nextAction} maxlength={300} />
 		{/if}
 		<DatePicker id="sales-row-day" label={SALES.followUpDay} hint={SALES.followUpHint} bind:value={day} />
 		{#if failure}<p class="error" role="alert">{failure}</p>{/if}

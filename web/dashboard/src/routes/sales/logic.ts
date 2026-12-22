@@ -4,7 +4,7 @@
  */
 import type { EntityRow } from '$lib/types';
 import { toUtc } from '$lib/widgets/datetime';
-import { CLOSED, STAGES, dayIn, type Stage } from '../crm/logic';
+import { CLOSED, PAID, STAGES, dayIn, type Stage } from '../crm/logic';
 
 export interface Deal {
 	id: string;
@@ -26,6 +26,10 @@ export interface Deal {
 	last: { kind: string; at: string } | null;
 	hasDemo: boolean;
 	stale: boolean;
+	/** The username of who works the deal; '' when none is set. */
+	owner: string;
+	/** The next thing to do, in the owner's words; '' when none is set. */
+	nextAction: string;
 	/** Whole rials (ADR 0003): the contract value once won, the estimate before. */
 	valueRial: number | null;
 }
@@ -36,9 +40,17 @@ export interface Filters {
 	category: string;
 	query: string;
 	dueOnly: boolean;
+	/** Open deals at "qualified" or further that lack an owner or a next action. */
+	gapsOnly: boolean;
 }
 
-export const NO_FILTERS: Filters = { stage: '', city: '', category: '', query: '', dueOnly: false };
+export const NO_FILTERS: Filters = { stage: '', city: '', category: '', query: '', dueOnly: false, gapsOnly: false };
+
+/** The founder's rule: every qualified deal still being worked has an owner and a next action. */
+export function missingOwnerOrAction(d: Deal): boolean {
+	const worked = d.stage !== 'discovered' && d.stage !== 'lost' && !PAID.includes(d.stage);
+	return worked && (!d.owner || !d.nextAction);
+}
 
 const str = (v: unknown): string => (typeof v === 'string' ? v : '');
 const num = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null);
@@ -91,7 +103,9 @@ export function deals(opps: EntityRow[], businesses: EntityRow[], activities: En
 			last: last.get(o.id) ?? null,
 			hasDemo: str(o.data.demo_url) !== '',
 			stale: o.data.stale === true,
-			valueRial: stage === 'won' ? (num(o.data.won_value_rial) ?? num(o.data.estimated_value_rial)) : num(o.data.estimated_value_rial)
+			owner: str(o.data.owner),
+			nextAction: str(o.data.next_action),
+			valueRial: PAID.includes(stage) ? (num(o.data.won_value_rial) ?? num(o.data.estimated_value_rial)) : num(o.data.estimated_value_rial)
 		};
 	});
 }
@@ -113,11 +127,12 @@ export function matches(d: Deal, f: Filters): boolean {
 	if (f.city && d.city !== f.city) return false;
 	if (f.category && d.category !== f.category) return false;
 	if (f.dueOnly && !d.due) return false;
+	if (f.gapsOnly && !missingOwnerOrAction(d)) return false;
 	const q = fold(f.query);
 	if (!q) return true;
 	const digits = q.replace(/\D/g, '');
 	if (digits.length >= 3 && d.phone.replace(/\D/g, '').includes(digits)) return true;
-	return [d.business, d.title, d.city].some((v) => fold(v).includes(q));
+	return [d.business, d.title, d.city, d.owner, d.nextAction].some((v) => fold(v).includes(q));
 }
 
 /**
@@ -153,6 +168,8 @@ export interface RowEdit {
 	/** `YYYY-MM-DD` in the site's timezone, or null for no follow-up. */
 	day: string | null;
 	lostReason: string;
+	owner: string;
+	nextAction: string;
 }
 
 /** The dialog's starting values for a deal. */
@@ -161,7 +178,9 @@ export function editOf(d: Deal, tz: string): RowEdit {
 	return {
 		stage: d.stage,
 		day: at && !Number.isNaN(at.getTime()) ? dayIn(at, tz) : null,
-		lostReason: typeof d.row.data.lost_reason === 'string' ? d.row.data.lost_reason : ''
+		lostReason: typeof d.row.data.lost_reason === 'string' ? d.row.data.lost_reason : '',
+		owner: d.owner,
+		nextAction: d.nextAction
 	};
 }
 
@@ -176,8 +195,14 @@ export const editValid = (e: RowEdit): boolean => e.stage !== 'lost' || e.lostRe
 export function applyEdit(d: Deal, e: RowEdit, tz: string): Record<string, unknown> | null {
 	const before = editOf(d, tz);
 	const reason = e.stage === 'lost' ? e.lostReason.trim() : before.lostReason;
-	if (e.stage === before.stage && e.day === before.day && reason === before.lostReason) return null;
+	const owner = e.owner.trim();
+	const nextAction = e.nextAction.trim();
+	if (e.stage === before.stage && e.day === before.day && reason === before.lostReason && owner === before.owner && nextAction === before.nextAction)
+		return null;
 	const data: Record<string, unknown> = { ...d.row.data, stage: e.stage, lost_reason: reason };
+	// Written only when changed, so a site whose deal has no such field yet is not sent one.
+	if (owner !== before.owner) data.owner = owner;
+	if (nextAction !== before.nextAction) data.next_action = nextAction;
 	if (e.day !== before.day) data.next_follow_up = e.day ? toUtc({ day: e.day, hour: 9, minute: 0 }, tz) : null;
 	return data;
 }

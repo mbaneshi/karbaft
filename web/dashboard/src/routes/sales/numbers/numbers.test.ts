@@ -12,7 +12,7 @@ import * as entities from '$lib/api/entities';
 import * as mods from '$lib/api/modules';
 import { SALES } from '$lib/messages/sales';
 import type { EntityRow, ModuleInfo } from '$lib/types';
-import { DAYS, GOAL_WON, WEEKS, addDays, daily, lastDays, totals, weekStart, weekly } from './logic';
+import { DAYS, GOAL_WON, WEEKS, addDays, commercial, daily, lastDays, totals, weekStart, weekly } from './logic';
 import Numbers from './+page.svelte';
 
 const TZ = 'Asia/Tehran';
@@ -42,6 +42,31 @@ const OPPS = [
 	row('o4', { stage: 'onboarding', won_at: '2026-12-10T08:00:00Z', won_value_rial: 60_000_000 }),
 	row('o5', { stage: 'won' }),
 	row('o6', { stage: 'lost' })
+];
+// One deal in each of the fourteen stages, for the commercial counts.
+const PIPE = [
+	row('p1', { stage: 'discovered' }),
+	row('p2', { stage: 'qualified' }),
+	row('p3', { stage: 'demo', demo_url: 'https://demo.example' }),
+	row('p4', { stage: 'ready_for_contact', demo_url: 'https://demo.example' }),
+	row('p5', { stage: 'contacted' }),
+	row('p6', { stage: 'responded' }),
+	row('p7', { stage: 'meeting' }),
+	row('p8', { stage: 'proposal' }),
+	row('p9', { stage: 'negotiation' }),
+	row('p10', { stage: 'won' }),
+	row('p11', { stage: 'onboarding' }),
+	row('p12', { stage: 'delivered' }),
+	row('p13', { stage: 'active' }),
+	row('p14', { stage: 'lost', lost_reason: 'گران بود' }),
+	row('p15', { stage: 'lost', lost_reason: ' گران بود ' }),
+	row('p16', { stage: 'lost' })
+];
+const PIPE_ACTS = [
+	row('x1', { opportunity: 'p5', kind: 'reply', occurred_at: '2026-12-21T08:00:00Z' }),
+	row('x2', { opportunity: 'p14', kind: 'reply', occurred_at: '2026-12-21T08:00:00Z' }),
+	row('x3', { opportunity: 'p7', kind: 'demo', occurred_at: '2026-12-21T08:00:00Z' }),
+	row('x4', { opportunity: 'p7', kind: 'demo', occurred_at: '2026-12-22T08:00:00Z' })
 ];
 
 describe('sales numbers logic', () => {
@@ -78,6 +103,33 @@ describe('sales numbers logic', () => {
 	it('totals deals as they stand and contacts over the period', () => {
 		const t = totals(OPPS, daily(ACTIVITIES, lastDays(NOW, TZ, DAYS), TZ));
 		expect(t).toEqual({ open: 2, withDemo: 1, won: 3, wonValueRial: 150_000_000, lost: 1, goal: GOAL_WON, contacts: 5, replies: 1, replyRate: 50 });
+	});
+	it('counts the commercial numbers from present stages and recorded activities', () => {
+		expect(commercial(PIPE, PIPE_ACTS)).toEqual({
+			qualified: 12,
+			// p6 to p13 by stage, p5 and the lost p14 by their recorded reply.
+			conversations: 10,
+			demosPrepared: 2,
+			demosPresented: 1,
+			proposals: 6,
+			negotiations: 1,
+			paying: 4,
+			goal: GOAL_WON,
+			lost: 3,
+			lostReasons: [
+				{ reason: 'گران بود', count: 2 },
+				{ reason: '', count: 1 }
+			]
+		});
+	});
+	it('says unknown, not zero, for what needs activities when they were not read', () => {
+		const c = commercial(PIPE, null);
+		expect(c.conversations).toBeNull();
+		expect(c.demosPresented).toBeNull();
+		expect(c.paying).toBe(4);
+	});
+	it('gives verified zeros for a site with no deal', () => {
+		expect(commercial([], [])).toMatchObject({ qualified: 0, conversations: 0, demosPresented: 0, paying: 0, lost: 0, lostReasons: [] });
 	});
 	it('has no reply rate when no message was sent', () => {
 		expect(totals([], [{ calls: 3, messages: 0, replies: 0, demos: 0 }]).replyRate).toBeNull();
@@ -116,6 +168,12 @@ describe('sales numbers screen', () => {
 		expect(tile(tiles, 'won-value')).toHaveTextContent('۱۵٬۰۰۰٬۰۰۰');
 		expect(within(screen.getByTestId('daily')).getAllByRole('row')).toHaveLength(DAYS + 1);
 		expect(within(screen.getByTestId('weekly')).getAllByRole('row')).toHaveLength(WEEKS + 1);
+		const com = screen.getByTestId('commercial');
+		expect(tile(com, 'paying')).toHaveTextContent(SALES.tileWonOf(3, GOAL_WON));
+		expect(tile(com, 'qualified')).toHaveTextContent('۵');
+		expect(tile(com, 'demos-prepared')).toHaveTextContent('۱');
+		expect(tile(com, 'lost-count')).toHaveTextContent('۱');
+		expect(within(screen.getByTestId('lost-reasons')).getByText(SALES.noReason)).toBeInTheDocument();
 		const today = screen.getByTestId('daily').querySelector('[data-day="2026-12-22"]')!;
 		expect([...today.querySelectorAll('td')].map((c) => c.textContent)).toEqual(['۲', '۱', '۰', '۰']);
 	});
@@ -125,7 +183,12 @@ describe('sales numbers screen', () => {
 		render(Numbers);
 		const tiles = await screen.findByTestId('tiles');
 		expect(tile(tiles, 'won')).toHaveTextContent(SALES.tileWonOf(3, GOAL_WON));
-		expect(tile(tiles, 'reply-rate')).toHaveTextContent(SALES.noMessages);
+		expect(tile(tiles, 'reply-rate')).toHaveTextContent(SALES.unknown);
+		expect(tile(tiles, 'contacts')).toHaveTextContent(SALES.unknown);
+		const com = screen.getByTestId('commercial');
+		expect(tile(com, 'conversations')).toHaveTextContent(SALES.unknown);
+		expect(tile(com, 'demos-presented')).toHaveTextContent(SALES.unknown);
+		expect(tile(com, 'paying')).toHaveTextContent(SALES.tileWonOf(3, GOAL_WON));
 		expect(screen.getByText(SALES.numbersNoActivities)).toBeInTheDocument();
 	});
 

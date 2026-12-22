@@ -9,7 +9,7 @@
 	import { SALES } from '$lib/messages/sales';
 	import type { EntityInfo, EntityRow } from '$lib/types';
 	import { crmInfo, listAll, siteTz } from '../../crm/data';
-	import { DAYS, WEEKS, daily, lastDays, totals, weekly } from './logic';
+	import { DAYS, WEEKS, commercial, daily, lastDays, totals, weekly, type Known } from './logic';
 
 	/**
 	 * The sales numbers (#377): read-only counts from the CRM's activities and
@@ -57,6 +57,8 @@
 	const days = $derived(rows ? daily(rows.activities, lastDays(now, tz, DAYS), tz) : []);
 	const weeks = $derived(rows ? weekly(rows.activities, rows.opps, now, tz, WEEKS) : []);
 	const sum = $derived(rows ? totals(rows.opps, days) : null);
+	const com = $derived(rows ? commercial(rows.opps, noActivities ? null : rows.activities) : null);
+	const known = (v: Known) => (v === null ? SALES.unknown : faDigits(v));
 	const n = (v: number) => faDigits(v);
 	const money = (rial: number) => SALES.toman(faDigits(Math.trunc(rial / 10).toLocaleString('en-US').replace(/,/g, '٬')));
 </script>
@@ -71,21 +73,47 @@
 	<p class="note">{SALES.off}</p>
 {:else if failure}
 	<ErrorPanel message={failure} onretry={() => void attempt++} />
-{:else if !sum}
+{:else if !sum || !com}
 	<Skeleton lines={8} />
 {:else}
 	{#if noActivities}<p class="note" role="status">{SALES.numbersNoActivities}</p>{/if}
 
+	<section aria-labelledby="sales-commercial">
+		<h2 id="sales-commercial">{SALES.commercialTitle}</h2>
+		<dl class="tiles" data-testid="commercial">
+			<div data-tile="paying"><dt>{SALES.cPaying}</dt><dd>{SALES.tileWonOf(com.paying, com.goal)}</dd></div>
+			<div data-tile="qualified"><dt>{SALES.cQualified}</dt><dd>{n(com.qualified)}</dd></div>
+			<div data-tile="conversations"><dt>{SALES.cConversations}</dt><dd>{known(com.conversations)}</dd></div>
+			<div data-tile="demos-prepared"><dt>{SALES.cDemosPrepared}</dt><dd>{n(com.demosPrepared)}</dd></div>
+			<div data-tile="demos-presented"><dt>{SALES.cDemosPresented}</dt><dd>{known(com.demosPresented)}</dd></div>
+			<div data-tile="proposals"><dt>{SALES.cProposals}</dt><dd>{n(com.proposals)}</dd></div>
+			<div data-tile="negotiations"><dt>{SALES.cNegotiations}</dt><dd>{n(com.negotiations)}</dd></div>
+			<div data-tile="lost-count"><dt>{SALES.cLost}</dt><dd>{n(com.lost)}</dd></div>
+		</dl>
+		<h3 id="sales-lost-reasons">{SALES.lostReasonsTitle}</h3>
+		{#if com.lostReasons.length === 0}
+			<p class="note">{SALES.noLost}</p>
+		{:else}
+			<ul class="reasons" aria-labelledby="sales-lost-reasons" data-testid="lost-reasons">
+				{#each com.lostReasons as r (r.reason)}
+					<li><span class="count">{n(r.count)}</span> {r.reason || SALES.noReason}</li>
+				{/each}
+			</ul>
+		{/if}
+		<p class="note">{SALES.commercialBasis}</p>
+	</section>
+
+	<h2>{SALES.activityTitle}</h2>
 	<dl class="tiles" data-testid="tiles">
 		<div data-tile="won"><dt>{SALES.tileWon}</dt><dd>{SALES.tileWonOf(sum.won, sum.goal)}</dd></div>
 		<div data-tile="won-value"><dt>{SALES.tileWonValue}</dt><dd>{money(sum.wonValueRial)}</dd></div>
 		<div data-tile="open"><dt>{SALES.tileOpen}</dt><dd>{n(sum.open)}</dd></div>
 		<div data-tile="demo"><dt>{SALES.tileDemo}</dt><dd>{n(sum.withDemo)}</dd></div>
 		<div data-tile="lost"><dt>{SALES.tileLost}</dt><dd>{n(sum.lost)}</dd></div>
-		<div data-tile="contacts"><dt>{SALES.tileContacts(DAYS)}</dt><dd>{n(sum.contacts)}</dd></div>
+		<div data-tile="contacts"><dt>{SALES.tileContacts(DAYS)}</dt><dd>{noActivities ? SALES.unknown : n(sum.contacts)}</dd></div>
 		<div data-tile="reply-rate">
 			<dt>{SALES.tileReplyRate(DAYS)}</dt>
-			<dd>{sum.replyRate === null ? SALES.noMessages : SALES.percent(sum.replyRate)}</dd>
+			<dd>{noActivities ? SALES.unknown : sum.replyRate === null ? SALES.noMessages : SALES.percent(sum.replyRate)}</dd>
 		</div>
 	</dl>
 
@@ -182,6 +210,23 @@
 	h2 {
 		margin: 0 0 var(--space-gap-stack);
 		font-size: var(--font-size-lg);
+	}
+	h3 {
+		margin: 0 0 0.4rem;
+		font-size: var(--font-size-md);
+	}
+	.reasons {
+		margin: 0 0 var(--space-gap-stack);
+		padding: 0;
+		list-style: none;
+		display: grid;
+		gap: 0.3rem;
+	}
+	.reasons .count {
+		display: inline-block;
+		min-inline-size: 2rem;
+		font-weight: 600;
+		font-variant-numeric: tabular-nums;
 	}
 	.table-wrap {
 		overflow-x: auto;

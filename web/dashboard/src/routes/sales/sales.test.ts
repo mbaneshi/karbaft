@@ -12,7 +12,7 @@ import { Problem } from '$lib/api';
 import * as entities from '$lib/api/entities';
 import * as mods from '$lib/api/modules';
 import type { EntityRow, ModuleInfo } from '$lib/types';
-import { NO_FILTERS, applyEdit, deals, editOf, editValid, distinct, dueState, fold, lastActivities, matches, sortDeals, stageCounts } from './logic';
+import { NO_FILTERS, applyEdit, deals, editOf, editValid, missingOwnerOrAction, distinct, dueState, fold, lastActivities, matches, sortDeals, stageCounts } from './logic';
 import { menu } from './menu';
 import { SALES } from '$lib/messages/sales';
 import Sales from './+page.svelte';
@@ -97,8 +97,8 @@ describe('sales desk logic', () => {
 		expect(fold(' ي ك ۱٢ ')).toBe('ی ک 12');
 	});
 	it('starts the row dialog from the deal: stage, follow-up day in the site timezone, reason', () => {
-		expect(editOf(byId('o1'), TZ)).toEqual({ stage: 'contacted', day: '2026-12-20', lostReason: '' });
-		expect(editOf(byId('o4'), TZ)).toEqual({ stage: 'discovered', day: null, lostReason: '' });
+		expect(editOf(byId('o1'), TZ)).toEqual({ stage: 'contacted', day: '2026-12-20', lostReason: '', owner: '', nextAction: '' });
+		expect(editOf(byId('o4'), TZ)).toEqual({ stage: 'discovered', day: null, lostReason: '', owner: '', nextAction: '' });
 	});
 	it('writes nothing when the edit changes nothing', () => {
 		expect(applyEdit(byId('o1'), editOf(byId('o1'), TZ), TZ)).toBeNull();
@@ -116,9 +116,24 @@ describe('sales desk logic', () => {
 	});
 	it('needs a reason for a lost deal and stores it trimmed', () => {
 		const d = byId('o1');
-		expect(editValid({ stage: 'lost', day: null, lostReason: '  ' })).toBe(false);
-		expect(editValid({ stage: 'demo', day: null, lostReason: '' })).toBe(true);
+		expect(editValid({ stage: 'lost', day: null, lostReason: '  ', owner: '', nextAction: '' })).toBe(false);
+		expect(editValid({ stage: 'demo', day: null, lostReason: '', owner: '', nextAction: '' })).toBe(true);
 		expect(applyEdit(d, { ...editOf(d, TZ), stage: 'lost', lostReason: ' گران بود ' }, TZ)).toMatchObject({ stage: 'lost', lost_reason: 'گران بود' });
+	});
+	it('writes owner and next action only when they change, trimmed', () => {
+		const d = byId('o1');
+		const data = applyEdit(d, { ...editOf(d, TZ), owner: ' mehdi ', nextAction: ' تماس برای جلسه ' }, TZ);
+		expect(data).toEqual({ ...d.row.data, lost_reason: '', owner: 'mehdi', next_action: 'تماس برای جلسه' });
+		expect(Object.keys(applyEdit(d, { ...editOf(d, TZ), stage: 'meeting' }, TZ) ?? {})).not.toContain('owner');
+	});
+	it('flags a worked deal with no owner or no next action, and nothing else', () => {
+		const deal = (stage: string, extra: D = {}) => deals([row('x', { title: 't', stage, ...extra })], [], [], NOW, TZ)[0];
+		expect(missingOwnerOrAction(deal('qualified'))).toBe(true);
+		expect(missingOwnerOrAction(deal('negotiation', { owner: 'mehdi' }))).toBe(true);
+		expect(missingOwnerOrAction(deal('negotiation', { owner: 'mehdi', next_action: 'تماس' }))).toBe(false);
+		expect(missingOwnerOrAction(deal('discovered'))).toBe(false);
+		expect(missingOwnerOrAction(deal('lost'))).toBe(false);
+		expect(missingOwnerOrAction(deal('active'))).toBe(false);
 	});
 	it('is in the menu only with the deal type, after the queue', () => {
 		const ctx = (types: string[]) => ({
@@ -147,13 +162,13 @@ const page = (items: unknown[]) => ({ items, next: null, ref_titles: {} });
 const STAGE_ENUM = ['discovered', 'qualified', 'contacted', 'meeting', 'demo', 'proposal', 'won', 'lost', 'onboarding'];
 const STAGE_LABELS = ['پیدا شده', 'مناسب است', 'تماس گرفتیم', 'جلسه', 'نمایش محصول', 'پیشنهاد قیمت', 'قرارداد بستیم', 'از دست رفت', 'راه‌اندازی'];
 
-function setup(data: Record<string, unknown[] | Error> = {}) {
+function setup(data: Record<string, unknown[] | Error> = {}, extraProps: Record<string, unknown> = {}) {
 	vi.mocked(mods.modules).mockResolvedValue([
 		{
 			id: 'crm',
 			enabled: true,
 			entities: [
-				{ type: 'crm_opportunity', schema: { properties: { stage: { enum: STAGE_ENUM, 'x-labels': STAGE_LABELS } } } },
+				{ type: 'crm_opportunity', schema: { properties: { stage: { enum: STAGE_ENUM, 'x-labels': STAGE_LABELS }, ...extraProps } } },
 				{ type: 'crm_activity', schema: { properties: { kind: { enum: ['call', 'message', 'demo'], 'x-labels': ['تماس تلفنی', 'پیام', 'نمایش محصول'] } } } }
 			]
 		} as unknown as ModuleInfo
@@ -244,6 +259,27 @@ describe('sales desk screen', () => {
 		await fireEvent.input(within(dialog).getByLabelText(SALES.lostReason, { exact: false }), { target: { value: 'گران بود' } });
 		expect(within(dialog).getByRole('button', { name: SALES.save })).toBeEnabled();
 		expect(entities.updateEntity).not.toHaveBeenCalled();
+	});
+
+	it('shows owner and next action, and edits them, only when the site has the two fields', async () => {
+		setup();
+		const first = render(Sales);
+		await screen.findByTestId('deals');
+		expect(screen.queryByTestId('owner-cell')).toBeNull();
+		first.unmount();
+
+		setup({ crm_opportunity: [{ ...OPPS[0], data: { ...OPPS[0].data, owner: 'mehdi' } }, OPPS[1]] }, { owner: { type: 'string' }, next_action: { type: 'string' } });
+		vi.mocked(entities.updateEntity).mockResolvedValue({ version: 2 } as never);
+		render(Sales);
+		const rows = within(await screen.findByTestId('deals')).getAllByTestId('deal');
+		expect(within(rows[0]).getByTestId('owner-cell')).toHaveTextContent('mehdi');
+		expect(within(rows[0]).getByText(SALES.noNextAction)).toBeInTheDocument();
+		await fireEvent.click(within(rows[0]).getByRole('button', { name: SALES.edit }));
+		const dialog = await screen.findByRole('dialog');
+		await fireEvent.input(within(dialog).getByLabelText(SALES.nextAction, { exact: false }), { target: { value: 'تماس برای جلسه' } });
+		await fireEvent.click(within(dialog).getByRole('button', { name: SALES.save }));
+		await waitFor(() => expect(entities.updateEntity).toHaveBeenCalledTimes(1));
+		expect(vi.mocked(entities.updateEntity).mock.calls[0][2]).toMatchObject({ owner: 'mehdi', next_action: 'تماس برای جلسه', stage: 'contacted' });
 	});
 
 	it('still shows the deals when activities cannot be read, and says what is missing', async () => {
