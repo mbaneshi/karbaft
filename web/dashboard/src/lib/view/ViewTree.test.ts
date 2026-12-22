@@ -35,12 +35,17 @@ async function settle() {
  */
 function html(el: HTMLElement): string {
 	const seen = new Map<string, number>();
-	return el.innerHTML
-		.replace(/<!--[^>]*-->/g, '')
-		.replace(/(["\s#])c(\d+)(?=[-"\s])/g, (_, before: string, n: string) => {
-			if (!seen.has(n)) seen.set(n, seen.size + 1);
-			return `${before}id${seen.get(n)}`;
-		});
+	// The markers are comments: they are removed as nodes from a copy of the
+	// tree, so no markup is stripped by pattern.
+	const copy = el.cloneNode(true) as HTMLElement;
+	const walker = document.createTreeWalker(copy, NodeFilter.SHOW_COMMENT);
+	const comments: Node[] = [];
+	while (walker.nextNode()) comments.push(walker.currentNode);
+	for (const c of comments) c.parentNode?.removeChild(c);
+	return copy.innerHTML.replace(/(["\s#])c(\d+)(?=[-"\s])/g, (_, before: string, n: string) => {
+		if (!seen.has(n)) seen.set(n, seen.size + 1);
+		return `${before}id${seen.get(n)}`;
+	});
 }
 
 afterEach(() => {
