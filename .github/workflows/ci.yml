@@ -135,21 +135,13 @@ jobs:
         if: matrix.set == 'lint'
         run: cargo clippy --all-targets --locked -- -D warnings
       # The optional `mcp` feature (#459) is off by default, so it has no leg of
-      # its own: it is linted here and tested in the `test` leg below.
+      # its own: it is linted here and tested in the `cad` leg below.
       - name: clippy (mcp feature)
         if: matrix.set == 'lint'
         run: cargo clippy --workspace --all-targets --locked --features mcp -- -D warnings
       - name: test
         if: matrix.set == 'test'
         run: cargo test --workspace --locked
-      # Default features plus mcp, on top of the build above: the door's tests,
-      # the module list and the kernel's safety suites with the feature on.
-      - name: test (mcp feature)
-        if: matrix.set == 'test'
-        run: >-
-          cargo test --workspace --locked --features mcp
-          --test mcp_door --test bot_api --test kernel_invariants --test h0_safety
-          --test reserved_module_prefixes --test features
       # The default-feature binary, for the site-e2e job.
       - name: build karb binary
         if: matrix.set == 'binary'
@@ -189,6 +181,16 @@ jobs:
         run: |
           cargo test -p karb-server --locked --features cad --test app_mounts --test storage_api
           cargo test -p karb-module-cad --locked
+
+      # Default features plus mcp: the door's tests, the module list and the
+      # kernel's safety suites with the feature on. In this leg because it is the
+      # shortest one; `test` is the longest.
+      - name: test (mcp feature)
+        if: matrix.set == 'cad'
+        run: >-
+          cargo test --workspace --locked --features mcp
+          --test mcp_door --test bot_api --test kernel_invariants --test h0_safety
+          --test reserved_module_prefixes --test features
 
   # Deploy scripts: no Rust needed (test-ctl stubs cargo).
   deploy:
