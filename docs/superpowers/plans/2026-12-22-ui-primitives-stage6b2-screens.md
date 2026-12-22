@@ -421,15 +421,15 @@ test('daftar table: a row opens in the sheet from the keyboard', async ({ page, 
 
 **Files:** Modify `web/dashboard/src/routes/daftar/t/[table]/+page.svelte`, `web/dashboard/src/routes/daftar/daftar.test.ts`.
 
-- [ ] **Step 1: Write the failing tests** in `daftar.test.ts`:
+- [x] **Step 1: Write the failing tests** in `daftar.test.ts`:
   - Mock `$lib/screens` so `fill` can be watched without changing it: `vi.mock('$lib/screens', async (orig) => { const real = await orig<typeof import('$lib/screens')>(); return { ...real, fill: vi.fn(real.fill) }; })`. This file's `beforeEach` calls `vi.resetAllMocks()`; in vitest 5 that puts a mock back to the function it was made with, so the wrapper keeps filling. Confirm it on the first run; if `fill` returns nothing after a reset, set it again in `beforeEach` with `vi.mocked(fill).mockImplementation(real.fill)`.
   - Wrap `describe('Daftar table screen', ..)` in `describe.each([['as today', false], ['from its document', true]])` as in Task 5; the five test bodies stay as they are.
   - Add inside it `a link to a column that is not the key filters the list`: `state.url` is `/admin/daftar/t/note?by=data.title&v=سلام`; `daftar.browse` is last called with `filters` naming column `data.title`, `op: 'eq'`, that value (through `toBrowseQuery`: a JSON string), and no dialog opens.
   - New `describe('Daftar table screen from its document', ..)`:
     - `the document draws the same screen as the route`: signed in with `['*:*']`, render with the switch off, wait for the grid and its row, settle, keep `drawing(container)`; unmount; the same with the switch on; the two are equal (header, table facts, toolbar with the export and create buttons, the grid, the pager).
     - `with the switch on the route fills its document with the table and the row to open`: with `?by=id&v=u7` on the table `users`, `fill` was called with `SCREENS['daftar-table']` and `{table: 'users', open: 'u7'}`; with the switch off `fill` was never called.
-- [ ] **Step 2: Run and see them fail.** `pnpm -C web/dashboard test -- daftar`.
-- [ ] **Step 3: Implement** in `+page.svelte`. Script, added (today's lines stay, except that the body of `exportNow` moves into `exportShown` so both drawings export the same way):
+- [x] **Step 2: Run and see them fail.** `pnpm -C web/dashboard test -- daftar`.
+- [x] **Step 3: Implement** in `+page.svelte`. Script, added (today's lines stay, except that the body of `exportNow` moves into `exportShown` so both drawings export the same way):
 
 ```ts
 import { fill, SCREENS, useTree } from '$lib/screens';
@@ -478,8 +478,8 @@ async function exportShown(s: ListState) { /* today's body, reading s.visible, s
 ```
 
   The provider is made in the markup because the snippet is in scope there. `source` and `doc` are read only in the tree branch, so with the switch off neither is computed.
-- [ ] **Step 4: Run** `pnpm -C web/dashboard check && pnpm -C web/dashboard test && pnpm -C web/dashboard lint:styles`. Expected: pass.
-- [ ] **Step 5: Commit.** `feat(dashboard): the Daftar table screen draws from its document behind a switch that is off (#670)`.
+- [x] **Step 4: Run** `pnpm -C web/dashboard check && pnpm -C web/dashboard test && pnpm -C web/dashboard lint:styles`. Expected: pass.
+- [x] **Step 5: Commit.** `feat(dashboard): the Daftar table screen draws from its document behind a switch that is off (#670)`.
 
 ### Task 7: The second Playwright project, and the proof
 

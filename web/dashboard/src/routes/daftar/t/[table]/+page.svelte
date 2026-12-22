@@ -6,11 +6,14 @@
 	import { catalogue, exportCsv, PERM_EXPORT, PERM_REVEAL, type Filter, type Table } from '$lib/api/daftar';
 	import { modules } from '$lib/api/modules';
 	import { Button, ErrorPanel, Link, Ltr, PageHeader, Skeleton, toasts } from '$lib/components';
-	import { ListDetail } from '$lib/components/patterns';
+	import { ListDetail, type ListState } from '$lib/components/patterns';
 	import { allowed } from '$lib/menu';
 	import { problemMessage } from '$lib/messages';
 	import { DAFTAR, TABLES } from '$lib/messages/daftar';
+	import { fill, SCREENS, useTree } from '$lib/screens';
 	import type { EntityInfo } from '$lib/types';
+	import { givenReads, type RecordsSource } from '$lib/view/reads';
+	import ViewTree from '$lib/view/ViewTree.svelte';
 	import { commandRunner, describeRecord, download, historyLoader, linkTo, revealer, rowLoader, tableLoader, valueLoader } from '../../describe';
 
 	/** One table through the list → detail pattern; edits through the entity's commands where `editable`. */
@@ -68,11 +71,39 @@
 	const entity = $derived(table ? describeRecord(info, table) : null);
 	const canEdit = $derived(!!table?.editable && !!table.entity_type && !!info);
 
-	async function exportNow() {
+	/**
+	 * The list from its screen document (UI primitives stage 6b-2), behind a
+	 * switch that is off: the document's one `list-detail` node draws the
+	 * toolbar, the table and the sheet through `ViewTree`. The route keeps the
+	 * header, the table facts, what it loads first and the permissions.
+	 */
+	const tree = useTree('daftar-table');
+	const doc = $derived(fill(SCREENS['daftar-table'], { table: name, open: openKey }));
+	/** What the markup below passes to ListDetail, as the read's answer: a loader is present or absent by the same permissions. */
+	const source = $derived<RecordsSource | null>(
+		table && entity
+			? {
+					entity,
+					load: tableLoader(table.name),
+					loadRow: rowLoader(table.name),
+					loadHistory: historyLoader(table.name),
+					reveal: allowed(perms, PERM_REVEAL) ? revealer(table.name) : undefined,
+					link: linkTo,
+					loadValue: canEdit ? valueLoader(table.entity_type!) : undefined,
+					run: canEdit ? commandRunner : undefined,
+					filters: $state.snapshot(filters) // a plain copy: the list never writes into the route's state
+				}
+			: null
+	);
+
+	const exportNow = () => exportShown({ q, filters, visible });
+
+	/** Exports what the list shows: its visible columns, its filters and its applied search. */
+	async function exportShown(s: ListState) {
 		if (!table) return;
 		exporting = true;
 		try {
-			const blob = await exportCsv({ table: table.name, columns: visible, filters, q: q || undefined });
+			const blob = await exportCsv({ table: table.name, columns: s.visible, filters: s.filters, q: s.q || undefined });
 			download(blob, `${table.name}.csv`);
 			toasts.show(DAFTAR.exported, 'success');
 		} catch (e) {
@@ -82,6 +113,12 @@
 		}
 	}
 </script>
+
+{#snippet exportAction(s: ListState)}
+	{#if allowed(perms, PERM_EXPORT)}
+		<Button loading={exporting} title={DAFTAR.exportHint} onclick={() => exportShown(s)}>{DAFTAR.export}</Button>
+	{/if}
+{/snippet}
 
 {#if failure}
 	<PageHeader title={DAFTAR.title} />
@@ -105,6 +142,9 @@
 		<span class="tech">{DAFTAR.technicalName}: <Ltr code text={table.name} /></span>
 	</p>
 	{#key table.name}
+		{#if tree && source}
+		<ViewTree root={doc} reads={givenReads({ records: { ...source, actions: exportAction } })} />
+		{:else}
 		<ListDetail
 			{entity}
 			load={tableLoader(table.name)}
@@ -126,6 +166,7 @@
 				{/if}
 			{/snippet}
 		</ListDetail>
+		{/if}
 	{/key}
 {/if}
 

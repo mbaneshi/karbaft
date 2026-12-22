@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const state = vi.hoisted(() => ({ params: { table: 'note' } as Record<string, string>, url: new URL('http://x/admin/daftar/t/note') }));
 vi.mock('$app/state', () => ({ page: state }));
@@ -18,6 +18,11 @@ vi.mock('$lib/api/daftar', async (orig) => ({
 	exportCsv: vi.fn(),
 	runQuery: vi.fn()
 }));
+// The real module, with `fill` watched: a reset puts a mock back to the function it was made with.
+vi.mock('$lib/screens', async (orig) => {
+	const real = await orig<typeof import('$lib/screens')>();
+	return { ...real, fill: vi.fn(real.fill) };
+});
 
 import { Problem } from '$lib/api';
 import * as auth from '$lib/api/auth';
@@ -28,6 +33,8 @@ import * as mods from '$lib/api/modules';
 import { problemMessage } from '$lib/messages';
 import { DAFTAR, PROBLEMS, TABLES } from '$lib/messages/daftar';
 import { PATTERNS } from '$lib/messages/patterns';
+import { fill, SCREENS, TREE_KEY } from '$lib/screens';
+import { drawing, settle } from '$lib/testing/drawing';
 import type { ModuleInfo } from '$lib/types';
 import ListPage from './+page.svelte';
 import QueryPage from './query/+page.svelte';
@@ -190,7 +197,21 @@ describe('Daftar table list', () => {
 	});
 });
 
-describe('Daftar table screen', () => {
+/** Both drawings of the screen: the route's own markup, and its screen document through the tree. */
+describe.each([
+	['as today', false],
+	['from its document', true]
+])('Daftar table screen, %s', (_, tree) => {
+	beforeEach(() => (tree ? localStorage.setItem(TREE_KEY, '1') : localStorage.removeItem(TREE_KEY)));
+	afterEach(() => localStorage.removeItem(TREE_KEY));
+
+	it('is drawn by the route or by its document, as the switch says', async () => {
+		signedIn(['*:*']);
+		render(TablePage);
+		await screen.findByRole('grid', { name: 'یادداشت‌ها' });
+		expect(vi.mocked(fill).mock.calls.length > 0).toBe(tree);
+	});
+
 	it('browses with search through the API; no reveal, export or edit without the permissions', async () => {
 		signedIn(['note:read']);
 		vi.mocked(daftar.catalogue).mockResolvedValue({ tables: [{ ...NOTE, editable: false }, USERS] });
@@ -261,6 +282,98 @@ describe('Daftar table screen', () => {
 		state.params = { table: 'nope' };
 		render(TablePage);
 		expect(await screen.findByText(DAFTAR.tableNotFound)).toBeInTheDocument();
+	});
+
+	it('a link to a column that is not the key filters the list', async () => {
+		signedIn(['*:*']);
+		state.url = new URL('http://x/admin/daftar/t/note?by=data.title&v=سلام');
+		render(TablePage);
+		await screen.findByRole('grid', { name: 'یادداشت‌ها' });
+		const filters = JSON.stringify([{ column: 'data.title', op: 'eq', value: 'سلام' }]);
+		await waitFor(() => expect(daftar.browse).toHaveBeenLastCalledWith('note', expect.objectContaining({ filters })));
+		// every request carried the filter: the list never showed the unfiltered rows
+		for (const [, q] of vi.mocked(daftar.browse).mock.calls) expect(q?.filters).toBe(filters);
+		expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+	});
+});
+
+describe('Daftar table screen from its document', () => {
+	afterEach(() => localStorage.removeItem(TREE_KEY));
+
+	/** Renders the screen with the switch off or on and waits for its row. */
+	async function drawn(tree: boolean, label = 'یادداشت‌ها') {
+		if (tree) localStorage.setItem(TREE_KEY, '1');
+		else localStorage.removeItem(TREE_KEY);
+		const view = render(TablePage);
+		const g = await screen.findByRole('grid', { name: label });
+		await waitFor(() => expect(within(g).getAllByRole('row').length).toBeGreaterThan(1));
+		await settle();
+		return view;
+	}
+
+	it('the document draws the same screen as the route', async () => {
+		const cases: [string, () => void][] = [
+			['an owner on an editable table', () => signedIn(['*:*'])],
+			[
+				'a reader on a read-only table',
+				() => {
+					signedIn(['note:read']);
+					vi.mocked(daftar.catalogue).mockResolvedValue({ tables: [{ ...NOTE, editable: false }, USERS] });
+				}
+			],
+			[
+				'a link that filters the list',
+				() => {
+					signedIn(['*:*']);
+					state.url = new URL('http://x/admin/daftar/t/note?by=data.title&v=سلام');
+				}
+			]
+		];
+		for (const [name, arrange] of cases) {
+			arrange();
+			const today = await drawn(false);
+			const want = drawing(today.container);
+			today.unmount();
+			expect(fill, name).not.toHaveBeenCalled();
+
+			const fromTree = await drawn(true);
+			expect(drawing(fromTree.container), name).toBe(want);
+			expect(fill, name).toHaveBeenCalled();
+			fromTree.unmount();
+			vi.mocked(fill).mockClear();
+		}
+	});
+
+	it('what the two drawings hold: the header, the table facts, the toolbar and the grid', async () => {
+		signedIn(['*:*']);
+		for (const tree of [false, true]) {
+			const view = await drawn(tree);
+			expect(screen.getByRole('heading', { level: 1, name: 'یادداشت‌ها' }), `${tree}`).toBeInTheDocument();
+			expect(screen.getByRole('link', { name: DAFTAR.back }), `${tree}`).toBeInTheDocument();
+			expect(view.container.querySelector('p.meta'), `${tree}`).toHaveTextContent(DAFTAR.editable);
+			expect(screen.getByRole('button', { name: DAFTAR.export }), `${tree}`).toBeInTheDocument();
+			expect(screen.getByRole('button', { name: PATTERNS.create('یادداشت') }), `${tree}`).toBeInTheDocument();
+			expect(screen.getByRole('searchbox', { name: PATTERNS.search }), `${tree}`).toHaveAttribute('id', 'daftar-search');
+			view.unmount();
+		}
+	});
+
+	it('with the switch on the route fills its document with the table and the row to open', async () => {
+		signedIn(['*:*']);
+		state.params = { table: 'users' };
+		state.url = new URL('http://x/admin/daftar/t/users?by=id&v=u7');
+		vi.mocked(daftar.getRow).mockResolvedValue({ key: 'u7', version: null, cells: { id: { state: 'value', value: 'u7' }, username: { state: 'masked' } } });
+
+		const off = render(TablePage);
+		expect(await screen.findByRole('dialog')).toHaveTextContent('u7');
+		expect(fill).not.toHaveBeenCalled();
+		off.unmount();
+
+		localStorage.setItem(TREE_KEY, '1');
+		render(TablePage);
+		expect(await screen.findByRole('dialog')).toHaveTextContent('u7');
+		expect(fill).toHaveBeenLastCalledWith(SCREENS['daftar-table'], { table: 'users', open: 'u7' });
+		expect(daftar.getRow).toHaveBeenLastCalledWith('users', 'u7');
 	});
 });
 
