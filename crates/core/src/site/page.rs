@@ -100,7 +100,7 @@ pub struct Section {
     /// Room between its blocks, a space step.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub gap: Option<SpaceStep>,
-    /// Its content's measure, a width step.
+    /// Its content's measure, a width step; `full` runs from edge to edge.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub width: Option<WidthStep>,
     /// Hidden on screens narrower than this one.

@@ -663,6 +663,41 @@ fn a_raw_motion_value_is_refused() {
     );
 }
 
+// ---- UI primitives, gap G1: a full-width section ----
+
+#[test]
+fn a_full_width_is_set_and_cleared_by_a_style_op() {
+    let h = home();
+    let style = |id: &str, style: Value| ops(json!([{"op": "style", "id": id, "style": style}]));
+    let full = apply(&h, &style("section-1", json!({"width": "full"})), None).unwrap();
+    assert_eq!(
+        full.doc.sections[0].width,
+        Some(karb_core::theme::scale::WidthStep::Full)
+    );
+    let v = serde_json::to_value(&full).unwrap();
+    assert_eq!(v["doc"]["sections"][0]["width"], "full");
+    let back = apply(&full, &style("section-1", json!({"width": null})), None).unwrap();
+    assert_eq!(
+        serde_json::to_vec(&back).unwrap(),
+        serde_json::to_vec(&h).unwrap()
+    );
+    // Not on a block, and never a raw value.
+    assert_eq!(
+        err(
+            &h,
+            json!([{"op": "style", "id": "t1", "style": {"width": "full"}}])
+        ),
+        one("/ops/0/style", "style.not_allowed")
+    );
+    assert_eq!(
+        err(
+            &h,
+            json!([{"op": "style", "id": "section-1", "style": {"width": "100%"}}])
+        ),
+        one("/ops/0/style", "style.value")
+    );
+}
+
 // ---- UI primitives stage 4a: bind ----
 
 #[test]
