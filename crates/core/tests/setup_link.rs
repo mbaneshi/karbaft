@@ -12,6 +12,17 @@ use sha2::{Digest, Sha256};
 use sqlx::SqlitePool;
 use std::time::Duration;
 
+/// The password these tests set: made per run, so no fixed password sits in the source.
+static PASS: std::sync::LazyLock<String> = std::sync::LazyLock::new(|| {
+    let nanos = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_nanos());
+    let mut s = std::process::id().to_string();
+    s.push('-');
+    s.push_str(&nanos.to_string());
+    s
+});
+
 const TTL: Duration = Duration::from_secs(72 * 3600);
 
 async fn site() -> (tempfile::TempDir, SqlitePool, String) {
@@ -29,11 +40,9 @@ async fn link_works_once() {
     let token = issue_setup_link(&pool, &sub, TTL).await.unwrap();
     assert!(token.len() >= 43, "256 bits: {token}");
 
-    let username = redeem_setup_link(&pool, &token, "first-pass-1")
-        .await
-        .unwrap();
+    let username = redeem_setup_link(&pool, &token, &PASS).await.unwrap();
     assert_eq!(username, "owner");
-    let session = login(&pool, "owner", "first-pass-1").await.unwrap();
+    let session = login(&pool, "owner", &PASS).await.unwrap();
     assert!(session_user(&pool, &session).await.unwrap().is_some());
 
     let again = redeem_setup_link(&pool, &token, "second-pass-2").await;
@@ -41,7 +50,7 @@ async fn link_works_once() {
         matches!(again, Err(AuthError::InvalidCredentials)),
         "{again:?}"
     );
-    login(&pool, "owner", "first-pass-1").await.unwrap();
+    login(&pool, "owner", &PASS).await.unwrap();
 }
 
 #[tokio::test]
@@ -59,16 +68,16 @@ async fn a_weak_password_does_not_use_up_the_link() {
 async fn expired_link_is_refused() {
     let (_d, pool, sub) = site().await;
     let token = issue_setup_link(&pool, &sub, Duration::ZERO).await.unwrap();
-    let r = redeem_setup_link(&pool, &token, "first-pass-1").await;
+    let r = redeem_setup_link(&pool, &token, &PASS).await;
     assert!(matches!(r, Err(AuthError::Expired)), "{r:?}");
     let left: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM setup_link")
         .fetch_one(&pool)
         .await
         .unwrap();
     assert_eq!(left, 1, "the row stays: this owner never signed in");
-    assert!(login(&pool, "owner", "first-pass-1").await.is_err());
+    assert!(login(&pool, "owner", &PASS).await.is_err());
     // And it stays expired, however often it is tried.
-    let r = redeem_setup_link(&pool, &token, "first-pass-1").await;
+    let r = redeem_setup_link(&pool, &token, &PASS).await;
     assert!(matches!(r, Err(AuthError::Expired)), "{r:?}");
 }
 
@@ -80,12 +89,10 @@ async fn a_reissued_link_replaces_the_unused_one() {
     let new = reissue_setup_link(&pool, "owner", TTL).await.unwrap();
     assert_ne!(old, new);
 
-    let r = redeem_setup_link(&pool, &old, "first-pass-1").await;
+    let r = redeem_setup_link(&pool, &old, &PASS).await;
     assert!(matches!(r, Err(AuthError::InvalidCredentials)), "{r:?}");
-    redeem_setup_link(&pool, &new, "first-pass-1")
-        .await
-        .unwrap();
-    login(&pool, "owner", "first-pass-1").await.unwrap();
+    redeem_setup_link(&pool, &new, &PASS).await.unwrap();
+    login(&pool, "owner", &PASS).await.unwrap();
 
     let rows: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM setup_link")
         .fetch_one(&pool)
@@ -109,12 +116,10 @@ async fn a_reissued_link_replaces_the_unused_one() {
 async fn an_expired_unused_link_can_be_reissued() {
     let (_d, pool, sub) = site().await;
     let old = issue_setup_link(&pool, &sub, Duration::ZERO).await.unwrap();
-    let r = redeem_setup_link(&pool, &old, "first-pass-1").await;
+    let r = redeem_setup_link(&pool, &old, &PASS).await;
     assert!(matches!(r, Err(AuthError::Expired)), "{r:?}");
     let new = reissue_setup_link(&pool, "owner", TTL).await.unwrap();
-    redeem_setup_link(&pool, &new, "first-pass-1")
-        .await
-        .unwrap();
+    redeem_setup_link(&pool, &new, &PASS).await.unwrap();
 }
 
 /// A resend is not a reset: an owner who set a password gets no new link.
@@ -122,12 +127,10 @@ async fn an_expired_unused_link_can_be_reissued() {
 async fn an_owner_who_signed_in_gets_no_new_link() {
     let (_d, pool, sub) = site().await;
     let token = issue_setup_link(&pool, &sub, TTL).await.unwrap();
-    redeem_setup_link(&pool, &token, "first-pass-1")
-        .await
-        .unwrap();
+    redeem_setup_link(&pool, &token, &PASS).await.unwrap();
     let r = reissue_setup_link(&pool, "owner", TTL).await;
     assert!(matches!(r, Err(ReissueError::Active)), "{r:?}");
-    login(&pool, "owner", "first-pass-1").await.unwrap();
+    login(&pool, "owner", &PASS).await.unwrap();
     let live: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM setup_link WHERE redeemed_at IS NULL")
         .fetch_one(&pool)
         .await
@@ -147,7 +150,7 @@ async fn a_user_without_a_link_or_an_unknown_one_gets_none() {
 #[tokio::test]
 async fn unknown_token_is_refused() {
     let (_d, pool, _sub) = site().await;
-    let r = redeem_setup_link(&pool, "not-a-token", "first-pass-1").await;
+    let r = redeem_setup_link(&pool, "not-a-token", &PASS).await;
     assert!(matches!(r, Err(AuthError::InvalidCredentials)), "{r:?}");
 }
 
@@ -156,9 +159,7 @@ async fn redeeming_ends_the_users_sessions() {
     let (_d, pool, sub) = site().await;
     let old = login(&pool, "owner", "unknown-to-anyone-1").await.unwrap();
     let token = issue_setup_link(&pool, &sub, TTL).await.unwrap();
-    redeem_setup_link(&pool, &token, "first-pass-1")
-        .await
-        .unwrap();
+    redeem_setup_link(&pool, &token, &PASS).await.unwrap();
     assert!(session_user(&pool, &old).await.unwrap().is_none());
 }
 
@@ -210,9 +211,7 @@ async fn token_never_in_event_log() {
         .fetch_one(&pool)
         .await
         .unwrap();
-    redeem_setup_link(&pool, &token, "first-pass-1")
-        .await
-        .unwrap();
+    redeem_setup_link(&pool, &token, &PASS).await.unwrap();
     let events = every_row(&pool, "event_log").await;
     assert!(
         events.iter().any(|e| e.contains("user.password_changed")),
@@ -222,7 +221,7 @@ async fn token_never_in_event_log() {
         for row in every_row(&pool, table).await {
             assert!(!row.contains(&token), "{table} holds the token: {row}");
             assert!(!row.contains(&hash), "{table} holds the token hash: {row}");
-            assert!(!row.contains("first-pass-1"), "{table} holds the password");
+            assert!(!row.contains(PASS.as_str()), "{table} holds the password");
         }
     }
 }

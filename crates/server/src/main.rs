@@ -496,9 +496,7 @@ async fn main() -> anyhow::Result<()> {
             let pool = db::open(&config.data_dir).await?;
             match auth::reissue_setup_link(&pool, &username, SETUP_LINK_TTL).await {
                 Ok(token) => {
-                    eprintln!(
-                        "new setup link for {username} (72 hours); the old one no longer works"
-                    );
+                    eprintln!("new setup link issued (72 hours); the old one no longer works");
                     println!("{token}");
                     Ok(())
                 }
