@@ -231,4 +231,15 @@ describe('ToggleGroup', () => {
 		expect(onchange).not.toHaveBeenCalled();
 		expect(screen.getAllByRole('button').filter((b) => b.getAttribute('tabindex') === '0')).toHaveLength(1);
 	});
+
+	it('moves focus between its buttons with the arrow keys, skipping a disabled one', async () => {
+		render(ToggleGroup, { label: 'مرحله', items });
+		const [a, b] = screen.getAllByRole('button');
+		a.focus();
+		await fireEvent.keyDown(a, { key: 'ArrowRight' });
+		await vi.waitFor(() => expect(document.activeElement).toBe(b));
+		await fireEvent.keyDown(b, { key: 'ArrowRight' });
+		await vi.waitFor(() => expect(document.activeElement).toBe(a));
+		expect(pressed()).toEqual(['false', 'false', 'false']);
+	});
 });
