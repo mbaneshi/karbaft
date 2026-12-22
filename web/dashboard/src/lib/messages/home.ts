@@ -4,6 +4,15 @@ import { HOME as EN_HOME } from './en/home';
 
 /** Copy for the operator home (#804) and for the rows its blocks draw. */
 export const HOME = bilingual({
+	/** The menu entry of the operator home while it is not the first screen. */
+	nav: 'اتاق کنترل',
+	title: 'اتاق کنترل',
+	intro: 'آنچه منتظر تصمیم شماست، سرورها و سایت‌ها، درخواست‌های در جریان و کیف پول، در یک نگاه.',
+	refresh: 'تازه‌سازی',
+	/** The link, and the menu entry, to this site's own overview. */
+	siteStatus: 'وضعیت همین سایت',
+	/** At the control address, for anyone the screen is not for. */
+	notHere: 'این صفحه فقط در اتاق کنترل است، برای کسی که اجازهٔ دیدن سرورها را دارد.',
 	/** Under a list that shows only its first rows: how many more there are. */
 	more: (n: number) => `و ${faDigits(n)} مورد دیگر`,
 	/** A host whose last report is healthy and recent. */

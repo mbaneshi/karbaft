@@ -501,7 +501,7 @@ Between Task 2 and this task the dashboard e2e is not green (an entry without it
 
 **Files:** Move `web/dashboard/src/routes/+page.svelte` to `web/dashboard/src/routes/SiteOverview.svelte` (`git mv`, no byte changed); create `src/routes/+page.svelte`, `src/routes/home.test.ts`, `src/routes/control/gate.ts`, `OperatorHome.svelte`, `+page.svelte`, `menu.ts`, `src/routes/overview/+page.svelte`, `menu.ts`; modify `src/routes/overview.test.ts` (the import `./+page.svelte` becomes `./SiteOverview.svelte`), `messages/home.ts`, `messages/en/home.ts`.
 
-- [ ] **Step 1: Write the failing tests** in `home.test.ts` (mock `$app/paths`, `$lib/api/site`, `$lib/api/auth`, `$lib/api/inbox`, `$lib/api/fleet`, `$lib/api/wallet` and the clients the site overview calls; the home address is rendered from `./+page.svelte`):
+- [x] **Step 1: Write the failing tests** in `home.test.ts` (mock `$app/paths`, `$lib/api/site`, `$lib/api/auth`, `$lib/api/inbox`, `$lib/api/fleet`, `$lib/api/wallet` and the clients the site overview calls; the home address is rendered from `./+page.svelte`):
   - `on the control room a person with fleet:read gets the operator home at the home address`: the heading `HOME.title`, four `region`s named by the document's titles in order, each with a link to `/admin/inbox`, `/admin/fleet`, `/admin/fleet/requests`, `/admin/usage`, and the link `HOME.siteStatus` to `/admin/overview`.
   - `without fleet:read the home address draws the site overview and asks none of the home's reads`: `OVERVIEW.intro` is in the document, `HOME.title` is not, and `inbox`, `fleetStatus` and `listSiteRequests` were never called.
   - `on a customer's site the owner gets the site overview, and the gate asks only who the site is`: `me` was not called by the gate.
@@ -509,16 +509,16 @@ Between Task 2 and this task the dashboard e2e is not green (an entry without it
   - `each read is asked once per drawing`; `refresh reads the four again` (after a press on `HOME.refresh` each client was called twice); `a read that fails leaves the other three drawn` (the wallet rejects with a 403: one `alert` with its Persian message, and the three other regions hold their rows).
   - `the control address draws the same screen, and says so to anyone else` (`HOME.notHere`, none of the four reads asked).
   - `the menu entries`: on the control room with `fleet:read`, `overview/menu.ts` gives one entry (`/overview`, section `system`) and `control/menu.ts` none while `OPERATOR_HOME_FIRST` is true; off the control room, and without the permission, both give none. Each `menu.ts` takes the constant as a second argument with the constant as its default, so the off state is tested too.
-- [ ] **Step 2: Run and see them fail.** `pnpm -C web/dashboard test -- home overview`.
-- [ ] **Step 3: Implement.**
+- [x] **Step 2: Run and see them fail.** `pnpm -C web/dashboard test -- home overview`.
+- [x] **Step 3: Implement.**
   - `gate.ts` as in "Interfaces".
   - `OperatorHome.svelte`: `PageHeader` with `HOME.title` and `HOME.intro`; in its actions the link `HOME.siteStatus` to `{base}/overview` and the button `HOME.refresh`; then `{#key attempt}<ViewTree root={fill(SCREENS['operator-home'])} reads={apiReads()} />{/key}`.
   - `src/routes/+page.svelte`: `let who = $state<boolean | null>(OPERATOR_HOME_FIRST ? null : false)`; an effect that sets it from `operator()` while it is `null`; `{#if who === true}<OperatorHome />{:else if who === false}<SiteOverview />{/if}`. Nothing is drawn while it is `null`.
   - `control/+page.svelte`: the same gate; `OperatorHome`, or the kit's `EmptyState` with `HOME.notHere`. `overview/+page.svelte`: `<SiteOverview />`.
   - `control/menu.ts`: on the control room and while the default is off, one entry (`HOME.nav`, `/control`, icon `bell`, order 58, permission `fleet:read`, section `control`). `overview/menu.ts`: on the control room, with `fleet:read` and while the default is on, one entry (`HOME.siteStatus`, `/overview`, icon `globe`, order 48, section `system`). The section `system` is closed unless its page is open, so no existing picture of the menu moves.
-- [ ] **Step 4: Prove the move.** `diff <(git show origin/dev:web/dashboard/src/routes/+page.svelte) web/dashboard/src/routes/SiteOverview.svelte` prints nothing. `git diff origin/dev -- web/dashboard/src/routes/overview.test.ts` shows one line.
-- [ ] **Step 5: Run** `pnpm -C web/dashboard check && pnpm -C web/dashboard test && pnpm -C web/dashboard lint:styles`. Expected: pass, `layout.test.ts` included (its count of 17 menu links off the control room does not change).
-- [ ] **Step 6: Commit.** `feat(dashboard): the operator home is the first screen of the control room for a holder of fleet:read; the site overview keeps its own address (#804)`.
+- [x] **Step 4: Prove the move.** `diff <(git show origin/dev:web/dashboard/src/routes/+page.svelte) web/dashboard/src/routes/SiteOverview.svelte` prints nothing. `git diff origin/dev -- web/dashboard/src/routes/overview.test.ts` shows one line.
+- [x] **Step 5: Run** `pnpm -C web/dashboard check && pnpm -C web/dashboard test && pnpm -C web/dashboard lint:styles`. Expected: pass, `layout.test.ts` included (its count of 17 menu links off the control room does not change).
+- [x] **Step 6: Commit.** `feat(dashboard): the operator home is the first screen of the control room for a holder of fleet:read; the site overview keeps its own address (#804)`.
 
 ### Task 9: The browser proof
 
