@@ -69,6 +69,15 @@ describe('make a demo', () => {
 		expect(screen.getByText(REQUESTS.states.provisioning)).toBeInTheDocument();
 	});
 
+	it('gives a built site\'s address as a link beside its button', async () => {
+		setRows([req('b', 'demo-b', 'ready'), req('f', 'demo-f', 'link_failed'), req('a', 'demo-a', 'requested')]);
+		render(Page);
+		const link = await screen.findByRole('link', { name: 'demo-b.karbaft.ir' });
+		expect(link).toHaveAttribute('href', 'https://demo-b.karbaft.ir');
+		expect(screen.getByRole('link', { name: 'demo-f.karbaft.ir' })).toBeInTheDocument();
+		expect(screen.queryByRole('link', { name: 'demo-a.karbaft.ir' })).not.toBeInTheDocument();
+	});
+
 	it('shows the build steps the host has finished, and reads the rows again', async () => {
 		vi.useFakeTimers({ shouldAdvanceTime: true });
 		setRows([req('a', 'demo-a', 'provisioning', { job_step: 'provisioned' })]);

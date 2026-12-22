@@ -45,6 +45,7 @@ async function mock(page: Page, view: View) {
 	await page.route('**/v1/fleet/status', (route) =>
 		route.fulfill({
 			json: {
+				zone: 'karbaft.ir',
 				stale_after_secs: 900,
 				hosts: [{ host_id: 'arvan-box', received_at: null, ok: false, error: null, report: null, last_ok_at: null }]
 			}

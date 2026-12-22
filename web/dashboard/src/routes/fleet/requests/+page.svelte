@@ -545,6 +545,8 @@
 								{:else if st === 'failed' && RETRYABLE.includes(r.data.failed_step ?? '')}
 									<Button loading={busy === `retry:${r.id}`} onclick={() => act('retry', r.id)}>{REQUESTS.retry}</Button>
 								{:else if st === 'ready' || st === 'link_failed'}
+									{@const url = demoUrl(r.data.site, zone)}
+									{#if url}<a class="site-link" href={url} target="_blank" rel="noopener"><Ltr text={url.slice('https://'.length)} /></a>{/if}
 									<Button loading={busy === `suspend:${r.id}`} onclick={() => act('suspend', r.id)}>{REQUESTS.suspend}</Button>
 								{:else if st === 'suspended'}
 									<Button loading={busy === `resume:${r.id}`} onclick={() => act('resume', r.id)}>{REQUESTS.resume}</Button>
@@ -559,6 +561,13 @@
 </section>
 
 <style>
+	.site-link {
+		display: inline-flex;
+		align-items: center;
+		min-height: var(--size-touch);
+		margin-inline-end: var(--space-2);
+		overflow-wrap: anywhere;
+	}
 	.steps {
 		list-style: none;
 		margin: 0;
