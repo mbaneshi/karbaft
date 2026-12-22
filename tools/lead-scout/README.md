@@ -1,7 +1,8 @@
 # lead-scout
 
 A userland tool that builds a lawful, provenance-tagged list of businesses (dental
-clinics, surveying offices, engineering offices) in Shiraz and the wider Fars province,
+clinics, surveying and engineering offices, salons, restaurants, law offices, mobile
+shops, handicrafts shops) in Shiraz and the wider Fars province,
 written as a **CRM import CSV** (CRM v1 spec). What to look for is an *industry*
 profile and where is an *area*, both data in `src/profiles.ts`: a new trade or region
 is one entry there, and the CRM sees only the `category` text.
@@ -16,7 +17,8 @@ cd tools/lead-scout
 bun install
 bun run scout                 # Shiraz rows → out/leads.csv + out/report.json
 bun run scout --scope fars    # every named clinic in Fars province
-bun run scout --industry surveying   # surveying offices (also: engineering; default: dental)
+bun run scout --industry surveying   # surveying offices (also: engineering, salon, restaurant,
+                                     # law, mobile-shop, handicrafts; default: dental)
 bun run scout --presence      # opt-in: homepage digital-presence check
 bun run scout --print-query   # show the Overpass query
 bun test                      # the gate
@@ -30,7 +32,7 @@ others, so industries never read each other's cache), `--refresh` (re-run the qu
 and `out/` are gitignored: generated lists stay out of git. The same data gives the
 same CSV: rows are sorted by their stable `source_ref`, whatever order Overpass answers in.
 
-The surveying and engineering tags are a starting point and have not been checked
+The tags of every industry but dental are a starting point and have not been checked
 against the live Overpass service; OSM coverage of Iranian offices is uneven, so a
 short result says little about the market.
 

@@ -32,6 +32,31 @@ export const INDUSTRIES = {
     category: "engineering office",
     selectors: ['nwr["office"="engineer"]', 'nwr["name"~"مهندسین مشاور|دفتر مهندسی"]'],
   },
+  salon: {
+    id: "salon",
+    category: "salon",
+    selectors: ['nwr["shop"="hairdresser"]', 'nwr["shop"="beauty"]'],
+  },
+  restaurant: {
+    id: "restaurant",
+    category: "restaurant",
+    selectors: ['nwr["amenity"="restaurant"]', 'nwr["amenity"="cafe"]'],
+  },
+  law: {
+    id: "law",
+    category: "law office",
+    selectors: ['nwr["office"="lawyer"]', 'nwr["name"~"دفتر وکالت|موسسه حقوقی|مؤسسه حقوقی"]'],
+  },
+  "mobile-shop": {
+    id: "mobile-shop",
+    category: "mobile shop",
+    selectors: ['nwr["shop"="mobile_phone"]'],
+  },
+  handicrafts: {
+    id: "handicrafts",
+    category: "handicrafts shop",
+    selectors: ['nwr["shop"="art"]', 'nwr["shop"="gift"]', 'nwr["name"~"صنایع.?دستی"]'],
+  },
 } as const satisfies Record<string, IndustryProfile>;
 
 export type IndustryId = keyof typeof INDUSTRIES;

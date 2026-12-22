@@ -52,6 +52,28 @@ out center tags;`);
     expect(e).not.toContain("surveyor");
   });
 
+  test("each trade a pack exists for has its own profile and its own query", () => {
+    const trades = {
+      salon: ['nwr["shop"="hairdresser"](area.fars);', "salon"],
+      restaurant: ['nwr["amenity"="restaurant"](area.fars);', "restaurant"],
+      law: ['nwr["office"="lawyer"](area.fars);', "law office"],
+      "mobile-shop": ['nwr["shop"="mobile_phone"](area.fars);', "mobile shop"],
+      handicrafts: ['nwr["shop"="gift"](area.fars);', "handicrafts shop"],
+    } as const;
+    for (const [id, [selector, category]] of Object.entries(trades)) {
+      expect(industryOf(id)!.category).toBe(category);
+      const q = buildQuery(id);
+      expect(q).toContain(selector);
+      expect(q).toContain("out center tags");
+      expect(q).not.toContain("dentist");
+      // No other trade's selectors leak into this query.
+      for (const [other, p] of Object.entries(INDUSTRIES)) {
+        if (other === id) continue;
+        for (const s of p.selectors) expect(q).not.toContain(`${s}(area.fars);`);
+      }
+    }
+  });
+
   test("an unknown industry or area throws instead of querying something else", () => {
     expect(() => buildQuery("bakery")).toThrow(/industry/);
     expect(() => buildQuery("dental", "atlantis")).toThrow(/area/);

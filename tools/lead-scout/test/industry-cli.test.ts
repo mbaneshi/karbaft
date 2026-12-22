@@ -18,7 +18,7 @@ const reportOf = (out: string) => JSON.parse(readFileSync(join(out, "report.json
 describe("argument validation", () => {
   const db = build([{ id: 1, name: "کلینیک یک", phones: ["07132345678"] }]);
   const cases: [string, string[], string][] = [
-    ["unknown_industry", ["--industry", "bakery"], "lead-scout: --industry must be one of: dental, surveying, engineering"],
+    ["unknown_industry", ["--industry", "bakery"], "lead-scout: --industry must be one of: dental, surveying, engineering, salon, restaurant, law, mobile-shop, handicrafts"],
     ["permission_needs_db", ["--permission", "exiryab=ref"], "lead-scout: --permission needs --from-clinic-db"],
     ["permission_without_reference", ["--from-clinic-db", db, "--permission", "exiryab"], "lead-scout: --permission: a permission must be <source>=<reference>, both non-empty"],
     ["permission_for_open_source", ["--from-clinic-db", db, "--permission", "osm=anything"], "lead-scout: --permission: that source is already open; no permission is needed"],
