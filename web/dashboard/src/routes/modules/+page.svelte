@@ -6,6 +6,7 @@
 	import { problemMessage } from '$lib/messages';
 	import { MODULES } from '$lib/messages/modules';
 	import type { ModuleInfo } from '$lib/types';
+	import Unlock from './Unlock.svelte';
 
 	/**
 	 * The site's modules as switches (#366). A pack switches on what the
@@ -68,10 +69,15 @@
 {:else}
 	<ul class="modules">
 		{#each items as m (m.id)}
-			<li class="card">
-				<Toggle id="module-{m.id}" label={m.label} checked={m.enabled} disabled={busy !== null} onchange={(v) => flip(m, v)} />
-				{#if MODULES.about[m.id]}<p class="about">{MODULES.about[m.id]}</p>{/if}
-				{#if m.reason}<p class="muted">{MODULES.auto}</p>{/if}
+			<li class="card" id="module-card-{m.id}">
+				{#if m.locked && !m.enabled}
+					<h2 id="module-{m.id}">{m.label}</h2>
+					<Unlock module={m} {reload} />
+				{:else}
+					<Toggle id="module-{m.id}" label={m.label} checked={m.enabled} disabled={busy !== null} onchange={(v) => flip(m, v)} />
+					{#if MODULES.about[m.id]}<p class="about">{MODULES.about[m.id]}</p>{/if}
+					{#if m.reason}<p class="muted">{MODULES.auto}</p>{/if}
+				{/if}
 			</li>
 		{/each}
 	</ul>
@@ -95,6 +101,10 @@
 		border: 1px solid var(--color-border-default);
 		border-radius: var(--radius-card);
 		min-inline-size: 0;
+	}
+	h2 {
+		margin: 0;
+		font-size: inherit;
 	}
 	.about,
 	.muted {

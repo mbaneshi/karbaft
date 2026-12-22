@@ -5,6 +5,15 @@ export const MODULES = {
 	switched: (label: string, on: boolean) => `"${label}" was switched ${on ? 'on' : 'off'}. The menu reloads.`,
 	failed: 'The change was not made:',
 	auto: 'This part is off automatically because a service it needs is not set up for this site.',
+	locked: (label: string, about: string | undefined) =>
+		`"${label}"${about ? ` covers ${about.replace(/\.$/, '').toLowerCase()} and` : ''} opens when you choose "Activate" and pay from the site wallet; your data stays.`,
+	lockedNav: (label: string) => `${label} (locked)`,
+	unlock: 'Activate',
+	offer: (rial: number, days: number) => `${rial.toLocaleString('en-US')} rial for ${days} days`,
+	balance: (rial: number) => `Wallet balance: ${rial.toLocaleString('en-US')} rial`,
+	confirm: 'Pay from the wallet',
+	topup: 'Add wallet credit',
+	noOffer: 'The terms could not be read. Try again shortly.',
 	about: {
 		appointments: 'Online booking, working days, doctors or specialists, and services.',
 		leads: 'Messages and requests visitors send from your site forms.',

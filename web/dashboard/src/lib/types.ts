@@ -177,6 +177,8 @@ export interface ModuleInfo {
 	reason: string | null;
 	entities: EntityInfo[];
 	settings: Group[];
+	/** Present while the feature is sold on this site and the site has no entitlement. */
+	locked?: { feature: string; unit: string; trial_available: boolean };
 }
 
 export interface EntityRow {

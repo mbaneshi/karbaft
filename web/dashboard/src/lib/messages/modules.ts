@@ -9,6 +9,16 @@ export const MODULES = bilingual({
 	switched: (label: string, on: boolean) => `«${label}» ${on ? 'روشن' : 'خاموش'} شد. منو دوباره بارگذاری می‌شود.`,
 	failed: 'تغییر انجام نشد:',
 	auto: 'این بخش خودکار خاموش است، چون سرویسی که لازم دارد برای این سایت تنظیم نشده.',
+	/** One sentence: what a locked feature does and how to get it. */
+	locked: (label: string, about: string | undefined) =>
+		`«${label}»${about ? ` برای ${about.replace(/\.$/, '')} است و` : ''} با «فعال‌سازی» و پرداخت از کیف پول سایت باز می‌شود؛ داده‌هایتان می‌ماند.`,
+	lockedNav: (label: string) => `${label} (قفل)`,
+	unlock: 'فعال‌سازی',
+	offer: (rial: number, days: number) => `${rial.toLocaleString('fa-IR')} ریال برای ${days.toLocaleString('fa-IR')} روز`,
+	balance: (rial: number) => `موجودی کیف پول: ${rial.toLocaleString('fa-IR')} ریال`,
+	confirm: 'پرداخت از کیف پول',
+	topup: 'افزایش اعتبار کیف پول',
+	noOffer: 'شرایط فعال‌سازی خوانده نشد. کمی بعد دوباره تلاش کنید.',
 	/** One plain line per module id; a module without one shows only its name. */
 	about: {
 		appointments: 'نوبت‌دهی آنلاین، روز کاری، پزشکان یا کارشناسان و خدمات.',
