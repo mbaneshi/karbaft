@@ -19,7 +19,7 @@ use std::time::Instant;
 /// runs on the site's own machines ([`super::AiProvider::is_local`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
-#[schemars(inline, extend("x-labels" = ["خاموش", "روشن", "فقط مدل محلی"]))]
+#[schemars(inline, extend("x-labels" = ["خاموش", "روشن (آنلاین)", "فقط مدل محلی"]))]
 pub enum AiMode {
     Off,
     #[default]
@@ -36,7 +36,7 @@ pub struct AiSettings {
     #[serde(default)]
     #[schemars(extend(
         "x-label" = "هوش مصنوعی",
-        "x-hint" = "خاموش: هیچ متنی برای مدل فرستاده نمی‌شود. فقط مدل محلی: متن از دستگاه‌های خودتان بیرون نمی‌رود."
+        "x-hint" = "خاموش: هیچ متنی برای مدل فرستاده نمی‌شود. روشن: متن پس از پوشاندن شماره‌ها و ایمیل‌ها برای سرویس هوش مصنوعی فرستاده می‌شود. فقط مدل محلی: متن فقط به مدلی می‌رسد که روی سرور خود این سایت اجرا می‌شود."
     ))]
     pub mode: AiMode,
 }

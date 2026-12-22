@@ -1031,6 +1031,20 @@ mod ai_tests {
     }
 
     #[test]
+    fn an_ai_entry_is_local_only_when_it_says_so() {
+        let entry = |extra: &str| {
+            load(&format!(
+                "[[ai]]\nid = \"local\"\napi_base = \"http://127.0.0.1:8080/v1\"\nmodel = \"m\"\n{extra}"
+            ))
+        };
+        assert!(!entry("").unwrap().ai[0].local);
+        assert!(entry("local = true\n").unwrap().ai[0].local);
+        assert!(!entry("local = false\n").unwrap().ai[0].local);
+        let e = format!("{:#}", entry("local = \"yes\"\n").err().unwrap());
+        assert!(e.contains("local must be true or false"), "{e}");
+    }
+
+    #[test]
     fn sms_entries_parse_and_reject_bad_input() {
         let c =
             load("[[sms]]\nprovider = \"kavenegar\"\nkey_file = \"/k/kv\"\nsender = \"1000\"\n")

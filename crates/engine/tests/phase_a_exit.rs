@@ -1238,6 +1238,54 @@ async fn a_model_step_leaves_one_invocation_row() {
     );
 }
 
+/// A provider that voids its own hold mid-call, so the capture that follows
+/// fails after the model call really happened.
+struct VoidsHold {
+    pool: SqlitePool,
+    calls: AtomicUsize,
+}
+
+#[async_trait]
+impl AiProvider for VoidsHold {
+    fn id(&self) -> &str {
+        "p1"
+    }
+    async fn complete(&self, _: &AiRequest) -> Result<AiResponse, CapabilityError> {
+        self.calls.fetch_add(1, Ordering::SeqCst);
+        sqlx::query("UPDATE wallet_hold SET state = 'released' WHERE ref LIKE 'ai:%'")
+            .execute(&self.pool)
+            .await
+            .map_err(|e| CapabilityError::Other(e.into()))?;
+        answer("ok")
+    }
+}
+
+#[tokio::test]
+async fn an_answer_the_wallet_did_not_charge_is_used_and_not_asked_for_again() {
+    let mut t = setup(cheap()).await;
+    fund(&t, 1_000_000).await;
+    let voids = Arc::new(VoidsHold {
+        pool: t.pool.clone(),
+        calls: AtomicUsize::new(0),
+    });
+    let mut providers: BTreeMap<String, Arc<dyn AiProvider>> = BTreeMap::new();
+    providers.insert("p1".into(), voids.clone());
+    t.deps.gateway = Arc::new(Gateway::new(config().routing, "n1", providers));
+    let runner = Runner::new(t.deps.clone());
+    let id = new_run(&t, 300_000).await;
+
+    assert_eq!(runner.work_once("w1").await.unwrap(), 1);
+    // The step is not redone, so the provider is paid once.
+    assert_eq!(status(&t, &id).await, RunStatus::Done);
+    assert_eq!(voids.calls.load(Ordering::SeqCst), 1);
+    let rows = telemetry::list(&t.pool, &InvocationFilter::default())
+        .await
+        .unwrap();
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0].inv.status, InvStatus::Error);
+    assert_eq!(rows[0].inv.customer_charge_rial, 0);
+}
+
 /// Saves the site's `ai` setting, as its owner does on the settings screen.
 async fn set_ai_mode(t: &T, mode: &str, version: i64) {
     let mut registry = karb_core::settings::Registry::new();

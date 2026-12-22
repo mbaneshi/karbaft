@@ -369,6 +369,13 @@ mod tests {
     }
 
     #[test]
+    fn a_provider_is_local_only_when_marked() {
+        assert!(!p("http://127.0.0.1:8080/v1").is_local());
+        assert!(p("http://127.0.0.1:8080/v1").local(true).is_local());
+        assert!(!p("http://127.0.0.1:8080/v1").local(false).is_local());
+    }
+
+    #[test]
     fn url_keeps_base_path() {
         assert_eq!(
             p("https://api.avalai.ir/v1").url().as_str(),

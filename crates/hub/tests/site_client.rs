@@ -172,6 +172,15 @@ async fn chat_status_mapping() {
         chat_err(403, r#"{"code":"auth.forbidden"}"#).await,
         SiteError::Forbidden
     );
+    // The site's own switch for AI: not a permission issue, not an outage.
+    assert_eq!(
+        chat_err(403, r#"{"code":"ai.off"}"#).await,
+        SiteError::AiOff
+    );
+    assert_eq!(
+        chat_err(503, r#"{"code":"ai.no_local_model"}"#).await,
+        SiteError::NoLocalModel
+    );
     // Any other 403 (e.g. a cross-origin refusal) is not a permission issue.
     assert_eq!(
         chat_err(403, r#"{"code":"request.cross_origin"}"#).await,
