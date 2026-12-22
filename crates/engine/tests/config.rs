@@ -499,6 +499,12 @@ fn each_bad_workflow_names_its_problem_and_quotes_nothing() {
             "budget",
             RULE.replace("budget_usd = 0.05", "budget_usd = 9.0"),
         ),
+        // More than the role allows, though the site would allow it.
+        (
+            "budget",
+            RULE.replace("budget_usd = 0.05", "budget_usd = 0.25"),
+        ),
+        ("turns", RULE.replace("max_turns = 2", "max_turns = 25")),
         (
             "budget",
             rule_only.replace("budget_usd = 0.05", "budget_usd = -1.0"),

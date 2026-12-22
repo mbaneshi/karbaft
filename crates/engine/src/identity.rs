@@ -58,6 +58,9 @@ pub fn role_actor(
         .into_iter()
         .flat_map(|a| a.tools.iter())
         .filter_map(|t| tool_perms.get(t))
+        // The engine's own commands are for people: an agent never holds
+        // the grant that decides its approvals or switches a workflow.
+        .filter(|p| !p.starts_with("engine:"))
         .cloned()
         .collect();
     Actor::agent_in_role(owner, role, &allowed)

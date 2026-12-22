@@ -281,10 +281,11 @@ impl Runner {
         };
         let on = match &run.workflow {
             None => true,
-            Some(name) => WorkflowStore::new(self.deps.pool.clone(), self.deps.clock.clone())
-                .get(name)
-                .await?
-                .is_some_and(|s| s.on),
+            Some(name) => {
+                WorkflowStore::new(self.deps.pool.clone(), self.deps.clock.clone())
+                    .lends(name, run.owner_sub.as_deref())
+                    .await?
+            }
         };
         // Routed by the run's pinned config; the guarded providers (and their
         // breakers) are the gateway's shared ones. A rule needs no route.
@@ -296,7 +297,10 @@ impl Runner {
         });
         let stop = match (&plan, on) {
             (Err(why), _) => Some((*why, RunStatus::Failed)),
-            (Ok(_), false) => Some(("its workflow is off", RunStatus::Cancelled)),
+            (Ok(_), false) => Some((
+                "its workflow is off or has another owner",
+                RunStatus::Cancelled,
+            )),
             (Ok((Some(_), _)), true) if sender.is_none() => Some((
                 "no provider route for the role's model class",
                 RunStatus::Failed,
@@ -521,8 +525,9 @@ impl Runner {
     /// switch at the tool's governed tier (config tier floored by the
     /// kernel), then the gate. `approval` is the decided approval the run
     /// was parked on. `fixed` marks a fixed step of the run: it passes the
-    /// same switch, gate, effect key and approval path as a model's call,
-    /// and is recorded as the run's own (`Provenance::Internal`).
+    /// same switch, gate, effect key and approval path as a model's call.
+    /// It is recorded as the run's own (`Provenance::Internal`) unless its
+    /// input holds a value from the run's input, which the caller chose.
     async fn tool_step(
         &self,
         c: &Claimed,
@@ -530,7 +535,12 @@ impl Runner {
         approval: Option<&str>,
         fixed: bool,
     ) -> anyhow::Result<Flow> {
-        let provenance = if fixed {
+        let literal = fixed
+            && c.fixed
+                .iter()
+                .enumerate()
+                .any(|(i, f)| call.id == format!("fixed:{i}") && !f.filled);
+        let provenance = if literal {
             Provenance::Internal
         } else {
             Provenance::Untrusted
@@ -585,7 +595,7 @@ impl Runner {
             (GateDecision::NeedsApproval, Some(input)) => match approval {
                 Some(id) => self.resume_approval(c, step_no, &command, input, id).await,
                 None => {
-                    self.request_approval(c, step_no, &command, &input, provenance)
+                    self.request_approval(c, step_no, &command, &input, provenance, fixed)
                         .await
                 }
             },
@@ -674,9 +684,10 @@ impl Runner {
         command: &str,
         input: &Value,
         provenance: Provenance,
+        fixed: bool,
     ) -> anyhow::Result<Flow> {
         let summary = match &c.run.workflow {
-            Some(workflow) if provenance == Provenance::Internal => {
+            Some(workflow) if fixed => {
                 format!("Workflow `{workflow}` asks to run `{command}`.")
             }
             _ => format!("Agent `{}` asks to run `{command}`.", c.run.role),

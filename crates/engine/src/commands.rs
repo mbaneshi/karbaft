@@ -165,6 +165,7 @@ impl Command for ListWorkflows {
 }
 
 #[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct StartRunInput {
     pub workflow: String,
     /// A JSON object. The workflow's fixed steps read their values from it.

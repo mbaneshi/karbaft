@@ -324,6 +324,22 @@ fn an_internal_write_still_needs_approval() {
 }
 
 stub!(DecideChangeset, "decide_changeset", "changeset:decide");
+stub!(DecideApproval, "decide_approval", "engine:approve");
+
+#[test]
+fn role_actor_never_holds_an_engine_grant() {
+    let mut cmds = Commands::new(Arc::new(RolePolicy));
+    cmds.register(ReadPage);
+    cmds.register(DecideApproval);
+    let tp = tool_permissions(&cmds);
+    let mut cfg = cfg();
+    cfg.agents.insert(
+        "reviewer".into(),
+        agent("reviewer", &["read_page", "decide_approval"]),
+    );
+    let a = role_actor(&human(&["*:*"]), &cfg, "reviewer", &tp);
+    assert_eq!(a.perms, vec!["web:read".to_string()]);
+}
 
 #[test]
 fn role_actor_never_holds_a_changeset_grant() {

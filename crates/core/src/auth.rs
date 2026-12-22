@@ -101,7 +101,7 @@ impl Actor {
     /// The agent a run acts as, in one role, for the person who switched its
     /// workflow on. It holds each permission in `allowed` that `owner` holds,
     /// as an exact string, and nothing else: never a wildcard, and never a
-    /// `changeset:` or `proposal:` grant, so it cannot decide what it proposed.
+    /// `changeset:` or `proposal:` grant, the kernel's two grants to decide.
     pub fn agent_in_role(owner: &Actor, role: &str, allowed: &[String]) -> Actor {
         let ceiling = Actor::agent_for(owner);
         let mut perms: Vec<String> = allowed

@@ -137,6 +137,9 @@ pub struct FixedStep {
     pub command: String,
     pub input: Value,
     pub stop_unless: Option<String>,
+    /// The input holds a value from the run's input, which the caller of
+    /// `engine.run.start` chose: the step is recorded as untrusted content.
+    pub filled: bool,
 }
 
 impl WorkflowDef {
@@ -177,10 +180,13 @@ impl WorkflowDef {
                 StepDef::Model { .. } => None,
             })
             .map(|(command, template, stop_unless)| {
+                let mut keys = Vec::new();
+                placeholder_keys(template, &mut keys).ok()?;
                 Some(FixedStep {
                     command: command.clone(),
                     input: fill(template, input)?,
                     stop_unless: stop_unless.clone(),
+                    filled: !keys.is_empty(),
                 })
             })
             .collect()
@@ -240,11 +246,18 @@ fn problem(cfg: &EngineConfig, file_stem: &str, w: &WorkflowDef) -> Option<&'sta
     if !(w.budget_usd.is_finite() && w.budget_usd >= 0.0) {
         return Some("budget");
     }
+    // A workflow never asks for more than its role or the site allows.
+    if w.max_turns > agent.max_turns.min(cfg.budgets.max_turns) {
+        return Some("turns");
+    }
+    if w.budget_usd > agent.per_run_usd.min(cfg.budgets.per_run_usd) {
+        return Some("budget");
+    }
     if models == 1 {
         if w.max_turns == 0 {
             return Some("turns");
         }
-        if w.budget_usd <= 0.0 || w.budget_usd > cfg.budgets.per_run_usd {
+        if w.budget_usd <= 0.0 {
             return Some("budget");
         }
     }
@@ -348,6 +361,16 @@ impl WorkflowStore {
             on,
             owner_sub,
         }))
+    }
+
+    /// Whether `workflow` still lends itself to a run owned by `owner`: it
+    /// is on, and the person who turned it on is that owner. A run started
+    /// under an earlier owner stops when someone else takes the workflow.
+    pub async fn lends(&self, workflow: &str, owner: Option<&str>) -> anyhow::Result<bool> {
+        Ok(self
+            .get(workflow)
+            .await?
+            .is_some_and(|s| s.on && Some(s.owner_sub.as_str()) == owner))
     }
 
     pub async fn all(&self) -> anyhow::Result<Vec<WorkflowSwitch>> {

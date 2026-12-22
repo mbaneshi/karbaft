@@ -111,14 +111,21 @@ pub(super) fn replay(steps: &[StepRecord], c: &Claimed) -> anyhow::Result<Replay
                     continue;
                 }
                 let output = s.output.clone().unwrap_or(Value::Null);
-                // A missing value counts as not true: the run stops.
-                let goes_on = step.stop_unless.as_deref().is_none_or(|pointer| {
-                    output
-                        .get("result")
-                        .and_then(|r| r.pointer(pointer))
+                let goes_on = match (step.stop_unless.as_deref(), output.get("result")) {
+                    (None, _) => true,
+                    // The step's effect happened but its result was never
+                    // stored (a crash between the two): the run cannot tell
+                    // whether to go on, so it fails where a person sees it.
+                    (Some(_), None) => {
+                        ends = ends.or(Some(RunStatus::Failed));
+                        false
+                    }
+                    // A missing value counts as not true: the run stops.
+                    (Some(pointer), Some(result)) => result
+                        .pointer(pointer)
                         .and_then(Value::as_bool)
-                        .unwrap_or(false)
-                });
+                        .unwrap_or(false),
+                };
                 if !goes_on || (fixed_left == 0 && c.prompt.is_none()) {
                     ends = ends.or(Some(RunStatus::Done));
                 }

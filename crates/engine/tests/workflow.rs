@@ -271,6 +271,21 @@ fn config() -> EngineConfig {
             ),
             workflow("ask", vec![command("test.send", None)]),
             workflow(
+                "claim",
+                vec![
+                    command("test.write", Some("/written")),
+                    command("test.read", None),
+                ],
+            ),
+            workflow(
+                "literal",
+                vec![StepDef::Command {
+                    command: "test.read".into(),
+                    input: json!({"id": "all"}),
+                    stop_unless: None,
+                }],
+            ),
+            workflow(
                 "draft",
                 vec![
                     command("test.read", None),
@@ -528,7 +543,7 @@ async fn setup() -> T {
     }
 }
 
-fn code(e: &CommandError) -> String {
+fn code(e: &impl std::fmt::Debug) -> String {
     format!("{e:?}")
 }
 
@@ -560,13 +575,14 @@ async fn a_rule_runs_its_steps_as_its_owner_and_calls_no_model() {
             .unwrap();
     assert_eq!(logged, Some(cause));
 
-    // Two fixed steps, the run's own; no model call and no money held.
+    // Two fixed steps; no model call and no money held. Their input holds
+    // a value the caller chose, so they are recorded as untrusted content.
     let steps = t.journal.steps(&id).await.unwrap();
     assert_eq!(
         steps.iter().map(|s| s.kind).collect::<Vec<_>>(),
         [StepKind::Tool, StepKind::Tool]
     );
-    assert!(steps.iter().all(|s| s.provenance == Provenance::Internal));
+    assert!(steps.iter().all(|s| s.provenance == Provenance::Untrusted));
     assert!(t.p1.seen.lock().unwrap().is_empty());
     assert_eq!(t.count("SELECT COUNT(*) FROM wallet_hold").await, 0);
     // The start is logged under the caller's cause, with no values.
@@ -747,7 +763,7 @@ async fn a_fixed_step_that_needs_approval_parks_then_finishes_from_the_approvers
     .fetch_one(&t.pool)
     .await
     .unwrap();
-    assert_eq!(provenance, "internal");
+    assert_eq!(provenance, "untrusted");
     assert_eq!(summary, "Workflow `ask` asks to run `test.send`.");
     // Asking for the approval is the run's own write: it names the owner.
     assert_eq!(cause, Some(format!("engine:{}:for:mina", id.0)));
@@ -886,7 +902,7 @@ async fn a_models_call_is_never_taken_for_a_fixed_step() {
     assert_eq!(
         steps.iter().map(|s| s.provenance).collect::<Vec<_>>(),
         [
-            Provenance::Internal,
+            Provenance::Untrusted,
             Provenance::Internal,
             Provenance::Untrusted,
             Provenance::Internal
@@ -1022,4 +1038,99 @@ async fn a_start_with_a_bad_key_or_input_is_refused_without_quoting_it() {
         assert!(!text.contains("secret-value") && !text.contains("has space"));
     }
     assert_eq!(t.count("SELECT COUNT(*) FROM engine_run").await, 0);
+}
+
+#[tokio::test]
+async fn a_step_whose_input_is_all_the_workflows_text_is_the_runs_own() {
+    let t = setup().await;
+    t.turn_on(&t.mina(), "literal").await;
+    let id = t.started("literal").await;
+    assert_eq!(t.runner().work_once("w1").await.unwrap(), 1);
+    assert_eq!(t.status(&id).await, RunStatus::Done);
+    let steps = t.journal.steps(&id).await.unwrap();
+    assert_eq!(steps[0].provenance, Provenance::Internal);
+}
+
+#[tokio::test]
+async fn a_step_that_decides_whether_to_go_on_fails_the_run_when_its_result_was_lost() {
+    let t = setup().await;
+    t.turn_on(&t.mina(), "claim").await;
+    let id = t.started("claim").await;
+    // The process dies after the write commits, before its result is stored.
+    t.crash_once.store(true, Ordering::SeqCst);
+    let doomed = t.runner();
+    let crashed = tokio::spawn(async move { doomed.work_once("w1").await }).await;
+    assert!(crashed.unwrap_err().is_panic());
+
+    t.clock.advance(Duration::seconds(61));
+    assert_eq!(t.runner().work_once("w2").await.unwrap(), 1);
+    // The write is not repeated, the next step does not run, and the run
+    // does not claim to be done.
+    assert_eq!(t.status(&id).await, RunStatus::Failed);
+    assert_eq!(t.ran.lock().unwrap().len(), 1);
+    assert_eq!(t.reads.load(Ordering::SeqCst), 0);
+}
+
+async fn set(t: &T, who: &Ctx, name: &str, on: bool) {
+    t.commands
+        .run(who, "engine.workflow.set", json!({"name": name, "on": on}))
+        .await
+        .unwrap();
+}
+
+#[tokio::test]
+async fn an_approval_of_a_workflow_that_was_turned_off_cannot_be_approved() {
+    let t = setup().await;
+    t.turn_on(&t.mina(), "ask").await;
+    let id = t.started("ask").await;
+    let runner = t.runner();
+    runner.work_once("w1").await.unwrap();
+    let approval = approval_of(&t, &id).await;
+
+    set(&t, &t.mina(), "ask", false).await;
+    let err = t
+        .proposals
+        .decide(&t.mina(), &approval, true)
+        .await
+        .unwrap_err();
+    assert!(code(&err).contains("engine.workflow.off"), "{err:?}");
+    assert!(t.ran.lock().unwrap().is_empty());
+    assert_eq!(t.status(&id).await, RunStatus::Parked);
+
+    // It can still be rejected, which ends the run.
+    t.proposals
+        .decide(&t.mina(), &approval, false)
+        .await
+        .unwrap();
+    t.sched.tick().await.unwrap();
+    assert_eq!(runner.work_once("w1").await.unwrap(), 1);
+    assert_eq!(t.status(&id).await, RunStatus::Cancelled);
+    assert!(t.ran.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn a_run_stops_when_another_person_takes_its_workflow() {
+    let t = setup().await;
+    t.turn_on(&t.mina(), "rule").await;
+    let waiting = t.started("rule").await;
+    t.turn_on(&t.mina(), "ask").await;
+    let parked = t.started("ask").await;
+    let runner = t.runner();
+    // Reza takes `rule` before the run is worked, and `ask` while its run
+    // waits for an approval.
+    set(&t, &t.mina(), "rule", false).await;
+    t.turn_on(&t.person("reza", REZA), "rule").await;
+    assert_eq!(runner.work_once("w1").await.unwrap(), 2);
+    assert_eq!(t.status(&waiting).await, RunStatus::Cancelled);
+    assert_eq!(t.reads.load(Ordering::SeqCst), 0);
+
+    let approval = approval_of(&t, &parked).await;
+    t.turn_on(&t.person("reza", REZA), "ask").await;
+    let err = t
+        .proposals
+        .decide(&t.mina(), &approval, true)
+        .await
+        .unwrap_err();
+    assert!(code(&err).contains("engine.workflow.off"), "{err:?}");
+    assert!(t.ran.lock().unwrap().is_empty());
 }
