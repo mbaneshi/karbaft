@@ -8,18 +8,20 @@ import { toCsv } from "../src/csv.ts";
 import { build } from "./helpers/clinicdb-fixture.ts";
 
 describe("clinicdb", () => {
-  test("empty_string_source_leaves_no_trailing_upstream", () => {
-    const { rows } = readClinicRows(build([{ id: 9, name: "منبع خالی", sources: [""] }]));
-    expect(rows[0]!.usage_restrictions).toBe("find-clinic export");
-  });
-
-  test("no_dangling_upstream_without_sources", () => {
-    const { rows } = readClinicRows(build([{ id: 8, name: "بدون منبع", sources: [] }]));
-    expect(rows[0]!.usage_restrictions).toBe("find-clinic export");
+  test("a blank source counts as no source, and a row with no source is left out (fail closed)", () => {
+    const res = readClinicRows(
+      build([
+        { id: 9, name: "منبع خالی", sources: [""] },
+        { id: 8, name: "بدون منبع", sources: [] },
+      ]),
+    );
+    expect(res.rows).toHaveLength(0);
+    expect(res.skipped.no_provenance).toBe(2);
+    expect(res.skipped.restricted).toBe(0);
   });
 
   test("maps_a_clinic_with_provenance", () => {
-    const { rows } = readClinicRows(build([{ id: 7, name: "کلینیک تست", phones: ["07132345678"], sources: ["osm", "divar", "osm"] }]));
+    const { rows } = readClinicRows(build([{ id: 7, name: "کلینیک تست", phones: ["07132345678"], sources: ["osm", "osm"] }]));
     expect(rows).toHaveLength(1);
     const r = rows[0]!;
     expect(r.source).toBe("import");
@@ -28,9 +30,41 @@ describe("clinicdb", () => {
     expect(r.category).toBe("dental clinic");
     expect(new Date(r.collected_at).toISOString()).toBe("2026-12-01T10:30:00.000Z");
     expect(r.usage_restrictions).toContain("ODbL");
-    expect(r.usage_restrictions).toContain("find-clinic export; upstream: divar, osm");
+    expect(r.usage_restrictions).toContain("find-clinic export; upstream: osm");
     expect(r.district).toBe("");
     expect(r.notes).toBe("name_en=Test Clinic; instagram=testclinic; lat=29.61; lon=52.53");
+  });
+
+  test("a row that names a source which is not open is left out and counted per source", () => {
+    const res = readClinicRows(
+      build([
+        { id: 1, name: "باز", sources: ["osm"] },
+        { id: 2, name: "محدود", sources: ["exiryab"] },
+        { id: 3, name: "ترکیبی", sources: ["osm", "exiryab"] },
+        { id: 4, name: "ناشناخته", sources: ["divar"] },
+        { id: 5, name: "اورچر", sources: ["overture"] },
+      ]),
+    );
+    expect(res.rows.map((r) => r.source_ref)).toEqual(["find-clinic:1"]);
+    expect(res.skipped.restricted).toBe(4);
+    expect(res.restricted_by_source).toEqual({ exiryab: 2, divar: 1, overture: 1 });
+  });
+
+  test("a recorded permission lets that source through and puts the reference on the row", () => {
+    const path = build([
+      { id: 2, name: "محدود", sources: ["exiryab"] },
+      { id: 4, name: "ناشناخته", sources: ["divar"] },
+    ]);
+    const res = readClinicRows(path, { permissions: [{ source: "exiryab", reference: "written reply, ref 12" }] });
+    expect(res.rows.map((r) => r.source_ref)).toEqual(["find-clinic:2"]);
+    expect(res.rows[0]!.usage_restrictions).toContain("permission: exiryab=written reply, ref 12");
+    expect(res.restricted_by_source).toEqual({ divar: 1 });
+  });
+
+  test("the category can be set by the caller, and defaults to dental", () => {
+    const path = build([{ id: 1, name: "الف" }]);
+    expect(readClinicRows(path).rows[0]!.category).toBe("dental clinic");
+    expect(readClinicRows(path, { category: "surveying office" }).rows[0]!.category).toBe("surveying office");
   });
 
   test("landline_only_in_phone", () => {
