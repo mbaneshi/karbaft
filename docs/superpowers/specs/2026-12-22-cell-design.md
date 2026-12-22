@@ -1,0 +1,357 @@
+# The cell: one digital home for every entity
+
+**Date:** 2026-12-22 · **Status:** draft for the founder (issue #807). Design only: nothing here is built, and no code, server, DNS or provider account changes with this document. No keystone gets a plan until the founder has answered the table in section 12.
+**Asked for by the founder on 2026-12-22**, in chat. His words are kept in section 1.
+**Box:** all three. The engine gains primitives, the customer space becomes the cell, the control room becomes the registry of cells.
+**Builds on:** `PRINCIPLES.md`, `KERNEL.md`, FD-52 to FD-58, ADR 0005, 0006, 0009, 0010, 0014, 0015, 0016, 0017, 0020, 0022, 0025, 0029, 0032 to 0050, `2026-12-17-ai-native-business-os-design.md`, `2026-12-20-ai-native-primitives.md` (#628), `2026-12-18-envelope-design.md` (#575), `2026-12-19-multi-brand-multi-market-model.md`, `2026-12-17-android-owner-app-design.md`, `2026-12-20-roles-staff-and-accounts-design.md`, `2026-12-21-foreign-adapter-contracts.md`.
+**Gives one map to, and does not replace:** #589 (autonomous digital workspace), #592 (sovereign digital entities), #593 (business as a codebase), #594 (governed self-extension), #381 (personal digital OS), #538 (organisation architecture), #539 (agentic architecture), #537 (module architecture), #459 (MCP server), #324 (unified inbox), #323 (data in and out), #326 (goals and a background agent).
+**Proposed decision records:** ADR 0808 (the cell's home and repository), ADR 0809 (record types at run time), ADR 0810 (the device protocol).
+
+## 1. Intent
+
+The founder's request, shortened and in his order:
+
+- Web, dashboard, desktop and Android, for an individual, a business, an organisation, a government and an international body.
+- Each one on its own Ubuntu home, tracked with `gh` and landing on GitHub as a private repository, on our stack.
+- Each app understands its owner and helps by AI with everything the owner needs: tasks, jobs, intentions, goals, projects, workflows. Each owner gets its own digital-transformation infrastructure: AI-native and agentic.
+- Any model and any medium: text, voice, image, video, 3D.
+- Any language, geography, industry and culture.
+- Many income channels: social networks, messengers, video platforms.
+- Any input and output, any file, as import and export.
+- UI, logic and data are configurable and extensible, by a person and by the AI.
+- Payment, blockchain, and integration with any application.
+- In the spirit of an AI desktop app, an AI co-worker and an agent infrastructure, but for any business, any work, any person, any entity.
+
+This document treats that as an engineering problem and answers three questions: what does it reduce to, what of it exists on `dev`, and what is built next.
+
+## 2. The reduction
+
+"Anything" is reachable only when it is a small closed set of primitives in the kernel, plus open sets that arrive as data. Each "any" in section 1 maps to one primitive:
+
+| "Any…" | The closed primitive | The open set, as data |
+|---|---|---|
+| entity | **Cell**: identity, boundary, state, policy, agents | cell kinds, organisation shapes |
+| input and output | **Envelope**, through a receptor (in) or an actuator (out) | receptors, channels, file types |
+| data | **Record** and **Document**, each described by a **Definition** | record types, fields, relations |
+| change | **Command** under **Policy**, logged as an **Event** | commands of modules and of run-time types |
+| UI | **Node** tree and **View**, edited by **Change** operations | blocks, views, pieces, screens, themes |
+| logic | **Subscription**, **Job**, **Run**, expressions, sandboxed code | workflows, rules, skills, tools |
+| intention | Goal, project, task, run, measured outcome | goals, measures, autonomy grants |
+| model | **AI gate** with one port per medium | providers, models, prompts |
+| integration | **Adapter** behind a port, a protocol projection, or a **Device** | providers, MCP servers, devices |
+| place and trade | **Pack**: industry × market × organisation type | packs, languages, price books |
+| value | **Money** with a currency, one ledger | gateways, chains |
+
+Two rules keep the set closed:
+
+1. A new kind of thing is first tried as data over the existing primitives. A primitive is added only by the kernel rule (two consumers to enter, three to freeze).
+2. Every primitive is reachable the same way by a person, an agent, a module and another cell: through a Command. There is no second door.
+
+## 3. Goals, non-goals, anti-goals
+
+**Goals**
+
+- One cell format that fits a person, a shop, a ministry department and a company with branches, differing only in data.
+- The whole declarative state of a cell is text under version control, so a cell can be read, reviewed, branched, copied and rebuilt.
+- An agent that works toward the owner's goals inside limits the owner set, on every surface the owner uses.
+- Any medium in, any medium out, through one door each way.
+- New record types, screens, rules and tools without a new binary.
+- Desktop and phone as first-class surfaces and as the agent's hands.
+- Cells that deal with each other as peers.
+
+**Non-goals of this document**
+
+- Prices, brands and market order. FD-52 to FD-58 and #545 (the go-to-market roadmap) stand.
+- A plan for any keystone. Each gets its own plan after section 12 is answered.
+- Replacing a module that exists. Modules keep their compiled record types.
+
+**Anti-goals**
+
+- A second write path. Nothing in this design writes state except a Command.
+- Personal data in a repository, a log, an event or a prompt that was not redacted.
+- An agent action that reaches the outside world above its granted autonomy.
+- A foreign service on the critical path of an `iran` cell (FD-21, ADR 0029).
+- A shared multi-tenant process (rejected in ADR 0020).
+
+## 4. What stands
+
+This design changes none of these: the hard constraints of `.claude/CLAUDE.md`; the two lanes (ADR 0029); the order of work (FD-42, FD-43) and the founder's order for AI, platform then senses then heartbeat; approvals decided in the dashboard (FD-56); the approver executes (ADR 0025); every production step needs the founder's go; one merger (`release-agent`); kernel changes need the `core-change` label; capabilities are built in-house as karb modules (FD-41).
+
+## 5. Today
+
+Read from `dev` at `4bdbcc5` on 2026-12-22. "Built" means merged; whether it is switched on for a live site was not checked.
+
+| Primitive | State | Where |
+|---|---|---|
+| Command, Policy, autonomy per command | built; 144 commands in the default build | `core/command.rs`, `core/policy.rs`, `SYSTEM_MAP.md` |
+| Event log, hash-chained | built | `core/eventlog.rs` |
+| Definition (kinds: block, record, composition, view) | built | `core/definition.rs`, ADR 0032 |
+| Record store | built for compiled types: one table per type with `id`, `data` (JSON), `version`, `search_key` | `core/entity/mod.rs` |
+| Record types at run time | not built; ADR 0010 accepted fields at run time, not types | |
+| Document (versions, revert, keep) | built for pages and the theme | `core/document`, ADR 0043 |
+| Node, Change, Composition, Scale, View | built; two dashboard screens draw from documents behind a switch | ADR 0033 to 0047, 0670 |
+| Job (recurring, once, lanes) | built | `core/jobs`, ADR 0031, 0042 |
+| Subscription | built | `core/subscription`, ADR 0049 |
+| Proposal and the inbox | built | `core/proposal`, `core/inbox.rs`, ADR 0037 |
+| Read projection for agents | built for `lead` and `shop_product` | ADR 0050 |
+| Run with an owner, workflows as data | built (#767) | `crates/engine` |
+| AI gate, one door for a model call | built (#778); text only | `core/capability/gate.rs` |
+| Skills, memory, goals, bounded autonomy | plans in draft pull requests #785, #786, #789 | |
+| Envelope | designed; code parked (#575); plan in draft pull request #791 | |
+| Capability ports | `ai`, `sms`, `messenger`, `payments`; storage | `core/capability` |
+| Money with a currency | in pull request #748 | |
+| Languages | built (Persian, Arabic, English, translations) | ADR 0028 |
+| Packs | nine industry packs; `pack apply` adds what is missing | `packs/`, `server/src/pack.rs` |
+| Export of state to text | not built; ADR 0017 accepted it | |
+| A cell's process | one process and one SQLite per site, a systemd template unit, a dynamic user `karb-<site>`, state in `/var/lib/karb/<site>` | `deploy/karb.service`, ADR 0020 |
+| Provisioning | the host agent and the job runner make a site from a request (FD-48) | `crates/agent`, `deploy/karb-job-runner` |
+| Signed messages between hosts | built: Ed25519, check-in and signed commands, outbound mode | `crates/fleet-proto`, `crates/agent/src/outbound.rs` |
+| Staff roles, end users | roles as rows with one seeded role; end-user sign-in by phone; no per-record scope | roles spec, `core/end_user.rs` |
+| Desktop app, Android app | not built; the Android design is a draft | |
+| Protocol projections (MCP) | not built; `/v1/commands` lists every command an actor may run | `server/src/api/commands.rs` |
+| Code written by the AI | not built; ADR 0016 says the agent does not write code | |
+
+The table is the argument of this document: most of the closed set exists. What follows is the remainder.
+
+## 6. Architecture
+
+```
+Surfaces    public site · dashboard · desktop app · Android app · messengers · voice
+            every surface speaks three things: Commands, View documents, one event stream
+
+Edge        envelope door (admit, send) · sign-in · protocol projections (MCP)
+
+Agents      one run loop · skills · memory · goals · AI gate · sandbox · devices
+(engine)
+
+Kernel      Command/Policy · event log · Definition · records · documents · Node/View/Change
+            Job · Subscription · Proposal/Inbox · actors and roles · money
+
+Modules     site, leads, crm, shop, appointments, knowledge, journeys, licenses …
+            new: work (goals, projects, tasks) · org · ledger · assets
+
+Adapters    models · SMS · messengers · social channels · payments and chains · storage · git · devices
+
+Cell home   one Linux user · SQLite · files · a git repository · a systemd unit
+
+Control     registry of cells · provisioning · fleet health · billing
+room
+```
+
+**The cell.** A cell is one entity's instance: today's "site" with a kind (`person`, `business`, `organisation`, `public_body`, `network`), a lane, a market, languages, a key pair, and an optional parent cell. Everything an entity owns lives in its cell. Nothing in the kernel names a kind: a kind selects packs and defaults.
+
+**Surfaces are thin.** A surface holds no business rule. It shows View documents the cell serves, sends Commands, and listens to one stream. A screen made once works on every surface that has a renderer.
+
+**Agents are operators** (principle 8). An agent is an actor in a role, acting for the person who switched it on, never above that person.
+
+## 7. The seven keystones
+
+Each keystone is one program with its own plan. Each ends with a test on one real cell.
+
+### K1. The cell's home and its repository (ADR 0808)
+
+**What.** Every cell has a home with one layout, and the declarative part of its state is text in a git repository inside that home.
+
+```
+<home>/
+  cell.toml      id, kind, lane, market, languages, parent, public key
+  data/          the SQLite database and stored files          (never in git)
+  repo/          a git work tree                               (declarative state)
+    cell.json            format version, engine version, modules
+    definitions/         record, view, block and piece Definitions made at run time
+    pages/  theme.json   documents
+    settings/            groups marked exportable
+    workflows/  skills/  roles/  goals/  receptors/
+    ext/                 sandboxed tools: source, built hash, manifest
+    packs.lock           the packs applied, with versions
+  work/          the agent's workspace: files in progress, size-capped
+```
+
+**The database stays the truth while the cell runs; the repository is its projection.** Two flows keep them equal:
+
+- **Out.** A job `repo.sync` writes each committed change of declarative state as one git commit. The author is the actor. The message names the command. A trailer carries the event's sequence number and hash, so git history and the event log can be checked against each other.
+- **In.** A commit that arrives from outside (a merged pull request, a file a person edited) is read by `repo.pull`, turned into Change operations and record writes, and placed in the inbox as one proposal with a preview. The approver executes it. The next `repo.sync` must then write nothing: export after import is a fixed point, and a test holds it.
+
+**What is never exported:** a record of a type that holds personal data, a field not marked exportable, a secret, a provider key, wallet balances, the event log. Serialisation is deterministic (sorted keys, one object per file), so a change is a small diff.
+
+**The remote is a port.** `GitRemote` has two adapters at first: `local` (a bare repository on the host, the default for an `iran` cell) and `github` (a private repository reached with a token held outside the repository, for a `foreign` cell and for the founder's own cells). A mirror from `local` to `github` is an optional, server-side extra (FD-21).
+
+**What a repository gives.** A branch is a safe copy of a business change: a new pricing page or a new workflow is tried on a branch, shown on a preview cell, and merged. A cell is rebuilt from `repo/` plus a restored `data/`. A new cell is a fork of a template repository plus a pack. Issues on the remote can mirror the `work` module's tasks, as an optional extra.
+
+**The Linux account.** Today a cell runs as a dynamic user. With `work/` and a git checkout it needs a stable owner. Proposal: a static system user per cell whose home is the cell's home, with today's unit hardening kept. The path stays outside `/home`, because the job runner cannot write there (#332).
+
+**Builds on:** Documents (ADR 0043), Definitions, `pack apply`, changesets, the translations import, ADR 0017.
+**Done when:** on one cell, every approved dashboard change of a page appears as a commit; a pull request that edits a page arrives in the inbox with a preview and applies on approval; a fresh cell built from the repository renders the same pages.
+
+### K2. One agent loop, with skills, memory and goals
+
+**What.** The founder's order (platform, then senses, then heartbeat) as already planned. This document adds only the shape of intention:
+
+```
+intention  ->  goal  ->  project  ->  task  ->  run  ->  outcome
+(any envelope)  (measure, target,      (owner,   (journal,  (measured,
+                period, budget,         due)     budget)    fed back to the goal)
+                autonomy grant)
+```
+
+A new module `work` owns `goal`, `project` and `task` as ordinary records, so they get commands, forms, agent reads and the inbox for free. A run links to the task it serves. A goal carries its autonomy grant in the L0 to L5 vocabulary (FD-56): what the agent may do toward it without asking, within a budget and a period.
+
+**Builds on:** the AI-native primitives program (#628), packages F and G, and the plans in #785, #786 and #789.
+**Done when:** on the founder's own cell, one goal with a measure produces a morning brief with up to three proposals for seven days, and one standing grant lets one workflow act without asking inside its limits.
+
+### K3. Record types at run time (ADR 0809)
+
+**What.** A person or the assistant adds a record type as data. The kernel creates its table, commands, form, list, agent reads and intake from the Definition, with no build.
+
+- **Storage.** The same shape compiled types use today: one table per type with `id`, `data`, `version`, `search_key` and the stamps. A field marked `x-index` gets a generated column and an index (ADR 0010). No entity-attribute-value tables.
+- **Names.** Run-time types live under one reserved module id, `cell`, so `cell.<type>` can never collide with a module's type (ADR 0022). A renamed type or field keeps its old name as an alias for ever (FD-58).
+- **Generated surface.** `<type>.create`, `.update`, `.delete` (`Ask` for an agent), `.read` and `.find` from `x-agent` fields, `.intake` from `x-intake` fields, a form and a list from the existing `x-` keywords. `x-index` and `x-intake` are new keywords in the checked table of ADR 0032; compiled types state the same two things as constants today.
+- **Evolution.** Adding an optional field is free. Any other change is a new Definition version with a list of migration steps, checked by a dry run and run as a job. The Definition is a Document, so it has history and revert.
+- **Relations.** `x-ref` exists. It gains a referential check on save and a reverse lookup.
+- **Expressions.** One small pure language: paths, comparison, arithmetic, boolean logic, a short list of functions, a step limit, no loops and no input or output. It serves computed fields, validation rules, `x-show-when`, view filters and workflow conditions. One evaluator in Rust, used by the server and compiled for the dashboard.
+- **Scope per record.** A role may be limited to its own records, decided on the server from the signed-in identity, as the roles spec states.
+
+**Builds on:** Definition, the record store, read projection, the roles spec, #691 (metadata-driven records research).
+**Done when:** on one cell, the owner adds a type "contract" with four fields and a relation to a contact in the dashboard; it has a form, a list, an intake form on a page and an agent read; a field is renamed and old rows still read.
+
+### K4. Envelope, channels and a gate for every medium
+
+**What.** The envelope design stands as written (#575, #791). This document adds three things.
+
+- **A channel is one port.** `publish(content, profile)` out, signed push events in through the inbound relay of the foreign adapter contracts, and `profile()` for limits (length, media, rate). Every network in section 1 is an adapter of this one port. Each published item carries a tracking id, so a lead, a booking or an order that follows is linked to the channel that brought it, and income per channel is a measure a goal can use.
+- **The AI gate gains one capability per medium**, each metered through the wallet and routed by the site's mode (`off`, `online`, `local_only`):
+
+| Capability | In | Out | Canonical stored form |
+|---|---|---|---|
+| `chat` (built) | text, tool results | text, tool calls | message |
+| `embed` | text | vector | asset derivation |
+| `transcribe` | audio | text with times | asset derivation |
+| `speak` | text | audio | asset |
+| `see` | image, document page | text, fields | asset derivation |
+| `extract` | any file | typed fields against a Definition | proposal of a record |
+| `draw` | prompt, references | image | asset |
+| `film` | prompt, images, audio | video | asset |
+| `shape` | prompt, images | 3D model (glTF) | asset |
+
+- **Import and export are mappings as data.** An importer is a file reader plus a mapping from columns or fields to a Definition. The assistant proposes the mapping, and the type itself when none fits (K3); a person approves. Export of everything a cell owns stays a principle (ADR 0017).
+
+**Builds on:** the envelope spec, the assets design, the foreign adapter contracts, #359, #324, #323, #623.
+**Done when:** on one cell, a voice note and a photo of an invoice arriving through a messenger each become a proposed record; one post is published to two channels and a lead that follows names its channel.
+
+### K5. Devices (ADR 0810)
+
+**What.** A desktop computer or a phone joins a cell as a **device**: a principal with its own key that offers capabilities and dials out to the cell.
+
+- **Pairing.** A signed-in person shows a one-time code or a QR in the dashboard; the device sends its public key with it. The person sees the capabilities the device offers and grants a subset.
+- **Capabilities.** Named and versioned: `files` (inside granted folders), `shell` (confined), `browser`, `screen`, `input`, `notify`, `sms.send`, `sms.read`, `camera`, `microphone`, `location`, `contacts`. A device says which it has; the grant says which the cell may use.
+- **One door.** The engine reaches a device through one command, `device.call`, so policy, autonomy, proposals, budgets and the event log apply as to any command. The result returns as an envelope (K4), so what a device reads is untrusted data, never an instruction.
+- **Transport.** The device opens the connection, as the host agent's outbound mode does: signed check-in, signed commands, signed results. No inbound port, no VPN on the device. A call queues with an expiry while the device is away.
+- **The apps.** One desktop app and one Android app, each a shell that holds the device runtime and shows the dashboard's own build. The desktop app can also run a cell on the same machine, which is the `onprem` target on a laptop. A phone's SMS and notification access need native code in either case.
+
+**Builds on:** `fleet-proto` signing and the outbound mode, the Android design, #589, #337, #342, #356.
+**Done when:** the founder's laptop and phone are paired to his cell; a run reads a file from a granted folder on the laptop after approval; the phone sends one SMS from its SIM and reports a heartbeat.
+
+### K6. Sandbox and protocol projections
+
+**What.** Two ways a cell gains a tool that nobody compiled in.
+
+- **Sandboxed code.** A tool is a WebAssembly component with declared inputs and outputs, a step and memory limit, no network and no files. Its only way out is `submit` on a declared list of commands. Its source, built hash and manifest live in `ext/` of the cell's repository (K1). Switching one on is a proposal with its test results attached. This changes ADR 0016, so it starts with an RFC and a spike on the mini PC target, as the AI-native design says (part C4).
+- **Projections.** Outward, the cell's command list is served as an MCP server: same actor, same autonomy, same log. Inward, an MCP server or an OpenAPI description is registered as a tool source. Its tools enter as commands of an `external` class, `Ask` by default, and everything they return is untrusted data.
+- **The last resort.** An application with no interface is driven through a device's `browser` or `screen` capability (K5).
+
+**Builds on:** #594, #459, #590, the extension ladder of the master reference.
+**Done when:** one generated report tool runs under the limits on a mini PC; an outside assistant lists and proposes a command through the projection and the proposal appears in the inbox.
+
+### K7. The cell network, the ledger and chains
+
+**What.**
+
+- **Cells as peers.** A cell has a key pair and an address. A message between cells is a signed envelope admitted under the receiver's policy. The control room keeps an optional registry for discovery. An organisation is a tree of cells: a child's policy can only tighten its parent's, and a parent reads from a child only what the child's read projection offers. One person in many cells signs in once through the registry (ADR 0014's later step).
+- **One ledger.** A module `ledger` keeps a double-entry journal on the money type with a currency (#748). The wallet becomes an account in it. Posted entries are immutable and reversed, never edited (ADR 0011).
+- **Chains.** A chain is an adapter of the payment port: an address per invoice, confirmations as inbound events, the same intent and reconcile path as a gateway. A second use is anchoring: the event log's head hash is published at intervals so a third party can check a cell's history was not rewritten, which is the open item in `PARKING.md` and what a public body needs for audit. Lane rules decide which chain and whether any.
+
+**Builds on:** #592, #538, `fleet-proto`, the foreign adapter contracts, #609, #329.
+**Done when:** two cells exchange a signed order and an invoice; a parent cell reads a branch's totals and nothing else; one payment arrives through a chain adapter on a `foreign` cell.
+
+## 8. Across the keystones
+
+- **Packs compose.** A cell's starting state is `engine + industry pack × market pack × organisation-type pack`, then the owner's changes. A market pack carries language, calendar, currency, tax rules, formats and the providers of that market. Culture is data in the market pack: calendar and holidays, forms of address, content norms. A pack is a repository a cell forks from (K1).
+- **Identity.** A person is a user in each cell they belong to; the registry links them. A device and a cell are principals with keys. An agent is an actor in a role with an owner.
+- **Privacy boundary.** Personal data stays in `data/`. It is redacted before a model call, kept out of events, logs and the repository, and exported only by its owner's command.
+- **Offline.** A device queues Commands with their versions and replays them; the server stays authoritative (ADR 0015). A cell on a laptop or a mini PC keeps working with no network and syncs its repository later.
+- **Size.** A person's cell is small and mostly idle: a unit that starts on the first request lets one host carry many. A large organisation is many cells, and a single very large cell moves to a second storage engine behind the storage port (#719) when one is measured to need it.
+- **Money.** Every model call, message and stored byte is metered through the wallet, as today. A device's SIM and a chain fee are metered the same way.
+
+## 9. Where each request lands
+
+| The founder asked for | Lands in |
+|---|---|
+| web, dashboard | built; Views on the tree continue (ADR 0670) |
+| desktop, Android | K5 |
+| individual, business, organisation, government, international body | cell kinds; organisation as a tree of cells (K7); packs (section 8) |
+| each on one Ubuntu home, a private repository | K1 |
+| understand the owner; tasks, jobs, intentions, goals, projects, workflows | K2 |
+| AI-native, agentic | #628 (built in part), K2 |
+| any model; text, voice, image, video, 3D | the AI gate's capabilities (K4) |
+| language, geography, industry, culture | the language layer (built), market and industry packs (section 8) |
+| income channels and social networks | the channel port (K4) |
+| any input and output, any file, import and export | envelope and mappings (K4) |
+| configurable, extensible UI | Definition, Node, View, Change (built); run-time views (K3) |
+| configurable, extensible logic | workflows as data (built), expressions (K3), sandbox (K6) |
+| configurable, extensible data | K3 |
+| by a person and by the AI | every item above is edited through Commands and proposals |
+| payment, blockchain | payment port and money (#748), ledger and chains (K7) |
+| integration with any application | adapters, projections (K6), devices (K5) |
+
+## 10. Order
+
+```
+now      K2 continues in the AI lane (packages F, G; plans H8 to H12, K)
+next     K1  the home and the repository        small, unlocks review, branching, rebuild
+         K3  record types at run time           unlocks "any data" and most of "any logic"
+then     K4  envelope, channels, media          the senses
+         K5  devices                            desktop and Android
+later    K6  sandbox and projections
+         K7  network, ledger, chains
+```
+
+K1 and K3 do not wait for each other. K5 needs K4's envelope for results. K6's sandbox stores its tools in K1's repository. K7's ledger needs #748.
+
+**First proof.** The founder's own cell (FD-55: Karbaft is its own first autonomous organisation). Each keystone's "done when" is run there first, then on one person's cell and one business's cell.
+
+## 11. One-way doors
+
+Three choices in this design live in stored data or a wire format and are hard to change later. Each has a proposed record:
+
+| Record | Decides | Why it is one-way |
+|---|---|---|
+| ADR 0808 | the layout of a cell's home and repository, and the two flows | every cell and every tool reads the layout |
+| ADR 0809 | how a run-time record type is stored and named | stored rows and names live for ever (FD-58) |
+| ADR 0810 | how a device registers, offers capabilities and takes work | devices in the field keep speaking it |
+
+Everything else in this document sits behind an interface and can be decided late.
+
+## 12. Decisions for the founder
+
+| # | Question | Options | Default |
+|---|---|---|---|
+| C1 | Is "cell" the name, and does it replace "site" in new text? | cell · space · keep "site" | cell; old names stay valid (FD-58) |
+| C2 | The Linux account of a cell | a static system user whose home is the cell's home · today's dynamic user with a state directory | a static user, home outside `/home` |
+| C3 | The default git remote | `local` for `iran`, `github` for `foreign` and the founder's own · `github` for all · `local` for all | the first |
+| C4 | What the repository holds | declarative state only · that plus published content (posts) · that plus non-personal records | declarative state and published content |
+| C5 | Which comes first after K2 | K1 then K3 · K3 then K1 · both at once in two sessions | both at once |
+| C6 | The desktop shell | one shared shell for desktop and Android · a shared desktop shell and a native Android app | decide by a one-week spike of each on the founder's devices |
+| C7 | Run-time types: who may add one | owner only · owner, and the assistant by proposal · any role with a permission | owner, and the assistant by proposal |
+| C8 | Sandboxed code (changes ADR 0016) | RFC and spike now · after K3 and K4 · not yet | after K3 and K4 |
+| C9 | Chains | payment adapter and anchoring · anchoring only · neither for now | neither until a `foreign` client or a public body asks |
+| C10 | The first cell outside the founder's own | a person · a clinic from the dental roadmap · an organisation | a clinic from #545 |
+
+## 13. What this document does not settle, and what was not checked
+
+- No measurement backs any size or speed in section 8; they are design intent.
+- Whether a shared shell can hold the Android capabilities the Android design lists (SMS, notification access) was not tested. C6 exists for that.
+- The memory cost of a WebAssembly runtime on the mini PC target was not measured. The AI-native design already makes it a gate.
+- Which media each configured provider serves, and at what price, was not checked (#359, #527).
+- Whether a host inside Iran reaches a foreign git remote reliably was not checked. The `local` default does not depend on it.
+- Legal questions for a public body, for minors and for cross-border data are open (#636, #640).
+- The open pull requests named in section 5 may have changed since this was written.
