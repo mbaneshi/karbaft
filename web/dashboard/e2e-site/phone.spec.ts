@@ -75,6 +75,8 @@ test('at 360 the bar stays at the bottom, and it is not there at 1280', async ({
 	await phone.context.close();
 	const wide = await open(browser, '/contact', 1280);
 	await expect(wide.page.locator('.action-bar')).toBeHidden();
+	await toEnd(wide.page);
+	await expect(wide.page).toHaveScreenshot('no-bar-end-of-page-1280.png');
 	await wide.context.close();
 });
 
@@ -128,6 +130,44 @@ test('the longest labels fit, and one target makes one wide button', async ({ br
 	expect((await box(at.page, '.bar-call')).width).toBeGreaterThan(300);
 	await at.context.close();
 	await save('phone', ON);
+});
+
+test('the bar is there only while it has a button to show, and booking leads', async ({ browser }) => {
+	const phone = { action_bar: true, bar_phone: ON.bar_phone };
+	const booking = { action_bar: true, bar_book_href: ON.bar_book_href };
+	// The buttons seen on a page without a booking block, then on the one with it.
+	const cases = [
+		{ set: ON, contact: ['.bar-call', '.bar-book'], nobat: ['.bar-call'] },
+		{ set: phone, contact: ['.bar-call'], nobat: ['.bar-call'] },
+		{ set: booking, contact: ['.bar-book'], nobat: [] }
+	];
+	for (const c of cases) {
+		await save('phone', c.set);
+		for (const [path, want] of [['/contact', c.contact], ['/nobat', c.nobat]] as const) {
+			const { page, context } = await open(browser, path);
+			const label = `${JSON.stringify(c.set)} ${path}`;
+			expect(await page.locator('.action-bar').isVisible(), label).toBe(want.length > 0);
+			for (const s of ['.bar-call', '.bar-book']) expect(await page.locator(s).isVisible(), `${label} ${s}`).toBe(want.includes(s as never));
+			await context.close();
+		}
+	}
+	// Both shown: the call is the quiet one. Alone it is the main one.
+	const ground = (page: Page, s: string) => page.locator(s).evaluate((e) => getComputedStyle(e).backgroundColor);
+	await save('phone', ON);
+	let at = await open(browser, '/contact');
+	expect(await ground(at.page, '.bar-call')).toBe('rgba(0, 0, 0, 0)');
+	const main = await ground(at.page, '.bar-book');
+	expect(main).not.toBe('rgba(0, 0, 0, 0)');
+	await at.context.close();
+	at = await open(browser, '/nobat');
+	expect(await ground(at.page, '.bar-call')).toBe(main);
+	await at.context.close();
+	// Neither a number nor an address: there is no bar to switch on.
+	const current = await (await admin.get(`${ORIGIN}/v1/settings/phone`)).json();
+	const refused = await admin.post(`${ORIGIN}/v1/commands/settings.update`, {
+		data: { group: 'phone', value: { action_bar: true }, version: current.version }
+	});
+	expect(refused.ok()).toBe(false);
 });
 
 test('axe is clean on the bar under three brands, light and dark', async ({ browser }) => {
