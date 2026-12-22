@@ -144,3 +144,74 @@ test('axe is clean on the bar under three brands, light and dark', async ({ brow
 		}
 	}
 });
+
+// ---- The folded menu ---------------------------------------------------------
+
+const nav = (page: Page) => page.locator('nav.site-nav');
+const toggle = (page: Page) => page.locator('.fold-toggle');
+
+test('with the menu folded, the header is one row at 360 and nothing overflows', async ({ browser }) => {
+	await save('phone', { ...ON, fold_menu: true });
+	const { page, context, external } = await open(browser, '/');
+	const bar = await box(page, 'nav.site-nav');
+	const brand = await box(page, 'nav.site-nav .brand');
+	expect(bar.height).toBeLessThan(brand.height + 24);
+	const button = await box(page, '.fold-toggle');
+	const mode = await box(page, '.mode-switch');
+	// Brand, switch, button from the inline start (right to left here), none on top of another.
+	expect(mode.x + mode.width).toBeLessThanOrEqual(brand.x + 0.5);
+	expect(button.x + button.width).toBeLessThanOrEqual(mode.x + 0.5);
+	expect(button.height).toBeGreaterThanOrEqual(44);
+	expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
+	expect(external).toEqual([]);
+	await context.close();
+});
+
+for (const mode of ['light', 'dark'] as const)
+	test(`the menu opens and closes from the keyboard: ${mode}`, async ({ browser }) => {
+		const { page, context } = await open(browser, '/', 360, mode);
+		const link = page.locator('.site-menu a').first();
+		await expect(link).toBeHidden();
+		await toggle(page).focus();
+		await page.keyboard.press('Enter');
+		await expect(link).toBeVisible();
+		// The header button is as wide as the panel.
+		expect((await box(page, '.site-menu .btn')).width).toBeCloseTo((await box(page, '.site-menu')).width, 0);
+		await expect(page).toHaveScreenshot(`menu-open-360-${mode}.png`);
+		const axe = await new AxeBuilder({ page }).include('nav.site-nav').analyze();
+		expect(axe.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target).join(' ')}`)).toEqual([]);
+		await page.keyboard.press('Tab');
+		await expect(link).toBeFocused();
+		await toggle(page).focus();
+		await page.keyboard.press('Space');
+		await expect(link).toBeHidden();
+		await page.keyboard.press('Tab');
+		expect(await page.evaluate(() => !!document.activeElement?.closest('nav.site-nav'))).toBe(false);
+		await context.close();
+	});
+
+test('at 1280 a folded header lays out as the plain one', async ({ browser }) => {
+	// Where each link and the switch sit, ordered by place: the folded header
+	// has the switch earlier in the document.
+	const layout = async () => {
+		const { page, context } = await open(browser, '/', 1280);
+		await expect(toggle(page)).toBeHidden();
+		const parts = [];
+		for (const part of await nav(page).locator('a:visible, .mode-switch').all()) {
+			const b = (await part.boundingBox())!;
+			parts.push([Math.round(b.x), Math.round(b.y), Math.round(b.width), Math.round(b.height)]);
+		}
+		const height = Math.round((await box(page, 'nav.site-nav')).height);
+		await context.close();
+		return { parts: parts.sort((a, b) => a[1] - b[1] || a[0] - b[0]), height };
+	};
+	for (const header_variant of ['bar', 'centered']) {
+		const chrome = await (await admin.get(`${ORIGIN}/v1/settings/chrome`)).json();
+		await save('chrome', { ...chrome.value, header_variant });
+		await save('phone', { ...ON, fold_menu: true });
+		const folded = await layout();
+		await save('phone', ON);
+		// The plain header has no toggle at all, so `layout` holds for it too.
+		expect(folded, header_variant).toEqual(await layout());
+	}
+});
