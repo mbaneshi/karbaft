@@ -74,6 +74,36 @@ An access key, sent as `Authorization: Bearer <key>`.
   records `mcp:<key id>` as the cause of everything a call writes.
 - 120 calls a minute per key.
 
+### Closed until a key exists
+
+In a build with the `mcp` feature, the module is on at a site from its
+first start, like every module, and the owner can switch it off. That is a
+decision, with this guarantee: on is not open. Until a person makes a key,
+every request to the door gets a bare 401, whatever the method, and
+nothing is listed or read. A test holds this (`mcp_door.rs`,
+`a_site_with_no_key_gives_nothing_away`).
+
+A door that starts switched off, so the owner must turn it on first, is
+the stricter choice. Modules have no "starts off" setting today; adding
+one is a kernel change and is not part of this work. If it is wanted, it
+is one optional field on a module's declaration, read when a site first
+meets the module, with an ADR and the `core-change` label.
+
+### People who sign in by phone code
+
+A key ends on its person's password change. A person who signs in by
+phone code has no password, so that ending does not apply to them: their
+keys end by revoke or after 90 days.
+
+Such a person's keys should also end when their sign-in is reset by
+someone else or moves to another phone: an operator ending their sessions,
+their mobile number changing, or staff recovery handing the account to a
+new device. Those events belong to the `accounts` lane (sign-in and staff
+recovery). The border: `accounts` owns and emits the event; this module
+only subscribes to it, the same way it subscribes to
+`user.password_changed`, through `mcp.key.revoke_for_user`. No such event
+is subscribed to yet.
+
 ## Where it lives
 
 - `crates/modules/mcp`: the keys. A module with its own table (`mcp_key`),

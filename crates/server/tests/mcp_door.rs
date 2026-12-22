@@ -696,3 +696,61 @@ async fn a_limited_key_and_a_revoked_key_at_the_resources() {
     let (status, _) = mcp(&t, &key, read).await;
     assert_eq!(status, StatusCode::UNAUTHORIZED);
 }
+
+/// The module is on at a new site, and on is not open: with no key made,
+/// every method is refused the same way and nothing is listed or read.
+#[tokio::test]
+async fn a_site_with_no_key_gives_nothing_away() {
+    let t = setup().await;
+    assert!(t.state.modules.is_enabled("mcp"));
+    describe_business(&t).await;
+    let none: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM mcp_key")
+        .fetch_one(&t.state.pool)
+        .await
+        .unwrap();
+    assert_eq!(none, 0);
+    let methods = [
+        ("initialize", json!({"protocolVersion": "2025-06-18"})),
+        ("ping", Value::Null),
+        ("tools/list", Value::Null),
+        (
+            "tools/call",
+            json!({"name": "product__find", "arguments": {}}),
+        ),
+        ("resources/list", Value::Null),
+        ("resources/templates/list", Value::Null),
+        ("resources/read", json!({"uri": "karb://business/profile"})),
+        ("no/such/method", Value::Null),
+    ];
+    let bearers = [
+        None,
+        Some("Bearer "),
+        Some("Bearer karb_mcp_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"),
+        Some("Basic YWRtaW46YWRtaW4="),
+    ];
+    for (method, params) in &methods {
+        for bearer in bearers {
+            let mut req = Request::post("/v1/mcp").header(header::CONTENT_TYPE, "application/json");
+            if let Some(b) = bearer {
+                req = req.header(header::AUTHORIZATION, b);
+            }
+            let body = json!({"jsonrpc": "2.0", "id": 1, "method": method, "params": params});
+            let res = t
+                .app
+                .clone()
+                .oneshot(req.body(Body::from(body.to_string())).unwrap())
+                .await
+                .unwrap();
+            assert_eq!(
+                res.status(),
+                StatusCode::UNAUTHORIZED,
+                "{method} {bearer:?}"
+            );
+            let bytes = res.into_body().collect().await.unwrap().to_bytes();
+            let text = String::from_utf8_lossy(&bytes);
+            for word in ["result", "tools", "resources", "jsonrpc", "دندان"] {
+                assert!(!text.contains(word), "{method} {bearer:?}: {text}");
+            }
+        }
+    }
+}
