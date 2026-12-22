@@ -8,7 +8,9 @@
 	import { problemMessage } from '$lib/messages';
 	import { SALES } from '$lib/messages/sales';
 	import type { EntityInfo, EntityRow } from '$lib/types';
-	import { crmInfo, listAll, siteTz } from '../../crm/data';
+	import { crmInfo, enumLabels, listAll, siteTz } from '../../crm/data';
+	import { stageLabel } from '../../crm/logic';
+	import { CRM } from '../../crm/messages';
 	import { DAYS, WEEKS, commercial, daily, lastDays, totals, weekly, type Known } from './logic';
 
 	/**
@@ -58,6 +60,7 @@
 	const weeks = $derived(rows ? weekly(rows.activities, rows.opps, now, tz, WEEKS) : []);
 	const sum = $derived(rows ? totals(rows.opps, days) : null);
 	const com = $derived(rows ? commercial(rows.opps, noActivities ? null : rows.activities) : null);
+	const stageLabels = $derived(enumLabels(info?.crm_opportunity, 'stage'));
 	const known = (v: Known) => (v === null ? SALES.unknown : faDigits(v));
 	const n = (v: number) => faDigits(v);
 	const money = (rial: number) => SALES.toman(faDigits(Math.trunc(rial / 10).toLocaleString('en-US').replace(/,/g, '٬')));
@@ -101,6 +104,17 @@
 			</ul>
 		{/if}
 		<p class="note">{SALES.commercialBasis}</p>
+		<h3 id="sales-legacy">{SALES.legacyTitle}</h3>
+		{#if com.legacy.length === 0}
+			<p class="note" data-testid="legacy-none">{SALES.legacyNone}</p>
+		{:else}
+			<ul class="reasons" aria-labelledby="sales-legacy" data-testid="legacy">
+				{#each com.legacy as l (l.stage)}
+					<li data-stage={l.stage}><span class="count">{n(l.count)}</span> {stageLabel(stageLabels, l.stage, CRM.legacyMark)}</li>
+				{/each}
+			</ul>
+			<p class="note">{SALES.legacyBasis}</p>
+		{/if}
 	</section>
 
 	<h2>{SALES.activityTitle}</h2>

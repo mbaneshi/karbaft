@@ -3,7 +3,7 @@
  * opportunities, computed in the browser. Pure functions.
  */
 import type { EntityRow } from '$lib/types';
-import { PAID, STAGES, dayIn, type Stage } from '../../crm/logic';
+import { CUSTOMER, LEGACY, STAGES, dayIn, type Stage } from '../../crm/logic';
 
 /** The pioneer goal of #377: ten paying clinics. */
 export const GOAL_WON = 10;
@@ -83,7 +83,7 @@ export function weekly(activities: EntityRow[], opps: EntityRow[], now: Date, tz
 		if (row) bump(row, str(a.data.kind));
 	}
 	for (const o of opps) {
-		if (!PAID.includes(o.data.stage as Stage)) continue;
+		if (!CUSTOMER.includes(o.data.stage as Stage)) continue;
 		const day = dayOf(o.data.won_at, tz);
 		const row = day ? by.get(weekStart(day)) : undefined;
 		if (row) row.won++;
@@ -114,7 +114,7 @@ export function totals(opps: EntityRow[], rows: Counts[]): Totals {
 	const t: Totals = { open: 0, withDemo: 0, won: 0, wonValueRial: 0, lost: 0, goal: GOAL_WON, contacts: 0, replies: 0, replyRate: null };
 	for (const o of opps) {
 		const stage = str(o.data.stage);
-		if (PAID.includes(stage as Stage)) {
+		if (CUSTOMER.includes(stage as Stage)) {
 			t.won++;
 			if (typeof o.data.won_value_rial === 'number') t.wonValueRial += o.data.won_value_rial;
 		} else if (stage === 'lost') t.lost++;
@@ -151,6 +151,8 @@ export interface Commercial {
 	paying: number;
 	goal: number;
 	lost: number;
+	/** Deals that still hold a legacy stage, by stage; empty when none does. */
+	legacy: { stage: Stage; count: number }[];
 	/** Lost deals by their recorded reason, most frequent first; '' is a lost deal with no reason. */
 	lostReasons: { reason: string; count: number }[];
 }
@@ -177,11 +179,14 @@ export function commercial(opps: EntityRow[], activities: EntityRow[] | null): C
 		paying: 0,
 		goal: GOAL_WON,
 		lost: 0,
+		legacy: [],
 		lostReasons: []
 	};
+	const legacy = new Map<Stage, number>();
 	const reasons = new Map<string, number>();
 	for (const o of opps) {
 		const stage = (STAGES.includes(o.data.stage as Stage) ? o.data.stage : 'discovered') as Stage;
+		if (LEGACY.includes(stage)) legacy.set(stage, (legacy.get(stage) ?? 0) + 1);
 		if (str(o.data.demo_url)) c.demosPrepared++;
 		if (c.demosPresented !== null && shown.has(o.id)) c.demosPresented++;
 		if (stage === 'lost') {
@@ -195,8 +200,9 @@ export function commercial(opps: EntityRow[], activities: EntityRow[] | null): C
 		if (c.conversations !== null && (replied.has(o.id) || at(stage) >= at('responded'))) c.conversations++;
 		if (at(stage) >= at('proposal')) c.proposals++;
 		if (stage === 'negotiation') c.negotiations++;
-		if (PAID.includes(stage)) c.paying++;
+		if (CUSTOMER.includes(stage)) c.paying++;
 	}
+	c.legacy = LEGACY.filter((s) => legacy.has(s)).map((s) => ({ stage: s, count: legacy.get(s) ?? 0 }));
 	c.lostReasons = [...reasons.entries()].map(([reason, count]) => ({ reason, count })).sort((a, b) => b.count - a.count || a.reason.localeCompare(b.reason, 'fa'));
 	return c;
 }

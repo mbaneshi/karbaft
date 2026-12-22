@@ -228,22 +228,33 @@ impl Entity for Contact {
 #[serde(rename_all = "lowercase")]
 #[schemars(
     inline,
-    extend("x-labels" = [
-        "پیدا شده", "مناسب است", "دمو آماده شد", "آمادهٔ تماس", "تماس گرفتیم",
-        "پاسخ داد", "جلسه تنظیم شد", "پیشنهاد فرستاده شد", "مذاکره", "پرداخت شد",
-        "سایت ساخته شد", "تحویل شد", "فعال", "از دست رفت"
-    ])
+    extend(
+        "x-labels" = [
+            "شناسایی‌شده", "واجد شرایط", "دمو آماده", "آماده تماس", "تماس گرفته شد",
+            "پاسخ دریافت شد", "جلسه هماهنگ شد", "پیشنهاد ارسال شد", "در حال مذاکره",
+            "پرداخت دریافت شد", "راه‌اندازی شد", "تحویل شد", "فعال", "از دست رفته",
+            "نمایش محصول", "قرارداد بستیم"
+        ]
+    )
 )]
-/// The fourteen stages of a deal, in the order a deal moves (the founder's
-/// list of 2026-12-22). Nine stored values are older than that list and keep
-/// their spelling, so no stored row changes: `demo` now reads "demo prepared"
-/// and sits before contact, `meeting` "meeting scheduled", `proposal`
-/// "proposal sent", `won` "payment received", `onboarding` "provisioned".
+/// The fourteen stages of a deal, in the order a deal usually moves (the
+/// founder's list and labels of 2026-12-22), then two legacy stages. A deal
+/// may move to any stage from any stage: none requires the one before it.
+///
+/// No stored value is rewritten. `demo` ("product demo", after a meeting) and
+/// `won` ("contract closed") meant something the new list has no stage for, so
+/// they stay readable with their old labels and are listed in
+/// [`LEGACY_STAGES`] (the schema has no keyword for it; the dashboard keeps the
+/// same two names): a record that holds one keeps it, and it is not offered
+/// for a new move. The
+/// keys `meeting`, `proposal` and `onboarding` keep their meaning and only
+/// gain the founder's wording.
 pub enum Stage {
     #[default]
     Discovered,
     Qualified,
-    Demo,
+    #[serde(rename = "demo_prepared")]
+    DemoPrepared,
     #[serde(rename = "ready_for_contact")]
     ReadyForContact,
     Contacted,
@@ -251,28 +262,42 @@ pub enum Stage {
     Meeting,
     Proposal,
     Negotiation,
-    Won,
+    #[serde(rename = "payment_received")]
+    PaymentReceived,
     Onboarding,
     Delivered,
     Active,
     Lost,
+    Demo,
+    Won,
 }
 
+/// Stages no new move may choose; a record that already holds one keeps it.
+pub const LEGACY_STAGES: [&str; 2] = ["demo", "won"];
+
 /// Stages still worked on: a follow-up is due on them and they can go stale.
-pub const OPEN_STAGES: [&str; 9] = [
+pub const OPEN_STAGES: [&str; 10] = [
     "discovered",
     "qualified",
-    "demo",
+    "demo_prepared",
     "ready_for_contact",
     "contacted",
     "responded",
     "meeting",
+    "demo",
     "proposal",
     "negotiation",
 ];
 
-/// Stages of a customer who has paid.
-pub const PAID_STAGES: [&str; 4] = ["won", "onboarding", "delivered", "active"];
+/// Stages of a deal that became a customer. Being in one is not proof of
+/// payment: that is the payment evidence on the deal.
+pub const CUSTOMER_STAGES: [&str; 5] = [
+    "won",
+    "payment_received",
+    "onboarding",
+    "delivered",
+    "active",
+];
 
 /// A chance to sign a business up.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
@@ -1040,7 +1065,7 @@ impl Command for MarkWon {
         };
         let mut data: Value = serde_json::from_str(&data).map_err(anyhow::Error::from)?;
         let stage = data["stage"].as_str().unwrap_or("discovered");
-        if stage == "lost" || PAID_STAGES.contains(&stage) {
+        if stage == "lost" || CUSTOMER_STAGES.contains(&stage) {
             return Ok(json!({"refused": "already_closed"}));
         }
         let now = ctx.clock.now().format("%Y-%m-%dT%H:%M:%S%.3fZ").to_string();

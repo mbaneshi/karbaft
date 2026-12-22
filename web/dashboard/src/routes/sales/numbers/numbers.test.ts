@@ -47,20 +47,23 @@ const OPPS = [
 const PIPE = [
 	row('p1', { stage: 'discovered' }),
 	row('p2', { stage: 'qualified' }),
-	row('p3', { stage: 'demo', demo_url: 'https://demo.example' }),
+	row('p3', { stage: 'demo_prepared', demo_url: 'https://demo.example' }),
 	row('p4', { stage: 'ready_for_contact', demo_url: 'https://demo.example' }),
 	row('p5', { stage: 'contacted' }),
 	row('p6', { stage: 'responded' }),
 	row('p7', { stage: 'meeting' }),
 	row('p8', { stage: 'proposal' }),
 	row('p9', { stage: 'negotiation' }),
-	row('p10', { stage: 'won' }),
+	row('p10', { stage: 'payment_received' }),
 	row('p11', { stage: 'onboarding' }),
 	row('p12', { stage: 'delivered' }),
 	row('p13', { stage: 'active' }),
 	row('p14', { stage: 'lost', lost_reason: 'گران بود' }),
 	row('p15', { stage: 'lost', lost_reason: ' گران بود ' }),
-	row('p16', { stage: 'lost' })
+	row('p16', { stage: 'lost' }),
+	// Two rows from before the list: a product demo after a meeting, and a closed contract.
+	row('p17', { stage: 'demo' }),
+	row('p18', { stage: 'won' })
 ];
 const PIPE_ACTS = [
 	row('x1', { opportunity: 'p5', kind: 'reply', occurred_at: '2026-12-21T08:00:00Z' }),
@@ -106,16 +109,20 @@ describe('sales numbers logic', () => {
 	});
 	it('counts the commercial numbers from present stages and recorded activities', () => {
 		expect(commercial(PIPE, PIPE_ACTS)).toEqual({
-			qualified: 12,
+			qualified: 14,
 			// p6 to p13 by stage, p5 and the lost p14 by their recorded reply.
-			conversations: 10,
+			conversations: 12,
 			demosPrepared: 2,
 			demosPresented: 1,
-			proposals: 6,
+			proposals: 7,
 			negotiations: 1,
-			paying: 4,
+			paying: 5,
 			goal: GOAL_WON,
 			lost: 3,
+			legacy: [
+				{ stage: 'demo', count: 1 },
+				{ stage: 'won', count: 1 }
+			],
 			lostReasons: [
 				{ reason: 'گران بود', count: 2 },
 				{ reason: '', count: 1 }
@@ -126,10 +133,10 @@ describe('sales numbers logic', () => {
 		const c = commercial(PIPE, null);
 		expect(c.conversations).toBeNull();
 		expect(c.demosPresented).toBeNull();
-		expect(c.paying).toBe(4);
+		expect(c.paying).toBe(5);
 	});
 	it('gives verified zeros for a site with no deal', () => {
-		expect(commercial([], [])).toMatchObject({ qualified: 0, conversations: 0, demosPresented: 0, paying: 0, lost: 0, lostReasons: [] });
+		expect(commercial([], [])).toMatchObject({ qualified: 0, conversations: 0, demosPresented: 0, paying: 0, lost: 0, legacy: [], lostReasons: [] });
 	});
 	it('has no reply rate when no message was sent', () => {
 		expect(totals([], [{ calls: 3, messages: 0, replies: 0, demos: 0 }]).replyRate).toBeNull();

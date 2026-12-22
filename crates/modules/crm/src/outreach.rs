@@ -492,7 +492,7 @@ async fn log_sent(tx: &mut Tx, ctx: &Ctx, draft: &OutreachDraft) -> Result<(), C
     let mut changed = false;
     if matches!(
         opp["stage"].as_str(),
-        Some("discovered" | "qualified" | "demo" | "ready_for_contact")
+        Some("discovered" | "qualified" | "demo_prepared" | "ready_for_contact")
     ) {
         opp["stage"] = json!("contacted");
         changed = true;

@@ -8,7 +8,8 @@
 	import { problemMessage } from '$lib/messages';
 	import type { EntityInfo, EntityRow } from '$lib/types';
 	import { crmInfo, enumLabels, listAll, siteTz } from '../crm/data';
-	import { STAGES, type Stage } from '../crm/logic';
+	import { shownStages, stageChoices, stageLabel, type Stage } from '../crm/logic';
+	import { CRM } from '../crm/messages';
 	import { NO_FILTERS, deals, distinct, matches, missingOwnerOrAction, sortDeals, stageCounts, type Deal, type Filters } from './logic';
 	import { SALES } from '$lib/messages/sales';
 	import RowDialog from './RowDialog.svelte';
@@ -87,7 +88,6 @@
 
 	const money = (rial: number | null) =>
 		rial === null ? SALES.none : SALES.toman(faDigits(Math.trunc(rial / 10).toLocaleString('en-US').replace(/,/g, '٬')));
-	const stageOptions = $derived(STAGES.map((s) => ({ value: s, label: stageLabels[s] ?? s })));
 	const pick = (s: Stage | '') => (filters.stage = filters.stage === s ? '' : s);
 </script>
 
@@ -118,9 +118,9 @@
 		<button type="button" class="chip" aria-pressed={filters.stage === ''} onclick={() => pick('')}>
 			{SALES.all} <span class="count">{faDigits(beforeStage.length)}</span>
 		</button>
-		{#each STAGES as s (s)}
+		{#each shownStages((s) => counts[s]) as s (s)}
 			<button type="button" class="chip" aria-pressed={filters.stage === s} data-stage={s} onclick={() => pick(s)}>
-				{stageLabels[s] ?? s} <span class="count">{faDigits(counts[s])}</span>
+				{stageLabel(stageLabels, s, CRM.legacyMark)} <span class="count">{faDigits(counts[s])}</span>
 			</button>
 		{/each}
 	</div>
@@ -182,7 +182,7 @@
 								{/if}
 							</td>
 							<td>
-								{stageLabels[d.stage] ?? d.stage}
+								{stageLabel(stageLabels, d.stage, CRM.legacyMark)}
 								{#if d.stale}<Badge tone="warning">{SALES.stale}</Badge>{/if}
 							</td>
 							{#if hasOwnerFields}
@@ -233,7 +233,7 @@
 		<RowDialog
 			bind:open={editOpen}
 			deal={editing}
-			stages={stageOptions}
+			stages={stageChoices(stageLabels, editing.stage, CRM.legacyMark)}
 			ownerFields={hasOwnerFields}
 			{tz}
 			ondone={(title) => {

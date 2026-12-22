@@ -241,10 +241,10 @@ describe('sales desk screen', () => {
 		const rows = within(await screen.findByTestId('deals')).getAllByTestId('deal');
 		await fireEvent.click(within(rows[0]).getByRole('button', { name: SALES.edit }));
 		const dialog = await screen.findByRole('dialog');
-		await choose(dialog, SALES.stage, 'نمایش محصول');
+		await choose(dialog, SALES.stage, 'جلسه');
 		await fireEvent.click(within(dialog).getByRole('button', { name: SALES.save }));
 		await waitFor(() => expect(entities.updateEntity).toHaveBeenCalledTimes(1));
-		expect(entities.updateEntity).toHaveBeenCalledWith('crm_opportunity', 'o1', { ...OPPS[0].data, stage: 'demo', lost_reason: '' }, 1);
+		expect(entities.updateEntity).toHaveBeenCalledWith('crm_opportunity', 'o1', { ...OPPS[0].data, stage: 'meeting', lost_reason: '' }, 1);
 		await waitFor(() => expect(vi.mocked(entities.listEntities).mock.calls.filter((c) => c[0] === 'crm_opportunity')).toHaveLength(2));
 	});
 

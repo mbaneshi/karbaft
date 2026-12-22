@@ -4,7 +4,7 @@
  */
 import type { EntityRow } from '$lib/types';
 import { toUtc } from '$lib/widgets/datetime';
-import { CLOSED, PAID, STAGES, dayIn, type Stage } from '../crm/logic';
+import { CLOSED, CUSTOMER, STAGES, dayIn, type Stage } from '../crm/logic';
 
 export interface Deal {
 	id: string;
@@ -48,7 +48,7 @@ export const NO_FILTERS: Filters = { stage: '', city: '', category: '', query: '
 
 /** The founder's rule: every qualified deal still being worked has an owner and a next action. */
 export function missingOwnerOrAction(d: Deal): boolean {
-	const worked = d.stage !== 'discovered' && d.stage !== 'lost' && !PAID.includes(d.stage);
+	const worked = d.stage !== 'discovered' && d.stage !== 'lost' && !CUSTOMER.includes(d.stage);
 	return worked && (!d.owner || !d.nextAction);
 }
 
@@ -105,7 +105,7 @@ export function deals(opps: EntityRow[], businesses: EntityRow[], activities: En
 			stale: o.data.stale === true,
 			owner: str(o.data.owner),
 			nextAction: str(o.data.next_action),
-			valueRial: PAID.includes(stage) ? (num(o.data.won_value_rial) ?? num(o.data.estimated_value_rial)) : num(o.data.estimated_value_rial)
+			valueRial: CUSTOMER.includes(stage) ? (num(o.data.won_value_rial) ?? num(o.data.estimated_value_rial)) : num(o.data.estimated_value_rial)
 		};
 	});
 }
