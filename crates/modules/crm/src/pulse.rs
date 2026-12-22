@@ -23,7 +23,9 @@
 //! One bad row does not stop the tick (#566): a row whose opportunity,
 //! business, contact or last outreach is gone or cannot be read, or whose
 //! write-back the schema refuses, is skipped as `unreadable_row` and the
-//! rest still run. Each row's writes sit in a savepoint, so a row skipped
+//! rest still run. An opportunity whose stored data is not JSON at all is
+//! left out of the candidate queries and counted once per tick, also as
+//! `unreadable_row` (#582). Each row's writes sit in a savepoint, so a row skipped
 //! halfway (a draft made, then its stamp refused) leaves nothing behind. A
 //! database error still fails, and rolls back, the whole tick.
 
@@ -77,8 +79,9 @@ pub struct PulseOut {
     pub drafted: u32,
     /// Referral asks written by this tick (one per won deal, ever).
     pub referrals_drafted: u32,
-    /// Due opportunities not drafted, and rows the stale pass could not
-    /// write back (`unreadable_row`), by reason.
+    /// Due opportunities not drafted, rows the stale pass could not write
+    /// back and opportunities whose stored data is not JSON
+    /// (`unreadable_row`), by reason.
     pub skipped: BTreeMap<String, u32>,
     pub stale_marked: u32,
     pub stale_cleared: u32,
@@ -110,6 +113,7 @@ impl Command for PulseRun {
             ran: true,
             ..PulseOut::default()
         };
+        not_json(&mut tx, &mut out).await?;
         follow_ups(&mut tx, ctx, &settings, now, &mut out).await?;
         referrals(&mut tx, ctx, &settings, now, &mut out).await?;
         stale(&mut tx, ctx, &settings, now, &mut out).await?;
@@ -138,6 +142,25 @@ impl Command for PulseRun {
     }
 }
 
+/// Counts the opportunities whose stored data is not JSON at all (#582),
+/// once per tick, as `unreadable_row`. `json_extract` raises an error on
+/// such a row, which would fail the whole query, so the three candidate
+/// queries below leave these rows out; this count keeps them visible. The
+/// `CASE` in those queries is what guarantees `json_valid` is checked
+/// before `json_extract` runs (SQLite does not promise an order for `AND`).
+async fn not_json(tx: &mut Tx, out: &mut PulseOut) -> Result<(), CommandError> {
+    let (n,): (i64,) =
+        sqlx::query_as("SELECT COUNT(*) FROM crm_crm_opportunity WHERE NOT json_valid(data)")
+            .fetch_one(tx.conn())
+            .await
+            .map_err(other)?;
+    if n > 0 {
+        *out.skipped.entry(UNREADABLE.to_owned()).or_default() +=
+            u32::try_from(n).unwrap_or(u32::MAX);
+    }
+    Ok(())
+}
+
 /// Drafts the due follow-ups, oldest due first, at most [`BATCH`].
 async fn follow_ups(
     tx: &mut Tx,
@@ -148,9 +171,11 @@ async fn follow_ups(
 ) -> Result<(), CommandError> {
     let rows: Vec<(String, String)> = sqlx::query_as(
         "SELECT id, json_extract(data, '$.next_follow_up') FROM crm_crm_opportunity
-         WHERE COALESCE(json_extract(data, '$.stage'), 'discovered')
-                   IN ('discovered', 'qualified', 'contacted', 'meeting', 'demo', 'proposal')
-           AND json_extract(data, '$.next_follow_up') <> ''
+         WHERE CASE WHEN json_valid(data) THEN
+                   COALESCE(json_extract(data, '$.stage'), 'discovered')
+                       IN ('discovered', 'qualified', 'contacted', 'meeting', 'demo', 'proposal')
+                   AND json_extract(data, '$.next_follow_up') <> ''
+               ELSE 0 END
          ORDER BY id LIMIT ?",
     )
     .bind(SCAN)
@@ -195,8 +220,10 @@ async fn referrals(
     }
     let rows: Vec<(String, Option<String>, String)> = sqlx::query_as(
         "SELECT id, json_extract(data, '$.won_at'), updated_at FROM crm_crm_opportunity
-         WHERE json_extract(data, '$.stage') IN ('won', 'onboarding')
-           AND COALESCE(json_extract(data, '$.referral_asked_at'), '') = ''
+         WHERE CASE WHEN json_valid(data) THEN
+                   json_extract(data, '$.stage') IN ('won', 'onboarding')
+                   AND COALESCE(json_extract(data, '$.referral_asked_at'), '') = ''
+               ELSE 0 END
          ORDER BY id LIMIT ?",
     )
     .bind(SCAN)
@@ -535,9 +562,11 @@ async fn stale(
     let cutoff = now - Duration::days(i64::from(settings.stale_days.max(1)));
     let rows: Vec<(String, String, i64, String)> = sqlx::query_as(
         "SELECT id, data, version, created_at FROM crm_crm_opportunity
-         WHERE COALESCE(json_extract(data, '$.stage'), 'discovered')
-                   IN ('discovered', 'qualified', 'contacted', 'meeting', 'demo', 'proposal')
-            OR json_extract(data, '$.stale') = 1
+         WHERE CASE WHEN json_valid(data) THEN
+                   COALESCE(json_extract(data, '$.stage'), 'discovered')
+                       IN ('discovered', 'qualified', 'contacted', 'meeting', 'demo', 'proposal')
+                   OR json_extract(data, '$.stale') = 1
+               ELSE 0 END
          ORDER BY id LIMIT ?",
     )
     .bind(SCAN)

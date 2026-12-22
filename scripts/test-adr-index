@@ -1,0 +1,23 @@
+#!/usr/bin/env bash
+# Tests for scripts/adr-index. Run: scripts/test-adr-index
+set -u
+here="$(CDPATH= cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
+mkdir -p "$tmp/docs/adr"
+export ADR_ROOT="$tmp"
+fail=0
+ok() { echo "ok   $1"; }
+bad() { echo "FAIL $1"; fail=1; }
+printf '# Records\n\n| # | Decision | Kind | Status |\n|---|---|---|---|\n| [0001](0001-ids.md) | Ids | one-way | accepted |\n' > "$tmp/docs/adr/README.md"
+printf '# 0001 — Ids · one-way\n' > "$tmp/docs/adr/0001-ids.md"
+"$here/adr-index" --check >/dev/null 2>&1 && ok "a full table passes" || bad "a full table passes"
+printf '# 0725 — Versioned documents: one store · two-way\n\n**Status.** Accepted 2026-12-21. Built in #725.\n' > "$tmp/docs/adr/0725-documents.md"
+"$here/adr-index" --check >/dev/null 2>&1; [[ $? -eq 1 ]] && ok "a record with no row fails" || bad "a record with no row fails"
+"$here/adr-index" --write >/dev/null 2>&1
+want='| [0725](0725-documents.md) | Versioned documents: one store | two-way | accepted 2026-12-21 |'
+grep -qF "$want" "$tmp/docs/adr/README.md" && ok "write adds the row from the record" || bad "write adds the row from the record"
+"$here/adr-index" --check >/dev/null 2>&1 && ok "the table passes after write" || bad "the table passes after write"
+before="$(cat "$tmp/docs/adr/README.md")"; "$here/adr-index" --write >/dev/null 2>&1
+[[ "$before" == "$(cat "$tmp/docs/adr/README.md")" ]] && ok "a second write changes nothing" || bad "a second write changes nothing"
+"$here/adr-index" >/dev/null 2>&1; [[ $? -eq 2 ]] && ok "no argument is a usage error" || bad "no argument is a usage error"
+exit $fail
