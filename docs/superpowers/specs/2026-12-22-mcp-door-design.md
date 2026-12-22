@@ -78,6 +78,29 @@ one is a kernel change and is not part of this work. If it is wanted, it
 is one optional field on a module's declaration, read when a site first
 meets the module, with an ADR and the `core-change` label.
 
+### Which rows a read returns
+
+A generated read returns every row of its record type that the key's
+person may read. A record type has no rule today for which of its rows are
+public. For a type with a draft or `published` state, a read through the
+door therefore covers the unpublished rows too. That fits the dashboard
+assistant, which acts for a signed-in owner. An outside agent should get
+only the public rows.
+
+The rule that would give it that (a type declares which rows are public,
+and a caller that does not act for a signed-in owner gets only those) is a
+kernel change. It is not part of this work.
+
+Two things follow:
+
+- **Condition.** The door is not switched on for any site until the
+  public-rows rule exists. The `mcp` feature stays out of the production
+  build until then.
+- **Until then, the keys screen says so.** Next to the list of what a key
+  may read, the screen shows: «دسترسی خواندن، ردیف‌های منتشرنشده را هم
+  در بر می‌گیرد.» (a read permission covers unpublished rows too). The
+  sentence is decided here; the screen gets it in a later change.
+
 ### People who sign in by phone code
 
 A key ends on its person's password change. A person who signs in by
