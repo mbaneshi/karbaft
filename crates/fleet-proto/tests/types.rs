@@ -202,7 +202,7 @@ fn details_and_look_round_trip_and_only_what_is_set_is_sent() {
 #[test]
 fn detail_values_take_the_forms_a_pack_takes() {
     assert_eq!(full_details().first_invalid(), None);
-    for (key, bad) in [
+    for (field, bad) in [
         ("phone", "call me"),
         ("phone", "123"),
         ("phone", "0000 0000 0000 0000 0000 0"),
@@ -218,25 +218,25 @@ fn detail_values_take_the_forms_a_pack_takes() {
         ("tagline", "x\u{0}y"),
         ("business_name", "not a detail"),
     ] {
-        assert!(!valid_detail(key, bad), "{key}: {bad:?}");
+        assert!(!valid_detail(field, bad), "{field}: {bad:?}");
     }
     // Each key's own length, in characters.
-    for (key, max) in DETAIL_KEYS {
-        let fill = match *key {
+    for (field, max) in DETAIL_KEYS {
+        let fill = match *field {
             "phone" | "mobile" => "0",
             "map_link" => "a",
             "instagram" => "a",
             _ => "ش",
         };
-        let at = |n: usize| match *key {
+        let at = |n: usize| match *field {
             "map_link" => format!("https://{}", fill.repeat(n - 8)),
             // An Instagram name is 30 at most, whatever the key allows.
             "instagram" => fill.repeat(n.min(30)),
             _ => fill.repeat(n),
         };
-        assert!(valid_detail(key, &at(*max)), "{key} at {max}");
-        if *key != "instagram" {
-            assert!(!valid_detail(key, &at(max + 1)), "{key} over {max}");
+        assert!(valid_detail(field, &at(*max)), "{field} at {max}");
+        if *field != "instagram" {
+            assert!(!valid_detail(field, &at(max + 1)), "{field} over {max}");
         }
     }
     assert!(!valid_detail("instagram", &"a".repeat(31)));
