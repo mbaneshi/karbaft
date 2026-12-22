@@ -9,6 +9,9 @@ export const PAGE_PREVIEW = bilingual({
 	loading: 'در حال کشیدن صفحه…',
 	failed: 'پیش‌نمایش در دسترس نیست؛ ویرایش شما همچنان بالا می‌ماند.',
 	incomplete: 'یک بخش هنوز کامل نیست؛ پیش‌نمایش پس از کامل شدنش به‌روز می‌شود.',
+	badField: (n: string, block: string, field: string) => `در بخش ${n}، «${block}»، خانهٔ «${field}» درست نیست.`,
+	more: (n: string) => `و ${n} مورد دیگر.`,
+	stale: 'تصویر زیر پیش از این تغییر است.',
 	open: 'پیش‌نمایش'
 } as const, EN_PAGE_PREVIEW);
 
