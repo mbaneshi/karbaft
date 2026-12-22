@@ -51,6 +51,10 @@ pub(crate) fn register(m: &mut ModuleBuilder) {
         intake: None,
     });
     m.templates(&[
+        (
+            "licenses/search_block.html",
+            include_str!("../templates/search_block.html"),
+        ),
         ("licenses/list.html", include_str!("../templates/list.html")),
         (
             "licenses/detail.html",
@@ -69,6 +73,7 @@ pub(crate) fn register(m: &mut ModuleBuilder) {
             include_str!("../templates/sector.html"),
         ),
     ]);
+    m.block(crate::block::search_section());
     m.sitemap(addresses);
 }
 
