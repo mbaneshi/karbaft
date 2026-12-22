@@ -71,7 +71,7 @@ async fn setup() -> T {
     };
     T {
         _dir: dir,
-        docs: Documents::new(pool.clone(), Arc::new(karb_core::clock::SystemClock)),
+        docs: Documents::new(pool.clone()),
         pool,
         commands: Arc::new(commands),
         human: Ctx::system(admin),

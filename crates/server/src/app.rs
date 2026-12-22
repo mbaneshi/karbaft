@@ -623,7 +623,11 @@ pub async fn build_state(
     modules: Vec<Box<dyn Module>>,
     caps: Capabilities,
 ) -> anyhow::Result<AppState> {
-    Ok(build_parts(config, modules, caps).await?.0)
+    let state = build_parts(config, modules, caps).await?.0;
+    // A one-shot command may save a page before the server first boots on
+    // this version: the starting versions come first.
+    backfill_documents(&state).await?;
+    Ok(state)
 }
 
 /// [`build_state`] plus the engine's stores, for the background tick.

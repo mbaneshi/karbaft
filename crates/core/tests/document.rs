@@ -41,7 +41,7 @@ async fn setup() -> T {
     };
     T {
         _dir: dir,
-        docs: Documents::new(pool.clone(), clock.clone()),
+        docs: Documents::new(pool.clone()),
         pool,
         clock,
         ctx,

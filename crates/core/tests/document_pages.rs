@@ -73,7 +73,7 @@ async fn setup() -> T {
         _dir: dir,
         entities: EntityStore::new(pool.clone(), Bus::new()),
         page_def: modules.entity("page").unwrap(),
-        docs: Documents::new(pool.clone(), Arc::new(karb_core::clock::SystemClock)),
+        docs: Documents::new(pool.clone()),
         pool,
         commands,
         changesets,

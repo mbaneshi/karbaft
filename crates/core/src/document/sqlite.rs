@@ -236,19 +236,17 @@ pub(super) async fn prune(
     cutoff: &str,
     keep: i64,
 ) -> anyhow::Result<u64> {
-    // "Among the newest `keep`" is taken as `version > head - keep`: the
-    // last `keep` version numbers. Versions are usually contiguous, so that
-    // is the newest `keep` rows. After a gap (record_in accepts any version
-    // above head, when the owner's row moved without one) it may be fewer
-    // than `keep` rows. Still safe: the head itself is never deleted, and
-    // pinned and recent versions are kept as always. The `at` index narrows
-    // the scan.
+    // The newest `keep` rows of each document are kept, counted as rows, so
+    // a gap in the numbers (record_in accepts any version above head when
+    // the owner's row moved without one) keeps 20 rows all the same. The
+    // `at` index narrows the scan to old rows first.
     Ok(sqlx::query(
         "DELETE FROM document_version
          WHERE at < ?1
-           AND version <= (SELECT d.head FROM document d
-                           WHERE d.kind = document_version.kind
-                             AND d.id = document_version.id) - ?2
+           AND version NOT IN (SELECT n.version FROM document_version n
+                               WHERE n.kind = document_version.kind
+                                 AND n.id = document_version.id
+                               ORDER BY n.version DESC LIMIT ?2)
            AND NOT EXISTS (SELECT 1 FROM document_pin p
                            WHERE p.kind = document_version.kind
                              AND p.id = document_version.id

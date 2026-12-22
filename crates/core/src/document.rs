@@ -283,16 +283,11 @@ pub async fn backfill(pool: &SqlitePool, ctx: &Ctx) -> anyhow::Result<u64> {
 #[derive(Clone)]
 pub struct Documents {
     pool: SqlitePool,
-    #[allow(
-        dead_code,
-        reason = "kept for the retention sweep and the commands of later stage 7 tasks"
-    )]
-    clock: Arc<dyn Clock>,
 }
 
 impl Documents {
-    pub fn new(pool: SqlitePool, clock: Arc<dyn Clock>) -> Documents {
-        Documents { pool, clock }
+    pub fn new(pool: SqlitePool) -> Documents {
+        Documents { pool }
     }
 
     /// The document's newest version, or `None` when it has none.

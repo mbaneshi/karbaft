@@ -209,7 +209,7 @@
 		restored = true;
 		journal.reset(docOf(saved));
 		formKey++;
-			liveBase = null;
+		liveBase = null;
 	}
 
 	const title = $derived.by(() => {
