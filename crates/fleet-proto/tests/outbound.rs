@@ -346,3 +346,42 @@ fn reply_is_bounded_and_json_roundtrips() {
     let j = serde_json::to_string(&ci).unwrap();
     assert_eq!(serde_json::from_str::<CheckIn>(&j).unwrap(), ci);
 }
+
+#[test]
+fn extreme_numbers_never_panic_and_are_malformed() {
+    let k = fresh();
+    let keys = [k.public_key()];
+    for (issued, expires) in [
+        (i64::MIN, i64::MAX),
+        (i64::MAX, i64::MIN),
+        (i64::MIN, 0),
+        (0, i64::MAX),
+        (i64::MAX, i64::MAX),
+        (-1, i64::MAX),
+    ] {
+        let mut c = cmd();
+        c.issued_at = issued;
+        c.expires_at = expires;
+        let sc = k.sign_command(c);
+        assert!(
+            matches!(
+                verify_command(&keys, &sc, HOST, NOW),
+                Err(ProtoError::BadCommand)
+            ),
+            "{issued} {expires}"
+        );
+        // and an extreme `now` does not panic either
+        let _ = verify_command(&keys, &sc, HOST, i64::MAX);
+        let _ = verify_command(&keys, &sc, HOST, i64::MIN);
+    }
+    // a good command with an extreme clock is expired or not yet valid, never a panic
+    let sc = k.sign_command(cmd());
+    assert!(matches!(
+        verify_command(&keys, &sc, HOST, i64::MAX),
+        Err(ProtoError::CommandExpired)
+    ));
+    assert!(matches!(
+        verify_command(&keys, &sc, HOST, i64::MIN),
+        Err(ProtoError::CommandNotYetValid)
+    ));
+}

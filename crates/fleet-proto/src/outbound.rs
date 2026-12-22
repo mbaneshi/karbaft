@@ -211,8 +211,12 @@ pub fn verify_command<'a>(
         || !valid_host_id(&c.host_id)
         || !valid_verb(&c.verb)
         || c.body.len() > MAX_COMMAND_BODY
-        || c.expires_at <= c.issued_at
-        || c.expires_at - c.issued_at > MAX_COMMAND_TTL_SECS
+        // Header-grade numbers arrive before the signature is checked: never
+        // overflow on them. A life must be positive and at most the ceiling.
+        || !matches!(
+            c.expires_at.checked_sub(c.issued_at),
+            Some(life) if life > 0 && life <= MAX_COMMAND_TTL_SECS
+        )
     {
         return Err(ProtoError::BadCommand);
     }
@@ -227,7 +231,7 @@ pub fn verify_command<'a>(
     if now >= c.expires_at {
         return Err(ProtoError::CommandExpired);
     }
-    if now + CLOCK_SKEW_SECS < c.issued_at {
+    if now.saturating_add(CLOCK_SKEW_SECS) < c.issued_at {
         return Err(ProtoError::CommandNotYetValid);
     }
     Ok(c)
