@@ -1,12 +1,14 @@
 //! Restore proof: a backup put into an empty data directory gives the same
 //! site, and the tests name what it does not bring back.
 //!
-//! The backup is `karb backup` (`karb_core::backup::backup_into`, one
-//! `VACUUM INTO` file). The restore is what `deploy/karb-ctl restore` does
-//! on a host (`put_database`): the backup file becomes `<data_dir>/karb.db`
-//! and the site starts on it. Nothing else is copied, so everything a site
-//! keeps outside its database is absent after a restore; the tests on
-//! uploaded files, the engine's config and the theme override show it.
+//! The backup here is `karb backup` (`karb_core::backup::backup_into`, one
+//! `VACUUM INTO` file), and the restore is the database step of
+//! `deploy/karb-ctl restore`: the backup file becomes `<data_dir>/karb.db`
+//! and the site starts on it. On a host, the files of the data directory
+//! travel in a second archive that the backup unit writes and `karb-ctl`
+//! restores; that half is shell, tested by `deploy/test-ctl.sh`. The tests
+//! here on uploaded files, the engine's config and the theme override show
+//! what the database alone holds.
 //! The operator's checklist is `docs/runbooks/restore-proof.md`.
 //!
 //! Every name, mobile number and text here is made up.
@@ -379,6 +381,25 @@ struct Original {
     /// `(type, id)` of each record made by hand.
     records: Vec<(&'static str, String)>,
     file_id: String,
+    /// The knowledge source, where the build has that module.
+    knowledge_id: Option<String>,
+}
+
+/// A word only the knowledge source holds.
+const KNOWLEDGE_WORD: &str = "زعفران";
+
+/// Searches the knowledge base through its command (a `MATCH` on the index).
+async fn search(app: &Router, cookie: &str) -> String {
+    let r = api(
+        app,
+        "POST",
+        "/v1/commands/knowledge.search",
+        cookie,
+        Some(json!({ "query": KNOWLEDGE_WORD })),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "search: {}", r.text());
+    r.text()
 }
 
 /// Site A: a pack where the build has one, then a published and an
@@ -461,6 +482,38 @@ async fn original() -> Original {
         records.push(("lead", id));
     }
 
+    let mut knowledge_id = None;
+    if state.modules.entity("kb_source").is_some() {
+        let r = api(
+            &app,
+            "POST",
+            "/v1/commands/modules.set_enabled",
+            &cookie,
+            Some(json!({"module": "knowledge", "enabled": true})),
+        )
+        .await;
+        assert!(
+            r.status.is_success(),
+            "knowledge on: {} {}",
+            r.status,
+            r.text()
+        );
+        let id = create(
+            &app,
+            &cookie,
+            "kb_source",
+            json!({"title": "منبع آزمون",
+                   "content": format!("متن ساختگی درباره {KNOWLEDGE_WORD}")}),
+        )
+        .await;
+        assert!(
+            search(&app, &cookie).await.contains(&id),
+            "the source is not found on site A"
+        );
+        records.push(("kb_source", id.clone()));
+        knowledge_id = Some(id);
+    }
+
     let site = api(&app, "GET", "/v1/settings/site", &cookie, None)
         .await
         .json();
@@ -495,6 +548,7 @@ async fn original() -> Original {
         password,
         records,
         file_id,
+        knowledge_id,
     }
 }
 
@@ -536,13 +590,19 @@ async fn backed_up() -> BackedUp {
     // means one more try.
     let backups = tempfile::tempdir().unwrap();
     for attempt in 0..5 {
+        // A finished attempt marks itself on the site: cleared, so that no
+        // attempt's file holds the mark of an earlier one.
+        sqlx::query("DELETE FROM backup_mark")
+            .execute(&a.state.pool)
+            .await
+            .unwrap();
         let before = dump(&a.state.pool).await;
         let now = Utc.with_ymd_and_hms(2026, 12, 22, 3, 30, attempt).unwrap();
         let file = backup::backup_into(&a.state.pool, backups.path(), now)
             .await
             .unwrap();
         let after = without_backup_mark(dump(&a.state.pool).await);
-        if after == without_backup_mark(before.clone()) {
+        if after == before {
             return BackedUp {
                 a,
                 file,
@@ -659,25 +719,57 @@ async fn the_backup_file_holds_every_table_and_every_row_of_the_site() {
     assert_eq!(rows("backup_mark"), 0, "the backup holds its own mark");
 }
 
-/// Proof 2a: starting a site on the restored file runs no migration and
-/// appends no event. The only row a start changes is the heartbeat (one
-/// row, the time of the last write probe).
+/// Proof 2a: starting a site on the restored file runs no migration. The
+/// start also runs the write probe (the heartbeat row), the jobs and the
+/// retention and storage sweeps; on this site, where nothing is past its
+/// retention date, they change no other row and append no event. A real
+/// restore of older data can purge rows, and records that it did.
 #[tokio::test]
-async fn starting_on_the_restored_database_changes_only_the_heartbeat_row() {
+async fn starting_on_the_restored_database_runs_no_migration_and_purges_nothing_here() {
     let s = backed_up().await;
     let in_backup = tables_of(&s.file).await;
     let (_app, state, _dir) = restore(&s.file).await;
+
+    // The probe runs on its own task: wait until it has written.
+    let mut probed = false;
+    for _ in 0..200 {
+        if dump(&state.pool).await.rows["heartbeat"] != in_backup.rows["heartbeat"] {
+            probed = true;
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    }
+    assert!(probed, "the start did not rewrite the heartbeat");
+    // The two sweeps also run on their own tasks: a pass of each here means
+    // one has finished before the tables are read.
+    karb_core::retention::sweep(
+        &state.pool,
+        &state.modules.retained_entities(),
+        state.clock.clone(),
+    )
+    .await
+    .unwrap();
+    state
+        .files
+        .storage
+        .sweep(state.clock.clone())
+        .await
+        .unwrap();
     let after_start = dump(&state.pool).await;
 
     assert_eq!(
         after_start.schema, in_backup.schema,
         "starting on the restored file changed the schema"
     );
+    // `job_state` is the jobs' own bookkeeping: when each last ran.
     let changed = changed_tables(&in_backup, &after_start);
-    let other: Vec<&String> = changed.keys().filter(|t| *t != "heartbeat").collect();
+    let other: Vec<&String> = changed
+        .keys()
+        .filter(|t| *t != "heartbeat" && *t != "job_state")
+        .collect();
     assert!(
         other.is_empty(),
-        "starting on the restored file changed tables other than heartbeat: {other:?}"
+        "starting on the restored file changed other tables: {other:?}"
     );
     assert_eq!(after_start.rows["heartbeat"].len(), 1);
     assert_eq!(
@@ -707,8 +799,8 @@ async fn the_restored_site_verifies_reads_signs_in_and_renders_like_the_original
         "the audit chain does not end where site A's ended at backup time"
     );
 
-    // A session open at backup time is open on the restored site: the
-    // sessions table is part of the backup.
+    // Sign-in state comes back as of the backup: the sessions table is part
+    // of it.
     let me = api(&app, "GET", "/v1/auth/me", &a.cookie, None).await;
     assert_eq!(me.status, StatusCode::OK, "site A's session on site B");
 
@@ -729,6 +821,13 @@ async fn the_restored_site_verifies_reads_signs_in_and_renders_like_the_original
     }
     let site = api(&app, "GET", "/v1/settings/site", &a.cookie, None).await;
     assert_eq!(site.json()["value"]["name"], CHANGED_NAME);
+
+    if let Some(id) = &a.knowledge_id {
+        assert!(
+            search(&app, &a.cookie).await.contains(id),
+            "the knowledge index does not find the source on site B"
+        );
+    }
 
     for uri in ["/", "/blog", "/blog/restore-live"] {
         let (status_a, html_a) = page(&a.app, uri).await;
@@ -768,7 +867,8 @@ async fn the_restored_site_verifies_reads_signs_in_and_renders_like_the_original
 /// Proof 3: the home export (the site's definition as files) taken from
 /// site A before the backup and from site B after the restore is the same
 /// files, byte for byte. `HEAD.json` (the audit chain's head) is the same
-/// too, because starting site B appends no event.
+/// too, because starting site B, which holds nothing past its retention
+/// date, appends no event.
 #[tokio::test]
 async fn the_home_export_before_the_backup_and_after_the_restore_is_the_same_files() {
     let s = backed_up().await;
@@ -843,6 +943,12 @@ async fn uploaded_files_return_only_when_the_storage_directory_is_copied_too() {
         .find(|f| f["kind"] == "media")
         .and_then(|f| f["id"].as_str())
         .map(str::to_owned);
+    // Every pack applied here ships photos.
+    assert_eq!(
+        image.is_some(),
+        pack_for(&a.state).is_some(),
+        "a site image goes with the pack: {list}"
+    );
     if let Some(id) = &image {
         assert_eq!(media(&a.app, id).await, StatusCode::OK, "image on site A");
         assert_eq!(
@@ -947,8 +1053,8 @@ async fn the_engine_config_and_the_theme_override_are_not_in_the_backup() {
 }
 
 /// Proof 6, the recovery point: the restored site is the site as it was
-/// when the backup was taken. A record made later is not there, and a
-/// session ended later is open again.
+/// when the backup was taken: a record made later is not there, and sign-in
+/// state is that of the backup.
 #[tokio::test]
 async fn what_happened_after_the_backup_is_not_on_the_restored_site() {
     let s = backed_up().await;
@@ -967,11 +1073,7 @@ async fn what_happened_after_the_backup_is_not_on_the_restored_site() {
     let r = api(&a.app, "POST", "/v1/auth/logout", &a.cookie, None).await;
     assert!(r.status.is_success(), "sign-out on A: {}", r.status);
     let me = api(&a.app, "GET", "/v1/auth/me", &a.cookie, None).await;
-    assert_eq!(
-        me.status,
-        StatusCode::UNAUTHORIZED,
-        "the ended session on A"
-    );
+    assert_eq!(me.status, StatusCode::UNAUTHORIZED, "site A after sign-out");
 
     let (app, state, _dir) = restore(&s.file).await;
 
@@ -985,7 +1087,7 @@ async fn what_happened_after_the_backup_is_not_on_the_restored_site() {
     assert_eq!(
         me.status,
         StatusCode::OK,
-        "the session ended after the backup is open on the restored site"
+        "sign-in state on the restored site is that of the backup"
     );
     let r = api(
         &app,
@@ -996,7 +1098,7 @@ async fn what_happened_after_the_backup_is_not_on_the_restored_site() {
     )
     .await;
     assert_eq!(r.status, StatusCode::NOT_FOUND);
-    // The session opened after the backup does not exist there.
+    // A sign-in made after the backup is not there.
     let me = api(&app, "GET", "/v1/auth/me", &second, None).await;
     assert_eq!(me.status, StatusCode::UNAUTHORIZED);
 
