@@ -776,7 +776,9 @@ async fn run_owner(w: &World, cmd: &str, input: Value) -> Value {
 fn found_business(source_ref: &str) -> Value {
     json!({"business": {"name": "کلینیک تازه", "city": "شیراز", "source": "osm",
                         "website": "https://tazeh.example.ir", "source_ref": source_ref},
-           "audit": {"status": "ok", "https": true, "checked_at": "2026-12-21T00:00:00.000Z"},
+           // Every field, and a time of today: an old look is not a look.
+           "audit": {"status": "ok", "https": true, "mobile": false, "booking": false,
+                     "contact": false, "checked_at": chrono::Utc::now().to_rfc3339()},
            "campaign": "scout:dental:shiraz", "asset_tag": "k1-msg"})
 }
 
