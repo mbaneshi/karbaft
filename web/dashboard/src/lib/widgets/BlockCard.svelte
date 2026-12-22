@@ -1,0 +1,321 @@
+<script lang="ts">
+	import Button from '$lib/components/Button.svelte';
+	import { faDigits } from '$lib/components/digits';
+	import { fieldMessage } from '$lib/messages';
+	import { UI } from '$lib/messages/ui';
+	import { under } from '$lib/pointers';
+	import SchemaForm from '$lib/SchemaForm.svelte';
+	import BlockPicker from './BlockPicker.svelte';
+	import LessonHint from './LessonHint.svelte';
+	import StyleFields from './StyleFields.svelte';
+	import BindFields from './BindFields.svelte';
+	import ActionFields from './ActionFields.svelte';
+	import Outline from './Outline.svelte';
+	import { isContainer, type Block, type OutlineCx } from './outline';
+	import type { BlockDef } from '$lib/types';
+
+	/**
+	 * One block of the page editor (moved from `Blocks.svelte`, UI primitives
+	 * stage 5b-2): its tools, layouts, fields, style, data and action. A
+	 * container also lists its own blocks (a nested `Outline`), with a picker
+	 * and «برداشتن کادر». With the page builder off and no container on the
+	 * page, it draws exactly what the editor drew before (decision B17).
+	 */
+	let {
+		cx,
+		block = $bindable(),
+		prefix,
+		ptr,
+		first,
+		last,
+		selected = false,
+		onselect,
+		onmove,
+		ondrag,
+		onremove,
+		oninto,
+		onout,
+		onunwrap,
+		after
+	}: {
+		cx: OutlineCx;
+		block: Block;
+		/** Ids and names of its fields: `f-doc-0-1`, then `-2` per depth. */
+		prefix: string;
+		/** Its pointer in the doc: `/sections/0/blocks/1/children/2`. */
+		ptr: string;
+		first: boolean;
+		last: boolean;
+		selected?: boolean;
+		onselect: (on: boolean) => void;
+		onmove: (by: -1 | 1) => void;
+		ondrag: (e: PointerEvent) => void;
+		onremove: () => void;
+		/** Into the container just above it; absent when that is not a container. */
+		oninto?: () => void;
+		/** Out of the container it is in; absent at a section's top level. */
+		onout?: () => void;
+		onunwrap: () => void;
+		/** Puts a block right after this one, in the same list (a child moved out of it). */
+		after: (b: Block) => void;
+	} = $props();
+
+	const def = $derived(cx.defs.find((d) => d.type === block.type));
+	const container = $derived(isContainer(def));
+	/** A heading's card names its level: «تیتر ۲». */
+	const title = $derived.by(() => {
+		const name = def?.label ?? block.type;
+		return block.type === 'heading' ? `${name} ${faDigits(Number(block.props.level ?? 2))}` : name;
+	});
+	const styleSchema = $derived(container ? (cx.field['x-style']?.[block.type] ?? cx.field['x-style']?.block) : cx.field['x-style']?.block);
+
+	function blockWrite(k: string, v: unknown) {
+		const style = { ...(block.style ?? {}) };
+		if (v === undefined) delete style[k];
+		else style[k] = v;
+		if (Object.keys(style).length) block.style = style;
+		else delete block.style;
+	}
+	function bindWrite(bind: Record<string, unknown> | undefined) {
+		if (bind) block.bind = bind;
+		else delete block.bind;
+	}
+	function onWrite(on: Record<string, unknown> | undefined) {
+		if (on) block.on = on;
+		else delete block.on;
+	}
+	/** The public source a block that reads names, as the schema lists it. */
+	const sourceOf = (d: BlockDef | undefined) => (cx.field['x-sources'] ?? []).find((s) => s.name === d?.reads?.source);
+	function setVariant(d: BlockDef, v: string) {
+		// The default layout is stored as no variant (v1 shape).
+		if (v === d.variants?.[0]?.id) delete block.variant;
+		else block.variant = v;
+	}
+	const blockError = (key: 'type' | 'id' | 'variant') => {
+		const c = cx.errorCodes[`${ptr}/${key}`];
+		return c ? fieldMessage(c) : undefined;
+	};
+	// A container's outline edits its list in place: an empty one gets its list first.
+	$effect.pre(() => {
+		if (container && !block.children) block.children = [];
+	});
+	function addInside(type: string) {
+		if (!cx.grouped.some((g) => g.defs.some((d) => d.type === type))) return;
+		(block.children ??= []).push({ id: cx.newId(), type, props: {} });
+	}
+</script>
+
+<div class="block" role="group" aria-label={def?.label ?? block.type}>
+	<div class="head">
+		<h3>{title}</h3>
+		<div class="tools">
+			{#if cx.builder}
+				<label class="pick"><input type="checkbox" checked={selected} onchange={(e) => onselect(e.currentTarget.checked)} />{UI.select}</label>
+			{/if}
+			<button type="button" class="grip" aria-label={UI.drag} title={UI.drag} onpointerdown={ondrag}>⠿</button>
+			<Button variant="quiet" icon="arrow-up" aria-label={UI.moveUp} title={UI.moveUp} onclick={() => onmove(-1)} disabled={first} />
+			<Button variant="quiet" icon="arrow-down" aria-label={UI.moveDown} title={UI.moveDown} onclick={() => onmove(1)} disabled={last} />
+			{#if oninto}<Button variant="quiet" onclick={oninto}>{UI.intoAbove}</Button>{/if}
+			{#if onout}<Button variant="quiet" onclick={onout}>{UI.outOf}</Button>{/if}
+			{#if container}<Button variant="quiet" onclick={onunwrap}>{UI.unwrap}</Button>{/if}
+			<Button variant="quiet" icon="trash" onclick={onremove}>{UI.removeBlock}</Button>
+		</div>
+	</div>
+	{#each [blockError('type'), blockError('id'), blockError('variant')] as msg}
+		{#if msg}<p class="error" role="alert">{msg}</p>{/if}
+	{/each}
+	{#if def && (def.variants?.length ?? 0) > 1}
+		<fieldset class="choice">
+			<legend>{UI.blockVariant}</legend>
+			<div class="layouts">
+				{#each def.variants ?? [] as v (v.id)}
+					<label class="layout">
+						<input
+							type="radio"
+							name="{prefix}-variant"
+							value={v.id}
+							checked={(block.variant ?? def.variants?.[0]?.id) === v.id}
+							onchange={() => setVariant(def, v.id)}
+						/>
+						<span class="layout-text">
+							<span class="layout-name">{v.label}</span>
+							{#if v.hint}<span class="layout-hint">{v.hint}</span>{/if}
+						</span>
+					</label>
+				{/each}
+			</div>
+			<LessonHint id="ladder" />
+		</fieldset>
+	{/if}
+	{#if def}
+		<SchemaForm bare idPrefix="{prefix}-" schema={def.schema} bind:value={block.props} errorCodes={under(cx.errorCodes, `${ptr}/props`)} />
+	{/if}
+	{#if block.type === 'box' && block.props.backdrop}
+		<p class="note">{UI.backdropNote}</p>
+	{/if}
+	{#if styleSchema}
+		<StyleFields
+			idPrefix="{prefix}-style-"
+			label={container ? UI.containerStyle : UI.blockStyle}
+			schema={styleSchema}
+			read={(k) => block.style?.[k]}
+			write={(k, v) => blockWrite(k, v)}
+		/>
+	{/if}
+	{#if sourceOf(def)}
+		<BindFields idPrefix="{prefix}-bind-" source={sourceOf(def)!} read={() => block.bind} write={(b) => bindWrite(b)} />
+	{/if}
+	{#if def?.acts}
+		<ActionFields
+			idPrefix="{prefix}-on-"
+			actions={cx.field['x-actions'] ?? []}
+			target={String(block.props[def.acts.target_prop] ?? '')}
+			read={() => block.on}
+			write={(o) => onWrite(o)}
+		/>
+	{/if}
+	{#if container}
+		<div class="inside">
+			{#if block.children}<Outline {cx} bind:list={block.children} {prefix} ptr="{ptr}/children" outward={after} />{/if}
+			<BlockPicker groups={cx.grouped} where={title} label={UI.addInContainer} onpick={addInside} />
+		</div>
+	{/if}
+</div>
+
+<style>
+	.block {
+		display: flex;
+		flex-direction: column;
+		min-inline-size: 0;
+		padding: var(--space-inset-card);
+		border: 1px solid var(--color-border-default);
+		border-radius: var(--radius-card);
+		background: var(--color-surface-raised);
+		margin-block-end: var(--space-gap-inline);
+	}
+	.head {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: space-between;
+		gap: var(--space-gap-inline);
+		margin-block-end: var(--space-gap-inline);
+	}
+	h3 {
+		margin: 0;
+		font-size: var(--font-size-md);
+	}
+	.tools {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.25rem;
+	}
+	.grip {
+		min-block-size: var(--size-touch);
+		min-inline-size: var(--size-touch);
+		font: inherit;
+		font-size: var(--font-size-lg);
+		color: var(--color-text-muted);
+		background: none;
+		border: 0;
+		border-radius: var(--radius-control);
+		cursor: grab;
+		touch-action: none;
+	}
+	.grip:focus-visible {
+		outline: var(--size-focus-ring) solid var(--color-focus-ring);
+	}
+	/* The block the dragged one will land on. */
+	.block:global([data-drop]) {
+		outline: 2px dashed var(--color-text-brand);
+		outline-offset: 2px;
+	}
+	.choice {
+		margin: 0 0 var(--space-gap-inline);
+		padding: 0;
+		border: 0;
+		min-inline-size: 0;
+	}
+	legend {
+		padding: 0;
+		margin-block-end: 0.35rem;
+		font-size: var(--font-size-sm);
+		font-weight: 600;
+	}
+	.layouts {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.5rem;
+	}
+	.layout {
+		position: relative;
+		display: inline-flex;
+		gap: 0.5rem;
+		min-block-size: var(--size-touch);
+		padding: 0.35rem 0.75rem;
+		border: 1px solid var(--color-border-default);
+		border-radius: var(--radius-control);
+		background: var(--color-surface-raised);
+		cursor: pointer;
+		flex: 1 1 12rem;
+		align-items: flex-start;
+	}
+	.layout:has(input:checked) {
+		border-color: var(--color-surface-inverse);
+		box-shadow: inset 0 0 0 1px var(--color-surface-inverse);
+		background: var(--color-surface-selected);
+	}
+	.layout:has(input:focus-visible) {
+		outline: var(--size-focus-ring) solid var(--color-focus-ring);
+		outline-offset: 2px;
+	}
+	.layout input {
+		position: absolute;
+		opacity: 0;
+		inline-size: 1px;
+		block-size: 1px;
+	}
+	.layout-text {
+		display: flex;
+		flex-direction: column;
+		gap: 0.1rem;
+	}
+	.layout-name {
+		font-weight: 600;
+	}
+	.layout-hint {
+		color: var(--color-text-muted);
+		font-size: var(--font-size-sm);
+	}
+	.error {
+		margin: 0 0 var(--space-gap-inline);
+		color: var(--color-state-danger);
+		font-size: var(--font-size-sm);
+	}
+	/* Stage 5b: the outline's own parts, drawn only for containers or with the builder on. */
+	.pick {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.35rem;
+		min-block-size: var(--size-touch);
+		padding-inline: 0.5rem;
+		font-size: var(--font-size-sm);
+		cursor: pointer;
+	}
+	.pick input {
+		inline-size: 1.1rem;
+		block-size: 1.1rem;
+	}
+	.note {
+		margin: 0 0 var(--space-gap-inline);
+		color: var(--color-text-muted);
+		font-size: var(--font-size-sm);
+	}
+	.inside {
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-gap-inline);
+		padding-inline-start: var(--space-gap-inline);
+		border-inline-start: 2px solid var(--color-border-default);
+	}
+</style>

@@ -645,6 +645,12 @@ async fn two_sites_with_the_same_content_and_different_layouts_differ() {
     .fetch_one(&b.state.pool)
     .await
     .unwrap();
+    // The page builder's switch (5b-2): containers are offered only when it is on.
+    b.run(
+        "settings.update",
+        json!({"group": "layout", "value": {"enabled": true}, "version": 0}),
+    )
+    .await;
     let ops = json!([
         {"op": "add", "parent": "section-1", "after": "hero", "node": {"id": "x1", "type": "box",
             "props": {"backdrop": "/static/samples/room.svg"},

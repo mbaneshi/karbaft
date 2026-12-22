@@ -18,6 +18,8 @@ export interface PageBlock {
 	bind?: Record<string, unknown>;
 	/** What a block that acts runs (stage 4b); absent: its props decide. */
 	on?: Record<string, unknown>;
+	/** A container's blocks (UI primitives stage 5b); absent on a leaf. */
+	children?: PageBlock[];
 }
 
 export interface DocSection {
@@ -62,9 +64,10 @@ export type PageOp =
 	| { op: 'variant'; id: string; variant: string | null }
 	| { op: 'bind'; id: string; bind: Record<string, unknown> | null }
 	| { op: 'on'; id: string; on: Record<string, unknown> | null }
-	| { op: 'unwrap'; id: string };
+	| { op: 'unwrap'; id: string }
+	| { op: 'wrap'; ids: string[]; node: PageNode };
 
-export const KINDS: PageOp['op'][] = ['add', 'remove', 'move', 'set', 'style', 'variant', 'bind', 'on', 'unwrap'];
+export const KINDS: PageOp['op'][] = ['add', 'remove', 'move', 'set', 'style', 'variant', 'bind', 'on', 'unwrap', 'wrap'];
 
 /** The page itself, as a parent. */
 const ROOT = '';
@@ -77,11 +80,8 @@ const ROOT = '';
  */
 export function withSectionIds(doc: Doc): Doc {
 	const sections = doc.sections ?? [];
-	const taken = new Set<string>();
-	for (const s of sections) {
-		if (s.id) taken.add(s.id);
-		for (const b of s.blocks ?? []) taken.add(b.id);
-	}
+	const taken = new Set<string>(pageBlocks(doc).keys());
+	for (const s of sections) if (s.id) taken.add(s.id);
 	return {
 		...doc,
 		sections: sections.map((s, i) => {
@@ -95,10 +95,16 @@ export function withSectionIds(doc: Doc): Doc {
 	};
 }
 
-/** Every block of a page by id, in document order. */
+/** Every block of a page by id, at any depth, in document order (parents first). */
 export function pageBlocks(doc: Doc | undefined): Map<string, PageBlock> {
 	const m = new Map<string, PageBlock>();
-	for (const s of doc?.sections ?? []) for (const b of s.blocks ?? []) m.set(b.id, b);
+	const visit = (list: PageBlock[] | undefined) => {
+		for (const b of list ?? []) {
+			m.set(b.id, b);
+			visit(b.children);
+		}
+	};
+	for (const s of doc?.sections ?? []) visit(s.blocks);
 	return m;
 }
 
@@ -136,59 +142,72 @@ function blockNode(b: PageBlock): PageNode {
 	return { id: b.id, type: b.type, ...(b.variant ? { variant: b.variant } : {}), props: b.props ?? {}, ...style, ...bind, ...on };
 }
 
-function sectionNode(s: DocSection, blocks: PageBlock[]): PageNode {
+function sectionNode(s: DocSection): PageNode {
 	const style = sectionStyle(s);
-	return {
-		id: s.id ?? '',
-		type: 'section',
-		props: sectionProps(s),
-		...(Object.keys(style).length ? { style } : {}),
-		...(blocks.length ? { children: blocks.map(blockNode) } : {})
-	};
+	return { id: s.id ?? '', type: 'section', props: sectionProps(s), ...(Object.keys(style).length ? { style } : {}) };
+}
+
+/** A section or a block with its children, as one tree. */
+interface Item {
+	id: string;
+	type: string;
+	section?: DocSection;
+	block?: PageBlock;
+	kids: Item[];
+}
+
+const blockItem = (b: PageBlock): Item => ({ id: b.id, type: b.type, block: b, kids: (b.children ?? []).map(blockItem) });
+const items = (doc: Doc): Item[] =>
+	doc.sections.map((s) => ({ id: s.id!, type: 'section', section: s, kids: (s.blocks ?? []).map(blockItem) }));
+
+/** Each node with its parent's id and its previous sibling's, parents first. */
+function* walk(list: Item[], parent = ROOT): Generator<[Item, string, string | null]> {
+	for (let i = 0; i < list.length; i++) {
+		yield [list[i], parent, i > 0 ? list[i - 1].id : null];
+		yield* walk(list[i].kids, list[i].id);
+	}
 }
 
 /**
  * The operations that turn `before` into `after` on the server; both docs
- * carry section ids (`withSectionIds`). The order: (1) a `remove` for each
- * node gone or whose type changed, in document order, skipping one whose
- * parent goes too; (2) walking `after` in document order against a working
- * copy, an `add` for a new node (a new section carries its new blocks) and
- * a `move` when a node's parent or previous sibling differs; (3) for each
- * node kept, in document order: `variant`, then `style`, then `set`, then
- * `bind` (the whole binding, or null to clear it), then `on` (likewise).
+ * carry section ids (`withSectionIds`). Blocks may hold children at any
+ * depth. The order: (1) a `remove` for each node gone or whose type
+ * changed, in document order, skipping the nodes inside one removed;
+ * (2) walking `after` in document order against a working copy, an `add`
+ * for a new node (carrying its new descendants) and a `move` when a node's
+ * parent or previous sibling differs; (3) for each node kept, in document
+ * order: `variant`, then `style`, then `set`, then `bind` (the whole
+ * binding, or null to clear it), then `on` (likewise). A wrap or an unwrap
+ * is not inferred: the editor sends those itself (`pageChange`'s journal).
  */
 export function diffDoc(before: Doc, after: Doc): PageOp[] {
 	const ops: PageOp[] = [];
+	const [was, now] = [items(before), items(after)];
 	const afterType = new Map<string, string>();
-	for (const s of after.sections) {
-		afterType.set(s.id!, 'section');
-		for (const b of s.blocks) afterType.set(b.id, b.type);
-	}
+	for (const [n] of walk(now)) afterType.set(n.id, n.type);
 
 	// The working copy: each parent's children, and each node's parent.
 	const kids = new Map<string, string[]>([[ROOT, []]]);
 	const parentOf = new Map<string, string>();
-	const beforeSection = new Map<string, DocSection>();
-	const beforeBlock = new Map<string, PageBlock>();
-	for (const s of before.sections) {
-		kids.get(ROOT)!.push(s.id!);
-		parentOf.set(s.id!, ROOT);
-		kids.set(s.id!, s.blocks.map((b) => b.id));
-		beforeSection.set(s.id!, s);
-		for (const b of s.blocks) {
-			parentOf.set(b.id, s.id!);
-			beforeBlock.set(b.id, b);
-		}
+	const old = new Map<string, Item>();
+	for (const [n, parent] of walk(was)) {
+		kids.get(parent)!.push(n.id);
+		kids.set(n.id, []);
+		parentOf.set(n.id, parent);
+		old.set(n.id, n);
 	}
+	const forget = (id: string) => {
+		parentOf.delete(id);
+		for (const c of kids.get(id) ?? []) forget(c);
+		kids.delete(id);
+	};
 	const drop = (id: string) => {
 		const p = parentOf.get(id)!;
 		kids.set(
 			p,
 			kids.get(p)!.filter((x) => x !== id)
 		);
-		parentOf.delete(id);
-		for (const c of kids.get(id) ?? []) parentOf.delete(c);
-		kids.delete(id);
+		forget(id);
 	};
 	const put = (id: string, parent: string, after: string | null) => {
 		const list = kids.get(parent)!;
@@ -197,88 +216,187 @@ export function diffDoc(before: Doc, after: Doc): PageOp[] {
 	};
 
 	// (1) removes
-	for (const s of before.sections) {
-		if (afterType.get(s.id!) !== 'section') {
-			ops.push({ op: 'remove', id: s.id! });
-			drop(s.id!);
-			continue;
+	const removes = (list: Item[]) => {
+		for (const n of list) {
+			if (afterType.get(n.id) !== n.type) {
+				ops.push({ op: 'remove', id: n.id });
+				drop(n.id);
+			} else removes(n.kids);
 		}
-		for (const b of s.blocks) {
-			if (afterType.get(b.id) !== b.type) {
-				ops.push({ op: 'remove', id: b.id });
-				drop(b.id);
-			}
-		}
-	}
+	};
+	removes(was);
 
 	// (2) adds and moves
 	const added = new Set<string>();
-	const place = (id: string, parent: string, prev: string | null, node: () => PageNode, carried: string[]) => {
-		if (!parentOf.has(id)) {
-			ops.push({ op: 'add', parent, after: prev, node: node() });
-			put(id, parent, prev);
-			added.add(id);
-			if (parent === ROOT) kids.set(id, [...carried]);
-			for (const c of carried) {
-				parentOf.set(c, id);
-				added.add(c);
-			}
-			return;
+	/** A new node with its new descendants, entered in the working copy. */
+	const carry = (n: Item): PageNode => {
+		const fresh = n.kids.filter((c) => !parentOf.has(c.id));
+		kids.set(
+			n.id,
+			fresh.map((c) => c.id)
+		);
+		for (const c of fresh) {
+			parentOf.set(c.id, n.id);
+			added.add(c.id);
 		}
-		const now = parentOf.get(id)!;
-		const list = kids.get(now)!;
-		const at = list.indexOf(id);
-		if (now !== parent || (at > 0 ? list[at - 1] : null) !== prev) {
-			ops.push({ op: 'move', id, parent, after: prev });
-			kids.set(
-				now,
-				list.filter((x) => x !== id)
-			);
-			put(id, parent, prev);
-		}
+		const children = fresh.map(carry);
+		const node = n.section ? sectionNode(n.section) : blockNode(n.block!);
+		return children.length ? { ...node, children } : node;
 	};
-	after.sections.forEach((s, i) => {
-		const fresh = s.blocks.filter((b) => !parentOf.has(b.id));
-		const prev = i > 0 ? after.sections[i - 1].id! : null;
-		place(s.id!, ROOT, prev, () => sectionNode(s, fresh), fresh.map((b) => b.id));
-		s.blocks.forEach((b, j) => place(b.id, s.id!, j > 0 ? s.blocks[j - 1].id : null, () => blockNode(b), []));
-	});
+	for (const [n, parent, prev] of walk(now)) {
+		if (!parentOf.has(n.id)) {
+			const node = carry(n);
+			ops.push({ op: 'add', parent, after: prev, node });
+			put(n.id, parent, prev);
+			added.add(n.id);
+			continue;
+		}
+		const at = parentOf.get(n.id)!;
+		const list = kids.get(at)!;
+		const k = list.indexOf(n.id);
+		if (at !== parent || (k > 0 ? list[k - 1] : null) !== prev) {
+			ops.push({ op: 'move', id: n.id, parent, after: prev });
+			kids.set(
+				at,
+				list.filter((x) => x !== n.id)
+			);
+			put(n.id, parent, prev);
+		}
+	}
 
-	// (3) variant, style, set on each kept node
-	for (const s of after.sections) {
-		const old = beforeSection.get(s.id!);
-		if (old && !added.has(s.id!)) {
-			const style = changed(sectionStyle(old), sectionStyle(s));
-			if (Object.keys(style).length) ops.push({ op: 'style', id: s.id!, style });
-			const props = changed(sectionProps(old), sectionProps(s));
-			if (Object.keys(props).length) ops.push({ op: 'set', id: s.id!, props });
+	// (3) variant, style, set, bind, on on each kept node
+	for (const [n] of walk(now)) {
+		const o = old.get(n.id);
+		if (!o || added.has(n.id)) continue;
+		if (n.section) {
+			const style = changed(sectionStyle(o.section!), sectionStyle(n.section));
+			if (Object.keys(style).length) ops.push({ op: 'style', id: n.id, style });
+			const props = changed(sectionProps(o.section!), sectionProps(n.section));
+			if (Object.keys(props).length) ops.push({ op: 'set', id: n.id, props });
+			continue;
 		}
-		for (const b of s.blocks) {
-			const was = beforeBlock.get(b.id);
-			if (!was || added.has(b.id)) continue;
-			if ((was.variant ?? null) !== (b.variant ?? null)) ops.push({ op: 'variant', id: b.id, variant: b.variant ?? null });
-			const style = changed(was.style ?? {}, b.style ?? {});
-			if (Object.keys(style).length) ops.push({ op: 'style', id: b.id, style });
-			const props = changed(was.props ?? {}, b.props ?? {});
-			if (Object.keys(props).length) ops.push({ op: 'set', id: b.id, props });
-			if (!equal(was.bind ?? null, b.bind ?? null)) ops.push({ op: 'bind', id: b.id, bind: b.bind ?? null });
-			if (!equal(was.on ?? null, b.on ?? null)) ops.push({ op: 'on', id: b.id, on: b.on ?? null });
-		}
+		const [w, b] = [o.block!, n.block!];
+		if ((w.variant ?? null) !== (b.variant ?? null)) ops.push({ op: 'variant', id: b.id, variant: b.variant ?? null });
+		const style = changed(w.style ?? {}, b.style ?? {});
+		if (Object.keys(style).length) ops.push({ op: 'style', id: b.id, style });
+		const props = changed(w.props ?? {}, b.props ?? {});
+		if (Object.keys(props).length) ops.push({ op: 'set', id: b.id, props });
+		if (!equal(w.bind ?? null, b.bind ?? null)) ops.push({ op: 'bind', id: b.id, bind: b.bind ?? null });
+		if (!equal(w.on ?? null, b.on ?? null)) ops.push({ op: 'on', id: b.id, on: b.on ?? null });
 	}
 	return ops;
 }
 
+/** The list (a section's blocks or a container's children) holding `id`. */
+function listOf(doc: Doc, id: string): PageBlock[] | undefined {
+	const search = (list: PageBlock[]): PageBlock[] | undefined => {
+		for (const b of list) {
+			if (b.id === id) return list;
+			const found = search(b.children ?? []);
+			if (found) return found;
+		}
+	};
+	for (const s of doc.sections) {
+		const found = search(s.blocks ?? []);
+		if (found) return found;
+	}
+}
+
+/** A deep copy of JSON data; unlike `structuredClone`, it also copies Svelte's `$state` proxies. */
+const copy = <T>(v: T): T => JSON.parse(JSON.stringify(v));
+
+/** The block a stored doc holds for a node: `node` without its children. */
+function asBlock(node: PageNode): PageBlock {
+	const { children: _children, ...rest } = node;
+	return { ...rest, props: node.props ?? {} };
+}
+
+/**
+ * A copy of `doc` with the contiguous siblings `ids` put into `node` (a new,
+ * empty container) at the place of the first, as the kernel's `wrap` does.
+ * Unchanged when the ids are not contiguous siblings in order.
+ */
+export function wrapDoc(doc: Doc, ids: string[], node: PageNode): Doc {
+	const out = copy(doc);
+	const list = ids.length ? listOf(out, ids[0]) : undefined;
+	if (!list) return out;
+	const k = list.findIndex((b) => b.id === ids[0]);
+	if (!ids.every((id, n) => list[k + n]?.id === id)) return out;
+	const inside = list.splice(k, ids.length);
+	list.splice(k, 0, { ...asBlock(node), children: inside });
+	return out;
+}
+
+/** A copy of `doc` with the container `id`'s children in its place (the kernel's `unwrap`). */
+export function unwrapDoc(doc: Doc, id: string): Doc {
+	const out = copy(doc);
+	const list = listOf(out, id);
+	if (!list) return out;
+	const k = list.findIndex((b) => b.id === id);
+	list.splice(k, 1, ...(list[k].children ?? []));
+	return out;
+}
+
+/** Applies a journal of wraps and unwraps to `doc`. */
+export function replay(doc: Doc, journal: PageOp[]): Doc {
+	return journal.reduce((d, op) => (op.op === 'wrap' ? wrapDoc(d, op.ids, op.node) : op.op === 'unwrap' ? unwrapDoc(d, op.id) : d), doc);
+}
+
+/**
+ * Whether the editor sends `op` (a wrap or an unwrap) itself: it applies to
+ * `saved` (a saved page, or the doc the journal has made so far) as it is,
+ * so a wrap names saved blocks that sit there side by side in this order. Any
+ * other wrap (of blocks not yet saved, or moved since) is left to the diff:
+ * an add of the container, then moves.
+ */
+export function journalled(saved: PageData | Doc, op: PageOp): boolean {
+	const doc = ('sections' in saved ? saved : (saved.doc as Doc | undefined)) as Doc | undefined;
+	if (!doc) return false;
+	const have = pageBlocks(doc);
+	if (op.op === 'wrap') return !have.has(op.node.id) && pageBlocks(wrapDoc(doc, op.ids, op.node)).has(op.node.id);
+	if (op.op === 'unwrap') return have.has(op.id);
+	return false;
+}
+
 type PageData = Record<string, unknown>;
+
+/** The context key under which the page editor shares its journal. */
+export const PAGE_JOURNAL = Symbol('page journal');
+
+/**
+ * The wraps and unwraps the outline made on saved blocks since the last
+ * save (decision B16), sent before the diff of everything else. One per
+ * page editor, shared with the outline through `PAGE_JOURNAL`.
+ */
+export class PageJournal {
+	ops: PageOp[] = [];
+	private saved: Doc;
+	constructor(saved: Doc = { sections: [] }) {
+		this.saved = copy(saved);
+	}
+	/** Keeps `op` when it names saved blocks only; any other is left to the diff. */
+	record(op: PageOp) {
+		if (journalled(replay(this.saved, this.ops), op)) this.ops.push(op);
+	}
+	/** After a load or a save: the saved page is new and nothing is pending. */
+	reset(saved: Doc | undefined) {
+		this.saved = saved ? copy(saved) : { sections: [] };
+		this.ops = [];
+	}
+}
 const FIELDS = ['title', 'slug', 'published'] as const;
 
 /**
  * The input of `page.change` (beside `page_id` and `version`) that turns the
  * saved page into the edited one: the operations, and the page fields that
- * changed, if any.
+ * changed, if any. `journal` holds the wraps and unwraps the editor made on
+ * saved blocks (decision B16): they go first, then the diff from the saved
+ * page with the journal applied.
  */
-export function pageChange(saved: PageData, edited: PageData): { ops: PageOp[]; page?: PageData } {
+export function pageChange(saved: PageData, edited: PageData, journal: PageOp[] = []): { ops: PageOp[]; page?: PageData } {
 	const doc = (d: unknown) => withSectionIds((d as Doc | undefined) ?? { sections: [] });
-	const ops = diffDoc(doc(saved.doc), doc(edited.doc));
+	const base = replay(doc(saved.doc), journal);
+	const ops = [...journal, ...diffDoc(base, doc(edited.doc))];
 	const page = Object.fromEntries(FIELDS.filter((k) => edited[k] !== saved[k]).map((k) => [k, edited[k]]));
 	return Object.keys(page).length ? { ops, page } : { ops };
 }

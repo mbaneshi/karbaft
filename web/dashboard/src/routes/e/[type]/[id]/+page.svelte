@@ -5,7 +5,8 @@
 	import { createEntity, deleteEntity, getEntity, listEntities, revisions as fetchRevisions, updateEntity } from '$lib/api/entities';
 	import { modules } from '$lib/api/modules';
 	import { runCommand } from '$lib/api/commands';
-	import { asFormProblem, pageChange, withSectionIds, type Doc } from '$lib/pageOps';
+	import { setContext } from 'svelte';
+	import { PAGE_JOURNAL, PageJournal, asFormProblem, pageChange, withSectionIds, type Doc } from '$lib/pageOps';
 	import { NETWORK_ERROR, Problem } from '$lib/api';
 	import { Badge, ErrorPanel, Link, PageHeader, Skeleton, toasts } from '$lib/components';
 	import { EntityForm, type CommandRunner, type EntityDescription } from '$lib/components/patterns';
@@ -44,6 +45,10 @@
 	let history = $state<Revision[]>([]);
 	let restored = $state(false);
 	let formKey = $state(0);
+	/** The outline's wraps and unwraps of saved blocks, sent first on save (UI primitives stage 5b-2). */
+	const journal = new PageJournal();
+	setContext(PAGE_JOURNAL, journal);
+	const docOf = (d: Record<string, unknown>) => (d.doc ? withSectionIds(d.doc as Doc) : undefined);
 
 	/** The form as typed, for the live preview of a page. */
 	let live = $state<Record<string, unknown> | null>(null);
@@ -94,6 +99,7 @@
 				void loadHistory();
 			}
 			draftStart = saved;
+			journal.reset(docOf(saved));
 			formKey++;
 			info = found;
 		} catch (e) {
@@ -134,7 +140,7 @@
 		if (name === 'create') return createEntity(type, i.data ?? {});
 		if (name === 'update' && type === 'page' && !restored) {
 			// A page saves as operations; a restored revision is a whole-page write.
-			const change = { page_id: i.id, version: i.version, ...pageChange(saved, i.data ?? {}) };
+			const change = { page_id: i.id, version: i.version, ...pageChange(saved, i.data ?? {}, journal.ops) };
 			return runCommand<{ version: number }>('page.change', change).catch((e) => Promise.reject(asFormProblem(e)));
 		}
 		if (name === 'update') return updateEntity(type, i.id!, i.data ?? {}, i.version!);
@@ -151,6 +157,7 @@
 			version = row.version;
 			draftStart = saved;
 			restored = false;
+			journal.reset(docOf(saved));
 			formKey++;
 			void loadHistory();
 		} catch (e) {
@@ -179,6 +186,7 @@
 		version = r.version;
 		saved = r.data;
 		restored = false;
+		journal.reset(docOf(saved));
 		toasts.show(ENTITIES.saved, 'success');
 		void loadHistory();
 	}
@@ -192,6 +200,7 @@
 	function restore(data: Record<string, unknown>) {
 		draftStart = structuredClone($state.snapshot(data));
 		restored = true;
+		journal.reset(docOf(saved));
 		formKey++;
 	}
 

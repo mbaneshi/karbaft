@@ -679,11 +679,11 @@ The body follows `.github/pull_request_template.md`: what and why (the founder's
 
 **Files:** Create `crates/core/src/settings/layout.rs`; modify `crates/core/src/settings/mod.rs` (`pub mod layout;`, `layout_on_in`), `crates/server/src/app.rs` (`registry.register::<LayoutSettings>()` after `ChromeSettings`), `crates/core/tests/settings_form.rs` (`registry()` registers it; `fixture()`'s `defaults` gains `"layout"`), `web/dashboard/e2e/fixtures/settings.json` (named refresh), `web/dashboard/src/routes/settings/menu.ts` (`GROUP_ICONS.layout = 'columns'`, `GROUP_PLACES.layout = { section: 'site', order: 10 }`).
 
-- [ ] **Step 1: Worktree.** `/Users/bm/svelte-rust-stack/.worktrees/ui-stage5b-layout-edit` on `feat/ui-layout-edit` from `origin/feat/ui-layout`; identity files; `lanes.tsv`. Record B2 and L2.
-- [ ] **Step 2: Write the failing tests.** `crates/core/tests/settings.rs`: `the_layout_switch_is_off_by_default_and_saves` (no row: `layout_on_in` is false; `settings.update` of `{"enabled": true}` at version 0, then true; `{"enabled": true, "x": 1}` refused). `settings_form.rs`'s `every_kernel_group_is_labelled_ordered_and_hides_internals` covers its labels once registered.
-- [ ] **Step 3: Implement**, then refresh the dashboard fixture: `UPDATE_FIXTURES=1 cargo test -p karb-core --test settings_form`, and read the diff: one new group in `schema.groups` (after `chrome`), one new key in `defaults`, nothing else.
-- [ ] **Step 4: Run.** `cargo test -p karb-core --test settings --test settings_form && cargo test -p karb-server --test api --test commands_api && pnpm -C web/dashboard exec vitest run src/routes/settings`. The settings e2e (`settings.spec.ts`) reads the fixture: its "every group" loops now visit `/settings/layout` (the `empty` case reads `FIXTURE.defaults.layout`, present); its screenshot loop is the fixed `GROUPS` list, so no baseline changes. It runs in CI.
-- [ ] **Step 5: Limit and commit.** `git commit -am "feat(settings): the layout group, the page builder's switch (#670)"`.
+- [x] **Step 1: Worktree.** `/Users/bm/svelte-rust-stack/.worktrees/ui-stage5b-layout-edit` on `feat/ui-layout-edit` from `origin/feat/ui-layout`; identity files; `lanes.tsv`. Record B2 and L2.
+- [x] **Step 2: Write the failing tests.** `crates/core/tests/settings.rs`: `the_layout_switch_is_off_by_default_and_saves` (no row: `layout_on_in` is false; `settings.update` of `{"enabled": true}` at version 0, then true; `{"enabled": true, "x": 1}` refused). `settings_form.rs`'s `every_kernel_group_is_labelled_ordered_and_hides_internals` covers its labels once registered.
+- [x] **Step 3: Implement**, then refresh the dashboard fixture: `UPDATE_FIXTURES=1 cargo test -p karb-core --test settings_form`, and read the diff: one new group in `schema.groups` (after `chrome`), one new key in `defaults`, nothing else.
+- [x] **Step 4: Run.** `cargo test -p karb-core --test settings --test settings_form && cargo test -p karb-server --test api --test commands_api && pnpm -C web/dashboard exec vitest run src/routes/settings`. The settings e2e (`settings.spec.ts`) reads the fixture: its "every group" loops now visit `/settings/layout` (the `empty` case reads `FIXTURE.defaults.layout`, present); its screenshot loop is the fixed `GROUPS` list, so no baseline changes. It runs in CI.
+- [x] **Step 5: Limit and commit.** `git commit -am "feat(settings): the layout group, the page builder's switch (#670)"`.
 
 Kernel lines (estimate): about +50.
 
@@ -704,7 +704,7 @@ Shared cases added to `page_ops.json` (each with `before`, `after`, `ops`; those
 | set a box's pad by screen and clear its radius | `[{"op": "style", "id": "b1", "style": {"pad": {"base": "s", "desktop": "xl"}, "radius": null}}]` | diff |
 | a prop of a nested heading | `[{"op": "set", "id": "h2", "props": {"text": "تازه"}}]` | diff |
 
-- [ ] **Step 1: Write the failing tests:**
+- [x] **Step 1: Write the failing tests:**
 
 ```rust
 // page_change.rs
@@ -732,10 +732,10 @@ Shared cases added to `page_ops.json` (each with `before`, `after`, `ops`; those
 }
 ```
 
-- [ ] **Step 2: Run and see them fail.**
-- [ ] **Step 3: Implement** `Wrap` (checks in this order: `ids` non-empty and found, one parent, contiguous and in order, else `wrap.siblings`; the node a container with no children, else `wrap.container`; `check_new(tree, parent_type, node, ..)` for id, acceptance by the parent and style; each wrapped node accepted by the container, else `node.parent` at `/ops/n/ids/k`; then the node is inserted at the first id's index holding the nodes); the gate as a walk over each `Add`'s node and every `Wrap` before `apply_one` when `!rules.layout`; `apply_with`; `apply` delegates with `layout: false`. `PageChange::execute` reads `settings::layout_on_in(&mut *self.0.store.pool().acquire().await?)`. The changeset's replay and approval read it on the connection they hold (`conn`, `tx`).
-- [ ] **Step 4: Run.** `cargo test -p karb-core --test page_change --test layout --test changeset --test changeset_theme --test agent_turn && cargo test -p karb-server --test changesets_api --test agent_api && pnpm -C web/dashboard exec vitest run src/lib/pageOps.test.ts`. Expected: pass with ten kinds everywhere; the vitest diff test fails on the four new "diff" cases: Task 13 makes it pass. If Tasks 11 and 13 cannot go in one sitting, commit with the vitest named red in the message.
-- [ ] **Step 5: Limit and commit.** `git commit -am "feat(site): wrap, and the page builder switch gates new containers (#670)"`.
+- [x] **Step 2: Run and see them fail.**
+- [x] **Step 3: Implement** `Wrap` (checks in this order: `ids` non-empty and found, one parent, contiguous and in order, else `wrap.siblings`; the node a container with no children, else `wrap.container`; `check_new(tree, parent_type, node, ..)` for id, acceptance by the parent and style; each wrapped node accepted by the container, else `node.parent` at `/ops/n/ids/k`; then the node is inserted at the first id's index holding the nodes); the gate as a walk over each `Add`'s node and every `Wrap` before `apply_one` when `!rules.layout`; `apply_with`; `apply` delegates with `layout: false`. `PageChange::execute` reads `settings::layout_on_in(&mut *self.0.store.pool().acquire().await?)`. The changeset's replay and approval read it on the connection they hold (`conn`, `tx`).
+- [x] **Step 4: Run.** `cargo test -p karb-core --test page_change --test layout --test changeset --test changeset_theme --test agent_turn && cargo test -p karb-server --test changesets_api --test agent_api && pnpm -C web/dashboard exec vitest run src/lib/pageOps.test.ts`. Expected: pass with ten kinds everywhere; the vitest diff test fails on the four new "diff" cases: Task 13 makes it pass. If Tasks 11 and 13 cannot go in one sitting, commit with the vitest named red in the message.
+- [x] **Step 5: Limit and commit.** `git commit -am "feat(site): wrap, and the page builder switch gates new containers (#670)"`.
 
 Kernel lines (estimate): about +130 (change.rs +110, changeset.rs +15, entity +4).
 
@@ -745,8 +745,8 @@ Kernel lines (estimate): about +130 (change.rs +110, changeset.rs +15, entity +4
 
 The sentence, appended after the bind and on sentences: "When the site's page builder is on, a section may also hold stack, grid and box containers, which hold blocks and other containers: wrap {ids, node} puts sibling blocks into a new empty container and unwrap {id} puts a container's blocks in its place; a container's direction, columns, align, justify and pad take a step or {base, tablet, desktop}; when the builder is off, adding a container is refused with layout.off: tell the owner it can be turned on in the settings."
 
-- [ ] **Step 1: Write the failing tests:** `the_assistant_can_wrap_blocks_in_a_grid` (switch on through `settings.update`; the fake model reads the page, then calls `page__change` with a `wrap` of two text blocks into a grid with `{"columns": {"base": "1", "tablet": "2"}}`; a changeset is proposed whose preview holds `class="block l l-grid"`); `the_assistant_is_refused_containers_while_the_switch_is_off` (the same call with the switch off: the tool result the model sees names `layout.off`; no changeset). `the_assistant_and_the_editor_offer_the_same_ops` passes unchanged with ten kinds.
-- [ ] **Step 2: Run and see them fail.** **Step 3: Implement.** **Step 4: Run** `cargo test -p karb-core --test agent_turn && cargo test -p karb-server --test agent_api`. **Step 5: Limit and commit** `feat(agent): the assistant can arrange a page when the builder is on (#670)`.
+- [x] **Step 1: Write the failing tests:** `the_assistant_can_wrap_blocks_in_a_grid` (switch on through `settings.update`; the fake model reads the page, then calls `page__change` with a `wrap` of two text blocks into a grid with `{"columns": {"base": "1", "tablet": "2"}}`; a changeset is proposed whose preview holds `class="block l l-grid"`); `the_assistant_is_refused_containers_while_the_switch_is_off` (the same call with the switch off: the tool result the model sees names `layout.off`; no changeset). `the_assistant_and_the_editor_offer_the_same_ops` passes unchanged with ten kinds.
+- [x] **Step 2: Run and see them fail.** **Step 3: Implement.** **Step 4: Run** `cargo test -p karb-core --test agent_turn && cargo test -p karb-server --test agent_api`. **Step 5: Limit and commit** `feat(agent): the assistant can arrange a page when the builder is on (#670)`.
 
 Kernel lines (estimate): about +4.
 
@@ -754,11 +754,11 @@ Kernel lines (estimate): about +4.
 
 **Files:** Modify `web/dashboard/src/lib/pageOps.ts`, `pageOps.test.ts`, `web/dashboard/src/lib/types.ts` (`BlockDef.accepts?: 'page'`, `BlockDef.style?: string[]`, `'x-style'` typed `{ section; block; [type: string]: ObjectSchema }`), `web/dashboard/src/routes/e/[type]/[id]/+page.svelte` (passes the journal to `pageChange`).
 
-- [ ] **Step 1: Write the failing tests** in `pageOps.test.ts`: the existing "emits exactly the operations of every shared case" now covers the four nested "diff" cases (and still skips `from: "editor"`); new `it('wrapDoc and unwrapDoc give the after of the editor cases')` (for each `from: "editor"` case: applying its ops with `wrapDoc`/`unwrapDoc` to `before` gives `after`); `it('pageChange sends the journal first, then the diff of the rest')` (saved page; journal `[wrap t1,t2 in s1]`; edited page = the wrap plus a prop change on t1: ops are the wrap, then `set` on t1); `it('a wrap of unsaved blocks is not journalled')` (`journalled(saved, op)` is false when an id is not in the saved page).
-- [ ] **Step 2: Run and see them fail.** `pnpm -C web/dashboard exec vitest run src/lib/pageOps.test.ts`.
-- [ ] **Step 3: Implement.** `PageBlock.children?: PageBlock[]`; `pageBlocks` at any depth; `diffDoc` over the tree: the working copy holds every parent's children (root, sections, containers); removes in pre-order skipping descendants of a removed node; adds and moves walking `after` in pre-order, a new node carrying its new descendants (as a new section carries its new blocks today, at any depth); then `variant`, `style`, `set`, `bind`, `on` per kept node in pre-order. Existing cases must still produce exactly their ops (the order rules are today's at depth 2). `wrapDoc(doc, ids, node)`, `unwrapDoc(doc, id)` mirror the kernel; `pageChange(saved, edited, journal = [])` replays the journal on the saved doc and diffs the rest.
-- [ ] **Step 4: Run.** `pnpm -C web/dashboard exec vitest run && pnpm -C web/dashboard check`. Then the kernel side again: `cargo test -p karb-core --test page_change` (the same file).
-- [ ] **Step 5: Commit.** `feat(dashboard): page operations at any depth, with wrap and unwrap from the editor (#670)`.
+- [x] **Step 1: Write the failing tests** in `pageOps.test.ts`: the existing "emits exactly the operations of every shared case" now covers the four nested "diff" cases (and still skips `from: "editor"`); new `it('wrapDoc and unwrapDoc give the after of the editor cases')` (for each `from: "editor"` case: applying its ops with `wrapDoc`/`unwrapDoc` to `before` gives `after`); `it('pageChange sends the journal first, then the diff of the rest')` (saved page; journal `[wrap t1,t2 in s1]`; edited page = the wrap plus a prop change on t1: ops are the wrap, then `set` on t1); `it('a wrap of unsaved blocks is not journalled')` (`journalled(saved, op)` is false when an id is not in the saved page).
+- [x] **Step 2: Run and see them fail.** `pnpm -C web/dashboard exec vitest run src/lib/pageOps.test.ts`.
+- [x] **Step 3: Implement.** `PageBlock.children?: PageBlock[]`; `pageBlocks` at any depth; `diffDoc` over the tree: the working copy holds every parent's children (root, sections, containers); removes in pre-order skipping descendants of a removed node; adds and moves walking `after` in pre-order, a new node carrying its new descendants (as a new section carries its new blocks today, at any depth); then `variant`, `style`, `set`, `bind`, `on` per kept node in pre-order. Existing cases must still produce exactly their ops (the order rules are today's at depth 2). `wrapDoc(doc, ids, node)`, `unwrapDoc(doc, id)` mirror the kernel; `pageChange(saved, edited, journal = [])` replays the journal on the saved doc and diffs the rest.
+- [x] **Step 4: Run.** `pnpm -C web/dashboard exec vitest run && pnpm -C web/dashboard check`. Then the kernel side again: `cargo test -p karb-core --test page_change` (the same file).
+- [x] **Step 5: Commit.** `feat(dashboard): page operations at any depth, with wrap and unwrap from the editor (#670)`.
 
 ### Task 14: The outline in the page editor
 
@@ -772,27 +772,27 @@ What the owner gets (switch on, or a container on the page):
 - With the switch off and no container on the page: no checkbox, no bar, no container in the picker; the DOM is today's (decision B17). With the switch off and a stored container: the card, its style form, «برداشتن کادر» and its children show; no wrap bar.
 - Error pointers at any depth: each card computes its pointer (`/sections/i/blocks/j/children/k...`) for `under(errorCodes, ..)`.
 
-- [ ] **Step 1: Write the failing tests** in `Outline.test.ts` (Testing Library, as `Blocks.test.ts`): `shows nested nodes` (a box holding a grid holding two texts renders three nested groups with their labels); `wrap selected blocks in a stack` (select two texts, press «پشته»: the doc's section holds one stack holding both, and the journal holds one wrap); `unwrap a stack`; `move into and out of a container`; `a style form per node writes steps only` (a grid's columns set to 3 for «همه‌جا» and 2 «از تبلت به بالا» writes `{"base": "3", "tablet": "2"}`; clearing the tablet arm writes `"3"`); `with the builder off a page without containers shows today's editor` (snapshot of the container's `innerHTML` equals the one `Blocks.svelte` renders on the base for the same doc, stored in the test as text); `a stored container stays editable with the builder off`. `Blocks.test.ts` passes unchanged.
-- [ ] **Step 2: Run and see them fail.** **Step 3: Implement.** **Step 4: Run** `pnpm -C web/dashboard exec vitest run && pnpm -C web/dashboard check && pnpm -C web/dashboard lint`. **Step 5: Commit** `feat(dashboard): an outline of the page tree with wrap, unwrap and style per node (#670)`.
+- [x] **Step 1: Write the failing tests** in `Outline.test.ts` (Testing Library, as `Blocks.test.ts`): `shows nested nodes` (a box holding a grid holding two texts renders three nested groups with their labels); `wrap selected blocks in a stack` (select two texts, press «پشته»: the doc's section holds one stack holding both, and the journal holds one wrap); `unwrap a stack`; `move into and out of a container`; `a style form per node writes steps only` (a grid's columns set to 3 for «همه‌جا» and 2 «از تبلت به بالا» writes `{"base": "3", "tablet": "2"}`; clearing the tablet arm writes `"3"`); `with the builder off a page without containers shows today's editor` (snapshot of the container's `innerHTML` equals the one `Blocks.svelte` renders on the base for the same doc, stored in the test as text); `a stored container stays editable with the builder off`. `Blocks.test.ts` passes unchanged.
+- [x] **Step 2: Run and see them fail.** **Step 3: Implement.** **Step 4: Run** `pnpm -C web/dashboard exec vitest run && pnpm -C web/dashboard check && pnpm -C web/dashboard lint`. **Step 5: Commit** `feat(dashboard): an outline of the page tree with wrap, unwrap and style per node (#670)`.
 
 ### Task 15: The editor's e2e
 
 **Files:** Modify `web/dashboard/e2e/content.spec.ts`.
 
-- [ ] **Step 1: Write two tests,** each pressing «فرم» first (the editor opens on the conversation, #653):
+- [x] **Step 1: Write two tests,** each pressing «فرم» first (the editor opens on the conversation, #653):
   - `page editor: wrapping two blocks sends one wrap operation`: the mock answers `GET /v1/settings/layout` with `{"enabled": true}`; open `/e/page/about`; press «فرم»; in «بخش ۲» tick «انتخاب» on its two blocks; press «پشته» under «گذاشتن در»; save; the body sent to `page.change` is `{page_id: 'about', version: 2, ops: [{op: 'wrap', ids: [..the two ids..], node: {id: expect.any(String), type: 'stack', props: {}}}]}`.
   - `page editor: with the page builder off nothing new is offered`: the mock answers 404 for the layout group; press «فرم»; no «انتخاب» checkbox, no «گذاشتن در», and the picker in «بخش ۱» lists no «پشته», «شبکه», «کادر» (it lists «تیتر», «دکمه», «خط جداکننده», B13).
   Existing tests and their screenshots are untouched (the mock's catalogue fixture gains the six entries only if it is generated from the server; check where `mock(page)` gets `x-blocks` and, if it is a hand-written list, add the six there for the first test only).
-- [ ] **Step 2: Run under the lock.** `until mkdir ~/.local/share/karbaft-ops/e2e.lock 2>/dev/null; do sleep 20; done; trap 'rmdir ~/.local/share/karbaft-ops/e2e.lock' EXIT; pnpm -C /Users/bm/svelte-rust-stack/.worktrees/ui-stage5b-layout-edit/web/dashboard exec playwright test e2e/content.spec.ts e2e/settings.spec.ts; rmdir ~/.local/share/karbaft-ops/e2e.lock`. Expected: pass; no baseline changes.
-- [ ] **Step 3: Commit.** `test(dashboard): the outline sends wrap; nothing new with the builder off (#670)`.
+- [x] **Step 2: Run under the lock.** `until mkdir ~/.local/share/karbaft-ops/e2e.lock 2>/dev/null; do sleep 20; done; trap 'rmdir ~/.local/share/karbaft-ops/e2e.lock' EXIT; pnpm -C /Users/bm/svelte-rust-stack/.worktrees/ui-stage5b-layout-edit/web/dashboard exec playwright test e2e/content.spec.ts e2e/settings.spec.ts; rmdir ~/.local/share/karbaft-ops/e2e.lock`. Expected: pass; no baseline changes.
+- [x] **Step 3: Commit.** `test(dashboard): the outline sends wrap; nothing new with the builder off (#670)`.
 
 ### Task 16: Records, the limit, the draft pull request
 
-- [ ] **Step 1: The ADR of 5b-1 gains a section** "The switch and the editor" (B13 to B17), or a new ADR if the founder's review asked for one per pull request.
-- [ ] **Step 2: Ledger.** `KERNEL.md`: the `Change` row's kinds (ten) and the `layout` settings group under the settings row.
-- [ ] **Step 3: The limit.** Count A2; `CORE_LINE_BUDGET` = L2 + (A2 − B2), with both counts.
-- [ ] **Step 4: The whole set once:** as Task 9 Step 5, plus `cargo test -p karb-core --test settings --test settings_form --test changeset` and the vitest suite.
-- [ ] **Step 5: Push and open the draft** with `--base feat/ui-layout --head feat/ui-layout-edit`, title `feat(dashboard): arrange a page: the page builder switch, wrap and the outline (UI primitives stage 5b-2) (#670)`; the body as Task 9's, with the `settings.json` diff summary and B13 to B17.
+- [x] **Step 1: The ADR of 5b-1 gains a section** "The switch and the editor" (B13 to B17), or a new ADR if the founder's review asked for one per pull request.
+- [x] **Step 2: Ledger.** `KERNEL.md`: the `Change` row's kinds (ten) and the `layout` settings group under the settings row.
+- [x] **Step 3: The limit.** Count A2; `CORE_LINE_BUDGET` = L2 + (A2 − B2), with both counts.
+- [x] **Step 4: The whole set once:** as Task 9 Step 5, plus `cargo test -p karb-core --test settings --test settings_form --test changeset` and the vitest suite.
+- [x] **Step 5: Push and open the draft** with `--base feat/ui-layout --head feat/ui-layout-edit`, title `feat(dashboard): arrange a page: the page builder switch, wrap and the outline (UI primitives stage 5b-2) (#670)`; the body as Task 9's, with the `settings.json` diff summary and B13 to B17.
 
 ---
 
