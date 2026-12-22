@@ -1,6 +1,6 @@
 # Spec: foreign adapter contracts (money in any currency, inbound events, chat and card providers for the foreign lane)
 
-**Status:** draft, for the founder's review. Nothing here is built. **Decision owner:** the founder. **Related:** ADR 0029 (foreign lane), `2026-12-20-foreign-host-as-second-arvanbox.md` (slice G5 "first foreign adapter(s) behind the contracts"), `2026-12-20-edge-contract-and-security-baseline.md` (inbound requests), `2026-12-17-foreign-lane-on-ger-rfc.md`, ADR 0024 (core changes need the founder's label).
+**Status:** accepted by the founder on 2026-12-22 (answers in section 7). Nothing here is built. **Decision owner:** the founder. **Related:** ADR 0029 (foreign lane), `2026-12-20-foreign-host-as-second-arvanbox.md` (slice G5 "first foreign adapter(s) behind the contracts"), `2026-12-20-edge-contract-and-security-baseline.md` (inbound requests), `2026-12-17-foreign-lane-on-ger-rfc.md`, ADR 0024 (core changes need the founder's label).
 
 ## 1. Intent
 
@@ -98,10 +98,14 @@ F4 and F5 need F2 (and F1, F3 respectively); F1, F2 and F3 can proceed in parall
 
 ## 7. Decisions for the founder
 
-1. **Approach.** Generalise the contracts in place (recommended), or parallel foreign contracts?
-2. **First adapter.** Telegram first (recommended: smallest, and it carries the host's own alerts), then the card gateway, then the Meta family?
-3. **Relay.** Accept a relay only for providers with a single callback address (recommended), or never run one?
-4. **Currencies.** Which currencies must v1 support (suggested: the client's local currency, plus USD and EUR)?
+Answered by the founder on 2026-12-22, all as recommended:
+
+1. **Approach.** Generalise the contracts in place; Iran adapters are adapted once and keep their tests.
+2. **First adapter.** Telegram first, then the card gateway, then the Meta family (WhatsApp, Instagram).
+3. **Relay.** Accepted, only for providers that give one callback address per application. Everything else uses per-site intake and per-site credentials.
+4. **Currencies.** Version 1 supports AED, USD and EUR (and keeps IRR for the Iran lane).
+
+Consequence for the slices: F1 (`Money` and payments v2) starts with the currency table AED, USD, EUR and IRR. F1 to F3 are core changes and each still waits for the founder's own `core-change` label; F4 (Telegram) follows F2 and F3.
 
 ## 8. Risks
 
