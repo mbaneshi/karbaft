@@ -1,9 +1,12 @@
 <script lang="ts">
+	import { getContext } from 'svelte';
 	import Badge from '$lib/components/Badge.svelte';
+	import Button from '$lib/components/Button.svelte';
 	import EmptyState from '$lib/components/EmptyState.svelte';
 	import Ltr from '$lib/components/Ltr.svelte';
 	import { HOME } from '$lib/messages/home';
 	import type { StatusRow } from './operatorItems';
+	import { ROW_ACTIONS, type RowActions } from './rowActions';
 
 	/**
 	 * A short list of rows, each with a name, a second line, a state and a
@@ -31,6 +34,8 @@
 		emptyText?: string;
 	} = $props();
 
+	const actions = getContext<RowActions | undefined>(ROW_ACTIONS);
+
 	const shown = $derived(entries.slice(0, Math.max(1, limit)));
 	const rest = $derived(Math.max(count ?? 0, entries.length) - shown.length);
 </script>
@@ -42,6 +47,7 @@
 		{#if shown.length}
 			<ul role="list">
 				{#each shown as r (r.key)}
+					{@const action = actions?.(r.key)}
 					<li>
 						<div class="line">
 							<span class="title">{#if r.ltr}<Ltr text={r.title} />{:else}{r.title}{/if}</span>
@@ -52,6 +58,9 @@
 								<span class="sub">{#if r.sub}{#if r.subLtr}<Ltr text={r.sub} />{:else}{r.sub}{/if}{/if}</span>
 								{#if r.when}<span class="when">{r.when}</span>{/if}
 							</div>
+						{/if}
+						{#if action}
+							<div class="act"><Button variant="primary" aria-label={action.name} onclick={action.run}>{action.label}</Button></div>
 						{/if}
 					</li>
 				{/each}
@@ -88,6 +97,11 @@
 	.more,
 	ul + .note {
 		border-block-start: 1px solid var(--color-border-default);
+	}
+	.act {
+		display: flex;
+		justify-content: flex-end;
+		padding-block-start: var(--space-gap-inline);
 	}
 	.line {
 		display: flex;
