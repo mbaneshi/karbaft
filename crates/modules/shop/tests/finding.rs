@@ -329,6 +329,27 @@ async fn a_sort_outside_the_list_and_an_unknown_input_are_refused_by_the_command
     }
 }
 
+#[tokio::test]
+async fn the_cursor_only_accepts_a_listed_product() {
+    let s = store().await;
+    for slug in ["draft", "hidden", "nothing"] {
+        let out = s.run("shop.catalogue", json!({"after": slug})).await;
+        assert!(out.is_err(), "{slug} was accepted as a cursor: {out:?}");
+    }
+    assert!(
+        s.run("shop.catalogue", json!({"after": "alpha"}))
+            .await
+            .is_ok()
+    );
+}
+
+#[tokio::test]
+async fn an_overlong_search_is_refused_by_the_command() {
+    let s = store().await;
+    let out = s.run("shop.catalogue", json!({"q": "a".repeat(101)})).await;
+    assert!(out.is_err(), "{out:?}");
+}
+
 // ---- filters --------------------------------------------------------------
 
 #[tokio::test]

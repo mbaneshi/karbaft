@@ -23,7 +23,7 @@
 //! before: a category and a cursor that name nothing.
 
 use crate::attributes::fold;
-use crate::catalogue::{CatalogueInput, Sort, load_catalogue, load_product};
+use crate::catalogue::{CatalogueInput, MAX_QUERY_CHARS, Sort, load_catalogue, load_product};
 use karb_core::sdk::{
     ModuleBuilder, PageError, PageFuture, PageInput, PublicPage, Read, SitemapEntry, SitemapFuture,
     Value, json, sqlx,
@@ -196,9 +196,6 @@ fn query(input: &PageInput, key: &str) -> Option<String> {
         .map(|v| v.trim().to_owned())
         .filter(|v| !v.is_empty())
 }
-
-/// The longest search text a page reads; the rest is dropped.
-const MAX_QUERY_CHARS: usize = 100;
 
 /// A price a visitor typed, in toman, as whole rials: digits in Persian,
 /// Arabic or Latin, with `,`, `٬` or spaces between them. `None` for

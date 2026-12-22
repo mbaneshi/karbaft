@@ -96,8 +96,8 @@ pub struct CatalogueInput {
     #[serde(default)]
     pub limit: Option<u32>,
     /// The slug of the last product already seen (`next` of the page
-    /// before, read with the same `sort`); a slug that names no product is
-    /// refused.
+    /// before, read with the same `sort`); a slug that names no listed
+    /// product is refused.
     #[serde(default)]
     pub after: Option<String>,
     /// Words to find in a product's name or code; every word must be there.
@@ -120,6 +120,10 @@ pub struct CatalogueInput {
     #[serde(default)]
     pub in_stock: Option<bool>,
 }
+
+/// The longest search text: the command refuses a longer one, the public
+/// page cuts it.
+pub const MAX_QUERY_CHARS: usize = 100;
 
 /// The most words of a search that count; the rest are dropped.
 pub const MAX_WORDS: usize = 5;
@@ -252,6 +256,16 @@ pub async fn load_catalogue(
             "a price is never negative".to_owned(),
         )));
     }
+    if input
+        .q
+        .as_ref()
+        .is_some_and(|q| q.chars().count() > MAX_QUERY_CHARS)
+    {
+        return Err(CommandError::Invalid(FieldErrors::root(
+            "maxLength",
+            format!("a search is at most {MAX_QUERY_CHARS} characters"),
+        )));
+    }
     let categories: Vec<(String, String)> = sqlx::query_as(
         "SELECT json_extract(data, '$.slug'), json_extract(data, '$.name')
          FROM shop_shop_category WHERE json_extract(data, '$.published') = 1
@@ -272,8 +286,12 @@ pub async fn load_catalogue(
     let cursor: Option<(String, String, i64)> = match &input.after {
         Some(slug) => Some(
             sqlx::query_as(
-                "SELECT created_at, id, json_extract(data, '$.price_rial') FROM shop_shop_product
-                 WHERE json_extract(data, '$.slug') = ?",
+                "SELECT p.created_at, p.id, json_extract(p.data, '$.price_rial')
+                 FROM shop_shop_product p
+                 JOIN shop_shop_category c ON c.id = json_extract(p.data, '$.category')
+                 WHERE json_extract(p.data, '$.slug') = ?
+                   AND json_extract(p.data, '$.published') = 1
+                   AND json_extract(c.data, '$.published') = 1",
             )
             .bind(slug)
             .fetch_optional(&mut *conn)
