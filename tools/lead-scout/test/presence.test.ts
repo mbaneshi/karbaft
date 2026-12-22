@@ -84,6 +84,19 @@ describe("checkPresence", () => {
     const p = await checkPresence("osm:node/1", "https://a.test/", { fetchImpl: fake, now, lookup });
     expect([p.status, p.https, p.error]).toEqual(["ok", false, null]);
   });
+  test("one failed https then a good one is not a missing secure connection", async () => {
+    let failed = false;
+    const fake = (async (url: string | URL | Request) => {
+      if (String(url).endsWith("/robots.txt")) return new Response("", { status: 404 });
+      if (!failed) {
+        failed = true;
+        throw new TypeError("connection reset");
+      }
+      return new Response(WORDS, { status: 200, headers: { "content-type": "text/html" } });
+    }) as typeof fetch;
+    const p = await checkPresence("osm:node/1", "https://a.test/", { fetchImpl: fake, now, lookup });
+    expect([p.status, p.https]).toEqual(["ok", true]);
+  });
   test("a refusal from the site is an error, with no second try", async () => {
     const calls: string[] = [];
     const fake = (async (url: string | URL | Request) => {

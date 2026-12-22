@@ -69,7 +69,9 @@ describe("the daily finder", () => {
     expect(phone!.business.collected_at).toBeTruthy();
     expect(phone!.business.usage_restrictions).toContain("ODbL");
     expect(phone!.audit).toBeUndefined();
-    expect(phone!.plan).toEqual({ next_action: "تکمیل به دست آدم: وب‌سایت، نشانی", priority: "normal" });
+    expect(phone!.plan).toMatchObject({ next_action: "تکمیل به دست آدم: وب‌سایت، نشانی", priority: "normal" });
+    expect(phone!.plan!.observed_problems).toStartWith("در نقشه");
+    expect(site!.plan!.observed_problems).toContain("گوشی");
     expect(site!.audit?.mobile).toBe(false);
     expect(site!.plan?.priority).toBe("low");
     expect(looked).toEqual(["https://two.test/"]);

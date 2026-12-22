@@ -4,6 +4,7 @@ import { parseArgs } from "node:util";
 import { z } from "zod";
 import { toCsv } from "./csv.ts";
 import { dedupe } from "./dedupe.ts";
+import { finding } from "./finding.ts";
 import { normaliseOsm } from "./normalize.ts";
 import { loadOverpass } from "./overpass.ts";
 import { checkSources } from "./policy.ts";
@@ -156,7 +157,11 @@ export async function runDaily(settings: Settings, state: State, deps: Deps): Pr
   for (const [i, p] of prospects.entries()) {
     const r = picked[i]!;
     const missing = MISSING.filter(([k]) => !r[k]).map(([, label]) => label);
-    if (missing.length) p.plan = { next_action: `تکمیل به دست آدم: ${missing.join("، ")}`, priority: r.phone ? "normal" : "low" };
+    const seen = finding(r.category, r.website, presence.find((x) => x.source_ref === r.source_ref), r.collected_at);
+    const plan: NonNullable<Prospect["plan"]> = {};
+    if (seen) plan.observed_problems = seen;
+    if (missing.length) Object.assign(plan, { next_action: `تکمیل به دست آدم: ${missing.join("، ")}`, priority: r.phone ? "normal" : "low" });
+    if (Object.keys(plan).length) p.plan = plan;
     next.seen[r.source_ref] = fingerprint(r);
   }
   next.filed_today += taken.length;
