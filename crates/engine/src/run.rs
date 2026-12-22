@@ -4,6 +4,7 @@
 //! the token still matches, so a worker whose lease expired and was
 //! reclaimed can no longer change the run.
 
+use crate::config::EngineConfig;
 use anyhow::Context;
 use chrono::{DateTime, Duration, Utc};
 use karb_core::clock::{Clock, to_db};
@@ -70,6 +71,20 @@ pub struct NewRun {
     pub budget_usd_micros: i64,
 }
 
+/// A run a workflow starts.
+pub struct Started<'a> {
+    pub run: NewRun,
+    /// The config `run.config_hash` names. It is pinned with the run, in
+    /// the same transaction, so the run always finds the steps it started
+    /// with.
+    pub config: &'a EngineConfig,
+    /// The person the run acts for (`users.id`): the workflow's owner.
+    pub owner_sub: String,
+    pub workflow: String,
+    /// At most one run exists per workflow and key. `None` always starts one.
+    pub key: Option<String>,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Lease {
     pub run_id: RunId,
@@ -97,6 +112,12 @@ pub struct RunRow {
     pub spent_usd_micros: i64,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
+    /// The person the run acts for (`users.id`); `None` for a run created
+    /// with no owner.
+    pub owner_sub: Option<String>,
+    /// The workflow that started the run, when one did.
+    pub workflow: Option<String>,
+    pub start_key: Option<String>,
 }
 
 fn parse_time(s: &str) -> anyhow::Result<DateTime<Utc>> {
@@ -128,6 +149,9 @@ fn row_of(r: &SqliteRow) -> anyhow::Result<RunRow> {
         spent_usd_micros: r.try_get("spent_usd_micros")?,
         created_at: parse_time(&r.try_get::<String, _>("created_at")?)?,
         updated_at: parse_time(&r.try_get::<String, _>("updated_at")?)?,
+        owner_sub: r.try_get("owner_sub")?,
+        workflow: r.try_get("workflow")?,
+        start_key: r.try_get("start_key")?,
     })
 }
 
@@ -200,6 +224,75 @@ impl RunStore {
         .await?;
         tx.commit().await?;
         Ok(RunId(id))
+    }
+
+    /// Inserts a `queued` run for a workflow and records `engine_run.created`
+    /// (no values). When a run of this workflow with this key exists, nothing
+    /// is written and that run's id comes back with `false`.
+    pub async fn start(&self, ctx: &Ctx, s: Started<'_>) -> anyhow::Result<(RunId, bool)> {
+        let id = ctx.ids.new_id();
+        let now = to_db(self.clock.now());
+        let r = s.run;
+        let mut tx = self.pool.begin_with("BEGIN IMMEDIATE").await?;
+        if let Some(key) = &s.key {
+            let existing: Option<String> = sqlx::query_scalar(
+                "SELECT id FROM engine_run WHERE workflow = ? AND start_key = ?",
+            )
+            .bind(&s.workflow)
+            .bind(key)
+            .fetch_optional(&mut *tx)
+            .await?;
+            if let Some(existing) = existing {
+                return Ok((RunId(existing), false));
+            }
+        }
+        // First write wins, as `ConfigStore::pin`.
+        sqlx::query(
+            "INSERT OR IGNORE INTO engine_config_version (hash, body, loaded_at) VALUES (?, ?, ?)",
+        )
+        .bind(&r.config_hash)
+        .bind(serde_json::to_string(s.config)?)
+        .bind(&now)
+        .execute(&mut *tx)
+        .await?;
+        sqlx::query(
+            "INSERT INTO engine_run (id, role, pack, config_hash, code_version, status, input,
+                                     max_turns, budget_usd_micros, spent_usd_micros,
+                                     created_at, updated_at, owner_sub, workflow, start_key)
+             VALUES (?, ?, ?, ?, ?, 'queued', ?, ?, ?, 0, ?, ?, ?, ?, ?)",
+        )
+        .bind(&id)
+        .bind(&r.role)
+        .bind(&r.pack)
+        .bind(&r.config_hash)
+        .bind(&r.code_version)
+        .bind(r.input.to_string())
+        .bind(i64::from(r.max_turns))
+        .bind(r.budget_usd_micros)
+        .bind(&now)
+        .bind(&now)
+        .bind(&s.owner_sub)
+        .bind(&s.workflow)
+        .bind(&s.key)
+        .execute(&mut *tx)
+        .await
+        .context("inserting engine_run")?;
+        eventlog::append(
+            &mut tx,
+            ctx,
+            Some("engine.run.start"),
+            NewEvent {
+                entity_type: "engine_run",
+                entity_id: &id,
+                event: "engine_run.created",
+                before: None,
+                after: None,
+                changed: None,
+            },
+        )
+        .await?;
+        tx.commit().await?;
+        Ok((RunId(id), true))
     }
 
     /// Claims up to `limit` runs that are `queued` or `running` with an

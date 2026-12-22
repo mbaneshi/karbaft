@@ -117,6 +117,13 @@ export const REQUESTS = {
 		refused: 'The host refused the request (the daily limit may be reached).',
 		host: 'Making a new link failed on the host.'
 	} as Record<string, string>,
+	blockedForm: 'Until these are fixed, an accepted request is not built:',
+	blockedRow: 'Waiting:',
+	blockers: {
+		zone: '"Domain for new sites" is empty in the control room settings.',
+		sms: 'No SMS provider is switched on for this site, so the setup link cannot reach the business owner.'
+	} as Record<string, string>,
+	fixZone: 'Set the domain',
 	states: {
 		requested: 'Waiting for approval',
 		accepted: 'Accepted',

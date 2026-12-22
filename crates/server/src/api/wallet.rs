@@ -34,7 +34,7 @@ async fn status(
     let s = wallet::status(&state.pool)
         .await
         .map_err(|e| Problem::internal(&e))?;
-    let config_prices = state.agent.config_prices.as_deref();
+    let config_prices = state.config.wallet.as_ref().and_then(|w| w.prices.as_ref());
     let (prices, source) = wallet::prices(&state.pool, config_prices)
         .await
         .map_err(|e| Problem::internal(&e))?;

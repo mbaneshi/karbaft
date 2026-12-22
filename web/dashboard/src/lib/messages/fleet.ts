@@ -158,6 +158,14 @@ export const REQUESTS = bilingual({
 		refused: 'سرور این درخواست را نپذیرفت (شاید سقف روزانه پر شده باشد).',
 		host: 'ساخت پیوند تازه روی سرور ناموفق بود.'
 	} as Record<string, string>,
+	/** #354: why an accepted request is not being built, on the form and on the row. */
+	blockedForm: 'تا این موارد درست نشود، درخواست تأییدشده ساخته نمی‌شود:',
+	blockedRow: 'منتظر است:',
+	blockers: {
+		zone: '«دامنهٔ سایت‌های تازه» در تنظیمات اتاق کنترل خالی است.',
+		sms: 'هیچ ارائه‌دهندهٔ پیامکی روی این سایت روشن نیست، پس پیوند راه‌اندازی به صاحب کسب‌وکار نمی‌رسد.'
+	} as Record<string, string>,
+	fixZone: 'تنظیم دامنه',
 	states: {
 		requested: 'در انتظار تأیید',
 		accepted: 'تأیید شد',

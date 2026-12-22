@@ -7,13 +7,15 @@ export const GROUP_ICONS: Record<string, string> = {
 	brain: 'brain',
 	notify: 'bell',
 	chrome: 'menu',
-	layout: 'columns'
+	layout: 'columns',
+	ai: 'power'
 };
 
 /**
  * Where each kernel group sits in the menu (polish note 26), and its order
- * there: the business profile follows the assistant (30) that reads it, and
- * notifications follow the site's users (57). A module's own group joins «سایت».
+ * there: the business profile follows the assistant (30) that reads it, the
+ * switch for every model call follows the profile, and notifications follow
+ * the site's users (57). A module's own group joins «سایت».
  */
 export const GROUP_PLACES: Record<string, { section: SectionId; order: number }> = {
 	site: { section: 'site', order: 10 },
@@ -21,6 +23,7 @@ export const GROUP_PLACES: Record<string, { section: SectionId; order: number }>
 	chrome: { section: 'site', order: 10 },
 	layout: { section: 'site', order: 10 },
 	brain: { section: 'assistant', order: 31 },
+	ai: { section: 'assistant', order: 32 },
 	notify: { section: 'system', order: 51 }
 };
 

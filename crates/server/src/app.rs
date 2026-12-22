@@ -237,13 +237,16 @@ pub fn capabilities_and_gates(
         caps = caps.with_sms(Arc::new(kv));
     }
     for a in &config.ai {
-        caps = caps.with_ai(Arc::new(OpenAiCompat::new(
-            a.id.clone(),
-            a.api_base.clone(),
-            a.token.clone(),
-            a.model.clone(),
-            Duration::from_secs(a.timeout_secs),
-        )?));
+        caps = caps.with_ai(Arc::new(
+            OpenAiCompat::new(
+                a.id.clone(),
+                a.api_base.clone(),
+                a.token.clone(),
+                a.model.clone(),
+                Duration::from_secs(a.timeout_secs),
+            )?
+            .local(a.local),
+        ));
     }
     anyhow::ensure!(
         config.zibal.is_none() || config.zarinpal.is_none(),
@@ -656,6 +659,7 @@ async fn build_parts(
     registry.register::<ChromeSettings>();
     registry.register::<karb_core::settings::layout::LayoutSettings>();
     registry.register::<Brain>();
+    registry.register::<karb_core::capability::AiSettings>();
     registry.register::<NotifySettings>();
     if config.control_room.is_some() {
         registry.register::<crate::fleet::ControlRoomSettings>();
@@ -742,6 +746,7 @@ async fn build_parts(
         engine.approvals.clone(),
         engine.control.clone(),
         engine.budgets.clone(),
+        engine.workflows.clone(),
     );
     // Two sources of the kernel's own, then whatever modules declare. A
     // duplicate source name stops the boot with the kernel's message.
@@ -777,16 +782,18 @@ async fn build_parts(
         &modules.templates(),
     ));
     let read_pool = crate::module_pages::read_pool(&config.data_dir).await?;
+    // The one door for a model call; the engine reaches it through `agent.gate`.
+    let gate = karb_core::capability::AiGate::new(pool.clone(), settings.clone(), caps.ai())
+        .with_config_prices(config.wallet.as_ref().and_then(|w| w.prices.clone()));
     let agent = AgentDeps::new(
         pool.clone(),
-        caps.ai(),
+        gate,
         commands.clone(),
         changesets.clone(),
         settings.clone(),
         entities.clone(),
         modules.entity("page"),
     )
-    .with_config_prices(config.wallet.as_ref().and_then(|w| w.prices.clone()))
     .with_record_proposals(proposals.clone(), modules.agent_proposed());
     // At most this many of the assistant's proposals wait at once.
     proposals.limit(karb_core::agent::ASSISTANT_ORIGIN, 20);
