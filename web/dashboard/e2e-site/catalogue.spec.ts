@@ -18,7 +18,7 @@ const SITES = brands as unknown as Record<string, Site>;
 const BRANDS = ['karbaft', 'law', 'light-accent'] as const;
 const origin = (id: string) => `http://127.0.0.1:${SITES[id].port}`;
 
-type Def = { type: string; variants: { id: string }[]; fixtures: Record<string, unknown>[] };
+type Def = { type: string; group?: string; variants: { id: string }[]; fixtures: Record<string, unknown>[] };
 
 /** Finds the page entity's block catalogue anywhere in the modules listing. */
 function findBlocks(v: unknown): Def[] | undefined {
@@ -39,7 +39,8 @@ async function ensureCatalogue(request: APIRequestContext, site: string) {
 	if (existing.status() === 200) return;
 	const defs = findBlocks(await (await request.get(`${site}/v1/modules`)).json());
 	expect(defs?.length, 'the page schema lists the catalogue').toBeGreaterThan(10);
-	const sections = defs!.map((d, i) => ({
+	// The layout primitives hold children, which fixtures cannot: layout.spec.ts covers them (B12).
+	const sections = defs!.filter((d) => d.group !== 'layout').map((d, i) => ({
 		// Alternate bands so every block is also seen on a coloured band.
 		...(i % 3 === 1 ? { band: 'muted' } : i % 3 === 2 ? { band: 'brand' } : {}),
 		blocks: d.variants.map((v) => ({ id: `${d.type.replaceAll('_', '-')}-${v.id}`, type: d.type, variant: v.id, props: d.fixtures[0] }))

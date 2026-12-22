@@ -69,6 +69,32 @@ pub struct BlockDef {
     pub version: u32,
     /// What the block reads beside its props.
     pub data: BlockData,
+    /// What it holds and which style keys of its own it takes (stage 5b).
+    pub layout: Layout,
+}
+
+/// Which children a block type holds (UI primitives stage 5b).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Accepts {
+    /// A leaf: no children (every block before 5b).
+    Nothing,
+    /// Any page block: a base entry with `Slot::Page` or a module block.
+    PageBlocks,
+}
+
+/// How a type takes part in the tree beside its props.
+#[derive(Debug, Clone, Copy)]
+pub struct Layout {
+    pub accepts: Accepts,
+    /// Style keys beyond `node::BLOCK_STYLE`, in form order (a container's own).
+    pub style: &'static [&'static str],
+}
+
+impl Layout {
+    pub const LEAF: Layout = Layout {
+        accepts: Accepts::Nothing,
+        style: &[],
+    };
 }
 
 /// What a block reads and runs beside its props (map stage 4).
@@ -147,6 +173,8 @@ impl BlockDef {
                 json!({"target_prop": a.target_prop, "posts": a.posts,
                        "consent_variants": a.consent_variants})
             }),
+            accepts: (self.layout.accepts == Accepts::PageBlocks).then(|| json!("page")),
+            style: (!self.layout.style.is_empty()).then(|| json!(self.layout.style)),
         }
     }
 
@@ -300,6 +328,19 @@ fn check_base_block(b: &ModuleBlock, groups: &[(&str, &str)]) -> anyhow::Result<
             v.template
         );
     }
+    let own = b.def.layout.style;
+    anyhow::ensure!(
+        b.def.layout.accepts != Accepts::Nothing || own.is_empty(),
+        "base block {t}: a leaf takes no style keys of its own"
+    );
+    for (i, k) in own.iter().enumerate() {
+        let known = super::node::STYLE_KEYS.contains(k) && !["space_block", "width"].contains(k);
+        let again = own[..i].contains(k) || super::node::BLOCK_STYLE.contains(k);
+        anyhow::ensure!(
+            known && !again,
+            "base block {t}: style key {k} is unknown, a section's own or named twice"
+        );
+    }
     let v = jsonschema::validator_for(&b.def.schema)
         .map_err(|e| anyhow::anyhow!("base block {t}: the schema does not compile: {e}"))?;
     crate::definition::ensure_schema("base", t, &b.def.schema)?;
@@ -417,6 +458,10 @@ pub(crate) fn check_module_block(
         "module {module}: block {t}: group must be the module id {module}"
     );
     anyhow::ensure!(
+        b.def.layout.accepts == Accepts::Nothing && b.def.layout.style.is_empty(),
+        "module {module}: block {t}: a module block is a leaf"
+    );
+    anyhow::ensure!(
         !b.def.variants.is_empty(),
         "module {module}: block {t} needs at least one variant"
     );
@@ -509,6 +554,21 @@ fn any_block(type_: &str) -> Option<&'static BlockDef> {
         .iter()
         .find(|e| e.def.type_ == type_)
         .map(|e| e.def)
+}
+
+/// What a block type holds; `None` for an unknown type.
+pub fn accepts_of(type_: &str) -> Option<Accepts> {
+    Some(any_block(type_)?.layout.accepts)
+}
+
+/// A block type's own style keys; `None` for an unknown type.
+pub fn style_of(type_: &str) -> Option<&'static [&'static str]> {
+    Some(any_block(type_)?.layout.style)
+}
+
+/// Whether a block type holds children.
+pub fn is_container(type_: &str) -> bool {
+    accepts_of(type_).is_some_and(|a| a != Accepts::Nothing)
 }
 
 /// What a block type reads (built in or from a module); `None` for a type
@@ -604,6 +664,7 @@ fn chrome_blocks() -> [BlockDef; 2] {
             slot: Slot::Header,
             version: 1,
             data: BlockData::NONE,
+            layout: Layout::LEAF,
         },
         BlockDef {
             type_: "footer",
@@ -620,6 +681,7 @@ fn chrome_blocks() -> [BlockDef; 2] {
             slot: Slot::Footer,
             version: 1,
             data: BlockData::NONE,
+            layout: Layout::LEAF,
         },
     ]
 }

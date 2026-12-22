@@ -1,12 +1,15 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
 	import SchemaForm from '$lib/SchemaForm.svelte';
-	import type { ObjectSchema } from '$lib/types';
+	import ResponsiveStep from './ResponsiveStep.svelte';
+	import type { FieldSchema, ObjectSchema } from '$lib/types';
 
 	/**
 	 * A node's style (UI primitives stage 3b) as a fold of step choices. It
 	 * edits a copy and writes back only what changed: a chosen step is set,
-	 * a cleared one removed, so opening and closing it changes nothing.
+	 * a cleared one removed, so opening and closing it changes nothing. A key
+	 * that may change by screen (an `anyOf` with an object arm, UI primitives
+	 * stage 5b) gets its own three choices.
 	 */
 	let {
 		idPrefix,
@@ -24,11 +27,20 @@
 		write: (key: string, value: unknown) => void;
 	} = $props();
 
+	/** A key whose value may be `{base, tablet, desktop}`. */
+	const byScreen = (f: FieldSchema | undefined) => (f?.anyOf ?? []).some((a) => a.type === 'object');
 	// svelte-ignore state_referenced_locally
-	const keys = Object.keys(schema.properties ?? {});
+	const all = schema.properties ?? {};
+	// svelte-ignore state_referenced_locally
+	const responsive = (schema['x-order'] ?? Object.keys(all)).filter((k) => byScreen(all[k]));
+	const keys = Object.keys(all).filter((k) => !responsive.includes(k));
+	// svelte-ignore state_referenced_locally
+	const plain: ObjectSchema = responsive.length
+		? { ...schema, properties: Object.fromEntries(keys.map((k) => [k, all[k]])), 'x-order': (schema['x-order'] ?? []).filter((k) => keys.includes(k)) }
+		: schema;
 	let local = $state<Record<string, unknown>>(Object.fromEntries(keys.map((k) => [k, read(k) ?? null])));
 	// Open at first only when the node holds a style.
-	const open = keys.some((k) => read(k) != null);
+	const open = [...keys, ...responsive].some((k) => read(k) != null);
 
 	$effect(() => {
 		for (const k of keys) {
@@ -40,7 +52,10 @@
 
 <details class="style" {open}>
 	<summary>{label}</summary>
-	<SchemaForm bare {idPrefix} {schema} bind:value={local} />
+	<SchemaForm bare {idPrefix} schema={plain} bind:value={local} />
+	{#each responsive as k (k)}
+		<ResponsiveStep {idPrefix} name={k} schema={all[k]} value={read(k)} write={(v) => write(k, v)} />
+	{/each}
 </details>
 
 <style>

@@ -8,6 +8,7 @@
 use karb_core::agent::brain::Brain;
 use karb_core::notify::NotifySettings;
 use karb_core::settings::Registry;
+use karb_core::settings::layout::LayoutSettings;
 use karb_core::settings::site::SiteSettings;
 use karb_core::site::ChromeSettings;
 use karb_core::site::theme::{BrandPreset, ThemeSettings};
@@ -19,6 +20,7 @@ fn registry() -> Registry {
     r.register::<SiteSettings>();
     r.register::<ThemeSettings>();
     r.register::<ChromeSettings>();
+    r.register::<LayoutSettings>();
     r.register::<Brain>();
     r.register::<NotifySettings>();
     r
@@ -131,6 +133,7 @@ fn fixture() -> Value {
             "site": serde_json::to_value(SiteSettings::default()).unwrap(),
             "theme": serde_json::to_value(ThemeSettings::default()).unwrap(),
             "chrome": serde_json::to_value(ChromeSettings::default()).unwrap(),
+            "layout": serde_json::to_value(LayoutSettings::default()).unwrap(),
             "brain": serde_json::to_value(Brain::default()).unwrap(),
             "notify": serde_json::to_value(NotifySettings::default()).unwrap(),
         },

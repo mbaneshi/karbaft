@@ -6,8 +6,8 @@ use karb_core::db;
 use karb_core::module::{Capabilities, Module, ModuleRegistry};
 use karb_core::policy::RolePolicy;
 use karb_core::sdk::{
-    BlockData, BlockDef, BlockRead, Entity, ModuleBlock, ModuleBuilder, PageFuture, Read, Slot,
-    SourceDecl, SourceQuery, Variant, json,
+    BlockData, BlockDef, BlockRead, Entity, Layout, ModuleBlock, ModuleBuilder, PageFuture, Read,
+    Slot, SourceDecl, SourceQuery, Variant, json,
 };
 use karb_core::settings::Registry;
 use karb_core::site::source;
@@ -88,6 +88,7 @@ fn note(
             }])),
             slot: Slot::Page,
             version: 1,
+            layout: Layout::LEAF,
             data: BlockData::NONE,
         },
         group_label: "یادداشت‌ها",
