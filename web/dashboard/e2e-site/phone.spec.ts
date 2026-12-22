@@ -190,6 +190,38 @@ for (const mode of ['light', 'dark'] as const)
 		await context.close();
 	});
 
+/** WCAG contrast of an element's text on its own fill, whatever colour syntax the theme uses. */
+const contrast = (page: Page, selector: string) =>
+	page.locator(selector).evaluate((e) => {
+		const canvas = document.createElement('canvas').getContext('2d', { willReadFrequently: true })!;
+		const light = (colour: string) => {
+			canvas.clearRect(0, 0, 1, 1);
+			canvas.fillStyle = colour;
+			canvas.fillRect(0, 0, 1, 1);
+			const [r, g, b] = [...canvas.getImageData(0, 0, 1, 1).data].map((v) => {
+				const c = v / 255;
+				return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+			});
+			return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+		};
+		const style = getComputedStyle(e);
+		const [a, b] = [light(style.color), light(style.backgroundColor)].sort((x, y) => y - x);
+		return (a + 0.05) / (b + 0.05);
+	});
+
+test("the header button's words are readable in the open menu, three brands, light and dark", async ({ browser }) => {
+	await save('phone', { ...ON, fold_menu: true });
+	for (const id of BRANDS) {
+		await save('theme', brands[id].theme);
+		for (const mode of ['light', 'dark'] as const) {
+			const { page, context } = await open(browser, '/', 360, mode);
+			await toggle(page).click();
+			expect(await contrast(page, '.site-menu .btn'), `${id} ${mode}`).toBeGreaterThanOrEqual(4.5);
+			await context.close();
+		}
+	}
+});
+
 test('at 1280 a folded header lays out as the plain one', async ({ browser }) => {
 	// Where each link and the switch sit, ordered by place: the folded header
 	// has the switch earlier in the document.
