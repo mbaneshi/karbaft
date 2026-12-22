@@ -2,6 +2,7 @@
 //! `header_cta_label` / `header_cta_href`): the two colours it draws with
 //! are read from the page's own CSS, by the cascade, and held to WCAG AA
 //! for every brand the repository ships, in both colour modes.
+//! And the coloured edge under the header: one short pass, then it rests.
 
 use axum::{
     Router,
@@ -17,7 +18,7 @@ use karb_core::{
     ctx::Ctx,
     module::Module,
     site::{SiteModule, theme::ThemeSettings},
-    theme::{Mode, PRESETS, contrast, css_name},
+    theme::{Mode, PRESETS, Rgb, contrast, css_name, scale},
 };
 use karb_server::app::{AppState, build_app_with};
 use serde_json::{Value, json};
@@ -627,4 +628,91 @@ async fn the_storefront_look_keeps_its_white_header_button_label() {
             "current: {current}"
         );
     }
+    // The white label meets AA on that fill, as this look sets it; the look
+    // has one set of colours for both modes.
+    let fill = look
+        .split("--orange:")
+        .nth(1)
+        .and_then(|v| v.split([';', '}']).next())
+        .and_then(|v| Rgb::parse(v.trim()))
+        .expect("the look's --orange");
+    let ratio = contrast(Rgb(255, 255, 255), fill);
+    assert!(ratio >= 4.5, "white on {fill} = {ratio:.2}");
+}
+
+/// The coloured edge under the header makes one pass and rests: within 4
+/// seconds at the default motion choice and within 5 at the largest value a
+/// site may set for the motion step its duration follows; it holds its last
+/// frame, which is its first (the gradient is three header-widths wide and
+/// repeats, and `300%` moves it by six); under `prefers-reduced-motion:
+/// reduce`, and with a site's motion off, it does not move.
+#[tokio::test]
+async fn the_header_edge_makes_one_pass_within_five_seconds() {
+    let t = setup().await;
+    let css = all_styles(&t.get("/").await);
+    let edge: Vec<String> = rules(&css)
+        .into_iter()
+        .filter(|(selector, _)| selector == ".site-nav::after")
+        .map(|(_, body)| body)
+        .collect();
+    let declared = |body: &str, prop: &str| -> Option<String> {
+        split_top(body, &[';']).iter().find_map(|(_, d)| {
+            let (p, v) = d.split_once(':')?;
+            (p.trim() == prop).then(|| v.trim().to_owned())
+        })
+    };
+    // Two rules: the edge itself, then the reduced-motion one.
+    assert_eq!(edge.len(), 2, "{edge:?}");
+    let animation = declared(&edge[0], "animation").expect("the edge is animated");
+    let multiplier: f64 = animation
+        .strip_prefix("site-edge calc(var(--motion-base) * ")
+        .and_then(|rest| rest.strip_suffix(") linear 1 forwards"))
+        .and_then(|n| n.parse().ok())
+        .unwrap_or_else(|| panic!("one pass that holds its last frame: {animation}"));
+
+    let range = scale::range("motion", "base").expect("the step a site may set");
+    assert_eq!(range.unit.as_deref(), Some("ms"));
+    assert!(
+        range.max * multiplier <= 5000.0,
+        "{}",
+        range.max * multiplier
+    );
+    assert!(range.min >= 0.0);
+    let shortest = range.min * multiplier;
+    assert!(shortest <= 4000.0, "{shortest}");
+    // The default motion choice, as the page carries it.
+    let default_ms: f64 = css
+        .split("--motion-base:")
+        .nth(1)
+        .and_then(|v| v.split("ms").next())
+        .and_then(|v| v.trim().parse().ok())
+        .expect("the page's --motion-base");
+    assert!(
+        default_ms * multiplier <= 4000.0,
+        "{}",
+        default_ms * multiplier
+    );
+
+    assert_eq!(
+        css.matches("site-edge").count(),
+        2,
+        "one use, one @keyframes"
+    );
+    assert_eq!(
+        declared(&edge[0], "background-size").as_deref(),
+        Some("300% 100%")
+    );
+    assert!(css.contains("@keyframes site-edge { to { background-position: 300% 0; } }"));
+
+    assert_eq!(declared(&edge[1], "animation").as_deref(), Some("none"));
+    let gate = "@media (prefers-reduced-motion: reduce) {";
+    let reduced = &css[css.find(gate).expect("the reduced-motion block")..];
+    let reduced = &reduced[..reduced.find("\n}").unwrap()];
+    assert!(reduced.contains(".site-nav::after { animation: none; }"));
+
+    let mut theme = serde_json::to_value(karb_core::site::theme::ThemeSettings::default()).unwrap();
+    theme["motion"] = json!("none");
+    t.set("theme", theme).await;
+    let still = all_styles(&t.get("/").await);
+    assert!(still.contains("--motion-base:0ms"), "a site's motion off");
 }

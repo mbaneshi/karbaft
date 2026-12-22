@@ -3,7 +3,10 @@ import { themeFile } from '../../scripts/theme-file.mjs';
 
 // The public site's own script (`<script data-site-chrome>` in the default
 // theme), run here as a visitor's browser runs it.
-const script = /<script data-site-chrome>([\s\S]*?)<\/script>/.exec(themeFile('base.html'))?.[1] ?? '';
+const theme = themeFile('base.html');
+const open = '<script data-site-chrome>';
+const start = theme.indexOf(open) + open.length;
+const script = theme.slice(start, theme.indexOf('</script>', start));
 
 const MENU: [string, string][] = [
 	['خانه', '/'],
