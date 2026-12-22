@@ -543,7 +543,8 @@ async fn page_eventually_contains(app: &Router, uri: &str, needle: &str) -> Stri
 }
 
 /// The header and footer show the site's own logo once one is set; until
-/// then they keep the built-in mark.
+/// then they show the site's name alone, never a picture that is not the
+/// site's.
 #[tokio::test]
 async fn the_brand_shows_the_sites_own_logo() {
     let (app, _s, c, _d) = setup().await;
@@ -551,12 +552,14 @@ async fn the_brand_shows_the_sites_own_logo() {
     let own = r#"<img class="brand-mark brand-logo" src="/media/logo-1?w=240""#;
 
     let (_, body) = get(&app, "/blog").await;
-    assert_eq!(
-        body.matches(builtin).count(),
-        2,
-        "header and footer, built-in mark"
-    );
+    assert!(!body.contains(builtin), "no picture before a logo is set");
     assert!(!body.contains("brand-logo\" src"));
+    assert_eq!(
+        body.matches(r#"<a class="brand" href="/">سایت من</a>"#)
+            .count(),
+        2,
+        "header and footer, the name alone"
+    );
 
     set_site(&app, &c, "logo_file", json!("logo-1")).await;
     let body = page_eventually_contains(&app, "/blog", own).await;

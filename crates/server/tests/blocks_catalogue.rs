@@ -207,7 +207,7 @@ async fn a_v1_page_renders_unchanged() {
     assert!(html.contains("<section><div id=\"c\" class=\"block\">"));
     assert!(html.contains("<div class=\"cards\"><div class=\"card\"><h3>یک</h3></div></div>"));
     // The menu bar and footer (icon and name link home; the footer repeats the menu).
-    let brand = "<a class=\"brand\" href=\"/\"><img class=\"brand-mark\" src=\"/admin/favicon.svg\" alt=\"\" width=\"28\" height=\"28\">";
+    let brand = "<a class=\"brand\" href=\"/\">";
     assert!(html.contains(&format!(
         "<nav class=\"site-nav\" aria-label=\"اصلی\">{brand}"
     )));
@@ -258,6 +258,36 @@ async fn unknown_variant_and_missing_alt_are_refused() {
     let (s, body) = create_page(&app, &c, page).await;
     assert_eq!(s, StatusCode::UNPROCESSABLE_ENTITY);
     assert!(body.contains("/items/0/image_alt"), "{body}");
+}
+
+/// The footer always ends with the privacy link, so a menu or an owner's
+/// footer link to the same page (the packs ship one) is not drawn again.
+#[tokio::test]
+async fn the_footer_links_privacy_once() {
+    let (app, c, _d) = setup().await;
+    for variant in ["simple", "columns"] {
+        let (s, body) = set_chrome(
+            &app,
+            &c,
+            json!({
+                "menu": [{"label": "خدمات", "href": "/services"}, {"label": "حریم خصوصی", "href": "/privacy"}],
+                "footer_variant": variant,
+                "footer_links": [{"label": "حریم خصوصی", "href": "/privacy"}, {"label": "قوانین", "href": "/terms"}]
+            }),
+        )
+        .await;
+        assert_eq!(s, StatusCode::OK, "{body}");
+        let (_, html) = call(&app, "GET", "/", None, None).await;
+        let footer = &html[html.find("<footer").unwrap()..];
+        assert_eq!(footer.matches("href=\"/privacy\"").count(), 1, "{variant}");
+        assert!(footer.contains("<a href=\"/services\">خدمات</a><a href=\"/terms\">قوانین</a><a href=\"/privacy\">حریم خصوصی</a>"), "{variant}: {footer}");
+        // The header's menu keeps the owner's own entry.
+        let header = &html[..html.find("<footer").unwrap()];
+        assert!(
+            header.contains("<a href=\"/privacy\">حریم خصوصی</a>"),
+            "{variant}"
+        );
+    }
 }
 
 #[tokio::test]

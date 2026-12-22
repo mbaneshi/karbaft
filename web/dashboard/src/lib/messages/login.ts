@@ -7,6 +7,7 @@ export const LOGIN = bilingual({
 	intro: 'برای مدیریت سایت وارد پیشخوان شوید.',
 	codeTab: 'کد پیامکی',
 	passwordTab: 'رمز عبور',
+	codeUnavailable: 'این سایت هنوز نمی‌تواند کد بفرستد. با نام کاربری و رمز عبور وارد شوید.',
 	tabsLabel: 'روش ورود',
 	phone: 'شماره موبایل',
 	phoneHint: 'مثل ۰۹۱۲۱۲۳۴۵۶۷',
