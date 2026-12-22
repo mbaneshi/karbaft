@@ -1,4 +1,4 @@
 # The feature gate, first slice: site_entitlement, the entitlement port on the
 # module switch, purchase, grant and the daily expiry (core-change, #829).
-# 40040 lines before, 40843 after.
-803
+# 40040 lines before, 40915 after.
+875

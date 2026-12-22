@@ -136,7 +136,10 @@ impl Site {
     }
 
     async fn topup(&self) {
-        let ctx = Ctx::system(Actor::system());
+        let ctx = Ctx {
+            clock: self.clock.clone(),
+            ..Ctx::system(Actor::system())
+        };
         wallet::topup(&WalletCtx::new(&self.pool, &ctx), FAKE_TOPUP, "test-topup")
             .await
             .unwrap();
@@ -334,6 +337,28 @@ async fn a_purchase_interrupted_anywhere_ends_in_one_grant_per_charge() {
     assert!(site.buy().await.is_err());
     assert_eq!(site.rows().await, 1);
     assert_eq!(site.balance().await, FAKE_TOPUP - FAKE_PRICE);
+}
+
+#[tokio::test]
+async fn a_clock_that_jumps_back_does_not_end_access() {
+    let dir = tempfile::tempdir().unwrap();
+    let clock = start();
+    let site = Site::boot(dir.path(), clock.clone(), true).await;
+    site.topup().await;
+    let bought = clock.now();
+    site.buy().await.unwrap();
+    // Back to before the purchase was made.
+    clock.set(bought - Duration::days(40));
+    site.expire().await;
+    assert!(site.registry.is_enabled("notes"));
+    assert!(site.entry().get("locked").is_none());
+    site.pool.close().await;
+
+    let site = Site::boot(dir.path(), clock.clone(), true).await;
+    assert!(site.registry.is_enabled("notes"));
+    let end = "SELECT COUNT(*) FROM site_entitlement WHERE expires_at = \
+               '2027-01-21T08:00:00.000Z' AND ended_at IS NULL";
+    assert_eq!(site.count(end).await, 1, "the end did not move");
 }
 
 #[tokio::test]

@@ -7,8 +7,9 @@
 //! capability = that name, unit = the period (`30d` or `365d`),
 //! `rial_per_unit` = the amount for the period. Every other feature is free. A feature is entitled while one of its rows has started, has not
 //! ended and is not revoked. A row seen past its end is closed (`ended_at`)
-//! and never counts again, whatever the clock says later. No entitlement
-//! ending deletes any data.
+//! and never counts again, whatever the clock says later. A clock set back
+//! does not move the gate's time back ([`Floor`]). No entitlement ending
+//! deletes any data.
 
 use crate::auth::{Actor, ActorKind};
 use crate::clock::{Clock, to_db};
@@ -26,7 +27,8 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 use sqlx::{Sqlite, SqliteConnection, SqlitePool, Transaction};
 use std::collections::BTreeMap;
-use std::sync::{Arc, RwLock};
+use std::sync::{Arc, Mutex, RwLock};
+use std::time::Instant;
 
 /// The owner is told this long before an entitlement ends, and from then on
 /// may pay for the next period.
@@ -118,6 +120,26 @@ impl Snapshot {
     }
 }
 
+/// The latest time the gate has seen. A clock set back reads as that time
+/// plus what has passed since it was seen, so access neither ends early nor
+/// runs longer.
+#[derive(Default)]
+struct Floor(Option<(DateTime<Utc>, Instant)>);
+
+impl Floor {
+    fn read(&mut self, wall: DateTime<Utc>, tick: Instant) -> DateTime<Utc> {
+        match self.0 {
+            Some((at, since)) if wall < at => {
+                at + Duration::from_std(tick - since).unwrap_or_default()
+            }
+            _ => {
+                self.0 = Some((wall, tick));
+                wall
+            }
+        }
+    }
+}
+
 /// The gate: the price list and the site's rows, read into memory.
 pub struct Gate {
     pool: SqlitePool,
@@ -125,6 +147,7 @@ pub struct Gate {
     /// `[wallet.prices]` of the site config, which wins over the stored list.
     prices: Option<PriceList>,
     snapshot: RwLock<Snapshot>,
+    floor: Mutex<Floor>,
 }
 
 impl Gate {
@@ -134,7 +157,29 @@ impl Gate {
             clock,
             prices,
             snapshot: RwLock::default(),
+            floor: Mutex::default(),
         }
+    }
+
+    /// The time every entitlement is judged at.
+    fn now(&self) -> DateTime<Utc> {
+        let wall = self.clock.now();
+        let mut floor = self.floor.lock().expect("gate floor");
+        floor.read(wall, Instant::now())
+    }
+
+    /// Raises the floor to the latest event of the log, which outlives a
+    /// restart.
+    async fn observe(&self) -> anyhow::Result<()> {
+        let last: Option<String> = sqlx::query_scalar("SELECT MAX(at) FROM event_log")
+            .fetch_one(&self.pool)
+            .await?;
+        if let Some(last) = last {
+            let last = DateTime::parse_from_rfc3339(&last)?.with_timezone(&Utc);
+            let mut floor = self.floor.lock().expect("gate floor");
+            floor.read(last, Instant::now());
+        }
+        Ok(())
     }
 
     /// Closes the rows past their end, on the server's start. The daily
@@ -147,8 +192,10 @@ impl Gate {
             ids,
             cause: None,
         };
+        self.observe().await?;
+        let now = to_db(self.now());
         let mut tx = self.pool.begin_with("BEGIN IMMEDIATE").await?;
-        close(&mut tx, &ctx, None)
+        close(&mut tx, &ctx, None, &now)
             .await
             .map_err(anyhow::Error::from)?;
         tx.commit().await?;
@@ -178,12 +225,13 @@ impl Gate {
 #[async_trait]
 impl Entitlements for Gate {
     fn entitled(&self, feature: &str) -> Entitled {
-        let now = to_db(self.clock.now());
+        let now = to_db(self.now());
         let s = self.snapshot.read().expect("gate lock");
         s.entitled(feature, &now)
     }
 
     async fn refresh(&self) -> anyhow::Result<()> {
+        self.observe().await?;
         let offers = self.offers().await?;
         let held = held(&mut *self.pool.acquire().await?).await?;
         *self.snapshot.write().expect("gate lock") = Snapshot { offers, held };
@@ -200,14 +248,14 @@ async fn close(
     tx: &mut Transaction<'_, Sqlite>,
     ctx: &Ctx,
     command: Option<&str>,
+    now: &str,
 ) -> Result<(), CommandError> {
-    let now = to_db(ctx.clock.now());
     let ended: Vec<(i64, String, String)> = sqlx::query_as(
         "UPDATE site_entitlement SET ended_at = ?1
          WHERE ended_at IS NULL AND revoked_at IS NULL AND expires_at <= ?1
          RETURNING id, feature, expires_at",
     )
-    .bind(&now)
+    .bind(now)
     .fetch_all(&mut **tx)
     .await
     .map_err(db)?;
@@ -346,11 +394,12 @@ impl Command for Purchase {
         if let Some(cap) = module.and_then(|m| self.registry.missing_capability(m)) {
             return Err(CommandError::CapabilityMissing(cap.to_owned()));
         }
+        self.gate.observe().await?;
         let offers = self.gate.offers().await?;
         let Some((offer, days)) = offers.get(feature).and_then(|o| Some((o, o.days()?))) else {
             return Err(invalid("/feature", "not_sold", "این امکان فروشی نیست."));
         };
-        let now = ctx.clock.now();
+        let now = self.gate.now();
         let mut tx = self
             .gate
             .pool
@@ -447,7 +496,8 @@ impl Command for Grant {
         }
         let feature = input.feature.as_str();
         let module = module_of(&self.registry, feature)?;
-        let now = ctx.clock.now();
+        self.gate.observe().await?;
+        let now = self.gate.now();
         let until = match input.until.as_deref() {
             None => None,
             Some(u) => Some(
@@ -510,9 +560,11 @@ impl Command for Expire {
     type Output = Value;
 
     async fn execute(&self, ctx: &Ctx, _input: ExpireInput) -> Result<Value, CommandError> {
+        self.gate.observe().await?;
         let offers = self.gate.offers().await?;
-        let now = to_db(ctx.clock.now());
-        let soon = to_db(ctx.clock.now() + Duration::days(ALERT_DAYS));
+        let time = self.gate.now();
+        let now = to_db(time);
+        let soon = to_db(time + Duration::days(ALERT_DAYS));
         let mut tx = self
             .gate
             .pool
@@ -559,7 +611,7 @@ impl Command for Expire {
                 alerted += 1;
             }
         }
-        close(&mut tx, ctx, Some(Self::NAME)).await?;
+        close(&mut tx, ctx, Some(Self::NAME), &now).await?;
         let snapshot = Snapshot {
             offers,
             held: held(&mut tx).await.map_err(db)?,
@@ -581,5 +633,25 @@ impl Command for Expire {
         }
         self.gate.refresh().await?;
         Ok(json!({"alerted": alerted, "off": off}))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_clock_set_back_reads_as_the_time_seen_plus_what_passed_since() {
+        let wall: DateTime<Utc> = "2026-12-22T08:00:00Z".parse().expect("a time");
+        let tick = Instant::now();
+        let hour = std::time::Duration::from_secs(3600);
+        let mut floor = Floor::default();
+        assert_eq!(floor.read(wall, tick), wall);
+        let back = wall - Duration::days(40);
+        assert_eq!(floor.read(back, tick), wall, "it does not go back");
+        let later = floor.read(back + Duration::hours(1), tick + hour);
+        assert_eq!(later, wall + Duration::hours(1), "and it keeps going");
+        let ahead = wall + Duration::days(1);
+        assert_eq!(floor.read(ahead, tick + hour), ahead);
     }
 }

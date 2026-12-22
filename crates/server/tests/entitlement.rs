@@ -283,10 +283,11 @@ async fn the_owner_sees_the_lock_pays_with_a_test_payment_and_the_shop_answers()
     assert_eq!(t.public_status().await, StatusCode::OK);
 }
 
-/// The price list decides what is sold, so only the operator may write it.
+/// The price list decides what is sold and the rows what is held: only the
+/// operator writes either without paying.
 /// The owner holds every permission of the site and tries each way in.
 #[tokio::test]
-async fn the_site_owner_has_no_way_to_write_the_price_list() {
+async fn the_site_owner_has_no_way_to_raise_their_own_access() {
     let t = shop_on_sale().await;
     let stored = || async {
         sqlx::query_scalar::<_, String>("SELECT value FROM wallet_price_list WHERE id = 1")
@@ -355,7 +356,42 @@ async fn the_site_owner_has_no_way_to_write_the_price_list() {
     let error = applied.expect_err("the seed row is refused").to_string();
     assert!(error.contains("wallet_price_list"), "{error}");
 
+    // Nor can the owner give the site the feature itself.
+    let grant = json!({"feature": "module:shop"});
+    let on = json!({"module": "shop", "enabled": true});
+    let data = json!({"data": {"feature": "module:shop", "source": "grant"}});
+    let insert = "INSERT INTO site_entitlement (feature, source, ref, starts_at) \
+                  VALUES ('module:shop', 'grant', 'x', '2020-01-01T00:00:00.000Z')";
+    let tries: Vec<(&str, &str, Value)> = vec![
+        ("POST", "/v1/commands/entitlement.grant", grant.clone()),
+        ("POST", "/v1/commands/entitlement.purchase", grant),
+        ("POST", "/v1/commands/modules.set_enabled", on),
+        ("POST", "/v1/commands/site_entitlement.create", data.clone()),
+        ("POST", "/v1/entities/site_entitlement", data),
+        ("POST", "/v1/daftar/query", json!({"sql": insert})),
+    ];
+    for (method, uri, body) in tries {
+        let (status, _) = t.call(method, uri, Some(body)).await;
+        assert!(status.is_client_error(), "{method} {uri}: {status}");
+    }
+    let mut seeded = karb_server::pack::by_name(karb_server::pack::names()[0]).unwrap();
+    seeded.seed = vec![serde_json::from_value(
+        json!({"type": "site_entitlement", "key": "feature", "data": {"feature": "module:shop"}}),
+    )
+    .unwrap()];
+    let vars = karb_server::pack::PackVars::default();
+    assert!(
+        karb_server::pack::apply(&t.state, &seeded, &vars, true)
+            .await
+            .is_err()
+    );
+
     assert_eq!(stored().await, before);
+    let rows: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM site_entitlement")
+        .fetch_one(&t.state.pool)
+        .await
+        .unwrap();
+    assert_eq!(rows, 0);
     assert_eq!(t.shop().await["enabled"], false);
 }
 
