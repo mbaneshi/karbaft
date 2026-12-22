@@ -211,10 +211,11 @@
 				hint={REQUESTS.cityHint}
 				options={cityOptions}
 				bind:value={city}
-				onsearch={(q) => {
+				onsearch={(q, closed) => {
 					// What is typed counts as the city (a city not in the list too); a pick replaces it.
+					// Closing the list only starts the search over.
 					cityQuery = q;
-					city = q.trim();
+					if (!closed) city = q.trim();
 				}}
 				error={errors.city}
 				required
