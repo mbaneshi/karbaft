@@ -1547,6 +1547,12 @@ async fn generic_input(w: &World, type_: &str, verb: &str) -> Value {
         }
         "delete" => json!({"id": create(w, type_).await, "version": 1}),
         "erase" => json!({"id": create(w, type_).await}),
+        // The generated reads for agents: one row to read, one to find.
+        "read" => json!({"id": create(w, type_).await}),
+        "find" => {
+            create(w, type_).await;
+            json!({})
+        }
         _ => panic!(
             "no K1/F4 fixture for command {type_}.{verb}: add one to prepare() in \
              crates/server/tests/kernel_invariants.rs"
@@ -1823,6 +1829,16 @@ const KNOWN_CAUSE_GAPS: [&str; 0] = [];
 /// Adding a command here is a reviewed act: it exempts that command from
 /// `k1_every_change_carries_the_callers_cause`.
 const CAUSE_NOT_APPLICABLE: &[&str] = &[
+    // The generated reads for agents (`x-agent` fields). Each is read only
+    // and writes its audit event (field names, no values) and nothing else.
+    #[cfg(feature = "leads")]
+    "lead.read",
+    #[cfg(feature = "leads")]
+    "lead.find",
+    #[cfg(feature = "shop")]
+    "shop_product.read",
+    #[cfg(feature = "shop")]
+    "shop_product.find",
     // Read only; writes its audit event and nothing else.
     "engine.approval.list",
     // Read only; writes its audit event and nothing else.

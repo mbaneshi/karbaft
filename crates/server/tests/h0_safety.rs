@@ -280,6 +280,68 @@ fn agent_auto_allowed(name: &str) -> bool {
         || OUTREACH_AUTO.contains(&name)
 }
 
+/// The fields an agent may read through the generated reads (`x-agent`),
+/// per record type: reviewed. A lead's name, phone and free-text message
+/// are not among them; a product holds no personal data. Each read is audited with the field
+/// names only, and refuses a visitor.
+const AGENT_READABLE: &[(&str, &[&str])] = &[
+    ("lead", &["page", "status"]),
+    (
+        "shop_product",
+        &[
+            "category",
+            "code",
+            "description",
+            "in_stock",
+            "name",
+            "price_rial",
+            "published",
+        ],
+    ),
+];
+
+/// The generated reads of the built-in record types: `<type>.read` and
+/// `<type>.find` for each type with a field an agent may read.
+fn generated_reads(state: &AppState) -> Vec<String> {
+    state
+        .modules
+        .agent_readable()
+        .iter()
+        .flat_map(|d| [format!("{}.read", d.type_), format!("{}.find", d.type_)])
+        .collect()
+}
+
+/// F1: a record type lets an agent read exactly the reviewed fields.
+#[tokio::test]
+async fn f1_agents_read_only_the_reviewed_fields() {
+    let (_app, state, _d) = setup().await;
+    let marked = state.modules.agent_readable();
+    for def in &marked {
+        let reviewed = AGENT_READABLE.iter().find(|(t, _)| *t == def.type_);
+        let Some((_, fields)) = reviewed else {
+            panic!(
+                "{} marks fields for agents but is not on the reviewed list",
+                def.type_
+            );
+        };
+        assert_eq!(
+            def.agent_fields(),
+            *fields,
+            "{}: the fields an agent may read must equal the reviewed list",
+            def.type_
+        );
+    }
+    for (type_, _) in AGENT_READABLE {
+        // A type whose module is not built in this feature set is skipped.
+        if state.modules.entity(type_).is_some() {
+            assert!(
+                marked.iter().any(|d| d.type_ == *type_),
+                "{type_} is on the reviewed list but marks no field"
+            );
+        }
+    }
+}
+
 /// The `Auto` outreach commands. Each refuses any visitor itself
 /// (`crm/tests/outreach.rs` `visitors_cannot_run_the_auto_outreach_commands`).
 const OUTREACH_AUTO: &[&str] = &[
@@ -287,6 +349,60 @@ const OUTREACH_AUTO: &[&str] = &[
     "crm.outreach.check",
     "crm.outreach.reconcile",
 ];
+
+/// The record types the assistant may propose changes to
+/// (`Entity::AGENT_PROPOSES`), reviewed: neither holds personal data, and a
+/// proposal only waits in the inbox until a person decides.
+const AGENT_PROPOSED_TYPES: &[&str] = &["faq_item", "shop_product"];
+
+/// F1: a record type opts in to the assistant's proposals only when it is on
+/// the reviewed list, and a listed type that is built in has opted in.
+#[tokio::test]
+async fn f1_only_reviewed_record_types_opt_in_to_agent_proposals() {
+    let (_app, state, _d) = setup().await;
+    let opted: Vec<String> = state
+        .modules
+        .agent_proposed()
+        .iter()
+        .map(|d| d.type_.clone())
+        .collect();
+    for type_ in &opted {
+        assert!(
+            AGENT_PROPOSED_TYPES.contains(&type_.as_str()),
+            "{type_} opts in to agent proposals but is not on the reviewed list"
+        );
+    }
+    for type_ in AGENT_PROPOSED_TYPES {
+        // A type whose module is not built in this feature set is skipped.
+        if state.modules.entity(type_).is_some() {
+            assert!(
+                opted.iter().any(|t| t == type_),
+                "{type_} is on the reviewed list but did not opt in"
+            );
+        }
+    }
+    // The assistant never runs such a write itself: it needs approval.
+    let agent = Ctx::system(Actor {
+        sub: "agent:u".into(),
+        username: "agent:u".into(),
+        perms: vec!["*:*".into()],
+        kind: ActorKind::Agent,
+    });
+    for type_ in &opted {
+        for verb in ["create", "update"] {
+            let name = format!("{type_}.{verb}");
+            let err = state
+                .commands
+                .run(&agent, &name, serde_json::json!({}))
+                .await
+                .unwrap_err();
+            assert!(
+                matches!(err, CommandError::NeedsApproval),
+                "{name}: {err:?}"
+            );
+        }
+    }
+}
 
 /// F1: over the full application registry, an agent holding every
 /// permission is stopped (needs approval, or forbidden) by every command
@@ -310,9 +426,12 @@ async fn f1_agent_default_deny_over_every_command() {
         .map(|c| c["name"].as_str().unwrap().to_owned())
         .collect();
     assert!(names.len() > 5, "registry looks empty: {names:?}");
+    // The generated reads are `Auto` by design: they return only the
+    // reviewed fields (`f1_agents_read_only_the_reviewed_fields`).
+    let reads = generated_reads(&state);
     let mut leaks = vec![];
     for name in &names {
-        if agent_auto_allowed(name) {
+        if agent_auto_allowed(name) || reads.contains(name) {
             continue;
         }
         match state.commands.run(&ctx, name, json!({})).await {

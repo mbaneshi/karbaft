@@ -488,3 +488,29 @@ async fn sweep_settles_and_blanks_in_one_transaction() {
     let row = status_row(&t, &old).await;
     assert_eq!((row.1, row.2, row.3), (None, None, None));
 }
+
+#[tokio::test]
+async fn proposals_are_found_again_by_the_start_of_their_key() {
+    let t = setup().await;
+    let input = json!({"n": 1});
+    let mut ids = std::collections::BTreeMap::new();
+    for key in ["a:1:1", "a:1:0", "a:10:0", "a:1:x:0", "a:1:+2", "a:1:"] {
+        let id = t
+            .props
+            .propose(&t.ctx, new("assistant", key, &input))
+            .await
+            .unwrap();
+        ids.insert(key, id);
+    }
+    t.props
+        .propose(&t.ctx, new("engine", "a:1:5", &input))
+        .await
+        .unwrap();
+    // Only this origin's keys that are the prefix plus plain digits, in number order.
+    let found = t
+        .props
+        .ids_by_key_prefix("assistant", "a:1:")
+        .await
+        .unwrap();
+    assert_eq!(found, [ids["a:1:0"].clone(), ids["a:1:1"].clone()]);
+}

@@ -1,0 +1,44 @@
+# systemd unit for the host agent in OUTBOUND mode (spec: 2026-12-22-host-agent-outbound-mode).
+# The host calls the control room: no listening socket, no inbound port, no tunnel.
+#   /usr/local/bin/karb-agent            the binary (same one as the served mode)
+#   /etc/karb-agent/agent.toml           config with an [outbound] section (root:karb-agent 0640)
+#   /var/lib/karb-agent/host.key         this host's own key (karb-agent:karb-agent 0600), made once by
+#                                        `sudo -u karb-agent karb-agent --config /etc/karb-agent/agent.toml outbound-keygen`
+#   /var/lib/karb-agent/seen-command-ids command ids already accepted (written by the agent)
+#   /usr/local/sbin/karb-agent-ops       root wrapper, status only (root 0755)
+#   /etc/sudoers.d/92-karb-agent         the one NOPASSWD rule (no dot in the name)
+#   systemctl enable --now karb-agent-outbound
+# Use this unit OR karb-agent.service on a host, not both.
+[Unit]
+Description=karb host agent (outbound mode)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=karb-agent
+ExecStartPre=/usr/local/bin/karb-agent --config /etc/karb-agent/agent.toml self-test
+ExecStart=/usr/local/bin/karb-agent --config /etc/karb-agent/agent.toml outbound
+Restart=on-failure
+RestartSec=10
+# sudo is setuid; see karb-agent.service for why this stays false.
+NoNewPrivileges=false
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+ReadOnlyPaths=-/var/lib/karb-offsite
+# The agent writes: its seen-ids file (and its rename temp) in /var/lib/karb-agent,
+# job files into the spool, and deletes setup tokens from results.
+ReadWritePaths=/var/lib/karb-agent
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+# Outbound HTTPS over IPv4 (the foreign host has no IPv6 egress); AF_UNIX for syslog and sudo.
+RestrictAddressFamilies=AF_INET AF_UNIX
+LockPersonality=true
+MemoryMax=96M
+TasksMax=48
+Environment=RUST_LOG=info
+
+[Install]
+WantedBy=multi-user.target
