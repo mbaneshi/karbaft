@@ -17,22 +17,23 @@ use crate::control::{Control, ControlDecision};
 use crate::credit::CostModel;
 use crate::gateway::Gateway;
 use crate::identity::{role_actor, tool_autonomy, tool_permissions};
-use crate::journal::{Journal, Provenance, StepKind, ToolOutcome, run_tool};
+use crate::journal::{Journal, Provenance, StepKind, ToolOutcome, effect_key, run_tool};
 use crate::park::ApprovalStatus;
 use crate::policy::{GateDecision, floored_tier, gate};
 use crate::run::{Lease, RunRow, RunStatus, RunStore};
+use crate::workflow::{FixedStep, WorkflowStore};
 use anyhow::Context as _;
 use chrono::Duration;
 use karb_core::agent::tools::{command_name, command_tools};
-use karb_core::auth::Actor;
+use karb_core::auth::{self, Actor};
 use karb_core::capability::{
-    AiRequest, AiSender, CapabilityError, Message, Redactor, ToolCall, ToolSpec,
+    AiCall, AiGate, AiGateError, AiRequest, CapabilityError, Message, Redactor, ToolCall, ToolSpec,
 };
 use karb_core::clock::Clock;
 use karb_core::command::{Autonomy, CommandError, Commands};
 use karb_core::ctx::Ctx;
 use karb_core::ids::IdGen;
-use karb_core::wallet::{self, AI_CAPABILITY, PriceList, WalletCtx, WalletError};
+use karb_core::wallet::WalletError;
 use serde_json::{Value, json};
 use sqlx::SqlitePool;
 use std::collections::BTreeMap;
@@ -69,7 +70,8 @@ pub struct EngineDeps {
     pub gateway: Arc<Gateway>,
     pub commands: Arc<Commands>,
     pub configs: ConfigStore,
-    /// The human whose permissions bound every agent's.
+    /// The human whose permissions bound the agent of a run that has no
+    /// owner of its own. A run a workflow started acts for its own owner.
     pub owner: Actor,
     pub clock: Arc<dyn Clock>,
     pub ids: Arc<dyn IdGen>,
@@ -77,9 +79,9 @@ pub struct EngineDeps {
     /// For `run_tool`'s applied and fence checks.
     pub pool: SqlitePool,
     pub cost: Arc<dyn CostModel>,
-    /// The price list from the config file; `None` reads the operator's
-    /// stored list, else the defaults (as the site assistant does).
-    pub prices: Option<PriceList>,
+    /// The one door for a model call (the site's switch, the wallet, the
+    /// telemetry row); each run reaches it over its own provider route.
+    pub gate: AiGate,
 }
 
 pub struct Runner {
@@ -101,12 +103,17 @@ enum Flow {
 struct Claimed {
     lease: Lease,
     run: RunRow,
-    prompt: String,
+    /// `None` for a rule: a workflow with no model step.
+    prompt: Option<String>,
+    /// The run's fixed steps, in order, with their inputs filled in.
+    fixed: Vec<FixedStep>,
     /// The config the run was pinned to.
     cfg: EngineConfig,
     /// The role's agent actor, with the injected clock and ids.
     ctx: Ctx,
-    sender: AiSender,
+    /// The gate over the providers this run is routed to; `None` for a
+    /// rule, which calls no model.
+    gate: Option<AiGate>,
     /// The tools offered to the model, fixed at claim time. A call outside
     /// them is denied.
     tools: Vec<ToolSpec>,
@@ -137,6 +144,40 @@ impl Claimed {
             self.autonomy.get(command).copied(),
         )
     }
+}
+
+/// What a run does: its prompt, when it has a model step, and its fixed
+/// steps. A workflow's run reads both from its pinned config, so a change to
+/// the folder never changes a run that exists. Any other run has only the
+/// string `prompt` of its input.
+fn plan(
+    cfg: &EngineConfig,
+    run: &RunRow,
+) -> Result<(Option<String>, Vec<FixedStep>), &'static str> {
+    let Some(name) = &run.workflow else {
+        let prompt = run.input.get("prompt").and_then(Value::as_str);
+        return match prompt {
+            Some(prompt) => Ok((Some(prompt.to_owned()), Vec::new())),
+            None => Err("run input has no string prompt"),
+        };
+    };
+    let def = cfg
+        .workflows
+        .get(name)
+        .ok_or("workflow not in the pinned config")?;
+    let fixed = def
+        .fixed_steps(run.input.get("input").unwrap_or(&Value::Null))
+        .ok_or("run input lacks a value a fixed step reads")?;
+    let prompt = match def.prompt() {
+        None => None,
+        Some(name) => Some(
+            cfg.prompts
+                .get(name)
+                .ok_or("prompt not in the pinned config")?
+                .clone(),
+        ),
+    };
+    Ok((prompt, fixed))
 }
 
 impl Runner {
@@ -190,8 +231,11 @@ impl Runner {
                 }
                 approval = None;
             }
-            let flow = if let Some(call) = r.pending.front() {
-                self.tool_step(&c, call, approval.as_deref()).await?
+            let flow = if let Some(status) = r.ends {
+                self.end(&c, status).await?
+            } else if let Some(call) = r.pending.front() {
+                self.tool_step(&c, call, approval.as_deref(), r.fixed)
+                    .await?
             } else if r.answered {
                 self.end(&c, RunStatus::Done).await?
             } else if r.model_turns >= c.run.max_turns {
@@ -206,9 +250,10 @@ impl Runner {
         }
     }
 
-    /// Loads the run and its pinned config. A run that cannot start (config
-    /// missing, role unknown, no string `prompt`, no route for the role's
-    /// model class) ends `Failed`.
+    /// Loads the run and its pinned config. A run that cannot start ends
+    /// `Failed`: config missing, role unknown, no prompt and no fixed step,
+    /// no route for the role's model class, or an owner who no longer
+    /// exists. A run whose workflow has been turned off ends `Cancelled`.
     async fn load(&self, lease: Lease) -> anyhow::Result<Option<Claimed>> {
         let run = self
             .deps
@@ -221,36 +266,68 @@ impl Runner {
             .configs
             .get(&ConfigHash(run.config_hash.clone()))
             .await?;
-        let prompt = run.input.get("prompt").and_then(Value::as_str);
-        let problem = match (&cfg, prompt) {
-            (None, _) => Some("pinned config not found"),
-            (Some(cfg), _) if !cfg.agents.contains_key(&run.role) => Some("unknown role"),
-            (_, None) => Some("run input has no string prompt"),
-            _ => None,
+        let plan = match &cfg {
+            None => Err("pinned config not found"),
+            Some(cfg) if !cfg.agents.contains_key(&run.role) => Err("unknown role"),
+            Some(cfg) => plan(cfg, &run),
+        };
+        // The person the run acts for, with the permissions they hold now.
+        let owner = match &run.owner_sub {
+            None => Some(self.deps.owner.clone()),
+            Some(sub) => auth::user_by_id(&self.deps.pool, sub).await?,
+        };
+        let plan = match (plan, &owner) {
+            (Ok(_), None) => Err("owner not found"),
+            (plan, _) => plan,
+        };
+        let on = match &run.workflow {
+            None => true,
+            Some(name) => {
+                WorkflowStore::new(self.deps.pool.clone(), self.deps.clock.clone())
+                    .lends(name, run.owner_sub.as_deref())
+                    .await?
+            }
         };
         // Routed by the run's pinned config; the guarded providers (and their
-        // breakers) are the gateway's shared ones.
+        // breakers) are the gateway's shared ones. A rule needs no route.
         let sender = cfg.as_ref().and_then(|cfg| {
             let agent = cfg.agents.get(&run.role)?;
             self.deps
                 .gateway
                 .sender_with(&cfg.routing, &agent.model_class)
         });
-        let (Some(cfg), Some(prompt), Some(sender), None) = (cfg, prompt, sender, problem) else {
-            let why = problem.unwrap_or("no provider route for the role's model class");
+        let stop = match (&plan, on) {
+            (Err(why), _) => Some((*why, RunStatus::Failed)),
+            (Ok(_), false) => Some((
+                "its workflow is off or has another owner",
+                RunStatus::Cancelled,
+            )),
+            (Ok((Some(_), _)), true) if sender.is_none() => Some((
+                "no provider route for the role's model class",
+                RunStatus::Failed,
+            )),
+            _ => None,
+        };
+        let (Some(cfg), Ok((prompt, fixed)), Some(owner), None) = (cfg, plan, owner, stop) else {
+            let (why, status) = stop.unwrap_or(("run cannot start", RunStatus::Failed));
             tracing::warn!(run_id = run.id.0, why, "run cannot start");
             self.deps
                 .runs
-                .set_status(&lease, RunStatus::Failed, None, None)
+                .set_status(&lease, status, None, None)
                 .await?;
             return Ok(None);
         };
         let ctx = Ctx {
             lang: None,
-            actor: role_actor(&self.deps.owner, &cfg, &run.role, &self.tool_perms),
+            actor: role_actor(&owner, &cfg, &run.role, &self.tool_perms),
             clock: self.deps.clock.clone(),
             ids: self.deps.ids.clone(),
-            cause: None,
+            // What the run writes outside a tool's effect (an approval it
+            // asks for, a wallet hold) names its owner too.
+            cause: run
+                .owner_sub
+                .as_ref()
+                .map(|owner| format!("engine:{}:for:{owner}", run.id.0)),
         };
         // The role's tools that the gate does not deny, named as core names them.
         let tools = command_tools(&self.deps.commands.list_for(&ctx.actor))
@@ -267,11 +344,15 @@ impl Runner {
             .collect();
         Ok(Some(Claimed {
             lease,
-            prompt: prompt.to_owned(),
+            gate: prompt
+                .as_ref()
+                .and(sender)
+                .map(|route| self.deps.gate.over(route)),
+            prompt,
+            fixed,
             run,
             cfg,
             ctx,
-            sender,
             tools,
             autonomy: self.autonomy.clone(),
         }))
@@ -290,6 +371,17 @@ impl Runner {
             self.deps.control.check(role, RiskTier::R0).await?
         {
             return self.hold(c, &reason, None).await;
+        }
+        // `load` gives every run with a prompt a route, and so a gate.
+        let ai = c.gate.as_ref().context("run has no model route")?;
+        // The site's own switch for AI: a run waits while it says no, as it
+        // does for a control switch.
+        match ai.check().await {
+            Ok(()) => {}
+            Err(e @ (AiGateError::Off | AiGateError::NoLocalModel)) => {
+                return self.hold(c, &e.to_string(), None).await;
+            }
+            Err(e) => return Err(anyhow::Error::new(e).context("asking the ai gate")),
         }
         let req = AiRequest {
             messages,
@@ -330,22 +422,39 @@ impl Runner {
                 .fail_then_end(c, step_no, OVER_BUDGET, RunStatus::OverBudget)
                 .await;
         }
-        // The wallet pays for the call: hold before it, capture after (FD-20).
-        let (prices, _) = wallet::prices(&self.deps.pool, self.deps.prices.as_ref()).await?;
-        let purse = WalletCtx::new(&self.deps.pool, &c.ctx);
-        let held = match wallet::hold(
-            &purse,
-            AI_CAPABILITY,
-            &self.next_hold_ref(&purse, &run.id.0, step_no).await?,
-            prices.ai_hold_rial,
-        )
-        .await
-        {
-            Ok(held) => held,
-            Err(WalletError::InsufficientFunds {
+        // The gate pays for the call from the wallet (FD-20) and writes its
+        // telemetry row. A crashed step resumes with the same step number,
+        // so its retry is a new call of the same turn: what the crash left
+        // held is released first (that money must not block the retry), and
+        // the call takes the turn's next number. The spend lock is held, so
+        // no call of this step is in flight.
+        let turn_ref = effect_key(&run.id, step_no);
+        ai.release_open(&c.ctx, &turn_ref).await?;
+        let call = AiCall {
+            request: req,
+            call_index: ai.next_index(&turn_ref).await?,
+            turn_ref,
+            conversation_id: run.id.0.clone(),
+            // The person the run acts for; a run with no owner of its own
+            // acts for the engine's.
+            owner: run
+                .owner_sub
+                .clone()
+                .unwrap_or_else(|| self.deps.owner.sub.clone()),
+        };
+        let resp = match ai.call(&c.ctx, call, redactor).await {
+            Ok(resp) => resp,
+            // The call happened and was paid for: a failed capture must not
+            // fail the step, or the step would be redone and the provider
+            // paid twice.
+            Err(AiGateError::NotCaptured { response, error }) => {
+                tracing::warn!(run_id = run.id.0, error = %error, "wallet capture failed after a model call");
+                *response
+            }
+            Err(AiGateError::Wallet(WalletError::InsufficientFunds {
                 needed_rial,
                 available_rial,
-            }) => {
+            })) => {
                 drop(spend);
                 tracing::info!(
                     run_id = run.id.0,
@@ -362,36 +471,22 @@ impl Runner {
                     .fail_then_end(c, step_no, INSUFFICIENT_FUNDS, RunStatus::OverBudget)
                     .await;
             }
-            Err(e) => {
-                return Err(anyhow::Error::new(e).context("holding the wallet for a model call"));
-            }
-        };
-        let resp = match c.sender.complete(req, redactor).await {
-            Ok(resp) => resp,
-            Err(e) => {
-                // A failed release is not fatal: the expiry task frees it.
-                if let Err(re) = wallet::release(&purse, held).await {
-                    tracing::warn!(run_id = run.id.0, error = %re, "wallet hold not released");
-                }
+            Err(AiGateError::Provider(e)) => {
                 drop(spend);
                 return self.provider_failed(c, step_no, e).await;
             }
+            // The switch moved between the check above and the call: wait,
+            // as for a provider that is down.
+            Err(e @ (AiGateError::Off | AiGateError::NoLocalModel)) => {
+                drop(spend);
+                return self
+                    .provider_failed(c, step_no, CapabilityError::Unavailable(e.to_string()))
+                    .await;
+            }
+            Err(e) => {
+                return Err(anyhow::Error::new(e).context("a model call through the ai gate"));
+            }
         };
-        // The call happened and was paid for: a failed capture must not fail
-        // the step, or the step would be redone and the provider paid twice.
-        let usage = resp.usage.as_ref();
-        if let Err(ce) = wallet::capture(
-            &purse,
-            held,
-            prices.ai_charge(usage),
-            "token",
-            usage.map_or(0.0, |u| (u.prompt_tokens + u.completion_tokens) as f64),
-            usage.map_or("", |u| u.provider.as_str()),
-        )
-        .await
-        {
-            tracing::warn!(run_id = run.id.0, error = %ce, "wallet capture failed after a model call");
-        }
         let (usd_micros, rial) = self.deps.cost.charge(resp.usage.as_ref());
         // Never retried: it can fail after the spend is stored.
         let recorded = self
@@ -409,49 +504,32 @@ impl Runner {
         self.finish(c, step_no, output, usd_micros, attrs).await
     }
 
-    /// The wallet reference for the next hold of this model step:
-    /// `engine:{run}:{step}:{n}`, `n` counting the step's earlier holds. A
-    /// crashed step resumes with the same step number, and `wallet::hold`
-    /// hands back an old hold for a repeated reference, so a retry must use
-    /// a new one. The crash may have left an earlier hold open (it expires
-    /// after 15 minutes, the retry comes after the lease), and that money
-    /// must not block the retry: this step's open holds are released first.
-    /// Called under the spend lock, so no call of this step is in flight.
-    async fn next_hold_ref(
-        &self,
-        purse: &WalletCtx<'_>,
-        run_id: &str,
-        step_no: i64,
-    ) -> anyhow::Result<String> {
-        let prefix = format!("engine:{run_id}:{step_no}:");
-        let earlier: Vec<(i64, String)> = sqlx::query_as(
-            "SELECT id, state FROM wallet_hold WHERE substr(ref, 1, length(?1)) = ?1",
-        )
-        .bind(&prefix)
-        .fetch_all(&self.deps.pool)
-        .await?;
-        for (id, state) in &earlier {
-            if state == "open"
-                && let Err(e) = wallet::release(purse, wallet::HoldId(*id)).await
-            {
-                tracing::warn!(run_id, step_no, error = %e, "stale wallet hold not released");
-            }
-        }
-        Ok(format!("{prefix}{}", earlier.len()))
-    }
-
     /// One tool call: a step resuming on an approved approval finishes from
     /// the approver's stored result, since the action already happened; a
     /// tool the model was not offered is denied outright; otherwise kill
     /// switch at the tool's governed tier (config tier floored by the
     /// kernel), then the gate. `approval` is the decided approval the run
-    /// was parked on.
+    /// was parked on. `fixed` marks a fixed step of the run: it passes the
+    /// same switch, gate, effect key and approval path as a model's call.
+    /// It is recorded as the run's own (`Provenance::Internal`) unless its
+    /// input holds a value from the run's input, which the caller chose.
     async fn tool_step(
         &self,
         c: &Claimed,
         call: &ToolCall,
         approval: Option<&str>,
+        fixed: bool,
     ) -> anyhow::Result<Flow> {
+        let literal = fixed
+            && c.fixed
+                .iter()
+                .enumerate()
+                .any(|(i, f)| call.id == format!("fixed:{i}") && !f.filled);
+        let provenance = if literal {
+            Provenance::Internal
+        } else {
+            Provenance::Untrusted
+        };
         let command = command_name(&call.name);
         // An approved action already ran as its approver: the step is
         // finished from what it stored, even when the tool is no longer
@@ -487,7 +565,7 @@ impl Runner {
         let step_no = self
             .deps
             .journal
-            .begin(&c.lease, StepKind::Tool, &step_input, Provenance::Untrusted)
+            .begin(&c.lease, StepKind::Tool, &step_input, provenance)
             .await?;
         if let (true, Some(id)) = (approved, approval) {
             return match input {
@@ -501,7 +579,10 @@ impl Runner {
             (GateDecision::Run, Some(input)) => self.execute(c, step_no, &command, input).await,
             (GateDecision::NeedsApproval, Some(input)) => match approval {
                 Some(id) => self.resume_approval(c, step_no, &command, input, id).await,
-                None => self.request_approval(c, step_no, &command, &input).await,
+                None => {
+                    self.request_approval(c, step_no, &command, &input, provenance, fixed)
+                        .await
+                }
             },
         }
     }
@@ -587,19 +668,20 @@ impl Runner {
         step_no: i64,
         command: &str,
         input: &Value,
+        provenance: Provenance,
+        fixed: bool,
     ) -> anyhow::Result<Flow> {
-        let summary = format!("Agent `{}` asks to run `{command}`.", c.run.role);
+        let summary = match &c.run.workflow {
+            Some(workflow) if fixed => {
+                format!("Workflow `{workflow}` asks to run `{command}`.")
+            }
+            _ => format!("Agent `{}` asks to run `{command}`.", c.run.role),
+        };
         let requested = self
             .deps
             .approvals
             .request(
-                &c.ctx,
-                &c.run.id,
-                step_no,
-                command,
-                input,
-                &summary,
-                Provenance::Untrusted,
+                &c.ctx, &c.run.id, step_no, command, input, &summary, provenance,
             )
             .await;
         match requested {

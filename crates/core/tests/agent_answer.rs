@@ -16,7 +16,8 @@ use karb_core::agent::{
 };
 use karb_core::auth::{Actor, create_user};
 use karb_core::capability::{
-    AiRequest, AiResponse, AiSender, CapabilityError, FakeAi, Message, Role, ToolCall,
+    AiGate, AiRequest, AiResponse, AiSender, AiSettings, CapabilityError, FakeAi, Message, Role,
+    ToolCall,
 };
 use karb_core::changeset::Changesets;
 use karb_core::command::Commands;
@@ -210,6 +211,7 @@ async fn setup(script: Vec<Result<AiResponse, CapabilityError>>) -> T {
     let bus = Bus::new();
     let mut registry = Registry::new();
     registry.register::<Brain>();
+    registry.register::<AiSettings>();
     registry.register::<karb_core::settings::layout::LayoutSettings>();
     let mut commands = Commands::new(Arc::new(RolePolicy));
     let modules = ModuleRegistry::build(
@@ -266,7 +268,11 @@ async fn setup(script: Vec<Result<AiResponse, CapabilityError>>) -> T {
     let fake = Arc::new(fake);
     let deps = AgentDeps::new(
         pool.clone(),
-        AiSender::new(vec![fake.clone()]),
+        AiGate::new(
+            pool.clone(),
+            settings.clone(),
+            AiSender::new(vec![fake.clone()]),
+        ),
         commands.clone(),
         changesets,
         settings,
