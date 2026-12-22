@@ -1013,9 +1013,23 @@ client's other details the request gave: `phone`, `mobile`, `address`,
   failure, `failed=<step>`; a refusal before any change is
   `steps=queued` and `failed=preflight` (the reason goes to the journal).
   No token and no personal data are ever in it;
+- a job that was begun and not finished (a kill, a power cut) leaves
+  `/var/lib/karb-agent/running`; `karb-job-runner.path` starts the runner for
+  it, which marks the job failed at the step it was in and pauses the
+  half-built site. **A host that already runs the job runner needs the new
+  `karb-job-runner.path` file** (copy it, `systemctl daemon-reload`,
+  `systemctl restart karb-job-runner.path`); `karb-host-renew` does not copy
+  unit files;
+- a new job for the same name clears a half-built site first: only one the
+  runner made, that never reached `ready` and whose config is as that job left
+  it. Config, keys, data and backups move to `runner/<old id>/cleared/`.
+  Anything else under the name is left alone (`failed=name_taken`);
+- a `ctl.env` or inventory the runner refuses is told to every waiting job
+  (`failed=host_config`), which is taken off the spool;
 - a failure after preflight stops: the site is put behind its paused page
   (`karb-ctl suspend`), nothing is deleted, the job copy stays in the work
-  directory, nothing is retried. A person clears it, in this order:
+  directory, nothing is retried on its own. To clear it without building
+  again, a person does, in this order:
   `karb-ctl remove <site>` first (it looks the site up in the inventory and
   refuses once the line is gone), then the site's line out of
   `/etc/karb/instances`, then out of `/var/lib/karb-agent/provisioned`; a new
