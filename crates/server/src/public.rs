@@ -317,6 +317,7 @@ pub(crate) async fn base_ctx_in(
         lang => pl.lang.as_str(), dir => pl.dir, alternates => alternates,
         home => if pl.prefix.is_empty() { "/" } else { pl.prefix.as_str() },
         hreflangs => hreflangs, canonical => &pl.canonical, x_default => &pl.x_default,
+        tz => state.config.timezone.as_str(),
         ..site_info
     };
     let (header, footer) = render_chrome(
@@ -914,6 +915,8 @@ pub(crate) async fn render_page_in(
         home => if pl.prefix.is_empty() { "/" } else { pl.prefix.as_str() },
         // The page is in a second language of the site (it has a prefix).
         second => !pl.prefix.is_empty(),
+        tz => state.config.timezone.as_str(),
+        blog_details => state.live.site().blog_details,
     };
     let cx = RenderCx {
         form,

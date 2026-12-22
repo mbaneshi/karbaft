@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 // effect instead.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
-#[schemars(extend("x-order" = ["name", "tagline", "show_tagline", "logo_file", "favicon_file"]))]
+#[schemars(extend("x-order" = ["name", "tagline", "show_tagline", "logo_file", "favicon_file", "blog_details"]))]
 pub struct SiteSettings {
     #[schemars(
         length(min = 1, max = 120),
@@ -52,6 +52,15 @@ pub struct SiteSettings {
         )
     )]
     pub favicon_file: Option<String>,
+    /// Dates and summaries in the blog. Off where the setting is absent, so
+    /// an existing site keeps its blog as it was; a new site starts with it on.
+    #[serde(default)]
+    #[schemars(extend(
+        "x-label" = "تاریخ و خلاصه در وبلاگ",
+        "x-widget" = "boolean",
+        "x-hint" = "تاریخ هر نوشته و خلاصهٔ آن در فهرست وبلاگ نشان داده شود."
+    ))]
+    pub blog_details: bool,
 }
 
 impl Default for SiteSettings {
@@ -63,6 +72,7 @@ impl Default for SiteSettings {
             show_tagline: true,
             logo_file: None,
             favicon_file: None,
+            blog_details: false,
         }
     }
 }
@@ -76,6 +86,7 @@ impl SettingsGroup for SiteSettings {
         "show_tagline",
         "logo_file",
         "favicon_file",
+        "blog_details",
     ];
     const LABEL: &'static str = "نام و شعار سایت";
 }

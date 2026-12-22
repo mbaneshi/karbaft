@@ -36,7 +36,6 @@ use karb_core::site::acts_of;
 use karb_core::{
     agent::Brain,
     auth::Actor,
-    clock::to_db,
     ctx::Ctx,
     settings::{SettingsGroup, languages::Languages, site::SiteSettings},
     site::{ChromeSettings, Page, Post, theme::ThemeSettings},
@@ -1122,6 +1121,15 @@ pub async fn apply(
             .await
             .map_err(|e| anyhow!("reading {group} settings: {e}"))?;
         if version == 0 {
+            // A new site shows dates and summaries in its blog.
+            if group == SiteSettings::GROUP {
+                let posts: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM site_post")
+                    .fetch_one(&state.pool)
+                    .await?;
+                if posts == 0 {
+                    value["blog_details"] = json!(true);
+                }
+            }
             media
                 .resolve(state, &ctx, &mut value, dry_run, &mut out)
                 .await?;
@@ -1210,11 +1218,9 @@ pub async fn apply(
                 slug: post.slug.clone(),
             }
         } else {
-            let mut post = post.clone();
-            // A published post without a date is dated when it is seeded.
-            if post.published && post.published_at.is_none() {
-                post.published_at = Some(to_db(state.clock.now()));
-            }
+            let post = post.clone();
+            // A post without a date of its own stays undated: the day of the
+            // import is not the day it was written.
             let mut data = serde_json::to_value(&post)?;
             media
                 .resolve(state, &ctx, &mut data, dry_run, &mut out)

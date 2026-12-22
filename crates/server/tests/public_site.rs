@@ -567,3 +567,19 @@ async fn the_brand_shows_the_sites_own_logo() {
     );
     assert!(!body.contains(builtin));
 }
+
+/// Dates and summaries in the blog are a site setting, off where it is
+/// absent: a site that existed before keeps its blog as it was.
+#[tokio::test]
+async fn the_blog_shows_dates_and_summaries_only_when_the_site_asks() {
+    let (app, _s, c, _d) = setup().await;
+    create(&app, &c, "post", post("one", Some("2026-11-26T09:00:00Z"))).await;
+    for path in ["/blog", "/blog/one"] {
+        let (_, body) = get(&app, path).await;
+        assert!(!body.contains("<time"), "{path}");
+    }
+    set_site(&app, &c, "blog_details", json!(true)).await;
+    let body = page_eventually_contains(&app, "/blog", "<time datetime=\"2026-11-26\"").await;
+    assert!(body.contains("<p class=\"muted\">متن</p>"), "{body}");
+    page_eventually_contains(&app, "/blog/one", "<time datetime=\"2026-11-26\"").await;
+}

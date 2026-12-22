@@ -53,6 +53,7 @@ impl Renderer {
         env.add_filter("jalali", jalali_filter);
         env.add_filter("day", day_filter);
         env.add_filter("summary", summary_filter);
+        env.add_filter("without_excerpt", without_excerpt_filter);
         let mut error_env = Environment::new();
         error_env.set_fuel(Some(FUEL));
         load_templates(&mut error_env, None);
@@ -233,7 +234,20 @@ const AR_MONTHS: [&str; 12] = [
 /// `{{ post.published_at|day }}`: the day in the page's language: Jalali on a
 /// Persian page, "26 Nov 2026" in English, the Arabic month name in Arabic.
 fn day_filter(state: &minijinja::State, s: &str) -> String {
-    day_in(&page_lang(state), s)
+    let tz = state
+        .lookup("site")
+        .and_then(|v| v.get_attr("tz").ok())
+        .and_then(|v| v.as_str().and_then(|t| t.parse().ok()));
+    day_in(&page_lang(state), &local_day(tz, s))
+}
+
+/// The day of an instant in the site's time zone; anything that is not an
+/// instant (a plain day) stays as it is.
+fn local_day(tz: Option<chrono_tz::Tz>, s: &str) -> String {
+    match (tz, chrono::DateTime::parse_from_rfc3339(s)) {
+        (Some(tz), Ok(at)) => at.with_timezone(&tz).format("%Y-%m-%d").to_string(),
+        _ => s.to_owned(),
+    }
 }
 
 fn day_in(lang: &str, s: &str) -> String {
@@ -257,6 +271,20 @@ fn day_in(lang: &str, s: &str) -> String {
 fn summary_filter(body: &str) -> String {
     crate::posts_source::excerpt_of(body)
         .unwrap_or_else(|| crate::markdown::first_paragraph(body, 200))
+}
+
+/// `{{ post.body|without_excerpt }}`: the body without a first line that
+/// starts with the excerpt mark, which is for lists and not for the article.
+fn without_excerpt_filter(body: &str) -> String {
+    let marked = body
+        .lines()
+        .next()
+        .is_some_and(|l| l.trim().starts_with("<!--excerpt:"));
+    match body.split_once('\n') {
+        Some((_, rest)) if marked => rest.to_owned(),
+        None if marked => String::new(),
+        _ => body.to_owned(),
+    }
 }
 
 /// `{{ href|safe_url }}`: the allow-listed link (empty when refused),
@@ -324,6 +352,22 @@ mod jalali_tests {
         assert_eq!(day_in("ar", at), "26 نوفمبر 2026");
         assert_eq!(day_in("fa", at), jalali_filter(at));
         assert_eq!(day_in("en", "soon"), "soon");
+    }
+
+    #[test]
+    fn the_day_is_the_sites_own() {
+        let tehran = Some(chrono_tz::Asia::Tehran);
+        assert_eq!(local_day(tehran, "2026-11-26T22:00:00Z"), "2026-11-27");
+        assert_eq!(local_day(tehran, "2026-11-26T09:00:00Z"), "2026-11-26");
+        assert_eq!(local_day(tehran, "2026-11-26"), "2026-11-26");
+        assert_eq!(local_day(None, "soon"), "soon");
+    }
+
+    #[test]
+    fn only_a_first_line_that_starts_with_the_mark_is_dropped() {
+        assert_eq!(without_excerpt_filter("<!--excerpt: a -->\nBody"), "Body");
+        let kept = "Write <!--excerpt: a --> first.\nBody";
+        assert_eq!(without_excerpt_filter(kept), kept);
     }
 
     #[test]

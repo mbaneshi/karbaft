@@ -310,6 +310,8 @@ async fn a_demo_is_named_after_the_business() {
     pack::apply(&state, &own, &vars, false).await.unwrap();
     let s: SiteSettings = state.settings.get_typed().await.unwrap();
     assert_eq!(s.name, "  کلینیک تابان  و همکاران");
+    // A new site shows dates and summaries in its blog.
+    assert!(s.blog_details);
 }
 
 /// Item 3 of the dentist brief: the contact keys. A vars file gives them in
