@@ -18,12 +18,18 @@ does, and stop.
 
 ## Where the program stands
 
+State on 2026-12-22, 13:45 Tehran time. The `ai` session updates this table.
+
 | Piece | State |
 |---|---|
 | Job: recurring (stage 1), run-once, lanes, progress (stage 3a) | merged (#677, #721) |
-| Proposal and the inbox (stage 2a) | merged (#701) |
-| Document: versions of pages and the theme (stage 7) | pull request #753 |
-| Everything below | open |
+| Proposal and the inbox (stage 2a); one-tap approval in the inbox | merged (#701, #760) |
+| Document: versions of pages and the theme (stage 7) | merged (#753) |
+| Package A (the assistant proposes record changes) and package C (read projection) | built, pull request #764 carries both (#763 lands with it) |
+| Package B (subscription) | built, pull request #766 |
+| Package D (runs with an owner) | built, pull request #767 |
+| Package E (the AI gate) | built, pull request #778, lands after #767 |
+| Packages F to K | open; see "What a session can take now" |
 
 ## The map
 
@@ -39,10 +45,51 @@ does, and stop.
 | **J** | Follow-ups: #720 (run-once jobs), then #751 (documents) | #753 for #751 | small | half a day each | 1 |
 | **F** | The lead follow-up, end to end: the first run a model starts by itself | B, C, D | none | 1 day | 2 |
 | **G** | The chat assistant becomes a run (the kernel loses about 1,300 lines) | D, E | shrinks | 2 days | 3 |
+| **K** | A plan for bounded autonomy: how an owner lets one workflow act without asking, within limits (document only) | nothing | none | 1 day | 2 |
 
 Wave 1 packages do not wait for each other. On one shared computer run at most three of them at once; cloud sessions, each on its own machine, can run all of them.
 
 The `ai` session keeps this map current, answers questions between packages, and builds one-tap approval in the inbox and the shared-file clean-up itself.
+
+## What a session can take now
+
+The founder's order for what comes after the foundation is fixed: the platform first (one agent loop, skills, memory, workflows), then the senses (files, images, voice), then the heartbeat (goals and a background agent per business). Nothing here moves a later part ahead of an earlier one.
+
+Two kinds of session, each working down its own list. A session takes the first item on its list that no open pull request already covers, opens one pull request, reports its number, and takes the next.
+
+| Session | Its list, in order | Starts when |
+|---|---|---|
+| **Builder** (code) | **I** (the Persian case set), then **J** (follow-ups), then **F** (the lead follow-up) | I and J now; F once #764, #766 and #767 have merged |
+| **Planner** (documents only) | **H10** (skills as data, prompt packs), then **H11** (memory and goals), then **K** (bounded autonomy), then **H8**, **H9**, **H12** | now |
+
+Package G stays with the `ai` session: it moves the code packages A and E changed.
+
+A planner's pull request is one plan file. It ends with a table "Decisions for the founder": each row is one question, two or three short options, and a default. The plan is not built until the founder has answered that table.
+
+Paste for a builder session, named `ai-build`:
+
+```
+You are a builder in the Karbaft AI lane. Read
+docs/superpowers/plans/2026-12-22-ai-lane-parallel-packages.md. Work down the
+builder list in "What a session can take now": take the first package that no
+open pull request already covers, and build it exactly as its brief says.
+Follow "Rules for every session". When your pull request is open, report its
+number with one line on what it does for a business owner, then take the next
+package on the list.
+```
+
+Paste for a planner session, named `ai-plan`:
+
+```
+You are a planner in the Karbaft AI lane. Read
+docs/superpowers/plans/2026-12-22-ai-lane-parallel-packages.md and
+docs/superpowers/plans/2026-12-20-ai-native-primitives.md. Work down the
+planner list in "What a session can take now": write the first plan that no
+open pull request already covers, as its brief says. Documents only: change no
+code. End the plan with the table "Decisions for the founder". When your pull
+request is open, report its number with one line on what the plan would give a
+business owner, then take the next plan on the list.
+```
 
 ## Decisions (the founder accepted W1 to W5 on 2026-12-22)
 
@@ -203,3 +250,27 @@ Documents only, one file each under `docs/superpowers/plans/`, in the form of `2
 ## Package J: follow-ups
 
 Small pull requests from finished stages: #720 (run-once jobs: scheduling through the module's own handle, separate caps in `job.list`, `progress` answering `Stop` for a job that is no longer running), then #751 (documents) once #753 has merged. Each list item may be its own pull request. #700 (the inbox) goes with package A.
+
+## Package K: a plan for bounded autonomy
+
+**Why.** Today every write an agent wants is a proposal a person approves. That is the right start, and it is also the ceiling: nothing in the system can say "this one workflow may send up to twenty reminders a day without asking". FD-55 approves an autonomous Karbaft in principle with every approval boundary kept, and FD-56 names L0 to L5 as the proposed vocabulary for autonomy. No approved document says where a level is stored, who may raise it, or how it is taken back.
+
+**Goal.** One plan file, `docs/superpowers/plans/<date>-bounded-autonomy.md`, in the form of `2026-12-21-primitives-stage7-documents.md`. Document only: no code.
+
+**Sources.** #599 (autonomy is fixed per command in code), #598 (which loops the stop switches reach), #234 and #235 (which commands may never be agent tools; the two meanings of the highest risk tier), FD-32, FD-55 and FD-56 in `docs/architecture/reviews/2026-12-07-fable/FOUNDER_DECISIONS.md`, ADR 0025 (the engine), ADR 0037 (proposals), ADR 0051 (runs with an owner) and ADR 0052 (the AI gate) once they are on `dev`, and #393 (the missed-appointment trial) as the first workflow that would use it.
+
+**The plan must answer.**
+
+1. Where a level lives: on a workflow that a person switched on, as data, never in a prompt and never on an agent.
+2. What a standing grant holds: the one command, its scope, and its limits (how many times a day, how much money, how many people).
+3. What can never be granted, whatever the level.
+4. Who may grant it, and how it is taken back at once: the engine's stop switches, the workflow's own switch, the AI gate.
+5. What happens at a limit: the work falls back to a proposal, it does not stop silently and does not go over.
+6. How the owner sees what ran without asking: one line per action in the inbox, and how to undo it where an undo exists.
+7. What is recorded, so that "who allowed this" always has an answer.
+8. How L0 to L5 map onto what the code has today (`Auto`, `Ask`, `Never`, and the engine's risk tiers), in one table.
+9. The first workflow to run at a level above "ask", and the test that proves a limit holds.
+
+**Not here.** Any code; goals and the background agent (plan H11); pricing by outcome (#394).
+
+**Done when.** The plan is merged and its "Decisions for the founder" table is answered.
