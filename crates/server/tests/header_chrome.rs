@@ -2,6 +2,7 @@
 //! `header_cta_label` / `header_cta_href`): the two colours it draws with
 //! are read from the page's own CSS, by the cascade, and held to WCAG AA
 //! for every brand the repository ships, in both colour modes.
+//! And the coloured edge under the header: its drift ends.
 
 use axum::{
     Router,
@@ -620,4 +621,61 @@ async fn the_storefront_look_keeps_its_white_header_button_label() {
         winner(&css, &chain, &["background", "background-color"]).0,
         "var(--orange)"
     );
+}
+
+/// The coloured edge under the header drifts a counted number of times and
+/// then shows what a visitor who asked for less motion sees from the start:
+/// the animation has an iteration count, never `infinite`, and no fill that
+/// would hold another frame; its keyframes end a whole number of patterns
+/// further on (the gradient is three header-widths wide and repeats, and
+/// `300%` moves it by six), so its last frame is its first; under
+/// `prefers-reduced-motion: reduce` it does not run.
+#[tokio::test]
+async fn the_header_edge_drifts_a_counted_number_of_times_then_rests() {
+    let t = setup().await;
+    let css = all_styles(&t.get("/").await);
+    let edge: Vec<String> = rules(&css)
+        .into_iter()
+        .filter(|(selector, _)| selector == ".site-nav::after")
+        .map(|(_, body)| body)
+        .collect();
+    let declared = |body: &str, prop: &str| -> Option<String> {
+        split_top(body, &[';']).iter().find_map(|(_, d)| {
+            let (p, v) = d.split_once(':')?;
+            (p.trim() == prop).then(|| v.trim().to_owned())
+        })
+    };
+    // Two rules: the edge itself, then the reduced-motion one.
+    assert_eq!(edge.len(), 2, "{edge:?}");
+    let animation = declared(&edge[0], "animation").expect("the edge is animated");
+    let words: Vec<&str> = animation.split_whitespace().collect();
+    assert_eq!(words[0], "site-edge", "{animation}");
+    let counts: Vec<u32> = words.iter().filter_map(|w| w.parse().ok()).collect();
+    assert_eq!(counts.len(), 1, "one iteration count in: {animation}");
+    assert!((1..=5).contains(&counts[0]), "{animation}");
+    for never in ["infinite", "forwards", "both", "backwards", "alternate"] {
+        assert!(!words.contains(&never), "{never} in: {animation}");
+    }
+    assert_eq!(
+        css.matches("site-edge").count(),
+        2,
+        "one use, one @keyframes"
+    );
+    assert_eq!(
+        declared(&edge[0], "background-size").as_deref(),
+        Some("300% 100%")
+    );
+    assert!(css.contains("@keyframes site-edge { to { background-position: 300% 0; } }"));
+    assert_eq!(declared(&edge[0], "background-position"), None);
+
+    assert_eq!(declared(&edge[1], "animation").as_deref(), Some("none"));
+    let gate = "@media (prefers-reduced-motion: reduce) {";
+    let reduced = &css[css.find(gate).expect("the reduced-motion block")..];
+    let reduced = &reduced[..reduced.find("\n}").unwrap()];
+    assert!(
+        reduced.contains(".site-nav::after { animation: none; }"),
+        "{reduced}"
+    );
+    // The block comes after the edge's rule, so it wins.
+    assert!(css.find(gate).unwrap() > css.find("animation: site-edge").unwrap());
 }
