@@ -392,3 +392,51 @@ describe('why and what next', () => {
 		expect(entities.updateEntity).not.toHaveBeenCalled();
 	});
 });
+
+describe('first contact', () => {
+	const STEPS = { next_step: { enum: ['none', 'look_at_site'], 'x-labels': ['انتخاب نشده', 'دیدن سایت'] } };
+	const chosen = [{ ...OPPS[0], data: { ...OPPS[0].data, next_step: 'look_at_site' } }];
+	const answer = (prepare: unknown) =>
+		vi.mocked(commands.runCommand).mockImplementation((async (name: string) =>
+			name === 'crm.payments' ? { payments: [] } : name === 'crm.first_contact.prepare' ? prepare : { next_follow_up: 'x' }) as never);
+	const openDeal = async () => {
+		render(Sales);
+		const rows = within(await screen.findByTestId('deals')).getAllByTestId('deal');
+		await fireEvent.click(within(rows[0]).getByRole('button', { name: SALES.why }));
+		return screen.findByRole('dialog');
+	};
+
+	it('shows the prepared text, and records the edited words as sent by hand', async () => {
+		setup({ crm_opportunity: chosen }, STEPS);
+		answer({ text: 'سلام نمونه' });
+		await openDeal();
+		const box = await screen.findByTestId('first-contact');
+		await fireEvent.input(within(box).getByLabelText(SALES.firstText, { exact: false }), { target: { value: 'متن خودم' } });
+		await fireEvent.click(within(box).getByRole('button', { name: SALES.iSent }));
+		await waitFor(() =>
+			expect(commands.runCommand).toHaveBeenCalledWith('crm.first_contact.sent', {
+				opportunity: 'o1',
+				way: 'phone',
+				text: 'متن خودم',
+				follow_up: expect.stringMatching(/T05:30:00/)
+			})
+		);
+		expect(entities.updateEntity).not.toHaveBeenCalled();
+	});
+
+	it('has no box for a business the server refuses', async () => {
+		setup({ crm_opportunity: chosen }, STEPS);
+		answer({ refused: 'do_not_contact' });
+		await openDeal();
+		await waitFor(() => expect(commands.runCommand).toHaveBeenCalledWith('crm.first_contact.prepare', { opportunity: 'o1' }));
+		expect(screen.queryByTestId('first-contact')).toBeNull();
+	});
+
+	it('asks for nothing before a next step is chosen', async () => {
+		setup({}, STEPS);
+		answer({ text: 'x' });
+		await openDeal();
+		expect(screen.queryByTestId('first-contact')).toBeNull();
+		expect(commands.runCommand).not.toHaveBeenCalledWith('crm.first_contact.prepare', expect.anything());
+	});
+});

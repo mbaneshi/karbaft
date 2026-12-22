@@ -347,7 +347,7 @@ pub enum Priority {
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 #[schemars(inline, extend("x-labels" = [
-    "انتخاب نشده", "کامل‌کردن شماره", "دیدن سایت", "ساختن سایت نمونه", "مناسب نیست"
+    "انتخاب نشده", "کامل‌کردن شماره", "دیدن سایت", "ساختن سایت نمونه", "مناسب نیست", "پیگیری پاسخ"
 ]))]
 pub enum NextStep {
     #[default]
@@ -356,6 +356,8 @@ pub enum NextStep {
     LookAtSite,
     PrepareSample,
     NotSuitable,
+    /// Set when a person records having sent the first message.
+    FollowUp,
 }
 
 /// A chance to sign a business up.
@@ -1360,6 +1362,8 @@ impl Module for Crm {
         m.setup(history::SETUP);
         m.setup(payments::SETUP);
         m.command_with(|db| assess::SetNextStep { db });
+        m.command_with(|db| first_contact::Prepare { db });
+        m.command_with(|db| first_contact::Sent { db });
         m.command_with(|db| payments::RecordPayment { db });
         m.command_with(|db| payments::VoidPayment { db });
         m.command_with(|db| payments::Payments { db });
@@ -1400,6 +1404,7 @@ impl Module for Crm {
 
 mod assess;
 mod channel;
+mod first_contact;
 mod guard;
 mod history;
 mod inbox;

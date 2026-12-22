@@ -54,6 +54,9 @@ const ENTITIES: Record<string, unknown[]> = { crm_opportunity: DEALS, crm_busine
 
 const step = (opportunity: string, from: string, to: string) => ({ opportunity, from, to, at: '2026-12-07T08:00:00.000Z', actor: 'u1', actor_kind: 'human' });
 const COMMANDS: Record<string, unknown> = {
+	'crm.first_contact.prepare': {
+		text: 'سلام، وقتتان به خیر.\nاز کاربافت مزاحم می‌شوم.\nنگاهی به حضور «کلینیک نمونهٔ ۱» در وب انداختم؛ صفحهٔ اول سایت شما برای نمایش روی گوشی تنظیم نشده است.\nاگر وقت داشته باشید چند دقیقه صحبت کنیم. اگر مایل نیستید، بفرمایید تا دیگر مزاحم نشوم.'
+	},
 	'crm.payments': {
 		payments: [{ id: 1, opportunity: 'o8', business: 'b8', amount_rial: 250_000_000, paid_on: '2026-12-07', reference: 'TEST-1001', verified_by: 'admin', verified_at: '2026-12-07T09:00:00.000Z' }]
 	},
@@ -85,6 +88,13 @@ const views = {
 		await page.locator('[data-testid=deal][data-stage=discovered]').getByRole('button', { name }).click();
 		await page.getByTestId('why').waitFor();
 	},
+	/** The same dialog, scrolled to the first contact a person makes. */
+	contact: async (page: Page) => {
+		await views.why(page);
+		const box = page.getByTestId('first-contact');
+		await box.waitFor();
+		await box.evaluate((el) => el.scrollIntoView({ block: 'start' }));
+	},
 	numbers: async (page: Page) => {
 		await page.getByTestId('commercial').waitFor();
 	},
@@ -113,7 +123,7 @@ for (const view of Object.keys(views) as (keyof typeof views)[]) {
 				void external;
 				await page.setViewportSize(size);
 				await show(page, view, mode);
-				await expect(page).toHaveScreenshot(`sales-${view}-${size.width}-${mode}.png`, { fullPage: view !== 'payment' && view !== 'why' });
+				await expect(page).toHaveScreenshot(`sales-${view}-${size.width}-${mode}.png`, { fullPage: !['payment', 'why', 'contact'].includes(view) });
 			});
 		}
 	}

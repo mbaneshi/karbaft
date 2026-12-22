@@ -902,3 +902,156 @@ async fn only_a_person_chooses_the_next_step() {
         assert!(s.run_as(&actor, "crm.next_step.set", input).await.is_err());
     }
 }
+
+const FIRST: &str = "سلام {business}.\nدیدیم که {finding}.\nنمونهٔ کار: {sample}\nبا احترام";
+
+/// A found business without the client loop's draft, marked suitable.
+async fn suitable() -> (Site, String, String) {
+    let s = Site::new(vec![Box::new(Crm)]).await;
+    s.create(
+        "crm_growth_asset",
+        json!({"kind": "message", "title": "پیام اول دندان‌پزشکی", "tag": "first-dental-clinic", "body": FIRST}),
+    )
+    .await
+    .unwrap();
+    let mut input = prospect(found(1), audit(true, false, true, true));
+    input["asset_tag"] = json!("");
+    input["audit"]["checked_at"] = json!(ago(1));
+    file(&s, input).await;
+    let deal = s.list("crm_opportunity").await.remove(0)["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let business = s.list("crm_business").await.remove(0)["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    step(&s, &deal, "look_at_site", "").await;
+    (s, deal, business)
+}
+
+async fn prepare(s: &Site, deal: &str) -> Value {
+    s.run("crm.first_contact.prepare", json!({"opportunity": deal}))
+        .await
+        .unwrap()
+}
+
+fn sent(deal: &str, way: &str) -> Value {
+    json!({"opportunity": deal, "way": way, "text": "سلام، متن خودم",
+           "follow_up": "2099-01-01T05:30:00Z"})
+}
+
+#[tokio::test]
+async fn the_text_is_filled_from_the_record() {
+    let (s, deal, _) = suitable().await;
+    let text = prepare(&s, &deal).await["text"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    assert!(text.starts_with("سلام کلینیک 1."), "{text}");
+    assert!(text.contains("روی گوشی"));
+    // No sample is listed, so its line is left out.
+    assert!(!text.contains("نمونهٔ کار"));
+    s.create(
+        "crm_growth_asset",
+        json!({"kind": "landing", "title": "نمونه", "tag": "sample-dental-clinic", "body": "https://sample.example"}),
+    )
+    .await
+    .unwrap();
+    let text = prepare(&s, &deal).await["text"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    assert!(text.contains("نمونهٔ کار: https://sample.example"));
+}
+
+#[tokio::test]
+async fn saying_it_was_sent_writes_it_down_and_sends_nothing() {
+    let (s, deal, _) = suitable().await;
+    let stage = s.list("crm_opportunity").await.remove(0)["data"]["stage"].clone();
+    let outbox = count(&s, "outbox").await;
+    s.run("crm.first_contact.sent", sent(&deal, "bale"))
+        .await
+        .unwrap();
+
+    let note = s.list("crm_activity").await.remove(0)["data"].clone();
+    assert_eq!(note["kind"], "message");
+    let summary = note["summary"].as_str().unwrap();
+    assert!(summary.starts_with("با بله، توسط ") && summary.ends_with("\nسلام، متن خودم"));
+    let data = s.list("crm_opportunity").await.remove(0)["data"].clone();
+    assert_eq!(data["next_step"], "follow_up");
+    assert_eq!(data["next_follow_up"], "2099-01-01T05:30:00.000Z");
+    assert_eq!(data["stage"], stage);
+    assert_eq!(count(&s, "outbox").await, outbox);
+    assert!(drafts(&s).await.is_empty());
+    // Once: the box is gone and a second record is refused.
+    assert_eq!(prepare(&s, &deal).await["refused"], "already_contacted");
+    let again = s
+        .run("crm.first_contact.sent", sent(&deal, "sms"))
+        .await
+        .unwrap();
+    assert_eq!(again["refused"], "already_contacted");
+}
+
+#[tokio::test]
+async fn no_second_message_is_drafted_when_the_day_comes() {
+    let (s, deal, _) = suitable().await;
+    s.run("crm.first_contact.sent", sent(&deal, "phone"))
+        .await
+        .unwrap();
+    s.run(
+        "crm.outreach.settings_set",
+        json!({"pulse_enabled": true, "followup_asset_tag": "first-dental-clinic"}),
+    )
+    .await
+    .unwrap();
+    let row = s.list("crm_opportunity").await.remove(0);
+    let mut data = row["data"].clone();
+    data["next_follow_up"] = json!(ago(2));
+    s.run(
+        "crm_opportunity.update",
+        json!({"id": deal, "data": data, "version": row["version"]}),
+    )
+    .await
+    .unwrap();
+    let outbox = count(&s, "outbox").await;
+    let system = karb_core::sdk::Actor {
+        perms: vec!["crm:system".into()],
+        ..karb_core::sdk::Actor::system()
+    };
+    let pulse = s.run_as(&system, "crm.pulse.run", json!({})).await.unwrap();
+    assert_eq!(pulse["ran"], true, "{pulse}");
+    assert_eq!(pulse["drafted"], 0, "{pulse}");
+    assert!(drafts(&s).await.is_empty());
+    assert_eq!(count(&s, "outbox").await, outbox);
+}
+
+#[tokio::test]
+async fn a_business_that_said_no_has_no_box() {
+    let (s, deal, business) = suitable().await;
+    edit(&s, &business, json!({"do_not_contact": true})).await;
+    assert_eq!(prepare(&s, &deal).await["refused"], "do_not_contact");
+    let out = s
+        .run("crm.first_contact.sent", sent(&deal, "phone"))
+        .await
+        .unwrap();
+    assert_eq!(out["refused"], "do_not_contact");
+    assert_eq!(count(&s, "crm_crm_activity").await, 0);
+
+    let (s, deal, _) = suitable().await;
+    step(&s, &deal, "not_suitable", "تعطیل شده").await;
+    assert_eq!(prepare(&s, &deal).await["refused"], "business_rejected");
+}
+
+#[tokio::test]
+async fn only_a_person_prepares_or_records_a_first_contact() {
+    let (s, deal, _) = suitable().await;
+    for actor in [s.agent(), s.visitor()] {
+        for (name, input) in [
+            ("crm.first_contact.prepare", json!({"opportunity": deal})),
+            ("crm.first_contact.sent", sent(&deal, "phone")),
+        ] {
+            assert!(s.run_as(&actor, name, input).await.is_err(), "{name}");
+        }
+    }
+}

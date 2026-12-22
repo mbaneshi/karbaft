@@ -473,7 +473,7 @@ fn channel_label(c: Channel) -> &'static str {
 }
 
 /// Creates one activity on `opportunity`; returns its id.
-async fn activity(
+pub(crate) async fn activity(
     tx: &mut Tx,
     ctx: &Ctx,
     opportunity: &str,

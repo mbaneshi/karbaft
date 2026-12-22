@@ -76,3 +76,13 @@ export const voidPayment = (id: number, reason: string) =>
 /** A person's choice of what to do next on a deal; "not suitable" needs a reason. */
 export const setNextStep = (opportunity: string, step: string, reason: string) =>
 	runCommand<Refusable<{ step: string }>>('crm.next_step.set', { opportunity, step, reason });
+
+export type ContactWay = 'phone' | 'bale' | 'sms' | 'in_person';
+
+/** The prepared first message of a deal; reads only, sends nothing. */
+export const prepareFirstContact = (opportunity: string) =>
+	runCommand<Refusable<{ text: string }>>('crm.first_contact.prepare', { opportunity });
+
+/** A person's record that they made the first contact. */
+export const markContacted = (opportunity: string, way: ContactWay, text: string, followUp: string) =>
+	runCommand<Refusable<{ next_follow_up: string }>>('crm.first_contact.sent', { opportunity, way, text, follow_up: followUp });

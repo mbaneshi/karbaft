@@ -264,8 +264,8 @@
 			steps={Object.entries(stepLabels).map(([value, label]) => ({ value, label }))}
 			foundBy={enumLabels(info?.crm_business, 'source')}
 			{tz}
-			ondone={(title) => {
-				toasts.show(SALES.saved(title), 'success');
+			ondone={(title, said) => {
+				toasts.show(said ?? SALES.saved(title), 'success');
 				attempt++;
 			}}
 		/>

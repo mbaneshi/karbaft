@@ -53,3 +53,22 @@ sudo systemctl disable --now daily-finder.timer
 If the map refuses it three times in a row it stops asking by itself. The run fails
 and says why in one sentence (`journalctl -u daily-finder`). To start again, remove
 `stopped` from `/var/lib/karb-finder/state.json`. The desk does not show this yet.
+
+## The first contact
+
+After you save a next step on a deal, open it again: under "اولین تماس" is a prepared
+message with the business's name, the one thing missing on its site and, if you listed
+one, the address of a sample. Change it as you like, copy it, send or say it yourself,
+then press "خودم فرستادم". That writes who, when, which way and the exact words, and
+sets the day to follow up. **The program sends nothing**, now or later. A business
+that said no or is marked "تماس نگیرید" shows no box.
+
+The texts are yours to edit (growth assets tagged `first-<trade>`). Load the starting
+set once:
+
+```bash
+karb pack apply --config <site.toml> --pack sites/first-contact
+```
+
+To list a sample for a trade, add a growth asset of kind "صفحهٔ فرود", tag
+`sample-<trade>` (for example `sample-dental-clinic`), with the address as its text.

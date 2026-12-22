@@ -7,6 +7,7 @@
 	import type { Option } from '$lib/components';
 	import { problemMessage } from '$lib/messages';
 	import { SALES } from '$lib/messages/sales';
+	import FirstContact from './FirstContact.svelte';
 	import { applyEdit, editOf, editValid, stepChange, type Deal } from './logic';
 	import { CUSTOMER, paymentOf, tomanEcho, type Stage } from '../crm/logic';
 	import { tomanDigits } from './money';
@@ -44,7 +45,7 @@
 		/** The labels of a business's source. */
 		foundBy?: Record<string, string>;
 		tz: string;
-		ondone: (title: string) => void;
+		ondone: (title: string, said?: string) => void;
 	} = $props();
 
 	// The dialog is keyed by the deal and its version, so the first values are the right ones.
@@ -159,6 +160,16 @@
 				{/if}
 			{/if}
 		</section>
+		{#if steps.length && deal.step !== 'none' && deal.step !== 'not_suitable'}
+			<FirstContact
+				opportunity={deal.id}
+				{tz}
+				onsent={() => {
+					open = false;
+					ondone(name, SALES.sentSaved(name));
+				}}
+			/>
+		{/if}
 		<Select id="sales-row-stage" label={SALES.stage} options={stages} bind:value={stage} />
 		{#if stage === 'lost'}
 			<TextField id="sales-row-lost" label={SALES.lostReason} bind:value={lostReason} required maxlength={500} />

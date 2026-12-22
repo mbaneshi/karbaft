@@ -593,6 +593,62 @@ async fn stamp_first_draft(
     Ok(())
 }
 
+/// What the newest look says is the heaviest thing missing on the business's
+/// site, if that look still speaks for it; else why it does not.
+async fn latest_finding(
+    conn: &mut SqliteConnection,
+    business: &str,
+    website: &str,
+    now: DateTime<Utc>,
+) -> Result<Result<Option<&'static str>, &'static str>, CommandError> {
+    let look: Option<(String,)> = sqlx::query_as(
+        "SELECT data FROM crm_crm_site_audit WHERE json_extract(data, '$.business') = ?
+         ORDER BY json_extract(data, '$.checked_at') DESC, created_at DESC LIMIT 1",
+    )
+    .bind(business)
+    .fetch_optional(conn)
+    .await
+    .map_err(other)?;
+    let Some((look,)) = look else {
+        return Ok(Err("look_stale"));
+    };
+    let look: Value = serde_json::from_str(&look).map_err(other)?;
+    if !fresh(look["checked_at"].as_str().unwrap_or(""), now) {
+        return Ok(Err("look_stale"));
+    }
+    let flag = |k: &str| look[k] == json!(true);
+    Ok(Ok(if look["status"] == json!(AuditStatus::NoSite) {
+        if !website.is_empty() {
+            return Ok(Err("site_changed"));
+        }
+        Some("no_site")
+    } else {
+        let looked_at = look["site"].as_str().unwrap_or("");
+        if website.is_empty() || !is_front_page(website) || domain_key(website) != looked_at {
+            return Ok(Err("site_changed"));
+        }
+        findings(
+            flag("mobile"),
+            flag("booking"),
+            flag("https"),
+            flag("contact"),
+        )
+        .first()
+        .map(|(code, _)| *code)
+    }))
+}
+
+/// The sentence a message may say about the site today, if any.
+pub(crate) async fn current_sentence(
+    conn: &mut SqliteConnection,
+    business: &str,
+    website: &str,
+    now: DateTime<Utc>,
+) -> Result<Option<&'static str>, CommandError> {
+    let code = latest_finding(conn, business, website.trim(), now).await?;
+    Ok(code.ok().flatten().and_then(sentence))
+}
+
 /// Why a waiting message that carries a finding may no longer be approved,
 /// read again at approval: the business or the look may have changed since.
 /// `None` when the draft is not the client loop's and holds no finding.
@@ -616,41 +672,10 @@ pub(crate) async fn finding_refusal(
     if biz["verification"] == json!(Verification::Rejected) {
         return Ok(Some("business_rejected"));
     }
-    let look: Option<(String,)> = sqlx::query_as(
-        "SELECT data FROM crm_crm_site_audit WHERE json_extract(data, '$.business') = ?
-         ORDER BY json_extract(data, '$.checked_at') DESC, created_at DESC LIMIT 1",
-    )
-    .bind(business)
-    .fetch_optional(conn)
-    .await
-    .map_err(other)?;
-    let Some((look,)) = look else {
-        return Ok(Some("look_stale"));
-    };
-    let look: Value = serde_json::from_str(&look).map_err(other)?;
-    if !fresh(look["checked_at"].as_str().unwrap_or(""), now) {
-        return Ok(Some("look_stale"));
-    }
     let website = biz["website"].as_str().unwrap_or("").trim();
-    let flag = |k: &str| look[k] == json!(true);
-    let current = if look["status"] == json!(AuditStatus::NoSite) {
-        if !website.is_empty() {
-            return Ok(Some("site_changed"));
-        }
-        Some("no_site")
-    } else {
-        let looked_at = look["site"].as_str().unwrap_or("");
-        if website.is_empty() || !is_front_page(website) || domain_key(website) != looked_at {
-            return Ok(Some("site_changed"));
-        }
-        findings(
-            flag("mobile"),
-            flag("booking"),
-            flag("https"),
-            flag("contact"),
-        )
-        .first()
-        .map(|(code, _)| *code)
+    let current = match latest_finding(conn, business, website, now).await? {
+        Ok(current) => current,
+        Err(code) => return Ok(Some(code)),
     };
     let holds = current.is_some() && said.iter().all(|code| Some(*code) == current);
     Ok((!holds).then_some("finding_changed"))
