@@ -269,9 +269,14 @@ async fn pack_v2_applied_on_a_v1_site_changes_no_page() {
         let changes = pack::apply(&state, &v2, &vars, false)
             .await
             .unwrap_or_else(|e| panic!("{name} v2: {e:#}"));
+        // A pack may have gained demo rows since version 1 (shop step 1 gave
+        // the handicrafts shop two more products, with their pictures): a
+        // new seed row and its media are added, and touch no page.
         let added: Vec<String> = changes
             .iter()
-            .filter(|c| matches!(c, PackChange::Added { .. }))
+            .filter(|c| {
+                matches!(c, PackChange::Added { kind, .. } if kind != "seed" && kind != "media")
+            })
             .map(ToString::to_string)
             .collect();
         assert_eq!(added, ["+ layout layout"], "{name}: {changes:?}");
