@@ -46,6 +46,7 @@ export const FIELDS: Record<string, string> = {
 	minItems: 'Fewer items than allowed.',
 	maxItems: 'More items than allowed.',
 	contrast: 'This colour is hard to read on its background; pick another.',
+	'palette.blend': 'Text cannot be read on this blend; pick two colours closer to each other, or leave «to» empty.',
 	'palette.ground': 'The page ground must be a very light, faint colour, like paper; pick a lighter one.',
 	slug: 'An address may only contain lowercase English letters, digits and hyphens, and must not be a reserved address.',
 	'slug.taken': 'This address is already in use.',

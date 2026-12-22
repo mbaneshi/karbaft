@@ -278,6 +278,13 @@ test.describe('on a site with its own palette, ground and 2xl', () => {
 					await page.evaluate(() => document.fonts.ready);
 					await checkSizes(page, width, `look ${look}`);
 				}
+				// A site with a large xl (2rem): on a phone a fluid size sits at its floor, and 2xl still is not under xl.
+				const scales = (own as { scales: { type: Record<string, number> } }).scales;
+				await setTheme(api, site, { ...own, scales: { ...scales, type: { ...scales.type, xl: 2 } } });
+				await page.reload();
+				await page.evaluate(() => document.fonts.ready);
+				await checkSizes(page, width, 'a large xl');
+				expect((await fontSizes(page))['h2-xl'], 'the large xl is drawn').toBeCloseTo(2 * (await fontSizes(page)).rem, 1);
 				for (const type_pair of pairs) {
 					await setTheme(api, site, { ...own, type_pair });
 					await page.reload();

@@ -35,11 +35,11 @@
 	const bandLabel = (b: '' | Band) => (b ? BAND_LABELS[b] : UI.bandNone);
 
 	const isBand = (b: string | undefined) => b !== undefined && b in BAND_LABELS;
-	/** Bumped when a swatch replaces a palette step, so the fold's select starts again from the section. */
-	let swatched = $state(0);
+	/** Per section, bumped when a swatch replaces a palette step, so that section's fold starts again from it. */
+	let swatched = $state<Record<number, number>>({});
 	function setBand(i: number, band: string) {
 		const s = value.sections[i];
-		if (s.band !== undefined && !isBand(s.band)) swatched += 1;
+		if (s.band !== undefined && !isBand(s.band)) swatched[i] = (swatched[i] ?? 0) + 1;
 		if (band) s.band = band;
 		else delete s.band;
 	}
@@ -213,7 +213,7 @@
 			</fieldset>
 			{#if sectionStyle}
 				{#key section}
-					{#key swatched}
+					{#key swatched[i] ?? 0}
 						<StyleFields
 							idPrefix="{id}-{i}-style-"
 							label={UI.sectionStyle}

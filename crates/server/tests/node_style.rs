@@ -879,6 +879,8 @@ async fn no_write_path_stores_a_style_this_binary_cannot_read() {
         json!({"size": "9xl"}),
         json!({"size": "2rem"}),
         json!({"space_after": "l", "tint": "#ff0000"}),
+        // A style that is no set of keys at all.
+        json!("big"),
     ];
     let heading = |style: &Value| json!({"id": "n1", "type": "heading", "props": {"text": "نو"}, "style": style});
     for (i, bad) in bad_styles.iter().enumerate() {
@@ -923,6 +925,7 @@ async fn no_write_path_stores_a_style_this_binary_cannot_read() {
         "style.value",
         "style.value",
         "style.unknown",
+        "style.value",
     ];
     for (i, bad) in bad_styles.iter().enumerate() {
         let input = json!({"page_id": id, "version": version, "block": heading(bad)});

@@ -89,6 +89,7 @@ fn every_tone_scheme_passes_every_pair_in_both_modes() {
             );
             assert!(s.blend.is_none());
         }
+        let mut drawn = 0;
         for c in sweep() {
             let own = with_tone(site.clone(), Tone::T2, c);
             // A colour no text reads on is refused, never drawn unreadable.
@@ -96,8 +97,11 @@ fn every_tone_scheme_passes_every_pair_in_both_modes() {
                 let s = s.unwrap();
                 assert_eq!(s.tokens.colors["color.surface.page"], c);
                 assert_pairs(&s, &format!("site {i} tone {c}"));
+                drawn += 1;
             }
         }
+        // The sweep is not empty-handed: most colours take a text colour.
+        assert!(drawn * 2 > sweep().len(), "site {i}: {drawn} tones drawn");
     }
 }
 
@@ -195,7 +199,7 @@ fn a_blend_no_text_reads_across_is_refused_with_its_pair() {
     );
     let site = with_blend(sites().remove(0), saffron, Some(lapis));
     let r = palette::scheme(&site, Surface::Blend(Blend::B1)).unwrap_err();
-    assert_eq!(r.field, "palette/blends/blend-1");
+    assert_eq!(r.field, "palette/blends/blend-1/from");
     assert!(r.ratio < 4.5 && r.min == 4.5, "{r:?}");
     assert!(
         r.scope.contains("#f2b84b") && r.scope.contains("#2855a6"),
@@ -208,8 +212,10 @@ fn a_blend_no_text_reads_across_is_refused_with_its_pair() {
     };
     let e = theme.check().unwrap_err();
     assert_eq!(
-        e.codes.get("/palette/blends/blend-1").map(String::as_str),
-        Some("contrast")
+        e.codes
+            .get("/palette/blends/blend-1/from")
+            .map(String::as_str),
+        Some("palette.blend")
     );
     // Coral to turquoise is darkest between its stops, and still reads.
     let site = with_blend(
@@ -223,11 +229,13 @@ fn a_blend_no_text_reads_across_is_refused_with_its_pair() {
 #[test]
 fn a_blend_to_its_own_shade_is_always_accepted() {
     for site in sites() {
+        let mut tried = 0;
         for c in sweep() {
             let own = with_blend(site.clone(), c, None);
             if palette::scheme(&own, Surface::Tone(Tone::T1)).is_err() {
                 continue;
             }
+            tried += 1;
             let s = palette::scheme(&own, Surface::Blend(Blend::B1));
             let s = s.unwrap_or_else(|r| panic!("{c}: {r:?}")).unwrap();
             let (from, to) = s.blend.unwrap();
@@ -238,6 +246,7 @@ fn a_blend_to_its_own_shade_is_always_accepted() {
                 assert!(r >= 4.5, "{c} at {point}: {r:.3}");
             }
         }
+        assert!(tried * 2 > sweep().len(), "{tried} blends tried");
     }
     // A blend the site did not set draws nothing.
     let none = palette::scheme(&sites().remove(0), Surface::Blend(Blend::B2));

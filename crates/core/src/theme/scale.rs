@@ -504,13 +504,17 @@ impl Scales {
         }
         // Left to the platform, `2xl` is never drawn smaller than the site's
         // `xl`, nor larger than its `display`.
+        let xl = num(&s.type_.steps.xl);
+        let mut top = fluid_top(&s.type_.steps.xxl);
         if input.scales.get("type", "2xl").is_none() {
-            let (xl, top) = (num(&s.type_.steps.xl), fluid_top(&s.type_.steps.display));
-            let own = fluid_top(&s.type_.steps.xxl);
-            let v = own.min(top).max(xl);
-            if v != own {
-                s.set("type", "2xl", v);
-            }
+            top = top.min(fluid_top(&s.type_.steps.display)).max(xl);
+        }
+        // Its small end follows the site's `xl` too, so that on a narrow
+        // screen, where a fluid size sits at its floor, `2xl` is still at
+        // least `xl`. At the platform's `xl` this is the step's own floor.
+        let floor = xl.max(XXL_FLOOR).min(top);
+        if let Ok(css) = Css::try_from(format!("clamp({floor}rem, 4vw, {top}rem)")) {
+            s.type_.steps.xxl = css;
         }
         s
     }
@@ -607,6 +611,9 @@ fn num(c: &Css) -> f64 {
         .unwrap_or(s.len());
     s[..end].parse().unwrap_or(0.0)
 }
+
+/// The smallest `2xl` the platform draws, in rem.
+const XXL_FLOOR: f64 = 1.5;
 
 /// The top of a fluid size: the last number of `clamp(a, b, <n>rem)`.
 fn fluid_top(c: &Css) -> f64 {

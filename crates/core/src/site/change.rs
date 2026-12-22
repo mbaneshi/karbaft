@@ -859,9 +859,11 @@ pub struct GivenBlock {
 impl<'de> Deserialize<'de> for GivenBlock {
     fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
         let v = Value::deserialize(d)?;
-        let unread = node::unread_keys(&v["style"])
-            .first()
-            .map(|(_, code)| *code);
+        let unread = match node::unread_keys(&v["style"]).first() {
+            Some((_, code)) => Some(*code),
+            None if !node::is_style_shaped(&v["style"]) => Some("style.value"),
+            None => None,
+        };
         let block = Block::deserialize(v).map_err(serde::de::Error::custom)?;
         Ok(GivenBlock { block, unread })
     }

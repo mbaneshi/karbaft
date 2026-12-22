@@ -265,9 +265,9 @@ fn field(s: Surface) -> &'static str {
         "palette/tones/tone-6",
     ];
     const BLENDS: [&str; 3] = [
-        "palette/blends/blend-1",
-        "palette/blends/blend-2",
-        "palette/blends/blend-3",
+        "palette/blends/blend-1/from",
+        "palette/blends/blend-2/from",
+        "palette/blends/blend-3/from",
     ];
     match s {
         Surface::Tone(t) => TONES[Tone::ALL.iter().position(|x| *x == t).unwrap_or(0)],
@@ -341,7 +341,13 @@ pub fn problems(input: &Input) -> Vec<(String, String, String)> {
                 ),
                 _ => r.to_string(),
             };
-            out.push((format!("/{}", r.field), "contrast".to_owned(), why));
+            // A blend's refusal is its own code, on its first stop: a field
+            // the form draws, so the owner sees which blend it is.
+            let code = match s {
+                Surface::Blend(_) => "palette.blend",
+                _ => "contrast",
+            };
+            out.push((format!("/{}", r.field), code.to_owned(), why));
         }
     }
     out

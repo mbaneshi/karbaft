@@ -1430,6 +1430,13 @@ fn the_dry_run_names_the_same_keys() {
     for line in UNREAD {
         assert!(err.contains(line), "{err}");
     }
+    // A style that is no set of keys is refused the same way, at the style.
+    let word = pack_with_style(dir.path(), serde_json::json!("2xl"));
+    let out = apply_pack(&cfg, &word, false);
+    assert!(!out.status.success());
+    let err = String::from_utf8_lossy(&out.stderr);
+    let line = "page home: /pages/0/doc/sections/0/blocks/0/style: style.value";
+    assert!(err.contains(line), "{err}");
     // Every shipped pack reads whole: the built-in ones load.
     for name in karb_server::pack::names() {
         assert!(karb_server::pack::by_name(name).is_some(), "{name}");

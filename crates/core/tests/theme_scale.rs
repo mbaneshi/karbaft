@@ -735,7 +735,7 @@ fn a_sites_2xl_keeps_its_place_between_xl_and_display() {
     assert_eq!(codes(&big_xl), None);
     assert_eq!(
         big_xl.scales().type_.steps.xxl.as_str(),
-        "clamp(1.5rem, 4vw, 3rem)"
+        "clamp(3rem, 4vw, 3rem)"
     );
     let small_display = with(json!({"scales": {"type": {"display": 2}}}));
     assert_eq!(codes(&small_display), None);
@@ -793,7 +793,10 @@ fn the_type_ladder_stays_ordered_at_the_ends_of_what_a_site_may_set() {
                     // never below it, and such a theme sets no 2xl of its own.
                     assert_eq!((b, y), (None, x), "{a:?} {c:?}");
                 }
-                assert!(s.xxl.as_str().starts_with("clamp(1.5rem, 4vw, "));
+                // On a narrow screen a fluid size sits at its floor: there
+                // too `2xl` is at least `xl`, and never under 1.5 rem.
+                let floor = x.max(1.5).min(y);
+                assert_eq!(s.xxl.as_str(), format!("clamp({floor}rem, 4vw, {y}rem)"));
             }
         }
     }
@@ -813,6 +816,19 @@ fn the_type_ladder_stays_ordered_at_the_ends_of_what_a_site_may_set() {
     assert_eq!(
         large.scales().type_.steps.xxl.as_str(),
         "clamp(1.5rem, 4vw, 4rem)"
+    );
+    // A site with a large `xl`: its `2xl` starts there, not at 1.5 rem, so a
+    // phone never draws `2xl` under `xl`.
+    let big = with(json!({"scales": {"type": {"xl": 2, "2xl": 2.5}}}));
+    assert!(big.check().is_ok());
+    assert_eq!(
+        big.scales().type_.steps.xxl.as_str(),
+        "clamp(2rem, 4vw, 2.5rem)"
+    );
+    let left = with(json!({"scales": {"type": {"xl": xl.max}}}));
+    assert_eq!(
+        left.scales().type_.steps.xxl.as_str(),
+        "clamp(3rem, 4vw, 3rem)"
     );
     // Out of the range it is refused as any step is.
     for out in [xxl.min - 0.1, xxl.max + 0.1] {

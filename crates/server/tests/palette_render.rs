@@ -40,7 +40,6 @@ struct T {
     app: Router,
     state: AppState,
     admin: Ctx,
-    password: String,
     theme_version: std::sync::atomic::AtomicI64,
     _dir: tempfile::TempDir,
 }
@@ -69,7 +68,6 @@ async fn setup(doc: Value) -> T {
         app,
         state,
         admin,
-        password,
         theme_version: 0.into(),
         _dir: dir,
     }

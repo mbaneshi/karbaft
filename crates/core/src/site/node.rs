@@ -229,11 +229,19 @@ pub fn read_style(v: &Value) -> Option<Style> {
 pub fn style_problems(doc: &Value) -> Vec<(String, String)> {
     let mut out = vec![];
     for (ptr, b) in doc_blocks(doc) {
+        if !is_style_shaped(&b["style"]) {
+            out.push((format!("/doc{ptr}/style"), "style.value".to_owned()));
+        }
         for (k, code) in unread_keys(&b["style"]) {
             out.push((format!("/doc{ptr}/style/{k}"), code.to_owned()));
         }
     }
     out
+}
+
+/// A written style is a set of keys, or absent; a word or a list is neither.
+pub fn is_style_shaped(style: &Value) -> bool {
+    style.is_null() || style.is_object()
 }
 
 /// The keys of one written style this binary cannot read, each with its code.
