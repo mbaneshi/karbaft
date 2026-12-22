@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { NETWORK_ERROR, Problem } from '$lib/api';
 	import { inbox, type InboxView } from '$lib/api/inbox';
+	import { modules } from '$lib/api/modules';
 	import { Badge, Button, EmptyState, ErrorPanel, Link, Ltr, PageHeader, Skeleton } from '$lib/components';
 	import { jalali } from '$lib/jalali';
 	import { problemMessage } from '$lib/messages';
@@ -12,11 +13,13 @@
 		flags,
 		hasOwnScreen,
 		isRefusal,
+		previewOf,
 		showEmpty,
 		sourceLabel,
 		type InboxItem
 	} from './logic';
 	import { INBOX } from './messages';
+	import Preview from './Preview.svelte';
 
 	/**
 	 * Everything waiting for this person's decision, from every source. A card
@@ -36,6 +39,31 @@
 	/** A refusal whose item is no longer listed. */
 	let gone = $state<Notice | null>(null);
 
+	/** The field labels of each record type, for a proposal's preview; read once, when a preview needs them. */
+	let labels = $state<Record<string, Record<string, string>>>({});
+	let labelsAsked = false;
+
+	async function loadLabels() {
+		if (labelsAsked) return;
+		labelsAsked = true;
+		try {
+			const out: Record<string, Record<string, string>> = {};
+			for (const m of await modules()) {
+				for (const e of m.entities) {
+					const byField: Record<string, string> = {};
+					for (const [field, s] of Object.entries(e.schema?.properties ?? {})) {
+						const label = (s as Record<string, unknown>)['x-label'];
+						if (typeof label === 'string') byField[field] = label;
+					}
+					out[e.type] = byField;
+				}
+			}
+			labels = out;
+		} catch {
+			// Without labels the preview shows the fields' own names.
+		}
+	}
+
 	const key = (i: InboxItem) => `${i.source}:${i.id}`;
 	const message = (e: unknown) => (e instanceof Problem ? problemMessage(e) : NETWORK_ERROR);
 
@@ -44,6 +72,7 @@
 			view = await inbox();
 			failure = '';
 			refreshFailed = false;
+			if (view.items.some((i) => previewOf(i).kind === 'changes')) void loadLabels();
 		} catch (e) {
 			if (view) refreshFailed = true;
 			else failure = message(e);
@@ -102,6 +131,7 @@
 				{@const k = key(i)}
 				{@const summaryId = `inbox-summary-${n}`}
 				{@const label = sourceLabel(i.source)}
+				{@const preview = previewOf(i)}
 				<li class="card" data-testid="inbox-item">
 					<div class="head">
 						<Badge tone="neutral">{sourceLabel(i.source)}</Badge>
@@ -115,6 +145,11 @@
 							{#if line.code}<Ltr code text={line.text} />{:else}<span dir="auto">{line.text}</span>{/if}
 						</p>
 					{/each}
+					{#if preview.kind === 'changes'}
+						<Preview changes={preview.changes} labels={labels[preview.type] ?? {}} />
+					{:else if preview.kind === 'unavailable'}
+						<p class="sub" data-testid="preview-unavailable">{INBOX.previewUnavailable}</p>
+					{/if}
 					{#if flags(i).includes('stale')}<p class="sub">{staleNote}</p>{/if}
 					<p class="sub">
 						{INBOX.filed}: {jalali(i.created_at)}

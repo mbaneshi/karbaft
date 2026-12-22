@@ -59,7 +59,8 @@ export function detailLines(item: InboxItem): DetailLine[] {
 	switch (item.source) {
 		case 'proposal':
 			add(INBOX.command, d.command, true);
-			if (d.input !== undefined) out.push({ label: INBOX.input, text: JSON.stringify(d.input), code: true });
+			// The preview table shows what the input changes; the raw input is for a proposal without one.
+			if (d.input !== undefined && previewOf(item).kind !== 'changes') out.push({ label: INBOX.input, text: JSON.stringify(d.input), code: true });
 			break;
 		case 'changeset':
 			add(INBOX.pages, Array.isArray(d.pages) ? d.pages.map(text).join(INBOX.listSep) : '', false);
@@ -70,6 +71,48 @@ export function detailLines(item: InboxItem): DetailLine[] {
 			break;
 	}
 	return out;
+}
+
+/** One field a proposal would change: `undefined` on the side where the field does not exist. */
+export type FieldChange = { field: string; before: unknown; after: unknown };
+
+const fieldsOf = (v: unknown): Record<string, unknown> =>
+	typeof v === 'object' && v !== null && !Array.isArray(v) ? (v as Record<string, unknown>) : {};
+
+/**
+ * The fields that differ between a record before and after: every field of a
+ * created record (`before` null), every field of a deleted one (`after`
+ * null), and only what differs on an update. Values are compared whole.
+ */
+export function changedFields(before: unknown, after: unknown): FieldChange[] {
+	const b = fieldsOf(before);
+	const a = fieldsOf(after);
+	const names = [...Object.keys(b), ...Object.keys(a).filter((k) => !(k in b))];
+	return names
+		.filter((k) => JSON.stringify(b[k]) !== JSON.stringify(a[k]))
+		.map((field) => ({ field, before: b[field], after: a[field] }));
+}
+
+/** What a proposal's card shows of what approving would do. */
+export type Preview =
+	| { kind: 'none' }
+	| { kind: 'unavailable' }
+	| { kind: 'changes'; type: string; changes: FieldChange[] };
+
+/**
+ * A proposal's preview. No `preview` in its detail: the command offers none.
+ * `null`: it cannot be shown now (the input no longer validates, or the
+ * record has moved on). Otherwise the fields it changes, with the record
+ * type its command names.
+ */
+export function previewOf(item: InboxItem): Preview {
+	const d = item.detail ?? {};
+	if (item.source !== 'proposal' || !('preview' in d)) return { kind: 'none' };
+	const p = d.preview;
+	if (typeof p !== 'object' || p === null) return { kind: 'unavailable' };
+	const { before, after } = p as { before?: unknown; after?: unknown };
+	const type = typeof d.command === 'string' ? d.command.split('.')[0] : '';
+	return { kind: 'changes', type, changes: changedFields(before, after) };
 }
 
 /** The heading's count: a full page from the server may not be all there is. */

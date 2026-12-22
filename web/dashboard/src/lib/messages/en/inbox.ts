@@ -25,6 +25,12 @@ export const INBOX = {
 	channel: 'Channel',
 	channels: { bale: 'Bale', sms: 'SMS', manual: 'Manual' } as Record<string, string>,
 	reason: 'Reason',
+	previewTitle: 'Changes',
+	field: 'Field',
+	before: 'Before',
+	after: 'After',
+	empty_value: 'empty',
+	previewUnavailable: 'Preview not available',
 	listSep: ', ',
 	actionLabel: (action: string, source: string) => `${action}: ${source}`
 };

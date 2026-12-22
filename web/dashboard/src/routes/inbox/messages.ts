@@ -29,6 +29,12 @@ export const INBOX = bilingual(
 		channel: 'کانال',
 		channels: { bale: 'بله', sms: 'پیامک', manual: 'دستی' } as Record<string, string>,
 		reason: 'دلیل',
+		previewTitle: 'تغییرها',
+		field: 'فیلد',
+		before: 'قبل',
+		after: 'بعد',
+		empty_value: 'خالی',
+		previewUnavailable: 'پیش‌نمایش در دسترس نیست',
 		listSep: '، ',
 		actionLabel: (action: string, source: string) => `${action}: ${source}`
 	},

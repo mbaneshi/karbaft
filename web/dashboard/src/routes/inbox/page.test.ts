@@ -4,10 +4,12 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 vi.mock('$app/paths', () => ({ base: '' }));
 vi.mock('$lib/api/inbox', () => ({ inbox: vi.fn() }));
 vi.mock('$lib/api/commands', () => ({ runCommand: vi.fn() }));
+vi.mock('$lib/api/modules', () => ({ modules: vi.fn() }));
 
 import { Problem } from '$lib/api';
 import { runCommand } from '$lib/api/commands';
 import { inbox, type InboxItem } from '$lib/api/inbox';
+import { modules } from '$lib/api/modules';
 import { problemMessage } from '$lib/messages';
 import { INBOX } from './messages';
 import Page from './+page.svelte';
@@ -129,5 +131,57 @@ describe('the inbox page', () => {
 		expect(no).toBeDisabled();
 		release({});
 		await waitFor(() => expect(ok).not.toBeDisabled());
+	});
+
+	it('a_proposal_with_a_preview_shows_the_changed_fields_with_their_labels', async () => {
+		const proposed: InboxItem = {
+			...item,
+			detail: {
+				command: 'faq_item.update',
+				origin: 'assistant',
+				provenance: 'internal',
+				input: { id: 'f1', version: 1, data: { question: 'ساعت کاری؟', answer: '۹ تا ۶' } },
+				preview: { before: { question: 'ساعت کاری؟', answer: '۹ تا ۵' }, after: { question: 'ساعت کاری؟', answer: '۹ تا ۶' } }
+			}
+		};
+		vi.mocked(inbox).mockResolvedValue({ items: [proposed], failed: [] });
+		vi.mocked(modules).mockResolvedValue([
+			{
+				id: 'faq',
+				version: '1',
+				label: 'پرسش‌ها',
+				enabled: true,
+				reason: null,
+				settings: [],
+				entities: [
+					{
+						type: 'faq_item',
+						label: 'پرسش',
+						label_plural: 'پرسش‌ها',
+						title_field: 'question',
+						schema: { type: 'object', properties: { question: { 'x-label': 'پرسش' }, answer: { 'x-label': 'پاسخ' } } }
+					}
+				]
+			}
+		] as never);
+		render(Page);
+		const table = await screen.findByTestId('preview');
+		// Only the field that changes, with its own label, before and after.
+		await waitFor(() => expect(table).toHaveTextContent('پاسخ'));
+		expect(table).toHaveTextContent('۹ تا ۵');
+		expect(table).toHaveTextContent('۹ تا ۶');
+		expect(table).not.toHaveTextContent('ساعت کاری؟');
+		// The table replaces the raw input; approving is still one tap.
+		expect(screen.queryByText(/"version":1/)).toBeNull();
+		expect(screen.getByRole('button', { name: label(INBOX.approve, proposed) })).toBeInTheDocument();
+	});
+
+	it('a_preview_that_cannot_be_shown_says_so_and_keeps_the_input', async () => {
+		const proposed: InboxItem = { ...item, detail: { ...item.detail, preview: null } };
+		vi.mocked(inbox).mockResolvedValue({ items: [proposed], failed: [] });
+		render(Page);
+		expect(await screen.findByTestId('preview-unavailable')).toHaveTextContent(INBOX.previewUnavailable);
+		expect(screen.getByText('{"n":1}')).toBeInTheDocument();
+		expect(modules).not.toHaveBeenCalled();
 	});
 });
