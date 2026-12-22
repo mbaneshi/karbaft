@@ -24,7 +24,7 @@
 <button type="submit">{{ t("shop.order.this") }}</button>
 <button type="button" class="btn-quiet" data-add hidden>{{ t("shop.cart.add") }}</button>
 </form>
-<p class="shop-state shop-state-in" role="status" data-added hidden>{{ t("shop.cart.added") }}</p>{% endif %}
+<p class="note" role="status" data-added hidden>{{ t("shop.cart.added") }}</p>{% endif %}
 <p><a class="btn{% if data.ordering and data.price_rial > 0 and data.in_stock %} btn-quiet{% endif %}" href="#request">{{ t("shop.request") }}</a></p>
 </div>
 </div>
