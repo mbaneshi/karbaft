@@ -270,6 +270,9 @@ async fn retention_log_has_counts_only() {
         .finish();
     {
         let _capture = tracing::subscriber::set_default(subscriber);
+        // Another test of this binary may have met these call sites first,
+        // with no subscriber: ask again, or the line is not written.
+        tracing::callsite::rebuild_interest_cache();
         karb_server::app::sweep_engine_records(&state.assistant).await;
     }
 
