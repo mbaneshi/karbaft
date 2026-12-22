@@ -81,3 +81,10 @@ On each site whose pages hold the step: `karb pages unfull --config <cfg> --dry-
 - Only a box directly in the full section runs edge to edge; a box inside a stack or grid there stays on the measure.
 - The rules are written for the default theme's page frame (`main` holding the sections). A theme package that draws its own frame needs its own rule before it offers the step.
 - The proof packs do not use the step yet (G1-11), so the storefront proof's numbers do not move in this change.
+
+## As built (2026-12-22)
+
+- Kernel lines: 37,298 before, 37,303 after (+5, not the estimated +6); the claim is `crates/core/line-budget/670-full-width-section.txt`.
+- No dashboard component changed (Task 5): the section's fold is drawn from the schema, so its two tests passed as written.
+- Task 6's fixture box is aligned to the start, so its title and text are checked to start on the page's line and end inside the measure; the text beside the box is checked to share both lines.
+- `dev` moved after the branch was cut at `646e7bc2`; nothing from it was taken in.
