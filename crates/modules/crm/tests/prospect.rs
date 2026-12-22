@@ -682,3 +682,17 @@ async fn an_audit_with_a_missing_or_unknown_field_files_nothing() {
     assert_eq!(out["failed"].as_array().unwrap().len(), 2);
     assert_eq!(count(&s, "crm_crm_business").await, 0);
 }
+
+#[tokio::test]
+async fn an_update_never_files_a_business_the_site_does_not_have() {
+    let s = site().await;
+    let mut input = prospect(found(1), Value::Null);
+    input["update_only"] = json!(true);
+    let out = file(&s, input.clone()).await;
+    assert_eq!(out["reason"], "gone");
+    assert_eq!(count(&s, "crm_crm_business").await, 0);
+    input["update_only"] = json!(false);
+    file(&s, input.clone()).await;
+    input["update_only"] = json!(true);
+    assert_eq!(file(&s, input).await["outcome"], "updated");
+}

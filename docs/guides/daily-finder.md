@@ -7,7 +7,8 @@ a search by hand. It is **off** until you switch it on.
 
 1. Asks the open map (OpenStreetMap, one server) once for each trade you listed.
 2. Keeps what is new or changed since the last run, in the cities you listed.
-3. Takes at most your daily number, shared evenly over your trades. Within a trade,
+3. Takes at most your daily number (new and changed ones together), shared evenly
+   over your trades. Within a trade,
    first those with a landline whose site does not open or is not there.
 4. Looks at the first page of those that have one, one visit at a time. Some it then
    leaves for another day.
@@ -42,6 +43,9 @@ in `targets`. The day's places are shared evenly over the trades you list.
 
 Trades: `dental`, `salon`, `law`, `mobile-shop`, `restaurant`, `handicrafts`,
 `surveying`, `engineering`.
+
+Leave `asset_tag` empty. If you fill it with a message's tag, each new business also
+gets a first message as a draft, waiting for a person to approve it.
 
 ## Stop it
 

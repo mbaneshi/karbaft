@@ -18,6 +18,8 @@ export interface Prospect {
   asset_tag: string;
   min_score?: number;
   /** What a person still has to do; fills only empty fields of the deal. */
+  /** Update the business the site already has; never file it as new. */
+  update_only?: boolean;
   plan?: { observed_problems?: string; next_action?: string; priority?: "low" | "normal" };
 }
 

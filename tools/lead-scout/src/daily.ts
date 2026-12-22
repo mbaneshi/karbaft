@@ -1,4 +1,4 @@
-import { chmod, mkdir, rename } from "node:fs/promises";
+import { chmod, mkdir, rename, rm } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { parseArgs } from "node:util";
 import { z } from "zod";
@@ -117,7 +117,6 @@ export async function runDaily(settings: Settings, state: State, deps: Deps): Pr
         refresh: true,
         ...(deps.fetchImpl ? { fetchImpl: deps.fetchImpl } : {}),
       });
-      next.refusals = 0;
       const collected = new Date(data.osm3s?.timestamp_osm_base ?? now()).toISOString();
       for (const el of data.elements) {
         const n = normaliseOsm(el, collected, industryOf(trade)!.category);
@@ -138,6 +137,9 @@ export async function runDaily(settings: Settings, state: State, deps: Deps): Pr
       break;
     }
   }
+
+  // A refusal is counted per run: only a run with no failed question clears it.
+  if (!problem) next.refusals = 0;
 
   const rows = dedupe(found).rows;
   counts.found = rows.length;
@@ -169,8 +171,10 @@ export async function runDaily(settings: Settings, state: State, deps: Deps): Pr
   for (let i = 0; taken.length < room && turns.some((g) => i < g.length); i++) {
     for (const g of turns) if (i < g.length && taken.length < room) taken.push(g[i]!);
   }
-  counts.waiting = fresh.length - taken.length;
-  const picked = [...taken, ...changed.slice(0, settings.per_day)];
+  // One number a day for the new and the changed together.
+  const again = changed.sort(byRef).slice(0, room - taken.length);
+  counts.waiting = fresh.length - taken.length + (changed.length - again.length);
+  const picked = [...taken, ...again];
 
   for (const r of picked) await look(r);
   const presence = picked.flatMap((r) => looks.get(r.source_ref) ?? []);
@@ -187,9 +191,12 @@ export async function runDaily(settings: Settings, state: State, deps: Deps): Pr
     if (seen) plan.observed_problems = seen;
     if (missing.length) Object.assign(plan, { next_action: `تکمیل به دست آدم: ${missing.join("، ")}`, priority: r.phone ? "normal" : "low" });
     if (Object.keys(plan).length) p.plan = plan;
+    // A changed one only updates what the site still has: what was erased,
+    // skipped or failed there is never filed again as new.
+    if (i >= taken.length) p.update_only = true;
     next.seen[r.source_ref] = fingerprint(r);
   }
-  next.filed_today += taken.length;
+  next.filed_today += picked.length;
   counts.handed_over = prospects.length;
   return done(true, problem, prospects);
 }
@@ -214,6 +221,8 @@ and <state>.pending, to be moved over <state> once that import has succeeded.
 Exit: 0 ran (or switched off), 1 the source is stopped or did not answer, 2 a setting is wrong.`);
     process.exit(values.help ? 0 : 2);
   }
+  // What an earlier run did not get filed was never handed over.
+  await rm(`${values.state}.pending`, { force: true });
   // Messages name the problem only: never a row, a name or a number.
   const read = async <T>(path: string, schema: z.ZodType<T>, what: string): Promise<T> => {
     try {
