@@ -12,6 +12,7 @@
 	import { faDigits } from '$lib/components/digits';
 	import { presetDays } from './bazdid/range';
 	import FollowUps from './crm/FollowUps.svelte';
+	import NewRequests from './NewRequests.svelte';
 	import Funnel from './crm/Funnel.svelte';
 	import { today } from '$lib/components/jalaliCalendar';
 	import { jalali, jalaliDay } from '$lib/jalali';
@@ -147,6 +148,8 @@
 </script>
 
 <PageHeader title={site || T.title} description={T.intro} />
+
+<NewRequests />
 
 {#if checklist}
 	<OnboardingChecklist steps={checklist} onconfirm={keepStep} />
