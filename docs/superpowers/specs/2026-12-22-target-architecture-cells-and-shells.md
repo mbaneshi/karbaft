@@ -1,6 +1,6 @@
 # Target architecture: one cell per entity, four shells on one contract
 
-**Date:** 2026-12-22 · **Status:** draft for the founder. Planning only: nothing here is built, and this document changes no code. Written from the founder's chat of 2026-12-22. Each numbered part in §6 gets its own plan when its turn comes; the open choices are in §9.
+**Date:** 2026-12-22 · **Status:** accepted by the founder on 2026-12-22 as the target map ("accept the defaults": T1 to T8 in §9 stand as written). Planning only: this document changes no code. Written from the founder's chat of 2026-12-22. Each numbered part in §6 gets its own plan when its turn comes; part 1, the contract file, is first (T2).
 **Boxes:** 1 (engine) and 3 (customer space) for the cell; new clients outside the three boxes for the desktop and Android shells; box 2 (control room) is touched only by federation (§5.9).
 **Builds on:** `PRINCIPLES.md`, `KERNEL.md`, FD-52 to FD-57, `2026-12-17-ai-native-business-os-design.md`, `2026-12-18-envelope-design.md`, `2026-12-17-android-owner-app-design.md`, `2026-12-20-roles-staff-and-accounts-design.md`, `2026-12-20-ui-descriptor-design.md`, `docs/superpowers/plans/2026-12-20-ai-native-primitives.md` (#628), the UI primitives program (#670), ADR 0001, 0005, 0006, 0009, 0010, 0014, 0015, 0016, 0017, 0023, 0025, 0027, 0029.
 **It does not replace those documents.** It is the map that shows where each one sits and names what no document covers yet.
@@ -254,7 +254,7 @@ Stated per part so that each can be judged on its own (FD-57):
 | Federation | Cell keys, signed envelopes, roll-up marks; an ADR per one-way door |
 | Ledger | A new primitive at its second consumer |
 
-## 9. Decisions for the founder
+## 9. Decisions (the founder accepted the defaults T1 to T8 on 2026-12-22)
 
 | # | Question | Options | Default |
 |---|---|---|---|
