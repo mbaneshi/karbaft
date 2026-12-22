@@ -40,7 +40,7 @@ async fn setup_with(bot: bool) -> (Router, AppState, tempfile::TempDir) {
     )
     .await
     .unwrap();
-    create_user(&state.pool, "owner", "pw-123456", "admin")
+    create_user(&state.pool, "owner", pw(), "admin")
         .await
         .unwrap();
     sqlx::query(
@@ -49,7 +49,7 @@ async fn setup_with(bot: bool) -> (Router, AppState, tempfile::TempDir) {
     .execute(&state.pool)
     .await
     .unwrap();
-    create_user(&state.pool, "editor", "pw-123456", "editor")
+    create_user(&state.pool, "editor", pw(), "editor")
         .await
         .unwrap();
     (app, state, dir)
@@ -59,6 +59,18 @@ async fn setup() -> (Router, AppState, tempfile::TempDir) {
     setup_with(true).await
 }
 
+/// The test users' password, made at run time (no literal secret in the tests).
+fn pw() -> &'static str {
+    static PW: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    PW.get_or_init(|| {
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        format!("pw-{}-{now}", std::process::id())
+    })
+}
+
 async fn login(app: &Router, username: &str) -> String {
     let res = app
         .clone()
@@ -66,7 +78,7 @@ async fn login(app: &Router, username: &str) -> String {
             Request::post("/v1/auth/login")
                 .header(header::CONTENT_TYPE, "application/json")
                 .body(Body::from(
-                    json!({"username": username, "password": "pw-123456"}).to_string(),
+                    json!({"username": username, "password": pw()}).to_string(),
                 ))
                 .unwrap(),
         )
@@ -439,7 +451,7 @@ async fn setup_from_pack() -> (Router, AppState, tempfile::TempDir) {
     )
     .await
     .unwrap();
-    create_user(&state.pool, "owner", "pw-123456", "admin")
+    create_user(&state.pool, "owner", pw(), "admin")
         .await
         .unwrap();
     let pro = karb_server::pack::by_name("professional").unwrap();
@@ -556,6 +568,70 @@ async fn a_site_without_its_own_bot_has_no_bale_step() {
     assert_eq!(body["total"], 5, "{body}");
 }
 
+/// #321: no own bot, but the site takes requests: the list sends the owner
+/// to the Notifications page until an alert target is set.
+#[tokio::test]
+async fn a_site_that_takes_requests_without_a_bot_gets_an_alerts_step() {
+    let dir = tempfile::tempdir().unwrap();
+    let key = dir.path().join("kavenegar.key");
+    std::fs::write(&key, "KEY").unwrap();
+    let modules: Vec<Box<dyn Module>> = vec![Box::new(SiteModule)];
+    let (app, state) = build_app_with(
+        Config {
+            sms: vec![karb_core::config::SmsConfig {
+                provider: "kavenegar".into(),
+                key_file: key,
+                api_base: None,
+                sender: None,
+                user: None,
+                daily_cap: None,
+                cooldown_secs: None,
+                template: None,
+                timeout_secs: 10,
+            }],
+            ..Config::minimal(dir.path())
+        },
+        modules,
+        Capabilities::default(),
+    )
+    .await
+    .unwrap();
+    create_user(&state.pool, "owner", pw(), "admin")
+        .await
+        .unwrap();
+    let owner = login(&app, "owner").await;
+    // Nothing takes requests yet: no step.
+    let (_, body, _) = get(&app, Some(&owner)).await;
+    assert!(
+        body["steps"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|s| s["key"] != "alerts"),
+        "{body}"
+    );
+    sqlx::query(
+        "INSERT INTO site_modules (module, enabled, updated_at) VALUES ('leads', 1, '2026-12-14T00:00:00.000Z')
+         ON CONFLICT(module) DO UPDATE SET enabled = 1",
+    )
+    .execute(&state.pool)
+    .await
+    .unwrap();
+    let (_, body, _) = get(&app, Some(&owner)).await;
+    let s = step(&body, "alerts");
+    assert_eq!(s["done"], false, "{body}");
+    assert_eq!(s["href"], "/settings/notify", "{body}");
+
+    sqlx::query(
+        r#"INSERT INTO settings ("group", value, version) VALUES ('notify', '{"bale_chat_id":null,"sms_phone":"09121234567"}', 1)"#,
+    )
+    .execute(&state.pool)
+    .await
+    .unwrap();
+    let (_, body, _) = get(&app, Some(&owner)).await;
+    assert_eq!(step(&body, "alerts")["done"], true, "{body}");
+}
+
 #[tokio::test]
 async fn deleting_the_only_post_reopens_the_first_post_step() {
     let (app, _state, _dir) = setup().await;
@@ -625,7 +701,7 @@ async fn a_site_from_any_pack_starts_at_zero_and_each_sample_ticks_on_confirm() 
         )
         .await
         .unwrap();
-        create_user(&state2.pool, "owner", "pw-123456", "admin")
+        create_user(&state2.pool, "owner", pw(), "admin")
             .await
             .unwrap();
         let p = karb_server::pack::from_path(&dir).unwrap();
@@ -662,7 +738,7 @@ async fn a_site_from_any_pack_starts_at_zero_and_each_sample_ticks_on_confirm() 
         )
         .await
         .unwrap();
-        create_user(&state3.pool, "owner", "pw-123456", "admin")
+        create_user(&state3.pool, "owner", pw(), "admin")
             .await
             .unwrap();
         karb_server::pack::apply(&state3, &p, &vars, false)
@@ -690,7 +766,7 @@ async fn the_phone_step_asks_for_a_sign_in_phone_where_sms_works() {
     let (app, state) = build_app_with(Config::minimal(dir.path()), modules, caps)
         .await
         .unwrap();
-    create_user(&state.pool, "owner", "pw-123456", "admin")
+    create_user(&state.pool, "owner", pw(), "admin")
         .await
         .unwrap();
     let owner = login(&app, "owner").await;

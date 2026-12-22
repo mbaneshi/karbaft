@@ -21,6 +21,7 @@ export const OVERVIEW = {
 	outboxFailed: 'Failed sends in the last 24 hours',
 	outboxStuck: 'Message sending is behind',
 	backupOverdue: 'The daily backup was not made',
+	alertsUnheard: 'Requests arrive but nobody is alerted. Set up notifications',
 
 	version: 'Version',
 	build: 'Build ',

@@ -70,6 +70,8 @@ parent with the empty id. Put all edits to one page in one page__change call. \
 Style values are named steps, never sizes: a section takes gap, width, hide_below and \
 hide_from, a block takes space_after, hide_below and hide_from; the site decides how large each \
 step is. \
+A section with width full runs from edge to edge of the screen: a box placed directly in it (a \
+banner with a backdrop photo) fills the whole width, and every other block keeps the page's measure. \
 Any block may also take enter (fade, rise, zoom) and hover (lift, glow), named motion steps the \
 site sizes; add motion only when the owner asks for it, and say that visitors who turned motion \
 off will not see it. \

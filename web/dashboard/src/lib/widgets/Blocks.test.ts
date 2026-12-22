@@ -256,6 +256,27 @@ describe('section and block style (UI primitives stage 3b)', () => {
 		expect('gap' in value.sections[0]).toBe(false);
 	});
 
+	it("a section's width may be full (gap G1), and is removed when cleared", async () => {
+		// The form as a server with the step serves it: one more choice beside the narrow one.
+		const width = {
+			type: ['string', 'null'],
+			enum: ['narrow', 'full', null],
+			'x-label': 'پهنای محتوا',
+			'x-labels': ['باریک، برای خواندن', 'تمام پهنا، لبه تا لبه', 'پیش‌فرض']
+		};
+		const section = { ...xStyle.section, properties: { ...xStyle.section.properties, width } };
+		const wide = { ...field, 'x-style': { ...xStyle, section } };
+		const value = reactive({ sections: [{ band: 'muted', blocks: [block('b-aaaaaaaa', 'text', {})] }] as Record<string, unknown>[] });
+		render(Blocks, { id: 'f-doc', label: 'محتوا', field: wide, value: value as never });
+		await choose('پهنای محتوا', 'تمام پهنا، لبه تا لبه');
+		expect(value.sections[0]).toMatchObject({ band: 'muted', width: 'full' });
+		await choose('پهنای محتوا', 'باریک، برای خواندن');
+		expect(value.sections[0].width).toBe('narrow');
+		await choose('پهنای محتوا', 'پیش‌فرض');
+		expect('width' in value.sections[0]).toBe(false);
+		expect(value.sections[0].band).toBe('muted');
+	});
+
 	it('opening and closing a style form changes nothing', async () => {
 		const before = { sections: [{ band: 'muted', spacing: 'loose', gap: 's', blocks: [block('b-aaaaaaaa', 'text', { markdown: 'متن' })] }] };
 		const value = reactive(structuredClone(before));

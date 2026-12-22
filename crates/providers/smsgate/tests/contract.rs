@@ -105,7 +105,8 @@ fn assert_no_secret(e: &CapabilityError) {
 #[test]
 fn defaults_match_the_production_client() {
     let l = Limits::default();
-    assert_eq!(l.timeout, Duration::from_secs(2));
+    // 15 s since #355: a sleeping phone takes a few seconds to wake.
+    assert_eq!(l.timeout, Duration::from_secs(15));
     assert_eq!(l.daily_cap, 20);
     assert_eq!(l.cooldown, Duration::from_secs(600));
 }
@@ -162,6 +163,59 @@ async fn connect_error_is_unavailable_and_hides_the_password() {
     let e = g.send("09121234567", "hi").await.unwrap_err();
     assert!(matches!(e, CapabilityError::Unavailable(_)), "{e:?}");
     assert_no_secret(&e);
+}
+
+/// #355: a phone that cannot be connected to is tried once more; nothing
+/// reached it the first time, so the retry cannot send a second copy.
+#[tokio::test]
+async fn a_refused_connection_is_tried_once_more() {
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let addr = listener.local_addr().unwrap();
+    drop(listener);
+    let stub = Arc::new(Stub::default());
+    let app = Router::new()
+        .route("/message", post(send))
+        .with_state(stub.clone());
+    // The phone "wakes" while the provider pauses before its retry.
+    tokio::spawn(async move {
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        let listener = tokio::net::TcpListener::bind(addr).await.unwrap();
+        axum::serve(listener, app).await.unwrap()
+    });
+    let g = gate(
+        &format!("http://{addr}").parse().unwrap(),
+        Limits::default(),
+    );
+    assert_eq!(g.send("09121234567", "hi").await.unwrap(), "msg-1");
+    assert_eq!(stub.calls.load(Ordering::SeqCst), 1);
+    assert!(g.failing_since().is_none());
+}
+
+/// A call that was sent and then timed out is not repeated: the phone may
+/// already hold the message.
+#[tokio::test]
+async fn a_timed_out_send_is_not_repeated() {
+    let calls = Arc::new(AtomicUsize::new(0));
+    let seen = calls.clone();
+    let app = Router::new().route(
+        "/message",
+        post(move || {
+            let seen = seen.clone();
+            async move {
+                seen.fetch_add(1, Ordering::SeqCst);
+                tokio::time::sleep(Duration::from_secs(5)).await;
+                StatusCode::ACCEPTED
+            }
+        }),
+    );
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+    let g = gate(&format!("http://{addr}").parse().unwrap(), fast_timeout());
+    let e = g.send("09121234567", "hi").await.unwrap_err();
+    assert!(matches!(e, CapabilityError::Unavailable(_)), "{e:?}");
+    tokio::time::sleep(Duration::from_millis(700)).await;
+    assert_eq!(calls.load(Ordering::SeqCst), 1);
 }
 
 async fn slow_gateway() -> url::Url {
