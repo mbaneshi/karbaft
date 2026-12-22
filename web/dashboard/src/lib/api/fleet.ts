@@ -61,6 +61,8 @@ export interface SiteRequest {
 	state: string;
 	failed_step?: string | null;
 	link_sent?: boolean;
+	/** Absent on a request from before this was asked. */
+	purpose?: string | null;
 }
 
 export interface NewSiteRequest {
@@ -79,6 +81,8 @@ export interface NewSiteRequest {
 	tagline?: string;
 	/** One of the pack's looks, by id; left out = the pack as written. */
 	look?: string;
+	/** A sample to show someone, or a real customer's site. */
+	purpose?: 'sample' | 'client';
 	/** Fill the demo with the pack's made-up sample rows. */
 	sample_data?: boolean;
 	primary_color?: string;

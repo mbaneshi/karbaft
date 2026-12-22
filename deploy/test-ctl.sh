@@ -45,6 +45,8 @@ pack)
 		printf 'default\tپیش‌فرض\t\ncalm\tآرام\tرنگ‌های ملایم\n'
 	else
 		echo "karb $name $*"; [[ ${*: -2:1} != --vars ]] || { echo "vars:"; cat "${*: -1}"; }
+		# A release that knows the demo flags says so in its help.
+		[[ $mode != flags || ${*: -1} != --help ]] || echo "--demo --primary <PRIMARY> --accent <ACCENT>"
 	fi ;;
 *) echo "karb $name $*" ;;
 esac
@@ -57,6 +59,7 @@ mkbin v3-broken v3 broken
 mkbin t020 v0.2.0
 mkbin t030 v0.3.0 broken
 mkbin t040 v0.4.0 badaudit
+mkbin t050 v0.5.0 flags
 
 # systemctl: logs every call; start/restart runs the site's pinned binary;
 # the backup unit copies the database like `karb backup --dir` would.
@@ -358,6 +361,11 @@ check "that release is applied without it" grep -Eq "^karb t020 pack apply --con
 check "pack-apply takes colours from a release that cannot set them" run pack-apply beta "$T/packs/pro" - - 'primary=#112233'
 check "pack-apply refuses a colour that is not one" not run pack-apply beta "$T/packs/pro" - - 'primary=red'
 check "pack-apply refuses a fifth argument that is not sample" not run pack-apply beta "$T/packs/pro" "$T/vars" calm extra
+# A release that knows the flags gets all of them.
+printf 'phi phi.example 18095\n' >>"$KARB_ETC/instances"
+check "provision a site on a release with the demo flags" run provision phi "$T/t050.bin" v0.5.0
+check "pack-apply with sample data and both colours" run pack-apply phi "$T/packs/pro" - calm sample 'primary=#112233' 'accent=#aabbcc'
+check "--demo and both colours reach the release" grep -Eq "^karb t050 pack apply --config .*/phi/config --pack $T/packs/pro --direction calm --demo --primary[ =]#112233 --accent[ =]#aabbcc$|^karb t050 pack apply --config .*/phi/config --pack $T/packs/pro --direction calm --demo primary=#112233 accent=#aabbcc$" "$T/out"
 # pack-looks: what the pack offers, read by a throwaway user, no site needed.
 : >"$T/log"
 echo '{}' >"$T/packs/pro/pack.json"

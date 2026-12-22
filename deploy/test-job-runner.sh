@@ -59,7 +59,14 @@ check "the vars copy reaches karb only through pack-apply" grep -q 'pack-apply "
 
 if [ "$(uname -s)" != Linux ] || ! command -v flock >/dev/null; then
 	echo "skip: the behaviour checks need Linux (GNU stat/find, flock)"
-	echo "$passes passed, $fails failed"
+	# Every optional line at once: nine lines.
+ln -s ../versions/karb-v1.0.0 "$R/srv/releases/stable"
+newid; look_job "$id" smpl6 $'release=stable\nlook=calm\nsample=1\nprimary=112233\naccent=aabbcc\n'
+[ "$(wc -l <"$A/jobs/$id.job")" -eq 9 ] || echo "not nine lines: $(wc -l <"$A/jobs/$id.job")"
+run
+check "a nine-line job: all of it reaches pack-apply" grep -Eq "^pack-apply smpl6 .* calm sample primary=#112233 accent=#aabbcc$" "$T/log"
+rm "$R/srv/releases/stable"
+echo "$passes passed, $fails failed"
 	[ "$fails" = 0 ]
 	exit
 fi

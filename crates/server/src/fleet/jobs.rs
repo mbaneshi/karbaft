@@ -42,6 +42,8 @@ pub const NO_HOST: &str = "host";
 pub const HOST_OLD: &str = "host_old";
 /// The first version of the `provision` verb that takes details and a look.
 const PROVISION_WITH_DETAILS: u64 = 2;
+/// The first that takes sample data and the business's colours.
+const PROVISION_WITH_DEMO: u64 = 3;
 
 /// `provision_zone` is not set: a new site would have no address.
 pub const BLOCKER_ZONE: &str = "zone";
@@ -148,9 +150,18 @@ impl Follower<'_> {
                     );
                     return;
                 }
-                if r.look.is_some() || r.details() != ClientDetails::default() {
+                // The newest thing the request carries decides.
+                let needs =
+                    if r.sample_data || r.primary_color.is_some() || r.accent_color.is_some() {
+                        Some(PROVISION_WITH_DEMO)
+                    } else if r.look.is_some() || r.details() != ClientDetails::default() {
+                        Some(PROVISION_WITH_DETAILS)
+                    } else {
+                        None
+                    };
+                if let Some(needs) = needs {
                     match self.provision_version(host).await {
-                        Some(v) if v >= PROVISION_WITH_DETAILS => {}
+                        Some(v) if v >= needs => {}
                         Some(_) => return self.fail(row, HOST_OLD).await,
                         // Not read: asked again next round, like a failed post.
                         None => return,

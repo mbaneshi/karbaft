@@ -226,12 +226,13 @@ pub fn valid_detail(key: &str, value: &str) -> bool {
     }
 }
 
-/// A look's id: `^[a-z][a-z0-9-]{1,30}$`, and not `default` (the pack as
-/// written is asked for by naming no look).
+/// A colour as `#RRGGBB`.
 pub fn valid_colour(s: &str) -> bool {
     s.len() == 7 && s.starts_with('#') && s[1..].bytes().all(|b| b.is_ascii_hexdigit())
 }
 
+/// A look's id: `^[a-z][a-z0-9-]{1,30}$`, and not `default` (the pack as
+/// written is asked for by naming no look).
 pub fn valid_look(s: &str) -> bool {
     let b = s.as_bytes();
     (2..=31).contains(&b.len())

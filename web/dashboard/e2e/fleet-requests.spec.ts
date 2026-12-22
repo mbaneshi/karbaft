@@ -25,9 +25,9 @@ const row = (id: string, site: string, state: string, extra: Record<string, unkn
 });
 
 const ROWS = [
-	row('r1', 'demo-lab', 'requested'),
+	row('r1', 'demo-lab', 'requested', { purpose: 'sample' }),
 	row('r2', 'demo-noor', 'provisioning'),
-	row('r3', 'demo-sina', 'ready', { link_sent: true }),
+	row('r3', 'demo-sina', 'ready', { link_sent: true, purpose: 'client' }),
 	row('r4', 'demo-rose', 'link_failed'),
 	row('r5', 'demo-park', 'failed', { failed_step: 'pack_applied' }),
 	row('r6', 'demo-arya', 'suspended')
@@ -105,6 +105,7 @@ async function fillDetails(page: Page) {
 	await open(page, '/fleet/requests?pack=dental', 'light');
 	await page.getByTestId('request-form').waitFor();
 	await page.getByTestId('empty').waitFor();
+	await page.getByLabel('نمونه برای نشان دادن').check();
 	await page.getByTestId('site-details').locator('summary').click();
 	await page.getByLabel('تلفن ثابت روی سایت').fill('021 0000 0000');
 	await page.getByLabel('نشانی').fill('خیابان نمونه، پلاک ۱');

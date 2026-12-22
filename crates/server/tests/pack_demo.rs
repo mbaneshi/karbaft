@@ -883,3 +883,24 @@ fn the_demo_flag_on_a_pack_without_demo_data_says_so() {
     assert!(with_demo.contains("+ page contact"), "{with_demo}");
     assert!(!run(false).contains("no demo data"));
 }
+
+/// The two colours the job runner passes are laid by a real run of the
+/// command, not only accepted.
+#[test]
+fn the_command_applies_a_pack_in_two_given_colours() {
+    let tmp = tempfile::tempdir().unwrap();
+    let cfg = write_config(tmp.path());
+    let out = Command::cargo_bin("karb")
+        .unwrap()
+        .args(["pack", "apply", "--config"])
+        .arg(&cfg)
+        .arg("--pack")
+        .arg(packs_root().join("handicrafts"))
+        .args(["--primary", "#0E6E6E", "--accent", "#AA3311"])
+        .assert()
+        .success()
+        .get_output()
+        .clone();
+    let out = String::from_utf8(out.stdout).unwrap();
+    assert!(out.contains("+ page home"), "{out}");
+}

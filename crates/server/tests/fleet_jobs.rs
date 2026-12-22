@@ -37,8 +37,8 @@ struct FakeAgent {
     jobs: Mutex<HashMap<String, JobState>>,
     tokens: Mutex<HashMap<String, String>>,
     refuse_posts: AtomicBool,
-    /// Its `provision` verb is version 1: it takes no details and no look.
-    old: AtomicBool,
+    /// How many versions its `provision` verb is behind the newest (3).
+    behind: std::sync::atomic::AtomicU32,
     /// Its capabilities cannot be read.
     silent: AtomicBool,
 }
@@ -68,11 +68,7 @@ impl Transport for FakeAgent {
             if self.silent.load(Ordering::SeqCst) {
                 return Err(TransportError::Status(502));
             }
-            let version = if self.old.load(Ordering::SeqCst) {
-                1
-            } else {
-                2
-            };
+            let version = 3 - self.behind.load(Ordering::SeqCst);
             return Ok(
                 json!({"protocol": "v1", "agent_version": "0.0.0", "host_id": "h1",
                              "verbs": [{"name": "provision", "version": version,
@@ -569,7 +565,7 @@ async fn a_refused_post_fails_the_request() {
 #[tokio::test]
 async fn details_are_never_posted_to_a_host_too_old_for_them() {
     let w = world().await;
-    w.agent.old.store(true, Ordering::SeqCst);
+    w.agent.behind.store(2, Ordering::SeqCst);
     w.agent.silent.store(true, Ordering::SeqCst);
     let id = w
         .run(
@@ -598,6 +594,41 @@ async fn details_are_never_posted_to_a_host_too_old_for_them() {
     w.accepted().await;
     w.follow().await;
     assert_eq!(w.agent.posts().len(), 1);
+}
+
+/// A host that takes details but not yet sample data or colours would drop
+/// them without a word.
+#[tokio::test]
+async fn sample_data_and_colours_wait_for_a_host_that_takes_them() {
+    let w = world().await;
+    w.agent.behind.store(1, Ordering::SeqCst);
+    for (site, phone, extra) in [
+        (
+            "demo-one",
+            "09120000001",
+            json!({"purpose": "sample", "sample_data": true}),
+        ),
+        (
+            "demo-two",
+            "09120000002",
+            json!({"primary_color": "#0E6E6E"}),
+        ),
+    ] {
+        let mut input = json!({"site": site, "pack": "dental",
+               "business_name": "کلینیک نمونه", "city": "شیراز",
+               "phone": phone, "consent": true, "host_id": "h1"});
+        for (k, v) in extra.as_object().unwrap() {
+            input[k] = v.clone();
+        }
+        let id = w.run("fleet.site.request", input).await["id"]
+            .as_str()
+            .unwrap()
+            .to_owned();
+        w.run("fleet.site.accept", json!({"id": id})).await;
+        w.follow().await;
+        assert_eq!(w.row(&id).await["failed_step"], "host_old", "{site}");
+    }
+    assert!(w.agent.posts().is_empty());
 }
 
 #[tokio::test]

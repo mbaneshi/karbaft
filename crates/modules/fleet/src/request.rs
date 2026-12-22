@@ -83,7 +83,12 @@ pub struct RequestInput {
     /// pack as written.
     #[serde(default)]
     pub look: Option<String>,
-    /// Also fill the demo with the pack's made-up sample rows.
+    /// What the site is: `sample` (to show someone) or `client` (a real
+    /// customer's). Unsaid counts as not a sample.
+    #[serde(default)]
+    pub purpose: Option<String>,
+    /// Also fill the demo with the pack's made-up sample rows; only with
+    /// `purpose` = `sample`.
     #[serde(default)]
     pub sample_data: bool,
     /// The business's own colours, `#RRGGBB`.
@@ -111,7 +116,7 @@ pub struct RequestSite {
 #[async_trait]
 impl Command for RequestSite {
     const NAME: &'static str = "fleet.site.request";
-    const DESCRIPTION: &'static str = "Record a request for a new site (name, pack, business name, city, owner's phone, consent; optionally the public phone, mobile, address, map link, Instagram, hours, tagline, one of the pack's looks, the business's two colours and made-up sample data); nothing is built until the founder accepts it.";
+    const DESCRIPTION: &'static str = "Record a request for a new site (name, pack, business name, city, owner's phone, consent; optionally the public phone, mobile, address, map link, Instagram, hours, tagline, one of the pack's looks, the business's two colours, whether it is a sample or a real customer's site, and, for a sample only, made-up data); nothing is built until the founder accepts it.";
     const PERMISSION: &'static str = "fleet:request";
     const AUTONOMY: Autonomy = Autonomy::Ask;
     type Input = RequestInput;
@@ -135,7 +140,7 @@ impl Command for RequestSite {
             "address": given(input.address), "map_link": given(input.map_link),
             "instagram": given(input.instagram), "hours": given(input.hours),
             "tagline": given(input.tagline), "look": look,
-            "sample_data": input.sample_data,
+            "purpose": given(input.purpose), "sample_data": input.sample_data,
             "primary_color": given(input.primary_color), "accent_color": given(input.accent_color),
             "phone": input.phone, "consent": true, "host_id": input.host_id,
             "state": RequestState::Requested,

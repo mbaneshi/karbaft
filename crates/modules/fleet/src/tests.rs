@@ -260,6 +260,7 @@ async fn request_keeps_the_details_and_the_look() {
         input[k] = json!(v);
     }
     input["sample_data"] = json!(true);
+    input["purpose"] = json!("sample");
     input["primary_color"] = json!("#112233");
     let out = site.run("fleet.site.request", input).await.unwrap();
     let row = site
@@ -552,4 +553,20 @@ async fn site_request_is_personal_data() {
             "{after}"
         );
     }
+}
+
+#[tokio::test]
+async fn sample_data_is_refused_unless_the_site_is_a_sample() {
+    let site = requests_site().await;
+    for (name, purpose) in [("real-one", json!("client")), ("unsaid-one", json!(null))] {
+        let mut input = ask(name, "09120000001");
+        input["sample_data"] = json!(true);
+        input["purpose"] = purpose;
+        let e = site.run("fleet.site.request", input).await.unwrap_err();
+        assert!(matches!(e, CommandError::Invalid(_)), "{name}: {e:?}");
+    }
+    let mut input = ask("show-one", "09120000002");
+    input["sample_data"] = json!(true);
+    input["purpose"] = json!("sample");
+    site.run("fleet.site.request", input).await.unwrap();
 }

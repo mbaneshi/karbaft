@@ -119,7 +119,7 @@ impl RequestState {
 /// A request for a new site on one of our hosts (a demo or a trial).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[schemars(extend(
-    "x-order" = ["site", "pack", "look", "primary_color", "accent_color", "sample_data", "release", "business_name", "city", "public_phone",
+    "x-order" = ["site", "pack", "look", "primary_color", "accent_color", "purpose", "sample_data", "release", "business_name", "city", "public_phone",
         "public_mobile", "address", "map_link", "instagram", "hours", "tagline", "phone", "consent",
                  "host_id", "state", "failed_step"],
     "x-icon" = "clock",
@@ -177,6 +177,11 @@ pub struct SiteRequest {
     #[serde(default)]
     #[schemars(length(max = 7), extend("x-label" = "رنگ دوم", "x-widget" = "text"))]
     pub accent_color: Option<String>,
+    /// A sample to show someone, or a real customer's site; none on a
+    /// request from before this was asked.
+    #[serde(default)]
+    #[schemars(length(max = 6), extend("x-label" = "نوع سایت", "x-widget" = "text"))]
+    pub purpose: Option<String>,
     /// Sample enquiries and rows on the demo, made up on their face.
     #[serde(default)]
     #[schemars(extend("x-label" = "دادهٔ نمونه"))]
@@ -284,6 +289,7 @@ impl Entity for SiteRequest {
         "job_id",
         "failed_step",
         "link_sent",
+        "purpose",
     ];
 
     fn check(data: &Value) -> Vec<(String, String)> {
@@ -340,6 +346,19 @@ impl Entity for SiteRequest {
                 .is_none_or(|l| karb_fleet_proto::valid_look(l) && look_offered(s("pack"), l)),
             "look",
             "look",
+        );
+        bad(
+            data["purpose"]
+                .as_str()
+                .is_none_or(|p| p == "sample" || p == "client"),
+            "purpose",
+            "purpose",
+        );
+        // Made-up rows never reach a real customer's site.
+        bad(
+            data["sample_data"] != true || data["purpose"] == "sample",
+            "sample_data",
+            "sample_only",
         );
         for key in ["primary_color", "accent_color"] {
             bad(

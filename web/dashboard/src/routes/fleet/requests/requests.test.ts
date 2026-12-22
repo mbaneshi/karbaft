@@ -87,8 +87,25 @@ describe('make a demo', () => {
 		await fireEvent.input(screen.getByLabelText(new RegExp(REQUESTS.site)), { target: { value: 'demo-new' } });
 		await chooseCity('شیراز', 'شیراز');
 		await fireEvent.input(screen.getByLabelText(new RegExp(REQUESTS.phone)), { target: { value: '۰۹۱۲ ۱۲۳ ۴۵۶۷' } });
+		await fireEvent.click(screen.getByLabelText(REQUESTS.purposes.sample));
 		await fireEvent.click(screen.getByLabelText(REQUESTS.consent));
 	}
+
+	it('asks what the site is for, with no default, and sends no sample data for a real one', async () => {
+		setRows([]);
+		vi.mocked(api.requestSite).mockResolvedValue({ id: 'n' });
+		render(Page);
+		await screen.findByTestId('empty');
+		for (const p of ['sample', 'client']) expect(screen.getByLabelText(REQUESTS.purposes[p])).not.toBeChecked();
+		await fireEvent.click(screen.getByRole('button', { name: REQUESTS.submit }));
+		expect(await screen.findByText(REQUESTS.purposeRequired)).toBeInTheDocument();
+		expect(api.requestSite).not.toHaveBeenCalled();
+		await fillValid();
+		await fireEvent.click(screen.getByLabelText(REQUESTS.purposes.client));
+		expect(screen.queryByLabelText(REQUESTS.sampleData)).toBeNull();
+		await fireEvent.click(screen.getByRole('button', { name: REQUESTS.submit }));
+		await waitFor(() => expect(api.requestSite).toHaveBeenCalledWith(expect.objectContaining({ purpose: 'client', sample_data: false })));
+	});
 
 	it('submits a request with the chosen pack, city and host, the mobile normalised', async () => {
 		setRows([]);
@@ -104,6 +121,7 @@ describe('make a demo', () => {
 				business_name: 'کلینیک «لبخند»',
 				city: 'شیراز',
 				phone: '09121234567',
+				purpose: 'sample',
 				sample_data: true,
 				consent: true,
 				host_id: 'arvan-box'
@@ -201,6 +219,7 @@ describe('make a demo', () => {
 				hours: 'شنبه تا چهارشنبه ۹ تا ۱۷',
 				look: 'warm',
 				phone: '09121234567',
+				purpose: 'sample',
 				sample_data: true,
 				consent: true,
 				host_id: 'arvan-box'
@@ -246,6 +265,7 @@ describe('from an opportunity (#415)', () => {
 	const submit = async () => {
 		await fireEvent.input(screen.getByLabelText(new RegExp(REQUESTS.site)), { target: { value: 'demo-new' } });
 		await fireEvent.input(screen.getByLabelText(new RegExp(REQUESTS.phone)), { target: { value: '09121234567' } });
+		await fireEvent.click(screen.getByLabelText(REQUESTS.purposes.sample));
 		await fireEvent.click(screen.getByLabelText(REQUESTS.consent));
 		await fireEvent.click(screen.getByRole('button', { name: REQUESTS.submit }));
 	};

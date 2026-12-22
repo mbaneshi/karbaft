@@ -58,7 +58,9 @@
 	let phone = $state('');
 	/** One of the pack's looks; empty = the pack as written. */
 	let look = $state('');
-	/** Fill the demo with the pack's made-up sample rows. */
+	/** What the site is; asked with no default. */
+	let purpose = $state<'' | 'sample' | 'client'>('');
+	/** Fill a sample site with the pack's made-up rows. */
 	let sampleData = $state(true);
 	/** The business's own colours, `#RRGGBB`; empty = the pack's. */
 	let primaryColor = $state('');
@@ -161,6 +163,7 @@
 		if (!mobile) local.phone = REQUESTS.fieldCodes.phone;
 		if (!city.trim()) local.city = REQUESTS.cityRequired;
 		if (!businessName.trim()) local.business_name = REQUESTS.businessRequired;
+		if (!purpose) local.purpose = REQUESTS.purposeRequired;
 		if (!consent) local.consent = REQUESTS.fieldCodes.consent;
 		for (const f of DETAIL_FIELDS) if (!detailOk(f, details[f])) local[f] = REQUESTS.detailErrors[f];
 		if (Object.keys(local).length > 0) {
@@ -178,7 +181,8 @@
 				city: city.trim(),
 				...detailsToSend(details),
 				...(look ? { look } : {}),
-				sample_data: sampleData,
+				purpose: purpose || undefined,
+				sample_data: purpose === 'sample' && sampleData,
 				...(primaryColor.trim() ? { primary_color: primaryColor.trim() } : {}),
 				...(accentColor.trim() ? { accent_color: accentColor.trim() } : {}),
 				phone: mobile ?? phone.trim(),
@@ -199,6 +203,7 @@
 			}
 			opp = null;
 			site = businessName = city = phone = cityQuery = look = '';
+			purpose = '';
 			sampleData = true;
 			primaryColor = accentColor = '';
 			details = blankDetails();
@@ -383,7 +388,16 @@
 		{/if}
 		<TextField id="rq-primary" label={REQUESTS.primaryColor} hint={REQUESTS.colorHint} bind:value={primaryColor} error={errors.primary_color} />
 		<TextField id="rq-accent" label={REQUESTS.accentColor} hint={REQUESTS.colorHint} bind:value={accentColor} error={errors.accent_color} />
-		<Checkbox id="rq-sample" label={REQUESTS.sampleData} bind:checked={sampleData} />
+		<fieldset class="purpose" aria-describedby={errors.purpose ? 'rq-purpose-error' : undefined}>
+			<legend>{REQUESTS.purpose}</legend>
+			{#each ['sample', 'client'] as const as p (p)}
+				<label><input type="radio" name="purpose" value={p} bind:group={purpose} required />{REQUESTS.purposes[p]}</label>
+			{/each}
+			{#if errors.purpose}<p class="error" role="alert" id="rq-purpose-error">{errors.purpose}</p>{/if}
+		</fieldset>
+		{#if purpose === 'sample'}
+			<Checkbox id="rq-sample" label={REQUESTS.sampleData} bind:checked={sampleData} />
+		{/if}
 		<Checkbox id="rq-consent" label={REQUESTS.consent} bind:checked={consent} />
 		{#if errors.consent}<p class="error" role="alert">{errors.consent}</p>{/if}
 		{#if formError || errors.form}<p class="error" role="alert">{formError || errors.form}</p>{/if}
@@ -418,7 +432,10 @@
 						{@const st = r.data.state}
 						<tr>
 							<td data-label={REQUESTS.cols.site}><Ltr text={r.data.site} /></td>
-							<td data-label={REQUESTS.cols.business}>{r.data.business_name}</td>
+							<td data-label={REQUESTS.cols.business}>
+								{r.data.business_name}
+								{#if r.data.purpose}<span class="muted">{REQUESTS.purposes[r.data.purpose]}</span>{/if}
+							</td>
 							<td data-label={REQUESTS.cols.city}>{r.data.city}</td>
 							<td data-label={REQUESTS.cols.state}>
 								<Badge tone={stateTone(st)}>{REQUESTS.states[st] ?? st}</Badge>
@@ -485,6 +502,20 @@
 		display: grid;
 		grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
 		gap: var(--space-gap-stack);
+	}
+	.purpose {
+		border: 0;
+		margin: 0;
+		padding: 0;
+		display: flex;
+		flex-wrap: wrap;
+		column-gap: var(--space-gap-stack);
+	}
+	.purpose label {
+		display: inline-flex;
+		align-items: center;
+		gap: var(--space-gap-inline);
+		min-block-size: var(--size-touch);
 	}
 	.note {
 		margin: 0;

@@ -188,7 +188,7 @@ parse_job() { # parse_job <copy> <id>
 	[[ -s $f && $(tail -c 1 "$f" | wc -l) == 1 ]] || { refuse 'no final newline'; return 1; }
 	mapfile -t lines <"$f"
 	n=${#lines[@]}
-	((n >= 3 && n <= 6)) || { refuse 'wrong number of lines'; return 1; }
+	((n >= 3 && n <= 9)) || { refuse 'wrong number of lines'; return 1; }
 	[[ ${lines[0]} =~ ^id=([0-9a-f]{32})$ && ${BASH_REMATCH[1]} == "$id" ]] || { refuse 'bad id line'; return 1; }
 	[[ ${lines[1]} =~ ^verb=(provision|suspend|resume)$ ]] || { refuse 'bad verb line'; return 1; }
 	VERB=${BASH_REMATCH[1]}
