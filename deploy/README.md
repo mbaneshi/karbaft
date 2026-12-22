@@ -876,6 +876,28 @@ Copy backups off the machine too: a disk failure takes the backup
 directory with it. Backups hold personal data: keep them private, and know
 that a lead erased today stays in older backups until they rotate out.
 
+### Restore drill (`restore-drill`)
+
+Proves backup and restore on a host, on a spare site of its own. Run it as root
+from a checkout of the release to be rolled out; it uses that checkout's
+`karb-ctl` and backup unit from a side path, for the spare only. Nothing is
+installed for the other sites.
+
+```bash
+bash deploy/restore-drill --check <spare> <port> <live>   # looks, changes nothing
+bash deploy/restore-drill <spare> <port> <live>
+```
+
+`<spare>` is a name that is not in `/etc/karb/instances` (an old folder of that
+name is moved aside and put back), `<port>` a free local port, `<live>` any
+listed site, whose program the spare runs. It takes a backup, checks the memory
+peak, loses the files and restores them, checks that a damaged copy of the set
+is refused, restores over a damaged database, and then takes everything back.
+The last lines are a short report ending in `UNCHANGED`, or naming what
+differs. It stops at the first unexpected result, and the take-back runs also
+after Ctrl-C or a lost terminal. After `kill -9` or a power cut run
+`bash /root/drill-undo.sh`.
+
 ### Off-site copy (`karb-offsite`)
 
 `deploy/karb-offsite` sends each site's newest nightly database copy (never
