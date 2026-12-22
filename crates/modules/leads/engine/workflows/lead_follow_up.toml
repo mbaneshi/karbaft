@@ -1,0 +1,27 @@
+# The lead follow-up (package F). A run is started by `lead.followup.due`,
+# a day after a lead arrived, with the input {id = <the lead's id>}.
+name = "lead_follow_up"
+role = "lead_follow_up"
+pack = "leads"
+# The model's call of `lead.followup.send`, its closing answer, and one
+# spare turn for a provider outage the run waited out.
+max_turns = 3
+budget_usd = 0.05
+
+# Still unanswered? Otherwise the run ends here and no model is called.
+[[steps]]
+kind = "command"
+command = "lead.followup.check"
+input = { id = "{{input.id}}" }
+stop_unless = "/waiting"
+
+# The page the form was on and the status: never the name, the number or
+# the visitor's text.
+[[steps]]
+kind = "command"
+command = "lead.read"
+input = { id = "{{input.id}}" }
+
+[[steps]]
+kind = "model"
+prompt = "lead_follow_up"

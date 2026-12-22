@@ -230,6 +230,28 @@ fn layout_rules(scales: &Scales, key: &str, step: &str, sel: &str) -> Option<Vec
     Some(vec![format!("{sel}{{{body}}}")])
 }
 
+/// The rules of a page that holds a full-width section (gap G1, ADR 0670),
+/// `full` being that section's selector. The page's measure moves from
+/// `main` to its sections: `main` loses its max width and inline padding,
+/// every section gets the gutter as inline margin (a narrow one the larger
+/// of the gutter and its own), a full one none. What a full section holds
+/// keeps the gutter, as margin, or as padding for a box, whose surface,
+/// backdrop and veil so run from edge to edge while its content stays on
+/// the measure. Every other section is exactly as wide as before. Only
+/// percentages of the page's own box, never a viewport unit, so a visible
+/// scrollbar cannot make the page scroll sideways.
+fn full_width(scales: &Scales, full: &str) -> String {
+    let (page, narrow) = (scales.width.page.as_str(), scales.width.narrow.as_str());
+    format!(
+        "main{{max-inline-size:none;padding-inline:0;--page-gutter:max(var(--space-inset-card),calc((100% - {page})/2 + var(--space-inset-card)))}}\
+         main>section{{margin-inline:var(--page-gutter)}}\
+         main>section[data-width=\"narrow\"]{{margin-inline:max(var(--page-gutter),calc((100% - {narrow})/2))}}\
+         main>{full}{{margin-inline:0}}\
+         main>{full}>*{{margin-inline:var(--page-gutter)}}\
+         main>{full}>.l-box{{margin-inline:0;padding-inline:var(--page-gutter)}}"
+    )
+}
+
 /// The rules for exactly the uses given, deduplicated, section rules before
 /// block rules (a block's own spacing wins over its section's gap), with
 /// values from the site's scales; "" when there are none. An unknown key or
@@ -266,6 +288,7 @@ pub fn node_css(scales: &Scales, uses: &[StyleUse]) -> String {
                 "{sel}{{max-inline-size:{};margin-inline:auto}}",
                 scales.width.narrow.as_str()
             ),
+            "width" if step == "full" => full_width(scales, &sel),
             "hide_below" => format!(
                 "@media not all and (min-width:{}){{{sel}{{display:none}}}}",
                 screen(step)?.as_str()

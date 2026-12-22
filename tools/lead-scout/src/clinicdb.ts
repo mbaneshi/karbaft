@@ -1,5 +1,6 @@
 import { Database } from "bun:sqlite";
-import { CATEGORY, OSM_USAGE, cleanText, cleanWebsite, normalizePhone } from "./normalize.ts";
+import { CATEGORY, cleanText, cleanWebsite, normalizePhone } from "./normalize.ts";
+import { OPEN_SOURCES, checkSources, type Permission } from "./policy.ts";
 import { BusinessRow } from "./schema.ts";
 
 /**
@@ -29,11 +30,24 @@ export interface ClinicDbOptions {
   city?: string;
   province?: string;
   kinds?: string[];
+  /** CRM category for the rows (default: the dental category; the find-clinic database holds dental clinics). */
+  category?: string;
+  /** Recorded written permissions for sources that are not open (see policy.ts). */
+  permissions?: Permission[];
 }
 
 export interface ClinicDbResult {
   rows: BusinessRow[];
-  skipped: { no_name: number; other_kind: number };
+  skipped: {
+    no_name: number;
+    other_kind: number;
+    /** Rows left out because a recorded source is neither open nor permitted. */
+    restricted: number;
+    /** Rows left out because they name no source at all (fail closed). */
+    no_provenance: number;
+  };
+  /** How many rows each blocked source held back (a row with two blocked sources counts in both). */
+  restricted_by_source: Record<string, number>;
   mobile_only: number;
 }
 
@@ -44,7 +58,12 @@ function toIso(s: string): string {
   return (Number.isNaN(d.getTime()) ? new Date() : d).toISOString();
 }
 
-export function clinicToRow(c: ClinicRecord, phones: string[], sources: string[]): BusinessRow | null {
+export function clinicToRow(
+  c: ClinicRecord,
+  phones: string[],
+  sources: string[],
+  extra: { category?: string; used?: Permission[] } = {},
+): BusinessRow | null {
   const name = cleanText(c.name);
   if (!name) return null;
   let phone = "";
@@ -65,12 +84,16 @@ export function clinicToRow(c: ClinicRecord, phones: string[], sources: string[]
     .filter(Boolean)
     .join("; ");
   const upstream = [...new Set(sources.map((x) => x.trim()).filter(Boolean))].sort();
-  const restrictions = [upstream.length ? `find-clinic export; upstream: ${upstream.join(", ")}` : "find-clinic export", upstream.includes("osm") ? OSM_USAGE : ""]
+  const restrictions = [
+    upstream.length ? `find-clinic export; upstream: ${upstream.join(", ")}` : "find-clinic export",
+    ...upstream.map((u) => OPEN_SOURCES[u.toLowerCase()] ?? ""),
+    ...(extra.used ?? []).map((p) => `permission: ${p.source}=${p.reference}`),
+  ]
     .filter(Boolean)
     .join("; ");
   return BusinessRow.parse({
     name,
-    category: CATEGORY,
+    category: extra.category ?? CATEGORY,
     city: cleanText(c.city),
     district: "",
     address: cleanText(c.address),
@@ -106,14 +129,30 @@ export function readClinicRows(dbPath: string, opts: ClinicDbOptions = {}): Clin
     const clinics = db.query<ClinicRecord, string[]>(sql).all(...params);
     const phoneQ = db.query<{ phone: string }, [number]>("SELECT phone FROM clinic_phones WHERE clinic_id = ? ORDER BY phone");
     const srcQ = db.query<{ source: string }, [number]>("SELECT DISTINCT source FROM source_records WHERE clinic_id = ? ORDER BY source");
-    const res: ClinicDbResult = { rows: [], skipped: { no_name: 0, other_kind: 0 }, mobile_only: 0 };
+    const res: ClinicDbResult = {
+      rows: [],
+      skipped: { no_name: 0, other_kind: 0, restricted: 0, no_provenance: 0 },
+      restricted_by_source: {},
+      mobile_only: 0,
+    };
     for (const c of clinics) {
       if (!kinds.has(c.kind)) {
         res.skipped.other_kind++;
         continue;
       }
+      const sources = srcQ.all(c.id).map((s) => s.source);
+      const check = checkSources(sources, opts.permissions ?? []);
+      if (check.noProvenance) {
+        res.skipped.no_provenance++;
+        continue;
+      }
+      if (!check.ok) {
+        res.skipped.restricted++;
+        for (const b of check.blocked) res.restricted_by_source[b] = (res.restricted_by_source[b] ?? 0) + 1;
+        continue;
+      }
       const phones = phoneQ.all(c.id).map((p) => p.phone);
-      const row = clinicToRow(c, phones, srcQ.all(c.id).map((s) => s.source));
+      const row = clinicToRow(c, phones, sources, { ...(opts.category ? { category: opts.category } : {}), used: check.used });
       if (!row) {
         res.skipped.no_name++;
         continue;

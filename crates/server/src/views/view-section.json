@@ -1,0 +1,81 @@
+{
+  "type": "view-section",
+  "label": "بخش نما",
+  "hint": "",
+  "description": "A titled part of a screen: a visible heading, an optional link to the full screen, then the views it holds.",
+  "group": "layout",
+  "schema": {
+    "type": "object",
+    "x-order": [
+      "title",
+      "href",
+      "more"
+    ],
+    "required": [
+      "title"
+    ],
+    "additionalProperties": false,
+    "properties": {
+      "title": {
+        "type": "string",
+        "x-label": "عنوان"
+      },
+      "href": {
+        "type": "string",
+        "pattern": "^/([a-z0-9_-]+(/[a-z0-9_-]+)*)?$",
+        "x-label": "نشانی صفحهٔ کامل"
+      },
+      "more": {
+        "type": "string",
+        "x-label": "متن پیوند"
+      }
+    }
+  },
+  "variants": [
+    {
+      "id": "section",
+      "label": "بخش",
+      "hint": "",
+      "description": ""
+    }
+  ],
+  "accepts": "views",
+  "fixtures": [
+    {
+      "id": "with-link",
+      "label": "با پیوند به صفحهٔ کامل",
+      "node": {
+        "id": "with-link",
+        "type": "view-section",
+        "props": {
+          "title": "پول و مصرف",
+          "href": "/usage",
+          "more": "گزارش مصرف"
+        },
+        "children": [
+          {
+            "id": "available",
+            "type": "stat-card",
+            "props": {
+              "label": "قابل استفاده",
+              "value": 250000,
+              "format": "rial",
+              "compare": false
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "plain",
+      "label": "فقط عنوان",
+      "node": {
+        "id": "plain",
+        "type": "view-section",
+        "props": {
+          "title": "سرورها و سایت‌ها"
+        }
+      }
+    }
+  ]
+}

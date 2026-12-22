@@ -13,6 +13,9 @@ const KINDS: [&str; 4] = ["condition", "document", "inquiry", "cost"];
 /// The longest v2 text field (characters).
 const MAX_META_CHARS: usize = 200;
 
+/// The longest tag list of one licence (characters; the source's longest is 699).
+const MAX_TAGS_CHARS: usize = 2000;
+
 /// A blank text is the same as a missing one.
 fn present(v: &Option<String>) -> Option<&str> {
     v.as_deref().filter(|s| !s.trim().is_empty())
@@ -79,14 +82,29 @@ pub struct LicenseIn {
     /// Who may apply, as the source writes it (a comma-separated list).
     #[serde(default)]
     pub receiver_types: Option<String>,
+    /// The source's tags (a comma-separated list): search looks in them.
+    #[serde(default)]
+    pub tags: Option<String>,
     #[serde(default)]
     pub items: Vec<ItemIn>,
+}
+
+/// A sector's name, for the finder and the sector pages.
+#[derive(Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct SectorIn {
+    /// The value licences carry in `sector`.
+    pub slug: String,
+    pub name: String,
 }
 
 #[derive(Debug, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct ImportInput {
     pub licenses: Vec<LicenseIn>,
+    /// Names of the sectors; a sector already stored is renamed.
+    #[serde(default)]
+    pub sectors: Vec<SectorIn>,
     /// Recompute the base kit and the families after this batch, in the same
     /// transaction. Set it on the last batch of a bulk load: `karb data import`
     /// runs only `*.import` commands, so this is how an operator derives.
@@ -105,6 +123,14 @@ fn invalid(pointer: String, message: &str) -> CommandError {
 }
 
 fn check(input: &ImportInput) -> Result<(), CommandError> {
+    for (i, s) in input.sectors.iter().enumerate() {
+        if s.slug.trim().is_empty() || s.slug.chars().count() > MAX_META_CHARS {
+            return Err(invalid(format!("/sectors/{i}/slug"), "1 to 200 characters"));
+        }
+        if s.name.trim().is_empty() || s.name.chars().count() > MAX_META_CHARS {
+            return Err(invalid(format!("/sectors/{i}/name"), "1 to 200 characters"));
+        }
+    }
     for (i, l) in input.licenses.iter().enumerate() {
         // `compare` is the address of the stage-2 comparison page.
         let plain =
@@ -120,6 +146,15 @@ fn check(input: &ImportInput) -> Result<(), CommandError> {
             return Err(invalid(
                 format!("/licenses/{i}/receiver_types"),
                 "at most 200 characters",
+            ));
+        }
+        if l.tags
+            .as_deref()
+            .is_some_and(|t| t.chars().count() > MAX_TAGS_CHARS)
+        {
+            return Err(invalid(
+                format!("/licenses/{i}/tags"),
+                "at most 2000 characters",
             ));
         }
         for (j, it) in l.items.iter().enumerate() {
@@ -175,6 +210,7 @@ impl Command for Import {
                 "DELETE FROM licenses_item WHERE license_id = ?",
                 "DELETE FROM licenses_item_meta WHERE license_id = ?",
                 "DELETE FROM licenses_license_meta WHERE license_id = ?",
+                "DELETE FROM licenses_finder WHERE license_id = ?",
             ] {
                 sqlx::query(delete)
                     .bind(&l.id)
@@ -246,6 +282,31 @@ impl Command for Import {
                     .map_err(failed)?;
                 }
             }
+            // What the finder searches, filters and orders by (v3).
+            let counts = crate::facts::counts(
+                l.items
+                    .iter()
+                    .map(|it| (it.kind.as_str(), it.label.as_str(), present(&it.mode))),
+            );
+            sqlx::query(
+                "INSERT INTO licenses_finder (license_id, title_n, tags_n, issuer_n,
+                    requirement_count, offline_check_count, issue_working_days)
+                 VALUES (?, ?, ?, ?, ?, ?, ?)",
+            )
+            .bind(&l.id)
+            .bind(crate::search::normalize_fa(&l.title))
+            .bind(crate::search::normalize_fa(
+                l.tags.as_deref().unwrap_or_default(),
+            ))
+            .bind(crate::search::normalize_fa(
+                l.issuer.as_deref().unwrap_or_default(),
+            ))
+            .bind(counts.requirements)
+            .bind(counts.offline_checks)
+            .bind(crate::facts::issue_working_days(present(&l.issue_duration)))
+            .execute(&mut *conn)
+            .await
+            .map_err(failed)?;
             if let Some(receivers) = present(&l.receiver_types) {
                 let (person, company, foreign) = applicant_flags(receivers);
                 sqlx::query(
@@ -262,6 +323,17 @@ impl Command for Import {
                 .await
                 .map_err(failed)?;
             }
+        }
+        for s in &input.sectors {
+            sqlx::query(
+                "INSERT INTO licenses_sector (slug, name) VALUES (?, ?)
+                 ON CONFLICT(slug) DO UPDATE SET name = excluded.name",
+            )
+            .bind(s.slug.trim())
+            .bind(s.name.trim())
+            .execute(tx.conn())
+            .await
+            .map_err(failed)?;
         }
         let derived = if input.derive {
             Some(crate::derive_cmd::run(&mut tx).await?)

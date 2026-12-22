@@ -13,7 +13,7 @@
 	 */
 
 	/** The languages that have public addresses, in the order shown. */
-	const OFFERED = ['ar', 'en'];
+	const OFFERED = ['fa', 'ar', 'en'];
 
 	let main = $state('fa');
 	let enabled = $state<string[]>([]);

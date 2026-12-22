@@ -71,7 +71,7 @@ pub struct Style {
     /// A section: room between its blocks.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub gap: Option<SpaceStep>,
-    /// A section: its content's measure.
+    /// A section: its content's measure, or `full`: from edge to edge.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub width: Option<WidthStep>,
     /// A page block: room after it.

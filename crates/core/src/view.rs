@@ -4,12 +4,14 @@
 //! [`check_view`] by who wrote it and edited by the page's operations
 //! through [`rules`]. The kernel keeps descriptions only: a view's facts
 //! reach the screen from a declared read at render time, as the signed-in
-//! person, through a route that already exists.
+//! person, through a route that already exists. The assistant places only
+//! the views it is offered ([`offer`]), under stricter rules (stage 6b-3).
 
 use crate::definition::{Definition, Kind, VariantInfo, ensure_schema};
 use crate::site::node::{Limits, Node, PAGE_LIMITS, check_limits_with};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
+use std::collections::BTreeMap;
 use std::sync::{Arc, RwLock};
 
 /// The type of a view tree's root.
@@ -128,12 +130,23 @@ pub struct ReadDecl {
     pub permission: &'static str,
 }
 
+/// What the assistant may do with a view. A view without an offer is never
+/// placed by the assistant (stage 6b-3).
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Offer {
+    /// For each `x-fact` prop, the fields of the view's read that fit it.
+    #[serde(default)]
+    pub facts: BTreeMap<String, Vec<String>>,
+}
+
 #[derive(Clone)]
 struct Loaded {
     owner: String,
     decl: Arc<ViewDecl>,
     validator: Arc<jsonschema::Validator>,
     signature: String,
+    offer: Option<Arc<Offer>>,
 }
 
 struct ReadEntry {
@@ -204,6 +217,7 @@ pub fn register(owner: &str, v: ViewDecl) -> anyhow::Result<()> {
         decl: Arc::new(v),
         validator: Arc::new(validator),
         signature,
+        offer: None,
     };
     let fixtures = &candidate.decl.fixtures;
     for (i, f) in fixtures.iter().enumerate() {
@@ -248,6 +262,51 @@ pub fn remove(owner: &str) -> usize {
     let before = table.len();
     table.retain(|e| e.owner != owner);
     before - table.len()
+}
+
+/// Offers a registered view of `owner` to the assistant. Each key is an
+/// `x-fact` prop of its schema; each field is one its read declares. The
+/// same offer again is a no-op. `remove(owner)` takes the offers with the views.
+pub fn offer(owner: &str, type_: &str, o: Offer) -> anyhow::Result<()> {
+    let mut table = VIEWS.write().expect("view lock");
+    let mine = |e: &&mut Loaded| e.decl.type_ == type_ && e.owner == owner;
+    let Some(e) = table.iter_mut().find(mine) else {
+        anyhow::bail!("view {type_} is not a view of {owner}");
+    };
+    if let Some(old) = &e.offer {
+        anyhow::ensure!(**old == o, "view {type_} was offered differently before");
+        return Ok(());
+    }
+    let fields = e.decl.reads.as_deref().and_then(read).map(|r| r.fields);
+    for (prop, fits) in &o.facts {
+        anyhow::ensure!(
+            e.decl.schema["properties"][prop]["x-fact"] == true,
+            "view {type_}: {prop} is not a fact prop"
+        );
+        let Some(fields) = fields else {
+            anyhow::bail!("view {type_} reads nothing, so no field fits {prop}");
+        };
+        for f in fits {
+            let declared = fields.contains(&f.as_str());
+            anyhow::ensure!(declared, "view {type_}: its read has no field {f}");
+        }
+    }
+    e.offer = Some(Arc::new(o));
+    Ok(())
+}
+
+/// The offer of a view, if the assistant may place it.
+pub fn offered(type_: &str) -> Option<Arc<Offer>> {
+    loaded(type_).and_then(|l| l.offer)
+}
+
+/// Every offered view with its offer, by type.
+pub fn offers() -> Vec<(Arc<ViewDecl>, Arc<Offer>)> {
+    let table = VIEWS.read().expect("view lock");
+    let pair = |e: &Loaded| Some((e.decl.clone(), e.offer.clone()?));
+    let mut all: Vec<_> = table.iter().filter_map(pair).collect();
+    all.sort_by(|a, b| a.0.type_.cmp(&b.0.type_));
+    all
 }
 
 /// Adds a dashboard read for `owner`: named `<owner>.<name>`, not a public
@@ -342,6 +401,10 @@ pub fn limits(by: Writer) -> Limits {
 
 /// Every problem of a view tree, with whole-tree pointers
 /// ("/view/children/0/props/value"), at most one structural error per node.
+/// The assistant's tree is also refused when it is empty (`view.empty`),
+/// holds a view it is not offered (`view.not_offered`), a fact path to a
+/// field that does not fit (`view.field`), a numeral in any text
+/// (`view.fact`) or `<` or `>` in any text (`view.markup`).
 pub fn check_view(root: &Node, by: Writer) -> Vec<(String, String)> {
     check_with(root, by, None)
 }
@@ -365,6 +428,10 @@ fn check_with(root: &Node, by: Writer, extra: Option<&Loaded>) -> Vec<(String, S
         && root.version.is_none();
     if root.type_ != VIEW_ROOT || !root.id.is_empty() || !empty || !clean {
         return at("/view", "view.root");
+    }
+    let strict = by == Writer::Assistant;
+    if strict && root.children.is_empty() {
+        return at("/view", "view.empty");
     }
     let lookup = |t: &str| match extra {
         Some(e) if e.decl.type_ == t => Some(e.clone()),
@@ -399,6 +466,10 @@ fn check_with(root: &Node, by: Writer, extra: Option<&Loaded>) -> Vec<(String, S
             out.push((ptr, code.to_owned()));
             continue;
         };
+        if strict && l.offer.is_none() {
+            out.push((format!("{}/type", p.at), "view.not_offered".to_owned()));
+            continue;
+        }
         let d = &l.decl;
         let holds = |t: &str| {
             t == VIEW_ROOT || lookup(t).is_some_and(|x| x.decl.accepts == ViewAccepts::Views)
@@ -414,14 +485,7 @@ fn check_with(root: &Node, by: Writer, extra: Option<&Loaded>) -> Vec<(String, S
         } else if n.version.is_some() {
             Some(("/version", "composition.version"))
         } else if n.on.is_some() {
-            Some((
-                "/on",
-                if by == Writer::Assistant {
-                    "view.on"
-                } else {
-                    "node.on"
-                },
-            ))
+            Some(("/on", if strict { "view.on" } else { "node.on" }))
         } else if n
             .variant
             .as_ref()
@@ -442,6 +506,10 @@ fn check_with(root: &Node, by: Writer, extra: Option<&Loaded>) -> Vec<(String, S
                     .into_iter()
                     .map(|(q, c)| (format!("{}{q}", p.at), c)),
             );
+            continue;
+        }
+        if strict && n.bind.as_ref().is_some_and(|b| any_text(b, &markup)) {
+            out.push((format!("{}/bind", p.at), "view.markup".to_owned()));
             continue;
         }
         out.extend(
@@ -521,13 +589,31 @@ fn bind_check(
     (out, None, Some(fields))
 }
 
+/// A numeral of any script: Latin, Persian and Arabic-Indic digits, and
+/// every other character Unicode calls numeric.
 fn has_digit(s: &str) -> bool {
-    s.chars()
-        .any(|c| c.is_ascii_digit() || ('۰'..='۹').contains(&c) || ('٠'..='٩').contains(&c))
+    s.chars().any(char::is_numeric)
+}
+
+fn markup(s: &str) -> bool {
+    s.contains(['<', '>'])
+}
+
+/// True when `f` holds for a string anywhere in `v`: a value or a key, at
+/// any depth.
+fn any_text(v: &Value, f: &dyn Fn(&str) -> bool) -> bool {
+    match v {
+        Value::String(s) => f(s),
+        Value::Array(a) => a.iter().any(|x| any_text(x, f)),
+        Value::Object(o) => o.iter().any(|(k, x)| f(k) || any_text(x, f)),
+        _ => false,
+    }
 }
 
 /// Props: paths where a fact may come from a read, the rest against the
-/// schema; for the assistant, no literal fact.
+/// schema. For the assistant: no literal fact, no numeral and no markup in
+/// any text, and a fact's path names a field its view's offer lists for it
+/// (one error a prop, markup first).
 fn props_check(
     n: &Node,
     l: &Loaded,
@@ -543,7 +629,10 @@ fn props_check(
         return vec![("/props".to_owned(), "type".to_owned())];
     };
     let schema = &l.decl.schema;
+    let strict = by == Writer::Assistant;
     let mut out = vec![];
+    // Props judged here and left out of the schema check: the paths, and for
+    // the assistant the ones already refused.
     let mut paths = vec![];
     for (k, v) in props {
         let field = &schema["properties"][k];
@@ -554,28 +643,35 @@ fn props_check(
             .as_str()
             .filter(|s| s.starts_with("{{") && s.ends_with("}}"));
         let Some(s) = whole else {
-            let digits = repeat.is_some() && v.as_str().is_some_and(has_digit);
-            if by == Writer::Assistant && (fact || digits) {
-                out.push((at, "view.fact".to_owned()));
-            }
+            let code = match strict {
+                true if any_text(v, &markup) => "view.markup",
+                true if fact || any_text(v, &has_digit) => "view.fact",
+                _ => continue,
+            };
+            paths.push(k.as_str());
+            out.push((at, code.to_owned()));
             continue;
         };
         paths.push(k.as_str());
-        let fields = match (item, repeat) {
-            (Some(f), _) if fact && !f.is_empty() => f,
-            (_, Some(f)) if fact || text => f,
+        // `own`: the path reads the node's own read, so the offer's list applies.
+        let (fields, own) = match (item, repeat) {
+            (Some(f), _) if fact && !f.is_empty() => (f, strict),
+            (_, Some(f)) if fact || text => (f, false),
             _ => {
                 out.push((at, "view.path".to_owned()));
                 continue;
             }
         };
+        let offer = l.offer.as_ref().and_then(|o| o.facts.get(k));
+        let fits = |f: &String| !own || offer.is_some_and(|list| list.contains(f));
         let code = match ExprPath::parse(s) {
             Err(c) => c,
             Ok(p) if p.root != Root::Item => "expr.root",
-            Ok(p) if p.segments.len() == 1 && fields.contains(&p.segments[0].as_str()) => {
-                continue;
+            Ok(p) if p.segments.len() != 1 || !fields.contains(&p.segments[0].as_str()) => {
+                "repeat.field"
             }
-            Ok(_) => "repeat.field",
+            Ok(p) if !fits(&p.segments[0]) => "view.field",
+            Ok(_) => continue,
         };
         out.push((at, code.to_owned()));
     }
@@ -594,7 +690,7 @@ fn schema_check(props: &Value, l: &Loaded, paths: &[&str]) -> Vec<(String, Strin
         crate::validate::schema_errors(&l.validator, props)
     } else {
         let mut schema = l.decl.schema.clone();
-        if let Some(req) = schema["required"].as_array_mut() {
+        if let Some(req) = schema.get_mut("required").and_then(Value::as_array_mut) {
             req.retain(|r| r.as_str().is_none_or(|r| !paths.contains(&r)));
         }
         let Ok(v) = jsonschema::validator_for(&schema) else {
@@ -662,4 +758,33 @@ pub fn apply(
         e.insert(ptr, code.clone(), code);
     }
     if e.is_empty() { Ok(tree) } else { Err(e) }
+}
+
+/// The operations an assistant's view takes; it is offered no other kind.
+pub const ASSISTANT_OPS: [&str; 6] = ["add", "remove", "move", "set", "variant", "bind"];
+
+/// The streaming contract: of `ops` as they have arrived, how many leading
+/// operations are shown and the tree they give. An operation counts only if
+/// it is whole (it reads as a `ChangeOp`, so a node without its id or type
+/// is held back), is one this writer's view takes, and applies after the
+/// ones before it; the shown state is the longest such prefix whose tree
+/// passes [`check_view`]. `(0, root)`: nothing yet.
+pub fn view_prefix(root: &Node, ops: &[Value], by: Writer) -> (usize, Node) {
+    let mut shown = (0, root.clone());
+    let mut tree = root.clone();
+    for (n, raw) in ops.iter().enumerate() {
+        let taken = by == Writer::Person
+            || (raw["op"].as_str()).is_some_and(|kind| ASSISTANT_OPS.contains(&kind));
+        let Some(op) = serde_json::from_value(raw.clone()).ok().filter(|_| taken) else {
+            break;
+        };
+        let Ok(next) = crate::site::change::apply_tree_with(&tree, &[op], &rules(by)) else {
+            break;
+        };
+        tree = next;
+        if check_view(&tree, by).is_empty() {
+            shown = (n + 1, tree.clone());
+        }
+    }
+    shown
 }

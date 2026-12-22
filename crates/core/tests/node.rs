@@ -635,6 +635,81 @@ fn style_keys_by_node_kind() {
     assert_eq!(keys("block"), ["hide_below", "hide_from", "space_after"]);
 }
 
+// ---- UI primitives, gap G1: a full-width section ----
+
+#[test]
+fn a_section_takes_width_full_and_a_block_does_not() {
+    karb_module_blocks::install();
+    let s = node::style_schema();
+    let width = &s["section"]["properties"]["width"];
+    assert_eq!(width["enum"], json!(["narrow", "full", null]));
+    assert_eq!(
+        width["x-labels"],
+        json!(["باریک، برای خواندن", "تمام پهنا، لبه تا لبه", "پیش‌فرض"])
+    );
+    for (kind, form) in s.as_object().unwrap() {
+        if kind != "section" {
+            assert!(form["properties"].get("width").is_none(), "{kind}");
+        }
+    }
+    let page = |section: Value| json!({"slug": "a", "title": "a", "published": true, "doc": {"sections": [section]}});
+    let boxed = |style: Value| {
+        json!({"id": "b1", "type": "box", "props": {}, "style": style,
+            "children": [{"id": "t1", "type": "text", "props": {"markdown": "x"}}]})
+    };
+    let full = page(json!({"width": "full", "blocks": [boxed(json!({"pad": "l"}))]}));
+    assert!(Page::check(&full).is_empty(), "{:?}", Page::check(&full));
+    // Stored flat on the section, and exact through the tree.
+    let p: Page = serde_json::from_value(full.clone()).unwrap();
+    assert_eq!(p.doc.sections[0].width, Some(WidthStep::Full));
+    let root = p.doc.to_node();
+    assert_eq!(
+        root.children[0].style.and_then(|s| s.width),
+        Some(WidthStep::Full)
+    );
+    let back = PageDoc::from_node(&root).unwrap();
+    assert_eq!(serde_json::to_value(back).unwrap(), full["doc"]);
+    // A block takes no width, a box included; a raw value is no step.
+    assert!(!node::style_allowed("box", "width"));
+    let on_box = page(json!({"blocks": [boxed(json!({"width": "full"}))]}));
+    assert_eq!(
+        Page::check(&on_box),
+        [(
+            "/doc/sections/0/blocks/0/style/width".to_owned(),
+            "style.not_allowed".to_owned()
+        )]
+    );
+    assert!(serde_json::from_value::<Style>(json!({"width": "100vw"})).is_err());
+}
+
+/// What a binary without a step does with a stored page that holds it: the
+/// step "wider" stands in here for `full` on an older binary.
+#[test]
+fn an_unknown_width_step_reads_as_no_width_and_only_that() {
+    let stored = json!({"slug": "a", "title": "a", "published": true, "doc": {"sections": [
+        {"id": "top", "band": "muted", "spacing": "loose", "gap": "m", "width": "wider",
+         "hide_below": "tablet", "anchor": "start", "blocks": [
+            {"id": "t", "type": "text", "props": {"markdown": "x"},
+             "style": {"space_after": "l"}}]}]}});
+    // The public page's reader keeps everything but the width.
+    let page = Page::lenient(&stored).unwrap();
+    let s = &page.doc.sections[0];
+    assert_eq!(s.width, None);
+    assert_eq!(s.id.as_deref(), Some("top"));
+    assert_eq!(s.band, Some(Band::Muted));
+    assert_eq!(s.spacing, Some(Spacing::Loose));
+    assert_eq!(s.gap, Some(SpaceStep::M));
+    assert_eq!(s.hide_below, Some(Screen::Tablet));
+    assert_eq!(s.anchor.as_deref(), Some("start"));
+    assert_eq!(
+        s.blocks[0].style.and_then(|st| st.space_after),
+        Some(SpaceStep::L)
+    );
+    // The strict reader, which `page.change` uses, refuses the whole page.
+    let e = serde_json::from_value::<Page>(stored).unwrap_err();
+    assert!(e.to_string().contains("wider"), "{e}");
+}
+
 // ---- UI primitives stage 6a: motion as named steps ----
 
 #[test]
