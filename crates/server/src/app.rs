@@ -760,6 +760,7 @@ async fn build_parts(
     sources.extend(modules.inbox_sources());
     let inbox = Arc::new(karb_core::inbox::Inbox::new(sources)?);
     karb_core::inbox::Inbox::register_commands(&inbox, pool.clone(), &mut commands);
+    crate::colleagues::ensure_roles(&pool).await?;
     commands.register(crate::colleagues::EndTurns);
     let mut declared = modules.subscriptions();
     declared.extend(crate::colleagues::subscriptions());

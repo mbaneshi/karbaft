@@ -6,7 +6,7 @@ pub mod app;
 pub mod app_mounts;
 pub mod bazdid;
 pub mod booking;
-mod colleagues;
+pub mod colleagues;
 pub mod demo_link;
 pub mod end_users;
 mod engine;

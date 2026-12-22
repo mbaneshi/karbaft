@@ -6,9 +6,77 @@
 //! run by a subscription on `user.switched_off` (who: the event's record;
 //! by whom: its actor).
 
-use karb_core::sdk::{Autonomy, Command, CommandError, Ctx, SubscriptionDecl, async_trait};
+use karb_core::sdk::sqlx::SqlitePool;
+use karb_core::sdk::{Autonomy, Command, CommandError, Ctx, SubscriptionDecl, anyhow, async_trait};
+use karb_core::staff;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
+
+/// The secretary: requests, customers, appointments and orders. No
+/// settings, pages, people or keys, and no erase. `write` includes changing
+/// and deleting a record of that type.
+pub const SECRETARY: &[&str] = &[
+    // Requests.
+    "lead:read",
+    "lead:write",
+    "shop_request:read",
+    "shop_request:write",
+    // Orders (the records arrive with the shop's cart), and what was sold.
+    "shop_order:read",
+    "shop_order:write",
+    "shop_payment_claim:read",
+    "shop_product:read",
+    "shop_category:read",
+    // Customers.
+    "crm_contact:read",
+    "crm_contact:write",
+    "crm_business:read",
+    "crm_business:write",
+    "crm_opportunity:read",
+    "crm_opportunity:write",
+    "crm_activity:read",
+    "crm_activity:write",
+    "end_user:read",
+    // Appointments; how they are set up is only read.
+    "booking:read",
+    "booking:write",
+    "appointment:visit",
+    "booking_settings:read",
+    "service:read",
+    "service_requirement:read",
+    "provider:read",
+    "provider_service:read",
+    "location:read",
+    "availability_rule:read",
+    "availability_override:read",
+    "resource_pool:read",
+    "resource_unit:read",
+];
+
+/// The writer: pages, posts and media. No customer data at all.
+pub const WRITER: &[&str] = &[
+    "page:read",
+    "page:write",
+    "post:read",
+    "post:write",
+    "composition:read",
+    "composition:write",
+    "faq_item:read",
+    "faq_item:write",
+    "translation:write",
+    // The site's own files; another person's need `storage:members`.
+    "storage:read",
+    "storage:write",
+];
+
+/// Writes the two ready roles, so a new release's lists reach every site.
+pub(crate) async fn ensure_roles(pool: &SqlitePool) -> anyhow::Result<()> {
+    for (name, perms) in [("secretary", SECRETARY), ("writer", WRITER)] {
+        let perms: Vec<String> = perms.iter().map(|p| (*p).to_owned()).collect();
+        staff::ensure_role(pool, name, &perms).await?;
+    }
+    Ok(())
+}
 
 /// The server's own subscriptions, beside the modules'.
 pub(crate) fn subscriptions() -> Vec<(String, SubscriptionDecl)> {

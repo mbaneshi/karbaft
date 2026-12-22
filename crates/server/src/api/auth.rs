@@ -9,6 +9,7 @@ use axum::{
 };
 use karb_core::auth::{self, User};
 use karb_core::phone_signin::{self, CodeError, Purpose};
+use karb_core::policy::Decision;
 use karb_core::types::phone::normalize_ir_mobile;
 use serde::Deserialize;
 
@@ -53,6 +54,21 @@ impl FromRequestParts<AppState> for CurrentUser {
             Ok(Some(user)) => Ok(CurrentUser(user)),
             Ok(None) => Err(Problem::unauthorized()),
             Err(e) => Err(Problem::internal(&e)),
+        }
+    }
+}
+
+/// A signed-in user who may read the site's visitor statistics.
+pub struct Statistics;
+
+impl FromRequestParts<AppState> for Statistics {
+    type Rejection = Problem;
+
+    async fn from_request_parts(parts: &mut Parts, state: &AppState) -> Result<Self, Problem> {
+        let CurrentUser(user) = CurrentUser::from_request_parts(parts, state).await?;
+        match state.policy.check(&user, "analytics:read") {
+            Decision::Allow => Ok(Statistics),
+            Decision::Deny { .. } => Err(Problem::forbidden()),
         }
     }
 }

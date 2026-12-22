@@ -88,9 +88,6 @@ async fn setup() -> T {
     let owner = create_user(&state.pool, "owner", &test_password(), "admin")
         .await
         .unwrap();
-    staff::ensure_role(&state.pool, "writer", &["page:read".to_owned()])
-        .await
-        .unwrap();
     let mut t = T {
         app,
         state,
@@ -196,7 +193,16 @@ async fn an_added_colleague_signs_in_with_the_link_and_has_only_their_role() {
     let t = setup().await;
     let (id, cookie) = colleague(&t, "nevisande", PHONE, "writer").await;
     let got = send(&t, "GET", "/v1/auth/me", Some(&cookie), Value::Null).await;
-    assert_eq!(got.body["perms"], json!(["page:read"]));
+    let mut expected: Vec<&str> = karb_server::colleagues::WRITER.to_vec();
+    expected.sort_unstable();
+    let mut perms: Vec<&str> = got.body["perms"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(Value::as_str)
+        .collect();
+    perms.sort_unstable();
+    assert_eq!(perms, expected);
     for name in COMMANDS {
         let refused = run(&t, &cookie, name, json!({})).await;
         assert_eq!(refused.status, StatusCode::FORBIDDEN, "{name}");
@@ -441,4 +447,67 @@ async fn a_ready_role_cannot_hold_the_owners_grants() {
     }
     let got = staff::ensure_role(&t.state.pool, "admin", &[]).await;
     assert!(got.is_err());
+}
+
+/// The owner alerts as the settings hold them.
+async fn alert_number(t: &T) -> Value {
+    send(t, "GET", "/v1/settings/notify", Some(&t.owner), Value::Null)
+        .await
+        .body["value"]["sms_phone"]
+        .clone()
+}
+
+#[tokio::test]
+async fn switching_off_shows_who_gets_the_alerts_and_changes_them_only_on_request() {
+    let t = setup().await;
+    let body = json!({"value": {"bale_chat_id": null, "sms_phone": PHONE}, "version": 0});
+    let set = send(&t, "PUT", "/v1/settings/notify", Some(&t.owner), body).await;
+    assert_eq!(set.status, StatusCode::OK, "{}", set.body);
+    let (first, _) = colleague(&t, "avval", PHONE, "writer").await;
+    let (second, _) = colleague(&t, "dovom", OTHER_PHONE, "writer").await;
+
+    let uri = format!("/v1/colleagues/{first}/alerts");
+    let seen = send(&t, "GET", &uri, Some(&t.owner), Value::Null).await;
+    assert_eq!(seen.body["sms_phone"], PHONE);
+    assert_eq!(seen.body["theirs_sms"], true);
+    let uri = format!("/v1/colleagues/{second}/alerts");
+    let seen = send(&t, "GET", &uri, Some(&t.owner), Value::Null).await;
+    assert_eq!(seen.body["theirs_sms"], false);
+
+    // Left alone: the number stays, and the log says so.
+    let uri = format!("/v1/colleagues/{second}/off");
+    let off = send(&t, "POST", &uri, Some(&t.owner), json!({"alerts": null})).await;
+    assert_eq!(off.body["alerts_changed"], false, "{}", off.body);
+    assert_eq!(alert_number(&t).await, PHONE);
+
+    // A number that is not one changes nothing, and the person stays on.
+    let uri = format!("/v1/colleagues/{first}/off");
+    let bad = json!({"alerts": {"sms_phone": "123", "stop_bale": false}});
+    let off = send(&t, "POST", &uri, Some(&t.owner), bad).await;
+    assert_eq!(off.status, StatusCode::UNPROCESSABLE_ENTITY, "{}", off.body);
+    assert!(
+        auth::user_by_id(&t.state.pool, &first)
+            .await
+            .unwrap()
+            .is_some()
+    );
+
+    let new = json!({"alerts": {"sms_phone": "09191234567", "stop_bale": false}});
+    let off = send(&t, "POST", &uri, Some(&t.owner), new).await;
+    assert_eq!(off.body["alerts_changed"], true, "{}", off.body);
+    assert_eq!(alert_number(&t).await, "09191234567");
+    assert!(
+        auth::user_by_id(&t.state.pool, &first)
+            .await
+            .unwrap()
+            .is_none()
+    );
+    let logged: Vec<String> = sqlx::query_scalar(
+        "SELECT after FROM event_log WHERE event = 'user.alerts_reviewed' ORDER BY seq",
+    )
+    .fetch_all(&t.state.pool)
+    .await
+    .unwrap();
+    assert_eq!(logged.len(), 2);
+    assert!(logged[0].contains("false") && logged[1].contains("true"));
 }

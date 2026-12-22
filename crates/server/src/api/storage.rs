@@ -83,12 +83,16 @@ pub struct Caller {
     own: Option<String>,
     /// `Some` for an end user with a narrowed surface.
     limits: Option<MemberLimits>,
+    /// A dashboard user without `storage:members`: the site's own files
+    /// only, never another subject's.
+    site_only: bool,
 }
 
 impl Caller {
     fn scope(&self) -> Scope<'_> {
         match &self.own {
             Some(s) => Scope::Subject(s),
+            None if self.site_only => Scope::Subject(SITE_SUBJECT),
             None => Scope::All,
         }
     }
@@ -98,6 +102,7 @@ impl Caller {
     fn subject_for(&self, requested: Option<&str>) -> Result<String, Problem> {
         match (&self.own, requested) {
             (Some(own), _) => Ok(own.clone()),
+            (None, Some(s)) if self.site_only && s != SITE_SUBJECT => Err(Problem::forbidden()),
             (None, Some(s)) if valid_subject(s) => Ok(s.to_owned()),
             (None, Some(_)) => Err(Problem::invalid_field(
                 "/subject_id",
@@ -155,10 +160,15 @@ impl FromRequestParts<AppState> for Caller {
         } else {
             match CurrentUser::from_request_parts(parts, state).await {
                 Ok(CurrentUser(user)) => {
+                    let site_only = !matches!(
+                        state.policy.check(&user, "storage:members"),
+                        Decision::Allow
+                    );
                     return Ok(Caller {
                         ctx: ctx(user),
                         own: None,
                         limits: None,
+                        site_only,
                     });
                 }
                 Err(e) => e,
@@ -181,6 +191,7 @@ impl FromRequestParts<AppState> for Caller {
                     }),
                     own: Some(subject),
                     limits: resolver.limits(),
+                    site_only: false,
                 })
             }
             _ => Err(refused),
@@ -211,8 +222,11 @@ async fn list(
     }
     let scope = match (&caller.own, &q.subject) {
         (Some(_), _) => caller.scope(),
+        (None, Some(s)) if caller.site_only && s != SITE_SUBJECT => {
+            return Err(Problem::forbidden());
+        }
         (None, Some(s)) => Scope::Subject(s),
-        (None, None) => Scope::All,
+        (None, None) => caller.scope(),
     };
     let limit = q.limit.unwrap_or(50).clamp(1, 200);
     let mut items = state
@@ -634,6 +648,7 @@ async fn set_quota(
     if caller.own.is_some() {
         return Err(Problem::forbidden());
     }
+    caller.require(&state, "storage:quota")?;
     state
         .files
         .storage
