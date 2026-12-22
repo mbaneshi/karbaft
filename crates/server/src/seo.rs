@@ -158,6 +158,12 @@ fn day(ts: &str) -> String {
 }
 
 fn escape(s: &str) -> String {
+    // XML 1.0 has no way to write a control character other than tab and
+    // the two line ends, so one pasted into a title is dropped.
+    let s: String = s
+        .chars()
+        .filter(|c| !c.is_control() || matches!(c, '\t' | '\n' | '\r'))
+        .collect();
     s.replace('&', "&amp;")
         .replace('<', "&lt;")
         .replace('>', "&gt;")
@@ -266,14 +272,14 @@ pub async fn rss(State(state): State<AppState>) -> Response {
     let _ = writeln!(xml, "<title>{}</title>", escape(title));
     let _ = writeln!(xml, "<link>{}/blog</link>", escape(base));
     let _ = writeln!(xml, "<description>{}</description>", escape(title));
-    for post in posts.iter().take(50) {
+    let shown = posts.iter().filter(|post| {
         let path = format!("/blog/{}", post.slug);
-        if hidden
+        !hidden
             .iter()
             .any(|k| karb_module_seo_key(&path).as_deref() == Some(k.as_str()))
-        {
-            continue;
-        }
+    });
+    for post in shown.take(50) {
+        let path = format!("/blog/{}", post.slug);
         let link = format!("{base}{path}");
         let _ = write!(
             xml,
@@ -282,11 +288,12 @@ pub async fn rss(State(state): State<AppState>) -> Response {
             escape(&link),
             escape(&link)
         );
-        if let Some(date) = post
-            .published_at
-            .as_deref()
-            .and_then(|at| chrono::DateTime::parse_from_rfc3339(at).ok())
-        {
+        // A full time, or a bare day (taken as its first minute, UTC).
+        if let Some(date) = post.published_at.as_deref().and_then(|at| {
+            chrono::DateTime::parse_from_rfc3339(at)
+                .or_else(|_| chrono::DateTime::parse_from_rfc3339(&format!("{at}T00:00:00Z")))
+                .ok()
+        }) {
             let _ = write!(xml, "<pubDate>{}</pubDate>", date.to_rfc2822());
         }
         if let Some(excerpt) = crate::posts_source::excerpt_of(&post.body) {

@@ -285,10 +285,12 @@ fn agent_auto_allowed(name: &str) -> bool {
 /// are not among them; a product holds no personal data. Each read is audited with the field
 /// names only, and refuses a visitor.
 const AGENT_READABLE: &[(&str, &[&str])] = &[
-    // What the site shows its visitors on the questions page.
+    // The questions page's own text, drafts included. Text an owner typed:
+    // marked under ADR 0050 point 9, named in the L1 brief.
     ("faq_item", &["answer", "published", "question"]),
     ("lead", &["page", "status"]),
-    // What the booking page shows: never the questions a patient answers.
+    // The booking page's own text, inactive services included; never the
+    // questions a patient answers. Text an owner typed, as above.
     (
         "service",
         &[

@@ -1875,6 +1875,12 @@ const KNOWN_CAUSE_GAPS: [&str; 0] = [];
 const CAUSE_NOT_APPLICABLE: &[&str] = &[
     // The generated reads for agents (`x-agent` fields). Each is read only
     // and writes its audit event (field names, no values) and nothing else.
+    "faq_item.read",
+    "faq_item.find",
+    #[cfg(feature = "appointments")]
+    "service.read",
+    #[cfg(feature = "appointments")]
+    "service.find",
     #[cfg(feature = "leads")]
     "lead.read",
     #[cfg(feature = "leads")]

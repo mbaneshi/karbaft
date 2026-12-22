@@ -23,6 +23,11 @@ async fn the_feed_lists_published_posts_only_newest_first() {
                    "published": true, "published_at": "2026-12-10T08:00:00Z"}),
         ),
         (
+            "p4",
+            json!({"title": "روز\u{000B}تنها <b>", "slug": "day-only", "body": "متن",
+                   "published": true, "published_at": "2026-11-20"}),
+        ),
+        (
             "p3",
             json!({"title": "پیش‌نویس", "slug": "draft", "body": "متن",
                    "published": false, "published_at": null}),
@@ -56,6 +61,11 @@ async fn the_feed_lists_published_posts_only_newest_first() {
     let first = xml.find("/blog/first").expect("the first post");
     assert!(newer < first, "newest first: {xml}");
     assert!(!xml.contains("/blog/draft"), "a draft is not in the feed");
+    assert!(xml.contains("<title>روزتنها &lt;b&gt;</title>"), "{xml}");
+    assert!(
+        xml.contains("<pubDate>Fri, 20 Nov 2026 00:00:00 +0000</pubDate>"),
+        "a bare day gets a date: {xml}"
+    );
     assert!(xml.contains("<title>اول &amp; دوم</title>"), "{xml}");
     assert!(xml.contains("<description>خلاصهٔ اول</description>"), "{xml}");
     assert!(!xml.contains("متن کامل اول"), "the body is not in the feed");
