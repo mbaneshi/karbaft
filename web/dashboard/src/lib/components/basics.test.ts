@@ -15,6 +15,7 @@ import NumberField from './NumberField.svelte';
 import Skeleton from './Skeleton.svelte';
 import TextField from './TextField.svelte';
 import Toggle from './Toggle.svelte';
+import ToggleGroup from './ToggleGroup.svelte';
 
 const text = (t: string) => createRawSnippet(() => ({ render: () => `<span>${t}</span>` }));
 
@@ -184,5 +185,50 @@ describe('status components', () => {
 		const { container } = render(Skeleton, { lines: 4 });
 		expect(container.querySelectorAll('.bar')).toHaveLength(4);
 		expect(container.querySelector('.skeleton')).toHaveAttribute('aria-hidden', 'true');
+	});
+});
+
+describe('ToggleGroup', () => {
+	const items = [
+		{ value: 'a', label: 'پیدا شده', note: '۴' },
+		{ value: 'b', label: 'تماس گرفتیم' },
+		{ value: 'c', label: 'از دست رفت', disabled: true }
+	];
+	const pressed = () => screen.getAllByRole('button').map((b) => b.getAttribute('aria-pressed'));
+
+	it('names the group and says of every button whether it is pressed', () => {
+		render(ToggleGroup, { label: 'مرحله', items, value: 'b' });
+		expect(screen.getByRole('group', { name: 'مرحله' })).toBeInTheDocument();
+		expect(pressed()).toEqual(['false', 'true', 'false']);
+		expect(screen.getByRole('button', { name: 'پیدا شده ۴' })).toBeInTheDocument();
+	});
+
+	it('keeps one pressed at a time and releases it on a second press', async () => {
+		const onchange = vi.fn();
+		render(ToggleGroup, { label: 'مرحله', items, value: 'b', onchange });
+		await fireEvent.click(screen.getByRole('button', { name: 'پیدا شده ۴' }));
+		expect(pressed()).toEqual(['true', 'false', 'false']);
+		expect(onchange).toHaveBeenLastCalledWith('a');
+		await fireEvent.click(screen.getByRole('button', { name: 'پیدا شده ۴' }));
+		expect(pressed()).toEqual(['false', 'false', 'false']);
+		expect(onchange).toHaveBeenLastCalledWith('');
+	});
+
+	it('lets several be pressed with multiple', async () => {
+		const onchange = vi.fn();
+		render(ToggleGroup, { label: 'مرحله', items, multiple: true, values: ['a'], onchange });
+		await fireEvent.click(screen.getByRole('button', { name: 'تماس گرفتیم' }));
+		expect(pressed()).toEqual(['true', 'true', 'false']);
+		expect(onchange).toHaveBeenLastCalledWith(['a', 'b']);
+	});
+
+	it('does not press a disabled button, and has one tab stop', async () => {
+		const onchange = vi.fn();
+		render(ToggleGroup, { label: 'مرحله', items, onchange });
+		const off = screen.getByRole('button', { name: 'از دست رفت' });
+		expect(off).toBeDisabled();
+		await fireEvent.click(off);
+		expect(onchange).not.toHaveBeenCalled();
+		expect(screen.getAllByRole('button').filter((b) => b.getAttribute('tabindex') === '0')).toHaveLength(1);
 	});
 });
