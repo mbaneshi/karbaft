@@ -171,6 +171,8 @@ export const REQUESTS = bilingual({
 	emptyText: 'با فرم بالا نخستین دمو را بخواهید.',
 	cols: { site: 'سایت', business: 'کسب‌وکار', city: 'شهر', state: 'وضعیت', actions: 'کار' },
 	accept: 'تأیید',
+	retry: 'دوباره بفرست',
+	retried: 'دوباره فرستاده می‌شود.',
 	suspend: 'توقف',
 	resume: 'ادامه',
 	accepted: 'تأیید شد؛ سرور ساخت را شروع می‌کند.',

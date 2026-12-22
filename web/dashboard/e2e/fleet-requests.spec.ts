@@ -30,7 +30,8 @@ const ROWS = [
 	row('r3', 'demo-sina', 'ready', { link_sent: true, purpose: 'client' }),
 	row('r4', 'demo-rose', 'link_failed'),
 	row('r5', 'demo-park', 'failed', { failed_step: 'pack_applied' }),
-	row('r6', 'demo-arya', 'suspended')
+	row('r6', 'demo-arya', 'suspended'),
+	row('r7', 'demo-mehr', 'failed', { failed_step: 'host_old' })
 ];
 
 type View = 'list' | 'empty';

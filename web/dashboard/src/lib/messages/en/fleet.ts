@@ -130,6 +130,8 @@ export const REQUESTS = {
 	emptyText: 'Use the form above to ask for the first demo.',
 	cols: { site: 'Site', business: 'Business', city: 'City', state: 'Status', actions: 'Action' },
 	accept: 'Accept',
+	retry: 'Send again',
+	retried: 'It will be sent again.',
 	suspend: 'Suspend',
 	resume: 'Resume',
 	accepted: 'Accepted; the server is starting the build.',

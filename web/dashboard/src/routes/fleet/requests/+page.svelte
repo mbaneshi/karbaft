@@ -261,11 +261,14 @@
 		}
 	}
 
-	async function act(verb: 'accept' | 'suspend' | 'resume', id: string) {
+	/** Failed before any host took the job (`RETRYABLE_STEPS` in the fleet module). */
+	const RETRYABLE = ['host_old', 'refused', 'host'];
+
+	async function act(verb: 'accept' | 'retry' | 'suspend' | 'resume', id: string) {
 		busy = `${verb}:${id}`;
 		try {
 			await siteAction(verb, id);
-			toasts.show({ accept: REQUESTS.accepted, suspend: REQUESTS.suspended, resume: REQUESTS.resumed }[verb], 'success');
+			toasts.show({ accept: REQUESTS.accepted, retry: REQUESTS.retried, suspend: REQUESTS.suspended, resume: REQUESTS.resumed }[verb], 'success');
 			await load();
 		} catch (err) {
 			const codes = err instanceof Problem ? Object.values(err.error_codes ?? {}) : [];
@@ -516,6 +519,8 @@
 							<td class="actions" data-label={REQUESTS.cols.actions}>
 								{#if st === 'requested'}
 									<Button variant="primary" loading={busy === `accept:${r.id}`} onclick={() => act('accept', r.id)}>{REQUESTS.accept}</Button>
+								{:else if st === 'failed' && RETRYABLE.includes(r.data.failed_step ?? '')}
+									<Button loading={busy === `retry:${r.id}`} onclick={() => act('retry', r.id)}>{REQUESTS.retry}</Button>
 								{:else if st === 'ready' || st === 'link_failed'}
 									<Button loading={busy === `suspend:${r.id}`} onclick={() => act('suspend', r.id)}>{REQUESTS.suspend}</Button>
 								{:else if st === 'suspended'}

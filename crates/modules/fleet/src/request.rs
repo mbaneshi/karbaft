@@ -227,7 +227,41 @@ async fn start_job(
             "the request is not in a state this command acts on",
         ));
     }
-    let job_id = new_job_id(ctx)?;
+    // Only `fleet.site.retry` acts on a failed request.
+    if req.state == RequestState::Failed {
+        let step = req.failed_step.as_deref().unwrap_or_default();
+        if !RETRYABLE_STEPS.contains(&step) {
+            return Err(invalid(
+                "/id",
+                "ran",
+                "something may already exist on the host: this request is not tried again",
+            ));
+        }
+        // The name may have been asked for again since it failed.
+        let others: i64 = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+            "SELECT COUNT(*) FROM {TABLE}
+             WHERE id != ?1 AND json_extract(data, '$.site') = ?2
+               AND json_extract(data, '$.state') != 'failed'"
+        )))
+        .bind(id)
+        .bind(&req.site)
+        .fetch_one(tx.conn())
+        .await
+        .map_err(anyhow::Error::from)?;
+        if others > 0 {
+            return Err(invalid(
+                "/site",
+                "taken",
+                "this site name is already asked for",
+            ));
+        }
+    }
+    // A retry keeps the job's number: a host that did get it takes the repeat
+    // as the same job, so a site is never made twice.
+    let job_id = match req.job_id.clone() {
+        Some(job_id) if req.state == RequestState::Failed => job_id,
+        _ => new_job_id(ctx)?,
+    };
     req.state = to;
     req.job_id = Some(job_id.clone());
     req.failed_step = None;
@@ -258,6 +292,38 @@ impl Command for Accept {
 
     async fn execute(&self, ctx: &Ctx, input: IdInput) -> Result<JobOutput, CommandError> {
         let from = [RequestState::Requested];
+        start_job(
+            &self.db,
+            ctx,
+            Self::NAME,
+            &input.id,
+            &from,
+            RequestState::Accepted,
+        )
+        .await
+    }
+}
+
+/// The failed steps of a request whose job no host ever took: the host was
+/// too old, refused it outright, or is not listed.
+pub const RETRYABLE_STEPS: &[&str] = &["host_old", "refused", "host"];
+
+/// `fleet.site.retry`: send a failed request again, as it is. People only.
+pub struct Retry {
+    pub db: Db,
+}
+
+#[async_trait]
+impl Command for Retry {
+    const NAME: &'static str = "fleet.site.retry";
+    const DESCRIPTION: &'static str = "Send a failed site request to its host again, unchanged; only one whose job no host ever took.";
+    const PERMISSION: &'static str = "fleet:accept";
+    const AUTONOMY: Autonomy = Autonomy::Ask;
+    type Input = IdInput;
+    type Output = JobOutput;
+
+    async fn execute(&self, ctx: &Ctx, input: IdInput) -> Result<JobOutput, CommandError> {
+        let from = [RequestState::Failed];
         start_job(
             &self.db,
             ctx,

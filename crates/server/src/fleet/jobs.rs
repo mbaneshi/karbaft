@@ -338,10 +338,16 @@ impl Follower<'_> {
             })
     }
 
+    /// A failure of the control room's own making. Once a host had taken a
+    /// job for this site the step says so (`…_later`), and the request is
+    /// not offered for retry: something may exist there.
     async fn fail(&self, row: &RequestRow, step: &str) {
         let mut next = row.data.clone();
         next.state = RequestState::Failed;
-        next.failed_step = Some(step.to_owned());
+        next.failed_step = Some(match row.data.state {
+            RequestState::Accepted => step.to_owned(),
+            _ => format!("{step}_later"),
+        });
         self.save(row, next).await;
     }
 

@@ -660,6 +660,37 @@ async fn only_a_sample_asks_the_host_for_sample_data() {
     }
 }
 
+/// A job the host had already taken is refused on the repeat: the step says
+/// so, and the request is not offered for retry.
+#[tokio::test]
+async fn a_refusal_after_the_host_took_the_job_is_not_retryable() {
+    let w = world().await;
+    let (id, job) = w.accepted().await;
+    w.follow().await;
+    w.agent.jobs.lock().unwrap().remove(&job);
+    w.agent.refuse_posts.store(true, Ordering::SeqCst);
+    w.follow().await;
+    assert_eq!(w.row(&id).await["failed_step"], "refused_later");
+}
+
+/// A retry posts the same job number again.
+#[tokio::test]
+async fn a_retried_request_keeps_its_job_number() {
+    let w = world().await;
+    let (id, job) = w.accepted().await;
+    w.agent.refuse_posts.store(true, Ordering::SeqCst);
+    w.follow().await;
+    assert_eq!(w.row(&id).await["failed_step"], "refused");
+    w.agent.refuse_posts.store(false, Ordering::SeqCst);
+    let again = w.run("fleet.site.retry", json!({"id": id})).await;
+    assert_eq!(again["job_id"], job.as_str());
+    w.follow().await;
+    let posts = w.agent.posts();
+    assert_eq!(posts.len(), 1, "{posts:?}");
+    assert_eq!(posts[0].1["job_id"], job.as_str());
+    assert_eq!(w.row(&id).await["state"], "provisioning");
+}
+
 #[tokio::test]
 async fn nothing_is_posted_without_a_zone() {
     let w = world_with_zone(None).await;

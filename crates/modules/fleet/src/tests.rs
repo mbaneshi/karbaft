@@ -450,6 +450,7 @@ async fn accept_is_the_owners_and_an_agent_must_ask() {
     for (name, perm) in [
         ("fleet.site.request", "fleet:request"),
         ("fleet.site.accept", "fleet:accept"),
+        ("fleet.site.retry", "fleet:accept"),
         ("fleet.site.suspend", "fleet:lifecycle"),
         ("fleet.site.resume", "fleet:lifecycle"),
     ] {
@@ -624,4 +625,94 @@ async fn what_a_request_is_for_is_fixed_once_it_has_a_job() {
     let row = site.get("fleet_site_request", &id).await.unwrap();
     assert_eq!(row["data"]["purpose"], "client");
     change(|d| d["city"] = json!("تبریز")).await.unwrap();
+}
+
+/// A failed request as the follower leaves it.
+async fn failed_at(site: &TestSite, name: &str, phone: &str, step: &str) -> String {
+    let id = site
+        .run("fleet.site.request", ask(name, phone))
+        .await
+        .unwrap()["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let row = site.get("fleet_site_request", &id).await.unwrap();
+    let mut data = row["data"].clone();
+    data["state"] = json!("failed");
+    data["failed_step"] = json!(step);
+    site.run(
+        "fleet_site_request.update",
+        json!({"id": id, "data": data, "version": row["version"]}),
+    )
+    .await
+    .unwrap();
+    id
+}
+
+#[tokio::test]
+async fn a_request_no_host_took_is_tried_again_once() {
+    let site = requests_site().await;
+    for (n, step) in ["host_old", "refused", "host"].into_iter().enumerate() {
+        let id = failed_at(
+            &site,
+            &format!("demo-{n}-x"),
+            &format!("0912000000{n}"),
+            step,
+        )
+        .await;
+        let first = site
+            .run("fleet.site.retry", json!({"id": id}))
+            .await
+            .unwrap();
+        // A double tap is the same job.
+        let again = site
+            .run("fleet.site.retry", json!({"id": id}))
+            .await
+            .unwrap();
+        assert_eq!(first["job_id"], again["job_id"], "{step}");
+        let row = site.get("fleet_site_request", &id).await.unwrap();
+        assert_eq!(row["data"]["state"], "accepted", "{step}");
+        assert!(row["data"]["failed_step"].is_null(), "{step}");
+    }
+}
+
+#[tokio::test]
+async fn a_request_that_ran_on_a_host_is_not_tried_again() {
+    let site = requests_site().await;
+    for (n, step) in ["provisioned", "preflight", "refused_later"]
+        .into_iter()
+        .enumerate()
+    {
+        let id = failed_at(
+            &site,
+            &format!("demo-{n}-x"),
+            &format!("0912000000{n}"),
+            step,
+        )
+        .await;
+        let e = site
+            .run("fleet.site.retry", json!({"id": id}))
+            .await
+            .unwrap_err();
+        assert!(matches!(e, CommandError::Invalid(_)), "{step}: {e:?}");
+    }
+}
+
+#[tokio::test]
+async fn retry_is_refused_when_the_name_was_asked_for_again_and_for_an_agent() {
+    let site = requests_site().await;
+    let id = failed_at(&site, "demo-one", "09120000001", "refused").await;
+    let e = site
+        .run_as(&site.agent(), "fleet.site.retry", json!({"id": id}))
+        .await
+        .unwrap_err();
+    assert!(matches!(e, CommandError::NeedsApproval), "{e:?}");
+    site.run("fleet.site.request", ask("demo-one", "09120000002"))
+        .await
+        .unwrap();
+    let e = site
+        .run("fleet.site.retry", json!({"id": id}))
+        .await
+        .unwrap_err();
+    assert!(matches!(e, CommandError::Invalid(_)), "{e:?}");
 }

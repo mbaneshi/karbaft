@@ -102,6 +102,6 @@ export const listSiteRequests = () =>
 
 const command = <T>(name: string, input: unknown) => request<T>('POST', `/v1/commands/${name}`, input);
 export const requestSite = (input: NewSiteRequest) => command<{ id: string }>('fleet.site.request', input);
-/** `fleet.site.accept`, `fleet.site.suspend` or `fleet.site.resume` on one request. */
-export const siteAction = (verb: 'accept' | 'suspend' | 'resume', id: string) =>
+/** `fleet.site.accept`, `.retry`, `.suspend` or `.resume` on one request. */
+export const siteAction = (verb: 'accept' | 'retry' | 'suspend' | 'resume', id: string) =>
 	command<{ id: string; job_id: string }>(`fleet.site.${verb}`, { id });

@@ -79,6 +79,17 @@ describe('make a demo', () => {
 		vi.useRealTimers();
 	});
 
+	it('offers to send again only a request no host took', async () => {
+		setRows([req('a', 'demo-a', 'failed', { failed_step: 'host_old' }), req('b', 'demo-b', 'failed', { failed_step: 'provisioned' })]);
+		vi.mocked(api.siteAction).mockResolvedValue({ id: 'a', job_id: 'j' });
+		render(Page);
+		await screen.findByText('demo-a');
+		const buttons = screen.getAllByRole('button', { name: REQUESTS.retry });
+		expect(buttons).toHaveLength(1);
+		await fireEvent.click(buttons[0]);
+		await waitFor(() => expect(api.siteAction).toHaveBeenCalledWith('retry', 'a'));
+	});
+
 	it('accept runs fleet.site.accept and reloads', async () => {
 		setRows([req('a', 'demo-a', 'requested')]);
 		vi.mocked(api.siteAction).mockResolvedValue({ id: 'a', job_id: 'j' });
