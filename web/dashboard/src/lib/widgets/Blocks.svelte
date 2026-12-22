@@ -1,27 +1,30 @@
 <script lang="ts">
-	import { dropIndex, reorder } from './reorder';
-	import { movedTo } from '$lib/messages/pagePreview';
+	import { getContext } from 'svelte';
 	import Button from '$lib/components/Button.svelte';
 	import { faDigits } from '$lib/components/digits';
-	import { fieldMessage } from '$lib/messages';
 	import { UI } from '$lib/messages/ui';
-	import { under } from '$lib/pointers';
-	import SchemaForm from '$lib/SchemaForm.svelte';
+	import { getSettings } from '$lib/api/settings';
+	import { PAGE_JOURNAL, type PageJournal } from '$lib/pageOps';
 	import BlockPicker from './BlockPicker.svelte';
 	import LessonHint from './LessonHint.svelte';
-	import type { BlockDef, Errors, FieldSchema } from '$lib/types';
-
-	interface Block {
-		id: string;
-		type: string;
-		/** Absent: the type's default layout. */
-		variant?: string;
-		props: Record<string, unknown>;
-	}
+	import StyleFields from './StyleFields.svelte';
+	import Outline from './Outline.svelte';
+	import { isContainer, type Block, type OutlineCx } from './outline';
+	import type { Errors, FieldSchema, ObjectSchema } from '$lib/types';
 	const BAND_LABELS = { light: UI.bandLight, muted: UI.bandMuted, brand: UI.bandBrand, inverse: UI.bandInverse };
 	type Band = keyof typeof BAND_LABELS;
+	interface Section {
+		id?: string;
+		band?: Band;
+		spacing?: string;
+		gap?: string;
+		width?: string;
+		hide_below?: string;
+		hide_from?: string;
+		blocks: Block[];
+	}
 	interface Doc {
-		sections: { band?: Band; spacing?: string; blocks: Block[] }[];
+		sections: Section[];
 	}
 	/** Section backgrounds, «همرنگ صفحه» (none) first; each shown with a colour chip. */
 	const BANDS: ('' | Band)[] = ['', ...(Object.keys(BAND_LABELS) as Band[])];
@@ -31,12 +34,13 @@
 		if (band) value.sections[i].band = band as Band;
 		else delete value.sections[i].band;
 	}
-	function setVariant(block: Block, def: BlockDef, v: string) {
-		// The default layout is stored as no variant (v1 shape).
-		if (v === def.variants?.[0]?.id) delete block.variant;
-		else block.variant = v;
+	/** A section's style keys are stored flat on it; `space_block` is its `spacing`. */
+	const sectionKey = (k: string) => (k === 'space_block' ? 'spacing' : k);
+	function sectionWrite(section: Section, k: string, v: unknown) {
+		const s = section as unknown as Record<string, unknown>;
+		if (v === undefined) delete s[sectionKey(k)];
+		else s[sectionKey(k)] = v;
 	}
-
 	let {
 		id,
 		label,
@@ -46,77 +50,72 @@
 		errorCodes = {}
 	}: { id: string; label: string; field: FieldSchema; value: Doc; errorCodes?: Errors } = $props();
 
+	/** The section's style form: the swatches above already set its surface. */
+	const sectionStyle = $derived.by((): ObjectSchema | undefined => {
+		const s = field['x-style']?.section;
+		if (!s) return undefined;
+		const properties = Object.fromEntries(Object.entries(s.properties ?? {}).filter(([k]) => k !== 'surface'));
+		return { ...s, properties, 'x-order': (s['x-order'] ?? []).filter((k) => k !== 'surface') };
+	});
 	/** Every type the page sections may hold (chrome blocks fill the site's slots, never a section). */
 	const defs = $derived((field['x-blocks'] ?? []).filter((d) => d.group !== 'chrome'));
+
+	/**
+	 * The page builder's switch (the `layout` settings group, UI primitives
+	 * stage 5b-2), read once; off on any error. Off, the picker offers no
+	 * container and nothing can be selected or wrapped; a stored container
+	 * still shows, and can be edited, emptied or removed.
+	 */
+	let builder = $state(false);
+	$effect(() => {
+		getSettings('layout').then(
+			(r) => (builder = r.value?.enabled === true),
+			() => (builder = false)
+		);
+	});
+	const journal = getContext<PageJournal | undefined>(PAGE_JOURNAL);
+
 	/** The picker's options by purpose group, in catalogue order; ungrouped types last. */
 	const grouped = $derived.by(() => {
+		const offered = defs.filter((d) => builder || !isContainer(d));
 		const groups = (field['x-block-groups'] ?? []).filter((g) => g.id !== 'chrome');
-		const out = groups.map((g) => ({ label: g.label, defs: defs.filter((d) => d.group === g.id) })).filter((g) => g.defs.length);
-		const rest = defs.filter((d) => !groups.some((g) => g.id === d.group));
+		const out = groups.map((g) => ({ label: g.label, defs: offered.filter((d) => d.group === g.id) })).filter((g) => g.defs.length);
+		const rest = offered.filter((d) => !groups.some((g) => g.id === d.group));
 		return rest.length ? [...out, { label: '', defs: rest }] : out;
 	});
-	function newId() {
+	function newId(prefix = 'b') {
 		const bytes = crypto.getRandomValues(new Uint8Array(8));
 		const chars = 'abcdefghijklmnopqrstuvwxyz0123456789';
-		return `b-${Array.from(bytes, (b) => chars[b % chars.length]).join('')}`;
+		return `${prefix}-${Array.from(bytes, (b) => chars[b % chars.length]).join('')}`;
 	}
 
 	function addSection() {
-		value.sections.push({ blocks: [] });
+		value.sections.push({ id: newId('s'), blocks: [] });
 	}
 	function removeSection(i: number) {
 		value.sections.splice(i, 1);
 	}
 	function addBlock(i: number, type: string) {
-		if (!defs.some((d) => d.type === type)) return;
+		if (!grouped.some((g) => g.defs.some((d) => d.type === type))) return;
 		value.sections[i].blocks.push({ id: newId(), type, props: {} });
-	}
-	function removeBlock(i: number, j: number) {
-		value.sections[i].blocks.splice(j, 1);
 	}
 	/** Said to screen readers after a block moves. */
 	let announce = $state('');
-	function put(i: number, from: number, to: number) {
-		const blocks = value.sections[i].blocks;
-		if (to < 0 || to >= blocks.length || from === to) return;
-		const name = defs.find((d) => d.type === blocks[from].type)?.label ?? blocks[from].type;
-		value.sections[i].blocks = reorder(blocks, from, to);
-		announce = movedTo(name, faDigits(to + 1));
-	}
-	function move(i: number, j: number, by: -1 | 1) {
-		put(i, j, j + by);
-	}
 
-	/** Dragging by the handle: the pointer's height over the section's blocks decides the place. */
-	let root: HTMLElement | undefined = $state();
-	function drag(e: PointerEvent, i: number, j: number) {
-		if (e.button > 0) return;
-		const handle = e.currentTarget as HTMLElement;
-		const section = handle.closest('.section');
-		const els = () => [...(section?.querySelectorAll<HTMLElement>('.block') ?? [])];
-		let target = j;
-		const over = (ev: PointerEvent) => {
-			target = Math.min(dropIndex(els().map((b) => b.getBoundingClientRect()), ev.clientY), els().length - 1);
-			els().forEach((b, n) => b.toggleAttribute('data-drop', n === target && target !== j));
-		};
-		const end = (ev: PointerEvent) => {
-			window.removeEventListener('pointermove', over);
-			window.removeEventListener('pointerup', end);
-			window.removeEventListener('pointercancel', end);
-			els().forEach((b) => b.removeAttribute('data-drop'));
-			if (ev.type === 'pointerup') put(i, j, target);
-		};
-		window.addEventListener('pointermove', over);
-		window.addEventListener('pointerup', end);
-		window.addEventListener('pointercancel', end);
-	}
-	const blockError = (i: number, j: number, key: 'type' | 'id' | 'variant') => {
-		const c = errorCodes[`/sections/${i}/blocks/${j}/${key}`];
-		return c ? fieldMessage(c) : undefined;
-	};
+	const cx: OutlineCx = $derived({
+		id,
+		field,
+		defs,
+		grouped,
+		errorCodes,
+		builder,
+		journal,
+		announce: (text: string) => (announce = text),
+		newId
+	});
 </script>
 
-<div class="blocks" role="group" aria-labelledby="{id}-l" bind:this={root}>
+<div class="blocks" role="group" aria-labelledby="{id}-l">
 	<span id="{id}-l" class="title">{label}</span>
 	<p class="kit-visually-hidden" role="status" aria-live="polite">{announce}</p>
 	{#each value.sections as section, i (i)}
@@ -148,62 +147,18 @@
 				</div>
 				<LessonHint id="bands" />
 			</fieldset>
-			{#each section.blocks as block, j (block.id)}
-				{@const def = defs.find((d) => d.type === block.type)}
-				<div class="block" role="group" aria-label={def?.label ?? block.type}>
-					<div class="head">
-						<h3>{def?.label ?? block.type}</h3>
-						<div class="tools">
-							<button type="button" class="grip" aria-label={UI.drag} title={UI.drag} onpointerdown={(e) => drag(e, i, j)}>⠿</button>
-							<Button variant="quiet" icon="arrow-up" aria-label={UI.moveUp} title={UI.moveUp} onclick={() => move(i, j, -1)} disabled={j === 0} />
-							<Button
-								variant="quiet"
-								icon="arrow-down"
-								aria-label={UI.moveDown}
-								title={UI.moveDown}
-								onclick={() => move(i, j, 1)}
-								disabled={j === section.blocks.length - 1}
-							/>
-							<Button variant="quiet" icon="trash" onclick={() => removeBlock(i, j)}>{UI.removeBlock}</Button>
-						</div>
-					</div>
-					{#each [blockError(i, j, 'type'), blockError(i, j, 'id'), blockError(i, j, 'variant')] as msg}
-						{#if msg}<p class="error" role="alert">{msg}</p>{/if}
-					{/each}
-					{#if def && (def.variants?.length ?? 0) > 1}
-						<fieldset class="choice">
-							<legend>{UI.blockVariant}</legend>
-							<div class="layouts">
-								{#each def.variants ?? [] as v (v.id)}
-									<label class="layout">
-										<input
-											type="radio"
-											name="{id}-{i}-{j}-variant"
-											value={v.id}
-											checked={(block.variant ?? def.variants?.[0]?.id) === v.id}
-											onchange={() => setVariant(block, def, v.id)}
-										/>
-										<span class="layout-text">
-											<span class="layout-name">{v.label}</span>
-											{#if v.hint}<span class="layout-hint">{v.hint}</span>{/if}
-										</span>
-									</label>
-								{/each}
-							</div>
-							<LessonHint id="ladder" />
-						</fieldset>
-					{/if}
-					{#if def}
-						<SchemaForm
-							bare
-							idPrefix="{id}-{i}-{j}-"
-							schema={def.schema}
-							bind:value={block.props}
-							errorCodes={under(errorCodes, `/sections/${i}/blocks/${j}/props`)}
-						/>
-					{/if}
-				</div>
-			{/each}
+			{#if sectionStyle}
+				{#key section}
+					<StyleFields
+						idPrefix="{id}-{i}-style-"
+						label={UI.sectionStyle}
+						schema={sectionStyle}
+						read={(k) => (section as unknown as Record<string, unknown>)[sectionKey(k)]}
+						write={(k, v) => sectionWrite(section, k, v)}
+					/>
+				{/key}
+			{/if}
+			<Outline {cx} bind:list={section.blocks} prefix="{id}-{i}" ptr="/sections/{i}/blocks" />
 			<BlockPicker groups={grouped} where={name} onpick={(t) => addBlock(i, t)} />
 			<p class="learn"><LessonHint id="blocks" /> {UI.aboutBlocks}</p>
 		</div>
@@ -223,22 +178,15 @@
 		font-size: var(--font-size-sm);
 		font-weight: 600;
 	}
-	.section,
-	.block {
+	.section {
 		display: flex;
 		flex-direction: column;
 		min-inline-size: 0;
 		padding: var(--space-inset-card);
 		border: 1px solid var(--color-border-default);
 		border-radius: var(--radius-card);
-	}
-	.section {
 		background: var(--color-surface-sunken);
 		gap: var(--space-gap-inline);
-	}
-	.block {
-		background: var(--color-surface-raised);
-		margin-block-end: var(--space-gap-inline);
 	}
 	.head {
 		display: flex;
@@ -248,44 +196,13 @@
 		gap: var(--space-gap-inline);
 		margin-block-end: var(--space-gap-inline);
 	}
-	h2,
-	h3 {
-		margin: 0;
-	}
 	h2 {
+		margin: 0;
 		font-size: var(--font-size-lg);
-	}
-	h3 {
-		font-size: var(--font-size-md);
 	}
 	.heading {
 		display: flex;
 		align-items: center;
-	}
-	.tools {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 0.25rem;
-	}
-	.grip {
-		min-block-size: var(--size-touch);
-		min-inline-size: var(--size-touch);
-		font: inherit;
-		font-size: var(--font-size-lg);
-		color: var(--color-text-muted);
-		background: none;
-		border: 0;
-		border-radius: var(--radius-control);
-		cursor: grab;
-		touch-action: none;
-	}
-	.grip:focus-visible {
-		outline: var(--size-focus-ring) solid var(--color-focus-ring);
-	}
-	/* The block the dragged one will land on. */
-	.block:global([data-drop]) {
-		outline: 2px dashed var(--color-text-brand);
-		outline-offset: 2px;
 	}
 	.choice {
 		margin: 0 0 var(--space-gap-inline);
@@ -299,14 +216,12 @@
 		font-size: var(--font-size-sm);
 		font-weight: 600;
 	}
-	.chips,
-	.layouts {
+	.chips {
 		display: flex;
 		flex-wrap: wrap;
 		gap: 0.5rem;
 	}
-	.chip,
-	.layout {
+	.chip {
 		position: relative;
 		display: inline-flex;
 		align-items: center;
@@ -318,23 +233,16 @@
 		background: var(--color-surface-raised);
 		cursor: pointer;
 	}
-	.layout {
-		flex: 1 1 12rem;
-		align-items: flex-start;
-	}
-	.chip:has(input:checked),
-	.layout:has(input:checked) {
+	.chip:has(input:checked) {
 		border-color: var(--color-surface-inverse);
 		box-shadow: inset 0 0 0 1px var(--color-surface-inverse);
 		background: var(--color-surface-selected);
 	}
-	.chip:has(input:focus-visible),
-	.layout:has(input:focus-visible) {
+	.chip:has(input:focus-visible) {
 		outline: var(--size-focus-ring) solid var(--color-focus-ring);
 		outline-offset: 2px;
 	}
-	.chip input,
-	.layout input {
+	.chip input {
 		position: absolute;
 		opacity: 0;
 		inline-size: 1px;
@@ -363,28 +271,11 @@
 	.band-inverse {
 		background: var(--color-text-default);
 	}
-	.layout-text {
-		display: flex;
-		flex-direction: column;
-		gap: 0.1rem;
-	}
-	.layout-name {
-		font-weight: 600;
-	}
-	.layout-hint {
-		color: var(--color-text-muted);
-		font-size: var(--font-size-sm);
-	}
 	.learn {
 		display: flex;
 		align-items: center;
 		margin: 0;
 		color: var(--color-text-muted);
-		font-size: var(--font-size-sm);
-	}
-	.error {
-		margin: 0 0 var(--space-gap-inline);
-		color: var(--color-state-danger);
 		font-size: var(--font-size-sm);
 	}
 </style>

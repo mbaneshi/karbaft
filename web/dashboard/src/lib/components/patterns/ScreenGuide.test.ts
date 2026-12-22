@@ -43,6 +43,21 @@ describe('screen guides', () => {
 		expect(screen.getByText(text.why)).toBeTruthy();
 	});
 
+	it('says how the list relates to the others, and does not repeat the line the header shows (#177)', () => {
+		render(ScreenGuide, { path: '/z', text: { ...text, related: 'به کسب‌وکار وصل است' }, shown: text.why });
+		expect(screen.getByText('به کسب‌وکار وصل است')).toBeTruthy();
+		expect(screen.queryByText(text.why)).toBeNull();
+		expect(screen.getAllByRole('listitem')).toHaveLength(3);
+	});
+
+	it('carries the plain-language copy of the customer screens (#177)', () => {
+		for (const path of ['/e/crm_business', '/e/crm_contact', '/e/crm_opportunity', '/e/crm_activity', '/crm']) {
+			expect(GUIDES[path].related, path).toBeTruthy();
+		}
+		expect(GUIDES['/e/crm_business'].why).toContain('هر مشتری یا سرنخ یک کسب‌وکار است');
+		expect(GUIDES['/end-users'].why).toContain('نه مدیران داشبورد');
+	});
+
 	it('still closes when the browser refuses storage', async () => {
 		vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
 			throw new Error('blocked');

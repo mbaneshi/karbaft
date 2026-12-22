@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { entityPayload, settingsValue } from './entityPayload';
+import { emptyFor, entityPayload, settingsValue } from './entityPayload';
 
 const schema = {
 	required: ['title'],
@@ -68,5 +68,14 @@ describe('settingsValue', () => {
 		const a = settingsValue(chrome, {});
 		(a.menu as unknown[]).push({});
 		expect(settingsValue(chrome, {}).menu).toEqual([]);
+	});
+});
+
+describe('emptyFor (UI primitives stage 3b)', () => {
+	it('an object field starts as an empty object', () => {
+		expect(emptyFor({ type: 'object', properties: {} })).toEqual({});
+	});
+	it('an optional choice starts as null, not an empty string', () => {
+		expect(emptyFor({ type: ['string', 'null'], enum: ['a', null] })).toBeNull();
 	});
 });

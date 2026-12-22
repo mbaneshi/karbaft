@@ -52,6 +52,14 @@
 //!   `db.read()` is a snapshot that is always rolled back; `db.get`/`db.list`
 //!   read the module's entities.
 //!
+//! # Public sources (UI primitives stage 4, Binding)
+//! `ModuleBuilder::source(SourceDecl { .. })` declares a named public read a
+//! page block may show: its record (no personal data: not an intake record,
+//! no retention rule), the fields a visitor may see, the filters and a
+//! maximum. A module block that reads names its own module's source in
+//! `BlockDef.data.reads`. Checked at boot; the kernel keeps only the declared
+//! fields and never returns more than the limit.
+//!
 //! # Public pages (ADR 0026)
 //! `ModuleBuilder::public_page(PublicPage { .. })` mounts a page whose loader
 //! reads through a read-only [`Read`]; `templates` ships its templates
@@ -62,6 +70,22 @@
 //! segment for a built browser app. The site config names its directory in
 //! `[apps] <module id>`; without it nothing is served.
 //!
+//! # The base catalogue (UI primitives stage 5a)
+//! The page blocks every site has are not kernel code: `crates/modules/blocks`
+//! declares them as one [`catalogue::Catalogue`] and the server installs it
+//! at boot with [`catalogue::install`], before any module registers its
+//! blocks. The kernel checks every entry and keeps one table of every block
+//! with its owner (the base catalogue, its own header and footer, modules).
+//!
+//! # Run-once jobs
+//! `at(conn, ctx, module, Once { .. })` schedules a command to run once at a
+//! set time, on the caller's own transaction; `cancel_key` cancels it while
+//! it is pending. The command must be safe to run twice. A long one calls
+//! `progress(pool, ctx, done, total, step)`, which renews its lease and returns
+//! `Flow::Stop` once a person has asked it to stop. To end the job cancelled,
+//! the command then returns an error; a command that returns `Ok` is recorded
+//! `done` with the outcome `ok_after_stop`.
+//!
 //! # Tests
 //! With the `testkit` feature (a module's dev-dependency),
 //! `testkit::TestSite::new` builds a throwaway site with the given modules
@@ -71,12 +95,17 @@ pub use crate::auth::{Actor, ActorKind};
 pub use crate::command::{Autonomy, Command, CommandError, FieldErrors};
 pub use crate::ctx::Ctx;
 pub use crate::entity::Entity;
+pub use crate::inbox::{Call, InboxItem, InboxSource};
+pub use crate::jobs::{Flow, JobDecl, Lane, Once, at, cancel_key, progress};
 pub use crate::module::{AppMount, Module, ModuleBuilder};
 pub use crate::module_db::{Audit, Db, Read, Tx};
 pub use crate::public_page::{
     PageError, PageFuture, PageInput, PublicPage, SitemapEntry, SitemapFuture,
 };
-pub use crate::site::{BlockDef, BlockLoader, ModuleBlock, Slot, Variant};
+pub use crate::site::action::BlockAct;
+pub use crate::site::source::{BlockRead, SourceDecl, SourceQuery, SourceRead};
+pub use crate::site::{Accepts, BlockData, BlockDef, Layout, ModuleBlock, Slot, Variant};
+pub use crate::text::Lang;
 pub use crate::types::PHONE;
 /// The canonical Iranian mobile (`0912…`) of any accepted spelling; the
 /// normalizer behind `x-type phone`.
@@ -103,6 +132,19 @@ pub mod notify {
 /// commits. Commands never call a provider themselves (K5).
 pub mod outbox {
     pub use crate::outbox::enqueue;
+}
+
+/// Bindings and the read through a source, as the renderer runs them (for a
+/// module's tests of its own sources).
+pub mod source {
+    pub use crate::site::source::{Bind, bind_errors, binding_of, read, source};
+}
+
+/// The base block catalogue: the page blocks every site has
+/// (`crates/modules/blocks`). Installed once at boot; a module adds its own
+/// blocks with `ModuleBuilder::block`.
+pub mod catalogue {
+    pub use crate::site::blocks::{Catalogue, install, uninstall};
 }
 
 /// The Jalali calendar and Persian digits.

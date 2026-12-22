@@ -260,3 +260,40 @@ async fn stale_approve_is_409() {
         "changeset.stale"
     );
 }
+
+#[tokio::test]
+async fn a_page_change_previews_the_moved_block() {
+    let t = setup().await;
+    let agent = Ctx::system(Actor {
+        sub: "agent:x".into(),
+        username: "agent".into(),
+        perms: vec!["*:*".into()],
+        kind: ActorKind::Agent,
+    });
+    let id = t
+        .state
+        .changesets
+        .propose(
+            &agent,
+            "جابه‌جایی",
+            vec![Op {
+                command: "page.change".into(),
+                input: json!({"page_id": t.page_id, "version": 1, "ops": [
+                    {"op": "add", "parent": "section-1", "after": "hero",
+                     "node": {"id": "note", "type": "text", "props": {"markdown": "بند جابه‌جاشده"}}},
+                    {"op": "move", "id": "note", "parent": "section-1", "after": null}
+                ]}),
+            }],
+            None,
+        )
+        .await
+        .unwrap();
+    let uri = format!("/v1/changesets/{id}/preview/{}", t.page_id);
+    let (status, headers, body) = call(&t.app, "GET", &uri, Some(&t.admin), None).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let moved = body.find("بند جابه‌جاشده").expect("the moved block renders");
+    let hero = body.find("تیتر قدیمی").expect("the hero renders");
+    assert!(moved < hero, "the moved block comes first");
+    assert!(body.contains(BANNER));
+    assert_eq!(headers["x-robots-tag"], "noindex");
+}

@@ -31,6 +31,10 @@ export const isNullable = (f: FieldSchema) => Array.isArray(f.type) && f.type.in
 /** A value of the right type for a widget-bound field that has none yet. */
 export function emptyFor(f: FieldSchema): unknown {
 	if (f['x-widget'] === 'blocks') return { sections: [] };
+	// A group of fields (an object with `properties`) starts empty; its fields fill in when it renders.
+	if (f.properties && (f.type === 'object' || f.type === undefined)) return {};
+	// An optional choice starts as its «none» value.
+	if (isNullable(f) && f.enum) return null;
 	if (f['x-widget'] === 'bale_link') return null;
 	if (isNullable(f) && f['x-widget'] === undefined && !(f.type as string[]).includes('string')) return null;
 	if (f.type === 'array') return [];

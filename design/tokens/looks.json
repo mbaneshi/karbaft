@@ -1,0 +1,16 @@
+{
+  "$description": "The looks (ADR 0035, #670; spec 2026-12-17-theme-engine-design.md) as data: each look's id, its Persian label and the token values it sets, in the order the form lists them. A look's motif (its rules on block markup) stays in themes/default/looks.html. \"v1\" never changes: a changed look is a new derivation version. Values are CSS, kept verbatim.",
+  "v1": [
+    { "id": "classic", "label": "کلاسیک", "set": {} },
+    { "id": "soft", "label": "نرم و مدرن", "set": { "radius.card": "1.5rem", "radius.control": "999px" } },
+    { "id": "minimal", "label": "مینیمال", "set": { "radius.card": "0", "radius.control": "0", "font.heading-weight": "300" } },
+    { "id": "civic", "label": "رسمی و ساده", "set": { "radius.card": ".25rem", "radius.control": ".25rem", "font.heading-weight": "700" } },
+    { "id": "editorial", "label": "مجله‌ای", "set": { "radius.card": "0", "radius.control": "0", "font.heading-weight": "300" } },
+    { "id": "bento", "label": "بنتو", "set": { "radius.card": "1.75rem", "radius.control": "1rem" } },
+    { "id": "neo", "label": "نئوبروتالیسم", "set": { "radius.card": ".5rem", "radius.control": ".5rem", "font.heading-weight": "900" } },
+    { "id": "nature", "label": "طبیعی و خاکی", "set": { "radius.card": "2.5rem", "radius.control": "999px" } },
+    { "id": "haft-rang", "label": "کاشی هفت‌رنگ", "set": { "radius.card": "1rem", "radius.control": "999px" } },
+    { "id": "girih", "label": "گره‌چینی", "set": { "radius.card": "0", "radius.control": "0", "font.heading-weight": "500" } },
+    { "id": "orosi", "label": "ارسی", "set": { "radius.card": ".5rem", "radius.control": ".5rem" } }
+  ]
+}

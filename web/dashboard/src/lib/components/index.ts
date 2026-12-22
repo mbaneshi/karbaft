@@ -14,6 +14,7 @@ export { default as Dialog } from './Dialog.svelte';
 export { default as EmptyState } from './EmptyState.svelte';
 export { default as ErrorPanel } from './ErrorPanel.svelte';
 export { default as Field } from './Field.svelte';
+export { default as FilePicker } from './FilePicker.svelte';
 export { default as Icon } from './Icon.svelte';
 export { default as JalaliCalendar } from './JalaliCalendar.svelte';
 export { default as Link } from './Link.svelte';

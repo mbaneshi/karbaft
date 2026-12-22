@@ -22,6 +22,10 @@ pub const CHANGESET_DAYS: i64 = 365;
 /// FD-25: Bazdid's daily visit paths are kept 30 days; their aggregates stay.
 pub const VISIT_SESSION_DAYS: i64 = 30;
 
+/// S3a-7: finished run-once jobs (`done`, `cancelled`, `failed`) are kept
+/// 30 days; their input may name a customer. Pending and running rows stay.
+pub const JOB_ONCE_DAYS: i64 = 30;
+
 /// Telemetry (`ai_invocation`) is kept 400 days. The table's delete trigger
 /// uses the same number: change both together.
 pub const AI_INVOCATION_DAYS: i64 = 400;
@@ -47,6 +51,8 @@ pub struct Report {
     pub chat_links: crate::bot_link::Swept,
     /// Expired dashboard sign-in codes (#192).
     pub user_codes: u64,
+    /// Finished run-once jobs past [`JOB_ONCE_DAYS`].
+    pub run_once_jobs: u64,
 }
 
 /// The ids an entity's retention rule selects, oldest first; `?1` is the cutoff.
@@ -134,6 +140,14 @@ pub async fn sweep(
         .execute(pool)
         .await?
         .rows_affected();
+
+    report.run_once_jobs = sqlx::query(
+        "DELETE FROM job_once WHERE status IN ('done', 'cancelled', 'failed') AND finished_at < ?",
+    )
+    .bind(to_db(now - Duration::days(JOB_ONCE_DAYS)))
+    .execute(pool)
+    .await?
+    .rows_affected();
 
     report.end_users = crate::end_user::sweep(pool, now).await?;
     report.chat_links = crate::bot_link::sweep(pool, now).await?;

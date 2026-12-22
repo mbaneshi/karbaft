@@ -4,6 +4,9 @@
 	import { page } from '$app/state';
 	import { createEntity, deleteEntity, getEntity, listEntities, revisions as fetchRevisions, updateEntity } from '$lib/api/entities';
 	import { modules } from '$lib/api/modules';
+	import { runCommand } from '$lib/api/commands';
+	import { setContext } from 'svelte';
+	import { PAGE_JOURNAL, PageJournal, asFormProblem, pageChange, withSectionIds, type Doc } from '$lib/pageOps';
 	import { NETWORK_ERROR, Problem } from '$lib/api';
 	import { Badge, ErrorPanel, Link, PageHeader, Skeleton, toasts } from '$lib/components';
 	import { EntityForm, type CommandRunner, type EntityDescription } from '$lib/components/patterns';
@@ -15,13 +18,24 @@
 	import Button from '$lib/components/Button.svelte';
 	import Sheet from '$lib/components/Sheet.svelte';
 	import { PAGE_PREVIEW } from '$lib/messages/pagePreview';
+	import { PAGE_CONVERSATION, PAGE_EXAMPLES } from '$lib/messages/pageConversation';
+	import { changeset as getChangeset } from '$lib/api/agent';
+	import { Conversation } from '$lib/components/patterns';
+	import type { ChangesetView } from '$lib/types';
 	import PagePreview from './PagePreview.svelte';
+	import ProposalPreview from './ProposalPreview.svelte';
 
 	/**
 	 * One entity's editor on the kit: the EntityForm pattern over the
 	 * entity's JSON schema (block editor and markdown fields included), the
 	 * kit's error summary and field errors, save and delete with a
 	 * confirmation dialog, and the version history with restore.
+	 *
+	 * A saved page has two ways in (spec 2026-12-20-conversation-first-editor-design.md):
+	 * «گفت‌وگو» first, the assistant with this page as its context, and «فرم»
+	 * second. A turn that proposes a change shows that changeset's preview where
+	 * the draft preview was, with approve and reject beside it; after approval
+	 * the form and the preview reload from the saved page.
 	 */
 	let info = $state<EntityInfo | null>(null);
 	let saved = $state<Record<string, unknown>>({});
@@ -31,10 +45,18 @@
 	let history = $state<Revision[]>([]);
 	let restored = $state(false);
 	let formKey = $state(0);
+	/** The outline's wraps and unwraps of saved blocks, sent first on save (UI primitives stage 5b-2). */
+	const journal = new PageJournal();
+	setContext(PAGE_JOURNAL, journal);
+	const docOf = (d: Record<string, unknown>) => (d.doc ? withSectionIds(d.doc as Doc) : undefined);
 
 	/** The form as typed, for the live preview of a page. */
 	let live = $state<Record<string, unknown> | null>(null);
 	let sheet = $state(false);
+	/** Which way in is shown; both stay mounted so typing in the form survives a switch. */
+	let way = $state<'talk' | 'form'>('talk');
+	/** The assistant's pending proposal for this page, shown instead of the draft preview. */
+	let proposal = $state<ChangesetView | null>(null);
 	const media = typeof matchMedia === 'function' ? matchMedia('(min-width: 64rem)') : null;
 	let wide = $state(media?.matches ?? false);
 	$effect(() => {
@@ -71,11 +93,13 @@
 				version = 0;
 			} else {
 				const row = await getEntity(type, id);
-				saved = row.data;
+				// A page's sections carry ids, so a save can name what moved.
+				saved = type === 'page' && row.data.doc ? { ...row.data, doc: withSectionIds(row.data.doc as Doc) } : row.data;
 				version = row.version;
 				void loadHistory();
 			}
 			draftStart = saved;
+			journal.reset(docOf(saved));
 			formKey++;
 			info = found;
 		} catch (e) {
@@ -114,10 +138,44 @@
 	const run: CommandRunner = async (name, input) => {
 		const i = input as { id?: string; data?: Record<string, unknown>; version?: number };
 		if (name === 'create') return createEntity(type, i.data ?? {});
+		if (name === 'update' && type === 'page' && !restored) {
+			// A page saves as operations; a restored revision is a whole-page write.
+			const change = { page_id: i.id, version: i.version, ...pageChange(saved, i.data ?? {}, journal.ops) };
+			return runCommand<{ version: number }>('page.change', change).catch((e) => Promise.reject(asFormProblem(e)));
+		}
 		if (name === 'update') return updateEntity(type, i.id!, i.data ?? {}, i.version!);
 		await deleteEntity(type, i.id!, i.version!);
 		return {};
 	};
+
+	/** The saved page again, without hiding the screen (after an approval). */
+	async function reloadSaved() {
+		try {
+			const row = await getEntity(type, id);
+			// As in `load`: a page's sections carry ids, so the next save can name what moved.
+			saved = type === 'page' && row.data.doc ? { ...row.data, doc: withSectionIds(row.data.doc as Doc) } : row.data;
+			version = row.version;
+			draftStart = saved;
+			restored = false;
+			journal.reset(docOf(saved));
+			formKey++;
+			void loadHistory();
+		} catch (e) {
+			failure = e instanceof Problem ? problemMessage(e) : NETWORK_ERROR;
+		}
+	}
+
+	async function onproposal(changesetId: string) {
+		proposal = await getChangeset(changesetId);
+	}
+
+	async function ondecided(status: 'approved' | 'rejected') {
+		proposal = null;
+		if (status === 'approved') {
+			toasts.show(PAGE_CONVERSATION.approved, 'success');
+			await reloadSaved();
+		} else toasts.show(PAGE_CONVERSATION.rejected, 'info');
+	}
 
 	async function onsaved(r: { id: string; version: number; data: Record<string, unknown> }) {
 		if (isNew) {
@@ -128,6 +186,7 @@
 		version = r.version;
 		saved = r.data;
 		restored = false;
+		journal.reset(docOf(saved));
 		toasts.show(ENTITIES.saved, 'success');
 		void loadHistory();
 	}
@@ -141,6 +200,7 @@
 	function restore(data: Record<string, unknown>) {
 		draftStart = structuredClone($state.snapshot(data));
 		restored = true;
+		journal.reset(docOf(saved));
 		formKey++;
 	}
 
@@ -156,6 +216,8 @@
 			? { slug: String(live.slug), title: String(live.title ?? ''), doc: live.doc ?? { sections: [] } }
 			: null
 	);
+	/** Conversation-first editing: a saved page of the site. */
+	const talkable = $derived(type === 'page' && !isNew);
 	const hasPublished = $derived(info?.schema?.properties?.published?.type === 'boolean');
 </script>
 
@@ -176,6 +238,24 @@
 
 	<div class="layout" class:composer={type === 'page' && wide}>
 		<section class="card form">
+			{#if talkable}
+				<div class="ways" role="group" aria-label={PAGE_CONVERSATION.ways}>
+					<button type="button" aria-pressed={way === 'talk'} onclick={() => (way = 'talk')}>{PAGE_CONVERSATION.talk}</button>
+					<button type="button" aria-pressed={way === 'form'} onclick={() => (way = 'form')}>{PAGE_CONVERSATION.form}</button>
+				</div>
+				<div class="talk" hidden={way !== 'talk'}>
+					<p class="intro">{PAGE_CONVERSATION.intro}</p>
+					<Conversation
+						idPrefix="page-talk"
+						variant="panel"
+						storageKey="page.conversation.{id}"
+						context={{ type: 'page', id }}
+						examples={PAGE_EXAMPLES}
+						{onproposal}
+					/>
+				</div>
+			{/if}
+			<div class="form-way" hidden={talkable && way !== 'form'}>
 			{#if restored}<p class="notice" role="status">{ENTITIES.restoredNotice}</p>{/if}
 			{#key formKey}
 				<EntityForm
@@ -193,10 +273,15 @@
 					onchange={(d) => (live = d)}
 				/>
 			{/key}
+			</div>
 		</section>
 		{#if type === 'page' && wide && previewDraft}
 			<div class="composer-preview">
-				<PagePreview draft={previewDraft} />
+				{#if proposal}
+					<ProposalPreview changeset={proposal} pageId={id} {ondecided} />
+				{:else}
+					<PagePreview draft={previewDraft} />
+				{/if}
 				{#if !isNew}<Revisions revisions={history} onrestore={restore} />{/if}
 			</div>
 		{:else if !isNew}
@@ -204,9 +289,26 @@
 		{/if}
 	</div>
 	{#if type === 'page' && !wide && previewDraft}
-		<p><Button onclick={() => (sheet = true)}>{PAGE_PREVIEW.open}</Button></p>
-		<Sheet bind:open={sheet} title={PAGE_PREVIEW.title}>
-			<PagePreview draft={previewDraft} />
+		<p>
+			{#if proposal}
+				<Button variant="primary" onclick={() => (sheet = true)}>{PAGE_CONVERSATION.openProposal}</Button>
+			{:else}
+				<Button onclick={() => (sheet = true)}>{PAGE_PREVIEW.open}</Button>
+			{/if}
+		</p>
+		<Sheet bind:open={sheet} title={proposal ? PAGE_CONVERSATION.proposal : PAGE_PREVIEW.title}>
+			{#if proposal}
+				<ProposalPreview
+					changeset={proposal}
+					pageId={id}
+					ondecided={(s) => {
+						sheet = false;
+						void ondecided(s);
+					}}
+				/>
+			{:else}
+				<PagePreview draft={previewDraft} />
+			{/if}
 		</Sheet>
 	{/if}
 {/if}
@@ -241,6 +343,43 @@
 		border: 1px solid var(--color-border-default);
 		border-radius: var(--radius-card);
 		min-inline-size: 0;
+	}
+	.ways {
+		display: flex;
+		gap: var(--space-gap-inline);
+		margin-block-end: var(--space-gap-stack);
+	}
+	.ways button {
+		min-block-size: var(--size-touch);
+		padding-inline: 1rem;
+		font: inherit;
+		color: inherit;
+		background: none;
+		border: 1px solid var(--color-border-strong);
+		border-radius: var(--radius-pill);
+		cursor: pointer;
+	}
+	.ways button[aria-pressed='true'] {
+		background: var(--color-surface-selected);
+		border-color: var(--color-text-brand);
+		font-weight: 600;
+	}
+	.ways button:focus-visible {
+		outline: var(--size-focus-ring) solid var(--color-focus-ring);
+		outline-offset: 2px;
+	}
+	.talk {
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-gap-stack);
+	}
+	.talk[hidden],
+	.form-way[hidden] {
+		display: none;
+	}
+	.intro {
+		margin: 0;
+		color: var(--color-text-muted);
 	}
 	.notice {
 		margin: 0 0 var(--space-gap-stack);

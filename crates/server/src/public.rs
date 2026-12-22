@@ -1,5 +1,6 @@
 //! The public site: pages, blog, theme static files, form submissions.
 
+use crate::style::StyleUse;
 use crate::{
     analytics::{self, Visit},
     app::AppState,
@@ -15,10 +16,12 @@ use axum::{
     routing::{get, post},
 };
 use karb_core::settings::site::SiteSettings;
+use karb_core::site::source;
 use karb_core::site::{
-    Band, Block, ChromeSettings, Page, PageDoc, Post, Section, Spacing, block_def,
-    chrome::SlotBlock, props_valid, theme::ThemeSettings,
+    Band, Block, ChromeSettings, Page, Post, Spacing, block_def, node::Node, props_valid,
+    theme::ThemeSettings,
 };
+use karb_core::theme::scale::{Screen, SpaceStep, WidthStep};
 use minijinja::{Value, context, value::Serde};
 use serde::Deserialize;
 use std::collections::BTreeMap;
@@ -336,17 +339,42 @@ pub(crate) async fn base_ctx_in(
         None => theme(state).await,
     };
     let css = crate::tokens::site_css(&theme);
-    let theme = context! {
-        css => Value::from_safe_string(css.to_string()),
-        preset => theme.preset.id(),
-        derivation_version => theme.derivation_version,
-        type_pair => Value::from(Serde(&theme.type_pair)),
-        roundness => Value::from(Serde(&theme.roundness)),
-        density => Value::from(Serde(&theme.density)),
-        motion => Value::from(Serde(&theme.motion)),
+    // Every scale value is a checked `Css` (no `;`, braces, quotes or `<`),
+    // so it is safe inside a `<style>`.
+    let scales = theme.scales();
+    let safe = |c: &karb_core::theme::scale::Css| Value::from_safe_string(c.as_str().to_owned());
+    let theme = Value::from(std::collections::BTreeMap::from([
+        ("css", Value::from_safe_string(css.to_string())),
+        ("preset", Value::from(theme.preset.id())),
+        ("derivation_version", Value::from(theme.derivation_version)),
+        ("type_pair", Value::from(Serde(&theme.type_pair))),
+        ("roundness", Value::from(Serde(&theme.roundness))),
+        ("density", Value::from(Serde(&theme.density))),
+        ("motion", Value::from(Serde(&theme.motion))),
         // `classic` is how every site looked before looks existed: no attribute.
-        look => match Value::from(Serde(&theme.look)).as_str() { Some("classic") | None => Value::UNDEFINED, Some(l) => Value::from(l) },
-    };
+        (
+            "look",
+            match theme.look.as_str() {
+                "classic" => Value::UNDEFINED,
+                l => Value::from(l),
+            },
+        ),
+        ("look_css", Value::from_safe_string(theme.look_css())),
+        ("fonts", Value::from(Serde(&theme.fonts()))),
+        (
+            "screen",
+            context! { small => safe(&scales.screen.small), tablet => safe(&scales.screen.tablet), desktop => safe(&scales.screen.desktop) },
+        ),
+        (
+            "width",
+            context! { narrow => safe(&scales.width.narrow), page => safe(&scales.width.page) },
+        ),
+        // A list of pairs, not `context!`: `type` is a Rust keyword.
+        (
+            "type",
+            context! { display => safe(&scales.type_.steps.display) },
+        ),
+    ]));
     (site, theme)
 }
 
@@ -397,17 +425,17 @@ fn menu_items(
 
 /// Renders one chrome slot; `None` (the theme's built-in fallback) when the
 /// block cannot render.
-fn render_slot(state: &AppState, slot: &SlotBlock, extra: Value) -> Option<Value> {
-    let def = block_def(slot.type_)?;
-    if props_valid(slot.type_, &slot.props) != Some(true) {
+fn render_slot(state: &AppState, slot: &Node, extra: Value) -> Option<Value> {
+    let def = block_def(&slot.type_)?;
+    if props_valid(&slot.type_, &slot.props) != Some(true) {
         tracing::warn!(slot = slot.type_, "chrome props invalid; built-in fallback");
         return None;
     }
     let variant = def
-        .variant(Some(&slot.variant))
+        .variant(slot.variant.as_deref())
         .or_else(|| def.variant(None))?;
     let ctx = context! {
-        block => context! { type => slot.type_, variant => variant.id, props => Value::from(Serde(&slot.props)) },
+        block => context! { type => slot.type_.as_str(), variant => variant.id, props => Value::from(Serde(&slot.props)) },
         ..extra
     };
     match state.renderer.render(variant.template, ctx) {
@@ -485,7 +513,7 @@ pub(crate) async fn nav_pages(state: &AppState) -> Vec<Value> {
         };
     rows.iter()
         .filter_map(|(data,)| serde_json::from_str::<serde_json::Value>(data).ok())
-        .filter_map(|v| lenient_page(&v))
+        .filter_map(|v| Page::lenient(&v))
         .filter(|p| p.published && p.slug != "home" && p.slug != "privacy")
         .map(|p| context! { slug => p.slug, title => p.title })
         .collect()
@@ -499,7 +527,7 @@ pub(crate) async fn load_page(state: &AppState, slug: &str) -> anyhow::Result<Op
             .await?;
     let Some((data,)) = row else { return Ok(None) };
     let v: serde_json::Value = serde_json::from_str(&data)?;
-    Ok(lenient_page(&v).filter(|p| p.published))
+    Ok(Page::lenient(&v).filter(|p| p.published))
 }
 
 /// A stored page by id, published or not (the changeset preview of a
@@ -511,112 +539,226 @@ pub(crate) async fn load_page_by_id(state: &AppState, id: &str) -> anyhow::Resul
         .await?;
     let Some((data,)) = row else { return Ok(None) };
     let v: serde_json::Value = serde_json::from_str(&data)?;
-    Ok(lenient_page(&v))
+    Ok(Page::lenient(&v))
 }
 
-/// Builds a `Page` block by block: a malformed block is skipped with a
-/// warning instead of failing the whole page.
-pub(crate) fn lenient_page(v: &serde_json::Value) -> Option<Page> {
-    let slug = v["slug"].as_str()?.to_owned();
-    let title = v["title"].as_str().unwrap_or("").to_owned();
-    let published = v["published"].as_bool().unwrap_or(false);
-    let sections = v["doc"]["sections"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .map(|s| Section {
-            band: serde_json::from_value::<Band>(s["band"].clone()).ok(),
-            spacing: serde_json::from_value::<Spacing>(s["spacing"].clone()).ok(),
-            anchor: s["anchor"].as_str().map(str::to_owned),
-            blocks: s["blocks"]
-                .as_array()
-                .into_iter()
-                .flatten()
-                .filter_map(|b| match serde_json::from_value::<Block>(b.clone()) {
-                    Ok(b) => Some(b),
-                    Err(e) => {
-                        tracing::warn!(page = %slug, error = %e, "malformed block; skipped");
-                        None
-                    }
-                })
-                .collect(),
-        })
-        .collect();
-    Some(Page {
-        slug,
-        title,
-        doc: PageDoc { sections },
-        published,
-    })
-}
+/// How long a source's read may take before its block is skipped.
+const SOURCE_READ_LIMIT: std::time::Duration = std::time::Duration::from_secs(2);
 
-/// How long a module's block loader may take before the block is skipped.
-const MODULE_BLOCK_LOAD: std::time::Duration = std::time::Duration::from_secs(2);
-
-/// The data of every module block on the page whose module is on, by block
-/// id; a block whose loader fails or is too slow is left out (and so skipped).
-async fn module_block_data(state: &AppState, page: &Page) -> BTreeMap<String, serde_json::Value> {
+/// What every block that reads shows, by block id, from one read-only
+/// snapshot: each node of the page's tree at any depth, with its binding
+/// (`source::binding_of`), read through the kernel (declared fields, the
+/// limit), identical bindings once, each within [`SOURCE_READ_LIMIT`]. A
+/// block whose module or whose source's module is off, whose binding is
+/// invalid, or whose read fails or is late is left out (and so skipped). A
+/// module block that reads nothing maps to null, as before.
+async fn bound_data(
+    state: &AppState,
+    page: &Page,
+    lang: Option<karb_core::text::Lang>,
+) -> BTreeMap<String, serde_json::Value> {
     let mut out = BTreeMap::new();
-    let mine = page
-        .doc
-        .sections
-        .iter()
-        .flat_map(|s| &s.blocks)
-        .filter_map(|b| karb_core::site::module_block(&b.type_).map(|m| (b, m)));
+    let mut done: Vec<(source::Bind, Option<serde_json::Value>)> = vec![];
     let mut read = None;
-    for (block, (_, module, load)) in mine {
-        if !state.modules.is_enabled(&module) {
+    let tree = page.doc.to_node();
+    for (_, n) in tree.walk() {
+        let module = karb_core::site::module_block(&n.type_).map(|m| m.1);
+        if module
+            .as_ref()
+            .is_some_and(|m| !state.modules.is_enabled(m))
+        {
             continue;
         }
-        let Some(load) = load else {
-            out.insert(block.id.clone(), serde_json::Value::Null);
+        let reads = karb_core::site::reads_of(&n.type_);
+        let Some(bind) = source::binding_of(&n.props, n.bind.as_ref(), reads.as_ref()) else {
+            if module.is_some() && reads.is_none() {
+                out.insert(n.id.clone(), serde_json::Value::Null);
+            }
             continue;
         };
+        let on =
+            source::source(&bind.from).is_some_and(|(owner, _)| state.modules.is_enabled(&owner));
+        if !on {
+            continue;
+        }
+        if let Some((_, got)) = done.iter().find(|(b, _)| *b == bind) {
+            if let Some(v) = got {
+                out.insert(n.id.clone(), v.clone());
+            }
+            continue;
+        }
         if read.is_none() {
             read = karb_core::sdk::Read::begin(&state.read_pool).await.ok();
         }
-        let Some(read) = read.as_mut() else { continue };
-        match tokio::time::timeout(MODULE_BLOCK_LOAD, load(read, &block.props)).await {
-            Ok(Ok(v)) => {
-                out.insert(block.id.clone(), v);
-            }
+        let Some(r) = read.as_mut() else { continue };
+        let got = match tokio::time::timeout(SOURCE_READ_LIMIT, source::read(r, &bind, lang)).await
+        {
+            Ok(Ok(v)) => Some(v),
             Ok(Err(e)) => {
-                tracing::warn!(page = %page.slug, block = %block.id, error = ?e, "module block data failed; skipped")
+                tracing::warn!(page = %page.slug, block = %n.id, error = ?e, "bound data failed; skipped");
+                None
             }
             Err(_) => {
-                tracing::warn!(page = %page.slug, block = %block.id, "module block data timed out; skipped")
+                tracing::warn!(page = %page.slug, block = %n.id, "bound data timed out; skipped");
+                None
             }
+        };
+        if let Some(v) = &got {
+            out.insert(n.id.clone(), v.clone());
         }
+        done.push((bind, got));
     }
     out
 }
 
+/// Per-block data, by block id, at any depth: form state, booking views,
+/// bound data, and the site the block templates read.
+struct RenderCx<'a> {
+    form: &'a FormState,
+    bookings: &'a BTreeMap<String, Value>,
+    bound: &'a BTreeMap<String, serde_json::Value>,
+    site: &'a Value,
+}
+
+/// One page block and what it holds (UI primitives stage 5b). A leaf is
+/// [`render_block`] exactly as before; a container renders its children
+/// first and, if any renders, its own template with `children` (safe
+/// strings) and `block.attrs` (the data attributes of its layout keys).
+/// Pushes the style a rendered node uses: a nested block's own keys
+/// (`Nested`; a section's own blocks are pushed by the section loop), a
+/// container's layout keys and the primitives' base rules. Stops at
+/// `node::MAX_NODES` rendered blocks (logged; never a 500).
+fn render_node<'a>(
+    state: &AppState,
+    page: &Page,
+    b: &'a Block,
+    cx: &RenderCx,
+    uses: &mut Vec<StyleUse<'a>>,
+    nested: bool,
+    count: &mut usize,
+) -> Option<String> {
+    *count += 1;
+    if *count > karb_core::site::node::MAX_NODES {
+        if *count == karb_core::site::node::MAX_NODES + 1 {
+            tracing::warn!(page = %page.slug, "too many blocks; the rest skipped");
+        }
+        return None;
+    }
+    let html = if karb_core::site::is_container(&b.type_) {
+        render_container(state, page, b, cx, uses, count)?
+    } else {
+        let html = render_block(state, page, b, cx.form, cx.bookings, cx.bound, cx.site)?;
+        if b.type_ == "divider" {
+            uses.push(StyleUse::Primitive { type_: "divider" });
+        }
+        html
+    };
+    if nested {
+        let st = b.style.unwrap_or_default();
+        let keys = [
+            ("space_after", st.space_after.map(SpaceStep::name)),
+            ("hide_below", st.hide_below.map(Screen::name)),
+            ("hide_from", st.hide_from.map(Screen::name)),
+        ];
+        for (key, step) in keys {
+            uses.extend(step.map(|step| StyleUse::Nested {
+                id: &b.id,
+                key,
+                step,
+            }));
+        }
+    }
+    Some(html)
+}
+
+/// A container whose children render: its template, and its style uses.
+fn render_container<'a>(
+    state: &AppState,
+    page: &Page,
+    b: &'a Block,
+    cx: &RenderCx,
+    uses: &mut Vec<StyleUse<'a>>,
+    count: &mut usize,
+) -> Option<String> {
+    let children: Vec<Value> = b
+        .children
+        .iter()
+        .filter_map(|c| render_node(state, page, c, cx, uses, true, count))
+        .map(Value::from_safe_string)
+        .collect();
+    if children.is_empty() {
+        return None;
+    }
+    let def = block_def(&b.type_)?;
+    if props_valid(&b.type_, &b.props) != Some(true) {
+        tracing::warn!(page = %page.slug, block = %b.id, "block props invalid; skipped");
+        return None;
+    }
+    let variant = def.variant(b.variant.as_deref()).or(def.variant(None))?;
+    let steps = crate::style::layout_steps(&b.style.unwrap_or_default());
+    let attrs: Vec<[String; 2]> = steps
+        .iter()
+        .map(|(key, screen, step)| [crate::style::layout_attr(key, screen), (*step).to_owned()])
+        .collect();
+    let ctx = context! {
+        block => context! { id => &b.id, type => &b.type_, variant => variant.id,
+            props => Value::from(Serde(&b.props)), attrs => Value::from(Serde(&attrs)) },
+        children => children,
+        site => cx.site.clone(),
+    };
+    let html = match state.renderer.render(variant.template, ctx) {
+        Ok(html) => html,
+        Err(e) => {
+            tracing::warn!(page = %page.slug, block = %b.id, error = %e, "block render failed; skipped");
+            return None;
+        }
+    };
+    uses.push(StyleUse::Primitive { type_: def.type_ });
+    if b.props
+        .get("backdrop")
+        .and_then(serde_json::Value::as_str)
+        .is_some()
+    {
+        uses.push(StyleUse::Primitive { type_: "backdrop" });
+    }
+    for (key, screen, step) in steps {
+        let type_ = def.type_;
+        uses.push(StyleUse::Layout {
+            type_,
+            key,
+            screen,
+            step,
+        });
+    }
+    Some(html)
+}
+
 /// Renders one block; any problem skips the block (never a 500).
-#[allow(clippy::too_many_arguments)]
 fn render_block(
     state: &AppState,
     page: &Page,
     block: &Block,
     form: &FormState,
-    posts: &Value,
     bookings: &BTreeMap<String, Value>,
-    module_data: &BTreeMap<String, serde_json::Value>,
+    bound: &BTreeMap<String, serde_json::Value>,
     site: &Value,
 ) -> Option<String> {
+    let module = karb_core::site::module_block(&block.type_).map(|m| m.0);
     let def = karb_core::site::builtin_blocks()
-        .iter()
+        .into_iter()
         .find(|b| b.type_ == block.type_)
-        // A module's block renders only when its data loaded (see `module_block_data`).
-        .or_else(|| {
-            module_data
-                .contains_key(&block.id)
-                .then(|| karb_core::site::module_block(&block.type_).map(|m| m.0))
-                .flatten()
-        });
+        .or(module);
     let Some(def) = def else {
         tracing::warn!(page = %page.slug, block = %block.id, type_ = %block.type_, "unknown block type; skipped");
         return None;
     };
+    // A block that reads, and a module's block, render only with their data
+    // (see `bound_data`).
+    let reads = def.data.reads.is_some();
+    let data = bound.get(&block.id);
+    if (reads || module.is_some()) && data.is_none() {
+        return None;
+    }
     if props_valid(&block.type_, &block.props) != Some(true) {
         tracing::warn!(page = %page.slug, block = %block.id, "block props invalid; skipped");
         return None;
@@ -632,16 +774,34 @@ fn render_block(
     };
     let mine = form.block_id.as_deref() == Some(block.id.as_str());
     let empty = BTreeMap::new();
-    let ctx = context! {
-        block => context! { id => &block.id, type => &block.type_, variant => variant.id, props => Value::from(Serde(&block.props)), data => module_data.get(&block.id).map(|v| Value::from(Serde(v))).unwrap_or(Value::UNDEFINED) },
+    let data_value = data
+        .map(|v| Value::from(Serde(v)))
+        .unwrap_or(Value::UNDEFINED);
+    let own = context! {
+        block => context! { id => &block.id, type => &block.type_, variant => variant.id, props => Value::from(Serde(&block.props)), data => data_value },
         page => context! { slug => &page.slug, title => &page.title },
         // The wording function `t()` reads the language from `site`.
         site => site.clone(),
-        posts => if block.type_ == "posts" { posts.clone() } else { Value::UNDEFINED },
         booking => bookings.get(&block.id).cloned().unwrap_or(Value::UNDEFINED),
         sent => form.sent,
         errors => if mine { &form.errors } else { &empty },
         values => if mine { &form.values } else { &empty },
+    };
+    // A block that reads also gets its items under the source's key (`posts`
+    // for `site.posts`), as its template and theme copies read them.
+    let ctx = match data.and_then(serde_json::Value::as_object) {
+        Some(named) if reads => {
+            let mut all: BTreeMap<String, Value> = named
+                .iter()
+                .map(|(k, v)| (k.clone(), Value::from(Serde(v))))
+                .collect();
+            for key in own.try_iter().into_iter().flatten() {
+                let v = own.get_item(&key).unwrap_or_default();
+                all.insert(key.to_string(), v);
+            }
+            Value::from(all)
+        }
+        _ => own,
     };
     match state.renderer.render(variant.template, ctx) {
         Ok(html) => Some(html),
@@ -712,31 +872,9 @@ pub(crate) async fn render_page_in(
     site_draft: Option<&SiteSettings>,
     pl: &PageLang,
 ) -> Response {
-    let wants_posts = page
-        .doc
-        .sections
-        .iter()
-        .flat_map(|s| &s.blocks)
-        .any(|b| b.type_ == "posts");
-    let posts = if wants_posts {
-        let found = if pl.prefix.is_empty() {
-            published_posts(state).await
-        } else {
-            Ok(language::translated_posts(state, pl.lang).await)
-        };
-        match found {
-            Ok(p) => Value::from(Serde(&p)),
-            Err(e) => {
-                tracing::warn!(error = %e, "posts for a posts block failed to load");
-                Value::from(Vec::<Value>::new())
-            }
-        }
-    } else {
-        Value::UNDEFINED
-    };
     // Each booking block reads the free times for the visitor's choices.
     let mut bookings = BTreeMap::new();
-    for b in page.doc.sections.iter().flat_map(|s| &s.blocks) {
+    for b in page.doc.blocks() {
         if b.type_ == "booking" {
             let view =
                 booking::with_lang(pl.lang, booking::block_view(state, page, b, &form.booking))
@@ -744,45 +882,80 @@ pub(crate) async fn render_page_in(
             bookings.insert(b.id.clone(), view);
         }
     }
-    let module_data = module_block_data(state, page).await;
+    let lang = (!pl.prefix.is_empty()).then_some(pl.lang);
+    let bound = bound_data(state, page, lang).await;
     let block_site = context! {
         lang => pl.lang.as_str(),
         home => if pl.prefix.is_empty() { "/" } else { pl.prefix.as_str() },
     };
+    let cx = RenderCx {
+        form,
+        bookings: &bookings,
+        bound: &bound,
+        site: &block_site,
+    };
+    let mut count = 0;
+    let mut uses = vec![];
     let sections: Vec<Value> = page
         .doc
         .sections
         .iter()
         .map(|s| {
+            let gap = s.gap.map(SpaceStep::name);
+            let width = s.width.map(WidthStep::name);
+            let (below, from) = (
+                s.hide_below.map(Screen::name),
+                s.hide_from.map(Screen::name),
+            );
+            for (key, step) in [
+                ("gap", gap),
+                ("width", width),
+                ("hide_below", below),
+                ("hide_from", from),
+            ] {
+                uses.extend(step.map(|step| StyleUse::Section { key, step }));
+            }
+            for b in &s.blocks {
+                let st = b.style.unwrap_or_default();
+                let keys = [
+                    ("space_after", st.space_after.map(SpaceStep::name)),
+                    ("hide_below", st.hide_below.map(Screen::name)),
+                    ("hide_from", st.hide_from.map(Screen::name)),
+                ];
+                for (key, step) in keys {
+                    uses.extend(step.map(|step| StyleUse::Block {
+                        id: &b.id,
+                        key,
+                        step,
+                    }));
+                }
+            }
             let blocks: Vec<Value> = s
                 .blocks
                 .iter()
-                .filter_map(|b| {
-                    render_block(
-                        state,
-                        page,
-                        b,
-                        form,
-                        &posts,
-                        &bookings,
-                        &module_data,
-                        &block_site,
-                    )
-                })
+                .filter_map(|b| render_node(state, page, b, &cx, &mut uses, false, &mut count))
                 .map(Value::from_safe_string)
                 .collect();
             context! {
                 band => s.band.map(Band::name),
                 spacing => s.spacing.map(Spacing::name),
                 anchor => &s.anchor,
+                gap, width, hide_below => below, hide_from => from,
                 blocks => blocks,
             }
         })
         .collect();
-    let (site, theme) = base_ctx_in(state, theme, site_draft, pl).await;
+    let resolved = match theme {
+        Some(t) => t.clone(),
+        None => self::theme(state).await,
+    };
+    // Only the style this page uses, sized by the site's own scales.
+    let page_css = crate::style::node_css(&resolved.scales(), &uses);
+    let (site, theme) = base_ctx_in(state, Some(&resolved), site_draft, pl).await;
+    let page_css = Value::from_safe_string(page_css);
     match state.renderer.render(
         "page.html",
-        context! { site, theme, page => context! { slug => &page.slug, title => &page.title }, sections },
+        context! { site, theme, page => context! { slug => &page.slug, title => &page.title }, sections, page_css },
     ) {
         Ok(html) if preview => (
             [
@@ -926,8 +1099,17 @@ async fn has_published_post(state: &AppState) -> bool {
 }
 
 async fn published_posts(state: &AppState) -> anyhow::Result<Vec<Post>> {
+    let mut conn = state.pool.acquire().await?;
+    published_posts_on(&mut conn).await
+}
+
+/// The published posts, newest first, on a given connection (the public
+/// source `site.posts` reads them on the read-only snapshot).
+pub(crate) async fn published_posts_on(
+    conn: &mut sqlx::SqliteConnection,
+) -> anyhow::Result<Vec<Post>> {
     let rows: Vec<(String,)> = sqlx::query_as("SELECT data FROM site_post")
-        .fetch_all(&state.pool)
+        .fetch_all(&mut *conn)
         .await?;
     let mut posts: Vec<Post> = rows
         .into_iter()

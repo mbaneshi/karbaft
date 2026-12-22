@@ -479,6 +479,65 @@ async fn module_public_pages_are_reviewed() {
     );
 }
 
+/// Public sources a page block may read, as `(owner, name, record, fields,
+/// built)`, by name. Each entry was reviewed: its read returns only published rows
+/// of a record that holds no personal data, and only these fields reach a
+/// visitor. A new source fails `public_sources_are_reviewed` until it is
+/// added here with a reason.
+const REVIEWED_PUBLIC_SOURCES: &[(&str, &str, &str, &[&str], bool)] = &[
+    // Published products of published categories; the same fields /products shows.
+    (
+        "shop",
+        "shop.products",
+        "shop_product",
+        &[
+            "slug",
+            "name",
+            "code",
+            "price_rial",
+            "in_stock",
+            "photo",
+            "category",
+        ],
+        cfg!(feature = "shop"),
+    ),
+    // Published posts; the same text /blog shows.
+    (
+        "site",
+        "site.posts",
+        "post",
+        &["slug", "title", "body", "published_at"],
+        true,
+    ),
+];
+
+#[tokio::test]
+async fn public_sources_are_reviewed() {
+    use karb_core::site::source::{source, sources_json};
+    let (_app, _state, _d) = setup().await;
+    let registered: Vec<(String, String, String, Vec<String>)> = sources_json()
+        .iter()
+        .map(|s| {
+            let name = s["name"].as_str().unwrap();
+            let (owner, d) = source(name).unwrap();
+            let fields = d.fields.iter().map(|f| (*f).to_owned()).collect();
+            (owner, name.to_owned(), d.record.to_owned(), fields)
+        })
+        .collect();
+    let reviewed: Vec<(String, String, String, Vec<String>)> = REVIEWED_PUBLIC_SOURCES
+        .iter()
+        .filter(|r| r.4)
+        .map(|r| {
+            let fields = r.3.iter().map(|f| (*f).to_owned()).collect();
+            (r.0.to_owned(), r.1.to_owned(), r.2.to_owned(), fields)
+        })
+        .collect();
+    assert_eq!(
+        registered, reviewed,
+        "a public source changed: review it and update REVIEWED_PUBLIC_SOURCES"
+    );
+}
+
 fn agent_ctx(perms: &[&str]) -> Ctx {
     Ctx::system(Actor {
         sub: "agent".into(),

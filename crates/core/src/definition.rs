@@ -63,6 +63,9 @@ pub const VOCABULARY: &[Keyword] = keywords![
     "x-show-when", Field, Object, "shown only while other fields hold given values";
     "x-blocks", Field, Array, "the block catalogue for a page editor (added by the kernel)";
     "x-block-groups", Field, Array, "the picker's groups for a page editor (added by the kernel)";
+    "x-style", Field, Object, "the style keys each node kind accepts, with their steps (added by the kernel)";
+    "x-sources", Field, Array, "the public sources a block may read (added by the kernel)";
+    "x-actions", Field, Array, "the intake commands a form may run (added by the kernel)";
     "x-timezone", Field, String, "the site's timezone (added by the server)";
     "x-translatable", Field, Bool, "an owner's text that a translation may replace";
 ];
@@ -272,6 +275,20 @@ pub struct Definition {
     /// Named holes of a composition (map stage 5). Always empty in this stage.
     pub slots: Vec<String>,
     pub fixtures: Vec<Value>,
+    /// `{source, limit_prop, default_limit, where_props}` of a block that
+    /// reads (map stage 4); absent otherwise.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reads: Option<Value>,
+    /// `{target_prop, posts, consent_variants}` of a block that runs an
+    /// action (map stage 4); absent otherwise.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub acts: Option<Value>,
+    /// `"page"` for a block that holds page blocks (stage 5b); absent for a leaf.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub accepts: Option<Value>,
+    /// A container's own style keys, in form order; absent when none.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub style: Option<Value>,
 }
 
 impl Definition {

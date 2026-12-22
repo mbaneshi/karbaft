@@ -61,6 +61,21 @@
 		color: var(--color-text-default);
 		inline-size: 100%;
 	}
+	/* Hover, open and disabled look the same on every kit control (#176). */
+	.kit-field :global(.kit-input:hover:not(:disabled)) {
+		border-color: var(--color-border-strong);
+	}
+	.kit-field :global(.kit-trigger:hover:not(:disabled)) {
+		background: var(--color-surface-hover);
+	}
+	.kit-field :global(.kit-trigger[data-state='open']) {
+		border-color: var(--color-focus-ring);
+	}
+	.kit-field :global(.kit-input:disabled) {
+		background: var(--color-surface-sunken);
+		color: var(--color-text-muted);
+		cursor: not-allowed;
+	}
 	.kit-field :global(.kit-input:focus-visible) {
 		outline: var(--size-focus-ring) solid var(--color-focus-ring);
 		outline-offset: 1px;

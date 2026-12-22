@@ -6,7 +6,7 @@ use karb_core::db;
 use karb_core::entity::Entity;
 use karb_core::module::{Capabilities, Module, ModuleBuilder, ModuleRegistry};
 use karb_core::policy::RolePolicy;
-use karb_core::sdk::{AppMount, PageFuture, PageInput, PublicPage, Read};
+use karb_core::sdk::{AppMount, JobDecl, PageFuture, PageInput, PublicPage, Read};
 use karb_core::settings::Registry;
 use karb_core::site::SiteModule;
 use schemars::JsonSchema;
@@ -747,4 +747,111 @@ async fn page_slug_cannot_take_app_prefix() {
         ),
         other => panic!("{other:?}"),
     }
+}
+
+const TICK: JobDecl = JobDecl {
+    name: "t.tick",
+    command: "t.tick",
+    every: std::time::Duration::from_secs(60),
+    perms: &["t:system"],
+    lane: karb_core::sdk::Lane::Default,
+};
+
+fn declare_tick(m: &mut ModuleBuilder) {
+    m.job(TICK);
+}
+
+#[tokio::test]
+async fn a_module_declares_a_job_and_the_registry_lists_it() {
+    let (_t, r) = try_build(
+        vec![mounting(manifest_for("t"), declare_tick)],
+        &Capabilities::default(),
+    )
+    .await;
+    assert_eq!(r.unwrap().jobs(), [("t".to_owned(), TICK)]);
+}
+
+#[tokio::test]
+async fn a_switched_off_module_still_lists_its_job() {
+    let (t, r) = try_build(
+        vec![mounting(manifest_for("t"), declare_tick)],
+        &Capabilities::default(),
+    )
+    .await;
+    let r = r.unwrap();
+    t.commands
+        .run(
+            &t.admin,
+            "modules.set_enabled",
+            json!({"module": "t", "enabled": false}),
+        )
+        .await
+        .unwrap();
+    assert!(!r.is_enabled("t"));
+    assert_eq!(r.jobs().len(), 1);
+}
+
+struct FakeSource {
+    name: &'static str,
+}
+
+#[async_trait::async_trait]
+impl karb_core::sdk::InboxSource for FakeSource {
+    fn name(&self) -> &'static str {
+        self.name
+    }
+    async fn waiting(&self, _: &Ctx, _: u32) -> anyhow::Result<Vec<karb_core::sdk::InboxItem>> {
+        Ok(vec![karb_core::sdk::InboxItem {
+            source: self.name,
+            id: "1".into(),
+            summary: "waiting".into(),
+            created_at: BOOT_AT.into(),
+            expires_at: None,
+            href: "/t",
+            approve: None,
+            reject: None,
+            detail: json!({}),
+        }])
+    }
+    async fn count(&self) -> anyhow::Result<u64> {
+        Ok(1)
+    }
+}
+
+fn declare_source(m: &mut ModuleBuilder) {
+    m.inbox_with(|_db| FakeSource { name: "t_source" });
+}
+
+#[tokio::test]
+async fn a_module_declares_an_inbox_source() {
+    let (t, r) = try_build(
+        vec![mounting(manifest_for("t"), declare_source)],
+        &Capabilities::default(),
+    )
+    .await;
+    let sources = r.unwrap().inbox_sources();
+    assert_eq!(sources.len(), 1);
+    assert_eq!(sources[0].name(), "t_source");
+    assert_eq!(sources[0].waiting(&t.admin, 10).await.unwrap().len(), 1);
+    assert_eq!(sources[0].count().await.unwrap(), 1);
+}
+
+#[tokio::test]
+async fn a_disabled_modules_source_is_left_out() {
+    let (t, r) = try_build(
+        vec![mounting(manifest_for("t"), declare_source)],
+        &Capabilities::default(),
+    )
+    .await;
+    let sources = r.unwrap().inbox_sources();
+    t.commands
+        .run(
+            &t.admin,
+            "modules.set_enabled",
+            json!({"module": "t", "enabled": false}),
+        )
+        .await
+        .unwrap();
+    assert!(sources[0].waiting(&t.admin, 10).await.unwrap().is_empty());
+    assert_eq!(sources[0].count().await.unwrap(), 0);
 }

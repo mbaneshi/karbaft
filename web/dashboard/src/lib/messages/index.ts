@@ -7,6 +7,7 @@
 import type { Problem } from '$lib/api';
 import { bilingual } from '$lib/i18n';
 import * as en from './en/index';
+import CODES from './field-codes.json';
 
 export { rial } from './format';
 
@@ -28,6 +29,10 @@ const BASE_PROBLEMS: Record<string, string> = bilingual<Record<string, string>>(
 	'changeset.not_found': 'این پیشنهاد پیدا نشد.',
 	'changeset.decided': 'درباره‌ی این پیشنهاد پیش‌تر تصمیم گرفته شده است.',
 	'changeset.stale': 'صفحه پس از این پیشنهاد تغییر کرده است؛ دوباره از دستیار بخواهید.',
+	'approval.decided': 'درباره‌ی این مورد پیش‌تر تصمیم گرفته شده است.',
+	'approval.expired': 'مهلت این مورد تمام شد و تصمیمی برایش ثبت نشد.',
+	'approval.stale': 'این مورد دیگر لازم نیست؛ کاری که منتظرش بود تمام یا لغو شده است.',
+	'approval.held': 'با توقف اضطراری نگه داشته شده است؛ بعد از برداشتن توقف دوباره امتحان کنید.',
 	'agent.unavailable': 'دستیار هوش مصنوعی فعلاً در دسترس نیست.',
 	'agent.conversation_not_found': 'این گفت‌وگو پیدا نشد.',
 	'block.not_found': 'این بلوک پیدا نشد.',
@@ -58,12 +63,23 @@ export function problemMessage(p: Problem): string {
 	return (p.code !== undefined && PROBLEMS[p.code]) || PROBLEM_FALLBACK;
 }
 
+/**
+ * The codes a visitor also sees, worded once by the server's table
+ * (`crates/server/src/action.rs`, `FIELD_CODES`) and generated into
+ * `field-codes.json` by `crates/server/tests/field_messages.rs`. The empty
+ * code is the fallback.
+ */
+const shared = (code: keyof typeof CODES) => bilingual(CODES[code].fa, CODES[code].en);
+const VISITOR: Record<string, string> = Object.fromEntries(
+	(Object.keys(CODES) as (keyof typeof CODES)[])
+		.filter((c) => c !== '' && c !== 'minLength')
+		.map((c) => [c, shared(c)])
+);
+
 /** Persian copy for the JSON-Schema keyword that failed (`error_codes` values). */
-const FIELDS: Record<string, string> = bilingual<Record<string, string>>({
-	maxLength: 'بلندتر از حد مجاز است.',
+const OWNER_FIELDS: Record<string, string> = bilingual<Record<string, string>>({
 	pattern: 'قالب درست نیست.',
 	type: 'نوع مقدار درست نیست.',
-	required: 'این خانه لازم است.',
 	additionalProperties: 'فیلد ناشناخته.',
 	enum: 'یکی از گزینه‌ها را انتخاب کنید.',
 	minimum: 'کمتر از حد مجاز است.',
@@ -73,17 +89,39 @@ const FIELDS: Record<string, string> = bilingual<Record<string, string>>({
 	contrast: 'این رنگ با زمینه‌اش خوانا نیست؛ رنگ دیگری انتخاب کنید.',
 	slug: 'نشانی فقط می‌تواند حروف کوچک انگلیسی، رقم و خط تیره داشته باشد و نباید از نشانی‌های رزروشده باشد.',
 	'slug.taken': 'این نشانی پیش‌تر استفاده شده است.',
-	phone: 'شمارهٔ موبایل درست نیست.',
 	ref: 'مورد انتخاب‌شده پیدا نشد؛ دوباره انتخاب کنید.',
 	'block.id': 'شناسه‌ی بلوک فقط می‌تواند حروف کوچک انگلیسی، رقم و خط تیره داشته باشد.',
 	'block.unknown': 'این نوع بلوک شناخته نیست.',
 	'block.duplicate_id': 'شناسه‌ی این بلوک تکراری است.',
-	'block.variant': 'این چیدمان برای این بلوک وجود ندارد.'
+	'block.variant': 'این چیدمان برای این بلوک وجود ندارد.',
+	'scale.order': 'ترتیب اندازه‌ها درست نیست: هر پله باید از پلهٔ پیش از خود بزرگ‌تر باشد.',
+	'bind.shape': 'تنظیم داده‌های این بلوک درست نیست.',
+	'bind.source': 'این منبع داده برای این بلوک وجود ندارد.',
+	'bind.where': 'این فیلتر برای این منبع داده درست نیست.',
+	'bind.limit': 'تعداد بیرون از حد مجاز این منبع داده است.',
+	'bind.count': 'یک صفحه حداکثر هشت بلوک داده‌دار می‌تواند داشته باشد.',
+	'node.bind': 'این بلوک داده‌ای نمی‌خواند و تنظیم داده ندارد.',
+	'on.shape': 'تنظیم عمل این فرم درست نیست.',
+	'on.command': 'فرم فقط می‌تواند درخواستی را ثبت کند که بازدیدکننده می‌فرستد.',
+	'on.target': 'عمل فرم باید همان مقصد فرم باشد.',
+	'on.input': 'این خانه را فرم نمی‌تواند بفرستد؛ صفحه و رضایت را سایت خودش می‌گذارد.',
+	'expr.path': 'این باید یک نشانی ساده مثل {{form.name}} باشد.',
+	'expr.root': 'این نشانی فقط می‌تواند از خانه‌های همین فرم باشد.',
+	'expr.field': 'این خانه در فرم نیست.',
+	'node.on': 'این بلوک کاری انجام نمی‌دهد و تنظیم عمل ندارد.',
+	'node.parent': 'این بلوک اینجا جا نمی‌گیرد.',
+	'style.value': 'این ترکیب ظاهر درست نیست.',
+	'layout.off': 'صفحه‌ساز خاموش است؛ آن را در تنظیمات روشن کنید.',
+	'wrap.siblings': 'فقط بلوک‌های پشت سر هم در یک جا را می‌توان با هم در کادر گذاشت.',
+	'wrap.container': 'فقط در یک کادر خالی می‌توان گذاشت.',
+	'unwrap.container': 'فقط کادر را می‌توان برداشت.'
 }, en.FIELDS);
 
-const FIELD_FALLBACK = bilingual('مقدار درست نیست.', en.FIELD_FALLBACK);
+const FIELDS: Record<string, string> = { ...OWNER_FIELDS, ...VISITOR };
 
-const MIN_EMPTY = bilingual('این خانه نباید خالی باشد.', en.MIN_LENGTH_EMPTY);
+const FIELD_FALLBACK = shared('');
+
+const MIN_EMPTY = shared('minLength');
 const MIN_SHORT = bilingual('کوتاه‌تر از حد مجاز است.', en.MIN_LENGTH_SHORT);
 
 /** `limit` is the schema's minLength, when the caller knows it. */

@@ -7,13 +7,13 @@ use crate::supervise::supervise_on;
 use karb_core::auth::Actor;
 use karb_core::capability::{AiProvider, CapabilityError};
 use karb_core::clock::Clock;
-use karb_core::command::Commands;
 use karb_core::ids::IdGen;
+use karb_core::proposal::Proposals;
 use karb_engine::{
     AlertSink, ApprovalStore, BudgetGuard, ConfigHash, ConfigStore, Control, Credit, CreditSource,
-    CreditWatch, EngineConfig, EngineDeps, ExchangeRate, Gateway, GuardLimits, Guarded, Journal,
-    ProviderCost, RunStore, Runner, Scheduler, check_against_registry, gateway::Jitter,
-    tool_autonomy,
+    CreditWatch, EngineConfig, EngineDeps, EngineGuard, ExchangeRate, Gateway, GuardLimits,
+    Guarded, Journal, ProviderCost, RunStore, Runner, Scheduler, check_against_registry,
+    gateway::Jitter, tool_autonomy,
 };
 use karb_provider_openai_compat::OpenAiCompat;
 use sqlx::SqlitePool;
@@ -43,14 +43,6 @@ pub(crate) struct EngineBoot {
     loaded: Option<(EngineConfig, ConfigHash)>,
 }
 
-impl EngineBoot {
-    /// Binds the approval store to the finished registry, so an approved
-    /// command runs through it as the approver.
-    pub(crate) fn bind(&self, commands: &Arc<Commands>) {
-        self.approvals.bind(commands);
-    }
-}
-
 /// Creates the engine's tables and stores. A missing or broken engine
 /// config is logged and leaves the engine off; it never stops the server.
 pub(crate) async fn engine_boot(
@@ -58,6 +50,7 @@ pub(crate) async fn engine_boot(
     pool: &SqlitePool,
     clock: &Arc<dyn Clock>,
     ids: &Arc<dyn IdGen>,
+    proposals: &Proposals,
 ) -> anyhow::Result<EngineBoot> {
     karb_engine::schema::setup(pool).await?;
     let dir = data_dir.join(ENGINE_DIR);
@@ -80,13 +73,16 @@ pub(crate) async fn engine_boot(
         ids.clone(),
     ));
     let control = Control::new(pool.clone(), clock.clone());
+    proposals.limit("engine", budgets.max_pending_approvals);
+    // The kill switches hold approved actions too, not only new steps.
+    proposals.guard(
+        "engine",
+        Arc::new(EngineGuard::new(pool.clone(), control.clone())),
+    );
     Ok(EngineBoot {
-        // The kill switches hold approved actions too, not only new steps.
-        approvals: ApprovalStore::new(pool.clone(), clock.clone(), budgets.max_pending_approvals)
-            .with_ttl(chrono::Duration::hours(i64::from(
-                budgets.approval_ttl_hours,
-            )))
-            .with_control(control.clone()),
+        approvals: ApprovalStore::new(proposals.clone(), pool.clone()).with_ttl(
+            chrono::Duration::hours(i64::from(budgets.approval_ttl_hours)),
+        ),
         control,
         budgets: BudgetGuard::new(pool.clone(), clock.clone(), budgets, sink.clone()),
         sink,

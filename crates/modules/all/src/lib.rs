@@ -2,7 +2,13 @@
 
 use karb_core::module::Module;
 
+/// The base block catalogue, installed before any module registers its blocks.
+pub fn install_catalogue() {
+    karb_module_blocks::install()
+}
+
 pub fn all() -> Vec<Box<dyn Module>> {
+    install_catalogue();
     #[allow(unused_mut)]
     let mut modules: Vec<Box<dyn Module>> = vec![Box::new(karb_module_faq::Faq)];
     #[cfg(feature = "leads")]

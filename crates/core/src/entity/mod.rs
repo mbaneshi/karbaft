@@ -193,6 +193,10 @@ impl EntityDef {
             variants: Vec::new(),
             slots: Vec::new(),
             fixtures: Vec::new(),
+            reads: None,
+            acts: None,
+            accepts: None,
+            style: None,
         }
     }
 

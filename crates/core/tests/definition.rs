@@ -7,7 +7,7 @@ use karb_core::definition::{KeywordError, VOCABULARY, WIDGETS, check_schema, ens
 use karb_core::entity::Entity;
 use karb_core::module::{Capabilities, Module, ModuleRegistry};
 use karb_core::policy::RolePolicy;
-use karb_core::sdk::{BlockDef, ModuleBlock, ModuleBuilder, Slot, Variant};
+use karb_core::sdk::{BlockData, BlockDef, Layout, ModuleBlock, ModuleBuilder, Slot, Variant};
 use karb_core::settings::Registry;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -25,7 +25,7 @@ fn err(at: &str, keyword: &str, code: &'static str) -> KeywordError {
 
 #[test]
 fn every_keyword_is_listed_once_and_starts_with_x() {
-    assert_eq!(VOCABULARY.len(), 19);
+    assert_eq!(VOCABULARY.len(), 22);
     let mut names: Vec<&str> = VOCABULARY.iter().map(|k| k.name).collect();
     assert!(names.iter().all(|n| n.starts_with("x-")), "{names:?}");
     names.sort_unstable();
@@ -167,6 +167,7 @@ impl Module for M {
 }
 
 async fn boot(modules: Vec<Box<dyn Module>>) -> anyhow::Result<ModuleRegistry> {
+    karb_module_blocks::install();
     let dir = tempfile::tempdir().unwrap();
     let pool = db::open(dir.path()).await.unwrap();
     let mut commands = Commands::new(Arc::new(RolePolicy));
@@ -234,10 +235,11 @@ fn slider_block() -> ModuleBlock {
             }])),
             slot: Slot::Page,
             version: 1,
+            layout: Layout::LEAF,
+            data: BlockData::NONE,
         },
         group_label: "یادداشت‌ها",
         fixture: json!({"text": "سلام"}),
-        load: None,
     }
 }
 
@@ -352,6 +354,7 @@ fn keys(v: &serde_json::Value) -> Vec<String> {
 
 #[test]
 fn a_block_and_a_record_are_described_by_the_same_keys() {
+    karb_module_blocks::install();
     use karb_core::entity::EntityDef;
     let hero = karb_core::site::block_def("hero").unwrap();
     let block = hero.definition(hero.fixture()).to_json();
@@ -365,6 +368,7 @@ fn a_block_and_a_record_are_described_by_the_same_keys() {
 
 #[test]
 fn a_block_definition_carries_its_region_version_variants_and_fixture() {
+    karb_module_blocks::install();
     use karb_core::definition::Kind;
     let hero = karb_core::site::block_def("hero").unwrap();
     let d = hero.definition(hero.fixture());
@@ -456,4 +460,69 @@ async fn the_module_list_keeps_every_key_the_dashboard_reads() {
     assert_eq!(e["schema"]["properties"]["title"]["x-label"], "عنوان");
     assert_eq!(e["version"], 1);
     assert_eq!(e["kind"], "record");
+}
+
+#[test]
+fn the_page_schema_carries_the_style_keys() {
+    let schema = karb_core::entity::EntityDef::of::<karb_core::site::Page>("site").schema;
+    let style = &schema["properties"]["doc"]["x-style"];
+    assert!(style["section"]["properties"]["gap"].is_object(), "{style}");
+    assert!(
+        style["block"]["properties"]["space_after"].is_object(),
+        "{style}"
+    );
+    let errors = check_schema(&schema);
+    assert!(errors.is_empty(), "{errors:?}");
+}
+
+#[test]
+fn the_catalogue_says_what_a_block_reads() {
+    karb_module_blocks::install();
+    let schema = karb_core::entity::EntityDef::of::<karb_core::site::Page>("site").schema;
+    let doc = &schema["properties"]["doc"];
+    let entry = |t: &str| {
+        doc["x-blocks"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|b| b["type"] == t)
+            .unwrap()
+            .clone()
+    };
+    let posts = entry("posts");
+    assert_eq!(posts["reads"]["source"], "site.posts", "{posts}");
+    assert_eq!(posts["reads"]["limit_prop"], "count");
+    assert_eq!(posts["reads"]["default_limit"], 3);
+    assert!(entry("hero").get("reads").is_none());
+    assert!(doc["x-sources"].is_array(), "{doc}");
+    let errors = check_schema(&schema);
+    assert!(errors.is_empty(), "{errors:?}");
+}
+
+#[test]
+fn the_catalogue_says_what_a_form_runs() {
+    karb_module_blocks::install();
+    let schema = karb_core::entity::EntityDef::of::<karb_core::site::Page>("site").schema;
+    let doc = &schema["properties"]["doc"];
+    let entry = |t: &str| {
+        doc["x-blocks"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|b| b["type"] == t)
+            .unwrap()
+            .clone()
+    };
+    let form = entry("form");
+    assert_eq!(form["acts"]["target_prop"], "target", "{form}");
+    assert_eq!(
+        form["acts"]["posts"],
+        json!(["name", "phone", "message", "consent"])
+    );
+    assert_eq!(form["acts"]["consent_variants"], json!(["compact"]));
+    assert!(entry("hero").get("acts").is_none());
+    assert!(entry("posts").get("acts").is_none());
+    assert!(doc["x-actions"].is_array(), "{doc}");
+    let errors = check_schema(&schema);
+    assert!(errors.is_empty(), "{errors:?}");
 }

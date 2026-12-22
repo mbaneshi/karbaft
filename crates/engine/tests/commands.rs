@@ -8,6 +8,7 @@ use karb_core::command::Commands;
 use karb_core::ctx::Ctx;
 use karb_core::ids::UuidV7;
 use karb_core::policy::RolePolicy;
+use karb_core::proposal::Proposals;
 use karb_engine::{
     ApprovalStore, BudgetGuard, Budgets, Control, FakeAlertSink, register_engine_commands, schema,
 };
@@ -30,7 +31,7 @@ async fn setup() -> (SqlitePool, Commands, Ctx) {
     let mut commands = Commands::new(Arc::new(RolePolicy));
     register_engine_commands(
         &mut commands,
-        ApprovalStore::new(pool.clone(), clock.clone(), 20),
+        ApprovalStore::new(Proposals::new(pool.clone(), clock.clone()), pool.clone()),
         Control::new(pool.clone(), clock.clone()),
         BudgetGuard::new(
             pool.clone(),

@@ -67,6 +67,14 @@ describe('Blocks', () => {
 		expect(screen.getByRole('button', { name: new RegExp(UI.addBlockHere) })).toBeInTheDocument();
 	});
 
+	it('a new section gets an id', async () => {
+		const value = reactive<{ sections: { id?: string; blocks: ReturnType<typeof block>[] }[] }>({ sections: [{ blocks: [] }] });
+		render(Blocks, { id: 'f-doc', label: 'محتوا', field, value });
+		await fireEvent.click(screen.getByRole('button', { name: UI.addSection }));
+		expect(value.sections.at(-1)!.id).toMatch(/^s-[a-z0-9]{8}$/);
+		expect(value.sections[0].id).toBeUndefined();
+	});
+
 	it('moves a block down, swapping the order', async () => {
 		const value = reactive({
 			sections: [{ blocks: [block('b-aaaaaaaa', 'hero', { title: 'اول' }), block('b-bbbbbbbb', 'hero', { title: 'دوم' })] }]
@@ -189,5 +197,209 @@ describe('reordering blocks', () => {
 		await fireEvent.pointerMove(window, { clientY: 260, pointerId: 1 });
 		await fireEvent.pointerUp(window, { clientY: 260, pointerId: 1 });
 		expect(ids(value)).toEqual(['a', 'b', 'c']);
+	});
+});
+
+describe('section and block style (UI primitives stage 3b)', () => {
+	const steps = ['0', '2xs', 'xs', 's', 'm', 'l', 'xl', '2xl', '3xl'];
+	const choice = (label: string, values: string[]) => ({
+		type: ['string', 'null'],
+		enum: [...values, null],
+		'x-label': label,
+		'x-labels': [...values, 'پیش‌فرض']
+	});
+	const xStyle = {
+		section: {
+			type: 'object',
+			'x-order': ['surface', 'space_block', 'gap', 'width', 'hide_below', 'hide_from'],
+			properties: {
+				surface: choice('رنگ زمینه', ['light', 'muted', 'brand', 'inverse']),
+				space_block: choice('فاصلهٔ بالا و پایین', ['tight', 'normal', 'loose']),
+				gap: choice('فاصلهٔ میان بلوک‌ها', steps),
+				width: choice('پهنای محتوا', ['narrow']),
+				hide_below: choice('پنهان در صفحه‌های کوچک‌تر از', ['small', 'tablet', 'desktop']),
+				hide_from: choice('پنهان از این اندازه به بالا', ['small', 'tablet', 'desktop'])
+			}
+		},
+		block: {
+			type: 'object',
+			'x-order': ['space_after', 'hide_below', 'hide_from'],
+			properties: {
+				space_after: choice('فاصلهٔ پس از بلوک', steps),
+				hide_below: choice('پنهان در صفحه‌های کوچک‌تر از', ['small', 'tablet', 'desktop']),
+				hide_from: choice('پنهان از این اندازه به بالا', ['small', 'tablet', 'desktop'])
+			}
+		}
+	};
+	const styled = { ...field, 'x-style': xStyle };
+
+	/** Opens the select labelled `label` (inside `within`) and picks the option `name`. */
+	async function choose(label: string, name: string, at = 0) {
+		const trigger = screen.getAllByRole('combobox', { name: new RegExp(label) })[at];
+		await fireEvent.pointerDown(trigger, { button: 0, pointerType: 'mouse', pointerId: 1 });
+		await fireEvent.pointerUp(trigger, { button: 0, pointerType: 'mouse', pointerId: 1 });
+		const option = await screen.findByRole('option', { name });
+		await fireEvent.pointerDown(option, { button: 0, pointerType: 'mouse', pointerId: 1 });
+		await fireEvent.pointerUp(option, { button: 0, pointerType: 'mouse', pointerId: 1 });
+		await fireEvent.click(option);
+	}
+
+	it('a section gap is set from the section style form', async () => {
+		const value = reactive({ sections: [{ blocks: [block('b-aaaaaaaa', 'text', {})] }] as Record<string, unknown>[] });
+		render(Blocks, { id: 'f-doc', label: 'محتوا', field: styled, value: value as never });
+		const fold = screen.getByText(UI.sectionStyle).closest('details')!;
+		expect(fold.open).toBe(false);
+		await fireEvent.click(screen.getByText(UI.sectionStyle));
+		await choose('فاصلهٔ میان بلوک‌ها', 'm');
+		expect(value.sections[0].gap).toBe('m');
+		await choose('فاصلهٔ میان بلوک‌ها', 'پیش‌فرض');
+		expect('gap' in value.sections[0]).toBe(false);
+	});
+
+	it('opening and closing a style form changes nothing', async () => {
+		const before = { sections: [{ band: 'muted', spacing: 'loose', gap: 's', blocks: [block('b-aaaaaaaa', 'text', { markdown: 'متن' })] }] };
+		const value = reactive(structuredClone(before));
+		render(Blocks, { id: 'f-doc', label: 'محتوا', field: styled, value: value as never });
+		for (const name of [UI.sectionStyle, UI.blockStyle]) {
+			const summary = screen.getByText(name);
+			await fireEvent.click(summary);
+			await fireEvent.click(summary);
+		}
+		expect(JSON.parse(JSON.stringify(value))).toEqual(before);
+		// A section that holds a style shows its fold open; the block's stays closed.
+		expect(screen.getByText(UI.sectionStyle).closest('details')!.open).toBe(true);
+		expect(screen.getByText(UI.blockStyle).closest('details')!.open).toBe(false);
+	});
+
+	it('a block style is written under style and removed when cleared', async () => {
+		const value = reactive({ sections: [{ blocks: [block('b-aaaaaaaa', 'text', {})] as Record<string, unknown>[] }] });
+		render(Blocks, { id: 'f-doc', label: 'محتوا', field: styled, value: value as never });
+		await fireEvent.click(screen.getByText(UI.blockStyle));
+		await choose('فاصلهٔ پس از بلوک', 'l');
+		expect(value.sections[0].blocks[0].style).toEqual({ space_after: 'l' });
+		await choose('فاصلهٔ پس از بلوک', 'پیش‌فرض');
+		expect('style' in value.sections[0].blocks[0]).toBe(false);
+	});
+
+	it('the section form has no surface (the swatches) and shows spacing', () => {
+		const value = reactive({ sections: [{ spacing: 'tight', blocks: [] as never[] }] });
+		render(Blocks, { id: 'f-doc', label: 'محتوا', field: styled, value: value as never });
+		expect(screen.queryByRole('combobox', { name: /رنگ زمینه/ })).toBeNull();
+		expect(screen.getByRole('combobox', { name: /فاصلهٔ بالا و پایین/ })).toHaveTextContent('tight');
+	});
+});
+
+describe('data form (UI primitives stage 4a)', () => {
+	const xSources = [
+		{ name: 'shop.products', label: 'کالاهای فروشگاه', filters: ['category'], max_limit: 24 },
+		{ name: 'site.posts', label: 'نوشته‌های وبلاگ', filters: [], max_limit: 12 }
+	];
+	const products: BlockDef = {
+		type: 'shop_products',
+		label: 'کالاهای فروشگاه',
+		group: 'shop',
+		schema: { type: 'object', properties: { title: { type: 'string', 'x-label': 'عنوان بالای فهرست' } } },
+		reads: { source: 'shop.products', limit_prop: 'limit', default_limit: 6, where_props: [['category', 'category']] }
+	};
+	const bound = { ...field, 'x-blocks': [...field['x-blocks'], products], 'x-sources': xSources };
+
+	it('a reading block has a closed data form that writes bind', async () => {
+		const value = reactive({ sections: [{ blocks: [block('g-aaaaaaaa', 'shop_products', {})] as Record<string, unknown>[] }] });
+		render(Blocks, { id: 'f-doc', label: 'محتوا', field: bound, value: value as never });
+		const fold = screen.getByText(UI.bindData).closest('details')!;
+		expect(fold.open).toBe(false);
+		await fireEvent.click(screen.getByText(UI.bindData));
+		await fireEvent.input(screen.getByLabelText(UI.bindLimit), { target: { value: '2' } });
+		expect(value.sections[0].blocks[0].bind).toEqual({ from: 'shop.products', limit: 2 });
+		await fireEvent.input(screen.getByLabelText(/دسته/), { target: { value: 'phones' } });
+		expect(value.sections[0].blocks[0].bind).toEqual({ from: 'shop.products', where: { category: 'phones' }, limit: 2 });
+		await fireEvent.input(screen.getByLabelText(/دسته/), { target: { value: '' } });
+		await fireEvent.input(screen.getByLabelText(UI.bindLimit), { target: { value: '' } });
+		expect('bind' in value.sections[0].blocks[0]).toBe(false);
+	});
+
+	it('opening and closing the data form changes nothing', async () => {
+		const before = {
+			sections: [
+				{
+					blocks: [
+						{ ...block('g-aaaaaaaa', 'shop_products', { title: 'کالاها' }), bind: { from: 'shop.products' } },
+						{ ...block('g-bbbbbbbb', 'shop_products', { title: 'تازه‌ها' }), bind: { from: 'shop.products', limit: 3 } }
+					]
+				}
+			]
+		};
+		const value = reactive(structuredClone(before));
+		render(Blocks, { id: 'f-doc', label: 'محتوا', field: bound, value: value as never });
+		for (const summary of screen.getAllByText(UI.bindData)) {
+			await fireEvent.click(summary);
+			await fireEvent.click(summary);
+		}
+		expect(JSON.parse(JSON.stringify(value))).toEqual(before);
+	});
+
+	it('a block that does not read has no data form', () => {
+		const value = reactive({ sections: [{ blocks: [block('t-aaaaaaaa', 'text', {})] }] });
+		render(Blocks, { id: 'f-doc', label: 'محتوا', field: bound, value: value as never });
+		expect(screen.queryByText(UI.bindData)).toBeNull();
+	});
+});
+
+describe('action form (UI primitives stage 4b)', () => {
+	const xActions = [
+		{ command: 'lead.intake', label: 'سرنخ' },
+		{ command: 'shop_request.intake', label: 'درخواست خرید' }
+	];
+	const form: BlockDef = {
+		type: 'form',
+		label: 'فرم',
+		group: 'contact',
+		schema: { type: 'object', properties: { target: { type: 'string', 'x-label': 'مقصد' } } },
+		acts: { target_prop: 'target', posts: ['name', 'phone', 'message', 'consent'], consent_variants: ['compact'] }
+	};
+	const acting = { ...field, 'x-blocks': [...field['x-blocks'], form], 'x-actions': xActions };
+
+	async function choose(label: string, name: string) {
+		const trigger = screen.getByRole('combobox', { name: new RegExp(label) });
+		await fireEvent.pointerDown(trigger, { button: 0, pointerType: 'mouse', pointerId: 1 });
+		await fireEvent.pointerUp(trigger, { button: 0, pointerType: 'mouse', pointerId: 1 });
+		const option = await screen.findByRole('option', { name });
+		await fireEvent.pointerDown(option, { button: 0, pointerType: 'mouse', pointerId: 1 });
+		await fireEvent.pointerUp(option, { button: 0, pointerType: 'mouse', pointerId: 1 });
+		await fireEvent.click(option);
+	}
+
+	it('a form has a closed action form that writes on.submit.command', async () => {
+		const value = reactive({ sections: [{ blocks: [block('f-aaaaaaaa', 'form', { target: 'lead' })] as Record<string, unknown>[] }] });
+		render(Blocks, { id: 'f-doc', label: 'محتوا', field: acting, value: value as never });
+		const fold = screen.getByText(UI.actForm).closest('details')!;
+		expect(fold.open).toBe(false);
+		await fireEvent.click(screen.getByText(UI.actForm));
+		await choose(UI.actCommand, 'سرنخ');
+		expect(value.sections[0].blocks[0].on).toEqual({ submit: { command: 'lead.intake' } });
+		// Only the form's own record is offered.
+		expect(screen.queryByRole('option', { name: 'درخواست خرید' })).toBeNull();
+		await choose(UI.actCommand, UI.actDefault);
+		expect('on' in value.sections[0].blocks[0]).toBe(false);
+	});
+
+	it('the editor keeps an input it did not write', async () => {
+		const on = { submit: { command: 'lead.intake', input: { name: '{{form.name}}', phone: '{{form.phone}}' } } };
+		const before = { sections: [{ blocks: [{ ...block('f-aaaaaaaa', 'form', { target: 'lead' }), on }] }] };
+		const value = reactive(structuredClone(before));
+		render(Blocks, { id: 'f-doc', label: 'محتوا', field: acting, value: value as never });
+		const summary = screen.getByText(UI.actForm);
+		await fireEvent.click(summary);
+		const rows = screen.getByRole('list', { name: UI.actInput });
+		expect(rows).toHaveTextContent('name');
+		expect(rows).toHaveTextContent('{{form.phone}}');
+		await fireEvent.click(summary);
+		expect(JSON.parse(JSON.stringify(value))).toEqual(before);
+	});
+
+	it('a block that does not act has no action form', () => {
+		const value = reactive({ sections: [{ blocks: [block('t-aaaaaaaa', 'text', {})] }] });
+		render(Blocks, { id: 'f-doc', label: 'محتوا', field: acting, value: value as never });
+		expect(screen.queryByText(UI.actForm)).toBeNull();
 	});
 });

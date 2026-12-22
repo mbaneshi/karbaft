@@ -1,0 +1,26 @@
+{
+  "": {
+    "en": "This value is not valid.",
+    "fa": "مقدار درست نیست."
+  },
+  "consent": {
+    "en": "Please tick this box to send your request.",
+    "fa": "برای ثبت درخواست، این گزینه را تیک بزنید."
+  },
+  "maxLength": {
+    "en": "This is longer than allowed.",
+    "fa": "بلندتر از حد مجاز است."
+  },
+  "minLength": {
+    "en": "This field must not be empty.",
+    "fa": "این خانه نباید خالی باشد."
+  },
+  "phone": {
+    "en": "Please enter a valid phone number. Outside Iran, start with + and the country code.",
+    "fa": "شمارهٔ موبایل درست نیست."
+  },
+  "required": {
+    "en": "This field is required.",
+    "fa": "این خانه لازم است."
+  }
+}

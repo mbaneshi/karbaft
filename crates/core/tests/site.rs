@@ -22,6 +22,7 @@ struct T {
 }
 
 async fn setup() -> T {
+    karb_module_blocks::install();
     let dir = tempfile::tempdir().unwrap();
     let pool = db::open(dir.path()).await.unwrap();
     let admin = create_user(&pool, "admin", "pw-123456", "admin")
@@ -70,6 +71,7 @@ fn codes(r: Result<Value, CommandError>) -> std::collections::BTreeMap<String, S
 
 #[test]
 fn builtin_blocks_keep_the_v1_four_with_their_v1_templates() {
+    karb_module_blocks::install();
     // The v1 blocks stay in the catalogue, and their default variant is
     // the v1 template, so v1 pages (no `variant`) render as before.
     for (type_, tpl) in [
@@ -78,7 +80,10 @@ fn builtin_blocks_keep_the_v1_four_with_their_v1_templates() {
         ("cards", "blocks/cards.html"),
         ("form", "blocks/form.html"),
     ] {
-        let def = builtin_blocks().iter().find(|b| b.type_ == type_).unwrap();
+        let def = builtin_blocks()
+            .into_iter()
+            .find(|b| b.type_ == type_)
+            .unwrap();
         assert_eq!(def.variant(None).unwrap().template, tpl);
     }
     assert!(builtin_blocks().len() >= 15);
@@ -327,10 +332,7 @@ async fn theme_rejects_bad_color() {
         .unwrap();
     let got: ThemeSettings = store.get_typed().await.unwrap();
     assert_eq!(got.primary, "#445566");
-    assert_eq!(
-        got.roundness,
-        karb_core::site::theme::RoundnessChoice::Sharp
-    );
+    assert_eq!(got.roundness, karb_core::theme::Roundness::Sharp);
 }
 
 #[tokio::test]
@@ -392,4 +394,39 @@ async fn page_schema_enumerates_blocks_for_the_editor() {
     assert!(hero["description"].as_str().unwrap().len() > 20);
     assert_eq!(hero["group"], "intro");
     assert!(doc["x-block-groups"].as_array().unwrap().len() >= 5);
+}
+
+/// The codes and pointers of `Page::check`, written from a run on the
+/// commit before UI stage 2a moved it onto the node helpers (#670).
+#[test]
+fn page_check_codes_are_unchanged() {
+    karb_module_blocks::install();
+    use karb_core::entity::Entity;
+    use karb_core::site::Page;
+    let page = json!({"slug": "a", "title": "a", "published": true, "doc": {"sections": [
+        {"blocks": [
+            {"id": "u", "type": "no_such_block", "props": {}},
+            {"id": "v", "type": "text", "variant": "nope", "props": {"markdown": "x"}},
+            {"id": "u", "type": "text", "props": {"markdown": "x"}}
+        ]},
+        {"anchor": "Bad Anchor", "blocks": [
+            {"id": "Bad_Id", "type": "text", "props": {"markdown": "x"}},
+            {"id": "h", "type": "hero", "props": {}},
+            "not a block"
+        ]}
+    ]}});
+    let want = [
+        ("/doc/sections/0/blocks/0/type", "block.unknown"),
+        ("/doc/sections/0/blocks/1/variant", "block.variant"),
+        ("/doc/sections/0/blocks/2/id", "block.duplicate_id"),
+        ("/doc/sections/1/anchor", "slug"),
+        ("/doc/sections/1/blocks/0/id", "block.id"),
+        ("/doc/sections/1/blocks/1/props/title", "required"),
+        ("/doc/sections/1/blocks/2/type", "block.unknown"),
+    ];
+    let want: Vec<(String, String)> = want
+        .iter()
+        .map(|(p, c)| (p.to_string(), c.to_string()))
+        .collect();
+    assert_eq!(Page::check(&page), want);
 }

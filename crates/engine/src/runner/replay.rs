@@ -14,7 +14,7 @@ use std::collections::VecDeque;
 // tells the model what happened; command errors use `CommandError::code`.
 pub(super) const DENIED: &str = "policy.denied";
 pub(super) const REJECTED: &str = "approval.rejected";
-pub(super) const EXPIRED: &str = "approval.expired";
+pub(super) use karb_core::proposal::EXPIRED;
 pub(super) const CHANGED: &str = "approval.content_changed";
 pub(super) const BAD_ARGUMENTS: &str = "tool.invalid_arguments";
 pub(super) const OVER_BUDGET: &str = "budget.denied";

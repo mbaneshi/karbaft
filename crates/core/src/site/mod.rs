@@ -1,19 +1,26 @@
 //! The site model: pages built from blocks, blog posts and theme tokens.
 //! A kernel module (compile-time like any other) the public renderer reads.
 
+pub mod action;
 pub mod blocks;
+pub mod change;
 pub mod chrome;
-pub mod edit;
+pub mod layout;
+pub mod node;
 pub mod page;
 pub mod post;
+pub mod source;
 pub mod theme;
 pub mod translatable;
 
 pub use blocks::{
-    BlockDef, BlockLoader, GROUPS, ModuleBlock, Slot, Variant, all_blocks, block_def, block_errors,
-    builtin_blocks, module_block, module_block_catalogue, module_block_groups, props_valid,
+    Accepts, BlockData, BlockDef, Catalogue, Layout, ModuleBlock, Owner, Slot, Variant, accepts_of,
+    acts_of, all_blocks, block_def, block_errors, builtin_blocks, catalogue_groups, install,
+    is_container, module_block, module_block_catalogue, module_block_groups, props_valid, reads_of,
+    remove_module_blocks, style_of, uninstall,
 };
 pub use chrome::ChromeSettings;
+pub use node::{Node, Style};
 pub use page::{Band, Block, Page, PageDoc, Section, Spacing};
 pub use post::Post;
 
@@ -36,6 +43,6 @@ impl Module for SiteModule {
     fn register(&self, m: &mut ModuleBuilder) {
         m.entity::<Page>();
         m.entity::<Post>();
-        m.store_commands(edit::commands);
+        m.store_commands(change::commands);
     }
 }

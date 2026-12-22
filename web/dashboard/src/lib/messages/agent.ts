@@ -21,6 +21,8 @@ export const AGENT = bilingual({
 	before: 'قبل',
 	after: 'بعد',
 	added: 'افزوده',
+	removed: 'حذف‌شده',
+	moved: 'جابه‌جاشده',
 	published: 'منتشر شد',
 	rejected: 'رد شد',
 	viewPage: 'دیدن صفحه',
