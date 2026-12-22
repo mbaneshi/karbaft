@@ -10,7 +10,6 @@
 #   CAMPAIGN     the run's name                 (default: scout:dental:shiraz)
 #   ASSET_TAG    the approved first message     (default: first-contact)
 #   SCOPE        shiraz | fars                  (default: shiraz)
-#   OUT          where the run's files go       (default: out/loop)
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -19,13 +18,14 @@ KARB_BIN="${KARB_BIN:-karb}"
 CAMPAIGN="${CAMPAIGN:-scout:dental:shiraz}"
 ASSET_TAG="${ASSET_TAG:-first-contact}"
 SCOPE="${SCOPE:-shiraz}"
-OUT="${OUT:-out/loop}"
 
-# The run's files hold business contact details: readable by this user only,
-# and removed when the run ends, whichever way it ends.
+# The run's files and the map's raw answer hold business contact details: they
+# live in a folder of their own, readable by this user only, which is removed
+# when the run ends, whichever way it ends.
 umask 077
-trap 'rm -rf "$OUT"' EXIT
+run="$(mktemp -d)"
+trap 'rm -rf -- "$run"' EXIT
 
-bun run scout --scope "$SCOPE" --refresh --presence --out "$OUT"
-bun run prospects --out "$OUT" --campaign "$CAMPAIGN" --asset-tag "$ASSET_TAG"
-"$KARB_BIN" data import --config "$KARB_CONFIG" --command crm.import --input "$OUT/prospects.jsonl"
+bun run scout --scope "$SCOPE" --refresh --presence --cache "$run/overpass.json" --out "$run"
+bun run prospects --out "$run" --campaign "$CAMPAIGN" --asset-tag "$ASSET_TAG"
+"$KARB_BIN" data import --config "$KARB_CONFIG" --command crm.import --input "$run/prospects.jsonl"

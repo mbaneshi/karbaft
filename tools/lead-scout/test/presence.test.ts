@@ -64,6 +64,33 @@ describe("checkPresence", () => {
     expect(p.status).toBe("ok");
     expect(p.mobile_viewport).toBe(true);
   });
+  test("a site listed as http is judged over https when it opens there", async () => {
+    const fake = (async (url: string | URL | Request) => {
+      if (String(url).endsWith("/robots.txt")) return new Response("", { status: 404 });
+      return new Response("<p>x</p>", { status: 200, headers: { "content-type": "text/html" } });
+    }) as typeof fetch;
+    const p = await checkPresence("osm:node/1", "http://a.test/", { fetchImpl: fake, now, lookup });
+    expect([p.status, p.https]).toEqual(["ok", true]);
+  });
+  test("a site that does not open over https is read over http", async () => {
+    const fake = (async (url: string | URL | Request) => {
+      if (String(url).startsWith("https:")) throw new TypeError("connection refused");
+      if (String(url).endsWith("/robots.txt")) return new Response("", { status: 404 });
+      return new Response("<p>x</p>", { status: 200, headers: { "content-type": "text/html" } });
+    }) as typeof fetch;
+    const p = await checkPresence("osm:node/1", "https://a.test/", { fetchImpl: fake, now, lookup });
+    expect([p.status, p.https, p.error]).toEqual(["ok", false, null]);
+  });
+  test("a refusal from the site is an error, with no second try", async () => {
+    const calls: string[] = [];
+    const fake = (async (url: string | URL | Request) => {
+      calls.push(String(url));
+      return new Response("", { status: 403 });
+    }) as typeof fetch;
+    const p = await checkPresence("osm:node/1", "https://a.test/", { fetchImpl: fake, now, lookup });
+    expect([p.status, p.error]).toEqual(["error", "HTTP 403"]);
+    expect(calls.some((u) => u.startsWith("http:"))).toBe(false);
+  });
   test("network failure is recorded, not thrown", async () => {
     const fake = (async () => {
       throw new Error("boom");

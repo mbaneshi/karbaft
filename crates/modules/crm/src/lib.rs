@@ -115,6 +115,11 @@ pub struct Business {
     #[serde(default)]
     #[schemars(length(max = 300), extend("x-label" = "دلیل امتیاز", "x-widget" = "text"))]
     pub score_reason: String,
+    /// The score and reason the client loop last wrote, so a person's own are
+    /// left alone. Never edited by hand.
+    #[serde(default)]
+    #[schemars(extend("x-label" = "امتیاز خودکار", "x-hidden" = true))]
+    pub scored_as: String,
     /// Wins over everything: outreach to this business is refused.
     #[serde(default)]
     #[schemars(extend("x-label" = "تماس نگیرید", "x-hint" = "روشن: هیچ پیام ارسالی برای این کسب‌وکار تأیید نمی‌شود."))]
@@ -146,6 +151,7 @@ impl Entity for Business {
         "usage_restrictions",
         "score",
         "score_reason",
+        "scored_as",
         "do_not_contact",
         "notes",
     ];
@@ -334,6 +340,11 @@ pub struct Opportunity {
         extend("x-label" = "یادداشت و پیوندها", "x-widget" = "textarea", "x-hint" = "پیوند نمایش محصول و پیشنهاد قیمت را اینجا بگذارید")
     )]
     pub notes: String,
+    /// When the client loop wrote this deal's first message; it writes one only
+    /// once, so this stays when the draft is erased. Never edited by hand.
+    #[serde(default)]
+    #[schemars(extend("x-label" = "نخستین پیش‌نویس", "x-widget" = "datetime", "x-hidden" = true))]
+    pub first_draft_at: Option<String>,
     /// Set by the pulse when an open opportunity has had no activity for
     /// `OutreachSettings::stale_days`; never edited by hand.
     #[serde(default)]
@@ -382,6 +393,7 @@ impl Entity for Opportunity {
         "won_at",
         "won_value_rial",
         "referral_asked_at",
+        "first_draft_at",
     ];
 
     /// A lost opportunity says why.

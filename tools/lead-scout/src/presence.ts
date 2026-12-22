@@ -190,31 +190,48 @@ export async function checkPresence(
   } catch {
     return { ...base, error: "invalid url" };
   }
+  // The secure address first, whatever the listing says: "no secure
+  // connection" is only said of a site that did not open over https.
+  origin = origin.replace(/^http:/, "https:");
   try {
     await assertPublicUrl(`${origin}/`, lookup);
   } catch {
     // Not a public web address: no request is made at all.
     return { ...base, error: "address not public" };
   }
-  try {
-    const { res: r } = await publicGet(`${origin}/robots.txt`, doFetch, lookup, { headers }, timeoutMs);
-    if (r.ok && !robotsAllowsRoot(await readCapped(r))) {
-      const p = { ...base, status: "robots_disallowed" as const, has_website: true, https: origin.startsWith("https:") };
-      return { ...p, score: score(p) };
+  const look = async (origin: string): Promise<Presence | "unreachable"> => {
+    try {
+      const { res: r } = await publicGet(`${origin}/robots.txt`, doFetch, lookup, { headers }, timeoutMs);
+      if (r.ok && !robotsAllowsRoot(await readCapped(r))) {
+        const p = { ...base, status: "robots_disallowed" as const, has_website: true, https: origin.startsWith("https:") };
+        return { ...p, score: score(p) };
+      }
+    } catch {
+      // No reachable robots.txt: treated as allow (standard behaviour).
     }
-  } catch {
-    // No reachable robots.txt: treated as allow (standard behaviour).
-  }
-  try {
-    const { res, url: finalUrl } = await publicGet(`${origin}/`, doFetch, lookup, { headers }, timeoutMs);
+    let got: { res: Response; url: string };
+    try {
+      got = await publicGet(`${origin}/`, doFetch, lookup, { headers }, timeoutMs);
+    } catch (e) {
+      base.error = e instanceof Error ? `${e.name}: ${e.message}`.slice(0, 160) : "fetch failed";
+      // Our own refusal to follow is not a failed connection: no second try.
+      if (e instanceof Error && /address not|not a web address|too many redirects/.test(e.message)) return { ...base };
+      return "unreachable";
+    }
+    const { res, url: finalUrl } = got;
+    // An answer, if only a refusal: what the site is like stays unknown.
     if (!res.ok) return { ...base, error: `HTTP ${res.status}` };
     const type = res.headers.get("content-type") ?? "";
     if (!type.includes("html")) return { ...base, status: "not_html", has_website: true };
-    const html = await readCapped(res);
-    const a = analyseHtml(html, finalUrl);
-    const p = { ...base, ...a, status: "ok" as const, has_website: true };
-    return { ...p, score: score(p) };
-  } catch (e) {
-    return { ...base, error: e instanceof Error ? `${e.name}: ${e.message}`.slice(0, 160) : "fetch failed" };
-  }
+    try {
+      const a = analyseHtml(await readCapped(res), finalUrl);
+      const p = { ...base, ...a, error: null, status: "ok" as const, has_website: true };
+      return { ...p, score: score(p) };
+    } catch {
+      return { ...base, error: "read failed" };
+    }
+  };
+  let seen = await look(origin);
+  if (seen === "unreachable") seen = await look(origin.replace(/^https:/, "http:"));
+  return seen === "unreachable" ? { ...base } : seen;
 }

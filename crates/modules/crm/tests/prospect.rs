@@ -43,6 +43,21 @@ async fn file(s: &Site, input: Value) -> Value {
     s.run("crm.prospect.file", input).await.unwrap()
 }
 
+/// A person edits some fields of a business.
+async fn edit(s: &Site, id: &str, fields: Value) {
+    let row = s.get("crm_business", id).await.unwrap();
+    let mut data = row["data"].clone();
+    for (k, v) in fields.as_object().unwrap() {
+        data[k] = v.clone();
+    }
+    s.run(
+        "crm_business.update",
+        json!({"id": id, "data": data, "version": row["version"]}),
+    )
+    .await
+    .unwrap();
+}
+
 async fn count(s: &Site, table: &'static str) -> i64 {
     sqlx::query_scalar(sqlx::AssertSqlSafe(format!("SELECT COUNT(*) FROM {table}")))
         .fetch_one(s.pool())
@@ -110,7 +125,9 @@ async fn the_score_follows_the_audit() {
     .await;
     let score = |v: &Value| v["score"].as_i64().unwrap();
     assert!(score(&no_site) > score(&weak) && score(&weak) > score(&strong));
-    assert!(score(&down) > score(&strong));
+    // A look that failed says nothing about the site.
+    assert_eq!(down["score"], Value::Null);
+    assert_eq!(down["draft"]["skipped"], "not_audited");
     // A business whose site already does it all gets a deal and no message.
     assert_eq!(strong["outcome"], "filed");
     assert_eq!(strong["draft"]["skipped"], "low_score");
@@ -118,7 +135,7 @@ async fn the_score_follows_the_audit() {
         no_site["draft"]["id"].as_str().map(str::is_empty),
         Some(false)
     );
-    assert_eq!(drafts(&s).await.len(), 3);
+    assert_eq!(drafts(&s).await.len(), 2);
 }
 
 #[tokio::test]
@@ -358,6 +375,12 @@ async fn the_events_hold_no_phone_and_no_message_text() {
     assert!(out["draft"]["id"].is_string());
 }
 
+/// A run's answer with nothing to report but these counts.
+fn counts(filed: u32, updated: u32, drafted: u32) -> Value {
+    json!({"filed": filed, "updated": updated, "skipped": 0, "drafted": drafted,
+           "mobiles_dropped": 0, "failed": [], "possible_duplicates": [], "refused": []})
+}
+
 #[tokio::test]
 async fn a_run_is_filed_as_a_batch_and_a_second_run_changes_nothing() {
     let s = site().await;
@@ -367,15 +390,9 @@ async fn a_run_is_filed_as_a_batch_and_a_second_run_changes_nothing() {
         prospect(found(1), audit(true, false, false, true)),
     ]});
     let out = s.run("crm.import", run.clone()).await.unwrap();
-    assert_eq!(
-        out,
-        json!({"filed": 2, "updated": 1, "skipped": 0, "drafted": 1})
-    );
+    assert_eq!(out, counts(2, 1, 1));
     let again = s.run("crm.import", run).await.unwrap();
-    assert_eq!(
-        again,
-        json!({"filed": 0, "updated": 3, "skipped": 0, "drafted": 0})
-    );
+    assert_eq!(again, counts(0, 3, 0));
     assert_eq!(drafts(&s).await.len(), 1);
     assert!(
         s.run_as(&s.agent(), "crm.import", json!({"prospects": []}))
@@ -508,5 +525,122 @@ async fn a_prospect_is_qualified_only_when_checked_and_given_a_solution() {
         assert_eq!(opp["data"]["stage"], "discovered");
         // Either way it is still open to the finder: the first message waits.
         assert_eq!(out["draft"]["id"].as_str().map(str::is_empty), Some(false));
+    }
+}
+
+// ---------------------------------------------------------------- guarantees
+
+#[tokio::test]
+async fn one_first_message_per_business_even_after_the_draft_is_erased() {
+    let s = site().await;
+    let input = prospect(found(1), audit(true, false, false, true));
+    let out = file(&s, input.clone()).await;
+    assert!(out["draft"]["id"].is_string());
+    sqlx::query("DELETE FROM crm_crm_outreach_draft")
+        .execute(s.pool())
+        .await
+        .unwrap();
+    let again = file(&s, input).await;
+    assert_eq!(again["draft"]["skipped"], "already_drafted");
+    assert!(drafts(&s).await.is_empty());
+}
+
+#[tokio::test]
+async fn a_look_that_failed_gives_no_score_and_no_message() {
+    let s = site().await;
+    let mut failed = audit(false, false, false, false);
+    failed["status"] = json!("error");
+    let out = file(&s, prospect(found(1), failed)).await;
+    assert_eq!(out["score"], Value::Null);
+    assert_eq!(out["draft"]["skipped"], "not_audited");
+    assert_eq!(count(&s, "crm_crm_site_audit").await, 0);
+}
+
+#[tokio::test]
+async fn a_persons_score_and_reason_are_left_alone() {
+    let s = site().await;
+    let out = file(&s, prospect(found(1), audit(true, false, false, true))).await;
+    let id = out["business"].as_str().unwrap().to_owned();
+    edit(&s, &id, json!({"score": 5})).await;
+    let again = file(&s, prospect(found(1), audit(false, false, false, false))).await;
+    assert_eq!(again["score"], 5);
+    assert_eq!(
+        s.get("crm_business", &id).await.unwrap()["data"]["score"],
+        5
+    );
+}
+
+#[tokio::test]
+async fn a_website_a_person_added_wins_over_a_listing_without_one() {
+    let s = site().await;
+    let mut listed = found(1);
+    listed["website"] = json!("");
+    let mut input = json!({"business": listed, "campaign": "c"});
+    let out = file(&s, input.clone()).await;
+    let id = out["business"].as_str().unwrap().to_owned();
+    sqlx::query("DELETE FROM crm_crm_outreach_draft")
+        .execute(s.pool())
+        .await
+        .unwrap();
+    edit(&s, &id, json!({"website": "https://own.example.ir"})).await;
+    input["asset_tag"] = json!(TAG);
+    let again = file(&s, input).await;
+    assert_eq!(again["draft"]["skipped"], "not_audited");
+}
+
+#[tokio::test]
+async fn one_bad_record_leaves_the_rest_of_the_run() {
+    let s = site().await;
+    let good = |n| prospect(found(n), audit(true, false, false, true));
+    let mut nameless = good(2);
+    nameless["business"]["name"] = json!("");
+    let mut unreadable = good(3);
+    unreadable["plan"] = json!({"effort_days": "a week"});
+    let mut twin = good(5);
+    twin["business"]["phone"] = found(1)["phone"].clone();
+    let out = s
+        .run(
+            "crm.import",
+            json!({"prospects": [good(1), nameless, unreadable, good(4), twin]}),
+        )
+        .await
+        .unwrap();
+    assert_eq!(out["filed"], 2);
+    assert_eq!(
+        out["failed"],
+        json!([{"source_ref": "osm:node/2", "code": "invalid"},
+               {"source_ref": "osm:node/3", "code": "unreadable"}])
+    );
+    assert_eq!(
+        out["possible_duplicates"],
+        json!([{"source_ref": "osm:node/5", "like": "osm:node/1"}])
+    );
+}
+
+#[tokio::test]
+async fn a_mobile_number_is_not_kept_and_a_bad_check_time_verifies_nothing() {
+    let s = site().await;
+    let mut b = found(1);
+    b["phone"] = json!("+98 71 3230 0001; 0917 000 0000");
+    b["verified_at"] = json!("yes");
+    let out = file(&s, prospect(b, audit(true, false, false, true))).await;
+    assert_eq!(out["mobile_dropped"], true);
+    let biz = s
+        .get("crm_business", out["business"].as_str().unwrap())
+        .await
+        .unwrap();
+    assert_eq!(biz["data"]["phone"], "+98 71 3230 0001");
+    assert_eq!(biz["data"]["verification"], "unverified");
+}
+
+#[tokio::test]
+async fn two_pages_on_a_shared_host_are_two_businesses_and_neither_is_looked_at() {
+    let s = site().await;
+    for n in [1, 2] {
+        let mut b = found(n);
+        b["website"] = json!(format!("https://instagram.com/clinic{n}"));
+        let out = file(&s, prospect(b, audit(true, false, false, true))).await;
+        assert_eq!(out["outcome"], "filed");
+        assert_eq!(out["draft"]["skipped"], "not_audited");
     }
 }
