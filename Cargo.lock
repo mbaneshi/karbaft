@@ -1393,6 +1393,7 @@ dependencies = [
  "chrono",
  "chrono-tz",
  "karb-core",
+ "karb-module-blocks",
  "schemars",
  "serde",
  "serde_json",
