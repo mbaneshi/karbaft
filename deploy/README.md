@@ -1014,7 +1014,9 @@ file `<id>.vars` with the business name and city) into
   failure is `failed=link_issued`. Neither stops or changes the site. A site
   gets at most `RELINK_MAX_PER_SITE_PER_DAY` links in 24 hours (the count is
   in `/var/lib/karb-agent/runner/relinks`); past that the job is refused at
-  preflight. The site's binary must have the `user setup-link` command.
+  preflight. The site's binary must have the `user setup-link` command. A relink
+  writes no route file, so unlike suspend and resume it is not refused when
+  the route directory is out of the runner's reach.
 
 Keys in `/etc/karb/ctl.env` (root-owned, not writable by others; the runner
 parses only these, each against its own pattern, and never sources the
@@ -1032,11 +1034,33 @@ file; `"..."` around a value is allowed, a repeated key is an error):
 | `PACKS_DIR` | root-owned directory of packs; a job's `pack` is a directory name in it (`0755`, so the site's user can read it) |
 | `RELEASES_DIR` | root-owned directory of release pointers: `new-sites` (the default) and any name a job may give as `release`, each a symlink to an installed binary such as `/usr/local/lib/karb/versions/karb-v0.13.0` (its `karb-` suffix becomes the label) |
 | `PAUSED_URL` | as for `karb-ctl suspend`; required here because a failed job is suspended |
-| `TRAEFIK_DYNAMIC` | optional, as for karb-ctl; a route file for the name refuses a provision |
+| `TRAEFIK_DYNAMIC` | optional, as for karb-ctl; a route file for the name refuses a provision. The runner must be able to write here from inside its own sandbox (see below) |
 
 A bad or missing key makes the runner exit 4 and leave every job queued; the
 path unit's trigger limit then stops it until the operator fixes `ctl.env`
 and runs `systemctl reset-failed karb-job-runner.path`.
+
+**`TRAEFIK_DYNAMIC` under `/home`.** `karb-job-runner.service` sets
+`ProtectHome=yes`, which hides all of `/home` from the runner, so a route
+directory such as `/home/<user>/traefik/dynamic` does not exist for it
+(`karb-ctl` run by hand is not sandboxed and still works). Either keep
+`TRAEFIK_DYNAMIC` outside `/home`, or install a drop-in that exposes only
+that one directory:
+
+```sh
+install -d -m 0755 /etc/systemd/system/karb-job-runner.service.d
+cat >/etc/systemd/system/karb-job-runner.service.d/traefik.conf <<'EOF'
+[Service]
+ProtectHome=tmpfs
+BindPaths=<TRAEFIK_DYNAMIC>
+EOF
+systemctl daemon-reload
+```
+
+The runner checks this in its preflight: a job (provision, suspend or
+resume) is refused with `TRAEFIK_DYNAMIC is missing or not writable from
+the runner` before anything is changed, where it used to fail in the middle
+of a provision (#332).
 
 Install (as root; a production step, only with the founder's go):
 
