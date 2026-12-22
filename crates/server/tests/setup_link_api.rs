@@ -174,6 +174,56 @@ async fn cli_create_owner_prints_only_the_token() {
     assert!(out.stdout.is_empty());
 }
 
+/// #355: `karb user setup-link` as the job runner's `relink` verb calls it.
+#[tokio::test]
+async fn cli_setup_link_replaces_an_unused_link_and_refuses_an_active_owner() {
+    let dir = tempfile::tempdir().unwrap();
+    let cfg = write_config(dir.path());
+    let run = |args: &[&str]| {
+        Command::cargo_bin("karb")
+            .unwrap()
+            .args(["user"])
+            .args(args)
+            .arg("--config")
+            .arg(&cfg)
+            .output()
+            .unwrap()
+    };
+    let first = run(&["create-owner", "owner", "--setup-link"]);
+    let first = String::from_utf8(first.stdout).unwrap();
+    let first = first.trim_end();
+
+    // Exactly the job runner's call (deploy/karb-job-runner).
+    let out = run(&["setup-link", "owner"]);
+    assert_eq!(out.status.code(), Some(0));
+    let stdout = String::from_utf8(out.stdout).unwrap();
+    let token = stdout.strip_suffix('\n').expect("one line");
+    assert!(
+        token.len() >= 43
+            && token
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_'),
+        "only the token: {stdout:?}"
+    );
+    assert_ne!(token, first);
+    assert!(!String::from_utf8(out.stderr).unwrap().contains(token));
+
+    let (app, _state) = build_app(Config::load(&cfg).unwrap()).await.unwrap();
+    let (s, body, _) = setup(&app, first, "first-pass-1").await;
+    assert_eq!(s, StatusCode::BAD_REQUEST, "the old link is dead: {body}");
+    let (s, body, _) = setup(&app, token, "first-pass-1").await;
+    assert_eq!(s, StatusCode::OK, "{body}");
+
+    // The owner is in: exit 3, nothing on stdout.
+    let out = run(&["setup-link", "owner"]);
+    assert_eq!(out.status.code(), Some(3));
+    assert!(out.stdout.is_empty());
+    // An unknown user is an ordinary failure, not the "needs no link" code.
+    let out = run(&["setup-link", "nobody"]);
+    assert_eq!(out.status.code(), Some(1));
+    assert!(out.stdout.is_empty());
+}
+
 #[test]
 fn cli_create_owner_needs_setup_link() {
     let dir = tempfile::tempdir().unwrap();

@@ -71,7 +71,7 @@ const RULES: &[Rule] = &[
         "setup_link",
         Infra,
         None,
-        &["user_id", "expires_at"],
+        &["user_id", "expires_at", "redeemed_at"],
         &["token_hash"],
     ),
     rule("roles", Infra, None, &["id", "name", "perms"], &[]),

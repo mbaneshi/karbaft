@@ -4,7 +4,8 @@
 //! the event log or the audit table.
 
 use karb_core::auth::{
-    AuthError, create_user, issue_setup_link, login, redeem_setup_link, session_user,
+    AuthError, ReissueError, create_user, issue_setup_link, login, redeem_setup_link,
+    reissue_setup_link, session_user,
 };
 use karb_core::db;
 use sha2::{Digest, Sha256};
@@ -64,8 +65,83 @@ async fn expired_link_is_refused() {
         .fetch_one(&pool)
         .await
         .unwrap();
-    assert_eq!(left, 0, "an expired link is removed");
+    assert_eq!(left, 1, "the row stays: this owner never signed in");
     assert!(login(&pool, "owner", "first-pass-1").await.is_err());
+    // And it stays expired, however often it is tried.
+    let r = redeem_setup_link(&pool, &token, "first-pass-1").await;
+    assert!(matches!(r, Err(AuthError::Expired)), "{r:?}");
+}
+
+/// #355: the SMS with the link never arrived. A new link replaces it.
+#[tokio::test]
+async fn a_reissued_link_replaces_the_unused_one() {
+    let (_d, pool, sub) = site().await;
+    let old = issue_setup_link(&pool, &sub, TTL).await.unwrap();
+    let new = reissue_setup_link(&pool, "owner", TTL).await.unwrap();
+    assert_ne!(old, new);
+
+    let r = redeem_setup_link(&pool, &old, "first-pass-1").await;
+    assert!(matches!(r, Err(AuthError::InvalidCredentials)), "{r:?}");
+    redeem_setup_link(&pool, &new, "first-pass-1")
+        .await
+        .unwrap();
+    login(&pool, "owner", "first-pass-1").await.unwrap();
+
+    let rows: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM setup_link")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(rows, 1, "one link per owner");
+    let events: Vec<String> =
+        sqlx::query_scalar("SELECT event FROM event_log WHERE event = 'user.setup_link_reissued'")
+            .fetch_all(&pool)
+            .await
+            .unwrap();
+    assert_eq!(events.len(), 1);
+    for table in ["event_log", "setup_link"] {
+        for row in every_row(&pool, table).await {
+            assert!(!row.contains(&new) && !row.contains(&old), "{table}: {row}");
+        }
+    }
+}
+
+#[tokio::test]
+async fn an_expired_unused_link_can_be_reissued() {
+    let (_d, pool, sub) = site().await;
+    let old = issue_setup_link(&pool, &sub, Duration::ZERO).await.unwrap();
+    let r = redeem_setup_link(&pool, &old, "first-pass-1").await;
+    assert!(matches!(r, Err(AuthError::Expired)), "{r:?}");
+    let new = reissue_setup_link(&pool, "owner", TTL).await.unwrap();
+    redeem_setup_link(&pool, &new, "first-pass-1")
+        .await
+        .unwrap();
+}
+
+/// A resend is not a reset: an owner who set a password gets no new link.
+#[tokio::test]
+async fn an_owner_who_signed_in_gets_no_new_link() {
+    let (_d, pool, sub) = site().await;
+    let token = issue_setup_link(&pool, &sub, TTL).await.unwrap();
+    redeem_setup_link(&pool, &token, "first-pass-1")
+        .await
+        .unwrap();
+    let r = reissue_setup_link(&pool, "owner", TTL).await;
+    assert!(matches!(r, Err(ReissueError::Active)), "{r:?}");
+    login(&pool, "owner", "first-pass-1").await.unwrap();
+    let live: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM setup_link WHERE redeemed_at IS NULL")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(live, 0);
+}
+
+#[tokio::test]
+async fn a_user_without_a_link_or_an_unknown_one_gets_none() {
+    let (_d, pool, _sub) = site().await;
+    let r = reissue_setup_link(&pool, "owner", TTL).await;
+    assert!(matches!(r, Err(ReissueError::NoLink)), "{r:?}");
+    let r = reissue_setup_link(&pool, "nobody", TTL).await;
+    assert!(matches!(r, Err(ReissueError::NoUser)), "{r:?}");
 }
 
 #[tokio::test]
