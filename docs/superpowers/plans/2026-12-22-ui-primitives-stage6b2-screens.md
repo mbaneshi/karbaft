@@ -485,7 +485,7 @@ async function exportShown(s: ListState) { /* today's body, reading s.visible, s
 
 **Files:** Modify `web/dashboard/playwright.config.ts`, `web/dashboard/e2e/fixtures.ts`, `web/dashboard/package.json`, `web/dashboard/src/routes/dev-kit/catalog/[id]/+page.svelte`; create `web/dashboard/e2e/screens.spec.ts`.
 
-- [ ] **Step 1: Write the guard and the project.**
+- [x] **Step 1: Write the guard and the project.**
   - `e2e/fixtures.ts`: `export interface Options { tree: boolean }`; `test = base.extend<{ external: string[]; treeSwitch: void } & Options>({ tree: [false, { option: true }], treeSwitch: [async ({ page, tree }, use) => { if (tree) await page.addInitScript(() => localStorage.setItem('karb.screens.tree', '1')); await use(); }, { auto: true }], external: .. })`. Nothing else in the file changes.
   - `playwright.config.ts`: `defineConfig<Options>`; a second project after `chromium`: `{ name: 'chromium-tree', testMatch: /(bazdid|patterns|daftar-table|screens)\.spec\.ts$/, use: { ...devices['Desktop Chrome'], tree: true } }`, with a comment that it draws every screen from its document against the same baselines (`snapshotPathTemplate` holds no project name) and never writes one.
   - `package.json`: `"e2e:update": "bash scripts/e2e-docker.sh --update-snapshots --project=chromium"`.
@@ -505,10 +505,10 @@ test('the switch decides how the gallery draws a composable entry', async ({ pag
 });
 ```
 
-- [ ] **Step 2: Run under the lock and see the gallery guard fail:** `bash web/dashboard/scripts/e2e-docker.sh screens.spec.ts`. Expected: the Bazdid test passes in both projects (Task 5 built it; the tree project finds `.view-grid`, `chromium` finds `[data-testid="totals"]`); the gallery test fails in both (no section carries `data-view` yet, and the gallery does not read the switch).
-- [ ] **Step 3: Implement** in the gallery's entry page: `const mode = $derived(page.url.searchParams.get('view') ?? (localTree() ? 'tree' : null));` (`localTree` from `$lib/screens`), and `data-view="tree"` on the `<section class="fixture">` of the tree branch (the `{:else if def}` block). Nothing else on the page changes; without the local switch and without `?view=` it draws as before.
-- [ ] **Step 4: The proof, under the lock, without `--update-snapshots`.** First the tree project alone: `bash web/dashboard/scripts/e2e-docker.sh --project=chromium-tree`. Expected: every test of the four specs passes against the committed baselines. Then the whole dashboard suite, both projects: `bash web/dashboard/scripts/e2e-docker.sh`. Expected: all pass. `git status` shows no PNG changed and no new PNG; `git diff --stat origin/dev -- web/dashboard/e2e/bazdid.spec.ts web/dashboard/e2e/patterns.spec.ts web/dashboard/e2e/catalog.spec.ts` is empty. A screenshot that differs under `chromium-tree` is a bug in the tree drawing to fix; it is never refreshed.
-- [ ] **Step 5: Commit.** `test(dashboard): a second Playwright project draws the screens from their documents against the same baselines (#670)`.
+- [x] **Step 2: Run under the lock and see the gallery guard fail:** `bash web/dashboard/scripts/e2e-docker.sh screens.spec.ts`. Expected: the Bazdid test passes in both projects (Task 5 built it; the tree project finds `.view-grid`, `chromium` finds `[data-testid="totals"]`); the gallery test fails in both (no section carries `data-view` yet, and the gallery does not read the switch).
+- [x] **Step 3: Implement** in the gallery's entry page: `const mode = $derived(page.url.searchParams.get('view') ?? (localTree() ? 'tree' : null));` (`localTree` from `$lib/screens`), and `data-view="tree"` on the `<section class="fixture">` of the tree branch (the `{:else if def}` block). Nothing else on the page changes; without the local switch and without `?view=` it draws as before.
+- [x] **Step 4: The proof, under the lock, without `--update-snapshots`.** First the tree project alone: `bash web/dashboard/scripts/e2e-docker.sh --project=chromium-tree`. Expected: every test of the four specs passes against the committed baselines. Then the whole dashboard suite, both projects: `bash web/dashboard/scripts/e2e-docker.sh`. Expected: all pass. `git status` shows no PNG changed and no new PNG; `git diff --stat origin/dev -- web/dashboard/e2e/bazdid.spec.ts web/dashboard/e2e/patterns.spec.ts web/dashboard/e2e/catalog.spec.ts` is empty. A screenshot that differs under `chromium-tree` is a bug in the tree drawing to fix; it is never refreshed.
+- [x] **Step 5: Commit.** `test(dashboard): a second Playwright project draws the screens from their documents against the same baselines (#670)`.
 
 ### Task 8: Records, the whole set, the draft pull request
 
