@@ -23,13 +23,18 @@ jobs:
       - name: kernel changes carry a founder-applied core-change label
         env:
           GH_TOKEN: ${{ github.token }}
-          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           PR: ${{ github.event.pull_request.number }}
           REPO: ${{ github.repository }}
           # Comma-separated GitHub logins allowed to authorize kernel changes.
           AUTHORIZERS: ${{ vars.CORE_CHANGE_AUTHORIZERS || 'mbaneshi' }}
         run: |
-          changed=$(git diff --name-only "$BASE"...HEAD -- crates/core/src crates/core/migrations crates/core/Cargo.toml)
+          # What this pull request itself changes: from the point where its
+          # branch left dev to its own head. The checkout is the merge of the
+          # head into dev as dev is now (first parent), so a dev that moved
+          # ahead adds nothing to the list.
+          fork=$(git merge-base HEAD^1 "$HEAD_SHA")
+          changed=$(git diff --name-only "$fork" "$HEAD_SHA" -- crates/core/src crates/core/migrations crates/core/Cargo.toml)
           if [ -z "$changed" ]; then
             echo "no kernel code changed"
             exit 0

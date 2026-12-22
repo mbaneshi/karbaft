@@ -94,6 +94,56 @@ describe('row written with nulls (a pack seed)', () => {
 	});
 });
 
+describe('switches the engine has no default for', () => {
+	// The real schema has fields outside ENGINE_DEFAULTS (the low-slots alert, the
+	// provider's label). A pack seed writes them as null, and a site without a row
+	// has none of them: the form must still draw, and saving must not invent values.
+	const wide = {
+		...schema,
+		'x-order': [...schema['x-order'], 'provider_label', 'low_slots_alert', 'low_slots_threshold'],
+		properties: {
+			...schema.properties,
+			provider_label: { type: ['string', 'null'], maxLength: 40, 'x-widget': 'text', 'x-label': 'نام ارائه‌دهنده' },
+			low_slots_alert: { type: ['boolean', 'null'], 'x-label': 'هشدار کم‌شدن نوبت خالی' },
+			low_slots_threshold: { type: ['integer', 'null'], minimum: 1, maximum: 500, 'x-label': 'حد هشدار' }
+		}
+	};
+	const wideModule = { id: 'appointments', enabled: true, entities: [{ type: 'booking_settings', schema: wide }] } as unknown as ModuleInfo;
+
+	it('draws the form for a row a pack seeded with nulls, and saves only what was set', async () => {
+		vi.mocked(mods.modules).mockResolvedValue([wideModule]);
+		vi.mocked(entities.listEntities).mockResolvedValue({
+			items: [
+				{
+					id: 'r3',
+					version: 1,
+					data: { key: 'site', online: true, horizon_days: null, closed_weekdays: null, provider_label: 'پزشک', low_slots_alert: null, low_slots_threshold: null }
+				}
+			],
+			next: null
+		});
+		render(Page);
+		const save = await screen.findByRole('button', { name: 'ذخیره' });
+		expect(screen.getByRole('switch', { name: 'هشدار کم‌شدن نوبت خالی' })).toHaveAttribute('aria-checked', 'false');
+		await fireEvent.click(save);
+		await waitFor(() =>
+			expect(entities.updateEntity).toHaveBeenCalledWith('booking_settings', 'r3', { key: 'site', online: true, provider_label: 'پزشک' }, 1)
+		);
+	});
+
+	it('draws the form on a site with no row, and a switch turned on is saved', async () => {
+		vi.mocked(mods.modules).mockResolvedValue([wideModule]);
+		render(Page);
+		const save = await screen.findByRole('button', { name: 'ذخیره' });
+		await fireEvent.click(save);
+		// Nothing typed: no empty label and no alert setting is written.
+		await waitFor(() => expect(entities.createEntity).toHaveBeenCalledWith('booking_settings', { key: 'site' }));
+		await fireEvent.click(screen.getByRole('switch', { name: 'هشدار کم‌شدن نوبت خالی' }));
+		await fireEvent.click(screen.getByRole('button', { name: 'ذخیره' }));
+		await waitFor(() => expect(entities.updateEntity).toHaveBeenCalledWith('booking_settings', 'r1', { key: 'site', low_slots_alert: true }, 1));
+	});
+});
+
 describe('clearing', () => {
 	it('switches_page_clear_removes_the_override', async () => {
 		vi.mocked(entities.listEntities).mockResolvedValue({
