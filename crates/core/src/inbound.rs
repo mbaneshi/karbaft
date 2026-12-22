@@ -85,10 +85,12 @@ pub async fn body(pool: &SqlitePool, id: &str) -> sqlx::Result<Option<String>> {
         .await
 }
 
-/// Records the outcome of the work done for an event; `false` for an unknown id.
+/// Records the outcome of the work done for an event. Only a `new` event changes, so a retried or
+/// racing job cannot overwrite a final state; `false` for an unknown id or an event already
+/// `done` or `failed`.
 pub async fn set_status(pool: &SqlitePool, id: &str, status: Status) -> sqlx::Result<bool> {
     Ok(
-        sqlx::query("UPDATE inbound_event SET status = ? WHERE id = ?")
+        sqlx::query("UPDATE inbound_event SET status = ? WHERE id = ? AND status = 'new'")
             .bind(status.as_str())
             .bind(id)
             .execute(pool)

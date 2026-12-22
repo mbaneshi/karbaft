@@ -87,6 +87,13 @@ async fn status_is_checked_and_changes() {
             .await
             .unwrap()
     );
+    // A final state is never overwritten: a late or racing job cannot undo it.
+    assert!(
+        !inbound::set_status(&pool, "a", Status::Failed)
+            .await
+            .unwrap()
+    );
+    assert!(!inbound::set_status(&pool, "a", Status::New).await.unwrap());
     let st: String = sqlx::query_scalar("SELECT status FROM inbound_event WHERE id = 'a'")
         .fetch_one(&pool)
         .await
@@ -142,4 +149,14 @@ async fn the_sweep_empties_bodies_after_a_week_and_deletes_rows_after_thirty_day
         record(&pool, "again", "p", "e2", t0()).await,
         Recorded::Duplicate
     );
+}
+
+#[tokio::test]
+async fn an_empty_provider_or_event_id_is_refused_so_unrelated_events_never_share_a_key() {
+    let (_d, pool) = setup().await;
+    for (provider, event) in [("", "e1"), ("p", "")] {
+        let mut tx = pool.begin().await.unwrap();
+        let r = inbound::record(&mut tx, "x", provider, event, t0(), "{}").await;
+        assert!(r.is_err(), "({provider:?}, {event:?}) must be refused");
+    }
 }
