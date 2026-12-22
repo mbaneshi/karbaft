@@ -49,6 +49,12 @@ export const SETTINGS = {
 		failed: 'The image could not be uploaded. Try again.',
 		saveToApply: 'Press "Save" to apply it to the site.'
 	},
+	briefChannel: {
+		bale: 'The morning brief is sent to your Bale chat.',
+		sms: 'No Bale chat is linked, so the morning brief is sent by SMS, without links.',
+		none: 'No Bale chat is linked and no mobile is set, so no brief is sent.',
+		toNotify: 'Go to "Alerts"'
+	},
 	official: {
 		title: 'Alerts through the official bot',
 		body: 'This site has no Bale bot of its own, so no Bale link code is issued here. Site alerts, such as a new lead, are meant to reach you through the official bot, in the same chat you linked to Bale on the "Account" page.',
