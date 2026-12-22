@@ -205,6 +205,26 @@ fn a_layout_style_key_must_be_known() {
 }
 
 #[test]
+fn a_container_may_not_declare_a_motion_key_as_its_own() {
+    for k in ["enter", "hover"] {
+        let keys: &'static [&'static str] = Box::leak(vec![k].into_boxed_slice());
+        let e = install(text_with(keys)).unwrap_err().to_string();
+        assert!(
+            e.contains(&format!(
+                "base block text: style key {k} is unknown, a section's own or named twice"
+            )),
+            "{e}"
+        );
+    }
+    for name in ["block", "motion"] {
+        let mut c = text_with(&[]);
+        c.blocks[0].def.type_ = name;
+        let e = install(c).unwrap_err().to_string();
+        assert!(e.contains("the name is a style kind"), "{e}");
+    }
+}
+
+#[test]
 fn the_primitives_declare_their_layout() {
     karb_module_blocks::install();
     let def = |t: &str| {

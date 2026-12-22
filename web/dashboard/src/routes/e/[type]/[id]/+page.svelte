@@ -23,6 +23,7 @@
 	import { Conversation } from '$lib/components/patterns';
 	import type { ChangesetView } from '$lib/types';
 	import { PIECE_ACTIONS, type PieceActions } from '$lib/widgets/outline';
+	import { describeRecord } from '../../../daftar/describe';
 	import PagePreview from './PagePreview.svelte';
 	import ProposalPreview from './ProposalPreview.svelte';
 
@@ -125,13 +126,7 @@
 
 	const entity = $derived<EntityDescription | null>(
 		info
-			? {
-					label: info.label,
-					labelPlural: info.label_plural,
-					columns: [],
-					schema: info.schema,
-					commands: { create: 'create', update: 'update', delete: 'delete' }
-				}
+			? { ...describeRecord(info), commands: { create: 'create', update: 'update', delete: 'delete' } }
 			: null
 	);
 

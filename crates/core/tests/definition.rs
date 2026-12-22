@@ -3,7 +3,9 @@
 
 use karb_core::command::Commands;
 use karb_core::db;
-use karb_core::definition::{KeywordError, VOCABULARY, WIDGETS, check_schema, ensure_schema};
+use karb_core::definition::{
+    KeywordError, On, VOCABULARY, ValueKind, WIDGETS, check_schema, ensure_schema,
+};
 use karb_core::entity::Entity;
 use karb_core::module::{Capabilities, Module, ModuleRegistry};
 use karb_core::policy::RolePolicy;
@@ -25,7 +27,7 @@ fn err(at: &str, keyword: &str, code: &'static str) -> KeywordError {
 
 #[test]
 fn every_keyword_is_listed_once_and_starts_with_x() {
-    assert_eq!(VOCABULARY.len(), 24);
+    assert_eq!(VOCABULARY.len(), 25);
     let mut names: Vec<&str> = VOCABULARY.iter().map(|k| k.name).collect();
     assert!(names.iter().all(|n| n.starts_with("x-")), "{names:?}");
     names.sort_unstable();
@@ -544,4 +546,22 @@ fn a_slot_declares_name_label_accepts_and_max() {
     assert_eq!(serde_json::to_value(&s).unwrap(), v);
     let extra = json!({"name": "media", "label": "تصویر", "accepts": ["image"], "max": 1, "x": 1});
     assert!(serde_json::from_value::<SlotDecl>(extra).is_err());
+}
+
+#[test]
+fn x_fact_is_a_field_flag() {
+    let s = json!({"type": "object", "properties": {"value": {"type": "number", "x-fact": true}}});
+    assert!(check_schema(&s).is_empty());
+    let bad = json!({"type": "object", "properties": {"value": {"x-fact": "yes"}}});
+    assert_eq!(check_schema(&bad)[0].code, "keyword.value");
+    let k = VOCABULARY.iter().find(|k| k.name == "x-fact").unwrap();
+    assert_eq!((k.on, k.value), (On::Field, ValueKind::Bool));
+}
+
+#[test]
+fn a_view_kind_serializes_as_view() {
+    assert_eq!(
+        serde_json::to_value(karb_core::definition::Kind::View).unwrap(),
+        json!("view")
+    );
 }

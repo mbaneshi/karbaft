@@ -114,6 +114,14 @@ steps!(
     #[schemars(extend("x-labels" = ["ملایم", "پررنگ"]))]
     Scrim { Soft = "soft", Strong = "strong" }
 );
+steps!(
+    #[schemars(extend("x-labels" = ["پیدا شدن", "بالا آمدن", "بزرگ شدن"]))]
+    Enter { Fade = "fade", Rise = "rise", Zoom = "zoom" }
+);
+steps!(
+    #[schemars(extend("x-labels" = ["برخاستن", "درخشش"]))]
+    Hover { Lift = "lift", Glow = "glow" }
+);
 
 /// A style value that may change by screen: one step, or the step on phones
 /// (`base`) and from the site's `tablet` and `desktop` screens up.

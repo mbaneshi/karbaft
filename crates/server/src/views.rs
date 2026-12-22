@@ -1,0 +1,89 @@
+//! The dashboard's views as Definitions (UI primitives stage 6b-1, ADR
+//! 0044): ten view Definitions as data under `views/`, and the dashboard
+//! reads they name, each a name for a route that already exists with its
+//! own permission checks. Installed at boot, served at `GET /v1/views`.
+
+use karb_core::view::{self, ReadDecl, Shape, ViewDecl};
+
+/// `(type, Definition)`, leaves before the layout views that hold them.
+pub const DEFINITIONS: [(&str, &str); 10] = [
+    ("stat-card", include_str!("views/stat-card.json")),
+    ("report-panel", include_str!("views/report-panel.json")),
+    ("list-detail", include_str!("views/list-detail.json")),
+    ("entity-form", include_str!("views/entity-form.json")),
+    ("data-table", include_str!("views/data-table.json")),
+    ("line-chart", include_str!("views/line-chart.json")),
+    ("bar-chart", include_str!("views/bar-chart.json")),
+    ("donut-chart", include_str!("views/donut-chart.json")),
+    ("view-stack", include_str!("views/view-stack.json")),
+    ("view-grid", include_str!("views/view-grid.json")),
+];
+
+/// The dashboard reads, as `(owner, read)`: the owner is the name's prefix.
+pub fn reads() -> [(&'static str, ReadDecl); 3] {
+    [
+        (
+            "bazdid",
+            ReadDecl {
+                name: "bazdid.overview",
+                label: "نمای کلی بازدید",
+                shape: Shape::Scalar,
+                filters: &["days", "compare"],
+                fields: &[
+                    "visitors",
+                    "views",
+                    "avg_seconds",
+                    "bounce_rate",
+                    "previous_visitors",
+                    "previous_views",
+                    "previous_avg_seconds",
+                    "previous_bounce_rate",
+                    "visitors_by_day",
+                    "views_by_day",
+                    "days",
+                ],
+                route: "GET /v1/bazdid/overview",
+                permission: "signed in",
+            },
+        ),
+        (
+            "daftar",
+            ReadDecl {
+                name: "daftar.browse",
+                label: "ردیف‌های یک جدول",
+                shape: Shape::Records,
+                filters: &["table", "q"],
+                fields: &[],
+                route: "GET /v1/daftar/tables/{table}/rows",
+                permission: "signed in, and <type>:read on an entity table",
+            },
+        ),
+        (
+            "daftar",
+            ReadDecl {
+                name: "daftar.row",
+                label: "یک ردیف",
+                shape: Shape::Records,
+                filters: &["table", "key"],
+                fields: &[],
+                route: "GET /v1/daftar/tables/{table}/rows/{key}",
+                permission: "signed in, and <type>:read on an entity table",
+            },
+        ),
+    ]
+}
+
+/// Registers the reads, then every Definition (owner "server"); the error
+/// names the file. The same again is a no-op (a process may boot twice).
+pub fn install() -> anyhow::Result<()> {
+    for (owner, r) in reads() {
+        view::register_read(owner, r)?;
+    }
+    for (type_, json) in DEFINITIONS {
+        let file = format!("crates/server/src/views/{type_}.json");
+        let v: ViewDecl = serde_json::from_str(json).map_err(|e| anyhow::anyhow!("{file}: {e}"))?;
+        anyhow::ensure!(v.type_ == type_, "{file}: its type is {}", v.type_);
+        view::register("server", v).map_err(|e| anyhow::anyhow!("{file}: {e}"))?;
+    }
+    Ok(())
+}

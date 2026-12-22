@@ -1,0 +1,66 @@
+/**
+ * Where a view's facts come from (UI primitives stage 6b-1): a read
+ * provider answers a node's `bind` at render time, as the signed-in person,
+ * through the routes that already serve those screens. `apiReads` calls the
+ * API; `galleryReads` answers the gallery's fixtures from memory.
+ */
+import type { Snippet } from 'svelte';
+import type { Row } from '$lib/api/daftar';
+import type { Overview } from '$lib/api/bazdid';
+import type { ViewBind } from '$lib/api/views';
+import type {
+	CommandRunner,
+	EntityDescription,
+	HistoryLoader,
+	Linker,
+	ListLoader,
+	Revealer,
+	RowLoader,
+	ValueLoader
+} from '$lib/components/patterns';
+import type { TableColumn } from '$lib/components/data';
+
+export type Item = Record<string, unknown>;
+
+/** What list-detail, data-table and entity-form take from a records read. */
+export interface RecordsSource {
+	entity: EntityDescription;
+	load: ListLoader;
+	pageSize?: number;
+	loadRow?: RowLoader;
+	loadHistory?: HistoryLoader;
+	reveal?: Revealer;
+	loadValue?: ValueLoader;
+	run?: CommandRunner;
+	link?: Linker;
+	revealSlot?: Snippet<[{ row: Row; column: TableColumn }]>;
+	/** The row an entity form edits; absent: the form creates. */
+	row?: { id: string; version: number; value: Record<string, unknown>; title?: string };
+}
+
+export interface ReadProvider {
+	/** One item for a scalar read; undefined while loading. */
+	item(bind: ViewBind): Item | undefined | Promise<Item>;
+	/** The loaders of a records read; synchronous where nothing must be fetched first. */
+	records(bind: ViewBind): RecordsSource | Promise<RecordsSource>;
+	/** The items of a public source, for a repeat. */
+	items(bind: ViewBind): Item[] | Promise<Item[]>;
+}
+
+/** `bazdid.overview` as one item with its declared fields. */
+export function bazdidItem(o: Overview): Item {
+	const p = o.previous;
+	return {
+		visitors: o.totals.visitors,
+		views: o.totals.views,
+		avg_seconds: o.totals.avg_seconds,
+		bounce_rate: o.totals.bounce_rate,
+		previous_visitors: p?.visitors ?? null,
+		previous_views: p?.views ?? null,
+		previous_avg_seconds: p?.avg_seconds ?? null,
+		previous_bounce_rate: p?.bounce_rate ?? null,
+		visitors_by_day: o.trend.map((d) => d.visitors),
+		views_by_day: o.trend.map((d) => d.views),
+		days: o.trend.map((d) => d.day)
+	};
+}

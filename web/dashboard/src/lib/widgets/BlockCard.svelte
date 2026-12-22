@@ -77,6 +77,8 @@
 		return block.type === 'heading' ? `${name} ${faDigits(Number(block.props.level ?? 2))}` : name;
 	});
 	const styleSchema = $derived(container ? (cx.field['x-style']?.[block.type] ?? cx.field['x-style']?.block) : cx.field['x-style']?.block);
+	/** Entrance and hover (UI primitives stage 6a): every page block's own fold; absent on an older server. */
+	const motionSchema = $derived(cx.field['x-style']?.motion);
 
 	function blockWrite(k: string, v: unknown) {
 		const style = { ...(block.style ?? {}) };
@@ -248,6 +250,15 @@
 			idPrefix="{prefix}-style-"
 			label={container ? UI.containerStyle : UI.blockStyle}
 			schema={styleSchema}
+			read={(k) => block.style?.[k]}
+			write={(k, v) => blockWrite(k, v)}
+		/>
+	{/if}
+	{#if motionSchema}
+		<StyleFields
+			idPrefix="{prefix}-motion-"
+			label={UI.blockMotion}
+			schema={motionSchema}
 			read={(k) => block.style?.[k]}
 			write={(k, v) => blockWrite(k, v)}
 		/>

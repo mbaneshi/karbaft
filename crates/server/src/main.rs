@@ -232,6 +232,17 @@ enum PagesCommand {
         #[arg(long)]
         dry_run: bool,
     },
+    /// Clear every motion step (`enter`, `hover`) on every page, keeping
+    /// every other style key (the back-out of UI primitives stage 6a; run it
+    /// before going back to an older binary). Prints `page <slug>: unmotion
+    /// <n>` per page.
+    Unmotion {
+        #[arg(long)]
+        config: PathBuf,
+        /// Report what would change, write nothing.
+        #[arg(long)]
+        dry_run: bool,
+    },
 }
 
 #[derive(Subcommand)]
@@ -494,6 +505,9 @@ async fn main() -> anyhow::Result<()> {
         Command::Pages {
             command: PagesCommand::Untwin { config, dry_run },
         } => pages_flatten(Config::load(&config)?, dry_run, "untwin").await,
+        Command::Pages {
+            command: PagesCommand::Unmotion { config, dry_run },
+        } => pages_flatten(Config::load(&config)?, dry_run, "unmotion").await,
         Command::Wallet { command } => wallet_command(command).await,
         Command::Data { command } => data_command(command).await,
         Command::Translations {
@@ -767,6 +781,11 @@ async fn pages_flatten(config: Config, dry_run: bool, tool: &str) -> anyhow::Res
             .map(ToString::to_string)
             .collect(),
         "untwin" => pages_cli::untwin(&state, dry_run)
+            .await?
+            .iter()
+            .map(ToString::to_string)
+            .collect(),
+        "unmotion" => pages_cli::unmotion(&state, dry_run)
             .await?
             .iter()
             .map(ToString::to_string)

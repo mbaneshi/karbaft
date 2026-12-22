@@ -11,7 +11,7 @@
 	import { problemMessage } from '$lib/messages';
 	import { DAFTAR, TABLES } from '$lib/messages/daftar';
 	import type { EntityInfo } from '$lib/types';
-	import { commandRunner, describeTable, download, historyLoader, linkTo, revealer, rowLoader, tableLoader, valueLoader } from '../../describe';
+	import { commandRunner, describeRecord, download, historyLoader, linkTo, revealer, rowLoader, tableLoader, valueLoader } from '../../describe';
 
 	/** One table through the list → detail pattern; edits through the entity's commands where `editable`. */
 	const name = $derived(page.params.table ?? '');
@@ -65,7 +65,7 @@
 			.catch((e) => (failure = e instanceof Problem ? problemMessage(e) : NETWORK_ERROR));
 	});
 
-	const entity = $derived(table ? describeTable(table, info) : null);
+	const entity = $derived(table ? describeRecord(info, table) : null);
 	const canEdit = $derived(!!table?.editable && !!table.entity_type && !!info);
 
 	async function exportNow() {

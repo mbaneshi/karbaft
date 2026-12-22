@@ -1,0 +1,2086 @@
+{
+  "reads": [
+    {
+      "fields": [
+        "visitors",
+        "views",
+        "avg_seconds",
+        "bounce_rate",
+        "previous_visitors",
+        "previous_views",
+        "previous_avg_seconds",
+        "previous_bounce_rate",
+        "visitors_by_day",
+        "views_by_day",
+        "days"
+      ],
+      "filters": [
+        "days",
+        "compare"
+      ],
+      "label": "نمای کلی بازدید",
+      "name": "bazdid.overview",
+      "permission": "signed in",
+      "route": "GET /v1/bazdid/overview",
+      "shape": "scalar"
+    },
+    {
+      "fields": [],
+      "filters": [
+        "table",
+        "q"
+      ],
+      "label": "ردیف‌های یک جدول",
+      "name": "daftar.browse",
+      "permission": "signed in, and <type>:read on an entity table",
+      "route": "GET /v1/daftar/tables/{table}/rows",
+      "shape": "records"
+    },
+    {
+      "fields": [],
+      "filters": [
+        "table",
+        "key"
+      ],
+      "label": "یک ردیف",
+      "name": "daftar.row",
+      "permission": "signed in, and <type>:read on an entity table",
+      "route": "GET /v1/daftar/tables/{table}/rows/{key}",
+      "shape": "records"
+    }
+  ],
+  "views": [
+    {
+      "description": "A ranking (horizontal) or ordered categories (vertical), with a data-table fallback.",
+      "fixtures": [
+        {
+          "id": "ranking",
+          "label": "رتبه‌بندی صفحه‌ها",
+          "node": {
+            "id": "ranking",
+            "props": {
+              "data": [
+                {
+                  "key": "/",
+                  "label": "صفحهٔ اصلی",
+                  "value": 1840
+                },
+                {
+                  "key": "/services",
+                  "label": "خدمات",
+                  "value": 920
+                },
+                {
+                  "key": "/blog/tax-2026",
+                  "label": "مالیات ۱۴۰۵",
+                  "value": 610
+                },
+                {
+                  "key": "/contact",
+                  "label": "تماس",
+                  "value": 455
+                },
+                {
+                  "key": "/about",
+                  "label": "دربارهٔ ما",
+                  "value": 300
+                },
+                {
+                  "key": "/pricing",
+                  "label": "تعرفه‌ها",
+                  "value": 128
+                }
+              ],
+              "title": "پربازدیدترین صفحه‌ها"
+            },
+            "type": "bar-chart"
+          }
+        },
+        {
+          "id": "vertical",
+          "label": "ستونی روزانه",
+          "node": {
+            "id": "vertical",
+            "props": {
+              "data": [
+                {
+                  "key": "2026-11-25",
+                  "value": 112
+                },
+                {
+                  "key": "2026-11-26",
+                  "value": 98
+                },
+                {
+                  "key": "2026-11-27",
+                  "value": 130
+                },
+                {
+                  "key": "2026-11-28",
+                  "value": 145
+                },
+                {
+                  "key": "2026-11-29",
+                  "value": 160
+                },
+                {
+                  "key": "2026-11-30",
+                  "value": 121
+                },
+                {
+                  "key": "2026-12-01",
+                  "value": 90
+                },
+                {
+                  "key": "2026-12-02",
+                  "value": 133
+                },
+                {
+                  "key": "2026-12-03",
+                  "value": 170
+                },
+                {
+                  "key": "2026-12-04",
+                  "value": 188
+                },
+                {
+                  "key": "2026-12-05",
+                  "value": 176
+                },
+                {
+                  "key": "2026-12-06",
+                  "value": 150
+                },
+                {
+                  "key": "2026-12-07",
+                  "value": 199
+                },
+                {
+                  "key": "2026-12-08",
+                  "value": 214
+                }
+              ],
+              "orientation": "vertical",
+              "title": "بازدیدکنندگان روزانه"
+            },
+            "type": "bar-chart"
+          }
+        }
+      ],
+      "group": "data",
+      "hint": "",
+      "icon": null,
+      "kind": "view",
+      "label": "نمودار میله‌ای",
+      "reads": {
+        "source": "bazdid.overview"
+      },
+      "region": "dashboard",
+      "schema": {
+        "additionalProperties": false,
+        "properties": {
+          "data": {
+            "items": {
+              "properties": {
+                "key": {
+                  "type": "string"
+                },
+                "label": {
+                  "type": "string"
+                },
+                "value": {
+                  "type": "number"
+                }
+              },
+              "required": [
+                "key",
+                "value"
+              ],
+              "type": "object"
+            },
+            "type": "array",
+            "x-fact": true,
+            "x-label": "داده"
+          },
+          "description": {
+            "type": "string",
+            "x-label": "توضیح"
+          },
+          "format": {
+            "enum": [
+              "number",
+              "percent",
+              "duration",
+              "rial",
+              "compact"
+            ],
+            "type": "string",
+            "x-label": "قالب عدد",
+            "x-labels": [
+              "عدد",
+              "درصد",
+              "مدت",
+              "ریال",
+              "کوتاه"
+            ]
+          },
+          "height": {
+            "maximum": 600,
+            "minimum": 80,
+            "type": "integer",
+            "x-label": "بلندی"
+          },
+          "orientation": {
+            "enum": [
+              "horizontal",
+              "vertical"
+            ],
+            "type": "string",
+            "x-label": "جهت",
+            "x-labels": [
+              "افقی",
+              "ستونی"
+            ]
+          },
+          "title": {
+            "type": "string",
+            "x-label": "عنوان"
+          }
+        },
+        "required": [
+          "title",
+          "data"
+        ],
+        "type": "object",
+        "x-order": [
+          "title",
+          "description",
+          "data",
+          "orientation",
+          "format",
+          "height"
+        ]
+      },
+      "slots": [],
+      "type": "bar-chart",
+      "variants": [
+        {
+          "description": "",
+          "hint": "",
+          "id": "horizontal",
+          "label": "افقی"
+        },
+        {
+          "description": "",
+          "hint": "",
+          "id": "vertical",
+          "label": "ستونی"
+        }
+      ],
+      "version": 1
+    },
+    {
+      "description": "Rows of one table with sorting, typed filters, column choice, masked cells and keyset paging.",
+      "fixtures": [
+        {
+          "id": "leads",
+          "label": "سرنخ‌ها با پوشش، انتخاب و صفحه‌بندی",
+          "node": {
+            "bind": {
+              "from": "daftar.browse",
+              "where": {
+                "table": "leads"
+              }
+            },
+            "id": "leads",
+            "props": {
+              "label": "سرنخ‌ها",
+              "pageSize": 8,
+              "selectable": true
+            },
+            "type": "data-table"
+          }
+        },
+        {
+          "id": "loading",
+          "label": "در حال بارگذاری",
+          "node": {
+            "bind": {
+              "from": "daftar.browse",
+              "where": {
+                "table": "leads-loading"
+              }
+            },
+            "id": "loading",
+            "props": {
+              "label": "سرنخ‌ها (بارگذاری)"
+            },
+            "type": "data-table"
+          }
+        },
+        {
+          "id": "empty",
+          "label": "بدون ردیف",
+          "node": {
+            "bind": {
+              "from": "daftar.browse",
+              "where": {
+                "table": "leads-empty"
+              }
+            },
+            "id": "empty",
+            "props": {
+              "label": "سرنخ‌ها (خالی)"
+            },
+            "type": "data-table"
+          }
+        },
+        {
+          "id": "error",
+          "label": "خطا",
+          "node": {
+            "bind": {
+              "from": "daftar.browse",
+              "where": {
+                "table": "leads-error"
+              }
+            },
+            "id": "error",
+            "props": {
+              "label": "سرنخ‌ها (خطا)"
+            },
+            "type": "data-table"
+          }
+        }
+      ],
+      "group": "data",
+      "hint": "",
+      "icon": null,
+      "kind": "view",
+      "label": "جدول داده",
+      "reads": {
+        "source": "daftar.browse"
+      },
+      "region": "dashboard",
+      "schema": {
+        "additionalProperties": false,
+        "properties": {
+          "label": {
+            "type": "string",
+            "x-label": "نام جدول"
+          },
+          "pageSize": {
+            "maximum": 200,
+            "minimum": 1,
+            "type": "integer",
+            "x-label": "ردیف در هر صفحه"
+          },
+          "selectable": {
+            "type": "boolean",
+            "x-label": "انتخاب ردیف"
+          },
+          "tools": {
+            "type": "boolean",
+            "x-label": "ابزار پالایش و ستون"
+          }
+        },
+        "required": [
+          "label"
+        ],
+        "type": "object",
+        "x-order": [
+          "label",
+          "pageSize",
+          "selectable",
+          "tools"
+        ]
+      },
+      "slots": [],
+      "type": "data-table",
+      "variants": [
+        {
+          "description": "",
+          "hint": "",
+          "id": "plain",
+          "label": "ساده"
+        },
+        {
+          "description": "",
+          "hint": "",
+          "id": "selectable",
+          "label": "با انتخاب"
+        },
+        {
+          "description": "",
+          "hint": "",
+          "id": "with-reveal",
+          "label": "با نمایش پوشیده‌ها"
+        }
+      ],
+      "version": 1
+    },
+    {
+      "description": "Parts of a whole; more than six parts fold into one.",
+      "fixtures": [
+        {
+          "id": "devices",
+          "label": "سه بخش",
+          "node": {
+            "id": "devices",
+            "props": {
+              "data": [
+                {
+                  "key": "phone",
+                  "label": "گوشی",
+                  "value": 3120
+                },
+                {
+                  "key": "desktop",
+                  "label": "رایانه",
+                  "value": 1290
+                },
+                {
+                  "key": "tablet",
+                  "label": "تبلت",
+                  "value": 240
+                }
+              ],
+              "title": "دستگاه‌ها"
+            },
+            "type": "donut-chart"
+          }
+        },
+        {
+          "id": "folded",
+          "label": "بیش از شش بخش",
+          "node": {
+            "id": "folded",
+            "props": {
+              "data": [
+                {
+                  "key": "chrome",
+                  "label": "کروم",
+                  "value": 2400
+                },
+                {
+                  "key": "safari",
+                  "label": "سافاری",
+                  "value": 980
+                },
+                {
+                  "key": "firefox",
+                  "label": "فایرفاکس",
+                  "value": 410
+                },
+                {
+                  "key": "edge",
+                  "label": "اج",
+                  "value": 220
+                },
+                {
+                  "key": "samsung",
+                  "label": "سامسونگ",
+                  "value": 180
+                },
+                {
+                  "key": "opera",
+                  "label": "اپرا",
+                  "value": 90
+                },
+                {
+                  "key": "other1",
+                  "label": "یاندکس",
+                  "value": 40
+                },
+                {
+                  "key": "other2",
+                  "label": "ویوالدی",
+                  "value": 25
+                }
+              ],
+              "title": "مرورگرها"
+            },
+            "type": "donut-chart"
+          }
+        }
+      ],
+      "group": "data",
+      "hint": "",
+      "icon": null,
+      "kind": "view",
+      "label": "نمودار حلقه‌ای",
+      "reads": {
+        "source": "bazdid.overview"
+      },
+      "region": "dashboard",
+      "schema": {
+        "additionalProperties": false,
+        "properties": {
+          "data": {
+            "items": {
+              "properties": {
+                "key": {
+                  "type": "string"
+                },
+                "label": {
+                  "type": "string"
+                },
+                "value": {
+                  "type": "number"
+                }
+              },
+              "required": [
+                "key",
+                "value"
+              ],
+              "type": "object"
+            },
+            "type": "array",
+            "x-fact": true,
+            "x-label": "داده"
+          },
+          "description": {
+            "type": "string",
+            "x-label": "توضیح"
+          },
+          "format": {
+            "enum": [
+              "number",
+              "percent",
+              "duration",
+              "rial",
+              "compact"
+            ],
+            "type": "string",
+            "x-label": "قالب عدد",
+            "x-labels": [
+              "عدد",
+              "درصد",
+              "مدت",
+              "ریال",
+              "کوتاه"
+            ]
+          },
+          "size": {
+            "maximum": 400,
+            "minimum": 80,
+            "type": "integer",
+            "x-label": "قطر"
+          },
+          "title": {
+            "type": "string",
+            "x-label": "عنوان"
+          }
+        },
+        "required": [
+          "title",
+          "data"
+        ],
+        "type": "object",
+        "x-order": [
+          "title",
+          "description",
+          "data",
+          "format",
+          "size"
+        ]
+      },
+      "slots": [],
+      "type": "donut-chart",
+      "variants": [
+        {
+          "description": "",
+          "hint": "",
+          "id": "donut",
+          "label": "حلقه‌ای"
+        }
+      ],
+      "version": 1
+    },
+    {
+      "description": "Creates or edits one entity through its own commands; the server's field errors appear under each field.",
+      "fixtures": [
+        {
+          "id": "sales-new",
+          "label": "سفارش تازه",
+          "node": {
+            "bind": {
+              "from": "daftar.row",
+              "where": {
+                "table": "sales-form"
+              }
+            },
+            "id": "sales-new",
+            "props": {
+              "idPrefix": "fx-sales-"
+            },
+            "type": "entity-form"
+          }
+        },
+        {
+          "id": "case-edit",
+          "label": "ویرایش پرونده",
+          "node": {
+            "bind": {
+              "from": "daftar.row",
+              "where": {
+                "key": "1",
+                "table": "case-form"
+              }
+            },
+            "id": "case-edit",
+            "props": {
+              "idPrefix": "fx-case-"
+            },
+            "type": "entity-form"
+          }
+        }
+      ],
+      "group": "patterns",
+      "hint": "",
+      "icon": null,
+      "kind": "view",
+      "label": "فرم موجودیت",
+      "reads": {
+        "source": "daftar.row"
+      },
+      "region": "dashboard",
+      "schema": {
+        "additionalProperties": false,
+        "properties": {
+          "idPrefix": {
+            "type": "string",
+            "x-label": "پیشوند شناسه"
+          }
+        },
+        "required": [],
+        "type": "object",
+        "x-order": [
+          "idPrefix"
+        ]
+      },
+      "slots": [],
+      "type": "entity-form",
+      "variants": [
+        {
+          "description": "",
+          "hint": "",
+          "id": "create",
+          "label": "ساختن"
+        },
+        {
+          "description": "",
+          "hint": "",
+          "id": "edit",
+          "label": "ویرایش"
+        }
+      ],
+      "version": 1
+    },
+    {
+      "description": "Values over days for up to six series; Jalali day labels, Persian digits, a data-table fallback.",
+      "fixtures": [
+        {
+          "id": "two-series",
+          "label": "دو سری",
+          "node": {
+            "id": "two-series",
+            "props": {
+              "description": "۱۴ روز گذشته",
+              "series": [
+                {
+                  "id": "visitors",
+                  "label": "بازدیدکننده",
+                  "points": [
+                    {
+                      "x": "2026-11-25",
+                      "y": 112
+                    },
+                    {
+                      "x": "2026-11-26",
+                      "y": 98
+                    },
+                    {
+                      "x": "2026-11-27",
+                      "y": 130
+                    },
+                    {
+                      "x": "2026-11-28",
+                      "y": 145
+                    },
+                    {
+                      "x": "2026-11-29",
+                      "y": 160
+                    },
+                    {
+                      "x": "2026-11-30",
+                      "y": 121
+                    },
+                    {
+                      "x": "2026-12-01",
+                      "y": 90
+                    },
+                    {
+                      "x": "2026-12-02",
+                      "y": 133
+                    },
+                    {
+                      "x": "2026-12-03",
+                      "y": 170
+                    },
+                    {
+                      "x": "2026-12-04",
+                      "y": 188
+                    },
+                    {
+                      "x": "2026-12-05",
+                      "y": 176
+                    },
+                    {
+                      "x": "2026-12-06",
+                      "y": 150
+                    },
+                    {
+                      "x": "2026-12-07",
+                      "y": 199
+                    },
+                    {
+                      "x": "2026-12-08",
+                      "y": 214
+                    }
+                  ]
+                },
+                {
+                  "id": "views",
+                  "label": "بازدید",
+                  "points": [
+                    {
+                      "x": "2026-11-25",
+                      "y": 260
+                    },
+                    {
+                      "x": "2026-11-26",
+                      "y": 231
+                    },
+                    {
+                      "x": "2026-11-27",
+                      "y": 300
+                    },
+                    {
+                      "x": "2026-11-28",
+                      "y": 342
+                    },
+                    {
+                      "x": "2026-11-29",
+                      "y": 388
+                    },
+                    {
+                      "x": "2026-11-30",
+                      "y": 290
+                    },
+                    {
+                      "x": "2026-12-01",
+                      "y": 205
+                    },
+                    {
+                      "x": "2026-12-02",
+                      "y": 310
+                    },
+                    {
+                      "x": "2026-12-03",
+                      "y": 402
+                    },
+                    {
+                      "x": "2026-12-04",
+                      "y": 455
+                    },
+                    {
+                      "x": "2026-12-05",
+                      "y": 420
+                    },
+                    {
+                      "x": "2026-12-06",
+                      "y": 361
+                    },
+                    {
+                      "x": "2026-12-07",
+                      "y": 470
+                    },
+                    {
+                      "x": "2026-12-08",
+                      "y": 512
+                    }
+                  ]
+                }
+              ],
+              "title": "بازدید روزانه"
+            },
+            "type": "line-chart"
+          }
+        },
+        {
+          "id": "area",
+          "label": "یک سری با سطح",
+          "node": {
+            "id": "area",
+            "props": {
+              "area": true,
+              "height": 180,
+              "series": [
+                {
+                  "id": "visitors",
+                  "label": "بازدیدکننده",
+                  "points": [
+                    {
+                      "x": "2026-11-25",
+                      "y": 112
+                    },
+                    {
+                      "x": "2026-11-26",
+                      "y": 98
+                    },
+                    {
+                      "x": "2026-11-27",
+                      "y": 130
+                    },
+                    {
+                      "x": "2026-11-28",
+                      "y": 145
+                    },
+                    {
+                      "x": "2026-11-29",
+                      "y": 160
+                    },
+                    {
+                      "x": "2026-11-30",
+                      "y": 121
+                    },
+                    {
+                      "x": "2026-12-01",
+                      "y": 90
+                    },
+                    {
+                      "x": "2026-12-02",
+                      "y": 133
+                    },
+                    {
+                      "x": "2026-12-03",
+                      "y": 170
+                    },
+                    {
+                      "x": "2026-12-04",
+                      "y": 188
+                    },
+                    {
+                      "x": "2026-12-05",
+                      "y": 176
+                    },
+                    {
+                      "x": "2026-12-06",
+                      "y": 150
+                    },
+                    {
+                      "x": "2026-12-07",
+                      "y": 199
+                    },
+                    {
+                      "x": "2026-12-08",
+                      "y": 214
+                    }
+                  ]
+                }
+              ],
+              "title": "بازدیدکنندگان"
+            },
+            "type": "line-chart"
+          }
+        }
+      ],
+      "group": "data",
+      "hint": "",
+      "icon": null,
+      "kind": "view",
+      "label": "نمودار خطی",
+      "reads": {
+        "source": "bazdid.overview"
+      },
+      "region": "dashboard",
+      "schema": {
+        "additionalProperties": false,
+        "properties": {
+          "area": {
+            "type": "boolean",
+            "x-label": "سطح زیر خط"
+          },
+          "description": {
+            "type": "string",
+            "x-label": "توضیح"
+          },
+          "format": {
+            "enum": [
+              "number",
+              "percent",
+              "duration",
+              "rial",
+              "compact"
+            ],
+            "type": "string",
+            "x-label": "قالب عدد",
+            "x-labels": [
+              "عدد",
+              "درصد",
+              "مدت",
+              "ریال",
+              "کوتاه"
+            ]
+          },
+          "height": {
+            "maximum": 600,
+            "minimum": 80,
+            "type": "integer",
+            "x-label": "بلندی"
+          },
+          "series": {
+            "items": {
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "label": {
+                  "type": "string"
+                },
+                "points": {
+                  "items": {
+                    "properties": {
+                      "x": {
+                        "type": "string"
+                      },
+                      "y": {
+                        "type": "number"
+                      }
+                    },
+                    "required": [
+                      "x",
+                      "y"
+                    ],
+                    "type": "object"
+                  },
+                  "type": "array"
+                }
+              },
+              "required": [
+                "id",
+                "label",
+                "points"
+              ],
+              "type": "object"
+            },
+            "maxItems": 6,
+            "type": "array",
+            "x-fact": true,
+            "x-label": "سری‌ها"
+          },
+          "title": {
+            "type": "string",
+            "x-label": "عنوان"
+          }
+        },
+        "required": [
+          "title",
+          "series"
+        ],
+        "type": "object",
+        "x-order": [
+          "title",
+          "description",
+          "series",
+          "format",
+          "height",
+          "area"
+        ]
+      },
+      "slots": [],
+      "type": "line-chart",
+      "variants": [
+        {
+          "description": "",
+          "hint": "",
+          "id": "line",
+          "label": "خطی"
+        },
+        {
+          "description": "",
+          "hint": "",
+          "id": "area",
+          "label": "با سطح"
+        }
+      ],
+      "version": 1
+    },
+    {
+      "description": "One entity as a searchable, filterable, keyset-paged data table; a row opens in a sheet with every field, its history and the entity form.",
+      "fixtures": [
+        {
+          "id": "sales",
+          "label": "فروشگاه: سفارش‌ها با مبلغ ریالی",
+          "node": {
+            "bind": {
+              "from": "daftar.browse",
+              "where": {
+                "table": "sales"
+              }
+            },
+            "id": "sales",
+            "props": {
+              "idPrefix": "sales-",
+              "pageSize": 5
+            },
+            "type": "list-detail"
+          }
+        },
+        {
+          "id": "case",
+          "label": "دفتر حقوقی: پرونده‌ها با تاریخ جلسه",
+          "node": {
+            "bind": {
+              "from": "daftar.browse",
+              "where": {
+                "table": "case"
+              }
+            },
+            "id": "case",
+            "props": {
+              "idPrefix": "case-",
+              "pageSize": 5
+            },
+            "type": "list-detail"
+          }
+        }
+      ],
+      "group": "patterns",
+      "hint": "",
+      "icon": null,
+      "kind": "view",
+      "label": "فهرست و جزئیات",
+      "reads": {
+        "source": "daftar.browse"
+      },
+      "region": "dashboard",
+      "schema": {
+        "additionalProperties": false,
+        "properties": {
+          "idPrefix": {
+            "type": "string",
+            "x-label": "پیشوند شناسه"
+          },
+          "openKey": {
+            "type": "string",
+            "x-label": "ردیفی که باز می‌شود"
+          },
+          "pageSize": {
+            "maximum": 200,
+            "minimum": 1,
+            "type": "integer",
+            "x-label": "ردیف در هر صفحه"
+          },
+          "searchable": {
+            "type": "boolean",
+            "x-label": "جست‌وجو"
+          }
+        },
+        "required": [],
+        "type": "object",
+        "x-order": [
+          "pageSize",
+          "searchable",
+          "idPrefix",
+          "openKey"
+        ]
+      },
+      "slots": [],
+      "type": "list-detail",
+      "variants": [
+        {
+          "description": "",
+          "hint": "",
+          "id": "read-only",
+          "label": "فقط خواندنی"
+        },
+        {
+          "description": "",
+          "hint": "",
+          "id": "editable",
+          "label": "ویرایش‌پذیر"
+        },
+        {
+          "description": "",
+          "hint": "",
+          "id": "with-reveal",
+          "label": "با نمایش پوشیده‌ها"
+        }
+      ],
+      "version": 1
+    },
+    {
+      "description": "Title, range caption and the view the data shape calls for (scalar, series or ranking), with its loading, error and empty states.",
+      "fixtures": [
+        {
+          "id": "scalar",
+          "label": "عدد با دورهٔ قبل",
+          "node": {
+            "id": "scalar",
+            "props": {
+              "caption": "از ۴ آذر تا ۱۷ آذر",
+              "data": {
+                "label": "بازدیدکنندگان",
+                "previous": 1740,
+                "series": [
+                  112,
+                  98,
+                  130,
+                  145,
+                  160,
+                  121,
+                  90,
+                  133,
+                  170,
+                  188,
+                  176,
+                  150,
+                  199,
+                  214
+                ],
+                "shape": "scalar",
+                "value": 2086
+              },
+              "title": "بازدیدکنندگان"
+            },
+            "type": "report-panel"
+          }
+        },
+        {
+          "id": "series",
+          "label": "سری روزانه",
+          "node": {
+            "id": "series",
+            "props": {
+              "caption": "از ۴ آذر تا ۱۷ آذر",
+              "data": {
+                "label": "بازدید روزانه",
+                "series": [
+                  {
+                    "id": "visitors",
+                    "label": "بازدیدکننده",
+                    "points": [
+                      {
+                        "x": "2026-11-25",
+                        "y": 112
+                      },
+                      {
+                        "x": "2026-11-26",
+                        "y": 98
+                      },
+                      {
+                        "x": "2026-11-27",
+                        "y": 130
+                      },
+                      {
+                        "x": "2026-11-28",
+                        "y": 145
+                      },
+                      {
+                        "x": "2026-11-29",
+                        "y": 160
+                      },
+                      {
+                        "x": "2026-11-30",
+                        "y": 121
+                      },
+                      {
+                        "x": "2026-12-01",
+                        "y": 90
+                      },
+                      {
+                        "x": "2026-12-02",
+                        "y": 133
+                      },
+                      {
+                        "x": "2026-12-03",
+                        "y": 170
+                      },
+                      {
+                        "x": "2026-12-04",
+                        "y": 188
+                      },
+                      {
+                        "x": "2026-12-05",
+                        "y": 176
+                      },
+                      {
+                        "x": "2026-12-06",
+                        "y": 150
+                      },
+                      {
+                        "x": "2026-12-07",
+                        "y": 199
+                      },
+                      {
+                        "x": "2026-12-08",
+                        "y": 214
+                      }
+                    ]
+                  },
+                  {
+                    "id": "views",
+                    "label": "بازدید",
+                    "points": [
+                      {
+                        "x": "2026-11-25",
+                        "y": 260
+                      },
+                      {
+                        "x": "2026-11-26",
+                        "y": 231
+                      },
+                      {
+                        "x": "2026-11-27",
+                        "y": 300
+                      },
+                      {
+                        "x": "2026-11-28",
+                        "y": 342
+                      },
+                      {
+                        "x": "2026-11-29",
+                        "y": 388
+                      },
+                      {
+                        "x": "2026-11-30",
+                        "y": 290
+                      },
+                      {
+                        "x": "2026-12-01",
+                        "y": 205
+                      },
+                      {
+                        "x": "2026-12-02",
+                        "y": 310
+                      },
+                      {
+                        "x": "2026-12-03",
+                        "y": 402
+                      },
+                      {
+                        "x": "2026-12-04",
+                        "y": 455
+                      },
+                      {
+                        "x": "2026-12-05",
+                        "y": 420
+                      },
+                      {
+                        "x": "2026-12-06",
+                        "y": 361
+                      },
+                      {
+                        "x": "2026-12-07",
+                        "y": 470
+                      },
+                      {
+                        "x": "2026-12-08",
+                        "y": 512
+                      }
+                    ]
+                  }
+                ],
+                "shape": "series"
+              },
+              "title": "روند روزانه"
+            },
+            "type": "report-panel"
+          }
+        },
+        {
+          "id": "ranking",
+          "label": "رتبه‌بندی با جدول",
+          "node": {
+            "id": "ranking",
+            "props": {
+              "caption": "از ۴ آذر تا ۱۷ آذر",
+              "data": {
+                "keyLabel": "صفحه",
+                "measures": [
+                  {
+                    "key": "views",
+                    "label": "بازدید"
+                  },
+                  {
+                    "key": "visitors",
+                    "label": "بازدیدکننده"
+                  },
+                  {
+                    "format": "duration",
+                    "key": "avg",
+                    "label": "میانگین زمان"
+                  }
+                ],
+                "rows": [
+                  {
+                    "key": "/",
+                    "label": "صفحهٔ اصلی",
+                    "values": {
+                      "avg": 40,
+                      "views": 1840,
+                      "visitors": 828
+                    }
+                  },
+                  {
+                    "key": "/services",
+                    "label": "خدمات",
+                    "values": {
+                      "avg": 57,
+                      "views": 920,
+                      "visitors": 414
+                    }
+                  },
+                  {
+                    "key": "/blog/tax-2026",
+                    "label": "مالیات ۱۴۰۵",
+                    "values": {
+                      "avg": 74,
+                      "views": 610,
+                      "visitors": 275
+                    }
+                  },
+                  {
+                    "key": "/contact",
+                    "label": "تماس",
+                    "values": {
+                      "avg": 91,
+                      "views": 455,
+                      "visitors": 205
+                    }
+                  },
+                  {
+                    "key": "/about",
+                    "label": "دربارهٔ ما",
+                    "values": {
+                      "avg": 108,
+                      "views": 300,
+                      "visitors": 135
+                    }
+                  },
+                  {
+                    "key": "/pricing",
+                    "label": "تعرفه‌ها",
+                    "values": {
+                      "avg": 125,
+                      "views": 128,
+                      "visitors": 58
+                    }
+                  }
+                ],
+                "shape": "ranking",
+                "top": 5
+              },
+              "title": "صفحه‌ها"
+            },
+            "type": "report-panel"
+          }
+        },
+        {
+          "id": "shares",
+          "label": "سهم‌ها (دونات)",
+          "node": {
+            "id": "shares",
+            "props": {
+              "data": {
+                "chart": "donut",
+                "keyLabel": "دستگاه",
+                "measures": [
+                  {
+                    "key": "views",
+                    "label": "بازدید"
+                  }
+                ],
+                "rows": [
+                  {
+                    "key": "phone",
+                    "label": "گوشی",
+                    "values": {
+                      "views": 3120
+                    }
+                  },
+                  {
+                    "key": "desktop",
+                    "label": "رایانه",
+                    "values": {
+                      "views": 1290
+                    }
+                  },
+                  {
+                    "key": "tablet",
+                    "label": "تبلت",
+                    "values": {
+                      "views": 240
+                    }
+                  }
+                ],
+                "shape": "ranking"
+              },
+              "title": "نوع دستگاه"
+            },
+            "type": "report-panel"
+          }
+        },
+        {
+          "id": "empty",
+          "label": "خالی با دلیل",
+          "node": {
+            "id": "empty",
+            "props": {
+              "data": {
+                "keyLabel": "صفحه",
+                "measures": [
+                  {
+                    "key": "views",
+                    "label": "بازدید"
+                  },
+                  {
+                    "key": "visitors",
+                    "label": "بازدیدکننده"
+                  },
+                  {
+                    "format": "duration",
+                    "key": "avg",
+                    "label": "میانگین زمان"
+                  }
+                ],
+                "rows": [],
+                "shape": "ranking",
+                "top": 5
+              },
+              "emptyText": "آمار از روز راه‌اندازی جمع می‌شود.",
+              "title": "صفحه‌ها (خالی)"
+            },
+            "type": "report-panel"
+          }
+        },
+        {
+          "id": "error",
+          "label": "خطا",
+          "node": {
+            "id": "error",
+            "props": {
+              "data": null,
+              "error": "ارتباط با سرور برقرار نشد.",
+              "status": "error",
+              "title": "صفحه‌ها (خطا)"
+            },
+            "type": "report-panel"
+          }
+        }
+      ],
+      "group": "patterns",
+      "hint": "",
+      "icon": null,
+      "kind": "view",
+      "label": "پنل گزارش",
+      "reads": {
+        "source": "bazdid.overview"
+      },
+      "region": "dashboard",
+      "schema": {
+        "additionalProperties": false,
+        "properties": {
+          "caption": {
+            "type": "string",
+            "x-label": "بازه"
+          },
+          "data": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "properties": {
+                  "better": {
+                    "type": "string"
+                  },
+                  "format": {
+                    "type": "string"
+                  },
+                  "label": {
+                    "type": "string"
+                  },
+                  "previous": {
+                    "type": [
+                      "number",
+                      "null"
+                    ]
+                  },
+                  "series": {
+                    "items": {
+                      "type": "number"
+                    },
+                    "type": "array"
+                  },
+                  "shape": {
+                    "const": "scalar"
+                  },
+                  "value": {
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "shape",
+                  "label",
+                  "value"
+                ],
+                "type": "object"
+              },
+              {
+                "properties": {
+                  "format": {
+                    "type": "string"
+                  },
+                  "label": {
+                    "type": "string"
+                  },
+                  "series": {
+                    "type": "array"
+                  },
+                  "shape": {
+                    "const": "series"
+                  }
+                },
+                "required": [
+                  "shape",
+                  "series"
+                ],
+                "type": "object"
+              },
+              {
+                "properties": {
+                  "chart": {
+                    "enum": [
+                      "bar",
+                      "donut",
+                      "none"
+                    ],
+                    "type": "string"
+                  },
+                  "dimensions": {
+                    "type": "array"
+                  },
+                  "keyLabel": {
+                    "type": "string"
+                  },
+                  "measures": {
+                    "type": "array"
+                  },
+                  "more": {
+                    "type": "string"
+                  },
+                  "rows": {
+                    "type": "array"
+                  },
+                  "shape": {
+                    "const": "ranking"
+                  },
+                  "top": {
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "shape",
+                  "keyLabel",
+                  "measures",
+                  "rows"
+                ],
+                "type": "object"
+              }
+            ],
+            "x-fact": true,
+            "x-label": "داده"
+          },
+          "emptyText": {
+            "type": "string",
+            "x-label": "متن حالت خالی"
+          },
+          "emptyTitle": {
+            "type": "string",
+            "x-label": "عنوان حالت خالی"
+          },
+          "error": {
+            "type": "string",
+            "x-label": "پیام خطا"
+          },
+          "level": {
+            "enum": [
+              2,
+              3
+            ],
+            "type": "integer",
+            "x-label": "سطح عنوان"
+          },
+          "note": {
+            "type": "string",
+            "x-label": "یادداشت"
+          },
+          "status": {
+            "enum": [
+              "loading",
+              "ready",
+              "error"
+            ],
+            "type": "string",
+            "x-label": "وضعیت",
+            "x-labels": [
+              "در حال بارگذاری",
+              "آماده",
+              "خطا"
+            ]
+          },
+          "title": {
+            "type": "string",
+            "x-label": "عنوان"
+          }
+        },
+        "required": [
+          "title",
+          "data"
+        ],
+        "type": "object",
+        "x-order": [
+          "title",
+          "caption",
+          "data",
+          "status",
+          "error",
+          "emptyTitle",
+          "emptyText",
+          "note",
+          "level"
+        ]
+      },
+      "slots": [],
+      "type": "report-panel",
+      "variants": [
+        {
+          "description": "",
+          "hint": "",
+          "id": "scalar",
+          "label": "عدد"
+        },
+        {
+          "description": "",
+          "hint": "",
+          "id": "series",
+          "label": "سری"
+        },
+        {
+          "description": "",
+          "hint": "",
+          "id": "ranking",
+          "label": "رتبه‌بندی"
+        }
+      ],
+      "version": 1
+    },
+    {
+      "description": "One headline number with its change against the previous period, in words and an arrow; optional trend strip.",
+      "fixtures": [
+        {
+          "id": "up",
+          "label": "افزایش با خط روند",
+          "node": {
+            "id": "up",
+            "props": {
+              "ends": [
+                "۴ آذر",
+                "۱۷ آذر"
+              ],
+              "label": "بازدیدکنندگان",
+              "previous": 1740,
+              "series": [
+                112,
+                98,
+                130,
+                145,
+                160,
+                121,
+                90,
+                133,
+                170,
+                188,
+                176,
+                150,
+                199,
+                214
+              ],
+              "value": 2086
+            },
+            "type": "stat-card"
+          }
+        },
+        {
+          "id": "down-good",
+          "label": "کاهشِ خوب",
+          "node": {
+            "id": "down-good",
+            "props": {
+              "better": "down",
+              "format": "percent",
+              "label": "نرخ پرش",
+              "previous": 0.45,
+              "value": 0.38
+            },
+            "type": "stat-card"
+          }
+        },
+        {
+          "id": "duration",
+          "label": "مدت، بدون دورهٔ قبل",
+          "node": {
+            "id": "duration",
+            "props": {
+              "format": "duration",
+              "label": "میانگین زمان بازدید",
+              "previous": null,
+              "value": 125
+            },
+            "type": "stat-card"
+          }
+        }
+      ],
+      "group": "data",
+      "hint": "",
+      "icon": null,
+      "kind": "view",
+      "label": "کارت آمار",
+      "reads": {
+        "source": "bazdid.overview"
+      },
+      "region": "dashboard",
+      "schema": {
+        "additionalProperties": false,
+        "properties": {
+          "better": {
+            "enum": [
+              "up",
+              "down"
+            ],
+            "type": "string",
+            "x-label": "جهت بهتر",
+            "x-labels": [
+              "بالا",
+              "پایین"
+            ]
+          },
+          "compare": {
+            "type": "boolean",
+            "x-label": "مقایسه با دورهٔ قبل"
+          },
+          "ends": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 2,
+            "minItems": 2,
+            "type": "array",
+            "x-label": "برچسب دو سر"
+          },
+          "format": {
+            "enum": [
+              "number",
+              "percent",
+              "duration",
+              "rial",
+              "compact"
+            ],
+            "type": "string",
+            "x-label": "قالب عدد",
+            "x-labels": [
+              "عدد",
+              "درصد",
+              "مدت",
+              "ریال",
+              "کوتاه"
+            ]
+          },
+          "hint": {
+            "type": "string",
+            "x-label": "یادداشت"
+          },
+          "label": {
+            "type": "string",
+            "x-label": "عنوان"
+          },
+          "previous": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "x-fact": true,
+            "x-label": "دورهٔ قبل"
+          },
+          "series": {
+            "items": {
+              "type": "number"
+            },
+            "type": "array",
+            "x-fact": true,
+            "x-label": "روند روزانه"
+          },
+          "value": {
+            "type": "number",
+            "x-fact": true,
+            "x-label": "مقدار"
+          }
+        },
+        "required": [
+          "label",
+          "value"
+        ],
+        "type": "object",
+        "x-order": [
+          "label",
+          "value",
+          "previous",
+          "format",
+          "better",
+          "series",
+          "ends",
+          "hint",
+          "compare"
+        ]
+      },
+      "slots": [],
+      "type": "stat-card",
+      "variants": [
+        {
+          "description": "",
+          "hint": "",
+          "id": "plain",
+          "label": "ساده"
+        },
+        {
+          "description": "",
+          "hint": "",
+          "id": "trend",
+          "label": "با خط روند"
+        }
+      ],
+      "version": 1
+    },
+    {
+      "accepts": "views",
+      "description": "Views in equal columns, as many as fit: card columns are at least 9.5rem wide (Bazdid's totals, four across a wide screen), wide ones 20rem.",
+      "fixtures": [
+        {
+          "id": "four-cards",
+          "label": "چهار کارت در شبکه",
+          "node": {
+            "children": [
+              {
+                "id": "visitors",
+                "props": {
+                  "label": "بازدیدکنندگان",
+                  "previous": 1740,
+                  "value": 2086
+                },
+                "type": "stat-card"
+              },
+              {
+                "id": "views",
+                "props": {
+                  "label": "بازدیدها",
+                  "previous": 3020,
+                  "value": 3410
+                },
+                "type": "stat-card"
+              },
+              {
+                "id": "avg",
+                "props": {
+                  "format": "duration",
+                  "label": "میانگین زمان بازدید",
+                  "previous": 140,
+                  "value": 125
+                },
+                "type": "stat-card"
+              },
+              {
+                "id": "bounce",
+                "props": {
+                  "better": "down",
+                  "format": "percent",
+                  "label": "نرخ پرش",
+                  "previous": 0.45,
+                  "value": 0.38
+                },
+                "type": "stat-card"
+              }
+            ],
+            "id": "four-cards",
+            "props": {
+              "gap": "m",
+              "min": "card"
+            },
+            "type": "view-grid"
+          }
+        }
+      ],
+      "group": "layout",
+      "hint": "",
+      "icon": null,
+      "kind": "view",
+      "label": "شبکهٔ نما",
+      "region": "dashboard",
+      "schema": {
+        "additionalProperties": false,
+        "properties": {
+          "gap": {
+            "default": "m",
+            "enum": [
+              "s",
+              "m",
+              "l"
+            ],
+            "type": "string",
+            "x-label": "فاصله",
+            "x-labels": [
+              "کم",
+              "میانه",
+              "زیاد"
+            ]
+          },
+          "min": {
+            "default": "card",
+            "enum": [
+              "card",
+              "wide"
+            ],
+            "type": "string",
+            "x-label": "کمینهٔ پهنا",
+            "x-labels": [
+              "کارت",
+              "پهن"
+            ]
+          }
+        },
+        "required": [],
+        "type": "object",
+        "x-order": [
+          "gap",
+          "min"
+        ]
+      },
+      "slots": [],
+      "type": "view-grid",
+      "variants": [
+        {
+          "description": "",
+          "hint": "",
+          "id": "grid",
+          "label": "شبکه"
+        }
+      ],
+      "version": 1
+    },
+    {
+      "accepts": "views",
+      "description": "Views under each other, or side by side from the tablet screen up.",
+      "fixtures": [
+        {
+          "id": "two-cards",
+          "label": "دو کارت زیر هم",
+          "node": {
+            "children": [
+              {
+                "id": "visitors",
+                "props": {
+                  "label": "بازدیدکنندگان",
+                  "previous": 1740,
+                  "value": 2086
+                },
+                "type": "stat-card"
+              },
+              {
+                "id": "views",
+                "props": {
+                  "label": "بازدیدها",
+                  "previous": 3020,
+                  "value": 3410
+                },
+                "type": "stat-card"
+              }
+            ],
+            "id": "two-cards",
+            "props": {
+              "gap": "m"
+            },
+            "type": "view-stack"
+          }
+        }
+      ],
+      "group": "layout",
+      "hint": "",
+      "icon": null,
+      "kind": "view",
+      "label": "پشتهٔ نما",
+      "region": "dashboard",
+      "schema": {
+        "additionalProperties": false,
+        "properties": {
+          "direction": {
+            "default": "column",
+            "enum": [
+              "column",
+              "row-from-tablet"
+            ],
+            "type": "string",
+            "x-label": "جهت",
+            "x-labels": [
+              "زیر هم",
+              "کنار هم از تبلت"
+            ]
+          },
+          "gap": {
+            "default": "m",
+            "enum": [
+              "s",
+              "m",
+              "l"
+            ],
+            "type": "string",
+            "x-label": "فاصله",
+            "x-labels": [
+              "کم",
+              "میانه",
+              "زیاد"
+            ]
+          }
+        },
+        "required": [],
+        "type": "object",
+        "x-order": [
+          "gap",
+          "direction"
+        ]
+      },
+      "slots": [],
+      "type": "view-stack",
+      "variants": [
+        {
+          "description": "",
+          "hint": "",
+          "id": "stack",
+          "label": "پشته"
+        }
+      ],
+      "version": 1
+    }
+  ]
+}
