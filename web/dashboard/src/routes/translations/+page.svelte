@@ -1,9 +1,10 @@
 <script lang="ts">
+	import { base } from '$app/paths';
 	import { NETWORK_ERROR, Problem } from '$lib/api';
 	import { listEntities } from '$lib/api/entities';
 	import { getSettings } from '$lib/api/settings';
 	import { setTranslation, translationView, type TranslationView } from '$lib/api/translations';
-	import { Badge, Button, EmptyState, ErrorPanel, PageHeader, Skeleton, Tabs, Toggle } from '$lib/components';
+	import { Badge, Button, EmptyState, ErrorPanel, Link, PageHeader, Skeleton, Tabs, Toggle } from '$lib/components';
 	import { problemMessage } from '$lib/messages';
 	import { TRANSLATIONS as T } from '$lib/messages/translations';
 	import { changes, dirOf, editable, pathLabel, progress } from '$lib/translations';
@@ -118,7 +119,11 @@
 {:else if !loaded}
 	<Skeleton lines={4} />
 {:else if languages.length === 0}
-	<div data-testid="no-language"><EmptyState title={T.noLanguage} text={T.noLanguageText} icon="globe" /></div>
+	<div data-testid="no-language">
+		<EmptyState title={T.noLanguage} text={T.noLanguageText} icon="globe">
+			{#snippet action()}<Link href="{base}/languages">{T.toLanguages}</Link>{/snippet}
+		</EmptyState>
+	</div>
 {:else}
 	<Tabs label={T.languages} items={languages.map((l) => ({ value: l, label: langName[l] ?? l }))} bind:value={lang}>
 		{#snippet panel()}
