@@ -53,6 +53,16 @@ export interface MenuEntry {
 	 * of its types' generic lists). The replaced screens stay reachable by address.
 	 */
 	replaces?: string[];
+	/** A number of things waiting on this screen, shown beside its name while it is above zero. */
+	count?: MenuCount;
+}
+
+/** A menu entry's count of waiting things. `value` is reactive; `load` asks for it again. */
+export interface MenuCount {
+	load(): void;
+	value(): number;
+	/** The count in words for a screen reader, with the number already in the reader's digits. */
+	label(n: string): string;
 }
 
 /** What a dynamic entry may depend on. */

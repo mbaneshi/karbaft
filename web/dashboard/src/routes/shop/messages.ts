@@ -1,5 +1,5 @@
 import { bilingual } from '$lib/i18n';
-import { SHOP as EN_SHOP } from '$lib/messages/en/shop';
+import { ORDERS as EN_ORDERS, SHOP as EN_SHOP } from '$lib/messages/en/shop';
 
 /** Copy for the shop screens (plain words; numbers arrive already in Persian digits). */
 export const SHOP = bilingual({
@@ -52,7 +52,121 @@ export const SHOP = bilingual({
 	requestsEmptyTitle: 'هنوز درخواستی نرسیده است',
 	requestsEmptyText: 'وقتی بازدیدکننده‌ای فرم خرید یک کالا را پر کند، درخواستش این‌جا می‌آید.',
 
-	newTitle: { shop_product: 'کالای تازه', shop_category: 'دستهٔ تازه', shop_request: 'درخواست خرید تازه' } as Record<string, string>,
+	newTitle: { shop_product: 'کالای تازه', shop_category: 'دستهٔ تازه', shop_request: 'درخواست خرید تازه', shop_delivery_method: 'روش ارسال تازه', shop_settings: 'روش‌های پرداخت' } as Record<string, string>,
 	back: (plural: string) => `بازگشت به ${plural}`,
 	notFound: 'این مورد پیدا نشد.'
 }, EN_SHOP);
+
+/** Copy for the order, delivery and payment-setting screens (the same file's rules). */
+export const ORDERS = bilingual({
+	orders: 'سفارش‌ها',
+	delivery: 'روش‌های ارسال',
+	settings: 'تنظیمات فروش',
+	newOrders: (n: string) => `${n} سفارش تازه`,
+	noAccess: 'اجازهٔ دیدن این بخش را ندارید.',
+	noAccessText: 'اگر لازم است، از صاحب سایت بخواهید این اجازه را به حساب شما بدهد.',
+	order: (n: string) => `سفارش ${n}`,
+	back: 'بازگشت به سفارش‌ها',
+
+	states: { new: 'تازه', confirmed: 'تأیید شد', packed: 'بسته‌بندی شد', sent: 'فرستاده شد', delivered: 'تحویل شد', cancelled: 'لغو شد' },
+	/** Where the money stands, in one phrase. */
+	money: {
+		on_delivery: 'پرداخت در محل',
+		unpaid: 'کارت به کارت، پرداخت‌نشده',
+		claimed: 'خریدار می‌گوید پرداخت کرده',
+		paid: 'پرداخت شد',
+		refunded: 'بازپرداخت شد'
+	},
+	methods: { on_delivery: 'در محل', card: 'کارت به کارت' },
+
+	queues: 'کارهای امروز',
+	queue: { all: 'همه', new: 'تازه', check: 'پرداخت برای بررسی', send: 'برای ارسال' },
+	queueCount: (name: string, n: string) => `${name} (${n})`,
+	stateFilter: 'وضعیت سفارش',
+	anyState: 'همهٔ وضعیت‌ها',
+	listCapped: (n: string) => `فقط ${n} سفارش تازه‌تر این‌جاست؛ شمارش‌ها و صافی‌ها هم فقط همین‌ها را می‌بینند.`,
+	colNumber: 'شماره',
+	colDate: 'تاریخ',
+	colBuyer: 'خریدار',
+	colTotal: 'جمع',
+	colState: 'وضعیت',
+	colPayment: 'پرداخت',
+	colActions: 'کارها',
+	open: (name: string) => `باز کردن سفارش ${name}`,
+	emptyTitle: 'هنوز سفارشی نرسیده است',
+	emptyText: 'سفارش‌هایی که خریداران در سایت ثبت کنند این‌جا می‌آیند. برای گرفتن سفارش، یک روش ارسال فعال و یک روش پرداخت لازم است.',
+	noneInView: 'سفارشی در این فهرست نیست',
+	showAll: 'نمایش همهٔ سفارش‌ها',
+
+	next: 'کار بعدی',
+	stepsLabel: 'گام‌های سفارش',
+	cancelled: 'لغو شد',
+	cancelReason: (r: string) => `دلیل لغو: ${r}`,
+	confirmPayment: 'پول رسیده است',
+	move: { confirmed: 'تأیید سفارش', packed: 'بسته‌بندی شد', sent: 'فرستادم', delivered: 'تحویل دادم' },
+	cancel: 'لغو سفارش',
+	keep: 'برگشت',
+	payTitle: 'پول این سفارش رسیده است؟',
+	payText: (amount: string) => `پیش از تأیید، واریز ${amount} را در حساب خود ببینید. این کار برگشت ندارد.`,
+	payYes: 'بله، رسیده',
+	deliveredTitle: 'سفارش به دست خریدار رسید؟',
+	deliveredText: 'سفارش تحویل‌شده بسته می‌شود و دیگر لغو نمی‌شود.',
+	deliveredYes: 'بله، تحویل شد',
+	cancelTitle: 'لغو این سفارش؟',
+	cancelText: 'دلیل را برای خودتان بنویسید. لغو برگشت ندارد و پیامی برای خریدار نمی‌رود.',
+	reason: 'دلیل لغو',
+	reasonRequired: 'دلیل لغو را بنویسید.',
+	cancelYes: 'سفارش لغو شود',
+	notPaidYet: 'پرداخت این سفارش هنوز تأیید نشده است.',
+	refundNote: 'پول این سفارش رسیده بود؛ برگرداندن آن را خودتان انجام دهید.',
+	nothingLeft: 'کاری برای این سفارش نمانده است.',
+	readOnly: 'شما این سفارش را می‌بینید، اما اجازهٔ تغییر آن را ندارید.',
+	stale: 'این کار روی سفارش دیگر ممکن نیست. سفارش تازه شد؛ دوباره نگاه کنید.',
+	moved: 'ثبت شد.',
+
+	lines: 'کالاها',
+	line: (qty: string, price: string) => `${qty} عدد × ${price}`,
+	itemsTotal: 'جمع کالاها',
+	deliveryLine: (name: string) => `ارسال: ${name}`,
+	total: 'مبلغ کل',
+	buyer: 'خریدار و نشانی',
+	buyerName: 'نام',
+	mobile: 'موبایل',
+	place: 'استان و شهر',
+	address: 'نشانی',
+	postalCode: 'کد پستی',
+	note: 'توضیح خریدار',
+	blanked: 'مشخصات خریدار پس از دو سال پاک شده است.',
+	payment: 'پرداخت',
+	method: 'روش',
+	claims: 'گفتهٔ خریدار دربارهٔ پرداخت',
+	digits: (d: string) => `چهار رقم آخر یا شمارهٔ پیگیری: ${d}`,
+	digitsBlanked: 'شماره پاک شده است.',
+	claimsOff: 'اجازهٔ دیدن اعلام‌های پرداخت را ندارید.',
+
+	history: 'تاریخچه',
+	historyOff: 'تاریخچه خوانده نشد.',
+	buyerActor: 'خریدار',
+	events: {
+		placed: 'سفارش ثبت شد',
+		claimed: 'گفت پرداخت کرده است',
+		paid: 'پرداخت تأیید شد',
+		refunded: 'بازپرداخت ثبت شد',
+		blanked: 'مشخصات خریدار پاک شد',
+		edited: 'سفارش ویرایش شد',
+		state: (s: string) => `وضعیت: ${s}`
+	},
+
+	colMethod: 'نام روش',
+	colPrice: 'هزینه',
+	colPosition: 'ترتیب',
+	colActive: 'وضعیت',
+	active: 'فعال',
+	inactive: 'خاموش',
+	newMethod: 'روش ارسال تازه',
+	firstMethod: 'اولین روش ارسال را بسازید',
+	editMethod: (name: string) => `ویرایش «${name}»`,
+	methodsEmptyTitle: 'روش ارسالی ندارید',
+	methodsEmptyText: 'تا دست‌کم یک روش ارسال فعال نباشد، کسی نمی‌تواند در سایت سفارش ثبت کند.',
+	settingsIntro: 'خریدار چطور پول بدهد. پرداخت کارت به کارت فقط با شمارهٔ کارت درست به خریدار نشان داده می‌شود.'
+}, EN_ORDERS);

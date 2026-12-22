@@ -152,6 +152,20 @@ describe('menu registry', () => {
 		expect(some).not.toContain('/shop/requests');
 	});
 
+	it('puts orders first in the shop, with their count only for who may ask it; settings fold', () => {
+		const ent = (type: string) => ({ type, label: type, label_plural: type, schema: {} }) as EntityInfo;
+		const entities = ['shop_product', 'shop_order', 'shop_payment_claim', 'shop_delivery_method', 'shop_settings'].map(ent);
+		const at = (perms: string[]) => buildMenu(routeMenus, { ...ctx, perms, entities }).filter((e) => e.section === 'shop');
+		const all = at(['*:*']);
+		expect(all.map((e) => e.href)).toEqual(['/shop/orders', '/shop', '/shop/delivery', '/shop/settings']);
+		expect(all[0].count).toBeDefined();
+		expect(all[3].advanced).toBe(true);
+		expect(at(['shop_order:read'])[0].count).toBeUndefined();
+		expect(at(['shop_product:read']).map((e) => e.href)).not.toContain('/shop/orders');
+		const hrefs = buildMenu(routeMenus, { ...ctx, perms: ['*:*'], entities }).map((e) => e.href);
+		for (const e of entities) expect(hrefs).not.toContain(`/e/${e.type}`);
+	});
+
 	it('an entry leaves the menu only while the screen that replaces it is visible', () => {
 		const list: MenuDecl = { label: 'فهرست', href: '/e/thing', order: 20 };
 		const screen: MenuDecl = { label: 'صفحه', href: '/things', order: 21, permission: 'thing:read', replaces: ['/e/thing'] };
