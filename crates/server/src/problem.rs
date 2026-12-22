@@ -152,6 +152,17 @@ impl Problem {
         )
     }
 
+    /// Every slot for a bounded piece of work stayed taken past the wait:
+    /// nothing was done, the same request can be sent again. Not a rate
+    /// limit, which is about what this caller did.
+    pub fn busy() -> Problem {
+        Problem::new(
+            StatusCode::TOO_MANY_REQUESTS,
+            "server.busy",
+            "the server is busy; try again",
+        )
+    }
+
     /// Too many failed sign-ins from this address or for this username (#53).
     pub fn too_many_attempts() -> Problem {
         Problem::new(
@@ -188,7 +199,7 @@ impl From<AuthError> for Problem {
                 "auth.invalid_credentials",
                 "invalid username or password",
             ),
-            AuthError::Busy => Problem::rate_limited(),
+            AuthError::Busy => Problem::busy(),
             // 403, not 401: the caller is signed in, only the check failed.
             AuthError::WrongPassword => Problem::new(
                 StatusCode::FORBIDDEN,

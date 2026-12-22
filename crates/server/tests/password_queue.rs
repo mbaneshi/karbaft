@@ -78,7 +78,7 @@ async fn sign_ins_queue_and_say_busy_alike() {
     let busy = (
         StatusCode::TOO_MANY_REQUESTS,
         false,
-        "rate_limited".to_owned(),
+        "server.busy".to_owned(),
     );
     assert_eq!(known, busy);
     assert_eq!(setup().await, busy);
