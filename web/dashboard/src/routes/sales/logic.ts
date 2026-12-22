@@ -5,6 +5,7 @@
 import type { EntityRow } from '$lib/types';
 import { toUtc } from '$lib/widgets/datetime';
 import { CLOSED, CUSTOMER, STAGES, dayIn, type Stage } from '../crm/logic';
+import type { Payment } from '$lib/api/crm';
 
 export interface Deal {
 	id: string;
@@ -30,6 +31,10 @@ export interface Deal {
 	owner: string;
 	/** The next thing to do, in the owner's words; '' when none is set. */
 	nextAction: string;
+	/** Its verified payments; null when payments could not be read. */
+	payments: Payment[] | null;
+	/** A customer stage with no verified payment behind it. */
+	unverified: boolean;
 	/** Whole rials (ADR 0003): the contract value once won, the estimate before. */
 	valueRial: number | null;
 }
@@ -79,7 +84,14 @@ export function lastActivities(activities: EntityRow[]): Map<string, { kind: str
 }
 
 /** One row per opportunity; a deal whose business could not be read keeps its title. */
-export function deals(opps: EntityRow[], businesses: EntityRow[], activities: EntityRow[], now: Date, tz: string): Deal[] {
+export function deals(
+	opps: EntityRow[],
+	businesses: EntityRow[],
+	activities: EntityRow[],
+	now: Date,
+	tz: string,
+	payments: Payment[] | null = null
+): Deal[] {
 	const biz = new Map(businesses.map((b) => [b.id, b.data]));
 	const last = lastActivities(activities);
 	return opps.map((o) => {
@@ -105,6 +117,8 @@ export function deals(opps: EntityRow[], businesses: EntityRow[], activities: En
 			stale: o.data.stale === true,
 			owner: str(o.data.owner),
 			nextAction: str(o.data.next_action),
+			payments: payments ? payments.filter((p) => p.opportunity === o.id) : null,
+			unverified: payments !== null && CUSTOMER.includes(stage) && !payments.some((p) => p.opportunity === o.id),
 			valueRial: CUSTOMER.includes(stage) ? (num(o.data.won_value_rial) ?? num(o.data.estimated_value_rial)) : num(o.data.estimated_value_rial)
 		};
 	});

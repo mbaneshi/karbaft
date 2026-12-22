@@ -2,17 +2,23 @@
 	import { untrack } from 'svelte';
 	import { NETWORK_ERROR, Problem } from '$lib/api';
 	import { updateEntity } from '$lib/api/entities';
+	import { recordPayment, voidPayment } from '$lib/api/crm';
 	import { Button, DatePicker, Dialog, Select, TextField } from '$lib/components';
 	import type { Option } from '$lib/components';
 	import { problemMessage } from '$lib/messages';
 	import { SALES } from '$lib/messages/sales';
 	import { applyEdit, editOf, editValid, type Deal } from './logic';
-	import type { Stage } from '../crm/logic';
+	import { CUSTOMER, paymentOf, type Stage } from '../crm/logic';
+	import { CRM } from '../crm/messages';
+	import { refusalMessage } from '../crm/queue/logic';
+	import { faDigits } from '$lib/components/digits';
+	import { jalaliDay } from '$lib/jalali';
 
 	/**
 	 * Change a deal's stage and next follow-up from its row: one update of the
 	 * opportunity through its own command, so the history has the step. A lost
-	 * deal needs its reason. On any error nothing is written.
+	 * deal needs its reason. At a customer stage the dialog also takes the
+	 * payment evidence; without it the deal shows as not verified.
 	 */
 	let {
 		open = $bindable(false),
@@ -38,28 +44,67 @@
 	let lostReason = $state(start.lostReason);
 	let owner = $state(start.owner);
 	let nextAction = $state(start.nextAction);
+	let amount = $state('');
+	let paidOn = $state<string | null>(null);
+	let reference = $state('');
+	let voidReason = $state('');
 	let busy = $state(false);
 	let failure = $state('');
 
 	const edit = $derived({ stage: stage as Stage, day, lostReason, owner, nextAction });
 	const name = $derived(deal.business || deal.title);
+	const takesPayment = $derived(deal.payments !== null && CUSTOMER.includes(stage as Stage));
+	const evidence = $derived(takesPayment ? paymentOf(amount, paidOn, reference) : 'empty');
+	const toman = (rial: number) => faDigits(Math.trunc(rial / 10).toLocaleString('en-US').replace(/,/g, '٬'));
+
+	const message = (err: unknown) => (err instanceof Problem ? problemMessage(err) : NETWORK_ERROR);
+
+	async function voidOne(id: number) {
+		busy = true;
+		failure = '';
+		try {
+			const res = await voidPayment(id, voidReason);
+			if ('refused' in res) {
+				failure = refusalMessage(res.refused);
+				return;
+			}
+			open = false;
+			ondone(name);
+		} catch (err) {
+			failure = message(err);
+		} finally {
+			busy = false;
+		}
+	}
 
 	async function save(e: SubmitEvent) {
 		e.preventDefault();
-		if (!editValid(edit)) return;
+		if (!editValid(edit) || busy) return;
+		if (evidence === 'partial') {
+			failure = CRM.paymentIncomplete;
+			return;
+		}
 		const data = applyEdit(deal, edit, tz);
-		if (!data) {
+		if (!data && evidence === 'empty') {
 			open = false;
 			return;
 		}
 		busy = true;
 		failure = '';
 		try {
-			await updateEntity('crm_opportunity', deal.id, data, deal.row.version);
+			// The edit first: a payment on a deal already at a customer stage moves nothing.
+			if (data) await updateEntity('crm_opportunity', deal.id, data, deal.row.version);
+			if (evidence !== 'empty') {
+				const res = await recordPayment(deal.id, evidence);
+				if ('refused' in res) {
+					failure = refusalMessage(res.refused);
+					return;
+				}
+			}
 			open = false;
 			ondone(name);
 		} catch (err) {
-			failure = err instanceof Problem ? problemMessage(err) : NETWORK_ERROR;
+			failure = message(err);
 		} finally {
 			busy = false;
 		}
@@ -77,6 +122,29 @@
 			<TextField id="sales-row-next" label={SALES.nextAction} hint={SALES.nextActionHint} bind:value={nextAction} maxlength={300} />
 		{/if}
 		<DatePicker id="sales-row-day" label={SALES.followUpDay} hint={SALES.followUpHint} bind:value={day} />
+		{#if takesPayment}
+			<fieldset class="payment" data-testid="payment">
+				<legend>{SALES.paymentTitle}</legend>
+				{#if deal.payments?.length}
+					<ul>
+						{#each deal.payments as p (p.id)}
+							<li>
+								<span>{SALES.paymentLine(toman(p.amount_rial), jalaliDay(p.paid_on), p.reference, p.verified_by)}</span>
+								<Button variant="quiet" disabled={!voidReason.trim() || busy} onclick={() => void voidOne(p.id)}>{SALES.paymentVoid}</Button>
+							</li>
+						{/each}
+					</ul>
+					<TextField id="sales-pay-void" label={SALES.paymentVoidReason} bind:value={voidReason} maxlength={200} />
+					<p class="note">{SALES.paymentAdd}</p>
+				{:else}
+					<p class="note">{SALES.paymentNone}</p>
+				{/if}
+				<TextField id="sales-pay-amount" label={CRM.closeDealAmount} bind:value={amount} inputmode="numeric" dir="ltr" />
+				<DatePicker id="sales-pay-day" label={CRM.paymentDay} bind:value={paidOn} />
+				<TextField id="sales-pay-ref" label={CRM.paymentReference} hint={CRM.paymentReferenceHint} bind:value={reference} maxlength={120} dir="ltr" />
+				{#if evidence !== 'empty'}<p class="note">{CRM.closeDealConfirm}</p>{/if}
+			</fieldset>
+		{/if}
 		{#if failure}<p class="error" role="alert">{failure}</p>{/if}
 	</form>
 	{#snippet actions()}
@@ -89,6 +157,22 @@
 	.form {
 		display: grid;
 		gap: var(--space-gap-stack);
+	}
+	.payment {
+		display: grid;
+		gap: var(--space-gap-stack);
+		border: 1px solid var(--color-border-default);
+		border-radius: var(--radius-control);
+		min-inline-size: 0;
+	}
+	.payment ul {
+		margin: 0;
+		padding: 0;
+		list-style: none;
+	}
+	.note {
+		margin: 0;
+		color: var(--color-text-muted);
 	}
 	.error {
 		margin: 0;

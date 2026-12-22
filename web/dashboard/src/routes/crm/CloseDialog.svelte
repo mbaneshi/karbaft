@@ -1,16 +1,17 @@
 <script lang="ts">
 	import { NETWORK_ERROR, Problem } from '$lib/api';
-	import { markWon } from '$lib/api/crm';
-	import { Button, Dialog, TextField } from '$lib/components';
+	import { recordPayment } from '$lib/api/crm';
+	import { Button, DatePicker, Dialog, TextField } from '$lib/components';
 	import { problemMessage } from '$lib/messages';
-	import { tomanToRial } from './logic';
+	import { paymentOf } from './logic';
 	import { CRM } from './messages';
 	import { refusalMessage } from './queue/logic';
 
 	/**
-	 * «قرارداد بستیم»: `crm.opportunity.mark_won`. The amount is optional and
-	 * typed in toman; the server stores rials. A refusal shows its copy and
-	 * leaves the page as it was (no `ondone`).
+	 * «ثبت پرداخت»: `crm.payment.record`. The amount collected (typed in toman,
+	 * stored in rials), its day and its proof are all required; an open deal
+	 * moves to payment received. A refusal shows its copy and leaves the page
+	 * as it was (no `ondone`).
 	 */
 	let {
 		open = $bindable(false),
@@ -19,6 +20,8 @@
 	}: { open?: boolean; opportunity: { id: string; title: string }; ondone: () => void } = $props();
 
 	let amount = $state('');
+	let day = $state<string | null>(null);
+	let reference = $state('');
 	let busy = $state(false);
 	let failure = $state('');
 
@@ -27,6 +30,8 @@
 	$effect.pre(() => {
 		if (!open) {
 			amount = '';
+			day = null;
+			reference = '';
 			failure = '';
 		}
 	});
@@ -36,19 +41,21 @@
 		// Enter while a save is in flight: one call only.
 		if (busy) return;
 		failure = '';
-		const rial = tomanToRial(amount);
-		if (rial === null) {
-			failure = CRM.closeDealBadAmount;
+		const evidence = paymentOf(amount, day, reference);
+		if (typeof evidence === 'string') {
+			failure = CRM.paymentIncomplete;
 			return;
 		}
 		busy = true;
 		try {
-			const res = await markWon(opportunity.id, rial);
+			const res = await recordPayment(opportunity.id, evidence);
 			if ('refused' in res) {
 				failure = refusalMessage(res.refused);
 				return;
 			}
 			amount = '';
+			day = null;
+			reference = '';
 			open = false;
 			ondone();
 		} catch (err) {
@@ -61,7 +68,9 @@
 
 <Dialog bind:open title={CRM.closeDealTitle(opportunity.title)}>
 	<form id="crm-close" class="form" onsubmit={save}>
-		<TextField id="crm-close-amount" label={CRM.closeDealAmount} hint={CRM.closeDealHint} bind:value={amount} inputmode="numeric" dir="ltr" />
+		<TextField id="crm-close-amount" label={CRM.closeDealAmount} bind:value={amount} inputmode="numeric" dir="ltr" required />
+		<DatePicker id="crm-close-day" label={CRM.paymentDay} bind:value={day} />
+		<TextField id="crm-close-ref" label={CRM.paymentReference} hint={CRM.paymentReferenceHint} bind:value={reference} maxlength={120} dir="ltr" required />
 		<p class="confirm">{CRM.closeDealConfirm}</p>
 		{#if failure}<p class="error" role="alert">{failure}</p>{/if}
 	</form>

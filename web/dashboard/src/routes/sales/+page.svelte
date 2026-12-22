@@ -10,6 +10,7 @@
 	import { crmInfo, enumLabels, listAll, siteTz } from '../crm/data';
 	import { shownStages, stageChoices, stageLabel, type Stage } from '../crm/logic';
 	import { CRM } from '../crm/messages';
+	import { listPayments, type Payment } from '$lib/api/crm';
 	import { NO_FILTERS, deals, distinct, matches, missingOwnerOrAction, sortDeals, stageCounts, type Deal, type Filters } from './logic';
 	import { SALES } from '$lib/messages/sales';
 	import RowDialog from './RowDialog.svelte';
@@ -23,7 +24,7 @@
 	let off = $state(false);
 	let failure = $state('');
 	let notes = $state<string[]>([]);
-	let rows = $state<{ opps: EntityRow[]; businesses: EntityRow[]; activities: EntityRow[] } | null>(null);
+	let rows = $state<{ opps: EntityRow[]; businesses: EntityRow[]; activities: EntityRow[]; payments: Payment[] | null } | null>(null);
 	let attempt = $state(0);
 	let filters = $state<Filters>({ ...NO_FILTERS });
 	let editing = $state<Deal | null>(null);
@@ -51,12 +52,20 @@
 			}
 			info = i;
 			const missing: string[] = [];
-			const [opps, businesses, activities] = await Promise.all([
+			const paid = listPayments().then(
+				(r) => r.payments,
+				() => {
+					missing.push(SALES.paymentsFailed);
+					return null;
+				}
+			);
+			const [opps, businesses, activities, payments] = await Promise.all([
 				listAll('crm_opportunity'),
 				side('crm_business', SALES.businessesFailed, missing),
-				side('crm_activity', SALES.activitiesFailed, missing)
+				side('crm_activity', SALES.activitiesFailed, missing),
+				paid
 			]);
-			rows = { opps: opps.items, businesses, activities };
+			rows = { opps: opps.items, businesses, activities, payments };
 			notes = missing;
 		} catch (e) {
 			failure = message(e);
@@ -72,7 +81,7 @@
 	const stageLabels = $derived(enumLabels(info?.crm_opportunity, 'stage'));
 	const kindLabels = $derived(enumLabels(info?.crm_activity, 'kind'));
 	const tz = $derived(siteTz(info?.crm_opportunity));
-	const all = $derived<Deal[] | null>(rows ? deals(rows.opps, rows.businesses, rows.activities, now, tz) : null);
+	const all = $derived<Deal[] | null>(rows ? deals(rows.opps, rows.businesses, rows.activities, now, tz, rows.payments) : null);
 	// The stage chips count what the other filters leave, so a chip never promises rows it cannot show.
 	const beforeStage = $derived(all ? all.filter((d) => matches(d, { ...filters, stage: '' })) : []);
 	const counts = $derived(stageCounts(beforeStage));
@@ -183,6 +192,7 @@
 							</td>
 							<td>
 								{stageLabel(stageLabels, d.stage, CRM.legacyMark)}
+								{#if d.unverified}<Badge tone="warning">{SALES.unverified}</Badge>{/if}
 								{#if d.stale}<Badge tone="warning">{SALES.stale}</Badge>{/if}
 							</td>
 							{#if hasOwnerFields}

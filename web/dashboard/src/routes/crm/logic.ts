@@ -429,3 +429,18 @@ export function tomanToRial(text: string): number | undefined | null {
 	if (!Number.isSafeInteger(rial) || rial > MAX_RIAL) return null;
 	return rial;
 }
+
+/**
+ * What a payment form holds: nothing typed, an unfinished entry, or evidence
+ * ready to record (amount typed in toman, sent in rials).
+ */
+export function paymentOf(
+	amountToman: string,
+	day: string | null,
+	reference: string
+): 'empty' | 'partial' | { amount_rial: number; paid_on: string; reference: string } {
+	if (!amountToman.trim() && !day && !reference.trim()) return 'empty';
+	const rial = tomanToRial(amountToman);
+	if (!rial || !day || !reference.trim()) return 'partial';
+	return { amount_rial: rial, paid_on: day, reference: reference.trim() };
+}

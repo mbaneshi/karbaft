@@ -2,6 +2,9 @@ import { render, screen, within } from '@testing-library/svelte';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
+vi.mock('$lib/api/commands', () => ({ runCommand: vi.fn() }));
+import * as commands from '$lib/api/commands';
+import type { Payment } from '$lib/api/crm';
 vi.mock('$lib/api/modules', () => ({ modules: vi.fn() }));
 vi.mock('$lib/api/entities', async (orig) => {
 	const real = await orig<typeof import('$lib/api/entities')>();
@@ -108,7 +111,7 @@ describe('sales numbers logic', () => {
 		expect(t).toEqual({ open: 2, withDemo: 1, won: 3, wonValueRial: 150_000_000, lost: 1, goal: GOAL_WON, contacts: 5, replies: 1, replyRate: 50 });
 	});
 	it('counts the commercial numbers from present stages and recorded activities', () => {
-		expect(commercial(PIPE, PIPE_ACTS)).toEqual({
+		expect(commercial(PIPE, PIPE_ACTS, PAID)).toEqual({
 			qualified: 14,
 			// p6 to p13 by stage, p5 and the lost p14 by their recorded reply.
 			conversations: 12,
@@ -116,7 +119,10 @@ describe('sales numbers logic', () => {
 			demosPresented: 1,
 			proposals: 7,
 			negotiations: 1,
-			paying: 5,
+			// Two payments of one business count once; a stage alone counts nothing.
+			paying: 2,
+			unverified: 3,
+			collectedRial: 40_000_000,
 			goal: GOAL_WON,
 			lost: 3,
 			legacy: [
@@ -130,21 +136,40 @@ describe('sales numbers logic', () => {
 		});
 	});
 	it('says unknown, not zero, for what needs activities when they were not read', () => {
-		const c = commercial(PIPE, null);
+		const c = commercial(PIPE, null, null);
 		expect(c.conversations).toBeNull();
 		expect(c.demosPresented).toBeNull();
-		expect(c.paying).toBe(5);
+		expect(c.paying).toBeNull();
+		expect(c.unverified).toBeNull();
+		expect(c.collectedRial).toBeNull();
 	});
 	it('gives verified zeros for a site with no deal', () => {
-		expect(commercial([], [])).toMatchObject({ qualified: 0, conversations: 0, demosPresented: 0, paying: 0, lost: 0, legacy: [], lostReasons: [] });
+		expect(commercial([], [], [])).toMatchObject({ qualified: 0, conversations: 0, demosPresented: 0, paying: 0, lost: 0, legacy: [], lostReasons: [] });
 	});
 	it('has no reply rate when no message was sent', () => {
 		expect(totals([], [{ calls: 3, messages: 0, replies: 0, demos: 0 }]).replyRate).toBeNull();
 	});
 });
 
+const pay = (id: number, opportunity: string, business: string): Payment => ({
+	id,
+	opportunity,
+	business,
+	amount_rial: 10_000_000,
+	paid_on: '2026-12-20',
+	reference: `r${id}`,
+	verified_by: 'owner',
+	verified_at: '2026-12-20T09:00:00.000Z'
+});
+// Three payments on two businesses; p10 and p18 hold them, the other customer stages have none.
+const PAID = [pay(1, 'p10', 'b1'), pay(2, 'p10', 'b1'), pay(3, 'p18', 'b2'), pay(4, 'p18', 'b2')];
+
 const page = (items: unknown[]) => ({ items, next: null, ref_titles: {} });
-function setup(data: Record<string, unknown[] | Error> = {}) {
+function setup(data: Record<string, unknown[] | Error> = {}, paid: Payment[] | Error = [pay(1, 'o3', 'b1'), pay(2, 'o4', 'b2')]) {
+	vi.mocked(commands.runCommand).mockImplementation((async () => {
+		if (paid instanceof Error) throw paid;
+		return { payments: paid };
+	}) as never);
 	vi.mocked(mods.modules).mockResolvedValue([
 		{ id: 'crm', enabled: true, entities: [{ type: 'crm_opportunity', schema: { properties: {} } }] } as unknown as ModuleInfo
 	]);
@@ -168,7 +193,7 @@ describe('sales numbers screen', () => {
 		setup();
 		render(Numbers);
 		const tiles = await screen.findByTestId('tiles');
-		expect(tile(tiles, 'won')).toHaveTextContent(SALES.tileWonOf(3, GOAL_WON));
+		expect(tile(tiles, 'won')).toHaveTextContent('۳');
 		expect(tile(tiles, 'open')).toHaveTextContent('۲');
 		expect(tile(tiles, 'contacts')).toHaveTextContent('۵');
 		expect(tile(tiles, 'reply-rate')).toHaveTextContent(SALES.percent(50));
@@ -176,7 +201,9 @@ describe('sales numbers screen', () => {
 		expect(within(screen.getByTestId('daily')).getAllByRole('row')).toHaveLength(DAYS + 1);
 		expect(within(screen.getByTestId('weekly')).getAllByRole('row')).toHaveLength(WEEKS + 1);
 		const com = screen.getByTestId('commercial');
-		expect(tile(com, 'paying')).toHaveTextContent(SALES.tileWonOf(3, GOAL_WON));
+		expect(tile(com, 'paying')).toHaveTextContent(SALES.tileWonOf(2, GOAL_WON));
+		expect(tile(com, 'unverified')).toHaveTextContent('۱');
+		expect(tile(com, 'collected')).toHaveTextContent('۲٬۰۰۰٬۰۰۰');
 		expect(tile(com, 'qualified')).toHaveTextContent('۵');
 		expect(tile(com, 'demos-prepared')).toHaveTextContent('۱');
 		expect(tile(com, 'lost-count')).toHaveTextContent('۱');
@@ -189,13 +216,13 @@ describe('sales numbers screen', () => {
 		setup({ crm_activity: new Error('down') });
 		render(Numbers);
 		const tiles = await screen.findByTestId('tiles');
-		expect(tile(tiles, 'won')).toHaveTextContent(SALES.tileWonOf(3, GOAL_WON));
+		expect(tile(tiles, 'won')).toHaveTextContent('۳');
 		expect(tile(tiles, 'reply-rate')).toHaveTextContent(SALES.unknown);
 		expect(tile(tiles, 'contacts')).toHaveTextContent(SALES.unknown);
 		const com = screen.getByTestId('commercial');
 		expect(tile(com, 'conversations')).toHaveTextContent(SALES.unknown);
 		expect(tile(com, 'demos-presented')).toHaveTextContent(SALES.unknown);
-		expect(tile(com, 'paying')).toHaveTextContent(SALES.tileWonOf(3, GOAL_WON));
+		expect(tile(com, 'paying')).toHaveTextContent(SALES.tileWonOf(2, GOAL_WON));
 		expect(screen.getByText(SALES.numbersNoActivities)).toBeInTheDocument();
 	});
 

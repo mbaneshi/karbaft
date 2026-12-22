@@ -11,6 +11,7 @@
 	import { crmInfo, enumLabels, listAll, siteTz } from '../../crm/data';
 	import { stageLabel } from '../../crm/logic';
 	import { CRM } from '../../crm/messages';
+	import { listPayments, type Payment } from '$lib/api/crm';
 	import { DAYS, WEEKS, commercial, daily, lastDays, totals, weekly, type Known } from './logic';
 
 	/**
@@ -22,7 +23,7 @@
 	let off = $state(false);
 	let failure = $state('');
 	let noActivities = $state(false);
-	let rows = $state<{ opps: EntityRow[]; activities: EntityRow[] } | null>(null);
+	let rows = $state<{ opps: EntityRow[]; activities: EntityRow[]; payments: Payment[] | null } | null>(null);
 	let attempt = $state(0);
 
 	async function load() {
@@ -35,14 +36,18 @@
 			}
 			info = i;
 			let missing = false;
-			const [opps, activities] = await Promise.all([
+			const [opps, activities, payments] = await Promise.all([
 				listAll('crm_opportunity'),
 				listAll('crm_activity').catch(() => {
 					missing = true;
 					return { items: [] as EntityRow[] };
-				})
+				}),
+				listPayments().then(
+					(r) => r.payments,
+					() => null
+				)
 			]);
-			rows = { opps: opps.items, activities: activities.items };
+			rows = { opps: opps.items, activities: activities.items, payments };
 			noActivities = missing;
 		} catch (e) {
 			failure = e instanceof Problem ? problemMessage(e) : NETWORK_ERROR;
@@ -59,7 +64,7 @@
 	const days = $derived(rows ? daily(rows.activities, lastDays(now, tz, DAYS), tz) : []);
 	const weeks = $derived(rows ? weekly(rows.activities, rows.opps, now, tz, WEEKS) : []);
 	const sum = $derived(rows ? totals(rows.opps, days) : null);
-	const com = $derived(rows ? commercial(rows.opps, noActivities ? null : rows.activities) : null);
+	const com = $derived(rows ? commercial(rows.opps, noActivities ? null : rows.activities, rows.payments) : null);
 	const stageLabels = $derived(enumLabels(info?.crm_opportunity, 'stage'));
 	const known = (v: Known) => (v === null ? SALES.unknown : faDigits(v));
 	const n = (v: number) => faDigits(v);
@@ -84,7 +89,9 @@
 	<section aria-labelledby="sales-commercial">
 		<h2 id="sales-commercial">{SALES.commercialTitle}</h2>
 		<dl class="tiles" data-testid="commercial">
-			<div data-tile="paying"><dt>{SALES.cPaying}</dt><dd>{SALES.tileWonOf(com.paying, com.goal)}</dd></div>
+			<div data-tile="paying"><dt>{SALES.cPaying}</dt><dd>{com.paying === null ? SALES.unknown : SALES.tileWonOf(com.paying, com.goal)}</dd></div>
+			<div data-tile="collected"><dt>{SALES.collected}</dt><dd>{com.collectedRial === null ? SALES.unknown : money(com.collectedRial)}</dd></div>
+			<div data-tile="unverified"><dt>{SALES.paymentUnverified}</dt><dd>{known(com.unverified)}</dd></div>
 			<div data-tile="qualified"><dt>{SALES.cQualified}</dt><dd>{n(com.qualified)}</dd></div>
 			<div data-tile="conversations"><dt>{SALES.cConversations}</dt><dd>{known(com.conversations)}</dd></div>
 			<div data-tile="demos-prepared"><dt>{SALES.cDemosPrepared}</dt><dd>{n(com.demosPrepared)}</dd></div>
@@ -119,7 +126,7 @@
 
 	<h2>{SALES.activityTitle}</h2>
 	<dl class="tiles" data-testid="tiles">
-		<div data-tile="won"><dt>{SALES.tileWon}</dt><dd>{SALES.tileWonOf(sum.won, sum.goal)}</dd></div>
+		<div data-tile="won"><dt>{SALES.tileWon}</dt><dd>{n(sum.won)}</dd></div>
 		<div data-tile="won-value"><dt>{SALES.tileWonValue}</dt><dd>{money(sum.wonValueRial)}</dd></div>
 		<div data-tile="open"><dt>{SALES.tileOpen}</dt><dd>{n(sum.open)}</dd></div>
 		<div data-tile="demo"><dt>{SALES.tileDemo}</dt><dd>{n(sum.withDemo)}</dd></div>

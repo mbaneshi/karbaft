@@ -1,7 +1,12 @@
+import { paymentOf } from '../crm/logic';
+import { CRM } from '../crm/messages';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
+vi.mock('$lib/api/commands', () => ({ runCommand: vi.fn(async () => ({ payments: [] })) }));
+import * as commands from '$lib/api/commands';
+import { KIT } from '$lib/messages/kit';
 vi.mock('$lib/api/modules', () => ({ modules: vi.fn() }));
 vi.mock('$lib/api/entities', async (orig) => {
 	const real = await orig<typeof import('$lib/api/entities')>();
@@ -282,6 +287,29 @@ describe('sales desk screen', () => {
 		expect(vi.mocked(entities.updateEntity).mock.calls[0][2]).toMatchObject({ owner: 'mehdi', next_action: 'تماس برای جلسه', stage: 'contacted' });
 	});
 
+	it('takes payment evidence at a customer stage: the edit first, then the record', async () => {
+		setup();
+		vi.mocked(entities.updateEntity).mockResolvedValue({ version: 2 } as never);
+		vi.mocked(commands.runCommand).mockImplementation((async (name: string) => (name === 'crm.payments' ? { payments: [] } : { recorded: true })) as never);
+		render(Sales);
+		const rows = within(await screen.findByTestId('deals')).getAllByTestId('deal');
+		await fireEvent.click(within(rows[0]).getByRole('button', { name: SALES.edit }));
+		const dialog = await screen.findByRole('dialog');
+		expect(within(dialog).queryByTestId('payment')).toBeNull();
+		await choose(dialog, SALES.stage, 'راه‌اندازی');
+		const box = within(dialog).getByTestId('payment');
+		await fireEvent.input(within(box).getByLabelText(CRM.closeDealAmount, { exact: false }), { target: { value: '۵۰۰' } });
+		await fireEvent.click(within(dialog).getByRole('button', { name: SALES.save }));
+		expect(await within(dialog).findByRole('alert')).toHaveTextContent(CRM.paymentIncomplete);
+		expect(entities.updateEntity).not.toHaveBeenCalled();
+		await fireEvent.click(within(box).getByLabelText(CRM.paymentDay));
+		await fireEvent.click(await screen.findByRole('button', { name: KIT.today }));
+		await fireEvent.input(within(box).getByLabelText(CRM.paymentReference, { exact: false }), { target: { value: 'trk-1' } });
+		await fireEvent.click(within(dialog).getByRole('button', { name: SALES.save }));
+		await waitFor(() => expect(commands.runCommand).toHaveBeenCalledWith('crm.payment.record', { opportunity: 'o1', amount_rial: 5000, paid_on: expect.any(String), reference: 'trk-1' }));
+		expect(vi.mocked(entities.updateEntity).mock.calls[0][2]).toMatchObject({ stage: 'onboarding' });
+	});
+
 	it('still shows the deals when activities cannot be read, and says what is missing', async () => {
 		setup({ crm_activity: new Problem({ status: 403, title: 'forbidden', detail: '' }) });
 		render(Sales);
@@ -304,5 +332,24 @@ describe('sales desk screen', () => {
 		render(Sales);
 		await waitFor(() => expect(screen.getByRole('alert')).toBeInTheDocument());
 		expect(screen.queryByTestId('deals')).toBeNull();
+	});
+});
+
+describe('payment evidence on a sales row', () => {
+	const paid = { id: 7, opportunity: 'o1', business: 'b1', amount_rial: 25_000_000, paid_on: '2026-12-20', reference: 'trk-9', verified_by: 'owner', verified_at: '2026-12-20T09:00:00.000Z' };
+
+	it('marks a customer-stage deal with no payment as not verified, and only that one', () => {
+		const opps = [row('x', { title: 't', stage: 'payment_received' }), row('o1', { title: 't', stage: 'onboarding' }), row('y', { title: 't', stage: 'proposal' })];
+		const list = deals(opps, [], [], NOW, TZ, [paid]);
+		expect(list.map((d) => d.unverified)).toEqual([true, false, false]);
+		// Unreadable payments say nothing either way.
+		expect(deals(opps, [], [], NOW, TZ, null).map((d) => d.unverified)).toEqual([false, false, false]);
+	});
+
+	it('takes evidence whole or not at all', () => {
+		expect(paymentOf('', null, ' ')).toBe('empty');
+		expect(paymentOf('۱۰۰', null, 'r')).toBe('partial');
+		expect(paymentOf('۰', '2026-12-20', 'r')).toBe('partial');
+		expect(paymentOf('۱۰۰', '2026-12-20', ' r ')).toEqual({ amount_rial: 1000, paid_on: '2026-12-20', reference: 'r' });
 	});
 });

@@ -4,6 +4,7 @@
  */
 import type { EntityRow } from '$lib/types';
 import { CUSTOMER, LEGACY, STAGES, dayIn, type Stage } from '../../crm/logic';
+import type { Payment } from '$lib/api/crm';
 
 /** The pioneer goal of #377: ten paying clinics. */
 export const GOAL_WON = 10;
@@ -147,8 +148,11 @@ export interface Commercial {
 	proposals: number;
 	/** Deals now at "negotiation". */
 	negotiations: number;
-	/** Deals in a paid stage. */
-	paying: number;
+	/** Distinct businesses with a verified payment, never counted from a stage; null when payments could not be read. */
+	paying: Known;
+	/** Deals at a customer stage with no verified payment. */
+	unverified: Known;
+	collectedRial: Known;
 	goal: number;
 	lost: number;
 	/** Deals that still hold a legacy stage, by stage; empty when none does. */
@@ -161,11 +165,11 @@ const at = (stage: Stage) => STAGES.indexOf(stage);
 
 /**
  * The founder's commercial counts. Every number comes from a deal's present
- * stage or from a recorded activity: a deal that was lost counts only as lost,
- * because its earlier stages are not read here. `activities` is null when they
- * could not be read; the two counts that need them are then unknown.
+ * stage, a recorded activity or a recorded payment: a deal that was lost counts
+ * only as lost. `activities` and `payments` are null when they could not be
+ * read; the counts that need them are then unknown.
  */
-export function commercial(opps: EntityRow[], activities: EntityRow[] | null): Commercial {
+export function commercial(opps: EntityRow[], activities: EntityRow[] | null, payments: Payment[] | null): Commercial {
 	const withKind = (kind: string) => new Set((activities ?? []).filter((a) => a.data.kind === kind).map((a) => str(a.data.opportunity)));
 	const replied = withKind('reply');
 	const shown = withKind('demo');
@@ -176,7 +180,10 @@ export function commercial(opps: EntityRow[], activities: EntityRow[] | null): C
 		demosPresented: activities ? 0 : null,
 		proposals: 0,
 		negotiations: 0,
-		paying: 0,
+		// The deal's own business when a payment names none (a deal without one).
+		paying: payments ? new Set(payments.map((p) => p.business || p.opportunity)).size : null,
+		unverified: payments ? 0 : null,
+		collectedRial: payments ? payments.reduce((sum, p) => sum + p.amount_rial, 0) : null,
 		goal: GOAL_WON,
 		lost: 0,
 		legacy: [],
@@ -200,7 +207,7 @@ export function commercial(opps: EntityRow[], activities: EntityRow[] | null): C
 		if (c.conversations !== null && (replied.has(o.id) || at(stage) >= at('responded'))) c.conversations++;
 		if (at(stage) >= at('proposal')) c.proposals++;
 		if (stage === 'negotiation') c.negotiations++;
-		if (CUSTOMER.includes(stage)) c.paying++;
+		if (c.unverified !== null && CUSTOMER.includes(stage) && !payments?.some((p) => p.opportunity === o.id)) c.unverified++;
 	}
 	c.legacy = LEGACY.filter((s) => legacy.has(s)).map((s) => ({ stage: s, count: legacy.get(s) ?? 0 }));
 	c.lostReasons = [...reasons.entries()].map(([reason, count]) => ({ reason, count })).sort((a, b) => b.count - a.count || a.reason.localeCompare(b.reason, 'fa'));
