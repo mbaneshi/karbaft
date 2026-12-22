@@ -171,7 +171,7 @@ export const CRM = {
 	paymentReferenceHint: 'What proves the money arrived.',
 	paymentIncomplete: 'Write an amount above zero, the day and the tracking number.',
 	closeDealConfirm: 'By saving you confirm this money was received. A wrong entry is voided, not erased.',
-	closeDealSubmit: 'I confirm, record it',
+	closeDealSubmit: 'Record payment',
 	closed: (title: string) => `"${title}" was recorded as won.`,
 
 	channels: { manual: 'Manual', bale: 'Bale', sms: 'SMS' } as Record<string, string>,

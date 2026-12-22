@@ -3,7 +3,7 @@
 	import { NETWORK_ERROR, Problem } from '$lib/api';
 	import { updateEntity } from '$lib/api/entities';
 	import { recordPayment, voidPayment } from '$lib/api/crm';
-	import { Button, DatePicker, Dialog, Select, TextField } from '$lib/components';
+	import { Button, DatePicker, Dialog, NumberField, Select, TextField } from '$lib/components';
 	import type { Option } from '$lib/components';
 	import { problemMessage } from '$lib/messages';
 	import { SALES } from '$lib/messages/sales';
@@ -48,7 +48,7 @@
 	let owner = $state(start.owner);
 	let nextAction = $state(start.nextAction);
 	let source = $state(start.source);
-	let amount = $state('');
+	let amount = $state<number | null>(null);
 	let paidOn = $state<string | null>(null);
 	let reference = $state('');
 	let voidReason = $state('');
@@ -58,7 +58,10 @@
 	const edit = $derived({ stage: stage as Stage, day, lostReason, owner, nextAction, source });
 	const name = $derived(deal.business || deal.title);
 	const takesPayment = $derived(deal.payments !== null && CUSTOMER.includes(stage as Stage));
-	const evidence = $derived(takesPayment ? paymentOf(amount, paidOn, reference) : 'empty');
+	// Typed in toman; `tomanToRial`, inside `paymentOf`, is the only conversion.
+	const typed = $derived(amount === null ? '' : String(amount));
+	const evidence = $derived(takesPayment ? paymentOf(typed, paidOn, reference) : 'empty');
+	const echo = $derived(tomanEcho(typed));
 	const toman = (rial: number) => faDigits(Math.trunc(rial / 10).toLocaleString('en-US').replace(/,/g, '٬'));
 
 	const message = (err: unknown) => (err instanceof Problem ? problemMessage(err) : NETWORK_ERROR);
@@ -146,17 +149,18 @@
 				{:else}
 					<p class="note">{SALES.paymentNone}</p>
 				{/if}
-				<TextField id="sales-pay-amount" label={CRM.closeDealAmount} hint={tomanEcho(amount) ? CRM.paymentEcho(faDigits(tomanEcho(amount))) : undefined} bind:value={amount} inputmode="numeric" dir="ltr" />
+				<NumberField id="sales-pay-amount" label={CRM.closeDealAmount} bind:value={amount} min={1} />
+				<p class="note" aria-live="polite">{echo ? CRM.paymentEcho(faDigits(echo)) : ''}</p>
 				<DatePicker id="sales-pay-day" label={CRM.paymentDay} bind:value={paidOn} />
 				<TextField id="sales-pay-ref" label={CRM.paymentReference} hint={CRM.paymentReferenceHint} bind:value={reference} maxlength={120} dir="ltr" />
-				{#if evidence !== 'empty'}<p class="note">{CRM.closeDealConfirm}</p>{/if}
+				{#if evidence === 'partial'}<p class="note">{CRM.paymentIncomplete}</p>{:else if evidence !== 'empty'}<p class="note">{CRM.closeDealConfirm}</p>{/if}
 			</fieldset>
 		{/if}
 		{#if failure}<p class="error" role="alert">{failure}</p>{/if}
 	</form>
 	{#snippet actions()}
 		<Button onclick={() => (open = false)}>{SALES.cancel}</Button>
-		<Button type="submit" form="sales-row" variant="primary" loading={busy} disabled={!editValid(edit)}>{SALES.save}</Button>
+		<Button type="submit" form="sales-row" variant="primary" loading={busy} disabled={!editValid(edit) || evidence === 'partial'}>{evidence === 'empty' ? SALES.save : CRM.closeDealSubmit}</Button>
 	{/snippet}
 </Dialog>
 

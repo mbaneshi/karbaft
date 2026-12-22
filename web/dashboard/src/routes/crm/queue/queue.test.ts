@@ -640,7 +640,9 @@ describe('close a deal by hand (#415)', () => {
 		return screen.findByRole('dialog');
 	};
 	const type = (label: string, value: string) => fireEvent.input(screen.getByLabelText(label, { exact: false }), { target: { value } });
-	const submit = () => fireEvent.click(screen.getByRole('button', { name: CRM.closeDealSubmit }));
+	// The card behind has a button of the same name: look inside the dialog.
+	const button = () => document.querySelector<HTMLButtonElement>('button[form="crm-close"]') as HTMLButtonElement;
+	const submit = () => fireEvent.click(button());
 	/** Amount, today and a tracking number: complete evidence. */
 	async function fill(amount = '۲۵۰٬۰۰۰', reference = 'trk-1') {
 		await type(CRM.closeDealAmount, amount);
@@ -666,6 +668,7 @@ describe('close a deal by hand (#415)', () => {
 		render(Pipeline);
 		await open();
 		await type(CRM.closeDealAmount, '۱۵۰۰');
+		expect(button()).toBeDisabled();
 		await fireEvent.submit(document.getElementById('crm-close') as HTMLFormElement);
 		expect(await screen.findByRole('alert')).toHaveTextContent(CRM.paymentIncomplete);
 		expect(crm.recordPayment).not.toHaveBeenCalled();
@@ -680,6 +683,7 @@ describe('close a deal by hand (#415)', () => {
 		await submit();
 		expect(await screen.findByRole('alert')).toHaveTextContent(CRM.refusals.reference_used);
 		expect((screen.getByLabelText(CRM.closeDealAmount, { exact: false }) as HTMLInputElement).value).toBe('۱۵۰۰');
+		expect(button()).toBeEnabled();
 		expect(vi.mocked(entities.listEntities).mock.calls.filter((c) => c[0] === 'crm_opportunity')).toHaveLength(1);
 	});
 
@@ -695,7 +699,7 @@ describe('close a deal by hand (#415)', () => {
 		await fireEvent.submit(form);
 		expect(crm.recordPayment).toHaveBeenCalledTimes(1);
 		finish({ recorded: true, stage: 'payment_received' });
-		await waitFor(() => expect(screen.queryByRole('button', { name: CRM.closeDealSubmit })).toBeNull());
+		await waitFor(() => expect(button()).toBeNull());
 		await open();
 		expect((screen.getByLabelText(CRM.closeDealAmount, { exact: false }) as HTMLInputElement).value).toBe('');
 		expect(screen.queryByRole('alert')).toBeNull();

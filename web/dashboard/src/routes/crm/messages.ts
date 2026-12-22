@@ -175,7 +175,7 @@ export const CRM = bilingual({
 	paymentReferenceHint: 'آنچه دریافت پول را ثابت می‌کند.',
 	paymentIncomplete: 'مبلغ (بیشتر از صفر)، تاریخ و شمارهٔ پیگیری را بنویسید.',
 	closeDealConfirm: 'با ثبت، تأیید می‌کنید که این پول دریافت شده است. ثبت اشتباه باطل می‌شود اما پاک نمی‌شود.',
-	closeDealSubmit: 'تأیید می‌کنم، ثبت شود',
+	closeDealSubmit: 'ثبت پرداخت',
 	closed: (title: string) => `«${title}» برنده ثبت شد.`,
 	staleBadge: 'بی‌حرکت',
 	hasOpenDraft: 'پیش‌نویس در صف تأیید',

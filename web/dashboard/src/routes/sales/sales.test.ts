@@ -300,13 +300,14 @@ describe('sales desk screen', () => {
 		await choose(dialog, SALES.stage, 'راه‌اندازی');
 		const box = within(dialog).getByTestId('payment');
 		await fireEvent.input(within(box).getByLabelText(CRM.closeDealAmount, { exact: false }), { target: { value: '۵۰۰' } });
-		await fireEvent.click(within(dialog).getByRole('button', { name: SALES.save }));
-		expect(await within(dialog).findByRole('alert')).toHaveTextContent(CRM.paymentIncomplete);
-		expect(entities.updateEntity).not.toHaveBeenCalled();
+		// Half an entry: the button says what it would do, and cannot yet.
+		expect(within(dialog).getByRole('button', { name: CRM.closeDealSubmit })).toBeDisabled();
+		expect(within(box).getByText(CRM.paymentIncomplete)).toBeInTheDocument();
+		expect(box.querySelector('[aria-live="polite"]')).toHaveTextContent(CRM.paymentEcho('۵۰۰'));
 		await fireEvent.click(within(box).getByLabelText(CRM.paymentDay));
 		await fireEvent.click(await screen.findByRole('button', { name: KIT.today }));
 		await fireEvent.input(within(box).getByLabelText(CRM.paymentReference, { exact: false }), { target: { value: 'trk-1' } });
-		await fireEvent.click(within(dialog).getByRole('button', { name: SALES.save }));
+		await fireEvent.click(within(dialog).getByRole('button', { name: CRM.closeDealSubmit }));
 		await waitFor(() => expect(commands.runCommand).toHaveBeenCalledWith('crm.payment.record', { opportunity: 'o1', amount_rial: 5000, paid_on: expect.any(String), reference: 'trk-1' }));
 		expect(vi.mocked(entities.updateEntity).mock.calls[0][2]).toMatchObject({ stage: 'onboarding' });
 	});
