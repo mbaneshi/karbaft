@@ -115,3 +115,20 @@ impl PhoneSettings {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_second_language_gets_its_own_booking_address_and_words() {
+        let phone = PhoneSettings {
+            action_bar: true,
+            bar_book_href: Some("/nobat".into()),
+            ..Default::default()
+        };
+        let bar = phone.bar("/en", Lang::En);
+        assert_eq!(bar.get_attr("book").unwrap().as_str(), Some("/en/nobat"));
+        assert_eq!(bar.get_attr("book_label").unwrap().as_str(), Some("Book"));
+    }
+}
