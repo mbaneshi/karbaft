@@ -10,7 +10,8 @@ use karb_core::ids::UuidV7;
 use karb_core::policy::RolePolicy;
 use karb_core::proposal::Proposals;
 use karb_engine::{
-    ApprovalStore, BudgetGuard, Budgets, Control, FakeAlertSink, register_engine_commands, schema,
+    ApprovalStore, BudgetGuard, Budgets, Control, FakeAlertSink, RunStore, WorkflowStore,
+    Workflows, register_engine_commands, schema,
 };
 use serde_json::{Value, json};
 use sqlx::SqlitePool;
@@ -39,6 +40,13 @@ async fn setup() -> (SqlitePool, Commands, Ctx) {
             Budgets::default(),
             Arc::new(FakeAlertSink::default()),
         ),
+        // No engine folder: no workflow is known.
+        Workflows {
+            runs: RunStore::new(pool.clone(), clock.clone()),
+            switches: WorkflowStore::new(pool.clone(), clock.clone()),
+            loaded: None,
+            pool: pool.clone(),
+        },
     );
     let ctx = Ctx {
         lang: None,
@@ -75,6 +83,9 @@ async fn registers_every_engine_command() {
             "engine.hold_outbox",
             "engine.pause_agents",
             "engine.pause_role",
+            "engine.run.start",
+            "engine.workflow.list",
+            "engine.workflow.set",
         ]
     );
     // None of them is offered to an agent.
@@ -124,6 +135,39 @@ async fn raise_today_refuses_unusable_amounts() {
         assert!(r.is_err(), "{usd}");
     }
     let n: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM engine_cap_raise")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(n, 0);
+}
+
+#[tokio::test]
+async fn with_no_engine_folder_nothing_starts_and_nothing_is_switched() {
+    let (pool, commands, mut ctx) = setup().await;
+    ctx.actor.perms = vec!["engine:run".into(), "engine:workflows".into()];
+    let out = commands
+        .run(&ctx, "engine.run.start", json!({"workflow": "any"}))
+        .await
+        .unwrap();
+    assert_eq!(
+        out,
+        json!({"run_id": null, "started": false, "skipped": "off"})
+    );
+    let err = commands
+        .run(
+            &ctx,
+            "engine.workflow.set",
+            json!({"name": "any", "on": true}),
+        )
+        .await
+        .unwrap_err();
+    assert!(format!("{err:?}").contains("engine.workflow.unknown"));
+    let list = commands
+        .run(&ctx, "engine.workflow.list", json!({}))
+        .await
+        .unwrap();
+    assert_eq!(list, json!({"items": []}));
+    let n: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM engine_run")
         .fetch_one(&pool)
         .await
         .unwrap();

@@ -235,11 +235,14 @@ fn config() -> EngineConfig {
             ]
             .into(),
             outbound_tools: BTreeSet::new(),
+            internal_writes: BTreeSet::new(),
         },
         nodes: Nodes {
             this_node: "n1".into(),
             roles: BTreeMap::new(),
         },
+        workflows: BTreeMap::new(),
+        prompts: BTreeMap::new(),
     }
 }
 

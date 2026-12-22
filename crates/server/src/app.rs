@@ -736,6 +736,7 @@ async fn build_parts(
         engine.approvals.clone(),
         engine.control.clone(),
         engine.budgets.clone(),
+        engine.workflows.clone(),
     );
     // Two sources of the kernel's own, then whatever modules declare. A
     // duplicate source name stops the boot with the kernel's message.

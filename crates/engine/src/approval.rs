@@ -5,7 +5,7 @@
 
 use crate::config::RiskTier;
 use crate::control::{Control, ControlDecision};
-use crate::journal::{Provenance, effect_key};
+use crate::journal::{Provenance, effect_cause};
 use crate::park::{ApprovalLookup, ApprovalStatus};
 use crate::run::RunId;
 use async_trait::async_trait;
@@ -33,7 +33,7 @@ pub enum ApprovalError {
 #[derive(Clone)]
 pub struct ApprovalStore {
     proposals: Proposals,
-    /// Only for the list command's audit event.
+    /// For the list command's audit event and the cause of an approved step.
     pool: SqlitePool,
     ttl: Duration,
 }
@@ -68,7 +68,7 @@ impl ApprovalStore {
         provenance: Provenance,
     ) -> anyhow::Result<String> {
         let key = format!("{}:{step_no}", run.0);
-        let effect = effect_key(run, step_no);
+        let effect = effect_cause(&self.pool, run, step_no).await?;
         let new = NewProposal {
             origin: ORIGIN,
             key: &key,
@@ -142,15 +142,41 @@ impl ApproveGuard for EngineGuard {
             )
         };
         let (run_id, _step) = p.key.rsplit_once(':').ok_or_else(stale)?;
-        let run: Option<(String, Option<String>, String)> =
-            sqlx::query_as("SELECT status, parked_on, role FROM engine_run WHERE id = ?")
-                .bind(run_id)
-                .fetch_optional(&self.pool)
-                .await
-                .map_err(anyhow::Error::from)?;
+        type Row = (
+            String,
+            Option<String>,
+            String,
+            Option<String>,
+            Option<String>,
+        );
+        let run: Option<Row> = sqlx::query_as(
+            "SELECT r.status, r.parked_on, r.role, r.workflow,
+                    (SELECT w.owner_sub FROM engine_workflow w
+                     WHERE w.name = r.workflow AND w.enabled = 1
+                       AND w.owner_sub = r.owner_sub
+                       AND EXISTS (SELECT 1 FROM users u WHERE u.id = r.owner_sub))
+             FROM engine_run r WHERE r.id = ?",
+        )
+        .bind(run_id)
+        .fetch_optional(&self.pool)
+        .await
+        .map_err(anyhow::Error::from)?;
         let parked_here = format!("approval:{id}");
         let role = match run {
-            Some((s, on, role)) if s == "parked" && on.as_deref() == Some(&parked_here) => role,
+            Some((s, on, role, workflow, lends))
+                if s == "parked" && on.as_deref() == Some(&parked_here) =>
+            {
+                // A workflow that was turned off, taken by another person,
+                // or whose owner is gone no longer acts: its waiting
+                // approvals cannot be approved (they can be rejected).
+                if workflow.is_some() && lends.is_none() {
+                    return Err(refused(
+                        "engine.workflow.off",
+                        format!("approval {id}: its workflow is off or has another owner"),
+                    ));
+                }
+                role
+            }
             _ => return Err(stale()),
         };
         // An emergency stop stops approved actions too. Every approval-gated
