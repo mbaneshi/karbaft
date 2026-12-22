@@ -6,13 +6,16 @@ use karb_core::config::{AiConfig, Config};
 use karb_server::app::{AppState, build_app};
 use std::path::Path;
 
-const ENGINE_COMMANDS: [&str; 6] = [
+const ENGINE_COMMANDS: [&str; 9] = [
     "engine.approval.decide",
     "engine.approval.list",
     "engine.budget.raise_today",
     "engine.hold_outbox",
     "engine.pause_agents",
     "engine.pause_role",
+    "engine.run.start",
+    "engine.workflow.list",
+    "engine.workflow.set",
 ];
 
 fn write(dir: &Path, name: &str, text: &str) {

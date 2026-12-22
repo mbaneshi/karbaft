@@ -98,6 +98,32 @@ impl Actor {
         }
     }
 
+    /// The agent a run acts as, in one role, for the person who switched its
+    /// workflow on. It holds each permission in `allowed` that `owner` holds,
+    /// as an exact string, and nothing else: never a wildcard, and never a
+    /// `changeset:` or `proposal:` grant, so it cannot decide what it proposed.
+    pub fn agent_in_role(owner: &Actor, role: &str, allowed: &[String]) -> Actor {
+        let ceiling = Actor::agent_for(owner);
+        let mut perms: Vec<String> = allowed
+            .iter()
+            .filter(|p| {
+                !p.contains('*')
+                    && !p.starts_with("changeset:")
+                    && !p.starts_with("proposal:")
+                    && ceiling.can(p)
+            })
+            .cloned()
+            .collect();
+        perms.sort();
+        perms.dedup();
+        Actor {
+            sub: format!("agent:{role}"),
+            username: format!("agent:{role}"),
+            perms,
+            kind: ActorKind::Agent,
+        }
+    }
+
     /// `*:*` matches everything, `group:*` matches any action in that group,
     /// anything else must match exactly.
     pub fn can(&self, perm: &str) -> bool {

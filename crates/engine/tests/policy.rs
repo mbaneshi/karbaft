@@ -64,11 +64,14 @@ fn cfg() -> EngineConfig {
         policy: PolicyFile {
             tiers,
             outbound_tools: BTreeSet::new(),
+            internal_writes: BTreeSet::new(),
         },
         nodes: Nodes {
             this_node: "n".into(),
             roles: BTreeMap::new(),
         },
+        workflows: BTreeMap::new(),
+        prompts: BTreeMap::new(),
     }
 }
 
@@ -307,6 +310,16 @@ fn role_actor_never_gains_permissions_owner_lacks() {
         role_actor(&root, &cfg(), "writer", &BTreeMap::new())
             .perms
             .is_empty()
+    );
+}
+
+#[test]
+fn an_internal_write_still_needs_approval() {
+    let mut cfg = cfg();
+    cfg.policy.internal_writes.insert("send_email".into());
+    assert_eq!(
+        gate(&cfg, "writer", "send_email", Some(Autonomy::Ask)),
+        GateDecision::NeedsApproval
     );
 }
 

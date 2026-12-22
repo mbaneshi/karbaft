@@ -241,6 +241,22 @@ pub fn effect_key(run: &RunId, step_no: i64) -> String {
     format!("engine:{}:{}", run.0, step_no)
 }
 
+/// The cause a step's effect is written under: its effect key, followed by
+/// `:for:<owner>` (the owner's `users.id`) when the run has an owner. The
+/// owner is read from the run's row, never supplied by the caller.
+pub async fn effect_cause(pool: &SqlitePool, run: &RunId, step_no: i64) -> anyhow::Result<String> {
+    let owner: Option<String> = sqlx::query_scalar("SELECT owner_sub FROM engine_run WHERE id = ?")
+        .bind(&run.0)
+        .fetch_optional(pool)
+        .await?
+        .flatten();
+    let key = effect_key(run, step_no);
+    Ok(match owner {
+        Some(owner) => format!("{key}:for:{owner}"),
+        None => key,
+    })
+}
+
 /// True once a command committed with `cause = key` (K1: its event_log row
 /// is written in the same transaction as the effect).
 pub async fn effect_applied(pool: &SqlitePool, key: &str) -> anyhow::Result<bool> {
@@ -260,7 +276,7 @@ pub enum ToolOutcome {
 }
 
 /// Runs command `name` as the effect of step `step_no`, with
-/// `cause = effect_key(run, step_no)` (derived here, never caller-supplied).
+/// `cause = effect_cause(run, step_no)` (derived here, never caller-supplied).
 /// Skips the run when that effect already committed. A read that logs
 /// nothing simply runs again. A read that writes an audit event (such as
 /// `knowledge.search`) does leave an event under the key: if it crashes after
@@ -287,7 +303,7 @@ pub async fn run_tool(
     name: &str,
     input: Value,
 ) -> Result<ToolOutcome, CommandError> {
-    let key = effect_key(&lease.run_id, step_no);
+    let key = effect_cause(pool, &lease.run_id, step_no).await?;
     if effect_applied(pool, &key).await? {
         return Ok(ToolOutcome::AlreadyApplied);
     }

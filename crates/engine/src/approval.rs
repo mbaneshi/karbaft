@@ -5,7 +5,7 @@
 
 use crate::config::RiskTier;
 use crate::control::{Control, ControlDecision};
-use crate::journal::{Provenance, effect_key};
+use crate::journal::{Provenance, effect_cause};
 use crate::park::{ApprovalLookup, ApprovalStatus};
 use crate::run::RunId;
 use async_trait::async_trait;
@@ -33,7 +33,7 @@ pub enum ApprovalError {
 #[derive(Clone)]
 pub struct ApprovalStore {
     proposals: Proposals,
-    /// Only for the list command's audit event.
+    /// For the list command's audit event and the cause of an approved step.
     pool: SqlitePool,
     ttl: Duration,
 }
@@ -68,7 +68,7 @@ impl ApprovalStore {
         provenance: Provenance,
     ) -> anyhow::Result<String> {
         let key = format!("{}:{step_no}", run.0);
-        let effect = effect_key(run, step_no);
+        let effect = effect_cause(&self.pool, run, step_no).await?;
         let new = NewProposal {
             origin: ORIGIN,
             key: &key,
