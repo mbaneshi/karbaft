@@ -64,6 +64,19 @@ LAW_OFFICE = [
     ("office-3.webp", 1200, 800, "picture", "عکس پذیرش", SAMPLE),
 ]
 
+SALON = [
+    ("salon.webp", 1000, 800, "picture", "عکس سالن شما", SAMPLE),
+    ("stylist-1.webp", 800, 600, "person", "عکس شما", SAMPLE),
+    ("stylist-2.webp", 800, 600, "person", "عکس همکار شما", SAMPLE),
+    ("stylist-3.webp", 800, 600, "person", "عکس همکار شما", SAMPLE),
+    ("work-1.webp", 1200, 800, "picture", "عکس نمونه‌کار شما", "نمونهٔ ۱"),
+    ("work-2.webp", 1200, 800, "picture", "عکس نمونه‌کار شما", "نمونهٔ ۲"),
+    ("work-3.webp", 1200, 800, "picture", "عکس نمونه‌کار شما", "نمونهٔ ۳"),
+    ("work-4.webp", 1200, 800, "picture", "عکس نمونه‌کار شما", "نمونهٔ ۴"),
+    ("space-1.webp", 1200, 800, "picture", "عکس فضای سالن", SAMPLE),
+    ("space-2.webp", 1200, 800, "picture", "عکس میز کار", SAMPLE),
+]
+
 # The showcase pack reuses two of the engineering pictures.
 SHOWCASE = [p for p in ENGINEERING if p[0] in ("field.webp", "office.webp")]
 
@@ -73,6 +86,7 @@ PACKS = {
     "engineering": (ENGINEERING, ["packs/engineering/media"]),
     "showcase": (SHOWCASE, ["packs/showcase/media"]),
     "law-office": (LAW_OFFICE, ["packs/law-office/media"]),
+    "salon": (SALON, ["packs/salon/media"]),
 }
 
 
