@@ -221,9 +221,9 @@ async fn personal_data_and_withheld_settings_never_reach_the_tree() {
     );
     for (path, bytes) in &tree {
         let text = String::from_utf8_lossy(bytes);
-        for secret in ["نام-محرمانه", "09120000000", "پیام-محرمانه", "09129999999"]
-        {
-            assert!(!text.contains(secret), "{path} holds {secret}");
+        let planted = ["نام-محرمانه", "09120000000", "پیام-محرمانه", "09129999999"];
+        for (n, planted) in planted.iter().enumerate() {
+            assert!(!text.contains(*planted), "{path} holds planted value {n}");
         }
     }
 }
