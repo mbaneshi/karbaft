@@ -297,6 +297,11 @@ pub fn catalogue_page(read: &mut Read, input: PageInput) -> PageFuture<'_> {
             "stock": stock,
         });
         data["sorts"] = json!(Sort::ALL.map(Sort::as_str));
+        data["ordering"] = json!(
+            crate::cart::ordering(read.conn())
+                .await
+                .map_err(PageError::Failed)?
+        );
         data["more"] = match data["next"].as_str() {
             Some(next) => {
                 pairs.push(("after", next.to_owned()));
@@ -322,6 +327,11 @@ pub fn product_page(read: &mut Read, input: PageInput) -> PageFuture<'_> {
         .await
         .map_err(failed)?;
         data["id"] = json!(id);
+        data["ordering"] = json!(
+            crate::cart::ordering(read.conn())
+                .await
+                .map_err(PageError::Failed)?
+        );
         data["ld"] = json_ld(&data);
         Ok(data)
     })
@@ -427,6 +437,8 @@ mod tests {
         );
     }
 
+    /// The wording of step 1 (the catalogue and the request form). The cart
+    /// and order have their own table (`order_pages`).
     #[test]
     fn the_wording_says_request_never_cart_or_order() {
         for (key, texts) in WORDING {
@@ -438,11 +450,12 @@ mod tests {
         assert_eq!(fa("shop.request"), "درخواست خرید");
     }
 
+    /// The cards and the section an owner puts on a page still speak of no
+    /// buying. The catalogue and product pages left this list with step 2:
+    /// where a store takes orders they offer the cart (`order_pages`).
     #[test]
     fn the_templates_say_neither() {
         for (name, source) in [
-            ("catalogue", include_str!("../templates/catalogue.html")),
-            ("product", include_str!("../templates/product.html")),
             (
                 "products_block",
                 include_str!("../templates/products_block.html"),

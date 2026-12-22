@@ -1,0 +1,38 @@
+{#- One order's status page (module shop), the link its buyer keeps: number, state, lines, totals, how to pay by card with the claim form, the mobile masked. No name and no address. A site overrides it with theme/shop/order.html. -#}
+{% extends "base.html" %}
+{% block title %}{{ t("shop.order.number") }} {{ data.number|fa_digits }} · {{ site.name }}{% endblock %}
+{% block head_style %}<meta name="robots" content="noindex"><meta name="referrer" content="same-origin">{% endblock %}
+{% block content %}
+{%- set bp = "" if site.home|default("/") == "/" else site.home -%}
+{% include "shop/order_style.html" %}
+<div class="block shop-order">
+<h1>{{ t("shop.order.number") }} {{ data.number|fa_digits }}</h1>
+<dl class="shop-sums">
+<div><dt>{{ t("shop.order.state") }}</dt><dd><strong>{{ t("shop.order.state." ~ data.state) }}</strong></dd></div>
+<div><dt>{{ t("shop.order.pay_state") }}</dt><dd>{{ t("shop.order." ~ data.payment_method) }}: {{ t("shop.order.pay." ~ data.payment_state) }}</dd></div>
+{% if data.mobile %}<div><dt>{{ t("shop.order.to") }}</dt><dd><bdi dir="ltr">{{ data.mobile|fa_digits }}</bdi></dd></div>{% endif %}
+</dl>
+<ul class="shop-lines plain-list">{% for line in data.lines %}
+<li class="card shop-line-text shop-line-item"><span>{{ line.name }}</span><div class="shop-line-row"><span class="muted note">{{ line.qty|fa_digits }} × {{ line.price_rial|toman }}</span><strong>{{ line.total_rial|toman }}</strong></div></li>{% endfor %}
+</ul>
+<dl class="shop-sums">
+<div><dt>{{ t("shop.cart.items") }}</dt><dd>{{ data.items_rial|toman }}</dd></div>
+<div><dt>{{ t("shop.order.delivery") }}: {{ data.delivery_name }}</dt><dd>{% if data.delivery_rial %}{{ data.delivery_rial|toman }}{% else %}{{ t("shop.order.free") }}{% endif %}</dd></div>
+<div class="shop-total"><dt>{{ t("shop.order.total") }}</dt><dd>{{ data.total_rial|toman }}</dd></div>
+</dl>
+{% if data.card %}<section class="shop-order" aria-labelledby="pay-title">
+<h2 id="pay-title">{{ t("shop.pay.how") }}</h2>
+<p>{{ t("shop.pay.send") }}</p>
+<p class="shop-card-number"><bdi dir="ltr">{{ data.card.number }}</bdi></p>
+{% if data.card.holder %}<p>{{ t("shop.pay.holder") }}: {{ data.card.holder }}</p>{% endif %}
+{% if sent or data.payment_state == "claimed" %}<p class="thanks" role="status">{{ icon("check-circle", weight="fill") }}{{ t("shop.pay.thanks") }}</p>{% endif %}
+{% if data.claimable %}<form class="lead shop-checkout" method="post" action="{{ (bp ~ "/orders/" ~ data.token)|safe_url }}">
+<div class="hp" aria-hidden="true"><input type="text" name="website" value="" tabindex="-1" autocomplete="off"></div>
+<label>{{ t("shop.pay.digits") }}<input type="text" name="digits" value="{{ values.digits|default("") }}" maxlength="40" inputmode="numeric" required{% if errors.digits %} aria-invalid="true" aria-describedby="pay-digits-error" autofocus{% endif %}>{% if errors.digits %}<span class="field-error" id="pay-digits-error">{{ t("shop.pay.bad") }}</span>{% endif %}</label>
+<button type="submit">{{ t("shop.pay.said") }}</button>
+</form>{% endif %}
+</section>{% endif %}
+{% if data.note %}<p>{{ data.note }}</p>{% endif %}
+<p class="muted note">{{ t("shop.order.keep") }}</p>
+</div>
+{% endblock %}

@@ -1,14 +1,20 @@
 //! Shop: a store's catalogue. Categories carry an attribute set, so what
 //! describes a phone or a shirt is data, not code (spec
-//! `docs/superpowers/specs/2026-12-12-commerce-design.md`, §5.2 and §5.6).
+//! `docs/superpowers/specs/2026-12-12-commerce-design.md`, §5.2 and §5.6),
+//! and the buyer's cart and order (step 2,
+//! `docs/superpowers/specs/2026-12-22-shop-step2-cart-order-brief.md`).
 //!
 //! Uses the engine only through `karb_core::sdk` (the boundary test
 //! enforces it). Guide: docs/guides/new-karb.md.
 
 mod attributes;
 mod block;
+mod cart;
 mod catalogue;
 mod category;
+mod order;
+mod order_commands;
+mod order_pages;
 mod pages;
 mod product;
 mod request;
@@ -20,11 +26,16 @@ pub use catalogue::{
     ProductInput, ProductPage, Sort, load_catalogue, load_product,
 };
 pub use category::{AttrKind, AttributeDef, Category, Choice};
+pub use order::{
+    DeliveryMethod, Order, OrderLine, OrderState, PaymentClaim, PaymentMethod, PaymentState,
+    ShopSettings,
+};
 pub use pages::{addresses, catalogue_page, product_page};
 pub use product::{Photo, Product};
 pub use request::{Request, RequestStatus, owner_text};
 
-use karb_core::sdk::{Module, ModuleBuilder};
+use karb_core::sdk::{JobDecl, Lane, Module, ModuleBuilder};
+use std::time::Duration;
 
 /// Unique fields. The store reports a violation of an index named
 /// `<table>_<field>_uq` as `<field>.taken` on that field.
@@ -46,10 +57,27 @@ impl Module for Shop {
         m.entity::<Category>();
         m.entity::<Product>();
         m.entity::<Request>();
+        m.entity::<Order>();
+        m.entity::<DeliveryMethod>();
+        m.entity::<ShopSettings>();
+        m.entity::<PaymentClaim>();
         m.setup(SETUP);
+        m.setup(order::SETUP);
         m.command_with(|db| Catalogue { db });
         m.command_with(|db| ProductPage { db });
         m.command_with(|db| CheckProduct { db });
+        m.command_with(|db| order_commands::ConfirmPayment { db });
+        m.command_with(|db| order_commands::SetState { db });
+        m.command_with(|db| order_commands::Cancel { db });
+        m.command_with(|db| order_commands::Retention { db });
+        m.job(JobDecl {
+            name: "shop.order_retention",
+            command: "shop_order.retention",
+            every: Duration::from_secs(24 * 3_600),
+            perms: &["shop_order:system"],
+            lane: Lane::Default,
+        });
         pages::register(m);
+        order_pages::register(m);
     }
 }

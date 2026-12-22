@@ -594,6 +594,19 @@ fn sample(type_: &str, n: u32) -> Value {
             "in_stock": true, "photos": [], "attributes": [], "published": true}),
         "shop_request" => json!({"name": format!("مریم {n}"), "phone": "09121234567",
             "message": "سلام", "page": "home", "product": "k1-shop-product"}),
+        // `k1-shop-delivery`, the settings and the claimed order are made by
+        // `order_parents`.
+        "shop_order" => json!({"items": "k1-shop-product:1", "delivery": "k1-shop-delivery",
+            "payment_method": "card", "name": format!("مریم {n}"), "mobile": "09121234567",
+            "province": "تهران", "city": "تهران", "address": "خیابان یک", "agree": "1",
+            "token": format!("{n:048x}")}),
+        "shop_delivery_method" => {
+            json!({"name": format!("پیک {n}"), "price_rial": n, "position": n, "active": true})
+        }
+        "shop_settings" => json!({"key": "site", "on_delivery": n == 1, "card": false}),
+        "shop_payment_claim" => {
+            json!({"page": format!("orders/{PARENT_TOKEN:048x}"), "digits": format!("{n}234")})
+        }
         "redirects_rule" => json!({"from": format!("/k1-old-{n}"), "to": format!("/k1-new-{n}"),
             "kind": "moved"}),
         "alias" => {
@@ -708,6 +721,66 @@ async fn shop_parents(w: &World) {
     }
 }
 
+/// The token of the order `order_parents` writes.
+const PARENT_TOKEN: u32 = 900;
+
+/// What an order needs (a delivery method and the ways to pay), and an order
+/// for a payment claim, written directly (setup only).
+async fn order_parents(w: &World, type_: &str) {
+    if !cfg!(feature = "shop") {
+        return;
+    }
+    let mut rows = vec![];
+    if type_ == "shop_order" {
+        rows.push((
+            "shop_shop_delivery_method",
+            "k1-shop-delivery",
+            r#"{"name":"k1","price_rial":1,"position":0,"active":true}"#.to_owned(),
+        ));
+        rows.push((
+            "shop_shop_settings",
+            "k1-shop-settings",
+            r#"{"key":"site","on_delivery":true,"card":true,"card_number":"0000 0000 0000 0000","card_holder":"","after_note":""}"#.to_owned(),
+        ));
+    }
+    if type_ == "shop_payment_claim" {
+        rows.push((
+            "shop_shop_order",
+            "k1-shop-order",
+            order_row(999, "new", PARENT_TOKEN),
+        ));
+    }
+    for (table, id, data) in rows {
+        insert_row(w, table, id, &data, "2026-12-10T00:00:00Z").await;
+    }
+}
+
+/// A stored order paid by card, in `state`.
+fn order_row(number: u32, state: &str, token: u32) -> String {
+    json!({"title": "k1", "number": number, "state": state, "payment_state": "unpaid",
+        "payment_method": "card", "lines": [], "items_rial": 1, "delivery_name": "k1",
+        "delivery_rial": 0, "total_rial": 1, "name": "k1", "mobile": "09121234567",
+        "province": "k1", "city": "k1", "address": "k1", "postal_code": "", "note": "",
+        "cancel_reason": "", "items": "", "delivery": "", "agree": "", "agreed_to": "k1",
+        "agreed_at": null, "token": format!("{token:048x}"), "placed_at": null,
+        "blanked_at": null})
+    .to_string()
+}
+
+async fn insert_row(w: &World, table: &str, id: &str, data: &str, at: &str) {
+    sqlx::query(AssertSqlSafe(format!(
+        "INSERT OR IGNORE INTO {table} (id, data, version, search_key, created_at, updated_at)
+         VALUES (?, ?, 1, '', ?, ?)"
+    )))
+    .bind(id)
+    .bind(data)
+    .bind(at)
+    .bind(at)
+    .execute(&w.state.pool)
+    .await
+    .unwrap();
+}
+
 /// The outreach rows the S4 samples point at, on top of `crm_parents`: a
 /// contact with a Bale id and an approved message asset (setup only).
 async fn outreach_parents(w: &World) {
@@ -797,6 +870,7 @@ async fn outreach_seal(w: &World) {
 async fn create(w: &World, type_: &str) -> String {
     crm_parents(w).await;
     shop_parents(w).await;
+    order_parents(w, type_).await;
     if type_ == "crm_outreach_settings" {
         outreach_seal(w).await;
     }
@@ -1498,6 +1572,39 @@ async fn prepare(w: &World, name: &str) -> Value {
             shop_parents(w).await;
             json!({"category": "k1-shop-cat", "attributes": []})
         }
+        // Shop step 2. The generated update may not change what the order
+        // computed, so it changes the buyer's note on the stored row.
+        "shop_order.update" => {
+            let id = create(w, "shop_order").await;
+            let stored: String =
+                sqlx::query_scalar("SELECT data FROM shop_shop_order WHERE id = ?")
+                    .bind(&id)
+                    .fetch_one(&w.state.pool)
+                    .await
+                    .unwrap();
+            let mut data: Value = serde_json::from_str(&stored).unwrap();
+            data["note"] = json!("زنگ بزنید");
+            json!({"id": id, "version": 1, "data": data})
+        }
+        "shop_order.confirm_payment" => json!({"id": create(w, "shop_order").await}),
+        "shop_order.set_state" => {
+            json!({"id": create(w, "shop_order").await, "state": "confirmed"})
+        }
+        "shop_order.cancel" => {
+            json!({"id": create(w, "shop_order").await, "reason": "پشیمان شد"})
+        }
+        // A delivered order older than the retention period.
+        "shop_order.retention" => {
+            insert_row(
+                w,
+                "shop_shop_order",
+                "k1-old-order",
+                &order_row(998, "delivered", 901),
+                "2020-01-01T00:00:00Z",
+            )
+            .await;
+            json!({})
+        }
         // Licences: a batch of one licence with one item; it logs the batch.
         "licenses.import" => json!({"licenses": [{
             "id": "k1-license", "title": "مجوز", "sector": "صنفی",
@@ -1561,6 +1668,7 @@ async fn prepare(w: &World, name: &str) -> Value {
             }
             crm_parents(w).await;
             shop_parents(w).await;
+            order_parents(w, type_).await;
             let input = generic_input(w, type_, verb).await;
             if type_ == "crm_outreach_settings" {
                 outreach_seal(w).await;
@@ -1883,6 +1991,10 @@ const CAUSE_NOT_APPLICABLE: &[&str] = &[
     "shop_product.read",
     #[cfg(feature = "shop")]
     "shop_product.find",
+    #[cfg(feature = "shop")]
+    "shop_order.read",
+    #[cfg(feature = "shop")]
+    "shop_order.find",
     // Read only; writes its audit event and nothing else.
     "engine.approval.list",
     // Read only; writes its audit event and nothing else.

@@ -1,0 +1,567 @@
+//! The buyer's side of an order (shop step 2): `/cart`, `/checkout`,
+//! `/checkout/{token}/{items}` (the form's address) and `/orders/{token}`
+//! (the status page, the link a buyer keeps). Everything works without
+//! script: the cart is in the address, and nothing about a visitor is stored
+//! until an order is placed. None of these pages is in the sitemap, and each
+//! asks not to be indexed.
+
+use crate::cart::{self, Delivery, Line, Problem};
+use crate::order::{
+    MAX_CLAIMS, Order, OrderState, PaymentClaim, PaymentMethod, PaymentState, TOKEN_BYTES, is_token,
+};
+use karb_core::sdk::{
+    Lang, ModuleBuilder, PageError, PageFuture, PageInput, PublicPage, Read, Value, anyhow, json,
+    sqlx,
+};
+
+/// The order pages' fixed wording, `[fa, ar, en]`.
+const WORDING: &[(&str, [&str; 3])] = &[
+    ("shop.cart", ["سبد خرید", "سلة المشتريات", "Cart"]),
+    (
+        "shop.cart.empty",
+        ["سبد خرید خالی است.", "السلة فارغة.", "Your cart is empty."],
+    ),
+    (
+        "shop.cart.add",
+        ["افزودن به سبد", "أضف إلى السلة", "Add to cart"],
+    ),
+    (
+        "shop.cart.added",
+        [
+            "به سبد افزوده شد.",
+            "أضيف إلى السلة.",
+            "Added to your cart.",
+        ],
+    ),
+    ("shop.cart.qty", ["تعداد", "الكمية", "Quantity"]),
+    ("shop.cart.more", ["یکی بیشتر", "واحد إضافي", "One more"]),
+    ("shop.cart.less", ["یکی کمتر", "واحد أقل", "One less"]),
+    ("shop.cart.remove", ["حذف", "إزالة", "Remove"]),
+    ("shop.cart.unit", ["هر عدد", "للقطعة", "Each"]),
+    (
+        "shop.cart.gone",
+        [
+            "این کالا دیگر فروخته نمی‌شود و در جمع نیامده است.",
+            "لم يعد هذا المنتج معروضًا ولم يُحتسب.",
+            "This product is no longer sold and is not in the total.",
+        ],
+    ),
+    (
+        "shop.cart.stock",
+        [
+            "ناموجود است و در جمع نیامده است.",
+            "غير متوفر ولم يُحتسب.",
+            "Out of stock and not in the total.",
+        ],
+    ),
+    (
+        "shop.cart.price",
+        [
+            "قیمتش با تماس است و در جمع نیامده است. از صفحهٔ کالا درخواست بفرستید.",
+            "سعره عند الاتصال ولم يُحتسب. أرسل طلبًا من صفحة المنتج.",
+            "Its price is on request and is not in the total. Send a request from its page.",
+        ],
+    ),
+    (
+        "shop.cart.items",
+        ["جمع کالاها", "مجموع المنتجات", "Items total"],
+    ),
+    ("shop.order.this", ["سفارش", "اطلب", "Order this"]),
+    (
+        "shop.order.go",
+        ["ادامهٔ سفارش", "متابعة الطلب", "Continue to order"],
+    ),
+    ("shop.order.title", ["ثبت سفارش", "إتمام الطلب", "Checkout"]),
+    ("shop.order.summary", ["سفارش شما", "طلبك", "Your order"]),
+    (
+        "shop.order.edit",
+        ["تغییر سبد", "تعديل السلة", "Change the cart"],
+    ),
+    (
+        "shop.order.changed",
+        [
+            "فهرست کالاها تغییر کرده است. آن را ببینید و دوباره ثبت کنید.",
+            "تغيّرت قائمة المنتجات. راجعها ثم أرسل الطلب من جديد.",
+            "The list has changed. Check it and place the order again.",
+        ],
+    ),
+    (
+        "shop.order.closed",
+        [
+            "این فروشگاه اکنون سفارش اینترنتی نمی‌گیرد.",
+            "لا يستقبل هذا المتجر الطلبات عبر الإنترنت حاليًا.",
+            "This store is not taking online orders right now.",
+        ],
+    ),
+    (
+        "shop.order.buyer",
+        ["مشخصات گیرنده", "بيانات المستلم", "Who receives it"],
+    ),
+    (
+        "shop.order.name",
+        ["نام و نام خانوادگی", "الاسم الكامل", "Full name"],
+    ),
+    ("shop.order.mobile", ["موبایل", "الجوال", "Mobile"]),
+    ("shop.order.province", ["استان", "المحافظة", "Province"]),
+    ("shop.order.city", ["شهر", "المدينة", "City"]),
+    ("shop.order.address", ["نشانی", "العنوان", "Address"]),
+    (
+        "shop.order.postal",
+        [
+            "کد پستی (اختیاری)",
+            "الرمز البريدي (اختياري)",
+            "Postal code (optional)",
+        ],
+    ),
+    (
+        "shop.order.postal_bad",
+        [
+            "کد پستی ده رقم است.",
+            "الرمز البريدي عشرة أرقام.",
+            "A postal code has ten digits.",
+        ],
+    ),
+    (
+        "shop.order.note",
+        ["توضیح (اختیاری)", "ملاحظة (اختيارية)", "Note (optional)"],
+    ),
+    (
+        "shop.order.delivery",
+        ["روش ارسال", "طريقة التوصيل", "Delivery"],
+    ),
+    ("shop.order.free", ["رایگان", "مجانًا", "Free"]),
+    ("shop.order.total", ["مبلغ کل", "الإجمالي", "Total"]),
+    (
+        "shop.order.payment",
+        ["روش پرداخت", "طريقة الدفع", "Payment"],
+    ),
+    (
+        "shop.order.on_delivery",
+        ["پرداخت هنگام تحویل", "الدفع عند الاستلام", "Pay on delivery"],
+    ),
+    (
+        "shop.order.card",
+        [
+            "کارت به کارت",
+            "تحويل من بطاقة إلى بطاقة",
+            "Card-to-card transfer",
+        ],
+    ),
+    (
+        "shop.order.agree",
+        [
+            "می‌پذیرم که این مشخصات برای رساندن سفارش نگه داشته شود.",
+            "أوافق على حفظ هذه البيانات لإيصال الطلب.",
+            "I agree that these details are kept to deliver my order.",
+        ],
+    ),
+    (
+        "shop.order.privacy",
+        ["حریم خصوصی", "سياسة الخصوصية", "Privacy"],
+    ),
+    (
+        "shop.order.place",
+        ["ثبت سفارش", "إرسال الطلب", "Place order"],
+    ),
+    (
+        "shop.order.placed",
+        [
+            "سفارش شما ثبت شد.",
+            "تم تسجيل طلبك.",
+            "Your order is placed.",
+        ],
+    ),
+    (
+        "shop.order.keep",
+        [
+            "این نشانی را نگه دارید؛ وضعیت سفارش را از آن می‌بینید.",
+            "احتفظ بهذا الرابط لمتابعة طلبك.",
+            "Save this link: it shows where your order is.",
+        ],
+    ),
+    (
+        "shop.order.link",
+        ["صفحهٔ سفارش", "صفحة الطلب", "Your order's page"],
+    ),
+    ("shop.order.number", ["سفارش شمارهٔ", "الطلب رقم", "Order"]),
+    ("shop.order.state", ["وضعیت", "الحالة", "Status"]),
+    ("shop.order.state.new", ["ثبت شد", "مسجل", "Received"]),
+    (
+        "shop.order.state.confirmed",
+        ["تأیید شد", "مؤكد", "Confirmed"],
+    ),
+    (
+        "shop.order.state.packed",
+        ["بسته‌بندی شد", "تم التغليف", "Packed"],
+    ),
+    ("shop.order.state.sent", ["فرستاده شد", "أُرسل", "Sent"]),
+    (
+        "shop.order.state.delivered",
+        ["تحویل شد", "تم التسليم", "Delivered"],
+    ),
+    (
+        "shop.order.state.cancelled",
+        ["لغو شد", "أُلغي", "Cancelled"],
+    ),
+    ("shop.order.pay_state", ["پرداخت", "الدفع", "Payment"]),
+    (
+        "shop.order.pay.unpaid",
+        ["پرداخت‌نشده", "غير مدفوع", "Not paid"],
+    ),
+    (
+        "shop.order.pay.claimed",
+        ["در انتظار بررسی", "قيد المراجعة", "Being checked"],
+    ),
+    ("shop.order.pay.paid", ["پرداخت شد", "مدفوع", "Paid"]),
+    (
+        "shop.order.pay.refunded",
+        ["بازپرداخت شد", "أُعيد المبلغ", "Refunded"],
+    ),
+    (
+        "shop.order.to",
+        ["موبایل گیرنده", "جوال المستلم", "Recipient's mobile"],
+    ),
+    (
+        "shop.pay.how",
+        [
+            "پرداخت کارت به کارت",
+            "الدفع بالتحويل",
+            "Paying by transfer",
+        ],
+    ),
+    (
+        "shop.pay.send",
+        [
+            "این مبلغ را به این کارت بریزید:",
+            "حوّل هذا المبلغ إلى هذه البطاقة:",
+            "Transfer this amount to this card:",
+        ],
+    ),
+    ("shop.pay.holder", ["به نام", "باسم", "In the name of"]),
+    (
+        "shop.pay.digits",
+        [
+            "چهار رقم آخر کارت شما یا شمارهٔ پیگیری",
+            "آخر أربعة أرقام من بطاقتك أو رقم المتابعة",
+            "Your card's last four digits or the tracking number",
+        ],
+    ),
+    ("shop.pay.said", ["پرداخت کردم", "لقد دفعت", "I have paid"]),
+    (
+        "shop.pay.thanks",
+        [
+            "اعلام پرداخت رسید؛ پس از بررسی، وضعیت همین‌جا تغییر می‌کند.",
+            "وصلنا إشعار الدفع، وستتغير الحالة هنا بعد التحقق.",
+            "We have your note; the status changes here once it is checked.",
+        ],
+    ),
+    (
+        "shop.pay.bad",
+        [
+            "چهار رقم آخر کارت یا شمارهٔ پیگیری را بنویسید.",
+            "اكتب آخر أربعة أرقام أو رقم المتابعة.",
+            "Write the last four digits or the tracking number.",
+        ],
+    ),
+];
+
+/// What the buyer's tick agreed to, in the page's language; stored on the
+/// order.
+pub(crate) fn consent_text(lang: Option<Lang>) -> &'static str {
+    let texts = WORDING
+        .iter()
+        .find(|(key, _)| *key == "shop.order.agree")
+        .map(|(_, texts)| texts);
+    let at = match lang.unwrap_or_default() {
+        Lang::Fa => 0,
+        Lang::Ar => 1,
+        _ => 2,
+    };
+    texts.map_or("", |t| t[at])
+}
+
+pub(crate) fn register(m: &mut ModuleBuilder) {
+    m.wording(WORDING);
+    m.public_page(PublicPage {
+        path: "/cart",
+        load: cart_page,
+        template: "shop/cart.html",
+        intake: None,
+    });
+    m.public_page(PublicPage {
+        path: "/checkout",
+        load: checkout_page,
+        template: "shop/checkout.html",
+        intake: None,
+    });
+    m.public_page(PublicPage {
+        path: "/checkout/{token}/{items}",
+        load: checkout_form_page,
+        template: "shop/checkout.html",
+        intake: Some("shop_order"),
+    });
+    m.public_page(PublicPage {
+        path: "/orders/{token}",
+        load: order_page,
+        template: "shop/order.html",
+        intake: Some(<PaymentClaim as karb_core::sdk::Entity>::TYPE),
+    });
+    m.templates(&[
+        ("shop/cart.html", include_str!("../templates/cart.html")),
+        (
+            "shop/checkout.html",
+            include_str!("../templates/checkout.html"),
+        ),
+        ("shop/order.html", include_str!("../templates/order.html")),
+        ("shop/tray.html", include_str!("../templates/tray.html")),
+        (
+            "shop/order_style.html",
+            include_str!("../templates/order_style.html"),
+        ),
+    ]);
+}
+
+fn failed(e: anyhow::Error) -> PageError {
+    PageError::Failed(e)
+}
+
+fn line_json(line: &Line) -> Value {
+    json!({
+        "slug": line.slug,
+        "name": line.name,
+        "photo": line.photo,
+        "price_rial": line.price_rial,
+        "qty": line.qty,
+        "total_rial": line.total_rial,
+        "problem": line.problem.map(|p| match p {
+            Problem::Gone => "gone",
+            Problem::OutOfStock => "stock",
+            Problem::NoPrice => "price",
+        }),
+    })
+}
+
+/// A cart address: the items and the chosen delivery method.
+fn address(lines: &[(String, u32)], delivery: Option<&str>) -> String {
+    let items = cart::write_items(lines.iter().map(|(s, q)| (s.as_str(), *q)));
+    match delivery {
+        Some(id) => format!("items={items}&delivery={id}"),
+        None => format!("items={items}"),
+    }
+}
+
+/// The list priced from the catalogue, with the address of every change a
+/// plain link can make to it. `items` is what can be bought now, as the
+/// order form posts it: a line that cannot is shown and left out.
+async fn quote(
+    read: &mut Read,
+    wanted: &[(String, u32)],
+    delivery: Option<&str>,
+) -> Result<Value, PageError> {
+    let methods: Vec<Delivery> = cart::deliveries(read.conn()).await.map_err(failed)?;
+    let chosen = delivery
+        .and_then(|id| methods.iter().find(|m| m.id == id))
+        .or(methods.first());
+    let chosen_id = chosen.map(|m| m.id.as_str());
+
+    let mut lines = vec![];
+    let mut buyable = vec![];
+    let mut total: i64 = 0;
+    for (at, (slug, qty)) in wanted.iter().enumerate() {
+        let line = cart::line(read.conn(), slug, *qty).await.map_err(failed)?;
+        if line.problem.is_none() {
+            buyable.push((slug.clone(), *qty));
+            total = total.saturating_add(line.total_rial);
+        }
+        let with = |qty: u32| {
+            let mut next = wanted.to_vec();
+            next[at].1 = qty;
+            address(&next, chosen_id)
+        };
+        let mut without = wanted.to_vec();
+        without.remove(at);
+        let mut row = line_json(&line);
+        row["less"] = json!((*qty > 1).then(|| with(qty - 1)));
+        row["more"] = json!((*qty < cart::MAX_QTY).then(|| with(qty + 1)));
+        row["without"] = json!(address(&without, chosen_id));
+        lines.push(row);
+    }
+    let delivery_rial = chosen.map_or(0, |m| m.price_rial);
+    let deliveries: Vec<Value> = methods
+        .iter()
+        .map(|m| {
+            json!({
+                "id": m.id,
+                "name": m.name,
+                "price_rial": m.price_rial,
+                "total_rial": total.saturating_add(m.price_rial),
+                "chosen": Some(m.id.as_str()) == chosen_id,
+                "query": address(wanted, Some(&m.id)),
+            })
+        })
+        .collect();
+    let items = cart::write_items(buyable.iter().map(|(s, q)| (s.as_str(), *q)));
+    Ok(json!({
+        // Everything asked for, as the browser's own cart keeps it.
+        "cart": cart::write_items(wanted.iter().map(|(s, q)| (s.as_str(), *q))),
+        "items": items,
+        "lines": lines,
+        "items_rial": total,
+        "delivery": deliveries,
+        "delivery_rial": delivery_rial,
+        "total_rial": total.saturating_add(delivery_rial),
+        "checkout": match chosen_id {
+            Some(id) => format!("items={items}&delivery={id}"),
+            None => format!("items={items}"),
+        },
+    }))
+}
+
+fn cart_page(read: &mut Read, input: PageInput) -> PageFuture<'_> {
+    Box::pin(async move {
+        let given = input.query.get("items");
+        let wanted = cart::read_items(given.map_or("", String::as_str));
+        let mut data = quote(
+            read,
+            &wanted,
+            input.query.get("delivery").map(String::as_str),
+        )
+        .await?;
+        data["given"] = json!(given.is_some());
+        data["ordering"] = json!(cart::ordering(read.conn()).await.map_err(failed)?);
+        Ok(data)
+    })
+}
+
+/// What the order form needs, for a token and a list.
+async fn form(
+    read: &mut Read,
+    token: String,
+    items: &str,
+    delivery: Option<&str>,
+) -> Result<Value, PageError> {
+    let wanted = cart::read_items(items);
+    let mut data = quote(read, &wanted, delivery).await?;
+    let settings = cart::settings(read.conn()).await.map_err(failed)?;
+    data["on_delivery"] = json!(settings.allows(PaymentMethod::OnDelivery));
+    data["card"] = json!(settings.allows(PaymentMethod::Card));
+    data["ordering"] = json!(cart::ordering(read.conn()).await.map_err(failed)?);
+    data["action"] = json!(format!("/checkout/{token}/{}", items_in_path(&wanted)));
+    data["token"] = json!(token);
+    data["placed"] = Value::Null;
+    Ok(data)
+}
+
+/// The list as a path segment (`slug:qty,...`, never empty).
+fn items_in_path(wanted: &[(String, u32)]) -> String {
+    match cart::write_items(wanted.iter().map(|(s, q)| (s.as_str(), *q))) {
+        items if items.is_empty() => "-".to_owned(),
+        items => items,
+    }
+}
+
+fn checkout_page(read: &mut Read, input: PageInput) -> PageFuture<'_> {
+    Box::pin(async move {
+        let token: String = sqlx::query_scalar("SELECT lower(hex(randomblob(?)))")
+            .bind(TOKEN_BYTES as i64)
+            .fetch_one(read.conn())
+            .await
+            .map_err(|e| failed(e.into()))?;
+        let items = input.query.get("items").map_or("", String::as_str);
+        let delivery = input.query.get("delivery").map(String::as_str);
+        form(read, token, items, delivery).await
+    })
+}
+
+/// The order with this token, if there is one.
+async fn by_token(read: &mut Read, token: &str) -> Result<Option<Order>, PageError> {
+    let data: Option<String> = sqlx::query_scalar(
+        "SELECT data FROM shop_shop_order WHERE json_extract(data, '$.token') = ?",
+    )
+    .bind(token)
+    .fetch_optional(read.conn())
+    .await
+    .map_err(|e| failed(e.into()))?;
+    data.map(|d| serde_json::from_str(&d))
+        .transpose()
+        .map_err(|e| failed(e.into()))
+}
+
+/// The form's own address. Once an order has its token, this shows only that
+/// it was placed and the link to it, whether the visitor came back from the
+/// post or sent the form twice.
+fn checkout_form_page(read: &mut Read, input: PageInput) -> PageFuture<'_> {
+    Box::pin(async move {
+        let token = input.params.get("token").cloned().unwrap_or_default();
+        if !is_token(&token) {
+            return Err(PageError::NotFound);
+        }
+        if let Some(order) = by_token(read, &token).await? {
+            let settings = cart::settings(read.conn()).await.map_err(failed)?;
+            return Ok(json!({
+                "placed": {
+                    "number": order.number,
+                    "token": token,
+                    "note": settings.after_note,
+                },
+            }));
+        }
+        let items = input.params.get("items").map_or("", String::as_str);
+        let delivery = input.query.get("delivery").map(String::as_str);
+        form(read, token, items, delivery).await
+    })
+}
+
+/// `0912•••4567`; nothing of a number that is not one.
+fn masked(mobile: &str) -> Option<String> {
+    let (head, tail) = (
+        mobile.get(..4)?,
+        mobile.get(mobile.len().checked_sub(4)?..)?,
+    );
+    (mobile.len() >= 10).then(|| format!("{head}•••{tail}"))
+}
+
+fn order_page(read: &mut Read, input: PageInput) -> PageFuture<'_> {
+    Box::pin(async move {
+        let token = input.params.get("token").cloned().unwrap_or_default();
+        if !is_token(&token) {
+            return Err(PageError::NotFound);
+        }
+        let order = by_token(read, &token).await?.ok_or(PageError::NotFound)?;
+        let settings = cart::settings(read.conn()).await.map_err(failed)?;
+        let owes = order.payment_method == PaymentMethod::Card
+            && order.state != OrderState::Cancelled
+            && matches!(
+                order.payment_state,
+                PaymentState::Unpaid | PaymentState::Claimed
+            );
+        // The form goes once the order has taken all the claims it takes.
+        let claims: i64 = sqlx::query_scalar(
+            "SELECT COUNT(*) FROM shop_shop_payment_claim c
+             JOIN shop_shop_order o ON o.id = json_extract(c.data, '$.order')
+             WHERE json_extract(o.data, '$.token') = ?",
+        )
+        .bind(&token)
+        .fetch_one(read.conn())
+        .await
+        .map_err(|e| failed(e.into()))?;
+        let card = (owes && !settings.card_number.is_empty())
+            .then(|| json!({"number": settings.card_number, "holder": settings.card_holder}));
+        Ok(json!({
+            "token": token,
+            "number": order.number,
+            "state": order.state,
+            "payment_state": order.payment_state,
+            "payment_method": order.payment_method,
+            "lines": order.lines,
+            "items_rial": order.items_rial,
+            "delivery_name": order.delivery_name,
+            "delivery_rial": order.delivery_rial,
+            "total_rial": order.total_rial,
+            "mobile": order.mobile.as_deref().and_then(masked),
+            "card": card,
+            "claimable": claims < MAX_CLAIMS,
+            "note": settings.after_note,
+        }))
+    })
+}

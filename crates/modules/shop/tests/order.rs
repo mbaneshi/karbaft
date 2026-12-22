@@ -1,0 +1,642 @@
+//! Cart and order (shop step 2) on the SDK test kit: what an order takes and
+//! refuses, the allowed moves, what is logged and what an agent sees, the
+//! payment claim, and the blanking of old buyers' details.
+
+use karb_core::sdk::testkit::TestSite as Site;
+use karb_core::sdk::{Actor, CommandError, Value, json, sqlx};
+use karb_module_shop::Shop;
+
+/// A token as a loader makes one (48 hex letters), different on every call.
+fn token() -> String {
+    use std::sync::atomic::{AtomicU64, Ordering};
+    static NEXT: AtomicU64 = AtomicU64::new(1);
+    let nanos = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_nanos();
+    format!("{nanos:032x}{:016x}", NEXT.fetch_add(1, Ordering::Relaxed))
+}
+
+/// The module does not depend on `chrono`; the kit's `run_at` takes its
+/// time, which converts from this.
+fn days_from_now(days: u64) -> std::time::SystemTime {
+    std::time::SystemTime::now() + std::time::Duration::from_secs(days * 86_400)
+}
+
+struct Store {
+    s: Site,
+    courier: String,
+    /// The `shop_settings` row.
+    settings: String,
+}
+
+async fn product(
+    s: &Site,
+    category: &str,
+    slug: &str,
+    price: i64,
+    in_stock: bool,
+    published: bool,
+) {
+    s.create(
+        "shop_product",
+        json!({"name": format!("کالای {slug}"), "slug": slug, "code": slug, "category": category,
+            "price_rial": price, "in_stock": in_stock, "photos": [], "description": "",
+            "attributes": [], "published": published}),
+    )
+    .await
+    .unwrap();
+}
+
+async fn store() -> Store {
+    let s = Site::new(vec![Box::new(Shop)]).await;
+    let category = |slug: &str, published: bool| json!({"name": slug, "slug": slug, "position": 1, "attributes": [], "published": published});
+    let open = s
+        .create("shop_category", category("open", true))
+        .await
+        .unwrap();
+    let hidden = s
+        .create("shop_category", category("hidden", false))
+        .await
+        .unwrap();
+    product(&s, &open, "case", 2_500_000, true, true).await;
+    product(&s, &open, "charger", 4_000_000, true, true).await;
+    product(&s, &open, "gone", 1_000, false, true).await;
+    product(&s, &open, "call", 0, true, true).await;
+    product(&s, &open, "draft", 1_000, true, false).await;
+    product(&s, &hidden, "secret", 1_000, true, true).await;
+    for i in 0..31 {
+        product(&s, &open, &format!("p{i}"), 1_000, true, true).await;
+    }
+    let courier = s
+        .create(
+            "shop_delivery_method",
+            json!({"name": "پیک", "price_rial": 600_000, "position": 2, "active": true}),
+        )
+        .await
+        .unwrap();
+    let settings = s
+        .create(
+            "shop_settings",
+            json!({"key": "site", "on_delivery": true, "card": true,
+                "card_number": "0000 0000 0000 0000", "card_holder": "نمونه", "after_note": ""}),
+        )
+        .await
+        .unwrap();
+    Store {
+        s,
+        courier,
+        settings,
+    }
+}
+
+fn order(store: &Store, token: &str) -> Value {
+    json!({"items": "case:2,charger:1", "delivery": store.courier, "payment_method": "card",
+        "name": "مریم آزمایشی", "mobile": "۰۹۱۲۱۲۳۴۵۶۷", "province": "فارس", "city": "شیراز",
+        "address": "خیابان نمونه، پلاک ۷", "postal_code": "۷۱۳۴۵-۶۷۸۹۰", "note": "زنگ دوم",
+        "agree": "1", "token": token})
+}
+
+/// The buyer's values, as they must appear nowhere but on the order's row.
+const BUYER: [&str; 5] = ["مریم", "09121234567", "پلاک", "7134567890", "زنگ دوم"];
+
+async fn intake(store: &Store, data: Value) -> Result<String, CommandError> {
+    let visitor = store.s.visitor();
+    let out = store
+        .s
+        .run_as(&visitor, "shop_order.intake", json!({ "data": data }))
+        .await?;
+    Ok(out["id"].as_str().unwrap().to_owned())
+}
+
+async fn placed(store: &Store) -> (String, String) {
+    let token = token();
+    let id = intake(store, order(store, &token)).await.unwrap();
+    (id, token)
+}
+
+async fn data(store: &Store, id: &str) -> Value {
+    store.s.get("shop_order", id).await.unwrap()["data"].clone()
+}
+
+fn codes(e: CommandError) -> Vec<(String, String)> {
+    match e {
+        CommandError::Invalid(f) => f.codes.into_iter().collect(),
+        CommandError::Other(e) => match e.downcast::<CommandError>() {
+            Ok(e) => codes(e),
+            Err(e) => panic!("{e:?}"),
+        },
+        other => panic!("{other:?}"),
+    }
+}
+
+async fn orders(store: &Store) -> usize {
+    store.s.list("shop_order").await.len()
+}
+
+#[tokio::test]
+async fn an_order_takes_every_price_from_the_catalogue() {
+    let st = store().await;
+    st.s.link_owner_chat("chat-1").await;
+    let mut form = order(&st, &token());
+    // What a visitor may not set is dropped, whatever the form says.
+    for (field, value) in [
+        ("total_rial", json!(1)),
+        ("items_rial", json!(1)),
+        ("delivery_rial", json!(0)),
+        ("state", json!("delivered")),
+        ("payment_state", json!("paid")),
+        ("number", json!(5)),
+    ] {
+        form[field] = value;
+    }
+    let id = intake(&st, form).await.unwrap();
+    let row = data(&st, &id).await;
+    assert_eq!(row["number"], 1001);
+    assert_eq!(row["title"], "سفارش ۱۰۰۱");
+    assert_eq!(row["state"], "new");
+    assert_eq!(row["payment_state"], "unpaid");
+    assert_eq!(row["items_rial"], 9_000_000);
+    assert_eq!(row["delivery_name"], "پیک");
+    assert_eq!(row["delivery_rial"], 600_000);
+    assert_eq!(row["total_rial"], 9_600_000);
+    assert_eq!(row["lines"][0]["qty"], 2);
+    assert_eq!(row["lines"][0]["total_rial"], 5_000_000);
+    assert_eq!(row["mobile"], "09121234567");
+    assert_eq!(row["postal_code"], "7134567890");
+    assert_eq!(row["items"], "");
+    assert!(row["agreed_to"].as_str().unwrap().contains("می‌پذیرم"));
+    assert!(row["agreed_at"].is_string() && row["placed_at"].is_string());
+
+    let (next, _) = placed(&st).await;
+    assert_eq!(data(&st, &next).await["number"], 1002);
+
+    // The owner hears the number and the total, and nothing about the buyer.
+    let out = st.s.outbox().await;
+    assert_eq!(out.len(), 2);
+    assert!(
+        out[0].2.contains("۱۰۰۱") && out[0].2.contains("۹۶۰٬۰۰۰ تومان"),
+        "{}",
+        out[0].2
+    );
+    for value in BUYER {
+        assert!(!out[0].2.contains(value), "{value} in the owner's alert");
+    }
+}
+
+#[tokio::test]
+async fn no_buyer_value_reaches_the_event_log() {
+    let st = store().await;
+    let (id, _) = placed(&st).await;
+    st.s.run(
+        "shop_order.cancel",
+        json!({"id": id, "reason": "مریم خواست"}),
+    )
+    .await
+    .unwrap();
+    let logged: Vec<String> =
+        sqlx::query_scalar("SELECT coalesce(before, '') || coalesce(after, '') FROM event_log")
+            .fetch_all(st.s.pool())
+            .await
+            .unwrap();
+    let all = logged.join("\n");
+    for value in BUYER {
+        assert!(!all.contains(value), "{value} is in the event log");
+    }
+    assert!(
+        all.contains("cancelled"),
+        "the move is in the history: {all}"
+    );
+}
+
+#[tokio::test]
+async fn each_refusal_stores_nothing() {
+    let st = store().await;
+    let many: Vec<String> = (0..31).map(|i| format!("p{i}:1")).collect();
+    let many = many.join(",");
+    let (letters, short) = ("g".repeat(48), "a".repeat(47));
+    let cases: Vec<(&str, &str, &str)> = vec![
+        ("items", "nothing:1", "unknown"),
+        ("items", "draft:1", "unknown"),
+        ("items", "secret:1", "unknown"),
+        ("items", "case:1,gone:1", "stock"),
+        ("items", "call:1", "price"),
+        ("items", "case:0", "quantity"),
+        ("items", "case:21", "quantity"),
+        ("items", "", "empty"),
+        ("items", &many, "lines"),
+        ("delivery", "nope", "delivery"),
+        ("name", "  ", "required"),
+        ("province", "", "required"),
+        ("city", "", "required"),
+        ("address", "", "required"),
+        ("mobile", "123", "phone"),
+        ("mobile", "", "phone"),
+        ("postal_code", "123", "postal_code"),
+        ("agree", "", "consent"),
+        ("token", "", "token"),
+        ("token", "abc", "token"),
+        ("token", &letters, "token"),
+        ("token", &short, "token"),
+    ];
+    for (field, value, code) in cases {
+        let mut form = order(&st, &token());
+        form[field] = json!(value);
+        let refused = codes(intake(&st, form).await.unwrap_err());
+        assert_eq!(
+            refused,
+            [(format!("/data/{field}"), code.to_owned())],
+            "{field} = {value}"
+        );
+    }
+    // A way to pay that is off.
+    st.s.run(
+        "shop_settings.update",
+        json!({"id": st.settings, "version": 1, "data": {"key": "site", "on_delivery": true,
+            "card": false, "card_number": "", "card_holder": "", "after_note": ""}}),
+    )
+    .await
+    .unwrap();
+    let refused = codes(intake(&st, order(&st, &token())).await.unwrap_err());
+    assert_eq!(refused[0].0, "/data/payment_method");
+    assert_eq!(orders(&st).await, 0);
+    assert!(st.s.outbox().await.is_empty());
+}
+
+#[tokio::test]
+async fn a_double_submit_makes_one_order() {
+    let st = store().await;
+    let token = token();
+    intake(&st, order(&st, &token)).await.unwrap();
+    let second = codes(intake(&st, order(&st, &token)).await.unwrap_err());
+    assert_eq!(second[0].1, "token.taken");
+    assert_eq!(orders(&st).await, 1);
+    // The refused one took no number.
+    let (next, _) = placed(&st).await;
+    assert_eq!(data(&st, &next).await["number"], 1002);
+}
+
+#[tokio::test]
+async fn only_the_allowed_moves_are_made() {
+    let st = store().await;
+    let (id, _) = placed(&st).await;
+    let go = |state: &str| json!({"id": id, "state": state});
+    for state in ["packed", "sent", "delivered", "new", "cancelled"] {
+        let out = st.s.run("shop_order.set_state", go(state)).await;
+        assert!(
+            matches!(out, Err(CommandError::Invalid(_))),
+            "new -> {state}"
+        );
+    }
+    let out =
+        st.s.run("shop_order.confirm_payment", json!({"id": id}))
+            .await
+            .unwrap();
+    assert_eq!(out["payment_state"], "paid");
+    assert!(
+        st.s.run("shop_order.confirm_payment", json!({"id": id}))
+            .await
+            .is_err()
+    );
+    for state in ["confirmed", "packed", "sent", "delivered"] {
+        let out = st.s.run("shop_order.set_state", go(state)).await.unwrap();
+        assert_eq!(out["state"], state);
+    }
+    assert!(
+        st.s.run("shop_order.cancel", json!({"id": id, "reason": "دیر"}))
+            .await
+            .is_err(),
+        "a delivered order cannot be cancelled"
+    );
+
+    // A packed order may be handed over; a cancel needs a reason and ends it.
+    let (second, _) = placed(&st).await;
+    for state in ["confirmed", "packed", "delivered"] {
+        st.s.run(
+            "shop_order.set_state",
+            json!({"id": second, "state": state}),
+        )
+        .await
+        .unwrap();
+    }
+    let (third, _) = placed(&st).await;
+    assert!(
+        st.s.run("shop_order.cancel", json!({"id": third, "reason": " "}))
+            .await
+            .is_err()
+    );
+    let out =
+        st.s.run(
+            "shop_order.cancel",
+            json!({"id": third, "reason": "پشیمان شد"}),
+        )
+        .await
+        .unwrap();
+    assert_eq!(out["state"], "cancelled");
+    for command in ["shop_order.set_state", "shop_order.confirm_payment"] {
+        let input = if command.ends_with("state") {
+            json!({"id": third, "state": "confirmed"})
+        } else {
+            json!({"id": third})
+        };
+        assert!(st.s.run(command, input).await.is_err(), "{command}");
+    }
+}
+
+#[tokio::test]
+async fn the_generated_writes_cannot_move_an_order_wrongly_or_change_its_amounts() {
+    let st = store().await;
+    let (id, _) = placed(&st).await;
+    let before = st.s.get("shop_order", &id).await.unwrap();
+    for (field, value) in [
+        ("total_rial", json!(1)),
+        ("items_rial", json!(1)),
+        ("delivery_rial", json!(0)),
+        ("delivery_name", json!("رایگان")),
+        ("lines", json!([])),
+        ("number", json!(1)),
+        ("token", json!(token())),
+        ("payment_method", json!("on_delivery")),
+        ("placed_at", json!("2020-01-01T00:00:00.000Z")),
+        ("state", json!("delivered")),
+        ("state", json!("cancelled")),
+        ("payment_state", json!("refunded")),
+    ] {
+        let mut changed = before["data"].clone();
+        changed[field] = value;
+        let out =
+            st.s.run(
+                "shop_order.update",
+                json!({"id": id, "version": before["version"], "data": changed}),
+            )
+            .await;
+        assert!(out.is_err(), "{field} was changed");
+    }
+    assert_eq!(st.s.get("shop_order", &id).await.unwrap(), before);
+    // The buyer's own details may be corrected, and an allowed move made.
+    let mut changed = before["data"].clone();
+    changed["address"] = json!("نشانی تازه");
+    changed["state"] = json!("confirmed");
+    st.s.run(
+        "shop_order.update",
+        json!({"id": id, "version": before["version"], "data": changed}),
+    )
+    .await
+    .unwrap();
+
+    // A create computes: it takes no state or amount, and prices the list.
+    for (field, value) in [
+        ("state", json!("delivered")),
+        ("payment_state", json!("paid")),
+        ("total_rial", json!(1)),
+        ("number", json!(7)),
+    ] {
+        let mut form = order(&st, "");
+        form[field] = value;
+        assert!(st.s.create("shop_order", form).await.is_err(), "{field}");
+    }
+    let made = st.s.create("shop_order", order(&st, "")).await.unwrap();
+    let row = data(&st, &made).await;
+    assert_eq!(row["total_rial"], 9_600_000);
+    assert_eq!(row["token"].as_str().unwrap().len(), 48);
+}
+
+#[tokio::test]
+async fn an_agent_places_and_confirms_nothing_and_reads_no_buyer_field() {
+    let st = store().await;
+    let (id, token) = placed(&st).await;
+    let agent: Actor = st.s.agent();
+    for (command, input) in [
+        ("shop_order.confirm_payment", json!({"id": id})),
+        (
+            "shop_order.set_state",
+            json!({"id": id, "state": "confirmed"}),
+        ),
+        ("shop_order.cancel", json!({"id": id, "reason": "x"})),
+        ("shop_order.create", json!({"data": order(&st, "")})),
+    ] {
+        let out = st.s.run_as(&agent, command, input).await;
+        assert!(
+            matches!(out, Err(CommandError::NeedsApproval)),
+            "{command}: {out:?}"
+        );
+    }
+    // The intake commands run without approval, so the hooks refuse an agent.
+    for (command, input) in [
+        ("shop_order.intake", order(&st, &self::token())),
+        (
+            "shop_payment_claim.intake",
+            json!({"page": format!("orders/{token}"), "digits": "1234"}),
+        ),
+    ] {
+        let out = st.s.run_as(&agent, command, json!({ "data": input })).await;
+        assert!(out.is_err(), "{command}");
+    }
+    assert_eq!(orders(&st).await, 1);
+    assert!(st.s.list("shop_payment_claim").await.is_empty());
+
+    let read =
+        st.s.run_as(&agent, "shop_order.read", json!({"id": id}))
+            .await
+            .unwrap();
+    let text = read.to_string();
+    for value in BUYER {
+        assert!(!text.contains(value), "an agent reads {value}");
+    }
+    assert!(!text.contains(&token), "an agent reads the token");
+    for field in [
+        "number",
+        "state",
+        "payment_state",
+        "lines",
+        "items_rial",
+        "delivery_rial",
+        "total_rial",
+        "placed_at",
+    ] {
+        assert!(text.contains(&format!("\"{field}\"")), "{field}: {text}");
+    }
+    for field in [
+        "name\":\"مریم",
+        "mobile",
+        "address",
+        "postal_code",
+        "note",
+        "province",
+    ] {
+        assert!(!text.contains(&format!("\"{field}")), "{field}: {text}");
+    }
+}
+
+async fn claim(store: &Store, page: &str, digits: &str) -> Result<Value, CommandError> {
+    let visitor = store.s.visitor();
+    store
+        .s
+        .run_as(
+            &visitor,
+            "shop_payment_claim.intake",
+            json!({"data": {"page": page, "digits": digits}}),
+        )
+        .await
+}
+
+#[tokio::test]
+async fn a_claim_is_for_the_order_whose_page_it_was_sent_from() {
+    let st = store().await;
+    let (id, token) = placed(&st).await;
+    let (other, _) = placed(&st).await;
+    let page = format!("orders/{token}");
+    for bad in [
+        format!("orders/{}", "0".repeat(48)),
+        format!("products/{token}"),
+        "orders/abc".to_owned(),
+        "home".to_owned(),
+    ] {
+        assert!(claim(&st, &bad, "1234").await.is_err(), "{bad}");
+    }
+    // A visitor cannot name an order by its id.
+    let visitor = st.s.visitor();
+    let out =
+        st.s.run_as(
+            &visitor,
+            "shop_payment_claim.intake",
+            json!({"data": {"order": id, "digits": "1234"}}),
+        )
+        .await;
+    assert!(out.is_err());
+    for digits in ["12", "abcd", ""] {
+        assert!(claim(&st, &page, digits).await.is_err(), "{digits}");
+    }
+    assert_eq!(data(&st, &id).await["payment_state"], "unpaid");
+
+    claim(&st, &format!("en/{page}"), "۱۲۳۴").await.unwrap();
+    assert_eq!(data(&st, &id).await["payment_state"], "claimed");
+    assert_eq!(data(&st, &other).await["payment_state"], "unpaid");
+    let claims = st.s.list("shop_payment_claim").await;
+    assert_eq!(claims[0]["data"]["order"], id.as_str());
+    assert_eq!(claims[0]["data"]["digits"], "1234");
+    assert_eq!(
+        claims[0]["data"]["page"],
+        Value::Null,
+        "the token is not kept"
+    );
+    for _ in 0..4 {
+        claim(&st, &page, "998877").await.unwrap();
+    }
+    assert!(claim(&st, &page, "998877").await.is_err(), "too many");
+
+    // Nothing to claim on an order paid on delivery.
+    let cod = self::token();
+    let mut form = order(&st, &cod);
+    form["payment_method"] = json!("on_delivery");
+    intake(&st, form).await.unwrap();
+    assert!(claim(&st, &format!("orders/{cod}"), "1234").await.is_err());
+
+    // A claimed order can be confirmed.
+    st.s.run("shop_order.confirm_payment", json!({"id": id}))
+        .await
+        .unwrap();
+}
+
+#[tokio::test]
+async fn old_finished_orders_lose_the_buyer_and_keep_the_sale() {
+    let st = store().await;
+    let (done, token) = placed(&st).await;
+    claim(&st, &format!("orders/{token}"), "4321")
+        .await
+        .unwrap();
+    for state in ["confirmed", "packed", "delivered"] {
+        st.s.run("shop_order.set_state", json!({"id": done, "state": state}))
+            .await
+            .unwrap();
+    }
+    let (cancelled, _) = placed(&st).await;
+    st.s.run(
+        "shop_order.cancel",
+        json!({"id": cancelled, "reason": "مریم"}),
+    )
+    .await
+    .unwrap();
+    let (open, _) = placed(&st).await;
+    let sale = data(&st, &done).await;
+
+    let run = async |days: u64| {
+        let owner = st.s.owner().clone();
+        st.s.run_at(
+            &owner,
+            "shop_order.retention",
+            json!({}),
+            days_from_now(days).into(),
+        )
+        .await
+        .unwrap()["blanked"]
+            .as_u64()
+            .unwrap()
+    };
+    assert_eq!(run(729).await, 0);
+    assert_eq!(data(&st, &done).await, sale);
+    assert_eq!(run(731).await, 2);
+    assert_eq!(run(731).await, 0, "once");
+
+    for id in [&done, &cancelled] {
+        let row = data(&st, id).await;
+        let text = row.to_string();
+        for value in BUYER {
+            assert!(!text.contains(value), "{value} is kept");
+        }
+        assert_eq!(row["mobile"], Value::Null);
+        assert_eq!(row["cancel_reason"], "");
+        assert!(row["blanked_at"].is_string());
+    }
+    let row = data(&st, &done).await;
+    for field in [
+        "number",
+        "lines",
+        "items_rial",
+        "delivery_rial",
+        "total_rial",
+        "token",
+    ] {
+        assert_eq!(row[field], sale[field], "{field}");
+    }
+    let claims = st.s.list("shop_payment_claim").await;
+    assert_eq!(claims[0]["data"]["digits"], "");
+    assert!(!claims[0].to_string().contains("۴۳۲۱"));
+    // An open order is left alone, whatever its age.
+    assert_eq!(run(5000).await, 0);
+    assert_eq!(data(&st, &open).await["mobile"], "09121234567");
+}
+
+#[tokio::test]
+async fn erasing_an_order_erases_its_claims() {
+    let st = store().await;
+    let (id, token) = placed(&st).await;
+    claim(&st, &format!("orders/{token}"), "4321")
+        .await
+        .unwrap();
+    st.s.run("shop_order.erase", json!({"id": id}))
+        .await
+        .unwrap();
+    assert_eq!(orders(&st).await, 0);
+    assert!(st.s.list("shop_payment_claim").await.is_empty());
+    // The number is not given again.
+    let (next, _) = placed(&st).await;
+    assert_eq!(data(&st, &next).await["number"], 1002);
+}
+
+#[tokio::test]
+async fn the_card_number_is_sixteen_digits_and_there_is_one_settings_row() {
+    let st = store().await;
+    let row = |number: &str, key: &str| {
+        json!({"key": key, "on_delivery": true, "card": true, "card_number": number,
+            "card_holder": "", "after_note": ""})
+    };
+    for data in [
+        row("1234", "site"),
+        row("", "site"),
+        row("0000 0000 0000 0000", "other"),
+        row("0000 0000 0000 0000", "site"),
+    ] {
+        assert!(st.s.create("shop_settings", data).await.is_err());
+    }
+}

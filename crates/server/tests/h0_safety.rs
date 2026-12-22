@@ -298,6 +298,21 @@ const AGENT_READABLE: &[(&str, &[&str])] = &[
             "published",
         ],
     ),
+    // An order's number, states, amounts, lines and time: never the buyer's
+    // name, mobile, address, postal code or note, nor the status token.
+    (
+        "shop_order",
+        &[
+            "delivery_rial",
+            "items_rial",
+            "lines",
+            "number",
+            "payment_state",
+            "placed_at",
+            "state",
+            "total_rial",
+        ],
+    ),
 ];
 
 /// The generated reads of the built-in record types: `<type>.read` and
@@ -560,6 +575,29 @@ const REVIEWED_PUBLIC_PAGES: &[(&str, &str, Option<&str>, bool)] = &[
         "shop",
         "/products/{slug}",
         Some("shop_request"),
+        cfg!(feature = "shop"),
+    ),
+    // The cart in the address, priced from published products: no personal data.
+    ("shop", "/cart", None, cfg!(feature = "shop")),
+    // The order summary and its form; the same published products, a new
+    // one-time token and the ways to pay and deliver.
+    ("shop", "/checkout", None, cfg!(feature = "shop")),
+    // The form's own address. `shop_order.intake` takes every price from the
+    // catalogue; once the token has an order it shows only the number and the
+    // link to its status page.
+    (
+        "shop",
+        "/checkout/{token}/{items}",
+        Some("shop_order"),
+        cfg!(feature = "shop"),
+    ),
+    // One order, found only by its 192-bit token: number, state, lines,
+    // totals, the store's card and the mobile masked; no name, no address.
+    // A post records a payment claim for that order only.
+    (
+        "shop",
+        "/orders/{token}",
+        Some("shop_payment_claim"),
         cfg!(feature = "shop"),
     ),
     // The licence list: reference data imported by the operator; no visitor input.

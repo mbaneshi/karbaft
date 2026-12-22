@@ -31,6 +31,9 @@
 .product-buy :is(h1, p) { margin: 0; }
 .product-buy .price { font-size: var(--font-size-xl); white-space: normal; }
 .product-buy .shop-state { font-size: var(--font-size-md); }
+.shop-buy { display: flex; flex-wrap: wrap; gap: var(--space-gap-inline); align-items: center; margin: 0; }
+.shop-buy label { display: inline-flex; align-items: center; gap: var(--space-gap-inline); }
+.shop-buy select { font: inherit; min-block-size: var(--size-touch); padding-inline: var(--space-gap-inline); color: var(--color-text-default); background: var(--color-surface-raised); border: 1px solid var(--color-border-strong); border-radius: var(--radius-control); }
 .shop-specs { inline-size: 100%; border-collapse: collapse; }
 .shop-specs :is(th, td) { padding: var(--space-gap-inline); text-align: start; vertical-align: top; border-block-end: 1px solid var(--color-border-default); }
 .shop-specs th { inline-size: 40%; font-weight: 400; color: var(--color-text-muted); }

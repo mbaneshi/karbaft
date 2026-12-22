@@ -1,0 +1,271 @@
+//! What a signed-in person does to an order, and the daily blanking of old
+//! buyers' details. Every write goes through the module's [`Db`], so it is
+//! logged with the caller's cause; the trigger (`order::SETUP`) holds the
+//! allowed moves under them too.
+
+use crate::order::{Order, OrderState, PaymentState, RETENTION_DAYS, timestamp};
+use karb_core::sdk::{
+    Autonomy, Command, CommandError, Ctx, Db, FieldErrors, Tx, async_trait, json, sqlx,
+};
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
+
+/// Orders blanked in one run; the rest wait for the next day.
+const BATCH: i64 = 200;
+
+fn refused(field: &str, code: &str, message: &str) -> CommandError {
+    let mut errors = FieldErrors::default();
+    errors.insert(format!("/{field}"), code.to_owned(), message.to_owned());
+    CommandError::Invalid(errors)
+}
+
+fn other(e: impl std::error::Error + Send + Sync + 'static) -> CommandError {
+    CommandError::Other(e.into())
+}
+
+/// The order and its version, inside the write transaction.
+async fn load(tx: &mut Tx, id: &str) -> Result<(Order, i64), CommandError> {
+    let row: Option<(String, i64)> =
+        sqlx::query_as("SELECT data, version FROM shop_shop_order WHERE id = ?")
+            .bind(id)
+            .fetch_optional(tx.conn())
+            .await
+            .map_err(other)?;
+    let (data, version) = row.ok_or(CommandError::EntityNotFound)?;
+    Ok((serde_json::from_str(&data).map_err(other)?, version))
+}
+
+/// Where an order now stands.
+#[derive(Debug, Serialize)]
+pub struct Standing {
+    pub state: OrderState,
+    pub payment_state: PaymentState,
+}
+
+/// Loads the order, lets `change` move it and saves it.
+async fn change(
+    db: &Db,
+    ctx: &Ctx,
+    command: &str,
+    id: &str,
+    change: impl FnOnce(&mut Order) -> Result<(), CommandError>,
+) -> Result<Standing, CommandError> {
+    let mut tx = db.write(command).await?;
+    let (mut order, version) = load(&mut tx, id).await?;
+    change(&mut order)?;
+    let standing = Standing {
+        state: order.state,
+        payment_state: order.payment_state,
+    };
+    let data = serde_json::to_value(&order).map_err(other)?;
+    tx.update(ctx, "shop_order", id, data, version).await?;
+    tx.commit().await?;
+    Ok(standing)
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct OrderInput {
+    /// The order's id.
+    pub id: String,
+}
+
+pub struct ConfirmPayment {
+    pub db: Db,
+}
+
+#[async_trait]
+impl Command for ConfirmPayment {
+    const NAME: &'static str = "shop_order.confirm_payment";
+    const DESCRIPTION: &'static str = "Record that an order's money was received.";
+    const PERMISSION: &'static str = "shop_order:write";
+    const AUTONOMY: Autonomy = Autonomy::Ask;
+    type Input = OrderInput;
+    type Output = Standing;
+
+    async fn execute(&self, ctx: &Ctx, input: OrderInput) -> Result<Standing, CommandError> {
+        change(&self.db, ctx, Self::NAME, &input.id, |order| {
+            let open = matches!(
+                order.payment_state,
+                PaymentState::Unpaid | PaymentState::Claimed
+            );
+            if !open || order.state == OrderState::Cancelled {
+                return Err(refused("id", "move", "this order takes no payment now"));
+            }
+            order.payment_state = PaymentState::Paid;
+            Ok(())
+        })
+        .await
+    }
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct SetStateInput {
+    pub id: String,
+    /// `confirmed`, `packed`, `sent` or `delivered`; cancelling is
+    /// `shop_order.cancel`.
+    pub state: OrderState,
+}
+
+/// The forward moves: each step in turn; a packed order may be handed over
+/// without being sent (pick up).
+fn may_move(from: OrderState, to: OrderState) -> bool {
+    use OrderState::{Confirmed, Delivered, New, Packed, Sent};
+    matches!(
+        (from, to),
+        (New, Confirmed) | (Confirmed, Packed) | (Packed, Sent | Delivered) | (Sent, Delivered)
+    )
+}
+
+pub struct SetState {
+    pub db: Db,
+}
+
+#[async_trait]
+impl Command for SetState {
+    const NAME: &'static str = "shop_order.set_state";
+    const DESCRIPTION: &'static str =
+        "Move an order one step: confirmed, packed, sent or delivered.";
+    const PERMISSION: &'static str = "shop_order:write";
+    const AUTONOMY: Autonomy = Autonomy::Ask;
+    type Input = SetStateInput;
+    type Output = Standing;
+
+    async fn execute(&self, ctx: &Ctx, input: SetStateInput) -> Result<Standing, CommandError> {
+        change(&self.db, ctx, Self::NAME, &input.id, |order| {
+            if !may_move(order.state, input.state) {
+                return Err(refused("state", "move", "not an allowed move"));
+            }
+            order.state = input.state;
+            Ok(())
+        })
+        .await
+    }
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct CancelInput {
+    pub id: String,
+    /// Why; kept on the order, not logged.
+    #[schemars(length(min = 1, max = 200))]
+    pub reason: String,
+}
+
+pub struct Cancel {
+    pub db: Db,
+}
+
+#[async_trait]
+impl Command for Cancel {
+    const NAME: &'static str = "shop_order.cancel";
+    const DESCRIPTION: &'static str = "Cancel an order that is not yet delivered, with a reason.";
+    const PERMISSION: &'static str = "shop_order:write";
+    const AUTONOMY: Autonomy = Autonomy::Ask;
+    type Input = CancelInput;
+    type Output = Standing;
+
+    async fn execute(&self, ctx: &Ctx, input: CancelInput) -> Result<Standing, CommandError> {
+        let reason = input.reason.trim().to_owned();
+        if reason.is_empty() || reason.chars().count() > 200 {
+            return Err(refused("reason", "required", "give a reason"));
+        }
+        change(&self.db, ctx, Self::NAME, &input.id, |order| {
+            if matches!(order.state, OrderState::Delivered | OrderState::Cancelled) {
+                return Err(refused(
+                    "id",
+                    "move",
+                    "this order can no longer be cancelled",
+                ));
+            }
+            order.state = OrderState::Cancelled;
+            order.cancel_reason = reason;
+            Ok(())
+        })
+        .await
+    }
+}
+
+#[derive(Debug, Default, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct RetentionInput {}
+
+#[derive(Debug, Serialize)]
+pub struct RetentionOutput {
+    pub blanked: u64,
+}
+
+/// The daily job: a finished order (delivered or cancelled) placed more than
+/// [`RETENTION_DAYS`] ago loses what says who bought, and its claims their
+/// digits. Number, lines and totals stay. An open order is left alone,
+/// whatever its age.
+pub struct Retention {
+    pub db: Db,
+}
+
+#[async_trait]
+impl Command for Retention {
+    const NAME: &'static str = "shop_order.retention";
+    const DESCRIPTION: &'static str =
+        "Blank buyers' details on finished orders older than the retention period.";
+    const PERMISSION: &'static str = "shop_order:system";
+    const AUTONOMY: Autonomy = Autonomy::Never;
+    type Input = RetentionInput;
+    type Output = RetentionOutput;
+
+    async fn execute(
+        &self,
+        ctx: &Ctx,
+        _input: RetentionInput,
+    ) -> Result<RetentionOutput, CommandError> {
+        let mut tx = self.db.write(Self::NAME).await?;
+        let cutoff = format!("-{RETENTION_DAYS} days");
+        let due: Vec<String> = sqlx::query_scalar(
+            "SELECT id FROM shop_shop_order
+             WHERE json_extract(data, '$.blanked_at') IS NULL
+               AND json_extract(data, '$.state') IN ('delivered', 'cancelled')
+               AND created_at < strftime('%Y-%m-%dT%H:%M:%fZ', ?, ?)
+             ORDER BY created_at LIMIT ?",
+        )
+        .bind(timestamp(ctx))
+        .bind(cutoff)
+        .bind(BATCH)
+        .fetch_all(tx.conn())
+        .await
+        .map_err(other)?;
+        for id in &due {
+            let claims: Vec<(String, String, i64)> = sqlx::query_as(
+                "SELECT id, data, version FROM shop_shop_payment_claim
+                 WHERE json_extract(data, '$.order') = ?",
+            )
+            .bind(id)
+            .fetch_all(tx.conn())
+            .await
+            .map_err(other)?;
+            let (mut order, version) = load(&mut tx, id).await?;
+            for (claim_id, data, claim_version) in claims {
+                let mut claim: serde_json::Value = serde_json::from_str(&data).map_err(other)?;
+                claim["digits"] = json!("");
+                claim["title"] = json!(order.title);
+                tx.update(ctx, "shop_payment_claim", &claim_id, claim, claim_version)
+                    .await?;
+            }
+            order.name.clear();
+            order.mobile = None;
+            order.province.clear();
+            order.city.clear();
+            order.address.clear();
+            order.postal_code.clear();
+            order.note.clear();
+            order.cancel_reason.clear();
+            order.blanked_at = Some(timestamp(ctx));
+            let data = serde_json::to_value(&order).map_err(other)?;
+            tx.update(ctx, "shop_order", id, data, version).await?;
+        }
+        tx.commit().await?;
+        Ok(RetentionOutput {
+            blanked: due.len() as u64,
+        })
+    }
+}
