@@ -4,7 +4,7 @@ Date: 2026-12-22. Part of #670 (the UI primitives program). Package 2 (the small
 
 ## What it is
 
-A `drawing` is a small picture made of strokes and shapes that draws itself once when it comes into view (a line draws a tooth, a route draws to a pin, a thread draws down between sections) and then rests, complete. It is written once, as a source file, and the engine writes it into the page with the site's own colour tokens, so dark mode, brand colours and the site's motion settings all work. The same source also produces the standalone file used by the first step (a picture shipped under `themes/default/static/drawings/`, shown as an ordinary image, for the hero only).
+A `drawing` is a small picture made of strokes and shapes that draws itself (a line draws a tooth, a route draws to a pin, a thread draws down between sections) and then rests, complete: with `start: load` it plays once, within five seconds, and rests (the founder's hero A, what a first screen uses); with `start: view` it follows the scroll as it comes into view and un-draws on the way back. It is written once, as a source file, and the engine writes it into the page with the site's own colour tokens, so dark mode, brand colours and the site's motion settings all work. The same source also produces the standalone file used by the first step (a picture shipped under `themes/default/static/drawings/`, shown as an ordinary image, for the hero only).
 
 No script. No kernel line: it follows the `icon` block's route (a leaf block in `crates/modules/blocks`, a template function in `crates/server/src/render.rs`, a generated data file), so there is no `core-change` label.
 
@@ -21,7 +21,7 @@ No script. No kernel line: it follows the `icon` block's route (a leaf block in 
 |---|---|---|
 | `name` | one of the generated drawings' names | required |
 | `label` | text, at most 120 characters, translatable: what the drawing shows | none: the drawing is decoration (hidden from assistive technology) |
-| `start` | `load` (starts when drawn), `view` (starts when it comes into view) | `view` |
+| `start` | `load` (plays once when the page loads, then rests: use it for the first screen), `view` (follows the scroll as it comes into view and un-draws on the way back; used for the sections below the first screen) | `view` |
 | `pace` | `brisk`, `calm` | `calm` |
 
 Style keys: those every block takes today (room after, hidden under a screen size, `enter`, `hover`, and the Part A `size` is not offered). A drawing's size comes from its column (`inline-size: 100%`, the aspect ratio from its view box, never taller than the screen). No raw value anywhere.
@@ -45,7 +45,7 @@ The pace is independent of the site's general motion speed (`motion.base`), but 
 2. **Five seconds, once.** The last beat any element ends on times the longest beat (`calm`, 400 ms) is at most 5 seconds (at most twelve beats); the generator computes it and refuses a longer drawing; the animation runs once (`animation-iteration-count: 1`); with the site's motion off or reduced movement asked for, nothing plays at either pace (a test holds both).
 3. **End frame is the whole drawing.** A test renders every drawing with animations disabled and compares it with its own end state (the same elements, all drawn), so reduced motion, motion off and the standalone still file are one picture.
 4. **Reduced motion and the site's motion setting.** The animation sits behind the same gate as `enter` (the device's reduced-motion setting and the site's own motion setting), tested by the existing motion checker in `crates/server/tests/common/motion.rs` over a page that holds one of each drawing.
-5. **Start on view, with its fallback.** `start: view` uses a scroll-driven start (`animation-timeline: view()`) only where the browser supports it (`@supports`); where it does not, a drawing in the first screen plays at once and one below the first screen shows its end frame. No script in either case.
+5. **Two starts, each with its fallback.** `start: load` is a time-based animation that plays once and rests. `start: view` uses a scroll-driven timeline (`animation-timeline: view()`) only where the browser supports it (`@supports`), so it follows the scroll and un-draws on the way back; where it is not supported a `view` drawing shows its end frame (`@supports not (animation-timeline: view())` turns its animation off), never a drawing that finished unseen. A drawing in the first screen should use `load`: under `view` it would already be part-way along at page load. The field's hint says so. No script in either case.
 6. **Tokens, so dark mode and brand colours follow.** The drawing's colours are the page's tokens, so they change with the site's mode switch and each look; a test checks the roles (`line` against the page and card surfaces at 3 to 1 in every brand and both modes, `ink` at 4.5 to 1), so no drawing can be unreadable on a dark page.
 7. **Accessible.** A labelled drawing is exposed as one image named by `label`; without a label it is hidden; it holds no focusable content; right to left mirrors nothing unless the source marks `data-flip` (a drawing that must not mirror, such as a tooth, does not).
 8. **Light.** One fragment is at most 6 KB after generation; the shared rules are about 700 bytes once per page; a page with no drawing carries nothing new, and every golden passes unrefreshed: the catalogue goldens (`catalogue.json`, `schemas.json`, `layout_catalogue.json`) gain one entry, named in the pull request.
@@ -75,5 +75,5 @@ One pull request, about 300 lines of Rust and templates, the generator (about 15
 | D2 | One source for both steps | Yes: generated twice (inline with tokens, standalone with fixed neutral colours) | Two hand-written sets |
 | D3 | Colour | Roles over page tokens | Raw colours in the file |
 | D4 | Movement | Five named moves in beats whose length is the block's `pace` | Free CSS keyframes in the source |
-| D5 | Start | `view` where supported, else first screen at once, below it the end frame | Always at once |
+| D5 | Start | Two values: `load` plays once and rests (first screen); `view` follows the scroll where supported, else the end frame | One value, always at once |
 | D6 | Who adds a drawing | A pull request to `design/drawings/` | An owner upload (the vector asset kind, later) |
