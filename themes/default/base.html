@@ -68,7 +68,9 @@ a { color: var(--color-text-brand); }
 /* The brand edge: a decorative accent line that drifts slowly; it stands still when motion is off (site setting or the OS). */
 .site-nav::after { content: ""; position: absolute; inset: auto 0 0; block-size: 3px; background: linear-gradient(90deg, var(--color-accent-default), var(--color-text-brand), var(--color-accent-edge), var(--color-accent-default)); background-size: 300% 100%; animation: site-edge calc(var(--motion-base) * 40) linear infinite; pointer-events: none; }
 @keyframes site-edge { to { background-position: 300% 0; } }
-.site-nav a { position: relative; display: inline-flex; align-items: center; gap: var(--space-gap-inline); min-block-size: var(--size-touch); color: var(--color-text-default); text-decoration: none; }
+.site-nav a { position: relative; display: inline-flex; align-items: center; gap: var(--space-gap-inline); min-block-size: var(--size-touch); text-decoration: none; }
+/* not the header button: it keeps the colour that reads on the accent */
+.site-nav a:where(:not(.btn)) { color: var(--color-text-default); }
 .site-nav a:not(.brand, .btn)::before { content: ""; position: absolute; inset-inline: 0; inset-block-end: 0.55rem; block-size: 2px; border-radius: var(--radius-pill); background: var(--color-text-brand); transform: scaleX(0); transition: transform var(--motion-fast) ease-out; }
 .site-nav a:not(.brand, .btn):hover, .site-nav a[aria-current="page"] { color: var(--color-text-brand); }
 .site-nav a:not(.brand, .btn):hover::before, .site-nav a[aria-current="page"]::before { transform: scaleX(1); }
