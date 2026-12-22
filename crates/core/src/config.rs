@@ -659,7 +659,8 @@ pub struct SmsConfig {
     /// mellipayamak's pattern id later. Refused for providers without a
     /// template route today (smsgate, mellipayamak).
     pub template: Option<String>,
-    /// Default 10 for kavenegar, 2 for smsgate.
+    /// Default 10 for kavenegar, 15 for smsgate (a sleeping phone needs a
+    /// few seconds to wake, #355).
     pub timeout_secs: u64,
 }
 
@@ -776,7 +777,7 @@ impl<'de> Deserialize<'de> for SmsConfig {
             daily_cap,
             cooldown_secs: int("cooldown_secs", 0)?,
             template,
-            timeout_secs: int("timeout_secs", 1)?.unwrap_or(if gate { 2 } else { 10 }),
+            timeout_secs: int("timeout_secs", 1)?.unwrap_or(if gate { 15 } else { 10 }),
         })
     }
 }
@@ -1077,7 +1078,7 @@ mod ai_tests {
         assert_eq!(g.user.as_deref(), Some("u"));
         assert_eq!(
             (g.timeout_secs, g.daily_cap, g.cooldown_secs),
-            (2, None, None)
+            (15, None, None)
         );
         assert_eq!(c.sms[1].timeout_secs, 10);
         let c = load(&format!(

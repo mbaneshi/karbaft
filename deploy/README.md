@@ -231,8 +231,8 @@ api_base = "http://<phone-private-ip>:8080"
 user = "<gateway-user>"
 key_file = "smsgate.key"     # /etc/karb/<site>.d/smsgate.key: the gateway password
 # daily_cap = 20             # messages per Tehran day; past it, the next provider
-# cooldown_secs = 600        # after a failure the phone is skipped this long
-# timeout_secs = 2           # per call
+# cooldown_secs = 600        # skipped this long from the second failure in a row (a minute after the first)
+# timeout_secs = 15          # per call; a sleeping phone needs a few seconds to wake
 
 [[sms]]
 provider = "kavenegar"
@@ -246,6 +246,14 @@ phone's address, user or password into this repo.
 
 The daily cap, the cooldown and the "failing since" time are kept in memory:
 a restart resets the day's count and ends a cooldown early.
+
+**Keep the phone awake.** On the phone, exempt both the SMSGate app and the
+WireGuard app from battery optimisation (Android settings, Apps, the app,
+Battery, "Unrestricted" or "Don't optimise"; the wording differs by maker),
+and keep it on a charger. On 2026-12-14 Android had put the gateway to sleep
+and an owner's setup link was lost (#355). The provider now waits 15 s per
+call and tries once more when it cannot connect at all, but an exempted app
+is what keeps sign-in codes fast.
 
 **Silent-gateway alarm.** A phone can stop sending without a sound (battery
 optimisation, lost network). When smsgate sends start failing, the server
