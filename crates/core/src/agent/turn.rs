@@ -290,17 +290,31 @@ pub async fn conversation(
     owner: &str,
     id: &str,
 ) -> anyhow::Result<Option<Vec<Message>>> {
-    let rows: Vec<(String, String)> = sqlx::query_as(
-        "SELECT owner, content FROM agent_message WHERE conversation_id = ? ORDER BY seq",
+    let all = conversation_with_views(pool, owner, id).await?;
+    Ok(all.map(|rows| rows.into_iter().map(|(m, _)| m).collect()))
+}
+
+/// [`conversation`], each message with the view its reply carries: the
+/// stored tree, if it still passes today's check.
+pub async fn conversation_with_views(
+    pool: &SqlitePool,
+    owner: &str,
+    id: &str,
+) -> anyhow::Result<Option<Vec<(Message, Option<Value>)>>> {
+    let rows: Vec<(String, String, Option<String>)> = sqlx::query_as(
+        "SELECT owner, content, view FROM agent_message WHERE conversation_id = ? ORDER BY seq",
     )
     .bind(id)
     .fetch_all(pool)
     .await?;
-    if rows.is_empty() || rows.iter().any(|(o, _)| o != owner) {
+    if rows.is_empty() || rows.iter().any(|(o, _, _)| o != owner) {
         return Ok(None);
     }
     rows.iter()
-        .map(|(_, c)| serde_json::from_str(c).context("stored agent message corrupt"))
+        .map(|(_, c, v)| {
+            let message = serde_json::from_str(c).context("stored agent message corrupt")?;
+            Ok((message, v.as_deref().and_then(answer::still_valid)))
+        })
         .collect::<anyhow::Result<_>>()
         .map(Some)
 }
@@ -1125,6 +1139,7 @@ async fn run_turn_inner(
         owner,
         &conversation_id,
         &new,
+        view.as_ref(),
         after,
         bot_key.map(|key| (key, changeset_id.as_deref())),
     )
@@ -1147,15 +1162,18 @@ async fn note(deps: &AgentDeps, ctx: &Ctx, row: &Invocation) {
 }
 
 /// Appends the turn's messages and its `agent.turn` event in one write.
-/// `bot` (key, changeset id) marks that `bot_turn` row done in the same
+/// `view`, the reply's checked tree, goes on the last message's row. `bot`
+/// (key, changeset id) marks that `bot_turn` row done in the same
 /// write, pointing at the last message (the reply), so stored messages and
 /// a `running` row never coexist.
+#[allow(clippy::too_many_arguments)]
 async fn store(
     deps: &AgentDeps,
     ctx: &Ctx,
     owner: &str,
     conversation_id: &str,
     messages: &[Message],
+    view: Option<&Value>,
     after: Value,
     bot: Option<(&str, Option<&str>)>,
 ) -> anyhow::Result<()> {
@@ -1168,12 +1186,13 @@ async fn store(
     .fetch_one(&mut *tx)
     .await?;
     let mut reply_seq = last;
+    let end = last + i64::try_from(messages.len())?;
     for (seq, m) in (last + 1..).zip(messages) {
         reply_seq = seq;
         let role = serde_json::to_value(m.role)?;
         sqlx::query(
-            "INSERT INTO agent_message (conversation_id, owner, seq, role, content, at)
-             VALUES (?, ?, ?, ?, ?, ?)",
+            "INSERT INTO agent_message (conversation_id, owner, seq, role, content, at, view)
+             VALUES (?, ?, ?, ?, ?, ?, ?)",
         )
         .bind(conversation_id)
         .bind(owner)
@@ -1181,6 +1200,7 @@ async fn store(
         .bind(role.as_str().unwrap_or_default())
         .bind(serde_json::to_string(m)?)
         .bind(&now)
+        .bind(view.filter(|_| seq == end).map(Value::to_string))
         .execute(&mut *tx)
         .await?;
     }

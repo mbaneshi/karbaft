@@ -1077,3 +1077,153 @@ async fn a_call_is_refused_whole_with_a_sentence_for_each_error() {
         }
     }
 }
+
+/// A conversation's rows as `(role, view)`, oldest first.
+async fn rows(t: &T, conversation_id: &str) -> Vec<(String, Option<String>)> {
+    sqlx::query_as("SELECT role, view FROM agent_message WHERE conversation_id = ? ORDER BY seq")
+        .bind(conversation_id)
+        .fetch_all(&t.pool)
+        .await
+        .unwrap()
+}
+
+#[tokio::test]
+async fn the_view_is_stored_with_its_reply() {
+    let t = setup(vec![]).await;
+    let out = ask(&t, vec![show(glance()), text("نما را گذاشتم.")]).await;
+    let id = out.conversation_id.as_str();
+    let view = out.view.clone().expect("a view");
+
+    // On the reply's row, the last of the turn, and on no other.
+    let stored = rows(&t, id).await;
+    let roles: Vec<&str> = stored.iter().map(|(r, _)| r.as_str()).collect();
+    assert_eq!(roles, ["user", "assistant", "tool", "assistant"]);
+    let (reply, earlier) = stored.split_last().unwrap();
+    assert!(earlier.iter().all(|(_, v)| v.is_none()), "{earlier:?}");
+    // The checked tree as the kernel serializes it: types, words, binds, paths.
+    assert_eq!(reply.1.as_deref(), Some(view.to_string().as_str()));
+    assert_eq!(view, tree_of(&glance()));
+
+    // The conversation answers each message with the view its reply carries.
+    let with = agent::conversation_with_views(&t.pool, &t.owner_sub, id)
+        .await
+        .unwrap()
+        .expect("the owner's conversation");
+    let (messages, views): (Vec<Message>, Vec<Option<Value>>) = with.into_iter().unzip();
+    assert_eq!(views, [None, None, None, Some(view.clone())]);
+    assert_eq!(messages, history(&t, id).await);
+    assert_eq!(messages.last().unwrap().content, "نما را گذاشتم.");
+    // It is the owner's alone.
+    let other = agent::conversation_with_views(&t.pool, "someone-else", id)
+        .await
+        .unwrap();
+    assert!(other.is_none());
+    let nowhere = agent::conversation_with_views(&t.pool, &t.owner_sub, "no-such")
+        .await
+        .unwrap();
+    assert!(nowhere.is_none());
+
+    // A turn without a view stores none, and the earlier view stays where it was.
+    t.fake.script.lock().unwrap().push_back(text("سلام."));
+    run_turn_with(&t.deps, &t.agent, Some(id), "سلام", drawing())
+        .await
+        .unwrap();
+    let stored = rows(&t, id).await;
+    let held: Vec<bool> = stored.iter().map(|(_, v)| v.is_some()).collect();
+    assert_eq!(held, [false, false, false, true, false, false]);
+    assert_eq!(
+        count(
+            &t,
+            "SELECT COUNT(*) FROM agent_message WHERE view IS NOT NULL"
+        )
+        .await,
+        1
+    );
+}
+
+#[tokio::test]
+async fn a_stored_view_that_no_longer_passes_is_left_out() {
+    // Only this test uses the owner `gone`, so removing its views disturbs
+    // no other test.
+    let totals = ReadDecl {
+        name: "gone.totals",
+        label: "شمار",
+        shape: Shape::Scalar,
+        filters: &[],
+        fields: &["count"],
+        route: "GET /v1/gone/totals",
+        permission: "signed in",
+    };
+    view::register_read("gone", totals).unwrap();
+    let card = leaf("gone-card", Some(("value", "number")), Some("gone.totals"));
+    view::register("gone", card).unwrap();
+    view::offer("gone", "gone-card", fits("value", "count")).unwrap();
+
+    let t = setup(vec![]).await;
+    let node = json!({"id": "g", "type": "gone-card",
+                      "props": {"label": "شمار", "value": "{{item.count}}"},
+                      "bind": {"from": "gone.totals"}});
+    let ops = json!([add("", None, node)]);
+    let out = ask(&t, vec![show(ops.clone()), text("این هم شمار.")]).await;
+    let id = out.conversation_id.as_str();
+    assert_eq!(out.view, Some(tree_of(&ops)));
+    let views = |t: &T| {
+        let (pool, owner, id) = (t.pool.clone(), t.owner_sub.clone(), id.to_owned());
+        async move {
+            let all = agent::conversation_with_views(&pool, &owner, &id).await;
+            let all = all.unwrap().unwrap();
+            all.into_iter().map(|(_, v)| v).collect::<Vec<_>>()
+        }
+    };
+    assert_eq!(views(&t).await.last().unwrap(), &out.view);
+
+    assert_eq!(view::remove("gone"), 1);
+    assert_eq!(view::remove_reads("gone"), 1);
+    // The reply comes back with its text alone; the row is as it was.
+    assert!(views(&t).await.iter().all(Option::is_none));
+    let messages = history(&t, id).await;
+    assert_eq!(messages.last().unwrap().content, "این هم شمار.");
+    let stored = rows(&t, id).await;
+    assert_eq!(
+        stored.last().unwrap().1.as_deref(),
+        Some(out.view.unwrap().to_string().as_str())
+    );
+    // A stored text that is not a tree is left out too.
+    sqlx::query("UPDATE agent_message SET view = 'not a tree' WHERE conversation_id = ?")
+        .bind(id)
+        .execute(&t.pool)
+        .await
+        .unwrap();
+    assert!(views(&t).await.iter().all(Option::is_none));
+    assert_eq!(history(&t, id).await, messages);
+}
+
+#[tokio::test]
+async fn the_view_goes_with_its_message_at_retention() {
+    use chrono::{Duration, Utc};
+    let t = setup(vec![]).await;
+    let out = ask(&t, vec![show(glance()), text("نما را گذاشتم.")]).await;
+    let held = "SELECT COUNT(*) FROM agent_message WHERE view IS NOT NULL";
+    assert_eq!(count(&t, held).await, 1);
+    // A day before the limit the message and its view are still there.
+    let at = |days: i64| -> Arc<dyn karb_core::clock::Clock> {
+        Arc::new(karb_core::clock::FixedClock(
+            Utc::now() + Duration::days(days),
+        ))
+    };
+    let days = karb_core::retention::AGENT_MESSAGE_DAYS;
+    karb_core::retention::sweep(&t.pool, &[], at(days - 1))
+        .await
+        .unwrap();
+    assert_eq!(count(&t, held).await, 1);
+    let report = karb_core::retention::sweep(&t.pool, &[], at(days + 1))
+        .await
+        .unwrap();
+    assert_eq!(report.agent_messages, 4);
+    assert_eq!(count(&t, held).await, 0);
+    assert_eq!(count(&t, "SELECT COUNT(*) FROM agent_message").await, 0);
+    let gone = agent::conversation_with_views(&t.pool, &t.owner_sub, &out.conversation_id)
+        .await
+        .unwrap();
+    assert!(gone.is_none());
+}

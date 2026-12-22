@@ -303,6 +303,14 @@ impl Answer {
     }
 }
 
+/// A stored tree, if it still passes today's check: an old answer never
+/// draws something that was not checked against the catalogue as it is now.
+pub(super) fn still_valid(raw: &str) -> Option<Value> {
+    let tree: Node = serde_json::from_str(raw).ok()?;
+    let passes = view::check_view(&tree, Writer::Assistant).is_empty();
+    passes.then(|| serde_json::to_value(tree).expect("a node serializes"))
+}
+
 /// The errors as the model reads them: the pointers of the view (a limit is
 /// the whole view's; `on` on a new node is named on its key), the
 /// assistant's code for `on`, and a sentence for each code that has one.

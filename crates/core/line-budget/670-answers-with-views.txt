@@ -1,3 +1,3 @@
 # The assistant answers with a view (UI primitives stage 6b-3, core-change, #670).
-# 38,142 lines before, 38,704 after.
-562
+# 38,142 lines before, 38,732 after.
+590
