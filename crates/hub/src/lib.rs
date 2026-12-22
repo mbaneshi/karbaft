@@ -4,6 +4,7 @@
 pub mod check;
 pub mod config;
 pub mod handler;
+pub mod plain;
 pub mod poll;
 pub mod site;
 pub mod store;

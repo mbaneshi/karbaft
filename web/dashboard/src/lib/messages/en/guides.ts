@@ -34,6 +34,7 @@ export const GUIDES = {
 	'/inbox': { why: 'Everything waiting for your decision, in one place.', example: 'An assistant proposal to change a page.', steps: ['Read the item', 'Approve or reject', 'Open its own screen if you need to'] },
 	'/agent': { why: 'Say in plain words what change you want.', example: '"Move the services section up".', steps: ['Write the request', 'Look at the suggestion', 'Approve or reject'] },
 	'/files': { why: 'Your photos and files.', example: 'A photo of the office for the front page.', steps: ['Upload the file', 'Find it', 'Use it on a page'] },
+	'/languages': { why: 'The other languages your site is offered in.', example: 'Switching on English for a foreign customer.', steps: ['Switch the language on', 'Go to "Translations"', 'Write the translation and publish'] },
 	'/translations': { why: 'Opens the site to Arabic or English visitors too, without changing the Persian text.', example: 'The home page title and menu in English.', steps: ['Choose the language', 'Write the translation beside the Persian text', 'Save and publish'] },
 	'/outbox': { why: 'SMS and messages that were not sent.', example: 'One failed SMS.', steps: ['Look at the failed ones', 'Read the reason', 'Send again'] },
 	'/daftar': { why: 'All of the site\'s data, table by table.', example: 'Seeing all the requests of one month.', steps: ['Choose the table', 'Filter', 'Open a row'] },

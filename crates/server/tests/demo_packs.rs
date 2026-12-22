@@ -91,6 +91,7 @@ async fn every_pack_applies_on_the_demo_build_and_twice_adds_nothing() {
     let vars = PackVars {
         business_name: Some("نمونهٔ کاربافت".into()),
         city: Some("شیراز".into()),
+        ..Default::default()
     };
     for dir in pack_dirs() {
         let name = dir.file_name().unwrap().to_string_lossy().into_owned();
@@ -235,12 +236,20 @@ async fn pack_v2_applied_on_a_v1_site_changes_no_page() {
     let vars = PackVars {
         business_name: Some("نمونهٔ کاربافت".into()),
         city: Some("شیراز".into()),
+        ..Default::default()
     };
     for dir in pack_dirs() {
         let name = dir.file_name().unwrap().to_string_lossy().into_owned();
+        // A pack added after stage 5d-2 has no version 1 to come from.
+        if !frozen_pack_dir(&name).is_dir() {
+            continue;
+        }
         let v1 = pack::from_path(&frozen_pack_dir(&name)).unwrap();
         let v2 = pack::from_path(&dir).unwrap();
-        assert_eq!((v1.version, v2.version), (1, 2), "{name}");
+        // Version 3 of the dental pack (its full version) keeps the slugs of
+        // version 1, so the same holds for it.
+        assert_eq!(v1.version, 1, "{name}");
+        assert!(v2.version >= 2, "{name}");
         let d = tempfile::tempdir().unwrap();
         let mut modules: Vec<Box<dyn Module>> = vec![Box::new(SiteModule)];
         modules.extend(karb_modules::all());
@@ -289,5 +298,115 @@ async fn pack_v2_applied_on_a_v1_site_changes_no_page() {
             .await
             .unwrap();
         assert_eq!(pieces, 0, "{name}: no piece row");
+    }
+}
+
+/// Every string of a JSON value, in order.
+fn strings(v: &serde_json::Value, out: &mut Vec<String>) {
+    match v {
+        serde_json::Value::String(s) => out.push(s.clone()),
+        serde_json::Value::Array(a) => a.iter().for_each(|x| strings(x, out)),
+        serde_json::Value::Object(o) => o.values().for_each(|x| strings(x, out)),
+        _ => {}
+    }
+}
+
+/// `packs/dental-leads` is the dental pack for a build without the
+/// appointments module (#613): the same look, pages and pictures, with no
+/// booking page, no booking rows and no link to one.
+#[test]
+fn dental_leads_is_the_dental_pack_without_booking() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../packs");
+    let full = pack::from_path(&root.join("dental")).unwrap();
+    let leads = pack::from_path(&root.join("dental-leads")).unwrap();
+    assert_eq!(leads.id, "dental-leads");
+    assert_eq!(leads.modules.as_deref(), Some(&["leads".to_owned()][..]));
+    assert!(
+        leads.seed.is_empty(),
+        "no rows of a module it does not list"
+    );
+    assert_eq!(
+        serde_json::to_value(&leads.theme).unwrap(),
+        serde_json::to_value(&full.theme).unwrap()
+    );
+    let slugs =
+        |p: &pack::Pack| -> Vec<String> { p.pages.iter().map(|pg| pg.slug.clone()).collect() };
+    let mut want = slugs(&full);
+    want.retain(|s| s != "nobat");
+    assert_eq!(slugs(&leads), want);
+
+    let mut all = vec![];
+    strings(&serde_json::to_value(&leads).unwrap(), &mut all);
+    for s in &all {
+        assert!(!s.contains("/nobat"), "a link to the booking page: {s}");
+    }
+    let blocks = std::fs::read_to_string(root.join("dental-leads/pack.json")).unwrap();
+    assert!(!blocks.contains("\"type\": \"booking\""));
+    // The same pictures, file for file.
+    let files = |dir: &str| -> Vec<(String, Vec<u8>)> {
+        let mut f: Vec<_> = std::fs::read_dir(root.join(dir).join("media"))
+            .unwrap()
+            .map(|e| e.unwrap().path())
+            .map(|p| {
+                (
+                    p.file_name().unwrap().to_string_lossy().into_owned(),
+                    std::fs::read(&p).unwrap(),
+                )
+            })
+            .collect();
+        f.sort();
+        f
+    };
+    assert_eq!(files("dental-leads"), files("dental"));
+}
+
+/// Item 6 of the dentist brief: every direction a pack ships applies on a
+/// fresh site (so its theme and every variant it names are valid), lands the
+/// direction's theme, and keeps the pack's words. The dental and engineering
+/// packs each ship two beside `default`.
+#[tokio::test]
+async fn every_direction_of_every_pack_applies() {
+    let mut shipped = std::collections::BTreeMap::new();
+    for dir in pack_dirs() {
+        let name = dir.file_name().unwrap().to_string_lossy().into_owned();
+        let p = pack::from_path(&dir).unwrap_or_else(|e| panic!("{name}: {e:#}"));
+        let choices = pack::directions(&p);
+        assert_eq!(choices[0].id, pack::DEFAULT_DIRECTION, "{name}");
+        shipped.insert(name.clone(), choices.len() - 1);
+        let mut written = vec![];
+        strings(&serde_json::to_value(&p.pages).unwrap(), &mut written);
+        for choice in &choices[1..] {
+            let id = choice.id.as_str();
+            assert!(
+                !choice.label.is_empty() && !choice.about.is_empty(),
+                "{name} {id}"
+            );
+            let directed =
+                pack::directed(&p, Some(id)).unwrap_or_else(|e| panic!("{name} {id}: {e:#}"));
+            assert_ne!(
+                serde_json::to_value(&directed.theme).unwrap(),
+                serde_json::to_value(&p.theme).unwrap(),
+                "{name} {id}: the pack's own theme"
+            );
+            let (state, _d) = demo_site().await;
+            pack::apply(&state, &directed, &PackVars::default(), false)
+                .await
+                .unwrap_or_else(|e| panic!("{name} {id}: {e:#}"));
+            let (theme, _) = state.settings.get("theme").await.unwrap();
+            assert_eq!(
+                theme["primary"],
+                serde_json::to_value(&directed.theme).unwrap()["primary"],
+                "{name} {id}"
+            );
+            // Only variants differ in the pages: every string the pack wrote is still there.
+            let mut now = vec![];
+            strings(&serde_json::to_value(&directed.pages).unwrap(), &mut now);
+            for s in &written {
+                assert!(now.contains(s) || s.len() < 12, "{name} {id}: lost {s:?}");
+            }
+        }
+    }
+    for name in ["dental", "dental-leads", "engineering"] {
+        assert_eq!(shipped[name], 2, "{name}");
     }
 }

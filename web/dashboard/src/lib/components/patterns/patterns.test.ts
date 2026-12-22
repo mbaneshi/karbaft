@@ -4,6 +4,7 @@ import { Problem } from '$lib/api/core';
 import { PATTERNS } from '$lib/messages/patterns';
 import EntityForm from './EntityForm.svelte';
 import ListDetail from './ListDetail.svelte';
+import ListActionsProbe from '$lib/testing/ListActionsProbe.svelte';
 import { business, CASE_ENTITY, SALES_ENTITY } from './fixtures';
 import { page } from './local';
 import type { Row } from '$lib/api/daftar';
@@ -113,6 +114,26 @@ describe('list → detail, one pattern for two businesses', () => {
 		});
 		const dialog = await openFirst(SALES_ENTITY.labelPlural);
 		expect(within(dialog).getByRole('link', { name: 'رفتن به ردیف مرتبط در users' })).toHaveAttribute('href', '/daftar/t/users?by=id&v=u7');
+	});
+
+	it('the toolbar snippet receives what the list shows', async () => {
+		const b = business(SALES_ENTITY, [...seedSales], 5);
+		const first = render(ListActionsProbe, { ...b });
+		const state = await screen.findByTestId('list-state');
+		expect(state.dataset.q).toBe('');
+		expect(state.dataset.filters).toBe('0');
+		expect(state.dataset.visible).toBe(String(SALES_ENTITY.columns.length));
+		// the search applies after a short pause; the snippet then holds the new text
+		await fireEvent.input(screen.getByLabelText(PATTERNS.search), { target: { value: '1003' } });
+		await waitFor(() => expect(state.dataset.q).toBe('1003'), { timeout: 1500 });
+		expect(state).toHaveTextContent('1003');
+		first.unmount();
+
+		// a list that starts filtered hands its snippet that filter
+		render(ListActionsProbe, { ...b, filters: [{ column: 'number', op: 'contains', value: '100' }], visible: ['number', 'status'] });
+		const filtered = await screen.findByTestId('list-state');
+		expect(filtered.dataset.filters).toBe('1');
+		expect(filtered.dataset.visible).toBe('2');
 	});
 });
 

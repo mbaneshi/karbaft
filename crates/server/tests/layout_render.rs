@@ -639,6 +639,7 @@ async fn two_sites_with_the_same_content_and_different_layouts_differ() {
     let vars = PackVars {
         business_name: Some("نمونهٔ کاربافت".into()),
         city: Some("شیراز".into()),
+        ..Default::default()
     };
     let (a, b) = (setup(section(vec![])).await, setup(section(vec![])).await);
     for s in [&a, &b] {
