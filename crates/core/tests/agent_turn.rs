@@ -10,6 +10,7 @@ use karb_core::entity::EntityStore;
 use karb_core::events::Bus;
 use karb_core::module::{Capabilities, ModuleRegistry};
 use karb_core::policy::RolePolicy;
+use karb_core::proposal::Proposals;
 use karb_core::settings::{Registry, SettingsStore, commands::UpdateSettings};
 use karb_core::site::SiteModule;
 use karb_core::{agent, db};
@@ -25,6 +26,8 @@ struct T {
     human: Ctx,
     owner_sub: String,
     page_id: String,
+    proposals: Proposals,
+    commands: Arc<Commands>,
 }
 
 fn home() -> Value {
@@ -38,6 +41,12 @@ fn home() -> Value {
 }
 
 async fn setup(script: Vec<Result<AiResponse, CapabilityError>>) -> T {
+    setup_with(script, false).await
+}
+
+/// `records`: a module with one record type that opted in to the assistant's
+/// proposals (`tip`) and one that did not (`memo`), and the proposal store.
+async fn setup_with(script: Vec<Result<AiResponse, CapabilityError>>, records: bool) -> T {
     karb_module_blocks::install();
     let dir = tempfile::tempdir().unwrap();
     let pool = db::open(dir.path()).await.unwrap();
@@ -49,8 +58,12 @@ async fn setup(script: Vec<Result<AiResponse, CapabilityError>>) -> T {
     registry.register::<Brain>();
     registry.register::<karb_core::settings::layout::LayoutSettings>();
     let mut commands = Commands::new(Arc::new(RolePolicy));
+    let mut list: Vec<Box<dyn karb_core::module::Module>> = vec![Box::new(SiteModule)];
+    if records {
+        list.push(Box::new(Tips));
+    }
     let modules = ModuleRegistry::build(
-        vec![Box::new(SiteModule)],
+        list,
         pool.clone(),
         &mut registry,
         &mut commands,
@@ -70,8 +83,11 @@ async fn setup(script: Vec<Result<AiResponse, CapabilityError>>) -> T {
     let page = modules.entity("page");
     let changesets = Changesets::new(EntityStore::new(pool.clone(), bus.clone()), page.clone());
     changesets.register_commands(&mut commands);
+    let proposals = Proposals::new(pool.clone(), Arc::new(karb_core::clock::SystemClock));
+    proposals.register_commands(&mut commands);
     let commands = Arc::new(commands);
     changesets.bind(&commands);
+    proposals.bind(&commands);
 
     let human = Ctx::system(owner.clone());
     let out = commands
@@ -95,12 +111,17 @@ async fn setup(script: Vec<Result<AiResponse, CapabilityError>>) -> T {
     let deps = AgentDeps::new(
         pool.clone(),
         AiSender::new(vec![fake.clone()]),
-        commands,
+        commands.clone(),
         changesets,
         settings,
         EntityStore::new(pool.clone(), bus),
         page,
     );
+    let deps = if records {
+        deps.with_record_proposals(proposals.clone(), modules.agent_proposed())
+    } else {
+        deps
+    };
     T {
         _dir: dir,
         pool,
@@ -110,6 +131,8 @@ async fn setup(script: Vec<Result<AiResponse, CapabilityError>>) -> T {
         human,
         owner_sub: owner.sub.clone(),
         page_id: out["id"].as_str().unwrap().to_owned(),
+        proposals,
+        commands,
     }
 }
 
@@ -447,7 +470,7 @@ async fn turn_event_has_no_text() {
     assert_eq!(
         after,
         json!({"conversation_id": out.conversation_id, "model_calls": 2, "tool_calls": 1,
-               "changeset_id": out.changeset_id})
+               "changeset_id": out.changeset_id, "proposal_ids": []})
     );
     assert!(after.get("text").is_none() && after.get("content").is_none());
 }
@@ -1851,4 +1874,228 @@ async fn the_assistant_converts_a_hero_through_a_changeset() {
         !stored.contains("\"version\""),
         "nothing is written before approval"
     );
+}
+
+// ---- the assistant proposes record changes (stage 2b)
+
+use karb_core::entity::Entity;
+use karb_core::module::{Module, ModuleBuilder};
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
+
+/// Opted in: the assistant may propose a new or changed tip.
+#[derive(Serialize, Deserialize, JsonSchema)]
+struct Tip {
+    #[schemars(length(min = 1, max = 40))]
+    text: String,
+}
+impl Entity for Tip {
+    const TYPE: &'static str = "tip";
+    const LABEL: &'static str = "نکته";
+    const LABEL_PLURAL: &'static str = "نکته‌ها";
+    const TITLE_FIELD: &'static str = "text";
+    const AGENT_PROPOSES: bool = true;
+}
+
+/// Not opted in.
+#[derive(Serialize, Deserialize, JsonSchema)]
+struct Memo {
+    text: String,
+}
+impl Entity for Memo {
+    const TYPE: &'static str = "memo";
+    const LABEL: &'static str = "یادداشت";
+    const LABEL_PLURAL: &'static str = "یادداشت‌ها";
+    const TITLE_FIELD: &'static str = "text";
+}
+
+struct Tips;
+impl Module for Tips {
+    fn manifest(&self) -> &'static str {
+        "id = \"tips\"\nversion = \"0.1.0\"\nlabel = \"نکته‌ها\"\nkernel = \">=0.0.1\"\nrequires = []\nprovides = [\"tips\"]\n"
+    }
+    fn register(&self, m: &mut ModuleBuilder) {
+        m.entity::<Tip>();
+        m.entity::<Memo>();
+    }
+}
+
+fn tip(text: &str) -> String {
+    json!({"data": {"text": text}}).to_string()
+}
+
+async fn tips(t: &T) -> i64 {
+    count(t, "SELECT COUNT(*) FROM tips_tip").await
+}
+
+async fn waiting(t: &T) -> Vec<karb_core::proposal::Proposal> {
+    t.proposals.pending(Some("assistant")).await.unwrap()
+}
+
+#[tokio::test]
+async fn a_record_change_asked_in_chat_becomes_a_proposal() {
+    let t = setup_with(vec![], true).await;
+    t.fake.script.lock().unwrap().extend([
+        call("tip__create", &tip("هر روز آب بنوشید")),
+        text("یک نکتهٔ تازه پیشنهاد دادم."),
+    ]);
+    let out = run_turn(&t.deps, &t.agent, None, "یک نکته اضافه کن")
+        .await
+        .unwrap();
+    // Nothing is written to the record; one proposal waits for a person.
+    assert_eq!(tips(&t).await, 0);
+    assert_eq!(out.changeset_id, None);
+    let waiting = waiting(&t).await;
+    assert_eq!(waiting.len(), 1);
+    assert_eq!(out.proposal_ids, [waiting[0].id.clone()]);
+    assert_eq!(waiting[0].command, "tip.create");
+    assert_eq!(
+        waiting[0].input,
+        json!({"data": {"text": "هر روز آب بنوشید"}})
+    );
+    assert_eq!(waiting[0].summary, "یک نکتهٔ تازه پیشنهاد دادم.");
+    assert_eq!(waiting[0].provenance, "internal");
+    let said = tool_messages(&t, &out.conversation_id).await;
+    assert_eq!(said[0].content, "queued for owner approval");
+    // The owner approves it from the inbox: the record is written as the owner.
+    t.commands
+        .run(
+            &t.human,
+            "proposal.decide",
+            json!({"id": out.proposal_ids[0], "approve": true}),
+        )
+        .await
+        .unwrap();
+    assert_eq!(tips(&t).await, 1);
+}
+
+#[tokio::test]
+async fn an_update_is_proposed_at_the_rows_stored_version() {
+    let t = setup_with(vec![], true).await;
+    let made = t
+        .commands
+        .run(&t.human, "tip.create", json!({"data": {"text": "قدیمی"}}))
+        .await
+        .unwrap();
+    let args = json!({"id": made["id"], "data": {"text": "تازه"}}).to_string();
+    t.fake
+        .script
+        .lock()
+        .unwrap()
+        .extend([call("tip__update", &args), text("نکته را عوض کردم.")]);
+    let out = run_turn(&t.deps, &t.agent, None, "نکته را عوض کن")
+        .await
+        .unwrap();
+    let waiting = waiting(&t).await;
+    assert_eq!(out.proposal_ids.len(), 1);
+    assert_eq!(waiting[0].command, "tip.update");
+    assert_eq!(waiting[0].input["version"], 1);
+    // The model is not asked for a version.
+    let seen = t.fake.seen.lock().unwrap();
+    let update = seen[0]
+        .tools
+        .iter()
+        .find(|s| s.name == "tip__update")
+        .unwrap();
+    assert!(update.parameters["properties"].get("version").is_none());
+}
+
+#[tokio::test]
+async fn an_invalid_record_change_is_returned_to_the_model_and_nothing_is_filed() {
+    let t = setup_with(vec![], true).await;
+    t.fake.script.lock().unwrap().extend([
+        call("tip__create", &tip(&"x".repeat(80))),
+        call(
+            "tip__update",
+            &json!({"id": "missing", "data": {"text": "a"}}).to_string(),
+        ),
+        text("نشد."),
+    ]);
+    let out = run_turn(&t.deps, &t.agent, None, "یک نکته اضافه کن")
+        .await
+        .unwrap();
+    assert!(out.proposal_ids.is_empty());
+    assert!(waiting(&t).await.is_empty());
+    let said = tool_messages(&t, &out.conversation_id).await;
+    let first: Value = serde_json::from_str(&said[0].content).unwrap();
+    assert_eq!(first["error"], "the change was not queued");
+    assert!(first["errors"]["/data/text"]["code"].is_string());
+    let second: Value = serde_json::from_str(&said[1].content).unwrap();
+    assert_eq!(second["code"], "entity.not_found");
+}
+
+#[tokio::test]
+async fn a_type_that_did_not_opt_in_is_not_offered_as_a_tool() {
+    let t = setup_with(vec![text("سلام")], true).await;
+    run_turn(&t.deps, &t.agent, None, "سلام").await.unwrap();
+    let seen = t.fake.seen.lock().unwrap();
+    let names: Vec<&str> = seen[0].tools.iter().map(|s| s.name.as_str()).collect();
+    assert!(names.contains(&"tip__create"));
+    assert!(names.contains(&"tip__update"));
+    // Only create and update, and only for a type that opted in.
+    assert!(!names.contains(&"tip__delete"));
+    assert!(!names.iter().any(|n| n.starts_with("memo__")));
+    drop(seen);
+    // Without the proposal store the turn offers no record tools at all.
+    let t = setup(vec![text("سلام")]).await;
+    run_turn(&t.deps, &t.agent, None, "سلام").await.unwrap();
+    let seen = t.fake.seen.lock().unwrap();
+    assert!(!seen[0].tools.iter().any(|s| s.name.starts_with("tip__")));
+}
+
+#[tokio::test]
+async fn a_tool_the_turn_did_not_offer_is_refused() {
+    let t = setup_with(vec![], true).await;
+    t.fake.script.lock().unwrap().extend([
+        call("memo__create", &json!({"data": {"text": "a"}}).to_string()),
+        call("tip__delete", &json!({"id": "x", "version": 1}).to_string()),
+        text("نشد."),
+    ]);
+    let out = run_turn(&t.deps, &t.agent, None, "یادداشت بساز")
+        .await
+        .unwrap();
+    assert!(out.proposal_ids.is_empty());
+    assert!(waiting(&t).await.is_empty());
+    let said = tool_messages(&t, &out.conversation_id).await;
+    assert!(said.iter().all(|m| m.content.contains("unknown tool")));
+}
+
+#[tokio::test]
+async fn a_repeated_turn_files_nothing_twice() {
+    let t = setup_with(vec![], true).await;
+    fund(&t, 200_000).await;
+    t.fake.script.lock().unwrap().extend([
+        call("tip__create", &tip("هر روز آب بنوشید")),
+        priced("یک نکتهٔ تازه پیشنهاد دادم.", 3_000),
+    ]);
+    let first = run_bot_turn(&t.deps, &t.agent, None, "یک نکته اضافه کن", "u-1")
+        .await
+        .unwrap();
+    assert_eq!(first.proposal_ids.len(), 1);
+    let again = run_bot_turn(&t.deps, &t.agent, None, "یک نکته اضافه کن", "u-1")
+        .await
+        .unwrap();
+    // The same message again is the same outcome: the same proposal, no second one.
+    assert_eq!(again, first);
+    assert_eq!(waiting(&t).await.len(), 1);
+}
+
+#[tokio::test]
+async fn page_ops_still_go_into_the_changeset() {
+    let t = setup_with(vec![], true).await;
+    t.fake.script.lock().unwrap().extend([
+        calls(&[
+            ("page__set_block", &set_title(&t.page_id, "تیتر تازه")),
+            ("tip__create", &tip("هر روز آب بنوشید")),
+        ]),
+        text("هر دو را آماده کردم."),
+    ]);
+    let out = run_turn(&t.deps, &t.agent, None, "تیتر و نکته")
+        .await
+        .unwrap();
+    assert!(out.changeset_id.is_some());
+    assert_eq!(out.proposal_ids.len(), 1);
+    // The page is unchanged and the tip is not written: both wait.
+    assert_eq!(stored_title(&t).await, (1, "سلام".to_owned()));
+    assert_eq!(tips(&t).await, 0);
 }

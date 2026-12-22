@@ -388,6 +388,30 @@ impl Proposals {
         )
     }
 
+    /// The proposals of `origin` whose key starts with `prefix`, in any
+    /// status, in the order of the number that ends each key. A proposer
+    /// that keys its requests `<its own id>:<n>` finds them again with it.
+    pub async fn ids_by_key_prefix(
+        &self,
+        origin: &str,
+        prefix: &str,
+    ) -> anyhow::Result<Vec<String>> {
+        let rows: Vec<(String, String)> = sqlx::query_as(
+            "SELECT key, id FROM proposal
+             WHERE origin = ?1 AND substr(key, 1, length(?2)) = ?2",
+        )
+        .bind(origin)
+        .bind(prefix)
+        .fetch_all(&self.pool)
+        .await?;
+        let mut rows: Vec<(u64, String)> = rows
+            .into_iter()
+            .filter_map(|(key, id)| Some((key[prefix.len()..].parse().ok()?, id)))
+            .collect();
+        rows.sort();
+        Ok(rows.into_iter().map(|(_, id)| id).collect())
+    }
+
     /// What the approved command returned, when something is stored.
     pub async fn result(&self, id: &str) -> anyhow::Result<Option<Value>> {
         let row: Option<Option<String>> =

@@ -818,6 +818,18 @@ impl ModuleRegistry {
             .cloned()
     }
 
+    /// Every record type the assistant may propose changes to
+    /// (`Entity::AGENT_PROPOSES`).
+    pub fn agent_proposed(&self) -> Vec<Arc<EntityDef>> {
+        self.inner
+            .modules
+            .iter()
+            .flat_map(|m| m.entities.iter())
+            .filter(|d| d.agent_proposes)
+            .cloned()
+            .collect()
+    }
+
     /// Every entity with a retention rule, enabled or not: a disabled
     /// module's personal data still ages out (H0-4).
     pub fn retained_entities(&self) -> Vec<Arc<EntityDef>> {

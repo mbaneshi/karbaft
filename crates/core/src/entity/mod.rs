@@ -32,6 +32,11 @@ pub trait Entity: Serialize + DeserializeOwned + JsonSchema + Send + Sync + 'sta
     /// Fields an anonymous visitor may set through `<type>.intake`; a
     /// non-empty list makes this an intake entity (e.g. a lead from a form).
     const INTAKE_FIELDS: &'static [&'static str] = &[];
+    /// The assistant may propose creating and updating rows of this type:
+    /// each change waits in the inbox with a preview until a person decides.
+    /// Off by default; the reviewed list of types that opt in lives in
+    /// `crates/server/tests/h0_safety.rs` (`AGENT_PROPOSED_TYPES`).
+    const AGENT_PROPOSES: bool = false;
     /// How long rows are kept (personal data); `None` = no retention rule.
     const RETENTION_DAYS: Option<u32> = None;
     /// Narrows the retention rule: an SQL condition the sweep ANDs onto
@@ -143,6 +148,8 @@ pub struct EntityDef {
     pub version: u32,
     /// Non-empty for an intake entity (see [`Entity::INTAKE_FIELDS`]).
     pub intake_fields: Vec<String>,
+    /// See [`Entity::AGENT_PROPOSES`].
+    pub agent_proposes: bool,
     pub retention_days: Option<u32>,
     /// See [`Entity::RETENTION_WHERE`].
     pub retention_where: Option<String>,
@@ -232,6 +239,7 @@ impl EntityDef {
             schema,
             version: E::VERSION,
             intake_fields: E::INTAKE_FIELDS.iter().map(|f| (*f).to_owned()).collect(),
+            agent_proposes: E::AGENT_PROPOSES,
             retention_days: E::RETENTION_DAYS,
             retention_where: E::RETENTION_WHERE.map(str::to_owned),
             audit_values: E::AUDIT_VALUES.iter().map(|f| (*f).to_owned()).collect(),

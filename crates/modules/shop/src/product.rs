@@ -83,6 +83,8 @@ impl Entity for Product {
     const LABEL: &'static str = "کالا";
     const LABEL_PLURAL: &'static str = "کالاها";
     const TITLE_FIELD: &'static str = "name";
+    /// The assistant may propose a new or changed product; the owner decides.
+    const AGENT_PROPOSES: bool = true;
     /// Not personal data, so values may be logged (K6).
     const AUDIT_VALUES: &'static [&'static str] = &[
         "name",
