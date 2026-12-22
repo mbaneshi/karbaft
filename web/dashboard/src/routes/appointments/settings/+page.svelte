@@ -8,6 +8,7 @@
 	import { apptInfo, loadSettings, saveSettings } from '../data';
 	import { inherits, ownChoices, type Settings, settingsPayload, shownSettings, showValue, ENGINE_DEFAULTS, withoutCleared } from '../logic';
 	import { APPT, SWITCHES } from '../messages';
+	import WorkingHours from './WorkingHours.svelte';
 	import { base } from '$app/paths';
 
 	/**
@@ -103,6 +104,7 @@
 	<Skeleton lines={8} />
 {:else}
 	{#if noSms && smsCodeOn}<p class="warning" role="alert">{APPT.noSms}</p>{/if}
+	<WorkingHours />
 	<SchemaForm {schema} bind:value {errorCodes} {busy} {note} {reset} onsubmit={save} />
 {/if}
 

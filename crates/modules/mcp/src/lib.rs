@@ -1,0 +1,488 @@
+//! Access keys for the MCP door (#459). An outside agent (a desktop
+//! assistant, a phone app, another site's agent) reaches a site through
+//! `POST /v1/mcp` with `Authorization: Bearer <key>`. This module owns the
+//! keys; the server owns the protocol.
+//!
+//! A key belongs to the person who made it and acts as that person's agent:
+//! it never holds more than they do, and it is offered only what records
+//! opted in to (generated reads and proposable changes). Only a person makes
+//! a key, and the key is shown once: the table keeps its SHA-256 hash.
+//!
+//! A key ends when it is revoked, after [`KEY_TTL_DAYS`] days, when its
+//! person is deleted, and when their password changes (a subscription on
+//! `user.password_changed`, ADR 0049).
+
+use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
+use chrono::{DateTime, Duration, Utc};
+use karb_core::sdk::sqlx::SqlitePool;
+use karb_core::sdk::{
+    ActorKind, Audit, Autonomy, Command, CommandError, Ctx, Db, FieldErrors, Module, ModuleBuilder,
+    SubscriptionDecl, anyhow, async_trait, sqlx,
+};
+use rand::Rng;
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
+
+#[cfg(test)]
+mod tests;
+
+/// How long a key works after it is made.
+pub const KEY_TTL_DAYS: i64 = 90;
+/// Active keys one person may hold.
+pub const MAX_KEYS: i64 = 10;
+/// Record types one key may be limited to.
+pub const MAX_TYPES: usize = 50;
+/// The longest label, in characters.
+pub const MAX_LABEL_CHARS: usize = 60;
+/// Every key starts with this, so a leaked one is recognisable.
+pub const KEY_PREFIX: &str = "karb_mcp_";
+/// A use is written at most this often.
+const TOUCH_AFTER_MINUTES: i64 = 60;
+
+/// Module-owned DDL, idempotent, run at every boot.
+const SETUP: &str = "
+CREATE TABLE IF NOT EXISTS mcp_key (
+    id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL,
+    label TEXT NOT NULL,
+    token_hash TEXT NOT NULL UNIQUE,
+    created_at TEXT NOT NULL,
+    expires_at TEXT NOT NULL,
+    last_used_at TEXT,
+    revoked_at TEXT,
+    types TEXT
+);
+CREATE INDEX IF NOT EXISTS mcp_key_user ON mcp_key (user_id);
+";
+
+fn to_db(t: DateTime<Utc>) -> String {
+    t.format("%Y-%m-%dT%H:%M:%S%.3fZ").to_string()
+}
+
+fn token_hash(token: &str) -> String {
+    Sha256::digest(token.as_bytes())
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect()
+}
+
+fn new_token() -> String {
+    let mut bytes = [0u8; 32];
+    rand::rng().fill_bytes(&mut bytes);
+    format!("{KEY_PREFIX}{}", URL_SAFE_NO_PAD.encode(bytes))
+}
+
+fn other(e: impl Into<anyhow::Error>) -> CommandError {
+    CommandError::Other(e.into())
+}
+
+/// `id, user_id, label, last_used_at, types` of one key.
+type KeyRow = (String, String, String, Option<String>, Option<String>);
+/// `id, label, created_at, expires_at, last_used_at, types` of one key.
+type ListRow = (
+    String,
+    String,
+    String,
+    String,
+    Option<String>,
+    Option<String>,
+);
+
+/// An active key: which one, whose it is, and what its person called it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct KeyOwner {
+    pub key_id: String,
+    pub user_id: String,
+    pub label: String,
+    /// The record types the key is limited to; `None` for every type the
+    /// site offers agents.
+    pub types: Option<Vec<String>>,
+}
+
+/// The stored list of record types, or `None` when the key has no limit.
+fn stored_types(json: Option<String>) -> Option<Vec<String>> {
+    json.and_then(|t| serde_json::from_str(&t).ok())
+}
+
+/// The key behind `token`, when it is active. Records the use, at most once
+/// an hour. Unknown, expired or revoked: `None`. The caller loads the person
+/// with their current permissions.
+pub async fn resolve(
+    pool: &SqlitePool,
+    now: DateTime<Utc>,
+    token: &str,
+) -> anyhow::Result<Option<KeyOwner>> {
+    if !token.starts_with(KEY_PREFIX) {
+        return Ok(None);
+    }
+    let at = to_db(now);
+    let row: Option<KeyRow> = sqlx::query_as(
+        "SELECT id, user_id, label, last_used_at, types FROM mcp_key \
+         WHERE token_hash = ? AND revoked_at IS NULL AND expires_at > ?",
+    )
+    .bind(token_hash(token))
+    .bind(&at)
+    .fetch_optional(pool)
+    .await?;
+    let Some((key_id, user_id, label, last_used, types)) = row else {
+        return Ok(None);
+    };
+    let stale = to_db(now - Duration::minutes(TOUCH_AFTER_MINUTES));
+    if last_used.is_none_or(|t| t < stale) {
+        sqlx::query("UPDATE mcp_key SET last_used_at = ? WHERE id = ? AND revoked_at IS NULL")
+            .bind(&at)
+            .bind(&key_id)
+            .execute(pool)
+            .await?;
+    }
+    Ok(Some(KeyOwner {
+        key_id,
+        user_id,
+        label,
+        types: stored_types(types),
+    }))
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct CreateInput {
+    /// What will use the key, for example "desktop assistant".
+    #[schemars(length(min = 1, max = 60))]
+    pub label: String,
+    /// Limit the key to these record types (for example `["shop_product"]`).
+    /// Left out: every type the site offers agents.
+    #[serde(default)]
+    #[schemars(length(min = 1, max = 50))]
+    pub types: Option<Vec<String>>,
+}
+
+fn invalid(pointer: &str, code: &str, message: String) -> CommandError {
+    let mut errors = FieldErrors::default();
+    errors.insert(pointer.to_owned(), code.to_owned(), message);
+    CommandError::Invalid(errors)
+}
+
+/// The limit as it is stored: sorted, without repeats. A type is a record
+/// type's name, so lower-case letters, digits and `_`.
+fn checked_types(types: Option<Vec<String>>) -> Result<Option<Vec<String>>, CommandError> {
+    let Some(mut types) = types else {
+        return Ok(None);
+    };
+    types.sort();
+    types.dedup();
+    let named = |t: &String| {
+        (1..=64).contains(&t.len())
+            && t.bytes()
+                .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_')
+    };
+    if types.is_empty() || types.len() > MAX_TYPES || !types.iter().all(named) {
+        return Err(invalid(
+            "/types",
+            "mcp.types",
+            format!("types must be 1 to {MAX_TYPES} record type names"),
+        ));
+    }
+    Ok(Some(types))
+}
+
+#[derive(Serialize, JsonSchema)]
+pub struct Created {
+    pub id: String,
+    /// The key itself. Returned here once and never again.
+    pub key: String,
+    pub expires_at: String,
+}
+
+pub struct CreateKey {
+    db: Db,
+}
+
+#[async_trait]
+impl Command for CreateKey {
+    const NAME: &'static str = "mcp.key.create";
+    const DESCRIPTION: &'static str = "Make an access key that lets an outside agent reach this site as the caller's agent. The key is returned once. People only.";
+    const PERMISSION: &'static str = "mcp:manage";
+    const AUTONOMY: Autonomy = Autonomy::Never;
+    type Input = CreateInput;
+    type Output = Created;
+
+    async fn execute(&self, ctx: &Ctx, input: CreateInput) -> Result<Created, CommandError> {
+        // A key acts for a person: nothing else may hold one.
+        if ctx.actor.kind != ActorKind::Human {
+            return Err(CommandError::Forbidden {
+                reason: "only a signed-in person makes an access key".to_owned(),
+            });
+        }
+        let label = input.label.trim();
+        if label.is_empty() || label.chars().count() > MAX_LABEL_CHARS {
+            return Err(invalid(
+                "/label",
+                "length",
+                format!("label must be 1 to {MAX_LABEL_CHARS} characters"),
+            ));
+        }
+        let types = checked_types(input.types)?;
+        let stored = types
+            .as_ref()
+            .map(|t| serde_json::to_string(t).map_err(other))
+            .transpose()?;
+        let now = ctx.clock.now();
+        let at = to_db(now);
+        let mut tx = self.db.write(Self::NAME).await?;
+        let active: i64 = sqlx::query_scalar(
+            "SELECT COUNT(*) FROM mcp_key \
+             WHERE user_id = ? AND revoked_at IS NULL AND expires_at > ?",
+        )
+        .bind(&ctx.actor.sub)
+        .bind(&at)
+        .fetch_one(tx.conn())
+        .await
+        .map_err(other)?;
+        if active >= MAX_KEYS {
+            return Err(CommandError::Invalid(FieldErrors::root(
+                "mcp.too_many_keys",
+                format!("at most {MAX_KEYS} active keys; revoke one first"),
+            )));
+        }
+        let id = ctx.ids.new_id();
+        let key = new_token();
+        let expires_at = to_db(now + Duration::days(KEY_TTL_DAYS));
+        sqlx::query(
+            "INSERT INTO mcp_key (id, user_id, label, token_hash, created_at, expires_at, types) \
+             VALUES (?, ?, ?, ?, ?, ?, ?)",
+        )
+        .bind(&id)
+        .bind(&ctx.actor.sub)
+        .bind(label)
+        .bind(token_hash(&key))
+        .bind(&at)
+        .bind(&expires_at)
+        .bind(&stored)
+        .execute(tx.conn())
+        .await
+        .map_err(other)?;
+        tx.audit(
+            ctx,
+            Audit {
+                entity_type: "mcp_key",
+                entity_id: &id,
+                event: "mcp_key.created",
+                changed: &["label", "expires_at", "types"],
+            },
+        )
+        .await?;
+        tx.commit().await?;
+        Ok(Created {
+            id,
+            key,
+            expires_at,
+        })
+    }
+}
+
+#[derive(Debug, Default, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct ListInput {}
+
+/// A key as its person sees it: never the key or its hash.
+#[derive(Debug, PartialEq, Eq, Serialize, JsonSchema)]
+pub struct KeyInfo {
+    pub id: String,
+    pub label: String,
+    pub created_at: String,
+    pub expires_at: String,
+    pub last_used_at: Option<String>,
+    /// The record types the key is limited to; absent for no limit.
+    pub types: Option<Vec<String>>,
+}
+
+#[derive(Serialize, JsonSchema)]
+pub struct Keys {
+    pub keys: Vec<KeyInfo>,
+}
+
+pub struct ListKeys {
+    db: Db,
+}
+
+#[async_trait]
+impl Command for ListKeys {
+    const NAME: &'static str = "mcp.key.list";
+    const DESCRIPTION: &'static str =
+        "List the caller's own active access keys, newest first. Never shows a key. People only.";
+    const PERMISSION: &'static str = "mcp:manage";
+    const AUTONOMY: Autonomy = Autonomy::Never;
+    type Input = ListInput;
+    type Output = Keys;
+
+    async fn execute(&self, ctx: &Ctx, _input: ListInput) -> Result<Keys, CommandError> {
+        let mut read = self.db.read().await?;
+        let rows: Vec<ListRow> = sqlx::query_as(
+            "SELECT id, label, created_at, expires_at, last_used_at, types FROM mcp_key \
+             WHERE user_id = ? AND revoked_at IS NULL AND expires_at > ? \
+             ORDER BY created_at DESC, id DESC",
+        )
+        .bind(&ctx.actor.sub)
+        .bind(to_db(ctx.clock.now()))
+        .fetch_all(read.conn())
+        .await
+        .map_err(other)?;
+        let keys = rows
+            .into_iter()
+            .map(
+                |(id, label, created_at, expires_at, last_used_at, types)| KeyInfo {
+                    id,
+                    label,
+                    created_at,
+                    expires_at,
+                    last_used_at,
+                    types: stored_types(types),
+                },
+            )
+            .collect();
+        Ok(Keys { keys })
+    }
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct RevokeInput {
+    pub id: String,
+}
+
+#[derive(Serialize, JsonSchema)]
+pub struct Revoked {
+    pub revoked: bool,
+}
+
+pub struct RevokeKey {
+    db: Db,
+}
+
+#[async_trait]
+impl Command for RevokeKey {
+    const NAME: &'static str = "mcp.key.revoke";
+    const DESCRIPTION: &'static str =
+        "Revoke one of the caller's own access keys; it stops working at once. People only.";
+    const PERMISSION: &'static str = "mcp:manage";
+    const AUTONOMY: Autonomy = Autonomy::Never;
+    type Input = RevokeInput;
+    type Output = Revoked;
+
+    async fn execute(&self, ctx: &Ctx, input: RevokeInput) -> Result<Revoked, CommandError> {
+        let mut tx = self.db.write(Self::NAME).await?;
+        let n = sqlx::query(
+            "UPDATE mcp_key SET revoked_at = ? \
+             WHERE id = ? AND user_id = ? AND revoked_at IS NULL",
+        )
+        .bind(to_db(ctx.clock.now()))
+        .bind(&input.id)
+        .bind(&ctx.actor.sub)
+        .execute(tx.conn())
+        .await
+        .map_err(other)?
+        .rows_affected();
+        if n == 0 {
+            return Err(CommandError::EntityNotFound);
+        }
+        tx.audit(
+            ctx,
+            Audit {
+                entity_type: "mcp_key",
+                entity_id: &input.id,
+                event: "mcp_key.revoked",
+                changed: &["revoked_at"],
+            },
+        )
+        .await?;
+        tx.commit().await?;
+        Ok(Revoked { revoked: true })
+    }
+}
+
+/// What a subscription hands its command (ADR 0049).
+#[derive(Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct EventInput {
+    pub entity_type: String,
+    pub entity_id: String,
+    pub event: String,
+    pub at: String,
+}
+
+#[derive(Serialize, JsonSchema)]
+pub struct RevokedAll {
+    pub revoked: u64,
+}
+
+pub struct RevokeForUser {
+    db: Db,
+}
+
+#[async_trait]
+impl Command for RevokeForUser {
+    const NAME: &'static str = "mcp.key.revoke_for_user";
+    const DESCRIPTION: &'static str = "Revoke every access key of the person whose password changed. Run by the subscription on user.password_changed. System only.";
+    const PERMISSION: &'static str = "mcp:system";
+    const AUTONOMY: Autonomy = Autonomy::Never;
+    type Input = EventInput;
+    type Output = RevokedAll;
+
+    /// Safe to run twice: the second run finds nothing to revoke and writes
+    /// nothing. Only keys made before the event go, so a key made after a
+    /// password change survives a late run.
+    async fn execute(&self, ctx: &Ctx, input: EventInput) -> Result<RevokedAll, CommandError> {
+        if input.entity_type != "user" {
+            return Ok(RevokedAll { revoked: 0 });
+        }
+        let mut tx = self.db.write(Self::NAME).await?;
+        let revoked = sqlx::query(
+            "UPDATE mcp_key SET revoked_at = ? \
+             WHERE user_id = ? AND revoked_at IS NULL AND created_at <= ?",
+        )
+        .bind(to_db(ctx.clock.now()))
+        .bind(&input.entity_id)
+        .bind(&input.at)
+        .execute(tx.conn())
+        .await
+        .map_err(other)?
+        .rows_affected();
+        if revoked > 0 {
+            tx.audit(
+                ctx,
+                Audit {
+                    entity_type: "user",
+                    entity_id: &input.entity_id,
+                    event: "mcp_key.revoked_all",
+                    changed: &["revoked_at"],
+                },
+            )
+            .await?;
+        }
+        tx.commit().await?;
+        Ok(RevokedAll { revoked })
+    }
+}
+
+pub struct Mcp;
+
+impl Module for Mcp {
+    fn manifest(&self) -> &'static str {
+        include_str!("../module.toml")
+    }
+    fn register(&self, m: &mut ModuleBuilder) {
+        m.setup(SETUP);
+        m.command_with(|db| CreateKey { db });
+        m.command_with(|db| ListKeys { db });
+        m.command_with(|db| RevokeKey { db });
+        m.command_with(|db| RevokeForUser { db });
+        m.on(SubscriptionDecl {
+            name: "mcp.password_changed",
+            event: "user.password_changed",
+            command: RevokeForUser::NAME,
+            delay: std::time::Duration::ZERO,
+            perms: &["mcp:system"],
+        });
+    }
+}

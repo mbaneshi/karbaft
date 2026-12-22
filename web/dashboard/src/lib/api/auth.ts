@@ -26,6 +26,8 @@ export const revokeSessions = () =>
 /** #201: the new owner's one-time setup link sets the first password and signs in. */
 export const setupPassword = (token: string, password: string) =>
 	request<{ username: string }>('POST', '/v1/auth/setup', { token, password });
+/** What the sign-in screen may offer: `code` is false where the site cannot send one. */
+export const signInMethods = () => request<{ code: boolean }>('GET', '/v1/auth/methods');
 /** #192: a sign-in code to a phone (by SMS, and Bale when linked). */
 export const requestCode = (phone: string) => request<CodeSent>('POST', '/v1/auth/code', { phone });
 /** #192: signs in with the code; an operator also sends the password. */

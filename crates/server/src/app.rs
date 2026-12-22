@@ -85,6 +85,9 @@ pub struct AppState {
     pub login_by_user: Arc<RateLimiter>,
     /// Chat link redeem misses per `external_ref` and per site.
     pub bot_limits: Arc<crate::api::bot::BotLimits>,
+    /// Calls per access key at the MCP door (#459).
+    #[cfg(feature = "mcp")]
+    pub mcp_limits: Arc<RateLimiter>,
     /// The last audit-chain verification, for `/readyz` (H0-12).
     pub audit: Arc<std::sync::RwLock<crate::health::AuditStatus>>,
     /// Privacy-preserving page-view counts, buffered in memory (C6).
@@ -798,6 +801,8 @@ async fn build_parts(
     .with_record_proposals(proposals.clone(), modules.agent_proposed());
     // At most this many of the assistant's proposals wait at once.
     proposals.limit(karb_core::agent::ASSISTANT_ORIGIN, 20);
+    #[cfg(feature = "mcp")]
+    proposals.limit(crate::api::mcp::ORIGIN, crate::api::mcp::MAX_PENDING);
     let files = Arc::new(crate::storage::build(&config, pool.clone())?);
     let phone_codes = Arc::new(crate::phone_codes::PhoneCodes::new(
         caps.sms(),
@@ -861,6 +866,8 @@ async fn build_parts(
         login_by_ip: Arc::new(RateLimiter::login_by_ip()),
         login_by_user: Arc::new(RateLimiter::login_by_user()),
         bot_limits: Arc::default(),
+        #[cfg(feature = "mcp")]
+        mcp_limits: Arc::new(crate::api::mcp::limiter()),
         audit: Arc::default(),
         analytics: Arc::default(),
         payments,
