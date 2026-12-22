@@ -14,6 +14,10 @@ import { addAdmin } from './user.mjs';
  *
  * The page is created through the API, as layout.spec.ts creates its own,
  * by an admin user this spec adds with a password made at run time.
+ *
+ * The theme's moving drawings are outside this spec's reach: reduced motion
+ * reaches an SVG inside `<img>` only with Chromium's forced flag
+ * (`--force-prefers-reduced-motion`), not with DevTools media emulation.
  */
 
 type Site = { port: number };

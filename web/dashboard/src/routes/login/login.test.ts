@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
 vi.mock('$lib/api/auth', async (orig) => {
 	const real = await orig<typeof import('$lib/api/auth')>();
-	return { ...real, login: vi.fn(), requestCode: vi.fn(), verifyCode: vi.fn() };
+	return { ...real, login: vi.fn(), requestCode: vi.fn(), verifyCode: vi.fn(), signInMethods: vi.fn() };
 });
 
 import * as api from '$lib/api/auth';
@@ -19,6 +19,7 @@ const problem = (code: string, status = 400, left?: number) =>
 beforeEach(() => {
 	vi.resetAllMocks();
 	vi.mocked(api.requestCode).mockResolvedValue({ sent: true, resend_after: 60, ttl: 300 });
+	vi.mocked(api.signInMethods).mockResolvedValue({ code: true });
 	Object.defineProperty(window, 'location', { value: { reload: vi.fn() }, writable: true });
 });
 
@@ -39,6 +40,37 @@ describe('login page', () => {
 		expect(tabs.map((t) => t.textContent?.trim())).toEqual([LOGIN.codeTab, LOGIN.passwordTab]);
 		expect(tabs[0]).toHaveAttribute('aria-selected', 'true');
 		expect(screen.getByLabelText(field(LOGIN.phone))).toBeInTheDocument();
+	});
+
+	it('opens on the password tab where the site cannot send a code', async () => {
+		vi.mocked(api.signInMethods).mockResolvedValue({ code: false });
+		render(Page);
+		await waitFor(() => expect(screen.getByRole('tab', { name: LOGIN.passwordTab })).toHaveAttribute('aria-selected', 'true'));
+		expect(await screen.findByLabelText(field(LOGIN.username))).toBeInTheDocument();
+		// The code tab is still there and says why it will not work.
+		await fireEvent.click(screen.getByRole('tab', { name: LOGIN.codeTab }));
+		expect(await screen.findByTestId('no-code')).toHaveTextContent(LOGIN.codeUnavailable);
+	});
+
+	it('stays on the code tab when the site can send one, and when the question fails', async () => {
+		render(Page);
+		await waitFor(() => expect(api.signInMethods).toHaveBeenCalled());
+		expect(screen.getByRole('tab', { name: LOGIN.codeTab })).toHaveAttribute('aria-selected', 'true');
+		expect(screen.queryByTestId('no-code')).toBeNull();
+		vi.mocked(api.signInMethods).mockRejectedValue(problem('not_found', 404));
+		render(Page);
+		await waitFor(() => expect(api.signInMethods).toHaveBeenCalledTimes(2));
+		expect(screen.getAllByRole('tab', { name: LOGIN.codeTab }).every((t) => t.getAttribute('aria-selected') === 'true')).toBe(true);
+	});
+
+	it('does not move someone who has already typed a number', async () => {
+		let answer: (m: { code: boolean }) => void = () => {};
+		vi.mocked(api.signInMethods).mockReturnValue(new Promise((r) => (answer = r)));
+		render(Page);
+		await fireEvent.input(screen.getByLabelText(field(LOGIN.phone)), { target: { value: '0912' } });
+		answer({ code: false });
+		expect(await screen.findByTestId('no-code')).toBeInTheDocument();
+		expect(screen.getByRole('tab', { name: LOGIN.codeTab })).toHaveAttribute('aria-selected', 'true');
 	});
 
 	it('sends a code to a number typed in Persian digits and signs in', async () => {
