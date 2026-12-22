@@ -5,7 +5,7 @@
 use crate::spool::{JobRequest, SpoolError};
 use crate::{AGENT_VERSION, AgentState};
 use axum::Json;
-use axum::body::Bytes;
+use axum::extract::rejection::JsonRejection;
 use axum::extract::{RawQuery, State};
 use axum::http::{Method, StatusCode, header};
 use axum::response::{IntoResponse, Response};
@@ -200,20 +200,25 @@ fn spool_failed(verb: &str, e: SpoolError) -> Response {
     }
 }
 
+/// A lifecycle verb's body, read by the framework into its type. A body
+/// that is not that type is the same 422 as a field the spool refuses.
+type Body<T> = Result<Json<T>, JsonRejection>;
+
+/// A parsed lifecycle request, owned so it can cross to the blocking pool.
+enum Job {
+    Provision(ProvisionRequest),
+    Site(SiteJobRequest),
+}
+
 /// Run a spool submit off the async runtime and answer `202 {job_id}`.
-async fn submit(st: AgentState, verb: &'static str, body: Bytes) -> Response {
+async fn submit(st: AgentState, verb: &'static str, job: Result<Job, JsonRejection>) -> Response {
+    let Ok(job) = job else {
+        return spool_failed(verb, SpoolError::Invalid);
+    };
     let spool = st.spool.clone();
-    let res = tokio::task::spawn_blocking(move || match verb {
-        "provision" => {
-            let req: ProvisionRequest =
-                serde_json::from_slice(&body).map_err(|_| SpoolError::Invalid)?;
-            spool.submit(verb, JobRequest::Provision(&req))
-        }
-        _ => {
-            let req: SiteJobRequest =
-                serde_json::from_slice(&body).map_err(|_| SpoolError::Invalid)?;
-            spool.submit(verb, JobRequest::Site(&req))
-        }
+    let res = tokio::task::spawn_blocking(move || match &job {
+        Job::Provision(req) => spool.submit(verb, JobRequest::Provision(req)),
+        Job::Site(req) => spool.submit(verb, JobRequest::Site(req)),
     })
     .await
     .unwrap_or(Err(SpoolError::Io(std::io::ErrorKind::Other)));
@@ -227,22 +232,22 @@ async fn submit(st: AgentState, verb: &'static str, body: Bytes) -> Response {
     }
 }
 
-pub async fn provision(State(st): State<AgentState>, body: Bytes) -> Response {
-    submit(st, "provision", body).await
+pub async fn provision(State(st): State<AgentState>, body: Body<ProvisionRequest>) -> Response {
+    submit(st, "provision", body.map(|Json(r)| Job::Provision(r))).await
 }
 
-pub async fn suspend(State(st): State<AgentState>, body: Bytes) -> Response {
-    submit(st, "suspend", body).await
+pub async fn suspend(State(st): State<AgentState>, body: Body<SiteJobRequest>) -> Response {
+    submit(st, "suspend", body.map(|Json(r)| Job::Site(r))).await
 }
 
-pub async fn resume(State(st): State<AgentState>, body: Bytes) -> Response {
-    submit(st, "resume", body).await
+pub async fn resume(State(st): State<AgentState>, body: Body<SiteJobRequest>) -> Response {
+    submit(st, "resume", body.map(|Json(r)| Job::Site(r))).await
 }
 
 /// A new setup link for the owner of a site (#355). The job's token comes
 /// back once through `job`, as after a provision.
-pub async fn relink(State(st): State<AgentState>, body: Bytes) -> Response {
-    submit(st, "relink", body).await
+pub async fn relink(State(st): State<AgentState>, body: Body<SiteJobRequest>) -> Response {
+    submit(st, "relink", body.map(|Json(r)| Job::Site(r))).await
 }
 
 /// `GET /v1/job?id=<job id>`. Unknown id: bare 404. The setup token, when
