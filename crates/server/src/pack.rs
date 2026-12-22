@@ -316,6 +316,27 @@ pub fn by_name(name: &str) -> Option<Pack> {
     Some(serde_json::from_str(text).expect("built-in pack parses"))
 }
 
+/// The system actor of an export's apply (see [`crate::home_apply`]): it may
+/// write what an export carries and nothing else.
+pub(crate) fn system_ctx(state: &AppState) -> Ctx {
+    let mut actor = Actor::system();
+    actor.perms = ["settings:write", "modules:write", "translation:write"]
+        .map(String::from)
+        .to_vec();
+    actor.perms.extend(
+        crate::home::RECORD_TYPES
+            .iter()
+            .map(|t| format!("{t}:write")),
+    );
+    Ctx {
+        lang: None,
+        actor,
+        clock: state.clock.clone(),
+        ids: state.ids.clone(),
+        cause: None,
+    }
+}
+
 /// The system actor with a one-off grant of exactly what seeding needs.
 fn seeder(state: &AppState, pack: &Pack) -> Ctx {
     let mut actor = Actor::system();
@@ -340,7 +361,7 @@ fn seeder(state: &AppState, pack: &Pack) -> Ctx {
     }
 }
 
-async fn slug_exists(state: &AppState, table: &str, slug: &str) -> anyhow::Result<bool> {
+pub(crate) async fn slug_exists(state: &AppState, table: &str, slug: &str) -> anyhow::Result<bool> {
     // `table` is one of two literals below, never input.
     let sql = format!("SELECT COUNT(*) FROM {table} WHERE json_extract(data, '$.slug') = ?");
     let n: i64 = sqlx::query_scalar(sqlx::AssertSqlSafe(sql))
@@ -350,7 +371,7 @@ async fn slug_exists(state: &AppState, table: &str, slug: &str) -> anyhow::Resul
     Ok(n > 0)
 }
 
-async fn run(
+pub(crate) async fn run(
     state: &AppState,
     ctx: &Ctx,
     name: &str,
@@ -399,7 +420,7 @@ fn will_enable(state: &AppState, pack: &Pack, fresh: bool, module: &str) -> bool
 /// A site no pack and no person has given a theme yet: the first apply.
 /// The theme is the mark because every pack carries one and it is saved
 /// once (see the top of this file); it is read before this apply saves it.
-async fn is_fresh(state: &AppState) -> anyhow::Result<bool> {
+pub(crate) async fn is_fresh(state: &AppState) -> anyhow::Result<bool> {
     let (_, version) = state
         .settings
         .get(ThemeSettings::GROUP)
@@ -435,15 +456,15 @@ fn check_modules(state: &AppState, pack: &Pack) -> anyhow::Result<()> {
 /// or `<id> off`. On a seeded site the dashboard owns the switches: a
 /// listed module that is off is switched on, and a module that is on but
 /// not listed is kept, reported as `<id> on (not in the pack's list)`.
-async fn apply_modules(
+pub(crate) async fn switch_modules(
     state: &AppState,
     ctx: &Ctx,
-    pack: &Pack,
+    list: Option<&[String]>,
     fresh: bool,
     dry_run: bool,
     out: &mut Vec<PackChange>,
 ) -> anyhow::Result<()> {
-    let Some(list) = &pack.modules else {
+    let Some(list) = list else {
         return Ok(());
     };
     let control_room = state.config.control_room.is_some();
@@ -1087,7 +1108,15 @@ pub async fn apply(
     };
 
     // First: the checks above and the seed below assume the pack's modules.
-    apply_modules(state, &ctx, pack, fresh, dry_run, &mut out).await?;
+    switch_modules(
+        state,
+        &ctx,
+        pack.modules.as_deref(),
+        fresh,
+        dry_run,
+        &mut out,
+    )
+    .await?;
 
     if let Some(languages) = &pack.languages {
         let group = Languages::GROUP;

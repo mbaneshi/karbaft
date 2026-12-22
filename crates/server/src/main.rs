@@ -927,6 +927,26 @@ async fn pack_apply(
     demo: bool,
 ) -> anyhow::Result<()> {
     use karb_server::pack::{self, PackChange, PackVars};
+    // A directory `karb home export` wrote is applied as it is: it has no
+    // placeholders, looks or sample people.
+    if karb_server::home_apply::is_export(Path::new(name)) {
+        anyhow::ensure!(
+            vars.is_none() && direction.is_none() && !demo,
+            "--vars, --direction and --demo do not apply to a site export"
+        );
+        let caps = karb_server::app::capabilities(&config)?;
+        let mut modules: Vec<Box<dyn karb_core::module::Module>> =
+            vec![Box::new(karb_core::site::SiteModule)];
+        modules.extend(karb_modules::all());
+        let state = karb_server::app::build_state(config, modules, caps).await?;
+        for change in karb_server::home_apply::apply(&state, Path::new(name), dry_run).await? {
+            println!("{change}");
+        }
+        if dry_run {
+            eprintln!("dry run: nothing written");
+        }
+        return Ok(());
+    }
     // All are read before the site is opened: a bad file or an unknown
     // direction changes nothing.
     let written = pack::load(name)?;

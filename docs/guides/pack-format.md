@@ -220,3 +220,24 @@ A pack's pictures are placeholders the owner replaces: a plain gradient with a s
 ## A variant without booking
 
 `packs/dental-leads` is the dental pack for a build without the `appointments` module (production is built with `--features leads`, #613): the same look, pages and pictures, with no booking page, no booking rows and every "book online" link turned into the request form. A test (`dental_leads_is_the_dental_pack_without_booking` in `crates/server/tests/demo_packs.rs`) keeps the two in step on modules, pages, links, pictures and the keys of the question and knowledge rows; the wording is kept in step by hand.
+
+## A site's export is also a pack
+
+`karb pack apply --pack <dir>` also takes a directory that `karb home export`
+wrote (it has `HEAD.json` and `modules.json`, and no `pack.json`):
+
+```bash
+karb home export --config site.toml --dir ./site
+```
+
+```bash
+karb pack apply --config other.toml --pack ./site --dry-run
+```
+
+The rule is the same: it adds what is missing and never overwrites, and a row
+the owner deleted after an apply is not brought back. Rows keep their ids, so
+an export of an empty site after the apply writes the same files (`HEAD.json`
+aside). Only the record types and settings groups an export may write are
+read; anything else is refused before the first write. `definitions/` is not
+applied. `--vars`, `--direction` and `--demo` do not apply. A translation that
+was out of date when exported arrives marked up to date.
