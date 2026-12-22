@@ -76,8 +76,8 @@
 //! writes nothing and answers with the same id.
 
 use karb_fleet_proto::{
-    JobState, MAX_FREE_TEXT, ProvisionRequest, SiteJobRequest, valid_job_id, valid_look,
-    valid_pack, valid_release, valid_site, vars_file,
+    JobState, MAX_FREE_TEXT, ProvisionRequest, SiteJobRequest, valid_colour, valid_job_id,
+    valid_look, valid_pack, valid_release, valid_site, vars_file,
 };
 use std::fs::{File, OpenOptions};
 use std::io::{Read, Write};
@@ -225,7 +225,9 @@ impl Spool {
                     && valid_free_text(&p.business_name)
                     && valid_free_text(&p.city)
                     && p.details.first_invalid().is_none()
-                    && p.look.as_deref().is_none_or(valid_look);
+                    && p.look.as_deref().is_none_or(valid_look)
+                    && p.primary_color.as_deref().is_none_or(valid_colour)
+                    && p.accent_color.as_deref().is_none_or(valid_colour);
                 if !ok {
                     return Err(SpoolError::Invalid);
                 }
@@ -241,6 +243,13 @@ impl Spool {
                 }
                 if p.sample_data {
                     job.push_str("sample=1\n");
+                }
+                for (key, value) in [("primary", &p.primary_color), ("accent", &p.accent_color)] {
+                    if let Some(v) = value {
+                        // The job file takes a narrow set of bytes: the six
+                        // digits, lower case; the runner adds the `#`.
+                        job.push_str(&format!("{key}={}\n", v[1..].to_ascii_lowercase()));
+                    }
                 }
                 let vars =
                     vars_file(&p.business_name, &p.city, &p.details).ok_or(SpoolError::Invalid)?;

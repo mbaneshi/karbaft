@@ -79,6 +79,10 @@ export interface NewSiteRequest {
 	tagline?: string;
 	/** One of the pack's looks, by id; left out = the pack as written. */
 	look?: string;
+	/** Fill the demo with the pack's made-up sample rows. */
+	sample_data?: boolean;
+	primary_color?: string;
+	accent_color?: string;
 	/** The owner's own mobile: the sign-in link goes here and it is never shown on the site. */
 	phone: string;
 	consent: boolean;

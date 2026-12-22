@@ -60,6 +60,9 @@
 	let look = $state('');
 	/** Fill the demo with the pack's made-up sample rows. */
 	let sampleData = $state(true);
+	/** The business's own colours, `#RRGGBB`; empty = the pack's. */
+	let primaryColor = $state('');
+	let accentColor = $state('');
 	/** What the site shows about the business, each optional. None is the owner's mobile above. */
 	const blankDetails = (): Record<DetailField, string> => ({
 		public_phone: '',
@@ -176,6 +179,8 @@
 				...detailsToSend(details),
 				...(look ? { look } : {}),
 				sample_data: sampleData,
+				...(primaryColor.trim() ? { primary_color: primaryColor.trim() } : {}),
+				...(accentColor.trim() ? { accent_color: accentColor.trim() } : {}),
 				phone: mobile ?? phone.trim(),
 				consent,
 				host_id: hostId
@@ -195,6 +200,7 @@
 			opp = null;
 			site = businessName = city = phone = cityQuery = look = '';
 			sampleData = true;
+			primaryColor = accentColor = '';
 			details = blankDetails();
 			detailsOpen = false;
 			siteEdited = false;
@@ -375,6 +381,8 @@
 				</ul>
 			</div>
 		{/if}
+		<TextField id="rq-primary" label={REQUESTS.primaryColor} hint={REQUESTS.colorHint} bind:value={primaryColor} error={errors.primary_color} />
+		<TextField id="rq-accent" label={REQUESTS.accentColor} hint={REQUESTS.colorHint} bind:value={accentColor} error={errors.accent_color} />
 		<Checkbox id="rq-sample" label={REQUESTS.sampleData} bind:checked={sampleData} />
 		<Checkbox id="rq-consent" label={REQUESTS.consent} bind:checked={consent} />
 		{#if errors.consent}<p class="error" role="alert">{errors.consent}</p>{/if}

@@ -86,6 +86,11 @@ pub struct RequestInput {
     /// Also fill the demo with the pack's made-up sample rows.
     #[serde(default)]
     pub sample_data: bool,
+    /// The business's own colours, `#RRGGBB`.
+    #[serde(default)]
+    pub primary_color: Option<String>,
+    #[serde(default)]
+    pub accent_color: Option<String>,
     /// The owner's own mobile: the setup link goes here. Never shown on
     /// the site.
     pub phone: String,
@@ -106,7 +111,7 @@ pub struct RequestSite {
 #[async_trait]
 impl Command for RequestSite {
     const NAME: &'static str = "fleet.site.request";
-    const DESCRIPTION: &'static str = "Record a request for a new site (name, pack, business name, city, owner's phone, consent; optionally the public phone, mobile, address, map link, Instagram, hours, tagline, one of the pack's looks and made-up sample data); nothing is built until the founder accepts it.";
+    const DESCRIPTION: &'static str = "Record a request for a new site (name, pack, business name, city, owner's phone, consent; optionally the public phone, mobile, address, map link, Instagram, hours, tagline, one of the pack's looks, the business's two colours and made-up sample data); nothing is built until the founder accepts it.";
     const PERMISSION: &'static str = "fleet:request";
     const AUTONOMY: Autonomy = Autonomy::Ask;
     type Input = RequestInput;
@@ -131,6 +136,7 @@ impl Command for RequestSite {
             "instagram": given(input.instagram), "hours": given(input.hours),
             "tagline": given(input.tagline), "look": look,
             "sample_data": input.sample_data,
+            "primary_color": given(input.primary_color), "accent_color": given(input.accent_color),
             "phone": input.phone, "consent": true, "host_id": input.host_id,
             "state": RequestState::Requested,
         });

@@ -90,6 +90,11 @@ pub struct ProvisionRequest {
     /// demo does not open empty. Never for a client's own site.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub sample_data: bool,
+    /// The business's own colours, `#RRGGBB`, laid on the pack's theme.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub primary_color: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub accent_color: Option<String>,
 }
 
 /// The public contact details of the business, as the pack prints them.
@@ -223,6 +228,10 @@ pub fn valid_detail(key: &str, value: &str) -> bool {
 
 /// A look's id: `^[a-z][a-z0-9-]{1,30}$`, and not `default` (the pack as
 /// written is asked for by naming no look).
+pub fn valid_colour(s: &str) -> bool {
+    s.len() == 7 && s.starts_with('#') && s[1..].bytes().all(|b| b.is_ascii_hexdigit())
+}
+
 pub fn valid_look(s: &str) -> bool {
     let b = s.as_bytes();
     (2..=31).contains(&b.len())

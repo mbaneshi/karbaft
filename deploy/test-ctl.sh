@@ -355,6 +355,8 @@ check "a look without a vars flag" grep -Eq "^karb t020 pack apply --config .*/b
 check "pack-apply refuses a look that is not an id" not run pack-apply beta "$T/packs/pro" "$T/vars" 'Calm look'
 check "pack-apply takes sample data from a release that has no --demo" run pack-apply beta "$T/packs/pro" - - sample
 check "that release is applied without it" grep -Eq "^karb t020 pack apply --config .*/beta/config --pack $T/packs/pro$" "$T/out"
+check "pack-apply takes colours from a release that cannot set them" run pack-apply beta "$T/packs/pro" - - 'primary=#112233'
+check "pack-apply refuses a colour that is not one" not run pack-apply beta "$T/packs/pro" - - 'primary=red'
 check "pack-apply refuses a fifth argument that is not sample" not run pack-apply beta "$T/packs/pro" "$T/vars" calm extra
 # pack-looks: what the pack offers, read by a throwaway user, no site needed.
 : >"$T/log"

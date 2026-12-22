@@ -479,6 +479,12 @@ check "sample data: pack-apply gets no look and the word sample" grep -Eq "^pack
 newid; look_job "$id" smpl2 $'look=calm\nsample=1\n'
 run
 check "a look and sample data: both reach pack-apply" grep -Eq "^pack-apply smpl2 .* calm sample$" "$T/log"
+newid; look_job "$id" smpl4 $'primary=112233\naccent=aabbcc\n'
+run
+check "colours reach pack-apply" grep -Eq "^pack-apply smpl4 .* - primary=#112233 accent=#aabbcc$" "$T/log"
+inv0=$(inv)
+newid; look_job "$id" smpl5 $'primary=red\n'
+run; refused "a colour that is not one" "$id"
 newid; look_job "$id" smpl3 $'sample=yes\n'
 run; refused "a sample line that is not sample=1" "$id"
 newid; look_job "$id" look4 $'look=calm\nrelease=stable\n'

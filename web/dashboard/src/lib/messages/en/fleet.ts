@@ -84,6 +84,9 @@ export const REQUESTS = {
 	look: 'Look',
 	lookHint: 'The sample site\'s colours, type and layout.',
 	lookDefault: 'The pack\'s default',
+	primaryColor: 'Business main colour (optional)',
+	accentColor: 'Second colour (optional)',
+	colorHint: 'Like #0E6E6E; empty keeps the pack\'s own.',
 	sampleData: 'Add sample data too (made-up requests and customers; untick for a client’s real site)',
 	detailsTitle: 'Details shown on the site (optional)',
 	detailsIntro: 'What you write here appears on the demo site. Where one is left empty, that part stays a sample or is not shown.',
@@ -154,6 +157,7 @@ export const REQUESTS = {
 		consent: 'A request cannot be made without the business owner\'s consent.',
 		phone: 'The mobile number must look like 09xxxxxxxxx.',
 		look: 'This pack has no such look; choose one from the list.',
+		colour: 'Write the colour like #0E6E6E.',
 		too_long: 'The details are too long together; shorten the address or the map link.',
 		state: 'The current status of this request does not allow this action.'
 	} as Record<string, string>

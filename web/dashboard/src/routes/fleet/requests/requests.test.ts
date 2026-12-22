@@ -25,6 +25,7 @@ const req = (id: string, site: string, state: string, extra: Partial<api.SiteReq
 		business_name: `کلینیک ${site}`,
 		city: 'شیراز',
 		phone: '09121234567',
+		sample_data: true,
 		consent: true,
 		host_id: 'arvan-box',
 		state,
@@ -103,6 +104,7 @@ describe('make a demo', () => {
 				business_name: 'کلینیک «لبخند»',
 				city: 'شیراز',
 				phone: '09121234567',
+				sample_data: true,
 				consent: true,
 				host_id: 'arvan-box'
 			})
@@ -199,6 +201,7 @@ describe('make a demo', () => {
 				hours: 'شنبه تا چهارشنبه ۹ تا ۱۷',
 				look: 'warm',
 				phone: '09121234567',
+				sample_data: true,
 				consent: true,
 				host_id: 'arvan-box'
 			})

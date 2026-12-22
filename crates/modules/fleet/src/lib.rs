@@ -119,7 +119,7 @@ impl RequestState {
 /// A request for a new site on one of our hosts (a demo or a trial).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[schemars(extend(
-    "x-order" = ["site", "pack", "look", "sample_data", "release", "business_name", "city", "public_phone",
+    "x-order" = ["site", "pack", "look", "primary_color", "accent_color", "sample_data", "release", "business_name", "city", "public_phone",
         "public_mobile", "address", "map_link", "instagram", "hours", "tagline", "phone", "consent",
                  "host_id", "state", "failed_step"],
     "x-icon" = "clock",
@@ -170,6 +170,13 @@ pub struct SiteRequest {
     #[serde(default)]
     #[schemars(length(max = 31), extend("x-label" = "ظاهر", "x-widget" = "text"))]
     pub look: Option<String>,
+    /// The business's own colours, `#RRGGBB`.
+    #[serde(default)]
+    #[schemars(length(max = 7), extend("x-label" = "رنگ اصلی", "x-widget" = "text"))]
+    pub primary_color: Option<String>,
+    #[serde(default)]
+    #[schemars(length(max = 7), extend("x-label" = "رنگ دوم", "x-widget" = "text"))]
+    pub accent_color: Option<String>,
     /// Sample enquiries and rows on the demo, made up on their face.
     #[serde(default)]
     #[schemars(extend("x-label" = "دادهٔ نمونه"))]
@@ -224,6 +231,7 @@ pub const PACK_LOOKS: &[(&str, &[&str])] = &[
     ("professional", &[]),
     ("restaurant", &[]),
     ("salon", &[]),
+    ("showcase", &[]),
 ];
 
 /// Whether `look` can be asked for with `pack`. A pack this table does not
@@ -328,6 +336,15 @@ impl Entity for SiteRequest {
             "look",
             "look",
         );
+        for key in ["primary_color", "accent_color"] {
+            bad(
+                data[key]
+                    .as_str()
+                    .is_none_or(karb_fleet_proto::valid_colour),
+                key,
+                "colour",
+            );
+        }
         bad(data["consent"] == true, "consent", "consent");
         bad(
             data["job_id"].as_str().is_none_or(valid_job_id),

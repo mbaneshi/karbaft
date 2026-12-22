@@ -260,6 +260,7 @@ async fn request_keeps_the_details_and_the_look() {
         input[k] = json!(v);
     }
     input["sample_data"] = json!(true);
+    input["primary_color"] = json!("#112233");
     let out = site.run("fleet.site.request", input).await.unwrap();
     let row = site
         .get("fleet_site_request", out["id"].as_str().unwrap())
@@ -274,6 +275,8 @@ async fn request_keeps_the_details_and_the_look() {
     assert!(d["tagline"].is_null(), "a blank is none");
     assert_eq!(d["look"], "calm");
     assert_eq!(d["sample_data"], true);
+    assert_eq!(d["primary_color"], "#112233");
+    assert!(d["accent_color"].is_null());
     let req: SiteRequest = serde_json::from_value(d.clone()).unwrap();
     assert_eq!(
         req.details().pairs().map(|(k, _)| k).collect::<Vec<_>>(),

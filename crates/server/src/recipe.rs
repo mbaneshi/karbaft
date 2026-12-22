@@ -158,25 +158,7 @@ impl Recipe {
         let written = pack::load(&self.pack)?;
         let mut pack = pack::directed(&written, self.direction.as_deref())?;
         if let Some(t) = &self.theme {
-            let mut theme = serde_json::to_value(&pack.theme)?;
-            for (key, value) in [("primary", &t.primary), ("accent", &t.accent)] {
-                if let Some(v) = value {
-                    anyhow::ensure!(hex_colour(v), "recipe theme.{key} takes #RRGGBB");
-                    theme[key] = Value::String(v.clone());
-                    theme["preset"] = Value::String("custom".to_owned());
-                }
-            }
-            for (key, value) in [
-                ("look", &t.look),
-                ("type_pair", &t.type_pair),
-                ("roundness", &t.roundness),
-            ] {
-                if let Some(v) = value {
-                    theme[key] = Value::String(v.clone());
-                }
-            }
-            pack.theme = serde_json::from_value::<ThemeSettings>(theme)
-                .map_err(|e| anyhow::anyhow!("recipe theme: {e}"))?;
+            themed(&mut pack, t)?;
         }
         if let Some(languages) = &self.languages {
             pack.languages = Some(languages.clone());
@@ -190,6 +172,31 @@ impl Recipe {
         let (pack, vars) = (self.pack()?, self.vars()?);
         pack::apply(state, &pack, &vars, dry_run).await
     }
+}
+
+/// Lays a recipe's theme keys on a pack, with the theme's own checks. Also
+/// what `pack apply --primary/--accent` does.
+pub fn themed(pack: &mut Pack, t: &RecipeTheme) -> anyhow::Result<()> {
+    let mut theme = serde_json::to_value(&pack.theme)?;
+    for (key, value) in [("primary", &t.primary), ("accent", &t.accent)] {
+        if let Some(v) = value {
+            anyhow::ensure!(hex_colour(v), "recipe theme.{key} takes #RRGGBB");
+            theme[key] = Value::String(v.clone());
+            theme["preset"] = Value::String("custom".to_owned());
+        }
+    }
+    for (key, value) in [
+        ("look", &t.look),
+        ("type_pair", &t.type_pair),
+        ("roundness", &t.roundness),
+    ] {
+        if let Some(v) = value {
+            theme[key] = Value::String(v.clone());
+        }
+    }
+    pack.theme = serde_json::from_value::<ThemeSettings>(theme)
+        .map_err(|e| anyhow::anyhow!("recipe theme: {e}"))?;
+    Ok(())
 }
 
 /// `karb pack apply --recipe <file>`: the recipe is read and resolved

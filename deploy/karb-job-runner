@@ -179,7 +179,7 @@ check_taken() {
 	return 0
 }
 
-VERB='' SITE='' PACK='' RELEASE='' LOOK='' SAMPLE=''
+VERB='' SITE='' PACK='' RELEASE='' LOOK='' SAMPLE='' PRIMARY='' ACCENT=''
 # Strict: fixed key order, one pattern per value, nothing else.
 parse_job() { # parse_job <copy> <id>
 	local f=$1 id=$2 lines n bad
@@ -201,7 +201,7 @@ parse_job() { # parse_job <copy> <id>
 	((n >= 4)) || { refuse 'no pack line'; return 1; }
 	[[ ${lines[3]} =~ ^pack=([a-z][a-z0-9-]{1,30})$ ]] || { refuse 'bad pack line'; return 1; }
 	PACK=${BASH_REMATCH[1]}
-	# Then `release`, `look` and `sample`, each only when the request asked, in
+	# Then `release`, `look`, `sample`, `primary` and `accent`, each only when asked, in
 	# that order.
 	local i=4
 	if ((i < n)) && [[ ${lines[i]} == release=* ]]; then
@@ -218,7 +218,17 @@ parse_job() { # parse_job <copy> <id>
 		SAMPLE=1
 		((i += 1))
 	fi
-	((i == n)) || { refuse 'a line that is not release, look or sample, or out of order'; return 1; }
+	if ((i < n)) && [[ ${lines[i]} == primary=* ]]; then
+		[[ ${lines[i]} =~ ^primary=([0-9a-f]{6})$ ]] || { refuse 'bad primary line'; return 1; }
+		PRIMARY=\#${BASH_REMATCH[1]}
+		((i += 1))
+	fi
+	if ((i < n)) && [[ ${lines[i]} == accent=* ]]; then
+		[[ ${lines[i]} =~ ^accent=([0-9a-f]{6})$ ]] || { refuse 'bad accent line'; return 1; }
+		ACCENT=\#${BASH_REMATCH[1]}
+		((i += 1))
+	fi
+	((i == n)) || { refuse 'a line that is not release, look, sample or a colour, or out of order'; return 1; }
 	return 0
 }
 
@@ -326,13 +336,12 @@ do_provision() {
 		return
 	fi
 	step "$id" provisioned
-	# `[look [sample]]`; `-` stands for no look when sample data is asked.
+	# The look first (`-` for none when something follows), then the rest.
 	local look_args=()
-	if [[ -n $SAMPLE ]]; then
-		look_args=("${LOOK:--}" sample)
-	elif [[ -n $LOOK ]]; then
-		look_args=("$LOOK")
-	fi
+	if [[ -n $LOOK || -n $SAMPLE$PRIMARY$ACCENT ]]; then look_args=("${LOOK:--}"); fi
+	if [[ -n $SAMPLE ]]; then look_args+=(sample); fi
+	if [[ -n $PRIMARY ]]; then look_args+=("primary=$PRIMARY"); fi
+	if [[ -n $ACCENT ]]; then look_args+=("accent=$ACCENT"); fi
 	if ! ctl pack-apply "$site" "$R${CFG[PACKS_DIR]}/$PACK" "$jd/vars" "${look_args[@]}" >&2; then
 		rm -f -- "$jd/vars"
 		ctl suspend "$site" >&2 || true
@@ -379,7 +388,7 @@ do_site_verb() { # suspend or resume a site the runner made
 # --- one job -----------------------------------------------------------------------
 process() {
 	local id=$1 jd=$WORK/$1 nfiles
-	VERB='' SITE='' PACK='' RELEASE='' LOOK='' SAMPLE='' STEPS=queued REASON='' PORT='' BINARY='' LABEL=''
+	VERB='' SITE='' PACK='' RELEASE='' LOOK='' SAMPLE='' PRIMARY='' ACCENT='' STEPS=queued REASON='' PORT='' BINARY='' LABEL=''
 
 	# Same id again (a retry after a timeout): one job, one site.
 	if [[ -e $STATE/$id || -e $jd ]]; then

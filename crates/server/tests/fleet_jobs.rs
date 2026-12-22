@@ -384,6 +384,8 @@ async fn accept_posts_provision_once() {
             details: Default::default(),
             look: None,
             sample_data: false,
+            primary_color: None,
+            accent_color: None,
         }
     );
     assert!(
