@@ -398,9 +398,12 @@ fn shop_pack_with_a_photo() -> tempfile::TempDir {
     let dir = tempfile::tempdir().unwrap();
     let shop = concat!(env!("CARGO_MANIFEST_DIR"), "/../../packs/mobile-shop");
     let mut v = serde_json::to_value(pack::load(shop).unwrap()).unwrap();
-    let product = v["seed"]
-        .as_array_mut()
-        .unwrap()
+    let seed = v["seed"].as_array_mut().unwrap();
+    // The pack's own product pictures stay behind: this pack carries one.
+    for row in seed.iter_mut().filter(|r| r["type"] == "shop_product") {
+        row["data"]["photos"] = serde_json::json!([]);
+    }
+    let product = seed
         .iter_mut()
         .find(|r| r["type"] == "shop_product")
         .unwrap();

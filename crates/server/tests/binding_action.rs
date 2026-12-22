@@ -402,7 +402,7 @@ async fn an_own_bind_replaces_the_props() {
     page(&s, "own", json!([grid])).await;
     let (_, body) = get(&s, "/own").await;
     assert_eq!(
-        body.matches("class=\"card product-card\"").count(),
+        body.matches("class=\"card card-linked shop-card\"").count(),
         2,
         "{body}"
     );

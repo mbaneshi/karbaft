@@ -269,9 +269,14 @@ async fn pack_v2_applied_on_a_v1_site_changes_no_page() {
         let changes = pack::apply(&state, &v2, &vars, false)
             .await
             .unwrap_or_else(|e| panic!("{name} v2: {e:#}"));
+        // A pack may have gained demo rows since version 1 (shop step 1 gave
+        // the handicrafts shop two more products, with their pictures): a
+        // new seed row and its media are added, and touch no page.
         let added: Vec<String> = changes
             .iter()
-            .filter(|c| matches!(c, PackChange::Added { .. }))
+            .filter(|c| {
+                matches!(c, PackChange::Added { kind, .. } if kind != "seed" && kind != "media")
+            })
             .map(ToString::to_string)
             .collect();
         assert_eq!(added, ["+ layout layout"], "{name}: {changes:?}");
@@ -485,4 +490,40 @@ async fn a_second_apply_keeps_the_modules_the_owner_switched_on() {
             .any(|c| matches!(c, PackChange::Added { slug, .. } if slug.ends_with(" off"))),
         "a second apply switched a module off: {second:?}"
     );
+}
+
+/// The three shop demo packs sell by «درخواست خرید» (shop step 1 has no
+/// cart, payment or order): none of their shop rows (a category, a product,
+/// its description, attributes and the alt text of its pictures) says
+/// otherwise, and each pack shows at least twelve products.
+#[test]
+fn the_shop_rows_of_the_demo_packs_speak_of_no_cart_or_order() {
+    for name in ["mobile-shop", "handicrafts", "restaurant"] {
+        let dir = pack_dirs()
+            .into_iter()
+            .find(|d| d.file_name().is_some_and(|f| f == name))
+            .unwrap_or_else(|| panic!("no pack {name}"));
+        let pack: serde_json::Value =
+            serde_json::from_str(&std::fs::read_to_string(dir.join("pack.json")).unwrap()).unwrap();
+        let rows: Vec<&serde_json::Value> = pack["seed"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|r| r["type"] == "shop_category" || r["type"] == "shop_product")
+            .collect();
+        let products = rows.iter().filter(|r| r["type"] == "shop_product").count();
+        assert!(products >= 12, "{name}: {products} products");
+        let english = ["cart", "basket", "checkout", "payment", "order", "orders"];
+        for row in rows {
+            let text = row["data"].to_string();
+            for stem in ["سبد", "پرداخت", "سفارش", "تسویه"] {
+                assert!(!text.contains(stem), "{name}: «{stem}» in {text}");
+            }
+            let found: Vec<&str> = text
+                .split(|c: char| !c.is_alphanumeric())
+                .filter(|w| english.contains(&w.to_lowercase().as_str()))
+                .collect();
+            assert_eq!(found, [""; 0], "{name}: {text}");
+        }
+    }
 }
