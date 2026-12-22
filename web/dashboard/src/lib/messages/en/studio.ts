@@ -1,0 +1,55 @@
+/** English twin of routes/studio/messages.ts (same shape). */
+export const STUDIO = {
+	title: 'Studio',
+	intro: 'Make a carousel: a few pages of text and colour that become images ready to post.',
+	off: 'The studio is not switched on for this site.',
+	newCarousel: 'New carousel',
+	none: 'You have not made a carousel yet',
+	noneText: 'Start with "New carousel"; each page has a title, a text and a background colour.',
+	name: 'Carousel name',
+	nameHint: 'Only for finding it in this list; it is not drawn on the image.',
+	create: 'Create',
+	cancel: 'Cancel',
+	createFailed: 'The carousel was not created:',
+	open: 'Open',
+
+	back: 'All carousels',
+	pages: 'Pages',
+	pageN: (n: number) => `Page ${n}`,
+	addPage: 'New page',
+	removePage: 'Remove this page',
+	noPages: 'This carousel has no pages yet',
+	noPagesText: 'Add the first page.',
+	pageTitle: 'Title',
+	pageBody: 'Text',
+	background: 'Background colour',
+	pickColor: 'Pick the background colour',
+	previewOf: (n: number) => `Preview of page ${n}`,
+	previewHint: 'The preview is the same image the export stores.',
+	saving: 'Saving…',
+	saved: 'Saved',
+	unsaved: 'Not saved',
+	saveFailed: 'Not saved:',
+	conflict: 'This carousel was changed somewhere else. Refresh the page.',
+	reload: 'Refresh',
+	notEditable: 'This document was made with another tool and cannot be edited on this screen.',
+	tooManyPages: 'A carousel has at most 100 pages.',
+
+	export: 'Export images',
+	exporting: 'Making the images…',
+	exported: (n: number) => `${n} images were stored in this site's Files.`,
+	exportFailed: 'The export was not made:',
+	exportNeedsSave: 'Wait for the changes to be saved first.',
+	files: 'Exported images',
+	download: 'Download',
+	downloadFailed: 'Not downloaded:',
+	allFiles: 'All files',
+
+	renderError: (code?: string) =>
+		({
+			'studio.render.uncovered': 'This page has a character the font does not have (an arrow or an emoji, for example). Remove it.',
+			'studio.render.unsupported': 'This page holds something that is not drawn yet.',
+			'studio.render.no_such_page': 'This page no longer exists.',
+			'studio.render.canvas_too_large': 'The image size is above the limit.'
+		})[code ?? ''] ?? 'This page was not drawn. Try again.'
+};

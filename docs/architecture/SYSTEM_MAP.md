@@ -16,11 +16,12 @@
 | `shop` | فروشگاه | 0.1.0 |  | shop |
 | `licenses` | مجوزها | 0.1.0 |  | licenses |
 | `journeys` | سفرها | 0.1.0 |  | journeys |
+| `studio` | استودیو | 0.1.0 |  | studio |
 | `seo` | سئو | 0.1.0 |  | seo |
 | `redirects` | نشانی‌های قدیمی | 0.1.0 |  | redirects |
 | `aliases` | نشانی‌های قدیمی با محتوا | 0.1.0 |  | aliases |
 
-## Commands (144)
+## Commands (148)
 
 | name | permission | autonomy | description |
 |---|---|---|---|
@@ -167,4 +168,8 @@
 | `shop_request.erase` | `shop_request:erase` | never | Erase a shop_request (درخواست خرید); erases personal data on request; people only, never agents. |
 | `shop_request.intake` | `shop_request:intake` | auto | Submit a shop_request (درخواست خرید); public form submission, only the intake fields are kept. |
 | `shop_request.update` | `shop_request:write` | ask | Update a shop_request (درخواست خرید); optimistic lock by version. |
+| `studio_composition.change` | `studio_composition:write` | ask | Edit a stored composition (a carousel) with a list of ops applied as a whole on the version you last saw. Either every op applies and the result is valid, or nothing changes. |
+| `studio_composition.create` | `studio_composition:write` | ask | Create a studio_composition (کاروسل); returns its id and version. |
+| `studio_composition.delete` | `studio_composition:write` | ask | Delete a studio_composition (کاروسل); optimistic lock by version, needs approval for agents. |
+| `studio_composition.update` | `studio_composition:write` | ask | Update a studio_composition (کاروسل); optimistic lock by version. |
 | `subscription.scan` | `subscription:system` | never | System only: reads the events committed since the last pass and schedules the command of each subscription that names one of them. |

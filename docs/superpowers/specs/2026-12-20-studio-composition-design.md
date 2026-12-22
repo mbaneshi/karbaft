@@ -105,3 +105,18 @@ Listed in #617: which stage earns money first for the current sales path; whethe
 ## 9. Verification
 
 `cargo test -p karb-module-studio`: 35 tests. 4 on time and frame rates; 16 on the document (valid carousel, video and audio-only compositions, JSON round trip, wire shape, refused unknown fields, every rule code, limits); 15 on edits (building from nothing, every op, every refusal code, a change that passes through an invalid state, the starting composition left unchanged, the wire shape of ops). `cargo clippy -p karb-module-studio --all-targets --locked -- -D warnings` and `cargo fmt --all --check` are clean. The workspace suite was not run locally; CI is the gate for it.
+
+## 10. Stage S1: one carousel end to end (2026-12-22)
+
+Built on top of the document, in the same crate and in the server and dashboard.
+
+- **Module.** `crates/modules/studio` is now a karb module (`module.toml`, `Studio`), behind the build feature `studio` of `karb-modules` and `karb-server`. The feature is in the default set and not in the production build (`--no-default-features --features leads`), like `journeys`.
+- **Record.** `studio_composition`: a title and the document. Its generated create, update and delete check the document with the same rules as an edit.
+- **Edit.** `studio_composition.change` takes `{id, base, ops}`: the ops are applied as a whole on the version the caller saw. A stale `base` is a conflict. It is `Ask` for an agent.
+- **Versions.** The record declares `VERSIONED`, so every save writes a version to the document store of ADR 0043, numbered by the record's own version. This replaces the history the first draft would have kept itself. The `document.*` commands (history, revert, pin) do not know this kind yet, and a version written by the command does not carry its ops: both need a kernel change and were left out.
+- **Presentation.** The renderer reads five props (`background`, `role`, `color`, `size`, `align`; `src/present.rs`) and refuses a value outside the set. Text starts at the right. Titles are drawn above bodies. Media and template items are refused, not skipped.
+- **Renderer.** A port, `PageRenderer::render_page(composition, page) -> PNG`, with one adapter: takumi 2.23.2 in-process with the vendored Vazirmatn (crate feature `takumi`). A character the font lacks refuses the page with a count, never the text.
+- **Preview and export.** `GET /v1/studio/compositions/{id}/pages/{page}/preview` and `POST /v1/studio/compositions/{id}/export` (`crates/server/src/api/studio.rs`). Both draw through `render_page`. The export stores each page as a file of the site's own storage and answers the file ids. The store re-encodes every image to drop metadata, so an exported file has the same pixels as the preview and may not have the same bytes.
+- **Screen.** `web/dashboard/src/routes/studio`: a list, and a page per carousel with its pages as the server draws them, the chosen page's title, text and background, and the export.
+
+Not built: media in a page, templates, page order by dragging, renaming or deleting a carousel from the studio screen, text that overflows the page (it is cut off), the wallet charge for a render.

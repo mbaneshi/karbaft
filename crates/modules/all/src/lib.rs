@@ -24,6 +24,8 @@ pub fn all() -> Vec<Box<dyn Module>> {
     modules.push(Box::new(karb_module_licenses::Licenses));
     #[cfg(feature = "journeys")]
     modules.push(Box::new(karb_module_journeys::Journeys));
+    #[cfg(feature = "studio")]
+    modules.push(Box::new(karb_module_studio::Studio));
     #[cfg(feature = "cad")]
     modules.push(Box::new(karb_module_cad::Cad));
     #[cfg(feature = "seo")]

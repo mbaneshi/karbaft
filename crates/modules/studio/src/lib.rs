@@ -4,11 +4,24 @@
 //! clip: tracks hold items, and each item is placed either on a page or on
 //! the time line. People and the agent will edit it through the same
 //! changes, and a renderer turns it into files. This crate is the document
-//! and its edits only (issue #617): types, validation, a JSON Schema and
-//! [`Op`], a change applied as a whole. It has no storage, kernel commands,
-//! rendering or kernel dependency yet.
+//! and its edits (issue #617): types, validation, a JSON Schema and [`Op`],
+//! a change applied as a whole.
+//!
+//! On top of that sits the first medium end to end, a carousel: the karb
+//! module ([`Studio`], record `studio_composition`, command
+//! `studio_composition.change`), the presentation values a page is drawn
+//! from ([`present`]), and the renderer port ([`PageRenderer`]) with its
+//! in-process adapter ([`TakumiRenderer`], cargo feature `takumi`).
+//!
+//! Uses the engine only through `karb_core::sdk` (the boundary test
+//! enforces it).
 
 mod edit;
+mod module;
+pub mod present;
+mod render;
+#[cfg(feature = "takumi")]
+mod takumi;
 mod time;
 mod validate;
 
@@ -18,6 +31,10 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 pub use edit::{EditError, Op};
+pub use module::{Change, ChangeInput, StoredComposition, Studio, TYPE, starter_carousel};
+pub use render::{PageRenderer, RenderError, render_all};
+#[cfg(feature = "takumi")]
+pub use takumi::TakumiRenderer;
 pub use time::{FrameRate, TICKS_PER_SECOND, Time};
 pub use validate::{Issue, limits};
 
