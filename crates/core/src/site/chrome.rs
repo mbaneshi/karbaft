@@ -51,7 +51,7 @@ pub struct MenuItem {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 #[schemars(extend("x-order" = [
-    "header_variant", "menu", "header_cta_label", "header_cta_href",
+    "header_variant", "header_stay", "menu", "header_cta_label", "header_cta_href",
     "footer_variant", "footer_note", "footer_links",
     "footer_enamad_id", "footer_enamad_code", "footer_credit_hidden"
 ]))]
@@ -59,6 +59,13 @@ pub struct ChromeSettings {
     #[serde(default)]
     #[schemars(extend("x-label" = "چیدمان سربرگ"))]
     pub header_variant: HeaderVariant,
+    /// The header stays in view from the tablet screen up. Stored only when on.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[schemars(extend(
+        "x-label" = "سربرگ هنگام پیمایش بماند",
+        "x-hint" = "از اندازهٔ تبلت به بالا"
+    ))]
+    pub header_stay: bool,
     /// Empty: the automatic menu (published pages, then the blog).
     #[serde(default)]
     #[schemars(length(max = 12), extend("x-label" = "منو (خالی یعنی خودکار)"))]
@@ -105,6 +112,7 @@ impl Default for ChromeSettings {
     fn default() -> Self {
         ChromeSettings {
             header_variant: HeaderVariant::Bar,
+            header_stay: false,
             menu: Vec::new(),
             header_cta_label: None,
             header_cta_href: None,
@@ -131,6 +139,7 @@ impl ChromeSettings {
         let props = HeaderProps {
             cta_label: self.header_cta_label.clone(),
             cta_href: self.header_cta_href.clone(),
+            stay: self.header_stay,
         };
         let props = serde_json::to_value(props).unwrap_or_else(|_| json!({}));
         Node::leaf(
@@ -164,6 +173,7 @@ impl SettingsGroup for ChromeSettings {
     const LABEL: &'static str = "بالا و پایین صفحه";
     const AUDIT_VALUES: &'static [&'static str] = &[
         "header_variant",
+        "header_stay",
         "menu",
         "header_cta_label",
         "header_cta_href",
@@ -174,6 +184,18 @@ impl SettingsGroup for ChromeSettings {
         "footer_enamad_code",
         "footer_credit_hidden",
     ];
+
+    /// "Off" from a form (false or empty) is stored as no key at all.
+    fn upgrade(mut value: serde_json::Value) -> serde_json::Value {
+        if let Some(group) = value.as_object_mut()
+            && group
+                .get("header_stay")
+                .is_some_and(|v| v == &json!(false) || v == &json!("") || v.is_null())
+        {
+            group.remove("header_stay");
+        }
+        value
+    }
 
     /// The slots must hold valid chrome blocks; a button needs both its
     /// text and its link, and the eNamad seal both its id and its code.

@@ -72,7 +72,8 @@ a { color: var(--color-text-brand); }
 .site-nav a:not(.brand, .btn)::before { content: ""; position: absolute; inset-inline: 0; inset-block-end: 0.55rem; block-size: 2px; border-radius: var(--radius-pill); background: var(--color-text-brand); transform: scaleX(0); transition: transform var(--motion-fast) ease-out; }
 .site-nav a:not(.brand, .btn):hover, .site-nav a[aria-current="page"] { color: var(--color-text-brand); }
 .site-nav a:not(.brand, .btn):hover::before, .site-nav a[aria-current="page"]::before { transform: scaleX(1); }
-.site-nav a[aria-current="page"] { font-weight: 700; }
+.site-nav a[aria-current="page"] { font-weight: 700; }{% if site.header_stay %}
+@media (min-width:{{ theme.screen.tablet }}) and (min-height:{{ theme.screen.tablet }}){.site-nav[data-stay]{position:sticky;inset-block-start:0;z-index:10}html{scroll-padding-block-start:5rem}}{% endif %}
 .site-nav .brand { font-family: var(--font-heading); font-weight: var(--font-heading-weight); color: var(--color-text-brand); }
 .brand-mark { flex: none; inline-size: 1.75rem; block-size: 1.75rem; border-radius: var(--radius-control); }
 /* The site's own logo may be wide: keep the height, let the width follow. */

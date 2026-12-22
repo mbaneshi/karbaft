@@ -332,6 +332,7 @@ pub(crate) async fn base_ctx_in(
         has_posts => has_posts,
         header => header,
         footer => footer,
+        header_stay => chrome.header_stay,
         ..site_info
     };
     let theme = match draft {

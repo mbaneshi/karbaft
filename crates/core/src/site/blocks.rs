@@ -627,6 +627,9 @@ pub(crate) struct HeaderProps {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[schemars(regex(pattern = HREF), extend("x-label" = "پیوند دکمهٔ سربرگ", "x-widget" = "link"))]
     pub(crate) cta_href: Option<String>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[schemars(extend("x-label" = "سربرگ هنگام پیمایش بماند"))]
+    pub(crate) stay: bool,
 }
 
 #[derive(Serialize, Deserialize, JsonSchema)]
