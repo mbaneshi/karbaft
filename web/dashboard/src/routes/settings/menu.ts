@@ -6,7 +6,8 @@ export const GROUP_ICONS: Record<string, string> = {
 	theme: 'palette',
 	brain: 'brain',
 	notify: 'bell',
-	chrome: 'menu'
+	chrome: 'menu',
+	layout: 'columns'
 };
 
 /**
@@ -18,6 +19,7 @@ export const GROUP_PLACES: Record<string, { section: SectionId; order: number }>
 	site: { section: 'site', order: 10 },
 	theme: { section: 'site', order: 10 },
 	chrome: { section: 'site', order: 10 },
+	layout: { section: 'site', order: 10 },
 	brain: { section: 'assistant', order: 31 },
 	notify: { section: 'system', order: 51 }
 };

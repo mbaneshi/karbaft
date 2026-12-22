@@ -1,6 +1,6 @@
 {
-  "about": "The contract between the kernel's apply (crates/core/tests/page_change.rs) and the dashboard's diff (web/dashboard/src/lib/pageOps.test.ts). Each case's ops are what diffDoc emits for before -> after (both with section ids filled) and what apply turns before into after with. Section ids absent in a doc are derived (section-<position>). UI primitives stage 2b, #670.",
-  "kinds": ["add", "remove", "move", "set", "style", "variant", "bind", "on"],
+  "about": "The contract between the kernel's apply (crates/core/tests/page_change.rs) and the dashboard's diff (web/dashboard/src/lib/pageOps.test.ts). Each case's ops are what diffDoc emits for before -> after (both with section ids filled) and what apply turns before into after with. Section ids absent in a doc are derived (section-<position>). UI primitives stage 2b, #670. A case with \"from\": \"editor\" holds an operation the editor sends itself rather than one its diff emits (wrap, unwrap; UI primitives stage 5b): the diff test skips it, apply runs it.",
+  "kinds": ["add", "remove", "move", "set", "style", "variant", "bind", "on", "unwrap", "wrap"],
   "ids": [
     {
       "name": "no sections",
@@ -480,6 +480,72 @@
       "ops": [
         { "op": "on", "id": "contact-form", "on": null }
       ]
+    },
+    {
+      "name": "unwrap a stack",
+      "from": "editor",
+      "before": { "sections": [
+        { "blocks": [
+          { "id": "t1", "type": "text", "props": { "markdown": "الف" } },
+          { "id": "s1", "type": "stack", "props": {}, "style": { "direction": "row" }, "children": [
+            { "id": "h1", "type": "heading", "props": { "text": "تیتر", "level": 2 } },
+            { "id": "b1", "type": "button", "props": { "label": "برو", "href": "/work" } }
+          ] }
+        ] }
+      ] },
+      "after": { "sections": [
+        { "blocks": [
+          { "id": "t1", "type": "text", "props": { "markdown": "الف" } },
+          { "id": "h1", "type": "heading", "props": { "text": "تیتر", "level": 2 } },
+          { "id": "b1", "type": "button", "props": { "label": "برو", "href": "/work" } }
+        ] }
+      ] },
+      "ops": [
+        { "op": "unwrap", "id": "s1" }
+      ]
+    },
+    {
+      "name": "wrap two blocks in a stack",
+      "from": "editor",
+      "before": {"sections": [{"blocks": [{"id": "t1", "type": "text", "props": {"markdown": "یک"}}, {"id": "t2", "type": "text", "props": {"markdown": "دو"}}, {"id": "t3", "type": "text", "props": {"markdown": "سه"}}]}]},
+      "after": {"sections": [{"blocks": [{"id": "s1", "type": "stack", "props": {}, "children": [{"id": "t1", "type": "text", "props": {"markdown": "یک"}}, {"id": "t2", "type": "text", "props": {"markdown": "دو"}}]}, {"id": "t3", "type": "text", "props": {"markdown": "سه"}}]}]},
+      "ops": [{"op": "wrap", "ids": ["t1", "t2"], "node": {"id": "s1", "type": "stack", "props": {}}}]
+    },
+    {
+      "name": "move a block into a grid",
+      "before": {"sections": [{"blocks": [{"id": "g1", "type": "grid", "props": {}, "children": [{"id": "t1", "type": "text", "props": {"markdown": "یک"}}, {"id": "t2", "type": "text", "props": {"markdown": "دو"}}]}, {"id": "t3", "type": "text", "props": {"markdown": "سه"}}]}]},
+      "after": {"sections": [{"blocks": [{"id": "g1", "type": "grid", "props": {}, "children": [{"id": "t1", "type": "text", "props": {"markdown": "یک"}}, {"id": "t2", "type": "text", "props": {"markdown": "دو"}}, {"id": "t3", "type": "text", "props": {"markdown": "سه"}}]}]}]},
+      "ops": [{"op": "move", "id": "t3", "parent": "g1", "after": "t2"}]
+    },
+    {
+      "name": "move a block out of a box",
+      "before": {"sections": [{"blocks": [{"id": "b1", "type": "box", "props": {}, "children": [{"id": "t1", "type": "text", "props": {"markdown": "یک"}}, {"id": "h1", "type": "heading", "props": {"text": "تیتر", "level": 2}}]}]}]},
+      "after": {"sections": [{"blocks": [{"id": "b1", "type": "box", "props": {}, "children": [{"id": "t1", "type": "text", "props": {"markdown": "یک"}}]}, {"id": "h1", "type": "heading", "props": {"text": "تیتر", "level": 2}}]}]},
+      "ops": [{"op": "move", "id": "h1", "parent": "section-1", "after": "b1"}]
+    },
+    {
+      "name": "nest a grid in a stack",
+      "before": {"sections": [{"blocks": [{"id": "s1", "type": "stack", "props": {}, "children": [{"id": "h1", "type": "heading", "props": {"text": "تیتر", "level": 2}}]}]}]},
+      "after": {"sections": [{"blocks": [{"id": "s1", "type": "stack", "props": {}, "children": [{"id": "h1", "type": "heading", "props": {"text": "تیتر", "level": 2}}, {"id": "g2", "type": "grid", "props": {}, "children": [{"id": "x1", "type": "heading", "props": {"text": "یک", "level": 3}}]}]}]}]},
+      "ops": [{"op": "add", "parent": "s1", "after": "h1", "node": {"id": "g2", "type": "grid", "props": {}, "children": [{"id": "x1", "type": "heading", "props": {"text": "یک", "level": 3}}]}}]
+    },
+    {
+      "name": "set columns by screen",
+      "before": {"sections": [{"blocks": [{"id": "g1", "type": "grid", "props": {}, "children": [{"id": "t1", "type": "text", "props": {"markdown": "یک"}}]}]}]},
+      "after": {"sections": [{"blocks": [{"id": "g1", "type": "grid", "props": {}, "style": {"columns": {"base": "1", "tablet": "2", "desktop": "3"}}, "children": [{"id": "t1", "type": "text", "props": {"markdown": "یک"}}]}]}]},
+      "ops": [{"op": "style", "id": "g1", "style": {"columns": {"base": "1", "tablet": "2", "desktop": "3"}}}]
+    },
+    {
+      "name": "set a box's pad by screen and clear its radius",
+      "before": {"sections": [{"blocks": [{"id": "b1", "type": "box", "props": {}, "style": {"radius": "card"}, "children": [{"id": "t1", "type": "text", "props": {"markdown": "یک"}}]}]}]},
+      "after": {"sections": [{"blocks": [{"id": "b1", "type": "box", "props": {}, "style": {"pad": {"base": "s", "desktop": "xl"}}, "children": [{"id": "t1", "type": "text", "props": {"markdown": "یک"}}]}]}]},
+      "ops": [{"op": "style", "id": "b1", "style": {"pad": {"base": "s", "desktop": "xl"}, "radius": null}}]
+    },
+    {
+      "name": "a prop of a nested heading",
+      "before": {"sections": [{"blocks": [{"id": "b1", "type": "box", "props": {}, "children": [{"id": "h2", "type": "heading", "props": {"text": "قدیم", "level": 2}}]}]}]},
+      "after": {"sections": [{"blocks": [{"id": "b1", "type": "box", "props": {}, "children": [{"id": "h2", "type": "heading", "props": {"text": "تازه", "level": 2}}]}]}]},
+      "ops": [{"op": "set", "id": "h2", "props": {"text": "تازه"}}]
     }
   ]
 }

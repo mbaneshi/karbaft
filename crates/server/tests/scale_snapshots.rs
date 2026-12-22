@@ -111,7 +111,8 @@ async fn every_block_site() -> Site {
     ];
     let spacings = [None, Some("tight"), Some("normal"), Some("loose")];
     let mut sections = vec![];
-    for b in builtin_blocks() {
+    // The layout primitives have their own goldens (layout_render.rs, B11).
+    for b in builtin_blocks().into_iter().filter(|b| b.group != "layout") {
         for v in b.variants {
             let i = sections.len();
             let mut s = json!({"blocks": [{

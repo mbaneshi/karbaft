@@ -195,6 +195,8 @@ impl EntityDef {
             fixtures: Vec::new(),
             reads: None,
             acts: None,
+            accepts: None,
+            style: None,
         }
     }
 

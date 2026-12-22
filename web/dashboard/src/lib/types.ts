@@ -31,7 +31,8 @@ export interface FieldSchema {
 	/** On a `blocks` field: the purpose groups of `x-blocks`, in catalogue order. */
 	'x-block-groups'?: { id: string; label: string }[];
 	/** On a `blocks` field: the style keys a section and a page block take, each a choice of steps. */
-	'x-style'?: { section: ObjectSchema; block: ObjectSchema };
+	/** Style forms by node kind: the section's, a leaf block's, and one per container type (stage 5b). */
+	'x-style'?: { section: ObjectSchema; block: ObjectSchema; [type: string]: ObjectSchema };
 	/** On a `blocks` field: the public sources a block that reads may name (UI primitives stage 4a). */
 	'x-sources'?: SourceInfo[];
 	/** On a `blocks` field: the intake commands a form may run (UI primitives stage 4b). */
@@ -66,6 +67,10 @@ export interface BlockDef {
 	reads?: BlockReads;
 	/** What the block runs when a visitor submits it (UI primitives stage 4b). */
 	acts?: BlockActs;
+	/** A container (UI primitives stage 5b): it holds page blocks. Absent on a leaf. */
+	accepts?: 'page';
+	/** A container's own style keys, after the block's. */
+	style?: string[];
 }
 
 /** An intake command a form may run, with its record's label. */

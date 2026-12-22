@@ -21,6 +21,7 @@ fn block(id: &str, type_: &str) -> Block {
         style: None,
         bind: None,
         on: None,
+        children: vec![],
     }
 }
 

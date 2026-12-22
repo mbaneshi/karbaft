@@ -5,7 +5,7 @@
 use crate::app::AppState;
 use karb_core::settings::languages::Languages;
 use karb_core::settings::site::SiteSettings;
-use karb_core::site::node::doc_blocks_mut;
+use karb_core::site::node::for_each_block_mut;
 use karb_core::site::translatable::{
     apply_chrome, apply_page, apply_post, apply_site, chrome_fields, merge, page_fields,
     post_fields, site_fields,
@@ -137,10 +137,14 @@ fn localize_markdown(prefix: &str, md: &str) -> String {
     out + rest
 }
 
+/// Site links in a page's blocks at any depth: a hero's `cta_href`, a
+/// layout button's `href` (stage 5b) and links inside Markdown.
 fn localize_page(page: &mut Value, prefix: &str) {
-    let blocks = page.get_mut("doc").map(doc_blocks_mut);
-    for b in blocks.into_iter().flatten() {
-        for k in ["cta_href", "markdown"] {
+    let Some(doc) = page.get_mut("doc") else {
+        return;
+    };
+    for_each_block_mut(doc, &mut |b| {
+        for k in ["cta_href", "href", "markdown"] {
             if let Some(v) = b["props"][k].as_str() {
                 b["props"][k] = if k == "markdown" {
                     localize_markdown(prefix, v).into()
@@ -149,7 +153,7 @@ fn localize_page(page: &mut Value, prefix: &str) {
                 };
             }
         }
-    }
+    });
 }
 
 async fn published(

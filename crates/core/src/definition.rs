@@ -283,6 +283,12 @@ pub struct Definition {
     /// action (map stage 4); absent otherwise.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub acts: Option<Value>,
+    /// `"page"` for a block that holds page blocks (stage 5b); absent for a leaf.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub accepts: Option<Value>,
+    /// A container's own style keys, in form order; absent when none.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub style: Option<Value>,
 }
 
 impl Definition {

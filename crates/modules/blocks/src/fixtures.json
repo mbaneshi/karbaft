@@ -107,5 +107,11 @@
   },
   "posts": { "title": "آخرین نوشته‌ها", "count": 3 },
   "form": { "title": "درخواست نوبت", "target": "lead", "submit_label": "ارسال درخواست" },
-  "booking": { "title": "نوبت آنلاین", "submit_label": "گرفتن نوبت" }
+  "booking": { "title": "نوبت آنلاین", "submit_label": "گرفتن نوبت" },
+  "stack": {},
+  "grid": {},
+  "box": {},
+  "heading": { "text": "چرا ما را انتخاب کنید", "level": 2 },
+  "button": { "label": "دیدن نمونه‌کارها", "href": "/work" },
+  "divider": {}
 }
