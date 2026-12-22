@@ -65,8 +65,3 @@ CREATE TABLE envelope_link (
     created_at TEXT NOT NULL,
     PRIMARY KEY (from_id, to_id, relation)
 );
-
--- An outbox row that delivers an outbound envelope names it; the row's
--- status is that envelope's delivery state.
-ALTER TABLE outbox ADD COLUMN envelope_id TEXT;
-CREATE INDEX outbox_envelope ON outbox (envelope_id) WHERE envelope_id IS NOT NULL;

@@ -1,15 +1,15 @@
-//! The door in: `envelope.admit`.
+//! The door in: [`admit_in`], called in process by the door a channel
+//! owns. There is no command for it: the caller of a command could name
+//! its own source and principal, and those are the door's to set.
 
-use super::{Envelopes, bad, db, log, policy_of, source_in, sqlite, type_id_ok};
 use super::{Policy, Registry, inherit, types::*};
-use crate::command::{Autonomy, Command, CommandError};
+use super::{bad, log, policy_of, source_in, sqlite, type_id_ok};
+use crate::command::CommandError;
 use crate::ctx::Ctx;
 use crate::proposal::canonical_hash;
-use async_trait::async_trait;
 use chrono::{DateTime, Duration, Utc};
-use schemars::JsonSchema;
-use serde::{Deserialize, Serialize};
-use serde_json::{Value, json};
+use serde::Serialize;
+use serde_json::Value;
 use sqlx::SqliteConnection;
 
 /// An envelope of a type nobody declared is kept this long and no longer.
@@ -49,13 +49,14 @@ pub struct Admitted {
     pub duplicate: bool,
 }
 
-/// Admits one envelope inside the caller's transaction, with its event.
-/// Trust and sensitivity come from the channel and the type, never from
-/// the caller.
+/// Admits one envelope inside the caller's transaction, with its event
+/// under `command` (the door's own command). Trust and sensitivity come
+/// from the channel and the type, never from the caller.
 pub async fn admit_in(
     conn: &mut SqliteConnection,
     ctx: &Ctx,
     registry: &Registry,
+    command: &'static str,
     new: NewEnvelope,
 ) -> Result<Admitted, CommandError> {
     if !type_id_ok(&new.type_) {
@@ -214,89 +215,10 @@ pub async fn admit_in(
         State::Quarantined => "envelope.quarantined",
         _ => "envelope.admitted",
     };
-    log(conn, ctx, Admit::NAME, event, &envelope).await?;
+    log(conn, ctx, command, event, &envelope).await?;
     Ok(Admitted {
         id: envelope.id,
         state,
         duplicate: false,
     })
-}
-
-/// There is no field for trust or sensitivity: the door sets them.
-#[derive(Deserialize, JsonSchema)]
-#[serde(deny_unknown_fields)]
-pub struct AdmitInput {
-    #[serde(rename = "type")]
-    #[schemars(rename = "type")]
-    pub type_: String,
-    /// The channel it came through.
-    pub source: String,
-    /// The source's own id for it: the same key twice is one envelope.
-    pub dedupe_key: Option<String>,
-    pub principal_kind: PrincipalKind,
-    pub principal_id: String,
-    /// When it happened at its origin, RFC 3339; absent: now.
-    pub occurred_at: Option<String>,
-    /// The party it concerns.
-    pub subject: Option<String>,
-    /// The envelope this one was made from.
-    pub caused_by: Option<String>,
-    /// The content, held inline.
-    pub payload: Value,
-}
-
-pub(super) struct Admit(pub Envelopes);
-
-#[async_trait]
-impl Command for Admit {
-    const NAME: &'static str = "envelope.admit";
-    const DESCRIPTION: &'static str = "Admit something that arrived through a channel: it gets an id, its origin, and trust and sensitivity labels set from the channel and its type.";
-    const PERMISSION: &'static str = "envelope:admit";
-    const AUTONOMY: Autonomy = Autonomy::Ask;
-    type Input = AdmitInput;
-    type Output = Admitted;
-
-    async fn execute(&self, ctx: &Ctx, i: AdmitInput) -> Result<Admitted, CommandError> {
-        self.run(ctx, i, true).await
-    }
-
-    /// The labels it would get, with every check the door runs.
-    async fn dry_run(&self, ctx: &Ctx, i: AdmitInput) -> Result<Option<Value>, CommandError> {
-        let out = self.run(ctx, i, false).await?;
-        Ok(Some(json!({"before": Value::Null, "after": out})))
-    }
-}
-
-impl Admit {
-    async fn run(&self, ctx: &Ctx, i: AdmitInput, commit: bool) -> Result<Admitted, CommandError> {
-        let occurred_at = match i.occurred_at.as_deref().map(DateTime::parse_from_rfc3339) {
-            None => None,
-            Some(Ok(t)) => Some(t.with_timezone(&Utc)),
-            Some(Err(_)) => {
-                return Err(bad("/occurred_at", "envelope.invalid_time", "not RFC 3339"));
-            }
-        };
-        let mut tx = self
-            .0
-            .pool
-            .begin_with("BEGIN IMMEDIATE")
-            .await
-            .map_err(db)?;
-        let new = NewEnvelope {
-            type_: i.type_,
-            source: i.source,
-            dedupe_key: i.dedupe_key,
-            principal_kind: i.principal_kind,
-            principal_id: i.principal_id,
-            occurred_at,
-            subject: i.subject,
-            caused_by: i.caused_by,
-            payload: Payload::Inline(i.payload),
-        };
-        let out = admit_in(&mut tx, ctx, &self.0.registry, new).await?;
-        if commit {
-            tx.commit().await.map_err(db)?;
-        }
-        Ok(out)
-    }
 }

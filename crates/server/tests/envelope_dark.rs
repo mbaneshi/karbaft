@@ -1,26 +1,20 @@
-//! The envelope spine ships dark (#575): its commands exist, no visitor or
-//! agent runs them, and a real site declares no channel, so nothing is
-//! admitted or sent.
+//! The envelope spine ships dark (#575): on a booted site no module has
+//! declared a channel or a type, so the registry is empty and nothing can
+//! be admitted, and it registers no command. CI runs this for both builds: every default feature, and
+//! `--no-default-features --features leads`.
 
 use axum::{
     body::Body,
-    http::{Request, StatusCode, header},
+    http::{Request, header},
 };
 use karb_core::{
     auth::{Actor, ActorKind},
-    command::CommandError,
     config::Config,
     ctx::Ctx,
 };
 use karb_server::app::build_app;
 use serde_json::json;
 use tower::ServiceExt;
-
-const COMMANDS: [&str; 3] = [
-    "envelope.admit",
-    "envelope.send",
-    "envelope.accept_artifact",
-];
 
 fn actor(kind: ActorKind) -> Ctx {
     Ctx::system(Actor {
@@ -32,56 +26,49 @@ fn actor(kind: ActorKind) -> Ctx {
 }
 
 #[tokio::test]
-async fn no_public_route_admits_an_envelope_yet() {
+async fn a_booted_site_declares_no_channel_and_no_type() {
     let dir = tempfile::tempdir().unwrap();
-    let (app, state) = build_app(Config::minimal(dir.path())).await.unwrap();
-
-    let list = state.commands.list();
-    for name in COMMANDS {
-        let c = list
-            .as_array()
-            .unwrap()
-            .iter()
-            .find(|c| c["name"] == name)
-            .unwrap_or_else(|| panic!("{name} is not registered"));
-        assert_eq!(c["visitor"], false, "{name}");
-        assert_eq!(c["autonomy"], "ask", "{name}");
-        for kind in [ActorKind::Visitor, ActorKind::Agent] {
-            let refused = state.commands.run(&actor(kind), name, json!({})).await;
-            assert!(
-                matches!(
-                    refused,
-                    Err(CommandError::Forbidden { .. } | CommandError::NeedsApproval)
-                ),
-                "{name} as {kind:?}: {refused:?}"
-            );
-        }
-        // Signed out, the command route answers 401.
-        let req = Request::post(format!("/v1/commands/{name}"))
-            .header(header::CONTENT_TYPE, "application/json")
-            .body(Body::from("{}"))
-            .unwrap();
-        let res = app.clone().oneshot(req).await.unwrap();
-        assert_eq!(res.status(), StatusCode::UNAUTHORIZED, "{name}");
-    }
-
-    // The product's modules declare no channel: even the owner admits and
-    // sends nothing.
-    let owner = actor(ActorKind::Human);
-    let admit = json!({"type": "message.text", "source": "bale", "principal_kind": "channel",
-                       "principal_id": "bale", "payload": {"text": "x"}});
-    let send = json!({"type": "message.out.bale", "channel": "bale", "recipient": "c",
-                      "body": "x"});
-    for (name, input) in [("envelope.admit", admit), ("envelope.send", send)] {
-        let refused = state.commands.run(&owner, name, input).await;
-        assert!(
-            matches!(refused, Err(CommandError::Invalid(_))),
-            "{name}: {refused:?}"
-        );
-    }
+    let (_app, state) = build_app(Config::minimal(dir.path())).await.unwrap();
+    assert!(
+        state.envelopes.registry().is_empty(),
+        "a module of this build declares an envelope channel or type"
+    );
     let rows: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM envelope")
         .fetch_one(&state.pool)
         .await
         .unwrap();
     assert_eq!(rows, 0);
+}
+
+#[tokio::test]
+async fn no_command_and_no_route_admits_an_envelope() {
+    let dir = tempfile::tempdir().unwrap();
+    let (app, state) = build_app(Config::minimal(dir.path())).await.unwrap();
+    let list = state.commands.list();
+    let names: Vec<&str> = list
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|c| c["name"].as_str())
+        .filter(|n| n.starts_with("envelope."))
+        .collect();
+    assert!(names.is_empty(), "{names:?}");
+
+    // The names an earlier draft had are unknown to every kind of caller.
+    for name in [
+        "envelope.admit",
+        "envelope.send",
+        "envelope.accept_artifact",
+    ] {
+        for kind in [ActorKind::Visitor, ActorKind::Agent, ActorKind::Human] {
+            let refused = state.commands.run(&actor(kind), name, json!({})).await;
+            assert!(refused.is_err(), "{name} as {kind:?}");
+        }
+        let req = Request::post(format!("/v1/commands/{name}"))
+            .header(header::CONTENT_TYPE, "application/json")
+            .body(Body::from("{}"))
+            .unwrap();
+        let res = app.clone().oneshot(req).await.unwrap();
+        assert!(res.status().is_client_error(), "{name}: {}", res.status());
+    }
 }

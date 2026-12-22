@@ -1,3 +1,3 @@
-# The envelope spine: tables, the doors in and out, labels and artifacts (core-change, #575).
-# 39,405 lines before, 40,967 after.
-1562
+# The envelope spine: the tables, the in-process door in, labels and the registry (core-change, #575).
+# 39,405 lines before, 40,229 after.
+824

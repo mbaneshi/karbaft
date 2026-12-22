@@ -757,10 +757,9 @@ async fn build_parts(
     sources.extend(modules.inbox_sources());
     let inbox = Arc::new(karb_core::inbox::Inbox::new(sources)?);
     karb_core::inbox::Inbox::register_commands(&inbox, pool.clone(), &mut commands);
-    // The envelope doors (#575). No module declares a channel yet, so every
-    // admit and send is refused until one does.
+    // The envelope store (#575). No module declares a channel or a type yet,
+    // so its registry is empty and nothing can be admitted.
     let envelopes = karb_core::envelope::Envelopes::new(pool.clone(), modules.envelopes()?);
-    envelopes.register_commands(&mut commands);
     let subscriptions =
         karb_core::subscription::Subscriptions::new(pool.clone(), modules.subscriptions())?;
     subscriptions.register_commands(&mut commands);

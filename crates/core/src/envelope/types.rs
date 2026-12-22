@@ -92,22 +92,6 @@ words!(Relation {
     EvidenceFor = "evidence_for",
 });
 
-words!(ArtifactKind {
-    Text = "text",
-    Transcript = "transcript",
-    Ocr = "ocr",
-    Caption = "caption",
-    Fields = "fields",
-    Summary = "summary",
-});
-
-words!(ArtifactStatus {
-    Proposed = "proposed",
-    Accepted = "accepted",
-    Rejected = "rejected",
-    Superseded = "superseded",
-});
-
 /// One envelope, as stored. Personal data: `inline` and `subject`.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Envelope {
@@ -136,24 +120,5 @@ pub struct Envelope {
     pub size: Option<i64>,
     pub caused_by: Option<String>,
     pub run_id: Option<String>,
-    /// For an outbound envelope this is its outbox row's delivery state.
     pub state: State,
-}
-
-/// What a processor derived from an envelope. Personal data: `content`.
-#[derive(Debug, Clone, PartialEq)]
-pub struct Artifact {
-    pub id: String,
-    pub envelope_id: String,
-    pub kind: ArtifactKind,
-    pub processor: String,
-    pub processor_version: String,
-    pub model: Option<String>,
-    pub language: Option<String>,
-    pub confidence: f64,
-    pub content: Option<Value>,
-    pub content_hash: String,
-    pub sensitivity: Sensitivity,
-    pub retention_until: Option<DateTime<Utc>>,
-    pub status: ArtifactStatus,
 }

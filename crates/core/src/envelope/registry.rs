@@ -43,8 +43,6 @@ pub struct Channel {
     pub ceiling: Trust,
     /// What comes through it is at least this private.
     pub default_sensitivity: Sensitivity,
-    /// The strictest label that may leave by it.
-    pub carries: Sensitivity,
 }
 
 #[derive(Debug, Default)]
@@ -74,6 +72,11 @@ impl Registry {
             _ => self.channels.insert(c.id, c),
         };
         Ok(())
+    }
+
+    /// No module declared a type or a channel: nothing can be admitted.
+    pub fn is_empty(&self) -> bool {
+        self.receptors.is_empty() && self.channels.is_empty()
     }
 
     pub fn receptor(&self, type_id: &str) -> Option<&Receptor> {
