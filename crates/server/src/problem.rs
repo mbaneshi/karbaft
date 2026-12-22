@@ -263,6 +263,11 @@ impl From<CommandError> for Problem {
                 "capability.missing",
                 format!("missing capability: {cap}"),
             ),
+            CommandError::EntitlementMissing(feature) => Problem::new(
+                StatusCode::CONFLICT,
+                "entitlement.missing",
+                format!("this site is not entitled to {feature}"),
+            ),
             CommandError::ChangesetNotFound => Problem::changeset_not_found(),
             CommandError::ChangesetDecided => Problem::new(
                 StatusCode::CONFLICT,

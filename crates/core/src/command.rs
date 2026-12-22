@@ -86,6 +86,9 @@ pub enum CommandError {
     ModuleUnknown,
     #[error("missing capability: {0}")]
     CapabilityMissing(String),
+    /// A module that is sold on this site, with no entitlement for it.
+    #[error("not entitled: {0}")]
+    EntitlementMissing(String),
     #[error("changeset not found")]
     ChangesetNotFound,
     #[error("changeset already decided")]
@@ -123,6 +126,7 @@ impl CommandError {
             CommandError::ModuleDisabled => "module.disabled",
             CommandError::ModuleUnknown => "module.unknown",
             CommandError::CapabilityMissing(_) => "capability.missing",
+            CommandError::EntitlementMissing(_) => "entitlement.missing",
             CommandError::ChangesetNotFound => "changeset.not_found",
             CommandError::ChangesetDecided => "changeset.decided",
             CommandError::ChangesetStale => "changeset.stale",

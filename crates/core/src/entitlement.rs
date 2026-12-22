@@ -1,0 +1,585 @@
+//! What a site is entitled to (`site_entitlement`), and the gate the module
+//! registry asks ([`crate::module::Entitlements`]).
+//!
+//! A feature is a key such as `module:shop` or `shop.checkout`
+//! ([`is_feature_key`]); a module's is `module:<id>`. A feature is gated only
+//! where the operator's price list holds the unit `feature:<key>`:
+//! capability = that name, unit = the period (`30d` or `365d`),
+//! `rial_per_unit` = the amount for the period. Every other feature is free. A feature is entitled while one of its rows has started, has not
+//! ended and is not revoked. A row seen past its end is closed (`ended_at`)
+//! and never counts again, whatever the clock says later. No entitlement
+//! ending deletes any data.
+
+use crate::auth::{Actor, ActorKind};
+use crate::clock::{Clock, to_db};
+use crate::command::{Autonomy, Command, CommandError, FieldErrors};
+use crate::ctx::Ctx;
+use crate::eventlog::{self, NewEvent};
+use crate::ids::IdGen;
+use crate::module::{Entitled, Entitlements, ModuleRegistry, module_feature};
+use crate::notify;
+use crate::wallet::{self, PriceList, WalletError};
+use async_trait::async_trait;
+use chrono::{DateTime, Duration, Utc};
+use schemars::JsonSchema;
+use serde::Deserialize;
+use serde_json::{Value, json};
+use sqlx::{Sqlite, SqliteConnection, SqlitePool, Transaction};
+use std::collections::BTreeMap;
+use std::sync::{Arc, RwLock};
+
+/// The owner is told this long before an entitlement ends, and from then on
+/// may pay for the next period.
+pub const ALERT_DAYS: i64 = 3;
+/// The command the daily job runs.
+pub const EXPIRE_COMMAND: &str = "entitlement.expire";
+/// The permission that job holds.
+pub const SYSTEM_PERMISSION: &str = "entitlement:system";
+/// The permission of `entitlement.grant`; only the System actor may use it.
+pub const GRANT_PERMISSION: &str = "entitlement:grant";
+
+/// A feature key: two or more lowercase words joined by `.` or `:`.
+pub fn is_feature_key(key: &str) -> bool {
+    let word = |w: &str| {
+        w.starts_with(|c: char| c.is_ascii_lowercase())
+            && w.bytes()
+                .all(|b| matches!(b, b'a'..=b'z' | b'0'..=b'9' | b'_'))
+    };
+    key.len() <= 64 && key.contains(['.', ':']) && key.split(['.', ':']).all(word)
+}
+
+/// One feature on sale: the price list's unit and amount for it.
+struct Offer {
+    unit: String,
+    rial: i64,
+}
+
+impl Offer {
+    fn days(&self) -> Option<i64> {
+        period_days(&self.unit)
+    }
+}
+
+/// The periods a feature is sold for; a price list naming another is refused.
+pub(crate) fn period_days(unit: &str) -> Option<i64> {
+    match unit {
+        "30d" => Some(30),
+        "365d" => Some(365),
+        _ => None,
+    }
+}
+
+fn unit_name(feature: &str) -> String {
+    format!("feature:{feature}")
+}
+
+/// `(feature, starts_at, expires_at, ended_at)` of every row not revoked.
+type Held = Vec<(String, String, Option<String>, Option<String>)>;
+
+async fn held(conn: &mut SqliteConnection) -> sqlx::Result<Held> {
+    sqlx::query_as(
+        "SELECT feature, starts_at, expires_at, ended_at FROM site_entitlement
+         WHERE revoked_at IS NULL",
+    )
+    .fetch_all(conn)
+    .await
+}
+
+#[derive(Default)]
+struct Snapshot {
+    /// By feature key.
+    offers: BTreeMap<String, Offer>,
+    held: Held,
+}
+
+impl Snapshot {
+    fn entitled(&self, feature: &str, now: &str) -> Entitled {
+        if !self.offers.contains_key(feature) {
+            return Entitled::Free;
+        }
+        let mut expired = false;
+        for (_, starts, expires, ended) in self.held.iter().filter(|h| h.0 == feature) {
+            if ended.is_some() {
+                expired = true;
+                continue;
+            }
+            if starts.as_str() > now {
+                continue;
+            }
+            if expires.as_deref().is_none_or(|e| e > now) {
+                return Entitled::Yes;
+            }
+            expired = true;
+        }
+        Entitled::No {
+            unit: unit_name(feature),
+            expired,
+        }
+    }
+}
+
+/// The gate: the price list and the site's rows, read into memory.
+pub struct Gate {
+    pool: SqlitePool,
+    clock: Arc<dyn Clock>,
+    /// `[wallet.prices]` of the site config, which wins over the stored list.
+    prices: Option<PriceList>,
+    snapshot: RwLock<Snapshot>,
+}
+
+impl Gate {
+    pub fn new(pool: SqlitePool, clock: Arc<dyn Clock>, prices: Option<PriceList>) -> Gate {
+        Gate {
+            pool,
+            clock,
+            prices,
+            snapshot: RwLock::default(),
+        }
+    }
+
+    /// Closes the rows past their end, on the server's start. The daily
+    /// command does the same on its own transaction.
+    pub async fn close_ended(&self, ids: Arc<dyn IdGen>) -> anyhow::Result<()> {
+        let ctx = Ctx {
+            lang: None,
+            actor: Actor::system(),
+            clock: self.clock.clone(),
+            ids,
+            cause: None,
+        };
+        let mut tx = self.pool.begin_with("BEGIN IMMEDIATE").await?;
+        close(&mut tx, &ctx, None)
+            .await
+            .map_err(anyhow::Error::from)?;
+        tx.commit().await?;
+        Ok(())
+    }
+
+    async fn offers(&self) -> anyhow::Result<BTreeMap<String, Offer>> {
+        let (list, _) = wallet::prices(&self.pool, self.prices.as_ref()).await?;
+        list.validate()?;
+        let units = list.units.into_iter();
+        Ok(units
+            .filter_map(|u| {
+                let feature = u.capability.strip_prefix("feature:")?;
+                // The kernel's own module is never for sale.
+                (is_feature_key(feature) && feature != "module:site").then(|| {
+                    let offer = Offer {
+                        unit: u.unit,
+                        rial: u.rial_per_unit,
+                    };
+                    (feature.to_owned(), offer)
+                })
+            })
+            .collect())
+    }
+}
+
+#[async_trait]
+impl Entitlements for Gate {
+    fn entitled(&self, feature: &str) -> Entitled {
+        let now = to_db(self.clock.now());
+        let s = self.snapshot.read().expect("gate lock");
+        s.entitled(feature, &now)
+    }
+
+    async fn refresh(&self) -> anyhow::Result<()> {
+        let offers = self.offers().await?;
+        let held = held(&mut *self.pool.acquire().await?).await?;
+        *self.snapshot.write().expect("gate lock") = Snapshot { offers, held };
+        Ok(())
+    }
+}
+
+fn db(e: sqlx::Error) -> CommandError {
+    CommandError::Other(e.into())
+}
+
+/// Marks every row past its end, once, with an event.
+async fn close(
+    tx: &mut Transaction<'_, Sqlite>,
+    ctx: &Ctx,
+    command: Option<&str>,
+) -> Result<(), CommandError> {
+    let now = to_db(ctx.clock.now());
+    let ended: Vec<(i64, String, String)> = sqlx::query_as(
+        "UPDATE site_entitlement SET ended_at = ?1
+         WHERE ended_at IS NULL AND revoked_at IS NULL AND expires_at <= ?1
+         RETURNING id, feature, expires_at",
+    )
+    .bind(&now)
+    .fetch_all(&mut **tx)
+    .await
+    .map_err(db)?;
+    for (id, feature, expires) in ended {
+        let after = json!({"feature": feature, "expires_at": expires});
+        event(tx, ctx, command, id, "entitlement.ended", after).await?;
+    }
+    Ok(())
+}
+
+fn invalid(path: &str, code: &str, message: &str) -> CommandError {
+    let mut e = FieldErrors::default();
+    e.insert(path.into(), code.into(), message.into());
+    CommandError::Invalid(e)
+}
+
+/// The module `feature` switches, or `None` for a finer feature. A key that
+/// is not well formed, or names a module this build lacks, is refused.
+fn module_of<'a>(
+    registry: &ModuleRegistry,
+    feature: &'a str,
+) -> Result<Option<&'a str>, CommandError> {
+    let module = feature.strip_prefix("module:");
+    let known = is_feature_key(feature) && module.is_none_or(|m| registry.ids().any(|id| id == m));
+    if known {
+        Ok(module)
+    } else {
+        Err(invalid("/feature", "unknown", "این امکان شناخته نشد."))
+    }
+}
+
+/// Sets the switch of the feature's module, when it has one.
+async fn switch(
+    registry: &ModuleRegistry,
+    tx: &mut Transaction<'_, Sqlite>,
+    ctx: &Ctx,
+    command: &str,
+    module: Option<&str>,
+    turn_on: bool,
+) -> Result<Option<(bool, Option<String>)>, CommandError> {
+    let Some(module) = module else {
+        return Ok(None);
+    };
+    let entitled = Entitled::Yes;
+    let state = registry
+        .settle_tx(tx, ctx, command, module, &entitled, turn_on)
+        .await?;
+    Ok(Some(state))
+}
+
+struct NewRow<'a> {
+    feature: &'a str,
+    source: &'a str,
+    reference: String,
+    starts: DateTime<Utc>,
+    expires: Option<DateTime<Utc>>,
+    note: Option<&'a str>,
+}
+
+/// Writes one row and its event (the note never enters the log).
+async fn insert(
+    tx: &mut Transaction<'_, Sqlite>,
+    ctx: &Ctx,
+    command: &str,
+    r: NewRow<'_>,
+) -> Result<(), CommandError> {
+    let expires = r.expires.map(to_db);
+    let id: i64 = sqlx::query_scalar(
+        "INSERT INTO site_entitlement (feature, source, ref, starts_at, expires_at, note)
+         VALUES (?, ?, ?, ?, ?, ?) RETURNING id",
+    )
+    .bind(r.feature)
+    .bind(r.source)
+    .bind(&r.reference)
+    .bind(to_db(r.starts))
+    .bind(&expires)
+    .bind(r.note)
+    .fetch_one(&mut **tx)
+    .await
+    .map_err(db)?;
+    let after = json!({"feature": r.feature, "source": r.source, "expires_at": expires});
+    event(tx, ctx, Some(command), id, "entitlement.added", after).await
+}
+
+async fn event(
+    tx: &mut Transaction<'_, Sqlite>,
+    ctx: &Ctx,
+    command: Option<&str>,
+    id: i64,
+    name: &str,
+    after: Value,
+) -> Result<(), CommandError> {
+    eventlog::append(
+        tx,
+        ctx,
+        command,
+        NewEvent {
+            entity_type: "entitlement",
+            entity_id: &id.to_string(),
+            event: name,
+            before: None,
+            after: Some(after),
+            changed: None,
+        },
+    )
+    .await?;
+    Ok(())
+}
+
+/// `entitlement.purchase`: the wallet capture, the row and the switch, all
+/// in one transaction.
+pub struct Purchase {
+    pub registry: ModuleRegistry,
+    pub gate: Arc<Gate>,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct PurchaseInput {
+    /// A feature key, e.g. `module:shop`.
+    pub feature: String,
+}
+
+#[async_trait]
+impl Command for Purchase {
+    const NAME: &'static str = "entitlement.purchase";
+    const DESCRIPTION: &'static str = "Unlock a feature for one period, paid from the wallet.";
+    const PERMISSION: &'static str = "entitlement:purchase";
+    const AUTONOMY: Autonomy = Autonomy::Never;
+    type Input = PurchaseInput;
+    type Output = Value;
+
+    async fn execute(&self, ctx: &Ctx, input: PurchaseInput) -> Result<Value, CommandError> {
+        let feature = input.feature.as_str();
+        let module = module_of(&self.registry, feature)?;
+        if let Some(cap) = module.and_then(|m| self.registry.missing_capability(m)) {
+            return Err(CommandError::CapabilityMissing(cap.to_owned()));
+        }
+        let offers = self.gate.offers().await?;
+        let Some((offer, days)) = offers.get(feature).and_then(|o| Some((o, o.days()?))) else {
+            return Err(invalid("/feature", "not_sold", "این امکان فروشی نیست."));
+        };
+        let now = ctx.clock.now();
+        let mut tx = self
+            .gate
+            .pool
+            .begin_with("BEGIN IMMEDIATE")
+            .await
+            .map_err(db)?;
+        // Never paid twice: a feature held past the renewal window is
+        // refused, and a renewal inside it starts where the last one ends.
+        let mut from = now;
+        for (f, _, expires, ended) in held(&mut tx).await.map_err(db)? {
+            if f != feature || ended.is_some() {
+                continue;
+            }
+            let end = match expires {
+                Some(e) => DateTime::parse_from_rfc3339(&e)
+                    .map_err(|e| CommandError::Other(e.into()))?
+                    .with_timezone(&Utc),
+                None => DateTime::<Utc>::MAX_UTC,
+            };
+            from = from.max(end);
+        }
+        if from > now + Duration::days(ALERT_DAYS) {
+            let message = "این امکان همین حالا فعال است.";
+            return Err(invalid("/feature", "already_held", message));
+        }
+        let unit = unit_name(feature);
+        let entry = wallet::spend_tx(&mut tx, ctx, offer.rial, &unit, &offer.unit)
+            .await
+            .map_err(|e| match e {
+                WalletError::InsufficientFunds { .. } => invalid(
+                    "/feature",
+                    "insufficient_funds",
+                    "موجودی کیف پول کافی نیست.",
+                ),
+                e => CommandError::Other(e.into()),
+            })?;
+        let expires = from + Duration::days(days);
+        let row = NewRow {
+            feature,
+            source: "purchase",
+            reference: format!("ledger:{entry}"),
+            starts: from,
+            expires: Some(expires),
+            note: None,
+        };
+        insert(&mut tx, ctx, Self::NAME, row).await?;
+        // A renewal keeps the switch as the owner left it.
+        let first = from == now;
+        let state = switch(&self.registry, &mut tx, ctx, Self::NAME, module, first).await?;
+        tx.commit().await.map_err(db)?;
+        let enabled = state.as_ref().map(|s| s.0);
+        if let (Some(module), Some(state)) = (module, state) {
+            self.registry.remember(module, state);
+        }
+        self.gate.refresh().await?;
+        Ok(json!({"feature": feature, "expires_at": to_db(expires), "enabled": enabled}))
+    }
+}
+
+/// `entitlement.grant`: the operator's entitlement, with no charge. The
+/// site's own users hold every permission of the site, so the actor kind is
+/// what keeps this the operator's: System only (`karb entitlement grant`).
+pub struct Grant {
+    pub registry: ModuleRegistry,
+    pub gate: Arc<Gate>,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct GrantInput {
+    /// A feature key, e.g. `module:shop`.
+    pub feature: String,
+    /// RFC 3339; no value: no end.
+    #[serde(default)]
+    pub until: Option<String>,
+    #[serde(default)]
+    pub note: String,
+}
+
+#[async_trait]
+impl Command for Grant {
+    const NAME: &'static str = "entitlement.grant";
+    const DESCRIPTION: &'static str = "Give this site a feature without a charge (operator).";
+    const PERMISSION: &'static str = GRANT_PERMISSION;
+    const AUTONOMY: Autonomy = Autonomy::Never;
+    type Input = GrantInput;
+    type Output = Value;
+
+    async fn execute(&self, ctx: &Ctx, input: GrantInput) -> Result<Value, CommandError> {
+        if ctx.actor.kind != ActorKind::System {
+            return Err(CommandError::Forbidden {
+                reason: "only the operator may grant a feature".into(),
+            });
+        }
+        let feature = input.feature.as_str();
+        let module = module_of(&self.registry, feature)?;
+        let now = ctx.clock.now();
+        let until = match input.until.as_deref() {
+            None => None,
+            Some(u) => Some(
+                DateTime::parse_from_rfc3339(u)
+                    .ok()
+                    .map(|t| t.with_timezone(&Utc))
+                    .filter(|t| *t > now)
+                    .ok_or_else(|| invalid("/until", "invalid", "a future RFC 3339 time"))?,
+            ),
+        };
+        if input.note.chars().count() > 300 {
+            return Err(invalid("/note", "maxLength", "at most 300 characters"));
+        }
+        let mut tx = self
+            .gate
+            .pool
+            .begin_with("BEGIN IMMEDIATE")
+            .await
+            .map_err(db)?;
+        let row = NewRow {
+            feature,
+            source: "grant",
+            reference: ctx.actor.sub.clone(),
+            starts: now,
+            expires: until,
+            note: Some(&input.note)
+                .filter(|n| !n.is_empty())
+                .map(String::as_str),
+        };
+        insert(&mut tx, ctx, Self::NAME, row).await?;
+        let state = switch(&self.registry, &mut tx, ctx, Self::NAME, module, false).await?;
+        tx.commit().await.map_err(db)?;
+        let enabled = state.as_ref().map(|s| s.0);
+        if let (Some(module), Some(state)) = (module, state) {
+            self.registry.remember(module, state);
+        }
+        self.gate.refresh().await?;
+        Ok(json!({"feature": feature, "expires_at": until.map(to_db), "enabled": enabled}))
+    }
+}
+
+/// `entitlement.expire`, run daily: tells the owner of an entitlement about
+/// to end, and sets every switch by what is held now.
+pub struct Expire {
+    pub registry: ModuleRegistry,
+    pub gate: Arc<Gate>,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct ExpireInput {}
+
+#[async_trait]
+impl Command for Expire {
+    const NAME: &'static str = "entitlement.expire";
+    const DESCRIPTION: &'static str = "Apply ended entitlements and announce the ones ending soon.";
+    const PERMISSION: &'static str = SYSTEM_PERMISSION;
+    const AUTONOMY: Autonomy = Autonomy::Never;
+    type Input = ExpireInput;
+    type Output = Value;
+
+    async fn execute(&self, ctx: &Ctx, _input: ExpireInput) -> Result<Value, CommandError> {
+        let offers = self.gate.offers().await?;
+        let now = to_db(ctx.clock.now());
+        let soon = to_db(ctx.clock.now() + Duration::days(ALERT_DAYS));
+        let mut tx = self
+            .gate
+            .pool
+            .begin_with("BEGIN IMMEDIATE")
+            .await
+            .map_err(db)?;
+        // Ending soon, with nothing held that lasts longer, and not yet told.
+        let ending: Vec<(i64, String, String)> = sqlx::query_as(
+            "SELECT e.id, e.feature, e.expires_at FROM site_entitlement e
+             WHERE e.revoked_at IS NULL AND e.alerted_at IS NULL AND e.ended_at IS NULL
+               AND e.expires_at > ?1 AND e.expires_at <= ?2
+               AND NOT EXISTS (SELECT 1 FROM site_entitlement l
+                 WHERE l.feature = e.feature AND l.revoked_at IS NULL
+                   AND (l.expires_at IS NULL OR l.expires_at > e.expires_at))",
+        )
+        .bind(&now)
+        .bind(&soon)
+        .fetch_all(&mut *tx)
+        .await
+        .map_err(db)?;
+        let mut alerted = 0;
+        for (id, feature, expires) in ending {
+            if !offers.contains_key(&feature) {
+                continue;
+            }
+            let module = feature.strip_prefix("module:");
+            let label = module.and_then(|m| self.registry.label(m));
+            let label = label.unwrap_or("یکی از امکانات سایت");
+            let text = format!(
+                "دسترسی به «{label}» به‌زودی تمام می‌شود؛ برای ادامه، آن را از صفحهٔ \
+                 «امکانات سایت» تمدید کنید. داده‌هایتان می‌ماند."
+            );
+            // With no channel set up nothing is marked: the next run tries again.
+            if notify::owner(&mut tx, ctx, &text).await? {
+                sqlx::query("UPDATE site_entitlement SET alerted_at = ? WHERE id = ?")
+                    .bind(&now)
+                    .bind(id)
+                    .execute(&mut *tx)
+                    .await
+                    .map_err(db)?;
+                let after = json!({"feature": feature, "expires_at": expires});
+                let command = Some(Self::NAME);
+                event(&mut tx, ctx, command, id, "entitlement.ending", after).await?;
+                alerted += 1;
+            }
+        }
+        close(&mut tx, ctx, Some(Self::NAME)).await?;
+        let snapshot = Snapshot {
+            offers,
+            held: held(&mut tx).await.map_err(db)?,
+        };
+        let mut states = Vec::new();
+        for module in self.registry.ids() {
+            let entitled = snapshot.entitled(&module_feature(module), &now);
+            let state = self
+                .registry
+                .settle_tx(&mut tx, ctx, Self::NAME, module, &entitled, false)
+                .await?;
+            states.push((module, state));
+        }
+        tx.commit().await.map_err(db)?;
+        let mut off = 0;
+        for (module, state) in states {
+            off += usize::from(!state.0);
+            self.registry.remember(module, state);
+        }
+        self.gate.refresh().await?;
+        Ok(json!({"alerted": alerted, "off": off}))
+    }
+}
