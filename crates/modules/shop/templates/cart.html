@@ -21,7 +21,7 @@
 </ul>
 {% if data.ordering and data["items"] %}<h2>{{ t("shop.order.delivery") }}</h2>
 <div class="shop-choices">{% for m in data.delivery %}
-<a class="shop-choice" href="{{ (bp ~ "/cart?" ~ m.query)|safe_url }}"{% if m.chosen %} aria-current="true"{% endif %}><span><span>{{ m.name }}</span><span>{% if m.price_rial %}{{ m.price_rial|toman }}{% else %}{{ t("shop.order.free") }}{% endif %}</span></span></a>{% endfor %}
+<a class="shop-choice" href="{{ (bp ~ "/cart?" ~ m.query)|safe_url }}"{% if m.chosen %} aria-current="true"{% endif %}><span><span>{{ m.name }}</span><strong>{{ m.total_rial|toman }}</strong></span></a>{% endfor %}
 </div>{% endif %}
 <dl class="shop-sums">
 <div><dt>{{ t("shop.cart.items") }}</dt><dd>{{ data.items_rial|toman }}</dd></div>

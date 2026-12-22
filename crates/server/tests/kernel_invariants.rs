@@ -31,6 +31,7 @@ use karb_core::{
 use karb_server::analytics::Visit;
 use karb_server::app::{AppState, build_state};
 use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
 use sqlx::{AssertSqlSafe, SqlitePool};
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -599,7 +600,7 @@ fn sample(type_: &str, n: u32) -> Value {
         "shop_order" => json!({"items": "k1-shop-product:1", "delivery": "k1-shop-delivery",
             "payment_method": "card", "name": format!("مریم {n}"), "mobile": "09121234567",
             "province": "تهران", "city": "تهران", "address": "خیابان یک", "agree": "1",
-            "token": format!("{n:048x}")}),
+            "token": format!("{n:048x}"), "key": format!("{n:048x}")}),
         "shop_delivery_method" => {
             json!({"name": format!("پیک {n}"), "price_rial": n, "position": n, "active": true})
         }
@@ -762,9 +763,18 @@ fn order_row(number: u32, state: &str, token: u32) -> String {
         "delivery_rial": 0, "total_rial": 1, "name": "k1", "mobile": "09121234567",
         "province": "k1", "city": "k1", "address": "k1", "postal_code": "", "note": "",
         "cancel_reason": "", "items": "", "delivery": "", "agree": "", "agreed_to": "k1",
-        "agreed_at": null, "token": format!("{token:048x}"), "placed_at": null,
+        "agreed_at": null, "token": "", "token_hash": token_hash(token), "key": "",
+        "key_hash": "", "placed_at": null,
         "blanked_at": null})
     .to_string()
+}
+
+/// What an order row keeps of its token.
+fn token_hash(token: u32) -> String {
+    Sha256::digest(format!("{token:048x}").as_bytes())
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect()
 }
 
 async fn insert_row(w: &World, table: &str, id: &str, data: &str, at: &str) {

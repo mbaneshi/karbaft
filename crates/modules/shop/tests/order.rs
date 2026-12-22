@@ -94,7 +94,7 @@ fn order(store: &Store, token: &str) -> Value {
     json!({"items": "case:2,charger:1", "delivery": store.courier, "payment_method": "card",
         "name": "مریم آزمایشی", "mobile": "۰۹۱۲۱۲۳۴۵۶۷", "province": "فارس", "city": "شیراز",
         "address": "خیابان نمونه، پلاک ۷", "postal_code": "۷۱۳۴۵-۶۷۸۹۰", "note": "زنگ دوم",
-        "agree": "1", "token": token})
+        "agree": "1", "token": token, "key": token})
 }
 
 /// The buyer's values, as they must appear nowhere but on the order's row.
@@ -234,10 +234,11 @@ async fn each_refusal_stores_nothing() {
         ("mobile", "", "phone"),
         ("postal_code", "123", "postal_code"),
         ("agree", "", "consent"),
-        ("token", "", "token"),
-        ("token", "abc", "token"),
-        ("token", &letters, "token"),
-        ("token", &short, "token"),
+        ("province", "نارنیا", "province"),
+        ("key", "", "key"),
+        ("key", "abc", "key"),
+        ("key", &letters, "key"),
+        ("key", &short, "key"),
     ];
     for (field, value, code) in cases {
         let mut form = order(&st, &token());
@@ -268,8 +269,15 @@ async fn a_double_submit_makes_one_order() {
     let st = store().await;
     let token = token();
     intake(&st, order(&st, &token)).await.unwrap();
+    // Everything identical (the server then makes the same token).
     let second = codes(intake(&st, order(&st, &token)).await.unwrap_err());
-    assert_eq!(second[0].1, "token.taken");
+    assert_eq!(second, [("/data/token".to_owned(), "again".to_owned())]);
+    // The same key with other content (the server makes another token).
+    let mut other = order(&st, &token);
+    other["city"] = json!("مرودشت");
+    other["token"] = json!(self::token());
+    let third = codes(intake(&st, other).await.unwrap_err());
+    assert_eq!(third, [("/data/key".to_owned(), "sent".to_owned())]);
     assert_eq!(orders(&st).await, 1);
     // The refused one took no number.
     let (next, _) = placed(&st).await;
@@ -356,6 +364,9 @@ async fn the_generated_writes_cannot_move_an_order_wrongly_or_change_its_amounts
         ("lines", json!([])),
         ("number", json!(1)),
         ("token", json!(token())),
+        ("key", json!(token())),
+        ("token_hash", json!("0".repeat(64))),
+        ("key_hash", json!("0".repeat(64))),
         ("payment_method", json!("on_delivery")),
         ("placed_at", json!("2020-01-01T00:00:00.000Z")),
         ("state", json!("delivered")),
@@ -398,7 +409,10 @@ async fn the_generated_writes_cannot_move_an_order_wrongly_or_change_its_amounts
     let made = st.s.create("shop_order", order(&st, "")).await.unwrap();
     let row = data(&st, &made).await;
     assert_eq!(row["total_rial"], 9_600_000);
-    assert_eq!(row["token"].as_str().unwrap().len(), 48);
+    assert_eq!(
+        (row["token"].as_str(), row["token_hash"].as_str()),
+        (Some(""), Some(""))
+    );
 }
 
 #[tokio::test]
@@ -595,7 +609,7 @@ async fn old_finished_orders_lose_the_buyer_and_keep_the_sale() {
         "items_rial",
         "delivery_rial",
         "total_rial",
-        "token",
+        "token_hash",
     ] {
         assert_eq!(row[field], sale[field], "{field}");
     }
@@ -658,6 +672,7 @@ async fn an_overlong_value_is_refused_for_every_field_a_visitor_sends() {
         ("delivery", long("a", 65)),
         ("agree", long("1", 9)),
         ("token", long("a", 49)),
+        ("key", long("a", 49)),
     ];
     let mut accepted = vec![];
     for (field, value) in cases {
@@ -701,4 +716,50 @@ async fn an_overlong_value_is_refused_for_every_field_a_visitor_sends() {
     form["mobile"] = json!(format!("0912{}1234567", long(" ", 40)));
     let id = intake(&st, form).await.unwrap();
     assert_eq!(data(&st, &id).await["mobile"], "09121234567");
+}
+
+/// The token is a key to a page, not data: neither it nor the form's key is
+/// in any column of any table, the event log among them.
+#[tokio::test]
+async fn neither_the_token_nor_the_key_is_stored_anywhere() {
+    let st = store().await;
+    let token = token();
+    let mut form = order(&st, &token);
+    let key = self::token();
+    form["key"] = json!(key);
+    // A hash a form sends is not an intake field: the row's own is kept.
+    form["token_hash"] = json!("chosen");
+    form["key_hash"] = json!("chosen");
+    let id = intake(&st, form).await.unwrap();
+    claim(&st, &format!("orders/{token}"), "1234")
+        .await
+        .unwrap();
+    let row = data(&st, &id).await;
+    assert_eq!(row["token_hash"].as_str().unwrap().len(), 64);
+    assert_ne!(row["key_hash"], "chosen");
+
+    let tables: Vec<String> =
+        sqlx::query_scalar("SELECT name FROM sqlite_master WHERE type = 'table'")
+            .fetch_all(st.s.pool())
+            .await
+            .unwrap();
+    for table in tables {
+        let columns: Vec<String> = sqlx::query_scalar("SELECT name FROM pragma_table_info(?)")
+            .bind(&table)
+            .fetch_all(st.s.pool())
+            .await
+            .unwrap();
+        for column in columns {
+            for secret in [&token, &key] {
+                let found: i64 = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+                    "SELECT COUNT(*) FROM \"{table}\" WHERE instr(CAST(\"{column}\" AS TEXT), ?) > 0"
+                )))
+                .bind(secret)
+                .fetch_one(st.s.pool())
+                .await
+                .unwrap();
+                assert_eq!(found, 0, "{table}.{column} holds a secret");
+            }
+        }
+    }
 }

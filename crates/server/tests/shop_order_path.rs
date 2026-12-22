@@ -24,6 +24,8 @@ struct T {
     app: Router,
     state: AppState,
     admin: Ctx,
+    /// Made at run time.
+    password: String,
     _dir: tempfile::TempDir,
 }
 
@@ -66,6 +68,7 @@ async fn setup(selling: bool) -> T {
         app,
         state,
         admin,
+        password,
         _dir: dir,
     };
     let category = run(
@@ -132,7 +135,10 @@ async fn post(t: &T, uri: &str, fields: &[(&str, String)]) -> (StatusCode, Optio
         .iter()
         .map(|(k, v)| format!("{k}={}", enc(v)))
         .collect();
-    let peer: SocketAddr = "203.0.113.9:40000".parse().unwrap();
+    // A new address each time: the per-address form limit is not the subject.
+    static NEXT: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(1);
+    let host = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let peer = SocketAddr::from(([203, 0, 113, host], 40000));
     let req = Request::post(uri)
         .header(header::CONTENT_TYPE, "application/x-www-form-urlencoded")
         .extension(ConnectInfo(peer))
@@ -150,8 +156,135 @@ fn after<'a>(body: &'a str, before: &str) -> &'a str {
     &rest[..rest.find('"').unwrap()]
 }
 
+/// The address of the tables and columns that hold `secret`.
+async fn holding(t: &T, secret: &str) -> Vec<String> {
+    let tables: Vec<String> =
+        sqlx::query_scalar("SELECT name FROM sqlite_master WHERE type = 'table'")
+            .fetch_all(&t.state.pool)
+            .await
+            .unwrap();
+    let mut found = vec![];
+    for table in tables {
+        let columns: Vec<String> = sqlx::query_scalar("SELECT name FROM pragma_table_info(?)")
+            .bind(&table)
+            .fetch_all(&t.state.pool)
+            .await
+            .unwrap();
+        for column in columns {
+            let n: i64 = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+                "SELECT COUNT(*) FROM \"{table}\" WHERE instr(CAST(\"{column}\" AS TEXT), ?) > 0"
+            )))
+            .bind(secret)
+            .fetch_one(&t.state.pool)
+            .await
+            .unwrap();
+            if n > 0 {
+                found.push(format!("{table}.{column}"));
+            }
+        }
+    }
+    found
+}
+
+/// The owner's CSV export of one table, as the dashboard downloads it.
+async fn export(t: &T, table: &str) -> String {
+    let login = json!({"username": "admin", "password": t.password}).to_string();
+    let res = t
+        .app
+        .clone()
+        .oneshot(
+            Request::post("/v1/auth/login")
+                .header(header::CONTENT_TYPE, "application/json")
+                .body(Body::from(login))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(res.status(), StatusCode::NO_CONTENT);
+    let cookie = res.headers()[header::SET_COOKIE]
+        .to_str()
+        .unwrap()
+        .split(';')
+        .next()
+        .unwrap()
+        .to_owned();
+    let (status, _, csv) = send(
+        t,
+        Request::post("/v1/daftar/export")
+            .header(header::CONTENT_TYPE, "application/json")
+            .header(header::COOKIE, cookie)
+            .body(Body::from(json!({"table": table}).to_string()))
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{csv}");
+    csv
+}
+
 const NOINDEX: &str = "<meta name=\"robots\" content=\"noindex\">";
 const REFERRER: &str = "<meta name=\"referrer\" content=\"same-origin\">";
+
+/// Status, `Location` and body, with the headers a private page must carry.
+async fn private(t: &T, uri: &str) -> (StatusCode, String) {
+    let res = t
+        .app
+        .clone()
+        .oneshot(Request::get(uri).body(Body::empty()).unwrap())
+        .await
+        .unwrap();
+    assert_eq!(res.headers()[header::CACHE_CONTROL], "no-store", "{uri}");
+    assert_eq!(
+        res.headers()[header::REFERRER_POLICY],
+        "same-origin",
+        "{uri}"
+    );
+    let status = res.status();
+    let body = res.into_body().collect().await.unwrap().to_bytes();
+    (status, String::from_utf8(body.to_vec()).unwrap())
+}
+
+/// The order form of `/checkout?items=...` filled in by a made-up buyer:
+/// its address and fields, without the tick.
+async fn filled(t: &T, items: &str) -> (String, Vec<(&'static str, String)>) {
+    let (status, page) = private(t, &format!("/checkout?items={items}")).await;
+    assert_eq!(status, StatusCode::OK, "{page}");
+    let action = after(
+        &page,
+        "class=\"lead shop-checkout\" method=\"post\" action=\"",
+    )
+    .to_owned();
+    let key = after(&page, "name=\"key\" value=\"").to_owned();
+    assert_eq!(key.len(), 48);
+    assert_eq!(action, format!("/checkout/{key}/{items}"));
+    let fields = vec![
+        ("website", String::new()),
+        ("items", items.to_owned()),
+        ("key", key),
+        ("name", "خریدار آزمایشی".to_owned()),
+        ("mobile", "09121234567".to_owned()),
+        ("province", "فارس".to_owned()),
+        ("city", "شیراز".to_owned()),
+        ("address", "خیابان نمونه".to_owned()),
+        ("postal_code", String::new()),
+        ("note", String::new()),
+        (
+            "delivery",
+            after(&page, "name=\"delivery\" value=\"").to_owned(),
+        ),
+        ("payment_method", "card".to_owned()),
+    ];
+    (action, fields)
+}
+
+async fn order_rows(t: &T) -> Vec<Value> {
+    let rows: Vec<String> = sqlx::query_scalar("SELECT data FROM shop_shop_order")
+        .fetch_all(&t.state.pool)
+        .await
+        .unwrap();
+    rows.iter()
+        .map(|r| serde_json::from_str(r).unwrap())
+        .collect()
+}
 
 #[tokio::test]
 async fn an_order_is_placed_without_script_and_reaches_the_owner() {
@@ -162,76 +295,97 @@ async fn an_order_is_placed_without_script_and_reaches_the_owner() {
     assert!(page.contains("action=\"/checkout\""), "{page}");
     assert!(page.contains("<option value=\"case:2\">۲</option>"));
 
-    let (status, cart) = get(&t, "/cart?items=case:2,nothing:1").await;
+    let (status, cart) = private(&t, "/cart?items=case:2,nothing:1").await;
     assert_eq!(status, StatusCode::OK);
     assert!(cart.contains("۵۶۰٬۰۰۰ تومان"), "items and courier: {cart}");
     assert!(cart.contains("در جمع نیامده"), "the unavailable line");
     assert!(cart.contains("/cart?items=case:3,nothing:1&amp;delivery="));
     assert!(cart.contains(NOINDEX) && cart.contains(REFERRER));
 
-    // As the product page's form sends it.
-    let (status, checkout) = get(&t, "/checkout?items=case%3A2").await;
-    assert_eq!(status, StatusCode::OK, "{checkout}");
+    let (_, checkout) = private(&t, "/checkout?items=case%3A2").await;
     assert!(checkout.contains(NOINDEX) && checkout.contains(REFERRER));
-    let action = after(
-        &checkout,
-        "class=\"lead shop-checkout\" method=\"post\" action=\"",
-    );
-    let token = after(&checkout, "name=\"token\" value=\"").to_owned();
-    assert_eq!(token.len(), 48);
-    assert_eq!(action, format!("/checkout/{token}/case:2"));
-    let delivery = after(&checkout, "name=\"delivery\" value=\"").to_owned();
-    assert!(
-        checkout.contains("۵۶۰٬۰۰۰ تومان"),
-        "the total with delivery"
-    );
+    for words in [
+        "همین الان پولی پرداخت نمی‌شود",
+        "همان‌جا پرداخت کنید",
+        "ثبت سفارش، پرداخت نیست.",
+        "مبلغ کل با «پیک»",
+        "<option value=\"فارس\">",
+    ] {
+        assert!(checkout.contains(words), "{words}: {checkout}");
+    }
 
-    let mut fields = vec![
-        ("website", String::new()),
-        ("items", "case:2".to_owned()),
-        ("token", token.clone()),
-        ("name", "خریدار آزمایشی".to_owned()),
-        ("mobile", "09121234567".to_owned()),
-        ("province", "فارس".to_owned()),
-        ("city", "شیراز".to_owned()),
-        ("address", "خیابان نمونه".to_owned()),
-        ("postal_code", String::new()),
-        ("note", String::new()),
-        ("delivery", delivery),
-        ("payment_method", "card".to_owned()),
-    ];
+    let (action, mut fields) = filled(&t, "case:2").await;
     // Without the tick: the form again, under its field, with what was typed.
-    let (status, _, refused) = post(&t, action, &fields).await;
+    let (status, _, refused) = post(&t, &action, &fields).await;
     assert_eq!(status, StatusCode::OK, "{refused}");
     assert!(refused.contains("id=\"order-agree-error\""), "{refused}");
     assert!(refused.contains("value=\"خریدار آزمایشی\""));
     fields.push(("agree", "1".to_owned()));
 
-    let (status, location, body) = post(&t, action, &fields).await;
+    // What a visitor posts as the server's own fields is not used.
+    let chosen = "a".repeat(48);
+    let mut tampered = fields.clone();
+    tampered.push(("token", chosen.clone()));
+    tampered.push(("token_hash", "b".repeat(64)));
+    tampered.push(("key_hash", "c".repeat(64)));
+    tampered.push(("next", "https://example.org/".to_owned()));
+    let (status, location, body) = post(&t, &action, &tampered).await;
     assert_eq!(status, StatusCode::SEE_OTHER, "{body}");
     let to = location.unwrap();
-    assert_eq!(to, format!("{action}?sent=1"));
-    let link = format!("href=\"/orders/{token}\"");
-    let (_, done) = get(&t, &to).await;
-    assert!(done.contains(&link) && done.contains("۱۰۰۱"), "{done}");
-    assert!(!done.contains("خریدار آزمایشی"));
-    assert!(done.contains(NOINDEX) && done.contains(REFERRER));
-    // Sent twice: one order, and the same answer.
-    let (status, _, twice) = post(&t, action, &fields).await;
-    assert_eq!(status, StatusCode::OK, "{twice}");
-    assert!(twice.contains(&link), "{twice}");
+    let token = to
+        .strip_prefix("/orders/")
+        .and_then(|rest| rest.strip_suffix("?placed=1"))
+        .unwrap_or_else(|| panic!("{to}"))
+        .to_owned();
+    assert_eq!(token.len(), 48);
+    assert_ne!(token, chosen);
+    assert_eq!(
+        get(&t, &format!("/orders/{chosen}")).await.0,
+        StatusCode::NOT_FOUND
+    );
+    let row = order_rows(&t).await.remove(0);
+    assert_ne!(row["token_hash"], "b".repeat(64));
+    assert_ne!(row["key_hash"], "c".repeat(64));
 
-    let (status, order) = get(&t, &format!("/orders/{token}")).await;
+    // The landing: placed, the card, what to do, keep the address.
+    let (status, placed) = private(&t, &to).await;
     assert_eq!(status, StatusCode::OK);
-    assert!(order.contains(NOINDEX) && order.contains(REFERRER));
-    assert!(order.contains("۰۹۱۲•••۴۵۶۷"), "the mobile masked: {order}");
-    assert!(order.contains("0000 0000 0000 0000"), "the card");
-    for hidden in [
-        "خریدار آزمایشی",
-        "خیابان نمونه",
-        "09121234567",
-        "۰۹۱۲۱۲۳۴۵۶۷",
+    for words in [
+        "سفارش شما ثبت شد.",
+        "۱۰۰۱",
+        "0000 0000 0000 0000",
+        "این نشانی را نگه دارید",
+        "با شمارهٔ سفارش به فروشگاه زنگ بزنید",
+        "تماس می‌گیریم.",
     ] {
+        assert!(placed.contains(words), "{words}: {placed}");
+    }
+    assert!(placed.contains(&format!("/orders/{token}</bdi>")));
+    assert!(placed.contains(NOINDEX) && placed.contains(REFERRER));
+
+    // The same form again lands on the same order; nothing new is stored.
+    let (status, again, body) = post(&t, &action, &fields).await;
+    assert_eq!(status, StatusCode::SEE_OTHER, "{body}");
+    assert_eq!(again.as_deref(), Some(to.as_str()));
+    // With anything changed it reveals nothing.
+    let mut other = fields.clone();
+    other.iter_mut().find(|(k, _)| *k == "city").unwrap().1 = "مرودشت".to_owned();
+    let (status, location, body) = post(&t, &action, &other).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(location, None);
+    assert!(body.contains("پیش‌تر فرستاده شده است"), "{body}");
+    assert!(!body.contains(&token) && !body.contains("/orders/") && !body.contains("۱۰۰۱"));
+    // Neither does the form's own address.
+    let (_, form) = private(&t, &action).await;
+    assert!(!form.contains(&token) && !form.contains("/orders/") && !form.contains("۱۰۰۱"));
+    assert_eq!(order_rows(&t).await.len(), 1);
+
+    let (status, order) = private(&t, &format!("/orders/{token}")).await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(order.contains("••••••••۵۶۷"), "the mobile masked: {order}");
+    assert!(!order.contains("سفارش شما ثبت شد."));
+    for hidden in ["خریدار آزمایشی", "خیابان نمونه", "09121234567", "۰۹۱۲"]
+    {
         assert!(!order.contains(hidden), "{hidden}");
     }
 
@@ -241,37 +395,83 @@ async fn an_order_is_placed_without_script_and_reaches_the_owner() {
     assert!(bad.contains("id=\"pay-digits-error\""), "{bad}");
     let (status, location, _) = post(&t, &claim, &[("digits", "4321".to_owned())]).await;
     assert_eq!(status, StatusCode::SEE_OTHER);
-    let (_, claimed) = get(&t, &location.unwrap()).await;
+    let (_, claimed) = private(&t, &location.unwrap()).await;
     assert!(claimed.contains("در انتظار بررسی"), "{claimed}");
 
-    // The owner's lists.
-    let list = t
-        .state
-        .modules
-        .entity("shop_order")
-        .expect("orders are a record type");
-    assert!(list.schema["x-menu"] != false);
-    let rows: Vec<String> = sqlx::query_scalar("SELECT data FROM shop_shop_order")
-        .fetch_all(&t.state.pool)
-        .await
-        .unwrap();
-    assert_eq!(rows.len(), 1);
-    let row: Value = serde_json::from_str(&rows[0]).unwrap();
+    // The owner's list; the token is in no table, export or event.
+    let row = order_rows(&t).await.remove(0);
     assert_eq!(row["total_rial"], 5_600_000);
     assert_eq!(row["payment_state"], "claimed");
+    assert_eq!(holding(&t, &token).await, Vec::<String>::new());
+    for (table, held) in [
+        ("shop_shop_order", "شیراز"),
+        ("shop_shop_payment_claim", "4321"),
+    ] {
+        let csv = export(&t, table).await;
+        assert!(csv.contains(held), "the export has the rows: {csv}");
+        assert!(!csv.contains(&token), "{table}: {csv}");
+    }
 
     // No address of these pages is in the sitemap.
     let (_, sitemap) = get(&t, "/sitemap.xml").await;
     for part in ["/cart", "/checkout", "/orders"] {
         assert!(!sitemap.contains(part), "{part}: {sitemap}");
     }
-    // Only a token a loader could have made opens anything.
     for uri in [
         "/orders/abc".to_owned(),
         format!("/orders/{}", "0".repeat(48)),
         "/checkout/abc/case:1".to_owned(),
     ] {
-        assert_eq!(get(&t, &uri).await.0, StatusCode::NOT_FOUND, "{uri}");
+        assert_eq!(private(&t, &uri).await.0, StatusCode::NOT_FOUND, "{uri}");
+    }
+}
+
+#[tokio::test]
+async fn the_sum_is_the_same_in_the_cart_at_checkout_and_on_the_order() {
+    let t = setup(true).await;
+    for (name, price, position) in [("حضوری", 0, 2), ("پست", 900_000, 3)] {
+        run(
+            &t,
+            "shop_delivery_method.create",
+            json!({"name": name, "price_rial": price, "position": position, "active": true}),
+        )
+        .await;
+    }
+    let methods: Vec<(String, String)> =
+        sqlx::query_as("SELECT id, json_extract(data, '$.name') FROM shop_shop_delivery_method")
+            .fetch_all(&t.state.pool)
+            .await
+            .unwrap();
+    assert_eq!(methods.len(), 3);
+    // 2 x 250,000 toman, and each way's price.
+    for (id, name) in methods {
+        let sum = match name.as_str() {
+            "پیک" => "۵۶۰٬۰۰۰ تومان",
+            "پست" => "۵۹۰٬۰۰۰ تومان",
+            _ => "۵۰۰٬۰۰۰ تومان",
+        };
+        // The label of the choice, in the cart and at checkout.
+        let label = format!("<span>{name}</span><strong>{sum}</strong>");
+        let (_, cart) = private(&t, &format!("/cart?items=case:2&delivery={id}")).await;
+        assert!(cart.contains(&label), "{name}: {cart}");
+        assert!(cart.contains(&format!("<dd>{sum}</dd>")), "{name}: {cart}");
+        let (_, checkout) = private(&t, &format!("/checkout?items=case:2&delivery={id}")).await;
+        assert!(checkout.contains(&label), "{name}: {checkout}");
+        assert!(
+            checkout.contains(&format!("«{name}»</dt><dd>{sum}</dd>")),
+            "{name}"
+        );
+
+        let (action, mut fields) = filled(&t, "case:2").await;
+        fields.iter_mut().find(|(k, _)| *k == "delivery").unwrap().1 = id;
+        fields.push(("agree", "1".to_owned()));
+        let (status, location, body) = post(&t, &action, &fields).await;
+        assert_eq!(status, StatusCode::SEE_OTHER, "{body}");
+        let (_, order) = private(&t, &location.unwrap()).await;
+        assert!(
+            order.contains(&format!("<dd>{sum}</dd>")),
+            "{name}: {order}"
+        );
     }
 }
 

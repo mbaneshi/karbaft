@@ -2,6 +2,7 @@
 <style>
 .shop-order { display: grid; gap: var(--space-gap-stack); max-inline-size: 40rem; margin-inline: auto; }
 .shop-order :is(h1, h2, p) { margin: 0; }
+.shop-pay { display: grid; gap: var(--space-gap-stack); }
 .shop-lines { display: grid; gap: var(--space-gap-inline); }
 .shop-line { display: grid; grid-template-columns: 4.5rem minmax(0, 1fr); gap: var(--space-gap-inline); align-items: start; padding: var(--space-gap-inline); }
 .shop-line-text { display: grid; gap: var(--space-gap-inline); min-inline-size: 0; }
@@ -17,7 +18,7 @@
 .shop-sums :is(dt, dd) { margin: 0; }
 .shop-sums .shop-total { font-size: var(--font-size-lg); font-weight: 700; border-block-start: 1px solid var(--color-border-default); padding-block-start: var(--space-gap-inline); }
 .shop-choices { display: grid; gap: var(--space-gap-inline); }
-.shop-choice { display: flex; gap: var(--space-gap-inline); align-items: center; min-block-size: var(--size-touch); padding: var(--space-gap-inline); border: 1px solid var(--color-border-strong); border-radius: var(--radius-control); }
+.shop-choice, .shop-checkout label.shop-choice { display: flex; flex-direction: row; gap: var(--space-gap-inline); align-items: center; min-block-size: var(--size-touch); padding: var(--space-gap-inline); border: 1px solid var(--color-border-strong); border-radius: var(--radius-control); }
 a.shop-choice { color: var(--color-text-default); text-decoration: none; }
 a.shop-choice[aria-current="true"] { border-color: var(--color-accent-default); background: var(--color-surface-sunken); font-weight: 700; }
 .shop-choice > span { display: flex; flex: 1; flex-wrap: wrap; justify-content: space-between; gap: 0 var(--space-gap-stack); min-inline-size: 0; }
@@ -26,7 +27,13 @@ a.shop-choice[aria-current="true"] { border-color: var(--color-accent-default); 
 .shop-checkout fieldset { display: grid; gap: var(--space-gap-inline); margin: 0; padding: 0; border: 0; min-inline-size: 0; }
 .shop-checkout legend { font-weight: 700; padding: 0; margin-block-end: var(--space-gap-inline); }
 .shop-checkout label:not(.shop-choice) { display: grid; gap: var(--space-gap-inline); min-inline-size: 0; }
-.shop-checkout :is(input[type="text"], input[type="tel"], textarea) { font: inherit; inline-size: 100%; min-block-size: var(--size-touch); padding: var(--space-gap-inline); color: var(--color-text-default); background: var(--color-surface-raised); border: 1px solid var(--color-border-strong); border-radius: var(--radius-control); }
+.shop-checkout :is(input[type="text"], input[type="tel"], select, textarea) { font: inherit; inline-size: 100%; min-block-size: var(--size-touch); padding: var(--space-gap-inline); color: var(--color-text-default); background: var(--color-surface-raised); border: 1px solid var(--color-border-strong); border-radius: var(--radius-control); }
+.shop-checkout details { display: grid; gap: var(--space-gap-inline); }
+.shop-checkout summary { display: flex; align-items: center; min-block-size: var(--size-touch); cursor: pointer; text-decoration: underline; }
+.shop-checkout details > label { margin-block-start: var(--space-gap-inline); }
+.shop-choices .note { margin-block-start: var(--space-gap-inline); }
+.shop-submit { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-gap-inline); }
+.shop-placed { display: grid; gap: var(--space-gap-inline); padding: var(--space-gap-stack); }
 .shop-card-number { font-size: var(--font-size-xl); font-weight: 700; letter-spacing: 0.05em; overflow-wrap: anywhere; }
 .shop-link { overflow-wrap: anywhere; }
 </style>

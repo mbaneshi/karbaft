@@ -1,5 +1,5 @@
 //! The buyer's side of an order (shop step 2): `/cart`, `/checkout`,
-//! `/checkout/{token}/{items}` (the form's address) and `/orders/{token}`
+//! `/checkout/{key}/{items}` (the form's address) and `/orders/{token}`
 //! (the status page, the link a buyer keeps). Everything works without
 //! script: the cart is in the address, and nothing about a visitor is stored
 //! until an order is placed. None of these pages is in the sitemap, and each
@@ -7,7 +7,8 @@
 
 use crate::cart::{self, Delivery, Line, Problem};
 use crate::order::{
-    MAX_CLAIMS, Order, OrderState, PaymentClaim, PaymentMethod, PaymentState, TOKEN_BYTES, is_token,
+    MAX_CLAIMS, Order, OrderState, PROVINCES, PaymentClaim, PaymentMethod, PaymentState,
+    TOKEN_BYTES, hash, is_token,
 };
 use karb_core::sdk::{
     Lang, ModuleBuilder, PageError, PageFuture, PageInput, PublicPage, Read, Value, anyhow, json,
@@ -172,16 +173,84 @@ const WORDING: &[(&str, [&str; 3])] = &[
         ],
     ),
     (
+        "shop.order.already",
+        [
+            "این فرم پیش‌تر فرستاده شده است. برای سفارش تازه، دوباره از سبد شروع کنید.",
+            "سبق إرسال هذا النموذج. لطلب جديد ابدأ من السلة.",
+            "This form was already sent. For a new order, start again from the cart.",
+        ],
+    ),
+    (
+        "shop.order.card_later",
+        [
+            "همین الان پولی پرداخت نمی‌شود؛ بعد از ثبت سفارش شمارهٔ کارت را می‌بینید.",
+            "لا تدفع شيئًا الآن؛ سترى رقم البطاقة بعد تسجيل الطلب.",
+            "Nothing is paid now; you see the card number after placing the order.",
+        ],
+    ),
+    (
+        "shop.order.delivery_pay",
+        [
+            "کالا را تحویل بگیرید و همان‌جا پرداخت کنید.",
+            "استلم البضاعة وادفع حينها.",
+            "Receive the goods and pay there and then.",
+        ],
+    ),
+    (
+        "shop.order.not_payment",
+        [
+            "ثبت سفارش، پرداخت نیست.",
+            "تسجيل الطلب ليس دفعًا.",
+            "Placing the order is not a payment.",
+        ],
+    ),
+    (
+        "shop.order.sum_with",
+        ["مبلغ کل با", "الإجمالي مع", "Total with"],
+    ),
+    (
+        "shop.order.optional",
+        [
+            "کد پستی و توضیح (اختیاری)",
+            "الرمز البريدي وملاحظة (اختياريان)",
+            "Postal code and note (optional)",
+        ],
+    ),
+    (
+        "shop.order.province_pick",
+        ["استان را انتخاب کنید", "اختر المحافظة", "Choose a province"],
+    ),
+    (
+        "shop.order.next_card",
+        [
+            "مبلغ را به کارت زیر بریزید، سپس چهار رقم آخر کارت خود را پایین همین صفحه بنویسید.",
+            "حوّل المبلغ إلى البطاقة أدناه، ثم اكتب آخر أربعة أرقام من بطاقتك أسفل هذه الصفحة.",
+            "Transfer the amount to the card below, then write your card's last four digits further down.",
+        ],
+    ),
+    (
+        "shop.order.next_delivery",
+        [
+            "اکنون کاری لازم نیست؛ فروشگاه سفارش را آماده می‌کند و پول را هنگام تحویل می‌دهید.",
+            "لا يلزم شيء الآن؛ يجهّز المتجر طلبك وتدفع عند الاستلام.",
+            "Nothing to do now; the store prepares your order and you pay on delivery.",
+        ],
+    ),
+    (
+        "shop.order.lost",
+        [
+            "اگر این نشانی گم شد، با شمارهٔ سفارش به فروشگاه زنگ بزنید.",
+            "إن فقدت هذا الرابط فاتصل بالمتجر واذكر رقم الطلب.",
+            "If you lose this address, call the store with the order number.",
+        ],
+    ),
+    (
         "shop.order.keep",
         [
             "این نشانی را نگه دارید؛ وضعیت سفارش را از آن می‌بینید.",
             "احتفظ بهذا الرابط لمتابعة طلبك.",
             "Save this link: it shows where your order is.",
         ],
-    ),
-    (
-        "shop.order.link",
-        ["صفحهٔ سفارش", "صفحة الطلب", "Your order's page"],
     ),
     ("shop.order.number", ["سفارش شمارهٔ", "الطلب رقم", "Order"]),
     ("shop.order.state", ["وضعیت", "الحالة", "Status"]),
@@ -295,7 +364,7 @@ pub(crate) fn register(m: &mut ModuleBuilder) {
         intake: None,
     });
     m.public_page(PublicPage {
-        path: "/checkout/{token}/{items}",
+        path: "/checkout/{key}/{items}",
         load: checkout_form_page,
         template: "shop/checkout.html",
         intake: Some("shop_order"),
@@ -433,10 +502,10 @@ fn cart_page(read: &mut Read, input: PageInput) -> PageFuture<'_> {
     })
 }
 
-/// What the order form needs, for a token and a list.
+/// What the order form needs, for a one-time key and a list.
 async fn form(
     read: &mut Read,
-    token: String,
+    key: String,
     items: &str,
     delivery: Option<&str>,
 ) -> Result<Value, PageError> {
@@ -446,9 +515,9 @@ async fn form(
     data["on_delivery"] = json!(settings.allows(PaymentMethod::OnDelivery));
     data["card"] = json!(settings.allows(PaymentMethod::Card));
     data["ordering"] = json!(cart::ordering(read.conn()).await.map_err(failed)?);
-    data["action"] = json!(format!("/checkout/{token}/{}", items_in_path(&wanted)));
-    data["token"] = json!(token);
-    data["placed"] = Value::Null;
+    data["action"] = json!(format!("/checkout/{key}/{}", items_in_path(&wanted)));
+    data["key"] = json!(key);
+    data["provinces"] = json!(PROVINCES);
     Ok(data)
 }
 
@@ -462,23 +531,23 @@ fn items_in_path(wanted: &[(String, u32)]) -> String {
 
 fn checkout_page(read: &mut Read, input: PageInput) -> PageFuture<'_> {
     Box::pin(async move {
-        let token: String = sqlx::query_scalar("SELECT lower(hex(randomblob(?)))")
+        let key: String = sqlx::query_scalar("SELECT lower(hex(randomblob(?)))")
             .bind(TOKEN_BYTES as i64)
             .fetch_one(read.conn())
             .await
             .map_err(|e| failed(e.into()))?;
         let items = input.query.get("items").map_or("", String::as_str);
         let delivery = input.query.get("delivery").map(String::as_str);
-        form(read, token, items, delivery).await
+        form(read, key, items, delivery).await
     })
 }
 
 /// The order with this token, if there is one.
 async fn by_token(read: &mut Read, token: &str) -> Result<Option<Order>, PageError> {
     let data: Option<String> = sqlx::query_scalar(
-        "SELECT data FROM shop_shop_order WHERE json_extract(data, '$.token') = ?",
+        "SELECT data FROM shop_shop_order WHERE json_extract(data, '$.token_hash') = ?",
     )
-    .bind(token)
+    .bind(hash(token))
     .fetch_optional(read.conn())
     .await
     .map_err(|e| failed(e.into()))?;
@@ -487,38 +556,24 @@ async fn by_token(read: &mut Read, token: &str) -> Result<Option<Order>, PageErr
         .map_err(|e| failed(e.into()))
 }
 
-/// The form's own address. Once an order has its token, this shows only that
-/// it was placed and the link to it, whether the visitor came back from the
-/// post or sent the form twice.
+/// The form's own address. It shows the form and nothing of any order.
 fn checkout_form_page(read: &mut Read, input: PageInput) -> PageFuture<'_> {
     Box::pin(async move {
-        let token = input.params.get("token").cloned().unwrap_or_default();
-        if !is_token(&token) {
+        let key = input.params.get("key").cloned().unwrap_or_default();
+        if !is_token(&key) {
             return Err(PageError::NotFound);
-        }
-        if let Some(order) = by_token(read, &token).await? {
-            let settings = cart::settings(read.conn()).await.map_err(failed)?;
-            return Ok(json!({
-                "placed": {
-                    "number": order.number,
-                    "token": token,
-                    "note": settings.after_note,
-                },
-            }));
         }
         let items = input.params.get("items").map_or("", String::as_str);
         let delivery = input.query.get("delivery").map(String::as_str);
-        form(read, token, items, delivery).await
+        form(read, key, items, delivery).await
     })
 }
 
-/// `0912•••4567`; nothing of a number that is not one.
+/// `••••••••567`: the last three digits of a number, and nothing of one that
+/// is not a number.
 fn masked(mobile: &str) -> Option<String> {
-    let (head, tail) = (
-        mobile.get(..4)?,
-        mobile.get(mobile.len().checked_sub(4)?..)?,
-    );
-    (mobile.len() >= 10).then(|| format!("{head}•••{tail}"))
+    let tail = mobile.get(mobile.len().checked_sub(3)?..)?;
+    (mobile.len() >= 10).then(|| format!("{}{tail}", "•".repeat(mobile.len() - 3)))
 }
 
 fn order_page(read: &mut Read, input: PageInput) -> PageFuture<'_> {
@@ -539,9 +594,9 @@ fn order_page(read: &mut Read, input: PageInput) -> PageFuture<'_> {
         let claims: i64 = sqlx::query_scalar(
             "SELECT COUNT(*) FROM shop_shop_payment_claim c
              JOIN shop_shop_order o ON o.id = json_extract(c.data, '$.order')
-             WHERE json_extract(o.data, '$.token') = ?",
+             WHERE json_extract(o.data, '$.token_hash') = ?",
         )
-        .bind(&token)
+        .bind(hash(&token))
         .fetch_one(read.conn())
         .await
         .map_err(|e| failed(e.into()))?;
@@ -561,6 +616,7 @@ fn order_page(read: &mut Read, input: PageInput) -> PageFuture<'_> {
             "mobile": order.mobile.as_deref().and_then(masked),
             "card": card,
             "claimable": claims < MAX_CLAIMS,
+            "placed": input.query.get("placed").is_some_and(|v| v == "1"),
             "note": settings.after_note,
         }))
     })

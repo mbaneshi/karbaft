@@ -1,4 +1,4 @@
-{#- One order's status page (module shop), the link its buyer keeps: number, state, lines, totals, how to pay by card with the claim form, the mobile masked. No name and no address. A site overrides it with theme/shop/order.html. -#}
+{#- One order's status page (module shop), the link its buyer keeps: number, state, lines, totals, how to pay by card with the claim form, the mobile masked. No name and no address. `data.placed` (the landing after placing) adds the notice at the top and empties the browser's cart. A site overrides it with theme/shop/order.html. -#}
 {% extends "base.html" %}
 {% block title %}{{ t("shop.order.number") }} {{ data.number|fa_digits }} · {{ site.name }}{% endblock %}
 {% block head_style %}<meta name="robots" content="noindex"><meta name="referrer" content="same-origin">{% endblock %}
@@ -7,6 +7,16 @@
 {% include "shop/order_style.html" %}
 <div class="block shop-order">
 <h1>{{ t("shop.order.number") }} {{ data.number|fa_digits }}</h1>
+{% if data.placed %}<div class="card shop-placed" data-cart="">
+<p class="thanks" role="status">{{ icon("check-circle", weight="fill") }}{{ t("shop.order.placed") }} {{ t("shop.order.number") }} {{ data.number|fa_digits }}</p>
+<p>{% if data.card %}{{ t("shop.order.next_card") }}{% else %}{{ t("shop.order.next_delivery") }}{% endif %}</p>
+{% if data.card %}<p class="shop-card-number"><bdi dir="ltr">{{ data.card.number }}</bdi></p>
+{% if data.card.holder %}<p>{{ t("shop.pay.holder") }}: {{ data.card.holder }}</p>{% endif %}{% endif %}
+{% if data.note %}<p>{{ data.note }}</p>{% endif %}
+<p><strong>{{ t("shop.order.keep") }}</strong></p>
+<p class="shop-link note"><bdi dir="ltr">{{ bp }}/orders/{{ data.token }}</bdi></p>
+<p>{{ t("shop.order.lost") }}</p>
+</div>{% endif %}
 <dl class="shop-sums">
 <div><dt>{{ t("shop.order.state") }}</dt><dd><strong>{{ t("shop.order.state." ~ data.state) }}</strong></dd></div>
 <div><dt>{{ t("shop.order.pay_state") }}</dt><dd>{{ t("shop.order." ~ data.payment_method) }}: {{ t("shop.order.pay." ~ data.payment_state) }}</dd></div>
@@ -20,11 +30,11 @@
 <div><dt>{{ t("shop.order.delivery") }}: {{ data.delivery_name }}</dt><dd>{% if data.delivery_rial %}{{ data.delivery_rial|toman }}{% else %}{{ t("shop.order.free") }}{% endif %}</dd></div>
 <div class="shop-total"><dt>{{ t("shop.order.total") }}</dt><dd>{{ data.total_rial|toman }}</dd></div>
 </dl>
-{% if data.card %}<section class="shop-order" aria-labelledby="pay-title">
+{% if data.card %}<section class="shop-pay" aria-labelledby="pay-title">
 <h2 id="pay-title">{{ t("shop.pay.how") }}</h2>
-<p>{{ t("shop.pay.send") }}</p>
+{% if not data.placed %}<p>{{ t("shop.pay.send") }}</p>
 <p class="shop-card-number"><bdi dir="ltr">{{ data.card.number }}</bdi></p>
-{% if data.card.holder %}<p>{{ t("shop.pay.holder") }}: {{ data.card.holder }}</p>{% endif %}
+{% if data.card.holder %}<p>{{ t("shop.pay.holder") }}: {{ data.card.holder }}</p>{% endif %}{% endif %}
 {% if sent or data.payment_state == "claimed" %}<p class="thanks" role="status">{{ icon("check-circle", weight="fill") }}{{ t("shop.pay.thanks") }}</p>{% endif %}
 {% if data.claimable %}<form class="lead shop-checkout" method="post" action="{{ (bp ~ "/orders/" ~ data.token)|safe_url }}">
 <div class="hp" aria-hidden="true"><input type="text" name="website" value="" tabindex="-1" autocomplete="off"></div>
@@ -32,7 +42,8 @@
 <button type="submit">{{ t("shop.pay.said") }}</button>
 </form>{% endif %}
 </section>{% endif %}
-{% if data.note %}<p>{{ data.note }}</p>{% endif %}
-<p class="muted note">{{ t("shop.order.keep") }}</p>
+{% if not data.placed %}{% if data.note %}<p>{{ data.note }}</p>{% endif %}
+<p class="muted note">{{ t("shop.order.keep") }} {{ t("shop.order.lost") }}</p>{% endif %}
 </div>
 {% endblock %}
+{% block main %}{{ super() }}{% if data.placed %}{%- set bp = "" if site.home|default("/") == "/" else site.home -%}{% include "shop/tray.html" %}{% endif %}{% endblock %}

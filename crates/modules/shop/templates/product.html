@@ -19,7 +19,13 @@
 <p class="price">{% if data.price_rial > 0 %}{{ data.price_rial|toman }}{% else %}{{ t("shop.call") }}{% endif %}</p>
 <p class="shop-state{% if data.in_stock %} shop-state-in{% endif %}">{% if data.in_stock %}{{ t("shop.in") }}{% else %}{{ t("shop.out") }}{% endif %}</p>
 <p class="muted note">{{ t("shop.code") }}: {{ data.code }}</p>
-{% if data.ordering and data.price_rial > 0 and data.in_stock %}<form class="shop-buy" method="get" action="{{ (bp ~ "/checkout")|safe_url }}">
+{%- if data.ordering and data.price_rial > 0 and data.in_stock %}
+<style>
+.shop-buy { display: flex; flex-wrap: wrap; gap: var(--space-gap-inline); align-items: center; margin: 0; }
+.shop-buy label { display: inline-flex; align-items: center; gap: var(--space-gap-inline); }
+.shop-buy select { font: inherit; min-block-size: var(--size-touch); padding-inline: var(--space-gap-inline); color: var(--color-text-default); background: var(--color-surface-raised); border: 1px solid var(--color-border-strong); border-radius: var(--radius-control); }
+</style>
+<form class="shop-buy" method="get" action="{{ (bp ~ "/checkout")|safe_url }}">
 <label>{{ t("shop.cart.qty") }}<select name="items" data-qty>{% for n in range(1, 21) %}<option value="{{ data.slug }}:{{ n }}">{{ n|fa_digits }}</option>{% endfor %}</select></label>
 <button type="submit">{{ t("shop.order.this") }}</button>
 <button type="button" class="btn-quiet" data-add hidden>{{ t("shop.cart.add") }}</button>

@@ -12,6 +12,11 @@
 //!   in [`SETUP`]: only the allowed state moves, and the number, token,
 //!   lines, amounts and payment method never change.
 //!
+//! The address of an order's status page is `/orders/{token}`. The token is
+//! made by the server and is not stored: the row keeps its SHA-256, so no
+//! export, list, event or agent answer holds it. The form's one-time key is
+//! kept the same way.
+//!
 //! An order is personal data: the buyer's name, mobile, address, postal
 //! code and note are never audited, never marked for an agent, never in the
 //! owner's alert, and blanked after [`RETENTION_DAYS`] by
@@ -25,14 +30,50 @@ use karb_core::sdk::{
 };
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
 
+/// Iran's provinces, as the order form offers them and an order takes them.
+pub const PROVINCES: [&str; 31] = [
+    "آذربایجان شرقی",
+    "آذربایجان غربی",
+    "اردبیل",
+    "اصفهان",
+    "البرز",
+    "ایلام",
+    "بوشهر",
+    "تهران",
+    "چهارمحال و بختیاری",
+    "خراسان جنوبی",
+    "خراسان رضوی",
+    "خراسان شمالی",
+    "خوزستان",
+    "زنجان",
+    "سمنان",
+    "سیستان و بلوچستان",
+    "فارس",
+    "قزوین",
+    "قم",
+    "کردستان",
+    "کرمان",
+    "کرمانشاه",
+    "کهگیلویه و بویراحمد",
+    "گلستان",
+    "گیلان",
+    "لرستان",
+    "مازندران",
+    "مرکزی",
+    "هرمزگان",
+    "همدان",
+    "یزد",
+];
 /// The platform's rule for requests and bookings, two years.
 pub const RETENTION_DAYS: u32 = 730;
 /// The first order of a site.
 const FIRST_NUMBER: i64 = 1001;
 /// Claims one order takes; more is noise.
 pub(crate) const MAX_CLAIMS: i64 = 5;
-/// Bytes of the status token; it is written as twice as many hex letters.
+/// Bytes of the status token and of the form's one-time key; each is written
+/// as twice as many hex letters.
 pub const TOKEN_BYTES: usize = 24;
 
 /// The order's own tables, unique fields and the guard on every write.
@@ -41,8 +82,10 @@ pub const TOKEN_BYTES: usize = 24;
 /// again. The guard passes the one write that fills a new row (its number
 /// is still 0 then).
 pub(crate) const SETUP: &str = "
-    CREATE UNIQUE INDEX IF NOT EXISTS shop_shop_order_token_uq
-        ON shop_shop_order (json_extract(data, '$.token'));
+    CREATE INDEX IF NOT EXISTS shop_shop_order_token_ix
+        ON shop_shop_order (json_extract(data, '$.token_hash'));
+    CREATE INDEX IF NOT EXISTS shop_shop_order_key_ix
+        ON shop_shop_order (json_extract(data, '$.key_hash'));
     CREATE UNIQUE INDEX IF NOT EXISTS shop_shop_settings_key_uq
         ON shop_shop_settings (json_extract(data, '$.key'));
     CREATE TABLE IF NOT EXISTS shop_order_counter (
@@ -51,7 +94,8 @@ pub(crate) const SETUP: &str = "
     BEFORE UPDATE OF data ON shop_shop_order
     WHEN json_extract(OLD.data, '$.number') > 0 AND (
         json_extract(NEW.data, '$.number') IS NOT json_extract(OLD.data, '$.number')
-        OR json_extract(NEW.data, '$.token') IS NOT json_extract(OLD.data, '$.token')
+        OR json_extract(NEW.data, '$.token_hash') IS NOT json_extract(OLD.data, '$.token_hash')
+        OR json_extract(NEW.data, '$.key_hash') IS NOT json_extract(OLD.data, '$.key_hash')
         OR json_extract(NEW.data, '$.lines') IS NOT json_extract(OLD.data, '$.lines')
         OR json_extract(NEW.data, '$.items_rial') IS NOT json_extract(OLD.data, '$.items_rial')
         OR json_extract(NEW.data, '$.delivery_name') IS NOT json_extract(OLD.data, '$.delivery_name')
@@ -70,6 +114,8 @@ pub(crate) const SETUP: &str = "
         OR (json_extract(NEW.data, '$.payment_state') IS NOT json_extract(OLD.data, '$.payment_state')
             AND (json_extract(OLD.data, '$.payment_state') || '>' || json_extract(NEW.data, '$.payment_state'))
                 NOT IN ('unpaid>claimed', 'unpaid>paid', 'claimed>paid', 'paid>refunded'))
+        OR coalesce(json_extract(NEW.data, '$.token'), '') <> ''
+        OR coalesce(json_extract(NEW.data, '$.key'), '') <> ''
     )
     BEGIN
         SELECT RAISE(ABORT, 'shop_order.guard');
@@ -211,10 +257,22 @@ pub struct Order {
     #[serde(default)]
     #[schemars(extend("x-label" = "زمان پذیرش", "x-widget" = "text", "x-hidden" = true))]
     pub agreed_at: Option<String>,
-    /// The secret in `/orders/{token}`.
+    /// The secret in `/orders/{token}`, as the server sends it in; emptied
+    /// in the same transaction.
     #[serde(default)]
     #[schemars(length(max = 48), extend("x-label" = "کلید پیگیری", "x-widget" = "text", "x-hidden" = true))]
     pub token: String,
+    #[serde(default)]
+    #[schemars(extend("x-label" = "اثر کلید پیگیری", "x-widget" = "text", "x-hidden" = true))]
+    pub token_hash: String,
+    /// The form's one-time key: it only recognises a second submit. Emptied
+    /// like `token`.
+    #[serde(default)]
+    #[schemars(length(max = 48), extend("x-label" = "کلید فرم", "x-widget" = "text", "x-hidden" = true))]
+    pub key: String,
+    #[serde(default)]
+    #[schemars(extend("x-label" = "اثر کلید فرم", "x-widget" = "text", "x-hidden" = true))]
+    pub key_hash: String,
     #[serde(default)]
     #[schemars(extend("x-label" = "زمان ثبت", "x-widget" = "text", "x-hidden" = true, "x-agent" = true))]
     pub placed_at: Option<String>,
@@ -223,7 +281,19 @@ pub struct Order {
     pub blanked_at: Option<String>,
 }
 
-/// The only token [`is_token`] accepts is one a loader could have made.
+/// What is stored of a token or a key: its SHA-256 in hex, or nothing for
+/// nothing.
+pub fn hash(secret: &str) -> String {
+    if secret.is_empty() {
+        return String::new();
+    }
+    Sha256::digest(secret.as_bytes())
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect()
+}
+
+/// The shape of a token or a key: 48 hex letters.
 pub fn is_token(text: &str) -> bool {
     text.len() == TOKEN_BYTES * 2 && text.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
 }
@@ -325,6 +395,8 @@ impl Entity for Order {
         "postal_code",
         "note",
         "agree",
+        "key",
+        // The server's own: it overwrites whatever a form sends here.
         "token",
     ];
     /// Nothing the buyer typed (K6), and no amount: the create is logged
@@ -362,6 +434,7 @@ impl Entity for Order {
             ("delivery", &order.delivery, 64),
             ("agree", &order.agree, 8),
             ("token", &order.token, TOKEN_BYTES * 2),
+            ("key", &order.key, TOKEN_BYTES * 2),
         ])?;
         // A create brings no number, state or amount of its own.
         if order.number != 0
@@ -398,6 +471,9 @@ impl Entity for Order {
         {
             missing.push(("postal_code", "postal_code"));
         }
+        if !order.province.is_empty() && !PROVINCES.contains(&order.province.as_str()) {
+            missing.push(("province", "province"));
+        }
         if order.agree.is_empty() {
             missing.push(("agree", "consent"));
         }
@@ -405,14 +481,34 @@ impl Entity for Order {
             return Err(refuse(&missing));
         }
 
-        if order.token.is_empty() && ctx.actor.kind == ActorKind::Human {
-            order.token = sqlx::query_scalar("SELECT lower(hex(randomblob(?)))")
-                .bind(TOKEN_BYTES as i64)
-                .fetch_one(&mut *tx)
-                .await?;
+        // A visitor's order comes with both; a person's in the dashboard has
+        // neither, so it has no status page.
+        if ctx.actor.kind == ActorKind::Visitor && !(is_token(&order.key) && is_token(&order.token))
+        {
+            return Err(refuse(&[("key", "key")]));
         }
-        if !is_token(&order.token) {
-            return Err(refuse(&[("token", "token")]));
+        order.key_hash = hash(&order.key);
+        order.token_hash = hash(&order.token);
+        order.key = String::new();
+        order.token = String::new();
+        // A second send of the same form. The server makes the same token for
+        // the same content, so an equal hash means nothing differs.
+        if !order.key_hash.is_empty() {
+            let first: Option<String> = sqlx::query_scalar(
+                "SELECT json_extract(data, '$.token_hash') FROM shop_shop_order
+                 WHERE json_extract(data, '$.key_hash') = ? AND id != ? LIMIT 1",
+            )
+            .bind(&order.key_hash)
+            .bind(id)
+            .fetch_optional(&mut *tx)
+            .await?;
+            if let Some(first) = first {
+                return Err(if first == order.token_hash {
+                    refuse(&[("token", "again")])
+                } else {
+                    refuse(&[("key", "sent")])
+                });
+            }
         }
 
         let settings = cart::settings(tx).await?;
@@ -662,14 +758,14 @@ impl Entity for PaymentClaim {
         // The order: the one whose status page the form was on. A person in
         // the dashboard may name one instead; a visitor cannot.
         let (column, key) = match claim.page.as_deref().and_then(token_of) {
-            Some(token) => ("$.token", Some(token.to_owned())),
+            Some(token) => ("$.token_hash", Some(hash(token))),
             None if ctx.actor.kind == ActorKind::Human => ("id", claim.order.clone()),
-            None => ("$.token", None),
+            None => ("$.token_hash", None),
         };
         let sql = if column == "id" {
             "SELECT id, data FROM shop_shop_order WHERE id = ?"
         } else {
-            "SELECT id, data FROM shop_shop_order WHERE json_extract(data, '$.token') = ?"
+            "SELECT id, data FROM shop_shop_order WHERE json_extract(data, '$.token_hash') = ?"
         };
         let row: Option<(String, String)> = match key {
             Some(key) => {

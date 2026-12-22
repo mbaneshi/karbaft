@@ -582,16 +582,15 @@ const REVIEWED_PUBLIC_PAGES: &[(&str, &str, Option<&str>, bool)] = &[
     // The order summary and its form; the same published products, a new
     // one-time token and the ways to pay and deliver.
     ("shop", "/checkout", None, cfg!(feature = "shop")),
-    // The form's own address. `shop_order.intake` takes every price from the
-    // catalogue; once the token has an order it shows only the number and the
-    // link to its status page.
+    // The form's own address; it shows nothing of any order. `shop_order.intake`
+    // takes every price from the catalogue.
     (
         "shop",
-        "/checkout/{token}/{items}",
+        "/checkout/{key}/{items}",
         Some("shop_order"),
         cfg!(feature = "shop"),
     ),
-    // One order, found only by its 192-bit token: number, state, lines,
+    // One order, found only by its 192-bit token (stored as a hash): number, state, lines,
     // totals, the store's card and the mobile masked; no name, no address.
     // A post records a payment claim for that order only.
     (
