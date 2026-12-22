@@ -82,6 +82,8 @@ jobs:
         run: pnpm -C web/dashboard test
 
   # lint, test and binary used to be one 17-minute job (`default`); they run side by side now.
+  # The tests are two legs, the server and everything else, because one leg took 16 minutes
+  # and set the length of the whole run.
   # Then the other feature sets (without-leads, release, cad), each with its own cache.
   rust:
     needs: changes
@@ -91,7 +93,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        set: [lint, test, binary, without-leads, release, cad]
+        set: [lint, test-server, test-rest, binary, without-leads, release, cad]
     steps:
       - uses: actions/checkout@v4
 
@@ -111,10 +113,11 @@ jobs:
 
       - name: rust toolchain (from rust-toolchain.toml)
         run: rustup show active-toolchain || rustup toolchain install
-      # lint, test and binary share one cache (only `test` saves it, so they do not race).
+      # lint, test-server and binary share one cache (only `test-server` saves it, so they do
+      # not race). test-rest keeps its own.
       - uses: Swatinem/rust-cache@v2
         with:
-          shared-key: ${{ contains(fromJSON('["lint","test","binary"]'), matrix.set) && 'default' || matrix.set }}
+          shared-key: ${{ contains(fromJSON('["lint","test-server","binary"]'), matrix.set) && 'default' || matrix.set }}
           save-if: ${{ matrix.set != 'lint' && matrix.set != 'binary' }}
 
       - name: fmt
@@ -123,9 +126,12 @@ jobs:
       - name: clippy
         if: matrix.set == 'lint'
         run: cargo clippy --all-targets --locked -- -D warnings
-      - name: test
-        if: matrix.set == 'test'
-        run: cargo test --workspace --locked
+      - name: test (the server)
+        if: matrix.set == 'test-server'
+        run: cargo test -p karb-server --locked
+      - name: test (every crate but the server)
+        if: matrix.set == 'test-rest'
+        run: cargo test --workspace --exclude karb-server --locked
       # The default-feature binary, for the site-e2e job.
       - name: build karb binary
         if: matrix.set == 'binary'
