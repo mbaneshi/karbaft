@@ -122,6 +122,19 @@
           "کنار هم"
         ]
       },
+      "Enter": {
+        "enum": [
+          "fade",
+          "rise",
+          "zoom"
+        ],
+        "type": "string",
+        "x-labels": [
+          "پیدا شدن",
+          "بالا آمدن",
+          "بزرگ شدن"
+        ]
+      },
       "HeightStep": {
         "enum": [
           "auto",
@@ -135,6 +148,17 @@
           "نیم صفحه",
           "سه‌چهارم صفحه",
           "تمام صفحه"
+        ]
+      },
+      "Hover": {
+        "enum": [
+          "lift",
+          "glow"
+        ],
+        "type": "string",
+        "x-labels": [
+          "برخاستن",
+          "درخشش"
         ]
       },
       "Justify": {
@@ -576,6 +600,17 @@
             ],
             "description": "A stack: its children under each other or side by side (stage 5b)."
           },
+          "enter": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/Enter"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A page block: how it comes into view (UI primitives stage 6a)."
+          },
           "gap": {
             "anyOf": [
               {
@@ -619,6 +654,17 @@
               }
             ],
             "description": "A section or a page block: hidden on screens this wide and wider."
+          },
+          "hover": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/Hover"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A page block: what it does under a pointer."
           },
           "justify": {
             "anyOf": [
@@ -3914,6 +3960,54 @@
               "tracks",
               "gap",
               "align"
+            ]
+          },
+          "motion": {
+            "additionalProperties": false,
+            "properties": {
+              "enter": {
+                "enum": [
+                  "fade",
+                  "rise",
+                  "zoom",
+                  null
+                ],
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "x-hint": "فقط وقتی دیده می‌شود که پویانمایی سایت روشن باشد و بازدیدکننده حرکت کمتر نخواسته باشد.",
+                "x-label": "ورود به دید",
+                "x-labels": [
+                  "پیدا شدن",
+                  "بالا آمدن",
+                  "بزرگ شدن",
+                  "پیش‌فرض"
+                ]
+              },
+              "hover": {
+                "enum": [
+                  "lift",
+                  "glow",
+                  null
+                ],
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "x-hint": "فقط وقتی دیده می‌شود که پویانمایی سایت روشن باشد و بازدیدکننده حرکت کمتر نخواسته باشد.",
+                "x-label": "زیر نشانگر",
+                "x-labels": [
+                  "برخاستن",
+                  "درخشش",
+                  "پیش‌فرض"
+                ]
+              }
+            },
+            "type": "object",
+            "x-order": [
+              "enter",
+              "hover"
             ]
           },
           "section": {

@@ -43,5 +43,6 @@ pub mod theme;
 pub mod translation;
 pub mod types;
 pub(crate) mod validate;
+pub mod view;
 pub mod wallet;
 pub mod wording;

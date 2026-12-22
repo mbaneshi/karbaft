@@ -45,10 +45,16 @@ export interface EntityDescription {
 	columns: PatternColumn[];
 	/** The column that names a row in the detail title; the row key is the fallback. */
 	titleColumn?: string;
-	/** Form fields, rendered with kit controls. */
+	/**
+	 * The record's JSON schema (U9: from its Definition, `describeRecord`),
+	 * rendered by `SchemaForm` when no `fields` are given.
+	 */
+	schema: ObjectSchema;
+	/**
+	 * Kit controls in place of the schema's form, only where a field kind has
+	 * no schema keyword (the gallery's rial field); `describeRecord` never sets it.
+	 */
 	fields?: EntityField[];
-	/** Or a JSON schema, rendered by `SchemaForm` (entities with nested fields). */
-	schema?: ObjectSchema;
 	commands: EntityCommands;
 }
 

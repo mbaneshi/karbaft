@@ -1,0 +1,36 @@
+/**
+ * The dashboard's view renderers, one per view type (UI primitives stage
+ * 6b-1): the component, what its read answers, and how the answer becomes
+ * the component's props. The types are the view Definitions'
+ * (`GET /v1/views`); a vitest keeps the two lists equal.
+ */
+import type { Component } from 'svelte';
+import type { ViewNode } from '$lib/api/views';
+import { BarChart, DataTable, DonutChart, LineChart, StatCard } from '$lib/components/data';
+import { EntityForm, ListDetail } from '$lib/components/patterns';
+import ReportPanel from '$lib/components/patterns/ReportPanel.svelte';
+import { dataTable, entityForm, layout, listDetail, plain, report, type Props, type ReadAnswer } from './adapters';
+import ViewGrid from './ViewGrid.svelte';
+import ViewStack from './ViewStack.svelte';
+
+export interface ViewRenderer {
+	component: Component<any>;
+	/** What its read answers: one item, the loaders of a records read, or none (literal props). */
+	takes: 'item' | 'records' | 'none';
+	/** Holds other views; with a `bind`, repeats its one child per item. */
+	container?: boolean;
+	adapt(node: ViewNode, read: ReadAnswer): Props | null;
+}
+
+export const VIEWS: Record<string, ViewRenderer> = {
+	'stat-card': { component: StatCard, takes: 'item', adapt: plain },
+	'report-panel': { component: ReportPanel, takes: 'item', adapt: report },
+	'list-detail': { component: ListDetail, takes: 'records', adapt: listDetail },
+	'entity-form': { component: EntityForm, takes: 'records', adapt: entityForm },
+	'data-table': { component: DataTable, takes: 'records', adapt: dataTable },
+	'line-chart': { component: LineChart, takes: 'item', adapt: plain },
+	'bar-chart': { component: BarChart, takes: 'item', adapt: plain },
+	'donut-chart': { component: DonutChart, takes: 'item', adapt: plain },
+	'view-stack': { component: ViewStack, takes: 'none', container: true, adapt: layout },
+	'view-grid': { component: ViewGrid, takes: 'none', container: true, adapt: layout }
+};

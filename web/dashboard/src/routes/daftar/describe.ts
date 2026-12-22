@@ -18,20 +18,34 @@ import { ltrText } from '$lib/components/bidi';
 import { runCommand } from '$lib/api/commands';
 import { fromDaftar, toBrowseQuery } from '$lib/components/data';
 import type { CommandRunner, EntityDescription, HistoryLoader, ListLoader, Revealer, RowLoader, ValueLoader } from '$lib/components/patterns';
-import type { EntityInfo } from '$lib/types';
+import type { FieldSchema, ObjectSchema, RecordDefinition } from '$lib/types';
 
-/** The table as the patterns see it. Commands are offered only on an editable entity table (ruling 4). */
-export function describeTable(t: Table, info?: EntityInfo): EntityDescription {
-	const cols = fromDaftar(t.columns);
-	const type = t.class === 'entity' && t.editable ? t.entity_type : null;
-	const title = info ? `data.${info.title_field}` : t.columns.find((c) => c.mask === 'visible' && !c.primary_key)?.name;
+/** A read-only schema of a table's columns, for a table with no record Definition (engine tables). */
+function columnsSchema(t: Table): ObjectSchema {
+	const type = (k: Table['columns'][number]['kind']) => (k === 'integer' || k === 'real' ? 'number' : k === 'boolean' ? 'boolean' : 'string');
+	const props: Record<string, FieldSchema> = {};
+	for (const c of t.columns) props[c.name] = { type: type(c.kind), 'x-label': c.label ?? c.name };
+	return { type: 'object', 'x-order': t.columns.map((c) => c.name), properties: props };
+}
+
+/**
+ * The description the patterns take (U9): the schema comes from the
+ * record's Definition, or, for a table with no record, from its columns.
+ * Commands are offered only on an editable entity table with a Definition
+ * (ruling 4). `fields` is never set.
+ */
+export function describeRecord(def?: RecordDefinition, t?: Table): EntityDescription {
+	const cols = t ? fromDaftar(t.columns).map((c, i) => ({ ...c, foreignKey: t.columns[i].foreign_key })) : [];
+	const type = t && t.class === 'entity' && t.editable ? t.entity_type : null;
+	const title = def ? `data.${def.title_field}` : t?.columns.find((c) => c.mask === 'visible' && !c.primary_key)?.name;
+	const named = t ? (tableTitle(t) ?? ltrText(t.name)) : '';
 	return {
-		label: info?.label ?? tableTitle(t) ?? ltrText(t.name),
-		labelPlural: info?.label_plural ?? tableTitle(t) ?? ltrText(t.name),
-		columns: cols.map((c, i) => ({ ...c, foreignKey: t.columns[i].foreign_key })),
+		label: def?.label ?? named,
+		labelPlural: def?.label_plural ?? named,
+		columns: cols,
 		titleColumn: title,
-		schema: type && info ? info.schema : undefined,
-		commands: type && info ? { create: `${type}.create`, update: `${type}.update`, delete: `${type}.delete` } : {}
+		schema: def?.schema ?? (t ? columnsSchema(t) : { type: 'object', properties: {} }),
+		commands: type && def ? { create: `${type}.create`, update: `${type}.update`, delete: `${type}.delete` } : {}
 	};
 }
 

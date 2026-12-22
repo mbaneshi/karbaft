@@ -22,6 +22,7 @@ export const UI = bilingual({
 	sectionBand: 'رنگ زمینه‌ی بخش',
 	sectionStyle: 'ظاهر بخش',
 	blockStyle: 'ظاهر بلوک',
+	blockMotion: 'حرکت',
 	bindData: 'داده‌ها',
 	bindLimit: 'تعداد',
 	bindWhere: 'فقط این‌ها',

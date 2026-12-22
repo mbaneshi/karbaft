@@ -312,6 +312,10 @@ fn check_base_block(b: &ModuleBlock, groups: &[(&str, &str)]) -> anyhow::Result<
         "base block {t} is a kernel type"
     );
     anyhow::ensure!(
+        !["block", "motion"].contains(&t),
+        "base block {t}: the name is a style kind"
+    );
+    anyhow::ensure!(
         b.def.slot == Slot::Page,
         "base block {t}: a base block is a page block"
     );
@@ -339,7 +343,9 @@ fn check_base_block(b: &ModuleBlock, groups: &[(&str, &str)]) -> anyhow::Result<
     );
     for (i, k) in own.iter().enumerate() {
         let known = super::node::STYLE_KEYS.contains(k) && !["space_block", "width"].contains(k);
-        let again = own[..i].contains(k) || super::node::BLOCK_STYLE.contains(k);
+        let again = own[..i].contains(k)
+            || super::node::BLOCK_STYLE.contains(k)
+            || super::node::MOTION_STYLE.contains(k);
         anyhow::ensure!(
             known && !again,
             "base block {t}: style key {k} is unknown, a section's own or named twice"

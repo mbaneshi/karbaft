@@ -104,6 +104,10 @@ pub fn register(owner: &str, d: SourceDecl) -> anyhow::Result<()> {
         (1..=MAX_ITEMS).contains(&d.max_limit),
         "source {name}: max_limit must be 1 to {MAX_ITEMS}"
     );
+    anyhow::ensure!(
+        crate::view::read(name).is_none(),
+        "source {name}: a dashboard read has this name"
+    );
     let signature = signature(&d);
     let mut table = SOURCES.write().expect("source lock");
     if let Some(old) = table.iter().find(|e| e.decl.name == name) {
