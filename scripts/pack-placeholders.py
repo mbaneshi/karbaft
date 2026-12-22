@@ -77,6 +77,25 @@ SALON = [
     ("space-2.webp", 1200, 800, "picture", "عکس میز کار", SAMPLE),
 ]
 
+RESTAURANT = [
+    ("hall.webp", 1000, 800, "picture", "عکس رستوران شما", SAMPLE),
+    ("dish-1.webp", 1200, 800, "picture", "عکس غذای شما", "نمونهٔ ۱"),
+    ("dish-2.webp", 1200, 800, "picture", "عکس غذای شما", "نمونهٔ ۲"),
+    ("dish-3.webp", 1200, 800, "picture", "عکس غذای شما", "نمونهٔ ۳"),
+    ("space-1.webp", 1200, 800, "picture", "عکس سالن شما", SAMPLE),
+    ("space-2.webp", 1200, 800, "picture", "عکس تراس یا حیاط", SAMPLE),
+    ("space-3.webp", 1200, 800, "picture", "عکس میز چیده‌شده", SAMPLE),
+]
+
+PROFESSIONAL = [
+    ("office.webp", 1000, 800, "picture", "عکس دفتر شما", SAMPLE),
+    ("person-1.webp", 800, 600, "person", "عکس شما", SAMPLE),
+    ("person-2.webp", 800, 600, "person", "عکس همکار شما", SAMPLE),
+    ("project-1.webp", 1200, 800, "picture", "عکس کار شما", "نمونهٔ ۱"),
+    ("project-2.webp", 1200, 800, "picture", "عکس کار شما", "نمونهٔ ۲"),
+    ("project-3.webp", 1200, 800, "picture", "عکس کار شما", "نمونهٔ ۳"),
+]
+
 # The showcase pack reuses two of the engineering pictures.
 SHOWCASE = [p for p in ENGINEERING if p[0] in ("field.webp", "office.webp")]
 
@@ -87,6 +106,8 @@ PACKS = {
     "showcase": (SHOWCASE, ["packs/showcase/media"]),
     "law-office": (LAW_OFFICE, ["packs/law-office/media"]),
     "salon": (SALON, ["packs/salon/media"]),
+    "restaurant": (RESTAURANT, ["packs/restaurant/media"]),
+    "professional": (PROFESSIONAL, ["packs/professional/media"]),
 }
 
 

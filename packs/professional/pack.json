@@ -1,8 +1,11 @@
 {
   "id": "professional",
-  "version": 2,
+  "version": 3,
   "layout": true,
-  "modules": ["leads", "faq"],
+  "modules": [
+    "leads",
+    "faq"
+  ],
   "theme": {
     "preset": "custom",
     "primary": "#1F3A5F",
@@ -15,7 +18,7 @@
     "derivation_version": 1
   },
   "brain": {
-    "name": "{{business_name|دفتر خدمات مهندسی}}",
+    "name": "{{business_name|دفتر خدمات مهندسی نمونه}}",
     "industry": "مهندسی و نقشه‌برداری",
     "services": [
       {
@@ -24,7 +27,7 @@
         "note": "برداشت دقیق زمین و ساختمان و تهیهٔ نقشه‌های UTM."
       },
       {
-        "name": "مشاوره ملکی",
+        "name": "مشاورهٔ ملکی",
         "price": null,
         "note": "بررسی وضعیت حقوقی و فنی ملک پیش از خرید یا ساخت."
       },
@@ -32,14 +35,121 @@
         "name": "پیگیری سند",
         "price": null,
         "note": "همراهی در مراحل اداری تا صدور سند."
+      },
+      {
+        "name": "پروانه و پایان‌کار",
+        "price": null,
+        "note": "تهیهٔ مدارک و پیگیری در شهرداری تا گرفتن پروانه یا پایان‌کار."
+      },
+      {
+        "name": "برآورد هزینهٔ ساخت",
+        "price": null,
+        "note": "برآورد مرحله‌به‌مرحله پیش از شروع ساخت یا بازسازی."
+      },
+      {
+        "name": "گزارش کارشناسی",
+        "price": null,
+        "note": "گزارش مکتوب وضعیت ملک برای خرید، فروش یا اختلاف."
       }
     ],
-    "area": "{{city}}",
+    "area": "{{city|شهر شما}}",
     "hours": "",
     "tone": "رسمی و صمیمی، دقیق و قابل‌اعتماد",
     "audience": "مالکان و سازندگان ملک",
     "faqs": []
   },
+  "site": {
+    "name": "{{business_name|دفتر خدمات مهندسی نمونه}}",
+    "tagline": "{{tagline|مشاوره، نقشه و پیگیری پروندهٔ ملک؛ روشن و به‌موقع}}",
+    "primary_color": "#1F3A5F",
+    "show_tagline": true
+  },
+  "chrome": {
+    "menu": [
+      {
+        "label": "خانه",
+        "href": "/"
+      },
+      {
+        "label": "خدمات",
+        "href": "/services"
+      },
+      {
+        "label": "دربارهٔ ما",
+        "href": "/about"
+      },
+      {
+        "label": "تماس",
+        "href": "/contact"
+      }
+    ],
+    "header_cta_label": "درخواست مشاوره",
+    "header_cta_href": "/contact",
+    "footer_variant": "columns",
+    "footer_note": "هر چه در این سایت «نمونه» نام دارد جانگهدار است؛ اطلاعات دفتر خود را جایگزین کنید.",
+    "footer_links": [
+      {
+        "label": "اینستاگرام",
+        "href": "{{instagram|#}}"
+      },
+      {
+        "label": "بله (نمونه)",
+        "href": "#"
+      },
+      {
+        "label": "حریم خصوصی",
+        "href": "/privacy"
+      }
+    ]
+  },
+  "directions": [
+    {
+      "id": "warm",
+      "label": "گرم و صمیمی",
+      "about": "قهوه‌ای و سبز با خط مرکزی؛ آغاز صفحه وسط‌چین و خدمات به‌صورت فهرست.",
+      "theme": {
+        "preset": "custom",
+        "primary": "#5B4636",
+        "accent": "#2F7A62",
+        "look": "nature",
+        "type_pair": "markazi",
+        "roundness": "soft",
+        "density": "comfortable",
+        "motion": "subtle",
+        "derivation_version": 1
+      },
+      "variants": {
+        "home": {
+          "hero": "centered",
+          "home-services": "list",
+          "steps": "grid"
+        }
+      }
+    },
+    {
+      "id": "clear",
+      "label": "روشن و امروزی",
+      "about": "سبزآبی با خط استعداد؛ نظر مراجعان به‌صورت نقل‌قول و پرسش‌ها باز.",
+      "theme": {
+        "preset": "custom",
+        "primary": "#0F5C63",
+        "accent": "#D98A1F",
+        "look": "minimal",
+        "type_pair": "estedad",
+        "roundness": "round",
+        "density": "comfortable",
+        "motion": "subtle",
+        "derivation_version": 1
+      },
+      "variants": {
+        "home": {
+          "reviews": "quote",
+          "faq": "open",
+          "hours": "compact"
+        }
+      }
+    }
+  ],
   "pages": [
     {
       "slug": "home",
@@ -50,14 +160,175 @@
           {
             "blocks": [
               {
+                "id": "notice",
+                "type": "text",
+                "props": {
+                  "markdown": "**این یک سایت نمونه است.** دفتر، همکاران، نمونه‌کارها، نظرها و قیمت‌ها ساختگی‌اند، عکس‌ها جانگهدارند و هر چه «نمونه» نام دارد باید با اطلاعات شما جایگزین شود تا ببینید سایت شما با کاربافت چه شکلی می‌شود. پیامکی فرستاده نمی‌شود و درخواستی واقعی ثبت نمی‌شود."
+                }
+              }
+            ]
+          },
+          {
+            "blocks": [
+              {
                 "id": "hero",
                 "type": "hero",
                 "props": {
-                  "title": "{{business_name|دفتر خدمات مهندسی}}",
-                  "subtitle": "مشاوره، نقشه‌برداری و پیگیری پرونده‌های ملکی {{city}}",
+                  "title": "{{business_name|دفتر خدمات مهندسی نمونه}}",
+                  "subtitle": "مشاوره، نقشه‌برداری و پیگیری پرونده‌های ملکی در {{city|شهر شما}}",
                   "cta_label": "درخواست مشاوره",
-                  "cta_href": "#contact"
+                  "cta_href": "/contact",
+                  "image_src": "media/office.webp",
+                  "image_alt": "عکس نمونه؛ جای عکس دفتر"
                 },
+                "variant": "split",
+                "version": 2
+              }
+            ]
+          },
+          {
+            "spacing": "tight",
+            "blocks": [
+              {
+                "id": "promise",
+                "type": "cards",
+                "props": {
+                  "items": [
+                    {
+                      "title": "برآورد روشن پیش از شروع"
+                    },
+                    {
+                      "title": "زمان تحویل معلوم"
+                    },
+                    {
+                      "title": "پیگیری تا پایان پرونده"
+                    },
+                    {
+                      "title": "گزارش مکتوب هر مرحله"
+                    }
+                  ]
+                },
+                "variant": "strip"
+              }
+            ]
+          },
+          {
+            "band": "muted",
+            "blocks": [
+              {
+                "id": "home-services",
+                "type": "services",
+                "props": {
+                  "title": "خدمات ما",
+                  "intro": "هر خدمت در یک خط؛ قیمت‌ها در صفحهٔ خدمات است.",
+                  "items": [
+                    {
+                      "name": "نقشه‌برداری",
+                      "description": "برداشت دقیق زمین و ساختمان و تهیهٔ نقشه‌های UTM."
+                    },
+                    {
+                      "name": "مشاورهٔ ملکی",
+                      "description": "بررسی وضعیت حقوقی و فنی ملک پیش از خرید یا ساخت."
+                    },
+                    {
+                      "name": "پیگیری سند",
+                      "description": "همراهی در مراحل اداری تا صدور سند."
+                    },
+                    {
+                      "name": "پروانه و پایان‌کار",
+                      "description": "تهیهٔ مدارک و پیگیری در شهرداری تا گرفتن پروانه یا پایان‌کار."
+                    },
+                    {
+                      "name": "برآورد هزینهٔ ساخت",
+                      "description": "برآورد مرحله‌به‌مرحله پیش از شروع ساخت یا بازسازی."
+                    },
+                    {
+                      "name": "گزارش کارشناسی",
+                      "description": "گزارش مکتوب وضعیت ملک برای خرید، فروش یا اختلاف."
+                    }
+                  ],
+                  "note": "قیمت‌ها نمونه‌اند؛ برآورد دقیق پس از بررسی داده می‌شود."
+                },
+                "variant": "cards",
+                "version": 2
+              },
+              {
+                "id": "home-services-more",
+                "type": "actions",
+                "props": {
+                  "buttons": [
+                    {
+                      "label": "همهٔ خدمات و قیمت‌ها",
+                      "kind": "link",
+                      "href": "/services"
+                    }
+                  ]
+                },
+                "variant": "inline"
+              }
+            ]
+          },
+          {
+            "blocks": [
+              {
+                "id": "steps",
+                "type": "cards",
+                "props": {
+                  "title": "کار چطور پیش می‌رود",
+                  "items": [
+                    {
+                      "title": "درخواست",
+                      "body": "فرم را پر کنید یا تماس بگیرید و کارتان را در چند جمله بگویید."
+                    },
+                    {
+                      "title": "بررسی و برآورد",
+                      "body": "مدارک را می‌بینیم و هزینه و زمان را پیش از شروع می‌گوییم."
+                    },
+                    {
+                      "title": "انجام کار",
+                      "body": "کار مرحله‌به‌مرحله انجام می‌شود و از هر مرحله خبر دارید."
+                    },
+                    {
+                      "title": "تحویل و پیگیری",
+                      "body": "نتیجه مکتوب تحویل می‌شود و تا تأیید اداره همراه شما هستیم."
+                    }
+                  ]
+                },
+                "variant": "list",
+                "version": 2
+              }
+            ]
+          },
+          {
+            "band": "muted",
+            "blocks": [
+              {
+                "id": "home-projects",
+                "type": "cards",
+                "props": {
+                  "title": "نمونه‌کارها",
+                  "items": [
+                    {
+                      "title": "نقشهٔ UTM زمین ۵۰۰ متری",
+                      "body": "برداشت و تهیهٔ نقشه برای سند؛ ۴ روز (نمونه).",
+                      "image_src": "media/project-1.webp",
+                      "image_alt": "عکس نمونه؛ جای عکس پروژه"
+                    },
+                    {
+                      "title": "بررسی ملک پیش از خرید",
+                      "body": "گزارش وضعیت ثبتی و فنی آپارتمان؛ ۲ روز (نمونه).",
+                      "image_src": "media/project-2.webp",
+                      "image_alt": "عکس نمونه؛ جای عکس پروژه"
+                    },
+                    {
+                      "title": "پیگیری پایان‌کار ساختمان",
+                      "body": "تهیهٔ مدارک و پیگیری در شهرداری؛ ۶ هفته (نمونه).",
+                      "image_src": "media/project-3.webp",
+                      "image_alt": "عکس نمونه؛ جای عکس پروژه"
+                    }
+                  ]
+                },
+                "variant": "grid",
                 "version": 2
               }
             ]
@@ -65,63 +336,71 @@
           {
             "blocks": [
               {
-                "id": "services-row",
-                "type": "grid",
-                "props": {},
-                "style": {
-                  "tracks": "start_wide",
-                  "gap": "l",
-                  "align": "start"
-                },
-                "children": [
-                  {
-                    "id": "services",
-                    "type": "cards",
-                    "props": {
-                      "title": "خدمات ما",
-                      "items": [
-                        {
-                          "title": "نقشه‌برداری",
-                          "body": "برداشت دقیق زمین و ساختمان و تهیهٔ نقشه‌های UTM."
-                        },
-                        {
-                          "title": "مشاوره ملکی",
-                          "body": "بررسی وضعیت حقوقی و فنی ملک پیش از خرید یا ساخت."
-                        },
-                        {
-                          "title": "پیگیری سند",
-                          "body": "همراهی در مراحل اداری تا صدور سند."
-                        }
-                      ]
+                "id": "reviews",
+                "type": "testimonials",
+                "props": {
+                  "title": "نظر مراجعان",
+                  "items": [
+                    {
+                      "quote": "این یک نظر نمونه است. جملهٔ یکی از مراجعان خود را، با اجازهٔ او، اینجا بنویسید.",
+                      "name": "مراجع نمونهٔ ۱",
+                      "detail": "نقشه‌برداری"
                     },
-                    "variant": "list",
-                    "version": 2
-                  },
-                  {
-                    "id": "about-box",
-                    "type": "box",
-                    "props": {},
-                    "style": {
-                      "surface": "muted",
-                      "pad": "l",
-                      "radius": "card"
+                    {
+                      "quote": "این یک نظر نمونه است. بهتر است کوتاه باشد و از یک تجربهٔ مشخص بگوید.",
+                      "name": "مراجع نمونهٔ ۲",
+                      "detail": "مشاورهٔ ملکی"
                     },
-                    "children": [
-                      {
-                        "id": "about",
-                        "type": "text",
-                        "props": {
-                          "markdown": "ما سال‌هاست در {{city}} کنار مالکان و سازندگان کار می‌کنیم. هر پرونده را با دقت و شفافیت تا پایان پیگیری می‌کنیم."
-                        },
-                        "variant": "lead"
-                      }
-                    ]
-                  }
-                ]
+                    {
+                      "quote": "این یک نظر نمونه است. نام را می‌توانید کوتاه بنویسید، مثل «آقای ب.».",
+                      "name": "مراجع نمونهٔ ۳",
+                      "detail": "پیگیری سند"
+                    }
+                  ]
+                }
               }
             ]
           },
           {
+            "band": "muted",
+            "blocks": [
+              {
+                "id": "faq",
+                "type": "faq",
+                "props": {
+                  "title": "پرسش‌های متداول",
+                  "items": [
+                    {
+                      "question": "چطور وقت بگیرم؟",
+                      "answer": "فرم صفحهٔ «تماس» را پر کنید؛ در اولین روز کاری با شما تماس می‌گیریم."
+                    },
+                    {
+                      "question": "مشاورهٔ اول هزینه دارد؟",
+                      "answer": "گفت‌وگوی اول کوتاه و رایگان است (نمونه)."
+                    },
+                    {
+                      "question": "چه مدارکی همراه بیاورم؟",
+                      "answer": "مدارک مربوط به کارتان و کارت ملی؛ فهرست دقیق را در تماس اول می‌گوییم."
+                    },
+                    {
+                      "question": "کار چقدر طول می‌کشد؟",
+                      "answer": "به نوع کار بستگی دارد؛ پیش از شروع، زمان را می‌گوییم."
+                    },
+                    {
+                      "question": "هزینه چطور حساب می‌شود؟",
+                      "answer": "پس از بررسی کار، برآورد را می‌گوییم و بدون توافق شما کاری شروع نمی‌شود."
+                    },
+                    {
+                      "question": "بیرون از شهر هم کار می‌کنید؟",
+                      "answer": "بله؛ هزینهٔ رفت‌وآمد در برآورد می‌آید."
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "band": "light",
             "blocks": [
               {
                 "id": "contact-box",
@@ -145,13 +424,155 @@
                 ]
               }
             ]
+          },
+          {
+            "blocks": [
+              {
+                "id": "where-row",
+                "type": "grid",
+                "props": {},
+                "style": {
+                  "columns": {
+                    "base": "1",
+                    "tablet": "2"
+                  },
+                  "gap": "l"
+                },
+                "children": [
+                  {
+                    "id": "address",
+                    "type": "contact",
+                    "props": {
+                      "title": "نشانی و تماس",
+                      "address": "{{address|خیابان نمونه، ساختمان نمونه، واحد ۵ (نشانی نمونه)}}",
+                      "phone": "{{phone?}}",
+                      "mobile": "{{mobile|0900-000-0000}}",
+                      "map_href": "{{map_link?}}"
+                    },
+                    "variant": "card"
+                  },
+                  {
+                    "id": "hours",
+                    "type": "hours",
+                    "props": {
+                      "title": "ساعت کاری",
+                      "rows": [
+                        {
+                          "days": "روزها و ساعت‌ها",
+                          "hours": "{{hours|شنبه تا چهارشنبه ۹ تا ۱۷ (نمونه)}}"
+                        }
+                      ],
+                      "note": "پنجشنبه‌ها فقط با هماهنگی قبلی."
+                    },
+                    "variant": "table"
+                  }
+                ]
+              },
+              {
+                "id": "call",
+                "type": "actions",
+                "props": {
+                  "title": "تماس با دفتر",
+                  "buttons": [
+                    {
+                      "label": "تماس",
+                      "kind": "call",
+                      "href": "tel:{{mobile_tel|+989000000000}}"
+                    },
+                    {
+                      "label": "پیامک",
+                      "kind": "sms",
+                      "href": "sms:{{mobile_tel|+989000000000}}"
+                    },
+                    {
+                      "label": "درخواست مشاوره",
+                      "kind": "link",
+                      "href": "/contact"
+                    }
+                  ]
+                },
+                "variant": "band"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "slug": "services",
+      "title": "خدمات",
+      "published": true,
+      "doc": {
+        "sections": [
+          {
+            "blocks": [
+              {
+                "id": "services",
+                "type": "services",
+                "props": {
+                  "title": "خدمات و قیمت‌ها",
+                  "intro": "قیمت‌ها حدودی و به تومان است؛ برآورد دقیق پس از بررسی داده می‌شود.",
+                  "items": [
+                    {
+                      "name": "نقشه‌برداری",
+                      "description": "برداشت دقیق زمین و ساختمان و تهیهٔ نقشه‌های UTM.",
+                      "price": "از ۴ میلیون تومان"
+                    },
+                    {
+                      "name": "مشاورهٔ ملکی",
+                      "description": "بررسی وضعیت حقوقی و فنی ملک پیش از خرید یا ساخت.",
+                      "price": "از ۱ میلیون تومان"
+                    },
+                    {
+                      "name": "پیگیری سند",
+                      "description": "همراهی در مراحل اداری تا صدور سند.",
+                      "price": "پس از بررسی"
+                    },
+                    {
+                      "name": "پروانه و پایان‌کار",
+                      "description": "تهیهٔ مدارک و پیگیری در شهرداری تا گرفتن پروانه یا پایان‌کار.",
+                      "price": "پس از بررسی"
+                    },
+                    {
+                      "name": "برآورد هزینهٔ ساخت",
+                      "description": "برآورد مرحله‌به‌مرحله پیش از شروع ساخت یا بازسازی.",
+                      "price": "از ۲ میلیون تومان"
+                    },
+                    {
+                      "name": "گزارش کارشناسی",
+                      "description": "گزارش مکتوب وضعیت ملک برای خرید، فروش یا اختلاف.",
+                      "price": "پس از بررسی"
+                    }
+                  ]
+                },
+                "version": 2
+              }
+            ]
+          },
+          {
+            "blocks": [
+              {
+                "id": "ask",
+                "type": "actions",
+                "props": {
+                  "buttons": [
+                    {
+                      "label": "درخواست مشاوره",
+                      "kind": "link",
+                      "href": "/contact"
+                    }
+                  ]
+                },
+                "variant": "inline"
+              }
+            ]
           }
         ]
       }
     },
     {
       "slug": "about",
-      "title": "درباره ما",
+      "title": "دربارهٔ ما",
       "published": true,
       "doc": {
         "sections": [
@@ -159,10 +580,47 @@
             "blocks": [
               {
                 "id": "about",
-                "type": "text",
+                "type": "image_text",
                 "props": {
-                  "markdown": "## درباره {{business_name|ما}}\n\n{{business_name|این دفتر}} در {{city|شهر شما}} خدمات مهندسی، نقشه‌برداری و مشاوره ملکی ارائه می‌دهد. این متن را از پیشخوان به معرفی دفتر خودتان تغییر دهید."
-                }
+                  "title": "دربارهٔ دفتر",
+                  "markdown": "این متن نمونه است. در چند جمله بگویید دفتر از چه سالی کار می‌کند، در {{city|شهر شما}} برای چه کارهایی بیشتر به شما مراجعه می‌کنند و چرا به شما اعتماد می‌کنند.\n\n- پروانه یا عضویت حرفه‌ای (شماره را اینجا بنویسید)\n- حوزهٔ کار: نقشه‌برداری، مشاورهٔ ملکی و پیگیری سند",
+                  "image_src": "media/office.webp",
+                  "image_alt": "عکس نمونه؛ جای عکس دفتر",
+                  "cta_label": "درخواست مشاوره",
+                  "cta_href": "/contact"
+                },
+                "variant": "image-start",
+                "version": 2
+              }
+            ]
+          },
+          {
+            "band": "muted",
+            "blocks": [
+              {
+                "id": "team",
+                "type": "team",
+                "props": {
+                  "title": "همکاران دفتر",
+                  "items": [
+                    {
+                      "name": "مهندس نمونهٔ ۱",
+                      "role": "مدیر دفتر؛ کارشناس نقشه‌برداری",
+                      "photo_src": "media/person-1.webp",
+                      "photo_alt": "عکس نمونه؛ جای عکس شما",
+                      "bio": "معرفی کوتاه نمونه: رشته، سال‌های کار و کارهایی که بیشتر انجام می‌دهید."
+                    },
+                    {
+                      "name": "مهندس نمونهٔ ۲",
+                      "role": "کارشناس امور ملکی و ثبتی",
+                      "photo_src": "media/person-2.webp",
+                      "photo_alt": "عکس نمونه؛ جای عکس همکار",
+                      "bio": "معرفی کوتاه نمونه برای همکار شما."
+                    }
+                  ]
+                },
+                "variant": "grid",
+                "version": 2
               }
             ]
           }
@@ -178,6 +636,52 @@
           {
             "blocks": [
               {
+                "id": "contact-row",
+                "type": "grid",
+                "props": {},
+                "style": {
+                  "columns": {
+                    "base": "1",
+                    "tablet": "2"
+                  },
+                  "gap": "l"
+                },
+                "children": [
+                  {
+                    "id": "address",
+                    "type": "contact",
+                    "props": {
+                      "title": "نشانی و تماس",
+                      "address": "{{address|خیابان نمونه، ساختمان نمونه، واحد ۵ (نشانی نمونه)}}",
+                      "phone": "{{phone?}}",
+                      "mobile": "{{mobile|0900-000-0000}}",
+                      "map_href": "{{map_link?}}"
+                    },
+                    "variant": "card"
+                  },
+                  {
+                    "id": "hours",
+                    "type": "hours",
+                    "props": {
+                      "title": "ساعت کاری",
+                      "rows": [
+                        {
+                          "days": "روزها و ساعت‌ها",
+                          "hours": "{{hours|شنبه تا چهارشنبه ۹ تا ۱۷ (نمونه)}}"
+                        }
+                      ],
+                      "note": "پنجشنبه‌ها فقط با هماهنگی قبلی."
+                    },
+                    "variant": "table"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "band": "light",
+            "blocks": [
+              {
                 "id": "contact-box",
                 "type": "box",
                 "props": {},
@@ -191,11 +695,11 @@
                     "id": "intro",
                     "type": "text",
                     "props": {
-                      "markdown": "برای گفت‌وگو با {{business_name|ما}} فرم زیر را پر کنید؛ به‌زودی با شما تماس می‌گیریم."
+                      "markdown": "کارتان را در چند خط بنویسید؛ در اولین روز کاری با شما تماس می‌گیریم."
                     }
                   },
                   {
-                    "id": "contact",
+                    "id": "form",
                     "type": "form",
                     "props": {
                       "title": "درخواست مشاوره",
@@ -204,6 +708,35 @@
                     }
                   }
                 ]
+              }
+            ]
+          },
+          {
+            "blocks": [
+              {
+                "id": "call",
+                "type": "actions",
+                "props": {
+                  "title": "تماس با دفتر",
+                  "buttons": [
+                    {
+                      "label": "تماس",
+                      "kind": "call",
+                      "href": "tel:{{mobile_tel|+989000000000}}"
+                    },
+                    {
+                      "label": "پیامک",
+                      "kind": "sms",
+                      "href": "sms:{{mobile_tel|+989000000000}}"
+                    },
+                    {
+                      "label": "خدمات",
+                      "kind": "link",
+                      "href": "/services"
+                    }
+                  ]
+                },
+                "variant": "band"
               }
             ]
           }

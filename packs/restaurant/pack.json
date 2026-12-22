@@ -1,8 +1,13 @@
 {
   "id": "restaurant",
-  "version": 2,
+  "version": 3,
   "layout": true,
-  "modules": ["appointments", "shop", "leads", "faq"],
+  "modules": [
+    "appointments",
+    "shop",
+    "leads",
+    "faq"
+  ],
   "theme": {
     "preset": "custom",
     "primary": "#7A2E1F",
@@ -15,7 +20,7 @@
     "derivation_version": 1
   },
   "brain": {
-    "name": "{{business_name|رستوران}}",
+    "name": "{{business_name|رستوران نمونه}}",
     "industry": "رستوران و کافه",
     "services": [
       {
@@ -41,8 +46,8 @@
     "faqs": []
   },
   "site": {
-    "name": "{{business_name|رستوران}}",
-    "tagline": "غذای خانگی ایرانی؛ میز را آنلاین رزرو کنید",
+    "name": "{{business_name|رستوران نمونه}}",
+    "tagline": "{{tagline|غذای خانگی ایرانی؛ میز را آنلاین رزرو کنید}}",
     "primary_color": "#7A2E1F",
     "show_tagline": true
   },
@@ -73,12 +78,68 @@
     "header_cta_href": "/rezerv",
     "footer_links": [
       {
+        "label": "اینستاگرام",
+        "href": "{{instagram|#}}"
+      },
+      {
+        "label": "بله (نمونه)",
+        "href": "#"
+      },
+      {
         "label": "حریم خصوصی",
         "href": "/privacy"
       }
     ],
-    "footer_variant": "columns"
+    "footer_variant": "columns",
+    "footer_note": "هر چه در این سایت «نمونه» نام دارد جانگهدار است؛ اطلاعات رستوران خود را جایگزین کنید."
   },
+  "directions": [
+    {
+      "id": "garden",
+      "label": "باغ و سبز",
+      "about": "سبز زیتونی با خط مرکزی؛ آغاز صفحه وسط‌چین و غذاها به‌صورت فهرست.",
+      "theme": {
+        "preset": "custom",
+        "primary": "#3F5B3A",
+        "accent": "#C4622D",
+        "look": "nature",
+        "type_pair": "markazi",
+        "roundness": "soft",
+        "density": "comfortable",
+        "motion": "subtle",
+        "derivation_version": 1
+      },
+      "variants": {
+        "home": {
+          "hero": "centered",
+          "steps": "grid"
+        }
+      }
+    },
+    {
+      "id": "cafe",
+      "label": "کافه و امروزی",
+      "about": "سرمه‌ای و نارنجی با خط استعداد؛ نظر مهمانان به‌صورت نقل‌قول و پرسش‌ها باز.",
+      "theme": {
+        "preset": "custom",
+        "primary": "#22344A",
+        "accent": "#E08A2E",
+        "look": "minimal",
+        "type_pair": "estedad",
+        "roundness": "round",
+        "density": "comfortable",
+        "motion": "subtle",
+        "derivation_version": 1
+      },
+      "variants": {
+        "home": {
+          "reviews": "quote",
+          "faq": "open",
+          "hours": "compact"
+        }
+      }
+    }
+  ],
   "pages": [
     {
       "slug": "home",
@@ -92,7 +153,7 @@
                 "id": "notice",
                 "type": "text",
                 "props": {
-                  "markdown": "**این یک سایت نمونه است.** رستوران، منو، قیمت‌ها و رزروها ساختگی‌اند تا ببینید سایت شما با کاربافت چه شکلی می‌شود. پیامکی فرستاده نمی‌شود و رزرو یا سفارشی واقعی ثبت نمی‌شود."
+                  "markdown": "**این یک سایت نمونه است.** رستوران، منو، قیمت‌ها، نظرها و رزروها ساختگی‌اند، عکس‌ها جانگهدارند و هر چه «نمونه» نام دارد باید با اطلاعات شما جایگزین شود تا ببینید سایت شما با کاربافت چه شکلی می‌شود. پیامکی فرستاده نمی‌شود و رزرو یا سفارشی واقعی ثبت نمی‌شود."
                 }
               }
             ]
@@ -100,92 +161,309 @@
           {
             "blocks": [
               {
-                "id": "hero",
-                "type": "hero",
-                "props": {
-                  "title": "{{business_name|رستوران}}",
-                  "subtitle": "غذای خانگی ایرانی در {{city|شهر شما}}؛ منو را ببینید و میز را آنلاین رزرو کنید",
-                  "cta_label": "رزرو میز",
-                  "cta_href": "/rezerv"
-                },
-                "version": 2
-              }
-            ]
-          },
-          {
-            "blocks": [
-              {
-                "id": "why",
-                "type": "cards",
-                "props": {
-                  "title": "چرا ما",
-                  "items": [
-                    {
-                      "title": "منوی روشن",
-                      "body": "همهٔ غذاها با قیمت و توضیح، پیش از آمدن."
-                    },
-                    {
-                      "title": "رزرو بی‌تماس",
-                      "body": "ساعت خالی را ببینید و میز را همان لحظه بگیرید."
-                    },
-                    {
-                      "title": "فضای خانوادگی",
-                      "body": "سالن گرم و تراس رو به باغ."
-                    }
-                  ]
-                },
-                "variant": "strip",
-                "version": 2
-              }
-            ]
-          },
-          {
-            "band": "inverse",
-            "spacing": "loose",
-            "blocks": [
-              {
-                "id": "hours-row",
-                "type": "grid",
+                "id": "hero-box",
+                "type": "box",
                 "props": {},
                 "style": {
-                  "tracks": "end_wide",
-                  "gap": "xl"
+                  "surface": "muted",
+                  "pad": "xl",
+                  "radius": "card"
                 },
                 "children": [
                   {
-                    "id": "hours",
-                    "type": "text",
+                    "id": "hero",
+                    "type": "hero",
                     "props": {
-                      "markdown": "## ساعت کار\n\n- **ناهار:** هر روز ۱۲ تا ۱۶\n- **شام:** هر روز ۱۹ تا ۲۳"
-                    }
-                  },
-                  {
-                    "id": "faq",
-                    "type": "faq",
-                    "props": {
-                      "title": "پرسش‌های متداول",
-                      "items": [
-                        {
-                          "question": "رزرو هزینه دارد؟",
-                          "answer": "نه؛ رزرو میز رایگان است. اگر نمی‌آیید لطفاً تماس بگیرید."
-                        },
-                        {
-                          "question": "بیرون‌بر دارید؟",
-                          "answer": "بله؛ از صفحهٔ «منو» غذا را انتخاب کنید و درخواست سفارش بفرستید تا با شما تماس بگیریم."
-                        },
-                        {
-                          "question": "برای جشن تولد چه کنم؟",
-                          "answer": "در «رزرو میز» خدمت «جشن تولد و دورهمی» را انتخاب کنید؛ جزئیات را تلفنی هماهنگ می‌کنیم."
-                        }
-                      ]
+                      "title": "{{business_name|رستوران نمونه}}",
+                      "subtitle": "غذای خانگی ایرانی در {{city|شهر شما}}؛ منو را ببینید و میز را آنلاین رزرو کنید",
+                      "cta_label": "رزرو میز",
+                      "cta_href": "/rezerv",
+                      "image_src": "media/hall.webp",
+                      "image_alt": "عکس نمونه؛ جای عکس رستوران"
                     },
-                    "variant": "open"
+                    "variant": "split",
+                    "version": 2
                   }
                 ]
               }
             ]
           },
           {
+            "spacing": "tight",
+            "blocks": [
+              {
+                "id": "promise",
+                "type": "cards",
+                "props": {
+                  "items": [
+                    {
+                      "title": "منو با قیمت، پیش از آمدن"
+                    },
+                    {
+                      "title": "رزرو میز بدون تماس"
+                    },
+                    {
+                      "title": "مواد تازهٔ روز"
+                    },
+                    {
+                      "title": "بیرون‌بر و سفارش ویژه"
+                    }
+                  ]
+                },
+                "variant": "strip"
+              }
+            ]
+          },
+          {
+            "band": "muted",
+            "blocks": [
+              {
+                "id": "dishes",
+                "type": "cards",
+                "props": {
+                  "title": "غذاهای پرطرفدار",
+                  "items": [
+                    {
+                      "title": "چلوکباب کوبیده",
+                      "body": "دو سیخ کوبیدهٔ گوسفندی با برنج ایرانی و گوجهٔ کبابی (نمونه).",
+                      "image_src": "media/dish-1.webp",
+                      "image_alt": "عکس نمونه؛ جای عکس غذا"
+                    },
+                    {
+                      "title": "خورش قورمه‌سبزی",
+                      "body": "سبزی تازه، لوبیا قرمز و گوشت گوسفندی با برنج (نمونه).",
+                      "image_src": "media/dish-2.webp",
+                      "image_alt": "عکس نمونه؛ جای عکس غذا"
+                    },
+                    {
+                      "title": "کشک بادمجان",
+                      "body": "بادمجان کبابی، کشک محلی، نعناداغ و گردو (نمونه).",
+                      "image_src": "media/dish-3.webp",
+                      "image_alt": "عکس نمونه؛ جای عکس غذا"
+                    }
+                  ]
+                },
+                "variant": "grid",
+                "version": 2
+              },
+              {
+                "id": "dishes-more",
+                "type": "actions",
+                "props": {
+                  "buttons": [
+                    {
+                      "label": "همهٔ منو با قیمت",
+                      "kind": "link",
+                      "href": "/products"
+                    }
+                  ]
+                },
+                "variant": "inline"
+              }
+            ]
+          },
+          {
+            "blocks": [
+              {
+                "id": "tables",
+                "type": "cards",
+                "props": {
+                  "title": "میز و مراسم",
+                  "items": [
+                    {
+                      "marker": "۰۱",
+                      "title": "میز دو تا چهار نفره",
+                      "body": "برای ناهار و شام هر روز؛ ساعت خالی را ببینید و همان لحظه رزرو کنید."
+                    },
+                    {
+                      "marker": "۰۲",
+                      "title": "میز گروهی",
+                      "body": "برای خانواده و همکاران؛ سالن اصلی یا تراس رو به باغ."
+                    },
+                    {
+                      "marker": "۰۳",
+                      "title": "جشن تولد و دورهمی",
+                      "body": "بخشی از سالن برای شما؛ منو و چیدمان را تلفنی هماهنگ می‌کنیم."
+                    }
+                  ]
+                },
+                "version": 2
+              },
+              {
+                "id": "tables-more",
+                "type": "actions",
+                "props": {
+                  "buttons": [
+                    {
+                      "label": "رزرو میز",
+                      "kind": "link",
+                      "href": "/rezerv"
+                    }
+                  ]
+                },
+                "variant": "inline"
+              }
+            ]
+          },
+          {
+            "band": "muted",
+            "blocks": [
+              {
+                "id": "space",
+                "type": "gallery",
+                "props": {
+                  "title": "فضای رستوران",
+                  "items": [
+                    {
+                      "image_src": "media/space-1.webp",
+                      "image_alt": "عکس نمونه؛ جای عکس سالن",
+                      "caption": "سالن اصلی"
+                    },
+                    {
+                      "image_src": "media/space-2.webp",
+                      "image_alt": "عکس نمونه؛ جای عکس تراس",
+                      "caption": "تراس رو به باغ"
+                    },
+                    {
+                      "image_src": "media/space-3.webp",
+                      "image_alt": "عکس نمونه؛ جای عکس میز چیده‌شده",
+                      "caption": "میز چیده‌شده"
+                    }
+                  ]
+                },
+                "variant": "grid"
+              }
+            ]
+          },
+          {
+            "spacing": "loose",
+            "blocks": [
+              {
+                "id": "steps",
+                "type": "cards",
+                "props": {
+                  "title": "رزرو در سه گام",
+                  "items": [
+                    {
+                      "title": "روز و ساعت را انتخاب کنید",
+                      "body": "در صفحهٔ «رزرو میز» نوع میز، روز و ساعت خالی را ببینید."
+                    },
+                    {
+                      "title": "نام و شماره را بنویسید",
+                      "body": "رزرو همان لحظه ثبت می‌شود و میز به نام شما می‌ماند."
+                    },
+                    {
+                      "title": "سر ساعت بیایید",
+                      "body": "میز تا پانزده دقیقه نگه داشته می‌شود؛ اگر دیر می‌رسید تماس بگیرید."
+                    }
+                  ]
+                },
+                "variant": "list",
+                "version": 2
+              }
+            ]
+          },
+          {
+            "band": "muted",
+            "blocks": [
+              {
+                "id": "reviews",
+                "type": "testimonials",
+                "props": {
+                  "title": "نظر مهمانان",
+                  "items": [
+                    {
+                      "quote": "این یک نظر نمونه است. جملهٔ یکی از مهمانان خود را، با اجازهٔ او، اینجا بنویسید.",
+                      "name": "مهمان نمونهٔ ۱",
+                      "detail": "شام خانوادگی"
+                    },
+                    {
+                      "quote": "این یک نظر نمونه است. بهتر است کوتاه باشد و از یک تجربهٔ مشخص بگوید.",
+                      "name": "مهمان نمونهٔ ۲",
+                      "detail": "جشن تولد"
+                    },
+                    {
+                      "quote": "این یک نظر نمونه است. نام را می‌توانید کوتاه بنویسید، مثل «آقای ک.».",
+                      "name": "مهمان نمونهٔ ۳",
+                      "detail": "ناهار کاری"
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "blocks": [
+              {
+                "id": "know-row",
+                "type": "grid",
+                "props": {},
+                "style": {
+                  "columns": {
+                    "base": "1",
+                    "tablet": "2"
+                  },
+                  "gap": "l"
+                },
+                "children": [
+                  {
+                    "id": "takeaway",
+                    "type": "text",
+                    "props": {
+                      "markdown": "## بیرون‌بر و سفارش\n\n- از صفحهٔ «منو» غذا را انتخاب کنید و درخواست بفرستید\n- برای تأیید با شما تماس می‌گیریم\n- سفارش مهمانی را از یک روز پیش بدهید\n- ظرف یک‌بارمصرف گیاهی (نمونه)"
+                    }
+                  },
+                  {
+                    "id": "pay",
+                    "type": "text",
+                    "props": {
+                      "markdown": "## پرداخت\n\n- کارت‌خوان سر میز\n- رزرو میز رایگان است\n- برای جشن و گروه بزرگ بیعانه گرفته می‌شود (نمونه)\n- قیمت‌های منو به تومان و با مالیات است (نمونه)"
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "band": "muted",
+            "blocks": [
+              {
+                "id": "faq",
+                "type": "faq",
+                "props": {
+                  "title": "پرسش‌های متداول",
+                  "items": [
+                    {
+                      "question": "رزرو هزینه دارد؟",
+                      "answer": "نه؛ رزرو میز رایگان است. اگر نمی‌آیید لطفاً تماس بگیرید."
+                    },
+                    {
+                      "question": "بیرون‌بر دارید؟",
+                      "answer": "بله؛ از صفحهٔ «منو» غذا را انتخاب کنید و درخواست سفارش بفرستید تا با شما تماس بگیریم."
+                    },
+                    {
+                      "question": "برای جشن تولد چه کنم؟",
+                      "answer": "در «رزرو میز» خدمت «جشن تولد و دورهمی» را انتخاب کنید؛ جزئیات را تلفنی هماهنگ می‌کنیم."
+                    },
+                    {
+                      "question": "غذای گیاهی دارید؟",
+                      "answer": "بله؛ کشک بادمجان، میرزاقاسمی و سالاد شیرازی بدون گوشت‌اند (نمونه)."
+                    },
+                    {
+                      "question": "پارکینگ دارید؟",
+                      "answer": "جای پارک کنار خیابان هست؛ اگر پارکینگ دارید اینجا بنویسید (نمونه)."
+                    },
+                    {
+                      "question": "برای گروه بزرگ چه کنم؟",
+                      "answer": "برای بیش از ده نفر از چند روز پیش رزرو کنید تا سالن و منو را هماهنگ کنیم."
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "band": "light",
             "blocks": [
               {
                 "id": "contact-box",
@@ -207,6 +485,76 @@
                     }
                   }
                 ]
+              }
+            ]
+          },
+          {
+            "blocks": [
+              {
+                "id": "where-row",
+                "type": "grid",
+                "props": {},
+                "style": {
+                  "columns": {
+                    "base": "1",
+                    "tablet": "2"
+                  },
+                  "gap": "l"
+                },
+                "children": [
+                  {
+                    "id": "address",
+                    "type": "contact",
+                    "props": {
+                      "title": "نشانی و تماس",
+                      "address": "{{address|خیابان نمونه، روبه‌روی پارک، پلاک ۸ (نشانی نمونه)}}",
+                      "phone": "{{phone?}}",
+                      "mobile": "{{mobile|0900-000-0000}}",
+                      "map_href": "{{map_link?}}"
+                    },
+                    "variant": "card"
+                  },
+                  {
+                    "id": "hours",
+                    "type": "hours",
+                    "props": {
+                      "title": "ساعت کاری",
+                      "rows": [
+                        {
+                          "days": "روزها و ساعت‌ها",
+                          "hours": "{{hours|هر روز ۱۲ تا ۱۶ و ۱۹ تا ۲۳ (نمونه)}}"
+                        }
+                      ],
+                      "note": "در ماه رمضان ساعت کار تغییر می‌کند."
+                    },
+                    "variant": "table"
+                  }
+                ]
+              },
+              {
+                "id": "call",
+                "type": "actions",
+                "props": {
+                  "title": "همین حالا تماس بگیرید",
+                  "buttons": [
+                    {
+                      "label": "تماس",
+                      "kind": "call",
+                      "href": "tel:{{mobile_tel|+989000000000}}"
+                    },
+                    {
+                      "label": "پیامک",
+                      "kind": "sms",
+                      "href": "sms:{{mobile_tel|+989000000000}}"
+                    },
+                    {
+                      "label": "رزرو میز",
+                      "kind": "link",
+                      "href": "/rezerv"
+                    }
+                  ]
+                },
+                "variant": "band"
               }
             ]
           }
@@ -244,10 +592,65 @@
             "blocks": [
               {
                 "id": "about",
-                "type": "text",
+                "type": "image_text",
                 "props": {
-                  "markdown": "## دربارهٔ {{business_name|ما}}\n\n{{business_name|این رستوران}} در {{city|شهر شما}} غذای خانگی ایرانی با مواد تازهٔ روز سرو می‌کند. این متن را از پیشخوان به معرفی رستوران خودتان تغییر دهید."
-                }
+                  "title": "دربارهٔ رستوران",
+                  "markdown": "این متن نمونه است. در چند جمله بگویید رستوران از چه سالی کار می‌کند، آشپزخانه چه سبکی دارد و چرا مهمان‌ها برمی‌گردند.\n\n- آشپزخانه: غذای خانگی ایرانی با مواد تازهٔ روز\n- جا: سالن اصلی و تراس رو به باغ در {{city|شهر شما}}",
+                  "image_src": "media/space-1.webp",
+                  "image_alt": "عکس نمونه؛ جای عکس سالن",
+                  "cta_label": "رزرو میز",
+                  "cta_href": "/rezerv"
+                },
+                "variant": "image-start",
+                "version": 2
+              }
+            ]
+          },
+          {
+            "band": "muted",
+            "blocks": [
+              {
+                "id": "space",
+                "type": "gallery",
+                "props": {
+                  "title": "فضای رستوران",
+                  "items": [
+                    {
+                      "image_src": "media/space-1.webp",
+                      "image_alt": "عکس نمونه؛ جای عکس سالن",
+                      "caption": "سالن اصلی"
+                    },
+                    {
+                      "image_src": "media/space-2.webp",
+                      "image_alt": "عکس نمونه؛ جای عکس تراس",
+                      "caption": "تراس رو به باغ"
+                    },
+                    {
+                      "image_src": "media/space-3.webp",
+                      "image_alt": "عکس نمونه؛ جای عکس میز چیده‌شده",
+                      "caption": "میز چیده‌شده"
+                    }
+                  ]
+                },
+                "variant": "grid"
+              }
+            ]
+          },
+          {
+            "blocks": [
+              {
+                "id": "menu",
+                "type": "actions",
+                "props": {
+                  "buttons": [
+                    {
+                      "label": "منو را ببینید",
+                      "kind": "link",
+                      "href": "/products"
+                    }
+                  ]
+                },
+                "variant": "inline"
               }
             ]
           }
@@ -263,6 +666,52 @@
           {
             "blocks": [
               {
+                "id": "contact-row",
+                "type": "grid",
+                "props": {},
+                "style": {
+                  "columns": {
+                    "base": "1",
+                    "tablet": "2"
+                  },
+                  "gap": "l"
+                },
+                "children": [
+                  {
+                    "id": "address",
+                    "type": "contact",
+                    "props": {
+                      "title": "نشانی و تماس",
+                      "address": "{{address|خیابان نمونه، روبه‌روی پارک، پلاک ۸ (نشانی نمونه)}}",
+                      "phone": "{{phone?}}",
+                      "mobile": "{{mobile|0900-000-0000}}",
+                      "map_href": "{{map_link?}}"
+                    },
+                    "variant": "card"
+                  },
+                  {
+                    "id": "hours",
+                    "type": "hours",
+                    "props": {
+                      "title": "ساعت کاری",
+                      "rows": [
+                        {
+                          "days": "روزها و ساعت‌ها",
+                          "hours": "{{hours|هر روز ۱۲ تا ۱۶ و ۱۹ تا ۲۳ (نمونه)}}"
+                        }
+                      ],
+                      "note": "در ماه رمضان ساعت کار تغییر می‌کند."
+                    },
+                    "variant": "table"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "band": "light",
+            "blocks": [
+              {
                 "id": "contact-box",
                 "type": "box",
                 "props": {},
@@ -276,7 +725,7 @@
                     "id": "intro",
                     "type": "text",
                     "props": {
-                      "markdown": "**ساعت کار:** هر روز ۱۲ تا ۱۶ و ۱۹ تا ۲۳\n\nبرای میز از [رزرو میز](/rezerv) استفاده کنید؛ برای سفارش ویژه یا پرسش، فرم زیر را پر کنید."
+                      "markdown": "برای میز از [رزرو میز](/rezerv) استفاده کنید؛ برای سفارش ویژه یا پرسش، فرم زیر را پر کنید."
                     }
                   },
                   {
@@ -289,6 +738,35 @@
                     }
                   }
                 ]
+              }
+            ]
+          },
+          {
+            "blocks": [
+              {
+                "id": "call",
+                "type": "actions",
+                "props": {
+                  "title": "تماس با رستوران",
+                  "buttons": [
+                    {
+                      "label": "تماس",
+                      "kind": "call",
+                      "href": "tel:{{mobile_tel|+989000000000}}"
+                    },
+                    {
+                      "label": "پیامک",
+                      "kind": "sms",
+                      "href": "sms:{{mobile_tel|+989000000000}}"
+                    },
+                    {
+                      "label": "رزرو میز",
+                      "kind": "link",
+                      "href": "/rezerv"
+                    }
+                  ]
+                },
+                "variant": "band"
               }
             ]
           }
