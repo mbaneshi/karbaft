@@ -8,6 +8,8 @@ import { PAGE_EXAMPLES } from '$lib/messages/pageConversation';
 const CODES = [
 	'agent.unavailable',
 	'agent.conversation_not_found',
+	'ai.off',
+	'ai.no_local_model',
 	'capability.missing',
 	'entity.not_found',
 	'auth.forbidden',

@@ -120,6 +120,15 @@ describe('S2 copy', () => {
 		expect(problemMessage(problem('changeset.stale'))).toBe('صفحه پس از این پیشنهاد تغییر کرده است؛ دوباره از دستیار بخواهید.');
 		expect(problemMessage(problem('agent.unavailable'))).toBe('دستیار هوش مصنوعی فعلاً در دسترس نیست.');
 	});
+	it('says in Persian why a site with AI off or without a local model gets no answer', () => {
+		const fb = problemMessage(problem('nope'));
+		for (const c of ['ai.off', 'ai.no_local_model']) {
+			const m = problemMessage(problem(c));
+			expect(m).not.toBe(fb);
+			expect(m).not.toMatch(/[a-z]/i);
+		}
+		expect(problemMessage(problem('ai.off'))).toBe('هوش مصنوعی در تنظیمات این سایت خاموش است.');
+	});
 	it('AGENT strings are distinct Persian', () => {
 		const vals = Object.values(AGENT);
 		expect(new Set(vals).size).toBe(vals.length);
