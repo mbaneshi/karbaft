@@ -122,6 +122,10 @@ async fn rig() -> Rig {
 
 impl Rig {
     fn agent(&self, allowed: &str) -> Outbound {
+        self.agent_with_clock(allowed, Arc::new(|| NOW))
+    }
+
+    fn agent_with_clock(&self, allowed: &str, clock: karb_agent::Clock) -> Outbound {
         let d = self.dir.path();
         for sub in ["spool", "state", "results"] {
             let p = d.join(sub);
@@ -142,12 +146,8 @@ impl Rig {
             allow_plain_http: true,
         });
         let o = cfg.outbound.clone().unwrap();
-        let state = AgentState::new(
-            cfg,
-            Arc::new(CountingOps(self.ops_calls.clone())),
-            Arc::new(|| NOW),
-        )
-        .unwrap();
+        let state =
+            AgentState::new(cfg, Arc::new(CountingOps(self.ops_calls.clone())), clock).unwrap();
         let signing = SigningKey::from_pkcs8(&self.host_key_pkcs8).unwrap();
         Outbound::new(state, o, signing).unwrap()
     }
@@ -295,7 +295,7 @@ async fn a_restart_cannot_reopen_a_replay() {
 }
 
 #[tokio::test]
-async fn a_lifecycle_verb_writes_a_job_only_when_allowed_and_job_reads_it() {
+async fn a_lifecycle_verb_writes_a_job_only_when_allowed_and_job_is_not_carried() {
     let r = rig().await;
     let mut a = r.agent(r#""ping", "provision", "job""#);
     let body = serde_json::to_string(&ProvisionRequest {
@@ -314,7 +314,8 @@ async fn a_lifecycle_verb_writes_a_job_only_when_allowed_and_job_reads_it() {
     a.checkin_once().await.unwrap();
     assert_eq!(a.pending_results()[0].outcome, CommandOutcome::Done);
     assert_eq!(r.spool_files(), 1);
-    // queued, and the runner has not started it: the read says so
+    // `job` is not carried over this channel yet (its result can hold a one-time
+    // setup token): refused even though the host lists it as allowed
     r.queue(r.control.sign_command(r.command(
         &id(32),
         "job",
@@ -322,36 +323,8 @@ async fn a_lifecycle_verb_writes_a_job_only_when_allowed_and_job_reads_it() {
     )));
     a.checkin_once().await.unwrap();
     let res = a.pending_results().last().unwrap();
-    assert_eq!(res.outcome, CommandOutcome::Done);
-    assert_eq!(res.job.as_ref().unwrap().steps, vec!["queued"]);
-    // an unknown job is not found
-    r.queue(r.control.sign_command(r.command(
-        &id(35),
-        "job",
-        &format!(r#"{{"id":"{}"}}"#, id(99)),
-    )));
-    a.checkin_once().await.unwrap();
-    assert_eq!(
-        a.pending_results().last().unwrap().outcome,
-        CommandOutcome::Failed
-    );
-    // once the runner writes its state file, the same read returns the job
-    std::fs::write(
-        r.dir.path().join("state").join(id(30)),
-        "verb=provision\nsteps=queued,allocated\n",
-    )
-    .unwrap();
-    r.queue(r.control.sign_command(r.command(
-        &id(34),
-        "job",
-        &format!(r#"{{"id":"{}"}}"#, id(30)),
-    )));
-    a.checkin_once().await.unwrap();
-    let res = a.pending_results().last().unwrap();
-    assert_eq!(res.outcome, CommandOutcome::Done);
-    let job = res.job.as_ref().unwrap();
-    assert_eq!(job.job_id, id(30));
-    assert_eq!(job.steps, vec!["queued", "allocated"]);
+    assert_eq!(res.outcome, CommandOutcome::Refused);
+    assert!(res.job.is_none());
     // a job command with a bad id is refused, not run
     r.queue(
         r.control
@@ -514,4 +487,22 @@ fn config_rules_for_outbound() {
         key().public_key().to_base64()
     );
     assert!(Config::parse(&t).is_err());
+}
+
+#[tokio::test]
+async fn the_clock_is_read_for_each_command_not_once_per_checkin() {
+    let r = rig().await;
+    // every reading of the clock is 150 s later than the one before
+    let ticks = Arc::new(AtomicUsize::new(0));
+    let t = ticks.clone();
+    let mut a = r.agent_with_clock(
+        r#""status""#,
+        Arc::new(move || NOW + 150 * t.fetch_add(1, Ordering::SeqCst) as i64),
+    );
+    // valid at the first reading (NOW), expired by the time it is handled
+    r.queue(r.control.sign_command(r.command(&id(50), "status", "{}")));
+    a.checkin_once().await.unwrap();
+    assert_eq!(a.pending_results()[0].outcome, CommandOutcome::Refused);
+    // only the check-in's own status call ran
+    assert_eq!(r.ops_calls.load(Ordering::SeqCst), 1);
 }

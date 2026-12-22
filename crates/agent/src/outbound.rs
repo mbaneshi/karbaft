@@ -19,7 +19,7 @@ use axum::http::{Method, Request};
 use karb_fleet_proto::{
     CLOCK_SKEW_SECS, CheckIn, CheckInReply, Command, CommandOutcome, CommandResult, JobState,
     MAX_CHECKIN_BODY, MAX_RESULTS, PROTOCOL, PublicKey, SigningKey, new_nonce, valid_command_id,
-    valid_job_id, verify_command,
+    verify_command,
 };
 use ring::signature::Ed25519KeyPair;
 use std::collections::HashMap;
@@ -96,7 +96,10 @@ impl SeenIds {
                     let mut it = line.split_whitespace();
                     if let (Some(id), Some(exp)) = (it.next(), it.next()) {
                         match exp.parse::<i64>() {
-                            Ok(e) if valid_command_id(id) && e + CLOCK_SKEW_SECS > now => {
+                            Ok(e)
+                                if valid_command_id(id)
+                                    && e.saturating_add(CLOCK_SKEW_SECS) > now =>
+                            {
                                 ids.insert(id.to_string(), e);
                             }
                             _ => dropped = true,
@@ -142,7 +145,8 @@ impl SeenIds {
         expires_at: i64,
         now: i64,
     ) -> Result<bool, SeenError> {
-        self.ids.retain(|_, e| *e + CLOCK_SKEW_SECS > now);
+        self.ids
+            .retain(|_, e| e.saturating_add(CLOCK_SKEW_SECS) > now);
         if self.ids.contains_key(id) {
             return Ok(false);
         }
@@ -191,17 +195,12 @@ pub async fn execute(state: &AgentState, c: &Command) -> CommandResult {
         return result(&c.id, CommandOutcome::Refused, None);
     }
     let (uri, body) = match verb.name {
-        // `job` reads one job by id; the command body is `{"id": "<job id>"}`.
-        "job" => {
-            let id = serde_json::from_str::<serde_json::Value>(&c.body)
-                .ok()
-                .and_then(|v| v.get("id").and_then(|x| x.as_str().map(str::to_owned)))
-                .filter(|id| valid_job_id(id));
-            match id {
-                Some(id) => (format!("{}?id={id}", verb.path), Body::empty()),
-                None => return result(&c.id, CommandOutcome::Refused, None),
-            }
-        }
+        // `job` can carry the owner's one-time setup token, and the `job` handler
+        // deletes that token once it has answered. A result held for the next
+        // check-in could be re-sent, or dropped by the control room, and the token
+        // would be lost or exposed twice. Until the lifecycle slice designs how a
+        // token travels over this channel, `job` is not carried here.
+        "job" => return result(&c.id, CommandOutcome::Refused, None),
         _ if verb.method == Method::GET => (verb.path.to_string(), Body::empty()),
         _ => (verb.path.to_string(), Body::from(c.body.clone())),
     };
@@ -357,7 +356,7 @@ impl Outbound {
         }
         let n = reply.commands.len();
         for sc in &reply.commands {
-            let r = self.handle(sc, now).await;
+            let r = self.handle(sc).await;
             if let Some(r) = r {
                 self.pending.push(r);
             }
@@ -370,11 +369,10 @@ impl Outbound {
     }
 
     /// Verify, remember, run. `None` only when the command is too malformed to name.
-    async fn handle(
-        &mut self,
-        sc: &karb_fleet_proto::SignedCommand,
-        now: i64,
-    ) -> Option<CommandResult> {
+    async fn handle(&mut self, sc: &karb_fleet_proto::SignedCommand) -> Option<CommandResult> {
+        // Read the clock here, per command: earlier commands in the batch, the status
+        // build and the round trip can all take tens of seconds.
+        let now = (self.state.clock)();
         let id = sc.command.id.as_str();
         let named = valid_command_id(id);
         let refuse = |named: bool| named.then(|| result(id, CommandOutcome::Refused, None));
