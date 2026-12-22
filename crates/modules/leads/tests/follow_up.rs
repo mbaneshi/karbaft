@@ -177,8 +177,8 @@ async fn an_approved_message_is_queued_once_and_the_lead_is_marked() {
     // The log names what happened, never the text, the name or the number.
     let log = log(&s).await;
     assert!(log.contains("lead.followup_sent"), "{log}");
-    for secret in [TEXT, PHONE, NAME] {
-        assert!(!log.contains(secret), "the log holds {secret}");
+    for (i, value) in [TEXT, PHONE, NAME].into_iter().enumerate() {
+        assert!(!log.contains(value), "the log holds private value {i}");
     }
     // A second message to an answered lead is refused, and nothing is queued.
     let err = s
