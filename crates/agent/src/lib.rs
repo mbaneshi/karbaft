@@ -6,11 +6,12 @@
 //! gains no sudo right for them).
 
 pub mod config;
+pub mod outbound;
 pub mod spool;
 pub mod verbs;
 pub mod verify;
 
-pub use config::Config;
+pub use config::{Config, OutboundConfig};
 
 use anyhow::Context;
 use axum::Router;
@@ -120,6 +121,23 @@ impl AgentState {
 /// disallowed verb, wrong method) is the same 404, and only after the
 /// request has verified.
 pub fn router(state: AgentState) -> Router {
+    verb_routes(&state)
+        .layer(axum::middleware::from_fn_with_state(
+            state.clone(),
+            verify::layer,
+        ))
+        .layer(DefaultBodyLimit::max(verify::BODY_LIMIT))
+        .with_state(state)
+}
+
+/// The verb routes without the signature layer. Only the outbound executor
+/// uses it, and only for a command whose signature, host id, expiry and id it
+/// has just checked; it is not public so nothing can mount it unauthenticated.
+pub(crate) fn inner_router(state: AgentState) -> Router {
+    verb_routes(&state).with_state(state)
+}
+
+fn verb_routes(state: &AgentState) -> Router<AgentState> {
     let mut r = Router::new();
     for v in verbs::VERBS
         .iter()
@@ -141,12 +159,6 @@ pub fn router(state: AgentState) -> Router {
     }
     r.fallback(verbs::not_found)
         .method_not_allowed_fallback(verbs::not_found)
-        .layer(axum::middleware::from_fn_with_state(
-            state.clone(),
-            verify::layer,
-        ))
-        .layer(DefaultBodyLimit::max(verify::BODY_LIMIT))
-        .with_state(state)
 }
 
 /// `karb-agent --config <path> self-test`: one line per check, stopping at
@@ -166,11 +178,20 @@ pub fn self_test(path: &Path, out: &mut dyn Write) -> anyhow::Result<Config> {
         "ops command exists",
         config::check_program(&cfg.ops_command[0]),
     )?;
-    step(
-        out,
-        "listen is a tunnel address",
-        config::check_listen(&cfg.listen),
-    )?;
+    if let Some(listen) = &cfg.listen {
+        step(
+            out,
+            "listen is a tunnel address",
+            config::check_listen(listen),
+        )?;
+    }
+    if let Some(o) = &cfg.outbound {
+        step(
+            out,
+            "outbound host key is readable and private",
+            outbound::load_host_key(&o.host_key_path).map(|_| ()),
+        )?;
+    }
     step(
         out,
         "ops command runs status",

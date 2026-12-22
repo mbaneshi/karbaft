@@ -1340,6 +1340,7 @@ dependencies = [
  "http-body-util",
  "karb-fleet-proto",
  "libc",
+ "reqwest",
  "ring",
  "serde",
  "serde_json",
