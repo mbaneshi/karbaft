@@ -38,7 +38,8 @@
 		ondeleted,
 		oncancel,
 		onreload,
-		onchange
+		onchange,
+		unsaved = false
 	}: {
 		entity: EntityDescription;
 		/** Absent: create. */
@@ -59,6 +60,8 @@
 		onreload?: () => void;
 		/** Called with a copy of the draft on mount and after every edit (a live preview reads it). */
 		onchange?: (draft: Record<string, unknown>) => void;
+		/** `value` is not what is saved (a restored revision): save is offered at once. */
+		unsaved?: boolean;
 	} = $props();
 
 	const isNew = $derived(id === undefined);
@@ -106,8 +109,10 @@
 	 * changed one asks first. The baseline is the draft once the fields have
 	 * mounted (widgets may normalise it), and again after each save.
 	 */
-	let baseline = '';
+	let baseline = $state('');
 	const snapshot = () => JSON.stringify($state.snapshot(draft));
+	/** Nothing to save yet. A new record can always be saved: the errors then say what is missing. */
+	const pristine = $derived(!isNew && !unsaved && baseline !== '' && JSON.stringify(draft) === baseline);
 	let discarding = $state(false);
 	function cancel() {
 		if (!oncancel) return;
@@ -177,7 +182,8 @@
 
 	async function submit(e: SubmitEvent) {
 		e.preventDefault();
-		await save();
+		// Enter in a field submits the form even while the button is disabled.
+		if (!pristine) await save();
 	}
 
 	async function save(): Promise<boolean> {
@@ -285,11 +291,17 @@
 	{/if}
 
 	<div class="actions">
-		<Button type="submit" variant="primary" loading={busy} disabled={!command}>{PATTERNS.save}</Button>
+		<span class="save">
+			<Button type="submit" variant="primary" loading={busy} disabled={!command || pristine}>{PATTERNS.save}</Button>
+		</span>
 		{#if oncancel}<Button variant="quiet" onclick={cancel}>{PATTERNS.cancel}</Button>{/if}
 		{#if !isNew && entity.commands.delete}
 			<span class="spacer"></span>
-			<Button variant="danger" disabled={busy} onclick={() => (confirming = true)}>{PATTERNS.delete}</Button>
+			<span class="delete">
+				<Button variant="quiet" icon="trash" disabled={busy} onclick={() => (confirming = true)}>
+					<span class="delete-label">{PATTERNS.delete}</span>
+				</Button>
+			</span>
 		{/if}
 	</div>
 </form>
@@ -338,14 +350,52 @@
 	.failure p {
 		margin: 0;
 	}
+	/* Save stays within reach on a long record: the row sticks to the bottom
+	   of what scrolls (not the viewport, so an on-screen keyboard is fine). At
+	   the end of the form it sits in its own place and covers nothing. */
 	.actions {
+		position: sticky;
+		inset-block-end: 0;
+		z-index: 1;
 		display: flex;
-		flex-wrap: wrap;
 		gap: var(--space-gap-inline);
 		align-items: center;
+		padding-block: var(--space-gap-stack) calc(var(--space-gap-stack) + env(safe-area-inset-bottom));
+		background: var(--color-surface-raised);
+		border-block-start: 1px solid var(--color-border-default);
+	}
+	.save {
+		display: flex;
+		flex-direction: column;
 	}
 	.spacer {
 		flex: 1;
+	}
+	.delete {
+		color: var(--color-state-danger);
+	}
+	.delete :global(.btn) {
+		color: inherit;
+	}
+	/* A field reached by keyboard scrolls clear of the bar. */
+	.entity-form :global(:is(input, textarea, select, [contenteditable])) {
+		scroll-margin-block-end: calc(var(--size-touch) + 2 * var(--space-gap-stack));
+	}
+	@media (max-width: 40rem) {
+		.save {
+			flex: 1;
+		}
+		.spacer {
+			flex: 0;
+		}
+		.delete-label {
+			position: absolute;
+			inline-size: 1px;
+			block-size: 1px;
+			overflow: hidden;
+			clip-path: inset(50%);
+			white-space: nowrap;
+		}
 	}
 	textarea.kit-input {
 		padding-block: 0.5rem;

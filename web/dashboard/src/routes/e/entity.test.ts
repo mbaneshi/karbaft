@@ -209,7 +209,8 @@ describe('entity edit', () => {
 			new Problem({ status: 409, title: 'c', detail: 'c', code: 'entity.conflict', current_version: 3 })
 		);
 		render(EditPage);
-		await fireEvent.click(await screen.findByRole('button', { name: 'ذخیره' }));
+		await fireEvent.input(await screen.findByLabelText('عنوان'), { target: { value: 'y' } });
+		await fireEvent.click(screen.getByRole('button', { name: 'ذخیره' }));
 		expect(await screen.findByRole('alert')).toHaveTextContent(/تغییر کرده/);
 		expect(screen.getByRole('button', { name: 'بارگذاری دوباره' })).toBeInTheDocument();
 	});
@@ -301,8 +302,9 @@ describe('list side panel and shortcuts', () => {
 		expect(goto).not.toHaveBeenCalled();
 		expect(within(panel).getByRole('link', { name: 'باز کردن کامل' })).toHaveAttribute('href', '/e/note/1');
 		const reads = vi.mocked(api.listEntities).mock.calls.length;
+		await fireEvent.input(within(panel).getByDisplayValue('کتاب اول'), { target: { value: 'کتاب یکم' } });
 		await fireEvent.submit(panel.querySelector('form')!);
-		await waitFor(() => expect(api.updateEntity).toHaveBeenCalledWith('note', '1', { title: 'کتاب اول' }, 3));
+		await waitFor(() => expect(api.updateEntity).toHaveBeenCalledWith('note', '1', { title: 'کتاب یکم' }, 3));
 		await waitFor(() => expect(vi.mocked(api.listEntities).mock.calls.length).toBeGreaterThan(reads));
 	});
 
@@ -478,7 +480,8 @@ describe('page editor with live preview', () => {
 		);
 		render(EditPage);
 		await openForm();
-		await fireEvent.click(await screen.findByRole('button', { name: 'ذخیره' }));
+		await fireEvent.input(await screen.findByLabelText('عنوان'), { target: { value: 'ن' } });
+		await fireEvent.click(screen.getByRole('button', { name: 'ذخیره' }));
 		expect(await screen.findByText('کوتاه‌تر از حد مجاز است.')).toBeInTheDocument();
 	});
 });
@@ -739,5 +742,39 @@ describe('publishing from the header', () => {
 		open(false, ['post:read']);
 		await screen.findByRole('textbox', { name: 'عنوان' });
 		expect(screen.queryByRole('button', { name: 'انتشار' })).toBeNull();
+	});
+});
+
+describe('the form’s save button', () => {
+	const mods = [
+		{
+			id: 'notes',
+			version: '1',
+			label: 'یادداشت',
+			enabled: true,
+			reason: null,
+			settings: [],
+			entities: [{ type: 'note', label: 'یادداشت', label_plural: 'یادداشت‌ها', title_field: 'title', schema: { properties: { title: { type: 'string', 'x-label': 'عنوان' } } } }]
+		}
+	];
+	beforeEach(() => {
+		params.type = 'note';
+		params.id = 'n1';
+		vi.mocked(modulesApi.modules).mockResolvedValue(mods as never);
+		vi.mocked(api.getEntity).mockResolvedValue({ id: 'n1', version: 1, data: { title: 'الف' } } as never);
+		vi.mocked(api.revisions).mockResolvedValue([] as never);
+		vi.mocked(api.updateEntity).mockResolvedValue({ id: 'n1', version: 2 } as never);
+	});
+
+	it('is off until something changes, and off again once saved', async () => {
+		render(EditPage);
+		const save = await screen.findByRole('button', { name: 'ذخیره' });
+		await waitFor(() => expect(save).toBeDisabled());
+		const title = screen.getByRole('textbox', { name: 'عنوان' });
+		await fireEvent.input(title, { target: { value: 'ب' } });
+		expect(save).toBeEnabled();
+		await fireEvent.click(save);
+		await waitFor(() => expect(api.updateEntity).toHaveBeenCalledTimes(1));
+		await waitFor(() => expect(save).toBeDisabled());
 	});
 });

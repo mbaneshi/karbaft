@@ -389,6 +389,7 @@
 					id={isNew ? undefined : id}
 					{version}
 					value={draftStart}
+					unsaved={restored}
 					{title}
 					{run}
 					idPrefix=""

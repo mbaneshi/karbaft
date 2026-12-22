@@ -692,6 +692,51 @@ test('page editor on a site without the assistant: opens on the form, the chat s
 	await expect(page).toHaveScreenshot('page-editor-no-assistant-1280-light.png', { fullPage: true });
 });
 
+for (const size of SIZES) {
+	for (const [name, path] of [['post', '/e/post/tax-1405'], ['page', '/e/page/about']] as const) {
+		test(`${name} editor ${size.width}: save stays in reach and covers no field`, async ({ page, external }) => {
+			void external;
+			await mock(page);
+			await page.setViewportSize(size);
+			await open(page, path, 'light');
+			await settle(page);
+			if (name === 'page') await page.getByRole('group', { name: 'شیوهٔ ویرایش' }).getByRole('button', { name: 'فرم' }).click();
+			const save = page.getByRole('button', { name: 'ذخیره', exact: true });
+			await expect(save).toBeDisabled();
+
+			// Scrolled to the top of a long record, save is on screen and nothing lies over it.
+			await page.evaluate(() => window.scrollTo(0, 0));
+			const top = (await save.boundingBox())!;
+			expect(top.y).toBeGreaterThanOrEqual(0);
+			expect(top.y + top.height).toBeLessThanOrEqual(size.height);
+			const uncovered = await save.evaluate((b) => {
+				const r = b.getBoundingClientRect();
+				return b.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
+			});
+			expect(uncovered).toBe(true);
+			expect(top.height).toBeGreaterThanOrEqual(44);
+
+			// At the end of the form the bar sits below the last field.
+			const gap = await save.evaluate((b) => {
+				const bar = b.closest('.actions') as HTMLElement;
+				// The form's end, not the bar: a stuck bar is already "in view".
+				bar.closest('form')!.scrollIntoView({ block: 'end' });
+				const fields = [...bar.closest('form')!.querySelectorAll('input, textarea, select, button')].filter(
+					(e) => !bar.contains(e) && e.getBoundingClientRect().height > 0
+				);
+				const lowest = Math.max(...fields.map((e) => e.getBoundingClientRect().bottom));
+				return bar.getBoundingClientRect().top - lowest;
+			});
+			expect(gap).toBeGreaterThanOrEqual(0);
+			if (process.env.BAR_SHOTS) {
+				await page.screenshot({ path: `${process.env.BAR_SHOTS}/${name}-${size.width}-end.png` });
+				await page.evaluate(() => window.scrollTo(0, 0));
+				await page.screenshot({ path: `${process.env.BAR_SHOTS}/${name}-${size.width}-top.png` });
+			}
+		});
+	}
+}
+
 test('page editor: add a block from the visual picker; page blocks only', async ({ page, external }) => {
 	void external;
 	await mock(page);
