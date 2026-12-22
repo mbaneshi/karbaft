@@ -562,3 +562,22 @@ fn the_cli_lists_and_takes_a_direction() {
     assert!(stderr.contains("default, calm, warm"), "{stderr}");
     assert!(!tmp.path().join("data").exists(), "the site was opened");
 }
+
+#[tokio::test]
+async fn a_pack_that_pins_a_mode_applies_and_the_theme_reads() {
+    let (state, _d) = site().await;
+    let dir = vars_pack();
+    let path = dir.path().join("pack.json");
+    let mut json: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+    json["theme"]["mode"] = "dark".into();
+    std::fs::write(&path, json.to_string()).unwrap();
+    let p = pack::load(dir.path().to_str().unwrap()).unwrap();
+    let f = vars_file(dir.path(), "business_name=تابان\ncity=شیراز\n");
+    let vars = PackVars::from_file(&f).unwrap();
+    pack::apply(&state, &p, &vars, false).await.unwrap();
+
+    let theme: karb_core::site::theme::ThemeSettings = state.settings.get_typed().await.unwrap();
+    assert_eq!(theme.mode, karb_core::site::theme::ModeChoice::Dark);
+    assert_eq!(theme.primary, "#1F3A5F");
+}

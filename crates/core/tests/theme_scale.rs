@@ -861,3 +861,34 @@ fn a_pinned_mode_changes_no_derived_byte_and_auto_is_stored_absent() {
     bad["mode"] = json!("sepia");
     assert!(serde_json::from_value::<ThemeSettings>(bad).is_err());
 }
+
+#[tokio::test]
+async fn a_stored_key_this_program_does_not_know_is_left_out_on_read_only() {
+    use karb_core::settings::{Registry, SettingsStore};
+    let dir = tempfile::tempdir().unwrap();
+    let pool = karb_core::db::open(dir.path()).await.unwrap();
+    let mut registry = Registry::new();
+    registry.register::<ThemeSettings>();
+    let store = SettingsStore::new(
+        pool.clone(),
+        std::sync::Arc::new(registry),
+        karb_core::events::Bus::new(),
+    );
+    let mut stored = serde_json::to_value(ThemeSettings::default()).unwrap();
+    stored["primary"] = json!("#123456");
+    stored["from_a_later_version"] = json!("x");
+    sqlx::query(
+        r#"INSERT INTO settings ("group", value, version, updated_by, updated_at)
+           VALUES ('theme', ?, 1, 'system', '2026-01-01T00:00:00Z')"#,
+    )
+    .bind(stored.to_string())
+    .execute(&pool)
+    .await
+    .unwrap();
+    // The rest reads: the brand's colour is not lost with the unknown key.
+    let read: ThemeSettings = store.get_typed().await.unwrap();
+    assert_eq!(read.primary, "#123456");
+    // Writing is as strict as before.
+    let refused = store.check("theme", stored, karb_core::text::Lang::Fa);
+    assert!(refused.is_err());
+}

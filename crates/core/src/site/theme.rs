@@ -518,6 +518,7 @@ impl ThemeSettings {
 impl SettingsGroup for ThemeSettings {
     const GROUP: &'static str = "theme";
     const LABEL: &'static str = "رنگ و فونت";
+    const TOLERANT_READ: bool = true;
     const AUDIT_VALUES: &'static [&'static str] = &[
         "preset",
         "primary",
