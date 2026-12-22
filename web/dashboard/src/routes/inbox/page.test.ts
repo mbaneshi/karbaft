@@ -4,10 +4,21 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 vi.mock('$app/paths', () => ({ base: '' }));
 vi.mock('$lib/api/inbox', () => ({ inbox: vi.fn() }));
 vi.mock('$lib/api/commands', () => ({ runCommand: vi.fn() }));
+vi.mock('$lib/api/crm', () => ({ checkOutreach: vi.fn(), approveOutreach: vi.fn() }));
+vi.mock('$lib/api/agent', async (orig) => {
+	const real = await orig<typeof import('$lib/api/agent')>();
+	return { ...real, changeset: vi.fn(), approveChangeset: vi.fn(), rejectChangeset: vi.fn() };
+});
 
 import { Problem } from '$lib/api';
 import { runCommand } from '$lib/api/commands';
+import { approveChangeset, changeset as changesetView } from '$lib/api/agent';
+import { approveOutreach, checkOutreach, type OutreachCheck } from '$lib/api/crm';
 import { inbox, type InboxItem } from '$lib/api/inbox';
+import { AGENT } from '$lib/messages/agent';
+import type { ChangesetView } from '$lib/types';
+import { refusalMessage } from '../crm/queue/logic';
+import { CRM } from '../crm/messages';
 import { problemMessage } from '$lib/messages';
 import { INBOX } from './messages';
 import Page from './+page.svelte';
@@ -50,6 +61,29 @@ const changeset: InboxItem = {
 
 const label = (action: string, i: InboxItem) => INBOX.actionLabel(action, INBOX.sources[i.source]);
 
+const check = (over: Partial<OutreachCheck> = {}): OutreachCheck => ({
+	ok: true,
+	recipient_masked: '•••• 4567',
+	channel: 'bale',
+	version: 3,
+	body: 'سلام، نمونهٔ کار ما را ببینید. لغو: ۱۱',
+	...over
+});
+
+const homePage = (title: string) => ({
+	slug: 'home',
+	title: 'خانه',
+	published: true,
+	doc: { sections: [{ blocks: [{ id: 'hero', type: 'hero', props: { title } }] }] }
+});
+const view: ChangesetView = {
+	id: 'c1',
+	status: 'proposed',
+	summary: 'بخش خدمات را بالا ببر',
+	changes: [{ page_id: 'p1', slug: 'home', base_version: 1, before: homePage('قدیمی'), after: homePage('جدید') }],
+	stale: false
+};
+
 beforeEach(() => {
 	vi.resetAllMocks();
 	vi.mocked(inbox).mockResolvedValue({ items: [item], failed: [] });
@@ -80,6 +114,7 @@ describe('the inbox page', () => {
 
 	it('a_refusal_in_the_answer_says_to_open_the_items_own_screen', async () => {
 		vi.mocked(inbox).mockResolvedValue({ items: [draft], failed: [] });
+		vi.mocked(checkOutreach).mockResolvedValue(check());
 		vi.mocked(runCommand).mockResolvedValue({ refused: 'quiet_hours' });
 		render(Page);
 		await fireEvent.click(await screen.findByRole('button', { name: label(INBOX.reject, draft) }));
@@ -98,17 +133,98 @@ describe('the inbox page', () => {
 		expect(screen.getByText('{"n":1}')).toBeInTheDocument();
 	});
 
-	it('a_page_change_or_a_draft_is_opened_not_approved_here', async () => {
-		vi.mocked(inbox).mockResolvedValue({ items: [changeset, draft], failed: [] });
+	it('a_draft_shows_its_recipient_and_exact_text_and_is_approved_at_the_checked_version', async () => {
+		vi.mocked(inbox).mockResolvedValue({ items: [draft], failed: [] });
+		vi.mocked(checkOutreach).mockResolvedValue(check());
+		vi.mocked(approveOutreach).mockResolvedValue({ state: 'queued' });
 		render(Page);
-		await screen.findAllByTestId('inbox-item');
-		expect(screen.queryByRole('button', { name: label(INBOX.approve, changeset) })).toBeNull();
+		const ok = await screen.findByRole('button', { name: label(INBOX.approve, draft) });
+		expect(checkOutreach).toHaveBeenCalledWith('d1');
+		// The card shows what approve would send, to whom, not the stored draft text.
+		expect(screen.getByText(check().body)).toBeInTheDocument();
+		expect(screen.queryByText(draft.summary)).toBeNull();
+		expect(screen.getByText('•••• 4567')).toBeInTheDocument();
+		expect(screen.getByText('فرصت تازه')).toBeInTheDocument();
+		await fireEvent.click(ok);
+		await waitFor(() => expect(approveOutreach).toHaveBeenCalledWith('d1', 3));
+		expect(runCommand).not.toHaveBeenCalled();
+		await waitFor(() => expect(inbox).toHaveBeenCalledTimes(2));
+	});
+
+	it('a_manual_draft_says_the_owner_sends_it_by_hand', async () => {
+		vi.mocked(inbox).mockResolvedValue({ items: [draft], failed: [] });
+		vi.mocked(checkOutreach).mockResolvedValue(check({ channel: 'manual', recipient_masked: null }));
+		render(Page);
+		await screen.findByRole('button', { name: label(INBOX.approve, draft) });
+		expect(screen.getByText(CRM.recipientManual)).toBeInTheDocument();
+	});
+
+	it('a_draft_that_would_be_refused_says_why_and_offers_no_approve', async () => {
+		vi.mocked(inbox).mockResolvedValue({ items: [draft], failed: [] });
+		vi.mocked(checkOutreach).mockResolvedValue(check({ ok: false, code: 'quiet_hours' }));
+		render(Page);
+		const card = await screen.findByTestId('inbox-item');
+		await waitFor(() => expect(card).toHaveTextContent(refusalMessage('quiet_hours')));
 		expect(screen.queryByRole('button', { name: label(INBOX.approve, draft) })).toBeNull();
-		expect(screen.getByRole('link', { name: label(INBOX.review, changeset) })).toHaveAttribute('href', '/agent');
 		expect(screen.getByRole('link', { name: label(INBOX.review, draft) })).toHaveAttribute('href', '/crm/queue');
 		expect(screen.getByRole('button', { name: label(INBOX.reject, draft) })).toBeInTheDocument();
+	});
+
+	it('a_draft_whose_check_fails_is_opened_on_its_own_screen', async () => {
+		vi.mocked(inbox).mockResolvedValue({ items: [draft], failed: [] });
+		vi.mocked(checkOutreach).mockRejectedValue(new Problem({ status: 403, title: 'x', detail: 'x', code: 'forbidden' }));
+		render(Page);
+		await screen.findByTestId('inbox-item');
+		await waitFor(() => expect(checkOutreach).toHaveBeenCalled());
+		expect(screen.queryByRole('button', { name: label(INBOX.approve, draft) })).toBeNull();
+		expect(screen.getByRole('link', { name: label(INBOX.review, draft) })).toHaveAttribute('href', '/crm/queue');
+		expect(screen.getByText(draft.summary)).toBeInTheDocument();
+	});
+
+	it('a_refused_approval_of_a_draft_shows_its_reason', async () => {
+		vi.mocked(inbox).mockResolvedValue({ items: [draft], failed: [] });
+		vi.mocked(checkOutreach).mockResolvedValue(check());
+		vi.mocked(approveOutreach).mockResolvedValue({ refused: 'daily_cap' });
+		render(Page);
+		await fireEvent.click(await screen.findByRole('button', { name: label(INBOX.approve, draft) }));
+		const card = await screen.findByTestId('inbox-item');
+		await waitFor(() => expect(card.querySelector('[role="alert"]')).toHaveTextContent(refusalMessage('daily_cap')));
+	});
+
+	it('a_page_change_shows_its_changes_and_is_approved_here', async () => {
+		vi.mocked(inbox).mockResolvedValue({ items: [changeset], failed: [] });
+		vi.mocked(changesetView).mockResolvedValue(view);
+		vi.mocked(approveChangeset).mockResolvedValue({ ...view, status: 'approved' });
+		render(Page);
+		const ok = await screen.findByRole('button', { name: AGENT.approve });
+		expect(changesetView).toHaveBeenCalledWith('c1');
+		expect(screen.getByText('قدیمی')).toBeInTheDocument();
+		expect(screen.getByText('جدید')).toBeInTheDocument();
+		expect(screen.getByRole('link', { name: AGENT.preview })).toHaveAttribute('href', '/v1/changesets/c1/preview/p1');
+		// The card's own approve is the only one: no second button from the list.
+		expect(screen.queryByRole('button', { name: label(INBOX.approve, changeset) })).toBeNull();
+		await fireEvent.click(ok);
+		await waitFor(() => expect(approveChangeset).toHaveBeenCalledWith('c1'));
+		await waitFor(() => expect(inbox).toHaveBeenCalledTimes(2));
+	});
+
+	it('a_page_change_whose_view_fails_is_opened_on_its_own_screen', async () => {
+		vi.mocked(inbox).mockResolvedValue({ items: [changeset], failed: [] });
+		vi.mocked(changesetView).mockRejectedValue(new Problem({ status: 500, title: 'x', detail: 'x' }));
+		render(Page);
+		await screen.findByTestId('inbox-item');
+		await waitFor(() => expect(changesetView).toHaveBeenCalled());
+		expect(screen.queryByRole('button', { name: AGENT.approve })).toBeNull();
+		expect(screen.getByRole('link', { name: label(INBOX.review, changeset) })).toHaveAttribute('href', '/agent');
 		expect(screen.getByText('home')).toBeInTheDocument();
-		expect(screen.getByText('فرصت تازه')).toBeInTheDocument();
+	});
+
+	it('a_stale_page_change_is_opened_not_approved_here', async () => {
+		vi.mocked(inbox).mockResolvedValue({ items: [{ ...changeset, detail: { stale: true, pages: ['home'] } }], failed: [] });
+		render(Page);
+		await screen.findByTestId('inbox-item');
+		expect(changesetView).not.toHaveBeenCalled();
+		expect(screen.getByRole('link', { name: label(INBOX.review, changeset) })).toHaveAttribute('href', '/agent');
 	});
 
 	it('a_full_page_says_there_may_be_more', async () => {

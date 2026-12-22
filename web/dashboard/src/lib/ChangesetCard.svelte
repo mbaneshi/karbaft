@@ -8,8 +8,13 @@
 	import { diffDoc, pageBlocks, withSectionIds } from './pageOps';
 	import type { ChangesetChange, ChangesetOp, ChangesetView } from './types';
 
-	let { changeset, ondecided }: { changeset: ChangesetView; ondecided?: (status: string) => void } =
-		$props();
+	/** `heading`: the level of the card's own headings, so they follow the page's (2 under a page title, 3 under a section). */
+	let {
+		changeset,
+		ondecided,
+		heading = 3
+	}: { changeset: ChangesetView; ondecided?: (status: string) => void; heading?: 2 | 3 } = $props();
+	const H = $derived(`h${heading}`);
 
 	let status = $state('');
 	let failure = $state('');
@@ -142,7 +147,7 @@
 	{/if}
 	{#each changeset.changes as c (c.page_id)}
 		<section class="page-change">
-			<h3><span dir="auto">{c.after.title}</span> <Ltr code text="/{c.slug}" /></h3>
+			<svelte:element this={H} class="title"><span dir="auto">{c.after.title}</span> <Ltr code text="/{c.slug}" /></svelte:element>
 			{#each fields(c) as f (f.key)}
 				<div class="prop" data-testid="field-{f.key}"><strong>{f.label}</strong>
 					{#if f.before !== null}<div class="before">{AGENT.before}: <span dir="auto">{f.before}</span></div>{/if}
@@ -184,7 +189,7 @@
 	{/each}
 	{#if unshown.length}
 		<section class="other-ops" data-testid="other-ops">
-			<h3>{AGENT.otherOps}</h3>
+			<svelte:element this={H} class="title">{AGENT.otherOps}</svelte:element>
 			<ul>
 				{#each unshown as op, i (i)}<li><Ltr code text={op.command} /></li>{/each}
 			</ul>
@@ -230,7 +235,7 @@
 		margin: 0;
 		font-weight: 700;
 	}
-	h3 {
+	.title {
 		margin: 0 0 0.25rem;
 		font-size: var(--font-size-md);
 	}
