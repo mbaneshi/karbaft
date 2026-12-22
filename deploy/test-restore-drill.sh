@@ -32,6 +32,8 @@ show)
 start)
 	s=${2#karb-backup@}; s=${s%.service}; B=$KARB_STATE/karb-backups/$s; D=$KARB_STATE/karb/$s
 	[[ $MODE != unit-fails ]] || exit 1
+	# The unit runs as the site's own user: it must reach the side folder.
+	[[ $(stat -c %a "$KARB_LIB/drill") == 755 && $(stat -c %a "$KARB_LIB/drill/karb-ctl") == 755 ]] || exit 1
 	if [[ $MODE == slow ]]; then touch "$STUB/in-backup"; sleep 3; fi
 	mkdir -p "$B"; n=karb-20260101T000000Z
 	cp "$D/karb.db" "$B/$n.db"

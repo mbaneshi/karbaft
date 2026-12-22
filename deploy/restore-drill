@@ -216,6 +216,9 @@ mv "$KEEP/undo.sh" "$UNDO" || die "cannot write $UNDO; nothing was changed"
 
 # stop <one sentence>: what differed.
 stop() { reason=$*; exit 1; }
+# What is kept stays private (KEEP is 0700); everything else is made as root's
+# shell would: the spare's own user has to reach the side folder.
+umask 022
 # The new script from its side path. SYSTEMD_DIR sends any unit install to a
 # folder nothing reads, so the shared units cannot be rewritten.
 ctl() { SYSTEMD_DIR=$DRILL/no-units "$DRILL/karb-ctl" "$@"; }
@@ -233,7 +236,7 @@ restored() { ctl restore "$SPARE" "$@" >>"$log" 2>&1; }
 count() { find "$DATA/storage/objects/drill-fill" -type f 2>/dev/null | wc -l | tr -d ' '; }
 
 add_new() {
-	mkdir -p "$DRILL" && install -m 0755 "$NEW_CTL" "$DRILL/karb-ctl" || stop "the new script could not be copied"
+	install -d -m 0755 "$DRILL" && install -m 0755 "$NEW_CTL" "$DRILL/karb-ctl" || stop "the new script could not be copied"
 	{
 		sed -e "s#/usr/local/sbin/karb-ctl#$DRILL/karb-ctl#" -e '/^OnFailure=/d' "$NEW_UNIT"
 		echo "# Drill only: the unit prints its own memory peak before it ends."
@@ -283,7 +286,10 @@ make_spare() {
 first_backup() {
 	local since out line n
 	since=$(date +%s)
-	"$SYSTEMCTL" start "karb-backup@$SPARE.service" >>"$log" 2>&1 || stop "the spare's backup unit failed"
+	if ! "$SYSTEMCTL" start "karb-backup@$SPARE.service" >>"$log" 2>&1; then
+		"$JOURNALCTL" -u "karb-backup@$SPARE.service" --since "@$since" -o cat --no-pager >>"$log" 2>&1
+		stop "the spare's backup unit failed (see $log)"
+	fi
 	out=$("$JOURNALCTL" -u "karb-backup@$SPARE.service" --since "@$since" -o cat --no-pager 2>/dev/null)
 	echo "$out" >>"$log"
 	line=$(grep '^PEAK ' <<<"$out" | tail -1)
