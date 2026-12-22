@@ -76,7 +76,7 @@ a { color: var(--color-text-brand); }
 /* not the header button: it keeps the colour that reads on the accent */
 .site-nav a:where(:not(.btn)) { color: var(--color-text-default); }
 .site-nav a:not(.brand, .btn)::before { content: ""; position: absolute; inset-inline: 0; inset-block-end: 0.55rem; block-size: 2px; border-radius: var(--radius-pill); background: var(--color-text-brand); transform: scaleX(0); transition: transform var(--motion-fast) ease-out; }
-.site-nav a:not(.brand, .btn):hover, .site-nav a[aria-current="page"] { color: var(--color-text-brand); }
+.site-nav a:not(.brand, .btn):hover, .site-nav a[aria-current="page"]:not(.btn) { color: var(--color-text-brand); }
 .site-nav a:not(.brand, .btn):hover::before, .site-nav a[aria-current="page"]::before { transform: scaleX(1); }
 .site-nav a[aria-current="page"] { font-weight: 700; }
 .site-nav .brand { font-family: var(--font-heading); font-weight: var(--font-heading-weight); color: var(--color-text-brand); }
