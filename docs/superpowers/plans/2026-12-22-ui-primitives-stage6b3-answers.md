@@ -579,7 +579,7 @@ The separable task (see "One pull request or two slices").
 
 **Files:** Modify `web/dashboard/src/lib/types.ts`, `src/lib/api/agent.ts`; create `src/lib/view/answer.ts`, `src/lib/view/answer.test.ts`.
 
-- [ ] **Step 1: Write the failing tests** in `answer.test.ts` (the tree is the `view` of `e2e/fixtures/answer.json`, imported):
+- [x] **Step 1: Write the failing tests** in `answer.test.ts` (the tree is the `view` of `e2e/fixtures/answer.json`, imported):
   - `each distinct read is listed once`: `bindsOf` of the proof view gives two asks: one item of `bazdid.overview` (four nodes share it) and one records source of `daftar.browse`; two binds that differ only in the order of their `where` keys are one; two that differ in a `where` value are two; a layout view with a `bind` asks for items.
   - `one request where several nodes share a read`: `loadAnswer` with a provider made of `vi.fn()`s calls `item` once and `records` once.
   - `an answer's loaders are read only`: `readOnly(provider).records(bind)` resolves to a source with `entity` and `load` and without `run`, `loadValue`, `reveal`, `revealSlot`, `loadRow`, `loadHistory`, `actions`, `row`.
@@ -587,10 +587,10 @@ The separable task (see "One pull request or two slices").
   - `the loaded provider answers at once`: `loadedReads(..).item(bind)` is the item and not a promise.
   - `a whole view with nothing to show is empty`: an item of `bazdid.overview` with zero views and zero visitors and no records ask: `empty` is true; with a records ask it is false; a repeat with no item is empty.
   - `the client asks for views only when told`: `chat('x', null, null, { views: true })` posts `views: true`; `chat('x', null, null)` posts no `views` key (mock `request`).
-- [ ] **Step 2: Run and see them fail.** `pnpm -C web/dashboard test -- answer`.
-- [ ] **Step 3: Implement** as in "Interfaces". `bindKey` is the kind, `from`, the `where` entries sorted by key, and `limit`. `loadAnswer` uses `Promise.allSettled`. `isEmpty` knows one read by name (`bazdid.overview`: no view and no visitor); a read it does not know is never empty. The `view` field of the two types imports `ViewNode` as a type from `$lib/api/views`.
-- [ ] **Step 4: Run** `pnpm -C web/dashboard check && pnpm -C web/dashboard test`. Expected: pass.
-- [ ] **Step 5: Commit.** `feat(dashboard): an answer's view is read once per read, read only (#670)`.
+- [x] **Step 2: Run and see them fail.** `pnpm -C web/dashboard test -- answer`.
+- [x] **Step 3: Implement** as in "Interfaces". `bindKey` is the kind, `from`, the `where` entries sorted by key, and `limit`. `loadAnswer` uses `Promise.allSettled`. `isEmpty` knows one read by name (`bazdid.overview`: no view and no visitor); a read it does not know is never empty. The `view` field of the two types imports `ViewNode` as a type from `$lib/api/views`.
+- [x] **Step 4: Run** `pnpm -C web/dashboard check && pnpm -C web/dashboard test`. Expected: pass.
+- [x] **Step 5: Commit.** `feat(dashboard): an answer's view is read once per read, read only (#670)`.
 
 ### Task 9: The frame, its words and its catalog entry
 

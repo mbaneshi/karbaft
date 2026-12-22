@@ -38,7 +38,14 @@ export const AGENT = bilingual({
 	otherOps: 'کارهای دیگری که پیش‌نمایش ندارند',
 	newPiece: 'قطعهٔ تازه',
 	version: 'نسخهٔ',
-	toVersion: 'به'
+	toVersion: 'به',
+	viewLabel: 'نمای پاسخ',
+	viewShow: 'نمایش نما',
+	viewOlder: 'این نما هر بار که باز شود، با دادهٔ همان لحظه کشیده می‌شود.',
+	viewNow: 'عددها همین حالا از داده‌های شما خوانده شده‌اند؛ دستیار آن‌ها را ندیده و ننوشته است.',
+	viewFailed: 'این نما را نمی‌شود نشان داد.',
+	viewEmptyTitle: 'هنوز داده‌ای برای این نما نیست',
+	viewEmptyText: 'وقتی داده‌ای ثبت شود، همین‌جا دیده می‌شود.'
 } as const, EN_AGENT);
 
 /** Example requests offered while the conversation is empty. */
