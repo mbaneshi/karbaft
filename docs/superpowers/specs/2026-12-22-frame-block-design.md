@@ -26,7 +26,7 @@ It uses the kernel's `Accepts::PageBlocks` and `Layout` as they are.
 | Variant | Drawn as |
 |---|---|
 | `browser` | a window: a top bar, three dots at the start side, an address line |
-| `phone` | a rounded body with a notch, one fixed width taken from the site's scale, never wider than its column |
+| `phone` | a rounded body with a notch, one fixed width (20rem, a constant of the frame's own rule), never wider than its column |
 
 ## Props
 
@@ -65,6 +65,12 @@ is a small tree of `box`, `heading`, `paragraph` and `grid`.
 7. **Nothing a visitor sees today changes.** A page without a frame renders
    as before; the catalogue and schema snapshots gain exactly one entry.
 
+## Depth
+
+A frame is one container level, the same as the `box` it replaces: a phone
+mock built as frame → box → leaf costs what box → box → leaf cost before.
+The device's own markup is not part of the page tree and costs no depth.
+
 ## Same powers for a person and the assistant
 
 `frame` is a catalog entry with one description. The block picker, the
@@ -73,9 +79,9 @@ special case.
 
 ## Stays out
 
-- Children that fold by the frame's own width. Until then a `grid` inside
-  a phone follows the screen, not the phone, so an image is the better
-  child there.
+- Children that fold by the frame's own width. Until the `fold_by` change
+  lands, a `grid` inside a frame follows the screen, not the frame's
+  width, so an image is the better child there.
 - Tilt, depth, overlap.
 - A moving cursor or a loop.
 - Content that changes as the visitor types.
