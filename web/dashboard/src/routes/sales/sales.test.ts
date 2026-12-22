@@ -203,11 +203,22 @@ describe('sales desk screen', () => {
 		expect(first.getByText('کلینیک نمونهٔ یک')).toBeInTheDocument();
 		expect(first.getByText('شیراز')).toBeInTheDocument();
 		expect(first.getByText('07130000001')).toBeInTheDocument();
-		// In its own column, and again under the name for a phone's width.
-		expect(first.getAllByText('تماس گرفتیم')).toHaveLength(2);
+		expect(first.getByText('تماس گرفتیم')).toBeInTheDocument();
 		expect(first.getByText(SALES.overdue)).toBeInTheDocument();
 		expect(first.getByText('پیام')).toBeInTheDocument();
 		expect(screen.getByTestId('shown')).toHaveTextContent(SALES.shown(4, 4));
+	});
+
+	it('gives a phone a card per deal instead of the table', async () => {
+		vi.stubGlobal('matchMedia', () => ({ matches: true, addEventListener: () => {}, removeEventListener: () => {} }));
+		setup();
+		render(Sales);
+		const cards = await screen.findByTestId('deals');
+		expect(screen.queryByRole('table')).toBeNull();
+		const first = within(cards).getAllByTestId('deal')[0];
+		expect(within(first).getByRole('button', { name: SALES.edit })).toBeInTheDocument();
+		expect(within(first).getByText('07130000001')).toBeInTheDocument();
+		vi.unstubAllGlobals();
 	});
 
 	it('hides the phone of a business marked do-not-contact', async () => {

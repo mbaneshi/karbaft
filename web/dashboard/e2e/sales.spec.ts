@@ -120,21 +120,49 @@ for (const view of Object.keys(views) as (keyof typeof views)[]) {
 
 const rect = async (of: Locator) => (await of.boundingBox()) as NonNullable<Awaited<ReturnType<Locator['boundingBox']>>>;
 
-test('sales desk at 360: the stage sits under the business name, inside the screen, and no cell clips', async ({ page, external }) => {
+test('sales desk at 360: a card per deal, stage beside the name, nothing off the screen', async ({ page, external }) => {
 	void external;
 	await page.setViewportSize(SIZES[0]);
 	await show(page, 'desk', 'light');
 	const deals = page.getByTestId('deal');
 	await expect(deals).toHaveCount(plan.length);
+	await expect(page.locator('table')).toHaveCount(0);
 	for (const deal of await deals.all()) {
-		const name = await rect(deal.locator('th a'));
-		const stage = await rect(deal.getByTestId('phone-stage'));
-		expect(stage.y).toBeGreaterThanOrEqual(name.y + name.height);
-		expect(stage.x).toBeGreaterThanOrEqual(0);
-		expect(stage.x + stage.width).toBeLessThanOrEqual(SIZES[0].width);
+		const card = await rect(deal);
+		const button = await rect(deal.getByRole('button', { name: 'تغییر' }));
+		expect(card.x).toBeGreaterThanOrEqual(0);
+		expect(card.x + card.width).toBeLessThanOrEqual(SIZES[0].width);
+		// «تغییر» spans the card and closes it.
+		expect(button.width).toBeGreaterThan(card.width * 0.85);
+		expect(button.y + button.height).toBeGreaterThan(card.y + card.height - 40);
 	}
-	const clipped = await page.locator('[data-testid=deals] :is(th, td)').evaluateAll((cells) => cells.filter((c) => c.scrollWidth > c.clientWidth + 1).map((c) => c.textContent?.trim()));
-	expect(clipped).toEqual([]);
-	// The page itself does not scroll sideways; the table scrolls inside it.
+	expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(SIZES[0].width);
+});
+
+for (const width of [1280, 1024]) {
+	test(`sales desk at ${width}: the last column is on the screen`, async ({ page, external }) => {
+		void external;
+		await page.setViewportSize({ width, height: 800 });
+		await show(page, 'desk', 'light');
+		for (const cell of await page.locator('[data-testid=deals] tr > :last-child').all()) {
+			const box = await rect(cell);
+			expect(box.x).toBeGreaterThanOrEqual(0);
+			expect(box.x + box.width).toBeLessThanOrEqual(width);
+		}
+		// Nor does the table scroll inside itself.
+		expect(await page.locator('.table-wrap').evaluate((e) => e.scrollWidth - e.clientWidth)).toBeLessThanOrEqual(1);
+	});
+}
+
+test('sales numbers at 360: the week stays put while the figures scroll', async ({ page, external }) => {
+	void external;
+	await page.setViewportSize(SIZES[0]);
+	await show(page, 'numbers', 'light');
+	const region = page.getByRole('region', { name: 'جدول هفته‌ها' });
+	const week = region.locator('tbody th').first();
+	const before = await rect(week);
+	await region.focus();
+	await region.evaluate((e) => (e.scrollLeft = -e.scrollWidth));
+	expect((await rect(week)).x).toBeCloseTo(before.x, 0);
 	expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(SIZES[0].width);
 });
