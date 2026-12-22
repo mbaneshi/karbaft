@@ -674,3 +674,262 @@ impl T {
         c.split(';').next().unwrap().to_owned()
     }
 }
+
+// ---- Steps on a node (#670 package 1): a text node's size ----
+
+fn sized(id: &str, type_: &str, size: Option<&str>) -> Value {
+    let props = match type_ {
+        "button" => json!({"label": "دکمه", "href": "/"}),
+        _ => json!({"text": "نوشته"}),
+    };
+    let mut b = json!({"id": id, "type": type_, "props": props});
+    if let Some(size) = size {
+        b["style"] = json!({"size": size});
+    }
+    b
+}
+
+#[tokio::test]
+async fn a_size_step_emits_one_rule_for_its_block() {
+    let doc = json!({"sections": [{"blocks": [
+        sized("h", "heading", Some("lg")),
+        sized("p", "paragraph", Some("sm")),
+        sized("b", "button", Some("xl")),
+        {"id": "bx", "type": "box", "props": {}, "children": [sized("n", "heading", Some("md"))]}]}]});
+    let t = setup(doc).await;
+    t.set_theme(json!({})).await;
+    let html = t.html().await;
+    let css = page_style(&html).unwrap();
+    for (id, step) in [("h", "lg"), ("p", "sm"), ("b", "xl"), ("n", "md")] {
+        let rule = format!("{{font-size:var(--font-size-{step});overflow-wrap:anywhere}}");
+        let at = css.find(&format!("[id=\"{id}\"]{rule}"));
+        assert!(at.is_some(), "{id}: {css}");
+        assert_eq!(
+            css.matches(&format!("[id=\"{id}\"]")).count(),
+            1,
+            "{id}: {css}"
+        );
+    }
+    assert_eq!(css.matches("font-size:").count(), 4, "{css}");
+}
+
+#[tokio::test]
+async fn a_fluid_size_follows_the_sites_own_value() {
+    let doc = json!({"sections": [{"blocks": [
+        sized("h", "heading", Some("2xl")),
+        sized("d", "heading", Some("display"))]}]});
+    let t = setup(doc).await;
+    t.set_theme(json!({})).await;
+    let css = page_style(&t.html().await).unwrap().to_owned();
+    assert!(
+        css.contains("{font-size:clamp(1.5rem, 4vw, 2.5rem);overflow-wrap:anywhere}"),
+        "{css}"
+    );
+    let plain = karb_core::site::theme::ThemeSettings::default()
+        .scales()
+        .type_
+        .steps;
+    assert!(
+        css.contains(&format!("{{font-size:{};", plain.display.as_str())),
+        "{css}"
+    );
+    t.set_theme(json!({"scales": {"type": {"2xl": 3.5, "display": 4.5}}}))
+        .await;
+    let css = page_style(&t.html().await).unwrap().to_owned();
+    assert!(
+        css.contains("{font-size:clamp(1.5rem, 4vw, 3.5rem);"),
+        "{css}"
+    );
+    assert!(css.contains("4.5rem);overflow-wrap:anywhere}"), "{css}");
+}
+
+#[tokio::test]
+async fn a_page_without_size_emits_nothing_new() {
+    let plain = json!({"sections": [{"blocks": [
+        sized("h", "heading", None), sized("p", "paragraph", None), sized("b", "button", None)]}]});
+    let t = setup(plain).await;
+    t.set_theme(json!({})).await;
+    let html = t.html().await;
+    assert!(!html.contains("overflow-wrap:anywhere}"), "{html}");
+    assert!(!html.contains("2xl"), "{html}");
+    let css = page_style(&html).unwrap_or("");
+    assert!(
+        !css.contains("font-size:") && !css.contains("[id="),
+        "{css}"
+    );
+}
+
+#[test]
+fn size_css_uses_logical_properties_only() {
+    let scales = karb_core::site::theme::ThemeSettings::default().scales();
+    let steps = ["sm", "md", "lg", "xl", "2xl", "display"];
+    let mut uses = vec![];
+    for step in steps {
+        uses.push(karb_server::style::StyleUse::Block {
+            id: "b1",
+            key: "size",
+            step,
+        });
+        uses.push(karb_server::style::StyleUse::Nested {
+            id: "n1",
+            key: "size",
+            step,
+        });
+    }
+    let css = karb_server::style::node_css(&scales, &uses);
+    assert_eq!(css.matches("font-size:").count(), 12, "{css}");
+    for bad in [
+        "left", "right", "-top", "top:", "bottom", "margin:", "{width:", ";width:", "height",
+    ] {
+        assert!(!css.contains(bad), "{bad} in {css}");
+    }
+    assert!(!css.contains('<'), "{css}");
+    // A viewport unit only inside a font size's clamp: the two fluid steps,
+    // on a top-level and a nested block.
+    assert_eq!(css.matches("vw").count(), 4, "{css}");
+    assert_eq!(css.matches("{font-size:clamp(").count(), 4, "{css}");
+    // A step no rule knows writes nothing.
+    let unknown = [karb_server::style::StyleUse::Block {
+        id: "b1",
+        key: "size",
+        step: "9xl",
+    }];
+    assert_eq!(karb_server::style::node_css(&scales, &unknown), "");
+}
+
+// ---- Steps on a node: the style reader ----
+
+/// A box with a pad, holding a heading with a size and a space after.
+fn mixed() -> Value {
+    json!({"sections": [{"band": "muted", "gap": "m", "blocks": [
+        {"id": "bx", "type": "box", "props": {}, "style": {"pad": "xl", "surface": "tone-2"},
+            "children": [{"id": "h", "type": "heading", "props": {"text": "تیتر"},
+                "style": {"size": "lg", "space_after": "l"}}]}]}]})
+}
+
+async fn rewrite(t: &T, path: &str, value: &str) {
+    let done = sqlx::query("UPDATE site_page SET data = json_set(data, ?, ?)")
+        .bind(format!("$.doc.{path}"))
+        .bind(value)
+        .execute(&t.state.pool)
+        .await
+        .unwrap();
+    assert_eq!(done.rows_affected(), 1);
+}
+
+#[tokio::test]
+async fn a_stored_style_with_one_unread_key_keeps_the_rest_on_the_public_page() {
+    let t = setup(mixed()).await;
+    t.set_theme(json!({})).await;
+    let before = t.html().await;
+    // A key a later version wrote, beside keys this version reads.
+    rewrite(&t, "sections[0].blocks[0].style.glow", "soft").await;
+    assert_eq!(t.html().await, before, "the unknown key alone is dropped");
+    rewrite(&t, "sections[0].blocks[0].children[0].style.size", "9xl").await;
+    let html = t.html().await;
+    let css = page_style(&html).unwrap();
+    assert!(!css.contains("font-size:"), "{css}");
+    // The heading keeps its space after; the box keeps its pad and its tone.
+    assert!(css.contains("margin-block-end:"), "{css}");
+    assert!(
+        html.contains(r#"data-pad="xl""#) && html.contains(r#"data-band="tone-2""#),
+        "{html}"
+    );
+}
+
+#[tokio::test]
+async fn a_step_this_binary_does_not_know_keeps_the_rest_and_refuses_no_public_page() {
+    // A later binary's steps, as an older one meets them.
+    let t = setup(mixed()).await;
+    t.set_theme(json!({})).await;
+    rewrite(&t, "sections[0].band", "tone-9").await;
+    rewrite(&t, "sections[0].blocks[0].style.surface", "blend-7").await;
+    rewrite(&t, "sections[0].blocks[0].children[0].style.size", "3xl").await;
+    let html = t.html().await;
+    // The section is plain and keeps its gap; the box keeps its pad.
+    assert!(html.contains(r#"<section data-gap="m">"#), "{html}");
+    assert!(html.contains(r#"data-pad="xl""#), "{html}");
+    for gone in ["tone-9", "blend-7", "3xl", "data-band=\""] {
+        assert!(!html.contains(gone), "{gone}");
+    }
+    let css = page_style(&html).unwrap();
+    assert!(
+        css.contains("margin-block-end:") && !css.contains("font-size:"),
+        "{css}"
+    );
+}
+
+#[tokio::test]
+async fn no_write_path_stores_a_style_this_binary_cannot_read() {
+    let t = setup(mixed()).await;
+    let (id, version): (String, i64) = sqlx::query_as("SELECT id, version FROM site_page")
+        .fetch_one(&t.state.pool)
+        .await
+        .unwrap();
+    let stored = || async {
+        let (data, v): (String, i64) = sqlx::query_as("SELECT data, version FROM site_page")
+            .fetch_one(&t.state.pool)
+            .await
+            .unwrap();
+        (data, v)
+    };
+    let before = stored().await;
+    let bad_styles = [
+        json!({"glow": "soft"}),
+        json!({"size": "9xl"}),
+        json!({"size": "2rem"}),
+        json!({"space_after": "l", "tint": "#ff0000"}),
+    ];
+    let heading = |style: &Value| json!({"id": "n1", "type": "heading", "props": {"text": "نو"}, "style": style});
+    for (i, bad) in bad_styles.iter().enumerate() {
+        // The generic save: the page schema allows no key it does not list.
+        let mut doc = mixed();
+        doc["sections"][0]["blocks"][0]["children"][0]["style"] = bad.clone();
+        let page = json!({"slug": "a", "title": "t", "published": true, "doc": doc});
+        let save = json!({"id": id, "version": version, "data": page});
+        let ops = [
+            json!([{"op": "style", "id": "h", "style": bad}]),
+            json!([{"op": "add", "parent": "bx", "node": heading(bad)}]),
+            json!([{"op": "add", "parent": "section-1", "node": heading(bad)}]),
+        ];
+        let mut runs = vec![("page.update", save)];
+        for o in ops {
+            runs.push((
+                "page.change",
+                json!({"page_id": id, "version": version, "ops": o}),
+            ));
+        }
+        for (n, (command, input)) in runs.into_iter().enumerate() {
+            let out = t.state.commands.run(&t.admin, command, input).await;
+            assert!(out.is_err(), "style {i}, write {n} ({command}) stored it");
+        }
+        assert_eq!(stored().await, before, "style {i}");
+    }
+    // A wrap never carries a style of its own making into the page.
+    let wrap = json!([{"op": "wrap", "ids": ["bx"], "node": {"id": "w1", "type": "box", "props": {}, "style": {"glow": "soft"}}}]);
+    let input = json!({"page_id": id, "version": version, "ops": wrap});
+    assert!(
+        t.state
+            .commands
+            .run(&t.admin, "page.change", input)
+            .await
+            .is_err()
+    );
+    assert_eq!(stored().await, before);
+    // The older alias reads its block as a stored one is read: a key it
+    // cannot read never reaches the page, whether it refuses or adds.
+    for (i, bad) in bad_styles.iter().enumerate() {
+        let mut block = heading(bad);
+        block["id"] = json!(format!("n{i}"));
+        let (_, version) = stored().await;
+        let input = json!({"page_id": id, "version": version, "block": block});
+        let _ = t
+            .state
+            .commands
+            .run(&t.admin, "page.add_block", input)
+            .await;
+        let doc: Value = serde_json::from_str(&stored().await.0).unwrap();
+        let unread = karb_core::site::node::style_problems(&doc["doc"]);
+        assert!(unread.is_empty(), "style {i}: {unread:?}");
+    }
+}

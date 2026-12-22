@@ -205,6 +205,26 @@ fn a_layout_style_key_must_be_known() {
 }
 
 #[test]
+fn a_leaf_may_declare_only_look_keys() {
+    let why = "a leaf declares only look keys, a container none of them";
+    // A container may not take a look key (#670 package 1).
+    let e = install(text_with(&["size"])).unwrap_err().to_string();
+    assert!(e.contains("base block text") && e.contains(why), "{e}");
+    let e = install(text_with(&["gap", "size"]))
+        .unwrap_err()
+        .to_string();
+    assert!(e.contains(why), "{e}");
+    // A leaf may not take a container's key.
+    for keys in [&["gap"][..], &["surface"][..], &["size", "pad"][..]] {
+        let keys: &'static [&'static str] = Box::leak(keys.to_vec().into_boxed_slice());
+        let mut c = text_with(keys);
+        c.blocks[0].def.layout.accepts = Accepts::Nothing;
+        let e = install(c).unwrap_err().to_string();
+        assert!(e.contains("base block text") && e.contains(why), "{e}");
+    }
+}
+
+#[test]
 fn a_container_may_not_declare_a_motion_key_as_its_own() {
     for k in ["enter", "hover"] {
         let keys: &'static [&'static str] = Box::leak(vec![k].into_boxed_slice());

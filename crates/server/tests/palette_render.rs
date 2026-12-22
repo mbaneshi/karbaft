@@ -170,3 +170,228 @@ async fn bands_headings_and_buttons_render_unchanged() {
     }
     golden("steps_base.html", &out);
 }
+
+// ---- The site's palette on the page ----
+
+use karb_core::site::Surface;
+use karb_core::site::theme::ThemeSettings;
+use karb_core::theme::palette;
+use karb_core::theme::scale::{Blend, Tone};
+use karb_core::theme::{Mode, contrast, css_name};
+
+fn page_style(html: &str) -> &str {
+    let open = "<style data-page-style>";
+    let start = html.find(open).expect("the page's own style") + open.len();
+    &html[start..start + html[start..].find("</style>").unwrap()]
+}
+
+fn para(id: &str) -> Value {
+    json!({"id": id, "type": "paragraph", "props": {"text": "نوشته"}})
+}
+
+/// A section on `band` holding a paragraph and a box on `surface`.
+fn stepped(band: &str, surface: &str) -> Value {
+    json!({"sections": [
+        {"band": band, "blocks": [para("p1"),
+            {"id": "bx", "type": "box", "props": {}, "style": {"surface": surface},
+                "children": [para("p2")]}]},
+        {"band": band, "blocks": [para("p3")]}]})
+}
+
+/// The palette this file's sites carry: one own tone and two blends.
+fn own_palette() -> Value {
+    json!({"palette": {"tones": {"tone-2": "#38C8BE"},
+        "blends": {"blend-1": {"from": "tone-2"}, "blend-2": {"from": "tone-4", "to": "tone-5"}}}})
+}
+
+fn settings(extra: Value) -> ThemeSettings {
+    serde_json::from_value(theme(extra)).unwrap()
+}
+
+/// The scheme's token rule, as the page must carry it.
+fn token_rule(t: &ThemeSettings, s: Surface) -> String {
+    let scheme = palette::scheme(&t.input().unwrap(), s).unwrap().unwrap();
+    let mut rule = format!("[data-band='{}']{{", s.name());
+    for (k, v) in &scheme.tokens.colors {
+        rule += &format!("{}:{v};", css_name(k));
+    }
+    rule + "}"
+}
+
+#[tokio::test]
+async fn a_tone_emits_its_scheme_once_and_only_when_used() {
+    let t = setup(stepped("tone-3", "tone-3")).await;
+    t.set_theme(json!({})).await;
+    let html = t.html().await;
+    assert!(
+        html.contains(r#"<section class="band" data-band="tone-3">"#),
+        "{html}"
+    );
+    assert!(html.contains(r#"data-band="tone-3""#));
+    let css = page_style(&html);
+    let rule = token_rule(&settings(json!({})), Surface::Tone(Tone::T3));
+    assert_eq!(css.matches(rule.as_str()).count(), 1, "{css}");
+    assert_eq!(css.matches("[data-band='").count(), 1, "{css}");
+    // Twelve tokens, and no step the page does not name.
+    assert_eq!(rule.matches("--color-").count(), 12, "{rule}");
+    for other in ["tone-1", "tone-2", "tone-4", "blend-1"] {
+        assert!(!html.contains(other), "{other}");
+    }
+    assert!(!css.contains("gradient"), "{css}");
+}
+
+#[tokio::test]
+async fn a_blend_band_writes_its_two_stops_for_the_box_and_the_band() {
+    let t = setup(stepped("blend-1", "blend-2")).await;
+    t.set_theme(own_palette()).await;
+    let css = page_style(&t.html().await).to_owned();
+    let theme = settings(own_palette());
+    let input = theme.input().unwrap();
+    for (b, name) in [(Blend::B1, "blend-1"), (Blend::B2, "blend-2")] {
+        let s = Surface::Blend(b);
+        assert_eq!(
+            css.matches(token_rule(&theme, s).as_str()).count(),
+            1,
+            "{css}"
+        );
+        let (from, to) = palette::scheme(&input, s).unwrap().unwrap().blend.unwrap();
+        let ground =
+            format!("[data-band='{name}']{{background-image:linear-gradient({from},{to})}}");
+        let band = format!(
+            "section.band[data-band='{name}']{{border-image:linear-gradient({from},{to}) fill 0 / / 0 100vw}}"
+        );
+        assert_eq!(css.matches(ground.as_str()).count(), 1, "{css}");
+        assert_eq!(css.matches(band.as_str()).count(), 1, "{css}");
+    }
+    // blend-1 runs from the site's own tone to a shade of it.
+    assert!(css.contains("linear-gradient(#38c8be,"), "{css}");
+    // The stored palette's own text is nowhere on the page: the derivation
+    // wrote every colour.
+    assert!(!css.contains("#38C8BE") && !css.contains("tone-2"), "{css}");
+}
+
+#[tokio::test]
+async fn a_blend_the_site_did_not_set_draws_as_a_plain_section() {
+    let t = setup(stepped("blend-3", "blend-3")).await;
+    t.set_theme(own_palette()).await;
+    let html = t.html().await;
+    let css = page_style(&html);
+    assert!(!css.contains("[data-band='"), "{css}");
+    assert!(!css.contains("gradient"), "{css}");
+}
+
+#[tokio::test]
+async fn the_sites_own_tone_reaches_the_page() {
+    let t = setup(stepped("tone-2", "tone-1")).await;
+    t.set_theme(json!({})).await;
+    let before = t.html().await;
+    t.set_theme(own_palette()).await;
+    let after = t.html().await;
+    assert_ne!(before, after);
+    let css = page_style(&after);
+    assert!(css.contains("[data-band='tone-2']{") && css.contains("--color-surface-page:#38c8be;"));
+    // tone-1 is still the platform's, the same on both.
+    let plain = token_rule(&settings(json!({})), Surface::Tone(Tone::T1));
+    assert!(page_style(&before).contains(&plain) && css.contains(&plain));
+}
+
+#[tokio::test]
+async fn a_ground_reaches_the_root_in_light_mode_only() {
+    let t = setup(stepped("light", "muted")).await;
+    t.set_theme(json!({})).await;
+    let before = t.html().await;
+    let ground = json!({"palette": {"ground": "#FFF8ED"}});
+    t.set_theme(ground.clone()).await;
+    let after = t.html().await;
+    let (plain, own) = (settings(json!({})), settings(ground));
+    let (d0, d1) = (plain.derive().unwrap(), own.derive().unwrap());
+    assert_eq!(
+        d1.modes[&Mode::Light].colors["color.surface.page"].to_string(),
+        "#fff8ed"
+    );
+    assert_eq!(d0.modes[&Mode::Dark], d1.modes[&Mode::Dark]);
+    assert!(before.contains(&d0.css()) && after.contains(&d1.css()));
+    assert!(after.contains("--color-surface-page:#fff8ed"));
+    assert!(!before.contains("#fff8ed"));
+    // A ground is the theme's, not the page's: the page's own style is the same.
+    assert_eq!(page_style(&before), page_style(&after));
+    // Outside the paper range the save is refused and the site is unchanged.
+    let dark = json!({"group": "theme", "version": 2,
+        "value": theme(json!({"palette": {"ground": "#2855A6"}}))});
+    let e = t
+        .state
+        .commands
+        .run(&t.admin, "settings.update", dark)
+        .await;
+    assert!(format!("{:?}", e.unwrap_err()).contains("palette.ground"));
+    assert_eq!(t.html().await, after);
+}
+
+#[tokio::test]
+async fn a_page_without_a_palette_step_renders_todays_bytes() {
+    // The frozen page, on a site that carries a full palette but no ground.
+    let t = setup(base_doc()).await;
+    let mut out = String::new();
+    for look in ["classic", "editorial", "neo"] {
+        let mut extra = own_palette();
+        extra["look"] = json!(look);
+        t.set_theme(extra).await;
+        out += &format!("== {look} ==\n{}\n", t.html().await);
+    }
+    golden("steps_base.html", &out);
+}
+
+#[test]
+fn scheme_css_uses_logical_properties_only() {
+    let theme = settings(own_palette());
+    let uses = Surface::all().into_iter().collect();
+    let css = karb_server::style::schemes_css(&theme, &uses);
+    // Six tones and the two blends the site set; no band, no unset blend.
+    assert_eq!(css.matches("{--color-").count(), 8, "{css}");
+    for absent in ["'light'", "'muted'", "'brand'", "'inverse'", "'blend-3'"] {
+        assert!(!css.contains(absent), "{absent}");
+    }
+    for bad in [
+        "left", "right", "-top", "top:", "bottom", "margin:", "{width:", ";width:", "height",
+    ] {
+        assert!(!css.contains(bad), "{bad} in {css}");
+    }
+    assert!(
+        !css.contains('<') && !css.contains("url(") && !css.contains("@import"),
+        "{css}"
+    );
+    // The one viewport unit is the band outset `base.html` uses, once per blend.
+    assert_eq!(css.matches("vw").count(), 2, "{css}");
+    assert_eq!(css.matches("fill 0 / / 0 100vw}").count(), 2, "{css}");
+    assert_eq!(
+        karb_server::style::schemes_css(&theme, &Default::default()),
+        ""
+    );
+}
+
+#[tokio::test]
+async fn two_sites_with_one_page_and_different_palettes_differ_and_pass_contrast() {
+    let page = stepped("blend-1", "tone-2");
+    let (a, b) = (setup(page.clone()).await, setup(page).await);
+    let other = json!({"palette": {"tones": {"tone-2": "#F2B84B"},
+        "blends": {"blend-1": {"from": "accent", "to": "tone-2"}}}});
+    a.set_theme(own_palette()).await;
+    b.set_theme(other.clone()).await;
+    let (ha, hb) = (a.html().await, b.html().await);
+    assert_ne!(page_style(&ha), page_style(&hb));
+    for (extra, html) in [(own_palette(), &ha), (other, &hb)] {
+        let t = settings(extra);
+        let input = t.input().unwrap();
+        for s in [Surface::Blend(Blend::B1), Surface::Tone(Tone::T2)] {
+            let scheme = palette::scheme(&input, s).unwrap().unwrap();
+            assert!(scheme.checks.iter().all(|c| c.pass()), "{}", s.name());
+            let text = scheme.tokens.colors["color.text.default"];
+            let page = scheme.tokens.colors["color.surface.page"];
+            assert!(contrast(text, page) >= 4.5);
+            if let Some((from, to)) = scheme.blend {
+                assert!(contrast(text, from) >= 4.5 && contrast(text, to) >= 4.5);
+            }
+            assert!(page_style(html).contains(&token_rule(&t, s)));
+        }
+    }
+}
