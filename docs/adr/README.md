@@ -9,8 +9,8 @@ One page per decision. **one-way** = it lives in stored data or the public API c
 ## Adding a record
 
 - **Its number is its issue's number,** four digits: the record for issue #725 is `0725-<name>.md`. Two lanes cannot pick the same number, so nobody reserves one. (Records up to 0052 were numbered by hand, before 2026-12-22.)
-- **Its first paragraph after the title is one sentence that says the decision,** then its kind (one-way or two-way) and its status.
-- **A pull request does not add a row to the table below.** The release pull request adds the rows of the records merged since the last release, copying that first sentence. One writer, so the table never conflicts.
+- **Its title is** `# NNNN — <the decision in a few words> · <one-way or two-way>`, **and its next paragraph starts** `**Status.**`. The table row is made from those two.
+- **A pull request does not add a row to the table below.** The pull request that carries a version's notes adds the rows of the records merged since the last one with `scripts/adr-index --write`, and `scripts/check-release-note` stops while a record has no row. One writer, so the table never conflicts.
 
 | # | Decision | Kind | Status |
 |---|---|---|---|
