@@ -546,15 +546,15 @@ The separable task (see "One pull request or two slices").
 
 **Files:** Modify `crates/core/src/agent/answer.rs`, `crates/core/src/agent/turn.rs` (one line: the last stored view is handed to `Answer::new`), `crates/core/tests/agent_answer.rs`, the claim file.
 
-- [ ] **Step 1: Write the failing tests:**
+- [x] **Step 1: Write the failing tests:**
   - `a_follow_up_changes_the_last_view_by_id`: a first turn shows two cards; a second turn on the same conversation calls `view__show` with `on: "last"` and one `set` on one card's label and one `remove` of the other: the second reply's view is the changed tree, and the first reply's stored view is unchanged.
   - `on_last_without_an_earlier_view_is_refused`: `view.last` at `/on`, counted as a refusal.
   - `on_last_in_one_turn_names_what_was_just_shown`: a first call shows a view, a second call in the same turn with `on: "last"` changes it.
   - `an_earlier_view_that_no_longer_passes_is_not_a_base`: after the `gone` view was removed, `on: "last"` is `view.last`.
-- [ ] **Step 2: Run and see them fail.** `cargo test -p karb-core --locked --test agent_answer last`.
-- [ ] **Step 3: Implement.** `run_turn_inner` reads the prior messages through `conversation_with_views` and gives `Answer::new` the latest view among them; `Answer::run` takes `self.shown`, else `self.last`, as the base when `on` is `"last"`; any other value of `on` is `type` at `/on`.
-- [ ] **Step 4: Run** `cargo test -p karb-core --locked --test agent_answer --test agent_turn --test architecture`; update the claim file. Expected: pass.
-- [ ] **Step 5: Commit.** `feat(core): a follow-up changes the view of the last answer by id (#670)`.
+- [x] **Step 2: Run and see them fail.** `cargo test -p karb-core --locked --test agent_answer last`.
+- [x] **Step 3: Implement.** `run_turn_inner` reads the prior messages through `conversation_with_views` and gives `Answer::new` the latest view among them; `Answer::run` takes `self.shown`, else `self.last`, as the base when `on` is `"last"`; any other value of `on` is `type` at `/on`.
+- [x] **Step 4: Run** `cargo test -p karb-core --locked --test agent_answer --test agent_turn --test architecture`; update the claim file. Expected: pass.
+- [x] **Step 5: Commit.** `feat(core): a follow-up changes the view of the last answer by id (#670)`.
 
 ### Task 7: The routes
 

@@ -899,18 +899,22 @@ async fn run_turn_inner(
     // Only an existing conversation of the caller's can be continued; a new
     // one always gets a fresh id.
     let prior = if continuing {
-        conversation(&deps.pool, owner, &conversation_id)
+        conversation_with_views(&deps.pool, owner, &conversation_id)
             .await?
             .ok_or(AgentError::ConversationNotFound)?
     } else {
         Vec::new()
     };
+    // The conversation's latest view that still passes: what a follow-up changes.
+    let last = prior.iter().rev().find_map(|(_, view)| view.clone());
+    let last = last.and_then(|view| serde_json::from_value(view).ok());
+    let prior = prior.into_iter().map(|(message, _)| message);
 
     let brain: Brain = deps.settings.get_typed().await?;
     let mut prompt = system_prompt(&brain);
     let mut tools = toolbox(deps, ctx);
     // A caller that can draw a view: the two view tools and their sentences.
-    let mut answer = options.views.map(|choices| Answer::new(choices, None));
+    let mut answer = options.views.map(|choices| Answer::new(choices, last));
     if answer.is_some() {
         tools.specs.extend(Answer::specs());
         prompt = format!("{prompt}\n\n{}", answer::INSTRUCTIONS);

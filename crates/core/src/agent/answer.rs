@@ -1,8 +1,9 @@
 //! The view an assistant's reply may carry (UI primitives stage 6b-3): the
 //! two tools of a turn whose caller can draw a view. `read__views` answers
 //! the catalogue the assistant may build from; `view__show` takes
-//! operations by id on an empty view, checks the tree as the assistant's
-//! ([`view::apply`]) and keeps it for the reply. Both read nothing: a view
+//! operations by id on an empty view, or on the view of the conversation's
+//! last answer, checks the tree as the assistant's ([`view::apply`]) and
+//! keeps it for the reply. Both read nothing: a view
 //! holds types, words, binds and paths, and the dashboard reads its figures
 //! when it draws the view, as the signed-in person. A refused call goes
 //! back to the model as field errors, at most [`MAX_VIEW_TRIES`] times a
@@ -66,7 +67,6 @@ A view changes nothing: to change the site use the page tools.";
 /// what was shown in this turn, and how many calls were refused.
 pub(super) struct Answer {
     choices: Choices,
-    #[allow(dead_code)]
     last: Option<Node>,
     shown: Option<Node>,
     refused: usize,
@@ -114,10 +114,13 @@ impl Answer {
                     remove {id}, move {id, parent, after?}, set {id, props}, variant {id, \
                     variant}, bind {id, bind}. Every node has an id of its own. Every figure is \
                     a path {{item.<field>}} on a node bound to its read; you never see what the \
-                    view shows. A call that passes replaces the view shown earlier in this turn."
+                    view shows. A call that passes replaces the view shown earlier in this turn. \
+                    With on: \"last\" the operations change the view of the conversation's \
+                    latest answer, whose nodes keep their ids, and the result goes under this reply."
                     .into(),
                 parameters: json!({"type": "object", "required": ["ops"],
-                                   "properties": {"ops": {"type": "array", "items": op}}}),
+                                   "properties": {"ops": {"type": "array", "items": op},
+                                                  "on": {"type": "string", "enum": ["last"]}}}),
             },
         ]
     }
@@ -236,8 +239,8 @@ impl Answer {
     }
 
     /// The tree a call asks for, checked whole: its operations parsed and
-    /// offered, applied to an empty view, the assistant's check, the size
-    /// and the turn's choices.
+    /// offered, applied to an empty view or to the conversation's last one,
+    /// the assistant's check, the size and the turn's choices.
     fn build(&self, arguments: &str) -> Result<Node, FieldErrors> {
         let raw = arguments.trim();
         let args = serde_json::from_str::<Value>(if raw.is_empty() { "{}" } else { raw });
@@ -268,11 +271,16 @@ impl Answer {
         if !errors.is_empty() {
             return Err(errors);
         }
-        if args.get("on").is_some_and(|on| !on.is_null()) {
-            return Err(one("/on", "view.last", "view.last"));
-        }
-        let empty = Node::leaf("", view::VIEW_ROOT, None, json!({}));
-        let tree = view::apply(&empty, &ops, Writer::Assistant)?;
+        // The last view: the one shown in this turn, else the stored one.
+        let base = match args.get("on").filter(|on| !on.is_null()) {
+            None => Node::leaf("", view::VIEW_ROOT, None, json!({})),
+            Some(on) if on == "last" => match self.shown.as_ref().or(self.last.as_ref()) {
+                Some(last) => last.clone(),
+                None => return Err(one("/on", "view.last", "view.last")),
+            },
+            Some(_) => return Err(one("/on", "type", "`on` is \"last\" or left out")),
+        };
+        let tree = view::apply(&base, &ops, Writer::Assistant)?;
         let size = serde_json::to_string(&tree).map_or(usize::MAX, |s| s.len());
         if size > MAX_VIEW_BYTES {
             return Err(one("/view", "view.size", "view.size"));

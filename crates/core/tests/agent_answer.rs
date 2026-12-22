@@ -1227,3 +1227,214 @@ async fn the_view_goes_with_its_message_at_retention() {
         .unwrap();
     assert!(gone.is_none());
 }
+
+/// A `view__show` call that changes the conversation's last view.
+fn show_on_last(ops: Value) -> Result<AiResponse, CapabilityError> {
+    call("view__show", &json!({"ops": ops, "on": "last"}).to_string())
+}
+
+/// A follow-up turn on a conversation, with the script already queued.
+async fn follow_up(
+    t: &T,
+    conversation_id: &str,
+    script: Vec<Result<AiResponse, CapabilityError>>,
+) -> TurnOutcome {
+    t.fake.script.lock().unwrap().extend(script);
+    run_turn_with(
+        &t.deps,
+        &t.agent,
+        Some(conversation_id),
+        "عوضش کن",
+        drawing(),
+    )
+    .await
+    .unwrap()
+}
+
+fn two_cards() -> Value {
+    json!([
+        add("", None, card("now", "اکنون")),
+        add("", Some("now"), card("before", "پیش‌تر")),
+    ])
+}
+
+#[tokio::test]
+async fn a_follow_up_changes_the_last_view_by_id() {
+    let t = setup(vec![]).await;
+    let first = ask(&t, vec![show(two_cards()), text("دو کارت گذاشتم.")]).await;
+    let id = first.conversation_id.as_str();
+    let change = json!([
+        {"op": "set", "id": "now", "props": {"label": "همین حالا"}},
+        {"op": "remove", "id": "before"},
+    ]);
+    let second = follow_up(&t, id, vec![show_on_last(change), text("عوض شد.")]).await;
+
+    // The changed tree: one card, with its new label and its bind as it was.
+    let mut expected = tree_of(&json!([add("", None, card("now", "همین حالا"))]));
+    assert_eq!(second.view, Some(expected.clone()));
+    expected["children"][0]["props"]["label"] = json!("اکنون");
+    assert_ne!(second.view, Some(expected));
+    assert_eq!(second.reply, "عوض شد.");
+    let results = tool_results(&t, id).await;
+    assert_eq!(
+        results.last().unwrap(),
+        &json!({"shown": true, "nodes": 1, "outline": [
+            {"id": "", "type": "view", "children": ["now"]},
+            {"id": "now", "type": "aa-card"}
+        ]})
+    );
+    // The tool says that a call may name the last view.
+    let tool = seen(&t)[0]
+        .tools
+        .iter()
+        .find(|t| t.name == "view__show")
+        .cloned()
+        .unwrap();
+    assert_eq!(tool.parameters["properties"]["on"]["enum"], json!(["last"]));
+
+    // Each reply keeps its own whole tree: the first one is as it was.
+    let all = agent::conversation_with_views(&t.pool, &t.owner_sub, id)
+        .await
+        .unwrap()
+        .unwrap();
+    let views: Vec<Value> = all.into_iter().filter_map(|(_, v)| v).collect();
+    assert_eq!(views, [tree_of(&two_cards()), second.view.clone().unwrap()]);
+
+    // A third turn changes the second view, the latest one.
+    let rename = json!([{"op": "set", "id": "now", "props": {"label": "تازه"}}]);
+    let third = follow_up(&t, id, vec![show_on_last(rename), text("باز هم عوض شد.")]).await;
+    assert_eq!(
+        third.view,
+        Some(tree_of(&json!([add("", None, card("now", "تازه"))])))
+    );
+    // And a call without `on` starts from an empty view, as before.
+    let fresh = json!([add("", None, card("other", "دیگر"))]);
+    let fourth = follow_up(&t, id, vec![show(fresh.clone()), text("نمای تازه.")]).await;
+    assert_eq!(fourth.view, Some(tree_of(&fresh)));
+}
+
+#[tokio::test]
+async fn on_last_without_an_earlier_view_is_refused() {
+    let t = setup(vec![]).await;
+    let rename = json!([{"op": "set", "id": "now", "props": {"label": "تازه"}}]);
+    let out = ask(
+        &t,
+        vec![
+            show_on_last(rename.clone()),
+            call(
+                "view__show",
+                &json!({"ops": rename, "on": "first"}).to_string(),
+            ),
+            text("نمایی نبود."),
+        ],
+    )
+    .await;
+    assert_eq!(out.view, None);
+    let results = tool_results(&t, &out.conversation_id).await;
+    assert_eq!(only_error(&results[0]), here("/on", "view.last"));
+    // It counts as a refusal of the turn.
+    assert_eq!(results[0]["tries_left"], 2);
+    // Any other value of `on` is not one the tool takes.
+    assert_eq!(only_error(&results[1]), here("/on", "type"));
+    assert_eq!(results[1]["tries_left"], 1);
+
+    // A conversation whose earlier replies carried no view has none either.
+    let id = out.conversation_id.as_str();
+    let rename = json!([{"op": "set", "id": "now", "props": {"label": "تازه"}}]);
+    let again = follow_up(&t, id, vec![show_on_last(rename), text("نمایی نبود.")]).await;
+    assert_eq!(again.view, None);
+    let results = tool_results(&t, id).await;
+    assert_eq!(
+        only_error(results.last().unwrap()),
+        here("/on", "view.last")
+    );
+}
+
+#[tokio::test]
+async fn on_last_in_one_turn_names_what_was_just_shown() {
+    let t = setup(vec![]).await;
+    let rename = json!([{"op": "set", "id": "before", "props": {"label": "دیروز"}}]);
+    let out = ask(
+        &t,
+        vec![
+            show(two_cards()),
+            show_on_last(rename),
+            text("برچسب را هم عوض کردم."),
+        ],
+    )
+    .await;
+    let expected = tree_of(&json!([
+        add("", None, card("now", "اکنون")),
+        add("", Some("now"), card("before", "دیروز")),
+    ]));
+    assert_eq!(out.view, Some(expected));
+    // What was shown in this turn comes before the stored view of an earlier
+    // answer.
+    let id = out.conversation_id.as_str();
+    let fresh = json!([add("", None, card("solo", "تنها"))]);
+    let rename = json!([{"op": "set", "id": "solo", "props": {"label": "یکی"}}]);
+    let next = follow_up(
+        &t,
+        id,
+        vec![show(fresh), show_on_last(rename), text("یک کارت.")],
+    )
+    .await;
+    assert_eq!(
+        next.view,
+        Some(tree_of(&json!([add("", None, card("solo", "یکی"))])))
+    );
+    // A change that does not pass leaves the last view as it was.
+    let bad = json!([{"op": "set", "id": "solo", "props": {"label": "۱۲ مورد"}}]);
+    let kept = follow_up(&t, id, vec![show_on_last(bad), text("نشد.")]).await;
+    assert_eq!(kept.view, None);
+    let results = tool_results(&t, id).await;
+    assert_eq!(
+        only_error(results.last().unwrap()),
+        here("/view/children/0/props/label", "view.fact")
+    );
+}
+
+#[tokio::test]
+async fn an_earlier_view_that_no_longer_passes_is_not_a_base() {
+    // Only this test uses the owner `gone2`.
+    let totals = ReadDecl {
+        name: "gone2.totals",
+        label: "شمار",
+        shape: Shape::Scalar,
+        filters: &[],
+        fields: &["count"],
+        route: "GET /v1/gone2/totals",
+        permission: "signed in",
+    };
+    view::register_read("gone2", totals).unwrap();
+    let decl = leaf(
+        "gone2-card",
+        Some(("value", "number")),
+        Some("gone2.totals"),
+    );
+    view::register("gone2", decl).unwrap();
+    view::offer("gone2", "gone2-card", fits("value", "count")).unwrap();
+
+    let t = setup(vec![]).await;
+    let node = json!({"id": "g", "type": "gone2-card",
+                      "props": {"label": "شمار", "value": "{{item.count}}"},
+                      "bind": {"from": "gone2.totals"}});
+    let out = ask(
+        &t,
+        vec![show(json!([add("", None, node)])), text("این هم شمار.")],
+    )
+    .await;
+    assert!(out.view.is_some());
+    let id = out.conversation_id.as_str();
+
+    assert_eq!(view::remove("gone2"), 1);
+    assert_eq!(view::remove_reads("gone2"), 1);
+    let rename = json!([{"op": "set", "id": "g", "props": {"label": "تازه"}}]);
+    let next = follow_up(&t, id, vec![show_on_last(rename), text("نمایی نبود.")]).await;
+    assert_eq!(next.view, None);
+    let results = tool_results(&t, id).await;
+    assert_eq!(
+        only_error(results.last().unwrap()),
+        here("/on", "view.last")
+    );
+}
