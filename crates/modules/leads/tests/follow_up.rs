@@ -274,6 +274,32 @@ async fn the_outreach_rules_hold_a_follow_up_back() {
         .unwrap();
 }
 
+/// The consent tick on the form is what lets a follow-up go without the
+/// cold-SMS switch: with the tick it is sent while the switch is off, and
+/// without the tick it is never sent, switch or no switch.
+#[tokio::test]
+async fn the_consent_tick_decides_not_the_cold_sms_switch() {
+    let s = site().await;
+    // The switch is off (its default): a lead who ticked consent still gets one.
+    let ticked = due_lead(&s).await;
+    send_at(&s, &ticked, TEXT, DAYTIME).await.unwrap();
+    assert_eq!(sms_count(&s).await, 1);
+    // The switch on changes nothing for a lead without the tick: no run is
+    // asked for, and a message for it is refused.
+    s.run(
+        "crm.outreach.settings_set",
+        json!({ "cold_sms_enabled": true }),
+    )
+    .await
+    .unwrap();
+    let unticked = lead(&s, false).await;
+    let out = s.run("lead.followup.due", event(&unticked)).await.unwrap();
+    assert_eq!(out, json!({"asked": false, "skipped": "no_consent"}));
+    let r = send_at(&s, &unticked, TEXT, DAYTIME).await;
+    assert!(refused_with(&r, "no_consent"), "{r:?}");
+    assert_eq!(sms_count(&s).await, 1);
+}
+
 /// A person the CRM holds as do-not-contact gets no follow-up, whatever
 /// form their number was written in.
 #[tokio::test]
