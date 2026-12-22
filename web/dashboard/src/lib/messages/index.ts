@@ -114,7 +114,26 @@ const OWNER_FIELDS: Record<string, string> = bilingual<Record<string, string>>({
 	'layout.off': 'صفحه‌ساز خاموش است؛ آن را در تنظیمات روشن کنید.',
 	'wrap.siblings': 'فقط بلوک‌های پشت سر هم در یک جا را می‌توان با هم در کادر گذاشت.',
 	'wrap.container': 'فقط در یک کادر خالی می‌توان گذاشت.',
-	'unwrap.container': 'فقط کادر را می‌توان برداشت.'
+	'unwrap.container': 'فقط کادر را می‌توان برداشت.',
+	'composition.unknown': 'این قطعه در کتابخانهٔ سایت نیست.',
+	'composition.version': 'این نسخه از قطعه وجود ندارد.',
+	'composition.cycle': 'یک قطعه نمی‌تواند خودش را، مستقیم یا از راه قطعهٔ دیگری، در خود بگذارد.',
+	'composition.prop': 'این خانهٔ قطعه درست تعریف نشده است.',
+	'composition.slot': 'این بلوک در این جای قطعه جا نمی‌گیرد.',
+	'composition.type': 'نام این قطعه درست نیست.',
+	'composition.region': 'این قطعه اینجا جا نمی‌گیرد.',
+	'composition.used': 'این نسخه هنوز در صفحه‌ای به کار رفته است.',
+	'composition.taken': 'این نسخه از قطعه پیش‌تر ذخیره شده است.',
+	'composition.immutable': 'نسخهٔ ذخیره‌شدهٔ قطعه عوض نمی‌شود؛ نسخهٔ تازه بسازید.',
+	'composition.shape': 'این قطعه درست ساخته نشده است.',
+	'composition.none': 'همهٔ صفحه‌ها همین نسخه را دارند.',
+	'pin.instance': 'فقط قطعه را می‌توان به نسخهٔ دیگری برد.',
+	'detach.instance': 'فقط قطعه را می‌توان جدا کرد.',
+	'repeat.child': 'تکرار فقط یک بلوک نمونه دارد.',
+	'repeat.nested': 'تکرار درون تکرار نمی‌شود.',
+	'repeat.inside': 'این بلوک در تکرار جا نمی‌گیرد.',
+	'repeat.field': 'این خانه در داده‌ها نیست.',
+	'repeat.each': 'تکرار باید روی یک فهرست قطعه باشد.'
 }, en.FIELDS);
 
 const FIELDS: Record<string, string> = { ...OWNER_FIELDS, ...VISITOR };

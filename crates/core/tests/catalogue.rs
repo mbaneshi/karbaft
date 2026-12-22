@@ -30,7 +30,7 @@ fn lock() -> MutexGuard<'static, ()> {
     g
 }
 
-const PAGE_TYPES: [&str; 23] = [
+const PAGE_TYPES: [&str; 24] = [
     "hero",
     "text",
     "cards",
@@ -54,6 +54,7 @@ const PAGE_TYPES: [&str; 23] = [
     "heading",
     "button",
     "divider",
+    "paragraph",
 ];
 
 fn copy(b: &BlockDef) -> BlockDef {
@@ -87,7 +88,11 @@ fn kernel_like() -> Catalogue {
             fixture: b.fixture().clone(),
         })
         .collect();
-    Catalogue { groups, blocks }
+    Catalogue {
+        groups,
+        blocks,
+        twins: karb_module_blocks::catalogue().twins,
+    }
 }
 
 fn types() -> Vec<&'static str> {
@@ -108,7 +113,7 @@ impl Drop for Restore {
 /// Takes the base catalogue out, runs `f`, and puts the same one back.
 fn without_base(f: impl FnOnce()) {
     let _restore = Restore(Some(kernel_like()));
-    assert_eq!(uninstall(), 23);
+    assert_eq!(uninstall(), 24);
     f();
 }
 
@@ -131,7 +136,7 @@ fn the_crate_installs_what_the_kernel_had() {
     let page: Vec<&str> = builtin_blocks().iter().map(|b| b.type_).collect();
     assert_eq!(page, PAGE_TYPES);
     let variants: usize = builtin_blocks().iter().map(|b| b.variants.len()).sum();
-    assert_eq!(variants, 41);
+    assert_eq!(variants, 49);
     assert_eq!(
         catalogue_groups(),
         [
@@ -151,7 +156,7 @@ fn install_twice_is_a_no_op() {
     let _g = lock();
     karb_module_blocks::install();
     karb_module_blocks::install();
-    assert_eq!(builtin_blocks().len(), 23);
+    assert_eq!(builtin_blocks().len(), 24);
 }
 
 #[test]
@@ -318,7 +323,7 @@ fn uninstall_removes_the_base_and_keeps_the_rest() {
         assert!(block_errors("hero", &json!({"title": "x"})).is_none());
         assert!(block_errors("cat1_note", &json!({"text": "x"})).is_some());
     });
-    assert_eq!(builtin_blocks().len(), 23);
+    assert_eq!(builtin_blocks().len(), 24);
     assert_eq!(remove_module_blocks("cat1"), 1);
 }
 
@@ -432,4 +437,24 @@ fn variant_lookup() {
     assert_eq!(hero.variant(None).unwrap().id, "centered");
     assert_eq!(hero.variant(Some("split")).unwrap().id, "split");
     assert!(hero.variant(Some("nope")).is_none());
+}
+
+/// Stage 5d: the base catalogue's twins leave with it. A hero twin at a
+/// version the crate does not ship (5) is installed with the catalogue.
+#[test]
+fn uninstall_removes_the_twins() {
+    use karb_core::site::composition::{is_piece, piece};
+    let _g = lock();
+    let body =
+        json!({"id": "title", "type": "heading", "props": {"text": "{{props.title}}", "level": 1}});
+    let mut c = kernel_like();
+    c.twins = vec![json!({"type": "hero", "version": 5, "variants": [
+        {"id": "centered", "body": body}, {"id": "split", "body": body}, {"id": "plain", "body": body}],
+        "fixtures": []})];
+    install(c).unwrap();
+    assert!(piece("hero", 5).is_some());
+    without_base(|| assert!(!is_piece("hero")));
+    assert!(piece("hero", 5).is_none());
+    let shipped = !karb_module_blocks::catalogue().twins.is_empty();
+    assert_eq!(is_piece("hero"), shipped);
 }

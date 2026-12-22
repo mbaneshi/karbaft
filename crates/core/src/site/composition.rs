@@ -12,7 +12,7 @@ use super::source::{self, BindSpec, REPEATS};
 use crate::definition::{Definition, Kind, SlotDecl, VariantInfo};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
+use serde_json::{Value, json};
 use std::cell::RefCell;
 use std::sync::{Arc, RwLock};
 
@@ -154,6 +154,60 @@ pub fn remove(type_: &str, version: u32) -> bool {
     before != t.len()
 }
 
+/// Takes out every piece of the base catalogue (its twins).
+pub(crate) fn remove_base() {
+    let mut t = PIECES.write().expect("piece lock");
+    t.retain(|(o, _)| *o != PieceOwner::Base);
+}
+
+/// Installs the base catalogue's twins (stage 5d, ADR 0040): version 2 or
+/// later of a base block, built from it (label, hint, description, schema,
+/// variant labels, the block's fixture first) with the file's bodies and
+/// fixtures, checked (`check_cycles`, `check_body`) and installed as
+/// [`PieceOwner::Base`]. Any error fails the whole install, named
+/// "twin <type>@<v>: <pointer> <code>".
+pub fn install_twins(twins: Vec<Value>) -> anyhow::Result<()> {
+    use super::blocks::{Slot, block_def};
+    let mut batch: Vec<PieceDef> = vec![];
+    for t in twins {
+        let (ty, v) = (t["type"].as_str().unwrap_or(""), t["version"].as_u64());
+        let name = format!("twin {ty}@{}", v.unwrap_or(0));
+        let def = block_def(ty).filter(|d| d.slot == Slot::Page && v.unwrap_or(0) >= 2);
+        let def = def.ok_or_else(|| anyhow::anyhow!("{name}: not a base block, or version < 2"))?;
+        let shown = def.variants.iter().filter(|x| !x.deprecated);
+        let bodies = t["variants"].as_array().cloned().unwrap_or_default();
+        let ids = bodies.iter().map(|b| b["id"].as_str().unwrap_or(""));
+        let same = ids.eq(shown.clone().map(|x| x.id));
+        anyhow::ensure!(same, "{name}: not the block's variants");
+        let mut variants = vec![];
+        for (i, (x, b)) in shown.zip(&bodies).enumerate() {
+            let v = json!({"id": x.id, "label": x.label, "hint": x.hint,
+                           "description": x.description, "body": b["body"]});
+            let v = serde_json::from_value::<PieceVariant>(v);
+            variants.push(v.map_err(|e| anyhow::anyhow!("{name}: /variants/{i}/body {e}"))?);
+        }
+        let extra = t["fixtures"].as_array().into_iter().flatten();
+        let fixtures: Vec<&Value> = std::iter::once(def.fixture()).chain(extra).collect();
+        let built = "is built from layout primitives, with the same props.";
+        let description = format!("{} Version {} {built}", def.description, v.unwrap_or(0));
+        let p = json!({"type": ty, "version": v, "label": def.label, "hint": def.hint,
+                       "description": description, "region": "page", "schema": def.schema,
+                       "variants": variants, "fixtures": fixtures});
+        batch.push(serde_json::from_value(p)?);
+    }
+    batch.retain(|p| piece(&p.type_, p.version).is_none_or(|o| *o != *p));
+    for p in &batch {
+        let mut errors = check_cycles(p, &batch);
+        errors.extend(check_body(p));
+        let all: Vec<String> = errors.iter().map(|(at, c)| format!("{at} {c}")).collect();
+        let all = all.join(", ");
+        anyhow::ensure!(errors.is_empty(), "twin {}@{}: {all}", p.type_, p.version);
+    }
+    batch
+        .into_iter()
+        .try_for_each(|p| install(PieceOwner::Base, p))
+}
+
 /// The library's entries become exactly `all` (`library::sync`).
 pub fn replace_library(all: Vec<PieceDef>) {
     let mut t = PIECES.write().expect("piece lock");
@@ -193,9 +247,35 @@ pub fn versions(type_: &str) -> Vec<u32> {
     v
 }
 
+/// The latest version of each piece type, by type.
+pub fn latest_each() -> Vec<Arc<PieceDef>> {
+    let mut out: Vec<Arc<PieceDef>> = vec![];
+    for p in all() {
+        match out.iter_mut().find(|o| o.type_ == p.type_) {
+            Some(o) if o.version < p.version => *o = p,
+            Some(_) => {}
+            None => out.push(p),
+        }
+    }
+    out.sort_by(|a, b| a.type_.cmp(&b.type_));
+    out
+}
+
 /// Whether any version of `type_` is known.
 pub fn is_piece(type_: &str) -> bool {
     all().iter().any(|p| p.type_ == type_)
+}
+
+/// Whether a node is a piece instance (stage 5d): a piece type that
+/// carries a version, or a piece type with no template block. A templated
+/// type (a twin's block) without a version is its template.
+pub fn is_instance(type_: &str, versioned: bool) -> bool {
+    is_piece(type_) && (versioned || !has_template(type_))
+}
+
+/// Whether `type_` has a template block, so a node of it may carry no version.
+pub fn has_template(type_: &str) -> bool {
+    super::blocks::block_def(type_).is_some()
 }
 
 /// Runs `f` with `drafts` visible to every lookup above; the list before is
@@ -377,7 +457,10 @@ fn body_errors(p: &PieceDef, body: &Node, at: &str) -> Vec<(String, String)> {
                     None => "expr.root",
                     Some(Err(())) => continue,
                     Some(Ok(list)) => {
-                        let fields = &prop(&list)["items"]["properties"];
+                        let items = &prop(&list)["items"];
+                        let at = items["$ref"].as_str().and_then(|r| r.strip_prefix('#'));
+                        let items = at.and_then(|r| p.schema.pointer(r)).unwrap_or(items);
+                        let fields = &items["properties"];
                         if fields.get(&x.segments[0]).is_some() {
                             continue;
                         }
@@ -563,7 +646,10 @@ fn expansion_errors(p: &PieceDef, body: &Node, props: &Value, at: &str) -> Vec<(
 /// page, and the limits with every repeat at its worst case. A piece inside
 /// is looked up through the overlay and the registry.
 pub fn check_body(p: &PieceDef) -> Vec<(String, String)> {
+    // A twin's props are its block's, checked when the catalogue installs.
+    let twin = super::blocks::block_def(&p.type_).is_some_and(|d| d.schema == p.schema);
     let mut out = check_props_schema(&p.schema);
+    out.retain(|_| !twin);
     if p.version == 0 {
         out.push(err("/version", "composition.version"));
     }
@@ -719,7 +805,7 @@ pub fn check_page(page: &Page) -> Vec<(String, String)> {
     let raw = serde_json::to_value(page).expect("page");
     let stored: Vec<(String, String)> = doc_blocks(&raw["doc"])
         .into_iter()
-        .filter(|(_, b)| is_piece(b["type"].as_str().unwrap_or("")))
+        .filter(|(_, b)| is_instance(b["type"].as_str().unwrap_or(""), b.get("version").is_some()))
         .map(|(p, b)| {
             (
                 format!("/doc{p}"),

@@ -169,7 +169,13 @@ async fn pack_dry_run_writes_nothing() {
         .iter()
         .filter(|c| !matches!(c, PackChange::Added { kind, .. } | PackChange::Kept { kind, .. } if kind == "module"))
         .collect();
-    assert_eq!(content.len(), 7, "{changes:?}");
+    // Seven, plus the page builder switch that version 2 of the pack seeds
+    // (UI primitives stage 5d-2).
+    assert_eq!(content.len(), 8, "{changes:?}");
+    assert!(changes.contains(&PackChange::Added {
+        kind: "layout".into(),
+        slug: "layout".into()
+    }));
     assert!(
         content
             .iter()

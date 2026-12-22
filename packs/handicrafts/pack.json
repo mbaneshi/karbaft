@@ -1,6 +1,7 @@
 {
   "id": "handicrafts",
-  "version": 1,
+  "version": 2,
+  "layout": true,
   "modules": ["shop", "leads"],
   "theme": {
     "preset": "custom",
@@ -101,7 +102,8 @@
                   "subtitle": "سفال، گلیم و زیورآلات دست‌ساز از {{city|کارگاه ما}}",
                   "cta_label": "دیدن محصولات",
                   "cta_href": "/products"
-                }
+                },
+                "version": 2
               }
             ]
           },
@@ -128,32 +130,52 @@
                       "body": "هر سفارش آمادهٔ هدیه دادن فرستاده می‌شود."
                     }
                   ]
-                }
-              }
-            ]
-          },
-          {
-            "blocks": [
-              {
-                "id": "how",
-                "type": "text",
-                "props": {
-                  "markdown": "## چطور سفارش بدهم؟\n\nکالا را در [محصولات](/products) انتخاب کنید و «درخواست خرید» را بزنید. برای هماهنگی رنگ، اندازه و ارسال با شما تماس می‌گیریم."
                 },
-                "variant": "lead"
+                "version": 2
               }
             ]
           },
           {
             "blocks": [
               {
-                "id": "contact",
-                "type": "form",
-                "props": {
-                  "title": "سفارش ویژه دارید؟",
-                  "target": "lead",
-                  "submit_label": "ارسال پیام"
-                }
+                "id": "contact-box",
+                "type": "box",
+                "props": {},
+                "style": {
+                  "surface": "muted",
+                  "pad": "xl",
+                  "radius": "card"
+                },
+                "children": [
+                  {
+                    "id": "contact-row",
+                    "type": "grid",
+                    "props": {},
+                    "style": {
+                      "tracks": "end_wide",
+                      "gap": "l"
+                    },
+                    "children": [
+                      {
+                        "id": "how",
+                        "type": "text",
+                        "props": {
+                          "markdown": "## چطور سفارش بدهم؟\n\nکالا را در [محصولات](/products) انتخاب کنید و «درخواست خرید» را بزنید. برای هماهنگی رنگ، اندازه و ارسال با شما تماس می‌گیریم."
+                        },
+                        "variant": "lead"
+                      },
+                      {
+                        "id": "contact",
+                        "type": "form",
+                        "props": {
+                          "title": "سفارش ویژه دارید؟",
+                          "target": "lead",
+                          "submit_label": "ارسال پیام"
+                        }
+                      }
+                    ]
+                  }
+                ]
               }
             ]
           }
@@ -189,24 +211,32 @@
           {
             "blocks": [
               {
-                "id": "intro",
-                "type": "text",
-                "props": {
-                  "markdown": "برای سفارش ویژه یا خرید عمده فرم زیر را پر کنید؛ به‌زودی با شما تماس می‌گیریم."
-                }
-              }
-            ]
-          },
-          {
-            "blocks": [
-              {
-                "id": "form",
-                "type": "form",
-                "props": {
-                  "title": "پیام به کارگاه",
-                  "target": "lead",
-                  "submit_label": "ارسال پیام"
-                }
+                "id": "contact-box",
+                "type": "box",
+                "props": {},
+                "style": {
+                  "surface": "muted",
+                  "pad": "l",
+                  "radius": "card"
+                },
+                "children": [
+                  {
+                    "id": "intro",
+                    "type": "text",
+                    "props": {
+                      "markdown": "برای سفارش ویژه یا خرید عمده فرم زیر را پر کنید؛ به‌زودی با شما تماس می‌گیریم."
+                    }
+                  },
+                  {
+                    "id": "form",
+                    "type": "form",
+                    "props": {
+                      "title": "پیام به کارگاه",
+                      "target": "lead",
+                      "submit_label": "ارسال پیام"
+                    }
+                  }
+                ]
               }
             ]
           }

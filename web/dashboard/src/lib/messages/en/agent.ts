@@ -31,7 +31,10 @@ export const AGENT = {
 	fieldPublished: 'Published',
 	yes: 'Yes',
 	no: 'No',
-	otherOps: 'Other actions with no preview'
+	otherOps: 'Other actions with no preview',
+	newPiece: 'New piece',
+	version: 'version',
+	toVersion: 'to'
 };
 
 export const AGENT_EXAMPLES = [

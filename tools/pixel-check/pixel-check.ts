@@ -1,7 +1,12 @@
 // Per-page pixel check: live site vs the Karbaft preview, at 3 widths, EN and AR.
 // Masks: hero video, consent banner, dates. Threshold per page: 0.5% of pixels.
 // Usage: bun run pixel-check.ts --config <pixel.json> [--only home,about] [--widths 375,768,1280]
+//          [--mode light|dark] [--labels today,data] [--report-only]
 // pixel.json: {"live":"https://…","local":"http://localhost:PORT","threshold":0.5,"pages":[{"name":"home-en","live":"/en","local":"/"}]}
+// A page may name its own hosts ("live_base", "local_base"), so one run can compare several pairs of servers.
+// --mode emulates prefers-color-scheme and puts the mode in the file names; --labels names the two sides in
+// report.json; --report-only reports the number and judges nothing (no pass, no threshold). Without these
+// flags the tool behaves as before.
 // Needs `sharp` (bun add sharp in this folder) and Google Chrome.
 import { spawn } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
@@ -20,11 +25,15 @@ const CHROME = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
 const THRESHOLD: number = cfg.threshold ?? 0.5; // percent of pixels
 const CHANNEL_TOL = 24; // per-channel difference that counts as "different"
 
-type Page = { name: string; live: string; local: string };
+type Page = { name: string; live: string; local: string; live_base?: string; local_base?: string };
 const PAGES: Page[] = cfg.pages;
 
 const only = arg("--only")?.split(",");
 const widths = (arg("--widths") ?? "375,768,1280").split(",").map(Number);
+const MODE = arg("--mode");
+if (MODE && MODE !== "light" && MODE !== "dark") { console.error("--mode light|dark"); process.exit(2); }
+const LABELS = arg("--labels")?.split(",");
+const REPORT_ONLY = args.includes("--report-only");
 
 const MASK_CSS = `
 video, [class*="consent" i], [id*="consent" i], [aria-label*="cookie" i], [role="dialog"], time { visibility: hidden !important; }
@@ -73,6 +82,7 @@ async function shot(cdp: Cdp, url: string, width: number, file: string): Promise
   const s = (m: string, p?: any) => cdp.send(m, p, sessionId);
   await s("Page.enable");
   await s("Emulation.setDeviceMetricsOverride", { width, height: 900, deviceScaleFactor: 1, mobile: width < 500 });
+  if (MODE) await s("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: MODE }] });
   await s("Page.addScriptToEvaluateOnNewDocument", { source: `try{localStorage.setItem("dsup_consent","declined")}catch(e){}` });
   await s("Page.navigate", { url });
   await sleep(2500);
@@ -81,7 +91,9 @@ async function shot(cdp: Cdp, url: string, width: number, file: string): Promise
   await s("Runtime.evaluate", { awaitPromise: true, expression: `(async()=>{const h=()=>document.documentElement.scrollHeight;for(let y=0;y<h();y+=400){window.scrollTo(0,y);await new Promise(r=>setTimeout(r,120))}window.scrollTo(0,0);await new Promise(r=>setTimeout(r,500))})()` });
   const m = await s("Page.getLayoutMetrics");
   const h = Math.min(Math.ceil(m.cssContentSize.height), 16000);
-  const r = await s("Page.captureScreenshot", { format: "png", captureBeyondViewport: true, clip: { x: 0, y: 0, width, height: h, scale: 1 } });
+  // Beyond the viewport only when the page is taller than it: a page that fits drew
+  // shifted sideways in right-to-left with captureBeyondViewport (seen in stage 5e).
+  const r = await s("Page.captureScreenshot", { format: "png", captureBeyondViewport: h > 900, clip: { x: 0, y: 0, width, height: h, scale: 1 } });
   writeFileSync(file, Buffer.from(r.data, "base64"));
   await cdp.send("Target.closeTarget", { targetId });
   return { w: width, h };
@@ -116,21 +128,29 @@ const rows: any[] = [];
 for (const p of PAGES) {
   if (only && !only.some((o) => p.name.startsWith(o))) continue;
   for (const w of widths) {
-    const base = `${OUT}${p.name}-${w}`;
+    const base = MODE ? `${OUT}${p.name}-${w}-${MODE}` : `${OUT}${p.name}-${w}`;
     try {
-      const l = await shot(cdp, LIVE + p.live, w, base + "-live.png");
-      const k = await shot(cdp, LOCAL + p.local, w, base + "-local.png");
+      await shot(cdp, (p.live_base ?? LIVE) + p.live, w, base + "-live.png");
+      await shot(cdp, (p.local_base ?? LOCAL) + p.local, w, base + "-local.png");
       const d = await diff(base + "-live.png", base + "-local.png", base + "-diff.png");
-      rows.push({ page: p.name, width: w, differ_pct: +d.pct.toFixed(2), live_h: d.hA, local_h: d.hB, pass: d.pct <= THRESHOLD });
-      console.log(p.name.padEnd(12), String(w).padStart(5), `${d.pct.toFixed(2).padStart(6)}%`, `live ${d.hA}px / local ${d.hB}px`, d.pct <= THRESHOLD ? "PASS" : "fail");
+      const row: any = { page: p.name, width: w, differ_pct: +d.pct.toFixed(2), live_h: d.hA, local_h: d.hB };
+      if (MODE) { row.mode = MODE; row.files = { live: `${base.slice(OUT.length)}-live.png`, local: `${base.slice(OUT.length)}-local.png`, diff: `${base.slice(OUT.length)}-diff.png` }; }
+      if (LABELS) row.sides = { live: LABELS[0], local: LABELS[1] };
+      if (!REPORT_ONLY) row.pass = d.pct <= THRESHOLD;
+      rows.push(row);
+      const verdict = REPORT_ONLY ? "" : d.pct <= THRESHOLD ? "PASS" : "fail";
+      console.log(p.name.padEnd(12), String(w).padStart(5), MODE ?? "", `${d.pct.toFixed(2).padStart(6)}%`, `live ${d.hA}px / local ${d.hB}px`, verdict);
     } catch (e: any) {
       rows.push({ page: p.name, width: w, error: String(e.message ?? e) });
       console.log(p.name.padEnd(12), String(w).padStart(5), "ERROR", String(e.message ?? e).slice(0, 80));
     }
   }
 }
-writeFileSync(OUT + "report.json", JSON.stringify(rows, null, 1));
-const ok = rows.filter((r) => r.pass).length;
-console.log(`\n${ok}/${rows.length} pass at ${THRESHOLD}% (tolerance ${CHANNEL_TOL}/255 per channel)`);
+writeFileSync(OUT + (MODE ? `report-${MODE}.json` : "report.json"), JSON.stringify(rows, null, 1));
+if (REPORT_ONLY) console.log(`\n${rows.length} rows reported, none judged (tolerance ${CHANNEL_TOL}/255 per channel)`);
+else {
+  const ok = rows.filter((r) => r.pass).length;
+  console.log(`\n${ok}/${rows.length} pass at ${THRESHOLD}% (tolerance ${CHANNEL_TOL}/255 per channel)`);
+}
 chrome.kill();
 process.exit(0);

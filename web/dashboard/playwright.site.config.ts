@@ -12,6 +12,8 @@ import brands from './e2e-site/brands.json' with { type: 'json' };
  * (`pnpm e2e:site:update` builds a Linux binary and runs there).
  */
 const ids = Object.keys(brands).filter((k) => !k.startsWith('$'));
+/** The proof sites (UI primitives stage 5e): a pack each, no theme package. */
+export const PROOF_PORTS = { storefront: 4309, houshkar: 4310 } as const;
 
 export default defineConfig({
 	testDir: 'e2e-site',
@@ -26,10 +28,18 @@ export default defineConfig({
 	},
 	use: { locale: 'fa-IR', timezoneId: 'Asia/Tehran', trace: 'retain-on-failure' },
 	projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'] } }],
-	webServer: ids.map((id) => ({
-		command: `node e2e-site/serve.mjs ${id}`,
-		url: `http://127.0.0.1:${(brands as Record<string, { port: number }>)[id].port}/`,
-		reuseExistingServer: false,
-		timeout: 60_000
-	}))
+	webServer: [
+		...ids.map((id) => ({
+			command: `node e2e-site/serve.mjs ${id}`,
+			url: `http://127.0.0.1:${(brands as Record<string, { port: number }>)[id].port}/`,
+			reuseExistingServer: false,
+			timeout: 60_000
+		})),
+		...Object.entries(PROOF_PORTS).map(([name, port]) => ({
+			command: `node e2e-site/serve-proof.mjs ${name} ${port}`,
+			url: `http://127.0.0.1:${port}/`,
+			reuseExistingServer: false,
+			timeout: 60_000
+		}))
+	]
 });

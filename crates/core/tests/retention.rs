@@ -482,3 +482,55 @@ async fn pending_and_running_rows_are_never_deleted() {
     assert_eq!(report.run_once_jobs, 0);
     assert_eq!(once_ids(&t.pool).await, ["pending-old", "running-old"]);
 }
+
+#[tokio::test]
+async fn retention_prunes_document_versions() {
+    use karb_core::document::{self, DocWrite};
+    let t = setup().await;
+    let now = t0() + Duration::days(300);
+    let ctx = at(&t.admin, now);
+    // 40 versions of one page: the first 30 are 200 days old, the last 10
+    // are new.
+    for v in 1..=40_i64 {
+        let when = if v <= 30 {
+            now - Duration::days(200)
+        } else {
+            now
+        };
+        let mut ctx = ctx.clone();
+        ctx.clock = clock(when);
+        let b = json!({"title": format!("page {v}")});
+        let mut tx = t.pool.begin_with("BEGIN IMMEDIATE").await.unwrap();
+        document::record_in(
+            &mut tx,
+            &ctx,
+            DocWrite {
+                kind: "page",
+                id: "p1",
+                version: v,
+                body: &b,
+                ops: None,
+            },
+        )
+        .await
+        .unwrap();
+        tx.commit().await.unwrap();
+    }
+    let mut tx = t.pool.begin_with("BEGIN IMMEDIATE").await.unwrap();
+    document::pin_in(&mut tx, &ctx, "page", "p1", 3, None)
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+
+    let report = retention::sweep(&t.pool, &[], clock(now)).await.unwrap();
+    // Kept: pinned 3, the newest 20 (21 to 40). Gone: 1, 2, 4 to 20.
+    assert_eq!(report.document_versions, 19);
+    let left: Vec<i64> =
+        sqlx::query_scalar("SELECT version FROM document_version WHERE id = 'p1' ORDER BY version")
+            .fetch_all(&t.pool)
+            .await
+            .unwrap();
+    let mut want = vec![3];
+    want.extend(21..=40);
+    assert_eq!(left, want);
+}

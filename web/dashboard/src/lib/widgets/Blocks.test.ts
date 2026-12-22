@@ -281,6 +281,72 @@ describe('section and block style (UI primitives stage 3b)', () => {
 		expect('style' in value.sections[0].blocks[0]).toBe(false);
 	});
 
+	describe('motion (UI primitives stage 6a)', () => {
+		const labelled = (label: string, values: string[], labels: string[]) => ({
+			type: ['string', 'null'],
+			enum: [...values, null],
+			'x-label': label,
+			'x-labels': [...labels, 'پیش‌فرض']
+		});
+		/** As `choose`, with the option looked up in the list this select opened (a closed list may linger). */
+		async function pick(label: string, name: string) {
+			const trigger = screen.getByRole('combobox', { name: new RegExp(label) });
+			await fireEvent.pointerDown(trigger, { button: 0, pointerType: 'mouse', pointerId: 1 });
+			await fireEvent.pointerUp(trigger, { button: 0, pointerType: 'mouse', pointerId: 1 });
+			const list = document.getElementById(trigger.getAttribute('aria-controls') ?? '');
+			const option = list ? await within(list).findByRole('option', { name }) : await screen.findByRole('option', { name });
+			await fireEvent.pointerDown(option, { button: 0, pointerType: 'mouse', pointerId: 1 });
+			await fireEvent.pointerUp(option, { button: 0, pointerType: 'mouse', pointerId: 1 });
+			await fireEvent.click(option);
+		}
+		const moving = {
+			...field,
+			'x-style': {
+				...xStyle,
+				motion: {
+					type: 'object',
+					'x-order': ['enter', 'hover'],
+					properties: {
+						enter: labelled('ورود به دید', ['fade', 'rise', 'zoom'], ['پیدا شدن', 'بالا آمدن', 'بزرگ شدن']),
+						hover: labelled('زیر نشانگر', ['lift', 'glow'], ['برخاستن', 'درخشش'])
+					}
+				}
+			}
+		};
+
+		it("a block's motion fold writes enter and hover", async () => {
+			const value = reactive({ sections: [{ blocks: [block('b-aaaaaaaa', 'text', {})] as Record<string, unknown>[] }] });
+			render(Blocks, { id: 'f-doc', label: 'محتوا', field: moving, value: value as never });
+			await fireEvent.click(screen.getByText(UI.blockMotion));
+			await pick('ورود به دید', 'بالا آمدن');
+			expect(value.sections[0].blocks[0].style).toEqual({ enter: 'rise' });
+			await pick('زیر نشانگر', 'برخاستن');
+			expect(value.sections[0].blocks[0].style).toEqual({ enter: 'rise', hover: 'lift' });
+			await pick('ورود به دید', 'پیش‌فرض');
+			expect(value.sections[0].blocks[0].style).toEqual({ hover: 'lift' });
+			await pick('زیر نشانگر', 'پیش‌فرض');
+			expect('style' in value.sections[0].blocks[0]).toBe(false);
+		});
+
+		it('the motion fold is closed when the block has no motion', () => {
+			const value = reactive({
+				sections: [{ blocks: [block('b-aaaaaaaa', 'text', {}), { ...block('b-bbbbbbbb', 'text', {}), style: { hover: 'lift' } }] }]
+			});
+			render(Blocks, { id: 'f-doc', label: 'محتوا', field: moving, value: value as never });
+			const folds = screen.getAllByText(UI.blockMotion).map((s) => s.closest('details')!);
+			expect(folds.map((d) => d.open)).toEqual([false, true]);
+			// The block look fold stays closed: motion is not a look key.
+			const looks = screen.getAllByText(UI.blockStyle).map((s) => s.closest('details')!);
+			expect(looks.map((d) => d.open)).toEqual([false, false]);
+		});
+
+		it('an older server without a motion form shows no motion fold', () => {
+			const value = reactive({ sections: [{ blocks: [block('b-aaaaaaaa', 'text', {})] }] });
+			render(Blocks, { id: 'f-doc', label: 'محتوا', field: styled, value: value as never });
+			expect(screen.queryByText(UI.blockMotion)).toBeNull();
+		});
+	});
+
 	it('the section form has no surface (the swatches) and shows spacing', () => {
 		const value = reactive({ sections: [{ spacing: 'tight', blocks: [] as never[] }] });
 		render(Blocks, { id: 'f-doc', label: 'محتوا', field: styled, value: value as never });

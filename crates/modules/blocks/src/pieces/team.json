@@ -1,0 +1,159 @@
+{
+  "type": "team",
+  "version": 2,
+  "variants": [
+    {
+      "id": "grid",
+      "body": {
+        "id": "team",
+        "type": "stack",
+        "props": {},
+        "children": [
+          {
+            "id": "title",
+            "type": "heading",
+            "props": {
+              "text": "{{props.title}}",
+              "level": 2
+            }
+          },
+          {
+            "id": "list",
+            "type": "grid",
+            "props": {},
+            "style": {
+              "columns": {
+                "base": "1",
+                "tablet": "2",
+                "desktop": "3"
+              }
+            },
+            "bind": {
+              "each": "{{props.items}}"
+            },
+            "children": [
+              {
+                "id": "person",
+                "type": "box",
+                "variant": "card",
+                "props": {},
+                "children": [
+                  {
+                    "id": "photo",
+                    "type": "image",
+                    "props": {
+                      "image_src": "{{item.photo_src}}",
+                      "image_alt": "{{item.photo_alt}}"
+                    }
+                  },
+                  {
+                    "id": "name",
+                    "type": "heading",
+                    "props": {
+                      "text": "{{item.name}}",
+                      "level": 3
+                    }
+                  },
+                  {
+                    "id": "role",
+                    "type": "paragraph",
+                    "variant": "muted",
+                    "props": {
+                      "text": "{{item.role}}"
+                    }
+                  },
+                  {
+                    "id": "bio",
+                    "type": "paragraph",
+                    "props": {
+                      "text": "{{item.bio}}"
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "list",
+      "body": {
+        "id": "team",
+        "type": "stack",
+        "props": {},
+        "children": [
+          {
+            "id": "title",
+            "type": "heading",
+            "props": {
+              "text": "{{props.title}}",
+              "level": 2
+            }
+          },
+          {
+            "id": "list",
+            "type": "grid",
+            "props": {},
+            "style": {
+              "columns": "1"
+            },
+            "bind": {
+              "each": "{{props.items}}"
+            },
+            "children": [
+              {
+                "id": "person",
+                "type": "box",
+                "variant": "card",
+                "props": {},
+                "children": [
+                  {
+                    "id": "photo",
+                    "type": "image",
+                    "props": {
+                      "image_src": "{{item.photo_src}}",
+                      "image_alt": "{{item.photo_alt}}"
+                    }
+                  },
+                  {
+                    "id": "name",
+                    "type": "heading",
+                    "props": {
+                      "text": "{{item.name}}",
+                      "level": 3
+                    }
+                  },
+                  {
+                    "id": "role",
+                    "type": "paragraph",
+                    "variant": "muted",
+                    "props": {
+                      "text": "{{item.role}}"
+                    }
+                  },
+                  {
+                    "id": "bio",
+                    "type": "paragraph",
+                    "props": {
+                      "text": "{{item.bio}}"
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ],
+  "fixtures": [
+    {
+      "items": [
+        {
+          "name": "دکتر نمونه"
+        }
+      ]
+    }
+  ]
+}
