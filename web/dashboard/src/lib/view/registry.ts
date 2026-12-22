@@ -13,6 +13,7 @@ import { dataTable, entityForm, layout, listDetail, plain, report, type Props, t
 import StatusList from './StatusList.svelte';
 import ViewGrid from './ViewGrid.svelte';
 import ViewSection from './ViewSection.svelte';
+import WalletFigures from './WalletFigures.svelte';
 import ViewStack from './ViewStack.svelte';
 
 export interface ViewRenderer {
@@ -39,5 +40,6 @@ export const VIEWS: Record<string, ViewRenderer> = {
 	'inbox-list': { component: StatusList, takes: 'item', adapt: plain },
 	'host-list': { component: StatusList, takes: 'item', adapt: plain },
 	'request-list': { component: StatusList, takes: 'item', adapt: plain },
+	'wallet-figures': { component: WalletFigures, takes: 'item', adapt: plain },
 	'view-section': { component: ViewSection, takes: 'none', container: true, adapt: layout }
 };

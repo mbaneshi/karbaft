@@ -4,10 +4,12 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 vi.mock('$app/paths', () => ({ base: '/admin' }));
 
 import type { ViewDefinition, ViewNode } from '$lib/api/views';
+import { formatValue } from '$lib/components/data/format';
 import { HOME } from '$lib/messages/home';
+import { KIT_DATA } from '$lib/messages/kit-data';
 import served from '../../../e2e/fixtures/views.json';
 import { galleryReads } from './galleryReads';
-import type { StatusRow } from './operatorItems';
+import type { Figure, StatusRow } from './operatorItems';
 import ViewTree from './ViewTree.svelte';
 
 /**
@@ -147,5 +149,40 @@ describe('the status lists', () => {
 		const li = within(c).getByRole('listitem');
 		expect(within(li).getAllByText(hostile)).toHaveLength(4);
 		expect(c.querySelector('img')).toBeNull();
+	});
+});
+
+describe('wallet-figures', () => {
+	const latinDigit = (text: string) => [...text].some((ch) => ch >= '0' && ch <= '9');
+
+	it('the figures are stat cards in rial with no comparison', () => {
+		const node = fixture('wallet-figures', 'prepaid');
+		const figures = node.props!.figures as Figure[];
+		expect(figures).toHaveLength(3);
+		const c = draw(node);
+		const cards = within(c).getAllByRole('article');
+		expect(cards).toHaveLength(3);
+		figures.forEach((f, i) => {
+			expect(f.format).toBe('rial');
+			expect(cards[i]).toHaveAttribute('aria-label', f.label);
+			expect(cards[i]).toHaveTextContent(formatValue(f.value, 'rial'));
+			expect(cards[i]).toHaveTextContent('ریال');
+			expect(latinDigit(cards[i].textContent ?? ''), f.label).toBe(false);
+		});
+		// a balance has no previous period: no card says anything of one
+		expect(c).not.toHaveTextContent(KIT_DATA.noPrevious);
+		expect(c.querySelector('.trend')).toBeNull();
+		expect(cards[2]).toHaveTextContent(figures[2].hint!);
+		expect(within(c).queryByRole('status')).toBeNull();
+	});
+
+	it('in free mode the note shows under the figures', () => {
+		const node = fixture('wallet-figures', 'free');
+		const c = draw(node);
+		const cards = within(c).getAllByRole('article');
+		expect(cards).toHaveLength(3);
+		const note = within(c).getByRole('status');
+		expect(note).toHaveTextContent(node.props!.note as string);
+		expect(cards[2].compareDocumentPosition(note) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 	});
 });

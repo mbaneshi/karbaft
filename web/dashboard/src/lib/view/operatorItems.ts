@@ -23,3 +23,12 @@ export interface StatusRow {
 	/** A date or an age, already in words. */
 	when?: string;
 }
+
+/** One headline figure of the money block; a balance has no previous period. */
+export interface Figure {
+	key: string;
+	label: string;
+	value: number;
+	format?: 'number' | 'rial' | 'compact';
+	hint?: string;
+}

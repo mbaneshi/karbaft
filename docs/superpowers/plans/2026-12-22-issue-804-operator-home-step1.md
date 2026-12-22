@@ -449,10 +449,10 @@ This test adds no behaviour. It states, in one file with no feature gate, what t
 
 **Files:** Create `crates/server/src/views/wallet-figures.json`, `web/dashboard/src/lib/view/WalletFigures.svelte`, `WalletFigures.catalog.ts`; modify `views.rs` (both), `registry.ts`, `ViewTree.test.ts`, `catalog.test.ts`, `blocks.test.ts`; regenerate `views.json`.
 
-- [ ] **Step 1: Write the failing tests.** `views.rs`: 15 views and seven reads, `wallet.status` last. The two dashboard counts become 15. `blocks.test.ts: the figures are stat cards in rial with no comparison`: the `prepaid` fixture draws three `article`s named by their labels, each value in Persian digits with the rial unit and none with the words of a comparison (`KIT_DATA.noPrevious` is absent); `in free mode the note shows under the figures`.
-- [ ] **Step 2: Run and see them fail.**
-- [ ] **Step 3: Implement.** The read, the Definition, `WalletFigures.svelte` (a grid of the kit's `StatCard`, each with `compare={false}`, in the columns `ViewGrid` uses for cards; the note as a paragraph with `role="status"`), its catalog entry (`data: { shape: 'scalar', .. }`), the registry line.
-- [ ] **Step 4: Refresh `views.json`**, read the diff, **run** as in Task 2 Step 5, and **commit.** `feat(dashboard): a figures view over the wallet (#804)`.
+- [x] **Step 1: Write the failing tests.** `views.rs`: 15 views and seven reads, `wallet.status` last. The two dashboard counts become 15. `blocks.test.ts: the figures are stat cards in rial with no comparison`: the `prepaid` fixture draws three `article`s named by their labels, each value in Persian digits with the rial unit and none with the words of a comparison (`KIT_DATA.noPrevious` is absent); `in free mode the note shows under the figures`.
+- [x] **Step 2: Run and see them fail.**
+- [x] **Step 3: Implement.** The read, the Definition, `WalletFigures.svelte` (a grid of the kit's `StatCard`, each with `compare={false}`, in the columns `ViewGrid` uses for cards; the note as a paragraph with `role="status"`), its catalog entry (`data: { shape: 'scalar', .. }`), the registry line.
+- [x] **Step 4: Refresh `views.json`**, read the diff, **run** as in Task 2 Step 5, and **commit.** `feat(dashboard): a figures view over the wallet (#804)`.
 
 ### Task 5: The gallery proof of the five entries
 

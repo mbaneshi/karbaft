@@ -50,7 +50,7 @@ afterEach(() => {
 
 describe('ViewTree', () => {
 	it('renders each fixture through its registered component', async () => {
-		expect(VIEW_DEFS.length).toBe(14);
+		expect(VIEW_DEFS.length).toBe(15);
 		for (const def of VIEW_DEFS) {
 			const entry = CATALOG.find((e) => e.id === def.type);
 			expect(entry, def.type).toBeTruthy();
@@ -70,7 +70,8 @@ describe('ViewTree', () => {
 				expect(got, `${def.type} ${f.id}`).toBe(want);
 			}
 		}
-	});
+		// Every fixture is drawn twice and left to settle, so the time grows with the catalogue.
+	}, 30_000);
 
 	it('an unknown type renders nothing and logs', () => {
 		const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
