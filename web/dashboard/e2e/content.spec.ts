@@ -400,6 +400,9 @@ async function mock(page: Page, over: Record<string, unknown> = {}) {
 	});
 }
 
+/** See `unstuck.css`. */
+const UNSTUCK = 'e2e/unstuck.css';
+
 /** Wait until tables and sections have settled. */
 async function settle(page: Page) {
 	await page.waitForLoadState('networkidle');
@@ -446,7 +449,7 @@ for (const s of SCREENS) {
 				await page.setViewportSize(size);
 				await open(page, s.path, mode);
 				await settle(page);
-				await expect(page).toHaveScreenshot(`${s.name}-${size.width}-${mode}.png`, { fullPage: true });
+				await expect(page).toHaveScreenshot(`${s.name}-${size.width}-${mode}.png`, { fullPage: true, stylePath: UNSTUCK });
 			});
 		}
 	}
@@ -602,17 +605,17 @@ for (const mode of MODES) {
 		const field = page.locator('.datetime');
 		const hour = page.getByRole('combobox', { name: 'ساعت' });
 		await hour.hover();
-		await expect(field).toHaveScreenshot(`datetime-hover-1280-${mode}.png`);
+		await expect(field).toHaveScreenshot(`datetime-hover-1280-${mode}.png`, { stylePath: UNSTUCK });
 		await hour.click();
 		await expect(page.getByRole('listbox')).toBeVisible();
-		await expect(page).toHaveScreenshot(`datetime-open-1280-${mode}.png`);
+		await expect(page).toHaveScreenshot(`datetime-open-1280-${mode}.png`, { stylePath: UNSTUCK });
 		await page.keyboard.press('Escape');
 
 		await open(page, '/e/post/new', mode);
 		await settle(page);
 		await expect(page.getByRole('combobox', { name: 'ساعت' })).toBeDisabled();
 		await expect(page.getByText('به وقت ایران. اول روز را انتخاب کنید، بعد ساعت را.')).toBeVisible();
-		await expect(page.locator('.datetime')).toHaveScreenshot(`datetime-empty-1280-${mode}.png`);
+		await expect(page.locator('.datetime')).toHaveScreenshot(`datetime-empty-1280-${mode}.png`, { stylePath: UNSTUCK });
 	});
 }
 
@@ -689,6 +692,8 @@ test('page editor on a site without the assistant: opens on the form, the chat s
 	await ways.getByRole('button', { name: 'گفت‌وگو' }).click();
 	await expect(page.getByText('دستیار در این سایت راه‌اندازی نشده است.', { exact: false })).toBeVisible();
 	await expect(page.getByRole('textbox', { name: 'پیام شما' })).toHaveCount(0);
+	// The preview draws after the form: the picture waits for it.
+	await expect(page.frameLocator('iframe').getByRole('heading', { name: 'درباره ما' })).toBeVisible();
 	await expect(page).toHaveScreenshot('page-editor-no-assistant-1280-light.png', { fullPage: true });
 });
 
@@ -715,6 +720,8 @@ for (const size of SIZES) {
 			});
 			expect(uncovered).toBe(true);
 			expect(top.height).toBeGreaterThanOrEqual(44);
+			// The one picture of the row as it sticks, on the first screen of a record.
+			if (name === 'post') await expect(page).toHaveScreenshot(`post-editor-stuck-${size.width}-light.png`);
 
 			// At the end of the form the bar sits below the last field.
 			const gap = await save.evaluate((b) => {
@@ -753,6 +760,40 @@ for (const size of SIZES) {
 			}
 		});
 	}
+}
+
+for (const mode of MODES) {
+	test(`save bar at 360, ${mode}: delete is a full touch target and its icon stands out`, async ({ page, external }) => {
+		void external;
+		await mock(page);
+		await page.setViewportSize({ width: 360, height: 800 });
+		await open(page, '/e/post/tax-1405', mode);
+		await settle(page);
+		const remove = page.getByRole('button', { name: 'حذف', exact: true });
+		const box = (await remove.boundingBox())!;
+		expect(box.width).toBeGreaterThanOrEqual(44);
+		expect(box.height).toBeGreaterThanOrEqual(44);
+
+		// axe does not judge an icon's contrast, so measure it: 3:1 against the bar (WCAG 1.4.11).
+		const ratio = await remove.evaluate((button) => {
+			const paint = document.createElement('canvas').getContext('2d', { willReadFrequently: true })!;
+			const luminance = (color: string) => {
+				paint.fillStyle = color;
+				paint.fillRect(0, 0, 1, 1);
+				const [r, g, b] = [...paint.getImageData(0, 0, 1, 1).data].slice(0, 3).map((v) => {
+					const c = v / 255;
+					return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+				});
+				return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+			};
+			const icon = luminance(getComputedStyle(button.querySelector('svg')!).color);
+			const bar = luminance(getComputedStyle(button.closest('.actions')!).backgroundColor);
+			return (Math.max(icon, bar) + 0.05) / (Math.min(icon, bar) + 0.05);
+		});
+		expect(ratio).toBeGreaterThanOrEqual(3);
+		const results = await new AxeBuilder({ page }).include('.actions').analyze();
+		expect(results.violations).toEqual([]);
+	});
 }
 
 test('page editor: add a block from the visual picker; page blocks only', async ({ page, external }) => {
