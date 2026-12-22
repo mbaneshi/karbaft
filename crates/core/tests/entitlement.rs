@@ -219,6 +219,18 @@ async fn a_new_site_is_locked_until_it_pays_and_the_switch_cannot_go_around() {
     assert_eq!(site.balance().await, FAKE_TOPUP - FAKE_PRICE);
 }
 
+/// The way back: take the feature off the price list and start the site.
+#[tokio::test]
+async fn a_feature_taken_off_sale_is_on_again_at_the_next_start() {
+    let dir = tempfile::tempdir().unwrap();
+    let site = Site::boot(dir.path(), start(), true).await;
+    assert!(!site.registry.is_enabled("notes"));
+    site.pool.close().await;
+    let site = Site::boot(dir.path(), start(), false).await;
+    assert!(site.registry.is_enabled("notes"));
+    assert!(site.entry().get("locked").is_none());
+}
+
 #[tokio::test]
 async fn an_agent_may_not_buy_and_only_the_operator_grants() {
     let dir = tempfile::tempdir().unwrap();
