@@ -4,7 +4,8 @@
 # Required. ^[a-z0-9-]{1,32}$: this host's name in the control room.
 host_id = "arvan-box"
 
-# Required. The tunnel address only; a wildcard (0.0.0.0, [::]) is refused.
+# Served mode: the tunnel address only; a wildcard (0.0.0.0, [::]) is refused.
+# Omit it on a host that only checks in (see [outbound] at the end).
 listen = "10.77.0.2:7700"
 
 # Required, at least one. Base64 of the RAW 32-byte Ed25519 public key of the
@@ -35,3 +36,18 @@ disk_path = "/var/lib"
 spool_dir = "/var/lib/karb-agent/jobs"
 state_dir = "/var/lib/karb-agent/state"
 result_dir = "/var/lib/karb-agent/results"
+
+# Outbound mode (spec 2026-12-22-host-agent-outbound-mode): this host calls the
+# control room, sends its status and takes signed, expiring commands from the
+# reply. `trusted_keys` above are then the control room's keys, used to verify
+# those commands. A config needs `listen`, `[outbound]`, or both.
+# [outbound]
+# https only, and exactly this path:
+# checkin_url = "https://<control room check-in address>/v1/fleet/checkin"
+# This host's own private key, made once by `karb-agent ... outbound-keygen`
+# (it prints the public key once; register it in the control room). Mode 0600.
+# host_key_path = "/var/lib/karb-agent/host.key"
+# Seconds between check-ins, 15 to 600.
+# interval_secs = 45
+# Command ids already accepted, kept on disk so a restart cannot replay one.
+# seen_ids_path = "/var/lib/karb-agent/seen-command-ids"
