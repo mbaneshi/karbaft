@@ -33,10 +33,9 @@ pub struct Lead {
     #[schemars(extend("x-label" = "تلفن", "x-widget" = "text", "x-type" = "phone"))]
     pub phone: String,
     #[serde(default)]
-    #[schemars(
-        length(max = 2000),
-        extend("x-label" = "پیام", "x-widget" = "textarea", "x-agent" = true)
-    )]
+    /// Free text the visitor typed: it may name people, so it is not marked
+    /// for agents (`x-agent`) like `page` and `status` are.
+    #[schemars(length(max = 2000), extend("x-label" = "پیام", "x-widget" = "textarea"))]
     pub message: String,
     /// True when the form showed the consent wording and the visitor ticked it.
     #[serde(default)]

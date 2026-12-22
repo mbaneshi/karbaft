@@ -62,7 +62,7 @@ impl ReadCommand {
     /// Only the marked fields of a stored row.
     fn project(&self, data: &Value) -> Value {
         let mut out = Map::new();
-        for f in &self.def.agent_fields {
+        for f in self.def.agent_fields() {
             if let Some(v) = data.get(f) {
                 out.insert(f.clone(), v.clone());
             }
@@ -88,7 +88,7 @@ impl ReadCommand {
                 ),
                 before: None,
                 after,
-                changed: Some(self.def.agent_fields.clone()),
+                changed: Some(self.def.agent_fields().to_vec()),
             },
         )
         .await?;
@@ -121,7 +121,7 @@ impl ReadCommand {
         // would tell whether a value is on file.
         let mut sql = format!("SELECT id, data FROM {} WHERE 1 = 1", self.def.table);
         for (field, value) in &i.filter {
-            if !self.def.agent_fields.contains(field) {
+            if !self.def.agent_fields().contains(field) {
                 return Err(invalid(
                     format!("/where/{field}"),
                     "field.not_readable",
@@ -135,10 +135,11 @@ impl ReadCommand {
                     "a condition is a string, a number or true/false",
                 ));
             }
-            // `field` is one of the record's own property names (checked above).
-            sql.push_str(&format!(" AND json_extract(data, '$.{field}') = ?"));
+            // `field` is one of the record's own marked property names
+            // (checked above), and those are plain identifiers.
+            sql.push_str(&format!(" AND json_extract(data, '$.\"{field}\"') = ?"));
         }
-        sql.push_str(" ORDER BY id DESC LIMIT ?");
+        sql.push_str(" ORDER BY created_at DESC, id DESC LIMIT ?");
         let mut q = sqlx::query_as::<_, (String, String)>(AssertSqlSafe(sql));
         for value in i.filter.values() {
             q = match value {
@@ -194,7 +195,7 @@ impl ErasedCommand for ReadCommand {
         }
         let conditions: Map<String, Value> = self
             .def
-            .agent_fields
+            .agent_fields()
             .iter()
             .map(|f| (f.clone(), json!({"type": ["string", "number", "boolean"]})))
             .collect();
@@ -233,10 +234,10 @@ pub fn agent_read_commands(
     def: &Arc<EntityDef>,
     store: &EntityStore,
 ) -> Vec<Box<dyn ErasedCommand>> {
-    if def.agent_fields.is_empty() {
+    if def.agent_fields().is_empty() {
         return Vec::new();
     }
-    let fields = def.agent_fields.join(", ");
+    let fields = def.agent_fields().join(", ");
     [false, true]
         .into_iter()
         .map(|find| {

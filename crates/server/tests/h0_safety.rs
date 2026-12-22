@@ -281,11 +281,11 @@ fn agent_auto_allowed(name: &str) -> bool {
 }
 
 /// The fields an agent may read through the generated reads (`x-agent`),
-/// per record type: reviewed. A lead's name and phone are not among them;
-/// a product holds no personal data. Each read is audited with the field
+/// per record type: reviewed. A lead's name, phone and free-text message
+/// are not among them; a product holds no personal data. Each read is audited with the field
 /// names only, and refuses a visitor.
 const AGENT_READABLE: &[(&str, &[&str])] = &[
-    ("lead", &["message", "page", "status"]),
+    ("lead", &["page", "status"]),
     (
         "shop_product",
         &[
@@ -325,7 +325,8 @@ async fn f1_agents_read_only_the_reviewed_fields() {
             );
         };
         assert_eq!(
-            def.agent_fields, *fields,
+            def.agent_fields(),
+            *fields,
             "{}: the fields an agent may read must equal the reviewed list",
             def.type_
         );

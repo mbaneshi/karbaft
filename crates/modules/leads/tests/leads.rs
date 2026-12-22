@@ -121,15 +121,13 @@ async fn an_agent_reads_a_lead_without_its_name_or_phone() {
     let s = site().await;
     let id = intake(&s, form()).await.unwrap();
     let agent = s.agent();
-    // One lead: the message, the page and the status; never who sent it.
+    // One lead: the page it came from and its status; never who sent it,
+    // and not the free text they typed.
     let one = s
         .run_as(&agent, "lead.read", json!({ "id": id }))
         .await
         .unwrap();
-    assert_eq!(
-        one["data"],
-        json!({"message": "سلام", "page": "home", "status": "new"})
-    );
+    assert_eq!(one["data"], json!({"page": "home", "status": "new"}));
     // The leads still waiting for an answer.
     let found = s
         .run_as(&agent, "lead.find", json!({"where": {"status": "new"}}))
@@ -139,6 +137,7 @@ async fn an_agent_reads_a_lead_without_its_name_or_phone() {
     for answer in [one.to_string(), found.to_string()] {
         assert!(!answer.contains("مریم"), "{answer}");
         assert!(!answer.contains("0912"), "{answer}");
+        assert!(!answer.contains("سلام"), "{answer}");
     }
     // The phone cannot be searched either.
     let err = s

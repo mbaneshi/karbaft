@@ -110,9 +110,9 @@
 | `lead.create` | `lead:write` | ask | Create a lead (سرنخ); returns its id and version. |
 | `lead.delete` | `lead:write` | ask | Delete a lead (سرنخ); optimistic lock by version, needs approval for agents. |
 | `lead.erase` | `lead:erase` | never | Erase a lead (سرنخ); erases personal data on request; people only, never agents. |
-| `lead.find` | `lead:read` | auto | Find lead rows (سرنخ), newest first, by equal values of: message, page, status. Returns only those fields. |
+| `lead.find` | `lead:read` | auto | Find lead rows (سرنخ), newest first, by equal values of: page, status. Returns only those fields. |
 | `lead.intake` | `lead:intake` | auto | Submit a lead (سرنخ); public form submission, only the intake fields are kept. |
-| `lead.read` | `lead:read` | auto | Read one lead (سرنخ) by id. Returns only: message, page, status. |
+| `lead.read` | `lead:read` | auto | Read one lead (سرنخ) by id. Returns only: page, status. |
 | `lead.update` | `lead:write` | ask | Update a lead (سرنخ); optimistic lock by version. |
 | `licenses.derive` | `licenses:manage` | never | Recompute the base kit (checks most licences ask for) and the licence families (licences with the same requirements) from the stored catalogue. Run it after an import. |
 | `licenses.import` | `licenses:manage` | never | Import a batch of licence types with their conditions, documents, inquiries and costs, replacing any already stored by id. |

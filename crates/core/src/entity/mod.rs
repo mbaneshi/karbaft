@@ -151,8 +151,9 @@ pub struct EntityDef {
     /// See [`Entity::AUDIT_VALUES`].
     pub audit_values: Vec<String>,
     /// Top-level properties marked `x-agent: true`, sorted: what an agent
-    /// may read through the generated `<type>.read` and `<type>.find`.
-    pub agent_fields: Vec<String>,
+    /// may read through the generated `<type>.read` and `<type>.find`. Set
+    /// from the schema only: see [`EntityDef::agent_fields`].
+    agent_fields: Vec<String>,
     /// Top-level properties with `x-type: phone`, normalized on every write.
     phone_fields: Vec<String>,
     /// Top-level properties with `x-ref: <type>`: each holds the id of a row
@@ -272,6 +273,12 @@ impl EntityDef {
                 ),
             }
         }
+    }
+
+    /// The fields an agent may read: the top-level properties the schema
+    /// marks `x-agent: true`, in name order.
+    pub fn agent_fields(&self) -> &[String] {
+        &self.agent_fields
     }
 
     pub fn is_intake(&self) -> bool {
@@ -1066,22 +1073,26 @@ async fn append(
     Ok(())
 }
 
-/// Names of the schema's top-level properties whose `x-type` is `ty`,
-/// looking through `Option` wrappers (`anyOf`/`oneOf` with `null`).
-/// Top-level properties marked `x-agent: true`, in name order.
+/// Top-level properties marked `x-agent: true`, in name order. A name that
+/// is not a plain identifier is left out: the generated search builds a
+/// JSON path from it.
 fn agent_fields(schema: &Value) -> Vec<String> {
     let Some(props) = schema.get("properties").and_then(Value::as_object) else {
         return vec![];
     };
     let mut out: Vec<String> = props
         .iter()
-        .filter(|(_, p)| p.get("x-agent").and_then(Value::as_bool) == Some(true))
+        .filter(|(k, p)| {
+            p.get("x-agent").and_then(Value::as_bool) == Some(true) && is_identifier(k)
+        })
         .map(|(k, _)| k.clone())
         .collect();
     out.sort();
     out
 }
 
+/// Names of the schema's top-level properties whose `x-type` is `ty`,
+/// looking through `Option` wrappers (`anyOf`/`oneOf` with `null`).
 fn fields_of_type(schema: &Value, ty: &str) -> Vec<String> {
     let Some(props) = schema.get("properties").and_then(Value::as_object) else {
         return vec![];

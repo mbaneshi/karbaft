@@ -819,7 +819,7 @@ impl ModuleRegistry {
             .modules
             .iter()
             .flat_map(|m| m.entities.iter())
-            .filter(|d| !d.agent_fields.is_empty())
+            .filter(|d| !d.agent_fields().is_empty())
             .cloned()
             .collect()
     }

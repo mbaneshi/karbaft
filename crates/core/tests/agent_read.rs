@@ -28,6 +28,9 @@ struct Ticket {
     status: String,
     #[schemars(extend("x-agent" = true))]
     urgent: bool,
+    #[serde(default)]
+    #[schemars(extend("x-agent" = true))]
+    priority: i64,
 }
 
 impl Entity for Ticket {
@@ -155,7 +158,7 @@ async fn an_agent_reads_only_the_marked_fields() {
         .unwrap();
     assert_eq!(
         out,
-        json!({"id": t.ids[0], "data": {"topic": "قیمت ایمپلنت", "status": "new", "urgent": true}})
+        json!({"id": t.ids[0], "data": {"topic": "قیمت ایمپلنت", "status": "new", "urgent": true, "priority": 0}})
     );
     // No name and no phone, anywhere in the answer.
     let text = out.to_string();
@@ -183,7 +186,7 @@ async fn find_filters_on_marked_fields_newest_first() {
     assert_eq!(items[1]["id"], json!(t.ids[0]));
     assert_eq!(
         items[0]["data"],
-        json!({"topic": "ساعت کاری", "status": "new", "urgent": false})
+        json!({"topic": "ساعت کاری", "status": "new", "urgent": false, "priority": 0})
     );
     // Two conditions, one of them a boolean.
     let out = t
@@ -236,14 +239,51 @@ async fn a_field_that_is_not_marked_cannot_be_searched() {
         )
         .await
         .unwrap_err();
-    assert!(matches!(err, CommandError::Invalid(_)));
-    // The limit has a ceiling.
-    let err = t
-        .commands
-        .run(&a, "ticket.find", json!({"limit": 51}))
+    let CommandError::Invalid(errors) = err else {
+        panic!("expected a refused value, got {err:?}");
+    };
+    assert!(format!("{errors:?}").contains("value.plain"));
+    // The limit is 1 to 50.
+    for limit in [0, 51] {
+        let err = t
+            .commands
+            .run(&a, "ticket.find", json!({"limit": limit}))
+            .await
+            .unwrap_err();
+        assert!(matches!(err, CommandError::Invalid(_)), "limit {limit}");
+    }
+}
+
+#[tokio::test]
+async fn find_compares_numbers_as_numbers() {
+    let t = setup().await;
+    let a = agent(&t, &["ticket:read"]);
+    let id = t.ids[0].clone();
+    t.commands
+        .run(
+            &t.admin,
+            "ticket.update",
+            json!({"id": id, "version": 1, "data": {
+                "name": "مریم رضایی", "phone": "09121234567", "topic": "قیمت ایمپلنت",
+                "status": "new", "urgent": true, "priority": 3}}),
+        )
         .await
-        .unwrap_err();
-    assert!(matches!(err, CommandError::Invalid(_)));
+        .unwrap();
+    let out = t
+        .commands
+        .run(&a, "ticket.find", json!({"where": {"priority": 3}}))
+        .await
+        .unwrap();
+    let items = out["items"].as_array().unwrap();
+    assert_eq!(items.len(), 1);
+    assert_eq!(items[0]["id"], json!(id));
+    // A number written as text is another value.
+    let out = t
+        .commands
+        .run(&a, "ticket.find", json!({"where": {"priority": "3"}}))
+        .await
+        .unwrap();
+    assert!(out["items"].as_array().unwrap().is_empty());
 }
 
 #[tokio::test]
@@ -282,7 +322,7 @@ async fn each_read_is_audited_with_field_names_and_no_values() {
     assert_eq!(entity_id, t.ids[0]);
     assert_eq!((before, after), (None, None));
     let fields: Vec<String> = serde_json::from_str(&changed.unwrap()).unwrap();
-    assert_eq!(fields, ["status", "topic", "urgent"]);
+    assert_eq!(fields, ["priority", "status", "topic", "urgent"]);
 
     t.commands
         .run(&a, "ticket.find", json!({"where": {"status": "new"}}))
