@@ -1,0 +1,52 @@
+{
+  "seed": [
+    {
+      "type": "lead",
+      "key": "demo-lead-1",
+      "data": {
+        "name": "نرگس نمونه",
+        "phone": "09700000161",
+        "message": "برای هدیهٔ سازمانی سی عدد کاسهٔ سفالی می‌خواهیم؛ تخفیف عمده دارید؟ (پیام نمونه)",
+        "consent": true,
+        "page": "contact",
+        "status": "new"
+      }
+    },
+    {
+      "type": "lead",
+      "key": "demo-lead-2",
+      "data": {
+        "name": "فروشگاه نمونهٔ هنر",
+        "phone": "09700000162",
+        "message": "آیا به فروشگاه‌ها هم کالا می‌دهید؟ (پیام نمونه)",
+        "consent": true,
+        "page": "home",
+        "status": "contacted"
+      }
+    },
+    {
+      "type": "shop_request",
+      "key": "demo-request-1",
+      "data": {
+        "name": "لیلا نمونه",
+        "phone": "09700000163",
+        "message": "رنگ فیروزه‌ای را می‌خواهم؛ ارسال به تهران چند روزه است؟ (پیام نمونه)",
+        "product": "@bowl-turquoise",
+        "page": "products",
+        "status": "new"
+      }
+    },
+    {
+      "type": "shop_request",
+      "key": "demo-request-2",
+      "data": {
+        "name": "امیر نمونه‌زاده",
+        "phone": "09700000164",
+        "message": "برای هدیه می‌خواهم؛ لطفاً بسته‌بندی هدیه شود. (پیام نمونه)",
+        "product": "@necklace-turquoise",
+        "page": "products",
+        "status": "contacted"
+      }
+    }
+  ]
+}

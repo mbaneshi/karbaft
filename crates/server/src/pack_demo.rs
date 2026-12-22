@@ -10,16 +10,17 @@
 //! owner loaded since. A module that holds personal data may not be imported
 //! into.
 //!
-//! **Demo data.** Sample CRM rows (businesses, contacts and what hangs on
-//! them) look like personal data, so they must never reach a real customer's
-//! site. They live in a separate file, `demo.json`, beside `pack.json`, and are read
+//! **Demo data.** Sample people (enquiries, purchase requests, CRM rows) look
+//! like personal data, so they must never reach a real customer's site. They
+//! live in a separate file, `demo.json`, beside `pack.json`, and are read
 //! only when `karb pack apply --demo` is given. `pack.json` still may not
 //! seed a personal type. Every demo row is made up on its face: its type is
 //! one of [`DEMO_TYPES`], each `name` holds the word «نمونه», each `phone`
 //! or `mobile` is from the block set aside for sample rows
 //! ([`demo_phone_ok`]), and no row carries a way to reach anyone
 //! ([`DEMO_REFUSED_KEYS`]). A file that breaks a rule is refused before the
-//! site is opened. Demo rows use the same ledger as seed rows, so a second
+//! site is opened. The rows are created as the actor [`DEMO_ACTOR`], for
+//! which the enquiry and purchase-request hooks raise no owner notice. Demo rows use the same ledger as seed rows, so a second
 //! apply adds nothing and a row the owner deleted stays deleted.
 
 use crate::app::AppState;
@@ -54,12 +55,12 @@ pub const DEMO_NAME_WORD: &str = "نمونه";
 /// digits), so the kernel's phone check takes it. The prefix is this one
 /// constant.
 pub const DEMO_PHONE_PREFIX: &str = "09700000";
-/// The only types `demo.json` may hold: the CRM's records. Any other type is
-/// refused, so a demo file cannot add, say, a booking.
-///
-/// Creating an enquiry (`lead`) or a purchase request (`shop_request`)
-/// notifies the site's owner, so those types are not sample data.
-pub const DEMO_TYPES: [&str; 6] = [
+/// The only types `demo.json` may hold: enquiries, purchase requests and the
+/// CRM's records. Any other type is refused, so a demo file cannot add, say,
+/// a booking.
+pub const DEMO_TYPES: [&str; 8] = [
+    "lead",
+    "shop_request",
     "crm_business",
     "crm_contact",
     "crm_opportunity",
@@ -72,6 +73,24 @@ pub const DEMO_PHONE_KEYS: [&str; 2] = ["phone", "mobile"];
 /// Keys no demo row may have, at any depth: a demo row carries no way to
 /// reach anyone.
 pub const DEMO_REFUSED_KEYS: [&str; 3] = ["email", "bale_id", "website"];
+
+/// Who the demo rows are created by (`actor.sub`; still the system kind).
+/// The enquiry and purchase-request hooks raise no owner notice for this
+/// actor, so a demo site alerts nobody.
+///
+/// A module may not depend on this crate, so each of the two keeps its own
+/// copy of the text: `DEMO_ACTOR` in `crates/modules/leads/src/lib.rs` and
+/// in `crates/modules/shop/src/request.rs`. Change all three together;
+/// `tests/pack_demo.rs` applies every pack's demo rows on a site with the
+/// owner's channels set and fails when one drifts.
+pub const DEMO_ACTOR: &str = "system:pack-demo";
+
+/// The built-in packs' demo rows, by pack id: a built-in pack has no folder
+/// to read `demo.json` from, so the file is part of the binary.
+const BUILT_IN: &[(&str, &str)] = &[(
+    "professional",
+    include_str!("../../../packs/professional/demo.json"),
+)];
 
 /// Whether `s` is a made-up demo phone: [`DEMO_PHONE_PREFIX`] and three
 /// Latin digits, written exactly so.
@@ -107,12 +126,22 @@ impl Demo {
         Ok(Some(demo))
     }
 
-    /// The demo rows of a loaded pack: the folder's `demo.json`. `None` when
-    /// the pack ships none; a built-in pack has no folder, so it has none.
+    /// The demo rows of a loaded pack: the folder's `demo.json`, or for a
+    /// built-in pack the file built into the binary. `None` when the pack
+    /// ships none.
     pub fn of(pack: &Pack) -> anyhow::Result<Option<Demo>> {
         match &pack.dir {
             Some(dir) => Demo::from_dir(dir),
-            None => Ok(None),
+            None => BUILT_IN
+                .iter()
+                .find(|(id, _)| *id == pack.id)
+                .map(|(id, text)| {
+                    let demo: Demo = serde_json::from_str(text)
+                        .with_context(|| format!("parsing the built-in demo rows of {id}"))?;
+                    demo.check_made_up()?;
+                    Ok(demo)
+                })
+                .transpose(),
         }
     }
 
@@ -277,7 +306,7 @@ pub(crate) async fn apply_imports(
 /// Every demo row is of a demo type and made up on its face, names a known
 /// entity type of a module the pack has on, keys are new (among demo rows, seed rows and imports), and each `@key`
 /// names an earlier demo row or one of the pack's seed rows. Checked before
-/// any write. The CRM's personal types are allowed here, and only here.
+/// any write. Personal types are allowed here, and only here.
 fn check_demo(state: &AppState, pack: &Pack, demo: &Demo) -> anyhow::Result<()> {
     demo.check_made_up()?;
     let mut known: BTreeMap<String, String> = pack
@@ -317,7 +346,7 @@ fn check_demo(state: &AppState, pack: &Pack, demo: &Demo) -> anyhow::Result<()> 
 }
 
 /// Adds the demo rows the ledger does not know yet, through `<type>.create`.
-/// One `demo <type> <key>` change each. A row is never matched to an
+/// One `demo <type> <key>` change each. The actor is [`DEMO_ACTOR`]. A row is never matched to an
 /// existing one by its data: a real visitor's row is never taken for a demo.
 async fn apply_demo(
     state: &AppState,
@@ -331,7 +360,8 @@ async fn apply_demo(
         .iter()
         .map(|r| format!("{}:write", r.type_))
         .collect();
-    let ctx = actor_ctx(state, perms);
+    let mut ctx = actor_ctx(state, perms);
+    ctx.actor.sub = DEMO_ACTOR.to_owned();
     let entity = |row: &SeedRow| {
         state
             .modules
@@ -448,12 +478,12 @@ mod tests {
     fn a_demo_row_must_read_as_made_up() {
         let demo = |data: Value| Demo {
             seed: vec![SeedRow {
-                type_: "crm_contact".into(),
+                type_: "lead".into(),
                 key: "a".into(),
                 data,
             }],
         };
-        let ok = json!({"name": "مریم نمونه", "phone": "09700000101", "role": "مدیر",
+        let ok = json!({"name": "مریم نمونه", "phone": "09700000101", "page": "contact",
             "who": {"mobile": "09700000102"}});
         demo(ok).check_made_up().unwrap();
         for (bad, want) in [
@@ -493,15 +523,7 @@ mod tests {
         for t in DEMO_TYPES {
             demo(t).check_made_up().unwrap();
         }
-        // An enquiry or a purchase request would notify the owner.
-        for other in [
-            "lead",
-            "shop_request",
-            "booking",
-            "page",
-            "site_request",
-            "nope",
-        ] {
+        for other in ["booking", "page", "site_request", "nope"] {
             let err = demo(other).check_made_up().unwrap_err().to_string();
             assert!(
                 err.contains(&format!("type `{other}`")) && err.contains("`a`"),
@@ -511,10 +533,14 @@ mod tests {
     }
 
     #[test]
-    fn a_built_in_pack_has_no_demo_rows() {
-        let pack = pack::by_name("professional").unwrap();
-        assert!(pack.dir.is_none());
-        assert!(Demo::of(&pack).unwrap().is_none());
+    fn a_built_in_pack_carries_its_demo_rows() {
+        for (id, _) in BUILT_IN {
+            let pack = pack::by_name(id).unwrap();
+            assert_eq!(&pack.id, id);
+            assert!(pack.dir.is_none());
+            let demo = Demo::of(&pack).unwrap().unwrap();
+            assert!(!demo.seed.is_empty(), "{id}");
+        }
     }
 
     #[test]
