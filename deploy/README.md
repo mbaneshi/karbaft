@@ -686,10 +686,8 @@ A production deploy ships a tagged release and nothing else:
 - The image is built in CI before a tag, not only after it (#476). The
   `release-image` workflow builds `deploy/Dockerfile` for amd64 with the
   production features, without pushing, and starts the three binaries. It
-  runs on a pull request that changes what the image is built from (the
-  Dockerfile, `.dockerignore`, the toolchain, any `Cargo.toml`, `Cargo.lock`
-  or `build.rs`, the dashboard's package files), every night on `dev` when
-  `dev` moved, and by hand. Before tagging, look at its last run on `dev`; if
+  runs on a pull request that changes the Dockerfile or the workflow itself,
+  every night on `dev` when `dev` moved, and by hand. Before tagging, look at its last run on `dev`; if
   `dev` moved since, start one (Actions → release-image → Run workflow, or
   `gh workflow run release-image --ref dev`) and tag when it is green. It is
   not a required check: a cold build takes tens of minutes.

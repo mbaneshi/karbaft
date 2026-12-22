@@ -5,8 +5,7 @@ name: release-image
 # v0.18.9 was tagged, its image failed to build, and the tag is dead).
 #
 # Not part of the required `check`: a cold build takes tens of minutes. It runs
-# - on a pull request that changes what the image is built from, beyond the
-#   Rust and dashboard sources the other jobs already compile;
+# - on a pull request that changes the Dockerfile or this workflow;
 # - every night on dev, when dev moved in the last day;
 # - by hand (Actions → release-image → Run workflow), on any branch.
 on:
@@ -14,14 +13,6 @@ on:
     branches: [dev]
     paths:
       - deploy/Dockerfile
-      - .dockerignore
-      - rust-toolchain.toml
-      - Cargo.toml
-      - Cargo.lock
-      - crates/**/Cargo.toml
-      - crates/**/build.rs
-      - web/dashboard/package.json
-      - web/dashboard/pnpm-lock.yaml
       - .github/workflows/release-image.yml
   schedule:
     # 01:17 UTC, 04:47 in Tehran.
