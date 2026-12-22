@@ -1,9 +1,9 @@
 import { render, within } from '@testing-library/svelte';
-import { tick } from 'svelte';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { CATALOG } from '$lib/components/catalog';
 import { axisLabel } from '$lib/components/data/format';
 import { BAZDID } from '$lib/messages/bazdid';
+import { settle } from '$lib/testing/drawing';
 import type { ViewDefinition, ViewNode } from '$lib/api/views';
 import served from '../../../e2e/fixtures/views.json';
 import { listDetail } from './adapters';
@@ -22,14 +22,6 @@ globalThis.ResizeObserver ??= class {
 const VIEW_DEFS = served.views as unknown as ViewDefinition[];
 
 const root = (...children: ViewNode[]): ViewNode => ({ id: '', type: 'view', children });
-
-/** Lets loaders and promises settle. */
-async function settle() {
-	for (let i = 0; i < 5; i++) {
-		await new Promise((r) => setTimeout(r, 10));
-		await tick();
-	}
-}
 
 /**
  * The drawing without Svelte's block markers, with the ids `$props.id()`

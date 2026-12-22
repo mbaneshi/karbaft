@@ -382,7 +382,7 @@ test('daftar table: a row opens in the sheet from the keyboard', async ({ page, 
 
 `drawing(el)` returns the element's markup for comparison: it clones the node, removes every comment node with a `TreeWalker` (Svelte's block markers), and walks every attribute of every element of the clone, renumbering the ids `$props.id()` makes (`c<number>`, alone or followed by `-`, also after `#`) in order of first appearance inside that clone; then the clone's `outerHTML`. The renumbering works on one attribute value at a time, never on serialized markup. `settle()` is the helper of `ViewTree.test.ts`, moved here and imported there. Before relying on it, print one drawing and confirm the generated ids have that shape; if another shape appears, extend the attribute walk, not a pattern over markup.
 
-- [ ] **Step 1: Write the failing tests** in `bazdid.test.ts`:
+- [x] **Step 1: Write the failing tests** in `bazdid.test.ts`:
   - Wrap the existing `describe('bazdid overview', ..)` in `describe.each([['as today', false], ['from its document', true]])('bazdid overview, %s', (_, tree) => { .. })` with `beforeEach` setting or removing `localStorage[TREE_KEY]` and `afterEach` removing it. The four test bodies stay, except that the three waits on `findByTestId('totals')` become `await screen.findByRole('article', { name: BAZDID.visitorsTitle })`, which both drawings have (`data-testid="totals"` stays on today's markup).
   - New `describe('bazdid overview from its document', ..)`:
     - `draws the same cards and the same panel as the route`: with `?compare=1` and the same mocked answer, render with the switch off, settle, keep `drawing()` of each `article.stat` and of `section.report`; unmount; render with the switch on, settle; the four cards and the panel are equal, in order. In the tree drawing `.view-grid` is present and `[data-testid="totals"]` is not; in today's it is the other way round.
@@ -390,8 +390,8 @@ test('daftar table: a row opens in the sheet from the keyboard', async ({ page, 
     - `waiting, failed and empty are the route's own drawing`: with the switch on, while the read is pending, after it rejects, and for an answer with zero views and zero visitors, `drawing(container)` equals the drawing with the switch off in the same state.
     - `without compare shows no previous period even when the answer carries one`: the mocked answer holds `previous`, the address has no `compare`: every card says `KIT_DATA.noPrevious` in both drawings.
     - `the caption is the range in the address`: the panel shows `rangeText({from: '2026-12-02', to: '2026-12-08'})` in both.
-- [ ] **Step 2: Run and see them fail.** `pnpm -C web/dashboard test -- bazdid`. Expected: every `from its document` case and the new describe fail (the switch changes nothing yet); `as today` passes.
-- [ ] **Step 3: Implement** in `+page.svelte`, adding to the script and wrapping the markup; today's markup moves into the `{:else}` branch with no line changed:
+- [x] **Step 2: Run and see them fail.** `pnpm -C web/dashboard test -- bazdid`. Expected: every `from its document` case and the new describe fail (the switch changes nothing yet); `as today` passes.
+- [x] **Step 3: Implement** in `+page.svelte`, adding to the script and wrapping the markup; today's markup moves into the `{:else}` branch with no line changed:
 
 ```svelte
 <script lang="ts">
@@ -414,8 +414,8 @@ test('daftar table: a row opens in the sheet from the keyboard', async ({ page, 
 {/if}
 ```
 
-- [ ] **Step 4: Run** `pnpm -C web/dashboard check && pnpm -C web/dashboard test && pnpm -C web/dashboard lint:styles`. Expected: pass.
-- [ ] **Step 5: Commit.** `feat(dashboard): the Bazdid overview draws from its document behind a switch that is off (#670)`.
+- [x] **Step 4: Run** `pnpm -C web/dashboard check && pnpm -C web/dashboard test && pnpm -C web/dashboard lint:styles`. Expected: pass.
+- [x] **Step 5: Commit.** `feat(dashboard): the Bazdid overview draws from its document behind a switch that is off (#670)`.
 
 ### Task 6: The Daftar table screen behind its switch
 
