@@ -127,7 +127,7 @@ A site, a role or an agent has no level. A workflow is at the highest level that
 - No grant, limit or scope is ever read from a prompt, a model's output, a skill or a workflow file.
 - Iranian providers only; both deploy targets; no network needed for any check.
 - No name, phone or message text in an event, a log, an error or the use table.
-- Kernel rules of the lane apply: a claim file under `crates/core/line-budget/`, the `core-change` label, storage behind a port with all SQL in one file and `*_in` functions, fixtures in `kernel_invariants.rs`, a migration named by its time with its checksum file, an ADR with the next free number.
+- Kernel rules of the lane apply: a claim file under `crates/core/line-budget/`, the `core-change` label, storage behind a port with all SQL in one file and `*_in` functions, fixtures in `kernel_invariants.rs`, a migration named by its time with its checksum file, an ADR numbered by its issue (`docs/adr/README.md`).
 
 ## Tasks
 
