@@ -15,7 +15,7 @@ export const entry: CatalogEntry = {
 	version: '1.0.0',
 	title: 'گروه دکمه‌های انتخابی',
 	summary:
-		'A group of toggle buttons for a quick filter over what is on the page (Bits UI toggle group): one pressed at a time, or several. Each button says whether it is pressed; the pressed one differs by border, weight and background, never by colour alone.',
+		'A group of toggle buttons for a quick filter over what is on the page (Bits UI toggle group): one pressed at a time, or several. Each button says whether it is pressed; the pressed one differs by a thicker border and its background, never by colour alone.',
 	component: ToggleGroup,
 	props: [
 		{ name: 'label', type: 'string', required: true, doc: 'The accessible name of the group.' },

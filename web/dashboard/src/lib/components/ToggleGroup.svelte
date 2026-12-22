@@ -85,7 +85,8 @@
 		background: var(--color-surface-selected);
 		border-color: var(--color-text-brand);
 		color: var(--color-text-brand);
-		font-weight: 600;
+		/* A thicker edge, not a heavier weight: a bolder label would widen the button and move its neighbours. */
+		box-shadow: inset 0 0 0 1px var(--color-text-brand);
 	}
 	:global(.kit-toggle-item[data-disabled]) {
 		color: var(--color-text-muted);
