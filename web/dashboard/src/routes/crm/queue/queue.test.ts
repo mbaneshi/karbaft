@@ -1,3 +1,4 @@
+import { KIT } from '$lib/messages/kit';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -17,7 +18,7 @@ vi.mock('$lib/api/crm', () => ({
 	setOutreachSettings: vi.fn(),
 	logReply: vi.fn(),
 	draftOutreach: vi.fn(),
-	markWon: vi.fn()
+	recordPayment: vi.fn()
 }));
 
 import { Problem } from '$lib/api';
@@ -627,99 +628,81 @@ describe('close a deal by hand (#415)', () => {
 				: page([])) as never);
 	}
 
-	it('shows «قرارداد بستیم» only on open opportunities, not won, lost or onboarding', async () => {
+	it('offers to record a payment only on open opportunities, not won, lost or onboarding', async () => {
 		board(['proposal', 'won', 'lost', 'onboarding', 'discovered']);
 		render(Pipeline);
 		await screen.findAllByTestId('opportunity');
 		expect(screen.getAllByRole('button', { name: CRM.closeDeal })).toHaveLength(2);
 	});
 
-	it('converts toman to rials, asks to confirm, and reloads on success', async () => {
-		board(['proposal']);
-		vi.mocked(crm.markWon).mockResolvedValue({ stage: 'won', won_at: '2026-12-20T00:00:00Z' });
-		render(Pipeline);
+	const open = async () => {
 		await fireEvent.click(await screen.findByRole('button', { name: CRM.closeDeal }));
+		return screen.findByRole('dialog');
+	};
+	const type = (label: string, value: string) => fireEvent.input(screen.getByLabelText(label, { exact: false }), { target: { value } });
+	// The card behind has a button of the same name: look inside the dialog.
+	const button = () => document.querySelector<HTMLButtonElement>('button[form="crm-close"]') as HTMLButtonElement;
+	const submit = () => fireEvent.click(button());
+	/** Amount, today and a tracking number: complete evidence. */
+	async function fill(amount = '۲۵۰٬۰۰۰', reference = 'trk-1') {
+		await type(CRM.closeDealAmount, amount);
+		await fireEvent.click(screen.getByLabelText(CRM.paymentDay));
+		await fireEvent.click(await screen.findByRole('button', { name: KIT.today }));
+		await type(CRM.paymentReference, reference);
+	}
+
+	it('records the payment in rials with its day and proof, after the confirmation text', async () => {
+		board(['proposal']);
+		vi.mocked(crm.recordPayment).mockResolvedValue({ recorded: true, stage: 'payment_received' });
+		render(Pipeline);
+		await open();
 		expect(screen.getByText(CRM.closeDealConfirm)).toBeInTheDocument();
-		await fireEvent.input(screen.getByLabelText(CRM.closeDealAmount), { target: { value: '۲۵۰٬۰۰۰' } });
-		await fireEvent.click(screen.getByRole('button', { name: CRM.closeDealSubmit }));
-		await waitFor(() => expect(crm.markWon).toHaveBeenCalledWith('o1', 2500000));
+		await fill();
+		await submit();
+		await waitFor(() => expect(crm.recordPayment).toHaveBeenCalledWith('o1', { amount_rial: 2500000, paid_on: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/), reference: 'trk-1' }));
+		await waitFor(() => expect(vi.mocked(entities.listEntities).mock.calls.filter((c) => c[0] === 'crm_opportunity')).toHaveLength(2));
 	});
 
-	it('sends no amount when the field is empty', async () => {
+	it('does not call the server with an amount, a day or a proof missing', async () => {
 		board(['proposal']);
-		vi.mocked(crm.markWon).mockResolvedValue({ stage: 'won', won_at: 'x' });
 		render(Pipeline);
-		await fireEvent.click(await screen.findByRole('button', { name: CRM.closeDeal }));
-		await fireEvent.click(screen.getByRole('button', { name: CRM.closeDealSubmit }));
-		await waitFor(() => expect(crm.markWon).toHaveBeenCalledWith('o1', undefined));
+		await open();
+		await type(CRM.closeDealAmount, '۱۵۰۰');
+		expect(button()).toBeDisabled();
+		await fireEvent.submit(document.getElementById('crm-close') as HTMLFormElement);
+		expect(await screen.findByRole('alert')).toHaveTextContent(CRM.paymentIncomplete);
+		expect(crm.recordPayment).not.toHaveBeenCalled();
 	});
 
-	it('refuses a bad amount client-side without calling the server', async () => {
+	it('stays open with what was typed after a refusal, and does not reload', async () => {
 		board(['proposal']);
+		vi.mocked(crm.recordPayment).mockResolvedValue({ refused: 'reference_used' });
 		render(Pipeline);
-		await fireEvent.click(await screen.findByRole('button', { name: CRM.closeDeal }));
-		await fireEvent.input(screen.getByLabelText(CRM.closeDealAmount), { target: { value: '-5' } });
-		await fireEvent.click(screen.getByRole('button', { name: CRM.closeDealSubmit }));
-		expect(await screen.findByRole('alert')).toHaveTextContent(CRM.closeDealBadAmount);
-		expect(crm.markWon).not.toHaveBeenCalled();
-	});
-
-	it('shows the already_closed copy and does not reload the board', async () => {
-		board(['proposal']);
-		vi.mocked(crm.markWon).mockResolvedValue({ refused: 'already_closed' });
-		render(Pipeline);
-		await fireEvent.click(await screen.findByRole('button', { name: CRM.closeDeal }));
-		await fireEvent.click(screen.getByRole('button', { name: CRM.closeDealSubmit }));
-		expect(await screen.findByRole('alert')).toHaveTextContent(CRM.refusals.already_closed);
+		await open();
+		await fill('۱۵۰۰');
+		await submit();
+		expect(await screen.findByRole('alert')).toHaveTextContent(CRM.refusals.reference_used);
+		expect((screen.getByLabelText(CRM.closeDealAmount, { exact: false }) as HTMLInputElement).value).toBe('۱۵۰۰');
+		expect(button()).toBeEnabled();
 		expect(vi.mocked(entities.listEntities).mock.calls.filter((c) => c[0] === 'crm_opportunity')).toHaveLength(1);
 	});
 
-	it('stays open and keeps the typed amount after a refusal', async () => {
+	it('records once however often Enter is pressed, and opens clean after Cancel', async () => {
 		board(['proposal']);
-		vi.mocked(crm.markWon).mockResolvedValue({ refused: 'value_negative' });
+		let finish: (v: { recorded: true; stage: string }) => void = () => {};
+		vi.mocked(crm.recordPayment).mockReturnValue(new Promise((r) => (finish = r)) as never);
 		render(Pipeline);
-		await fireEvent.click(await screen.findByRole('button', { name: CRM.closeDeal }));
-		await fireEvent.input(screen.getByLabelText(CRM.closeDealAmount), { target: { value: '۱۵۰۰' } });
-		await fireEvent.click(screen.getByRole('button', { name: CRM.closeDealSubmit }));
-		expect(await screen.findByRole('alert')).toHaveTextContent(CRM.refusals.value_negative);
-		expect(screen.getByRole('button', { name: CRM.closeDealSubmit })).toBeInTheDocument();
-		expect((screen.getByLabelText(CRM.closeDealAmount) as HTMLInputElement).value).toBe('۱۵۰۰');
-	});
-
-	it('a second Enter while saving does not call markWon twice', async () => {
-		board(['proposal']);
-		let finish: (v: { stage: string; won_at: string }) => void = () => {};
-		vi.mocked(crm.markWon).mockReturnValue(new Promise((r) => (finish = r)) as never);
-		render(Pipeline);
-		await fireEvent.click(await screen.findByRole('button', { name: CRM.closeDeal }));
+		await open();
+		await fill();
 		const form = document.getElementById('crm-close') as HTMLFormElement;
 		await fireEvent.submit(form);
 		await fireEvent.submit(form);
-		expect(crm.markWon).toHaveBeenCalledTimes(1);
-		finish({ stage: 'won', won_at: 'x' });
-		await waitFor(() => expect(screen.queryByRole('button', { name: CRM.closeDealSubmit })).toBeNull());
-		expect(crm.markWon).toHaveBeenCalledTimes(1);
-	});
-
-	it('reopening after Cancel shows a clean dialog', async () => {
-		board(['proposal']);
-		vi.mocked(crm.markWon).mockResolvedValue({ refused: 'already_closed' });
-		render(Pipeline);
-		await fireEvent.click(await screen.findByRole('button', { name: CRM.closeDeal }));
-		await fireEvent.input(screen.getByLabelText(CRM.closeDealAmount), { target: { value: '۲۰۰' } });
-		await fireEvent.click(screen.getByRole('button', { name: CRM.closeDealSubmit }));
-		expect(await screen.findByRole('alert')).toHaveTextContent(CRM.refusals.already_closed);
-		await fireEvent.click(screen.getByRole('button', { name: CRM.cancel }));
-		await waitFor(() => expect(screen.queryByRole('button', { name: CRM.closeDealSubmit })).toBeNull());
-		await fireEvent.click(screen.getByRole('button', { name: CRM.closeDeal }));
-		expect((await screen.findByLabelText(CRM.closeDealAmount) as HTMLInputElement).value).toBe('');
+		expect(crm.recordPayment).toHaveBeenCalledTimes(1);
+		finish({ recorded: true, stage: 'payment_received' });
+		await waitFor(() => expect(button()).toBeNull());
+		await open();
+		expect((screen.getByLabelText(CRM.closeDealAmount, { exact: false }) as HTMLInputElement).value).toBe('');
 		expect(screen.queryByRole('alert')).toBeNull();
-	});
-
-	it('the already_closed copy names won, lost and onboarding', () => {
-		for (const stage of ['قرارداد بسته', 'از دست رفته', 'راه‌اندازی']) {
-			expect(CRM.refusals.already_closed).toContain(stage);
-		}
 	});
 });
 

@@ -865,13 +865,13 @@ async fn mark_won_closes_an_open_opportunity() {
         )
         .await
         .unwrap();
-    assert_eq!(out["stage"], "won");
+    assert_eq!(out["stage"], "payment_received");
     let won_at = out["won_at"].as_str().unwrap();
     assert!(won_at.starts_with("2026-12-20T08:00:00"), "{won_at}");
     assert!(won_at.ends_with('Z'), "{won_at}");
     let after = s.get("crm_opportunity", &opp).await.unwrap();
     assert_eq!(after["version"], before["version"].as_i64().unwrap() + 1);
-    assert_eq!(after["data"]["stage"], "won");
+    assert_eq!(after["data"]["stage"], "payment_received");
     assert_eq!(after["data"]["won_at"], won_at);
     assert_eq!(after["data"]["won_value_rial"], 120_000_000);
     assert!(after["data"]["next_follow_up"].is_null());
@@ -892,7 +892,7 @@ async fn mark_won_without_an_amount_is_accepted() {
         .run("crm.opportunity.mark_won", json!({"opportunity": opp}))
         .await
         .unwrap();
-    assert_eq!(out["stage"], "won");
+    assert_eq!(out["stage"], "payment_received");
     let row = s.get("crm_opportunity", &opp).await.unwrap();
     assert!(row["data"]["won_value_rial"].is_null());
     assert!(row["data"]["won_at"].is_string());
@@ -961,4 +961,213 @@ async fn mark_won_needs_approval_for_an_agent_and_refuses_a_visitor() {
             .await,
         Err(CommandError::Forbidden { .. })
     ));
+}
+
+async fn history(s: &Site, opp: &str) -> Vec<Value> {
+    let out = s.run("crm.stage_history", json!({})).await.unwrap();
+    out["changes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|c| c["opportunity"] == opp)
+        .cloned()
+        .collect()
+}
+
+async fn move_to(s: &Site, opp: &str, stage: &str, reason: &str) {
+    let row = s.get("crm_opportunity", opp).await.unwrap();
+    let mut data = row["data"].clone();
+    data["stage"] = json!(stage);
+    data["lost_reason"] = json!(reason);
+    s.run(
+        "crm_opportunity.update",
+        json!({"id": opp, "data": data, "version": row["version"]}),
+    )
+    .await
+    .unwrap();
+}
+
+#[tokio::test]
+async fn every_stage_change_is_recorded_with_time_and_actor_and_nothing_else_is() {
+    let s = site().await;
+    let biz = business(&s, 1).await;
+    let opp = opportunity(&s, &biz).await;
+    // A skip forward, a step back, and lost from the middle: all allowed, all recorded.
+    move_to(&s, &opp, "proposal", "").await;
+    move_to(&s, &opp, "contacted", "").await;
+    move_to(&s, &opp, "contacted", "").await;
+    move_to(&s, &opp, "lost", "گران بود").await;
+
+    let h = history(&s, &opp).await;
+    let steps: Vec<(Option<&str>, &str)> = h
+        .iter()
+        .map(|c| (c["from"].as_str(), c["to"].as_str().unwrap()))
+        .collect();
+    assert_eq!(
+        steps,
+        [
+            (None, "discovered"),
+            (Some("discovered"), "proposal"),
+            (Some("proposal"), "contacted"),
+            (Some("contacted"), "lost"),
+        ]
+    );
+    for c in &h {
+        assert_eq!(c["actor"], json!(s.owner().sub));
+        assert_eq!(c["actor_kind"], "human");
+        assert!(c["at"].as_str().unwrap().ends_with('Z'));
+    }
+    let since = s.run("crm.stage_history", json!({})).await.unwrap();
+    assert!(since["since"].as_str().unwrap().ends_with('Z'));
+}
+
+#[tokio::test]
+async fn a_deal_from_before_recording_gets_no_invented_history_and_a_deleted_one_keeps_none() {
+    let s = site().await;
+    let biz = business(&s, 1).await;
+    let opp = opportunity(&s, &biz).await;
+    // As a site that had the deal before this code: only the present stage is known.
+    sqlx::query("DELETE FROM crm_stage_change")
+        .execute(s.pool())
+        .await
+        .unwrap();
+    assert_eq!(history(&s, &opp).await, Vec::<Value>::new());
+    move_to(&s, &opp, "qualified", "").await;
+    let h = history(&s, &opp).await;
+    assert_eq!(h.len(), 1);
+    assert_eq!(h[0]["from"], "discovered");
+
+    let row = s.get("crm_opportunity", &opp).await.unwrap();
+    s.run(
+        "crm_opportunity.delete",
+        json!({"id": opp, "version": row["version"]}),
+    )
+    .await
+    .unwrap();
+    assert_eq!(history(&s, &opp).await, Vec::<Value>::new());
+}
+
+fn payment(opp: &str, amount: i64, reference: &str) -> Value {
+    json!({"opportunity": opp, "amount_rial": amount, "paid_on": "2026-01-10",
+           "reference": reference})
+}
+
+async fn payments(s: &Site) -> Vec<Value> {
+    s.run("crm.payments", json!({})).await.unwrap()["payments"]
+        .as_array()
+        .unwrap()
+        .clone()
+}
+
+#[tokio::test]
+async fn a_payment_needs_evidence_names_its_verifier_and_moves_an_open_deal() {
+    let s = site().await;
+    let biz = business(&s, 1).await;
+    let opp = opportunity(&s, &biz).await;
+    for (input, code) in [
+        (payment(&opp, 0, "r1"), "amount_not_positive"),
+        (payment(&opp, 10, "  "), "reference_missing"),
+        (
+            json!({"opportunity": opp, "amount_rial": 10, "paid_on": "1405/01/01", "reference": "r1"}),
+            "date_invalid",
+        ),
+        (
+            json!({"opportunity": opp, "amount_rial": 10, "paid_on": "2999-01-01", "reference": "r1"}),
+            "date_in_future",
+        ),
+    ] {
+        let out = s.run("crm.payment.record", input).await.unwrap();
+        assert_eq!(out["refused"], code);
+    }
+    assert!(payments(&s).await.is_empty());
+
+    let out = s
+        .run("crm.payment.record", payment(&opp, 5_000_000, "trk-1"))
+        .await
+        .unwrap();
+    assert_eq!(out["stage"], "payment_received");
+    let row = s.get("crm_opportunity", &opp).await.unwrap();
+    assert_eq!(row["data"]["stage"], "payment_received");
+    assert_eq!(
+        history(&s, &opp).await.last().unwrap()["to"],
+        "payment_received"
+    );
+    let list = payments(&s).await;
+    assert_eq!(list.len(), 1);
+    assert_eq!(list[0]["business"], json!(biz));
+    assert_eq!(list[0]["amount_rial"], 5_000_000);
+    assert_eq!(list[0]["verified_by"], json!(s.owner().username));
+
+    // The same proof is not counted twice; a second payment has its own.
+    let out = s
+        .run("crm.payment.record", payment(&opp, 1, "trk-1"))
+        .await
+        .unwrap();
+    assert_eq!(out["refused"], "reference_used");
+    s.run("crm.payment.record", payment(&opp, 1_000, "trk-2"))
+        .await
+        .unwrap();
+    assert_eq!(payments(&s).await.len(), 2);
+}
+
+#[tokio::test]
+async fn an_agent_cannot_vouch_for_money_and_a_lost_deal_takes_none() {
+    let s = site().await;
+    let biz = business(&s, 1).await;
+    let opp = opportunity(&s, &biz).await;
+    let agent = s.agent();
+    let out = s
+        .run_as(&agent, "crm.payment.record", payment(&opp, 10, "trk-1"))
+        .await;
+    assert!(
+        matches!(out, Err(CommandError::Forbidden { .. })),
+        "{out:?}"
+    );
+    move_to(&s, &opp, "lost", "نخواستند").await;
+    let out = s
+        .run("crm.payment.record", payment(&opp, 10, "trk-1"))
+        .await
+        .unwrap();
+    assert_eq!(out["refused"], "deal_lost");
+    assert!(payments(&s).await.is_empty());
+}
+
+#[tokio::test]
+async fn a_voided_payment_stays_but_is_not_counted_and_deleting_the_deal_keeps_it() {
+    let s = site().await;
+    let biz = business(&s, 1).await;
+    let opp = opportunity(&s, &biz).await;
+    s.run("crm.payment.record", payment(&opp, 10, "trk-1"))
+        .await
+        .unwrap();
+    let id = payments(&s).await[0]["id"].clone();
+    let out = s
+        .run("crm.payment.void", json!({"id": id, "reason": " "}))
+        .await
+        .unwrap();
+    assert_eq!(out["refused"], "reason_missing");
+    s.run(
+        "crm.payment.void",
+        json!({"id": id, "reason": "اشتباه ثبت شد"}),
+    )
+    .await
+    .unwrap();
+    assert!(payments(&s).await.is_empty());
+    let (n,): (i64,) = sqlx::query_as("SELECT COUNT(*) FROM crm_payment")
+        .fetch_one(s.pool())
+        .await
+        .unwrap();
+    assert_eq!(n, 1);
+    // The voided proof may be entered again, correctly.
+    s.run("crm.payment.record", payment(&opp, 20, "trk-1"))
+        .await
+        .unwrap();
+    let row = s.get("crm_opportunity", &opp).await.unwrap();
+    s.run(
+        "crm_opportunity.delete",
+        json!({"id": opp, "version": row["version"]}),
+    )
+    .await
+    .unwrap();
+    assert_eq!(payments(&s).await.len(), 1);
 }
