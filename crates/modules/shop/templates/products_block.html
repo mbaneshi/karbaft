@@ -3,13 +3,6 @@
 <section class="shop-block shop-block-{{ block.variant }}"{% if block.props.title %} aria-label="{{ block.props.title }}"{% endif %}>
 {% if block.props.title %}<h2>{{ block.props.title }}</h2>{% endif %}
 {% if not block.data.products %}<p class="notice" role="note">{{ icon("info") }}<span>{{ t("shop.none") }}</span></p>
-{% else %}<ul class="cards plain-list">{% for p in block.data.products %}
-<li class="card product-card"><a href="{{ (bp ~ "/products/" ~ p.slug)|safe_url }}">{% if p.photo %}<img class="media" src="/media/{{ p.photo }}?w=640" alt="" loading="lazy">{% endif %}<h3>{{ p.name }}</h3></a>
-<p class="price">{% if p.price_rial > 0 %}{{ p.price_rial|toman }}{% else %}{{ t("shop.call") }}{% endif %}</p>
-{% if not p.in_stock %}<p class="muted">{{ t("shop.out") }}</p>{% endif %}</li>
-{% endfor %}</ul>{% endif %}
-<style>
-.shop-block-strip .cards { display: flex; gap: var(--space-gap-stack); overflow-x: auto; scroll-snap-type: x mandatory; padding-block-end: var(--space-gap-inline); }
-.shop-block-strip .card { flex: 0 0 min(70%, 16rem); scroll-snap-align: start; }
-</style>
+{% else %}{% set items = block.data.products %}{% set hl = 3 %}{% include "shop/card.html" %}{% endif %}
+{% include "shop/style.html" %}
 </section>

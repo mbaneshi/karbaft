@@ -234,6 +234,73 @@ async fn the_catalogue_renders_inside_the_site_chrome() {
     }
 }
 
+/// Search, sort and the filters are a plain GET form: the address holds
+/// them, the form shows them again, and nothing unpublished is found.
+#[tokio::test]
+async fn the_catalogue_finds_sorts_and_filters_from_its_address() {
+    let t = setup().await;
+    let (status, body) = get(&t, "/products").await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(
+        body.contains("<form class=\"shop-find\" method=\"get\" action=\"/products\""),
+        "{body}"
+    );
+    for field in [
+        "name=\"q\"",
+        "name=\"sort\"",
+        "name=\"min\"",
+        "name=\"max\"",
+        "name=\"stock\"",
+    ] {
+        assert!(body.contains(field), "{field}");
+    }
+    assert!(body.contains("<option value=\"newest\" selected>تازه‌ترین</option>"));
+    assert!(body.contains("۳ کالا"), "the count: {body}");
+    // A product priced 0 has its own list, away from the priced cards.
+    let (cards, quoted) = body
+        .split_once("class=\"shop-services\"")
+        .expect("the call-for-price list");
+    assert!(cards.contains("گلکسی A55") && cards.contains("قاب سیلیکونی"));
+    assert!(!cards.contains("href=\"/products/iphone-15\""), "{cards}");
+    assert!(quoted.contains("href=\"/products/iphone-15\""));
+    assert!(body.contains("قیمت با تماس"));
+
+    // A search by name, cheapest first, in stock, at most 20 million toman.
+    let q = enc("گلکسی");
+    let (status, body) = get(
+        &t,
+        &format!("/products?q={q}&sort=cheapest&max=20000000&stock=1"),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert!(body.contains("href=\"/products/galaxy-a55\""));
+    assert!(!body.contains("href=\"/products/silicone-case\""));
+    assert!(body.contains("name=\"q\" value=\"گلکسی\""), "{body}");
+    assert!(body.contains("<option value=\"cheapest\" selected>"));
+    assert!(body.contains("name=\"max\" value=\"20000000\""));
+    assert!(body.contains("name=\"stock\" value=\"1\" checked"));
+    assert!(body.contains("پاک کردن فیلترها"));
+    // By code; the draft's code finds nothing.
+    let (_, body) = get(&t, "/products?q=silicone-case").await;
+    assert!(body.contains("href=\"/products/silicone-case\""));
+    let (status, body) = get(&t, "/products?q=draft-phone").await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(!body.contains("پیش‌نویس"), "a draft was found: {body}");
+    assert!(body.contains("کالایی با این مشخصات پیدا نشد."));
+    // A wildcard is a plain character, and a value the page cannot read is
+    // ignored: the store still opens.
+    let (_, body) = get(&t, "/products?q=%25").await;
+    assert!(!body.contains("href=\"/products/galaxy-a55\""), "{body}");
+    for uri in [
+        "/products?sort=random",
+        "/products?min=abc&max=-1&stock=maybe",
+    ] {
+        let (status, body) = get(&t, uri).await;
+        assert_eq!(status, StatusCode::OK, "{uri}");
+        assert!(body.contains("href=\"/products/galaxy-a55\""), "{uri}");
+    }
+}
+
 #[tokio::test]
 async fn a_product_page_shows_price_attributes_breadcrumb_form_and_json_ld() {
     let t = setup().await;
@@ -241,11 +308,20 @@ async fn a_product_page_shows_price_attributes_breadcrumb_form_and_json_ld() {
     assert_eq!(status, StatusCode::OK, "{body}");
     assert!(body.contains("<h1>گلکسی A55</h1>"), "{body}");
     assert!(body.contains("۱۵٬۰۰۰٬۰۰۰ تومان"));
+    // The specifications are a table from the category's attributes.
     assert!(
-        body.contains("<dt>حافظه</dt><dd>۲۵۶ گیگابایت</dd>"),
+        body.contains("<tr><th scope=\"row\">حافظه</th><td>۲۵۶ گیگابایت</td></tr>"),
         "{body}"
     );
-    assert!(body.contains("<dt>دو سیم‌کارت</dt><dd>دارد</dd>"), "{body}");
+    assert!(
+        body.contains("<tr><th scope=\"row\">دو سیم‌کارت</th><td>دارد</td></tr>"),
+        "{body}"
+    );
+    assert!(body.contains("موجود"), "the stock state");
+    // The other published product of the category is related; the draft is not.
+    let related = body.split("id=\"related-title\"").nth(1).expect("related");
+    assert!(related.contains("href=\"/products/iphone-15\""), "{body}");
+    assert!(!body.contains("draft-phone") && !body.contains("silicone-case"));
     assert!(body.contains("href=\"/products?category=phones\">گوشی موبایل</a>"));
     assert!(body.contains("src=\"/media/img-galaxy-a55?w=640\" alt=\"عکس گلکسی A55\""));
     assert!(

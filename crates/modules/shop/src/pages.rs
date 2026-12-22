@@ -1,11 +1,29 @@
-//! The store on the public site (ADR 0026): `/products` (the catalogue,
-//! `?category=<slug>&after=<slug>`), `/products/{slug}` (one product with a
-//! "request to buy" form that creates a `shop_request`) and their sitemap
-//! entries. The loaders are [`load_catalogue`] and [`load_product`], the
-//! same reads the `shop.catalogue` and `shop.product` commands wrap, on a
-//! read-only snapshot: a page view writes nothing.
+//! The store on the public site (ADR 0026): `/products` (the catalogue),
+//! `/products/{slug}` (one product with a "request to buy" form that
+//! creates a `shop_request`) and their sitemap entries. The loaders are
+//! [`load_catalogue`] and [`load_product`], the same reads the
+//! `shop.catalogue` and `shop.product` commands wrap, on a read-only
+//! snapshot: a page view writes nothing.
+//!
+//! **Finding.** Everything is in the address of `/products`, so a filtered
+//! list can be shared, and the form is a plain GET form (no script):
+//!
+//! - `category=<slug>`: one published category;
+//! - `q=<words>`: every word in the product's name or code;
+//! - `sort=newest|cheapest|dearest`;
+//! - `min=<toman>`, `max=<toman>`: the price range, in toman as the page
+//!   shows prices (Persian or Latin digits, thousands separators allowed);
+//! - `stock=1`: only what is in stock;
+//! - `after=<slug>`: the page after that product, in the chosen order.
+//!
+//! **A value the page cannot read is ignored**, as if it were not there: an
+//! unknown sort name, a price that is not a whole number, a `stock` other
+//! than `1`. The list is then simply wider, never an error, so an old or
+//! mistyped link still opens the store. Two things stay not-found, as
+//! before: a category and a cursor that name nothing.
 
-use crate::catalogue::{CatalogueInput, load_catalogue, load_product};
+use crate::attributes::fold;
+use crate::catalogue::{CatalogueInput, Sort, load_catalogue, load_product};
 use karb_core::sdk::{
     ModuleBuilder, PageError, PageFuture, PageInput, PublicPage, Read, SitemapEntry, SitemapFuture,
     Value, json, sqlx,
@@ -26,6 +44,78 @@ const WORDING: &[(&str, [&str; 3])] = &[
         ],
     ),
     ("shop.call", ["تماس بگیرید", "اتصل بنا", "Contact us"]),
+    ("shop.in", ["موجود", "متوفر", "In stock"]),
+    ("shop.no_photo", ["بدون عکس", "بدون صورة", "No photo"]),
+    (
+        "shop.call_title",
+        ["قیمت با تماس", "السعر عند الاتصال", "Price on request"],
+    ),
+    (
+        "shop.call_note",
+        [
+            "خدمات و کالاهایی که قیمتشان را با یک تماس می‌گوییم.",
+            "خدمات ومنتجات نخبرك بسعرها عند الاتصال.",
+            "Services and products we quote when you contact us.",
+        ],
+    ),
+    (
+        "shop.find",
+        ["یافتن کالا", "البحث عن منتج", "Find a product"],
+    ),
+    ("shop.search", ["جست‌وجو", "بحث", "Search"]),
+    (
+        "shop.search_hint",
+        [
+            "نام یا کد کالا",
+            "اسم المنتج أو رمزه",
+            "Product name or code",
+        ],
+    ),
+    ("shop.sort", ["ترتیب", "الترتيب", "Sort by"]),
+    ("shop.sort.newest", ["تازه‌ترین", "الأحدث", "Newest"]),
+    ("shop.sort.cheapest", ["ارزان‌ترین", "الأرخص", "Cheapest"]),
+    ("shop.sort.dearest", ["گران‌ترین", "الأغلى", "Most expensive"]),
+    (
+        "shop.min",
+        ["از قیمت (تومان)", "السعر من (تومان)", "Price from (toman)"],
+    ),
+    (
+        "shop.max",
+        ["تا قیمت (تومان)", "السعر إلى (تومان)", "Price to (toman)"],
+    ),
+    (
+        "shop.only_in",
+        ["فقط کالاهای موجود", "المتوفر فقط", "In stock only"],
+    ),
+    (
+        "shop.filters",
+        ["قیمت و موجودی", "السعر والتوفر", "Price and stock"],
+    ),
+    ("shop.apply", ["نمایش", "عرض", "Show"]),
+    (
+        "shop.clear",
+        ["پاک کردن فیلترها", "مسح الفلاتر", "Clear filters"],
+    ),
+    ("shop.count", ["کالا", "منتج", "products"]),
+    (
+        "shop.no_match",
+        [
+            "کالایی با این مشخصات پیدا نشد.",
+            "لم نجد منتجًا بهذه المواصفات.",
+            "No product matches these filters.",
+        ],
+    ),
+    (
+        "shop.photos",
+        ["عکس‌های کالا", "صور المنتج", "Product photos"],
+    ),
+    ("shop.photo", ["عکس", "صورة", "Photo"]),
+    ("shop.specs", ["مشخصات", "المواصفات", "Specifications"]),
+    ("shop.about", ["توضیحات", "الوصف", "Description"]),
+    (
+        "shop.related",
+        ["کالاهای مرتبط", "منتجات ذات صلة", "Related products"],
+    ),
     ("shop.out", ["ناموجود", "غير متوفر", "Out of stock"]),
     (
         "shop.more",
@@ -82,6 +172,8 @@ pub(crate) fn register(m: &mut ModuleBuilder) {
             "shop/products_block.html",
             include_str!("../templates/products_block.html"),
         ),
+        ("shop/card.html", include_str!("../templates/card.html")),
+        ("shop/style.html", include_str!("../templates/style.html")),
     ]);
     m.sitemap(addresses);
     m.source(crate::block::products_source());
@@ -101,13 +193,67 @@ fn query(input: &PageInput, key: &str) -> Option<String> {
         .filter(|v| !v.is_empty())
 }
 
-/// [`load_catalogue`] plus `current`, the chosen category (`{slug, name}`).
+/// The longest search text a page reads; the rest is dropped.
+const MAX_QUERY_CHARS: usize = 100;
+
+/// A price a visitor typed, in toman, as whole rials: digits in Persian,
+/// Arabic or Latin, with `,`, `٬` or spaces between them. `None` for
+/// anything else (the filter is then ignored) and for a number too long to
+/// be a price.
+fn toman_to_rial(text: &str) -> Option<i64> {
+    let digits: String = fold(text)
+        .chars()
+        .filter(|c| !matches!(c, ',' | '\u{066C}' | ' '))
+        .collect();
+    if digits.is_empty() || digits.len() > 15 || !digits.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    digits.parse::<i64>().ok()?.checked_mul(10)
+}
+
+/// `key=value` pairs as a query string, percent-encoded.
+fn query_string(pairs: &[(&str, String)]) -> String {
+    let mut out = String::new();
+    for (key, value) in pairs {
+        if !out.is_empty() {
+            out.push('&');
+        }
+        out.push_str(key);
+        out.push('=');
+        for b in value.bytes() {
+            match b {
+                b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => {
+                    out.push(b as char);
+                }
+                _ => out.push_str(&format!("%{b:02X}")),
+            }
+        }
+    }
+    out
+}
+
+/// [`load_catalogue`] for the address's filters (see the module text), plus
+/// what the page draws around the list: `current`, the chosen category
+/// (`{slug, name}`); `filter`, what was asked as the form shows it again
+/// (`q`, `sort`, `min` and `max` in toman, `stock`); `filtered`, whether
+/// anything but the category narrows the list; `sorts`, the sort names;
+/// and `more`, the query string of the next page (null on the last one).
 pub fn catalogue_page(read: &mut Read, input: PageInput) -> PageFuture<'_> {
     Box::pin(async move {
+        let q = query(&input, "q").map(|q| q.chars().take(MAX_QUERY_CHARS).collect::<String>());
+        let sort = query(&input, "sort").and_then(|name| Sort::parse(&name));
+        let min = query(&input, "min").and_then(|v| toman_to_rial(&v));
+        let max = query(&input, "max").and_then(|v| toman_to_rial(&v));
+        let stock = query(&input, "stock").is_some_and(|v| v == "1");
         let wanted = CatalogueInput {
             category: query(&input, "category"),
             limit: None,
             after: query(&input, "after"),
+            q: q.clone(),
+            sort,
+            min_price: min,
+            max_price: max,
+            in_stock: stock.then_some(true),
         };
         let mut data = load_catalogue(read.conn(), &wanted).await?;
         let current = data["categories"]
@@ -117,6 +263,43 @@ pub fn catalogue_page(read: &mut Read, input: PageInput) -> PageFuture<'_> {
             .find(|c| wanted.category.as_deref() == c["slug"].as_str())
             .cloned();
         data["current"] = current.unwrap_or(Value::Null);
+
+        // What was asked, as the next page's address carries it on.
+        let mut pairs: Vec<(&str, String)> = vec![];
+        if let Some(category) = &wanted.category {
+            pairs.push(("category", category.clone()));
+        }
+        if let Some(q) = &q {
+            pairs.push(("q", q.clone()));
+        }
+        if let Some(sort) = sort.filter(|s| *s != Sort::default()) {
+            pairs.push(("sort", sort.as_str().to_owned()));
+        }
+        if let Some(min) = min {
+            pairs.push(("min", (min / 10).to_string()));
+        }
+        if let Some(max) = max {
+            pairs.push(("max", (max / 10).to_string()));
+        }
+        if stock {
+            pairs.push(("stock", "1".to_owned()));
+        }
+        data["filtered"] = json!(pairs.iter().any(|(key, _)| *key != "category"));
+        data["filter"] = json!({
+            "q": q.unwrap_or_default(),
+            "sort": sort.unwrap_or_default().as_str(),
+            "min": min.map(|rial| rial / 10),
+            "max": max.map(|rial| rial / 10),
+            "stock": stock,
+        });
+        data["sorts"] = json!(Sort::ALL.map(Sort::as_str));
+        data["more"] = match data["next"].as_str() {
+            Some(next) => {
+                pairs.push(("after", next.to_owned()));
+                json!(query_string(&pairs))
+            }
+            None => Value::Null,
+        };
         Ok(data)
     })
 }
