@@ -268,6 +268,17 @@ enum PagesCommand {
         #[arg(long)]
         dry_run: bool,
     },
+    /// Clear the full width (`width: full`) of every section on every page,
+    /// keeping every other key (the back-out of UI primitives gap G1; run
+    /// it before going back to an older binary). Prints `page <slug>:
+    /// unfull <n>` per page.
+    Unfull {
+        #[arg(long)]
+        config: PathBuf,
+        /// Report what would change, write nothing.
+        #[arg(long)]
+        dry_run: bool,
+    },
 }
 
 #[derive(Subcommand)]
@@ -570,6 +581,9 @@ async fn main() -> anyhow::Result<()> {
                     dry_run,
                 },
         } => home_export(Config::load(&config)?, &dir, dry_run).await,
+        Command::Pages {
+            command: PagesCommand::Unfull { config, dry_run },
+        } => pages_flatten(Config::load(&config)?, dry_run, "unfull").await,
         Command::Wallet { command } => wallet_command(command).await,
         Command::Data { command } => data_command(command).await,
         Command::Translations {
@@ -825,8 +839,7 @@ async fn wallet_command(command: WalletCommand) -> anyhow::Result<()> {
     Ok(())
 }
 
-/// `karb pages flatten`: as the system actor, through `page.change`.
-/// `pages flatten`, `pages detach-all` or `pages untwin`, by `tool`.
+/// `karb home export`: the site's definition as files, into `dir`.
 async fn home_export(config: Config, dir: &Path, dry_run: bool) -> anyhow::Result<()> {
     let db_file = config.data_dir.join(db::DB_FILE);
     anyhow::ensure!(db_file.exists(), "no database at {}", db_file.display());
@@ -841,6 +854,8 @@ async fn home_export(config: Config, dir: &Path, dry_run: bool) -> anyhow::Resul
     Ok(())
 }
 
+/// `karb pages flatten`: as the system actor, through `page.change`.
+/// `pages flatten`, `detach-all`, `untwin`, `unmotion` or `unfull`, by `tool`.
 async fn pages_flatten(config: Config, dry_run: bool, tool: &str) -> anyhow::Result<()> {
     let db_file = config.data_dir.join(db::DB_FILE);
     anyhow::ensure!(db_file.exists(), "no database at {}", db_file.display());
@@ -862,6 +877,11 @@ async fn pages_flatten(config: Config, dry_run: bool, tool: &str) -> anyhow::Res
             .map(ToString::to_string)
             .collect(),
         "unmotion" => pages_cli::unmotion(&state, dry_run)
+            .await?
+            .iter()
+            .map(ToString::to_string)
+            .collect(),
+        "unfull" => pages_cli::unfull(&state, dry_run)
             .await?
             .iter()
             .map(ToString::to_string)

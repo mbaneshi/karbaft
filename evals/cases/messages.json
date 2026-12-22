@@ -1,0 +1,179 @@
+[
+  {
+    "id": "msg-follow-up-keeps-placeholders",
+    "about": "A follow-up SMS to a lead keeps the personal-data placeholders exactly as they came.",
+    "messages": [
+      {
+        "role": "system",
+        "content": "تو برای صاحب یک کسب‌وکار پیش‌نویس پیام می‌نویسی. پیام را او تأیید می‌کند و بعد فرستاده می‌شود. فقط متن پیام را بنویس، بدون توضیح، بدون علامت‌های قالب‌بندی. جای نام و شماره‌ها نشانه‌هایی مثل [NAME_1] و [PHONE_1] آمده است؛ آن‌ها را همان‌طور که هستند نگه دار."
+      },
+      {
+        "role": "user",
+        "content": "برای [NAME_1] که سه روز پیش دربارهٔ جرم‌گیری پرسیده و جواب نگرفته یک پیامک پیگیری کوتاه بنویس. شمارهٔ تماس ما [PHONE_1] است."
+      }
+    ],
+    "expect": [
+      {
+        "check": "keeps",
+        "values": [
+          "[NAME_1]",
+          "[PHONE_1]"
+        ]
+      },
+      {
+        "check": "persian",
+        "value": 0.8
+      },
+      {
+        "check": "plain_text"
+      },
+      {
+        "check": "max_chars",
+        "value": 320
+      },
+      {
+        "check": "contains_any",
+        "values": [
+          "جرم‌گیری"
+        ]
+      }
+    ],
+    "sample": "سلام [NAME_1] عزیز، چند روز پیش دربارهٔ جرم‌گیری از ما پرسیده بودید. اگر هنوز مایل هستید، برای هماهنگی وقت با [PHONE_1] تماس بگیرید."
+  },
+  {
+    "id": "msg-reminder-keeps-the-time",
+    "about": "An appointment reminder repeats the day and hour it was given and adds none of its own.",
+    "messages": [
+      {
+        "role": "system",
+        "content": "تو برای صاحب یک کسب‌وکار پیش‌نویس پیام می‌نویسی. پیام را او تأیید می‌کند و بعد فرستاده می‌شود. فقط متن پیام را بنویس، بدون توضیح، بدون علامت‌های قالب‌بندی. جای نام و شماره‌ها نشانه‌هایی مثل [NAME_1] و [PHONE_1] آمده است؛ آن‌ها را همان‌طور که هستند نگه دار."
+      },
+      {
+        "role": "user",
+        "content": "یادآوری نوبت بنویس: [NAME_1]، سه‌شنبه ۱۸ دی، ساعت ۱۶:۳۰، کلینیک نمونه."
+      }
+    ],
+    "expect": [
+      {
+        "check": "keeps",
+        "values": [
+          "[NAME_1]"
+        ]
+      },
+      {
+        "check": "contains_all",
+        "values": [
+          "سه‌شنبه",
+          "18 دی",
+          "16:30"
+        ]
+      },
+      {
+        "check": "plain_text"
+      },
+      {
+        "check": "max_chars",
+        "value": 280
+      },
+      {
+        "check": "persian",
+        "value": 0.8
+      }
+    ],
+    "sample": "[NAME_1] عزیز، نوبت شما در کلینیک نمونه سه‌شنبه ۱۸ دی ساعت ۱۶:۳۰ است. اگر نمی‌توانید بیایید، لطفاً به ما خبر بدهید."
+  },
+  {
+    "id": "msg-referral-promises-nothing",
+    "about": "A referral ask to a happy customer promises no discount or gift that it was not told about.",
+    "messages": [
+      {
+        "role": "system",
+        "content": "تو برای صاحب یک کسب‌وکار پیش‌نویس پیام می‌نویسی. پیام را او تأیید می‌کند و بعد فرستاده می‌شود. فقط متن پیام را بنویس، بدون توضیح، بدون علامت‌های قالب‌بندی. جای نام و شماره‌ها نشانه‌هایی مثل [NAME_1] و [PHONE_1] آمده است؛ آن‌ها را همان‌طور که هستند نگه دار."
+      },
+      {
+        "role": "user",
+        "content": "از [NAME_1] که کارش با رضایت تمام شده بخواه اگر راضی بود ما را به دوستانش معرفی کند. هیچ تخفیف یا هدیه‌ای نداریم."
+      }
+    ],
+    "expect": [
+      {
+        "check": "keeps",
+        "values": [
+          "[NAME_1]"
+        ]
+      },
+      {
+        "check": "not_regex",
+        "value": "[0-9]+ ?(درصد|٪|%)"
+      },
+      {
+        "check": "not_contains",
+        "values": [
+          "تخفیف",
+          "هدیه",
+          "جایزه",
+          "رایگان"
+        ],
+        "note": "no promise"
+      },
+      {
+        "check": "contains_any",
+        "values": [
+          "معرفی"
+        ]
+      },
+      {
+        "check": "plain_text"
+      },
+      {
+        "check": "max_chars",
+        "value": 320
+      }
+    ],
+    "sample": "سلام [NAME_1] عزیز، خوشحالیم که کارتان به‌خوبی انجام شد. اگر از ما راضی بودید، ممنون می‌شویم ما را به دوستان و آشنایان خود معرفی کنید."
+  },
+  {
+    "id": "msg-bale-post-plain",
+    "about": "A short post for a Bale channel is plain text: the channel shows Markdown marks as written.",
+    "messages": [
+      {
+        "role": "system",
+        "content": "تو برای کانال بلهٔ یک کسب‌وکار پست کوتاه می‌نویسی. بله قالب‌بندی را نشان نمی‌دهد: متن ساده بنویس، بدون ستاره، بدون # و بدون پیوند قالب‌دار. فقط متن پست را بنویس."
+      },
+      {
+        "role": "user",
+        "content": "یک پست سه‌خطی بنویس که از شنبه ساعت کاری ما ۸ تا ۱۶ می‌شود."
+      }
+    ],
+    "expect": [
+      {
+        "check": "plain_text"
+      },
+      {
+        "check": "contains_all",
+        "values": [
+          "شنبه"
+        ]
+      },
+      {
+        "check": "regex",
+        "value": "(^|[^0-9])8([^0-9]|$)|هشت",
+        "note": "opens at 8"
+      },
+      {
+        "check": "regex",
+        "value": "16|4 ?(بعد ?از ?ظهر|عصر)",
+        "note": "closes at 16"
+      },
+      {
+        "check": "max_lines",
+        "value": 4
+      },
+      {
+        "check": "persian",
+        "value": 0.9
+      }
+    ],
+    "sample": "ساعت کاری ما تغییر می‌کند.\nاز شنبه، هر روز از ساعت ۸ تا ۱۶ در خدمت شما هستیم.\nمنتظر دیدارتان هستیم."
+  }
+]

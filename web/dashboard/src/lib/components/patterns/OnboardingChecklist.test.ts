@@ -11,6 +11,7 @@ const HREFS: Record<StepKey, string> = {
 	logo: '/settings/site',
 	privacy: '/e/page/p2',
 	bale: '/settings/notify',
+	alerts: '/settings/notify',
 	phone: '/account',
 	first_post: '/e/post/new'
 };

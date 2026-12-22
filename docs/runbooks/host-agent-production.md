@@ -566,6 +566,11 @@ site count + 5, `PROVISION_MIN_FREE_MB=5120`, 3 jobs per hour, 10 per day,
 `SPOOL_MAX`, and `LABEL` (the new-site binary's label, for example
 `$VERSION-f.leads`, matching the feature set the founder picks).
 
+If `TRAEFIK_DYNAMIC` in `/etc/karb/ctl.env` is under `/home`, the runner cannot
+see it (`ProtectHome=yes`) and refuses every job in its preflight. Install the
+drop-in from `deploy/README.md` (job runner, "`TRAEFIK_DYNAMIC` under `/home`")
+before enabling the path unit, or keep the directory outside `/home`.
+
 On `arvan-box`:
 
 ```sh

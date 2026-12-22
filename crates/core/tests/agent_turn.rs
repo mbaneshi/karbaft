@@ -1561,6 +1561,13 @@ async fn the_style_schema_the_assistant_sees_lists_every_step() {
             .cloned()
             .collect()
     };
+    // Gap G1: the full width is a step of a section's width, with one sentence.
+    assert_eq!(steps("width"), ["narrow", "full"].map(|s| json!(s)));
+    assert!(
+        seen[0].messages[0]
+            .content
+            .contains("A section with width full runs from edge to edge of the screen")
+    );
     assert_eq!(steps("enter"), ["fade", "rise", "zoom"].map(|s| json!(s)));
     assert_eq!(steps("hover"), ["lift", "glow"].map(|s| json!(s)));
     assert!(
