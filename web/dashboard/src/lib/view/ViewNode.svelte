@@ -19,6 +19,8 @@
 	import type { Item, ReadProvider } from './reads';
 	import { VIEWS, type ViewRenderer } from './registry';
 	import ErrorPanel from '$lib/components/ErrorPanel.svelte';
+	import Skeleton from '$lib/components/Skeleton.svelte';
+	import { KIT } from '$lib/messages/kit';
 	import Self from './ViewNode.svelte';
 
 	/** One node of a view tree: its renderer, its read's answer, its children (UI primitives stage 6b-1). */
@@ -69,6 +71,11 @@
 
 {#if r && answer.state === 'error' && !shown}
 	<ErrorPanel message={answer.message} />
+{:else if r && answer.state === 'pending' && !shown}
+	<div class="view-pending" aria-busy="true" role="status">
+		<span class="kit-visually-hidden">{KIT.loading}</span>
+		<Skeleton lines={3} />
+	</div>
 {:else if r && shown}
 	{@const C = r.component}
 	{#if r.container}

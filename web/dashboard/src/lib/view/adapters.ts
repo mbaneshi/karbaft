@@ -74,6 +74,7 @@ export function listDetail(node: ViewNode, a: ReadAnswer): Props | null {
 		loadValue: s.loadValue,
 		run: s.run,
 		link: s.link,
+		searchable: p.searchable,
 		idPrefix: p.idPrefix,
 		openKey: p.openKey
 	});
@@ -87,6 +88,11 @@ export function entityForm(node: ViewNode, a: ReadAnswer): Props | null {
 }
 
 /** view-stack and view-grid: their named steps; the children are drawn by the tree. */
-export function layout(node: ViewNode): Props | null {
+export function layout(node: ViewNode, a: ReadAnswer): Props | null {
+	// A bound layout must not draw its children once while its repeat read is
+	// pending, and an error must reach ViewNode's shared error panel. Without
+	// this guard an error was hidden by the layout and its child was rendered
+	// once with no item.
+	if (a.state === 'pending' || a.state === 'error') return null;
 	return defined({ ...(node.props ?? {}) });
 }

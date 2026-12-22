@@ -8,6 +8,7 @@
     "type": "object",
     "x-order": [
       "pageSize",
+      "searchable",
       "idPrefix",
       "openKey"
     ],
@@ -19,6 +20,10 @@
         "x-label": "ردیف در هر صفحه",
         "minimum": 1,
         "maximum": 200
+      },
+      "searchable": {
+        "type": "boolean",
+        "x-label": "جست‌وجو"
       },
       "idPrefix": {
         "type": "string",

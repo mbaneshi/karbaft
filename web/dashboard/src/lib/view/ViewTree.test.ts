@@ -114,6 +114,30 @@ describe('ViewTree', () => {
 		expect(container.querySelector('[aria-busy="true"]')).not.toBeNull();
 	});
 
+	it('a pending records read shows an accessible loading state', () => {
+		const reads: ReadProvider = { ...galleryReads, records: () => new Promise(() => {}) };
+		for (const type of ['list-detail', 'entity-form']) {
+			const node: ViewNode = { id: type, type, bind: { from: 'daftar.browse', where: { table: 'sales' } } };
+			const { container, unmount } = render(ViewTree, { props: { root: root(node), reads } });
+			expect(container.querySelector('[aria-busy="true"]'), type).not.toBeNull();
+			unmount();
+		}
+	});
+
+	it('a failed repeat shows the error instead of drawing one child without an item', async () => {
+		const reads: ReadProvider = { ...galleryReads, items: () => Promise.reject(new Error('فهرست خوانده نشد')) };
+		const node: ViewNode = {
+			id: 'failed-repeat',
+			type: 'view-stack',
+			bind: { from: 'site.posts', limit: 3 },
+			children: [{ id: 'child', type: 'stat-card', props: { label: 'نباید دیده شود', value: 1, compare: false } }]
+		};
+		const { container } = render(ViewTree, { props: { root: root(node), reads } });
+		await settle();
+		expect(container.querySelector('[role="alert"]')).toHaveTextContent('فهرست خوانده نشد');
+		expect(container).not.toHaveTextContent('نباید دیده شود');
+	});
+
 	it('shows a failed read instead of silently omitting the node', async () => {
 		const reads: ReadProvider = { ...galleryReads, item: () => Promise.reject(new Error('خواندن داده نشد')) };
 		const node: ViewNode = {

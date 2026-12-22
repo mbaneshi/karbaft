@@ -1082,12 +1082,17 @@
             "minimum": 1,
             "type": "integer",
             "x-label": "ردیف در هر صفحه"
+          },
+          "searchable": {
+            "type": "boolean",
+            "x-label": "جست‌وجو"
           }
         },
         "required": [],
         "type": "object",
         "x-order": [
           "pageSize",
+          "searchable",
           "idPrefix",
           "openKey"
         ]
