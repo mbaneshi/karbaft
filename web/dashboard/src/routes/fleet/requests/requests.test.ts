@@ -149,6 +149,36 @@ describe('make a demo', () => {
 		await waitFor(() => expect(api.requestSite).toHaveBeenCalledWith(expect.objectContaining({ city: 'ده‌بید' })));
 	});
 
+	it('keeps a typed city when the list closes', async () => {
+		setRows([]);
+		vi.mocked(api.requestSite).mockResolvedValue({ id: 'n' });
+		render(Page);
+		await screen.findByTestId('empty');
+		await fillValid();
+		const input = screen.getByRole('combobox', { name: new RegExp(`^${REQUESTS.city}`) });
+		await fireEvent.input(input, { target: { value: 'ده‌بید' } });
+		await screen.findByRole('option', { name: REQUESTS.otherCity('ده‌بید') });
+		await fireEvent.keyDown(input, { key: 'Escape' });
+		await waitFor(() => expect(screen.queryByRole('option')).not.toBeInTheDocument());
+		await fireEvent.click(screen.getByRole('button', { name: REQUESTS.submit }));
+		await waitFor(() => expect(api.requestSite).toHaveBeenCalledWith(expect.objectContaining({ city: 'ده‌بید' })));
+	});
+
+	it.each(['Enter', 'Tab'])('keeps a city typed in full when %s picks it in the list', async (key) => {
+		setRows([]);
+		vi.mocked(api.requestSite).mockResolvedValue({ id: 'n' });
+		render(Page);
+		await screen.findByTestId('empty');
+		await fillValid();
+		const input = screen.getByRole('combobox', { name: new RegExp(`^${REQUESTS.city}`) });
+		await fireEvent.input(input, { target: { value: 'تبریز' } });
+		await screen.findByRole('option', { name: 'تبریز' });
+		await fireEvent.keyDown(input, { key: 'ArrowDown' });
+		await fireEvent.keyDown(input, { key });
+		await fireEvent.click(screen.getByRole('button', { name: REQUESTS.submit }));
+		await waitFor(() => expect(api.requestSite).toHaveBeenCalledWith(expect.objectContaining({ city: 'تبریز' })));
+	});
+
 	it('without consent nothing is sent', async () => {
 		setRows([]);
 		render(Page);
