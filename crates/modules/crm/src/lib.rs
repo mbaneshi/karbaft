@@ -1188,8 +1188,12 @@ impl Module for Crm {
         m.command_with(|db| outreach::EraseOutreach { db });
         m.command_with(|db| outreach::SetOutreachSettings { db });
         m.command_with(|db| pulse::PulseRun { db });
+        m.command_with(|db| referral::ReferralAsk { db });
+        for subscription in referral::SUBSCRIPTIONS {
+            m.on(subscription);
+        }
         m.inbox_with(|db| inbox::DraftsWaiting { db });
-        // Drafts due follow-ups and referral asks and flags stale
+        // Drafts due follow-ups and flags stale
         // opportunities (the command checks that the owner switched the
         // pulse on).
         m.job(JobDecl {
@@ -1213,6 +1217,7 @@ pub use guard::SETUP as GUARD_SETUP;
 pub mod outreach;
 pub use outreach::check_limits;
 mod pulse;
+mod referral;
 pub use pulse::{FOLLOWUP_REASON, REFERRAL_REASON};
 
 #[cfg(test)]
