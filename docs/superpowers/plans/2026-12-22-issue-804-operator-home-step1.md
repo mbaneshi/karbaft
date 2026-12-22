@@ -526,7 +526,7 @@ Between Task 2 and this task the dashboard e2e is not green (an entry without it
 
 `operatorHomeMock.ts` answers, on top of `e2e/fixtures.ts` (whose clock is 17 Azar 1405): `GET /v1/site/info` with `control_room: true`; `GET /v1/inbox` (three items: a proposal, a page change, a message draft marked from outside content); `GET /v1/fleet/status` (one healthy host that reported two minutes ago with three sites, one not ready; one host unreachable since an hour); `GET /v1/entities/fleet_site_request**` (rows in `requested`, `provisioning`, `link_failed`, `ready` and a `failed` one changed two days ago); `GET /v1/wallet` (prepaid, with two capability totals). A second set answers nothing to show: no item, no host, no request, the wallet in free mode.
 
-- [ ] **Step 1: Write the tests.**
+- [x] **Step 1: Write the tests.**
 
 ```ts
 // web/dashboard/e2e/operator-home.spec.ts
@@ -556,10 +556,10 @@ test('without fleet:read the control room shows the site overview', async ({ pag
 });
 ```
 
-- [ ] **Step 2: Run under the lock and see the eight screenshot tests fail** for want of a baseline: `bash web/dashboard/scripts/e2e-docker.sh operator-home.spec.ts`. The other tests pass.
-- [ ] **Step 3: Make exactly those eight baselines**, under the lock, with `--update-snapshots`. Open all eight and look: the header with its link and button; four titled blocks, each with its link at the inline end; at 1280 two rows of two; at 360 one column in the order waiting decisions, hosts and sites, requests, money; states readable in both modes; nothing clipped; the empty set shows four calm blocks. Say what was seen. If a block reads badly at 360 px, fix the component and make the gallery baselines of that entry again (delete the files first).
+- [x] **Step 2: Run under the lock and see the eight screenshot tests fail** for want of a baseline: `bash web/dashboard/scripts/e2e-docker.sh operator-home.spec.ts`. The other tests pass.
+- [x] **Step 3: Make exactly those eight baselines**, under the lock, with `--update-snapshots`. Open all eight and look: the header with its link and button; four titled blocks, each with its link at the inline end; at 1280 two rows of two; at 360 one column in the order waiting decisions, hosts and sites, requests, money; states readable in both modes; nothing clipped; the empty set shows four calm blocks. Say what was seen. If a block reads badly at 360 px, fix the component and make the gallery baselines of that entry again (delete the files first).
 - [ ] **Step 4: The whole dashboard suite, both projects, under the lock, without the flag:** `bash web/dashboard/scripts/e2e-docker.sh`. Expected: all pass. `git status` shows no PNG changed. `overview.spec.ts`, `onboarding.spec.ts`, `frame.spec.ts` and `fleet-requests.spec.ts` in particular pass with their files untouched. A picture that differs there is a bug in the chooser or the menu entry: fix it, never refresh it.
-- [ ] **Step 5: Commit.** `test(dashboard): the operator home in the browser at two widths and two modes, loaded and empty; a customer site keeps its home (#804)`.
+- [x] **Step 5: Commit.** `test(dashboard): the operator home in the browser at two widths and two modes, loaded and empty; a customer site keeps its home (#804)`.
 
 ### Task 10: Records, the whole set, the draft pull request
 

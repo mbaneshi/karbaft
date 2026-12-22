@@ -21,7 +21,7 @@ export const entry: CatalogEntry = {
 	slots: [],
 	reads: ['--color-surface-raised', '--color-border-default', '--color-text-muted', '--radius-card', '--space-gap-stack', '--space-gap-inline', '--font-size-sm'],
 	data: { shape: 'scalar', fields: 'figures: Figure[]; note: string | null', source: 'GET /v1/wallet (WalletStatus), through the read wallet.status' },
-	phone: 'As many cards across as fit, each at least 9.5rem wide: one or two on a phone, three on a wide screen.',
+	phone: 'As many cards across as fit, each at least 11rem wide so an amount in rial stays on one line: one a row on a phone, three across on a wide screen; a card left alone on the last row takes the whole row.',
 	motion: { none: 'Static.', full: 'Static.' },
 	permissions: ['wallet:read'],
 	fixtures: [

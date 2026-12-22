@@ -27,11 +27,17 @@
 		gap: var(--space-gap-inline);
 		min-inline-size: 0;
 	}
-	/* The columns `ViewGrid` gives its cards: as many as fit, each at least 9.5rem. */
+	/*
+	 * As many cards across as fit, each at least 11rem so an amount in rial
+	 * stays on one line; a card left alone on the last row takes the whole row.
+	 */
 	.grid {
-		display: grid;
-		grid-template-columns: repeat(auto-fit, minmax(min(100%, 9.5rem), 1fr));
+		display: flex;
+		flex-wrap: wrap;
 		gap: var(--space-gap-stack);
+	}
+	.grid > :global(*) {
+		flex: 1 1 11rem;
 	}
 	.note {
 		margin: 0;
