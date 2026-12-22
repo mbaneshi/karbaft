@@ -147,3 +147,28 @@ async fn chat_while_agents_are_paused_is_agent_paused() {
     }
     assert_eq!(runs(&state).await, 0);
 }
+
+/// Every site builds the assistant at boot: with its switch off, nothing it
+/// cannot write may keep the site from starting.
+#[tokio::test]
+async fn a_site_starts_when_the_assistant_cannot_write() {
+    let (_app, state, _cookie, _owner, dir) = site().await;
+    sqlx::query(
+        "CREATE TRIGGER no_config BEFORE INSERT ON engine_config_version
+         BEGIN SELECT RAISE(ABORT, 'simulated fault'); END",
+    )
+    .execute(&state.pool)
+    .await
+    .unwrap();
+    sqlx::query("DELETE FROM engine_config_version")
+        .execute(&state.pool)
+        .await
+        .unwrap();
+    let started = build_app_with(
+        Config::minimal(dir.path()),
+        vec![Box::new(SiteModule)],
+        Capabilities::default(),
+    )
+    .await;
+    assert!(started.is_ok(), "{:?}", started.err());
+}
