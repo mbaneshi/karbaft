@@ -75,13 +75,12 @@ async fn site() -> (
         })
     }));
     let caps = Capabilities::default().with_ai(Arc::new(ai));
-    let (app, state) = build_app_with(
-        Config::minimal(dir.path()),
-        vec![Box::new(SiteModule)],
-        caps,
-    )
-    .await
-    .unwrap();
+    let mut config = Config::minimal(dir.path());
+    // For the bot's route: the test site has no wallet.
+    config.bot.require_wallet = false;
+    let (app, state) = build_app_with(config, vec![Box::new(SiteModule)], caps)
+        .await
+        .unwrap();
     let password = format!("p{}-switch", std::process::id());
     let owner = create_user(&state.pool, "owner", &password, "admin")
         .await
@@ -171,4 +170,67 @@ async fn a_site_starts_when_the_assistant_cannot_write() {
     )
     .await;
     assert!(started.is_ok(), "{:?}", started.err());
+}
+
+/// One message from the owner's linked chat.
+async fn bot_message(app: &Router, token: &str) -> (StatusCode, Value) {
+    let body = json!({"text": "سلام", "turn_ref": "u-1"});
+    let res = app
+        .clone()
+        .oneshot(
+            Request::post("/v1/bot/chat")
+                .header(header::CONTENT_TYPE, "application/json")
+                .header(header::AUTHORIZATION, format!("Bearer {token}"))
+                .body(Body::from(body.to_string()))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    let status = res.status();
+    let bytes = res.into_body().collect().await.unwrap().to_bytes();
+    (
+        status,
+        serde_json::from_slice(&bytes).unwrap_or(Value::Null),
+    )
+}
+
+#[tokio::test]
+async fn a_bale_message_the_engine_holds_is_not_run_again_with_the_switch_off() {
+    let (app, state, cookie, owner, _dir) = site().await;
+    let (status, body) = post(&app, "/v1/bot/link-codes", Some(&cookie), json!({})).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let redeem = json!({"code": body["code"], "external_ref": "chat-1"});
+    let (status, body) = post(&app, "/v1/bot/links/redeem", None, redeem).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let token = body["token"].as_str().unwrap().to_owned();
+
+    command(&state, &owner, "engine.assistant.set", json!({"on": true})).await;
+    let (status, first) = bot_message(&app, &token).await;
+    assert_eq!(status, StatusCode::OK, "{first}");
+    command(&state, &owner, "engine.assistant.set", json!({"on": false})).await;
+
+    // Done: replayed.
+    let (status, again) = bot_message(&app, &token).await;
+    assert_eq!(status, StatusCode::OK, "{again}");
+    assert_eq!(again, first);
+    // Still being worked: refused.
+    sqlx::query("DELETE FROM engine_chat_turn")
+        .execute(&state.pool)
+        .await
+        .unwrap();
+    sqlx::query(
+        "UPDATE engine_run SET status = 'running',
+                               lease_expires_at = '2999-01-01T00:00:00.000Z'",
+    )
+    .execute(&state.pool)
+    .await
+    .unwrap();
+    let (status, body) = bot_message(&app, &token).await;
+    assert_eq!(status, StatusCode::CONFLICT, "{body}");
+    let old: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM bot_turn")
+        .fetch_one(&state.pool)
+        .await
+        .unwrap();
+    assert_eq!(old, 0);
+    assert_eq!(runs(&state).await, 1);
 }

@@ -276,11 +276,18 @@ async fn chat(
             "this site has no wallet; chat needs one",
         ));
     }
+    // A message the engine already holds stays the engine's after the switch
+    // is turned off: the kernel's path would run and file it again.
     let engine = state
         .assistant
         .on()
         .await
-        .map_err(|e| Problem::internal(&e))?;
+        .map_err(|e| Problem::internal(&e))?
+        || state
+            .assistant
+            .has_turn(&user, &input.turn_ref)
+            .await
+            .map_err(|e| Problem::internal(&e))?;
     // Spawned so a client disconnect cannot cancel the turn mid-way. If the
     // turn panics, core's guard clears its `running` row, and the engine's
     // releases its run's lease.

@@ -453,6 +453,12 @@ impl Drop for Abandoned {
     }
 }
 
+/// The key of a message's run. It holds the person: nobody replays another's
+/// turn. The kernel's `bot_turn` rows are keyed the same way.
+fn bot_key(owner: &Actor, turn_ref: &str) -> String {
+    format!("{}:{turn_ref}", owner.sub)
+}
+
 /// The config of a site with no engine folder.
 fn built_in() -> EngineConfig {
     EngineConfig {
@@ -615,8 +621,7 @@ impl Assistant {
         if !inner.chat.gate.has_provider() {
             return Err(ChatError::Missing);
         }
-        // The key holds the person: nobody replays another's turn.
-        let key = format!("{}:{turn_ref}", owner.sub);
+        let key = bot_key(owner, turn_ref);
         match inner.runs.chat_by_key(&key).await? {
             // Cut off: taken up below.
             Some((_, true)) => {}
@@ -641,6 +646,14 @@ impl Assistant {
                 .ok_or_else(|| ChatError::Other(anyhow!("a done chat run without its turn"))),
             Claim::InProgress => Err(ChatError::TurnInProgress),
         }
+    }
+
+    /// Whether a run holds this message: one that is done, running or cut
+    /// off. [`Assistant::bot_chat`] then answers it even with the switch off,
+    /// so that the kernel's path never runs it a second time.
+    pub async fn has_turn(&self, owner: &Actor, turn_ref: &str) -> anyhow::Result<bool> {
+        let key = bot_key(owner, turn_ref);
+        Ok(self.inner.runs.chat_by_key(&key).await?.is_some())
     }
 
     /// What a new turn must pass before anything is stored.
