@@ -13,6 +13,7 @@ mod engine_alerts;
 pub mod fleet;
 pub mod forms;
 pub mod health;
+pub mod home;
 pub mod language;
 pub mod live;
 pub mod markdown;

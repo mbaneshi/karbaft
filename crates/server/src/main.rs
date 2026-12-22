@@ -94,6 +94,31 @@ enum Command {
         #[command(subcommand)]
         command: TranslationsCommand,
     },
+    /// The site's home: its definition as files (see the home design spec).
+    Home {
+        #[command(subcommand)]
+        command: HomeCommand,
+    },
+}
+
+#[derive(Subcommand)]
+enum HomeCommand {
+    /// Write the site's definition into `--dir` as text files made to be
+    /// kept in git: pages, posts, catalogue and set-up records, the settings
+    /// a pack may carry, translations and which modules are on. No personal
+    /// data, no secret, no timestamp. Prints `+`, `~` or `-` and a path per
+    /// file it adds, changes or removes; prints nothing, and writes nothing,
+    /// when the directory already matches. Only the files it owns are
+    /// touched: `.git` and anything else in the directory stay.
+    Export {
+        #[arg(long)]
+        config: PathBuf,
+        #[arg(long)]
+        dir: PathBuf,
+        /// Say what would change, write nothing.
+        #[arg(long)]
+        dry_run: bool,
+    },
 }
 
 #[derive(Subcommand)]
@@ -537,6 +562,14 @@ async fn main() -> anyhow::Result<()> {
         Command::Pages {
             command: PagesCommand::Unmotion { config, dry_run },
         } => pages_flatten(Config::load(&config)?, dry_run, "unmotion").await,
+        Command::Home {
+            command:
+                HomeCommand::Export {
+                    config,
+                    dir,
+                    dry_run,
+                },
+        } => home_export(Config::load(&config)?, &dir, dry_run).await,
         Command::Wallet { command } => wallet_command(command).await,
         Command::Data { command } => data_command(command).await,
         Command::Translations {
@@ -794,6 +827,20 @@ async fn wallet_command(command: WalletCommand) -> anyhow::Result<()> {
 
 /// `karb pages flatten`: as the system actor, through `page.change`.
 /// `pages flatten`, `pages detach-all` or `pages untwin`, by `tool`.
+async fn home_export(config: Config, dir: &Path, dry_run: bool) -> anyhow::Result<()> {
+    let db_file = config.data_dir.join(db::DB_FILE);
+    anyhow::ensure!(db_file.exists(), "no database at {}", db_file.display());
+    let caps = karb_server::app::capabilities(&config)?;
+    let mut modules: Vec<Box<dyn karb_core::module::Module>> =
+        vec![Box::new(karb_core::site::SiteModule)];
+    modules.extend(karb_modules::all());
+    let state = karb_server::app::build_state(config, modules, caps).await?;
+    for change in karb_server::home::export(&state, dir, dry_run).await? {
+        println!("{change}");
+    }
+    Ok(())
+}
+
 async fn pages_flatten(config: Config, dry_run: bool, tool: &str) -> anyhow::Result<()> {
     let db_file = config.data_dir.join(db::DB_FILE);
     anyhow::ensure!(db_file.exists(), "no database at {}", db_file.display());
