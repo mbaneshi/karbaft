@@ -13,6 +13,11 @@ Two files with the same time in their names, in
   storage signing key), `engine/`, `themes/` and `apps/` from the site's data
   directory. Unfinished uploads are left out, and links are not carried.
 
+Only those four directories and the database are carried. Anything else in the
+data directory, such as set-aside copies (`themes.before-*`, `themes.frozen-*`)
+or a `put-backups` folder, is not: copy it yourself if you want to keep it.
+The site serves its theme override from `themes/active`.
+
 The database is copied first and the files right after it. A file deleted
 while the backup was being taken may be listed without its content; a file
 uploaded meanwhile may be present without being listed.
@@ -45,8 +50,10 @@ personal data and take disk space; remove them once you are sure.
 
 ## Recovery point
 
-The nightly timer takes one set a night (03:30, up to 30 minutes later) and
-keeps 30 days, so a restore from it goes back up to a day. `karb-ctl backup
+The nightly timer takes one set a night (03:30, up to 30 minutes later), so a
+restore from it goes back up to a day. Database copies are kept 30 days; files
+archives are counted, 7 unless `FILES_KEEP` says otherwise, so an older
+database copy restores the database only and the files stay as they are. `karb-ctl backup
 <site>` takes a set at any moment, and `karb-ctl upgrade` takes one before
 every upgrade. `karb-ctl rollback` puts back the database of before the
 upgrade and leaves the files as they are.

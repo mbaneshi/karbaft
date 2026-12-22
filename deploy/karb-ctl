@@ -31,7 +31,9 @@
 # site (the unit fails to start without it). Nothing here ever deletes a
 # database. A backup is karb-<UTC>.db and, beside it, karb-<UTC>.files.tar
 # with the data directory's storage/, engine/, themes/ and apps/; restore
-# puts both back and keeps what it replaces. The Bale hub (karb-hub.service, one per host) runs the same way
+# puts both back and keeps what it replaces. Database copies stay 30 days
+# (karb-backup@.service); files archives are counted instead: FILES_KEEP in
+# ctl.env, 7 when unset. The Bale hub (karb-hub.service, one per host) runs the same way
 # through $KARB_LIB/hub/current, a symlink into $KARB_LIB/hub/versions.
 set -euo pipefail
 
@@ -50,6 +52,9 @@ DF=${DF:-df}
 # Free space the files archive must leave for the site and tomorrow's
 # database copy (or 3 times the database, if that is more).
 FILES_RESERVE_KB=${FILES_RESERVE_KB:-2097152}
+# How many files archives a site keeps (the newest ones). `-`, not `:-`: an
+# empty value is a mistake, not the default.
+FILES_KEEP=${FILES_KEEP-7}
 # What a backup carries beside the database, under the data directory.
 FILE_DIRS="storage engine themes apps"
 # The tests run unprivileged against a temporary root.
@@ -462,6 +467,20 @@ hold() {
 	cp "$1" "$2"
 }
 
+# Removes all but the FILES_KEEP newest files archives in $1; never $2, the one
+# just written. A value that is not a positive number removes nothing.
+prune_archives() {
+	local out=$1 new=$2 f n=0
+	if [[ ! $FILES_KEEP =~ ^[1-9][0-9]{0,8}$ ]]; then
+		say "WARNING: FILES_KEEP must be a positive number, not '$FILES_KEEP' ($KARB_ETC/ctl.env): no files archive was removed"
+		return 0
+	fi
+	while IFS= read -r f; do
+		n=$((n + 1))
+		if ((n > FILES_KEEP)) && [[ $f != "$new" ]]; then rm -f "$f"; fi
+	done < <(find "$out" -maxdepth 1 -type f -name 'karb-*.files.tar' | sort -r)
+}
+
 # Writes the files archive that belongs to the newest database copy in $2
 # from the data directory $1. The backup unit runs this after `karb backup`,
 # as the site's user. The archive gets its name only when it is complete.
@@ -518,6 +537,7 @@ cmd_backup_files() {
 				mv -f "$partial" "$new"
 			fi
 			say "files: $new"
+			prune_archives "$out" "$new"
 			return 0
 		fi
 		rm -f "$partial" "$list"
@@ -752,6 +772,11 @@ cmd_restore() {
 		(take_backup "$site") >/dev/null || rc=$?
 		((rc == 0 || rc == 3)) ||
 			die "no safety backup, so nothing was changed. If the current database is damaged, run: karb-ctl restore $site $file --damaged"
+		# The safety backup counts as one more archive, so it may have pushed
+		# the chosen one out: it goes back beside its database copy.
+		if [[ -n $files && -f $file && ! -e $files ]]; then
+			ln "$RESTORE_HOLD/files.tar" "$files" || say "WARNING: $files could not be kept in the backups; the restore still uses it"
+		fi
 	fi
 	"$SYSTEMCTL" stop "karb@$site.service"
 	if [[ -n $files ]] && ! stage=$(unpack_files "$RESTORE_HOLD/files.tar" "$dir"); then

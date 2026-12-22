@@ -324,7 +324,8 @@ owns the lifecycle of every site on an on-prem or VPS host. It reads:
   `[a-z0-9-]`; ports are unique.
 - `/etc/karb/ctl.env` (optional): `TRAEFIK_DYNAMIC=<dir>`, the directory
   Traefik's file provider watches, on hosts that already run Traefik (FD-5a).
-  Without it no route is written. `PAUSED_URL=http://127.0.0.1:<port>`: a
+  Without it no route is written. `FILES_KEEP=<n>`: files archives kept per
+  site (see "Backup and restore"). `PAUSED_URL=http://127.0.0.1:<port>`: a
   static server on loopback holding `deploy/traefik/paused.html`, which a
   suspended site's route serves (`suspend` refuses without it when
   `TRAEFIK_DYNAMIC` is set). The job runner's keys live in the same file
@@ -832,7 +833,8 @@ On-prem, the daily timer does this as the site's user, then runs
 `karb-ctl backup-files`, which writes `karb-<UTC time>.files.tar` beside the
 database copy: `storage/`, `engine/`, `themes/` and `apps/` from the data
 directory (regular files and folders only; unfinished uploads and links are
-left out). Restore, `upgrade` and `status` go by the `.db` file. `karb-ctl`
+left out). Nothing else in the data directory is carried, set-aside copies
+(`themes.before-*` and the like) included. Restore, `upgrade` and `status` go by the `.db` file. `karb-ctl`
 must be installed with the unit:
 
 ```sh
@@ -844,11 +846,22 @@ sudo systemctl start karb-backup@<site>                # one now
 sudo ls /var/lib/private/karb-backups/<site>/
 ```
 
-**Disk.** Each night adds one database copy and one files archive, both kept
-30 days, so the files can take up to 30 times the size of those four
-directories. An archive identical to the one before it is stored once (a hard
-link), so a site whose files do not change keeps one. The archive is not
-compressed. `karb upgrade` backs up with the site stopped, so it stays down
+**Retention.** Database copies are kept 30 days. Files archives are counted:
+the newest 7 stay, or `FILES_KEEP=<n>` in `/etc/karb/ctl.env` (a positive
+number, on its own line with no trailing comment). The setting is read at
+every backup; any other value removes no archive and says so in the journal.
+Every set counts, so a manual backup or an upgrade takes one of the places and
+7 archives can be less than 7 nights. The archive just written and the one a
+restore is using are never removed by that run. Restoring a database copy
+older than the archives kept restores the database only, and the command says
+the files were not restored: they stay as they are.
+
+**Disk.** Each night adds one database copy and one files archive. The files
+can take up to 7 times the size of those four directories (8 while the new
+archive is being written). An archive identical to the one before it is stored
+once (a hard link), so a site whose files do not change keeps one whatever the
+number is; the lower number matters for a site whose files change between
+backups, where every night is a full copy. The archive is not compressed. `karb upgrade` backs up with the site stopped, so it stays down
 for as long as the files take to archive.
 
 **Short disk.** The database copy is made first. The archive is written only

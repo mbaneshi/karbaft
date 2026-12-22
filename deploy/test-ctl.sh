@@ -582,6 +582,53 @@ with tarfile.open(out, "w") as t:
 	check "restore refuses an unreadable archive" not run restore phi "$T/bad.db"
 fi
 
+# --- the files archives have their own count ----------------------------------
+check "keep: backup unit reads ctl.env, which may be absent" grep -qx 'EnvironmentFile=-/etc/karb/ctl.env' "$SYSTEMD_DIR/karb-backup@.service"
+cp "$KARB_ETC/ctl.env" "$T/ctl.env.keep"
+keep() { cp "$T/ctl.env.keep" "$KARB_ETC/ctl.env"; echo "FILES_KEEP=$1" >>"$KARB_ETC/ctl.env"; }
+for _ in 1 2 3 4 5 6 7 8 9; do backup_of >"$T/newest"; done
+last=$(cat "$T/newest")
+dbs=$(count 'karb-*.db')
+check "keep: seven archives by default" [ "$(count 'karb-*.files.tar')" = 7 ]
+check "keep: the one just taken is among them" [ -f "$(arch "$last")" ]
+check "keep: database copies are not counted" [ "$dbs" -gt 9 ]
+keep 3
+set6=$(backup_of)
+check "keep: the setting in ctl.env counts" [ "$(count 'karb-*.files.tar')" = 3 ]
+check "keep: and removes no database copy" [ "$(count 'karb-*.db')" = $((dbs + 1)) ]
+for bad in 0 -1 '' many 08 '"3 4"'; do
+	keep "$bad"
+	n=$(count 'karb-*.files.tar')
+	check "keep '$bad': backup still succeeds" run backup phi
+	check "keep '$bad': nothing removed" [ "$(count 'karb-*.files.tar')" = $((n + 1)) ]
+	check "keep '$bad': says why" grep -q 'FILES_KEEP must be a positive number' "$T/out"
+done
+keep 1
+late=$B/karb-20991231T000000Z
+cp "$set6" "$late.db"
+echo later >"$late.files.tar"
+set7=$(run backup-files "$D" "$B" && echo "$late.db")
+check "keep: the archive just written stays even when a later name exists" [ -f "$(arch "$set7")" ]
+rm "$late.db" "$late.files.tar"
+keep 2
+backup_of >/dev/null
+old=$(backup_of)
+backup_of >/dev/null
+# Restoring the older of the two: the safety backup makes it the third.
+rm "$D/storage/objects/o/picture one"
+check "keep: restore of the oldest archive" run restore phi "$old"
+check "keep: the archive being restored stays" [ -f "$(arch "$old")" ]
+check "keep: and its files are back" [ -f "$D/storage/objects/o/picture one" ]
+# A database copy whose archive has rotated away restores the database only.
+keep 1
+backup_of >/dev/null
+echo keep >"$D/storage/objects/o/keep"
+check "keep: the older set lost its archive" [ ! -e "$(arch "$old")" -a -f "$old" ]
+check "keep: restore of a rotated set" run restore phi "$old"
+check "keep: says the files were not restored" grep -q 'NOT restored' "$T/out"
+check "keep: and leaves them" [ -f "$D/storage/objects/o/keep" ]
+cp "$T/ctl.env.keep" "$KARB_ETC/ctl.env"
+
 # --- restore over a damaged database -----------------------------------------
 set5=$(backup_of)
 printf 'CORRUPT' >"$D/karb.db"
