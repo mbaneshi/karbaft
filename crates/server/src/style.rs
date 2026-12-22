@@ -108,6 +108,22 @@ fn motion_rule(sel: &str, key: &str, step: &str) -> Option<MotionRule> {
     ))
 }
 
+/// The still rail: a border on the side the blocks start from, with room
+/// beside it. Whole wherever nothing moves, print included.
+const RAIL: &str =
+    ".l[data-connector]{--connector:solid}.l[data-connector=\"dashed\"]{--connector:dashed}";
+
+fn rail_rule(sel: &str, across: bool) -> String {
+    let (on, off) = if across {
+        ("block-start", "inline-start")
+    } else {
+        ("inline-start", "block-start")
+    };
+    format!(
+        "{sel}{{border-{off}:0;padding-{off}:0;border-{on}:2px var(--connector) var(--color-border-strong);padding-{on}:var(--space-gap-stack)}}"
+    )
+}
+
 /// The attribute a sequencing container carries: on the clock in the page's
 /// first section, else by scrolling.
 pub fn sequence_attr(open: bool) -> &'static str {
@@ -213,6 +229,9 @@ pub enum StyleUse<'a> {
     /// An entering block of a sequence in the page's first section: the same
     /// entrance on the clock, which every browser can run.
     Opening { id: &'a str, step: &'static str },
+    /// A container with a connector: which way its rail runs from a screen
+    /// on ("" for the base): across when the blocks are side by side.
+    Rail { screen: &'static str, across: bool },
     /// A container's layout key at a screen ("" for the base): one rule
     /// shared by every node of the page that uses it.
     Layout {
@@ -366,6 +385,7 @@ pub fn node_css(scales: &Scales, uses: &[StyleUse]) -> String {
     let (mut base, mut tablet, mut desktop) = (BTreeSet::new(), BTreeSet::new(), BTreeSet::new());
     let (mut frames, mut enters, mut hovers) = (BTreeSet::new(), BTreeSet::new(), BTreeSet::new());
     let (mut openings, mut sequences) = (BTreeSet::new(), BTreeSet::new());
+    let mut rails: BTreeSet<(&str, bool)> = BTreeSet::new();
     let mut motion = |sel: &str, key: &str, step: &str| match motion_rule(sel, key, step) {
         Some(MotionRule::Enter(k, r)) => {
             frames.insert(k);
@@ -404,6 +424,9 @@ pub fn node_css(scales: &Scales, uses: &[StyleUse]) -> String {
             StyleUse::Sequence { step, open } => sequences.extend(sequence_css(step, open)),
             StyleUse::Opening { id, step } if id_ok(id) => openings.extend(opening_rule(id, step)),
             StyleUse::Opening { .. } => {}
+            StyleUse::Rail { screen, across } => {
+                rails.insert((screen, across));
+            }
             StyleUse::Primitive { type_ } => prims.extend(primitive(type_).iter().copied()),
             StyleUse::Layout {
                 type_,
@@ -441,6 +464,29 @@ pub fn node_css(scales: &Scales, uses: &[StyleUse]) -> String {
     out.extend(base);
     out += &media(&scales.screen.tablet, tablet);
     out += &media(&scales.screen.desktop, desktop);
+    // After the layout rules, base first: a later screen turns the rail.
+    if !rails.is_empty() {
+        out += RAIL;
+    }
+    for (screen, at) in [
+        ("", None),
+        ("tablet", Some(&scales.screen.tablet)),
+        ("desktop", Some(&scales.screen.desktop)),
+    ] {
+        let inner: BTreeSet<String> = rails
+            .iter()
+            .filter(|(s, _)| *s == screen)
+            .map(|&(_, across)| {
+                let way = if across { "across" } else { "down" };
+                let sel = format!(".l[{}=\"{way}\"]", layout_attr("rail", screen));
+                rail_rule(&sel, across)
+            })
+            .collect();
+        match at {
+            None => out.extend(inner),
+            Some(at) => out += &media(at, inner),
+        }
+    }
     out.extend(nested);
     if motion_on(scales) {
         out.extend(frames);

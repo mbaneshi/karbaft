@@ -25,7 +25,8 @@
         "gap",
         "align",
         "justify",
-        "sequence"
+        "sequence",
+        "connector"
       ],
       "type": "stack",
       "variants": [
@@ -77,7 +78,8 @@
         "tracks",
         "gap",
         "align",
-        "sequence"
+        "sequence",
+        "connector"
       ],
       "type": "grid",
       "variants": [

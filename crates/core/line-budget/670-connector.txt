@@ -1,0 +1,3 @@
+# A line joining a container's blocks: one step enum, one style key with its label and a
+# line for the assistant (UI primitives, connector, core-change, #670).
+16

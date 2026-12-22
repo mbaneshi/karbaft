@@ -111,6 +111,17 @@
           "شش ستون"
         ]
       },
+      "Connector": {
+        "enum": [
+          "line",
+          "dashed"
+        ],
+        "type": "string",
+        "x-labels": [
+          "خط",
+          "خط‌چین"
+        ]
+      },
       "Direction": {
         "enum": [
           "column",
@@ -599,6 +610,17 @@
               }
             ],
             "description": "A grid: how many equal columns."
+          },
+          "connector": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/Connector"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A stack or a grid: a line joining its blocks."
           },
           "direction": {
             "anyOf": [
@@ -2698,7 +2720,8 @@
               "gap",
               "align",
               "justify",
-              "sequence"
+              "sequence",
+              "connector"
             ],
             "type": "stack",
             "variants": [
@@ -2736,7 +2759,8 @@
               "tracks",
               "gap",
               "align",
-              "sequence"
+              "sequence",
+              "connector"
             ],
             "type": "grid",
             "variants": [
@@ -3877,6 +3901,23 @@
                 ],
                 "x-label": "شمار ستون‌ها"
               },
+              "connector": {
+                "enum": [
+                  "line",
+                  "dashed",
+                  null
+                ],
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "x-label": "خط پیوند",
+                "x-labels": [
+                  "خط",
+                  "خط‌چین",
+                  "پیش‌فرض"
+                ]
+              },
               "gap": {
                 "enum": [
                   "0",
@@ -4024,7 +4065,8 @@
               "tracks",
               "gap",
               "align",
-              "sequence"
+              "sequence",
+              "connector"
             ]
           },
           "motion": {
@@ -4304,6 +4346,23 @@
                   }
                 ],
                 "x-label": "تراز"
+              },
+              "connector": {
+                "enum": [
+                  "line",
+                  "dashed",
+                  null
+                ],
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "x-label": "خط پیوند",
+                "x-labels": [
+                  "خط",
+                  "خط‌چین",
+                  "پیش‌فرض"
+                ]
               },
               "direction": {
                 "anyOf": [
@@ -4591,7 +4650,8 @@
               "gap",
               "align",
               "justify",
-              "sequence"
+              "sequence",
+              "connector"
             ]
           }
         },

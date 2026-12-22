@@ -9,8 +9,8 @@ use super::composition::{self, Region};
 use super::page::{Band, Block, PageDoc, Section, Spacing};
 use crate::command::FieldErrors;
 use crate::theme::scale::{
-    Align, Columns, Direction, Enter, HeightStep, Hover, Justify, RadiusStep, Responsive, Screen,
-    Scrim, Sequence, SpaceStep, Tracks, WidthStep,
+    Align, Columns, Connector, Direction, Enter, HeightStep, Hover, Justify, RadiusStep,
+    Responsive, Screen, Scrim, Sequence, SpaceStep, Tracks, WidthStep,
 };
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -119,6 +119,9 @@ pub struct Style {
     /// A container: its entering blocks come in one after another.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sequence: Option<Sequence>,
+    /// A stack or a grid: a line joining its blocks.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub connector: Option<Connector>,
 }
 
 /// The style keys a section takes, in form order.
@@ -137,7 +140,7 @@ pub const BLOCK_STYLE: [&str; 3] = ["space_after", "hide_below", "hide_from"];
 pub const MOTION_STYLE: [&str; 2] = ["enter", "hover"];
 /// Every style key: a section's, then `space_after`, then a container's own,
 /// then the motion keys.
-pub const STYLE_KEYS: [&str; 19] = [
+pub const STYLE_KEYS: [&str; 20] = [
     "surface",
     "space_block",
     "gap",
@@ -157,6 +160,7 @@ pub const STYLE_KEYS: [&str; 19] = [
     "enter",
     "hover",
     "sequence",
+    "connector",
 ];
 
 impl Style {
@@ -365,7 +369,7 @@ pub fn style_schema() -> Value {
 const MOTION_HINT: &str =
     "فقط وقتی دیده می‌شود که پویانمایی سایت روشن باشد و بازدیدکننده حرکت کمتر نخواسته باشد.";
 
-const STYLE_LABELS: [(&str, &str); 19] = [
+const STYLE_LABELS: [(&str, &str); 20] = [
     ("surface", "رنگ زمینه"),
     ("space_block", "فاصلهٔ بالا و پایین"),
     ("gap", "فاصلهٔ میان بلوک‌ها"),
@@ -385,6 +389,7 @@ const STYLE_LABELS: [(&str, &str); 19] = [
     ("enter", "ورود به دید"),
     ("hover", "زیر نشانگر"),
     ("sequence", "یکی پس از دیگری"),
+    ("connector", "خط پیوند"),
 ];
 
 /// Style a stored page holds that no screen would show (`hide_from` at or

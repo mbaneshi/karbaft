@@ -130,6 +130,11 @@ steps!(
     #[schemars(extend("x-labels" = ["تند", "آرام"]))]
     Sequence { Quick = "quick", Calm = "calm" }
 );
+// A line joining a container's blocks.
+steps!(
+    #[schemars(extend("x-labels" = ["خط", "خط‌چین"]))]
+    Connector { Line = "line", Dashed = "dashed" }
+);
 
 /// A style value that may change by screen: one step, or the step on phones
 /// (`base`) and from the site's `tablet` and `desktop` screens up.

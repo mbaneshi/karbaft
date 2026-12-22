@@ -21,7 +21,7 @@ use karb_core::site::{
     Band, Block, ChromeSettings, Page, Post, Spacing, block_def, node::Node, props_valid,
     theme::ThemeSettings,
 };
-use karb_core::theme::scale::{Screen, Sequence, SpaceStep, WidthStep};
+use karb_core::theme::scale::{Connector, Screen, Sequence, SpaceStep, WidthStep};
 use minijinja::{Value, context, value::Serde};
 use serde::Deserialize;
 use std::collections::BTreeMap;
@@ -687,6 +687,29 @@ fn render_node<'a>(
     Some(html)
 }
 
+/// Which way a connector runs from each screen on where it changes: across
+/// when the blocks are side by side (a row, two or more columns, or tracks,
+/// which part them from the tablet screen up).
+fn rails(steps: &[crate::style::LayoutStep]) -> Vec<(&'static str, bool)> {
+    let mut out: Vec<(&'static str, bool)> = vec![];
+    let tracks = steps.iter().any(|(k, _, _)| *k == "tracks");
+    for screen in ["", "tablet", "desktop"] {
+        let here = steps
+            .iter()
+            .filter(|(k, s, _)| *s == screen && (*k == "direction" || *k == "columns"))
+            .map(|(_, _, v)| *v == "row" || !matches!(*v, "column" | "1"))
+            .next()
+            .or((tracks && screen == "tablet").then_some(true))
+            .or(screen.is_empty().then_some(false));
+        if let Some(across) = here
+            && out.last().is_none_or(|(_, a)| *a != across)
+        {
+            out.push((screen, across));
+        }
+    }
+    out
+}
+
 /// A container whose children render: its template, and its style uses.
 fn render_container<'a>(
     state: &AppState,
@@ -716,6 +739,15 @@ fn render_container<'a>(
         .iter()
         .map(|(key, screen, step)| [crate::style::layout_attr(key, screen), (*step).to_owned()])
         .collect();
+    let connector = b.style.and_then(|s| s.connector).map(Connector::name);
+    let rails = connector.map(|_| rails(&steps)).unwrap_or_default();
+    if let Some(step) = connector {
+        attrs.push(["data-connector".to_owned(), step.to_owned()]);
+    }
+    for &(screen, across) in &rails {
+        let way = if across { "across" } else { "down" };
+        attrs.push([crate::style::layout_attr("rail", screen), way.to_owned()]);
+    }
     let sequence = b.style.and_then(|s| s.sequence).map(Sequence::name);
     let open = cx.first.get();
     if let Some(step) = sequence {
@@ -737,6 +769,11 @@ fn render_container<'a>(
     };
     uses.push(StyleUse::Primitive { type_: def.type_ });
     uses.extend(sequence.map(|step| StyleUse::Sequence { step, open }));
+    uses.extend(
+        rails
+            .iter()
+            .map(|&(screen, across)| StyleUse::Rail { screen, across }),
+    );
     if open && sequence.is_some() {
         uses.extend(b.children.iter().filter_map(|c| {
             let step = c.style.and_then(|s| s.enter)?.name();

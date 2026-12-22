@@ -295,6 +295,20 @@ fn node_css_uses_logical_properties_only() {
         assert!(!css.contains(bad), "{bad} in {css}");
     }
     assert!(!css.contains('<'), "{css}");
+    // A connector's rail, both ways at every screen.
+    let mut uses = vec![];
+    for screen in ["", "tablet", "desktop"] {
+        for across in [false, true] {
+            uses.push(StyleUse::Rail { screen, across });
+        }
+    }
+    let css = node_css(&scales, &uses);
+    assert!(css.contains("border-inline-start"), "{css}");
+    for bad in [
+        "left", "right", "-top", "top:", "bottom", "margin:", "{width:", ";width:", "height",
+    ] {
+        assert!(!css.contains(bad), "{bad} in {css}");
+    }
 }
 
 // ---- UI primitives stage 6a: motion steps ----
@@ -776,5 +790,69 @@ async fn the_whole_opening_stays_within_three_seconds_at_any_speed_a_site_may_se
             let whole = opening_ms(page_style(&html).unwrap(), step, fast, base);
             assert!(whole <= 3000, "{step} at {fast}/{base}: {whole} ms");
         }
+    }
+}
+
+// ---- UI primitives: a connector ----
+
+/// A section holding one container of `kind` with `style` and three texts.
+fn joined(id: &str, kind: &str, style: Value) -> Value {
+    let children: Vec<Value> = (1..=3).map(|n| text(&format!("{id}-{n}"))).collect();
+    json!({"blocks": [{"id": id, "type": kind, "props": {}, "style": style, "children": children}]})
+}
+
+#[tokio::test]
+async fn a_connector_runs_down_or_across_with_the_blocks() {
+    let t = setup(json!({"sections": [
+        joined("g1", "grid", json!({"columns": {"base": "1", "tablet": "3"}, "connector": "line"})),
+        joined("s1", "stack", json!({"direction": "row", "connector": "dashed"})),
+    ]}))
+    .await;
+    let html = t.html().await;
+    for want in [
+        r#"data-connector="line" data-rail="down" data-rail-tablet="across""#,
+        r#"data-connector="dashed" data-rail="across""#,
+    ] {
+        assert!(html.contains(want), "{want} in {html}");
+    }
+    let css = page_style(&html).unwrap();
+    for want in [
+        r#".l[data-rail="down"]{border-block-start:0;padding-block-start:0;border-inline-start:2px var(--connector) var(--color-border-strong);padding-inline-start:var(--space-gap-stack)}"#,
+        r#".l[data-rail="across"]{border-inline-start:0;padding-inline-start:0;border-block-start:2px var(--connector) var(--color-border-strong);padding-block-start:var(--space-gap-stack)}"#,
+        r#".l[data-rail-tablet="across"]{"#,
+        r#".l[data-connector="dashed"]{--connector:dashed}"#,
+    ] {
+        assert!(css.contains(want), "{want} in {css}");
+    }
+    for side in ["left", "right", "border-top", "border-bottom"] {
+        assert!(!css.contains(side), "{side} in {css}");
+    }
+}
+
+#[tokio::test]
+async fn a_page_without_a_connector_gets_no_rail() {
+    let t = setup(json!({"sections": [joined("g1", "grid", json!({"columns": "3"}))]})).await;
+    let html = t.html().await;
+    assert!(
+        !html.contains("data-connector") && !html.contains("data-rail"),
+        "{html}"
+    );
+}
+
+#[tokio::test]
+async fn a_connector_value_outside_the_two_words_is_refused_on_create() {
+    let t = setup(json!({"sections": []})).await;
+    for style in [
+        json!({"connector": "dotted"}),
+        json!({"connector": "2px solid red"}),
+    ] {
+        let doc = json!({"sections": [joined("s1", "stack", style.clone())]});
+        let page = json!({"slug": "b", "title": "t", "published": true, "doc": doc});
+        let made = t
+            .state
+            .commands
+            .run(&t.admin, "page.create", json!({"data": page}))
+            .await;
+        assert!(made.is_err(), "{style}");
     }
 }
