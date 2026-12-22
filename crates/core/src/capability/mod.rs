@@ -16,7 +16,10 @@ pub use ai::{
     AiProvider, AiRequest, AiResponse, AiSender, AiUsage, FakeAi, Message, Role, ToolCall, ToolSpec,
 };
 pub use messenger::{FakeMessenger, MessengerProvider, MessengerSender, Update};
-pub use payments::{FakePayments, Inquiry, PaymentError, PaymentProvider, PaymentStart, Verified};
+pub use payments::{
+    FakePayments, Inquiry, PaymentError, PaymentEvent, PaymentProvider, PaymentStart, Refund,
+    Settlement, Verified,
+};
 pub use redact::Redactor;
 pub use sms::{CapabilityError, FakeSms, SmsProvider, SmsSender};
 

@@ -22,6 +22,7 @@ pub mod jalali;
 pub mod jobs;
 pub mod module;
 pub mod module_db;
+pub mod money;
 pub mod notify;
 pub mod otp;
 pub mod outbox;
