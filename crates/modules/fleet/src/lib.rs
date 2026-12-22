@@ -220,6 +220,7 @@ pub const PACK_LOOKS: &[(&str, &[&str])] = &[
     ("professional", &[]),
     ("restaurant", &[]),
     ("salon", &[]),
+    ("showcase", &[]),
 ];
 
 /// Whether `look` can be asked for with `pack`. A pack this table does not
