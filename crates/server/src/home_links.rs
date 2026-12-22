@@ -1,7 +1,8 @@
 //! Which SEO, alias and redirect rows of the home export stay home: those
 //! whose address or target is an unpublished page, post or product, judged
 //! as the public site judges it (a product is shown only when it and its
-//! category are published).
+//! category are published). A page or post under a language prefix is judged
+//! by its translation too.
 
 use crate::app::AppState;
 use serde_json::Value;
@@ -10,9 +11,13 @@ use std::collections::BTreeSet;
 
 /// The addresses that answer nothing because what they name is unpublished,
 /// and the ones the site serves.
+#[derive(Default)]
 pub(crate) struct Hidden {
     served: BTreeSet<String>,
     hidden: BTreeSet<String>,
+    /// `/<lang>/…` addresses of published pages and posts whose translation
+    /// is not published.
+    untranslated: BTreeSet<String>,
     /// The site's own origin, to read a full canonical address.
     origin: String,
 }
@@ -60,6 +65,7 @@ impl Hidden {
         let mut out = Hidden {
             served: BTreeSet::new(),
             hidden: BTreeSet::new(),
+            untranslated: BTreeSet::new(),
             origin: state
                 .config
                 .base_url
@@ -119,8 +125,65 @@ impl Hidden {
                 set.insert(key(&format!("/products/{slug}")));
             }
         }
+        out.translations(state, tx).await?;
         out.follow(state, tx).await?;
         Ok(out)
+    }
+
+    /// Without a published translation, a post's `/<lang>/` address answers
+    /// 404, and so does a page's while the language is not yet live; both are
+    /// then hidden addresses. A live language sends the page's to the base
+    /// page instead, and a retired one redirects, so those stay addresses.
+    async fn translations(
+        &mut self,
+        state: &AppState,
+        tx: &mut SqliteConnection,
+    ) -> anyhow::Result<()> {
+        let (_, ready) = crate::language::available(state).await;
+        for code in ["ar", "en"] {
+            let Some(lang) = crate::language::parse(code) else {
+                continue;
+            };
+            let retired = crate::language::retired(state, lang).await;
+            for (type_, prefix) in [("page", "/"), ("post", "/blog/")] {
+                let Some(def) = state.modules.entity(type_) else {
+                    continue;
+                };
+                let rows: Vec<(String, bool)> = sqlx::query_as(AssertSqlSafe(format!(
+                    "SELECT json_extract(p.data, '$.slug'), COALESCE(t.published, 0)
+                     FROM {} p LEFT JOIN translation t
+                       ON t.target_type = ? AND t.target_id = p.id AND t.lang = ?
+                     WHERE json_extract(p.data, '$.published') = 1",
+                    def.table
+                )))
+                .bind(type_)
+                .bind(code)
+                .fetch_all(&mut *tx)
+                .await?;
+                let not_found = !retired && (type_ == "post" || !ready.contains(&lang));
+                for (slug, translated) in rows {
+                    if translated {
+                        continue;
+                    }
+                    let mut at = vec![key(&format!("/{code}{prefix}{slug}"))];
+                    if type_ == "page" && slug == "home" {
+                        at.push(format!("/{code}"));
+                    }
+                    if not_found {
+                        self.hidden.extend(at.iter().cloned());
+                    }
+                    self.untranslated.extend(at);
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// An SEO row's address shows nothing of its own: hidden, or a language
+    /// address whose translation is not published.
+    fn unshown(&self, address: &str) -> bool {
+        let at = key(address);
+        self.is_hidden(address) || (!self.served.contains(&at) && self.untranslated.contains(&at))
     }
 
     /// An alias of a hidden page, and a redirect that leads to a hidden
@@ -174,7 +237,7 @@ impl Hidden {
             "seo_meta" => {
                 let canonical = text("canonical");
                 let path = canonical.strip_prefix(&self.origin).unwrap_or(canonical);
-                self.is_hidden(text("address")) || (!path.is_empty() && self.is_hidden(path))
+                self.unshown(text("address")) || (!path.is_empty() && self.unshown(path))
             }
             // The site serves an alias only when its target is published.
             "alias" => link(type_, data)

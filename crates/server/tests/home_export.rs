@@ -454,7 +454,7 @@ async fn put_translation(state: &AppState, type_: &str, id: &str, lang: &str, pu
     sqlx::query(
         "INSERT INTO translation
              (target_type, target_id, lang, data, published, updated_at, updated_by)
-         VALUES (?, ?, ?, '{\"title\":\"t\"}', ?, '2026-12-22T00:00:00Z', 'test')",
+         VALUES (?, ?, ?, '{}', ?, '2026-12-22T00:00:00Z', 'test')",
     )
     .bind(type_)
     .bind(id)
@@ -845,4 +845,112 @@ async fn a_published_product_in_an_unpublished_category_stays_home() {
         "{:?}",
         tree.keys()
     );
+}
+
+#[tokio::test]
+async fn an_unpublished_translation_keeps_its_address_home() {
+    let (state, _d) = site().await;
+    if state.modules.entity("seo_meta").is_none()
+        || state.modules.entity("redirects_rule").is_none()
+    {
+        return;
+    }
+    for (id, slug) in [("h", "home"), ("p1", "about")] {
+        put_row(
+            &state,
+            "page",
+            id,
+            json!({"slug": slug, "title": "t", "doc": {}, "published": true}),
+        )
+        .await;
+    }
+    put_row(
+        &state,
+        "post",
+        "n1",
+        json!({"slug": "news", "title": "t", "body": "b", "published": true}),
+    )
+    .await;
+    put_translation(&state, "page", "p1", "en", true).await;
+    put_translation(&state, "page", "p1", "ar", false).await;
+    for (id, address) in [
+        ("s-en", "/en/about"),
+        ("s-ar", "/ar/about"),
+        ("s-post", "/en/blog/news"),
+        ("s-base", "/about"),
+    ] {
+        put_row(&state, "seo_meta", id, json!({"address": address})).await;
+    }
+    for (id, to) in [("r-page", "/ar/about"), ("r-post", "/en/blog/news")] {
+        let data = json!({"from": format!("/was-{id}"), "to": to, "kind": "moved"});
+        put_row(&state, "redirects_rule", id, data).await;
+    }
+    let exported = |tree: &BTreeMap<String, Vec<u8>>| -> Vec<String> {
+        tree.keys()
+            .filter_map(|p| {
+                p.strip_prefix("records/seo_meta/")
+                    .or_else(|| p.strip_prefix("records/redirects_rule/"))
+            })
+            .map(|f| f.trim_end_matches(".json").to_owned())
+            .collect()
+    };
+
+    // Switched off after it had translations: old addresses redirect, so
+    // only the SEO rows stay home.
+    let tree = home::tree(&state).await.unwrap();
+    assert_eq!(exported(&tree), ["r-page", "r-post", "s-base", "s-en"]);
+
+    // Switched on but not live yet: every untranslated address answers 404.
+    put_setting(&state, "languages", json!({"enabled": ["ar", "en"]})).await;
+    let tree = home::tree(&state).await.unwrap();
+    assert_eq!(exported(&tree), ["s-base", "s-en"]);
+
+    // Arabic goes live: its untranslated page address now sends the visitor
+    // to the base page, so the redirect to it stays; the SEO row does not.
+    put_translation(&state, "page", "h", "ar", true).await;
+    put_translation(&state, "settings", "site", "ar", true).await;
+    put_translation(&state, "settings", "chrome", "ar", true).await;
+    let tree = home::tree(&state).await.unwrap();
+    assert_eq!(exported(&tree), ["r-page", "s-base", "s-en"]);
+}
+
+/// The stored rows of the real types: what each lacks decides whether it
+/// leaves.
+#[tokio::test]
+async fn a_row_whose_state_or_parent_is_unknown_stays_home() {
+    let (state, _d) = site().await;
+    if state.modules.entity("service").is_none() {
+        return;
+    }
+    put_row(&state, "location", "l1", json!({"name": "n"})).await;
+    // `(id, data, exported)`
+    let services = [
+        // No `active`: the site reads it as active.
+        ("plain", json!({"name": "n", "location": "l1"}), true),
+        (
+            "null-active",
+            json!({"name": "n", "location": "l1", "active": null}),
+            false,
+        ),
+        ("no-location", json!({"name": "n"}), false),
+        (
+            "null-location",
+            json!({"name": "n", "location": null}),
+            false,
+        ),
+        ("odd-location", json!({"name": "n", "location": 1}), false),
+    ];
+    for (id, data, _) in &services {
+        put_row(&state, "service", id, data.clone()).await;
+    }
+
+    let tree = home::tree(&state).await.unwrap();
+
+    for (id, _, exported) in &services {
+        assert_eq!(
+            tree.contains_key(&format!("records/service/{id}.json")),
+            *exported,
+            "{id}"
+        );
+    }
 }

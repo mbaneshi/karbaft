@@ -21,6 +21,8 @@
 //! - Rows with `active = false`.
 //! - SEO, alias and redirect rows whose address or target is an unpublished
 //!   page, post or product (see `home_links.rs`).
+//! - SEO rows for a `/<lang>/` page or post address whose translation is not
+//!   published; alias and redirect rows naming one that answers 404.
 //! - Rows that belong or refer (`x-ref`) to a row that stays home, such as a
 //!   product of an unpublished category.
 //!
@@ -28,6 +30,8 @@
 //! must not lose them, and `modules.json` records that it is off. The record
 //! files of a type this build does not have are left as they are, so an
 //! older binary keeps what a newer one wrote.
+//!
+//! Links in menus and ids inside page documents are not checked yet.
 //!
 //! The export itself writes no row and no event: nothing personal leaves,
 //! and an event per export would move the head it records. (Opening the
@@ -60,6 +64,7 @@ use sqlx::{AssertSqlSafe, SqliteConnection};
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 /// The record types whose rows are part of a site's definition: content,
 /// catalogue and set-up. None holds what a visitor or a customer typed, and
@@ -251,32 +256,76 @@ async fn snapshot(state: &AppState) -> anyhow::Result<(Vec<u8>, BTreeMap<String,
     Ok((head, files))
 }
 
+/// What a record type's schema says about whether a row of it is public.
+struct Rules {
+    /// It has a `published` field.
+    has_published: bool,
+    /// Whether a row without `active` is shown: not when the type has the
+    /// field, unless its default is `true`.
+    active_when_absent: bool,
+    /// Its `x-ref` fields: `(field, target type, required)`.
+    refs: Vec<(String, String, bool)>,
+}
+
+impl Rules {
+    fn of(schema: &Value) -> Rules {
+        let properties = &schema["properties"];
+        let required = schema["required"].as_array();
+        Rules {
+            has_published: properties["published"].is_object(),
+            // The default is how the site itself reads a row saved without
+            // the field (a booking service stays bookable), so such a row is
+            // rightly public and is not held back.
+            active_when_absent: !properties["active"].is_object()
+                || properties["active"]["default"] == true,
+            refs: properties
+                .as_object()
+                .into_iter()
+                .flatten()
+                .filter_map(|(field, property)| {
+                    let target = property["x-ref"].as_str()?;
+                    let required = required.is_some_and(|r| r.iter().any(|f| f == field));
+                    Some((field.clone(), target.to_owned(), required))
+                })
+                .collect(),
+        }
+    }
+}
+
 /// One stored row on its way to the tree.
 struct Row {
     type_: &'static str,
     id: String,
     data: Value,
-    /// Its type has a `published` field.
-    has_published: bool,
-    /// `(type, id)` of each row this one belongs to or refers to (`x-ref`),
-    /// of the types that are exported.
-    refs: Vec<(&'static str, String)>,
+    rules: Arc<Rules>,
 }
 
-/// Whether the site shows `row`: **the one place that decides it**, so it can
-/// later give way to a kernel rule in which each record type declares which
-/// of its rows are public. `public` holds the `(type, id)` of the rows still
-/// taken to be public.
-fn is_public(row: &Row, hidden: &Hidden, public: &BTreeSet<(String, String)>) -> bool {
-    (!row.has_published || row.data["published"] == true)
-        && row.data["active"] != false
-        && !hidden.hides(row.type_, &row.data)
+/// Whether the site shows a row of `type_`: **the one place that decides it**,
+/// so it can later give way to a kernel rule in which each record type
+/// declares which of its rows are public. `public` holds the `(type, id)` of
+/// the rows still taken to be public; a type that is not exported or not in
+/// this build has none there. What cannot be told stays home.
+fn is_public(
+    type_: &str,
+    data: &Value,
+    rules: &Rules,
+    hidden: &Hidden,
+    public: &BTreeSet<(String, String)>,
+) -> bool {
+    (!rules.has_published || data["published"] == true)
+        && data
+            .get("active")
+            .map_or(rules.active_when_absent, |active| *active == true)
+        && !hidden.hides(type_, data)
         // What it belongs to is public too: the shop page, for one, shows a
         // product only in a published category.
-        && row
-            .refs
-            .iter()
-            .all(|(t, id)| public.contains(&((*t).to_owned(), id.clone())))
+        && rules.refs.iter().all(|(field, target, required)| {
+            match data.get(field) {
+                None | Some(Value::Null) => !required,
+                Some(Value::String(id)) => public.contains(&(target.clone(), id.clone())),
+                Some(_) => false,
+            }
+        })
 }
 
 /// Adds the definitions and records to `files`; answers which rows went in.
@@ -295,18 +344,7 @@ async fn records(
             exportable(&def),
             "record type `{type_}` holds personal data and may not be exported"
         );
-        let has_published = def.schema["properties"]["published"].is_object();
-        let ref_fields: Vec<(&String, &'static str)> = def.schema["properties"]
-            .as_object()
-            .into_iter()
-            .flatten()
-            .filter_map(|(field, schema)| {
-                let target = schema["x-ref"].as_str()?;
-                let target = RECORD_TYPES.iter().find(|t| **t == target)?;
-                state.modules.entity(target)?;
-                Some((field, *target))
-            })
-            .collect();
+        let rules = Arc::new(Rules::of(&def.schema));
         files.insert(
             format!("definitions/{}.json", safe_name(type_)),
             file_bytes(def.definition().to_json())?,
@@ -321,18 +359,11 @@ async fn records(
         for (id, data) in stored {
             let data: Value = serde_json::from_str(&data)
                 .with_context(|| format!("a `{type_}` row is not JSON"))?;
-            let refs = ref_fields
-                .iter()
-                .filter_map(|(field, target)| {
-                    Some((*target, data[field.as_str()].as_str()?.to_owned()))
-                })
-                .collect();
             rows.push(Row {
                 type_,
                 id,
                 data,
-                has_published,
-                refs,
+                rules: rules.clone(),
             });
         }
     }
@@ -345,7 +376,7 @@ async fn records(
             .map(|r| (r.type_.to_owned(), r.id.clone()))
             .collect();
         let before = rows.len();
-        rows.retain(|r| is_public(r, &hidden, &public));
+        rows.retain(|r| is_public(r.type_, &r.data, &r.rules, &hidden, &public));
         if rows.len() == before {
             break public;
         }
@@ -606,6 +637,48 @@ mod tests {
         assert_eq!(safe_name(".git"), "%2Egit");
         assert_eq!(safe_name(""), "%00");
         assert_eq!(safe_name("fa"), "fa");
+    }
+
+    /// Whether a row of a type with `schema` is public when `("parent", "p")`
+    /// is the only other public row.
+    fn shown(schema: &Value, data: Value) -> bool {
+        let public = BTreeSet::from([("parent".to_owned(), "p".to_owned())]);
+        is_public("t", &data, &Rules::of(schema), &Hidden::default(), &public)
+    }
+
+    #[test]
+    fn a_type_with_active_needs_it_true() {
+        let plain = json!({"properties": {"active": {"type": "boolean"}}});
+        assert!(shown(&plain, json!({"active": true})));
+        for data in [json!({}), json!({"active": null}), json!({"active": "yes"})] {
+            assert!(!shown(&plain, data.clone()), "{data}");
+        }
+        // With a default of `true` the site reads an absent field as active.
+        let defaulted = json!({"properties": {"active": {"default": true}}});
+        assert!(shown(&defaulted, json!({})));
+        assert!(!shown(&defaulted, json!({"active": null})));
+    }
+
+    #[test]
+    fn a_required_reference_must_be_there() {
+        let required = json!({
+            "properties": {"of": {"x-ref": "parent"}},
+            "required": ["of"],
+        });
+        assert!(shown(&required, json!({"of": "p"})));
+        for data in [json!({}), json!({"of": null}), json!({"of": 7})] {
+            assert!(!shown(&required, data.clone()), "{data}");
+        }
+        let optional = json!({"properties": {"of": {"x-ref": "parent"}}});
+        assert!(shown(&optional, json!({})));
+        assert!(shown(&optional, json!({"of": null})));
+        assert!(!shown(&optional, json!({"of": 7})));
+    }
+
+    #[test]
+    fn a_reference_to_a_type_with_no_public_rows_holds_the_row_back() {
+        let schema = json!({"properties": {"of": {"x-ref": "not_exported"}}});
+        assert!(!shown(&schema, json!({"of": "p"})));
     }
 
     #[test]

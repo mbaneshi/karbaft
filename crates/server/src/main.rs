@@ -111,7 +111,8 @@ enum HomeCommand {
     /// it on again loses nothing. Prints `+`, `~` or `-` and a path per
     /// file it adds, changes or removes; prints nothing, and writes nothing,
     /// when the directory already matches. Only the files it owns are
-    /// touched: `.git` and anything else in the directory stay.
+    /// touched: `.git` and anything else in the directory stay. Links in
+    /// menus and ids inside page documents are not checked yet.
     Export {
         #[arg(long)]
         config: PathBuf,
