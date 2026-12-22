@@ -155,7 +155,8 @@ pub async fn checkin(
     };
     let now = state.clock.now();
     let now_unix = now.timestamp();
-    if (now_unix - headers.timestamp).abs() > CLOCK_SKEW_SECS {
+    // The header is a number the sender chose; compare without overflow.
+    if now_unix.abs_diff(headers.timestamp) > CLOCK_SKEW_SECS.unsigned_abs() {
         return refuse("window");
     }
     // The registered keys, read live so revoking takes effect at once.
@@ -175,6 +176,12 @@ pub async fn checkin(
     };
     if verify_checkin(&[key], &body, &headers).is_err() {
         return refuse("signature");
+    }
+    // One id, one transport: a host id that is also in the polled list would
+    // write the polled host's status row. Settings cannot see that list, so the
+    // check lives here.
+    if cr.hosts.iter().any(|p| p.id == host_id) {
+        return refuse("shared_id");
     }
     // Only a verified request touches the caches: an attacker who knows a key
     // id cannot fill them, or spend the host's budget, with garbage.

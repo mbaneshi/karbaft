@@ -63,6 +63,11 @@ struct Rig {
 
 /// A control room whose registered outbound host is `ger`.
 async fn rig() -> Rig {
+    rig_with(vec![]).await
+}
+
+/// The same, with `polled` as the control room's polled hosts.
+async fn rig_with(polled: Vec<karb_core::config::FleetHost>) -> Rig {
     let dir = tempfile::tempdir().unwrap();
     let cr_doc = pkcs8();
     let key_file = dir.path().join("fleet.key");
@@ -73,7 +78,7 @@ async fn rig() -> Rig {
             signing_key_file: key_file,
             poll_secs: 300,
             stale_after_secs: 900,
-            hosts: vec![],
+            hosts: polled,
         }),
         ..Config::minimal(dir.path())
     };
@@ -555,4 +560,37 @@ async fn the_registration_is_validated() {
         !ok(vec![host("ger", &k), host("ger", &k)]),
         "ids are unique"
     );
+}
+
+#[tokio::test]
+async fn extreme_timestamps_are_refused_without_a_panic() {
+    let rig = rig().await;
+    let state = at_time(&rig.state, T0);
+    let (app, _ob) = checkin_router(&state);
+    for ts in [i64::MIN, i64::MAX, i64::MIN + 1, 0, -1] {
+        let req = request(
+            &rig.host_key,
+            serde_json::to_vec(&checkin(HOST, t0())).unwrap(),
+            ts,
+            &new_nonce(),
+        );
+        let (status, _, body) = send(&app, req).await;
+        assert_eq!(status, StatusCode::UNAUTHORIZED, "timestamp {ts}");
+        assert!(body.is_empty());
+    }
+}
+
+#[tokio::test]
+async fn an_outbound_id_that_is_also_a_polled_host_is_refused() {
+    let polled = karb_core::config::FleetHost {
+        id: HOST.to_string(),
+        base_url: "http://10.77.0.2:7700/".parse().unwrap(),
+        transport: "http".to_string(),
+    };
+    let rig = rig_with(vec![polled]).await;
+    let state = at_time(&rig.state, T0);
+    let (app, _ob) = checkin_router(&state);
+    let (status, _, body) = send(&app, good(&rig.host_key)).await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+    assert!(body.is_empty());
 }
