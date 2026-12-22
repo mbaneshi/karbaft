@@ -400,6 +400,9 @@ async function mock(page: Page, over: Record<string, unknown> = {}) {
 	});
 }
 
+/** See `unstuck.css`. */
+const UNSTUCK = 'e2e/unstuck.css';
+
 /** Wait until tables and sections have settled. */
 async function settle(page: Page) {
 	await page.waitForLoadState('networkidle');
@@ -446,7 +449,7 @@ for (const s of SCREENS) {
 				await page.setViewportSize(size);
 				await open(page, s.path, mode);
 				await settle(page);
-				await expect(page).toHaveScreenshot(`${s.name}-${size.width}-${mode}.png`, { fullPage: true });
+				await expect(page).toHaveScreenshot(`${s.name}-${size.width}-${mode}.png`, { fullPage: true, stylePath: UNSTUCK });
 			});
 		}
 	}
@@ -602,17 +605,17 @@ for (const mode of MODES) {
 		const field = page.locator('.datetime');
 		const hour = page.getByRole('combobox', { name: 'ساعت' });
 		await hour.hover();
-		await expect(field).toHaveScreenshot(`datetime-hover-1280-${mode}.png`);
+		await expect(field).toHaveScreenshot(`datetime-hover-1280-${mode}.png`, { stylePath: UNSTUCK });
 		await hour.click();
 		await expect(page.getByRole('listbox')).toBeVisible();
-		await expect(page).toHaveScreenshot(`datetime-open-1280-${mode}.png`);
+		await expect(page).toHaveScreenshot(`datetime-open-1280-${mode}.png`, { stylePath: UNSTUCK });
 		await page.keyboard.press('Escape');
 
 		await open(page, '/e/post/new', mode);
 		await settle(page);
 		await expect(page.getByRole('combobox', { name: 'ساعت' })).toBeDisabled();
 		await expect(page.getByText('به وقت ایران. اول روز را انتخاب کنید، بعد ساعت را.')).toBeVisible();
-		await expect(page.locator('.datetime')).toHaveScreenshot(`datetime-empty-1280-${mode}.png`);
+		await expect(page.locator('.datetime')).toHaveScreenshot(`datetime-empty-1280-${mode}.png`, { stylePath: UNSTUCK });
 	});
 }
 
@@ -676,6 +679,122 @@ test('Daftar shows _sqlx_migrations under technical details, underscore first, w
 	await expect(card).toHaveCSS('text-decoration-line', 'none');
 });
 
+
+test('page editor on a site without the assistant: opens on the form, the chat says why', async ({ page, external }) => {
+	void external;
+	await mock(page, {
+		'GET /v1/site/info': { site_name: 'کافه نمونه', operator_name: 'ارائه‌دهندهٔ سرویس', bale_bot: true, assistant: false }
+	});
+	await open(page, '/e/page/about', 'light');
+	await settle(page);
+	const ways = page.getByRole('group', { name: 'شیوهٔ ویرایش' });
+	await expect(ways.getByRole('button', { name: 'فرم' })).toHaveAttribute('aria-pressed', 'true');
+	await ways.getByRole('button', { name: 'گفت‌وگو' }).click();
+	await expect(page.getByText('دستیار در این سایت راه‌اندازی نشده است.', { exact: false })).toBeVisible();
+	await expect(page.getByRole('textbox', { name: 'پیام شما' })).toHaveCount(0);
+	// The preview draws after the form: the picture waits for it.
+	await expect(page.frameLocator('iframe').getByRole('heading', { name: 'درباره ما' })).toBeVisible();
+	await expect(page).toHaveScreenshot('page-editor-no-assistant-1280-light.png', { fullPage: true });
+});
+
+for (const size of SIZES) {
+	for (const [name, path] of [['post', '/e/post/tax-1405'], ['page', '/e/page/about']] as const) {
+		test(`${name} editor ${size.width}: save stays in reach and covers no field`, async ({ page, external }) => {
+			void external;
+			await mock(page);
+			await page.setViewportSize(size);
+			await open(page, path, 'light');
+			await settle(page);
+			if (name === 'page') await page.getByRole('group', { name: 'شیوهٔ ویرایش' }).getByRole('button', { name: 'فرم' }).click();
+			const save = page.getByRole('button', { name: 'ذخیره', exact: true });
+			await expect(save).toBeDisabled();
+
+			// Scrolled to the top of a long record, save is on screen and nothing lies over it.
+			await page.evaluate(() => window.scrollTo(0, 0));
+			const top = (await save.boundingBox())!;
+			expect(top.y).toBeGreaterThanOrEqual(0);
+			expect(top.y + top.height).toBeLessThanOrEqual(size.height);
+			const uncovered = await save.evaluate((b) => {
+				const r = b.getBoundingClientRect();
+				return b.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
+			});
+			expect(uncovered).toBe(true);
+			expect(top.height).toBeGreaterThanOrEqual(44);
+			// The one picture of the row as it sticks, on the first screen of a record.
+			if (name === 'post') await expect(page).toHaveScreenshot(`post-editor-stuck-${size.width}-light.png`);
+
+			// At the end of the form the bar sits below the last field.
+			const gap = await save.evaluate((b) => {
+				const bar = b.closest('.actions') as HTMLElement;
+				// The form's end, not the bar: a stuck bar is already "in view".
+				bar.closest('form')!.scrollIntoView({ block: 'end' });
+				const fields = [...bar.closest('form')!.querySelectorAll('input, textarea, select, button')].filter(
+					(e) => !bar.contains(e) && e.getBoundingClientRect().height > 0
+				);
+				const lowest = Math.max(...fields.map((e) => e.getBoundingClientRect().bottom));
+				return bar.getBoundingClientRect().top - lowest;
+			});
+			expect(gap).toBeGreaterThanOrEqual(0);
+
+			// The last field, lying under the bar, is brought above it when the
+			// keyboard reaches it (Tab, or the jump to an error: both are focus()).
+			const clear = await save.evaluate((b) => {
+				const bar = b.closest('.actions') as HTMLElement;
+				const controls = [...bar.closest('form')!.querySelectorAll<HTMLElement>('input, textarea, select, button')].filter(
+					(e) => !bar.contains(e) && e.getBoundingClientRect().height > 0 && !(e as HTMLInputElement).disabled && e.tabIndex >= 0
+				);
+				const last = controls[controls.length - 1];
+				(document.activeElement as HTMLElement | null)?.blur();
+				// Put the field where the bar is: its lower edge at the bottom of the window.
+				window.scrollBy(0, last.getBoundingClientRect().bottom - window.innerHeight + 4);
+				const hidden = last.getBoundingClientRect().bottom > bar.getBoundingClientRect().top;
+				last.focus();
+				return { hidden, gap: bar.getBoundingClientRect().top - last.getBoundingClientRect().bottom };
+			});
+			expect(clear.hidden, 'the test did not put the field under the bar').toBe(true);
+			expect(clear.gap).toBeGreaterThanOrEqual(0);
+			if (process.env.BAR_SHOTS) {
+				await page.screenshot({ path: `${process.env.BAR_SHOTS}/${name}-${size.width}-end.png` });
+				await page.evaluate(() => window.scrollTo(0, 0));
+				await page.screenshot({ path: `${process.env.BAR_SHOTS}/${name}-${size.width}-top.png` });
+			}
+		});
+	}
+}
+
+for (const mode of MODES) {
+	test(`save bar at 360, ${mode}: delete is a full touch target and its icon stands out`, async ({ page, external }) => {
+		void external;
+		await mock(page);
+		await page.setViewportSize({ width: 360, height: 800 });
+		await open(page, '/e/post/tax-1405', mode);
+		await settle(page);
+		const remove = page.getByRole('button', { name: 'حذف', exact: true });
+		const box = (await remove.boundingBox())!;
+		expect(box.width).toBeGreaterThanOrEqual(44);
+		expect(box.height).toBeGreaterThanOrEqual(44);
+
+		// axe does not judge an icon's contrast, so measure it: 3:1 against the bar (WCAG 1.4.11).
+		const ratio = await remove.evaluate((button) => {
+			const paint = document.createElement('canvas').getContext('2d', { willReadFrequently: true })!;
+			const luminance = (color: string) => {
+				paint.fillStyle = color;
+				paint.fillRect(0, 0, 1, 1);
+				const [r, g, b] = [...paint.getImageData(0, 0, 1, 1).data].slice(0, 3).map((v) => {
+					const c = v / 255;
+					return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+				});
+				return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+			};
+			const icon = luminance(getComputedStyle(button.querySelector('svg')!).color);
+			const bar = luminance(getComputedStyle(button.closest('.actions')!).backgroundColor);
+			return (Math.max(icon, bar) + 0.05) / (Math.min(icon, bar) + 0.05);
+		});
+		expect(ratio).toBeGreaterThanOrEqual(3);
+		const results = await new AxeBuilder({ page }).include('.actions').analyze();
+		expect(results.violations).toEqual([]);
+	});
+}
 
 test('page editor: add a block from the visual picker; page blocks only', async ({ page, external }) => {
 	void external;

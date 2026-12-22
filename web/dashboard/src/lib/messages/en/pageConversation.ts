@@ -2,6 +2,8 @@ export const PAGE_CONVERSATION = {
 	ways: 'How to edit',
 	talk: 'Conversation',
 	form: 'Form',
+	notSetUp: 'The assistant is not set up on this site. Edit the page from the form.',
+	aiSettings: 'AI settings',
 	intro: 'Say how this page should change. The assistant proposes, you see the preview, and nothing changes until you approve.',
 	proposal: 'Assistant proposal',
 	proposalHint: 'The page will look like this once you approve.',
