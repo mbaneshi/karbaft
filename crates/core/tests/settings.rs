@@ -338,9 +338,16 @@ async fn a_header_set_back_is_stored_without_the_key() {
         let c: ChromeSettings = serde_json::from_value(ChromeSettings::upgrade(v)).unwrap();
         serde_json::to_value(c).unwrap()
     };
-    for off in [json!({}), json!({"header_stay": false}), json!({"header_stay": ""}), json!({"header_stay": null})] {
+    for off in [
+        json!({}),
+        json!({"header_stay": false}),
+        json!({"header_stay": ""}),
+        json!({"header_stay": null}),
+    ] {
         assert!(stored(off.clone()).get("header_stay").is_none(), "{off}");
     }
-    assert_eq!(stored(json!({"header_stay": true}))["header_stay"], json!(true));
+    assert_eq!(
+        stored(json!({"header_stay": true}))["header_stay"],
+        json!(true)
+    );
 }
-

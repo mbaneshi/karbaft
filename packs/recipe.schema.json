@@ -1,0 +1,202 @@
+{
+  "$defs": {
+    "Business": {
+      "additionalProperties": false,
+      "description": "The keys of a vars file ([`pack::VAR_KEYS`]), with the same limits and\nforms: a phone takes digits, `+`, `-` and spaces; `map_link` an\n`https://` link; `instagram` a page name or its link.",
+      "properties": {
+        "address": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "business_name": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "city": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "hours": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "instagram": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "map_link": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "mobile": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "phone": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "tagline": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "type": "object"
+    },
+    "Lang": {
+      "description": "A language a site can publish in (ADR 0028). A closed list: each carries\nits own save rule, and adding one is a code change.",
+      "enum": [
+        "fa",
+        "ar",
+        "en"
+      ],
+      "type": "string"
+    },
+    "Languages": {
+      "additionalProperties": false,
+      "properties": {
+        "base": {
+          "$ref": "#/$defs/Lang",
+          "default": "fa",
+          "description": "The language owner-written text is in; it also decides how that text\nis normalised on save.",
+          "x-hidden": true,
+          "x-label": "زبان اصلی"
+        },
+        "enabled": {
+          "default": [],
+          "description": "Extra languages switched on, never the base and never twice.",
+          "items": {
+            "$ref": "#/$defs/Lang"
+          },
+          "type": "array",
+          "x-hidden": true,
+          "x-label": "زبان‌های دیگر"
+        }
+      },
+      "type": "object"
+    },
+    "RecipeTheme": {
+      "additionalProperties": false,
+      "description": "The theme keys a recipe may set. Each is a key of the site's theme\nsettings, so the values and their checks are the theme's own.",
+      "properties": {
+        "accent": {
+          "description": "The brand's second colour, `#RRGGBB`.",
+          "pattern": "^#[0-9A-Fa-f]{6}$",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "look": {
+          "description": "A look id from `design/tokens/looks.json` (`soft`, `minimal`, ...):\nshape, depth, borders and pattern, never a colour.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "primary": {
+          "description": "The brand's main colour, `#RRGGBB`. Giving it or `accent` switches\nthe theme to the business's own colours.",
+          "pattern": "^#[0-9A-Fa-f]{6}$",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "roundness": {
+          "description": "`sharp`, `soft` or `round`, as the theme names them.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "type_pair": {
+          "description": "The pair of typefaces, by the theme's own id (`vazirmatn`, ...).",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "One site, as choices.",
+  "properties": {
+    "business": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Business"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "What a person typed about the business; it fills the pack's\n`{{key}}` placeholders, as data."
+    },
+    "direction": {
+      "description": "One of the pack's own directions, by id (`karb pack directions`\nlists them): a whole theme and some block variants. Left out, the\npack as written.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "languages": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Languages"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "The site's base language and its extra languages. The base language\ndecides the reading direction of the pages. Left out, the pack's."
+    },
+    "pack": {
+      "description": "The industry pack: a built-in name (`professional`) or a directory\nholding a `pack.json` (`packs/dental`).",
+      "type": "string"
+    },
+    "recipe": {
+      "description": "The recipe format: `1`.",
+      "format": "uint32",
+      "minimum": 0,
+      "type": "integer"
+    },
+    "theme": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/RecipeTheme"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Changes to the theme, on top of the direction's."
+    }
+  },
+  "required": [
+    "recipe",
+    "pack"
+  ],
+  "title": "Recipe",
+  "type": "object"
+}

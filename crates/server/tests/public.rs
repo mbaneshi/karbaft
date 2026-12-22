@@ -267,9 +267,11 @@ async fn public_chrome_icon_switch_and_script_budget() {
     // The site icon is a same-origin file (never a data: placeholder).
     assert!(body.contains("<link rel=\"icon\" href=\"/admin/favicon.svg\""));
     assert!(!body.contains("href=\"data:"));
-    // Logo and name link home, in the header and the footer.
-    let brand = "<a class=\"brand\" href=\"/\"><img class=\"brand-mark\"";
+    // The name links home, in the header and the footer; with no logo
+    // uploaded there is no picture beside it.
+    let brand = "<a class=\"brand\" href=\"/\">";
     assert!(body.matches(brand).count() >= 2);
+    assert!(!body.contains("<img class=\"brand-mark\""));
     // The light/dark switch is hidden until the script shows it (no JS:
     // the OS decides).
     assert!(body.contains("data-mode-switch aria-label=\"حالت تیره\" hidden>"));
@@ -350,7 +352,10 @@ async fn a_header_that_stays_writes_its_rule_and_a_site_without_it_gets_todays_b
     };
     set(true, 0).await;
     let (_, on) = get_page(&app, "/").await;
-    assert!(on.contains("<nav class=\"site-nav\" data-stay aria-label="), "{on}");
+    assert!(
+        on.contains("<nav class=\"site-nav\" data-stay aria-label="),
+        "{on}"
+    );
     // The one rule, from the tablet screen up, on a screen at least as tall.
     assert!(
         on.contains("@media (min-width:40rem) and (min-height:40rem){.site-nav[data-stay]{position:sticky;inset-block-start:0;z-index:10}html{scroll-padding-block-start:5rem}}"),
