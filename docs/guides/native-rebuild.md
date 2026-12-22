@@ -32,3 +32,34 @@ How an existing website (one of ours, or a customer's) becomes a native KarBaft 
 ## Pilot: taban (2026-12-17)
 
 The native pack of 2026-12-12 (6 pages, 4 posts, 6 galleries) renders inner pages at full coverage. The home page covers 72 % of the frozen home's lines (13 of 47 missing), all of them deliberate or cosmetic: the clinic video (no video block, founder decision), "online booking" wording (replaced by a booking request form), and a gallery that shows different cases on each load. Missing pieces for a closer match: a video block; a "random from gallery" option; a page-background colour (not planned, by design).
+
+## A static course or knowledge site: the importer
+
+`scripts/course_site_to_pack.py` reads such a site over public HTTP (its sitemap, then one page at a time) and writes a pack folder (`pack.json` and `report.txt`). It writes to no server, and running it twice gives the same pack.
+
+```sh
+python3 scripts/course_site_to_pack.py --base https://<site> --cache <folder> --out <pack-dir>
+python3 -m unittest discover -s scripts -p 'test_course_site_to_pack.py'
+```
+
+- **What it brings:** every course chapter and reading page, and every plain page (`/<name>.html`: home, about, concept, place and hub pages) as one page each; the page's headline when the site keeps it in the header; formulas as MathML; the site's name, menu and footer note; an alias for every old address, so `/about.html` and `/library/c/<course>/004.html` keep answering 200; the original title, description, canonical and JSON-LD of each address.
+- **What it leaves out, and counts in the report:** pages that are built by their own scripts (the atlas), and pages under a language folder (`/en/...`), because a translation lives beside its page (ADR 0028). A link to a page that was left out keeps pointing at the original site, so nothing answers 404 while the rest is moved.
+- **What it cannot do:** the look. The result is the same words in KarBaft's own theme, as running text. Card grids, a dark theme, filters and search on a hub page are theme and block work, not import work.
+- **Before a preview:** write a `privacy` page (the footer always links to it; the imported site has none), and set `base_url` to the site's own address when comparing canonicals, because a full-address canonical is kept only on the site's own host.
+
+## Pilot: farzanica (2026-12-22)
+
+Run on a scratch site on a laptop; nothing was applied to any server. Of the 479 addresses in the sitemap, 333 were imported (271 library pages and 62 plain pages), 104 are English copies and 42 are atlas pages.
+
+| Check | Result |
+|---|---|
+| Imported addresses that answer 200 at their old address | 333 of 333 (and all 338 alias rows) |
+| Title, description, canonical and JSON-LD equal to the original | 333 of 333 |
+| Share of the original page's words found on the new page | 0.99 on average, 0.92 at the lowest |
+| Pages that render empty | 0 |
+| Broken links between imported pages | 0 (the footer's `/privacy` is the one missing page) |
+| Links that still leave for the original site | 84: 45 to the atlas, 39 that are already broken on the original |
+
+The lowest word shares are short chapter title pages, where the original's own contents box (replaced by `[TOC]`) weighs most. `scripts/site-parity.cjs` passes on the home page, about, a concept, a place, the library index and a long chapter; on `disciplines.html` it reports 86 % because of three lines of page chrome (the skip link and a footer text that differs per page on the original).
+
+Still to build for this site: the atlas (island blocks, #445), a look that matches the original (dark theme, card grids), the English text through the language layer (#574), series navigation (#441).
