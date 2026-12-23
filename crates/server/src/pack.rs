@@ -377,15 +377,24 @@ fn module_ids(state: &AppState) -> Vec<String> {
         .unwrap_or_default()
 }
 
-/// Whether `module` is on once the pack is applied: as the pack's list says
-/// when it has one, as the site has it otherwise. The kernel and the control
-/// room's module are never the pack's to switch.
+/// Whether `module` is sold on this site and not yet unlocked here.
+fn locked(state: &AppState, module: &str) -> bool {
+    let list = state.modules.list();
+    list.as_array().is_some_and(|a| {
+        a.iter()
+            .any(|m| m["id"] == module && m.get("locked").is_some())
+    })
+}
+
+/// Whether the pack counts on `module`: as the pack's list says when it has
+/// one, as the site has it (or will once it is unlocked) otherwise. The kernel
+/// and the control room's module are never the pack's to switch.
 fn will_enable(state: &AppState, pack: &Pack, module: &str) -> bool {
     match &pack.modules {
         Some(list) if module != KERNEL_MODULE && module != FLEET_MODULE => {
             list.iter().any(|m| m == module)
         }
-        _ => state.modules.is_enabled(module),
+        _ => state.modules.is_enabled(module) || locked(state, module),
     }
 }
 
@@ -412,7 +421,8 @@ fn check_modules(state: &AppState, pack: &Pack) -> anyhow::Result<()> {
 }
 
 /// Switches the modules to the pack's list (see the module notes): one
-/// `module` change per module, `<id> on` or `<id> off`.
+/// `module` change per module, `<id> on` or `<id> off`. A module the site has
+/// not unlocked stays off, and the change says so.
 async fn apply_modules(
     state: &AppState,
     ctx: &Ctx,
@@ -434,6 +444,13 @@ async fn apply_modules(
             out.push(PackChange::Kept {
                 kind: "module".into(),
                 slug,
+            });
+            continue;
+        }
+        if want && locked(state, &id) {
+            out.push(PackChange::Kept {
+                kind: "module".into(),
+                slug: format!("{id} off (not unlocked: unlock it on the features page)"),
             });
             continue;
         }
@@ -1267,6 +1284,15 @@ pub async fn apply(
             kind: "seed".into(),
             slug: slug.clone(),
         };
+        // Added by a later apply, once the module is unlocked.
+        if locked(state, &def.module) {
+            gone.insert(row.key.clone());
+            out.push(PackChange::Kept {
+                kind: "seed".into(),
+                slug: format!("{slug} (not added: {} is not unlocked)", def.module),
+            });
+            continue;
+        }
         if seed_keys_in(&row.data).iter().any(|k| gone.contains(*k)) {
             gone.insert(row.key.clone());
             out.push(kept);

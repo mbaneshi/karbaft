@@ -9,7 +9,9 @@ use karb_core::ctx::Ctx;
 use karb_core::db;
 use karb_core::entitlement::{self, Gate};
 use karb_core::ids::UuidV7;
-use karb_core::module::{Capabilities, Entitled, Module, ModuleBuilder, ModuleRegistry};
+use karb_core::module::{
+    Capabilities, Entitled, Module, ModuleBuilder, ModuleRegistry, module_features,
+};
 use karb_core::policy::RolePolicy;
 use karb_core::settings::Registry;
 use karb_core::wallet::{self, PriceList, UnitPrice, WalletCtx};
@@ -70,7 +72,8 @@ impl Site {
     async fn boot(dir: &std::path::Path, clock: Arc<TestClock>, sold: bool) -> Site {
         let pool = db::open(dir).await.unwrap();
         let list = sold.then(|| prices("30d"));
-        let gate = Arc::new(Gate::new(pool.clone(), clock.clone(), list));
+        let known = module_features(&[Box::new(Notes) as Box<dyn Module>]).unwrap();
+        let gate = Arc::new(Gate::new(pool.clone(), clock.clone(), list, known));
         gate.close_ended(Arc::new(UuidV7)).await.unwrap();
         let mut commands = Commands::new(Arc::new(RolePolicy));
         let registry = ModuleRegistry::build_gated(
@@ -124,8 +127,13 @@ impl Site {
     }
 
     async fn buy(&self) -> Result<Value, CommandError> {
-        let input = json!({"feature": FEATURE});
-        self.run(&self.owner, "entitlement.purchase", input).await
+        self.buy_shown("30d", FAKE_PRICE).await
+    }
+
+    /// Buys what the buyer was shown.
+    async fn buy_shown(&self, unit: &str, amount: i64) -> Result<Value, CommandError> {
+        self.run(&self.owner, "entitlement.purchase", purchase(unit, amount))
+            .await
     }
 
     async fn expire(&self) -> Value {
@@ -160,6 +168,10 @@ impl Site {
     fn entry(&self) -> Value {
         self.registry.list()[0].clone()
     }
+}
+
+fn purchase(unit: &str, amount: i64) -> Value {
+    json!({"feature": FEATURE, "unit": unit, "amount_rial": amount})
 }
 
 fn start() -> Arc<TestClock> {
@@ -237,11 +249,10 @@ async fn an_agent_may_not_buy_and_only_the_operator_grants() {
     let site = Site::boot(dir.path(), start(), true).await;
     site.topup().await;
     let agent = Actor::agent_for(&site.owner);
-    let input = json!({"feature": FEATURE});
-    let r = site
-        .run(&agent, "entitlement.purchase", input.clone())
-        .await;
+    let input = purchase("30d", FAKE_PRICE);
+    let r = site.run(&agent, "entitlement.purchase", input).await;
     assert_eq!(code_of(r.unwrap_err()), "auth.forbidden");
+    let input = json!({"feature": FEATURE});
     for actor in [&site.owner, &agent] {
         let r = site.run(actor, "entitlement.grant", input.clone()).await;
         assert_eq!(code_of(r.unwrap_err()), "auth.forbidden");
@@ -415,7 +426,8 @@ async fn a_finer_feature_is_sold_and_asked_by_its_key() {
     let pool = db::open(dir.path()).await.unwrap();
     let mut list = prices("30d");
     list.units[0].capability = "feature:ai.writer".into();
-    let gate = Gate::new(pool.clone(), start(), Some(list));
+    let asked = ["ai.writer".to_owned()].into();
+    let gate = Gate::new(pool.clone(), start(), Some(list), asked);
     let ask = |key: &str| karb_core::module::Entitlements::entitled(&gate, key);
     karb_core::module::Entitlements::refresh(&gate)
         .await
@@ -461,7 +473,108 @@ async fn a_period_outside_the_list_is_refused() {
     .execute(&pool)
     .await
     .unwrap();
-    let gate = Gate::new(pool, start(), None);
+    let gate = Gate::new(pool, start(), None, ["module:notes".to_owned()].into());
     let r = karb_core::module::Entitlements::refresh(&gate).await;
     assert!(r.unwrap_err().to_string().contains("30d or 365d"));
+}
+
+#[tokio::test]
+async fn a_feature_has_one_period_on_the_price_list() {
+    let mut list = prices("30d");
+    for unit in ["365d", "30d"] {
+        let mut two = list.clone();
+        two.units.push(prices(unit).units.remove(0));
+        let error = two.validate().unwrap_err().to_string();
+        assert!(error.contains("one period per feature"), "{error}");
+    }
+    // Metered capabilities are priced by unit, as many as there are.
+    list.units[0].capability = "storage".into();
+    let mut second = list.units[0].clone();
+    second.unit = "gb_day".into();
+    list.units.push(second);
+    assert!(list.validate().is_ok());
+}
+
+/// The purchase names what the buyer saw, and takes nothing for anything else.
+#[tokio::test]
+async fn a_price_that_is_not_the_one_shown_is_not_charged() {
+    let dir = tempfile::tempdir().unwrap();
+    let site = Site::boot(dir.path(), start(), true).await;
+    site.topup().await;
+    for (unit, amount) in [
+        ("30d", FAKE_PRICE - 1),
+        ("30d", FAKE_PRICE + 1),
+        ("365d", FAKE_PRICE),
+    ] {
+        let refused = code_of(site.buy_shown(unit, amount).await.unwrap_err());
+        assert!(refused.contains("price_changed"), "{refused}");
+        assert!(refused.contains("قیمت تغییر کرده است"), "{refused}");
+    }
+    let bare = json!({"feature": FEATURE});
+    let r = site.run(&site.owner, "entitlement.purchase", bare).await;
+    assert!(r.is_err(), "a purchase carries its price");
+    assert_eq!(site.rows().await, 0);
+    assert_eq!(site.balance().await, FAKE_TOPUP);
+}
+
+#[tokio::test]
+async fn a_name_no_gate_knows_is_neither_sold_nor_granted() {
+    let dir = tempfile::tempdir().unwrap();
+    let pool = db::open(dir.path()).await.unwrap();
+    let known = module_features(&[Box::new(Notes) as Box<dyn Module>]).unwrap();
+    for name in [
+        "feature:shop.checkout",
+        "feature:module:nots",
+        "feature:module:site",
+        "feature:Notes",
+    ] {
+        let mut list = prices("30d");
+        list.units[0].capability = name.into();
+        let error = entitlement::check_sold(&list, &known).unwrap_err();
+        assert!(error.to_string().contains(name), "{error}");
+        let gate = Gate::new(pool.clone(), start(), Some(list), known.clone());
+        let r = karb_core::module::Entitlements::refresh(&gate).await;
+        assert!(r.is_err(), "{name}");
+    }
+    assert!(entitlement::check_sold(&prices("30d"), &known).is_ok());
+    pool.close().await;
+
+    let other = tempfile::tempdir().unwrap();
+    let site = Site::boot(other.path(), start(), true).await;
+    site.topup().await;
+    let operator = Actor::job(&[entitlement::GRANT_PERMISSION]);
+    let buy = json!({"feature": "shop.checkout", "unit": "30d", "amount_rial": FAKE_PRICE});
+    let grant = json!({"feature": "shop.checkout"});
+    for (actor, name, input) in [
+        (&site.owner, "entitlement.purchase", buy),
+        (&operator, "entitlement.grant", grant),
+    ] {
+        let refused = code_of(site.run(actor, name, input).await.unwrap_err());
+        assert!(refused.contains("unknown"), "{name}: {refused}");
+    }
+    assert_eq!(site.rows().await, 0);
+    assert_eq!(site.balance().await, FAKE_TOPUP);
+}
+
+#[tokio::test]
+async fn a_held_feature_is_renewable_in_its_last_days_from_its_old_end() {
+    let dir = tempfile::tempdir().unwrap();
+    let site = Site::boot(dir.path(), start(), true).await;
+    site.topup().await;
+    let bought = site.clock.now();
+    site.buy().await.unwrap();
+    let end = bought + Duration::days(30);
+    assert!(site.entry().get("renewable").is_none());
+    site.clock
+        .set(end - Duration::days(3) - Duration::seconds(1));
+    assert!(site.entry().get("renewable").is_none());
+    site.clock.set(end - Duration::days(3));
+    assert_eq!(
+        site.entry()["renewable"],
+        json!({"feature": FEATURE, "unit": "feature:module:notes", "expires_at": to_db(end)})
+    );
+    let out = site.buy().await.unwrap();
+    assert_eq!(out["expires_at"], to_db(end + Duration::days(30)));
+    assert!(site.entry().get("renewable").is_none(), "renewed");
+    assert_eq!(site.balance().await, FAKE_TOPUP - 2 * FAKE_PRICE);
 }

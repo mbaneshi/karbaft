@@ -47,6 +47,10 @@ const LAST_RELEASE_MODULES: &[&str] = &[
     "aliases",
 ];
 
+fn purchase_shop() -> Value {
+    json!({"feature": "module:shop", "unit": "30d", "amount_rial": FAKE_PRICE})
+}
+
 fn modules() -> Vec<Box<dyn Module>> {
     let mut m: Vec<Box<dyn Module>> = vec![Box::new(SiteModule)];
     m.extend(karb_modules::all());
@@ -126,7 +130,9 @@ async fn a_site_from_the_last_release_keeps_everything_that_was_on() {
     state.pool.close().await;
 
     // Selling every one of them later still takes nothing from this site.
-    let units = LAST_RELEASE_MODULES.iter().map(|m| sold(m)).collect();
+    // The kernel's own module is not one to sell.
+    let sellable = LAST_RELEASE_MODULES.iter().filter(|m| **m != "site");
+    let units = sellable.map(|m| sold(m)).collect();
     operator_sells(dir.path(), units).await;
     let state = build_state(
         Config::minimal(dir.path()),
@@ -229,7 +235,7 @@ impl T {
     }
 
     async fn buy(&self) -> (StatusCode, Value) {
-        let input = json!({"feature": "module:shop"});
+        let input = purchase_shop();
         let uri = "/v1/commands/entitlement.purchase";
         self.call("POST", uri, Some(input)).await
     }
@@ -364,7 +370,7 @@ async fn the_site_owner_has_no_way_to_raise_their_own_access() {
                   VALUES ('module:shop', 'grant', 'x', '2020-01-01T00:00:00.000Z')";
     let tries: Vec<(&str, &str, Value)> = vec![
         ("POST", "/v1/commands/entitlement.grant", grant.clone()),
-        ("POST", "/v1/commands/entitlement.purchase", grant),
+        ("POST", "/v1/commands/entitlement.purchase", purchase_shop()),
         ("POST", "/v1/commands/modules.set_enabled", on),
         ("POST", "/v1/commands/site_entitlement.create", data.clone()),
         ("POST", "/v1/entities/site_entitlement", data),
@@ -511,7 +517,9 @@ async fn a_feature_price_reaches_only_someone_who_may_spend() {
     wallet::topup(&WalletCtx::new(&t.state.pool, &ctx), paid, "test")
         .await
         .unwrap();
-    assert_eq!(t.buy().await.0, StatusCode::OK);
+    let shown = json!({"feature": "module:shop", "unit": "30d", "amount_rial": MARKED_PRICE});
+    let uri = "/v1/commands/entitlement.purchase";
+    assert_eq!(t.call("POST", uri, Some(shown)).await.0, StatusCode::OK);
     check().await;
     let books = carriers(&t, Some(&books)).await;
     assert!(books.contains(&"/v1/wallet/ledger"), "{books:?}");
@@ -544,4 +552,106 @@ async fn a_price_list_with_another_period_stops_the_start() {
     .await;
     let error = r.err().expect("the start is refused").to_string();
     assert!(error.contains("30d or 365d"), "{error}");
+}
+
+/// What the demo builder runs on a new site: a pack whose modules are sold.
+#[cfg(feature = "appointments")]
+#[tokio::test]
+async fn a_pack_applies_on_a_new_site_with_priced_modules() {
+    use karb_server::pack::{self, PackVars};
+    let dir = tempfile::tempdir().unwrap();
+    operator_sells(dir.path(), vec![sold("appointments"), sold("leads")]).await;
+    let (app, state) = build_app_with(
+        Config::minimal(dir.path()),
+        modules(),
+        Capabilities::default(),
+    )
+    .await
+    .unwrap();
+    let dental = pack::from_path(std::path::Path::new(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../packs/dental"
+    )))
+    .unwrap();
+    for dry_run in [true, false] {
+        let lines: Vec<String> = pack::apply(&state, &dental, &PackVars::default(), dry_run)
+            .await
+            .unwrap_or_else(|e| panic!("{e:#}"))
+            .iter()
+            .map(ToString::to_string)
+            .collect();
+        for module in ["appointments", "leads"] {
+            let said = format!("= module {module} off (not unlocked");
+            assert!(lines.iter().any(|l| l.starts_with(&said)), "{lines:?}");
+            assert!(!state.modules.is_enabled(module));
+        }
+        let skipped = "(not added: appointments is not unlocked)";
+        assert!(lines.iter().any(|l| l.ends_with(skipped)), "{lines:?}");
+    }
+    // The pages are there and answer; nothing was given away.
+    for page in dental.pages.iter().filter(|p| p.published) {
+        let slug = page.slug.as_str();
+        let uri = if slug == "home" {
+            "/".to_owned()
+        } else {
+            format!("/{slug}")
+        };
+        let res = app
+            .clone()
+            .oneshot(req("GET", &uri, None, None))
+            .await
+            .unwrap();
+        assert_eq!(res.status(), StatusCode::OK, "{uri}");
+    }
+    let held: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM site_entitlement")
+        .fetch_one(&state.pool)
+        .await
+        .unwrap();
+    assert_eq!(held, 0);
+
+    // Once unlocked, the same pack adds the rows it left out.
+    let operator = Ctx::system(Actor::job(&["entitlement:grant"]));
+    let input = json!({"feature": "module:appointments"});
+    state
+        .commands
+        .run(&operator, "entitlement.grant", input)
+        .await
+        .unwrap();
+    let lines = pack::apply(&state, &dental, &PackVars::default(), false)
+        .await
+        .unwrap();
+    assert!(
+        lines
+            .iter()
+            .any(|c| c.to_string() == "+ seed location main"),
+    );
+}
+
+#[tokio::test]
+async fn a_price_for_a_name_nothing_asks_stops_the_start() {
+    let dir = tempfile::tempdir().unwrap();
+    let pool = karb_core::db::open(dir.path()).await.unwrap();
+    let mut unit = sold("shop");
+    unit.capability = "feature:shop.checkout".into();
+    let list = PriceList {
+        units: vec![unit],
+        ..PriceList::default()
+    };
+    sqlx::query(
+        "INSERT INTO wallet_price_list (id, value, version, updated_by, updated_at)
+         VALUES (1, ?, 1, 'x', 'x')",
+    )
+    .bind(serde_json::to_string(&list).unwrap())
+    .execute(&pool)
+    .await
+    .unwrap();
+    pool.close().await;
+    let r = build_state(
+        Config::minimal(dir.path()),
+        modules(),
+        Capabilities::default(),
+    )
+    .await;
+    let error = r.err().expect("the start is refused").to_string();
+    assert!(error.contains("shop.checkout"), "{error}");
 }

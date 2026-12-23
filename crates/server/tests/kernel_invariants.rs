@@ -1489,7 +1489,7 @@ async fn prepare(w: &World, name: &str) -> Value {
             karb_core::wallet::topup(&wallet, 1000, "k1-topup")
                 .await
                 .unwrap();
-            json!({"feature": "module:k1probe"})
+            json!({"feature": "module:k1probe", "unit": "30d", "amount_rial": 100})
         }
         "entitlement.grant" => json!({"feature": "module:k1probe"}),
         // One entitlement ending soon (the owner is told), one module on

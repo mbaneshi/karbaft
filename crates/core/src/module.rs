@@ -359,6 +359,10 @@ pub enum Entitled {
 #[async_trait]
 pub trait Entitlements: Send + Sync {
     fn entitled(&self, feature: &str) -> Entitled;
+    /// `(unit, end)` of a held feature whose next period may be paid now.
+    fn renewal(&self, _feature: &str) -> Option<(String, String)> {
+        None
+    }
     /// Reads what [`Entitlements::entitled`] answers from.
     async fn refresh(&self) -> anyhow::Result<()> {
         Ok(())
@@ -517,6 +521,19 @@ impl Command for SetEnabled {
 /// The feature key of a whole module.
 pub(crate) fn module_feature(id: &str) -> String {
     format!("module:{id}")
+}
+
+/// The feature keys of `modules`, the kernel's own excepted: what a gate
+/// over them can be asked, and so what may be sold.
+pub fn module_features(modules: &[Box<dyn Module>]) -> anyhow::Result<BTreeSet<String>> {
+    let mut keys = BTreeSet::new();
+    for m in modules {
+        let manifest: Manifest = toml::from_str(m.manifest())?;
+        if manifest.id != "site" {
+            keys.insert(module_feature(&manifest.id));
+        }
+    }
+    Ok(keys)
 }
 
 /// Decides one module's switch and writes it, with its event, when it
@@ -1058,6 +1075,10 @@ impl ModuleRegistry {
                             "unit": unit,
                             "trial_available": false,
                         });
+                    }
+                    if let Some((unit, expires)) = self.inner.gate.renewal(&feature) {
+                        entry["renewable"] =
+                            json!({"feature": feature, "unit": unit, "expires_at": expires});
                     }
                     entry
                 })

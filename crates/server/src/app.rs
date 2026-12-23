@@ -688,7 +688,8 @@ async fn build_parts(
     karb_core::site::source::register("site", crate::posts_source::decl())?;
     // A module the operator sells is on only while the site is entitled.
     let prices = config.wallet.as_ref().and_then(|w| w.prices.clone());
-    let gate = Arc::new(Gate::new(pool.clone(), clock.clone(), prices));
+    let sold = karb_core::module::module_features(&modules)?;
+    let gate = Arc::new(Gate::new(pool.clone(), clock.clone(), prices, sold));
     gate.close_ended(ids.clone()).await?;
     let modules = ModuleRegistry::build_gated(
         modules,

@@ -2,10 +2,12 @@
 //! registry asks ([`crate::module::Entitlements`]).
 //!
 //! A feature is a key such as `module:shop` or `shop.checkout`
-//! ([`is_feature_key`]); a module's is `module:<id>`. A feature is gated only
-//! where the operator's price list holds the unit `feature:<key>`:
-//! capability = that name, unit = the period (`30d` or `365d`),
-//! `rial_per_unit` = the amount for the period. Every other feature is free. A feature is entitled while one of its rows has started, has not
+//! ([`is_feature_key`]); a module's is `module:<id>`. A gate is built with
+//! the keys something asks it about ([`crate::module::module_features`]), and
+//! only those are sold or granted. A feature is gated only where the
+//! operator's price list holds the unit `feature:<key>`: capability = that
+//! name, unit = the period (`30d` or `365d`), `rial_per_unit` = the amount for
+//! the period; one period per feature. Every other feature is free. A feature is entitled while one of its rows has started, has not
 //! ended and is not revoked. A row seen past its end is closed (`ended_at`)
 //! and never counts again, whatever the clock says later. A clock set back
 //! does not move the gate's time back ([`Floor`]). No entitlement ending
@@ -26,7 +28,7 @@ use schemars::JsonSchema;
 use serde::Deserialize;
 use serde_json::{Value, json};
 use sqlx::{Sqlite, SqliteConnection, SqlitePool, Transaction};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, Mutex, RwLock};
 use std::time::Instant;
 
@@ -75,8 +77,35 @@ fn unit_name(feature: &str) -> String {
     format!("feature:{feature}")
 }
 
+/// Every feature the list sells is one of `known`.
+pub fn check_sold(list: &PriceList, known: &BTreeSet<String>) -> anyhow::Result<()> {
+    for u in &list.units {
+        if let Some(feature) = u.capability.strip_prefix("feature:") {
+            anyhow::ensure!(
+                known.contains(feature),
+                "units: {}: this build has no such feature to sell",
+                u.capability
+            );
+        }
+    }
+    Ok(())
+}
+
 /// `(feature, starts_at, expires_at, ended_at)` of every row not revoked.
 type Held = Vec<(String, String, Option<String>, Option<String>)>;
+
+/// When the last of `feature`'s open rows ends; no end is the far future.
+fn last_end(held: &Held, feature: &str) -> Result<Option<DateTime<Utc>>, chrono::ParseError> {
+    let mut last = None;
+    for (_, _, expires, _) in held.iter().filter(|h| h.0 == feature && h.3.is_none()) {
+        let end = match expires {
+            Some(e) => DateTime::parse_from_rfc3339(e)?.with_timezone(&Utc),
+            None => DateTime::<Utc>::MAX_UTC,
+        };
+        last = last.max(Some(end));
+    }
+    Ok(last)
+}
 
 async fn held(conn: &mut SqliteConnection) -> sqlx::Result<Held> {
     sqlx::query_as(
@@ -142,6 +171,8 @@ impl Floor {
 
 /// The gate: the price list and the site's rows, read into memory.
 pub struct Gate {
+    /// The feature keys something asks about.
+    known: BTreeSet<String>,
     pool: SqlitePool,
     clock: Arc<dyn Clock>,
     /// `[wallet.prices]` of the site config, which wins over the stored list.
@@ -151,8 +182,14 @@ pub struct Gate {
 }
 
 impl Gate {
-    pub fn new(pool: SqlitePool, clock: Arc<dyn Clock>, prices: Option<PriceList>) -> Gate {
+    pub fn new(
+        pool: SqlitePool,
+        clock: Arc<dyn Clock>,
+        prices: Option<PriceList>,
+        known: BTreeSet<String>,
+    ) -> Gate {
         Gate {
+            known,
             pool,
             clock,
             prices,
@@ -205,18 +242,16 @@ impl Gate {
     async fn offers(&self) -> anyhow::Result<BTreeMap<String, Offer>> {
         let (list, _) = wallet::prices(&self.pool, self.prices.as_ref()).await?;
         list.validate()?;
+        check_sold(&list, &self.known)?;
         let units = list.units.into_iter();
         Ok(units
             .filter_map(|u| {
                 let feature = u.capability.strip_prefix("feature:")?;
-                // The kernel's own module is never for sale.
-                (is_feature_key(feature) && feature != "module:site").then(|| {
-                    let offer = Offer {
-                        unit: u.unit,
-                        rial: u.rial_per_unit,
-                    };
-                    (feature.to_owned(), offer)
-                })
+                let offer = Offer {
+                    unit: u.unit,
+                    rial: u.rial_per_unit,
+                };
+                Some((feature.to_owned(), offer))
             })
             .collect())
     }
@@ -228,6 +263,17 @@ impl Entitlements for Gate {
         let now = to_db(self.now());
         let s = self.snapshot.read().expect("gate lock");
         s.entitled(feature, &now)
+    }
+
+    fn renewal(&self, feature: &str) -> Option<(String, String)> {
+        let now = self.now();
+        let s = self.snapshot.read().expect("gate lock");
+        if s.entitled(feature, &to_db(now)) != Entitled::Yes {
+            return None;
+        }
+        // The same window `entitlement.purchase` accepts.
+        let end = last_end(&s.held, feature).ok()??;
+        (end <= now + Duration::days(ALERT_DAYS)).then(|| (unit_name(feature), to_db(end)))
     }
 
     async fn refresh(&self) -> anyhow::Result<()> {
@@ -272,16 +318,11 @@ fn invalid(path: &str, code: &str, message: &str) -> CommandError {
     CommandError::Invalid(e)
 }
 
-/// The module `feature` switches, or `None` for a finer feature. A key that
-/// is not well formed, or names a module this build lacks, is refused.
-fn module_of<'a>(
-    registry: &ModuleRegistry,
-    feature: &'a str,
-) -> Result<Option<&'a str>, CommandError> {
-    let module = feature.strip_prefix("module:");
-    let known = is_feature_key(feature) && module.is_none_or(|m| registry.ids().any(|id| id == m));
-    if known {
-        Ok(module)
+/// The module `feature` switches, or `None` for a finer feature. A key the
+/// gate is never asked about is refused.
+fn module_of<'a>(gate: &Gate, feature: &'a str) -> Result<Option<&'a str>, CommandError> {
+    if gate.known.contains(feature) {
+        Ok(feature.strip_prefix("module:"))
     } else {
         Err(invalid("/feature", "unknown", "این امکان شناخته نشد."))
     }
@@ -377,6 +418,10 @@ pub struct Purchase {
 pub struct PurchaseInput {
     /// A feature key, e.g. `module:shop`.
     pub feature: String,
+    /// The period the buyer was shown: `30d` or `365d`.
+    pub unit: String,
+    /// The amount the buyer was shown for it.
+    pub amount_rial: i64,
 }
 
 #[async_trait]
@@ -390,7 +435,7 @@ impl Command for Purchase {
 
     async fn execute(&self, ctx: &Ctx, input: PurchaseInput) -> Result<Value, CommandError> {
         let feature = input.feature.as_str();
-        let module = module_of(&self.registry, feature)?;
+        let module = module_of(&self.gate, feature)?;
         if let Some(cap) = module.and_then(|m| self.registry.missing_capability(m)) {
             return Err(CommandError::CapabilityMissing(cap.to_owned()));
         }
@@ -399,6 +444,11 @@ impl Command for Purchase {
         let Some((offer, days)) = offers.get(feature).and_then(|o| Some((o, o.days()?))) else {
             return Err(invalid("/feature", "not_sold", "این امکان فروشی نیست."));
         };
+        // Charged only as shown.
+        if (input.unit.as_str(), input.amount_rial) != (offer.unit.as_str(), offer.rial) {
+            let message = "قیمت تغییر کرده است؛ دوباره نگاه کنید.";
+            return Err(invalid("/amount_rial", "price_changed", message));
+        }
         let now = self.gate.now();
         let mut tx = self
             .gate
@@ -408,19 +458,9 @@ impl Command for Purchase {
             .map_err(db)?;
         // Never paid twice: a feature held past the renewal window is
         // refused, and a renewal inside it starts where the last one ends.
-        let mut from = now;
-        for (f, _, expires, ended) in held(&mut tx).await.map_err(db)? {
-            if f != feature || ended.is_some() {
-                continue;
-            }
-            let end = match expires {
-                Some(e) => DateTime::parse_from_rfc3339(&e)
-                    .map_err(|e| CommandError::Other(e.into()))?
-                    .with_timezone(&Utc),
-                None => DateTime::<Utc>::MAX_UTC,
-            };
-            from = from.max(end);
-        }
+        let rows = held(&mut tx).await.map_err(db)?;
+        let end = last_end(&rows, feature).map_err(|e| CommandError::Other(e.into()))?;
+        let from = end.map_or(now, |end| end.max(now));
         if from > now + Duration::days(ALERT_DAYS) {
             let message = "این امکان همین حالا فعال است.";
             return Err(invalid("/feature", "already_held", message));
@@ -495,7 +535,7 @@ impl Command for Grant {
             });
         }
         let feature = input.feature.as_str();
-        let module = module_of(&self.registry, feature)?;
+        let module = module_of(&self.gate, feature)?;
         self.gate.observe().await?;
         let now = self.gate.now();
         let until = match input.until.as_deref() {
