@@ -52,11 +52,6 @@
         "name": "بلیچینگ (سفید کردن)",
         "price": null,
         "note": "سفید کردن دندان در مطب."
-      },
-      {
-        "name": "مشاورهٔ ایمپلنت",
-        "price": null,
-        "note": "بررسی شرایط و برآورد هزینهٔ ایمپلنت."
       }
     ],
     "area": "{{city}}",
@@ -67,7 +62,7 @@
   },
   "site": {
     "name": "{{business_name|مطب دندانپزشکی دکتر نمونه}}",
-    "tagline": "{{tagline|لبخند سالم، با برنامهٔ درمان روشن}}",
+    "tagline": "{{tagline|معاینه و درمان دندان}}",
     "primary_color": "#0E6E6E",
     "show_tagline": true
   },
@@ -96,10 +91,12 @@
     "header_cta_label": "درخواست نوبت",
     "header_cta_href": "/contact",
     "footer_variant": "columns",
+    "footer_note": "{{council_line?}}",
+    "footer_credit_hidden": true,
     "footer_links": [
       {
         "label": "اینستاگرام",
-        "href": "{{instagram|#}}"
+        "href": "{{instagram?}}"
       },
       {
         "label": "بله (نمونه)",
@@ -148,7 +145,7 @@
                         "id": "t1",
                         "type": "heading",
                         "props": {
-                          "text": "{{tagline|لبخند سالم، با برنامهٔ درمان روشن}}",
+                          "text": "{{tagline|معاینه و درمان دندان}}",
                           "level": 1
                         },
                         "style": {
@@ -286,7 +283,7 @@
                         "type": "contact",
                         "props": {
                           "address": "{{address|خیابان نمونه، ساختمان پزشکان نمونه، طبقهٔ ۲ (نشانی نمونه)}}",
-                          "phone": "{{phone?}}",
+                          "phone": "{{phone|071-00000000}}",
                           "mobile": "{{mobile|0900-000-0000}}",
                           "map_href": "{{map_link?}}"
                         }
@@ -835,45 +832,6 @@
                         "variant": "muted"
                       }
                     ]
-                  },
-                  {
-                    "id": "t76",
-                    "type": "box",
-                    "props": {},
-                    "style": {
-                      "surface": "light",
-                      "pad": "s",
-                      "radius": "card",
-                      "enter": "rise",
-                      "hover": "lift"
-                    },
-                    "children": [
-                      {
-                        "id": "t73",
-                        "type": "image",
-                        "props": {
-                          "image_src": "/static/drawings/treat-implant-still.svg",
-                          "image_alt": "ایمپلنت"
-                        },
-                        "variant": "contained"
-                      },
-                      {
-                        "id": "t74",
-                        "type": "paragraph",
-                        "props": {
-                          "text": "ایمپلنت"
-                        },
-                        "variant": "strong"
-                      },
-                      {
-                        "id": "t75",
-                        "type": "paragraph",
-                        "props": {
-                          "text": "جایگزینی دندان ازدست‌رفته."
-                        },
-                        "variant": "muted"
-                      }
-                    ]
                   }
                 ]
               },
@@ -997,11 +955,6 @@
                       "name": "بلیچینگ (سفید کردن)",
                       "description": "سفید کردن دندان در مطب.",
                       "price": "پس از معاینه"
-                    },
-                    {
-                      "name": "مشاورهٔ ایمپلنت",
-                      "description": "بررسی شرایط و برآورد هزینهٔ ایمپلنت.",
-                      "price": "تماس بگیرید"
                     }
                   ]
                 },
@@ -1065,7 +1018,7 @@
                     "props": {
                       "title": "نشانی و تماس",
                       "address": "{{address|خیابان نمونه، ساختمان پزشکان نمونه، طبقهٔ ۲ (نشانی نمونه)}}",
-                      "phone": "{{phone?}}",
+                      "phone": "{{phone|071-00000000}}",
                       "mobile": "{{mobile|0900-000-0000}}",
                       "map_href": "{{map_link?}}"
                     },

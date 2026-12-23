@@ -22,6 +22,7 @@ mod schedule;
 mod staff;
 pub mod switches;
 pub mod tracking;
+mod upcoming;
 
 pub use block::{services_section, services_source};
 use karb_core::sdk::{JobDecl, Lane, Module, ModuleBuilder};
@@ -54,6 +55,7 @@ impl Module for Appointments {
         m.command_with(|db| staff::Reschedule { db });
         m.command_with(|db| staff::SetStatus { db });
         m.command_with(|db| staff::Day { db });
+        m.command_with(|db| upcoming::Upcoming { db });
         m.command_with(|db| due::RunDue { db });
         m.command_with(|db| due::HoldExpire { db });
         m.command_with(|db| due::Remind { db });

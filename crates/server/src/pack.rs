@@ -28,7 +28,8 @@
 //! either way; `{{business_name|text}}` fills with `text` instead when the
 //! value is missing or blank (the fallback is the pack's own text, copied
 //! as it is). A member whose whole value is `{{key?}}` is taken out when
-//! the value is missing, for a field that may not be empty (a map link).
+//! the value is missing, for a field that may not be empty (a map link). A
+//! list item whose `href` is such a member is taken out whole (a footer link).
 //! Any other `{{…}}` is left as it is. A pack without its own
 //! `site` settings is given the site name from a non-blank `business_name`
 //! (#336), so a demo's header carries the business's name.
@@ -856,6 +857,9 @@ pub struct PackVars {
     pub holidays: Option<String>,
     /// `provider_1` … `provider_9`: the names of the pack's providers.
     pub providers: [Option<String>; 9],
+    /// A medical practice's council registration number. A pack reads it as
+    /// `council_line`, the whole sentence, so nothing shows without it.
+    pub council_number: Option<String>,
 }
 
 /// The keys of a vars file and the longest value each may hold, in
@@ -871,6 +875,7 @@ pub const VAR_KEYS: &[(&str, usize)] = &[
     ("instagram", MAX_VAR_CHARS),
     ("hours", 80),
     ("tagline", MAX_VAR_CHARS),
+    ("council_number", 20),
 ];
 
 /// A Bale chat as a link: an `https://` link, or a name or `@name`, which
@@ -969,6 +974,7 @@ impl PackVars {
             "open" => &mut self.open,
             "bale" => &mut self.bale,
             "holidays" => &mut self.holidays,
+            "council_number" => &mut self.council_number,
             _ => &mut self.providers[provider_place(key)?],
         })
     }
@@ -1073,6 +1079,12 @@ impl PackVars {
             "tagline" => self.tagline.clone(),
             "bale" => self.bale.clone(),
             "holidays" => self.holidays.clone(),
+            "council_number" => self.council_number.clone(),
+            "council_line" => self
+                .council_number
+                .as_deref()
+                .filter(|v| !v.trim().is_empty())
+                .map(|v| format!("شمارهٔ نظام پزشکی: {v}")),
             "phone_tel" => tel(&self.phone),
             "mobile_tel" => tel(&self.mobile),
             _ => return Err(()),

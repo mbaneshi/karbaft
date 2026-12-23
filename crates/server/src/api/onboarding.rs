@@ -38,6 +38,7 @@ use axum::{
 };
 use karb_core::site::Page;
 use karb_core::{
+    agent::Brain,
     ctx::Ctx,
     eventlog::{self, NewEvent},
     notify::NotifySettings,
@@ -438,6 +439,17 @@ async fn steps(state: &AppState, user: &karb_core::auth::User) -> Result<Vec<Ste
         steps.push(step("phone", (has_phone, false), "/account".into(), false));
     }
     steps.extend(first_product(state).await.map_err(internal)?);
+    // A dentist's site is advertising under the Medical Council's directive
+    // (28 Dey 1402): a permit comes before the address is given out. Only the
+    // owner can say they hold it, so the step is a confirmation, shown first.
+    let brain: Brain = state.settings.get_typed().await.map_err(internal)?;
+    if brain.industry.as_str() == "دندانپزشکی" {
+        let held = confirmed(state, "permit").await.map_err(internal)?;
+        steps.insert(
+            0,
+            step("permit", (held, !held), "/settings/chrome".into(), false),
+        );
+    }
     let post_href = match (first_post.1, sample_post_id(state).await.map_err(internal)?) {
         (true, Some(id)) => format!("/e/post/{id}"),
         _ => NEW_POST.into(),

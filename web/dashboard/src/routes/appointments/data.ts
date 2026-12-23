@@ -39,6 +39,29 @@ export interface SlotsOut {
 	empty_note: boolean;
 }
 
+export interface UpcomingBooking {
+	id: string;
+	date: string;
+	day_label: string;
+	start_label: string;
+	service: string;
+	provider: string;
+	name: string;
+	mobile: string;
+	status: string;
+	tracking_code: string;
+	updated_at: string;
+}
+/** Bookings ahead (soonest first) or past (newest first); `live` leaves out cancelled, attended and missed. */
+export const loadUpcoming = (input: { past?: boolean; live?: boolean; limit?: number }) =>
+	runCommand<{ bookings: UpcomingBooking[]; waiting: number }>('appointment.upcoming', input);
+
+/** The word for a booking status, from the entity's own labels. */
+export function statusLabel(info: Record<string, EntityInfo> | null, status: string): string {
+	const f = info?.booking?.schema.properties?.status as { enum?: string[]; 'x-labels'?: string[] } | undefined;
+	return f?.['x-labels']?.[f.enum?.indexOf(status) ?? -1] ?? status;
+}
+
 /** The module's entity types when it is enabled; null when it is off or absent. */
 export async function apptInfo(): Promise<Record<string, EntityInfo> | null> {
 	const m = (await modules()).find((x) => x.id === 'appointments' && x.enabled);

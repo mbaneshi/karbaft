@@ -314,6 +314,76 @@ async fn cancelling_by_status_frees_the_cells() {
     assert_eq!(cells(&s).await, 0);
 }
 
+#[tokio::test]
+async fn upcoming_is_soonest_first_and_an_agent_sees_no_name() {
+    let s = site().await;
+    let c = clinic(&s, json!({})).await;
+    book(&s, book_input(&c, Some(&c.p1), &at(17, "09:00"), "later"))
+        .await
+        .unwrap();
+    let soon = book(&s, book_input(&c, Some(&c.p2), &at(16, "11:00"), "soon"))
+        .await
+        .unwrap();
+    let gone = book(&s, book_input(&c, Some(&c.p1), &at(16, "10:00"), "gone"))
+        .await
+        .unwrap();
+    s.run_at(
+        s.owner(),
+        "appointment.set_status",
+        json!({"booking": gone["booking"], "status": "cancelled"}),
+        now(),
+    )
+    .await
+    .unwrap();
+
+    let out = s
+        .run_at(
+            s.owner(),
+            "appointment.upcoming",
+            json!({"live": true}),
+            now(),
+        )
+        .await
+        .unwrap();
+    let rows = out["bookings"].as_array().unwrap();
+    assert_eq!(rows.len(), 2);
+    assert_eq!(rows[0]["id"], soon["booking"]);
+    assert_eq!(rows[0]["date"], "2026-12-16");
+    assert_eq!(rows[0]["start_label"], "۱۱:۰۰");
+    assert_eq!(rows[1]["date"], "2026-12-17");
+    assert_eq!(out["waiting"], 0);
+
+    // Everything ahead keeps the cancelled one; nothing is past yet.
+    let all = s
+        .run_at(s.owner(), "appointment.upcoming", json!({}), now())
+        .await
+        .unwrap();
+    assert_eq!(all["bookings"].as_array().unwrap().len(), 3);
+    let past = s
+        .run_at(
+            s.owner(),
+            "appointment.upcoming",
+            json!({"past": true}),
+            now(),
+        )
+        .await
+        .unwrap();
+    assert!(past["bookings"].as_array().unwrap().is_empty());
+
+    let agent = s
+        .run_at(
+            &s.agent(),
+            "appointment.upcoming",
+            json!({"live": true}),
+            now(),
+        )
+        .await
+        .unwrap();
+    let text = agent.to_string();
+    assert!(!text.contains(rows[0]["name"].as_str().unwrap()));
+    assert!(!text.contains(rows[0]["mobile"].as_str().unwrap()));
+}
+
 fn day_in(date: &str) -> Value {
     json!({"date": date})
 }
