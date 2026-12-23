@@ -337,7 +337,7 @@ enum PackCommand {
         /// A recipe: one JSON file that names the pack, its look and the
         /// business (docs/guides/site-recipe.md), in place of `--pack`,
         /// `--vars` and `--direction`.
-        #[arg(long, value_name = "FILE", conflicts_with_all = ["pack", "vars", "direction", "demo"])]
+        #[arg(long, value_name = "FILE", conflicts_with_all = ["pack", "vars", "direction"])]
         recipe: Option<PathBuf>,
         /// Report what would change without writing anything; with
         /// `--vars`, also the filled text of the pages and posts it would add.
