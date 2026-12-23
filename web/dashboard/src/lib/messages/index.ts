@@ -45,6 +45,7 @@ const BASE_PROBLEMS: Record<string, string> = bilingual<Record<string, string>>(
 	'validation.failed': 'چند مورد را باید اصلاح کنید.',
 	'request.malformed': 'درخواست نامعتبر است.',
 	rate_limited: 'تلاش‌ها زیاد بود؛ کمی بعد دوباره امتحان کنید.',
+	'server.busy': 'سرور مشغول است؛ چند لحظهٔ دیگر دوباره امتحان کنید.',
 	internal: 'خطای سرور. دوباره امتحان کنید.'
 }, en.BASE_PROBLEMS);
 

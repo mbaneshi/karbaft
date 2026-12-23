@@ -617,6 +617,8 @@ fn sample(type_: &str, n: u32) -> Value {
         "seo_meta" => json!({"address": format!("/k1-seo-{n}"), "title": format!("عنوان {n}")}),
         "seo_tag" => json!({"name": format!("k1-tag-{n}"), "content": "x"}),
         "seo_site" => json!({"name": format!("سازمان {n}"), "defaults": false}),
+        // The document defaults to an empty carousel.
+        "studio_composition" => json!({"title": format!("کاروسل {n}")}),
         // A piece version is never edited and a (type, version) is written
         // once: the same data for every `n`, so `update` saves it unchanged.
         "composition" => json!({"type": "lib_k1_row", "version": 1, "label": "ردیف",
@@ -1472,6 +1474,14 @@ async fn prepare(w: &World, name: &str) -> Value {
         "knowledge.search" => {
             create(w, "kb_source").await;
             json!({"query": "متن"})
+        }
+        // Studio: one op on the version the fixture just created.
+        "studio_composition.change" => {
+            let id = create(w, "studio_composition").await;
+            json!({"id": id, "base": 1, "ops": [{"op": "add_item", "track": "title",
+                "item": {"id": "k1-title", "at": {"page": 0},
+                    "content": {"type": "text", "text": "تیتر"},
+                    "props": {"role": "title", "background": "#0f766e"}}}]})
         }
         // H0-9 (K7): a message that failed for good, text still kept.
         "outbox.retry" => {

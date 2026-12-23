@@ -8,7 +8,7 @@ import { describe, expect, it } from 'vitest';
  */
 const files = import.meta.glob(
 	[
-		'/src/routes/{e,agent,daftar,outbox,usage,wallet,account,login}/**/*.svelte',
+		'/src/routes/{e,agent,daftar,outbox,usage,wallet,account,login,studio}/**/*.svelte',
 		'/src/lib/ChangesetCard.svelte',
 		'/src/lib/Revisions.svelte'
 	],
