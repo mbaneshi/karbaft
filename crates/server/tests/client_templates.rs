@@ -5,6 +5,7 @@
 
 use std::{fs, path::PathBuf};
 
+use karb_server::sample_text::SAMPLE_MARKS;
 use serde_json::Value;
 
 const DIGITS: &str = "0123456789۰۱۲۳۴۵۶۷۸۹";
@@ -83,6 +84,54 @@ fn no_client_template_carries_a_price() {
                     row["key"]
                 ));
             }
+        }
+    }
+    assert!(faults.is_empty(), "{faults:#?}");
+}
+
+/// Every «نمونه» a client template shows is one the first-run checklist
+/// finds, or the truthful «نمونه‌کار».
+#[test]
+fn every_sample_phrase_of_a_client_template_is_one_the_checklist_knows() {
+    fn unknown(value: &Value, at: &str, faults: &mut Vec<String>) {
+        match value {
+            Value::Object(map) => {
+                for (key, v) in map {
+                    unknown(v, &format!("{at}.{key}"), faults);
+                }
+            }
+            Value::Array(list) => {
+                for (i, v) in list.iter().enumerate() {
+                    unknown(v, &format!("{at}[{i}]"), faults);
+                }
+            }
+            Value::String(s) => {
+                let mut rest = s.replace("نمونه‌کار", "");
+                for mark in SAMPLE_MARKS {
+                    rest = rest.replace(mark, "");
+                }
+                if rest.contains("نمونه") {
+                    faults.push(format!("{at}: {s}"));
+                }
+            }
+            _ => {}
+        }
+    }
+    let packs = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../packs");
+    let mut faults = Vec::new();
+    for entry in fs::read_dir(packs).unwrap() {
+        let dir = entry.unwrap().path();
+        let Ok(text) = fs::read_to_string(dir.join("pack.json")) else {
+            continue;
+        };
+        let pack: Value = serde_json::from_str(&text).unwrap();
+        if pack["demo_only"] == true {
+            continue;
+        }
+        let name = dir.file_name().unwrap().to_string_lossy().into_owned();
+        // What a visitor reads; directions and the assistant's notes are not.
+        for part in ["pages", "posts", "site", "chrome", "seed"] {
+            unknown(&pack[part], &format!("{name}.{part}"), &mut faults);
         }
     }
     assert!(faults.is_empty(), "{faults:#?}");

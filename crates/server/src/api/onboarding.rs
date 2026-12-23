@@ -15,11 +15,20 @@
 //! log as `onboarding.confirmed`. The privacy text is a legal promise made in
 //! the owner's name, so it ticks only after that explicit confirmation, on a
 //! published page, whoever wrote it.
+//!
+//! **Sample text.** A template marks what is still to be replaced
+//! ([`crate::sample_text`]). The step `sample_text` lists the published pages
+//! and the site and footer settings that still carry a mark, each with its
+//! editor. It ticks when none does, or when the owner keeps them as they are.
+//! A public sample site (one with made-up demo people) does not show it:
+//! there the text is meant to stay.
 
 use crate::{
     api::{auth::CurrentUser, overview::PERMISSION},
     app::AppState,
+    pack_demo::DEMO_ACTOR,
     problem::Problem,
+    sample_text::holds_sample_text,
 };
 use axum::{
     Json, Router,
@@ -34,6 +43,7 @@ use karb_core::{
     notify::NotifySettings,
     policy::Decision,
     settings::{SettingsGroup, site::SiteSettings},
+    site::ChromeSettings,
 };
 use serde::Serialize;
 use serde_json::Value;
@@ -50,6 +60,7 @@ const CONFIRMED: &str = "onboarding.confirmed";
 const CONFIRM_PERMISSION: &str = "settings:write";
 
 const SITE_SETTINGS: &str = "/settings/site";
+const CHROME_SETTINGS: &str = "/settings/chrome";
 const NOTIFY_SETTINGS: &str = "/settings/notify";
 const NEW_PAGE: &str = "/e/page/new";
 const NEW_POST: &str = "/e/post/new";
@@ -71,6 +82,17 @@ pub struct Step {
     /// A dashboard path without the `/admin` base.
     pub href: String,
     pub skippable: bool,
+    /// Where the sample text is, for the step `sample_text`.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub places: Vec<Place>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct Place {
+    /// The page's title; empty for a settings screen, which the dashboard
+    /// names by its `href`.
+    pub title: String,
+    pub href: String,
 }
 
 /// What the checklist needs to know about one stored page.
@@ -242,6 +264,29 @@ async fn steps(state: &AppState, user: &karb_core::auth::User) -> Result<Vec<Ste
     .fetch_all(&state.pool)
     .await
     .map_err(|e| internal(e.into()))?;
+    let mut places: Vec<Place> = rows
+        .iter()
+        .filter_map(|(id, data, _)| {
+            let page: Value = serde_json::from_str(data).ok()?;
+            (page["published"] == true && holds_sample_text(&page)).then(|| Place {
+                title: page["title"].as_str().unwrap_or_default().to_owned(),
+                href: format!("/e/page/{id}"),
+            })
+        })
+        .collect();
+    let chrome: ChromeSettings = state.settings.get_typed().await.map_err(internal)?;
+    for (value, href) in [
+        (serde_json::to_value(&site), SITE_SETTINGS),
+        (serde_json::to_value(&chrome), CHROME_SETTINGS),
+    ] {
+        if holds_sample_text(&value.map_err(|e| internal(e.into()))?) {
+            places.push(Place {
+                title: String::new(),
+                href: href.to_owned(),
+            });
+        }
+    }
+
     // A row that cannot be read is skipped, never an error.
     let pages: Vec<PageFacts> = rows
         .into_iter()
@@ -311,6 +356,7 @@ async fn steps(state: &AppState, user: &karb_core::auth::User) -> Result<Vec<Ste
         review,
         href,
         skippable,
+        places: Vec::new(),
     };
     let mut steps = vec![
         step("name", name, SITE_SETTINGS.into(), false),
@@ -318,6 +364,30 @@ async fn steps(state: &AppState, user: &karb_core::auth::User) -> Result<Vec<Ste
         step("logo", logo, SITE_SETTINGS.into(), false),
         step("privacy", privacy, editor(privacy_page), false),
     ];
+    // Shown while there is sample text, and as done on a site a pack built;
+    // a site written by hand never sees it.
+    let built_by_a_pack: bool =
+        sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM site_page WHERE created_by = 'system')")
+            .fetch_one(&state.pool)
+            .await
+            .map_err(|e| internal(e.into()))?;
+    let sample_site = !places.is_empty() && ok(is_sample_site(state).await)?;
+    if !sample_site && (!places.is_empty() || built_by_a_pack) {
+        let judged = judged(
+            true,
+            !places.is_empty(),
+            ok(confirmed(state, "sample_text").await)?,
+        );
+        if judged.0 {
+            places.clear();
+        }
+        let href = places
+            .first()
+            .map_or_else(|| SITE_SETTINGS.to_owned(), |p| p.href.clone());
+        let mut s = step("sample_text", judged, href, false);
+        s.places = places;
+        steps.push(s);
+    }
     // Without its own Bale bot the notifications screen has nothing to set up
     // yet, so the step could never be ticked: leave it out.
     if state.config.bale.is_some() {
@@ -358,6 +428,17 @@ async fn steps(state: &AppState, user: &karb_core::auth::User) -> Result<Vec<Ste
     };
     steps.push(step("first_post", first_post, post_href, true));
     Ok(steps)
+}
+
+/// Whether made-up demo people were put on this site (`--demo`): it is a
+/// sample shown to others, not a business's own.
+async fn is_sample_site(state: &AppState) -> anyhow::Result<bool> {
+    Ok(
+        sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM event_log WHERE actor = ?)")
+            .bind(DEMO_ACTOR)
+            .fetch_one(&state.pool)
+            .await?,
+    )
 }
 
 /// The newest published post the system wrote: the sample to review.

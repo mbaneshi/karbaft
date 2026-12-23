@@ -20,9 +20,12 @@ export const ONBOARDING = bilingual({
 		bale: 'گفتگوی بله را وصل کنید تا درخواست‌ها به شما برسد',
 		alerts: 'اعلان‌ها را تنظیم کنید تا درخواست‌ها به شما برسد',
 		phone: 'شماره موبایلتان را ثبت کنید تا بدون رمز عبور، با کد پیامکی وارد شوید',
-		first_post: 'اولین نوشتهٔ وبلاگ را منتشر کنید'
+		first_post: 'اولین نوشتهٔ وبلاگ را منتشر کنید',
+		sample_text: 'متن‌های نمونه را با متن خودتان عوض کنید'
 	} as Record<StepKey, string>,
 	guide: `راهنمای ساده: ${guideList}`,
+	/** A settings screen among the places that hold sample text, by its `href`. */
+	settingsPlaces: { '/settings/site': 'تنظیمات سایت', '/settings/chrome': 'سربرگ و پانویس' } as Record<string, string>,
 	doIt: 'انجام',
 	skip: 'لازم ندارم',
 	later: 'بعداً',

@@ -469,8 +469,8 @@ async fn a_site_built_from_the_starter_pack_shows_its_steps_all_open() {
     let (status, body, _) = get(&app, Some(&owner)).await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(body["done"], 0, "{body}");
-    // No `[bale]` in this config: five steps.
-    assert_eq!(body["total"], 5, "{body}");
+    // No `[bale]` in this config: five steps, and the pack's sample text.
+    assert_eq!(body["total"], 6, "{body}");
     // The welcome post is published, but the system wrote it.
     let published: i64 = sqlx::query_scalar(
         "SELECT COUNT(*) FROM site_post WHERE json_extract(data, '$.published') = 1",
@@ -791,4 +791,84 @@ async fn the_phone_step_asks_for_a_sign_in_phone_where_sms_works() {
     let (_, body, raw) = get(&app, Some(&owner)).await;
     assert_eq!(step(&body, "phone")["done"], true);
     assert!(!raw.contains("4567"), "no number in the checklist: {raw}");
+}
+
+#[cfg(feature = "leads")]
+#[tokio::test]
+async fn sample_text_is_listed_page_by_page_until_the_owner_replaces_or_keeps_it() {
+    let (app, state, _dir) = setup_from_pack().await;
+    let owner = login(&app, "owner").await;
+    let hrefs = |body: &Value| -> Vec<String> {
+        step(body, "sample_text")["places"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .map(|p| p["href"].as_str().unwrap().to_owned())
+            .collect()
+    };
+    let (id, data, version): (String, String, i64) = sqlx::query_as(
+        "SELECT id, data, version FROM site_page WHERE json_extract(data, '$.slug') = 'contact'",
+    )
+    .fetch_one(&state.pool)
+    .await
+    .unwrap();
+    let here = format!("/e/page/{id}");
+    let (_, body, _) = get(&app, Some(&owner)).await;
+    assert_eq!(step(&body, "sample_text")["review"], true, "{body}");
+    assert!(hrefs(&body).contains(&here), "{body}");
+
+    // The owner's own words take the page off the list.
+    let mut data: Value = serde_json::from_str(&data).unwrap();
+    data["doc"] = json!({"sections": [{"blocks": [contact(json!({"address": ADDRESS}))]}]});
+    let (status, _, text) = call(
+        &app,
+        "PUT",
+        &format!("/v1/entities/page/{id}"),
+        Some(&owner),
+        Some(json!({"data": data, "version": version})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{text}");
+    let (_, body, _) = get(&app, Some(&owner)).await;
+    assert!(!hrefs(&body).contains(&here), "{body}");
+    assert!(!hrefs(&body).is_empty(), "other pages remain: {body}");
+
+    let (status, body, _) = confirm(&app, &owner, "sample_text").await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(step(&body, "sample_text")["done"], true, "{body}");
+    assert!(hrefs(&body).is_empty(), "{body}");
+}
+
+/// A sample shown to others (`--demo`) keeps its sample text.
+#[cfg(feature = "leads")]
+#[tokio::test]
+async fn a_sample_site_does_not_ask_for_its_sample_text_to_be_replaced() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut modules: Vec<Box<dyn Module>> = vec![Box::new(SiteModule)];
+    modules.extend(karb_modules::all());
+    let (app, state) = build_app_with(
+        Config::minimal(dir.path()),
+        modules,
+        Capabilities::default(),
+    )
+    .await
+    .unwrap();
+    create_user(&state.pool, "owner", pw(), "admin")
+        .await
+        .unwrap();
+    let pro = karb_server::pack::by_name("professional").unwrap();
+    let demo = karb_server::pack_demo::Demo::of(&pro).unwrap().unwrap();
+    karb_server::pack_demo::apply(
+        &state,
+        &pro,
+        &karb_server::pack::PackVars::default(),
+        Some(&demo),
+        false,
+    )
+    .await
+    .unwrap();
+    let owner = login(&app, "owner").await;
+    let (_, body, _) = get(&app, Some(&owner)).await;
+    let steps = body["steps"].as_array().unwrap();
+    assert!(steps.iter().all(|s| s["key"] != "sample_text"), "{body}");
 }

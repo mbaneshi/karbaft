@@ -11,9 +11,12 @@ export const ONBOARDING = {
 		bale: 'Link the Bale chat so requests reach you',
 		alerts: 'Set up notifications so requests reach you',
 		phone: 'Add your mobile number so you can sign in with an SMS code instead of a password',
-		first_post: 'Publish your first blog post'
+		first_post: 'Publish your first blog post',
+		sample_text: 'Replace the sample text with your own'
 	} as Record<StepKey, string>,
 	guide: 'Plain-language guide',
+	/** A settings screen among the places that hold sample text, by its `href`. */
+	settingsPlaces: { '/settings/site': 'Site settings', '/settings/chrome': 'Header and footer' } as Record<string, string>,
 	doIt: 'Do it',
 	skip: "I don't need this",
 	later: 'Later',

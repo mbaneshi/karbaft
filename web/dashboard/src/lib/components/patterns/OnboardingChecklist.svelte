@@ -104,7 +104,9 @@
 						</span>
 						{#if !isClosed}
 							<span class="actions">
-								<a class="do" href="{base}{s.href}">{s.review ? T.review : T.doIt}<span class="kit-visually-hidden"> {T.steps[s.key]}</span></a>
+								{#if !s.places?.length}
+									<a class="do" href="{base}{s.href}">{s.review ? T.review : T.doIt}<span class="kit-visually-hidden"> {T.steps[s.key]}</span></a>
+								{/if}
 								{#if s.review && onconfirm}
 									<Button loading={confirming === s.key} disabled={confirming !== null && confirming !== s.key} onclick={() => keep(s)}>
 										{s.key === 'privacy' ? T.keepPrivacy : T.keep}<span class="kit-visually-hidden"> {T.steps[s.key]}</span>
@@ -116,6 +118,13 @@
 									</Button>
 								{/if}
 							</span>
+							{#if s.places?.length}
+								<ul class="places" aria-label={T.steps[s.key]}>
+									{#each s.places as p (p.href)}
+										<li><a class="do" href="{base}{p.href}">{p.title || T.settingsPlaces[p.href] || p.href}</a></li>
+									{/each}
+								</ul>
+							{/if}
 						{/if}
 					</li>
 				{/each}
@@ -212,6 +221,15 @@
 		flex-wrap: wrap;
 		align-items: center;
 		gap: 0.25rem;
+	}
+	.places {
+		flex-basis: 100%;
+		flex-direction: row;
+		flex-wrap: wrap;
+	}
+	.places li {
+		border: 0;
+		padding: 0;
 	}
 	.do {
 		display: inline-flex;
