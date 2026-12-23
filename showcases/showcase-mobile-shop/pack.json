@@ -1685,7 +1685,7 @@
         "attributes": [
           {
             "key": "duration",
-            "value": "یک تا دو روز کاری"
+            "value": "پس از بررسی (نمونه)"
           }
         ],
         "published": true
@@ -1702,7 +1702,7 @@
         "price_rial": 0,
         "in_stock": true,
         "photos": [],
-        "description": "باتری با سه ماه ضمانت تعویض؛ برای اطلاع از قیمت تماس بگیرید.",
+        "description": "باتری تعویضی؛ برای اطلاع از قیمت تماس بگیرید.",
         "attributes": [
           {
             "key": "duration",
