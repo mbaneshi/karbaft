@@ -733,6 +733,11 @@ async fn a_forms_own_questions_are_stored_with_their_wording() {
     let uri = "/f/bazdid-zamin/ask";
     let base = [("name", "مریم"), ("phone", "09123456789")];
 
+    // The mark the form carries for its question list, as a browser would send it.
+    let mark = mark_of(&t, "/bazdid-zamin").await;
+    let mut base = base.to_vec();
+    base.push(("qv", &mark));
+
     // A required question left empty, and a choice that is not on the list.
     let mut bad = base.to_vec();
     bad.extend([("q0", ""), ("q1", "دفترچه‌ای")]);
@@ -793,11 +798,84 @@ async fn a_forms_own_questions_are_stored_with_their_wording() {
     assert!(res.status().is_success());
     let (status, _, body) = submit_from(&t, uri, &good, "203.0.113.20").await;
     assert_eq!(status, StatusCode::OK, "{body}");
-    assert!(
-        body.contains("یکی از گزینه‌های فهرست را انتخاب کنید."),
-        "{body}"
-    );
+    assert!(body.contains("پرسش‌های این فرم عوض شده است"), "{body}");
+    assert!(body.contains("value=\"مریم\""), "{body}");
     assert_eq!(leads(&t).await.len(), all.len());
+}
+
+/// The `qv` value of the form on a public page.
+async fn mark_of(t: &T, path: &str) -> String {
+    let res = t
+        .app
+        .clone()
+        .oneshot(Request::get(path).body(Body::empty()).unwrap())
+        .await
+        .unwrap();
+    let bytes = res.into_body().collect().await.unwrap().to_bytes();
+    let html = String::from_utf8(bytes.to_vec()).unwrap();
+    let (_, rest) = html.split_once("name=\"qv\" value=\"").expect("no qv");
+    rest.split('"').next().unwrap().to_owned()
+}
+
+/// An answer is only filed under the question the visitor saw: after the owner
+/// swaps two written questions, the open form is shown again.
+#[tokio::test]
+async fn swapped_written_questions_store_nothing() {
+    let t = setup(true).await;
+    let two = json!([{"label": "متراژ"}, {"label": "نشانی ملک"}]);
+    let (status, page) = survey(&t, two.clone(), "jabeja").await;
+    assert!(status.is_success(), "{page}");
+    let mark = mark_of(&t, "/jabeja").await;
+    let swapped = json!([two[1], two[0]]);
+    let id = page["id"].as_str().unwrap();
+    let res = t
+        .app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("PUT")
+                .uri(format!("/v1/entities/page/{id}"))
+                .header(header::COOKIE, &t.admin)
+                .header(header::CONTENT_TYPE, "application/json")
+                .body(Body::from(
+                    json!({"data": survey_page(swapped, "jabeja"), "version": page["version"]})
+                        .to_string(),
+                ))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert!(res.status().is_success());
+    let posted = [
+        ("name", "مریم"),
+        ("phone", "09123456789"),
+        ("qv", mark.as_str()),
+        ("q0", "۳۰۰ متر"),
+    ];
+    let (status, _, body) = submit_from(&t, "/f/jabeja/ask", &posted, "203.0.113.21").await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert!(leads(&t).await.is_empty());
+}
+
+#[tokio::test]
+async fn a_choice_needs_two_to_eight_answers_and_a_question_needs_words() {
+    let t = setup(false).await;
+    let nine = (1..=9)
+        .map(|n| n.to_string())
+        .collect::<Vec<_>>()
+        .join("\n");
+    for (i, q) in [
+        json!([{"label": "کدام؟", "kind": "choice", "options": "یک\n \n"}]),
+        json!([{"label": "کدام؟", "kind": "choice", "options": nine}]),
+        json!([{"label": "   "}]),
+        json!([{"label": "شمارهـ‌ی کارت"}]),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let (status, _) = survey(&t, q.clone(), &format!("n{i}")).await;
+        assert!(status.is_client_error(), "{q}: {status}");
+    }
 }
 
 #[tokio::test]

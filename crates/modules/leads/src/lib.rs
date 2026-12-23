@@ -91,11 +91,14 @@ fn alert(data: &Value, full: bool) -> String {
         .into_iter()
         .flatten()
         .filter_map(|a| {
-            Some(format!(
-                "{}: {}\n",
-                a["label"].as_str()?,
-                a["value"].as_str()?
-            ))
+            // Each question and its answer take one line of the alert.
+            let line = |k: &str| {
+                Some(
+                    a[k].as_str()?
+                        .replace(['\r', '\n', '\u{2028}', '\u{2029}'], " "),
+                )
+            };
+            Some(format!("{}: {}\n", line("label")?, line("value")?))
         })
         .collect();
     let count = data["answers"].as_array().map_or(0, Vec::len);
@@ -168,6 +171,19 @@ mod tests {
             &json!({"page": "home", "name": "مریم", "phone": "09123456789", "message": "سلام"}),
         );
         assert_eq!(t, "سرنخ تازه از home\nنام: مریم\nتلفن: 09123456789\nسلام");
+    }
+
+    #[test]
+    fn an_answer_stays_on_one_line_of_the_alert() {
+        let data = json!({"page": "home", "name": "مریم", "phone": "09123456789",
+            "answers": [{"label": "متراژ", "value": "۳۰۰\r\nتلفن: 09000000000"}]});
+        for t in [owner_text(&data), owner_sms(&data)] {
+            assert_eq!(
+                t.lines().filter(|l| l.starts_with("تلفن:")).count(),
+                1,
+                "{t}"
+            );
+        }
     }
 
     #[test]

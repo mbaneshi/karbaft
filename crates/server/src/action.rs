@@ -19,6 +19,7 @@ use karb_core::{
     text::Lang,
 };
 use serde_json::{Map, Value, json};
+use sha2::{Digest, Sha256};
 use std::collections::BTreeMap;
 
 /// What a visitor's submit runs.
@@ -52,9 +53,10 @@ fn questions_of(props: &Value) -> Vec<Question> {
     list.take(4)
         .filter_map(|q| {
             let options = q["options"].as_str().filter(|_| q["kind"] == "choice");
-            Some(Question {
+            let mut question = Question {
                 label: q["label"].as_str()?.to_owned(),
-                // The same lines the form offers, in the same order.
+                // The same lines the form offers, in the same order; fewer
+                // than two is nothing to choose, so the visitor writes.
                 options: options
                     .into_iter()
                     .flat_map(str::lines)
@@ -63,9 +65,43 @@ fn questions_of(props: &Value) -> Vec<Question> {
                     .map(|o| o.trim().to_owned())
                     .collect(),
                 required: q["required"] == true,
-            })
+            };
+            if question.options.len() < 2 {
+                question.options.clear();
+            }
+            Some(question)
         })
         .collect()
+}
+
+/// A short mark of the question list as a visitor was shown it: the form sends
+/// it back, so no answer is filed under a question that moved or changed.
+/// Empty when the form asks nothing of its own.
+pub(crate) fn questions_mark(props: &Value) -> String {
+    let asked = questions_of(props);
+    if asked.is_empty() {
+        return String::new();
+    }
+    let mut hash = Sha256::new();
+    for q in &asked {
+        for part in std::iter::once(&q.label).chain(&q.options) {
+            hash.update(part.as_bytes());
+            hash.update([0]);
+        }
+        hash.update([1]);
+    }
+    hash.finalize()[..8]
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect()
+}
+
+/// The mark of the form `block_id` on the page as shown.
+pub(crate) fn mark_of_block(page: &Page, block_id: &str) -> String {
+    let tree = karb_core::site::expand::expanded(page).doc.to_node();
+    tree.find(block_id)
+        .map(|(_, node)| questions_mark(&node.props))
+        .unwrap_or_default()
 }
 
 pub(crate) enum Outcome {
@@ -131,6 +167,7 @@ pub(crate) async fn run(
     client: &str,
     fields: &[(String, String)],
     lang: Option<Lang>,
+    mark: &str,
 ) -> Outcome {
     // 1. Closed unless an enabled module takes this record in.
     let perms = state.modules.intake_perms();
@@ -156,6 +193,16 @@ pub(crate) async fn run(
             data.insert(field.clone(), json!(v));
             values.insert(posted.clone(), v);
         }
+    }
+    // The question list changed while the page was open: nothing is stored,
+    // and the form comes back with what does not depend on the questions.
+    if first(fields, "qv").unwrap_or_default() != mark {
+        if first(fields, "consent").is_some_and(|v| !v.is_empty()) {
+            values.insert("consent".to_owned(), "1".to_owned());
+        }
+        let said = t(lang.unwrap_or_default(), "err_questions").to_owned();
+        let errors = BTreeMap::from([("questions".to_owned(), said)]);
+        return Outcome::Fields { errors, values };
     }
     // The form's own questions: each answer is stored with the question as it
     // reads now, so a later edit of the page changes no stored request.

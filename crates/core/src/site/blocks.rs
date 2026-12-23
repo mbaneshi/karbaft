@@ -741,9 +741,47 @@ pub fn block_errors(type_: &str, props: &Value) -> Option<Vec<(String, String)>>
     Some(out)
 }
 
+/// What is asked of a form's questions when a page is saved, and not when it
+/// is shown: a page saved before these limits existed still renders.
+pub(crate) fn question_list_errors(props: &Value) -> Vec<(String, String)> {
+    let mut out = Vec::new();
+    for (i, q) in props["questions"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .enumerate()
+    {
+        if q["label"]
+            .as_str()
+            .is_some_and(|s| !s.is_empty() && s.trim().is_empty())
+        {
+            out.push((format!("/questions/{i}/label"), "required".to_owned()));
+        }
+        if q["kind"] != "choice" {
+            continue;
+        }
+        let lines = q["options"].as_str().unwrap_or("").lines();
+        let code = match lines.filter(|o| !o.trim().is_empty()).count() {
+            0 | 1 => "form.choices_few",
+            2..=8 => continue,
+            _ => "form.choices_many",
+        };
+        out.push((format!("/questions/{i}/options"), code.to_owned()));
+    }
+    out
+}
+
 /// What a form may not ask a visitor, as it reads after [`plain`].
-const REFUSED_QUESTIONS: [&str; 15] = [
+const REFUSED_QUESTIONS: [&str; 23] = [
     "کدملی",
+    "شمارهیملی",
+    "شمارهیکارت",
+    "شمارهیحساب",
+    "کارتبانکی",
+    "گذرواژه",
+    "تصویرسند",
+    "تصویرکارت",
+    "nationalid",
     "شمارهملی",
     "کارتملی",
     "شمارهکارت",
@@ -767,6 +805,7 @@ fn plain(s: &str) -> String {
             'ي' | 'ى' => Some('ی'),
             'ك' => Some('ک'),
             'ۀ' => Some('ه'),
+            'ـ' => None,
             c if c.is_alphabetic() && !('\u{064b}'..='\u{065f}').contains(&c) => {
                 Some(c.to_ascii_lowercase())
             }

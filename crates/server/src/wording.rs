@@ -431,6 +431,11 @@ pub fn t(lang: Lang, key: &str) -> &'static str {
             "النص أطول من الحد المسموح.",
             "This is longer than allowed.",
         ),
+        "err_questions" => (
+            "پرسش‌های این فرم عوض شده است؛ لطفاً یک بار دیگر نگاهشان کنید.",
+            "تغيّرت أسئلة هذا النموذج؛ يُرجى مراجعتها مرة أخرى.",
+            "The questions of this form have changed; please look once more.",
+        ),
         "err_choice" => (
             "یکی از گزینه‌های فهرست را انتخاب کنید.",
             "اختر إحدى الإجابات من القائمة.",

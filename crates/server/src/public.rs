@@ -1018,6 +1018,7 @@ fn render_block(
         site => site.clone(),
         booking => bookings.get(&block.id).cloned().unwrap_or(Value::UNDEFINED),
         sent => form.sent,
+        qv => crate::action::questions_mark(&block.props),
         errors => if mine { &form.errors } else { &empty },
         values => if mine { &form.values } else { &empty },
     };
