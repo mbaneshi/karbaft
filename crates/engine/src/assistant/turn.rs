@@ -1071,8 +1071,6 @@ impl Assistant {
         owner: &Actor,
         conversation_id: Option<&str>,
         text: &str,
-        pictures: &[Picture],
-        key: Option<String>,
         key: Option<String>,
         extras: Extras<'_>,
     ) -> Result<Claim, ChatError> {
