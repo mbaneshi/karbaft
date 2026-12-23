@@ -95,8 +95,8 @@
       }
     ],
     "footer_variant": "columns",
-    "header_cta_label": "دیدن محصولات",
-    "header_cta_href": "/products"
+    "header_cta_label": "درخواست خرید",
+    "header_cta_href": "/#request"
   },
   "pages": [
     {
@@ -466,26 +466,30 @@
                 "variant": "lead"
               },
               {
-                "id": "t90",
-                "type": "grid",
+                "id": "t73",
+                "type": "box",
                 "props": {},
                 "style": {
-                  "columns": {
-                    "base": "2",
-                    "tablet": "3"
-                  },
-                  "gap": "s"
+                  "surface": "light",
+                  "pad": "s",
+                  "radius": "card",
+                  "hover": "lift"
                 },
                 "children": [
                   {
-                    "id": "t73",
-                    "type": "box",
+                    "id": "first-row",
+                    "type": "grid",
                     "props": {},
                     "style": {
-                      "surface": "light",
-                      "pad": "s",
-                      "radius": "card",
-                      "hover": "lift"
+                      "columns": {
+                        "base": "1",
+                        "tablet": "2"
+                      },
+                      "gap": "m",
+                      "align": {
+                        "base": "stretch",
+                        "tablet": "center"
+                      }
                     },
                     "children": [
                       {
@@ -498,22 +502,46 @@
                         "variant": "contained"
                       },
                       {
-                        "id": "t71",
-                        "type": "heading",
-                        "props": {
-                          "text": "گوشی نو",
-                          "level": 3
-                        }
-                      },
-                      {
-                        "id": "t72",
-                        "type": "paragraph",
-                        "props": {
-                          "text": "بودجه و کاربردتان را بگویید تا چند گزینه پیشنهاد دهیم."
-                        }
+                        "id": "first-words",
+                        "type": "stack",
+                        "props": {},
+                        "style": {
+                          "gap": "xs"
+                        },
+                        "children": [
+                          {
+                            "id": "t71",
+                            "type": "heading",
+                            "props": {
+                              "text": "گوشی نو",
+                              "level": 3
+                            }
+                          },
+                          {
+                            "id": "t72",
+                            "type": "paragraph",
+                            "props": {
+                              "text": "بودجه و کاربردتان را بگویید تا چند گزینه پیشنهاد دهیم."
+                            }
+                          }
+                        ]
                       }
                     ]
+                  }
+                ]
+              },
+              {
+                "id": "t90",
+                "type": "grid",
+                "props": {},
+                "style": {
+                  "columns": {
+                    "base": "2",
+                    "tablet": "4"
                   },
+                  "gap": "s"
+                },
+                "children": [
                   {
                     "id": "t77",
                     "type": "box",
