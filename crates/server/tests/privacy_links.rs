@@ -2,6 +2,7 @@
 //! publish. Until then no page of a fresh site may link to it: not the
 //! footer, not a form's consent line. A site the job builds and one built by
 //! hand both come from `pack apply`, so this is what either shows a visitor.
+#![cfg(all(feature = "leads", feature = "appointments", feature = "shop"))]
 
 use axum::{Router, body::Body, http::Request};
 use http_body_util::BodyExt;

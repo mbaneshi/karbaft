@@ -4,6 +4,7 @@
 //!
 //! It also keeps the sales desk's test fed with the deal's real schema:
 //! `KARB_UPDATE_MAP=1 cargo test -p karb-modules --test enum_labels`.
+#![cfg(all(feature = "leads", feature = "appointments", feature = "shop"))]
 
 use karb_core::sdk::Value;
 use karb_core::sdk::testkit::TestSite;
