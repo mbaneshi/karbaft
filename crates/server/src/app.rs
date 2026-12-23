@@ -356,6 +356,8 @@ fn kernel_jobs(caps: &Capabilities) -> Vec<(String, JobDecl)> {
             },
         ),
         (KERNEL.to_owned(), HOLD_SWEEP_JOB),
+        // The owner's morning brief (`crate::brief`): off until switched on.
+        (KERNEL.to_owned(), crate::brief::JOB),
         (
             KERNEL.to_owned(),
             JobDecl {
@@ -732,6 +734,7 @@ async fn build_parts(
     registry.register::<karb_core::capability::AiSettings>();
     registry.register::<NotifySettings>();
     registry.register::<crate::sample_site::PublicSample>();
+    registry.register::<crate::brief::BriefSettings>();
     if config.control_room.is_some() {
         registry.register::<crate::fleet::ControlRoomSettings>();
     }
@@ -779,11 +782,12 @@ async fn build_parts(
     commands.register(TopupRequest::new(payments.clone()));
     // The kernel's own jobs' commands (#702): always registered, declared as
     // jobs only for the providers this site has (`kernel_jobs`).
-    commands.register(outbox::SendDue::new(
-        pool.clone(),
-        caps.clone(),
-        OUTBOX_BATCH,
-    ));
+    // Behind the morning brief's rule that one past its day never leaves.
+    commands.register(crate::brief::SendOutbox {
+        deliver: outbox::SendDue::new(pool.clone(), caps.clone(), OUTBOX_BATCH),
+        pool: pool.clone(),
+        tz: config.tz(),
+    });
     commands.register(karb_core::payment::Reconcile::new(
         payments.clone(),
         chrono::Duration::minutes(crate::pay::STALE_AFTER_MINUTES),
@@ -824,8 +828,25 @@ async fn build_parts(
     let mut sources: Vec<Arc<dyn karb_core::inbox::InboxSource>> =
         vec![Arc::new(proposals.clone()), Arc::new(changesets.clone())];
     sources.extend(modules.inbox_sources());
-    let inbox = Arc::new(karb_core::inbox::Inbox::new(sources)?);
-    karb_core::inbox::Inbox::register_commands(&inbox, pool.clone(), &mut commands);
+    let inbox = Arc::new(karb_core::inbox::Inbox::new(sources.clone())?);
+    // The notice counts nothing while a sent morning brief's window is open.
+    let notice = crate::brief::notice_inbox(
+        sources.clone(),
+        settings.clone(),
+        pool.clone(),
+        clock.clone(),
+    )?;
+    karb_core::inbox::Inbox::register_commands(&notice, pool.clone(), &mut commands);
+    commands.register(crate::brief::SendBrief {
+        pool: pool.clone(),
+        settings: settings.clone(),
+        modules: modules.clone(),
+        sources,
+        base_url: config.base_url.clone(),
+        tz: config.tz(),
+        bale: caps.has("messenger"),
+        sms: caps.has("sms"),
+    });
     let subscriptions =
         karb_core::subscription::Subscriptions::new(pool.clone(), modules.subscriptions())?;
     subscriptions.register_commands(&mut commands);
