@@ -13,6 +13,9 @@ vi.mock('$lib/api/commands', () => ({ runCommand: vi.fn() }));
 vi.mock('$lib/api/modules', async (orig) => ({ ...(await orig<typeof import('$lib/api/modules')>()), modules: vi.fn() }));
 vi.mock('$lib/api/auth', async (orig) => ({ ...(await orig<typeof import('$lib/api/auth')>()), me: vi.fn() }));
 
+vi.mock('$lib/api/entities', () => ({ createEntity: vi.fn(), updateEntity: vi.fn(), getEntity: vi.fn() }));
+
+import { createEntity, getEntity, updateEntity } from '$lib/api/entities';
 import { inbox } from '$lib/api/inbox';
 import { runCommand } from '$lib/api/commands';
 import { modules } from '$lib/api/modules';
@@ -22,6 +25,7 @@ import { Problem } from '$lib/api';
 import { AGENT, AGENT_EXAMPLES } from '$lib/messages/agent';
 import { PAGE_CONVERSATION } from '$lib/messages/pageConversation';
 import { GUIDE_UI } from '$lib/messages/guides';
+import { PATTERNS } from '$lib/messages/patterns';
 import { INBOX } from '../inbox/messages';
 import Page from './+page.svelte';
 
@@ -300,3 +304,117 @@ describe('records a reply proposed stand under it', () => {
 		expect(screen.queryByText(new RegExp(AGENT.notWaiting))).toBeNull();
 	});
 });
+
+describe('a proposed record can be corrected and saved as one\'s own', () => {
+	const info = {
+		type: 'faq_item',
+		label: 'پرسش',
+		title_field: 'question',
+		schema: {
+			type: 'object',
+			required: ['question', 'answer'],
+			'x-order': ['question', 'answer', 'note'],
+			properties: {
+				question: { type: 'string', 'x-label': 'پرسش' },
+				answer: { type: 'string', 'x-label': 'پاسخ' },
+				note: { type: 'string', 'x-label': 'یادداشت' }
+			}
+		}
+	};
+	const before = { question: 'ساعت کار؟', answer: 'نه تا پنج', note: 'قدیمی' };
+	const after = { ...before, answer: 'نه تا هفت' };
+	const item = (decides = true) => ({
+		source: 'proposal',
+		id: 'r1',
+		summary: 'تغییر پاسخ',
+		created_at: '2026-12-23T10:00:00Z',
+		expires_at: null,
+		href: '/inbox',
+		approve: decides ? { command: 'proposal.decide', input: { id: 'r1', approve: true } } : null,
+		reject: decides ? { command: 'proposal.decide', input: { id: 'r1', approve: false } } : null,
+		detail: { command: 'faq_item.update', input: { id: 'f1', version: 3, data: after }, preview: { before, after } }
+	});
+
+	beforeEach(() => {
+		vi.mocked(modules).mockResolvedValue([{ id: 'faq', enabled: true, entities: [info] }] as never);
+		vi.mocked(me).mockResolvedValue({ perms: ['*:*'] } as never);
+		vi.mocked(inbox).mockResolvedValue({ items: [item()], failed: [] } as never);
+		vi.mocked(api.chat).mockResolvedValue({ conversation_id: 'k1', reply: 'پیشنهاد دادم.', changeset_id: null, proposal_ids: ['r1'] });
+		vi.mocked(updateEntity).mockResolvedValue({ version: 4 });
+		vi.mocked(runCommand).mockResolvedValue({ id: 'r1', status: 'rejected' });
+	});
+
+	async function ask() {
+		render(Page);
+		const box = screen.getByRole('textbox');
+		await fireEvent.input(box, { target: { value: 'عوض کن' } });
+		await fireEvent.keyDown(box, { key: 'Enter' });
+		return within(await screen.findByRole('article', { name: 'تغییر پاسخ' }));
+	}
+	const press = (card: ReturnType<typeof within>, name: string) => fireEvent.click(card.getByRole('button', { name }));
+
+	it('the changed field is open, the others are on screen in one folded list', async () => {
+		const card = await ask();
+		await press(card, AGENT.editRecord);
+		const fold = card.getByText(AGENT.otherFields).closest('details')!;
+		expect(fold.open).toBe(false);
+		expect(fold).not.toContainElement(card.getByLabelText('پاسخ', { exact: false, selector: 'input' }));
+		expect(within(fold).getByDisplayValue('ساعت کار؟')).toBeInTheDocument();
+		expect(within(fold).getByDisplayValue('قدیمی')).toBeInTheDocument();
+	});
+
+	it('saves as the person at the proposed version, then rejects the old proposal', async () => {
+		const card = await ask();
+		await press(card, AGENT.editRecord);
+		await fireEvent.input(card.getByDisplayValue('نه تا هفت'), { target: { value: 'نه تا شش' } });
+		await press(card, PATTERNS.save);
+		await waitFor(() => expect(runCommand).toHaveBeenCalledWith('proposal.decide', { id: 'r1', approve: false }));
+		expect(updateEntity).toHaveBeenCalledWith('faq_item', 'f1', { ...after, answer: 'نه تا شش' }, 3);
+		expect(vi.mocked(updateEntity).mock.invocationCallOrder[0]).toBeLessThan(vi.mocked(runCommand).mock.invocationCallOrder[0]);
+		expect(await card.findByRole('status')).toHaveTextContent(AGENT.savedEdit);
+		expect(card.getByRole('link', { name: AGENT.seeRecord })).toHaveAttribute('href', '/e/faq_item/f1');
+		expect(card.queryByText(AGENT.oldWaits, { exact: false })).toBeNull();
+		expect(createEntity).not.toHaveBeenCalled();
+	});
+
+	it('says the old one still waits when it cannot be rejected', async () => {
+		vi.mocked(runCommand).mockRejectedValue(new Error('down'));
+		const card = await ask();
+		await press(card, AGENT.editRecord);
+		await press(card, PATTERNS.save);
+		expect(await card.findByText(AGENT.oldWaits, { exact: false })).toBeInTheDocument();
+		expect(card.getByRole('link', { name: INBOX.title })).toHaveAttribute('href', '/inbox');
+	});
+
+	it('who may write but not decide gets the form, and is told the old one waits', async () => {
+		vi.mocked(inbox).mockResolvedValue({ items: [item(false)], failed: [] } as never);
+		const card = await ask();
+		expect(card.getByText(AGENT.whoApproves)).toBeInTheDocument();
+		await press(card, AGENT.editRecord);
+		await press(card, PATTERNS.save);
+		expect(await card.findByText(AGENT.oldWaits, { exact: false })).toBeInTheDocument();
+		expect(runCommand).not.toHaveBeenCalled();
+	});
+
+	it('a record that changed is refused and shown as it is now', async () => {
+		vi.mocked(updateEntity).mockRejectedValue(new Problem({ status: 409, title: 'Conflict', detail: '', code: 'entity.conflict' }));
+		vi.mocked(getEntity).mockResolvedValue({ id: 'f1', version: 5, data: { ...before, answer: 'ده تا دو' } } as never);
+		const card = await ask();
+		await press(card, AGENT.editRecord);
+		await press(card, PATTERNS.save);
+		await fireEvent.click(await card.findByRole('button', { name: PATTERNS.reload }));
+		expect(await card.findByDisplayValue('ده تا دو')).toBeInTheDocument();
+		expect(card.getByText(AGENT.recordChanged)).toBeInTheDocument();
+		expect(card.getByRole('button', { name: PATTERNS.save })).toBeDisabled();
+		expect(updateEntity).toHaveBeenCalledTimes(1);
+		expect(runCommand).not.toHaveBeenCalled();
+	});
+
+	it('no form without write permission on the type', async () => {
+		vi.mocked(me).mockResolvedValue({ perms: ['agent:chat', 'proposal:read', 'proposal:decide'] } as never);
+		const card = await ask();
+		expect(card.getByRole('button', { name: INBOX.approve })).toBeInTheDocument();
+		expect(card.queryByRole('button', { name: AGENT.editRecord })).toBeNull();
+	});
+});
+
