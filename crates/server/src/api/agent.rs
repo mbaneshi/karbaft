@@ -3,7 +3,10 @@
 //! is offered the view tools, and the reply and the history carry the
 //! checked tree (UI primitives stage 6b-3).
 
-use crate::{api::auth::CurrentUser, app::AppState, problem::Problem, public::load_page_by_id};
+use crate::{
+    api::auth::CurrentUser, app::AppState, problem::Problem, public::load_page_by_id,
+    storage::problem as storage_problem,
+};
 use axum::{
     Json, Router,
     extract::{Path, State},
@@ -11,13 +14,14 @@ use axum::{
     routing::{get, post},
 };
 use karb_core::{
-    agent::{self, tools::command_tools},
+    agent::{self, AgentError, tools::command_tools},
     auth::Actor,
-    capability::Message,
+    capability::{Message, Picture},
     ctx::Ctx,
     policy::Decision,
+    storage::{SITE_SUBJECT, Scope},
 };
-use karb_engine::{ChatError, TurnOutcome};
+use karb_engine::TurnOutcome;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
@@ -66,6 +70,10 @@ struct ChatIn {
     /// The caller can draw a view under the reply (the assistant screen).
     #[serde(default)]
     views: bool,
+    /// Stored pictures of the site's own, by file id, for the assistant to
+    /// read with this message (`ai.pictures`).
+    #[serde(default)]
+    attachments: Vec<String>,
 }
 
 #[derive(Deserialize)]
@@ -115,6 +123,50 @@ fn shown_content(content: &str) -> &str {
 }
 
 const MAX_TEXT: usize = 2000;
+const MAX_ATTACHMENTS: usize = 2;
+
+/// The attached files as a model may be shown them. The switch is asked
+/// first, so a refused turn reads no file; then the person must be allowed
+/// to read files, and only the site's own are taken, never a visitor's or a
+/// member's.
+async fn attached(
+    state: &AppState,
+    user: &Actor,
+    mut ids: Vec<String>,
+) -> Result<Vec<Picture>, Problem> {
+    ids.dedup();
+    if ids.is_empty() {
+        return Ok(Vec::new());
+    }
+    if ids.len() > MAX_ATTACHMENTS {
+        return Err(Problem::invalid_field(
+            "/attachments",
+            "maxItems",
+            "at most 2 pictures",
+        ));
+    }
+    match state.policy.check(user, "storage:read") {
+        Decision::Allow => {}
+        Decision::Deny { .. } => return Err(Problem::forbidden()),
+    }
+    state
+        .agent
+        .gate
+        .check_pictures()
+        .await
+        .map_err(|e| Problem::from(AgentError::from(e)))?;
+    let mut pictures = Vec::new();
+    for id in &ids {
+        let picture = state
+            .files
+            .storage
+            .picture(id, Scope::Subject(SITE_SUBJECT))
+            .await
+            .map_err(storage_problem)?;
+        pictures.push(picture);
+    }
+    Ok(pictures)
+}
 
 /// One agent turn as the agent of the signed-in person.
 async fn chat(
@@ -139,7 +191,11 @@ async fn chat(
     // The view tools go to a caller that can draw a view and is not editing
     // a page. A table a view may list is one this person may open: the same
     // list `GET /v1/daftar/tables` gives them, the records' tables of it.
-    let mut options = agent::TurnOptions::default();
+    let pictures = attached(&state, &user, input.attachments).await?;
+    let mut options = agent::TurnOptions {
+        pictures,
+        ..Default::default()
+    };
     if input.views && input.context.is_none() {
         let tables = super::daftar::readable_tables(&state, &user).await?;
         let choices = tables
@@ -163,26 +219,14 @@ async fn chat(
         .await
         .map_err(|e| Problem::internal(&e))?
     {
-        // A turn that can draw a view stays on the kernel's path: the view
-        // tools are not the engine's yet. The kill switches still stop it.
-        if options.views.is_none() {
-            let out = engine_turn(&state, user, input.conversation_id, text).await?;
-            return Ok(Json(json!({
-                "conversation_id": out.conversation_id,
-                "reply": out.reply,
-                "changeset_id": out.changeset_id,
-                "proposal_ids": out.proposal_ids,
-                "view": null,
-            })));
-        }
-        if state
-            .assistant
-            .paused()
-            .await
-            .map_err(|e| Problem::internal(&e))?
-        {
-            return Err(ChatError::Paused.into());
-        }
+        let out = engine_turn(&state, user, input.conversation_id, text, options).await?;
+        return Ok(Json(json!({
+            "conversation_id": out.conversation_id,
+            "reply": out.reply,
+            "changeset_id": out.changeset_id,
+            "proposal_ids": out.proposal_ids,
+            "view": out.view,
+        })));
     }
     let ctx = Ctx {
         lang: None,
@@ -208,11 +252,12 @@ async fn engine_turn(
     user: Actor,
     conversation_id: Option<String>,
     text: String,
+    options: agent::TurnOptions,
 ) -> Result<TurnOutcome, Problem> {
     let assistant = state.assistant.clone();
     let turn = tokio::spawn(async move {
         assistant
-            .chat(&user, conversation_id.as_deref(), &text)
+            .chat_with(&user, conversation_id.as_deref(), &text, options)
             .await
     });
     match turn.await {
@@ -274,7 +319,7 @@ async fn conversations(
     Ok(Json(json!({ "conversations": conversations })))
 }
 
-/// `{messages: [{role, content, view?}]}`, oldest first, without tool
+/// `{messages: [{role, content, pictures?, view?}]}`, oldest first, without tool
 /// messages; `view` only on a reply that carries one and still passes the
 /// check. 404 `agent.conversation_not_found` unless it is the caller's.
 async fn conversation(
@@ -297,6 +342,9 @@ async fn conversation(
                 &m.content
             };
             let mut message = json!({"role": m.role, "content": content});
+            if !m.pictures.is_empty() {
+                message["pictures"] = m.pictures.iter().map(|p| p.file.as_str()).collect();
+            }
             if let Some(view) = view {
                 message["view"] = view;
             }

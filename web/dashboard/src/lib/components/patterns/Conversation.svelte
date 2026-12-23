@@ -1,11 +1,14 @@
 <script lang="ts">
 	import { onMount, tick, type Snippet } from 'svelte';
 	import { chat, conversation } from '$lib/api/agent';
+	import { getSettings } from '$lib/api/settings';
+	import { uploadFile } from '$lib/api/storage';
 	import { NETWORK_ERROR, Problem } from '$lib/api';
 	import Button from '../Button.svelte';
 	import EmptyState from '../EmptyState.svelte';
 	import ErrorPanel from '../ErrorPanel.svelte';
 	import Field from '../Field.svelte';
+	import FilePicker from '../FilePicker.svelte';
 	import { AGENT, AGENT_EXAMPLES, useExampleLabel, viewNth } from '$lib/messages/agent';
 	import { faDigits } from '../digits';
 	import { problemMessage } from '$lib/messages';
@@ -20,7 +23,8 @@
 	 * the screen decides where the proposal is shown. Used by the assistant
 	 * screen and by the page editor (with the page as `context`). With `views`
 	 * a turn says it can draw a view, and a reply that carries one gets it
-	 * under its text (catalog pattern `answer-view`).
+	 * under its text (catalog pattern `answer-view`). A site with `ai.pictures`
+	 * on can attach up to two pictures, kept as private files.
 	 */
 	let {
 		idPrefix = 'agent',
@@ -82,6 +86,12 @@
 	// svelte-ignore state_referenced_locally
 	let failure = $state(error);
 	let conversationId = $state<string | null>(null);
+	/** The site reads pictures: the switch is on and the model is online. */
+	let pictures = $state(false);
+	let attached = $state<{ id: string; name: string }[]>([]);
+	let attaching = $state(false);
+	/** The name beside the file button: the newest picture still attached, none once they are gone. */
+	let picked = $derived(attached.at(-1)?.name ?? '');
 	/** A touch keyboard has no Shift+Enter: there Enter is a new line and the button sends. */
 	let touch = $state(false);
 	let seconds = $state(0);
@@ -124,6 +134,31 @@
 	const message = (e: unknown) => (e instanceof Problem ? problemMessage(e) : NETWORK_ERROR);
 	const boxId = $derived(`${idPrefix}-message`);
 
+	/** Without the right to read settings there is simply no attach button. */
+	async function readSwitch() {
+		try {
+			const { value } = await getSettings('ai');
+			pictures = value.pictures === true && (value.mode ?? 'online') === 'online';
+		} catch {
+			pictures = false;
+		}
+	}
+
+	async function attach(file: File | null) {
+		if (!file || attached.length >= 2) return;
+		attaching = true;
+		failure = '';
+		try {
+			const stored = await uploadFile(file);
+			attached = [...attached, { id: stored.id, name: file.name }];
+		} catch (e) {
+			failure = message(e);
+			picked = attached.at(-1)?.name ?? '';
+		} finally {
+			attaching = false;
+		}
+	}
+
 	/**
 	 * Which reply made which proposal. The read of a conversation does not say,
 	 * so the browser keeps it, for as long as it keeps the conversation id: the
@@ -153,6 +188,7 @@
 	}
 
 	onMount(async () => {
+		void readSwitch();
 		touch = window.matchMedia?.('(pointer: coarse)').matches ?? false;
 		const id = storageKey ? sessionStorage.getItem(storageKey) : null;
 		if (!id) return;
@@ -172,13 +208,17 @@
 		if (!t || busy) return;
 		busy = true;
 		failure = '';
-		const sent: ChatMessage = { role: 'user', content: t };
+		const carried = attached;
+		const ids = carried.map((a) => a.id);
+		const sent: ChatMessage = { role: 'user', content: t, ...(ids.length ? { pictures: ids } : {}) };
 		messages = [...messages, sent];
 		text = '';
+		attached = [];
 		void follow();
 		let answered = false;
 		try {
-			const r = views ? await chat(t, conversationId, context, { views: true }) : await chat(t, conversationId, context);
+			const options = { ...(views ? { views: true } : {}), ...(ids.length ? { attachments: ids } : {}) };
+			const r = views || ids.length ? await chat(t, conversationId, context, options) : await chat(t, conversationId, context);
 			answered = true;
 			conversationId = r.conversation_id;
 			if (storageKey) sessionStorage.setItem(storageKey, r.conversation_id);
@@ -194,6 +234,9 @@
 			failure = message(e);
 			if (!answered) {
 				messages = messages.slice(0, -1);
+				// A refused turn keeps its pictures, so they need not be chosen again,
+				// except one the model cannot read: sending it again would fail again.
+				attached = e instanceof Problem && e.code === 'ai.picture_unreadable' ? [] : carried;
 				text = text.trim() ? `${t}\n${text}` : t;
 			}
 		} finally {
@@ -251,6 +294,7 @@
 		rows = {};
 		conversationId = null;
 		messages = [];
+		attached = [];
 		failure = '';
 	}
 </script>
@@ -275,6 +319,7 @@
 				<li class={m.role === 'user' ? 'user' : 'assistant'} class:wide={(views && !!m.view) || !!made || !!filed}>
 					<span class="who">{m.role === 'user' ? AGENT.you : AGENT.assistant}</span>
 					{#if m.content !== ''}<div class="bubble" dir="auto">{m.content}</div>{/if}
+					{#if m.pictures?.length}<span class="who">{AGENT.attached}</span>{/if}
 					{#if views && m.view}
 						<div class="view"><AnswerView root={m.view} open={i === newest} label={viewNames[i]} /></div>
 					{/if}
@@ -322,10 +367,36 @@
 					bind:value={text}
 					{onkeydown}
 				></textarea>
-				<Button type="submit" variant="primary" icon="arrow-forward" loading={busy}>{AGENT.send}</Button>
+				<Button type="submit" variant="primary" icon="arrow-forward" loading={busy} disabled={attaching}>{AGENT.send}</Button>
 			</div>
 		{/snippet}
 	</Field>
+	{#if pictures}
+		<div class="attach">
+			<FilePicker
+				id="{idPrefix}-picture"
+				bind:name={picked}
+				label={AGENT.attach}
+				accept="image/jpeg,image/png,image/webp,image/gif"
+				hint={AGENT.attachNotice}
+				disabled={busy || attaching || attached.length >= 2}
+				onpick={attach}
+			/>
+			{#if attaching}<p class="thinking" role="status">{AGENT.attaching}</p>{/if}
+			{#if attached.length}
+				<ul class="attached">
+					{#each attached as a (a.id)}
+						<li>
+							<bdi>{a.name}</bdi>
+							<Button variant="secondary" aria-label="{AGENT.detach}: {a.name}" disabled={busy} onclick={() => (attached = attached.filter((x) => x.id !== a.id))}
+								>{AGENT.detach}</Button
+							>
+						</li>
+					{/each}
+				</ul>
+			{/if}
+		</div>
+	{/if}
 </form>
 
 <style>
@@ -435,7 +506,7 @@
 	}
 	/* On a narrow screen the line stays one line tall; the key hint is still read out. */
 	@media (max-width: 40rem) {
-		.composer :global(.hint) {
+		.composer :global(.kit-field .hint) {
 			position: absolute;
 			inline-size: 1px;
 			block-size: 1px;
@@ -458,6 +529,25 @@
 		max-block-size: 10rem;
 		padding-block: 0.5rem;
 		resize: none;
+	}
+	.attached {
+		list-style: none;
+		margin: 0 0 var(--space-gap-stack);
+		padding: 0;
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-gap-inline);
+	}
+	.attached li {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: space-between;
+		gap: var(--space-gap-inline);
+		overflow-wrap: anywhere;
+	}
+	.attach {
+		margin-block-start: var(--space-gap-stack);
 	}
 	.seconds {
 		margin-inline-start: 0.5rem;

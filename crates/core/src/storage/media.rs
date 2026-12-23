@@ -186,6 +186,30 @@ pub fn strip_metadata(bytes: &[u8], content_type: &str) -> Result<Vec<u8>, Media
     Ok(out)
 }
 
+/// One re-encoded copy at most `edge` pixels on the long edge, metadata
+/// dropped: JPEG for a JPEG source, WebP for the others.
+pub fn shrink(
+    bytes: Vec<u8>,
+    content_type: &str,
+    edge: u32,
+) -> Result<(&'static str, Vec<u8>), MediaError> {
+    if bytes.len() as u64 > MAX_SOURCE_BYTES {
+        return Err(MediaError::TooLarge);
+    }
+    let _one = gate();
+    let mut img = decode(&bytes, content_type)?;
+    drop(bytes);
+    let (w, h) = fit(img.width(), img.height(), edge);
+    if (w, h) != (img.width(), img.height()) {
+        img = img.thumbnail_exact(w, h);
+    }
+    Ok(if content_type == "image/jpeg" {
+        ("image/jpeg", encode_jpeg(&img, JPEG_QUALITY)?)
+    } else {
+        ("image/webp", encode_webp(&img)?)
+    })
+}
+
 /// `(w, h)` scaled so neither edge exceeds `edge`, aspect kept.
 fn fit(w: u32, h: u32, edge: u32) -> (u32, u32) {
     if w <= edge && h <= edge {

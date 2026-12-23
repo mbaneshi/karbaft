@@ -62,7 +62,12 @@ export const AGENT = {
 	viewNow: 'These figures were read from your data just now; the assistant neither saw nor wrote them.',
 	viewFailed: 'This view cannot be shown.',
 	viewEmptyTitle: 'There is no data for this view yet',
-	viewEmptyText: 'It will show here once there is some.'
+	viewEmptyText: 'It will show here once there is some.',
+	attach: 'Attach a picture',
+	attachNotice: 'The picture is sent to the online model as it is; what is written inside it is not hidden.',
+	attaching: 'Uploading the picture…',
+	detach: 'Remove the picture',
+	attached: 'Picture attached'
 };
 
 export const AGENT_EXAMPLES = [

@@ -33,6 +33,9 @@ pub(super) async fn chat_turn(
         conversation_id,
         changeset_id,
         proposal_ids,
+        // A replayed turn carries no view, as the kernel's does not; the
+        // history does.
+        view: None,
     }))
 }
 
@@ -72,6 +75,7 @@ pub(super) async fn bot_turn(
         reply,
         changeset_id,
         proposal_ids,
+        view: None,
     }))
 }
 

@@ -684,6 +684,19 @@ impl Runner {
                     )
                     .await;
             }
+            // Only a chat turn carries pictures, and a person is waiting.
+            Err(AiGateError::PictureUnreadable) => {
+                drop(spend);
+                return self
+                    .fail_then_stop(
+                        c,
+                        step_no,
+                        PROVIDER_FAILED,
+                        RunStatus::Failed,
+                        Halted::PictureUnreadable,
+                    )
+                    .await;
+            }
             Err(AiGateError::Provider(e)) => {
                 drop(spend);
                 return self

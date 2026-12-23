@@ -228,6 +228,7 @@ const RULES: &[Rule] = &[
             "status",
             "error_category",
             "tool_call_names",
+            "images",
         ],
         &[],
     ),
