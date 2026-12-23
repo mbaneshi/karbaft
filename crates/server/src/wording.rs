@@ -431,6 +431,11 @@ pub fn t(lang: Lang, key: &str) -> &'static str {
             "النص أطول من الحد المسموح.",
             "This is longer than allowed.",
         ),
+        "err_choice" => (
+            "یکی از گزینه‌های فهرست را انتخاب کنید.",
+            "اختر إحدى الإجابات من القائمة.",
+            "Choose one of the answers in the list.",
+        ),
         "err_phone" => (
             "شمارهٔ موبایل درست نیست.",
             "أدخل رقم هاتف صحيحًا. خارج إيران ابدأ بـ + ورمز الدولة.",

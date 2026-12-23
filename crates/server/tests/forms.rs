@@ -687,12 +687,17 @@ async fn compact_form_markup() {
 }
 
 /// A page whose form asks its own questions, as the surveyor's does.
-async fn survey(t: &T, questions: Value, id: &str) -> StatusCode {
-    let page = json!({"slug": id, "title": "بازدید", "published": true,
+fn survey_page(questions: Value, id: &str) -> Value {
+    json!({"slug": id, "title": "بازدید", "published": true,
     "doc": {"sections": [{"blocks": [
         {"id": "ask", "type": "form", "props": {"target": "lead", "questions": questions}}
-    ]}]}});
-    t.app
+    ]}]}})
+}
+
+async fn survey(t: &T, questions: Value, id: &str) -> (StatusCode, Value) {
+    let page = survey_page(questions, id);
+    let res = t
+        .app
         .clone()
         .oneshot(
             Request::builder()
@@ -704,8 +709,13 @@ async fn survey(t: &T, questions: Value, id: &str) -> StatusCode {
                 .unwrap(),
         )
         .await
-        .unwrap()
-        .status()
+        .unwrap();
+    let status = res.status();
+    let bytes = res.into_body().collect().await.unwrap().to_bytes();
+    (
+        status,
+        serde_json::from_slice(&bytes).unwrap_or(Value::Null),
+    )
 }
 
 fn asked() -> Value {
@@ -718,13 +728,14 @@ fn asked() -> Value {
 #[tokio::test]
 async fn a_forms_own_questions_are_stored_with_their_wording() {
     let t = setup(true).await;
-    assert!(survey(&t, asked(), "bazdid-zamin").await.is_success());
+    let (status, page) = survey(&t, asked(), "bazdid-zamin").await;
+    assert!(status.is_success(), "{page}");
     let uri = "/f/bazdid-zamin/ask";
     let base = [("name", "مریم"), ("phone", "09123456789")];
 
     // A required question left empty, and a choice that is not on the list.
     let mut bad = base.to_vec();
-    bad.extend([("q0", ""), ("q1", "7")]);
+    bad.extend([("q0", ""), ("q1", "دفترچه‌ای")]);
     let (status, location, body) = submit_from(&t, uri, &bad, "203.0.113.20").await;
     assert_eq!((status, location), (StatusCode::OK, None), "{body}");
     assert!(
@@ -733,16 +744,21 @@ async fn a_forms_own_questions_are_stored_with_their_wording() {
     );
     assert!(leads(&t).await.is_empty());
 
-    // The choices are offered by position, blank lines left out.
+    // A choice that is not in the list (the owner edited it while the page was
+    // open) is named as that, and nothing is guessed. Blank lines are left out.
     let (_, _, body) = submit_from(&t, uri, &bad, "203.0.113.20").await;
     assert!(
-        body.contains("<option value=\"1\">قولنامه‌ای</option>"),
+        body.contains("<option value=\"قولنامه‌ای\">قولنامه‌ای</option>"),
+        "{body}"
+    );
+    assert!(
+        body.contains("یکی از گزینه‌های فهرست را انتخاب کنید."),
         "{body}"
     );
 
     // What the visitor posts as `answers` is not read.
     let mut good = base.to_vec();
-    good.extend([("q0", "۲۰۰ متر"), ("q1", "1"), ("answers", "x")]);
+    good.extend([("q0", "۲۰۰ متر"), ("q1", "قولنامه‌ای"), ("answers", "x")]);
     let (status, _, body) = submit_from(&t, uri, &good, "203.0.113.20").await;
     assert_eq!(status, StatusCode::SEE_OTHER, "{body}");
     let all = leads(&t).await;
@@ -750,6 +766,38 @@ async fn a_forms_own_questions_are_stored_with_their_wording() {
         all[0]["answers"],
         json!([{"label": "متراژ زمین", "value": "۲۰۰ متر"}, {"label": "نوع سند", "value": "قولنامه‌ای"}])
     );
+
+    // The owner edits the list between the page being shown and it being sent:
+    // what the visitor picked is gone, and the one now in its place is not
+    // stored for them.
+    let mut edited = asked();
+    edited[1]["options"] = json!("تک‌برگ\nدفترچه‌ای");
+    let id = page["id"].as_str().unwrap();
+    let res = t
+        .app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("PUT")
+                .uri(format!("/v1/entities/page/{id}"))
+                .header(header::COOKIE, &t.admin)
+                .header(header::CONTENT_TYPE, "application/json")
+                .body(Body::from(
+                    json!({"data": survey_page(edited, "bazdid-zamin"), "version": page["version"]})
+                        .to_string(),
+                ))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert!(res.status().is_success());
+    let (status, _, body) = submit_from(&t, uri, &good, "203.0.113.20").await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert!(
+        body.contains("یکی از گزینه‌های فهرست را انتخاب کنید."),
+        "{body}"
+    );
+    assert_eq!(leads(&t).await.len(), all.len());
 }
 
 #[tokio::test]
@@ -763,13 +811,14 @@ async fn a_form_may_not_ask_for_an_identity_number_or_a_document() {
     .into_iter()
     .enumerate()
     {
-        let status = survey(&t, q.clone(), &format!("p{i}")).await;
+        let (status, _) = survey(&t, q.clone(), &format!("p{i}")).await;
         assert!(status.is_client_error(), "{q}: {status}");
     }
     // A kind of deed is not a document asked for.
     assert!(
         survey(&t, json!([{"label": "نوع سند"}]), "ok")
             .await
+            .0
             .is_success()
     );
 }

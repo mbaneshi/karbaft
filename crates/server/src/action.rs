@@ -165,22 +165,22 @@ pub(crate) async fn run(
         let name = format!("q{i}");
         let v = first(fields, &name).unwrap_or_default();
         values.insert(name.clone(), v.clone());
-        let answer = if v.is_empty() {
+        let (answer, code) = if v.is_empty() {
             if q.required {
                 wrong.insert(name, "required");
             }
             continue;
         } else if q.options.is_empty() {
-            (v.chars().count() <= ANSWER_MAX).then_some(v)
+            ((v.chars().count() <= ANSWER_MAX).then_some(v), "maxLength")
         } else {
-            v.parse::<usize>()
-                .ok()
-                .and_then(|n| q.options.get(n).cloned())
+            // Posted as its text, not its place: the owner may edit the list
+            // while the page is open.
+            (q.options.iter().find(|o| **o == v).cloned(), "choice")
         };
         match answer {
             Some(value) => answers.push(json!({"label": q.label, "value": value})),
             None => {
-                wrong.insert(name, "maxLength");
+                wrong.insert(name, code);
             }
         }
     }
@@ -258,6 +258,7 @@ pub const FIELD_CODES: &[(&str, &str)] = &[
     ("required", "err_required"),
     ("minLength", "err_min"),
     ("maxLength", "err_max"),
+    ("choice", "err_choice"),
     ("phone", "err_phone"),
     ("consent", "err_consent"),
 ];
