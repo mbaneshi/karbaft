@@ -3,8 +3,7 @@
   "version": 1,
   "layout": true,
   "modules": [
-    "leads",
-    "faq"
+    "leads"
   ],
   "theme": {
     "preset": "custom",
