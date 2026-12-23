@@ -39,7 +39,9 @@
 		oncancel,
 		onreload,
 		onchange,
-		unsaved = false
+		unsaved = false,
+		folded = [],
+		foldedLabel = ''
 	}: {
 		entity: EntityDescription;
 		/** Absent: create. */
@@ -62,7 +64,16 @@
 		onchange?: (draft: Record<string, unknown>) => void;
 		/** `value` is not what is saved (a restored revision): save is offered at once. */
 		unsaved?: boolean;
+		/** Schema fields shown in one closed list under the others (still on screen, still saved). */
+		folded?: string[];
+		foldedLabel?: string;
 	} = $props();
+
+	let foldOpen = $state(false);
+	const part = (inFold: boolean) => ({
+		...entity.schema,
+		properties: Object.fromEntries(Object.entries(entity.schema.properties ?? {}).filter(([n]) => folded.includes(n) === inFold))
+	});
 
 	const isNew = $derived(id === undefined);
 	const command = $derived(isNew ? entity.commands.create : entity.commands.update);
@@ -180,6 +191,7 @@
 		conflict = e.code === 'entity.conflict';
 		const root = errorCodes[''];
 		failure = root ? fieldMessage(root) : e.code === 'validation.failed' ? PATTERNS.fixErrors : problemMessage(e);
+		if (folded.some((n) => errorCodes[`/${n}`])) foldOpen = true;
 		await tick();
 		const first = fieldNames.find((n) => errorCodes[`/${n}`]);
 		if (first) document.getElementById(`${idPrefix}f-${first}`)?.focus();
@@ -269,7 +281,13 @@
 		</div>
 	{/if}
 
-	{#if !entity.fields}
+	{#if !entity.fields && folded.length}
+		<SchemaForm schema={part(false)} bind:value={draft} {errorCodes} bare idPrefix={idPrefix} />
+		<details class="fold" bind:open={foldOpen}>
+			<summary>{foldedLabel}</summary>
+			<SchemaForm schema={part(true)} bind:value={draft} {errorCodes} bare idPrefix={idPrefix} />
+		</details>
+	{:else if !entity.fields}
 		<SchemaForm schema={entity.schema} bind:value={draft} {errorCodes} bare idPrefix={idPrefix} />
 	{:else}
 		{#each entity.fields as f (f.name)}
@@ -354,6 +372,13 @@
 		display: flex;
 		flex-direction: column;
 		min-inline-size: 0;
+	}
+	.fold summary {
+		cursor: pointer;
+		min-block-size: var(--size-touch);
+		display: flex;
+		align-items: center;
+		color: var(--color-text-muted);
 	}
 	.failure {
 		display: flex;

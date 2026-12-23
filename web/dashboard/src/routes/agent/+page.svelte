@@ -3,6 +3,7 @@
 	import { base } from '$app/paths';
 	import { me } from '$lib/api/auth';
 	import { inbox, type InboxItem } from '$lib/api/inbox';
+	import type { EntityInfo } from '$lib/types';
 	import { modules } from '$lib/api/modules';
 	import { allowed } from '$lib/menu';
 	import { changesets, changeset as getChangeset, previewUrl } from '$lib/api/agent';
@@ -63,8 +64,9 @@
 	/** Records proposed in this conversation, as the inbox lists them; `null`: not waiting there. */
 	let placedRecords = $state<string[]>([]);
 	let filed = $state<Record<string, InboxItem | null>>({});
-	let types = $state<Record<string, { label: string; titleField: string; fields: Record<string, string> }>>({});
+	let types = $state<Record<string, { label: string; titleField: string; fields: Record<string, string>; info: EntityInfo }>>({});
 	let mayRead = $state(true);
+	let perms = $state<string[]>([]);
 	/** The inbox lists oldest first and stops at its limit: when it is full, a new proposal can be outside it. */
 	let listFull = $state(false);
 	const sought = new Set<string>();
@@ -78,15 +80,16 @@
 	async function findRecords(ids: string[]) {
 		try {
 			const [view, mods, user] = await Promise.all([inbox(), modules().catch(() => []), me().catch(() => null)]);
+			perms = user?.perms ?? [];
 			mayRead = !user || allowed(user.perms, 'proposal:read');
-			for (const m of mods) {
+			for (const m of mods.filter((m) => m.enabled)) {
 				for (const e of m.entities) {
 					const fields: Record<string, string> = {};
 					for (const [name, s] of Object.entries(e.schema?.properties ?? {})) {
 						const label = (s as Record<string, unknown>)['x-label'];
 						if (typeof label === 'string') fields[name] = label;
 					}
-					types[e.type] = { label: e.label, titleField: e.title_field, fields };
+					types[e.type] = { label: e.label, titleField: e.title_field, fields, info: e };
 				}
 			}
 			// A source that did not answer says nothing about what is waiting.
@@ -180,7 +183,7 @@
 					{@const item = filed[id]}
 					{#if item}
 						{@const type = typeOf(item)}
-						<RecordProposal {item} kind={type?.label} labels={type?.fields} titleField={type?.titleField} />
+						<RecordProposal {item} kind={type?.label} labels={type?.fields} titleField={type?.titleField} info={type?.info} mayWrite={!!type && allowed(perms, `${type.info.type}:write`)} />
 					{:else if item === null}
 						<p class="hint">
 							{#if mayRead}{listFull ? AGENT.notShown : AGENT.notWaiting} <Link href="{base}/inbox">{INBOX.title}</Link>{:else}{AGENT.whoApproves}{/if}
