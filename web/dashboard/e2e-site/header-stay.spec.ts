@@ -86,3 +86,48 @@ for (const [name, width, height] of [['a phone', 360, 740], ['a short wide scree
 		if (width === 360) await expect(page).toHaveScreenshot('scrolls-away-360.png');
 		await context.close();
 	});
+
+async function save(request: APIRequestContext, group: string, patch: Record<string, unknown>) {
+	const current = await (await request.get(`${SITE}/v1/settings/${group}`)).json();
+	const res = await request.post(`${SITE}/v1/commands/settings.update`, {
+		data: { group, value: { ...current.value, ...patch }, version: current.version }
+	});
+	expect(res.ok(), await res.text()).toBe(true);
+	return current.value;
+}
+
+const longMenu = Array.from({ length: 12 }, (_, i) => ({ label: `خدمت شمارهٔ ${(i + 1).toLocaleString('fa-IR')}`, href: `/s${i}` }));
+
+for (const header_variant of ['bar', 'centered'] as const)
+	for (const fold_menu of [false, true])
+		test(`a ${header_variant} header with a long menu${fold_menu ? ', folded on phones' : ''}, stays as one row and covers no target`, async ({
+			browser,
+			playwright
+		}) => {
+			const request = await playwright.request.newContext();
+			await login(request);
+			const chrome = await save(request, 'chrome', { header_variant, menu: longMenu });
+			const phone = await save(request, 'phone', { fold_menu });
+			try {
+				for (const width of [768, 1280]) {
+					const { page, context } = await open(browser, width, 720, '/long#line-15');
+					await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(0);
+					const nav = (await page.locator('.site-nav').boundingBox())!;
+					expect(nav.y, `${width}`).toBeCloseTo(0, 0);
+					expect(nav.height, `${width}`).toBeLessThanOrEqual(80);
+					expect((await page.locator('#line-15').boundingBox())!.y, `${width}`).toBeGreaterThanOrEqual(nav.height);
+					expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+					// Every link is still reachable: the row scrolls to it.
+					const last = page.locator('.site-nav a', { hasText: longMenu[11].label });
+					await last.focus();
+					const box = (await last.boundingBox())!;
+					expect(box.x, `${width}`).toBeGreaterThanOrEqual(0);
+					expect(box.x + box.width, `${width}`).toBeLessThanOrEqual(width);
+					await context.close();
+				}
+			} finally {
+				await save(request, 'chrome', { header_variant: chrome.header_variant, menu: chrome.menu });
+				await save(request, 'phone', { fold_menu: phone.fold_menu ?? false });
+				await request.dispose();
+			}
+		});
