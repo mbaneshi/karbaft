@@ -242,11 +242,7 @@ async fn sign_in(app: &Router, username: &str, password: &str) -> String {
         ))
         .unwrap();
     let response = app.clone().oneshot(request).await.unwrap();
-    assert_eq!(
-        response.status(),
-        StatusCode::NO_CONTENT,
-        "{username} signs in"
-    );
+    assert_eq!(response.status(), StatusCode::NO_CONTENT, "sign-in");
     let cookie = response.headers()[header::SET_COOKIE].to_str().unwrap();
     cookie.split(';').next().unwrap().to_owned()
 }
