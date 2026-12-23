@@ -71,6 +71,12 @@
 	function initial(): Draft {
 		if (!entity.fields) {
 			const d = $state.snapshot(value) as Draft;
+			// A new row starts as the server would fill it: a switch whose default is on is on.
+			if (id === undefined) {
+				for (const [name, f] of Object.entries(entity.schema.properties ?? {})) {
+					if (d[name] === undefined && f.default !== undefined) d[name] = structuredClone(f.default);
+				}
+			}
 			fillDefaults(entity.schema, d);
 			return d;
 		}
