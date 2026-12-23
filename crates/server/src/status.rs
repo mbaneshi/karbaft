@@ -246,12 +246,20 @@ pub async fn outbox_counts(pool: &SqlitePool, now: DateTime<Utc>) -> sqlx::Resul
         sqlx::query_as(
             "SELECT
             (SELECT COUNT(*) FROM outbox WHERE status = 'pending'),
-            (SELECT MIN(next_at) FROM outbox WHERE status = 'pending' AND next_at <= ?1),
-            (SELECT COUNT(*) FROM outbox WHERE status = 'failed' AND next_at > ?2),
-            (SELECT COUNT(*) FROM outbox WHERE status = 'failed')",
+            (SELECT MIN(CASE WHEN last_error = ?3 THEN created_at ELSE next_at END)
+                FROM outbox WHERE status = 'pending' AND (next_at <= ?1 OR last_error = ?3)),
+            (SELECT COUNT(*) FROM outbox WHERE status = 'failed' AND next_at > ?2
+                AND instr(COALESCE(last_error, ''), ?4) != 1),
+            (SELECT COUNT(*) FROM outbox WHERE status = 'failed'
+                AND instr(COALESCE(last_error, ''), ?4) != 1)",
         )
         .bind(clock::to_db(now))
         .bind(clock::to_db(now - chrono::Duration::hours(24)))
+        // A held message is not due while it is leased: its age is counted
+        // from when it was first due.
+        .bind(karb_core::outbox::CHECK_FAILED)
+        // A deliberate stop is not a failure.
+        .bind(karb_core::outbox::STOPPED)
         .fetch_one(pool)
         .await?;
     Ok(OutboxCounts {

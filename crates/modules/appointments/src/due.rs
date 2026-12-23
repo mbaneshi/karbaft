@@ -25,6 +25,9 @@ use serde::{Deserialize, Serialize};
 const BATCH: i64 = 500;
 /// Bookings the hourly pass checks for a missing job per run, nearest first.
 const BACKFILL: i64 = 5_000;
+/// Days after its booking's start that a queued reminder's row is kept; more
+/// than the outbox keeps a failed message retryable.
+const QUEUED_DAYS: i64 = 30;
 
 /// One row per local day on which the "slots running short" alert went out,
 /// so it goes out once a day, not every five minutes.
@@ -141,7 +144,18 @@ impl Command for RunDue {
                 .map_err(other)?;
         }
         let forgot = schedule::forget(tx.conn(), &now_db).await.map_err(other)?;
-        if scheduled || forgot > 0 {
+        // What a queued reminder was written for is of no use once its booking
+        // is long past: by then the message can be neither sent nor retried.
+        let cleared = sqlx::query(
+            "DELETE FROM appointments_queued WHERE start_at < ? AND NOT EXISTS
+                (SELECT 1 FROM outbox WHERE id = outbox_id AND status = 'pending')",
+        )
+        .bind(db_time(now - Duration::days(QUEUED_DAYS)))
+        .execute(tx.conn())
+        .await
+        .map_err(other)?
+        .rows_affected();
+        if scheduled || forgot > 0 || cleared > 0 {
             tx.audit(
                 ctx,
                 karb_core::sdk::Audit {
@@ -223,7 +237,7 @@ async fn remind_one(
     if day != Some(tomorrow) || local.hour() < u32::from(eff.reminder_hour) {
         return Ok(false);
     }
-    queue_reminder(tx, ctx, &data).await?;
+    queue_reminder(tx, ctx, id, &data).await?;
     data["reminded_at"] = Value::from(now_db.as_str());
     tx.update(ctx, "booking", id, data, version).await?;
     Ok(true)

@@ -14,6 +14,8 @@ export interface OutboxFailure {
 	error: string | null;
 	/** False once retention removed the text. */
 	retryable: boolean;
+	/** Stopped on purpose before it was sent: `error` is the reason, in words. */
+	stopped?: boolean;
 }
 export const outboxFailures = (limit = 50) =>
 	request<{ items: OutboxFailure[]; total: number; waiting: number; waiting_since: string | null }>('GET', `/v1/outbox/failures?limit=${limit}`);
