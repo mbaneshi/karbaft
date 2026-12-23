@@ -126,6 +126,7 @@ export const REQUESTS = {
 	fromLead: 'From a visitor’s message',
 	leadHint: 'The name and number come from the message. Correct the business name, choose the pack and city, and get the owner’s consent.',
 	leadUsed: 'A request was already made from this message; it is marked in the list.',
+	leadNotMarked: 'The request is recorded, but the message is still marked new; change its status yourself. Do not ask again.',
 	leadUnread: 'This message could not be read; fill the form by hand.',
 	created: 'The request was saved. Press "Accept" to build it.',
 	attachFailed: 'The demo request was saved, but it could not be tied to the sales opportunity. Do not request again; the site is already requested.',

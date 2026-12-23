@@ -2,7 +2,7 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/sve
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const pageState = vi.hoisted(() => ({ url: new URL('http://x/admin/fleet/requests') }));
-vi.mock('$lib/api/entities', async (orig) => ({ ...(await orig<typeof import('$lib/api/entities')>()), getEntity: vi.fn() }));
+vi.mock('$lib/api/entities', async (orig) => ({ ...(await orig<typeof import('$lib/api/entities')>()), getEntity: vi.fn(), updateEntity: vi.fn() }));
 vi.mock('$app/state', () => ({ page: pageState }));
 vi.mock('$lib/api/crm', () => ({ attachDemo: vi.fn() }));
 vi.mock('$lib/api/fleet', async (orig) => {
@@ -162,6 +162,23 @@ describe('make a demo', () => {
 		expect(screen.getByLabelText(REQUESTS.businessName, { exact: false })).toHaveValue('مریم');
 		expect(screen.getByLabelText(REQUESTS.consent)).not.toBeChecked();
 		expect(api.requestSite).not.toHaveBeenCalled();
+	});
+
+	it('marks the message handled by the press that records the request, and says when it could not', async () => {
+		setRows([]);
+		vi.mocked(api.requestSite).mockResolvedValue({ id: 'n' });
+		vi.mocked(entities.getEntity).mockResolvedValue({ id: 'L1', version: 4, data: { name: 'مریم', phone: '09120000000', message: '', status: 'new' } });
+		vi.mocked(entities.updateEntity).mockReset().mockRejectedValue(new Error('offline'));
+		pageState.url = new URL('http://x/admin/fleet/requests?lead=L1');
+		render(Page);
+		await screen.findByTestId('from-lead');
+		expect(entities.updateEntity).not.toHaveBeenCalled();
+		await fillValid();
+		await fireEvent.click(screen.getByLabelText(REQUESTS.purposes.client));
+		await fireEvent.click(screen.getByRole('button', { name: REQUESTS.submit }));
+		expect(await screen.findByText(REQUESTS.leadNotMarked)).toBeInTheDocument();
+		expect(api.requestSite).toHaveBeenCalledWith(expect.objectContaining({ lead_id: 'L1' }));
+		expect(entities.updateEntity).toHaveBeenCalledWith('lead', 'L1', expect.objectContaining({ status: 'contacted', name: 'مریم' }), 4);
 	});
 
 	it('a second press on the same message shows the request already made', async () => {

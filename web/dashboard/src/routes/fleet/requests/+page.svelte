@@ -4,7 +4,7 @@
 	import { page } from '$app/state';
 	import { NETWORK_ERROR, Problem } from '$lib/api';
 	import { attachDemo } from '$lib/api/crm';
-	import { getEntity } from '$lib/api/entities';
+	import { getEntity, updateEntity } from '$lib/api/entities';
 	import { fleetStatus, listSiteRequests, requestSite, siteAction, type SiteRequest } from '$lib/api/fleet';
 	import {
 		Badge,
@@ -90,7 +90,7 @@
 	const asked = page.url.searchParams.get('lead') ?? '';
 	const leadParam = /^[A-Za-z0-9_-]{1,64}$/.test(asked) ? asked : null;
 	/** The lead the form is being filled from, and what the visitor wrote. */
-	let fromLead = $state<{ id: string; message: string } | null>(null);
+	let fromLead = $state<{ id: string; message: string; version: number; data: Record<string, unknown> } | null>(null);
 	let leadNotice = $state('');
 	let leadHandled = false;
 	/** The row a link points at (`?request=`, or the one already made from a lead). */
@@ -144,7 +144,7 @@
 			const lead = await getEntity('lead', id);
 			businessName = String(lead.data.name ?? '').slice(0, 100);
 			phone = String(lead.data.phone ?? '');
-			fromLead = { id, message: String(lead.data.message ?? '') };
+			fromLead = { id, message: String(lead.data.message ?? ''), version: lead.version, data: lead.data };
 		} catch {
 			leadNotice = REQUESTS.leadUnread;
 		}
@@ -292,6 +292,14 @@
 				}
 			}
 			opp = null;
+			// The same press handles the message: it leaves the home list.
+			if (fromLead && fromLead.data.status === 'new') {
+				try {
+					await updateEntity('lead', fromLead.id, { ...fromLead.data, status: 'contacted' }, fromLead.version);
+				} catch {
+					formError = REQUESTS.leadNotMarked;
+				}
+			}
 			fromLead = null;
 			site = businessName = city = phone = cityQuery = look = '';
 			purpose = '';
