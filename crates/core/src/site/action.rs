@@ -49,7 +49,7 @@ pub const ROOTS: [(&str, Root); 3] = [
 ];
 
 /// Intake fields the server always sets itself.
-pub const SERVER_FIELDS: [&str; 2] = ["page", "consent"];
+pub const SERVER_FIELDS: [&str; 3] = ["page", "consent", "answers"];
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ExprPath {

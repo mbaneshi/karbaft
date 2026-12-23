@@ -33,6 +33,39 @@ pub(crate) struct VisitorAction {
     pub records_consent: bool,
     /// The value of `page`, when it is sent.
     pub page: Option<String>,
+    /// The form's own questions, in the base language; posted as `q0`…`q3`.
+    pub questions: Vec<Question>,
+}
+
+pub(crate) struct Question {
+    pub label: String,
+    /// Empty: the visitor writes; otherwise they post a choice's position.
+    pub options: Vec<String>,
+    pub required: bool,
+}
+
+/// The longest written answer, in characters (the record's own limit).
+const ANSWER_MAX: usize = 200;
+
+fn questions_of(props: &Value) -> Vec<Question> {
+    let list = props["questions"].as_array().into_iter().flatten();
+    list.take(4)
+        .filter_map(|q| {
+            let options = q["options"].as_str().filter(|_| q["kind"] == "choice");
+            Some(Question {
+                label: q["label"].as_str()?.to_owned(),
+                // The same lines the form offers, in the same order.
+                options: options
+                    .into_iter()
+                    .flat_map(str::lines)
+                    .filter(|o| !o.trim().is_empty())
+                    .take(8)
+                    .map(|o| o.trim().to_owned())
+                    .collect(),
+                required: q["required"] == true,
+            })
+        })
+        .collect()
 }
 
 pub(crate) enum Outcome {
@@ -64,6 +97,7 @@ pub(crate) fn of_block(page: &Page, block_id: &str) -> Option<VisitorAction> {
         asks_consent: variant.is_some_and(|v| acts.consent_variants.contains(&v)),
         records_consent: true,
         page: Some(page.slug.clone()),
+        questions: questions_of(&node.props),
     })
 }
 
@@ -76,6 +110,7 @@ pub(crate) fn of_module_page(target: &str, path: &str) -> Option<VisitorAction> 
         input: default_input(target)?,
         asks_consent: false,
         records_consent: false,
+        questions: Vec::new(),
         page: fields
             .iter()
             .any(|f| f == "page")
@@ -121,6 +156,44 @@ pub(crate) async fn run(
             data.insert(field.clone(), json!(v));
             values.insert(posted.clone(), v);
         }
+    }
+    // The form's own questions: each answer is stored with the question as it
+    // reads now, so a later edit of the page changes no stored request.
+    let mut answers = Vec::new();
+    let mut wrong = BTreeMap::new();
+    for (i, q) in a.questions.iter().enumerate() {
+        let name = format!("q{i}");
+        let v = first(fields, &name).unwrap_or_default();
+        values.insert(name.clone(), v.clone());
+        let answer = if v.is_empty() {
+            if q.required {
+                wrong.insert(name, "required");
+            }
+            continue;
+        } else if q.options.is_empty() {
+            (v.chars().count() <= ANSWER_MAX).then_some(v)
+        } else {
+            v.parse::<usize>()
+                .ok()
+                .and_then(|n| q.options.get(n).cloned())
+        };
+        match answer {
+            Some(value) => answers.push(json!({"label": q.label, "value": value})),
+            None => {
+                wrong.insert(name, "maxLength");
+            }
+        }
+    }
+    if !wrong.is_empty() {
+        let lang = lang.unwrap_or_default();
+        let errors = wrong
+            .into_iter()
+            .map(|(f, code)| (f, field_message(lang, code).to_owned()))
+            .collect();
+        return Outcome::Fields { errors, values };
+    }
+    if !answers.is_empty() {
+        data.insert("answers".to_owned(), Value::Array(answers));
     }
     // 4. A block that asks for consent is not sent without it.
     let consent = a.asks_consent && first(fields, "consent").is_some_and(|v| !v.is_empty());

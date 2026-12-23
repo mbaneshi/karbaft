@@ -571,7 +571,14 @@
                     "props": {
                       "title": "پرسش حقوقی دارید؟",
                       "target": "lead",
-                      "submit_label": "ارسال پیام"
+                      "submit_label": "ارسال پیام",
+                      "questions": [
+                        {
+                          "label": "موضوع",
+                          "kind": "choice",
+                          "options": "ملک و اجاره\nخانواده\nچک و سفته\nکار و بیمه\nقرارداد\nموضوع دیگر"
+                        }
+                      ]
                     }
                   }
                 ]
@@ -813,7 +820,14 @@
                     "props": {
                       "title": "پیام به دفتر",
                       "target": "lead",
-                      "submit_label": "ارسال پیام"
+                      "submit_label": "ارسال پیام",
+                      "questions": [
+                        {
+                          "label": "موضوع",
+                          "kind": "choice",
+                          "options": "ملک و اجاره\nخانواده\nچک و سفته\nکار و بیمه\nقرارداد\nموضوع دیگر"
+                        }
+                      ]
                     }
                   }
                 ]

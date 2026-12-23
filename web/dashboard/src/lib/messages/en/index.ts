@@ -67,6 +67,8 @@ export const FIELDS: Record<string, string> = {
 	'on.shape': "This form's action settings are not right.",
 	'on.command': 'A form may only record a request a visitor sends.',
 	'on.target': "The form's action must be the form's own destination.",
+	'form.sensitive': 'A form may not ask for a national code, a card or account number, a password or a document: they are sensitive and must not be kept with a request.',
+	'form.questions_target': 'This form takes no questions of its own; they work on the request form only.',
 	'on.input': 'The form cannot send this field; the site sets the page and the consent itself.',
 	'expr.path': 'This must be one plain path such as {{form.name}}.',
 	'expr.root': 'This path may only name a box of this form.',

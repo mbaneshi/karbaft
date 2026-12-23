@@ -22,7 +22,7 @@ pub enum LeadStatus {
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[schemars(extend(
-    "x-order" = ["name", "phone", "message", "consent", "page", "status"],
+    "x-order" = ["name", "phone", "message", "answers", "consent", "page", "status"],
     "x-icon" = "address-book",
     "x-section" = "audience",
     "x-description" = "درخواست‌ها و پیام‌هایی که بازدیدکنندگان از فرم‌های سایت فرستاده‌اند."
@@ -37,6 +37,12 @@ pub struct Lead {
     /// for agents (`x-agent`) like `page` and `status` are.
     #[schemars(length(max = 2000), extend("x-label" = "پیام", "x-widget" = "textarea"))]
     pub message: String,
+    /// The answers to the form's own questions; the server builds them, each
+    /// with the question as it read when the request was sent. Personal, like
+    /// `message`: not marked for agents.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[schemars(length(max = 4), extend("x-label" = "پاسخ‌ها"))]
+    pub answers: Vec<Answer>,
     /// True when the form showed the consent wording and the visitor ticked it.
     #[serde(default)]
     #[schemars(extend(
@@ -52,6 +58,16 @@ pub struct Lead {
     pub status: LeadStatus,
 }
 
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+#[schemars(inline, extend("x-order" = ["label", "value"]))]
+pub struct Answer {
+    #[schemars(length(min = 1, max = 80), extend("x-label" = "پرسش"))]
+    pub label: String,
+    #[schemars(length(max = 200), extend("x-label" = "پاسخ"))]
+    pub value: String,
+}
+
 /// The actor `karb pack apply --demo` creates sample rows as. The same text
 /// as `DEMO_ACTOR` in `crates/server/src/pack_demo.rs` and in
 /// `crates/modules/shop/src/request.rs`; change all three together.
@@ -60,8 +76,20 @@ const DEMO_ACTOR: &str = "system:pack-demo";
 /// The Bale message for the owner.
 pub fn owner_text(data: &Value) -> String {
     let s = |k: &str| data[k].as_str().unwrap_or("").to_owned();
+    let answers: String = data["answers"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|a| {
+            Some(format!(
+                "{}: {}\n",
+                a["label"].as_str()?,
+                a["value"].as_str()?
+            ))
+        })
+        .collect();
     format!(
-        "سرنخ تازه از {}\nنام: {}\nتلفن: {}\n{}",
+        "سرنخ تازه از {}\nنام: {}\nتلفن: {}\n{answers}{}",
         s("page"),
         s("name"),
         s("phone"),
@@ -74,7 +102,8 @@ impl Entity for Lead {
     const LABEL: &'static str = "سرنخ";
     const LABEL_PLURAL: &'static str = "سرنخ‌ها";
     const TITLE_FIELD: &'static str = "name";
-    const INTAKE_FIELDS: &'static [&'static str] = &["name", "phone", "message", "consent", "page"];
+    const INTAKE_FIELDS: &'static [&'static str] =
+        &["name", "phone", "message", "answers", "consent", "page"];
     const RETENTION_DAYS: Option<u32> = Some(730);
     // AUDIT_VALUES stays empty: every lead field is personal data (K6).
 

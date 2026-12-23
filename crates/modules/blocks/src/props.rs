@@ -72,7 +72,7 @@ pub(crate) struct CardsProps {
 
 #[derive(Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
-#[schemars(extend("x-order" = ["title", "target", "submit_label"]))]
+#[schemars(extend("x-order" = ["title", "target", "submit_label", "questions"]))]
 pub(crate) struct FormProps {
     #[schemars(extend("x-translatable" = true, "x-label" = "عنوان"))]
     title: Option<String>,
@@ -82,6 +82,37 @@ pub(crate) struct FormProps {
     #[serde(default = "default_submit")]
     #[schemars(default = "default_submit", extend("x-translatable" = true, "x-label" = "متن دکمه ارسال"))]
     submit_label: String,
+    /// Up to four questions of the owner's own, asked above the message.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[schemars(length(max = 4), extend("x-label" = "پرسش‌های شما"))]
+    questions: Vec<Question>,
+}
+
+#[derive(Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+#[schemars(inline, extend("x-order" = ["label", "kind", "options", "required"]))]
+pub(crate) struct Question {
+    #[schemars(length(min = 1, max = 80), extend("x-translatable" = true, "x-label" = "پرسش", "x-hint" = "کد ملی، شمارهٔ کارت، اطلاعات سلامت یا مدرک نپرسید؛ پاسخ‌ها مثل پیام درخواست نگه داشته می‌شوند."))]
+    label: String,
+    #[serde(default)]
+    #[schemars(extend("x-label" = "نوع پاسخ"))]
+    kind: QuestionKind,
+    /// The choices of a `choice` question, one per line; the first eight are offered.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    #[schemars(length(max = 500), extend("x-label" = "گزینه‌ها", "x-widget" = "textarea", "x-hint" = "برای پرسش چندگزینه‌ای؛ هر گزینه در یک خط، تا هشت گزینه."))]
+    options: String,
+    #[serde(default)]
+    #[schemars(extend("x-label" = "پاسخ لازم است"))]
+    required: bool,
+}
+
+#[derive(Default, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "lowercase")]
+#[schemars(inline, extend("x-labels" = ["نوشتنی", "چندگزینه‌ای"]))]
+pub(crate) enum QuestionKind {
+    #[default]
+    Text,
+    Choice,
 }
 
 fn default_submit() -> String {
