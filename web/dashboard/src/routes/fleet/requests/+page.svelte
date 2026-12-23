@@ -38,6 +38,7 @@
 		suggestSite,
 		type DetailField
 	} from './form';
+	import DomainDialog from './DomainDialog.svelte';
 	import PickCards from './PickCards.svelte';
 	import { previewOf } from './previews';
 
@@ -177,7 +178,7 @@
 		rows?.some(
 			(r) =>
 				(r.data.state === 'accepted' && blockers.length === 0) ||
-				['provisioning', 'suspending', 'resuming'].includes(r.data.state)
+				['provisioning', 'suspending', 'resuming', 'connecting'].includes(r.data.state)
 		) ?? false
 	);
 	$effect(() => {
@@ -574,6 +575,8 @@
 							<td data-label={REQUESTS.cols.city}>{r.data.city}</td>
 							<td data-label={REQUESTS.cols.state}>
 								<Badge tone={stateTone(st)}>{REQUESTS.states[st] ?? st}</Badge>
+								{#if st === 'ready' && r.data.domain}<span class="muted">{REQUESTS.domain.certificate[r.data.certificate ?? 'waiting']}</span>{/if}
+								{#if st === 'ready' && r.data.domain_error}<span class="muted">{REQUESTS.domain.errors[r.data.domain_error] ?? r.data.domain_error}</span>{/if}
 								{#if st === 'provisioning' || (st === 'accepted' && blockers.length === 0)}
 									<ol class="steps" aria-label={REQUESTS.buildSteps}>
 										{#each BUILD_STEPS as step, i (step)}
@@ -616,9 +619,10 @@
 								{:else if st === 'failed' && RETRYABLE.includes(r.data.failed_step ?? '')}
 									<Button loading={busy === `retry:${r.id}`} onclick={() => act('retry', r.id)}>{REQUESTS.retry}</Button>
 								{:else if st === 'ready' || st === 'link_failed'}
-									{@const url = demoUrl(r.data.site, zone)}
+									{@const url = r.data.domain ? `https://${r.data.domain}` : demoUrl(r.data.site, zone)}
 									{#if url}<a class="site-link" href={url} target="_blank" rel="noopener"><Ltr text={url.slice('https://'.length)} /></a>{/if}
 									<Button loading={busy === `suspend:${r.id}`} onclick={() => act('suspend', r.id)}>{REQUESTS.suspend}</Button>
+									{#if st === 'ready'}<DomainDialog id={r.id} data={r.data} onchange={load} />{/if}
 								{:else if st === 'suspended'}
 									<Button loading={busy === `resume:${r.id}`} onclick={() => act('resume', r.id)}>{REQUESTS.resume}</Button>
 								{/if}

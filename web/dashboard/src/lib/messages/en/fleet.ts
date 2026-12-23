@@ -189,8 +189,50 @@ export const REQUESTS = {
 		link_failed: 'Link not delivered',
 		suspending: 'Suspending',
 		suspended: 'Suspended',
-		resuming: 'Resuming'
+		resuming: 'Resuming',
+		connecting: 'Connecting the domain'
 	} as Record<string, string>,
+	domain: {
+		open: 'Own domain',
+		name: 'Domain',
+		nameHint: 'Without www or https, e.g. example.ir',
+		badName: 'Write the domain like example.ir.',
+		check: 'Check the records',
+		intro: 'Create the two records below where the domain is registered. Only the A record of these two names is needed; the domain’s mail records stay as they are.',
+		cols: { name: 'Name', type: 'Type', value: 'Value', now: 'Now' },
+		recordStates: {
+			ok: 'Correct',
+			missing: 'No record yet',
+			elsewhere: 'This name now opens another site; when its record points here, it moves over',
+			foreign_v6: 'It has an AAAA record that does not reach this server and breaks the certificate; delete it'
+		} as Record<string, string>,
+		cdn: (name: string) => `This name goes through a CDN (${name}); switch the cloud off for it until the certificate is there.`,
+		noAddress: 'The server’s address is not set: write public_ipv4 in its agent.toml.',
+		waitingRecords: 'Waiting for the records. A DNS change can take some hours; check again later.',
+		ready: 'Both records reach this server.',
+		connect: 'Connect',
+		connecting: 'Connecting',
+		certificate: { waiting: 'Waiting for the certificate', ok: 'Connected', failed: 'No certificate' } as Record<string, string>,
+		certificateFailed: 'The server does not yet answer this domain with a valid certificate. Check the records and that the CDN is off, then check again.',
+		checkAgain: 'Check again',
+		back: 'Back to the old address',
+		byHand: 'Made by hand; its domain is not changed from this panel',
+		errors: {
+			dns_not_ready: 'Not connected: the domain’s records do not reach this server yet.',
+			host_old: 'Not connected: the server’s programs are old. Renew the server first.',
+			refused: 'The server refused the request.',
+			preflight: 'The server did not start the job; its log says why.',
+			connected: 'The server could not connect the domain and put the old address back.',
+			host: 'This site’s server is no longer in the settings.',
+			host_config: 'The server refused its own settings.'
+		} as Record<string, string>,
+		codes: {
+			host: 'Write the domain like example.ir.',
+			taken: 'Another site has this domain.',
+			has_domain: 'Go back to the old address first.',
+			state: 'The site’s state does not allow this.'
+		} as Record<string, string>
+	},
 	fieldCodes: {
 		throttle: 'This number already made a request in the last 24 hours.',
 		lead_used: 'A request was already made from this message.',

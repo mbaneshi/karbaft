@@ -65,6 +65,11 @@ export interface SiteRequest {
 	/** When it was last sent to its host (RFC 3339). */
 	since?: string | null;
 	failed_step?: string | null;
+	/** The business's own domain, once the host reported it connected. */
+	domain?: string | null;
+	wanted_domain?: string | null;
+	domain_error?: string | null;
+	certificate?: 'waiting' | 'ok' | 'failed' | null;
 	link_sent?: boolean;
 	/** Absent on a request from before this was asked. */
 	purpose?: string | null;
@@ -113,3 +118,23 @@ export const requestSite = (input: NewSiteRequest) => command<{ id: string }>('f
 /** `fleet.site.accept`, `.retry`, `.stop_waiting`, `.suspend` or `.resume` on one request. */
 export const siteAction = (verb: 'accept' | 'retry' | 'stop_waiting' | 'suspend' | 'resume', id: string) =>
 	command<{ id: string; job_id: string }>(`fleet.site.${verb}`, { id });
+
+export interface DomainRecord {
+	name: string;
+	state: 'ok' | 'missing' | 'elsewhere' | 'foreign_v6';
+	found: string[];
+	cdn: string | null;
+}
+export interface DomainCheck {
+	host: string;
+	/** The A records' value; null = the host has not been told its address. */
+	address: string | null;
+	records: DomainRecord[];
+	ready: boolean;
+}
+export const checkDomain = (id: string, host: string) =>
+	request<DomainCheck>('GET', `/v1/fleet/domain?id=${encodeURIComponent(id)}&host=${encodeURIComponent(host)}`);
+/** `host` null takes the site back to its own `<name>.<zone>`. */
+export const setSiteDomain = (id: string, host: string | null) =>
+	command<{ id: string; job_id: string }>('fleet.site.set_host', { id, host });
+export const checkCertificate = (id: string) => command<{ id: string }>('fleet.site.check_certificate', { id });

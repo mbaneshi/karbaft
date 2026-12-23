@@ -3,15 +3,21 @@
 //! (admin's `*:*`). Only the control room serves it: on any other site
 //! (no `[control_room]`) it is a 404, like an unknown route.
 
-use crate::{api::auth::CurrentUser, app::AppState, problem::Problem};
+use crate::{
+    api::auth::CurrentUser,
+    app::AppState,
+    fleet::{domain, public_ipv4},
+    problem::Problem,
+};
 use axum::{
     Json, Router,
-    extract::State,
+    extract::{Query, State},
     http::StatusCode,
     routing::{get, post},
 };
 use karb_core::policy::Decision;
 use karb_module_fleet::{FleetStore, HostRow, SqliteFleetStore};
+use serde::Deserialize;
 use serde_json::{Value, json};
 use std::collections::HashMap;
 
@@ -21,6 +27,7 @@ pub fn routes() -> Router<AppState> {
     // command queue are per app, carried by the `Extension`.
     Router::new()
         .route("/fleet/status", get(status))
+        .route("/fleet/domain", get(domain_check))
         .route("/fleet/checkin", post(crate::fleet::checkin_handler))
         .layer(axum::Extension(crate::fleet::Outbound::new()))
 }
@@ -46,6 +53,54 @@ fn not_yet(host_id: &str) -> Value {
         "report": null,
         "last_ok_at": null,
     })
+}
+
+#[derive(Deserialize)]
+struct DomainQuery {
+    /// The site request's id.
+    id: String,
+    host: String,
+}
+
+/// What the business must put in its DNS for `host`, and what is there now.
+/// Looks only; needs `fleet:lifecycle`, like the command that connects.
+async fn domain_check(
+    State(state): State<AppState>,
+    CurrentUser(user): CurrentUser,
+    Query(q): Query<DomainQuery>,
+) -> Result<Json<domain::DomainCheck>, Problem> {
+    if state.config.control_room.is_none() {
+        return Err(not_found());
+    }
+    if let Decision::Deny { .. } = state.policy.check(&user, "fleet:lifecycle") {
+        return Err(Problem::forbidden());
+    }
+    let host = q.host.trim().to_ascii_lowercase();
+    if !karb_fleet_proto::valid_host(&host) {
+        return Err(Problem::new(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "invalid",
+            "not a domain name",
+        ));
+    }
+    let host_id: Option<String> = sqlx::query_scalar(
+        "SELECT json_extract(data, '$.host_id') FROM fleet_fleet_site_request WHERE id = ?",
+    )
+    .bind(&q.id)
+    .fetch_optional(&state.pool)
+    .await
+    .map_err(|e| Problem::internal(&e.into()))?;
+    let Some(host_id) = host_id else {
+        return Err(not_found());
+    };
+    let address = public_ipv4(&state.pool, &host_id).await;
+    let [a, b] = domain::names(&host);
+    let found = [domain::resolve(&a).await, domain::resolve(&b).await];
+    Ok(Json(domain::judge(&host, address, found)))
+}
+
+fn not_found() -> Problem {
+    Problem::new(StatusCode::NOT_FOUND, "not_found", "not found")
 }
 
 /// `{ stale_after_secs, hosts: [HostRow…], zone, provision_blockers }`: one

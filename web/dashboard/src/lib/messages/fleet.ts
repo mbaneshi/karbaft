@@ -233,8 +233,51 @@ export const REQUESTS = bilingual({
 		link_failed: 'پیوند نرسید',
 		suspending: 'در حال توقف',
 		suspended: 'متوقف',
-		resuming: 'در حال ادامه'
+		resuming: 'در حال ادامه',
+		connecting: 'در حال وصل دامنه'
 	} as Record<string, string>,
+	/** #196: a site on the business's own domain. */
+	domain: {
+		open: 'دامنهٔ اختصاصی',
+		name: 'دامنه',
+		nameHint: 'بدون www و https؛ مثل example.ir',
+		badName: 'دامنه را به شکل example.ir بنویسید.',
+		check: 'بررسی رکوردها',
+		intro: 'دو رکورد زیر را در جایی که دامنه ثبت شده بسازید. فقط رکورد A همین دو نام لازم است؛ رکوردهای ایمیل دامنه دست‌نخورده می‌ماند.',
+		cols: { name: 'نام', type: 'نوع', value: 'مقدار', now: 'الان' },
+		recordStates: {
+			ok: 'درست است',
+			missing: 'هنوز رکوردی ندارد',
+			elsewhere: 'این نام الان سایت دیگری را باز می‌کند؛ وقتی رکورد را به این‌جا ببرید، منتقل می‌شود',
+			foreign_v6: 'رکورد AAAA دارد که به این سرور نمی‌رسد و گواهی را خراب می‌کند؛ پاکش کنید'
+		} as Record<string, string>,
+		cdn: (name: string) => `این نام از CDN (${name}) رد می‌شود؛ تا رسیدن گواهی ابر آن را خاموش کنید.`,
+		noAddress: 'نشانی این سرور گفته نشده است: public_ipv4 را در agent.toml سرور بنویسید.',
+		waitingRecords: 'منتظر رکوردها. تغییر DNS ممکن است چند ساعت طول بکشد؛ بعد دوباره بررسی کنید.',
+		ready: 'هر دو رکورد به این سرور می‌رسند.',
+		connect: 'وصل کن',
+		connecting: 'در حال وصل شدن',
+		certificate: { waiting: 'منتظر گواهی', ok: 'وصل شد', failed: 'گواهی نرسید' } as Record<string, string>,
+		certificateFailed: 'سرور هنوز با گواهی درست به این دامنه جواب نمی‌دهد. رکوردها و خاموش بودن CDN را ببینید و دوباره بررسی کنید.',
+		checkAgain: 'دوباره بررسی کن',
+		back: 'برگشت به نشانی قبلی',
+		byHand: 'دستی ساخته شده؛ دامنه‌اش از این پنل عوض نمی‌شود',
+		errors: {
+			dns_not_ready: 'وصل نشد: رکوردهای دامنه هنوز به این سرور نمی‌رسند.',
+			host_old: 'وصل نشد: برنامه‌های سرور قدیمی‌اند. اول سرور را تازه کنید.',
+			refused: 'سرور این درخواست را نپذیرفت.',
+			preflight: 'سرور کار را شروع نکرد؛ علت در گزارش سرور است.',
+			connected: 'سرور نتوانست دامنه را وصل کند و نشانی قبلی را برگرداند.',
+			host: 'سرور این سایت دیگر در تنظیمات نیست.',
+			host_config: 'سرور تنظیمات خودش را نپذیرفت.'
+		} as Record<string, string>,
+		codes: {
+			host: 'دامنه را به شکل example.ir بنویسید.',
+			taken: 'این دامنه روی سایت دیگری است.',
+			has_domain: 'اول به نشانی قبلی برگردید.',
+			state: 'وضعیت این سایت اجازهٔ این کار را نمی‌دهد.'
+		} as Record<string, string>
+	},
 	/** Field codes the request command adds to the schema keywords. */
 	fieldCodes: {
 		throttle: 'این شماره در ۲۴ ساعت گذشته یک درخواست داده است.',

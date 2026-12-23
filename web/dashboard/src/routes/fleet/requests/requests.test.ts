@@ -7,7 +7,7 @@ vi.mock('$app/state', () => ({ page: pageState }));
 vi.mock('$lib/api/crm', () => ({ attachDemo: vi.fn() }));
 vi.mock('$lib/api/fleet', async (orig) => {
 	const real = await orig<typeof import('$lib/api/fleet')>();
-	return { ...real, fleetStatus: vi.fn(), listSiteRequests: vi.fn(), requestSite: vi.fn(), siteAction: vi.fn() };
+	return { ...real, fleetStatus: vi.fn(), listSiteRequests: vi.fn(), requestSite: vi.fn(), siteAction: vi.fn(), checkDomain: vi.fn(), setSiteDomain: vi.fn() };
 });
 
 import { Problem } from '$lib/api';
@@ -503,5 +503,49 @@ describe('from an opportunity (#415)', () => {
 		expect((container.querySelector('#rq-city') as HTMLInputElement).value).toBe('شیراز');
 		await submit();
 		await waitFor(() => expect(api.requestSite).toHaveBeenCalledWith(expect.objectContaining({ city: 'شیراز', pack: 'dental' })));
+	});
+});
+
+describe('a domain of its own (#196)', () => {
+	const records = (state: 'ok' | 'missing') => ({
+		host: 'example.ir',
+		address: '192.0.2.7',
+		records: ['example.ir', 'www.example.ir'].map((name) => ({ name, state, found: [], cdn: null })),
+		ready: state === 'ok'
+	});
+	async function openDialog() {
+		setRows([req('a', 'alpha', 'ready')]);
+		render(Page);
+		await fireEvent.click(await screen.findByRole('button', { name: REQUESTS.domain.open }));
+		const dialog = await screen.findByRole('dialog');
+		await fireEvent.input(within(dialog).getByLabelText(REQUESTS.domain.name), { target: { value: 'Example.ir' } });
+		await fireEvent.click(within(dialog).getByRole('button', { name: REQUESTS.domain.check }));
+		return dialog;
+	}
+
+	it('shows both records and holds connect until they point here', async () => {
+		vi.mocked(api.checkDomain).mockResolvedValue(records('missing'));
+		const dialog = await openDialog();
+		expect(await within(dialog).findByText('www.example.ir')).toBeTruthy();
+		expect(within(dialog).getByRole('button', { name: REQUESTS.domain.connect }).hasAttribute('disabled')).toBe(true);
+		expect(api.checkDomain).toHaveBeenCalledWith('a', 'example.ir');
+	});
+
+	it('connects a name whose records point here', async () => {
+		vi.mocked(api.checkDomain).mockResolvedValue(records('ok'));
+		vi.mocked(api.setSiteDomain).mockResolvedValue({ id: 'a', job_id: 'j' });
+		const dialog = await openDialog();
+		await within(dialog).findByText(REQUESTS.domain.ready);
+		await fireEvent.click(within(dialog).getByRole('button', { name: REQUESTS.domain.connect }));
+		await waitFor(() => expect(api.setSiteDomain).toHaveBeenCalledWith('a', 'example.ir'));
+	});
+
+	it('takes a connected site back', async () => {
+		vi.mocked(api.setSiteDomain).mockResolvedValue({ id: 'a', job_id: 'j' });
+		setRows([req('a', 'alpha', 'ready', { domain: 'example.ir', certificate: 'ok' })]);
+		render(Page);
+		await fireEvent.click(await screen.findByRole('button', { name: REQUESTS.domain.open }));
+		await fireEvent.click(await screen.findByRole('button', { name: REQUESTS.domain.back }));
+		await waitFor(() => expect(api.setSiteDomain).toHaveBeenCalledWith('a', null));
 	});
 });
