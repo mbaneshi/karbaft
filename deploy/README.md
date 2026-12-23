@@ -895,7 +895,11 @@ The install backs up the biggest site and reports the memory peak of that run.
 If the backup fails, runs out of memory, writes no files archive or does not
 match its checksums, everything is put back; the same after Ctrl-C or a lost
 terminal. After `kill -9` or a power cut run `--back`. A peak at the limit with
-a successful backup is reported and left installed. `--back` restores the units
+a successful backup is reported and left installed. `--back` takes back the
+last rollout only, and refuses, changing nothing, when `karb-ctl` or a unit is
+no longer what that rollout installed or found (a later release or a deploy
+replaced it). A finished rollout does not stand in the way of the next
+release's. `--back` restores the units
 first and `karb-ctl` second: the new unit calls `karb-ctl backup-files`, which
 an older script does not have.
 

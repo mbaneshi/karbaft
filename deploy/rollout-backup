@@ -5,7 +5,8 @@
 #   rollout-backup --check     look only, change nothing
 #   rollout-backup             install, then back up the biggest site and
 #                              measure the memory peak
-#   rollout-backup --back      put back what was installed before
+#   rollout-backup --back      put back what was installed before the last
+#                              rollout, while its files are still installed
 #   rollout-backup --morning   the next day: did every site get a whole set?
 #
 # Run it as root on the host, from a clean checkout of a release tag (--check
@@ -42,7 +43,9 @@ usage() { die "usage: rollout-backup [--check | --back | --morning]"; }
 
 INSTANCES=$KARB_ETC/instances
 STAGED=$KARB_LIB/units
-# Written before anything changes and removed once it is taken back.
+# Names the directory with what the last rollout kept (and, in new/, what it
+# put). Written before anything changes and removed once it is taken back; a
+# finished rollout before it is recorded again then.
 RECORD=$KARB_LIB/rollout-kept
 UNITS="karb-backup@.service karb-backup@.timer"
 LIMIT=100663296
@@ -79,6 +82,19 @@ lock() { # flock arguments
 	flock "$@" 9
 }
 
+# Prints the first installed file that is neither what the rollout kept in $1
+# put there nor what it found there; fails when there is none.
+replaced_since() {
+	local keep=$1 u f was
+	for f in "$SBIN_DIR/karb-ctl:karb-ctl" $(for u in $UNITS; do
+		echo "$SYSTEMD_DIR/$u:units/$u" "$STAGED/$u:staged/$u"
+	done); do
+		was=${f##*:} f=${f%:*}
+		cmp -s "$f" "$keep/new/${was##*/}" || cmp -s "$f" "$keep/$was" || { echo "$f"; return 0; }
+	done
+	return 1
+}
+
 # --- take back ----------------------------------------------------------------
 take_back() {
 	local keep u
@@ -91,6 +107,9 @@ take_back() {
 		[[ -f $keep/units/$u && -f $keep/staged/$u ]] || die "the kept copy of $u is missing in $keep; nothing was changed"
 	done
 	[[ -f $keep/karb-ctl ]] || die "the kept karb-ctl is missing in $keep; nothing was changed"
+	if u=$(replaced_since "$keep"); then
+		die "$u is no longer what that rollout installed (something else was installed since); nothing was changed"
+	fi
 	for u in "$RUN_SYSTEMD"/karb-backup@*.service.d/rollout-peak.conf; do
 		if [[ -e $u ]]; then rm -f "$u"; rmdir "$(dirname "$u")" 2>/dev/null; fi
 	done
@@ -105,7 +124,11 @@ take_back() {
 		cmp -s "$keep/units/$u" "$SYSTEMD_DIR/$u" && cmp -s "$keep/staged/$u" "$STAGED/$u" || die "$u differs from the kept copy"
 	done
 	cmp -s "$keep/karb-ctl" "$SBIN_DIR/karb-ctl" || die "karb-ctl differs from the kept copy"
-	rm -f "$RECORD"
+	if [[ -f $keep/previous ]]; then
+		put "$keep/previous" "$RECORD" 0644 || die "everything is put back, but the earlier record could not be restored"
+	else
+		rm -f "$RECORD"
+	fi
 	echo "BACK: the units and karb-ctl are as before the rollout. Archives and checksum files already written stay."
 }
 
@@ -216,7 +239,13 @@ if installed_is_new && { [[ -f $RECORD && -f $(cat "$RECORD")/checked ]] || { [[
 	echo "already installed: nothing to do. The next-morning look: rollout-backup --morning"
 	exit 0
 fi
-[[ ! -f $RECORD ]] || no "an earlier rollout did not finish, or installed another release: run --back first"
+# A finished rollout does not stand in the way of the next one, and neither
+# does an unfinished one whose files something else has replaced since.
+if [[ -f $RECORD ]]; then
+	last=$(cat "$RECORD")
+	[[ -f $last/checked ]] || replaced_since "$last" >/dev/null ||
+		no "an earlier rollout did not finish: run --back first"
+fi
 if ((problems)); then die "$problems check(s) failed; nothing was changed"; fi
 if [[ $mode == --check ]]; then
 	echo "check passed: nothing was changed. To install: rollout-backup"
@@ -226,12 +255,18 @@ fi
 # --- install ------------------------------------------------------------------
 lock -n || die "another karb-ctl is running; nothing was changed"
 KEEP=$KARB_STATE/rollout-kept-$(date +%Y%m%d-%H%M%S)-$$
-(umask 077 && mkdir -p "$KEEP/units" "$KEEP/staged") || die "cannot make $KEEP; nothing was changed"
+(umask 077 && mkdir -p "$KEEP/units" "$KEEP/staged" "$KEEP/new") || die "cannot make $KEEP; nothing was changed"
 cp -p "$SBIN_DIR/karb-ctl" "$KEEP/karb-ctl" || die "cannot keep karb-ctl; nothing was changed"
 for u in $UNITS; do
 	cp -p "$SYSTEMD_DIR/$u" "$KEEP/units/$u" && cp -p "$STAGED/$u" "$KEEP/staged/$u" ||
 		die "cannot keep $u; nothing was changed"
 done
+for u in karb-ctl $UNITS; do
+	cp "$here/$u" "$KEEP/new/$u" || die "cannot keep what is to be installed; nothing was changed"
+done
+if [[ -f $RECORD && -f $(cat "$RECORD")/checked ]]; then
+	cp "$RECORD" "$KEEP/previous" || die "cannot keep the earlier record; nothing was changed"
+fi
 
 done_ok=0 reason='' peak_dir=''
 finish() {

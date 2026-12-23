@@ -154,6 +154,48 @@ MODE=''
 check "at the limit: says to report" says 'REPORT THIS'
 check "at the limit: installed" new_installed
 
+# --- after a finished rollout ----------------------------------------------------
+next_release() { # tag: a release with another karb-ctl and unit
+	echo '#newer' >>"$T/release/deploy/karb-ctl"
+	echo newer-service >"$T/release/deploy/karb-backup@.service"
+	g commit -qam next && g tag "$1"
+}
+for changed in "$SBIN_DIR/karb-ctl" "$SYSTEMD_DIR/karb-backup@.service" "$KARB_LIB/units/karb-backup@.timer"; do
+	release; host; run
+	echo '#later' >>"$changed"
+	found=$(tree)
+	check "replaced $(basename "$changed"): --back is refused" not run --back
+	check "replaced $(basename "$changed"): and names it" says "^rollout-backup: $changed is no longer what that rollout installed"
+	check "replaced $(basename "$changed"): nothing changed" left_as_found
+done
+release; host; run; found=$(tree)
+next_release v1.2.4
+check "next release: installs over a finished rollout" run
+check "next release: installed" grep -qx '#newer' "$SBIN_DIR/karb-ctl"
+check "next release: --back" run --back
+check "next release: --back goes back one release" left_as_found
+check "next release: the first can still be taken back" run --back
+check "next release: to the old tooling" grep -qx '#old' "$SBIN_DIR/karb-ctl"
+check "next release: then nothing is left" run --back
+check "next release: says so" says 'nothing to take back'
+release; host; run; found=$(tree)
+next_release v1.2.4
+export MODE=oom
+check "next release fails: taken back" not run
+MODE=''
+check "next release fails: the first is as it was" left_as_found
+check "next release fails: and can still be taken back" run --back
+check "next release fails: to the old tooling" grep -qx '#old' "$SBIN_DIR/karb-ctl"
+# Unfinished (no result recorded), and then replaced by something else.
+release; host; run
+rm "$(cat "$KARB_LIB/rollout-kept")/checked"
+next_release v1.2.4
+check "unfinished, files still its own: the next one is refused" not run
+check "unfinished, files still its own: says --back" says 'run --back first'
+echo '#by hand' >>"$SBIN_DIR/karb-ctl"
+check "unfinished, then replaced: the next one is not held up" run
+release
+
 # --- the stop rule takes it back -----------------------------------------------
 stops_at() { # mode, sentence
 	host; found=$(tree)
