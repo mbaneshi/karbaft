@@ -1161,7 +1161,7 @@
       "type": "location",
       "key": "main",
       "data": {
-        "name": "{{business_name|مطب دندانپزشکی دکتر نمونه}}",
+        "name": "{{business_name|مطب دندانپزشکی}}",
         "address": "{{city|شهر شما}}",
         "timezone": "Asia/Tehran"
       }

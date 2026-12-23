@@ -1265,9 +1265,6 @@ fn remove_providers(pack: &mut Pack, gone: &[String], notes: &mut Vec<String>) {
     });
 }
 
-/// What marks a pack's made-up text.
-const SAMPLE_MARK: &str = "(نمونه)";
-
 /// A line for each string of the site that still says it is a sample, with
 /// where it is, for the person who delivers the site.
 pub async fn sample_strings(state: &AppState) -> anyhow::Result<Vec<String>> {
@@ -1276,7 +1273,7 @@ pub async fn sample_strings(state: &AppState) -> anyhow::Result<Vec<String>> {
             // A long text is shown by the lines that hold the mark.
             Value::String(s) => out.extend(
                 s.lines()
-                    .filter(|line| line.contains(SAMPLE_MARK))
+                    .filter(|line| crate::sample_text::is_sample_text(line))
                     .map(|line| format!("  {at}: {}", line.trim())),
             ),
             Value::Array(a) => a.iter().for_each(|x| walk(x, at, out)),

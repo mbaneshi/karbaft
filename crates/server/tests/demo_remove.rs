@@ -350,7 +350,7 @@ async fn the_templates_placeholders_are_listed_and_its_other_rows_counted() {
         .find(|l| l.starts_with("these rows came with the template, check their names"))
         .unwrap();
     assert!(
-        last.contains("availability_rule 11") && last.contains("service 6"),
+        last.contains("availability_rule 11") && last.contains(", service 5"),
         "{last}"
     );
     assert!(!last.contains("provider 2"), "{last}");

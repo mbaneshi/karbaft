@@ -74,12 +74,12 @@ impl T {
         drawn(&self.html().await)
     }
 
-    async fn run(&self, command: &str, input: Value) {
+    async fn run(&self, command: &str, input: Value) -> Value {
         self.state
             .commands
             .run(&self.admin, command, input)
             .await
-            .unwrap();
+            .unwrap()
     }
 
     /// Changes the stored page past the checks a save makes.
@@ -151,6 +151,14 @@ async fn a_block_whose_module_is_off_leaves_no_section() {
         &[],
     )
     .await;
+    // An empty shop draws nothing by itself: this one has a product.
+    let category = json!({"data": {"name": "نوشیدنی", "slug": "drinks", "position": 1,
+        "attributes": [], "published": true}});
+    let category = t.run("shop_category.create", category).await["id"].clone();
+    let product = json!({"data": {"name": "چای", "slug": "tea", "code": "TEA",
+        "category": category, "price_rial": 1000, "in_stock": true, "photos": [],
+        "description": "توضیح", "attributes": [], "published": true}});
+    t.run("shop_product.create", product).await;
     assert!(t.html().await.contains(r#"data-band="muted""#));
     t.run(
         "modules.set_enabled",

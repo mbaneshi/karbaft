@@ -209,9 +209,11 @@ async fn the_showcase_pack_fills_every_module_and_its_pages_answer() {
         .unwrap()
         .iter()
         .map(|m| m["id"].as_str().unwrap().to_owned())
-        // The studio is not in the production feature list, and a pack may
+        // The production feature list does not have these, and a pack may
         // name only modules its build has.
-        .filter(|id| !["site", "fleet", "cad", "studio"].contains(&id.as_str()))
+        .filter(|id| {
+            !["site", "fleet", "cad", "studio", "content", "mcp"].contains(&id.as_str())
+        })
         .collect();
     assert_eq!(
         listed,
