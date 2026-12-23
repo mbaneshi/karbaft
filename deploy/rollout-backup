@@ -130,6 +130,9 @@ take_back() {
 		rm -f "$RECORD"
 	fi
 	echo "BACK: the units and karb-ctl are as before the rollout. Archives and checksum files already written stay."
+	if compgen -G "$KARB_STATE/karb-backups/*/karb-*.files.tar" >/dev/null; then
+		echo "The karb-ctl now installed may restore a database only. To restore a set with its files: bash $here/karb-ctl restore <site> <backup-file>"
+	fi
 }
 
 if [[ $mode == --back ]]; then
@@ -227,6 +230,9 @@ preflight() {
 		[[ -n $(listed) ]] || no "no site is listed in $INSTANCES"
 		for s in $(listed); do
 			[[ -L $KARB_LIB/sites/$s ]] || no "$s is listed but has no program link"
+			"$SYSTEMCTL" is-enabled --quiet "karb-backup@$s.timer" 2>/dev/null &&
+				"$SYSTEMCTL" is-active --quiet "karb-backup@$s.timer" ||
+				no "$s has no nightly backup (systemctl enable --now karb-backup@$s.timer)"
 		done
 	else
 		no "no inventory at $INSTANCES"
