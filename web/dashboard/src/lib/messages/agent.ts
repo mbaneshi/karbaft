@@ -7,6 +7,7 @@ import {
 	AGENT_EXAMPLES as EN_AGENT_EXAMPLES,
 	attachedName as EN_attachedName,
 	attachLimit as EN_attachLimit,
+	assistantOff as EN_assistantOff,
 	documentNote as EN_documentNote,
 	documentTooLarge as EN_documentTooLarge,
 	readPages as EN_readPages,
@@ -97,6 +98,15 @@ export const AGENT_EXAMPLES = bilingual([
 	'عنوان صفحهٔ اصلی را گرم‌تر و کوتاه‌تر کن.',
 	'سه پرسش متداول دربارهٔ ساعت کاری و شیوهٔ تماس پیشنهاد بده.'
 ], EN_AGENT_EXAMPLES);
+
+/** The assistant screen where the assistant does not answer: who can switch it on. */
+export const assistantOff = bilingual(
+	(owner: boolean, operator: string) =>
+		owner
+			? `دستیار هنوز برای این سایت روشن نشده است؛ برای روشن کردنش به ${operator || 'ارائه‌دهندهٔ سرویس'} پیام بدهید.`
+			: 'دستیار هنوز برای این سایت روشن نشده است؛ از مدیر سایت بپرسید.',
+	EN_assistantOff
+);
 
 /** The accessible name of an example button. */
 export const useExampleLabel = bilingual((t: string) => `نوشتن این درخواست: ${t}`, EN_useExampleLabel);

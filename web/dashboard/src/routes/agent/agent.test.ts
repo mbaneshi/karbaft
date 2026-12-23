@@ -13,6 +13,7 @@ vi.mock('$lib/api/commands', () => ({ runCommand: vi.fn() }));
 vi.mock('$lib/api/modules', async (orig) => ({ ...(await orig<typeof import('$lib/api/modules')>()), modules: vi.fn() }));
 vi.mock('$lib/api/auth', async (orig) => ({ ...(await orig<typeof import('$lib/api/auth')>()), me: vi.fn() }));
 
+vi.mock('$lib/api/site', () => ({ siteInfo: vi.fn() }));
 vi.mock('$lib/api/entities', () => ({ createEntity: vi.fn(), updateEntity: vi.fn(), getEntity: vi.fn() }));
 
 import { createEntity, getEntity, updateEntity } from '$lib/api/entities';
@@ -20,9 +21,10 @@ import { inbox } from '$lib/api/inbox';
 import { runCommand } from '$lib/api/commands';
 import { modules } from '$lib/api/modules';
 import { me } from '$lib/api/auth';
+import { siteInfo } from '$lib/api/site';
 import * as api from '$lib/api/agent';
 import { Problem } from '$lib/api';
-import { AGENT, AGENT_EXAMPLES } from '$lib/messages/agent';
+import { AGENT, AGENT_EXAMPLES, assistantOff } from '$lib/messages/agent';
 import { PAGE_CONVERSATION } from '$lib/messages/pageConversation';
 import { GUIDE_UI } from '$lib/messages/guides';
 import { PATTERNS } from '$lib/messages/patterns';
@@ -33,13 +35,14 @@ beforeEach(() => {
 	vi.resetAllMocks();
 	sessionStorage.clear();
 	vi.mocked(api.changesets).mockResolvedValue([]);
+	vi.mocked(siteInfo).mockResolvedValue({ site_name: 'کافه', operator_name: 'رهنما', bale_bot: false, assistant: true });
 });
 
 describe('agent page', () => {
 	it('sends on Enter, not on Shift+Enter', async () => {
 		vi.mocked(api.chat).mockResolvedValue({ conversation_id: 'k1', reply: 'سلام!', changeset_id: null });
 		render(Page);
-		const box = screen.getByRole('textbox');
+		const box = await screen.findByRole('textbox');
 		await fireEvent.input(box, { target: { value: 'سلام' } });
 		await fireEvent.keyDown(box, { key: 'Enter', shiftKey: true });
 		expect(api.chat).not.toHaveBeenCalled();
@@ -76,6 +79,7 @@ describe('agent page', () => {
 
 	it('has a heading, an explanation and example requests that fill the message box', async () => {
 		render(Page);
+		await screen.findByRole('textbox');
 		expect(screen.getByRole('heading', { level: 1, name: AGENT.nav })).toBeInTheDocument();
 		expect(screen.getByText(AGENT.intro)).toBeInTheDocument();
 		const box = screen.getByRole('textbox', { name: AGENT.message });
@@ -102,12 +106,46 @@ describe('agent page', () => {
 		const view = { id: '', type: 'view', children: [{ id: 'g', type: 'view-grid', props: { label: 'خلاصه' } }] };
 		vi.mocked(api.chat).mockResolvedValue({ conversation_id: 'k1', reply: 'نما را گذاشتم.', changeset_id: null, view });
 		render(Page);
-		const box = screen.getByRole('textbox');
+		const box = await screen.findByRole('textbox');
 		await fireEvent.input(box, { target: { value: 'بازدید' } });
 		await fireEvent.keyDown(box, { key: 'Enter' });
 		await waitFor(() => expect(api.chat).toHaveBeenCalledWith('بازدید', null, null, { views: true }));
 		await screen.findByText('نما را گذاشتم.');
 		expect(await screen.findByRole('region', { name: AGENT.viewLabel })).toBeInTheDocument();
+	});
+});
+
+describe('where the assistant is not on for this site', () => {
+	async function open(perms: string[]) {
+		vi.mocked(siteInfo).mockResolvedValue({ site_name: 'کافه', operator_name: 'رهنما', bale_bot: false, assistant: false });
+		vi.mocked(me).mockResolvedValue({ sub: 'u', username: 'u', perms } as never);
+		render(Page);
+		await screen.findByText(assistantOff(perms.includes('*:*'), 'رهنما'));
+		expect(screen.queryByRole('textbox')).toBeNull();
+		expect(screen.queryByRole('button', { name: AGENT.send })).toBeNull();
+		expect(screen.queryByText(AGENT.intro)).toBeNull();
+		expect(screen.queryByText(AGENT.emptyTitle)).toBeNull();
+		expect(screen.queryByText(AGENT_EXAMPLES[0])).toBeNull();
+		expect(screen.queryByText(GUIDE_UI.gotIt)).toBeNull();
+	}
+
+	it('tells the owner who to ask, with the way to the AI settings', async () => {
+		await open(['*:*']);
+		expect(screen.getByRole('link', { name: PAGE_CONVERSATION.aiSettings })).toHaveAttribute('href', '/settings/ai');
+	});
+
+	it('tells a colleague to ask the manager', async () => {
+		await open(['agent:chat']);
+		expect(screen.queryByRole('link', { name: PAGE_CONVERSATION.aiSettings })).toBeNull();
+	});
+
+	it('keeps an earlier conversation readable', async () => {
+		sessionStorage.setItem('agent.conversation', 'k1');
+		vi.mocked(api.conversation).mockResolvedValue({ messages: [{ role: 'user', content: 'پرسش' }] });
+		await open(['*:*']);
+		expect(await screen.findByText('پرسش')).toBeInTheDocument();
+		expect(screen.getByRole('button', { name: AGENT.past })).toBeInTheDocument();
+		expect(screen.queryByRole('button', { name: AGENT.newConversation })).toBeNull();
 	});
 });
 
@@ -135,7 +173,7 @@ describe('a proposal stands under the reply that made it', () => {
 		vi.mocked(api.chat).mockResolvedValue({ conversation_id: 'k1', reply: 'پیشنهاد دادم.', changeset_id: 'cs1' });
 		vi.mocked(api.changeset).mockResolvedValue(cs('cs1'));
 		render(Page);
-		const box = screen.getByRole('textbox');
+		const box = await screen.findByRole('textbox');
 		await fireEvent.input(box, { target: { value: 'پرسش' } });
 		await fireEvent.keyDown(box, { key: 'Enter' });
 		await screen.findAllByText('تغییر cs1');
@@ -206,8 +244,9 @@ describe('the guide while a conversation runs', () => {
 		localStorage.clear();
 		vi.mocked(api.chat).mockResolvedValue({ conversation_id: 'k1', reply: 'سلام!', changeset_id: null });
 		render(Page);
+		await screen.findByRole('textbox');
 		expect(screen.getByRole('region', { name: GUIDE_UI.what })).toBeInTheDocument();
-		const box = screen.getByRole('textbox');
+		const box = await screen.findByRole('textbox');
 		await fireEvent.input(box, { target: { value: 'سلام' } });
 		await fireEvent.keyDown(box, { key: 'Enter' });
 		await waitFor(() => expect(screen.queryByRole('region', { name: GUIDE_UI.what })).toBeNull());
@@ -241,7 +280,7 @@ describe('records a reply proposed stand under it', () => {
 
 	async function ask() {
 		render(Page);
-		const box = screen.getByRole('textbox');
+		const box = await screen.findByRole('textbox');
 		await fireEvent.input(box, { target: { value: 'اضافه کن' } });
 		await fireEvent.keyDown(box, { key: 'Enter' });
 		await screen.findByRole('article', { name: 'افزودن قاب گوشی' });
@@ -286,7 +325,7 @@ describe('records a reply proposed stand under it', () => {
 	it('one that is not waiting any more says so and points to the inbox', async () => {
 		vi.mocked(inbox).mockResolvedValue({ items: [], failed: [] } as never);
 		render(Page);
-		const box = screen.getByRole('textbox');
+		const box = await screen.findByRole('textbox');
 		await fireEvent.input(box, { target: { value: 'اضافه کن' } });
 		await fireEvent.keyDown(box, { key: 'Enter' });
 		expect(await screen.findAllByText(new RegExp(AGENT.notWaiting))).toHaveLength(2);
@@ -297,7 +336,7 @@ describe('records a reply proposed stand under it', () => {
 		const others = Array.from({ length: 100 }, (_, n) => item(`o${n}`, `کالا ${n}`));
 		vi.mocked(inbox).mockResolvedValue({ items: others, failed: [] } as never);
 		render(Page);
-		const box = screen.getByRole('textbox');
+		const box = await screen.findByRole('textbox');
 		await fireEvent.input(box, { target: { value: 'اضافه کن' } });
 		await fireEvent.keyDown(box, { key: 'Enter' });
 		expect(await screen.findAllByText(new RegExp(AGENT.notShown))).toHaveLength(2);
@@ -346,7 +385,7 @@ describe('a proposed record can be corrected and saved as one\'s own', () => {
 
 	async function ask() {
 		render(Page);
-		const box = screen.getByRole('textbox');
+		const box = await screen.findByRole('textbox');
 		await fireEvent.input(box, { target: { value: 'عوض کن' } });
 		await fireEvent.keyDown(box, { key: 'Enter' });
 		return within(await screen.findByRole('article', { name: 'تغییر پاسخ' }));
@@ -425,6 +464,7 @@ describe('earlier conversations', () => {
 	];
 	async function openList() {
 		render(Page);
+		await screen.findByRole('textbox');
 		await fireEvent.click(screen.getByRole('button', { name: AGENT.past }));
 		return within(await screen.findByRole('dialog'));
 	}
@@ -446,7 +486,7 @@ describe('earlier conversations', () => {
 		expect(await screen.findByText('پیشنهاد دادم.')).toBeInTheDocument();
 		await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
 		expect(sessionStorage.getItem('agent.conversation')).toBe('k2');
-		const box = screen.getByRole('textbox');
+		const box = await screen.findByRole('textbox');
 		await fireEvent.input(box, { target: { value: 'ممنون' } });
 		await fireEvent.keyDown(box, { key: 'Enter' });
 		await waitFor(() => expect(api.chat).toHaveBeenCalled());

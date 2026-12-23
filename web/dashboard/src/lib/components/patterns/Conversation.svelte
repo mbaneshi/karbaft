@@ -44,6 +44,7 @@
 		under,
 		current = $bindable(null),
 		placedRecords = $bindable([]),
+		readonly = false,
 		records,
 		onproposal
 	}: {
@@ -79,6 +80,8 @@
 		records?: Snippet<[string[]]>;
 		/** The proposal ids now drawn under a reply. */
 		placedRecords?: string[];
+		/** Earlier messages only: no examples and no message box. */
+		readonly?: boolean;
 	} = $props();
 
 	// The props seed the state once; the conversation owns it afterwards.
@@ -364,6 +367,7 @@
 <section class="conversation" class:panel={variant === 'panel'} aria-labelledby="{idPrefix}-conversation">
 	<h2 id="{idPrefix}-conversation" class="kit-visually-hidden">{label}</h2>
 	{#if visible.length === 0 && !busy}
+		{#if !readonly}
 		<EmptyState title={AGENT.emptyTitle} text={AGENT.emptyText} icon="assistant">
 			{#snippet action()}
 				<ul class="examples">
@@ -373,6 +377,7 @@
 				</ul>
 			{/snippet}
 		</EmptyState>
+		{/if}
 	{:else}
 		<ol class="messages" bind:this={list}>
 			{#each visible as m, i (i)}
@@ -406,6 +411,7 @@
 	{#if failure}<ErrorPanel message={failure} />{/if}
 </section>
 
+{#if !readonly}
 <form
 	class="composer"
 	class:stuck={variant === 'screen' && visible.length > 0}
@@ -485,6 +491,7 @@
 		</div>
 	{/if}
 </form>
+{/if}
 
 <style>
 	h2 {
