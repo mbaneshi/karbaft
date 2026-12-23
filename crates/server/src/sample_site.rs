@@ -18,6 +18,7 @@ use crate::problem::Problem;
 use crate::public::{base_ctx_in, server_error};
 use anyhow::Context;
 use axum::{
+    body::Body,
     extract::{FromRequestParts, Request, State},
     http::{HeaderValue, Method, StatusCode, Uri, header, request::Parts},
     middleware::Next,
@@ -156,7 +157,8 @@ pub(crate) async fn gate(State(state): State<AppState>, req: Request, next: Next
         return next.run(req).await;
     }
     let mut res = if matches!(*req.method(), Method::GET | Method::HEAD | Method::OPTIONS) {
-        next.run(req).await
+        let path = req.uri().path().to_owned();
+        say_closed(&state, &path, next.run(req).await).await
     } else {
         let (mut parts, body) = req.into_parts();
         if open(&state, &mut parts).await {
@@ -182,6 +184,90 @@ async fn open(state: &AppState, parts: &mut Parts) -> bool {
         p if p.starts_with("/v1/") => CurrentUser::from_request_parts(parts, state).await.is_ok(),
         _ => false,
     }
+}
+
+/// A public page with [`closed_forms`] applied: every page any route answers
+/// passes here, so no form template has to say it itself.
+async fn say_closed(state: &AppState, path: &str, res: Response) -> Response {
+    let html = res
+        .headers()
+        .get(header::CONTENT_TYPE)
+        .and_then(|v| v.to_str().ok())
+        .is_some_and(|v| v.starts_with("text/html"));
+    // The dashboard and stored files are not visitors' forms.
+    let ours = ["/admin", "/blob/", "/media/"]
+        .iter()
+        .any(|p| path.starts_with(p));
+    if !html || ours {
+        return res;
+    }
+    let (mut parts, body) = res.into_parts();
+    let bytes = match axum::body::to_bytes(body, usize::MAX).await {
+        Ok(b) => b,
+        Err(e) => return server_error(state, "sample forms", &e),
+    };
+    parts.headers.remove(header::CONTENT_LENGTH);
+    let page = match std::str::from_utf8(&bytes) {
+        Ok(page) => page,
+        Err(_) => return Response::from_parts(parts, Body::from(bytes)),
+    };
+    let lang = match lang_in(path) {
+        Some(l) => language::for_lang(state, l, None).await,
+        None => None,
+    };
+    let lang = match lang {
+        Some(pl) => pl.lang,
+        None => language::for_base(state, None).await.lang,
+    };
+    let page = closed_forms(page, crate::wording::t(lang, "sample_closed"));
+    Response::from_parts(parts, Body::from(page))
+}
+
+/// `html` with `line` directly above the submit button of every form that
+/// posts (the forms [`gate`] refuses; a search form sends with GET). A row of
+/// buttons is kept whole, and a form with no button says it at its end.
+pub fn closed_forms(html: &str, line: &str) -> String {
+    // Same length as `html`, so an offset in one is an offset in the other.
+    let lower = html.to_ascii_lowercase();
+    let line = format!(
+        "<p class=\"note muted sample-closed\" role=\"note\" style=\"grid-column:1/-1;margin:0\">{line}</p>"
+    );
+    let mut out = String::with_capacity(html.len());
+    let (mut done, mut from) = (0, 0);
+    while let Some(start) = lower[from..].find("<form").map(|i| from + i) {
+        let Some(open) = lower[start..].find('>').map(|i| start + i + 1) else {
+            break;
+        };
+        let end = lower[open..]
+            .find("</form")
+            .map_or(html.len(), |i| open + i);
+        from = end;
+        if !lower[start..open].contains("method=\"post\"") {
+            continue;
+        }
+        let at = submit_at(&lower[open..end]).map_or(end, |i| open + i);
+        out += &html[done..at];
+        out += &line;
+        done = at;
+    }
+    out += &html[done..];
+    out
+}
+
+/// Where the line goes in a form's inside: before the first submit button a
+/// visitor sees, or before the row of buttons that holds it.
+fn submit_at(form: &str) -> Option<usize> {
+    let at = form.match_indices('<').map(|(i, _)| i).find(|&i| {
+        let tag = &form[i..i + form[i..].find('>').unwrap_or(form.len() - i)];
+        let button = tag.starts_with("<button") && !tag.contains("type=\"button\"");
+        let input = tag.starts_with("<input") && tag.contains("type=\"submit\"");
+        (button || input) && !tag.contains(" hidden")
+    })?;
+    let row = form[..at].rfind("<div class=\"buttons\">");
+    Some(
+        row.filter(|&r| !form[r..at].contains("</div"))
+            .unwrap_or(at),
+    )
 }
 
 /// The second language `path` is under, if any.

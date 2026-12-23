@@ -18,6 +18,11 @@ pub fn t(lang: Lang, key: &str) -> &'static str {
             "هذا موقع تجريبي؛ لم يُسجَّل طلبك في أي مكان.",
             "This is a sample site; your request was not recorded anywhere.",
         ),
+        "sample_closed" => (
+            "این سایت نمونه است؛ فرم‌ها بسته‌اند و چیزی ثبت نمی‌شود.",
+            "هذا موقع تجريبي؛ النماذج مغلقة ولا يُسجَّل أي شيء.",
+            "This is a sample site; the forms are closed and nothing is recorded.",
+        ),
         "sample_contact" => ("تماس با کارباف", "تواصل مع كارباف", "Contact Karbaft"),
         "demo_down" => (
             "این نمونه الان در دسترس نیست؛ درخواست بدهید تا با شما تماس بگیریم.",
