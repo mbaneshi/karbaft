@@ -396,27 +396,30 @@ pub fn node_css(scales: &Scales, uses: &[StyleUse]) -> String {
 
 const MOTION_KEYS: [&str; 2] = karb_core::site::node::MOTION_STYLE;
 
-/// Neighbouring sections of one band touch: the first of the two gives up the
-/// room after it, which showed as a stripe of the page's own surface through
-/// one colour. Not before a section some screen hides, so that what follows it
-/// keeps its distance. One rule per band that has such a pair, in step order;
-/// "" for a page without one.
+/// Where a band would show a stripe of the page's own surface, it does not.
+/// A first section that is a band starts directly under the header. Two
+/// neighbours of one band touch: the first of them gives up the room after it
+/// (not before a section some screen hides, so that what follows it keeps its
+/// distance), one rule per band that has such a pair, in step order. "" for a
+/// page with neither.
 pub fn joins_css(bands: impl Iterator<Item = Option<Surface>>) -> String {
+    const SHOWN: &str = ":not([data-hide-below],[data-hide-from])";
     let bands: Vec<Option<Surface>> = bands.collect();
+    let mut css = String::new();
+    if matches!(bands.first(), Some(Some(_))) {
+        css =
+            format!("main:has(>section:first-of-type[data-band]{SHOWN}){{padding-block-start:0}}");
+    }
     let joined: BTreeSet<Surface> = bands
         .windows(2)
         .filter(|w| w[0] == w[1])
         .filter_map(|w| w[0])
         .collect();
-    joined
-        .into_iter()
-        .map(|s| {
-            let band = format!("section[data-band='{}']", s.name());
-            format!(
-                "{band}:has(+{band}:not([data-hide-below],[data-hide-from])){{margin-block-end:0}}"
-            )
-        })
-        .collect()
+    for s in joined {
+        let band = format!("section[data-band='{}']", s.name());
+        css += &format!("{band}:has(+{band}{SHOWN}){{margin-block-end:0}}");
+    }
+    css
 }
 
 /// The schemes of the palette steps a page uses (#670 package 1), once per

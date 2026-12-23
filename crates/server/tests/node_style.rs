@@ -160,7 +160,7 @@ fn page_style(html: &str) -> Option<&str> {
 
 #[tokio::test]
 async fn a_page_without_style_has_no_style_rule() {
-    let t = setup(doc(json!({"band": "muted"}), json!({}), None)).await;
+    let t = setup(doc(json!({}), json!({"band": "muted"}), None)).await;
     let html = t.html().await;
     assert!(!html.contains("data-gap"), "a section without style");
     assert!(page_style(&html).is_none());
@@ -461,6 +461,7 @@ fn full_width(page: &str, narrow: &str) -> String {
     .concat()
 }
 
+const UNDER_HEADER: &str = "main:has(>section:first-of-type[data-band]:not([data-hide-below],[data-hide-from])){padding-block-start:0}";
 const GAP_M: &str = r#"section[data-gap="m"]>.block{margin-block-end:1rem}"#;
 const NARROW: &str = r#"section[data-width="narrow"]{max-inline-size:40rem;margin-inline:auto}"#;
 
@@ -564,7 +565,7 @@ async fn a_width_step_this_binary_does_not_know_shows_on_the_measure_and_refuses
         "{html}"
     );
     assert!(!html.contains("data-width"), "{html}");
-    assert_eq!(page_style(&html), Some(GAP_M));
+    assert_eq!(page_style(&html), Some(&*format!("{GAP_M}{UNDER_HEADER}")));
     let (id, version): (String, i64) = sqlx::query_as("SELECT id, version FROM site_page")
         .fetch_one(&t.state.pool)
         .await
@@ -963,21 +964,17 @@ async fn neighbouring_sections_of_one_band_touch() {
     ))
     .await;
     let html = t.html().await;
-    assert_eq!(
-        page_style(&html),
-        Some(
-            "section[data-band='brand']:has(+section[data-band='brand']:not([data-hide-below],[data-hide-from])){margin-block-end:0}"
-        )
-    );
+    let join = "section[data-band='brand']:has(+section[data-band='brand']:not([data-hide-below],[data-hide-from])){margin-block-end:0}";
+    assert_eq!(page_style(&html), Some(&*format!("{UNDER_HEADER}{join}")));
 }
 
 #[tokio::test]
-async fn sections_of_different_bands_keep_their_room() {
+async fn a_first_band_starts_under_the_header_and_other_bands_keep_their_room() {
     let t = setup(doc(
         json!({"band": "brand"}),
         json!({"band": "muted"}),
         None,
     ))
     .await;
-    assert!(page_style(&t.html().await).is_none());
+    assert_eq!(page_style(&t.html().await), Some(UNDER_HEADER));
 }
