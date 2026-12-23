@@ -119,7 +119,7 @@ impl Drop for Restore {
 /// Takes the base catalogue out, runs `f`, and puts the same one back.
 fn without_base(f: impl FnOnce()) {
     let _restore = Restore(Some(kernel_like()));
-    assert_eq!(uninstall(), 29);
+    assert_eq!(uninstall(), 30);
     f();
 }
 
@@ -162,7 +162,7 @@ fn install_twice_is_a_no_op() {
     let _g = lock();
     karb_module_blocks::install();
     karb_module_blocks::install();
-    assert_eq!(builtin_blocks().len(), 29);
+    assert_eq!(builtin_blocks().len(), 30);
 }
 
 #[test]
@@ -329,7 +329,7 @@ fn uninstall_removes_the_base_and_keeps_the_rest() {
         assert!(block_errors("hero", &json!({"title": "x"})).is_none());
         assert!(block_errors("cat1_note", &json!({"text": "x"})).is_some());
     });
-    assert_eq!(builtin_blocks().len(), 29);
+    assert_eq!(builtin_blocks().len(), 30);
     assert_eq!(remove_module_blocks("cat1"), 1);
 }
 
