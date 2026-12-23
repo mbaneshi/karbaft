@@ -62,7 +62,7 @@ async fn lists_the_active_services_with_the_owners_price_text() {
     assert!(got[1].get("price").is_none() && got[1].get("price_rial").is_none());
     assert!(got[2].get("price").is_none());
     // Public fields only: nothing else of the record leaves.
-    let fields = ["name", "duration_min", "price_text", "price", "duration"];
+    let fields = ["name", "description", "duration_min", "price_text", "price", "duration"];
     for item in &got {
         let mut keys = item.as_object().unwrap().keys();
         assert!(keys.all(|k| fields.contains(&k.as_str())), "{item}");
