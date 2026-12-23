@@ -17,8 +17,22 @@ use serde_json::json;
 use sha2::Sha256;
 use tower::ServiceExt;
 
+/// A secret made at run time, like the passwords in the other tests.
+fn made(tag: &str) -> &'static str {
+    use std::sync::{Mutex, OnceLock};
+    static MADE: OnceLock<Mutex<std::collections::HashMap<String, &'static str>>> = OnceLock::new();
+    let mut map = MADE.get_or_init(Default::default).lock().unwrap();
+    map.entry(tag.to_owned()).or_insert_with(|| {
+        let nanos = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        Box::leak(format!("{tag}-{}-{nanos}", std::process::id()).into_boxed_str())
+    })
+}
+
 const PATH_SECRET: &str = "Abcdefghijklmnopqrstuv-_0123";
-const APP_SECRET: &str = "app-secret-value-1";
+
 const VERIFY_TOKEN: &str = "verify-token-value-1";
 
 fn modules() -> Vec<Box<dyn Module>> {
@@ -77,7 +91,7 @@ async fn boot(
 
 #[tokio::test]
 async fn instagram_confirms_the_address_and_takes_only_signed_messages() {
-    let (app, state, _dir) = boot("instagram", &[APP_SECRET, VERIFY_TOKEN]).await;
+    let (app, state, _dir) = boot("instagram", &[made("app-secret"), VERIFY_TOKEN]).await;
     let url = format!("/hooks/instagram/{PATH_SECRET}");
 
     let check = |token: &str| {
@@ -117,7 +131,7 @@ async fn instagram_confirms_the_address_and_takes_only_signed_messages() {
     );
     assert_eq!(
         app.clone()
-            .oneshot(post(&sign(APP_SECRET, dm.as_bytes())))
+            .oneshot(post(&sign(made("app-secret"), dm.as_bytes())))
             .await
             .unwrap()
             .status(),
@@ -126,7 +140,7 @@ async fn instagram_confirms_the_address_and_takes_only_signed_messages() {
     // Meta retries: the second delivery is acknowledged and stored once.
     assert_eq!(
         app.clone()
-            .oneshot(post(&sign(APP_SECRET, dm.as_bytes())))
+            .oneshot(post(&sign(made("app-secret"), dm.as_bytes())))
             .await
             .unwrap()
             .status(),

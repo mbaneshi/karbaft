@@ -8,14 +8,26 @@ use karb_provider_gowa::GowaHook;
 use serde_json::json;
 use sha2::Sha256;
 
-const SECRET: &str = "bridge-webhook-secret";
+/// A secret made at run time, like the passwords in the other tests.
+fn made(tag: &str) -> &'static str {
+    use std::sync::{Mutex, OnceLock};
+    static MADE: OnceLock<Mutex<std::collections::HashMap<String, &'static str>>> = OnceLock::new();
+    let mut map = MADE.get_or_init(Default::default).lock().unwrap();
+    map.entry(tag.to_owned()).or_insert_with(|| {
+        let nanos = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        Box::leak(format!("{tag}-{}-{nanos}", std::process::id()).into_boxed_str())
+    })
+}
 
 fn secrets() -> SecretSet {
-    SecretSet::new(vec![SECRET.as_bytes().to_vec()])
+    SecretSet::new(vec![made("bridge-secret").as_bytes().to_vec()])
 }
 
 fn headers_for(raw: &[u8]) -> Headers {
-    let mut m = Hmac::<Sha256>::new_from_slice(SECRET.as_bytes()).unwrap();
+    let mut m = Hmac::<Sha256>::new_from_slice(made("bridge-secret").as_bytes()).unwrap();
     m.update(raw);
     let hex: String = m
         .finalize()
