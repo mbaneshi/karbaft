@@ -295,10 +295,26 @@ pub(crate) async fn base_ctx_in(
         language::has_translated_post(state, pl.lang).await
     };
     let blog_href = format!("{}/blog", pl.prefix);
-    let chrome = match &pl.chrome {
+    let mut chrome = match &pl.chrome {
         Some(c) => c.clone(),
         None => chrome(state).await,
     };
+    // No menu leads to a page that is not open yet.
+    let closed = crate::readiness::closed_addresses(state).await;
+    let leads = |href: &str| crate::readiness::leads_to(&closed, &pl.prefix, href);
+    chrome.menu.retain(|m| !leads(&m.href));
+    chrome.footer_links.retain(|m| !leads(&m.href));
+    if chrome.header_cta_href.as_deref().is_some_and(leads) {
+        chrome.header_cta_label = None;
+        chrome.header_cta_href = None;
+    }
+    let nav_pages: Vec<Value> = nav_pages
+        .into_iter()
+        .filter(|p| {
+            let slug = p.get_attr("slug").ok();
+            !slug.is_some_and(|s| leads(&format!("/{s}")))
+        })
+        .collect();
     let site_info = match (site_draft, &pl.site) {
         (Some(s), _) | (None, Some(s)) => Value::from(Serde(s)),
         (None, None) => Value::from(Serde(&*state.live.site())),

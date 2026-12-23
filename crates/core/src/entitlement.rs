@@ -77,16 +77,22 @@ fn unit_name(feature: &str) -> String {
     format!("feature:{feature}")
 }
 
+/// The list's `feature:` lines that name none of `known`.
+pub fn unsold(list: &PriceList, known: &BTreeSet<String>) -> Vec<String> {
+    let names = list.units.iter().map(|u| &u.capability);
+    names
+        .filter(|c| {
+            c.strip_prefix("feature:")
+                .is_some_and(|f| !known.contains(f))
+        })
+        .cloned()
+        .collect()
+}
+
 /// Every feature the list sells is one of `known`.
 pub fn check_sold(list: &PriceList, known: &BTreeSet<String>) -> anyhow::Result<()> {
-    for u in &list.units {
-        if let Some(feature) = u.capability.strip_prefix("feature:") {
-            anyhow::ensure!(
-                known.contains(feature),
-                "units: {}: this build has no such feature to sell",
-                u.capability
-            );
-        }
+    if let Some(name) = unsold(list, known).first() {
+        anyhow::bail!("units: {name}: this build has no such feature to sell");
     }
     Ok(())
 }
@@ -240,9 +246,15 @@ impl Gate {
     }
 
     async fn offers(&self) -> anyhow::Result<BTreeMap<String, Offer>> {
-        let (list, _) = wallet::prices(&self.pool, self.prices.as_ref()).await?;
+        let (mut list, _) = wallet::prices(&self.pool, self.prices.as_ref()).await?;
+        // A line outliving its feature (a rename, a smaller build) sells
+        // nothing and does not stop the site.
+        let unsold = unsold(&list, &self.known);
+        for name in &unsold {
+            tracing::warn!(capability = ?name, "price line ignored: no such feature in this build");
+        }
+        list.units.retain(|u| !unsold.contains(&u.capability));
         list.validate()?;
-        check_sold(&list, &self.known)?;
         let units = list.units.into_iter();
         Ok(units
             .filter_map(|u| {

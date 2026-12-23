@@ -44,12 +44,20 @@ async fn status(
     let (mut prices, source) = wallet::prices(&state.pool, config_prices)
         .await
         .map_err(|e| Problem::internal(&e))?;
-    // A feature's price is for someone who may pay it.
-    if !may_spend(&state, &user) {
-        prices
-            .units
-            .retain(|u| !u.capability.starts_with("feature:"));
-    }
+    // A feature's price is for someone who may pay it, and only for a
+    // feature this build has.
+    let spends = may_spend(&state, &user);
+    let modules = state.modules.list();
+    let has = |f: &str| {
+        let id = f.strip_prefix("module:");
+        let mut all = modules.as_array().into_iter().flatten();
+        id.is_some_and(|id| id != "site" && all.any(|m| m["id"] == id))
+    };
+    prices.units.retain(|u| {
+        u.capability
+            .strip_prefix("feature:")
+            .is_none_or(|f| spends && has(f))
+    });
     let mut body = json!(s);
     body["prices"] = json!(prices);
     body["prices_source"] = json!(source);
