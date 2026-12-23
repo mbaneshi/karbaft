@@ -57,6 +57,8 @@ describe('failed messages page', () => {
 		await waitFor(() => expect(screen.getByTestId('stopped')).toHaveTextContent(OUTBOX.stopped));
 		expect(screen.getByText('نوبت لغو شده است')).toBeInTheDocument();
 		expect(screen.queryByTestId('total')).not.toBeInTheDocument();
+		expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(OUTBOX.stoppedTitle);
+		expect(document.body.textContent).not.toContain(OUTBOX.title);
 		expect(screen.queryByText(OUTBOX.expired)).not.toBeInTheDocument();
 		expect(screen.queryByRole('button', { name: OUTBOX.retry })).not.toBeInTheDocument();
 	});

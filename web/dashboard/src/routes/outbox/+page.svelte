@@ -17,6 +17,8 @@
 	let error = $state('');
 	let notice = $state('');
 	let busy = $state<string | null>(null);
+	/** Rows on the page and none of them a failure: it must not speak of one. */
+	const onlyStopped = $derived(total === 0 && items.length > 0);
 
 	function message(e: unknown): string {
 		if (!(e instanceof Problem)) return NETWORK_ERROR;
@@ -57,7 +59,7 @@
 	}
 </script>
 
-<PageHeader title={OUTBOX.title} description={OUTBOX.intro} />
+<PageHeader title={onlyStopped ? OUTBOX.stoppedTitle : OUTBOX.title} description={onlyStopped ? OUTBOX.stoppedIntro : OUTBOX.intro} />
 
 {#if error}<p class="error" role="alert">{error}</p>{/if}
 {#if notice}<p class="notice" role="status">{notice}</p>{/if}

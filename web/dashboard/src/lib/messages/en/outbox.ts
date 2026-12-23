@@ -14,6 +14,8 @@ export const OUTBOX = {
 	failed: 'Last attempt',
 	attempts: 'Attempts',
 	error: 'Error details',
+	stoppedTitle: 'Stopped messages',
+	stoppedIntro: 'These messages were not sent on purpose. No send has failed.',
 	retry: 'Send again',
 	stopped: 'Not sent on purpose; nothing went wrong.',
 	retried: 'The message was put back in the send queue.',
