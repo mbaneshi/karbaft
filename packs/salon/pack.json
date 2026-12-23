@@ -377,8 +377,7 @@
                 "variant": "list",
                 "props": {
                   "title": "خدمات"
-                },
-                "version": 1
+                }
               },
               {
                 "id": "price-more",
@@ -563,8 +562,7 @@
                 "variant": "cards",
                 "props": {
                   "title": "خدمات"
-                },
-                "version": 1
+                }
               }
             ]
           }

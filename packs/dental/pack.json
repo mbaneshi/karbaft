@@ -981,8 +981,7 @@
                 "type": "appointments_services",
                 "props": {
                   "title": "خدمات"
-                },
-                "version": 1
+                }
               }
             ]
           }
