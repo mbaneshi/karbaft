@@ -45,7 +45,12 @@ export const AGENT = bilingual({
 	viewNow: 'عددها همین حالا از داده‌های شما خوانده شده‌اند؛ دستیار آن‌ها را ندیده و ننوشته است.',
 	viewFailed: 'این نما را نمی‌شود نشان داد.',
 	viewEmptyTitle: 'هنوز داده‌ای برای این نما نیست',
-	viewEmptyText: 'وقتی داده‌ای ثبت شود، همین‌جا دیده می‌شود.'
+	viewEmptyText: 'وقتی داده‌ای ثبت شود، همین‌جا دیده می‌شود.',
+	attach: 'پیوست تصویر',
+	attachNotice: 'تصویر همان‌طور که هست برای مدل آنلاین فرستاده می‌شود؛ نوشته‌های داخل آن پوشانده نمی‌شود.',
+	attaching: 'در حال بارگذاری تصویر…',
+	detach: 'برداشتن تصویر',
+	attached: 'تصویر پیوست شد'
 } as const, EN_AGENT);
 
 /** Example requests offered while the conversation is empty. */

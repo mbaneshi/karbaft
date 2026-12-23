@@ -1,11 +1,14 @@
 <script lang="ts">
 	import { onMount, tick } from 'svelte';
 	import { chat, conversation } from '$lib/api/agent';
+	import { getSettings } from '$lib/api/settings';
+	import { uploadFile } from '$lib/api/storage';
 	import { NETWORK_ERROR, Problem } from '$lib/api';
 	import Button from '../Button.svelte';
 	import EmptyState from '../EmptyState.svelte';
 	import ErrorPanel from '../ErrorPanel.svelte';
 	import Field from '../Field.svelte';
+	import FilePicker from '../FilePicker.svelte';
 	import { AGENT, AGENT_EXAMPLES, useExampleLabel, viewNth } from '$lib/messages/agent';
 	import { problemMessage } from '$lib/messages';
 	import type { ChatContext, ChatMessage } from '$lib/types';
@@ -19,7 +22,8 @@
 	 * the screen decides where the proposal is shown. Used by the assistant
 	 * screen and by the page editor (with the page as `context`). With `views`
 	 * a turn says it can draw a view, and a reply that carries one gets it
-	 * under its text (catalog pattern `answer-view`).
+	 * under its text (catalog pattern `answer-view`). A site with `ai.pictures`
+	 * on can attach up to two pictures, kept as private files.
 	 */
 	let {
 		idPrefix = 'agent',
@@ -66,6 +70,10 @@
 	// svelte-ignore state_referenced_locally
 	let failure = $state(error);
 	let conversationId = $state<string | null>(null);
+	/** The site reads pictures: the switch is on and the model is online. */
+	let pictures = $state(false);
+	let attached = $state<{ id: string; name: string }[]>([]);
+	let attaching = $state(false);
 
 	const visible = $derived(messages.filter((m) => m.content !== '' || (views && !!m.view)));
 	/** The newest answer with a view draws by itself; an older one reads when the person asks. */
@@ -81,7 +89,32 @@
 	const message = (e: unknown) => (e instanceof Problem ? problemMessage(e) : NETWORK_ERROR);
 	const boxId = $derived(`${idPrefix}-message`);
 
+	/** Without the right to read settings there is simply no attach button. */
+	async function readSwitch() {
+		try {
+			const { value } = await getSettings('ai');
+			pictures = value.pictures === true && (value.mode ?? 'online') === 'online';
+		} catch {
+			pictures = false;
+		}
+	}
+
+	async function attach(file: File | null) {
+		if (!file || attached.length >= 2) return;
+		attaching = true;
+		failure = '';
+		try {
+			const stored = await uploadFile(file);
+			attached = [...attached, { id: stored.id, name: file.name }];
+		} catch (e) {
+			failure = message(e);
+		} finally {
+			attaching = false;
+		}
+	}
+
 	onMount(async () => {
+		void readSwitch();
 		const id = storageKey ? sessionStorage.getItem(storageKey) : null;
 		if (!id) return;
 		try {
@@ -95,19 +128,25 @@
 
 	async function send() {
 		const t = text.trim();
-		if (!t || busy) return;
+		if (!t || busy || attaching) return;
 		busy = true;
 		failure = '';
-		messages = [...messages, { role: 'user', content: t }];
+		const sent = attached;
+		const ids = sent.map((a) => a.id);
+		messages = [...messages, { role: 'user', content: t, ...(ids.length ? { pictures: ids } : {}) }];
 		text = '';
+		attached = [];
 		try {
-			const r = views ? await chat(t, conversationId, context, { views: true }) : await chat(t, conversationId, context);
+			const options = { ...(views ? { views: true } : {}), ...(ids.length ? { attachments: ids } : {}) };
+			const r = views || ids.length ? await chat(t, conversationId, context, options) : await chat(t, conversationId, context);
 			conversationId = r.conversation_id;
 			if (storageKey) sessionStorage.setItem(storageKey, r.conversation_id);
 			messages = [...messages, { role: 'assistant', content: r.reply, ...(r.view ? { view: r.view } : {}) }];
 			if (r.changeset_id) await onproposal?.(r.changeset_id);
 		} catch (e) {
 			failure = message(e);
+			// A refused turn keeps its pictures, so they need not be chosen again.
+			attached = sent;
 		} finally {
 			busy = false;
 		}
@@ -131,6 +170,7 @@
 		if (storageKey) sessionStorage.removeItem(storageKey);
 		conversationId = null;
 		messages = [];
+		attached = [];
 		failure = '';
 	}
 </script>
@@ -153,6 +193,7 @@
 				<li class={m.role === 'user' ? 'user' : 'assistant'} class:wide={views && !!m.view}>
 					<span class="who">{m.role === 'user' ? AGENT.you : AGENT.assistant}</span>
 					{#if m.content !== ''}<div class="bubble" dir="auto">{m.content}</div>{/if}
+					{#if m.pictures?.length}<span class="who">{AGENT.attached}</span>{/if}
 					{#if views && m.view}
 						<div class="view"><AnswerView root={m.view} open={i === newest} label={viewNames[i]} /></div>
 					{/if}
@@ -186,8 +227,31 @@
 			></textarea>
 		{/snippet}
 	</Field>
+	{#if pictures}
+		<FilePicker
+			id="{idPrefix}-picture"
+			label={AGENT.attach}
+			accept="image/jpeg,image/png,image/webp,image/gif"
+			hint={AGENT.attachNotice}
+			disabled={busy || attaching || attached.length >= 2}
+			onpick={attach}
+		/>
+		{#if attaching}<p class="thinking" role="status">{AGENT.attaching}</p>{/if}
+		{#if attached.length}
+			<ul class="attached">
+				{#each attached as a (a.id)}
+					<li>
+						<bdi>{a.name}</bdi>
+						<Button variant="secondary" aria-label="{AGENT.detach}: {a.name}" disabled={busy} onclick={() => (attached = attached.filter((x) => x.id !== a.id))}
+							>{AGENT.detach}</Button
+						>
+					</li>
+				{/each}
+			</ul>
+		{/if}
+	{/if}
 	<div class="send">
-		<Button type="submit" variant="primary" icon="arrow-forward" loading={busy}>{AGENT.send}</Button>
+		<Button type="submit" variant="primary" icon="arrow-forward" loading={busy} disabled={attaching}>{AGENT.send}</Button>
 	</div>
 </form>
 
@@ -280,6 +344,22 @@
 	textarea.kit-input {
 		padding-block: 0.5rem;
 		resize: vertical;
+	}
+	.attached {
+		list-style: none;
+		margin: 0 0 var(--space-gap-stack);
+		padding: 0;
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-gap-inline);
+	}
+	.attached li {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: space-between;
+		gap: var(--space-gap-inline);
+		overflow-wrap: anywhere;
 	}
 	.send {
 		display: flex;

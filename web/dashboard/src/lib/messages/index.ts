@@ -37,6 +37,8 @@ const BASE_PROBLEMS: Record<string, string> = bilingual<Record<string, string>>(
 	'agent.conversation_not_found': 'این گفت‌وگو پیدا نشد.',
 	'ai.off': 'هوش مصنوعی در تنظیمات این سایت خاموش است.',
 	'ai.no_local_model': 'این سایت فقط از مدل محلی استفاده می‌کند و مدل محلی هنوز راه‌اندازی نشده است.',
+	'ai.pictures_off': 'خواندن تصویر در تنظیمات این سایت خاموش است.',
+	'ai.pictures_local_only': 'این سایت فقط از مدل محلی استفاده می‌کند و تصویر برای آن فرستاده نمی‌شود.',
 	'block.not_found': 'این بلوک پیدا نشد.',
 	'block.taken': 'شناسه‌ی این بلوک پیش‌تر استفاده شده است.',
 	'block.type': 'نوع این بلوک درست نیست.',

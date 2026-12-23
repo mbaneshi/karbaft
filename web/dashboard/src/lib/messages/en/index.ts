@@ -23,6 +23,8 @@ export const BASE_PROBLEMS: Record<string, string> = {
 	'agent.conversation_not_found': 'This conversation was not found.',
 	'ai.off': "AI is switched off in this site's settings.",
 	'ai.no_local_model': 'This site uses a local model only, and no local model is set up yet.',
+	'ai.pictures_off': "Reading pictures is switched off in this site's settings.",
+	'ai.pictures_local_only': 'This site uses a local model only, and no picture is sent to it.',
 	'block.not_found': 'This block was not found.',
 	'block.taken': 'This block id is already in use.',
 	'block.type': 'This block type is not valid.',
