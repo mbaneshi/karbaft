@@ -11,6 +11,8 @@ import type { Me } from '$lib/api/auth';
 import * as mods from '$lib/api/modules';
 import * as cmds from '$lib/api/commands';
 import * as money from '$lib/api/wallet';
+import { Problem } from '$lib/api';
+import { jalali } from '$lib/jalali';
 import { MODULES } from '$lib/messages/modules';
 import type { ModuleInfo, WalletStatus } from '$lib/types';
 import Page from './+page.svelte';
@@ -63,8 +65,45 @@ describe('site features page (#366)', () => {
 		expect(screen.queryByRole('switch')).toBeNull();
 		await fireEvent.click(screen.getByRole('button', { name: MODULES.unlock }));
 		await fireEvent.click(await screen.findByRole('button', { name: MODULES.confirm }));
-		expect(cmds.runCommand).toHaveBeenCalledWith('entitlement.purchase', { feature: 'module:shop' });
+		expect(cmds.runCommand).toHaveBeenCalledWith('entitlement.purchase', { feature: 'module:shop', unit: '30d', amount_rial: 700 });
 		await waitFor(() => expect(reload).toHaveBeenCalled());
+	});
+
+	it('renews a held feature that is about to end', async () => {
+		const expires_at = '2027-01-21T08:00:00.000Z';
+		const renewable = { feature: 'module:shop', unit: 'feature:module:shop', expires_at };
+		vi.mocked(mods.modules).mockResolvedValue([{ ...mod('shop', 'فروشگاه', true), renewable }]);
+		vi.mocked(money.wallet).mockResolvedValue({
+			available_rial: 1000,
+			prices: { units: [{ capability: renewable.unit, unit: '30d', rial_per_unit: 700 }] }
+		} as WalletStatus);
+		vi.mocked(cmds.runCommand).mockResolvedValue({});
+		const reload = vi.fn();
+		render(Page, { reload });
+		expect(await screen.findByText(MODULES.ending('فروشگاه', jalali(expires_at)))).toBeInTheDocument();
+		expect(screen.getByRole('switch')).toBeInTheDocument();
+		await fireEvent.click(await screen.findByRole('button', { name: MODULES.renew }));
+		await fireEvent.click(await screen.findByRole('button', { name: MODULES.confirm }));
+		expect(cmds.runCommand).toHaveBeenCalledWith('entitlement.purchase', { feature: 'module:shop', unit: '30d', amount_rial: 700 });
+		await waitFor(() => expect(reload).toHaveBeenCalled());
+	});
+
+	it('shows the new price when the one shown is no longer the offer', async () => {
+		const locked = { feature: 'module:shop', unit: 'feature:module:shop', trial_available: false };
+		vi.mocked(mods.modules).mockResolvedValue([{ ...mod('shop', 'فروشگاه', false), locked }]);
+		const at = (rial: number) =>
+			({ available_rial: 1000, prices: { units: [{ capability: locked.unit, unit: '30d', rial_per_unit: rial }] } }) as WalletStatus;
+		vi.mocked(money.wallet).mockResolvedValueOnce(at(700)).mockResolvedValue(at(800));
+		vi.mocked(cmds.runCommand).mockRejectedValue(
+			new Problem({ status: 422, title: '', detail: '', code: 'validation.failed', error_codes: { '/amount_rial': 'price_changed' } })
+		);
+		const reload = vi.fn();
+		render(Page, { reload });
+		await fireEvent.click(await screen.findByRole('button', { name: MODULES.unlock }));
+		await fireEvent.click(await screen.findByRole('button', { name: MODULES.confirm }));
+		expect(await screen.findByRole('alert')).toHaveTextContent(MODULES.priceChanged);
+		expect(await screen.findByText(MODULES.offer(800, 30))).toBeInTheDocument();
+		expect(reload).not.toHaveBeenCalled();
 	});
 
 	it('offers no unlock to someone who may not spend from the wallet', async () => {

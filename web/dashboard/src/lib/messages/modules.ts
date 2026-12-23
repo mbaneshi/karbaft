@@ -14,6 +14,10 @@ export const MODULES = bilingual({
 		`«${label}»${about ? ` برای ${about.replace(/\.$/, '')} است و` : ''} با «فعال‌سازی» و پرداخت از کیف پول سایت باز می‌شود؛ داده‌هایتان می‌ماند.`,
 	lockedNav: (label: string) => `${label} (قفل)`,
 	unlock: 'فعال‌سازی',
+	ending: (label: string, date: string) =>
+		`دسترسی به «${label}» در ${date} تمام می‌شود؛ تمدید، دورهٔ تازه را از همان تاریخ شروع می‌کند.`,
+	renew: 'تمدید',
+	priceChanged: 'قیمت تغییر کرده است؛ دوباره نگاه کنید.',
 	offer: (rial: number, days: number) => `${rial.toLocaleString('fa-IR')} ریال برای ${days.toLocaleString('fa-IR')} روز`,
 	balance: (rial: number) => `موجودی کیف پول: ${rial.toLocaleString('fa-IR')} ریال`,
 	confirm: 'پرداخت از کیف پول',

@@ -179,6 +179,8 @@ export interface ModuleInfo {
 	settings: Group[];
 	/** Present while the feature is sold on this site and the site has no entitlement. */
 	locked?: { feature: string; unit: string; trial_available: boolean };
+	/** Present while the feature is held and its next period may be paid. */
+	renewable?: { feature: string; unit: string; expires_at: string };
 }
 
 export interface EntityRow {

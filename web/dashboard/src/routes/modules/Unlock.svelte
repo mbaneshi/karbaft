@@ -5,16 +5,17 @@
 	import { runCommand } from '$lib/api/commands';
 	import { wallet } from '$lib/api/wallet';
 	import { Button, Dialog } from '$lib/components';
+	import { jalali } from '$lib/jalali';
 	import { allowed } from '$lib/menu';
 	import { problemMessage } from '$lib/messages';
 	import { MODULES } from '$lib/messages/modules';
 	import type { ModuleInfo } from '$lib/types';
 
-	/** The unlock sheet of a locked feature: what it does, what it takes, and one action. */
+	/** The sheet of a locked or ending feature: what it does, what it takes, and one action. */
 	let { module, reload }: { module: ModuleInfo; reload: () => void } = $props();
 
 	let open = $state(false);
-	let offer = $state<{ rial: number; days: number } | null>(null);
+	let offer = $state<{ unit: string; rial: number } | null>(null);
 	let available = $state(0);
 	let error = $state('');
 	let busy = $state(false);
@@ -28,46 +29,64 @@
 		);
 	});
 
+	const target = $derived(module.locked ?? module.renewable);
+	const action = $derived(module.locked ? MODULES.unlock : MODULES.renew);
+
 	const explain = (e: unknown) => (e instanceof Problem ? problemMessage(e) : NETWORK_ERROR);
 
-	async function show() {
-		open = true;
-		error = '';
+	async function load() {
 		offer = null;
 		try {
 			const w = await wallet();
-			const unit = w.prices.units.find((u) => u.capability === module.locked?.unit);
+			const unit = w.prices.units.find((u) => u.capability === target?.unit);
 			if (!unit) {
 				error = MODULES.noOffer;
 				return;
 			}
-			offer = { rial: unit.rial_per_unit, days: parseInt(unit.unit, 10) };
+			offer = { unit: unit.unit, rial: unit.rial_per_unit };
 			available = w.available_rial;
 		} catch (e) {
 			error = explain(e);
 		}
 	}
 
+	async function show() {
+		open = true;
+		error = '';
+		await load();
+	}
+
 	async function buy() {
+		if (!offer) return;
 		busy = true;
 		error = '';
 		try {
-			await runCommand('entitlement.purchase', { feature: module.locked?.feature });
+			await runCommand('entitlement.purchase', { feature: target?.feature, unit: offer.unit, amount_rial: offer.rial });
+			open = false;
 			reload();
 		} catch (e) {
-			error = explain(e);
+			if (e instanceof Problem && e.error_codes?.['/amount_rial'] === 'price_changed') {
+				error = MODULES.priceChanged;
+				await load();
+			} else {
+				error = explain(e);
+			}
 		} finally {
 			busy = false;
 		}
 	}
 </script>
 
-<p class="about">{MODULES.locked(module.label, MODULES.about[module.id])}</p>
-{#if maySpend}<Button variant="primary" onclick={show}>{MODULES.unlock}</Button>{/if}
+<p class="about">
+	{module.locked
+		? MODULES.locked(module.label, MODULES.about[module.id])
+		: MODULES.ending(module.label, jalali(module.renewable?.expires_at))}
+</p>
+{#if maySpend}<Button variant="primary" onclick={show}>{action}</Button>{/if}
 
 <Dialog bind:open title={module.label} description={MODULES.about[module.id]}>
 	{#if offer}
-		<p>{MODULES.offer(offer.rial, offer.days)}</p>
+		<p>{MODULES.offer(offer.rial, parseInt(offer.unit, 10))}</p>
 		<p>{MODULES.balance(available)}</p>
 	{/if}
 	{#if error}<p class="error" role="alert">{error}</p>{/if}

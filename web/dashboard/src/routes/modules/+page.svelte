@@ -77,6 +77,7 @@
 					<Toggle id="module-{m.id}" label={m.label} checked={m.enabled} disabled={busy !== null} onchange={(v) => flip(m, v)} />
 					{#if MODULES.about[m.id]}<p class="about">{MODULES.about[m.id]}</p>{/if}
 					{#if m.reason}<p class="muted">{MODULES.auto}</p>{/if}
+					{#if m.locked || m.renewable}<Unlock module={m} {reload} />{/if}
 				{/if}
 			</li>
 		{/each}
