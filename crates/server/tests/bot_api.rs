@@ -260,6 +260,14 @@ fn v1_routes() -> Vec<(String, String)> {
                 (root.join(format!("api/{module}.rs")), "routes".to_owned())
             }
         };
+        // The MCP door (#459) is routed only in a build with its feature.
+        if file.ends_with("api/mcp.rs") && !cfg!(feature = "mcp") {
+            continue;
+        }
+        // So are the studio's (#617).
+        if file.ends_with("api/studio.rs") && !cfg!(feature = "studio") {
+            continue;
+        }
         group_count += 1;
         let src = std::fs::read_to_string(&file).unwrap();
         let body = src
@@ -316,8 +324,11 @@ fn v1_routes() -> Vec<(String, String)> {
     out
 }
 
-/// Only `api/bot.rs` reads the `Authorization` header anywhere in the
-/// server, so no other extractor can accept the bot token.
+/// Only two files read the `Authorization` header anywhere in the server:
+/// `api/bot.rs` for the chat link token, and `api/mcp.rs` for the access
+/// keys of the MCP door (#459). Each looks its token up in its own table,
+/// so neither accepts the other's (`bot_token_works_only_on_chat` here,
+/// `a_key_opens_the_door_and_nothing_else` in `mcp_door.rs`).
 #[test]
 fn only_the_bot_routes_read_authorization() {
     fn walk(dir: &std::path::Path, out: &mut Vec<std::path::PathBuf>) {
@@ -334,7 +345,7 @@ fn only_the_bot_routes_read_authorization() {
     let mut files = Vec::new();
     walk(&root, &mut files);
     assert!(files.len() > 20);
-    let readers: Vec<String> = files
+    let mut readers: Vec<String> = files
         .iter()
         .filter(|f| {
             let src = std::fs::read_to_string(f).unwrap().to_ascii_lowercase();
@@ -342,12 +353,16 @@ fn only_the_bot_routes_read_authorization() {
         })
         .map(|f| f.strip_prefix(&root).unwrap().display().to_string())
         .collect();
-    assert_eq!(readers, ["api/bot.rs"]);
+    readers.sort();
+    assert_eq!(readers, ["api/bot.rs", "api/mcp.rs"]);
 }
 
 /// Routes that answer the same with or without a session. A bot token must
 /// make no difference on them either.
 const PUBLIC: &[(&str, &str)] = &[
+    // What the sign-in screen may offer, asked before sign-in: whether the
+    // site can send a code. Nothing about any account.
+    ("GET", "/v1/auth/methods"),
     // Phone-code sign-in (#192): the code is the credential, like a password.
     ("POST", "/v1/auth/code"),
     ("POST", "/v1/auth/code/verify"),
@@ -362,6 +377,12 @@ const PUBLIC: &[(&str, &str)] = &[
     // credential; every failure is one bare 401. Off the control room it is
     // a 404 problem, like `/v1/fleet/status`.
     ("POST", "/v1/fleet/checkin"),
+    // The MCP door (#459), in a build with its feature: an access key in
+    // the `Authorization` header is the credential and every failure is one
+    // bare 401. On a site without the `mcp` module, as here, it is a 404
+    // problem before any header is read.
+    #[cfg(feature = "mcp")]
+    ("POST", "/v1/mcp"),
 ];
 
 #[tokio::test]

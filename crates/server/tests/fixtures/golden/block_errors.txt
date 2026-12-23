@@ -67,3 +67,6 @@ footer unknown :additionalProperties
 shop_products fixture -
 shop_products empty -
 shop_products unknown :additionalProperties
+licenses_search fixture -
+licenses_search empty -
+licenses_search unknown :additionalProperties

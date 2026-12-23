@@ -195,7 +195,7 @@ for (const mode of ['light', 'dark'] as const)
 					});
 					expect(dots, `${id}: the dots sit at the start side`).toBeGreaterThan(addr);
 
-					// Keyboard: from the button before the frames, focus goes to the
+					// Keyboard (this suite runs Chromium only): from the button before the frames, focus goes to the
 					// button after them and to nothing inside.
 					await page.locator('#before').focus();
 					const visited: string[] = [];
@@ -232,3 +232,30 @@ for (const mode of ['light', 'dark'] as const)
 				}
 				for (const id of BRANDS) expect(trees[id], `${id}: accessibility tree`).toBe(trees.karbaft);
 			});
+
+/** Five of these stand on a front page: an image keeps its shape in the frame, at the width of a phone. */
+test('an image keeps its shape in a frame at 360, and a phone without align is centred', async ({ browser }) => {
+	const context = await browser.newContext({ viewport: { width: 360, height: 900 } });
+	const page = await context.newPage();
+	await page.goto(`${origin('karbaft')}/frames`);
+	await page.evaluate(() => Promise.all([...document.images].map((i) => ((i.loading = 'eager'), i.decode()))));
+	const shapes = await page.evaluate(() =>
+		[...document.querySelectorAll<HTMLImageElement>('.frame-screen img')].map((i) => {
+			const r = i.getBoundingClientRect();
+			return Math.abs(r.width / r.height - i.naturalWidth / i.naturalHeight);
+		})
+	);
+	expect(shapes.length).toBeGreaterThan(0);
+	for (const off of shapes) expect(off).toBeLessThan(0.05);
+	// The wall's phones set no align: each sits in the middle of its column.
+	const lean = await page.evaluate(() =>
+		[...document.querySelectorAll('#wall > .l-frame[data-variant="phone"]')].map((f) => {
+			const outer = f.getBoundingClientRect();
+			const device = f.querySelector('.frame-device')!.getBoundingClientRect();
+			return Math.abs(device.left - outer.left - (outer.right - device.right));
+		})
+	);
+	expect(lean.length).toBe(3);
+	for (const off of lean) expect(off).toBeLessThan(1.5);
+	await context.close();
+});

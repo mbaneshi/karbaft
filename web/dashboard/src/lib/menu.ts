@@ -19,7 +19,7 @@ import { SHELL } from '$lib/messages/shell';
 import type { EntityInfo, Group } from '$lib/types';
 
 /** The menu's sections, in display order (polish note 26). */
-export const SECTION_IDS = ['home', 'booking', 'site', 'content', 'assistant', 'audience', 'money', 'control', 'system'] as const;
+export const SECTION_IDS = ['home', 'booking', 'shop', 'site', 'content', 'assistant', 'audience', 'money', 'control', 'system'] as const;
 export type SectionId = (typeof SECTION_IDS)[number];
 
 export interface MenuSection {
@@ -34,7 +34,7 @@ export interface MenuEntry {
 	href: string;
 	/**
 	 * Lower comes first; ties keep declaration order. Taken: guide 5, settings 10,
-	 * entities 20, crm 21, inbox 29, agent 30, bazdid 40, outbox 50, files 52,
+	 * entities 20, crm 21, shop 31–33 (its own section), inbox 29, agent 30, mcp keys 32, bazdid 40, outbox 50, files 52,
 	 * daftar 55, end-users 57, fleet 59, usage 60, fleet requests 61, wallet 70, plans 72,
 	 * account 80. Leave gaps; pick a free number.
 	 */
@@ -47,6 +47,12 @@ export interface MenuEntry {
 	section?: SectionId;
 	/** Listed under the section's «تنظیمات پیشرفته» fold, after the rest (#366). */
 	advanced?: boolean;
+	/**
+	 * Addresses this screen stands in for: while this entry is visible, the
+	 * entries at those addresses leave the menu (a module's own screen in place
+	 * of its types' generic lists). The replaced screens stay reachable by address.
+	 */
+	replaces?: string[];
 }
 
 /** What a dynamic entry may depend on. */
@@ -56,6 +62,8 @@ export interface MenuContext {
 	perms: string[];
 	/** True on the control room (`/v1/site/info` `control_room`); unknown counts as false. */
 	controlRoom?: boolean;
+	/** The ids of the modules switched on for this site (`/v1/modules`); unknown counts as none. */
+	modules?: string[];
 }
 
 export type MenuDecl = MenuEntry | ((ctx: MenuContext) => MenuEntry[]);
@@ -76,9 +84,12 @@ export const routeMenus: Record<string, MenuDecl> = import.meta.glob<MenuDecl>('
 /** The visible entries, in menu order; one entry per address (the first declared wins). */
 export function buildMenu(decls: Record<string, MenuDecl>, ctx: MenuContext): MenuEntry[] {
 	const seen = new Set<string>();
-	return Object.values(decls)
+	const visible = Object.values(decls)
 		.flatMap((d) => (typeof d === 'function' ? d(ctx) : [d]))
-		.filter((e) => allowed(ctx.perms, e.permission))
+		.filter((e) => allowed(ctx.perms, e.permission));
+	const replaced = new Set(visible.flatMap((e) => e.replaces ?? []));
+	return visible
+		.filter((e) => !replaced.has(e.href))
 		.filter((e) => !seen.has(e.href) && !!seen.add(e.href))
 		.map((e, i) => ({ e, i }))
 		.sort((a, b) => a.e.order - b.e.order || a.i - b.i)

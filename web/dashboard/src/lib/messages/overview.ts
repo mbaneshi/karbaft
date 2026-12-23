@@ -26,6 +26,7 @@ export const OVERVIEW = bilingual({
 	outboxFailed: 'ارسال ناموفق در ۲۴ ساعت گذشته',
 	outboxStuck: 'ارسال پیام‌ها عقب افتاده',
 	backupOverdue: 'پشتیبان روزانه گرفته نشده',
+	alertsUnheard: 'درخواست‌ها می‌رسند ولی به کسی خبر داده نمی‌شود؛ اعلان‌ها را تنظیم کنید',
 
 	version: 'نسخه',
 	build: 'ساخت ',
@@ -59,6 +60,7 @@ export const OVERVIEW = bilingual({
 	visitsToday: 'بازدیدکنندهٔ امروز',
 	failed: 'ارسال‌های ناموفق',
 	failedNone: 'همه فرستاده شده‌اند',
+	waiting: (n: string, since: string) => `${n} پیام هنوز فرستاده نشده (از ${since})`,
 	failedSome: 'برای ارسال دوباره باز کنید',
 	week: 'بازدیدکنندگان هفت روز اخیر',
 	allVisits: 'همهٔ آمار بازدید'

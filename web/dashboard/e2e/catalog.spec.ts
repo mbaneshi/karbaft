@@ -11,6 +11,7 @@ import { expect, MODES, open, SIZES, test } from './fixtures';
  * table follow.
  */
 const ENTRIES = [
+	'answer-view',
 	'avatar',
 	'badge',
 	'bar-chart',
@@ -30,7 +31,9 @@ const ENTRIES = [
 	'field',
 	'file-picker',
 	'history-diff',
+	'host-list',
 	'icon',
+	'inbox-list',
 	'iran-map',
 	'jalali-calendar',
 	'json-view',
@@ -43,7 +46,9 @@ const ENTRIES = [
 	'ltr',
 	'number-field',
 	'onboarding-checklist',
+	'photo-card',
 	'report-panel',
+	'request-list',
 	'screen-guide',
 	'select',
 	'sheet',
@@ -55,14 +60,30 @@ const ENTRIES = [
 	'text-field',
 	'toaster',
 	'toggle',
+	'toggle-group',
 	'tooltip',
 	'view-grid',
+	'view-section',
 	'view-stack',
+	'wallet-figures',
 	'world-map'
 ];
 
 /** The composable entries: each is drawn from its view Definition through ViewTree too (UI primitives stage 6b-1). */
-const TREE = ['bar-chart', 'data-table', 'donut-chart', 'entity-form', 'line-chart', 'list-detail', 'report-panel', 'stat-card'];
+const TREE = [
+	'bar-chart',
+	'data-table',
+	'donut-chart',
+	'entity-form',
+	'host-list',
+	'inbox-list',
+	'line-chart',
+	'list-detail',
+	'report-panel',
+	'request-list',
+	'stat-card',
+	'wallet-figures'
+];
 
 test('the catalog index lists every entry', async ({ page, external }) => {
 	void external;
@@ -80,7 +101,11 @@ for (const id of ENTRIES) {
 				await open(page, `/dev-kit/catalog/${id}`, mode);
 				await expect(page.locator('[data-fixture]').first()).toBeVisible();
 				await settle(page);
-				await expect(page).toHaveScreenshot(`${id}-${size.width}-${mode}.png`, { fullPage: true });
+				await expect(page).toHaveScreenshot(`${id}-${size.width}-${mode}.png`, {
+					fullPage: true,
+					// A stuck action row would be drawn across a form's fields: see `unstuck.css`.
+					stylePath: 'e2e/unstuck.css'
+				});
 				for (const o of await overlays(page)) {
 					const trigger = await openOverlay(page, o);
 					await expect(page).toHaveScreenshot(`${id}-${o.id}-open-${size.width}-${mode}.png`);
@@ -119,7 +144,11 @@ for (const id of TREE) {
 				await expect(page.locator('[data-fixture]').first()).toBeVisible();
 				await settle(page);
 				// Today's baseline, under the same name: the tree draws the gallery exactly.
-				await expect(page).toHaveScreenshot(`${id}-${size.width}-${mode}.png`, { fullPage: true });
+				await expect(page).toHaveScreenshot(`${id}-${size.width}-${mode}.png`, {
+					fullPage: true,
+					// A stuck action row would be drawn across a form's fields: see `unstuck.css`.
+					stylePath: 'e2e/unstuck.css'
+				});
 			});
 		}
 	}

@@ -10,6 +10,7 @@ use karb_core::ctx::Ctx;
 use karb_core::site::change::{ChangeOp, apply};
 use karb_core::site::composition::{has_template, is_instance};
 use karb_core::site::{Page, is_container};
+use karb_core::theme::scale::WidthStep;
 use serde_json::{Value, json};
 
 /// What flatten did, or would do, to one page.
@@ -34,7 +35,13 @@ impl std::fmt::Display for Flattened {
 
 /// Every page holding a container, in slug order: `page.change` with one
 /// `unwrap` per container, children before parents. `dry_run`: report only.
-pub async fn flatten(state: &AppState, dry_run: bool) -> anyhow::Result<Vec<Flattened>> {
+/// `only`: unwrap containers of that block type and keep the others (the
+/// back-out of one type, such as `rail`).
+pub async fn flatten(
+    state: &AppState,
+    dry_run: bool,
+    only: Option<&str>,
+) -> anyhow::Result<Vec<Flattened>> {
     let rows: Vec<(String, String, i64)> = sqlx::query_as(
         "SELECT id, data, version FROM site_page ORDER BY json_extract(data, '$.slug'), id",
     )
@@ -61,7 +68,7 @@ pub async fn flatten(state: &AppState, dry_run: bool) -> anyhow::Result<Vec<Flat
         let tree = page.doc.to_node();
         let mut unwrapped: Vec<String> = tree
             .walk()
-            .filter(|(_, n)| is_container(&n.type_))
+            .filter(|(_, n)| is_container(&n.type_) && only.is_none_or(|t| n.type_ == t))
             .map(|(_, n)| n.id.clone())
             .collect();
         if unwrapped.is_empty() {
@@ -329,6 +336,201 @@ pub async fn unmotion(state: &AppState, dry_run: bool) -> anyhow::Result<Vec<Unm
             slug: page.slug,
             cleared,
         });
+    }
+    Ok(out)
+}
+
+/// What unfull did, or would do, to one page.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Unfulled {
+    pub slug: String,
+    /// The sections whose full width was cleared, in page order.
+    pub cleared: Vec<String>,
+}
+
+impl std::fmt::Display for Unfulled {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "page {}: unfull {}", self.slug, self.cleared.len())
+    }
+}
+
+/// `karb pages unfull`, the back-out tool of the full-width section (UI
+/// primitives gap G1, #670, ADR 0670): every section whose `width` is
+/// `full` loses it through one `page.change` of `style` ops per page (one
+/// revision); every other key of the section stays. Run it before going
+/// back to an older binary, which shows such a section on the page's
+/// measure but does not know the step when it reads the page to edit it.
+/// `dry_run`: report only.
+pub async fn unfull(state: &AppState, dry_run: bool) -> anyhow::Result<Vec<Unfulled>> {
+    let rows: Vec<(String, String, i64)> = sqlx::query_as(
+        "SELECT id, data, version FROM site_page ORDER BY json_extract(data, '$.slug'), id",
+    )
+    .fetch_all(&state.pool)
+    .await?;
+    let mut actor = Actor::system();
+    actor.perms = vec!["page:write".to_owned()];
+    let ctx = Ctx {
+        lang: None,
+        actor,
+        clock: state.clock.clone(),
+        ids: state.ids.clone(),
+        cause: None,
+    };
+    let mut out = vec![];
+    for (id, data, version) in rows {
+        let Some(page) = serde_json::from_str::<Value>(&data)
+            .ok()
+            .as_ref()
+            .and_then(Page::lenient)
+        else {
+            continue;
+        };
+        let ids = karb_core::site::node::section_ids(&page.doc);
+        let cleared: Vec<String> = page
+            .doc
+            .sections
+            .iter()
+            .zip(ids)
+            .filter(|(s, _)| s.width == Some(WidthStep::Full))
+            .map(|(_, id)| id)
+            .collect();
+        if cleared.is_empty() {
+            continue;
+        }
+        if !dry_run {
+            let ops: Vec<Value> = cleared
+                .iter()
+                .map(|c| json!({"op": "style", "id": c, "style": {"width": null}}))
+                .collect();
+            let input = json!({"page_id": id, "version": version, "ops": ops});
+            state
+                .commands
+                .run(&ctx, "page.change", input)
+                .await
+                .map_err(|e| anyhow::anyhow!("page {}: {e:?}", page.slug))?;
+        }
+        out.push(Unfulled {
+            slug: page.slug,
+            cleared,
+        });
+    }
+    Ok(out)
+}
+
+/// What unstep did, or would do, to one page, or to the theme.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Unstepped {
+    Page {
+        slug: String,
+        /// The blocks and sections cleared, in page order.
+        cleared: Vec<String>,
+    },
+    Theme,
+}
+
+impl std::fmt::Display for Unstepped {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Unstepped::Page { slug, cleared } => {
+                write!(f, "page {slug}: cleared {}", cleared.len())
+            }
+            Unstepped::Theme => write!(f, "theme: palette cleared"),
+        }
+    }
+}
+
+/// `karb pages unstep`, the back-out tool of steps on a node (#670 package
+/// 1, ADR 0670): every block loses its `size`, and every section and box
+/// whose surface names a tone or a blend loses that surface, through one
+/// `page.change` of `style` ops per page (one revision); every other key
+/// stays. Then the theme loses `palette` and its own `2xl` type step
+/// through one `settings.update` (one theme version). Run it before going
+/// back to an older binary, which reads none of these. `dry_run`: report only.
+pub async fn unstep(state: &AppState, dry_run: bool) -> anyhow::Result<Vec<Unstepped>> {
+    let rows: Vec<(String, String, i64)> = sqlx::query_as(
+        "SELECT id, data, version FROM site_page ORDER BY json_extract(data, '$.slug'), id",
+    )
+    .fetch_all(&state.pool)
+    .await?;
+    let mut actor = Actor::system();
+    actor.perms = vec!["page:write".to_owned(), "settings:write".to_owned()];
+    let ctx = Ctx {
+        lang: None,
+        actor,
+        clock: state.clock.clone(),
+        ids: state.ids.clone(),
+        cause: None,
+    };
+    let mut out = vec![];
+    for (id, data, version) in rows {
+        let Some(page) = serde_json::from_str::<Value>(&data)
+            .ok()
+            .as_ref()
+            .and_then(Page::lenient)
+        else {
+            continue;
+        };
+        let ids = karb_core::site::node::section_ids(&page.doc);
+        let sections = page.doc.sections.iter().zip(&ids);
+        let mut ops: Vec<Value> = sections
+            .filter(|(s, _)| s.band.is_some_and(|b| b.is_palette()))
+            .map(|(_, id)| json!({"op": "style", "id": id, "style": {"surface": null}}))
+            .collect();
+        for b in page.doc.blocks() {
+            let st = b.style.unwrap_or_default();
+            let mut clear = serde_json::Map::new();
+            if st.size.is_some() {
+                clear.insert("size".into(), Value::Null);
+            }
+            if st.surface.is_some_and(|s| s.is_palette()) {
+                clear.insert("surface".into(), Value::Null);
+            }
+            if !clear.is_empty() {
+                ops.push(json!({"op": "style", "id": b.id, "style": clear}));
+            }
+        }
+        if ops.is_empty() {
+            continue;
+        }
+        let cleared = ops
+            .iter()
+            .filter_map(|o| o["id"].as_str().map(str::to_owned))
+            .collect();
+        if !dry_run {
+            let input = json!({"page_id": id, "version": version, "ops": ops});
+            state
+                .commands
+                .run(&ctx, "page.change", input)
+                .await
+                .map_err(|e| anyhow::anyhow!("page {}: {e:?}", page.slug))?;
+        }
+        out.push(Unstepped::Page {
+            slug: page.slug,
+            cleared,
+        });
+    }
+    let (mut theme, version) = state
+        .settings
+        .get("theme")
+        .await
+        .map_err(|e| anyhow::anyhow!("theme: {e:?}"))?;
+    let own_2xl = theme["scales"]["type"].get("2xl").is_some();
+    if theme.get("palette").is_some() || own_2xl {
+        if !dry_run {
+            if let Some(o) = theme.as_object_mut() {
+                o.remove("palette");
+            }
+            if let Some(t) = theme["scales"]["type"].as_object_mut() {
+                t.remove("2xl");
+            }
+            let input = json!({"group": "theme", "value": theme, "version": version});
+            state
+                .commands
+                .run(&ctx, "settings.update", input)
+                .await
+                .map_err(|e| anyhow::anyhow!("theme: {e:?}"))?;
+        }
+        out.push(Unstepped::Theme);
     }
     Ok(out)
 }

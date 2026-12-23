@@ -73,6 +73,9 @@ pub struct AppState {
     pub inbox: Arc<karb_core::inbox::Inbox>,
     /// The chat agent's dependencies (its ai sender may have no provider).
     pub agent: AgentDeps,
+    /// The same chat as runs of the engine, used while the site's switch is
+    /// on (issue #834).
+    pub assistant: karb_engine::Assistant,
     /// Per-IP limit for public form submissions.
     pub intake_limiter: Arc<RateLimiter>,
     /// Per-IP limit for booking holds and code confirms (separate budget).
@@ -85,6 +88,9 @@ pub struct AppState {
     pub login_by_user: Arc<RateLimiter>,
     /// Chat link redeem misses per `external_ref` and per site.
     pub bot_limits: Arc<crate::api::bot::BotLimits>,
+    /// Calls per access key at the MCP door (#459).
+    #[cfg(feature = "mcp")]
+    pub mcp_limits: Arc<RateLimiter>,
     /// The last audit-chain verification, for `/readyz` (H0-12).
     pub audit: Arc<std::sync::RwLock<crate::health::AuditStatus>>,
     /// Privacy-preserving page-view counts, buffered in memory (C6).
@@ -428,14 +434,19 @@ fn spawn_retention_sweep(
     pool: SqlitePool,
     modules: Arc<ModuleRegistry>,
     clock: Arc<dyn Clock>,
+    assistant: karb_engine::Assistant,
 ) {
     supervise_on(tasks, "retention-sweep", move || {
         let (pool, modules, clock) = (pool.clone(), modules.clone(), clock.clone());
+        let assistant = assistant.clone();
         async move {
             let mut tick = tokio::time::interval(RETENTION_EVERY);
             tick.set_missed_tick_behavior(MissedTickBehavior::Delay);
             loop {
                 tick.tick().await;
+                // Before the kernel's sweep, whose checkpoint then drops the
+                // text this one clears from the write-ahead log too.
+                sweep_engine_records(&assistant).await;
                 let defs = modules.retained_entities();
                 match karb_core::retention::sweep(&pool, &defs, clock.clone()).await {
                     Ok(r) => tracing::info!(
@@ -458,6 +469,22 @@ fn spawn_retention_sweep(
             }
         }
     });
+}
+
+/// The engine's part of the retention sweep (#834): cut-off chat turns are
+/// ended and the records of old finished runs removed. Logs counts only.
+pub async fn sweep_engine_records(assistant: &karb_engine::Assistant) {
+    match assistant.sweep().await {
+        Ok(s) => tracing::info!(
+            runs = s.runs,
+            steps = s.steps,
+            approvals = s.approvals,
+            chats_finished = s.chats_finished,
+            chats_failed = s.chats_failed,
+            "engine retention sweep"
+        ),
+        Err(e) => tracing::warn!(error = %e, "engine retention sweep failed; will retry"),
+    }
 }
 
 const ANALYTICS_EVERY: Duration = Duration::from_secs(60);
@@ -594,6 +621,7 @@ pub async fn build_app_with(
         state.pool.clone(),
         state.modules.clone(),
         state.clock.clone(),
+        state.assistant.clone(),
     );
     // Only the server's start writes the job rows; one-shot commands do not.
     state.jobs.sync().await?;
@@ -657,6 +685,7 @@ async fn build_parts(
     registry.register::<ThemeSettings>();
     registry.register::<karb_core::settings::languages::Languages>();
     registry.register::<ChromeSettings>();
+    registry.register::<crate::phone_ui::PhoneSettings>();
     registry.register::<karb_core::settings::layout::LayoutSettings>();
     registry.register::<Brain>();
     registry.register::<karb_core::capability::AiSettings>();
@@ -797,6 +826,9 @@ async fn build_parts(
     .with_record_proposals(proposals.clone(), modules.agent_proposed());
     // At most this many of the assistant's proposals wait at once.
     proposals.limit(karb_core::agent::ASSISTANT_ORIGIN, 20);
+    #[cfg(feature = "mcp")]
+    proposals.limit(crate::api::mcp::ORIGIN, crate::api::mcp::MAX_PENDING);
+    let assistant = crate::engine::assistant(&engine, &pool, &clock, &ids, &agent).await?;
     let files = Arc::new(crate::storage::build(&config, pool.clone())?);
     let phone_codes = Arc::new(crate::phone_codes::PhoneCodes::new(
         caps.sms(),
@@ -854,12 +886,15 @@ async fn build_parts(
         proposals,
         inbox,
         agent,
+        assistant,
         intake_limiter: Arc::new(RateLimiter::intake()),
         booking_limiter: Arc::new(RateLimiter::booking()),
         booking_limits,
         login_by_ip: Arc::new(RateLimiter::login_by_ip()),
         login_by_user: Arc::new(RateLimiter::login_by_user()),
         bot_limits: Arc::default(),
+        #[cfg(feature = "mcp")]
+        mcp_limits: Arc::new(crate::api::mcp::limiter()),
         audit: Arc::default(),
         analytics: Arc::default(),
         payments,

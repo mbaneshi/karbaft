@@ -46,7 +46,9 @@ frame sits in. No raw value anywhere.
 ## Children
 
 Any page blocks. The common case is one `image` (a screenshot); the other
-is a small tree of `box`, `heading`, `paragraph` and `grid`.
+is a small tree of `box`, `heading`, `paragraph` and `grid`. A heading inside
+a frame is still in the page's outline for search engines, so a picture is
+the usual child.
 
 ## Guarantees, each held by a test
 
@@ -56,8 +58,9 @@ is a small tree of `box`, `heading`, `paragraph` and `grid`.
    inside cannot be submitted from the page.
 3. **Nothing live.** No script, no iframe, no request to another address.
    The device is markup and CSS made of the site's scale steps.
-4. **Small screens.** At 360 px nothing overflows, and a phone never
-   outgrows its column.
+4. **Small screens.** At 360 px nothing overflows, an image keeps its shape,
+   and a phone never outgrows its column. Without `align` a phone stands in
+   the middle of its column.
 5. **Right to left.** The device follows the page's direction; the address
    stays left to right.
 6. **Motion.** Only the existing motion steps, with reduced motion as
@@ -98,5 +101,6 @@ special case.
 - `web/dashboard/e2e-site/frame.spec.ts`: both variants under the three
   brands, light and dark, at 360 and 1280 px: right to left, no sideways
   scroll, axe clean, nothing loaded from another host, nothing inside
-  reachable by keyboard.
+  reachable by keyboard (Chromium; checked once by hand in Firefox and
+  WebKit).
 - A pack that uses it applies, and its dry run lists it.

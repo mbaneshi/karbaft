@@ -3,13 +3,18 @@
  * already serves it, called as the signed-in person (UI primitives stage
  * 6b-1). No new door to data: the routes keep their own permission checks.
  */
+import { NETWORK_ERROR, Problem } from '$lib/api';
 import { me } from '$lib/api/auth';
 import { overview } from '$lib/api/bazdid';
 import { catalogue, PERM_REVEAL, type Table } from '$lib/api/daftar';
 import { getEntity } from '$lib/api/entities';
+import { fleetStatus, listSiteRequests } from '$lib/api/fleet';
+import { inbox } from '$lib/api/inbox';
 import { modules } from '$lib/api/modules';
 import { sourceItems, type ViewBind } from '$lib/api/views';
+import { wallet } from '$lib/api/wallet';
 import { allowed } from '$lib/menu';
+import { problemMessage } from '$lib/messages';
 import type { EntityInfo } from '$lib/types';
 import {
 	commandRunner,
@@ -21,7 +26,49 @@ import {
 	tableLoader,
 	valueLoader
 } from '../../routes/daftar/describe';
+import { hostsItem, inboxItem, requestsItem, walletItem } from './operatorItems';
 import { bazdidItem, type Item, type ReadProvider, type RecordsSource } from './reads';
+
+/** What a screen that acts on rows is told of an answer (#852). */
+export interface Seen {
+	/** The requests that wait for the operator's accept. */
+	onRequested?: (requests: { id: string; site: string }[]) => void;
+}
+
+/**
+ * The operator home's reads (#804): each is the route that already serves
+ * its own screen, asked once, and its answer made into the read's item. The
+ * clock is read once per answer.
+ */
+type Requests = () => ReturnType<typeof listSiteRequests>;
+
+const HOME_READS: Record<string, (seen: Seen, siteRequests: Requests) => Promise<Item>> = {
+	'inbox.waiting': async (_seen, siteRequests) => {
+		let unread = false;
+		const [view, requests] = await Promise.all([
+			inbox(),
+			siteRequests().then(
+				(l) => l.items,
+				// A person or a site without the fleet simply has none.
+				(e: unknown) => {
+					unread = !(e instanceof Problem && (e.status === 403 || e.status === 404));
+					return [];
+				}
+			)
+		]);
+		return inboxItem(view, requests, unread);
+	},
+	'fleet.status': () => fleetStatus().then((s) => hostsItem(s, Date.now())),
+	'fleet.requests': (seen, siteRequests) =>
+		siteRequests().then((l) => {
+			seen.onRequested?.(l.items.filter((r) => r.data.state === 'requested').map((r) => ({ id: r.id, site: r.data.site })));
+			return requestsItem(l, Date.now());
+		}),
+	'wallet.status': () => wallet().then(walletItem)
+};
+
+/** A route's refusal in its own Persian words; anything else is the connection. */
+const refusal = (e: unknown) => new Error(e instanceof Problem ? problemMessage(e) : NETWORK_ERROR);
 
 const day = (d: Date) => d.toISOString().slice(0, 10);
 
@@ -44,9 +91,17 @@ async function tableOf(name: string): Promise<{ t: Table; info?: EntityInfo }> {
 	return { t, info };
 }
 
-export function apiReads(context?: { range?: { from: string; to: string } }): ReadProvider {
+export function apiReads(context?: { range?: { from: string; to: string } } & Seen): ReadProvider {
+	// Two blocks draw the site requests; one drawing asks for them once.
+	let listed: ReturnType<typeof listSiteRequests> | undefined;
+	const siteRequests: Requests = () => (listed ??= listSiteRequests());
 	return {
 		item(bind: ViewBind): Promise<Item> {
+			if (Object.hasOwn(HOME_READS, bind.from)) {
+				return HOME_READS[bind.from](context ?? {}, siteRequests).catch((e: unknown) => {
+					throw refusal(e);
+				});
+			}
 			if (bind.from !== 'bazdid.overview') return Promise.reject(new Error(`no read ${bind.from}`));
 			const w = bind.where ?? {};
 			return overview({ ...range(w.days, context), compare: w.compare === true }).then(bazdidItem);

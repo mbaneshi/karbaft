@@ -10,6 +10,7 @@
 //! activity summary, an error or a log line.
 
 use crate::guard::{Seal, sealed};
+use crate::prospect::{finding_refusal, finding_site};
 use crate::{
     Activity, Business, Channel, Contact, DraftState, Opportunity, OutreachChannel, OutreachDraft,
     OutreachSettings, load_settings,
@@ -142,21 +143,29 @@ fn demo_link(opp: &Value, s: &OutreachSettings) -> Result<String, &'static str> 
     Ok(format!("{base}/d/{tag}"))
 }
 
-/// The asset's text with `{business}` and `{demo_link}` filled in. Any other
-/// placeholder refuses, so a raw `{...}` is never sent.
+/// The asset's text with `{business}` and `{demo_link}` filled in, and
+/// `{finding}` when the caller has one (a first message after a site audit).
+/// Any other placeholder refuses, so a raw `{...}` is never sent.
 fn fill(
     template: &str,
     business: &str,
     opp: &Value,
     s: &OutreachSettings,
+    finding: Option<&str>,
 ) -> Result<String, &'static str> {
-    if placeholders(template).any(|p| p != "business" && p != "demo_link") {
+    let known =
+        |p: &str| p == "business" || p == "demo_link" || (p == "finding" && finding.is_some());
+    if placeholders(template).any(|p| !known(p)) {
         return Err("placeholder_unfilled");
     }
     // The link first: a business name is never searched for placeholders.
     let mut body = template.to_owned();
     if template.contains("{demo_link}") {
         body = body.replace("{demo_link}", &demo_link(opp, s)?);
+    }
+    // The finding is one of this module's own fixed sentences.
+    if let Some(finding) = finding {
+        body = body.replace("{finding}", finding);
     }
     let body = body.replace("{business}", business);
     if body.trim().is_empty() {
@@ -367,8 +376,15 @@ async fn rules(
     if do_not_contact(conn, biz_id, contact).await? {
         return Ok(Err("do_not_contact"));
     }
+    if rejected(conn, biz_id).await? {
+        return Ok(Err("business_rejected"));
+    }
     if contact.is_some_and(|c| c.business != biz_id) {
         return Ok(Err("contact_mismatch"));
+    }
+    let reason = draft.reason.as_str();
+    if let Some(code) = finding_refusal(conn, biz_id, reason, &draft.body, now).await? {
+        return Ok(Err(code));
     }
     let Some(template) = usable_asset(conn, &draft.asset_tag).await? else {
         return Ok(Err("asset_missing"));
@@ -401,6 +417,45 @@ async fn rules(
 }
 
 /// Whether the business, or the contact when there is one, said no.
+/// Whether the business was judged not suitable or otherwise rejected.
+async fn rejected(conn: &mut SqliteConnection, business: &str) -> Result<bool, CommandError> {
+    let (data, _) = fetch_ref(conn, SQL_BUSINESS, business).await?;
+    Ok(data["verification"] == json!(crate::Verification::Rejected))
+}
+
+/// Rejects every message of the business that has not gone yet.
+pub(crate) async fn withdraw_waiting(
+    tx: &mut Tx,
+    ctx: &Ctx,
+    business: &str,
+) -> Result<(), CommandError> {
+    let waiting: Vec<(String,)> = sqlx::query_as(
+        "SELECT d.id FROM crm_crm_outreach_draft d
+         JOIN crm_crm_opportunity o ON o.id = json_extract(d.data, '$.opportunity')
+         WHERE json_extract(o.data, '$.business') = ?
+           AND json_extract(d.data, '$.state') IN ('draft', 'approved')",
+    )
+    .bind(business)
+    .fetch_all(tx.conn())
+    .await
+    .map_err(other)?;
+    for (id,) in waiting {
+        let (data, version) = fetch_ref(tx.conn(), SQL_DRAFT, &id).await?;
+        let draft: OutreachDraft = parse(&data)?;
+        let reason = crate::pulse::keep_followup_marker(&draft.reason, "مناسب نیست".to_owned());
+        set_draft(
+            tx,
+            ctx,
+            &id,
+            data,
+            version,
+            json!({"state": "rejected", "reason": reason, "decided_at": now(ctx)}),
+        )
+        .await?;
+    }
+    Ok(())
+}
+
 async fn do_not_contact(
     conn: &mut SqliteConnection,
     business: &str,
@@ -442,6 +497,10 @@ fn refusal_label(code: &str) -> &str {
         "asset_missing" => "پیام تأییدشده پیدا نشد",
         "body_too_long" => "متن بلند است",
         "placeholder_unfilled" => "جای خالی پر نشده",
+        "look_stale" => "بررسی سایت قدیمی شده",
+        "site_changed" => "نشانی سایت عوض شده",
+        "finding_changed" => "یافتهٔ سایت عوض شده",
+        "business_rejected" => "کسب‌وکار رد شده",
         "limits_unavailable" => "سقف‌ها سنجیده نشد",
         other => other,
     }
@@ -456,7 +515,7 @@ fn channel_label(c: Channel) -> &'static str {
 }
 
 /// Creates one activity on `opportunity`; returns its id.
-async fn activity(
+pub(crate) async fn activity(
     tx: &mut Tx,
     ctx: &Ctx,
     opportunity: &str,
@@ -490,16 +549,16 @@ async fn log_sent(tx: &mut Tx, ctx: &Ctx, draft: &OutreachDraft) -> Result<(), C
     .await?;
     let (mut opp, version) = fetch_ref(tx.conn(), SQL_OPPORTUNITY, &draft.opportunity).await?;
     let mut changed = false;
-    if matches!(opp["stage"].as_str(), Some("discovered" | "qualified")) {
+    if matches!(
+        opp["stage"].as_str(),
+        Some("discovered" | "qualified" | "demo_prepared" | "ready_for_contact")
+    ) {
         opp["stage"] = json!("contacted");
         changed = true;
     }
     // An open opportunity with no future follow-up gets its first one; a
     // future date the founder set is kept.
-    let open = matches!(
-        opp["stage"].as_str(),
-        Some("discovered" | "qualified" | "contacted" | "meeting" | "demo" | "proposal")
-    );
+    let open = crate::OPEN_STAGES.contains(&opp["stage"].as_str().unwrap_or("discovered"));
     let now = ctx.clock.now();
     let due_or_empty = match opp["next_follow_up"].as_str().filter(|t| !t.is_empty()) {
         None => true,
@@ -576,6 +635,7 @@ impl Command for DraftOutreach {
             input.channel,
             input.contact,
             "",
+            None,
         )
         .await?;
         // A refusal wrote nothing: the transaction is dropped, not committed.
@@ -589,8 +649,10 @@ impl Command for DraftOutreach {
 /// Creates one undecided draft on `opportunity` from the asset tagged
 /// `asset_tag` ({business} and {demo_link} filled in), on the caller's write
 /// transaction; `reason` is stored when not empty (the pulse marks its
-/// follow-ups with it). Returns `{id}` or `{refused: code}`; a refusal writes
-/// nothing. The caller commits.
+/// follow-ups with it); `finding` fills `{finding}` when the asset has it.
+/// Returns `{id}` or `{refused: code}`; a refusal writes nothing. The caller
+/// commits.
+#[allow(clippy::too_many_arguments)] // one caller per kind of draft; a struct would only rename them
 pub(crate) async fn create_draft(
     tx: &mut Tx,
     ctx: &Ctx,
@@ -599,6 +661,7 @@ pub(crate) async fn create_draft(
     channel: OutreachChannel,
     contact: Option<String>,
     reason: &str,
+    finding: Option<&str>,
 ) -> Result<Value, CommandError> {
     let Some((opp, _)) = fetch(tx.conn(), SQL_OPPORTUNITY, opportunity).await? else {
         return Err(CommandError::EntityNotFound);
@@ -617,7 +680,7 @@ pub(crate) async fn create_draft(
     let Some(template) = usable_asset(tx.conn(), asset_tag).await? else {
         return Ok(refused("asset_missing"));
     };
-    let body = match fill(&template, &business.name, &opp, &settings) {
+    let body = match fill(&template, &business.name, &opp, &settings, finding) {
         Ok(b) => b,
         Err(code) => return Ok(refused(code)),
     };
@@ -673,6 +736,14 @@ impl Command for CheckOutreach {
                              "channel": draft.channel, "version": version, "body": body});
         if let Err(code) = v.outcome {
             out["code"] = json!(code);
+        }
+        // For a message that says something about their site: the link the
+        // founder opens before approving.
+        let (opp, _) = fetch_ref(read.conn(), SQL_OPPORTUNITY, &draft.opportunity).await?;
+        let business = opp["business"].as_str().unwrap_or("");
+        let reason = draft.reason.as_str();
+        if let Some(site) = finding_site(read.conn(), business, reason).await? {
+            out["site"] = json!(site);
         }
         Ok(out)
     }
@@ -855,19 +926,26 @@ impl Command for MarkSentOutreach {
             None => None,
         };
         let biz = opp["business"].as_str().unwrap_or("").to_owned();
-        if do_not_contact(tx.conn(), &biz, contact.as_ref()).await? {
+        let no = if do_not_contact(tx.conn(), &biz, contact.as_ref()).await? {
+            Some("do_not_contact")
+        } else if rejected(tx.conn(), &biz).await? {
+            Some("business_rejected")
+        } else {
+            None
+        };
+        if let Some(code) = no {
             activity(
                 &mut tx,
                 ctx,
                 &draft.opportunity,
                 "note",
-                &format!("ارسال رد شد: {}", refusal_label("do_not_contact")),
+                &format!("ارسال رد شد: {}", refusal_label(code)),
                 &draft.asset_tag,
                 None,
             )
             .await?;
             tx.commit().await?;
-            return Ok(refused("do_not_contact"));
+            return Ok(refused(code));
         }
         set_draft(
             &mut tx,
@@ -1256,19 +1334,22 @@ mod tests {
         };
         let opp = json!({"demo_tag": "abcdef012345"});
         assert_eq!(
-            fill("{business}: {demo_link}", "ک", &opp, &s).as_deref(),
+            fill("{business}: {demo_link}", "ک", &opp, &s, None).as_deref(),
             Ok("ک: https://karbaft.ir/d/abcdef012345")
         );
-        assert_eq!(fill("{name}", "ک", &opp, &s), Err("placeholder_unfilled"));
         assert_eq!(
-            fill("{demo_link}", "ک", &json!({}), &s),
+            fill("{name}", "ک", &opp, &s, None),
+            Err("placeholder_unfilled")
+        );
+        assert_eq!(
+            fill("{demo_link}", "ک", &json!({}), &s, None),
             Err("demo_missing")
         );
         let long = "x".repeat(1001);
-        assert_eq!(fill(&long, "ک", &opp, &s), Err("body_too_long"));
+        assert_eq!(fill(&long, "ک", &opp, &s, None), Err("body_too_long"));
         // A business name with braces is never read as a placeholder.
         assert_eq!(
-            fill("{business}", "{demo_link}", &opp, &s).as_deref(),
+            fill("{business}", "{demo_link}", &opp, &s, None).as_deref(),
             Ok("{demo_link}")
         );
     }

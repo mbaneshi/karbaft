@@ -60,8 +60,9 @@
 			try {
 				const user = await me();
 				const groups = (await schema()).groups;
-				const entities = (await modules()).filter((m) => m.enabled).flatMap((m) => m.entities);
-				ctx = { groups, entities, perms: user.perms };
+				const enabled = (await modules()).filter((m) => m.enabled);
+				const entities = enabled.flatMap((m) => m.entities);
+				ctx = { groups, entities, perms: user.perms, modules: enabled.map((m) => m.id) };
 				username = user.username;
 				ready = true;
 				siteInfo().then(

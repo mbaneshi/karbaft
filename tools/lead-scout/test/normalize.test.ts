@@ -40,6 +40,10 @@ describe("text and phones", () => {
 });
 
 describe("websites, city, name key", () => {
+  test("a social link in one tag does not hide the real site in the other", () => {
+    const el = { type: "node" as const, id: 1, tags: { name: "x", website: "https://instagram.com/x", "contact:website": "https://real.test" } };
+    expect(normaliseOsm(el, "2026-12-10T00:00:00.000Z")!.row.website).toBe("https://real.test/");
+  });
   test("website gets a scheme; social URLs are not websites", () => {
     expect(cleanWebsite("example-clinic.test")).toBe("https://example-clinic.test/");
     expect(cleanWebsite("https://instagram.com/x")).toBe("");

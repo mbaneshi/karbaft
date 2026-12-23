@@ -24,6 +24,7 @@ describe('menu registry', () => {
 			'/inbox',
 			'/agent',
 			'/bazdid',
+			'/overview',
 			'/outbox',
 			'/files',
 			'/daftar',
@@ -97,7 +98,7 @@ describe('menu registry', () => {
 			['audience', ['/e/lead', '/bazdid', '/end-users']],
 			['money', ['/usage', '/wallet', '/plans']],
 			['control', ['/fleet', '/fleet/requests']],
-			['system', ['/outbox', '/settings/notify', '/daftar', '/modules', '/account']]
+			['system', ['/overview', '/outbox', '/settings/notify', '/daftar', '/modules', '/account']]
 		]);
 		expect(groupMenu([{ label: 'x', href: '/x', order: 1 }]).map((s) => s.id)).toEqual(['system']);
 		// Sections are named for what the owner is doing (founder, 2026-12-17).
@@ -134,6 +135,32 @@ describe('menu registry', () => {
 		expect(sections.map((x) => x.id).indexOf('booking')).toBe(1);
 	});
 
+	it('gathers the shop into one «فروشگاه» section; its screens stand in for the generic lists of its types', () => {
+		const ent = (type: string, schema: object = {}) => ({ type, label: type, label_plural: type, schema }) as EntityInfo;
+		const shop = [ent('shop_category'), ent('shop_product'), ent('shop_request', { 'x-section': 'audience' })];
+		const sections = groupMenu(buildMenu(routeMenus, { ...ctx, entities: [...ctx.entities, ...shop] }));
+		expect(sections.find((x) => x.id === 'shop')?.items.map((e) => e.href)).toEqual(['/shop', '/shop/categories', '/shop/requests']);
+		expect(sections.find((x) => x.id === 'shop')?.label).toBe('فروشگاه');
+		const all = sections.flatMap((x) => x.items.map((e) => e.href));
+		for (const t of ['shop_category', 'shop_product', 'shop_request']) expect(all).not.toContain(`/e/${t}`);
+		// Other types keep their generic list.
+		expect(all).toContain('/e/note');
+		// The shop module off (none of its types sent): no shop section at all.
+		expect(groupMenu(buildMenu(routeMenus, ctx)).map((x) => x.id)).not.toContain('shop');
+		// Only the types that are on get a screen.
+		const some = buildMenu(routeMenus, { ...ctx, entities: [ent('shop_product')] }).map((e) => e.href);
+		expect(some).toContain('/shop');
+		expect(some).not.toContain('/shop/requests');
+	});
+
+	it('an entry leaves the menu only while the screen that replaces it is visible', () => {
+		const list: MenuDecl = { label: 'فهرست', href: '/e/thing', order: 20 };
+		const screen: MenuDecl = { label: 'صفحه', href: '/things', order: 21, permission: 'thing:read', replaces: ['/e/thing'] };
+		const hrefs = (perms: string[]) => buildMenu({ a: list, b: screen }, { ...ctx, perms }).map((e) => e.href);
+		expect(hrefs(['*:*'])).toEqual(['/things']);
+		expect(hrefs(['page:read'])).toEqual(['/e/thing']);
+	});
+
 	it('the current entry is the deepest one holding the page', () => {
 		const entries = [
 			{ label: 'a', href: '/appointments', order: 22 },
@@ -142,6 +169,13 @@ describe('menu registry', () => {
 		expect(currentEntry(entries, '/appointments/settings')?.href).toBe('/appointments/settings');
 		expect(currentEntry(entries, '/appointments')?.href).toBe('/appointments');
 		expect(currentEntry(entries, '/wallet')).toBeUndefined();
+		// A product's form is under «کالاها»; a category's under «دسته‌های کالا».
+		const shop = [
+			{ label: 'p', href: '/shop', order: 34 },
+			{ label: 'c', href: '/shop/categories', order: 35 }
+		];
+		expect(currentEntry(shop, '/shop/products/new')?.href).toBe('/shop');
+		expect(currentEntry(shop, '/shop/categories/c1')?.href).toBe('/shop/categories');
 	});
 
 	it("takes an entity's icon and section from its schema, else a folder under content", () => {

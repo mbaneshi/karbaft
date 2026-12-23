@@ -1,0 +1,1656 @@
+{
+  "id": "showcase-dental",
+  "version": 1,
+  "layout": true,
+  "modules": [
+    "appointments",
+    "leads",
+    "faq",
+    "knowledge"
+  ],
+  "theme": {
+    "preset": "custom",
+    "primary": "#0e4f5c",
+    "accent": "#e8765c",
+    "look": "soft",
+    "type_pair": "lalezar-vazirmatn",
+    "roundness": "round",
+    "density": "compact",
+    "motion": "subtle",
+    "derivation_version": 1,
+    "scales": {
+      "width": {
+        "page": 72
+      },
+      "type": {
+        "display": 3
+      }
+    }
+  },
+  "brain": {
+    "name": "{{business_name|مطب دندانپزشکی دکتر نمونه}}",
+    "industry": "دندانپزشکی",
+    "services": [
+      {
+        "name": "معاینه و مشاوره",
+        "price": null,
+        "note": "معاینهٔ کامل دهان و دندان و برنامهٔ درمان."
+      },
+      {
+        "name": "جرم‌گیری و بروساژ",
+        "price": null,
+        "note": "پاک‌سازی جرم و رنگ دندان‌ها."
+      },
+      {
+        "name": "ترمیم (پرکردن)",
+        "price": null,
+        "note": "ترمیم کامپوزیت هم‌رنگ دندان."
+      },
+      {
+        "name": "درمان ریشه",
+        "price": null,
+        "note": "عصب‌کشی با دستگاه روتاری."
+      },
+      {
+        "name": "بلیچینگ (سفید کردن)",
+        "price": null,
+        "note": "سفید کردن دندان در مطب."
+      },
+      {
+        "name": "مشاورهٔ ایمپلنت",
+        "price": null,
+        "note": "بررسی شرایط و برآورد هزینهٔ ایمپلنت."
+      }
+    ],
+    "area": "{{city}}",
+    "hours": "{{hours|شنبه تا چهارشنبه ۹ تا ۱۳ و ۱۶ تا ۲۰ (نمونه)}}",
+    "tone": "آرام، دقیق و اطمینان‌بخش",
+    "audience": "خانواده‌ها و بزرگسالان {{city|شهر}}",
+    "faqs": []
+  },
+  "site": {
+    "name": "مطب دکتر نمونه",
+    "tagline": "{{tagline|نوبت آنلاین، بدون انتظار پشت تلفن}}",
+    "primary_color": "#0E6E6E",
+    "show_tagline": true
+  },
+  "phone": {
+    "fold_menu": true
+  },
+  "chrome": {
+    "menu": [
+      {
+        "label": "درمان‌ها",
+        "href": "/#treatments"
+      },
+      {
+        "label": "نوبت",
+        "href": "/#request"
+      }
+    ],
+    "footer_variant": "simple",
+    "footer_note": "سایت نمونه.",
+    "header_variant": "bar"
+  },
+  "pages": [
+    {
+      "slug": "home",
+      "title": "خانه",
+      "published": true,
+      "doc": {
+        "sections": [
+          {
+            "band": "brand",
+            "width": "full",
+            "blocks": [
+              {
+                "id": "t19",
+                "type": "grid",
+                "props": {},
+                "style": {
+                  "columns": {
+                    "base": "1",
+                    "tablet": "2"
+                  },
+                  "gap": "l",
+                  "align": "center"
+                },
+                "children": [
+                  {
+                    "id": "t16",
+                    "type": "stack",
+                    "props": {},
+                    "style": {
+                      "gap": "m",
+                      "align": "start"
+                    },
+                    "children": [
+                      {
+                        "id": "t1",
+                        "type": "heading",
+                        "props": {
+                          "text": "لبخند سالم، با برنامهٔ درمان روشن",
+                          "level": 1
+                        },
+                        "style": {
+                          "enter": "rise"
+                        }
+                      },
+                      {
+                        "id": "t2",
+                        "type": "paragraph",
+                        "props": {
+                          "text": "مطب دندان‌پزشکی دکتر نمونه، دندان‌پزشک ترمیمی و زیبایی"
+                        },
+                        "style": {
+                          "enter": "rise"
+                        },
+                        "variant": "lead"
+                      },
+                      {
+                        "id": "t5",
+                        "type": "stack",
+                        "props": {},
+                        "style": {
+                          "direction": "row",
+                          "gap": "s",
+                          "enter": "rise"
+                        },
+                        "children": [
+                          {
+                            "id": "t3",
+                            "type": "paragraph",
+                            "props": {
+                              "text": "کجا"
+                            },
+                            "variant": "strong"
+                          },
+                          {
+                            "id": "t4",
+                            "type": "paragraph",
+                            "props": {
+                              "text": "شیراز، بلوار معالی‌آباد (نشانی نمونه)"
+                            }
+                          }
+                        ]
+                      },
+                      {
+                        "id": "t8",
+                        "type": "stack",
+                        "props": {},
+                        "style": {
+                          "direction": "row",
+                          "gap": "s",
+                          "enter": "rise"
+                        },
+                        "children": [
+                          {
+                            "id": "t6",
+                            "type": "paragraph",
+                            "props": {
+                              "text": "کی"
+                            },
+                            "variant": "strong"
+                          },
+                          {
+                            "id": "t7",
+                            "type": "paragraph",
+                            "props": {
+                              "text": "شنبه تا چهارشنبه، ۱۶ تا ۲۱"
+                            }
+                          }
+                        ]
+                      },
+                      {
+                        "id": "t11",
+                        "type": "stack",
+                        "props": {},
+                        "style": {
+                          "direction": "row",
+                          "gap": "s",
+                          "enter": "rise"
+                        },
+                        "children": [
+                          {
+                            "id": "t9",
+                            "type": "paragraph",
+                            "props": {
+                              "text": "چطور"
+                            },
+                            "variant": "strong"
+                          },
+                          {
+                            "id": "t10",
+                            "type": "paragraph",
+                            "props": {
+                              "text": "درخواست بدهید؛ برای هماهنگی تماس می‌گیریم."
+                            }
+                          }
+                        ]
+                      },
+                      {
+                        "id": "t14",
+                        "type": "stack",
+                        "props": {},
+                        "style": {
+                          "direction": "row",
+                          "gap": "s",
+                          "enter": "rise"
+                        },
+                        "children": [
+                          {
+                            "id": "t12",
+                            "type": "button",
+                            "props": {
+                              "label": "درخواست نوبت",
+                              "href": "#request",
+                              "kind": "primary"
+                            }
+                          },
+                          {
+                            "id": "t13",
+                            "type": "button",
+                            "props": {
+                              "label": "تماس",
+                              "href": "#request",
+                              "kind": "quiet"
+                            }
+                          }
+                        ]
+                      },
+                      {
+                        "id": "t15",
+                        "type": "paragraph",
+                        "props": {
+                          "text": "سایت نمونه؛ اطلاعات ساختگی‌اند."
+                        },
+                        "style": {
+                          "enter": "rise"
+                        },
+                        "variant": "muted"
+                      }
+                    ]
+                  },
+                  {
+                    "id": "t18",
+                    "type": "box",
+                    "props": {},
+                    "style": {
+                      "surface": "muted",
+                      "pad": "m",
+                      "radius": "card"
+                    },
+                    "children": [
+                      {
+                        "id": "t17",
+                        "type": "image",
+                        "props": {
+                          "image_src": "/static/drawings/hero-tooth.svg",
+                          "image_alt": "نقاشی یک دندان که با یک خط پیوسته کشیده می‌شود، با آینهٔ دندان‌پزشکی"
+                        },
+                        "variant": "contained"
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "anchor": "where",
+            "blocks": [
+              {
+                "id": "t20",
+                "type": "heading",
+                "props": {
+                  "text": "کجا، کی، پیش چه کسی",
+                  "level": 2
+                }
+              },
+              {
+                "id": "t28",
+                "type": "grid",
+                "props": {},
+                "style": {
+                  "columns": {
+                    "base": "1",
+                    "tablet": "2"
+                  },
+                  "gap": "l"
+                },
+                "children": [
+                  {
+                    "id": "t21",
+                    "type": "image",
+                    "props": {
+                      "image_src": "media/route.png",
+                      "image_alt": "نقشهٔ نقاشی‌شدهٔ نمونه با مسیر تا مطب"
+                    },
+                    "variant": "contained"
+                  },
+                  {
+                    "id": "t27",
+                    "type": "stack",
+                    "props": {},
+                    "style": {
+                      "gap": "m"
+                    },
+                    "children": [
+                      {
+                        "id": "t22",
+                        "type": "paragraph",
+                        "props": {
+                          "text": "دکتر نمونه، دندان‌پزشک ترمیمی و زیبایی"
+                        },
+                        "variant": "strong"
+                      },
+                      {
+                        "id": "t23",
+                        "type": "contact",
+                        "props": {
+                          "address": "{{address|شیراز، بلوار معالی‌آباد، ساختمان نمونه، طبقهٔ دوم (نشانی نمونه)}}",
+                          "map_href": "{{map_link?}}"
+                        }
+                      },
+                      {
+                        "id": "t24",
+                        "type": "hours",
+                        "props": {
+                          "rows": [
+                            {
+                              "days": "شنبه",
+                              "hours": "۱۶ تا ۲۱"
+                            },
+                            {
+                              "days": "یکشنبه",
+                              "hours": "۱۶ تا ۲۱"
+                            },
+                            {
+                              "days": "دوشنبه",
+                              "hours": "۱۶ تا ۲۱"
+                            },
+                            {
+                              "days": "سه‌شنبه",
+                              "hours": "۱۶ تا ۲۱"
+                            },
+                            {
+                              "days": "چهارشنبه",
+                              "hours": "۱۶ تا ۲۱"
+                            },
+                            {
+                              "days": "پنج‌شنبه",
+                              "hours": "تعطیل"
+                            },
+                            {
+                              "days": "جمعه",
+                              "hours": "تعطیل"
+                            }
+                          ]
+                        },
+                        "variant": "compact"
+                      },
+                      {
+                        "id": "t26",
+                        "type": "stack",
+                        "props": {},
+                        "style": {
+                          "direction": "row",
+                          "gap": "s"
+                        },
+                        "children": [
+                          {
+                            "id": "t25",
+                            "type": "paragraph",
+                            "props": {
+                              "text": "تلفن (نمونه): ۰۹۷۰۰۰۰۰۰۰۰"
+                            }
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              }
+            ],
+            "band": "muted"
+          },
+          {
+            "anchor": "visit",
+            "blocks": [
+              {
+                "id": "t29",
+                "type": "heading",
+                "props": {
+                  "text": "یک مراجعه، قدم به قدم",
+                  "level": 2
+                }
+              },
+              {
+                "id": "t50",
+                "type": "grid",
+                "props": {},
+                "style": {
+                  "columns": {
+                    "base": "1",
+                    "tablet": "2",
+                    "desktop": "5"
+                  },
+                  "gap": "m"
+                },
+                "children": [
+                  {
+                    "id": "t33",
+                    "type": "stack",
+                    "props": {},
+                    "style": {
+                      "gap": "s",
+                      "enter": "fade"
+                    },
+                    "children": [
+                      {
+                        "id": "t30",
+                        "type": "image",
+                        "props": {
+                          "image_src": "/static/drawings/visit-1-still.svg",
+                          "image_alt": "درخواست می‌دهید"
+                        },
+                        "variant": "contained"
+                      },
+                      {
+                        "id": "t31",
+                        "type": "paragraph",
+                        "props": {
+                          "text": "۱. درخواست می‌دهید"
+                        },
+                        "variant": "strong"
+                      },
+                      {
+                        "id": "t32",
+                        "type": "paragraph",
+                        "props": {
+                          "text": "نام، شماره و اگر خواستید چند خط دربارهٔ دندان‌تان."
+                        },
+                        "variant": "muted"
+                      }
+                    ]
+                  },
+                  {
+                    "id": "t37",
+                    "type": "stack",
+                    "props": {},
+                    "style": {
+                      "gap": "s",
+                      "enter": "fade"
+                    },
+                    "children": [
+                      {
+                        "id": "t34",
+                        "type": "image",
+                        "props": {
+                          "image_src": "/static/drawings/visit-2-still.svg",
+                          "image_alt": "زمان هماهنگ می‌شود"
+                        },
+                        "variant": "contained"
+                      },
+                      {
+                        "id": "t35",
+                        "type": "paragraph",
+                        "props": {
+                          "text": "۲. زمان هماهنگ می‌شود"
+                        },
+                        "variant": "strong"
+                      },
+                      {
+                        "id": "t36",
+                        "type": "paragraph",
+                        "props": {
+                          "text": "تماس می‌گیریم و روز و ساعت را با هم می‌گذاریم."
+                        },
+                        "variant": "muted"
+                      }
+                    ]
+                  },
+                  {
+                    "id": "t41",
+                    "type": "stack",
+                    "props": {},
+                    "style": {
+                      "gap": "s",
+                      "enter": "fade"
+                    },
+                    "children": [
+                      {
+                        "id": "t38",
+                        "type": "image",
+                        "props": {
+                          "image_src": "/static/drawings/visit-3-still.svg",
+                          "image_alt": "به مطب می‌رسید"
+                        },
+                        "variant": "contained"
+                      },
+                      {
+                        "id": "t39",
+                        "type": "paragraph",
+                        "props": {
+                          "text": "۳. به مطب می‌رسید"
+                        },
+                        "variant": "strong"
+                      },
+                      {
+                        "id": "t40",
+                        "type": "paragraph",
+                        "props": {
+                          "text": "عکس دندان قبلی را، اگر دارید، همراه بیاورید."
+                        },
+                        "variant": "muted"
+                      }
+                    ]
+                  },
+                  {
+                    "id": "t45",
+                    "type": "stack",
+                    "props": {},
+                    "style": {
+                      "gap": "s",
+                      "enter": "fade"
+                    },
+                    "children": [
+                      {
+                        "id": "t42",
+                        "type": "image",
+                        "props": {
+                          "image_src": "/static/drawings/visit-4-still.svg",
+                          "image_alt": "معاینه و گفت‌وگو"
+                        },
+                        "variant": "contained"
+                      },
+                      {
+                        "id": "t43",
+                        "type": "paragraph",
+                        "props": {
+                          "text": "۴. معاینه و گفت‌وگو"
+                        },
+                        "variant": "strong"
+                      },
+                      {
+                        "id": "t44",
+                        "type": "paragraph",
+                        "props": {
+                          "text": "دندان دیده می‌شود و راه‌های درمان توضیح داده می‌شود."
+                        },
+                        "variant": "muted"
+                      }
+                    ]
+                  },
+                  {
+                    "id": "t49",
+                    "type": "stack",
+                    "props": {},
+                    "style": {
+                      "gap": "s",
+                      "enter": "fade"
+                    },
+                    "children": [
+                      {
+                        "id": "t46",
+                        "type": "image",
+                        "props": {
+                          "image_src": "/static/drawings/visit-5-still.svg",
+                          "image_alt": "برنامهٔ درمان و مراقبت"
+                        },
+                        "variant": "contained"
+                      },
+                      {
+                        "id": "t47",
+                        "type": "paragraph",
+                        "props": {
+                          "text": "۵. برنامهٔ درمان و مراقبت"
+                        },
+                        "variant": "strong"
+                      },
+                      {
+                        "id": "t48",
+                        "type": "paragraph",
+                        "props": {
+                          "text": "می‌دانید قدم بعد چیست و در خانه چه کنید."
+                        },
+                        "variant": "muted"
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "anchor": "treatments",
+            "blocks": [
+              {
+                "id": "t51",
+                "type": "heading",
+                "props": {
+                  "text": "درمان‌ها",
+                  "level": 2
+                }
+              },
+              {
+                "id": "t52",
+                "type": "paragraph",
+                "props": {
+                  "text": "نقاشی‌ها ساده‌شده‌اند و نتیجهٔ درمان هر نفر متفاوت است."
+                },
+                "variant": "lead"
+              },
+              {
+                "id": "t77",
+                "type": "grid",
+                "props": {},
+                "style": {
+                  "columns": {
+                    "base": "2",
+                    "tablet": "3"
+                  },
+                  "gap": "s"
+                },
+                "children": [
+                  {
+                    "id": "t56",
+                    "type": "box",
+                    "props": {},
+                    "style": {
+                      "surface": "light",
+                      "pad": "s",
+                      "radius": "card",
+                      "enter": "rise",
+                      "hover": "lift"
+                    },
+                    "children": [
+                      {
+                        "id": "t53",
+                        "type": "image",
+                        "props": {
+                          "image_src": "/static/drawings/treat-exam-still.svg",
+                          "image_alt": "معاینه و مشاوره"
+                        },
+                        "variant": "contained"
+                      },
+                      {
+                        "id": "t54",
+                        "type": "paragraph",
+                        "props": {
+                          "text": "معاینه و مشاوره"
+                        },
+                        "variant": "strong"
+                      },
+                      {
+                        "id": "t55",
+                        "type": "paragraph",
+                        "props": {
+                          "text": "دیدن دهان و دندان و برنامهٔ درمان."
+                        },
+                        "variant": "muted"
+                      }
+                    ]
+                  },
+                  {
+                    "id": "t60",
+                    "type": "box",
+                    "props": {},
+                    "style": {
+                      "surface": "light",
+                      "pad": "s",
+                      "radius": "card",
+                      "enter": "rise",
+                      "hover": "lift"
+                    },
+                    "children": [
+                      {
+                        "id": "t57",
+                        "type": "image",
+                        "props": {
+                          "image_src": "/static/drawings/treat-clean-still.svg",
+                          "image_alt": "جرم‌گیری"
+                        },
+                        "variant": "contained"
+                      },
+                      {
+                        "id": "t58",
+                        "type": "paragraph",
+                        "props": {
+                          "text": "جرم‌گیری"
+                        },
+                        "variant": "strong"
+                      },
+                      {
+                        "id": "t59",
+                        "type": "paragraph",
+                        "props": {
+                          "text": "پاک‌کردن جرم و رنگ از روی دندان."
+                        },
+                        "variant": "muted"
+                      }
+                    ]
+                  },
+                  {
+                    "id": "t64",
+                    "type": "box",
+                    "props": {},
+                    "style": {
+                      "surface": "light",
+                      "pad": "s",
+                      "radius": "card",
+                      "enter": "rise",
+                      "hover": "lift"
+                    },
+                    "children": [
+                      {
+                        "id": "t61",
+                        "type": "image",
+                        "props": {
+                          "image_src": "/static/drawings/treat-fill-still.svg",
+                          "image_alt": "ترمیم هم‌رنگ"
+                        },
+                        "variant": "contained"
+                      },
+                      {
+                        "id": "t62",
+                        "type": "paragraph",
+                        "props": {
+                          "text": "ترمیم هم‌رنگ"
+                        },
+                        "variant": "strong"
+                      },
+                      {
+                        "id": "t63",
+                        "type": "paragraph",
+                        "props": {
+                          "text": "پرکردن دندان با ماده‌ای هم‌رنگ آن."
+                        },
+                        "variant": "muted"
+                      }
+                    ]
+                  },
+                  {
+                    "id": "t68",
+                    "type": "box",
+                    "props": {},
+                    "style": {
+                      "surface": "light",
+                      "pad": "s",
+                      "radius": "card",
+                      "enter": "rise",
+                      "hover": "lift"
+                    },
+                    "children": [
+                      {
+                        "id": "t65",
+                        "type": "image",
+                        "props": {
+                          "image_src": "/static/drawings/treat-root-still.svg",
+                          "image_alt": "درمان ریشه"
+                        },
+                        "variant": "contained"
+                      },
+                      {
+                        "id": "t66",
+                        "type": "paragraph",
+                        "props": {
+                          "text": "درمان ریشه"
+                        },
+                        "variant": "strong"
+                      },
+                      {
+                        "id": "t67",
+                        "type": "paragraph",
+                        "props": {
+                          "text": "پاک‌سازی و پرکردن ریشهٔ دندان."
+                        },
+                        "variant": "muted"
+                      }
+                    ]
+                  },
+                  {
+                    "id": "t72",
+                    "type": "box",
+                    "props": {},
+                    "style": {
+                      "surface": "light",
+                      "pad": "s",
+                      "radius": "card",
+                      "enter": "rise",
+                      "hover": "lift"
+                    },
+                    "children": [
+                      {
+                        "id": "t69",
+                        "type": "image",
+                        "props": {
+                          "image_src": "/static/drawings/treat-white-still.svg",
+                          "image_alt": "سفید کردن"
+                        },
+                        "variant": "contained"
+                      },
+                      {
+                        "id": "t70",
+                        "type": "paragraph",
+                        "props": {
+                          "text": "سفید کردن"
+                        },
+                        "variant": "strong"
+                      },
+                      {
+                        "id": "t71",
+                        "type": "paragraph",
+                        "props": {
+                          "text": "روشن‌تر کردن رنگ دندان زیر نظر پزشک."
+                        },
+                        "variant": "muted"
+                      }
+                    ]
+                  },
+                  {
+                    "id": "t76",
+                    "type": "box",
+                    "props": {},
+                    "style": {
+                      "surface": "light",
+                      "pad": "s",
+                      "radius": "card",
+                      "enter": "rise",
+                      "hover": "lift"
+                    },
+                    "children": [
+                      {
+                        "id": "t73",
+                        "type": "image",
+                        "props": {
+                          "image_src": "/static/drawings/treat-implant-still.svg",
+                          "image_alt": "ایمپلنت"
+                        },
+                        "variant": "contained"
+                      },
+                      {
+                        "id": "t74",
+                        "type": "paragraph",
+                        "props": {
+                          "text": "ایمپلنت"
+                        },
+                        "variant": "strong"
+                      },
+                      {
+                        "id": "t75",
+                        "type": "paragraph",
+                        "props": {
+                          "text": "جایگزینی دندان ازدست‌رفته."
+                        },
+                        "variant": "muted"
+                      }
+                    ]
+                  }
+                ]
+              }
+            ],
+            "band": "muted"
+          },
+          {
+            "anchor": "faq",
+            "blocks": [
+              {
+                "id": "t78",
+                "type": "faq",
+                "props": {
+                  "title": "پرسش‌های متداول",
+                  "items": [
+                    {
+                      "question": "چطور نوبت بگیرم؟",
+                      "answer": "فرم درخواست نوبت را پر کنید یا تماس بگیرید؛ زمان را با شما هماهنگ می‌کنیم."
+                    },
+                    {
+                      "question": "اگر نتوانم بیایم؟",
+                      "answer": "لطفاً زودتر تماس بگیرید تا زمان دیگری هماهنگ شود."
+                    },
+                    {
+                      "question": "بیمه قبول می‌کنید؟",
+                      "answer": "فهرست بیمه‌های طرف قرارداد مطب این‌جا می‌آید."
+                    },
+                    {
+                      "question": "هزینه‌ها ثابت است؟",
+                      "answer": "هزینه پس از معاینه و بر اساس برنامهٔ درمان گفته می‌شود."
+                    }
+                  ]
+                },
+                "variant": "accordion"
+              }
+            ],
+            "width": "narrow"
+          },
+          {
+            "anchor": "request",
+            "blocks": [
+              {
+                "id": "t79",
+                "type": "heading",
+                "props": {
+                  "text": "درخواست نوبت",
+                  "level": 2
+                }
+              },
+              {
+                "id": "t80",
+                "type": "paragraph",
+                "props": {
+                  "text": "نام و شماره‌تان را بگذارید."
+                },
+                "variant": "lead"
+              },
+              {
+                "id": "contact",
+                "type": "form",
+                "props": {
+                  "target": "lead",
+                  "submit_label": "ارسال درخواست"
+                }
+              }
+            ],
+            "width": "narrow",
+            "band": "muted"
+          }
+        ]
+      }
+    },
+    {
+      "slug": "nobat",
+      "title": "نوبت آنلاین",
+      "published": true,
+      "doc": {
+        "sections": [
+          {
+            "blocks": [
+              {
+                "id": "nobat",
+                "type": "booking",
+                "props": {
+                  "title": "نوبت بگیرید"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "slug": "services",
+      "title": "خدمات",
+      "published": true,
+      "doc": {
+        "sections": [
+          {
+            "blocks": [
+              {
+                "id": "services",
+                "type": "services",
+                "props": {
+                  "title": "خدمات و قیمت‌ها",
+                  "intro": "قیمت‌ها نمونه‌اند. قیمت‌ها حدودی و به تومان است.",
+                  "items": [
+                    {
+                      "name": "معاینه و مشاوره",
+                      "description": "معاینهٔ کامل دهان و دندان و برنامهٔ درمان.",
+                      "price": "رایگان برای مراجعهٔ اول (نمونه)"
+                    },
+                    {
+                      "name": "جرم‌گیری و بروساژ",
+                      "description": "پاک‌سازی جرم و رنگ دندان‌ها.",
+                      "price": "از ۸۰۰ هزار تومان (نمونه)"
+                    },
+                    {
+                      "name": "ترمیم (پرکردن)",
+                      "description": "ترمیم کامپوزیت هم‌رنگ دندان.",
+                      "price": "از ۱٫۵ میلیون تومان (نمونه)"
+                    },
+                    {
+                      "name": "درمان ریشه",
+                      "description": "عصب‌کشی با دستگاه روتاری.",
+                      "price": "از ۴ میلیون تومان (نمونه)"
+                    },
+                    {
+                      "name": "بلیچینگ (سفید کردن)",
+                      "description": "سفید کردن دندان در مطب.",
+                      "price": "از ۶ میلیون تومان (نمونه)"
+                    },
+                    {
+                      "name": "مشاورهٔ ایمپلنت",
+                      "description": "بررسی شرایط و برآورد هزینهٔ ایمپلنت.",
+                      "price": "رایگان (نمونه)"
+                    }
+                  ]
+                },
+                "version": 2
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "slug": "about",
+      "title": "دربارهٔ ما",
+      "published": true,
+      "doc": {
+        "sections": [
+          {
+            "blocks": [
+              {
+                "id": "about",
+                "type": "image_text",
+                "props": {
+                  "title": "دربارهٔ مطب",
+                  "markdown": "این متن نمونه است. در چند جمله بگویید مطب از چه سالی کار می‌کند، چه درمان‌هایی بیشتر انجام می‌دهید و چرا بیماران به شما اعتماد می‌کنند.\n\n- تجهیزات: رادیوگرافی دیجیتال، دستگاه روتاری\n- استریل: اتوکلاو کلاس B برای همهٔ وسایل",
+                  "image_src": "media/clinic-1.webp",
+                  "image_alt": "عکس نمونه؛ جای عکس مطب",
+                  "cta_label": "نوبت آنلاین",
+                  "cta_href": "/nobat"
+                },
+                "variant": "image-start",
+                "version": 2
+              }
+            ]
+          },
+          {
+            "band": "muted",
+            "blocks": [
+              {
+                "id": "team",
+                "type": "team",
+                "props": {
+                  "title": "پزشکان",
+                  "items": [
+                    {
+                      "name": "دکتر سارا نمونه",
+                      "role": "دندانپزشک زیبایی و ترمیمی",
+                      "photo_src": "media/doctor-1.webp",
+                      "photo_alt": "عکس نمونه؛ جای عکس پزشک",
+                      "bio": "معرفی کوتاه نمونه: تخصص، سال‌های کار و درمان‌هایی که بیشتر انجام می‌دهید."
+                    },
+                    {
+                      "name": "دکتر علی نمونه",
+                      "role": "متخصص درمان ریشه",
+                      "photo_src": "media/doctor-2.webp",
+                      "photo_alt": "عکس نمونه؛ جای عکس همکار",
+                      "bio": "معرفی کوتاه نمونه برای همکار شما."
+                    }
+                  ]
+                },
+                "variant": "grid",
+                "version": 2
+              }
+            ]
+          },
+          {
+            "blocks": [
+              {
+                "id": "space",
+                "type": "gallery",
+                "props": {
+                  "title": "فضای مطب",
+                  "items": [
+                    {
+                      "image_src": "media/clinic-1.webp",
+                      "image_alt": "عکس نمونه؛ جای عکس مطب",
+                      "caption": "نمای مطب"
+                    },
+                    {
+                      "image_src": "media/clinic-2.webp",
+                      "image_alt": "عکس نمونه؛ جای عکس اتاق درمان",
+                      "caption": "اتاق درمان"
+                    },
+                    {
+                      "image_src": "media/clinic-3.webp",
+                      "image_alt": "عکس نمونه؛ جای عکس پذیرش",
+                      "caption": "پذیرش و سالن انتظار"
+                    }
+                  ]
+                },
+                "variant": "grid"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "slug": "contact",
+      "title": "تماس با ما",
+      "published": true,
+      "doc": {
+        "sections": [
+          {
+            "blocks": [
+              {
+                "id": "contact-row",
+                "type": "grid",
+                "props": {},
+                "style": {
+                  "columns": {
+                    "base": "1",
+                    "tablet": "2"
+                  },
+                  "gap": "l"
+                },
+                "children": [
+                  {
+                    "id": "address",
+                    "type": "contact",
+                    "props": {
+                      "title": "نشانی و تماس",
+                      "address": "{{address|خیابان نمونه، ساختمان پزشکان نمونه، طبقهٔ ۲ (نشانی نمونه)}}",
+                      "phone": "{{phone?}}",
+                      "mobile": "{{mobile|0900-000-0000}}",
+                      "map_href": "{{map_link?}}"
+                    },
+                    "variant": "card"
+                  },
+                  {
+                    "id": "hours",
+                    "type": "hours",
+                    "props": {
+                      "title": "ساعت کاری",
+                      "rows": [
+                        {
+                          "days": "روزها و ساعت‌ها",
+                          "hours": "{{hours|شنبه تا چهارشنبه ۹ تا ۱۳ و ۱۶ تا ۲۰ (نمونه)}}"
+                        }
+                      ],
+                      "note": "در تعطیلات رسمی مطب بسته است."
+                    },
+                    "variant": "table"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "band": "light",
+            "blocks": [
+              {
+                "id": "contact-box",
+                "type": "box",
+                "props": {},
+                "style": {
+                  "surface": "muted",
+                  "pad": "l",
+                  "radius": "card"
+                },
+                "children": [
+                  {
+                    "id": "intro",
+                    "type": "text",
+                    "props": {
+                      "markdown": "برای نوبت یا پرسش، فرم زیر را پر کنید؛ در ساعت کاری با شما تماس می‌گیریم."
+                    }
+                  },
+                  {
+                    "id": "form",
+                    "type": "form",
+                    "props": {
+                      "title": "پیام به مطب",
+                      "target": "lead",
+                      "submit_label": "ارسال"
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "blocks": [
+              {
+                "id": "call",
+                "type": "actions",
+                "props": {
+                  "title": "همین حالا تماس بگیرید",
+                  "buttons": [
+                    {
+                      "label": "تماس با مطب",
+                      "kind": "call",
+                      "href": "#request"
+                    },
+                    {
+                      "label": "پیامک",
+                      "kind": "sms",
+                      "href": "sms:{{mobile_tel|+989000000000}}"
+                    },
+                    {
+                      "label": "نوبت آنلاین",
+                      "kind": "link",
+                      "href": "/nobat"
+                    }
+                  ]
+                },
+                "variant": "band"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "slug": "privacy",
+      "title": "حریم خصوصی",
+      "published": false,
+      "doc": {
+        "sections": [
+          {
+            "blocks": [
+              {
+                "id": "notice",
+                "type": "text",
+                "props": {
+                  "markdown": "این صفحه می‌گوید این سایت چه اطلاعاتی از شما می‌گیرد و با آن چه می‌کند.\n\n## چه اطلاعاتی می‌گیریم\n\n- **فرم‌های سایت:** وقتی فرمی را پر می‌کنید، همان چیزهایی که خودتان می‌نویسید (مثل نام، شمارهٔ تماس و پیام) ذخیره می‌شود تا بتوانیم به شما پاسخ بدهیم. اگر صاحب سایت بله را وصل کرده باشد، این پیام از راه بله برای او هم فرستاده می‌شود تا بتواند پاسخ شما را بدهد، و دو سال نگه داشته می‌شود.\n- **ورود با شماره:** اگر در سایت وارد شوید، شمارهٔ موبایل شما، یک کد یک‌بار مصرف که با پیامک برایتان فرستاده می‌شود، و یک کوکی برای نگه داشتن ورود شما (تا ۳۰ روز) به کار می‌رود.\n- **آمار بازدید:** برای این‌که بدانیم سایت چقدر و چطور دیده می‌شود، بازدیدها را می‌شماریم: کدام صفحه دیده شد و چه مدت باز بود، بازدیدکننده از کجا آمد، روی چه دکمه‌ها و پیوندهایی زد، نوع دستگاه و اندازهٔ تقریبی صفحهٔ نمایش، سیستم‌عامل و مرورگر، و محل تقریبی (استان و شهر در ایران؛ بیرون از ایران فقط کشور). نشانی اینترنتی (IP) شما ذخیره نمی‌شود و برای آمار از کوکی استفاده نمی‌کنیم. مسیر بازدید هر نفر در یک روز با یک شناسهٔ ناشناس کنار هم گذاشته می‌شود؛ این شناسه به روزهای دیگر وصل نمی‌شود و این مسیرها پس از ۳۰ روز پاک می‌شوند. اگر مرورگر شما درخواست «ردیابی نکن» بفرستد، فقط شمارش کلی انجام می‌شود.\n\n## با این اطلاعات چه می‌کنیم\n\n- فقط برای پاسخ به درخواست شما، ارائهٔ خدمت و بهتر کردن سایت از آن استفاده می‌کنیم.\n- آن را نمی‌فروشیم و برای تبلیغ به دیگران نمی‌دهیم.\n- اگر از دستیار هوشمند سایت استفاده شود، پیش از فرستادن متن به سرویس هوش مصنوعی، شماره‌های تلفن، نشانی‌های ایمیل و شمارهٔ کارت‌های بانکی از آن برداشته می‌شود.\n- اطلاعات روی سرورهایی در ایران نگهداری می‌شود.\n\n## حق شما\n\nهر وقت بخواهید می‌توانید بپرسید چه اطلاعاتی از شما داریم، یا بخواهید آن را اصلاح یا پاک کنیم. اگر نسخه‌ای از آن در پشتیبان‌ها مانده باشد، تا ۳۰ روز پاک می‌شود. برای این کار از صفحهٔ «تماس با ما» پیام بدهید."
+                }
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ],
+  "posts": [
+    {
+      "slug": "brush-right",
+      "title": "مسواک زدن درست در سه دقیقه",
+      "published": true,
+      "published_at": null,
+      "body": "بیشتر ما مسواک می‌زنیم، ولی نه درست.\n\n1. **دو دقیقه، دو بار در روز.**\n2. **زاویهٔ ۴۵ درجه** رو به لثه.\n3. **نخ دندان** پیش از خواب.\n\nاگر لثه‌تان خونریزی می‌کند، یک [نوبت معاینه](/nobat) بگیرید."
+    },
+    {
+      "slug": "scaling-how-often",
+      "title": "جرم‌گیری هر چند وقت یک بار لازم است؟",
+      "published": true,
+      "published_at": null,
+      "body": "جرم دندان با مسواک پاک نمی‌شود و کم‌کم لثه را آزار می‌دهد.\n\n- **بیشتر افراد:** هر شش ماه یک بار.\n- **اگر سیگار می‌کشید یا ارتودنسی دارید:** هر سه تا چهار ماه.\n- **نشانه‌ها:** خونریزی لثه، بوی بد دهان و زردی کنار لثه.\n\nجرم‌گیری حدود نیم ساعت طول می‌کشد. برای معاینه [نوبت بگیرید](/nobat).\n\n_این نوشته نمونه است._"
+    },
+    {
+      "slug": "kids-first-visit",
+      "title": "اولین معاینهٔ دندان کودک چه زمانی است؟",
+      "published": true,
+      "published_at": null,
+      "body": "بهتر است کودک تا یک‌سالگی، یا شش ماه پس از درآمدن اولین دندان، یک بار معاینه شود.\n\n1. **پیش از آمدن** دربارهٔ مطب ساده و آرام با او حرف بزنید.\n2. **صبح** بیایید؛ کودک سرحال‌تر است.\n3. **اسباب‌بازی محبوبش** را همراه بیاورید.\n\nمعاینهٔ اول کوتاه است و بیشتر برای آشنایی است. برای معاینه [نوبت بگیرید](/nobat).\n\n_این نوشته نمونه است._"
+    }
+  ],
+  "seed": [
+    {
+      "type": "location",
+      "key": "main",
+      "data": {
+        "name": "{{business_name|کلینیک دندانپزشکی}}",
+        "address": "{{city|شهر شما}}",
+        "timezone": "Asia/Tehran"
+      }
+    },
+    {
+      "type": "provider",
+      "key": "dr1",
+      "data": {
+        "name": "دکتر سارا نمونه",
+        "title": "دندانپزشک عمومی",
+        "location": "@main"
+      }
+    },
+    {
+      "type": "provider",
+      "key": "dr2",
+      "data": {
+        "name": "دکتر علی نمونه",
+        "title": "متخصص درمان ریشه",
+        "location": "@main"
+      }
+    },
+    {
+      "type": "service",
+      "key": "checkup",
+      "data": {
+        "name": "معاینه و مشاوره",
+        "description": "معاینهٔ کامل دهان و دندان و برنامهٔ درمان.",
+        "duration_min": 20,
+        "price_text": "رایگان برای مراجعهٔ اول (نمونه)",
+        "location": "@main"
+      }
+    },
+    {
+      "type": "service",
+      "key": "cleaning",
+      "data": {
+        "name": "جرم‌گیری و بروساژ",
+        "description": "پاک‌سازی جرم و رنگ دندان‌ها.",
+        "duration_min": 40,
+        "price_text": "از ۸۰۰ هزار تومان (نمونه)",
+        "location": "@main"
+      }
+    },
+    {
+      "type": "service",
+      "key": "filling",
+      "data": {
+        "name": "ترمیم (پرکردن)",
+        "description": "ترمیم کامپوزیت هم‌رنگ دندان.",
+        "duration_min": 45,
+        "price_text": "از ۱٫۵ میلیون تومان (نمونه)",
+        "location": "@main"
+      }
+    },
+    {
+      "type": "service",
+      "key": "rootcanal",
+      "data": {
+        "name": "درمان ریشه",
+        "description": "عصب‌کشی با دستگاه روتاری.",
+        "duration_min": 60,
+        "price_text": "از ۴ میلیون تومان (نمونه)",
+        "location": "@main"
+      }
+    },
+    {
+      "type": "service",
+      "key": "whitening",
+      "data": {
+        "name": "بلیچینگ (سفید کردن)",
+        "description": "سفید کردن دندان در مطب.",
+        "duration_min": 60,
+        "price_text": "از ۶ میلیون تومان (نمونه)",
+        "location": "@main"
+      }
+    },
+    {
+      "type": "service",
+      "key": "implant",
+      "data": {
+        "name": "مشاورهٔ ایمپلنت",
+        "description": "بررسی شرایط و برآورد هزینهٔ ایمپلنت.",
+        "duration_min": 30,
+        "price_text": "رایگان (نمونه)",
+        "location": "@main"
+      }
+    },
+    {
+      "type": "provider_service",
+      "key": "dr1-checkup",
+      "data": {
+        "provider": "@dr1",
+        "service": "@checkup"
+      }
+    },
+    {
+      "type": "provider_service",
+      "key": "dr1-cleaning",
+      "data": {
+        "provider": "@dr1",
+        "service": "@cleaning"
+      }
+    },
+    {
+      "type": "provider_service",
+      "key": "dr1-filling",
+      "data": {
+        "provider": "@dr1",
+        "service": "@filling"
+      }
+    },
+    {
+      "type": "provider_service",
+      "key": "dr1-whitening",
+      "data": {
+        "provider": "@dr1",
+        "service": "@whitening"
+      }
+    },
+    {
+      "type": "provider_service",
+      "key": "dr1-implant",
+      "data": {
+        "provider": "@dr1",
+        "service": "@implant"
+      }
+    },
+    {
+      "type": "provider_service",
+      "key": "dr2-checkup",
+      "data": {
+        "provider": "@dr2",
+        "service": "@checkup"
+      }
+    },
+    {
+      "type": "provider_service",
+      "key": "dr2-rootcanal",
+      "data": {
+        "provider": "@dr2",
+        "service": "@rootcanal"
+      }
+    },
+    {
+      "type": "provider_service",
+      "key": "dr2-implant",
+      "data": {
+        "provider": "@dr2",
+        "service": "@implant"
+      }
+    },
+    {
+      "type": "availability_rule",
+      "key": "dr1-sat-09",
+      "data": {
+        "provider": "@dr1",
+        "weekday": "sat",
+        "start": "09:00",
+        "end": "13:00"
+      }
+    },
+    {
+      "type": "availability_rule",
+      "key": "dr1-sun-09",
+      "data": {
+        "provider": "@dr1",
+        "weekday": "sun",
+        "start": "09:00",
+        "end": "13:00"
+      }
+    },
+    {
+      "type": "availability_rule",
+      "key": "dr1-mon-09",
+      "data": {
+        "provider": "@dr1",
+        "weekday": "mon",
+        "start": "09:00",
+        "end": "13:00"
+      }
+    },
+    {
+      "type": "availability_rule",
+      "key": "dr1-tue-09",
+      "data": {
+        "provider": "@dr1",
+        "weekday": "tue",
+        "start": "09:00",
+        "end": "13:00"
+      }
+    },
+    {
+      "type": "availability_rule",
+      "key": "dr1-wed-09",
+      "data": {
+        "provider": "@dr1",
+        "weekday": "wed",
+        "start": "09:00",
+        "end": "13:00"
+      }
+    },
+    {
+      "type": "availability_rule",
+      "key": "dr1-sat-16",
+      "data": {
+        "provider": "@dr1",
+        "weekday": "sat",
+        "start": "16:00",
+        "end": "20:00"
+      }
+    },
+    {
+      "type": "availability_rule",
+      "key": "dr1-mon-16",
+      "data": {
+        "provider": "@dr1",
+        "weekday": "mon",
+        "start": "16:00",
+        "end": "20:00"
+      }
+    },
+    {
+      "type": "availability_rule",
+      "key": "dr1-wed-16",
+      "data": {
+        "provider": "@dr1",
+        "weekday": "wed",
+        "start": "16:00",
+        "end": "20:00"
+      }
+    },
+    {
+      "type": "availability_rule",
+      "key": "dr2-sun-16",
+      "data": {
+        "provider": "@dr2",
+        "weekday": "sun",
+        "start": "16:00",
+        "end": "20:00"
+      }
+    },
+    {
+      "type": "availability_rule",
+      "key": "dr2-tue-16",
+      "data": {
+        "provider": "@dr2",
+        "weekday": "tue",
+        "start": "16:00",
+        "end": "20:00"
+      }
+    },
+    {
+      "type": "availability_rule",
+      "key": "dr2-thu-16",
+      "data": {
+        "provider": "@dr2",
+        "weekday": "thu",
+        "start": "16:00",
+        "end": "20:00"
+      }
+    },
+    {
+      "type": "booking_settings",
+      "key": "site",
+      "data": {
+        "key": "site",
+        "online": true,
+        "sms_code": false,
+        "reminder": false,
+        "self_cancel": false,
+        "provider_label": "پزشک",
+        "provider_question": "نوبت با کدام پزشک باشد؟"
+      }
+    },
+    {
+      "type": "faq_item",
+      "key": "faq-1",
+      "data": {
+        "question": "نوبت آنلاین چطور است؟",
+        "answer": "در صفحهٔ «نوبت آنلاین» خدمت، پزشک و زمان را انتخاب کنید؛ نوبت همان لحظه ثبت می‌شود.",
+        "position": 1,
+        "published": true
+      }
+    },
+    {
+      "type": "faq_item",
+      "key": "faq-2",
+      "data": {
+        "question": "اگر نتوانم بیایم؟",
+        "answer": "با مطب تماس بگیرید تا نوبت را جابه‌جا کنیم.",
+        "position": 2,
+        "published": true
+      }
+    },
+    {
+      "type": "faq_item",
+      "key": "faq-3",
+      "data": {
+        "question": "بیمه قبول می‌کنید؟",
+        "answer": "فهرست بیمه‌های طرف قرارداد در همین صفحه آمده است؛ برای بیمه‌های دیگر فاکتور رسمی می‌دهیم.",
+        "position": 3,
+        "published": true
+      }
+    },
+    {
+      "type": "faq_item",
+      "key": "faq-4",
+      "data": {
+        "question": "هزینه‌ها ثابت است؟",
+        "answer": "قیمت‌ها حدودی است؛ هزینهٔ دقیق پس از معاینه گفته می‌شود.",
+        "position": 4,
+        "published": true
+      }
+    },
+    {
+      "type": "faq_item",
+      "key": "faq-5",
+      "data": {
+        "question": "درمان درد دارد؟",
+        "answer": "درمان با بی‌حسی موضعی انجام می‌شود. اگر نگرانید، پیش از شروع به پزشک بگویید.",
+        "position": 5,
+        "published": true
+      }
+    },
+    {
+      "type": "faq_item",
+      "key": "faq-6",
+      "data": {
+        "question": "برای کودکان هم نوبت می‌دهید؟",
+        "answer": "بله. بهتر است اولین مراجعهٔ کودک کوتاه و فقط برای آشنایی باشد.",
+        "position": 6,
+        "published": true
+      }
+    },
+    {
+      "type": "kb_source",
+      "key": "kb-aftercare",
+      "data": {
+        "title": "مراقبت پس از کشیدن دندان (نمونه)",
+        "kind": "note",
+        "tags": "درمان",
+        "trust": "internal",
+        "content": "تا دو ساعت چیزی نخورید. تا یک روز دهان را محکم نشویید و از نی استفاده نکنید. غذای نرم و خنک بخورید. اگر خونریزی پس از چند ساعت بند نیامد یا تب کردید، با مطب تماس بگیرید. این یادداشت نمونه است؛ آن را با روش کار خودتان جایگزین کنید."
+      }
+    },
+    {
+      "type": "kb_source",
+      "key": "kb-scaling",
+      "data": {
+        "title": "جرم‌گیری و بروساژ چیست (نمونه)",
+        "kind": "note",
+        "tags": "خدمات",
+        "trust": "internal",
+        "content": "جرم‌گیری رسوب سفت‌شدهٔ روی دندان را برمی‌دارد و بروساژ سطح دندان را صاف می‌کند. حدود نیم ساعت طول می‌کشد. بیشتر افراد هر شش ماه یک بار به آن نیاز دارند. این یادداشت نمونه است؛ آن را با روش کار خودتان جایگزین کنید."
+      }
+    },
+    {
+      "type": "kb_source",
+      "key": "kb-insurance",
+      "data": {
+        "title": "بیمه و پرداخت (نمونه)",
+        "kind": "note",
+        "tags": "پرداخت",
+        "trust": "internal",
+        "content": "فهرست بیمه‌های طرف قرارداد در صفحهٔ خانه آمده است. برای بیمه‌های دیگر فاکتور رسمی داده می‌شود. هزینهٔ دقیق پس از معاینه گفته می‌شود. این یادداشت نمونه است؛ آن را با روش کار خودتان جایگزین کنید."
+      }
+    }
+  ]
+}

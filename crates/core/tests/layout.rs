@@ -205,6 +205,26 @@ fn a_layout_style_key_must_be_known() {
 }
 
 #[test]
+fn a_leaf_may_declare_only_look_keys() {
+    let why = "a leaf declares only look keys, a container none of them";
+    // A container may not take a look key (#670 package 1).
+    let e = install(text_with(&["size"])).unwrap_err().to_string();
+    assert!(e.contains("base block text") && e.contains(why), "{e}");
+    let e = install(text_with(&["gap", "size"]))
+        .unwrap_err()
+        .to_string();
+    assert!(e.contains(why), "{e}");
+    // A leaf may not take a container's key.
+    for keys in [&["gap"][..], &["surface"][..], &["size", "pad"][..]] {
+        let keys: &'static [&'static str] = Box::leak(keys.to_vec().into_boxed_slice());
+        let mut c = text_with(keys);
+        c.blocks[0].def.layout.accepts = Accepts::Nothing;
+        let e = install(c).unwrap_err().to_string();
+        assert!(e.contains("base block text") && e.contains(why), "{e}");
+    }
+}
+
+#[test]
 fn a_container_may_not_declare_a_motion_key_as_its_own() {
     for k in ["enter", "hover"] {
         let keys: &'static [&'static str] = Box::leak(vec![k].into_boxed_slice());
@@ -248,11 +268,17 @@ fn the_primitives_declare_their_layout() {
         assert_eq!(b.layout.accepts, Accepts::PageBlocks, "{t}");
         assert_eq!(b.layout.style, own, "{t}");
     }
-    for t in ["heading", "button", "divider"] {
+    for (t, own) in [
+        ("heading", &["size"][..]),
+        ("button", &["size"][..]),
+        ("paragraph", &["size"][..]),
+        ("icon", &["size"][..]),
+        ("divider", &[][..]),
+    ] {
         let b = def(t);
         assert_eq!(b.group, "layout", "{t}");
         assert_eq!(b.layout.accepts, Accepts::Nothing, "{t}");
-        assert!(b.layout.style.is_empty(), "{t}");
+        assert_eq!(b.layout.style, own, "{t}");
         assert!(b.describe().get("accepts").is_none(), "{t}");
     }
     let d = def("stack").describe();
@@ -589,7 +615,7 @@ fn style_keys_follow_the_type() {
     );
 }
 
-const SECTION_FORM: &str = r#"{"additionalProperties": false, "properties": {"gap": {"enum": ["0", "2xs", "xs", "s", "m", "l", "xl", "2xl", "3xl", null], "type": ["string", "null"], "x-label": "فاصلهٔ میان بلوک‌ها", "x-labels": ["صفر", "بسیار بسیار کم", "بسیار کم", "کم", "معمولی", "زیاد", "بسیار زیاد", "بسیار بسیار زیاد", "بیشترین", "پیش‌فرض"]}, "hide_below": {"enum": ["small", "tablet", "desktop", null], "type": ["string", "null"], "x-label": "پنهان در صفحه‌های کوچک‌تر از", "x-labels": ["گوشی کوچک", "تبلت", "رایانه", "پیش‌فرض"]}, "hide_from": {"enum": ["small", "tablet", "desktop", null], "type": ["string", "null"], "x-label": "پنهان از این اندازه به بالا", "x-labels": ["گوشی کوچک", "تبلت", "رایانه", "پیش‌فرض"]}, "space_block": {"enum": ["tight", "normal", "loose", null], "type": ["string", "null"], "x-label": "فاصلهٔ بالا و پایین", "x-labels": ["کم", "معمولی", "زیاد", "پیش‌فرض"]}, "surface": {"enum": ["light", "muted", "brand", "inverse", null], "type": ["string", "null"], "x-label": "رنگ زمینه", "x-labels": ["روشن", "ملایم", "رنگ برند", "معکوس", "پیش‌فرض"]}, "width": {"enum": ["narrow", null], "type": ["string", "null"], "x-label": "پهنای محتوا", "x-labels": ["باریک، برای خواندن", "پیش‌فرض"]}}, "type": "object", "x-order": ["surface", "space_block", "gap", "width", "hide_below", "hide_from"]}"#;
+const SECTION_FORM: &str = r#"{"additionalProperties": false, "properties": {"gap": {"enum": ["0", "2xs", "xs", "s", "m", "l", "xl", "2xl", "3xl", null], "type": ["string", "null"], "x-label": "فاصلهٔ میان بلوک‌ها", "x-labels": ["صفر", "بسیار بسیار کم", "بسیار کم", "کم", "معمولی", "زیاد", "بسیار زیاد", "بسیار بسیار زیاد", "بیشترین", "پیش‌فرض"]}, "hide_below": {"enum": ["small", "tablet", "desktop", null], "type": ["string", "null"], "x-label": "پنهان در صفحه‌های کوچک‌تر از", "x-labels": ["گوشی کوچک", "تبلت", "رایانه", "پیش‌فرض"]}, "hide_from": {"enum": ["small", "tablet", "desktop", null], "type": ["string", "null"], "x-label": "پنهان از این اندازه به بالا", "x-labels": ["گوشی کوچک", "تبلت", "رایانه", "پیش‌فرض"]}, "space_block": {"enum": ["tight", "normal", "loose", null], "type": ["string", "null"], "x-label": "فاصلهٔ بالا و پایین", "x-labels": ["کم", "معمولی", "زیاد", "پیش‌فرض"]}, "surface": {"enum": ["light", "muted", "brand", "inverse", "tone-1", "tone-2", "tone-3", "tone-4", "tone-5", "tone-6", "blend-1", "blend-2", "blend-3", null], "type": ["string", "null"], "x-label": "رنگ زمینه", "x-labels": ["روشن", "ملایم", "رنگ برند", "معکوس", "رنگ ۱", "رنگ ۲", "رنگ ۳", "رنگ ۴", "رنگ ۵", "رنگ ۶", "آمیزهٔ ۱", "آمیزهٔ ۲", "آمیزهٔ ۳", "پیش‌فرض"]}, "width": {"enum": ["narrow", "full", null], "type": ["string", "null"], "x-label": "پهنای محتوا", "x-labels": ["باریک، برای خواندن", "تمام پهنا، لبه تا لبه", "پیش‌فرض"]}}, "type": "object", "x-order": ["surface", "space_block", "gap", "width", "hide_below", "hide_from"]}"#;
 const BLOCK_FORM: &str = r#"{"additionalProperties": false, "properties": {"hide_below": {"enum": ["small", "tablet", "desktop", null], "type": ["string", "null"], "x-label": "پنهان در صفحه‌های کوچک‌تر از", "x-labels": ["گوشی کوچک", "تبلت", "رایانه", "پیش‌فرض"]}, "hide_from": {"enum": ["small", "tablet", "desktop", null], "type": ["string", "null"], "x-label": "پنهان از این اندازه به بالا", "x-labels": ["گوشی کوچک", "تبلت", "رایانه", "پیش‌فرض"]}, "space_after": {"enum": ["0", "2xs", "xs", "s", "m", "l", "xl", "2xl", "3xl", null], "type": ["string", "null"], "x-label": "فاصلهٔ پس از بلوک", "x-labels": ["صفر", "بسیار بسیار کم", "بسیار کم", "کم", "معمولی", "زیاد", "بسیار زیاد", "بسیار بسیار زیاد", "بیشترین", "پیش‌فرض"]}}, "type": "object", "x-order": ["space_after", "hide_below", "hide_from"]}"#;
 
 #[test]
@@ -624,7 +650,19 @@ fn the_section_and_block_style_forms_are_unchanged() {
     let by: Vec<&String> = arms[1]["properties"].as_object().unwrap().keys().collect();
     assert_eq!(by, ["base", "desktop", "tablet"]);
     assert_eq!(cols["x-label"], json!("شمار ستون‌ها"));
-    for t in ["heading", "button", "divider", "text"] {
+    // A text leaf's form is a block's keys and its size (#670 package 1).
+    for t in ["heading", "paragraph", "button"] {
+        let order = json!(["space_after", "hide_below", "hide_from", "size"]);
+        assert_eq!(s[t]["x-order"], order, "{t}");
+        let size = &s[t]["properties"]["size"];
+        assert_eq!(
+            size["enum"],
+            json!(["sm", "md", "lg", "xl", "2xl", "display", null]),
+            "{t}"
+        );
+        assert_eq!(size["x-label"], json!("اندازهٔ نوشته"), "{t}");
+    }
+    for t in ["divider", "text"] {
         assert!(s.get(t).is_none(), "{t} has no form of its own");
     }
 }

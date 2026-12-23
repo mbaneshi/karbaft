@@ -22,7 +22,9 @@ export interface SiteOverview {
 		bale: { own_bot: boolean; linked: boolean };
 		payments: { configured: boolean; test_mode: boolean };
 	};
-	outbox: { pending: number; failed: number; failed_24h: number; stuck: boolean };
+	outbox: { pending: number; failed: number; failed_24h: number; stuck: boolean; waiting_since: string | null };
+	/** `unheard`: visitor requests arrive but no owner alert target is set. */
+	alerts?: { unheard: boolean };
 	/** Captured charges since `month_from`, the first day of this Jalali month. */
 	spend: { month_from: string; month_rial: number };
 }

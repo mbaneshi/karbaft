@@ -25,7 +25,7 @@ import * as wallet from '$lib/api/wallet';
 import { ONBOARDING as TO } from '$lib/messages/onboarding';
 import { OVERVIEW as T } from '$lib/messages/overview';
 import type { WalletStatus } from '$lib/types';
-import Page from './+page.svelte';
+import Page from './SiteOverview.svelte';
 
 // jsdom has no ResizeObserver (Svelte's bind:clientWidth uses it); charts fall back to 640 px.
 globalThis.ResizeObserver ??= class {
@@ -48,7 +48,7 @@ const healthy: ov.SiteOverview = {
 		bale: { own_bot: false, linked: true },
 		payments: { configured: true, test_mode: true }
 	},
-	outbox: { pending: 0, failed: 0, failed_24h: 0, stuck: false },
+	outbox: { pending: 0, failed: 0, failed_24h: 0, stuck: false, waiting_since: null },
 	spend: { month_from: '2026-11-22', month_rial: 48000 }
 };
 
@@ -109,6 +109,13 @@ describe('dashboard home (site overview)', () => {
 		expect(list).not.toHaveTextContent('avalai');
 	});
 
+	it('never says all were sent while a message is still waiting', async () => {
+		vi.mocked(ov.siteOverview).mockResolvedValue({ ...healthy, outbox: { ...healthy.outbox, pending: 2, waiting_since: '2026-12-22T08:00:00Z' } });
+		render(Page);
+		await waitFor(() => expect(screen.getByTestId('failed')).toHaveTextContent('۲ پیام هنوز فرستاده نشده'));
+		expect(screen.getByTestId('failed')).not.toHaveTextContent(T.failedNone);
+	});
+
 	it('shows balance, this month’s spend, today’s visitors and failed sends as links', async () => {
 		vi.mocked(ov.siteOverview).mockResolvedValue({ ...healthy, outbox: { ...healthy.outbox, failed: 3 } });
 		render(Page);
@@ -123,11 +130,26 @@ describe('dashboard home (site overview)', () => {
 		expect(within(screen.getByTestId('week')).getAllByText(T.week).length).toBeGreaterThan(0);
 	});
 
+	it('says when requests arrive but nobody is alerted, and leads to the notifications page', async () => {
+		vi.mocked(ov.siteOverview).mockResolvedValue({
+			...healthy,
+			health: { level: 'degraded', checks: healthy.health.checks },
+			alerts: { unheard: true }
+		});
+		render(Page);
+		const status = await screen.findByTestId('status');
+		expect(status).toHaveTextContent(T.alertsUnheard);
+		expect(within(status).getByRole('link', { name: new RegExp(T.health) })).toHaveAttribute(
+			'href',
+			'/admin/settings/notify'
+		);
+	});
+
 	it('names what needs attention when the site is not healthy', async () => {
 		vi.mocked(ov.siteOverview).mockResolvedValue({
 			...healthy,
 			health: { level: 'degraded', checks: healthy.health.checks },
-			outbox: { pending: 0, failed: 2, failed_24h: 2, stuck: false },
+			outbox: { pending: 0, failed: 2, failed_24h: 2, stuck: false, waiting_since: null },
 			backup: { last_at: '2026-12-01T02:00:00.000Z', overdue: true }
 		});
 		render(Page);

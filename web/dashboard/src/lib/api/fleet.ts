@@ -42,6 +42,8 @@ export interface FleetStatus {
 	hosts: HostRow[];
 	/** The domain new sites get (`<site>.<zone>`); `null` until the operator sets it. */
 	zone: string | null;
+	/** What keeps an accepted request from being built: `zone` (no domain for new sites), `sms` (no SMS provider). */
+	provision_blockers?: string[];
 }
 
 export const fleetStatus = () => request<FleetStatus>('GET', '/v1/fleet/status');
@@ -57,8 +59,18 @@ export interface SiteRequest {
 	consent: boolean;
 	host_id: string;
 	state: string;
+	job_step?: string | null;
+	/** Why a build has been silent too long; it is still followed. */
+	waiting?: string | null;
+	/** When it was last sent to its host (RFC 3339). */
+	since?: string | null;
 	failed_step?: string | null;
 	link_sent?: boolean;
+	/** Absent on a request from before this was asked. */
+	purpose?: string | null;
+	/** The lead this request was made from. */
+	lead_id?: string | null;
+	holds_name?: boolean;
 }
 
 export interface NewSiteRequest {
@@ -66,9 +78,28 @@ export interface NewSiteRequest {
 	pack: string;
 	business_name: string;
 	city: string;
+	/** The landline the site shows. Not the owner's mobile. */
+	public_phone?: string;
+	/** The mobile the site shows. Not the owner's mobile. */
+	public_mobile?: string;
+	address?: string;
+	map_link?: string;
+	instagram?: string;
+	hours?: string;
+	tagline?: string;
+	/** One of the pack's looks, by id; left out = the pack as written. */
+	look?: string;
+	/** A sample to show someone, or a real customer's site. */
+	purpose?: 'sample' | 'client';
+	/** Fill the demo with the pack's made-up sample rows. */
+	sample_data?: boolean;
+	primary_color?: string;
+	accent_color?: string;
+	/** The owner's own mobile: the sign-in link goes here and it is never shown on the site. */
 	phone: string;
 	consent: boolean;
 	host_id: string;
+	lead_id?: string;
 }
 
 export const listSiteRequests = () =>
@@ -79,6 +110,6 @@ export const listSiteRequests = () =>
 
 const command = <T>(name: string, input: unknown) => request<T>('POST', `/v1/commands/${name}`, input);
 export const requestSite = (input: NewSiteRequest) => command<{ id: string }>('fleet.site.request', input);
-/** `fleet.site.accept`, `fleet.site.suspend` or `fleet.site.resume` on one request. */
-export const siteAction = (verb: 'accept' | 'suspend' | 'resume', id: string) =>
+/** `fleet.site.accept`, `.retry`, `.stop_waiting`, `.suspend` or `.resume` on one request. */
+export const siteAction = (verb: 'accept' | 'retry' | 'stop_waiting' | 'suspend' | 'resume', id: string) =>
 	command<{ id: string; job_id: string }>(`fleet.site.${verb}`, { id });

@@ -11,6 +11,14 @@ use karb_server::{
 };
 use std::path::{Path, PathBuf};
 
+/// A pack as the content tests apply it: a demonstration pack is taken
+/// without its demo data here (`pack_demo.rs` holds the rule).
+fn from_path(dir: &Path) -> anyhow::Result<pack::Pack> {
+    let mut p = pack::from_path(dir)?;
+    p.demo_only = false;
+    Ok(p)
+}
+
 async fn demo_site() -> (AppState, tempfile::TempDir) {
     let dir = tempfile::tempdir().unwrap();
     let mut modules: Vec<Box<dyn Module>> = vec![Box::new(SiteModule)];
@@ -95,7 +103,7 @@ async fn every_pack_applies_on_the_demo_build_and_twice_adds_nothing() {
     };
     for dir in pack_dirs() {
         let name = dir.file_name().unwrap().to_string_lossy().into_owned();
-        let p = pack::from_path(&dir).unwrap_or_else(|e| panic!("{name}: {e:#}"));
+        let p = from_path(&dir).unwrap_or_else(|e| panic!("{name}: {e:#}"));
         let (state, _d) = demo_site().await;
 
         let preview = pack::apply(&state, &p, &vars, true)
@@ -133,12 +141,31 @@ async fn every_pack_applies_on_the_demo_build_and_twice_adds_nothing() {
         assert!(!state.modules.is_enabled("fleet"), "{name}: fleet is on");
         let menu = menu_entities(&state);
         let types: Vec<&str> = menu.iter().map(|(t, ..)| t.as_str()).collect();
-        for prefix in ["fleet_", "crm_", "kb_", "faq_"] {
-            assert!(
-                !types.iter().any(|t| t.starts_with(prefix)),
+        // A module's screens are in the menu only when the pack lists it
+        // (the showcase pack lists them all); the control room's never.
+        for (prefix, module) in [
+            ("fleet_", "fleet"),
+            ("crm_", "crm"),
+            ("kb_", "knowledge"),
+            ("faq_", "faq"),
+        ] {
+            assert_eq!(
+                types.iter().any(|t| t.starts_with(prefix)),
+                wanted.iter().any(|m| m == module),
                 "{name}: {prefix}* in the menu: {types:?}"
             );
         }
+        // What a pack's own modules put under «محتوا» beside pages and posts.
+        let lists = |m: &str| wanted.iter().any(|w| w == m);
+        let in_content = |t: &str| {
+            ["page", "post"].contains(&t)
+                || t.starts_with("shop_")
+                || (t.starts_with("faq_") && lists("faq"))
+                || (t.starts_with("kb_") && lists("knowledge"))
+                || (t.starts_with("seo_") && lists("seo"))
+                || (t == "redirects_rule" && lists("redirects"))
+                || (t == "alias" && lists("aliases"))
+        };
         let shop = wanted.iter().any(|m| m == "shop");
         assert_eq!(
             types.iter().any(|t| t.starts_with("shop_")),
@@ -164,9 +191,9 @@ async fn every_pack_applies_on_the_demo_build_and_twice_adds_nothing() {
             assert!(booking.iter().any(|(t, _, a)| t == "resource_unit" && *a));
             assert!(!types.contains(&"booking") && !types.contains(&"booking_settings"));
             assert!(
-                !menu.iter().any(|(t, s, _)| s == "content"
-                    && !["page", "post"].contains(&t.as_str())
-                    && !t.starts_with("shop_")),
+                !menu
+                    .iter()
+                    .any(|(t, s, _)| s == "content" && !in_content(t)),
                 "{name}: booking screens under content: {menu:?}"
             );
         } else {
@@ -244,8 +271,8 @@ async fn pack_v2_applied_on_a_v1_site_changes_no_page() {
         if !frozen_pack_dir(&name).is_dir() {
             continue;
         }
-        let v1 = pack::from_path(&frozen_pack_dir(&name)).unwrap();
-        let v2 = pack::from_path(&dir).unwrap();
+        let v1 = from_path(&frozen_pack_dir(&name)).unwrap();
+        let v2 = from_path(&dir).unwrap();
         // Version 3 of the dental pack (its full version) keeps the slugs of
         // version 1, so the same holds for it.
         assert_eq!(v1.version, 1, "{name}");
@@ -269,9 +296,14 @@ async fn pack_v2_applied_on_a_v1_site_changes_no_page() {
         let changes = pack::apply(&state, &v2, &vars, false)
             .await
             .unwrap_or_else(|e| panic!("{name} v2: {e:#}"));
+        // A pack may have gained demo rows since version 1 (shop step 1 gave
+        // the handicrafts shop two more products, with their pictures): a
+        // new seed row and its media are added, and touch no page.
         let added: Vec<String> = changes
             .iter()
-            .filter(|c| matches!(c, PackChange::Added { .. }))
+            .filter(|c| {
+                matches!(c, PackChange::Added { kind, .. } if kind != "seed" && kind != "media")
+            })
             .map(ToString::to_string)
             .collect();
         assert_eq!(added, ["+ layout layout"], "{name}: {changes:?}");
@@ -317,8 +349,8 @@ fn strings(v: &serde_json::Value, out: &mut Vec<String>) {
 #[test]
 fn dental_leads_is_the_dental_pack_without_booking() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../packs");
-    let full = pack::from_path(&root.join("dental")).unwrap();
-    let leads = pack::from_path(&root.join("dental-leads")).unwrap();
+    let full = from_path(&root.join("dental")).unwrap();
+    let leads = from_path(&root.join("dental-leads")).unwrap();
     assert_eq!(leads.id, "dental-leads");
     assert_eq!(leads.modules.as_deref(), Some(&["leads".to_owned()][..]));
     assert!(
@@ -369,7 +401,7 @@ async fn every_direction_of_every_pack_applies() {
     let mut shipped = std::collections::BTreeMap::new();
     for dir in pack_dirs() {
         let name = dir.file_name().unwrap().to_string_lossy().into_owned();
-        let p = pack::from_path(&dir).unwrap_or_else(|e| panic!("{name}: {e:#}"));
+        let p = from_path(&dir).unwrap_or_else(|e| panic!("{name}: {e:#}"));
         let choices = pack::directions(&p);
         assert_eq!(choices[0].id, pack::DEFAULT_DIRECTION, "{name}");
         shipped.insert(name.clone(), choices.len() - 1);
@@ -408,5 +440,117 @@ async fn every_direction_of_every_pack_applies() {
     }
     for name in ["dental", "dental-leads", "engineering"] {
         assert_eq!(shipped[name], 2, "{name}");
+    }
+}
+
+/// "Manifests seed, the dashboard owns": after the first apply the owner's
+/// module switches stand. A second apply keeps a module the owner switched
+/// on, says so in the dry run, switches back on a listed module the owner
+/// switched off, and never switches one off.
+#[tokio::test]
+async fn a_second_apply_keeps_the_modules_the_owner_switched_on() {
+    use karb_core::{
+        auth::{Actor, ActorKind},
+        ctx::Ctx,
+    };
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../packs/dental");
+    let p = from_path(&root).unwrap();
+    let (state, _dir) = demo_site().await;
+    pack::apply(&state, &p, &PackVars::default(), false)
+        .await
+        .unwrap();
+    assert!(
+        !state.modules.is_enabled("crm"),
+        "the first apply sets the list"
+    );
+    assert!(state.modules.is_enabled("leads"));
+
+    // The owner, in the dashboard: the full CRM on, the request form off.
+    let owner = Ctx::system(Actor {
+        sub: "user:owner".to_owned(),
+        username: "owner".to_owned(),
+        perms: vec!["modules:write".to_owned()],
+        kind: ActorKind::Human,
+    });
+    for (module, enabled) in [("crm", true), ("leads", false)] {
+        let input = serde_json::json!({"module": module, "enabled": enabled});
+        state
+            .commands
+            .run(&owner, "modules.set_enabled", input)
+            .await
+            .unwrap();
+    }
+
+    let change = |kept: bool, slug: &str| {
+        let (kind, slug) = ("module".to_owned(), slug.to_owned());
+        if kept {
+            PackChange::Kept { kind, slug }
+        } else {
+            PackChange::Added { kind, slug }
+        }
+    };
+    let preview = pack::apply(&state, &p, &PackVars::default(), true)
+        .await
+        .unwrap();
+    assert!(
+        preview.contains(&change(true, "crm on (not in the pack's list)")),
+        "{preview:?}"
+    );
+    assert!(preview.contains(&change(false, "leads on")), "{preview:?}");
+    assert!(state.modules.is_enabled("crm") && !state.modules.is_enabled("leads"));
+
+    let second = pack::apply(&state, &p, &PackVars::default(), false)
+        .await
+        .unwrap();
+    assert_eq!(second, preview, "the dry run reports what the apply does");
+    assert!(
+        state.modules.is_enabled("crm"),
+        "the owner's module is still on"
+    );
+    assert!(
+        state.modules.is_enabled("leads"),
+        "a listed module is back on"
+    );
+    assert!(
+        !second
+            .iter()
+            .any(|c| matches!(c, PackChange::Added { slug, .. } if slug.ends_with(" off"))),
+        "a second apply switched a module off: {second:?}"
+    );
+}
+
+/// The three shop demo packs sell by «درخواست خرید» (shop step 1 has no
+/// cart, payment or order): none of their shop rows (a category, a product,
+/// its description, attributes and the alt text of its pictures) says
+/// otherwise, and each pack shows at least twelve products.
+#[test]
+fn the_shop_rows_of_the_demo_packs_speak_of_no_cart_or_order() {
+    for name in ["mobile-shop", "handicrafts", "restaurant"] {
+        let dir = pack_dirs()
+            .into_iter()
+            .find(|d| d.file_name().is_some_and(|f| f == name))
+            .unwrap_or_else(|| panic!("no pack {name}"));
+        let pack: serde_json::Value =
+            serde_json::from_str(&std::fs::read_to_string(dir.join("pack.json")).unwrap()).unwrap();
+        let rows: Vec<&serde_json::Value> = pack["seed"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|r| r["type"] == "shop_category" || r["type"] == "shop_product")
+            .collect();
+        let products = rows.iter().filter(|r| r["type"] == "shop_product").count();
+        assert!(products >= 12, "{name}: {products} products");
+        let english = ["cart", "basket", "checkout", "payment", "order", "orders"];
+        for row in rows {
+            let text = row["data"].to_string();
+            for stem in ["سبد", "پرداخت", "سفارش", "تسویه"] {
+                assert!(!text.contains(stem), "{name}: «{stem}» in {text}");
+            }
+            let found: Vec<&str> = text
+                .split(|c: char| !c.is_alphanumeric())
+                .filter(|w| english.contains(&w.to_lowercase().as_str()))
+                .collect();
+            assert_eq!(found, [""; 0], "{name}: {text}");
+        }
     }
 }

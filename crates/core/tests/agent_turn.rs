@@ -1561,6 +1561,32 @@ async fn the_style_schema_the_assistant_sees_lists_every_step() {
             .cloned()
             .collect()
     };
+    // Gap G1: the full width is a step of a section's width, with one sentence.
+    assert_eq!(steps("width"), ["narrow", "full"].map(|s| json!(s)));
+    assert!(
+        seen[0].messages[0]
+            .content
+            .contains("A section with width full runs from edge to edge of the screen")
+    );
+    // Steps on a node (#670 package 1): size, and the palette beside the bands.
+    assert_eq!(
+        steps("size"),
+        ["sm", "md", "lg", "xl", "2xl", "display"].map(|s| json!(s))
+    );
+    let surface = steps("surface");
+    assert_eq!(surface.len(), 13);
+    assert_eq!(
+        surface[..5],
+        ["light", "muted", "brand", "inverse", "tone-1"].map(|s| json!(s))
+    );
+    assert_eq!(
+        surface[10..],
+        ["blend-1", "blend-2", "blend-3"].map(|s| json!(s))
+    );
+    let system = &seen[0].messages[0].content;
+    assert!(system.contains("may take size (sm, md, lg, xl, 2xl, display)"));
+    assert!(system.contains("tone-1 to tone-6, blend-1 to blend-3"));
+    assert!(system.contains("never write a colour or a gradient"));
     assert_eq!(steps("enter"), ["fade", "rise", "zoom"].map(|s| json!(s)));
     assert_eq!(steps("hover"), ["lift", "glow"].map(|s| json!(s)));
     assert!(
@@ -2265,4 +2291,123 @@ impl karb_core::capability::AiProvider for Between {
         }
         self.inner.complete(req).await
     }
+}
+
+// ---- Steps on a node (#670 package 1) ----
+
+/// A page `steps`: a heading and a box holding a paragraph.
+async fn steps_page(t: &T, heading_style: Value) -> String {
+    let doc = json!({"sections": [{"blocks": [
+        {"id": "h", "type": "heading", "props": {"text": "تیتر", "level": 2}, "style": heading_style},
+        {"id": "bx", "type": "box", "props": {}, "children": [
+            {"id": "p", "type": "paragraph", "props": {"text": "نوشته"}}]}]}]});
+    let page = json!({"slug": "steps", "title": "گام‌ها", "published": true, "doc": doc});
+    let made = t
+        .deps
+        .commands
+        .run(&t.human, "page.create", json!({"data": page}))
+        .await
+        .unwrap();
+    made["id"].as_str().unwrap().to_owned()
+}
+
+#[tokio::test]
+async fn the_assistant_sets_a_size_and_a_palette_surface() {
+    let t = setup(vec![]).await;
+    let page_id = steps_page(&t, json!({"space_after": "m"})).await;
+    let change = json!({"page_id": page_id, "ops": [
+        {"op": "style", "id": "h", "style": {"size": "display"}},
+        {"op": "style", "id": "section-1", "style": {"surface": "blend-1"}},
+        {"op": "style", "id": "bx", "style": {"surface": "tone-2"}}]});
+    t.fake.script.lock().unwrap().extend([
+        call("read__page", &json!({"id": page_id}).to_string()),
+        call("page__change", &change.to_string()),
+        text("تیتر را بزرگ و زمینه را رنگی کردم."),
+    ]);
+    let out = run_turn(&t.deps, &t.agent, None, "تیتر بزرگ‌تر و زمینه رنگی شود")
+        .await
+        .unwrap();
+    let id = out.changeset_id.expect("a changeset");
+    let view = t.deps.changesets.get(&id).await.unwrap().unwrap();
+    let after = serde_json::to_value(&view.changes[0].after.doc).unwrap();
+    let section = &after["sections"][0];
+    assert_eq!(section["band"], "blend-1");
+    assert_eq!(
+        section["blocks"][0]["style"],
+        json!({"space_after": "m", "size": "display"})
+    );
+    assert_eq!(section["blocks"][1]["style"], json!({"surface": "tone-2"}));
+    // The read told it of no unread key: every key reads.
+    let tools = tool_messages(&t, &out.conversation_id).await;
+    assert!(
+        !tools[0].content.contains("style_problems"),
+        "{}",
+        tools[0].content
+    );
+    // A colour is refused to the assistant as to a person.
+    let raw = json!({"page_id": page_id, "ops": [
+        {"op": "style", "id": "bx", "style": {"surface": "#F2B84B"}}]});
+    t.fake
+        .script
+        .lock()
+        .unwrap()
+        .extend([call("page__change", &raw.to_string()), text("نشد.")]);
+    let out = run_turn(&t.deps, &t.agent, None, "زمینه زرد شود")
+        .await
+        .unwrap();
+    assert!(out.changeset_id.is_none());
+    let tools = tool_messages(&t, &out.conversation_id).await;
+    assert!(
+        tools[0].content.contains("style.value"),
+        "{}",
+        tools[0].content
+    );
+    // A new block with a style key this version cannot read is refused too,
+    // never added without it.
+    let add = json!({"page_id": page_id, "block": {"id": "n1", "type": "heading",
+        "props": {"text": "نو"}, "style": {"size": "lg", "glow": "soft"}}});
+    t.fake
+        .script
+        .lock()
+        .unwrap()
+        .extend([call("page__add_block", &add.to_string()), text("نشد.")]);
+    let out = run_turn(&t.deps, &t.agent, None, "یک تیتر درخشان بگذار")
+        .await
+        .unwrap();
+    assert!(out.changeset_id.is_none());
+    let tools = tool_messages(&t, &out.conversation_id).await;
+    let said = &tools[0].content;
+    assert!(said.contains("style.unknown"), "{said}");
+}
+
+#[tokio::test]
+async fn the_assistant_is_told_of_a_style_key_this_version_cannot_read() {
+    let t = setup(vec![]).await;
+    let page_id = steps_page(&t, json!({"space_after": "m"})).await;
+    // A later version wrote a key and a step this one does not have.
+    let later = "UPDATE site_page SET data = json_set(data, \
+        '$.doc.sections[0].blocks[0].style.glow', 'soft', \
+        '$.doc.sections[0].blocks[0].style.size', '9xl') WHERE id = ?";
+    let done = sqlx::query(later)
+        .bind(&page_id)
+        .execute(&t.pool)
+        .await
+        .unwrap();
+    assert_eq!(done.rows_affected(), 1);
+    t.fake.script.lock().unwrap().extend([
+        call("read__page", &json!({"id": page_id}).to_string()),
+        text("دیدم."),
+    ]);
+    let out = run_turn(&t.deps, &t.agent, None, "صفحه را ببین")
+        .await
+        .unwrap();
+    let tools = tool_messages(&t, &out.conversation_id).await;
+    let row: Value = serde_json::from_str(&tools[0].content).unwrap();
+    assert_eq!(
+        row["style_problems"],
+        json!([
+            ["/doc/sections/0/blocks/0/style/glow", "style.unknown"],
+            ["/doc/sections/0/blocks/0/style/size", "style.value"]
+        ])
+    );
 }

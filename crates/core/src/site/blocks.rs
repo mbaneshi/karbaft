@@ -337,9 +337,11 @@ fn check_base_block(b: &ModuleBlock, groups: &[(&str, &str)]) -> anyhow::Result<
         );
     }
     let own = b.def.layout.style;
+    let leaf = b.def.layout.accepts == Accepts::Nothing;
     anyhow::ensure!(
-        b.def.layout.accepts != Accepts::Nothing || own.is_empty(),
-        "base block {t}: a leaf takes no style keys of its own"
+        own.iter()
+            .all(|k| super::node::LEAF_STYLE.contains(k) == leaf),
+        "base block {t}: a leaf declares only look keys, a container none of them"
     );
     for (i, k) in own.iter().enumerate() {
         let known = super::node::STYLE_KEYS.contains(k) && !["space_block", "width"].contains(k);

@@ -28,6 +28,7 @@ use crate::forms::{ClientKey, RateLimiter};
 use crate::problem::Problem;
 use crate::public::{base_ctx, server_error};
 use crate::storage::{MemberLimits, SubjectResolver};
+use crate::wording::t;
 use axum::{
     Form, Json, Router,
     extract::{DefaultBodyLimit, FromRequestParts, Query, State},
@@ -44,6 +45,7 @@ use karb_core::{
     ctx::Ctx,
     end_user::{self, CodeError},
     storage::{BlobError, Scope, Storage, StorageError},
+    text::Lang,
 };
 use minijinja::context;
 use serde::Deserialize;
@@ -265,13 +267,49 @@ impl FromRequestParts<AppState> for MaybeSubject {
 
 // ------------------------------------------------------------- rendering
 
-const T_PHONE: &str = "شمارهٔ موبایل درست نیست. یک شمارهٔ موبایل ایرانی بنویسید، مثل ۰۹۱۲۱۲۳۴۵۶۷.";
-const T_TOO_MANY: &str = "درخواست‌ها بیش از حد بود. کمی بعد دوباره امتحان کنید.";
-const T_SMS_DOWN: &str = "فرستادن پیامک الان ممکن نشد. چند دقیقهٔ دیگر دوباره امتحان کنید.";
-const T_WRONG: &str = "کد درست نیست.";
-const T_NO_CODE: &str = "این کد دیگر معتبر نیست. یک کد تازه بگیرید.";
-const T_BURNT: &str = "کد چند بار اشتباه وارد شد و باطل شد. یک کد تازه بگیرید.";
-const T_CONFIRM: &str = "برای پاک کردن حساب، گزینهٔ تأیید را بزنید.";
+// Keys of the wording table (`crate::wording`), in fa, ar and en.
+const T_PHONE: Msg = Msg::Plain("member_err_phone");
+const T_TOO_MANY: Msg = Msg::Plain("member_err_too_many");
+const T_SMS_DOWN: Msg = Msg::Plain("member_err_sms");
+const T_NO_CODE: Msg = Msg::Plain("member_err_no_code");
+const T_BURNT: Msg = Msg::Plain("member_err_burnt");
+const T_CONFIRM: Msg = Msg::Plain("member_err_confirm");
+
+/// A message of the page, said in the site's language when it is rendered.
+#[derive(Clone, Copy)]
+enum Msg {
+    Plain(&'static str),
+    /// A sentence with a count in it (`{n}`).
+    Count(&'static str, i64),
+}
+
+impl Msg {
+    fn text(self, lang: Lang) -> String {
+        match self {
+            Msg::Plain(key) => t(lang, key).to_owned(),
+            Msg::Count(key, n) => t(lang, key).replace("{n}", &number(lang, n)),
+        }
+    }
+}
+
+/// A number as the language writes it: Persian digits on a Persian site,
+/// Latin digits on the others (as the rest of the public site does).
+fn number(lang: Lang, n: i64) -> String {
+    match lang {
+        Lang::Fa => fa_digits(&n.to_string()),
+        Lang::Ar | Lang::En => n.to_string(),
+    }
+}
+
+/// The wording for `key` as HTML: its own text escaped, then each `{mark}`
+/// replaced by ready HTML.
+fn sentence(lang: Lang, key: &str, parts: &[(&str, &str)]) -> minijinja::Value {
+    let mut html = minijinja::HtmlEscape(t(lang, key)).to_string();
+    for (mark, with) in parts {
+        html = html.replace(mark, with);
+    }
+    minijinja::Value::from_safe_string(html)
+}
 
 #[derive(Default)]
 struct View<'a> {
@@ -279,32 +317,61 @@ struct View<'a> {
     phone: &'a str,
     hint: String,
     next: &'a str,
-    error: Option<String>,
-    notice: Option<String>,
-    since: String,
+    error: Option<Msg>,
+    notice: Option<Msg>,
+    /// The stored time the account was made.
+    since: &'a str,
     sessions: i64,
 }
 
+/// The Arabic and English sentences name the code's digits and its minutes in
+/// the plural, which holds from 3 to 10.
+const _: () = assert!(
+    end_user::CODE_DIGITS >= 3
+        && end_user::CODE_DIGITS <= 10
+        && end_user::CODE_TTL_SECS / 60 >= 3
+        && end_user::CODE_TTL_SECS / 60 <= 10
+);
+
 async fn render(state: &AppState, status: StatusCode, v: View<'_>) -> Response {
     let (site, theme) = base_ctx(state).await;
+    // The language of the header and footer around the page.
+    let lang = site
+        .get_attr("lang")
+        .map(|l| crate::wording::lang_of(&l.to_string()))
+        .unwrap_or(Lang::Fa);
+    let ttl_minutes = number(lang, end_user::CODE_TTL_SECS / 60);
+    let hint = format!(
+        "<span class=\"ltr\">{}</span>",
+        minijinja::HtmlEscape(&v.hint)
+    );
     let ctx = context! {
+        intro => sentence(lang, "member_intro", &[("{digits}", &number(lang, end_user::CODE_DIGITS as i64))]),
+        code_sent => sentence(lang, "member_code_sent", &[("{hint}", &hint), ("{minutes}", &ttl_minutes)]),
+        privacy => sentence(lang, "member_privacy", &[("{link}", "<a href=\"/privacy\">"), ("{end}", "</a>")]),
         site, theme,
         step => v.step,
         phone => v.phone,
         hint => v.hint,
         next => v.next,
         next_q => query_encode(v.next),
-        error => v.error,
-        notice => v.notice,
-        since => v.since,
-        sessions => fa_digits(&v.sessions.to_string()),
+        error => v.error.map(|m| m.text(lang)),
+        notice => v.notice.map(|m| m.text(lang)),
+        since => day(state, lang, v.since),
+        sessions => number(lang, v.sessions),
         code_digits => end_user::CODE_DIGITS,
-        ttl_minutes => fa_digits(&(end_user::CODE_TTL_SECS / 60).to_string()),
+        ttl_minutes => ttl_minutes,
     };
     match state.renderer.render("member.html", ctx) {
         Ok(html) => (
             status,
-            [(header::CACHE_CONTROL, HeaderValue::from_static("no-store"))],
+            [
+                (header::CACHE_CONTROL, HeaderValue::from_static("no-store")),
+                (
+                    header::HeaderName::from_static("x-robots-tag"),
+                    HeaderValue::from_static("noindex"),
+                ),
+            ],
             Html(html),
         )
             .into_response(),
@@ -379,13 +446,17 @@ fn fa_digits(s: &str) -> String {
         .collect()
 }
 
-/// A stored UTC timestamp as a Persian Jalali day in the site's zone,
-/// e.g. `۱۷ آذر ۱۴۰۵`.
-fn jalali_day(state: &AppState, stored: &str) -> String {
-    let Ok(t) = DateTime::parse_from_rfc3339(stored) else {
+/// A stored UTC timestamp as a day in the site's zone: the Persian Jalali
+/// day on a Persian site (`۱۷ آذر ۱۴۰۵`), the plain day on the others
+/// (`2026-12-08`, as the blog and booking pages show it).
+fn day(state: &AppState, lang: Lang, stored: &str) -> String {
+    let Ok(at) = DateTime::parse_from_rfc3339(stored) else {
         return String::new();
     };
-    let local = t.with_timezone(&state.config.tz());
+    let local = at.with_timezone(&state.config.tz());
+    if lang != Lang::Fa {
+        return local.format("%Y-%m-%d").to_string();
+    }
     let (y, m, d) = karb_core::jalali::to_jalali(local.year(), local.month(), local.day());
     fa_digits(&format!(
         "{d} {} {y}",
@@ -412,11 +483,18 @@ async fn sign_in_page(
     if who.is_some() {
         return see_other(next);
     }
+    // No provider to carry a code: say so instead of a form that would fail.
+    // A set provider does not prove that it delivers.
+    let step = if state.end_users.sms_ready() {
+        "phone"
+    } else {
+        "unavailable"
+    };
     render(
         &state,
         StatusCode::OK,
         View {
-            step: "phone",
+            step,
             next,
             ..View::default()
         },
@@ -451,11 +529,18 @@ async fn send_code(
     if !eu.enabled() {
         return not_found(&state).await;
     }
+    if !state.end_users.sms_ready() {
+        let view = View {
+            step: "unavailable",
+            ..View::default()
+        };
+        return render(&state, StatusCode::SERVICE_UNAVAILABLE, view).await;
+    }
     let next = safe_next(f.next.as_deref());
-    let phone_form = |error: &str| View {
+    let phone_form = |error: Msg| View {
         step: "phone",
         next,
-        error: Some(error.to_owned()),
+        error: Some(error),
         ..View::default()
     };
     let Ok(phone) = end_user::normalize(&f.phone) else {
@@ -466,7 +551,7 @@ async fn send_code(
         )
         .await;
     };
-    let code_form = |error: Option<String>, notice: Option<String>| View {
+    let code_form = |error: Option<Msg>, notice: Option<Msg>| View {
         step: "code",
         phone: &phone,
         hint: end_user::phone_hint(&phone),
@@ -505,10 +590,7 @@ async fn send_code(
         Ok(i) => i,
         Err(CodeError::TooSoon { wait_secs }) => {
             // The last code is still live: show its form again.
-            let msg = format!(
-                "کد قبلی هنوز معتبر است. برای کد تازه {} ثانیهٔ دیگر صبر کنید.",
-                fa_digits(&wait_secs.to_string())
-            );
+            let msg = Msg::Count("member_wait", wait_secs);
             return render(&state, StatusCode::OK, code_form(None, Some(msg))).await;
         }
         Err(CodeError::InvalidPhone) => {
@@ -525,10 +607,11 @@ async fn send_code(
     eu.codes_by_phone.record(&phone, now);
     eu.codes_site.record("site", now);
     let site = state.live.site().name.clone();
-    let text = format!(
-        "کد ورود شما به {site}: {}\nاین کد را به کسی ندهید.",
-        issued.code
-    );
+    // The message speaks the site's base language, as the page does.
+    let (lang, _) = crate::language::available(&state).await;
+    let text = t(lang, "member_sms")
+        .replace("{code}", &issued.code)
+        .replace("{site}", &site);
     if let Err(e) = eu.sms.send_code(&issued.phone, &issued.code, &text).await {
         // Never the number or the text in the log.
         let kind = match e {
@@ -578,24 +661,24 @@ async fn verify(
             View {
                 step: "phone",
                 next,
-                error: Some(T_PHONE.to_owned()),
+                error: Some(T_PHONE),
                 ..View::default()
             },
         )
         .await;
     };
-    let code_form = |error: &str| View {
+    let code_form = |error: Msg| View {
         step: "code",
         phone: &phone,
         hint: end_user::phone_hint(&phone),
         next,
-        error: Some(error.to_owned()),
+        error: Some(error),
         ..View::default()
     };
-    let phone_form = |error: &str| View {
+    let phone_form = |error: Msg| View {
         step: "phone",
         next,
-        error: Some(error.to_owned()),
+        error: Some(error),
         ..View::default()
     };
     let now = state.clock.now();
@@ -621,11 +704,8 @@ async fn verify(
             .into_response(),
         Err(CodeError::WrongCode { left }) => {
             eu.wrong_by_ip.record(&client, now);
-            let msg = format!(
-                "{T_WRONG} {} بار دیگر می‌توانید امتحان کنید.",
-                fa_digits(&left.to_string())
-            );
-            render(&state, StatusCode::UNPROCESSABLE_ENTITY, code_form(&msg)).await
+            let msg = Msg::Count("member_err_wrong", left);
+            render(&state, StatusCode::UNPROCESSABLE_ENTITY, code_form(msg)).await
         }
         Err(CodeError::Burnt) => {
             eu.wrong_by_ip.record(&client, now);
@@ -673,14 +753,14 @@ async fn account(
         Ok(None) => return see_other("/u/sign-in"),
         Err(e) => return server_error(&state, "loading an account", &e),
     };
-    let error = q.erase_error.is_some().then(|| T_CONFIRM.to_owned());
+    let error = q.erase_error.is_some().then_some(T_CONFIRM);
     render(
         &state,
         StatusCode::OK,
         View {
             step: "account",
             hint: end_user::phone_hint(&user.phone),
-            since: jalali_day(&state, &user.created_at),
+            since: &user.created_at,
             sessions: user.sessions,
             error,
             ..View::default()

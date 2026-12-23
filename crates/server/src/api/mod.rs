@@ -21,6 +21,8 @@ pub mod end_users;
 pub mod entities;
 pub mod fleet;
 pub mod inbox;
+#[cfg(feature = "mcp")]
+pub mod mcp;
 pub mod modules;
 pub mod onboarding;
 pub mod outbox;
@@ -29,6 +31,8 @@ pub mod plans;
 pub mod settings;
 pub mod site;
 pub mod storage;
+#[cfg(feature = "studio")]
+pub mod studio;
 pub mod theme;
 pub mod translations;
 pub mod views;
@@ -56,6 +60,8 @@ const GROUPS: &[fn() -> Router<AppState>] = &[
     daftar::routes,
     theme::routes,
     storage::routes,
+    #[cfg(feature = "studio")]
+    studio::routes,
     plans::routes,
     end_users::routes,
     bot::routes,
@@ -66,6 +72,8 @@ const GROUPS: &[fn() -> Router<AppState>] = &[
     translations::routes,
     inbox::routes,
     views::routes,
+    #[cfg(feature = "mcp")]
+    mcp::routes,
 ];
 
 /// All `/v1` routes, behind the same-origin guard for mutations.

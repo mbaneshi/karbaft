@@ -21,6 +21,7 @@ export const OVERVIEW = {
 	outboxFailed: 'Failed sends in the last 24 hours',
 	outboxStuck: 'Message sending is behind',
 	backupOverdue: 'The daily backup was not made',
+	alertsUnheard: 'Requests arrive but nobody is alerted. Set up notifications',
 
 	version: 'Version',
 	build: 'Build ',
@@ -54,6 +55,7 @@ export const OVERVIEW = {
 	visitsToday: "Today's visitors",
 	failed: 'Failed sends',
 	failedNone: 'Everything was sent',
+	waiting: (n: string, since: string) => `${n} message(s) not sent yet (since ${since})`,
 	failedSome: 'Open to send again',
 	week: 'Visitors in the last seven days',
 	allVisits: 'All visit statistics'

@@ -10,7 +10,7 @@
 
 use karb_core::sdk::{
     Autonomy, Command, CommandError, Ctx, Db, Entity, FieldErrors, JobDecl, Lane, Module,
-    ModuleBuilder, Value, anyhow, async_trait, json, sqlx,
+    ModuleBuilder, SqliteConnection, Value, anyhow, async_trait, json, sqlx,
 };
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -46,7 +46,7 @@ pub enum Verification {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[schemars(extend("x-order" = [
     "name", "category", "city", "district", "address", "website", "phone",
-    "source", "source_ref", "collected_at", "verification", "usage_restrictions", "score", "score_reason",
+    "source", "source_ref", "collected_at", "verification", "verified_at", "usage_restrictions", "score", "score_reason",
     "do_not_contact", "notes"
 ],
     "x-icon" = "map-pin",
@@ -98,6 +98,10 @@ pub struct Business {
     #[serde(default)]
     #[schemars(extend("x-label" = "بررسی"))]
     pub verification: Verification,
+    /// When a person checked the business at its source.
+    #[serde(default)]
+    #[schemars(extend("x-label" = "تاریخ بررسی", "x-widget" = "datetime"))]
+    pub verified_at: Option<String>,
     #[serde(default)]
     #[schemars(
         length(max = 500),
@@ -111,6 +115,16 @@ pub struct Business {
     #[serde(default)]
     #[schemars(length(max = 300), extend("x-label" = "دلیل امتیاز", "x-widget" = "text"))]
     pub score_reason: String,
+    /// The score and reason the client loop last wrote, so a person's own are
+    /// left alone. Never edited by hand.
+    #[serde(default)]
+    #[schemars(extend("x-label" = "امتیاز خودکار", "x-hidden" = true))]
+    pub scored_as: String,
+    /// When the client loop wrote this business's first message; it writes
+    /// one only once, even after the deal is deleted. Never edited by hand.
+    #[serde(default)]
+    #[schemars(extend("x-label" = "نخستین پیش‌نویس", "x-widget" = "datetime", "x-hidden" = true))]
+    pub first_draft_at: Option<String>,
     /// Wins over everything: outreach to this business is refused.
     #[serde(default)]
     #[schemars(extend("x-label" = "تماس نگیرید", "x-hint" = "روشن: هیچ پیام ارسالی برای این کسب‌وکار تأیید نمی‌شود."))]
@@ -138,12 +152,24 @@ impl Entity for Business {
         "source_ref",
         "collected_at",
         "verification",
+        "verified_at",
         "usage_restrictions",
         "score",
         "score_reason",
+        "scored_as",
+        "first_draft_at",
         "do_not_contact",
         "notes",
     ];
+
+    async fn on_updated(
+        tx: &mut SqliteConnection,
+        _ctx: &Ctx,
+        id: &str,
+        data: &Value,
+    ) -> anyhow::Result<()> {
+        assess::release(tx, id, data).await
+    }
 }
 
 /// A person at a business. Name, phone and email are personal data.
@@ -228,28 +254,126 @@ impl Entity for Contact {
 #[serde(rename_all = "lowercase")]
 #[schemars(
     inline,
-    extend("x-labels" = [
-        "پیدا شده", "مناسب است", "تماس گرفتیم", "جلسه", "نمایش محصول",
-        "پیشنهاد قیمت", "قرارداد بستیم", "از دست رفت", "راه‌اندازی"
-    ])
+    extend(
+        "x-labels" = [
+            "شناسایی‌شده", "واجد شرایط", "دمو آماده", "آماده تماس", "تماس گرفته شد",
+            "پاسخ دریافت شد", "جلسه هماهنگ شد", "پیشنهاد ارسال شد", "در حال مذاکره",
+            "پرداخت دریافت شد", "راه‌اندازی شد", "تحویل شد", "فعال", "از دست رفته",
+            "نمایش محصول", "قرارداد بستیم"
+        ]
+    )
 )]
+/// The fourteen stages of a deal, in the order a deal usually moves (the
+/// founder's list and labels of 2026-12-22), then two legacy stages. A deal
+/// may move to any stage from any stage: none requires the one before it.
+///
+/// No stored value is rewritten. `demo` ("product demo", after a meeting) and
+/// `won` ("contract closed") meant something the new list has no stage for, so
+/// they stay readable with their old labels and are listed in
+/// [`LEGACY_STAGES`] (the schema has no keyword for it; the dashboard keeps the
+/// same two names): a record that holds one keeps it, and it is not offered
+/// for a new move. The
+/// keys `meeting`, `proposal` and `onboarding` keep their meaning and only
+/// gain the founder's wording.
 pub enum Stage {
     #[default]
     Discovered,
     Qualified,
+    #[serde(rename = "demo_prepared")]
+    DemoPrepared,
+    #[serde(rename = "ready_for_contact")]
+    ReadyForContact,
     Contacted,
+    Responded,
     Meeting,
-    Demo,
     Proposal,
-    Won,
-    Lost,
+    Negotiation,
+    #[serde(rename = "payment_received")]
+    PaymentReceived,
     Onboarding,
+    Delivered,
+    Active,
+    Lost,
+    Demo,
+    Won,
+}
+
+/// How a deal came to us; `unknown` until someone says.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+#[schemars(inline, extend("x-labels" = [
+    "نامشخص", "شبکهٔ خودمان", "معرفی", "کشف (جست‌وجوی خودمان)", "فرم ورودی", "شریک", "دیگر"
+]))]
+pub enum AcquisitionSource {
+    #[default]
+    Unknown,
+    OwnNetwork,
+    Referral,
+    Discovery,
+    InboundForm,
+    Partner,
+    Other,
+}
+
+/// Stages no new move may choose; a record that already holds one keeps it.
+pub const LEGACY_STAGES: [&str; 2] = ["demo", "won"];
+
+/// Stages still worked on: a follow-up is due on them and they can go stale.
+pub const OPEN_STAGES: [&str; 10] = [
+    "discovered",
+    "qualified",
+    "demo_prepared",
+    "ready_for_contact",
+    "contacted",
+    "responded",
+    "meeting",
+    "demo",
+    "proposal",
+    "negotiation",
+];
+
+/// Stages of a deal that became a customer. Being in one is not proof of
+/// payment: that is the payment evidence on the deal.
+pub const CUSTOMER_STAGES: [&str; 5] = [
+    "won",
+    "payment_received",
+    "onboarding",
+    "delivered",
+    "active",
+];
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "lowercase")]
+#[schemars(inline, extend("x-labels" = ["کم", "معمولی", "زیاد"]))]
+pub enum Priority {
+    Low,
+    #[default]
+    Normal,
+    High,
+}
+
+/// What a person chose to do next on a deal. Nothing sets it by itself.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+#[schemars(inline, extend("x-labels" = [
+    "انتخاب نشده", "کامل‌کردن شماره", "دیدن سایت", "ساختن سایت نمونه", "مناسب نیست", "پیگیری پاسخ"
+]))]
+pub enum NextStep {
+    #[default]
+    None,
+    CompleteNumber,
+    LookAtSite,
+    PrepareSample,
+    NotSuitable,
+    // Set when a person records having sent the first message. (A plain comment:
+    // a documented variant turns the schema's `enum` into `oneOf`.)
+    FollowUp,
 }
 
 /// A chance to sign a business up.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[schemars(extend("x-order" = [
-    "business", "title", "stage", "estimated_value_rial", "won_value_rial", "next_follow_up", "lost_reason", "demo_url", "source_campaign", "notes"
+    "business", "title", "stage", "priority", "owner", "observed_problems", "recommended_solution", "effort_days", "estimated_value_rial", "won_value_rial", "next_action", "next_follow_up", "lost_reason", "demo_url", "source_campaign", "acquisition_source", "notes"
 ],
     "x-icon" = "chart",
     "x-section" = "audience",
@@ -272,6 +396,25 @@ pub struct Opportunity {
     #[schemars(range(min = 0), extend("x-label" = "ارزش تخمینی (ریال)"))]
     pub estimated_value_rial: Option<i64>,
     #[serde(default)]
+    #[schemars(extend("x-label" = "اولویت"))]
+    pub priority: Priority,
+    /// The username of the person who works this deal.
+    #[serde(default)]
+    #[schemars(length(max = 100), extend("x-label" = "مسئول", "x-widget" = "text"))]
+    pub owner: String,
+    #[serde(default)]
+    #[schemars(length(max = 1000), extend("x-label" = "مشکل‌های دیده‌شده", "x-widget" = "textarea"))]
+    pub observed_problems: String,
+    #[serde(default)]
+    #[schemars(length(max = 1000), extend("x-label" = "راه‌حل پیشنهادی", "x-widget" = "textarea"))]
+    pub recommended_solution: String,
+    #[serde(default)]
+    #[schemars(range(min = 0, max = 365), extend("x-label" = "برآورد زمان تحویل (روز)"))]
+    pub effort_days: Option<i64>,
+    #[serde(default)]
+    #[schemars(length(max = 300), extend("x-label" = "اقدام بعدی", "x-widget" = "text"))]
+    pub next_action: String,
+    #[serde(default)]
     #[schemars(extend("x-label" = "پیگیری بعدی", "x-widget" = "datetime"))]
     pub next_follow_up: Option<String>,
     #[serde(default)]
@@ -293,6 +436,9 @@ pub struct Opportunity {
     #[serde(default)]
     #[schemars(length(max = 100), extend("x-label" = "از کدام کمپین", "x-widget" = "text"))]
     pub source_campaign: String,
+    #[serde(default)]
+    #[schemars(extend("x-label" = "از چه راهی آمد"))]
+    pub acquisition_source: AcquisitionSource,
     /// Links to the demo and the proposal until those have their own Karbs.
     #[serde(default)]
     #[schemars(
@@ -300,6 +446,19 @@ pub struct Opportunity {
         extend("x-label" = "یادداشت و پیوندها", "x-widget" = "textarea", "x-hint" = "پیوند نمایش محصول و پیشنهاد قیمت را اینجا بگذارید")
     )]
     pub notes: String,
+    /// Chosen by a person through `crm.next_step.set`.
+    #[serde(default)]
+    #[schemars(extend("x-label" = "قدم بعدی انتخاب‌شده", "x-hidden" = true))]
+    pub next_step: NextStep,
+    /// Why the deal is not suitable, in a few words.
+    #[serde(default)]
+    #[schemars(length(max = 200), extend("x-label" = "دلیل مناسب نبودن", "x-hidden" = true))]
+    pub next_step_reason: String,
+    /// When the client loop wrote this deal's first message; it writes one only
+    /// once, so this stays when the draft is erased. Never edited by hand.
+    #[serde(default)]
+    #[schemars(extend("x-label" = "نخستین پیش‌نویس", "x-widget" = "datetime", "x-hidden" = true))]
+    pub first_draft_at: Option<String>,
     /// Set by the pulse when an open opportunity has had no activity for
     /// `OutreachSettings::stale_days`; never edited by hand.
     #[serde(default)]
@@ -313,7 +472,7 @@ pub struct Opportunity {
     #[serde(default)]
     #[schemars(
         range(min = 0),
-        extend("x-label" = "ارزش قرارداد (ریال)", "x-show-when" = {"stage": "won"})
+        extend("x-label" = "ارزش قرارداد (ریال)")
     )]
     pub won_value_rial: Option<i64>,
     /// Set by the pulse in the same transaction as the referral draft; never edited by hand.
@@ -328,31 +487,70 @@ impl Entity for Opportunity {
     const LABEL_PLURAL: &'static str = "فرصت‌های فروش";
     const TITLE_FIELD: &'static str = "title";
     const AUDIT_VALUES: &'static [&'static str] = &[
+        "next_step",
+        "next_step_reason",
         "business",
         "title",
         "stage",
         "estimated_value_rial",
+        "priority",
+        "owner",
+        "observed_problems",
+        "recommended_solution",
+        "effort_days",
+        "next_action",
         "next_follow_up",
         "lost_reason",
         "demo_url",
         "demo_tag",
         "source_campaign",
+        "acquisition_source",
         "notes",
         "stale",
         "won_at",
         "won_value_rial",
         "referral_asked_at",
+        "first_draft_at",
     ];
+
+    async fn on_created(
+        tx: &mut SqliteConnection,
+        ctx: &Ctx,
+        id: &str,
+        data: &Value,
+    ) -> anyhow::Result<()> {
+        assess::hold(tx, id, data).await?;
+        history::record(tx, ctx, id, data).await
+    }
+
+    async fn on_updated(
+        tx: &mut SqliteConnection,
+        ctx: &Ctx,
+        id: &str,
+        data: &Value,
+    ) -> anyhow::Result<()> {
+        assess::hold(tx, id, data).await?;
+        history::record(tx, ctx, id, data).await
+    }
+
+    async fn on_deleted(tx: &mut SqliteConnection, _ctx: &Ctx, id: &str) -> anyhow::Result<()> {
+        assess::forget(tx, id).await?;
+        history::forget(tx, id).await
+    }
 
     /// A lost opportunity says why.
     fn check(data: &Value) -> Vec<(String, String)> {
         let lost = data["stage"] == "lost";
         let reason = data["lost_reason"].as_str().unwrap_or("").trim();
+        let mut errors = Vec::new();
         if lost && reason.is_empty() {
-            vec![("/lost_reason".to_owned(), "minLength".to_owned())]
-        } else {
-            vec![]
+            errors.push(("/lost_reason".to_owned(), "minLength".to_owned()));
         }
+        let why = data["next_step_reason"].as_str().unwrap_or("").trim();
+        if data["next_step"] == "not_suitable" && why.is_empty() {
+            errors.push(("/next_step_reason".to_owned(), "minLength".to_owned()));
+        }
+        errors
     }
 }
 
@@ -990,7 +1188,7 @@ pub struct MarkWon {
 #[async_trait]
 impl Command for MarkWon {
     const NAME: &'static str = "crm.opportunity.mark_won";
-    const DESCRIPTION: &'static str = "Close a sales opportunity as won, with the contract amount in rials if known; clears its follow-up.";
+    const DESCRIPTION: &'static str = "Move a sales opportunity to payment received, with the contract amount in rials if known; clears its follow-up. This is not payment evidence: the deal is not counted as a paying customer until a person records the payment.";
     const PERMISSION: &'static str = "crm_opportunity:write";
     const AUTONOMY: Autonomy = Autonomy::Ask;
     type Input = MarkWonInput;
@@ -1011,11 +1209,12 @@ impl Command for MarkWon {
             return Err(CommandError::EntityNotFound);
         };
         let mut data: Value = serde_json::from_str(&data).map_err(anyhow::Error::from)?;
-        if matches!(data["stage"].as_str(), Some("won" | "lost" | "onboarding")) {
+        let stage = data["stage"].as_str().unwrap_or("discovered");
+        if stage == "lost" || CUSTOMER_STAGES.contains(&stage) {
             return Ok(json!({"refused": "already_closed"}));
         }
         let now = ctx.clock.now().format("%Y-%m-%dT%H:%M:%S%.3fZ").to_string();
-        data["stage"] = json!("won");
+        data["stage"] = json!("payment_received");
         data["won_at"] = json!(now);
         data["won_value_rial"] = json!(input.value_rial);
         data["next_follow_up"] = Value::Null;
@@ -1030,7 +1229,7 @@ impl Command for MarkWon {
         )
         .await?;
         tx.commit().await?;
-        Ok(json!({"stage": "won", "won_at": now}))
+        Ok(json!({"stage": "payment_received", "won_at": now}))
     }
 }
 
@@ -1172,8 +1371,20 @@ impl Module for Crm {
         m.entity::<GrowthAsset>();
         m.entity::<OutreachDraft>();
         m.entity::<OutreachSettings>();
+        m.entity::<prospect::SiteAudit>();
         m.setup(SETUP);
         m.setup(guard::SETUP);
+        m.setup(history::SETUP);
+        m.setup(assess::SETUP);
+        m.setup(payments::SETUP);
+        m.command_with(|db| assess::SetNextStep { db });
+        m.command_with(|db| first_contact::Prepare { db });
+        m.command_with(|db| first_contact::Sent { db });
+        m.command_with(|db| first_contact::Starters { db });
+        m.command_with(|db| payments::RecordPayment { db });
+        m.command_with(|db| payments::VoidPayment { db });
+        m.command_with(|db| payments::Payments { db });
+        m.command_with(|db| history::StageHistory { db });
         m.command_with(|db| LogActivity { db });
         m.command_with(|db| AttachDemo { db });
         m.command_with(|db| MarkWon { db });
@@ -1188,6 +1399,8 @@ impl Module for Crm {
         m.command_with(|db| outreach::EraseOutreach { db });
         m.command_with(|db| outreach::SetOutreachSettings { db });
         m.command_with(|db| pulse::PulseRun { db });
+        m.command_with(|db| prospect::FileProspect { db });
+        m.command_with(|db| prospect::ImportProspects { db });
         m.command_with(|db| referral::ReferralAsk { db });
         for subscription in referral::SUBSCRIPTIONS {
             m.on(subscription);
@@ -1206,14 +1419,20 @@ impl Module for Crm {
     }
 }
 
+mod assess;
 mod channel;
+mod first_contact;
 mod guard;
+mod history;
 mod inbox;
+mod payments;
+mod prospect;
 pub use channel::Channel;
 /// The outreach guard's boot SQL (tables, seal reset, monotone backfill);
 /// public so a test can run it again as a reboot would.
 #[doc(hidden)]
 pub use guard::SETUP as GUARD_SETUP;
+pub use prospect::{AuditStatus, SiteAudit};
 pub mod outreach;
 pub use outreach::check_limits;
 mod pulse;

@@ -22,6 +22,7 @@ pub fn routes() -> Router<AppState> {
         .route("/auth/password", post(change_password))
         .route("/auth/sessions/revoke", post(revoke_sessions))
         .route("/auth/setup", post(setup))
+        .route("/auth/methods", get(methods))
         .route("/auth/code", post(ask_code))
         .route("/auth/code/verify", post(verify_code))
         .route("/auth/phone", post(ask_phone_code))
@@ -304,6 +305,13 @@ fn retry_after(wait: chrono::Duration, p: Problem) -> Response {
         p,
     )
         .into_response()
+}
+
+/// What the sign-in screen may offer, asked before anyone is signed in:
+/// whether this site can send a code at all. It says nothing about any
+/// account, and no more than asking for a code would.
+async fn methods(State(state): State<AppState>) -> Json<serde_json::Value> {
+    Json(serde_json::json!({ "code": state.phone_codes.ready() }))
 }
 
 /// The answer to every accepted code request, known number or not.

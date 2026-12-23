@@ -64,11 +64,24 @@ pub struct Product {
     #[schemars(extend("x-label" = "دسته", "x-ref" = "shop_category", "x-agent" = true))]
     pub category: String,
     /// Whole rials (K11); never toman, never a fraction.
-    #[schemars(range(min = 0), extend("x-label" = "قیمت (ریال)", "x-agent" = true))]
+    #[schemars(
+        range(min = 0),
+        extend(
+            "x-label" = "قیمت (ریال)",
+            "x-hint" = "به ریال بنویسید، نه تومان: ده برابر قیمت تومانی.",
+            "x-agent" = true
+        )
+    )]
     pub price_rial: i64,
     #[schemars(extend("x-label" = "موجود است", "x-agent" = true))]
     pub in_stock: bool,
-    #[schemars(length(max = 12), extend("x-label" = "عکس‌ها"))]
+    #[schemars(
+        length(max = 12),
+        extend(
+            "x-label" = "عکس‌ها",
+            "x-hint" = "عکس اول، عکس اصلی کالاست و روی کارت و فهرست‌ها می‌آید. ترتیب را با کشیدن یا دکمه‌های بالا و پایین عوض کنید. تا ۱۲ عکس."
+        )
+    )]
     pub photos: Vec<Photo>,
     /// Defaulted: the dashboard form leaves an empty text out of what it sends.
     #[serde(default)]

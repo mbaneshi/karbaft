@@ -124,6 +124,7 @@
 				bind:value={value[name] as Record<string, unknown>[]}
 				errorCodes={under(errorCodes, `/${name}`)}
 				{error}
+				hint={field['x-hint']}
 			/>
 		{:else if widget === 'group'}
 			<details class="group" open={openAtFirst[name]} data-group={name}>

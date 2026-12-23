@@ -94,6 +94,57 @@ enum Command {
         #[command(subcommand)]
         command: TranslationsCommand,
     },
+    /// The contract a shell is built against: commands, records, views.
+    Contract {
+        #[command(subcommand)]
+        command: ContractCommand,
+    },
+    /// The site's home: its definition as files (see the home design spec).
+    Home {
+        #[command(subcommand)]
+        command: HomeCommand,
+    },
+}
+
+#[derive(Subcommand)]
+enum ContractCommand {
+    /// Write this build's contract as JSON, from a fresh empty site: the
+    /// same for every site on this build. Needs no config.
+    Export {
+        /// Write to this file; standard output when left out.
+        #[arg(long)]
+        out: Option<PathBuf>,
+    },
+    /// Compare this build's contract with an older export. Prints what a
+    /// client built for the older one would lose; exits 1 if anything.
+    Check {
+        #[arg(long)]
+        against: PathBuf,
+    },
+}
+
+#[derive(Subcommand)]
+enum HomeCommand {
+    /// Write the site's definition into `--dir` as text files made to be
+    /// kept in git: published pages, posts, catalogue and set-up records,
+    /// the site's public settings, published translations and which modules
+    /// are on. No personal data, no draft, no inactive row, no secret, no
+    /// timestamp; the rows of a switched-off module are kept, so switching
+    /// it on again loses nothing. Prints `+`, `~` or `-` and a path per
+    /// file it adds, changes or removes; prints nothing, and writes nothing,
+    /// when the directory already matches. Only the files it owns are
+    /// touched: `.git` and anything else in the directory stay. Links in
+    /// menus and ids inside page documents are not checked yet.
+    Export {
+        #[arg(long)]
+        config: PathBuf,
+        #[arg(long)]
+        dir: PathBuf,
+        /// Say what would change and write no file. The site is still opened
+        /// the normal way, so a newer binary migrates its database.
+        #[arg(long)]
+        dry_run: bool,
+    },
 }
 
 #[derive(Subcommand)]
@@ -115,7 +166,7 @@ enum TranslationsCommand {
         #[arg(long)]
         config: PathBuf,
         #[arg(long)]
-        /// `ar` or `en`.
+        /// `fa`, `ar` or `en`.
         lang: String,
     },
 }
@@ -209,6 +260,9 @@ enum PagesCommand {
         /// Report what would change, write nothing.
         #[arg(long)]
         dry_run: bool,
+        /// Unwrap only containers of this type, such as `rail`.
+        #[arg(long = "type", value_name = "TYPE")]
+        only: Option<String>,
     },
     /// Turn every piece placed on every page into the page's own blocks
     /// (the back-out of UI primitives stage 5c; run it before going back to
@@ -243,6 +297,29 @@ enum PagesCommand {
         #[arg(long)]
         dry_run: bool,
     },
+    /// Clear every text size and every palette surface (a tone or a blend)
+    /// on every page, then the theme's palette and its own `2xl` type step,
+    /// keeping every other key (the back-out of steps on a node, #670
+    /// package 1; run it before going back to an older binary). Prints
+    /// `page <slug>: cleared <n>` per page and `theme: palette cleared`.
+    Unstep {
+        #[arg(long)]
+        config: PathBuf,
+        /// Report what would change, write nothing.
+        #[arg(long)]
+        dry_run: bool,
+    },
+    /// Clear the full width (`width: full`) of every section on every page,
+    /// keeping every other key (the back-out of UI primitives gap G1; run
+    /// it before going back to an older binary). Prints `page <slug>:
+    /// unfull <n>` per page.
+    Unfull {
+        #[arg(long)]
+        config: PathBuf,
+        /// Report what would change, write nothing.
+        #[arg(long)]
+        dry_run: bool,
+    },
 }
 
 #[derive(Subcommand)]
@@ -254,8 +331,13 @@ enum PackCommand {
         config: PathBuf,
         /// A built-in pack name (`professional`), or a directory holding a
         /// `pack.json` (a customer's own pack, e.g. `sites/<domain>`).
-        #[arg(long, value_name = "NAME|DIR")]
-        pack: String,
+        #[arg(long, value_name = "NAME|DIR", required_unless_present = "recipe")]
+        pack: Option<String>,
+        /// A recipe: one JSON file that names the pack, its look and the
+        /// business (docs/guides/site-recipe.md), in place of `--pack`,
+        /// `--vars` and `--direction`.
+        #[arg(long, value_name = "FILE", conflicts_with_all = ["pack", "vars", "direction"])]
+        recipe: Option<PathBuf>,
         /// Report what would change without writing anything; with
         /// `--vars`, also the filled text of the pages and posts it would add.
         #[arg(long)]
@@ -270,6 +352,18 @@ enum PackCommand {
         /// them); without it the pack is applied as written.
         #[arg(long, value_name = "ID")]
         direction: Option<String>,
+        /// Also add the pack's sample people (`demo.json`: enquiries,
+        /// purchase requests, CRM rows). For a demo site only, never a
+        /// customer's.
+        #[arg(long)]
+        demo: bool,
+        /// The business's own main colour, `#RRGGBB`, on top of the pack or
+        /// direction.
+        #[arg(long, value_name = "#RRGGBB", conflicts_with = "recipe")]
+        primary: Option<String>,
+        /// The business's second colour, `#RRGGBB`.
+        #[arg(long, value_name = "#RRGGBB", conflicts_with = "recipe")]
+        accent: Option<String>,
     },
     /// List the looks a pack can be applied in, `default` first: one
     /// `id<TAB>label<TAB>about` line each, or a JSON array with `--json`.
@@ -511,14 +605,33 @@ async fn main() -> anyhow::Result<()> {
                     dry_run,
                     vars,
                     direction,
+                    recipe,
+                    demo,
+                    primary,
+                    accent,
                 },
         } => {
+            if let Some(recipe) = recipe {
+                return karb_server::recipe::apply_cli(
+                    Config::load(&config)?,
+                    &recipe,
+                    dry_run,
+                    demo,
+                )
+                .await;
+            }
             pack_apply(
                 Config::load(&config)?,
-                &pack,
+                &pack.context("--pack or --recipe is needed")?,
                 vars.as_deref(),
                 direction.as_deref(),
                 dry_run,
+                demo,
+                karb_server::recipe::RecipeTheme {
+                    primary,
+                    accent,
+                    ..Default::default()
+                },
             )
             .await
         }
@@ -526,17 +639,36 @@ async fn main() -> anyhow::Result<()> {
             command: PackCommand::Directions { pack, json },
         } => pack_directions(&pack, json),
         Command::Pages {
-            command: PagesCommand::Flatten { config, dry_run },
-        } => pages_flatten(Config::load(&config)?, dry_run, "flatten").await,
+            command:
+                PagesCommand::Flatten {
+                    config,
+                    dry_run,
+                    only,
+                },
+        } => pages_flatten(Config::load(&config)?, dry_run, "flatten", only.as_deref()).await,
         Command::Pages {
             command: PagesCommand::DetachAll { config, dry_run },
-        } => pages_flatten(Config::load(&config)?, dry_run, "detach-all").await,
+        } => pages_flatten(Config::load(&config)?, dry_run, "detach-all", None).await,
         Command::Pages {
             command: PagesCommand::Untwin { config, dry_run },
-        } => pages_flatten(Config::load(&config)?, dry_run, "untwin").await,
+        } => pages_flatten(Config::load(&config)?, dry_run, "untwin", None).await,
         Command::Pages {
             command: PagesCommand::Unmotion { config, dry_run },
-        } => pages_flatten(Config::load(&config)?, dry_run, "unmotion").await,
+        } => pages_flatten(Config::load(&config)?, dry_run, "unmotion", None).await,
+        Command::Home {
+            command:
+                HomeCommand::Export {
+                    config,
+                    dir,
+                    dry_run,
+                },
+        } => home_export(Config::load(&config)?, &dir, dry_run).await,
+        Command::Pages {
+            command: PagesCommand::Unfull { config, dry_run },
+        } => pages_flatten(Config::load(&config)?, dry_run, "unfull", None).await,
+        Command::Pages {
+            command: PagesCommand::Unstep { config, dry_run },
+        } => pages_flatten(Config::load(&config)?, dry_run, "unstep", None).await,
         Command::Wallet { command } => wallet_command(command).await,
         Command::Data { command } => data_command(command).await,
         Command::Translations {
@@ -550,13 +682,42 @@ async fn main() -> anyhow::Result<()> {
         Command::Translations {
             command: TranslationsCommand::Missing { config, lang },
         } => translations_missing(config, lang).await,
+        Command::Contract {
+            command: ContractCommand::Export { out },
+        } => {
+            let text = serde_json::to_string_pretty(&contract_now().await?)? + "\n";
+            match out {
+                Some(path) => std::fs::write(&path, text)
+                    .with_context(|| format!("writing {}", path.display()))?,
+                None => print!("{text}"),
+            }
+            Ok(())
+        }
+        Command::Contract {
+            command: ContractCommand::Check { against },
+        } => {
+            let text = std::fs::read_to_string(&against)
+                .with_context(|| format!("reading {}", against.display()))?;
+            let old: serde_json::Value = serde_json::from_str(&text)
+                .with_context(|| format!("{} is not JSON", against.display()))?;
+            let lost = karb_server::contract::breaking(&old, &contract_now().await?);
+            if lost.is_empty() {
+                eprintln!("compatible: nothing in {} is lost", against.display());
+                return Ok(());
+            }
+            for line in &lost {
+                println!("{line}");
+            }
+            eprintln!("{} breaking change(s)", lost.len());
+            std::process::exit(1);
+        }
     }
 }
 
 /// `karb translations missing`: read-only, no command is run.
 async fn translations_missing(config: PathBuf, lang: String) -> anyhow::Result<()> {
     let lang: karb_core::text::Lang = serde_json::from_value(serde_json::Value::String(lang))
-        .context("the language is `ar` or `en`")?;
+        .context("the language is `fa`, `ar` or `en`")?;
     let config = Config::load(&config)?;
     let db_file = config.data_dir.join(db::DB_FILE);
     anyhow::ensure!(db_file.exists(), "no database at {}", db_file.display());
@@ -568,6 +729,28 @@ async fn translations_missing(config: PathBuf, lang: String) -> anyhow::Result<(
     let rows = karb_server::translations_view::missing(&state, lang).await?;
     println!("{}", serde_json::to_string_pretty(&rows)?);
     Ok(())
+}
+
+/// This build's contract, read from a fresh site in a temporary folder
+/// (every module, no provider), which is removed afterwards.
+async fn contract_now() -> anyhow::Result<serde_json::Value> {
+    // Always a new folder with a random name, removed when `dir` is dropped.
+    let dir = tempfile::Builder::new()
+        .prefix("karb-contract-")
+        .tempdir()?;
+    async {
+        let mut modules: Vec<Box<dyn karb_core::module::Module>> =
+            vec![Box::new(karb_core::site::SiteModule)];
+        modules.extend(karb_modules::all());
+        let caps = karb_server::app::capabilities(&Config::minimal(dir.path()))?;
+        let state =
+            karb_server::app::build_state(Config::minimal(dir.path()), modules, caps).await?;
+        let doc = karb_server::contract::export(&state);
+        state.pool.close().await;
+        state.read_pool.close().await;
+        anyhow::Ok(doc)
+    }
+    .await
 }
 
 /// `karb translations import`: as the operator, holding only
@@ -695,23 +878,36 @@ async fn data_import(
         kind: auth::ActorKind::Human,
     };
     let ctx = karb_core::ctx::Ctx::system(operator);
-    let mut batches = 0usize;
+    let (mut batches, mut bad) = (0usize, Vec::new());
     for (i, line) in std::io::BufReader::new(file).lines().enumerate() {
         let n = i + 1;
         let line = line.with_context(|| format!("line {n}: reading"))?;
         if line.trim().is_empty() {
             continue;
         }
-        let value: serde_json::Value =
-            serde_json::from_str(&line).with_context(|| format!("line {n}: not JSON"))?;
-        state
+        let value: serde_json::Value = match serde_json::from_str(&line) {
+            Ok(value) => value,
+            // The client loop's file is many lines of many businesses: one
+            // bad line must not hold back the rest.
+            Err(_) if command == "crm.import" => {
+                bad.push(n);
+                continue;
+            }
+            Err(e) => return Err(e).with_context(|| format!("line {n}: not JSON")),
+        };
+        let out = state
             .commands
             .run(&ctx, command, value)
             .await
             .map_err(|e| anyhow::anyhow!("line {n}: {e}"))?;
+        // Counts and source ids: what the person running this needs to act on.
+        if command == "crm.import" {
+            println!("line {n}: {out}");
+        }
         batches += 1;
     }
     println!("imported {batches} batches");
+    anyhow::ensure!(bad.is_empty(), "not JSON, so not imported: lines {bad:?}");
     Ok(())
 }
 
@@ -792,9 +988,29 @@ async fn wallet_command(command: WalletCommand) -> anyhow::Result<()> {
     Ok(())
 }
 
+/// `karb home export`: the site's definition as files, into `dir`.
+async fn home_export(config: Config, dir: &Path, dry_run: bool) -> anyhow::Result<()> {
+    let db_file = config.data_dir.join(db::DB_FILE);
+    anyhow::ensure!(db_file.exists(), "no database at {}", db_file.display());
+    let caps = karb_server::app::capabilities(&config)?;
+    let mut modules: Vec<Box<dyn karb_core::module::Module>> =
+        vec![Box::new(karb_core::site::SiteModule)];
+    modules.extend(karb_modules::all());
+    let state = karb_server::app::build_state(config, modules, caps).await?;
+    for change in karb_server::home::export(&state, dir, dry_run).await? {
+        println!("{change}");
+    }
+    Ok(())
+}
+
 /// `karb pages flatten`: as the system actor, through `page.change`.
-/// `pages flatten`, `pages detach-all` or `pages untwin`, by `tool`.
-async fn pages_flatten(config: Config, dry_run: bool, tool: &str) -> anyhow::Result<()> {
+/// `pages flatten`, `detach-all`, `untwin`, `unmotion` or `unfull`, by `tool`.
+async fn pages_flatten(
+    config: Config,
+    dry_run: bool,
+    tool: &str,
+    only: Option<&str>,
+) -> anyhow::Result<()> {
     let db_file = config.data_dir.join(db::DB_FILE);
     anyhow::ensure!(db_file.exists(), "no database at {}", db_file.display());
     let caps = karb_server::app::capabilities(&config)?;
@@ -819,7 +1035,17 @@ async fn pages_flatten(config: Config, dry_run: bool, tool: &str) -> anyhow::Res
             .iter()
             .map(ToString::to_string)
             .collect(),
-        _ => pages_cli::flatten(&state, dry_run)
+        "unfull" => pages_cli::unfull(&state, dry_run)
+            .await?
+            .iter()
+            .map(ToString::to_string)
+            .collect(),
+        "unstep" => pages_cli::unstep(&state, dry_run)
+            .await?
+            .iter()
+            .map(ToString::to_string)
+            .collect(),
+        _ => pages_cli::flatten(&state, dry_run, only)
             .await?
             .iter()
             .map(ToString::to_string)
@@ -840,12 +1066,17 @@ async fn pack_apply(
     vars: Option<&Path>,
     direction: Option<&str>,
     dry_run: bool,
+    demo: bool,
+    colours: karb_server::recipe::RecipeTheme,
 ) -> anyhow::Result<()> {
     use karb_server::pack::{self, PackChange, PackVars};
     // All are read before the site is opened: a bad file or an unknown
     // direction changes nothing.
     let written = pack::load(name)?;
-    let pack = pack::directed(&written, direction)?;
+    let mut pack = pack::directed(&written, direction)?;
+    if colours != Default::default() {
+        karb_server::recipe::themed(&mut pack, &colours)?;
+    }
     if let Some(chosen) = pack::directions(&written)
         .into_iter()
         .find(|c| Some(c.id.as_str()) == direction)
@@ -856,12 +1087,21 @@ async fn pack_apply(
         Some(path) => PackVars::from_file(path)?,
         None => PackVars::default(),
     };
+    let want_demo = demo;
+    let demo = match demo {
+        true => karb_server::pack_demo::Demo::of(&pack)?,
+        false => None,
+    };
+    if want_demo && demo.is_none() {
+        println!("pack {} has no demo data", pack.id);
+    }
     let caps = karb_server::app::capabilities(&config)?;
     let mut modules: Vec<Box<dyn karb_core::module::Module>> =
         vec![Box::new(karb_core::site::SiteModule)];
     modules.extend(karb_modules::all());
     let state = karb_server::app::build_state(config, modules, caps).await?;
-    let changes = pack::apply(&state, &pack, &vars, dry_run).await?;
+    let changes =
+        karb_server::pack_demo::apply(&state, &pack, &vars, demo.as_ref(), dry_run).await?;
     for change in &changes {
         println!("{change}");
     }
@@ -873,7 +1113,11 @@ async fn pack_apply(
                 PackChange::Kept { .. } => None,
             })
             .collect();
-        for line in pack::preview(&pack, &vars)? {
+        let shown = match demo.as_ref() {
+            Some(demo) => karb_server::pack_demo::effective(&pack, demo)?,
+            None => pack,
+        };
+        for line in pack::preview(&shown, &vars)? {
             if added
                 .iter()
                 .any(|a| line.trim_start().starts_with(a.as_str()))

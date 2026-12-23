@@ -37,7 +37,14 @@ pub struct Overview {
     pub backup: Backup,
     pub services: Services,
     pub outbox: Outbox,
+    pub alerts: Alerts,
     pub spend: Spend,
+}
+
+#[derive(Debug, Serialize)]
+pub struct Alerts {
+    /// Visitor requests arrive but no owner alert target is set (#321).
+    pub unheard: bool,
 }
 
 #[derive(Debug, Serialize)]
@@ -107,6 +114,8 @@ pub struct Outbox {
     pub failed: i64,
     pub failed_24h: i64,
     pub stuck: bool,
+    /// When the oldest message still waiting was queued.
+    pub waiting_since: Option<String>,
 }
 
 #[derive(Debug, Serialize)]
@@ -133,6 +142,10 @@ async fn overview(
         .await
         .map_err(|e| internal(e.into()))?;
 
+    let (_, waiting_since) = status::outbox_waiting(pool)
+        .await
+        .map_err(|e| internal(e.into()))?;
+
     let (applied, carried) = db::migration_status(pool).await.map_err(internal)?;
     let last: Option<(i64, String)> = sqlx::query_as(
         "SELECT version, installed_on FROM _sqlx_migrations \
@@ -145,6 +158,10 @@ async fn overview(
     let backup_at = backup::last_recorded(pool).await.map_err(internal)?;
     let overdue = backup_at.is_some_and(|t| now - t > Duration::hours(BACKUP_MAX_AGE_HOURS));
 
+    let alerts = status::alerts(pool, &state.config)
+        .await
+        .map_err(internal)?;
+
     let has_messenger = state.config.bale.is_some();
     let level = if !checks.ready() {
         "critical"
@@ -152,6 +169,7 @@ async fn overview(
         || counts.stuck()
         || (counts.pending > 0 && !has_messenger)
         || overdue
+        || alerts.unheard()
     {
         "degraded"
     } else {
@@ -239,6 +257,10 @@ async fn overview(
             failed: counts.failed,
             failed_24h: counts.failed_24h,
             stuck: counts.stuck(),
+            waiting_since,
+        },
+        alerts: Alerts {
+            unheard: alerts.unheard(),
         },
         spend: Spend {
             month_from: month_start.0.format("%Y-%m-%d").to_string(),

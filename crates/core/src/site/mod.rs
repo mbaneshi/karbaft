@@ -24,7 +24,7 @@ pub use blocks::{
 };
 pub use chrome::ChromeSettings;
 pub use node::{Node, Style};
-pub use page::{Band, Block, Page, PageDoc, Section, Spacing};
+pub use page::{Band, Block, Page, PageDoc, Section, Spacing, Surface};
 pub use post::Post;
 
 use crate::module::{Module, ModuleBuilder};

@@ -12,7 +12,8 @@
     feature = "leads",
     feature = "appointments",
     feature = "shop",
-    not(feature = "cad")
+    not(feature = "cad"),
+    not(feature = "mcp")
 ))]
 
 use karb_core::testkit::TestSite;

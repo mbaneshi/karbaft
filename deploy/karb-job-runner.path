@@ -3,7 +3,8 @@
 #   systemctl enable --now karb-job-runner.path
 # PathChanged= fires on a new file; PathExistsGlob= fires again after a run
 # while a job is still waiting, so a file that lands while the runner works
-# is never left behind. The runner removes every *.job it looks at; if it
+# is never left behind. PathExists= starts it, after a kill or a boot, while a
+# job it began is unfinished. The runner removes every *.job it looks at; if it
 # keeps failing (a bad ctl.env, exit 4), systemd's trigger limit stops this
 # unit: fix the cause, then `systemctl reset-failed karb-job-runner.path`
 # and start it again.
@@ -13,6 +14,7 @@ Description=karb job runner: watch the host agent's spool
 [Path]
 PathChanged=/var/lib/karb-agent/jobs
 PathExistsGlob=/var/lib/karb-agent/jobs/*.job
+PathExists=/var/lib/karb-agent/running
 MakeDirectory=no
 Unit=karb-job-runner.service
 

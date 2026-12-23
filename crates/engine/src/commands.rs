@@ -149,7 +149,7 @@ impl Command for ListWorkflows {
                 .iter()
                 .map(|s| match s {
                     StepDef::Command { command, .. } => json!({ "command": command }),
-                    StepDef::Model { prompt } => json!({ "model": prompt }),
+                    StepDef::Model { prompt, .. } => json!({ "model": prompt }),
                 })
                 .collect();
             items.push(json!({

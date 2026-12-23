@@ -507,6 +507,43 @@ async fn page_change_conflicts_on_a_stale_version() {
 }
 
 #[tokio::test]
+async fn a_malformed_operation_is_named_by_its_place_in_the_list() {
+    let t = setup().await;
+    let run = async |ops: Value| {
+        let input = json!({"page_id": t.id, "version": 1, "ops": ops});
+        let err = t
+            .commands
+            .run(&t.admin, "page.change", input)
+            .await
+            .unwrap_err();
+        assert_eq!(err.code(), "validation.failed", "{err:?}");
+        format!("{err:?}")
+    };
+    // The third operation lacks `parent`: the error says which one and what.
+    let msg = run(json!([
+        {"op": "remove", "id": "t2"},
+        {"op": "set", "id": "hero", "props": {"title": "نو"}},
+        {"op": "move", "id": "tail"}
+    ]))
+    .await;
+    assert!(msg.contains("ops[2]") && msg.contains("parent"), "{msg}");
+    let msg = run(json!([{"op": "paint", "id": "hero"}])).await;
+    assert!(msg.contains("ops[0]") && msg.contains("paint"), "{msg}");
+    let msg = run(json!([{"op": "remove", "id": "t2"}, "remove t1"])).await;
+    assert!(msg.contains("ops[1]"), "{msg}");
+    // Not a list at all.
+    let msg = run(json!({"op": "remove", "id": "t2"})).await;
+    assert!(msg.contains("ops: expected a list of operations"), "{msg}");
+    // Nothing was saved.
+    let v: i64 = sqlx::query_scalar("SELECT version FROM site_page WHERE id = ?")
+        .bind(&t.id)
+        .fetch_one(&t.pool)
+        .await
+        .unwrap();
+    assert_eq!(v, 1);
+}
+
+#[tokio::test]
 async fn page_change_needs_page_write() {
     let t = setup().await;
     let err = t
@@ -660,6 +697,41 @@ fn a_raw_motion_value_is_refused() {
             json!([{"op": "style", "id": "section-1", "style": {"enter": "fade"}}])
         ),
         one("/ops/0/style", "style.not_allowed")
+    );
+}
+
+// ---- UI primitives, gap G1: a full-width section ----
+
+#[test]
+fn a_full_width_is_set_and_cleared_by_a_style_op() {
+    let h = home();
+    let style = |id: &str, style: Value| ops(json!([{"op": "style", "id": id, "style": style}]));
+    let full = apply(&h, &style("section-1", json!({"width": "full"})), None).unwrap();
+    assert_eq!(
+        full.doc.sections[0].width,
+        Some(karb_core::theme::scale::WidthStep::Full)
+    );
+    let v = serde_json::to_value(&full).unwrap();
+    assert_eq!(v["doc"]["sections"][0]["width"], "full");
+    let back = apply(&full, &style("section-1", json!({"width": null})), None).unwrap();
+    assert_eq!(
+        serde_json::to_vec(&back).unwrap(),
+        serde_json::to_vec(&h).unwrap()
+    );
+    // Not on a block, and never a raw value.
+    assert_eq!(
+        err(
+            &h,
+            json!([{"op": "style", "id": "t1", "style": {"width": "full"}}])
+        ),
+        one("/ops/0/style", "style.not_allowed")
+    );
+    assert_eq!(
+        err(
+            &h,
+            json!([{"op": "style", "id": "section-1", "style": {"width": "100%"}}])
+        ),
+        one("/ops/0/style", "style.value")
     );
 }
 
@@ -1334,4 +1406,126 @@ fn the_operations_apply_to_a_view_tree_too() {
         ),
         one("/view/children/0/children/0/variant", "view.variant")
     );
+}
+
+// ---- Steps on a node (#670 package 1): size and the site's palette ----
+
+/// A heading, a paragraph, a button and a box holding a text.
+fn texts() -> Page {
+    karb_module_blocks::install();
+    page(&json!({"sections": [{"blocks": [
+        {"id": "h", "type": "heading", "props": {"text": "تیتر", "level": 2}},
+        {"id": "p", "type": "paragraph", "props": {"text": "متن"}},
+        {"id": "b", "type": "button", "props": {"label": "دکمه", "href": "/"}},
+        {"id": "bx", "type": "box", "props": {}, "children": [
+            {"id": "t", "type": "text", "props": {"markdown": "یک"}}]}]}]}))
+}
+
+fn layout_on() -> ApplyRules {
+    ApplyRules { layout: true }
+}
+
+#[test]
+fn a_size_is_set_and_cleared_by_a_style_op() {
+    let h = texts();
+    let style = |id: &str, style: Value| ops(json!([{"op": "style", "id": id, "style": style}]));
+    for id in ["h", "p", "b"] {
+        let big = apply_with(&h, &style(id, json!({"size": "2xl"})), None, layout_on()).unwrap();
+        let v = serde_json::to_value(&big).unwrap();
+        let i = ["h", "p", "b"].iter().position(|x| *x == id).unwrap();
+        assert_eq!(
+            v["doc"]["sections"][0]["blocks"][i]["style"],
+            json!({"size": "2xl"})
+        );
+        let back = apply_with(&big, &style(id, json!({"size": null})), None, layout_on()).unwrap();
+        assert_eq!(
+            serde_json::to_vec(&back).unwrap(),
+            serde_json::to_vec(&h).unwrap()
+        );
+    }
+    // A text block, a container and a section do not take it.
+    for id in ["t", "bx", "section-1"] {
+        let e = apply_with(&h, &style(id, json!({"size": "lg"})), None, layout_on());
+        assert_eq!(
+            codes(e.unwrap_err()),
+            one("/ops/0/style", "style.not_allowed"),
+            "{id}"
+        );
+    }
+}
+
+#[test]
+fn a_raw_size_is_refused() {
+    let h = texts();
+    for bad in [
+        json!("2rem"),
+        json!("32px"),
+        json!(2),
+        json!("3xl"),
+        json!({"base": "lg"}),
+    ] {
+        let op = ops(json!([{"op": "style", "id": "h", "style": {"size": bad}}]));
+        let e = apply_with(&h, &op, None, layout_on()).unwrap_err();
+        assert_eq!(codes(e), one("/ops/0/style", "style.value"), "{bad}");
+    }
+}
+
+#[test]
+fn a_palette_surface_is_set_and_cleared_by_a_style_op() {
+    let h = texts();
+    let style = |id: &str, style: Value| ops(json!([{"op": "style", "id": id, "style": style}]));
+    for (id, step) in [
+        ("section-1", "blend-2"),
+        ("bx", "tone-4"),
+        ("bx", "inverse"),
+    ] {
+        let on = apply_with(&h, &style(id, json!({"surface": step})), None, layout_on()).unwrap();
+        let v = serde_json::to_value(&on).unwrap();
+        let s = &v["doc"]["sections"][0];
+        if id == "bx" {
+            assert_eq!(s["blocks"][3]["style"], json!({"surface": step}));
+        } else {
+            assert_eq!(s["band"], json!(step));
+        }
+        let off = apply_with(&on, &style(id, json!({"surface": null})), None, layout_on()).unwrap();
+        assert_eq!(
+            serde_json::to_vec(&off).unwrap(),
+            serde_json::to_vec(&h).unwrap()
+        );
+    }
+    // A leaf paints no ground.
+    let e = apply_with(
+        &h,
+        &style("h", json!({"surface": "tone-1"})),
+        None,
+        layout_on(),
+    );
+    assert_eq!(
+        codes(e.unwrap_err()),
+        one("/ops/0/style", "style.not_allowed")
+    );
+}
+
+#[test]
+fn a_colour_is_never_a_style_value() {
+    let h = texts();
+    for bad in [
+        "#F2B84B",
+        "red",
+        "tone-7",
+        "blend-4",
+        "linear-gradient(#fff,#000)",
+        "var(--color-accent-default)",
+        "tone-1;background:red",
+    ] {
+        for id in ["section-1", "bx"] {
+            let op = ops(json!([{"op": "style", "id": id, "style": {"surface": bad}}]));
+            let e = apply_with(&h, &op, None, layout_on()).unwrap_err();
+            assert_eq!(
+                codes(e),
+                one("/ops/0/style", "style.value"),
+                "{bad} on {id}"
+            );
+        }
+    }
 }

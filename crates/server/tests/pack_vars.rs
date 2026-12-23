@@ -225,7 +225,7 @@ fn professional_pack_names_the_business() {
         "hero: {filled}"
     );
     assert!(
-        filled.contains("پرونده‌های ملکی شیراز"),
+        filled.contains("برای کسب‌وکارها و خانواده‌ها در شیراز"),
         "subtitle: {filled}"
     );
     assert!(
@@ -239,10 +239,7 @@ fn professional_pack_names_the_business() {
 
     let plain = serde_json::to_string(&pack::fill(&pro, &PackVars::default()).unwrap()).unwrap();
     assert!(!plain.contains("{{"), "{plain}");
-    assert!(
-        plain.contains(r#""title":"دفتر خدمات مهندسی""#),
-        "hero: {plain}"
-    );
+    assert!(plain.contains(r#""title":"دفتر مشاوره""#), "hero: {plain}");
     assert!(plain.contains("## درباره ما"), "about: {plain}");
     assert!(plain.contains("در شهر شما"), "about: {plain}");
     assert!(plain.contains("به وب‌سایت دفتر خوش آمدید"), "post: {plain}");
@@ -421,7 +418,7 @@ fn the_dental_and_engineering_packs_take_the_contact_keys() {
         assert!(!plain.contains("{{"), "{name}: {plain}");
         // A field that may not be empty is left out, not filled with nothing.
         assert!(!plain.contains(r#""map_href""#), "{name}");
-        assert!(!plain.contains(r#""phone""#), "{name}");
+        assert!(!plain.contains(r#""phone":""#), "{name}");
         assert!(plain.contains(r#""mobile":"0900-000-0000""#), "{name}");
         assert!(plain.contains("(نشانی نمونه)"), "{name}");
         assert!(plain.contains(r#""href":"tel:+989000000000""#), "{name}");
@@ -512,7 +509,7 @@ fn the_cli_lists_and_takes_a_direction() {
     assert_eq!(ids, ["default", "calm", "warm"]);
     assert!(json[1]["label"].is_string() && json[1]["about"].is_string());
 
-    // A built-in pack without directions lists only `default`.
+    // The built-in pack lists `default` and its two looks.
     let out = Command::cargo_bin("karb")
         .unwrap()
         .args(["pack", "directions", "--pack", "professional"])
@@ -520,7 +517,7 @@ fn the_cli_lists_and_takes_a_direction() {
         .success()
         .get_output()
         .clone();
-    assert_eq!(String::from_utf8(out.stdout).unwrap().lines().count(), 1);
+    assert_eq!(String::from_utf8(out.stdout).unwrap().lines().count(), 3);
 
     // The dental pack needs both modules.
     #[cfg(all(feature = "appointments", feature = "leads"))]

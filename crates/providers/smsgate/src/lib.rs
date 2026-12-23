@@ -7,12 +7,19 @@
 //! network), so the provider guards itself the way the earlier production
 //! client did:
 //!
-//! - a short timeout per call (default 2 s);
+//! - a timeout per call (default 15 s: a sleeping phone needs a few seconds
+//!   to wake, and on 2026-12-14 a 2 s timeout lost the owner's setup link,
+//!   #355);
+//! - one more try, after a short pause, when the phone could not be
+//!   connected to at all. A call that was sent and then timed out is not
+//!   repeated: the phone may already hold the message, and a second copy
+//!   would be a duplicate SMS;
 //! - a daily cap on sent messages (default 20, Tehran calendar day): past it,
 //!   `Quota`, so failover moves on;
-//! - a cooldown after a failure (default 10 min): the phone is skipped with
-//!   `Unavailable` and no call, so failover goes straight to the next
-//!   provider.
+//! - a cooldown after a failure: the phone is skipped with `Unavailable`
+//!   and no call, so failover goes straight to the next provider. The first
+//!   failure of a run skips it for a minute at most; from the second in a
+//!   row, for the full cooldown (default 10 min).
 //!
 //! The counters and the time the gateway started failing
 //! ([`SmsGate::failing_since`]) live in memory: a restart resets them.
@@ -37,7 +44,7 @@ pub struct Limits {
 impl Default for Limits {
     fn default() -> Limits {
         Limits {
-            timeout: Duration::from_secs(2),
+            timeout: Duration::from_secs(15),
             daily_cap: 20,
             cooldown: Duration::from_secs(600),
         }
@@ -50,6 +57,8 @@ struct Health {
     day: i64,
     sent: u32,
     cooldown_until: Option<Instant>,
+    /// Failures in a row since the last success.
+    failures: u32,
     failing_since: Option<SystemTime>,
     last_ok: Option<SystemTime>,
 }
@@ -71,6 +80,20 @@ impl std::fmt::Debug for SmsGate {
             .field("password", &"[redacted]")
             .field("limits", &self.limits)
             .finish()
+    }
+}
+
+/// The longest the phone is skipped after the first failure of a run.
+const FIRST_FAILURE_COOLDOWN: Duration = Duration::from_secs(60);
+/// The wait before the one retry of a call that could not connect.
+const RETRY_PAUSE: Duration = Duration::from_millis(500);
+
+/// How long to skip the phone after its `failures`-th failure in a row.
+fn cooldown_after(failures: u32, full: Duration) -> Duration {
+    if failures <= 1 {
+        full.min(FIRST_FAILURE_COOLDOWN)
+    } else {
+        full
     }
 }
 
@@ -156,21 +179,31 @@ impl SmsGate {
 
     fn failed(&self) {
         let mut h = self.health();
-        if !self.limits.cooldown.is_zero() {
-            h.cooldown_until = Some(Instant::now() + self.limits.cooldown);
+        h.failures = h.failures.saturating_add(1);
+        let cooldown = cooldown_after(h.failures, self.limits.cooldown);
+        if !cooldown.is_zero() {
+            h.cooldown_until = Some(Instant::now() + cooldown);
         }
         h.failing_since.get_or_insert_with(SystemTime::now);
     }
 
     async fn post(&self, phone: &str, text: &str) -> Result<String, CapabilityError> {
-        let resp = self
-            .client
-            .post(self.url(&["message"]))
-            .basic_auth(&self.user, Some(&self.password))
-            .json(&json!({"textMessage": {"text": text}, "phoneNumbers": [phone]}))
-            .send()
-            .await
-            .map_err(Self::transport)?;
+        let call = || {
+            self.client
+                .post(self.url(&["message"]))
+                .basic_auth(&self.user, Some(&self.password))
+                .json(&json!({"textMessage": {"text": text}, "phoneNumbers": [phone]}))
+                .send()
+        };
+        let resp = match call().await {
+            // Nothing reached the phone, so a second try cannot duplicate.
+            Err(e) if e.is_connect() => {
+                tokio::time::sleep(RETRY_PAUSE).await;
+                call().await
+            }
+            r => r,
+        }
+        .map_err(Self::transport)?;
         let status = resp.status();
         let body = resp.text().await.unwrap_or_default();
         if status.is_success() {
@@ -248,6 +281,7 @@ impl SmsProvider for SmsGate {
                 let mut h = self.health();
                 h.sent += 1;
                 h.cooldown_until = None;
+                h.failures = 0;
                 h.failing_since = None;
                 h.last_ok = Some(SystemTime::now());
             }
@@ -270,6 +304,20 @@ mod tests {
         );
         assert!(international("9121234567").is_none());
         assert!(international("0912123456x").is_none());
+    }
+
+    #[test]
+    fn the_first_failure_of_a_run_cools_down_for_a_minute_at_most() {
+        let full = Duration::from_secs(600);
+        assert_eq!(cooldown_after(1, full), Duration::from_secs(60));
+        assert_eq!(cooldown_after(2, full), full);
+        assert_eq!(cooldown_after(9, full), full);
+        // A shorter configured cooldown is kept, and zero still means never.
+        assert_eq!(
+            cooldown_after(1, Duration::from_secs(5)),
+            Duration::from_secs(5)
+        );
+        assert_eq!(cooldown_after(1, Duration::ZERO), Duration::ZERO);
     }
 
     #[test]

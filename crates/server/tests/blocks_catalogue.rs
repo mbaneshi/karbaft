@@ -76,6 +76,14 @@ async fn create_page(app: &Router, cookie: &str, data: Value) -> (StatusCode, St
     .await
 }
 
+/// The footer links the privacy notice only once this page is published.
+async fn publish_privacy(app: &Router, cookie: &str) {
+    let doc = json!({"sections": []});
+    let page = json!({"slug": "privacy", "title": "حریم خصوصی", "published": true, "doc": doc});
+    let (s, body) = create_page(app, cookie, page).await;
+    assert!(s.is_success(), "{body}");
+}
+
 async fn set_chrome(app: &Router, cookie: &str, value: Value) -> (StatusCode, String) {
     let (_, got) = call(app, "GET", "/v1/settings/chrome", Some(cookie), None).await;
     let got: Value = serde_json::from_str(&got).unwrap();
@@ -207,7 +215,7 @@ async fn a_v1_page_renders_unchanged() {
     assert!(html.contains("<section><div id=\"c\" class=\"block\">"));
     assert!(html.contains("<div class=\"cards\"><div class=\"card\"><h3>یک</h3></div></div>"));
     // The menu bar and footer (icon and name link home; the footer repeats the menu).
-    let brand = "<a class=\"brand\" href=\"/\"><img class=\"brand-mark\" src=\"/admin/favicon.svg\" alt=\"\" width=\"28\" height=\"28\">";
+    let brand = "<a class=\"brand\" href=\"/\">";
     assert!(html.contains(&format!(
         "<nav class=\"site-nav\" aria-label=\"اصلی\">{brand}"
     )));
@@ -216,7 +224,7 @@ async fn a_v1_page_renders_unchanged() {
     );
     assert!(html.contains(&format!("<footer class=\"site-footer\">{brand}")));
     assert!(html.contains(
-        "<a href=\"/blog\">وبلاگ</a><a href=\"/privacy\">حریم خصوصی</a><a href=\"/admin/\">ورود مدیر</a></nav><p class=\"footer-credit\">"
+        "<a href=\"/blog\">وبلاگ</a><a href=\"/admin/\">ورود مدیر</a></nav><p class=\"footer-credit\">"
     ));
     // The stored page keeps its v1 shape (no variant or band written).
     let (_, list) = call(&app, "GET", "/v1/entities/page", Some(&c), None).await;
@@ -260,9 +268,41 @@ async fn unknown_variant_and_missing_alt_are_refused() {
     assert!(body.contains("/items/0/image_alt"), "{body}");
 }
 
+/// The footer always ends with the privacy link, so a menu or an owner's
+/// footer link to the same page (the packs ship one) is not drawn again.
+#[tokio::test]
+async fn the_footer_links_privacy_once() {
+    let (app, c, _d) = setup().await;
+    publish_privacy(&app, &c).await;
+    for variant in ["simple", "columns"] {
+        let (s, body) = set_chrome(
+            &app,
+            &c,
+            json!({
+                "menu": [{"label": "خدمات", "href": "/services"}, {"label": "حریم خصوصی", "href": "/privacy"}],
+                "footer_variant": variant,
+                "footer_links": [{"label": "حریم خصوصی", "href": "/privacy"}, {"label": "قوانین", "href": "/terms"}]
+            }),
+        )
+        .await;
+        assert_eq!(s, StatusCode::OK, "{body}");
+        let (_, html) = call(&app, "GET", "/", None, None).await;
+        let footer = &html[html.find("<footer").unwrap()..];
+        assert_eq!(footer.matches("href=\"/privacy\"").count(), 1, "{variant}");
+        assert!(footer.contains("<a href=\"/services\">خدمات</a><a href=\"/terms\">قوانین</a><a href=\"/privacy\">حریم خصوصی</a>"), "{variant}: {footer}");
+        // The header's menu keeps the owner's own entry.
+        let header = &html[..html.find("<footer").unwrap()];
+        assert!(
+            header.contains("<a href=\"/privacy\">حریم خصوصی</a>"),
+            "{variant}"
+        );
+    }
+}
+
 #[tokio::test]
 async fn header_and_footer_slots_are_configurable() {
     let (app, c, _d) = setup().await;
+    publish_privacy(&app, &c).await;
     let (s, body) = set_chrome(
         &app,
         &c,

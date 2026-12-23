@@ -17,6 +17,8 @@ export const UI = {
 	blockVariant: 'Layout',
 	sectionBand: 'Section background',
 	sectionStyle: 'Section look',
+	paletteSurface: "A colour from the site's palette",
+	unreadStyle: 'This block has a setting this version does not know; it is removed at the next save.',
 	blockStyle: 'Block look',
 	blockMotion: 'Motion',
 	bindData: 'Data',
@@ -139,3 +141,5 @@ export const REVISION_EVENTS: Record<string, string> = {
 };
 
 export const timeIn = (tz: string) => `${tz} time`;
+
+export const itemMoved = (from: string, to: string) => `Item ${from} moved to position ${to}.`;

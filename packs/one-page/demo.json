@@ -1,0 +1,40 @@
+{
+  "seed": [
+    {
+      "type": "lead",
+      "key": "demo-lead-1",
+      "data": {
+        "name": "محمد نمونه",
+        "phone": "09700000151",
+        "message": "سلام، برای مشاوره وقت می‌خواستم. (پیام نمونه)",
+        "consent": true,
+        "page": "home",
+        "status": "new"
+      }
+    },
+    {
+      "type": "lead",
+      "key": "demo-lead-2",
+      "data": {
+        "name": "فاطمه نمونه‌نژاد",
+        "phone": "09700000152",
+        "message": "هزینهٔ خدمات شما چطور حساب می‌شود؟ (پیام نمونه)",
+        "consent": true,
+        "page": "home",
+        "status": "contacted"
+      }
+    },
+    {
+      "type": "lead",
+      "key": "demo-lead-3",
+      "data": {
+        "name": "دفتر نمونهٔ همکار",
+        "phone": "09700000153",
+        "message": "برای همکاری در یک پروژه پیام می‌دهم. (پیام نمونه)",
+        "consent": true,
+        "page": "home",
+        "status": "won"
+      }
+    }
+  ]
+}

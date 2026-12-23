@@ -8,7 +8,7 @@
 {% if data.official_title %}<p class="muted">{{ data.official_title }}</p>{% endif %}
 <dl class="specs">
 {% if data.issuer %}<div><dt>صادرکننده</dt><dd>{{ data.issuer }}</dd></div>{% endif %}
-<div><dt>حوزه</dt><dd>{{ data.sector }}</dd></div>
+<div><dt>حوزه</dt><dd>{{ data.sector_name }}</dd></div>
 {% if data.code %}<div><dt>کد</dt><dd>{{ data.code|fa_digits }}</dd></div>{% endif %}
 {% if data.receive_method %}<div><dt>روش دریافت</dt><dd>{{ data.receive_method }}</dd></div>{% endif %}
 {% if data.issue_duration %}<div><dt>مدت صدور</dt><dd>{{ data.issue_duration|fa_digits }}</dd></div>{% endif %}

@@ -7,6 +7,8 @@
 mod booking_common;
 #[path = "common/content.rs"]
 mod content;
+#[path = "common/motion.rs"]
+mod motion_check;
 
 use axum::{
     Router,
@@ -413,7 +415,9 @@ async fn deep_pages_stay_under_fuel() {
 #[test]
 fn no_layout_template_has_a_script() {
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../themes/default/blocks");
-    for t in ["stack", "grid", "box", "heading", "button", "divider"] {
+    for t in [
+        "stack", "grid", "box", "rail", "heading", "button", "divider",
+    ] {
         let src = std::fs::read_to_string(root.join(format!("{t}.html"))).unwrap();
         assert!(!src.contains("<script"), "{t}");
         let lower = src.to_ascii_lowercase();
@@ -841,6 +845,219 @@ async fn a_box_justifies_its_content() {
     assert!(!b1(&body).contains("data-justify"));
 }
 
+#[tokio::test]
+async fn a_compact_form_in_a_column_keeps_its_inputs_inside() {
+    let form = |variant: &str| {
+        let mut f = leaf(
+            "contact",
+            "form",
+            json!({"title": "درخواست مشاوره", "target": "lead"}),
+        );
+        f["variant"] = json!(variant);
+        f
+    };
+    let rule = ".l .lead-compact{grid-template-columns:repeat(2,minmax(0,1fr))}";
+    let in_grid = |f: Value| {
+        section(vec![holder(
+            "g1",
+            "grid",
+            json!({"columns": "3"}),
+            vec![f, text("t1")],
+        )])
+    };
+    let body = setup(in_grid(form("compact"))).await.html("/a").await;
+    let css = page_style(&body).expect("the page's own style");
+    in_order(css, &["@media (min-width:", rule]);
+    assert_eq!(css.matches(rule).count(), 1, "{css}");
+    // Not for the full form in a column, nor for a compact form that stands alone.
+    for doc in [in_grid(form("default")), section(vec![form("compact")])] {
+        let body = setup(doc).await.html("/a").await;
+        assert!(!body.contains(rule), "{body}");
+    }
+}
+
+// ---- The drawing leaf: a picture that draws itself once ----
+
+#[tokio::test]
+async fn a_drawing_is_written_into_the_page_in_the_sites_colours() {
+    let blocks = vec![
+        leaf(
+            "d0",
+            "drawing",
+            json!({"name": "tooth", "start": "load", "pace": "brisk"}),
+        ),
+        leaf(
+            "d1",
+            "drawing",
+            json!({"name": "route", "label": "راه <ما>"}),
+        ),
+        leaf("d2", "drawing", json!({"name": "thread"})),
+    ];
+    let t = setup(section(blocks)).await;
+    let body = t.html("/a").await;
+    let main = main_of(&body);
+    for want in [
+        r#"data-start="load" data-pace="brisk" aria-hidden="true""#,
+        r#"data-start="auto" data-pace="calm" role="img" aria-label="راه &lt;ما&gt;""#,
+        r#"class="dr-accent dr-soft""#,
+    ] {
+        assert!(main.contains(want), "{want} in {main}");
+    }
+    assert!(body.contains(".drawing .dr-line{stroke:var(--color-border-strong)}"));
+    assert_eq!(body.matches("@keyframes karb-do-draw{").count(), 1);
+    // An unfilled line stays unfilled: the rule comes after the colour roles.
+    let none = body.find(r#".drawing [fill="none"]{fill:none}"#).unwrap();
+    assert!(none > body.find(".drawing .dr-accent{").unwrap());
+    assert_eq!(
+        motion_check::motion_breaches(&motion_check::all_styles(&body)),
+        Vec::<String>::new()
+    );
+    for bad in [
+        json!({"name": "no-such-drawing"}),
+        json!({"name": "tooth", "start": "always"}),
+        json!({}),
+    ] {
+        let page = json!({
+            "slug": "b", "title": "ب", "published": true,
+            "doc": {"sections": [{"blocks": [leaf("x", "drawing", bad.clone())]}]}
+        });
+        let errors = <karb_core::site::Page as karb_core::entity::Entity>::check(&page);
+        assert!(!errors.is_empty(), "{bad} was accepted");
+    }
+}
+
+/// The drawing's movement is inside the motion gate: a site with motion off
+/// draws the whole picture still, and a visitor who asks for less motion too
+/// (no drawing animation outside that query).
+#[tokio::test]
+async fn a_drawing_stands_still_with_motion_off_or_reduced() {
+    let blocks = vec![leaf("d0", "drawing", json!({"name": "tooth"}))];
+    let t = setup(section(blocks)).await;
+    let moving = t.html("/a").await;
+    let css = motion_check::all_styles(&moving);
+    assert!(css.contains(".drawing{--beat:400ms}.drawing[data-pace=\"brisk\"]{--beat:200ms}"));
+    let gate = css
+        .find(".drawing [data-do]{")
+        .expect("the drawing's animation");
+    let media = css[..gate].rfind("@media").unwrap();
+    assert!(css[media..gate].starts_with("@media (prefers-reduced-motion:no-preference){"));
+    t.set_theme(json!({"motion": "none"})).await;
+    let still = t.html("/a").await;
+    let css = motion_check::all_styles(&still);
+    assert!(css.contains(".drawing .dr-line{"), "still drawn");
+    assert!(
+        !css.contains("karb-do-") && !css.contains("--beat:"),
+        "{css}"
+    );
+    assert!(still.contains("class=\"drawing\""));
+}
+
+/// Below the first screen a drawing that waits for view stands whole where
+/// the browser has no view timeline, and one with no `start` behaves as
+/// `load` in the first section and as `view` in the others.
+#[tokio::test]
+async fn a_drawing_waits_for_view_only_where_the_browser_can() {
+    let blocks = vec![leaf("d0", "drawing", json!({"name": "tooth"}))];
+    let t = setup(section(blocks)).await;
+    let html = t.html("/a").await;
+    assert!(html.contains("data-start=\"auto\""), "{html}");
+    let css = motion_check::all_styles(&html);
+    let waits = ".drawing[data-start=\"view\"] [data-do],main>section~section .drawing[data-start=\"auto\"] [data-do]";
+    for want in [
+        format!("@supports (animation-timeline:view()){{{waits}{{animation-timeline:view()"),
+        format!("@supports not (animation-timeline:view()){{{waits}{{animation:none}}}}"),
+    ] {
+        assert!(css.contains(&want), "{want} in {css}");
+    }
+    // `load` is in neither rule: it plays once, in every browser.
+    assert!(!css.contains(".drawing[data-start=\"load\"]"), "{css}");
+}
+
+// ---- Package 4-4: the rail ----
+
+fn rail(id: &str, edge: Option<&str>, style: Value) -> Value {
+    let mut n = holder(id, "rail", style, vec![text("t1"), text("t2")]);
+    n["props"] = json!({"label": "نمونه‌کارها"});
+    if let Some(e) = edge {
+        n["props"]["edge"] = e.into();
+    }
+    n
+}
+
+#[tokio::test]
+async fn a_rail_is_one_named_region_that_scrolls_inside_itself() {
+    let t = setup(section(vec![rail(
+        "r1",
+        None,
+        json!({"columns": {"base": "1", "tablet": "3"}}),
+    )]))
+    .await;
+    let body = t.html("/a").await;
+    in_order(
+        main_of(&body),
+        &[
+            r#"<div id="r1" class="block l l-rail" role="region" tabindex="0" aria-label="نمونه‌کارها" data-columns="1" data-columns-tablet="3">"#,
+            r#"<div id="t1""#,
+            r#"<div id="t2""#,
+        ],
+    );
+    assert!(body.contains("overflow-x:auto") && body.contains("::scroll-button(inline-end)"));
+    assert!(body.contains(
+        ".l-rail[data-columns=\"1\"]{grid-auto-columns:calc((100% + var(--peek,0px) - 1 * var(--space-gap-stack)) / 1.2)}"
+    ));
+    // Tiles that all fit have no arrows: one, or no more than the columns.
+    assert!(body.contains(".l-rail:not(:has(>:nth-child(2)))::scroll-button(*){content:none}"));
+    assert!(body.contains(
+        ".l-rail[data-columns-tablet=\"3\"]:not([data-bleed]):not(:has(>:nth-child(4)))::scroll-button(*){content:none}"
+    ));
+    // Contained: the page's measure stays on `main`.
+    assert!(!body.contains(" data-bleed>") && !body.contains("container-type:inline-size"));
+}
+
+#[tokio::test]
+async fn a_bleeding_rail_reaches_the_screen_edge_without_a_full_section() {
+    let t = setup(section(vec![rail("r1", Some("bleed"), Value::Null)])).await;
+    let body = t.html("/a").await;
+    assert!(body.contains(" data-bleed>"), "{body}");
+    assert!(body.contains("--page-gutter:"), "{body}");
+    assert!(body.contains("main{container-type:inline-size}"), "{body}");
+    assert!(
+        body.contains("main>section>.l-rail[data-bleed]{--bleed:max("),
+        "{body}"
+    );
+    assert!(
+        body.contains("scroll-padding-inline:var(--bleed)"),
+        "{body}"
+    );
+    // Logical properties only.
+    for physical in [
+        "margin-left",
+        "margin-right",
+        "padding-left",
+        "padding-right",
+    ] {
+        assert!(!body.contains(physical), "{physical}");
+    }
+}
+
+#[tokio::test]
+async fn a_rail_inside_another_container_has_no_arrows() {
+    let grid = holder(
+        "g1",
+        "grid",
+        json!({"columns": "2"}),
+        vec![rail("r1", None, Value::Null), text("t9")],
+    );
+    let t = setup(section(vec![grid])).await;
+    let body = t.html("/a").await;
+    assert!(
+        body.contains(".l>.block.l-rail::scroll-button(*){content:none}"),
+        "{body}"
+    );
+    // The arrows carry a name for a screen reader.
+    assert!(body.contains("content:\"‹\" / \"بعدی\""), "{body}");
+}
+
 // ---- The icon leaf: one drawing of the shared set, by name ----
 
 #[tokio::test]
@@ -867,6 +1084,7 @@ async fn an_icon_draws_one_of_the_shared_set_and_nothing_else() {
         json!({"name": "<svg onload=x>"}),
         json!({"name": "check", "src": "/media/abc"}),
         json!({}),
+        json!({"name": "check", "label": ""}),
     ] {
         let page = json!({
             "slug": "b", "title": "ب", "published": true,
@@ -1089,4 +1307,163 @@ async fn a_download_shows_its_files_type_and_size_and_nothing_when_it_is_gone() 
         let errors = <karb_core::site::Page as karb_core::entity::Entity>::check(&page);
         assert!(!errors.is_empty(), "address case {i} was accepted");
     }
+}
+
+/// An icon that points a way is turned over only in a right-to-left page: the
+/// mark is on the drawing in both, and the one rule that mirrors it asks for
+/// `dir="rtl"`. A drawing that points nowhere carries no mark.
+#[tokio::test]
+async fn a_mirrored_icon_turns_in_right_to_left_pages_only() {
+    let blocks = vec![
+        leaf("i0", "icon", json!({"name": "arrow-forward"})),
+        leaf("i1", "icon", json!({"name": "chevron-end"})),
+        leaf("i2", "icon", json!({"name": "check"})),
+    ];
+    let t = setup(section(blocks)).await;
+    let languages = json!({"base": "fa", "enabled": ["en"]});
+    t.run(
+        "settings.update",
+        json!({"group": "languages", "version": 0, "value": languages}),
+    )
+    .await;
+    let site = json!({"name": "کلینیک", "tagline": "", "primary_color": "#16235A",
+                      "show_tagline": true});
+    t.run(
+        "settings.update",
+        json!({"group": "site", "version": 0, "value": site}),
+    )
+    .await;
+    for (target, fields) in [
+        ("site", json!({"name": "The Clinic"})),
+        ("chrome", json!({})),
+    ] {
+        t.run(
+            "translation.set",
+            json!({"target_type": "settings", "target_id": target, "lang": "en",
+                   "fields": fields, "published": true}),
+        )
+        .await;
+    }
+    // A second language goes live once the home page is translated too.
+    let words = json!([{"id": "t1", "type": "text", "props": {"markdown": "سلام"}}]);
+    let home = t
+        .page("home", json!({"sections": [{"blocks": words}]}))
+        .await;
+    t.run(
+        "translation.set",
+        json!({"target_type": "page", "target_id": home, "lang": "en",
+               "fields": {"title": "Home", "block:t1/markdown": "Hello"}, "published": true}),
+    )
+    .await;
+    let id: String =
+        sqlx::query_scalar("SELECT id FROM site_page WHERE json_extract(data, '$.slug') = 'a'")
+            .fetch_one(&t.state.pool)
+            .await
+            .unwrap();
+    t.run(
+        "translation.set",
+        json!({"target_type": "page", "target_id": id, "lang": "en",
+               "fields": {"title": "Icons"}, "published": true}),
+    )
+    .await;
+    for (uri, dir) in [("/a", "rtl"), ("/en/a", "ltr")] {
+        let html = t.html(uri).await;
+        assert!(html.contains(&format!("dir=\"{dir}\"")), "{uri}");
+        assert!(html.contains("[dir=\"rtl\"] .icon-flip { transform: scaleX(-1); }"));
+        assert!(!html.contains("[dir=\"ltr\"] .icon-flip"));
+        let main = main_of(&html);
+        // `chevron-end` is drawn already pointing the right-to-left way and
+        // carries no mark: in a left-to-right page it points to the start.
+        for (name, class) in [
+            ("arrow-forward", "icon icon-flip"),
+            ("chevron-end", "icon"),
+            ("check", "icon"),
+        ] {
+            let use_ = format!("<use href=\"/static/icons.svg#{name}\">");
+            let at = main
+                .find(&use_)
+                .unwrap_or_else(|| panic!("{uri} {name}: {main}"));
+            let svg = &main[main[..at].rfind("<svg").unwrap()..at];
+            assert!(
+                svg.starts_with(&format!("<svg class=\"{class}\" ")),
+                "{uri} {svg}"
+            );
+        }
+    }
+}
+
+/// Every name the icon block offers must be a symbol of the sprite the site
+/// serves, or a saved page would draw nothing.
+#[tokio::test]
+async fn every_name_the_icon_block_offers_is_in_the_sprite() {
+    let t = setup(section(vec![])).await;
+    let sprite = t.html("/static/icons.svg").await;
+    let icon = karb_core::site::block_def("icon").expect("the icon block");
+    let schema = serde_json::to_value(&icon.schema).unwrap();
+    let names = schema["properties"]["name"]["enum"].as_array().unwrap();
+    assert!(!names.is_empty());
+    for name in names {
+        let id = format!("id=\"{}\"", name.as_str().unwrap());
+        assert!(sprite.contains(&id), "{id}");
+    }
+}
+
+/// The address takes Persian text and markup characters as text, an image in
+/// a frame stays lazy, and the phone is centred only where `align` is unset.
+#[tokio::test]
+async fn a_frame_writes_its_address_as_text_and_keeps_its_image_lazy() {
+    let shot = || {
+        vec![leaf(
+            "s",
+            "image",
+            json!({"image_src": "/static/samples/room.svg", "image_alt": "نما"}),
+        )]
+    };
+    let props = json!({"label": "نمونه", "address": "مطب<نمونه>.ir"});
+    // A page's first picture loads at once, so another stands before the frame.
+    let first = leaf(
+        "top",
+        "image",
+        json!({"image_src": "/static/samples/room.svg", "image_alt": "بالا"}),
+    );
+    let framed = frame("f", "browser", props, shot());
+    let t = setup(section(vec![first, framed])).await;
+    let html = t.html("/a").await;
+    let main = main_of(&html);
+    assert!(
+        main.contains("dir=\"ltr\">مطب&lt;نمونه&gt;.ir</bdi>"),
+        "{main}"
+    );
+    assert!(!main.contains("<نمونه>"), "{main}");
+    let framed = &main[main.find("frame-screen").expect("the frame")..];
+    assert!(framed.contains("loading=\"lazy\""), "{main}");
+    assert!(
+        html.contains(
+            ".l-frame[data-variant=\"phone\"]:not([data-align]) .frame-device{margin-inline:auto}"
+        ),
+        "{html}"
+    );
+}
+
+/// An icon takes a size step: the drawing is in `em`, so the font size the
+/// step sets on its block is its size.
+#[tokio::test]
+async fn an_icon_takes_a_size_step() {
+    let mut big = leaf("i0", "icon", json!({"name": "check"}));
+    big["style"] = json!({"size": "display"});
+    let blocks = vec![big, leaf("i1", "icon", json!({"name": "check"}))];
+    let t = setup(section(blocks)).await;
+    let html = t.html("/a").await;
+    let css = &html;
+    let at = css.find("[id=\"i0\"]{font-size:").expect("the size rule");
+    assert!(
+        css[at..]
+            .split('}')
+            .next()
+            .unwrap()
+            .contains("overflow-wrap"),
+        "{css}"
+    );
+    assert!(!css.contains("[id=\"i1\"]{font-size:"), "{css}");
+    assert!(main_of(&html).contains("width=\"1.25em\""));
 }

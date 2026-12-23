@@ -17,7 +17,8 @@ use tower::ServiceExt;
 
 /// A Persian site with a `home` and an `about` page, signed in as an admin.
 /// Returns the router, the state, the admin cookie and the data directory.
-async fn persian_site() -> (Router, AppState, String, tempfile::TempDir) {
+/// An empty site and its admin's session cookie.
+async fn empty_site() -> (Router, AppState, String, tempfile::TempDir) {
     let dir = tempfile::tempdir().unwrap();
     let config = Config::minimal(dir.path());
     let (app, state) = build_app(config).await.unwrap();
@@ -52,6 +53,11 @@ async fn persian_site() -> (Router, AppState, String, tempfile::TempDir) {
         .next()
         .unwrap()
         .to_owned();
+    (app, state, cookie, dir)
+}
+
+async fn persian_site() -> (Router, AppState, String, tempfile::TempDir) {
+    let (app, state, cookie, dir) = empty_site().await;
     create_page(
         &app,
         &cookie,
@@ -163,10 +169,20 @@ async fn page_id(state: &AppState, slug: &str) -> String {
 }
 
 async fn translate(state: &AppState, target: (&str, &str), fields: Value, published: bool) {
+    translate_in(state, "en", target, fields, published).await;
+}
+
+async fn translate_in(
+    state: &AppState,
+    lang: &str,
+    target: (&str, &str),
+    fields: Value,
+    published: bool,
+) {
     run(
         state,
         "translation.set",
-        json!({"target_type": target.0, "target_id": target.1, "lang": "en",
+        json!({"target_type": target.0, "target_id": target.1, "lang": lang,
                "fields": fields, "published": published}),
     )
     .await;
@@ -313,7 +329,7 @@ async fn markdown_in_a_translation_is_sanitised() {
 #[tokio::test]
 async fn a_slug_named_like_a_language_is_refused() {
     let (app, _state, cookie, _d) = persian_site().await;
-    for slug in ["en", "ar"] {
+    for slug in ["en", "ar", "fa"] {
         let data = json!({"slug": slug, "title": "x", "published": true,
                           "doc": {"sections": [{"blocks": []}]}});
         let res = app
@@ -1372,4 +1388,499 @@ async fn an_english_request_to_buy_is_saved_with_its_language() {
     .await;
     assert_eq!(status, StatusCode::OK, "{body}");
     assert!(body.contains("valid phone number") && body.contains(r#"<html lang="en" dir="ltr">"#));
+}
+
+/// An English-first site (English at the root) with Persian switched on and
+/// its two pages, its name and its menu translated and published.
+async fn english_first_site() -> (Router, AppState, String, tempfile::TempDir) {
+    let (app, state, cookie, dir) = empty_site().await;
+    run(
+        &state,
+        "settings.update",
+        json!({"group": "languages", "version": 0, "value": {"base": "en", "enabled": ["fa"]}}),
+    )
+    .await;
+    create_page(
+        &app,
+        &cookie,
+        "home",
+        "Home",
+        json!([
+            {"id": "h1", "type": "hero", "props": {"title": "Land surveying office", "subtitle": "Accuracy in every metre"}},
+            {"id": "t1", "type": "text", "props": {"markdown": "Read [about us](/about) first"}}
+        ]),
+    )
+    .await;
+    create_page(
+        &app,
+        &cookie,
+        "about",
+        "About",
+        json!([{"id": "t2", "type": "text", "props": {"markdown": "About us"}}]),
+    )
+    .await;
+    run(
+        &state,
+        "settings.update",
+        json!({"group": "site", "version": 0, "value": {"name": "Farzanica", "tagline": "",
+               "primary_color": "#16235A", "show_tagline": true}}),
+    )
+    .await;
+    run(
+        &state,
+        "settings.update",
+        json!({"group": "chrome", "version": 0, "value": {"menu": [
+            {"label": "Home", "href": "/"}, {"label": "About", "href": "/about"}]}}),
+    )
+    .await;
+    translate_in(
+        &state,
+        "fa",
+        ("settings", "site"),
+        json!({"name": "فرزانیکا"}),
+        true,
+    )
+    .await;
+    translate_in(
+        &state,
+        "fa",
+        ("settings", "chrome"),
+        json!({"menu://label": "خانه", "menu:/about/label": "درباره"}),
+        true,
+    )
+    .await;
+    let home = page_id(&state, "home").await;
+    translate_in(
+        &state,
+        "fa",
+        ("page", &home),
+        json!({"title": "خانه", "block:h1/title": "دفتر مهندسی نقشه‌برداری",
+               "block:h1/subtitle": "دقت در هر متر",
+               "block:t1/markdown": "اول [دربارهٔ ما](/about) را بخوانید"}),
+        true,
+    )
+    .await;
+    let about = page_id(&state, "about").await;
+    translate_in(
+        &state,
+        "fa",
+        ("page", &about),
+        json!({"title": "درباره", "block:t2/markdown": "درباره ما"}),
+        true,
+    )
+    .await;
+    (app, state, cookie, dir)
+}
+
+#[tokio::test]
+async fn an_english_first_site_serves_persian_under_fa() {
+    let (app, _state, _c, _d) = english_first_site().await;
+    let (status, fa) = get(&app, "/fa").await;
+    assert_eq!(status, StatusCode::OK, "{fa}");
+    assert!(fa.contains(r#"<html lang="fa" dir="rtl">"#), "{fa}");
+    assert!(fa.contains("دفتر مهندسی نقشه‌برداری") && fa.contains("فرزانیکا"));
+    assert!(
+        fa.contains(r#"href="/" hreflang="en""#),
+        "a link back to English: {}",
+        &fa[fa.find("<body").unwrap_or(0)..]
+    );
+    assert!(
+        fa.contains(r#"href="/fa/about""#),
+        "links stay in Persian: {fa}"
+    );
+    let (status, en) = get(&app, "/").await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(en.contains(r#"<html lang="en" dir="ltr">"#));
+    assert!(
+        en.contains(r#"href="/fa" hreflang="fa""#),
+        "the English page links to Persian"
+    );
+    let (status, about) = get(&app, "/fa/about").await;
+    assert_eq!(status, StatusCode::OK, "{about}");
+    assert!(about.contains("درباره ما") && about.contains(r#"<html lang="fa" dir="rtl">"#));
+}
+
+#[tokio::test]
+async fn a_persian_site_has_no_fa_address() {
+    let (app, state, _c, _d) = persian_site().await;
+    enable_english(&state).await;
+    for uri in ["/fa", "/fa/about", "/fa/blog", "/fa/blog/first"] {
+        let (status, _) = get(&app, uri).await;
+        assert_eq!(status, StatusCode::NOT_FOUND, "{uri}");
+    }
+}
+
+#[tokio::test]
+async fn the_persian_blog_of_an_english_first_site() {
+    let (app, state, cookie, _d) = english_first_site().await;
+    let first = create_post(&app, &cookie, "first", "The first post", "Text **one**").await;
+    create_post(&app, &cookie, "second", "The second post", "Text two").await;
+    translate_in(
+        &state,
+        "fa",
+        ("post", &first),
+        json!({"title": "نخستین نوشته", "body": "متن **اول** و [خانه](/)"}),
+        true,
+    )
+    .await;
+    let (status, fa) = get(&app, "/fa/blog").await;
+    assert_eq!(status, StatusCode::OK, "{fa}");
+    assert!(fa.contains(r#"<html lang="fa" dir="rtl">"#));
+    assert!(
+        fa.contains(r#"href="/fa/blog/first""#) && fa.contains("نخستین نوشته"),
+        "{fa}"
+    );
+    assert!(!fa.contains("The second post"), "{fa}");
+    assert!(fa.contains("<h1>وبلاگ</h1>"), "{fa}");
+    let (status, post) = get(&app, "/fa/blog/first").await;
+    assert_eq!(status, StatusCode::OK, "{post}");
+    assert!(post.contains("<h1>نخستین نوشته</h1>") && post.contains("<strong>اول</strong>"));
+    assert!(post.contains(r#"href="/fa""#), "its links stay in Persian");
+    // The English blog at the root is unchanged: both posts, the English heading.
+    let (_, en) = get(&app, "/blog").await;
+    assert!(en.contains("The first post") && en.contains("The second post"));
+    assert!(en.contains("<h1>Blog</h1>"), "{en}");
+    // A posts block on a Persian page links into the Persian blog.
+    create_page(
+        &app,
+        &cookie,
+        "news",
+        "News",
+        json!([{"id": "p1", "type": "posts", "props": {"title": "Latest", "count": 3}}]),
+    )
+    .await;
+    let id = page_id(&state, "news").await;
+    translate_in(
+        &state,
+        "fa",
+        ("page", &id),
+        json!({"title": "اخبار", "block:p1/title": "آخرین‌ها"}),
+        true,
+    )
+    .await;
+    let (status, news) = get(&app, "/fa/news").await;
+    assert_eq!(status, StatusCode::OK, "{news}");
+    assert!(
+        news.contains(r#"href="/fa/blog/first""#) && news.contains("نخستین نوشته"),
+        "{news}"
+    );
+    assert!(!news.contains("The second post"));
+    assert!(news.contains("۱۴۰۵"), "the Jalali day on a Persian page");
+}
+
+#[tokio::test]
+async fn the_sitemap_of_an_english_first_site_lists_persian() {
+    let (app, state, _c, _d) = english_first_site().await;
+    let (status, xml) = get(&app, "/sitemap.xml").await;
+    assert_eq!(status, StatusCode::OK);
+    let count = |needle: &str| {
+        xml.matches(&format!("<loc>{}</loc>", abs(&state, needle)))
+            .count()
+    };
+    assert_eq!(count("/fa"), 1, "{xml}");
+    assert_eq!(count("/fa/about"), 1, "{xml}");
+    assert_eq!(count("/about"), 1, "{xml}");
+}
+
+#[tokio::test]
+#[cfg(feature = "leads")]
+async fn the_persian_form_of_an_english_first_site_speaks_persian() {
+    let (app, state, cookie, _d) = english_first_site().await;
+    create_page(
+        &app,
+        &cookie,
+        "contact",
+        "Contact",
+        json!([{"id": "c1", "type": "form", "props": {"target": "lead"}}]),
+    )
+    .await;
+    let id = page_id(&state, "contact").await;
+    translate_in(&state, "fa", ("page", &id), json!({"title": "تماس"}), true).await;
+    let (status, fa) = get(&app, "/fa/contact").await;
+    assert_eq!(status, StatusCode::OK, "{fa}");
+    assert!(fa.contains(r#"name="lang" value="fa""#), "{fa}");
+    assert!(
+        fa.contains("نام<input") && fa.contains("تلفن<input"),
+        "{fa}"
+    );
+    // Sent: back to the Persian page.
+    let (status, location, body) = post_form(
+        &app,
+        &[
+            ("lang", "fa"),
+            ("name", "آدا"),
+            ("phone", "09121234567"),
+            ("message", "سلام"),
+        ],
+    )
+    .await;
+    assert_eq!(status, StatusCode::SEE_OTHER, "{body}");
+    assert_eq!(location.as_deref(), Some("/fa/contact?sent=1#c1"));
+    // Refused: the Persian page again, with the Persian message.
+    let (_, _, body) = post_form(
+        &app,
+        &[
+            ("lang", "fa"),
+            ("name", "آدا"),
+            ("phone", "12"),
+            ("message", "سلام"),
+        ],
+    )
+    .await;
+    assert!(body.contains(r#"<html lang="fa" dir="rtl">"#), "{body}");
+    assert!(body.contains("شمارهٔ موبایل درست نیست."), "{body}");
+}
+
+// --- A post written in a second language (no base-language version).
+
+/// A published post written in English on a Persian site that has English on.
+async fn english_only_post(state: &AppState) {
+    let ctx = karb_core::ctx::Ctx {
+        lang: Some(karb_core::text::Lang::En),
+        ..owner_ctx()
+    };
+    state
+        .commands
+        .run(
+            &ctx,
+            "post.create",
+            json!({"data": {"slug": "only-english", "title": "Only in English",
+                "body": "Written in **English**, see [about](/about).", "published": true,
+                "published_at": "2026-12-02T08:00:00.000Z"}}),
+        )
+        .await
+        .unwrap();
+}
+
+#[tokio::test]
+async fn a_post_written_in_a_second_language_lives_only_there() {
+    let (app, state, cookie, _d) = persian_site().await;
+    blog_in_english(&app, &state, &cookie).await;
+    english_only_post(&state).await;
+    // The Persian blog keeps its two posts and does not list the English one.
+    let (_, fa) = get(&app, "/blog").await;
+    assert!(
+        fa.contains("نخستین نوشته") && fa.contains("نوشتهٔ دوم"),
+        "{fa}"
+    );
+    assert!(
+        !fa.contains("Only in English") && !fa.contains("only-english"),
+        "{fa}"
+    );
+    assert_eq!(
+        get(&app, "/blog/only-english").await.0,
+        StatusCode::NOT_FOUND
+    );
+    // The English blog lists it beside the translated post, newest first.
+    let (status, en) = get(&app, "/en/blog").await;
+    assert_eq!(status, StatusCode::OK, "{en}");
+    let (own, translated) = (
+        en.find(r#"href="/en/blog/only-english""#),
+        en.find(r#"href="/en/blog/first""#),
+    );
+    assert!(
+        own.is_some() && translated.is_some() && own < translated,
+        "{en}"
+    );
+    assert!(
+        en.contains("Only in English") && !en.contains("second"),
+        "{en}"
+    );
+    // It is served as written; its links stay in English.
+    let (status, post) = get(&app, "/en/blog/only-english").await;
+    assert_eq!(status, StatusCode::OK, "{post}");
+    assert!(post.contains(r#"<html lang="en" dir="ltr">"#), "{post}");
+    assert!(post.contains("<h1>Only in English</h1>") && post.contains("<strong>English</strong>"));
+    assert!(post.contains(r#"href="/en/about""#), "{post}");
+    // Its switcher goes to the Persian blog, not to a post that is not there.
+    assert!(post.contains(r#"href="/blog" hreflang="fa""#), "{post}");
+    assert!(!post.contains(r#"href="/blog/only-english""#), "{post}");
+}
+
+#[tokio::test]
+async fn the_sitemap_and_the_posts_block_follow_a_posts_own_language() {
+    let (app, state, cookie, _d) = persian_site().await;
+    blog_in_english(&app, &state, &cookie).await;
+    english_only_post(&state).await;
+    let (_, xml) = get(&app, "/sitemap.xml").await;
+    let count = |needle: &str| {
+        xml.matches(&format!("<loc>{}</loc>", abs(&state, needle)))
+            .count()
+    };
+    assert_eq!(count("/en/blog/only-english"), 1, "{xml}");
+    assert_eq!(count("/blog/only-english"), 0, "{xml}");
+    assert_eq!(count("/en/blog"), 1, "{xml}");
+    assert_eq!(count("/en/blog/first"), 1, "{xml}");
+    // A posts block lists it on the English page only.
+    create_page(
+        &app,
+        &cookie,
+        "news",
+        "اخبار",
+        json!([{"id": "p1", "type": "posts", "props": {"title": "آخرین‌ها", "count": 3}}]),
+    )
+    .await;
+    let id = page_id(&state, "news").await;
+    translate(
+        &state,
+        ("page", &id),
+        json!({"title": "News", "block:p1/title": "Latest"}),
+        true,
+    )
+    .await;
+    let (_, fa) = get(&app, "/news").await;
+    assert!(!fa.contains("Only in English"), "{fa}");
+    let (_, en) = get(&app, "/en/news").await;
+    assert!(en.contains(r#"href="/en/blog/only-english""#), "{en}");
+}
+
+#[tokio::test]
+async fn a_site_whose_only_english_posts_are_written_in_english_still_has_an_english_blog() {
+    let (app, state, _c, _d) = persian_site().await;
+    enable_english(&state).await;
+    english_only_post(&state).await;
+    // No Persian post at all: the Persian blog is empty, the English one is not.
+    let (status, en) = get(&app, "/en/blog").await;
+    assert_eq!(status, StatusCode::OK, "{en}");
+    assert!(en.contains("Only in English"), "{en}");
+    let (_, fa) = get(&app, "/blog").await;
+    assert!(!fa.contains("Only in English"), "{fa}");
+}
+
+#[tokio::test]
+async fn a_pack_seeds_posts_in_a_second_language() {
+    let (app, state, _c, _d) = persian_site().await;
+    enable_english(&state).await;
+    let dir = tempfile::tempdir().unwrap();
+    let write = |pack: Value| {
+        std::fs::write(dir.path().join("pack.json"), pack.to_string()).unwrap();
+        karb_server::pack::load(dir.path().to_str().unwrap()).unwrap()
+    };
+    let theme = json!({"preset": "custom", "primary": "#16235A", "accent": "#C8553D",
+        "type_pair": "vazirmatn", "roundness": "soft", "density": "comfortable",
+        "motion": "subtle", "derivation_version": 1});
+    let post = json!({"slug": "from-a-pack", "title": "From a pack", "body": "English text.",
+        "published": true, "published_at": "2026-12-03T08:00:00.000Z"});
+    // A language the site does not offer is refused before anything is written.
+    let wrong = write(
+        json!({"id": "t", "version": 1, "theme": theme, "pages": [], "posts": [],
+        "posts_in": {"ar": [post]}}),
+    );
+    let err = karb_server::pack::apply(
+        &state,
+        &wrong,
+        &karb_server::pack::PackVars::default(),
+        false,
+    )
+    .await
+    .unwrap_err();
+    assert!(
+        err.to_string()
+            .contains("not one of this site's extra languages"),
+        "{err}"
+    );
+    let (_, en) = get(&app, "/en/blog").await;
+    assert!(!en.contains("From a pack"));
+    // In a language the site offers, it lands under that language only.
+    let right = write(
+        json!({"id": "t", "version": 1, "theme": theme, "pages": [], "posts": [],
+        "posts_in": {"en": [post]}}),
+    );
+    karb_server::pack::apply(
+        &state,
+        &right,
+        &karb_server::pack::PackVars::default(),
+        false,
+    )
+    .await
+    .unwrap();
+    let (status, post) = get(&app, "/en/blog/from-a-pack").await;
+    assert_eq!(status, StatusCode::OK, "{post}");
+    assert_eq!(
+        get(&app, "/blog/from-a-pack").await.0,
+        StatusCode::NOT_FOUND
+    );
+    // Applying it again adds nothing.
+    let again = karb_server::pack::apply(
+        &state,
+        &right,
+        &karb_server::pack::PackVars::default(),
+        false,
+    )
+    .await
+    .unwrap();
+    assert!(
+        again
+            .iter()
+            .all(|c| !matches!(c, karb_server::pack::PackChange::Added { .. })),
+        "{again:?}"
+    );
+}
+
+#[tokio::test]
+async fn a_persian_post_of_an_english_first_site_lives_only_under_fa() {
+    let (app, state, _c, _d) = english_first_site().await;
+    let ctx = karb_core::ctx::Ctx {
+        lang: Some(karb_core::text::Lang::Fa),
+        ..owner_ctx()
+    };
+    state
+        .commands
+        .run(
+            &ctx,
+            "post.create",
+            json!({"data": {"slug": "only-persian", "title": "فقط فارسی",
+                "body": "متن، [دربارهٔ ما](/about).", "published": true,
+                "published_at": "2026-12-02T08:00:00.000Z"}}),
+        )
+        .await
+        .unwrap();
+    let (status, post) = get(&app, "/fa/blog/only-persian").await;
+    assert_eq!(status, StatusCode::OK, "{post}");
+    assert!(post.contains(r#"<html lang="fa" dir="rtl">"#), "{post}");
+    assert!(post.contains(r#"href="/fa/about""#), "{post}");
+    let (_, fa) = get(&app, "/fa/blog").await;
+    assert!(fa.contains(r#"href="/fa/blog/only-persian""#), "{fa}");
+    assert_eq!(
+        get(&app, "/blog/only-persian").await.0,
+        StatusCode::NOT_FOUND
+    );
+    let (_, xml) = get(&app, "/sitemap.xml").await;
+    let count = |needle: &str| {
+        xml.matches(&format!("<loc>{}</loc>", abs(&state, needle)))
+            .count()
+    };
+    assert_eq!(count("/fa/blog/only-persian"), 1, "{xml}");
+    assert_eq!(count("/blog/only-persian"), 0, "{xml}");
+}
+
+#[tokio::test]
+async fn a_translation_of_a_post_written_in_a_third_language_is_no_blog() {
+    let (_app, state, _c, _d) = persian_site().await;
+    enable_english(&state).await;
+    let ctx = karb_core::ctx::Ctx {
+        lang: Some(karb_core::text::Lang::Ar),
+        ..owner_ctx()
+    };
+    let post = state
+        .commands
+        .run(
+            &ctx,
+            "post.create",
+            json!({"data": {"slug": "only-arabic", "title": "مقال", "body": "نص",
+                "published": true, "published_at": "2026-12-02T08:00:00.000Z"}}),
+        )
+        .await
+        .unwrap();
+    let id = post["id"].as_str().expect("the new post's id").to_owned();
+    translate(
+        &state,
+        ("post", &id),
+        json!({"title": "An article", "body": "Text"}),
+        true,
+    )
+    .await;
+    // The English list leaves it out, so the menu must not link to a blog.
+    assert!(!karb_server::language::has_translated_post(&state, karb_core::text::Lang::En).await);
+    assert!(karb_server::language::has_translated_post(&state, karb_core::text::Lang::Ar).await);
 }

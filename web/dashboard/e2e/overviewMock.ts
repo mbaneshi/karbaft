@@ -22,7 +22,7 @@ const API: Record<string, unknown> = {
 			bale: { own_bot: false, linked: true },
 			payments: { configured: true, test_mode: true }
 		},
-		outbox: { pending: 0, failed: 2, failed_24h: 1, stuck: false },
+		outbox: { pending: 0, failed: 2, failed_24h: 1, stuck: false, waiting_since: null },
 		spend: { month_from: '2026-11-22', month_rial: 48000 }
 	},
 	'/v1/wallet': {

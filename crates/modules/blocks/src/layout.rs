@@ -36,6 +36,12 @@ fn variant(
     }
 }
 
+/// A text leaf: it takes `size`, how large its text is drawn.
+const SIZED: Layout = Layout {
+    accepts: Accepts::Nothing,
+    style: &["size"],
+};
+
 fn container(style: &'static [&'static str]) -> Layout {
     Layout {
         accepts: Accepts::PageBlocks,
@@ -87,6 +93,20 @@ pub(crate) fn defs() -> Vec<BlockDef> {
                 "Blocks in columns.",
             ),
             container(&["columns", "tracks", "gap", "align"]),
+        ),
+        def(
+            "rail",
+            "ردیف کشیدنی",
+            "بلوک‌ها در یک ردیف که با کشیدن ورق می‌خورد.",
+            "columns",
+            "A container: its blocks in one row the visitor scrolls sideways, with the start of the next one in view. label names the row for a screen reader. Style: columns (1 to 6, may change by screen: how many are in view), gap, align. edge bleed lets the row run to both edges of the screen (only directly in a section). Not for a list that must be seen whole.",
+            schema_of::<RailProps>(),
+            one(
+                "blocks/rail.html",
+                "یک ردیف کشیدنی.",
+                "A row scrolled sideways.",
+            ),
+            container(&["columns", "gap", "align"]),
         ),
         def(
             "box",
@@ -155,7 +175,7 @@ pub(crate) fn defs() -> Vec<BlockDef> {
             "One heading line, level 1 to 4 (1 is the page's main heading, use it once when the page has no hero); its text may link somewhere (href).",
             schema_of::<HeadingProps>(),
             one("blocks/heading.html", "یک تیتر.", "A heading."),
-            Layout::LEAF,
+            SIZED,
         ),
         def(
             "button",
@@ -169,7 +189,7 @@ pub(crate) fn defs() -> Vec<BlockDef> {
                 "یک دکمه.",
                 "A link drawn as a button.",
             ),
-            Layout::LEAF,
+            SIZED,
         ),
         def(
             "divider",
@@ -186,13 +206,23 @@ pub(crate) fn defs() -> Vec<BlockDef> {
             "نشانه",
             "یک نشانهٔ کوچک از مجموعهٔ نشانه‌های سایت.",
             "image",
-            "One small drawing from the shared icon set, named by `name`; it takes the size and colour of the text around it. `label` is its accessible name; leave it out when the icon only decorates.",
+            "One small drawing from the shared icon set, named by `name`; it takes the size and colour of the text around it; style `size` draws it larger. `label` is its accessible name; leave it out when the icon only decorates.",
             schema_of::<IconProps>(),
             one(
                 "blocks/icon.html",
                 "یک نشانه.",
                 "An icon from the shared set.",
             ),
+            SIZED,
+        ),
+        def(
+            "drawing",
+            "نقاشی متحرک",
+            "یک نقاشی خطی که یک بار خودش کشیده می‌شود.",
+            "image",
+            "A small picture of strokes and shapes, named by `name`, that draws itself once and rests, in the site's own colours. `label` says what it shows; leave it out when it only decorates. `start` load plays it as the page opens (use it on the first screen); view (the default) plays it as it comes into view. `pace` brisk or calm (the default) sets how fast it draws. `start` load plays once on opening and rests; view draws along with the scroll and undraws on the way back; unset is load in the first section and view below.",
+            schema_of::<DrawingProps>(),
+            one("blocks/drawing.html", "یک نقاشی.", "A drawing."),
             Layout::LEAF,
         ),
         def(
@@ -246,7 +276,7 @@ pub(crate) fn defs() -> Vec<BlockDef> {
                     "A short marker, such as 01.",
                 ),
             ])),
-            Layout::LEAF,
+            SIZED,
         ),
     ]
 }

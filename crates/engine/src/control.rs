@@ -22,6 +22,8 @@ use std::sync::Arc;
 
 const PAUSE_AGENTS: &str = "pause_agents";
 const HOLD_OUTBOX: &str = "hold_outbox";
+/// Not a stop: whether the chat assistant runs on the engine (issue #834).
+const ASSISTANT: &str = "assistant";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ControlDecision {
@@ -54,6 +56,15 @@ impl Control {
 
     pub async fn hold_outbox(&self, ctx: &Ctx, on: bool) -> Result<(), CommandError> {
         self.set(ctx, HOLD_OUTBOX, on).await
+    }
+
+    /// Whether this site's chat runs on the engine. Off until set.
+    pub async fn set_assistant(&self, ctx: &Ctx, on: bool) -> Result<(), CommandError> {
+        self.set(ctx, ASSISTANT, on).await
+    }
+
+    pub async fn assistant_on(&self) -> anyhow::Result<bool> {
+        self.is_on(ASSISTANT).await
     }
 
     async fn set(&self, ctx: &Ctx, key: &str, on: bool) -> Result<(), CommandError> {
@@ -192,9 +203,29 @@ impl Command for HoldOutbox {
     }
 }
 
-/// Registers `engine.pause_role`, `engine.pause_agents` and `engine.hold_outbox`.
+struct SetAssistant(Control);
+
+#[async_trait]
+impl Command for SetAssistant {
+    const NAME: &'static str = "engine.assistant.set";
+    const DESCRIPTION: &'static str =
+        "Turns this site's chat assistant on the engine on or off. Off uses the earlier path.";
+    const PERMISSION: &'static str = "engine:control";
+    const AUTONOMY: Autonomy = Autonomy::Never;
+    type Input = SwitchInput;
+    type Output = Value;
+
+    async fn execute(&self, ctx: &Ctx, input: SwitchInput) -> Result<Value, CommandError> {
+        self.0.set_assistant(ctx, input.on).await?;
+        Ok(json!({"on": input.on}))
+    }
+}
+
+/// Registers `engine.pause_role`, `engine.pause_agents`, `engine.hold_outbox`
+/// and `engine.assistant.set`.
 pub fn register_control_commands(commands: &mut Commands, control: Control) {
     commands.register(PauseRole(control.clone()));
     commands.register(PauseAgents(control.clone()));
-    commands.register(HoldOutbox(control));
+    commands.register(HoldOutbox(control.clone()));
+    commands.register(SetAssistant(control));
 }

@@ -783,6 +783,30 @@
         }
       ],
       "version": 1
+    },
+    {
+      "fixture": {
+        "ready": "کافه، نانوایی",
+        "title": "مجوز کسب‌وکارتان را پیدا کنید"
+      },
+      "slot": "page",
+      "translatable": {
+        "lists": [],
+        "props": [
+          "ready",
+          "text",
+          "title"
+        ]
+      },
+      "type": "licenses_search",
+      "variants": [
+        {
+          "deprecated": false,
+          "id": "default",
+          "template": "licenses/search_block.html"
+        }
+      ],
+      "version": 1
     }
   ],
   "change_ops_catalogue": {
@@ -824,6 +848,10 @@
       {
         "id": "shop",
         "label": "فروشگاه"
+      },
+      {
+        "id": "licenses",
+        "label": "مجوزها"
       }
     ],
     "x-blocks": [
@@ -2793,6 +2821,74 @@
           }
         ],
         "version": 1
+      },
+      {
+        "description": "The search field of the licence finder, with a headline and ready searches. Use at the top of the home page of a site with the licence catalogue.",
+        "fixtures": [
+          {
+            "ready": "کافه، نانوایی",
+            "title": "مجوز کسب‌وکارتان را پیدا کنید"
+          }
+        ],
+        "group": "licenses",
+        "hint": "کادر جست‌وجوی مجوز، برای بالای صفحه.",
+        "icon": "article",
+        "kind": "block",
+        "label": "جست‌وجوی مجوزها",
+        "region": "page",
+        "schema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "additionalProperties": false,
+          "properties": {
+            "ready": {
+              "default": null,
+              "description": "Ready searches, separated by «،».",
+              "maxLength": 300,
+              "type": [
+                "string",
+                "null"
+              ],
+              "x-hint": "با «،» از هم جدا کنید.",
+              "x-label": "جست‌وجوهای آماده",
+              "x-translatable": true
+            },
+            "text": {
+              "default": null,
+              "description": "One line under the headline.",
+              "maxLength": 300,
+              "type": [
+                "string",
+                "null"
+              ],
+              "x-label": "توضیح زیر تیتر",
+              "x-translatable": true
+            },
+            "title": {
+              "default": null,
+              "description": "The headline above the field.",
+              "maxLength": 120,
+              "type": [
+                "string",
+                "null"
+              ],
+              "x-label": "تیتر",
+              "x-translatable": true
+            }
+          },
+          "title": "Props",
+          "type": "object"
+        },
+        "slots": [],
+        "type": "licenses_search",
+        "variants": [
+          {
+            "description": "A headline, the licence search field with its button, and optional ready searches.",
+            "hint": "تیتر، کادر جست‌وجو و جست‌وجوهای آماده.",
+            "id": "default",
+            "label": "معمولی"
+          }
+        ],
+        "version": 1
       }
     ],
     "x-sources": [
@@ -2816,6 +2912,10 @@
     {
       "id": "shop",
       "label": "فروشگاه"
+    },
+    {
+      "id": "licenses",
+      "label": "مجوزها"
     }
   ],
   "page_schema_catalogue": {
@@ -2857,6 +2957,10 @@
       {
         "id": "shop",
         "label": "فروشگاه"
+      },
+      {
+        "id": "licenses",
+        "label": "مجوزها"
       }
     ],
     "x-blocks": [
@@ -4823,6 +4927,74 @@
             "hint": "یک ردیف که می‌شود کشید.",
             "id": "strip",
             "label": "ردیف افقی"
+          }
+        ],
+        "version": 1
+      },
+      {
+        "description": "The search field of the licence finder, with a headline and ready searches. Use at the top of the home page of a site with the licence catalogue.",
+        "fixtures": [
+          {
+            "ready": "کافه، نانوایی",
+            "title": "مجوز کسب‌وکارتان را پیدا کنید"
+          }
+        ],
+        "group": "licenses",
+        "hint": "کادر جست‌وجوی مجوز، برای بالای صفحه.",
+        "icon": "article",
+        "kind": "block",
+        "label": "جست‌وجوی مجوزها",
+        "region": "page",
+        "schema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "additionalProperties": false,
+          "properties": {
+            "ready": {
+              "default": null,
+              "description": "Ready searches, separated by «،».",
+              "maxLength": 300,
+              "type": [
+                "string",
+                "null"
+              ],
+              "x-hint": "با «،» از هم جدا کنید.",
+              "x-label": "جست‌وجوهای آماده",
+              "x-translatable": true
+            },
+            "text": {
+              "default": null,
+              "description": "One line under the headline.",
+              "maxLength": 300,
+              "type": [
+                "string",
+                "null"
+              ],
+              "x-label": "توضیح زیر تیتر",
+              "x-translatable": true
+            },
+            "title": {
+              "default": null,
+              "description": "The headline above the field.",
+              "maxLength": 120,
+              "type": [
+                "string",
+                "null"
+              ],
+              "x-label": "تیتر",
+              "x-translatable": true
+            }
+          },
+          "title": "Props",
+          "type": "object"
+        },
+        "slots": [],
+        "type": "licenses_search",
+        "variants": [
+          {
+            "description": "A headline, the licence search field with its button, and optional ready searches.",
+            "hint": "تیتر، کادر جست‌وجو و جست‌وجوهای آماده.",
+            "id": "default",
+            "label": "معمولی"
           }
         ],
         "version": 1

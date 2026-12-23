@@ -160,7 +160,7 @@ fn page_style(html: &str) -> Option<&str> {
 
 #[tokio::test]
 async fn a_page_without_style_has_no_style_rule() {
-    let t = setup(doc(json!({"band": "muted"}), json!({}), None)).await;
+    let t = setup(doc(json!({}), json!({"band": "muted"}), None)).await;
     let html = t.html().await;
     assert!(!html.contains("data-gap"), "a section without style");
     assert!(page_style(&html).is_none());
@@ -238,10 +238,9 @@ fn node_css_uses_logical_properties_only() {
             step,
         });
     }
-    uses.push(StyleUse::Section {
-        key: "width",
-        step: "narrow",
-    });
+    for step in ["narrow", "full"] {
+        uses.push(StyleUse::Section { key: "width", step });
+    }
     for step in ["small", "tablet", "desktop"] {
         for key in ["hide_below", "hide_from"] {
             uses.push(StyleUse::Section { key, step });
@@ -261,6 +260,10 @@ fn node_css_uses_logical_properties_only() {
         assert!(!css.contains(bad), "{bad} in {css}");
     }
     assert!(!css.contains('<'), "{css}");
+    // The full width (gap G1) is in, and reads no viewport unit: a visible
+    // scrollbar cannot make the page scroll sideways.
+    assert!(css.contains(r#"main>section[data-width="full"]"#), "{css}");
+    assert!(!css.contains("vw"), "{css}");
     assert_eq!(node_css(&scales, &[]), "");
     // Motion (stage 6a): every step on a top-level and a nested block.
     let mut uses = vec![];
@@ -436,6 +439,160 @@ async fn an_entrance_hides_nothing_outside_its_supports_block() {
     assert_eq!(names, 4, "{css}");
 }
 
+// ---- UI primitives, gap G1: a full-width section ----
+
+/// The rules a page gets, once, when a section is `width: full`: the measure
+/// moves from `main` to its sections, a full section has none, and what is
+/// in it keeps the page's gutter, as margin, or as padding for a box.
+fn full_width(page: &str, narrow: &str) -> String {
+    [
+        format!(
+            "main{{max-inline-size:none;padding-inline:0;--page-gutter:max(var(--space-inset-card),calc((100% - {page})/2 + var(--space-inset-card)))}}"
+        ),
+        "main>section{margin-inline:var(--page-gutter)}".to_owned(),
+        format!(
+            r#"main>section[data-width="narrow"]{{margin-inline:max(var(--page-gutter),calc((100% - {narrow})/2))}}"#
+        ),
+        r#"main>section[data-width="full"]{margin-inline:0}"#.to_owned(),
+        r#"main>section[data-width="full"]>*{margin-inline:var(--page-gutter)}"#.to_owned(),
+        r#"main>section[data-width="full"]>.l-box{margin-inline:0;padding-inline:var(--page-gutter)}"#
+            .to_owned(),
+    ]
+    .concat()
+}
+
+const UNDER_HEADER: &str = "main{padding-block-start:0}";
+const JOINS_NEXT: &str = "main>section:nth-of-type(1){margin-block-end:0}";
+const GAP_M: &str = r#"section[data-gap="m"]>.block{margin-block-end:1rem}"#;
+const NARROW: &str = r#"section[data-width="narrow"]{max-inline-size:40rem;margin-inline:auto}"#;
+
+#[tokio::test]
+async fn a_full_width_section_emits_its_rules_once() {
+    let boxed = json!({"id": "hero-box", "type": "box", "props": {"backdrop": "/static/samples/room.svg"},
+        "style": {"surface": "inverse", "scrim": "strong", "pad": "l"}, "children": [text("n1")]});
+    let mut d = doc(
+        json!({"gap": "m", "width": "full"}),
+        json!({"width": "full"}),
+        None,
+    );
+    d["sections"][0]["blocks"][0] = boxed;
+    let t = setup(d).await;
+    let html = t.html().await;
+    assert!(
+        html.contains(
+            r#"<section data-gap="m" data-width="full"><div id="hero-box" class="block l l-box""#
+        ),
+        "{html}"
+    );
+    assert_eq!(html.matches(r#" data-width="full">"#).count(), 2);
+    let css = page_style(&html).unwrap();
+    let rules = full_width("56rem", "40rem");
+    assert!(css.starts_with(&format!("{rules}{GAP_M}")), "{css}");
+    assert_eq!(css.matches("--page-gutter:").count(), 1, "{css}");
+    assert_eq!(css.matches(r#"[data-width="full"]>.l-box"#).count(), 1);
+    // The box keeps its own rules; the last full rule outranks its inline pad.
+    assert!(
+        css.contains(r#".l-box[data-pad="l"]{padding-block:1.25rem;padding-inline:1.25rem}"#),
+        "{css}"
+    );
+    // A narrow section on the same page keeps today's rule beside the new one.
+    let t = setup(doc(
+        json!({"width": "full"}),
+        json!({"width": "narrow"}),
+        None,
+    ))
+    .await;
+    let html = t.html().await;
+    assert_eq!(page_style(&html).unwrap(), format!("{rules}{NARROW}"));
+}
+
+#[tokio::test]
+async fn a_page_without_full_width_emits_nothing_new() {
+    // Today's steps give today's bytes.
+    let t = setup(doc(json!({"gap": "m"}), json!({"width": "narrow"}), None)).await;
+    let html = t.html().await;
+    assert_eq!(page_style(&html).unwrap(), format!("{GAP_M}{NARROW}"));
+    for new in ["main", "--page-gutter", "full"] {
+        assert!(!page_style(&html).unwrap().contains(new), "{new}");
+    }
+    // The step adds its attribute and its rules to a page, nothing else.
+    let plain = setup(doc(json!({}), json!({}), None)).await;
+    let plain = plain.html().await;
+    assert!(page_style(&plain).is_none());
+    let full = setup(doc(json!({"width": "full"}), json!({}), None)).await;
+    let full = full.html().await;
+    let style = format!(
+        "\n<style data-page-style>{}</style>",
+        full_width("56rem", "40rem")
+    );
+    assert_eq!(full.matches(&style).count(), 1, "{full}");
+    assert_eq!(
+        full.replace(&style, "")
+            .replace(r#"<section data-width="full">"#, "<section>"),
+        plain
+    );
+}
+
+#[tokio::test]
+async fn full_width_follows_the_sites_own_widths() {
+    let t = setup(doc(json!({"width": "full"}), json!({}), None)).await;
+    t.set_theme(json!({"scales": {"width": {"narrow": 30, "page": 70}}}))
+        .await;
+    let html = t.html().await;
+    assert_eq!(page_style(&html).unwrap(), full_width("70rem", "30rem"));
+    // The frame's own measure moved with it, so both follow one value.
+    assert!(html.contains("max-width: 70rem"), "{html}");
+}
+
+/// What a binary without the step does with a stored page that holds it.
+/// The step "wider" stands in for `full` on an older binary: the public
+/// page shows the section on the page's measure with everything else it
+/// had, and an edit of that page is refused until the step is cleared
+/// (`karb pages unfull`, run before going back).
+#[tokio::test]
+async fn a_width_step_this_binary_does_not_know_shows_on_the_measure_and_refuses_edits() {
+    let t = setup(doc(
+        json!({"band": "muted", "gap": "m", "width": "narrow"}),
+        json!({}),
+        None,
+    ))
+    .await;
+    let wider = "UPDATE site_page SET data = json_set(data, '$.doc.sections[0].width', 'wider')";
+    let done = sqlx::query(wider).execute(&t.state.pool).await.unwrap();
+    assert_eq!(done.rows_affected(), 1);
+    let html = t.html().await;
+    assert!(
+        html.contains(r#"<section class="band" data-band="muted" data-gap="m">"#),
+        "{html}"
+    );
+    assert!(!html.contains("data-width"), "{html}");
+    assert_eq!(page_style(&html), Some(&*format!("{GAP_M}{UNDER_HEADER}")));
+    let (id, version): (String, i64) = sqlx::query_as("SELECT id, version FROM site_page")
+        .fetch_one(&t.state.pool)
+        .await
+        .unwrap();
+    let ops = json!([{"op": "style", "id": "b1", "style": {"space_after": "l"}}]);
+    let input = json!({"page_id": id, "version": version, "ops": ops});
+    let refused = t.state.commands.run(&t.admin, "page.change", input).await;
+    let e = format!("{:?}", refused.unwrap_err());
+    assert!(
+        e.contains("stored page corrupt") && e.contains("wider"),
+        "{e}"
+    );
+}
+
+#[test]
+fn a_width_step_no_rule_knows_writes_nothing() {
+    use karb_core::site::theme::ThemeSettings;
+    use karb_server::style::{StyleUse, node_css};
+    let scales = ThemeSettings::default().scales();
+    let wider = StyleUse::Section {
+        key: "width",
+        step: "wider",
+    };
+    assert_eq!(node_css(&scales, &[wider]), "");
+}
+
 #[test]
 fn every_block_template_has_its_id_and_the_block_class() {
     let path = format!(
@@ -518,4 +675,328 @@ impl T {
             .unwrap();
         c.split(';').next().unwrap().to_owned()
     }
+}
+
+// ---- Steps on a node (#670 package 1): a text node's size ----
+
+fn sized(id: &str, type_: &str, size: Option<&str>) -> Value {
+    let props = match type_ {
+        "button" => json!({"label": "دکمه", "href": "/"}),
+        _ => json!({"text": "نوشته"}),
+    };
+    let mut b = json!({"id": id, "type": type_, "props": props});
+    if let Some(size) = size {
+        b["style"] = json!({"size": size});
+    }
+    b
+}
+
+#[tokio::test]
+async fn a_size_step_emits_one_rule_for_its_block() {
+    let doc = json!({"sections": [{"blocks": [
+        sized("h", "heading", Some("lg")),
+        sized("p", "paragraph", Some("sm")),
+        sized("b", "button", Some("xl")),
+        {"id": "bx", "type": "box", "props": {}, "children": [sized("n", "heading", Some("md"))]}]}]});
+    let t = setup(doc).await;
+    t.set_theme(json!({})).await;
+    let html = t.html().await;
+    let css = page_style(&html).unwrap();
+    for (id, step) in [("h", "lg"), ("p", "sm"), ("b", "xl"), ("n", "md")] {
+        let rule = format!("{{font-size:var(--font-size-{step});overflow-wrap:anywhere}}");
+        let at = css.find(&format!("[id=\"{id}\"]{rule}"));
+        assert!(at.is_some(), "{id}: {css}");
+        assert_eq!(
+            css.matches(&format!("[id=\"{id}\"]")).count(),
+            1,
+            "{id}: {css}"
+        );
+    }
+    assert_eq!(css.matches("font-size:").count(), 4, "{css}");
+}
+
+#[tokio::test]
+async fn a_fluid_size_follows_the_sites_own_value() {
+    let doc = json!({"sections": [{"blocks": [
+        sized("h", "heading", Some("2xl")),
+        sized("d", "heading", Some("display"))]}]});
+    let t = setup(doc).await;
+    t.set_theme(json!({})).await;
+    let css = page_style(&t.html().await).unwrap().to_owned();
+    assert!(
+        css.contains("{font-size:clamp(1.5rem, 4vw, 2.5rem);overflow-wrap:anywhere}"),
+        "{css}"
+    );
+    let plain = karb_core::site::theme::ThemeSettings::default()
+        .scales()
+        .type_
+        .steps;
+    assert!(
+        css.contains(&format!("{{font-size:{};", plain.display.as_str())),
+        "{css}"
+    );
+    t.set_theme(json!({"scales": {"type": {"2xl": 3.5, "display": 4.5}}}))
+        .await;
+    let css = page_style(&t.html().await).unwrap().to_owned();
+    assert!(
+        css.contains("{font-size:clamp(1.5rem, 4vw, 3.5rem);"),
+        "{css}"
+    );
+    assert!(css.contains("4.5rem);overflow-wrap:anywhere}"), "{css}");
+}
+
+#[tokio::test]
+async fn a_page_without_size_emits_nothing_new() {
+    let plain = json!({"sections": [{"blocks": [
+        sized("h", "heading", None), sized("p", "paragraph", None), sized("b", "button", None)]}]});
+    let t = setup(plain).await;
+    t.set_theme(json!({})).await;
+    let html = t.html().await;
+    assert!(!html.contains("overflow-wrap:anywhere}"), "{html}");
+    assert!(!html.contains("2xl"), "{html}");
+    let css = page_style(&html).unwrap_or("");
+    assert!(
+        !css.contains("font-size:") && !css.contains("[id="),
+        "{css}"
+    );
+}
+
+#[test]
+fn size_css_uses_logical_properties_only() {
+    let scales = karb_core::site::theme::ThemeSettings::default().scales();
+    let steps = ["sm", "md", "lg", "xl", "2xl", "display"];
+    let mut uses = vec![];
+    for step in steps {
+        uses.push(karb_server::style::StyleUse::Block {
+            id: "b1",
+            key: "size",
+            step,
+        });
+        uses.push(karb_server::style::StyleUse::Nested {
+            id: "n1",
+            key: "size",
+            step,
+        });
+    }
+    let css = karb_server::style::node_css(&scales, &uses);
+    assert_eq!(css.matches("font-size:").count(), 12, "{css}");
+    for bad in [
+        "left", "right", "-top", "top:", "bottom", "margin:", "{width:", ";width:", "height",
+    ] {
+        assert!(!css.contains(bad), "{bad} in {css}");
+    }
+    assert!(!css.contains('<'), "{css}");
+    // A viewport unit only inside a font size's clamp: the two fluid steps,
+    // on a top-level and a nested block.
+    assert_eq!(css.matches("vw").count(), 4, "{css}");
+    assert_eq!(css.matches("{font-size:clamp(").count(), 4, "{css}");
+    // A step no rule knows writes nothing.
+    let unknown = [karb_server::style::StyleUse::Block {
+        id: "b1",
+        key: "size",
+        step: "9xl",
+    }];
+    assert_eq!(karb_server::style::node_css(&scales, &unknown), "");
+}
+
+// ---- Steps on a node: the style reader ----
+
+/// A box with a pad, holding a heading with a size and a space after.
+fn mixed() -> Value {
+    json!({"sections": [{"band": "muted", "gap": "m", "blocks": [
+        {"id": "bx", "type": "box", "props": {}, "style": {"pad": "xl", "surface": "tone-2"},
+            "children": [{"id": "h", "type": "heading", "props": {"text": "تیتر"},
+                "style": {"size": "lg", "space_after": "l"}}]}]}]})
+}
+
+async fn rewrite(t: &T, path: &str, value: &str) {
+    let done = sqlx::query("UPDATE site_page SET data = json_set(data, ?, ?)")
+        .bind(format!("$.doc.{path}"))
+        .bind(value)
+        .execute(&t.state.pool)
+        .await
+        .unwrap();
+    assert_eq!(done.rows_affected(), 1);
+}
+
+#[tokio::test]
+async fn a_stored_style_with_one_unread_key_keeps_the_rest_on_the_public_page() {
+    let t = setup(mixed()).await;
+    t.set_theme(json!({})).await;
+    let before = t.html().await;
+    // A key a later version wrote, beside keys this version reads.
+    rewrite(&t, "sections[0].blocks[0].style.glow", "soft").await;
+    assert_eq!(t.html().await, before, "the unknown key alone is dropped");
+    rewrite(&t, "sections[0].blocks[0].children[0].style.size", "9xl").await;
+    let html = t.html().await;
+    let css = page_style(&html).unwrap();
+    assert!(!css.contains("font-size:"), "{css}");
+    // The heading keeps its space after; the box keeps its pad and its tone.
+    assert!(css.contains("margin-block-end:"), "{css}");
+    assert!(
+        html.contains(r#"data-pad="xl""#) && html.contains(r#"data-band="tone-2""#),
+        "{html}"
+    );
+}
+
+#[tokio::test]
+async fn a_step_this_binary_does_not_know_keeps_the_rest_and_refuses_no_public_page() {
+    // A later binary's steps, as an older one meets them.
+    let t = setup(mixed()).await;
+    t.set_theme(json!({})).await;
+    rewrite(&t, "sections[0].band", "tone-9").await;
+    rewrite(&t, "sections[0].blocks[0].style.surface", "blend-7").await;
+    rewrite(&t, "sections[0].blocks[0].children[0].style.size", "3xl").await;
+    let html = t.html().await;
+    // The section is plain and keeps its gap; the box keeps its pad.
+    assert!(html.contains(r#"<section data-gap="m">"#), "{html}");
+    assert!(html.contains(r#"data-pad="xl""#), "{html}");
+    for gone in ["tone-9", "blend-7", "3xl", "data-band=\""] {
+        assert!(!html.contains(gone), "{gone}");
+    }
+    let css = page_style(&html).unwrap();
+    assert!(
+        css.contains("margin-block-end:") && !css.contains("font-size:"),
+        "{css}"
+    );
+}
+
+#[tokio::test]
+async fn no_write_path_stores_a_style_this_binary_cannot_read() {
+    let t = setup(mixed()).await;
+    let (id, version): (String, i64) = sqlx::query_as("SELECT id, version FROM site_page")
+        .fetch_one(&t.state.pool)
+        .await
+        .unwrap();
+    let stored = || async {
+        let (data, v): (String, i64) = sqlx::query_as("SELECT data, version FROM site_page")
+            .fetch_one(&t.state.pool)
+            .await
+            .unwrap();
+        (data, v)
+    };
+    let before = stored().await;
+    let bad_styles = [
+        json!({"glow": "soft"}),
+        json!({"size": "9xl"}),
+        json!({"size": "2rem"}),
+        json!({"space_after": "l", "tint": "#ff0000"}),
+        // A style that is no set of keys at all.
+        json!("big"),
+    ];
+    let heading = |style: &Value| json!({"id": "n1", "type": "heading", "props": {"text": "نو"}, "style": style});
+    for (i, bad) in bad_styles.iter().enumerate() {
+        // The generic save: the page schema allows no key it does not list.
+        let mut doc = mixed();
+        doc["sections"][0]["blocks"][0]["children"][0]["style"] = bad.clone();
+        let page = json!({"slug": "a", "title": "t", "published": true, "doc": doc});
+        let save = json!({"id": id, "version": version, "data": page});
+        let ops = [
+            json!([{"op": "style", "id": "h", "style": bad}]),
+            json!([{"op": "add", "parent": "bx", "node": heading(bad)}]),
+            json!([{"op": "add", "parent": "section-1", "node": heading(bad)}]),
+        ];
+        let mut runs = vec![("page.update", save)];
+        for o in ops {
+            runs.push((
+                "page.change",
+                json!({"page_id": id, "version": version, "ops": o}),
+            ));
+        }
+        for (n, (command, input)) in runs.into_iter().enumerate() {
+            let out = t.state.commands.run(&t.admin, command, input).await;
+            assert!(out.is_err(), "style {i}, write {n} ({command}) stored it");
+        }
+        assert_eq!(stored().await, before, "style {i}");
+    }
+    // A wrap never carries a style of its own making into the page.
+    let wrap = json!([{"op": "wrap", "ids": ["bx"], "node": {"id": "w1", "type": "box", "props": {}, "style": {"glow": "soft"}}}]);
+    let input = json!({"page_id": id, "version": version, "ops": wrap});
+    assert!(
+        t.state
+            .commands
+            .run(&t.admin, "page.change", input)
+            .await
+            .is_err()
+    );
+    assert_eq!(stored().await, before);
+    // The older alias refuses it with the code `page.change` gives: only a
+    // read of a stored page is lenient, never a write.
+    let codes = [
+        "style.unknown",
+        "style.value",
+        "style.value",
+        "style.unknown",
+        "style.value",
+    ];
+    for (i, bad) in bad_styles.iter().enumerate() {
+        let input = json!({"page_id": id, "version": version, "block": heading(bad)});
+        let e = t
+            .state
+            .commands
+            .run(&t.admin, "page.add_block", input)
+            .await;
+        let e = format!("{:?}", e.unwrap_err());
+        assert!(
+            e.contains("/block/style") && e.contains(codes[i]),
+            "style {i}: {e}"
+        );
+        assert_eq!(stored().await, before, "style {i}");
+    }
+    // A style that reads is added as written.
+    let good = heading(&json!({"size": "lg", "space_after": "l"}));
+    let input = json!({"page_id": id, "version": version, "block": good});
+    t.state
+        .commands
+        .run(&t.admin, "page.add_block", input)
+        .await
+        .unwrap();
+    let doc: Value = serde_json::from_str(&stored().await.0).unwrap();
+    let added = &doc["doc"]["sections"][1]["blocks"][0];
+    assert_eq!(added["style"], json!({"space_after": "l", "size": "lg"}));
+}
+
+/// The page's own style for two sections with these settings.
+async fn joins(first: Value, second: Value) -> Option<String> {
+    let t = setup(doc(first, second, None)).await;
+    page_style(&t.html().await).map(str::to_owned)
+}
+
+#[tokio::test]
+async fn neighbouring_sections_of_one_band_touch() {
+    let css = joins(json!({"band": "brand"}), json!({"band": "brand"})).await;
+    assert_eq!(css, Some(format!("{UNDER_HEADER}{JOINS_NEXT}")));
+}
+
+#[tokio::test]
+async fn a_first_band_starts_under_the_header_and_other_bands_keep_their_room() {
+    let css = joins(json!({"band": "brand"}), json!({"band": "muted"})).await;
+    assert_eq!(css.as_deref(), Some(UNDER_HEADER));
+    // `light` is the page's own colour: nothing to close.
+    let css = joins(json!({"band": "light"}), json!({"band": "light"})).await;
+    assert_eq!(css, None);
+}
+
+#[tokio::test]
+async fn bands_join_only_on_the_screens_that_show_both() {
+    let css = joins(
+        json!({"band": "brand"}),
+        json!({"band": "brand", "hide_below": "tablet"}),
+    )
+    .await
+    .unwrap();
+    let want = format!("{UNDER_HEADER}@media (min-width:40rem){{{JOINS_NEXT}}}");
+    assert!(css.ends_with(&want), "{css}");
+}
+
+#[tokio::test]
+async fn the_page_opens_with_the_first_section_a_screen_shows() {
+    let css = joins(
+        json!({"band": "brand", "hide_below": "tablet"}),
+        json!({"band": "light"}),
+    )
+    .await
+    .unwrap();
+    let want = format!("@media (min-width:40rem){{{UNDER_HEADER}}}");
+    assert!(css.ends_with(&want), "{css}");
 }

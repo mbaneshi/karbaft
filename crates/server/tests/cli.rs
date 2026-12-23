@@ -743,6 +743,20 @@ async fn flatten_unwraps_every_container_and_keeps_leaf_order() {
 }
 
 #[tokio::test]
+async fn flatten_by_type_unwraps_only_that_type() {
+    let dir = tempfile::tempdir().unwrap();
+    let cfg = seed_layout(dir.path()).await;
+    karb()
+        .args(["pages", "flatten", "--type", "grid", "--config"])
+        .arg(&cfg)
+        .assert()
+        .success()
+        .stdout("page a: unwrapped 1\n");
+    let rows = pages(&cfg).await;
+    assert!(rows[0].1.contains("\"box\"") && !rows[0].1.contains("\"grid\""));
+}
+
+#[tokio::test]
 async fn flatten_dry_run_writes_nothing() {
     let dir = tempfile::tempdir().unwrap();
     let cfg = seed_layout(dir.path()).await;
@@ -1259,4 +1273,329 @@ async fn unmotion_dry_run_writes_nothing() {
     let err = String::from_utf8_lossy(&out.stderr);
     assert!(err.contains("dry run: nothing written"), "{err}");
     assert_eq!(pages(&cfg).await, before);
+}
+
+/// Page a: a full-width section with a band and a gap, a narrow section,
+/// a plain one and a second full one with its own id; page b: no full
+/// width (UI primitives, gap G1).
+async fn seed_full(dir: &Path) -> PathBuf {
+    use serde_json::json;
+    let cfg = write_config(dir);
+    let (_app, state) = build_app(Config::load(&cfg).unwrap()).await.unwrap();
+    let mut actor = Actor::system();
+    actor.perms = vec!["page:write".into()];
+    let ctx = Ctx {
+        lang: None,
+        actor,
+        clock: Arc::new(SystemClock),
+        ids: Arc::new(UuidV7),
+        cause: None,
+    };
+    let text = |id: &str| json!({"id": id, "type": "text", "props": {"markdown": "یک"}});
+    let a = json!({"sections": [
+        {"band": "muted", "gap": "m", "width": "full", "blocks": [text("t1")]},
+        {"width": "narrow", "blocks": [text("t2")]},
+        {"blocks": [text("t3")]},
+        {"id": "wide", "width": "full", "hide_below": "tablet", "blocks": [text("t4")]}
+    ]});
+    let b = json!({"sections": [{"width": "narrow", "blocks": [text("t1")]}]});
+    for (slug, doc) in [("a", a), ("b", b)] {
+        let page = json!({"slug": slug, "title": "t", "published": true, "doc": doc});
+        state
+            .commands
+            .run(&ctx, "page.create", json!({"data": page}))
+            .await
+            .unwrap();
+    }
+    state.pool.close().await;
+    cfg
+}
+
+#[tokio::test]
+async fn unfull_clears_every_full_width() {
+    let _one = ONE.lock().await;
+    let dir = tempfile::tempdir().unwrap();
+    let cfg = seed_full(dir.path()).await;
+    let before = pages(&cfg).await;
+    karb()
+        .args(["pages", "unfull", "--config"])
+        .arg(&cfg)
+        .assert()
+        .success()
+        .stdout("page a: unfull 2\n");
+    let rows = pages(&cfg).await;
+    assert_eq!((rows[0].2, rows[1].2), (2, 1), "one new version for a");
+    assert_eq!(rows[1], before[1], "b untouched");
+    assert!(!rows[0].1.contains("\"full\""), "{}", rows[0].1);
+    // Only the width went: every other key of every section is as it was.
+    let mut want: serde_json::Value = serde_json::from_str(&before[0].1).unwrap();
+    for i in [0, 3] {
+        want["doc"]["sections"][i]
+            .as_object_mut()
+            .unwrap()
+            .remove("width");
+    }
+    let a: serde_json::Value = serde_json::from_str(&rows[0].1).unwrap();
+    assert_eq!(a, want);
+    assert_eq!(a["doc"]["sections"][1]["width"], "narrow");
+    // A second run finds nothing.
+    karb()
+        .args(["pages", "unfull", "--config"])
+        .arg(&cfg)
+        .assert()
+        .success()
+        .stdout("");
+}
+
+#[tokio::test]
+async fn unfull_dry_run_writes_nothing() {
+    let _one = ONE.lock().await;
+    let dir = tempfile::tempdir().unwrap();
+    let cfg = seed_full(dir.path()).await;
+    let before = pages(&cfg).await;
+    let out = karb()
+        .args(["pages", "unfull", "--dry-run", "--config"])
+        .arg(&cfg)
+        .output()
+        .unwrap();
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert_eq!(String::from_utf8_lossy(&out.stdout), "page a: unfull 2\n");
+    let err = String::from_utf8_lossy(&out.stderr);
+    assert!(err.contains("dry run: nothing written"), "{err}");
+    assert_eq!(pages(&cfg).await, before);
+}
+
+// ---- Steps on a node (#670 package 1) ----
+
+/// The dental pack in `dir`, with `style` on the first block of its first page.
+fn pack_with_style(dir: &Path, style: serde_json::Value) -> PathBuf {
+    let src = concat!(env!("CARGO_MANIFEST_DIR"), "/../../packs/dental/pack.json");
+    let mut pack: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(src).unwrap()).unwrap();
+    pack["pages"][0]["doc"]["sections"][0]["blocks"][0]["style"] = style;
+    let at = dir.join("pack");
+    std::fs::create_dir_all(&at).unwrap();
+    std::fs::write(at.join("pack.json"), pack.to_string()).unwrap();
+    at
+}
+
+fn apply_pack(cfg: &Path, pack: &Path, dry_run: bool) -> std::process::Output {
+    let mut cmd = karb();
+    cmd.args(["pack", "apply", "--config"])
+        .arg(cfg)
+        .arg("--pack")
+        .arg(pack);
+    if dry_run {
+        cmd.arg("--dry-run");
+    }
+    cmd.output().unwrap()
+}
+
+const UNREAD: [&str; 2] = [
+    "page home: /pages/0/doc/sections/0/blocks/0/style/glow: style.unknown",
+    "page home: /pages/0/doc/sections/0/blocks/0/style/space_after: style.value",
+];
+
+// It ends by applying the dental pack as shipped, which needs these modules.
+#[cfg(all(feature = "leads", feature = "appointments"))]
+#[test]
+fn a_pack_with_an_unread_style_key_is_refused_before_anything_is_written() {
+    let dir = tempfile::tempdir().unwrap();
+    let cfg = write_config(dir.path());
+    let style = serde_json::json!({"glow": "soft", "hide_below": "tablet", "space_after": "9xl"});
+    let bad = pack_with_style(dir.path(), style);
+    let out = apply_pack(&cfg, &bad, false);
+    assert!(!out.status.success());
+    let err = String::from_utf8_lossy(&out.stderr);
+    assert!(err.contains("nothing was written"), "{err}");
+    for line in UNREAD {
+        assert!(err.contains(line), "{err}");
+    }
+    assert!(!err.contains("hide_below"), "{err}");
+    assert_eq!(String::from_utf8_lossy(&out.stdout), "");
+    // Nothing was written: the pack as shipped still adds its theme and
+    // every page.
+    let good = Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../packs/dental"));
+    let out = apply_pack(&cfg, good, true);
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let plan = String::from_utf8_lossy(&out.stdout);
+    assert!(
+        plan.contains("+ page home") && plan.contains("+ theme theme"),
+        "{plan}"
+    );
+}
+
+#[test]
+fn the_dry_run_names_the_same_keys() {
+    let dir = tempfile::tempdir().unwrap();
+    let cfg = write_config(dir.path());
+    let style = serde_json::json!({"glow": "soft", "space_after": "9xl"});
+    let bad = pack_with_style(dir.path(), style);
+    let (dry, wet) = (apply_pack(&cfg, &bad, true), apply_pack(&cfg, &bad, false));
+    assert!(!dry.status.success() && !wet.status.success());
+    assert_eq!(dry.stderr, wet.stderr);
+    let err = String::from_utf8_lossy(&dry.stderr);
+    for line in UNREAD {
+        assert!(err.contains(line), "{err}");
+    }
+    // A style that is no set of keys is refused the same way, at the style.
+    let word = pack_with_style(dir.path(), serde_json::json!("2xl"));
+    let out = apply_pack(&cfg, &word, false);
+    assert!(!out.status.success());
+    let err = String::from_utf8_lossy(&out.stderr);
+    let line = "page home: /pages/0/doc/sections/0/blocks/0/style: style.value";
+    assert!(err.contains(line), "{err}");
+    // Every shipped pack reads whole: the built-in ones load.
+    for name in karb_server::pack::names() {
+        assert!(karb_server::pack::by_name(name).is_some(), "{name}");
+    }
+}
+
+/// Page a: a blend band holding a sized heading (with a space after), a
+/// box on a tone holding a sized button, and a box on a band; page b: a
+/// muted band and no step. The theme carries a palette, its own `2xl` and
+/// its own `xl`.
+async fn seed_steps(dir: &Path) -> PathBuf {
+    use serde_json::json;
+    let cfg = write_config(dir);
+    let (_app, state) = build_app(Config::load(&cfg).unwrap()).await.unwrap();
+    let mut actor = Actor::system();
+    actor.perms = vec!["page:write".into(), "settings:write".into()];
+    let ctx = Ctx {
+        lang: None,
+        actor,
+        clock: Arc::new(SystemClock),
+        ids: Arc::new(UuidV7),
+        cause: None,
+    };
+    let run = |name: &'static str, input: serde_json::Value| {
+        let (state, ctx) = (state.clone(), ctx.clone());
+        async move { state.commands.run(&ctx, name, input).await.unwrap() }
+    };
+    let on = json!({"group": "layout", "value": {"enabled": true}, "version": 0});
+    run("settings.update", on).await;
+    let theme = json!({"preset": "orosi", "primary": "#16235A", "accent": "#C8553D",
+        "type_pair": "vazirmatn", "roundness": "soft", "density": "comfortable",
+        "motion": "subtle", "derivation_version": 1,
+        "scales": {"type": {"xl": 1.75, "2xl": 3}},
+        "palette": {"ground": "#FFF8ED", "tones": {"tone-2": "#38C8BE"},
+            "blends": {"blend-1": {"from": "tone-2"}}}});
+    run(
+        "settings.update",
+        json!({"group": "theme", "value": theme, "version": 0}),
+    )
+    .await;
+    let a = json!({"sections": [
+        {"band": "blend-1", "gap": "m", "blocks": [
+            {"id": "h", "type": "heading", "props": {"text": "تیتر"},
+                "style": {"size": "2xl", "space_after": "l"}},
+            {"id": "b1", "type": "box", "props": {}, "style": {"surface": "tone-2", "pad": "xl"},
+                "children": [{"id": "k", "type": "button",
+                    "props": {"label": "دکمه", "href": "/"}, "style": {"size": "lg"}}]},
+            {"id": "b2", "type": "box", "props": {}, "style": {"surface": "brand"},
+                "children": [{"id": "p", "type": "paragraph", "props": {"text": "نوشته"}}]}]},
+        {"band": "inverse", "blocks": [{"id": "t", "type": "text", "props": {"markdown": "یک"}}]}
+    ]});
+    let b = json!({"sections": [{"band": "muted", "blocks": [
+        {"id": "t", "type": "text", "props": {"markdown": "یک"}}]}]});
+    for (slug, doc) in [("a", a), ("b", b)] {
+        let page = json!({"slug": slug, "title": "t", "published": true, "doc": doc});
+        run("page.create", json!({"data": page})).await;
+    }
+    state.pool.close().await;
+    cfg
+}
+
+async fn stored_theme(cfg: &Path) -> (serde_json::Value, i64) {
+    let (_app, state) = build_app(Config::load(cfg).unwrap()).await.unwrap();
+    let out = state.settings.get("theme").await.unwrap();
+    state.pool.close().await;
+    out
+}
+
+#[tokio::test]
+async fn unstep_clears_sizes_palette_surfaces_and_the_palette() {
+    use serde_json::json;
+    let _one = ONE.lock().await;
+    let dir = tempfile::tempdir().unwrap();
+    let cfg = seed_steps(dir.path()).await;
+    let before = pages(&cfg).await;
+    let (theme, theme_version) = stored_theme(&cfg).await;
+    karb()
+        .args(["pages", "unstep", "--config"])
+        .arg(&cfg)
+        .assert()
+        .success()
+        .stdout("page a: cleared 4\ntheme: palette cleared\n");
+    let rows = pages(&cfg).await;
+    assert_eq!((rows[0].2, rows[1].2), (2, 1), "one new version for a");
+    assert_eq!(rows[1], before[1], "b untouched");
+    // Only the steps went: every other key of every node is as it was.
+    let mut want: serde_json::Value = serde_json::from_str(&before[0].1).unwrap();
+    let s = &mut want["doc"]["sections"][0];
+    s.as_object_mut().unwrap().remove("band");
+    s["blocks"][0]["style"] = json!({"space_after": "l"});
+    s["blocks"][1]["style"] = json!({"pad": "xl"});
+    s["blocks"][1]["children"][0]
+        .as_object_mut()
+        .unwrap()
+        .remove("style");
+    let a: serde_json::Value = serde_json::from_str(&rows[0].1).unwrap();
+    assert_eq!(a, want);
+    assert_eq!(
+        a["doc"]["sections"][0]["blocks"][2]["style"],
+        json!({"surface": "brand"})
+    );
+    assert_eq!(a["doc"]["sections"][1]["band"], "inverse");
+    // The theme lost its palette and its own 2xl in one version, nothing else.
+    let (after, version) = stored_theme(&cfg).await;
+    assert_eq!(version, theme_version + 1);
+    let mut want = theme;
+    want.as_object_mut().unwrap().remove("palette");
+    want["scales"]["type"]
+        .as_object_mut()
+        .unwrap()
+        .remove("2xl");
+    assert_eq!(after, want);
+    assert_eq!(after["scales"]["type"], json!({"xl": 1.75}));
+    // A second run finds nothing.
+    karb()
+        .args(["pages", "unstep", "--config"])
+        .arg(&cfg)
+        .assert()
+        .success()
+        .stdout("");
+}
+
+#[tokio::test]
+async fn unstep_dry_run_writes_nothing() {
+    let _one = ONE.lock().await;
+    let dir = tempfile::tempdir().unwrap();
+    let cfg = seed_steps(dir.path()).await;
+    let before = (pages(&cfg).await, stored_theme(&cfg).await);
+    let out = karb()
+        .args(["pages", "unstep", "--dry-run", "--config"])
+        .arg(&cfg)
+        .output()
+        .unwrap();
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert_eq!(
+        String::from_utf8_lossy(&out.stdout),
+        "page a: cleared 4\ntheme: palette cleared\n"
+    );
+    let err = String::from_utf8_lossy(&out.stderr);
+    assert!(err.contains("dry run: nothing written"), "{err}");
+    assert_eq!((pages(&cfg).await, stored_theme(&cfg).await), before);
 }
