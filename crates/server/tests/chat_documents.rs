@@ -18,7 +18,7 @@ use karb_core::{
     site::SiteModule,
     storage::{Kind, SITE_SUBJECT},
 };
-use karb_docs::sandbox::{CHILD_COMMAND, Sandbox};
+use karb_docs::sandbox::{AT_ONCE, CHILD_COMMAND, Sandbox};
 use karb_server::app::{AppState, build_app_with};
 use serde_json::{Value, json};
 use std::sync::Arc;
@@ -188,7 +188,7 @@ async fn a_stored_file_is_read_into_one_turn() {
     assert_eq!(body["reply"], "خواندم.");
     assert_eq!(
         body["document"],
-        json!({"truncated": false, "chars": 20, "pages_read": null, "pages_total": null})
+        json!({"truncated": false, "chars": 20, "pages_read": null, "pages_total": null, "notes": []})
     );
     assert_eq!(t.runs().await, 1);
     let told = serde_json::to_string(&t.ai.seen.lock().unwrap()[0]).unwrap();
@@ -216,7 +216,7 @@ async fn a_pdf_is_read_and_a_cut_file_says_which_part() {
     assert_eq!(status, StatusCode::OK, "{body}");
     assert_eq!(
         body["document"],
-        json!({"truncated": false, "chars": 9, "pages_read": 2, "pages_total": 2})
+        json!({"truncated": false, "chars": 9, "pages_read": 2, "pages_total": 2, "notes": []})
     );
     let long = "a ".repeat(karb_engine::MAX_DOCUMENT_CHARS);
     let long = t.store(SITE_SUBJECT, "long.txt", long.as_bytes()).await;
@@ -363,4 +363,82 @@ async fn neither_the_log_nor_an_error_carries_the_text() {
     let written = String::from_utf8(log.0.lock().unwrap().clone()).unwrap();
     assert!(!written.is_empty());
     assert!(!written.contains("CANARY-DOC"), "{written}");
+}
+
+/// With no reading place free the request is refused before the file is
+/// looked for, so no file is held in memory.
+#[tokio::test]
+async fn a_reading_place_is_taken_before_the_file() {
+    let t = site(true, vec![]).await;
+    let readers = *t.state.readers.get().unwrap();
+    let _held: Vec<_> = (0..AT_ONCE).map(|_| readers.place().unwrap()).collect();
+    let (status, body) = t.chat(json!({"text": "بخوان", "document": "nope"})).await;
+    assert_eq!(status, StatusCode::TOO_MANY_REQUESTS, "{body}");
+    assert_eq!(body["code"], "document.busy");
+    assert_eq!(t.calls(), 0);
+}
+
+#[tokio::test]
+async fn what_was_not_read_is_told_to_the_person_and_the_model() {
+    let t = site(true, vec![says("باشه")]).await;
+    let part = |root: &str, words: &str| {
+        format!(
+            r#"<w:{root} xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:p><w:r><w:t>{words}</w:t></w:r></w:p></w:{root}>"#
+        )
+    };
+    let body = part("document", "body");
+    let comments = part("comments", "aside");
+    let file = support::zip_of(&[
+        ("word/document.xml", body.as_bytes()),
+        ("word/comments.xml", comments.as_bytes()),
+    ]);
+    let file = t.store(SITE_SUBJECT, "offer.docx", &file).await;
+    let (status, body) = t.chat(json!({"text": "بخوان", "document": file})).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["document"]["notes"], json!([{"kind": "comments"}]));
+    let told = serde_json::to_string(&t.ai.seen.lock().unwrap()[0]).unwrap();
+    assert!(told.contains("comments were not read"), "{told}");
+}
+
+#[tokio::test]
+async fn the_approver_is_told_a_change_was_made_from_a_file() {
+    let t = site(true, vec![]).await;
+    for (change, conversation) in [("from-file", "c1"), ("typed", "c2")] {
+        sqlx::query(
+            "INSERT INTO changeset (id, status, summary, ops, base, proposed_by, conversation_id,
+                                    created_at)
+             VALUES (?, 'proposed', 's', '[]', '{}', ?, ?, '2030-01-01T00:00:00.000000Z')",
+        )
+        .bind(change)
+        .bind(&t.owner.sub)
+        .bind(conversation)
+        .execute(&t.state.pool)
+        .await
+        .unwrap();
+    }
+    sqlx::query(
+        "INSERT INTO engine_run (id, role, pack, config_hash, code_version, status, input,
+                                 max_turns, budget_usd_micros, created_at, updated_at, kind)
+         VALUES ('r', 'r', 'p', 'h', 'v', 'done', ?, 1, 1,
+                 '2029-01-01T00:00:00.000000Z', '2029-01-01T00:00:00.000000Z', 'chat')",
+    )
+    .bind(r#"{"conversation_id": "c1", "document": "f"}"#)
+    .execute(&t.state.pool)
+    .await
+    .unwrap();
+    for (id, from_file) in [("from-file", true), ("typed", false)] {
+        let uri = format!("/v1/changesets/{id}");
+        let (status, one) = call(&t.app, "GET", &uri, &t.cookie, Value::Null).await;
+        assert_eq!(status, StatusCode::OK, "{one}");
+        assert_eq!(one["from_file"], from_file, "{one}");
+    }
+    let (_, all) = call(&t.app, "GET", "/v1/changesets", &t.cookie, Value::Null).await;
+    let marked: Vec<_> = all["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|c| c["from_file"] == true)
+        .map(|c| c["id"].clone())
+        .collect();
+    assert_eq!(marked, [json!("from-file")]);
 }

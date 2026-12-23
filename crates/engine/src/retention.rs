@@ -56,9 +56,13 @@ pub async fn sweep_records(pool: &SqlitePool, now: DateTime<Utc>) -> anyhow::Res
                AND NOT (r.kind = 'chat'
                         AND (json_extract(r.input, '$.document') IS NOT NULL
                              OR json_extract(r.input, '$.after_document') = 1)
-                        AND EXISTS (SELECT 1 FROM agent_message m
-                                    WHERE m.conversation_id
-                                        = json_extract(r.input, '$.conversation_id')))
+                        AND (EXISTS (SELECT 1 FROM agent_message m
+                                     WHERE m.conversation_id
+                                         = json_extract(r.input, '$.conversation_id'))
+                             OR EXISTS (SELECT 1 FROM changeset c
+                                        WHERE c.status = 'proposed'
+                                          AND c.conversation_id
+                                              = json_extract(r.input, '$.conversation_id'))))
              LIMIT ?2",
         )
         .bind(&cutoff)

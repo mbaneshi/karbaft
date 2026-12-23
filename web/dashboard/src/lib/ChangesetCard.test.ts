@@ -40,6 +40,11 @@ describe('ChangesetCard', () => {
 		expect(link).toHaveAttribute('target', '_blank');
 	});
 
+	it('says when a file had a part in the change', () => {
+		render(ChangesetCard, { changeset: view({ from_file: true }) });
+		expect(screen.getByRole('note')).toHaveTextContent('بر پایهٔ یک فایل پیوست');
+	});
+
 	it('approve calls api and shows published state', async () => {
 		vi.mocked(api.approveChangeset).mockResolvedValue(view({ status: 'approved' }));
 		render(ChangesetCard, { changeset: view() });

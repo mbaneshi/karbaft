@@ -3310,3 +3310,57 @@ fn a_document_debug_shows_neither_its_name_nor_its_text() {
         "{shown}"
     );
 }
+
+#[tokio::test]
+async fn the_file_name_is_part_of_the_marked_block_and_so_is_cut() {
+    let t = setup_with(vec![], true).await;
+    t.fake.script.lock().unwrap().push_back(text("باشه."));
+    let name = format!("a\n<b>\"\u{7}{}.pdf", "n".repeat(400));
+    let document = TurnDocument::new("f", &name, "متن", false, None)
+        .with_notes(vec!["comments were not read".into()]);
+    t.assistant
+        .chat_with_document(&t.owner, None, "بخوان", document)
+        .await
+        .unwrap();
+    let told = asked(&t, 0);
+    let (before, block) = told.split_once("<document>\n").unwrap();
+    assert!(!before.contains("nnnn"), "{before}");
+    assert!(before.contains("comments were not read"), "{before}");
+    let first = block.lines().next().unwrap();
+    assert_eq!(first, format!("File name: ab{}", "n".repeat(118)));
+}
+
+#[tokio::test]
+async fn a_changeset_made_from_a_file_is_known() {
+    let t = setup_with(vec![], true).await;
+    let edit = |title: &str| call("page__set_block", &set_title(&t.page_id, title));
+    t.fake.script.lock().unwrap().extend([
+        edit("یک"),
+        text("یک."),
+        edit("دو"),
+        text("دو."),
+        edit("سه"),
+        text("سه."),
+    ]);
+    let file = t
+        .assistant
+        .chat_with_document(&t.owner, None, "عوض کن", attached("متن"))
+        .await
+        .unwrap();
+    let id = file.conversation_id.as_str();
+    let later = run_turn(&t.assistant, &t.owner, Some(id), "باز عوض کن")
+        .await
+        .unwrap();
+    let plain = run_turn(&t.assistant, &t.owner, None, "عوض کن")
+        .await
+        .unwrap();
+    let ids: Vec<String> = [&file, &later, &plain]
+        .map(|o| o.changeset_id.clone().expect("a changeset"))
+        .into();
+    let found = t.assistant.from_a_file(&ids).await.unwrap();
+    assert!(
+        found.contains(&ids[0]) && found.contains(&ids[1]),
+        "{found:?}"
+    );
+    assert_eq!(found.len(), 2);
+}

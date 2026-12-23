@@ -37,7 +37,7 @@ use karb_core::proposal::{Provenance, Submitted, Why};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use sqlx::{SqliteConnection, SqlitePool};
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::Arc;
 use tokio::sync::Mutex;
 
@@ -711,6 +711,26 @@ impl Assistant {
     /// [`Assistant::chat`] with a file's text for this one turn. The caller
     /// has checked that the site's switch is on and that `owner` may read the
     /// file.
+    /// Of `changesets`, those made in a conversation at or after a turn that
+    /// had a file: what the approver is told. Read from the runs' stored
+    /// input, so it holds after a restart.
+    pub async fn from_a_file(&self, changesets: &[String]) -> anyhow::Result<HashSet<String>> {
+        let found: Vec<String> = sqlx::query_scalar(
+            "SELECT c.id FROM changeset c
+             WHERE c.id IN (SELECT value FROM json_each(?))
+               AND EXISTS (SELECT 1 FROM engine_run r
+                           WHERE r.kind = 'chat'
+                             AND json_extract(r.input, '$.conversation_id') = c.conversation_id
+                             AND (json_extract(r.input, '$.document') IS NOT NULL
+                                  OR json_extract(r.input, '$.after_document') = 1)
+                             AND r.created_at <= c.created_at)",
+        )
+        .bind(serde_json::to_string(changesets)?)
+        .fetch_all(self.inner.pool())
+        .await?;
+        Ok(found.into_iter().collect())
+    }
+
     pub async fn chat_with_document(
         &self,
         owner: &Actor,

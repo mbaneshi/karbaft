@@ -8,7 +8,7 @@
 	import EmptyState from '../EmptyState.svelte';
 	import ErrorPanel from '../ErrorPanel.svelte';
 	import Field from '../Field.svelte';
-	import { AGENT, AGENT_EXAMPLES, attachedName, readPages, readStart, useExampleLabel, viewNth } from '$lib/messages/agent';
+	import { AGENT, AGENT_EXAMPLES, attachedName, documentNote, readPages, readStart, useExampleLabel, viewNth } from '$lib/messages/agent';
 	import { problemMessage } from '$lib/messages';
 	import type { ChatContext, ChatMessage, ChatReply } from '$lib/types';
 	import AnswerView from '$lib/view/AnswerView.svelte';
@@ -78,11 +78,12 @@
 	/** A message, with what this screen alone knows about its document. */
 	type Shown = ChatMessage & { file?: string; note?: string };
 
-	/** The line under an answer whose document was not read whole. */
+	/** The line under an answer about what was read of its document. */
 	function partRead(read: ChatReply['document']) {
-		if (!read?.truncated) return undefined;
+		if (!read) return undefined;
 		const { pages_read: n, pages_total: total, chars } = read;
-		return n !== null && total !== null && n < total ? readPages(n, total) : readStart(chars);
+		const cut = !read.truncated ? [] : [n !== null && total !== null && n < total ? readPages(n, total) : readStart(chars)];
+		return [...cut, ...(read.notes ?? []).map((note) => documentNote(note.kind, note.count))].join(' ') || undefined;
 	}
 
 	const visible = $derived(messages.filter((m) => m.content !== '' || (views && !!m.view)));

@@ -1,3 +1,4 @@
+import type { DocumentNote } from '$lib/types';
 export const AGENT = {
 	nav: 'Assistant',
 	intro: 'Say in plain words what you want. The assistant proposes changes, and nothing is published until you approve.',
@@ -25,6 +26,7 @@ export const AGENT = {
 	pending: 'Pending suggestions',
 	pendingIntro: 'Review the changes before they are published, then approve or reject them.',
 	proposed: 'Awaiting approval',
+	fromFile: 'Based on an attached file',
 	stale: 'Out of date',
 	fieldTitle: 'Title',
 	fieldSlug: 'Address',
@@ -58,5 +60,14 @@ export const useExampleLabel = (t: string) => `Write this request: ${t}`;
 export const viewNth = (n: number) => `The answer's view ${n}`;
 
 export const attachedName = (name: string) => `Attached document: ${name}`;
+const NOTES: Record<DocumentNote, (count: number) => string> = {
+	picture_pages: (count) => `${count} page(s) were pictures and were not read.`,
+	headers_footers: () => 'Headers and footers were not read.',
+	footnotes: () => 'Footnotes were not read.',
+	comments: () => 'Comments were not read.',
+	hidden_sheets: () => 'Hidden sheets were read too.',
+	hidden_rows: () => 'Hidden rows or columns were read too.'
+};
+export const documentNote = (kind: DocumentNote, count = 0) => NOTES[kind](count);
 export const readPages = (read: number, total: number) => `Only pages 1 to ${read} of ${total} were read.`;
 export const readStart = (chars: number) => `Only the beginning of the document was read (${chars.toLocaleString('en')} characters).`;

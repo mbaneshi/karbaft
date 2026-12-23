@@ -150,6 +150,22 @@ async fn a_run_that_had_a_document_stays_while_its_conversation_does() {
         .execute(&pool)
         .await
         .unwrap();
+    // A change still waiting for the owner keeps them too: it says it was
+    // made from a file.
+    sqlx::query(
+        "INSERT INTO changeset (id, status, summary, ops, base, proposed_by, conversation_id,
+                                created_at)
+         VALUES ('cs', 'proposed', 's', '[]', '{}', 'u', 'c1', ?)",
+    )
+    .bind(to_db(now()))
+    .execute(&pool)
+    .await
+    .unwrap();
+    assert_eq!(sweep_records(&pool, now()).await.unwrap().runs, 0);
+    sqlx::query("UPDATE changeset SET status = 'rejected'")
+        .execute(&pool)
+        .await
+        .unwrap();
     assert_eq!(sweep_records(&pool, now()).await.unwrap().runs, 2);
 }
 

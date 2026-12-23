@@ -1,8 +1,10 @@
+import type { DocumentNote } from '$lib/types';
 import { bilingual } from '$lib/i18n';
 import {
 	AGENT as EN_AGENT,
 	AGENT_EXAMPLES as EN_AGENT_EXAMPLES,
 	attachedName as EN_attachedName,
+	documentNote as EN_documentNote,
 	readPages as EN_readPages,
 	readStart as EN_readStart,
 	useExampleLabel as EN_useExampleLabel,
@@ -38,6 +40,7 @@ export const AGENT = bilingual({
 	pendingIntro: 'پیش از انتشار، تغییرها را ببینید و تأیید یا رد کنید.',
 	proposed: 'در انتظار تأیید',
 	stale: 'کهنه',
+	fromFile: 'بر پایهٔ یک فایل پیوست',
 	fieldTitle: 'عنوان',
 	fieldSlug: 'نشانی',
 	fieldPublished: 'منتشرشده',
@@ -74,6 +77,16 @@ export const viewNth = bilingual((n: number) => `نمای پاسخ ${n.toLocaleS
 
 /** Under a message that carried a document. */
 export const attachedName = bilingual((name: string) => `سند پیوست: ${name}`, EN_attachedName);
+const NOTES: Record<DocumentNote, (count: number) => string> = {
+	picture_pages: (count) => `${count.toLocaleString('fa-IR')} صفحه عکس بود و خوانده نشد.`,
+	headers_footers: () => 'سرصفحه و پاصفحه خوانده نشد.',
+	footnotes: () => 'پانویس‌ها خوانده نشد.',
+	comments: () => 'یادداشت‌های کنار متن خوانده نشد.',
+	hidden_sheets: () => 'برگه‌های پنهان هم خوانده شد.',
+	hidden_rows: () => 'ردیف‌ها یا ستون‌های پنهان هم خوانده شد.'
+};
+/** What the reader says about a document. */
+export const documentNote = bilingual((kind: DocumentNote, count = 0) => NOTES[kind](count), EN_documentNote);
 /** A paged document that was not read whole. */
 export const readPages = bilingual(
 	(read: number, total: number) => `فقط صفحه‌های ۱ تا ${read.toLocaleString('fa-IR')} از ${total.toLocaleString('fa-IR')} خوانده شد.`,

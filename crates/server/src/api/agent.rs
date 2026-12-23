@@ -22,7 +22,7 @@ use karb_core::{
     policy::Decision,
     storage::{SITE_SUBJECT, Scope},
 };
-use karb_docs::{Limits, Refusal, sandbox::Sandbox};
+use karb_docs::{Limits, Note, Refusal, sandbox::Sandbox};
 use karb_engine::{ChatError, MAX_DOCUMENT_CHARS, TurnDocument, TurnOutcome};
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -134,7 +134,11 @@ pub(crate) async fn documents_offered(state: &AppState, user: &Actor) -> bool {
 /// The text of the site's own stored file `id`, for a person with
 /// `storage:read`; never a visitor's or a member's file. The switch and the
 /// right are asked first, so a refused turn reads no file.
-async fn attached(state: &AppState, user: &Actor, id: &str) -> Result<TurnDocument, Problem> {
+async fn attached(
+    state: &AppState,
+    user: &Actor,
+    id: &str,
+) -> Result<(TurnDocument, Vec<Note>), Problem> {
     if !state
         .assistant
         .on()
@@ -155,6 +159,10 @@ async fn attached(state: &AppState, user: &Actor, id: &str) -> Result<TurnDocume
         max_output_chars: MAX_DOCUMENT_CHARS,
         ..Limits::default()
     };
+    // The reading place comes before the file: no more files are held in
+    // memory than are being read.
+    let readers = *state.readers.get_or_init(Sandbox::this_program);
+    let place = readers.place().map_err(refused)?;
     let kept = state
         .files
         .storage
@@ -177,19 +185,32 @@ async fn attached(state: &AppState, user: &Actor, id: &str) -> Result<TurnDocume
         )
         .await
         .map_err(storage_problem)?;
-    let readers = *state.readers.get_or_init(Sandbox::this_program);
     let name = file.filename.clone();
-    let read = tokio::task::spawn_blocking(move || readers.read(&bytes, &name, &limits))
+    let read = tokio::task::spawn_blocking(move || place.read(&bytes, &name, &limits))
         .await
         .map_err(|e| Problem::internal(&e.into()))?
         .map_err(refused)?;
-    Ok(TurnDocument::new(
+    let document = TurnDocument::new(
         &file.id,
         &file.filename,
         &read.text,
         read.truncated,
         read.pages.map(|p| (p.read, p.total)),
-    ))
+    )
+    .with_notes(read.notes.iter().map(ToString::to_string).collect());
+    Ok((document, read.notes))
+}
+
+/// A note as the dashboard names it, which has its own words per language.
+fn note_json(note: &Note) -> Value {
+    match note {
+        Note::PicturePages(count) => json!({"kind": "picture_pages", "count": count}),
+        Note::HeadersFooters => json!({"kind": "headers_footers"}),
+        Note::Footnotes => json!({"kind": "footnotes"}),
+        Note::Comments => json!({"kind": "comments"}),
+        Note::HiddenSheets => json!({"kind": "hidden_sheets"}),
+        Note::HiddenRows => json!({"kind": "hidden_rows"}),
+    }
 }
 
 /// Why a file gave no text, as a code of its own and a fixed sentence.
@@ -294,12 +315,20 @@ async fn chat(
         // A turn that can draw a view stays on the kernel's path: the view
         // tools are not the engine's yet. The kill switches still stop it.
         if options.views.is_none() {
-            let read = document.as_ref().map(|d| {
+            let read = document.as_ref().map(|(d, notes)| {
                 let pages = d.pages();
                 json!({"truncated": d.truncated(), "chars": d.chars(),
-                       "pages_read": pages.map(|p| p.0), "pages_total": pages.map(|p| p.1)})
+                       "pages_read": pages.map(|p| p.0), "pages_total": pages.map(|p| p.1),
+                       "notes": notes.iter().map(note_json).collect::<Vec<_>>()})
             });
-            let out = engine_turn(&state, user, input.conversation_id, text, document).await?;
+            let out = engine_turn(
+                &state,
+                user,
+                input.conversation_id,
+                text,
+                document.map(|d| d.0),
+            )
+            .await?;
             let mut body = json!({
                 "conversation_id": out.conversation_id,
                 "reply": out.reply,
