@@ -126,7 +126,7 @@ Entity tables are **created at boot**, not by migrations: `EntityStore::ensure_t
 ### 3.4 API contract [V]
 - `/v1/...` JSON, RFC-7807-style `Problem` with stable dotted codes (`entity.conflict`, `validation.failed` with JSON-pointer errors, `command.needs_approval`, `changeset.stale`, …) — `server/src/problem.rs`; ADR 0007.
 - Generic: `GET/POST/PUT/DELETE /v1/entities/{type}[/{id}]`, `/revisions`; `POST /v1/commands/{name}`; `GET /v1/commands` (per actor); `GET /v1/modules` (with entity JSON Schemas); `GET /v1/schema` (settings groups); `/v1/settings/{group}`.
-- Agent: `GET /v1/agent/tools`, `POST /v1/agent/chat`, `GET /v1/agent/conversations/{id}`, `/v1/changesets[/{id}[/approve|/reject|/preview/{page_id}]]`.
+- Agent: `GET /v1/agent/tools`, `POST /v1/agent/chat`, `GET /v1/agent/conversations`, `GET /v1/agent/conversations/{id}`, `/v1/changesets[/{id}[/approve|/reject|/preview/{page_id}]]`.
 
 ### 3.5 Configuration — three layers [V]
 | Layer | Holds | Versioned | Live | Restore |

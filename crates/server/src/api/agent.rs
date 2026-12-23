@@ -13,6 +13,7 @@ use axum::{
 use karb_core::{
     agent::{self, tools::command_tools},
     auth::Actor,
+    capability::Message,
     ctx::Ctx,
     policy::Decision,
 };
@@ -24,6 +25,7 @@ pub fn routes() -> Router<AppState> {
     Router::new()
         .route("/agent/tools", get(tools))
         .route("/agent/chat", post(chat))
+        .route("/agent/conversations", get(conversations))
         .route("/agent/conversations/{id}", get(conversation))
 }
 
@@ -224,6 +226,52 @@ async fn engine_turn(
             ))
         }
     }
+}
+
+const LISTED: i64 = 20;
+const MAX_TITLE: usize = 60;
+
+/// The start of the typed words of a stored user message, on one line; empty
+/// when nothing was typed. A row that cannot be read has no title either:
+/// the error would quote it into the log.
+fn title(stored: Option<&str>) -> String {
+    let message = stored.and_then(|c| serde_json::from_str::<Message>(c).ok());
+    let typed = message.as_ref().map_or("", |m| shown_content(&m.content));
+    let line = typed.split_whitespace().collect::<Vec<_>>().join(" ");
+    line.chars().take(MAX_TITLE).collect()
+}
+
+/// `{conversations: [{id, title, updated_at}]}`: the caller's own newest
+/// [`LISTED`], by the last message. A conversation is theirs as
+/// [`conversation`] has it: every message is.
+async fn conversations(
+    State(state): State<AppState>,
+    CurrentUser(user): CurrentUser,
+) -> Result<Json<Value>, Problem> {
+    require_chat(&state, &user)?;
+    let rows: Vec<(String, String, Option<String>)> = sqlx::query_as(
+        "SELECT m.conversation_id, MAX(m.at) AS updated_at,
+                (SELECT u.content FROM agent_message u
+                 WHERE u.conversation_id = m.conversation_id AND u.role = 'user'
+                 ORDER BY u.seq LIMIT 1)
+         FROM agent_message m
+         GROUP BY m.conversation_id
+         HAVING MIN(m.owner) = ?1 AND MAX(m.owner) = ?1
+         ORDER BY updated_at DESC, m.conversation_id DESC
+         LIMIT ?2",
+    )
+    .bind(&user.sub)
+    .bind(LISTED)
+    .fetch_all(&state.pool)
+    .await
+    .map_err(|e| Problem::internal(&e.into()))?;
+    let conversations: Vec<Value> = rows
+        .into_iter()
+        .map(|(id, updated_at, first)| {
+            json!({"id": id, "title": title(first.as_deref()), "updated_at": updated_at})
+        })
+        .collect();
+    Ok(Json(json!({ "conversations": conversations })))
 }
 
 /// `{messages: [{role, content, view?}]}`, oldest first, without tool

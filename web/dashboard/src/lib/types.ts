@@ -247,6 +247,13 @@ export interface ChangesetView {
 	stale: boolean;
 }
 
+/** One line of `GET /v1/agent/conversations`; `updated_at` is the last message's time. */
+export interface ConversationSummary {
+	id: string;
+	title: string;
+	updated_at: string;
+}
+
 export interface ChatMessage {
 	role: string;
 	content: string;
