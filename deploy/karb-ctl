@@ -14,6 +14,7 @@
 #   karb-ctl deploy    <site> <binary> <label> [version]
 #   karb-ctl suspend   <site>
 #   karb-ctl resume    <site>
+#   karb-ctl backup-off <site>
 #   karb-ctl set-host  <site> <host> [--drop-old]
 #   karb-ctl pack-apply <site> <pack> [vars-file|-] [look|-] [sample] [primary=#rrggbb] [accent=#rrggbb]
 #   karb-ctl pack-looks <binary> <pack>
@@ -75,7 +76,7 @@ HUB_SETTLE=${HUB_SETTLE:-8}
 
 die() { echo "karb-ctl: $*" >&2; exit 1; }
 say() { echo "== $*" >&2; }
-usage() { sed -n '2,20p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2; }
+usage() { sed -n '2,21p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2; }
 
 # shellcheck source=/dev/null
 # -r: the backup unit runs backup-files as the site's user.
@@ -1051,6 +1052,14 @@ cmd_suspend() {
 	say "$site suspended. Kept: $(data_dir "$site"), $(backup_dir "$site"), $KARB_ETC/$site.toml"
 }
 
+# Stops a site's daily backup and nothing else: for a build that failed, whose
+# site is kept for a person. `resume` starts it again.
+cmd_backup_off() {
+	lookup "$1" >/dev/null
+	"$SYSTEMCTL" disable --now "karb-backup@$1.timer"
+	say "$1: the daily backup is off"
+}
+
 # Starts a suspended site and, once it is ready, puts its normal route back.
 # A site that does not become ready keeps its paused route.
 cmd_resume() {
@@ -1062,6 +1071,7 @@ cmd_resume() {
 	"$SYSTEMCTL" start "karb@$site.service" || true
 	wait_ready "$port" || die "$site did not become ready on :$port; it stays paused (journalctl -u karb@$site)"
 	write_route "$site" "$host" "$port"
+	"$SYSTEMCTL" enable --now "karb-backup@$site.timer"
 	say "$site resumed on $host"
 }
 
@@ -1378,7 +1388,7 @@ cmd_hub_upgrade() {
 cmd=$1
 shift
 case $cmd in
-status | provision | upgrade | backup | backup-files | restore | remove | exec | smoke | rollback | deploy | suspend | resume | set-host | pack-apply | pack-looks | pack-flags | hub-status | hub-upgrade) ;;
+status | provision | upgrade | backup | backup-files | restore | remove | exec | smoke | rollback | deploy | suspend | resume | backup-off | set-host | pack-apply | pack-looks | pack-flags | hub-status | hub-upgrade) ;;
 -h | --help | help) usage ;;
 *) usage ;;
 esac
@@ -1412,6 +1422,7 @@ rollback) (($# == 1)) || usage; cmd_rollback "$@" ;;
 deploy) (($# == 3 || $# == 4)) || usage; cmd_deploy "$@" ;;
 suspend) (($# == 1)) || usage; cmd_suspend "$@" ;;
 resume) (($# == 1)) || usage; cmd_resume "$@" ;;
+backup-off) (($# == 1)) || usage; cmd_backup_off "$@" ;;
 set-host) (($# == 2 || $# == 3)) || usage; cmd_set_host "$@" ;;
 pack-apply) (($# >= 2 && $# <= 7)) || usage; cmd_pack_apply "$@" ;;
 pack-looks) (($# == 2)) || usage; cmd_pack_looks "$@" ;;

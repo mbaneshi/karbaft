@@ -361,7 +361,8 @@ Layout:
 | `smoke <site> [version]` | post-deploy smoke: the binary reports `version`, `karb health --ready`, the home page answers, `audit verify` passes |
 | `rollback <site>` | puts back the version and the pre-upgrade database from before the last successful upgrade (the newer database is moved aside); usable once per upgrade |
 | `suspend <site>` | writes the paused route (same `Host()` rules, every path answered with `paused.html` from `PAUSED_URL`, template `deploy/traefik/karb-paused.yml.example`), then stops and disables `karb@<site>`. Data, backups, config, keys and the backup timer stay |
-| `resume <site>` | enables and starts `karb@<site>`, waits for `/readyz`, then puts the normal route back; a site that does not become ready keeps its paused route |
+| `backup-off <site>` | stops the site's daily backup timer and nothing else; the job runner asks for it when a build fails. `resume` starts it again |
+| `resume <site>` | enables and starts `karb@<site>`, waits for `/readyz`, then puts the normal route back and the daily backup timer on; a site that does not become ready keeps its paused route |
 | `set-host <site> <host> [--drop-old]` | moves a site to its own domain (#579): validates the name, rewrites the site's line in `instances` and `base_url` in `<site>.toml` (every other key and the mode stay), writes the Traefik route for the new host (exact `Host()` rules, `www.` redirected permanently to the apex, priority 1002) and turns the old host into a permanent redirect (`karb-<site>-oldhost.yml`; `--drop-old` removes it instead), restarts, waits for `/readyz` and runs `smoke`. Any failure puts the inventory line, config and route files back and restarts on the old values. The same host again is a no-op. Prints the DNS records to create; never touches DNS |
 | `pack-looks <binary> <pack>` | the ids of the looks a pack offers, one a line, `default` first: `<binary> pack directions` run as a throwaway user. Reads only the pack, needs no site; the job runner asks it before it builds a site in a look |
 | `pack-apply <site> <pack> [vars-file\|-] [look]` | `karb pack apply --pack <pack>` as the site's own user, in the given look when there is one (`--direction`; `-` stands for no vars file); the vars file (business name, city and the client's other details) is handed to the site's process as a systemd credential, never read by karb-ctl. A running site is restarted afterwards, since the pack switches its modules (#366) |
@@ -1145,7 +1146,9 @@ client's other details the request gave: `phone`, `mobile`, `address`,
   `verb=`, `steps=queued,allocated,provisioned,pack_applied,owner_created,ready`
   (`queued,suspended` / `queued,resumed` for the other verbs) and, on
   failure, `failed=<step>`; a refusal before any change is
-  `steps=queued` and `failed=preflight` (the reason goes to the journal).
+  `steps=queued` and `failed=preflight`. A failed job also has `reason=`:
+  the last error lines of `karb-ctl` or `karb`, or the runner's own words,
+  in plain ASCII, with no line that holds a value of the details file.
   No token and no personal data are ever in it;
 - a job that was begun and not finished (a kill, a power cut) leaves
   `/var/lib/karb-agent/running`; `karb-job-runner.path` starts the runner for
@@ -1161,8 +1164,13 @@ client's other details the request gave: `phone`, `mobile`, `address`,
   was set aside holds the site's database and keys and is removed 30 days
   later** (`cleared/keep-until`, by the first job run after that time): copy
   out before then anything you want to keep;
-- a `ctl.env` or inventory the runner refuses is told to every waiting job
-  (`failed=host_config`), which is taken off the spool;
+- a `ctl.env` or inventory the runner refuses is told to the oldest waiting
+  job (`failed=host_config`), which is taken off the spool; the others wait
+  and run once the file is put right and the path unit is started again
+  (`systemctl reset-failed karb-job-runner.path karb-job-runner.service`,
+  then `systemctl start karb-job-runner.path`);
+- a provision that fails after preflight also stops the site's daily backup
+  timer (`karb-ctl backup-off`);
 - a failure after preflight stops: the site is put behind its paused page
   (`karb-ctl suspend`), nothing is deleted, the job copy stays in the work
   directory, nothing is retried on its own. To clear it without building
