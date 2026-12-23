@@ -393,6 +393,10 @@ async fn an_order_is_placed_without_script_and_reaches_the_owner() {
     let (status, _, bad) = post(&t, &claim, &[("digits", "1".to_owned())]).await;
     assert_eq!(status, StatusCode::OK, "{bad}");
     assert!(bad.contains("id=\"pay-digits-error\""), "{bad}");
+    // A whole card number is refused, with a sentence that says what to type.
+    let (status, _, card) = post(&t, &claim, &[("digits", "6037 9912 3456 7890".to_owned())]).await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(card.contains("نه کل شمارهٔ کارت"), "{card}");
     let (status, location, _) = post(&t, &claim, &[("digits", "4321".to_owned())]).await;
     assert_eq!(status, StatusCode::SEE_OTHER);
     let (_, claimed) = private(&t, &location.unwrap()).await;
@@ -491,4 +495,104 @@ async fn a_store_with_no_way_to_pay_or_deliver_offers_no_ordering() {
     assert_eq!(status, StatusCode::OK);
     assert!(!checkout.contains("<form class=\"lead"), "{checkout}");
     assert!(checkout.contains("سفارش اینترنتی نمی‌گیرد"));
+}
+
+async fn command(t: &T, name: &str, input: serde_json::Value) {
+    t.state
+        .commands
+        .run(&t.admin, name, input)
+        .await
+        .unwrap_or_else(|e| panic!("{name}: {e:?}"));
+}
+
+/// The kernel's sweep deletes whole rows of a type with a retention period,
+/// and one line of the order's definition keeps it off orders
+/// (`RETENTION_WHERE`). What stays, what goes and when.
+#[tokio::test]
+async fn an_old_order_outlives_the_kernels_sweep_and_loses_only_the_buyer() {
+    let t = setup(true).await;
+    let delivery: String = sqlx::query_scalar("SELECT id FROM shop_shop_delivery_method")
+        .fetch_one(&t.state.pool)
+        .await
+        .unwrap();
+    for _ in 0..3 {
+        run(
+            &t,
+            "shop_order.create",
+            json!({"items": "case:1", "delivery": delivery, "payment_method": "card",
+                "name": "خریدار نمونه", "mobile": "09120000000", "province": "فارس",
+                "city": "شیراز", "address": "نشانی نمونه", "agree": "1"}),
+        )
+        .await;
+    }
+    let ids: Vec<String> = sqlx::query_scalar("SELECT id FROM shop_shop_order ORDER BY id")
+        .fetch_all(&t.state.pool)
+        .await
+        .unwrap();
+    // One delivered, one cancelled, one still open; all placed three years ago.
+    for state in ["confirmed", "packed", "sent", "delivered"] {
+        command(
+            &t,
+            "shop_order.set_state",
+            json!({"id": ids[0], "state": state}),
+        )
+        .await;
+    }
+    command(
+        &t,
+        "shop_order.cancel",
+        json!({"id": ids[1], "reason": "پشیمان شد"}),
+    )
+    .await;
+    sqlx::query(
+        "UPDATE shop_shop_order
+         SET created_at = '2023-01-01T00:00:00.000Z', updated_at = '2023-01-01T00:00:00.000Z'",
+    )
+    .execute(&t.state.pool)
+    .await
+    .unwrap();
+    let rows = async || -> Vec<(String, serde_json::Value)> {
+        let rows: Vec<(String, String)> =
+            sqlx::query_as("SELECT id, data FROM shop_shop_order ORDER BY id")
+                .fetch_all(&t.state.pool)
+                .await
+                .unwrap();
+        rows.into_iter()
+            .map(|(id, data)| (id, serde_json::from_str(&data).unwrap()))
+            .collect()
+    };
+    let before = rows().await;
+
+    karb_core::retention::sweep(
+        &t.state.pool,
+        &t.state.modules.retained_entities(),
+        t.state.clock.clone(),
+    )
+    .await
+    .unwrap();
+    assert_eq!(rows().await, before, "the sweep takes no order");
+
+    command(&t, "shop_order.retention", json!({})).await;
+    let after = rows().await;
+    assert_eq!(after.len(), 3);
+    for ((id, old), (_, new)) in before.iter().zip(&after) {
+        for kept in [
+            "number",
+            "lines",
+            "items_rial",
+            "delivery_rial",
+            "total_rial",
+            "state",
+        ] {
+            assert_eq!(new[kept], old[kept], "{kept}");
+        }
+        if id == &ids[2] {
+            assert_eq!(new, old, "an open order is not touched");
+        } else {
+            let text = new.to_string();
+            for gone in ["خریدار نمونه", "09120000000", "نشانی نمونه"] {
+                assert!(!text.contains(gone), "{gone}");
+            }
+        }
+    }
 }

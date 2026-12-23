@@ -701,6 +701,18 @@ impl Entity for ShopSettings {
     }
 }
 
+/// The longest thing a claim keeps: a tracking number. A card number has
+/// sixteen digits, so none is ever stored.
+const MAX_DIGITS: usize = 12;
+
+/// What was typed, in Latin digits and without spaces or dashes.
+fn bare(typed: &str) -> String {
+    fold(typed)
+        .chars()
+        .filter(|c| !matches!(c, ' ' | '-' | '\u{200c}'))
+        .collect()
+}
+
 /// A buyer saying they paid by card: the last four digits or the tracking
 /// number. Personal data: blanked with its order, erased with it.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
@@ -744,6 +756,16 @@ impl Entity for PaymentClaim {
     const TITLE_FIELD: &'static str = "title";
     const INTAKE_FIELDS: &'static [&'static str] = &["page", "digits"];
 
+    /// Also holds a person's later edit to [`MAX_DIGITS`].
+    fn check(data: &Value) -> Vec<(String, String)> {
+        match data["digits"].as_str() {
+            Some(digits) if bare(digits).chars().count() > MAX_DIGITS => {
+                vec![("/digits".to_owned(), "digits".to_owned())]
+            }
+            _ => vec![],
+        }
+    }
+
     async fn on_created(
         tx: &mut SqliteConnection,
         ctx: &Ctx,
@@ -756,11 +778,8 @@ impl Entity for PaymentClaim {
             ("digits", &claim.digits, 40),
             ("page", claim.page.as_deref().unwrap_or(""), 200),
         ])?;
-        claim.digits = fold(&claim.digits)
-            .chars()
-            .filter(|c| !matches!(c, ' ' | '-'))
-            .collect();
-        if !(4..=30).contains(&claim.digits.len())
+        claim.digits = bare(&claim.digits);
+        if !(4..=MAX_DIGITS).contains(&claim.digits.len())
             || !claim.digits.bytes().all(|b| b.is_ascii_digit())
         {
             return Err(refuse(&[("digits", "digits")]));

@@ -327,9 +327,9 @@ const WORDING: &[(&str, [&str; 3])] = &[
     (
         "shop.pay.bad",
         [
-            "چهار رقم آخر کارت یا شمارهٔ پیگیری را بنویسید.",
-            "اكتب آخر أربعة أرقام أو رقم المتابعة.",
-            "Write the last four digits or the tracking number.",
+            "فقط چهار رقم آخر کارت خودتان یا شمارهٔ پیگیری (حداکثر ۱۲ رقم) را بنویسید، نه کل شمارهٔ کارت.",
+            "اكتب آخر أربعة أرقام من بطاقتك فقط أو رقم المتابعة (١٢ رقماً على الأكثر)، لا رقم البطاقة كاملاً.",
+            "Write only the last four digits of your card, or the tracking number (at most 12 digits), not the whole card number.",
         ],
     ),
 ];
