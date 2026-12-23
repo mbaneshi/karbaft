@@ -503,6 +503,7 @@ fn render_slot(state: &AppState, slot: &Node, extra: Value) -> Option<Value> {
 }
 
 /// The header and footer slots as HTML (`site.header`, `site.footer`).
+#[allow(clippy::too_many_arguments)]
 fn render_chrome(
     state: &AppState,
     (fold, stay): (bool, bool),

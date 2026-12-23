@@ -66,7 +66,7 @@ mod tests {
 
     #[test]
     fn kept_for_its_page_for_a_while_and_bounded() {
-        let at = |secs| DateTime::from_timestamp(1_800_000_000 + secs, 0).unwrap();
+        let at = |secs: i64| DateTime::from_timestamp(1_800_000_000 + secs, 0).unwrap();
         let empty = Refusal {
             errors: BTreeMap::new(),
             values: BTreeMap::new(),
