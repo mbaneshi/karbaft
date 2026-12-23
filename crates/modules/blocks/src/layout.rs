@@ -114,7 +114,7 @@ pub(crate) fn defs() -> Vec<BlockDef> {
                     "اسلایدر",
                     "blocks/rail.html",
                     "یک اسلاید در هر نما، با نقطه‌ها.",
-                    "One slide in view at a time, snapping, with dots under it (dots and peek are settings). Each slide is any block, usually a box with a backdrop picture, a scrim and text over it, or a surface. Nothing moves by itself; `columns` is ignored.",
+                    "One slide in view at a time, snapping, with dots under it (`dots` is a setting). Where the browser draws arrows they sit over the slide's two sides; where it does not, about 8% of the next slide shows. Each slide is any block, usually a box with a backdrop picture, a scrim and text over it, or a surface. Nothing moves by itself; `columns` is ignored.",
                 ),
             ])),
             container(&["columns", "gap", "align"]),

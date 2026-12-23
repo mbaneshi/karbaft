@@ -156,11 +156,11 @@ async fn a_plain_rail_is_the_bytes_it_was_and_a_slider_says_what_it_is() {
         tag.contains(r#" data-variant="slider""#) && tag.contains(" data-dots"),
         "{tag}"
     );
-    assert!(!tag.contains("data-peek"), "peek is on by default: {tag}");
+    assert!(!tag.contains("data-peek"), "no peek attribute: {tag}");
     // The settings.
     let off = setup(page(rail(
         Some("slider"),
-        json!({"label": "ا", "dots": false, "peek": false}),
+        json!({"label": "ا", "dots": false}),
         3,
     )))
     .await
@@ -168,7 +168,7 @@ async fn a_plain_rail_is_the_bytes_it_was_and_a_slider_says_what_it_is() {
     .await;
     let tag = rail_tag(&off);
     assert!(
-        !tag.contains("data-dots") && tag.contains(r#"data-peek="off""#),
+        !tag.contains("data-dots") && !tag.contains("data-peek"),
         "{tag}"
     );
     // Dots on a plain rail, when asked for.
@@ -181,17 +181,37 @@ async fn a_plain_rail_is_the_bytes_it_was_and_a_slider_says_what_it_is() {
 
 #[tokio::test]
 async fn the_slider_rules_peek_without_arrows_dots_where_drawn_and_nothing_moves_by_itself() {
-    let t = setup(page(rail(
-        Some("slider"),
-        json!({"label": "ا", "peek": false}),
-        3,
-    )))
-    .await;
+    let t = setup(page(rail(Some("slider"), json!({"label": "ا"}), 3))).await;
     let html = t.html().await;
     let css = page_style(&html);
-    // One slide in view, a little of the next showing; whole only where arrows are drawn.
-    assert!(css.contains(r#".l-rail[data-variant="slider"]{grid-auto-columns:calc(100% - var(--space-inset-card))}"#), "{css}");
-    assert!(css.contains(r#"@supports selector(::scroll-button(*)){.l-rail[data-variant="slider"][data-peek="off"]{grid-auto-columns:100%}}"#), "{css}");
+    // One slide in view, about 8% of the next showing; whole only where arrows are drawn.
+    assert!(
+        css.contains(r#".l-rail[data-variant="slider"]{grid-auto-columns:calc((100% - var(--space-gap-stack)) / 1.08);scrollbar-width:none}"#),
+        "{css}"
+    );
+    assert!(
+        css.contains(r#"@supports selector(::scroll-button(*)){.l-rail[data-variant="slider"]{grid-auto-columns:100%;anchor-name:--slider}"#),
+        "{css}"
+    );
+    // On a phone there are no arrows (a swipe and the dots do the work), so the sliver shows.
+    assert!(
+        css.contains("{.l-rail[data-variant=\"slider\"]::scroll-button(*){content:none}}"),
+        "{css}"
+    );
+    assert!(css.contains("@media (min-width:"), "{css}");
+    // The arrows over the slide's two sides, centred, 44 px, logical.
+    assert!(
+        css.contains(
+            "::scroll-button(inline-start){inset-inline-start:calc(anchor(start) + .75rem)}"
+        ),
+        "{css}"
+    );
+    assert!(
+        css.contains("min-inline-size:44px;min-block-size:44px"),
+        "{css}"
+    );
+    // The theme's card corners and a bounded height.
+    assert!(css.contains("min-block-size:clamp(18rem,60svh,36rem);max-block-size:70svh;border-radius:var(--radius-card)"), "{css}");
     // Dots are the browser's scroll markers, inside a support query, named by their number.
     assert!(
         css.contains("@supports selector(::scroll-marker){"),
@@ -202,10 +222,6 @@ async fn the_slider_rules_peek_without_arrows_dots_where_drawn_and_nothing_moves
         "{css}"
     );
     assert!(css.contains("::scroll-marker:target-current"), "{css}");
-    assert!(
-        css.contains(r#"@supports selector(::scroll-button(*)){.l-rail[data-variant="slider"]{scrollbar-width:none}}"#),
-        "{css}"
-    );
     // Smooth scrolling only where movement is allowed; nothing moves by itself.
     assert!(css.contains("@media (prefers-reduced-motion:no-preference){.l-rail[data-variant=\"slider\"]{scroll-behavior:smooth}}"), "{css}");
     assert!(
@@ -239,4 +255,18 @@ async fn a_page_without_a_rail_carries_no_slider_rule() {
     let doc = json!({"sections": [{"blocks": [{"id": "h", "type": "heading", "props": {"text": "x", "level": 2}}]}]});
     let html = setup(doc).await.html().await;
     assert!(!html.contains("scroll-marker") && !html.contains("l-rail"));
+}
+
+#[tokio::test]
+async fn a_slider_in_a_full_width_section_is_as_wide_as_the_stage() {
+    let doc = json!({"sections": [{"width": "full", "blocks": [rail(Some("slider"), json!({"label": "ا"}), 3)]}]});
+    let css = page_style(&setup(doc).await.html().await);
+    assert!(
+        css.contains(r#"main>section[data-width="full"]>.block.l-rail[data-variant="slider"]{inline-size:min(100cqi,72rem)"#),
+        "{css}"
+    );
+    // A plain rail does not carry it.
+    let plain = json!({"sections": [{"blocks": [rail(None, json!({"label": "ا"}), 3)]}]});
+    let css = page_style(&setup(plain).await.html().await);
+    assert!(!css.contains("min(100cqi,72rem)"), "{css}");
 }

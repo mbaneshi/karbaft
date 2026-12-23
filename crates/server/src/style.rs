@@ -196,18 +196,23 @@ fn primitive(type_: &str) -> &'static [&'static str] {
             // One tile is never a row to page through.
             ".l-rail:not(:has(>:nth-child(2)))::scroll-button(*){content:none}",
             "@supports selector(::scroll-button(*)){section>.block.l-rail{margin-block-end:var(--space-gap-inline)}.l-rail::scroll-button(*){margin-block-end:var(--space-gap-section)}}",
-            // The slider: one slide in view. The start of the next shows (the
-            // slide is a little narrower than the row), unless `peek` is off AND the
-            // browser draws arrows; without arrows the sliver stays, so a visitor
-            // can see there is more. `columns` is ignored.
-            ".l-rail[data-variant=\"slider\"]{grid-auto-columns:calc(100% - var(--space-inset-card))}",
-            "@supports selector(::scroll-button(*)){.l-rail[data-variant=\"slider\"][data-peek=\"off\"]{grid-auto-columns:100%}}",
+            // The slider: one slide in view, with the theme's card corners. Where the
+            // browser draws arrows the slide is shown whole; where it does not, about 8%
+            // of the next one shows so a visitor can see there is more. `columns` is ignored.
+            ".l-rail[data-variant=\"slider\"]{grid-auto-columns:calc((100% - var(--space-gap-stack)) / 1.08);scrollbar-width:none}",
+            ".l-rail[data-variant=\"slider\"]>.block{min-block-size:clamp(18rem,60svh,36rem);max-block-size:70svh;border-radius:var(--radius-card);overflow:hidden}",
+            // A picture directly in a slide fills what is left under the heading and keeps its own shape.
+            ".l-rail[data-variant=\"slider\"]>.block>.figure{flex:1 1 0;min-block-size:0;display:flex;margin:0}.l-rail[data-variant=\"slider\"]>.block>.figure .media{inline-size:100%;block-size:100%;aspect-ratio:auto;object-fit:contain;background:transparent;border-radius:0}",
             "@media (prefers-reduced-motion:no-preference){.l-rail[data-variant=\"slider\"]{scroll-behavior:smooth}}",
-            // Where arrows are drawn the scrollbar is not needed; elsewhere it stays as a cue.
-            "@supports selector(::scroll-button(*)){.l-rail[data-variant=\"slider\"]{scrollbar-width:none}}",
             // Dots: the browser's own scroll markers, real focusable controls, one
             // for each tile, named by their number; none for a single tile.
             "@supports selector(::scroll-marker){.l-rail[data-dots]{scroll-marker-group:after;counter-reset:slide;--dot-off:var(--color-border-strong);--dot-on:var(--color-text-brand)}.l-rail[data-dots]::scroll-marker-group{display:flex;justify-content:center;flex-wrap:wrap;gap:0;padding-block:var(--space-gap-inline)}.l-rail[data-dots]>.block{counter-increment:slide}.l-rail[data-dots]>.block::scroll-marker{content:\"\" / counter(slide);inline-size:1.75rem;block-size:1.75rem;border:0;border-radius:50%;background:radial-gradient(circle,var(--dot,var(--dot-off)) 0 .3rem,transparent calc(.3rem + 1px));cursor:pointer}.l-rail[data-dots]>.block::scroll-marker:target-current{--dot:var(--dot-on)}.l-rail[data-dots]>.block::scroll-marker:focus-visible{outline:2px solid var(--color-border-focus,currentColor);outline-offset:-2px}.l-rail[data-dots]:not(:has(>:nth-child(2)))::scroll-marker-group{display:none}}",
+        ],
+        // A slider directly in a full-width section is as wide as the screen allows, up to
+        // 72rem, centred, as the stage is; `cqi` is `main`'s own width.
+        "rail_slider" => &[
+            "main{container-type:inline-size}",
+            "main>section[data-width=\"full\"]>.block.l-rail[data-variant=\"slider\"]{inline-size:min(100cqi,72rem);margin-inline:calc((100% - min(100cqi,72rem))/2)}",
         ],
         "box" => &[
             RESET,
@@ -516,6 +521,17 @@ pub fn node_css(scales: &Scales, uses: &[StyleUse]) -> String {
     out += &media(&scales.screen.desktop, desktop);
     out.extend(nested);
     // Below the tablet screen a stage shows its middle frame alone, upright and whole.
+    // The slider's arrows, where the browser draws them and the screen is a tablet or wider,
+    // sit over the slide's two sides, centred, 44 px, and the slide is then shown whole; on a
+    // phone there are none (a swipe and the dots do the work) and about 8% of the next slide shows.
+    if uses.contains(&StyleUse::Primitive {
+        type_: "rail_slider",
+    }) {
+        let t = scales.screen.tablet.as_str();
+        out += &format!(
+            "@media (min-width:{t}){{@supports selector(::scroll-button(*)){{.l-rail[data-variant=\"slider\"]{{grid-auto-columns:100%;anchor-name:--slider}}.l-rail[data-variant=\"slider\"]::scroll-button(*){{position:absolute;position-anchor:--slider;inset-block-start:anchor(center);translate:0 -50%;margin:0;z-index:2;min-inline-size:44px;min-block-size:44px}}.l-rail[data-variant=\"slider\"]::scroll-button(inline-start){{inset-inline-start:calc(anchor(start) + .75rem)}}.l-rail[data-variant=\"slider\"]::scroll-button(inline-end){{inset-inline-end:calc(anchor(end) + .75rem)}}}}}}@media not all and (min-width:{t}){{.l-rail[data-variant=\"slider\"]::scroll-button(*){{content:none}}}}"
+        );
+    }
     if uses.contains(&StyleUse::Primitive { type_: "stage" }) {
         // In a full-width section the stage is as wide as the screen allows, up
         // to 72rem, centred; elsewhere it keeps the page's column. `cqi` is

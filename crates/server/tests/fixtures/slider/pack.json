@@ -25,13 +25,12 @@
                     "id": "s1",
                     "type": "box",
                     "props": {
-                      "backdrop": "/static/samples/room.svg"
+                      "backdrop": "/static/drawings/hero-tooth-arch-still.svg"
                     },
                     "style": {
                       "surface": "inverse",
                       "scrim": "strong",
-                      "height": "tall",
-                      "align": "end",
+                      "align": "start",
                       "pad": "l",
                       "justify": "end"
                     },
@@ -51,7 +50,7 @@
                         "id": "s1-p",
                         "type": "paragraph",
                         "props": {
-                          "text": "تصویر پس‌زمینه با پردهٔ تیره؛ نوشته همیشه خوانا می‌ماند."
+                          "text": "یک تصویر بدون نوشته با پردهٔ تیره؛ نوشتهٔ روی آن همیشه خوانا می‌ماند."
                         }
                       },
                       {
@@ -70,8 +69,7 @@
                     "props": {},
                     "style": {
                       "surface": "blend-1",
-                      "height": "tall",
-                      "align": "end",
+                      "align": "start",
                       "pad": "l",
                       "justify": "end"
                     },
@@ -102,9 +100,9 @@
                     "props": {},
                     "style": {
                       "surface": "tone-2",
-                      "height": "tall",
                       "align": "center",
-                      "pad": "l"
+                      "pad": "l",
+                      "justify": "center"
                     },
                     "children": [
                       {
@@ -122,7 +120,7 @@
                         "id": "s3-img",
                         "type": "image",
                         "props": {
-                          "image_src": "/static/samples/room.svg",
+                          "image_src": "/static/drawings/phone-layers-still.svg",
                           "image_alt": "تصویر بزرگ محصول"
                         }
                       }

@@ -151,14 +151,6 @@
             "type": "string",
             "x-label": "نام ردیف (برای صفحه‌خوان)",
             "x-translatable": true
-          },
-          "peek": {
-            "description": "In the `slider` variant: whether the start of the next slide shows\n(on by default). Off, a browser that draws arrows shows each slide\nwhole; a browser without arrows still shows the next one's start.",
-            "type": [
-              "boolean",
-              "null"
-            ],
-            "x-label": "نمایش گوشهٔ اسلاید بعدی"
           }
         },
         "required": [
@@ -169,8 +161,7 @@
         "x-order": [
           "label",
           "edge",
-          "dots",
-          "peek"
+          "dots"
         ]
       },
       "slots": [],
@@ -188,7 +179,7 @@
           "label": "ردیف"
         },
         {
-          "description": "One slide in view at a time, snapping, with dots under it (dots and peek are settings). Each slide is any block, usually a box with a backdrop picture, a scrim and text over it, or a surface. Nothing moves by itself; `columns` is ignored.",
+          "description": "One slide in view at a time, snapping, with dots under it (`dots` is a setting). Where the browser draws arrows they sit over the slide's two sides; where it does not, about 8% of the next slide shows. Each slide is any block, usually a box with a backdrop picture, a scrim and text over it, or a surface. Nothing moves by itself; `columns` is ignored.",
           "hint": "یک اسلاید در هر نما، با نقطه‌ها.",
           "id": "slider",
           "label": "اسلایدر"

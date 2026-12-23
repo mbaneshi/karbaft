@@ -19,7 +19,7 @@ pub(crate) struct NoProps {}
 
 #[derive(Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
-#[schemars(extend("x-order" = ["label", "edge", "dots", "peek"]))]
+#[schemars(extend("x-order" = ["label", "edge", "dots"]))]
 pub(crate) struct RailProps {
     #[schemars(
         length(min = 1, max = 120),
@@ -33,12 +33,6 @@ pub(crate) struct RailProps {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[schemars(extend("x-label" = "نقطه‌های پایین ردیف"))]
     dots: Option<bool>,
-    /// In the `slider` variant: whether the start of the next slide shows
-    /// (on by default). Off, a browser that draws arrows shows each slide
-    /// whole; a browser without arrows still shows the next one's start.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[schemars(extend("x-label" = "نمایش گوشهٔ اسلاید بعدی"))]
-    peek: Option<bool>,
 }
 
 /// Where a rail's scrolling area ends.
