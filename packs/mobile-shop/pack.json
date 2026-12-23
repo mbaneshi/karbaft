@@ -181,7 +181,7 @@
                       "image_src": "media/hero-drawing.webp",
                       "image_alt": "نقاشی گوشی که لایه‌هایش از هم باز می‌شود"
                     },
-                    "variant": "centered",
+                    "variant": "split",
                     "version": 2
                   }
                 ]
