@@ -10,14 +10,22 @@
   ],
   "theme": {
     "preset": "custom",
-    "primary": "#0E6E6E",
-    "accent": "#E4A11B",
+    "primary": "#0e4f5c",
+    "accent": "#e8765c",
     "look": "soft",
-    "type_pair": "vazirmatn",
+    "type_pair": "lalezar-vazirmatn",
     "roundness": "round",
-    "density": "comfortable",
+    "density": "compact",
     "motion": "subtle",
-    "derivation_version": 1
+    "derivation_version": 1,
+    "scales": {
+      "width": {
+        "page": 72
+      },
+      "type": {
+        "display": 3
+      }
+    }
   },
   "brain": {
     "name": "{{business_name|مطب دندانپزشکی دکتر نمونه}}",
@@ -133,9 +141,7 @@
                 "type": "box",
                 "props": {},
                 "style": {
-                  "surface": "muted",
-                  "pad": "xl",
-                  "radius": "card"
+                  "pad": "l"
                 },
                 "children": [
                   {
@@ -143,18 +149,19 @@
                     "type": "hero",
                     "props": {
                       "title": "{{business_name|مطب دندانپزشکی دکتر نمونه}}",
-                      "subtitle": "دندانپزشک زیبایی و ترمیمی در {{city|شهر شما}}؛ نوبت را آنلاین بگیرید",
+                      "subtitle": "{{tagline|لبخند سالم، با برنامهٔ درمان روشن}}. دندانپزشک زیبایی و ترمیمی در {{city|شهر شما}}؛ نوبت را آنلاین بگیرید",
                       "cta_label": "نوبت آنلاین",
                       "cta_href": "/nobat",
-                      "image_src": "media/portrait.webp",
-                      "image_alt": "عکس نمونه؛ جای عکس پزشک"
+                      "image_src": "/static/drawings/hero-tooth.svg",
+                      "image_alt": "نقاشی یک دندان"
                     },
                     "variant": "split",
                     "version": 2
                   }
                 ]
               }
-            ]
+            ],
+            "band": "brand"
           },
           {
             "spacing": "tight",
