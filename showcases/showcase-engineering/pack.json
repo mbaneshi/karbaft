@@ -1,0 +1,1219 @@
+{
+  "id": "showcase-engineering",
+  "version": 1,
+  "layout": true,
+  "modules": [
+    "leads",
+    "faq",
+    "knowledge"
+  ],
+  "theme": {
+    "preset": "custom",
+    "primary": "#13211c",
+    "accent": "#b6e63e",
+    "look": "civic",
+    "type_pair": "vazirmatn",
+    "roundness": "sharp",
+    "density": "compact",
+    "motion": "subtle",
+    "derivation_version": 1,
+    "scales": {
+      "width": {
+        "page": 78
+      },
+      "type": {
+        "display": 2.25
+      }
+    }
+  },
+  "brain": {
+    "name": "{{business_name|دفتر نقشه‌برداری نمونه}}",
+    "industry": "نقشه‌برداری و مهندسی ساختمان",
+    "services": [
+      {
+        "name": "نقشهٔ UTM",
+        "price": null,
+        "note": "برداشت ملک با GPS و دوربین توتال و تهیهٔ نقشهٔ UTM برای سند تک‌برگ."
+      },
+      {
+        "name": "تعیین حدود و پیاده‌کردن مرز",
+        "price": null,
+        "note": "پیدا کردن گوشه‌های ملک روی زمین از روی سند و نقشه، و میخ‌کوبی مرز."
+      },
+      {
+        "name": "نقشهٔ وضع موجود (ازبیلت)",
+        "price": null,
+        "note": "برداشت ساختمان ساخته‌شده و ترسیم نقشهٔ آن، برای پایان‌کار، تفکیک یا بازسازی."
+      },
+      {
+        "name": "تفکیک و افراز",
+        "price": null,
+        "note": "نقشهٔ تفکیکی آپارتمان و زمین برای ادارهٔ ثبت."
+      },
+      {
+        "name": "نظارت ساختمان",
+        "price": null,
+        "note": "نظارت مرحله‌به‌مرحله از پی تا پایان‌کار."
+      },
+      {
+        "name": "کارشناسی و برآورد",
+        "price": null,
+        "note": "برآورد هزینهٔ ساخت و گزارش کارشناسی ملک."
+      }
+    ],
+    "area": "{{city}}",
+    "hours": "{{hours|شنبه تا چهارشنبه ۸ تا ۱۶ (نمونه)}}",
+    "tone": "دقیق، فنی و ساده‌گو",
+    "audience": "مالکان، سازندگان و خریداران ملک در {{city|شهر}}",
+    "faqs": []
+  },
+  "site": {
+    "name": "دفتر نقشه‌برداری نمونه",
+    "tagline": "{{tagline|نقشه، حدود ملک و نظارت؛ دقیق و به‌موقع}}",
+    "primary_color": "#2E4057",
+    "show_tagline": true
+  },
+  "chrome": {
+    "menu": [
+      {
+        "label": "خدمات",
+        "href": "/#services"
+      },
+      {
+        "label": "درخواست بازدید",
+        "href": "/#request"
+      }
+    ],
+    "footer_variant": "simple",
+    "footer_note": "این یک صفحهٔ نمایشی است و دفتر، نشانی، شماره و اندازه‌ها واقعی نیستند.",
+    "header_variant": "bar"
+  },
+  "pages": [
+    {
+      "slug": "home",
+      "title": "خانه",
+      "published": true,
+      "doc": {
+        "sections": [
+          {
+            "blocks": [
+              {
+                "id": "t171",
+                "type": "heading",
+                "props": {
+                  "text": "حدود ملک‌تان را روی زمین و روی نقشه مشخص می‌کنیم",
+                  "level": 1
+                }
+              },
+              {
+                "id": "t175",
+                "type": "grid",
+                "props": {},
+                "style": {
+                  "columns": {
+                    "base": "1",
+                    "desktop": "3"
+                  },
+                  "gap": "l",
+                  "align": "center"
+                },
+                "children": [
+                  {
+                    "id": "t170",
+                    "type": "stack",
+                    "props": {},
+                    "style": {
+                      "gap": "m",
+                      "align": "start"
+                    },
+                    "children": [
+                      {
+                        "id": "t167",
+                        "type": "paragraph",
+                        "props": {
+                          "text": "دفتر نقشه‌برداری و مهندسی: نقشهٔ UTM، تعیین حدود، تفکیک و نظارت ساختمان."
+                        }
+                      },
+                      {
+                        "id": "t168",
+                        "type": "paragraph",
+                        "props": {
+                          "text": "تلفن (نمونه): ۰۹۷۰۰۰۰۰۰۰۰"
+                        }
+                      },
+                      {
+                        "id": "t169",
+                        "type": "button",
+                        "props": {
+                          "label": "درخواست بازدید",
+                          "href": "#request",
+                          "kind": "primary"
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    "id": "t174",
+                    "type": "stack",
+                    "props": {},
+                    "style": {
+                      "gap": "xs",
+                      "align": "center"
+                    },
+                    "children": [
+                      {
+                        "id": "t172",
+                        "type": "image",
+                        "props": {
+                          "image_src": "media/plot.webp",
+                          "image_alt": "طرح نمونهٔ یک قطعه زمین"
+                        },
+                        "variant": "contained"
+                      },
+                      {
+                        "id": "t173",
+                        "type": "paragraph",
+                        "props": {
+                          "text": "مساحت نمونه: ۹۳۰٫۱ متر مربع"
+                        },
+                        "variant": "strong"
+                      }
+                    ]
+                  },
+                  {
+                    "id": "t166",
+                    "type": "stack",
+                    "props": {},
+                    "style": {
+                      "gap": "m",
+                      "align": "start"
+                    },
+                    "children": [
+                      {
+                        "id": "t161",
+                        "type": "stack",
+                        "props": {},
+                        "style": {
+                          "gap": "2xs",
+                          "align": "start"
+                        },
+                        "children": [
+                          {
+                            "id": "t159",
+                            "type": "paragraph",
+                            "props": {
+                              "text": "کجا"
+                            },
+                            "variant": "strong"
+                          },
+                          {
+                            "id": "t160",
+                            "type": "paragraph",
+                            "props": {
+                              "text": "شهر نمونه، خیابان نمونه، طبقهٔ اول"
+                            }
+                          }
+                        ]
+                      },
+                      {
+                        "id": "t164",
+                        "type": "stack",
+                        "props": {},
+                        "style": {
+                          "gap": "2xs",
+                          "align": "start"
+                        },
+                        "children": [
+                          {
+                            "id": "t162",
+                            "type": "paragraph",
+                            "props": {
+                              "text": "چه وقت"
+                            },
+                            "variant": "strong"
+                          },
+                          {
+                            "id": "t163",
+                            "type": "paragraph",
+                            "props": {
+                              "text": "شنبه تا چهارشنبه، ۸ تا ۱۶"
+                            }
+                          }
+                        ]
+                      },
+                      {
+                        "id": "t165",
+                        "type": "paragraph",
+                        "props": {
+                          "text": "همهٔ نام‌ها، شماره‌ها و اندازه‌های این صفحه نمونه است."
+                        },
+                        "variant": "muted"
+                      }
+                    ]
+                  }
+                ]
+              }
+            ],
+            "band": "brand",
+            "width": "full",
+            "gap": "l"
+          },
+          {
+            "blocks": [
+              {
+                "id": "t176",
+                "type": "heading",
+                "props": {
+                  "text": "خدمات",
+                  "level": 2
+                }
+              },
+              {
+                "id": "t195",
+                "type": "grid",
+                "props": {},
+                "style": {
+                  "columns": {
+                    "base": "1",
+                    "tablet": "2",
+                    "desktop": "3"
+                  },
+                  "gap": "m"
+                },
+                "children": [
+                  {
+                    "id": "t179",
+                    "type": "box",
+                    "props": {},
+                    "style": {
+                      "surface": "base",
+                      "pad": "m",
+                      "radius": "card",
+                      "enter": "rise"
+                    },
+                    "children": [
+                      {
+                        "id": "t177",
+                        "type": "heading",
+                        "props": {
+                          "text": "نقشهٔ UTM",
+                          "level": 3
+                        }
+                      },
+                      {
+                        "id": "t178",
+                        "type": "paragraph",
+                        "props": {
+                          "text": "برداشت ملک با GPS و دوربین توتال و تهیهٔ نقشهٔ UTM برای سند تک‌برگ."
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    "id": "t182",
+                    "type": "box",
+                    "props": {},
+                    "style": {
+                      "surface": "base",
+                      "pad": "m",
+                      "radius": "card",
+                      "enter": "rise"
+                    },
+                    "children": [
+                      {
+                        "id": "t180",
+                        "type": "heading",
+                        "props": {
+                          "text": "تعیین حدود و پیاده‌کردن مرز",
+                          "level": 3
+                        }
+                      },
+                      {
+                        "id": "t181",
+                        "type": "paragraph",
+                        "props": {
+                          "text": "پیدا کردن گوشه‌های ملک روی زمین از روی سند و نقشه، و میخ‌کوبی مرز."
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    "id": "t185",
+                    "type": "box",
+                    "props": {},
+                    "style": {
+                      "surface": "base",
+                      "pad": "m",
+                      "radius": "card",
+                      "enter": "rise"
+                    },
+                    "children": [
+                      {
+                        "id": "t183",
+                        "type": "heading",
+                        "props": {
+                          "text": "نقشهٔ وضع موجود (ازبیلت)",
+                          "level": 3
+                        }
+                      },
+                      {
+                        "id": "t184",
+                        "type": "paragraph",
+                        "props": {
+                          "text": "برداشت ساختمان ساخته‌شده و ترسیم نقشهٔ آن."
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    "id": "t188",
+                    "type": "box",
+                    "props": {},
+                    "style": {
+                      "surface": "base",
+                      "pad": "m",
+                      "radius": "card",
+                      "enter": "rise"
+                    },
+                    "children": [
+                      {
+                        "id": "t186",
+                        "type": "heading",
+                        "props": {
+                          "text": "تفکیک و افراز",
+                          "level": 3
+                        }
+                      },
+                      {
+                        "id": "t187",
+                        "type": "paragraph",
+                        "props": {
+                          "text": "نقشهٔ تفکیکی آپارتمان و زمین برای ادارهٔ ثبت."
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    "id": "t191",
+                    "type": "box",
+                    "props": {},
+                    "style": {
+                      "surface": "base",
+                      "pad": "m",
+                      "radius": "card",
+                      "enter": "rise"
+                    },
+                    "children": [
+                      {
+                        "id": "t189",
+                        "type": "heading",
+                        "props": {
+                          "text": "نظارت ساختمان",
+                          "level": 3
+                        }
+                      },
+                      {
+                        "id": "t190",
+                        "type": "paragraph",
+                        "props": {
+                          "text": "نظارت مرحله‌به‌مرحله از پی تا پایان‌کار."
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    "id": "t194",
+                    "type": "box",
+                    "props": {},
+                    "style": {
+                      "surface": "base",
+                      "pad": "m",
+                      "radius": "card",
+                      "enter": "rise"
+                    },
+                    "children": [
+                      {
+                        "id": "t192",
+                        "type": "heading",
+                        "props": {
+                          "text": "کارشناسی و برآورد",
+                          "level": 3
+                        }
+                      },
+                      {
+                        "id": "t193",
+                        "type": "paragraph",
+                        "props": {
+                          "text": "برآورد هزینهٔ ساخت و گزارش کارشناسی ملک."
+                        }
+                      }
+                    ]
+                  }
+                ]
+              }
+            ],
+            "anchor": "services"
+          },
+          {
+            "blocks": [
+              {
+                "id": "t196",
+                "type": "heading",
+                "props": {
+                  "text": "از تماس تا تحویل",
+                  "level": 2
+                }
+              },
+              {
+                "id": "t213",
+                "type": "grid",
+                "props": {},
+                "style": {
+                  "columns": {
+                    "base": "1",
+                    "tablet": "2",
+                    "desktop": "4"
+                  },
+                  "gap": "m"
+                },
+                "children": [
+                  {
+                    "id": "t200",
+                    "type": "box",
+                    "props": {},
+                    "style": {
+                      "surface": "base",
+                      "pad": "m",
+                      "radius": "card"
+                    },
+                    "children": [
+                      {
+                        "id": "t197",
+                        "type": "paragraph",
+                        "props": {
+                          "text": "ایستگاه ۱"
+                        },
+                        "variant": "marker"
+                      },
+                      {
+                        "id": "t198",
+                        "type": "heading",
+                        "props": {
+                          "text": "تماس",
+                          "level": 3
+                        }
+                      },
+                      {
+                        "id": "t199",
+                        "type": "paragraph",
+                        "props": {
+                          "text": "نوع کار، نشانی ملک و مدارکی که دارید را می‌گویید."
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    "id": "t204",
+                    "type": "box",
+                    "props": {},
+                    "style": {
+                      "surface": "base",
+                      "pad": "m",
+                      "radius": "card"
+                    },
+                    "children": [
+                      {
+                        "id": "t201",
+                        "type": "paragraph",
+                        "props": {
+                          "text": "ایستگاه ۲"
+                        },
+                        "variant": "marker"
+                      },
+                      {
+                        "id": "t202",
+                        "type": "heading",
+                        "props": {
+                          "text": "بازدید و برداشت",
+                          "level": 3
+                        }
+                      },
+                      {
+                        "id": "t203",
+                        "type": "paragraph",
+                        "props": {
+                          "text": "در زمان هماهنگ‌شده سر ملک می‌آییم و گوشه‌ها را برداشت می‌کنیم."
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    "id": "t208",
+                    "type": "box",
+                    "props": {},
+                    "style": {
+                      "surface": "base",
+                      "pad": "m",
+                      "radius": "card"
+                    },
+                    "children": [
+                      {
+                        "id": "t205",
+                        "type": "paragraph",
+                        "props": {
+                          "text": "ایستگاه ۳"
+                        },
+                        "variant": "marker"
+                      },
+                      {
+                        "id": "t206",
+                        "type": "heading",
+                        "props": {
+                          "text": "ترسیم و کنترل",
+                          "level": 3
+                        }
+                      },
+                      {
+                        "id": "t207",
+                        "type": "paragraph",
+                        "props": {
+                          "text": "نقشه در دفتر کشیده و با سند مقایسه می‌شود."
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    "id": "t212",
+                    "type": "box",
+                    "props": {},
+                    "style": {
+                      "surface": "base",
+                      "pad": "m",
+                      "radius": "card"
+                    },
+                    "children": [
+                      {
+                        "id": "t209",
+                        "type": "paragraph",
+                        "props": {
+                          "text": "ایستگاه ۴"
+                        },
+                        "variant": "marker"
+                      },
+                      {
+                        "id": "t210",
+                        "type": "heading",
+                        "props": {
+                          "text": "تحویل",
+                          "level": 3
+                        }
+                      },
+                      {
+                        "id": "t211",
+                        "type": "paragraph",
+                        "props": {
+                          "text": "نقشه و فایل آن را می‌گیرید و دربارهٔ قدم بعدی می‌پرسید."
+                        }
+                      }
+                    ]
+                  }
+                ]
+              }
+            ],
+            "band": "muted",
+            "anchor": "way"
+          },
+          {
+            "blocks": [
+              {
+                "id": "t214",
+                "type": "heading",
+                "props": {
+                  "text": "پیش از آمدن",
+                  "level": 2
+                }
+              },
+              {
+                "id": "t224",
+                "type": "grid",
+                "props": {},
+                "style": {
+                  "columns": {
+                    "base": "1",
+                    "desktop": "3"
+                  },
+                  "gap": "m",
+                  "align": "start"
+                },
+                "children": [
+                  {
+                    "id": "t217",
+                    "type": "box",
+                    "props": {},
+                    "style": {
+                      "surface": "base",
+                      "pad": "m",
+                      "radius": "card"
+                    },
+                    "children": [
+                      {
+                        "id": "t215",
+                        "type": "heading",
+                        "props": {
+                          "text": "این‌ها را همراه داشته باشید",
+                          "level": 3
+                        }
+                      },
+                      {
+                        "id": "t216",
+                        "type": "text",
+                        "props": {
+                          "markdown": "- سند یا قولنامهٔ ملک (تصویر هم کافی است)\n- نقشه یا کروکی قدیمی، اگر دارید\n- نشانی دقیق یا موقعیت ملک روی نقشه\n- اینکه نقشه را برای کدام کار می‌خواهید"
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    "id": "t221",
+                    "type": "box",
+                    "props": {},
+                    "style": {
+                      "surface": "base",
+                      "pad": "m",
+                      "radius": "card"
+                    },
+                    "children": [
+                      {
+                        "id": "t218",
+                        "type": "contact",
+                        "props": {
+                          "title": "نشانی و ساعت کار",
+                          "address": "{{address|شهر نمونه، خیابان نمونه، طبقهٔ اول (نشانی نمونه)}}",
+                          "map_href": "{{map_link?}}"
+                        }
+                      },
+                      {
+                        "id": "t219",
+                        "type": "hours",
+                        "props": {
+                          "rows": [
+                            {
+                              "days": "شنبه تا چهارشنبه",
+                              "hours": "۸ تا ۱۶"
+                            },
+                            {
+                              "days": "پنجشنبه و جمعه",
+                              "hours": "تعطیل"
+                            }
+                          ]
+                        },
+                        "variant": "compact"
+                      },
+                      {
+                        "id": "t220",
+                        "type": "paragraph",
+                        "props": {
+                          "text": "تلفن (نمونه): ۰۹۷۰۰۰۰۰۰۰۰"
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    "id": "t223",
+                    "type": "box",
+                    "props": {},
+                    "style": {
+                      "surface": "base",
+                      "pad": "m",
+                      "radius": "card"
+                    },
+                    "children": [
+                      {
+                        "id": "request",
+                        "type": "form",
+                        "props": {
+                          "target": "lead",
+                          "title": "درخواست بازدید",
+                          "submit_label": "فرستادن درخواست"
+                        }
+                      }
+                    ]
+                  }
+                ]
+              }
+            ],
+            "anchor": "visit"
+          },
+          {
+            "blocks": [
+              {
+                "id": "t225",
+                "type": "faq",
+                "props": {
+                  "title": "پرسش‌های پرتکرار",
+                  "items": [
+                    {
+                      "question": "نقشهٔ UTM چیست؟",
+                      "answer": "نقشه‌ای که جای هر گوشهٔ ملک را با مختصات جهانی نشان می‌دهد."
+                    },
+                    {
+                      "question": "باید خودم هم سر ملک باشم؟",
+                      "answer": "بهتر است کسی که حدود ملک را می‌شناسد همراه باشد."
+                    },
+                    {
+                      "question": "هزینه چقدر است؟",
+                      "answer": "به متراژ، محل ملک و نوع نقشه بستگی دارد؛ پس از شنیدن مشخصات برآورد می‌شود."
+                    }
+                  ]
+                },
+                "variant": "accordion"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "slug": "services",
+      "title": "خدمات",
+      "published": true,
+      "doc": {
+        "sections": [
+          {
+            "blocks": [
+              {
+                "id": "services",
+                "type": "services",
+                "props": {
+                  "title": "خدمات و قیمت‌ها",
+                  "intro": "قیمت‌ها نمونه‌اند. قیمت‌ها حدودی و به تومان است؛ برآورد دقیق پس از بازدید داده می‌شود.",
+                  "items": [
+                    {
+                      "name": "نقشهٔ UTM",
+                      "description": "برداشت ملک با GPS و دوربین توتال و تهیهٔ نقشهٔ UTM برای سند تک‌برگ.",
+                      "price": "از ۴ میلیون تومان (نمونه)"
+                    },
+                    {
+                      "name": "تعیین حدود و پیاده‌کردن مرز",
+                      "description": "پیدا کردن گوشه‌های ملک روی زمین از روی سند و نقشه، و میخ‌کوبی مرز.",
+                      "price": "پس از بازدید (نمونه)"
+                    },
+                    {
+                      "name": "نقشهٔ وضع موجود (ازبیلت)",
+                      "description": "برداشت ساختمان ساخته‌شده و ترسیم نقشهٔ آن، برای پایان‌کار، تفکیک یا بازسازی.",
+                      "price": "پس از بازدید (نمونه)"
+                    },
+                    {
+                      "name": "تفکیک و افراز",
+                      "description": "نقشهٔ تفکیکی آپارتمان و زمین برای ادارهٔ ثبت.",
+                      "price": "پس از بازدید (نمونه)"
+                    },
+                    {
+                      "name": "نظارت ساختمان",
+                      "description": "نظارت مرحله‌به‌مرحله از پی تا پایان‌کار.",
+                      "price": "طبق تعرفهٔ نظام مهندسی (نمونه)"
+                    },
+                    {
+                      "name": "کارشناسی و برآورد",
+                      "description": "برآورد هزینهٔ ساخت و گزارش کارشناسی ملک.",
+                      "price": "از ۲ میلیون تومان (نمونه)"
+                    }
+                  ]
+                },
+                "version": 2
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "slug": "projects",
+      "title": "نمونه‌کارها",
+      "published": true,
+      "doc": {
+        "sections": [
+          {
+            "blocks": [
+              {
+                "id": "intro",
+                "type": "text",
+                "props": {
+                  "markdown": "## نمونه‌کارها\n\nچند پروژهٔ نمونه؛ پروژه‌های واقعی خودتان را، با عکس و مدت کار، از پیشخوان جایگزین کنید."
+                }
+              }
+            ]
+          },
+          {
+            "blocks": [
+              {
+                "id": "list",
+                "type": "cards",
+                "props": {
+                  "title": "پروژه‌های اخیر",
+                  "items": [
+                    {
+                      "title": "نقشهٔ UTM باغ ۲ هکتاری",
+                      "body": "برداشت مرزها و تهیهٔ نقشه برای سند؛ ۵ روز (نمونه).",
+                      "image_src": "media/project-1.webp",
+                      "image_alt": "عکس نمونه؛ جای عکس پروژه"
+                    },
+                    {
+                      "title": "تعیین حدود زمین مسکونی",
+                      "body": "پیاده‌کردن چهار گوشهٔ ملک از روی سند؛ ۲ روز (نمونه).",
+                      "image_src": "media/project-2.webp",
+                      "image_alt": "عکس نمونه؛ جای عکس پروژه"
+                    },
+                    {
+                      "title": "نقشهٔ وضع موجود ساختمان ۴ طبقه",
+                      "body": "برداشت و ترسیم برای پایان‌کار؛ ۲ هفته (نمونه).",
+                      "image_src": "media/project-3.webp",
+                      "image_alt": "عکس نمونه؛ جای عکس پروژه"
+                    },
+                    {
+                      "title": "نظارت مجتمع ۸ واحدی",
+                      "body": "نظارت از پی تا پایان‌کار؛ ۱۴ ماه (نمونه).",
+                      "image_src": "media/project-4.webp",
+                      "image_alt": "عکس نمونه؛ جای عکس پروژه"
+                    }
+                  ]
+                },
+                "variant": "grid",
+                "version": 2
+              }
+            ]
+          },
+          {
+            "blocks": [
+              {
+                "id": "visit",
+                "type": "actions",
+                "props": {
+                  "buttons": [
+                    {
+                      "label": "درخواست بازدید از ملک",
+                      "kind": "link",
+                      "href": "/contact"
+                    }
+                  ]
+                },
+                "variant": "inline"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "slug": "about",
+      "title": "دربارهٔ ما",
+      "published": true,
+      "doc": {
+        "sections": [
+          {
+            "blocks": [
+              {
+                "id": "about",
+                "type": "image_text",
+                "props": {
+                  "title": "دربارهٔ دفتر",
+                  "markdown": "این متن نمونه است. در چند جمله بگویید دفتر از چه سالی کار می‌کند، در کدام شهرها و برای چه کارهایی بیشتر به شما مراجعه می‌کنند.\n\n- تجهیزات: GPS دوفرکانسه، دوربین توتال استیشن\n- پروانهٔ اشتغال نظام مهندسی (شماره را اینجا بنویسید)",
+                  "image_src": "media/office.webp",
+                  "image_alt": "عکس نمونه؛ جای عکس دفتر",
+                  "cta_label": "درخواست بازدید",
+                  "cta_href": "/contact"
+                },
+                "variant": "image-start",
+                "version": 2
+              }
+            ]
+          },
+          {
+            "band": "muted",
+            "blocks": [
+              {
+                "id": "team",
+                "type": "team",
+                "props": {
+                  "title": "مهندسان",
+                  "items": [
+                    {
+                      "name": "مهندس سارا نمونه",
+                      "role": "کارشناس ارشد نقشه‌برداری",
+                      "photo_src": "media/engineer-1.webp",
+                      "photo_alt": "عکس نمونه؛ جای عکس مهندس",
+                      "bio": "معرفی کوتاه نمونه: رشته، سال‌های کار و کارهایی که بیشتر انجام می‌دهید."
+                    },
+                    {
+                      "name": "مهندس حامد نمونه",
+                      "role": "مهندس عمران، پایه‌یک نظام مهندسی",
+                      "photo_src": "media/engineer-2.webp",
+                      "photo_alt": "عکس نمونه؛ جای عکس همکار",
+                      "bio": "معرفی کوتاه نمونه برای همکار شما."
+                    }
+                  ]
+                },
+                "variant": "grid",
+                "version": 2
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "slug": "contact",
+      "title": "تماس با ما",
+      "published": true,
+      "doc": {
+        "sections": [
+          {
+            "blocks": [
+              {
+                "id": "contact-row",
+                "type": "grid",
+                "props": {},
+                "style": {
+                  "columns": {
+                    "base": "1",
+                    "tablet": "2"
+                  },
+                  "gap": "l"
+                },
+                "children": [
+                  {
+                    "id": "address",
+                    "type": "contact",
+                    "props": {
+                      "title": "نشانی و تماس",
+                      "address": "{{address|خیابان نمونه، ساختمان مهندسان نمونه، واحد ۳ (نشانی نمونه)}}",
+                      "phone": "{{phone?}}",
+                      "mobile": "{{mobile|0900-000-0000}}",
+                      "map_href": "{{map_link?}}"
+                    },
+                    "variant": "card"
+                  },
+                  {
+                    "id": "hours",
+                    "type": "hours",
+                    "props": {
+                      "title": "ساعت کاری",
+                      "rows": [
+                        {
+                          "days": "روزها و ساعت‌ها",
+                          "hours": "{{hours|شنبه تا چهارشنبه ۸ تا ۱۶ (نمونه)}}"
+                        }
+                      ],
+                      "note": "بازدید از ملک با هماهنگی قبلی، بیرون از این ساعت‌ها هم انجام می‌شود."
+                    },
+                    "variant": "table"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "band": "light",
+            "blocks": [
+              {
+                "id": "contact-box",
+                "type": "box",
+                "props": {},
+                "style": {
+                  "surface": "muted",
+                  "pad": "l",
+                  "radius": "card"
+                },
+                "children": [
+                  {
+                    "id": "intro",
+                    "type": "text",
+                    "props": {
+                      "markdown": "نشانی ملک و کاری را که می‌خواهید بنویسید تا برای بازدید با شما تماس بگیریم."
+                    }
+                  },
+                  {
+                    "id": "form",
+                    "type": "form",
+                    "props": {
+                      "title": "درخواست بازدید از ملک",
+                      "target": "lead",
+                      "submit_label": "ارسال درخواست"
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "blocks": [
+              {
+                "id": "call",
+                "type": "actions",
+                "props": {
+                  "title": "تماس با دفتر",
+                  "buttons": [
+                    {
+                      "label": "تماس",
+                      "kind": "call",
+                      "href": "#request"
+                    },
+                    {
+                      "label": "پیامک",
+                      "kind": "sms",
+                      "href": "sms:{{mobile_tel|+989000000000}}"
+                    },
+                    {
+                      "label": "درخواست بازدید",
+                      "kind": "link",
+                      "href": "/contact"
+                    }
+                  ]
+                },
+                "variant": "band"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "slug": "privacy",
+      "title": "حریم خصوصی",
+      "published": false,
+      "doc": {
+        "sections": [
+          {
+            "blocks": [
+              {
+                "id": "notice",
+                "type": "text",
+                "props": {
+                  "markdown": "این صفحه می‌گوید این سایت چه اطلاعاتی از شما می‌گیرد و با آن چه می‌کند.\n\n## چه اطلاعاتی می‌گیریم\n\n- **فرم‌های سایت:** وقتی فرمی را پر می‌کنید، همان چیزهایی که خودتان می‌نویسید (مثل نام، شمارهٔ تماس و پیام) ذخیره می‌شود تا بتوانیم به شما پاسخ بدهیم. اگر صاحب سایت بله را وصل کرده باشد، این پیام از راه بله برای او هم فرستاده می‌شود تا بتواند پاسخ شما را بدهد، و دو سال نگه داشته می‌شود.\n- **ورود با شماره:** اگر در سایت وارد شوید، شمارهٔ موبایل شما، یک کد یک‌بار مصرف که با پیامک برایتان فرستاده می‌شود، و یک کوکی برای نگه داشتن ورود شما (تا ۳۰ روز) به کار می‌رود.\n- **آمار بازدید:** برای این‌که بدانیم سایت چقدر و چطور دیده می‌شود، بازدیدها را می‌شماریم: کدام صفحه دیده شد و چه مدت باز بود، بازدیدکننده از کجا آمد، روی چه دکمه‌ها و پیوندهایی زد، نوع دستگاه و اندازهٔ تقریبی صفحهٔ نمایش، سیستم‌عامل و مرورگر، و محل تقریبی (استان و شهر در ایران؛ بیرون از ایران فقط کشور). نشانی اینترنتی (IP) شما ذخیره نمی‌شود و برای آمار از کوکی استفاده نمی‌کنیم. مسیر بازدید هر نفر در یک روز با یک شناسهٔ ناشناس کنار هم گذاشته می‌شود؛ این شناسه به روزهای دیگر وصل نمی‌شود و این مسیرها پس از ۳۰ روز پاک می‌شوند. اگر مرورگر شما درخواست «ردیابی نکن» بفرستد، فقط شمارش کلی انجام می‌شود.\n\n## با این اطلاعات چه می‌کنیم\n\n- فقط برای پاسخ به درخواست شما، ارائهٔ خدمت و بهتر کردن سایت از آن استفاده می‌کنیم.\n- آن را نمی‌فروشیم و برای تبلیغ به دیگران نمی‌دهیم.\n- اگر از دستیار هوشمند سایت استفاده شود، پیش از فرستادن متن به سرویس هوش مصنوعی، شماره‌های تلفن، نشانی‌های ایمیل و شمارهٔ کارت‌های بانکی از آن برداشته می‌شود.\n- اطلاعات روی سرورهایی در ایران نگهداری می‌شود.\n\n## حق شما\n\nهر وقت بخواهید می‌توانید بپرسید چه اطلاعاتی از شما داریم، یا بخواهید آن را اصلاح یا پاک کنیم. اگر نسخه‌ای از آن در پشتیبان‌ها مانده باشد، تا ۳۰ روز پاک می‌شود. برای این کار از صفحهٔ «تماس با ما» پیام بدهید."
+                }
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ],
+  "posts": [
+    {
+      "slug": "what-is-utm",
+      "title": "نقشهٔ UTM چیست و چرا برای سند تک‌برگ لازم است",
+      "published": true,
+      "published_at": null,
+      "body": "نقشهٔ UTM مختصات دقیق گوشه‌های ملک را روی نقشهٔ سراسری نشان می‌دهد.\n\n- **برای چه:** سند تک‌برگ، تفکیک، و جلوگیری از اختلاف مرزی با همسایه.\n- **چطور:** نقشه‌بردار با GPS مرزها را برداشت می‌کند و نقشه را برای ثبت آماده می‌کند.\n- **چه همراه داشته باشید:** سند یا قولنامه و کارت ملی مالک.\n\nبرای [درخواست بازدید](/contact) فرم را پر کنید.\n\n_این نوشته نمونه است._"
+    },
+    {
+      "slug": "when-boundary-survey",
+      "title": "تعیین حدود ملک چه زمانی لازم می‌شود؟",
+      "published": true,
+      "published_at": null,
+      "body": "خیلی‌ها وقتی سراغ تعیین حدود می‌آیند که اختلاف شروع شده است. بهتر است زودتر باشد.\n\n- **پیش از خرید زمین:** تا بدانید همان چیزی را می‌خرید که در سند آمده است.\n- **پیش از دیوارکشی:** تا دیوار روی مرز درست بنشیند.\n- **پیش از ساخت:** تا عقب‌نشینی‌ها درست رعایت شود.\n\nبرای [درخواست بازدید](/contact) فرم را پر کنید.\n\n_این نوشته نمونه است._"
+    },
+    {
+      "slug": "as-built-drawing",
+      "title": "نقشهٔ وضع موجود به چه کاری می‌آید؟",
+      "published": true,
+      "published_at": null,
+      "body": "نقشهٔ وضع موجود ساختمان را همان‌طور که ساخته شده نشان می‌دهد، نه آن‌طور که قرار بود ساخته شود.\n\n1. **پایان‌کار و سند:** متراژ ساخته‌شده با پروانه مقایسه می‌شود.\n2. **بازسازی:** طراح از روی آن کار می‌کند.\n3. **خرید و فروش:** متراژ واقعی روشن می‌شود.\n\nزمان کار به اندازهٔ ساختمان بستگی دارد. برای برآورد، [درخواست بازدید](/contact) بدهید.\n\n_این نوشته نمونه است._"
+    }
+  ],
+  "seed": [
+    {
+      "type": "faq_item",
+      "key": "faq-1",
+      "data": {
+        "question": "نقشهٔ UTM برای چه لازم است؟",
+        "answer": "برای گرفتن سند تک‌برگ، تفکیک و بیشتر کارهای ثبتی، ادارهٔ ثبت نقشهٔ UTM ملک را می‌خواهد.",
+        "position": 1,
+        "published": true
+      }
+    },
+    {
+      "type": "faq_item",
+      "key": "faq-2",
+      "data": {
+        "question": "بازدید هزینه دارد؟",
+        "answer": "هزینهٔ بازدید در برآورد نهایی حساب می‌شود.",
+        "position": 2,
+        "published": true
+      }
+    },
+    {
+      "type": "faq_item",
+      "key": "faq-3",
+      "data": {
+        "question": "چقدر طول می‌کشد؟",
+        "answer": "بیشتر نقشه‌های UTM در یک هفته آماده می‌شوند؛ زمان دقیق را پس از بازدید می‌گوییم.",
+        "position": 3,
+        "published": true
+      }
+    },
+    {
+      "type": "faq_item",
+      "key": "faq-4",
+      "data": {
+        "question": "چه مدارکی همراه داشته باشم؟",
+        "answer": "سند یا قولنامه، کارت ملی مالک و اگر هست نقشه‌های قبلی ملک.",
+        "position": 4,
+        "published": true
+      }
+    },
+    {
+      "type": "faq_item",
+      "key": "faq-5",
+      "data": {
+        "question": "نقشهٔ وضع موجود با نقشهٔ پروانه چه فرقی دارد؟",
+        "answer": "نقشهٔ پروانه چیزی است که قرار بوده ساخته شود؛ نقشهٔ وضع موجود چیزی است که واقعاً ساخته شده است.",
+        "position": 5,
+        "published": true
+      }
+    },
+    {
+      "type": "faq_item",
+      "key": "faq-6",
+      "data": {
+        "question": "بیرون از شهر هم کار می‌کنید؟",
+        "answer": "بله؛ هزینهٔ رفت‌وآمد در برآورد می‌آید.",
+        "position": 6,
+        "published": true
+      }
+    },
+    {
+      "type": "kb_source",
+      "key": "kb-utm",
+      "data": {
+        "title": "نقشهٔ UTM چیست (نمونه)",
+        "kind": "note",
+        "tags": "نقشه‌برداری",
+        "trust": "internal",
+        "content": "نقشهٔ UTM مختصات گوشه‌های ملک را روی شبکهٔ سراسری نشان می‌دهد. برای سند تک‌برگ، تفکیک و رفع اختلاف مرزی لازم می‌شود. برداشت با GPS دوفرکانسه انجام می‌شود. این یادداشت نمونه است؛ آن را با روش کار خودتان جایگزین کنید."
+      }
+    },
+    {
+      "type": "kb_source",
+      "key": "kb-visit",
+      "data": {
+        "title": "بازدید از ملک چطور انجام می‌شود (نمونه)",
+        "kind": "note",
+        "tags": "بازدید",
+        "trust": "internal",
+        "content": "پس از دریافت درخواست، زمان بازدید هماهنگ می‌شود. مالک سند یا قولنامه و کارت ملی را همراه دارد. پس از بازدید، زمان و هزینهٔ کار گفته می‌شود. این یادداشت نمونه است؛ آن را با روش کار خودتان جایگزین کنید."
+      }
+    },
+    {
+      "type": "kb_source",
+      "key": "kb-as-built",
+      "data": {
+        "title": "نقشهٔ وضع موجود (نمونه)",
+        "kind": "note",
+        "tags": "نقشه",
+        "trust": "internal",
+        "content": "نقشهٔ وضع موجود ساختمان را همان‌طور که ساخته شده نشان می‌دهد. برای پایان‌کار، بازسازی و خرید و فروش به کار می‌آید. با نقشهٔ پروانه فرق دارد، که طرح پیش از ساخت است. این یادداشت نمونه است؛ آن را با روش کار خودتان جایگزین کنید."
+      }
+    }
+  ]
+}
