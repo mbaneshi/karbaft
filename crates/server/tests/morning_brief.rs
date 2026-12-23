@@ -207,8 +207,32 @@ async fn an_empty_day_sends_one_line_when_asked_to() {
     send(&state, "2026-12-23T04:40:00Z").await;
     let got = briefs(&state).await;
     assert_eq!(got.len(), 1);
+    assert_eq!(channels(&state).await, ["bale"]);
     assert_eq!(got[0].lines().count(), 2, "{}", got[0]);
     assert!(got[0].ends_with(STOP), "{}", got[0]);
+}
+
+#[tokio::test]
+async fn a_quiet_morning_sends_no_sms_and_stays_decided() {
+    let dir = tempfile::tempdir().unwrap();
+    let state = boot(Config::minimal(dir.path())).await;
+    run(
+        &state,
+        EIGHT,
+        "settings.update",
+        json!({"group": "notify", "version": 0, "value": {"sms_phone": PHONE}}),
+    )
+    .await;
+    switch_on(&state, true).await;
+    send(&state, EIGHT).await;
+    assert!(briefs(&state).await.is_empty());
+    // Work arriving later that morning does not bring a late brief.
+    waiting_work(&state).await;
+    send(&state, "2026-12-23T05:00:00Z").await;
+    assert!(briefs(&state).await.is_empty());
+    // The next morning has something to say, so the SMS goes.
+    send(&state, "2026-12-24T04:30:00Z").await;
+    assert_eq!(channels(&state).await, ["sms"]);
 }
 
 #[tokio::test]

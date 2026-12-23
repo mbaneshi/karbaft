@@ -3,6 +3,8 @@
 //! channel: the linked Bale chat, or the SMS number only when no chat is
 //! linked (`notify::owner_via`). Off until switched on. It holds counts only,
 //! and by Bale dashboard links, never anything a visitor typed. No model call.
+//! An SMS costs money, so a quiet morning sends none: the quiet line goes by
+//! Bale only.
 //!
 //! On a day whose brief was sent, the inbox's "N items wait" notice is held
 //! until that brief's window ends ([`notice_inbox`]): the number is already in
@@ -48,7 +50,8 @@ pub const WINDOW_HOURS: u32 = 3;
 pub const MAX_CHARS: usize = 300;
 
 /// The longest SMS: two parts of a Persian (UCS-2) message, 67 units each.
-/// Past it, the ages are left out. It never holds a link.
+/// Past it, the ages are left out, then the inbox's last word. It never holds
+/// a link.
 pub const SMS_MAX_UNITS: usize = 134;
 
 const TITLE: &str = "گزارش صبح";
@@ -58,11 +61,14 @@ const STOP: &str = "برای قطع: تنظیمات ← گزارش صبحگاه�
 /// A part that could not be read, so the owner does not take silence for none.
 const UNREAD: &str = "بخشی خوانده نشد؛ داشبورد را ببینید";
 const UNREAD_BARE: &str = "بخشی خوانده نشد";
+/// The inbox line's last word, the first words a too long SMS gives up.
+const APPROVAL: &str = " تأیید";
 /// The inbox screen shows at most this many (`INBOX_LIMIT`), then «۱۰۰+».
 const INBOX_SHOWN: u64 = karb_core::inbox::INBOX_LIMIT as u64;
 const ENTITY: &str = "brief";
 const SENT: &str = "brief.sent";
-/// A day that had nothing to say and no quiet line: decided, nothing queued.
+/// A day that had nothing to say and no quiet line to send (the switch off, or
+/// no Bale chat): decided, nothing queued.
 const QUIET_DAY: &str = "brief.quiet";
 
 pub const JOB: JobDecl = JobDecl {
@@ -97,7 +103,7 @@ pub struct BriefSettings {
     #[schemars(extend(
         "x-label" = "روز بی‌خبر هم یک خط بفرست",
         "x-widget" = "boolean",
-        "x-hint" = "خاموش: روزی که چیزی منتظر شما نیست، پیامی نمی‌آید."
+        "x-hint" = "خاموش: روزی که چیزی منتظر شما نیست، پیامی نمی‌آید. روشن: آن یک خط فقط از بله می‌آید، نه با پیامک."
     ))]
     pub quiet_line: bool,
 }
@@ -118,8 +124,8 @@ impl SettingsGroup for BriefSettings {
     const AUDIT_VALUES: &'static [&'static str] = &["enabled", "hour", "quiet_line"];
 }
 
-/// One thing that waits: what the owner reads, a shorter form (for a long
-/// SMS), and its dashboard path.
+/// One thing that waits: what the owner reads, a form without its age (for a
+/// long SMS), and its dashboard path.
 struct Line {
     text: String,
     bare: String,
@@ -152,6 +158,22 @@ fn request_line(
     )
 }
 
+fn bookings_line(n: i64) -> Line {
+    let text = format!("{} نوبت امروز", fa(n));
+    Line::new(text.clone(), text, "admin/appointments")
+}
+
+/// The inbox's line; past what its screen shows, «۱۰۰+».
+fn inbox_line(waiting: u64) -> Line {
+    let n = if waiting >= INBOX_SHOWN {
+        format!("{}+", persian_digits(&INBOX_SHOWN.to_string()))
+    } else {
+        persian_digits(&waiting.to_string())
+    };
+    let text = format!("{n} مورد در صندوق{APPROVAL}");
+    Line::new(text.clone(), text, "admin/inbox")
+}
+
 /// The SMS form: no links, within [`SMS_MAX_UNITS`].
 fn sms_message(lines: &[Line]) -> String {
     let join = |texts: Vec<&str>| format!("{TITLE}\n{}\n{STOP}", texts.join("\n"));
@@ -159,7 +181,17 @@ fn sms_message(lines: &[Line]) -> String {
     if full.encode_utf16().count() <= SMS_MAX_UNITS {
         return full;
     }
-    join(lines.iter().map(|l| l.bare.as_str()).collect())
+    let bare = join(lines.iter().map(|l| l.bare.as_str()).collect());
+    if bare.encode_utf16().count() <= SMS_MAX_UNITS {
+        return bare;
+    }
+    // Only the inbox gives up words: the requests keep their nouns.
+    join(
+        lines
+            .iter()
+            .map(|l| l.bare.strip_suffix(APPROVAL).unwrap_or(&l.bare))
+            .collect(),
+    )
 }
 
 /// The inbox as `inbox.notice` counts it: empty while a sent brief's window
@@ -310,7 +342,7 @@ impl SendBrief {
                 Ok((n, oldest)) => lines.push(request_line(
                     n,
                     "درخواست بی‌پاسخ",
-                    "بی‌پاسخ",
+                    "درخواست بی‌پاسخ",
                     oldest.as_deref(),
                     now,
                     "admin/e/lead?status=new",
@@ -330,7 +362,7 @@ impl SendBrief {
                 Ok((n, oldest)) => lines.push(request_line(
                     n,
                     "درخواست خرید تازه",
-                    "خرید تازه",
+                    "درخواست خرید",
                     oldest.as_deref(),
                     now,
                     "admin/e/shop_request?status=new",
@@ -341,10 +373,7 @@ impl SendBrief {
         if self.modules.is_enabled("appointments") {
             match self.bookings(today).await {
                 Ok(0) => {}
-                Ok(n) => {
-                    let text = format!("{} نوبت امروز", fa(n));
-                    lines.push(Line::new(text.clone(), text, "admin/appointments"));
-                }
+                Ok(n) => lines.push(bookings_line(n)),
                 Err(_) => unread = true,
             }
         }
@@ -357,16 +386,7 @@ impl SendBrief {
             }
         }
         if waiting > 0 {
-            let n = if waiting >= INBOX_SHOWN {
-                format!("{}+", persian_digits(&INBOX_SHOWN.to_string()))
-            } else {
-                persian_digits(&waiting.to_string())
-            };
-            lines.push(Line::new(
-                format!("{n} مورد در صندوق تأیید"),
-                format!("{n} در صندوق"),
-                "admin/inbox",
-            ));
+            lines.push(inbox_line(waiting));
         }
         if unread || !inbox_read {
             tracing::warn!("morning brief: a part could not be read");
@@ -443,14 +463,21 @@ impl Command for SendBrief {
         }
         // Read before the write lock: the inbox reads on its own connections.
         let (lines, inbox_read) = self.lines(now, &today).await;
-        // The Bale text and the SMS text; which one goes is decided below.
+        // The Bale text and the SMS text; which one goes is decided below. The
+        // quiet line has no SMS text.
         let texts = if !lines.is_empty() {
-            Some((self.message(&lines)?, sms_message(&lines)))
+            Some((self.message(&lines)?, Some(sms_message(&lines))))
         } else if settings.quiet_line {
-            Some((format!("{QUIET}\n{STOP}"), format!("{QUIET}\n{STOP}")))
+            Some((format!("{QUIET}\n{STOP}"), None))
         } else {
             None
         };
+        let has_sms = self
+            .settings
+            .get_typed::<notify::NotifySettings>()
+            .await?
+            .sms_phone
+            .is_some_and(|p| !p.trim().is_empty());
         let mut tx = self
             .pool
             .begin_with("BEGIN IMMEDIATE")
@@ -460,13 +487,23 @@ impl Command for SendBrief {
             return Ok(nothing);
         }
         // One channel: Bale, and SMS only when no Bale chat is linked.
-        if let Some((bale, sms)) = &texts
-            && !notify::owner_via(&mut tx, ctx, bale, true, false).await?
-            && !notify::owner_via(&mut tx, ctx, sms, false, true).await?
-        {
-            return Ok(nothing);
+        let mut sent = false;
+        if let Some((bale, sms)) = &texts {
+            sent = notify::owner_via(&mut tx, ctx, bale, true, false).await?;
+            if !sent {
+                match sms {
+                    Some(sms) => {
+                        sent = notify::owner_via(&mut tx, ctx, sms, false, true).await?;
+                        if !sent {
+                            return Ok(nothing);
+                        }
+                    }
+                    // A quiet day with only an SMS number: decided, unsent.
+                    None if has_sms => {}
+                    None => return Ok(nothing),
+                }
+            }
         }
-        let sent = i64::from(texts.is_some());
         eventlog::append(
             &mut tx,
             ctx,
@@ -474,7 +511,7 @@ impl Command for SendBrief {
             NewEvent {
                 entity_type: ENTITY,
                 entity_id: &day,
-                event: if texts.is_some() { SENT } else { QUIET_DAY },
+                event: if sent { SENT } else { QUIET_DAY },
                 before: None,
                 after: Some(json!({
                     "lines": lines.len(),
@@ -486,7 +523,7 @@ impl Command for SendBrief {
         )
         .await?;
         tx.commit().await.map_err(anyhow::Error::from)?;
-        Ok(json!({ "sent": sent }))
+        Ok(json!({ "sent": i64::from(sent) }))
     }
 }
 
@@ -494,23 +531,58 @@ impl Command for SendBrief {
 mod tests {
     use super::*;
 
+    /// Every line at its longest: three-digit counts and ages, the inbox past
+    /// what its screen shows.
+    fn longest() -> Vec<Line> {
+        let now = Utc::now();
+        let old = to_db(now - Duration::days(999));
+        vec![
+            request_line(
+                999,
+                "درخواست بی‌پاسخ",
+                "درخواست بی‌پاسخ",
+                Some(&old),
+                now,
+                "admin/",
+            ),
+            request_line(
+                999,
+                "درخواست خرید تازه",
+                "درخواست خرید",
+                Some(&old),
+                now,
+                "admin/",
+            ),
+            bookings_line(999),
+            inbox_line(999),
+        ]
+    }
+
     #[test]
-    fn a_long_sms_is_shortened_and_fits_two_parts_with_the_stop_line() {
-        let big = fa(1_234_567);
-        let mut lines: Vec<Line> = ["بی‌پاسخ", "خرید تازه", "نوبت امروز", "در صندوق"]
-            .into_iter()
-            .map(|short| {
-                Line::new(
-                    format!("{big} درخواست بی‌پاسخ، قدیمی‌ترین {big} روز"),
-                    format!("{big} {short}"),
-                    "admin/inbox",
-                )
-            })
-            .collect();
+    fn a_long_sms_keeps_its_nouns_and_drops_only_the_ages() {
+        let text = sms_message(&longest());
+        assert_eq!(
+            text,
+            format!(
+                "{TITLE}\n۹۹۹ درخواست بی‌پاسخ\n۹۹۹ درخواست خرید\n۹۹۹ نوبت امروز\n\
+                 ۱۰۰+ مورد در صندوق تأیید\n{STOP}"
+            )
+        );
+        assert!(text.encode_utf16().count() <= SMS_MAX_UNITS, "{text}");
+    }
+
+    #[test]
+    fn the_longest_sms_shortens_only_the_inbox_line() {
+        let mut lines = longest();
         lines.push(Line::unread());
         let text = sms_message(&lines);
-        assert!(text.encode_utf16().count() <= SMS_MAX_UNITS, "{text}");
-        assert!(!text.contains("قدیمی‌ترین"), "{text}");
-        assert!(text.ends_with(STOP), "{text}");
+        assert_eq!(
+            text,
+            format!(
+                "{TITLE}\n۹۹۹ درخواست بی‌پاسخ\n۹۹۹ درخواست خرید\n۹۹۹ نوبت امروز\n\
+                 ۱۰۰+ مورد در صندوق\n{UNREAD_BARE}\n{STOP}"
+            )
+        );
+        assert_eq!(text.encode_utf16().count(), 130, "{text}");
     }
 }
