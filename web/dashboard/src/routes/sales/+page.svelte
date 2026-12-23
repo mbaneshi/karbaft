@@ -12,7 +12,7 @@
 	import { dayIn, shownStages, stageChoices, stageLabel, type Stage } from '../crm/logic';
 	import { toman } from './money';
 	import { CRM } from '../crm/messages';
-	import { listPayments, offerStates, type OfferState, type Payment } from '$lib/api/crm';
+	import { closedBusinesses, listPayments, offerStates, type OfferState, type Payment } from '$lib/api/crm';
 	import { NO_FILTERS, deals, distinct, matches, missingOwnerOrAction, sortDeals, stageCounts, stepOff, todayList, type Deal, type Filters } from './logic';
 	import { SALES } from '$lib/messages/sales';
 	import RowDialog from './RowDialog.svelte';
@@ -27,7 +27,7 @@
 	let off = $state(false);
 	let failure = $state('');
 	let notes = $state<string[]>([]);
-	let rows = $state<{ opps: EntityRow[]; businesses: EntityRow[]; activities: EntityRow[]; payments: Payment[] | null; contacts: EntityRow[] | null; offers: OfferState[] | null } | null>(null);
+	let rows = $state<{ opps: EntityRow[]; businesses: EntityRow[]; activities: EntityRow[]; payments: Payment[] | null; contacts: EntityRow[] | null; offers: OfferState[] | null; closed: string[] } | null>(null);
 	let attempt = $state(0);
 	let filters = $state<Filters>({ ...NO_FILTERS });
 	let editing = $state<Deal | null>(null);
@@ -91,15 +91,17 @@
 				(r) => r?.offers ?? null,
 				() => null
 			);
-			const [opps, businesses, activities, payments, contacts, offers] = await Promise.all([
+			// Who must not be called: without it the desk offers no one.
+			const [opps, businesses, activities, payments, contacts, offers, closed] = await Promise.all([
 				listAll('crm_opportunity'),
 				side('crm_business', SALES.businessesFailed, missing),
 				side('crm_activity', SALES.activitiesFailed, missing),
 				paid,
 				people,
-				offered
+				offered,
+				closedBusinesses()
 			]);
-			rows = { opps: opps.items, businesses, activities, payments, contacts, offers };
+			rows = { opps: opps.items, businesses, activities, payments, contacts, offers, closed };
 			notes = missing;
 		} catch (e) {
 			failure = message(e);
@@ -116,7 +118,7 @@
 	const kindLabels = $derived(enumLabels(info?.crm_activity, 'kind'));
 	const tz = $derived(siteTz(info?.crm_opportunity));
 	const tradeName = (c: string) => SALES.trades[c] ?? c;
-	const all = $derived<Deal[] | null>(rows ? deals(rows.opps, rows.businesses, rows.activities, now, tz, rows.payments, rows.contacts, rows.offers) : null);
+	const all = $derived<Deal[] | null>(rows ? deals(rows.opps, rows.businesses, rows.activities, now, tz, rows.payments, rows.contacts, new Set(rows.closed), rows.offers) : null);
 	// The stage chips count what the other filters leave, so a chip never promises rows it cannot show.
 	const beforeStage = $derived(all ? all.filter((d) => matches(d, { ...filters, stage: '' })) : []);
 	const counts = $derived(stageCounts(beforeStage));

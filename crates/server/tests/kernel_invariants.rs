@@ -86,6 +86,7 @@ const UNDER_OWNER_EVENT: &[&str] = &["document", "document_version", "document_p
 /// `document.history`, `document.get`: a document's versions, read-only.
 /// `crm.stage_history`, `crm.payments`: the recorded changes and payments.
 /// `crm.first_contact.prepare`: a prepared message for a person, read-only.
+/// `crm.contact.closed`: who must not be contacted, read-only.
 const READS: &[&str] = &[
     #[cfg(feature = "content")]
     "content.publication.list",
@@ -108,6 +109,7 @@ const READS: &[&str] = &[
     "crm.offer.preview",
     "crm.offer.list",
     "crm.offer.states",
+    "crm.contact.closed",
 ];
 
 /// Commands allowed to call a provider, and the one call each may make.
@@ -866,6 +868,28 @@ async fn waiting_lead(w: &World) -> String {
         .to_owned()
 }
 
+/// A waiting lead whose follow-up was asked for, on a site that may send:
+/// the outreach settings hold an opt-out line and sending hours (setup).
+#[cfg(feature = "leads")]
+async fn due_lead(w: &World) -> String {
+    outreach_parents(w).await;
+    run_owner(
+        w,
+        "crm.outreach.settings_set",
+        json!({"optout_line": "لغو۱۱"}),
+    )
+    .await;
+    let id = waiting_lead(w).await;
+    run_owner(
+        w,
+        "lead.followup.due",
+        json!({"entity_type": "lead", "entity_id": id, "event": "lead.created",
+               "at": "2026-12-22T09:00:00Z"}),
+    )
+    .await;
+    id
+}
+
 /// A page saved twice (versions 1 and 2), made by the owner (setup).
 async fn page_v2(w: &World) -> String {
     let id = create(w, "page").await;
@@ -1337,7 +1361,7 @@ async fn prepare(w: &World, name: &str) -> Value {
                    "event": "crm_offer_reply.created", "at": "2026-12-23T09:00:00.000Z"})
         }
         "crm.first_contact.starters" => json!({}),
-        "crm.stage_history" | "crm.payments" => json!({}),
+        "crm.stage_history" | "crm.payments" | "crm.contact.closed" => json!({}),
         "crm.payment.record" => {
             crm_parents(w).await;
             json!({"opportunity": "k1-opp", "amount_rial": 1_000_000,
@@ -1385,7 +1409,7 @@ async fn prepare(w: &World, name: &str) -> Value {
         // Read only (listed in READS).
         "lead.followup.check" => json!({"id": waiting_lead(w).await}),
         // The approved message: one SMS in the outbox, the lead marked.
-        "lead.followup.send" => json!({"id": waiting_lead(w).await,
+        "lead.followup.send" => json!({"id": due_lead(w).await,
             "body": "سلام، برای هماهنگی به همین پیام پاسخ دهید."}),
         // A bale draft: approving it enqueues one message and logs outreach_sent.
         "crm.outreach.approve" => {
@@ -2158,6 +2182,7 @@ const CAUSE_NOT_APPLICABLE: &[&str] = &[
     // The CRM's reads of its own side tables: they write nothing at all.
     "crm.payments",
     "crm.stage_history",
+    "crm.contact.closed",
     // Read only; writes its audit event and nothing else.
     "engine.approval.list",
     // Read only; writes its audit event and nothing else.
@@ -2193,11 +2218,6 @@ const CAUSE_NOT_APPLICABLE: &[&str] = &[
     // Read only; writes nothing (listed in READS).
     #[cfg(feature = "leads")]
     "lead.followup.check",
-    // Not read only: schedules one run-once job (job_once, classed as
-    // infrastructure) and appends its events, so the probe sees no business
-    // change. The cause is unchecked here.
-    #[cfg(feature = "leads")]
-    "lead.followup.due",
     // Not read only: requeues an outbox row, a table classed as infrastructure
     // (INFRASTRUCTURE), so the probe cannot see it. The cause is unchecked.
     "outbox.retry",

@@ -251,6 +251,24 @@ impl Entity for Contact {
     /// Name, phone, Bale id, email and the consent note are personal: masked.
     const AUDIT_VALUES: &'static [&'static str] =
         &["business", "role", "how_obtained", "do_not_contact"];
+
+    async fn on_created(
+        tx: &mut SqliteConnection,
+        ctx: &Ctx,
+        _id: &str,
+        data: &Value,
+    ) -> anyhow::Result<()> {
+        said_no::keep(tx, ctx, data).await
+    }
+
+    async fn on_updated(
+        tx: &mut SqliteConnection,
+        ctx: &Ctx,
+        _id: &str,
+        data: &Value,
+    ) -> anyhow::Result<()> {
+        said_no::keep(tx, ctx, data).await
+    }
 }
 
 /// Where an opportunity stands. `won` is followed by `onboarding`.
@@ -1382,10 +1400,13 @@ impl Module for Crm {
         m.entity::<prospect::SiteAudit>();
         m.setup(SETUP);
         m.setup(guard::SETUP);
+        m.setup(direct::SETUP);
         m.setup(history::SETUP);
         m.setup(assess::SETUP);
         m.setup(payments::SETUP);
         offer::register(m);
+        m.setup(said_no::SETUP);
+        m.command_with(|db| said_no::ClosedBusinesses { db });
         m.command_with(|db| assess::SetNextStep { db });
         m.command_with(|db| first_contact::Prepare { db });
         m.command_with(|db| first_contact::Sent { db });
@@ -1430,6 +1451,7 @@ impl Module for Crm {
 
 mod assess;
 mod channel;
+pub mod direct;
 mod first_contact;
 mod guard;
 mod history;
@@ -1438,6 +1460,7 @@ mod offer;
 mod payments;
 pub use offer::{MAX_VALID_DAYS, OfferReply};
 mod prospect;
+mod said_no;
 pub use channel::Channel;
 /// The outreach guard's boot SQL (tables, seal reset, monotone backfill);
 /// public so a test can run it again as a reboot would.

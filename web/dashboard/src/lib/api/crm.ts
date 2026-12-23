@@ -135,3 +135,6 @@ export interface OfferState {
 export const offerStates = () => runCommand<{ offers: OfferState[] }>('crm.offer.states', {});
 /** The draft as its reader will see it. */
 export const offerPreview = (id: number) => `/v1/offers/${id}/preview`;
+
+/** The businesses that must not be called or written to, by the server's one rule. */
+export const closedBusinesses = () => runCommand<{ businesses: string[] }>('crm.contact.closed', {}).then((r) => r.businesses);

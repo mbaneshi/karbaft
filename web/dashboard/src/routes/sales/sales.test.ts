@@ -585,3 +585,13 @@ describe('today list', () => {
 		expect(ids([deal('a', { businessId: 'x' }), deal('b', { businessId: 'x' })])).toEqual(['a']);
 	});
 });
+
+describe('a business closed to contact', () => {
+	it('is marked on every deal and left out of the list of the day, though its own flag is off', () => {
+		const opps = [{ id: 'o1', version: 1, data: { business: 'b1', stage: 'qualified', title: 'نمونه' } }] as unknown as Parameters<typeof deals>[0];
+		const businesses = [{ id: 'b1', version: 1, data: { name: 'کسب‌وکار نمونه', phone: '02112345678' } }] as unknown as Parameters<typeof deals>[1];
+		const list = deals(opps, businesses, [], new Date('2026-12-23T08:00:00Z'), 'Asia/Tehran', null, null, new Set(['b1']));
+		expect(list[0].doNotContact).toBe(true);
+		expect(todayList(list)).toEqual([]);
+	});
+});
