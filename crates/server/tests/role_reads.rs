@@ -12,14 +12,17 @@ use axum::{
     http::{Request, StatusCode, header},
 };
 use karb_core::{
-    auth::{Actor, create_user},
+    auth::{Actor, ActorKind, create_user},
     capability::Capabilities,
+    changeset::Op,
     config::Config,
+    ctx::Ctx,
     module::Module,
+    proposal::{NewProposal, Provenance},
     site::SiteModule,
 };
 use karb_server::app::build_app_with;
-use serde_json::json;
+use serde_json::{Value, json};
 use tower::ServiceExt;
 
 /// Requests, customers, appointments and orders.
@@ -463,6 +466,206 @@ impl Site {
         let body = serde_json::from_slice(&bytes).unwrap_or_default();
         (status, body)
     }
+
+    async fn admin(&self) -> String {
+        create_user(&self.state.pool, "admin", &self.secret, "admin")
+            .await
+            .unwrap();
+        sign_in(&self.app, "admin", &self.secret).await
+    }
+
+    /// A write through the API that must succeed.
+    async fn write(&self, cookie: &str, path: &str, body: Value) -> Value {
+        let request = Request::post(format!("/v1{path}"))
+            .header(header::COOKIE, cookie)
+            .header(header::CONTENT_TYPE, "application/json")
+            .body(Body::from(body.to_string()))
+            .unwrap();
+        let response = self.app.clone().oneshot(request).await.unwrap();
+        let status = response.status();
+        let bytes = http_body_util::BodyExt::collect(response.into_body())
+            .await
+            .unwrap()
+            .to_bytes();
+        let out: Value = serde_json::from_slice(&bytes).unwrap_or_default();
+        assert_eq!(status, StatusCode::OK, "{path}: {out}");
+        out
+    }
+
+    async fn create(&self, cookie: &str, type_: &str, data: Value) -> String {
+        let out = self
+            .write(cookie, &format!("/entities/{type_}"), json!({"data": data}))
+            .await;
+        out["id"].as_str().unwrap().to_owned()
+    }
+
+    /// One waiting item of each source of the inbox that a new site can
+    /// hold: a proposal, a changeset and a message draft of the CRM.
+    async fn one_of_each_waiting(&self, admin: &str) {
+        let agent = Ctx {
+            lang: None,
+            actor: Actor {
+                sub: "agent:test".into(),
+                username: "agent".into(),
+                perms: vec!["*:*".into()],
+                kind: ActorKind::Agent,
+            },
+            clock: self.state.clock.clone(),
+            ids: self.state.ids.clone(),
+            cause: None,
+        };
+        let question = json!({"data": {"question": "q", "answer": "a", "position": 1,
+                                       "published": true}});
+        self.state
+            .proposals
+            .propose(
+                &agent,
+                NewProposal {
+                    origin: "assistant",
+                    key: "chat-1",
+                    command: "faq_item.create",
+                    input: &question,
+                    summary: "a new question",
+                    provenance: Provenance::Untrusted,
+                    effect_key: None,
+                    ttl: None,
+                },
+            )
+            .await
+            .unwrap();
+
+        let page = json!({"slug": "home", "title": "Home", "published": true,
+            "doc": {"sections": [{"blocks": [
+                {"id": "hero", "type": "hero", "props": {"title": "before"}}]}]}});
+        let page = self.create(admin, "page", page).await;
+        let change = Op {
+            command: "page.set_block".into(),
+            input: json!({"page_id": page, "version": 1, "block_id": "hero",
+                          "props": {"title": "after"}}),
+        };
+        self.state
+            .changesets
+            .propose(&agent, "a new title", vec![change], None)
+            .await
+            .unwrap();
+
+        self.create(
+            admin,
+            "crm_growth_asset",
+            json!({"kind": "message", "title": "first", "tag": "msg-1",
+                   "status": "approved", "body": "{business} {demo_link}"}),
+        )
+        .await;
+        self.write(
+            admin,
+            "/commands/crm.outreach.settings_set",
+            json!({"link_base": "https://example.test", "recontact_days": 0}),
+        )
+        .await;
+        let business = self
+            .create(admin, "crm_business", json!({"name": "a", "city": "b"}))
+            .await;
+        let opportunity = self
+            .create(
+                admin,
+                "crm_opportunity",
+                json!({"business": business, "title": "site"}),
+            )
+            .await;
+        self.write(
+            admin,
+            "/commands/crm.opportunity.attach_demo",
+            json!({"opportunity": opportunity, "demo_url": "https://demo.example.test"}),
+        )
+        .await;
+        self.write(
+            admin,
+            "/commands/crm.outreach.draft",
+            json!({"opportunity": opportunity, "asset_tag": "msg-1", "channel": "manual"}),
+        )
+        .await;
+    }
+}
+
+#[tokio::test]
+async fn the_inbox_shows_a_source_to_its_read_permission_and_no_other() {
+    let site = Site::new().await;
+    let admin = site.admin().await;
+    site.one_of_each_waiting(&admin).await;
+    let sources = |body: &Value| {
+        let mut seen: Vec<String> = body["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|i| i["source"].as_str().unwrap().to_owned())
+            .collect();
+        seen.sort();
+        seen
+    };
+    let (_, all) = site.read("/inbox", &admin).await;
+    assert_eq!(
+        sources(&all),
+        ["changeset", "crm_outreach_draft", "proposal"]
+    );
+
+    let nobody = site.person("nothing", &[]).await;
+    let (_, none) = site.read("/inbox", &nobody).await;
+    assert_eq!(none, json!({"items": [], "failed": []}));
+
+    for source in ["changeset", "crm_outreach_draft", "proposal"] {
+        let holder = site.person(source, &[&format!("{source}:read")]).await;
+        let (_, body) = site.read("/inbox", &holder).await;
+        assert_eq!(sources(&body), [source], "{source}:read");
+        assert_eq!(body["failed"], json!([]), "{source}:read");
+    }
+}
+
+#[tokio::test]
+async fn a_public_source_holds_only_what_the_site_publishes() {
+    let site = Site::new().await;
+    let admin = site.admin().await;
+    for (slug, published) in [("shown", true), ("draft", false)] {
+        let post = json!({"slug": slug, "title": slug, "body": slug, "published": published});
+        site.create(&admin, "post", post).await;
+    }
+    let mut categories = Vec::new();
+    for (slug, published) in [("open", true), ("hidden", false)] {
+        let category = json!({"name": slug, "slug": slug, "position": 1,
+                              "attributes": [], "published": published});
+        categories.push(site.create(&admin, "shop_category", category).await);
+    }
+    for (slug, category, published) in [
+        ("shown", &categories[0], true),
+        ("draft", &categories[0], false),
+        ("in-hidden-category", &categories[1], true),
+    ] {
+        let product = json!({"name": slug, "slug": slug, "category": category,
+            "price_rial": 10, "in_stock": true, "published": published,
+            "code": slug, "photos": [], "attributes": []});
+        site.create(&admin, "shop_product", product).await;
+    }
+
+    let nobody = site.person("nothing", &[]).await;
+    for source in ["/sources/site.posts", "/sources/shop.products"] {
+        let (status, body) = site.read(source, &nobody).await;
+        assert_eq!(status, StatusCode::OK, "{source}: {body}");
+        let slugs: Vec<&str> = body["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|i| i["slug"].as_str().unwrap())
+            .collect();
+        assert_eq!(slugs, ["shown"], "{source}");
+    }
+
+    site.write(
+        &admin,
+        "/commands/modules.set_enabled",
+        json!({"module": "shop", "enabled": false}),
+    )
+    .await;
+    let (status, _) = site.read("/sources/shop.products", &nobody).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
 }
 
 #[tokio::test]
