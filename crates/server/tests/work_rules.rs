@@ -1,0 +1,166 @@
+//! The task rules (`karb_server::work_rules`): off until switched on, one task
+//! per thing, closed with the thing, one booking task a day, and a line of
+//! counts in the morning brief.
+
+#![cfg(all(feature = "work", feature = "leads", feature = "appointments"))]
+
+use chrono::{DateTime, Utc};
+use karb_core::auth::{Actor, ActorKind};
+use karb_core::capability::{Capabilities, FakeMessenger};
+use karb_core::clock::{FixedClock, to_db};
+use karb_core::config::Config;
+use karb_core::ctx::Ctx;
+use karb_core::module::Module;
+use karb_core::site::SiteModule;
+use karb_server::app::{AppState, build_state};
+use serde_json::{Value, json};
+use std::sync::Arc;
+
+/// 08:00 on 2026-12-23 in Tehran.
+const EIGHT: &str = "2026-12-23T04:30:00Z";
+
+async fn run(state: &AppState, command: &str, input: Value) -> Value {
+    let ctx = Ctx {
+        lang: None,
+        actor: Actor {
+            sub: "owner-1".into(),
+            username: "owner".into(),
+            perms: vec!["*:*".into()],
+            kind: ActorKind::Human,
+        },
+        clock: Arc::new(FixedClock(EIGHT.parse::<DateTime<Utc>>().unwrap())),
+        ids: Arc::new(karb_core::ids::UuidV7),
+        cause: None,
+    };
+    state.commands.run(&ctx, command, input).await.unwrap()
+}
+
+async fn row(state: &AppState, table: &str, id: &str, data: Value) {
+    let sql = format!(
+        "INSERT OR REPLACE INTO {table} (id, data, version, search_key, created_at, updated_at)
+         VALUES (?, ?, 1, '', ?, ?)"
+    );
+    let at = to_db("2026-12-22T04:00:00Z".parse::<DateTime<Utc>>().unwrap());
+    sqlx::query(sqlx::AssertSqlSafe(sql))
+        .bind(id)
+        .bind(data.to_string())
+        .bind(&at)
+        .bind(&at)
+        .execute(&state.pool)
+        .await
+        .unwrap();
+}
+
+/// `(title, state)` of every task, oldest first.
+async fn tasks(state: &AppState) -> Vec<(String, String)> {
+    sqlx::query_as(
+        "SELECT json_extract(data, '$.title'), json_extract(data, '$.state')
+         FROM work_work_task ORDER BY rowid",
+    )
+    .fetch_all(&state.pool)
+    .await
+    .unwrap()
+}
+
+async fn site(dir: &std::path::Path) -> AppState {
+    let mut modules: Vec<Box<dyn Module>> = vec![Box::new(SiteModule)];
+    modules.extend(karb_modules::all());
+    let caps = Capabilities::default().with_messenger(Arc::new(FakeMessenger::default()));
+    build_state(Config::minimal(dir), modules, caps)
+        .await
+        .unwrap()
+}
+
+async fn booking(state: &AppState, id: &str, status: &str) {
+    let data = json!({"provider": "p1", "local_date": "2026-12-24", "status": status});
+    row(state, "appointments_booking", id, data).await;
+}
+
+async fn lead(state: &AppState, id: &str, status: &str) {
+    let data = json!({"name": "مریم", "phone": "09123456789", "status": status});
+    row(state, "leads_lead", id, data).await;
+}
+
+async fn switch_on(state: &AppState) {
+    run(
+        state,
+        "settings.update",
+        json!({"group": "task_rules", "version": 0,
+               "value": {"new_request": true, "confirm_bookings": true}}),
+    )
+    .await;
+}
+
+#[tokio::test]
+async fn nothing_is_made_until_the_owner_switches_a_rule_on() {
+    let dir = tempfile::tempdir().unwrap();
+    let state = site(dir.path()).await;
+    lead(&state, "l1", "new").await;
+    assert_eq!(run(&state, "work.rules", json!({})).await["changed"], 0);
+    assert!(tasks(&state).await.is_empty());
+}
+
+#[tokio::test]
+async fn one_task_per_request_and_one_a_day_for_bookings_closed_with_the_thing() {
+    let dir = tempfile::tempdir().unwrap();
+    let state = site(dir.path()).await;
+    switch_on(&state).await;
+    row(
+        &state,
+        "appointments_provider",
+        "p1",
+        json!({"name": "دکتر"}),
+    )
+    .await;
+    lead(&state, "l1", "new").await;
+    for id in ["b1", "b2"] {
+        booking(&state, id, "booked").await;
+    }
+    run(&state, "work.rules", json!({})).await;
+    assert_eq!(run(&state, "work.rules", json!({})).await["changed"], 0);
+    let open = |t: &str| (t.to_owned(), "open".to_owned());
+    assert_eq!(
+        tasks(&state).await,
+        [open("تماس با درخواست تازه"), open("تأیید ۲ نوبت فردا")]
+    );
+    // The count follows the day; the answered request and the confirmed day close.
+    booking(&state, "b2", "confirmed").await;
+    run(&state, "work.rules", json!({})).await;
+    assert_eq!(tasks(&state).await[1], open("تأیید ۱ نوبت فردا"));
+    booking(&state, "b1", "confirmed").await;
+    lead(&state, "l1", "contacted").await;
+    run(&state, "work.rules", json!({})).await;
+    let states: Vec<String> = tasks(&state).await.into_iter().map(|(_, s)| s).collect();
+    assert_eq!(states, ["done", "done"]);
+}
+
+#[tokio::test]
+async fn the_morning_brief_counts_tasks_and_names_nobody() {
+    let dir = tempfile::tempdir().unwrap();
+    let state = site(dir.path()).await;
+    for (group, value) in [
+        ("notify", json!({"bale_chat_id": "777"})),
+        (
+            "brief",
+            json!({"enabled": true, "hour": 8, "quiet_line": false}),
+        ),
+    ] {
+        let input = json!({"group": group, "version": 0, "value": value});
+        run(&state, "settings.update", input).await;
+    }
+    for (title, due) in [("زنگ به مریم", "2026-12-23"), ("قدیمی", "2026-12-20")] {
+        run(
+            &state,
+            "work_task.create",
+            json!({"data": {"title": title, "due": due}}),
+        )
+        .await;
+    }
+    run(&state, "brief.send", json!({})).await;
+    let body: String = sqlx::query_scalar("SELECT body FROM outbox WHERE body LIKE 'گزارش صبح%'")
+        .fetch_one(&state.pool)
+        .await
+        .unwrap();
+    assert!(body.contains("۱ کار امروز، ۱ عقب‌افتاده"), "{body}");
+    assert!(!body.contains("مریم"), "{body}");
+}

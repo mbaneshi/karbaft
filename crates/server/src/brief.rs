@@ -142,11 +142,18 @@ struct Line {
     text: String,
     bare: String,
     path: &'static str,
+    /// Left out of a text message that would not fit otherwise.
+    optional: bool,
 }
 
 impl Line {
     fn new(text: String, bare: String, path: &'static str) -> Line {
-        Line { text, bare, path }
+        Line {
+            text,
+            bare,
+            path,
+            optional: false,
+        }
     }
 
     fn unread() -> Line {
@@ -175,6 +182,22 @@ fn bookings_line(n: i64) -> Line {
     Line::new(text.clone(), text, "admin/appointments")
 }
 
+/// Tasks due today or before.
+fn tasks_line(today: i64, late: i64) -> Line {
+    let mut text = format!("{} کار امروز", fa(today));
+    if late > 0 {
+        text.push_str(&format!("، {} عقب‌افتاده", fa(late)));
+    }
+    Line {
+        optional: true,
+        ..Line::new(
+            text.clone(),
+            format!("{} کار", fa(today + late)),
+            "admin/e/work_task",
+        )
+    }
+}
+
 /// The inbox's line; past what its screen shows, «۱۰۰+».
 fn inbox_line(waiting: u64) -> Line {
     let n = if waiting >= INBOX_SHOWN {
@@ -198,12 +221,14 @@ fn sms_message(lines: &[Line]) -> String {
         return bare;
     }
     // Only the inbox gives up words: the requests keep their nouns.
-    join(
-        lines
-            .iter()
-            .map(|l| l.bare.strip_suffix(APPROVAL).unwrap_or(&l.bare))
-            .collect(),
-    )
+    let short = |l: &'_ Line| l.bare.strip_suffix(APPROVAL).unwrap_or(&l.bare).to_owned();
+    let all: Vec<String> = lines.iter().map(short).collect();
+    let text = join(all.iter().map(String::as_str).collect());
+    if text.encode_utf16().count() <= SMS_MAX_UNITS {
+        return text;
+    }
+    let needed: Vec<String> = lines.iter().filter(|l| !l.optional).map(short).collect();
+    join(needed.iter().map(String::as_str).collect())
 }
 
 /// The inbox as `inbox.notice` counts it: empty while a sent brief's window
@@ -464,6 +489,18 @@ impl SendBrief {
         .await?)
     }
 
+    /// Open tasks due today, and due before it.
+    async fn tasks(&self, day: &str) -> anyhow::Result<(i64, i64)> {
+        Ok(sqlx::query_as(
+            "SELECT COUNT(*) FILTER (WHERE json_extract(data, '$.due') = ?1),
+                    COUNT(*) FILTER (WHERE json_extract(data, '$.due') < ?1)
+             FROM work_work_task WHERE json_extract(data, '$.state') = 'open'",
+        )
+        .bind(day)
+        .fetch_one(&self.pool)
+        .await?)
+    }
+
     /// What waits now, and whether it includes the inbox's full number. A
     /// module that is off is left out; a part that cannot be read is named as unread.
     async fn lines(&self, now: DateTime<Utc>, today: &str) -> (Vec<Line>, bool) {
@@ -513,6 +550,13 @@ impl SendBrief {
             match self.bookings(today).await {
                 Ok(0) => {}
                 Ok(n) => lines.push(bookings_line(n)),
+                Err(_) => unread = true,
+            }
+        }
+        if self.modules.is_enabled("work") {
+            match self.tasks(today).await {
+                Ok((0, 0)) => {}
+                Ok((today, late)) => lines.push(tasks_line(today, late)),
                 Err(_) => unread = true,
             }
         }

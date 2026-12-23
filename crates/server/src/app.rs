@@ -358,6 +358,8 @@ fn kernel_jobs(caps: &Capabilities) -> Vec<(String, JobDecl)> {
         (KERNEL.to_owned(), HOLD_SWEEP_JOB),
         // The owner's morning brief (`crate::brief`): off until switched on.
         (KERNEL.to_owned(), crate::brief::JOB),
+        // The task rules (`crate::work_rules`): each off until switched on.
+        (KERNEL.to_owned(), crate::work_rules::JOB),
         (
             KERNEL.to_owned(),
             JobDecl {
@@ -735,6 +737,7 @@ async fn build_parts(
     registry.register::<NotifySettings>();
     registry.register::<crate::sample_site::PublicSample>();
     registry.register::<crate::brief::BriefSettings>();
+    registry.register::<crate::work_rules::TaskRules>();
     if config.control_room.is_some() {
         registry.register::<crate::fleet::ControlRoomSettings>();
     }
@@ -837,6 +840,14 @@ async fn build_parts(
         clock.clone(),
     )?;
     karb_core::inbox::Inbox::register_commands(&notice, pool.clone(), &mut commands);
+    let task_commands = Arc::new(std::sync::OnceLock::new());
+    commands.register(crate::work_rules::RunRules {
+        pool: pool.clone(),
+        settings: settings.clone(),
+        modules: modules.clone(),
+        commands: task_commands.clone(),
+        tz: config.tz(),
+    });
     commands.register(crate::brief::SendBrief {
         pool: pool.clone(),
         settings: settings.clone(),
@@ -852,6 +863,7 @@ async fn build_parts(
     subscriptions.register_commands(&mut commands);
     let commands = Arc::new(commands);
     subscriptions.check(&commands)?;
+    let _ = task_commands.set(Arc::downgrade(&commands));
     // A broken job declaration stops the boot with its message. This only
     // checks: `build_app_with` writes the rows.
     let jobs = Arc::new(karb_core::jobs::Jobs::new(
