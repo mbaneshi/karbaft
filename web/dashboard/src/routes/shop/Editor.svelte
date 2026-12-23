@@ -6,6 +6,7 @@
 	import { Badge, EmptyState, ErrorPanel, Link, PageHeader, Skeleton, toasts } from '$lib/components';
 	import { EntityForm, type CommandRunner, type EntityDescription } from '$lib/components/patterns';
 	import { problemMessage } from '$lib/messages';
+	import { may } from '$lib/session.svelte';
 	import { ENTITIES } from '$lib/messages/entities';
 	import Revisions from '$lib/Revisions.svelte';
 	import type { EntityInfo, Revision } from '$lib/types';
@@ -110,7 +111,7 @@
 
 	const entity = $derived<EntityDescription | null>(
 		info
-			? { label: info.label, labelPlural: info.label_plural, columns: [], schema: info.schema, commands: { create: 'create', update: 'update', ...(keep ? {} : { delete: 'delete' }) } }
+			? { label: info.label, labelPlural: info.label_plural, columns: [], schema: info.schema, commands: may(`${type}:write`) ? { create: 'create', update: 'update', ...(keep ? {} : { delete: 'delete' }) } : {} }
 			: null
 	);
 
@@ -196,7 +197,7 @@
 				/>
 			{/key}
 		</section>
-		{#if !isNew}<Revisions revisions={history} onrestore={restore} />{/if}
+		{#if !isNew && may(`${type}:write`)}<Revisions revisions={history} onrestore={restore} />{/if}
 	</div>
 {/if}
 

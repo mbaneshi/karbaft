@@ -25,41 +25,11 @@ use karb_server::app::build_app_with;
 use serde_json::{Value, json};
 use tower::ServiceExt;
 
-/// Requests, customers, appointments and orders.
-const SECRETARY: &[&str] = &[
-    "lead:read",
-    "lead:write",
-    "shop_request:read",
-    "shop_order:read",
-    "shop_product:read",
-    "faq_item:read",
-    "crm_contact:read",
-    "crm_contact:write",
-    "crm_business:read",
-    "end_user:read",
-    "booking:read",
-    "booking:write",
-    "service:read",
-    "provider:read",
-];
-
-/// Pages, posts and media; no customer data.
-const WRITER: &[&str] = &[
-    "page:read",
-    "page:write",
-    "post:read",
-    "post:write",
-    "composition:read",
-    "composition:write",
-    "faq_item:read",
-    "faq_item:write",
-    "storage:read",
-    "storage:write",
-];
-
-const ROLES: [(&str, &[&str]); 3] = [
-    ("secretary", SECRETARY),
-    ("writer", WRITER),
+/// The ready roles as the server writes them, and a role that holds nothing.
+const ROLES: [(&str, &[&str]); 4] = [
+    ("secretary", karb_server::colleagues::SECRETARY),
+    ("orders", karb_server::colleagues::ORDERS),
+    ("writer", karb_server::colleagues::WRITER),
     ("nothing", &[]),
 ];
 
@@ -70,8 +40,8 @@ enum Sees {
 }
 use Sees::{Closed as No, Open as Yes};
 
-/// `(route as declared, a request for it, secretary, writer, nothing)`.
-type Row = (&'static str, &'static str, Sees, Sees, Sees);
+/// `(route as declared, a request for it, secretary, orders, writer, nothing)`.
+type Row = (&'static str, &'static str, Sees, Sees, Sees, Sees);
 
 const PERIOD: &str = "?from=2026-12-01&to=2026-12-07";
 
@@ -79,72 +49,76 @@ const PERIOD: &str = "?from=2026-12-01&to=2026-12-07";
 const TABLE: &[Row] = &[
     // What anyone who is signed in may ask: about themselves, about the
     // site, and lists that hold only what their permissions open.
-    ("/auth/me", "/auth/me", Yes, Yes, Yes),
-    ("/auth/methods", "/auth/methods", Yes, Yes, Yes),
-    ("/site/info", "/site/info", Yes, Yes, Yes),
-    ("/version", "/version", Yes, Yes, Yes),
-    ("/modules", "/modules", Yes, Yes, Yes),
-    ("/commands", "/commands", Yes, Yes, Yes),
-    ("/views", "/views", Yes, Yes, Yes),
-    ("/sources/{name}", "/sources/none", Yes, Yes, Yes),
-    ("/inbox", "/inbox", Yes, Yes, Yes),
-    ("/bot/links", "/bot/links", Yes, Yes, Yes),
-    ("/agent/tools", "/agent/tools", Yes, Yes, Yes),
-    ("/daftar/tables", "/daftar/tables", Yes, Yes, Yes),
-    // Visit counts: numbers with nobody's name.
-    ("/analytics", "/analytics", Yes, Yes, Yes),
-    ("/bazdid/overview", "/bazdid/overview", Yes, Yes, Yes),
-    ("/bazdid/pages", "/bazdid/pages", Yes, Yes, Yes),
-    ("/bazdid/sources", "/bazdid/sources", Yes, Yes, Yes),
-    ("/bazdid/devices", "/bazdid/devices", Yes, Yes, Yes),
-    ("/bazdid/places", "/bazdid/places", Yes, Yes, Yes),
-    ("/bazdid/clicks", "/bazdid/clicks", Yes, Yes, Yes),
-    ("/bazdid/paths", "/bazdid/paths", Yes, Yes, Yes),
-    ("/bazdid/live", "/bazdid/live", Yes, Yes, Yes),
+    ("/auth/me", "/auth/me", Yes, Yes, Yes, Yes),
+    ("/auth/methods", "/auth/methods", Yes, Yes, Yes, Yes),
+    ("/site/info", "/site/info", Yes, Yes, Yes, Yes),
+    ("/version", "/version", Yes, Yes, Yes, Yes),
+    ("/modules", "/modules", Yes, Yes, Yes, Yes),
+    ("/commands", "/commands", Yes, Yes, Yes, Yes),
+    ("/views", "/views", Yes, Yes, Yes, Yes),
+    ("/sources/{name}", "/sources/none", Yes, Yes, Yes, Yes),
+    ("/inbox", "/inbox", Yes, Yes, Yes, Yes),
+    ("/bot/links", "/bot/links", Yes, Yes, Yes, Yes),
+    ("/agent/tools", "/agent/tools", Yes, Yes, Yes, Yes),
+    ("/daftar/tables", "/daftar/tables", Yes, Yes, Yes, Yes),
+    ("/schema", "/schema", Yes, Yes, Yes, Yes),
+    // Visit counts are the administrator's.
+    ("/analytics", "/analytics", No, No, No, No),
+    ("/bazdid/overview", "/bazdid/overview", No, No, No, No),
+    ("/bazdid/pages", "/bazdid/pages", No, No, No, No),
+    ("/bazdid/sources", "/bazdid/sources", No, No, No, No),
+    ("/bazdid/devices", "/bazdid/devices", No, No, No, No),
+    ("/bazdid/places", "/bazdid/places", No, No, No, No),
+    ("/bazdid/clicks", "/bazdid/clicks", No, No, No, No),
+    ("/bazdid/paths", "/bazdid/paths", No, No, No, No),
+    ("/bazdid/live", "/bazdid/live", No, No, No, No),
     // Customers.
-    ("/end-users", "/end-users", Yes, No, No),
-    ("/entities/{type}", "/entities/lead", Yes, No, No),
-    ("/entities/{type}", "/entities/crm_contact", Yes, No, No),
+    ("/end-users", "/end-users", Yes, No, No, No),
+    // The shop's orders, what the order handler is for.
+    ("/entities/{type}", "/entities/shop_order", Yes, Yes, No, No),
+    ("/entities/{type}", "/entities/shop_payment_claim", Yes, Yes, No, No),
+    ("/entities/{type}", "/entities/lead", Yes, No, No, No),
+    ("/entities/{type}", "/entities/crm_contact", Yes, No, No, No),
     // Pages and files.
-    ("/entities/{type}", "/entities/page", No, Yes, No),
-    ("/compositions/shipped", "/compositions/shipped", No, Yes, No),
-    ("/compositions/{type}/uses", "/compositions/page/uses", No, Yes, No),
-    ("/storage/files", "/storage/files", No, Yes, No),
-    ("/storage/quota", "/storage/quota", No, Yes, No),
-    ("/storage/files/{id}/download", "/storage/files/none/download", No, Yes, No),
-    ("/storage/files/{id}/preview", "/storage/files/none/preview", No, Yes, No),
-    ("/storage/files/{id}/shares", "/storage/files/none/shares", No, Yes, No),
-    ("/changesets/{id}/preview/{page_id}", "/changesets/none/preview/none", No, Yes, No),
+    ("/entities/{type}", "/entities/page", No, No, Yes, No),
+    ("/compositions/shipped", "/compositions/shipped", No, No, Yes, No),
+    ("/compositions/{type}/uses", "/compositions/page/uses", No, No, Yes, No),
+    ("/storage/files", "/storage/files", No, No, Yes, No),
+    ("/storage/quota", "/storage/quota", No, No, Yes, No),
+    ("/storage/files/{id}/download", "/storage/files/none/download", No, No, Yes, No),
+    ("/storage/files/{id}/preview", "/storage/files/none/preview", No, No, Yes, No),
+    ("/storage/files/{id}/shares", "/storage/files/none/shares", No, No, Yes, No),
+    ("/changesets/{id}/preview/{page_id}", "/changesets/none/preview/none", No, No, Yes, No),
     // The tables behind the records: a record type's table follows the
     // type, every other table is the administrator's.
-    ("/daftar/tables/{table}/rows", "/daftar/tables/users/rows", No, No, No),
-    ("/daftar/tables/{table}/rows", "/daftar/tables/roles/rows", No, No, No),
-    ("/daftar/tables/{table}/rows", "/daftar/tables/sessions/rows", No, No, No),
-    ("/daftar/tables/{table}/rows", "/daftar/tables/outbox/rows", No, No, No),
-    ("/daftar/tables/{table}/rows", "/daftar/tables/ledger_entry/rows", No, No, No),
-    ("/daftar/tables/{table}/rows/{key}", "/daftar/tables/users/rows/none", No, No, No),
-    ("/daftar/tables/{table}/rows/{key}/history", "/daftar/tables/users/rows/none/history", No, No, No),
+    ("/daftar/tables/{table}/rows", "/daftar/tables/users/rows", No, No, No, No),
+    ("/daftar/tables/{table}/rows", "/daftar/tables/roles/rows", No, No, No, No),
+    ("/daftar/tables/{table}/rows", "/daftar/tables/sessions/rows", No, No, No, No),
+    ("/daftar/tables/{table}/rows", "/daftar/tables/outbox/rows", No, No, No, No),
+    ("/daftar/tables/{table}/rows", "/daftar/tables/ledger_entry/rows", No, No, No, No),
+    ("/daftar/tables/{table}/rows/{key}", "/daftar/tables/users/rows/none", No, No, No, No),
+    ("/daftar/tables/{table}/rows/{key}/history", "/daftar/tables/users/rows/none/history", No, No, No, No),
+    ("/colleagues/{id}/alerts", "/colleagues/none/alerts", No, No, No, No),
     // The administrator's: settings, money, the agent's work and the health
     // of the site.
-    ("/schema", "/schema", No, No, No),
-    ("/settings/{group}", "/settings/site", No, No, No),
-    ("/settings/theme/revisions", "/settings/theme/revisions", No, No, No),
-    ("/wallet", "/wallet", No, No, No),
-    ("/wallet/ledger", "/wallet/ledger", No, No, No),
-    ("/plans", "/plans", No, No, No),
-    ("/plans/purchases", "/plans/purchases", No, No, No),
-    ("/plans/entitlements", "/plans/entitlements?subject=none", No, No, No),
-    ("/ai/invocations", "/ai/invocations", No, No, No),
-    ("/agent/conversations", "/agent/conversations", No, No, No),
-    ("/agent/conversations/{id}", "/agent/conversations/none", No, No, No),
-    ("/changesets", "/changesets", No, No, No),
-    ("/changesets/{id}", "/changesets/none", No, No, No),
-    ("/overview", "/overview", No, No, No),
-    ("/brief", "/brief", No, No, No),
-    ("/onboarding", "/onboarding", No, No, No),
-    ("/outbox/failures", "/outbox/failures", No, No, No),
-    ("/studio/templates/tip/starter", "/studio/templates/tip/starter", No, No, No),
-    ("/translations/{lang}/{type}/{id}", "/translations/en/page/none", No, No, No),
+    ("/settings/{group}", "/settings/site", No, No, No, No),
+    ("/settings/theme/revisions", "/settings/theme/revisions", No, No, No, No),
+    ("/wallet", "/wallet", No, No, No, No),
+    ("/wallet/ledger", "/wallet/ledger", No, No, No, No),
+    ("/plans", "/plans", No, No, No, No),
+    ("/plans/purchases", "/plans/purchases", No, No, No, No),
+    ("/plans/entitlements", "/plans/entitlements?subject=none", No, No, No, No),
+    ("/ai/invocations", "/ai/invocations", No, No, No, No),
+    ("/agent/conversations", "/agent/conversations", No, No, No, No),
+    ("/agent/conversations/{id}", "/agent/conversations/none", No, No, No, No),
+    ("/changesets", "/changesets", No, No, No, No),
+    ("/changesets/{id}", "/changesets/none", No, No, No, No),
+    ("/overview", "/overview", No, No, No, No),
+    ("/brief", "/brief", No, No, No, No),
+    ("/onboarding", "/onboarding", No, No, No, No),
+    ("/outbox/failures", "/outbox/failures", No, No, No, No),
+    ("/studio/templates/tip/starter", "/studio/templates/tip/starter", No, No, No, No),
+    ("/translations/{lang}/{type}/{id}", "/translations/en/page/none", No, No, No, No),
 ];
 
 /// Declared `GET` routes that the table cannot call on this site, and why.
@@ -188,6 +162,7 @@ const ELSEWHERE: &[(&str, &str)] = &[
 fn built(request: &str) -> bool {
     (cfg!(feature = "studio") || !request.starts_with("/studio/"))
         && (cfg!(feature = "leads") || request != "/entities/lead")
+        && (cfg!(feature = "shop") || !request.starts_with("/entities/shop_"))
 }
 
 /// The paths of the `GET` routes declared in `src/api`.
@@ -293,7 +268,8 @@ async fn each_role_reads_what_the_table_says_and_nothing_more() {
     let secret = password();
     let mut cookies = Vec::new();
     for (role, perms) in [("admin", &["*:*"][..])].into_iter().chain(ROLES) {
-        if role != "admin" {
+        // The server writes the ready roles' rows itself.
+        if role == "nothing" {
             sqlx::query("INSERT INTO roles (id, name, perms) VALUES (?1, ?1, ?2)")
                 .bind(role)
                 .bind(serde_json::to_string(perms).unwrap())
@@ -306,7 +282,8 @@ async fn each_role_reads_what_the_table_says_and_nothing_more() {
     }
 
     let mut wrong = Vec::new();
-    for &(_, request, secretary, writer, nothing) in TABLE.iter().filter(|row| built(row.1)) {
+    for &(_, request, secretary, orders, writer, nothing) in TABLE.iter().filter(|row| built(row.1))
+    {
         let period = if request.starts_with("/bazdid/") && !request.ends_with("live") {
             PERIOD
         } else {
@@ -317,7 +294,7 @@ async fn each_role_reads_what_the_table_says_and_nothing_more() {
         if admin == StatusCode::FORBIDDEN || admin.is_server_error() {
             wrong.push(format!("{path}: admin got {admin}"));
         }
-        for (i, sees) in [secretary, writer, nothing].into_iter().enumerate() {
+        for (i, sees) in [secretary, orders, writer, nothing].into_iter().enumerate() {
             let got = status(&app, &path, &cookies[i + 1]).await;
             let is = if got == StatusCode::FORBIDDEN {
                 No
@@ -353,6 +330,8 @@ async fn each_role_reads_what_the_table_says_and_nothing_more() {
 #[rustfmt::skip]
 const ASKS: &[(&str, &str, &str)] = &[
     ("/end-users", "/end-users", "end_user:read"),
+    ("/entities/{type}", "/entities/shop_order", "shop_order:read"),
+    ("/entities/{type}", "/entities/shop_payment_claim", "shop_payment_claim:read"),
     ("/entities/{type}", "/entities/lead", "lead:read"),
     ("/entities/{type}", "/entities/page", "page:read"),
     ("/compositions/shipped", "/compositions/shipped", "page:read"),
@@ -367,7 +346,16 @@ const ASKS: &[(&str, &str, &str)] = &[
     ("/daftar/tables/{table}/rows", "/daftar/tables/ledger_entry/rows", "wallet:read"),
     ("/daftar/tables/{table}/rows/{key}", "/daftar/tables/users/rows/none", "data:read"),
     ("/daftar/tables/{table}/rows/{key}/history", "/daftar/tables/users/rows/none/history", "data:read"),
-    ("/schema", "/schema", "settings:read"),
+    ("/colleagues/{id}/alerts", "/colleagues/none/alerts", "staff:manage"),
+    ("/analytics", "/analytics", "analytics:read"),
+    ("/bazdid/overview", "/bazdid/overview", "analytics:read"),
+    ("/bazdid/pages", "/bazdid/pages", "analytics:read"),
+    ("/bazdid/sources", "/bazdid/sources", "analytics:read"),
+    ("/bazdid/devices", "/bazdid/devices", "analytics:read"),
+    ("/bazdid/places", "/bazdid/places", "analytics:read"),
+    ("/bazdid/clicks", "/bazdid/clicks", "analytics:read"),
+    ("/bazdid/paths", "/bazdid/paths", "analytics:read"),
+    ("/bazdid/live", "/bazdid/live", "analytics:read"),
     ("/settings/{group}", "/settings/site", "settings:read"),
     ("/settings/theme/revisions", "/settings/theme/revisions", "settings:read"),
     ("/wallet", "/wallet", "wallet:read"),
@@ -402,16 +390,8 @@ const OPEN: &[(&str, &str)] = &[
     ("/inbox", "each source answers only with what the person may read"),
     ("/views", "describes the screens' building blocks; holds no record"),
     ("/sources/{name}", "what a page of the site shows its visitors"),
+    ("/schema", "lists only the settings groups the person may read"),
     ("/bot/links", "the person's own linked chats"),
-    ("/analytics", "visit counts, which name nobody"),
-    ("/bazdid/overview", "visit counts, which name nobody"),
-    ("/bazdid/pages", "visit counts, which name nobody"),
-    ("/bazdid/sources", "visit counts, which name nobody"),
-    ("/bazdid/devices", "visit counts, which name nobody"),
-    ("/bazdid/places", "visit counts, which name nobody"),
-    ("/bazdid/clicks", "visit counts, which name nobody"),
-    ("/bazdid/paths", "visit counts, which name nobody"),
-    ("/bazdid/live", "visit counts, which name nobody"),
 ];
 
 #[test]
@@ -744,6 +724,7 @@ async fn an_open_read_needs_a_sign_in_and_lists_only_what_is_permitted() {
         ("/daftar/tables", "/tables"),
         ("/inbox", "/items"),
         ("/bot/links", "/links"),
+        ("/schema", "/groups"),
     ] {
         let (status, body) = site.read(request, &nobody).await;
         assert_eq!(status, StatusCode::OK, "{request}");

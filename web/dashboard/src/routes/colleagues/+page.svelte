@@ -20,7 +20,7 @@
 	import { COLLEAGUES as T } from '$lib/messages/colleagues';
 
 	/** The dashboard's users: add, hand over the one-time link, choose the role, switch off and on. */
-	const roleIds = ['secretary', 'writer', OWNER_ROLE];
+	const roleIds = ['secretary', 'orders', 'writer', OWNER_ROLE];
 	const options = roleIds.map((value) => ({ value, label: T.roles[value].label }));
 	const roleLabel = (role: string) => T.roles[role]?.label ?? role;
 

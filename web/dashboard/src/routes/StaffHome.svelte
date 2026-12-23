@@ -10,6 +10,7 @@
 	const places = [
 		{ href: '/inbox', label: T.home.inbox },
 		{ href: '/e/lead', label: T.home.requests, permission: 'lead:read' },
+		{ href: '/shop/orders', label: T.home.orders, permission: 'shop_order:read' },
 		{ href: '/appointments', label: T.home.appointments, permission: 'booking:read' },
 		{ href: '/e/page', label: T.home.pages, permission: 'page:read' },
 		{ href: '/e/post', label: T.home.posts, permission: 'post:read' },

@@ -22,7 +22,9 @@ pub const SECRETARY: &[&str] = &[
     "shop_request:read",
     "shop_request:write",
     // Orders (the records arrive with the shop's cart), and what was sold.
+    // The count of new ones is numbers only.
     "shop_order:read",
+    "shop_order:count",
     "shop_payment_claim:read",
     "shop_product:read",
     "shop_category:read",
@@ -69,9 +71,22 @@ pub const WRITER: &[&str] = &[
     "storage:write",
 ];
 
-/// Writes the two ready roles, so a new release's lists reach every site.
+/// Shop orders and nothing else: the list, one order with what the buyer said
+/// about paying, and its moves (which record money).
+pub const ORDERS: &[&str] = &[
+    "shop_order:read",
+    "shop_order:write",
+    "shop_order:count",
+    "shop_payment_claim:read",
+];
+
+/// Writes the ready roles, so a new release's lists reach every site.
 pub(crate) async fn ensure_roles(pool: &SqlitePool) -> anyhow::Result<()> {
-    for (name, perms) in [("secretary", SECRETARY), ("writer", WRITER)] {
+    for (name, perms) in [
+        ("secretary", SECRETARY),
+        ("orders", ORDERS),
+        ("writer", WRITER),
+    ] {
         let perms: Vec<String> = perms.iter().map(|p| (*p).to_owned()).collect();
         staff::ensure_role(pool, name, &perms).await?;
     }

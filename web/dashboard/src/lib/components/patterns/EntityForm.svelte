@@ -281,6 +281,8 @@
 		</div>
 	{/if}
 
+	<!-- With no command to save with, the record is read, not edited. -->
+	<fieldset class="whole" disabled={!command}>
 	{#if !entity.fields && folded.length}
 		<SchemaForm schema={part(false)} bind:value={draft} {errorCodes} bare idPrefix={idPrefix} />
 		<details class="fold" bind:open={foldOpen}>
@@ -326,11 +328,14 @@
 			{/if}
 		{/each}
 	{/if}
+	</fieldset>
 
 	<div class="actions" bind:this={actionRow}>
-		<span class="save">
-			<Button type="submit" variant="primary" loading={busy} disabled={!command || pristine}>{PATTERNS.save}</Button>
-		</span>
+		{#if command}
+			<span class="save">
+				<Button type="submit" variant="primary" loading={busy} disabled={pristine}>{PATTERNS.save}</Button>
+			</span>
+		{/if}
 		{#if oncancel}<Button variant="quiet" onclick={cancel}>{PATTERNS.cancel}</Button>{/if}
 		{#if !isNew && entity.commands.delete}
 			<span class="spacer"></span>
@@ -368,6 +373,9 @@
 {/if}
 
 <style>
+	.whole {
+		display: contents;
+	}
 	.entity-form {
 		display: flex;
 		flex-direction: column;

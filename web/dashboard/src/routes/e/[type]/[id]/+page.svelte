@@ -6,6 +6,7 @@
 	import { me } from '$lib/api/auth';
 	import { siteInfo } from '$lib/api/site';
 	import { allowed } from '$lib/menu';
+	import { may } from '$lib/session.svelte';
 	import { mayRequestSite } from '$lib/mayRequestSite';
 	import { REQUESTS as FLEET_REQUESTS } from '$lib/messages/fleet';
 	import Dialog from '$lib/components/Dialog.svelte';
@@ -166,7 +167,7 @@
 
 	const entity = $derived<EntityDescription | null>(
 		info
-			? { ...describeRecord(info), commands: { create: 'create', update: 'update', delete: 'delete' } }
+			? { ...describeRecord(info), commands: may(`${type}:write`) ? { create: 'create', update: 'update', delete: 'delete' } : {} }
 			: null
 	);
 
@@ -321,7 +322,7 @@
 			: null
 	);
 	/** Conversation-first editing: a saved page of the site. */
-	const talkable = $derived(type === 'page' && !isNew);
+	const talkable = $derived(type === 'page' && !isNew && may('agent:chat'));
 	const hasPublished = $derived(info?.schema?.properties?.published?.type === 'boolean');
 	/** The server checks again; this only decides whether the button is offered. */
 	const canPublish = $derived(hasPublished && !isNew && allowed(perms, `${type}:write`));
@@ -432,9 +433,9 @@
 				{:else}
 					<PagePreview draft={previewDraft} blocks={info.schema?.properties?.doc?.['x-blocks']} />
 				{/if}
-				{#if !isNew}{@render historyPanel()}{/if}
+				{#if !isNew && may(`${type}:write`)}{@render historyPanel()}{/if}
 			</div>
-		{:else if !isNew}
+		{:else if !isNew && may(`${type}:write`)}
 			{@render historyPanel()}
 		{/if}
 	</div>

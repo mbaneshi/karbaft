@@ -5,6 +5,7 @@
 		"shop_request:read",
 		"shop_request:write",
 		"shop_order:read",
+		"shop_order:count",
 		"shop_payment_claim:read",
 		"shop_product:read",
 		"shop_category:read",
@@ -31,6 +32,12 @@
 		"availability_override:read",
 		"resource_pool:read",
 		"resource_unit:read"
+	],
+	"orders": [
+		"shop_order:read",
+		"shop_order:write",
+		"shop_order:count",
+		"shop_payment_claim:read"
 	],
 	"writer": [
 		"page:read",

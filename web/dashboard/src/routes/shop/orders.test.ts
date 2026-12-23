@@ -317,6 +317,19 @@ describe('a person without the permission', () => {
 	});
 });
 
+describe('an order whose payment claim is hidden', () => {
+	it('offers nothing about a claim the person cannot see', async () => {
+		vi.mocked(entities.getEntity).mockResolvedValue(order('o1', { state: 'cancelled', payment_state: 'paid', cancel_reason: 'x' }));
+		vi.mocked(entities.revisions).mockResolvedValue([]);
+		vi.mocked(entities.listEntities).mockRejectedValue(new Problem({ status: 403, code: 'auth.forbidden', title: '', detail: '' }));
+		vi.mocked(auth.me).mockResolvedValue({ sub: 'u', username: 'u', perms: ['shop_order:read', 'shop_order:write'] });
+		render(OrderView, { id: 'o1' });
+		await screen.findByText(ORDERS.claimsOff);
+		expect(screen.getByRole('button', { name: ORDERS.returnMoney })).toBeTruthy();
+		expect(screen.queryByRole('button', { name: ORDERS.unpay })).toBeNull();
+	});
+});
+
 describe('the order page', () => {
 	async function show(data: Record<string, unknown>) {
 		vi.mocked(entities.getEntity).mockResolvedValue(order('o1', data));

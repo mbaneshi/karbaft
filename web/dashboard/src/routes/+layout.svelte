@@ -18,7 +18,7 @@
 	import ErrorPanel from '$lib/components/ErrorPanel.svelte';
 	import { colorMode } from '$lib/components/mode.svelte';
 	import type { Crumb } from '$lib/components/types';
-	import { allowed, buildMenu, currentEntry, routeMenus, type MenuContext } from '$lib/menu';
+	import { buildMenu, currentEntry, routeMenus, type MenuContext } from '$lib/menu';
 	import { problemMessage } from '$lib/messages';
 	import { KIT } from '$lib/messages/kit';
 
@@ -60,8 +60,8 @@
 		(async () => {
 			try {
 				const user = await me();
-				// Settings are the owner's; a narrower role gets the frame without them.
-				const groups = allowed(user.perms, 'settings:read') ? (await schema()).groups : [];
+				// Answers only the groups this person may read.
+				const groups = (await schema()).groups;
 				const enabled = (await modules()).filter((m) => m.enabled);
 				const entities = enabled.flatMap((m) => m.entities);
 				ctx = { groups, entities, perms: user.perms, modules: enabled.map((m) => m.id) };

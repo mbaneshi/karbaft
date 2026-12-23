@@ -31,12 +31,15 @@ const ANYONE: &[&str] = &[
     "/agent/tools",
     // Asked before anyone signs in: which ways in the site offers.
     "/auth/methods",
+    // Only the settings groups the person may read.
+    "/schema",
     // Public content, as a page reads it.
     "/sources/{name}",
 ];
 
 /// GET routes a role opens beside [`ANYONE`].
-const SECRETARY_ROUTES: &[&str] = &["/end-users"];
+// The offer's preview is the secretary's: offers go with the customers.
+const SECRETARY_ROUTES: &[&str] = &["/end-users", "/offers/{id}/preview"];
 const WRITER_ROUTES: &[&str] = &[
     "/compositions/shipped",
     "/compositions/{type}/uses",
@@ -49,7 +52,14 @@ const WRITER_ROUTES: &[&str] = &[
 ];
 
 /// GET routes outside the walk: machine doors with their own credentials.
-const NOT_A_SCREEN: &[&str] = &["/fleet/checkin", "/pay/callback"];
+const NOT_A_SCREEN: &[&str] = &[
+    "/fleet/checkin",
+    "/pay/callback",
+    // Answer access keys and MCP tokens, not a session.
+    "/api/openapi.json",
+    "/api/proposals/{id}",
+    "/mcp/types",
+];
 
 struct T {
     app: Router,
@@ -244,7 +254,10 @@ fn get_routes() -> BTreeSet<String> {
             }
         };
         // Built only with the `mcp` feature.
-        if file == "api/mcp.rs" && !cfg!(feature = "mcp") {
+        // And these with `studio`.
+        if (file == "api/mcp.rs" && !cfg!(feature = "mcp"))
+            || (file == "api/studio.rs" && !cfg!(feature = "studio"))
+        {
             continue;
         }
         let source = std::fs::read_to_string(format!("{dir}/{file}")).unwrap();
@@ -325,18 +338,29 @@ async fn walk_routes(t: &T, cookie: &str, perms: &[&str], allowed: &[&str]) {
             continue;
         }
         let may = allowed.contains(&path.as_str());
+        // A numbered record.
+        let path_filled = if path == "/offers/{id}/preview" {
+            "/offers/1/preview".to_owned()
+        } else {
+            filled(&path.replace("{page}", "0"))
+        };
         let query = match path.as_str() {
             "/plans/entitlements" => "?subject=x",
+            "/fleet/domain" => "?id=x&host=example.test",
+            "/fleet/usage" => "?host=x&site=x",
             _ => "",
         };
-        let uri = format!("/v1{}{query}", filled(&path));
+        let uri = format!("/v1{path_filled}{query}");
         let (status, body) = send(t, "GET", &uri, cookie, Value::Null).await;
         if may {
             assert_ne!(status, StatusCode::FORBIDDEN, "{path}: {body}");
         } else if path.starts_with("/entities") {
             refused_record_routes(t, cookie, perms, &path).await;
-        } else if path == "/fleet/status" {
-            // Not the control room: there is no such address at all.
+        } else if ["/fleet/status", "/fleet/domain", "/fleet/usage"].contains(&path.as_str())
+            || (!cfg!(feature = "mcp") && path == "/api/names")
+        {
+            // Not the control room, or no access keys in this build: there is
+            // no such address at all.
             assert_eq!(status, StatusCode::NOT_FOUND, "{path}: {body}");
         } else {
             assert_eq!(status, StatusCode::FORBIDDEN, "{path}: {body}");
@@ -361,7 +385,7 @@ async fn refused_writes(t: &T, cookie: &str) {
         ),
         ("POST", "/v1/theme/derive", json!({})),
         ("POST", "/v1/colleagues/x/off", json!({})),
-        ("POST", "/v1/theme/preview", json!({})),
+        ("POST", "/v1/theme/preview", json!({"theme": {}})),
         ("POST", "/v1/end-users/x/erase", json!({})),
         ("POST", "/v1/changesets/x/approve", json!({})),
         ("POST", "/v1/plans/purchases/x/refund", json!({})),
@@ -387,8 +411,12 @@ async fn a_secretary_reaches_requests_customers_appointments_orders_and_nothing_
     let cookie = signed_in(&t, "secretary").await;
     let perms = karb_server::colleagues::SECRETARY;
     let allowed = reachable(&t, perms);
-    for name in ["lead.update", "crm_contact.create", "appointment.book"] {
-        assert!(allowed.contains(name), "{name}");
+    for (name, built) in [
+        ("lead.update", cfg!(feature = "leads")),
+        ("crm_contact.create", true),
+        ("appointment.book", cfg!(feature = "appointments")),
+    ] {
+        assert!(!built || allowed.contains(name), "{name}");
     }
     for name in ["page.create", "post.create", "lead.erase", "users.add"] {
         assert!(!allowed.contains(name), "{name}");
@@ -438,6 +466,34 @@ async fn a_writer_reaches_pages_posts_and_media_and_no_customer_data() {
     }
 }
 
+#[tokio::test]
+async fn a_shop_colleague_reaches_orders_and_nothing_else() {
+    let t = site().await;
+    let cookie = signed_in(&t, "orders").await;
+    let perms = karb_server::colleagues::ORDERS;
+    let allowed = reachable(&t, perms);
+    for name in ["shop_order.set_state", "shop_order.confirm_payment"] {
+        assert!(allowed.contains(name) || !cfg!(feature = "shop"), "{name}");
+    }
+    for name in ["lead.update", "page.create", "users.add"] {
+        assert!(!allowed.contains(name), "{name}");
+    }
+    refused_commands(&t, &cookie, &allowed).await;
+    refused_records(&t, &cookie, perms).await;
+    walk_routes(&t, &cookie, perms, &[]).await;
+    refused_writes(&t, &cookie).await;
+    // The frame's own questions all answer, with nothing of the settings.
+    let (status, schema) = send(&t, "GET", "/v1/schema", &cookie, Value::Null).await;
+    assert_eq!(status, StatusCode::OK, "{schema}");
+    assert_eq!(schema, json!({"groups": []}));
+    for uri in ["/v1/auth/me", "/v1/modules", "/v1/site/info", "/v1/inbox"] {
+        let (status, body) = send(&t, "GET", uri, &cookie, Value::Null).await;
+        assert_eq!(status, StatusCode::OK, "{uri}: {body}");
+    }
+    let (status, _) = send(&t, "GET", "/v1/settings/site", &cookie, Value::Null).await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+}
+
 /// Any role is held to its list: one permission of one module opens that
 /// module's records and nothing else.
 #[tokio::test]
@@ -483,6 +539,7 @@ fn the_dashboard_knows_the_same_roles() {
         held,
         json!({
             "secretary": karb_server::colleagues::SECRETARY,
+            "orders": karb_server::colleagues::ORDERS,
             "writer": karb_server::colleagues::WRITER,
         })
     );

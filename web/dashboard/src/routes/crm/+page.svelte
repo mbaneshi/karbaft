@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
 	import { base } from '$app/paths';
+	import { may } from '$lib/session.svelte';
 	import { NETWORK_ERROR, Problem } from '$lib/api';
 	import { updateEntity } from '$lib/api/entities';
 	import { Badge, Button, Dialog, EmptyState, ErrorPanel, PageHeader, Select, Skeleton, TextField, toasts } from '$lib/components';
@@ -144,8 +145,8 @@
 
 <PageHeader title={CRM.pipeline} description={CRM.pipelineIntro}>
 	{#snippet actions()}
-		<Button onclick={() => goto(`${base}/crm/notice`)}>{CRM.noticeMenu}</Button>
-		<Button icon="table" onclick={() => goto(`${base}/crm/import`)}>{CRM.importAction}</Button>
+		{#if may('crm_outreach:approve')}<Button onclick={() => goto(`${base}/crm/notice`)}>{CRM.noticeMenu}</Button>{/if}
+		{#if may('crm:manage')}<Button icon="table" onclick={() => goto(`${base}/crm/import`)}>{CRM.importAction}</Button>{/if}
 		<Button variant="primary" icon="plus" onclick={() => goto(`${base}/e/crm_opportunity/new`)}>{CRM.newOpportunity}</Button>
 	{/snippet}
 </PageHeader>
@@ -158,7 +159,7 @@
 	<Skeleton lines={6} />
 {:else if opps?.length === 0}
 	<EmptyState title={CRM.empty} text={CRM.emptyText} icon="columns">
-		{#snippet action()}<Button variant="primary" onclick={() => goto(`${base}/crm/import`)}>{CRM.importAction}</Button>{/snippet}
+		{#snippet action()}{#if may('crm:manage')}<Button variant="primary" onclick={() => goto(`${base}/crm/import`)}>{CRM.importAction}</Button>{/if}{/snippet}
 	</EmptyState>
 {:else}
 	<div class="board" data-testid="pipeline">
@@ -190,7 +191,7 @@
 									<span class="sub">{CRM.trackingLink}</span>
 									<code dir="ltr">{link}</code>
 									<Button variant="quiet" icon="copy" onclick={() => void copy(link)}>{CRM.copyLink}</Button>
-									<span class="sub">{CRM.linkCaveat} <a href="{base}/fleet/requests">{CRM.linkCaveatLink}</a></span>
+									{#if may('fleet:request')}<span class="sub">{CRM.linkCaveat} <a href="{base}/fleet/requests">{CRM.linkCaveatLink}</a></span>{/if}
 								</div>
 							{/if}
 							<Select
@@ -201,7 +202,7 @@
 								disabled={busy === o.id}
 								onchange={(v) => void move(o, v as Stage)}
 							/>
-							{#if !o.data.demo_url}
+							{#if !o.data.demo_url && may('fleet:request')}
 								<Button variant="quiet" icon="plus" onclick={() => goto(demoHref(o, title))}>{CRM.makeDemo}</Button>
 							{/if}
 							<Button
@@ -212,6 +213,7 @@
 									activityOpen = true;
 								}}>{CRM.logActivity}</Button
 							>
+							{#if may('crm_outreach_draft:write')}
 							<Button
 								variant="quiet"
 								icon="pencil"
@@ -220,6 +222,7 @@
 									replyOpen = true;
 								}}>{CRM.replyAction}</Button
 							>
+							{/if}
 							{#if canCloseDeal(stage)}
 								<Button
 									variant="quiet"
@@ -230,6 +233,7 @@
 									}}>{CRM.closeDeal}</Button
 								>
 							{/if}
+							{#if may('crm_outreach_draft:write')}
 							<Button
 								variant="quiet"
 								icon="plus"
@@ -238,6 +242,7 @@
 									draftOpen = true;
 								}}>{CRM.draftAction}</Button
 							>
+							{/if}
 						</li>
 					{/each}
 				</ul>

@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { base } from '$app/paths';
 	import { listEntities } from '$lib/api/entities';
+	import { may } from '$lib/session.svelte';
 	import { ORDERS } from './messages';
 
 	/**
@@ -19,6 +20,8 @@
 	}
 
 	$effect(() => {
+		// Setting the shop up is the owner's: nobody else is asked about it.
+		if (!may('shop_delivery_method:write')) return;
 		look().then(
 			(m) => (missing = m),
 			() => (missing = null)

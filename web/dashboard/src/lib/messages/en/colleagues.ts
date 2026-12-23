@@ -4,6 +4,7 @@ export const COLLEAGUES = {
 		intro: 'Your work starts here.',
 		inbox: 'Inbox',
 		requests: 'Requests',
+		orders: 'Orders',
 		appointments: 'Appointments',
 		pages: 'Pages',
 		posts: 'Posts',
@@ -51,8 +52,9 @@ export const COLLEAGUES = {
 		admin: { label: 'Owner', says: 'Sees and does everything: settings, pages, customers, money and this screen.' },
 		secretary: {
 			label: 'Secretary',
-			says: 'Sees and changes requests, customers with their mobile numbers, appointments and orders. Sees no settings, pages or colleagues.'
+			says: 'Sees and changes requests, customers with their mobile numbers, appointments, and only reads orders. Sees no settings, pages or colleagues.'
 		},
+		orders: { label: 'Order handler', says: 'Sees and moves the shop’s orders, and records their payment. Sees nothing else.' },
 		writer: {
 			label: 'Writer',
 			says: 'Sees and changes the site’s pages, posts and pictures. Sees nothing about customers.'
