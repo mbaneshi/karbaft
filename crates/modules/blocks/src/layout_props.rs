@@ -256,6 +256,38 @@ pub(crate) enum DrawingPace {
     Calm,
 }
 
+/// One step of a `steps` block.
+#[derive(Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+#[schemars(extend("x-order" = ["title", "text"]))]
+pub(crate) struct StepItem {
+    #[schemars(
+        length(min = 1, max = 60),
+        extend("x-translatable" = true, "x-label" = "عنوان گام")
+    )]
+    title: String,
+    #[schemars(
+        length(min = 1, max = 200),
+        extend("x-translatable" = true, "x-label" = "توضیح", "x-widget" = "textarea")
+    )]
+    text: Option<String>,
+}
+
+/// Numbered steps that light as the visitor scrolls.
+#[derive(Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+#[schemars(extend("x-order" = ["label", "items"]))]
+pub(crate) struct StepsProps {
+    /// The list's accessible name; leave it out when a heading above says it.
+    #[schemars(
+        length(min = 1, max = 160),
+        extend("x-translatable" = true, "x-label" = "نام فهرست برای نابینایان")
+    )]
+    label: Option<String>,
+    #[schemars(length(min = 2, max = 6), extend("x-label" = "گام‌ها"))]
+    items: Vec<StepItem>,
+}
+
 /// One drawing that draws itself, by name.
 #[derive(Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]

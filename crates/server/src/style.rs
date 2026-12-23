@@ -230,6 +230,9 @@ fn primitive(type_: &str) -> &'static [&'static str] {
             ".facts-list dt{color:var(--color-text-muted)}",
             ".facts-list dd{margin-inline:0}",
             ".facts-list a{display:inline-flex;align-items:center;min-block-size:var(--size-touch)}",
+            ".facts-list.facts-line{display:flex;flex-wrap:wrap;justify-content:center;gap:.25rem 1.5rem}",
+            ".facts-line>div{display:flex;align-items:baseline;gap:.4rem;position:relative}",
+            ".facts-line dd{font-weight:700}",
             ".facts-list.facts-cells{gap:var(--space-gap-stack);grid-template-columns:repeat(auto-fit,minmax(min(100%,max(12rem,22%)),1fr))}",
         ],
         // A brand button (ADR 0035's step names only). Its face takes the
@@ -242,6 +245,21 @@ fn primitive(type_: &str) -> &'static [&'static str] {
             ".btn-brand>.btn-brand-face{display:flex;flex:1;align-items:center;justify-content:center;padding-inline:1.4rem;border-radius:inherit;background:var(--brand-button-fill,var(--color-surface-page));color:var(--brand-button-text,var(--color-text-default))}",
             "[data-band='brand']:not(.btn-brand-face){--brand-button-fill:var(--color-text-default);--brand-button-text:var(--color-surface-page)}",
             "[data-band]:not([data-band='brand']){--brand-button-fill:initial;--brand-button-text:initial}",
+        ],
+        // Numbered steps lit by the scroll. `--lit` is 1 at rest, so where the browser cannot
+        // follow the scroll, with reduced motion and in print every step is lit.
+        "steps" => &[
+            "@property --lit{syntax:'<number>';inherits:true;initial-value:1}",
+            ".l-steps{list-style:none;margin-inline:0;padding:0;display:grid;gap:0;counter-reset:step}",
+            ".l-steps>li{--g:1.5rem;position:relative;display:grid;grid-template-columns:2.25rem minmax(0,1fr);column-gap:1rem;padding-block-end:var(--g);counter-increment:step;min-inline-size:0}",
+            ".l-steps>li:last-child{padding-block-end:0}",
+            ".step-badge{box-sizing:border-box;inline-size:2.25rem;block-size:2.25rem;border-radius:50%;display:grid;place-items:center;font-weight:700;line-height:1;border:2px solid color-mix(in srgb,var(--color-border-strong),var(--color-text-brand) calc(var(--lit) * 100%));background:color-mix(in srgb,transparent,var(--color-text-brand) calc(var(--lit) * 100%));color:color-mix(in srgb,var(--color-text-default),var(--color-surface-page) calc(var(--lit) * 100%))}",
+            ".step-badge::before{content:counter(step,decimal)}",
+            ".step-badge:dir(rtl)::before{content:counter(step,persian)}",
+            ".step-title{display:block;font-weight:700;color:color-mix(in srgb,var(--color-text-muted),var(--color-text-default) calc(var(--lit) * 100%))}",
+            ".step-text{margin:.25rem 0 0;color:color-mix(in srgb,var(--color-text-muted),var(--color-text-default) calc(var(--lit) * 100%))}",
+            ".l-steps>li:not(:last-child)::before{content:\"\";position:absolute;inset-inline-start:calc(1.125rem - 1px);inset-block:2.25rem 0;inline-size:2px;background:var(--color-border-default)}",
+            ".l-steps>li:not(:last-child)::after{content:\"\";position:absolute;inset-inline-start:calc(1.125rem - 1px);inset-block:2.25rem 0;inline-size:2px;background:var(--color-text-brand);transform-origin:top;transform:scaleY(var(--lit))}",
         ],
         "drawing" => &[
             ".drawing{display:block;inline-size:100%;max-block-size:80svh;stroke-linecap:round;stroke-linejoin:round}\
@@ -298,7 +316,7 @@ fn primitive(type_: &str) -> &'static [&'static str] {
             ".stage-chips{display:flex;flex-wrap:wrap;justify-content:center;gap:var(--space-gap-inline);border:0;padding:0;margin:0 0 var(--space-gap-stack);min-inline-size:0}",
             ".stage-chip{position:relative;display:inline-flex;align-items:center;min-block-size:44px;padding-inline:var(--space-gap-stack);border:2px solid transparent;border-radius:var(--radius-pill);background-color:var(--color-surface-raised);color:var(--color-text-default);cursor:pointer;opacity:.85}",
             ".stage-chip[data-band]{background-color:var(--color-surface-page)}",
-            ".stage-chip input{position:absolute;opacity:0;inline-size:1px;block-size:1px}",
+            ".stage-chip input{position:absolute;inset:0;margin:0;opacity:0;inline-size:100%;block-size:100%;cursor:pointer}",
             ".stage-chip:has(input:checked){border-color:var(--color-text-default);font-weight:700;opacity:1}",
             ".stage-chip:has(input:focus-visible){outline:3px solid var(--color-border-focus,currentColor);outline-offset:2px}",
             ".stage-ground{position:absolute;inset:0;border-radius:var(--radius-card);background-color:var(--color-surface-page);opacity:0;pointer-events:none}",
@@ -616,13 +634,44 @@ pub fn node_css(scales: &Scales, uses: &[StyleUse]) -> String {
             // chosen one (`--k`), all absolutely, on a floor of a fixed shape, so a choice moves them.
             let t = scales.screen.tablet.as_str();
             out += &format!(
-                "@media (min-width:{t}){{.l-stage[data-choose] .stage-floor{{aspect-ratio:2/.9;padding:0}}.l-stage[data-choose] .stage-item,.l-stage[data-choose] .stage-item[data-d=\"0\"]{{--d:calc(mod(var(--i) - var(--k) + var(--m) + var(--n), var(--n)) - var(--m));--ad:max(var(--d),-1 * var(--d));position:absolute;margin:0;inset-block-start:calc(1.5cqi + var(--ad) * 3cqi);inset-inline-start:calc(39.5% + var(--d) * 17.5%);inline-size:21%;z-index:calc(10 - var(--ad));rotate:calc(var(--d) * 5deg * var(--s))}}}}"
+                "@media (min-width:{t}){{.l-stage[data-choose] .stage-floor{{aspect-ratio:2/.9;padding:0}}.l-stage[data-choose] .stage-notes{{margin-block-start:calc(var(--space-gap-stack) * 4.5)}}.l-stage[data-choose] .stage-item,.l-stage[data-choose] .stage-item[data-d=\"0\"]{{--d:calc(mod(var(--i) - var(--k) + var(--m) + var(--n), var(--n)) - var(--m));--ad:max(var(--d),-1 * var(--d));position:absolute;margin:0;inset-block-start:calc(1.5cqi + var(--ad) * 3cqi);inset-inline-start:calc(39.5% + var(--d) * 17.5%);inline-size:21%;z-index:calc(10 - var(--ad));rotate:calc(var(--d) * 5deg * var(--s))}}}}"
             );
             // On a phone a stage that lets the visitor choose shows the chosen frame alone, upright
             // and whole, and the chips reach the others (a snapping row would keep the old frame
             // in view after a choice: Chrome re-snaps to the element it had); no grounds.
             out += &format!(
-                "@media not all and (min-width:{t}){{.l-stage[data-choose] .stage-floor{{display:block;overflow:visible;padding:0}}.l-stage[data-choose] .stage-item,.l-stage[data-choose] .stage-item[data-d=\"0\"]{{display:none;inline-size:min(100%,20rem);margin-inline:auto;order:0}}.l-stage .stage-ground{{display:none}}.l-stage[data-choose]{{margin-inline:0}}main>section[data-width=\"full\"]>.block.l-stage[data-choose]{{inline-size:auto;margin-inline:var(--space-inset-card)}}.l-stage[data-choose]:has(input[value=\"0\"]:checked) .stage-item[data-i=\"0\"]{{display:block}}.l-stage[data-choose]:has(input[value=\"1\"]:checked) .stage-item[data-i=\"1\"]{{display:block}}.l-stage[data-choose]:has(input[value=\"2\"]:checked) .stage-item[data-i=\"2\"]{{display:block}}.l-stage[data-choose]:has(input[value=\"3\"]:checked) .stage-item[data-i=\"3\"]{{display:block}}.l-stage[data-choose]:has(input[value=\"4\"]:checked) .stage-item[data-i=\"4\"]{{display:block}}}}"
+                "@media not all and (min-width:{t}){{.l-stage[data-choose] .stage-floor{{display:block;overflow:visible;padding:0}}.l-stage[data-choose] .stage-item,.l-stage[data-choose] .stage-item[data-d=\"0\"]{{display:none;inline-size:min(100%,20rem);margin-inline:auto;order:0}}.l-stage .stage-ground{{display:none}}.l-stage[data-choose] .stage-chips{{flex-wrap:nowrap;justify-content:flex-start;overflow-x:auto;scrollbar-width:none;margin-inline:calc(-1 * var(--space-inset-card));padding-inline:var(--space-inset-card);scroll-padding-inline:var(--space-inset-card)}}.l-stage[data-choose] .stage-chips::-webkit-scrollbar{{display:none}}.l-stage[data-choose] .stage-chip{{flex:none}}.l-stage[data-choose]{{margin-inline:0}}main>section[data-width=\"full\"]>.block.l-stage[data-choose]{{inline-size:auto;margin-inline:var(--space-inset-card)}}.l-stage[data-choose]:has(input[value=\"0\"]:checked) .stage-item[data-i=\"0\"]{{display:block}}.l-stage[data-choose]:has(input[value=\"1\"]:checked) .stage-item[data-i=\"1\"]{{display:block}}.l-stage[data-choose]:has(input[value=\"2\"]:checked) .stage-item[data-i=\"2\"]{{display:block}}.l-stage[data-choose]:has(input[value=\"3\"]:checked) .stage-item[data-i=\"3\"]{{display:block}}.l-stage[data-choose]:has(input[value=\"4\"]:checked) .stage-item[data-i=\"4\"]{{display:block}}}}"
+            );
+        }
+    }
+    if uses.contains(&StyleUse::Primitive { type_: "facts" }) {
+        // The one-line look: on a tablet or wider a small dot stands in the gap after each fact
+        // but the last (a phone has none: its rows wrap, centred).
+        out += &format!(
+            "@media (min-width:{}){{.facts-line>div:not(:last-child)::after{{content:\"\";position:absolute;inset-inline-end:-.95rem;inset-block-start:50%;inline-size:.25rem;block-size:.25rem;border-radius:50%;background:var(--color-border-strong);translate:0 -50%}}}}",
+            scales.screen.tablet.as_str()
+        );
+    }
+    if uses.contains(&StyleUse::Primitive { type_: "steps" }) {
+        let t = scales.screen.tablet.as_str();
+        // Four steps or fewer stand in a row on a wide screen; the line runs across.
+        out += &format!(
+            "@media (min-width:{t}){{.l-steps:is([data-n=\"2\"],[data-n=\"3\"],[data-n=\"4\"]){{grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);column-gap:1.5rem}}.l-steps:is([data-n=\"2\"],[data-n=\"3\"],[data-n=\"4\"])>li{{display:block;padding-block-end:0}}.l-steps:is([data-n=\"2\"],[data-n=\"3\"],[data-n=\"4\"])>li:not(:last-child)::before,.l-steps:is([data-n=\"2\"],[data-n=\"3\"],[data-n=\"4\"])>li:not(:last-child)::after{{inset-block:calc(1.125rem - 1px) auto;inset-inline:3rem -1rem;inline-size:auto;block-size:2px}}.l-steps:is([data-n=\"2\"],[data-n=\"3\"],[data-n=\"4\"])>li:not(:last-child)::after{{transform-origin:left;transform:scaleX(var(--lit))}}.l-steps:is([data-n=\"2\"],[data-n=\"3\"],[data-n=\"4\"])>li:not(:last-child):dir(rtl)::after{{transform-origin:right}}.l-steps:is([data-n=\"2\"],[data-n=\"3\"],[data-n=\"4\"]) .step-body{{margin-block-start:.75rem}}}}"
+        );
+        if motion_on(scales) {
+            // The browser follows the scroll: a step lights as it crosses a line a little below
+            // the middle of the screen, and goes dark again when the visitor scrolls back. A row
+            // of four lights one after another over the row's own passage.
+            let mut row = String::new();
+            for i in 0..4 {
+                row += &format!(
+                    ".l-steps:is([data-n=\"2\"],[data-n=\"3\"],[data-n=\"4\"])>li[data-i=\"{i}\"]{{animation-timeline:--steps;animation-range:cover {}% cover {}%}}",
+                    i * 10,
+                    i * 10 + 10
+                );
+            }
+            out += &format!(
+                "@keyframes karb-lit{{from{{--lit:0}}to{{--lit:1}}}}@media screen and (prefers-reduced-motion:no-preference){{@supports (animation-timeline:view()){{.l-steps>li{{animation:karb-lit linear both;animation-timeline:view(block 0px 30%);animation-range:entry 0% entry 100%}}@media (min-width:{t}){{.l-steps:is([data-n=\"2\"],[data-n=\"3\"],[data-n=\"4\"]){{view-timeline:--steps block;view-timeline-inset:0px 30%}}{row}}}}}}}"
             );
         }
     }
@@ -640,6 +689,7 @@ pub fn node_css(scales: &Scales, uses: &[StyleUse]) -> String {
             );
         }
         if uses.contains(&StyleUse::Primitive { type_: "stage" }) {
+            out += STAGE_LOAD;
             // The fan's entrance is for the fan: tablet and wider.
             out += &format!(
                 "@media (min-width:{}){{{STAGE_MOTION}}}",
@@ -656,8 +706,14 @@ pub fn node_css(scales: &Scales, uses: &[StyleUse]) -> String {
 
 /// The fan's one entrance: the side frames start behind the middle one,
 /// upright and level, and settle once; the resting picture is the base state.
+/// The stage's own opening, at load and never waiting for a scroll, in one order: the front
+/// frame lands (at every width), then the fan opens (above), then the sentence appears
+/// (`choose`); the stripes grow under all of it. Reduced motion: the resting picture.
+const STAGE_LOAD: &str = "@keyframes karb-stage-land{from{opacity:0;translate:0 1.5rem;scale:.96}}@keyframes karb-stage-sentence{from{opacity:0}}\
+@media (prefers-reduced-motion:no-preference){.l-stage .stage-item[data-d=\"0\"]{animation:karb-stage-land .5s cubic-bezier(.2,.8,.2,1) backwards}.l-stage .stage-notes{animation:karb-stage-sentence .4s ease-out .9s backwards}}";
+
 const STAGE_MOTION: &str = "@keyframes karb-stage-fan{from{translate:calc(var(--d) * -83.33% * var(--s)) calc(var(--ad) * -6.7%);rotate:0deg}}\
-@media (prefers-reduced-motion:no-preference){.l-stage .stage-item:not([data-d=\"0\"]){animation:karb-stage-fan 700ms ease-out backwards}.l-stage[data-choose] .stage-item{transition:inset-inline-start .6s cubic-bezier(.2,.9,.25,1),inset-block-start .6s cubic-bezier(.2,.9,.25,1),rotate .6s cubic-bezier(.2,.9,.25,1)}.l-stage .stage-ground{transition:opacity .4s}}";
+@media (prefers-reduced-motion:no-preference){.l-stage .stage-item:not([data-d=\"0\"]){animation:karb-stage-fan 700ms ease-out .35s backwards}.l-stage[data-choose] .stage-item{transition:inset-inline-start .6s cubic-bezier(.2,.9,.25,1),inset-block-start .6s cubic-bezier(.2,.9,.25,1),rotate .6s cubic-bezier(.2,.9,.25,1)}.l-stage .stage-ground{transition:opacity .4s}}";
 
 /// How a drawing draws itself: once, in beats of its pace, each element
 /// from its hidden state to its drawn one, so the resting state is the whole

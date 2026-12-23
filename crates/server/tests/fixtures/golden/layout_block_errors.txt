@@ -31,6 +31,9 @@ icon unknown :additionalProperties
 drawing fixture -
 drawing empty /name:required
 drawing unknown :additionalProperties
+steps fixture -
+steps empty /items:required
+steps unknown :additionalProperties
 paragraph fixture -
 paragraph empty /text:required
 paragraph unknown :additionalProperties
