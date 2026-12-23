@@ -21,13 +21,14 @@
 | `redirects` | نشانی‌های قدیمی | 0.1.0 |  | redirects |
 | `aliases` | نشانی‌های قدیمی با محتوا | 0.1.0 |  | aliases |
 
-## Commands (186)
+## Commands (190)
 
 | name | permission | autonomy | description |
 |---|---|---|---|
 | `alias.create` | `alias:write` | ask | Create a alias (نشانی قدیمی با محتوا); returns its id and version. |
 | `alias.delete` | `alias:write` | ask | Delete a alias (نشانی قدیمی با محتوا); optimistic lock by version, needs approval for agents. |
 | `alias.update` | `alias:write` | ask | Update a alias (نشانی قدیمی با محتوا); optimistic lock by version. |
+| `appointment.approve_and_tell` | `booking:write` | ask | Approve a booking that waits for approval and send the patient one SMS saying so, in place of the day-before reminder. Refused when it no longer waits, has changed, or the outreach rules hold the message back. |
 | `appointment.book` | `booking:write` | ask | Book a patient into a free slot, as the receptionist: ignores the online switches, notice and horizon, never double-books, and books outright without an SMS code. |
 | `appointment.cancel_by_link` | `appointment:visit` | never | The patient's cancel link: show the booking the token names and, with cancel set and while self-cancel and the cancellation window allow, cancel it. Visitors only; never an agent. |
 | `appointment.confirm` | `appointment:visit` | never | Confirm a held booking with the 6-digit code sent by SMS: a right code books it, wrong codes count down, an expired hold releases the slot. Visitors only. |
@@ -66,6 +67,8 @@
 | `crm.next_step.set` | `crm_opportunity:write` | never | A person's choice of what to do next on a sales opportunity. Not suitable needs a reason, marks the business rejected and stops what is waiting; any other step takes that rejection back. |
 | `crm.offer.follow_up` | `crm:system` | never | System only: after the first press on an offer's button, puts the call on the deal's follow-up, once. |
 | `crm.offer.list` | `crm_opportunity:read` | never | The offers of one deal, newest first. |
+| `crm.offer.nudge` | `crm_opportunity:write` | ask | Send one reminder SMS about a sent offer whose page was opened and that nobody answered, once. Refused when it was answered, closed, already reminded, a follow-up draft waits on the deal, or the outreach rules hold it back. |
+| `crm.offer.opened` | `crm:offer_open` | never | System only: records when the page of a sent offer was first opened. Nothing about who opened it is kept. |
 | `crm.offer.preview` | `crm_opportunity:read` | never | A person only: the page a draft offer would show if it were made ready now. |
 | `crm.offer.ready` | `crm_opportunity:write` | never | A person only, after reading the preview: freezes the draft's text and opens its address until its date. Sends nothing. |
 | `crm.offer.save` | `crm_opportunity:write` | never | A person only: writes the deal's one draft offer (what we do, what is included and what is not, the price in rials, how it is paid and for how many days it will be open, at most 60; optionally one of the site's own images as the sample's first screen). The draft answers to no address. |
@@ -149,6 +152,7 @@
 | `lead.erase` | `lead:erase` | never | Erase a lead (سرنخ); erases personal data on request; people only, never agents. |
 | `lead.find` | `lead:read` | auto | Find lead rows (سرنخ), newest first, by equal values of: page, status. Returns only those fields. |
 | `lead.followup.check` | `lead:read` | auto | Whether a lead still waits for a follow-up: it is new and its form had the consent tick. Returns {waiting} and nothing about the person. A lead that is gone does not wait. |
+| `lead.followup.claim` | `lead:system` | never | System only: whether a lead may get a fixed follow-up (still new, consent ticked, number not answered, nothing sent) and, if so, notes that one was asked for. Sends nothing. |
 | `lead.followup.due` | `lead:system` | never | System only: a day after a lead arrived, asks the engine for one follow-up run for it if it is still new and its form had the consent tick. Sends nothing and calls no model itself. |
 | `lead.followup.send` | `lead:write` | ask | Send one short follow-up message by SMS to a lead that nobody has answered yet, and mark the lead as contacted. An assistant's call is not sent: it waits in the owner's inbox for approval. Refused for a lead that was answered, is gone, has no follow-up asked for it, or whose form had no consent tick; for a text with a link, a long number or no Persian; and whenever the outreach rules (quiet hours, daily cap, opt-out line, do-not-contact) hold it back. |
 | `lead.intake` | `lead:intake` | auto | Submit a lead (سرنخ); public form submission, only the intake fields are kept. |

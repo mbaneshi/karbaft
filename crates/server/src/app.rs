@@ -358,6 +358,9 @@ fn kernel_jobs(caps: &Capabilities) -> Vec<(String, JobDecl)> {
         (KERNEL.to_owned(), HOLD_SWEEP_JOB),
         // The owner's morning brief (`crate::brief`): off until switched on.
         (KERNEL.to_owned(), crate::brief::JOB),
+        // The inbox cards of the follow-up rules (`crate::proactive`): each
+        // off until switched on.
+        (KERNEL.to_owned(), crate::proactive::JOB),
         (
             KERNEL.to_owned(),
             JobDecl {
@@ -685,6 +688,11 @@ pub async fn build_app_with(
             crate::seo::inject_head,
         ))
         .with_state(state.clone());
+    // Notes a first opening of a sent offer's page (`crate::proactive`).
+    let app = app.layer(axum::middleware::from_fn_with_state(
+        state.clone(),
+        crate::proactive::offer_seen,
+    ));
     // Passes everything on until the owner or operator closes the forms.
     let app = app.layer(axum::middleware::from_fn_with_state(
         state.clone(),
@@ -733,6 +741,7 @@ async fn build_parts(
     registry.register::<Brain>();
     registry.register::<karb_core::capability::AiSettings>();
     registry.register::<NotifySettings>();
+    registry.register::<crate::proactive::ProactiveSettings>();
     registry.register::<crate::sample_site::PublicSample>();
     registry.register::<crate::brief::BriefSettings>();
     if config.control_room.is_some() {
@@ -847,6 +856,20 @@ async fn build_parts(
         bale: caps.has("messenger"),
         sms: caps.has("sms"),
     });
+    // Its own table: the cases that had a card.
+    sqlx::raw_sql(crate::proactive::SETUP)
+        .execute(&pool)
+        .await?;
+    proposals.limit(crate::proactive::ORIGIN, crate::proactive::MAX_PENDING);
+    let scan_commands = Arc::new(std::sync::OnceLock::new());
+    commands.register(crate::proactive::Scan {
+        pool: pool.clone(),
+        settings: settings.clone(),
+        modules: modules.clone(),
+        proposals: proposals.clone(),
+        commands: scan_commands.clone(),
+        tz: config.tz(),
+    });
     let subscriptions =
         karb_core::subscription::Subscriptions::new(pool.clone(), modules.subscriptions())?;
     subscriptions.register_commands(&mut commands);
@@ -868,6 +891,7 @@ async fn build_parts(
     changesets.bind(&commands);
     // An approved proposal runs its command through the registry too.
     proposals.bind(&commands);
+    let _ = scan_commands.set(Arc::downgrade(&commands));
     let live = Live::load(&settings).await?;
     let mut renderer = Renderer::with_modules(
         Some(config.data_dir.join("themes/active")),

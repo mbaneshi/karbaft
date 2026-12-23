@@ -16,6 +16,13 @@ export const flags = (item: InboxItem): ('untrusted' | 'stale')[] => {
 	return out;
 };
 
+/** A card of the follow-up rules: its buttons say what a tap does. */
+export const isProactive = (item: InboxItem): boolean => item.source === 'proposal' && item.detail?.origin === 'proactive';
+
+/** The words on a card's two buttons. */
+export const buttonLabels = (item: InboxItem): { approve: string; reject: string } =>
+	isProactive(item) ? { approve: INBOX.send, reject: INBOX.setAside } : { approve: INBOX.approve, reject: INBOX.reject };
+
 /** The inbox's own address: an item that points here has no screen of its own to open. */
 const OWN_PATH = '/inbox';
 

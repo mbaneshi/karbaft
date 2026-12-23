@@ -106,6 +106,7 @@ impl Module for Leads {
         m.setup(follow_up::SETUP);
         m.command_with(|db| follow_up::Due { db });
         m.command_with(|db| follow_up::Check { db });
+        m.command_with(|db| follow_up::Claim { db });
         m.command_with(|db| follow_up::Send { db });
         m.on(follow_up::SUBSCRIPTION);
     }

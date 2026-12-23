@@ -213,7 +213,10 @@ async fn open_offer(
 
 /// Whether the deal is still one to offer to: it and its business are there,
 /// no "do not contact", not rejected, not lost.
-async fn may_offer(conn: &mut SqliteConnection, opportunity: &str) -> anyhow::Result<bool> {
+pub(crate) async fn may_offer(
+    conn: &mut SqliteConnection,
+    opportunity: &str,
+) -> anyhow::Result<bool> {
     match deal(conn, opportunity).await {
         Ok((_, _, _, refused)) => Ok(refused.is_none()),
         Err(CommandError::EntityNotFound) => Ok(false),
@@ -222,6 +225,7 @@ async fn may_offer(conn: &mut SqliteConnection, opportunity: &str) -> anyhow::Re
 }
 
 pub(crate) async fn forget_deal(conn: &mut SqliteConnection, id: &str) -> anyhow::Result<()> {
+    crate::nudge::forget_deal(conn, id).await?;
     sqlx::query("DELETE FROM crm_offer WHERE opportunity_id = ?")
         .bind(id)
         .execute(conn)
@@ -230,6 +234,7 @@ pub(crate) async fn forget_deal(conn: &mut SqliteConnection, id: &str) -> anyhow
 }
 
 pub(crate) async fn forget_business(conn: &mut SqliteConnection, id: &str) -> anyhow::Result<()> {
+    crate::nudge::forget_business(conn, id).await?;
     sqlx::query("DELETE FROM crm_offer WHERE business_id = ?")
         .bind(id)
         .execute(conn)
@@ -981,6 +986,9 @@ fn load(read: &mut Read, input: PageInput) -> PageFuture<'_> {
 pub(crate) fn register(m: &mut ModuleBuilder) {
     m.entity::<OfferReply>();
     m.setup(SETUP);
+    m.setup(crate::nudge::SETUP);
+    m.command_with(|db| crate::nudge::Opened { db });
+    m.command_with(|db| crate::nudge::SendNudge { db });
     m.command_with(|db| Save { db });
     m.command_with(|db| Preview { db });
     m.command_with(|db| Ready { db });

@@ -966,6 +966,95 @@ async fn file_proposal(w: &World, origin: &str, key: &str) {
     .unwrap();
 }
 
+/// A sent offer on a deal whose business has a mobile, on a site that may
+/// send; returns (offer id, the page's token).
+async fn sent_offer(w: &World) -> (Value, String) {
+    outreach_parents(w).await;
+    run_owner(
+        w,
+        "crm.outreach.settings_set",
+        json!({"optout_line": "لغو۱۱"}),
+    )
+    .await;
+    sqlx::query(
+        "UPDATE crm_crm_business SET data = json_set(data, '$.phone', '09121112233')
+         WHERE id = 'k1-biz'",
+    )
+    .execute(&w.state.pool)
+    .await
+    .unwrap();
+    // Recording the send moves an early deal on to `proposal`.
+    sqlx::query(
+        "UPDATE crm_crm_opportunity SET data = json_set(data, '$.stage', 'qualified')
+         WHERE id = 'k1-opp'",
+    )
+    .execute(&w.state.pool)
+    .await
+    .unwrap();
+    let id = offer_draft(w).await;
+    let ready = run_owner(w, "crm.offer.ready", json!({ "id": id })).await;
+    run_owner(
+        w,
+        "crm.offer.sent",
+        json!({"id": id, "way": "bale", "follow_up": "2099-01-01T05:30:00Z"}),
+    )
+    .await;
+    let path = ready["path"].as_str().unwrap();
+    (id, path.rsplit('/').next().unwrap().to_owned())
+}
+
+/// The offer's page was opened ten days ago (setup).
+async fn opened_long_ago(w: &World, offer: &Value) {
+    sqlx::query("INSERT INTO crm_offer_seen (offer, opened_at) VALUES (?, ?)")
+        .bind(offer.as_i64().unwrap())
+        .bind(karb_core::clock::to_db(
+            w.state.clock.now() - chrono::Duration::days(10),
+        ))
+        .execute(&w.state.pool)
+        .await
+        .unwrap();
+}
+
+/// A booking for tomorrow that waits for approval, and the message approving
+/// it would send.
+#[cfg(feature = "appointments")]
+async fn waiting_booking(w: &World) -> Value {
+    outreach_parents(w).await;
+    run_owner(
+        w,
+        "crm.outreach.settings_set",
+        json!({"optout_line": "لغو۱۱"}),
+    )
+    .await;
+    let tz = chrono_tz::Asia::Tehran;
+    let tomorrow = w.state.clock.now().with_timezone(&tz).date_naive() + chrono::Duration::days(1);
+    let start = tomorrow
+        .and_hms_opt(12, 0, 0)
+        .unwrap()
+        .and_local_timezone(tz)
+        .unwrap()
+        .with_timezone(&chrono::Utc);
+    let mut d = sample("booking", 12);
+    d["local_date"] = json!(tomorrow.format("%Y-%m-%d").to_string());
+    d["start_at"] = json!(start.to_rfc3339());
+    d["end_at"] = json!((start + chrono::Duration::minutes(30)).to_rfc3339());
+    d["status"] = json!("pending_approval");
+    d["mobile"] = json!("09361234567");
+    let made = run_owner(w, "booking.create", json!({ "data": d })).await;
+    let id = made["id"].as_str().unwrap().to_owned();
+    let data: String = sqlx::query_scalar("SELECT data FROM appointments_booking WHERE id = ?")
+        .bind(&id)
+        .fetch_one(&w.state.pool)
+        .await
+        .unwrap();
+    let mut conn = w.state.pool.acquire().await.unwrap();
+    let body =
+        karb_module_appointments::approval_text(&mut conn, &serde_json::from_str(&data).unwrap())
+            .await
+            .unwrap();
+    json!({"booking": id, "body": body})
+}
+
 /// Does any setup `name` needs and returns an input on which it succeeds
 /// and writes. Panics for a command it does not know, so a new command
 /// cannot slip past these invariants.
@@ -1424,6 +1513,30 @@ async fn prepare(w: &World, name: &str) -> Value {
             "at": "2026-12-22T09:00:00Z"}),
         // Read only (listed in READS).
         "lead.followup.check" => json!({"id": waiting_lead(w).await}),
+        "lead.followup.claim" => json!({"id": waiting_lead(w).await}),
+        #[cfg(feature = "appointments")]
+        "appointment.approve_and_tell" => waiting_booking(w).await,
+        "crm.offer.opened" => json!({"token": sent_offer(w).await.1}),
+        "crm.offer.nudge" => {
+            let (id, _) = sent_offer(w).await;
+            opened_long_ago(w, &id).await;
+            json!({"id": id, "body": karb_module_crm::NUDGE_TEXT})
+        }
+        // One rule on and one case for it: one card.
+        "proactive.scan" => {
+            let (id, _) = sent_offer(w).await;
+            opened_long_ago(w, &id).await;
+            let value = json!({"offer_enabled": true}).to_string();
+            sqlx::query(
+                r#"INSERT INTO settings ("group", value, version, updated_by, updated_at)
+                   VALUES ('proactive', ?, 1, 'k1', '2026-12-21T00:00:00.000Z')"#,
+            )
+            .bind(value)
+            .execute(&w.state.pool)
+            .await
+            .unwrap();
+            json!({})
+        }
         // The approved message: one SMS in the outbox, the lead marked.
         #[cfg(feature = "leads")]
         "lead.followup.send" => json!({"id": due_lead(w).await,
