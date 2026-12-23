@@ -232,6 +232,11 @@ const ALLOWED_MODULE_EDGES: &[(&str, &str)] = &[
     // so a second source is a new adapter, not a change here. No kernel route exists
     // for a page loader to read another module's data (plan Task 0, step 2).
     ("journeys", "licenses"),
+    // A follow-up to a lead goes out through the CRM's one sending door, on the
+    // caller's transaction, so do-not-contact, the opt-out line, quiet hours and
+    // the daily cap hold for it too (#970). A command call would run in a
+    // transaction of its own and could not be queued together with the lead's row.
+    ("leads", "crm"),
 ];
 
 #[test]
