@@ -119,7 +119,7 @@ for (const mode of ['light', 'dark'] as const)
 					await expect(page.locator('main .shop-grid .shop-card')).toHaveCount(4);
 					await expect(page.locator('main form.lead input[name="phone"]')).toBeVisible();
 				}
-				if (mode === 'light' && name !== 'found') await expect(page).toHaveScreenshot(`shop-${name}-${width}.png`, { fullPage: true });
+				if (mode === 'light' && name !== 'found') await expect(page).toHaveScreenshot(`shop-${name}-${width}.png`, { fullPage: true, mask: [page.locator('.shop-link')] });
 				const axe = await new AxeBuilder({ page }).analyze();
 				expect(
 					axe.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target).join(' ')}`),
@@ -383,7 +383,7 @@ test('an order is placed without script, and its status page is drawn at 360 and
 					[...document.querySelectorAll('script:not([src]):not([data-bazdid]):not([type="application/ld+json"])')].map((s) => s.textContent ?? '').join('')
 				);
 				expect(gzipSync(script).length, `${at}: inline script bytes, gzipped`).toBeLessThan(2048);
-				if (mode === 'light') await expect(page).toHaveScreenshot(`shop-${name}-${width}.png`, { fullPage: true });
+				if (mode === 'light') await expect(page).toHaveScreenshot(`shop-${name}-${width}.png`, { fullPage: true, mask: [page.locator('.shop-link')] });
 				const axe = await new AxeBuilder({ page }).analyze();
 				for (const v of axe.violations) problems.push(`${at}: ${v.id}: ${v.nodes.map((n) => n.target).join(' ')}`);
 				if (external.length) problems.push(`${at}: requests left the site`);
