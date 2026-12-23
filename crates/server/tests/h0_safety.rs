@@ -385,12 +385,14 @@ const PUBLIC_ROWS: &[(&str, Visitors)] = &[
     ("crm_business", Visitors::None),
     ("crm_contact", Visitors::None),
     ("crm_growth_asset", Visitors::None),
+    ("crm_offer_reply", Visitors::None),
     ("crm_opportunity", Visitors::None),
     ("crm_outreach_draft", Visitors::None),
     ("crm_outreach_settings", Visitors::None),
     ("crm_site_audit", Visitors::None),
     ("faq_item", Visitors::Flag("published")),
     ("fleet_customer_site", Visitors::None),
+    ("fleet_demo", Visitors::None),
     ("fleet_site_request", Visitors::None),
     ("kb_source", Visitors::None),
     ("lead", Visitors::None),
@@ -410,6 +412,7 @@ const PUBLIC_ROWS: &[(&str, Visitors)] = &[
     ("shop_category", Visitors::Flag("published")),
     ("shop_product", Visitors::Flag("published")),
     ("shop_request", Visitors::None),
+    ("studio_composition", Visitors::None),
 ];
 
 #[tokio::test]
