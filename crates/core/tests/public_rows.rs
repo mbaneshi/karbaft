@@ -124,10 +124,15 @@ struct T {
     owner: Ctx,
 }
 
+/// The same in one test run and never written here.
+fn test_password() -> String {
+    format!("pw-{}-rows", std::process::id())
+}
+
 async fn build(modules: Vec<Box<dyn Module>>) -> anyhow::Result<T> {
     let dir = tempfile::tempdir().unwrap();
     let pool = db::open(dir.path()).await.unwrap();
-    let owner = create_user(&pool, "owner", "pw-123456", "admin")
+    let owner = create_user(&pool, "owner", &test_password(), "admin")
         .await
         .unwrap();
     let mut commands = Commands::new(Arc::new(RolePolicy));
