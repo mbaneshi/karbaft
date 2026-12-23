@@ -329,7 +329,7 @@ async fn the_blend_is_painted_on_an_inner_span_only_when_the_key_is_set() {
         "{css}"
     );
     assert!(
-        css.contains(".tf::selection{-webkit-text-fill-color:currentColor}"),
+        css.contains(".tf::selection{background-color:var(--color-accent-default);color:var(--color-accent-on-accent);-webkit-text-fill-color:var(--color-accent-on-accent)}"),
         "{css}"
     );
     assert_eq!(css.matches("html[dir='rtl'] .tf{--tf-dir").count(), 1);

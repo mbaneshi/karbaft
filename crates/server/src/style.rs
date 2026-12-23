@@ -887,7 +887,7 @@ pub fn text_fill_css(theme: &ThemeSettings, page: &karb_core::site::PageDoc) -> 
         return walk.rules;
     }
     format!(
-        "@media not print{{@media not (forced-colors:active){{@supports ((-webkit-background-clip:text) or (background-clip:text)){{.tf{{--tf-dir:to right;padding-block:.15em;-webkit-box-decoration-break:clone;box-decoration-break:clone}}html[dir='rtl'] .tf{{--tf-dir:to left}}.tf::selection{{-webkit-text-fill-color:currentColor}}{}}}}}}}",
+        "@media not print{{@media not (forced-colors:active){{@supports ((-webkit-background-clip:text) or (background-clip:text)){{.tf{{--tf-dir:to right;padding-block:.15em;-webkit-box-decoration-break:clone;box-decoration-break:clone}}html[dir='rtl'] .tf{{--tf-dir:to left}}.tf::selection{{background-color:var(--color-accent-default);color:var(--color-accent-on-accent);-webkit-text-fill-color:var(--color-accent-on-accent)}}{}}}}}}}",
         walk.rules
     )
 }
