@@ -597,7 +597,7 @@
 										<span class="muted">{REQUESTS.failedAt}: <Ltr text={r.data.failed_step} /></span>
 									{/if}
 									{#if r.data.failed_reason}
-										<small class="muted said" data-testid="failed-reason">{REQUESTS.serverSaid} <Ltr text={r.data.failed_reason} /></small>
+										<small class="muted said" data-testid="failed-reason">{REQUESTS.serverSaid} <span class="said-line" dir="ltr"><Ltr text={r.data.failed_reason} /></span></small>
 									{/if}
 								{/if}
 								{#if st === 'link_failed'}<span class="muted">{REQUESTS.linkFailedHint}</span>{/if}
@@ -661,7 +661,12 @@
 	}
 	.said {
 		display: block;
+		max-inline-size: 36ch;
 		overflow-wrap: anywhere;
+	}
+	.said-line {
+		display: block;
+		text-align: start;
 	}
 	.steps {
 		list-style: none;
