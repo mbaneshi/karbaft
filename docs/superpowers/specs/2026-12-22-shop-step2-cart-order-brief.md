@@ -39,3 +39,5 @@ Later amendments (the review of the public side), which override the text above 
 - Card-to-card is offered only with a real card number (sixteen digits, not all zeros). The packs seed no card. Their delivery methods and payment settings are added only to a new site (`new_site_only`), so applying a pack never switches ordering or a way to pay on for a business already at work.
 - A payment claim is also an event of the order (`shop_order.payment_claimed`), written just after by a subscription and caused by the claim's own `created` event, which holds who sent it.
 - For the dashboard pull request: the order's timeline shows the buyer as the one who said "I have paid", read from the order's claims (`shop_payment_claim`, with its time), not the system that wrote the event.
+- A payment claim keeps the last four digits of the card or a tracking number of at most 12 digits; anything longer is refused, so no card number is stored.
+- How long orders are kept (two years) is to be confirmed by the founder.

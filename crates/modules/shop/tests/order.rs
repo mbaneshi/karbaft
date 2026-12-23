@@ -912,3 +912,44 @@ async fn waiting_orders_are_counted_without_naming_any() {
             .is_err()
     );
 }
+
+#[tokio::test]
+async fn a_claim_never_keeps_a_card_number() {
+    let st = store().await;
+    let (_, token) = placed(&st).await;
+    let page = format!("orders/{token}");
+    for typed in [
+        "6037991234567890",
+        "6037 9912 3456 7890",
+        "6037-9912-3456-7890",
+        "۶۰۳۷۹۹۱۲۳۴۵۶۷۸۹۰",
+        "۶۰۳۷ ۹۹۱۲ ۳۴۵۶ ۷۸۹۰",
+        "١٢٣٤-٥٦٧٨-٩٠١٢-٣",
+    ] {
+        let err = claim(&st, &page, typed).await.unwrap_err();
+        assert_eq!(
+            codes(err),
+            [("/data/digits".to_owned(), "digits".to_owned())]
+        );
+    }
+    assert!(st.s.list("shop_payment_claim").await.is_empty());
+    for (typed, kept) in [("۱۲ ۳۴", "1234"), ("123-456 789012", "123456789012")] {
+        claim(&st, &page, typed).await.unwrap();
+        let claims = st.s.list("shop_payment_claim").await;
+        assert!(
+            claims.iter().any(|c| c["data"]["digits"] == kept),
+            "{typed}"
+        );
+    }
+    // Nor by editing a claim afterwards.
+    let row = st.s.list("shop_payment_claim").await.remove(0);
+    let mut data = row["data"].clone();
+    data["digits"] = json!("6037991234567890");
+    let out =
+        st.s.run(
+            "shop_payment_claim.update",
+            json!({"id": row["id"], "data": data, "version": row["version"]}),
+        )
+        .await;
+    assert!(out.is_err(), "{out:?}");
+}
