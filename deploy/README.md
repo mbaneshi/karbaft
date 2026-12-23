@@ -1232,6 +1232,21 @@ of a provision (#332).
 
 Install (as root; a production step, only with the founder's go):
 
+On a host that has no site yet, first lay down what `karb-ctl` and
+`karb-host-ops` expect to find (the unit is `karb.service`, installed under its
+template name):
+
+```sh
+install -d -m 0755 -o root -g root /etc/karb /usr/local/lib/karb /usr/local/lib/karb/units /usr/local/lib/karb/versions
+for d in /etc/systemd/system /usr/local/lib/karb/units; do
+  install -m 0644 deploy/karb.service "$d/karb@.service"
+  install -m 0644 deploy/karb-backup@.service deploy/karb-backup@.timer deploy/karb-backup-alert@.service "$d/"
+done
+install -m 0644 -o root -g root /dev/null /etc/karb/instances   # empty; only on a new host
+```
+
+`ctl.env` and `instances` must not be writable by group or others.
+
 ```sh
 install -m 0755 -o root -g root deploy/karb-job-runner /usr/local/sbin/karb-job-runner
 install -m 0755 -o root -g root deploy/karb-ctl /usr/local/sbin/karb-ctl
