@@ -96,7 +96,7 @@ async function webp(page, png, width) {
 			canvas.width = image.width;
 			canvas.height = image.height;
 			canvas.getContext('2d').drawImage(image, 0, 0);
-			return canvas.toDataURL('image/webp', 0.8);
+			return canvas.toDataURL('image/webp', w < 200 ? 0.75 : 0.8);
 		},
 		[`data:image/png;base64,${png.toString('base64')}`, width]
 	);

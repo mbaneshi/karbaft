@@ -24,6 +24,7 @@ pub mod inbox;
 #[cfg(feature = "mcp")]
 pub mod mcp;
 pub mod modules;
+pub mod offer_preview;
 pub mod onboarding;
 pub mod outbox;
 pub mod overview;
@@ -74,6 +75,7 @@ const GROUPS: &[fn() -> Router<AppState>] = &[
     views::routes,
     #[cfg(feature = "mcp")]
     mcp::routes,
+    offer_preview::routes,
 ];
 
 /// All `/v1` routes, behind the same-origin guard for mutations.

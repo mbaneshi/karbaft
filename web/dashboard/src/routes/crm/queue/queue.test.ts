@@ -11,6 +11,7 @@ vi.mock('$lib/api/entities', async (orig) => {
 vi.mock('$lib/api/auth', () => ({ me: vi.fn() }));
 vi.mock('$lib/api/crm', () => ({
 	checkOutreach: vi.fn(),
+	closedBusinesses: vi.fn(),
 	approveOutreach: vi.fn(),
 	rejectOutreach: vi.fn(),
 	markSentOutreach: vi.fn(),
@@ -116,6 +117,7 @@ function setup(drafts: unknown[], settings: unknown[] = []) {
 beforeEach(() => {
 	vi.resetAllMocks();
 	vi.mocked(crm.reconcileOutreach).mockResolvedValue({ sent: 0, failed: 0 });
+	vi.mocked(crm.closedBusinesses).mockResolvedValue([]);
 	vi.mocked(auth.me).mockResolvedValue({ sub: 'u', username: 'o', perms: ['*:*'] } as auth.Me);
 });
 
@@ -174,6 +176,29 @@ describe('the approval queue page', () => {
 		expect(within(r).queryByRole('button', { name: /^تأیید و ارسال:/ })).toBeNull();
 		expect(within(r).getByRole('button', { name: /^رد:/ })).toBeInTheDocument();
 		expect(crm.approveOutreach).not.toHaveBeenCalled();
+	});
+
+	it('a draft approved before the business said no shows why, with no text and no button', async () => {
+		setup([draft('a', { state: 'approved' }), draft('b', { state: 'approved', opportunity: 'o2' })]);
+		const drafts = vi.mocked(entities.listEntities).getMockImplementation()!;
+		vi.mocked(entities.listEntities).mockImplementation((async (t: string, q: never) =>
+			t === 'crm_opportunity' ? page([row('o1', { business: 'b1' }), row('o2', { business: 'b2' })]) : drafts(t, q)) as never);
+		vi.mocked(crm.closedBusinesses).mockResolvedValue(['b1']);
+		render(Queue);
+		const rows = await screen.findAllByTestId('draft');
+		const closed = rows.find((r) => r.textContent?.includes(refusalMessage('do_not_contact')))!;
+		expect(closed.textContent).not.toContain('متن a');
+		expect(within(closed).queryByRole('button')).toBeNull();
+		const open = rows.find((r) => r.textContent?.includes('متن b'))!;
+		expect(within(open).getByRole('button')).toBeInTheDocument();
+	});
+
+	it('shows no approved text when the list of the closed cannot be read', async () => {
+		setup([draft('a', { state: 'approved' })]);
+		vi.mocked(crm.closedBusinesses).mockRejectedValue(new Error('boom'));
+		render(Queue);
+		await waitFor(() => expect(screen.getByRole('alert')).toBeInTheDocument());
+		expect(screen.queryByText('متن a')).toBeNull();
 	});
 
 	it('a failed check call shows no approve button either', async () => {

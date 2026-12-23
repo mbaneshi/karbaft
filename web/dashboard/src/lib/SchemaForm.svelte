@@ -144,7 +144,14 @@
 			<Boolean {id} {label} hint={field['x-hint']} {error} bind:value={value[name] as boolean} />
 		{:else}
 			{@const Widget = widgetComponent(widget)}
-			<Widget {id} {label} {field} {error} bind:value={value[name]} />
+			{#if field.readOnly && widget !== 'textarea'}
+				<!-- Filled by the system: every control in it is off; a textarea stays readable. -->
+				<fieldset class="system" disabled>
+					<Widget {id} {label} {field} {error} bind:value={value[name]} />
+				</fieldset>
+			{:else}
+				<Widget {id} {label} {field} {error} bind:value={value[name]} />
+			{/if}
 		{/if}
 		{#if (widget === 'boolean' || widget === 'number' || widget === 'multi') && isNullable(field) && (reset ? reset.show(name) : value[name] != null)}
 			<div class="reset">
@@ -173,6 +180,12 @@
 		display: flex;
 		flex-direction: column;
 		min-inline-size: 0;
+	}
+	.system {
+		min-inline-size: 0;
+		margin: 0;
+		padding: 0;
+		border: 0;
 	}
 	.reset {
 		margin-block-end: 0.25rem;
