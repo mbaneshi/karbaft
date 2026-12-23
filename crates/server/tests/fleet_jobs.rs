@@ -455,6 +455,13 @@ async fn ready_sends_link_and_stores_no_token() {
         "{}",
         sent[0].1
     );
+    // The whole text, byte for byte (brand golden).
+    assert_eq!(
+        sent[0].1,
+        format!(
+            "کاربافت: سایت «کلینیک لبخند» ساخته شد. برای گذاشتن رمز ورود این پیوند را باز کنید (یک بار، تا ۷۲ ساعت):\nhttps://demo-one.demo.karbaft.ir/admin/setup?token={TOKEN}"
+        )
+    );
     let row = w.row(&id).await;
     assert_eq!(row["state"], "ready");
     assert_eq!(row["link_sent"], true);

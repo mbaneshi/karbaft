@@ -141,6 +141,8 @@ async fn request_sends_rial_and_redirects_to_startpay() {
     assert_eq!(b["currency"], "IRR");
     assert_eq!(b["callback_url"], "https://site.example/pay/callback");
     assert_eq!(b["metadata"]["order_id"], "topup:abc");
+    // What the payer reads on the gateway page.
+    assert_eq!(b["description"], "KarBaft payment");
 }
 
 #[tokio::test]
