@@ -36,6 +36,7 @@
 		count = $bindable(0),
 		placed = $bindable([]),
 		under,
+		current = $bindable(null),
 		placedRecords = $bindable([]),
 		records,
 		onproposal
@@ -66,6 +67,8 @@
 		under?: Snippet<[string]>;
 		/** The changeset ids now drawn under a reply; the screen shows the others itself. */
 		placed?: string[];
+		/** The id of the conversation on screen; null before the first turn. */
+		current?: string | null;
 		/** Draws the records a reply proposed (given their proposal ids) under it. */
 		records?: Snippet<[string[]]>;
 		/** The proposal ids now drawn under a reply. */
@@ -209,6 +212,35 @@
 		text = t;
 		await tick();
 		document.getElementById(boxId)?.focus();
+	}
+
+	$effect(() => {
+		current = conversationId;
+	});
+
+	/**
+	 * Shows an earlier conversation and carries on in it. The one on screen
+	 * stays until the other has loaded; what is in the box stays.
+	 */
+	export async function open(id: string): Promise<boolean> {
+		if (busy) return false;
+		busy = true;
+		failure = '';
+		try {
+			const found = (await conversation(id)).messages;
+			links = {};
+			rows = {};
+			if (linkKey) readLinks(id);
+			messages = found;
+			conversationId = id;
+			if (storageKey) sessionStorage.setItem(storageKey, id);
+			return true;
+		} catch (e) {
+			failure = message(e);
+			return false;
+		} finally {
+			busy = false;
+		}
 	}
 
 	/** Forgets the conversation (and its stored id) and shows the examples again. */

@@ -5,7 +5,7 @@ vi.mock('$app/paths', () => ({ base: '' }));
 vi.mock('$app/state', () => ({ page: { url: new URL('http://localhost/agent'), params: {} } }));
 vi.mock('$lib/api/agent', async (orig) => {
 	const real = await orig<typeof import('$lib/api/agent')>();
-	return { ...real, chat: vi.fn(), conversation: vi.fn(), changesets: vi.fn(), changeset: vi.fn(), changesetPreview: vi.fn() };
+	return { ...real, chat: vi.fn(), conversations: vi.fn(), conversation: vi.fn(), changesets: vi.fn(), changeset: vi.fn(), changesetPreview: vi.fn() };
 });
 
 vi.mock('$lib/api/inbox', () => ({ inbox: vi.fn() }));
@@ -415,6 +415,49 @@ describe('a proposed record can be corrected and saved as one\'s own', () => {
 		const card = await ask();
 		expect(card.getByRole('button', { name: INBOX.approve })).toBeInTheDocument();
 		expect(card.queryByRole('button', { name: AGENT.editRecord })).toBeNull();
+	});
+});
+
+describe('earlier conversations', () => {
+	const list = [
+		{ id: 'k2', title: 'ساعت کار را عوض کن', updated_at: '2026-12-22T09:00:00Z' },
+		{ id: 'k1', title: '', updated_at: '2026-12-20T09:00:00Z' }
+	];
+	async function openList() {
+		render(Page);
+		await fireEvent.click(screen.getByRole('button', { name: AGENT.past }));
+		return within(await screen.findByRole('dialog'));
+	}
+
+	it('lists what was typed, and a plain name where nothing was', async () => {
+		vi.mocked(api.conversations).mockResolvedValue({ conversations: list });
+		const sheet = await openList();
+		expect(await sheet.findByText('ساعت کار را عوض کن')).toBeInTheDocument();
+		expect(sheet.getByText(AGENT.untitled)).toBeInTheDocument();
+		expect(sheet.getByText(AGENT.pastKept)).toBeInTheDocument();
+	});
+
+	it('choosing one shows it, closes the list and carries on in it', async () => {
+		vi.mocked(api.conversations).mockResolvedValue({ conversations: list });
+		vi.mocked(api.conversation).mockResolvedValue({ messages: [{ role: 'user', content: 'ساعت کار را عوض کن' }, { role: 'assistant', content: 'پیشنهاد دادم.' }] });
+		vi.mocked(api.chat).mockResolvedValue({ conversation_id: 'k2', reply: 'باشد.', changeset_id: null });
+		const sheet = await openList();
+		await fireEvent.click(await sheet.findByRole('button', { name: /ساعت کار/ }));
+		expect(await screen.findByText('پیشنهاد دادم.')).toBeInTheDocument();
+		await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+		expect(sessionStorage.getItem('agent.conversation')).toBe('k2');
+		const box = screen.getByRole('textbox');
+		await fireEvent.input(box, { target: { value: 'ممنون' } });
+		await fireEvent.keyDown(box, { key: 'Enter' });
+		await waitFor(() => expect(api.chat).toHaveBeenCalled());
+		expect(vi.mocked(api.chat).mock.calls[0][1]).toBe('k2');
+	});
+
+	it('says so when there is none, and offers a retry when the list fails', async () => {
+		vi.mocked(api.conversations).mockRejectedValueOnce(new Error('down')).mockResolvedValue({ conversations: [] });
+		const sheet = await openList();
+		await fireEvent.click(await sheet.findByRole('button', { name: AGENT.retry }));
+		expect(await sheet.findByText(AGENT.noPast)).toBeInTheDocument();
 	});
 });
 
