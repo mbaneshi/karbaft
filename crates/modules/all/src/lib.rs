@@ -36,6 +36,8 @@ pub fn all() -> Vec<Box<dyn Module>> {
     modules.push(Box::new(karb_module_redirects::Redirects));
     #[cfg(feature = "aliases")]
     modules.push(Box::new(karb_module_aliases::Aliases));
+    #[cfg(feature = "work")]
+    modules.push(Box::new(karb_module_work::Work));
     #[cfg(feature = "mcp")]
     modules.push(Box::new(karb_module_mcp::Mcp));
     modules

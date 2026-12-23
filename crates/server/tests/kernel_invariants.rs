@@ -625,6 +625,7 @@ fn sample(type_: &str, n: u32) -> Value {
             "in_stock": true, "photos": [], "attributes": [], "published": true}),
         "shop_request" => json!({"name": format!("مریم {n}"), "phone": "09121234567",
             "message": "سلام", "page": "home", "product": "k1-shop-product"}),
+        "work_task" => json!({"title": format!("کار {n}"), "due": "2026-12-23"}),
         "redirects_rule" => json!({"from": format!("/k1-old-{n}"), "to": format!("/k1-new-{n}"),
             "kind": "moved"}),
         "alias" => {
@@ -1549,6 +1550,24 @@ async fn prepare(w: &World, name: &str) -> Value {
         "lead.followup.due" => json!({"entity_type": "lead",
             "entity_id": waiting_lead(w).await, "event": "lead.created",
             "at": "2026-12-22T09:00:00Z"}),
+        // The task rules: the command a rule runs, on one made-up key.
+        "work.ensure" => ensure_task(),
+        "work.close" => {
+            run_owner(w, "work.ensure", ensure_task()).await;
+            json!({"key": "request:probe", "state": "done"})
+        }
+        // The rules job with a rule on and one new request: one task, one event.
+        #[cfg(feature = "leads")]
+        "work.rules" => {
+            run_owner(
+                w,
+                "settings.update",
+                json!({"group": "task_rules", "version": 0, "value": {"new_request": true}}),
+            )
+            .await;
+            waiting_lead(w).await;
+            json!({})
+        }
         // Read only (listed in READS).
         "lead.followup.check" => json!({"id": waiting_lead(w).await}),
         "lead.followup.claim" => json!({"id": waiting_lead(w).await}),
@@ -2199,6 +2218,11 @@ async fn appointment_clinic(w: &World) -> Clinic {
         last: last["start"].as_str().unwrap().to_owned(),
         token: last["token"].as_str().unwrap().to_owned(),
     }
+}
+
+fn ensure_task() -> Value {
+    json!({"rule": "new_request", "key": "request:probe", "title": "تماس", "kind": "call",
+           "due": "2026-12-23", "about": "request", "about_id": "probe"})
 }
 
 fn prepare_plan() -> Value {

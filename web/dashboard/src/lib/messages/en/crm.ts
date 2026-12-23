@@ -58,6 +58,11 @@ export const CRM = {
 
 	followUpsTitle: 'Today\'s follow-ups',
 	followUpsNone: 'No follow-ups are left for today.',
+	todayTitle: 'Today',
+	todayNone: 'Nothing is left for today.',
+	taskDone: 'Done',
+	taskFailed: 'Not saved; try again.',
+	allTasks: 'All tasks',
 	followUpsAll: 'Sales pipeline',
 
 	funnelTitle: 'Sales funnel',

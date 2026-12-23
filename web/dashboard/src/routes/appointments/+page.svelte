@@ -21,8 +21,9 @@
 	let off = $state(false);
 	let failure = $state('');
 	let day = $state<DayOut | null>(null);
-	/** A link from the home screen names its day (`?day=YYYY-MM-DD`). */
-	const asked = typeof location === 'undefined' ? null : new URLSearchParams(location.search).get('day');
+	/** A link names its day: `?day=` from the home screen, `?date=` from a task. */
+	const query = new URLSearchParams(typeof location === 'undefined' ? '' : location.search);
+	const asked = query.get('day') ?? query.get('date');
 	let date = $state<string | null>(asked && fromIso(asked) ? asked : toIso(today()));
 	/** What is booked in the seven days after today, said while today is shown. */
 	let week = $state<UpcomingBooking[]>([]);

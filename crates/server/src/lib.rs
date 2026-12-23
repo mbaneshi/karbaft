@@ -59,3 +59,4 @@ pub mod translations_view;
 pub mod views;
 pub mod whats_new;
 pub mod wording;
+pub mod work_rules;

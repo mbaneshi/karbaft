@@ -59,6 +59,7 @@ const WITHHELD_TYPES: &[(&str, &str)] = &[
         "studio_composition",
         "drafts of social pictures, not what the site shows",
     ),
+    ("work_task", "a task's free text may name a person"),
 ];
 
 /// Settings groups that are **not** exported, each with its reason.
@@ -70,6 +71,10 @@ const WITHHELD_GROUPS: &[(&str, &str)] = &[
     ),
     ("control_room", "the operator's fleet settings"),
     ("notify", "the owner's alert targets"),
+    (
+        "task_rules",
+        "which tasks the owner asks for; nothing a visitor sees",
+    ),
 ];
 
 async fn site() -> (AppState, tempfile::TempDir) {

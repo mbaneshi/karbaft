@@ -12,7 +12,7 @@ name = "karb"
 path = "src/main.rs"
 
 [features]
-default = ["leads", "appointments", "shop", "licenses", "journeys", "redirects", "seo", "aliases", "studio"]
+default = ["leads", "appointments", "shop", "licenses", "journeys", "redirects", "seo", "aliases", "studio", "work"]
 # The leads module (visitor intake of personal data). Off for builds that
 # must carry no lead surface. Production ships every default feature since
 # 2026-12-22 (the founder's decision); before that, `leads` only.
@@ -34,6 +34,7 @@ content = ["karb-modules/content"]
 # Old addresses answer 301 or 410 (NC-14): a site moved from another stack keeps its links.
 redirects = ["karb-modules/redirects"]
 aliases = ["karb-modules/aliases"]
+work = ["karb-modules/work"]
 # Titles, descriptions, canonical, Open Graph and JSON-LD per address (NC-15).
 seo = ["karb-modules/seo"]
 # The MCP door: outside agents reach the site at `/v1/mcp` with an access key (#459). Off unless a build asks for it.
