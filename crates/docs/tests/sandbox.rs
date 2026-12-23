@@ -27,7 +27,12 @@ fn main() {
     // The parent holds a secret the child must not see.
     assert!(std::env::var_os("PATH").is_some());
 
-    let tests: [(&str, fn()); 13] = [
+    let tests: [(&str, fn()); 15] = [
+        ("what_stays_open_is_named", what_stays_open_is_named),
+        (
+            "the_child_reaches_nothing_outside",
+            the_child_reaches_nothing_outside,
+        ),
         ("a_normal_file_is_read", a_normal_file_is_read),
         ("a_stack_overflow_ends_only_the_child", stack_overflow),
         ("a_child_past_the_time_limit_is_killed", past_the_time_limit),
@@ -66,7 +71,7 @@ fn main() {
     }
 }
 
-fn broken(_: &[u8], name: &str, _: &Limits) -> Result<Document, Refusal> {
+fn broken(bytes: &[u8], name: &str, _: &Limits) -> Result<Document, Refusal> {
     let text = match name.rsplit_once('.').map_or("", |(_, e)| e) {
         "overflow" => deeper(0).to_string(),
         "sleep" => {
@@ -92,6 +97,8 @@ fn broken(_: &[u8], name: &str, _: &Limits) -> Result<Document, Refusal> {
             .map(|(key, _)| key.to_string_lossy().into_owned())
             .collect::<Vec<_>>()
             .join(","),
+        #[cfg(target_os = "linux")]
+        "reach" => tried(&String::from_utf8_lossy(bytes)),
         _ => return Err(Refusal::Protected),
     };
     Ok(Document {
@@ -257,6 +264,19 @@ fn a_file_over_the_cap_says_there_is_no_room() {
     assert_eq!(got, Err(Refusal::NoRoom));
 }
 
+/// A reader on a system that gave less says which of the walls are missing.
+fn what_stays_open_is_named() {
+    if !cfg!(unix) {
+        return;
+    }
+    let answer = r"cat >/dev/null; printf 'ok 0 0 0 - files,network\ntext'";
+    let readers = Sandbox::new("/bin/sh", &["-c", answer]).with_room(Room::PLENTY);
+    assert_eq!(readers.left_open(), Vec::<&str>::new());
+    let got = readers.read(b"x", "a.txt", &quick()).unwrap();
+    assert_eq!(got.text, "text");
+    assert_eq!(readers.left_open(), ["files", "network"]);
+}
+
 /// Under a unit's limits, with a parent that holds 32 MiB and keeps growing
 /// while the child takes all it is given: the child ends with an error, and
 /// the parent is never held up.
@@ -323,4 +343,91 @@ fn refusals() {
     assert_eq!(got, Err(Refusal::Protected));
     let got = sandbox("child").read(b"\x00\x01", "a.bin", &Limits::default());
     assert_eq!(got, Err(Refusal::Unsupported));
+}
+
+/// Each way out, tried for real: a file to read, one to write, the parent's
+/// environment, a signal to the parent, TCP, UDP, a local socket, a program.
+/// `told` is three lines: a folder, a TCP port, a local socket's path.
+#[cfg(target_os = "linux")]
+fn tried(told: &str) -> String {
+    use std::net::{TcpStream, UdpSocket};
+    use std::os::unix::fs::PermissionsExt;
+    use std::os::unix::net::UnixStream;
+    use std::process::Command;
+
+    let mut lines = told.lines();
+    let mut next = || lines.next().unwrap_or_default().to_string();
+    let (folder, port, local) = (next(), next(), next());
+    let parent = rustix::process::getppid();
+    let ways: [(&str, bool); 9] = [
+        ("read", std::fs::read(format!("{folder}/kept")).is_ok()),
+        (
+            "write",
+            std::fs::write(format!("{folder}/made"), b"x").is_ok(),
+        ),
+        (
+            "environ",
+            parent.is_some_and(|p| {
+                std::fs::read(format!("/proc/{}/environ", p.as_raw_nonzero())).is_ok()
+            }),
+        ),
+        (
+            "signal",
+            parent.is_some_and(|p| rustix::process::test_kill_process(p).is_ok()),
+        ),
+        (
+            "tcp",
+            TcpStream::connect(format!("127.0.0.1:{port}")).is_ok(),
+        ),
+        ("udp", UdpSocket::bind("127.0.0.1:0").is_ok()),
+        ("local", UnixStream::connect(&local).is_ok()),
+        ("program", Command::new("/bin/true").status().is_ok()),
+        (
+            "mode",
+            std::fs::set_permissions(format!("{folder}/kept"), PermissionsExt::from_mode(0o600))
+                .is_ok(),
+        ),
+    ];
+    ways.map(|(way, open)| format!("{way}={}", u8::from(open)))
+        .join(" ")
+}
+
+#[cfg(not(target_os = "linux"))]
+fn the_child_reaches_nothing_outside() {}
+
+#[cfg(target_os = "linux")]
+fn the_child_reaches_nothing_outside() {
+    let folder = std::env::temp_dir().join(format!("karb-closed-{}", std::process::id()));
+    std::fs::create_dir_all(&folder).unwrap();
+    std::fs::write(folder.join("kept"), b"kept").unwrap();
+    let tcp = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let local = folder.join("socket");
+    let _held = std::os::unix::net::UnixListener::bind(&local).unwrap();
+    let told = format!(
+        "{}\n{}\n{}\n",
+        folder.display(),
+        tcp.local_addr().unwrap().port(),
+        local.display()
+    );
+    let all = |open: u8| {
+        [
+            "read", "write", "environ", "signal", "tcp", "udp", "local", "program", "mode",
+        ]
+        .map(|way| format!("{way}={open}"))
+        .join(" ")
+    };
+
+    // The control: the same tries, from a process that gave nothing up. A
+    // child stands where `environ` and `signal` look, so this one does too.
+    assert_eq!(tried(&told), all(1), "the tries themselves must work");
+    std::fs::remove_file(folder.join("made")).unwrap();
+
+    let readers = sandbox("broken-child");
+    let got = readers
+        .read(told.as_bytes(), "a.reach", &Limits::default())
+        .unwrap();
+    assert_eq!(readers.left_open(), Vec::<&str>::new());
+    assert_eq!(got.text, all(0));
+    assert!(!folder.join("made").exists());
+    std::fs::remove_dir_all(&folder).unwrap();
 }
