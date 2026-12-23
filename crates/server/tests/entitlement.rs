@@ -1741,15 +1741,25 @@ async fn after_the_end_a_signed_in_person_still_reads_and_nothing_else_does() {
         )
         .await;
     assert_eq!(status, StatusCode::OK, "{made}");
-    // One doctor, one booking and one new order, as rows.
+    // A running deal makes the business a client; one doctor, one booking
+    // and one new order, as rows.
     for (table, id, data) in [
-        ("appointments_provider", "p1", json!({"name": "دکتر الف"})),
+        (
+            "appointments_provider",
+            "p1",
+            json!({"name": "دکتر الف", "location": "l1"}),
+        ),
         (
             "appointments_booking",
             "b1",
             json!({"provider": "p1", "status": "booked", "name": "سارا",
                 "local_date": "2030-01-05", "start_at": "2030-01-05T06:00:00.000Z",
                 "end_at": "2030-01-05T06:30:00.000Z"}),
+        ),
+        (
+            "crm_crm_opportunity",
+            "d1",
+            json!({"title": "کلینیک الف", "business": made["id"], "stage": "active"}),
         ),
         (
             "shop_shop_order",
@@ -1785,7 +1795,7 @@ async fn after_the_end_a_signed_in_person_still_reads_and_nothing_else_does() {
         .execute(&t.state.pool)
         .await
         .unwrap();
-    t.run_as_system("entitlement:sweep", "entitlement.sweep")
+    t.run_as_system("entitlement:system", "entitlement.expire")
         .await;
     for module in ["shop", "appointments", "crm"] {
         assert!(!t.state.modules.is_enabled(module), "{module}");
@@ -1850,6 +1860,7 @@ async fn a_module_never_given_answers_no_read() {
     for (module, command) in READS {
         assert!(!t.state.modules.is_enabled(module), "{module}");
         let (status, body) = run(&t, &t.cookie, command).await;
-        assert_eq!(status, StatusCode::CONFLICT, "{command}: {body}");
+        assert_eq!(status, StatusCode::NOT_FOUND, "{command}: {body}");
+        assert!(body.contains("module.disabled"), "{command}: {body}");
     }
 }
