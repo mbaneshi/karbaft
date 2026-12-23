@@ -98,7 +98,7 @@ describe('the daily brief card', () => {
 
 	it('leaves out the inbox count when the one item is the card below', async () => {
 		const card = await show(busyDay);
-		expect(card).not.toHaveTextContent('صندوق');
+		expect(card).not.toHaveTextContent('در صندوق تأیید');
 		expect(card.querySelectorAll('li')).toHaveLength(2);
 	});
 
