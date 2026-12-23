@@ -233,6 +233,9 @@ fn primitive(type_: &str) -> &'static [&'static str] {
             ".facts-list dt{color:var(--color-text-muted)}",
             ".facts-list dd{margin-inline:0}",
             ".facts-list a{display:inline-flex;align-items:center;min-block-size:var(--size-touch)}",
+        ],
+        // The one-line look of `facts`, only on a page that uses it.
+        "facts_line" => &[
             // The one-line look: facts start at the reading start and wrap there. Each fact
             // carries a dot before it, drawn outside its own start edge, in the room the fact
             // before it leaves at its end; the list clips what is outside its own box, so the
@@ -241,6 +244,9 @@ fn primitive(type_: &str) -> &'static [&'static str] {
             ".facts-line>div{display:flex;align-items:baseline;gap:.4rem;position:relative;padding-inline-end:1.25rem}",
             ".facts-line>div::before{content:\"\";position:absolute;inset-inline-start:-.75rem;inset-block-start:50%;inline-size:.25rem;block-size:.25rem;border-radius:50%;background:var(--color-border-strong);translate:0 -50%}",
             ".facts-line dd{font-weight:700}",
+        ],
+        // The cells look of `facts`, only on a page that uses it.
+        "facts_cells" => &[
             ".facts-list.facts-cells{gap:var(--space-gap-stack);grid-template-columns:repeat(auto-fit,minmax(min(100%,max(12rem,22%)),1fr))}",
         ],
         // A brand button (ADR 0035's step names only). Its face takes the

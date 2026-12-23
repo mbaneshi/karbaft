@@ -209,5 +209,9 @@ async fn the_other_looks_are_unchanged() {
             body.contains(&format!(r#"<dl class="facts-list facts-{v}">"#)),
             "{v}"
         );
+        // A page sends the rules of the looks it uses, not the others'.
+        let css = page_style(&html);
+        assert!(!css.contains(".facts-line"), "{v}: {css}");
+        assert_eq!(css.contains(".facts-cells"), v == "cells", "{v}");
     }
 }
