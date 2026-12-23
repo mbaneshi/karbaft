@@ -33,8 +33,9 @@ a page that is not (an atlas page, a page in another language) keeps pointing
 at the original site, so nothing answers 404 while the rest is moved.
 
 Atlas pages carry their own scripts and are counted in the report, not
-imported; so are pages under a language folder (`/en/...`): a translation
-lives beside its page (ADR 0028), not in a second copy of the site.
+imported. Pages under a language folder (`/en/...`) are not pages of their own:
+a translation lives beside its page (ADR 0028). With `--english` they are read
+into `translations.json`, to load with `karb translations import`.
 Re-running gives the same pack; `karb pack apply` only adds what is missing.
 """
 import argparse
@@ -543,7 +544,7 @@ def chrome_of(site, h, primary):
     return {"name": brand[:120], "tagline": "", "primary_color": primary, "show_tagline": False}, chrome
 
 
-def simple_page(site, path, slug, h):
+def simple_page(site, path, slug, h, rewrite=None):
     main = between(h, r"<main[^>]*>", "</main>") or h
     if not re.search(r"<h1\b", main) and re.search(r"<h1\b", header_of(h)):
         main = header_of(h) + main
@@ -554,7 +555,8 @@ def simple_page(site, path, slug, h):
     def link(href):
         if href.startswith("#"):
             return href if href[1:] in own_ids else None
-        return site.path_of(path, href)
+        to = site.path_of(path, href)
+        return rewrite(to) if rewrite else to
 
     md, formulas, dropped = convert(main, link)
     page = {
@@ -599,8 +601,82 @@ def folder_of(path):
     return path[: -len("/index.html")] if path.endswith("/index.html") and path != "/index.html" else None
 
 
-def build(site, pages_html):
-    """`pages_html`: {path: html}. Returns the pack dict and a report text."""
+def fit_parts(parts, count):
+    """The same text as `count` parts, cut and joined at paragraphs only, or
+    `None` when there are too few paragraphs to cut."""
+    parts = list(parts)
+    while len(parts) > count:
+        i = min(range(len(parts) - 1), key=lambda i: len(parts[i]) + len(parts[i + 1]))
+        parts[i:i + 2] = [parts[i] + "\n\n" + parts[i + 1]]
+    while len(parts) < count:
+        longest = max(range(len(parts)), key=lambda i: len(parts[i]))
+        size = len(parts[longest].encode("utf-8"))
+        halves = split_markdown(parts[longest], size // 2)
+        if len(halves) < 2:
+            return None
+        parts[longest:longest + 1] = [halves[0], "\n\n".join(halves[1:])]
+    return parts
+
+
+def english_path(path):
+    """Where the English copy of an imported plain page stands, or `None`:
+    the library has no English copy."""
+    return None if path.startswith("/library/") else "/en" + path
+
+
+def translations_of(site, pages_html, pages, slug_at, chrome):
+    """Rows for `karb translations import`: each plain page that has an
+    English copy, then the name, menu and footer of the English home page.
+    Returns the rows and the slugs left out because the two copies do not
+    split into the same number of blocks."""
+
+    def by_slug(to):
+        # The language prefix is added to a page's own address (`/about`), not
+        # to the old `.html` one, so English links name the page.
+        address, _, frag = to.partition("#")
+        slug = slug_at.get(normal(address)) if address.startswith("/") else None
+        if slug is None:
+            return to
+        return ("/" if slug == "home" else "/" + slug) + ("#" + frag if frag else "")
+
+    rows, uneven, home_en = [], [], None
+    for path, slug, page in pages:
+        other = english_path(path)
+        h = pages_html.get(other) if other else None
+        if not h:
+            continue
+        if slug == "home":
+            home_en = h
+        en = simple_page(site, path, slug, h, rewrite=by_slug)[0]
+        base = page["doc"]["sections"][0]["blocks"]
+        blocks = fit_parts([b["props"]["markdown"] for b in en["doc"]["sections"][0]["blocks"]], len(base))
+        if blocks is None:
+            uneven.append(slug)
+            continue
+        fields = {"title": en["title"]}
+        for a, b in zip(base, blocks):
+            fields[f"block:{a['id']}/markdown"] = b
+        rows.append({"target": "page:" + page["slug"], "lang": "en", "published": True, "fields": fields})
+    if home_en and chrome:
+        settings, en_chrome = chrome_of(site, home_en, PRIMARY)
+        if settings:
+            rows.append({"target": "settings:site", "lang": "en", "published": True,
+                         "fields": {"name": settings["name"]}})
+            fields = {}
+            for kind, key in (("menu", "menu"), ("footer_link", "footer_links")):
+                if len(chrome[key]) == len(en_chrome[key]):
+                    for a, b in zip(chrome[key], en_chrome[key]):
+                        fields[f"{kind}:{a['href']}/label"] = b["label"]
+            if chrome.get("footer_note") and en_chrome.get("footer_note"):
+                fields["footer_note"] = en_chrome["footer_note"]
+            rows.append({"target": "settings:chrome", "lang": "en", "published": True, "fields": fields})
+    return rows, uneven
+
+
+def build(site, pages_html, english=False):
+    """`pages_html`: {path: html}. Returns the pack dict and a report text.
+    With `english`, the pack also switches English on and carries the rows of
+    a translations file under `translations`."""
     pages, seed, rep = [], [], {}
     plans = {path: plan(path) for path in pages_html}
     left = {k: sum(1 for kind, _ in plans.values() if kind == k) for k in ("atlas", "language", "other")}
@@ -615,6 +691,7 @@ def build(site, pages_html):
     site.known, site.outside = known, 0
     slugs, taken, n_alias = set(), 0, 0
     home_html, settings, chrome = None, None, None
+    built, slug_at, rows, uneven = [], {}, [], []
     try:
         for path in wanted:
             h = pages_html[path]
@@ -630,6 +707,12 @@ def build(site, pages_html):
                 if not path.startswith("/library/") and slug != "home":
                     info["course"] = "site pages"
             pages.append(page)
+            built.append((path, slug, page))
+            slug_at[normal(path)] = page["slug"]
+            if folder_of(path):
+                slug_at[normal(folder_of(path))] = page["slug"]
+            if slug == "home":
+                slug_at["/"] = slug_at["/index.html"] = "home"
             r = rep.setdefault(info["course"], {"pages": 0, "formulas": 0, "dropped_links": 0})
             r["pages"] += 1
             r["formulas"] += info["formulas"]
@@ -652,6 +735,8 @@ def build(site, pages_html):
         if home_html:
             settings, chrome = chrome_of(site, home_html, PRIMARY)
         outside = site.outside
+        if english:
+            rows, uneven = translations_of(site, pages_html, built, slug_at, chrome)
     finally:
         site.known, site.outside = None, 0
     pack = {
@@ -663,12 +748,27 @@ def build(site, pages_html):
     }
     if settings:
         pack["site"], pack["chrome"] = settings, chrome
+    if english:
+        pack["languages"], pack["translations"] = {"base": "fa", "enabled": ["en"]}, rows
+        # An alias cannot stand under a language prefix, so each old English
+        # address is sent on to the translated page.
+        pack["modules"].append("redirects")
+        english = {r["target"].removeprefix("page:") for r in rows}
+        for path, slug, page in built:
+            if page["slug"] in english:
+                old, new = ("/en/index.html", "/en") if slug == "home" else (english_path(path), "/en/" + page["slug"])
+                seed.append({"type": "redirects_rule", "key": "en-" + page["slug"],
+                             "data": {"from": normal(old), "to": new, "kind": "moved"}})
+        left["language"] -= sum(1 for r in rows if r["target"].startswith("page:"))
     lines = [f"pages {len(pages)}, aliases {n_alias}, atlas pages left out {left['atlas']}",
              f"pages in another language left out {left['language']}",
              f"other addresses left out {left['other']}, pages left out because their slug was taken {taken}",
              f"links left pointing at the original {outside}"]
     for c, r in sorted(rep.items()):
         lines.append(f"{c}: {r['pages']} pages, {r['formulas']} formulas, {r['dropped_links']} links dropped")
+    if english:
+        lines.append(f"English pages {sum(1 for r in rows if r['target'].startswith('page:'))}, "
+                     f"left out because the two copies split differently {len(uneven)}")
     return pack, "\n".join(lines) + "\n"
 
 
@@ -691,6 +791,8 @@ def main(argv=None):
     ap.add_argument("--from-dir", help="read saved pages from this folder (path with / as __)")
     ap.add_argument("--limit", type=int, default=0)
     ap.add_argument("--cache", help="keep fetched pages in this folder and reuse them")
+    ap.add_argument("--english", action="store_true",
+                    help="also read /en/ copies and write translations.json for `karb translations import`")
     ap.add_argument("--delay", type=float, default=0.3, help="seconds to wait after each page fetched")
     a = ap.parse_args(argv)
     site = Site(a.base)
@@ -706,8 +808,9 @@ def main(argv=None):
             paths = paths[: a.limit]
         if a.cache:
             os.makedirs(a.cache, exist_ok=True)
+        wanted_en = {english_path(p) for p in paths if plan(p)[0] == "page"} if a.english else set()
         for p in paths:
-            if plan(p)[0] not in ("chapter", "page"):
+            if plan(p)[0] not in ("chapter", "page") and p not in wanted_en:
                 pages_html[p] = ""  # counted in the report, never fetched
                 continue
             cached = os.path.join(a.cache, p.strip("/").replace("/", "__") + ".html") if a.cache else None
@@ -722,10 +825,14 @@ def main(argv=None):
             else:
                 sys.stderr.write(f"not fetched ({s}): {p}\n")
             time.sleep(a.delay)
-    pack, report = build(site, pages_html)
+    pack, report = build(site, pages_html, english=a.english)
+    rows = pack.pop("translations", None)
     os.makedirs(a.out, exist_ok=True)
     with open(os.path.join(a.out, "pack.json"), "w", encoding="utf-8") as f:
         json.dump(pack, f, ensure_ascii=False, indent=1)
+    if rows is not None:
+        with open(os.path.join(a.out, "translations.json"), "w", encoding="utf-8") as f:
+            json.dump(rows, f, ensure_ascii=False, indent=1)
     with open(os.path.join(a.out, "report.txt"), "w", encoding="utf-8") as f:
         f.write(report)
     sys.stdout.write(report)
