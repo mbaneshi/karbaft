@@ -34,6 +34,12 @@ use sqlx::{Sqlite, SqlitePool, Transaction};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, OnceLock};
 
+mod record;
+pub(crate) use record::Record;
+pub use record::{
+    CloseAttempt, GatewayAnswer, HeldPayments, Paid, PaidFuture, PaidHook, Payable, RecordPayment,
+};
+
 /// The smallest top-up: 1,000 toman.
 pub const MIN_TOPUP_RIAL: i64 = 10_000;
 /// The largest single top-up: 50,000,000 toman (the usual per-payment
@@ -131,6 +137,8 @@ pub struct Payments {
     pool: SqlitePool,
     provider: Option<Arc<dyn PaymentProvider>>,
     wallet: Arc<OnceLock<Arc<dyn WalletSink>>>,
+    /// The record types modules take payments for.
+    records: Arc<OnceLock<Vec<Record>>>,
     callback_url: url::Url,
 }
 
@@ -156,6 +164,9 @@ pub enum Settlement {
     /// The gateway's record names another order than the intent's `ref`
     /// (a payment of another site or order); the intent failed.
     OrderMismatch,
+    /// A record payment: the money is captured but the record was not marked
+    /// paid; it is listed for the owner.
+    Held,
     /// The gateway or the wallet could not be reached; the intent stays
     /// open for the reconcile pass.
     Pending,
@@ -170,6 +181,7 @@ impl Settlement {
             Settlement::Credited | Settlement::AlreadySettled => "ok",
             Settlement::NotPaid => "failed",
             Settlement::AmountMismatch | Settlement::OrderMismatch => "mismatch",
+            Settlement::Held => "held",
             Settlement::Pending => "pending",
             Settlement::Unknown => "unknown",
         }
@@ -184,6 +196,8 @@ pub struct Reconciled {
     pub expired: u32,
     /// Left open: the gateway or wallet could not be reached.
     pub retry: u32,
+    /// Record payments captured and listed for the owner.
+    pub held: u32,
 }
 
 #[derive(sqlx::FromRow)]
@@ -196,9 +210,12 @@ struct Intent {
     track_id: Option<String>,
     state: String,
     purpose: String,
+    record_type: Option<String>,
+    record_id: Option<String>,
 }
 
-const INTENT_COLUMNS: &str = "id, at, amount_rial, ref, track_id, state, purpose";
+const INTENT_COLUMNS: &str =
+    "id, at, amount_rial, ref, track_id, state, purpose, record_type, record_id";
 
 /// SQL, on a `payment_intent` row: the intent may still be settled. Open
 /// intents, and intents closed `failed` only because the gateway said "not
@@ -261,6 +278,8 @@ pub struct NewIntent<'a> {
 pub struct IntentRef {
     pub id: String,
     pub purpose: Purpose,
+    /// For a record payment, the page its payer returns to.
+    pub return_to: Option<String>,
 }
 
 fn db(e: sqlx::Error) -> CommandError {
@@ -277,6 +296,7 @@ impl Payments {
             pool,
             provider,
             wallet: Arc::new(OnceLock::new()),
+            records: Arc::new(OnceLock::new()),
             callback_url,
         }
     }
@@ -410,15 +430,25 @@ impl Payments {
     /// The intent behind a gateway track id, if any.
     pub async fn lookup(&self, track_id: &str) -> Result<Option<IntentRef>, CommandError> {
         let provider = self.provider()?;
-        let row: Option<(String, String)> = sqlx::query_as(
-            "SELECT id, purpose FROM payment_intent WHERE provider = ? AND track_id = ?",
-        )
+        let row: Option<Intent> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+            "SELECT {INTENT_COLUMNS} FROM payment_intent WHERE provider = ? AND track_id = ?"
+        )))
         .bind(provider.id())
         .bind(track_id)
         .fetch_optional(&self.pool)
         .await
         .map_err(db)?;
-        Ok(row.and_then(|(id, p)| Purpose::parse(&p).map(|purpose| IntentRef { id, purpose })))
+        Ok(row.and_then(|i| {
+            let return_to = match (&i.record_type, &i.record_id) {
+                (Some(t), Some(r)) => self.return_to(t, r),
+                _ => None,
+            };
+            Purpose::parse(&i.purpose).map(|purpose| IntentRef {
+                id: i.id,
+                purpose,
+                return_to,
+            })
+        }))
     }
 
     /// Opens a top-up of `amount_rial`: writes the intent, asks the gateway
@@ -476,6 +506,9 @@ impl Payments {
     }
 
     async fn settle_intent(&self, ctx: &Ctx, intent: &Intent) -> Result<Settlement, CommandError> {
+        if intent.record_type.is_some() {
+            return self.settle_record(ctx, intent).await;
+        }
         let provider = self.provider()?;
         let reopened = intent.state == "failed";
         if !(matches!(intent.state.as_str(), "created" | "redirected")
@@ -682,6 +715,7 @@ impl Payments {
         let stale: Vec<Intent> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
             "SELECT {INTENT_COLUMNS} FROM payment_intent
              WHERE state IN ('created', 'redirected') AND at < ? AND provider = ?
+               AND record_type IS NULL
              ORDER BY at LIMIT 100"
         )))
         .bind(&cutoff)
@@ -690,6 +724,8 @@ impl Payments {
         .await
         .map_err(db)?;
         let mut r = Reconciled::default();
+        // First, so a failing top-up or purchase never holds these up.
+        self.reconcile_records(ctx, &mut r).await?;
         for intent in stale {
             let paid = match intent.track_id.as_deref() {
                 // The gateway never answered the request: nothing was opened.
@@ -711,7 +747,7 @@ impl Payments {
                     | Settlement::AmountMismatch
                     | Settlement::OrderMismatch => r.failed += 1,
                     Settlement::Pending => r.retry += 1,
-                    Settlement::AlreadySettled | Settlement::Unknown => {}
+                    Settlement::Held | Settlement::AlreadySettled | Settlement::Unknown => {}
                 }
             } else if self
                 .close(ctx, &intent.id, "expired", "payment_intent.expired", None)
@@ -739,6 +775,7 @@ impl Payments {
         let reopen: Vec<Intent> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
             "SELECT {INTENT_COLUMNS} FROM payment_intent
              WHERE state = 'failed' AND at < ? AND provider = ? AND {SETTLEABLE}
+               AND record_type IS NULL
              ORDER BY at LIMIT 100"
         )))
         .bind(cutoff)
@@ -766,7 +803,10 @@ impl Payments {
                         Settlement::Credited => r.credited += 1,
                         Settlement::AmountMismatch | Settlement::OrderMismatch => r.failed += 1,
                         Settlement::Pending => r.retry += 1,
-                        Settlement::NotPaid | Settlement::AlreadySettled | Settlement::Unknown => {}
+                        Settlement::Held
+                        | Settlement::NotPaid
+                        | Settlement::AlreadySettled
+                        | Settlement::Unknown => {}
                     }
                 }
                 Some(crate::capability::Inquiry::Pending) => {}
@@ -863,7 +903,7 @@ impl Command for Reconcile {
         let r = self.payments.reconcile(ctx, self.stale_after).await?;
         Ok(
             json!({ "credited": r.credited, "failed": r.failed, "expired": r.expired,
-                   "retry": r.retry }),
+                   "retry": r.retry, "held": r.held }),
         )
     }
 }

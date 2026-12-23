@@ -92,6 +92,10 @@ async fn callback(
             "pending"
         }
     };
+    // A module's record: back to its page.
+    if let Some(page) = intent.as_ref().and_then(|i| i.return_to.as_deref()) {
+        return Redirect::to(&format!("{page}?pay={status}"));
+    }
     if let Some(i) = intent.filter(|i| i.purpose == Purpose::Purchase)
         && let Ok(Some(purchase)) = karb_core::plans::purchase_for_intent(&state.pool, &i.id).await
     {

@@ -86,6 +86,7 @@ const UNDER_OWNER_EVENT: &[&str] = &["document", "document_version", "document_p
 /// `document.history`, `document.get`: a document's versions, read-only.
 /// `crm.stage_history`, `crm.payments`: the recorded changes and payments.
 /// `crm.first_contact.prepare`: a prepared message for a person, read-only.
+/// `payment.held`: the payments waiting for the owner, read-only.
 const READS: &[&str] = &[
     "appointment.find_slots",
     "appointment.day",
@@ -103,6 +104,7 @@ const READS: &[&str] = &[
     "crm.stage_history",
     "crm.payments",
     "crm.first_contact.prepare",
+    "payment.held",
 ];
 
 /// Commands allowed to call a provider, and the one call each may make.
@@ -1410,6 +1412,20 @@ async fn prepare(w: &World, name: &str) -> Value {
                    "event": "user.password_changed", "at": "2999-01-01T00:00:00.000Z"})
         }
         "wallet.topup_request" => json!({"amount_rial": 100_000}),
+        "payment.held" => json!({}),
+        // An open record attempt of a gateway this site does not use.
+        "payment.close_attempt" => {
+            sqlx::query(
+                "INSERT INTO payment_intent
+                     (id, at, amount_rial, ref, provider, state, purpose, record_type, record_id)
+                 VALUES ('k1-attempt', '2026-01-01T00:00:00.000Z', 10000, 'record:k1',
+                         'old-gateway', 'redirected', 'purchase', 'probe_note', 'k1')",
+            )
+            .execute(&w.state.pool)
+            .await
+            .unwrap();
+            json!({"payment_id": "k1-attempt", "reason": "k1", "confirm": true})
+        }
         "modules.set_enabled" => json!({"module": "faq", "enabled": false}),
         "plans.save" => json!({"slug": "pro", "name": "حرفه‌ای", "price_rial": 100_000,
                                "duration_days": 30, "quotas": {"storage_bytes": 1000}}),
@@ -2038,6 +2054,9 @@ const KNOWN_CAUSE_GAPS: [&str; 0] = [];
 /// Adding a command here is a reviewed act: it exempts that command from
 /// `k1_every_change_carries_the_callers_cause`.
 const CAUSE_NOT_APPLICABLE: &[&str] = &[
+    // The owner's list of record payments: read only, writes nothing
+    // (listed in READS).
+    "payment.held",
     // The generated reads for agents (`x-agent` fields). Each is read only
     // and writes its audit event (field names, no values) and nothing else.
     #[cfg(feature = "leads")]

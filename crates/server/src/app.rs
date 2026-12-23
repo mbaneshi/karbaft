@@ -734,6 +734,7 @@ async fn build_parts(
         config.base_url.join("pay/callback")?,
     );
     payments.set_wallet(Arc::new(crate::pay::CoreWallet));
+    modules.set_payments(&payments);
     commands.register(TopupRequest::new(payments.clone()));
     // The kernel's own jobs' commands (#702): always registered, declared as
     // jobs only for the providers this site has (`kernel_jobs`).
@@ -746,6 +747,8 @@ async fn build_parts(
         payments.clone(),
         chrono::Duration::minutes(crate::pay::STALE_AFTER_MINUTES),
     ));
+    commands.register(karb_core::payment::HeldPayments::new(payments.clone()));
+    commands.register(karb_core::payment::CloseAttempt::new(payments.clone()));
     commands.register(wallet::ExpireHold::new(pool.clone()));
     commands.register(wallet::SweepHolds::new(pool.clone()));
     commands.register(karb_core::translation::SetTranslation::new(pool.clone()));

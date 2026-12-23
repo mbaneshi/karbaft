@@ -12,6 +12,8 @@ use std::{future::Future, pin::Pin};
 pub struct PageInput {
     pub params: BTreeMap<String, String>,
     pub query: BTreeMap<String, String>,
+    /// Whether this site takes payments online, and nothing else about it.
+    pub online_payment: bool,
 }
 
 /// `NotFound` shows the site's not-found page; `Failed` a server error.

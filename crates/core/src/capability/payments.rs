@@ -208,7 +208,8 @@ struct FakePayment {
     /// What the payer actually paid (tests force a mismatch with it).
     paid_rial: Option<i64>,
     verified: bool,
-    failed: bool,
+    /// The gateway's failure status, once the payment is cancelled or undone.
+    failed: Option<i64>,
     /// The order id the gateway reports back (the request's `reference`).
     order_id: String,
 }
@@ -255,9 +256,14 @@ impl FakePayments {
 
     /// The payer cancels on the gateway page.
     pub fn cancel(&self, track_id: &str) {
+        self.fail(track_id, 3);
+    }
+
+    /// The gateway reports this failure status (e.g. 15, refunded).
+    pub fn fail(&self, track_id: &str, status: i64) {
         let mut m = self.payments.lock().expect("fake payments lock");
         if let Some(p) = m.get_mut(track_id) {
-            p.failed = true;
+            p.failed = Some(status);
         }
     }
 
@@ -284,7 +290,7 @@ impl FakePayments {
                 refunded: 0,
                 paid_rial: None,
                 verified: false,
-                failed: false,
+                failed: None,
                 order_id: reference.to_owned(),
             },
         );
@@ -451,7 +457,7 @@ impl PaymentProvider for FakePayments {
         let mut m = self.payments.lock().expect("fake payments lock");
         let p = m.get_mut(track_id).ok_or(PaymentError::UnknownTrack)?;
         match p.paid_rial {
-            Some(paid) if !p.failed => {
+            Some(paid) if p.failed.is_none() => {
                 p.verified = true;
                 Ok(FakePayments::verified_of(track_id, p, paid))
             }
@@ -464,12 +470,12 @@ impl PaymentProvider for FakePayments {
         let m = self.payments.lock().expect("fake payments lock");
         let p = m.get(track_id).ok_or(PaymentError::UnknownTrack)?;
         Ok(match (p.failed, p.paid_rial, p.verified) {
-            (true, _, _) => Inquiry::Failed(3),
-            (false, None, _) => Inquiry::Pending,
-            (false, Some(paid), false) => {
+            (Some(status), _, _) => Inquiry::Failed(status),
+            (None, None, _) => Inquiry::Pending,
+            (None, Some(paid), false) => {
                 Inquiry::Paid(FakePayments::verified_of(track_id, p, paid))
             }
-            (false, Some(paid), true) => {
+            (None, Some(paid), true) => {
                 Inquiry::Verified(FakePayments::verified_of(track_id, p, paid))
             }
         })
