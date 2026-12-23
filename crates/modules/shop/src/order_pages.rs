@@ -87,6 +87,22 @@ const WORDING: &[(&str, [&str; 3])] = &[
         ],
     ),
     (
+        "shop.order.left_out",
+        [
+            "سفارش ثبت نشد، چون این کالا اکنون فروخته نمی‌شود:",
+            "لم يُسجَّل الطلب لأن هذا المنتج غير متاح الآن:",
+            "The order was not placed: this product cannot be bought now:",
+        ],
+    ),
+    (
+        "shop.order.rest",
+        [
+            "بقیهٔ سبد و آنچه نوشتید همین‌جاست. اگر بدون آن می‌خواهید، دوباره ثبت کنید.",
+            "بقية السلة وما كتبته باقية هنا. إن أردت الطلب بدونه فأرسله من جديد.",
+            "The rest of your cart and what you typed are still here. To order without it, place the order again.",
+        ],
+    ),
+    (
         "shop.order.price_changed",
         [
             "قیمت کالا یا هزینهٔ ارسال تغییر کرده و سفارش ثبت نشد. اگر جمع تازه را می‌پذیرید، دوباره ثبت کنید. جمع تازه:",

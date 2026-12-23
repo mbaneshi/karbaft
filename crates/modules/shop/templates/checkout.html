@@ -18,11 +18,16 @@
 <dl class="shop-sums"><div class="shop-total"><dt>{{ t("shop.cart.items") }}</dt><dd>{{ data.items_rial|toman }}</dd></div></dl>
 <p><a href="{{ (bp ~ "/cart?items=" ~ data.cart)|safe_url }}">{{ t("shop.order.edit") }}</a></p>
 {% if not data.ordering %}<p class="notice" role="note">{{ icon("info") }}<span>{{ t("shop.order.closed") }}</span></p>
-{% elif data["items"] %}
+{% endif %}{% if data.ordering and (data["items"] or errors) %}
+{%- set left = data.lines|selectattr("problem")|list %}
 {%- set order = ["items", "name", "mobile", "province", "city", "address", "postal_code", "note", "delivery", "payment_method", "agree"] %}
 {%- set first = order|select("in", errors)|first|default("") %}
 {% if errors.limit %}<p class="notice" role="alert">{{ icon("info") }}<span>{{ t("shop.limit") }}</span></p>{% endif %}
 {% if errors.key %}<p class="notice" role="alert">{{ icon("info") }}<span>{{ t("shop.order.already") }}</span></p>
+{% elif errors.items and left %}<div class="notice" role="alert">{{ icon("info") }}<div><p>{{ t("shop.order.left_out") }}</p>
+<ul>{% for line in left %}<li>{% if line.name %}{{ line.name }}{% else %}<bdi>{{ line.slug }}</bdi>{% endif %}</li>{% endfor %}</ul>
+{% if data["items"] %}<p>{{ t("shop.order.rest") }}</p>{% endif %}
+<p><a href="{{ (bp ~ "/products")|safe_url }}">{{ t("shop.products") }}</a></p></div></div>
 {% elif errors.items %}<p class="notice" role="alert">{{ icon("info") }}<span>{{ t("shop.order.changed") }}</span></p>
 {% elif errors.quoted %}{% for m in data.delivery %}{% if values.delivery == m.id %}<p class="notice" role="alert">{{ icon("info") }}<span>{{ t("shop.order.price_changed") }} <strong>{{ m.total_rial|toman }}</strong></span></p>{% endif %}{% endfor %}{% endif %}
 <form class="lead shop-checkout" method="post" action="{{ (bp ~ data.action)|safe_url }}">
@@ -67,11 +72,12 @@
 .shop-checkout:has(input[name="delivery"]:checked) .shop-way-none { display: none; }
 {% for m in data.delivery %}.shop-checkout:has(input[name="delivery"][value="{{ m.id }}"]:checked) [data-way="{{ m.id }}"] { display: grid; }
 {% endfor %}}</style>
-{% if not data.delivery_chosen and not values.delivery %}<div class="shop-way-none"><dl class="shop-sums"><div class="shop-total"><dt>{{ t("shop.cart.items") }}</dt><dd>{{ data.items_rial|toman }}</dd></div></dl>
+{% if data["items"] %}{% if not data.delivery_chosen and not values.delivery %}<div class="shop-way-none"><dl class="shop-sums"><div class="shop-total"><dt>{{ t("shop.cart.items") }}</dt><dd>{{ data.items_rial|toman }}</dd></div></dl>
 <p class="muted note">{{ t("shop.order.before_delivery") }}</p></div>
 {% endif %}{% for m in data.delivery %}<dl class="shop-sums shop-way-total" data-way="{{ m.id }}"><div class="shop-total"><dt>{{ t("shop.order.sum_with") }} «{{ m.name }}»</dt><dd>{{ m.total_rial|toman }}</dd></div></dl>
 {% endfor -%}
 <div class="shop-submit"><button type="submit">{{ t("shop.order.place") }}</button><span class="note">{{ t("shop.order.not_payment") }}</span></div>
+{%- endif %}
 </form>
 {% endif %}
 {% endif %}

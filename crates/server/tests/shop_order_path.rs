@@ -1379,3 +1379,68 @@ async fn sends_from_one_address_are_bounded_even_when_all_are_refused() {
     assert_eq!(status, StatusCode::TOO_MANY_REQUESTS, "{body}");
     assert!(body.contains("خیابان نمونه"), "{body}");
 }
+
+async fn stock(t: &T, slug: &str, on: bool) {
+    let sql = "UPDATE shop_shop_product SET data = json_set(data, '$.in_stock', json(?))
+               WHERE json_extract(data, '$.slug') = ?";
+    sqlx::query(sql)
+        .bind(if on { "true" } else { "false" })
+        .bind(slug)
+        .execute(&t.state.pool)
+        .await
+        .unwrap();
+}
+
+/// Sold out while the form was open: the buyer is told which product, keeps
+/// the rest of the cart and what they typed, and has a way to the products.
+#[tokio::test]
+async fn a_product_sold_out_at_checkout_is_named_and_the_rest_is_kept() {
+    let t = setup(true).await;
+    let category: String = sqlx::query_scalar("SELECT id FROM shop_shop_category")
+        .fetch_one(&t.state.pool)
+        .await
+        .unwrap();
+    run(
+        &t,
+        "shop_product.create",
+        json!({"name": "شارژر دیواری", "slug": "charger", "code": "C2", "category": category,
+            "price_rial": 4_000_000, "in_stock": true, "photos": [], "description": "",
+            "attributes": [], "published": true}),
+    )
+    .await;
+    let (action, mut fields) = filled(&t, "case:1,charger:1").await;
+    fields.push(("agree", "1".to_owned()));
+    stock(&t, "charger", false).await;
+
+    let (status, _, body) = post(&t, &action, &fields).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let alert = &body[body.find("role=\"alert\"").expect(&body)..];
+    let alert = &alert[..alert.find("</div>").unwrap()];
+    assert!(alert.contains("شارژر دیواری"), "{alert}");
+    assert!(!alert.contains("قاب سیلیکونی"), "{alert}");
+    assert!(alert.contains("href=\"/products\""), "{alert}");
+    assert!(body.contains("name=\"items\" value=\"case:1\""), "{body}");
+    for kept in ["خریدار آزمایشی", "09121234567", "خیابان نمونه", "شیراز"]
+    {
+        assert!(body.contains(kept), "{kept}");
+    }
+    // Sent again as the page now stands: the rest is ordered.
+    for field in ["items", "quoted"] {
+        fields.iter_mut().find(|(k, _)| *k == field).unwrap().1 =
+            after(&body, &format!("name=\"{field}\" value=\"")).to_owned();
+    }
+    let (status, _, body) = post(&t, &action, &fields).await;
+    assert_eq!(status, StatusCode::SEE_OTHER, "{body}");
+    assert_eq!(order_rows(&t).await[0]["lines"][0]["slug"], "case");
+
+    // Nothing left to buy: what was typed still stands, with no total.
+    let (action, mut fields) = filled(&t, "case:1").await;
+    fields.push(("agree", "1".to_owned()));
+    stock(&t, "case", false).await;
+    let (status, _, body) = post(&t, &action, &fields).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert!(body.contains("قاب سیلیکونی"), "{body}");
+    assert!(body.contains("value=\"خریدار آزمایشی\""), "{body}");
+    assert!(body.contains("href=\"/products\""), "{body}");
+    assert!(!body.contains("type=\"submit\">ثبت سفارش"), "{body}");
+}
