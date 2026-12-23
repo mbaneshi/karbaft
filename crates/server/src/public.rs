@@ -860,6 +860,11 @@ fn render_container<'a>(
             type_: "rail_bleed",
         });
     }
+    if stage && b.props.get("ground").and_then(serde_json::Value::as_str) == Some("stripes") {
+        uses.push(StyleUse::Primitive {
+            type_: "stage_stripes",
+        });
+    }
     if stage && b.props.get("choose").and_then(serde_json::Value::as_bool) == Some(true) {
         uses.push(StyleUse::Primitive {
             type_: "stage_choose",
@@ -1142,6 +1147,28 @@ pub(crate) async fn render_page_in(
     // Only the style this page uses, sized by the site's own scales; then
     // the scheme of each palette step the page names.
     surfaces.extend(page.doc.blocks().filter_map(|b| b.style?.surface));
+    // A stage's stripes: each frame's tone, or the site's tones in order when it names none.
+    for b in page.doc.blocks().filter(|b| {
+        b.type_ == "stage" && b.props.get("ground").and_then(|g| g.as_str()) == Some("stripes")
+    }) {
+        for (i, f) in b
+            .children
+            .iter()
+            .filter(|c| c.type_ == "frame")
+            .take(5)
+            .enumerate()
+        {
+            let named = f.props.get("tone").and_then(|t| t.as_str());
+            let tone = named
+                .and_then(|n| {
+                    karb_core::theme::scale::Tone::ALL
+                        .into_iter()
+                        .find(|x| x.name() == n)
+                })
+                .or(karb_core::theme::scale::Tone::ALL.get(i).copied());
+            surfaces.extend(tone.map(Surface::Tone));
+        }
+    }
     // The tones a stage's frames name for their chip, sentence and ground.
     surfaces.extend(
         page.doc

@@ -18,7 +18,8 @@
                 "props": {
                   "label": "پنج سایت نمونه، هر کدام با رنگ خودش",
                   "arrange": "fan",
-                  "choose": true
+                  "choose": true,
+                  "ground": "stripes"
                 },
                 "children": [
                   {

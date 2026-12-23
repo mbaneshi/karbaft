@@ -473,6 +473,21 @@
             ],
             "x-label": "انتخاب قاب توسط بازدیدکننده"
           },
+          "ground": {
+            "description": "What stands behind the frames: `stripes`, hard-edged skewed bands, one for\neach frame in its tone (the site's own colours); with `choose` the chosen\nframe's band is the strong one.",
+            "enum": [
+              "stripes",
+              null
+            ],
+            "type": [
+              "string",
+              "null"
+            ],
+            "x-label": "زمینهٔ پشت قاب‌ها",
+            "x-labels": [
+              "نوارهای رنگی کج"
+            ]
+          },
           "label": {
             "description": "What the whole stage shows: its one accessible name.",
             "maxLength": 160,
@@ -490,7 +505,8 @@
         "x-order": [
           "label",
           "arrange",
-          "choose"
+          "choose",
+          "ground"
         ]
       },
       "slots": [],
