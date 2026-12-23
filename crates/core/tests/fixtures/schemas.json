@@ -3022,6 +3022,123 @@
             "version": 1
           },
           {
+            "description": "One small drawing from the shared icon set, named by `name`; it takes the size and colour of the text around it; style `size` draws it larger. `label` is its accessible name; leave it out when the icon only decorates.",
+            "fixtures": [
+              {
+                "label": "انجام شد",
+                "name": "check"
+              }
+            ],
+            "group": "layout",
+            "hint": "یک نشانهٔ کوچک از مجموعهٔ نشانه‌های سایت.",
+            "icon": "image",
+            "kind": "block",
+            "label": "نشانه",
+            "region": "page",
+            "schema": {
+              "$schema": "https://json-schema.org/draft/2020-12/schema",
+              "additionalProperties": false,
+              "description": "One drawing from the shared set, by name. It takes the size and colour\nof the text around it.",
+              "properties": {
+                "label": {
+                  "description": "What a screen reader says for it; without one the icon is decoration.",
+                  "maxLength": 80,
+                  "minLength": 1,
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "x-label": "نام نشانه برای صفحه‌خوان",
+                  "x-translatable": true
+                },
+                "name": {
+                  "enum": [
+                    "address-book",
+                    "alert",
+                    "arrow-down",
+                    "arrow-forward",
+                    "arrow-up",
+                    "article",
+                    "assistant",
+                    "bell",
+                    "brain",
+                    "calendar",
+                    "chart",
+                    "chat",
+                    "chat-text",
+                    "check",
+                    "chevron-down",
+                    "chevron-end",
+                    "chevron-start",
+                    "clock",
+                    "close",
+                    "columns",
+                    "copy",
+                    "database",
+                    "device-mobile",
+                    "empty",
+                    "envelope",
+                    "file",
+                    "folder",
+                    "globe",
+                    "image",
+                    "images",
+                    "info",
+                    "list-checks",
+                    "logout",
+                    "map-pin",
+                    "megaphone",
+                    "menu",
+                    "meter",
+                    "moon",
+                    "outbox",
+                    "palette",
+                    "pencil",
+                    "phone",
+                    "plus",
+                    "power",
+                    "question",
+                    "quotes",
+                    "search",
+                    "settings",
+                    "squares",
+                    "sun",
+                    "table",
+                    "trash",
+                    "user",
+                    "users",
+                    "wallet"
+                  ],
+                  "type": "string",
+                  "x-label": "نشانه"
+                }
+              },
+              "required": [
+                "name"
+              ],
+              "title": "IconProps",
+              "type": "object",
+              "x-order": [
+                "name",
+                "label"
+              ]
+            },
+            "slots": [],
+            "style": [
+              "size"
+            ],
+            "type": "icon",
+            "variants": [
+              {
+                "description": "An icon from the shared set.",
+                "hint": "یک نشانه.",
+                "id": "default",
+                "label": "معمولی"
+              }
+            ],
+            "version": 1
+          },
+          {
             "description": "Plain text, never read as Markdown: a subtitle, a description, a name, a price or a small marker; its variant says which. Its text may link somewhere (href).",
             "fixtures": [
               {
@@ -4145,6 +4262,112 @@
             ]
           },
           "heading": {
+            "additionalProperties": false,
+            "properties": {
+              "hide_below": {
+                "enum": [
+                  "small",
+                  "tablet",
+                  "desktop",
+                  null
+                ],
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "x-label": "پنهان در صفحه‌های کوچک‌تر از",
+                "x-labels": [
+                  "گوشی کوچک",
+                  "تبلت",
+                  "رایانه",
+                  "پیش‌فرض"
+                ]
+              },
+              "hide_from": {
+                "enum": [
+                  "small",
+                  "tablet",
+                  "desktop",
+                  null
+                ],
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "x-label": "پنهان از این اندازه به بالا",
+                "x-labels": [
+                  "گوشی کوچک",
+                  "تبلت",
+                  "رایانه",
+                  "پیش‌فرض"
+                ]
+              },
+              "size": {
+                "enum": [
+                  "sm",
+                  "md",
+                  "lg",
+                  "xl",
+                  "2xl",
+                  "display",
+                  null
+                ],
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "x-label": "اندازهٔ نوشته",
+                "x-labels": [
+                  "نوشتهٔ کوچک",
+                  "نوشتهٔ معمولی",
+                  "نوشتهٔ درشت",
+                  "عنوان میانی",
+                  "عنوان بزرگ",
+                  "بزرگ‌ترین عنوان",
+                  "پیش‌فرض"
+                ]
+              },
+              "space_after": {
+                "enum": [
+                  "0",
+                  "2xs",
+                  "xs",
+                  "s",
+                  "m",
+                  "l",
+                  "xl",
+                  "2xl",
+                  "3xl",
+                  null
+                ],
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "x-label": "فاصلهٔ پس از بلوک",
+                "x-labels": [
+                  "صفر",
+                  "بسیار بسیار کم",
+                  "بسیار کم",
+                  "کم",
+                  "معمولی",
+                  "زیاد",
+                  "بسیار زیاد",
+                  "بسیار بسیار زیاد",
+                  "بیشترین",
+                  "پیش‌فرض"
+                ]
+              }
+            },
+            "type": "object",
+            "x-order": [
+              "space_after",
+              "hide_below",
+              "hide_from",
+              "size"
+            ]
+          },
+          "icon": {
             "additionalProperties": false,
             "properties": {
               "hide_below": {

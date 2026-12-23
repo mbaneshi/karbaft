@@ -667,6 +667,7 @@ fn render_node<'a>(
         match b.type_.as_str() {
             "divider" => uses.push(StyleUse::Primitive { type_: "divider" }),
             "paragraph" => uses.push(StyleUse::Primitive { type_: "paragraph" }),
+            "icon" => uses.push(StyleUse::Primitive { type_: "icon" }),
             _ => {}
         }
         html

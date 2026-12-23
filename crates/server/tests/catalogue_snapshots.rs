@@ -206,7 +206,7 @@ fn every_catalogue_template_is_in_the_default_theme() {
             n += 1;
         }
     }
-    assert_eq!(n, 53, "every variant of the 26 built-in types");
+    assert_eq!(n, 54, "every variant of the 27 built-in types");
 }
 
 /// The six layout primitives (UI primitives stage 5b, decision B11): each
@@ -220,7 +220,7 @@ async fn the_layout_catalogue_is_stable() {
         .into_iter()
         .filter(|b| b.group == "layout")
         .collect();
-    assert_eq!(layout.len(), 7);
+    assert_eq!(layout.len(), 8);
     let mut entries = vec![];
     let mut lines = String::new();
     for b in layout {

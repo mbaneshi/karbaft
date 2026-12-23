@@ -1,6 +1,6 @@
 //! The layout primitives (UI primitives stage 5b, #670): three containers
 //! that hold any page block (`stack`, `grid`, `box`) and small leaves
-//! (`heading`, `button`, `divider`; `paragraph` since stage 5d). A container's own style keys are named
+//! (`heading`, `button`, `divider`; `paragraph` since stage 5d; `icon`). A container's own style keys are named
 //! steps of the site's scales; the kernel checks them and the server turns
 //! them into CSS (only what a page uses).
 
@@ -161,6 +161,20 @@ pub(crate) fn defs() -> Vec<BlockDef> {
             schema_of::<NoProps>(),
             one("blocks/divider.html", "یک خط.", "A thin rule."),
             Layout::LEAF,
+        ),
+        def(
+            "icon",
+            "نشانه",
+            "یک نشانهٔ کوچک از مجموعهٔ نشانه‌های سایت.",
+            "image",
+            "One small drawing from the shared icon set, named by `name`; it takes the size and colour of the text around it; style `size` draws it larger. `label` is its accessible name; leave it out when the icon only decorates.",
+            schema_of::<IconProps>(),
+            one(
+                "blocks/icon.html",
+                "یک نشانه.",
+                "An icon from the shared set.",
+            ),
+            SIZED,
         ),
         def(
             "paragraph",
