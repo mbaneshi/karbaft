@@ -267,6 +267,12 @@ impl From<CommandError> for Problem {
                 "module.disabled",
                 "this module is disabled",
             ),
+            CommandError::SubscriptionEnded => Problem::new(
+                StatusCode::CONFLICT,
+                "subscription.ended",
+                "اشتراک این امکان تمام شده است. داده‌هایتان را می‌توانید ببینید و خروجی \
+                 بگیرید؛ برای تغییر، آن را از صفحهٔ «امکانات سایت» تمدید کنید.",
+            ),
             CommandError::ModuleUnknown => {
                 Problem::new(StatusCode::NOT_FOUND, "module.unknown", "unknown module")
             }

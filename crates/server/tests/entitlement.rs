@@ -174,11 +174,15 @@ async fn shop_on_sale() -> T {
 async fn on_sale(sells: &[&str]) -> T {
     let dir = tempfile::tempdir().unwrap();
     operator_sells(dir.path(), sells.iter().map(|m| sold(m)).collect()).await;
+    let config = Config::minimal(dir.path());
+    start(dir, config).await
+}
+
+/// The site in `dir`, started, with its owner signed in.
+async fn start(dir: tempfile::TempDir, config: Config) -> T {
     let gateway = Arc::new(FakePayments::default());
     let caps = Capabilities::default().with_payments(gateway.clone());
-    let (app, state) = build_app_with(Config::minimal(dir.path()), modules(), caps)
-        .await
-        .unwrap();
+    let (app, state) = build_app_with(config, modules(), caps).await.unwrap();
     let password = format!("{:032x}", rand::random::<u128>());
     create_user(&state.pool, "admin", &password, "admin")
         .await
@@ -1289,7 +1293,8 @@ async fn the_first_price_of_a_module_that_is_off_needs_grant_or_sell() {
         let err = String::from_utf8_lossy(&done.stderr);
         assert!(done.status.success(), "{err}");
         let rows: i64 = sqlx::query_scalar(
-            "SELECT count(*) FROM site_entitlement WHERE feature = 'module:shop'",
+            "SELECT count(*) FROM site_entitlement
+             WHERE feature = 'module:shop' AND revoked_at IS NULL",
         )
         .fetch_one(&t.state.pool)
         .await
@@ -1302,5 +1307,209 @@ async fn the_first_price_of_a_module_that_is_off_needs_grant_or_sell() {
         assert_eq!(on, 0, "it stays off");
         // Priced now, so a later list asks nothing.
         assert!(set(&[]).status.success());
+    }
+}
+
+const CATEGORIES: &str = "/v1/daftar/tables/shop_shop_category/rows";
+
+async fn category_row(pool: &SqlitePool) {
+    let data = json!({"name": "دسته", "slug": "daste", "published": true}).to_string();
+    sqlx::query(
+        "INSERT INTO shop_shop_category (id, version, data, search_key, created_at, updated_at)
+         VALUES ('c1', 1, ?, '', '2026-01-01T00:00:00.000Z', '2026-01-01T00:00:00.000Z')",
+    )
+    .bind(data)
+    .execute(pool)
+    .await
+    .unwrap();
+}
+
+/// A site as the upgrade finds it, the shop switched off by its owner.
+async fn before_the_upgrade(with_rows: bool) -> tempfile::TempDir {
+    let dir = tempfile::tempdir().unwrap();
+    let state = build_state(
+        Config::minimal(dir.path()),
+        modules(),
+        Capabilities::default(),
+    )
+    .await
+    .unwrap();
+    if with_rows {
+        category_row(&state.pool).await;
+    }
+    for sql in [
+        "UPDATE site_modules SET enabled = 0, reason = NULL WHERE module = 'shop'",
+        "DROP TABLE site_entitlement",
+        "DELETE FROM _sqlx_migrations WHERE version >= 20261222200000",
+    ] {
+        sqlx::query(sql).execute(&state.pool).await.unwrap();
+    }
+    state.pool.close().await;
+    dir
+}
+
+/// What a module held at the upgrade stays its owner's to read, though it is
+/// sold to the site afterwards; nothing else of it is open.
+#[cfg(feature = "shop")]
+#[tokio::test]
+async fn what_was_here_at_the_upgrade_stays_readable_when_sold() {
+    for with_rows in [true, false] {
+        let dir = before_the_upgrade(with_rows).await;
+        operator_sells(dir.path(), vec![sold("shop")]).await;
+        let config = Config::minimal(dir.path());
+        let t = start(dir, config).await;
+
+        let open = if with_rows {
+            StatusCode::OK
+        } else {
+            StatusCode::FORBIDDEN
+        };
+        assert_eq!(t.call("GET", CATEGORIES, None).await.0, open);
+        let export = json!({"table": "shop_shop_category"});
+        let (status, _) = t.call("POST", "/v1/daftar/export", Some(export)).await;
+        assert_eq!(status, open);
+        let tree = karb_server::home::tree(&t.state).await.unwrap();
+        assert_eq!(
+            tree.contains_key("records/shop_category/c1.json"),
+            with_rows
+        );
+        let (status, body) = t.call("GET", "/v1/entities/shop_category", None).await;
+        assert_eq!(status == StatusCode::OK, with_rows, "{body}");
+
+        let data = json!({"data": {"name": "نو", "slug": "no"}});
+        let (status, body) = t
+            .call("POST", "/v1/entities/shop_category", Some(data))
+            .await;
+        assert_eq!(body["code"], "module.disabled", "{status} {body}");
+        assert_eq!(t.public_status().await, StatusCode::NOT_FOUND);
+        let (status, _) = t.buy().await;
+        assert_ne!(status, StatusCode::NOT_FOUND);
+    }
+}
+
+/// The config file cannot ask whether a module that was off at the upgrade is
+/// given or sold, so its price waits for the operator's word.
+#[cfg(feature = "shop")]
+#[tokio::test]
+async fn a_config_price_on_a_module_off_at_the_upgrade_waits_for_a_choice() {
+    let dir = before_the_upgrade(false).await;
+    let data_dir = dir.path().to_owned();
+    let list = PriceList {
+        units: vec![sold("shop")],
+        ..PriceList::default()
+    };
+    let text = format!(
+        "data_dir = {:?}\nbind = \"127.0.0.1:0\"\nbase_url = \"http://127.0.0.1/\"\n\n{}",
+        data_dir.display().to_string(),
+        toml::to_string(&std::collections::BTreeMap::from([(
+            "wallet",
+            std::collections::BTreeMap::from([("prices", &list)])
+        )]))
+        .unwrap()
+    );
+    let path = data_dir.join("karb.toml");
+    std::fs::write(&path, text).unwrap();
+    let file = data_dir.join("prices.toml");
+    std::fs::write(&file, toml::to_string(&list).unwrap()).unwrap();
+
+    let t = start(dir, Config::load(&path).unwrap()).await;
+    let shop = t.shop().await;
+    assert!(shop.get("locked").is_none(), "{shop}");
+    let on = json!({"module": "shop", "enabled": true});
+    let uri = "/v1/commands/modules.set_enabled";
+    assert_eq!(t.call("POST", uri, Some(on)).await.0, StatusCode::OK);
+    let line = async || {
+        let config = Config::load(&path).unwrap();
+        let now = chrono::Utc::now();
+        let report = karb_server::status::collect(&t.state.pool, &config, None, now).await;
+        report.items.into_iter().find(|i| i.name == "prices")
+    };
+    let said = line().await.expect("status names it").detail;
+    assert!(
+        said.contains("shop") && said.contains("--off-modules") && !said.contains('\n'),
+        "{said}"
+    );
+
+    let set = |more: &[&str]| {
+        std::process::Command::new(env!("CARGO_BIN_EXE_karb"))
+            .args(["wallet", "prices", "set", "--file"])
+            .arg(&file)
+            .args(more)
+            .arg("--config")
+            .arg(&path)
+            .output()
+            .unwrap()
+    };
+    assert!(!set(&[]).status.success());
+    let done = set(&["--off-modules", "sell"]);
+    let err = String::from_utf8_lossy(&done.stderr);
+    assert!(done.status.success(), "{err}");
+    assert!(line().await.is_none());
+
+    let (_, state) = build_app_with(
+        Config::load(&path).unwrap(),
+        modules(),
+        Capabilities::default(),
+    )
+    .await
+    .unwrap();
+    assert!(!state.modules.is_enabled("shop"), "sold, and not bought");
+}
+
+/// After a subscription ends every door reads and none writes.
+#[cfg(feature = "shop")]
+#[tokio::test]
+async fn after_a_subscription_ends_reading_is_open_and_writing_is_refused() {
+    let t = on_sale(&["shop"]).await;
+    grant(&t, "shop").await;
+    let fields = json!({"name": "دسته", "slug": "daste", "published": true,
+        "attributes": [], "position": 0});
+    let data = json!({"data": fields});
+    let (status, made) = t
+        .call("POST", "/v1/entities/shop_category", Some(data))
+        .await;
+    assert_eq!(status, StatusCode::OK, "{made}");
+    let id = made["id"].as_str().unwrap().to_owned();
+    sqlx::query("UPDATE site_entitlement SET expires_at = '2000-01-01T00:00:00.000Z'")
+        .execute(&t.state.pool)
+        .await
+        .unwrap();
+    t.run_as_system("entitlement:system", "entitlement.expire")
+        .await;
+    assert!(!t.state.modules.is_enabled("shop"), "it has ended");
+
+    let one = format!("/v1/entities/shop_category/{id}");
+    for uri in ["/v1/entities/shop_category", &one, CATEGORIES] {
+        let (status, body) = t.call("GET", uri, None).await;
+        assert_eq!(status, StatusCode::OK, "{uri}: {body}");
+    }
+    let export = json!({"table": "shop_shop_category"});
+    let (status, _) = t.call("POST", "/v1/daftar/export", Some(export)).await;
+    assert_eq!(status, StatusCode::OK);
+
+    let data = fields.clone();
+    let writes = [
+        (
+            "POST",
+            "/v1/entities/shop_category".to_owned(),
+            Some(json!({"data": data})),
+        ),
+        (
+            "PUT",
+            one.clone(),
+            Some(json!({"data": data, "version": 1})),
+        ),
+        ("DELETE", format!("{one}?version=1"), None),
+        (
+            "POST",
+            "/v1/commands/shop_category.create".to_owned(),
+            Some(json!({"data": data})),
+        ),
+    ];
+    for (method, uri, body) in writes {
+        let (status, body) = t.call(method, &uri, body).await;
+        assert_eq!(status, StatusCode::CONFLICT, "{method} {uri}: {body}");
+        assert_eq!(body["code"], "subscription.ended", "{method} {uri}: {body}");
+        assert!(body.to_string().contains("تمدید"), "{body}");
     }
 }

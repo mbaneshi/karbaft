@@ -439,6 +439,18 @@ impl Guarded {
     }
 }
 
+impl Guarded {
+    /// Why a command of a module that is off is refused: a person is told
+    /// that the subscription has ended, when that is why.
+    fn refusal(&self, ctx: &Ctx) -> CommandError {
+        let person = matches!(ctx.actor.kind, ActorKind::Human | ActorKind::Agent);
+        match self.gate.entitled(&module_feature(&self.module)) {
+            Entitled::No { expired: true, .. } if person => CommandError::SubscriptionEnded,
+            _ => CommandError::ModuleDisabled,
+        }
+    }
+}
+
 #[async_trait]
 impl ErasedCommand for Guarded {
     fn name(&self) -> &str {
@@ -468,13 +480,13 @@ impl ErasedCommand for Guarded {
     }
     async fn run(&self, ctx: &Ctx, input: Value) -> Result<Value, CommandError> {
         if !self.available() && !self.loads_locked(ctx) {
-            return Err(CommandError::ModuleDisabled);
+            return Err(self.refusal(ctx));
         }
         self.inner.run(ctx, input).await
     }
     async fn dry_run(&self, ctx: &Ctx, input: Value) -> Result<Option<Value>, CommandError> {
         if !self.available() && !self.loads_locked(ctx) {
-            return Err(CommandError::ModuleDisabled);
+            return Err(self.refusal(ctx));
         }
         self.inner.dry_run(ctx, input).await
     }
@@ -812,6 +824,7 @@ impl ModuleRegistry {
             ids: id_gen,
             cause: None,
         };
+        crate::entitlement::settle_marks(&pool).await?;
         gate.refresh().await?;
         for c in collected {
             let Collected { manifest, builder } = c;
@@ -974,6 +987,12 @@ impl ModuleRegistry {
     /// assistant's views) asks this.
     pub fn withholds_rows(&self, id: &str) -> bool {
         self.locked(id) && !self.inner.gate.ever_held(&module_feature(id))
+    }
+
+    /// Whether `id` is locked and its rows are still the owner's: what it was
+    /// given, or held at the upgrade, stays open to read.
+    pub fn open_to_read(&self, id: &str) -> bool {
+        self.locked(id) && self.inner.gate.ever_held(&module_feature(id))
     }
 
     /// The name prefixes of those modules' tables (ADR 0022).

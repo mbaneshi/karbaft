@@ -1002,28 +1002,26 @@ async fn data_import(
 }
 
 /// The modules `new` puts a first price on that are off on this site and were
-/// never given to it.
+/// never given to it, and those off at the upgrade that nobody has decided on.
 async fn off_and_newly_priced(
     pool: &sqlx::SqlitePool,
     from_config: Option<&karb_core::wallet::PriceList>,
     new: &karb_core::wallet::PriceList,
 ) -> anyhow::Result<Vec<String>> {
+    use karb_core::entitlement::{held_back, off_undecided};
     let (now, _) = karb_core::wallet::prices(pool, from_config).await?;
-    let off: Vec<String> = sqlx::query_scalar(
-        "SELECT module FROM site_modules WHERE enabled = 0 AND NOT EXISTS
-           (SELECT 1 FROM site_entitlement WHERE feature = 'module:' || module)
-         ORDER BY module",
-    )
-    .fetch_all(pool)
-    .await?;
+    let held = held_back(pool).await?;
     let priced = |list: &karb_core::wallet::PriceList, module: &str| {
         let name = format!("feature:module:{module}");
         list.units.iter().any(|u| u.capability == name)
     };
-    Ok(off
+    let mut ask: std::collections::BTreeSet<String> = off_undecided(pool)
+        .await?
         .into_iter()
         .filter(|m| priced(new, m) && !priced(&now, m))
-        .collect())
+        .collect();
+    ask.extend(held.into_iter().filter(|m| priced(new, m)));
+    Ok(ask.into_iter().collect())
 }
 
 /// `karb entitlement grant`: as the system actor, the only one that may,
@@ -1102,11 +1100,14 @@ async fn wallet_command(command: WalletCommand) -> anyhow::Result<()> {
                         off.join(", ")
                     )
                 })?;
-                if choice == OffModules::Grant {
-                    for module in &off {
+                for module in &off {
+                    if choice == OffModules::Grant {
                         let feature = format!("module:{module}");
                         let note = "off when first priced".to_owned();
                         entitlement_grant(config.clone(), feature, None, note).await?;
+                    } else {
+                        let now = karb_core::clock::to_db(chrono::Utc::now());
+                        karb_core::entitlement::choose_to_sell(&pool, module, &now).await?;
                     }
                 }
             }
