@@ -154,7 +154,10 @@ pub(crate) fn docx(bytes: &[u8], limits: &Limits, out: &mut Output) -> Result<()
     zip.by_name("word/document.xml")
         .map_err(|_| Refusal::Unreadable)?
         .read_to_string(&mut xml)
-        .map_err(|_| Refusal::Unreadable)?;
+        .map_err(|error| match error.kind() {
+            std::io::ErrorKind::OutOfMemory => Refusal::NoRoom,
+            _ => Refusal::Unreadable,
+        })?;
 
     let mut reader = quick_xml::Reader::from_str(&xml);
     let mut in_text = false;

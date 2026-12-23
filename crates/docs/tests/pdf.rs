@@ -298,3 +298,55 @@ fn pages_that_are_pictures_are_counted_and_said() {
     let plain = read(&pdf(&[vec![on_screen(&["a"])]])).unwrap();
     assert_eq!(plain.notes, []);
 }
+
+/// `base`'s first page drawn by `content`, with its font and a picture.
+fn redrawn(content: &[u8]) -> Vec<u8> {
+    use lopdf::{Object, Stream, dictionary};
+
+    let base = pdf(&[vec![on_screen(&["a", "b", "c"])]]);
+    let mut doc = lopdf::Document::load_mem(&base).unwrap();
+    let image = doc.add_object(Stream::new(
+        dictionary! {
+            "Type" => "XObject", "Subtype" => "Image", "Width" => 8, "Height" => 8,
+            "ColorSpace" => "DeviceGray", "BitsPerComponent" => 8, "Filter" => "DCTDecode",
+        },
+        (0..=255u8).collect(),
+    ));
+    let page = doc.get_pages()[&1];
+    let content = doc.add_object(Stream::new(dictionary! {}, content.to_vec()));
+    let resources = doc
+        .get_dictionary(page)
+        .unwrap()
+        .get(b"Resources")
+        .and_then(Object::as_reference)
+        .unwrap();
+    doc.get_dictionary_mut(resources)
+        .unwrap()
+        .set("XObject", dictionary! { "Im0" => image });
+    doc.get_dictionary_mut(page)
+        .unwrap()
+        .set("Contents", content);
+    let mut bytes = Vec::new();
+    doc.save_to(&mut bytes).unwrap();
+    bytes
+}
+
+/// A stamp typed over a scanned page: the page is read, the scan's words are
+/// not, and that is said.
+#[test]
+fn a_read_page_that_holds_a_picture_says_its_words_are_not_read() {
+    let file = redrawn(b"q 500 0 0 700 40 60 cm /Im0 Do Q BT /F1 10 Tf 100 700 Td <0001> Tj ET");
+    let got = read(&file).unwrap();
+    assert_eq!(got.text, "a");
+    assert_eq!(got.notes, [Note::PictureText]);
+    assert_eq!(got.notes[0].persian(), "نوشته‌های داخل عکس خوانده نمی‌شود.");
+}
+
+/// `\'` and `"` show a line of text too.
+#[test]
+fn lines_shown_with_the_quote_operators_are_read() {
+    let file = redrawn(b"BT /F1 10 Tf 14 TL 100 700 Td <0001> Tj <0002> ' 0 0 <0003> \" ET");
+    assert_eq!(read(&file).unwrap().text, "a\nb\nc");
+    let only = redrawn(b"BT /F1 10 Tf 14 TL 100 700 Td <0002> ' ET");
+    assert_eq!(read(&only).unwrap().text, "b");
+}
