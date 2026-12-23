@@ -107,7 +107,6 @@ impl T {
     }
 }
 
-
 const TONES: [(&str, &str); 6] = [
     ("tone-1", "#E8A33D"),
     ("tone-2", "#C8553D"),
@@ -165,7 +164,11 @@ async fn a_page_with_the_block_draws_swatches_and_repaint_rules() {
             "choice {i} in {css}"
         );
     }
-    assert!(css.contains("@media (prefers-color-scheme: dark){html:not([data-color-mode='light']):has("));
+    assert!(
+        css.contains(
+            "@media (prefers-color-scheme: dark){html:not([data-color-mode='light']):has("
+        )
+    );
     assert!(css.contains("html[data-color-mode='dark']:has("));
     assert!(css.contains("@supports selector(:has(a))"));
 }
@@ -213,9 +216,11 @@ async fn a_choice_that_names_no_tone_is_refused_at_save() {
     // One choice is not a choice; seven is too many.
     for choices in [
         json!([{"name": "a", "primary": "own", "accent": "own"}]),
-        json!((1..=7)
-            .map(|n| json!({"name": format!("p{n}"), "primary": "own", "accent": "own"}))
-            .collect::<Vec<_>>()),
+        json!(
+            (1..=7)
+                .map(|n| json!({"name": format!("p{n}"), "primary": "own", "accent": "own"}))
+                .collect::<Vec<_>>()
+        ),
     ] {
         let page = json!({"slug": "c", "title": "t", "published": true, "doc": doc(choices)});
         assert!(
@@ -234,7 +239,11 @@ async fn every_accepted_palette_passes_the_derivation_gate_in_both_modes() {
     use karb_core::theme::{derive, palette, scale::Tone};
     let theme: ThemeSettings = serde_json::from_value(theme(tones())).unwrap();
     let input = theme.input().expect("the theme has an input");
-    for (primary, accent) in [("tone-1", "tone-2"), ("tone-3", "tone-4"), ("own", "tone-5")] {
+    for (primary, accent) in [
+        ("tone-1", "tone-2"),
+        ("tone-3", "tone-4"),
+        ("own", "tone-5"),
+    ] {
         let pick = |name: &str, own: karb_core::theme::Rgb| {
             if name == "own" {
                 own
@@ -247,7 +256,11 @@ async fn every_accepted_palette_passes_the_derivation_gate_in_both_modes() {
         alt.primary = pick(primary, input.primary);
         alt.accent = pick(accent, input.accent);
         let derived = derive(&alt).unwrap();
-        assert!(derived.all_pass(), "{primary} {accent}: {:?}", derived.checks);
+        assert!(
+            derived.all_pass(),
+            "{primary} {accent}: {:?}",
+            derived.checks
+        );
     }
 }
 
@@ -256,24 +269,35 @@ async fn a_site_that_sets_nothing_keeps_its_page_style_without_the_block() {
     let t = setup(json!({"sections": [{"blocks": [
         {"id": "h", "type": "heading", "props": {"text": "تیتر", "level": 2}}]}]}))
     .await;
-    let plain = t.html().await;
+    // Such a page has no style of its own, and setting the palette's tones
+    // gives it none: it names none of them.
+    assert!(!t.html().await.contains("data-page-style"));
     t.set_theme(tones()).await;
-    // Setting the palette's tones changes no rule on a page that names none.
-    let with_tones = t.html().await;
-    assert_eq!(page_style(&plain), page_style(&with_tones));
+    assert!(!t.html().await.contains("data-page-style"));
 }
 
 #[tokio::test]
 async fn only_the_first_block_is_drawn_and_none_in_print_or_forced_colours() {
-    let one = |id: &str| json!({"id": id, "type": "palettes", "props": {"choices": [
+    let one = |id: &str| {
+        json!({"id": id, "type": "palettes", "props": {"choices": [
         {"name": "گرم", "primary": "tone-1", "accent": "tone-2"},
-        {"name": "دریایی", "primary": "tone-3", "accent": "tone-4"}]}});
+        {"name": "دریایی", "primary": "tone-3", "accent": "tone-4"}]}})
+    };
     let t = setup(json!({"sections": [{"blocks": [one("pa"), one("pb")]}]})).await;
     t.set_theme(tones()).await;
     let body = t.html().await;
     let css = page_style(&body);
-    assert!(css.contains(r#"[id="pb"].l-palettes{display:none}"#), "{css}");
-    assert!(!css.contains(r#"[id="pa"].l-palettes{display:none}"#), "{css}");
-    assert!(css.contains("@media print,(forced-colors:active){.l-palettes{display:none}}"), "{css}");
+    assert!(
+        css.contains(r#"[id="pb"].l-palettes{display:none}"#),
+        "{css}"
+    );
+    assert!(
+        !css.contains(r#"[id="pa"].l-palettes{display:none}"#),
+        "{css}"
+    );
+    assert!(
+        css.contains("@media print,(forced-colors:active){.l-palettes{display:none}}"),
+        "{css}"
+    );
     assert!(body.contains(r#"autocomplete="off""#));
 }

@@ -496,7 +496,10 @@ pub fn palettes_css<'a>(
                     let mut alt = input.clone();
                     alt.primary = p;
                     alt.accent = a;
-                    derive(&alt).ok().filter(|d| d.all_pass()).map(|d| (p, a, d))
+                    derive(&alt)
+                        .ok()
+                        .filter(|d| d.all_pass())
+                        .map(|d| (p, a, d))
                 }
                 _ => None,
             };
@@ -553,13 +556,18 @@ fn repaint(checked: &str, own: &Derived, alt: &Derived) -> String {
     for band in Band::ALL {
         scope(
             &format!(" [data-band='{}']", band.name()),
-            (&own.bands[&(band, Mode::Light)], &own.bands[&(band, Mode::Dark)]),
-            (&alt.bands[&(band, Mode::Light)], &alt.bands[&(band, Mode::Dark)]),
+            (
+                &own.bands[&(band, Mode::Light)],
+                &own.bands[&(band, Mode::Dark)],
+            ),
+            (
+                &alt.bands[&(band, Mode::Light)],
+                &alt.bands[&(band, Mode::Dark)],
+            ),
         );
     }
     format!("{light}@media (prefers-color-scheme: dark){{{dark_os}}}{dark_forced}")
 }
-
 
 /// The rule that fills a heading's letters with one of the site's blends
 /// (`text_fill`), for every heading of the page at any depth: the blend's
@@ -572,10 +580,7 @@ fn repaint(checked: &str, own: &Derived, alt: &Derived) -> String {
 /// picture, stays solid, as does one whose blend the site did not set. Not
 /// drawn where clipped backgrounds are unsupported, in forced colours or in
 /// print. "" for a page with no such heading.
-pub fn text_fill_css<'a>(
-    theme: &ThemeSettings,
-    sections: impl Iterator<Item = &'a karb_core::site::Section>,
-) -> String {
+pub fn text_fill_css(theme: &ThemeSettings, page: &karb_core::site::PageDoc) -> String {
     use karb_core::theme::derive;
     let Some(input) = theme.input() else {
         return String::new();
@@ -601,26 +606,42 @@ pub fn text_fill_css<'a>(
         rules: String,
     }
     impl Walk<'_> {
-        fn blocks(&mut self, blocks: &[karb_core::site::Block], ground: Option<[karb_core::theme::Rgb; 2]>) {
+        fn blocks(
+            &mut self,
+            blocks: &[karb_core::site::Block],
+            ground: Option<[karb_core::theme::Rgb; 2]>,
+        ) {
             for b in blocks {
-                if let (Some(g), "heading", Some(blend)) =
-                    (ground, b.type_.as_str(), b.style.and_then(|st| st.text_fill))
-                    && b.id
-                        .bytes()
-                        .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == b'-')
+                if let (Some(g), "heading", Some(blend)) = (
+                    ground,
+                    b.type_.as_str(),
+                    b.style.and_then(|st| st.text_fill),
+                ) && b
+                    .id
+                    .bytes()
+                    .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == b'-')
                 {
                     self.heading(&b.id, blend, g);
                 }
                 let st = b.style.unwrap_or_default();
                 let below = match st.surface {
                     Some(surface) => (self.on)(Some(surface)),
-                    None if st.scrim.is_some() || b.props.get("backdrop").is_some_and(|v| !v.is_null()) => None,
+                    None if st.scrim.is_some()
+                        || b.props.get("backdrop").is_some_and(|v| !v.is_null()) =>
+                    {
+                        None
+                    }
                     None => ground,
                 };
                 self.blocks(&b.children, below);
             }
         }
-        fn heading(&mut self, id: &str, blend: karb_core::theme::scale::Blend, g: [karb_core::theme::Rgb; 2]) {
+        fn heading(
+            &mut self,
+            id: &str,
+            blend: karb_core::theme::scale::Blend,
+            g: [karb_core::theme::Rgb; 2],
+        ) {
             let fill = |surface| palette::text_fill(self.input, blend, surface);
             let (light, dark) = (fill(g[0]), fill(g[1]));
             let decl = |(from, to): (karb_core::theme::Rgb, karb_core::theme::Rgb)| {
@@ -654,7 +675,7 @@ pub fn text_fill_css<'a>(
         on: &on,
         rules: String::new(),
     };
-    for s in sections {
+    for s in &page.sections {
         walk.blocks(&s.blocks, on(s.band));
     }
     if walk.rules.is_empty() {

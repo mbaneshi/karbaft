@@ -1070,10 +1070,24 @@ fn letters_filled_with_a_blend_are_for_large_headings_only() {
         json!({"text_fill": "blend-2"}),
     ] {
         let errs = node::check_style(&page(style));
-        assert_eq!(errs, vec![("/doc/sections/0/blocks/0/style/text_fill".to_owned(), "style.value".to_owned())]);
+        assert_eq!(
+            errs,
+            vec![(
+                "/doc/sections/0/blocks/0/style/text_fill".to_owned(),
+                "style.value".to_owned()
+            )]
+        );
     }
     // Only a heading takes it.
-    for t in ["paragraph", "button", "text", "hero", "box", "stack", "grid"] {
+    for t in [
+        "paragraph",
+        "button",
+        "text",
+        "hero",
+        "box",
+        "stack",
+        "grid",
+    ] {
         assert!(!node::style_allowed(t, "text_fill"), "{t}");
     }
     assert!(node::style_allowed("heading", "text_fill"));

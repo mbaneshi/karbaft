@@ -10,8 +10,8 @@ use super::page::{Block, PageDoc, Section, Spacing};
 use crate::command::FieldErrors;
 use crate::theme::palette::Surface;
 use crate::theme::scale::{
-    Align, Blend, Columns, Direction, Enter, HeightStep, Hover, Justify, RadiusStep, Responsive, Screen,
-    Scrim, SizeStep, SpaceStep, Tracks, WidthStep,
+    Align, Blend, Columns, Direction, Enter, HeightStep, Hover, Justify, RadiusStep, Responsive,
+    Screen, Scrim, SizeStep, SpaceStep, Tracks, WidthStep,
 };
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -471,7 +471,9 @@ pub fn check_style(doc: &Value) -> Vec<(String, String)> {
         }
         // Letters filled with a blend are for large text only: a heading at
         // `xl` or larger (the contrast rule for large text is 3 to 1).
-        if style["text_fill"].is_string() && !matches!(style["size"].as_str(), Some("xl" | "2xl" | "display")) {
+        if style["text_fill"].is_string()
+            && !matches!(style["size"].as_str(), Some("xl" | "2xl" | "display"))
+        {
             out.push((format!("/doc{ptr}/style/text_fill"), "style.value".into()));
         }
     }

@@ -107,11 +107,10 @@ impl T {
     }
 }
 
-
 const TONES: [(&str, &str); 6] = [
     ("tone-1", "#E8A33D"),
     ("tone-2", "#C8553D"),
-    ("tone-3", "#2E8B8B"),
+    ("tone-3", "#22797D"),
     ("tone-4", "#16235A"),
     ("tone-5", "#7A3E8D"),
     ("tone-6", "#3C7A3C"),
@@ -151,29 +150,62 @@ fn heading_doc(style: Value, band: Option<&str>) -> Value {
 
 #[tokio::test]
 async fn a_deep_blend_fills_in_light_mode_only() {
-    let t = setup(heading_doc(json!({"size": "display", "text_fill": "blend-1"}), None)).await;
+    let t = setup(heading_doc(
+        json!({"size": "display", "text_fill": "blend-1"}),
+        None,
+    ))
+    .await;
     // tone-4 (a deep navy) and tone-5 (a purple) read on the light page and
     // not on the dark one: the fill is written for light mode alone.
-    t.set_theme(tones_and_blends(json!({"blend-1": {"from": "tone-4", "to": "tone-5"}})))
-        .await;
+    t.set_theme(tones_and_blends(
+        json!({"blend-1": {"from": "tone-4", "to": "tone-5"}}),
+    ))
+    .await;
     let css = page_style(&t.html().await);
-    assert!(css.contains(r#"html[data-color-mode='light'] [id="big"]{background-image"#), "{css}");
-    assert!(css.contains("@media (prefers-color-scheme:light){html:not([data-color-mode='dark'])"), "{css}");
-    assert!(!css.contains(r#"html[data-color-mode='dark'] [id="big"]"#), "{css}");
+    assert!(
+        css.contains(r#"html[data-color-mode='light'] [id="big"]{background-image"#),
+        "{css}"
+    );
+    assert!(
+        css.contains("@media (prefers-color-scheme:light){html:not([data-color-mode='dark'])"),
+        "{css}"
+    );
+    assert!(
+        !css.contains(r#"html[data-color-mode='dark'] [id="big"]"#),
+        "{css}"
+    );
     assert!(css.contains("background-clip:text"), "{css}");
-    assert!(css.contains("@media not print{@media not (forced-colors:active)"), "{css}");
-    assert!(css.contains("@supports ((-webkit-background-clip:text)"), "{css}");
+    assert!(
+        css.contains("@media not print{@media not (forced-colors:active)"),
+        "{css}"
+    );
+    assert!(
+        css.contains("@supports ((-webkit-background-clip:text)"),
+        "{css}"
+    );
 }
 
 #[tokio::test]
 async fn a_middle_blend_fills_in_both_modes_with_one_rule() {
-    let t = setup(heading_doc(json!({"size": "display", "text_fill": "blend-1"}), None)).await;
+    let t = setup(heading_doc(
+        json!({"size": "display", "text_fill": "blend-1"}),
+        None,
+    ))
+    .await;
     // Two middle tones (a teal and a green): both modes read, one plain rule.
-    t.set_theme(tones_and_blends(json!({"blend-1": {"from": "tone-3", "to": "tone-6"}})))
-        .await;
+    t.set_theme(tones_and_blends(
+        json!({"blend-1": {"from": "tone-3", "to": "tone-6"}}),
+    ))
+    .await;
     let css = page_style(&t.html().await);
-    assert!(css.contains(r#"[id="big"]{background-image:linear-gradient(135deg,"#), "{css}");
-    assert!(!css.contains(r#"data-color-mode='light'] [id="big"]"#), "{css}");
+    assert!(
+        css.contains(r#"[id="big"]{background-image:linear-gradient(135deg,"#),
+        "{css}"
+    );
+    assert!(
+        !css.contains(r#"data-color-mode='light'] [id="big"]"#),
+        "{css}"
+    );
 }
 
 #[tokio::test]
@@ -199,24 +231,49 @@ async fn a_heading_inside_a_container_is_filled_and_one_on_a_tone_is_not() {
 }
 
 #[tokio::test]
-async fn a_blend_a_page_cannot_read_leaves_the_heading_solid() {
-    let t = setup(heading_doc(json!({"size": "display", "text_fill": "blend-1"}), None)).await;
-    // A pale yellow end: it does not read on the page in either mode.
-    t.set_theme(tones_and_blends(json!({"blend-1": {"from": "tone-1", "to": "tone-4"}})))
-        .await;
+async fn a_pale_blend_fills_in_dark_mode_only_and_an_unset_one_nowhere() {
+    let t = setup(heading_doc(
+        json!({"size": "display", "text_fill": "blend-1"}),
+        None,
+    ))
+    .await;
+    // An amber and a brick red are too pale for the light page and read on the
+    // dark one. (A blend that reads in neither mode cannot be saved: the theme
+    // refuses one no ink reads on.)
+    t.set_theme(tones_and_blends(
+        json!({"blend-1": {"from": "tone-1", "to": "tone-2"}}),
+    ))
+    .await;
     let css = page_style(&t.html().await);
-    assert!(!css.contains("background-clip:text"), "{css}");
+    assert!(
+        css.contains(r#"html[data-color-mode='dark'] [id="big"]{background-image"#),
+        "{css}"
+    );
+    assert!(
+        !css.contains(r#"html[data-color-mode='light'] [id="big"]"#),
+        "{css}"
+    );
     // A blend the site never set draws nothing either.
-    let t = setup(heading_doc(json!({"size": "display", "text_fill": "blend-2"}), None)).await;
+    let t = setup(heading_doc(
+        json!({"size": "display", "text_fill": "blend-2"}),
+        None,
+    ))
+    .await;
     t.set_theme(tones()).await;
     assert!(!page_style(&t.html().await).contains("background-clip:text"));
 }
 
 #[tokio::test]
 async fn a_heading_on_a_palette_band_stays_solid_and_one_below_xl_is_refused() {
-    let t = setup(heading_doc(json!({"size": "display", "text_fill": "blend-1"}), Some("tone-4"))).await;
-    t.set_theme(tones_and_blends(json!({"blend-1": {"from": "tone-4", "to": "tone-5"}})))
-        .await;
+    let t = setup(heading_doc(
+        json!({"size": "display", "text_fill": "blend-1"}),
+        Some("tone-4"),
+    ))
+    .await;
+    t.set_theme(tones_and_blends(
+        json!({"blend-1": {"from": "tone-4", "to": "tone-5"}}),
+    ))
+    .await;
     assert!(!page_style(&t.html().await).contains("background-clip:text"));
     let small = json!({"slug": "s", "title": "t", "published": true,
         "doc": heading_doc(json!({"size": "lg", "text_fill": "blend-1"}), None)});
@@ -232,7 +289,9 @@ async fn a_heading_on_a_palette_band_stays_solid_and_one_below_xl_is_refused() {
 #[tokio::test]
 async fn a_heading_without_the_key_writes_no_fill_rule() {
     let t = setup(heading_doc(json!({"size": "display"}), None)).await;
-    t.set_theme(tones_and_blends(json!({"blend-1": {"from": "tone-4", "to": "tone-5"}})))
-        .await;
+    t.set_theme(tones_and_blends(
+        json!({"blend-1": {"from": "tone-4", "to": "tone-5"}}),
+    ))
+    .await;
     assert!(!page_style(&t.html().await).contains("background-clip"));
 }
