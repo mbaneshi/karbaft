@@ -47,16 +47,28 @@ pub async fn enqueue(
     recipient: &str,
     body: &str,
 ) -> anyhow::Result<String> {
+    let id = ctx.ids.new_id();
+    insert(tx, ctx, &id, channel, recipient, body).await?;
+    Ok(id)
+}
+
+async fn insert(
+    tx: &mut SqliteConnection,
+    ctx: &Ctx,
+    id: &str,
+    channel: &str,
+    recipient: &str,
+    body: &str,
+) -> anyhow::Result<()> {
     if !CHANNELS.iter().any(|(c, _)| *c == channel) {
         anyhow::bail!("unknown outbox channel {channel:?}");
     }
-    let id = ctx.ids.new_id();
     let now = to_db(ctx.clock.now());
     sqlx::query(
         "INSERT INTO outbox (id, channel, recipient, body, status, attempts, next_at, created_at)
          VALUES (?, ?, ?, ?, 'pending', 0, ?, ?)",
     )
-    .bind(&id)
+    .bind(id)
     .bind(channel)
     .bind(recipient)
     .bind(body)
@@ -64,7 +76,7 @@ pub async fn enqueue(
     .bind(&now)
     .execute(&mut *tx)
     .await?;
-    Ok(id)
+    Ok(())
 }
 
 /// What a module says about a queued message right before it is sent.
@@ -79,28 +91,47 @@ pub enum Delivery {
     Drop(String),
 }
 
-/// A module's last look at its own queued messages, asked before every
-/// delivery attempt, retries included. `id` is what [`enqueue`] returned;
-/// for a message that is not the module's the answer is [`Delivery::Send`].
-/// While a check fails with an error, the message is not sent.
+/// A module's last look at the messages it queued with [`enqueue_checked`],
+/// asked before every delivery attempt, retries included. Only the module
+/// that queued a message is asked about it. While the check fails with an
+/// error, or is missing, the message is not sent: it stays pending, marked
+/// [`CHECK_FAILED`].
 #[async_trait]
 pub trait DeliveryCheck: Send + Sync {
     async fn check(&self, id: &str, now: DateTime<Utc>) -> anyhow::Result<Delivery>;
 }
 
-/// The first answer that is not [`Delivery::Send`].
-async fn ask(
-    checks: &[Arc<dyn DeliveryCheck>],
-    id: &str,
-    now: DateTime<Utc>,
-) -> anyhow::Result<Delivery> {
-    for check in checks {
-        let answer = check.check(id, now).await?;
-        if answer != Delivery::Send {
-            return Ok(answer);
-        }
+/// The checks by the module that declared them.
+pub type DeliveryChecks = Vec<(String, Arc<dyn DeliveryCheck>)>;
+
+/// `last_error` of a message its module's check could not answer for.
+pub const CHECK_FAILED: &str = "delivery check failed";
+
+/// The answer of the module named in `id`; a message no module asked to
+/// check goes.
+async fn ask(checks: &DeliveryChecks, id: &str, now: DateTime<Utc>) -> anyhow::Result<Delivery> {
+    let Some((module, _)) = id.split_once(':') else {
+        return Ok(Delivery::Send);
+    };
+    match checks.iter().find(|(name, _)| name == module) {
+        Some((_, check)) => check.check(id, now).await,
+        None => anyhow::bail!("no delivery check for module {module}"),
     }
-    Ok(Delivery::Send)
+}
+
+/// [`enqueue`], for a module with a [`DeliveryCheck`]: `module` is its id, and
+/// its check is asked before the message is sent.
+pub async fn enqueue_checked(
+    tx: &mut SqliteConnection,
+    ctx: &Ctx,
+    module: &str,
+    channel: &str,
+    recipient: &str,
+    body: &str,
+) -> anyhow::Result<String> {
+    let id = format!("{module}:{}", ctx.ids.new_id());
+    insert(tx, ctx, &id, channel, recipient, body).await?;
+    Ok(id)
 }
 
 /// Attempts up to `limit` due rows whose channel has a configured
@@ -112,7 +143,7 @@ pub async fn run_due(
     clock: &dyn Clock,
     limit: u32,
 ) -> anyhow::Result<usize> {
-    run_due_checked(pool, caps, clock, limit, &[]).await
+    run_due_checked(pool, caps, clock, limit, &Vec::new()).await
 }
 
 /// [`run_due`], asking `checks` about each message before it is sent.
@@ -121,7 +152,7 @@ pub async fn run_due_checked(
     caps: &Capabilities,
     clock: &dyn Clock,
     limit: u32,
-    checks: &[Arc<dyn DeliveryCheck>],
+    checks: &DeliveryChecks,
 ) -> anyhow::Result<usize> {
     let channels: Vec<&str> = CHANNELS
         .iter()
@@ -166,12 +197,15 @@ pub async fn run_due_checked(
             match ask(checks, &id, clock.now()).await {
                 Ok(Delivery::Send) => {}
                 Ok(Delivery::Later(at)) => {
-                    sqlx::query("UPDATE outbox SET next_at = ? WHERE id = ? AND next_at = ?")
-                        .bind(to_db(at))
-                        .bind(&id)
-                        .bind(&lease)
-                        .execute(pool)
-                        .await?;
+                    sqlx::query(
+                        "UPDATE outbox SET next_at = ?, last_error = NULL
+                         WHERE id = ? AND next_at = ?",
+                    )
+                    .bind(to_db(at))
+                    .bind(&id)
+                    .bind(&lease)
+                    .execute(pool)
+                    .await?;
                     continue;
                 }
                 Ok(Delivery::Drop(reason)) => {
@@ -189,6 +223,12 @@ pub async fn run_due_checked(
                 // Asked again when the lease ends.
                 Err(e) => {
                     tracing::warn!(outbox = %id, error = %e, "delivery check failed");
+                    sqlx::query("UPDATE outbox SET last_error = ? WHERE id = ? AND next_at = ?")
+                        .bind(CHECK_FAILED)
+                        .bind(&id)
+                        .bind(&lease)
+                        .execute(pool)
+                        .await?;
                     continue;
                 }
             }
@@ -464,7 +504,7 @@ pub struct SendDue {
     pool: SqlitePool,
     caps: Capabilities,
     batch: u32,
-    checks: Vec<Arc<dyn DeliveryCheck>>,
+    checks: DeliveryChecks,
 }
 
 impl SendDue {
@@ -478,7 +518,7 @@ impl SendDue {
     }
 
     /// The modules' delivery checks.
-    pub fn with_checks(mut self, checks: Vec<Arc<dyn DeliveryCheck>>) -> SendDue {
+    pub fn with_checks(mut self, checks: DeliveryChecks) -> SendDue {
         self.checks = checks;
         self
     }

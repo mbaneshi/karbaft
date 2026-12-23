@@ -477,47 +477,63 @@ async fn sms_rows_go_out_through_the_sms_capability() {
     );
 }
 
-/// Answers by the message's id; anything else is not its own.
-struct Says(String, Option<outbox::Delivery>);
+/// One answer for every message it is asked about; none is an error.
+struct Says(Option<outbox::Delivery>);
 
 #[async_trait::async_trait]
 impl outbox::DeliveryCheck for Says {
-    async fn check(&self, id: &str, _: DateTime<Utc>) -> anyhow::Result<outbox::Delivery> {
-        if id != self.0 {
-            return Ok(outbox::Delivery::Send);
-        }
-        self.1.clone().ok_or_else(|| anyhow::anyhow!("cannot say"))
+    async fn check(&self, _: &str, _: DateTime<Utc>) -> anyhow::Result<outbox::Delivery> {
+        self.0.clone().ok_or_else(|| anyhow::anyhow!("cannot say"))
     }
 }
 
+async fn enqueue_for(t: &T, module: &str) -> String {
+    let mut tx = t.pool.begin().await.unwrap();
+    let id = outbox::enqueue_checked(&mut tx, &t.ctx, module, "bale", "777", module)
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+    id
+}
+
 #[tokio::test]
-async fn a_check_is_asked_before_a_message_goes() {
+async fn a_module_is_asked_about_its_own_messages_only() {
     use outbox::Delivery;
     let t = setup().await;
-    let held = enqueue(&t, "777", "held").await;
-    let dropped = enqueue(&t, "777", "dropped").await;
-    let unsure = enqueue(&t, "777", "unsure").await;
-    let free = enqueue(&t, "777", "free").await;
     let later = t.clock.now() + Duration::hours(8);
-    let checks: Vec<Arc<dyn outbox::DeliveryCheck>> = vec![
-        Arc::new(Says(held.clone(), Some(Delivery::Later(later)))),
-        Arc::new(Says(
-            dropped.clone(),
-            Some(Delivery::Drop("too old".into())),
-        )),
-        Arc::new(Says(unsure.clone(), None)),
+    let held = enqueue_for(&t, "later").await;
+    let dropped = enqueue_for(&t, "drop").await;
+    let broken = enqueue_for(&t, "broken").await;
+    let unknown = enqueue_for(&t, "gone").await;
+    let fine = enqueue_for(&t, "fine").await;
+    // Queued by no module with a check: a sign-in code, for one.
+    let plain = enqueue(&t, "777", "code").await;
+    let check = |module: &str, answer| {
+        let check: Arc<dyn outbox::DeliveryCheck> = Arc::new(Says(answer));
+        (module.to_owned(), check)
+    };
+    let checks = vec![
+        check("later", Some(Delivery::Later(later))),
+        check("drop", Some(Delivery::Drop("too old".into()))),
+        check("broken", None),
+        check("fine", Some(Delivery::Send)),
     ];
     let sent = outbox::run_due_checked(&t.pool, &t.caps, t.clock.as_ref(), 10, &checks)
         .await
         .unwrap();
-    assert_eq!(sent, 1);
-    assert_eq!(row(&t.pool, &free).await.0, "sent");
+    assert_eq!(sent, 2);
+    for id in [&fine, &plain] {
+        assert_eq!(row(&t.pool, id).await.0, "sent");
+    }
     let (status, attempts, next_at, ..) = row(&t.pool, &held).await;
     assert_eq!((status.as_str(), attempts), ("pending", 0));
     assert_eq!(next_at, karb_core::clock::to_db(later));
     let (status, attempts, _, error, _) = row(&t.pool, &dropped).await;
     assert_eq!((status.as_str(), attempts), ("failed", 0));
     assert_eq!(error.as_deref(), Some("too old"));
-    let (status, attempts, ..) = row(&t.pool, &unsure).await;
-    assert_eq!((status.as_str(), attempts), ("pending", 0));
+    for id in [&broken, &unknown] {
+        let (status, attempts, _, error, _) = row(&t.pool, id).await;
+        assert_eq!((status.as_str(), attempts), ("pending", 0));
+        assert_eq!(error.as_deref(), Some(outbox::CHECK_FAILED));
+    }
 }

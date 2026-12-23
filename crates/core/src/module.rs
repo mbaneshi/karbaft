@@ -13,7 +13,7 @@ use crate::ids::IdGen;
 use crate::inbox::{InboxItem, InboxSource};
 use crate::jobs::JobDecl;
 use crate::module_db::Db;
-use crate::outbox::DeliveryCheck;
+use crate::outbox::{DeliveryCheck, DeliveryChecks};
 use crate::public_page::{PublicPage, Sitemap};
 use crate::settings::{Registry, SettingsGroup};
 use crate::site::{page::RESERVED, slug_ok};
@@ -200,7 +200,7 @@ impl ModuleBuilder {
     }
 
     /// The module's last look at its queued messages before they are sent
-    /// ([`DeliveryCheck`]), built once at boot with the module's [`Db`]. It
+    /// ([`DeliveryCheck`], one per module), built once at boot with the module's [`Db`]. It
     /// is asked whether the module is on or off: a message already queued
     /// is still held to the module's rules.
     pub fn delivery_check_with<C, F>(&mut self, build: F)
@@ -949,9 +949,13 @@ impl ModuleRegistry {
     }
 
     /// Every module's delivery checks, for the job that sends the messages.
-    pub fn delivery_checks(&self) -> Vec<Arc<dyn DeliveryCheck>> {
+    pub fn delivery_checks(&self) -> DeliveryChecks {
         let m = self.inner.modules.iter();
-        m.flat_map(|m| m.delivery_checks.iter().cloned()).collect()
+        m.flat_map(|m| {
+            let checks = m.delivery_checks.iter();
+            checks.map(|c| (m.manifest.id.clone(), c.clone()))
+        })
+        .collect()
     }
 
     /// Every module's templates, `(name, source)`.

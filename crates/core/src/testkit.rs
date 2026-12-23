@@ -21,7 +21,7 @@ use crate::events::Bus;
 use crate::inbox::InboxSource;
 use crate::jobs::JobDecl;
 use crate::module::{Module, ModuleRegistry};
-use crate::outbox::DeliveryCheck;
+use crate::outbox::DeliveryChecks;
 use crate::policy::RolePolicy;
 use crate::settings::Registry;
 use serde_json::{Value, json};
@@ -94,7 +94,7 @@ impl TestSite {
     }
 
     /// Every delivery check the registered modules declare.
-    pub fn delivery_checks(&self) -> Vec<Arc<dyn DeliveryCheck>> {
+    pub fn delivery_checks(&self) -> DeliveryChecks {
         self.registry.delivery_checks()
     }
 
