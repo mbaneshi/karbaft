@@ -195,7 +195,7 @@ async fn the_slider_rules_peek_without_arrows_dots_where_drawn_and_nothing_moves
     );
     // On a phone there are no arrows (a swipe and the dots do the work), so the sliver shows.
     assert!(
-        css.contains("{.l-rail[data-variant=\"slider\"]::scroll-button(*){content:none}}"),
+        css.contains("{.l-rail[data-variant=\"slider\"]::scroll-button(*){content:none}.l-rail[data-variant=\"slider\"]{margin-inline-end:calc(-1 * var(--space-inset-card));padding-inline-end:var(--space-inset-card)}}"),
         "{css}"
     );
     assert!(css.contains("@media (min-width:"), "{css}");
@@ -262,7 +262,7 @@ async fn a_slider_in_a_full_width_section_is_as_wide_as_the_stage() {
     let doc = json!({"sections": [{"width": "full", "blocks": [rail(Some("slider"), json!({"label": "ا"}), 3)]}]});
     let css = page_style(&setup(doc).await.html().await);
     assert!(
-        css.contains(r#"main>section[data-width="full"]>.block.l-rail[data-variant="slider"]{inline-size:min(100cqi,72rem)"#),
+        css.contains(r#"main>section[data-width="full"]>.block.l-rail[data-variant="slider"]{inline-size:min(100cqi - 2 * var(--space-inset-card),72rem)"#),
         "{css}"
     );
     // A plain rail does not carry it.

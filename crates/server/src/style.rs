@@ -212,7 +212,7 @@ fn primitive(type_: &str) -> &'static [&'static str] {
         // 72rem, centred, as the stage is; `cqi` is `main`'s own width.
         "rail_slider" => &[
             "main{container-type:inline-size}",
-            "main>section[data-width=\"full\"]>.block.l-rail[data-variant=\"slider\"]{inline-size:min(100cqi,72rem);margin-inline:calc((100% - min(100cqi,72rem))/2)}",
+            "main>section[data-width=\"full\"]>.block.l-rail[data-variant=\"slider\"]{inline-size:min(100cqi - 2 * var(--space-inset-card),72rem);margin-inline:calc((100% - min(100cqi - 2 * var(--space-inset-card),72rem))/2)}",
         ],
         "box" => &[
             RESET,
@@ -520,7 +520,7 @@ pub fn node_css(scales: &Scales, uses: &[StyleUse]) -> String {
     out += &media(&scales.screen.tablet, tablet);
     out += &media(&scales.screen.desktop, desktop);
     out.extend(nested);
-    // Below the tablet screen a stage shows its middle frame alone, upright and whole.
+    // Below the tablet screen a stage is a snapping row (see below).
     // The slider's arrows, where the browser draws them and the screen is a tablet or wider,
     // sit over the slide's two sides, centred, 44 px, and the slide is then shown whole; on a
     // phone there are none (a swipe and the dots do the work) and about 8% of the next slide shows.
@@ -529,16 +529,18 @@ pub fn node_css(scales: &Scales, uses: &[StyleUse]) -> String {
     }) {
         let t = scales.screen.tablet.as_str();
         out += &format!(
-            "@media (min-width:{t}){{@supports selector(::scroll-button(*)){{.l-rail[data-variant=\"slider\"]{{grid-auto-columns:100%;anchor-name:--slider}}.l-rail[data-variant=\"slider\"]::scroll-button(*){{position:absolute;position-anchor:--slider;inset-block-start:anchor(center);translate:0 -50%;margin:0;z-index:2;min-inline-size:44px;min-block-size:44px}}.l-rail[data-variant=\"slider\"]::scroll-button(inline-start){{inset-inline-start:calc(anchor(start) + .75rem)}}.l-rail[data-variant=\"slider\"]::scroll-button(inline-end){{inset-inline-end:calc(anchor(end) + .75rem)}}}}}}@media not all and (min-width:{t}){{.l-rail[data-variant=\"slider\"]::scroll-button(*){{content:none}}}}"
+            "@media (min-width:{t}){{@supports selector(::scroll-button(*)){{.l-rail[data-variant=\"slider\"]{{grid-auto-columns:100%;anchor-name:--slider}}.l-rail[data-variant=\"slider\"]::scroll-button(*){{position:absolute;position-anchor:--slider;inset-block-start:anchor(center);translate:0 -50%;margin:0;z-index:2;min-inline-size:44px;min-block-size:44px}}.l-rail[data-variant=\"slider\"]::scroll-button(inline-start){{inset-inline-start:calc(anchor(start) + .75rem)}}.l-rail[data-variant=\"slider\"]::scroll-button(inline-end){{inset-inline-end:calc(anchor(end) + .75rem)}}}}}}@media not all and (min-width:{t}){{.l-rail[data-variant=\"slider\"]::scroll-button(*){{content:none}}.l-rail[data-variant=\"slider\"]{{margin-inline-end:calc(-1 * var(--space-inset-card));padding-inline-end:var(--space-inset-card)}}}}"
         );
     }
     if uses.contains(&StyleUse::Primitive { type_: "stage" }) {
         // In a full-width section the stage is as wide as the screen allows, up
         // to 72rem, centred; elsewhere it keeps the page's column. `cqi` is
         // `main`'s own width, so a scrollbar cannot make the page scroll sideways.
-        out += "main{container-type:inline-size}main>section[data-width=\"full\"]>.block.l-stage{inline-size:min(100cqi,72rem);margin-inline:calc((100% - min(100cqi,72rem))/2)}";
+        out += "main{container-type:inline-size}main>section[data-width=\"full\"]>.block.l-stage{inline-size:min(100cqi - 2 * var(--space-inset-card),72rem);margin-inline:calc((100% - min(100cqi - 2 * var(--space-inset-card),72rem))/2)}";
         out += &format!(
-            "@media not all and (min-width:{}){{.l-stage .stage-floor{{padding-block:0}}.l-stage .stage-item:not([data-d=\"0\"]){{display:none}}.l-stage .stage-item[data-d=\"0\"]{{position:static;inline-size:min(100%,20rem);margin-inline:auto;rotate:none}}}}",
+            // Below the tablet screen the stage is a snapping row of the frames,
+            // upright, the middle one first (drawn first; the reading order stays the document's).
+            "@media not all and (min-width:{}){{.l-stage .stage-floor{{display:grid;grid-auto-flow:column;grid-auto-columns:min(78%,20rem);gap:var(--space-gap-stack);padding:0 11%;overflow-x:auto;overscroll-behavior-x:contain;scroll-snap-type:inline mandatory;scrollbar-width:none}}.l-stage .stage-item,.l-stage .stage-item[data-d=\"0\"]{{position:relative;inset:auto;inline-size:auto;margin:0;rotate:none;scroll-snap-align:center}}.l-stage .stage-item[data-d=\"0\"]{{order:-1}}}}",
             scales.screen.tablet.as_str()
         );
     }
@@ -547,7 +549,11 @@ pub fn node_css(scales: &Scales, uses: &[StyleUse]) -> String {
         out.extend(enters);
         out.extend(hovers);
         if uses.contains(&StyleUse::Primitive { type_: "stage" }) {
-            out += STAGE_MOTION;
+            // The fan's entrance is for the fan: tablet and wider.
+            out += &format!(
+                "@media (min-width:{}){{{STAGE_MOTION}}}",
+                scales.screen.tablet.as_str()
+            );
         }
         if uses.contains(&StyleUse::Primitive { type_: "drawing" }) {
             out += &drawing_beats();

@@ -146,19 +146,17 @@ fn ds(html: &str) -> Vec<i32> {
 }
 
 #[tokio::test]
-async fn five_frames_stand_as_one_picture_with_one_label() {
+async fn five_frames_stand_as_one_labelled_group_each_frame_keeping_its_own_label() {
     let t = setup(page(five())).await;
     let html = t.html().await;
     assert!(
-        html.contains(
-            r#"class="block l l-stage" role="img" aria-label="پنج سایت نمونه" data-count="5""#
-        ),
+        html.contains(r#"class="block l l-stage" data-count="5""#),
         "{html}"
     );
     assert_eq!(ds(&html), vec![-2, -1, 0, 1, 2], "the middle one is d 0");
     // The frames are inside the hidden floor, in reading order.
     let at = html
-        .find(r#"<div class="stage-floor" aria-hidden="true">"#)
+        .find(r#"<div class="stage-floor" role="group" aria-label="پنج سایت نمونه">"#)
         .expect("the hidden floor");
     assert!(html[at..].contains("stage-item"), "{html}");
     let stage_html = &html[html.find("l-stage").unwrap()..html.rfind("</main>").unwrap()];
@@ -227,14 +225,19 @@ async fn the_rules_are_logical_below_the_tablet_screen_one_frame_and_the_entranc
     // In a full-width section it is as wide as the screen allows, up to 72rem.
     assert!(
         css.contains(
-            r#"main>section[data-width="full"]>.block.l-stage{inline-size:min(100cqi,72rem)"#
+            r#"main>section[data-width="full"]>.block.l-stage{inline-size:min(100cqi - 2 * var(--space-inset-card),72rem)"#
         ),
         "{css}"
     );
-    // Below the tablet screen only the middle frame, upright.
+    // Below the tablet screen the stage is a snapping row, upright, the middle frame first.
+    assert!(css.contains("scroll-snap-type:inline mandatory"), "{css}");
     assert!(
-        css.contains(r#".l-stage .stage-item:not([data-d="0"]){display:none}"#),
+        css.contains(".l-stage .stage-item[data-d=\"0\"]{order:-1}"),
         "{css}"
+    );
+    assert!(
+        !css.contains("display:none"),
+        "no frame is hidden any more: {css}"
     );
     // The one entrance, only where movement is allowed.
     assert!(css.contains("@keyframes karb-stage-fan"), "{css}");
