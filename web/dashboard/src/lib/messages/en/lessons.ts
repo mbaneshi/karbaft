@@ -250,3 +250,67 @@ export const moduleBlocks = {
 		{ term: 'Module block', meaning: 'A block that is only seen when its module is on.' }
 	]
 };
+
+export const price = {
+	id: 'price',
+	title: 'How do I change a price?',
+	short: 'Price',
+	answer: 'Change the price in the list of services and save.',
+	comparison: 'Like a price tag in a shop: you stick the new one over the old.',
+	steps: ['Open “Services” in the side menu.', 'Press the service you want.', 'Under “Price (text)” write what the customer should see and press “Save”.', 'Open the site on a phone; if the old price is still written on a page, edit that page too.'],
+	yours: ['Writing the right, current price'],
+	ours: ['Keeping the list of services and their appointments'],
+	words: [
+		{ term: 'Service', meaning: 'What a customer comes for and can book.' },
+		{ term: 'Save', meaning: 'Keeping the change; nothing changes until you press it.' }
+	],
+	screen: { href: '/e/service', label: 'Services' }
+};
+
+export const hours = {
+	id: 'hours',
+	title: 'How do I change opening hours?',
+	short: 'Hours',
+	answer: 'Write the hours you take appointments in the booking settings.',
+	comparison: 'Like the hours card in a window: the card must be right and you must be there.',
+	steps: ['In the side menu open the advanced settings, then “Booking settings”.', 'Write the open days with start and end times and save.', 'If the hours are also written on a page or at the foot of the site, change them there too.'],
+	yours: ['Writing your real hours'],
+	ours: ['Offering free times only within them'],
+	words: [
+		{ term: 'Booking', meaning: 'Taking an appointment from the site.' },
+		{ term: 'Foot of the site', meaning: 'The strip repeated under every page.' }
+	],
+	screen: { href: '/appointments/settings', label: 'Booking settings' }
+};
+
+export const photo = {
+	id: 'photo',
+	title: 'How do I change a photo?',
+	short: 'Photo',
+	answer: 'Edit the page, open the section with the photo and put the new one.',
+	comparison: 'Like changing the picture in a frame: the frame stays.',
+	steps: ['Open “Pages” and pick the page with the photo.', 'Press the line of the section with the photo to open it.', 'Choose the new photo and write in the alternative text what it shows.', 'Press “Save” and look at the page on a phone.'],
+	yours: ['Using a photo you have the right to use', 'Asking permission from anyone seen in it'],
+	ours: ['Making the photo light so it opens fast'],
+	words: [
+		{ term: 'Alternative text', meaning: 'One sentence about the photo, for someone who cannot see it.' },
+		{ term: 'Section', meaning: 'One piece of a page, such as a text or a photo.' }
+	],
+	screen: { href: '/e/page', label: 'Pages' }
+};
+
+export const closeDay = {
+	id: 'closeDay',
+	title: 'How do I close for a day?',
+	short: 'Closed day',
+	answer: 'Save the day under “Closed days” so nobody books it.',
+	comparison: 'Like crossing out a day in the appointment book.',
+	steps: ['Open “Closed days”.', 'Choose the day and leave it as “Closed”.', 'Press “Save”.', 'If appointments are already booked for that day, tell those people yourself.'],
+	yours: ['Saving closed days before they arrive', 'Telling people who already booked'],
+	ours: ['Giving no new appointment on a closed day'],
+	words: [
+		{ term: 'Appointment', meaning: 'The time a customer booked to come.' },
+		{ term: 'Save', meaning: 'Writing it into the site.' }
+	],
+	screen: { href: '/appointments/closed', label: 'Closed days' }
+};

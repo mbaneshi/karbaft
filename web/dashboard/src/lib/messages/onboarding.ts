@@ -1,11 +1,11 @@
 import type { StepKey } from '$lib/api/onboarding';
-import { LESSONS } from '$lib/lessons';
+import { HOWTO, LESSONS } from '$lib/lessons';
 
 import { bilingual } from '$lib/i18n';
 import { ONBOARDING as EN_ONBOARDING } from './en/onboarding';
 
 /** «الف، ب و ج» from the lessons' short names, in the guide's order. */
-const shorts = LESSONS.map((l) => l.short);
+const shorts = LESSONS.filter((l) => !HOWTO.includes(l)).map((l) => l.short);
 const guideList = `${shorts.slice(0, -1).join('، ')} و ${shorts[shorts.length - 1]}`;
 
 /** Copy for the owner's first-run checklist (#202). */
