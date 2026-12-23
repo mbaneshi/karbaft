@@ -1902,6 +1902,19 @@ async fn prepare(w: &World, name: &str) -> Value {
             "state": "confirmed", "seen_state": "new", "seen_payment": "unpaid"}),
         "shop_order.cancel" => json!({"id": create(w, "shop_order").await,
             "reason": "پشیمان شد", "seen_state": "new", "seen_payment": "unpaid"}),
+        // Confirmed, then taken back.
+        "shop_order.step_back" => {
+            let id = create(w, "shop_order").await;
+            let confirm = json!({"id": id, "state": "confirmed",
+                "seen_state": "new", "seen_payment": "unpaid"});
+            w.state
+                .commands
+                .run(&w.owner, "shop_order.set_state", confirm)
+                .await
+                .unwrap();
+            json!({"id": id, "step": "state", "reason": "k1",
+                "seen_state": "confirmed", "seen_payment": "unpaid"})
+        }
         // A cancelled order whose buyer says they paid.
         "shop_order.close_money" => {
             let id = create(w, "shop_order").await;

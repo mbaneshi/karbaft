@@ -92,6 +92,16 @@ export function takesPayment(data: Record<string, unknown>): boolean {
 
 export const canCancel = (state: State) => state !== 'delivered' && state !== 'cancelled';
 
+/** Where `shop_order.step_back` takes the order; null when there is no step to take back. */
+export function backTo(data: Record<string, unknown>): Step | null {
+	if (data.blanked_at) return null;
+	const before: Partial<Record<State, Step>> = { confirmed: 'new', packed: 'confirmed', sent: 'packed', delivered: data.was_sent ? 'sent' : 'packed' };
+	return before[stateOf(data)] ?? null;
+}
+
+/** A confirmation that the money arrived can be taken back. */
+export const canUnpay = (data: Record<string, unknown>) => !data.blanked_at && paymentOf(data) === 'paid';
+
 export interface Line {
 	name: string;
 	qty: number;
@@ -145,6 +155,13 @@ export function timeline(revisions: Revision[], claims: EntityRow[], data: Recor
 		const by = r.actor_kind === 'visitor' ? { label: ORDERS.buyerActor } : whoActed(r);
 		const add = (what: string, detail?: string) => moments.push({ key: `v${r.version}-${what}`, at: r.at, by, what, detail });
 		if (r.event === 'created') return add(ORDERS.events.placed);
+		const backs = Array.isArray(data.backs) ? (data.backs as Record<string, unknown>[]) : [];
+		const back = backs.find((b) => b.version === r.version);
+		if (back) {
+			const reason = text(back.reason);
+			const what = back.step === 'payment' ? ORDERS.events.unpaid : ORDERS.events.back(stateWord((text(now.state) || 'new') as State));
+			return add(what, reason ? ORDERS.backWhy(reason) : undefined);
+		}
 		const count = moments.length;
 		const state = text(now.state) as State;
 		if (state && state !== text(before.state)) {

@@ -121,6 +121,10 @@ async function mock(page: Page, m: Mock = {}): Promise<Seen> {
 		if (name === 'shop_order.confirm_payment') target.data.payment_state = 'paid';
 		if (name === 'shop_order.set_state') target.data.state = input.state;
 		if (name === 'shop_order.close_money') target.data.payment_state = input.outcome === 'returned' ? 'refunded' : 'unpaid';
+		if (name === 'shop_order.step_back') {
+			if (input.step === 'payment') target.data.payment_state = 'unpaid';
+			else target.data.state = 'new';
+		}
 		if (name === 'shop_order.cancel') {
 			target.data.state = 'cancelled';
 			target.data.cancel_reason = input.reason;
@@ -279,6 +283,32 @@ test('on a phone: the money of a cancelled order is returned with its day, and t
 		{ name: 'shop_order.close_money', input: { id: 'o1001', outcome: 'returned', day: expect.stringMatching(/^\d{4}-\d\d-\d\d$/), seen_state: 'cancelled', seen_payment: 'paid' } }
 	]);
 	await expect(page.getByText('بازپرداخت شد').first()).toBeVisible();
+});
+
+test('a wrong tap is taken back, one step, with its reason', async ({ page, external }) => {
+	void external;
+	await page.setViewportSize({ width: 360, height: 780 });
+	const seen = await show(page, 'order-cancelled', 'light');
+	await page.getByRole('button', { name: 'تأیید پرداخت اشتباه بود' }).click();
+	const dialog = page.getByRole('dialog', { name: 'تأیید پرداخت پس گرفته شود؟' });
+	await dialog.getByRole('button', { name: 'برگردان' }).click();
+	await expect(dialog.getByText('دلیل برگشت را بنویسید.')).toBeVisible();
+	expect((await new AxeBuilder({ page }).include('[role="dialog"]').analyze()).violations).toEqual([]);
+	await dialog.getByRole('textbox', { name: 'دلیل برگشت' }).fill('اشتباه زدم');
+	await dialog.getByRole('button', { name: 'برگردان' }).click();
+	await expect(dialog).toHaveCount(0);
+	await expect(page.getByRole('button', { name: 'تأیید پرداخت اشتباه بود' })).toHaveCount(0);
+	expect(seen.commands).toEqual([
+		{ name: 'shop_order.step_back', input: { id: 'o1001', step: 'payment', reason: 'اشتباه زدم', seen_state: 'cancelled', seen_payment: 'paid' } }
+	]);
+
+	await open(page, '/shop/orders/o1004', 'light');
+	await page.getByRole('button', { name: 'برگشت به «تازه»' }).click();
+	const back = page.getByRole('dialog', { name: 'سفارش به «تازه» برگردد؟' });
+	await back.getByRole('textbox', { name: 'دلیل برگشت' }).fill('زود تأیید شد');
+	await back.getByRole('button', { name: 'برگردان' }).click();
+	await expect(back).toHaveCount(0);
+	expect(seen.commands.at(-1)).toEqual({ name: 'shop_order.step_back', input: { id: 'o1004', step: 'state', reason: 'زود تأیید شد', seen_state: 'confirmed', seen_payment: 'paid' } });
 });
 
 test('a person without the permission is told so, and gets no count', async ({ page, external }) => {

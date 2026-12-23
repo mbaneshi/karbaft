@@ -16,7 +16,9 @@
 	import { ORDERS, SHOP } from './messages';
 	import { claimsOf, refusal } from './orderData';
 	import {
+		backTo,
 		canCancel,
+		canUnpay,
 		cancelledFrom,
 		changes,
 		linesOf,
@@ -53,7 +55,7 @@
 	/** Why the last action did not happen, in words. */
 	let refused = $state('');
 	let busy = $state('');
-	let asking = $state<'pay' | 'delivered' | 'cancel' | 'return' | 'nothing' | null>(null);
+	let asking = $state<'pay' | 'delivered' | 'cancel' | 'return' | 'nothing' | 'unstep' | 'unpay' | null>(null);
 	let day = $state<string | null>(null);
 	let dayError = $state('');
 	let reason = $state('');
@@ -110,7 +112,7 @@
 		} catch (e) {
 			const codes = e instanceof Problem ? (e.error_codes ?? {}) : {};
 			if (codes['/reason']) {
-				reasonError = ORDERS.reasonRequired;
+				reasonError = command === 'shop_order.step_back' ? ORDERS.backReasonRequired : ORDERS.reasonRequired;
 			} else if (codes['/day']) {
 				dayError = ORDERS.dayWrong;
 			} else {
@@ -140,6 +142,22 @@
 		}
 		void run('shop_order.cancel', { reason: reason.trim() });
 	}
+
+	function askBack(what: 'unstep' | 'unpay') {
+		reason = '';
+		reasonError = '';
+		asking = what;
+	}
+	function goBack(e?: SubmitEvent) {
+		e?.preventDefault();
+		if (!reason.trim()) {
+			reasonError = ORDERS.backReasonRequired;
+			return;
+		}
+		void run('shop_order.step_back', { step: asking === 'unpay' ? 'payment' : 'state', reason: reason.trim() });
+	}
+	const previous = $derived(backTo(data));
+	const backWord = $derived(previous ? stateWord(previous) : '');
 
 	function returnMoney() {
 		if (!day) {
@@ -228,6 +246,16 @@
 							<Button variant="primary" disabled={!!busy} onclick={() => ((day = toIso(today())), (dayError = ''), (asking = 'return'))}>{ORDERS.returnMoney}</Button>
 							{#if moneyCase(data) === 'claimed'}
 								<Button variant="secondary" disabled={!!busy} onclick={() => (asking = 'nothing')}>{ORDERS.nothingCame}</Button>
+							{/if}
+						</div>
+					{/if}
+					{#if previous || canUnpay(data)}
+						<div class="actions">
+							{#if previous}
+								<Button variant="quiet" disabled={!!busy} onclick={() => askBack('unstep')}>{ORDERS.backStep(backWord)}</Button>
+							{/if}
+							{#if canUnpay(data)}
+								<Button variant="quiet" disabled={!!busy} onclick={() => askBack('unpay')}>{ORDERS.unpay}</Button>
 							{/if}
 						</div>
 					{/if}
@@ -337,6 +365,20 @@
 	{#snippet actions()}
 		<Button variant="quiet" onclick={() => (asking = null)}>{ORDERS.keep}</Button>
 		<Button variant="danger" loading={!!busy} onclick={() => cancel()}>{ORDERS.cancelYes}</Button>
+	{/snippet}
+</Dialog>
+
+<Dialog
+	bind:open={() => asking === 'unstep' || asking === 'unpay', (v) => !v && (asking = null)}
+	title={asking === 'unpay' ? ORDERS.unpayTitle : ORDERS.backTitle(backWord)}
+	description={asking === 'unpay' ? ORDERS.unpayText : ORDERS.backText}
+>
+	<form onsubmit={goBack} novalidate>
+		<TextField id="back-reason" label={ORDERS.backReason} bind:value={reason} error={reasonError || undefined} maxlength={200} required />
+	</form>
+	{#snippet actions()}
+		<Button variant="quiet" onclick={() => (asking = null)}>{ORDERS.keep}</Button>
+		<Button variant="primary" loading={!!busy} onclick={() => goBack()}>{ORDERS.backYes}</Button>
 	{/snippet}
 </Dialog>
 

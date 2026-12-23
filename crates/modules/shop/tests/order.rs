@@ -1216,3 +1216,92 @@ async fn an_action_from_an_old_screen_changes_nothing() {
     }
     assert_eq!(st.s.get("shop_order", &id).await.unwrap(), before);
 }
+
+async fn back(store: &Store, id: &str, step: &str, reason: &str) -> Result<Value, CommandError> {
+    let input = json!({"id": id, "step": step, "reason": reason});
+    act(store, "shop_order.step_back", input).await
+}
+
+#[tokio::test]
+async fn each_step_goes_back_one_with_its_reason() {
+    let st = store().await;
+    let (id, token) = placed(&st).await;
+    for step in ["state", "payment"] {
+        assert!(
+            back(&st, &id, step, "x").await.is_err(),
+            "{step} from the start"
+        );
+    }
+    act(&st, "shop_order.confirm_payment", json!({"id": id}))
+        .await
+        .unwrap();
+    assert!(back(&st, &id, "payment", "  ").await.is_err(), "a reason");
+    let out = back(&st, &id, "payment", "اشتباه زدم").await.unwrap();
+    assert_eq!(out["payment_state"], "unpaid");
+    // With a claim on it, the money goes back to being claimed.
+    claim(&st, &format!("orders/{token}"), "4321")
+        .await
+        .unwrap();
+    act(&st, "shop_order.confirm_payment", json!({"id": id}))
+        .await
+        .unwrap();
+    let out = back(&st, &id, "payment", "نرسیده بود").await.unwrap();
+    assert_eq!(out["payment_state"], "claimed");
+
+    let go = |state: &'static str| json!({"id": id, "state": state});
+    for state in ["confirmed", "packed", "sent", "delivered"] {
+        act(&st, "shop_order.set_state", go(state)).await.unwrap();
+    }
+    for to in ["sent", "packed", "confirmed", "new"] {
+        let out = back(&st, &id, "state", "زود زدم").await.unwrap();
+        assert_eq!(out["state"], to);
+        assert_eq!(out["payment_state"], "claimed", "the money is not touched");
+    }
+    assert!(back(&st, &id, "state", "x").await.is_err());
+    let row = data(&st, &id).await;
+    let backs = row["backs"].as_array().unwrap();
+    assert_eq!(backs.len(), 6);
+    assert_eq!(backs[0]["reason"], "اشتباه زدم");
+    assert_eq!(row["returned_on"], "");
+    let version = st.s.get("shop_order", &id).await.unwrap()["version"].clone();
+    assert_eq!(backs[5]["version"], version, "told apart in the history");
+
+    // Handed over without being sent: back to packed.
+    let (second, _) = placed(&st).await;
+    for state in ["confirmed", "packed", "delivered"] {
+        let input = json!({"id": second, "state": state});
+        act(&st, "shop_order.set_state", input).await.unwrap();
+    }
+    let out = back(&st, &second, "state", "x").await.unwrap();
+    assert_eq!(out["state"], "packed");
+
+    // A cancelled order keeps its state; a wrong confirmation on it is undone.
+    let (third, _) = placed(&st).await;
+    act(&st, "shop_order.confirm_payment", json!({"id": third}))
+        .await
+        .unwrap();
+    act(
+        &st,
+        "shop_order.cancel",
+        json!({"id": third, "reason": "x"}),
+    )
+    .await
+    .unwrap();
+    assert!(back(&st, &third, "state", "x").await.is_err());
+    let out = back(&st, &third, "payment", "x").await.unwrap();
+    assert_eq!(out["payment_state"], "unpaid");
+    assert_eq!(out["state"], "cancelled");
+
+    // What the screen showed, and people only.
+    let stale = json!({"id": second, "step": "state", "reason": "x",
+        "seen_state": "delivered", "seen_payment": "unpaid"});
+    let out = st.s.run("shop_order.step_back", stale.clone()).await;
+    assert!(codes(out.unwrap_err()).contains(&("/seen_state".into(), "stale".into())));
+    let out =
+        st.s.run_as(&st.s.agent(), "shop_order.step_back", stale)
+            .await;
+    assert!(
+        matches!(out, Err(CommandError::Forbidden { .. })),
+        "{out:?}"
+    );
+}

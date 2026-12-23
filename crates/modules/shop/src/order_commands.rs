@@ -3,7 +3,9 @@
 //! logged with the caller's cause; the trigger (`order::SETUP`) holds the
 //! allowed moves under them too.
 
-use crate::order::{Order, OrderState, PaymentState, RETENTION_DAYS, moved, moving, timestamp};
+use crate::order::{
+    Order, OrderState, PaymentState, RETENTION_DAYS, Step, StepBack, moved, moving, timestamp,
+};
 use karb_core::sdk::{
     ActorKind, Audit, Autonomy, Command, CommandError, Ctx, Db, FieldErrors, Tx, async_trait, json,
     sqlx,
@@ -71,6 +73,12 @@ async fn change(
     let (mut order, version) = load(&mut tx, id).await?;
     still(&order, seen.0, seen.1)?;
     change(&mut order)?;
+    // The version this write makes, for a step back to be found by.
+    if let Some(back) = order.backs.last_mut()
+        && back.version == 0
+    {
+        back.version = version + 1;
+    }
     let standing = Standing {
         state: order.state,
         payment_state: order.payment_state,
@@ -170,6 +178,7 @@ impl Command for SetState {
                 return Err(refused("state", "move", "not an allowed move"));
             }
             order.state = input.state;
+            order.was_sent |= input.state == OrderState::Sent;
             Ok(())
         })
         .await
@@ -218,6 +227,91 @@ impl Command for Cancel {
             }
             order.state = OrderState::Cancelled;
             order.cancel_reason = reason;
+            Ok(())
+        })
+        .await
+    }
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct StepBackInput {
+    pub id: String,
+    /// `state`: the order goes back one step. `payment`: the confirmation
+    /// that the money arrived is taken back.
+    pub step: Step,
+    /// Why; shown in the order's history, not logged.
+    #[schemars(length(min = 1, max = 200))]
+    pub reason: String,
+    pub seen_state: OrderState,
+    pub seen_payment: PaymentState,
+}
+
+/// Takes back one step a person tapped by mistake. A cancelled order stays
+/// cancelled and a returned payment stays returned; no money is recorded as
+/// returned here.
+pub struct GoBack {
+    pub db: Db,
+}
+
+#[async_trait]
+impl Command for GoBack {
+    const NAME: &'static str = "shop_order.step_back";
+    const DESCRIPTION: &'static str =
+        "Take an order back one step, or take back that its money arrived, with a reason.";
+    const PERMISSION: &'static str = "shop_order:write";
+    const AUTONOMY: Autonomy = Autonomy::Never;
+    type Input = StepBackInput;
+    type Output = Standing;
+
+    async fn execute(&self, ctx: &Ctx, input: StepBackInput) -> Result<Standing, CommandError> {
+        let reason = input.reason.trim().to_owned();
+        if reason.is_empty() || reason.chars().count() > 200 {
+            return Err(refused("reason", "required", "give a reason"));
+        }
+        // What an unconfirmed payment goes back to: claimed, if the buyer said so.
+        let claimed: bool = sqlx::query_scalar(
+            "SELECT EXISTS (SELECT 1 FROM shop_shop_payment_claim
+             WHERE json_extract(data, '$.order') = ?)",
+        )
+        .bind(&input.id)
+        .fetch_one(self.db.read().await?.conn())
+        .await
+        .map_err(other)?;
+        let seen = (input.seen_state, input.seen_payment);
+        change(&self.db, ctx, Self::NAME, &input.id, seen, |order| {
+            use OrderState::{Confirmed, Delivered, New, Packed, Sent};
+            let no = || refused("id", "move", "there is no step to take back");
+            // Its history is closed: a reason here would never be blanked.
+            if order.blanked_at.is_some() {
+                return Err(no());
+            }
+            match input.step {
+                Step::Payment if order.payment_state == PaymentState::Paid => {
+                    order.payment_state = if claimed {
+                        PaymentState::Claimed
+                    } else {
+                        PaymentState::Unpaid
+                    };
+                }
+                Step::Payment => return Err(no()),
+                Step::State => {
+                    order.state = match order.state {
+                        Confirmed => New,
+                        Packed => Confirmed,
+                        Sent => Packed,
+                        Delivered if order.was_sent => Sent,
+                        Delivered => Packed,
+                        New | OrderState::Cancelled => return Err(no()),
+                    };
+                    order.was_sent &= order.state == Sent;
+                }
+            }
+            order.backs.push(StepBack {
+                version: 0,
+                step: input.step,
+                reason,
+            });
             Ok(())
         })
         .await
@@ -382,9 +476,12 @@ impl Command for Retention {
             order.postal_code.clear();
             order.note.clear();
             order.cancel_reason.clear();
+            order.backs.iter_mut().for_each(|b| b.reason.clear());
             order.blanked_at = Some(timestamp(ctx));
             let data = serde_json::to_value(&order).map_err(other)?;
+            moving(tx.conn(), id).await.map_err(other)?;
             tx.update(ctx, "shop_order", id, data, version).await?;
+            moved(tx.conn(), id).await.map_err(other)?;
         }
         tx.commit().await?;
         Ok(RetentionOutput {

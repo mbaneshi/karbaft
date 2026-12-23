@@ -69,6 +69,7 @@ impl Module for Shop {
         m.command_with(|db| order_commands::ConfirmPayment { db });
         m.command_with(|db| order_commands::SetState { db });
         m.command_with(|db| order_commands::Cancel { db });
+        m.command_with(|db| order_commands::GoBack { db });
         m.command_with(|db| order_commands::CloseMoney { db });
         m.command_with(|db| order_commands::Retention { db });
         m.command_with(|db| order_commands::NoteClaim { db });

@@ -113,19 +113,25 @@ pub(crate) const SETUP: &str = "
             AND (json_extract(OLD.data, '$.state') || '>' || json_extract(NEW.data, '$.state'))
                 NOT IN ('new>confirmed', 'confirmed>packed', 'packed>sent', 'packed>delivered',
                         'sent>delivered', 'new>cancelled', 'confirmed>cancelled',
-                        'packed>cancelled', 'sent>cancelled'))
+                        'packed>cancelled', 'sent>cancelled',
+                        -- One step back, `shop_order.step_back`.
+                        'confirmed>new', 'packed>confirmed', 'sent>packed', 'delivered>sent',
+                        'delivered>packed'))
         OR (json_extract(NEW.data, '$.state') = 'cancelled'
             AND json_extract(OLD.data, '$.state') <> 'cancelled'
             AND coalesce(json_extract(NEW.data, '$.cancel_reason'), '') = '')
         OR (json_extract(NEW.data, '$.payment_state') IS NOT json_extract(OLD.data, '$.payment_state')
             AND (json_extract(OLD.data, '$.payment_state') || '>' || json_extract(NEW.data, '$.payment_state'))
-                NOT IN ('unpaid>claimed', 'unpaid>paid', 'claimed>paid', 'paid>refunded')
+                NOT IN ('unpaid>claimed', 'unpaid>paid', 'claimed>paid', 'paid>refunded',
+                        'paid>claimed', 'paid>unpaid')
             -- A cancelled order's claim is closed: returned, or nothing came.
             AND NOT (json_extract(OLD.data, '$.state') = 'cancelled'
                      AND json_extract(OLD.data, '$.payment_state') = 'claimed'
                      AND json_extract(NEW.data, '$.payment_state') IN ('refunded', 'unpaid')))
         OR ((json_extract(NEW.data, '$.state') IS NOT json_extract(OLD.data, '$.state')
-             OR json_extract(NEW.data, '$.payment_state') IS NOT json_extract(OLD.data, '$.payment_state'))
+             OR json_extract(NEW.data, '$.payment_state') IS NOT json_extract(OLD.data, '$.payment_state')
+             -- The reasons the history shows.
+             OR json_extract(NEW.data, '$.backs') IS NOT json_extract(OLD.data, '$.backs'))
             AND NOT EXISTS (SELECT 1 FROM shop_order_move WHERE id = NEW.id))
         OR coalesce(json_extract(NEW.data, '$.token'), '') <> ''
         OR coalesce(json_extract(NEW.data, '$.key'), '') <> ''
@@ -165,6 +171,27 @@ pub enum PaymentMethod {
     #[default]
     OnDelivery,
     Card,
+}
+
+/// What `shop_order.step_back` takes back.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+#[schemars(inline, extend("x-labels" = ["مرحلهٔ سفارش", "تأیید پرداخت"]))]
+pub enum Step {
+    State,
+    Payment,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[schemars(extend("x-order" = ["step", "reason", "version"]))]
+pub struct StepBack {
+    /// The order's version this step back made: its line in the history.
+    #[schemars(extend("x-label" = "نسخه"))]
+    pub version: i64,
+    #[schemars(extend("x-label" = "چه چیزی"))]
+    pub step: Step,
+    #[schemars(extend("x-label" = "دلیل", "x-widget" = "text"))]
+    pub reason: String,
 }
 
 /// One bought product, as it was when the order was placed.
@@ -252,6 +279,14 @@ pub struct Order {
     #[serde(default)]
     #[schemars(length(max = 200), extend("x-label" = "دلیل لغو", "x-widget" = "text"))]
     pub cancel_reason: String,
+    /// The order has been marked sent: stepping back from delivered goes there.
+    #[serde(default)]
+    #[schemars(extend("x-label" = "فرستاده شده", "x-hidden" = true))]
+    pub was_sent: bool,
+    /// Each step taken back, with its reason.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[schemars(extend("x-label" = "برگشت‌ها", "x-hidden" = true))]
+    pub backs: Vec<StepBack>,
     /// The cart as posted (`slug:qty,...`); emptied once read into `lines`.
     #[serde(default)]
     #[schemars(length(max = 2500), extend("x-label" = "فهرست سبد", "x-widget" = "text", "x-hidden" = true))]

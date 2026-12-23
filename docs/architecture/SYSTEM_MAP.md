@@ -21,7 +21,7 @@
 | `redirects` | نشانی‌های قدیمی | 0.1.0 |  | redirects |
 | `aliases` | نشانی‌های قدیمی با محتوا | 0.1.0 |  | aliases |
 
-## Commands (208)
+## Commands (209)
 
 | name | permission | autonomy | description |
 |---|---|---|---|
@@ -209,6 +209,7 @@
 | `shop_order.note_claim` | `shop_order:system` | never | System only: writes a buyer's payment claim into the history of its order. |
 | `shop_order.retention` | `shop_order:system` | never | Blank buyers' details on finished orders older than the retention period. |
 | `shop_order.set_state` | `shop_order:write` | never | Move an order one step: confirmed, packed, sent or delivered. |
+| `shop_order.step_back` | `shop_order:write` | never | Take an order back one step, or take back that its money arrived, with a reason. |
 | `shop_order.update` | `shop_order:write` | ask | Update a shop_order (سفارش); optimistic lock by version. |
 | `shop_order.waiting` | `shop_order:count` | auto | Count the orders waiting for the shop: `new`, `payment_claimed` and `oldest_hours`. Numbers only; no order and no buyer is named. |
 | `shop_payment_claim.create` | `shop_payment_claim:write` | ask | Create a shop_payment_claim (اعلام پرداخت); returns its id and version. |

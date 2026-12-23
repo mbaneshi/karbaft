@@ -17,7 +17,7 @@ import type { EntityRow, Revision } from '$lib/types';
 import { claimsOf, refusal } from './orderData';
 import Orders from './orders/+page.svelte';
 import OrderView from './OrderView.svelte';
-import { canCancel, cancelledFrom, inView, moneyWord, movesFrom, orderRow, takesPayment, timeline } from './orders';
+import { backTo, canCancel, canUnpay, cancelledFrom, inView, moneyWord, movesFrom, orderRow, takesPayment, timeline } from './orders';
 import { ORDERS } from './messages';
 import { FRESH_MS, newOrders, refreshWaiting } from './waiting.svelte';
 
@@ -177,6 +177,34 @@ describe('the timeline', () => {
 	});
 });
 
+describe('a step taken back', () => {
+	it('is offered one step at a time; handed over unsent goes back to packed', () => {
+		expect(['new', 'confirmed', 'packed', 'sent', 'delivered', 'cancelled'].map((state) => backTo({ state }))).toEqual([null, 'new', 'confirmed', 'packed', 'packed', null]);
+		expect(backTo({ state: 'delivered', was_sent: true })).toBe('sent');
+		expect(backTo({ state: 'confirmed', blanked_at: '2027-01-01T00:00:00Z' })).toBeNull();
+		expect(canUnpay({ state: 'cancelled', payment_state: 'paid' })).toBe(true);
+		expect(canUnpay({ payment_state: 'refunded' })).toBe(false);
+	});
+
+	it('is a line of the history, with its reason', () => {
+		const revisions = [
+			rev(3, '2026-12-22T10:00:00.000Z', { state: 'new', payment_state: 'unpaid' }),
+			rev(2, '2026-12-22T09:00:00.000Z', { state: 'new', payment_state: 'paid' }),
+			rev(1, '2026-12-22T08:00:00.000Z', { state: 'new', payment_state: 'unpaid' })
+		];
+		const moments = timeline(revisions, [], { backs: [{ version: 3, step: 'payment', reason: 'اشتباه بود' }] });
+		expect(moments[0].what).toBe(ORDERS.events.unpaid);
+		expect(moments[0].detail).toBe(ORDERS.backWhy('اشتباه بود'));
+		const state = timeline(
+			[rev(2, '2026-12-22T09:00:00.000Z', { state: 'new', payment_state: 'unpaid' }), rev(1, '2026-12-22T08:00:00.000Z', { state: 'confirmed', payment_state: 'unpaid' })],
+			[],
+			{ backs: [{ version: 2, step: 'state', reason: '' }] }
+		);
+		expect(state[0].what).toBe(ORDERS.events.back(ORDERS.states.new));
+		expect(state[0].detail).toBeUndefined();
+	});
+});
+
 describe('the claims of one order', () => {
 	it('reads pages newest first and stops at the order’s own time', async () => {
 		const pages = [
@@ -266,7 +294,7 @@ describe('the order page', () => {
 	});
 
 	it('paid at the door: the step first', async () => {
-		expect(names(await show({ payment_method: 'on_delivery', state: 'packed' }))).toEqual([ORDERS.move.sent, ORDERS.move.delivered, ORDERS.confirmPayment, ORDERS.cancel]);
+		expect(names(await show({ payment_method: 'on_delivery', state: 'packed' }))).toEqual([ORDERS.move.sent, ORDERS.move.delivered, ORDERS.confirmPayment, ORDERS.cancel, ORDERS.backStep(ORDERS.states.confirmed)]);
 	});
 
 	it('cancelled: no move at all', async () => {
@@ -286,7 +314,7 @@ describe('the order page', () => {
 
 	it.each([
 		['claimed', [ORDERS.returnMoney, ORDERS.nothingCame]],
-		['paid', [ORDERS.returnMoney]],
+		['paid', [ORDERS.returnMoney, ORDERS.unpay]],
 		['refunded', []]
 	])('a cancelled, %s order offers to close its money', async (payment_state, buttons) => {
 		const scope = await show({ state: 'cancelled', payment_state, cancel_reason: 'x' });

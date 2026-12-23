@@ -176,8 +176,21 @@ export const ORDERS = bilingual({
 		returnedOn: (day: string) => `روز برگشت پول: ${day}`,
 		blanked: 'مشخصات خریدار پاک شد',
 		edited: 'سفارش ویرایش شد',
-		state: (s: string) => `وضعیت: ${s}`
+		state: (s: string) => `وضعیت: ${s}`,
+		back: (s: string) => `به «${s}» برگشت`,
+		unpaid: 'تأیید پرداخت پس گرفته شد'
 	},
+
+	backStep: (s: string) => `برگشت به «${s}»`,
+	backTitle: (s: string) => `سفارش به «${s}» برگردد؟`,
+	backText: 'سفارش یک مرحله عقب می‌رود و به پول دست نمی‌خورد. دلیل در تاریخچهٔ سفارش می‌ماند.',
+	unpay: 'تأیید پرداخت اشتباه بود',
+	unpayTitle: 'تأیید پرداخت پس گرفته شود؟',
+	unpayText: 'سفارش دیگر «پرداخت‌شده» نیست. این ثبتِ برگشت پول نیست. دلیل در تاریخچهٔ سفارش می‌ماند.',
+	backReason: 'دلیل برگشت',
+	backReasonRequired: 'دلیل برگشت را بنویسید.',
+	backYes: 'برگردان',
+	backWhy: (reason: string) => `دلیل برگشت: ${reason}`,
 
 	colMethod: 'نام روش',
 	colPrice: 'هزینه',

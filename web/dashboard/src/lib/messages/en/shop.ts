@@ -171,8 +171,21 @@ export const ORDERS = {
 		returnedOn: (day: string) => `Returned on: ${day}`,
 		blanked: "Buyer's details erased",
 		edited: 'Order edited',
-		state: (s: string) => `State: ${s}`
+		state: (s: string) => `State: ${s}`,
+		back: (s: string) => `Back to “${s}”`,
+		unpaid: 'Payment confirmation taken back'
 	},
+
+	backStep: (s: string) => `Back to “${s}”`,
+	backTitle: (s: string) => `Move the order back to “${s}”?`,
+	backText: 'The order goes back one step and the money is not touched. The reason stays in the order’s history.',
+	unpay: 'Confirming the payment was a mistake',
+	unpayTitle: 'Take back the payment confirmation?',
+	unpayText: 'The order is no longer “paid”. This does not record a refund. The reason stays in the order’s history.',
+	backReason: 'Reason for going back',
+	backReasonRequired: 'Write the reason for going back.',
+	backYes: 'Take it back',
+	backWhy: (reason: string) => `Reason: ${reason}`,
 
 	colMethod: 'Method',
 	colPrice: 'Price',
