@@ -1653,3 +1653,201 @@ async fn fleet_is_not_sold_without_a_control_room() {
         before
     );
 }
+
+/// Every row of every table, as text: what a read must leave untouched.
+#[cfg(feature = "appointments")]
+async fn dump(pool: &SqlitePool) -> Vec<String> {
+    use sqlx::{AssertSqlSafe, Row};
+    let tables: Vec<String> = sqlx::query_scalar(
+        "SELECT name FROM sqlite_schema WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY 1",
+    )
+    .fetch_all(pool)
+    .await
+    .unwrap();
+    let mut out = Vec::new();
+    for t in tables {
+        let columns: Vec<String> = sqlx::query_scalar("SELECT name FROM pragma_table_info(?1)")
+            .bind(&t)
+            .fetch_all(pool)
+            .await
+            .unwrap();
+        let row: Vec<String> = columns.iter().map(|c| format!("quote(\"{c}\")")).collect();
+        let sql = format!("SELECT {} AS r FROM \"{t}\"", row.join(" || '|' || "));
+        let mut rows: Vec<String> = sqlx::query(AssertSqlSafe(sql))
+            .fetch_all(pool)
+            .await
+            .unwrap()
+            .iter()
+            .map(|r| format!("{t}: {}", r.get::<String, _>("r")))
+            .collect();
+        rows.sort();
+        out.append(&mut rows);
+    }
+    out
+}
+
+#[cfg(feature = "appointments")]
+const READS: &[(&str, &str)] = &[
+    ("appointments", "appointment.day"),
+    ("appointments", "appointment.upcoming"),
+    ("appointments", "appointment.hours.get"),
+    ("crm", "crm.notice.clients"),
+    ("crm", "crm.notice.result"),
+    ("shop", "shop_order.waiting"),
+];
+
+#[cfg(feature = "appointments")]
+fn input(command: &str) -> Value {
+    match command {
+        "appointment.day" => json!({"date": "2030-01-05"}),
+        _ => json!({}),
+    }
+}
+
+#[cfg(feature = "appointments")]
+async fn run(t: &T, cookie: &str, command: &str) -> (StatusCode, String) {
+    let res = t
+        .app
+        .clone()
+        .oneshot(req(
+            "POST",
+            &format!("/v1/commands/{command}"),
+            Some(cookie),
+            Some(input(command)),
+        ))
+        .await
+        .unwrap();
+    let status = res.status();
+    let bytes = res.into_body().collect().await.unwrap().to_bytes();
+    (status, String::from_utf8_lossy(&bytes).into_owned())
+}
+
+/// A command that declares it only reads still answers a signed-in person
+/// after the paid period, with what it said before, and changes nothing.
+#[cfg(feature = "appointments")]
+#[tokio::test]
+async fn after_the_end_a_signed_in_person_still_reads_and_nothing_else_does() {
+    let t = on_sale(&["shop", "appointments", "crm"]).await;
+    for module in ["shop", "appointments", "crm"] {
+        grant(&t, module).await;
+    }
+    let (status, made) = t
+        .call(
+            "POST",
+            "/v1/entities/crm_business",
+            Some(json!({"data": {"name": "کلینیک الف"}})),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{made}");
+    // One doctor, one booking and one new order, as rows.
+    for (table, id, data) in [
+        ("appointments_provider", "p1", json!({"name": "دکتر الف"})),
+        (
+            "appointments_booking",
+            "b1",
+            json!({"provider": "p1", "status": "booked", "name": "سارا",
+                "local_date": "2030-01-05", "start_at": "2030-01-05T06:00:00.000Z",
+                "end_at": "2030-01-05T06:30:00.000Z"}),
+        ),
+        (
+            "shop_shop_order",
+            "o1",
+            json!({"state": "new", "payment_state": "unpaid"}),
+        ),
+    ] {
+        sqlx::query(sqlx::AssertSqlSafe(format!(
+            "INSERT INTO {table} (id, data, version, search_key, created_at, updated_at)
+             VALUES (?1, ?2, 1, '', '2020-01-01T00:00:00.000Z', '2020-01-01T00:00:00.000Z')"
+        )))
+        .bind(id)
+        .bind(data.to_string())
+        .execute(&t.state.pool)
+        .await
+        .unwrap();
+    }
+
+    let mut before = Vec::new();
+    for (_, command) in READS {
+        let (status, body) = run(&t, &t.cookie, command).await;
+        assert_eq!(status, StatusCode::OK, "{command}: {body}");
+        before.push(body);
+    }
+    for (said, row) in [(0, "سارا"), (1, "سارا"), (2, "دکتر الف"), (3, "کلینیک الف")]
+    {
+        assert!(before[said].contains(row), "{}", before[said]);
+    }
+    assert!(before[5].contains("\"new\":1"), "{}", before[5]);
+    let colleague = member(&t, "colleague", "[\"faq:read\"]").await;
+
+    sqlx::query("UPDATE site_entitlement SET expires_at = '2000-01-01T00:00:00.000Z'")
+        .execute(&t.state.pool)
+        .await
+        .unwrap();
+    t.run_as_system("entitlement:sweep", "entitlement.sweep")
+        .await;
+    for module in ["shop", "appointments", "crm"] {
+        assert!(!t.state.modules.is_enabled(module), "{module}");
+    }
+
+    let rows = dump(&t.state.pool).await;
+    for ((_, command), said) in READS.iter().zip(&before) {
+        let (status, body) = run(&t, &t.cookie, command).await;
+        assert_eq!(status, StatusCode::OK, "{command}: {body}");
+        assert_eq!(&body, said, "{command}");
+
+        let (status, body) = run(&t, &colleague, command).await;
+        assert_eq!(status, StatusCode::FORBIDDEN, "{command}: {body}");
+
+        let owner = Actor {
+            sub: "owner".into(),
+            username: "owner".into(),
+            perms: vec!["*:*".into()],
+            kind: ActorKind::Human,
+        };
+        let mut visitor = owner.clone();
+        visitor.kind = ActorKind::Visitor;
+        for actor in [Actor::agent_for(&owner), visitor, Actor::job(&["*:*"])] {
+            let kind = actor.kind;
+            let ran = t
+                .state
+                .commands
+                .run(&Ctx::system(actor), command, input(command))
+                .await;
+            assert!(ran.is_err(), "{command} answered {kind:?}: {ran:?}");
+        }
+    }
+    assert_eq!(dump(&t.state.pool).await, rows, "a read wrote something");
+
+    // A writing command of the same module is still refused.
+    let hours = json!({"days": [], "ranges": [], "check_only": true});
+    let (status, body) = t
+        .call("POST", "/v1/commands/appointment.hours.set", Some(hours))
+        .await;
+    assert_eq!(status, StatusCode::CONFLICT, "{body}");
+    assert_eq!(body["code"], "subscription.ended", "{body}");
+
+    // The owner's own switch is not the end of a period.
+    for module in ["shop", "appointments", "crm"] {
+        let off = json!({"module": module, "enabled": false});
+        let (status, body) = t
+            .call("POST", "/v1/commands/modules.set_enabled", Some(off))
+            .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+    }
+    for (_, command) in READS {
+        let (status, body) = run(&t, &t.cookie, command).await;
+        assert_eq!(status, StatusCode::CONFLICT, "{command}: {body}");
+    }
+}
+
+/// Never bought is not an ended period.
+#[cfg(feature = "appointments")]
+#[tokio::test]
+async fn a_module_never_given_answers_no_read() {
+    let t = on_sale(&["shop", "appointments", "crm"]).await;
+    for (module, command) in READS {
+        assert!(!t.state.modules.is_enabled(module), "{module}");
+        let (status, body) = run(&t, &t.cookie, command).await;
+        assert_eq!(status, StatusCode::CONFLICT, "{command}: {body}");
+    }
+}

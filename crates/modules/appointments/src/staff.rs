@@ -533,6 +533,9 @@ impl Command for Day {
     const DESCRIPTION: &'static str = "One day's schedule, grouped by provider, with each booking's status and the statuses it may move to. For an agent the patient's name and mobile are hidden.";
     const PERMISSION: &'static str = "booking:read";
     const AUTONOMY: Autonomy = Autonomy::Auto;
+    fn reads(&self) -> bool {
+        true
+    }
     type Input = DayInput;
     type Output = DayOut;
 
