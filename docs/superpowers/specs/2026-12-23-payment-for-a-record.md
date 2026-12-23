@@ -5,6 +5,7 @@ Status: design for review. No code yet. The kernel part adds a migration and nee
 ## Whose money, and who is offered it
 
 - A buyer's money goes to **the shop's own gateway account**. Karbaft never holds a shop's money (founder, 2026-12-23).
+- A shop's gateway belongs to its **final domain**. On a preview address online payment stays off, and the settings say so to the owner.
 - A shop with no gateway key offers what it offers today (card to card, payment on delivery, or the request form). Online payment is not mentioned to its buyers.
 - For the first shops the key is set by hand in the site's configuration. A site has one gateway key, so a site that takes shop payments does not also take Karbaft wallet top-ups or plan sales through it.
 - A shop's sale is never a wallet entry.
@@ -25,6 +26,8 @@ Status: design for review. No code yet. The kernel part adds a migration and nee
 - **The amount comes from the record**, read by the server. Nothing from the page sets it. While an attempt is open, the order's lines and total do not change.
 - **Paid means verified by the gateway**, for our reference, where the gateway's amount, the intent's and the record's are equal. Amounts are rial everywhere inside; toman is only on screen.
 - **Once.** A second verify, callback or pass changes nothing.
+- **Verified at once.** The callback verifies straight away, and the every-minute pass verifies a payment it finds paid and not verified; it never only expires it.
+- **Money the gateway has sent back is never "paid".** Where the gateway reports a payment as refunded (15), being refunded (16) or reversed (18), the order says the money went back. For a payment already recorded, the owner can ask the gateway again from the order.
 - **Verified money is kept.** The hook runs in a savepoint inside the verifying transaction. If it fails, or the module is off, or the record is gone, the intent stays verified and the payment is listed for the owner to check or return, with the reason.
 - **A late payment is recorded.** The callback asks the gateway again for a record payment whatever our state says, including expired. If it was paid and the order can no longer take it (cancelled, or already paid), it goes to the same list.
 - **An unfinished page frees the goods.** An attempt the gateway does not report as paid expires after 15 minutes. The shop holds no stock count today, so this matters first to appointments.
@@ -40,12 +43,20 @@ Checkout offers "pay online" where the shop has a key. The buyer goes to the gat
 
 No real payment is made: the gateway is a fake. Second verify; changed amount; wrong reference; hook failure; module off; record gone; order cancelled in between; two paid attempts for one order; payment after expiry; gateway unreachable; a shop without a key shows nothing about online payment; an assistant is refused. The first real payment is the founder's to approve.
 
-## To confirm from Zibal's documentation before code
+## What the gateway states
 
-Our adapter already relies on: `verify` answers 100, then 201 for a repeat; `inquiry` status 1 is paid and verified, 2 paid and not verified, -1 waiting. Not yet read from Zibal's own documents (not reachable from the authoring session):
+Read from Zibal's public pages on 2026-12-23 (https://help.zibal.ir/ipg/api/ and its help articles).
 
-1. How long after `request` a buyer can still pay.
-2. What happens to money that is paid and never verified, and when. This decides how long late payments are asked about.
-3. What a shop needs to get its own gateway account.
+- **Inquiry status:** -1 waiting, -2 internal error, 1 paid and verified, 2 paid and not verified, 3 cancelled by the buyer, 15 refunded, 16 being refunded, 18 reversed.
+- **Verify result:** 100 success, 201 already verified, 202 not paid or failed, 203 unknown `trackId`, 115 server address not registered.
+- **Request:** `merchant`, `amount` (rial, at least 1,000) and `callbackUrl` are required; `orderId`, `mobile`, `description` and `nationalCode` are optional. No buyer data is needed.
+- **Addresses:** the callback's domain must belong to the website registered for the gateway, that address cannot be changed later, the server's address is registered, and connections from outside Iran are refused.
+- **A shop's account needs:** a person or company, a valid Enamad in the applicant's name, a tax file with its tracking code, a licence from mojavez.ir, and an IBAN in the same name. Zibal states under one working day once all of it is there.
+- **Test account:** merchant `zibal`, no real money.
 
-Reference page: https://help.zibal.ir/ipg/api/
+## Open questions for Zibal support
+
+To be asked by the founder or the supervisor.
+
+1. How long after `request` can a buyer still pay, on the normal method (request, start, verify)? Not stated.
+2. What happens to money that is paid and never verified, on the normal method, and when? Not stated. (Zibal states that on its separate "Lazy" method it returns to the card after 20 minutes without a verify; that is not assumed here.)
