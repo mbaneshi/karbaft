@@ -6,6 +6,7 @@ pub mod app;
 pub mod app_mounts;
 pub mod bazdid;
 pub mod booking;
+pub mod brief;
 #[cfg(feature = "content")]
 pub mod content_deliver;
 pub mod contract;
