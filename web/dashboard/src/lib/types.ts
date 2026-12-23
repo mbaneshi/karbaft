@@ -264,6 +264,8 @@ export interface ChatReply {
 	conversation_id: string;
 	reply: string;
 	changeset_id: string | null;
+	/** Records this turn proposed (a new product, a changed question); each waits in the inbox. */
+	proposal_ids?: string[];
 	/** The reply's view, when the turn asked for views and the assistant showed one. */
 	view?: ViewNode | null;
 }

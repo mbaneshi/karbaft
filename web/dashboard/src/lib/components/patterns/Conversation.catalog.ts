@@ -27,7 +27,7 @@ export const entry: CatalogEntry = {
 	id: 'conversation',
 	kind: 'pattern',
 	surface: 'dashboard',
-	version: '1.2.0',
+	version: '1.3.0',
 	title: 'گفت‌وگو با دستیار',
 	summary:
 		'The conversation with the assistant: messages (the person on the start side, the assistant on the end side), example requests while it is empty, a "thinking" line with the seconds passed while a turn runs, an error panel, and the message line (Enter sends, Shift+Enter is a new line; on a touch screen Enter is a new line and the button sends). On the screen variant the line stays at the bottom once there is a message; on a narrow screen the key hint is for a screen reader only. The box grows with its text and stays usable while a turn runs; a message that failed comes back into it. A turn that proposes a change hands its changeset id to the screen, which shows the proposal where it fits: the assistant screen as a card, the page editor in its preview frame. The conversation never approves anything itself.',
@@ -44,6 +44,7 @@ export const entry: CatalogEntry = {
 		{ name: 'busy / count', type: 'boolean / number (bindable)', doc: 'A turn is running; how many messages are visible.' },
 		{ name: 'onproposal', type: '(changesetId: string) => void | Promise<void>', doc: 'Called when a turn proposes a change.' },
 		{ name: 'under / placed', type: 'Snippet<[changesetId]> / string[] (bindable)', doc: 'With `under`, a proposal is drawn under the reply that made it; `placed` names those. The pair is kept in sessionStorage beside the conversation id (`<storageKey>.proposals`: ids and a position, no text).' },
+		{ name: 'records / placedRecords', type: 'Snippet<[proposalIds]> / string[] (bindable)', doc: 'With `records`, the records a reply proposed are drawn under it; kept the same way, ids only.' },
 		{ name: 'startOver()', type: 'method', doc: 'Forgets the conversation and its stored id.' }
 	],
 	variants: ['screen', 'panel'],
