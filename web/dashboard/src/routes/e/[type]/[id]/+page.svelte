@@ -12,6 +12,8 @@
 	import { PUBLISH } from '$lib/messages/publish';
 	import { createEntity, deleteEntity, getEntity, listEntities, revisions as fetchRevisions, updateEntity } from '$lib/api/entities';
 	import { modules } from '$lib/api/modules';
+	import { readOnly, usable } from '$lib/moduleState';
+	import RecordView from './RecordView.svelte';
 	import { runCommand } from '$lib/api/commands';
 	import { setContext } from 'svelte';
 	import { PAGE_JOURNAL, PageJournal, asFormProblem, pageChange, withSectionIds, type Doc } from '$lib/pageOps';
@@ -55,6 +57,8 @@
 	let draftStart = $state<Record<string, unknown>>({});
 	let version = $state(0);
 	let failure = $state('');
+	/** The module may not be written: the record is shown, not edited. */
+	let locked = $state(false);
 	let history = $state<Revision[]>([]);
 	let restored = $state(false);
 	let formKey = $state(0);
@@ -115,7 +119,8 @@
 			// Neither is needed to edit: without them the form opens and no publish button shows.
 			const site = isNew || type !== 'page' ? Promise.resolve(null) : siteInfo().catch(() => null);
 			const user = isNew ? Promise.resolve(null) : me().catch(() => null);
-			const mods = (await modules()).filter((m) => m.enabled);
+			const mods = (await modules()).filter(usable);
+			locked = mods.some((m) => readOnly(m) && m.entities.some((e) => e.type === type));
 			let found = mods.flatMap((m) => m.entities).find((e) => e.type === type) ?? null;
 			if (found && (type === 'service' || type === 'provider') && mods.some((m) => m.id === 'appointments' && m.entities.includes(found!))) {
 				// Under each empty override, what it inherits from the site's switches.
@@ -134,7 +139,7 @@
 				// A page's sections carry ids, so a save can name what moved.
 				saved = type === 'page' && row.data.doc ? { ...row.data, doc: withSectionIds(row.data.doc as Doc) } : row.data;
 				version = row.version;
-				void loadHistory();
+				if (!locked) void loadHistory();
 			}
 			draftStart = saved;
 			journal.reset(docOf(saved));
@@ -330,6 +335,11 @@
 {#if failure}
 	<PageHeader title={info?.label ?? ENTITIES.notFound} />
 	<ErrorPanel message={failure} onretry={load} />
+{:else if locked && info}
+	<PageHeader title={isNew ? info.label_plural : (rowTitle(info, saved) ?? info.label)} description={isNew ? undefined : info.label}>
+		{#snippet actions()}<Link href={listHref}>{ENTITIES.back(info!.label_plural)}</Link>{/snippet}
+	</PageHeader>
+	{#if !isNew}<RecordView {info} data={saved} />{/if}
 {:else if !info || !entity}
 	<Skeleton lines={8} />
 {:else}

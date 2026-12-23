@@ -13,6 +13,16 @@ export const MODULES = bilingual({
 	locked: (label: string, about: string | undefined) =>
 		`«${label}»${about ? ` برای ${about.replace(/\.$/, '')} است و` : ''} با «فعال‌سازی» و پرداخت از کیف پول سایت باز می‌شود؛ داده‌هایتان می‌ماند.`,
 	lockedNav: (label: string) => `${label} (قفل)`,
+	endedNav: (label: string) => `${label} (تمام شده)`,
+	ended: (label: string, date: string) =>
+		`دسترسی به «${label}» در ${date} تمام شد. داده‌هایتان می‌ماند و می‌توانید آن‌ها را ببینید؛ برای تغییر، تمدید کنید.`,
+	yes: 'بله',
+	no: 'خیر',
+	cannotRenew: 'فعلاً از این‌جا تمدید نمی‌شود.',
+	view: (label: string) => `دیدن ${label}`,
+	/** Over a locked module's own screens. */
+	readOnlyEnded: 'اشتراک این امکان تمام شده است. داده‌هایتان را می‌توانید ببینید؛ برای تغییر، آن را تمدید کنید.',
+	readOnlyLocked: 'این امکان فعال نیست. داده‌هایتان را می‌توانید ببینید؛ برای تغییر، آن را فعال کنید.',
 	waits: (label: string) => `منتظر «${label}»: تا فعال‌شدن آن، بازدیدکننده‌ها این بخش را نمی‌بینند.`,
 	unlock: 'فعال‌سازی',
 	ending: (label: string, date: string) =>

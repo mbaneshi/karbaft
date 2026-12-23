@@ -2,6 +2,7 @@
 import { runCommand } from '$lib/api/commands';
 import { createEntity, listEntities, updateEntity } from '$lib/api/entities';
 import { modules } from '$lib/api/modules';
+import { usable } from '$lib/moduleState';
 import type { EntityInfo, EntityRow } from '$lib/types';
 
 export interface DayBooking {
@@ -64,7 +65,7 @@ export function statusLabel(info: Record<string, EntityInfo> | null, status: str
 
 /** The module's entity types when it is enabled; null when it is off or absent. */
 export async function apptInfo(): Promise<Record<string, EntityInfo> | null> {
-	const m = (await modules()).find((x) => x.id === 'appointments' && x.enabled);
+	const m = (await modules()).find((x) => x.id === 'appointments' && usable(x));
 	return m ? Object.fromEntries(m.entities.map((e) => [e.type, e])) : null;
 }
 
