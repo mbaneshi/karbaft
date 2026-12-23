@@ -314,6 +314,7 @@ fn filled(path: &str) -> String {
         .replace("{group}", "theme")
         .replace("{lang}", "en")
         .replace("{page_id}", "x")
+        .replace("{page}", "1")
         .replace("{key}", "x")
         .replace("{id}", "x")
         .replace("{name}", "x")
