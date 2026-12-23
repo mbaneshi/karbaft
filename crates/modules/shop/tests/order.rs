@@ -984,3 +984,25 @@ async fn a_total_that_is_no_longer_true_is_not_taken() {
     assert_eq!(row["number"], 1001);
     assert_eq!(row["quoted"], "");
 }
+
+#[tokio::test]
+async fn a_claim_tells_the_owner_the_order_number_and_nothing_else() {
+    let st = store().await;
+    st.s.link_owner_chat("chat-1").await;
+    let (_, token) = placed(&st).await;
+    let page = format!("orders/{token}");
+    claim(&st, &page, "4321").await.unwrap();
+    // A repeat of the same words tells nothing new.
+    assert!(claim(&st, &page, "4321").await.is_err());
+    let out = st.s.outbox().await;
+    assert_eq!(out.len(), 2, "the order and the claim");
+    let text = &out[1].2;
+    assert_eq!(text, "سفارش ۱۰۰۱: خریدار می‌گوید پول را واریز کرده است");
+    for value in BUYER
+        .iter()
+        .copied()
+        .chain(["4321", "۴۳۲۱", token.as_str()])
+    {
+        assert!(!text.contains(value), "{value}");
+    }
+}

@@ -882,6 +882,14 @@ impl Entity for PaymentClaim {
         claim.said_at = Some(timestamp(ctx));
         claim.page = None;
         save(tx, "shop_shop_payment_claim", id, &claim, &claim.digits).await?;
+
+        // The order's number only: nothing the buyer typed.
+        notify::owner(
+            tx,
+            ctx,
+            &format!("{}: خریدار می‌گوید پول را واریز کرده است", order.title),
+        )
+        .await?;
         Ok(())
     }
 }
