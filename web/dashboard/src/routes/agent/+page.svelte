@@ -18,6 +18,7 @@
 	import ProposalPreview from '../e/[type]/[id]/ProposalPreview.svelte';
 	import { INBOX_LIMIT, previewOf } from '../inbox/logic';
 	import { INBOX } from '../inbox/messages';
+	import PastConversations from './PastConversations.svelte';
 	import RecordProposal from './RecordProposal.svelte';
 
 	/**
@@ -110,6 +111,14 @@
 		return p.kind === 'changes' ? types[p.type] : undefined;
 	};
 
+	/** The earlier conversations' sheet. */
+	let past = $state(false);
+	let current = $state<string | null>(null);
+	async function pick(id: string) {
+		past = false;
+		await chat?.open(id);
+	}
+
 	const media = typeof matchMedia === 'function' ? matchMedia('(min-width: 64rem)') : null;
 	let wide = $state(media?.matches ?? false);
 	$effect(() => {
@@ -140,6 +149,7 @@
 
 <PageHeader title={AGENT.nav} description={AGENT.intro} foldGuide={count > 0}>
 	{#snippet actions()}
+		<Button onclick={() => (past = true)} disabled={busy}>{AGENT.past}</Button>
 		{#if count}<Button icon="plus" onclick={() => chat?.startOver()} disabled={busy}>{AGENT.newConversation}</Button>{/if}
 	{/snippet}
 </PageHeader>
@@ -163,6 +173,7 @@
 			bind:count
 			bind:placed
 			bind:placedRecords
+			bind:current
 			views
 			storageKey="agent.conversation"
 			onproposal={async (id) => addCard(await getChangeset(id))}
@@ -199,6 +210,10 @@
 		</aside>
 	{/if}
 </div>
+
+<Sheet bind:open={past} title={AGENT.past}>
+	{#if past}<PastConversations {current} {busy} onpick={pick} />{/if}
+</Sheet>
 
 {#if !wide && inSheet && pageOf(inSheet)}
 	<Sheet bind:open={() => true, (v) => !v && (sheet = null)} title={PAGE_CONVERSATION.proposal}>
