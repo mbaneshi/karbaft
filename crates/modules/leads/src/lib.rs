@@ -41,7 +41,7 @@ pub struct Lead {
     /// with the question as it read when the request was sent. Personal, like
     /// `message`: not marked for agents.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    #[schemars(length(max = 4), extend("x-label" = "پاسخ‌ها"))]
+    #[schemars(length(max = 4), extend("x-label" = "پاسخ‌ها", "x-widget" = "answers"))]
     pub answers: Vec<Answer>,
     /// True when the form showed the consent wording and the visitor ticked it.
     #[serde(default)]

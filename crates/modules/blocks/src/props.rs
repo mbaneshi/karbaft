@@ -99,7 +99,7 @@ pub(crate) struct Question {
     kind: QuestionKind,
     /// The choices of a `choice` question, one per line; the first eight are offered.
     #[serde(default, skip_serializing_if = "String::is_empty")]
-    #[schemars(length(max = 500), extend("x-label" = "گزینه‌ها", "x-widget" = "textarea", "x-hint" = "برای پرسش چندگزینه‌ای؛ هر گزینه در یک خط، تا هشت گزینه."))]
+    #[schemars(length(max = 500), extend("x-label" = "گزینه‌ها", "x-widget" = "textarea", "x-show-when" = {"kind": "choice"}, "x-hint" = "برای پرسش چندگزینه‌ای؛ هر گزینه در یک خط، تا هشت گزینه."))]
     options: String,
     #[serde(default)]
     #[schemars(extend("x-label" = "پاسخ لازم است"))]
