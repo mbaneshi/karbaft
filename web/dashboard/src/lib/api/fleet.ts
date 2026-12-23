@@ -121,7 +121,7 @@ export const siteAction = (verb: 'accept' | 'retry' | 'stop_waiting' | 'suspend'
 
 export interface DomainRecord {
 	name: string;
-	state: 'ok' | 'missing' | 'elsewhere' | 'foreign_v6';
+	state: 'ok' | 'missing' | 'elsewhere' | 'foreign_v6' | 'extra' | 'unknown';
 	found: string[];
 	cdn: string | null;
 }

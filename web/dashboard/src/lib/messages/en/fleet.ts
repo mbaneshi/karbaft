@@ -196,7 +196,7 @@ export const REQUESTS = {
 		open: 'Own domain',
 		name: 'Domain',
 		nameHint: 'Without www or https, e.g. example.ir',
-		badName: 'Write the domain like example.ir.',
+		badName: 'Write the domain like example.ir; enter a Persian name in its xn-- form.',
 		check: 'Check the records',
 		intro: 'Create the two records below where the domain is registered. Only the A record of these two names is needed; the domain’s mail records stay as they are.',
 		cols: { name: 'Name', type: 'Type', value: 'Value', now: 'Now' },
@@ -204,9 +204,11 @@ export const REQUESTS = {
 			ok: 'Correct',
 			missing: 'No record yet',
 			elsewhere: 'This name now opens another site; when its record points here, it moves over',
-			foreign_v6: 'It has an AAAA record that does not reach this server and breaks the certificate; delete it'
+			foreign_v6: 'It has an AAAA record that does not reach this server and breaks the certificate; delete it',
+			extra: 'It has one more record; delete that one',
+			unknown: 'DNS did not answer just now; check again'
 		} as Record<string, string>,
-		cdn: 'Looks like it stands behind a CDN.',
+		cdn: 'Looks like it stands behind a CDN; switch the CDN cloud off for this name.',
 		noAddress: 'The server’s address is not set: write public_ipv4 in its agent.toml.',
 		waitingRecords: 'Waiting for the records. A DNS change can take some hours; check again later.',
 		ready: 'Both records reach this server.',
@@ -216,20 +218,28 @@ export const REQUESTS = {
 		certificateFailed: 'The server does not yet answer this domain with a valid certificate. Check the records and that the CDN is off, then check again.',
 		checkAgain: 'Check again',
 		back: 'Back to the old address',
+		backOwn: 'Put the site back on its own address',
+		waiting: 'No answer from the server or DNS yet. Still waiting.',
+		stopHint: 'This changes nothing on the server; the panel only stops waiting.',
 		byHand: 'Made by hand; its domain is not changed from this panel',
 		errors: {
 			dns_not_ready: 'Not connected: the domain’s records do not reach this server yet.',
 			host_old: 'Not connected: the server’s programs are old. Renew the server first.',
 			refused: 'The server refused the request.',
 			preflight: 'The server did not start the job; its log says why.',
-			connected: 'The server could not connect the domain and put the old address back.',
+			connected: 'The change did not happen; the site is on the address it had before.',
+			busy: 'The server was busy with another change and nothing changed; try again.',
+			unrestored: 'The change failed and the earlier settings are back, but the site does not answer. Look at the server.',
+			redirect: 'The domain is connected, but the old address is not sent on to it yet. Check the certificate again.',
+			stopped_waiting: 'The server did not answer, so whether the address changed is not known. Connect again or put the site back on its own address.',
 			host: 'This site’s server is no longer in the settings.',
 			host_config: 'The server refused its own settings.'
 		} as Record<string, string>,
 		codes: {
-			host: 'Write the domain like example.ir.',
+			host: 'Write the domain like example.ir; enter a Persian name in its xn-- form.',
 			taken: 'Another site has this domain.',
 			has_domain: 'Go back to the old address first.',
+			own_zone: 'This name is one of Karbaft\'s own, not the business\'s domain.',
 			state: 'The site’s state does not allow this.'
 		} as Record<string, string>
 	},

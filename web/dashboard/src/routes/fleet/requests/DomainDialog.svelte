@@ -57,6 +57,10 @@
 		{/if}
 		<Button loading={busy === 'back'} onclick={() => change('back', () => setSiteDomain(id, null))}>{COPY.back}</Button>
 	{:else}
+		{#if data.domain_error}
+			<!-- After a failure the server may have moved the site anyway. -->
+			<Button loading={busy === 'back'} onclick={() => change('back', () => setSiteDomain(id, null))}>{COPY.backOwn}</Button>
+		{/if}
 		<form onsubmit={check}>
 			<TextField id="domain-{id}" label={COPY.name} hint={COPY.nameHint} bind:value={name} dir="ltr" />
 			<Button type="submit" loading={busy === 'check'} disabled={!host}>{COPY.check}</Button>
@@ -74,7 +78,7 @@
 								<td>A</td>
 								<td><Ltr text={shown.address} /></td>
 								<td>
-									{COPY.recordStates[record.state]}
+									{#if !(record.cdn && record.state === 'elsewhere')}{COPY.recordStates[record.state]}{/if}
 									{#if record.state !== 'ok' && record.found.length}<Ltr text={record.found.join(', ')} />{/if}
 									{#if record.cdn}<p>{COPY.cdn}</p>{/if}
 								</td>

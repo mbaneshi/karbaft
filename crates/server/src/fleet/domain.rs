@@ -178,10 +178,7 @@ mod tests {
         for (other, state) in [
             (vec![], RecordState::Missing),
             (vec![ip("192.0.2.8")], RecordState::Elsewhere),
-            (
-                vec![ip("192.0.2.7"), ip("192.0.2.8")],
-                RecordState::Extra,
-            ),
+            (vec![ip("192.0.2.7"), ip("192.0.2.8")], RecordState::Extra),
             (
                 vec![ip("192.0.2.7"), ip("2001:db8::1")],
                 RecordState::ForeignV6,

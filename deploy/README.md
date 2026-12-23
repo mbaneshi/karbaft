@@ -362,7 +362,7 @@ Layout:
 | `rollback <site>` | puts back the version and the pre-upgrade database from before the last successful upgrade (the newer database is moved aside); usable once per upgrade |
 | `suspend <site>` | writes the paused route (same `Host()` rules, every path answered with `paused.html` from `PAUSED_URL`, template `deploy/traefik/karb-paused.yml.example`), then stops and disables `karb@<site>`. Data, backups, config, keys and the backup timer stay |
 | `resume <site>` | enables and starts `karb@<site>`, waits for `/readyz`, then puts the normal route back; a site that does not become ready keeps its paused route |
-| `set-host <site> <host> [--drop-old]` | moves a site to its own domain (#579): validates the name, rewrites the site's line in `instances` and `base_url` in `<site>.toml` (every other key and the mode stay), writes the Traefik route for the new host (exact `Host()` rules, `www.` redirected permanently to the apex, priority 1002) and turns the old host into a permanent redirect (`karb-<site>-oldhost.yml`; `--drop-old` removes it instead), restarts, waits for `/readyz` and runs `smoke`. Any failure puts the inventory line, config and route files back and restarts on the old values. The same host again is a no-op. Prints the DNS records to create; never touches DNS |
+| `set-host <site> <host> [--drop-old \| --redirect-old]` | moves a site to its own domain (#579): validates the name, rewrites the site's line in `instances` and `base_url` in `<site>.toml` (every other key and the mode stay), writes the Traefik route for the new host (exact `Host()` rules, `www.` redirected permanently to the apex, priority 1002), restarts, waits for `/readyz` and runs `smoke`. The old host keeps being served beside the new one (`karb-<site>-oldhost.yml`); `--redirect-old`, run with the same new host once its certificate is there, turns it into a temporary redirect, and `--drop-old` removes it. Any failure puts the inventory line, config and route files back and restarts on the old values (exit 1; 3 when the site then does not come ready; 75 when another karb-ctl is running). What was there is kept under `/usr/local/lib/karb/set-host/` until the move ends, so a run that was killed is undone by the next one before it starts. A finished move asked again does nothing. Prints the DNS records to create; never touches DNS |
 | `pack-looks <binary> <pack>` | the ids of the looks a pack offers, one a line, `default` first: `<binary> pack directions` run as a throwaway user. Reads only the pack, needs no site; the job runner asks it before it builds a site in a look |
 | `pack-apply <site> <pack> [vars-file\|-] [look]` | `karb pack apply --pack <pack>` as the site's own user, in the given look when there is one (`--direction`; `-` stands for no vars file); the vars file (business name, city and the client's other details) is handed to the site's process as a systemd credential, never read by karb-ctl. A running site is restarted afterwards, since the pack switches its modules (#366) |
 | `hub-status` | the hub unit's state, its version and `NRestarts`; says so when the hub is not installed |
@@ -387,12 +387,16 @@ sudo karb-ctl status
 Move a site to its own domain (the DNS part is yours, karb-ctl never does it):
 
 ```sh
-sudo karb-ctl set-host example example.ir      # add --drop-old to remove the old host's redirect
+sudo karb-ctl set-host example example.ir                  # both addresses are served
+sudo karb-ctl set-host example example.ir --redirect-old   # once https://example.ir/ answers
 ```
 
 A site the job runner made can be given its domain from the control room (verb
 `set-host`; add it to the agent's `allowed_verbs` and set `public_ipv4` in
-`agent.toml`). On the host, this prints what such a job would do and changes
+`agent.toml`: without the verb listed, the panel says the server's programs are
+old). The control room checks the new name's certificate by asking this host's
+public address, so where the control room runs on the same box, the box must be
+able to reach its own public address. On the host, this prints what such a job would do and changes
 nothing:
 
 ```bash
@@ -410,11 +414,11 @@ www.example.ir  A  <this host's public IPv4>
 Let's Encrypt (HTTP-01) issues the certificate on its own once both names
 resolve to this host; no wildcard is needed. Refused: an unknown site, a name
 already used by another site, a name that is not plain lowercase DNS (scheme,
-port, path, IP, uppercase, `www.`), a suspended site, and a route file karb-ctl
-did not write. Rollback is automatic when the restart, readiness or smoke
+port, path, IP, uppercase, `www.`), a name another route file holds, a
+suspended site, and a route file karb-ctl did not write. Rollback is automatic when the restart, readiness or smoke
 fails (files restored, site restarted on the old host); to undo a successful
 move run `set-host <site> <old-host>` again. A second move replaces the old-host
-redirect, so links to the very first host stop redirecting.
+file, so the very first host is no longer routed.
 
 A route file in `TRAEFIK_DYNAMIC` that karb-ctl did not write (its first
 line isn't `# Generated by karb-ctl`) is never overwritten or removed;

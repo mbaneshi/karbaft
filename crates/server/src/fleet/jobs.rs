@@ -37,8 +37,8 @@ use karb_core::capability::SmsSender;
 use karb_core::config::FleetHost;
 use karb_core::ctx::Ctx;
 use karb_fleet_proto::{
-    valid_job_id,
     Capabilities, ClientDetails, JobState, ProvisionRequest, SetHostRequest, SiteJobRequest,
+    valid_job_id,
 };
 use karb_module_fleet::{FleetStore, RequestRow, RequestState, SqliteFleetStore, active_requests};
 use serde_json::json;

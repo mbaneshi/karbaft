@@ -1373,7 +1373,11 @@ async fn a_name_at_or_under_our_own_zone_is_not_a_business_domain() {
         let e = w
             .state
             .commands
-            .run(&w.owner, "fleet.site.set_host", json!({"id": id, "host": host}))
+            .run(
+                &w.owner,
+                "fleet.site.set_host",
+                json!({"id": id, "host": host}),
+            )
             .await
             .unwrap_err();
         assert!(format!("{e:?}").contains("own_zone"), "{host}: {e:?}");

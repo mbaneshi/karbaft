@@ -548,4 +548,43 @@ describe('a domain of its own (#196)', () => {
 		await fireEvent.click(await screen.findByRole('button', { name: REQUESTS.domain.back }));
 		await waitFor(() => expect(api.setSiteDomain).toHaveBeenCalledWith('a', null));
 	});
+
+	it('offers the way back after a connect that failed', async () => {
+		vi.mocked(api.setSiteDomain).mockResolvedValue({ id: 'a', job_id: 'j' });
+		setRows([req('a', 'alpha', 'ready', { domain_error: 'unrestored' })]);
+		render(Page);
+		expect(await screen.findByText(REQUESTS.domain.errors.unrestored)).toBeTruthy();
+		await fireEvent.click(screen.getByRole('button', { name: REQUESTS.domain.open }));
+		await fireEvent.click(await screen.findByRole('button', { name: REQUESTS.domain.backOwn }));
+		await waitFor(() => expect(api.setSiteDomain).toHaveBeenCalledWith('a', null));
+	});
+
+	it('does not link a domain whose certificate is not there', async () => {
+		setRows([req('a', 'alpha', 'ready', { domain: 'example.ir', certificate: 'waiting' })]);
+		const { container } = render(Page);
+		await screen.findByText('alpha');
+		expect(container.querySelector('a[href="https://example.ir"]')).toBeNull();
+	});
+
+	it('stops a change no server has answered about', async () => {
+		setRows([req('a', 'alpha', 'connecting', { waiting: 'unreachable', since: '2020-01-01T00:00:00Z' })]);
+		render(Page);
+		expect(await screen.findByRole('button', { name: REQUESTS.stopWaiting })).toBeTruthy();
+	});
+
+	it('says which record to remove, and to switch the CDN cloud off', async () => {
+		vi.mocked(api.checkDomain).mockResolvedValue({
+			host: 'example.ir',
+			address: '192.0.2.7',
+			records: [
+				{ name: 'example.ir', state: 'extra', found: ['192.0.2.7', '192.0.2.8'], cdn: null },
+				{ name: 'www.example.ir', state: 'elsewhere', found: ['104.21.3.4'], cdn: 'Cloudflare' }
+			],
+			ready: false
+		});
+		const dialog = await openDialog();
+		expect(await within(dialog).findByText(REQUESTS.domain.recordStates.extra, { exact: false })).toBeTruthy();
+		expect(within(dialog).getByText(REQUESTS.domain.cdn)).toBeTruthy();
+		expect(within(dialog).queryByText(REQUESTS.domain.recordStates.elsewhere, { exact: false })).toBeNull();
+	});
 });

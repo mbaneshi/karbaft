@@ -343,7 +343,7 @@
 	/** `STOP_AFTER` in the fleet module. */
 	const STOP_AFTER_MS = 60 * 60 * 1000;
 	const canStop = (r: SiteRequest) =>
-		(r.state === 'accepted' || r.state === 'provisioning') &&
+		(r.state === 'accepted' || r.state === 'provisioning' || r.state === 'connecting') &&
 		!!r.waiting &&
 		!!r.since &&
 		Date.now() - Date.parse(r.since) >= STOP_AFTER_MS;
@@ -589,9 +589,9 @@
 										{/each}
 									</ol>
 								{/if}
-								{#if (st === 'accepted' || st === 'provisioning') && r.data.waiting}
-									<span class="muted" role="status">{REQUESTS.waitingWhy[r.data.waiting]}</span>
-									{#if canStop(r.data)}<span class="muted">{REQUESTS.stopHint}</span>{/if}
+								{#if (st === 'accepted' || st === 'provisioning' || st === 'connecting') && r.data.waiting}
+									<span class="muted" role="status">{st === 'connecting' ? REQUESTS.domain.waiting : REQUESTS.waitingWhy[r.data.waiting]}</span>
+									{#if canStop(r.data)}<span class="muted">{st === 'connecting' ? REQUESTS.domain.stopHint : REQUESTS.stopHint}</span>{/if}
 								{/if}
 								{#if st === 'failed' && r.data.failed_step}
 									{#if REQUESTS.failedWhy[r.data.failed_step]}
@@ -619,7 +619,7 @@
 								{:else if st === 'failed' && RETRYABLE.includes(r.data.failed_step ?? '')}
 									<Button loading={busy === `retry:${r.id}`} onclick={() => act('retry', r.id)}>{REQUESTS.retry}</Button>
 								{:else if st === 'ready' || st === 'link_failed'}
-									{@const url = r.data.domain ? `https://${r.data.domain}` : demoUrl(r.data.site, zone)}
+									{@const url = r.data.domain && r.data.certificate === 'ok' ? `https://${r.data.domain}` : demoUrl(r.data.site, zone)}
 									{#if url}<a class="site-link" href={url} target="_blank" rel="noopener"><Ltr text={url.slice('https://'.length)} /></a>{/if}
 									<Button loading={busy === `suspend:${r.id}`} onclick={() => act('suspend', r.id)}>{REQUESTS.suspend}</Button>
 									{#if st === 'ready'}<DomainDialog id={r.id} data={r.data} onchange={load} />{/if}

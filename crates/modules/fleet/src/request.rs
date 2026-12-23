@@ -543,7 +543,7 @@ pub struct SetHost {
 #[async_trait]
 impl Command for SetHost {
     const NAME: &'static str = "fleet.site.set_host";
-    const DESCRIPTION: &'static str = "Connect a built site to the business's own domain, or (with no host) take it back to its <name>.<zone> address. The old address keeps redirecting to a new domain.";
+    const DESCRIPTION: &'static str = "Connect a built site to the business's own domain, or (with no host) take it back to its <name>.<zone> address. The old address is served beside a new domain until its certificate is there, then redirects to it.";
     const PERMISSION: &'static str = "fleet:lifecycle";
     const AUTONOMY: Autonomy = Autonomy::Ask;
     type Input = SetHostInput;

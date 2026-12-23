@@ -129,7 +129,7 @@
 | `fleet.site.request` | `fleet:request` | ask | Record a request for a new site (name, pack, business name, city, owner's phone, consent; optionally the public phone, mobile, address, map link, Instagram, hours, tagline, one of the pack's looks, the business's two colours, whether it is a sample or a real customer's site, and, for a sample only, made-up data; optionally the lead it is made from, once per lead); nothing is built until the founder accepts it. |
 | `fleet.site.resume` | `fleet:lifecycle` | ask | Resume a suspended site built from a request. |
 | `fleet.site.retry` | `fleet:accept` | ask | Send a failed site request to its host again, unchanged; the host first clears a half-built site of that earlier job. |
-| `fleet.site.set_host` | `fleet:lifecycle` | ask | Connect a built site to the business's own domain, or (with no host) take it back to its <name>.<zone> address. The old address keeps redirecting to a new domain. |
+| `fleet.site.set_host` | `fleet:lifecycle` | ask | Connect a built site to the business's own domain, or (with no host) take it back to its <name>.<zone> address. The old address is served beside a new domain until its certificate is there, then redirects to it. |
 | `fleet.site.stop_waiting` | `fleet:accept` | ask | Stop waiting for a host that has not answered about a build for an hour. The site name stays taken until the host has been asked again (fleet.site.retry); nothing is deleted. |
 | `fleet.site.suspend` | `fleet:lifecycle` | ask | Suspend a site built from a request: the host stops it and serves a paused page; nothing is deleted. |
 | `fleet_customer_site.create` | `fleet_customer_site:write` | ask | Create a fleet_customer_site (سایت مشتری); returns its id and version. |
