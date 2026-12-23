@@ -1,0 +1,3 @@
+# A module checks its queued message again right before delivery (core-change, #628).
+# Only the outbox can ask at that moment. 40675 lines before, 40888 after.
+213

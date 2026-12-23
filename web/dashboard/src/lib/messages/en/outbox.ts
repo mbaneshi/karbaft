@@ -15,6 +15,7 @@ export const OUTBOX = {
 	attempts: 'Attempts',
 	error: 'Error details',
 	retry: 'Send again',
+	stopped: 'Not sent on purpose; nothing went wrong.',
 	retried: 'The message was put back in the send queue.',
 	expired: 'The message text was erased under the retention policy, so it cannot be sent again.',
 	channels: {
@@ -23,6 +24,7 @@ export const OUTBOX = {
 };
 
 export const OUTBOX_RETRY_ERRORS = {
+	'outbox.stopped': 'This message was stopped on purpose and is not sent.',
 	'outbox.not_failed': 'This message is no longer failed.',
 	'outbox.body_removed': 'The message text was erased under the retention policy, so it cannot be sent again.'
 };

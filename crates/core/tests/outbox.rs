@@ -476,3 +476,70 @@ async fn sms_rows_go_out_through_the_sms_capability() {
         vec![("09123456789".to_string(), "سرنخ تازه".to_string())]
     );
 }
+
+/// One answer for every message it is asked about; none is an error.
+struct Says(Option<outbox::Delivery>);
+
+#[async_trait::async_trait]
+impl outbox::DeliveryCheck for Says {
+    async fn check(&self, _: &str, _: DateTime<Utc>) -> anyhow::Result<outbox::Delivery> {
+        self.0.clone().ok_or_else(|| anyhow::anyhow!("cannot say"))
+    }
+}
+
+async fn enqueue_for(t: &T, module: &str) -> String {
+    let mut tx = t.pool.begin().await.unwrap();
+    let id = outbox::enqueue_checked(&mut tx, &t.ctx, module, "bale", "777", module)
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+    id
+}
+
+#[tokio::test]
+async fn a_module_is_asked_about_its_own_messages_only() {
+    use outbox::Delivery;
+    let t = setup().await;
+    let later = t.clock.now() + Duration::hours(8);
+    let held = enqueue_for(&t, "later").await;
+    let dropped = enqueue_for(&t, "drop").await;
+    let broken = enqueue_for(&t, "broken").await;
+    let unknown = enqueue_for(&t, "gone").await;
+    let fine = enqueue_for(&t, "fine").await;
+    // Queued by no module with a check: a sign-in code, for one.
+    let plain = enqueue(&t, "777", "code").await;
+    let check = |module: &str, answer| {
+        let check: Arc<dyn outbox::DeliveryCheck> = Arc::new(Says(answer));
+        (module.to_owned(), check)
+    };
+    let checks = vec![
+        check("later", Some(Delivery::Later(later))),
+        check("drop", Some(Delivery::Drop("too old".into()))),
+        check("broken", None),
+        check("fine", Some(Delivery::Send)),
+    ];
+    let sent = outbox::run_due_checked(&t.pool, &t.caps, t.clock.as_ref(), 10, &checks)
+        .await
+        .unwrap();
+    assert_eq!(sent, 2);
+    for id in [&fine, &plain] {
+        assert_eq!(row(&t.pool, id).await.0, "sent");
+    }
+    let (status, attempts, next_at, ..) = row(&t.pool, &held).await;
+    assert_eq!((status.as_str(), attempts), ("pending", 0));
+    assert_eq!(next_at, karb_core::clock::to_db(later));
+    let (status, attempts, _, error, _) = row(&t.pool, &dropped).await;
+    assert_eq!((status.as_str(), attempts), ("failed", 0));
+    assert_eq!(error.as_deref(), Some("stopped: too old"));
+    // A stop is listed, counts toward no failure and cannot be sent again.
+    assert_eq!(outbox::failed_count(&t.pool).await.unwrap(), 0);
+    let listed = outbox::failures(&t.pool, 10).await.unwrap();
+    assert_eq!(listed.len(), 1);
+    assert!(listed[0].stopped && !listed[0].retryable);
+    assert_eq!(listed[0].error.as_deref(), Some("too old"));
+    for id in [&broken, &unknown] {
+        let (status, attempts, _, error, _) = row(&t.pool, id).await;
+        assert_eq!((status.as_str(), attempts), ("pending", 0));
+        assert_eq!(error.as_deref(), Some(outbox::CHECK_FAILED));
+    }
+}
