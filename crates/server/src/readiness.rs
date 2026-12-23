@@ -186,7 +186,7 @@ pub async fn describe(state: &AppState, modules: &mut Value) {
 }
 
 /// The addresses no menu shows for now: the public pages of every module
-/// still waiting, and the site's booking pages.
+/// still waiting or withheld, and a waiting module's booking pages.
 pub(crate) async fn closed_addresses(state: &AppState) -> Vec<String> {
     let mut waits = Vec::new();
     for module in sold(state).await {
@@ -194,14 +194,13 @@ pub(crate) async fn closed_addresses(state: &AppState) -> Vec<String> {
             waits.push(module);
         }
     }
-    if waits.is_empty() {
-        return Vec::new();
-    }
     let mut out: Vec<String> = state
         .modules
         .public_pages()
         .into_iter()
-        .filter(|(module, _)| waits.contains(&module.as_str()))
+        .filter(|(module, _)| {
+            waits.contains(&module.as_str()) || state.modules.withheld(module)
+        })
         .filter_map(|(_, page)| page.path.split("/{").next().map(str::to_owned))
         .collect();
     if waits.contains(&crate::booking::MODULE) {

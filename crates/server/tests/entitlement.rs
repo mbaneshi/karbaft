@@ -769,6 +769,108 @@ async fn a_module_that_could_not_be_filled_is_not_sold() {
     assert!(page.contains("پروانه نمونه"), "{page}");
 }
 
+/// What a module's page reads from another module is that module's content:
+/// while the other one is locked, the page is not served, no menu leads to it
+/// and it is not sold.
+#[cfg(all(feature = "licenses", feature = "journeys"))]
+#[tokio::test]
+async fn a_page_that_reads_a_locked_module_shows_none_of_it() {
+    let t = on_sale(&["licenses", "journeys"]).await;
+    let batch = json!({"licenses": [{
+        "id": "1", "title": "پروانه نمونه", "sector": "صنفی",
+        "source_url": "https://example.test/1", "retrieved_at": "2026-11-25T19:06:48Z",
+        "items": [{"kind": "document", "seq": 1, "label": "شرط"}],
+    }]});
+    let operator = Ctx::system(Actor::job(&["licenses:manage"]));
+    let run = t.state.commands.run(&operator, "licenses.import", batch);
+    run.await.unwrap();
+    // Journeys is the owner's; the licences are not.
+    let system = Ctx::system(Actor::system());
+    let grant = json!({"feature": "module:journeys"});
+    let granter = Ctx::system(Actor::job(&["entitlement:grant"]));
+    let run = t.state.commands.run(&granter, "entitlement.grant", grant);
+    run.await.unwrap();
+    assert!(t.state.modules.is_enabled("journeys"));
+
+    let (_, got) = t.call("GET", "/v1/settings/chrome", None).await;
+    let mut value = got["value"].clone();
+    let paths = ["/assessment", "/roadmap", "/licenses"];
+    value["menu"] = paths
+        .iter()
+        .map(|p| json!({"label": format!("پیوند{p}"), "href": p}))
+        .collect();
+    let put = json!({"value": value, "version": got["version"]});
+    let (status, body) = t.call("PUT", "/v1/settings/chrome", Some(put)).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+
+    let uris = [
+        "/assessment",
+        "/assessment?l=1",
+        "/roadmap?l=1&who=person",
+        "/licenses",
+        "/licenses/1",
+    ];
+    for uri in uris {
+        let (status, page) = text(&t, uri, None).await;
+        assert_eq!(status, StatusCode::NOT_FOUND, "{uri}");
+        assert!(!page.contains("پروانه نمونه"), "{uri}");
+    }
+    let (_, home) = text(&t, "/", None).await;
+    for path in paths {
+        assert!(!home.contains(&format!("href=\"{path}\"")), "{path}");
+    }
+    let (_, map) = text(&t, "/sitemap.xml", None).await;
+    for path in paths {
+        assert!(!map.contains(path), "{path}");
+    }
+
+    let wallet_ctx = WalletCtx::new(&t.state.pool, &system);
+    wallet::topup(&wallet_ctx, FAKE_TOPUP, "test")
+        .await
+        .unwrap();
+    let buy = json!({"feature": "module:licenses", "unit": "30d", "amount_rial": FAKE_PRICE});
+    let uri = "/v1/commands/entitlement.purchase";
+    let (status, body) = t.call("POST", uri, Some(buy)).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    for uri in uris {
+        assert_eq!(text(&t, uri, None).await.0, StatusCode::OK, "{uri}");
+    }
+    let (_, home) = text(&t, "/", None).await;
+    for path in paths {
+        assert!(home.contains(&format!("href=\"{path}\"")), "{path}");
+    }
+}
+
+/// A module whose pages show a locked module's rows is not sold: what was
+/// paid for would show nothing.
+#[cfg(all(feature = "licenses", feature = "journeys"))]
+#[tokio::test]
+async fn what_reads_a_locked_module_is_not_sold_before_it() {
+    let t = on_sale(&["licenses", "journeys"]).await;
+    let batch = json!({"licenses": [{
+        "id": "1", "title": "پروانه نمونه", "sector": "صنفی",
+        "source_url": "https://example.test/1", "retrieved_at": "2026-11-25T19:06:48Z",
+        "items": [{"kind": "document", "seq": 1, "label": "شرط"}],
+    }]});
+    let operator = Ctx::system(Actor::job(&["licenses:manage"]));
+    let run = t.state.commands.run(&operator, "licenses.import", batch);
+    run.await.unwrap();
+    let system = Ctx::system(Actor::system());
+    let wallet_ctx = WalletCtx::new(&t.state.pool, &system);
+    wallet::topup(&wallet_ctx, FAKE_TOPUP, "test")
+        .await
+        .unwrap();
+    let buy = |module: &str| json!({"feature": format!("module:{module}"), "unit": "30d", "amount_rial": FAKE_PRICE});
+    let uri = "/v1/commands/entitlement.purchase";
+    let (status, body) = t.call("POST", uri, Some(buy("journeys"))).await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{body}");
+    assert!(body.to_string().contains("nothing_to_sell"), "{body}");
+    for module in ["licenses", "journeys"] {
+        let (status, body) = t.call("POST", uri, Some(buy(module))).await;
+        assert_eq!(status, StatusCode::OK, "{module}: {body}");
+    }
+}
+
 /// A line can outlive what it names: a rename, a module dropped, a build
 /// without its cargo feature.
 #[tokio::test]

@@ -484,6 +484,10 @@ impl Command for Purchase {
         {
             return Err(invalid("/feature", "nothing_to_sell", &why));
         }
+        if let Some(label) = module.and_then(|m| self.registry.locked_read(m)) {
+            let why = format!("این امکان داده‌های «{label}» را نشان می‌دهد؛ اول آن را فعال کنید.");
+            return Err(invalid("/feature", "nothing_to_sell", &why));
+        }
         let now = self.gate.now();
         let mut tx = self
             .gate

@@ -69,6 +69,10 @@ pub struct Manifest {
     pub requires: Vec<String>,
     #[serde(default)]
     pub provides: Vec<String>,
+    /// The modules whose rows this one's public pages show. While one of
+    /// them is locked, they are not shown ([`ModuleRegistry::shows`]).
+    #[serde(default)]
+    pub reads: Vec<String>,
 }
 
 fn is_identifier(s: &str) -> bool {
@@ -948,6 +952,42 @@ impl ModuleRegistry {
             .is_some_and(|(e, _)| *e)
     }
 
+    /// Whether `id` is off because the site is not entitled to it. An
+    /// owner's own switch is not this.
+    fn locked(&self, id: &str) -> bool {
+        !self.is_enabled(id)
+            && matches!(
+                self.inner.gate.entitled(&module_feature(id)),
+                Entitled::No { .. }
+            )
+    }
+
+    /// The label of the first locked module whose rows `id`'s pages show.
+    pub(crate) fn locked_read(&self, id: &str) -> Option<&str> {
+        let reads = &self
+            .inner
+            .modules
+            .iter()
+            .find(|m| m.manifest.id == id)?
+            .manifest
+            .reads;
+        let read = reads.iter().find(|r| self.locked(r))?;
+        let module = self.inner.modules.iter().find(|m| m.manifest.id == *read);
+        Some(module.map_or(read.as_str(), |m| m.manifest.label.as_str()))
+    }
+
+    /// Whether `id` or anything its pages show is locked: what no menu may
+    /// lead to.
+    pub fn withheld(&self, id: &str) -> bool {
+        self.locked(id) || self.locked_read(id).is_some()
+    }
+
+    /// Whether the public may see `id`'s content. Every public read of a
+    /// module (page, block, bound data, sitemap) asks this and nothing else.
+    pub fn shows(&self, id: &str) -> bool {
+        self.is_enabled(id) && self.locked_read(id).is_none()
+    }
+
     pub fn entity(&self, type_: &str) -> Option<Arc<EntityDef>> {
         self.inner
             .modules
@@ -1052,13 +1092,13 @@ impl ModuleRegistry {
         m.flat_map(|m| m.templates.iter().copied()).collect()
     }
 
-    /// The sitemap functions of the enabled modules.
+    /// The sitemap functions of the modules the public may see.
     pub fn sitemaps(&self) -> Vec<Sitemap> {
         let on = self
             .inner
             .modules
             .iter()
-            .filter(|m| self.is_enabled(&m.manifest.id));
+            .filter(|m| self.shows(&m.manifest.id));
         on.flat_map(|m| m.sitemaps.iter().copied()).collect()
     }
 

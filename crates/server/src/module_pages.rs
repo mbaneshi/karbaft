@@ -205,7 +205,7 @@ async fn view(
     form: FormState,
     lane: &Lane,
 ) -> Response {
-    if !state.modules.is_enabled(module) {
+    if !state.modules.shows(module) {
         return not_found(state).await;
     }
     if crate::readiness::waiting(state, module).await {
@@ -247,7 +247,7 @@ async fn submit(
     let Some(target) = page.intake else {
         return forms::closed(state).await;
     };
-    if !state.modules.is_enabled(module) {
+    if !state.modules.shows(module) {
         return not_found(state).await;
     }
     let path = uri.path();

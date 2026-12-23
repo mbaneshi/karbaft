@@ -710,7 +710,7 @@ async fn bound_data(
         let module = karb_core::site::module_block(&n.type_).map(|m| m.1);
         if module
             .as_ref()
-            .is_some_and(|m| !state.modules.is_enabled(m))
+            .is_some_and(|m| !state.modules.shows(m))
         {
             continue;
         }
@@ -724,7 +724,7 @@ async fn bound_data(
             continue;
         };
         let on =
-            source::source(&bind.from).is_some_and(|(owner, _)| state.modules.is_enabled(&owner));
+            source::source(&bind.from).is_some_and(|(owner, _)| state.modules.shows(&owner));
         if !on {
             continue;
         }
