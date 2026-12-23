@@ -224,16 +224,35 @@ pub fn inbound_suite(
     );
 
     if signs_body {
-        assert!(
-            !raw.is_empty(),
-            "the suite needs a non-empty body to tamper with"
-        );
+        // Change one letter inside a string value: the body stays valid JSON, so only the
+        // signature can notice.
         let mut tampered = raw.to_vec();
-        let last = tampered.len() - 1;
-        tampered[last] ^= 0x01;
+        let mut in_string = false;
+        let mut escaped = false;
+        let mut at = None;
+        for (i, b) in raw.iter().enumerate() {
+            if in_string {
+                if escaped {
+                    escaped = false;
+                } else if *b == b'\\' {
+                    escaped = true;
+                } else if *b == b'"' {
+                    in_string = false;
+                } else if b.is_ascii_alphanumeric() {
+                    at = Some(i);
+                }
+            } else if *b == b'"' {
+                in_string = true;
+            }
+        }
+        let at = at.expect("the suite needs a body with a string value to tamper with");
+        tampered[at] = if tampered[at] == b'x' { b'y' } else { b'x' };
         assert!(
-            p.verify(headers, &tampered, secrets).is_err(),
-            "a changed body must fail a body signature"
+            matches!(
+                p.verify(headers, &tampered, secrets),
+                Err(Refusal::BadCredential)
+            ),
+            "a changed body must fail a body signature with BadCredential"
         );
     }
 }

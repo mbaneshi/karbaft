@@ -21,7 +21,8 @@ use axum::{
 };
 use chrono::{DateTime, Duration, Utc};
 use karb_core::capability::inbound::{
-    Headers, InboundProvider, Query, Refusal, SecretSet, SiteLane, check_lane, constant_time_eq,
+    Headers, InboundProvider, Query, Refusal, SecretSet, SiteLane, Verified, check_lane,
+    constant_time_eq,
 };
 use karb_core::inbound::{self, Recorded};
 use sqlx::SqliteConnection;
@@ -371,7 +372,7 @@ async fn receive(
         .read()
         .unwrap_or_else(|e| e.into_inner())
         .clone();
-    match store(&state, &*sink, &p, &verified.event_id, now, &text).await {
+    match store(&state, &*sink, &p, &verified, now, &text).await {
         Ok(Recorded::New(_)) => {
             inbound.count(&p, "accepted");
             plain(StatusCode::OK, "ok")
@@ -379,6 +380,10 @@ async fn receive(
         Ok(Recorded::Duplicate) => {
             inbound.count(&p, "duplicate");
             plain(StatusCode::OK, "ok")
+        }
+        Ok(Recorded::Rejected(_)) => {
+            inbound.count(&p, "malformed");
+            plain(StatusCode::BAD_REQUEST, "refused")
         }
         Err(_) => {
             // Nothing is kept, so the provider's own retry is the recovery.
@@ -393,15 +398,16 @@ async fn store(
     state: &AppState,
     sink: &dyn EventSink,
     provider: &str,
-    event_id: &str,
+    verified: &Verified,
     now: DateTime<Utc>,
     body: &str,
 ) -> anyhow::Result<Recorded> {
     let id = state.ids.new_id();
     let mut tx = state.pool.begin_with("BEGIN IMMEDIATE").await?;
-    let recorded = inbound::record(&mut tx, &id, provider, event_id, now, body).await?;
+    let recorded = inbound::record(&mut tx, &id, provider, verified, now, body).await?;
     if let Recorded::New(id) = &recorded {
-        sink.accepted(&mut tx, id, provider, event_id, now).await?;
+        sink.accepted(&mut tx, id, provider, &verified.event_id, now)
+            .await?;
     }
     tx.commit().await?;
     Ok(recorded)

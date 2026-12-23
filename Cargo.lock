@@ -1733,6 +1733,7 @@ dependencies = [
  "karb-core",
  "reqwest",
  "serde_json",
+ "sha2",
  "tokio",
  "url",
 ]
