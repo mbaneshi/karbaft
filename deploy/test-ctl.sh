@@ -535,6 +535,7 @@ echo half >"$D/storage/objects/o/x.tmp"
 echo budget >"$D/engine/agents/drafter.toml"
 echo theme >"$D/themes/active/home.html"
 echo app >"$D/apps/cad/index.html"
+mkdir -p "$D/brand" && echo 'name = "Partner"' >"$D/brand/brand.toml"
 ln -s /etc/hostname "$D/apps/cad/outside"
 backup_of() { run backup phi && tail -1 "$T/out"; }
 arch() { echo "${1%.db}.files.tar"; }
@@ -543,7 +544,7 @@ inode() { stat -c %i "$1" 2>/dev/null || stat -f %i "$1"; }
 set1=$(backup_of)
 check "files: the archive is beside the database copy" [ -f "$(arch "$set1")" ]
 check "files: the archive is 0600" [ "$(mode_of "$(arch "$set1")")" = 600 ]
-for f in 'storage/objects/o/picture one' storage/signing.key engine/agents/drafter.toml themes/active/home.html apps/cad/index.html; do
+for f in 'storage/objects/o/picture one' storage/signing.key engine/agents/drafter.toml themes/active/home.html apps/cad/index.html brand/brand.toml; do
 	check "files: carries $f" listed "$set1" "$f"
 done
 check "files: leaves out unfinished uploads and links" not grep -Eq 'uploads/|storage/tmp|x\.tmp|outside' <(tar -tf "$(arch "$set1")")
@@ -595,13 +596,14 @@ rm "$D/storage/objects/o/after-upgrade"
 rm "$D/apps/cad/outside"
 set4=$(backup_of)
 rm "$D/storage/objects/o/picture one"
-rm -r "$D/themes"
+rm -r "$D/themes" "$D/brand"
 echo newer >"$D/storage/objects/o/newer"
 if [[ $(id -u) == 0 ]]; then chown -R 65534:65534 "$D"; fi
 owner() { stat -c %u:%g "$1" 2>/dev/null || stat -f %u:%g "$1"; }
 check "restore with files" run restore phi "$set4"
 check "restore: the uploaded picture is back" [ "$(cat "$D/storage/objects/o/picture one" 2>/dev/null)" = PICTURE ]
 check "restore: engine, themes and apps are back" [ -f "$D/engine/agents/drafter.toml" -a -f "$D/themes/active/home.html" -a -f "$D/apps/cad/index.html" ]
+check "restore: the brand is back" grep -q Partner "$D/brand/brand.toml"
 check "restore: a file uploaded since is kept aside, not overwritten" [ -n "$(ls "$D"/storage.before-*/objects/o/newer 2>/dev/null)" ]
 check "restore: it is not in the restored storage" [ ! -e "$D/storage/objects/o/newer" ]
 check "restore: files are owned like the data directory" [ "$(owner "$D/storage/objects/o/picture one")" = "$(owner "$D")" ]
@@ -615,6 +617,13 @@ check "restore of a backup the safety backup rotates" run restore phi "$set4"
 check "rotated: it was rotated away" [ ! -e "$set4" ]
 check "rotated: and still restored, with its files" [ -f "$D/storage/objects/o/picture one" -a -f "$D/karb.db" ]
 check "rotated: the site is ready" [ -f "$T/ready/phi" ]
+
+# A backup from before brand folders: the site keeps the brand it has.
+mv "$D/brand" "$T/brand.hold"
+set5=$(backup_of)
+mv "$T/brand.hold" "$D/brand"
+check "restore of a backup with no brand folder" run restore phi "$set5"
+check "no brand in it: the one in place stays" grep -q Partner "$D/brand/brand.toml"
 
 # A backup from before files were carried.
 cp "$set3" "$T/old.db"
