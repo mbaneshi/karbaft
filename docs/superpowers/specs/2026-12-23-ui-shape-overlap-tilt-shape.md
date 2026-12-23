@@ -67,7 +67,7 @@ The scene is five phone frames standing on five slanted stripes, the middle one 
 | A fan-out entrance from one shared point | **No.** `enter` and the sequence bring blocks in; they do not start them from a common point |
 | The scene as one picture for a screen reader | The `frame`'s own rule (one image, its label, the content inert) |
 
-So this piece does not draw the scene, and **it should not be stretched to**: widening `overlap` sideways, adding strengths to `tilt` and a depth to every block would break the guarantees above (text is never covered, nothing is ever under something else) for every page, to serve one. What the scene needs is **one primitive of its own, a stage**: a container for three or five frames that arranges them by position, and takes the lean, the drop, the depth and the fan-out from each child's distance to the middle, as platform data, with the children carrying no keys at all:
+So this piece does not draw the scene, and **it should not be stretched to**: widening `overlap` sideways, adding strengths to `tilt` and a depth to every block would break the guarantees above (text is never covered, nothing is ever under something else) for every page, to serve one. What the scene needs is **one primitive of its own, a stage** (built; see the next section): a container for three or five frames that arranges them by position, and takes the lean, the drop, the depth and the fan-out from each child's distance to the middle, as platform data, with the children carrying no keys at all:
 
 - one key on the container, `arrange: fan` (the only value in the first version); the middle child is the one in the middle of the list, so the list has an odd length of 3 or 5;
 - each child takes its lean (outward, 5 degrees for the next to the middle and 10 for the outer), its drop (5% and 10% of the stage's height) and its depth (the further from the middle, the further back) from its distance, as numbers in the platform's data beside the other steps;
@@ -76,6 +76,19 @@ So this piece does not draw the scene, and **it should not be stretched to**: wi
 - at 360: the stage shows the middle frame only (`hide_below` on the others), full width, until page-local state (package 6) lets five buttons choose which.
 
 That is a separate shape, to be written once this piece and the badge are built and `engine-spec` has measured the scene against a real build; it is named here so nobody stretches `overlap` and `tilt` in the meantime. The hero's other needs (a frame size as a share of the stage; a striped ground, which can stay a picture behind the frames) belong to the stage, not to this note. To confirm with `frame` (#905): that a picture inside a phone frame keeps its 1:2 shape.
+
+## The stage (built first, as a block of its own; no kernel line)
+
+`stage` is a container block in the blocks module that holds `frame` blocks and stands them as a fan on one picture. It depends on `frame` only; the three keys above wait for the badge, the stage does not.
+
+- **What a page writes:** `{"type": "stage", "props": {"label": "…", "arrange": "fan"}, "children": [frame, frame, frame, …]}`. `label` is its one accessible name; `arrange` has one value, `fan`.
+- **Which children, how many:** only `frame` children are drawn, at most five, in reading order (start side first: right in Persian). The middle one is the child at position count ÷ 2 (three or five are the intended counts); it stands in front, upright. The others are placed by their distance to the middle: 17.5% of the stage's width apart, leaning outward by 5 degrees a step (so 5 and 10 on a fan of five), dropped 5% of the stage's height a step, one layer further back a step. All of these are the platform's numbers, written once in the platform's rules; the page carries none of them, and every position is logical (`inset-inline-start`, a `:dir(rtl)` sign for the lean), so it mirrors by itself.
+- **When someone puts two or four in it:** it still stands: with an even count the middle is the later of the two central frames, so the fan is lopsided by one frame but whole; a heading or any other non-frame child is not drawn, and a sixth frame is not drawn. The assistant's entry says "use three or five"; the panel shows the same sentence under the block's description. Refusing the count at save needs one rule in the kernel's layout check (stage holds only frames, three or five); that is the one kernel line this piece could take, and it is not taken: it is a choice for the founder's label, not a need.
+- **One picture:** the stage is `role="img"` with its label; the floor that holds the frames is `aria-hidden`, and each frame's own content is already inert, so nothing in it takes focus or is read twice.
+- **At 360 and in print:** below the tablet screen only the middle frame is shown, upright and whole (the others are `display:none`); the five buttons that change which one is shown wait for page-local state (package 6).
+- **Motion:** one entrance, only where movement is allowed (the site's motion setting on and no reduced-movement request): the side frames start behind the middle one, upright and level, and settle once in 700 ms; the resting picture is the base state, so reduced motion, motion off and print show it from the first frame. No loop, nothing tied to scrolling.
+- **Page weight:** no script at all; the rules are written once per page that holds a stage, about 1.7 KB of CSS before compression; the page's 2 KiB of decorative script is untouched.
+- **A screenshot keeps its own shape** on a stage, not the site's 4:3 crop; that is one rule scoped to the stage.
 
 ## Decisions (defaults)
 
