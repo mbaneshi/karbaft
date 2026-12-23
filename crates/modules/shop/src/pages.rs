@@ -43,6 +43,22 @@ const WORDING: &[(&str, [&str; 3])] = &[
             "No products here yet.",
         ],
     ),
+    (
+        "shop.none_preview",
+        [
+            "هنوز محصولی منتشر نشده است؛ بازدیدکننده این بخش را نمی‌بیند.",
+            "لم يُنشر أي منتج بعد؛ لا يرى الزائر هذا القسم.",
+            "Nothing is published yet, so visitors do not see this section.",
+        ],
+    ),
+    (
+        "shop.empty",
+        [
+            "فهرست ما هنوز اینجا قرار نگرفته است.",
+            "قائمتنا ليست هنا بعد.",
+            "Our list is not here yet.",
+        ],
+    ),
     ("shop.call", ["تماس بگیرید", "اتصل بنا", "Contact us"]),
     ("shop.in", ["موجود", "متوفر", "In stock"]),
     ("shop.no_photo", ["بدون عکس", "بدون صورة", "No photo"]),
