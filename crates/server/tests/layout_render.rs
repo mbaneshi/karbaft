@@ -867,6 +867,7 @@ async fn an_icon_draws_one_of_the_shared_set_and_nothing_else() {
         json!({"name": "<svg onload=x>"}),
         json!({"name": "check", "src": "/media/abc"}),
         json!({}),
+        json!({"name": "check", "label": ""}),
     ] {
         let page = json!({
             "slug": "b", "title": "ب", "published": true,
@@ -986,4 +987,132 @@ async fn a_frame_takes_only_its_two_props_and_align() {
     let mut tablet = frame("f", "browser", json!({"label": "x"}), child());
     tablet["variant"] = json!("tablet");
     assert!(!check(tablet).is_empty(), "an unknown device was accepted");
+}
+
+/// An icon that points a way is turned over only in a right-to-left page: the
+/// mark is on the drawing in both, and the one rule that mirrors it asks for
+/// `dir="rtl"`. A drawing that points nowhere carries no mark.
+#[tokio::test]
+async fn a_mirrored_icon_turns_in_right_to_left_pages_only() {
+    let blocks = vec![
+        leaf("i0", "icon", json!({"name": "arrow-forward"})),
+        leaf("i1", "icon", json!({"name": "chevron-end"})),
+        leaf("i2", "icon", json!({"name": "check"})),
+    ];
+    let t = setup(section(blocks)).await;
+    let languages = json!({"base": "fa", "enabled": ["en"]});
+    t.run(
+        "settings.update",
+        json!({"group": "languages", "version": 0, "value": languages}),
+    )
+    .await;
+    let site = json!({"name": "کلینیک", "tagline": "", "primary_color": "#16235A",
+                      "show_tagline": true});
+    t.run(
+        "settings.update",
+        json!({"group": "site", "version": 0, "value": site}),
+    )
+    .await;
+    for (target, fields) in [
+        ("site", json!({"name": "The Clinic"})),
+        ("chrome", json!({})),
+    ] {
+        t.run(
+            "translation.set",
+            json!({"target_type": "settings", "target_id": target, "lang": "en",
+                   "fields": fields, "published": true}),
+        )
+        .await;
+    }
+    // A second language goes live once the home page is translated too.
+    let words = json!([{"id": "t1", "type": "text", "props": {"markdown": "سلام"}}]);
+    let home = t
+        .page("home", json!({"sections": [{"blocks": words}]}))
+        .await;
+    t.run(
+        "translation.set",
+        json!({"target_type": "page", "target_id": home, "lang": "en",
+               "fields": {"title": "Home", "block:t1/markdown": "Hello"}, "published": true}),
+    )
+    .await;
+    let id: String =
+        sqlx::query_scalar("SELECT id FROM site_page WHERE json_extract(data, '$.slug') = 'a'")
+            .fetch_one(&t.state.pool)
+            .await
+            .unwrap();
+    t.run(
+        "translation.set",
+        json!({"target_type": "page", "target_id": id, "lang": "en",
+               "fields": {"title": "Icons"}, "published": true}),
+    )
+    .await;
+    for (uri, dir) in [("/a", "rtl"), ("/en/a", "ltr")] {
+        let html = t.html(uri).await;
+        assert!(html.contains(&format!("dir=\"{dir}\"")), "{uri}");
+        assert!(html.contains("[dir=\"rtl\"] .icon-flip { transform: scaleX(-1); }"));
+        assert!(!html.contains("[dir=\"ltr\"] .icon-flip"));
+        let main = main_of(&html);
+        // `chevron-end` is drawn already pointing the right-to-left way and
+        // carries no mark: in a left-to-right page it points to the start.
+        for (name, class) in [
+            ("arrow-forward", "icon icon-flip"),
+            ("chevron-end", "icon"),
+            ("check", "icon"),
+        ] {
+            let use_ = format!("<use href=\"/static/icons.svg#{name}\">");
+            let at = main
+                .find(&use_)
+                .unwrap_or_else(|| panic!("{uri} {name}: {main}"));
+            let svg = &main[main[..at].rfind("<svg").unwrap()..at];
+            assert!(
+                svg.starts_with(&format!("<svg class=\"{class}\" ")),
+                "{uri} {svg}"
+            );
+        }
+    }
+}
+
+/// Every name the icon block offers must be a symbol of the sprite the site
+/// serves, or a saved page would draw nothing.
+#[tokio::test]
+async fn every_name_the_icon_block_offers_is_in_the_sprite() {
+    let t = setup(section(vec![])).await;
+    let sprite = t.html("/static/icons.svg").await;
+    let icon = karb_core::site::block_def("icon").expect("the icon block");
+    let schema = serde_json::to_value(&icon.schema).unwrap();
+    let names = schema["properties"]["name"]["enum"].as_array().unwrap();
+    assert!(!names.is_empty());
+    for name in names {
+        let id = format!("id=\"{}\"", name.as_str().unwrap());
+        assert!(sprite.contains(&id), "{id}");
+    }
+}
+
+/// The address takes Persian text and markup characters as text, an image in
+/// a frame stays lazy, and the phone is centred only where `align` is unset.
+#[tokio::test]
+async fn a_frame_writes_its_address_as_text_and_keeps_its_image_lazy() {
+    let shot = || {
+        vec![leaf(
+            "s",
+            "image",
+            json!({"image_src": "/static/samples/room.svg", "image_alt": "نما"}),
+        )]
+    };
+    let props = json!({"label": "نمونه", "address": "مطب<نمونه>.ir"});
+    let t = setup(section(vec![frame("f", "browser", props, shot())])).await;
+    let html = t.html("/a").await;
+    let main = main_of(&html);
+    assert!(
+        main.contains("dir=\"ltr\">مطب&lt;نمونه&gt;.ir</bdi>"),
+        "{main}"
+    );
+    assert!(!main.contains("<نمونه>"), "{main}");
+    assert!(main.contains("loading=\"lazy\""), "{main}");
+    assert!(
+        html.contains(
+            ".l-frame[data-variant=\"phone\"]:not([data-align]) .frame-device{margin-inline:auto}"
+        ),
+        "{html}"
+    );
 }

@@ -100,9 +100,19 @@ fn icon_names(_: &mut schemars::SchemaGenerator) -> schemars::Schema {
     let set: serde_json::Value =
         serde_json::from_str(include_str!("../../../../design/icons/icons.json"))
             .expect("design/icons/icons.json is JSON");
+    // The block draws the regular weight only, so a name drawn only filled or
+    // duotone is not offered.
+    let regular = |icon: &serde_json::Value| {
+        icon["weights"]
+            .as_array()
+            .is_none_or(|w| w.iter().any(|w| w == "regular"))
+    };
     let names: Vec<&str> = set["icons"]
         .as_object()
-        .map(|icons| icons.keys().map(String::as_str).collect())
+        .map(|icons| {
+            let drawn = icons.iter().filter(|(_, icon)| regular(icon));
+            drawn.map(|(name, _)| name.as_str()).collect()
+        })
         .unwrap_or_default();
     schemars::json_schema!({ "type": "string", "enum": names })
 }
@@ -118,7 +128,7 @@ pub(crate) struct IconProps {
     /// What a screen reader says for it; without one the icon is decoration.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[schemars(
-        length(max = 80),
+        length(min = 1, max = 80),
         extend("x-translatable" = true, "x-label" = "نام نشانه برای صفحه‌خوان")
     )]
     label: Option<String>,

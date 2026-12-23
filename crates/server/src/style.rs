@@ -183,8 +183,10 @@ fn primitive(type_: &str) -> &'static [&'static str] {
             ".frame-address{flex:1 1 0;min-inline-size:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:center;font-size:var(--font-size-sm);color:var(--color-text-muted);background:var(--color-surface-raised);border-radius:var(--radius-pill);padding-inline:var(--space-inset-card)}",
             ".frame-screen{display:flex;flex-direction:column;gap:var(--space-gap-stack);padding:var(--space-inset-card);min-inline-size:0;overflow:hidden;pointer-events:none;user-select:none}",
             ".frame-screen>.block{margin-block:0;max-inline-size:100%}",
-            ".l-frame[data-variant=\"phone\"] .frame-device{inline-size:min(100%,20rem);border:var(--space-gap-inline) solid var(--color-text-default);border-radius:calc(var(--radius-card)*2)}",
-            ".frame-notch{display:block;inline-size:30%;block-size:var(--space-gap-inline);margin-inline:auto;background:var(--color-text-default);border-end-start-radius:var(--radius-control);border-end-end-radius:var(--radius-control)}",
+            ".l-frame[data-variant=\"phone\"] .frame-device{inline-size:min(100%,20rem);border:var(--space-gap-inline) solid var(--color-border-strong);border-radius:calc(var(--radius-card)*2)}",
+            // A phone stands in the middle of its column unless `align` places it.
+            ".l-frame[data-variant=\"phone\"]:not([data-align]) .frame-device{margin-inline:auto}",
+            ".frame-notch{display:block;inline-size:30%;block-size:var(--space-gap-inline);margin-inline:auto;background:var(--color-border-strong);border-end-start-radius:var(--radius-control);border-end-end-radius:var(--radius-control)}",
         ],
         "backdrop" => &[".l-box[data-backdrop]{background-size:cover;background-position:center}"],
         _ => &[],
