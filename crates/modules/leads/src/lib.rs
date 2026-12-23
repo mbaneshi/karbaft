@@ -75,6 +75,16 @@ const DEMO_ACTOR: &str = "system:pack-demo";
 
 /// The Bale message for the owner.
 pub fn owner_text(data: &Value) -> String {
+    alert(data, true)
+}
+
+/// The same alert by SMS: the answers are only counted, so long ones cannot
+/// make it run over several messages or push the visitor's own words away.
+pub fn owner_sms(data: &Value) -> String {
+    alert(data, false)
+}
+
+fn alert(data: &Value, full: bool) -> String {
     let s = |k: &str| data[k].as_str().unwrap_or("").to_owned();
     let answers: String = data["answers"]
         .as_array()
@@ -88,6 +98,12 @@ pub fn owner_text(data: &Value) -> String {
             ))
         })
         .collect();
+    let count = data["answers"].as_array().map_or(0, Vec::len);
+    let answers = match count {
+        0 => answers,
+        _ if full => answers,
+        n => format!("پاسخ به {n} پرسش، در پیشخوان\n"),
+    };
     format!(
         "سرنخ تازه از {}\nنام: {}\nتلفن: {}\n{answers}{}",
         s("page"),
@@ -117,7 +133,8 @@ impl Entity for Lead {
         if ctx.actor.sub == DEMO_ACTOR {
             return Ok(());
         }
-        notify::owner(tx, ctx, &owner_text(data)).await?;
+        notify::owner_via(tx, ctx, &owner_text(data), true, false).await?;
+        notify::owner_via(tx, ctx, &owner_sms(data), false, true).await?;
         Ok(())
     }
 }
@@ -151,6 +168,19 @@ mod tests {
             &json!({"page": "home", "name": "مریم", "phone": "09123456789", "message": "سلام"}),
         );
         assert_eq!(t, "سرنخ تازه از home\nنام: مریم\nتلفن: 09123456789\nسلام");
+    }
+
+    #[test]
+    fn an_sms_counts_the_answers_and_keeps_the_phone() {
+        let data = json!({"page": "home", "name": "مریم", "phone": "09123456789",
+            "message": "سلام", "answers": [
+                {"label": "متراژ", "value": "x".repeat(200)},
+                {"label": "نوع سند", "value": "تک‌برگ"}]});
+        assert_eq!(
+            owner_sms(&data),
+            "سرنخ تازه از home\nنام: مریم\nتلفن: 09123456789\nپاسخ به 2 پرسش، در پیشخوان\nسلام"
+        );
+        assert!(owner_text(&data).contains("نوع سند: تک‌برگ\n"));
     }
 
     #[test]
