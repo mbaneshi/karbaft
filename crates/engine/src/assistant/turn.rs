@@ -650,6 +650,7 @@ impl Assistant {
     /// [`Assistant::chat`] with the client's own id for the message, by which
     /// its sender reads the turn's steps while it runs
     /// ([`Assistant::turn_progress`]). It is not a key: a repeat runs again.
+    /// Reusing a `turn_ref` hides the older turn, even one still running.
     pub async fn chat_marked(
         &self,
         owner: &Actor,

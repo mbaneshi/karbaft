@@ -27,7 +27,8 @@ pub trait RunKind: Send + Sync {
     /// it; `None` = the governed command path. It must have no effect: a
     /// resumed step asks again. Asked only about offered tools. It must
     /// answer every call that writes: a failed or paused chat run frees its
-    /// key, so a retry would run a directly run command again.
+    /// key, so a retry would run a directly run command again. An answer with
+    /// an `error` key is shown to the sender as a failed step.
     async fn handle(
         &self,
         ctx: &Ctx,

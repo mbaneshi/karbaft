@@ -47,7 +47,7 @@ mod replay;
 pub use kind::{Ending, Halted, RunKind};
 use replay::{
     BAD_ARGUMENTS, CHANGED, DENIED, EXPIRED, INSUFFICIENT_FUNDS, OVER_BUDGET, PROVIDER_FAILED,
-    PROVIDER_UNAVAILABLE, REJECTED, gen_ai_attrs, replay, tool_input,
+    PROVIDER_UNAVAILABLE, REJECTED, TOOL_ERROR, gen_ai_attrs, replay, tool_input,
 };
 
 /// A step held by a control switch is re-checked after this long.
@@ -794,7 +794,14 @@ impl Runner {
             let mut earlier = self.deps.journal.steps(&c.run.id).await?;
             earlier.retain(|s| s.step_no < step_no);
             if let Some(output) = kind.handle(&c.ctx, &c.run, call, &earlier).await? {
-                return self.finish(c, step_no, output, 0, json!({})).await;
+                // A kind answers a refusal or a failure as `{"error": ..}`. The
+                // step is done, the model reads the answer; the mark outlives
+                // the output of an ended run.
+                let attrs = match output.get("error") {
+                    Some(_) => json!({"error.type": TOOL_ERROR}),
+                    None => json!({}),
+                };
+                return self.finish(c, step_no, output, 0, attrs).await;
             }
         }
         // The tier the gate decides on: the config tier, floored by the

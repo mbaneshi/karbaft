@@ -50,6 +50,8 @@ fn steps(journal: &[StepRecord], known: &[String]) -> Vec<TurnStep> {
     for s in journal {
         let status = match s.status {
             StepStatus::Started => "running",
+            // Answered with a refusal or a failure.
+            StepStatus::Done if !s.attrs["error.type"].is_null() => "failed",
             StepStatus::Done => "done",
             StepStatus::Failed => "failed",
         };
@@ -120,9 +122,13 @@ impl Assistant {
             .agents
             .get(ASSISTANT_ROLE)
             .map_or(&[][..], |a| &a.tools);
-        Ok(Some(TurnProgress {
-            state,
-            steps: steps(&journal, known),
-        }))
+        let mut steps = steps(&journal, known);
+        // Nothing runs in a turn that has ended.
+        if matches!(state, TurnState::Failed | TurnState::Stopped) {
+            for step in steps.iter_mut().filter(|s| s.status == "running") {
+                step.status = "failed";
+            }
+        }
+        Ok(Some(TurnProgress { state, steps }))
     }
 }

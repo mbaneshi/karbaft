@@ -363,7 +363,8 @@ async fn get(app: &Router, uri: &str, cookie: Option<&str>) -> (StatusCode, Valu
     )
 }
 
-/// Asks for two tools, one of which does not exist, and reads the turn's steps
+/// Asks for three tools, one of which does not exist and one of which finds
+/// nothing, and reads the turn's steps
 /// while it makes its answer.
 #[derive(Default)]
 struct PollsDuring {
@@ -389,7 +390,11 @@ impl karb_core::capability::AiProvider for PollsDuring {
         if self.calls.fetch_add(1, std::sync::atomic::Ordering::SeqCst) == 0 {
             return Ok(AiResponse {
                 content: "SECRET-THOUGHT".into(),
-                tool_calls: vec![call("1", "read__pages"), call("2", "SECRET-NAME")],
+                tool_calls: vec![
+                    call("1", "read__pages"),
+                    call("2", "SECRET-NAME"),
+                    call("3", "read__page"),
+                ],
                 usage: None,
             });
         }
@@ -428,6 +433,8 @@ async fn a_turn_s_steps_are_read_while_it_runs_and_hold_no_text() {
             step("tool", Some("read.pages"), "done"),
             // A name the assistant was never offered is the model's own text.
             step("tool", None, "failed"),
+            // Offered and answered with a refusal: no page has that id.
+            step("tool", Some("read.page"), "failed"),
             step("model", None, "running"),
         ]})
     );
@@ -437,7 +444,8 @@ async fn a_turn_s_steps_are_read_while_it_runs_and_hold_no_text() {
     assert_eq!(status, StatusCode::OK, "{after}");
     assert_eq!(after["state"], "done", "{after}");
     assert_eq!(after["steps"][1], step("tool", None, "done"), "{after}");
-    assert_eq!(after["steps"][4], step("filing", None, "done"), "{after}");
+    assert_eq!(after["steps"][3], step("tool", None, "failed"), "{after}");
+    assert_eq!(after["steps"][5], step("filing", None, "done"), "{after}");
     assert!(!after.to_string().contains("SECRET"), "{after}");
 
     // Not yet past the wait for its conversation.
@@ -546,4 +554,15 @@ async fn a_turn_that_failed_or_lost_its_worker_reads_as_failed() {
     .unwrap();
     let (_, lapsed) = get(&app, "/v1/agent/turns/turn-1", Some(&cookie)).await;
     assert_eq!(lapsed["state"], "failed", "{lapsed}");
+
+    // Its worker crashed mid-step: the journal still says that step began.
+    sqlx::query("UPDATE engine_step SET status = 'started'")
+        .execute(&state.pool)
+        .await
+        .unwrap();
+    let (_, crashed) = get(&app, "/v1/agent/turns/turn-1", Some(&cookie)).await;
+    assert_eq!(crashed["state"], "failed", "{crashed}");
+    let steps = crashed["steps"].as_array().unwrap();
+    assert!(!steps.is_empty(), "{crashed}");
+    assert!(steps.iter().all(|s| s["status"] == "failed"), "{crashed}");
 }

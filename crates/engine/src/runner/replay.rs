@@ -18,6 +18,8 @@ pub(super) const REJECTED: &str = "approval.rejected";
 pub(super) use karb_core::proposal::EXPIRED;
 pub(super) const CHANGED: &str = "approval.content_changed";
 pub(super) const BAD_ARGUMENTS: &str = "tool.invalid_arguments";
+/// On a `done` step: its kind's answer was a refusal or a failure.
+pub(super) const TOOL_ERROR: &str = "tool.error";
 pub(super) const OVER_BUDGET: &str = "budget.denied";
 pub(super) const INSUFFICIENT_FUNDS: &str = "wallet.insufficient_funds";
 pub(super) const PROVIDER_FAILED: &str = "provider.failed";
