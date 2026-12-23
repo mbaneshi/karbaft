@@ -230,9 +230,11 @@ for f in "$SELF" "$KARB_CTL" "$INSTANCES" \
 	trusted "$f"
 done
 if [[ -e $CTL_ENV || -L $CTL_ENV ]]; then trusted "$CTL_ENV"; fi
-for f in karb@.service karb-backup@.service karb-backup@.timer karb-hub.service; do
+for f in karb@.service karb-backup@.service karb-backup@.timer karb-hub.service karb-recover@.service; do
 	trusted_dir_if_present "$UNIT_DIR/$f.d"
 done
+# karb@ pulls it in and it runs as root; a host from before it has none.
+if [[ -e $UNIT_DIR/karb-recover@.service || -L $UNIT_DIR/karb-recover@.service ]]; then trusted "$UNIT_DIR/karb-recover@.service"; fi
 # The hub, when this host runs one.
 if [[ -e $UNIT_DIR/karb-hub.service || -L $UNIT_DIR/karb-hub.service ]]; then
 	trusted "$UNIT_DIR/karb-hub.service"
@@ -274,7 +276,7 @@ done <"$INSTANCES"
 # directory, its unit drop-ins and the binary its symlink names.
 trusted "$KARB_ETC_DIR/$site.toml"
 trusted_dir_if_present "$KARB_ETC_DIR/$site.d"
-for f in "karb@$site.service" "karb-backup@$site.service" "karb-backup@$site.timer"; do
+for f in "karb@$site.service" "karb-backup@$site.service" "karb-backup@$site.timer" "karb-recover@$site.service"; do
 	trusted_dir_if_present "$UNIT_DIR/$f.d"
 done
 trusted_link "$KARB_LIB/sites/$site" "$KARB_LIB/versions" '^karb-[a-z0-9][a-z0-9._-]*$'

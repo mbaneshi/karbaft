@@ -24,6 +24,7 @@ pub mod home;
 mod home_links;
 pub mod language;
 pub mod live;
+pub mod maintenance;
 pub mod markdown;
 pub mod mathml;
 pub mod module_pages;
