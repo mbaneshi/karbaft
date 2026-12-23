@@ -91,6 +91,7 @@ pub fn spawn_poller(
             let mut reached = true;
             let t = transport.as_ref();
             loop {
+                app.maintenance.open().await;
                 tokio::select! {
                     _ = tick.tick() => {
                         let now = to_db(app.clock.now());

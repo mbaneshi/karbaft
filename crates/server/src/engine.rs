@@ -293,13 +293,15 @@ pub(crate) async fn spawn_engine(state: &AppState, engine: EngineBoot) {
             return;
         }
     };
+    let maintenance = state.maintenance.clone();
     supervise_on(&state.tasks, "engine-tick", move || {
-        let tick = tick.clone();
+        let (tick, maintenance) = (tick.clone(), maintenance.clone());
         async move {
             let mut every = tokio::time::interval(ENGINE_TICK_EVERY);
             every.set_missed_tick_behavior(MissedTickBehavior::Delay);
             loop {
                 every.tick().await;
+                maintenance.open().await;
                 if let Err(e) = tick.scheduler.tick().await {
                     tracing::warn!(error = %e, "engine scheduler failed; will retry");
                 }
@@ -314,13 +316,15 @@ pub(crate) async fn spawn_engine(state: &AppState, engine: EngineBoot) {
 /// Every minute, asks the watch whether a balance check is due; it checks
 /// once a day (an hour after a failure). A panic restarts it (H0-5).
 fn spawn_balance_watch(state: &AppState, watch: Arc<CreditWatch>) {
+    let maintenance = state.maintenance.clone();
     supervise_on(&state.tasks, "balance-watch", move || {
-        let watch = watch.clone();
+        let (watch, maintenance) = (watch.clone(), maintenance.clone());
         async move {
             let mut every = tokio::time::interval(ENGINE_TICK_EVERY);
             every.set_missed_tick_behavior(MissedTickBehavior::Delay);
             loop {
                 every.tick().await;
+                maintenance.open().await;
                 if let Err(e) = watch.check_due().await {
                     tracing::warn!(error = %e, "balance runway check failed");
                 }

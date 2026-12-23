@@ -37,6 +37,7 @@ printf 'TRAEFIK_DYNAMIC=%s\nPAUSED_URL=http://127.0.0.1:18999\n' "$T/traefik" >"
 # unless the build is broken; `audit verify` fails for a badaudit build.
 mkbin() {
 	printf '#!/usr/bin/env bash\nset -eu\nname=%s version=%s mode=%s\n' "$1" "${2:-$1}" "${3:-}" >"$T/$1.bin"
+	[[ ${3:-} == nomaint ]] || echo '# knows x-karb-maintenance' >>"$T/$1.bin"
 	cat >>"$T/$1.bin" <<'EOF'
 # A credential path is <dir named for the site>/config.
 site_of() { local b; b=$(basename "$1" .toml); [[ $b != config ]] || b=$(basename "$(dirname "$1")"); echo "$b"; }
@@ -81,6 +82,8 @@ cat >"$T/bin/systemctl" <<'EOF'
 #!/usr/bin/env bash
 set -eu
 echo "systemctl $*" >>"$STUB/log"
+# A visitor tries to write before and after every step.
+"$STUB/bin/visitor"; trap '"$STUB/bin/visitor"' EXIT
 unit=${2:-}
 case $1 in
 start | restart)
@@ -105,6 +108,13 @@ start | restart)
 		# Test hooks: one restart that fails, or one that never gets ready.
 		if [[ -f $STUB/failrestart ]]; then rm -f "$STUB/failrestart"; exit 1; fi
 		rm -f "$STUB/ready/$s"; touch "$STUB/running-$s"
+		# Like the unit: ExecStartPre (its failure ignored), then the program.
+		# A recovery that waits for the lock of the script calling us hangs.
+		if grep -qs '^ExecStartPre=.*upgrade-recover %i --pre-start$' "$SYSTEMD_DIR/karb@.service"; then
+			rc=0
+			timeout 20 bash "$CTL" upgrade-recover "$s" --pre-start >>"$STUB/prestart" 2>&1 || rc=$?
+			echo "prestart $s $rc" >>"$STUB/log"
+		fi
 		"$KARB_LIB/sites/$s" serve "$s"
 		if [[ -f $STUB/unreadyonce ]]; then rm -f "$STUB/unreadyonce" "$STUB/ready/$s"; fi ;;
 	karb-hub.service)
@@ -134,6 +144,7 @@ EOF
 cat >"$T/bin/systemd-run" <<'EOF'
 #!/usr/bin/env bash
 echo "systemd-run $*" >>"$STUB/log"
+"$STUB/bin/visitor"
 while (($#)); do
 	case $1 in
 	-p) case $2 in
@@ -161,17 +172,47 @@ fi
 exec "$@"
 EOF
 # curl: the site behind the port answers when it reports ready. /readyz
-# prints the code (-w); any other page fails like `curl -f` when not ready.
+# prints the code (-w); any other page fails like `curl -f` when not ready. A
+# closed site of a build that knows maintenance mode turns away a request
+# without the file's value (read from stdin, as -K - does).
 cat >"$T/bin/curl" <<'EOF'
 #!/usr/bin/env bash
 url=${*: -1}; port=${url#http://127.0.0.1:}; path=/${port#*/}; port=${port%%/*}
 s=$(awk -v p="$port" '$3 == p { print $1 }' "$KARB_ETC/instances")
 if [[ $path == /readyz ]]; then
 	if [[ -f $STUB/ready/$s ]]; then printf 200; else printf 503; fi
-else
-	echo "curl $*" >>"$STUB/log"
-	[[ -f $STUB/ready/$s ]] || exit 22
+	exit
 fi
+echo "curl $*" >>"$STUB/log"
+"$STUB/bin/visitor"
+sent=''
+if [[ " $* " == *' -K - '* ]]; then sent=$(sed -n 's/^header = "x-karb-maintenance: \(.*\)"$/\1/p'); fi
+[[ -f $STUB/ready/$s ]] || exit 22
+f=$KARB_STATE/karb/$s/maintenance
+if [[ -f $f ]] && grep -q x-karb-maintenance "$KARB_LIB/sites/$s"; then
+	stat -c %a "$f" >>"$STUB/modes"
+	if [[ -n $sent && $sent == "$(head -1 "$f")" ]]; then
+		echo "$sent" >>"$STUB/values"
+	else
+		[[ " $* " != *' -D - '* ]] || printf 'HTTP/1.1 503\r\nx-karb-maintenance: on\r\n'
+		[[ " $* " != *' -fsS '* ]] || exit 22
+	fi
+fi
+EOF
+# A visitor of the site `rel`, while $STUB/visitors is there: writes to the
+# live database when the site is up and open, and keeps a list of what it wrote.
+cat >"$T/bin/visitor" <<'EOF'
+#!/usr/bin/env bash
+[[ -f $STUB/visitors ]] || exit 0
+if [[ ! -f $STUB/running-rel || ! -f $STUB/ready/rel ]] ||
+	{ [[ -e $KARB_STATE/karb/rel/maintenance ]] && grep -q x-karb-maintenance "$KARB_LIB/sites/rel"; }; then
+	echo "visitor refused" >>"$STUB/log"
+	exit 0
+fi
+n=$(($(wc -l <"$STUB/visitors") + 1))
+echo "visit $n" >>"$STUB/visitors"
+echo "visit $n" >>"$KARB_STATE/karb/rel/karb.db"
+echo "visitor wrote" >>"$STUB/log"
 EOF
 chmod +x "$T/bin/"*
 
@@ -598,6 +639,7 @@ mkbin r110 v1.1.0
 mkbin r120 v1.2.0 broken
 mkbin r130 v1.3.0 badaudit
 mkbin r140 v1.4.0
+mkbin r160 v1.6.0 nomaint
 printf 'rel rel.example 18090\n' >>"$KARB_ETC/instances"
 cp "$KARB_ETC/ctl.env" "$T/ctl.env.rel"
 check "release: provision rel" run provision rel "$T/r100.bin" v1.0.0-f.leads
@@ -605,6 +647,7 @@ for v in 110:v1.1.0 120:v1.2.0 130:v1.3.0 140:v1.4.0; do
 	cp "$T/r${v%%:*}.bin" "$KARB_LIB/versions/karb-${v#*:}-f.leads"
 done
 cp "$T/r140.bin" "$KARB_LIB/versions/karb-v1.5.0-f.leads.shop"
+cp "$T/r160.bin" "$KARB_LIB/versions/karb-v1.6.0-f.leads"
 R=$KARB_STATE/karb/rel
 mkdir -p "$R/storage"
 echo file >"$R/storage/a"
@@ -621,7 +664,55 @@ check "release: same feature set" rel_is v1.1.0
 check "release: fresh backup with files" grep -q 'karb-backup@rel' "$T/log"
 check "release: stop, then backup, then start" awk '/stop karb@rel/ { a = NR } /start karb-backup@rel/ { b = NR } /start karb@rel/ { c = NR } END { exit !(a && a < b && b < c) }' "$T/log"
 check "release: job closed" [ ! -e "$job" ]
-check "release: says writes are not blocked" grep -q 'writes are NOT blocked' "$T/out"
+mm=$R/maintenance
+check "release: opened" [ ! -e "$mm" ]
+check "release: the unit's pre-start ran and did not hang" grep -qx 'prestart rel 0' "$T/log"
+check "release: ... and left the run alone" not grep -q 'maintenance ended' "$T/prestart"
+check "release: the smoke test sent the value" [ -s "$T/values" ]
+check "release: ... 64 random characters" grep -qxE '[0-9a-f]{64}' <(head -1 "$T/values")
+check "release: ... file for root and the site's user only" [ "$(sort -u "$T/modes")" = 600 ]
+check "release: ... never printed or logged" not grep -qF "$(head -1 "$T/values")" "$T/out" "$T/log" "$T/prestart"
+
+# Visitors: none can write from the backup until the site is opened again, and
+# whatever they wrote is in the live database, after success and after failure.
+# closed_from_backup <end|start: the last start, after which it may be open>
+closed_from_backup() {
+	awk -v last="$1" '/start karb-backup@rel/ { b = NR } /start karb@rel/ { s = NR }
+		/visitor wrote/ { w[NR] = 1 } /visitor refused/ { if (b) r++ }
+		END { to = last == "end" ? NR + 1 : s; for (n in w) if (b && n + 0 > b && n + 0 < to) exit 1; exit !(b && r) }' "$T/log"
+}
+nothing_lost() {
+	local v
+	[[ -s $T/visitors ]] || return 1
+	while IFS= read -r v; do
+		grep -qx "$v" "$R/karb.db" || return 1
+	done <"$T/visitors"
+}
+: >"$T/visitors"
+: >"$T/log"
+check "visitors: upgrade" ends 0 upgrade-release rel v1.4.0
+check "visitors: wrote before the stop" grep -q 'visitor wrote' "$T/log"
+check "visitors: none from the backup to the opening" closed_from_backup end
+check "visitors: nothing lost" nothing_lost
+ln -sfn "$KARB_LIB/versions/karb-v1.1.0-f.leads" "$KARB_LIB/sites/rel"
+for broken in v1.2.0 v1.3.0; do
+	: >"$T/log"
+	check "visitors: $broken fails" ends 20 upgrade-release rel "$broken"
+	check "visitors: ... none until the previous version is back" closed_from_backup start
+	check "visitors: ... write again afterwards" awk '/start karb@rel/ { s = NR } /visitor wrote/ { w = NR } END { exit !(w > s) }' "$T/log"
+	check "visitors: ... nothing lost" nothing_lost
+done
+rm "$T/visitors"
+: >"$T/log"
+check "release: a release without maintenance mode refused" ends 22 upgrade-release rel v1.6.0
+check "release: ... says so" grep -q 'no maintenance mode' "$T/out"
+check "release: ... untouched" untouched v1.1.0
+cp "$SYSTEMD_DIR/karb@.service" "$T/unit.installed"
+sed -i 's/ --pre-start$//' "$SYSTEMD_DIR/karb@.service" "$KARB_LIB/units/karb@.service"
+check "release: a unit without the pre-start recovery refuses" ends 22 upgrade-release rel v1.4.0
+check "release: ... untouched" untouched v1.1.0
+cp "$T/unit.installed" "$SYSTEMD_DIR/karb@.service"
+cp "$T/unit.installed" "$KARB_LIB/units/karb@.service"
 : >"$T/log"
 check "release: already on it, exit 0" ends 0 upgrade-release rel v1.1.0
 check "release: ... untouched" untouched v1.1.0
@@ -716,37 +807,60 @@ if command -v flock >/dev/null; then
 	exec 7>&-
 fi
 
-# A killed run: the job file, the link and the database as it left them.
+# A killed run: the job file, the link, the switch and the database as it left
+# them.
 pre=$(find "$KARB_STATE/karb-backups/rel" -name 'karb-*.db' | sort | tail -1)
 killed() { # killed <phase> <next version>
 	printf '%s\n' "$1" "$KARB_LIB/versions/karb-v1.1.0-f.leads" "$KARB_LIB/versions/karb-$2-f.leads" "$pre" >"$job"
+}
+switched() { # switched <phase> <next version>
+	killed "$1" "$2"
+	echo pass >"$mm"
+	ln -sfn "$KARB_LIB/versions/karb-$2-f.leads" "$KARB_LIB/sites/rel"
 }
 killed backup v1.4.0
 rm -f "$T/running-rel" "$T/ready/rel"
 check "killed before the switch: taken back" ends 20 upgrade-recover rel
 check "killed before the switch: ... up" rel_is v1.1.0
-killed switched v1.4.0
-ln -sfn "$KARB_LIB/versions/karb-v1.4.0-f.leads" "$KARB_LIB/sites/rel"
-check "killed after the switch: smoke passes, finished" ends 0 upgrade-recover rel
-check "killed after the switch: ... on the new version" rel_is v1.4.0
-check "killed after the switch: ... rollback still works" run rollback rel
-killed switched v1.2.0
-ln -sfn "$KARB_LIB/versions/karb-v1.2.0-f.leads" "$KARB_LIB/sites/rel"
+switched switched v1.4.0
+check "killed while closed: taken back" ends 20 upgrade-recover rel
+check "killed while closed: ... previous version, open" rel_is v1.1.0
+check "killed while closed: ... database from before" cmp -s "$pre" <(head -n "$(wc -l <"$pre")" "$R/karb.db")
+check "killed while closed: ... switch and job gone" [ ! -e "$mm" -a ! -e "$job" ]
+switched opened v1.4.0
+echo 'written by a visitor' >>"$R/karb.db"
+check "killed after it passed: stays" ends 0 upgrade-recover rel
+check "killed after it passed: ... on the new version, open" [ "$(link rel)" = "$KARB_LIB/versions/karb-v1.4.0-f.leads" -a ! -e "$mm" ]
+check "killed after it passed: ... keeps the writes" grep -q 'written by a visitor' "$R/karb.db"
+check "killed after it passed: ... rollback still works" run rollback rel
+switched switched v1.2.0
 check "killed, broken: the next run takes it back, then upgrades" ends 0 upgrade-release rel v1.4.0
 check "killed, broken: ... says taking back" grep -q 'taking back' "$T/out"
 check "killed, broken: ... on the wanted version" rel_is v1.4.0
 
-# A real kill in the middle leaves the job file behind.
+# A power cut: the run dies as the new program starts, and the machine comes
+# back with the unit starting by itself.
 ln -sfn "$KARB_LIB/versions/karb-v1.1.0-f.leads" "$KARB_LIB/sites/rel"
 cp "$KARB_LIB/versions/karb-v1.4.0-f.leads" "$T/r140.keep"
 sed -i 's/^serve)$/serve)\n\tif [[ -f $STUB\/kill ]]; then rm "$STUB\/kill"; kill -9 "$(<"$STUB\/ctlpid")"; exit 1; fi/' "$KARB_LIB/versions/karb-v1.4.0-f.leads"
-touch "$T/kill"
-# shellcheck disable=SC2016 # expanded by the inner bash
-bash -c 'echo $$ >"$STUB/ctlpid"; exec bash "$CTL" upgrade-release rel v1.4.0' >"$T/out" 2>&1 || true
-check "killed for real: job file says switched" grep -qx switched "$job"
+power_cut() {
+	touch "$T/kill"
+	# shellcheck disable=SC2016 # expanded by the inner bash
+	bash -c 'echo $$ >"$STUB/ctlpid"; exec bash "$CTL" upgrade-release rel v1.4.0' >"$T/out" 2>&1 || true
+	rm -f "$T/running-rel" "$T/ready/rel"
+}
+before=$(db rel)
+power_cut
+check "power cut: job says switched" grep -qx switched "$job"
+check "power cut: ... site closed" [ -f "$mm" ]
+check "power cut: the unit starts" "$T/bin/systemctl" start karb@rel.service
+check "power cut: ... previous version, open" rel_is v1.1.0
+check "power cut: ... database from before" [ "$(db rel)" = "$(printf '%s\nmigrated by r110' "$before")" ]
+check "power cut: ... nothing left" [ ! -e "$mm" -a ! -e "$job" ]
+power_cut
+check "killed for real: recovered by hand" ends 20 upgrade-recover rel
+check "killed for real: ... previous version" rel_is v1.1.0
 cp "$T/r140.keep" "$KARB_LIB/versions/karb-v1.4.0-f.leads"
-check "killed for real: recovered" ends 0 upgrade-recover rel
-check "killed for real: ... on the new version" rel_is v1.4.0
 mv "$T/bin/systemctl.real" "$T/bin/systemctl"
 cp "$T/ctl.env.rel" "$KARB_ETC/ctl.env"
 
@@ -921,6 +1035,62 @@ check "damaged: the damaged database is kept" grep -qx CORRUPT <(for f in "$D"/k
 check "damaged: its wal and shm are kept" [ "$(cat "$D"/karb.db-wal.before-*)" = wal -a "$(cat "$D"/karb.db-shm.before-*)" = shm ]
 check "damaged: says what was not saved and where it is" grep -q "NOT saved: .*$D/karb.db\*.before-" "$T/out"
 check "damaged: the site is ready" [ -f "$T/ready/phi" ]
+
+# --- maintenance mode: status, and recovery of an interrupted upgrade -------------
+mm=$KARB_STATE/karb/alpha/maintenance
+check "unit recovers before it starts the site" grep -qx 'ExecStartPre=-+/usr/local/sbin/karb-ctl upgrade-recover %i --pre-start' "$root/deploy/karb.service"
+check "no switch: status says nothing of it" run status alpha
+check "no switch: no maintenance line" not grep -q MAINTENANCE "$T/out"
+echo pass >"$mm"
+check "status shows a closed site" run status alpha
+check "status names it" grep -q 'MAINTENANCE: alpha is CLOSED' "$T/out"
+check "status --json marks it" run status --json alpha
+check "json maintenance true" jq -e '.[0].maintenance == true' "$T/out"
+check "a forgotten file goes at the next start" run upgrade-recover alpha --pre-start
+check "switch removed" [ ! -e "$mm" ]
+check "no switch: recover does nothing" run upgrade-recover alpha --pre-start
+check "no switch: recover is silent" [ ! -s "$T/out" ]
+
+# An upgrade as it stands when the power goes: backup, job, new binary.
+old=$(link alpha)
+job=$KARB_LIB/sites/alpha.job
+printf 'SQLite format 3 before\n' >"$T/pre.db"
+cp "$T/v2.bin" "$KARB_LIB/versions/karb-unpassed"
+half_upgrade() { # half_upgrade <phase>
+	echo pass >"$mm"
+	printf '%s\n' "$1" "$old" "$KARB_LIB/versions/karb-unpassed" "$T/pre.db" >"$job"
+	ln -sfn "$KARB_LIB/versions/karb-unpassed" "$KARB_LIB/sites/alpha"
+	echo 'migrated by unpassed' >>"$KARB_STATE/karb/alpha/karb.db"
+}
+half_upgrade switched
+if command -v flock >/dev/null; then
+	exec 7>"$KARB_LIB/sites/alpha.upgrade.lock"
+	flock -n 7
+	check "a running upgrade is left alone" run upgrade-recover alpha --pre-start
+	check "still closed, still on the new binary" [ -e "$mm" -a "$(link alpha)" = "$KARB_LIB/versions/karb-unpassed" ]
+	exec 7>&-
+fi
+exec 6>"$KARB_LIB/.lock"
+if command -v flock >/dev/null; then flock -n 6; fi
+check "an interrupted upgrade is undone, whatever other karb-ctl runs" run upgrade-recover alpha --pre-start
+exec 6>&-
+check "back on the program that passed" [ "$(link alpha)" = "$old" ]
+check "database from before the upgrade" [ "$(db alpha)" = 'SQLite format 3 before' ]
+check "new database kept aside" grep -lq 'migrated by unpassed' "$KARB_STATE/karb/alpha/"karb.db.before-*
+check "site opened" [ ! -e "$mm" -a ! -e "$job" ]
+
+# Power lost during the way back, before the symlink moved.
+half_upgrade rollback
+check "a cut rollback goes on" run upgrade-recover alpha --pre-start
+check "back again" [ "$(link alpha)" = "$old" -a "$(db alpha)" = 'SQLite format 3 before' ]
+
+# Passed, power lost before the switch was removed.
+half_upgrade opened
+check "passed but not yet opened" run upgrade-recover alpha --pre-start
+check "keeps the new binary and database" [ "$(link alpha)" = "$KARB_LIB/versions/karb-unpassed" ]
+check "keeps the writes" grep -q 'migrated by unpassed' "$KARB_STATE/karb/alpha/karb.db"
+check "and opens" [ ! -e "$mm" -a ! -e "$job" ]
+ln -sfn "$old" "$KARB_LIB/sites/alpha"
 
 # --- remove --------------------------------------------------------------------
 check "remove alpha" run remove alpha
