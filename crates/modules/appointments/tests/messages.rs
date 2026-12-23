@@ -3,9 +3,6 @@
 //! through the outbox; nothing is sent in a test.
 
 use chrono::{DateTime, Utc};
-use karb_core::capability::{Capabilities, FakeSms};
-use karb_core::clock::FixedClock;
-use karb_core::outbox;
 use karb_core::sdk::testkit::TestSite as Site;
 use karb_core::sdk::{Actor, ActorKind, Value, json, sqlx};
 use karb_module_appointments::Appointments;
@@ -538,23 +535,18 @@ async fn low_slots_alert_respects_owner_alert_none() {
 }
 
 /// One delivery pass at `when`, with the module's check; the reminders that
-/// left, and the reasons of those dropped.
+/// left, and the reasons of those stopped.
 async fn deliver(s: &Site, when: DateTime<Utc>) -> (usize, Vec<String>) {
-    let sms = std::sync::Arc::new(FakeSms::default());
-    let caps = Capabilities::default().with_sms(sms.clone());
-    let checks = s.delivery_checks();
-    outbox::run_due_checked(s.pool(), &caps, &FixedClock(when), 50, &checks)
-        .await
-        .unwrap();
-    let reminders = (sms.sent.lock().unwrap().iter())
+    let reminders = (s.deliver_sms(when).await.iter())
         .filter(|m| m.1.starts_with("یادآوری"))
         .count();
-    let dropped: Vec<String> =
-        sqlx::query_scalar("SELECT last_error FROM outbox WHERE status = 'failed' ORDER BY rowid")
-            .fetch_all(s.pool())
-            .await
-            .unwrap();
-    (reminders, dropped)
+    let stopped: Vec<String> = sqlx::query_scalar(
+        "SELECT last_error FROM outbox WHERE status = 'failed' ORDER BY rowid",
+    )
+    .fetch_all(s.pool())
+    .await
+    .unwrap();
+    (reminders, stopped)
 }
 
 /// A booking whose reminder is queued and not yet sent.
@@ -587,7 +579,7 @@ async fn a_booking_cancelled_while_the_reminder_waits_gets_none() {
     .unwrap();
     let (sent, dropped) = deliver(&s, at(15, "18:01")).await;
     assert_eq!(sent, 0);
-    assert_eq!(dropped, ["یادآوری فرستاده نشد: نوبت لغو شده است"]);
+    assert_eq!(dropped, ["stopped: یادآوری فرستاده نشد: نوبت لغو شده است"]);
 }
 
 #[tokio::test]
@@ -613,6 +605,6 @@ async fn a_reminder_that_is_late_is_not_sent() {
         reminder_waiting(&s).await;
         let (sent, dropped) = deliver(&s, when).await;
         assert_eq!(sent, 0);
-        assert_eq!(dropped, ["یادآوری فرستاده نشد: وقت آن گذشته است"]);
+        assert_eq!(dropped, ["stopped: یادآوری فرستاده نشد: وقت آن گذشته است"]);
     }
 }
