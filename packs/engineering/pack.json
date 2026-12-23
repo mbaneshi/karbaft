@@ -191,7 +191,7 @@
                         "type": "image",
                         "props": {
                           "image_src": "media/plot.webp",
-                          "image_alt": "طرح نمونهٔ یک قطعه زمین"
+                          "image_alt": "طرح یک قطعه زمین"
                         },
                         "variant": "contained"
                       }

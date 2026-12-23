@@ -456,6 +456,13 @@
           {
             "blocks": [
               {
+                "id": "sample-note-1",
+                "type": "paragraph",
+                "props": {
+                  "text": "این سایت نمونه است؛ فرم‌ها بسته‌اند و چیزی ثبت نمی‌شود."
+                }
+              },
+              {
                 "id": "book-form",
                 "type": "booking",
                 "props": {
@@ -574,6 +581,13 @@
         "sections": [
           {
             "blocks": [
+              {
+                "id": "sample-note-2",
+                "type": "paragraph",
+                "props": {
+                  "text": "این سایت نمونه است؛ فرم‌ها بسته‌اند و چیزی ثبت نمی‌شود."
+                }
+              },
               {
                 "id": "nobat",
                 "type": "booking",
@@ -812,6 +826,13 @@
                     "type": "text",
                     "props": {
                       "markdown": "برای نوبت از [نوبت آنلاین](/nobat) استفاده کنید؛ برای پرسش‌های دیگر فرم زیر را پر کنید."
+                    }
+                  },
+                  {
+                    "id": "sample-note-3",
+                    "type": "paragraph",
+                    "props": {
+                      "text": "این سایت نمونه است؛ فرم‌ها بسته‌اند و چیزی ثبت نمی‌شود."
                     }
                   },
                   {
