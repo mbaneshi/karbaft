@@ -3,6 +3,7 @@
 	import { listOffers, offerPreview, readyOffer, saveOffer, withdrawOffer, type Offer } from '$lib/api/crm';
 	import { Button, NumberField, TextField } from '$lib/components';
 	import Field from '$lib/components/Field.svelte';
+	import Image from '$lib/widgets/Image.svelte';
 	import { faDigits } from '$lib/components/digits';
 	import { jalaliDay } from '$lib/jalali';
 	import { problemMessage } from '$lib/messages';
@@ -18,7 +19,7 @@
 	let { opportunity, solution = '' }: { opportunity: string; solution?: string } = $props();
 
 	const DAYS = 14;
-	const blank = () => ({ what_we_do: solution, included: '', not_included: '', payment_terms: '' });
+	const blank = () => ({ what_we_do: solution, included: '', not_included: '', payment_terms: '', picture: '' });
 
 	let loaded = $state(false);
 	let offers = $state<Offer[]>([]);
@@ -48,7 +49,7 @@
 		offers = (await listOffers(opportunity)).offers;
 		const draft = offers.find((o) => o.state === 'draft');
 		if (draft) {
-			form = { what_we_do: draft.what_we_do, included: draft.included, not_included: draft.not_included, payment_terms: draft.payment_terms };
+			form = { what_we_do: draft.what_we_do, included: draft.included, not_included: draft.not_included, payment_terms: draft.payment_terms, picture: draft.picture };
 			price = draft.price_rial / 10;
 			days = draft.valid_days;
 			saved = { id: draft.id, as: JSON.stringify([form, price, days]) };
@@ -136,6 +137,7 @@
 			<p class="note" aria-live="polite">{echo ? CRM.paymentEcho(faDigits(echo)) : ''}</p>
 			<TextField id="sales-offer-terms" label={SALES.offer.terms} bind:value={form.payment_terms} maxlength={500} />
 			<NumberField id="sales-offer-days" label={SALES.offer.days} hint={SALES.offer.daysHint} bind:value={days} min={1} max={60} />
+			<Image id="sales-offer-picture" label={SALES.offer.picture} field={{ type: 'string', maxLength: 200 }} bind:value={form.picture} />
 			<div class="row">
 				<Button loading={busy} disabled={!whole || current} onclick={() => void save()}>{SALES.offer.save}</Button>
 				{#if current && saved}

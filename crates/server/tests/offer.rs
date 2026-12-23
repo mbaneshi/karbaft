@@ -305,6 +305,41 @@ async fn a_date_or_a_withdrawal_closes_the_address_and_a_dead_press_records_noth
 }
 
 #[tokio::test]
+async fn the_picture_is_one_of_this_sites_own_or_none() {
+    let t = T::new().await;
+    let (_, deal, id) = t.draft().await;
+    let save = |picture: &str| {
+        json!({"opportunity": deal, "what_we_do": "x", "included": "y",
+               "price_rial": PRICE_RIAL, "valid_days": 14, "picture": picture})
+    };
+    for bad in [
+        "https://elsewhere.example/a.png",
+        "//elsewhere.example/a.png",
+        "/media/a?x=1",
+    ] {
+        let (status, _) = t
+            .api("POST", "/v1/commands/crm.offer.save", save(bad))
+            .await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{bad}");
+    }
+    let path = format!("/v1/offers/{id}/preview");
+    let preview = async || {
+        let req = Request::get(&path)
+            .header(header::COOKIE, &t.admin)
+            .body(Body::empty())
+            .unwrap();
+        send(&t.app, req).await.2
+    };
+    assert!(
+        !preview().await.contains("class=\"offer-phone\""),
+        "no empty frame"
+    );
+    t.run("crm.offer.save", save("/media/abc123")).await;
+    let html = preview().await;
+    assert!(html.contains("class=\"offer-phone\"") && html.contains("/media/abc123?w=640"));
+}
+
+#[tokio::test]
 async fn an_offer_takes_at_most_sixty_days_and_goes_with_its_deal() {
     let t = T::new().await;
     let (_, deal, id) = t.draft().await;

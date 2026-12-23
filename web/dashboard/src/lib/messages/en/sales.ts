@@ -32,6 +32,7 @@ export const SALES = {
 		terms: 'How it is paid',
 		days: 'Open for how many days',
 		daysHint: 'At most 60 days',
+		picture: 'A phone picture of the sample site’s first screen (optional)',
 		save: 'Save draft',
 		preview: 'See the page as the client will',
 		ready: 'Ready to send',

@@ -102,6 +102,7 @@ export interface Offer {
 	price_rial: number;
 	payment_terms: string;
 	valid_days: number;
+	picture: string;
 }
 export interface OfferDraft {
 	opportunity: string;
@@ -111,6 +112,8 @@ export interface OfferDraft {
 	price_rial: number;
 	payment_terms: string;
 	valid_days: number;
+	/** Empty, or one of this site's images: `/media/<id>`. */
+	picture: string;
 }
 export const listOffers = (opportunity: string) => runCommand<{ offers: Offer[] }>('crm.offer.list', { opportunity });
 export const saveOffer = (draft: OfferDraft) => runCommand<Refusable<{ id: number }>>('crm.offer.save', draft);

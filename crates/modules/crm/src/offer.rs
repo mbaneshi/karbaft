@@ -43,6 +43,7 @@ pub const SETUP: &str = "
         price_rial INTEGER NOT NULL,
         payment_terms TEXT NOT NULL,
         valid_days INTEGER NOT NULL,
+        picture TEXT NOT NULL DEFAULT '',
         page TEXT,
         valid_until TEXT,
         ready_by TEXT,
@@ -65,6 +66,10 @@ pub struct Page {
     pub payment_terms: String,
     pub valid_until: String,
     pub preview_url: Option<String>,
+    /// The sample site's first screen, a picture the person chose from this
+    /// site's own images (`/media/<id>`).
+    #[serde(default)]
+    pub picture: Option<String>,
 }
 
 /// The press of the page's button: only the address it was pressed on.
@@ -159,6 +164,7 @@ struct Row {
     page: Option<String>,
     valid_until: Option<String>,
     interested_at: Option<String>,
+    picture: String,
 }
 
 type Columns = (
@@ -175,6 +181,7 @@ type Columns = (
     Option<String>,
     Option<String>,
     Option<String>,
+    String,
 );
 
 impl From<Columns> for Row {
@@ -193,15 +200,16 @@ impl From<Columns> for Row {
             page: c.10,
             valid_until: c.11,
             interested_at: c.12,
+            picture: c.13,
         }
     }
 }
 
 const BY_ID: &str = "SELECT id, opportunity_id, state, token, what_we_do, included, not_included,
-    price_rial, payment_terms, valid_days, page, valid_until, interested_at
+    price_rial, payment_terms, valid_days, page, valid_until, interested_at, picture
     FROM crm_offer WHERE id = ?";
 const BY_DEAL: &str = "SELECT id, opportunity_id, state, token, what_we_do, included, not_included,
-    price_rial, payment_terms, valid_days, page, valid_until, interested_at
+    price_rial, payment_terms, valid_days, page, valid_until, interested_at, picture
     FROM crm_offer WHERE opportunity_id = ? ORDER BY id DESC";
 
 async fn row(conn: &mut SqliteConnection, id: i64) -> Result<Row, CommandError> {
@@ -260,6 +268,7 @@ async fn compose(
         valid_until: until.to_string(),
         preview_url: (demo.starts_with("https://") || demo.starts_with("http://"))
             .then(|| demo.to_owned()),
+        picture: Some(draft.picture.clone()).filter(|p| !p.is_empty()),
     };
     Ok((page, refused))
 }
@@ -289,6 +298,21 @@ pub struct SaveInput {
     pub payment_terms: String,
     #[schemars(range(min = 1, max = 60))]
     pub valid_days: i64,
+    /// Empty, or one of this site's own images: `/media/<id>`.
+    #[serde(default)]
+    #[schemars(length(max = 200))]
+    pub picture: String,
+}
+
+/// Only this site's own media: the client's browser asks nobody else.
+fn is_own_media(picture: &str) -> bool {
+    picture.is_empty()
+        || picture.strip_prefix("/media/").is_some_and(|id| {
+            !id.is_empty()
+                && id
+                    .bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+        })
 }
 
 pub struct Save {
@@ -298,7 +322,7 @@ pub struct Save {
 #[async_trait]
 impl Command for Save {
     const NAME: &'static str = "crm.offer.save";
-    const DESCRIPTION: &'static str = "A person only: writes the deal's one draft offer (what we do, what is included and what is not, the price in rials, how it is paid and for how many days it will be open, at most 60). The draft answers to no address.";
+    const DESCRIPTION: &'static str = "A person only: writes the deal's one draft offer (what we do, what is included and what is not, the price in rials, how it is paid and for how many days it will be open, at most 60; optionally one of the site's own images as the sample's first screen). The draft answers to no address.";
     const PERMISSION: &'static str = "crm_opportunity:write";
     const AUTONOMY: Autonomy = Autonomy::Never;
     type Input = SaveInput;
@@ -314,6 +338,7 @@ impl Command for Save {
             (input.price_rial < 1, "/price_rial"),
             (input.what_we_do.trim().is_empty(), "/what_we_do"),
             (input.included.trim().is_empty(), "/included"),
+            (!is_own_media(&input.picture), "/picture"),
         ] {
             if bad {
                 let mut errors = FieldErrors::default();
@@ -339,13 +364,14 @@ impl Command for Save {
         let sql = match draft {
             Some(_) => {
                 "UPDATE crm_offer SET business_id = ?2, what_we_do = ?3, included = ?4,
-                    not_included = ?5, price_rial = ?6, payment_terms = ?7, valid_days = ?8
-                 WHERE id = ?9 AND opportunity_id = ?1 RETURNING id"
+                    not_included = ?5, price_rial = ?6, payment_terms = ?7, valid_days = ?8,
+                    picture = ?9
+                 WHERE id = ?10 AND opportunity_id = ?1 RETURNING id"
             }
             None => {
                 "INSERT INTO crm_offer (opportunity_id, business_id, state, what_we_do, included,
-                    not_included, price_rial, payment_terms, valid_days)
-                 VALUES (?1, ?2, 'draft', ?3, ?4, ?5, ?6, ?7, ?8) RETURNING id"
+                    not_included, price_rial, payment_terms, valid_days, picture)
+                 VALUES (?1, ?2, 'draft', ?3, ?4, ?5, ?6, ?7, ?8, ?9) RETURNING id"
             }
         };
         let mut q = sqlx::query_scalar::<_, i64>(sql)
@@ -356,7 +382,8 @@ impl Command for Save {
             .bind(input.not_included.trim())
             .bind(input.price_rial)
             .bind(input.payment_terms.trim())
-            .bind(input.valid_days);
+            .bind(input.valid_days)
+            .bind(&input.picture);
         if let Some((id,)) = draft {
             q = q.bind(id);
         }
@@ -542,6 +569,7 @@ impl Command for List {
                     "price_rial": r.price_rial,
                     "payment_terms": r.payment_terms,
                     "valid_days": r.valid_days,
+                    "picture": r.picture,
                 })
             })
             .collect();
