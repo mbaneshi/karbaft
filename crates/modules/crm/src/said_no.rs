@@ -1,7 +1,10 @@
 //! The one do-not-contact rule. A business that said no, or where anyone
 //! said no, is closed to every message and call, and so is every number on
-//! its records: another record with one of those numbers is the same "no".
-//! Numbers are compared whatever their spelling.
+//! its records: another business with one of those numbers is closed too, and
+//! so are the numbers on that one (one step, no further: a shared reception
+//! number must not close a whole building). Numbers are compared whatever
+//! their spelling. Known limit: a number typed without its area code is not
+//! matched.
 
 use crate::outreach::other;
 use karb_core::sdk::{
@@ -9,13 +12,14 @@ use karb_core::sdk::{
 };
 use std::collections::HashSet;
 
-/// The numbers in a phone field, each as its last ten digits: Persian, Arabic
-/// and Latin digits, any punctuation, and several numbers in one field
-/// ("a; b", "a یا b") read the same.
+/// The numbers in a phone field, each as its first ten digits after the
+/// prefix: Persian, Arabic and Latin digits, any punctuation, and several
+/// numbers in one field ("a; b", "a یا b") read the same.
 pub(crate) fn number_keys(field: &str) -> Vec<String> {
     let field = field.replace(" - ", ";");
     let mut keys = Vec::new();
     let mut digits = String::new();
+    let mut area = String::new();
     for c in field.chars().chain([';']) {
         match c {
             '0'..='9' => digits.push(c),
@@ -33,10 +37,14 @@ pub(crate) fn number_keys(field: &str) -> Vec<String> {
             | '\u{200e}'
             | '\u{200f}'
             | '\u{2066}'..='\u{2069}' => {}
+            _ if digits.is_empty() => {}
+            // An area code written apart belongs to the number after it.
+            _ if area.is_empty() && digits.starts_with('0') && matches!(digits.len(), 3 | 4) => {
+                area = std::mem::take(&mut digits);
+            }
             _ => {
-                if let Some(key) = key(&std::mem::take(&mut digits)) {
-                    keys.push(key);
-                }
+                let number = std::mem::take(&mut area) + &std::mem::take(&mut digits);
+                keys.extend(key(&number));
             }
         }
     }
@@ -44,14 +52,15 @@ pub(crate) fn number_keys(field: &str) -> Vec<String> {
 }
 
 /// Without the international or trunk prefix, so that `+98 21…` and `021…`
-/// are one number. Shorter than eight digits is not a number.
+/// are one number. Shorter than eight digits is not a number; past ten is a
+/// second line written onto the first (`021-12345678-9`).
 fn key(digits: &str) -> Option<String> {
     let mut d = digits.strip_prefix("00").unwrap_or(digits);
     if d.len() > 10 {
         d = d.strip_prefix("98").unwrap_or(d);
     }
     d = d.strip_prefix('0').unwrap_or(d);
-    (d.len() >= 8).then(|| d[d.len().saturating_sub(10)..].to_owned())
+    (d.len() >= 8).then(|| d[..d.len().min(10)].to_owned())
 }
 
 /// What is closed to contact.
@@ -88,18 +97,22 @@ pub(crate) async fn closed(conn: &mut SqliteConnection) -> Result<Closed, Comman
         .filter(|r| r.1 == Some(1))
         .filter_map(|r| r.0.clone())
         .collect();
-    let numbers: HashSet<String> = rows
-        .iter()
-        .filter(|r| r.0.as_ref().is_some_and(|b| businesses.contains(b)))
-        .filter_map(|r| r.2.as_deref())
-        .flat_map(number_keys)
-        .collect();
+    let numbers_of = |of: &HashSet<String>| -> HashSet<String> {
+        rows.iter()
+            .filter(|r| r.0.as_ref().is_some_and(|b| of.contains(b)))
+            .filter_map(|r| r.2.as_deref())
+            .flat_map(number_keys)
+            .collect()
+    };
+    let said = numbers_of(&businesses);
     for (business, _, phone) in &rows {
         let phone = phone.as_deref().unwrap_or_default();
-        if number_keys(phone).iter().any(|k| numbers.contains(k)) {
+        if number_keys(phone).iter().any(|k| said.contains(k)) {
             businesses.extend(business.clone());
         }
     }
+    // The twins' own numbers too, without closing anyone further.
+    let numbers = numbers_of(&businesses);
     Ok(Closed {
         businesses,
         numbers,
@@ -114,9 +127,10 @@ pub(crate) async fn business_said_no(
     Ok(closed(conn).await?.businesses.contains(business))
 }
 
-/// A contact's no is also written on the business, with why and when, so that
-/// it stays when the contact is deleted or moved. Lifting it is a person's
-/// own edit of the business.
+/// A contact's no is also written on the business, so that it stays when the
+/// contact is deleted or moved, with why and when in the notes where they have
+/// room: what a person wrote there is never cut. Lifting it is a person's own
+/// edit of the business.
 pub(crate) async fn keep(
     conn: &mut SqliteConnection,
     ctx: &Ctx,
@@ -130,8 +144,13 @@ pub(crate) async fn keep(
     sqlx::query(
         "UPDATE crm_crm_business
          SET data = json_set(data, '$.do_not_contact', json('true'),
-                 '$.notes', trim(substr(COALESCE(json_extract(data, '$.notes'), ''), 1, 3900)
-                                 || char(10) || ?2, char(10))),
+                 '$.notes', CASE
+                     WHEN length(COALESCE(json_extract(data, '$.notes'), '')) + 1 + length(?2)
+                          <= 4000
+                     THEN trim(COALESCE(json_extract(data, '$.notes'), '') || char(10) || ?2,
+                               char(10))
+                     ELSE json_extract(data, '$.notes')
+                 END),
              version = version + 1, updated_at = ?3
          WHERE id = ?1 AND COALESCE(json_extract(data, '$.do_not_contact'), 0) != 1",
     )

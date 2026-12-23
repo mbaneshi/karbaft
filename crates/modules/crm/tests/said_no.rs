@@ -3,12 +3,15 @@
 //! spelling of it.
 
 use karb_core::sdk::testkit::TestSite as Site;
-use karb_core::sdk::{Value, json};
+use karb_core::sdk::{Value, json, sqlx};
 use karb_module_crm::Crm;
 use karb_module_crm::direct;
 
 /// One landline, as people type it.
-const SPELLINGS: [&str; 6] = [
+const SPELLINGS: [&str; 9] = [
+    "021 - 1234 5678",
+    "021/12345678",
+    "021-12345678-9",
     "021-1234 5678",
     "۰۲۱۱۲۳۴۵۶۷۸",
     "(021) 12345678",
@@ -134,4 +137,49 @@ async fn a_text_to_a_closed_number_is_refused_however_the_record_spells_it() {
         .unwrap();
         assert_eq!(sms, Err("do_not_contact"), "{spelling}");
     }
+}
+
+#[tokio::test]
+async fn the_numbers_of_a_twin_are_closed_but_no_one_beyond_it() {
+    let s = Site::new(vec![Box::new(Crm)]).await;
+    let said = business(&s, "02112345678").await;
+    let twin = business(&s, "02112345678; 09120000001").await;
+    let beyond = business(&s, "09120000001").await;
+    says_no(&s, &said).await;
+    let ids = closed(&s).await;
+    assert!(ids.contains(&twin) && !ids.contains(&beyond));
+    let mut conn = s.pool().acquire().await.unwrap();
+    let sms = direct::check_sms(
+        &mut conn,
+        "2026-12-17T09:00:00Z".parse().unwrap(),
+        "09120000001",
+        "سلام",
+    )
+    .await
+    .unwrap();
+    assert_eq!(sms, Err("do_not_contact"));
+}
+
+#[tokio::test]
+async fn a_contacts_no_never_cuts_the_owners_notes() {
+    let s = Site::new(vec![Box::new(Crm)]).await;
+    let notes = "ن".repeat(4000);
+    let full = s
+        .create(
+            "crm_business",
+            json!({"name": "کسب‌وکار نمونه", "city": "شیراز", "notes": notes}),
+        )
+        .await
+        .unwrap();
+    says_no(&s, &full).await;
+    let (flag, kept): (bool, String) = sqlx::query_as(
+        "SELECT json_extract(data, '$.do_not_contact') = 1, json_extract(data, '$.notes')
+         FROM crm_crm_business WHERE id = ?",
+    )
+    .bind(&full)
+    .fetch_one(s.pool())
+    .await
+    .unwrap();
+    assert!(flag);
+    assert_eq!(kept, notes);
 }
