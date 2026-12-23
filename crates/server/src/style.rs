@@ -246,10 +246,27 @@ fn primitive(type_: &str) -> &'static [&'static str] {
             ".frame-address{flex:1 1 0;min-inline-size:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:center;font-size:var(--font-size-sm);color:var(--color-text-muted);background:var(--color-surface-raised);border-radius:var(--radius-pill);padding-inline:var(--space-inset-card)}",
             ".frame-screen{display:flex;flex-direction:column;gap:var(--space-gap-stack);padding:var(--space-inset-card);min-inline-size:0;overflow:hidden;pointer-events:none;user-select:none}",
             ".frame-screen>.block{margin-block:0;max-inline-size:100%}",
+            // A screenshot in a device keeps its own shape, not the site's 4:3 crop.
+            ".frame-screen .media{display:block;inline-size:100%;block-size:auto;aspect-ratio:auto;border-radius:0}",
             ".l-frame[data-variant=\"phone\"] .frame-device{inline-size:min(100%,20rem);border:var(--space-gap-inline) solid var(--color-border-strong);border-radius:calc(var(--radius-card)*2)}",
             // A phone stands in the middle of its column unless `align` places it.
             ".l-frame[data-variant=\"phone\"]:not([data-align]) .frame-device{margin-inline:auto}",
             ".frame-notch{display:block;inline-size:30%;block-size:var(--space-gap-inline);margin-inline:auto;background:var(--color-border-strong);border-end-start-radius:var(--radius-control);border-end-end-radius:var(--radius-control)}",
+        ],
+        // Several frames on one stage (`stage`): positions are logical (inset-inline-start),
+        // the fan's numbers (17.5% between frames, 5 degrees and 5% a step) are the platform's.
+        "stage" => &[
+            ".l-stage{position:relative;min-inline-size:0;container-type:inline-size}",
+            // The floor is as tall as the middle frame (in the flow) plus room for the
+            // lowest drop and the lean of the outer frames: measured in the stage's own width.
+            ".stage-floor{position:relative;inline-size:100%;padding-block:1.5cqi 10.5cqi;--s:1}",
+            ".stage-floor:dir(rtl){--s:-1}",
+            ".l-stage .stage-item{position:absolute;inset-block-start:calc(1.5cqi + var(--ad) * 3cqi);inset-inline-start:calc(39.5% + var(--d) * 17.5%);inline-size:21%;z-index:calc(10 - var(--ad));rotate:calc(var(--d) * 5deg * var(--s))}",
+            ".l-stage .stage-item[data-d=\"0\"]{position:relative;inset:auto;margin-inline:auto}",
+            ".l-stage .stage-item .l-frame{display:block}",
+            ".l-stage .stage-item .l-frame[data-variant=\"phone\"] .frame-device{inline-size:100%;margin-inline:0}",
+            ".l-stage .stage-item .frame-screen{padding:0;gap:0}",
+            ".l-stage [data-d=\"-4\"]{--d:-4;--ad:4}.l-stage [data-d=\"-3\"]{--d:-3;--ad:3}.l-stage [data-d=\"-2\"]{--d:-2;--ad:2}.l-stage [data-d=\"-1\"]{--d:-1;--ad:1}.l-stage [data-d=\"0\"]{--d:0;--ad:0}.l-stage [data-d=\"1\"]{--d:1;--ad:1}.l-stage [data-d=\"2\"]{--d:2;--ad:2}.l-stage [data-d=\"3\"]{--d:3;--ad:3}.l-stage [data-d=\"4\"]{--d:4;--ad:4}",
         ],
         "backdrop" => &[".l-box[data-backdrop]{background-size:cover;background-position:center}"],
         _ => &[],
@@ -511,10 +528,24 @@ pub fn node_css(scales: &Scales, uses: &[StyleUse]) -> String {
     out += &media(&scales.screen.tablet, tablet);
     out += &media(&scales.screen.desktop, desktop);
     out.extend(nested);
+    // Below the tablet screen a stage shows its middle frame alone, upright and whole.
+    if uses.contains(&StyleUse::Primitive { type_: "stage" }) {
+        // In a full-width section the stage is as wide as the screen allows, up
+        // to 72rem, centred; elsewhere it keeps the page's column. `cqi` is
+        // `main`'s own width, so a scrollbar cannot make the page scroll sideways.
+        out += "main{container-type:inline-size}main>section[data-width=\"full\"]>.block.l-stage{inline-size:min(100cqi,72rem);margin-inline:calc((100% - min(100cqi,72rem))/2)}";
+        out += &format!(
+            "@media not all and (min-width:{}){{.l-stage .stage-floor{{padding-block:0}}.l-stage .stage-item:not([data-d=\"0\"]){{display:none}}.l-stage .stage-item[data-d=\"0\"]{{position:static;inline-size:min(100%,20rem);margin-inline:auto;rotate:none}}}}",
+            scales.screen.tablet.as_str()
+        );
+    }
     if motion_on(scales) {
         out.extend(frames);
         out.extend(enters);
         out.extend(hovers);
+        if uses.contains(&StyleUse::Primitive { type_: "stage" }) {
+            out += STAGE_MOTION;
+        }
         if uses.contains(&StyleUse::Primitive { type_: "drawing" }) {
             out += &drawing_beats();
             out += DRAWING_MOTION;
@@ -522,6 +553,11 @@ pub fn node_css(scales: &Scales, uses: &[StyleUse]) -> String {
     }
     out
 }
+
+/// The fan's one entrance: the side frames start behind the middle one,
+/// upright and level, and settle once; the resting picture is the base state.
+const STAGE_MOTION: &str = "@keyframes karb-stage-fan{from{translate:calc(var(--d) * -83.33% * var(--s)) calc(var(--ad) * -6.7%);rotate:0deg}}\
+@media (prefers-reduced-motion:no-preference){.l-stage .stage-item:not([data-d=\"0\"]){animation:karb-stage-fan 700ms ease-out backwards}}";
 
 /// How a drawing draws itself: once, in beats of its pace, each element
 /// from its hidden state to its drawn one, so the resting state is the whole

@@ -69,6 +69,32 @@ pub(crate) struct FrameProps {
     address: Option<String>,
 }
 
+/// How a stage arranges its frames.
+#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+#[schemars(inline, extend("x-labels" = ["پنکه‌ای: میانی جلو، بقیه کج و عقب‌تر"]))]
+pub(crate) enum Arrange {
+    #[default]
+    Fan,
+}
+
+/// Several device frames stood on one stage, the middle one in front.
+#[derive(Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+#[schemars(extend("x-order" = ["label", "arrange"]))]
+pub(crate) struct StageProps {
+    /// What the whole stage shows: its one accessible name.
+    #[schemars(
+        length(min = 1, max = 160),
+        extend("x-translatable" = true, "x-label" = "این صحنه چه چیزی را نشان می‌دهد")
+    )]
+    label: String,
+    /// How the frames stand: only `fan` for now.
+    #[serde(default)]
+    #[schemars(extend("default" = "fan", "x-label" = "چیدمان"))]
+    arrange: Arrange,
+}
+
 fn level_two() -> u8 {
     2
 }
