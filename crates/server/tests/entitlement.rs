@@ -885,7 +885,10 @@ async fn sample_licences_do_not_count_as_loaded() {
             "items": [{"kind": "document", "seq": 1, "label": "شرط"}],
         }]})
     };
-    let run = t.state.commands.run(&operator, "licenses.import", load("nemooneh-01"));
+    let run = t
+        .state
+        .commands
+        .run(&operator, "licenses.import", load("nemooneh-01"));
     run.await.unwrap();
     let system = Ctx::system(Actor::system());
     let wallet_ctx = WalletCtx::new(&t.state.pool, &system);
@@ -897,7 +900,10 @@ async fn sample_licences_do_not_count_as_loaded() {
     let (status, body) = t.call("POST", uri, Some(buy.clone())).await;
     assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{body}");
     assert!(body.to_string().contains("nothing_to_sell"), "{body}");
-    let run = t.state.commands.run(&operator, "licenses.import", load("1"));
+    let run = t
+        .state
+        .commands
+        .run(&operator, "licenses.import", load("1"));
     run.await.unwrap();
     let (status, body) = t.call("POST", uri, Some(buy)).await;
     assert_eq!(status, StatusCode::OK, "{body}");
@@ -963,7 +969,10 @@ async fn with_no_price_nothing_changes_for_any_site() {
         .await;
     assert_eq!(status, StatusCode::OK, "{body}");
     assert_eq!(text(&t, "/licenses", None).await.0, StatusCode::NOT_FOUND);
-    for uri in ["/assessment?l=nemooneh-01", "/roadmap?l=nemooneh-01&who=person"] {
+    for uri in [
+        "/assessment?l=nemooneh-01",
+        "/roadmap?l=nemooneh-01&who=person",
+    ] {
         assert_eq!(text(&t, uri, None).await.0, StatusCode::OK, "{uri}");
     }
 }

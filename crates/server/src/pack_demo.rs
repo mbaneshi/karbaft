@@ -230,7 +230,11 @@ impl Demo {
             );
             walk(&r.data, &r.key)?;
         }
-        for imp in self.imports.iter().filter(|i| i.command == "licenses.import") {
+        for imp in self
+            .imports
+            .iter()
+            .filter(|i| i.command == "licenses.import")
+        {
             let rows = imp.input["licenses"].as_array();
             anyhow::ensure!(
                 rows.into_iter().flatten().all(|l| l["id"]

@@ -708,10 +708,7 @@ async fn bound_data(
     let tree = page.doc.to_node();
     for (_, n) in tree.walk() {
         let module = karb_core::site::module_block(&n.type_).map(|m| m.1);
-        if module
-            .as_ref()
-            .is_some_and(|m| !state.modules.shows(m))
-        {
+        if module.as_ref().is_some_and(|m| !state.modules.shows(m)) {
             continue;
         }
         let reads = karb_core::site::reads_of(&n.type_);
@@ -723,8 +720,7 @@ async fn bound_data(
             }
             continue;
         };
-        let on =
-            source::source(&bind.from).is_some_and(|(owner, _)| state.modules.shows(&owner));
+        let on = source::source(&bind.from).is_some_and(|(owner, _)| state.modules.shows(&owner));
         if !on {
             continue;
         }

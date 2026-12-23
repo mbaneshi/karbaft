@@ -274,8 +274,8 @@ fn f22_module_dependencies_are_allow_listed() {
     );
 }
 
-/// A module that is built on another one's crate shows its rows, and says so
-/// in `module.toml`: that line is what keeps them off the public site while
+/// A module with public pages that is built on another one's crate may show its
+/// rows, and says so in `module.toml`: that line is what keeps them off the public site while
 /// the other module is locked.
 #[test]
 fn a_module_that_uses_another_declares_what_it_reads() {
@@ -285,6 +285,16 @@ fn a_module_that_uses_another_declares_what_it_reads() {
         let Ok(manifest) = std::fs::read_to_string(dir.join("module.toml")) else {
             continue;
         };
+        // Only a module with something on the public site can show them.
+        let mut sources = Vec::new();
+        files(&dir.join("src"), "rs", &mut sources);
+        let public = sources.iter().any(|f| {
+            let text = std::fs::read_to_string(f).unwrap();
+            text.contains(".public_page(") || text.contains("m.block(")
+        });
+        if !public {
+            continue;
+        }
         let cargo = std::fs::read_to_string(dir.join("Cargo.toml")).unwrap();
         let deps = cargo.split("[dev-dependencies]").next().unwrap();
         for name in deps.lines().filter_map(|l| l.strip_prefix("karb-module-")) {

@@ -1044,7 +1044,9 @@ fn a_demo_licence_without_the_sample_mark_is_refused() {
     let demo = |id: &str| {
         let text = json!({"imports": [{"key": "c", "command": "licenses.import",
             "input": {"licenses": [{"id": id}]}}]});
-        serde_json::from_value::<Demo>(text).unwrap().check_made_up()
+        serde_json::from_value::<Demo>(text)
+            .unwrap()
+            .check_made_up()
     };
     assert!(demo("nemooneh-1").is_ok());
     assert!(demo("1").is_err());
