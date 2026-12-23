@@ -6,6 +6,7 @@
  * (`crates/server/src/views.rs`). A row holds only what its block shows:
  * nothing else of the answer leaves these functions.
  */
+import { base } from '$app/paths';
 import type { FleetStatus, HostRow, SiteRequest } from '$lib/api/fleet';
 import type { InboxView } from '$lib/api/inbox';
 import { jalali } from '$lib/jalali';
@@ -35,6 +36,8 @@ export interface StatusRow {
 	tone?: Tone;
 	/** A date or an age, already in words. */
 	when?: string;
+	/** The screen that acts on this row; the title links to it. */
+	href?: string;
 }
 
 /** One headline figure of the money block; a balance has no previous period. */
@@ -57,8 +60,20 @@ function row(r: StatusRow): StatusRow {
  * the inbox card puts on content from outside. `note` says so when a source
  * did not answer, so the list never reads as whole when it is not.
  */
-export function inboxItem(v: InboxView): Item {
-	const entries = v.items.map((it) => {
+export function inboxItem(v: InboxView, requests: { id: string; data: SiteRequest; updated_at?: string }[] = [], unread = false): Item {
+	// Site requests that wait for the yes are a decision too; they come first.
+	const sites = requests
+		.filter((r) => r.data.state === 'requested')
+		.map((r) =>
+			row({
+				key: `request:${r.id}`,
+				title: r.data.business_name,
+				sub: HOME.siteRequest,
+				when: jalali(r.updated_at),
+				href: `${base}/fleet/requests?request=${encodeURIComponent(r.id)}`
+			})
+		);
+	const filed = v.items.map((it) => {
 		const outside = flags(it).includes('untrusted');
 		return row({
 			key: `${it.source}:${it.id}`,
@@ -69,7 +84,8 @@ export function inboxItem(v: InboxView): Item {
 			when: jalali(it.created_at)
 		});
 	});
-	return { entries, count: v.items.length, note: v.failed.length ? INBOX.partial : null };
+	const entries = [...sites, ...filed];
+	return { entries, count: entries.length, note: v.failed.length || unread ? INBOX.partial : null };
 }
 
 /** How a host is, as the fleet screen tells it; `current`: its last report still says how its sites are. */

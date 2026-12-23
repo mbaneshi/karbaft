@@ -16,28 +16,40 @@
 //!
 //! ```text
 //! id=<job id>              ^[0-9a-f]{32}$, equal to the file name stem
-//! verb=<verb>              provision | suspend | resume
+//! verb=<verb>              provision | suspend | resume | relink
 //! site=<site>              ^[a-z][a-z0-9-]{2,30}$
 //! pack=<pack>              provision only: ^[a-z][a-z0-9-]{1,30}$
 //! release=<release>        provision only, optional: ^[a-z0-9][a-z0-9.-]{0,31}$
+//! look=<look>              provision only, optional: ^[a-z][a-z0-9-]{1,30}$
 //! ```
 //!
-//! `suspend` and `resume` job files hold exactly `id`, `verb`, `site`.
+//! `suspend`, `resume` and `relink` job files hold exactly `id`, `verb`, `site`.
 //! `provision` holds `id`, `verb`, `site`, `pack`, then `release` only when
-//! the request named one (absent = the host's "for new sites" pointer).
+//! the request named one (absent = the host's "for new sites" pointer), then
+//! `look` only when the request named one (absent = the pack as written).
 //!
 //! **Vars file** `<spool_dir>/<id>.vars`, provision only, written by the
 //! agent before the job file (so a job file never appears without its vars),
-//! mode 0600, owned by the agent's user, at most 2048 bytes. Exactly two
-//! lines, in this order:
+//! mode 0600, owned by the agent's user, at most 2048 bytes. Two lines, in
+//! this order, then one line for each detail the request gave, in the order
+//! of `karb_fleet_proto::DETAIL_KEYS` (RFC §10.9):
 //!
 //! ```text
 //! business_name=<free text>
 //! city=<free text>
+//! phone=<digits, +, - and spaces>      optional, the public landline
+//! mobile=<digits, +, - and spaces>     optional, the public mobile
+//! address=<free text>                  optional
+//! map_link=<https:// link>             optional
+//! instagram=<page name or its link>    optional
+//! hours=<free text>                    optional
+//! tagline=<free text>                  optional
 //! ```
 //!
-//! Each value is at most 100 characters and holds no control character (no
-//! newline, CR, tab or NUL); it may be empty. Root never reads this file: the
+//! `business_name` and `city` are at most 100 characters and may be empty;
+//! a detail is never empty and is at most as long as its key allows. No
+//! value holds a control character (no newline, CR, tab or NUL). A request
+//! whose file would be over 2048 bytes is refused. Root never reads this file: the
 //! runner passes its path to `karb pack apply --vars`, run as the site's user.
 //!
 //! Both files are written as `.<id>.vars.tmp` / `.<id>.job.tmp` (created with
@@ -64,8 +76,8 @@
 //! writes nothing and answers with the same id.
 
 use karb_fleet_proto::{
-    JobState, MAX_FREE_TEXT, ProvisionRequest, SiteJobRequest, valid_job_id, valid_pack,
-    valid_release, valid_site,
+    JobState, MAX_FREE_TEXT, ProvisionRequest, SiteJobRequest, valid_colour, valid_job_id,
+    valid_look, valid_pack, valid_release, valid_site, vars_file,
 };
 use std::fs::{File, OpenOptions};
 use std::io::{Read, Write};
@@ -211,7 +223,11 @@ impl Spool {
                     && valid_pack(&p.pack)
                     && p.release.as_deref().is_none_or(valid_release)
                     && valid_free_text(&p.business_name)
-                    && valid_free_text(&p.city);
+                    && valid_free_text(&p.city)
+                    && p.details.first_invalid().is_none()
+                    && p.look.as_deref().is_none_or(valid_look)
+                    && p.primary_color.as_deref().is_none_or(valid_colour)
+                    && p.accent_color.as_deref().is_none_or(valid_colour);
                 if !ok {
                     return Err(SpoolError::Invalid);
                 }
@@ -222,10 +238,24 @@ impl Spool {
                 if let Some(r) = &p.release {
                     job.push_str(&format!("release={r}\n"));
                 }
-                let vars = format!("business_name={}\ncity={}\n", p.business_name, p.city);
+                if let Some(look) = &p.look {
+                    job.push_str(&format!("look={look}\n"));
+                }
+                if p.sample_data {
+                    job.push_str("sample=1\n");
+                }
+                for (key, value) in [("primary", &p.primary_color), ("accent", &p.accent_color)] {
+                    if let Some(v) = value {
+                        // The job file takes a narrow set of bytes: the six
+                        // digits, lower case; the runner adds the `#`.
+                        job.push_str(&format!("{key}={}\n", v[1..].to_ascii_lowercase()));
+                    }
+                }
+                let vars =
+                    vars_file(&p.business_name, &p.city, &p.details).ok_or(SpoolError::Invalid)?;
                 Ok((job, Some(vars)))
             }
-            ("suspend" | "resume", JobRequest::Site(s)) => {
+            ("suspend" | "resume" | "relink", JobRequest::Site(s)) => {
                 if !(valid_job_id(&s.job_id) && valid_site(&s.site)) {
                     return Err(SpoolError::Invalid);
                 }

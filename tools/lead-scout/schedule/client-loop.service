@@ -1,0 +1,13 @@
+# One run of the client loop. Copy to /etc/systemd/system/ and set the paths;
+# switching it on for a live site needs the founder's go.
+[Unit]
+Description=KarBaft client loop: find, audit, file (sends nothing)
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=karb
+Environment=KARB_CONFIG=/etc/karb/site.toml
+Environment=CAMPAIGN=scout:dental:shiraz
+Environment=ASSET_TAG=first-contact
+ExecStart=/opt/karbaft/tools/lead-scout/schedule/client-loop.sh

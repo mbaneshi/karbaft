@@ -460,3 +460,42 @@ async fn nothing_sent_means_the_code_is_dropped() {
         .unwrap();
     assert_eq!(rows, 0);
 }
+
+/// The sign-in screen asks which ways in the site offers, before anyone is
+/// signed in: a code only where a provider can send one.
+#[tokio::test]
+async fn the_sign_in_methods_say_whether_a_code_can_be_sent() {
+    let t = setup().await;
+    let r = call(&t, "GET", "/v1/auth/methods", "10.0.0.1", None, json!({})).await;
+    assert_eq!(r.status, StatusCode::OK);
+    assert_eq!(r.body, json!({"code": true}));
+
+    // A site with no SMS and no Bale provider.
+    let dir = tempfile::tempdir().unwrap();
+    let modules: Vec<Box<dyn Module>> = vec![Box::new(SiteModule)];
+    let (app, state) = build_app_with(
+        Config::minimal(dir.path()),
+        modules,
+        Capabilities::default(),
+    )
+    .await
+    .unwrap();
+    let bare = T {
+        app,
+        state,
+        sms: Arc::new(Sms::default()),
+        bale: Arc::new(FakeMessenger::default()),
+        _dir: dir,
+    };
+    let r = call(
+        &bare,
+        "GET",
+        "/v1/auth/methods",
+        "10.0.0.1",
+        None,
+        json!({}),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK);
+    assert_eq!(r.body, json!({"code": false}));
+}

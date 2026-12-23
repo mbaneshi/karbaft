@@ -18,6 +18,7 @@ describe('problemMessage', () => {
 		'settings.conflict': 'این تنظیمات در جای دیگری تغییر کرده. صفحه را تازه کنید.',
 		'validation.failed': 'چند مورد را باید اصلاح کنید.',
 		rate_limited: 'تلاش‌ها زیاد بود؛ کمی بعد دوباره امتحان کنید.',
+		'server.busy': 'سرور مشغول است؛ چند لحظهٔ دیگر دوباره امتحان کنید.',
 		internal: 'خطای سرور. دوباره امتحان کنید.'
 	};
 	for (const [code, text] of Object.entries(expected)) {

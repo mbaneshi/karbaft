@@ -36,6 +36,8 @@ export function emptyFor(f: FieldSchema): unknown {
 	// An optional choice starts as its «none» value.
 	if (isNullable(f) && f.enum) return null;
 	if (f['x-widget'] === 'bale_link') return null;
+	// A colour that may be left out starts left out: an empty string is not a colour.
+	if (isNullable(f) && f['x-widget'] === 'color') return null;
 	if (isNullable(f) && f['x-widget'] === undefined && !(f.type as string[]).includes('string')) return null;
 	if (f.type === 'array') return [];
 	return f.type === 'boolean' ? false : f.type === 'number' || f.type === 'integer' ? 0 : '';

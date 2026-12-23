@@ -97,12 +97,18 @@ describe('SchemaForm annotations (#107)', () => {
 
 	it('shows fields in x-order and never the hidden design version', () => {
 		const { container } = render(SchemaForm, { schema: theme, value: themeValue() });
-		// Top-level fields only: the own sizes group nests its fields under `f-scales-`.
+		// Top-level fields only: the own sizes group nests its fields under `f-scales-`, the palette under `f-palette-`.
 		const ids = [...container.querySelectorAll('[id^="f-"]')]
 			.map((e) => e.id)
-			.filter((id) => !id.includes('-pick') && !id.endsWith('-hint') && !id.startsWith('f-scales-'));
+			.filter((id) => !id.includes('-pick') && !id.endsWith('-hint') && !id.startsWith('f-scales-') && !id.startsWith('f-palette-'));
 		expect(ids).toEqual(['f-preset', 'f-look', 'f-type_pair', 'f-roundness', 'f-density', 'f-motion', 'f-heading_face', 'f-body_face']);
 		expect(container.querySelector('details[data-group="scales"]')).not.toBeNull();
+		// The palette is the last group, closed while the site has none (#670 package 1).
+		const palette = container.querySelector<HTMLDetailsElement>('details[data-group="palette"]');
+		expect(palette?.open).toBe(false);
+		expect(palette?.querySelector('summary')?.textContent).toContain('رنگ‌های بیشتر');
+		expect(container.querySelectorAll('input[id^="f-palette-f-tones-f-tone-"]:not([type=color])')).toHaveLength(6);
+		expect(container.querySelectorAll('details[data-group="blends"] details.group')).toHaveLength(3);
 		expect(screen.queryByText('نسخهٔ طراحی')).toBeNull();
 	});
 
@@ -120,7 +126,7 @@ describe('SchemaForm annotations (#107)', () => {
 
 	it('shows the colours only for the custom brand, main colour before accent', () => {
 		const { container } = render(SchemaForm, { schema: theme, value: { ...themeValue(), preset: 'custom' } });
-		const ids = [...container.querySelectorAll('input[id^="f-"]:not([type=color]):not([id^="f-scales-"])')].map((e) => e.id);
+		const ids = [...container.querySelectorAll('input[id^="f-"]:not([type=color]):not([id^="f-scales-"]):not([id^="f-palette-"])')].map((e) => e.id);
 		expect(ids).toEqual(['f-primary', 'f-accent']);
 		expect(screen.getByLabelText('رنگ اصلی')).toBeInTheDocument();
 	});

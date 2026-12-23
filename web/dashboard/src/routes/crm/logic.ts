@@ -240,10 +240,58 @@ export function summarize(verdicts: Verdict[]) {
 }
 
 /** The pipeline's stages, in order (the server's `Stage` enum). */
-export const STAGES = ['discovered', 'qualified', 'contacted', 'meeting', 'demo', 'proposal', 'won', 'lost', 'onboarding'] as const;
+/**
+ * Every stage a deal can hold, in the order a deal usually moves: the
+ * founder's fourteen (the CRM module's `Stage`) and, in their old places, the
+ * two legacy stages. A deal may move to any stage from any stage.
+ */
+export const STAGES = [
+	'discovered',
+	'qualified',
+	'demo_prepared',
+	'ready_for_contact',
+	'contacted',
+	'responded',
+	'meeting',
+	'demo',
+	'proposal',
+	'negotiation',
+	'won',
+	'payment_received',
+	'onboarding',
+	'delivered',
+	'active',
+	'lost'
+] as const;
 export type Stage = (typeof STAGES)[number];
 /** Closed stages: no follow-up is due on them. */
 export const CLOSED: Stage[] = ['won', 'lost'];
+/**
+ * Stages from before the fourteen (the module's `LEGACY_STAGES`): `demo` meant
+ * a product demo after a meeting, `won` a closed contract. A record that holds
+ * one keeps it and shows its old label; no new move may choose it.
+ */
+export const LEGACY: Stage[] = ['demo', 'won'];
+/** The fourteen stages a move may choose. */
+export const OFFERED: Stage[] = STAGES.filter((s) => s !== 'demo' && s !== 'won');
+/** Stages of a deal that became a customer. Being in one is not proof of payment. */
+export const CUSTOMER: Stage[] = ['won', 'payment_received', 'onboarding', 'delivered', 'active'];
+
+/** The stages to show: the fourteen, and a legacy one only where a record holds it. */
+export function shownStages(count: (s: Stage) => number): Stage[] {
+	return STAGES.filter((s) => !LEGACY.includes(s) || count(s) > 0);
+}
+
+/** A stage's label, with the legacy mark on the two old ones. */
+export function stageLabel(labels: Record<string, string>, s: string, legacyMark: string): string {
+	const label = labels[s] ?? s;
+	return LEGACY.includes(s as Stage) ? `${label} (${legacyMark})` : label;
+}
+
+/** What a deal's stage picker offers: the fourteen, plus the deal's own stage when it is a legacy one. */
+export function stageChoices(labels: Record<string, string>, current: string, legacyMark: string): { value: string; label: string }[] {
+	return STAGES.filter((s) => !LEGACY.includes(s) || s === current).map((s) => ({ value: s, label: stageLabel(labels, s, legacyMark) }));
+}
 
 /** `YYYY-MM-DD` of an instant in `tz`. */
 export function dayIn(d: Date, tz: string): string {
@@ -361,7 +409,7 @@ export function assetStats(activities: Row[], assets: Row[]): AssetStat[] {
 }
 
 /** Stages where a deal can still be closed by hand: not won, lost or onboarding. */
-export const canCloseDeal = (stage: string): boolean => !['won', 'lost', 'onboarding'].includes(stage);
+export const canCloseDeal = (stage: string): boolean => stage !== 'lost' && !CUSTOMER.includes(stage as Stage);
 
 /** The largest contract amount accepted, in rials. */
 export const MAX_RIAL = 9e15;
@@ -380,4 +428,25 @@ export function tomanToRial(text: string): number | undefined | null {
 	// double holds exactly, it would be stored wrong.
 	if (!Number.isSafeInteger(rial) || rial > MAX_RIAL) return null;
 	return rial;
+}
+
+/** The typed toman amount grouped, to be read back beside the field; '' while it is not a number above zero. */
+export function tomanEcho(amountToman: string): string {
+	const rial = tomanToRial(amountToman);
+	return rial ? (rial / 10).toLocaleString('en-US').replace(/,/g, '٬') : '';
+}
+
+/**
+ * What a payment form holds: nothing typed, an unfinished entry, or evidence
+ * ready to record (amount typed in toman, sent in rials).
+ */
+export function paymentOf(
+	amountToman: string,
+	day: string | null,
+	reference: string
+): 'empty' | 'partial' | { amount_rial: number; paid_on: string; reference: string } {
+	if (!amountToman.trim() && !day && !reference.trim()) return 'empty';
+	const rial = tomanToRial(amountToman);
+	if (!rial || !day || !reference.trim()) return 'partial';
+	return { amount_rial: rial, paid_on: day, reference: reference.trim() };
 }

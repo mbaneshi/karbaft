@@ -1,5 +1,6 @@
 {
   "$description": "Scale (ADR 0035, #670): the design values a public site is drawn with, as named steps, and the presets the theme's choices select, and (\"ranges\") the steps a site may set itself, in form order, each with its Persian label, min, max and unit (the heading weight has no unit and moves in steps of 100). The space steps up to 2xl stop at 2.75rem: measured on 2026-12-21, every one of them at 2.75rem together still fits a 360 px phone in both densities and at 2.875rem does not; 3xl is vertical room only and keeps 6rem. Read by the kernel (crates/core/src/theme/scale.rs), not by tokens.mjs. \"v1\" is derivation v1 and never changes: a changed default is a new derivation version. Values are CSS, kept verbatim so the output is byte for byte what the code wrote before.",
+  "drawing_pace": { "brisk": 200, "calm": 400 },
   "v1": {
     "space": {
       "0": "0",
@@ -27,6 +28,7 @@
       "md": "1rem",
       "lg": "1.25rem",
       "xl": "1.5rem",
+      "2xl": "clamp(1.5rem, 4vw, 2.5rem)",
       "display": "clamp(2rem, 6vw, 3.5rem)"
     },
     "faces": {
@@ -86,6 +88,14 @@
       "tablet": "40rem",
       "desktop": "48rem"
     },
+    "palette": {
+      "tone_lightness": 0.84,
+      "tone_chroma": 0.11,
+      "tone_turn": 60,
+      "shade": 0.12,
+      "ground_min_lightness": 0.93,
+      "ground_max_chroma": 0.04
+    },
     "ranges": [
       {
         "id": "space",
@@ -116,6 +126,7 @@
           { "id": "sm", "label": "نوشتهٔ کوچک", "min": 0.75, "max": 1, "unit": "rem" },
           { "id": "lg", "label": "نوشتهٔ درشت", "min": 1, "max": 2, "unit": "rem" },
           { "id": "xl", "label": "عنوان‌های میانی", "min": 1.125, "max": 3, "unit": "rem" },
+          { "id": "2xl", "label": "عنوان‌های بزرگ", "min": 1.5, "max": 4, "unit": "rem" },
           { "id": "display", "label": "بزرگ‌ترین عنوان", "min": 2, "max": 6, "unit": "rem" },
           { "id": "heading_weight", "label": "ضخامت عنوان‌ها", "min": 300, "max": 900, "step": 100 }
         ]

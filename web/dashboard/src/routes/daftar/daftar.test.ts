@@ -261,7 +261,7 @@ describe.each([
 		await fireEvent.click(within(dialog).getByRole('button', { name: PATTERNS.save }));
 		await waitFor(() => expect(within(dialog).getByText('بلندتر از حد مجاز است.')).toBeInTheDocument());
 		expect(commands.runCommand).toHaveBeenCalledWith('note.update', { id: 'n1', version: 2, data: { title: 'سلام دنیا', phone: '0912' } });
-		await fireEvent.input(title, { target: { value: 'سلام' } });
+		await fireEvent.input(title, { target: { value: 'درود' } });
 		await fireEvent.click(within(dialog).getByRole('button', { name: PATTERNS.save }));
 		await waitFor(() => expect(within(dialog).getByRole('status')).toHaveTextContent(PATTERNS.saved));
 	});

@@ -9,6 +9,13 @@ export const HOME = bilingual({
 	title: 'اتاق کنترل',
 	intro: 'آنچه منتظر تصمیم شماست، سرورها و سایت‌ها، درخواست‌های در جریان و کیف پول، در یک نگاه.',
 	refresh: 'تازه‌سازی',
+	/** Accepting a request from its row (#852). */
+	acceptNamed: (site: string) => `تأیید ${site}`,
+	siteRequest: 'درخواست سایت؛ منتظر تأیید',
+	acceptTitle: 'این سایت ساخته شود؟',
+	acceptText: (site: string) => `با تأیید، ساخت «${site}» روی سرور شروع می‌شود و پیوند ورود برای صاحب کسب‌وکار پیامک می‌شود.`,
+	acceptConfirm: 'تأیید و ساخت',
+	cancel: 'انصراف',
 	/** The link, and the menu entry, to this site's own overview. */
 	siteStatus: 'وضعیت همین سایت',
 	/** At the control address, for anyone the screen is not for. */

@@ -682,5 +682,6 @@ async fn compact_form_markup() {
     let tag = &form[tag_start..tag_end];
     assert!(tag.contains("type=\"checkbox\""), "{tag}");
     assert!(tag.contains("required"), "{tag}");
-    assert!(form.contains("href=\"/privacy\""), "{form}");
+    // This site has no privacy page: the consent line links to nothing.
+    assert!(!form.contains("href=\"/privacy\""), "{form}");
 }

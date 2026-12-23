@@ -25,7 +25,7 @@ pub enum Kind {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[schemars(extend(
     "x-order" = ["from", "to", "kind", "note"],
-    "x-icon" = "arrow-right",
+    "x-icon" = "arrow-forward",
     "x-description" = "نشانی‌های قدیمی سایت و جایی که باید بروند؛ جستجوگرها و پیوندهای قدیمی به همین ترتیب سالم می‌مانند."
 ))]
 pub struct RedirectRule {

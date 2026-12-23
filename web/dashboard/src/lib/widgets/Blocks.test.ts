@@ -292,6 +292,90 @@ describe('section and block style (UI primitives stage 3b)', () => {
 		expect(screen.getByText(UI.blockStyle).closest('details')!.open).toBe(false);
 	});
 
+	// Steps on a node (#670 package 1): the forms as a server with the steps serves them.
+	const sizes = ['sm', 'md', 'lg', 'xl', '2xl', 'display'];
+	const sizeNames = ['نوشتهٔ کوچک', 'نوشتهٔ معمولی', 'نوشتهٔ درشت', 'عنوان میانی', 'عنوان بزرگ', 'بزرگ‌ترین عنوان'];
+	const sized = {
+		type: 'object',
+		'x-order': ['space_after', 'hide_below', 'hide_from', 'size'],
+		properties: {
+			...xStyle.block.properties,
+			size: { type: ['string', 'null'], enum: [...sizes, null], 'x-label': 'اندازهٔ نوشته', 'x-labels': [...sizeNames, 'پیش‌فرض'] }
+		}
+	};
+	const surface = {
+		type: ['string', 'null'],
+		enum: ['light', 'muted', 'brand', 'inverse', 'tone-1', 'tone-2', 'blend-1', null],
+		'x-label': 'رنگ زمینه',
+		'x-labels': ['روشن', 'ملایم', 'رنگ برند', 'معکوس', 'رنگ ۱', 'رنگ ۲', 'آمیزهٔ ۱', 'پیش‌فرض']
+	};
+	const heading: BlockDef = { type: 'heading', label: 'تیتر', group: 'content', schema: { type: 'object', properties: { text: { type: 'string', 'x-label': 'نوشته' } } } };
+	const stepped = {
+		...field,
+		'x-blocks': [...field['x-blocks'], heading],
+		'x-style': { ...xStyle, heading: sized, section: { ...xStyle.section, properties: { ...xStyle.section.properties, surface } } }
+	};
+
+	it("a heading's look fold offers its size", async () => {
+		const value = reactive({ sections: [{ blocks: [block('h-aaaaaaaa', 'heading', { text: 'تیتر' }), block('b-aaaaaaaa', 'text', {})] as Record<string, unknown>[] }] });
+		render(Blocks, { id: 'f-doc', label: 'محتوا', field: stepped, value: value as never });
+		await choose('اندازهٔ نوشته', 'عنوان بزرگ');
+		expect(value.sections[0].blocks[0].style).toEqual({ size: '2xl' });
+		await choose('اندازهٔ نوشته', 'پیش‌فرض');
+		expect('style' in value.sections[0].blocks[0]).toBe(false);
+		// It sits beside the keys every block has, and each is written alone.
+		await choose('اندازهٔ نوشته', 'نوشتهٔ درشت');
+		await choose('فاصلهٔ پس از بلوک', 'l', 0);
+		expect(value.sections[0].blocks[0].style).toEqual({ size: 'lg', space_after: 'l' });
+		// A text block has no size: one select only, the heading's.
+		expect(screen.getAllByRole('combobox', { name: /اندازهٔ نوشته/ })).toHaveLength(1);
+		expect('style' in value.sections[0].blocks[1]).toBe(false);
+	});
+
+	it('a section takes a palette step from its fold and a swatch replaces it', async () => {
+		const value = reactive({ sections: [{ band: 'muted', gap: 's', blocks: [block('b-aaaaaaaa', 'text', {})] }] as Record<string, unknown>[] });
+		render(Blocks, { id: 'f-doc', label: 'محتوا', field: stepped, value: value as never });
+		const swatch = (name: string) => screen.getByRole('radio', { name }) as HTMLInputElement;
+		expect(swatch(UI.bandMuted).checked).toBe(true);
+		await choose(UI.paletteSurface, 'آمیزهٔ ۱');
+		expect(value.sections[0]).toMatchObject({ band: 'blend-1', gap: 's' });
+		// Choosing a palette step clears the swatches.
+		for (const name of [UI.bandNone, UI.bandLight, UI.bandMuted, UI.bandBrand, UI.bandInverse]) expect(swatch(name).checked).toBe(false);
+		// The select offers the palette only: a band is a swatch.
+		const trigger = screen.getByRole('combobox', { name: new RegExp(UI.paletteSurface) });
+		expect(trigger).toHaveTextContent('آمیزهٔ ۱');
+		// Choosing a swatch clears the palette step.
+		await fireEvent.click(swatch(UI.bandBrand));
+		expect(value.sections[0]).toMatchObject({ band: 'brand', gap: 's' });
+		expect(screen.getByRole('combobox', { name: new RegExp(UI.paletteSurface) })).not.toHaveTextContent('آمیزهٔ ۱');
+		// Clearing the select leaves a band alone, and removes a palette step.
+		await choose(UI.paletteSurface, 'رنگ ۲');
+		expect(value.sections[0].band).toBe('tone-2');
+		await choose(UI.paletteSurface, 'پیش‌فرض');
+		expect('band' in value.sections[0]).toBe(false);
+		expect(value.sections[0].gap).toBe('s');
+	});
+
+	it('a server without palette steps shows no palette select', () => {
+		const value = reactive({ sections: [{ band: 'muted', blocks: [block('b-aaaaaaaa', 'text', {})] }] as Record<string, unknown>[] });
+		render(Blocks, { id: 'f-doc', label: 'محتوا', field: styled, value: value as never });
+		expect(screen.queryByRole('combobox', { name: new RegExp(UI.paletteSurface) })).toBeNull();
+	});
+
+	it('a block with a style key this version does not know shows a note', () => {
+		const blocks = [
+			{ ...block('h-aaaaaaaa', 'heading', { text: 'تیتر' }), style: { size: 'lg', glow: 'soft' } },
+			{ ...block('h-bbbbbbbb', 'heading', { text: 'تیتر' }), style: { size: '9xl' } },
+			{ ...block('h-cccccccc', 'heading', { text: 'تیتر' }), style: { size: 'lg', space_after: 'l' } },
+			block('b-aaaaaaaa', 'text', {})
+		];
+		render(Blocks, { id: 'f-doc', label: 'محتوا', field: stepped, value: reactive({ sections: [{ blocks }] }) as never });
+		expect(screen.getAllByText(UI.unreadStyle)).toHaveLength(2);
+		const cards = screen.getAllByRole('group', { name: 'تیتر' });
+		expect(within(cards[0]).queryByText(UI.unreadStyle)).not.toBeNull();
+		expect(within(cards[2]).queryByText(UI.unreadStyle)).toBeNull();
+	});
+
 	it('a block style is written under style and removed when cleared', async () => {
 		const value = reactive({ sections: [{ blocks: [block('b-aaaaaaaa', 'text', {})] as Record<string, unknown>[] }] });
 		render(Blocks, { id: 'f-doc', label: 'محتوا', field: styled, value: value as never });

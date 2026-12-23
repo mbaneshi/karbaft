@@ -16,6 +16,7 @@ export const KIT = {
 	retry: 'Try again',
 	errorTitle: 'Something went wrong',
 	emptyTitle: 'Nothing here',
+	noPhoto: 'No photo',
 	notifications: 'Notifications',
 	increase: 'Increase',
 	decrease: 'Decrease',

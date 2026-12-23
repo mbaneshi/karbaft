@@ -12,6 +12,7 @@
 	import { faDigits } from '$lib/components/digits';
 	import { presetDays } from './bazdid/range';
 	import FollowUps from './crm/FollowUps.svelte';
+	import NewRequests from './NewRequests.svelte';
 	import Funnel from './crm/Funnel.svelte';
 	import { today } from '$lib/components/jalaliCalendar';
 	import { jalali, jalaliDay } from '$lib/jalali';
@@ -147,6 +148,8 @@
 </script>
 
 <PageHeader title={site || T.title} description={T.intro} />
+
+<NewRequests />
 
 {#if checklist}
 	<OnboardingChecklist steps={checklist} onconfirm={keepStep} />
@@ -294,7 +297,11 @@
 					label={T.failed}
 					value={ov.outbox.failed}
 					compare={false}
-					hint={ov.outbox.failed ? T.failedSome : T.failedNone}
+					hint={ov.outbox.pending
+						? T.waiting(faDigits(ov.outbox.pending), jalali(ov.outbox.waiting_since ?? undefined))
+						: ov.outbox.failed
+							? T.failedSome
+							: T.failedNone}
 				/>
 			{:else if ownerOnly || ovError}
 				<span class="card-error">{T.failed}: —</span>

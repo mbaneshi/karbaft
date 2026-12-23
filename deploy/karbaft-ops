@@ -22,8 +22,9 @@
 # operator staged in /tmp/karb-release with a matching SHA256SUMS. Exit
 # codes: 2 a refused argument, 3 a refused environment or install, 4 a
 # backup or upgrade refused for now (another one running, the last backup
-# too recent, too little disk), 5 a refused staged release, otherwise the
-# code of the command that failed (karb-ctl, journalctl, systemctl).
+# too recent, too little disk), 5 a refused staged release, 7 a backup whose
+# database copy is saved and files are not, otherwise the code of the command
+# that failed (karb-ctl, journalctl, systemctl).
 set -euo pipefail
 IFS=$' \t\n'
 
@@ -34,7 +35,7 @@ IFS=$' \t\n'
 readonly R=''
 readonly OPS_UID=0
 readonly BASH_BIN=/usr/bin/bash
-readonly SYS_BINS='/usr/bin/bash /usr/bin/env /usr/bin/head /usr/bin/find /usr/bin/sed /usr/bin/readlink /usr/bin/wc'
+readonly SYS_BINS='/usr/bin/bash /usr/bin/du /usr/bin/env /usr/bin/head /usr/bin/find /usr/bin/sed /usr/bin/readlink /usr/bin/wc'
 # The account that stages releases in /tmp/karb-release (ship-karb.sh).
 readonly OPERATOR=bm
 
@@ -76,8 +77,8 @@ readonly DEFAULT_SITE=karbaft
 readonly LOG_LINES=2000
 readonly LOG_BYTES=262144
 # A backup is refused while another runs, within this many minutes of the
-# newest one, or with less free space than the larger of BACKUP_MIN_FREE_KB
-# and BACKUP_FACTOR times the database.
+# newest one, or with less free space than the files take plus the larger of
+# BACKUP_MIN_FREE_KB and BACKUP_FACTOR times the database.
 readonly BACKUP_MIN_AGE_MIN=10
 readonly BACKUP_MIN_FREE_KB=2097152
 readonly BACKUP_FACTOR=3
@@ -296,8 +297,15 @@ karb_ctl() {
 
 finish() {
 	local rc=$1
-	log "op=$op site=$site result=$([[ $rc == 0 ]] && echo ok || echo failed) code=$rc" || true
-	if ((rc != 0)); then echo "karbaft-ops: $op failed (exit $rc)" >&2; fi
+	local result=failed
+	((rc != 0)) || result=ok
+	# karb-ctl backup: the database copy is saved, the files are not.
+	if [[ $op == backup ]] && ((rc == 7)); then result=database-only; fi
+	log "op=$op site=$site result=$result code=$rc" || true
+	case $result in
+	failed) echo "karbaft-ops: $op failed (exit $rc)" >&2 ;;
+	database-only) echo "karbaft-ops: the database is saved, the files are NOT in this backup (exit $rc)" >&2 ;;
+	esac
 	exit "$rc"
 }
 
@@ -379,7 +387,8 @@ op_backup() {
 }
 
 # room_for_backup <dir>: refuses (exit 4) with less free space under dir than
-# the larger of BACKUP_MIN_FREE_KB and BACKUP_FACTOR times the database.
+# the files a backup carries plus the larger of BACKUP_MIN_FREE_KB and
+# BACKUP_FACTOR times the database.
 room_for_backup() {
 	local where=$1 db=$KARB_STATE/karb/$site/karb.db size=0 avail need f
 	for f in "$db" "$db-wal"; do
@@ -389,6 +398,14 @@ room_for_backup() {
 	[[ $avail =~ ^[0-9]{1,15}$ ]] || die 4 "refused: cannot read the free space under $where"
 	need=$((size * BACKUP_FACTOR / 1024))
 	if ((need < BACKUP_MIN_FREE_KB)); then need=$BACKUP_MIN_FREE_KB; fi
+	for f in storage engine themes apps; do
+		f=$KARB_STATE/karb/$site/$f
+		[[ -d $f && ! -L $f ]] || continue
+		# du fails when a file goes away under it, and still prints the total.
+		size=$(/usr/bin/du -sk -- "$f" 2>/dev/null | { read -r a _ && echo "$a"; }) || true
+		[[ $size =~ ^[0-9]{1,15}$ ]] || die 4 "refused: cannot measure $f"
+		need=$((need + size))
+	done
 	((avail >= need)) || die 4 "refused: $((avail / 1024)) MiB free under $where, need $((need / 1024)) MiB"
 }
 

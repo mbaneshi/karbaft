@@ -9,7 +9,8 @@
 # into a root-only work directory (so the agent sees `queued` until the state
 # file exists), checked with lstat there (regular file, the agent's, one name
 # besides ours, size cap), copied byte-capped, and only the copy is parsed,
-# one fixed pattern per key. The vars file (business name, city) is never
+# one fixed pattern per key. The vars file (business name, city and the
+# client's other details, free text) is never
 # parsed here: its bytes are copied and handed to `karb pack apply --vars`
 # as a systemd credential of the site's own process.
 #
@@ -48,7 +49,15 @@ export LC_ALL=C
 
 readonly SPOOL=$BASE/jobs STATE=$BASE/state RESULTS=$BASE/results
 readonly PROVISIONED=$BASE/provisioned LOCK=$BASE/runner.lock WORK=$BASE/runner
-readonly HISTORY=$BASE/runner/history
+readonly HISTORY=$BASE/runner/history RELINKS=$BASE/runner/relinks
+# Setup links one site may be sent in a day, unless ctl.env sets
+# RELINK_MAX_PER_SITE_PER_DAY.
+readonly RELINK_DEFAULT_PER_DAY=3
+# The id of the job being worked, there only while it is. One left behind is a
+# job that was begun and not finished (a kill, a power cut): it also makes
+# karb-job-runner.path start the runner again.
+readonly RUNNING=$BASE/running
+readonly BACKUPS=$R/var/lib/private/karb-backups
 
 log() { echo "karb-job-runner: $*" >&2; }
 fatal() { log "$1"; exit "$2"; }
@@ -98,7 +107,7 @@ agent_ids() {
 
 # --- ctl.env: only our keys, each with its own pattern; never sourced ----------
 declare -A CFG=()
-readonly KEYS='TRAEFIK_DYNAMIC PAUSED_URL PROVISION_ZONE PROVISION_PORT_MIN PROVISION_PORT_MAX PROVISION_MAX_SITES PROVISION_MIN_FREE_MB PROVISION_MAX_JOBS_PER_HOUR PROVISION_MAX_JOBS_PER_DAY SPOOL_MAX_FILES PACKS_DIR RELEASES_DIR'
+readonly KEYS='TRAEFIK_DYNAMIC PAUSED_URL PROVISION_ZONE PROVISION_PORT_MIN PROVISION_PORT_MAX PROVISION_MAX_SITES PROVISION_MIN_FREE_MB PROVISION_MAX_JOBS_PER_HOUR PROVISION_MAX_JOBS_PER_DAY RELINK_MAX_PER_SITE_PER_DAY SPOOL_MAX_FILES PACKS_DIR RELEASES_DIR'
 valid_value() {
 	local k=$1 v=$2
 	case $k in
@@ -122,8 +131,9 @@ read_config() {
 		CFG[$k]=$v
 	done <"$f"
 	for k in $KEYS; do
-		[[ $k == TRAEFIK_DYNAMIC || -n ${CFG[$k]+x} ]] || fatal "ctl.env: $k is missing" 4
+		[[ $k == TRAEFIK_DYNAMIC || $k == RELINK_MAX_PER_SITE_PER_DAY || -n ${CFG[$k]+x} ]] || fatal "ctl.env: $k is missing" 4
 	done
+	[[ -n ${CFG[RELINK_MAX_PER_SITE_PER_DAY]+x} ]] || CFG[RELINK_MAX_PER_SITE_PER_DAY]=$RELINK_DEFAULT_PER_DAY
 	((CFG[PROVISION_PORT_MIN] >= 1024 && CFG[PROVISION_PORT_MIN] <= CFG[PROVISION_PORT_MAX] && CFG[PROVISION_PORT_MAX] <= 65535)) ||
 		fatal 'ctl.env: bad port range' 4
 	return 0
@@ -178,7 +188,7 @@ check_taken() {
 	return 0
 }
 
-VERB='' SITE='' PACK='' RELEASE=''
+VERB='' SITE='' PACK='' RELEASE='' LOOK='' SAMPLE='' PRIMARY='' ACCENT=''
 # Strict: fixed key order, one pattern per value, nothing else.
 parse_job() { # parse_job <copy> <id>
 	local f=$1 id=$2 lines n bad
@@ -187,9 +197,9 @@ parse_job() { # parse_job <copy> <id>
 	[[ -s $f && $(tail -c 1 "$f" | wc -l) == 1 ]] || { refuse 'no final newline'; return 1; }
 	mapfile -t lines <"$f"
 	n=${#lines[@]}
-	((n >= 3 && n <= 5)) || { refuse 'wrong number of lines'; return 1; }
+	((n >= 3 && n <= 9)) || { refuse 'wrong number of lines'; return 1; }
 	[[ ${lines[0]} =~ ^id=([0-9a-f]{32})$ && ${BASH_REMATCH[1]} == "$id" ]] || { refuse 'bad id line'; return 1; }
-	[[ ${lines[1]} =~ ^verb=(provision|suspend|resume)$ ]] || { refuse 'bad verb line'; return 1; }
+	[[ ${lines[1]} =~ ^verb=(provision|suspend|resume|relink)$ ]] || { refuse 'bad verb line'; return 1; }
 	VERB=${BASH_REMATCH[1]}
 	[[ ${lines[2]} =~ ^site=([a-z][a-z0-9-]{2,30})$ ]] || { refuse 'bad site line'; return 1; }
 	SITE=${BASH_REMATCH[1]}
@@ -200,10 +210,34 @@ parse_job() { # parse_job <copy> <id>
 	((n >= 4)) || { refuse 'no pack line'; return 1; }
 	[[ ${lines[3]} =~ ^pack=([a-z][a-z0-9-]{1,30})$ ]] || { refuse 'bad pack line'; return 1; }
 	PACK=${BASH_REMATCH[1]}
-	if ((n == 5)); then
-		[[ ${lines[4]} =~ ^release=([a-z0-9][a-z0-9.-]{0,31})$ ]] || { refuse 'bad release line'; return 1; }
+	# Then `release`, `look`, `sample`, `primary` and `accent`, each only when asked, in
+	# that order.
+	local i=4
+	if ((i < n)) && [[ ${lines[i]} == release=* ]]; then
+		[[ ${lines[i]} =~ ^release=([a-z0-9][a-z0-9.-]{0,31})$ ]] || { refuse 'bad release line'; return 1; }
 		RELEASE=${BASH_REMATCH[1]}
+		((i += 1))
 	fi
+	if ((i < n)) && [[ ${lines[i]} == look=* ]]; then
+		[[ ${lines[i]} =~ ^look=([a-z][a-z0-9-]{1,30})$ && ${BASH_REMATCH[1]} != default ]] || { refuse 'bad look line'; return 1; }
+		LOOK=${BASH_REMATCH[1]}
+		((i += 1))
+	fi
+	if ((i < n)) && [[ ${lines[i]} == sample=1 ]]; then
+		SAMPLE=1
+		((i += 1))
+	fi
+	if ((i < n)) && [[ ${lines[i]} == primary=* ]]; then
+		[[ ${lines[i]} =~ ^primary=([0-9a-f]{6})$ ]] || { refuse 'bad primary line'; return 1; }
+		PRIMARY=\#${BASH_REMATCH[1]}
+		((i += 1))
+	fi
+	if ((i < n)) && [[ ${lines[i]} == accent=* ]]; then
+		[[ ${lines[i]} =~ ^accent=([0-9a-f]{6})$ ]] || { refuse 'bad accent line'; return 1; }
+		ACCENT=\#${BASH_REMATCH[1]}
+		((i += 1))
+	fi
+	((i == n)) || { refuse 'a line that is not release, look, sample or a colour, or out of order'; return 1; }
 	return 0
 }
 
@@ -233,6 +267,11 @@ jobs_since() { # jobs_since <seconds>: provisions started in that window
 	awk -v t=$(($(date +%s) - $1)) '$1 > t' "$HISTORY" | wc -l
 }
 
+relinks_today() { # relinks_today <site>: setup links issued for it in 24 hours
+	[[ -f $RELINKS ]] || { echo 0; return; }
+	awk -v t=$(($(date +%s) - 86400)) -v s="$1" '$1 > t && $2 == s' "$RELINKS" | wc -l
+}
+
 release_binary() {
 	local ptr m t u mode
 	ptr=$R${CFG[RELEASES_DIR]}/${RELEASE:-new-sites}
@@ -255,19 +294,97 @@ route_dir_ok() {
 }
 readonly NO_ROUTE_DIR='TRAEFIK_DYNAMIC is missing or not writable from the runner (under /home? see deploy/README.md, job runner)'
 
+# --- a half-built site ------------------------------------------------------------
+# What tells a config apart from one a person wrote again under the same name.
+config_mark() {
+	local c=$ETC/$1.toml
+	if [[ -f $c ]]; then stat -c %i -- "$c"; cksum <"$c"; else echo none; fi
+}
+
+# A job of ours that stopped after it took a name notes what it left there.
+stamp_half() { # stamp_half <id>
+	local jd=$WORK/$1 line
+	[[ -f $jd/line ]] || return 0
+	line=$(<"$jd/line")
+	grep -qxF -- "$line" "$ETC/instances" || return 0
+	{ echo "$line"; config_mark "${line%% *}"; } >"$jd/half"
+}
+
+# Trying again: the half-built site an earlier job left under this name goes,
+# only when it never reached `ready` and is exactly as that job left it.
+# Config, keys, data and backups move to that job's folder and stay there for
+# KEEP_DAYS. Once begun it can be finished by a later run: a kill or a failed
+# move leaves the mark and `cleared/` behind.
+readonly KEEP_DAYS=30
+clear_half() {
+	local h line keep f
+	for h in "$WORK"/*/half; do
+		[[ -f $h ]] || continue
+		line=$(head -n 1 -- "$h")
+		[[ ${line%% *} == "$SITE" ]] || continue
+		is_provisioned "$SITE" && return 0
+		keep=${h%/half}/cleared
+		if ! grep -qxF -- "$line" "$ETC/instances"; then
+			# Stopped after the last move, or a person took the name out.
+			[[ ! -d $keep ]] || rm -f -- "$h"
+			continue
+		fi
+		# A config written again since is a person's. One that is gone was
+		# moved by an earlier run of this.
+		[[ $(tail -n +2 -- "$h") == "$(config_mark "$SITE")" || (-d $keep && ! -e $ETC/$SITE.toml) ]] || continue
+		ctl remove "$SITE" >&2 || return 1
+		[[ -d $keep ]] || mkdir -m 0700 -- "$keep" || return 1
+		[[ -f $keep/keep-until ]] || echo $(($(date +%s) + KEEP_DAYS * 86400)) >"$keep/keep-until"
+		for f in "$ETC/$SITE.toml:config.toml" "$ETC/$SITE.d:keys" "$SITE_DATA/$SITE:data" "$BACKUPS/$SITE:backups"; do
+			[[ ! -e ${f%:*} ]] || mv -T -- "${f%:*}" "$keep/${f##*:}" || return 1
+		done
+		cp -p -- "$ETC/instances" "$ETC/instances.tmp"
+		grep -vxF -- "$line" "$ETC/instances" >"$ETC/instances.tmp" || true
+		mv -f -T -- "$ETC/instances.tmp" "$ETC/instances"
+		rm -f -- "$h"
+		log "cleared the half-built $SITE; what it held is in $keep"
+	done
+}
+
 preflight_provision() {
-	local avail
+	local avail looks can
 	reserved "$SITE" && { refuse 'reserved name'; return 1; }
-	grep -qxF -- "$SITE" < <(inventory_sites) && { refuse 'name in the inventory'; return 1; }
-	is_provisioned "$SITE" && { refuse 'name already provisioned'; return 1; }
-	[[ -e $ETC/$SITE.toml || -e $ETC/$SITE.d || -e $SITE_DATA/$SITE ]] && { refuse 'config or data left behind for this name'; return 1; }
 	route_dir_ok || { refuse "$NO_ROUTE_DIR"; return 1; }
 	if [[ -n ${CFG[TRAEFIK_DYNAMIC]:-} && -e $R${CFG[TRAEFIK_DYNAMIC]}/karb-$SITE.yml ]]; then
-		refuse 'a route file exists for this name'
+		# A half-built site's own route goes with it below.
+		grep -qsx "$SITE .*" "$WORK"/*/half || {
+			REFUSED_AS=name_taken
+			refuse 'a route file exists for this name'
+			return 1
+		}
+	fi
+	[[ -d $R${CFG[PACKS_DIR]}/$PACK && -f $R${CFG[PACKS_DIR]}/$PACK/pack.json ]] || { REFUSED_AS=old_pack; refuse 'unknown pack'; return 1; }
+	release_binary || { refuse 'unknown release'; return 1; }
+	# The look is asked of the pack itself, by the release that will apply
+	# it, before a name or a port is taken.
+	if [[ -n $LOOK ]]; then
+		looks=$(ctl pack-looks "$BINARY" "$R${CFG[PACKS_DIR]}/$PACK" 2>/dev/null) || { refuse 'the looks of this pack could not be read'; return 1; }
+		grep -qxF -- "$LOOK" <<<"$looks" || { refuse 'a look this pack does not have'; return 1; }
+	fi
+	# Sample data and colours that were asked for are never left out quietly:
+	# a release or a pack too old for them refuses the job.
+	if [[ -n $SAMPLE$PRIMARY$ACCENT ]]; then
+		can=$(ctl pack-flags "$BINARY" 2>/dev/null) || { REFUSED_AS=old_release; refuse 'what this release can apply could not be read'; return 1; }
+		if [[ -n $SAMPLE ]]; then
+			grep -qx demo <<<"$can" || { REFUSED_AS=old_release; refuse 'this release adds no sample data'; return 1; }
+			[[ -f $R${CFG[PACKS_DIR]}/$PACK/demo.json ]] || { REFUSED_AS=old_pack; refuse 'this pack has no sample data'; return 1; }
+		fi
+		if [[ -n $PRIMARY$ACCENT ]]; then
+			grep -qx colours <<<"$can" || { REFUSED_AS=old_release; refuse 'this release cannot set the colours'; return 1; }
+		fi
+	fi
+	clear_half || { refuse 'the half-built site under this name could not be cleared'; return 1; }
+	if grep -qxF -- "$SITE" < <(inventory_sites) || is_provisioned "$SITE" ||
+		[[ -e $ETC/$SITE.toml || -e $ETC/$SITE.d || -e $SITE_DATA/$SITE ]]; then
+		REFUSED_AS=name_taken
+		refuse 'the name is taken on this host and is left alone'
 		return 1
 	fi
-	[[ -d $R${CFG[PACKS_DIR]}/$PACK && -f $R${CFG[PACKS_DIR]}/$PACK/pack.json ]] || { refuse 'unknown pack'; return 1; }
-	release_binary || { refuse 'unknown release'; return 1; }
 	(($(inventory_sites | wc -l) < CFG[PROVISION_MAX_SITES])) || { refuse 'host full'; return 1; }
 	free_port || { refuse 'no free port'; return 1; }
 	avail=$(df -Pm -- "$DISK_PATH" | awk 'NR == 2 { print $4 }')
@@ -282,6 +399,7 @@ preflight_provision() {
 # After preflight: each step either succeeds or ends the job with its name.
 fail() { # fail <id> <step>
 	write_state "$1" "$VERB" "$2"
+	stamp_half "$1"
 	log "job $1: $VERB $SITE failed at $2; everything is kept for a person (runbook: failed provision)"
 }
 
@@ -297,15 +415,23 @@ token_ok() {
 do_provision() {
 	local id=$1 jd=$WORK/$1 site=$SITE
 	date +%s >>"$HISTORY"
-	echo "$site $site.${CFG[PROVISION_ZONE]} $PORT" >>"$ETC/instances"
+	echo "$site $site.${CFG[PROVISION_ZONE]} $PORT" >"$jd/line"
+	cat -- "$jd/line" >>"$ETC/instances"
 	step "$id" allocated
 	if ! ctl provision "$site" "$BINARY" ${LABEL:+"$LABEL"} >&2; then
+		rm -f -- "$jd/vars"
 		ctl suspend "$site" >&2 || true
 		fail "$id" provisioned
 		return
 	fi
 	step "$id" provisioned
-	if ! ctl pack-apply "$site" "$R${CFG[PACKS_DIR]}/$PACK" "$jd/vars" >&2; then
+	# The look first (`-` for none when something follows), then the rest.
+	local look_args=()
+	if [[ -n $LOOK || -n $SAMPLE$PRIMARY$ACCENT ]]; then look_args=("${LOOK:--}"); fi
+	if [[ -n $SAMPLE ]]; then look_args+=(sample); fi
+	if [[ -n $PRIMARY ]]; then look_args+=("primary=$PRIMARY"); fi
+	if [[ -n $ACCENT ]]; then look_args+=("accent=$ACCENT"); fi
+	if ! ctl pack-apply "$site" "$R${CFG[PACKS_DIR]}/$PACK" "$jd/vars" "${look_args[@]}" >&2; then
 		rm -f -- "$jd/vars"
 		ctl suspend "$site" >&2 || true
 		fail "$id" pack_applied
@@ -324,16 +450,47 @@ do_provision() {
 	fi
 	chown "$AGENT_UID:$AGENT_GID" "$jd/token"
 	chmod 0600 "$jd/token"
-	mv -f -T -- "$jd/token" "$RESULTS/$id.token"
 	step "$id" owner_created
 	if ! ctl smoke "$site" >&2; then
+		rm -f -- "$jd/token"
 		fail "$id" ready
 		return
 	fi
 	echo "$site" >>"$PROVISIONED"
+	# Only a site that passed its check hands out the owner's link; the token
+	# is in place before `ready` is, so no answer has one without the other.
+	mv -f -T -- "$jd/token" "$RESULTS/$id.token"
 	step "$id" ready
 	rm -rf --one-file-system -- "$jd"
 	log "job $id: $site ready"
+}
+
+# A new setup link for the owner of a site the runner made (#355): for an
+# owner whose link SMS never arrived. The site replaces the unused link and
+# refuses (exit 3) an owner who already signed in. The token takes the same
+# path as in do_provision.
+do_relink() {
+	local id=$1 jd=$WORK/$1 rc=0
+	echo "$(date +%s) $SITE" >>"$RELINKS"
+	ctl exec "$SITE" -- user setup-link --config "/etc/karb/$SITE.toml" owner >"$jd/token" || rc=$?
+	if ((rc == 3)); then
+		rm -rf --one-file-system -- "$jd"
+		write_state "$id" "$VERB" owner_active
+		log "job $id: $SITE: the owner has already signed in; no link issued"
+		return
+	fi
+	if ((rc != 0)) || ! token_ok "$jd/token"; then
+		rm -rf --one-file-system -- "$jd"
+		write_state "$id" "$VERB" link_issued
+		log "job $id: relink $SITE failed"
+		return
+	fi
+	chown "$AGENT_UID:$AGENT_GID" "$jd/token"
+	chmod 0600 "$jd/token"
+	mv -f -T -- "$jd/token" "$RESULTS/$id.token"
+	step "$id" link_issued
+	rm -rf --one-file-system -- "$jd"
+	log "job $id: $SITE link issued"
 }
 
 do_site_verb() { # suspend or resume a site the runner made
@@ -351,34 +508,39 @@ do_site_verb() { # suspend or resume a site the runner made
 # --- one job -----------------------------------------------------------------------
 process() {
 	local id=$1 jd=$WORK/$1 nfiles
-	VERB='' SITE='' PACK='' RELEASE='' STEPS=queued REASON='' PORT='' BINARY='' LABEL=''
+	VERB='' SITE='' PACK='' RELEASE='' LOOK='' SAMPLE='' PRIMARY='' ACCENT='' STEPS=queued REASON='' REFUSED_AS='' PORT='' BINARY='' LABEL=''
 
 	# Same id again (a retry after a timeout): one job, one site.
-	if [[ -e $STATE/$id || -e $jd ]]; then
+	if [[ -e $STATE/$id ]]; then
 		log "job $id: already taken; the duplicate is dropped"
 		drop "$id" job
 		drop "$id" vars
 		return
 	fi
+	# A folder with no state is a run that stopped before it began the job.
+	rm -rf --one-file-system -- "$jd"
 	nfiles=$(find "$SPOOL" -mindepth 1 -maxdepth 1 -printf . | wc -c)
 	mkdir -m 0700 -- "$jd"
 
 	if ! take "$id" "$nfiles"; then
 		log "job $id: refused: $REASON"
-		write_state "$id" "${VERB:-unknown}" preflight
+		write_state "$id" "${VERB:-unknown}" "${REFUSED_AS:-preflight}"
 		rm -f -- "$jd/vars"
 		drop "$id" job
 		drop "$id" vars
 		rm -rf --one-file-system -- "$jd"
 		return
 	fi
+	echo "$id" >"$RUNNING"
 	# The agent sees `queued` from the state file before the name goes.
 	write_state "$id" "$VERB"
 	drop "$id" job
 	case $VERB in
 	provision) do_provision "$id" ;;
+	relink) do_relink "$id" ;;
 	*) do_site_verb "$id" ;;
 	esac
+	rm -f -- "$RUNNING"
 }
 
 # take <id> <files in the spool>: everything before the first change.
@@ -395,6 +557,16 @@ take() {
 	(($2 <= CFG[SPOOL_MAX_FILES])) || { refuse 'spool over SPOOL_MAX_FILES'; return 1; }
 	if [[ $VERB != provision ]]; then
 		is_provisioned "$SITE" || { refuse 'not a site this runner provisioned'; return 1; }
+		if [[ $VERB == relink ]]; then
+			# A relink writes no route file, so the route directory is
+			# not its concern: an owner still gets a link while it is
+			# out of reach.
+			if (($(relinks_today "$SITE") >= CFG[RELINK_MAX_PER_SITE_PER_DAY])); then
+				refuse 'daily setup-link limit for this site'
+				return 1
+			fi
+			return 0
+		fi
 		route_dir_ok || { refuse "$NO_ROUTE_DIR"; return 1; }
 		return 0
 	fi
@@ -408,13 +580,87 @@ take() {
 	preflight_provision
 }
 
+# --- a job that was begun and not finished -------------------------------------------
+# Under the lock no other run is working, so a job named in $RUNNING stopped
+# half way. It is marked failed at the step it was in, and a half-built site
+# goes behind its paused page at once.
+recover() {
+	local id jd last next
+	[[ -f $RUNNING ]] || return 0
+	id=$(head -c 32 -- "$RUNNING")
+	jd=$WORK/$id
+	if [[ ! $id =~ ^[0-9a-f]{32}$ || ! -f $STATE/$id ]] || grep -q '^failed=' "$STATE/$id" ||
+		! parse_job "$jd/job" "$id"; then
+		rm -f -- "$RUNNING"
+		return 0
+	fi
+	STEPS=$(sed -n 's/^steps=//p' "$STATE/$id")
+	last=${STEPS##*,}
+	case $VERB:$last in
+	provision:queued) next=allocated ;;
+	provision:allocated) next=provisioned ;;
+	provision:provisioned) next=pack_applied ;;
+	provision:pack_applied) next=owner_created ;;
+	provision:owner_created) next=ready ;;
+	suspend:queued) next=suspended ;;
+	resume:queued) next=resumed ;;
+	*) next='' ;;
+	esac
+	rm -f -- "$jd/vars"
+	if [[ $VERB == provision && $next == ready ]] && is_provisioned "$SITE"; then
+		# Stopped after the check passed: the site did get there.
+		[[ ! -f $jd/token ]] || mv -f -T -- "$jd/token" "$RESULTS/$id.token"
+		step "$id" ready
+		rm -rf --one-file-system -- "$jd"
+	elif [[ -n $next ]]; then
+		rm -f -- "$jd/token" "$RESULTS/$id.token"
+		write_state "$id" "$VERB" "$next"
+		if [[ $VERB == provision && -f $jd/line ]] && grep -qxF -- "$(<"$jd/line")" "$ETC/instances"; then
+			ctl suspend "$SITE" >&2 || log "job $id: $SITE could not be paused"
+			stamp_half "$id"
+		fi
+		log "job $id: $VERB $SITE was interrupted at $next"
+	fi
+	rm -f -- "$RUNNING"
+}
+
+# What clearing set aside goes once its keep-until has passed.
+sweep_cleared() {
+	local k until
+	for k in "$WORK"/*/cleared/keep-until; do
+		[[ -f $k ]] || continue
+		# A clearing still to be finished needs what is here to go on.
+		[[ ! -f ${k%/cleared/keep-until}/half ]] || continue
+		until=$(<"$k")
+		[[ $until =~ ^[0-9]{1,12}$ ]] || continue
+		(($(date +%s) >= until)) || continue
+		rm -rf --one-file-system -- "${k%/keep-until}"
+		log "removed what was cleared more than $KEEP_DAYS days ago"
+	done
+}
+
+# The runner cannot use its own settings: every waiting job says so, rather
+# than wait without a word.
+refuse_waiting() {
+	local f id
+	for f in "$SPOOL"/*.job; do
+		id=${f##*/}
+		id=${id%.job}
+		[[ $id =~ ^[0-9a-f]{32}$ && (-e $f || -L $f) ]] || continue
+		if [[ ! -e $STATE/$id ]]; then
+			STEPS=queued
+			write_state "$id" unknown host_config
+		fi
+		drop "$id" job
+		drop "$id" vars
+	done
+}
+
 # --- main ----------------------------------------------------------------------------
 agent_ids
-read_config
 check_dir "$BASE" -
 check_dir "$SPOOL" "$AGENT_GID"
 check_dir "$RESULTS" "$AGENT_GID"
-check_root_file "$ETC/instances"
 [[ -d $STATE ]] || mkdir -m 0755 -- "$STATE"
 [[ -d $WORK ]] || mkdir -m 0700 -- "$WORK"
 check_dir "$STATE" -
@@ -424,6 +670,13 @@ check_dir "$WORK" -
 # finds whatever arrived meanwhile.
 exec 9>"$LOCK"
 flock 9
+
+# Before anything else: it needs none of our settings.
+recover
+sweep_cleared
+if ! (read_config && check_root_file "$ETC/instances") 2>/dev/null; then refuse_waiting; fi
+read_config
+check_root_file "$ETC/instances"
 
 # Names the agent never writes are removed unopened, so the loop ends.
 find "$SPOOL" -mindepth 1 -maxdepth 1 -name '*.job' -regextype posix-extended \

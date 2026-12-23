@@ -132,3 +132,27 @@ async fn odd_queries_give_a_page_or_not_found_never_an_error() {
         );
     }
 }
+
+#[tokio::test]
+async fn without_a_licence_the_flow_starts_with_a_search() {
+    let (app, _d) = site(true).await;
+    let (status, start) = get(&app, "/assessment").await;
+    assert_eq!(status, StatusCode::OK, "{start}");
+    assert!(
+        start.contains(r#"<form class="lead" method="get" action="/assessment" role="search">"#),
+        "{start}"
+    );
+    assert!(!start.contains("/assessment?l=42"), "nothing is listed yet");
+    // A search lists the licence, leading to the choice of applicant; the
+    // source text is shown as text.
+    let (status, found) = get(&app, "/assessment?q=%D9%BE%D8%B1%D9%88%D8%A7%D9%86%D9%87").await;
+    assert_eq!(status, StatusCode::OK, "{found}");
+    assert!(found.contains(r#"href="/assessment?l=42""#), "{found}");
+    assert!(!found.contains("<script>x"), "{found}");
+    assert!(!found.contains("None"), "{found}");
+    // The roadmap without a licence points to the start and stays out of the index.
+    let (status, roadmap) = get(&app, "/roadmap").await;
+    assert_eq!(status, StatusCode::OK, "{roadmap}");
+    assert!(roadmap.contains(r#"href="/assessment""#), "{roadmap}");
+    assert!(roadmap.contains(r#"<meta name="robots" content="noindex, nofollow">"#));
+}

@@ -1,21 +1,30 @@
 {
   "id": "salon",
-  "version": 2,
+  "version": 3,
   "layout": true,
-  "modules": ["appointments", "leads"],
+  "modules": [
+    "appointments",
+    "leads"
+  ],
   "theme": {
     "preset": "custom",
-    "primary": "#7A2E58",
-    "accent": "#D9A441",
-    "look": "neo",
-    "type_pair": "vazirmatn-display",
+    "primary": "#8A2566",
+    "accent": "#FFC4A3",
+    "look": "nature",
+    "type_pair": "estedad",
     "roundness": "round",
     "density": "comfortable",
     "motion": "expressive",
-    "derivation_version": 1
+    "derivation_version": 1,
+    "scales": {
+      "type": {
+        "heading_weight": 300,
+        "display": 6
+      }
+    }
   },
   "brain": {
-    "name": "{{business_name|سالن زیبایی}}",
+    "name": "{{business_name|سالن زیبایی نمونه}}",
     "industry": "آرایش و زیبایی",
     "services": [
       {
@@ -26,7 +35,7 @@
       {
         "name": "رنگ مو",
         "price": null,
-        "note": "رنگ کامل یا ریشه با رنگ‌های استاندارد."
+        "note": "رنگ کامل یا ریشه."
       },
       {
         "name": "هایلایت و بالیاژ",
@@ -56,10 +65,13 @@
     "faqs": []
   },
   "site": {
-    "name": "{{business_name|سالن زیبایی}}",
-    "tagline": "نوبت آنلاین، همان ساعتی که می‌خواهید",
+    "name": "{{business_name|سالن زیبایی نمونه}}",
+    "tagline": "{{tagline|نوبت آنلاین، همان ساعتی که می‌خواهید}}",
     "primary_color": "#7A2E58",
     "show_tagline": true
+  },
+  "phone": {
+    "fold_menu": true
   },
   "chrome": {
     "menu": [
@@ -76,10 +88,6 @@
         "href": "/services"
       },
       {
-        "label": "نمونه‌کار",
-        "href": "/gallery"
-      },
-      {
         "label": "تماس",
         "href": "/contact"
       }
@@ -88,12 +96,68 @@
     "header_cta_href": "/nobat",
     "footer_links": [
       {
+        "label": "اینستاگرام",
+        "href": "{{instagram|#}}"
+      },
+      {
+        "label": "بله (نمونه)",
+        "href": "#"
+      },
+      {
         "label": "حریم خصوصی",
         "href": "/privacy"
       }
     ],
-    "header_variant": "centered"
+    "header_variant": "centered",
+    "footer_variant": "columns"
   },
+  "directions": [
+    {
+      "id": "soft",
+      "label": "ملایم و روشن",
+      "about": "صورتی خاکی با خط استعداد؛ آغاز صفحه وسط‌چین و خدمات به‌صورت فهرست.",
+      "theme": {
+        "preset": "custom",
+        "primary": "#9C5A6B",
+        "accent": "#3F7D74",
+        "look": "soft",
+        "type_pair": "estedad",
+        "roundness": "round",
+        "density": "comfortable",
+        "motion": "subtle",
+        "derivation_version": 1
+      },
+      "variants": {
+        "home": {
+          "hero": "centered",
+          "home-services": "list",
+          "steps": "grid"
+        }
+      }
+    },
+    {
+      "id": "bold",
+      "label": "پررنگ و شب",
+      "about": "مشکی و طلایی با تیتر لاله‌زار؛ پرسش‌ها باز.",
+      "theme": {
+        "preset": "custom",
+        "primary": "#2A2330",
+        "accent": "#C99A3B",
+        "look": "bento",
+        "type_pair": "lalezar-vazirmatn",
+        "roundness": "soft",
+        "density": "comfortable",
+        "motion": "expressive",
+        "derivation_version": 1
+      },
+      "variants": {
+        "home": {
+          "faq": "open",
+          "hours": "compact"
+        }
+      }
+    }
+  ],
   "pages": [
     {
       "slug": "home",
@@ -104,36 +168,169 @@
           {
             "blocks": [
               {
-                "id": "notice",
-                "type": "text",
-                "props": {
-                  "markdown": "**این یک سایت نمونه است.** سالن، همکاران، قیمت‌ها و نوبت‌ها ساختگی‌اند تا ببینید سایت شما با کاربافت چه شکلی می‌شود. پیامکی فرستاده نمی‌شود و نوبت یا خریدی واقعی ثبت نمی‌شود."
-                }
-              }
-            ]
-          },
-          {
-            "blocks": [
-              {
                 "id": "hero-frame",
                 "type": "box",
                 "props": {},
                 "style": {
-                  "surface": "brand",
-                  "pad": "l",
-                  "radius": "card"
+                  "pad": "l"
                 },
                 "children": [
                   {
                     "id": "hero",
                     "type": "hero",
                     "props": {
-                      "title": "{{business_name|سالن زیبایی}}",
+                      "title": "{{business_name|سالن زیبایی نمونه}}",
                       "subtitle": "مو، ناخن و پوست در {{city|شهر شما}}؛ نوبت را آنلاین بگیرید",
                       "cta_label": "نوبت آنلاین",
-                      "cta_href": "/nobat"
+                      "cta_href": "/nobat",
+                      "image_src": "media/hero-drawing.jpg",
+                      "image_alt": "نقاشی رشته‌های رنگ مو"
                     },
+                    "variant": "split",
                     "version": 2
+                  }
+                ]
+              }
+            ],
+            "band": "brand"
+          },
+          {
+            "spacing": "tight",
+            "blocks": [
+              {
+                "id": "promise",
+                "type": "cards",
+                "props": {
+                  "items": [
+                    {
+                      "title": "نوبت آنلاین"
+                    },
+                    {
+                      "title": "انتخاب مواد با مشورت شما"
+                    },
+                    {
+                      "title": "مشاوره پیش از کار"
+                    },
+                    {
+                      "title": "قیمت روشن پیش از شروع"
+                    }
+                  ]
+                },
+                "variant": "strip"
+              }
+            ]
+          },
+          {
+            "band": "muted",
+            "blocks": [
+              {
+                "id": "home-services",
+                "type": "services",
+                "props": {
+                  "title": "خدمات",
+                  "intro": "خدمات ما در یک نگاه؛ قیمت‌ها در صفحهٔ خدمات است.",
+                  "items": [
+                    {
+                      "name": "کوتاهی مو",
+                      "description": "کوتاهی و حالت‌دهی با مشاورهٔ مدل."
+                    },
+                    {
+                      "name": "رنگ مو",
+                      "description": "رنگ کامل یا ریشه."
+                    },
+                    {
+                      "name": "هایلایت و بالیاژ",
+                      "description": "روشن کردن بخشی از مو با تکنیک دلخواه."
+                    },
+                    {
+                      "name": "کاشت و ترمیم ناخن",
+                      "description": "کاشت ژل یا پودر و ترمیم."
+                    },
+                    {
+                      "name": "اصلاح و لیفت ابرو",
+                      "description": "اصلاح، رنگ و لیفت ابرو."
+                    },
+                    {
+                      "name": "پاکسازی پوست",
+                      "description": "پاکسازی عمیق و ماسک متناسب با پوست."
+                    }
+                  ],
+                  "note": "قیمت‌ها نمونه‌اند؛ قیمت دقیق به طول و حجم مو بستگی دارد."
+                },
+                "variant": "cards",
+                "version": 2
+              },
+              {
+                "id": "home-services-more",
+                "type": "actions",
+                "props": {
+                  "buttons": [
+                    {
+                      "label": "همهٔ خدمات و قیمت‌ها",
+                      "kind": "link",
+                      "href": "/services"
+                    }
+                  ]
+                },
+                "variant": "inline"
+              }
+            ]
+          },
+          {
+            "spacing": "loose",
+            "blocks": [
+              {
+                "id": "steps",
+                "type": "cards",
+                "props": {
+                  "title": "نوبت شما در سه گام",
+                  "items": [
+                    {
+                      "title": "خدمت و همکار را انتخاب کنید",
+                      "body": "در صفحهٔ «نوبت آنلاین» خدمت، همکار و ساعت خالی را ببینید."
+                    },
+                    {
+                      "title": "مشاورهٔ پیش از کار",
+                      "body": "پیش از شروع، مدل، رنگ و قیمت دقیق را با هم مرور می‌کنیم."
+                    },
+                    {
+                      "title": "مراقبت پس از کار",
+                      "body": "می‌گوییم در خانه چه کنید تا نتیجه بیشتر بماند."
+                    }
+                  ]
+                },
+                "variant": "list",
+                "version": 2
+              }
+            ]
+          },
+          {
+            "blocks": [
+              {
+                "id": "know-row",
+                "type": "grid",
+                "props": {},
+                "style": {
+                  "columns": {
+                    "base": "1",
+                    "tablet": "2"
+                  },
+                  "gap": "l"
+                },
+                "children": [
+                  {
+                    "id": "before",
+                    "type": "text",
+                    "props": {
+                      "markdown": "## پیش از آمدن\n\n- دو روز پیش از رنگ، مو را نشویید\n- عکس مدلی را که می‌خواهید همراه بیاورید\n- حساسیت پوستی یا دارویی را بگویید\n- برای مراجعهٔ اول، تست حساسیت لازم است"
+                    }
+                  },
+                  {
+                    "id": "pay",
+                    "type": "text",
+                    "props": {
+                      "markdown": "## پرداخت و لغو\n\n- کارت‌خوان در سالن\n- بیعانه برای کارهای طولانی (نمونه)\n- برای لغو نوبت زودتر خبر دهید\n- بسته‌های چندجلسه‌ای با تخفیف (نمونه)"
+                    }
                   }
                 ]
               }
@@ -143,74 +340,50 @@
             "band": "muted",
             "blocks": [
               {
-                "id": "why-row",
-                "type": "grid",
-                "props": {},
-                "style": {
-                  "columns": {
-                    "base": "1",
-                    "desktop": "2"
-                  },
-                  "gap": "l"
-                },
-                "children": [
-                  {
-                    "id": "why",
-                    "type": "cards",
-                    "props": {
-                      "title": "چرا ما",
-                      "items": [
-                        {
-                          "title": "بدون انتظار",
-                          "body": "ساعت خالی هر همکار را ببینید و رزرو کنید."
-                        },
-                        {
-                          "title": "مواد استاندارد",
-                          "body": "رنگ و مواد مجاز با تاریخ معتبر."
-                        },
-                        {
-                          "title": "بهداشت",
-                          "body": "ابزار استریل و یک‌بارمصرف برای هر مشتری."
-                        }
-                      ]
+                "id": "faq",
+                "type": "faq",
+                "props": {
+                  "title": "پرسش‌های متداول",
+                  "items": [
+                    {
+                      "question": "نوبت آنلاین چطور است؟",
+                      "answer": "خدمت و همکار و زمان را انتخاب کنید؛ نوبت همان لحظه ثبت می‌شود."
                     },
-                    "version": 2
-                  },
-                  {
-                    "id": "faq",
-                    "type": "faq",
-                    "props": {
-                      "title": "پرسش‌های متداول",
-                      "items": [
-                        {
-                          "question": "نوبت آنلاین چطور است؟",
-                          "answer": "خدمت و همکار و زمان را انتخاب کنید؛ نوبت همان لحظه ثبت می‌شود."
-                        },
-                        {
-                          "question": "برای رنگ مو باید تست بدهم؟",
-                          "answer": "برای مراجعهٔ اول، تست حساسیت را چند روز پیش از نوبت انجام می‌دهیم."
-                        },
-                        {
-                          "question": "قیمت‌ها قطعی است؟",
-                          "answer": "قیمت به طول و حجم مو بستگی دارد؛ پیش از شروع کار قیمت دقیق را می‌گوییم."
-                        }
-                      ]
+                    {
+                      "question": "برای رنگ مو باید تست بدهم؟",
+                      "answer": "برای مراجعهٔ اول، تست حساسیت را چند روز پیش از نوبت انجام می‌دهیم."
                     },
-                    "variant": "open"
-                  }
-                ]
+                    {
+                      "question": "قیمت‌ها قطعی است؟",
+                      "answer": "قیمت به طول و حجم مو بستگی دارد؛ پیش از شروع کار قیمت دقیق را می‌گوییم."
+                    },
+                    {
+                      "question": "اگر نتوانم بیایم چه کنم؟",
+                      "answer": "تا چند ساعت پیش از نوبت تماس بگیرید یا پیام بدهید تا زمان به نفر بعد برسد."
+                    },
+                    {
+                      "question": "برای عروس و مراسم هم نوبت می‌دهید؟",
+                      "answer": "بله؛ برای مراسم از چند هفته پیش فرم را پر کنید تا روز و همکار را با هم هماهنگ کنیم."
+                    },
+                    {
+                      "question": "پرداخت چطور است؟",
+                      "answer": "کارت‌خوان در سالن هست؛ برای کارهای طولانی بیعانه هنگام رزرو گرفته می‌شود (نمونه)."
+                    }
+                  ]
+                }
               }
             ]
           },
           {
+            "band": "light",
             "blocks": [
               {
                 "id": "contact-box",
                 "type": "box",
                 "props": {},
                 "style": {
-                  "surface": "light",
-                  "pad": "xl",
+                  "surface": "muted",
+                  "pad": "l",
                   "radius": "card"
                 },
                 "children": [
@@ -224,6 +397,76 @@
                     }
                   }
                 ]
+              }
+            ]
+          },
+          {
+            "blocks": [
+              {
+                "id": "where-row",
+                "type": "grid",
+                "props": {},
+                "style": {
+                  "columns": {
+                    "base": "1",
+                    "tablet": "2"
+                  },
+                  "gap": "l"
+                },
+                "children": [
+                  {
+                    "id": "address",
+                    "type": "contact",
+                    "props": {
+                      "title": "نشانی و تماس",
+                      "address": "{{address|خیابان نمونه، پلاک ۱۲، طبقهٔ اول (نشانی نمونه)}}",
+                      "phone": "{{phone?}}",
+                      "mobile": "{{mobile|0900-000-0000}}",
+                      "map_href": "{{map_link?}}"
+                    },
+                    "variant": "card"
+                  },
+                  {
+                    "id": "hours",
+                    "type": "hours",
+                    "props": {
+                      "title": "ساعت کاری",
+                      "rows": [
+                        {
+                          "days": "روزها و ساعت‌ها",
+                          "hours": "{{hours|شنبه تا پنجشنبه ۱۰ تا ۲۰ (نمونه)}}"
+                        }
+                      ],
+                      "note": "جمعه‌ها و تعطیلات رسمی فقط با نوبت قبلی."
+                    },
+                    "variant": "table"
+                  }
+                ]
+              },
+              {
+                "id": "call",
+                "type": "actions",
+                "props": {
+                  "title": "همین حالا تماس بگیرید",
+                  "buttons": [
+                    {
+                      "label": "تماس",
+                      "kind": "call",
+                      "href": "tel:{{mobile_tel|+989000000000}}"
+                    },
+                    {
+                      "label": "پیامک",
+                      "kind": "sms",
+                      "href": "sms:{{mobile_tel|+989000000000}}"
+                    },
+                    {
+                      "label": "نوبت آنلاین",
+                      "kind": "link",
+                      "href": "/nobat"
+                    }
+                  ]
+                },
+                "variant": "band"
               }
             ]
           }
@@ -272,7 +515,7 @@
                     },
                     {
                       "name": "رنگ مو",
-                      "description": "رنگ کامل یا ریشه با رنگ‌های استاندارد.",
+                      "description": "رنگ کامل یا ریشه.",
                       "price": "از ۲ میلیون تومان"
                     },
                     {
@@ -308,17 +551,99 @@
     {
       "slug": "gallery",
       "title": "نمونه‌کار",
-      "published": true,
+      "published": false,
       "doc": {
         "sections": [
           {
             "blocks": [
               {
-                "id": "gallery",
+                "id": "intro",
                 "type": "text",
                 "props": {
-                  "markdown": "## نمونه‌کارها\n\nعکس کارهای خودتان را از پیشخوان این‌جا بگذارید. در این نمونه، جای عکس‌ها خالی است."
+                  "markdown": "## نمونه‌کارها\n\nچند عکس نمونه؛ عکس کارهای خودتان را، با اجازهٔ مشتری، از پیشخوان جایگزین کنید."
                 }
+              }
+            ]
+          },
+          {
+            "blocks": [
+              {
+                "id": "gallery",
+                "type": "gallery",
+                "props": {
+                  "title": "کارهای اخیر",
+                  "items": [
+                    {
+                      "image_src": "media/work-1.webp",
+                      "image_alt": "عکس نمونه؛ جای عکس نمونه‌کار رنگ مو",
+                      "caption": "رنگ و هایلایت (نمونه)"
+                    },
+                    {
+                      "image_src": "media/work-2.webp",
+                      "image_alt": "عکس نمونه؛ جای عکس نمونه‌کار ناخن",
+                      "caption": "کاشت ناخن (نمونه)"
+                    },
+                    {
+                      "image_src": "media/work-3.webp",
+                      "image_alt": "عکس نمونه؛ جای عکس نمونه‌کار کوتاهی",
+                      "caption": "کوتاهی و حالت‌دهی (نمونه)"
+                    },
+                    {
+                      "image_src": "media/work-4.webp",
+                      "image_alt": "عکس نمونه؛ جای عکس نمونه‌کار ابرو",
+                      "caption": "لیفت ابرو (نمونه)"
+                    }
+                  ]
+                },
+                "variant": "grid"
+              }
+            ]
+          },
+          {
+            "band": "muted",
+            "blocks": [
+              {
+                "id": "space",
+                "type": "gallery",
+                "props": {
+                  "title": "فضای سالن",
+                  "items": [
+                    {
+                      "image_src": "media/space-1.webp",
+                      "image_alt": "عکس نمونه؛ جای عکس سالن",
+                      "caption": "نمای سالن"
+                    },
+                    {
+                      "image_src": "media/space-2.webp",
+                      "image_alt": "عکس نمونه؛ جای عکس میز کار",
+                      "caption": "میز کار"
+                    },
+                    {
+                      "image_src": "media/salon.webp",
+                      "image_alt": "عکس نمونه؛ جای عکس پذیرش",
+                      "caption": "پذیرش"
+                    }
+                  ]
+                },
+                "variant": "grid"
+              }
+            ]
+          },
+          {
+            "blocks": [
+              {
+                "id": "book",
+                "type": "actions",
+                "props": {
+                  "buttons": [
+                    {
+                      "label": "نوبت بگیرید",
+                      "kind": "link",
+                      "href": "/nobat"
+                    }
+                  ]
+                },
+                "variant": "inline"
               }
             ]
           }
@@ -334,6 +659,52 @@
           {
             "blocks": [
               {
+                "id": "contact-row",
+                "type": "grid",
+                "props": {},
+                "style": {
+                  "columns": {
+                    "base": "1",
+                    "tablet": "2"
+                  },
+                  "gap": "l"
+                },
+                "children": [
+                  {
+                    "id": "address",
+                    "type": "contact",
+                    "props": {
+                      "title": "نشانی و تماس",
+                      "address": "{{address|خیابان نمونه، پلاک ۱۲، طبقهٔ اول (نشانی نمونه)}}",
+                      "phone": "{{phone?}}",
+                      "mobile": "{{mobile|0900-000-0000}}",
+                      "map_href": "{{map_link?}}"
+                    },
+                    "variant": "card"
+                  },
+                  {
+                    "id": "hours",
+                    "type": "hours",
+                    "props": {
+                      "title": "ساعت کاری",
+                      "rows": [
+                        {
+                          "days": "روزها و ساعت‌ها",
+                          "hours": "{{hours|شنبه تا پنجشنبه ۱۰ تا ۲۰ (نمونه)}}"
+                        }
+                      ],
+                      "note": "جمعه‌ها و تعطیلات رسمی فقط با نوبت قبلی."
+                    },
+                    "variant": "table"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "band": "light",
+            "blocks": [
+              {
                 "id": "contact-box",
                 "type": "box",
                 "props": {},
@@ -347,7 +718,7 @@
                     "id": "intro",
                     "type": "text",
                     "props": {
-                      "markdown": "**ساعت کار:** شنبه تا پنجشنبه ۱۰ تا ۲۰\n\nبرای نوبت از [نوبت آنلاین](/nobat) استفاده کنید؛ برای پرسش‌های دیگر فرم زیر را پر کنید."
+                      "markdown": "برای نوبت از [نوبت آنلاین](/nobat) استفاده کنید؛ برای پرسش‌های دیگر فرم زیر را پر کنید."
                     }
                   },
                   {
@@ -360,6 +731,35 @@
                     }
                   }
                 ]
+              }
+            ]
+          },
+          {
+            "blocks": [
+              {
+                "id": "call",
+                "type": "actions",
+                "props": {
+                  "title": "تماس با سالن",
+                  "buttons": [
+                    {
+                      "label": "تماس",
+                      "kind": "call",
+                      "href": "tel:{{mobile_tel|+989000000000}}"
+                    },
+                    {
+                      "label": "پیامک",
+                      "kind": "sms",
+                      "href": "sms:{{mobile_tel|+989000000000}}"
+                    },
+                    {
+                      "label": "نوبت آنلاین",
+                      "kind": "link",
+                      "href": "/nobat"
+                    }
+                  ]
+                },
+                "variant": "band"
               }
             ]
           }
@@ -410,8 +810,8 @@
       "type": "provider",
       "key": "s1",
       "data": {
-        "name": "مریم نمونه",
-        "title": "متخصص رنگ و مو",
+        "name": "همکار رنگ و مو",
+        "title": "رنگ و مو",
         "location": "@main"
       }
     },
@@ -419,8 +819,8 @@
       "type": "provider",
       "key": "s2",
       "data": {
-        "name": "نگار نمونه",
-        "title": "متخصص ناخن",
+        "name": "همکار ناخن",
+        "title": "ناخن",
         "location": "@main"
       }
     },
@@ -428,8 +828,8 @@
       "type": "provider",
       "key": "s3",
       "data": {
-        "name": "الهام نمونه",
-        "title": "متخصص پوست و ابرو",
+        "name": "همکار پوست و ابرو",
+        "title": "پوست و ابرو",
         "location": "@main"
       }
     },
@@ -449,7 +849,7 @@
       "key": "color",
       "data": {
         "name": "رنگ مو",
-        "description": "رنگ کامل یا ریشه با رنگ‌های استاندارد.",
+        "description": "رنگ کامل یا ریشه.",
         "duration_min": 120,
         "price_text": "از ۲ میلیون تومان",
         "location": "@main"

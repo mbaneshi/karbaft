@@ -11,6 +11,9 @@
 			"density": "comfortable",
 			"motion": "subtle",
 			"derivation_version": 1
+		},
+		"palette": {
+			"blends": { "blend-1": { "from": "accent" }, "blend-2": { "from": "tone-1", "to": "tone-2" }, "blend-3": { "from": "tone-4" } }
 		}
 	},
 	"law": {
@@ -24,6 +27,9 @@
 			"density": "comfortable",
 			"motion": "subtle",
 			"derivation_version": 1
+		},
+		"palette": {
+			"blends": { "blend-1": { "from": "accent" }, "blend-2": { "from": "tone-1", "to": "tone-2" }, "blend-3": { "from": "tone-4" } }
 		}
 	},
 	"light-accent": {
@@ -37,6 +43,9 @@
 			"density": "compact",
 			"motion": "expressive",
 			"derivation_version": 1
+		},
+		"palette": {
+			"blends": { "blend-1": { "from": "accent" }, "blend-2": { "from": "tone-1", "to": "tone-2" }, "blend-3": { "from": "tone-4" } }
 		}
 	},
 	"publish": {
@@ -165,6 +174,25 @@
 					"tablet": 30,
 					"desktop": 40
 				}
+			}
+		}
+	},
+	"steps": {
+		"port": 4311,
+		"theme": {
+			"preset": "custom",
+			"primary": "#11262D",
+			"accent": "#F2B84B",
+			"type_pair": "vazirmatn",
+			"roundness": "soft",
+			"density": "comfortable",
+			"motion": "subtle",
+			"derivation_version": 1,
+			"scales": { "type": { "2xl": 3 } },
+			"palette": {
+				"ground": "#FFF8ED",
+				"tones": { "tone-2": "#38C8BE", "tone-5": "#E76F51" },
+				"blends": { "blend-1": { "from": "tone-2" }, "blend-2": { "from": "tone-5", "to": "tone-2" }, "blend-3": { "from": "primary" } }
 			}
 		}
 	}

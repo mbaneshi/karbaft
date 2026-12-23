@@ -238,7 +238,7 @@ fn ensure(start: Oklch, surfaces: &[Rgb], min: f64) -> Option<(Rgb, bool)> {
 
 /// Text that reads on every one of `fills`: a near-white or near-black
 /// tinted with the brand hue, else pure white or black.
-fn text_on(fills: &[Rgb], hue: f64) -> Option<Rgb> {
+pub(super) fn text_on(fills: &[Rgb], hue: f64) -> Option<Rgb> {
     let light = Oklch::new(0.985, 0.012, hue).to_rgb();
     let dark = Oklch::new(0.2, 0.03, hue).to_rgb();
     let (first, pure_first, second, pure_second) = if worst(light, fills) >= worst(dark, fills) {
@@ -333,7 +333,19 @@ impl Builder {
         fallback: Rgb,
     ) -> Rgb {
         let s: Vec<Rgb> = surfaces.iter().map(|n| self.get(n)).collect();
-        let (c, moved) = ensure(start, &s, min).unwrap_or((fallback, true));
+        self.ensure_on(name, start, &s, min, fallback)
+    }
+
+    /// [`Builder::ensure`] against colours given as such.
+    fn ensure_on(
+        &mut self,
+        name: &'static str,
+        start: Oklch,
+        s: &[Rgb],
+        min: f64,
+        fallback: Rgb,
+    ) -> Rgb {
+        let (c, moved) = ensure(start, s, min).unwrap_or((fallback, true));
         if moved {
             self.adjusted.insert(name);
         }
@@ -360,10 +372,19 @@ const STATES: [(&str, f64, f64); 4] = [
 
 /// Lightness, chroma and hue of the brand primary, and the small chroma
 /// neutrals are tinted with.
-struct Hue {
+pub(super) struct Hue {
     p: Oklch,
-    h: f64,
+    pub(super) h: f64,
     nc: f64,
+}
+
+pub(super) fn hue(input: &Input) -> Hue {
+    let p = input.primary.to_oklch();
+    Hue {
+        p,
+        h: p.h,
+        nc: (p.c * 0.15).min(0.012),
+    }
 }
 
 impl Hue {
@@ -396,7 +417,12 @@ fn mode_tokens(
     let three = &all[..3];
     let two = &all[..2];
     if light {
-        b.set("color.surface.page", hue.n(0.985, 0.5).to_rgb());
+        // The site's own ground, when it is inside the paper range.
+        let page = super::palette::ground(input);
+        b.set(
+            "color.surface.page",
+            page.unwrap_or_else(|| hue.n(0.985, 0.5).to_rgb()),
+        );
         b.set("color.surface.raised", Rgb::WHITE);
         b.set("color.surface.sunken", hue.n(0.955, 1.0).to_rgb());
         b.set("color.surface.hover", hue.t(0.95, 0.25, 0.03).to_rgb());
@@ -518,31 +544,49 @@ fn band_tokens(
     } else {
         "accent"
     };
+    scheme_tokens(input, hue, &scope, field, page, raised, &[], brand_start)
+}
+
+/// The twelve tokens of one scheme: a band, or a step of the site's
+/// palette. `more` are further colours the scheme's surface shows (a
+/// blend's lightest and darkest point); every token passes against them too.
+#[allow(clippy::too_many_arguments)]
+pub(super) fn scheme_tokens(
+    input: &Input,
+    hue: &Hue,
+    scope: &str,
+    field: &'static str,
+    page: Rgb,
+    raised: Rgb,
+    more: &[Rgb],
+    brand_start: Option<Oklch>,
+) -> Result<(ModeTokens, BTreeSet<&'static str>), Refusal> {
     let mut b = Builder::new();
     b.set("color.surface.page", page);
     b.set("color.surface.raised", raised);
+    let on: Vec<Rgb> = [raised].into_iter().chain(more.iter().copied()).collect();
     let text = text_on_fill(
         field,
-        &scope,
+        scope,
         "color.text.default",
         "color.surface.page",
         page,
-        &[raised],
+        &on,
         hue.h,
     )?;
     b.set("color.text.default", text);
-    let two = ["color.surface.page", "color.surface.raised"];
+    let two: Vec<Rgb> = [page].into_iter().chain(on).collect();
     let (pl, tl) = (page.to_oklch().l, text.to_oklch().l);
     let lerp = |k: f64| hue.n(pl + (tl - pl) * k, 2.0);
-    b.ensure("color.text.muted", lerp(0.7), &two, TEXT, text);
+    b.ensure_on("color.text.muted", lerp(0.7), &two, TEXT, text);
     match brand_start {
-        Some(s) => b.ensure("color.text.brand", s, &two, TEXT, text),
+        Some(s) => b.ensure_on("color.text.brand", s, &two, TEXT, text),
         None => b.set("color.text.brand", text),
     };
     b.set("color.accent.default", input.accent);
     let on_accent = text_on_fill(
         "accent",
-        &scope,
+        scope,
         "color.accent.on-accent",
         "color.accent.default",
         input.accent,
@@ -550,26 +594,26 @@ fn band_tokens(
         hue.h,
     )?;
     b.set("color.accent.on-accent", on_accent);
-    b.ensure("color.accent.edge", input.accent.to_oklch(), &two, UI, text);
+    b.ensure_on("color.accent.edge", input.accent.to_oklch(), &two, UI, text);
     b.set("color.border.default", lerp(0.18).to_rgb());
-    b.ensure("color.border.strong", lerp(0.45), &two, UI, text);
-    let dark_page = !surfaces_are_light(&[page, raised]);
+    b.ensure_on("color.border.strong", lerp(0.45), &two, UI, text);
+    let dark_page = !surfaces_are_light(&two);
     let danger = Oklch::new(if dark_page { 0.8 } else { 0.5 }, 0.17, 27.0);
-    b.ensure("color.state.danger", danger, &two, TEXT, text);
+    b.ensure_on("color.state.danger", danger, &two, TEXT, text);
     b.set("color.focus.ring", b.get("color.text.brand"));
     Ok(b.finish())
 }
 
 /// A card on a band: the band's surface moved a little away from the text
 /// that reads on it, so the card never costs the text contrast.
-fn lift(c: Rgb, hue: f64) -> Rgb {
+pub(super) fn lift(c: Rgb, hue: f64) -> Rgb {
     let o = c.to_oklch();
     let text_is_light = text_on(&[c], hue).is_some_and(|t| t.luminance() > c.luminance());
     let d = if text_is_light { -0.04 } else { 0.04 };
     o.with_l((o.l + d).clamp(0.0, 1.0)).to_rgb()
 }
 
-fn checks(scope: &str, t: &ModeTokens, adjusted: &BTreeSet<&'static str>) -> Vec<Check> {
+pub(super) fn checks(scope: &str, t: &ModeTokens, adjusted: &BTreeSet<&'static str>) -> Vec<Check> {
     PAIRS
         .iter()
         .filter_map(|(text, surface, min)| {
@@ -587,12 +631,8 @@ fn checks(scope: &str, t: &ModeTokens, adjusted: &BTreeSet<&'static str>) -> Vec
 }
 
 fn v1(input: &Input) -> Result<Derived, Refusal> {
-    let p = input.primary.to_oklch();
-    let hue = Hue {
-        p,
-        h: p.h,
-        nc: (p.c * 0.15).min(0.012),
-    };
+    let hue = hue(input);
+    let p = hue.p;
     let mut out = Derived {
         derivation_version: 1,
         modes: BTreeMap::new(),
