@@ -1,0 +1,179 @@
+//! The week plan (#388): a post, a channel and a day. Nothing is sent by it.
+#![cfg(feature = "content")]
+
+use karb_core::auth::{Actor, ActorKind};
+use karb_core::command::CommandError;
+use karb_core::config::Config;
+use karb_core::ctx::Ctx;
+use karb_server::app::{AppState, build_app};
+use serde_json::{Value, json};
+
+fn ctx(s: &AppState, kind: ActorKind) -> Ctx {
+    Ctx {
+        lang: None,
+        actor: Actor {
+            sub: "owner-1".into(),
+            username: "owner".into(),
+            perms: vec!["*:*".into()],
+            kind,
+        },
+        clock: s.clock.clone(),
+        ids: s.ids.clone(),
+        cause: None,
+    }
+}
+
+async fn run(s: &AppState, name: &str, input: Value) -> Result<Value, CommandError> {
+    s.commands.run(&ctx(s, ActorKind::Human), name, input).await
+}
+
+async fn site() -> (AppState, tempfile::TempDir) {
+    let dir = tempfile::tempdir().unwrap();
+    let (_, state) = build_app(Config::minimal(dir.path())).await.unwrap();
+    (state, dir)
+}
+
+async fn post(s: &AppState, slug: &str, published: bool) -> String {
+    let data = json!({"slug": slug, "title": slug, "body": "متن", "published": published});
+    run(s, "post.create", json!({ "data": data }))
+        .await
+        .unwrap()["id"]
+        .as_str()
+        .unwrap()
+        .to_owned()
+}
+
+async fn week(s: &AppState, day: Option<&str>) -> Value {
+    run(s, "content.plan.week", json!({ "day": day }))
+        .await
+        .unwrap()
+}
+
+fn message(e: CommandError) -> String {
+    match e {
+        CommandError::Invalid(f) => f.messages.into_values().next().unwrap_or_default(),
+        other => other.code().to_owned(),
+    }
+}
+
+/// Far enough ahead to stay in the future. 2999-01-05 is a Saturday.
+const SATURDAY: &str = "2999-01-05";
+const FRIDAY: &str = "2999-01-11";
+
+#[tokio::test]
+async fn an_empty_week_is_seven_days_from_saturday() {
+    let (s, _d) = site().await;
+    let w = week(&s, Some("2999-01-08")).await;
+    let days = w["days"].as_array().unwrap();
+    assert_eq!(days.len(), 7);
+    assert_eq!(days[0]["day"], SATURDAY);
+    assert_eq!(days[6]["day"], FRIDAY);
+    assert!(days.iter().all(|d| d["items"] == json!([])));
+    assert_eq!(w["missed"], json!([]));
+    assert_eq!(w["posts"], json!([]));
+    assert_eq!(w["channel"], false);
+    // A Saturday starts its own week.
+    assert_eq!(week(&s, Some(SATURDAY)).await["days"][0]["day"], SATURDAY);
+}
+
+#[tokio::test]
+async fn a_post_is_planned_once_per_channel_moved_and_cancelled() {
+    let (s, _d) = site().await;
+    let id = post(&s, "draft", false).await;
+    let add = |channel: &str, day: &str| json!({"post_id": id, "channel": channel, "day": day});
+    let planned = run(&s, "content.plan.add", add("site", SATURDAY))
+        .await
+        .unwrap();
+    run(&s, "content.plan.add", add("bale", SATURDAY))
+        .await
+        .unwrap();
+    let twice = run(&s, "content.plan.add", add("site", FRIDAY)).await;
+    assert!(message(twice.unwrap_err()).contains("در برنامه هست"));
+
+    let plan = planned["id"].clone();
+    run(&s, "content.plan.move", json!({"id": plan, "day": FRIDAY}))
+        .await
+        .unwrap();
+    let w = week(&s, Some(SATURDAY)).await;
+    assert_eq!(w["days"][0]["items"][0]["channel"], "bale");
+    assert_eq!(w["days"][6]["items"][0]["channel"], "site");
+    assert_eq!(w["days"][6]["items"][0]["state"], "planned");
+
+    // The card shows the text as it is now.
+    let data = json!({"slug": "draft", "title": "تازه", "body": "متن تازه", "published": false});
+    run(
+        &s,
+        "post.update",
+        json!({"id": id, "data": data, "version": 1}),
+    )
+    .await
+    .unwrap();
+    let w = week(&s, Some(SATURDAY)).await;
+    assert_eq!(w["days"][6]["items"][0]["text"], "تازه\n\nمتن تازه");
+
+    run(&s, "content.plan.cancel", json!({"id": plan}))
+        .await
+        .unwrap();
+    assert_eq!(
+        week(&s, Some(SATURDAY)).await["days"][6]["items"],
+        json!([])
+    );
+}
+
+#[tokio::test]
+async fn a_past_day_a_published_post_and_an_agent_are_refused() {
+    let (s, _d) = site().await;
+    let live = post(&s, "live", true).await;
+    let draft = post(&s, "draft", false).await;
+    let got = run(
+        &s,
+        "content.plan.add",
+        json!({"post_id": draft, "channel": "site", "day": "2020-01-01"}),
+    )
+    .await;
+    assert!(message(got.unwrap_err()).contains("گذشته"));
+    let got = run(
+        &s,
+        "content.plan.add",
+        json!({"post_id": live, "channel": "site", "day": SATURDAY}),
+    )
+    .await;
+    assert!(message(got.unwrap_err()).contains("روی سایت است"));
+    let got = s
+        .commands
+        .run(
+            &ctx(&s, ActorKind::Agent),
+            "content.plan.add",
+            json!({"post_id": draft, "channel": "site", "day": SATURDAY}),
+        )
+        .await;
+    assert!(
+        matches!(got, Err(CommandError::Forbidden { .. })),
+        "{got:?}"
+    );
+}
+
+#[tokio::test]
+async fn a_day_that_passed_without_publishing_is_missed_and_can_be_moved() {
+    let (s, _d) = site().await;
+    let id = post(&s, "draft", false).await;
+    // A day that has passed cannot be planned, so it is written as time would
+    // leave it.
+    sqlx::query(
+        "INSERT INTO content_plan (id, post_id, channel, day, created_by, created_at) \
+         VALUES ('old', ?, 'site', '2026-01-03', 'owner-1', '2026-01-01T00:00:00.000Z')",
+    )
+    .bind(&id)
+    .execute(&s.pool)
+    .await
+    .unwrap();
+    assert_eq!(week(&s, None).await["missed"][0]["state"], "missed");
+    run(
+        &s,
+        "content.plan.move",
+        json!({"id": "old", "day": SATURDAY}),
+    )
+    .await
+    .unwrap();
+    assert_eq!(week(&s, None).await["missed"], json!([]));
+}
