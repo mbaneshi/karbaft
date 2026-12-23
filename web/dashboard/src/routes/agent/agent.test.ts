@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/svelte';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('$app/paths', () => ({ base: '' }));
@@ -8,11 +8,21 @@ vi.mock('$lib/api/agent', async (orig) => {
 	return { ...real, chat: vi.fn(), conversation: vi.fn(), changesets: vi.fn(), changeset: vi.fn(), changesetPreview: vi.fn() };
 });
 
+vi.mock('$lib/api/inbox', () => ({ inbox: vi.fn() }));
+vi.mock('$lib/api/commands', () => ({ runCommand: vi.fn() }));
+vi.mock('$lib/api/modules', async (orig) => ({ ...(await orig<typeof import('$lib/api/modules')>()), modules: vi.fn() }));
+vi.mock('$lib/api/auth', async (orig) => ({ ...(await orig<typeof import('$lib/api/auth')>()), me: vi.fn() }));
+
+import { inbox } from '$lib/api/inbox';
+import { runCommand } from '$lib/api/commands';
+import { modules } from '$lib/api/modules';
+import { me } from '$lib/api/auth';
 import * as api from '$lib/api/agent';
 import { Problem } from '$lib/api';
 import { AGENT, AGENT_EXAMPLES } from '$lib/messages/agent';
 import { PAGE_CONVERSATION } from '$lib/messages/pageConversation';
 import { GUIDE_UI } from '$lib/messages/guides';
+import { INBOX } from '../inbox/messages';
 import Page from './+page.svelte';
 
 beforeEach(() => {
@@ -131,7 +141,7 @@ describe('a proposal stands under the reply that made it', () => {
 		await ask();
 		expect(reply()).toContainElement(card('cs1'));
 		expect(screen.getAllByText('تغییر cs1')).toHaveLength(1);
-		expect(JSON.parse(sessionStorage.getItem('agent.conversation.proposals')!)).toEqual({ conversation: 'k1', at: { '0': 'cs1' } });
+		expect(JSON.parse(sessionStorage.getItem('agent.conversation.proposals')!)).toEqual({ conversation: 'k1', at: { '0': 'cs1' }, rows: {} });
 	});
 
 	it('after a reload it is under its reply again', async () => {
@@ -203,3 +213,90 @@ describe('the guide while a conversation runs', () => {
 	});
 });
 
+describe('records a reply proposed stand under it', () => {
+	const item = (id: string, name: string, decides = true) => ({
+		source: 'proposal',
+		id,
+		summary: `افزودن ${name}`,
+		created_at: '2026-12-23T10:00:00Z',
+		expires_at: null,
+		href: '/inbox',
+		approve: decides ? { command: 'proposal.decide', input: { id, approve: true } } : null,
+		reject: decides ? { command: 'proposal.decide', input: { id, approve: false } } : null,
+		detail: { command: 'shop_product.create', input: { data: { title: name } }, preview: { before: null, after: { title: name, price: 250000 } } }
+	});
+
+	beforeEach(() => {
+		vi.mocked(modules).mockResolvedValue([
+			{ name: 'shop', enabled: true, entities: [{ type: 'shop_product', label: 'محصول', title_field: 'title', schema: { properties: { title: { 'x-label': 'نام' }, price: { 'x-label': 'قیمت' } } } }] }
+		] as never);
+		vi.mocked(me).mockResolvedValue({ sub: 'u1', username: 'a', perms: ['*:*'] } as never);
+		vi.mocked(inbox).mockResolvedValue({ items: [item('r1', 'قاب گوشی'), item('r2', 'شارژر')], failed: [] } as never);
+		vi.mocked(api.chat).mockResolvedValue({ conversation_id: 'k1', reply: 'دو محصول پیشنهاد دادم.', changeset_id: null, proposal_ids: ['r1', 'r2'] });
+	});
+
+	async function ask() {
+		render(Page);
+		const box = screen.getByRole('textbox');
+		await fireEvent.input(box, { target: { value: 'اضافه کن' } });
+		await fireEvent.keyDown(box, { key: 'Enter' });
+		await screen.findByRole('article', { name: 'افزودن قاب گوشی' });
+	}
+	const card = (name: string) => within(screen.getByRole('article', { name: `افزودن ${name}` }));
+
+	it('one card each, inside the reply, with what would change and no approve-all', async () => {
+		await ask();
+		const reply = screen.getByText('دو محصول پیشنهاد دادم.').closest('li')!;
+		expect(reply).toContainElement(screen.getByRole('article', { name: 'افزودن شارژر' }));
+		expect(card('قاب گوشی').getAllByText(/قاب گوشی/).length).toBeGreaterThan(1);
+		expect(screen.getAllByRole('button', { name: INBOX.approve })).toHaveLength(2);
+		expect(JSON.parse(sessionStorage.getItem('agent.conversation.proposals')!).rows).toEqual({ '0': ['r1', 'r2'] });
+	});
+
+	it('approving runs the inbox call, says what happened and links to the record', async () => {
+		vi.mocked(runCommand).mockResolvedValue({ id: 'r1', status: 'approved', result: { id: 'p9' } });
+		await ask();
+		await fireEvent.click(card('قاب گوشی').getByRole('button', { name: INBOX.approve }));
+		expect(runCommand).toHaveBeenCalledWith('proposal.decide', { id: 'r1', approve: true });
+		expect(await card('قاب گوشی').findByRole('status')).toHaveTextContent(AGENT.recorded);
+		expect(card('قاب گوشی').getByRole('link', { name: AGENT.seeRecord })).toHaveAttribute('href', '/e/shop_product/p9');
+		// The other one still waits for its own press.
+		expect(card('شارژر').getByRole('button', { name: INBOX.approve })).toBeInTheDocument();
+	});
+
+	it('a refusal keeps what was proposed and asks what to change', async () => {
+		vi.mocked(runCommand).mockResolvedValue({ id: 'r1', status: 'rejected' });
+		await ask();
+		await fireEvent.click(card('قاب گوشی').getByRole('button', { name: INBOX.reject }));
+		expect(await card('قاب گوشی').findByRole('status')).toHaveTextContent(AGENT.refused);
+		expect(card('قاب گوشی').getAllByText(/قاب گوشی/).length).toBeGreaterThan(1);
+	});
+
+	it('who may not approve reads who can, with no dead button', async () => {
+		vi.mocked(inbox).mockResolvedValue({ items: [item('r1', 'قاب گوشی', false), item('r2', 'شارژر', false)], failed: [] } as never);
+		await ask();
+		expect(card('قاب گوشی').getByText(AGENT.whoApproves)).toBeInTheDocument();
+		expect(card('قاب گوشی').queryByRole('button', { name: INBOX.approve })).toBeNull();
+	});
+
+	it('one that is not waiting any more says so and points to the inbox', async () => {
+		vi.mocked(inbox).mockResolvedValue({ items: [], failed: [] } as never);
+		render(Page);
+		const box = screen.getByRole('textbox');
+		await fireEvent.input(box, { target: { value: 'اضافه کن' } });
+		await fireEvent.keyDown(box, { key: 'Enter' });
+		expect(await screen.findAllByText(new RegExp(AGENT.notWaiting))).toHaveLength(2);
+		expect(screen.getAllByRole('link', { name: INBOX.title })[0]).toHaveAttribute('href', '/inbox');
+	});
+
+	it('a full inbox list never says a proposal is not waiting', async () => {
+		const others = Array.from({ length: 100 }, (_, n) => item(`o${n}`, `کالا ${n}`));
+		vi.mocked(inbox).mockResolvedValue({ items: others, failed: [] } as never);
+		render(Page);
+		const box = screen.getByRole('textbox');
+		await fireEvent.input(box, { target: { value: 'اضافه کن' } });
+		await fireEvent.keyDown(box, { key: 'Enter' });
+		expect(await screen.findAllByText(new RegExp(AGENT.notShown))).toHaveLength(2);
+		expect(screen.queryByText(new RegExp(AGENT.notWaiting))).toBeNull();
+	});
+});

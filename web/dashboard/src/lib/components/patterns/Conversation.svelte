@@ -36,6 +36,8 @@
 		count = $bindable(0),
 		placed = $bindable([]),
 		under,
+		placedRecords = $bindable([]),
+		records,
 		onproposal
 	}: {
 		/** Prefix of the element ids (two conversations never share one). */
@@ -64,6 +66,10 @@
 		under?: Snippet<[string]>;
 		/** The changeset ids now drawn under a reply; the screen shows the others itself. */
 		placed?: string[];
+		/** Draws the records a reply proposed (given their proposal ids) under it. */
+		records?: Snippet<[string[]]>;
+		/** The proposal ids now drawn under a reply. */
+		placedRecords?: string[];
 	} = $props();
 
 	// The props seed the state once; the conversation owns it afterwards.
@@ -121,17 +127,23 @@
 	 * reply's position among the replies, and the two ids. Never any text.
 	 */
 	let links = $state<Record<number, string>>({});
+	let rows = $state<Record<number, string[]>>({});
 	const linkKey = $derived(storageKey ? `${storageKey}.proposals` : null);
 	const replies = $derived(visible.filter((m) => m.role === 'assistant'));
 	const proposalOf = (m: ChatMessage): string | undefined => (under ? links[replies.indexOf(m)] : undefined);
+	const recordsOf = (m: ChatMessage): string[] | undefined => (records ? rows[replies.indexOf(m)] : undefined);
 	$effect(() => {
 		placed = visible.flatMap((m) => (m.role === 'assistant' ? (proposalOf(m) ?? []) : []));
+		placedRecords = visible.flatMap((m) => (m.role === 'assistant' ? (recordsOf(m) ?? []) : []));
 	});
 
 	function readLinks(conversationId: string) {
 		try {
 			const kept = JSON.parse(sessionStorage.getItem(linkKey!) ?? 'null');
-			if (kept?.conversation === conversationId) links = kept.at;
+			if (kept?.conversation === conversationId) {
+				links = kept.at;
+				rows = kept.rows ?? {};
+			}
 		} catch {
 			// an unreadable entry: the cards stand where the screen puts them
 		}
@@ -168,9 +180,10 @@
 			conversationId = r.conversation_id;
 			if (storageKey) sessionStorage.setItem(storageKey, r.conversation_id);
 			messages = [...messages, { role: 'assistant', content: r.reply, ...(r.view ? { view: r.view } : {}) }];
-			if (r.changeset_id && r.reply !== '') {
-				links[replies.length - 1] = r.changeset_id;
-				if (linkKey) sessionStorage.setItem(linkKey, JSON.stringify({ conversation: r.conversation_id, at: links }));
+			if ((r.changeset_id || r.proposal_ids?.length) && r.reply !== '') {
+				if (r.changeset_id) links[replies.length - 1] = r.changeset_id;
+				if (r.proposal_ids?.length) rows[replies.length - 1] = r.proposal_ids;
+				if (linkKey) sessionStorage.setItem(linkKey, JSON.stringify({ conversation: r.conversation_id, at: links, rows }));
 			}
 			if (r.changeset_id) await onproposal?.(r.changeset_id);
 			void follow();
@@ -203,6 +216,7 @@
 		if (storageKey) sessionStorage.removeItem(storageKey);
 		if (linkKey) sessionStorage.removeItem(linkKey);
 		links = {};
+		rows = {};
 		conversationId = null;
 		messages = [];
 		failure = '';
@@ -225,7 +239,8 @@
 		<ol class="messages" bind:this={list}>
 			{#each visible as m, i (i)}
 				{@const made = m.role === 'assistant' ? proposalOf(m) : undefined}
-				<li class={m.role === 'user' ? 'user' : 'assistant'} class:wide={(views && !!m.view) || !!made}>
+				{@const filed = m.role === 'assistant' ? recordsOf(m) : undefined}
+				<li class={m.role === 'user' ? 'user' : 'assistant'} class:wide={(views && !!m.view) || !!made || !!filed}>
 					<span class="who">{m.role === 'user' ? AGENT.you : AGENT.assistant}</span>
 					{#if m.content !== ''}<div class="bubble" dir="auto">{m.content}</div>{/if}
 					{#if views && m.view}
@@ -233,6 +248,9 @@
 					{/if}
 					{#if made}
 						<div class="view">{@render under!(made)}</div>
+					{/if}
+					{#if filed}
+						<div class="view">{@render records!(filed)}</div>
 					{/if}
 				</li>
 			{/each}

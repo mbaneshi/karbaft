@@ -1,5 +1,10 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
+	import { base } from '$app/paths';
+	import { me } from '$lib/api/auth';
+	import { inbox, type InboxItem } from '$lib/api/inbox';
+	import { modules } from '$lib/api/modules';
+	import { allowed } from '$lib/menu';
 	import { changesets, changeset as getChangeset, previewUrl } from '$lib/api/agent';
 	import { NETWORK_ERROR, Problem } from '$lib/api';
 	import ChangesetCard from '$lib/ChangesetCard.svelte';
@@ -10,6 +15,9 @@
 	import { problemMessage } from '$lib/messages';
 	import type { ChangesetView } from '$lib/types';
 	import ProposalPreview from '../e/[type]/[id]/ProposalPreview.svelte';
+	import { INBOX_LIMIT, previewOf } from '../inbox/logic';
+	import { INBOX } from '../inbox/messages';
+	import RecordProposal from './RecordProposal.svelte';
 
 	/**
 	 * The assistant on the kit: heading and explanation, and the conversation
@@ -51,6 +59,53 @@
 		cards = cards.map((c) => (c.id === id ? { ...c, status: status as ChangesetView['status'] } : c));
 		if (sheet === id) sheet = null;
 	}
+
+	/** Records proposed in this conversation, as the inbox lists them; `null`: not waiting there. */
+	let placedRecords = $state<string[]>([]);
+	let filed = $state<Record<string, InboxItem | null>>({});
+	let types = $state<Record<string, { label: string; titleField: string; fields: Record<string, string> }>>({});
+	let mayRead = $state(true);
+	/** The inbox lists oldest first and stops at its limit: when it is full, a new proposal can be outside it. */
+	let listFull = $state(false);
+	const sought = new Set<string>();
+	$effect(() => {
+		const fresh = placedRecords.filter((id) => !sought.has(id));
+		if (!fresh.length) return;
+		for (const id of fresh) sought.add(id);
+		void findRecords(fresh);
+	});
+
+	async function findRecords(ids: string[]) {
+		try {
+			const [view, mods, user] = await Promise.all([inbox(), modules().catch(() => []), me().catch(() => null)]);
+			mayRead = !user || allowed(user.perms, 'proposal:read');
+			for (const m of mods) {
+				for (const e of m.entities) {
+					const fields: Record<string, string> = {};
+					for (const [name, s] of Object.entries(e.schema?.properties ?? {})) {
+						const label = (s as Record<string, unknown>)['x-label'];
+						if (typeof label === 'string') fields[name] = label;
+					}
+					types[e.type] = { label: e.label, titleField: e.title_field, fields };
+				}
+			}
+			// A source that did not answer says nothing about what is waiting.
+			if (view.failed.includes('proposal')) {
+				failure = INBOX.partial;
+				return;
+			}
+			listFull = view.items.length >= INBOX_LIMIT;
+			for (const id of ids) filed[id] = view.items.find((i) => i.source === 'proposal' && i.id === id) ?? null;
+		} catch (e) {
+			failure = message(e);
+			for (const id of ids) sought.delete(id);
+		}
+	}
+
+	const typeOf = (i: InboxItem) => {
+		const p = previewOf(i);
+		return p.kind === 'changes' ? types[p.type] : undefined;
+	};
 
 	const media = typeof matchMedia === 'function' ? matchMedia('(min-width: 64rem)') : null;
 	let wide = $state(media?.matches ?? false);
@@ -104,6 +159,7 @@
 			bind:busy
 			bind:count
 			bind:placed
+			bind:placedRecords
 			views
 			storageKey="agent.conversation"
 			onproposal={async (id) => addCard(await getChangeset(id))}
@@ -118,6 +174,19 @@
 						ondecided={(s) => decided(id, s)}
 					/>
 				{/if}
+			{/snippet}
+			{#snippet records(ids)}
+				{#each ids as id (id)}
+					{@const item = filed[id]}
+					{#if item}
+						{@const type = typeOf(item)}
+						<RecordProposal {item} kind={type?.label} labels={type?.fields} titleField={type?.titleField} />
+					{:else if item === null}
+						<p class="hint">
+							{#if mayRead}{listFull ? AGENT.notShown : AGENT.notWaiting} <Link href="{base}/inbox">{INBOX.title}</Link>{:else}{AGENT.whoApproves}{/if}
+						</p>
+					{/if}
+				{/each}
 			{/snippet}
 		</Conversation>
 	</div>
