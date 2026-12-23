@@ -188,7 +188,7 @@ check_taken() {
 	return 0
 }
 
-VERB='' SITE='' PACK='' RELEASE='' LOOK='' SAMPLE='' PRIMARY='' ACCENT='' NAME=''
+VERB='' SITE='' PACK='' RELEASE='' LOOK='' SAMPLE='' PRIMARY='' ACCENT='' NAME='' REDIRECT=''
 # A name a site may answer on: karb-ctl's valid_host, checked here again.
 valid_name() {
 	((${#1} <= 253)) || return 1
@@ -211,11 +211,15 @@ parse_job() { # parse_job <copy> <id>
 	[[ ${lines[2]} =~ ^site=([a-z][a-z0-9-]{2,30})$ ]] || { refuse 'bad site line'; return 1; }
 	SITE=${BASH_REMATCH[1]}
 	if [[ $VERB == set-host ]]; then
-		if ((n != 4)) || [[ ${lines[3]} != host=* ]] || ! valid_name "${lines[3]#host=}"; then
+		if ((n < 4 || n > 5)) || [[ ${lines[3]} != host=* ]] || ! valid_name "${lines[3]#host=}"; then
 			refuse 'bad host line'
 			return 1
 		fi
 		NAME=${lines[3]#host=}
+		if ((n == 5)); then
+			[[ ${lines[4]} == redirect=old ]] || { refuse 'bad redirect line'; return 1; }
+			REDIRECT=old
+		fi
 		return 0
 	fi
 	if [[ $VERB != provision ]]; then
@@ -540,16 +544,25 @@ may_set_host() {
 # be gone, and a certificate would be asked for it again and again.
 set_host_args() {
 	SET_ARGS=("$SITE" "$NAME")
-	[[ $NAME != "$SITE.${CFG[PROVISION_ZONE]}" ]] || SET_ARGS+=(--drop-old)
+	if [[ $NAME == "$SITE.${CFG[PROVISION_ZONE]}" ]]; then
+		SET_ARGS+=(--drop-old)
+	elif [[ $REDIRECT == old ]]; then
+		SET_ARGS+=(--redirect-old)
+	fi
 }
 
 do_set_host() {
-	local id=$1
+	local id=$1 rc=0
 	set_host_args
-	if ! ctl set-host "${SET_ARGS[@]}" >&2; then
-		fail "$id" connected
-		return
-	fi
+	ctl set-host "${SET_ARGS[@]}" >&2 || rc=$?
+	# karb-ctl's codes: 75 another run holds the host, 3 put back but the site
+	# does not come ready. Anything else left the site as it was.
+	case $rc in
+	0) ;;
+	75) fail "$id" busy; return ;;
+	3) fail "$id" unrestored; return ;;
+	*) fail "$id" connected; return ;;
+	esac
 	step "$id" connected
 	rm -rf --one-file-system -- "${WORK:?}/$id"
 	log "job $id: $SITE connected"
@@ -572,7 +585,7 @@ dry_run_set_host() {
 # --- one job -----------------------------------------------------------------------
 process() {
 	local id=$1 jd=$WORK/$1 nfiles
-	VERB='' SITE='' PACK='' RELEASE='' LOOK='' SAMPLE='' PRIMARY='' ACCENT='' NAME='' STEPS=queued REASON='' REFUSED_AS='' PORT='' BINARY='' LABEL=''
+	VERB='' SITE='' PACK='' RELEASE='' LOOK='' SAMPLE='' PRIMARY='' ACCENT='' NAME='' REDIRECT='' STEPS=queued REASON='' REFUSED_AS='' PORT='' BINARY='' LABEL=''
 
 	# Same id again (a retry after a timeout): one job, one site.
 	if [[ -e $STATE/$id ]]; then
@@ -662,6 +675,18 @@ recover() {
 	fi
 	STEPS=$(sed -n 's/^steps=//p' "$STATE/$id")
 	last=${STEPS##*,}
+	if [[ $VERB:$last == set-host:queued ]]; then
+		# karb-ctl undoes what the killed run left and does the move again,
+		# so the job still ends in connected or a named failure.
+		if (read_config && check_root_file "$ETC/instances") 2>/dev/null; then
+			read_config
+			do_set_host "$id"
+		else
+			fail "$id" connected
+		fi
+		rm -f -- "$RUNNING"
+		return 0
+	fi
 	case $VERB:$last in
 	provision:queued) next=allocated ;;
 	provision:allocated) next=provisioned ;;
