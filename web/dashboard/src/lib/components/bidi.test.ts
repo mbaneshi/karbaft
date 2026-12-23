@@ -15,6 +15,10 @@ const files = import.meta.glob(
 	{ query: '?raw', import: 'default', eager: true }
 ) as Record<string, string>;
 
+/** A component's markup: its source without the script and style blocks. */
+const template = (src: string) =>
+	['script', 'style'].reduce((s, tag) => s.split(`</${tag}>`).map((part) => part.split(`<${tag}`)[0]).join(''), src);
+
 describe('bidi rule', () => {
 	it('covers the screens', () => {
 		expect(Object.keys(files).length).toBeGreaterThan(8);
@@ -22,7 +26,7 @@ describe('bidi rule', () => {
 
 	for (const [path, src] of Object.entries(files)) {
 		it(`${path} isolates Latin text through Ltr`, () => {
-			const markup = src.replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>/g, '');
+			const markup = template(src);
 			expect(markup, 'use <Ltr code text=…> instead of <code>').not.toMatch(/<code[\s>]/);
 			for (const m of markup.matchAll(/<([a-z]+)\b[^>]*\bdir="ltr"/g)) {
 				expect(['textarea', 'input'], `dir="ltr" on <${m[1]}>: use <Ltr>`).toContain(m[1]);

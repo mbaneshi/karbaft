@@ -446,6 +446,12 @@ check_archive() {
 	fi
 }
 
+# Whether an archive just written holds nothing but files and directories.
+only_plain() {
+	local types
+	types=$(LC_ALL=C "$TAR" -tvf "$1") && ! grep -q '^[^-d]' <<<"$types"
+}
+
 # Unpacks a checked files archive into a new directory inside the data
 # directory, owned like it, and prints that directory.
 unpack_files() {
@@ -576,7 +582,7 @@ prune_archives() {
 # from the data directory $1. The backup unit runs this after `karb backup`,
 # as the site's user. The archive gets its name only when it is complete.
 cmd_backup_files() {
-	local data=$1 out=$2 db new partial list f d i kb=0 db_kb reserve avail links prev present=() gnu=()
+	local data=$1 out=$2 db new partial list f d i kb=0 db_kb reserve avail links prev present=() walk
 	umask 077
 	# -H: under DynamicUser= the unit's $out is a symlink into private/, and
 	# find does not follow one it starts from without it.
@@ -614,18 +620,27 @@ cmd_backup_files() {
 		links=$(cd "$data" && find "${present[@]}" -type l | wc -l)
 		((links == 0)) || say "WARNING: $((links)) links under $data are not carried by the backup"
 	fi
-	if "$TAR" --version 2>/dev/null | grep -q 'GNU tar'; then gnu=(--hard-dereference); fi
-	# Uploads still in progress are left out. A file that goes away while it
-	# is being read fails the attempt, so it is tried again.
+	# tar walks down from the top directories itself and is not given the
+	# paths below them: for a path with a slash, newer versions of GNU tar
+	# call openat2, which systemd refuses to a unit with DynamicUser=
+	# (test-backup-systemd.sh runs this under the real unit).
+	# Uploads still in progress are left out, and so is all that is not a file
+	# or a directory ($list). A file that goes away while it is being read
+	# fails the attempt, so it is tried again.
+	walk=(--exclude=storage/uploads --exclude=storage/tmp '--exclude=storage/*.tmp')
+	if [[ $("$TAR" --version 2>/dev/null) == *'GNU tar'* ]]; then
+		walk=(--hard-dereference --sort=name --anchored --wildcards "${walk[@]}" --no-wildcards)
+	fi
 	for i in 1 2 3; do
 		if {
 			: >"$list"
 			if ((${#present[@]})); then
-				(cd "$data" && find "${present[@]}" \
-					\( -path storage/uploads -o -path storage/tmp -o -path 'storage/*.tmp' \) -prune \
-					-o \( -type f -o -type d \) -print0) | LC_ALL=C sort -z >"$list"
+				(cd "$data" && find "${present[@]}" ! -type f ! -type d -print) >"$list" &&
+					LC_ALL=C "$TAR" -cf "$partial" -C "$data" "${walk[@]}" --exclude-from="$list" "${present[@]}"
+			else
+				"$TAR" -cf "$partial" -T /dev/null
 			fi
-		} && "$TAR" -cf "$partial" -C "$data" ${gnu[@]+"${gnu[@]}"} --no-recursion --null -T "$list"; then
+		} && only_plain "$partial"; then
 			rm -f "$list"
 			# The same bytes as the last archive are stored once: an archive
 			# is never written again, so the two names can share them.
