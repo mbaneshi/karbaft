@@ -20,6 +20,7 @@
 	import { labelsOf } from '../preview';
 	import { SCREEN_LESSONS } from '$lib/lessons';
 	import { LessonLinks } from '$lib/components/patterns';
+	import { NOTIFY_SHOP_GUIDE } from '$lib/messages/guides';
 	import { withoutBaleChat } from '../notify';
 	import { shopInfo } from '../../shop/data';
 
@@ -161,7 +162,7 @@
 {/snippet}
 
 {#if group}
-	<PageHeader title={group.label} description={group.group === 'notify' && shop ? SETTINGS.notifyShop : SETTINGS.description[group.group]} actions={screenLessons.length ? lessonActions : undefined} />
+	<PageHeader title={group.label} description={group.group === 'notify' && shop ? SETTINGS.notifyShop : SETTINGS.description[group.group]} guideText={group.group === 'notify' && shop ? NOTIFY_SHOP_GUIDE : undefined} actions={screenLessons.length ? lessonActions : undefined} />
 	{#if official}
 		<div class="notice"><OfficialBotNotice /></div>
 	{/if}

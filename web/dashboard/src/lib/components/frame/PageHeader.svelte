@@ -2,7 +2,7 @@
 	import type { Snippet } from 'svelte';
 	import { base } from '$app/paths';
 	import { page } from '$app/state';
-	import { guideFor } from '$lib/messages/guides';
+	import { guideFor, type ScreenGuideText } from '$lib/messages/guides';
 	import ScreenGuide from '../patterns/ScreenGuide.svelte';
 
 	/** A screen's title, an optional one-line description and its actions (wrap on phones). */
@@ -10,12 +10,21 @@
 		title,
 		description,
 		actions,
-		foldGuide = false
-	}: { title: string; description?: string; actions?: Snippet; /** The screen is in use: its guide is one line. */ foldGuide?: boolean } = $props();
+		foldGuide = false,
+		guideText
+	}: {
+		title: string;
+		description?: string;
+		actions?: Snippet;
+		/** The screen is in use: its guide is one line. */
+		foldGuide?: boolean;
+		/** Said instead of the address's own guide, where what is on changes it. */
+		guideText?: ScreenGuideText;
+	} = $props();
 
 	// The gallery and tests may render a header with no address: then there is no guide.
 	const path = $derived(page.url?.pathname.slice((base ?? '').length).replace(/(?<=.)\/$/, '') || '/');
-	const guide = $derived(page.url ? guideFor(path) : null);
+	const guide = $derived(page.url ? (guideText ?? guideFor(path)) : null);
 </script>
 
 <header class="page-header">
