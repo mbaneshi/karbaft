@@ -20,7 +20,7 @@
 #   karb-ctl pack-flags <binary>
 #   karb-ctl hub-status
 #   karb-ctl hub-upgrade <binary> <version>
-#   karb-ctl home      init <site> [--remote <address>] | status <site>
+#   karb-ctl home      init <site> [--remote <address> [--unchecked]] | status <site>
 #
 # `backup` exits 0 when database and files are saved, 7 when the database copy
 # is saved and the files are not, and anything else when no new copy was made.
@@ -773,7 +773,7 @@ home_etc() { echo "$KARB_ETC/$1.home"; }
 home_git() {
 	local repo=$1
 	shift
-	GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null GIT_TERMINAL_PROMPT=0 \
+	GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null GIT_TERMINAL_PROMPT=0 GIT_NO_REPLACE_OBJECTS=1 \
 		"$GIT" -c core.hooksPath=/dev/null -c core.fsmonitor=false -c core.quotePath=true \
 		-c commit.gpgsign=false -c credential.helper= -C "$repo" "$@"
 }
@@ -794,9 +794,21 @@ print("%d %s" % row if row else "0 -")
 PY
 }
 
-# home-commit <site> <binary> <config> <data-dir> <home-dir>
+# main as one file, whole or not at all, in the folder the push unit reads.
+home_bundle() {
+	local repo=$1 out=$2 head
+	head=$(home_git "$repo" rev-parse -q --verify refs/heads/main) || return 0
+	[[ ! -f $out/head.bundle || $(cat "$out/head" 2>/dev/null) != "$head" ]] || return 0
+	mkdir -p "$out"
+	home_git "$repo" bundle create -q "$out/head.bundle.tmp" main
+	chmod 0644 "$out/head.bundle.tmp"
+	mv -f "$out/head.bundle.tmp" "$out/head.bundle"
+	put_line "$out/head" "$head"
+}
+
+# home-commit <site> <binary> <config> <data-dir> <home-dir> <out-dir>
 cmd_home_commit() {
-	local site=$1 bin=$2 cfg=$3 data=$4 home=$5 repo change stamp files message
+	local site=$1 bin=$2 cfg=$3 data=$4 home=$5 out=$6 repo change stamp files message
 	valid_site "$site"
 	repo=$home/repo
 	mkdir -p "$repo"
@@ -807,6 +819,7 @@ cmd_home_commit() {
 	stamp="${change%% *} $(readlink -f "$bin") $(date -u +%F)"
 	if [[ -f $home/stamp && $(cat "$home/stamp") == "$stamp" ]] &&
 		home_git "$repo" rev-parse -q --verify HEAD >/dev/null; then
+		home_bundle "$repo" "$out"
 		return 0
 	fi
 	"$bin" home export --config "$cfg" --dir "$repo" >/dev/null
@@ -823,6 +836,7 @@ cmd_home_commit() {
 			commit -q -m "$message"
 		put_line "$home/commit" "$(date -u +%FT%TZ)"
 	fi
+	home_bundle "$repo" "$out"
 	put_line "$home/change" "${change#* }"
 	put_line "$home/stamp" "$stamp"
 }
@@ -830,15 +844,17 @@ cmd_home_commit() {
 # The https address of an ssh remote, for asking it without a key. Empty when
 # there is none to ask.
 home_https() {
-	local url=${1/ssh.github.com/github.com}
+	local url=${1/ssh.github.com:443/github.com}
+	url=${url/ssh.github.com/github.com}
 	if [[ $url =~ ^git@([a-z0-9.-]+):([A-Za-z0-9._/-]+)$ ]]; then
 		echo "https://${BASH_REMATCH[1]}/${BASH_REMATCH[2]%.git}.git"
-	elif [[ $url =~ ^ssh://git@([a-z0-9.-]+)(:[0-9]+)?/([A-Za-z0-9._/-]+)$ ]]; then
-		echo "https://${BASH_REMATCH[1]}/${BASH_REMATCH[3]%.git}.git"
+	elif [[ $url =~ ^ssh://git@([a-z0-9.-]+)/([A-Za-z0-9._/-]+)$ ]]; then
+		echo "https://${BASH_REMATCH[1]}/${BASH_REMATCH[2]%.git}.git"
 	fi
 }
 
-# public | private | unchecked: whether anyone can read the repository.
+# public | private | unchecked: whether anyone can read the repository. Only
+# a plain "not without a key" (401, 404) counts as private.
 home_visibility() {
 	local https code
 	https=$(home_https "$1")
@@ -846,60 +862,122 @@ home_visibility() {
 	code=$("$CURL" -s -o /dev/null -m 15 -w '%{http_code}' "$https/info/refs?service=git-upload-pack" 2>/dev/null) || code=000
 	case $code in
 	200 | 301 | 302) echo public ;;
-	401 | 403 | 404) echo private ;;
+	401 | 404) echo private ;;
 	*) echo unchecked ;;
 	esac
 }
 
 home_address_ok() {
-	[[ -n $(home_https "$1") ]] && return 0
+	[[ $1 != */ ]] || return 1
+	[[ -n $(home_https "$1") || $1 =~ ^ssh://git@[a-z0-9.-]+:[0-9]+/[A-Za-z0-9._/-]+$ ]] && return 0
 	# The tests push to a bare repository in their own folder.
 	((REQUIRE_ROOT == 0)) && [[ $1 == /* && $1 != *' '* ]]
 }
 
-# home-push <site> <repo> <state-dir> <credentials-dir>
+HOME_FILE_MAX=$((4 * 1024 * 1024))
+HOME_BUNDLE_MAX=$((64 * 1024 * 1024))
+
+# Reads `git log --raw` lines: every file sent, except README.md, is JSON and
+# every file is within the size limit; every cell.json names this site.
+home_contents() {
+	"$KARB_PYTHON" -I -c '
+import json, os, subprocess, sys
+git, repo, cell, limit = sys.argv[1], sys.argv[2], sys.argv[3], int(sys.argv[4])
+env = dict(os.environ, GIT_NO_REPLACE_OBJECTS="1", GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL="/dev/null")
+def cat(*a):
+    return subprocess.run([git, "--git-dir", repo, "cat-file", *a], env=env, check=True, capture_output=True).stdout
+def no_constant(name):
+    raise ValueError(name)
+seen = set()
+for line in sys.stdin.read().splitlines():
+    meta, path = line.split("\t", 1)
+    oid = meta.split()[3]
+    if set(oid) == {"0"} or (oid, path) in seen:
+        continue
+    seen.add((oid, path))
+    if int(cat("-s", oid)) > limit:
+        sys.exit(print("a file over the size limit: " + path))
+    body = cat("blob", oid)
+    if path == "cell.json" and body != cell.encode() + b"\n":
+        sys.exit(print("cell.json does not name this site"))
+    if path != "README.md":
+        try:
+            json.loads(body.decode("utf-8"), parse_constant=no_constant)
+        except (ValueError, RecursionError):
+            sys.exit(print("a file that is not JSON: " + path))
+' "$GIT" "$1" "$2" "$HOME_FILE_MAX"
+}
+
+# home-push <site> <in-dir> <state-dir> <credentials-dir>
+#
+# Git never runs in the site's repository: the commits arrive as one bundle and
+# are checked and sent from a bare repository made here.
 cmd_home_push() {
-	local site=$1 repo=$2 state=$3 creds=$4 url head seen probe="" bad paths remote_head owner
+	local site=$1 bundle=$2/head.bundle state=$3 creds=$4 url word head seen probe theirs
+	local bad paths changes range remote_head owner cell allow
 	valid_site "$site"
 	url=$(head -n 1 "$creds/remote")
+	word=$(sed -n 2p "$creds/remote")
+	cell="{\"format\":1,\"site\":\"$site\"}"
 	mkdir -p "$state"
 	refuse() {
 		put_line "$state/problem" "$1"
 		die "home push $site: $1"
 	}
 	home_address_ok "$url" || refuse "the remote is not an ssh address"
-	head=$(home_git "$repo" -c safe.directory="$repo" rev-parse -q --verify HEAD) || return 0
+	[[ -e $bundle || -L $bundle ]] || return 0
+	[[ -f $bundle && ! -L $bundle ]] || refuse "the bundle is not a plain file"
+	(($(wc -c <"$bundle") <= HOME_BUNDLE_MAX)) || refuse "the bundle is over the size limit"
 	seen=$(home_visibility "$url")
 	put_line "$state/visibility" "$seen"
 	[[ $seen != public ]] || refuse "the repository is public: anyone can read it. Make it private"
-	# A GitHub repository can always be asked; no answer is no permission.
-	[[ $seen == private || $url != *github.com* ]] || refuse "could not check that the repository is private"
+	# No answer is no permission. For a server that cannot be asked, the
+	# operator says so at init; GitHub can always be asked.
+	[[ $seen == private || ($word == unchecked && $url != *github.com*) ]] ||
+		refuse "could not check that the repository is private"
 	export GIT_SSH_COMMAND="ssh -i $creds/key -o IdentitiesOnly=yes -o BatchMode=yes -o ConnectTimeout=20 -o StrictHostKeyChecking=yes -o UserKnownHostsFile=$creds/known_hosts"
-	probe=$state/probe.git
-	rm -rf "$probe"
-	"$GIT" init -q --bare "$probe"
-	remote_head=$(home_git "$probe" ls-remote "$url" refs/heads/main) || refuse "the remote did not answer"
+	probe=$state/probe.git theirs=$state/theirs.git
+	rm -rf "$probe" "$theirs"
+	home_git "$state" init -q --bare "$probe"
+	home_git "$state" init -q --bare "$theirs"
+	allow=(-c protocol.allow=never -c protocol.ssh.allow=always)
+	((REQUIRE_ROOT != 0)) || allow+=(-c protocol.file.allow=always)
+
+	head=$(home_git "$probe" "${allow[@]}" bundle unbundle "$bundle" | awk '$2 == "refs/heads/main" { print $1 }') ||
+		refuse "the bundle could not be read"
+	[[ -n $head ]] || refuse "the bundle has no main branch"
+	home_git "$probe" fsck --strict --no-dangling >/dev/null 2>&1 || refuse "the commits are not well formed"
+	owner=$(home_git "$probe" cat-file blob "$head:cell.json" 2>/dev/null) || owner=''
+	[[ $owner == "$cell" ]] || refuse "cell.json does not name this site"
+
+	remote_head=$(home_git "$theirs" "${allow[@]}" ls-remote "$url" refs/heads/main) || refuse "the remote did not answer"
 	remote_head=${remote_head%%$'\t'*}
 	if [[ -z $remote_head ]]; then
-		[[ -z $(home_git "$probe" ls-remote "$url") ]] || refuse "the remote is not empty and has no main branch: it is not this site's"
+		[[ -z $(home_git "$theirs" "${allow[@]}" ls-remote "$url") ]] || refuse "the remote is not empty and has no main branch: it is not this site's"
 	else
-		home_git "$probe" fetch -q --depth 1 "$url" refs/heads/main || refuse "the remote did not answer"
-		owner=$(home_git "$probe" show FETCH_HEAD:cell.json 2>/dev/null) || owner=''
-		[[ $owner == "{\"format\":1,\"site\":\"$site\"}" ]] || refuse "the remote belongs to another site, or to no site"
+		home_git "$theirs" "${allow[@]}" fetch -q --depth 1 "$url" refs/heads/main || refuse "the remote did not answer"
+		owner=$(home_git "$theirs" cat-file blob FETCH_HEAD:cell.json 2>/dev/null) || owner=''
+		[[ $owner == "$cell" ]] || refuse "the remote belongs to another site, or to no site"
 	fi
 	if [[ $remote_head != "$head" ]]; then
 		if [[ -n $remote_head ]]; then
-			home_git "$repo" -c safe.directory="$repo" merge-base --is-ancestor "$remote_head" "$head" 2>/dev/null ||
+			home_git "$probe" merge-base --is-ancestor "$remote_head" "$head" 2>/dev/null ||
 				refuse "the repository has commits this site does not have; nothing was sent"
 		fi
-		# Every path of every commit to be sent, and no symbolic link.
-		paths=$(home_git "$repo" -c safe.directory="$repo" log --format= --name-only --no-renames \
-			"${remote_head:+$remote_head..}$head") || refuse "the commits could not be read"
+		# Every commit to be sent: no merge, and each path, mode and file.
+		range=${remote_head:+$remote_head..}$head
+		bad=$(home_git "$probe" rev-list --min-parents=2 "$range") || refuse "the commits could not be read"
+		[[ -z $bad ]] || refuse "a merge commit: the export never makes one"
+		changes=$(home_git "$probe" log --format= --raw --no-abbrev --no-renames --root \
+			--ignore-submodules=none "$range") || refuse "the commits could not be read"
+		paths=$(cut -f 2- <<<"$changes")
 		bad=$(grep -v '^$' <<<"$paths" | grep -Ev "$HOME_PATHS" || true)
 		[[ -z $bad ]] || refuse "a file outside the export's layout: ${bad%%$'\n'*}"
-		bad=$(home_git "$repo" -c safe.directory="$repo" ls-tree -r "$head" | awk '$1 != "100644"')
+		bad=$(awk 'NF && $2 != "100644" && $2 != "000000"' <<<"$changes")
 		[[ -z $bad ]] || refuse "a file that is not a plain file"
-		home_git "$repo" -c safe.directory="$repo" push -q "$url" "$head:refs/heads/main" ||
+		bad=$(grep -v '^$' <<<"$changes" | home_contents "$probe" "$cell") || refuse "the files could not be read"
+		[[ -z $bad ]] || refuse "${bad%%$'\n'*}"
+		home_git "$probe" "${allow[@]}" push -q "$url" "$head:refs/heads/main" ||
 			refuse "the push failed; it is tried again"
 		put_line "$state/pushed" "$(date -u +%FT%TZ)"
 	fi
@@ -932,7 +1010,13 @@ cmd_home_status() {
 	seen=$(home_visibility "$url")
 	case $seen in
 	public) seen="PUBLIC: nothing is sent" ;;
-	unchecked) seen="private: not checked" ;;
+	unchecked)
+		if [[ $(sed -n 2p "$etc/remote") == unchecked ]]; then
+			seen="private: not checked, on the operator's word"
+		else
+			seen="could not check: nothing is sent"
+		fi
+		;;
 	esac
 	out="$out, last push ${pushed:-never} -> $url ($seen)"
 	problem=$(home_line "$push/problem")
@@ -957,7 +1041,7 @@ install_home_units() {
 }
 
 cmd_home_init() {
-	local site=$1 url=${2:-} etc other
+	local site=$1 url=${2:-} word=${3:-} etc other
 	lookup "$site" >/dev/null
 	[[ -n $(current_version "$site") ]] || die "$site is not provisioned"
 	"$(site_link "$site")" home export --help >/dev/null 2>&1 ||
@@ -965,7 +1049,9 @@ cmd_home_init() {
 	command -v "$GIT" >/dev/null || die "git is not installed"
 	etc=$(home_etc "$site")
 	if [[ -n $url ]]; then
-		home_address_ok "$url" || die "not an ssh address (git@host:owner/repo or ssh://git@host/path): $url"
+		home_address_ok "$url" || die "not an ssh address (git@host:owner/repo or ssh://git@host/path, no trailing slash): $url"
+		[[ -n $word || -n $(home_https "$url") ]] ||
+			die "$url cannot be asked whether it is private; add --unchecked if you have made sure it is"
 		for other in "$KARB_ETC"/*.home/remote; do
 			[[ -f $other && $other != "$etc/remote" ]] || continue
 			[[ $(head -n 1 "$other") != "$url" ]] || die "that repository is already $(basename "$(dirname "$other")" .home)'s: one repository per site"
@@ -982,7 +1068,7 @@ cmd_home_init() {
 	fi
 	"$SYSTEMCTL" enable --now "karb-home-commit@$site.timer"
 	if [[ -n $url ]]; then
-		put_line "$etc/remote" "$url"
+		put_line "$etc/remote" "$url${word:+$'\n'$word}"
 		"$SYSTEMCTL" enable --now "karb-home-push@$site.timer"
 		[[ $url == *github.com* ]] || say "add the host key of this remote to $etc/known_hosts"
 	fi
@@ -998,7 +1084,16 @@ cmd_home_init() {
 cmd_home() {
 	case ${1:-} in
 	init)
-		if (($# == 2)); then cmd_home_init "$2"; elif [[ $# -eq 4 && $3 == --remote ]]; then cmd_home_init "$2" "$4"; else usage; fi ;;
+		if (($# == 2)); then
+			cmd_home_init "$2"
+		elif [[ $# -eq 4 && $3 == --remote ]]; then
+			cmd_home_init "$2" "$4"
+		elif [[ $# -eq 5 && $3 == --remote && $5 == --unchecked ]]; then
+			cmd_home_init "$2" "$4" unchecked
+		else
+			usage
+		fi
+		;;
 	status) (($# == 2)) || usage; cmd_home_status "$2" ;;
 	*) usage ;;
 	esac
@@ -1642,7 +1737,7 @@ if [[ $cmd == backup-files ]]; then
 fi
 # The home units' steps: unprivileged, and they change no site.
 if [[ $cmd == home-commit ]]; then
-	(($# == 5)) || usage
+	(($# == 6)) || usage
 	cmd_home_commit "$@"
 	exit
 fi

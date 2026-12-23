@@ -52,6 +52,7 @@ has() { grep -qF -- "$2" <<<"$1" || fail "expected '$2' in: $1"; }
 hasnt() { ! grep -qF -- "$2" <<<"$1" || fail "did not expect '$2' in: $1"; }
 
 data=$T/data/alpha home=$KARB_STATE/karb-home/alpha state=$KARB_STATE/karb-home-push/alpha
+out_dir=$KARB_STATE/karb-home-out/alpha
 mkdir -p "$data" "$T/creds"
 event() { # <actor kind>
 	python3 - "$data/karb.db" "$1" <<'E'
@@ -62,8 +63,10 @@ db.execute("INSERT INTO event_log (at, actor_kind) VALUES ('2026-01-02T03:04:05Z
 db.commit()
 E
 }
-commit() { bash "$ctl" home-commit alpha "$KARB_LIB/sites/alpha" "$T/cfg" "$data" "$home"; }
-push() { bash "$ctl" home-push alpha "$home/repo" "$state" "$T/creds" 2>&1; }
+commit() { bash "$ctl" home-commit alpha "$KARB_LIB/sites/alpha" "$T/cfg" "$data" "$home" "$out_dir"; }
+push() { bash "$ctl" home-push alpha "$out_dir" "$state" "$T/creds" 2>&1; }
+# What a site's user could put in the push unit's way: any bundle.
+bundle() { g bundle create -q "$out_dir/head.bundle" main; }
 g() { git -C "$home/repo" "$@"; }
 exports() { grep -c '^export$' "$T/log" || true; }
 
@@ -101,10 +104,15 @@ has "$(bash "$ctl" home status alpha)" "no remote: commits stay on this host"
 
 echo "== init with a remote"
 git init -q --bare -b main "$T/remote.git"
-out=$(bash "$ctl" home init alpha --remote "$T/remote.git" 2>&1)
+if out=$(bash "$ctl" home init alpha --remote "$T/remote.git" 2>&1); then fail "took an unaskable address without the word"; fi
+has "$out" "--unchecked"
+for address in git@github.com:o/r.git/ ssh://git@example.test/o/r/; do
+	if bash "$ctl" home init alpha --remote "$address" >/dev/null 2>&1; then fail "took $address"; fi
+done
+out=$(bash "$ctl" home init alpha --remote "$T/remote.git" --unchecked 2>&1)
 has "$out" "ssh-ed25519 PUBLIC"
 has "$(cat "$T/log")" "enable --now karb-home-push@alpha.timer"
-if out=$(bash "$ctl" home init beta --remote "$T/remote.git" 2>&1); then fail "two sites, one repository"; fi
+if out=$(bash "$ctl" home init beta --remote "$T/remote.git" --unchecked 2>&1); then fail "two sites, one repository"; fi
 has "$out" "one repository per site"
 if bash "$ctl" home init beta --remote "https://example.test/x" >/dev/null 2>&1; then fail "took an https remote"; fi
 cp "$KARB_ETC/alpha.home/"{remote,key,known_hosts} "$T/creds/"
@@ -112,7 +120,7 @@ cp "$KARB_ETC/alpha.home/"{remote,key,known_hosts} "$T/creds/"
 echo "== push"
 push
 [[ $(git -C "$T/remote.git" rev-parse main) == "$(g rev-parse HEAD)" ]] || fail "not pushed"
-has "$(bash "$ctl" home status alpha)" "not checked"
+has "$(bash "$ctl" home status alpha)" "on the operator's word"
 push
 
 echo "== a public repository gets nothing"
@@ -128,8 +136,18 @@ has "$out" "NOT SENT"
 echo 000 >"$T/code"
 if out=$(push); then fail "pushed without knowing whether GitHub's repository is private"; fi
 has "$out" "could not check"
+echo 403 >"$T/code"
+printf 'git@github.com:someone/alpha.git\nunchecked\n' >"$T/creds/remote"
+if out=$(push); then fail "took 403 for private"; fi
+has "$out" "could not check"
 rm "$T/code"
+printf '%s\nunchecked\n' "$T/remote.git" >"$T/creds/remote"
+
+echo "== a server that cannot be asked gets nothing without the operator's word"
 echo "$T/remote.git" >"$T/creds/remote"
+if out=$(push); then fail "sent without the word"; fi
+has "$out" "could not check"
+printf '%s\nunchecked\n' "$T/remote.git" >"$T/creds/remote"
 
 echo "== another site's repository is refused"
 git init -q --bare -b main "$T/other.git"
@@ -138,10 +156,10 @@ echo '{"format":1,"site":"beta"}' >"$T/other/cell.json"
 git -C "$T/other" add cell.json
 git -C "$T/other" -c user.name=t -c user.email=t@x.invalid commit -q -m beta
 git -C "$T/other" push -q origin HEAD:main
-echo "$T/other.git" >"$T/creds/remote"
+printf '%s\nunchecked\n' "$T/other.git" >"$T/creds/remote"
 if out=$(push); then fail "pushed into another site's repository"; fi
 has "$out" "another site"
-echo "$T/remote.git" >"$T/creds/remote"
+printf '%s\nunchecked\n' "$T/remote.git" >"$T/creds/remote"
 
 echo "== commits this site does not have are not overwritten"
 git clone -q "$T/remote.git" "$T/edit"
@@ -155,25 +173,121 @@ has "$out" "nothing was sent"
 
 echo "== a path outside the layout is not sent"
 git init -q --bare -b main "$T/fresh.git"
-echo "$T/fresh.git" >"$T/creds/remote"
+printf '%s\nunchecked\n' "$T/fresh.git" >"$T/creds/remote"
 echo x >"$home/repo/karb.db"
 g add karb.db
 g -c user.name=t -c user.email=t@x.invalid commit -q -m stray
 g rm -q karb.db
 g -c user.name=t -c user.email=t@x.invalid commit -q -m gone
+bundle
 if out=$(push); then fail "sent a stray file"; fi
 has "$out" "karb.db"
 [[ -z $(git -C "$T/fresh.git" for-each-ref) ]] || fail "something was sent"
 
 echo "== an unreachable remote changes nothing and is tried again"
-echo "$T/missing.git" >"$T/creds/remote"
+printf '%s\nunchecked\n' "$T/missing.git" >"$T/creds/remote"
 head=$(g rev-parse HEAD)
 if push >/dev/null; then fail "pushed nowhere"; fi
 [[ $(g rev-parse HEAD) == "$head" ]] || fail "the repository changed"
 g reset -q --hard HEAD~2
-echo "$T/fresh.git" >"$T/creds/remote"
+bundle
+printf '%s\nunchecked\n' "$T/fresh.git" >"$T/creds/remote"
 push
 [[ ! -f $state/problem ]] || fail "the old problem stays"
+
+# Each case below starts from the site's good head and an empty repository.
+good=$(g rev-parse HEAD)
+g config user.name t && g config user.email t@x.invalid
+start() {
+	g reset -q --hard "$good"
+	g clean -qfd
+	g for-each-ref --format='delete %(refname)' refs/replace refs/heads/side refs/heads/side2 | g update-ref --stdin
+	rm -rf "$T/new.git"
+	git init -q --bare -b main "$T/new.git"
+	printf '%s\nunchecked\n' "$T/new.git" >"$T/creds/remote"
+}
+refused() { # <what> <word of the refusal>
+	bundle
+	local said
+	if said=$(push); then fail "sent $1"; fi
+	has "$said" "$2"
+	[[ -z $(git -C "$T/new.git" for-each-ref) ]] || fail "$1 reached the remote"
+}
+
+echo "== git does not run in the site's repository: its config moves nothing"
+start
+git init -q --bare "$T/elsewhere.git"
+g config "url.$T/elsewhere.git.insteadOf" "$T/new.git"
+g config "url.$T/elsewhere.git.pushInsteadOf" "$T/new.git"
+bundle
+push >/dev/null
+[[ $(git -C "$T/new.git" rev-parse main) == "$good" ]] || fail "not sent to the address on file"
+[[ -z $(git -C "$T/elsewhere.git" for-each-ref) ]] || fail "sent elsewhere"
+g config --remove-section "url.$T/elsewhere.git"
+grep -q '^ExecStart=.* /run/karb-home-in/%i ' "$root/deploy/karb-home-push@.service" || fail "the push unit reads something else"
+
+echo "== over ssh, with the site's key and known hosts"
+start
+cat >"$T/bin/ssh" <<'E'
+#!/usr/bin/env bash
+echo "ssh $*" >>"$STUB/log"
+exec sh -c "${!#}"
+E
+chmod +x "$T/bin/ssh"
+echo "git@example.test:$T/new.git" >"$T/creds/remote"
+bundle
+PATH=$T/bin:$PATH push >/dev/null
+[[ $(git -C "$T/new.git" rev-parse main) == "$good" ]] || fail "not sent over ssh"
+has "$(cat "$T/log")" "-i $T/creds/key"
+has "$(cat "$T/log")" "StrictHostKeyChecking=yes"
+
+echo "== a merge commit is refused"
+start
+g checkout -q -b side
+echo '{}' >"$home/repo/records/page/p2.json"
+g add -A && g commit -qm side
+g checkout -q main
+g merge -q --no-ff -m merge side
+refused "a merge" "merge commit"
+
+echo "== a replace ref hides nothing"
+start
+echo x >"$home/repo/extra.db"
+g add -A && g commit -qm stray
+stray=$(g rev-parse HEAD)
+g rm -q extra.db && g commit -qm gone
+g replace "$stray" "$(g commit-tree "HEAD^{tree}" -p "$good" -m clean)"
+refused "a hidden file" "extra.db"
+
+echo "== the push unit has its own user"
+grep -qx 'User=kh-%i' "$root/deploy/karb-home-push@.service" || fail "not its own user"
+grep -qx 'User=karb-%i' "$root/deploy/karb-home-commit@.service" || fail "the commit unit is not the site's user"
+! grep -q 'home/key' "$root/deploy/karb-home-commit@.service" || fail "the commit unit holds the key"
+! grep -Eq '^(StateDirectory|ReadWritePaths)=.*karb-home/' "$root/deploy/karb-home-push@.service" || fail "the push unit can write the repository"
+
+echo "== a changed cell.json never reaches the remote"
+start
+echo '{"format":1,"site":"beta"}' >"$home/repo/cell.json"
+g commit -qam cell
+refused "another site's cell.json" "cell.json"
+start
+cp "$home/repo/cell.json" "$T/cell"
+echo '{"format":1,"site":"beta"}' >"$home/repo/cell.json"
+g commit -qam cell
+cp "$T/cell" "$home/repo/cell.json"
+g commit -qam back
+refused "another site's cell.json in history" "cell.json"
+
+echo "== files are JSON and within the size limit"
+start
+echo 'not json' >"$home/repo/records/page/p1.json"
+g commit -qam junk
+refused "a file that is not JSON" "not JSON"
+start
+printf '"%s"\n' "$(head -c 5000000 /dev/zero | tr '\0' a)" >"$home/repo/records/page/p1.json"
+g commit -qam big
+refused "a large file" "size limit"
+start
 
 echo "== status does not follow a link a unit's user made"
 echo "secret-text" >"$T/secret"

@@ -1,6 +1,6 @@
 # Sends the home's commits to its repository, run by karb-home-push@<site>.timer,
-# which `karb-ctl home init <site> --remote` enables. It has the network and
-# the repository, read only: not the database, not the site's config. The key
+# which `karb-ctl home init <site> --remote` enables. It has the network and a
+# bundle of commits, read only: not the repository, database or config. The key
 # and the address come from root-only files, one set per site.
 [Unit]
 Description=karb home push %i
@@ -12,12 +12,14 @@ Type=oneshot
 LoadCredential=key:/etc/karb/%i.home/key
 LoadCredential=remote:/etc/karb/%i.home/remote
 LoadCredential=known_hosts:/etc/karb/%i.home/known_hosts
-ExecStart=/usr/local/sbin/karb-ctl home-push %i /var/lib/karb-home/%i/repo /var/lib/karb-home-push/%i ${CREDENTIALS_DIRECTORY}
+ExecStart=/usr/local/sbin/karb-ctl home-push %i /run/karb-home-in/%i /var/lib/karb-home-push/%i ${CREDENTIALS_DIRECTORY}
 DynamicUser=yes
-User=karb-%i
-StateDirectory=karb-home/%i karb-home-push/%i
-ReadOnlyPaths=/var/lib/private/karb-home/%i
-InaccessiblePaths=-/var/lib/private/karb -/var/lib/private/karb-backups -/etc/karb
+# Its own user, not the site's: the two units cannot see each other's process.
+User=kh-%i
+StateDirectory=karb-home-push/%i
+# Only the folder with the bundle, read only; never the repository.
+BindReadOnlyPaths=-/var/lib/private/karb-home-out/%i:/run/karb-home-in/%i
+InaccessiblePaths=-/var/lib/private/karb -/var/lib/private/karb-home -/var/lib/private/karb-backups -/etc/karb
 NoNewPrivileges=yes
 ProtectSystem=strict
 ProtectHome=yes

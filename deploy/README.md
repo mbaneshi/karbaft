@@ -1496,11 +1496,19 @@ remote that is not GitHub, add its host key to
 - `karb-home-commit@<site>` runs every five minutes, spread over the host's
   sites. It has the database and no network, and exports only when the site
   changed.
-- `karb-home-push@<site>` has the network and the repository, read only; it has
-  no view of the database or the site's config. It never forces a push.
-- Nothing is sent to a repository that anyone can read without a key, to
-  another site's repository, over commits this site does not have, or with a
-  file outside the export's layout. `home status` says why.
+- `karb-home-push@<site>` runs as its own user (`kh-<site>`), has the network,
+  and never opens the repository: the commit unit writes `main` as a bundle
+  into a folder the push unit sees read only, and the push unit checks and
+  sends from a bare repository of its own. It has no view of the database or
+  the site's config, and it never forces a push.
+- A repository is sent to only when it answers, over https and without a key,
+  that it cannot be read (401 or 404). For a server that cannot be asked, make
+  sure yourself that it is private and add `--unchecked` to `home init`; GitHub
+  is always asked. An address has no trailing slash.
+- Every commit to be sent is checked: no merge commit, only plain files in the
+  export's layout, JSON apart from `README.md`, 4 MiB a file, `cell.json`
+  naming this site. Nothing goes to another site's repository or over commits
+  this site does not have. `home status` says why.
 - If the remote cannot be reached, commits wait on the host and the push is
   tried again; the site is not affected.
 
