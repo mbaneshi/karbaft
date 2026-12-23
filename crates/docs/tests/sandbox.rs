@@ -3,6 +3,7 @@
 //! how the stand-in parser fails. No such stand-in is in any built program.
 
 use std::hint::black_box;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -17,10 +18,16 @@ fn main() {
         Some("broken-child") => return child_with(broken),
         _ => {}
     }
+    // Run by `unit-limits.sh`, alone: the others would not fit its group.
+    if std::env::var_os("KARB_UNIT_LIMITS").is_some() {
+        a_reader_that_takes_all_leaves_the_parent_running();
+        println!("test a_reader_that_takes_all_leaves_the_parent_running ... ok");
+        return;
+    }
     // The parent holds a secret the child must not see.
     assert!(std::env::var_os("PATH").is_some());
 
-    let tests: [(&str, fn()); 14] = [
+    let tests: [(&str, fn()); 15] = [
         ("what_stays_open_is_named", what_stays_open_is_named),
         (
             "the_child_reaches_nothing_outside",
@@ -53,6 +60,10 @@ fn main() {
             "a_file_over_the_cap_says_no_room",
             a_file_over_the_cap_says_there_is_no_room,
         ),
+        (
+            "a_fault_under_a_cap_is_no_room",
+            a_fault_under_a_cap_is_no_room,
+        ),
     ];
     for (name, test) in tests {
         test();
@@ -71,6 +82,16 @@ fn broken(bytes: &[u8], name: &str, _: &Limits) -> Result<Document, Refusal> {
         "eat" if cfg!(target_os = "linux") => {
             black_box(vec![1u8; MEMORY_BYTES as usize + 1]);
             "the cap did not hold".into()
+        }
+        // Takes all it is given, a little at a time.
+        "fill" if cfg!(target_os = "linux") => {
+            let filling = thread::Builder::new().stack_size(8 << 20).spawn(|| {
+                let mut held = Vec::new();
+                loop {
+                    held.push(black_box(vec![1u8; 256 * 1024]));
+                }
+            });
+            filling.unwrap().join().unwrap()
         }
         "env" => std::env::vars_os()
             .map(|(key, _)| key.to_string_lossy().into_owned())
@@ -235,7 +256,7 @@ fn a_file_over_the_cap_says_there_is_no_room() {
     }
     let readers = sandbox("child").with_room(Room {
         limit: 96 * MIB,
-        free: 20 * MIB,
+        free: 30 * MIB,
     });
     let body = support::paragraph("a sentence of ordinary length").repeat(400_000);
     let file = support::docx(&body);
@@ -254,6 +275,67 @@ fn what_stays_open_is_named() {
     let got = readers.read(b"x", "a.txt", &quick()).unwrap();
     assert_eq!(got.text, "text");
     assert_eq!(readers.left_open(), ["files", "network"]);
+}
+
+/// Under a unit's limits, with a parent that holds 32 MiB and keeps growing
+/// while the child takes all it is given: the child ends with an error, and
+/// the parent is never held up.
+fn a_reader_that_takes_all_leaves_the_parent_running() {
+    // The parent holds 32 MiB in all.
+    let status = std::fs::read_to_string("/proc/self/status").unwrap();
+    let resident: usize = status
+        .lines()
+        .find_map(|l| l.strip_prefix("VmRSS:"))
+        .and_then(|l| l.split_whitespace().next()?.parse().ok())
+        .unwrap();
+    let held = black_box(vec![1u8; (32_usize << 10).saturating_sub(resident) << 10]);
+    let done = AtomicBool::new(false);
+    let readers = Sandbox::new(std::env::current_exe().unwrap(), &["broken-child"]);
+    // A child is really started: there is room for one.
+    assert!(readers.limits().max_input_bytes > 0);
+    let (got, longest) = thread::scope(|scope| {
+        let parent = scope.spawn(|| {
+            let mut grown = Vec::new();
+            let mut longest = Duration::ZERO;
+            let mut last = Instant::now();
+            while !done.load(Ordering::SeqCst) {
+                // Up to 8 MiB, as requests served meanwhile would.
+                if grown.len() < 32 {
+                    grown.push(black_box(vec![1u8; 256 * 1024]));
+                }
+                black_box(vec![1u8; 64 * 1024]);
+                thread::sleep(Duration::from_millis(2));
+                longest = longest.max(last.elapsed());
+                last = Instant::now();
+            }
+            longest
+        });
+        let started = Instant::now();
+        let got = readers.read(b"x", "a.fill", &Limits::default());
+        println!("child ended after {:?}: {got:?}", started.elapsed());
+        done.store(true, Ordering::SeqCst);
+        (got, parent.join().unwrap())
+    });
+    println!("parent's longest pause: {longest:?}");
+    assert_eq!(got, Err(Refusal::NoRoom));
+    assert!(longest < Duration::from_secs(1), "{longest:?}");
+    black_box(held);
+}
+
+/// A static build out of memory can end by a fault rather than an abort.
+fn a_fault_under_a_cap_is_no_room() {
+    if !cfg!(unix) {
+        return;
+    }
+    for signal in ["SEGV", "BUS", "ABRT", "KILL"] {
+        let script = format!("cat >/dev/null; kill -{signal} $$");
+        let readers = Sandbox::new("/bin/sh", &["-c", &script]).with_room(Room {
+            limit: 96 * MIB,
+            free: 40 * MIB,
+        });
+        let got = readers.read(b"x", "a.txt", &Limits::default());
+        assert_eq!(got, Err(Refusal::NoRoom), "{signal}");
+    }
 }
 
 fn refusals() {

@@ -3,22 +3,24 @@
 //!
 //! The figures were measured with a release build beside 32 MiB held by the
 //! parent: reading takes about four and a half times the file's size on top of
-//! a small fixed part, and 200 PDF pages or 200 000 rows fit in 64 MiB, so
-//! the file's size is the limit that follows the room.
+//! a small fixed part, and 200 PDF pages and 50 000 rows, the limits on those,
+//! fit too, so the file's size is the limit that follows the room.
 
 use std::path::Path;
 
 const MIB: u64 = 1024 * 1024;
 /// Below this limit files are read one at a time.
 const SMALL: u64 = 1024 * MIB;
-/// Kept for the parent while the child works: the reply and its buffers.
-const RESERVE: u64 = 4 * MIB;
-/// The child's thread stack: address space it reserves and does not fill.
+/// Left below the ceiling while the child works: the parent goes on serving
+/// and grows, and work at the ceiling is slowed to a crawl.
+const RESERVE: u64 = 16 * MIB;
+/// The parser thread's stack: address space the child reserves and does not
+/// fill.
 const UNFILLED: u64 = 8 * MIB;
 /// The least address space worth starting a reader with.
-const LEAST: u64 = 24 * MIB;
-/// What reading takes before the file's own size counts.
-const FIXED: u64 = 12 * MIB;
+const LEAST: u64 = 20 * MIB;
+/// What reading takes before the file's own size counts, with the margin.
+const FIXED: u64 = RESERVE + 4 * MIB;
 
 /// Memory around this process, in bytes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -175,11 +177,11 @@ mod tests {
             free,
         };
         let most = 512 * MIB;
-        assert_eq!(room(19 * MIB).child_cap(most), None);
-        assert_eq!(room(40 * MIB).child_cap(most), Some(44 * MIB));
+        assert_eq!(room(27 * MIB).child_cap(most), None);
+        assert_eq!(room(40 * MIB).child_cap(most), Some(32 * MIB));
         assert_eq!(Room::PLENTY.child_cap(most), Some(most));
         let file = 20 * MIB as usize;
-        assert_eq!(room(39 * MIB).max_input(file), 6 * MIB as usize);
+        assert_eq!(room(47 * MIB).max_input(file), 6 * MIB as usize);
         assert_eq!(Room::PLENTY.max_input(file), file);
         assert_eq!(room(MIB).max_input(file), 0);
         assert!(room(MIB).one_at_a_time());
