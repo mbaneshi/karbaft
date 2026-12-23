@@ -126,6 +126,8 @@ pub struct Verified {
     pub event_id: String,
     /// Which of the site's accounts at the provider this is for (a bot, a page, an endpoint), so
     /// that two accounts on one site, or a replaced one, never share ids. Empty when there is one.
+    /// It comes from data the credential covers (a signed body) or from the site's own
+    /// configuration (a secret), never from an unsigned header or query value.
     pub account: String,
     /// The provider's timestamp, where it sends one (the replay window applies). `None` means the
     /// provider sends none, and the window is skipped: de-duplication alone guards against replay.
