@@ -15,9 +15,9 @@ export const BRIEF = bilingual(
 			offer: 'پیشنهاد قیمت را باز کرده و جواب نداده'
 		},
 		approveBooking: 'نوبت را تأیید کن',
-		edit: 'ویرایش متن',
+		edit: 'دیدن در صندوق',
 		others: (n: string) => `و ${n} مورد دیگر در صندوق تأیید`,
-		done: { sent: 'فرستاده شد', set_aside: 'کنار گذاشته شد' }
+		done: { sent: 'در صف ارسال قرار گرفت', set_aside: 'کنار گذاشته شد' }
 	},
 	EN_BRIEF
 );
