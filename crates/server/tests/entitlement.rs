@@ -395,6 +395,128 @@ async fn the_site_owner_has_no_way_to_raise_their_own_access() {
     assert_eq!(t.shop().await["enabled"], false);
 }
 
+/// Signs in a new user holding exactly `perms`.
+async fn member(t: &T, name: &str, perms: &str) -> String {
+    sqlx::query("INSERT INTO roles (id, name, perms) VALUES (?1, ?1, ?2)")
+        .bind(name)
+        .bind(perms)
+        .execute(&t.state.pool)
+        .await
+        .unwrap();
+    let password = format!("{:032x}", rand::random::<u128>());
+    create_user(&t.state.pool, name, &password, name)
+        .await
+        .unwrap();
+    let login = json!({"username": name, "password": password});
+    let res = t
+        .app
+        .clone()
+        .oneshot(req("POST", "/v1/auth/login", None, Some(login)))
+        .await
+        .unwrap();
+    assert_eq!(res.status(), StatusCode::NO_CONTENT);
+    let cookie = res.headers()[header::SET_COOKIE].to_str().unwrap();
+    cookie.split(';').next().unwrap().to_owned()
+}
+
+async fn text(t: &T, uri: &str, cookie: Option<&str>) -> (StatusCode, String) {
+    let res = t
+        .app
+        .clone()
+        .oneshot(req("GET", uri, cookie, None))
+        .await
+        .unwrap();
+    let status = res.status();
+    let bytes = res.into_body().collect().await.unwrap().to_bytes();
+    (status, String::from_utf8_lossy(&bytes).into_owned())
+}
+
+/// A made-up amount that cannot turn up by chance in an id or a time.
+const MARKED_PRICE: i64 = 918_273_645;
+
+/// The reads that could carry a price.
+const PRICE_READS: &[&str] = &[
+    "/",
+    "/products",
+    "/sitemap.xml",
+    "/v1/site/info",
+    "/v1/modules",
+    "/v1/commands",
+    "/v1/schema",
+    "/v1/overview",
+    "/v1/wallet",
+    "/v1/wallet/ledger",
+    "/v1/ai/usage",
+    "/v1/daftar/tables",
+    "/v1/daftar/tables/wallet_price_list/rows",
+    "/v1/daftar/tables/wallet_price_list/rows/1",
+    "/v1/daftar/tables/wallet_price_list/rows/1/history",
+    "/v1/daftar/tables/ledger_entry/rows",
+    "/v1/daftar/tables/event_log/rows",
+    "/v1/daftar/tables/wallet/rows",
+    "/v1/daftar/tables/wallet_hold/rows",
+];
+
+async fn carriers(t: &T, cookie: Option<&str>) -> Vec<&'static str> {
+    let mut found = Vec::new();
+    for uri in PRICE_READS {
+        if text(t, uri, cookie)
+            .await
+            .1
+            .contains(&MARKED_PRICE.to_string())
+        {
+            found.push(*uri);
+        }
+    }
+    found
+}
+
+/// A feature's price is read only by someone who may pay it from the wallet.
+#[tokio::test]
+async fn a_feature_price_reaches_only_someone_who_may_spend() {
+    let t = shop_on_sale().await;
+    let ctx = Ctx::system(Actor::system());
+    let mut unit = sold("shop");
+    unit.rial_per_unit = MARKED_PRICE;
+    let list = PriceList {
+        units: vec![unit],
+        ..PriceList::default()
+    };
+    wallet::set_prices(&WalletCtx::new(&t.state.pool, &ctx), &list)
+        .await
+        .unwrap();
+    let clerk = member(&t, "clerk", r#"["page:read"]"#).await;
+    let books = member(&t, "books", r#"["wallet:read","modules:read"]"#).await;
+
+    let check = || async {
+        assert_eq!(carriers(&t, None).await, Vec::<&str>::new(), "anonymous");
+        assert_eq!(
+            carriers(&t, Some(&clerk)).await,
+            Vec::<&str>::new(),
+            "clerk"
+        );
+    };
+    check().await;
+    // Reading the wallet is not spending from it: no price on sale.
+    assert_eq!(
+        carriers(&t, Some(&books)).await,
+        Vec::<&str>::new(),
+        "books"
+    );
+    let owner = carriers(&t, Some(&t.cookie)).await;
+    assert!(owner.contains(&"/v1/wallet"), "{owner:?}");
+
+    // Once paid, the amount is in the ledger, which only a wallet reader sees.
+    let paid = MARKED_PRICE + FAKE_TOPUP;
+    wallet::topup(&WalletCtx::new(&t.state.pool, &ctx), paid, "test")
+        .await
+        .unwrap();
+    assert_eq!(t.buy().await.0, StatusCode::OK);
+    check().await;
+    let books = carriers(&t, Some(&books)).await;
+    assert!(books.contains(&"/v1/wallet/ledger"), "{books:?}");
+}
+
 #[tokio::test]
 async fn a_price_list_with_another_period_stops_the_start() {
     let dir = tempfile::tempdir().unwrap();

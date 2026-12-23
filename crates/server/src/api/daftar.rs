@@ -111,6 +111,17 @@ fn allowed(state: &AppState, user: &Actor, perm: &str) -> bool {
     matches!(state.policy.check(user, perm), Decision::Allow)
 }
 
+/// The money tables that show a price: the price list is for someone who may
+/// pay from the wallet, the ledger for someone who may read it. The query box
+/// (`data:query`) is not covered.
+fn may_open(state: &AppState, user: &Actor, table: &str) -> bool {
+    match table {
+        "wallet_price_list" => super::wallet::may_spend(state, user),
+        "ledger_entry" => allowed(state, user, "wallet:read"),
+        _ => true,
+    }
+}
+
 /// The table, or 404; an entity table also needs `<type>:read`.
 async fn spec_for(state: &AppState, user: &Actor, table: &str) -> Result<TableSpec, Problem> {
     let spec = catalogue::table(&state.pool, &entities(state), table)
@@ -120,6 +131,9 @@ async fn spec_for(state: &AppState, user: &Actor, table: &str) -> Result<TableSp
     if let Some(def) = &spec.entity
         && !allowed(state, user, &format!("{}:read", def.type_))
     {
+        return Err(Problem::forbidden());
+    }
+    if !may_open(state, user, &spec.name) {
         return Err(Problem::forbidden());
     }
     Ok(spec)
@@ -153,9 +167,10 @@ pub(crate) async fn readable_tables(state: &AppState, user: &Actor) -> Result<Ve
     let tables = specs
         .iter()
         .filter(|s| {
-            s.entity
-                .as_ref()
-                .is_none_or(|d| allowed(state, user, &format!("{}:read", d.type_)))
+            may_open(state, user, &s.name)
+                && s.entity
+                    .as_ref()
+                    .is_none_or(|d| allowed(state, user, &format!("{}:read", d.type_)))
         })
         .map(|s| {
             let editable = s.entity.as_ref().is_some_and(|d| {
