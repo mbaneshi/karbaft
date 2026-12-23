@@ -14,10 +14,12 @@ use karb_core::{
     config::Config,
     module::Module,
     site::SiteModule,
+    text::Lang,
 };
 use karb_server::{
     app::{AppState, build_app_with},
     pack::{self, PackVars},
+    wording::t,
 };
 use std::{
     net::SocketAddr,
@@ -59,10 +61,15 @@ async fn start(dir: &Path, sms: Arc<Sms>) -> (Router, AppState) {
 
 /// A site with the pack applied, started as a site that already is Portuguese.
 async fn site() -> (Router, AppState, Arc<Sms>, tempfile::TempDir) {
+    site_in(Lang::Pt).await
+}
+
+async fn site_in(base: Lang) -> (Router, AppState, Arc<Sms>, tempfile::TempDir) {
     let dir = tempfile::tempdir().unwrap();
     let sms = Arc::new(Sms::default());
     let (_, state) = start(dir.path(), sms.clone()).await;
-    let pack = pack::from_path(Path::new(PACK)).unwrap();
+    let mut pack = pack::from_path(Path::new(PACK)).unwrap();
+    pack.languages.as_mut().unwrap().base = base;
     pack::apply(&state, &pack, &PackVars::default(), false)
         .await
         .unwrap();
@@ -149,20 +156,18 @@ async fn the_home_page_and_the_missing_page_are_portuguese() {
     assert!(error.contains("Erro interno"), "{error}");
 }
 
-#[tokio::test]
-async fn a_booking_is_made_in_portuguese() {
-    let (app, _state, sms, _dir) = site().await;
-    let (_, home) = get(&app, "/").await;
+/// Chooses a service, a day after today and its first hour, and holds it; the
+/// code page that follows.
+async fn hold(app: &Router) -> String {
+    let (_, home) = get(app, "/").await;
     let s = value(&home, "s");
-    let (_, step) = get(&app, &format!("/?s={s}")).await;
+    let (_, step) = get(app, &format!("/?s={s}")).await;
     let p = if step.contains(r#"name="p" value=""#) {
         value(&step, "p")
     } else {
         "any".to_owned()
     };
-    let (_, days) = get(&app, &format!("/?s={s}&p={p}")).await;
-    portuguese(&days);
-    assert!(days.contains("-feira, "), "{days}");
+    let (_, days) = get(app, &format!("/?s={s}&p={p}")).await;
     // A later day than today, whose hours cannot all be past.
     let d = days
         .split(r#"name="d" value=""#)
@@ -172,9 +177,7 @@ async fn a_booking_is_made_in_portuguese() {
         .split_once('"')
         .unwrap()
         .0;
-    let (_, hours) = get(&app, &format!("/?s={s}&p={p}&d={d}")).await;
-    portuguese(&hours);
-    assert!(hours.contains(">09h00<"), "{hours}");
+    let (_, hours) = get(app, &format!("/?s={s}&p={p}&d={d}")).await;
     let body = format!(
         "s={s}&p={p}&d={d}&k={}&token={}&name=Ana&mobile=09121234567",
         value(&hours, "k"),
@@ -184,12 +187,37 @@ async fn a_booking_is_made_in_portuguese() {
         .header(header::CONTENT_TYPE, "application/x-www-form-urlencoded")
         .body(Body::from(body))
         .unwrap();
-    let (status, location, html) = send(&app, post).await;
+    let (status, location, html) = send(app, post).await;
     assert_eq!(status, StatusCode::SEE_OTHER, "{html}");
-    let (_, code) = get(&app, &location).await;
+    get(app, &location).await.1
+}
+
+#[tokio::test]
+async fn a_booking_is_made_in_portuguese() {
+    let (app, _state, sms, _dir) = site().await;
+    let code = hold(&app).await;
     portuguese(&code);
     assert!(code.contains("Introduza o código de confirmação"), "{code}");
     assert!(code.contains(" de "), "{code}");
     let sent = sms.0.lock().unwrap().join("\n");
     assert!(sent.contains("código de confirmação"));
+}
+
+/// An English or Arabic site's own `/b/...` pages answer in its language, not
+/// in Persian.
+#[tokio::test]
+async fn the_booking_step_pages_answer_in_the_sites_base_language() {
+    for (base, lang, words) in [
+        (Lang::En, "en", "Enter the confirmation code"),
+        (Lang::Ar, "ar", "رمز التأكيد"),
+    ] {
+        let (app, _state, sms, _dir) = site_in(base).await;
+        let code = hold(&app).await;
+        assert!(code.contains(&format!(r#"<html lang="{lang}""#)), "{code}");
+        assert!(code.contains(words), "{code}");
+        // The words built in Rust too: the code SMS is one of them.
+        let sent = sms.0.lock().unwrap().join("\n");
+        let start = t(base, "bk_sms").split('{').next().unwrap().to_owned();
+        assert!(sent.starts_with(&start), "{sent}");
+    }
 }

@@ -188,9 +188,10 @@ async fn base_scope(req: axum::extract::Request, next: Next) -> Response {
 
 /// `Some(answer)` when the request is in a second language that is not ready.
 async fn lang_gate(state: &AppState) -> Option<Response> {
-    // A Portuguese site's own addresses answer in Portuguese.
-    if second().is_none() && state.live.base() == Lang::Pt {
-        let _ = LANG.try_with(|l| l.set((Lang::Pt, false)));
+    // The flow's own addresses answer in the site's base language.
+    if second().is_none() {
+        let base = state.live.base();
+        let _ = LANG.try_with(|l| l.set((base, false)));
     }
     let lang = second()?;
     match language::for_lang_of(state, lang, language::Subject::Page(None)).await {
