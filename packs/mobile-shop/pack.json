@@ -9,14 +9,23 @@
   ],
   "theme": {
     "preset": "custom",
-    "primary": "#0F3D5E",
-    "accent": "#E07A1F",
+    "primary": "#2B35F0",
+    "accent": "#CBFF2F",
     "look": "bento",
-    "type_pair": "vazirmatn-display",
+    "type_pair": "estedad",
     "roundness": "round",
     "density": "compact",
     "motion": "expressive",
-    "derivation_version": 1
+    "derivation_version": 1,
+    "scales": {
+      "type": {
+        "heading_weight": 900,
+        "display": 3
+      },
+      "width": {
+        "page": 72
+      }
+    }
   },
   "brain": {
     "name": "{{business_name|فروشگاه موبایل نمونه}}",
@@ -158,9 +167,7 @@
                 "type": "box",
                 "props": {},
                 "style": {
-                  "surface": "muted",
-                  "pad": "xl",
-                  "radius": "card"
+                  "pad": "l"
                 },
                 "children": [
                   {
@@ -170,14 +177,17 @@
                       "title": "{{business_name|فروشگاه موبایل نمونه}}",
                       "subtitle": "گوشی نو با گارانتی، لوازم جانبی اصل (نمونه) و تعمیر سریع در {{city|شهر شما}}",
                       "cta_label": "دیدن محصولات",
-                      "cta_href": "/products"
+                      "cta_href": "/products",
+                      "image_src": "media/hero-drawing.webp",
+                      "image_alt": "نقاشی گوشی که لایه‌هایش از هم باز می‌شود"
                     },
                     "variant": "centered",
                     "version": 2
                   }
                 ]
               }
-            ]
+            ],
+            "band": "brand"
           },
           {
             "spacing": "tight",
