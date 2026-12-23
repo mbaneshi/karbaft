@@ -18,6 +18,7 @@
 //!
 //! In text read from a PDF the half-space (ZWNJ) comes out as a plain space.
 
+mod closed;
 mod pdf;
 mod room;
 mod rtl;

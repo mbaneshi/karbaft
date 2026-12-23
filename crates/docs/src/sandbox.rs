@@ -4,6 +4,9 @@
 //! [`Refusal`], comes back on its standard output. The child:
 //!
 //! - gets an empty environment, so none of the parent's secrets;
+//! - on Linux (x86_64 and aarch64) gives up, before it reads the file, the
+//!   file system, the network, starting programs and reaching other processes,
+//!   as far as the kernel offers it; [`Sandbox::left_open`] names the rest;
 //! - has no logger and a discarded standard error, because parser messages can
 //!   quote the document;
 //! - is killed when it runs past [`Limits::max_time`];
@@ -28,13 +31,14 @@
 use std::io::{self, BufRead, Read, Write};
 use std::path::PathBuf;
 use std::process::{Child, Command, ExitStatus, Stdio};
+use std::sync::Once;
 use std::sync::OnceLock;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicU8, AtomicUsize, Ordering};
 use std::sync::mpsc;
 use std::thread;
 use std::time::{Duration, Instant};
 
-use crate::{Document, Limits, Note, Pages, Refusal, Room, detect, extract};
+use crate::{Document, Limits, Note, Pages, Refusal, Room, closed, detect, extract};
 
 /// The hidden argument with which the program starts itself as the reader.
 pub const CHILD_COMMAND: &str = "read-document";
@@ -50,6 +54,8 @@ pub struct Sandbox {
     program: PathBuf,
     args: Vec<String>,
     running: AtomicUsize,
+    /// What the last reader could still reach ([`closed`]).
+    open: AtomicU8,
     /// Stands in for what is measured, in tests.
     room: Option<Room>,
 }
@@ -61,6 +67,7 @@ impl Sandbox {
             program: program.into(),
             args: args.iter().map(|a| (*a).to_string()).collect(),
             running: AtomicUsize::new(0),
+            open: AtomicU8::new(0),
             room: None,
         }
     }
@@ -71,6 +78,24 @@ impl Sandbox {
     pub fn with_room(mut self, room: Room) -> Self {
         self.room = Some(room);
         self
+    }
+
+    /// What the last reader that answered could still reach, of `files`,
+    /// `network` and `processes`. Empty where all of it was shut, and before
+    /// any file was read.
+    pub fn left_open(&self) -> Vec<&'static str> {
+        closed::names(self.open.load(Ordering::SeqCst))
+    }
+
+    fn heard(&self, open: u8) {
+        self.open.store(open, Ordering::SeqCst);
+        static SAID: Once = Once::new();
+        if open != 0 {
+            SAID.call_once(|| {
+                let open = closed::names(open).join(",");
+                tracing::warn!(%open, "the file reader is not closed off on this system");
+            });
+        }
     }
 
     fn room(&self) -> Room {
@@ -175,25 +200,52 @@ impl Sandbox {
             };
             match reply {
                 // Only a child that ended well has said all it had to say.
-                Ok(Ok(reply)) if status.success() => parse(&reply),
+                Ok(Ok(reply)) if status.success() => {
+                    let (got, open) = parse(&reply);
+                    if let Some(open) = open {
+                        self.heard(open);
+                    }
+                    got
+                }
                 // Ran into a cap smaller than the usual one.
-                _ if cap < MEMORY_BYTES && out_of_memory(status) => Err(Refusal::NoRoom),
+                _ if cap < MEMORY_BYTES && out_of_memory(status) => {
+                    // Nothing of the file: its name and words stay out of logs.
+                    tracing::warn!(%status, cap, "{}", ended_why(status));
+                    Err(Refusal::NoRoom)
+                }
                 _ => Err(Refusal::Unreadable),
             }
         })
     }
 }
 
-/// Ended by running into the memory it was allowed (abort or kill).
+/// Ended by running into the memory it was allowed (abort or kill). A closed
+/// musl child cannot signal itself to abort, and faults instead.
 #[cfg(unix)]
 fn out_of_memory(status: ExitStatus) -> bool {
     use std::os::unix::process::ExitStatusExt;
-    matches!(status.signal(), Some(6 | 9))
+    let fault = if cfg!(target_env = "musl") { 11 } else { 6 };
+    matches!(status.signal(), Some(s) if s == 6 || s == 9 || s == fault)
 }
 
 #[cfg(not(unix))]
 fn out_of_memory(_: ExitStatus) -> bool {
     false
+}
+
+/// What [`out_of_memory`] can stand for, so that a bad parser is looked for.
+#[cfg(unix)]
+fn ended_why(status: ExitStatus) -> &'static str {
+    use std::os::unix::process::ExitStatusExt;
+    match status.signal() {
+        Some(9) => "the file reader was killed for memory",
+        _ => "the file reader ran out of memory, or its parser crashed (a stack overflow)",
+    }
+}
+
+#[cfg(not(unix))]
+fn ended_why(_: ExitStatus) -> &'static str {
+    "the file reader ran out of memory, or its parser crashed"
 }
 
 /// How the child ended, or `None` when it had not by `deadline`. A child
@@ -274,6 +326,8 @@ pub fn child_with(read: impl FnOnce(&[u8], &str, &Limits) -> Result<Document, Re
     if confine(&limits, cap).is_err() {
         std::process::exit(3);
     }
+    // Also before a byte of it: from here on there is nothing to reach.
+    let open = closed::shut();
     let mut bytes = Vec::new();
     let most = (limits.max_input_bytes as u64).saturating_add(1);
     if input.take(most).read_to_end(&mut bytes).is_err() {
@@ -284,15 +338,16 @@ pub fn child_with(read: impl FnOnce(&[u8], &str, &Limits) -> Result<Document, Re
             // No pages is written as 0 of 0: a PDF always has at least one.
             let pages = document.pages.unwrap_or(Pages { read: 0, total: 0 });
             format!(
-                "ok {} {} {} {}\n{}",
+                "ok {} {} {} {} {}\n{}",
                 u8::from(document.truncated),
                 pages.read,
                 pages.total,
                 note_codes(&document.notes),
+                closed::told(open),
                 document.text
             )
         }
-        Err(refusal) => format!("no {}\n", code(refusal)),
+        Err(refusal) => format!("no {} {}\n", code(refusal), closed::told(open)),
     };
     let mut output = io::stdout().lock();
     if output
@@ -427,29 +482,42 @@ fn parse_notes(codes: &str) -> Vec<Note> {
         .collect()
 }
 
-fn parse(reply: &[u8]) -> Result<Document, Refusal> {
-    let reply = std::str::from_utf8(reply).map_err(|_| Refusal::Unreadable)?;
-    let (status, text) = reply.split_once('\n').ok_or(Refusal::Unreadable)?;
-    match status.split_once(' ') {
-        Some(("ok", told)) => {
-            let mut told = told.split(' ');
+/// The reply, and what the child said it could still reach.
+fn parse(reply: &[u8]) -> (Result<Document, Refusal>, Option<u8>) {
+    let broken = (Err(Refusal::Unreadable), None);
+    let Ok(reply) = std::str::from_utf8(reply) else {
+        return broken;
+    };
+    let Some((status, text)) = reply.split_once('\n') else {
+        return broken;
+    };
+    let mut told = status.split(' ');
+    match told.next() {
+        Some("ok") => {
             let truncated = told.next() == Some("1");
             let mut number = || told.next().and_then(|n| n.parse::<usize>().ok());
             let (Some(read), Some(total)) = (number(), number()) else {
-                return Err(Refusal::Unreadable);
+                return broken;
             };
-            let notes = told.next().ok_or(Refusal::Unreadable)?;
-            Ok(Document {
+            let (Some(notes), Some(open)) = (told.next(), told.next()) else {
+                return broken;
+            };
+            let document = Document {
                 text: text.to_string(),
                 truncated,
                 pages: (total > 0).then_some(Pages { read, total }),
                 notes: parse_notes(notes),
-            })
+            };
+            (Ok(document), Some(closed::heard(open)))
         }
-        Some(("no", refused)) => Err(REFUSALS
-            .iter()
-            .find(|(code, _)| *code == refused)
-            .map_or(Refusal::Unreadable, |(_, r)| *r)),
-        _ => Err(Refusal::Unreadable),
+        Some("no") => {
+            let refused = told.next().unwrap_or_default();
+            let why = REFUSALS
+                .iter()
+                .find(|(code, _)| *code == refused)
+                .map_or(Refusal::Unreadable, |(_, r)| *r);
+            (Err(why), told.next().map(closed::heard))
+        }
+        _ => broken,
     }
 }
