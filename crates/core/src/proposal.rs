@@ -16,6 +16,7 @@ use sqlx::{Row as _, SqliteConnection, SqlitePool};
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, OnceLock, Weak};
 
+mod asker;
 mod decide;
 mod sweep;
 
@@ -537,6 +538,9 @@ impl InboxSource for Proposals {
             let mut detail = json!({
                 "command": p.command, "origin": p.origin, "provenance": p.provenance,
             });
+            if let Some(name) = asker::asked_by(&self.pool, &p.origin, &p.proposed_by).await? {
+                detail["asked_by"] = name.into();
+            }
             if may_see(&p.command) {
                 // What approving would do, from the command's dry run as this
                 // reader. No `preview` key: the command offers no dry run.
