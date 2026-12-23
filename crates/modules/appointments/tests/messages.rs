@@ -2,7 +2,7 @@
 //! cancel), the owner alert, and `appointment.run_due`. Everything goes
 //! through the outbox; nothing is sent in a test.
 
-use chrono::{DateTime, Utc};
+use chrono::{DateTime, Duration, Utc};
 use karb_core::sdk::testkit::TestSite as Site;
 use karb_core::sdk::{Actor, ActorKind, Value, json, sqlx};
 use karb_module_appointments::Appointments;
@@ -605,5 +605,26 @@ async fn a_reminder_that_is_late_is_not_sent() {
         let (sent, dropped) = deliver(&s, when).await;
         assert_eq!(sent, 0);
         assert_eq!(dropped, ["stopped: یادآوری فرستاده نشد: وقت آن گذشته است"]);
+    }
+}
+
+#[tokio::test]
+async fn the_rows_of_long_past_reminders_are_removed_but_not_of_a_waiting_one() {
+    for send_first in [true, false] {
+        let s = site().await;
+        reminder_waiting(&s).await;
+        if send_first {
+            deliver(&s, at(15, "18:01")).await;
+        }
+        let rows = async || -> i64 {
+            sqlx::query_scalar("SELECT COUNT(*) FROM appointments_queued")
+                .fetch_one(s.pool())
+                .await
+                .unwrap()
+        };
+        run_due(&s, at(20, "08:00")).await;
+        assert_eq!(rows().await, 1);
+        run_due(&s, at(16, "08:00") + Duration::days(40)).await;
+        assert_eq!(rows().await, i64::from(!send_first), "{send_first}");
     }
 }
