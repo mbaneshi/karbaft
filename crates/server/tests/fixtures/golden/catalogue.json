@@ -2662,6 +2662,9 @@
                     "type": "string",
                     "x-hint": "برای پرسش چندگزینه‌ای؛ هر گزینه در یک خط، تا هشت گزینه.",
                     "x-label": "گزینه‌ها",
+                    "x-show-when": {
+                      "kind": "choice"
+                    },
                     "x-widget": "textarea"
                   },
                   "required": {
@@ -5001,6 +5004,9 @@
                     "type": "string",
                     "x-hint": "برای پرسش چندگزینه‌ای؛ هر گزینه در یک خط، تا هشت گزینه.",
                     "x-label": "گزینه‌ها",
+                    "x-show-when": {
+                      "kind": "choice"
+                    },
                     "x-widget": "textarea"
                   },
                   "required": {
