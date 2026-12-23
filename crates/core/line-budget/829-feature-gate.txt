@@ -3,5 +3,5 @@
 # expiry, and what a page reads deciding with it whether the public sees it
 # Also what was here at the upgrade, and reading after a subscription ends.
 # (core-change, #829).
-# 40040 lines before, 41272 after.
-1218
+# 40040 lines before, 41272 after: 1232.
+1232

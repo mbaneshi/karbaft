@@ -242,6 +242,13 @@ const ALLOWED_MODULE_EDGES: &[(&str, &str)] = &[
     ("appointments", "crm"),
 ];
 
+/// Edges that carry no row to the public site, so `reads` would be untrue and
+/// would take the module's own pages down while the other one is locked.
+const SHOWS_NOTHING_OF: &[(&str, &str)] = &[
+    // Booking only queues its confirmation through the CRM's sending door.
+    ("appointments", "crm"),
+];
+
 #[test]
 fn f22_module_dependencies_are_allow_listed() {
     let modules = repo_root().join("crates/modules");
@@ -303,6 +310,10 @@ fn a_module_that_uses_another_declares_what_it_reads() {
         let deps = cargo.split("[dev-dependencies]").next().unwrap();
         for name in deps.lines().filter_map(|l| l.strip_prefix("karb-module-")) {
             let name = name.split([' ', '=', '.']).next().unwrap();
+            let module = dir.file_name().unwrap().to_string_lossy();
+            if SHOWS_NOTHING_OF.contains(&(module.as_ref(), name)) {
+                continue;
+            }
             let declared = manifest
                 .lines()
                 .any(|l| l.starts_with("reads") && l.contains(&format!("\"{name}\"")));

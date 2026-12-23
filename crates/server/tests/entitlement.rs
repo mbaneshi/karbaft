@@ -668,6 +668,30 @@ async fn a_pack_applies_on_a_new_site_with_priced_modules() {
     assert!(home[..home.find("</nav>").unwrap()].contains(link));
 }
 
+/// Booking only sends its confirmation through the CRM and shows none of its
+/// rows: a CRM that is sold and not paid for closes no booking page.
+#[cfg(feature = "appointments")]
+#[tokio::test]
+async fn a_locked_crm_leaves_the_booking_page_open() {
+    use karb_server::pack::{self, PackVars};
+    let t = on_sale(&["crm"]).await;
+    let dental = pack::from_path(std::path::Path::new(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../packs/dental"
+    )))
+    .unwrap();
+    pack::apply(&t.state, &dental, &PackVars::default(), false)
+        .await
+        .unwrap();
+    assert!(t.state.modules.withheld("crm"));
+    assert!(t.state.modules.shows("appointments"));
+    let (status, page) = text(&t, "/nobat", None).await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(!page.contains("این بخش هنوز باز نشده است."), "{page}");
+    let (_, about) = text(&t, "/about", None).await;
+    assert!(about[..about.find("</nav>").unwrap()].contains("href=\"/nobat\""));
+}
+
 /// The shop and the licence pages: the same rule for a module with pages of
 /// its own.
 #[cfg(feature = "licenses")]
@@ -1340,6 +1364,7 @@ async fn before_the_upgrade(with_rows: bool) -> tempfile::TempDir {
     for sql in [
         "UPDATE site_modules SET enabled = 0, reason = NULL WHERE module = 'shop'",
         "DROP TABLE site_entitlement",
+        "ALTER TABLE ai_invocation DROP COLUMN images",
         "DELETE FROM _sqlx_migrations WHERE version >= 20261222200000",
     ] {
         sqlx::query(sql).execute(&state.pool).await.unwrap();
@@ -1559,6 +1584,7 @@ async fn a_price_takes_nothing_from_a_site_that_held_the_module() {
         "DELETE FROM appointments_availability_rule",
         "DELETE FROM appointments_availability_override",
         "DROP TABLE site_entitlement",
+        "ALTER TABLE ai_invocation DROP COLUMN images",
         "DELETE FROM _sqlx_migrations WHERE version >= 20261222200000",
     ] {
         sqlx::query(sql).execute(&state.pool).await.unwrap();
