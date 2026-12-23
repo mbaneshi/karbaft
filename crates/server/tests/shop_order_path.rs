@@ -243,10 +243,24 @@ async fn private(t: &T, uri: &str) -> (StatusCode, String) {
     (status, String::from_utf8(body.to_vec()).unwrap())
 }
 
+/// Where `/checkout?items=...` sends a buyer: the form's own address.
+async fn form_address(t: &T, uri: &str) -> String {
+    let res = t
+        .app
+        .clone()
+        .oneshot(Request::get(uri).body(Body::empty()).unwrap())
+        .await
+        .unwrap();
+    assert_eq!(res.status(), StatusCode::SEE_OTHER, "{uri}");
+    assert_eq!(res.headers()[header::CACHE_CONTROL], "no-store", "{uri}");
+    res.headers()[header::LOCATION].to_str().unwrap().to_owned()
+}
+
 /// The order form of `/checkout?items=...` filled in by a made-up buyer:
 /// its address and fields, without the tick.
 async fn filled(t: &T, items: &str) -> (String, Vec<(&'static str, String)>) {
-    let (status, page) = private(t, &format!("/checkout?items={items}")).await;
+    let at = form_address(t, &format!("/checkout?items={items}")).await;
+    let (status, page) = private(t, &at).await;
     assert_eq!(status, StatusCode::OK, "{page}");
     let action = after(
         &page,
@@ -302,7 +316,8 @@ async fn an_order_is_placed_without_script_and_reaches_the_owner() {
     assert!(cart.contains("/cart?items=case:3,nothing:1&amp;delivery="));
     assert!(cart.contains(NOINDEX) && cart.contains(REFERRER));
 
-    let (_, checkout) = private(&t, "/checkout?items=case%3A2").await;
+    let at = form_address(&t, "/checkout?items=case%3A2").await;
+    let (_, checkout) = private(&t, &at).await;
     assert!(checkout.contains(NOINDEX) && checkout.contains(REFERRER));
     for words in [
         "همین الان پولی پرداخت نمی‌شود",
@@ -375,8 +390,13 @@ async fn an_order_is_placed_without_script_and_reaches_the_owner() {
     assert_eq!(location, None);
     assert!(body.contains("پیش‌تر فرستاده شده است"), "{body}");
     assert!(!body.contains(&token) && !body.contains("/orders/") && !body.contains("۱۰۰۱"));
-    // Neither does the form's own address.
+    // Neither does the form's own address, which Back returns to: it holds
+    // the same key, so the same words typed again are the same send.
     let (_, form) = private(&t, &action).await;
+    assert_eq!(
+        after(&form, "name=\"key\" value=\""),
+        fields.iter().find(|(k, _)| *k == "key").unwrap().1
+    );
     assert!(!form.contains(&token) && !form.contains("/orders/") && !form.contains("۱۰۰۱"));
     assert_eq!(order_rows(&t).await.len(), 1);
 
@@ -399,6 +419,15 @@ async fn an_order_is_placed_without_script_and_reaches_the_owner() {
     assert!(card.contains("نه کل شمارهٔ کارت"), "{card}");
     let (status, location, _) = post(&t, &claim, &[("digits", "4321".to_owned())]).await;
     assert_eq!(status, StatusCode::SEE_OTHER);
+    // A second click, or Back and send again: answered the same, one claim.
+    let (status, second, body) = post(&t, &claim, &[("digits", "۴۳ ۲۱".to_owned())]).await;
+    assert_eq!(status, StatusCode::SEE_OTHER, "{body}");
+    assert_eq!(second, location);
+    let claims: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM shop_shop_payment_claim")
+        .fetch_one(&t.state.pool)
+        .await
+        .unwrap();
+    assert_eq!(claims, 1);
     let (_, claimed) = private(&t, &location.unwrap()).await;
     assert!(claimed.contains("در انتظار بررسی"), "{claimed}");
 
@@ -459,7 +488,8 @@ async fn the_sum_is_the_same_in_the_cart_at_checkout_and_on_the_order() {
         let (_, cart) = private(&t, &format!("/cart?items=case:2&delivery={id}")).await;
         assert!(cart.contains(&label), "{name}: {cart}");
         assert!(cart.contains(&format!("<dd>{sum}</dd>")), "{name}: {cart}");
-        let (_, checkout) = private(&t, &format!("/checkout?items=case:2&delivery={id}")).await;
+        let at = form_address(&t, &format!("/checkout?items=case:2&delivery={id}")).await;
+        let (_, checkout) = private(&t, &at).await;
         assert!(checkout.contains(&label), "{name}: {checkout}");
         assert!(
             checkout.contains(&format!("«{name}»</dt><dd>{sum}</dd>")),

@@ -818,6 +818,21 @@ impl Entity for PaymentClaim {
         {
             return Err(refuse(&[("digits", "closed")]));
         }
+        // A buyer saying the same thing again (a double click, Back and send)
+        // adds no second claim.
+        if ctx.actor.kind == ActorKind::Visitor {
+            let said: i64 = sqlx::query_scalar(
+                "SELECT COUNT(*) FROM shop_shop_payment_claim
+                 WHERE json_extract(data, '$.order') = ? AND json_extract(data, '$.digits') = ?",
+            )
+            .bind(&order_id)
+            .bind(&claim.digits)
+            .fetch_one(&mut *tx)
+            .await?;
+            if said > 0 {
+                return Err(refuse(&[("token", "again")]));
+            }
+        }
         let claims: i64 = sqlx::query_scalar(
             "SELECT COUNT(*) FROM shop_shop_payment_claim WHERE json_extract(data, '$.order') = ?",
         )

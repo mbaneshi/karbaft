@@ -96,7 +96,9 @@ pub(crate) fn of_module_page(target: &str, path: &str) -> Option<VisitorAction> 
 /// The record's create hook keeps only a hash of it. It is derived from
 /// everything sent, so the same form sent twice has the same token: a hook
 /// that finds it has already stored that one refuses with the code `again`
-/// on `/data/token`, and the visitor lands where the first send did.
+/// on `/data/token`, and the visitor lands where the first send did. A
+/// record without an address refuses a repeat the same way and the visitor
+/// sees what a sent form shows.
 const ADDRESSED: &[(&str, &str)] = &[("shop_order", "/orders/")];
 
 /// Made at process start and kept in memory only.
@@ -197,9 +199,9 @@ pub(crate) async fn run(
         .map_err(unwrapped)
     {
         Ok(_) => Outcome::Created { next: address },
+        // The same thing sent twice: answered like the first send.
         Err(CommandError::Invalid(e))
-            if address.is_some()
-                && e.codes.get("/data/token").map(String::as_str) == Some("again") =>
+            if e.codes.get("/data/token").map(String::as_str) == Some("again") =>
         {
             Outcome::Created { next: address }
         }

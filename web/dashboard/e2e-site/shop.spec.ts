@@ -301,7 +301,7 @@ test('an order is placed without script, and its status page is drawn at 360 and
 	}
 	await buyer.locator('main select[name="items"]').selectOption('galaxy-a55-128:2');
 	await buyer.locator('main .shop-buy button[type="submit"]').click();
-	await buyer.waitForURL((url) => url.pathname === '/checkout');
+	await buyer.waitForURL((url) => url.pathname.startsWith('/checkout/'));
 	await fill(buyer);
 	await buyer.locator('main .shop-checkout button[type="submit"]').click();
 	// The buyer lands on the order's page, with the notice at its top.

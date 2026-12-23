@@ -538,7 +538,16 @@ fn checkout_page(read: &mut Read, input: PageInput) -> PageFuture<'_> {
             .map_err(|e| failed(e.into()))?;
         let items = input.query.get("items").map_or("", String::as_str);
         let delivery = input.query.get("delivery").map(String::as_str);
-        form(read, key, items, delivery).await
+        let wanted = cart::read_items(items);
+        if wanted.is_empty() || !cart::ordering(read.conn()).await.map_err(failed)? {
+            return form(read, key, items, delivery).await;
+        }
+        // The form lives at an address that holds its key, so Back returns to
+        // the same key and a second send is recognised.
+        let chosen = delivery
+            .filter(|id| id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-'))
+            .map_or_else(String::new, |id| format!("?delivery={id}"));
+        Ok(json!({"see_other": format!("/checkout/{key}/{}{chosen}", items_in_path(&wanted))}))
     })
 }
 

@@ -502,10 +502,17 @@ async fn a_claim_is_for_the_order_whose_page_it_was_sent_from() {
         Value::Null,
         "the token is not kept"
     );
-    for _ in 0..4 {
-        claim(&st, &page, "998877").await.unwrap();
+    // The same words again (a double click, Back and send) add no claim.
+    let again = claim(&st, &page, "12 34").await.unwrap_err();
+    assert_eq!(
+        codes(again),
+        [("/data/token".to_owned(), "again".to_owned())]
+    );
+    assert_eq!(st.s.list("shop_payment_claim").await.len(), 1);
+    for digits in ["9981", "9982", "9983", "9984"] {
+        claim(&st, &page, digits).await.unwrap();
     }
-    assert!(claim(&st, &page, "998877").await.is_err(), "too many");
+    assert!(claim(&st, &page, "9985").await.is_err(), "too many");
 
     // Nothing to claim on an order paid on delivery.
     let cod = self::token();
