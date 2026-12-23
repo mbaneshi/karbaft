@@ -182,3 +182,20 @@ describe('outside assistants page', () => {
 		await waitFor(() => expect(api.createApiKey).toHaveBeenCalledWith('x', ['note.find'], true));
 	});
 });
+describe('what a key reads', () => {
+	it('is said at each key it is true of, and at no other', async () => {
+		vi.mocked(api.mcpTypes).mockResolvedValue({ items: TYPES });
+		vi.mocked(api.apiNames).mockResolvedValue({ items: [] });
+		vi.mocked(api.mcpKeys).mockResolvedValue({
+			keys: [
+				key('assistant'),
+				key('all', { unpublished: true }),
+				key('writer', { api: ['note.create'] }),
+				key('reader', { api: ['note.find'] })
+			]
+		});
+		render(Page);
+		await screen.findByText(MCP.seesUnpublished);
+		expect(screen.getAllByText(MCP.publishedOnly)).toHaveLength(2);
+	});
+});
