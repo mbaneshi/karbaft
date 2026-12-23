@@ -11,7 +11,7 @@ use lopdf::{Dictionary, Document, Object, ObjectId, Stream};
 use pdf_extract::{MediaBox, OutputDev, OutputError, Transform};
 
 use crate::rtl::{self, Glyph};
-use crate::{Limits, Output, Pages, Refusal};
+use crate::{Limits, Note, Output, Pages, Refusal};
 
 const MAX_DEPTH: usize = 12;
 /// Layers of compression looked through.
@@ -39,6 +39,7 @@ pub(crate) fn read(bytes: &[u8], limits: &Limits, out: &mut Output) -> Result<()
     let mut budget = limits.max_unpacked_bytes;
     let mut lines = Lines::default();
     let mut any_text = false;
+    let mut pictures = 0;
     for (index, (&number, &page)) in pages.iter().enumerate() {
         if index == limits.max_pages {
             out.truncated = true;
@@ -54,7 +55,9 @@ pub(crate) fn read(bytes: &[u8], limits: &Limits, out: &mut Output) -> Result<()
             .get_page_content(page)
             .map_err(|_| Refusal::Unreadable)?;
         // A page that shows no text (a scan) is not handed on at all.
-        if !walk(&doc, &content, resources, 0, &mut budget, out)? {
+        let shows = walk(&doc, &content, resources, 0, &mut budget, out)?;
+        if !shows.text {
+            pictures += usize::from(shows.drawing);
             continue;
         }
         lines.deadline = Some(out.deadline);
@@ -75,14 +78,22 @@ pub(crate) fn read(bytes: &[u8], limits: &Limits, out: &mut Output) -> Result<()
             }
             any_text = true;
             if !(out.push(line) && out.push("\n")) {
+                note_pictures(out, pictures);
                 return Ok(());
             }
         }
     }
+    note_pictures(out, pictures);
     if !any_text {
         return Err(Refusal::NoTextLayer);
     }
     Ok(())
+}
+
+fn note_pictures(out: &mut Output, pictures: usize) {
+    if pictures > 0 {
+        out.notes.push(Note::PicturePages(pictures));
+    }
 }
 
 fn find(haystack: &[u8], needle: &[u8]) -> Option<usize> {
@@ -291,8 +302,16 @@ fn inherited_resources(doc: &Document, page: ObjectId) -> Result<Option<&Diction
     Err(Refusal::Unreadable)
 }
 
+/// What a page puts on paper.
+#[derive(Default, Clone, Copy)]
+struct Shows {
+    text: bool,
+    /// A picture, or lines and fills.
+    drawing: bool,
+}
+
 /// Follows every `Do` the way the parser will, with a depth and a size limit,
-/// and says whether any text is shown.
+/// and says whether any text or drawing is shown.
 fn walk<'a>(
     doc: &'a Document,
     content: &[u8],
@@ -300,7 +319,7 @@ fn walk<'a>(
     depth: usize,
     budget: &mut u64,
     out: &Output,
-) -> Result<bool, Refusal> {
+) -> Result<Shows, Refusal> {
     out.check_time()?;
     if depth > MAX_DEPTH {
         return Err(Refusal::Unreadable);
@@ -309,10 +328,13 @@ fn walk<'a>(
         .checked_sub(content.len() as u64)
         .ok_or(Refusal::UnpacksTooLarge)?;
     let content = Content::decode(content).map_err(|_| Refusal::Unreadable)?;
-    let mut shows_text = false;
+    let mut shows = Shows::default();
     for operation in content.operations {
         match operation.operator.as_str() {
-            "Tj" | "TJ" | "'" | "\"" => shows_text = true,
+            "Tj" | "TJ" | "'" | "\"" => shows.text = true,
+            "BI" | "f" | "F" | "f*" | "S" | "s" | "B" | "B*" | "b" | "b*" | "sh" => {
+                shows.drawing = true;
+            }
             "Do" => {
                 let Some(form) = operation
                     .operands
@@ -327,6 +349,15 @@ fn walk<'a>(
                 else {
                     return Err(Refusal::Unreadable);
                 };
+                if form
+                    .dict
+                    .get(b"Subtype")
+                    .and_then(Object::as_name)
+                    .is_ok_and(|name| name == b"Image")
+                {
+                    shows.drawing = true;
+                    continue;
+                }
                 let own = dictionary(doc, &form.dict, b"Resources").or(resources);
                 let inner = if form.filters().is_ok() {
                     form.decompressed_content()
@@ -334,12 +365,14 @@ fn walk<'a>(
                 } else {
                     form.content.clone()
                 };
-                shows_text |= walk(doc, &inner, own, depth + 1, budget, out)?;
+                let within = walk(doc, &inner, own, depth + 1, budget, out)?;
+                shows.text |= within.text;
+                shows.drawing |= within.drawing;
             }
             _ => {}
         }
     }
-    Ok(shows_text)
+    Ok(shows)
 }
 
 /// Collects the glyphs of a page, one line per baseline.

@@ -1,12 +1,12 @@
 //! DOCX and XLSX: both are zip files of XML.
 
-use std::io::{Cursor, Read};
+use std::io::{BufRead, BufReader, Cursor, Read};
 
-use calamine::{DataRef, Reader as _, Xlsx};
+use calamine::{DataRef, Reader as _, SheetVisible, Xlsx};
 use quick_xml::events::Event;
 use zip::ZipArchive;
 
-use crate::{Kind, Limits, Output, Refusal};
+use crate::{Kind, Limits, Note, Output, Refusal};
 
 const MAX_ENTRIES: usize = 10_000;
 /// Empty columns kept between two cells of a row.
@@ -57,10 +57,99 @@ fn open<'a>(bytes: &'a [u8], limits: &Limits, out: &Output) -> Result<Archive<'a
     Ok(zip)
 }
 
+fn entry_names(zip: &Archive) -> Vec<String> {
+    zip.file_names()
+        .filter_map(Result::ok)
+        .map(|name| name.into_owned())
+        .collect()
+}
+
+/// The notes for the parts of a Word file that hold words and are not read.
+fn unread_parts(zip: &mut Archive, out: &mut Output) -> Result<(), Refusal> {
+    let names = entry_names(zip);
+    let kinds: [(Note, &[&str]); 3] = [
+        (Note::HeadersFooters, &["word/header", "word/footer"]),
+        (Note::Footnotes, &["word/footnotes", "word/endnotes"]),
+        (Note::Comments, &["word/comments"]),
+    ];
+    for (note, starts) in kinds {
+        for name in names
+            .iter()
+            .filter(|n| n.ends_with(".xml") && starts.iter().any(|s| n.starts_with(s)))
+        {
+            let part = zip.by_name(name).map_err(|_| Refusal::Unreadable)?;
+            if has_words(BufReader::new(part), out)? {
+                out.notes.push(note);
+                break;
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Whether any `t` element holds more than space. A part that cannot be
+/// parsed counts as holding some.
+fn has_words(part: impl BufRead, out: &Output) -> Result<bool, Refusal> {
+    let mut reader = quick_xml::Reader::from_reader(part);
+    let mut buffer = Vec::new();
+    let mut in_text = false;
+    loop {
+        out.check_time()?;
+        buffer.clear();
+        match reader.read_event_into(&mut buffer) {
+            Ok(Event::Start(e)) => in_text = e.local_name().as_ref() == "t",
+            Ok(Event::End(_)) => in_text = false,
+            Ok(Event::Text(e)) if in_text && !e.to_string().trim().is_empty() => return Ok(true),
+            Ok(Event::CData(_) | Event::GeneralRef(_)) if in_text => return Ok(true),
+            Ok(Event::Eof) => return Ok(false),
+            Ok(_) => {}
+            Err(_) => return Ok(true),
+        }
+    }
+}
+
+/// Whether a sheet has a hidden row or column.
+fn has_hidden(part: impl BufRead, out: &Output) -> Result<bool, Refusal> {
+    let mut reader = quick_xml::Reader::from_reader(part);
+    let mut buffer = Vec::new();
+    loop {
+        out.check_time()?;
+        buffer.clear();
+        let element = match reader.read_event_into(&mut buffer) {
+            Ok(Event::Start(e) | Event::Empty(e)) => e,
+            Ok(Event::Eof) | Err(_) => return Ok(false),
+            Ok(_) => continue,
+        };
+        if matches!(element.local_name().as_ref(), "row" | "col")
+            && element.attributes().flatten().any(|a| {
+                a.key.local_name().as_ref() == "hidden" && matches!(&*a.value, "1" | "true")
+            })
+        {
+            return Ok(true);
+        }
+    }
+}
+
+fn hidden_rows(bytes: &[u8], out: &mut Output) -> Result<(), Refusal> {
+    let mut zip = ZipArchive::new(Cursor::new(bytes)).map_err(|_| Refusal::Unreadable)?;
+    let sheets = entry_names(&zip)
+        .into_iter()
+        .filter(|n| n.starts_with("xl/worksheets/") && n.ends_with(".xml"));
+    for name in sheets {
+        let part = zip.by_name(&name).map_err(|_| Refusal::Unreadable)?;
+        if has_hidden(BufReader::new(part), out)? {
+            out.notes.push(Note::HiddenRows);
+            break;
+        }
+    }
+    Ok(())
+}
+
 /// Paragraphs, tabs and table rows of the body. Headers, footers, footnotes
-/// and comments are not read.
+/// and comments are not read, and are said in the notes.
 pub(crate) fn docx(bytes: &[u8], limits: &Limits, out: &mut Output) -> Result<(), Refusal> {
     let mut zip = open(bytes, limits, out)?;
+    unread_parts(&mut zip, out)?;
     let mut xml = String::new();
     zip.by_name("word/document.xml")
         .map_err(|_| Refusal::Unreadable)?
@@ -153,6 +242,13 @@ pub(crate) fn docx(bytes: &[u8], limits: &Limits, out: &mut Output) -> Result<()
 pub(crate) fn xlsx(bytes: &[u8], limits: &Limits, out: &mut Output) -> Result<(), Refusal> {
     open(bytes, limits, out)?;
     let mut book: Xlsx<_> = Xlsx::new(Cursor::new(bytes)).map_err(|_| Refusal::Unreadable)?;
+    hidden_rows(bytes, out)?;
+    let hidden: Vec<String> = book
+        .sheets_metadata()
+        .iter()
+        .filter(|s| !matches!(s.visible, SheetVisible::Visible))
+        .map(|s| s.name.clone())
+        .collect();
     let sheets = book.sheet_names();
     let mut rows = 0;
     for name in &sheets {
@@ -201,6 +297,9 @@ pub(crate) fn xlsx(bytes: &[u8], limits: &Limits, out: &mut Output) -> Result<()
                 }
             };
             at = Some((row, column));
+            if hidden.contains(name) && !out.notes.contains(&Note::HiddenSheets) {
+                out.notes.push(Note::HiddenSheets);
+            }
             if !(out.push(&gap) && out.push(&value)) {
                 return Ok(());
             }

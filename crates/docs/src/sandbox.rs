@@ -19,19 +19,20 @@
 //! the child has no memory cap; the other protections and the size limits in
 //! [`Limits`] still apply.
 //!
-//! This contains crashes and runaway use. It is not a jail: the child runs as
-//! the same user as its parent.
+//! What this gives is containment of a crash, a hang and runaway memory, and
+//! nothing more: the child runs as the same user as its parent, with the same
+//! files and the same network.
 
 use std::io::{self, BufRead, Read, Write};
 use std::path::PathBuf;
-use std::process::{Command, Stdio};
+use std::process::{Child, Command, ExitStatus, Stdio};
 use std::sync::OnceLock;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc;
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
-use crate::{Document, Limits, Pages, Refusal, detect, extract};
+use crate::{Document, Limits, Note, Pages, Refusal, detect, extract};
 
 /// The hidden argument with which the program starts itself as the reader.
 pub const CHILD_COMMAND: &str = "read-document";
@@ -74,13 +75,27 @@ impl Sandbox {
         })
     }
 
+    /// One of the [`AT_ONCE`] places, or [`Refusal::Busy`]. A caller that
+    /// has a file to fetch takes its place first, so the files held in memory
+    /// are no more than the places.
+    pub fn place(&self) -> Result<Place<'_>, Refusal> {
+        let slot = Slot::take(&self.running).ok_or(Refusal::Busy)?;
+        Ok(Place {
+            sandbox: self,
+            _slot: slot,
+        })
+    }
+
     /// The text of an uploaded file called `name`. Blocks until the reader is
     /// done: in async code, call it through `spawn_blocking`.
     pub fn read(&self, bytes: &[u8], name: &str, limits: &Limits) -> Result<Document, Refusal> {
+        self.place()?.read(bytes, name, limits)
+    }
+
+    fn run(&self, bytes: &[u8], name: &str, limits: &Limits) -> Result<Document, Refusal> {
         if bytes.len() > limits.max_input_bytes {
             return Err(Refusal::TooLarge);
         }
-        let _slot = Slot::take(&self.running).ok_or(Refusal::Busy)?;
         let mut command = Command::new(&self.program);
         command
             .args(&self.args)
@@ -90,6 +105,8 @@ impl Sandbox {
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::null());
+        // One clock for the whole life of the child.
+        let deadline = Instant::now() + limits.max_time.saturating_add(GRACE);
         let mut child = command.spawn().map_err(|_| Refusal::Unreadable)?;
         let (Some(mut stdin), Some(stdout)) = (child.stdin.take(), child.stdout.take()) else {
             let _ = child.kill();
@@ -114,18 +131,47 @@ impl Sandbox {
                 let got = stdout.take(most).read_to_end(&mut reply);
                 let _ = send.send(got.map(|_| reply));
             });
-            let reply = receive.recv_timeout(limits.max_time.saturating_add(GRACE));
-            if reply.is_err() {
+            let reply = receive.recv_timeout(deadline.saturating_duration_since(Instant::now()));
+            let status = match reply {
+                Ok(_) => wait_until(&mut child, deadline),
+                Err(_) => None,
+            };
+            let Some(status) = status else {
                 let _ = child.kill();
-            }
-            let status = child.wait();
+                let _ = child.wait();
+                return Err(Refusal::TooSlow);
+            };
             match reply {
-                Err(_) => Err(Refusal::TooSlow),
                 // Only a child that ended well has said all it had to say.
-                Ok(Ok(reply)) if status.is_ok_and(|s| s.success()) => parse(&reply),
-                Ok(_) => Err(Refusal::Unreadable),
+                Ok(Ok(reply)) if status.success() => parse(&reply),
+                _ => Err(Refusal::Unreadable),
             }
         })
+    }
+}
+
+/// How the child ended, or `None` when it had not by `deadline`. A child
+/// may close its output and go on running.
+fn wait_until(child: &mut Child, deadline: Instant) -> Option<ExitStatus> {
+    loop {
+        match child.try_wait() {
+            Ok(Some(status)) => return Some(status),
+            Ok(None) if Instant::now() < deadline => thread::sleep(Duration::from_millis(5)),
+            _ => return None,
+        }
+    }
+}
+
+/// A place to read one file in, held until it is read or dropped.
+pub struct Place<'a> {
+    sandbox: &'a Sandbox,
+    _slot: Slot<'a>,
+}
+
+impl Place<'_> {
+    /// As [`Sandbox::read`], in this place.
+    pub fn read(self, bytes: &[u8], name: &str, limits: &Limits) -> Result<Document, Refusal> {
+        self.sandbox.run(bytes, name, limits)
     }
 }
 
@@ -183,10 +229,11 @@ pub fn child_with(read: impl FnOnce(&[u8], &str, &Limits) -> Result<Document, Re
             // No pages is written as 0 of 0: a PDF always has at least one.
             let pages = document.pages.unwrap_or(Pages { read: 0, total: 0 });
             format!(
-                "ok {} {} {}\n{}",
+                "ok {} {} {} {}\n{}",
                 u8::from(document.truncated),
                 pages.read,
                 pages.total,
+                note_codes(&document.notes),
                 document.text
             )
         }
@@ -287,6 +334,40 @@ fn code(refusal: Refusal) -> &'static str {
         .map_or("unreadable", |(code, _)| code)
 }
 
+/// `-` for none, else one code per note: `p3,h`.
+fn note_codes(notes: &[Note]) -> String {
+    let codes: Vec<String> = notes
+        .iter()
+        .map(|note| match note {
+            Note::PicturePages(n) => format!("p{n}"),
+            Note::HeadersFooters => "h".into(),
+            Note::Footnotes => "f".into(),
+            Note::Comments => "c".into(),
+            Note::HiddenSheets => "s".into(),
+            Note::HiddenRows => "r".into(),
+        })
+        .collect();
+    if codes.is_empty() {
+        "-".into()
+    } else {
+        codes.join(",")
+    }
+}
+
+fn parse_notes(codes: &str) -> Vec<Note> {
+    codes
+        .split(',')
+        .filter_map(|code| match code {
+            "h" => Some(Note::HeadersFooters),
+            "f" => Some(Note::Footnotes),
+            "c" => Some(Note::Comments),
+            "s" => Some(Note::HiddenSheets),
+            "r" => Some(Note::HiddenRows),
+            _ => code.strip_prefix('p')?.parse().ok().map(Note::PicturePages),
+        })
+        .collect()
+}
+
 fn parse(reply: &[u8]) -> Result<Document, Refusal> {
     let reply = std::str::from_utf8(reply).map_err(|_| Refusal::Unreadable)?;
     let (status, text) = reply.split_once('\n').ok_or(Refusal::Unreadable)?;
@@ -298,10 +379,12 @@ fn parse(reply: &[u8]) -> Result<Document, Refusal> {
             let (Some(read), Some(total)) = (number(), number()) else {
                 return Err(Refusal::Unreadable);
             };
+            let notes = told.next().ok_or(Refusal::Unreadable)?;
             Ok(Document {
                 text: text.to_string(),
                 truncated,
                 pages: (total > 0).then_some(Pages { read, total }),
+                notes: parse_notes(notes),
             })
         }
         Some(("no", refused)) => Err(REFUSALS
