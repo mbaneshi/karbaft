@@ -21,6 +21,8 @@ use crate::{EventInput, job_only, to_db};
 
 /// What a notice can be about.
 pub const EVENTS: [&str; 3] = ["lead.created", "shop_request.created", "booking.created"];
+/// What a delivery asked for by its person is called.
+pub const TEST: &str = "test";
 /// Addresses one person may hold.
 pub const MAX_NOTICES: i64 = 5;
 /// Tries for one delivery before it is given up.
@@ -206,6 +208,19 @@ pub struct Info {
     /// Why the site switched this address off: `failures` (too many failed
     /// calls in a row) or `no_access` (its person may no longer use it).
     pub off: Option<String>,
+    /// The newest delivery, if there was one.
+    pub last: Option<Last>,
+}
+
+/// One delivery as the address's person sees it.
+#[derive(Serialize, JsonSchema)]
+pub struct Last {
+    pub event: String,
+    /// When what it tells of happened.
+    pub at: String,
+    /// `queued`, `sent` or `failed`.
+    pub state: String,
+    pub tries: i64,
 }
 
 #[derive(Serialize, JsonSchema)]
@@ -239,18 +254,113 @@ impl Command for List {
         .fetch_all(read.conn())
         .await
         .map_err(other)?;
-        let notices = rows
-            .into_iter()
-            .map(|(id, url, events, created_at, failed, off)| Info {
+        let mut notices = Vec::with_capacity(rows.len());
+        for (id, url, events, created_at, failed, off) in rows {
+            let last: Option<(String, String, String, i64)> = sqlx::query_as(
+                "SELECT event, at, state, tries FROM mcp_delivery WHERE notice_id = ? \
+                 ORDER BY at DESC, id DESC LIMIT 1",
+            )
+            .bind(&id)
+            .fetch_optional(read.conn())
+            .await
+            .map_err(other)?;
+            notices.push(Info {
                 id,
                 url,
                 events: serde_json::from_str(&events).unwrap_or_default(),
                 created_at,
                 failed,
                 off,
-            })
-            .collect();
+                last: last.map(|(event, at, state, tries)| Last {
+                    event,
+                    at,
+                    state,
+                    tries,
+                }),
+            });
+        }
         Ok(Notices { notices })
+    }
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct TestInput {
+    pub id: String,
+}
+
+#[derive(Serialize, JsonSchema)]
+pub struct Tested {
+    /// `false`: a test to this address is already waiting.
+    pub queued: bool,
+}
+
+pub struct Test {
+    pub(crate) db: Db,
+}
+
+#[async_trait]
+impl Command for Test {
+    const NAME: &'static str = "mcp.notice.test";
+    const DESCRIPTION: &'static str = "Send a test message to one of the caller's own notice addresses. It is tried once. People only.";
+    const PERMISSION: &'static str = "mcp:manage";
+    const AUTONOMY: Autonomy = Autonomy::Never;
+    type Input = TestInput;
+    type Output = Tested;
+
+    async fn execute(&self, ctx: &Ctx, input: TestInput) -> Result<Tested, CommandError> {
+        if ctx.actor.kind != ActorKind::Human {
+            return Err(CommandError::Forbidden {
+                reason: "only a signed-in person sends a test".to_owned(),
+            });
+        }
+        let now = to_db(ctx.clock.now());
+        let mut tx = self.db.write(Self::NAME).await?;
+        let waiting: Option<i64> = sqlx::query_scalar(
+            "SELECT (SELECT COUNT(*) FROM mcp_delivery d WHERE d.notice_id = n.id \
+             AND d.event = ?1 AND d.state = 'queued') \
+             FROM mcp_notice n WHERE n.id = ?2 AND n.user_id = ?3 AND n.removed_at IS NULL AND n.off IS NULL",
+        )
+        .bind(TEST)
+        .bind(&input.id)
+        .bind(&ctx.actor.sub)
+        .fetch_optional(tx.conn())
+        .await
+        .map_err(other)?;
+        let Some(waiting) = waiting else {
+            return Err(CommandError::EntityNotFound);
+        };
+        if waiting > 0 {
+            tx.commit().await?;
+            return Ok(Tested { queued: false });
+        }
+        let id = ctx.ids.new_id();
+        sqlx::query(
+            "INSERT INTO mcp_delivery \
+             (id, notice_id, event, record_id, at, tries, next_at, state) \
+             VALUES (?, ?, ?, ?, ?, 0, ?, 'queued')",
+        )
+        .bind(&id)
+        .bind(&input.id)
+        .bind(TEST)
+        .bind(&id)
+        .bind(&now)
+        .bind(&now)
+        .execute(tx.conn())
+        .await
+        .map_err(other)?;
+        tx.audit(
+            ctx,
+            Audit {
+                entity_type: "mcp_delivery",
+                entity_id: &id,
+                event: "mcp_delivery.queued",
+                changed: &["event", "record_id"],
+            },
+        )
+        .await?;
+        tx.commit().await?;
+        Ok(Tested { queued: true })
     }
 }
 
@@ -486,14 +596,14 @@ impl Command for Finish {
     async fn execute(&self, ctx: &Ctx, input: FinishInput) -> Result<Value, CommandError> {
         job_only(ctx)?;
         let mut tx = self.db.write(Self::NAME).await?;
-        let row: Option<(i64, String)> = sqlx::query_as(
-            "SELECT tries, notice_id FROM mcp_delivery WHERE id = ? AND state = 'queued'",
+        let row: Option<(i64, String, String)> = sqlx::query_as(
+            "SELECT tries, event, notice_id FROM mcp_delivery WHERE id = ? AND state = 'queued'",
         )
         .bind(&input.id)
         .fetch_optional(tx.conn())
         .await
         .map_err(other)?;
-        let Some((tries, notice_id)) = row else {
+        let Some((tries, event, notice_id)) = row else {
             tx.commit().await?;
             return Ok(json!({"done": false}));
         };
@@ -502,7 +612,7 @@ impl Command for Finish {
             "failed"
         } else if input.taken {
             "sent"
-        } else if tries >= MAX_TRIES {
+        } else if tries >= MAX_TRIES || event == TEST {
             "failed"
         } else {
             "queued"
