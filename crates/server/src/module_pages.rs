@@ -164,6 +164,21 @@ async fn load(state: &AppState, page: &PublicPage, input: PageInput) -> Result<V
     Ok(Value::from(minijinja::value::Serde(&data)))
 }
 
+/// The one sentence a module's page shows while its owner has not filled it.
+async fn not_open(state: &AppState, lane: &Lane) -> Response {
+    let (site, theme) = match lane {
+        Lane::Base => base_ctx(state).await,
+        Lane::Lang(_, pl) => base_ctx_in(state, None, None, pl).await,
+    };
+    match state
+        .renderer
+        .render("not_open.html", context! { site, theme })
+    {
+        Ok(html) => Html(html).into_response(),
+        Err(e) => server_error(state, "not_open.html", &e),
+    }
+}
+
 async fn view(
     state: &AppState,
     module: &str,
@@ -175,6 +190,9 @@ async fn view(
 ) -> Response {
     if !state.modules.is_enabled(module) {
         return not_found(state).await;
+    }
+    if crate::readiness::waiting(state, module).await {
+        return not_open(state, lane).await;
     }
     let data = match load(state, page, input).await {
         Ok(data) => data,

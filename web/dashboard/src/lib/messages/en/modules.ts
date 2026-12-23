@@ -5,6 +5,24 @@ export const MODULES = {
 	switched: (label: string, on: boolean) => `"${label}" was switched ${on ? 'on' : 'off'}. The menu reloads.`,
 	failed: 'The change was not made:',
 	auto: 'This part is off automatically because a service it needs is not set up for this site.',
+	locked: (label: string, about: string | undefined) =>
+		`"${label}"${about ? ` covers ${about.replace(/\.$/, '').toLowerCase()} and` : ''} opens when you choose "Activate" and pay from the site wallet; your data stays.`,
+	lockedNav: (label: string) => `${label} (locked)`,
+	unlock: 'Activate',
+	ending: (label: string, date: string) => `Access to "${label}" ends on ${date}; renewing starts the next period from that date.`,
+	renew: 'Renew',
+	priceChanged: 'The price has changed; please look again.',
+	offer: (rial: number, days: number) => `${rial.toLocaleString('en-US')} rial for ${days} days`,
+	balance: (rial: number) => `Wallet balance: ${rial.toLocaleString('en-US')} rial`,
+	confirm: 'Pay from the wallet',
+	topup: 'Add wallet credit',
+	needs: {
+		appointments: 'Before visitors can book, you need to enter a branch, a service, a doctor or specialist and the working hours.',
+		shop: 'Before visitors can use the store, you need to enter and publish at least one category and one product.'
+	},
+	notLoaded:
+		'The licence list is not loaded on this site yet and cannot be entered from the panel; activation opens once the technical operator loads it.',
+	noOffer: 'The terms could not be read. Try again shortly.',
 	about: {
 		appointments: 'Online booking, working days, doctors or specialists, and services.',
 		leads: 'Messages and requests visitors send from your site forms.',

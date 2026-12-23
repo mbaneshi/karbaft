@@ -22,6 +22,7 @@ async fn list(State(state): State<AppState>, CurrentUser(user): CurrentUser) -> 
         });
     }
     with_timezone(&mut modules, &state.config.timezone);
+    crate::readiness::describe(&state, &mut modules).await;
     Json(modules)
 }
 

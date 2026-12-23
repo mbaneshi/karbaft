@@ -84,6 +84,11 @@ enum Command {
         #[command(subcommand)]
         command: WalletCommand,
     },
+    /// What this site is entitled to (the operator's).
+    Entitlement {
+        #[command(subcommand)]
+        command: EntitlementCommand,
+    },
     /// The operator's raw data tools (never exposed over HTTP).
     Data {
         #[command(subcommand)]
@@ -228,6 +233,24 @@ enum WalletCommand {
     Prices {
         #[command(subcommand)]
         command: PricesCommand,
+    },
+}
+
+#[derive(Subcommand)]
+enum EntitlementCommand {
+    /// Give the site a feature without a charge. A running server applies it
+    /// at its next start or daily check.
+    Grant {
+        #[arg(long)]
+        config: PathBuf,
+        /// A feature key, e.g. `module:shop`.
+        #[arg(long)]
+        feature: String,
+        /// RFC 3339; left out: no end.
+        #[arg(long)]
+        until: Option<String>,
+        #[arg(long, default_value = "")]
+        note: String,
     },
 }
 
@@ -670,6 +693,15 @@ async fn main() -> anyhow::Result<()> {
             command: PagesCommand::Unstep { config, dry_run },
         } => pages_flatten(Config::load(&config)?, dry_run, "unstep", None).await,
         Command::Wallet { command } => wallet_command(command).await,
+        Command::Entitlement {
+            command:
+                EntitlementCommand::Grant {
+                    config,
+                    feature,
+                    until,
+                    note,
+                },
+        } => entitlement_grant(Config::load(&config)?, feature, until, note).await,
         Command::Data { command } => data_command(command).await,
         Command::Translations {
             command:
@@ -911,6 +943,32 @@ async fn data_import(
     Ok(())
 }
 
+/// `karb entitlement grant`: as the system actor, the only one that may,
+/// through the command registry.
+async fn entitlement_grant(
+    config: Config,
+    feature: String,
+    until: Option<String>,
+    note: String,
+) -> anyhow::Result<()> {
+    let caps = karb_server::app::capabilities(&config)?;
+    let mut modules: Vec<Box<dyn karb_core::module::Module>> =
+        vec![Box::new(karb_core::site::SiteModule)];
+    modules.extend(karb_modules::all());
+    let state = karb_server::app::build_state(config, modules, caps).await?;
+    let ctx = karb_core::ctx::Ctx::system(auth::Actor::job(&[
+        karb_core::entitlement::GRANT_PERMISSION,
+    ]));
+    let input = serde_json::json!({"feature": feature, "until": until, "note": note});
+    let out = state
+        .commands
+        .run(&ctx, "entitlement.grant", input)
+        .await
+        .map_err(|e| anyhow::anyhow!("{e}"))?;
+    println!("{out}");
+    Ok(())
+}
+
 async fn wallet_command(command: WalletCommand) -> anyhow::Result<()> {
     use karb_core::wallet;
     let config = match &command {
@@ -938,11 +996,17 @@ async fn wallet_command(command: WalletCommand) -> anyhow::Result<()> {
     let ctx = karb_core::ctx::Ctx::system(operator);
     let from_config = config.wallet.as_ref().and_then(|w| w.prices.as_ref());
     if let WalletCommand::Prices { command } = &command {
+        let mut modules: Vec<Box<dyn karb_core::module::Module>> =
+            vec![Box::new(karb_core::site::SiteModule)];
+        modules.extend(karb_modules::all());
+        let sold = karb_core::module::module_features(&modules)?;
         if let PricesCommand::Set { file, .. } = command {
             let text = std::fs::read_to_string(file)
                 .with_context(|| format!("reading {}", file.display()))?;
             let prices: wallet::PriceList = toml::from_str(&text)
                 .map_err(|e| anyhow::anyhow!("parsing {}: {}", file.display(), e.message()))?;
+            // Refused here rather than at the site's next start.
+            karb_core::entitlement::check_sold(&prices, &sold)?;
             wallet::set_prices(&wallet::WalletCtx::new(&pool, &ctx), &prices)
                 .await
                 .map_err(|e| anyhow::anyhow!("{e}"))?;
@@ -956,6 +1020,9 @@ async fn wallet_command(command: WalletCommand) -> anyhow::Result<()> {
             "# source: {}",
             serde_json::to_value(source)?.as_str().unwrap_or("")
         );
+        for name in karb_core::entitlement::unsold(&prices, &sold) {
+            println!("# ignored, this build has no such feature: {name:?}");
+        }
         print!("{}", toml::to_string(&prices)?);
         return Ok(());
     }

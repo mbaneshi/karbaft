@@ -111,10 +111,17 @@ fn allowed(state: &AppState, user: &Actor, perm: &str) -> bool {
     matches!(state.policy.check(user, perm), Decision::Allow)
 }
 
-/// The wallet's price list and ledger are for someone who may see prices.
-/// The query box (`data:query`) has its own permission.
+/// The money tables that show a price. The price list is for someone who may
+/// see the wallet and pay from it, the ledger for someone who may see the
+/// wallet. The query box (`data:query`) has its own permission.
 fn may_open(state: &AppState, user: &Actor, table: &str) -> bool {
-    !matches!(table, "wallet_price_list" | "ledger_entry") || allowed(state, user, "wallet:read")
+    match table {
+        "wallet_price_list" => {
+            allowed(state, user, "wallet:read") && super::wallet::may_spend(state, user)
+        }
+        "ledger_entry" => allowed(state, user, "wallet:read"),
+        _ => true,
+    }
 }
 
 /// The table, or 404; an entity table also needs `<type>:read`.

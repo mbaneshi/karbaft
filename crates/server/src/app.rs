@@ -18,6 +18,7 @@ use karb_core::{
     config::Config,
     ctx::Ctx,
     db,
+    entitlement::{self, Gate},
     entity::EntityStore,
     events::Bus,
     ids::{IdGen, UuidV7},
@@ -328,6 +329,16 @@ const HOLD_SWEEP_JOB: JobDecl = JobDecl {
     lane: Lane::Default,
 };
 
+/// Ended entitlements switch their module off, and the ones ending soon are
+/// announced, once a day. Declared on every site.
+const ENTITLEMENT_JOB: JobDecl = JobDecl {
+    name: "entitlement.expire",
+    command: entitlement::EXPIRE_COMMAND,
+    every: Duration::from_secs(24 * 3600),
+    perms: &[entitlement::SYSTEM_PERMISSION],
+    lane: Lane::Default,
+};
+
 /// The kernel's own every-N jobs, under the module name `kernel`: the
 /// proposal sweep, the inbox notice and the hold sweep on every site, and
 /// the jobs for this site's providers.
@@ -354,6 +365,7 @@ fn kernel_jobs(caps: &Capabilities) -> Vec<(String, JobDecl)> {
             },
         ),
         (KERNEL.to_owned(), HOLD_SWEEP_JOB),
+        (KERNEL.to_owned(), ENTITLEMENT_JOB),
         (
             KERNEL.to_owned(),
             JobDecl {
@@ -700,7 +712,12 @@ async fn build_parts(
     let ids: Arc<dyn IdGen> = Arc::new(UuidV7);
     // The kernel's own public source; checked with the modules' at boot.
     karb_core::site::source::register("site", crate::posts_source::decl())?;
-    let modules = ModuleRegistry::build(
+    // A module the operator sells is on only while the site is entitled.
+    let prices = config.wallet.as_ref().and_then(|w| w.prices.clone());
+    let sold = karb_core::module::module_features(&modules)?;
+    let gate = Arc::new(Gate::new(pool.clone(), clock.clone(), prices, sold));
+    gate.close_ended(ids.clone()).await?;
+    let modules = ModuleRegistry::build_gated(
         modules,
         pool.clone(),
         &mut registry,
@@ -709,8 +726,21 @@ async fn build_parts(
         clock.clone(),
         ids.clone(),
         bus.clone(),
+        gate.clone(),
     )
     .await?;
+    commands.register(entitlement::Purchase {
+        registry: modules.clone(),
+        gate: gate.clone(),
+    });
+    commands.register(entitlement::Grant {
+        registry: modules.clone(),
+        gate: gate.clone(),
+    });
+    commands.register(entitlement::Expire {
+        registry: modules.clone(),
+        gate,
+    });
     // The dashboard's views and reads (stage 6b-1), once every source is in.
     crate::views::install()?;
     // The site's pieces (UI primitives stage 5c), once their table exists.
