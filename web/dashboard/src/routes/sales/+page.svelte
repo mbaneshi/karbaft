@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { tick } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { base } from '$app/paths';
 	import { NETWORK_ERROR, Problem } from '$lib/api';
@@ -31,6 +32,25 @@
 	let filters = $state<Filters>({ ...NO_FILTERS });
 	let editing = $state<Deal | null>(null);
 	let editOpen = $state(false);
+
+	/** A phone gets a card per deal, a few at a time, instead of the table. */
+	// Read at once: a phone must not be shown the table first.
+	const query = typeof matchMedia === 'function' ? matchMedia('(max-width: 40rem)') : null;
+	let narrow = $state(query?.matches ?? false);
+	$effect(() => {
+		if (!query) return;
+		const set = () => (narrow = query.matches);
+		set();
+		query.addEventListener('change', set);
+		return () => query.removeEventListener('change', set);
+	});
+	const CARDS = 10;
+	let cards = $state(CARDS);
+	/** The deal just edited: its card stays on the screen wherever the new order puts it. */
+	let kept = $state('');
+	/** What the last «next ten» added, for a screen reader. */
+	let said = $state('');
+	let list = $state<HTMLUListElement>();
 
 	const message = (e: unknown) => (e instanceof Problem ? problemMessage(e) : NETWORK_ERROR);
 
@@ -113,6 +133,22 @@
 	const money = (rial: number | null) =>
 		rial === null ? SALES.none : toman(rial);
 	const pick = (s: Stage | '') => (filters.stage = filters.stage === s ? '' : s);
+	$effect(() => {
+		void Object.values(filters);
+		cards = CARDS;
+		kept = said = '';
+	});
+	const limit = $derived(Math.max(cards, shown.findIndex((d) => d.id === kept) + 1));
+
+	/** Ten more cards, with the focus on the first of them: the button may be gone. */
+	async function more() {
+		const first = limit;
+		cards = first + CARDS;
+		const now = Math.min(cards, shown.length);
+		said = SALES.moreShown(now - first, now, shown.length);
+		await tick();
+		list?.querySelectorAll<HTMLElement>('a.name')[first]?.focus();
+	}
 </script>
 
 <PageHeader title={SALES.title} description={SALES.intro}>
@@ -156,6 +192,78 @@
 
 	<div class="filters">
 		<TextField id="sales-search" label={SALES.search} type="search" hint={SALES.searchHint} bind:value={filters.query} />
+		{#if narrow}
+			<details class="more">
+				<summary>{SALES.moreFilters}</summary>
+				<div class="filters">{@render moreFilters()}</div>
+			</details>
+		{:else}
+			{@render moreFilters()}
+		{/if}
+	</div>
+
+	<p class="summary" data-testid="shown">
+		{SALES.shown(shown.length, all.length)}
+		{#if narrow && shown.length > limit}<span>· {SALES.onScreen(limit)}</span>{/if}
+		{#if filtered}<Button variant="quiet" onclick={() => (filters = { ...NO_FILTERS })}>{SALES.clear}</Button>{/if}
+	</p>
+
+	{#if shown.length === 0}
+		<p class="note">{SALES.noMatch}</p>
+	{:else if narrow}
+		<ul class="cards" data-testid="deals" bind:this={list}>
+			{#each shown.slice(0, limit) as d (d.id)}
+				<li class="card" data-testid="deal" data-stage={d.stage}>
+					<div class="top">
+						<div class="who">{@render business(d, false)}</div>
+						<div class="at" data-testid="phone-stage">{@render stage(d)}</div>
+					</div>
+					<div class="todo" data-testid={hasOwnerFields ? 'owner-cell' : undefined}>{@render plan(d)}</div>
+					{#if d.last || d.valueRial !== null}
+						<p class="line">{#if d.last}{@render last(d)}{/if}{#if d.last && d.valueRial !== null}{' · '}{/if}{#if d.valueRial !== null}{SALES.colValue}: {money(d.valueRial)}{/if}</p>
+					{/if}
+					<div class="foot">
+						{@render phone(d)}
+						<Button aria-label={SALES.whyFor(d.business || d.title)} onclick={() => edited(d)}>{SALES.why}</Button>
+					</div>
+				</li>
+			{/each}
+		</ul>
+		{#if shown.length > limit}
+			<div class="next"><Button onclick={more}>{SALES.moreRows(Math.min(CARDS, shown.length - limit), shown.length - limit)}</Button></div>
+		{/if}
+		<p class="kit-visually-hidden" aria-live="polite" data-testid="more-said">{said}</p>
+	{:else}
+		<div class="table-wrap">
+			<table data-testid="deals">
+				<thead>
+					<tr>
+						<th scope="col">{SALES.colBusiness}</th>
+						<th scope="col">{SALES.colStage}</th>
+						<th scope="col">{hasOwnerFields ? SALES.colOwner : SALES.colFollowUp}</th>
+						<th scope="col">{SALES.colLast}</th>
+						<th scope="col">{SALES.colValue}</th>
+						<th scope="col">{SALES.colEdit}</th>
+					</tr>
+				</thead>
+				<tbody>
+					{#each shown as d (d.id)}
+						<tr data-testid="deal" data-stage={d.stage}>
+							<th scope="row">{@render business(d, true)}</th>
+							<td>{@render stage(d)}</td>
+							<td class="plan" data-testid={hasOwnerFields ? 'owner-cell' : undefined}>{@render plan(d)}</td>
+							<td>{@render last(d)}</td>
+							<td class="keep">{money(d.valueRial)}</td>
+							<td class="keep"><Button variant="quiet" icon="pencil" onclick={() => edited(d)}>{SALES.edit}</Button></td>
+						</tr>
+					{/each}
+				</tbody>
+			</table>
+		</div>
+	{/if}
+{/if}
+
+{#snippet moreFilters()}
 		<Select id="sales-city" label={SALES.city} options={cityOptions} placeholder={SALES.allCities} bind:value={filters.city} />
 		<Select
 			id="sales-category"
@@ -166,99 +274,57 @@
 		/>
 		<Toggle id="sales-due" label={SALES.dueOnly} showState={false} bind:checked={filters.dueOnly} />
 		{#if hasOwnerFields}<Toggle id="sales-gaps" label={SALES.gapsOnly} showState={false} bind:checked={filters.gapsOnly} />{/if}
-	</div>
+{/snippet}
 
-	<p class="summary" data-testid="shown">
-		{SALES.shown(shown.length, all.length)}
-		{#if filtered}<Button variant="quiet" onclick={() => (filters = { ...NO_FILTERS })}>{SALES.clear}</Button>{/if}
-	</p>
+<!-- A card puts the number at its foot, beside the button. -->
+{#snippet business(d: Deal, withPhone: boolean)}
+	<a class="name" href="{base}/e/crm_opportunity/{encodeURIComponent(d.id)}">{d.business || d.title}</a>
+	{#if d.business && d.title}<span class="sub">{d.title}</span>{/if}
+	{#if d.category || d.city}<span class="sub">{[d.category && tradeName(d.category), d.city].filter(Boolean).join(' · ')}</span>{/if}
+	{#if withPhone}<span class="sub">{@render phone(d)}</span>{/if}
+{/snippet}
 
-	{#if shown.length === 0}
-		<p class="note">{SALES.noMatch}</p>
-	{:else}
-		<div class="table-wrap">
-			<table data-testid="deals">
-				<thead>
-					<tr>
-						<th scope="col">{SALES.colBusiness}</th>
-						<th scope="col">{SALES.colCity}</th>
-						<th scope="col">{SALES.colPhone}</th>
-						<th scope="col">{SALES.colStage}</th>
-						{#if hasOwnerFields}<th scope="col">{SALES.colOwner}</th>{/if}
-						<th scope="col">{SALES.colFollowUp}</th>
-						<th scope="col">{SALES.colLast}</th>
-						<th scope="col">{SALES.colDemo}</th>
-						<th scope="col">{SALES.colValue}</th>
-						<th scope="col">{SALES.colEdit}</th>
-					</tr>
-				</thead>
-				<tbody>
-					{#each shown as d (d.id)}
-						<tr data-testid="deal" data-stage={d.stage}>
-							<th scope="row">
-								<a href="{base}/e/crm_opportunity/{encodeURIComponent(d.id)}">{d.business || d.title}</a>
-								{#if d.business && d.title}<span class="sub">{d.title}</span>{/if}
-								{#if d.category}<span class="sub">{tradeName(d.category)}</span>{/if}
-								<!-- On a phone the stage column is off screen; it is said here instead. -->
-								<span class="sub phone-stage" data-testid="phone-stage">{stageLabel(stageLabels, d.stage, CRM.legacyMark)}</span>
-								{#if d.unverified}<span class="phone-stage"><Badge tone="warning">{SALES.unverified}</Badge></span>{/if}
-								<span class="phone-stage"><Button variant="quiet" onclick={() => edited(d)}>{SALES.why}</Button></span>
-							</th>
-							<td>{d.city || SALES.none}</td>
-							<td>
-								{#if d.doNotContact}
-									<Badge tone="danger">{SALES.noContact}</Badge>
-								{:else if d.phone}
-									<a href="tel:{d.phone}"><Ltr text={d.phone} /></a>
-								{:else}
-									{SALES.none}
-								{/if}
-							</td>
-							<td>
-								{stageLabel(stageLabels, d.stage, CRM.legacyMark)}
-								{#if d.unverified}<Badge tone="warning">{SALES.unverified}</Badge>{/if}
-								{#if d.stale}<Badge tone="warning">{SALES.stale}</Badge>{/if}
-							</td>
-							{#if hasOwnerFields}
-								<td class="wrap" data-testid="owner-cell">
-									{#if d.owner}<Ltr text={d.owner} />{:else if missingOwnerOrAction(d)}<Badge tone="warning">{SALES.noOwner}</Badge>{:else}{SALES.none}{/if}
-									{#if d.step !== 'none'}<span class="sub" data-testid="step">{stepLabels[d.step] ?? d.step}</span>{/if}
-									{#if d.nextAction}<span class="sub">{d.nextAction}</span>{:else if missingOwnerOrAction(d)}<Badge tone="warning">{SALES.noNextAction}</Badge>{/if}
-								</td>
-							{/if}
-							<td>
-								{#if d.followUp}
-									{jalali(d.followUp)}
-									{#if d.due === 'overdue'}<Badge tone="warning">{SALES.overdue}</Badge>{/if}
-									{#if d.due === 'today'}<Badge tone="info">{SALES.today}</Badge>{/if}
-								{:else}
-									{SALES.none}
-								{/if}
-							</td>
-							<td>
-								{#if d.last}
-									{kindLabels[d.last.kind] ?? d.last.kind}
-									<span class="sub">{jalali(d.last.at)}</span>
-								{:else}
-									{SALES.none}
-								{/if}
-							</td>
-							<td>{d.hasDemo ? SALES.hasDemo : SALES.none}</td>
-							<td>{money(d.valueRial)}</td>
-							<td>
-								<Button
-									variant="quiet"
-									icon="pencil"
-									onclick={() => edited(d)}>{SALES.edit}</Button
-								>
-							</td>
-						</tr>
-					{/each}
-				</tbody>
-			</table>
-		</div>
+{#snippet phone(d: Deal)}
+	{#if d.doNotContact}
+		<Badge tone="danger">{SALES.noContact}</Badge>
+	{:else if d.phone}
+		<a class="tel" href="tel:{d.phone}"><Ltr text={d.phone} /></a>
 	{/if}
-{/if}
+{/snippet}
+
+{#snippet stage(d: Deal)}
+	{stageLabel(stageLabels, d.stage, CRM.legacyMark)}
+	{#if d.hasDemo}<Badge tone="info">{SALES.colDemo}</Badge>{/if}
+	{#if d.unverified}<Badge tone="warning">{SALES.unverified}</Badge>{/if}
+	{#if d.stale}<Badge tone="warning">{SALES.stale}</Badge>{/if}
+{/snippet}
+
+<!-- Who has it, what happens next and when. -->
+{#snippet plan(d: Deal)}
+	{#if hasOwnerFields}
+		{#if d.owner}<Ltr text={d.owner} />{:else if missingOwnerOrAction(d)}<Badge tone="warning">{SALES.noOwner}</Badge>{/if}
+		{#if d.step !== 'none'}<span class="sub" data-testid="step">{stepLabels[d.step] ?? d.step}</span>{/if}
+		{#if d.nextAction}<span class="sub">{d.nextAction}</span>{:else if missingOwnerOrAction(d)}<Badge tone="warning">{SALES.noNextAction}</Badge>{/if}
+	{/if}
+	{#if d.followUp}
+		<span class="sub">
+			{jalali(d.followUp)}
+			{#if d.due === 'overdue'}<Badge tone="warning">{SALES.overdue}</Badge>{/if}
+			{#if d.due === 'today'}<Badge tone="info">{SALES.today}</Badge>{/if}
+		</span>
+	{:else if !hasOwnerFields}
+		{SALES.none}
+	{/if}
+{/snippet}
+
+{#snippet last(d: Deal)}
+	{#if d.last}
+		{kindLabels[d.last.kind] ?? d.last.kind}
+		<span class="when">{jalali(d.last.at)}</span>
+	{:else}
+		{SALES.none}
+	{/if}
+{/snippet}
 
 {#if editing}
 	{#key editing.id + ':' + editing.row.version}
@@ -273,6 +339,7 @@
 			{tz}
 			ondone={(title, said) => {
 				toasts.show(said ?? SALES.saved(title), 'success');
+				kept = editing?.id ?? '';
 				attempt++;
 			}}
 		/>
@@ -342,10 +409,9 @@
 	}
 	th,
 	td {
-		padding: 0.5rem 0.6rem;
+		padding: 0.5rem 0.4rem;
 		text-align: start;
 		vertical-align: top;
-		white-space: nowrap;
 		border-block-end: 1px solid var(--color-border-default);
 	}
 	thead th {
@@ -355,24 +421,110 @@
 	}
 	tbody th {
 		font-weight: 600;
-		min-inline-size: 11rem;
-		white-space: normal;
 	}
-	.phone-stage {
-		display: none;
+	td.keep,
+	.when {
+		white-space: nowrap;
 	}
-	@media (max-width: 40rem) {
-		.phone-stage {
-			display: block;
-			font-weight: 600;
-		}
+	td .when {
+		display: block;
+		color: var(--color-text-muted);
 	}
-	td.wrap {
-		white-space: normal;
-		min-inline-size: 10rem;
+	td.plan {
+		min-inline-size: 8rem;
 	}
-	tbody th a,
-	td a {
+	.name,
+	.sub a {
 		color: inherit;
+	}
+	.sub {
+		display: block;
+		font-weight: 400;
+	}
+	.cards {
+		display: grid;
+		gap: var(--space-gap-inline);
+		margin: 0;
+		padding: 0;
+		list-style: none;
+	}
+	.card {
+		display: grid;
+		gap: var(--space-gap-inline);
+		padding: var(--space-inset-card);
+		background: var(--color-surface-raised);
+		border: 1px solid var(--color-border-default);
+		border-radius: var(--radius-card);
+		font-size: var(--font-size-sm);
+		overflow-wrap: anywhere;
+	}
+	.top {
+		display: flex;
+		justify-content: space-between;
+		align-items: start;
+		gap: var(--space-gap-stack);
+	}
+	.who {
+		flex: 1 1 60%;
+		min-inline-size: 0;
+		font-weight: 600;
+	}
+	.at {
+		text-align: end;
+	}
+	/* A thumb's height for the number; the name above it stays its own target. */
+	.card .tel {
+		display: inline-flex;
+		align-items: center;
+		min-block-size: var(--size-touch);
+	}
+	/* Owner, next step and date run on as one paragraph on a card. */
+	.todo .sub {
+		display: inline;
+	}
+	.todo .sub::before {
+		content: ' · ';
+	}
+	/* Nothing to separate from when the card has no owner. */
+	.todo > .sub:first-child::before {
+		content: none;
+	}
+	.foot {
+		display: flex;
+		justify-content: space-between;
+		align-items: center;
+		gap: var(--space-gap-stack);
+	}
+	.foot > :global(:last-child) {
+		margin-inline-start: auto;
+	}
+	.line {
+		margin: 0;
+		color: var(--color-text-muted);
+	}
+	.next {
+		display: grid;
+		margin-block-start: var(--space-gap-stack);
+	}
+	.more {
+		grid-column: 1 / -1;
+	}
+	.more summary {
+		min-block-size: var(--size-touch);
+		display: list-item;
+		align-content: center;
+		cursor: pointer;
+	}
+	/* One row of stages on a phone, scrolled sideways, not six lines of them. */
+	@media (max-width: 40rem) {
+		.stages {
+			flex-wrap: nowrap;
+			overflow-x: auto;
+			/* Room for a focused stage's outline: a scrolling row clips it. */
+			padding: 4px;
+		}
+		.chip {
+			flex: none;
+		}
 	}
 </style>
