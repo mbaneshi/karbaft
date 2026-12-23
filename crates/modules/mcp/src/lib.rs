@@ -54,6 +54,25 @@ CREATE TABLE IF NOT EXISTS mcp_key (
     types TEXT
 );
 CREATE INDEX IF NOT EXISTS mcp_key_user ON mcp_key (user_id);
+CREATE TABLE IF NOT EXISTS mcp_api_grant (
+    key_id TEXT NOT NULL,
+    name TEXT NOT NULL,
+    PRIMARY KEY (key_id, name)
+);
+CREATE TABLE IF NOT EXISTS mcp_api_request (
+    proposal_id TEXT PRIMARY KEY,
+    key_id TEXT NOT NULL,
+    command TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS mcp_api_idempotency (
+    key_id TEXT NOT NULL,
+    idempotency_key TEXT NOT NULL,
+    request_hash TEXT NOT NULL,
+    status INTEGER,
+    body TEXT,
+    created_at TEXT NOT NULL,
+    PRIMARY KEY (key_id, idempotency_key)
+);
 ";
 
 fn to_db(t: DateTime<Utc>) -> String {
@@ -98,6 +117,15 @@ pub struct KeyOwner {
     /// The record types the key is limited to; `None` for every type the
     /// site offers agents.
     pub types: Option<Vec<String>>,
+    /// The commands the key may call over plain HTTP; empty for an MCP key.
+    pub api: Vec<String>,
+}
+
+async fn grants(pool: &SqlitePool, key_id: &str) -> Result<Vec<String>, sqlx::Error> {
+    sqlx::query_scalar("SELECT name FROM mcp_api_grant WHERE key_id = ? ORDER BY name")
+        .bind(key_id)
+        .fetch_all(pool)
+        .await
 }
 
 /// The stored list of record types: `Ok(None)` when the key has no limit,
@@ -140,7 +168,9 @@ pub async fn resolve(
             .execute(pool)
             .await?;
     }
+    let api = grants(pool, &key_id).await?;
     Ok(Some(KeyOwner {
+        api,
         key_id,
         user_id,
         label,
@@ -159,6 +189,34 @@ pub struct CreateInput {
     #[serde(default)]
     #[schemars(length(min = 1, max = 50))]
     pub types: Option<Vec<String>>,
+    /// Make a key for programs that call the site over plain HTTP: exactly
+    /// these commands and nothing else. Never with `types`, never empty.
+    #[serde(default)]
+    #[schemars(length(min = 1, max = 50))]
+    pub api: Option<Vec<String>>,
+}
+
+/// A command's name: `<something>.<verb>`, lower case.
+fn checked_api(names: Option<Vec<String>>) -> Result<Option<Vec<String>>, CommandError> {
+    let Some(mut names) = names else {
+        return Ok(None);
+    };
+    names.sort();
+    names.dedup();
+    let named = |n: &String| {
+        (3..=96).contains(&n.len())
+            && n.contains('.')
+            && n.bytes()
+                .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b"._".contains(&b))
+    };
+    if names.is_empty() || names.len() > MAX_TYPES || !names.iter().all(named) {
+        return Err(invalid(
+            "/api",
+            "mcp.api",
+            format!("api must be 1 to {MAX_TYPES} command names"),
+        ));
+    }
+    Ok(Some(names))
 }
 
 fn invalid(pointer: &str, code: &str, message: String) -> CommandError {
@@ -226,7 +284,20 @@ impl Command for CreateKey {
                 format!("label must be 1 to {MAX_LABEL_CHARS} characters"),
             ));
         }
-        let types = checked_types(input.types)?;
+        let api = checked_api(input.api)?;
+        let mut types = checked_types(input.types)?;
+        if api.is_some() {
+            if types.is_some() {
+                return Err(invalid(
+                    "/types",
+                    "mcp.types",
+                    "a key for programs is limited by its command list only".to_owned(),
+                ));
+            }
+            // No record type for the MCP door: such a key reaches only what
+            // its own list says.
+            types = Some(Vec::new());
+        }
         let stored = types
             .as_ref()
             .map(|t| serde_json::to_string(t).map_err(other))
@@ -266,13 +337,21 @@ impl Command for CreateKey {
         .execute(tx.conn())
         .await
         .map_err(other)?;
+        for name in api.iter().flatten() {
+            sqlx::query("INSERT INTO mcp_api_grant (key_id, name) VALUES (?, ?)")
+                .bind(&id)
+                .bind(name)
+                .execute(tx.conn())
+                .await
+                .map_err(other)?;
+        }
         tx.audit(
             ctx,
             Audit {
                 entity_type: "mcp_key",
                 entity_id: &id,
                 event: "mcp_key.created",
-                changed: &["label", "expires_at", "types"],
+                changed: &["label", "expires_at", "types", "api"],
             },
         )
         .await?;
@@ -299,6 +378,8 @@ pub struct KeyInfo {
     pub last_used_at: Option<String>,
     /// The record types the key is limited to; absent for no limit.
     pub types: Option<Vec<String>>,
+    /// The commands a key for programs may call; absent for an MCP key.
+    pub api: Option<Vec<String>>,
 }
 
 #[derive(Serialize, JsonSchema)]
@@ -332,10 +413,27 @@ impl Command for ListKeys {
         .fetch_all(read.conn())
         .await
         .map_err(other)?;
+        let granted: Vec<(String, String)> = sqlx::query_as(
+            "SELECT g.key_id, g.name FROM mcp_api_grant g JOIN mcp_key k ON k.id = g.key_id \
+             WHERE k.user_id = ? ORDER BY g.name",
+        )
+        .bind(&ctx.actor.sub)
+        .fetch_all(read.conn())
+        .await
+        .map_err(other)?;
+        let api_of = |id: &str| {
+            let names: Vec<String> = granted
+                .iter()
+                .filter(|(k, _)| k == id)
+                .map(|(_, n)| n.clone())
+                .collect();
+            (!names.is_empty()).then_some(names)
+        };
         let keys = rows
             .into_iter()
             .map(
                 |(id, label, created_at, expires_at, last_used_at, types)| KeyInfo {
+                    api: api_of(&id),
                     id,
                     label,
                     created_at,

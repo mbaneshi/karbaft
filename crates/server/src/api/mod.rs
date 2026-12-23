@@ -22,6 +22,8 @@ pub mod entities;
 pub mod fleet;
 pub mod inbox;
 #[cfg(feature = "mcp")]
+pub mod keyed;
+#[cfg(feature = "mcp")]
 pub mod mcp;
 pub mod modules;
 pub mod offer_preview;
@@ -75,6 +77,8 @@ const GROUPS: &[fn() -> Router<AppState>] = &[
     views::routes,
     #[cfg(feature = "mcp")]
     mcp::routes,
+    #[cfg(feature = "mcp")]
+    keyed::routes,
     offer_preview::routes,
 ];
 
