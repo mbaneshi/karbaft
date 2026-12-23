@@ -9,14 +9,22 @@
   ],
   "theme": {
     "preset": "custom",
-    "primary": "#2E4057",
-    "accent": "#E07A1F",
-    "look": "minimal",
+    "primary": "#13211c",
+    "accent": "#b6e63e",
+    "look": "civic",
     "type_pair": "vazirmatn",
     "roundness": "sharp",
     "density": "compact",
-    "motion": "none",
-    "derivation_version": 1
+    "motion": "subtle",
+    "derivation_version": 1,
+    "scales": {
+      "width": {
+        "page": 78
+      },
+      "type": {
+        "display": 2.25
+      }
+    }
   },
   "brain": {
     "name": "{{business_name|دفتر نقشه‌برداری نمونه}}",
@@ -135,13 +143,14 @@
                   "subtitle": "نقشهٔ UTM، تعیین حدود، نقشهٔ وضع موجود و نظارت ساختمان در {{city|شهر شما}}",
                   "cta_label": "درخواست بازدید",
                   "cta_href": "/contact",
-                  "image_src": "media/field.webp",
-                  "image_alt": "عکس نمونه؛ جای عکس کار میدانی"
+                  "image_src": "media/hero-drawing.webp",
+                  "image_alt": "نقاشی محدودهٔ یک ملک روی نقشه"
                 },
                 "variant": "split",
                 "version": 2
               }
-            ]
+            ],
+            "band": "brand"
           },
           {
             "spacing": "tight",
