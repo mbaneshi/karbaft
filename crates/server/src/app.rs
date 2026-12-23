@@ -726,6 +726,7 @@ async fn build_parts(
     registry.register::<karb_core::settings::languages::Languages>();
     registry.register::<ChromeSettings>();
     registry.register::<crate::phone_ui::PhoneSettings>();
+    registry.register::<crate::header_ui::HeaderSettings>();
     registry.register::<karb_core::settings::layout::LayoutSettings>();
     registry.register::<Brain>();
     registry.register::<karb_core::capability::AiSettings>();

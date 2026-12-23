@@ -15,6 +15,7 @@ mod engine;
 mod engine_alerts;
 pub mod fleet;
 pub mod forms;
+pub mod header_ui;
 pub mod health;
 pub mod home;
 mod home_links;
