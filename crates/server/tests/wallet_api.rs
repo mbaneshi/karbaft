@@ -76,6 +76,16 @@ async fn setup(caps: Capabilities) -> (Router, AppState, String, tempfile::TempD
     let (app, state) = build_app_with(config, vec![Box::new(SiteModule)], caps)
         .await
         .unwrap();
+    // `assistant_parity` runs this file again with the site's switch on.
+    if module_path!().starts_with("assistant_parity") {
+        sqlx::query(
+            "INSERT INTO engine_control (key, value, set_by, set_at)
+             VALUES ('assistant', 1, 'test', '2026-12-22T00:00:00.000Z')",
+        )
+        .execute(&state.pool)
+        .await
+        .unwrap();
+    }
     create_user(&state.pool, "owner", "pw-123456", "admin")
         .await
         .unwrap();

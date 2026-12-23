@@ -52,7 +52,19 @@ pub fn role_actor(
     role: &str,
     tool_perms: &BTreeMap<String, String>,
 ) -> Actor {
-    let allowed: Vec<String> = cfg
+    role_actor_with(owner, cfg, role, tool_perms, &[])
+}
+
+/// [`role_actor`] with `extra` permissions, held only when the owner holds
+/// them, as every other.
+pub(crate) fn role_actor_with(
+    owner: &Actor,
+    cfg: &EngineConfig,
+    role: &str,
+    tool_perms: &BTreeMap<String, String>,
+    extra: &[String],
+) -> Actor {
+    let mut allowed: Vec<String> = cfg
         .agents
         .get(role)
         .into_iter()
@@ -63,5 +75,6 @@ pub fn role_actor(
         .filter(|p| !p.starts_with("engine:"))
         .cloned()
         .collect();
+    allowed.extend_from_slice(extra);
     Actor::agent_in_role(owner, role, &allowed)
 }

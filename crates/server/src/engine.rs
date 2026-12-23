@@ -4,16 +4,17 @@
 use crate::app::AppState;
 use crate::engine_alerts::OwnerAlertSink;
 use crate::supervise::supervise_on;
+use karb_core::agent::AgentDeps;
 use karb_core::auth::Actor;
 use karb_core::capability::{AiProvider, CapabilityError};
 use karb_core::clock::Clock;
 use karb_core::ids::IdGen;
 use karb_core::proposal::Proposals;
 use karb_engine::{
-    AlertSink, ApprovalStore, BudgetGuard, ConfigHash, ConfigStore, Control, Credit, CreditSource,
-    CreditWatch, EngineConfig, EngineDeps, EngineGuard, ExchangeRate, Gateway, GuardLimits,
-    Guarded, Journal, ProviderCost, RunStore, Runner, Scheduler, WorkflowStore, Workflows,
-    check_against_registry, gateway::Jitter, tool_autonomy,
+    AlertSink, ApprovalStore, Assistant, AssistantDeps, AssistantEngine, BudgetGuard, ConfigHash,
+    ConfigStore, Control, Credit, CreditSource, CreditWatch, EngineConfig, EngineDeps, EngineGuard,
+    ExchangeRate, Gateway, GuardLimits, Guarded, Journal, ProviderCost, RunStore, Runner,
+    Scheduler, WorkflowStore, Workflows, check_against_registry, gateway::Jitter, tool_autonomy,
 };
 use karb_provider_openai_compat::OpenAiCompat;
 use sqlx::SqlitePool;
@@ -43,6 +44,38 @@ pub(crate) struct EngineBoot {
     /// The site's engine config, when present and valid: only then does
     /// the engine tick run.
     loaded: Option<Arc<(EngineConfig, ConfigHash)>>,
+}
+
+/// The chat assistant on the engine, built at every boot: a site with no
+/// engine folder gets the built-in config. Whether chat uses it is the
+/// site's switch (`engine.assistant.set`), off until set.
+pub(crate) async fn assistant(
+    engine: &EngineBoot,
+    pool: &SqlitePool,
+    clock: &Arc<dyn Clock>,
+    ids: &Arc<dyn IdGen>,
+    agent: &AgentDeps,
+) -> anyhow::Result<Assistant> {
+    let deps = AssistantDeps {
+        commands: agent.commands.clone(),
+        changesets: agent.changesets.clone(),
+        settings: agent.settings.clone(),
+        entities: agent.entities.clone(),
+        page: agent.page.clone(),
+        records: agent.records.clone(),
+    };
+    let stores = AssistantEngine {
+        pool: pool.clone(),
+        gate: agent.gate.clone(),
+        control: engine.control.clone(),
+        approvals: engine.approvals.clone(),
+        budgets: engine.budgets.clone(),
+        sink: engine.sink.clone(),
+        clock: clock.clone(),
+        ids: ids.clone(),
+    };
+    let site = engine.loaded.as_deref().map(|(cfg, _)| cfg.clone());
+    Assistant::new(deps, stores, site).await
 }
 
 /// Creates the engine's tables and stores. A missing or broken engine

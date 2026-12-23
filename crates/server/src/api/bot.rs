@@ -221,6 +221,26 @@ async fn has_wallet(state: &AppState) -> Result<bool, Problem> {
     Ok(row.is_some())
 }
 
+/// What either path answers.
+struct Reply {
+    conversation_id: String,
+    reply: String,
+    changeset_id: Option<String>,
+    proposal_ids: Vec<String>,
+}
+
+/// A spawned turn's result; 500 when its task died.
+async fn joined<T>(turn: tokio::task::JoinHandle<T>) -> Result<T, Problem> {
+    turn.await.map_err(|e| {
+        tracing::error!(panicked = e.is_panic(), "bot chat turn task failed");
+        Problem::new(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "internal",
+            "internal server error",
+        )
+    })
+}
+
 /// One agent turn as the agent of the linked user: what `/agent/chat` does,
 /// plus `turn_ref` idempotency and a `review_url` for a proposal.
 async fn chat(
@@ -256,36 +276,66 @@ async fn chat(
             "this site has no wallet; chat needs one",
         ));
     }
-    let ctx = Ctx {
-        lang: None,
-        actor: Actor::agent_for(&user),
-        clock: state.clock.clone(),
-        ids: state.ids.clone(),
-        cause: None,
-    };
-    // Spawned so a client disconnect cannot cancel the turn mid-way. If the
-    // turn panics, core's guard clears its `running` row.
-    let deps = state.agent.clone();
-    let turn = tokio::spawn(async move {
-        agent::run_bot_turn(
-            &deps,
-            &ctx,
-            input.conversation_id.as_deref(),
-            &input.text,
-            &input.turn_ref,
-        )
+    // A message the engine already holds stays the engine's after the switch
+    // is turned off: the kernel's path would run and file it again.
+    let engine = state
+        .assistant
+        .on()
         .await
-    });
-    let out = match turn.await {
-        Ok(result) => result?,
-        Err(e) => {
-            tracing::error!(panicked = e.is_panic(), "bot chat turn task failed");
-            return Err(Problem::new(
-                StatusCode::INTERNAL_SERVER_ERROR,
-                "internal",
-                "internal server error",
-            ));
-        }
+        .map_err(|e| Problem::internal(&e))?
+        || state
+            .assistant
+            .has_turn(&user, &input.turn_ref)
+            .await
+            .map_err(|e| Problem::internal(&e))?;
+    // Spawned so a client disconnect cannot cancel the turn mid-way. If the
+    // turn panics, core's guard clears its `running` row, and the engine's
+    // releases its run's lease.
+    let out = if engine {
+        let assistant = state.assistant.clone();
+        joined(tokio::spawn(async move {
+            assistant
+                .bot_chat(
+                    &user,
+                    input.conversation_id.as_deref(),
+                    &input.text,
+                    &input.turn_ref,
+                )
+                .await
+        }))
+        .await?
+        .map(|o| Reply {
+            conversation_id: o.conversation_id,
+            reply: o.reply,
+            changeset_id: o.changeset_id,
+            proposal_ids: o.proposal_ids,
+        })?
+    } else {
+        let ctx = Ctx {
+            lang: None,
+            actor: Actor::agent_for(&user),
+            clock: state.clock.clone(),
+            ids: state.ids.clone(),
+            cause: None,
+        };
+        let deps = state.agent.clone();
+        joined(tokio::spawn(async move {
+            agent::run_bot_turn(
+                &deps,
+                &ctx,
+                input.conversation_id.as_deref(),
+                &input.text,
+                &input.turn_ref,
+            )
+            .await
+        }))
+        .await?
+        .map(|o| Reply {
+            conversation_id: o.conversation_id,
+            reply: o.reply,
+            changeset_id: o.changeset_id,
+            proposal_ids: o.proposal_ids,
+        })?
     };
     let review_url = out.changeset_id.as_ref().map(|_| review_url(&state.config));
     Ok(Json(json!({
