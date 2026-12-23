@@ -1,6 +1,6 @@
 {
 	"dental": {
-		"hash": "23e89fcf5c0d4f44f7986c34c74db59945b9742c1f28666f19419bbc92312a53",
+		"hash": "8ddb7cf62843887c350c85916e8f7c62440ab2fb5dc8b4a5c524243266bf5e6b",
 		"looks": {
 			"": {
 				"primary": "#0e4f5c",
@@ -17,7 +17,7 @@
 		}
 	},
 	"dental-leads": {
-		"hash": "37e13652bb52119da9fcfac3dd5a93555e3c991a6708085519bb2528a0ca7cb2",
+		"hash": "216871f32b688588e3d8c0297893e7903b0ba379f6ec923cdd8e76d094ecbf35",
 		"looks": {
 			"": {
 				"primary": "#0e4f5c",
@@ -34,7 +34,7 @@
 		}
 	},
 	"engineering": {
-		"hash": "00b3cf7d315936c2cca0188cb6509f9579e5da6e4bc99ba3f4f1392e77de5213",
+		"hash": "ea7532438ca375e8050ff5c80bd52721b944d6d2ca07fa074f6227ac4b3c6e7e",
 		"looks": {
 			"": {
 				"primary": "#13211c",
@@ -51,7 +51,7 @@
 		}
 	},
 	"handicrafts": {
-		"hash": "225b91895a39f3d9602fa83a85f0388cd5fdf94a13be88885fead172ecf5202f",
+		"hash": "de0b9a287d224c04dfc6e73a5af489deb29ab3679a842494df8f70b76cc8314c",
 		"looks": {
 			"": {
 				"primary": "#8A4B2A",
@@ -68,7 +68,7 @@
 		}
 	},
 	"law-office": {
-		"hash": "907fd886f72d2ccd1cbf3b5ff50225a050ff35c4a85c350d022c8c9c7d957ffb",
+		"hash": "4910e1b78657dad90febdc0ede2b0eb007c9f3746e071c20649db80c2851792c",
 		"looks": {
 			"": {
 				"primary": "#741F2E",
@@ -85,7 +85,7 @@
 		}
 	},
 	"mobile-shop": {
-		"hash": "3fa73eaf35b88aa12ec01a122d67e6a118b85f15da65fdd59f4222b33222a691",
+		"hash": "ba0ebe2018a41179cd1113cca586b349a35ba7d2cd4913a7d9015a91788ba6b9",
 		"looks": {
 			"": {
 				"primary": "#2B35F0",
@@ -136,7 +136,7 @@
 		}
 	},
 	"restaurant": {
-		"hash": "32a696a9014e158b4daa3b87ce2b0a21d6d9540c22de302805c1cb469499e990",
+		"hash": "d8ef7cb9f79177df7c586b56874de0c1327a1782139f9b0509d2f4c3292585b2",
 		"looks": {
 			"": {
 				"primary": "#7A2E1F",
@@ -153,7 +153,7 @@
 		}
 	},
 	"salon": {
-		"hash": "661d226cbd5baae8b517f34678f60ff5d7d51594eb6e0e148c1b7e6dee009ca0",
+		"hash": "0f6c048bb73a0a1d6805c2e3b91eaa2d94e827ab19f4924bb01dcd4544e3ee57",
 		"looks": {
 			"": {
 				"primary": "#8A2566",
