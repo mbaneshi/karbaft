@@ -58,6 +58,9 @@
 	let nextAction = $state(start.nextAction);
 	let source = $state(start.source);
 	let step = $state(untrack(() => deal.step));
+	/** "Send the offer" is a step only while there is one to send. */
+	let offerReady = $state(false);
+	const offered = $derived(steps.filter((s) => s.value !== 'send_offer' || offerReady || deal.step === 'send_offer'));
 	let stepReason = $state(untrack(() => deal.stepReason));
 	const stepIncomplete = $derived(step === 'not_suitable' && !stepReason.trim());
 	let amount = $state<number | null>(null);
@@ -155,7 +158,7 @@
 				<dd>{deal.missing.length ? deal.missing.map((m) => SALES.missing[m]).join('، ') : SALES.missingNone}</dd>
 			</dl>
 			{#if steps.length}
-				<Select id="sales-row-step" label={SALES.nextStep} options={steps} bind:value={step} />
+				<Select id="sales-row-step" label={SALES.nextStep} options={offered} bind:value={step} />
 				{#if step === 'not_suitable'}
 					<TextField id="sales-row-step-reason" label={SALES.stepReason} hint={SALES.stepReasonHint} bind:value={stepReason} required maxlength={200} />
 				{/if}
@@ -172,7 +175,7 @@
 			/>
 		{/if}
 		{#if stage !== 'lost'}
-			<Offer opportunity={deal.id} solution={String(deal.row.data.recommended_solution ?? '')} />
+			<Offer opportunity={deal.id} solution={String(deal.row.data.recommended_solution ?? '')} bind:hasReady={offerReady} />
 		{/if}
 		<Select id="sales-row-stage" label={SALES.stage} options={stages} bind:value={stage} />
 		{#if stage === 'lost'}

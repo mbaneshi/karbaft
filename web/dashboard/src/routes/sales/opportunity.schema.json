@@ -115,7 +115,8 @@
         "look_at_site",
         "prepare_sample",
         "not_suitable",
-        "follow_up"
+        "follow_up",
+        "send_offer"
       ],
       "type": "string",
       "x-hidden": true,
@@ -126,7 +127,8 @@
         "دیدن سایت",
         "ساختن سایت نمونه",
         "مناسب نیست",
-        "پیگیری پاسخ"
+        "پیگیری پاسخ",
+        "فرستادن پیشنهاد"
       ]
     },
     "next_step_reason": {

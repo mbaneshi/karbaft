@@ -64,4 +64,19 @@ describe('the offer of a deal', () => {
 		await fireEvent.click(button(SALES.offer.withdraw));
 		await waitFor(() => expect(calls().map((c) => c[0])).toContain('crm.offer.withdraw'));
 	});
+
+	it('tells the dialog that there is an offer to send, without being opened', async () => {
+		server([{ id: 7, state: 'ready', path: '/proposal/abc', valid_until: '2027-01-06' }]);
+		const seen: boolean[] = [];
+		render(Offer, {
+			opportunity: 'o1',
+			get hasReady() {
+				return false;
+			},
+			set hasReady(v: boolean) {
+				seen.push(v);
+			}
+		});
+		await waitFor(() => expect(seen.at(-1)).toBe(true));
+	});
 });

@@ -360,7 +360,8 @@ pub enum Priority {
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 #[schemars(inline, extend("x-labels" = [
-    "انتخاب نشده", "کامل‌کردن شماره", "دیدن سایت", "ساختن سایت نمونه", "مناسب نیست", "پیگیری پاسخ"
+    "انتخاب نشده", "کامل‌کردن شماره", "دیدن سایت", "ساختن سایت نمونه", "مناسب نیست", "پیگیری پاسخ",
+    "فرستادن پیشنهاد"
 ]))]
 pub enum NextStep {
     #[default]
@@ -372,6 +373,8 @@ pub enum NextStep {
     // Set when a person records having sent the first message. (A plain comment:
     // a documented variant turns the schema's `enum` into `oneOf`.)
     FollowUp,
+    // Listed in the desk only when the deal has a ready offer.
+    SendOffer,
 }
 
 /// A chance to sign a business up.

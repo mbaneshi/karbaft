@@ -511,8 +511,22 @@ describe('first contact', () => {
 		answer({ text: 'x' });
 		const dialog = await openDeal();
 		await fireEvent.pointerDown(within(dialog).getByLabelText(SALES.nextStep), { button: 0, pointerType: 'mouse' });
-		const labels = opportunitySchema.properties.next_step['x-labels'];
-		for (const name of labels) expect(await screen.findByRole('option', { name })).toBeInTheDocument();
+		const { enum: values, 'x-labels': labels } = opportunitySchema.properties.next_step;
+		// This deal has no ready offer, so "send the offer" is not among them.
+		const sends = values.indexOf('send_offer');
+		for (const name of labels.filter((_, i) => i !== sends)) expect(await screen.findByRole('option', { name })).toBeInTheDocument();
+		expect(screen.queryByRole('option', { name: labels[sends] })).toBeNull();
+	});
+
+	it('offers "send the offer" once the deal has a ready one', async () => {
+		setup({}, opportunitySchema.properties);
+		vi.mocked(commands.runCommand).mockImplementation((async (name: string) =>
+			name === 'crm.offer.list' ? { offers: [{ id: 1, state: 'ready', path: '/proposal/abc', valid_until: '2027-01-06' }] } : {}) as never);
+		const dialog = await openDeal();
+		await screen.findByText(`${location.origin}/proposal/abc`);
+		await fireEvent.pointerDown(within(dialog).getByLabelText(SALES.nextStep), { button: 0, pointerType: 'mouse' });
+		const { enum: values, 'x-labels': labels } = opportunitySchema.properties.next_step;
+		expect(await screen.findByRole('option', { name: labels[values.indexOf('send_offer')] })).toBeInTheDocument();
 	});
 
 	it('asks for nothing before a next step is chosen', async () => {

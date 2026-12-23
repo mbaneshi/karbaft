@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { onMount } from 'svelte';
 	import { NETWORK_ERROR, Problem } from '$lib/api';
 	import { listOffers, offerPreview, readyOffer, saveOffer, withdrawOffer, type Offer } from '$lib/api/crm';
 	import { Button, NumberField, TextField } from '$lib/components';
@@ -16,7 +17,7 @@
 	 * see it, and only then makes ready. Nothing here sends anything: the
 	 * person copies the address.
 	 */
-	let { opportunity, solution = '' }: { opportunity: string; solution?: string } = $props();
+	let { opportunity, solution = '', hasReady = $bindable(false) }: { opportunity: string; solution?: string; hasReady?: boolean } = $props();
 
 	const DAYS = 14;
 	const blank = () => ({ what_we_do: solution, included: '', not_included: '', payment_terms: '', picture: '' });
@@ -43,10 +44,17 @@
 	const current = $derived(saved !== null && saved.as === now);
 	const address = $derived(ready?.path ? new URL(ready.path, location.origin).href : '');
 
+	$effect(() => {
+		hasReady = Boolean(ready);
+	});
+
+	// Read as the dialog opens: the step list asks whether an offer is ready.
+	onMount(() => void run(load));
+
 	const message = (e: unknown) => (e instanceof Problem ? problemMessage(e) : NETWORK_ERROR);
 
 	async function load() {
-		offers = (await listOffers(opportunity)).offers;
+		offers = (await listOffers(opportunity)).offers ?? [];
 		const draft = offers.find((o) => o.state === 'draft');
 		if (draft) {
 			form = { what_we_do: draft.what_we_do, included: draft.included, not_included: draft.not_included, payment_terms: draft.payment_terms, picture: draft.picture };
@@ -109,7 +117,7 @@
 	};
 </script>
 
-<details class="offer" data-testid="offer" ontoggle={(e) => e.currentTarget.open && !loaded && void run(load)}>
+<details class="offer" data-testid="offer">
 	<summary>{SALES.offer.title}</summary>
 	<!-- svelte-ignore a11y_no_static_element_interactions -->
 	<div class="body" onkeydown={stay}>
