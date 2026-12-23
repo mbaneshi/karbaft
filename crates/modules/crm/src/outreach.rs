@@ -483,7 +483,6 @@ fn queued_body(channel: Channel, body: &str, settings: &OutreachSettings) -> Str
 fn refusal_label(code: &str) -> &str {
     match code {
         "do_not_contact" => "درخواست عدم تماس",
-        "business_rejected" => "مناسب نیست",
         "cold_sms_disabled" => "پیامک سرد خاموش است",
         "needs_mobile" => "موبایل معتبر ندارد",
         "needs_bale_id" => "شناسهٔ بله ندارد",
