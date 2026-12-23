@@ -1,0 +1,33 @@
+# Sends the home's commits to its repository, run by karb-home-push@<site>.timer,
+# which `karb-ctl home init <site> --remote` enables. It has the network and
+# the repository, read only: not the database, not the site's config. The key
+# and the address come from root-only files, one set per site.
+[Unit]
+Description=karb home push %i
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+LoadCredential=key:/etc/karb/%i.home/key
+LoadCredential=remote:/etc/karb/%i.home/remote
+LoadCredential=known_hosts:/etc/karb/%i.home/known_hosts
+ExecStart=/usr/local/sbin/karb-ctl home-push %i /var/lib/karb-home/%i/repo /var/lib/karb-home-push/%i ${CREDENTIALS_DIRECTORY}
+DynamicUser=yes
+User=karb-%i
+StateDirectory=karb-home/%i karb-home-push/%i
+ReadOnlyPaths=/var/lib/private/karb-home/%i
+InaccessiblePaths=-/var/lib/private/karb -/var/lib/private/karb-backups -/etc/karb
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+LockPersonality=yes
+MemoryMax=96M
+TimeoutStartSec=5m
+Nice=10

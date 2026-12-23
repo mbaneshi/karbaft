@@ -1,0 +1,30 @@
+# The home's export and commit, run by karb-home-commit@<site>.timer, which
+# `karb-ctl home init` enables. It writes the site's definition into
+# /var/lib/karb-home/<site>/repo and commits it. It has the database and no
+# network. It runs only while the site itself runs.
+[Unit]
+Description=karb home commit %i
+Requisite=karb@%i.service
+After=karb@%i.service
+
+[Service]
+Type=oneshot
+LoadCredential=config:/etc/karb/%i.toml
+LoadCredential=keys:/etc/karb/%i.d
+ExecStart=/usr/local/sbin/karb-ctl home-commit %i /usr/local/lib/karb/sites/%i ${CREDENTIALS_DIRECTORY}/config /var/lib/karb/%i /var/lib/karb-home/%i
+DynamicUser=yes
+User=karb-%i
+StateDirectory=karb/%i karb-home/%i
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+PrivateNetwork=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+LockPersonality=yes
+MemoryMax=128M
+Nice=10
+CPUQuota=25%

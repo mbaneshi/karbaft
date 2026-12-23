@@ -1,0 +1,187 @@
+#!/usr/bin/env bash
+# The home repository: `karb-ctl home init|status` and the two units' steps,
+# with real git and a bare repository in a temporary folder. `karb`, curl,
+# ssh-keygen and systemctl are stubs. Run: bash deploy/test-home.sh
+# shellcheck disable=SC2016 # stubs expand their own variables
+set -euo pipefail
+root=$(CDPATH='' cd -- "$(dirname "$0")/.." && pwd)
+ctl=$root/deploy/karb-ctl
+T=$(mktemp -d)
+trap 'rm -rf "$T"' EXIT
+
+export KARB_ETC=$T/etc/karb KARB_LIB=$T/lib/karb KARB_STATE=$T/state
+export SYSTEMD_DIR=$T/systemd SYSTEMCTL=$T/bin/systemctl CURL=$T/bin/curl
+export SSH_KEYGEN=$T/bin/ssh-keygen REQUIRE_ROOT=0 STUB=$T
+mkdir -p "$T/bin" "$KARB_ETC" "$KARB_LIB/units" "$KARB_LIB/sites"
+printf 'alpha alpha.example 18081\nbeta beta.example 18082\n' >"$KARB_ETC/instances"
+cp "$root"/deploy/karb-home-* "$KARB_LIB/units/"
+
+cat >"$T/bin/systemctl" <<'E'
+#!/usr/bin/env bash
+echo "systemctl $*" >>"$STUB/log"
+E
+cat >"$T/bin/curl" <<'E'
+#!/usr/bin/env bash
+echo "curl ${!#}" >>"$STUB/log"
+printf '%s' "$(cat "$STUB/code" 2>/dev/null || echo 401)"
+E
+cat >"$T/bin/ssh-keygen" <<'E'
+#!/usr/bin/env bash
+f=${!#}
+echo private >"$f"
+echo "ssh-ed25519 PUBLIC $f" >"$f.pub"
+E
+# `home export --dir d` writes $STUB/page as the site's one page.
+cat >"$T/bin/karb" <<'E'
+#!/usr/bin/env bash
+set -eu
+[[ $1 == home && $2 == export ]] || exit 1
+[[ ${3:-} != --help ]] || exit 0
+echo "export" >>"$STUB/log"
+dir=${!#}
+mkdir -p "$dir/records/page"
+printf '{"title":"%s"}\n' "$(cat "$STUB/page")" >"$dir/records/page/p1.json"
+echo '[]' >"$dir/modules.json"
+E
+chmod +x "$T"/bin/*
+ln -s "$T/bin/karb" "$KARB_LIB/sites/alpha"
+ln -s "$T/bin/karb" "$KARB_LIB/sites/beta"
+
+fail() { echo "FAIL: $*" >&2; exit 1; }
+has() { grep -qF -- "$2" <<<"$1" || fail "expected '$2' in: $1"; }
+hasnt() { ! grep -qF -- "$2" <<<"$1" || fail "did not expect '$2' in: $1"; }
+
+data=$T/data/alpha home=$KARB_STATE/karb-home/alpha state=$KARB_STATE/karb-home-push/alpha
+mkdir -p "$data" "$T/creds"
+event() { # <actor kind>
+	python3 - "$data/karb.db" "$1" <<'E'
+import sqlite3, sys
+db = sqlite3.connect(sys.argv[1])
+db.execute("CREATE TABLE IF NOT EXISTS event_log (seq INTEGER PRIMARY KEY, at TEXT, actor_kind TEXT)")
+db.execute("INSERT INTO event_log (at, actor_kind) VALUES ('2026-01-02T03:04:05Z', ?)", (sys.argv[2],))
+db.commit()
+E
+}
+commit() { bash "$ctl" home-commit alpha "$KARB_LIB/sites/alpha" "$T/cfg" "$data" "$home"; }
+push() { bash "$ctl" home-push alpha "$home/repo" "$state" "$T/creds" 2>&1; }
+g() { git -C "$home/repo" "$@"; }
+exports() { grep -c '^export$' "$T/log" || true; }
+
+echo "one value" >"$T/page"
+event human
+
+echo "== init without a remote"
+out=$(bash "$ctl" home status alpha)
+has "$out" "no home repository"
+out=$(bash "$ctl" home init alpha 2>&1)
+has "$out" "this backs up the definition, not your data"
+has "$(cat "$T/log")" "enable --now karb-home-commit@alpha.timer"
+hasnt "$(cat "$T/log")" "karb-home-push@alpha.timer"
+[[ -f $SYSTEMD_DIR/karb-home-push@.service ]] || fail "units not installed"
+
+echo "== commit: once, and only when the site changed"
+commit
+[[ $(g rev-list --count HEAD) == 1 ]] || fail "no commit"
+msg=$(g log -1 --format=%B)
+has "$msg" "records/page/p1.json"
+hasnt "$msg" "one value"
+commit
+[[ $(exports) == 1 ]] || fail "exported an unchanged site"
+event visitor
+commit
+[[ $(exports) == 1 ]] || fail "exported after a visitor's event"
+event human
+commit
+[[ $(exports) == 2 && $(g rev-list --count HEAD) == 1 ]] || fail "an empty commit"
+echo "two value" >"$T/page"
+event human
+commit
+[[ $(g rev-list --count HEAD) == 2 ]] || fail "the change is not committed"
+has "$(bash "$ctl" home status alpha)" "no remote: commits stay on this host"
+
+echo "== init with a remote"
+git init -q --bare -b main "$T/remote.git"
+out=$(bash "$ctl" home init alpha --remote "$T/remote.git" 2>&1)
+has "$out" "ssh-ed25519 PUBLIC"
+has "$(cat "$T/log")" "enable --now karb-home-push@alpha.timer"
+if out=$(bash "$ctl" home init beta --remote "$T/remote.git" 2>&1); then fail "two sites, one repository"; fi
+has "$out" "one repository per site"
+if bash "$ctl" home init beta --remote "https://example.test/x" >/dev/null 2>&1; then fail "took an https remote"; fi
+cp "$KARB_ETC/alpha.home/"{remote,key,known_hosts} "$T/creds/"
+
+echo "== push"
+push
+[[ $(git -C "$T/remote.git" rev-parse main) == "$(g rev-parse HEAD)" ]] || fail "not pushed"
+has "$(bash "$ctl" home status alpha)" "not checked"
+push
+
+echo "== a public repository gets nothing"
+echo "git@github.com:someone/alpha.git" >"$T/creds/remote"
+echo 200 >"$T/code"
+if out=$(push); then fail "pushed to a public repository"; fi
+has "$out" "public"
+has "$(cat "$T/log")" "curl https://github.com/someone/alpha.git/info/refs"
+cp "$T/creds/remote" "$KARB_ETC/alpha.home/remote"
+out=$(bash "$ctl" home status alpha)
+has "$out" "PUBLIC"
+has "$out" "NOT SENT"
+echo 000 >"$T/code"
+if out=$(push); then fail "pushed without knowing whether GitHub's repository is private"; fi
+has "$out" "could not check"
+rm "$T/code"
+echo "$T/remote.git" >"$T/creds/remote"
+
+echo "== another site's repository is refused"
+git init -q --bare -b main "$T/other.git"
+git clone -q "$T/other.git" "$T/other" 2>/dev/null
+echo '{"format":1,"site":"beta"}' >"$T/other/cell.json"
+git -C "$T/other" add cell.json
+git -C "$T/other" -c user.name=t -c user.email=t@x.invalid commit -q -m beta
+git -C "$T/other" push -q origin HEAD:main
+echo "$T/other.git" >"$T/creds/remote"
+if out=$(push); then fail "pushed into another site's repository"; fi
+has "$out" "another site"
+echo "$T/remote.git" >"$T/creds/remote"
+
+echo "== commits this site does not have are not overwritten"
+git clone -q "$T/remote.git" "$T/edit"
+echo extra >>"$T/edit/README.md"
+git -C "$T/edit" -c user.name=t -c user.email=t@x.invalid commit -q -am outside
+git -C "$T/edit" push -q origin main
+before=$(git -C "$T/remote.git" rev-parse main)
+if out=$(push); then fail "overwrote the remote"; fi
+has "$out" "nothing was sent"
+[[ $(git -C "$T/remote.git" rev-parse main) == "$before" ]] || fail "the remote moved"
+
+echo "== a path outside the layout is not sent"
+git init -q --bare -b main "$T/fresh.git"
+echo "$T/fresh.git" >"$T/creds/remote"
+echo x >"$home/repo/karb.db"
+g add karb.db
+g -c user.name=t -c user.email=t@x.invalid commit -q -m stray
+g rm -q karb.db
+g -c user.name=t -c user.email=t@x.invalid commit -q -m gone
+if out=$(push); then fail "sent a stray file"; fi
+has "$out" "karb.db"
+[[ -z $(git -C "$T/fresh.git" for-each-ref) ]] || fail "something was sent"
+
+echo "== an unreachable remote changes nothing and is tried again"
+echo "$T/missing.git" >"$T/creds/remote"
+head=$(g rev-parse HEAD)
+if push >/dev/null; then fail "pushed nowhere"; fi
+[[ $(g rev-parse HEAD) == "$head" ]] || fail "the repository changed"
+g reset -q --hard HEAD~2
+echo "$T/fresh.git" >"$T/creds/remote"
+push
+[[ ! -f $state/problem ]] || fail "the old problem stays"
+
+echo "== status does not follow a link a unit's user made"
+echo "secret-text" >"$T/secret"
+ln -sf "$T/secret" "$home/commit"
+hasnt "$(bash "$ctl" home status alpha)" "secret-text"
+
+echo "== remove stops the timers"
+bash "$ctl" remove alpha >/dev/null 2>&1
+has "$(cat "$T/log")" "disable --now karb-home-commit@alpha.timer karb-home-push@alpha.timer"
+
+echo "all home tests passed"

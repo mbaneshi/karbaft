@@ -1463,3 +1463,45 @@ Your Bale user id is not shown in the Bale app. Link first, then read it:
    fixed "private" sentence. Your own messages still reach the site.
 
 Removing `allowed_users` (and restarting) opens the bot to everyone again.
+
+## A site's home repository
+
+Each site's definition can be kept in its own private git repository: what
+`karb home export` writes (public pages, posts, catalogue and set-up records,
+public settings, published translations, which modules are on). **This backs
+up the definition, not your data.** The database, visitors and customers,
+orders, the wallet, the event log, keys and stored files are never in it;
+`karb-backup@` stays the backup of the data.
+
+Nothing is installed until `home init`. Once per host, copy the home units and
+GitHub's host keys beside the other staged units (git and ssh must be
+installed):
+
+```bash
+sudo install -m 0644 deploy/karb-home-* /usr/local/lib/karb/units/
+```
+
+Then, per site:
+
+```bash
+sudo karb-ctl home init <site> --remote git@github.com:<owner>/<repo>.git
+sudo karb-ctl home status <site>
+```
+
+`init` prints the site's public key; add it to that one repository as a deploy
+key with write access. Without `--remote` the commits stay on the host. For a
+remote that is not GitHub, add its host key to
+`/etc/karb/<site>.home/known_hosts`.
+
+- `karb-home-commit@<site>` runs every five minutes, spread over the host's
+  sites. It has the database and no network, and exports only when the site
+  changed.
+- `karb-home-push@<site>` has the network and the repository, read only; it has
+  no view of the database or the site's config. It never forces a push.
+- Nothing is sent to a repository that anyone can read without a key, to
+  another site's repository, over commits this site does not have, or with a
+  file outside the export's layout. `home status` says why.
+- If the remote cannot be reached, commits wait on the host and the push is
+  tried again; the site is not affected.
+
+The repository is in `/var/lib/private/karb-home/<site>/repo`.
