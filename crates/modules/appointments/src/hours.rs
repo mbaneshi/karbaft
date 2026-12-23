@@ -174,6 +174,9 @@ impl Command for Get {
     // A person's yes, like `hours.set`: letting an agent read a clinic's hours
     // on its own is a separate safety review (h0_safety).
     const AUTONOMY: Autonomy = Autonomy::Ask;
+    fn reads(&self) -> bool {
+        true
+    }
     type Input = GetInput;
     type Output = Hours;
 

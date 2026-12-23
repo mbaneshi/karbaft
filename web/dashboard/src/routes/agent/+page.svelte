@@ -3,6 +3,7 @@
 	import { base } from '$app/paths';
 	import { me } from '$lib/api/auth';
 	import { siteInfo } from '$lib/api/site';
+	import { typedOperator } from '$lib/operatorName';
 	import { inbox, type InboxItem } from '$lib/api/inbox';
 	import type { EntityInfo } from '$lib/types';
 	import { modules } from '$lib/api/modules';
@@ -152,7 +153,7 @@
 		if (info?.assistant !== false) return void (on = true);
 		const user = await me().catch(() => null);
 		owner = !!user && allowed(user.perms, 'settings:write');
-		operator = info.operator_name;
+		operator = typedOperator(info.operator_name);
 		on = false;
 	}
 

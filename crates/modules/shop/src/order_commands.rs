@@ -619,6 +619,9 @@ impl Command for Waiting {
          and `oldest_hours`. Numbers only; no order and no buyer is named.";
     const PERMISSION: &'static str = "shop_order:count";
     const AUTONOMY: Autonomy = Autonomy::Auto;
+    fn reads(&self) -> bool {
+        true
+    }
     type Input = WaitingInput;
     type Output = WaitingCounts;
 

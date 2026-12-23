@@ -246,7 +246,7 @@
 		{:else}
 			<EmptyState
 				title={ENTITIES.emptyTitle(info!.label)}
-				text={guide ? `${GUIDE_UI.example} ${guide.example} ${ENTITIES.emptyText}` : ENTITIES.emptyText}
+				text={locked ? undefined : guide ? `${GUIDE_UI.example} ${guide.example} ${ENTITIES.emptyText}` : ENTITIES.emptyText}
 				icon="empty"
 			>
 				{#snippet action()}

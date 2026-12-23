@@ -6,6 +6,7 @@
 	import { runCommand } from '$lib/api/commands';
 	import { modules } from '$lib/api/modules';
 	import { ErrorPanel, Link, PageHeader, Skeleton, Toggle } from '$lib/components';
+	import { jalaliDate } from '$lib/jalali';
 	import { problemMessage } from '$lib/messages';
 	import { MODULES } from '$lib/messages/modules';
 	import type { ModuleInfo } from '$lib/types';
@@ -100,6 +101,7 @@
 					{#if MODULES.about[m.id]}<p class="about">{MODULES.about[m.id]}</p>{/if}
 					{#if m.waits_for}<p class="muted">{MODULES.waits(m.waits_for)}</p>{/if}
 					{#if m.reason}<p class="muted">{MODULES.auto}</p>{/if}
+					{#if m.paid_until && !m.renewable}<p class="muted">{MODULES.until(m.label, jalaliDate(m.paid_until))}</p>{/if}
 					{#if m.locked || m.renewable}<Unlock module={m} {reload} {land} openNow={wanted === m.id} onopened={opened} />{/if}
 					{@render records(m)}
 				{/if}

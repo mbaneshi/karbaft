@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { useReadOnly } from '$lib/readOnly';
 	import { goto } from '$app/navigation';
 	import { base } from '$app/paths';
 	import { NETWORK_ERROR, Problem } from '$lib/api';
@@ -90,6 +91,8 @@
 	}
 
 	const intro = guideFor('/shop/orders')?.why;
+
+	const readOnly = useReadOnly();
 </script>
 
 {#if denied === 'forbidden'}
@@ -108,7 +111,7 @@
 	<PageHeader title={ORDERS.orders} description={intro} />
 	<DeliveryFirst />
 	{#if orders.length === 0}
-		<EmptyState title={ORDERS.emptyTitle} text={ORDERS.emptyText} icon="empty" />
+		<EmptyState title={ORDERS.emptyTitle} text={readOnly() ? undefined : ORDERS.emptyText} icon="empty" />
 	{:else}
 		<div class="filters">
 			<div class="queues" role="group" aria-label={ORDERS.queues}>

@@ -13,6 +13,7 @@ export const MODULES = {
 		`Your access to "${label}" ended on ${date}. Your data stays and you can read it; renew to change it.`,
 	yes: 'Yes',
 	no: 'No',
+	until: (label: string, date: string) => `Access to "${label}" runs until ${date}.`,
 	cannotRenew: 'It cannot be renewed here at the moment.',
 	view: (label: string) => `View ${label}`,
 	readOnlyEnded: 'The subscription for this feature has ended. You can read your data; renew to change it.',

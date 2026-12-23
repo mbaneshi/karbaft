@@ -16,6 +16,7 @@ vi.mock('$lib/api/aiUsage', () => ({ aiInvocations: vi.fn() }));
 import * as api from '$lib/api/wallet';
 import * as ai from '$lib/api/aiUsage';
 import * as site from '$lib/api/site';
+import { typedOperator } from '$lib/operatorName';
 import { Problem } from '$lib/api';
 import { USAGE } from '$lib/messages/usage';
 import { rial } from '$lib/messages';
@@ -185,5 +186,20 @@ describe('a sold feature on the usage page', () => {
 		expect(document.body.textContent).toContain(USAGE.units['30d']);
 		expect(document.body.textContent).toContain(USAGE.units['365d']);
 		expect(document.body.textContent).not.toMatch(/feature:|30d|365d/);
+	});
+});
+
+describe('a bought feature', () => {
+	it('says its period on the ledger row', async () => {
+		vi.mocked(api.wallet).mockResolvedValue(prepaid);
+		const bought: LedgerEntry = { ...entry(3, 'capture', 700), capability: 'feature:module:crm', unit: '365d', quantity: 1 };
+		vi.mocked(api.walletLedger).mockResolvedValue({ items: [bought], next: null });
+		render(Page);
+		expect(await screen.findByText(`${USAGE.features.crm} (${USAGE.units['365d']})`)).toBeInTheDocument();
+	});
+
+	it('takes our default word for no name at all', async () => {
+		expect(typedOperator('ارائه‌دهندهٔ سرویس')).toBe('');
+		expect(typedOperator('رهنما')).toBe('رهنما');
 	});
 });

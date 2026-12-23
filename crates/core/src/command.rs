@@ -152,6 +152,12 @@ pub trait Command: Send + Sync {
     /// permission. The reviewed list lives in
     /// `crates/server/tests/h0_safety.rs` (`VISITOR_COMMANDS`).
     const VISITOR: bool = false;
+    /// True only when it changes nothing, tells nobody outside and starts
+    /// nothing. Such a command still answers a person on the dashboard after
+    /// the module's paid period ended. Declared, never guessed.
+    fn reads(&self) -> bool {
+        false
+    }
     type Input: DeserializeOwned + JsonSchema + Send;
     type Output: Serialize + Send;
 
@@ -182,6 +188,10 @@ pub trait ErasedCommand: Send + Sync {
     /// True when an anonymous visitor may run this command (with the
     /// permission) even though it is not `Auto`. See `Command::VISITOR`.
     fn visitor(&self) -> bool {
+        false
+    }
+    /// See [`Command::reads`].
+    fn reads(&self) -> bool {
         false
     }
     /// False while the command cannot run (e.g. its module is disabled);
@@ -216,6 +226,9 @@ impl<C: Command + 'static> ErasedCommand for C {
     }
     fn permission(&self) -> &str {
         C::PERMISSION
+    }
+    fn reads(&self) -> bool {
+        Command::reads(self)
     }
     fn autonomy(&self) -> Autonomy {
         C::AUTONOMY

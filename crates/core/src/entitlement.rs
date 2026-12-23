@@ -424,6 +424,16 @@ impl Entitlements for Gate {
         (!taken_since).then(|| end.clone())
     }
 
+    fn paid_until(&self, feature: &str) -> Option<String> {
+        let now = to_db(self.now());
+        let s = self.snapshot.read().expect("gate lock");
+        if s.entitled(feature, &now) != Entitled::Yes {
+            return None;
+        }
+        let end = last_end(&s.held, feature).ok()??;
+        (end < DateTime::<Utc>::MAX_UTC).then(|| to_db(end))
+    }
+
     fn renewal(&self, feature: &str) -> Option<(String, String)> {
         let now = self.now();
         let s = self.snapshot.read().expect("gate lock");

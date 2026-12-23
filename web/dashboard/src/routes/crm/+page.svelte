@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { useReadOnly } from '$lib/readOnly';
 	import Write from '$lib/Write.svelte';
 	import { goto } from '$app/navigation';
 	import { base } from '$app/paths';
@@ -141,6 +142,8 @@
 	// Stored in rials (ADR 0003); shown in toman.
 	const money = (rial: unknown) =>
 		typeof rial === 'number' ? CRM.toman(faDigits(Math.trunc(rial / 10).toLocaleString('en-US').replace(/,/g, '٬'))) : '';
+
+	const readOnly = useReadOnly();
 </script>
 
 <PageHeader title={CRM.pipeline} description={CRM.pipelineIntro}>
@@ -158,7 +161,7 @@
 {:else if !columns}
 	<Skeleton lines={6} />
 {:else if opps?.length === 0}
-	<EmptyState title={CRM.empty} text={CRM.emptyText} icon="columns">
+	<EmptyState title={CRM.empty} text={readOnly() ? undefined : CRM.emptyText} icon="columns">
 		{#snippet action()}<Write><Button variant="primary" onclick={() => goto(`${base}/crm/import`)}>{CRM.importAction}</Button></Write>{/snippet}
 	</EmptyState>
 {:else}

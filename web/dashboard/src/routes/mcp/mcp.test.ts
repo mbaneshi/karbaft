@@ -199,3 +199,13 @@ describe('what a key reads', () => {
 		expect(screen.getAllByText(MCP.publishedOnly)).toHaveLength(2);
 	});
 });
+
+describe('the keys screen while its module is off', () => {
+	it('says so calmly, with nothing to retry', async () => {
+		vi.mocked(api.mcpKeys).mockRejectedValue(new Problem({ status: 409, title: '', detail: '', code: 'module.disabled' }));
+		render(Page);
+		expect(await screen.findByText(MCP.off)).toBeInTheDocument();
+		expect(screen.queryByRole('alert')).toBeNull();
+		expect(screen.queryByRole('button')).toBeNull();
+	});
+});

@@ -374,6 +374,11 @@ pub trait Entitlements: Send + Sync {
     fn ended_at(&self, _feature: &str) -> Option<String> {
         None
     }
+    /// The end of the period of `feature` the site holds now; `None` when it
+    /// holds none, or the hold has no end.
+    fn paid_until(&self, _feature: &str) -> Option<String> {
+        None
+    }
     /// `(unit, end)` of a held feature whose next period may be paid now.
     fn renewal(&self, _feature: &str) -> Option<(String, String)> {
         None
@@ -531,6 +536,27 @@ impl Guarded {
 }
 
 impl Guarded {
+    /// A read of the owner's own rows after the module's end: it declares
+    /// itself one, the end (not the owner) switched the module off, the site
+    /// was once entitled, and a person asks. Not the assistant, a program's
+    /// key or a visitor.
+    fn reads_after_end(&self, ctx: &Ctx) -> bool {
+        let feature = module_feature(&self.module);
+        self.inner.reads()
+            && !self.inner.visitor()
+            && ctx.actor.kind == ActorKind::Human
+            // An owner's own switch leaves no reason.
+            && self
+                .cache
+                .read()
+                .expect("module cache lock")
+                .get(&self.module)
+                .and_then(|(_, why)| why.as_deref())
+                .is_some_and(|why| why.starts_with("entitlement."))
+            && matches!(self.gate.entitled(&feature), Entitled::No { .. })
+            && self.gate.ever_held(&feature)
+    }
+
     /// Why a command of a module that is off is refused: a person is told
     /// that the subscription has ended, when that is why.
     fn refusal(&self, ctx: &Ctx) -> CommandError {
@@ -559,6 +585,9 @@ impl ErasedCommand for Guarded {
     fn visitor(&self) -> bool {
         self.inner.visitor()
     }
+    fn reads(&self) -> bool {
+        self.inner.reads()
+    }
     fn input_schema(&self) -> Value {
         self.inner.input_schema()
     }
@@ -570,7 +599,7 @@ impl ErasedCommand for Guarded {
             .is_some_and(|(e, _)| *e)
     }
     async fn run(&self, ctx: &Ctx, input: Value) -> Result<Value, CommandError> {
-        if !self.available() && !self.loads_locked(ctx) {
+        if !self.available() && !self.loads_locked(ctx) && !self.reads_after_end(ctx) {
             return Err(self.refusal(ctx));
         }
         self.inner.run(ctx, input).await
@@ -1290,6 +1319,9 @@ impl ModuleRegistry {
                             locked["readable"] = json!(true);
                         }
                         entry["locked"] = locked;
+                    }
+                    if let Some(until) = self.inner.gate.paid_until(&feature) {
+                        entry["paid_until"] = json!(until);
                     }
                     if let Some((unit, expires)) = self.inner.gate.renewal(&feature) {
                         entry["renewable"] =

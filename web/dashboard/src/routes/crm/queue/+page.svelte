@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { useReadOnly } from '$lib/readOnly';
 	import Write from '$lib/Write.svelte';
 	import { NETWORK_ERROR, Problem } from '$lib/api';
 	import {
@@ -262,6 +263,8 @@
 			settingsBusy = false;
 		}
 	}
+
+	const readOnly = useReadOnly();
 </script>
 
 <PageHeader title={CRM.queueTitle} description={CRM.queueIntro} />
@@ -274,7 +277,7 @@
 	<Skeleton lines={6} />
 {:else}
 	{#if rows.length === 0}
-		<EmptyState title={CRM.queueEmpty} text={CRM.queueEmptyText} icon="list-checks" />
+		<EmptyState title={CRM.queueEmpty} text={readOnly() ? undefined : CRM.queueEmptyText} icon="list-checks" />
 	{/if}
 
 	{#snippet card(r: QueueRow)}

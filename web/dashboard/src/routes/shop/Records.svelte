@@ -117,7 +117,7 @@
 		<Write><Button variant="primary" icon="plus" onclick={() => goto(href('new'))}>{create?.first}</Button></Write>
 	{/snippet}
 	{#snippet none()}
-		<EmptyState title={empty.title} text={empty.text} icon={empty.icon} action={create ? first : undefined} />
+		<EmptyState title={empty.title} text={readOnly() ? undefined : empty.text} icon={empty.icon} action={create ? first : undefined} />
 	{/snippet}
 
 	{#snippet rowAction({ row, name }: { row: Row; name: string })}

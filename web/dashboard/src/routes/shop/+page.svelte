@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { useReadOnly } from '$lib/readOnly';
 	import Write from '$lib/Write.svelte';
 	import { goto } from '$app/navigation';
 	import { base } from '$app/paths';
@@ -83,6 +84,8 @@
 	const newHref = `${base}/shop/products/new`;
 	/** The screen's one-line description is its guide's (#177), so the guide does not repeat it. */
 	const intro = guideFor('/shop')?.why;
+
+	const readOnly = useReadOnly();
 </script>
 
 {#if off}
@@ -105,13 +108,13 @@
 
 	{#if products.length === 0 && !filtering}
 		{#if categories.length === 0}
-			<EmptyState title={SHOP.needCategoryTitle} text={SHOP.needCategoryText} icon="folder">
+			<EmptyState title={readOnly() ? SHOP.emptyTitle : SHOP.needCategoryTitle} text={readOnly() ? undefined : SHOP.needCategoryText} icon="folder">
 				{#snippet action()}
 					<Write><Button variant="primary" icon="plus" onclick={() => goto(`${base}/shop/categories/new`)}>{SHOP.firstCategory}</Button></Write>
 				{/snippet}
 			</EmptyState>
 		{:else}
-			<EmptyState title={SHOP.emptyTitle} text={SHOP.emptyText} icon="images">
+			<EmptyState title={SHOP.emptyTitle} text={readOnly() ? undefined : SHOP.emptyText} icon="images">
 				{#snippet action()}
 					<Write><Button variant="primary" icon="plus" onclick={() => goto(newHref)}>{SHOP.firstProduct}</Button></Write>
 				{/snippet}
