@@ -1120,7 +1120,9 @@ A release that changes the agent, the job runner or `karb-ctl` renews all
 three together, on the host first and the control room after it. Put the
 release's `karb-agent` binary, `deploy/karb-job-runner`, `deploy/karb-ctl`
 and `deploy/karb-host-renew` in one directory on the host, then (a production
-step, only with the founder's go):
+step, only with the founder's go). Where the installed backup unit calls
+`karb-ctl backup-files`, a `karb-ctl` without that command is refused, both
+when renewing and when going back:
 
 ```sh
 sudo bash karb-host-renew --check .   # which unit runs, what would change

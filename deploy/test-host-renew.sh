@@ -82,5 +82,24 @@ rm "$T/new/karb-ctl"
 check "a missing file is refused" not run "$T/new"
 check "before anything is touched" olds
 check "a made-up stamp is refused" not run --back ../etc
+
+# A backup unit that calls backup-files: an older karb-ctl under it would fail
+# every backup, so neither way puts one there.
+new_ctl='status | backup | backup-files | restore) ;;'
+mkdir -p "$R/etc/systemd/system"
+echo 'ExecStart=/usr/local/sbin/karb-ctl backup-files /a /b' >"$R/etc/systemd/system/karb-backup@.service"
+rm "$R"/usr/local/*bin/*.before-*
+old
+echo old-ctl >"$T/new/karb-ctl"
+check "an older karb-ctl is refused under the files unit" not run "$T/new"
+check "and says why" says 'has no backup-files command'
+check "with nothing changed" olds
+check "--check refuses it too" not run --check "$T/new"
+echo "$new_ctl" >"$T/new/karb-ctl"
+check "a karb-ctl with the command is taken" run "$T/new"
+stamp=$(sed -n 's/.*--back \([0-9-]*\)$/\1/p' "$T/out")
+check "going back to one without it is refused" not run --back "$stamp"
+check "and the newer one stays" is "$R/usr/local/sbin/karb-ctl" "$new_ctl"
+check "as do the others" is "$R/usr/local/bin/karb-agent" new-agent
 echo "$passes passed, $fails failed"
 [ "$fails" = 0 ]

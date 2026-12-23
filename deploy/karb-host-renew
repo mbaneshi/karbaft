@@ -47,6 +47,14 @@ have_files() {
 		[[ -f $1/$n && ! -L $1/$n ]] || die "no file $1/$n"
 	done
 }
+# fits_units <karb-ctl>: refuses one that lacks a command the installed
+# backup unit calls: every site's backup would fail under it.
+fits_units() {
+	local unit=$R/etc/systemd/system/karb-backup@.service
+	grep -qs 'karb-ctl backup-files' "$unit" || return 0
+	grep -qw backup-files <<<"$(grep -m1 -E '^status \|' "$1")" ||
+		die "$1 has no backup-files command, which $unit calls: every backup would fail. Nothing was changed"
+}
 self_test() {
 	"$RUNUSER" -u karb-agent -- "$(target karb-agent)" --config "$R/etc/karb-agent/agent.toml" self-test
 }
@@ -54,6 +62,7 @@ self_test() {
 check() {
 	local dir=$1 n old new u link
 	have_files "$dir"
+	fits_units "$dir/karb-ctl"
 	u=$(unit)
 	echo "agent unit: ${u:-none is running}"
 	for n in "${NAMES[@]}"; do
@@ -79,6 +88,7 @@ restore() {
 		t=$(target "$n")
 		[[ -f $t.before-$stamp ]] || die "no file $t.before-$stamp"
 	done
+	fits_units "$(target karb-ctl).before-$stamp"
 	for n in "${NAMES[@]}"; do
 		t=$(target "$n")
 		install -m 0755 -- "$t.before-$stamp" "$t"
@@ -88,6 +98,7 @@ restore() {
 renew() {
 	local dir=$1 n t u stamp
 	have_files "$dir"
+	fits_units "$dir/karb-ctl"
 	u=$(unit)
 	[[ -n $u ]] || die 'no agent is running here: install it first (deploy/README.md, "Host agent")'
 	for n in "${NAMES[@]}"; do
