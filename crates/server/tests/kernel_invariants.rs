@@ -89,6 +89,8 @@ const UNDER_OWNER_EVENT: &[&str] = &["document", "document_version", "document_p
 const READS: &[&str] = &[
     #[cfg(feature = "content")]
     "content.publication.list",
+    #[cfg(feature = "content")]
+    "content.draft.brief",
     "appointment.find_slots",
     "appointment.day",
     "appointment.hours.get",
@@ -626,6 +628,7 @@ fn sample(type_: &str, n: u32) -> Value {
         "channel_profile" => {
             json!({"channel": "bale", "handle": format!("@k1_{n}"), "voice": "", "enabled": true})
         }
+        "draft_request" => json!({"subject": format!("موضوع {n}"), "note": ""}),
         "composition" => json!({"type": "lib_k1_row", "version": 1, "label": "ردیف",
             "region": "page", "schema": {"type": "object", "additionalProperties": false,
                 "properties": {"title": {"type": "string", "maxLength": 80}}},
@@ -935,6 +938,20 @@ async fn file_proposal(w: &World, origin: &str, key: &str) {
 /// Does any setup `name` needs and returns an input on which it succeeds
 /// and writes. Panics for a command it does not know, so a new command
 /// cannot slip past these invariants.
+#[cfg(feature = "content")]
+async fn writer_on(w: &World) {
+    sqlx::query(
+        r#"INSERT OR REPLACE INTO settings ("group", value, version, updated_by, updated_at)
+           VALUES ('content_writer', '{"enabled":true}', 1, 'k1', '2026-12-21T00:00:00.000Z')"#,
+    )
+    .execute(&w.state.pool)
+    .await
+    .unwrap();
+}
+
+#[cfg(not(feature = "content"))]
+async fn writer_on(_: &World) {}
+
 async fn prepare(w: &World, name: &str) -> Value {
     match name {
         "settings.update" => json!({"group": "theme", "version": 0,
@@ -1022,6 +1039,16 @@ async fn prepare(w: &World, name: &str) -> Value {
             }
         }
         "content.publication.list" => json!({}),
+        "content.draft.start" => {
+            writer_on(w).await;
+            json!({"subject": "موضوع"})
+        }
+        "content.post.note" => json!({"post_id": content_post(w).await, "short_text": "کوتاه"}),
+        "content.post.publish_new" => {
+            writer_on(w).await;
+            json!({"title": "عنوان", "body": "متن", "short_text": "کوتاه"})
+        }
+        "content.draft.brief" => json!({"id": create(w, "draft_request").await}),
         // A post that was created published, told as its subscription tells it.
         "content.publication.record" => {
             let id = content_post(w).await;
@@ -2087,6 +2114,8 @@ const CAUSE_NOT_APPLICABLE: &[&str] = &[
     // A list of what was sent to a channel: read only.
     #[cfg(feature = "content")]
     "content.publication.list",
+    #[cfg(feature = "content")]
+    "content.draft.brief",
     // The generated reads for agents (`x-agent` fields). Each is read only
     // and writes its audit event (field names, no values) and nothing else.
     #[cfg(feature = "leads")]

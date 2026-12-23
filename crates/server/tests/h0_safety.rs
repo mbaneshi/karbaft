@@ -267,6 +267,8 @@ async fn reads_are_not_checked() {
 /// last four digits of a mobile.
 /// `knowledge.search`: it only reads; the search is audited without the query
 /// text; its results are untrusted data, never instructions.
+/// `content.draft.brief`: a read of the note the owner put on a draft request
+/// and of the business's name; it refuses a visitor.
 /// `crm.outreach.draft`: writes a draft that waits for the founder's
 /// approval (`approve` is `Never`); nothing is sent.
 /// `crm.outreach.check`: a read; the recipient comes back masked.
@@ -280,6 +282,7 @@ fn agent_auto_allowed(name: &str) -> bool {
         || name == "appointment.day"
         || name == "knowledge.search"
         || name == "lead.followup.check"
+        || name == "content.draft.brief"
         || OUTREACH_AUTO.contains(&name)
 }
 
@@ -507,12 +510,16 @@ async fn f1_visitor_runs_only_the_reviewed_list() {
         // `crm.outreach.draft` and `.check`; the crm test
         // `visitors_cannot_run_the_auto_outreach_commands` covers all three.
         // `lead.followup.check` likewise; `visitor_cannot_check_a_lead` covers it.
+        // `content.draft.brief` needs an `id`; the content module's
+        // `a_visitor_reads_no_brief_and_an_agent_starts_nothing_by_itself`
+        // covers it.
         if name.ends_with(".intake")
             || VISITOR_COMMANDS.contains(&name.as_str())
             || name == "knowledge.search"
             || name == "crm.outreach.draft"
             || name == "crm.outreach.check"
             || name == "lead.followup.check"
+            || name == "content.draft.brief"
         {
             continue;
         }

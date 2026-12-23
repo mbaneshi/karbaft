@@ -3,6 +3,8 @@
 use karb_core::module::Module;
 
 /// The base block catalogue, installed before any module registers its blocks.
+#[cfg(feature = "content")]
+pub use karb_module_content as content;
 pub fn install_catalogue() {
     karb_module_blocks::install()
 }

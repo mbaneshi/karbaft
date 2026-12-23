@@ -716,6 +716,9 @@ async fn build_parts(
     registry.register::<Brain>();
     registry.register::<karb_core::capability::AiSettings>();
     registry.register::<NotifySettings>();
+    // Module settings are not supported yet, so the server offers the writer's switch.
+    #[cfg(feature = "content")]
+    registry.register::<karb_modules::content::WriterSettings>();
     if config.control_room.is_some() {
         registry.register::<crate::fleet::ControlRoomSettings>();
     }
@@ -737,6 +740,7 @@ async fn build_parts(
         bus.clone(),
     )
     .await?;
+    let modules = Arc::new(modules);
     // The dashboard's views and reads (stage 6b-1), once every source is in.
     crate::views::install()?;
     // The site's pieces (UI primitives stage 5c), once their table exists.
@@ -813,7 +817,11 @@ async fn build_parts(
     let subscriptions =
         karb_core::subscription::Subscriptions::new(pool.clone(), modules.subscriptions())?;
     subscriptions.register_commands(&mut commands);
+    #[cfg(feature = "content")]
+    let publish = crate::content_file::register(&mut commands, pool.clone(), modules.clone());
     let commands = Arc::new(commands);
+    #[cfg(feature = "content")]
+    crate::content_file::bind(&publish, &commands);
     subscriptions.check(&commands)?;
     // A broken job declaration stops the boot with its message. This only
     // checks: `build_app_with` writes the rows.
@@ -906,7 +914,7 @@ async fn build_parts(
         clock,
         ids,
         passwords: PasswordGate::standard(),
-        modules: Arc::new(modules),
+        modules,
         entities,
         changesets,
         proposals,
