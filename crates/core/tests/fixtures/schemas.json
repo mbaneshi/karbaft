@@ -2907,6 +2907,75 @@
             "version": 1
           },
           {
+            "accepts": "page",
+            "description": "A device drawn around its children, as a picture of a site: a browser window (a top bar with an address line) or a phone. Its content is shown and never used: nothing inside can be clicked, focused or submitted, and the whole frame is one image named by `label`. Put one image (a screenshot) in it, or a small tree of box, heading, paragraph and grid. Its size comes from its column; `align` places a phone at the start, the middle or the end.",
+            "fixtures": [
+              {
+                "address": "shoma.karbaft.ir",
+                "label": "نمونهٔ سایت یک مطب دندان‌پزشکی"
+              }
+            ],
+            "group": "layout",
+            "hint": "تصویری از یک سایت، در قاب مرورگر یا گوشی.",
+            "icon": "device-mobile",
+            "kind": "block",
+            "label": "قاب دستگاه",
+            "region": "page",
+            "schema": {
+              "$schema": "https://json-schema.org/draft/2020-12/schema",
+              "additionalProperties": false,
+              "description": "A device drawn around its children: a picture of a site.",
+              "properties": {
+                "address": {
+                  "description": "The browser's address line, drawn left to right; a phone has none.",
+                  "maxLength": 60,
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "x-label": "نشانی در نوار مرورگر"
+                },
+                "label": {
+                  "description": "What the picture shows: the frame's accessible name.",
+                  "maxLength": 160,
+                  "minLength": 1,
+                  "type": "string",
+                  "x-label": "این تصویر چه چیزی را نشان می‌دهد",
+                  "x-translatable": true
+                }
+              },
+              "required": [
+                "label"
+              ],
+              "title": "FrameProps",
+              "type": "object",
+              "x-order": [
+                "label",
+                "address"
+              ]
+            },
+            "slots": [],
+            "style": [
+              "align"
+            ],
+            "type": "frame",
+            "variants": [
+              {
+                "description": "A browser window: a top bar with three dots and an address line.",
+                "hint": "پنجرهٔ مرورگر با نوار نشانی.",
+                "id": "browser",
+                "label": "مرورگر"
+              },
+              {
+                "description": "A phone: a rounded body with a notch, one fixed width, never wider than its column.",
+                "hint": "یک گوشی با بدنهٔ گرد.",
+                "id": "phone",
+                "label": "گوشی"
+              }
+            ],
+            "version": 1
+          },
+          {
             "description": "One heading line, level 1 to 4 (1 is the page's main heading, use it once when the page has no hero); its text may link somewhere (href).",
             "fixtures": [
               {
@@ -4118,6 +4187,174 @@
               "hide_below",
               "hide_from",
               "size"
+            ]
+          },
+          "frame": {
+            "additionalProperties": false,
+            "properties": {
+              "align": {
+                "anyOf": [
+                  {
+                    "enum": [
+                      "start",
+                      "center",
+                      "end",
+                      "stretch",
+                      null
+                    ],
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "x-labels": [
+                      "از آغاز",
+                      "وسط",
+                      "در پایان",
+                      "کشیده",
+                      "پیش‌فرض"
+                    ]
+                  },
+                  {
+                    "additionalProperties": false,
+                    "properties": {
+                      "base": {
+                        "enum": [
+                          "start",
+                          "center",
+                          "end",
+                          "stretch"
+                        ],
+                        "type": "string",
+                        "x-labels": [
+                          "از آغاز",
+                          "وسط",
+                          "در پایان",
+                          "کشیده"
+                        ]
+                      },
+                      "desktop": {
+                        "enum": [
+                          "start",
+                          "center",
+                          "end",
+                          "stretch",
+                          null
+                        ],
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "x-labels": [
+                          "از آغاز",
+                          "وسط",
+                          "در پایان",
+                          "کشیده"
+                        ]
+                      },
+                      "tablet": {
+                        "enum": [
+                          "start",
+                          "center",
+                          "end",
+                          "stretch",
+                          null
+                        ],
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "x-labels": [
+                          "از آغاز",
+                          "وسط",
+                          "در پایان",
+                          "کشیده"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "base"
+                    ],
+                    "type": "object"
+                  }
+                ],
+                "x-label": "تراز"
+              },
+              "hide_below": {
+                "enum": [
+                  "small",
+                  "tablet",
+                  "desktop",
+                  null
+                ],
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "x-label": "پنهان در صفحه‌های کوچک‌تر از",
+                "x-labels": [
+                  "گوشی کوچک",
+                  "تبلت",
+                  "رایانه",
+                  "پیش‌فرض"
+                ]
+              },
+              "hide_from": {
+                "enum": [
+                  "small",
+                  "tablet",
+                  "desktop",
+                  null
+                ],
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "x-label": "پنهان از این اندازه به بالا",
+                "x-labels": [
+                  "گوشی کوچک",
+                  "تبلت",
+                  "رایانه",
+                  "پیش‌فرض"
+                ]
+              },
+              "space_after": {
+                "enum": [
+                  "0",
+                  "2xs",
+                  "xs",
+                  "s",
+                  "m",
+                  "l",
+                  "xl",
+                  "2xl",
+                  "3xl",
+                  null
+                ],
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "x-label": "فاصلهٔ پس از بلوک",
+                "x-labels": [
+                  "صفر",
+                  "بسیار بسیار کم",
+                  "بسیار کم",
+                  "کم",
+                  "معمولی",
+                  "زیاد",
+                  "بسیار زیاد",
+                  "بسیار بسیار زیاد",
+                  "بیشترین",
+                  "پیش‌فرض"
+                ]
+              }
+            },
+            "type": "object",
+            "x-order": [
+              "space_after",
+              "hide_below",
+              "hide_from",
+              "align"
             ]
           },
           "grid": {
