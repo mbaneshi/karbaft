@@ -27,6 +27,9 @@ Status: design reviewed; code follows in two pull requests. The kernel part adds
 - **One open attempt per record**, held by a unique index. A second press gets the same attempt back.
 - **Paid means verified by the gateway**, for our reference, with the gateway's amount equal to the intent's. The record's amount is compared inside the hook, because an order may have changed after an attempt expired. Amounts are rial everywhere inside; toman is only on screen.
 - **A different amount or reference.** When the gateway's amount or reference differs from ours, the attempt is verified and listed for the owner, and the order is not paid.
+- **Module switched off.** Asking the gateway and recording the answer do not depend on the module being on; the payment is listed by the kernel's `payment.held` meanwhile.
+- **A gateway no longer used.** An attempt made with it is listed for the owner, who checks that gateway's own panel and closes it with `payment.close_attempt` and a reason (confirmed, logged; a signed-in person only). A new attempt may then open.
+- **What a public page learns.** Only whether online payment is on for the site.
 - **Once.** A second verify, callback or pass changes nothing.
 - **Verified at once.** The callback verifies straight away, and the every-minute pass verifies a payment it finds paid and not verified; it never only expires it.
 - **Money the gateway has sent back is never "paid".** Where the gateway reports a payment as refunded (15), being refunded (16) or reversed (18), the order says the money went back. For a payment already recorded, the owner can ask the gateway again from the order.
