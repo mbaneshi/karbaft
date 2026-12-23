@@ -281,6 +281,14 @@ fn primitive(type_: &str) -> &'static [&'static str] {
             ".l-stage .stage-item{position:absolute;inset-block-start:calc(1.5cqi + var(--ad) * 3cqi);inset-inline-start:calc(39.5% + var(--d) * 17.5%);inline-size:21%;z-index:calc(10 - var(--ad));rotate:calc(var(--d) * 5deg * var(--s))}",
             ".l-stage .stage-item[data-d=\"0\"]{position:relative;inset:auto;margin-inline:auto}",
         ],
+        // The stage's stripes: hard-edged skewed bands behind the frames, one for each frame in
+        // its tone; with `choose` the chosen frame's band is the strong one.
+        "stage_stripes" => &[
+            ".stage-stripes{position:absolute;inset:8% 0 6%;display:flex;transform:skewX(-10deg);pointer-events:none}",
+            ".stage-stripes i{flex:1;background-color:var(--color-surface-page);transform-origin:bottom}",
+            ".l-stage[data-choose] .stage-stripes i{opacity:.55}",
+            ".l-stage:has(input[value=\"0\"]:checked) .stage-stripes i:nth-child(1){opacity:1}.l-stage:has(input[value=\"1\"]:checked) .stage-stripes i:nth-child(2){opacity:1}.l-stage:has(input[value=\"2\"]:checked) .stage-stripes i:nth-child(3){opacity:1}.l-stage:has(input[value=\"3\"]:checked) .stage-stripes i:nth-child(4){opacity:1}.l-stage:has(input[value=\"4\"]:checked) .stage-stripes i:nth-child(5){opacity:1}",
+        ],
         // The visitor's choice on a stage (`choose`).
         "stage_choose" => &[
             // The visitor's choice (`choose`): chips are a native radio group; the chosen frame
@@ -593,19 +601,28 @@ pub fn node_css(scales: &Scales, uses: &[StyleUse]) -> String {
             scales.screen.tablet.as_str()
         );
         if uses.contains(&StyleUse::Primitive {
+            type_: "stage_stripes",
+        }) {
+            // The stripes are for the fan: not drawn on a phone.
+            out += &format!(
+                "@media not all and (min-width:{}){{.l-stage .stage-stripes{{display:none}}}}",
+                scales.screen.tablet.as_str()
+            );
+        }
+        if uses.contains(&StyleUse::Primitive {
             type_: "stage_choose",
         }) {
             // With `choose`, on a tablet or wider every frame is placed by its distance to the
             // chosen one (`--k`), all absolutely, on a floor of a fixed shape, so a choice moves them.
             let t = scales.screen.tablet.as_str();
             out += &format!(
-                "@media (min-width:{t}){{.l-stage[data-choose] .stage-floor{{aspect-ratio:2/1.02;padding:0}}.l-stage[data-choose] .stage-item,.l-stage[data-choose] .stage-item[data-d=\"0\"]{{--d:calc(mod(var(--i) - var(--k) + var(--m) + var(--n), var(--n)) - var(--m));--ad:max(var(--d),-1 * var(--d));position:absolute;margin:0;inset-block-start:calc(1.5cqi + var(--ad) * 3cqi);inset-inline-start:calc(39.5% + var(--d) * 17.5%);inline-size:21%;z-index:calc(10 - var(--ad));rotate:calc(var(--d) * 5deg * var(--s))}}}}"
+                "@media (min-width:{t}){{.l-stage[data-choose] .stage-floor{{aspect-ratio:2/.9;padding:0}}.l-stage[data-choose] .stage-item,.l-stage[data-choose] .stage-item[data-d=\"0\"]{{--d:calc(mod(var(--i) - var(--k) + var(--m) + var(--n), var(--n)) - var(--m));--ad:max(var(--d),-1 * var(--d));position:absolute;margin:0;inset-block-start:calc(1.5cqi + var(--ad) * 3cqi);inset-inline-start:calc(39.5% + var(--d) * 17.5%);inline-size:21%;z-index:calc(10 - var(--ad));rotate:calc(var(--d) * 5deg * var(--s))}}}}"
             );
             // On a phone a stage that lets the visitor choose shows the chosen frame alone, upright
             // and whole, and the chips reach the others (a snapping row would keep the old frame
             // in view after a choice: Chrome re-snaps to the element it had); no grounds.
             out += &format!(
-                "@media not all and (min-width:{t}){{.l-stage[data-choose] .stage-floor{{display:block;overflow:visible;padding:0}}.l-stage[data-choose] .stage-item,.l-stage[data-choose] .stage-item[data-d=\"0\"]{{display:none;inline-size:min(100%,20rem);margin-inline:auto;order:0}}.l-stage .stage-ground{{display:none}}.l-stage[data-choose]:has(input[value=\"0\"]:checked) .stage-item[data-i=\"0\"]{{display:block}}.l-stage[data-choose]:has(input[value=\"1\"]:checked) .stage-item[data-i=\"1\"]{{display:block}}.l-stage[data-choose]:has(input[value=\"2\"]:checked) .stage-item[data-i=\"2\"]{{display:block}}.l-stage[data-choose]:has(input[value=\"3\"]:checked) .stage-item[data-i=\"3\"]{{display:block}}.l-stage[data-choose]:has(input[value=\"4\"]:checked) .stage-item[data-i=\"4\"]{{display:block}}}}"
+                "@media not all and (min-width:{t}){{.l-stage[data-choose] .stage-floor{{display:block;overflow:visible;padding:0}}.l-stage[data-choose] .stage-item,.l-stage[data-choose] .stage-item[data-d=\"0\"]{{display:none;inline-size:min(100%,20rem);margin-inline:auto;order:0}}.l-stage .stage-ground{{display:none}}.l-stage[data-choose]{{margin-inline:0}}main>section[data-width=\"full\"]>.block.l-stage[data-choose]{{inline-size:auto;margin-inline:var(--space-inset-card)}}.l-stage[data-choose]:has(input[value=\"0\"]:checked) .stage-item[data-i=\"0\"]{{display:block}}.l-stage[data-choose]:has(input[value=\"1\"]:checked) .stage-item[data-i=\"1\"]{{display:block}}.l-stage[data-choose]:has(input[value=\"2\"]:checked) .stage-item[data-i=\"2\"]{{display:block}}.l-stage[data-choose]:has(input[value=\"3\"]:checked) .stage-item[data-i=\"3\"]{{display:block}}.l-stage[data-choose]:has(input[value=\"4\"]:checked) .stage-item[data-i=\"4\"]{{display:block}}}}"
             );
         }
     }
@@ -613,6 +630,15 @@ pub fn node_css(scales: &Scales, uses: &[StyleUse]) -> String {
         out.extend(frames);
         out.extend(enters);
         out.extend(hovers);
+        if uses.contains(&StyleUse::Primitive {
+            type_: "stage_stripes",
+        }) {
+            // The stripes grow in from the bottom, one after another, and fade with the choice.
+            out += &format!(
+                "@keyframes karb-stage-grow{{from{{transform:scaleY(0)}}}}@media (min-width:{}) and (prefers-reduced-motion:no-preference){{.l-stage .stage-stripes i{{transition:opacity .4s;animation:karb-stage-grow .6s cubic-bezier(.2,.8,.2,1) backwards}}.l-stage .stage-stripes i:nth-child(2){{animation-delay:.08s}}.l-stage .stage-stripes i:nth-child(3){{animation-delay:.16s}}.l-stage .stage-stripes i:nth-child(4){{animation-delay:.24s}}.l-stage .stage-stripes i:nth-child(5){{animation-delay:.32s}}}}",
+                scales.screen.tablet.as_str()
+            );
+        }
         if uses.contains(&StyleUse::Primitive { type_: "stage" }) {
             // The fan's entrance is for the fan: tablet and wider.
             out += &format!(

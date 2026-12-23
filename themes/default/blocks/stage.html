@@ -2,12 +2,14 @@
 {%- set n = children|length -%}
 {%- set m = n // 2 -%}
 {%- set pick = block.props.choose and block.frames and n > 1 -%}
+{%- set stripes = block.props.ground == "stripes" and block.frames -%}
 {% if children %}<div id="{{ block.id }}" class="block l l-stage" data-count="{{ n }}" data-mid="{{ m }}"{% if pick %} data-choose{% endif %}{% for a in block.attrs %} {{ a[0] }}="{{ a[1] }}"{% endfor %}>
 {%- if pick -%}
 <fieldset class="stage-chips"><legend class="stage-sr">{{ block.props.label }}</legend>{% for f in block.frames %}<label class="stage-chip"{% if f.tone %} data-band="{{ f.tone }}"{% endif %}><input type="radio" name="{{ block.id }}-pick" value="{{ loop.index0 }}" autocomplete="off"{% if loop.index0 == m %} checked{% endif %}><span>{{ f.chip or f.label }}</span></label>{% endfor %}</fieldset>
 {%- endif -%}
 <div class="stage-floor" role="group" aria-label="{{ block.props.label }}">
-{%- if pick %}{% for f in block.frames %}<div class="stage-ground" data-i="{{ loop.index0 }}"{% if f.tone %} data-band="{{ f.tone }}"{% endif %} aria-hidden="true"></div>{% endfor %}{% endif -%}
+{%- if stripes %}<div class="stage-stripes" aria-hidden="true">{% for f in block.frames %}<i data-band="{{ f.tone or ("tone-" ~ loop.index) }}"></i>{% endfor %}</div>{% endif -%}
+{%- if pick and not stripes %}{% for f in block.frames %}<div class="stage-ground" data-i="{{ loop.index0 }}"{% if f.tone %} data-band="{{ f.tone }}"{% endif %} aria-hidden="true"></div>{% endfor %}{% endif -%}
 {% for c in children %}<div class="stage-item" data-d="{{ loop.index0 - m }}" data-i="{{ loop.index0 }}">{{ c }}</div>{% endfor %}</div>
 {%- if pick -%}
 <div class="stage-notes" aria-live="polite">{% for f in block.frames %}{% if f.note %}<p class="stage-note" data-i="{{ loop.index0 }}"{% if f.tone %} data-band="{{ f.tone }}"{% endif %}>{{ f.note }}</p>{% endif %}{% endfor %}</div>

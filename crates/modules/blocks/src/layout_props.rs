@@ -102,10 +102,18 @@ pub(crate) enum Arrange {
     Fan,
 }
 
+/// What stands behind a stage's frames.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+#[schemars(inline, extend("x-labels" = ["نوارهای رنگی کج"]))]
+pub(crate) enum Ground {
+    Stripes,
+}
+
 /// Several device frames stood on one stage, the middle one in front.
 #[derive(Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
-#[schemars(extend("x-order" = ["label", "arrange", "choose"]))]
+#[schemars(extend("x-order" = ["label", "arrange", "choose", "ground"]))]
 pub(crate) struct StageProps {
     /// What the whole stage shows: its one accessible name.
     #[schemars(
@@ -122,6 +130,12 @@ pub(crate) struct StageProps {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[schemars(extend("x-label" = "انتخاب قاب توسط بازدیدکننده"))]
     choose: Option<bool>,
+    /// What stands behind the frames: `stripes`, hard-edged skewed bands, one for
+    /// each frame in its tone (the site's own colours); with `choose` the chosen
+    /// frame's band is the strong one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(extend("x-label" = "زمینهٔ پشت قاب‌ها"))]
+    ground: Option<Ground>,
 }
 
 fn level_two() -> u8 {

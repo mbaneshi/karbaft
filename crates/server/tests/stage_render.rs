@@ -368,3 +368,43 @@ async fn the_chips_are_a_native_radio_group_the_middle_one_checked_and_the_tone_
         "{css}"
     );
 }
+
+#[tokio::test]
+async fn the_stripes_are_one_band_for_each_frame_in_its_tone_and_the_choice_makes_one_strong() {
+    let mut doc = choosing(true);
+    doc["sections"][0]["blocks"][0]["props"]["ground"] = json!("stripes");
+    let html = setup(doc).await.html().await;
+    let body = html.split("<body").nth(1).unwrap();
+    assert!(
+        body.contains(r#"<div class="stage-stripes" aria-hidden="true"><i data-band="tone-1"></i><i data-band="tone-2"></i><i data-band="tone-3"></i><i data-band="tone-4"></i><i data-band="tone-5"></i></div>"#),
+        "{body}"
+    );
+    // The tone panels are replaced by the stripes.
+    assert!(!body.contains(r#"class="stage-ground""#));
+    let css = page_style(&html);
+    assert!(
+        css.contains(
+            ".stage-stripes{position:absolute;inset:8% 0 6%;display:flex;transform:skewX(-10deg)"
+        ),
+        "{css}"
+    );
+    assert!(
+        css.contains(
+            r#".l-stage:has(input[value="2"]:checked) .stage-stripes i:nth-child(3){opacity:1}"#
+        ),
+        "{css}"
+    );
+    assert!(css.contains("@keyframes karb-stage-grow"), "{css}");
+    // Frames that name no tone take the site's tones in order.
+    let mut plain = page(five());
+    plain["sections"][0]["blocks"][0]["props"]["ground"] = json!("stripes");
+    let html = setup(plain).await.html().await;
+    let body = html.split("<body").nth(1).unwrap();
+    assert!(
+        body.contains(r#"<i data-band="tone-1"></i><i data-band="tone-2"></i>"#),
+        "{body}"
+    );
+    // Without the option: none of it.
+    let none = setup(page(five())).await.html().await;
+    assert!(!none.contains("stage-stripes"));
+}
