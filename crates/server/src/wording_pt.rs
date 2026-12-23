@@ -15,6 +15,16 @@ pub const PT: &[(&str, &str)] = &[
         "Este é um site de exemplo; os formulários estão fechados e nada é registado.",
     ),
     ("sample_contact", "Contactar"),
+    ("not_open", "Esta secção ainda não está aberta."),
+    (
+        "only_samples",
+        "Por enquanto há aqui apenas exemplos; esta secção ainda não está aberta.",
+    ),
+    (
+        "err_questions",
+        "As perguntas deste formulário mudaram; reveja-as, por favor.",
+    ),
+    ("err_choice", "Escolha uma das respostas da lista."),
     (
         "demo_down",
         "Esta demonstração não está disponível de momento; envie um pedido e entraremos em contacto consigo.",

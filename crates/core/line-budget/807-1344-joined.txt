@@ -1,0 +1,5 @@
+# The brand per site (#1345) and Portuguese (#1344, #1347, #1352) joined: each
+# grew by a few lines more than it claimed, into the room its own base still
+# had, and `proposal/asker.rs` gained its Portuguese line.
+# 43,062 lines at most before, 43,077 after.
+15
