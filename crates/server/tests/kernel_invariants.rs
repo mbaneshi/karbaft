@@ -835,20 +835,6 @@ async fn charges_owed(w: &World) {
     .await;
 }
 
-/// Who runs `name` in a fixture: the owner, at noon in Tehran for the one
-/// command that refuses the night.
-fn caller(w: &World, name: &str) -> Ctx {
-    if name != "charges.reminder.send" {
-        return w.owner.clone();
-    }
-    let today = w.state.clock.now().date_naive();
-    let noon = today.and_hms_opt(8, 30, 0).expect("a time").and_utc();
-    Ctx {
-        clock: Arc::new(karb_core::clock::FixedClock(noon)),
-        ..w.owner.clone()
-    }
-}
-
 /// `k1-biz` as a client with a Bale contact, outside quiet hours.
 async fn client(w: &World) {
     outreach_parents(w).await;
@@ -987,16 +973,24 @@ const JOB_ONLY: &[&str] = &[
     "content.publication.finish",
 ];
 
-/// The caller `cmd` is run as: the owner, or the job runner.
+/// The caller `cmd` is run as: the owner, or the job runner; at noon in Tehran
+/// for the one command that refuses the night.
 fn caller(w: &World, cmd: &str) -> Ctx {
     if JOB_ONLY.contains(&cmd) {
-        Ctx {
+        return Ctx {
             actor: Actor::job(&["content:record", "content:deliver"]),
             ..w.owner.clone()
-        }
-    } else {
-        w.owner.clone()
+        };
     }
+    if cmd == "charges.reminder.send" {
+        let today = w.state.clock.now().date_naive();
+        let noon = today.and_hms_opt(8, 30, 0).expect("a time").and_utc();
+        return Ctx {
+            clock: Arc::new(karb_core::clock::FixedClock(noon)),
+            ..w.owner.clone()
+        };
+    }
+    w.owner.clone()
 }
 
 async fn run_owner(w: &World, cmd: &str, input: Value) -> Value {

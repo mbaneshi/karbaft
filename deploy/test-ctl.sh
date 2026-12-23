@@ -409,6 +409,32 @@ check "a failed resume keeps the paused route" grep -q 'karb-alpha-paused' "$T/t
 rm "$KARB_LIB/sites/alpha"
 mv "$T/alpha.link" "$KARB_LIB/sites/alpha"
 check "resume alpha" run resume alpha
+# The home repository's timers stop and start with the site.
+mkdir -p "$KARB_ETC/beta.home"
+echo git@example.test:o/r >"$KARB_ETC/beta.home/remote"
+: >"$T/log"
+check "suspend with a home repository" run suspend beta
+check "suspend stops the home timers" grep -q 'disable --now karb-home-commit@beta.timer karb-home-push@beta.timer' "$T/log"
+: >"$T/log"
+check "resume with a home repository" run resume beta
+check "resume starts the commit timer" grep -q 'enable --now karb-home-commit@beta.timer' "$T/log"
+check "resume starts the push timer" grep -q 'enable --now karb-home-push@beta.timer' "$T/log"
+rm "$KARB_ETC/beta.home/remote"
+run suspend beta
+: >"$T/log"
+check "resume without a remote" run resume beta
+check "resume starts the commit timer alone" grep -q 'enable --now karb-home-commit@beta.timer' "$T/log"
+check "resume starts no push without a remote" not grep -q 'karb-home-push@beta.timer' "$T/log"
+touch "$KARB_ETC/beta.home/off"
+run suspend beta
+: >"$T/log"
+check "resume of a switched-off home" run resume beta
+check "resume leaves a switched-off home off" not grep -q 'enable --now karb-home' "$T/log"
+rm -rf "$KARB_ETC/beta.home"
+run suspend beta
+: >"$T/log"
+check "resume without a home repository" run resume beta
+check "resume touches no home timer without one" not grep -q 'karb-home' "$T/log"
 
 # --- pack-apply: the pack and the vars file, as the site's user (#191) ------------
 mkdir -p "$T/packs/pro"

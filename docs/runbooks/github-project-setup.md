@@ -6,7 +6,7 @@ Order: (1) run `scripts/gh-project-setup` (dry run first, then `--apply`); (2) d
 
 ## 0. Rules for the board
 
-- **Backlog inclusion does not authorize implementation.** AI, UI and rebranding items sit in the Backlog next to everything else so they are visible and can be evaluated. An item is built only after it is moved to **Ready**, and Ready includes the explicit approvals it needs: the founder's `core-change` label for the kernel (ADR 0024), the founder's go for production steps (FD-50), and the founder's direction for product, AI, UI and brand choices.
+- **Backlog inclusion does not authorize implementation.** AI, UI and rebranding items sit in the Backlog next to everything else so they are visible and can be evaluated. An item is built only after it is moved to **Ready**, and Ready includes the explicit approvals it needs: a second session's run for the kernel (ADR 0024, FD-63), the founder's go for production steps (FD-50), and the founder's direction for product, AI, UI and brand choices.
 - **Gate** records only a real blocker or approval: `founder-go`, `founder-review`, `Enamad-Zibal`, `external`. Genuine technical dependencies are native *blocked by* links between issues.
 - Project **#25** is the only KarBaft project.
 - After changing either script, run `scripts/test-gh-project` (it uses a fake `gh`, so it never touches GitHub).

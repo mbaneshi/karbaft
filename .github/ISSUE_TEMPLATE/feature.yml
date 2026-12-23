@@ -39,4 +39,4 @@ body:
     attributes:
       label: Kernel
       options:
-        - label: This changes `crates/core` (needs the founder's `core-change` label, ADR 0024)
+        - label: This changes `crates/core` (a second session runs it before it merges, ADR 0024)

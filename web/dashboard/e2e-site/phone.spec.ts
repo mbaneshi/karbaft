@@ -223,7 +223,7 @@ for (const mode of ['light', 'dark'] as const)
 		await expect(nav(page)).toMatchAriaSnapshot(`
 			- navigation "اصلی":
 			  - link
-			  - link "نوبت بگیرید"
+			  - link "نوبت"
 			  - group:
 			    - text: منو
 			    - link "خانه"
