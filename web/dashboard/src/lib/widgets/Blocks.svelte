@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { getContext } from 'svelte';
+	import { getContext, tick } from 'svelte';
 	import Button from '$lib/components/Button.svelte';
 	import { faDigits } from '$lib/components/digits';
 	import { UI } from '$lib/messages/ui';
@@ -12,6 +12,7 @@
 	import LessonHint from './LessonHint.svelte';
 	import StyleFields from './StyleFields.svelte';
 	import Outline from './Outline.svelte';
+	import { summarize } from './sectionSummary';
 	import { PIECE_ACTIONS, isContainer, type Block, type OutlineCx, type PieceActions } from './outline';
 	import type { Errors, FieldSchema, ObjectSchema } from '$lib/types';
 	const BAND_LABELS = { light: UI.bandLight, muted: UI.bandMuted, brand: UI.bandBrand, inverse: UI.bandInverse };
@@ -147,9 +148,34 @@
 
 	function addSection() {
 		value.sections.push({ id: newId('s'), blocks: [] });
+		opened = value.sections.length - 1;
 	}
 	function removeSection(i: number) {
 		value.sections.splice(i, 1);
+		opened = null;
+	}
+
+	/**
+	 * A page with several sections is a list of one-line sections; one opens at
+	 * a time. A closed section stays drawn but hidden, so what was typed in it
+	 * and what it saves do not change. A section with an error is always open.
+	 */
+	let opened = $state<number | null>(null);
+	const alone = $derived(value.sections.length < 2);
+	const faulty = (i: number) => Object.keys(errorCodes).some((k) => k.startsWith(`/sections/${i}/`));
+	const isOpen = (i: number) => alone || opened === i || faulty(i);
+	const line = (i: number) => `${id}-section${i}`;
+	async function toggle(i: number) {
+		opened = opened === i ? null : i;
+		await tick();
+		document.getElementById(line(i))?.scrollIntoView?.({ block: 'start' });
+	}
+	/** From a section's first line to one of its pictures. */
+	async function toPicture(i: number, block: string) {
+		await tick();
+		const card = document.getElementById(line(i))?.closest('.section')?.querySelector<HTMLElement>(`[data-block="${block}"]`);
+		card?.scrollIntoView?.({ block: 'start' });
+		card?.querySelector<HTMLElement>('.image button, input, button')?.focus({ preventScroll: true });
 	}
 	function addBlock(i: number, type: string) {
 		const found = grouped.flatMap((g) => g.defs).find((d) => d.type === type);
@@ -184,14 +210,40 @@
 	<p class="kit-visually-hidden" role="status" aria-live="polite">{announce}</p>
 	{#each value.sections as section, i (i)}
 		{@const name = `${UI.section} ${faDigits(i + 1)}`}
+		{@const open = isOpen(i)}
+		{@const sum = summarize(section.blocks, defs)}
 		<div class="section" role="group" aria-label={name}>
 			<div class="head">
-				<div class="heading">
-					<h2>{name}</h2>
-					<LessonHint id="ladder" />
-				</div>
-				<Button variant="quiet" icon="trash" onclick={() => removeSection(i)}>{UI.removeSection}</Button>
+				<h2 id={line(i)}>
+					{#if alone}
+						{name}
+					{:else}
+						<button type="button" class="line" aria-expanded={open} aria-controls="{line(i)}-body" onclick={() => toggle(i)}>
+							{#if sum.pictures.length}<img src={sum.pictures[0].src} alt="" loading="lazy" />{/if}
+							<span class="what">
+								<span class="names">{name}{sum.names.length ? ` · ${sum.names.slice(0, 3).join('، ')}` : ''}</span>
+								<span class="words">{sum.words || (sum.names.length ? '' : UI.emptySection)}</span>
+							</span>
+							<span class="mark" aria-hidden="true">{open ? '−' : '+'}</span>
+						</button>
+					{/if}
+				</h2>
 			</div>
+			<div class="body" id="{line(i)}-body" hidden={!open}>
+			{#if sum.pictures.length}
+				<div class="pictures">
+					{#each sum.pictures as p, n (p.id + n)}
+						<button type="button" class="picture" onclick={() => toPicture(i, p.id)}>
+							<img src={p.src} alt="" loading="lazy" />
+							<span>{UI.toPicture} {faDigits(n + 1)}</span>
+						</button>
+					{/each}
+				</div>
+			{/if}
+			<Outline {cx} bind:list={section.blocks} prefix="{id}-{i}" ptr="/sections/{i}/blocks" />
+			<BlockPicker groups={grouped} where={name} onpick={(t) => addBlock(i, t)} />
+			<details class="more">
+				<summary>{UI.sectionMore}</summary>
 			<fieldset class="choice">
 				<legend>{UI.sectionBand}</legend>
 				<div class="chips">
@@ -224,9 +276,12 @@
 					{/key}
 				{/key}
 			{/if}
-			<Outline {cx} bind:list={section.blocks} prefix="{id}-{i}" ptr="/sections/{i}/blocks" />
-			<BlockPicker groups={grouped} where={name} onpick={(t) => addBlock(i, t)} />
+				<LessonHint id="ladder" />
+				<div><Button variant="quiet" icon="trash" onclick={() => removeSection(i)}>{UI.removeSection}</Button></div>
+			</details>
 			<p class="learn"><LessonHint id="blocks" /> {UI.aboutBlocks}</p>
+			{#if !alone}<div><Button onclick={() => toggle(i)}>{UI.backToSections}</Button></div>{/if}
+			</div>
 		</div>
 	{/each}
 	<div><Button icon="plus" onclick={addSection}>{UI.addSection}</Button></div>
@@ -267,9 +322,99 @@
 		margin: 0;
 		font-size: var(--font-size-lg);
 	}
-	.heading {
+	.head h2 {
+		scroll-margin-block-start: 5rem;
+		flex: 1;
+		min-inline-size: 0;
+	}
+	.line {
 		display: flex;
 		align-items: center;
+		gap: var(--space-gap-inline);
+		inline-size: 100%;
+		min-block-size: var(--size-touch);
+		padding: 0;
+		font: inherit;
+		text-align: start;
+		color: inherit;
+		background: none;
+		border: 0;
+		border-radius: var(--radius-control);
+		cursor: pointer;
+	}
+	.line:focus-visible,
+	.picture:focus-visible {
+		outline: var(--size-focus-ring) solid var(--color-focus-ring);
+		outline-offset: 2px;
+	}
+	.line img {
+		inline-size: 3rem;
+		block-size: 3rem;
+		object-fit: cover;
+		border-radius: var(--radius-control);
+		flex: none;
+	}
+	.what {
+		display: flex;
+		flex-direction: column;
+		flex: 1;
+		min-inline-size: 0;
+	}
+	.names {
+		font-size: var(--font-size-md);
+		font-weight: 600;
+	}
+	.words {
+		overflow: hidden;
+		white-space: nowrap;
+		text-overflow: ellipsis;
+		color: var(--color-text-muted);
+		font-size: var(--font-size-sm);
+		font-weight: 400;
+	}
+	.mark {
+		flex: none;
+		color: var(--color-text-muted);
+	}
+	.body {
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-gap-inline);
+		min-inline-size: 0;
+	}
+	.body[hidden] {
+		display: none;
+	}
+	.pictures {
+		display: flex;
+		flex-wrap: wrap;
+		gap: var(--space-gap-inline);
+	}
+	.picture {
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		min-block-size: var(--size-touch);
+		padding: 0.25rem;
+		font: inherit;
+		font-size: var(--font-size-sm);
+		color: inherit;
+		background: var(--color-surface-raised);
+		border: 1px solid var(--color-border-default);
+		border-radius: var(--radius-control);
+		cursor: pointer;
+	}
+	.picture img {
+		inline-size: 4rem;
+		block-size: 3rem;
+		object-fit: cover;
+	}
+	.more > summary {
+		min-block-size: var(--size-touch);
+		padding-block: 0.6rem;
+		font-size: var(--font-size-sm);
+		font-weight: 600;
+		cursor: pointer;
 	}
 	.choice {
 		margin: 0 0 var(--space-gap-inline);

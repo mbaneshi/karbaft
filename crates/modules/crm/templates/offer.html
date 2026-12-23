@@ -1,0 +1,73 @@
+{#- The offer of a deal (module crm). `data`: the frozen page, `interested` once the button has been pressed, `path`. `data.preview` marks the person's own look before it is made ready: no button works there. No script; noindex, and it sends no referrer. A site overrides it with theme/crm/offer.html. -#}
+{% extends "base.html" %}
+{% block title %}پیشنهاد برای {{ data.business }} · {{ site.name }}{% endblock %}
+{% block description %}
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+{% endblock %}
+{% block head_style %}
+<style>
+.offer-open { display: grid; gap: var(--space-gap-stack); align-items: center; justify-items: start; padding: var(--space-inset-page) var(--space-inset-card); border-radius: var(--radius-card); background: var(--color-accent-default); color: var(--color-accent-on-accent); }
+.offer-open h1 { color: inherit; }
+.offer-line { margin: 0 0 var(--space-gap-stack); font-size: var(--font-size-lg); }
+.offer-chip { display: inline-block; margin: 0; padding: 0 var(--space-inset-card); border-radius: var(--radius-pill); background: var(--color-surface-raised); color: var(--color-text-default); font-size: var(--font-size-sm); font-weight: 700; }
+.offer-phone { justify-self: center; display: block; inline-size: 13rem; padding: 0.5rem; border-radius: 2rem; background: var(--color-surface-raised); border: 1px solid var(--color-border-strong); }
+.offer-phone img { display: block; inline-size: 100%; block-size: auto; aspect-ratio: 9 / 18; object-fit: cover; object-position: top; border-radius: 1.5rem; background: var(--color-surface-sunken); }
+.offer-body { display: grid; gap: var(--space-gap-section); margin-block-start: var(--space-gap-section); align-items: start; }
+.offer-body > * { min-inline-size: 0; }
+.offer-main > :first-child { margin-block-start: 0; }
+.offer-lists { display: grid; gap: var(--space-gap-stack); margin-block-start: var(--space-gap-stack); }
+.offer-lists h2 { margin-block-start: 0; }
+.offer-lists ul { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-gap-inline); }
+.offer-lists li { display: flex; gap: var(--space-gap-inline); align-items: baseline; }
+.offer-lists .icon { align-self: center; color: var(--color-state-success); }
+.offer-dash { flex: none; inline-size: 1em; text-align: center; color: var(--color-text-muted); font-weight: 700; }
+.offer-price { display: grid; gap: var(--space-gap-stack); box-shadow: 0 1rem 2.5rem -1.5rem var(--color-overlay-scrim); border-block-start: 4px solid var(--color-accent-default); }
+.offer-price h2, .offer-price p { margin: 0; }
+.offer-sum { font-size: var(--font-size-xl); font-weight: 700; color: var(--color-text-brand); }
+.offer-price button { inline-size: 100%; }
+@media (min-width: {{ theme.screen.tablet }}) {
+  .offer-lists { grid-auto-flow: column; grid-auto-columns: 1fr; }
+}
+@media (min-width: {{ theme.screen.desktop }}) {
+  .offer-open-with { grid-template-columns: 1fr auto; }
+  .offer-body { grid-template-columns: minmax(0, 1fr) 20rem; }
+}
+</style>
+{% endblock %}
+{% block content %}
+{%- set shot = data.picture and data.preview_url %}
+<article class="block">
+{% if data.preview %}<p class="muted note" role="status"><strong>پیش‌نمایش.</strong> هنوز هیچ‌کس این صفحه را نمی‌بیند.</p>{% endif %}
+<header class="offer-open{% if shot %} offer-open-with{% endif %}">
+<div>
+<h1>پیشنهاد برای {{ data.business }}</h1>
+<p class="offer-line">{{ data.what_we_do[0] }}</p>
+<p class="offer-chip">معتبر تا {{ data.valid_until|jalali }}</p>
+</div>
+{% if shot %}<a class="offer-phone" href="{{ data.preview_url|safe_url }}" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer"><img src="{{ data.picture|safe_url }}?w=640" alt="دیدن نمونهٔ سایت شما"></a>{% endif %}
+</header>
+<div class="offer-body">
+<div class="offer-main">
+{% if data.finding %}<section><h2>چیزی که دیدیم</h2><p>{{ data.finding }}.</p></section>{% endif %}
+{% if data.what_we_do|length > 1 %}<section><h2>کاری که می‌کنیم</h2>{% for l in data.what_we_do %}{% if not loop.first %}<p>{{ l }}</p>{% endif %}{% endfor %}</section>{% endif %}
+{% if data.preview_url %}<p><a href="{{ data.preview_url|safe_url }}" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">دیدن نمونهٔ سایت شما</a></p>{% endif %}
+<div class="offer-lists">
+<section class="card"><h2>شامل می‌شود</h2><ul>{% for l in data.included %}<li>{{ icon("check") }}<span>{{ l }}</span></li>{% endfor %}</ul></section>
+{% if data.not_included %}<section class="card"><h2>شامل نمی‌شود</h2><ul>{% for l in data.not_included %}<li><span class="offer-dash" aria-hidden="true">–</span><span>{{ l }}</span></li>{% endfor %}</ul></section>{% endif %}
+</div>
+</div>
+<section class="card offer-price">
+<h2>قیمت</h2>
+<p class="offer-sum">{{ data.price_rial|toman }}</p>
+{% if data.payment_terms %}<p>{{ data.payment_terms }}</p>{% endif %}
+{% if sent or data.interested %}<p role="status"><strong>دریافت شد. با شما تماس می‌گیریم.</strong></p>
+{% else %}<form method="post" action="{{ data.path|safe_url }}">
+<div class="hp" aria-hidden="true"><input type="text" name="website" value="" tabindex="-1" autocomplete="off"></div>
+<button type="submit"{% if data.preview %} disabled{% endif %}>موافقم، با من تماس بگیرید</button>
+</form>
+<p class="muted note">این دکمه فقط می‌گوید که علاقه‌مندید؛ قرارداد نیست و تعهدی نمی‌سازد.</p>{% endif %}
+</section>
+</div>
+</article>
+{% endblock %}

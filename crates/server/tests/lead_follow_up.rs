@@ -16,7 +16,7 @@ use karb_core::capability::{
     AiProvider, AiResponse, AiUsage, Capabilities, CapabilityError, FakeAi, ToolCall,
 };
 use karb_core::clock::to_db;
-use karb_core::config::Config;
+use karb_core::config::{AiConfig, Config};
 use karb_core::ctx::Ctx;
 use karb_core::module::Module;
 use karb_core::site::SiteModule;
@@ -26,7 +26,7 @@ use karb_engine::{
     FakeAlertSink, Gateway, GuardLimits, Guarded, Journal, RunId, RunStatus, RunStore, Runner,
     Scheduler, StepKind, StepStatus, check_against_registry, load_dir, tool_autonomy,
 };
-use karb_server::app::{AppState, build_state};
+use karb_server::app::{AppState, build_app_with, build_state};
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -39,6 +39,8 @@ const NAME: &str = "نام آزمایشی";
 const PHONE: &str = "09120000000";
 const MESSAGE: &str = "پیام آزمایشی بازدیدکننده";
 const PAGE: &str = "contact";
+/// The line the site's outreach settings add to every SMS.
+const OPTOUT: &str = "لغو۱۱";
 /// What the fake model drafts.
 const DRAFT: &str =
     "سلام، درخواست شما به دست ما رسید. برای هماهنگی به همین پیام پاسخ دهید یا تماس بگیرید.";
@@ -194,10 +196,45 @@ async fn site() -> Site {
         dir,
     };
     assert_eq!(s.scan().await, 0);
+    s.allow_sending().await;
     s
 }
 
 impl Site {
+    /// The outreach rules as a site that sends has them: an opt-out line,
+    /// and quiet hours that are not now (the server runs on the real clock,
+    /// so the quiet hour is put two hours ahead of it).
+    async fn allow_sending(&self) {
+        let hour = self.tehran_hour();
+        self.run(
+            &self.owner,
+            "crm.outreach.settings_set",
+            json!({"optout_line": OPTOUT, "quiet_from_hour": (hour + 2) % 24,
+                   "quiet_to_hour": (hour + 3) % 24}),
+        )
+        .await;
+    }
+
+    /// The quiet hours hold now: nothing may go out.
+    async fn quiet_now(&self) {
+        let hour = self.tehran_hour();
+        self.run(
+            &self.owner,
+            "crm.outreach.settings_set",
+            json!({"quiet_from_hour": hour, "quiet_to_hour": (hour + 2) % 24}),
+        )
+        .await;
+    }
+
+    fn tehran_hour(&self) -> u32 {
+        use chrono::Timelike as _;
+        self.state
+            .clock
+            .now()
+            .with_timezone(&chrono_tz::Asia::Tehran)
+            .hour()
+    }
+
     async fn run(&self, ctx: &Ctx, command: &str, input: Value) -> Value {
         self.state
             .commands
@@ -219,8 +256,12 @@ impl Site {
 
     /// A visitor's form, as the public route sends it.
     async fn lead(&self, consent: bool) -> String {
+        self.lead_from(PHONE, consent).await
+    }
+
+    async fn lead_from(&self, phone: &str, consent: bool) -> String {
         let visitor = Ctx::system(Actor::visitor(self.state.modules.intake_perms()));
-        let data = json!({"name": NAME, "phone": PHONE, "message": MESSAGE,
+        let data = json!({"name": NAME, "phone": phone, "message": MESSAGE,
                           "page": PAGE, "consent": consent});
         let out = self
             .run(&visitor, "lead.intake", json!({ "data": data }))
@@ -536,6 +577,29 @@ async fn an_unanswered_lead_gets_a_draft_the_owner_approves_across_a_restart() {
     assert_eq!(draft_of(s.state.inbox.waiting(&s.owner).await), approval);
     assert!(s.sms().await.is_empty());
 
+    // An approval in the quiet hours sends nothing and settles nothing: the
+    // draft still waits, and the same approval works in the day.
+    s.quiet_now().await;
+    let held = s
+        .state
+        .commands
+        .run(
+            &s.owner,
+            "proposal.decide",
+            json!({"id": approval, "approve": true}),
+        )
+        .await
+        .unwrap_err();
+    assert!(format!("{held:?}").contains("quiet_hours"), "{held:?}");
+    assert!(s.sms().await.is_empty());
+    assert_eq!(s.lead_status(&lead).await, "new");
+    // The inbox says why approving now would not send.
+    let view = s.state.inbox.waiting(&s.owner).await;
+    let waiting = view.items.iter().find(|i| i.source == "proposal").unwrap();
+    assert_eq!(waiting.detail["preview"]["held"], "quiet_hours");
+    assert_eq!(draft_of(view), approval);
+    s.allow_sending().await;
+
     // The owner approves: now the message is queued for the lead's number,
     // and the lead is marked.
     let out = s
@@ -546,7 +610,11 @@ async fn an_unanswered_lead_gets_a_draft_the_owner_approves_across_a_restart() {
         )
         .await;
     assert_eq!(out["status"], "approved");
-    assert_eq!(s.sms().await, [(PHONE.to_owned(), DRAFT.to_owned())]);
+    assert_eq!(
+        s.sms().await,
+        [(PHONE.to_owned(), format!("{DRAFT}\n{OPTOUT}"))],
+        "the opt-out line is added"
+    );
     assert_eq!(s.lead_status(&lead).await, "contacted");
     // The send is the owner's act, and its record names the run.
     let (actor, kind, cause): (String, String, Option<String>) = sqlx::query_as(
@@ -607,7 +675,8 @@ async fn an_answered_lead_makes_no_model_call() {
     // Answered before the day has passed: no run is asked for.
     let early = s.lead(true).await;
     // Answered after its run was queued, before the runner works it.
-    let late = s.lead(true).await;
+    // Another person: one number's answer settles all of its requests.
+    let late = s.lead_from("09120000001", true).await;
     assert_eq!(s.scan().await, 2);
     s.answer(&early).await;
     s.a_day_passes().await;
@@ -667,4 +736,151 @@ async fn a_workflow_nobody_turned_on_starts_nothing() {
     assert_eq!(s.engine().runner.work_once("w1").await.unwrap(), 0);
     assert_eq!(s.model_calls(), 0);
     assert!(s.sms().await.is_empty());
+}
+
+/// A site with a queued run for one consented lead.
+async fn queued() -> (Site, String, RunId) {
+    let s = site().await;
+    s.turn_on().await;
+    let lead = s.lead(true).await;
+    s.scan_and_wait(1).await;
+    let (run, status) = s.run_of(&lead).await.expect("a run for the lead");
+    assert_eq!(status, "queued");
+    (s, lead, run)
+}
+
+async fn status_of(e: &Engine, run: &RunId) -> RunStatus {
+    e.runs.get(run).await.unwrap().unwrap().status
+}
+
+#[tokio::test]
+async fn an_approval_given_before_a_restart_is_resumed_after_it() {
+    let (s, lead, run) = queued().await;
+    script_a_draft(&s.ai, &lead);
+    let e = s.engine();
+    e.runner.work_once("w1").await.unwrap();
+    let parked = e.runs.get(&run).await.unwrap().unwrap().parked_on.unwrap();
+    let approval = parked.strip_prefix("approval:").unwrap().to_owned();
+    s.run(
+        &s.owner,
+        "proposal.decide",
+        json!({"id": approval, "approve": true}),
+    )
+    .await;
+    drop(e);
+
+    let s = s.restart().await;
+    let e = s.engine();
+    assert_eq!(e.sched.tick().await.unwrap().resumed, 1);
+    assert_eq!(e.runner.work_once("w2").await.unwrap(), 1);
+    assert_eq!(status_of(&e, &run).await, RunStatus::Done);
+    assert_eq!(s.sms().await.len(), 1);
+}
+
+#[tokio::test]
+async fn with_the_sites_ai_setting_off_the_run_waits_and_no_model_is_called() {
+    let (s, _lead, run) = queued().await;
+    s.run(
+        &s.owner,
+        "settings.update",
+        json!({"group": "ai", "value": {"mode": "off"}, "version": 0}),
+    )
+    .await;
+    let e = s.engine();
+    e.runner.work_once("w1").await.unwrap();
+    assert_ne!(status_of(&e, &run).await, RunStatus::Done);
+    assert_ne!(status_of(&e, &run).await, RunStatus::Failed);
+    assert_eq!(s.model_calls(), 0);
+    assert_eq!(s.invocations().await, 0);
+    assert!(s.sms().await.is_empty());
+}
+
+#[tokio::test]
+async fn an_empty_wallet_ends_the_run_without_calling_the_model() {
+    let (s, _lead, run) = queued().await;
+    sqlx::query(
+        "INSERT INTO wallet (id, balance_rial, created_at) VALUES (1, 1, '2026-01-01T00:00:00.000Z')",
+    )
+    .execute(&s.state.pool)
+    .await
+    .unwrap();
+    let e = s.engine();
+    e.runner.work_once("w1").await.unwrap();
+    assert_eq!(status_of(&e, &run).await, RunStatus::OverBudget);
+    assert_eq!(s.model_calls(), 0);
+    assert!(s.sms().await.is_empty());
+}
+
+#[tokio::test]
+async fn a_run_whose_owner_is_gone_fails_and_calls_no_model() {
+    let (s, _lead, run) = queued().await;
+    sqlx::query("DELETE FROM users WHERE id = ?")
+        .bind(&s.owner.actor.sub)
+        .execute(&s.state.pool)
+        .await
+        .unwrap();
+    let e = s.engine();
+    e.runner.work_once("w1").await.unwrap();
+    assert_eq!(status_of(&e, &run).await, RunStatus::Failed);
+    assert_eq!(s.model_calls(), 0);
+    assert!(s.sms().await.is_empty());
+}
+
+/// The server's own tick, not a runner built by the test. Its provider
+/// refuses at once, so only the steps before the model can finish.
+#[tokio::test]
+async fn the_servers_own_tick_takes_up_a_queued_run() {
+    let (s, _lead, run) = queued().await;
+    s.state.pool.close().await;
+    s.state.read_pool.close().await;
+    let mut config = Config::minimal(s.dir.path());
+    config.ai = vec![AiConfig {
+        id: "fake".into(),
+        api_base: "http://127.0.0.1:1/v1".parse().unwrap(),
+        model: "m".into(),
+        token: None,
+        timeout_secs: 1,
+        local: false,
+    }];
+    let mut modules: Vec<Box<dyn Module>> = vec![Box::new(SiteModule)];
+    modules.extend(karb_modules::all());
+    let (_app, state) = build_app_with(config, modules, Capabilities::default())
+        .await
+        .unwrap();
+    let journal = Journal::new(state.pool.clone(), state.clock.clone());
+    let mut done = 0;
+    for _ in 0..100 {
+        let steps = journal.steps(&run).await.unwrap();
+        done = steps
+            .iter()
+            .filter(|s| s.status == StepStatus::Done)
+            .count();
+        if done >= 2 {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+    }
+    assert!(
+        done >= 2,
+        "the tick did not work the run: {done} steps done"
+    );
+}
+
+/// The look a day later is the job the subscription scheduled, and the
+/// event says which one.
+#[tokio::test]
+async fn the_due_event_names_the_scheduled_job_as_its_cause() {
+    let (s, _lead, _run) = queued().await;
+    let cause: String =
+        sqlx::query_scalar("SELECT cause FROM event_log WHERE event = 'lead.followup_due'")
+            .fetch_one(&s.state.pool)
+            .await
+            .unwrap();
+    let job = cause.strip_prefix("once:").expect("a run-once job");
+    let command: String = sqlx::query_scalar("SELECT command FROM job_once WHERE id = ?")
+        .bind(job)
+        .fetch_one(&s.state.pool)
+        .await
+        .unwrap();
+    assert_eq!(command, "lead.followup.due");
 }

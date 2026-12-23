@@ -16,6 +16,9 @@ export function linked(label: string): string {
 }
 
 export const ENTITIES = bilingual({
+	/** Said right after a new service is saved: it has no times until linked. */
+	unofferedService: 'هنوز هیچ‌کس این خدمت را انجام نمی‌دهد؛ تا انتخاب نکنید وقتی نشان داده نمی‌شود.',
+	chooseWho: 'انتخاب کنید چه کسی انجامش می‌دهد',
 	openFull: 'باز کردن کامل',
 	unsaved: 'تغییرات ذخیره نشده‌اند.',
 	keepEditing: 'ادامهٔ ویرایش',
@@ -28,12 +31,15 @@ export const ENTITIES = bilingual({
 	intro: (plural: string) => `همهٔ ${plural} این سایت.`,
 	/** A list subtitle of its own, for types whose plural reads badly in `intro` (polish note 38). */
 	intros: {
-		post: 'نوشته‌های وبلاگ سایت، تازه‌ترین بالا.'
+		post: 'نوشته‌های وبلاگ سایت، تازه‌ترین بالا.',
+		fleet_demo: 'سایت‌های نمونهٔ همگانی هر صنف، در نشانی ‎/demo/‎ و کلید صنف.'
 	} as Record<string, string>,
 	/** The row's edit button: «ویرایش «راهنمای مالیات»». */
 	edit: (name: string) => `ویرایش «${name}»`,
 	colActions: 'کارها',
 	emptyTitle: (label: string) => `هنوز ${indefinite(label)} نساخته‌اید`,
+	onlyStatus: (label: string) => `فقط «${label}»`,
+	showAll: 'نمایش همه',
 	emptyText: 'اولین مورد را بسازید؛ پس از ذخیره، این‌جا فهرست می‌شود.',
 	/** The empty list's one button (#177): «اولین کسب‌وکار را اضافه کنید». */
 	createFirst: (label: string) => `اولین ${label} را اضافه کنید`,

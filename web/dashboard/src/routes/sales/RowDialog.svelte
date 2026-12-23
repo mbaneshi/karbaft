@@ -8,7 +8,8 @@
 	import { problemMessage } from '$lib/messages';
 	import { SALES } from '$lib/messages/sales';
 	import FirstContact from './FirstContact.svelte';
-	import { applyEdit, editOf, editValid, stepChange, type Deal } from './logic';
+	import Offer from './Offer.svelte';
+	import { applyEdit, editOf, editValid, stepChange, stepOff, type Deal } from './logic';
 	import { CUSTOMER, paymentOf, tomanEcho, type Stage } from '../crm/logic';
 	import { tomanDigits } from './money';
 	import { CRM } from '../crm/messages';
@@ -31,7 +32,8 @@
 		steps = [],
 		foundBy = {},
 		tz,
-		ondone
+		ondone,
+		onchange = () => {}
 	}: {
 		open?: boolean;
 		deal: Deal;
@@ -46,6 +48,8 @@
 		foundBy?: Record<string, string>;
 		tz: string;
 		ondone: (title: string, said?: string) => void;
+		/** An offer was made ready or withdrawn: the desk behind reads again. */
+		onchange?: () => void;
 	} = $props();
 
 	// The dialog is keyed by the deal and its version, so the first values are the right ones.
@@ -57,6 +61,12 @@
 	let nextAction = $state(start.nextAction);
 	let source = $state(start.source);
 	let step = $state(untrack(() => deal.step));
+	/** The offer's state as its box read it; undefined until then. */
+	let live = $state<string | null | undefined>(undefined);
+	const offerState = $derived(live !== undefined ? live : deal.offer === undefined ? undefined : (deal.offer?.state ?? null));
+	/** "Send the offer" is a step only while there is one to send. */
+	const offered = $derived(steps.filter((s) => s.value !== 'send_offer' || offerState === 'ready' || deal.step === 'send_offer'));
+	const off = $derived(stepOff(step, offerState));
 	let stepReason = $state(untrack(() => deal.stepReason));
 	const stepIncomplete = $derived(step === 'not_suitable' && !stepReason.trim());
 	let amount = $state<number | null>(null);
@@ -154,7 +164,8 @@
 				<dd>{deal.missing.length ? deal.missing.map((m) => SALES.missing[m]).join('، ') : SALES.missingNone}</dd>
 			</dl>
 			{#if steps.length}
-				<Select id="sales-row-step" label={SALES.nextStep} options={steps} bind:value={step} />
+				<Select id="sales-row-step" label={SALES.nextStep} options={offered} bind:value={step} />
+				{#if off}<p class="note" data-testid="step-off">{SALES.offer.stepOffLine(steps.find((s) => s.value === step)?.label ?? step, SALES.offer.stepOff[off])}</p>{/if}
 				{#if step === 'not_suitable'}
 					<TextField id="sales-row-step-reason" label={SALES.stepReason} hint={SALES.stepReasonHint} bind:value={stepReason} required maxlength={200} />
 				{/if}
@@ -164,6 +175,19 @@
 			<FirstContact
 				opportunity={deal.id}
 				{tz}
+				onsent={() => {
+					open = false;
+					ondone(name, SALES.sentSaved(name));
+				}}
+			/>
+		{/if}
+		{#if stage !== 'lost'}
+			<Offer
+				opportunity={deal.id}
+				{tz}
+				solution={String(deal.row.data.recommended_solution ?? '')}
+				bind:current={live}
+				{onchange}
 				onsent={() => {
 					open = false;
 					ondone(name, SALES.sentSaved(name));

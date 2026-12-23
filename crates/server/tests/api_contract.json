@@ -1,0 +1,14 @@
+{
+  "commands": {
+    "appointment.find_slots": "137311ac6c13e6714fcb4448a2847853d0ca8c92076b245db1326646e5f2a3c1",
+    "faq_item.create": "50f09c40427cc53ecc39944c0ee1aa0f6099a899bc573b5b5ade051b67ea538b",
+    "faq_item.update": "d17902a647b08c2bc4f88b02425f486764f2ad19d37abd2d27cbf2032b628ab0",
+    "lead.find": "103bf8fd777ade4cc41e66b815deb5b7b9bcba18dfb3044c4cf1ece01d77001d",
+    "lead.read": "09b0df837a27474f2d4431d5a5a6fe4689d1905469d5cb5ba99ae2e56ee60c48",
+    "shop_product.create": "8ea4d62d1e87bba5c098c31a9886471bca3f29b75ef04889690ae99c3f8c7dc7",
+    "shop_product.find": "794465a48ca1515c2d050cd0c94e96054690dd23350cc04189726dc678746b68",
+    "shop_product.read": "58fa287a763096e51f598f7958bccaa57bb4f959029ca3c1d7d4b1ac6f3d5716",
+    "shop_product.update": "107f8e7eca51bf44cab3083c0ff513f5961ab66143220c3c5492040f61abf995"
+  },
+  "version": "1.1.0"
+}

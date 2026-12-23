@@ -9,6 +9,8 @@
 	import Color from '$lib/widgets/Color.svelte';
 	import Textarea from '$lib/widgets/Textarea.svelte';
 	import Preview from '../Preview.svelte';
+	import TemplateFields from '../TemplateFields.svelte';
+	import { refusedSlot } from '../template';
 	import { change, exportCarousel, type ExportedFile, loadCarousel, siteColors } from '../data';
 	import { type Composition, editable, MAX_PAGES, newPage, opsFor, type Page, pagesOf, stampOf, withIds, withTracks } from '../logic';
 	import { STUDIO } from '../messages';
@@ -33,6 +35,8 @@
 	let attempt = $state(0);
 	let status = $state<'saved' | 'unsaved' | 'saving' | 'conflict'>('saved');
 	let saveError = $state('');
+	/** The slot the last save was refused for, by its page. */
+	let refused = $state.raw<{ key: string; slot: string; text: string }>();
 	let exporting = $state(false);
 	let files = $state<ExportedFile[]>([]);
 	let timer: ReturnType<typeof setTimeout> | undefined;
@@ -73,6 +77,7 @@
 			chosen = Math.min(chosen, Math.max(0, pages.length - 1));
 			status = 'saved';
 			saveError = '';
+			refused = undefined;
 		} catch (e) {
 			failure = message(e);
 		}
@@ -110,6 +115,7 @@
 		}
 		status = 'saving';
 		saveError = '';
+		refused = undefined;
 		try {
 			// The answer's version is the next base. What was sent, with the ids
 			// the ops gave its new items, is what is stored: no second read whose
@@ -132,7 +138,11 @@
 				status = 'conflict';
 			} else {
 				status = 'unsaved';
-				saveError = `${STUDIO.saveFailed} ${message(e)}`;
+				const at = e instanceof Problem ? refusedSlot(e.error_codes) : null;
+				if (at && sent[at.page]) {
+					refused = { key: sent[at.page].key, slot: at.slot, text: STUDIO.slotRefused(at.code) };
+					saveError = `${STUDIO.saveFailed} ${STUDIO.pageN(at.page + 1)}، ${STUDIO.slot(at.slot)}: ${refused.text}`;
+				} else saveError = `${STUDIO.saveFailed} ${message(e)}`;
 			}
 		}
 	}
@@ -165,8 +175,11 @@
 			return;
 		}
 		const unique = `${Date.now().toString(36)}${Math.floor(Math.random() * 1296).toString(36)}`;
-		pages = [...pages, newPage(pages, unique)];
-		chosen = pages.length - 1;
+		const added = newPage(pages, unique);
+		// A template page is a middle page: it goes before the closing one.
+		const end = added.tpl && pages.at(-1)?.tpl?.layout === 'closing' ? pages.length - 1 : pages.length;
+		pages = [...pages.slice(0, end), added, ...pages.slice(end)];
+		chosen = end;
 		touch();
 	}
 
@@ -267,20 +280,24 @@
 				<Button variant="danger" icon="trash" disabled={status === 'conflict'} onclick={removePage}>{STUDIO.removePage}</Button>
 			</div>
 			{#key current.key}
-				<TextField id="studio-title" label={STUDIO.pageTitle} bind:value={pages[chosen].title} maxlength={200} dir="auto" />
-				<Textarea id="studio-body" label={STUDIO.pageBody} field={{ maxLength: 1500 }} bind:value={pages[chosen].body} />
-				{#if brand.length}
-					<fieldset class="brand">
-						<legend>{STUDIO.siteColours}</legend>
-						{#each brand as c (c.label)}
-							<button type="button" class="chip" aria-pressed={current.background.toLowerCase() === c.hex.toLowerCase()} onclick={() => paint(c.hex)}>
-								<span class="swatch" style:background-color={c.hex} aria-hidden="true"></span>
-								{c.label}
-							</button>
-						{/each}
-					</fieldset>
+				{#if current.tpl}
+					<TemplateFields bind:page={pages[chosen].tpl!} refused={refused?.key === current.key ? refused : undefined} onchange={touch} />
+				{:else}
+					<TextField id="studio-title" label={STUDIO.pageTitle} bind:value={pages[chosen].title} maxlength={200} dir="auto" />
+					<Textarea id="studio-body" label={STUDIO.pageBody} field={{ maxLength: 1500 }} bind:value={pages[chosen].body} />
+					{#if brand.length}
+						<fieldset class="brand">
+							<legend>{STUDIO.siteColours}</legend>
+							{#each brand as c (c.label)}
+								<button type="button" class="chip" aria-pressed={current.background.toLowerCase() === c.hex.toLowerCase()} onclick={() => paint(c.hex)}>
+									<span class="swatch" style:background-color={c.hex} aria-hidden="true"></span>
+									{c.label}
+								</button>
+							{/each}
+						</fieldset>
+					{/if}
+					<Color id="studio-bg" label={STUDIO.background} field={{}} bind:value={pages[chosen].background} />
 				{/if}
-				<Color id="studio-bg" label={STUDIO.background} field={{}} bind:value={pages[chosen].background} />
 			{/key}
 		</section>
 	{/if}

@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { mkdtemp, rm } from "node:fs/promises";
+import { chmod, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { runDaily, Settings, State } from "../src/daily.ts";
@@ -193,5 +193,33 @@ describe("what a run hands over and keeps", () => {
     await run.exited;
     expect(await Bun.file(join(dir, "state.json.pending")).exists()).toBe(false);
     await rm(dir, { recursive: true, force: true });
+  });
+});
+
+describe("the scheduled script", () => {
+  test("runs the one-file finder named by FINDER_BIN, files the result, then keeps the state", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "finder-script-"));
+    try {
+      // Stand-ins: the finder writes what a run writes, the site notes that it was asked.
+      const finder = join(dir, "finder");
+      const karb = join(dir, "karb");
+      await Bun.write(finder, `#!/bin/sh
+while [ $# -gt 0 ]; do case $1 in --state) state=$2 ;; --out) out=$2 ;; esac; shift; done
+echo '{"prospects":[]}' > "$out/prospects.jsonl"
+echo new > "$state.pending"
+`);
+      await Bun.write(karb, `#!/bin/sh\necho "$@" > "${dir}/asked"\n`);
+      await Promise.all([chmod(finder, 0o755), chmod(karb, 0o755)]);
+      const run = Bun.spawn(["bash", join(import.meta.dir, "..", "schedule", "daily-finder.sh")], {
+        env: { PATH: "/usr/bin:/bin", FINDER_BIN: finder, KARB_BIN: karb, KARB_CONFIG: "site.toml", FINDER_SETTINGS: join(dir, "finder.json"), FINDER_STATE: join(dir, "state.json") },
+        stdout: "ignore",
+        stderr: "ignore",
+      });
+      expect(await run.exited).toBe(0);
+      expect(await Bun.file(join(dir, "asked")).text()).toStartWith("data import --config site.toml --command crm.import --input ");
+      expect(await Bun.file(join(dir, "state.json")).text()).toBe("new\n");
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
   });
 });

@@ -303,7 +303,7 @@ pub(crate) async fn render_in_lang(
             let shown = language::translated_page(state, lang, &page.slug)
                 .await
                 .unwrap_or_else(|| page.clone());
-            render_page_in(state, &shown, form, false, None, None, &pl).await
+            render_page_in(state, &shown, form, false, None, None, false, &pl).await
         }
         None => render_page(state, page, form, false, None).await,
     }
@@ -317,7 +317,7 @@ async fn render_form_page(
     pl: Option<&PageLang>,
 ) -> Response {
     match pl {
-        Some(pl) => render_page_in(state, page, form, false, None, None, pl).await,
+        Some(pl) => render_page_in(state, page, form, false, None, None, false, pl).await,
         None => render_page(state, page, form, false, None).await,
     }
 }

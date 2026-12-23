@@ -19,7 +19,7 @@ pub(crate) struct NoProps {}
 
 #[derive(Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
-#[schemars(extend("x-order" = ["label", "edge"]))]
+#[schemars(extend("x-order" = ["label", "edge", "dots"]))]
 pub(crate) struct RailProps {
     #[schemars(
         length(min = 1, max = 120),
@@ -28,6 +28,11 @@ pub(crate) struct RailProps {
     label: String,
     #[schemars(extend("x-label" = "لبهٔ ردیف"))]
     edge: Option<RailEdge>,
+    /// Dots under the row, one for each tile; on by default in the `slider`
+    /// variant, off in the plain row. They need a browser that draws them.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(extend("x-label" = "نقطه‌های پایین ردیف"))]
+    dots: Option<bool>,
 }
 
 /// Where a rail's scrolling area ends.
@@ -50,6 +55,87 @@ pub(crate) struct BoxProps {
         extend("x-label" = "تصویر زمینه (تزئینی)", "x-widget" = "image")
     )]
     backdrop: Option<String>,
+}
+
+/// A device drawn around its children: a picture of a site.
+#[derive(Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+#[schemars(extend("x-order" = ["label", "address", "chip", "note", "tone"]))]
+pub(crate) struct FrameProps {
+    /// What the picture shows: the frame's accessible name.
+    #[schemars(
+        length(min = 1, max = 160),
+        extend("x-translatable" = true, "x-label" = "این تصویر چه چیزی را نشان می‌دهد")
+    )]
+    label: String,
+    /// The browser's address line, drawn left to right; a phone has none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(length(max = 60), extend("x-label" = "نشانی در نوار مرورگر"))]
+    address: Option<String>,
+    /// On a stage that lets the visitor choose: this frame's short chip.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(
+        length(min = 1, max = 24),
+        extend("x-translatable" = true, "x-label" = "برچسب دکمهٔ انتخاب")
+    )]
+    chip: Option<String>,
+    /// On a stage that lets the visitor choose: one sentence shown with this frame.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(
+        length(min = 1, max = 140),
+        extend("x-translatable" = true, "x-label" = "یک جمله برای همین قاب")
+    )]
+    note: Option<String>,
+    /// On a stage that lets the visitor choose: one of the site's tones, the
+    /// colour of this frame's chip, sentence and ground.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(regex(pattern = "^tone-[1-6]$"), extend("x-label" = "رنگ این قاب"))]
+    tone: Option<String>,
+}
+
+/// How a stage arranges its frames.
+#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+#[schemars(inline, extend("x-labels" = ["پنکه‌ای: میانی جلو، بقیه کج و عقب‌تر"]))]
+pub(crate) enum Arrange {
+    #[default]
+    Fan,
+}
+
+/// What stands behind a stage's frames.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+#[schemars(inline, extend("x-labels" = ["نوارهای رنگی کج"]))]
+pub(crate) enum Ground {
+    Stripes,
+}
+
+/// Several device frames stood on one stage, the middle one in front.
+#[derive(Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+#[schemars(extend("x-order" = ["label", "arrange", "choose", "ground"]))]
+pub(crate) struct StageProps {
+    /// What the whole stage shows: its one accessible name.
+    #[schemars(
+        length(min = 1, max = 160),
+        extend("x-translatable" = true, "x-label" = "این صحنه چه چیزی را نشان می‌دهد")
+    )]
+    label: String,
+    /// How the frames stand: only `fan` for now.
+    #[serde(default)]
+    #[schemars(extend("default" = "fan", "x-label" = "چیدمان"))]
+    arrange: Arrange,
+    /// Let the visitor choose which frame stands in front: a real radio group of
+    /// the frames' chips; the sentence and the colour follow the choice. No script.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(extend("x-label" = "انتخاب قاب توسط بازدیدکننده"))]
+    choose: Option<bool>,
+    /// What stands behind the frames: `stripes`, hard-edged skewed bands, one for
+    /// each frame in its tone (the site's own colours); with `choose` the chosen
+    /// frame's band is the strong one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(extend("x-label" = "زمینهٔ پشت قاب‌ها"))]
+    ground: Option<Ground>,
 }
 
 fn level_two() -> u8 {
@@ -99,6 +185,29 @@ pub(crate) struct ParagraphProps {
     href: Option<String>,
 }
 
+/// The names of the shared icon set (`design/icons/icons.json`): the only
+/// drawings an icon may name.
+fn icon_names(_: &mut schemars::SchemaGenerator) -> schemars::Schema {
+    let set: serde_json::Value =
+        serde_json::from_str(include_str!("../../../../design/icons/icons.json"))
+            .expect("design/icons/icons.json is JSON");
+    // The block draws the regular weight only, so a name drawn only filled or
+    // duotone is not offered.
+    let regular = |icon: &serde_json::Value| {
+        icon["weights"]
+            .as_array()
+            .is_none_or(|w| w.iter().any(|w| w == "regular"))
+    };
+    let names: Vec<&str> = set["icons"]
+        .as_object()
+        .map(|icons| {
+            let drawn = icons.iter().filter(|(_, icon)| regular(icon));
+            drawn.map(|(name, _)| name.as_str()).collect()
+        })
+        .unwrap_or_default();
+    schemars::json_schema!({ "type": "string", "enum": names })
+}
+
 /// The generated drawings' names: the only ones a drawing may name.
 fn drawing_names(_: &mut schemars::SchemaGenerator) -> schemars::Schema {
     let set: serde_json::Value = serde_json::from_str(include_str!(
@@ -110,6 +219,23 @@ fn drawing_names(_: &mut schemars::SchemaGenerator) -> schemars::Schema {
         .map(|all| all.keys().map(String::as_str).collect())
         .unwrap_or_default();
     schemars::json_schema!({ "type": "string", "enum": names })
+}
+
+/// One drawing from the shared set, by name. It takes the size and colour
+/// of the text around it.
+#[derive(Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+#[schemars(extend("x-order" = ["name", "label"]))]
+pub(crate) struct IconProps {
+    #[schemars(schema_with = "icon_names", extend("x-label" = "نشانه"))]
+    name: String,
+    /// What a screen reader says for it; without one the icon is decoration.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(
+        length(min = 1, max = 80),
+        extend("x-translatable" = true, "x-label" = "نام نشانه برای صفحه‌خوان")
+    )]
+    label: Option<String>,
 }
 
 /// When a drawing plays.
@@ -156,12 +282,16 @@ pub(crate) struct DrawingProps {
     pace: Option<DrawingPace>,
 }
 
+// `primary` is filled with the accent colour, `brand` with the site's primary
+// colour in the brand band's checked pair. No `///` on a variant: the schema
+// would then lose its `enum`.
 /// How a button looks.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
-#[schemars(inline, extend("x-labels" = ["پررنگ", "کم‌رنگ"]))]
+#[schemars(inline, extend("x-labels" = ["پررنگ", "رنگ اصلی سایت", "آرام"]))]
 enum ButtonKind {
     Primary,
+    Brand,
     Quiet,
 }
 

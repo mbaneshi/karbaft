@@ -1,5 +1,5 @@
 import AxeBuilder from '@axe-core/playwright';
-import type { Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 import { expect, MODES, open, SIZES, test } from './fixtures';
 
 /**
@@ -651,8 +651,10 @@ test('keyboard: the assistant send flow', async ({ page, external }) => {
 	await page.keyboard.press('Enter');
 	await expect.poll(() => asked).toContain('دربارهٔ ما');
 	await expect(page.getByText('پیش‌نویس صفحه را ساختم.', { exact: false })).toBeVisible();
-	await expect(page.getByRole('heading', { name: 'پیشنهادهای در انتظار' })).toBeVisible();
-	await expect(page.getByRole('button', { name: 'تأیید و انتشار' })).toBeVisible();
+	// The proposal stands inside the reply that made it, not in a list above.
+	const reply = page.getByRole('listitem').filter({ hasText: 'پیش‌نویس صفحه را ساختم.' }).first();
+	await expect(reply.getByRole('button', { name: 'تأیید و انتشار' })).toBeVisible();
+	await expect(page.getByRole('heading', { name: 'پیشنهادهای در انتظار' })).toHaveCount(0);
 });
 
 test('Daftar shows _sqlx_migrations under technical details, underscore first, with its Persian title', async ({ page, external }) => {
@@ -799,6 +801,14 @@ for (const mode of MODES) {
 	});
 }
 
+/** A page with several sections lists them closed; this opens one. */
+const openSection = (page: Page, name: string) => page.getByRole('button', { name: new RegExp(`^${name}`) }).click();
+/** A section's band, spacing and removal sit under one line at its foot. */
+const sectionMore = (page: Page) => page.getByText('بیشتر: رنگ، چیدمان و حذف بخش').locator('visible=true').click();
+
+/** A block's layout tools and looks sit under one line at its foot. */
+const blockMore = (card: Locator) => card.getByText('بیشتر: ظاهر و جابه‌جایی').locator('visible=true').first().click();
+
 test('page editor: add a block from the visual picker; page blocks only', async ({ page, external }) => {
 	void external;
 	await mock(page);
@@ -806,6 +816,7 @@ test('page editor: add a block from the visual picker; page blocks only', async 
 	await settle(page);
 	// The conversation is the first way in; the block editor is under «فرم».
 	await page.getByRole('group', { name: 'شیوهٔ ویرایش' }).getByRole('button', { name: 'فرم' }).click();
+	await openSection(page, 'بخش ۲');
 	await page.getByRole('button', { name: /افزودن بلوک در این بخش \(بخش ۲\)/ }).click();
 	const dialog = page.getByRole('dialog', { name: 'افزودن بلوک' });
 	await expect(dialog.getByText('عنوان بزرگ و دکمهٔ اصلی، در آغاز صفحه.')).toBeVisible();
@@ -833,7 +844,10 @@ test('page editor: saving sends operations, not the page', async ({ page, extern
 	await settle(page);
 	// The page editor opens on the conversation (#653); this test works the form.
 	await page.getByRole('group', { name: 'شیوهٔ ویرایش' }).getByRole('button', { name: 'فرم' }).click();
+	await openSection(page, 'بخش ۱');
+	await sectionMore(page);
 	await page.getByRole('group', { name: 'بخش ۱' }).getByRole('radio', { name: 'رنگ برند' }).check();
+	await openSection(page, 'بخش ۲');
 	await page.getByRole('button', { name: /افزودن بلوک در این بخش \(بخش ۲\)/ }).click();
 	const dialog = page.getByRole('dialog', { name: 'افزودن بلوک' });
 	await dialog.getByRole('button', { name: /کارت‌ها/ }).click();
@@ -865,8 +879,10 @@ test('page editor: a section gap is sent as a style operation', async ({ page, e
 	await settle(page);
 	// The page editor opens on the conversation (#653); this test works the form.
 	await page.getByRole('group', { name: 'شیوهٔ ویرایش' }).getByRole('button', { name: 'فرم' }).click();
+	await openSection(page, 'بخش ۱');
+	await sectionMore(page);
 	const section = page.getByRole('group', { name: 'بخش ۱' });
-	const fold = section.locator('details', { has: page.getByText('ظاهر بخش', { exact: true }) }).first();
+	const fold = section.locator('details.style', { has: page.getByText('ظاهر بخش', { exact: true }) }).first();
 	await expect(fold).not.toHaveAttribute('open');
 	await fold.locator(':scope > summary').click();
 	const gap = fold.getByRole('combobox', { name: /فاصلهٔ میان بلوک‌ها/ });
@@ -902,8 +918,10 @@ test('page editor: a full width is sent as a style operation', async ({ page, ex
 	await settle(page);
 	// The page editor opens on the conversation (#653); this test works the form.
 	await page.getByRole('group', { name: 'شیوهٔ ویرایش' }).getByRole('button', { name: 'فرم' }).click();
+	await openSection(page, 'بخش ۱');
+	await sectionMore(page);
 	const first = page.getByRole('group', { name: 'بخش ۱' });
-	const fold = first.locator('details', { has: page.getByText('ظاهر بخش', { exact: true }) }).first();
+	const fold = first.locator('details.style', { has: page.getByText('ظاهر بخش', { exact: true }) }).first();
 	await expect(fold).not.toHaveAttribute('open');
 	await fold.locator(':scope > summary').click();
 	const choose = fold.getByRole('combobox', { name: /پهنای محتوا/ });
@@ -946,6 +964,8 @@ test('page editor: choosing an entrance sends one style operation', async ({ pag
 	await settle(page);
 	// The page editor opens on the conversation (#653); this test works the form.
 	await page.getByRole('group', { name: 'شیوهٔ ویرایش' }).getByRole('button', { name: 'فرم' }).click();
+	await openSection(page, 'بخش ۱');
+	await blockMore(page.getByRole('group', { name: 'بخش ۱' }));
 	const fold = page.locator('details.style').filter({ has: page.getByText('حرکت', { exact: true }) }).first();
 	await expect(fold).not.toHaveAttribute('open');
 	await fold.locator(':scope > summary').click();
@@ -1004,9 +1024,11 @@ test('page editor: a heading size is sent as a style operation', async ({ page, 
 	await settle(page);
 	// The page editor opens on the conversation (#653); this test works the form.
 	await page.getByRole('group', { name: 'شیوهٔ ویرایش' }).getByRole('button', { name: 'فرم' }).click();
+	await openSection(page, 'بخش ۲');
 	// Only the heading's card offers a size: no other block has one.
 	const size = page.getByRole('combobox', { name: /اندازهٔ نوشته/ });
 	const card = page.getByRole('group', { name: 'تیتر', exact: true });
+	await blockMore(card);
 	await card.locator('details.style').filter({ has: page.getByText('ظاهر بلوک', { exact: true }) }).locator(':scope > summary').click();
 	await expect(size).toHaveCount(1);
 	await size.click();
@@ -1060,6 +1082,7 @@ test('page editor: a binding is sent as a bind operation', async ({ page, extern
 	await settle(page);
 	// The page editor opens on the conversation (#653); this test works the form.
 	await page.getByRole('group', { name: 'شیوهٔ ویرایش' }).getByRole('button', { name: 'فرم' }).click();
+	await openSection(page, 'بخش ۲');
 	const fold = page.locator('details.bind').first();
 	await expect(fold).not.toHaveAttribute('open');
 	await fold.locator(':scope > summary').click();
@@ -1116,6 +1139,7 @@ test('page editor: an action is sent as an on operation', async ({ page, externa
 	await settle(page);
 	// The page editor opens on the conversation (#653); this test works the form.
 	await page.getByRole('group', { name: 'شیوهٔ ویرایش' }).getByRole('button', { name: 'فرم' }).click();
+	await openSection(page, 'بخش ۲');
 	const fold = page.locator('details.act').first();
 	await expect(fold).not.toHaveAttribute('open');
 	await fold.locator(':scope > summary').click();
@@ -1175,6 +1199,8 @@ test('page editor: wrapping two blocks sends one wrap operation', async ({ page,
 	await settle(page);
 	// The page editor opens on the conversation (#653); this test works the form.
 	await page.getByRole('group', { name: 'شیوهٔ ویرایش' }).getByRole('button', { name: 'فرم' }).click();
+	await openSection(page, 'بخش ۲');
+	for (const more of await page.getByRole('group', { name: 'بخش ۲' }).getByText('بیشتر: ظاهر و جابه‌جایی').all()) await more.click();
 	const section = page.getByRole('group', { name: 'بخش ۲' });
 	const picks = section.getByRole('checkbox', { name: 'انتخاب' });
 	await expect(picks).toHaveCount(2);
@@ -1200,6 +1226,7 @@ test('page editor: with the page builder off nothing new is offered', async ({ p
 	await open(page, '/e/page/about', 'light');
 	await settle(page);
 	await page.getByRole('group', { name: 'شیوهٔ ویرایش' }).getByRole('button', { name: 'فرم' }).click();
+	await openSection(page, 'بخش ۱');
 	await expect(page.getByRole('checkbox', { name: 'انتخاب' })).toHaveCount(0);
 	await expect(page.getByRole('group', { name: 'گذاشتن در' })).toHaveCount(0);
 	await page.getByRole('button', { name: /افزودن بلوک در این بخش \(بخش ۱\)/ }).click();
@@ -1287,6 +1314,7 @@ test('page editor: placing a piece sends one add with a version', async ({ page,
 	await open(page, '/e/page/about', 'light');
 	await settle(page);
 	await page.getByRole('group', { name: 'شیوهٔ ویرایش' }).getByRole('button', { name: 'فرم' }).click();
+	await openSection(page, 'بخش ۱');
 	await page.getByRole('button', { name: /افزودن بلوک در این بخش \(بخش ۱\)/ }).click();
 	const dialog = page.getByRole('dialog', { name: 'افزودن بلوک' });
 	await expect(dialog.getByRole('region', { name: 'قطعه‌های سایت' })).toBeVisible();
@@ -1330,6 +1358,8 @@ test('page editor: converting a hero sends one pin', async ({ page, external }) 
 	await open(page, '/e/page/about', 'light');
 	await settle(page);
 	await page.getByRole('group', { name: 'شیوهٔ ویرایش' }).getByRole('button', { name: 'فرم' }).click();
+	await openSection(page, 'بخش ۱');
+	await blockMore(page.getByRole('group', { name: 'بنر بالای صفحه' }));
 	await page.getByRole('button', { name: 'نسخهٔ چیدمانی' }).click();
 	await expect(page.getByRole('button', { name: 'بازگشت به قالب' })).toBeVisible();
 	await page.getByRole('button', { name: 'ذخیره', exact: true }).click();
@@ -1349,6 +1379,7 @@ test('page editor: with the page builder off no piece is offered', async ({ page
 	await open(page, '/e/page/about', 'light');
 	await settle(page);
 	await page.getByRole('group', { name: 'شیوهٔ ویرایش' }).getByRole('button', { name: 'فرم' }).click();
+	await openSection(page, 'بخش ۱');
 	await page.getByRole('button', { name: /افزودن بلوک در این بخش \(بخش ۱\)/ }).click();
 	const dialog = page.getByRole('dialog', { name: 'افزودن بلوک' });
 	await expect(dialog.getByRole('button', { name: /^تیتر/ })).toBeVisible();
@@ -1387,6 +1418,7 @@ test('page editor: update available opens one changeset for every page', async (
 	await open(page, '/e/page/about', 'light');
 	await settle(page);
 	await page.getByRole('group', { name: 'شیوهٔ ویرایش' }).getByRole('button', { name: 'فرم' }).click();
+	await openSection(page, 'بخش ۲');
 	const newer = page.getByRole('group', { name: 'نسخهٔ تازه‌تر هست' });
 	await expect(newer).toContainText('نسخهٔ ۲');
 	await newer.getByRole('button', { name: 'همهٔ صفحه‌ها' }).click();

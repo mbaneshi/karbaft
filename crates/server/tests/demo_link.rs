@@ -326,3 +326,13 @@ async fn a_disabled_crm_module_answers_not_found() {
     assert_eq!(res.status(), StatusCode::NOT_FOUND);
     assert!(res.headers().get(header::LOCATION).is_none());
 }
+
+#[tokio::test]
+async fn a_public_sample_redirects_and_notes_no_open() {
+    let (app, state, tag, _d) = site().await;
+    karb_server::sample_site::close_forms(&state).await.unwrap();
+    let res = send(&app, "GET", &format!("/d/{tag}"), Some("curl/8.0"), None).await;
+    assert_eq!(res.status(), StatusCode::FOUND);
+    assert_eq!(location(&res), DEMO);
+    assert_eq!(opens(&state).await, 0);
+}

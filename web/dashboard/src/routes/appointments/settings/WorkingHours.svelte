@@ -6,7 +6,7 @@
 	import { problemMessage } from '$lib/messages';
 	import { base } from '$app/paths';
 	import { HOURS } from '../messages';
-	import { asTime, fromHours, type Hours, type HoursResult, WEEK } from './hours';
+	import { asTime, byName, fromHours, losses, type Hours, type HoursResult, type Loss, type Range, WEEK } from './hours';
 
 	/**
 	 * The weekly bookable hours in one step (`appointment.hours.set`): open
@@ -32,9 +32,24 @@
 
 	const message = (e: unknown) => (e instanceof Problem ? problemMessage(e) : NETWORK_ERROR);
 
+	/** What the form showed last, to tell the owner's changes from the unseen. */
+	let shown = fromHours(null, '');
+	/** What a save would change that the form did not show. */
+	let lost = $state<Loss[]>([]);
+	/** Plain on purpose: `load` runs in an effect and must not depend on what it sets. */
+	let loaded = false;
+
+	const dayNames = (list: string[]) => list.map((d) => HOURS.weekdays[WEEK.indexOf(d as (typeof WEEK)[number])]).join('، ');
+	const times = (list: Range[]) =>
+		list
+			.filter((r) => r.start || r.end)
+			.map((r) => HOURS.between(faDigits(r.start), faDigits(r.end)))
+			.join(HOURS.and);
+
 	/** Show the chosen doctor's hours (or, for all, the first doctor's). */
 	function show() {
 		const form = fromHours(hours, doctor);
+		shown = structuredClone(form);
 		days = form.days;
 		ranges = form.ranges;
 		warning = null;
@@ -45,6 +60,9 @@
 		failure = '';
 		try {
 			hours = await runCommand<Hours>('appointment.hours.get', {});
+			// Where doctors differ, "all" would overwrite what is not on screen.
+			if (!loaded && !hours.same && hours.providers.length > 1) doctor = byName(hours)[0].id;
+			loaded = true;
 			show();
 		} catch (e) {
 			failure = message(e);
@@ -82,11 +100,11 @@
 				const out = await runCommand<HoursResult>('appointment.hours.set', { ...input(), check_only: true });
 				if (out.closed_days.length > 0) {
 					closedDay = out.closed_days[0];
-					closed = HOURS.closed(out.closed_days.map((d) => HOURS.weekdays[WEEK.indexOf(d as (typeof WEEK)[number])]).join('، '));
+					closed = HOURS.closed(dayNames(out.closed_days));
 					return;
 				}
-				const replaces = !doctor && !hours?.same && out.changed.length > 0;
-				if (replaces || out.bookings_outside > 0) {
+				lost = losses(hours!, doctor, shown, input());
+				if (lost.length > 0 || out.bookings_outside > 0) {
 					warning = out;
 					return;
 				}
@@ -141,6 +159,9 @@
 					onchange={show}
 				/>
 			{/if}
+			{#if doctor && !hours.same}
+				<p class="note">{HOURS.others(hours.providers.find((p) => p.id === doctor)?.name ?? '')}</p>
+			{/if}
 			{#if uneven}<p class="note">{HOURS.uneven}</p>{/if}
 			<fieldset>
 				<legend>{HOURS.days}</legend>
@@ -167,9 +188,13 @@
 			{/if}
 			{#if warning}
 				<div class="problem" role="alert">
-					{#if !doctor && !hours.same && warning.changed.length}
-						<p>{HOURS.replaces(warning.changed.join('، '))}</p>
-					{/if}
+					{#each lost as l (l.name)}
+						{#if l.closes.length}<p>{HOURS.closes(dayNames(l.closes), l.name)}</p>{/if}
+						{#if l.opens.length}<p>{HOURS.opens(dayNames(l.opens), l.name)}</p>{/if}
+						{#each l.times as t (t.from)}
+							<p>{HOURS.moves(l.name, dayNames(t.days), times(t.from), times(input().ranges))}</p>
+						{/each}
+					{/each}
 					{#if warning.bookings_outside > 0}
 						<p>{HOURS.outside(faDigits(warning.bookings_outside))}</p>
 					{/if}
@@ -179,7 +204,7 @@
 				<Button variant="primary" type="submit" disabled={busy}>{HOURS.save}</Button>
 			{/if}
 		</form>
-		<p class="note">{HOURS.pageText} <Link href="{base}/settings">{HOURS.toSettings}</Link></p>
+		<p class="note">{HOURS.pageText} <Link href="{base}/e/page">{HOURS.toPages}</Link></p>
 	{/if}
 </section>
 

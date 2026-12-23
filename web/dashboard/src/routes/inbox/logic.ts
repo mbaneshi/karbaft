@@ -134,6 +134,20 @@ export function previewOf(item: InboxItem): Preview {
 	return { kind: 'changes', type, verb, comparable, id, record, changes: changedFields(before, after) };
 }
 
+/**
+ * The code of the rule that would hold a proposal back if it were approved
+ * now (`preview.held`, e.g. the outreach rules), or null. Only a known code:
+ * anything else in the field is not a reason to show.
+ */
+export function heldCode(item: InboxItem): HeldCode | null {
+	const p = item.source === 'proposal' ? (item.detail?.preview as { held?: unknown } | null | undefined) : null;
+	const code = p?.held;
+	return typeof code === 'string' && (HELD_CODES as readonly string[]).includes(code) ? (code as HeldCode) : null;
+}
+
+export const HELD_CODES = ['quiet_hours', 'cap_daily', 'do_not_contact', 'optout_missing', 'needs_mobile', 'body_too_long'] as const;
+export type HeldCode = (typeof HELD_CODES)[number];
+
 /** The heading's count: a full page from the server may not be all there is. */
 export const INBOX_LIMIT = 100;
 export const countLabel = (n: number): string => (n >= INBOX_LIMIT ? `${faDigits(INBOX_LIMIT)}+` : faDigits(n));

@@ -41,6 +41,9 @@ async fn every_labelled_field_has_an_enum_of_the_same_length() {
         let Some(type_) = command["name"]
             .as_str()
             .and_then(|n| n.strip_suffix(".create"))
+            // A record type has no dot: `mcp.key.create` is a command of its
+            // own, not a record's.
+            .filter(|t| !t.contains('.'))
         else {
             continue;
         };

@@ -522,7 +522,8 @@ async fn a_second_apply_keeps_the_modules_the_owner_switched_on() {
 /// The three shop demo packs sell by «درخواست خرید» (shop step 1 has no
 /// cart, payment or order): none of their shop rows (a category, a product,
 /// its description, attributes and the alt text of its pictures) says
-/// otherwise, and each pack shows at least twelve products.
+/// otherwise, and each pack's demo shows at least twelve products. The
+/// products are demo data: a client's shop starts empty.
 #[test]
 fn the_shop_rows_of_the_demo_packs_speak_of_no_cart_or_order() {
     for name in ["mobile-shop", "handicrafts", "restaurant"] {
@@ -530,12 +531,13 @@ fn the_shop_rows_of_the_demo_packs_speak_of_no_cart_or_order() {
             .into_iter()
             .find(|d| d.file_name().is_some_and(|f| f == name))
             .unwrap_or_else(|| panic!("no pack {name}"));
-        let pack: serde_json::Value =
-            serde_json::from_str(&std::fs::read_to_string(dir.join("pack.json")).unwrap()).unwrap();
-        let rows: Vec<&serde_json::Value> = pack["seed"]
-            .as_array()
-            .unwrap()
-            .iter()
+        let read = |file: &str| -> serde_json::Value {
+            serde_json::from_str(&std::fs::read_to_string(dir.join(file)).unwrap()).unwrap()
+        };
+        let (pack, demo) = (read("pack.json"), read("demo.json"));
+        let rows: Vec<&serde_json::Value> = [&pack, &demo]
+            .into_iter()
+            .flat_map(|file| file["seed"].as_array().unwrap())
             .filter(|r| r["type"] == "shop_category" || r["type"] == "shop_product")
             .collect();
         let products = rows.iter().filter(|r| r["type"] == "shop_product").count();

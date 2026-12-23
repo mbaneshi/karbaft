@@ -14,10 +14,15 @@ import brands from './e2e-site/brands.json' with { type: 'json' };
 const ids = Object.keys(brands).filter((k) => !k.startsWith('$'));
 /** The proof sites (UI primitives stage 5e): a pack each, no theme package. */
 export const PROOF_PORTS = { storefront: 4309, houshkar: 4310, dental: 4313 } as const;
+/** The dental pack once more, for a page of bands (band-joins.spec.ts). */
+export const BANDS_PORT = 4315;
 /** The shop pages (shop step 1): the mobile-shop pack with its pictures. */
 export const SHOP_PORT = 4312;
 /** Two brands once more with visitor sign-in on (member.spec.ts): the brand's port + 20. */
 export const MEMBER_PORTS = { karbaft: 4321, law: 4322 } as const;
+
+/** A brand once more with the sample marker (sample.spec.ts): the brand's port + 40. */
+export const SAMPLE_PORT = 4341;
 
 export default defineConfig({
 	testDir: 'e2e-site',
@@ -45,12 +50,24 @@ export default defineConfig({
 			reuseExistingServer: false,
 			timeout: 60_000
 		})),
+		{
+			command: 'node e2e-site/serve.mjs karbaft sample',
+			url: `http://127.0.0.1:${SAMPLE_PORT}/`,
+			reuseExistingServer: false,
+			timeout: 60_000
+		},
 		...Object.entries(PROOF_PORTS).map(([name, port]) => ({
 			command: `node e2e-site/serve-proof.mjs ${name} ${port}`,
 			url: `http://127.0.0.1:${port}/`,
 			reuseExistingServer: false,
 			timeout: 60_000
 		})),
+		{
+			command: `node e2e-site/serve-proof.mjs dental ${BANDS_PORT}`,
+			url: `http://127.0.0.1:${BANDS_PORT}/`,
+			reuseExistingServer: false,
+			timeout: 60_000
+		},
 		{
 			command: `node e2e-site/serve-shop.mjs ${SHOP_PORT}`,
 			url: `http://127.0.0.1:${SHOP_PORT}/`,

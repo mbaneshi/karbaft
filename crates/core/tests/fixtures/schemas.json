@@ -2699,6 +2699,140 @@
             "version": 1
           },
           {
+            "description": "Small repeated facts as term and value pairs: where, when, how to reach us, licence number, areas served. Plain text, each value with an optional link. Use instead of loose paragraphs.",
+            "fixtures": [
+              {
+                "items": [
+                  {
+                    "term": "نشانی",
+                    "value": "تهران، خیابان نمونه، پلاک ۱"
+                  },
+                  {
+                    "term": "ساعت کار",
+                    "value": "شنبه تا چهارشنبه، ۹ تا ۱۷"
+                  },
+                  {
+                    "href": "tel:02100000000",
+                    "term": "تلفن",
+                    "value": "۰۲۱ ۰۰۰۰ ۰۰۰۰"
+                  }
+                ],
+                "note": "در تعطیلات رسمی تعطیل هستیم.",
+                "title": "کجا و کی"
+              }
+            ],
+            "group": "content",
+            "hint": "نشانی، ساعت، تلفن و مانند آن، هر کدام با عنوانش.",
+            "icon": "list-checks",
+            "kind": "block",
+            "label": "اطلاعات در یک نگاه",
+            "region": "page",
+            "schema": {
+              "$defs": {
+                "Fact": {
+                  "additionalProperties": false,
+                  "description": "One fact: a term and its value (the `facts` block).",
+                  "properties": {
+                    "href": {
+                      "description": "The same link the `button` block takes.",
+                      "pattern": "^(#|/|https?://|mailto:|tel:|sms:)",
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "x-label": "پیوند (tel:، mailto:، sms: یا نشانی در سایت)",
+                      "x-widget": "link"
+                    },
+                    "term": {
+                      "maxLength": 60,
+                      "minLength": 1,
+                      "type": "string",
+                      "x-label": "عنوان",
+                      "x-translatable": true
+                    },
+                    "value": {
+                      "description": "Plain text, never markup.",
+                      "maxLength": 300,
+                      "minLength": 1,
+                      "type": "string",
+                      "x-label": "مقدار",
+                      "x-translatable": true,
+                      "x-widget": "textarea"
+                    }
+                  },
+                  "required": [
+                    "term",
+                    "value"
+                  ],
+                  "type": "object",
+                  "x-order": [
+                    "term",
+                    "value",
+                    "href"
+                  ]
+                }
+              },
+              "$schema": "https://json-schema.org/draft/2020-12/schema",
+              "additionalProperties": false,
+              "properties": {
+                "items": {
+                  "items": {
+                    "$ref": "#/$defs/Fact"
+                  },
+                  "maxItems": 24,
+                  "minItems": 1,
+                  "type": "array",
+                  "x-label": "موردها"
+                },
+                "note": {
+                  "maxLength": 300,
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "x-label": "یادداشت",
+                  "x-translatable": true
+                },
+                "title": {
+                  "maxLength": 120,
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "x-label": "تیتر",
+                  "x-translatable": true
+                }
+              },
+              "required": [
+                "items"
+              ],
+              "title": "FactsProps",
+              "type": "object",
+              "x-order": [
+                "title",
+                "items",
+                "note"
+              ]
+            },
+            "slots": [],
+            "type": "facts",
+            "variants": [
+              {
+                "description": "One row per fact, the term beside its value; the term above it on a narrow screen.",
+                "hint": "هر مورد در یک ردیف، عنوان کنار مقدار.",
+                "id": "rows",
+                "label": "ردیفی"
+              },
+              {
+                "description": "Facts in cells side by side, term above value; one column on a phone.",
+                "hint": "موردها کنار هم، عنوان بالای مقدار.",
+                "id": "cells",
+                "label": "خانه‌ای"
+              }
+            ],
+            "version": 1
+          },
+          {
             "accepts": "page",
             "description": "A container: its blocks one under another (direction column) or side by side, wrapping (direction row). Style: direction, gap, align, justify; direction, align and justify may change by screen ({base, tablet, desktop}).",
             "fixtures": [
@@ -2790,6 +2924,14 @@
               "$schema": "https://json-schema.org/draft/2020-12/schema",
               "additionalProperties": false,
               "properties": {
+                "dots": {
+                  "description": "Dots under the row, one for each tile; on by default in the `slider`\nvariant, off in the plain row. They need a browser that draws them.",
+                  "type": [
+                    "boolean",
+                    "null"
+                  ],
+                  "x-label": "نقطه‌های پایین ردیف"
+                },
                 "edge": {
                   "description": "Where a rail's scrolling area ends.",
                   "enum": [
@@ -2822,7 +2964,8 @@
               "type": "object",
               "x-order": [
                 "label",
-                "edge"
+                "edge",
+                "dots"
               ]
             },
             "slots": [],
@@ -2834,10 +2977,16 @@
             "type": "rail",
             "variants": [
               {
-                "description": "A row scrolled sideways.",
+                "description": "A row scrolled sideways, several tiles in view.",
                 "hint": "یک ردیف کشیدنی.",
                 "id": "default",
-                "label": "معمولی"
+                "label": "ردیف"
+              },
+              {
+                "description": "One slide in view at a time, snapping, with dots under it (`dots` is a setting). Where the browser draws arrows they sit over the slide's two sides; where it does not, about 8% of the next slide shows. Each slide is any block, usually a box with a backdrop picture, a scrim and text over it, or a surface. Nothing moves by itself; `columns` is ignored.",
+                "hint": "یک اسلاید در هر نما، با نقطه‌ها.",
+                "id": "slider",
+                "label": "اسلایدر"
               }
             ],
             "version": 1
@@ -2902,6 +3051,197 @@
                 "hint": "یک بنر، به شیوهٔ بنر بالای صفحه.",
                 "id": "banner",
                 "label": "بنر"
+              }
+            ],
+            "version": 1
+          },
+          {
+            "accepts": "page",
+            "description": "A device drawn around its children, as a picture of a site: a browser window (a top bar with an address line) or a phone. Its content is shown and never used: nothing inside can be clicked, focused or submitted, and the whole frame is one image named by `label`. Put one image (a screenshot) in it, or a small tree of box, heading, paragraph and grid. Its size comes from its column; `align` places a phone at the start, the middle or the end.",
+            "fixtures": [
+              {
+                "address": "shoma.karbaft.ir",
+                "label": "نمونهٔ سایت یک مطب دندان‌پزشکی"
+              }
+            ],
+            "group": "layout",
+            "hint": "تصویری از یک سایت، در قاب مرورگر یا گوشی.",
+            "icon": "device-mobile",
+            "kind": "block",
+            "label": "قاب دستگاه",
+            "region": "page",
+            "schema": {
+              "$schema": "https://json-schema.org/draft/2020-12/schema",
+              "additionalProperties": false,
+              "description": "A device drawn around its children: a picture of a site.",
+              "properties": {
+                "address": {
+                  "description": "The browser's address line, drawn left to right; a phone has none.",
+                  "maxLength": 60,
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "x-label": "نشانی در نوار مرورگر"
+                },
+                "chip": {
+                  "description": "On a stage that lets the visitor choose: this frame's short chip.",
+                  "maxLength": 24,
+                  "minLength": 1,
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "x-label": "برچسب دکمهٔ انتخاب",
+                  "x-translatable": true
+                },
+                "label": {
+                  "description": "What the picture shows: the frame's accessible name.",
+                  "maxLength": 160,
+                  "minLength": 1,
+                  "type": "string",
+                  "x-label": "این تصویر چه چیزی را نشان می‌دهد",
+                  "x-translatable": true
+                },
+                "note": {
+                  "description": "On a stage that lets the visitor choose: one sentence shown with this frame.",
+                  "maxLength": 140,
+                  "minLength": 1,
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "x-label": "یک جمله برای همین قاب",
+                  "x-translatable": true
+                },
+                "tone": {
+                  "description": "On a stage that lets the visitor choose: one of the site's tones, the\ncolour of this frame's chip, sentence and ground.",
+                  "pattern": "^tone-[1-6]$",
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "x-label": "رنگ این قاب"
+                }
+              },
+              "required": [
+                "label"
+              ],
+              "title": "FrameProps",
+              "type": "object",
+              "x-order": [
+                "label",
+                "address",
+                "chip",
+                "note",
+                "tone"
+              ]
+            },
+            "slots": [],
+            "style": [
+              "align"
+            ],
+            "type": "frame",
+            "variants": [
+              {
+                "description": "A browser window: a top bar with three dots and an address line.",
+                "hint": "پنجرهٔ مرورگر با نوار نشانی.",
+                "id": "browser",
+                "label": "مرورگر"
+              },
+              {
+                "description": "A phone: a rounded body with a notch, one fixed width, never wider than its column.",
+                "hint": "یک گوشی با بدنهٔ گرد.",
+                "id": "phone",
+                "label": "گوشی"
+              }
+            ],
+            "version": 1
+          },
+          {
+            "accepts": "page",
+            "description": "Three or five `frame` blocks (a picture of a site each) stood on one stage as a fan: the middle one in front and upright, the others leaning outward, dropped a little and behind it, by their distance to the middle. The lean, drop, depth and the one entrance are the platform's, never page values. Only `frame` children are drawn, at most five; with an even count the middle is the later of the two central ones. A labelled group (each frame keeps its own label); below the tablet screen a snapping row of the frames, the middle one drawn first: a frame holds nothing one can tab to (its content is inert), so the drawing order never changes the tab order. Use three or five.",
+            "fixtures": [
+              {
+                "arrange": "fan",
+                "label": "پنج سایت نمونه، هر کدام با رنگ خودش"
+              }
+            ],
+            "group": "layout",
+            "hint": "سه یا پنج قاب گوشی روی یک صحنه، میانی در جلو.",
+            "icon": "device-mobile",
+            "kind": "block",
+            "label": "صحنه",
+            "region": "page",
+            "schema": {
+              "$schema": "https://json-schema.org/draft/2020-12/schema",
+              "additionalProperties": false,
+              "description": "Several device frames stood on one stage, the middle one in front.",
+              "properties": {
+                "arrange": {
+                  "default": "fan",
+                  "description": "How the frames stand: only `fan` for now.",
+                  "enum": [
+                    "fan"
+                  ],
+                  "type": "string",
+                  "x-label": "چیدمان",
+                  "x-labels": [
+                    "پنکه‌ای: میانی جلو، بقیه کج و عقب‌تر"
+                  ]
+                },
+                "choose": {
+                  "description": "Let the visitor choose which frame stands in front: a real radio group of\nthe frames' chips; the sentence and the colour follow the choice. No script.",
+                  "type": [
+                    "boolean",
+                    "null"
+                  ],
+                  "x-label": "انتخاب قاب توسط بازدیدکننده"
+                },
+                "ground": {
+                  "description": "What stands behind the frames: `stripes`, hard-edged skewed bands, one for\neach frame in its tone (the site's own colours); with `choose` the chosen\nframe's band is the strong one.",
+                  "enum": [
+                    "stripes",
+                    null
+                  ],
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "x-label": "زمینهٔ پشت قاب‌ها",
+                  "x-labels": [
+                    "نوارهای رنگی کج"
+                  ]
+                },
+                "label": {
+                  "description": "What the whole stage shows: its one accessible name.",
+                  "maxLength": 160,
+                  "minLength": 1,
+                  "type": "string",
+                  "x-label": "این صحنه چه چیزی را نشان می‌دهد",
+                  "x-translatable": true
+                }
+              },
+              "required": [
+                "label"
+              ],
+              "title": "StageProps",
+              "type": "object",
+              "x-order": [
+                "label",
+                "arrange",
+                "choose",
+                "ground"
+              ]
+            },
+            "slots": [],
+            "type": "stage",
+            "variants": [
+              {
+                "description": "Device frames stood on one stage, the middle one in front.",
+                "hint": "چند قاب گوشی روی یک صحنه.",
+                "id": "default",
+                "label": "معمولی"
               }
             ],
             "version": 1
@@ -2989,7 +3329,7 @@
             "version": 1
           },
           {
-            "description": "One button that links somewhere: a label, a link and its kind (primary or quiet).",
+            "description": "One button that links somewhere: a label, a link and its kind: primary (the accent colour), brand (the site's primary colour) or quiet.",
             "fixtures": [
               {
                 "href": "/work",
@@ -3017,13 +3357,15 @@
                   "description": "How a button looks.",
                   "enum": [
                     "primary",
+                    "brand",
                     "quiet"
                   ],
                   "type": "string",
                   "x-label": "نمای دکمه",
                   "x-labels": [
                     "پررنگ",
-                    "کم‌رنگ"
+                    "رنگ اصلی سایت",
+                    "آرام"
                   ]
                 },
                 "label": {
@@ -3085,6 +3427,123 @@
               {
                 "description": "A thin rule.",
                 "hint": "یک خط.",
+                "id": "default",
+                "label": "معمولی"
+              }
+            ],
+            "version": 1
+          },
+          {
+            "description": "One small drawing from the shared icon set, named by `name`; it takes the size and colour of the text around it; style `size` draws it larger. `label` is its accessible name; leave it out when the icon only decorates.",
+            "fixtures": [
+              {
+                "label": "انجام شد",
+                "name": "check"
+              }
+            ],
+            "group": "layout",
+            "hint": "یک نشانهٔ کوچک از مجموعهٔ نشانه‌های سایت.",
+            "icon": "image",
+            "kind": "block",
+            "label": "نشانه",
+            "region": "page",
+            "schema": {
+              "$schema": "https://json-schema.org/draft/2020-12/schema",
+              "additionalProperties": false,
+              "description": "One drawing from the shared set, by name. It takes the size and colour\nof the text around it.",
+              "properties": {
+                "label": {
+                  "description": "What a screen reader says for it; without one the icon is decoration.",
+                  "maxLength": 80,
+                  "minLength": 1,
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "x-label": "نام نشانه برای صفحه‌خوان",
+                  "x-translatable": true
+                },
+                "name": {
+                  "enum": [
+                    "address-book",
+                    "alert",
+                    "arrow-down",
+                    "arrow-forward",
+                    "arrow-up",
+                    "article",
+                    "assistant",
+                    "bell",
+                    "brain",
+                    "calendar",
+                    "chart",
+                    "chat",
+                    "chat-text",
+                    "check",
+                    "chevron-down",
+                    "chevron-end",
+                    "chevron-start",
+                    "clock",
+                    "close",
+                    "columns",
+                    "copy",
+                    "database",
+                    "device-mobile",
+                    "empty",
+                    "envelope",
+                    "file",
+                    "folder",
+                    "globe",
+                    "image",
+                    "images",
+                    "info",
+                    "list-checks",
+                    "logout",
+                    "map-pin",
+                    "megaphone",
+                    "menu",
+                    "meter",
+                    "moon",
+                    "outbox",
+                    "palette",
+                    "pencil",
+                    "phone",
+                    "plus",
+                    "power",
+                    "question",
+                    "quotes",
+                    "search",
+                    "settings",
+                    "squares",
+                    "sun",
+                    "table",
+                    "trash",
+                    "user",
+                    "users",
+                    "wallet"
+                  ],
+                  "type": "string",
+                  "x-label": "نشانه"
+                }
+              },
+              "required": [
+                "name"
+              ],
+              "title": "IconProps",
+              "type": "object",
+              "x-order": [
+                "name",
+                "label"
+              ]
+            },
+            "slots": [],
+            "style": [
+              "size"
+            ],
+            "type": "icon",
+            "variants": [
+              {
+                "description": "An icon from the shared set.",
+                "hint": "یک نشانه.",
                 "id": "default",
                 "label": "معمولی"
               }
@@ -4003,6 +4462,174 @@
               "size"
             ]
           },
+          "frame": {
+            "additionalProperties": false,
+            "properties": {
+              "align": {
+                "anyOf": [
+                  {
+                    "enum": [
+                      "start",
+                      "center",
+                      "end",
+                      "stretch",
+                      null
+                    ],
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "x-labels": [
+                      "از آغاز",
+                      "وسط",
+                      "در پایان",
+                      "کشیده",
+                      "پیش‌فرض"
+                    ]
+                  },
+                  {
+                    "additionalProperties": false,
+                    "properties": {
+                      "base": {
+                        "enum": [
+                          "start",
+                          "center",
+                          "end",
+                          "stretch"
+                        ],
+                        "type": "string",
+                        "x-labels": [
+                          "از آغاز",
+                          "وسط",
+                          "در پایان",
+                          "کشیده"
+                        ]
+                      },
+                      "desktop": {
+                        "enum": [
+                          "start",
+                          "center",
+                          "end",
+                          "stretch",
+                          null
+                        ],
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "x-labels": [
+                          "از آغاز",
+                          "وسط",
+                          "در پایان",
+                          "کشیده"
+                        ]
+                      },
+                      "tablet": {
+                        "enum": [
+                          "start",
+                          "center",
+                          "end",
+                          "stretch",
+                          null
+                        ],
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "x-labels": [
+                          "از آغاز",
+                          "وسط",
+                          "در پایان",
+                          "کشیده"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "base"
+                    ],
+                    "type": "object"
+                  }
+                ],
+                "x-label": "تراز"
+              },
+              "hide_below": {
+                "enum": [
+                  "small",
+                  "tablet",
+                  "desktop",
+                  null
+                ],
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "x-label": "پنهان در صفحه‌های کوچک‌تر از",
+                "x-labels": [
+                  "گوشی کوچک",
+                  "تبلت",
+                  "رایانه",
+                  "پیش‌فرض"
+                ]
+              },
+              "hide_from": {
+                "enum": [
+                  "small",
+                  "tablet",
+                  "desktop",
+                  null
+                ],
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "x-label": "پنهان از این اندازه به بالا",
+                "x-labels": [
+                  "گوشی کوچک",
+                  "تبلت",
+                  "رایانه",
+                  "پیش‌فرض"
+                ]
+              },
+              "space_after": {
+                "enum": [
+                  "0",
+                  "2xs",
+                  "xs",
+                  "s",
+                  "m",
+                  "l",
+                  "xl",
+                  "2xl",
+                  "3xl",
+                  null
+                ],
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "x-label": "فاصلهٔ پس از بلوک",
+                "x-labels": [
+                  "صفر",
+                  "بسیار بسیار کم",
+                  "بسیار کم",
+                  "کم",
+                  "معمولی",
+                  "زیاد",
+                  "بسیار زیاد",
+                  "بسیار بسیار زیاد",
+                  "بیشترین",
+                  "پیش‌فرض"
+                ]
+              }
+            },
+            "type": "object",
+            "x-order": [
+              "space_after",
+              "hide_below",
+              "hide_from",
+              "align"
+            ]
+          },
           "grid": {
             "additionalProperties": false,
             "properties": {
@@ -4328,6 +4955,112 @@
             ]
           },
           "heading": {
+            "additionalProperties": false,
+            "properties": {
+              "hide_below": {
+                "enum": [
+                  "small",
+                  "tablet",
+                  "desktop",
+                  null
+                ],
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "x-label": "پنهان در صفحه‌های کوچک‌تر از",
+                "x-labels": [
+                  "گوشی کوچک",
+                  "تبلت",
+                  "رایانه",
+                  "پیش‌فرض"
+                ]
+              },
+              "hide_from": {
+                "enum": [
+                  "small",
+                  "tablet",
+                  "desktop",
+                  null
+                ],
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "x-label": "پنهان از این اندازه به بالا",
+                "x-labels": [
+                  "گوشی کوچک",
+                  "تبلت",
+                  "رایانه",
+                  "پیش‌فرض"
+                ]
+              },
+              "size": {
+                "enum": [
+                  "sm",
+                  "md",
+                  "lg",
+                  "xl",
+                  "2xl",
+                  "display",
+                  null
+                ],
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "x-label": "اندازهٔ نوشته",
+                "x-labels": [
+                  "نوشتهٔ کوچک",
+                  "نوشتهٔ معمولی",
+                  "نوشتهٔ درشت",
+                  "عنوان میانی",
+                  "عنوان بزرگ",
+                  "بزرگ‌ترین عنوان",
+                  "پیش‌فرض"
+                ]
+              },
+              "space_after": {
+                "enum": [
+                  "0",
+                  "2xs",
+                  "xs",
+                  "s",
+                  "m",
+                  "l",
+                  "xl",
+                  "2xl",
+                  "3xl",
+                  null
+                ],
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "x-label": "فاصلهٔ پس از بلوک",
+                "x-labels": [
+                  "صفر",
+                  "بسیار بسیار کم",
+                  "بسیار کم",
+                  "کم",
+                  "معمولی",
+                  "زیاد",
+                  "بسیار زیاد",
+                  "بسیار بسیار زیاد",
+                  "بیشترین",
+                  "پیش‌فرض"
+                ]
+              }
+            },
+            "type": "object",
+            "x-order": [
+              "space_after",
+              "hide_below",
+              "hide_from",
+              "size"
+            ]
+          },
+          "icon": {
             "additionalProperties": false,
             "properties": {
               "hide_below": {

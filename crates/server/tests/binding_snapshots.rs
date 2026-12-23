@@ -7,6 +7,9 @@
 //! change that moves code must leave both files byte for byte the same.
 //! Never refresh them to make a test pass: a diff is a bug in the change.
 //! (`UPDATE_GOLDEN=1` wrote them once.)
+//! One deliberate exception: `bound_blocks.txt`'s two `/data-blocks` lines
+//! were rewritten when a section that draws nothing stopped being drawn; the
+//! only difference was the empty `<section></section>` elements.
 #![cfg(all(feature = "leads", feature = "appointments", feature = "shop"))]
 
 use axum::{

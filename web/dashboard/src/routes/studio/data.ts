@@ -23,6 +23,10 @@ export async function loadCarousel(id: string): Promise<Stored> {
 export const change = (id: string, base: number, ops: Op[]) =>
 	runCommand<{ id: string; version: number; pages: number }>(`${TYPE}.change`, { id, base, ops });
 
+/** A new five-page `tip` carousel with the example for this site's trade; nothing is stored. */
+export const tipStarter = (story: boolean) =>
+	request<{ trade: string; document: Composition }>('GET', `/v1/studio/templates/tip/starter?story=${story}`);
+
 /** The site's brand colours in effect. The server gives them to who may change settings only. */
 export const siteColors = () => previewSite({}).then((p) => brandColours(p.colors, [STUDIO.primaryColour, STUDIO.accentColour]));
 
