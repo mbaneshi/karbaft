@@ -112,6 +112,7 @@ export const CHARGES = {
 	imported: (n: string) => `${n} leases saved.`,
 	row: (n: string) => `Line ${n}`,
 	badRows: 'Correct the marked lines.',
+	firstMonth: 'Guide to the first month',
 	wholeAmount: 'Write a whole amount above zero.',
 	errors: {
 		posted: 'This month is already posted.',

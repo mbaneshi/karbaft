@@ -115,6 +115,7 @@ export const CHARGES = bilingual({
 	imported: (n: string) => `${n} قرارداد ثبت شد.`,
 	row: (n: string) => `سطر ${n}`,
 	badRows: 'سطرهای نشان‌شده را درست کنید.',
+	firstMonth: 'راهنمای اولین ماه',
 	wholeAmount: 'یک مبلغ کامل و بزرگ‌تر از صفر بنویسید.',
 	errors: {
 		posted: 'این ماه پیش‌تر ثبت شده است.',

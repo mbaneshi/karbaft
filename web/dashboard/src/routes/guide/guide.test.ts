@@ -3,6 +3,10 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const params = vi.hoisted(() => ({ id: 'website' }));
 vi.mock('$app/state', () => ({ page: { params } }));
+const on = vi.hoisted(() => ({ rent: true }));
+vi.mock('$lib/api/modules', () => ({
+	modules: vi.fn(async () => (on.rent ? [{ id: 'charges', enabled: true, entities: [{ type: 'charges_building' }] }] : []))
+}));
 
 import { LESSONS, lessonById } from '$lib/lessons';
 import { UI } from '$lib/messages/ui';
@@ -17,13 +21,23 @@ beforeEach(() => {
 });
 
 describe('guide', () => {
-	it('the guide lists every lesson with a link to it', () => {
+	it('the guide lists every lesson with a link to it', async () => {
+		on.rent = true;
 		render(Index);
+		await screen.findByRole('link', { name: lessonById('rent')!.title });
 		for (const l of LESSONS) {
 			const a = screen.getByRole('link', { name: l.title });
 			expect(a.getAttribute('href')).toMatch(new RegExp(`/guide/${l.id}$`));
 		}
 		expect(screen.getByText(GUIDE.description)).toBeInTheDocument();
+	});
+
+	it('the rent lesson waits for its module', async () => {
+		on.rent = false;
+		render(Index);
+		await new Promise((r) => setTimeout(r));
+		expect(screen.queryByRole('link', { name: lessonById('rent')!.title })).toBeNull();
+		expect(screen.getByRole('link', { name: LESSONS[0].title })).toBeInTheDocument();
 	});
 
 	it('a known lesson shows its title', () => {
