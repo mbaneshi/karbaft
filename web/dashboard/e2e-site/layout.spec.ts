@@ -36,6 +36,15 @@ const text = (id: string, markdown: string) => leaf(id, 'text', { markdown });
 const image = (id: string, sample: string) =>
 	leaf(id, 'image', { image_src: `/static/samples/${sample}.svg`, image_alt: `نمونهٔ تصویر ${id}` });
 
+// The longest term and value the block allows, without a space to break at.
+const facts = {
+	items: [
+		{ term: 'ن'.repeat(60), value: 'م'.repeat(300) },
+		{ term: 'تلفن', value: '۰۲۱ ۰۰۰۰ ۰۰۰۰', href: 'tel:02100000000' },
+		{ term: 'ساعت کار', value: 'شنبه تا چهارشنبه، ۹ تا ۱۷' }
+	]
+};
+
 const sections = [
 	node(
 		'hero-box',
@@ -64,11 +73,16 @@ const sections = [
 		image('pair-image', 'person')
 	]),
 	leaf('rule', 'divider', {}),
+	node('brand-plain', 'stack', {}, [button('brand-1', 'رنگ اصلی سایت', 'brand')]),
+	node('facts-rows', 'stack', {}, [{ ...leaf('facts-r', 'facts', facts), variant: 'rows' }]),
+	node('facts-cells', 'stack', {}, [{ ...leaf('facts-c', 'facts', facts), variant: 'cells' }]),
 	node('closing', 'stack', { align: 'center' }, [
 		leaf('closing-title', 'heading', { text: 'آماده‌اید؟', level: 2 }),
 		text('closing-text', 'یک پشتهٔ وسط‌چین با تیتر و متن.')
 	])
-].map((b) => ({ blocks: [b] }));
+]
+	.map((b) => ({ blocks: [b] }) as { blocks: unknown[]; band?: string })
+	.concat({ band: 'brand', blocks: [button('brand-2', 'رنگ اصلی سایت', 'brand')] });
 
 const ensureLayoutPage = (request: APIRequestContext, site: string) => ensurePage(request, site, 'layout', 'چیدمان', sections);
 
@@ -119,13 +133,24 @@ for (const mode of ['light', 'dark'] as const)
 				expect(await page.evaluate(() => document.documentElement.dir), `${id}: direction`).toBe('rtl');
 				const [scroll, inner] = await page.evaluate(() => [document.documentElement.scrollWidth, window.innerWidth]);
 				expect(scroll, `${id}: no sideways scroll`).toBeLessThanOrEqual(inner);
-				for (const c of ['hero-box', 'row', 'gallery', 'pair', 'rule', 'closing'])
+				for (const c of ['hero-box', 'row', 'gallery', 'pair', 'rule', 'brand-plain', 'facts-rows', 'facts-cells', 'brand-2', 'closing'])
 					await expect(page.locator(`#${c}`), `${id}: ${c} renders`).toBeVisible();
 				// The stack is a row from the tablet screen up, a column below it.
 				const flow = await page.locator('#row').evaluate((e) => getComputedStyle(e).flexDirection);
 				expect(flow, `${id}: the stack's direction`).toBe(width >= 1280 ? 'row' : 'column');
 				const columns = await page.locator('#gallery').evaluate((e) => getComputedStyle(e).gridTemplateColumns.split(' ').length);
 				expect(columns, `${id}: the grid's columns`).toBe(width >= 1280 ? 3 : 1);
+				// Term over value on a phone, term at the inline start beside it on a wide screen.
+				const [term, value] = await Promise.all(
+					['dt', 'dd'].map((t) => page.locator(`#facts-r ${t}`).nth(2).boundingBox())
+				);
+				if (width >= 1280) expect(term!.x, `${id}: the term is at the start`).toBeGreaterThan(value!.x);
+				else expect(value!.y, `${id}: the value is under the term`).toBeGreaterThan(term!.y);
+				// A brand button stands out from a brand band, and takes its pair swapped there.
+				const colours = (sel: string) =>
+					page.locator(sel).evaluate((e) => [getComputedStyle(e).backgroundColor, getComputedStyle(e).color]);
+				const plain = await colours('#brand-1 > span');
+				expect(await colours('#brand-2 > span'), `${id}: brand on brand`).toEqual([plain[1], plain[0]]);
 				const axe = await new AxeBuilder({ page }).analyze();
 				expect(
 					axe.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target).join(' ')}`),
@@ -138,32 +163,33 @@ for (const mode of ['light', 'dark'] as const)
 			for (const id of BRANDS) expect(trees[id], `${id}: accessibility tree`).toBe(trees.karbaft);
 		});
 
-test('a compact form in a three-column grid keeps its inputs inside the form', async ({ page }) => {
-	const site = origin('karbaft');
-	await ensurePage(page.request, site, 'narrow-form', 'فرم فشرده', [
-		{
-			blocks: [
-				node('cols', 'grid', { columns: { base: '1', tablet: '3' } }, [
-					{ ...leaf('signup', 'form', { title: 'ثبت‌نام', target: 'lead' }), variant: 'compact' },
-					text('beside-1', 'ستون دوم.'),
-					text('beside-2', 'ستون سوم.')
-				])
-			]
+for (const variant of ['default', 'compact'] as const)
+	test(`a ${variant} form in a three-column grid keeps its inputs inside the form`, async ({ page }) => {
+		const site = origin('karbaft');
+		await ensurePage(page.request, site, `narrow-form-${variant}`, 'فرم در ستون باریک', [
+			{
+				blocks: [
+					node('cols', 'grid', { columns: { base: '1', tablet: '3' } }, [
+						{ ...leaf('signup', 'form', { title: 'ثبت‌نام', target: 'lead' }), ...(variant === 'compact' && { variant }) },
+						text('beside-1', 'ستون دوم.'),
+						text('beside-2', 'ستون سوم.')
+					])
+				]
+			}
+		]);
+		for (const width of [360, 768, 1280]) {
+			await page.setViewportSize({ width, height: 900 });
+			await page.goto(`${site}/narrow-form-${variant}`);
+			await page.evaluate(() => document.fonts.ready);
+			const form = (await page.locator('main form.lead').boundingBox())!;
+			const inputs = page.locator('main form.lead :is([name=name], [name=phone], [name=message])');
+			await expect(inputs).toHaveCount(variant === 'compact' ? 2 : 3);
+			for (const input of await inputs.all()) {
+				const box = (await input.boundingBox())!;
+				expect(box.x, `${width}: starts inside the form`).toBeGreaterThanOrEqual(form.x - 0.5);
+				expect(box.x + box.width, `${width}: ends inside the form`).toBeLessThanOrEqual(form.x + form.width + 0.5);
+			}
+			const [scroll, inner] = await page.evaluate(() => [document.documentElement.scrollWidth, window.innerWidth]);
+			expect(scroll, `${width}: no sideways scroll`).toBeLessThanOrEqual(inner);
 		}
-	]);
-	for (const width of [360, 768, 1280]) {
-		await page.setViewportSize({ width, height: 900 });
-		await page.goto(`${site}/narrow-form`);
-		await page.evaluate(() => document.fonts.ready);
-		const form = (await page.locator('form.lead-compact').boundingBox())!;
-		const inputs = page.locator('form.lead-compact input:is([name=name], [name=phone])');
-		await expect(inputs).toHaveCount(2);
-		for (const input of await inputs.all()) {
-			const box = (await input.boundingBox())!;
-			expect(box.x, `${width}: starts inside the form`).toBeGreaterThanOrEqual(form.x - 0.5);
-			expect(box.x + box.width, `${width}: ends inside the form`).toBeLessThanOrEqual(form.x + form.width + 0.5);
-		}
-		const [scroll, inner] = await page.evaluate(() => [document.documentElement.scrollWidth, window.innerWidth]);
-		expect(scroll, `${width}: no sideways scroll`).toBeLessThanOrEqual(inner);
-	}
-});
+	});

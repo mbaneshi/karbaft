@@ -5,14 +5,15 @@ export const entry: CatalogEntry = {
 	id: 'screen-guide',
 	kind: 'pattern',
 	surface: 'dashboard',
-	version: '1.0.0',
+	version: '1.1.0',
 	title: 'راهنمای صفحه',
 	summary:
 		"What a screen is for: one sentence on why, one example and three steps, with «فهمیدم» to close it. Closed once, it stays closed for that address (this browser's storage) and a small button reopens it. `PageHeader` draws it from `lib/messages/guides.ts`; screens pass nothing.",
 	component: ScreenGuide,
 	props: [
 		{ name: 'path', type: 'string', required: true, doc: 'The dashboard address the choice to close is remembered for.' },
-		{ name: 'text', type: 'ScreenGuideText', required: true, doc: '{ why, example, steps: [3] } in Persian.' }
+		{ name: 'text', type: 'ScreenGuideText', required: true, doc: '{ why, example, steps: [3] } in Persian.' },
+		{ name: 'folded', type: 'boolean', doc: 'Default false. True: one line with the button that opens it, without remembering anything.' }
 	],
 	variants: ['open', 'closed'],
 	slots: [],

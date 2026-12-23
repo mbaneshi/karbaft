@@ -122,6 +122,7 @@ describe('menu registry', () => {
 		const s = sections.find((x) => x.id === 'booking');
 		expect(s?.items.map((e) => [e.href, e.advanced === true])).toEqual([
 			['/appointments', false],
+			['/appointments/closed', false],
 			['/e/provider', false],
 			['/e/service', false],
 			['/e/availability_rule', false],

@@ -906,11 +906,15 @@ leaves the site suspended behind its paused page and its copy in
 `/var/lib/karb-agent/runner/<id>/`; the journal says
 `failed at <step>; everything is kept for a person`.
 
-1. Read why: `sudo journalctl -u karb-job-runner --since -1h --no-pager` and
-   `sudo cat /var/lib/karb-agent/state/<id>`.
+1. Read why: `sudo journalctl -t karb-job-runner --since -1h --no-pager` and
+   `sudo cat /var/lib/karb-agent/state/<id>`. By tag (`-t`), so the line a
+   release printed while laying out the pack (for example a vars line it
+   refused) is there too.
 2. If the step was `ready` (smoke failed), the site may be usable after a
    fix; otherwise remove it.
 3. Remove, in this order (G9): `sudo karb-ctl remove <site>`, then the site's
    line out of `/etc/karb/instances` (copy first), then the line out of
    `/var/lib/karb-agent/provisioned` if present.
-4. A new attempt is a new request with a new name.
+4. A new attempt is a new request. It may carry the same name: the runner
+   clears the half-built site first and keeps what it held under
+   `/var/lib/karb-agent/runner/<id>/cleared`; step 3 is then not needed.

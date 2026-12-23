@@ -28,6 +28,10 @@ export const OVERVIEW = bilingual({
 	backupOverdue: 'پشتیبان روزانه گرفته نشده',
 	alertsUnheard: 'درخواست‌ها می‌رسند ولی به کسی خبر داده نمی‌شود؛ اعلان‌ها را تنظیم کنید',
 
+	/** The line at the top of home while no alert can reach anyone. */
+	alertsAsk: 'هنوز خبری به شما نمی‌رسد؛ شمارهٔ موبایل را وارد کنید',
+	alertsOurs: 'شمارهٔ شما ثبت شده، ولی پیامک این سایت هنوز وصل نیست. این قسمت با ماست، نه با شما.',
+
 	version: 'نسخه',
 	build: 'ساخت ',
 	backup: 'آخرین پشتیبان',

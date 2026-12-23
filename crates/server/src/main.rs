@@ -1132,10 +1132,26 @@ async fn pack_apply(
     {
         println!("direction {}: {}", chosen.id, chosen.label);
     }
+    let client_file = vars.is_some();
     let vars = match vars {
         Some(path) => PackVars::from_file(path)?,
         None => PackVars::default(),
     };
+    for note in pack::arrange(&mut pack, &vars)? {
+        println!("{note}");
+    }
+    // A details file without sample data is a customer's own site.
+    if client_file
+        && !demo
+        && !public_sample
+        && vars.open.is_none()
+        && pack::without_sample_hours(&mut pack)
+    {
+        println!(
+            "booking hours: none were given, so the pack's sample hours are not added \
+             and booking offers no times until they are set"
+        );
+    }
     let want_demo = demo;
     let demo = match demo {
         true => karb_server::pack_demo::Demo::of(&pack)?,
@@ -1151,10 +1167,28 @@ async fn pack_apply(
         vec![Box::new(karb_core::site::SiteModule)];
     modules.extend(karb_modules::all());
     let state = karb_server::app::build_state(config, modules, caps).await?;
+    // Hours are only ever added, so a second set would offer the times of
+    // both: a site that has some keeps them as they are.
+    if vars.open.is_some() {
+        let has: bool =
+            sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM appointments_availability_rule)")
+                .fetch_one(&state.pool)
+                .await?;
+        if has && pack::without_sample_hours(&mut pack) {
+            println!("booking hours: the site already has some; they are left as they are");
+        }
+    }
     let changes =
         karb_server::pack_demo::apply(&state, &pack, &vars, demo.as_ref(), dry_run).await?;
     for change in &changes {
         println!("{change}");
+    }
+    if client_file && !want_demo && !dry_run {
+        let left = pack::sample_strings(&state).await?;
+        if !left.is_empty() {
+            println!("sample text still on the site:");
+            left.iter().for_each(|line| println!("{line}"));
+        }
     }
     // After the pack: a refused apply switches nothing.
     if public_sample {

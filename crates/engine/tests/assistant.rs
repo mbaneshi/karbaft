@@ -2586,7 +2586,16 @@ async fn paused_mid_turn(role: Option<&str>) {
     .unwrap();
     during.go.notify_one();
     let r = turn.await.unwrap();
-    assert!(matches!(r, Err(ChatError::Paused)), "{r:?}");
+    // No wallet: the turn is unfinished and nothing was taken.
+    assert!(
+        matches!(
+            r,
+            Err(ChatError::Stopped {
+                charged_rial: Some(0)
+            })
+        ),
+        "{r:?}"
+    );
     assert_eq!(t.fake.seen.lock().unwrap().len(), 1);
     assert_eq!(count(&t, "SELECT COUNT(*) FROM changeset").await, 0);
     assert_eq!(count(&t, "SELECT COUNT(*) FROM agent_message").await, 0);
@@ -2612,6 +2621,34 @@ async fn pause_agents_stops_a_chat_between_two_model_calls() {
 #[tokio::test]
 async fn pause_role_assistant_stops_the_chat() {
     paused_mid_turn(Some(ASSISTANT_ROLE)).await;
+}
+
+/// Stops the agents while a paid model call is running.
+async fn charged_when_stopped(answer: Result<AiResponse, CapabilityError>) -> Option<i64> {
+    let mut t = setup(vec![]).await;
+    fund(&t, 200_000).await;
+    t.fake.script.lock().unwrap().push_back(answer);
+    let during = held_model(&mut t).await;
+    let (assistant, owner) = (t.assistant.clone(), t.owner.clone());
+    let turn = tokio::spawn(async move { run_turn(&assistant, &owner, None, "عوض کن").await });
+    during.entered.notified().await;
+    control(&t).pause_agents(&t.human, true).await.unwrap();
+    during.go.notify_one();
+    match turn.await.unwrap() {
+        Err(ChatError::Stopped { charged_rial }) => charged_rial,
+        other => panic!("{other:?}"),
+    }
+}
+
+#[tokio::test]
+async fn a_turn_stopped_half_way_says_what_the_wallet_paid() {
+    // Stopped before the tool the model asked for.
+    let mut asked = priced("", 3_000).unwrap();
+    asked.tool_calls = call("page__set_block", "{}").unwrap().tool_calls;
+    assert_eq!(charged_when_stopped(Ok(asked)).await, Some(3_000));
+    // Stopped after the answer, before anything was filed.
+    let answered = priced("آماده شد.", 4_000);
+    assert_eq!(charged_when_stopped(answered).await, Some(4_000));
 }
 
 #[tokio::test]
@@ -2893,12 +2930,8 @@ async fn a_slow_model_call_keeps_its_run_leased() {
     assert_eq!(t.fake.seen.lock().unwrap().len(), 1);
 }
 
-/// The same site, asked through the kernel's turn and through the engine,
-/// sends the model the same request.
-#[tokio::test]
-async fn the_model_is_sent_what_the_kernel_sent() {
-    let t = setup_with(vec![text("یک"), text("دو")], true).await;
-    let records = t.deps.reads.records.clone().unwrap();
+/// What the kernel's own turn works with, on the same site.
+fn kernel_deps(t: &T) -> karb_core::agent::AgentDeps {
     let kernel = karb_core::agent::AgentDeps::new(
         t.pool.clone(),
         t.deps.gate.clone(),
@@ -2907,8 +2940,19 @@ async fn the_model_is_sent_what_the_kernel_sent() {
         t.deps.reads.settings.clone(),
         t.deps.reads.entities.clone(),
         t.deps.reads.page.clone(),
-    )
-    .with_record_proposals(records.proposals, records.defs.into_values().collect());
+    );
+    match t.deps.reads.records.clone() {
+        Some(r) => kernel.with_record_proposals(r.proposals, r.defs.into_values().collect()),
+        None => kernel,
+    }
+}
+
+/// The same site, asked through the kernel's turn and through the engine,
+/// sends the model the same request.
+#[tokio::test]
+async fn the_model_is_sent_what_the_kernel_sent() {
+    let t = setup_with(vec![text("یک"), text("دو")], true).await;
+    let kernel = kernel_deps(&t);
     let agent = Ctx::system(Actor::agent_for(&t.owner));
     agent::run_turn(&kernel, &agent, None, "سلام").await.unwrap();
     run_turn(&t.assistant, &t.owner, None, "سلام").await.unwrap();
@@ -2917,6 +2961,46 @@ async fn the_model_is_sent_what_the_kernel_sent() {
         serde_json::to_value(&seen[0]).unwrap(),
         serde_json::to_value(&seen[1]).unwrap()
     );
+}
+
+/// `read__page` answers the same on both paths, style problems included.
+#[tokio::test]
+async fn read_page_answers_what_the_kernel_answers() {
+    let t = setup(vec![]).await;
+    sqlx::query(
+        "UPDATE site_page SET data = json_set(data, '$.doc.sections[0].blocks[0].style',
+                                             json('{\"nope\": 1}'))
+         WHERE id = ?",
+    )
+    .bind(&t.page_id)
+    .execute(&t.pool)
+    .await
+    .unwrap();
+    let read = || call("read__page", &json!({"id": t.page_id}).to_string());
+    t.fake
+        .script
+        .lock()
+        .unwrap()
+        .extend([read(), text("یک"), read(), text("دو")]);
+    let agent = Ctx::system(Actor::agent_for(&t.owner));
+    agent::run_turn(&kernel_deps(&t), &agent, None, "بخوان")
+        .await
+        .unwrap();
+    run_turn(&t.assistant, &t.owner, None, "بخوان")
+        .await
+        .unwrap();
+    let seen = t.fake.seen.lock().unwrap().clone();
+    // The second and fourth requests carry what the read returned.
+    let answer = |i: usize| {
+        let last = seen[i].messages.last().unwrap();
+        assert_eq!(last.role, Role::Tool);
+        serde_json::from_str::<Value>(&last.content).unwrap()
+    };
+    assert_eq!(
+        answer(1)["style_problems"],
+        json!([["/doc/sections/0/blocks/0/style/nope", "style.unknown"]])
+    );
+    assert_eq!(answer(1), answer(3));
 }
 
 // ---- the retention sweep (G3) ----

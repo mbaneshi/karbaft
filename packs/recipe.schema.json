@@ -22,6 +22,12 @@
             "null"
           ]
         },
+        "council_number": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "hours": {
           "type": [
             "string",

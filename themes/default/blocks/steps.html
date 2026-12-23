@@ -1,0 +1,3 @@
+{#- Numbered steps that light one after another as the visitor scrolls (UI primitives package B1); the lighting is decoration, the list is a real list. -#}
+{%- set items = block.props["items"] -%}
+{%- if items %}<ol id="{{ block.id }}" class="block l l-steps" data-n="{{ items|length }}"{% if block.props.label %} aria-label="{{ block.props.label }}"{% endif %}{% for a in block.attrs %} {{ a[0] }}="{{ a[1] }}"{% endfor %}>{% for it in items %}<li data-i="{{ loop.index0 }}"><span class="step-badge" aria-hidden="true"></span><div class="step-body"><strong class="step-title">{{ it.title }}</strong>{% if it.text %}<p class="step-text">{{ it.text }}</p>{% endif %}</div></li>{% endfor %}</ol>{% endif -%}

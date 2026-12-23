@@ -77,7 +77,7 @@ const UNDER_OWNER_EVENT: &[&str] = &["document", "document_version", "document_p
 /// Pure reads: they write nothing, so K1 holds for them trivially and the
 /// fault injection has nothing to bite on. K3 still runs them.
 /// `appointment.find_slots`: free times only, no personal data, no event.
-/// `appointment.day`: the schedule, read-only.
+/// `appointment.day`, `appointment.upcoming`: the schedule, read-only.
 /// `crm.outreach.check`: whether a draft would be approved, on a read snapshot.
 /// `lead.followup.check`: whether a lead still waits for a follow-up; a yes or
 /// no, nothing about the person, no event.
@@ -90,8 +90,11 @@ const UNDER_OWNER_EVENT: &[&str] = &["document", "document_version", "document_p
 const READS: &[&str] = &[
     #[cfg(feature = "content")]
     "content.publication.list",
+    #[cfg(feature = "content")]
+    "content.plan.week",
     "appointment.find_slots",
     "appointment.day",
+    "appointment.upcoming",
     "appointment.hours.get",
     "crm.outreach.check",
     #[cfg(feature = "leads")]
@@ -792,10 +795,29 @@ async fn outreach_parents(w: &World) {
 }
 
 /// Runs `cmd` as the owner (setup); panics on failure.
+/// Commands only the job runner itself may run: the owner is refused.
+const JOB_ONLY: &[&str] = &[
+    "content.publication.record",
+    "content.publication.claim",
+    "content.publication.finish",
+];
+
+/// The caller `cmd` is run as: the owner, or the job runner.
+fn caller(w: &World, cmd: &str) -> Ctx {
+    if JOB_ONLY.contains(&cmd) {
+        Ctx {
+            actor: Actor::job(&["content:record", "content:deliver"]),
+            ..w.owner.clone()
+        }
+    } else {
+        w.owner.clone()
+    }
+}
+
 async fn run_owner(w: &World, cmd: &str, input: Value) -> Value {
     w.state
         .commands
-        .run(&w.owner, cmd, input)
+        .run(&caller(w, cmd), cmd, input)
         .await
         .unwrap_or_else(|e| panic!("{cmd}: {e:?}"))
 }
@@ -1065,6 +1087,21 @@ async fn prepare(w: &World, name: &str) -> Value {
             }
         }
         "content.publication.list" => json!({}),
+        // The week plan (#388): a draft post and a day far enough ahead.
+        "content.plan.add" => {
+            json!({"post_id": content_draft(w).await, "channel": "site", "day": "2999-01-01"})
+        }
+        "content.plan.move" | "content.plan.cancel" => {
+            let add =
+                json!({"post_id": content_draft(w).await, "channel": "site", "day": "2999-01-01"});
+            let id = run_owner(w, "content.plan.add", add).await["id"].clone();
+            if name == "content.plan.move" {
+                json!({"id": id, "day": "2999-01-02"})
+            } else {
+                json!({"id": id})
+            }
+        }
+        "content.plan.week" => json!({}),
         // A post that was created published, told as its subscription tells it.
         "content.publication.record" => {
             let id = content_post(w).await;
@@ -1095,6 +1132,7 @@ async fn prepare(w: &World, name: &str) -> Value {
         }
         "appointment.find_slots" => json!({}),
         "appointment.day" => json!({"date": "2026-12-12"}),
+        "appointment.upcoming" => json!({}),
         "appointment.hours.get" => {
             appointment_clinic(w).await;
             json!({})
@@ -1537,6 +1575,17 @@ async fn prepare(w: &World, name: &str) -> Value {
             json!({"id": key["id"]})
         }
         // The owner holds a key and their password changes after it was made.
+        "mcp.api.sweep" => {
+            sqlx::query(
+                "INSERT OR REPLACE INTO mcp_api_idempotency \
+                 (key_id, idempotency_key, request_hash, created_at) \
+                 VALUES ('k', 'k', '', '2000-01-01T00:00:00.000Z')",
+            )
+            .execute(&w.state.pool)
+            .await
+            .unwrap();
+            json!({})
+        }
         "mcp.key.revoke_for_user" => {
             run_owner(w, "mcp.key.create", json!({"label": "k1"})).await;
             json!({"entity_type": "user", "entity_id": "owner-1",
@@ -1891,6 +1940,13 @@ async fn content_post(w: &World) -> String {
     out["id"].as_str().unwrap().to_owned()
 }
 
+/// An unpublished post of its own.
+async fn content_draft(w: &World) -> String {
+    let data = json!({"slug": "k1-draft", "title": "پیش‌نویس", "body": "متن", "published": false});
+    let out = run_owner(w, "post.create", json!({ "data": data })).await;
+    out["id"].as_str().unwrap().to_owned()
+}
+
 /// The input of a generic entity command (`<type>.<verb>`), after its setup.
 async fn generic_input(w: &World, type_: &str, verb: &str) -> Value {
     match verb {
@@ -2044,7 +2100,7 @@ async fn run_ok(name: &str) -> Run {
     let input = prepare(&w, name).await;
     w.calls.take();
     let before = snapshot(&w.state.pool).await;
-    let out = w.state.commands.run(&w.owner, name, input).await;
+    let out = w.state.commands.run(&caller(&w, name), name, input).await;
     assert!(out.is_ok(), "{name}: the fixture must succeed: {out:?}");
     let after = snapshot(&w.state.pool).await;
     Run {
@@ -2071,7 +2127,7 @@ async fn run_with_cause(name: &str) -> CauseRun {
     let input = prepare(&w, name).await;
     let ctx = Ctx {
         cause: Some(format!("probe:{name}")),
-        ..w.owner.clone()
+        ..caller(&w, name)
     };
     let before = snapshot(&w.state.pool).await;
     let mark: i64 = sqlx::query_scalar("SELECT COALESCE(MAX(seq), 0) FROM event_log")
@@ -2114,7 +2170,7 @@ async fn assert_atomic(name: &str, target: &str, at: usize) {
     let input = prepare(&w, name).await;
     let before = snapshot(&w.state.pool).await;
     arm(&w.state.pool, target, at).await;
-    let out = w.state.commands.run(&w.owner, name, input).await;
+    let out = w.state.commands.run(&caller(&w, name), name, input).await;
     arm(&w.state.pool, target, 0).await;
     assert!(
         out.is_err() || LEFT_FOR_NEXT_PASS.contains(&name),
@@ -2186,6 +2242,9 @@ const CAUSE_NOT_APPLICABLE: &[&str] = &[
     // A list of what was sent to a channel: read only.
     #[cfg(feature = "content")]
     "content.publication.list",
+    // One week of the plan: read only.
+    #[cfg(feature = "content")]
+    "content.plan.week",
     // The generated reads for agents (`x-agent` fields). Each is read only
     // and writes its audit event (field names, no values) and nothing else.
     #[cfg(feature = "leads")]
@@ -2220,6 +2279,8 @@ const CAUSE_NOT_APPLICABLE: &[&str] = &[
     // day's schedule.
     #[cfg(feature = "appointments")]
     "appointment.day",
+    #[cfg(feature = "appointments")]
+    "appointment.upcoming",
     #[cfg(feature = "appointments")]
     "appointment.find_slots",
     #[cfg(feature = "appointments")]

@@ -12,7 +12,7 @@
     "look": "soft",
     "type_pair": "lalezar-vazirmatn",
     "roundness": "round",
-    "density": "compact",
+    "density": "comfortable",
     "motion": "subtle",
     "derivation_version": 1,
     "scales": {
@@ -52,11 +52,6 @@
         "name": "بلیچینگ (سفید کردن)",
         "price": null,
         "note": "سفید کردن دندان در مطب."
-      },
-      {
-        "name": "مشاورهٔ ایمپلنت",
-        "price": null,
-        "note": "بررسی شرایط و برآورد هزینهٔ ایمپلنت."
       }
     ],
     "area": "{{city}}",
@@ -67,9 +62,9 @@
   },
   "site": {
     "name": "{{business_name|مطب دندانپزشکی دکتر نمونه}}",
-    "tagline": "{{tagline|لبخند سالم، با برنامهٔ درمان روشن}}",
+    "tagline": "{{tagline|معاینه و درمان دندان}}",
     "primary_color": "#0E6E6E",
-    "show_tagline": true
+    "show_tagline": false
   },
   "phone": {
     "fold_menu": true
@@ -93,17 +88,19 @@
         "href": "/contact"
       }
     ],
-    "header_cta_label": "درخواست نوبت",
+    "header_cta_label": "درخواست",
     "header_cta_href": "/contact",
     "footer_variant": "columns",
+    "footer_note": "{{council_line?}}",
+    "footer_credit_hidden": true,
     "footer_links": [
       {
         "label": "اینستاگرام",
-        "href": "{{instagram|#}}"
+        "href": "{{instagram?}}"
       },
       {
-        "label": "بله (نمونه)",
-        "href": "#"
+        "label": "بله",
+        "href": "{{bale?}}"
       },
       {
         "label": "حریم خصوصی",
@@ -119,11 +116,22 @@
       "doc": {
         "sections": [
           {
-            "band": "brand",
-            "width": "full",
+            "spacing": "tight",
             "blocks": [
               {
-                "id": "t19",
+                "id": "open-art-phone",
+                "type": "image",
+                "props": {
+                  "image_src": "/static/drawings/room-tooth-still.svg",
+                  "image_alt": "نقاشی اتاق درمان روشن با یونیت دندان‌پزشکی"
+                },
+                "variant": "contained",
+                "style": {
+                  "hide_from": "tablet"
+                }
+              },
+              {
+                "id": "open-grid",
                 "type": "grid",
                 "props": {},
                 "style": {
@@ -136,7 +144,7 @@
                 },
                 "children": [
                   {
-                    "id": "t16",
+                    "id": "open-words",
                     "type": "stack",
                     "props": {},
                     "style": {
@@ -145,49 +153,36 @@
                     },
                     "children": [
                       {
-                        "id": "t1",
+                        "id": "open-h",
                         "type": "heading",
                         "props": {
-                          "text": "{{tagline|لبخند سالم، با برنامهٔ درمان روشن}}",
+                          "text": "{{business_name|مطب دندانپزشکی دکتر نمونه}}",
                           "level": 1
                         },
                         "style": {
-                          "enter": "rise"
+                          "size": "2xl"
                         }
                       },
                       {
-                        "id": "t2",
+                        "id": "open-p",
                         "type": "paragraph",
                         "props": {
-                          "text": "{{business_name|مطب دندانپزشکی دکتر نمونه}}"
-                        },
-                        "style": {
-                          "enter": "rise"
+                          "text": "دندانپزشکی در {{city|شهر شما}}؛ درخواست نوبت را همین‌جا بفرستید."
                         },
                         "variant": "lead"
                       },
                       {
-                        "id": "facts",
-                        "type": "text",
-                        "props": {
-                          "markdown": "**کجا** {{address|خیابان نمونه، ساختمان پزشکان نمونه، طبقهٔ ۲ (نشانی نمونه)}}\n\n**کی** {{hours|شنبه تا چهارشنبه ۹ تا ۱۳ و ۱۶ تا ۲۰ (نمونه)}}\n\n**چطور** درخواست نوبت بفرستید تا هماهنگ کنیم."
-                        },
-                        "style": {
-                          "enter": "rise"
-                        }
-                      },
-                      {
-                        "id": "t14",
+                        "id": "open-btns",
                         "type": "stack",
                         "props": {},
                         "style": {
                           "direction": "row",
                           "gap": "s",
-                          "enter": "rise"
+                          "align": "center"
                         },
                         "children": [
                           {
-                            "id": "t12",
+                            "id": "open-b1",
                             "type": "button",
                             "props": {
                               "label": "درخواست نوبت",
@@ -196,7 +191,7 @@
                             }
                           },
                           {
-                            "id": "t13",
+                            "id": "open-b2",
                             "type": "button",
                             "props": {
                               "label": "تماس",
@@ -205,29 +200,56 @@
                             }
                           }
                         ]
+                      },
+                      {
+                        "id": "open-permit",
+                        "type": "box",
+                        "props": {},
+                        "style": {
+                          "surface": "muted",
+                          "pad": "l",
+                          "radius": "card"
+                        },
+                        "children": [
+                          {
+                            "id": "open-permit-h",
+                            "type": "heading",
+                            "props": {
+                              "text": "مشخصات مطب",
+                              "level": 2
+                            },
+                            "style": {
+                              "size": "lg"
+                            }
+                          },
+                          {
+                            "id": "open-facts",
+                            "type": "facts",
+                            "variant": "rows",
+                            "props": {
+                              "items": [
+                                {
+                                  "term": "ساعت",
+                                  "value": "{{hours|شنبه تا چهارشنبه ۹ تا ۱۳ و ۱۶ تا ۲۰ (نمونه)}}"
+                                }
+                              ]
+                            }
+                          }
+                        ]
                       }
                     ]
                   },
                   {
-                    "id": "t18",
-                    "type": "box",
-                    "props": {},
-                    "style": {
-                      "surface": "muted",
-                      "pad": "m",
-                      "radius": "card"
+                    "id": "open-art",
+                    "type": "image",
+                    "props": {
+                      "image_src": "/static/drawings/room-tooth-still.svg",
+                      "image_alt": "نقاشی اتاق درمان روشن با یونیت دندان‌پزشکی"
                     },
-                    "children": [
-                      {
-                        "id": "t17",
-                        "type": "image",
-                        "props": {
-                          "image_src": "/static/drawings/hero-tooth.svg",
-                          "image_alt": "نقاشی یک دندان"
-                        },
-                        "variant": "contained"
-                      }
-                    ]
+                    "variant": "contained",
+                    "style": {
+                      "hide_below": "tablet"
+                    }
                   }
                 ]
               }
@@ -260,8 +282,8 @@
                     "id": "t21",
                     "type": "image",
                     "props": {
-                      "image_src": "/static/drawings/room-tooth-still.svg",
-                      "image_alt": "نقاشی اتاق مطب"
+                      "image_src": "/static/drawings/treat-exam-still.svg",
+                      "image_alt": "نقاشی ابزار معاینهٔ دندان"
                     },
                     "variant": "contained"
                   },
@@ -286,7 +308,7 @@
                         "type": "contact",
                         "props": {
                           "address": "{{address|خیابان نمونه، ساختمان پزشکان نمونه، طبقهٔ ۲ (نشانی نمونه)}}",
-                          "phone": "{{phone?}}",
+                          "phone": "{{phone|071-00000000}}",
                           "mobile": "{{mobile|0900-000-0000}}",
                           "map_href": "{{map_link?}}"
                         }
@@ -301,7 +323,7 @@
                               "hours": "{{hours|شنبه تا چهارشنبه ۹ تا ۱۳ و ۱۶ تا ۲۰ (نمونه)}}"
                             }
                           ],
-                          "note": "در تعطیلات رسمی مطب بسته است (نمونه)."
+                          "note": "{{holidays?}}"
                         },
                         "variant": "compact"
                       }
@@ -835,45 +857,6 @@
                         "variant": "muted"
                       }
                     ]
-                  },
-                  {
-                    "id": "t76",
-                    "type": "box",
-                    "props": {},
-                    "style": {
-                      "surface": "light",
-                      "pad": "s",
-                      "radius": "card",
-                      "enter": "rise",
-                      "hover": "lift"
-                    },
-                    "children": [
-                      {
-                        "id": "t73",
-                        "type": "image",
-                        "props": {
-                          "image_src": "/static/drawings/treat-implant-still.svg",
-                          "image_alt": "ایمپلنت"
-                        },
-                        "variant": "contained"
-                      },
-                      {
-                        "id": "t74",
-                        "type": "paragraph",
-                        "props": {
-                          "text": "ایمپلنت"
-                        },
-                        "variant": "strong"
-                      },
-                      {
-                        "id": "t75",
-                        "type": "paragraph",
-                        "props": {
-                          "text": "جایگزینی دندان ازدست‌رفته."
-                        },
-                        "variant": "muted"
-                      }
-                    ]
                   }
                 ]
               },
@@ -920,7 +903,8 @@
                       "answer": "هزینه پس از معاینه گفته می‌شود."
                     }
                   ]
-                }
+                },
+                "variant": "accordion"
               }
             ],
             "width": "narrow"
@@ -997,11 +981,6 @@
                       "name": "بلیچینگ (سفید کردن)",
                       "description": "سفید کردن دندان در مطب.",
                       "price": "پس از معاینه"
-                    },
-                    {
-                      "name": "مشاورهٔ ایمپلنت",
-                      "description": "بررسی شرایط و برآورد هزینهٔ ایمپلنت.",
-                      "price": "تماس بگیرید"
                     }
                   ]
                 },
@@ -1065,7 +1044,7 @@
                     "props": {
                       "title": "نشانی و تماس",
                       "address": "{{address|خیابان نمونه، ساختمان پزشکان نمونه، طبقهٔ ۲ (نشانی نمونه)}}",
-                      "phone": "{{phone?}}",
+                      "phone": "{{phone|071-00000000}}",
                       "mobile": "{{mobile|0900-000-0000}}",
                       "map_href": "{{map_link?}}"
                     },
@@ -1082,7 +1061,7 @@
                           "hours": "{{hours|شنبه تا چهارشنبه ۹ تا ۱۳ و ۱۶ تا ۲۰ (نمونه)}}"
                         }
                       ],
-                      "note": "در تعطیلات رسمی مطب بسته است (نمونه)."
+                      "note": "{{holidays?}}"
                     },
                     "variant": "table"
                   }

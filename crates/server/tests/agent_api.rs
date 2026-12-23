@@ -517,3 +517,162 @@ async fn a_page_context_is_checked() {
     assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
     assert_eq!(body["code"], "auth.forbidden");
 }
+
+/// One stored message, as a turn would have left it.
+async fn stored(t: &T, id: &str, owner: &str, seq: i64, role: &str, content: &str, at: &str) {
+    sqlx::query(
+        "INSERT INTO agent_message (conversation_id, owner, seq, role, content, at)
+         VALUES (?, ?, ?, ?, ?, ?)",
+    )
+    .bind(id)
+    .bind(owner)
+    .bind(seq)
+    .bind(role)
+    .bind(
+        json!({"role": role, "content": content, "tool_calls": [], "tool_call_id": null})
+            .to_string(),
+    )
+    .bind(at)
+    .execute(&t.state.pool)
+    .await
+    .unwrap();
+}
+
+async fn sub_of(t: &T, username: &str) -> String {
+    sqlx::query_scalar("SELECT id FROM users WHERE username = ?")
+        .bind(username)
+        .fetch_one(&t.state.pool)
+        .await
+        .unwrap()
+}
+
+#[tokio::test]
+async fn the_conversation_list_is_the_persons_own_newest_twenty() {
+    let t = setup(Capabilities::default()).await;
+    let owner = sub_of(&t, "owner").await;
+    let uri = "/v1/agent/conversations";
+    let (status, body) = call(&t.app, "GET", uri, None, None).await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED, "{body}");
+    let (status, body) = call(&t.app, "GET", uri, Some(&t.owner), None).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body, json!({"conversations": []}));
+
+    for n in 1..=21 {
+        let id = format!("c{n:02}");
+        let at = format!("2026-01-{n:02}T00:00:00.000Z");
+        stored(&t, &id, &owner, 1, "user", &format!("پرسش {n}"), &at).await;
+    }
+    // The oldest is written in again: the last message's time orders it.
+    let late = "2026-02-01T00:00:00.000Z";
+    stored(&t, "c01", &owner, 2, "assistant", "پاسخ", late).await;
+    stored(&t, "c01", &owner, 3, "user", "ادامه", late).await;
+    // Somebody else's, and one with two owners, are never listed.
+    let newest = "2026-03-01T00:00:00.000Z";
+    stored(&t, "theirs", "somebody", 1, "user", "۰۹۱۲", newest).await;
+    stored(&t, "mixed", &owner, 1, "user", "۰۹۱۳", newest).await;
+    stored(&t, "mixed", "somebody", 2, "user", "۰۹۱۴", newest).await;
+
+    let (status, body) = call(&t.app, "GET", uri, Some(&t.owner), None).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let list = body["conversations"].as_array().unwrap();
+    let ids: Vec<&str> = list.iter().map(|c| c["id"].as_str().unwrap()).collect();
+    let mut expected = vec!["c01".to_owned()];
+    expected.extend((3..=21).rev().map(|n| format!("c{n:02}")));
+    assert_eq!(ids, expected);
+    assert_eq!(
+        list[0],
+        json!({"id": "c01", "title": "پرسش 1", "updated_at": late})
+    );
+    assert!(!body.to_string().contains("۰۹۱"));
+}
+
+#[tokio::test]
+async fn a_conversation_title_is_the_typed_words_cut_to_sixty_characters() {
+    let t = setup(Capabilities::default()).await;
+    let owner = sub_of(&t, "owner").await;
+    let long = "ی".repeat(80);
+    let with_context = "[context] The owner is editing a page.\nتیتر را\nکوتاه کن";
+    for (day, id, content) in [
+        (4, "long", long.as_str()),
+        (3, "context", with_context),
+        (2, "only-context", "[context] The owner is editing a page."),
+        (1, "empty", ""),
+    ] {
+        let at = format!("2026-01-0{day}T00:00:00.000Z");
+        stored(&t, id, &owner, 1, "user", content, &at).await;
+        // A later message never gives the title.
+        stored(&t, id, &owner, 2, "user", "بعدی", &at).await;
+    }
+    let (status, body) = call(
+        &t.app,
+        "GET",
+        "/v1/agent/conversations",
+        Some(&t.owner),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let titles: Vec<&str> = body["conversations"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|c| c["title"].as_str().unwrap())
+        .collect();
+    assert_eq!(
+        titles,
+        ["ی".repeat(60).as_str(), "تیتر را کوتاه کن", "", ""]
+    );
+}
+
+#[tokio::test]
+async fn a_chat_shows_in_its_persons_list_only_with_the_right_to_chat() {
+    let f = fake(vec![Ok(AiResponse {
+        content: "سلام.".into(),
+        tool_calls: vec![],
+        usage: None,
+    })]);
+    let t = setup(Capabilities::default().with_ai(f)).await;
+    let (status, sent) = call(
+        &t.app,
+        "POST",
+        "/v1/agent/chat",
+        Some(&t.owner),
+        Some(json!({"text": "تیتر را کوتاه کن",
+                    "context": {"type": "page", "id": t.page_id}})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{sent}");
+    let uri = "/v1/agent/conversations";
+    let (_, body) = call(&t.app, "GET", uri, Some(&t.owner), None).await;
+    let list = body["conversations"].as_array().unwrap();
+    assert_eq!(list.len(), 1, "{body}");
+    assert_eq!(list[0]["id"], sent["conversation_id"]);
+    assert_eq!(list[0]["title"], "تیتر را کوتاه کن");
+    assert!(list[0]["updated_at"].as_str().unwrap().ends_with('Z'));
+
+    // Made at run time: no secret literal in the source.
+    let password = format!("pw-{:016x}", rand::random::<u64>());
+    create_user(&t.state.pool, "other", &password, "admin")
+        .await
+        .unwrap();
+    let other = login_with(&t.app, "other", &password).await;
+    let (_, body) = call(&t.app, "GET", uri, Some(&other), None).await;
+    assert_eq!(body, json!({"conversations": []}));
+
+    sqlx::query(
+        "INSERT INTO roles (id, name, perms) VALUES ('r-editor', 'editor', '[\"page:*\"]')",
+    )
+    .execute(&t.state.pool)
+    .await
+    .unwrap();
+    create_user(&t.state.pool, "editor", &password, "editor")
+        .await
+        .unwrap();
+    let editor = login_with(&t.app, "editor", &password).await;
+    let (by_id, _) = call(&t.app, "GET", &format!("{uri}/x"), Some(&editor), None).await;
+    let (listed, _) = call(&t.app, "GET", uri, Some(&editor), None).await;
+    assert_eq!(
+        listed == StatusCode::FORBIDDEN,
+        by_id == StatusCode::FORBIDDEN
+    );
+}

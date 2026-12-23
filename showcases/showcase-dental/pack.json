@@ -15,7 +15,7 @@
     "look": "soft",
     "type_pair": "lalezar-vazirmatn",
     "roundness": "round",
-    "density": "compact",
+    "density": "comfortable",
     "motion": "subtle",
     "derivation_version": 1,
     "scales": {
@@ -55,11 +55,6 @@
         "name": "بلیچینگ (سفید کردن)",
         "price": null,
         "note": "سفید کردن دندان در مطب."
-      },
-      {
-        "name": "مشاورهٔ ایمپلنت",
-        "price": null,
-        "note": "بررسی شرایط و برآورد هزینهٔ ایمپلنت."
       }
     ],
     "area": "{{city}}",
@@ -72,7 +67,7 @@
     "name": "مطب دکتر نمونه",
     "tagline": "{{tagline|نوبت آنلاین، بدون انتظار پشت تلفن}}",
     "primary_color": "#0E6E6E",
-    "show_tagline": true
+    "show_tagline": false
   },
   "phone": {
     "fold_menu": true
@@ -90,7 +85,8 @@
     ],
     "footer_variant": "simple",
     "footer_note": "سایت نمونه.",
-    "header_variant": "bar"
+    "header_variant": "bar",
+    "footer_credit_hidden": true
   },
   "pages": [
     {
@@ -100,11 +96,22 @@
       "doc": {
         "sections": [
           {
-            "band": "brand",
-            "width": "full",
+            "spacing": "tight",
             "blocks": [
               {
-                "id": "t19",
+                "id": "open-art-phone",
+                "type": "image",
+                "props": {
+                  "image_src": "/static/drawings/room-tooth-still.svg",
+                  "image_alt": "نقاشی اتاق درمان روشن با یونیت دندان‌پزشکی"
+                },
+                "variant": "contained",
+                "style": {
+                  "hide_from": "tablet"
+                }
+              },
+              {
+                "id": "open-grid",
                 "type": "grid",
                 "props": {},
                 "style": {
@@ -117,7 +124,7 @@
                 },
                 "children": [
                   {
-                    "id": "t16",
+                    "id": "open-words",
                     "type": "stack",
                     "props": {},
                     "style": {
@@ -126,171 +133,103 @@
                     },
                     "children": [
                       {
-                        "id": "t1",
+                        "id": "open-h",
                         "type": "heading",
                         "props": {
-                          "text": "لبخند سالم، با برنامهٔ درمان روشن",
+                          "text": "{{business_name|مطب دندانپزشکی دکتر نمونه}}",
                           "level": 1
                         },
                         "style": {
-                          "enter": "rise"
+                          "size": "2xl"
                         }
                       },
                       {
-                        "id": "t2",
+                        "id": "open-p",
                         "type": "paragraph",
                         "props": {
-                          "text": "مطب دندان‌پزشکی دکتر نمونه، دندان‌پزشک ترمیمی و زیبایی"
-                        },
-                        "style": {
-                          "enter": "rise"
+                          "text": "دندانپزشکی در {{city|شهر شما}}؛ نوبت را آنلاین بگیرید."
                         },
                         "variant": "lead"
                       },
                       {
-                        "id": "t5",
+                        "id": "open-btns",
                         "type": "stack",
                         "props": {},
                         "style": {
                           "direction": "row",
                           "gap": "s",
-                          "enter": "rise"
+                          "align": "center"
                         },
                         "children": [
                           {
-                            "id": "t3",
-                            "type": "paragraph",
-                            "props": {
-                              "text": "کجا"
-                            },
-                            "variant": "strong"
-                          },
-                          {
-                            "id": "t4",
-                            "type": "paragraph",
-                            "props": {
-                              "text": "شیراز، بلوار معالی‌آباد (نشانی نمونه)"
-                            }
-                          }
-                        ]
-                      },
-                      {
-                        "id": "t8",
-                        "type": "stack",
-                        "props": {},
-                        "style": {
-                          "direction": "row",
-                          "gap": "s",
-                          "enter": "rise"
-                        },
-                        "children": [
-                          {
-                            "id": "t6",
-                            "type": "paragraph",
-                            "props": {
-                              "text": "کی"
-                            },
-                            "variant": "strong"
-                          },
-                          {
-                            "id": "t7",
-                            "type": "paragraph",
-                            "props": {
-                              "text": "شنبه تا چهارشنبه، ۱۶ تا ۲۱"
-                            }
-                          }
-                        ]
-                      },
-                      {
-                        "id": "t11",
-                        "type": "stack",
-                        "props": {},
-                        "style": {
-                          "direction": "row",
-                          "gap": "s",
-                          "enter": "rise"
-                        },
-                        "children": [
-                          {
-                            "id": "t9",
-                            "type": "paragraph",
-                            "props": {
-                              "text": "چطور"
-                            },
-                            "variant": "strong"
-                          },
-                          {
-                            "id": "t10",
-                            "type": "paragraph",
-                            "props": {
-                              "text": "درخواست بدهید؛ برای هماهنگی تماس می‌گیریم."
-                            }
-                          }
-                        ]
-                      },
-                      {
-                        "id": "t14",
-                        "type": "stack",
-                        "props": {},
-                        "style": {
-                          "direction": "row",
-                          "gap": "s",
-                          "enter": "rise"
-                        },
-                        "children": [
-                          {
-                            "id": "t12",
+                            "id": "open-b1",
                             "type": "button",
                             "props": {
-                              "label": "درخواست نوبت",
-                              "href": "#request",
+                              "label": "نوبت آنلاین",
+                              "href": "/nobat",
                               "kind": "primary"
                             }
                           },
                           {
-                            "id": "t13",
+                            "id": "open-b2",
                             "type": "button",
                             "props": {
                               "label": "تماس",
-                              "href": "#request",
+                              "href": "tel:{{mobile_tel|+989000000000}}",
                               "kind": "quiet"
                             }
                           }
                         ]
                       },
                       {
-                        "id": "t15",
-                        "type": "paragraph",
-                        "props": {
-                          "text": "سایت نمونه؛ اطلاعات ساختگی‌اند."
-                        },
+                        "id": "open-permit",
+                        "type": "box",
+                        "props": {},
                         "style": {
-                          "enter": "rise"
+                          "surface": "muted",
+                          "pad": "l",
+                          "radius": "card"
                         },
-                        "variant": "muted"
+                        "children": [
+                          {
+                            "id": "open-permit-h",
+                            "type": "heading",
+                            "props": {
+                              "text": "مشخصات مطب",
+                              "level": 2
+                            },
+                            "style": {
+                              "size": "lg"
+                            }
+                          },
+                          {
+                            "id": "open-facts",
+                            "type": "facts",
+                            "variant": "rows",
+                            "props": {
+                              "items": [
+                                {
+                                  "term": "ساعت",
+                                  "value": "{{hours|شنبه تا چهارشنبه ۹ تا ۱۳ و ۱۶ تا ۲۰ (نمونه)}}"
+                                }
+                              ]
+                            }
+                          }
+                        ]
                       }
                     ]
                   },
                   {
-                    "id": "t18",
-                    "type": "box",
-                    "props": {},
-                    "style": {
-                      "surface": "muted",
-                      "pad": "m",
-                      "radius": "card"
+                    "id": "open-art",
+                    "type": "image",
+                    "props": {
+                      "image_src": "/static/drawings/room-tooth-still.svg",
+                      "image_alt": "نقاشی اتاق درمان روشن با یونیت دندان‌پزشکی"
                     },
-                    "children": [
-                      {
-                        "id": "t17",
-                        "type": "image",
-                        "props": {
-                          "image_src": "/static/drawings/hero-tooth.svg",
-                          "image_alt": "نقاشی یک دندان که با یک خط پیوسته کشیده می‌شود، با آینهٔ دندان‌پزشکی"
-                        },
-                        "variant": "contained"
-                      }
-                    ]
+                    "variant": "contained",
+                    "style": {
+                      "hide_below": "tablet"
+                    }
                   }
                 ]
               }
@@ -340,7 +279,7 @@
                         "id": "t22",
                         "type": "paragraph",
                         "props": {
-                          "text": "دکتر نمونه، دندان‌پزشک ترمیمی و زیبایی"
+                          "text": "دکتر نمونه، دندان‌پزشک ترمیمی"
                         },
                         "variant": "strong"
                       },
@@ -349,7 +288,8 @@
                         "type": "contact",
                         "props": {
                           "address": "{{address|شیراز، بلوار معالی‌آباد، ساختمان نمونه، طبقهٔ دوم (نشانی نمونه)}}",
-                          "map_href": "{{map_link?}}"
+                          "map_href": "{{map_link?}}",
+                          "phone": "{{phone|071-00000000}}"
                         }
                       },
                       {
@@ -847,45 +787,6 @@
                         "variant": "muted"
                       }
                     ]
-                  },
-                  {
-                    "id": "t76",
-                    "type": "box",
-                    "props": {},
-                    "style": {
-                      "surface": "light",
-                      "pad": "s",
-                      "radius": "card",
-                      "enter": "rise",
-                      "hover": "lift"
-                    },
-                    "children": [
-                      {
-                        "id": "t73",
-                        "type": "image",
-                        "props": {
-                          "image_src": "/static/drawings/treat-implant-still.svg",
-                          "image_alt": "ایمپلنت"
-                        },
-                        "variant": "contained"
-                      },
-                      {
-                        "id": "t74",
-                        "type": "paragraph",
-                        "props": {
-                          "text": "ایمپلنت"
-                        },
-                        "variant": "strong"
-                      },
-                      {
-                        "id": "t75",
-                        "type": "paragraph",
-                        "props": {
-                          "text": "جایگزینی دندان ازدست‌رفته."
-                        },
-                        "variant": "muted"
-                      }
-                    ]
                   }
                 ]
               }
@@ -990,38 +891,28 @@
                 "id": "services",
                 "type": "services",
                 "props": {
-                  "title": "خدمات و قیمت‌ها",
-                  "intro": "قیمت‌ها نمونه‌اند. قیمت‌ها حدودی و به تومان است.",
+                  "title": "خدمات",
+                  "intro": "پنج خدمت به زبان ساده؛ هزینهٔ هر نفر پس از معاینه گفته می‌شود.",
                   "items": [
                     {
                       "name": "معاینه و مشاوره",
-                      "description": "معاینهٔ کامل دهان و دندان و برنامهٔ درمان.",
-                      "price": "رایگان برای مراجعهٔ اول (نمونه)"
+                      "description": "معاینهٔ کامل دهان و دندان و برنامهٔ درمان."
                     },
                     {
                       "name": "جرم‌گیری و بروساژ",
-                      "description": "پاک‌سازی جرم و رنگ دندان‌ها.",
-                      "price": "از ۸۰۰ هزار تومان (نمونه)"
+                      "description": "پاک‌سازی جرم و رنگ دندان‌ها."
                     },
                     {
                       "name": "ترمیم (پرکردن)",
-                      "description": "ترمیم کامپوزیت هم‌رنگ دندان.",
-                      "price": "از ۱٫۵ میلیون تومان (نمونه)"
+                      "description": "ترمیم کامپوزیت هم‌رنگ دندان."
                     },
                     {
                       "name": "درمان ریشه",
-                      "description": "عصب‌کشی با دستگاه روتاری.",
-                      "price": "از ۴ میلیون تومان (نمونه)"
+                      "description": "عصب‌کشی با دستگاه روتاری."
                     },
                     {
                       "name": "بلیچینگ (سفید کردن)",
-                      "description": "سفید کردن دندان در مطب.",
-                      "price": "از ۶ میلیون تومان (نمونه)"
-                    },
-                    {
-                      "name": "مشاورهٔ ایمپلنت",
-                      "description": "بررسی شرایط و برآورد هزینهٔ ایمپلنت.",
-                      "price": "رایگان (نمونه)"
+                      "description": "سفید کردن دندان در مطب."
                     }
                   ]
                 },
@@ -1067,7 +958,7 @@
                   "items": [
                     {
                       "name": "دکتر سارا نمونه",
-                      "role": "دندانپزشک زیبایی و ترمیمی",
+                      "role": "دندانپزشک ترمیمی",
                       "photo_src": "media/doctor-1.webp",
                       "photo_alt": "عکس نمونه؛ جای عکس پزشک",
                       "bio": "معرفی کوتاه نمونه: تخصص، سال‌های کار و درمان‌هایی که بیشتر انجام می‌دهید."
@@ -1144,7 +1035,7 @@
                     "props": {
                       "title": "نشانی و تماس",
                       "address": "{{address|خیابان نمونه، ساختمان پزشکان نمونه، طبقهٔ ۲ (نشانی نمونه)}}",
-                      "phone": "{{phone?}}",
+                      "phone": "{{phone|071-00000000}}",
                       "mobile": "{{mobile|0900-000-0000}}",
                       "map_href": "{{map_link?}}"
                     },
@@ -1211,7 +1102,7 @@
                   "title": "همین حالا تماس بگیرید",
                   "buttons": [
                     {
-                      "label": "تماس با مطب",
+                      "label": "درخواست تماس",
                       "kind": "call",
                       "href": "#request"
                     },
@@ -1272,10 +1163,10 @@
     },
     {
       "slug": "kids-first-visit",
-      "title": "اولین معاینهٔ دندان کودک چه زمانی است؟",
+      "title": "نخستین معاینهٔ دندان کودک چه زمانی است؟",
       "published": true,
       "published_at": null,
-      "body": "بهتر است کودک تا یک‌سالگی، یا شش ماه پس از درآمدن اولین دندان، یک بار معاینه شود.\n\n1. **پیش از آمدن** دربارهٔ مطب ساده و آرام با او حرف بزنید.\n2. **صبح** بیایید؛ کودک سرحال‌تر است.\n3. **اسباب‌بازی محبوبش** را همراه بیاورید.\n\nمعاینهٔ اول کوتاه است و بیشتر برای آشنایی است. برای معاینه [نوبت بگیرید](/nobat).\n\n_این نوشته نمونه است._"
+      "body": "بهتر است کودک تا یک‌سالگی، یا شش ماه پس از درآمدن نخستین دندان، یک بار معاینه شود.\n\n1. **پیش از آمدن** دربارهٔ مطب ساده و آرام با او حرف بزنید.\n2. **صبح** بیایید؛ کودک سرحال‌تر است.\n3. **اسباب‌بازی محبوبش** را همراه بیاورید.\n\nمعاینهٔ اول کوتاه است و بیشتر برای آشنایی است. برای معاینه [نوبت بگیرید](/nobat).\n\n_این نوشته نمونه است._"
     }
   ],
   "seed": [
@@ -1283,7 +1174,7 @@
       "type": "location",
       "key": "main",
       "data": {
-        "name": "{{business_name|کلینیک دندانپزشکی}}",
+        "name": "{{business_name|مطب دندانپزشکی}}",
         "address": "{{city|شهر شما}}",
         "timezone": "Asia/Tehran"
       }
@@ -1313,7 +1204,7 @@
         "name": "معاینه و مشاوره",
         "description": "معاینهٔ کامل دهان و دندان و برنامهٔ درمان.",
         "duration_min": 20,
-        "price_text": "رایگان برای مراجعهٔ اول (نمونه)",
+        "price_text": "تماس بگیرید",
         "location": "@main"
       }
     },
@@ -1324,7 +1215,7 @@
         "name": "جرم‌گیری و بروساژ",
         "description": "پاک‌سازی جرم و رنگ دندان‌ها.",
         "duration_min": 40,
-        "price_text": "از ۸۰۰ هزار تومان (نمونه)",
+        "price_text": "پس از معاینه",
         "location": "@main"
       }
     },
@@ -1335,7 +1226,7 @@
         "name": "ترمیم (پرکردن)",
         "description": "ترمیم کامپوزیت هم‌رنگ دندان.",
         "duration_min": 45,
-        "price_text": "از ۱٫۵ میلیون تومان (نمونه)",
+        "price_text": "پس از معاینه",
         "location": "@main"
       }
     },
@@ -1346,7 +1237,7 @@
         "name": "درمان ریشه",
         "description": "عصب‌کشی با دستگاه روتاری.",
         "duration_min": 60,
-        "price_text": "از ۴ میلیون تومان (نمونه)",
+        "price_text": "پس از معاینه",
         "location": "@main"
       }
     },
@@ -1357,18 +1248,7 @@
         "name": "بلیچینگ (سفید کردن)",
         "description": "سفید کردن دندان در مطب.",
         "duration_min": 60,
-        "price_text": "از ۶ میلیون تومان (نمونه)",
-        "location": "@main"
-      }
-    },
-    {
-      "type": "service",
-      "key": "implant",
-      "data": {
-        "name": "مشاورهٔ ایمپلنت",
-        "description": "بررسی شرایط و برآورد هزینهٔ ایمپلنت.",
-        "duration_min": 30,
-        "price_text": "رایگان (نمونه)",
+        "price_text": "پس از معاینه",
         "location": "@main"
       }
     },
@@ -1406,14 +1286,6 @@
     },
     {
       "type": "provider_service",
-      "key": "dr1-implant",
-      "data": {
-        "provider": "@dr1",
-        "service": "@implant"
-      }
-    },
-    {
-      "type": "provider_service",
       "key": "dr2-checkup",
       "data": {
         "provider": "@dr2",
@@ -1426,14 +1298,6 @@
       "data": {
         "provider": "@dr2",
         "service": "@rootcanal"
-      }
-    },
-    {
-      "type": "provider_service",
-      "key": "dr2-implant",
-      "data": {
-        "provider": "@dr2",
-        "service": "@implant"
       }
     },
     {
@@ -1614,7 +1478,7 @@
       "key": "faq-6",
       "data": {
         "question": "برای کودکان هم نوبت می‌دهید؟",
-        "answer": "بله. بهتر است اولین مراجعهٔ کودک کوتاه و فقط برای آشنایی باشد.",
+        "answer": "بله. بهتر است نخستین مراجعهٔ کودک کوتاه و فقط برای آشنایی باشد.",
         "position": 6,
         "published": true
       }

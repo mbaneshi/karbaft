@@ -82,7 +82,9 @@
 		const items = field.items;
 		if (!items) return undefined;
 		const ref = items.$ref?.match(/^#\/\$defs\/(.+)$/)?.[1];
-		if (ref) return schema.$defs?.[ref];
+		// The item's own form needs the definitions too: it may hold a list of its own.
+		const def = ref ? schema.$defs?.[ref] : undefined;
+		if (ref) return def && { ...def, $defs: schema.$defs };
 		return items as ObjectSchema;
 	}
 

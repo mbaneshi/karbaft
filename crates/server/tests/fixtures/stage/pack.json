@@ -1,0 +1,139 @@
+{
+  "id": "stage-fixture",
+  "version": 1,
+  "layout": true,
+  "modules": [],
+  "pages": [
+    {
+      "slug": "home",
+      "title": "خانه",
+      "published": true,
+      "doc": {
+        "sections": [
+          {
+            "blocks": [
+              {
+                "id": "scene",
+                "type": "stage",
+                "props": {
+                  "label": "پنج سایت نمونه، هر کدام با رنگ خودش",
+                  "arrange": "fan"
+                },
+                "children": [
+                  {
+                    "id": "s1",
+                    "type": "frame",
+                    "variant": "phone",
+                    "props": {
+                      "label": "سایت نمونهٔ دفتر نقشه‌برداری"
+                    },
+                    "children": [
+                      {
+                        "id": "s1-img",
+                        "type": "image",
+                        "props": {
+                          "image_src": "/static/samples/room.svg",
+                          "image_alt": "سایت نمونهٔ دفتر نقشه‌برداری"
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    "id": "s2",
+                    "type": "frame",
+                    "variant": "phone",
+                    "props": {
+                      "label": "سایت نمونهٔ آرایشگاه"
+                    },
+                    "children": [
+                      {
+                        "id": "s2-img",
+                        "type": "image",
+                        "props": {
+                          "image_src": "/static/samples/room.svg",
+                          "image_alt": "سایت نمونهٔ آرایشگاه"
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    "id": "s3",
+                    "type": "frame",
+                    "variant": "phone",
+                    "props": {
+                      "label": "سایت نمونهٔ فروشگاه موبایل"
+                    },
+                    "children": [
+                      {
+                        "id": "s3-img",
+                        "type": "image",
+                        "props": {
+                          "image_src": "/static/samples/room.svg",
+                          "image_alt": "سایت نمونهٔ فروشگاه موبایل"
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    "id": "s4",
+                    "type": "frame",
+                    "variant": "phone",
+                    "props": {
+                      "label": "سایت نمونهٔ دفتر وکالت"
+                    },
+                    "children": [
+                      {
+                        "id": "s4-img",
+                        "type": "image",
+                        "props": {
+                          "image_src": "/static/samples/room.svg",
+                          "image_alt": "سایت نمونهٔ دفتر وکالت"
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    "id": "s5",
+                    "type": "frame",
+                    "variant": "phone",
+                    "props": {
+                      "label": "سایت نمونهٔ مطب دندان‌پزشکی"
+                    },
+                    "children": [
+                      {
+                        "id": "s5-img",
+                        "type": "image",
+                        "props": {
+                          "image_src": "/static/samples/room.svg",
+                          "image_alt": "سایت نمونهٔ مطب دندان‌پزشکی"
+                        }
+                      }
+                    ]
+                  }
+                ]
+              }
+            ],
+            "width": "full"
+          }
+        ]
+      }
+    }
+  ],
+  "theme": {
+    "preset": "custom",
+    "primary": "#243B53",
+    "accent": "#2F7D6D",
+    "type_pair": "vazirmatn-system",
+    "roundness": "soft",
+    "density": "comfortable",
+    "motion": "subtle",
+    "derivation_version": 1
+  },
+  "site": {
+    "name": "نمونهٔ قاب",
+    "tagline": "یک صفحه با دو قاب",
+    "primary_color": "#243B53",
+    "show_tagline": false
+  },
+  "posts": []
+}

@@ -288,6 +288,7 @@ const BEFORE: &[(&str, &[&str], Lists)] = &[
     ("actions", &["title", "text"], &[("buttons", &["label"])]),
     ("before_after", &["title"], &[("items", &["before_alt", "after_alt", "caption"])]),
     ("posts", &["title"], &[]),
+    ("facts", &["title", "note"], &[("items", &["term", "value"])]),
 ];
 
 #[test]

@@ -30,6 +30,9 @@ enum Number {
     CurrentVersion(i64),
     /// `left`: tries a one-time code still allows (#192).
     Left(i64),
+    /// `unfinished` and `charged_rial`: a stopped chat turn and what the
+    /// wallet took for it, left out when that is not known.
+    Unfinished(Option<i64>),
 }
 
 impl Problem {
@@ -337,6 +340,17 @@ impl From<ChatError> for Problem {
                 "agent.paused",
                 "the assistant is paused on this site",
             ),
+            // The same code, so that a client which knows only it still says
+            // "paused".
+            ChatError::Stopped { charged_rial } => {
+                let mut p = Problem::new(
+                    StatusCode::SERVICE_UNAVAILABLE,
+                    "agent.paused",
+                    "the assistant was paused before the answer was finished",
+                );
+                p.number = Some(Number::Unfinished(charged_rial));
+                p
+            }
             ChatError::Other(err) => AgentError::Other(err).into(),
         }
     }
@@ -409,6 +423,12 @@ impl IntoResponse for Problem {
             }
             Some(Number::Left(n)) => {
                 body.insert("left".into(), json!(n));
+            }
+            Some(Number::Unfinished(charged)) => {
+                body.insert("unfinished".into(), json!(true));
+                if let Some(rial) = charged {
+                    body.insert("charged_rial".into(), json!(rial));
+                }
             }
             None => {}
         }

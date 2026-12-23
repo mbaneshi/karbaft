@@ -20,7 +20,14 @@ use axum::{
 };
 use chrono::{TimeZone, Utc};
 use http_body_util::BodyExt;
-use karb_core::{auth::create_user, backup, config::Config, db, eventlog};
+use karb_core::{
+    auth::{Actor, create_user},
+    backup,
+    clock::to_db,
+    config::Config,
+    ctx::Ctx,
+    db, eventlog,
+};
 use karb_server::app::{AppState, build_app};
 use serde_json::{Value, json};
 use sqlx::SqlitePool;
@@ -570,13 +577,39 @@ fn without_backup_mark(mut dump: Dump) -> Dump {
     dump
 }
 
+/// Waits until the site has done what follows from its own events. A running
+/// site reads them every ten seconds and runs the jobs they schedule; a copy
+/// taken in between goes on with the rest when it starts, as it should, but
+/// then a start on the copy changes more than the start itself does.
+async fn settle(state: &AppState) {
+    let job = Ctx::system(Actor::job(&["subscription:system"]));
+    for _ in 0..200 {
+        state
+            .commands
+            .run(&job, "subscription.scan", json!({}))
+            .await
+            .unwrap();
+        while state.jobs.run_due().await.unwrap() > 0 {}
+        let left: i64 = sqlx::query_scalar(
+            "SELECT (SELECT COUNT(*) FROM subscription_bookmark
+                     WHERE seq < (SELECT COALESCE(MAX(seq), 0) FROM event_log))
+                  + (SELECT COUNT(*) FROM job_once
+                     WHERE status = 'running' OR (status = 'pending' AND run_at <= ?))",
+        )
+        .bind(to_db(Utc::now()))
+        .fetch_one(&state.pool)
+        .await
+        .unwrap();
+        if left == 0 {
+            return;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    }
+    panic!("site A still had work of its own to do");
+}
+
 async fn backed_up() -> BackedUp {
     let a = original().await;
-    let head_at_backup = eventlog::verify(&a.state.pool)
-        .await
-        .unwrap()
-        .head
-        .expect("site A has events");
 
     // A running site writes its heartbeat row every 30 seconds. The tables
     // are read before and after the backup: when both reads agree, the
@@ -584,6 +617,7 @@ async fn backed_up() -> BackedUp {
     // means one more try.
     let backups = tempfile::tempdir().unwrap();
     for attempt in 0..5 {
+        settle(&a.state).await;
         // A finished attempt marks itself on the site: cleared, so that no
         // attempt's file holds the mark of an earlier one.
         sqlx::query("DELETE FROM backup_mark")
@@ -597,6 +631,11 @@ async fn backed_up() -> BackedUp {
             .unwrap();
         let after = without_backup_mark(dump(&a.state.pool).await);
         if after == before {
+            let head_at_backup = eventlog::verify(&a.state.pool)
+                .await
+                .unwrap()
+                .head
+                .expect("site A has events");
             return BackedUp {
                 a,
                 file,

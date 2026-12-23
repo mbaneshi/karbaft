@@ -38,6 +38,7 @@ use axum::{
 };
 use karb_core::site::Page;
 use karb_core::{
+    agent::Brain,
     ctx::Ctx,
     eventlog::{self, NewEvent},
     notify::NotifySettings,
@@ -369,12 +370,13 @@ async fn steps(state: &AppState, user: &karb_core::auth::User) -> Result<Vec<Ste
     // the owner is asked to check them. Not on a sample site.
     if !sample_site::is_sample(&state.config.data_dir)
         && state.modules.is_enabled(crate::booking::MODULE)
-        && let (rules, seeded) = booking_as_seeded(state).await.map_err(internal)?
-        && rules
+        && let (rules, seeded, providers) = booking_as_seeded(state).await.map_err(internal)?
+        && (rules || providers)
     {
         steps.push(step(
             "booking_hours",
-            judged(true, seeded, ok(confirmed(state, "booking_hours").await)?),
+            // Providers with no hours: the step is open until some are set.
+            judged(rules, seeded, ok(confirmed(state, "booking_hours").await)?),
             BOOKING_SETTINGS.into(),
             false,
         ));
@@ -436,6 +438,18 @@ async fn steps(state: &AppState, user: &karb_core::auth::User) -> Result<Vec<Ste
             .is_some();
         steps.push(step("phone", (has_phone, false), "/account".into(), false));
     }
+    steps.extend(first_product(state).await.map_err(internal)?);
+    // A dentist's site is advertising under the Medical Council's directive
+    // (28 Dey 1402): a permit comes before the address is given out. Only the
+    // owner can say they hold it, so the step is a confirmation, shown first.
+    let brain: Brain = state.settings.get_typed().await.map_err(internal)?;
+    if brain.industry.as_str() == "دندانپزشکی" {
+        let held = confirmed(state, "permit").await.map_err(internal)?;
+        steps.insert(
+            0,
+            step("permit", (held, !held), "/settings/chrome".into(), false),
+        );
+    }
     let post_href = match (first_post.1, sample_post_id(state).await.map_err(internal)?) {
         (true, Some(id)) => format!("/e/post/{id}"),
         _ => NEW_POST.into(),
@@ -444,18 +458,49 @@ async fn steps(state: &AppState, user: &karb_core::auth::User) -> Result<Vec<Ste
     Ok(steps)
 }
 
-/// Whether the site has booking hours at all, and whether any provider or
-/// any of those hours is still as a pack wrote it.
-async fn booking_as_seeded(state: &AppState) -> anyhow::Result<(bool, bool)> {
+/// Whether the site has booking hours at all, whether any provider or any of
+/// those hours is still as a pack wrote it, and whether it has a provider.
+async fn booking_as_seeded(state: &AppState) -> anyhow::Result<(bool, bool, bool)> {
     Ok(sqlx::query_as(
         "SELECT EXISTS (SELECT 1 FROM appointments_availability_rule), \
            EXISTS (SELECT 1 FROM appointments_availability_rule \
              WHERE COALESCE(updated_by, created_by) = 'system') \
            OR EXISTS (SELECT 1 FROM appointments_provider \
-             WHERE COALESCE(updated_by, created_by) = 'system')",
+             WHERE COALESCE(updated_by, created_by) = 'system'), \
+           EXISTS (SELECT 1 FROM appointments_provider)",
     )
     .fetch_one(&state.pool)
     .await?)
+}
+
+/// On a site whose shop is on: done once a product of the owner's own is
+/// published; a pack's sample does not count.
+async fn first_product(state: &AppState) -> anyhow::Result<Option<Step>> {
+    let on: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM site_modules WHERE module = 'shop' AND enabled = 1)",
+    )
+    .fetch_one(&state.pool)
+    .await?;
+    if !on {
+        return Ok(None);
+    }
+    let done: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM shop_shop_product p
+           JOIN shop_shop_category c ON c.id = json_extract(p.data, '$.category')
+           WHERE json_extract(p.data, '$.published') = 1
+             AND json_extract(c.data, '$.published') = 1
+             AND COALESCE(p.updated_by, p.created_by) <> 'system')",
+    )
+    .fetch_one(&state.pool)
+    .await?;
+    Ok(Some(Step {
+        key: "first_product",
+        done,
+        review: false,
+        href: "/shop/products/new".into(),
+        skippable: true,
+        places: vec![],
+    }))
 }
 
 /// The newest published post the system wrote: the sample to review.

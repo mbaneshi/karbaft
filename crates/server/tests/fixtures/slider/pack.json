@@ -1,0 +1,170 @@
+{
+  "id": "slider-fixture",
+  "version": 1,
+  "layout": true,
+  "modules": [],
+  "pages": [
+    {
+      "slug": "home",
+      "title": "خانه",
+      "published": true,
+      "doc": {
+        "sections": [
+          {
+            "width": "full",
+            "blocks": [
+              {
+                "id": "slides",
+                "type": "rail",
+                "variant": "slider",
+                "props": {
+                  "label": "سه اسلاید نمونه"
+                },
+                "children": [
+                  {
+                    "id": "s1",
+                    "type": "box",
+                    "props": {
+                      "backdrop": "/static/drawings/hero-tooth-arch-still.svg"
+                    },
+                    "style": {
+                      "surface": "inverse",
+                      "scrim": "strong",
+                      "align": "start",
+                      "pad": "l",
+                      "justify": "end"
+                    },
+                    "children": [
+                      {
+                        "id": "s1-h",
+                        "type": "heading",
+                        "props": {
+                          "text": "سایتی که از همان روز اول کار می‌کند",
+                          "level": 2
+                        },
+                        "style": {
+                          "size": "2xl"
+                        }
+                      },
+                      {
+                        "id": "s1-p",
+                        "type": "paragraph",
+                        "props": {
+                          "text": "یک تصویر بدون نوشته با پردهٔ تیره؛ نوشتهٔ روی آن همیشه خوانا می‌ماند."
+                        }
+                      },
+                      {
+                        "id": "s1-b",
+                        "type": "button",
+                        "props": {
+                          "label": "دیدن نمونه‌ها",
+                          "href": "/work"
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    "id": "s2",
+                    "type": "box",
+                    "props": {},
+                    "style": {
+                      "surface": "blend-1",
+                      "align": "start",
+                      "pad": "l",
+                      "justify": "end"
+                    },
+                    "children": [
+                      {
+                        "id": "s2-h",
+                        "type": "heading",
+                        "props": {
+                          "text": "رنگ‌های خود کسب‌وکار شما",
+                          "level": 2
+                        },
+                        "style": {
+                          "size": "2xl"
+                        }
+                      },
+                      {
+                        "id": "s2-p",
+                        "type": "paragraph",
+                        "props": {
+                          "text": "یک آمیزهٔ دو رنگ از رنگ‌های همان سایت، بدون هیچ تصویری."
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    "id": "s3",
+                    "type": "box",
+                    "props": {},
+                    "style": {
+                      "surface": "tone-2",
+                      "align": "center",
+                      "pad": "l",
+                      "justify": "center"
+                    },
+                    "children": [
+                      {
+                        "id": "s3-h",
+                        "type": "heading",
+                        "props": {
+                          "text": "محصول در مرکز",
+                          "level": 2
+                        },
+                        "style": {
+                          "size": "xl"
+                        }
+                      },
+                      {
+                        "id": "s3-img",
+                        "type": "image",
+                        "props": {
+                          "image_src": "/static/drawings/phone-layers-still.svg",
+                          "image_alt": "تصویر بزرگ محصول"
+                        }
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ],
+  "theme": {
+    "preset": "custom",
+    "primary": "#243B53",
+    "accent": "#2F7D6D",
+    "type_pair": "vazirmatn-system",
+    "roundness": "soft",
+    "density": "comfortable",
+    "motion": "subtle",
+    "derivation_version": 1,
+    "palette": {
+      "tones": {
+        "tone-1": "#E8A33D",
+        "tone-2": "#C8553D",
+        "tone-3": "#22797D",
+        "tone-4": "#16235A",
+        "tone-5": "#7A3E8D",
+        "tone-6": "#3C7A3C"
+      },
+      "blends": {
+        "blend-1": {
+          "from": "tone-3",
+          "to": "tone-6"
+        }
+      }
+    }
+  },
+  "site": {
+    "name": "نمونهٔ قاب",
+    "tagline": "یک صفحه با دو قاب",
+    "primary_color": "#243B53",
+    "show_tagline": false
+  },
+  "posts": []
+}
