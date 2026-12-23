@@ -212,6 +212,10 @@ async fn notice(
 }
 
 async fn list(State(state): State<AppState>, headers: HeaderMap) -> Response {
+    // Its words are Persian so far: a Portuguese site does not serve it.
+    if state.live.base() == karb_core::text::Lang::Pt {
+        return crate::public::not_found(&state).await;
+    }
     let items = match plans::list_plans(&state.pool, false).await {
         Ok(p) => p,
         Err(e) => return server_error(&state, "plan list", &e),
@@ -252,6 +256,9 @@ async fn buy(
     ClientKey(client): ClientKey,
     headers: HeaderMap,
 ) -> Response {
+    if state.live.base() == karb_core::text::Lang::Pt {
+        return crate::public::not_found(&state).await;
+    }
     let Some(subject) = state.plans.subject(&headers).await else {
         return notice(
             &state,
@@ -368,6 +375,9 @@ async fn receipt(
     Query(q): Query<ReceiptQuery>,
     headers: HeaderMap,
 ) -> Response {
+    if state.live.base() == karb_core::text::Lang::Pt {
+        return crate::public::not_found(&state).await;
+    }
     let subject = state.plans.subject(&headers).await;
     let found = match plans::purchase(&state.pool, &id).await {
         Ok(p) => p,

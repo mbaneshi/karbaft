@@ -54,6 +54,7 @@ impl Renderer {
         env.add_function("t", wording_function);
         env.add_function("drawing", drawing_function);
         env.add_filter("jalali", jalali_filter);
+        env.add_filter("pt_date", |s: &str| crate::dates::full_text(s));
         let mut error_env = Environment::new();
         error_env.set_fuel(Some(FUEL));
         load_templates(&mut error_env, None);
@@ -87,9 +88,14 @@ impl Renderer {
 
     /// HTML for a 500 response. Never fails.
     pub fn render_error(&self) -> String {
+        self.render_error_in("fa")
+    }
+
+    /// [`Renderer::render_error`] in a site's language.
+    pub fn render_error_in(&self, lang: &str) -> String {
         self.error_env
             .get_template("error.html")
-            .and_then(|t| t.render(Value::UNDEFINED))
+            .and_then(|t| t.render(minijinja::context! { lang }))
             .unwrap_or_else(|e| {
                 tracing::error!(error = %e, "error.html failed to render");
                 FALLBACK_ERROR.to_owned()

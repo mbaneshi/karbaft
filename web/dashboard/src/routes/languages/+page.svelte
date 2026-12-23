@@ -12,11 +12,13 @@
 	 * `languages` settings group as it is; the server checks the value.
 	 */
 
-	/** The languages that have public addresses, in the order shown. */
+	/** The languages offered to every site, in the order shown. */
 	const OFFERED = ['fa', 'ar', 'en'];
 
 	let main = $state('fa');
 	let enabled = $state<string[]>([]);
+	/** A language the site already has on that is not offered above: it gets a switch too, and no save drops it. */
+	let extra = $state<string[]>([]);
 	let version = $state(0);
 	let loaded = $state(false);
 	let loadError = $state('');
@@ -26,7 +28,8 @@
 	/** Bumped on every load: a switch keeps its own state, so after a save that failed it is drawn anew from what is stored. */
 	let drawn = $state(0);
 
-	const others = $derived(OFFERED.filter((l) => l !== main));
+	const listed = $derived([...OFFERED, ...extra]);
+	const others = $derived(listed.filter((l) => l !== main));
 
 	async function load() {
 		loadError = '';
@@ -34,6 +37,7 @@
 			const s = await getSettings('languages');
 			main = typeof s.value.base === 'string' ? s.value.base : 'fa';
 			enabled = Array.isArray(s.value.enabled) ? (s.value.enabled as string[]) : [];
+			extra = enabled.filter((l) => !OFFERED.includes(l));
 			version = s.version;
 			drawn += 1;
 			loaded = true;
@@ -51,7 +55,7 @@
 		error = '';
 		notice = '';
 		// In the order shown, whatever order they were switched on in.
-		const next = OFFERED.filter((l) => l !== main && (l === lang ? on : enabled.includes(l)));
+		const next = listed.filter((l) => l !== main && (l === lang ? on : enabled.includes(l)));
 		try {
 			const saved = await putSettings('languages', { base: main, enabled: next }, version);
 			enabled = next;

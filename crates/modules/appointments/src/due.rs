@@ -16,7 +16,8 @@ use crate::schedule::{self, REMINDED};
 use crate::switches::Effective;
 use chrono::{DateTime, Duration, NaiveDate, Timelike, Utc};
 use karb_core::sdk::{
-    Autonomy, Command, CommandError, Ctx, Db, Tx, Value, anyhow, async_trait, sqlx,
+    Autonomy, Command, CommandError, Ctx, Db, Lang, Tx, Value, anyhow, async_trait, base_lang_in,
+    sqlx,
 };
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -419,7 +420,11 @@ async fn low_slots(tx: &mut Tx, ctx: &Ctx, now: DateTime<Utc>) -> Result<u32, Co
     if free >= site.low_slots_threshold.unwrap_or(LOW_THRESHOLD) {
         return Ok(0);
     }
-    let text = crate::messages::low_slots_text(free, days);
+    let text = if base_lang_in(tx.conn()).await.is_ok_and(|l| l == Lang::Pt) {
+        crate::messages::low_slots_pt(free, days)
+    } else {
+        crate::messages::low_slots_text(free, days)
+    };
     karb_core::sdk::notify::owner_via(tx.conn(), ctx, &text, bale, sms)
         .await
         .map_err(other)?;

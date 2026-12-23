@@ -19,10 +19,16 @@ fn posts<'a>(r: &'a mut Read, q: &'a SourceQuery) -> PageFuture<'a> {
                 .map_err(PageError::Failed)?,
             Some(lang) => crate::language::translated_posts_on(r.conn(), lang).await,
         };
+        // The base address has no language of its own: a Portuguese site's
+        // days are Portuguese there.
+        let portuguese = q.lang.is_none()
+            && karb_core::settings::base_lang_in(r.conn())
+                .await
+                .is_ok_and(|l| l == Lang::Pt);
         let shown: Vec<Value> = posts
             .into_iter()
             .take(q.limit as usize)
-            .map(|p| with_ready_fields(p, q.lang))
+            .map(|p| with_ready_fields(p, q.lang, portuguese))
             .collect::<Result<_, _>>()?;
         Ok(Value::Array(shown))
     })
@@ -32,10 +38,12 @@ fn posts<'a>(r: &'a mut Read, q: &'a SourceQuery) -> PageFuture<'a> {
 /// block shows it: the Jalali day on a Persian page, the ISO day otherwise;
 /// absent without a publish time) and `excerpt` (the text of a first body
 /// line `<!--excerpt: ... -->`; absent otherwise).
-fn with_ready_fields(p: Post, lang: Option<Lang>) -> Result<Value, PageError> {
+fn with_ready_fields(p: Post, lang: Option<Lang>, portuguese: bool) -> Result<Value, PageError> {
     let prefix = lang.map_or(String::new(), |l| format!("/{}", l.as_str()));
     let href = format!("{prefix}/blog/{}", p.slug);
-    let date = p.published_at.as_deref().map(|at| match lang {
+    let days = lang.or(portuguese.then_some(Lang::Pt));
+    let date = p.published_at.as_deref().map(|at| match days {
+        Some(Lang::Pt) => crate::dates::full_text(at),
         Some(l) if l != Lang::Fa => at.chars().take(10).collect(),
         _ => crate::render::jalali_filter(at),
     });

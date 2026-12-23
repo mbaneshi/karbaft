@@ -4,11 +4,12 @@ use crate::app::AppState;
 use crate::app_mounts::none_match;
 use axum::{
     Router,
-    extract::Path,
+    extract::{Path, State},
     http::{HeaderMap, HeaderValue, StatusCode, header},
     response::{IntoResponse, Redirect, Response},
     routing::get,
 };
+use karb_core::text::Lang;
 use rust_embed::{EmbeddedFile, RustEmbed};
 
 #[derive(RustEmbed)]
@@ -18,14 +19,26 @@ struct Dashboard;
 pub fn admin_router() -> Router<AppState> {
     Router::new()
         .route("/admin", get(|| async { Redirect::permanent("/admin/") }))
-        .route("/admin/", get(|h: HeaderMap| async move { serve("", &h) }))
+        .route(
+            "/admin/",
+            get(|State(s): State<AppState>, h: HeaderMap| async move { serve("", &h, &s) }),
+        )
         .route(
             "/admin/{*path}",
-            get(|Path(p): Path<String>, h: HeaderMap| async move { serve(&p, &h) }),
+            get(
+                |State(s): State<AppState>, Path(p): Path<String>, h: HeaderMap| async move {
+                    serve(&p, &h, &s)
+                },
+            ),
         )
 }
 
-fn serve(path: &str, asked: &HeaderMap) -> Response {
+/// The page's opening tag as built, and as a site that is not Persian-speaking
+/// gets it: the dashboard starts in English until a person chooses.
+const PERSIAN_TAG: &str = r#"<html lang="fa" dir="rtl">"#;
+const ENGLISH_TAG: &str = r#"<html lang="en" dir="ltr" data-default-lang="en">"#;
+
+fn serve(path: &str, asked: &HeaderMap, state: &AppState) -> Response {
     let path = path.trim_start_matches('/');
     if path.split('/').any(|seg| seg == "..") {
         return StatusCode::NOT_FOUND.into_response();
@@ -40,7 +53,19 @@ fn serve(path: &str, asked: &HeaderMap) -> Response {
         return StatusCode::NOT_FOUND.into_response();
     }
     match Dashboard::get("index.html") {
-        Some(index) => respond("index.html", index, asked),
+        Some(mut index) => {
+            // The tag names the built file, so the English page has its own.
+            let mut variant = "";
+            if state.live.base() == Lang::Pt {
+                let html = String::from_utf8_lossy(&index.data);
+                index.data = html
+                    .replacen(PERSIAN_TAG, ENGLISH_TAG, 1)
+                    .into_bytes()
+                    .into();
+                variant = "-en";
+            }
+            respond_as("index.html", index, asked, variant)
+        }
         None => StatusCode::NOT_FOUND.into_response(),
     }
 }
@@ -50,10 +75,14 @@ fn serve(path: &str, asked: &HeaderMap) -> Response {
 /// a new release shows at the next load and an unchanged file is not sent
 /// twice. None of it is private: it is the same for every site.
 fn respond(name: &str, file: EmbeddedFile, asked: &HeaderMap) -> Response {
+    respond_as(name, file, asked, "")
+}
+
+fn respond_as(name: &str, file: EmbeddedFile, asked: &HeaderMap, variant: &str) -> Response {
     let mime = mime_guess::from_path(name).first_or_octet_stream();
     let hash = file.metadata.sha256_hash();
     let tag = format!(
-        "\"{}\"",
+        "\"{}{variant}\"",
         hash[..16]
             .iter()
             .map(|b| format!("{b:02x}"))

@@ -33,7 +33,8 @@ use crate::{
 };
 use chrono::{DateTime, Duration, Utc};
 use karb_core::sdk::{
-    Autonomy, Command, CommandError, Ctx, Db, Entity, SqliteConnection, Tx, async_trait, json, sqlx,
+    Autonomy, Command, CommandError, Ctx, Db, Entity, SqliteConnection, Tx, async_trait,
+    country_in, json, sqlx,
 };
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -442,7 +443,10 @@ pub(crate) async fn draft_one(
     }
     // A contact who has since lost the number or id of the channel: no
     // draft that approval could only refuse.
-    if let Err(code) = Channel::from(latest.channel).recipient_for(contact.as_ref()) {
+    if let Err(code) = Channel::from(latest.channel).recipient_in(
+        contact.as_ref(),
+        country_in(tx.conn()).await.map_err(CommandError::Other)?,
+    ) {
         return no(code);
     }
     let made = create_draft(

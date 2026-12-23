@@ -58,6 +58,10 @@ pub fn releases() -> Vec<Release> {
 }
 
 pub async fn whats_new(State(state): State<AppState>, visit: Visit) -> Response {
+    // Persian text about our own product: a Portuguese site does not serve it.
+    if state.live.base() == karb_core::text::Lang::Pt {
+        return crate::public::not_found(&state).await;
+    }
     let response = {
         let (site, theme) = base_ctx(&state).await;
         match state.renderer.render(

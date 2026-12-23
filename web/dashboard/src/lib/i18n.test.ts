@@ -52,3 +52,15 @@ describe('English page load', () => {
 		localStorage.removeItem('karb.dashboard.lang');
 	});
 });
+
+describe('the language a page starts in', () => {
+	it('is Persian, unless the site asks for English', () => {
+		expect(readLocale(null)).toBe('fa');
+		expect(readLocale(null, 'en')).toBe('en');
+	});
+
+	it("is a person's own choice over the site's", () => {
+		expect(readLocale('fa', 'en')).toBe('fa');
+		expect(readLocale('en')).toBe('en');
+	});
+});

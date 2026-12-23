@@ -42,8 +42,8 @@ use karb_core::module::ModuleRegistry;
 use karb_core::notify::NotifySettings;
 use karb_core::outbox::{self, SendDue, SendDueInput};
 use karb_core::phone_signin;
+use karb_core::settings::mobile_in;
 use karb_core::settings::{SettingsGroup, SettingsStore};
-use karb_core::types::phone::normalize_ir_mobile;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -400,11 +400,10 @@ pub async fn recipients(
     sms: bool,
     now: DateTime<Utc>,
 ) -> anyhow::Result<(Option<String>, Option<String>)> {
-    let phone = notify
-        .sms_phone
-        .as_deref()
-        .filter(|_| sms)
-        .and_then(normalize_ir_mobile);
+    let phone = match notify.sms_phone.as_deref().filter(|_| sms) {
+        Some(p) => mobile_in(&mut *pool.acquire().await?, p).await?,
+        None => None,
+    };
     let mut chat = notify.bale_chat_id.filter(|c| bale && !c.is_empty());
     if bale && chat.is_none() && phone.is_none() {
         chat = owners_chat(pool, now).await?;

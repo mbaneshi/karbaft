@@ -8,7 +8,8 @@ use chrono::{DateTime, NaiveDate, Utc};
 use chrono_tz::Tz;
 use karb_core::sdk::jalali::{day_label, persian_digits};
 use karb_core::sdk::{
-    CommandError, Ctx, SqliteConnection, Tx, Value, anyhow, notify, outbox, sqlx,
+    CommandError, Ctx, Lang, SqliteConnection, Tx, Value, anyhow, base_lang_in, messages_go_out,
+    notify, outbox, portuguese, sqlx,
 };
 
 /// «نوبت شما ثبت شد: …» and, with a cancel URL, the link on its own line.
@@ -55,6 +56,62 @@ pub fn owner_cancelled_text(service: &str, day: &str, time: &str, provider: &str
     format!("نوبت لغو شد: {service}، {day} ساعت {time}، {provider}")
 }
 
+/// The same messages on a Portuguese site.
+mod pt {
+    use super::Facts;
+
+    pub fn booked(f: &Facts, url: Option<&str>) -> String {
+        let mut s = format!(
+            "A sua marcação está feita: {}, {} às {}. Código: {}",
+            f.service, f.day, f.time, f.code
+        );
+        if let Some(url) = url {
+            s.push_str(&format!("\nCancelar: {url}"));
+        }
+        s
+    }
+
+    pub fn pending(f: &Facts) -> String {
+        format!(
+            "O seu pedido de marcação ficou registado; avisamos quando for confirmado. Código: {}",
+            f.code
+        )
+    }
+
+    pub fn reminder(f: &Facts) -> String {
+        format!(
+            "Lembrete: amanhã, {} às {}, tem marcação: {}. Código: {}",
+            f.day, f.time, f.service, f.code
+        )
+    }
+
+    pub fn rescheduled(f: &Facts) -> String {
+        format!(
+            "A sua marcação passou para {} às {}. Código: {}",
+            f.day, f.time, f.code
+        )
+    }
+
+    pub fn cancelled(f: &Facts) -> String {
+        format!("A marcação {} foi cancelada.", f.code)
+    }
+
+    pub fn owner(what: &str, f: &Facts) -> String {
+        format!(
+            "{what}: {}, {} às {}, {}",
+            f.service, f.day, f.time, f.provider
+        )
+    }
+
+    pub fn low_slots(free: u32, days: u32) -> String {
+        format!("Aviso de marcações: nos próximos {days} dias restam {free} horas livres.")
+    }
+}
+
+pub(crate) fn low_slots_pt(free: u32, days: u32) -> String {
+    pt::low_slots(free, days)
+}
+
 fn other(e: impl Into<anyhow::Error>) -> CommandError {
     CommandError::Other(e.into())
 }
@@ -67,6 +124,8 @@ pub(crate) struct Facts {
     pub time: String,
     pub code: String,
     pub mobile: String,
+    /// The site is Portuguese: the day, time and words are.
+    pub pt: bool,
     pub eff: Option<Effective>,
 }
 
@@ -111,12 +170,26 @@ pub(crate) async fn facts(conn: &mut SqliteConnection, b: &Value) -> Result<Fact
         None => String::new(),
     };
     let tz = location_tz(conn, &s("location")).await;
+    let pt = base_lang_in(conn).await.is_ok_and(|l| l == Lang::Pt);
     let day = NaiveDate::parse_from_str(&s("local_date"), "%Y-%m-%d")
-        .map(day_label)
+        .map(|d| {
+            if pt {
+                portuguese::weekday_day(d)
+            } else {
+                day_label(d)
+            }
+        })
         .unwrap_or_default();
     let time = s("start_at")
         .parse::<DateTime<Utc>>()
-        .map(|t| persian_digits(&t.with_timezone(&tz).format("%H:%M").to_string()))
+        .map(|t| {
+            let hm = t.with_timezone(&tz).format("%H:%M").to_string();
+            if pt {
+                portuguese::time(&hm)
+            } else {
+                persian_digits(&hm)
+            }
+        })
         .unwrap_or_default();
     Ok(Facts {
         service,
@@ -125,12 +198,13 @@ pub(crate) async fn facts(conn: &mut SqliteConnection, b: &Value) -> Result<Fact
         time,
         code: s("tracking_code"),
         mobile: s("mobile"),
+        pt,
         eff: serde_json::from_value(b["switches"].clone()).ok(),
     })
 }
 
 async fn to_patient(tx: &mut Tx, ctx: &Ctx, f: &Facts, body: &str) -> Result<(), CommandError> {
-    if f.mobile.is_empty() {
+    if f.mobile.is_empty() || !messages_go_out(tx.conn()).await? {
         return Ok(());
     }
     outbox::enqueue(tx.conn(), ctx, "sms", &f.mobile, body)
@@ -167,16 +241,30 @@ pub(crate) async fn queue_booked(
     let f = facts(tx.conn(), booking).await?;
     if notify_patient {
         let body = if booking["status"] == "pending_approval" {
-            pending_sms(&f.code)
+            if f.pt {
+                pt::pending(&f)
+            } else {
+                pending_sms(&f.code)
+            }
         } else if booking["rescheduled_from"].is_string() {
-            rescheduled_sms(&f.day, &f.time, &f.code)
+            if f.pt {
+                pt::rescheduled(&f)
+            } else {
+                rescheduled_sms(&f.day, &f.time, &f.code)
+            }
+        } else if f.pt {
+            pt::booked(&f, cancel_url)
         } else {
             booked_sms(&f.service, &f.day, &f.time, &f.code, cancel_url)
         };
         to_patient(tx, ctx, &f, &body).await?;
     }
     if booking["source"] == "web" {
-        let text = owner_text(&f.service, &f.day, &f.time, &f.provider);
+        let text = if f.pt {
+            pt::owner("Nova marcação", &f)
+        } else {
+            owner_text(&f.service, &f.day, &f.time, &f.provider)
+        };
         to_owner(tx, ctx, &f, &text).await?;
     }
     Ok(())
@@ -191,9 +279,18 @@ pub(crate) async fn queue_cancelled(
     alert_owner: bool,
 ) -> Result<(), CommandError> {
     let f = facts(tx.conn(), booking).await?;
-    to_patient(tx, ctx, &f, &cancelled_sms(&f.code)).await?;
+    let body = if f.pt {
+        pt::cancelled(&f)
+    } else {
+        cancelled_sms(&f.code)
+    };
+    to_patient(tx, ctx, &f, &body).await?;
     if alert_owner {
-        let text = owner_cancelled_text(&f.service, &f.day, &f.time, &f.provider);
+        let text = if f.pt {
+            pt::owner("Marcação cancelada", &f)
+        } else {
+            owner_cancelled_text(&f.service, &f.day, &f.time, &f.provider)
+        };
         to_owner(tx, ctx, &f, &text).await?;
     }
     Ok(())
@@ -206,6 +303,22 @@ pub(crate) async fn queue_reminder(
     booking: &Value,
 ) -> Result<(), CommandError> {
     let f = facts(tx.conn(), booking).await?;
-    let body = reminder_sms(&f.service, &f.day, &f.time, &f.code);
+    let body = if f.pt {
+        pt::reminder(&f)
+    } else {
+        reminder_sms(&f.service, &f.day, &f.time, &f.code)
+    };
     to_patient(tx, ctx, &f, &body).await
+}
+
+#[cfg(test)]
+mod portuguese_tests {
+    #[test]
+    fn the_owners_alerts_are_portuguese() {
+        let text = super::low_slots_pt(2, 7);
+        assert_eq!(
+            text,
+            "Aviso de marcações: nos próximos 7 dias restam 2 horas livres."
+        );
+    }
 }

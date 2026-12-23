@@ -19,6 +19,7 @@
 
 use crate::action::{self, field_message};
 use crate::app::AppState;
+use crate::dates;
 use crate::forms::{BODY_LIMIT, ClientKey, RateLimiter};
 use crate::language;
 use crate::public::{FormState, base_ctx, load_page, server_error};
@@ -31,7 +32,7 @@ use axum::{
     response::{Html, IntoResponse, Response},
     routing::{get, post},
 };
-use chrono::{DateTime, Duration, NaiveDate, Utc};
+use chrono::{DateTime, Datelike, Duration, NaiveDate, Utc};
 use karb_core::text::Lang;
 use karb_core::{
     auth::{Actor, ActorKind},
@@ -39,11 +40,13 @@ use karb_core::{
     command::{CommandError, FieldErrors},
     ctx::Ctx,
     jalali::{day_label, latin_digits, persian_digits},
+    portuguese,
     site::{Block, Page},
-    types::phone::normalize_ir_mobile,
+    types::phone::local_mobile,
 };
 use minijinja::{Value, context, value::Serde};
 use serde_json::{Map, json};
+use std::cell::Cell;
 use std::collections::BTreeMap;
 use std::collections::HashMap;
 
@@ -104,7 +107,8 @@ pub fn routes() -> Router<AppState> {
             get(cancel_page)
                 .post(cancel_post)
                 .layer(DefaultBodyLimit::max(BODY_LIMIT)),
-        );
+        )
+        .route_layer(middleware::from_fn(base_scope));
     // The same flow under `/{lang}` for a second language (ADR 0028, slice 4).
     let lang = Router::new()
         .route(
@@ -134,16 +138,18 @@ pub fn routes() -> Router<AppState> {
 tokio::task_local! {
     /// The language of the booking request being served, and whether it is a
     /// second language of the site (Persian and the base language when unset).
-    static LANG: (Lang, bool);
+    static LANG: Cell<(Lang, bool)>;
 }
 
 fn cur() -> Lang {
-    LANG.try_with(|l| l.0).unwrap_or(Lang::Fa)
+    LANG.try_with(|l| l.get().0).unwrap_or(Lang::Fa)
 }
 
 /// The request's language when it is a second language of the site.
 fn second() -> Option<Lang> {
-    LANG.try_with(|l| l.1.then_some(l.0)).ok().flatten()
+    LANG.try_with(|l| l.get().1.then_some(l.get().0))
+        .ok()
+        .flatten()
 }
 
 /// `""` for the base language, else `/en`: what the flow's own addresses start with.
@@ -158,7 +164,7 @@ fn w(key: &str) -> &'static str {
 /// Runs `f` as a request in `lang` (the booking block is rendered inside a
 /// page); `second` says the page is in a second language of the site.
 pub(crate) async fn with_lang<F: std::future::Future>(lang: Lang, second: bool, f: F) -> F::Output {
-    LANG.scope((lang, second), f).await
+    LANG.scope(Cell::new((lang, second)), f).await
 }
 
 /// Puts a `/{lang}/b/...` request in its language; a code that is no second
@@ -170,13 +176,25 @@ async fn lang_scope(params: RawPathParams, req: axum::extract::Request, next: Ne
         .map(|(_, v)| v.to_owned())
         .unwrap_or_default();
     match language::parse(&code) {
-        Some(l) => LANG.scope((l, true), next.run(req)).await,
+        Some(l) => LANG.scope(Cell::new((l, true)), next.run(req)).await,
         None => StatusCode::NOT_FOUND.into_response(),
     }
 }
 
+/// Holds the language of a request at the flow's own `/b/...` addresses, which
+/// [`lang_gate`] sets once it has the site to ask.
+async fn base_scope(req: axum::extract::Request, next: Next) -> Response {
+    LANG.scope(Cell::new((Lang::Fa, false)), next.run(req))
+        .await
+}
+
 /// `Some(answer)` when the request is in a second language that is not ready.
 async fn lang_gate(state: &AppState) -> Option<Response> {
+    // The flow's own addresses answer in the site's base language.
+    if second().is_none() {
+        let base = state.live.base();
+        let _ = LANG.try_with(|l| l.set((base, false)));
+    }
     let lang = second()?;
     match language::for_lang_of(state, lang, language::Subject::Page(None)).await {
         Some(_) => None,
@@ -385,13 +403,13 @@ pub(crate) async fn block_view(
         let mut days = out["days"].clone();
         for d in days.as_array_mut().into_iter().flatten() {
             if let Some(date) = d["date"].as_str().map(str::to_owned) {
-                d["label"] = date.into();
+                d["label"] = plain_day(&date).into();
             }
         }
         let mut slots = out["slots"].clone();
         for sl in slots.as_array_mut().into_iter().flatten() {
             if let Some(l) = sl["label"].as_str() {
-                sl["label"] = latin_digits(l).into();
+                sl["label"] = plain_time(latin_digits(l)).into();
             }
         }
         (days, slots)
@@ -400,10 +418,14 @@ pub(crate) async fn block_view(
         if cur() != Lang::Fa
             && let Some(date) = d["date"].as_str().map(str::to_owned)
         {
-            d["label"] = date.into();
+            d["label"] = plain_day(&date).into();
         }
         d
     });
+    let zone = match &q.s {
+        Some(id) if cur() == Lang::Pt => service_zone(state, id).await,
+        _ => None,
+    };
     let path = page_path(&page.slug);
     let back = |q: BookingQuery| href(format!("{path}{}#{}", q.query_string(), block.id));
     context! {
@@ -416,9 +438,10 @@ pub(crate) async fn block_view(
         services => Value::from(Serde(&services)),
         providers => Value::from(Serde(&out["providers"])),
         any_provider => out["any_provider"].as_bool().unwrap_or(false),
-        provider_question => out["provider_question"].as_str().unwrap_or(w("bk_who")),
+        provider_question => out["provider_question"].as_str().filter(|q| !q.is_empty()).unwrap_or(w("bk_who")),
         days => Value::from(Serde(&days)),
         slots => Value::from(Serde(&slots)),
+        zone,
         empty_note => out["empty_note"].as_bool().unwrap_or(true),
         service => Value::from(Serde(&service)),
         provider_name => provider_name,
@@ -776,7 +799,7 @@ pub async fn hold(
     // replay, an error) is refunded. An invalid number reserves nothing and
     // hold reports the field error.
     let now = state.clock.now();
-    let phone = normalize_ir_mobile(&latin_digits(&values["mobile"]));
+    let phone = local_mobile(&latin_digits(&values["mobile"]), state.config.country);
     if let Some(phone) = &phone {
         let by_ip = &state.booking_limits.codes_by_ip;
         let by_phone = &state.end_users.codes_by_phone;
@@ -943,6 +966,24 @@ struct Summary {
     time: Option<String>,
 }
 
+/// A `YYYY-MM-DD` day as a page that is not Persian shows it: in words on a
+/// Portuguese one, unchanged elsewhere.
+fn plain_day(date: &str) -> String {
+    match NaiveDate::parse_from_str(date, "%Y-%m-%d") {
+        Ok(d) if cur() == Lang::Pt => portuguese::weekday_day(d),
+        _ => date.to_owned(),
+    }
+}
+
+/// An `HH:MM` time as a page that is not Persian shows it: `14h30` on a
+/// Portuguese one.
+fn plain_time(hm: String) -> String {
+    match cur() {
+        Lang::Pt => portuguese::time(&hm),
+        _ => hm,
+    }
+}
+
 async fn summary(state: &AppState, row: &serde_json::Value) -> Summary {
     let s = |k: &str| row[k].as_str().unwrap_or_default();
     let service = row_field(state, "appointments_service", s("service"), "name").await;
@@ -951,18 +992,28 @@ async fn summary(state: &AppState, row: &serde_json::Value) -> Summary {
         .and_then(|t| t.parse().ok())
         .unwrap_or(chrono_tz::Asia::Tehran);
     let fa = cur() == Lang::Fa;
+    let pt = cur() == Lang::Pt;
     let day = NaiveDate::parse_from_str(s("local_date"), "%Y-%m-%d")
         .ok()
         .map(|d| {
             if fa {
                 day_label(d)
+            } else if pt {
+                format!("{} de {}", portuguese::weekday_day(d), d.year())
             } else {
                 d.format("%Y-%m-%d").to_string()
             }
         });
     let time = DateTime::parse_from_rfc3339(s("start_at")).ok().map(|t| {
         let hm = t.with_timezone(&tz).format("%H:%M").to_string();
-        if fa { persian_digits(&hm) } else { hm }
+        if fa {
+            persian_digits(&hm)
+        } else {
+            match dates::zone(tz.name()) {
+                Some(zone) if pt => format!("{}, {zone}", plain_time(hm)),
+                _ => plain_time(hm),
+            }
+        }
     });
     Summary { service, day, time }
 }
@@ -1167,6 +1218,13 @@ async fn row_field(state: &AppState, table: &str, id: &str, field: &str) -> Opti
         .ok()
         .flatten()
         .flatten()
+}
+
+/// [`dates::zone`] of the place a service is given at.
+async fn service_zone(state: &AppState, service: &str) -> Option<&'static str> {
+    let location = row_field(state, "appointments_service", service, "location").await?;
+    let tz = row_field(state, "appointments_location", &location, "timezone").await?;
+    dates::zone(&tz)
 }
 
 /// The shareable result page: tracking code, status, service, day and time.

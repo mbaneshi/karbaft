@@ -275,7 +275,12 @@ pub(crate) async fn run(
     }
     // 4. A block that asks for consent is not sent without it.
     let consent = a.asks_consent && first(fields, "consent").is_some_and(|v| !v.is_empty());
-    let lang_or_base = lang.unwrap_or_default();
+    // The base address has no language of its own: a Portuguese site's words
+    // are Portuguese there, every other site's as they were.
+    let lang_or_base = lang.unwrap_or_else(|| match state.live.base() {
+        Lang::Pt => Lang::Pt,
+        _ => Lang::Fa,
+    });
     if a.asks_consent && !consent {
         let errors = BTreeMap::from([(
             "consent".to_owned(),

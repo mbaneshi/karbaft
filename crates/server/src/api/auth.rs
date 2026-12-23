@@ -9,7 +9,7 @@ use axum::{
 };
 use karb_core::auth::{self, User};
 use karb_core::phone_signin::{self, CodeError, Purpose};
-use karb_core::types::phone::normalize_ir_mobile;
+use karb_core::types::phone::local_mobile;
 use serde::Deserialize;
 
 const COOKIE_NAME: &str = "karb_session";
@@ -326,7 +326,8 @@ fn code_sent() -> Response {
 
 /// Throttles, then the normalized phone; `Err` is the response to give.
 fn admit(state: &AppState, client: &str, raw: &str) -> Result<String, Response> {
-    let phone = normalize_ir_mobile(raw).ok_or_else(|| invalid_phone().into_response())?;
+    let phone =
+        local_mobile(raw, state.config.country).ok_or_else(|| invalid_phone().into_response())?;
     let pc = &state.phone_codes;
     if !pc.ready() {
         return Err(Problem::new(
@@ -376,7 +377,7 @@ async fn verify_code(
     body: Result<Json<CodeBody>, JsonRejection>,
 ) -> Result<Response, Problem> {
     let Json(body) = body?;
-    let phone = normalize_ir_mobile(&body.phone).ok_or_else(invalid_phone)?;
+    let phone = local_mobile(&body.phone, state.config.country).ok_or_else(invalid_phone)?;
     let pc = &state.phone_codes;
     let now = state.clock.now();
     if let Some(wait) = pc.wrong_by_ip.retry_after(&client, now) {

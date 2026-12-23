@@ -1,9 +1,9 @@
 <!doctype html>
-<html lang="fa" dir="rtl">
+<html lang="{{ "pt" if lang == "pt" else "fa" }}" dir="{{ "ltr" if lang == "pt" else "rtl" }}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>خطا</title>{% if sample_site %}
+<title>{{ "Erro" if lang == "pt" else "خطا" }}</title>{% if sample_site %}
 <meta name="robots" content="noindex">{% endif %}
 <style>
 @font-face { font-family: "Vazirmatn"; src: url("/static/vazirmatn.woff2") format("woff2"); font-display: swap; }
@@ -11,7 +11,7 @@ body { margin: 0; min-height: 100vh; display: grid; place-items: center; font-fa
 </style>
 </head>
 <body>{% if sample_site %}
-<p role="note" style="margin: 0; padding-block: 0.5rem; text-align: center; background: #1c2033; color: #fff;">این سایت نمونه است و برای نمایش ساخته شده</p>{% endif %}
-<main><h1>خطای داخلی</h1><p>مشکلی پیش آمد. لطفاً دوباره تلاش کنید.</p></main>
+<p role="note" style="margin: 0; padding-block: 0.5rem; text-align: center; background: #1c2033; color: #fff;">{{ "Este é um site de exemplo, criado para demonstração" if lang == "pt" else "این سایت نمونه است و برای نمایش ساخته شده" }}</p>{% endif %}
+<main><h1>{{ "Erro interno" if lang == "pt" else "خطای داخلی" }}</h1><p>{{ "Algo correu mal. Volte a tentar." if lang == "pt" else "مشکلی پیش آمد. لطفاً دوباره تلاش کنید." }}</p></main>
 </body>
 </html>

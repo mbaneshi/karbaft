@@ -41,6 +41,7 @@ pub const FILE: &str = "sample-site";
 pub const LINE_FA: &str = "این سایت نمونه است و برای نمایش ساخته شده";
 pub const LINE_AR: &str = "هذا موقع تجريبي أُنشئ للعرض";
 pub const LINE_EN: &str = "This is a sample site, made for demonstration";
+pub const LINE_PT: &str = "Este é um site de exemplo, criado para demonstração";
 
 /// The answer header, with [`INTAKE_DISCARDED`] as its value, by which a
 /// public sample says it keeps nothing a visitor sends. The control room's demo
@@ -324,7 +325,11 @@ async fn discarded(state: &AppState, parts: &Parts) -> Response {
         return Problem::new(StatusCode::FORBIDDEN, "sample.discarded", message).into_response();
     }
     let (site, theme) = base_ctx_in(state, None, None, &pl).await;
-    let link = crate::wording::t(pl.lang, "sample_contact");
+    // A Portuguese sample is another brand's: no link to ours.
+    let link = match pl.lang {
+        karb_core::text::Lang::Pt => "",
+        l => crate::wording::t(l, "sample_contact"),
+    };
     match state.renderer.render(
         "sample_notice.html",
         context! { site, theme, message, link, contact => CONTACT },
