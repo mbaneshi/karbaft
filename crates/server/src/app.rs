@@ -805,6 +805,7 @@ async fn build_parts(
             pool: pool.clone(),
             modules: Arc::new(modules.clone()),
             tz: config.tz(),
+            bot: config.bale.is_some(),
         },
     );
     let entities = EntityStore::new(pool.clone(), bus.clone());

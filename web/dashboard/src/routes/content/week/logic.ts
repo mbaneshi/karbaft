@@ -1,4 +1,5 @@
 import { runCommand } from '$lib/api/commands';
+import { getEntity, updateEntity } from '$lib/api/entities';
 
 export interface Planned {
 	id: string;
@@ -16,6 +17,10 @@ export interface Week {
 	missed: Planned[];
 	posts: { id: string; title: string; published: boolean }[];
 	channel: boolean;
+	/** Where a channel send goes; null with no channel set up. */
+	handle: string | null;
+	/** Whether the site has a Bale bot to send with. */
+	bot: boolean;
 }
 
 export const loadWeek = (day: string | null) => runCommand<Week>('content.plan.week', day ? { day } : {});
@@ -35,3 +40,38 @@ export const choices = (week: Week, channel: string) => week.posts.filter((p) =>
 
 export const tone = (state: string) =>
 	state === 'done' ? 'success' : state === 'planned' ? 'info' : state === 'sending' ? 'neutral' : 'warning';
+
+/** Whether the owner can publish this item now: its day has come and it is not out or on its way. */
+export const due = (item: Planned, today: string) =>
+	['missed', 'refused', 'unclear'].includes(item.state) || (item.state === 'planned' && item.day <= today);
+
+/** The post as it is now: what the preview shows and the confirm sends. */
+export interface Look {
+	version: number;
+	data: Record<string, unknown>;
+	published: boolean;
+	/** The message a channel gets: the same as the server builds. */
+	text: string;
+}
+
+export async function look(postId: string): Promise<Look> {
+	const row = await getEntity('post', postId);
+	const data = row.data as Record<string, unknown>;
+	const text = `${String(data.title ?? '')}\n\n${String(data.body ?? '')}`.trim();
+	return { version: row.version, data, published: data.published === true, text };
+}
+
+/**
+ * Publishes what was looked at. A changed post is refused by its version. A
+ * channel only takes a post that is on the website, so that goes first.
+ */
+export async function publishNow(item: Planned, seen: Look): Promise<void> {
+	let version = seen.version;
+	if (!seen.published) {
+		version = (await updateEntity('post', item.post_id, { ...seen.data, published: true }, version)).version;
+	}
+	if (item.channel === 'bale') {
+		// `again` only after an unclear end, which the owner has confirmed by looking.
+		await runCommand('content.post.send', { post_id: item.post_id, post_version: version, again: item.state === 'unclear' });
+	}
+}

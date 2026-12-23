@@ -1,12 +1,12 @@
 <script lang="ts">
 	import { base } from '$app/paths';
 	import { NETWORK_ERROR, Problem } from '$lib/api';
-	import { Badge, Button, DatePicker, Dialog, ErrorPanel, Link, PageHeader, Select, Skeleton } from '$lib/components';
+	import { Badge, Button, Checkbox, DatePicker, Dialog, ErrorPanel, Link, PageHeader, Select, Skeleton } from '$lib/components';
 	import { LOCALE } from '$lib/i18n';
 	import { jalaliDay } from '$lib/jalali';
 	import { problemMessage } from '$lib/messages';
 	import { WEEK } from '../messages';
-	import { cancel, choices, loadWeek, move, plan, shift, tone, type Planned, type Week } from './logic';
+	import { cancel, choices, due, loadWeek, look, move, plan, publishNow, shift, tone, type Look, type Planned, type Week } from './logic';
 
 	/** One week of the plan, Saturday first, one column so a phone shows it whole. */
 	let week = $state<Week | null>(null);
@@ -21,6 +21,10 @@
 	let day = $state<string | null>(null);
 	let formError = $state('');
 	let busy = $state(false);
+	let publishing = $state<Planned | null>(null);
+	let publishOpen = $state(false);
+	let seen = $state<Look | null>(null);
+	let checked = $state(false);
 
 	const weekday = new Intl.DateTimeFormat(LOCALE === 'en' ? 'en-GB' : 'fa-IR', { weekday: 'long', timeZone: 'UTC' });
 	const dayName = (d: string) => weekday.format(new Date(`${d}T12:00:00Z`));
@@ -43,6 +47,45 @@
 		void attempt;
 		void load(asked);
 	});
+
+	// A send ends a few seconds after the confirm: read the week until it has.
+	$effect(() => {
+		const all = week ? [...week.missed, ...week.days.flatMap((d) => d.items)] : [];
+		if (!all.some((i) => i.state === 'sending')) return;
+		const timer = setTimeout(() => void load(asked), 3000);
+		return () => clearTimeout(timer);
+	});
+
+	async function openPublish(item: Planned) {
+		publishing = item;
+		seen = null;
+		checked = false;
+		formError = '';
+		publishOpen = true;
+		try {
+			seen = await look(item.post_id);
+		} catch (e) {
+			formError = `${WEEK.failed} ${message(e)}`;
+		}
+	}
+
+	/** One tap, one send: `busy` is set before anything is awaited. */
+	async function confirm() {
+		const item = publishing;
+		if (busy || !item || !seen || (item.state === 'unclear' && !checked)) return;
+		busy = true;
+		formError = '';
+		try {
+			await publishNow(item, seen);
+			publishOpen = false;
+		} catch (e) {
+			formError = `${WEEK.failed} ${message(e)}`;
+			// The post may have changed: show it as it is before another try.
+			seen = await look(item.post_id).catch(() => null);
+		}
+		await load(asked);
+		busy = false;
+	}
 
 	function openPlan(on: string) {
 		post = '';
@@ -100,8 +143,19 @@
 			{#if dated}<span class="muted">{dayName(item.day)} {jalaliDay(item.day)}</span>{/if}
 		</div>
 		<p class="text" dir="auto">{item.text}</p>
+		{#if item.state === 'refused'}<p>{WEEK.refusedHelp}</p>{/if}
+		{#if item.state === 'unclear'}<p>{WEEK.unclearHelp}</p>{/if}
 		{#if item.state !== 'done' && item.state !== 'sending'}
 			<div class="actions">
+				{#if week && due(item, week.today)}
+					{#if item.channel === 'bale' && !week.channel}
+						<Link href="{base}/e/channel_profile">{WEEK.noChannelButton}</Link>
+					{:else if item.channel === 'bale' && !week.bot}
+						<span class="muted">{WEEK.noBot}</span>
+					{:else}
+						<Button variant="primary" onclick={() => void openPublish(item)}>{WEEK.publish}</Button>
+					{/if}
+				{/if}
 				<Button onclick={() => openMove(item)}>{WEEK.move}</Button>
 				<Button onclick={() => void change(() => cancel(item.id), () => {})}>{WEEK.remove}</Button>
 			</div>
@@ -178,6 +232,32 @@
 	{/snippet}
 </Dialog>
 
+<Dialog bind:open={publishOpen} title={WEEK.publishTitle}>
+	{#if publishing && seen}
+		<div class="preview" data-testid="publish-preview">
+			<p><strong>{WEEK.goesTo}</strong></p>
+			<ul>
+				{#if publishing.channel === 'site' || !seen.published}<li>{WEEK.site}</li>{/if}
+				{#if publishing.channel === 'bale'}<li>{WEEK.bale} <bdi dir="ltr">{week?.handle}</bdi></li>{/if}
+			</ul>
+			{#if publishing.channel === 'bale' && !seen.published}<p>{WEEK.siteFirst}</p>{/if}
+			<p><strong>{WEEK.theText}</strong></p>
+			<p class="whole" dir="auto">{seen.text}</p>
+			{#if publishing.channel === 'bale'}<p class="muted">{WEEK.noTakeBack}</p>{/if}
+			{#if publishing.state === 'unclear'}
+				<Checkbox id="week-checked" label={WEEK.looked} bind:checked />
+			{/if}
+		</div>
+	{:else if !formError}
+		<Skeleton lines={4} />
+	{/if}
+	{#if formError}<p role="alert">{formError}</p>{/if}
+	{#snippet actions()}
+		<Button onclick={() => (publishOpen = false)}>{WEEK.cancel}</Button>
+		<Button variant="primary" loading={busy} disabled={!seen || (publishing?.state === 'unclear' && !checked)} onclick={() => void confirm()}>{WEEK.confirm}</Button>
+	{/snippet}
+</Dialog>
+
 <style>
 	form,
 	section,
@@ -198,6 +278,20 @@
 	}
 	.muted {
 		color: var(--color-text-muted);
+	}
+	.preview {
+		display: grid;
+		gap: var(--space-gap-stack);
+	}
+	ul {
+		margin: 0;
+	}
+	.whole {
+		white-space: pre-line;
+		overflow-wrap: anywhere;
+		padding: var(--space-inset-card);
+		border: 1px solid var(--color-border-default);
+		border-radius: var(--radius-card);
 	}
 	.list {
 		margin: 0;

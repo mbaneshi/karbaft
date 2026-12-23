@@ -9,7 +9,9 @@ const week: Week = {
 		{ id: 'a', title: 'پیش‌نویس', published: false },
 		{ id: 'b', title: 'منتشرشده', published: true }
 	],
-	channel: true
+	channel: true,
+	handle: '@sample',
+	bot: true
 };
 
 describe('week plan', () => {

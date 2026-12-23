@@ -26,6 +26,8 @@ pub struct Parts {
     pub pool: SqlitePool,
     pub modules: Arc<ModuleRegistry>,
     pub tz: chrono_tz::Tz,
+    /// Whether this site has a Bale bot to send with.
+    pub bot: bool,
 }
 
 impl Parts {
@@ -433,10 +435,11 @@ impl Command for Week {
         .fetch_all(&p.pool)
         .await
         .map_err(failed)?;
-        let channel: Option<i64> = sqlx::query_scalar(
-            "SELECT 1 FROM content_channel_profile \
+        // The channel `content.post.send` would send to.
+        let handle: Option<String> = sqlx::query_scalar(
+            "SELECT json_extract(data, '$.handle') FROM content_channel_profile \
              WHERE json_extract(data, '$.channel') = 'bale' \
-             AND json_extract(data, '$.enabled') = 1 LIMIT 1",
+             AND json_extract(data, '$.enabled') = 1 ORDER BY id LIMIT 1",
         )
         .fetch_optional(&p.pool)
         .await
@@ -458,7 +461,9 @@ impl Command for Week {
                 "title": title.as_deref().unwrap_or_default(),
                 "published": *published == Some(true),
             })).collect::<Vec<_>>(),
-            "channel": channel.is_some(),
+            "channel": handle.is_some(),
+            "handle": handle,
+            "bot": p.bot,
         }))
     }
 }
