@@ -30,6 +30,8 @@ pub mod offer_preview;
 pub mod onboarding;
 pub mod outbox;
 pub mod overview;
+#[cfg(feature = "mcp")]
+pub mod partial;
 pub mod plans;
 pub mod settings;
 pub mod site;

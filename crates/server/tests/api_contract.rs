@@ -34,7 +34,9 @@ async fn a_changed_input_moves_the_version() {
     let commands: Map<String, Value> = surface(&state, &agent)
         .keys()
         .map(|name| {
+            // As a door offers it.
             let schema = state.commands.input_schema(name).unwrap();
+            let schema = karb_server::api::partial::door_schema(&state, name, schema);
             (name.clone(), content_hash(name, &schema).into())
         })
         .collect();

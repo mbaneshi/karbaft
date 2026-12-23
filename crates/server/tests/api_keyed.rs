@@ -580,3 +580,109 @@ async fn free_times_answer_a_key_as_they_answer_a_visitor() {
         .unwrap();
     assert_eq!(body, public);
 }
+
+const CHANGER: [&str; 2] = ["shop_product.create", "shop_product.update"];
+
+/// A product in the shop, made by the owner: its id.
+async fn stocked(t: &T) -> String {
+    let category = category(t).await;
+    let mut data = product(&category, "tea");
+    data["data"]["attributes"] = json!([]);
+    let (status, body) = call(t, "POST", "/v1/commands/shop_product.create", Some(data)).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    body["id"].as_str().unwrap().to_owned()
+}
+
+async fn stored(t: &T, id: &str) -> Value {
+    let def = t.state.modules.entity("shop_product").unwrap();
+    t.state.entities.get(&def, id).await.unwrap().unwrap()
+}
+
+#[tokio::test]
+async fn a_program_changes_one_price_and_never_sees_the_rest() {
+    let t = setup().await;
+    let id = stocked(&t).await;
+    let before = stored(&t, &id).await;
+    let (_, k) = key(&t, &CHANGER).await;
+    let change = json!({"id": id, "version": 1, "data": {"price_rial": 2000}});
+    let (status, body) = command(&t, &k, "shop_product.update", change).await;
+    assert_eq!(status, StatusCode::ACCEPTED, "{body}");
+    assert_eq!(body["kept"], json!(["attributes", "photos", "slug"]));
+    assert!(!body.to_string().contains("tea"), "{body}");
+
+    // The owner's inbox: only the price differs.
+    let (_, inbox) = call(&t, "GET", "/v1/inbox", None).await;
+    let preview = &inbox["items"][0]["detail"]["preview"];
+    let (old, new) = (&preview["before"], &preview["after"]);
+    let differs: Vec<&String> = new
+        .as_object()
+        .unwrap()
+        .keys()
+        .filter(|k| old[k.as_str()] != new[k.as_str()])
+        .collect();
+    assert_eq!(differs, ["price_rial"], "{preview}");
+
+    let proposal = body["proposal_id"].as_str().unwrap();
+    let approve = json!({"id": proposal, "approve": true});
+    let (status, out) = call(&t, "POST", "/v1/commands/proposal.decide", Some(approve)).await;
+    assert_eq!(status, StatusCode::OK, "{out}");
+    let after = stored(&t, &id).await;
+    assert_eq!(after["data"]["price_rial"], 2000);
+    for field in ["slug", "photos", "attributes", "name", "description"] {
+        assert_eq!(after["data"][field], before["data"][field], "{field}");
+    }
+}
+
+#[tokio::test]
+async fn an_update_names_what_it_may_not_send_and_minds_the_version() {
+    let t = setup().await;
+    let id = stocked(&t).await;
+    let (_, k) = key(&t, &CHANGER).await;
+    let hidden = json!({"id": id, "version": 1, "data": {"slug": "coffee"}});
+    let (status, body) = command(&t, &k, "shop_product.update", hidden).await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{body}");
+    assert!(body["errors"]["/data/slug"].is_string(), "{body}");
+    let stale = json!({"id": id, "version": 7, "data": {"price_rial": 2000}});
+    let (status, body) = command(&t, &k, "shop_product.update", stale).await;
+    assert_eq!(status, StatusCode::CONFLICT, "{body}");
+
+    // What is stored and no longer valid is not quoted back.
+    let table = t
+        .state
+        .modules
+        .entity("shop_product")
+        .unwrap()
+        .table
+        .clone();
+    sqlx::query(sqlx::AssertSqlSafe(format!(
+        "UPDATE {table} SET data = json_set(data, '$.slug', 'Secret Slug!') WHERE id = ?"
+    )))
+    .bind(&id)
+    .execute(&t.state.pool)
+    .await
+    .unwrap();
+    let change = json!({"id": id, "version": 1, "data": {"price_rial": 2000}});
+    let (status, body) = command(&t, &k, "shop_product.update", change).await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{body}");
+    assert!(!body.to_string().contains("Secret"), "{body}");
+
+    let (_, spec) = keyed(&t, &k, "GET", "/v1/api/openapi.json", None, None).await;
+    let data = &spec["paths"]["/v1/api/commands/shop_product.update"]["post"]["requestBody"]["content"]
+        ["application/json"]["schema"]["properties"]["data"];
+    assert!(data["required"].is_null(), "{data}");
+    assert!(data["properties"]["price_rial"].is_object(), "{data}");
+    assert!(data["properties"]["slug"].is_null(), "{data}");
+}
+
+#[tokio::test]
+async fn a_record_with_nothing_marked_is_changed_field_by_field() {
+    let t = setup().await;
+    let item = json!({"data": {"question": "ساعت کار؟", "answer": "۹ تا ۱۷",
+        "position": 1, "published": true}});
+    let (status, body) = call(&t, "POST", "/v1/commands/faq_item.create", Some(item)).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let (_, k) = key(&t, &["faq_item.update"]).await;
+    let change = json!({"id": body["id"], "version": 1, "data": {"answer": "۹ تا ۱۸"}});
+    let (status, out) = command(&t, &k, "faq_item.update", change).await;
+    assert_eq!(status, StatusCode::ACCEPTED, "{out}");
+}

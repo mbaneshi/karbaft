@@ -12,7 +12,10 @@
 //!
 //! [`Proposals::submit`]: karb_core::proposal::Proposals::submit
 
-use super::mcp::{McpCaller, offered};
+use super::{
+    mcp::{McpCaller, offered},
+    partial,
+};
 use crate::{api::auth::CurrentUser, app::AppState, problem::Problem};
 use axum::{
     Json, Router,
@@ -37,7 +40,7 @@ use std::time::Instant;
 pub const ORIGIN: &str = "api";
 /// The version of what `openapi.json` describes. It moves whenever a command
 /// a key may call changes its input (`tests/api_contract.rs` holds that).
-pub const API_VERSION: &str = "1.0.0";
+pub const API_VERSION: &str = "1.1.0";
 /// Commands a key may call besides the record reads and proposals. Reviewed:
 /// each answers without personal data.
 const COMMANDS: &[(&str, &str)] = &[("appointment.find_slots", "دیدن وقت‌های خالی نوبت")];
@@ -215,39 +218,48 @@ async fn run(
     let grant = granted(&state, &caller).remove(&name);
     let known = grant.is_some();
     let waits = grant.is_some_and(|g| g.waits);
-    let shown = if known { name.as_str() } else { "unknown" };
-    let answer = if !known {
-        Answer::problem(
+    if !known {
+        let answer = Answer::problem(
             StatusCode::FORBIDDEN,
             "api.not_granted",
             "این کلید اجازهٔ این کار را ندارد.",
-        )
-    } else {
-        match body {
-            Ok(Json(input @ Value::Object(_))) => {
-                // In a task of its own: a caller that hangs up does not stop
-                // the work between filing a change and writing whose it is.
-                let (state, caller, name) = (state.clone(), caller.clone(), name.clone());
-                let work = tokio::spawn(async move {
-                    // A read is run again and keeps nothing: only a change
-                    // has a repeat to guard against.
-                    if waits {
-                        once(&state, &caller, &name, input, &headers).await
-                    } else {
-                        submit(&state, &caller, &name, input, false).await
-                    }
-                });
-                work.await.unwrap_or_else(|e| internal(&e.into()))
-            }
-            _ => Answer::problem(
+        );
+        log(&caller, "unknown", answer.status, from);
+        return answer.into_response();
+    }
+    let input = match body {
+        Ok(Json(input @ Value::Object(_))) => input,
+        _ => {
+            let answer = Answer::problem(
                 StatusCode::BAD_REQUEST,
                 "api.body",
                 "the body must be a JSON object: the command's input",
-            ),
+            );
+            log(&caller, &name, answer.status, from);
+            return answer.into_response();
         }
     };
-    log(&caller, shown, answer.status, from);
-    answer.into_response()
+    // In a task of its own: a caller that hangs up does not stop the work
+    // between filing a change and writing whose it is, nor the line about it.
+    let work = tokio::spawn(async move {
+        // A read is run again and keeps nothing: only a change has a repeat
+        // to guard against.
+        let mut answer = if waits {
+            once(&state, &caller, &name, input.clone(), &headers).await
+        } else {
+            submit(&state, &caller, &name, input.clone(), false).await
+        };
+        if answer.status == StatusCode::ACCEPTED
+            && let Some(kept) = partial::kept(&state, &name, &input)
+        {
+            answer.body["kept"] = kept.into();
+        }
+        log(&caller, &name, answer.status, from);
+        answer
+    });
+    work.await
+        .unwrap_or_else(|e| internal(&e.into()))
+        .into_response()
 }
 
 /// A change that now waits for the owner.
@@ -484,7 +496,11 @@ async fn submit(
     } else {
         None
     };
-    match state.proposals.submit(&ctx, name, input, why).await {
+    let whole = match partial::fill(state, name, input.clone()).await {
+        Ok(whole) => whole,
+        Err(e) => return refused(e).await,
+    };
+    match state.proposals.submit(&ctx, name, whole, why).await {
         Ok(Submitted::Ran(value)) => Answer {
             status: StatusCode::OK,
             body: value,
@@ -504,7 +520,7 @@ async fn submit(
             }
             waits_for_owner(&id)
         }
-        Err(e) => refused(e).await,
+        Err(e) => refused(partial::guard(state, name, &input, e)).await,
     }
 }
 
@@ -658,6 +674,7 @@ fn describe(state: &AppState, granted: &BTreeMap<String, Grantable>) -> Value {
             .commands
             .input_schema(name)
             .unwrap_or_else(|| json!({}));
+        let input = partial::door_schema(state, name, input);
         let done = if g.waits {
             json!({"202": {"description": "Waits for the owner", "content": object["content"]}})
         } else {
