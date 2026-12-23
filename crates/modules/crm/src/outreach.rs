@@ -1100,10 +1100,13 @@ pub struct ReconcileOutreach {
     pub(crate) db: Db,
 }
 
-/// Queued drafts whose outbox row has settled: `(draft id, "sent" | "failed")`.
-async fn settled(conn: &mut SqliteConnection) -> Result<Vec<(String, String)>, CommandError> {
+/// Queued drafts whose outbox row has settled: `(draft id, "sent" | "failed",
+/// last error)`.
+async fn settled(
+    conn: &mut SqliteConnection,
+) -> Result<Vec<(String, String, Option<String>)>, CommandError> {
     sqlx::query_as(
-        "SELECT d.id, o.status FROM crm_crm_outreach_draft d
+        "SELECT d.id, o.status, o.last_error FROM crm_crm_outreach_draft d
          JOIN outbox o ON o.id = json_extract(d.data, '$.outbox_id')
          WHERE json_extract(d.data, '$.state') = 'queued'
            AND o.status IN ('sent', 'failed')
@@ -1117,7 +1120,7 @@ async fn settled(conn: &mut SqliteConnection) -> Result<Vec<(String, String)>, C
 #[async_trait]
 impl Command for ReconcileOutreach {
     const NAME: &'static str = "crm.outreach.reconcile";
-    const DESCRIPTION: &'static str = "Move queued outreach messages to sent or failed from the delivery queue, logging each once. Safe to run any time.";
+    const DESCRIPTION: &'static str = "Move queued outreach messages to sent or failed from the delivery queue, logging each once; one stopped on purpose ends as failed with a note that says it was stopped. Safe to run any time.";
     const PERMISSION: &'static str = DRAFT_PERMISSION;
     const AUTONOMY: Autonomy = Autonomy::Auto;
     type Input = ReconcileInput;
@@ -1127,20 +1130,26 @@ impl Command for ReconcileOutreach {
         no_visitors(ctx, Self::NAME)?;
         // Nothing settled: no write lock taken.
         if settled(self.db.read().await?.conn()).await?.is_empty() {
-            return Ok(json!({"sent": 0, "failed": 0}));
+            return Ok(json!({"sent": 0, "failed": 0, "stopped": 0}));
         }
         let mut tx = self.db.write(Self::NAME).await?;
-        let (mut sent, mut failed) = (0, 0);
+        let (mut sent, mut failed, mut stopped) = (0, 0, 0);
         // Re-read under the write lock: two runs may race.
-        for (id, status) in settled(tx.conn()).await? {
+        for (id, status, error) in settled(tx.conn()).await? {
             let (data, version) = fetch_ref(tx.conn(), SQL_DRAFT, &id).await?;
             let draft: OutreachDraft = parse(&data)?;
+            let why = error
+                .as_deref()
+                .and_then(|e| e.strip_prefix(outbox::STOPPED));
             let summary = if status == "sent" {
                 sent += 1;
-                "پیام به سرویس ارسال تحویل شد"
+                "پیام به سرویس ارسال تحویل شد".to_owned()
+            } else if let Some(why) = why {
+                stopped += 1;
+                format!("پیام به‌عمد فرستاده نشد: {why}")
             } else {
                 failed += 1;
-                "ارسال پیام ناموفق بود"
+                "ارسال پیام ناموفق بود".to_owned()
             };
             set_draft(&mut tx, ctx, &id, data, version, json!({"state": status})).await?;
             activity(
@@ -1148,14 +1157,14 @@ impl Command for ReconcileOutreach {
                 ctx,
                 &draft.opportunity,
                 "note",
-                summary,
+                &summary,
                 &draft.asset_tag,
                 None,
             )
             .await?;
         }
         tx.commit().await?;
-        Ok(json!({"sent": sent, "failed": failed}))
+        Ok(json!({"sent": sent, "failed": failed, "stopped": stopped}))
     }
 }
 

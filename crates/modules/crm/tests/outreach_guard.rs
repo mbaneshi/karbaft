@@ -255,7 +255,11 @@ async fn a_forged_queued_draft_cannot_be_reconciled() {
         .await,
     );
     let out = run(&s, "crm.outreach.reconcile", json!({})).await.unwrap();
-    assert_eq!(out, json!({"sent": 1, "failed": 0}), "only the real draft");
+    assert_eq!(
+        out,
+        json!({"sent": 1, "failed": 0, "stopped": 0}),
+        "only the real draft"
+    );
     assert_eq!(s.list("crm_outreach_draft").await.len(), 1);
 }
 

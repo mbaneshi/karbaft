@@ -813,7 +813,7 @@ async fn reconcile_logs_sent_once() {
     set_outbox(&s, &bad, "failed").await;
     let notes_before = activities(&s, "note").await.len();
     let out = s.run("crm.outreach.reconcile", json!({})).await.unwrap();
-    assert_eq!(out, json!({"sent": 1, "failed": 1}));
+    assert_eq!(out, json!({"sent": 1, "failed": 1, "stopped": 0}));
     assert_eq!(state(&s, &ok).await, "sent");
     assert_eq!(state(&s, &bad).await, "failed");
     assert_eq!(state(&s, &waiting).await, "queued");
@@ -821,10 +821,30 @@ async fn reconcile_logs_sent_once() {
     assert_eq!(notes.len(), notes_before + 2);
     // Idempotent: nothing more the second time.
     let out = s.run("crm.outreach.reconcile", json!({})).await.unwrap();
-    assert_eq!(out, json!({"sent": 0, "failed": 0}));
+    assert_eq!(out, json!({"sent": 0, "failed": 0, "stopped": 0}));
     assert_eq!(activities(&s, "note").await.len(), notes_before + 2);
     let logged = format!("{:?}", s.list("crm_activity").await);
     assert!(!logged.contains(BALE), "{logged}");
+}
+
+/// A message stopped on purpose is not logged as a failed send.
+#[tokio::test]
+async fn reconcile_tells_a_stop_from_a_failure() {
+    let s = site().await;
+    let f = fx(&s).await;
+    let id = draft(&s, &f, "bale", Some(&f.contact)).await;
+    approve(&s, &id).await;
+    set_outbox(&s, &id, "failed").await;
+    sqlx::query("UPDATE outbox SET last_error = 'stopped: دلیل نمونه'")
+        .execute(s.pool())
+        .await
+        .unwrap();
+    let out = s.run("crm.outreach.reconcile", json!({})).await.unwrap();
+    assert_eq!(out, json!({"sent": 0, "failed": 0, "stopped": 1}));
+    assert_eq!(state(&s, &id).await, "failed");
+    let notes = activities(&s, "note").await;
+    let said: Vec<&str> = notes.iter().filter_map(|n| n["summary"].as_str()).collect();
+    assert_eq!(said, ["پیام به‌عمد فرستاده نشد: دلیل نمونه"]);
 }
 
 #[tokio::test]
