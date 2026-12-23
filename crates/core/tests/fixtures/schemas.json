@@ -3084,6 +3084,17 @@
                   ],
                   "x-label": "نشانی در نوار مرورگر"
                 },
+                "chip": {
+                  "description": "On a stage that lets the visitor choose: this frame's short chip.",
+                  "maxLength": 24,
+                  "minLength": 1,
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "x-label": "برچسب دکمهٔ انتخاب",
+                  "x-translatable": true
+                },
                 "label": {
                   "description": "What the picture shows: the frame's accessible name.",
                   "maxLength": 160,
@@ -3091,6 +3102,26 @@
                   "type": "string",
                   "x-label": "این تصویر چه چیزی را نشان می‌دهد",
                   "x-translatable": true
+                },
+                "note": {
+                  "description": "On a stage that lets the visitor choose: one sentence shown with this frame.",
+                  "maxLength": 140,
+                  "minLength": 1,
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "x-label": "یک جمله برای همین قاب",
+                  "x-translatable": true
+                },
+                "tone": {
+                  "description": "On a stage that lets the visitor choose: one of the site's tones, the\ncolour of this frame's chip, sentence and ground.",
+                  "pattern": "^tone-[1-6]$",
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "x-label": "رنگ این قاب"
                 }
               },
               "required": [
@@ -3100,7 +3131,10 @@
               "type": "object",
               "x-order": [
                 "label",
-                "address"
+                "address",
+                "chip",
+                "note",
+                "tone"
               ]
             },
             "slots": [],
@@ -3156,6 +3190,14 @@
                     "پنکه‌ای: میانی جلو، بقیه کج و عقب‌تر"
                   ]
                 },
+                "choose": {
+                  "description": "Let the visitor choose which frame stands in front: a real radio group of\nthe frames' chips; the sentence and the colour follow the choice. No script.",
+                  "type": [
+                    "boolean",
+                    "null"
+                  ],
+                  "x-label": "انتخاب قاب توسط بازدیدکننده"
+                },
                 "label": {
                   "description": "What the whole stage shows: its one accessible name.",
                   "maxLength": 160,
@@ -3172,7 +3214,8 @@
               "type": "object",
               "x-order": [
                 "label",
-                "arrange"
+                "arrange",
+                "choose"
               ]
             },
             "slots": [],

@@ -886,9 +886,23 @@ fn render_container<'a>(
         .iter()
         .map(|(key, screen, step)| [crate::style::layout_attr(key, screen), (*step).to_owned()])
         .collect();
+    // What a stage's template needs from its frames: their chip, sentence and tone.
+    let frames: Vec<Value> = if stage {
+        b.children
+            .iter()
+            .filter(|c| c.type_ == "frame")
+            .take(5)
+            .map(|c| {
+                let text = |k: &str| c.props.get(k).and_then(serde_json::Value::as_str);
+                context! { label => text("label"), chip => text("chip"), note => text("note"), tone => text("tone") }
+            })
+            .collect()
+    } else {
+        vec![]
+    };
     let ctx = context! {
         block => context! { id => &b.id, type => &b.type_, variant => variant.id,
-            props => Value::from(Serde(&b.props)), attrs => Value::from(Serde(&attrs)) },
+            props => Value::from(Serde(&b.props)), attrs => Value::from(Serde(&attrs)), frames => frames },
         children => children,
         site => cx.site.clone(),
     };
@@ -905,6 +919,11 @@ fn render_container<'a>(
     {
         uses.push(StyleUse::Primitive {
             type_: "rail_bleed",
+        });
+    }
+    if stage && b.props.get("choose").and_then(serde_json::Value::as_bool) == Some(true) {
+        uses.push(StyleUse::Primitive {
+            type_: "stage_choose",
         });
     }
     if def.type_ == "rail" && variant.id == "slider" {
@@ -1203,6 +1222,19 @@ pub(crate) async fn render_page_in(
     // Only the style this page uses, sized by the site's own scales; then
     // the scheme of each palette step the page names.
     surfaces.extend(page.doc.blocks().filter_map(|b| b.style?.surface));
+    // The tones a stage's frames name for their chip, sentence and ground.
+    surfaces.extend(
+        page.doc
+            .blocks()
+            .filter(|b| b.type_ == "frame")
+            .filter_map(|b| b.props.get("tone")?.as_str())
+            .filter_map(|t| {
+                karb_core::theme::scale::Tone::ALL
+                    .into_iter()
+                    .find(|x| x.name() == t)
+            })
+            .map(Surface::Tone),
+    );
     let mut page_css = crate::style::node_css(&resolved.scales(), &uses);
     page_css += &crate::style::schemes_css(&resolved, &surfaces);
     page_css += &crate::style::joins_css(&resolved.scales(), &drawn);

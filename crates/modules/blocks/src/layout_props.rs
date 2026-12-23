@@ -60,7 +60,7 @@ pub(crate) struct BoxProps {
 /// A device drawn around its children: a picture of a site.
 #[derive(Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
-#[schemars(extend("x-order" = ["label", "address"]))]
+#[schemars(extend("x-order" = ["label", "address", "chip", "note", "tone"]))]
 pub(crate) struct FrameProps {
     /// What the picture shows: the frame's accessible name.
     #[schemars(
@@ -72,6 +72,25 @@ pub(crate) struct FrameProps {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[schemars(length(max = 60), extend("x-label" = "نشانی در نوار مرورگر"))]
     address: Option<String>,
+    /// On a stage that lets the visitor choose: this frame's short chip.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(
+        length(min = 1, max = 24),
+        extend("x-translatable" = true, "x-label" = "برچسب دکمهٔ انتخاب")
+    )]
+    chip: Option<String>,
+    /// On a stage that lets the visitor choose: one sentence shown with this frame.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(
+        length(min = 1, max = 140),
+        extend("x-translatable" = true, "x-label" = "یک جمله برای همین قاب")
+    )]
+    note: Option<String>,
+    /// On a stage that lets the visitor choose: one of the site's tones, the
+    /// colour of this frame's chip, sentence and ground.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(regex(pattern = "^tone-[1-6]$"), extend("x-label" = "رنگ این قاب"))]
+    tone: Option<String>,
 }
 
 /// How a stage arranges its frames.
@@ -86,7 +105,7 @@ pub(crate) enum Arrange {
 /// Several device frames stood on one stage, the middle one in front.
 #[derive(Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
-#[schemars(extend("x-order" = ["label", "arrange"]))]
+#[schemars(extend("x-order" = ["label", "arrange", "choose"]))]
 pub(crate) struct StageProps {
     /// What the whole stage shows: its one accessible name.
     #[schemars(
@@ -98,6 +117,11 @@ pub(crate) struct StageProps {
     #[serde(default)]
     #[schemars(extend("default" = "fan", "x-label" = "چیدمان"))]
     arrange: Arrange,
+    /// Let the visitor choose which frame stands in front: a real radio group of
+    /// the frames' chips; the sentence and the colour follow the choice. No script.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(extend("x-label" = "انتخاب قاب توسط بازدیدکننده"))]
+    choose: Option<bool>,
 }
 
 fn level_two() -> u8 {
