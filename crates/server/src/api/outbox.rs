@@ -21,7 +21,7 @@ struct Params {
     limit: Option<i64>,
 }
 
-/// `{items, total}`: newest failure first, `limit` 1..=200 (default 50).
+/// `{items, total, waiting, waiting_since}`: newest failure first, `limit` 1..=200 (default 50).
 async fn failures(
     State(state): State<AppState>,
     CurrentUser(user): CurrentUser,
@@ -38,5 +38,13 @@ async fn failures(
     let total = outbox::failed_count(&state.pool)
         .await
         .map_err(|e| Problem::internal(&e))?;
-    Ok(Json(json!({ "items": items, "total": total })))
+    let (waiting, waiting_since) = crate::status::outbox_waiting(&state.pool)
+        .await
+        .map_err(|e| Problem::internal(&e.into()))?;
+    Ok(Json(json!({
+        "items": items,
+        "total": total,
+        "waiting": waiting,
+        "waiting_since": waiting_since,
+    })))
 }

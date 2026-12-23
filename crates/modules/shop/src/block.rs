@@ -80,7 +80,7 @@ fn products<'a>(read: &'a mut Read, q: &'a SourceQuery) -> PageFuture<'a> {
                 .and_then(Value::as_str)
                 .map(str::to_owned),
             limit: Some(q.limit),
-            after: None,
+            ..CatalogueInput::default()
         };
         let data = load_catalogue(read.conn(), &input).await?;
         let prefix = q.lang.map_or(String::new(), |l| format!("/{}", l.as_str()));

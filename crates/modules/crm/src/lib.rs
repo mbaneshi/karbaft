@@ -10,7 +10,7 @@
 
 use karb_core::sdk::{
     Autonomy, Command, CommandError, Ctx, Db, Entity, FieldErrors, JobDecl, Lane, Module,
-    ModuleBuilder, Value, anyhow, async_trait, json, sqlx,
+    ModuleBuilder, SqliteConnection, Value, anyhow, async_trait, json, sqlx,
 };
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -228,28 +228,98 @@ impl Entity for Contact {
 #[serde(rename_all = "lowercase")]
 #[schemars(
     inline,
-    extend("x-labels" = [
-        "پیدا شده", "مناسب است", "تماس گرفتیم", "جلسه", "نمایش محصول",
-        "پیشنهاد قیمت", "قرارداد بستیم", "از دست رفت", "راه‌اندازی"
-    ])
+    extend(
+        "x-labels" = [
+            "شناسایی‌شده", "واجد شرایط", "دمو آماده", "آماده تماس", "تماس گرفته شد",
+            "پاسخ دریافت شد", "جلسه هماهنگ شد", "پیشنهاد ارسال شد", "در حال مذاکره",
+            "پرداخت دریافت شد", "راه‌اندازی شد", "تحویل شد", "فعال", "از دست رفته",
+            "نمایش محصول", "قرارداد بستیم"
+        ]
+    )
 )]
+/// The fourteen stages of a deal, in the order a deal usually moves (the
+/// founder's list and labels of 2026-12-22), then two legacy stages. A deal
+/// may move to any stage from any stage: none requires the one before it.
+///
+/// No stored value is rewritten. `demo` ("product demo", after a meeting) and
+/// `won` ("contract closed") meant something the new list has no stage for, so
+/// they stay readable with their old labels and are listed in
+/// [`LEGACY_STAGES`] (the schema has no keyword for it; the dashboard keeps the
+/// same two names): a record that holds one keeps it, and it is not offered
+/// for a new move. The
+/// keys `meeting`, `proposal` and `onboarding` keep their meaning and only
+/// gain the founder's wording.
 pub enum Stage {
     #[default]
     Discovered,
     Qualified,
+    #[serde(rename = "demo_prepared")]
+    DemoPrepared,
+    #[serde(rename = "ready_for_contact")]
+    ReadyForContact,
     Contacted,
+    Responded,
     Meeting,
-    Demo,
     Proposal,
-    Won,
-    Lost,
+    Negotiation,
+    #[serde(rename = "payment_received")]
+    PaymentReceived,
     Onboarding,
+    Delivered,
+    Active,
+    Lost,
+    Demo,
+    Won,
 }
+
+/// How a deal came to us; `unknown` until someone says.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+#[schemars(inline, extend("x-labels" = [
+    "نامشخص", "شبکهٔ خودمان", "معرفی", "کشف (جست‌وجوی خودمان)", "فرم ورودی", "شریک", "دیگر"
+]))]
+pub enum AcquisitionSource {
+    #[default]
+    Unknown,
+    OwnNetwork,
+    Referral,
+    Discovery,
+    InboundForm,
+    Partner,
+    Other,
+}
+
+/// Stages no new move may choose; a record that already holds one keeps it.
+pub const LEGACY_STAGES: [&str; 2] = ["demo", "won"];
+
+/// Stages still worked on: a follow-up is due on them and they can go stale.
+pub const OPEN_STAGES: [&str; 10] = [
+    "discovered",
+    "qualified",
+    "demo_prepared",
+    "ready_for_contact",
+    "contacted",
+    "responded",
+    "meeting",
+    "demo",
+    "proposal",
+    "negotiation",
+];
+
+/// Stages of a deal that became a customer. Being in one is not proof of
+/// payment: that is the payment evidence on the deal.
+pub const CUSTOMER_STAGES: [&str; 5] = [
+    "won",
+    "payment_received",
+    "onboarding",
+    "delivered",
+    "active",
+];
 
 /// A chance to sign a business up.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[schemars(extend("x-order" = [
-    "business", "title", "stage", "estimated_value_rial", "won_value_rial", "next_follow_up", "lost_reason", "demo_url", "source_campaign", "notes"
+    "business", "title", "stage", "estimated_value_rial", "won_value_rial", "next_follow_up", "lost_reason", "demo_url", "source_campaign", "acquisition_source", "notes"
 ],
     "x-icon" = "chart",
     "x-section" = "audience",
@@ -293,6 +363,9 @@ pub struct Opportunity {
     #[serde(default)]
     #[schemars(length(max = 100), extend("x-label" = "از کدام کمپین", "x-widget" = "text"))]
     pub source_campaign: String,
+    #[serde(default)]
+    #[schemars(extend("x-label" = "از چه راهی آمد"))]
+    pub acquisition_source: AcquisitionSource,
     /// Links to the demo and the proposal until those have their own Karbs.
     #[serde(default)]
     #[schemars(
@@ -313,7 +386,7 @@ pub struct Opportunity {
     #[serde(default)]
     #[schemars(
         range(min = 0),
-        extend("x-label" = "ارزش قرارداد (ریال)", "x-show-when" = {"stage": "won"})
+        extend("x-label" = "ارزش قرارداد (ریال)")
     )]
     pub won_value_rial: Option<i64>,
     /// Set by the pulse in the same transaction as the referral draft; never edited by hand.
@@ -337,12 +410,35 @@ impl Entity for Opportunity {
         "demo_url",
         "demo_tag",
         "source_campaign",
+        "acquisition_source",
         "notes",
         "stale",
         "won_at",
         "won_value_rial",
         "referral_asked_at",
     ];
+
+    async fn on_created(
+        tx: &mut SqliteConnection,
+        ctx: &Ctx,
+        id: &str,
+        data: &Value,
+    ) -> anyhow::Result<()> {
+        history::record(tx, ctx, id, data).await
+    }
+
+    async fn on_updated(
+        tx: &mut SqliteConnection,
+        ctx: &Ctx,
+        id: &str,
+        data: &Value,
+    ) -> anyhow::Result<()> {
+        history::record(tx, ctx, id, data).await
+    }
+
+    async fn on_deleted(tx: &mut SqliteConnection, _ctx: &Ctx, id: &str) -> anyhow::Result<()> {
+        history::forget(tx, id).await
+    }
 
     /// A lost opportunity says why.
     fn check(data: &Value) -> Vec<(String, String)> {
@@ -990,7 +1086,7 @@ pub struct MarkWon {
 #[async_trait]
 impl Command for MarkWon {
     const NAME: &'static str = "crm.opportunity.mark_won";
-    const DESCRIPTION: &'static str = "Close a sales opportunity as won, with the contract amount in rials if known; clears its follow-up.";
+    const DESCRIPTION: &'static str = "Move a sales opportunity to payment received, with the contract amount in rials if known; clears its follow-up. This is not payment evidence: the deal is not counted as a paying customer until a person records the payment.";
     const PERMISSION: &'static str = "crm_opportunity:write";
     const AUTONOMY: Autonomy = Autonomy::Ask;
     type Input = MarkWonInput;
@@ -1011,11 +1107,12 @@ impl Command for MarkWon {
             return Err(CommandError::EntityNotFound);
         };
         let mut data: Value = serde_json::from_str(&data).map_err(anyhow::Error::from)?;
-        if matches!(data["stage"].as_str(), Some("won" | "lost" | "onboarding")) {
+        let stage = data["stage"].as_str().unwrap_or("discovered");
+        if stage == "lost" || CUSTOMER_STAGES.contains(&stage) {
             return Ok(json!({"refused": "already_closed"}));
         }
         let now = ctx.clock.now().format("%Y-%m-%dT%H:%M:%S%.3fZ").to_string();
-        data["stage"] = json!("won");
+        data["stage"] = json!("payment_received");
         data["won_at"] = json!(now);
         data["won_value_rial"] = json!(input.value_rial);
         data["next_follow_up"] = Value::Null;
@@ -1030,7 +1127,7 @@ impl Command for MarkWon {
         )
         .await?;
         tx.commit().await?;
-        Ok(json!({"stage": "won", "won_at": now}))
+        Ok(json!({"stage": "payment_received", "won_at": now}))
     }
 }
 
@@ -1174,6 +1271,12 @@ impl Module for Crm {
         m.entity::<OutreachSettings>();
         m.setup(SETUP);
         m.setup(guard::SETUP);
+        m.setup(history::SETUP);
+        m.setup(payments::SETUP);
+        m.command_with(|db| payments::RecordPayment { db });
+        m.command_with(|db| payments::VoidPayment { db });
+        m.command_with(|db| payments::Payments { db });
+        m.command_with(|db| history::StageHistory { db });
         m.command_with(|db| LogActivity { db });
         m.command_with(|db| AttachDemo { db });
         m.command_with(|db| MarkWon { db });
@@ -1208,7 +1311,9 @@ impl Module for Crm {
 
 mod channel;
 mod guard;
+mod history;
 mod inbox;
+mod payments;
 pub use channel::Channel;
 /// The outreach guard's boot SQL (tables, seal reset, monotone backfill);
 /// public so a test can run it again as a reboot would.

@@ -1,0 +1,406 @@
+{
+  "shop_category": {
+    "$defs": {
+      "AttributeDef": {
+        "description": "One attribute of a category's set.",
+        "properties": {
+          "choices": {
+            "description": "The values to pick from; only for [`AttrKind::Choice`].",
+            "items": {
+              "description": "One value of a choice attribute. An object, not a bare string, and\ninline in the schema: the dashboard's generated form edits lists of\nobjects and follows no `$ref` inside a nested form.",
+              "properties": {
+                "value": {
+                  "maxLength": 60,
+                  "minLength": 1,
+                  "type": "string",
+                  "x-label": "گزینه",
+                  "x-widget": "text"
+                }
+              },
+              "required": [
+                "value"
+              ],
+              "type": "object"
+            },
+            "maxItems": 50,
+            "type": "array",
+            "x-label": "گزینه‌ها"
+          },
+          "key": {
+            "description": "The name products store the value under.",
+            "pattern": "^[a-z][a-z0-9_]{0,30}$",
+            "type": "string",
+            "x-hint": "حروف کوچک انگلیسی، رقم و زیرخط؛ مثلاً storage",
+            "x-label": "شناسه",
+            "x-widget": "text"
+          },
+          "kind": {
+            "description": "What kind of value an attribute holds.",
+            "enum": [
+              "text",
+              "number",
+              "choice",
+              "boolean"
+            ],
+            "type": "string",
+            "x-label": "نوع",
+            "x-labels": [
+              "متن",
+              "عدد",
+              "انتخاب از فهرست",
+              "بله یا خیر"
+            ]
+          },
+          "label": {
+            "maxLength": 60,
+            "minLength": 1,
+            "type": "string",
+            "x-label": "نام ویژگی",
+            "x-widget": "text"
+          },
+          "on_site": {
+            "description": "Shown on the public product page.",
+            "type": "boolean",
+            "x-label": "در سایت نشان داده شود"
+          },
+          "required": {
+            "type": "boolean",
+            "x-label": "پر کردنش لازم است"
+          },
+          "unit": {
+            "maxLength": 20,
+            "type": [
+              "string",
+              "null"
+            ],
+            "x-hint": "مثلاً گیگابایت یا ماه",
+            "x-label": "واحد",
+            "x-widget": "text"
+          },
+          "varies": {
+            "description": "Reserved for variants (colour and storage as separate sellable\nunits): stored now so no data changes later, not used yet.",
+            "type": "boolean",
+            "x-hint": "مثل رنگ یا حافظه.",
+            "x-label": "در گونه‌های یک کالا فرق می‌کند"
+          }
+        },
+        "required": [
+          "key",
+          "label",
+          "kind",
+          "choices",
+          "required",
+          "on_site",
+          "varies"
+        ],
+        "type": "object",
+        "x-order": [
+          "key",
+          "label",
+          "kind",
+          "unit",
+          "choices",
+          "required",
+          "on_site",
+          "varies"
+        ]
+      }
+    },
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "properties": {
+      "attributes": {
+        "items": {
+          "$ref": "#/$defs/AttributeDef"
+        },
+        "maxItems": 30,
+        "type": "array",
+        "x-label": "ویژگی‌ها"
+      },
+      "name": {
+        "maxLength": 80,
+        "minLength": 1,
+        "type": "string",
+        "x-label": "نام دسته",
+        "x-widget": "text"
+      },
+      "position": {
+        "description": "Kept for the list's order; not something to type by hand, so off the form.",
+        "format": "int64",
+        "type": "integer",
+        "x-hidden": true,
+        "x-label": "ترتیب"
+      },
+      "published": {
+        "type": "boolean",
+        "x-label": "منتشر شود"
+      },
+      "slug": {
+        "pattern": "^[a-z0-9-]{1,60}$",
+        "type": "string",
+        "x-hint": "حروف کوچک انگلیسی، رقم و خط تیره؛ مثلاً phones",
+        "x-label": "نشانی",
+        "x-widget": "text"
+      }
+    },
+    "required": [
+      "name",
+      "slug",
+      "position",
+      "attributes",
+      "published"
+    ],
+    "title": "Category",
+    "type": "object",
+    "x-description": "دسته‌های کالا و ویژگی‌هایی که کالاهای هر دسته با آن‌ها توصیف می‌شوند.",
+    "x-icon": "folder",
+    "x-order": [
+      "name",
+      "slug",
+      "attributes",
+      "published"
+    ]
+  },
+  "shop_product": {
+    "$defs": {
+      "AttrValue": {
+        "description": "One attribute of a product: the key of an attribute in its category's\nset, and the value as the owner typed it.",
+        "properties": {
+          "key": {
+            "pattern": "^[a-z][a-z0-9_]{0,30}$",
+            "type": "string",
+            "x-hint": "شناسهٔ ویژگی در دستهٔ کالا؛ مثلاً storage",
+            "x-label": "ویژگی",
+            "x-widget": "text"
+          },
+          "value": {
+            "maxLength": 200,
+            "minLength": 1,
+            "type": "string",
+            "x-label": "مقدار",
+            "x-widget": "text"
+          }
+        },
+        "required": [
+          "key",
+          "value"
+        ],
+        "type": "object",
+        "x-order": [
+          "key",
+          "value"
+        ]
+      },
+      "Photo": {
+        "description": "One photo of a product: the id of a stored media file and its text.",
+        "properties": {
+          "alt": {
+            "maxLength": 160,
+            "type": "string",
+            "x-hint": "برای کسی که عکس را نمی‌بیند؛ مثلاً «نمای پشت گوشی».",
+            "x-label": "توضیح عکس",
+            "x-widget": "text"
+          },
+          "image": {
+            "pattern": "^[0-9A-Za-z-]{1,64}$",
+            "type": "string",
+            "x-label": "عکس",
+            "x-widget": "image_file"
+          }
+        },
+        "required": [
+          "image",
+          "alt"
+        ],
+        "type": "object",
+        "x-order": [
+          "image",
+          "alt"
+        ]
+      }
+    },
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "properties": {
+      "attributes": {
+        "description": "Checked against the category's set by `shop.product.check`, not on\nsave: a save sees one row only.",
+        "items": {
+          "$ref": "#/$defs/AttrValue"
+        },
+        "maxItems": 30,
+        "type": "array",
+        "x-label": "ویژگی‌ها"
+      },
+      "category": {
+        "type": "string",
+        "x-agent": true,
+        "x-label": "دسته",
+        "x-ref": "shop_category"
+      },
+      "code": {
+        "description": "The shop's own product code.",
+        "maxLength": 40,
+        "minLength": 1,
+        "type": "string",
+        "x-agent": true,
+        "x-hint": "کدی که خود فروشگاه به این کالا داده است؛ مثلاً SM-A55-256",
+        "x-label": "کد کالا",
+        "x-widget": "text"
+      },
+      "description": {
+        "default": "",
+        "description": "Defaulted: the dashboard form leaves an empty text out of what it sends.",
+        "maxLength": 5000,
+        "type": "string",
+        "x-agent": true,
+        "x-label": "توضیح",
+        "x-widget": "textarea"
+      },
+      "in_stock": {
+        "type": "boolean",
+        "x-agent": true,
+        "x-label": "موجود است"
+      },
+      "name": {
+        "maxLength": 160,
+        "minLength": 1,
+        "type": "string",
+        "x-agent": true,
+        "x-label": "نام کالا",
+        "x-widget": "text"
+      },
+      "photos": {
+        "items": {
+          "$ref": "#/$defs/Photo"
+        },
+        "maxItems": 12,
+        "type": "array",
+        "x-hint": "عکس اول، عکس اصلی کالاست و روی کارت و فهرست‌ها می‌آید. ترتیب را با کشیدن یا دکمه‌های بالا و پایین عوض کنید. تا ۱۲ عکس.",
+        "x-label": "عکس‌ها"
+      },
+      "price_rial": {
+        "description": "Whole rials (K11); never toman, never a fraction.",
+        "format": "int64",
+        "minimum": 0,
+        "type": "integer",
+        "x-agent": true,
+        "x-hint": "به ریال بنویسید، نه تومان: ده برابر قیمت تومانی.",
+        "x-label": "قیمت (ریال)"
+      },
+      "published": {
+        "type": "boolean",
+        "x-agent": true,
+        "x-label": "منتشر شود"
+      },
+      "slug": {
+        "pattern": "^[a-z0-9-]{1,60}$",
+        "type": "string",
+        "x-hint": "حروف کوچک انگلیسی، رقم و خط تیره؛ مثلاً galaxy-a55",
+        "x-label": "نشانی",
+        "x-widget": "text"
+      }
+    },
+    "required": [
+      "name",
+      "slug",
+      "code",
+      "category",
+      "price_rial",
+      "in_stock",
+      "photos",
+      "attributes",
+      "published"
+    ],
+    "title": "Product",
+    "type": "object",
+    "x-description": "کالاهای فروشگاه با قیمت، عکس و ویژگی‌های هر کدام.",
+    "x-icon": "squares",
+    "x-order": [
+      "name",
+      "slug",
+      "code",
+      "category",
+      "price_rial",
+      "in_stock",
+      "photos",
+      "description",
+      "attributes",
+      "published"
+    ]
+  },
+  "shop_request": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "properties": {
+      "message": {
+        "default": "",
+        "maxLength": 2000,
+        "type": "string",
+        "x-label": "پیام",
+        "x-widget": "textarea"
+      },
+      "name": {
+        "maxLength": 80,
+        "minLength": 1,
+        "type": "string",
+        "x-label": "نام",
+        "x-widget": "text"
+      },
+      "page": {
+        "default": null,
+        "description": "The slug of the page the form was on; the public form handler sends it.",
+        "maxLength": 200,
+        "type": [
+          "string",
+          "null"
+        ],
+        "x-label": "صفحه",
+        "x-widget": "text"
+      },
+      "phone": {
+        "type": "string",
+        "x-label": "تلفن",
+        "x-type": "phone",
+        "x-widget": "text"
+      },
+      "product": {
+        "default": null,
+        "type": [
+          "string",
+          "null"
+        ],
+        "x-label": "کالا",
+        "x-ref": "shop_product"
+      },
+      "status": {
+        "default": "new",
+        "enum": [
+          "new",
+          "contacted",
+          "done"
+        ],
+        "type": "string",
+        "x-label": "وضعیت",
+        "x-labels": [
+          "تازه",
+          "تماس گرفته شد",
+          "انجام شد"
+        ]
+      }
+    },
+    "required": [
+      "name",
+      "phone"
+    ],
+    "title": "Request",
+    "type": "object",
+    "x-description": "درخواست‌های خریدی که بازدیدکنندگان از فرم‌های سایت فرستاده‌اند.",
+    "x-icon": "envelope",
+    "x-order": [
+      "name",
+      "phone",
+      "message",
+      "product",
+      "page",
+      "status"
+    ],
+    "x-section": "audience"
+  }
+}

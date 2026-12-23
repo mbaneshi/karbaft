@@ -490,16 +490,16 @@ async fn log_sent(tx: &mut Tx, ctx: &Ctx, draft: &OutreachDraft) -> Result<(), C
     .await?;
     let (mut opp, version) = fetch_ref(tx.conn(), SQL_OPPORTUNITY, &draft.opportunity).await?;
     let mut changed = false;
-    if matches!(opp["stage"].as_str(), Some("discovered" | "qualified")) {
+    if matches!(
+        opp["stage"].as_str(),
+        Some("discovered" | "qualified" | "demo_prepared" | "ready_for_contact")
+    ) {
         opp["stage"] = json!("contacted");
         changed = true;
     }
     // An open opportunity with no future follow-up gets its first one; a
     // future date the founder set is kept.
-    let open = matches!(
-        opp["stage"].as_str(),
-        Some("discovered" | "qualified" | "contacted" | "meeting" | "demo" | "proposal")
-    );
+    let open = crate::OPEN_STAGES.contains(&opp["stage"].as_str().unwrap_or("discovered"));
     let now = ctx.clock.now();
     let due_or_empty = match opp["next_follow_up"].as_str().filter(|t| !t.is_empty()) {
         None => true,

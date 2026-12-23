@@ -18,6 +18,7 @@
 	{label}
 	bind:value
 	{error}
+	hint={field['x-hint']}
 	maxlength={field.maxLength}
 	onblur={() => {
 		if (typeof value === 'string' && value !== value.trimEnd()) value = value.trimEnd();

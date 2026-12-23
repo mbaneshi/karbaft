@@ -13,6 +13,8 @@
 5. **Two public pages, ADR 0026.** `/assessment?l=<licence>` asks which kind of applicant; `/roadmap?l=<licence>&who=<applicant>` shows the roadmap. The answers live in the address, so the address is the save: no script, no cookie, no account. The roadmap page is `noindex` (its address holds a visitor's answer). An unknown licence, a missing or over-long `l`, or markup in the query is not found or the default view, never an error. Both pages are pinned in `REVIEWED_PUBLIC_PAGES` (`h0_safety`).
 6. **Not built yet:** the base-kit stage, by-authority checks and "licences with the same requirements" (they need the licences import v2), the `requires` and `applies_if` rule edges and the sitemap entry for `/assessment` (it would add one address per licence, 4,902; to be decided with the founder).
 
+**The start of the flow (2026-12-22, built).** Without a licence in the address, `/assessment` is where the visitor finds one: a search box and the sectors, answered by the licences module's own finder (`list_page`, through the existing module edge), with every result leading to the choice of applicant. `/roadmap` without a licence points there. Both stay script-free; a site with no catalogue has neither page. The licences crate gained one more plain read function for this, `has_licences`.
+
 **Consequences.**
 - No kernel change: no file under `crates/core/src` changes; the only core file touched is the allow-list line in `crates/core/tests/architecture.rs`.
 - A new journey (a permit, a course, onboarding) is a definition plus a source adapter.

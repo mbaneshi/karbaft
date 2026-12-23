@@ -30,6 +30,11 @@ pub struct SiteInfo {
     /// config): only then does the dashboard show the fleet page.
     #[serde(default)]
     pub control_room: bool,
+    /// True when the assistant can answer on this site right now: a model
+    /// provider is configured and the site's `ai` setting lets a call
+    /// through. The page editor opens on the chat only then.
+    #[serde(default)]
+    pub assistant: bool,
 }
 
 /// `GET /v1/version`.
@@ -52,6 +57,7 @@ async fn info(State(state): State<AppState>, CurrentUser(_): CurrentUser) -> Jso
         operator_name: state.config.operator.name.clone(),
         bale_bot: state.config.bale.is_some(),
         control_room: state.config.control_room.is_some(),
+        assistant: state.agent.gate.has_provider() && state.agent.gate.check().await.is_ok(),
     })
 }
 

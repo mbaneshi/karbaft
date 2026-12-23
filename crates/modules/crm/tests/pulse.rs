@@ -872,7 +872,7 @@ async fn mark_won(s: &Site, opp: &str) {
     )
     .await
     .unwrap();
-    assert_eq!(out["stage"], "won", "{out}");
+    assert_eq!(out["stage"], "payment_received", "{out}");
 }
 
 async fn referrals(s: &Site) -> Vec<Value> {

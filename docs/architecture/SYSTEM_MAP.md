@@ -20,7 +20,7 @@
 | `redirects` | نشانی‌های قدیمی | 0.1.0 |  | redirects |
 | `aliases` | نشانی‌های قدیمی با محتوا | 0.1.0 |  | aliases |
 
-## Commands (149)
+## Commands (153)
 
 | name | permission | autonomy | description |
 |---|---|---|---|
@@ -58,7 +58,7 @@
 | `crm.demo_link.open` | `crm:demo_open` | never | Resolve a demo tracking link /d/<tag> to its demo address and, when asked, note a link_opened activity (at most one per ten minutes). Visitors only; reads one opportunity. |
 | `crm.log_activity` | `crm_activity:write` | ask | Log an activity on a sales opportunity; a next follow-up date on it also becomes the opportunity's next follow-up. |
 | `crm.opportunity.attach_demo` | `crm_opportunity:write` | ask | Attach a demo address to a sales opportunity and give it a short tracking link /d/<tag>; the tag stays when the address changes. |
-| `crm.opportunity.mark_won` | `crm_opportunity:write` | ask | Close a sales opportunity as won, with the contract amount in rials if known; clears its follow-up. |
+| `crm.opportunity.mark_won` | `crm_opportunity:write` | ask | Move a sales opportunity to payment received, with the contract amount in rials if known; clears its follow-up. This is not payment evidence: the deal is not counted as a paying customer until a person records the payment. |
 | `crm.outreach.approve` | `crm_outreach:approve` | never | The founder approves a drafted message at the version he checked: bale and sms are queued for sending, manual waits for mark_sent. A refusal returns {refused: code} and, unless the draft was already decided or changed, is logged as a note. |
 | `crm.outreach.check` | `crm_outreach_draft:write` | auto | Read only: whether a drafted message would be approved now, the refusal code if not, the masked recipient, the draft version and the exact text approve would queue at that version. |
 | `crm.outreach.draft` | `crm_outreach_draft:write` | auto | Draft a message for a sales opportunity from an approved message asset ({business} and {demo_link} filled in). Nothing is sent: the draft waits for the founder's approval. Returns {id} or {refused: code}. |
@@ -68,8 +68,12 @@
 | `crm.outreach.reconcile` | `crm_outreach_draft:write` | auto | Move queued outreach messages to sent or failed from the delivery queue, logging each once. Safe to run any time. |
 | `crm.outreach.reject` | `crm_outreach_draft:write` | ask | Reject a drafted (or approved, not yet sent) message with a reason; nothing is sent. |
 | `crm.outreach.settings_set` | `crm_outreach_settings:write` | never | The founder sets the outreach rules (cold SMS, opt-out line, daily cap, quiet hours, time zone, re-contact days, link base, the follow-up pulse, and the referral ask on won deals: its message tag and the days to wait after closing); fields left out keep their stored value. Returns the stored settings. |
+| `crm.payment.record` | `crm_opportunity:write` | never | Record money collected on a sales opportunity, with its date and reference; whoever runs it is recorded as having verified it. An open opportunity moves to payment received. |
+| `crm.payment.void` | `crm_opportunity:write` | never | Void a recorded payment that was entered by mistake, with the reason; the row stays and is no longer counted. |
+| `crm.payments` | `crm_opportunity:read` | never | The verified payments of sales opportunities, without the voided ones, oldest first. |
 | `crm.pulse.run` | `crm:system` | never | System only: drafts the due follow-ups of open sales opportunities (never sends; each draft waits for the founder's approval), drafts one referral ask per won deal once the wait after closing has passed, and flags opportunities with no recent activity as stale. Does nothing while the pulse is off in the outreach settings. |
 | `crm.referral.ask` | `crm:system` | never | System only: drafts the one referral ask of a won sales opportunity once the wait after closing has passed (never sends; the draft waits for the founder's approval), or schedules itself for when it is due. While the pulse or the referral message is off in the outreach settings it drafts nothing and looks again a day later. |
+| `crm.stage_history` | `crm_opportunity:read` | never | The recorded stage changes of sales opportunities, oldest first, and the date recording began. Changes before that date were not recorded. |
 | `crm_activity.create` | `crm_activity:write` | ask | Create a crm_activity (فعالیت); returns its id and version. |
 | `crm_activity.delete` | `crm_activity:write` | ask | Delete a crm_activity (فعالیت); optimistic lock by version, needs approval for agents. |
 | `crm_activity.update` | `crm_activity:write` | ask | Update a crm_activity (فعالیت); optimistic lock by version. |
@@ -96,7 +100,7 @@
 | `faq_item.delete` | `faq_item:write` | ask | Delete a faq_item (پرسش); optimistic lock by version, needs approval for agents. |
 | `faq_item.update` | `faq_item:write` | ask | Update a faq_item (پرسش); optimistic lock by version. |
 | `fleet.site.accept` | `fleet:accept` | ask | Accept a site request: the control room then asks its host to build the site and texts the owner a one-time setup link. |
-| `fleet.site.request` | `fleet:request` | ask | Record a request for a new site (name, pack, business name, city, owner's phone, consent); nothing is built until the founder accepts it. |
+| `fleet.site.request` | `fleet:request` | ask | Record a request for a new site (name, pack, business name, city, owner's phone, consent; optionally the public phone, mobile, address, map link, Instagram, hours, tagline and one of the pack's looks); nothing is built until the founder accepts it. |
 | `fleet.site.resume` | `fleet:lifecycle` | ask | Resume a suspended site built from a request. |
 | `fleet.site.suspend` | `fleet:lifecycle` | ask | Suspend a site built from a request: the host stops it and serves a paused page; nothing is deleted. |
 | `fleet_customer_site.create` | `fleet_customer_site:write` | ask | Create a fleet_customer_site (سایت مشتری); returns its id and version. |
@@ -156,8 +160,8 @@
 | `service_requirement.create` | `service_requirement:write` | ask | Create a service_requirement (نیاز خدمت); returns its id and version. |
 | `service_requirement.delete` | `service_requirement:write` | ask | Delete a service_requirement (نیاز خدمت); optimistic lock by version, needs approval for agents. |
 | `service_requirement.update` | `service_requirement:write` | ask | Update a service_requirement (نیاز خدمت); optimistic lock by version. |
-| `shop.catalogue` | `shop_product:read` | ask | List the store's published categories and a page of its published products (newest first), optionally of one category; `next` is the cursor for the following page. |
-| `shop.product` | `shop_product:read` | ask | Show one published product by slug: price, photos, description, its category and the attributes its category marks for the site, in the category's order. |
+| `shop.catalogue` | `shop_product:read` | ask | List the store's published categories and a page of its published products, optionally of one category, found by words in the name or code (`q`), within a price range in rials or in stock only, ordered by `sort` (newest, cheapest, dearest); `next` is the cursor for the following page and `total` counts every match. |
+| `shop.product` | `shop_product:read` | ask | Show one published product by slug: price, photos, description, its category, the attributes its category marks for the site, in the category's order, and up to four other published products of the same category (`related`). |
 | `shop.product.check` | `shop_product:read` | ask | Check a product's attribute values against its category's attribute set; returns `errors` as JSON pointers into the product (`/attributes/2/value`) with a code each. |
 | `shop_category.create` | `shop_category:write` | ask | Create a shop_category (دسته); returns its id and version. |
 | `shop_category.delete` | `shop_category:write` | ask | Delete a shop_category (دسته); optimistic lock by version, needs approval for agents. |

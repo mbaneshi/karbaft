@@ -243,6 +243,18 @@ enum PagesCommand {
         #[arg(long)]
         dry_run: bool,
     },
+    /// Clear every text size and every palette surface (a tone or a blend)
+    /// on every page, then the theme's palette and its own `2xl` type step,
+    /// keeping every other key (the back-out of steps on a node, #670
+    /// package 1; run it before going back to an older binary). Prints
+    /// `page <slug>: cleared <n>` per page and `theme: palette cleared`.
+    Unstep {
+        #[arg(long)]
+        config: PathBuf,
+        /// Report what would change, write nothing.
+        #[arg(long)]
+        dry_run: bool,
+    },
     /// Clear the full width (`width: full`) of every section on every page,
     /// keeping every other key (the back-out of UI primitives gap G1; run
     /// it before going back to an older binary). Prints `page <slug>:
@@ -286,6 +298,11 @@ enum PackCommand {
         /// them); without it the pack is applied as written.
         #[arg(long, value_name = "ID")]
         direction: Option<String>,
+        /// Also add the pack's sample people (`demo.json`: enquiries,
+        /// purchase requests, CRM rows). For a demo site only, never a
+        /// customer's.
+        #[arg(long)]
+        demo: bool,
     },
     /// List the looks a pack can be applied in, `default` first: one
     /// `id<TAB>label<TAB>about` line each, or a JSON array with `--json`.
@@ -528,6 +545,7 @@ async fn main() -> anyhow::Result<()> {
                     vars,
                     direction,
                     recipe,
+                    demo,
                 },
         } => {
             if let Some(recipe) = recipe {
@@ -540,6 +558,7 @@ async fn main() -> anyhow::Result<()> {
                 vars.as_deref(),
                 direction.as_deref(),
                 dry_run,
+                demo,
             )
             .await
         }
@@ -561,6 +580,9 @@ async fn main() -> anyhow::Result<()> {
         Command::Pages {
             command: PagesCommand::Unfull { config, dry_run },
         } => pages_flatten(Config::load(&config)?, dry_run, "unfull").await,
+        Command::Pages {
+            command: PagesCommand::Unstep { config, dry_run },
+        } => pages_flatten(Config::load(&config)?, dry_run, "unstep").await,
         Command::Wallet { command } => wallet_command(command).await,
         Command::Data { command } => data_command(command).await,
         Command::Translations {
@@ -848,6 +870,11 @@ async fn pages_flatten(config: Config, dry_run: bool, tool: &str) -> anyhow::Res
             .iter()
             .map(ToString::to_string)
             .collect(),
+        "unstep" => pages_cli::unstep(&state, dry_run)
+            .await?
+            .iter()
+            .map(ToString::to_string)
+            .collect(),
         _ => pages_cli::flatten(&state, dry_run)
             .await?
             .iter()
@@ -869,6 +896,7 @@ async fn pack_apply(
     vars: Option<&Path>,
     direction: Option<&str>,
     dry_run: bool,
+    demo: bool,
 ) -> anyhow::Result<()> {
     use karb_server::pack::{self, PackChange, PackVars};
     // All are read before the site is opened: a bad file or an unknown
@@ -885,12 +913,21 @@ async fn pack_apply(
         Some(path) => PackVars::from_file(path)?,
         None => PackVars::default(),
     };
+    let want_demo = demo;
+    let demo = match demo {
+        true => karb_server::pack_demo::Demo::of(&pack)?,
+        false => None,
+    };
+    if want_demo && demo.is_none() {
+        println!("pack {} has no demo data", pack.id);
+    }
     let caps = karb_server::app::capabilities(&config)?;
     let mut modules: Vec<Box<dyn karb_core::module::Module>> =
         vec![Box::new(karb_core::site::SiteModule)];
     modules.extend(karb_modules::all());
     let state = karb_server::app::build_state(config, modules, caps).await?;
-    let changes = pack::apply(&state, &pack, &vars, dry_run).await?;
+    let changes =
+        karb_server::pack_demo::apply(&state, &pack, &vars, demo.as_ref(), dry_run).await?;
     for change in &changes {
         println!("{change}");
     }
@@ -902,7 +939,11 @@ async fn pack_apply(
                 PackChange::Kept { .. } => None,
             })
             .collect();
-        for line in pack::preview(&pack, &vars)? {
+        let shown = match demo.as_ref() {
+            Some(demo) => karb_server::pack_demo::effective(&pack, demo)?,
+            None => pack,
+        };
+        for line in pack::preview(&shown, &vars)? {
             if added
                 .iter()
                 .any(|a| line.trim_start().starts_with(a.as_str()))

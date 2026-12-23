@@ -18,13 +18,13 @@ use axum::{
 use karb_core::settings::site::SiteSettings;
 use karb_core::site::source;
 use karb_core::site::{
-    Band, Block, ChromeSettings, Page, Post, Spacing, block_def, node::Node, props_valid,
+    Block, ChromeSettings, Page, Post, Spacing, Surface, block_def, node::Node, props_valid,
     theme::ThemeSettings,
 };
 use karb_core::theme::scale::{Screen, SpaceStep, WidthStep};
 use minijinja::{Value, context, value::Serde};
 use serde::Deserialize;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 pub fn public_router() -> Router<AppState> {
     Router::new()
@@ -317,6 +317,10 @@ pub(crate) async fn base_ctx_in(
         lang => pl.lang.as_str(), dir => pl.dir, alternates => alternates,
         home => if pl.prefix.is_empty() { "/" } else { pl.prefix.as_str() },
         hreflangs => hreflangs, canonical => &pl.canonical, x_default => &pl.x_default,
+        // The footer links to the visitor's account only where sign-in is on
+        // and a provider is set to carry the code. Read from configuration;
+        // a set provider does not prove that it delivers.
+        member_login => state.end_users.enabled() && state.end_users.sms_ready(),
         ..site_info
     };
     let (header, footer) = render_chrome(
@@ -361,6 +365,11 @@ pub(crate) async fn base_ctx_in(
             },
         ),
         ("look_css", Value::from_safe_string(theme.look_css())),
+        // A site's own first-level heading size wins over a look's motif.
+        (
+            "own_display",
+            Value::from(theme.scales.get("type", "display").is_some()),
+        ),
         ("fonts", Value::from(Serde(&theme.fonts()))),
         (
             "screen",
@@ -673,6 +682,9 @@ fn render_node<'a>(
         html
     };
     if nested {
+        if b.type_ == "form" && b.variant.as_deref() == Some("compact") {
+            uses.push(StyleUse::CompactFormInColumn);
+        }
         let st = b.style.unwrap_or_default();
         for (key, step) in crate::style::block_steps(&st) {
             uses.push(StyleUse::Nested {
@@ -924,11 +936,13 @@ pub(crate) async fn render_page_in(
     };
     let mut count = 0;
     let mut uses = vec![];
+    let mut surfaces: BTreeSet<Surface> = BTreeSet::new();
     let sections: Vec<Value> = page
         .doc
         .sections
         .iter()
         .map(|s| {
+            surfaces.extend(s.band);
             let gap = s.gap.map(SpaceStep::name);
             let width = s.width.map(WidthStep::name);
             let (below, from) = (
@@ -960,7 +974,7 @@ pub(crate) async fn render_page_in(
                 .map(Value::from_safe_string)
                 .collect();
             context! {
-                band => s.band.map(Band::name),
+                band => s.band.map(Surface::name),
                 spacing => s.spacing.map(Spacing::name),
                 anchor => &s.anchor,
                 gap, width, hide_below => below, hide_from => from,
@@ -972,8 +986,11 @@ pub(crate) async fn render_page_in(
         Some(t) => t.clone(),
         None => self::theme(state).await,
     };
-    // Only the style this page uses, sized by the site's own scales.
-    let page_css = crate::style::node_css(&resolved.scales(), &uses);
+    // Only the style this page uses, sized by the site's own scales; then
+    // the scheme of each palette step the page names.
+    surfaces.extend(page.doc.blocks().filter_map(|b| b.style?.surface));
+    let mut page_css = crate::style::node_css(&resolved.scales(), &uses);
+    page_css += &crate::style::schemes_css(&resolved, &surfaces);
     let (site, theme) = base_ctx_in(state, Some(&resolved), site_draft, pl).await;
     let page_css = Value::from_safe_string(page_css);
     match state.renderer.render(
@@ -1111,7 +1128,8 @@ fn date_key(post: &Post) -> Option<&str> {
 /// only then). If the lookup fails the link stays, as it always was.
 async fn has_published_post(state: &AppState) -> bool {
     let found: Result<bool, sqlx::Error> = sqlx::query_scalar(
-        "SELECT EXISTS(SELECT 1 FROM site_post WHERE json_extract(data, '$.published') = 1)",
+        "SELECT EXISTS(SELECT 1 FROM site_post p WHERE json_extract(p.data, '$.published') = 1
+            AND NOT EXISTS (SELECT 1 FROM record_language r WHERE r.target_id = p.id))",
     )
     .fetch_one(&state.pool)
     .await;
@@ -1126,14 +1144,19 @@ async fn published_posts(state: &AppState) -> anyhow::Result<Vec<Post>> {
     published_posts_on(&mut conn).await
 }
 
-/// The published posts, newest first, on a given connection (the public
-/// source `site.posts` reads them on the read-only snapshot).
+/// The published posts of the base language, newest first, on a given
+/// connection (the public source `site.posts` reads them on the read-only
+/// snapshot). A post written in a second language is not among them: it is
+/// listed under its own language (`language::translated_posts`).
 pub(crate) async fn published_posts_on(
     conn: &mut sqlx::SqliteConnection,
 ) -> anyhow::Result<Vec<Post>> {
-    let rows: Vec<(String,)> = sqlx::query_as("SELECT data FROM site_post")
-        .fetch_all(&mut *conn)
-        .await?;
+    let rows: Vec<(String,)> = sqlx::query_as(
+        "SELECT p.data FROM site_post p
+         WHERE NOT EXISTS (SELECT 1 FROM record_language r WHERE r.target_id = p.id)",
+    )
+    .fetch_all(&mut *conn)
+    .await?;
     let mut posts: Vec<Post> = rows
         .into_iter()
         .filter_map(|(d,)| match serde_json::from_str::<Post>(&d) {

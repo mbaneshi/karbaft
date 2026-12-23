@@ -1,7 +1,7 @@
 //! The leads module end to end, on the SDK test kit.
 
 use karb_core::sdk::testkit::TestSite as Site;
-use karb_core::sdk::{CommandError, Value, json};
+use karb_core::sdk::{Actor, CommandError, Value, json};
 use karb_module_leads::Leads;
 
 async fn site() -> Site {
@@ -71,6 +71,31 @@ async fn the_owner_is_told_when_a_chat_is_linked() {
     assert_eq!(out.len(), 1);
     assert_eq!((out[0].0.as_str(), out[0].1.as_str()), ("bale", "4242"));
     assert!(out[0].2.contains("مریم") && out[0].2.contains("09123456789"));
+}
+
+/// `karb pack apply --demo` creates its sample rows as this actor: the row
+/// is made, the owner is not told. The same create by a plain system actor
+/// does tell the owner.
+#[tokio::test]
+async fn a_sample_lead_from_a_demo_file_raises_no_owner_notice() {
+    let s = site().await;
+    s.link_owner_chat("4242").await;
+    let system = Actor::job(&["lead:write"]);
+    let demo = Actor {
+        sub: "system:pack-demo".to_owned(),
+        ..system.clone()
+    };
+    let out = s
+        .run_as(&demo, "lead.create", json!({ "data": form() }))
+        .await
+        .unwrap();
+    assert!(s.get("lead", out["id"].as_str().unwrap()).await.is_some());
+    assert!(s.outbox().await.is_empty(), "a sample row told the owner");
+
+    s.run_as(&system, "lead.create", json!({ "data": form() }))
+        .await
+        .unwrap();
+    assert_eq!(s.outbox().await.len(), 1);
 }
 
 #[tokio::test]

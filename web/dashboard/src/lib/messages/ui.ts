@@ -1,5 +1,5 @@
 import { bilingual } from '$lib/i18n';
-import { UI as EN_UI, REVISION_EVENTS as EN_REVISION_EVENTS, timeIn as enTimeIn } from './en/ui';
+import { UI as EN_UI, REVISION_EVENTS as EN_REVISION_EVENTS, itemMoved as enItemMoved, timeIn as enTimeIn } from './en/ui';
 
 /** Copy for the generic entity pages. */
 export const UI = bilingual({
@@ -21,6 +21,8 @@ export const UI = bilingual({
 	blockVariant: 'چیدمان',
 	sectionBand: 'رنگ زمینه‌ی بخش',
 	sectionStyle: 'ظاهر بخش',
+	paletteSurface: 'رنگی از رنگ‌های سایت',
+	unreadStyle: 'این بلوک تنظیمی دارد که این نسخه نمی‌شناسد و با ذخیرهٔ بعدی برداشته می‌شود.',
 	blockStyle: 'ظاهر بلوک',
 	blockMotion: 'حرکت',
 	bindData: 'داده‌ها',
@@ -136,3 +138,6 @@ export const REVISION_EVENTS: Record<string, string> = bilingual<Record<string, 
 
 /** The date-time field's hint for a site outside Iran's timezone. */
 export const timeIn = bilingual((tz: string) => `به وقت ${tz}`, enTimeIn);
+
+/** Announced when an item of a list field is moved (places count from one, digits already Persian). */
+export const itemMoved = bilingual((from: string, to: string) => `مورد ${from} به جای ${to} رفت.`, enItemMoved);

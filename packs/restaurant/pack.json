@@ -444,7 +444,16 @@
         "category": "@starter",
         "price_rial": 3200000,
         "in_stock": true,
-        "photos": [],
+        "photos": [
+          {
+            "image": "media/kashk-bademjan-1.webp",
+            "alt": "کشک بادمجان، نمای بالا"
+          },
+          {
+            "image": "media/kashk-bademjan-2.webp",
+            "alt": "کشک بادمجان، از نزدیک"
+          }
+        ],
         "description": "بادمجان کبابی، کشک محلی، نعناداغ و گردو.",
         "attributes": [
           {
@@ -465,7 +474,16 @@
         "category": "@starter",
         "price_rial": 2900000,
         "in_stock": true,
-        "photos": [],
+        "photos": [
+          {
+            "image": "media/mirza-ghasemi-1.webp",
+            "alt": "میرزاقاسمی، نمای بالا"
+          },
+          {
+            "image": "media/mirza-ghasemi-2.webp",
+            "alt": "میرزاقاسمی، از نزدیک"
+          }
+        ],
         "description": "بادمجان دودی، گوجه، سیر و تخم‌مرغ به سبک گیلانی.",
         "attributes": [
           {
@@ -486,7 +504,12 @@
         "category": "@starter",
         "price_rial": 1500000,
         "in_stock": true,
-        "photos": [],
+        "photos": [
+          {
+            "image": "media/salad-shirazi-1.webp",
+            "alt": "سالاد شیرازی، نمای بالا"
+          }
+        ],
         "description": "خیار، گوجه، پیاز، آبغوره و نعنای خشک.",
         "attributes": [
           {
@@ -507,7 +530,16 @@
         "category": "@mains",
         "price_rial": 6800000,
         "in_stock": true,
-        "photos": [],
+        "photos": [
+          {
+            "image": "media/koobideh-1.webp",
+            "alt": "چلوکباب کوبیده، بشقاب غذا"
+          },
+          {
+            "image": "media/koobideh-2.webp",
+            "alt": "چلوکباب کوبیده، از نزدیک"
+          }
+        ],
         "description": "دو سیخ کوبیدهٔ گوسفندی با برنج ایرانی و گوجهٔ کبابی.",
         "attributes": [
           {
@@ -532,7 +564,16 @@
         "category": "@mains",
         "price_rial": 5900000,
         "in_stock": true,
-        "photos": [],
+        "photos": [
+          {
+            "image": "media/joojeh-1.webp",
+            "alt": "چلوجوجه‌کباب، بشقاب غذا"
+          },
+          {
+            "image": "media/joojeh-2.webp",
+            "alt": "چلوجوجه‌کباب، از نزدیک"
+          }
+        ],
         "description": "سینهٔ مرغ زعفرانی با برنج و گوجهٔ کبابی.",
         "attributes": [
           {
@@ -557,7 +598,16 @@
         "category": "@mains",
         "price_rial": 9800000,
         "in_stock": true,
-        "photos": [],
+        "photos": [
+          {
+            "image": "media/barg-1.webp",
+            "alt": "چلوکباب برگ، بشقاب غذا"
+          },
+          {
+            "image": "media/barg-2.webp",
+            "alt": "چلوکباب برگ، از نزدیک"
+          }
+        ],
         "description": "فیلهٔ گوسفندی با برنج ایرانی.",
         "attributes": [
           {
@@ -582,7 +632,16 @@
         "category": "@mains",
         "price_rial": 5200000,
         "in_stock": true,
-        "photos": [],
+        "photos": [
+          {
+            "image": "media/ghormeh-1.webp",
+            "alt": "خورش قورمه‌سبزی، خورش با برنج"
+          },
+          {
+            "image": "media/ghormeh-2.webp",
+            "alt": "خورش قورمه‌سبزی، کاسهٔ خورش از نزدیک"
+          }
+        ],
         "description": "سبزی تازه، لوبیا قرمز و گوشت گوسفندی، با برنج.",
         "attributes": [
           {
@@ -607,7 +666,16 @@
         "category": "@mains",
         "price_rial": 5600000,
         "in_stock": true,
-        "photos": [],
+        "photos": [
+          {
+            "image": "media/fesenjan-1.webp",
+            "alt": "خورش فسنجان، خورش با برنج"
+          },
+          {
+            "image": "media/fesenjan-2.webp",
+            "alt": "خورش فسنجان، کاسهٔ خورش از نزدیک"
+          }
+        ],
         "description": "گردو و رب انار با مرغ، با برنج.",
         "attributes": [
           {
@@ -632,7 +700,12 @@
         "category": "@drink",
         "price_rial": 600000,
         "in_stock": true,
-        "photos": [],
+        "photos": [
+          {
+            "image": "media/doogh-1.webp",
+            "alt": "دوغ محلی، لیوان نوشیدنی"
+          }
+        ],
         "description": "دوغ گازدار با پونهٔ کوهی.",
         "attributes": [
           {
@@ -653,7 +726,12 @@
         "category": "@drink",
         "price_rial": 900000,
         "in_stock": true,
-        "photos": [],
+        "photos": [
+          {
+            "image": "media/sharbat-1.webp",
+            "alt": "شربت بیدمشک، لیوان نوشیدنی"
+          }
+        ],
         "description": "شربت خنک بیدمشک با تخم‌شربتی.",
         "attributes": [
           {
@@ -674,7 +752,16 @@
         "category": "@dessert",
         "price_rial": 1400000,
         "in_stock": true,
-        "photos": [],
+        "photos": [
+          {
+            "image": "media/faloodeh-1.webp",
+            "alt": "فالوده شیرازی، کاسهٔ دسر"
+          },
+          {
+            "image": "media/faloodeh-2.webp",
+            "alt": "فالوده شیرازی، از نزدیک"
+          }
+        ],
         "description": "فالودهٔ یخی با آب‌لیمو و شربت آلبالو.",
         "attributes": [
           {
@@ -695,7 +782,16 @@
         "category": "@dessert",
         "price_rial": 1200000,
         "in_stock": true,
-        "photos": [],
+        "photos": [
+          {
+            "image": "media/sholeh-zard-1.webp",
+            "alt": "شله‌زرد، کاسهٔ دسر"
+          },
+          {
+            "image": "media/sholeh-zard-2.webp",
+            "alt": "شله‌زرد، از نزدیک"
+          }
+        ],
         "description": "شله‌زرد زعفرانی با دارچین و پستهٔ خلال.",
         "attributes": [
           {
