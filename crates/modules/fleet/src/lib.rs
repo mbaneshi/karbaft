@@ -32,9 +32,13 @@ pub use request::{
 pub use store::{FleetStore, HostRow, RequestRow, SETUP, SqliteFleetStore, active_requests};
 pub use usage::{KEEP_DAYS, MONTH_DAYS, SiteDay, day_of, month, of_day};
 
-use karb_core::sdk::{Entity, Module, ModuleBuilder, Value, anyhow, sqlx};
+use karb_core::sdk::{
+    CommandError, Entity, Module, ModuleBuilder, SqliteConnection, Value, anyhow, sqlx,
+};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
+use std::future::Future;
+use std::pin::Pin;
 
 /// Which brand the customer bought through.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -45,6 +49,21 @@ pub enum Brand {
     Karbaft,
     Houshkar,
     Aiautobiz,
+}
+
+/// The businesses we run a site for.
+pub fn client_businesses(
+    conn: &mut SqliteConnection,
+) -> Pin<Box<dyn Future<Output = Result<Vec<String>, CommandError>> + Send + '_>> {
+    Box::pin(async move {
+        sqlx::query_scalar(
+            "SELECT CAST(json_extract(data, '$.business_id') AS TEXT) FROM fleet_fleet_customer_site
+             WHERE json_extract(data, '$.business_id') IS NOT NULL",
+        )
+        .fetch_all(conn)
+        .await
+        .map_err(|e| CommandError::Other(e.into()))
+    })
 }
 
 /// A site we run for a customer.

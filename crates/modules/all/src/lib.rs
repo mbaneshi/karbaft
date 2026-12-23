@@ -15,6 +15,9 @@ pub fn all() -> Vec<Box<dyn Module>> {
     modules.push(Box::new(karb_module_leads::Leads));
     modules.push(Box::new(karb_module_crm::Crm));
     modules.push(Box::new(karb_module_fleet::Fleet));
+    // A site we run for a business makes it a client for a service notice.
+    // Fleet reads its own record; the CRM is only handed the ids.
+    let _ = karb_module_crm::notice::OTHER_CLIENTS.set(karb_module_fleet::client_businesses);
     modules.push(Box::new(karb_module_knowledge::Knowledge));
     #[cfg(feature = "appointments")]
     modules.push(Box::new(karb_module_appointments::Appointments));

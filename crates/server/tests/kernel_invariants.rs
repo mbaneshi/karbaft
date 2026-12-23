@@ -88,6 +88,9 @@ const UNDER_OWNER_EVENT: &[&str] = &["document", "document_version", "document_p
 /// `crm.first_contact.prepare`: a prepared message for a person, read-only.
 /// `crm.contact.closed`: who must not be contacted, read-only.
 const READS: &[&str] = &[
+    "crm.notice.clients",
+    "crm.notice.preview",
+    "crm.notice.result",
     #[cfg(feature = "content")]
     "content.publication.list",
     #[cfg(feature = "content")]
@@ -828,6 +831,18 @@ fn caller(w: &World, name: &str) -> Ctx {
         clock: Arc::new(karb_core::clock::FixedClock(noon)),
         ..w.owner.clone()
     }
+}
+
+/// `k1-biz` as a client with a Bale contact, outside quiet hours.
+async fn client(w: &World) {
+    outreach_parents(w).await;
+    sqlx::query(
+        "UPDATE crm_crm_opportunity SET data = json_set(data, '$.stage', 'active')
+         WHERE id = 'k1-opp'",
+    )
+    .execute(&w.state.pool)
+    .await
+    .unwrap();
 }
 
 /// The outreach rows the S4 samples point at, on top of `crm_parents`: a
@@ -1734,6 +1749,27 @@ async fn prepare(w: &World, name: &str) -> Value {
             waiting_lead(w).await;
             json!({})
         }
+        // The service notice: one client, reached by Bale.
+        "crm.notice.clients" => json!({}),
+        "crm.notice.preview" => {
+            client(w).await;
+            json!({"body": "خبر", "businesses": ["k1-biz"]})
+        }
+        "crm.notice.send" => {
+            client(w).await;
+            notice()
+        }
+        "crm.notice.feed" => {
+            client(w).await;
+            run_owner(w, "crm.notice.send", notice()).await;
+            json!({})
+        }
+        "crm.notice.stop" => {
+            client(w).await;
+            run_owner(w, "crm.notice.send", notice()).await;
+            json!({"key": "k1"})
+        }
+        "crm.notice.result" => json!({"key": "k1"}),
         // Read only (listed in READS).
         "lead.followup.check" => json!({"id": waiting_lead(w).await}),
         "lead.followup.claim" => json!({"id": waiting_lead(w).await}),
@@ -2392,6 +2428,10 @@ fn ensure_task() -> Value {
            "due": "2026-12-23", "about": "request", "about_id": "probe"})
 }
 
+fn notice() -> Value {
+    json!({"key": "k1", "body": "خبر", "businesses": ["k1-biz"], "confirmed": 1})
+}
+
 fn prepare_plan() -> Value {
     json!({"slug": "basic", "name": "پایه", "price_rial": 100_000, "duration_days": 30})
 }
@@ -2574,6 +2614,9 @@ const CAUSE_NOT_APPLICABLE: &[&str] = &[
     "charges.month.view",
     #[cfg(feature = "charges")]
     "charges.unit.account",
+    "crm.notice.clients",
+    "crm.notice.preview",
+    "crm.notice.result",
     // A list of what was sent to a channel: read only.
     #[cfg(feature = "content")]
     "content.publication.list",
