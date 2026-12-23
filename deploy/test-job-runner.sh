@@ -128,7 +128,13 @@ pack-apply)
 	fi ;;
 pack-looks) printf 'default\ncalm\n' ;;
 exec)
-	case "\$*" in *'user create-owner'*'--setup-link'*) echo 'tokABCDEFGHIJKLMNOP_0123456789-xyz' ;; esac ;;
+	case "\$*" in
+	*'user create-owner'*'--setup-link'*) echo 'tokABCDEFGHIJKLMNOP_0123456789-xyz' ;;
+	*'user setup-link'*)
+		[ ! -e "$T/owner-active" ] || exit 3
+		[ ! -e "$T/relink-broken" ] || exit 1
+		if [ -e "$T/relink-bad-token" ]; then echo 'not a token!'; else echo 'newABCDEFGHIJKLMNOP_0123456789-xyz'; fi ;;
+	esac ;;
 esac
 exit 0
 EOF
@@ -477,6 +483,44 @@ newid; look_job "$id" look4 $'look=calm\nrelease=stable\n'
 run; refused "a look before the release" "$id"
 newid; look_job "$id" look4 $'look=calm\nlook=calm\n'
 run; refused "a look given twice" "$id"
+
+# --- relink: a new setup link for the owner (#355) -------------------------------------------
+inv0=$(inv) # `refused` compares against the inventory as it is now
+newid; site_job "$id" relink taban
+refused "relink of a hand-provisioned site refused" "$id"
+newid; put "$id" job "id=$id"$'\nverb=relink\nsite=alpha1\npack=professional\n'; run
+refused "relink with a pack line refused" "$id"
+# A relink writes no route file: it still works with the route directory out
+# of reach (#332), while a suspend there is refused.
+mv "$R/traefik" "$R/traefik.hidden"
+newid; site_job "$id" suspend alpha1
+refused "suspend with the route directory hidden is refused" "$id"
+newid; site_job "$id" relink alpha1
+check "relink with the route directory hidden still issues a link" [ "$(state "$id")" = $'verb=relink\nsteps=queued,link_issued' ]
+mv "$R/traefik.hidden" "$R/traefik"
+rm -f "$A/runner/relinks"
+newid; site_job "$id" relink alpha1
+check "relink: exactly the site's setup-link command" grep -qx 'exec alpha1 -- user setup-link --config /etc/karb/alpha1.toml owner' "$T/log"
+check "relink: only that call" [ "$(wc -l <"$T/log")" = 1 ]
+check "relink: state" [ "$(state "$id")" = $'verb=relink\nsteps=queued,link_issued' ]
+check "relink: the token is handed to the agent" [ "$(cat "$A/results/$id.token")" = 'newABCDEFGHIJKLMNOP_0123456789-xyz' ]
+check "relink: the token file is the agent's, 0600" [ "$(stat -c '%u %a' "$A/results/$id.token")" = "$(id -u) 600" ]
+check "relink: no token in the state, the log or the output" sh -c "! grep -rq newABCDEF '$A/state' '$T/err' '$T/out'"
+check "relink: the work directory is gone" [ ! -e "$A/runner/$id" ]
+touch "$T/owner-active"
+newid; site_job "$id" relink alpha1
+check "relink of an owner who signed in: failed=owner_active" [ "$(state "$id")" = $'verb=relink\nsteps=queued\nfailed=owner_active' ]
+check "owner active: no token file" [ ! -e "$A/results/$id.token" ]
+rm "$T/owner-active"
+touch "$T/relink-bad-token"
+newid; site_job "$id" relink alpha1
+check "relink with output that is not a token: failed=link_issued" [ "$(state "$id")" = $'verb=relink\nsteps=queued\nfailed=link_issued' ]
+check "bad token: nothing handed over, nothing left" [ ! -e "$A/results/$id.token" ] && [ ! -e "$A/runner/$id" ]
+rm "$T/relink-bad-token"
+newid; site_job "$id" relink alpha1
+refused "a fourth relink for one site in a day refused" "$id"
+newid; site_job "$id" suspend alpha1
+check "the relink limit does not stop other verbs" grep -qx 'suspend alpha1' "$T/log"
 
 echo "$passes passed, $fails failed"
 [ "$fails" = 0 ]

@@ -227,7 +227,7 @@ pub fn valid_look(s: &str) -> bool {
         && s != "default"
 }
 
-/// `POST /v1/suspend` and `POST /v1/resume`.
+/// `POST /v1/suspend`, `POST /v1/resume` and `POST /v1/relink`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct SiteJobRequest {
     pub job_id: String,

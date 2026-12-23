@@ -16,14 +16,14 @@
 //!
 //! ```text
 //! id=<job id>              ^[0-9a-f]{32}$, equal to the file name stem
-//! verb=<verb>              provision | suspend | resume
+//! verb=<verb>              provision | suspend | resume | relink
 //! site=<site>              ^[a-z][a-z0-9-]{2,30}$
 //! pack=<pack>              provision only: ^[a-z][a-z0-9-]{1,30}$
 //! release=<release>        provision only, optional: ^[a-z0-9][a-z0-9.-]{0,31}$
 //! look=<look>              provision only, optional: ^[a-z][a-z0-9-]{1,30}$
 //! ```
 //!
-//! `suspend` and `resume` job files hold exactly `id`, `verb`, `site`.
+//! `suspend`, `resume` and `relink` job files hold exactly `id`, `verb`, `site`.
 //! `provision` holds `id`, `verb`, `site`, `pack`, then `release` only when
 //! the request named one (absent = the host's "for new sites" pointer), then
 //! `look` only when the request named one (absent = the pack as written).
@@ -243,7 +243,7 @@ impl Spool {
                     vars_file(&p.business_name, &p.city, &p.details).ok_or(SpoolError::Invalid)?;
                 Ok((job, Some(vars)))
             }
-            ("suspend" | "resume", JobRequest::Site(s)) => {
+            ("suspend" | "resume" | "relink", JobRequest::Site(s)) => {
                 if !(valid_job_id(&s.job_id) && valid_site(&s.site)) {
                     return Err(SpoolError::Invalid);
                 }
