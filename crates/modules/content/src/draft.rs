@@ -3,9 +3,9 @@
 //! same check runs in the dry run and again at execution.
 //!
 //! Not checked here, because it needs the database or the run: that each
-//! source is a published record the run read, and that no post already has
-//! this title or body. Invented facts, tone and quality are the owner's to
-//! judge on the card.
+//! source is a public record, that the draft's numbers are in those records
+//! ([`crate::claims`]), and that no post already has this title or body.
+//! Claims in words, tone and quality are the owner's to judge on the card.
 
 use karb_core::sdk::{CommandError, FieldErrors};
 use schemars::JsonSchema;
@@ -21,7 +21,8 @@ const PERSIAN_PERCENT: usize = 70;
 pub const SOURCE_TYPES: [&str; 3] = ["shop_product", "service", "faq_item"];
 
 /// What the inbox card says under the draft.
-pub const CARD_NOTE: &str = "با تأیید شما، همین متن روی سایت منتشر می‌شود.";
+pub const CARD_NOTE: &str =
+    "با تأیید شما، همین متن روی سایت منتشر می‌شود. درستی جمله‌ها را پیش از تأیید بخوانید.";
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
@@ -70,7 +71,7 @@ fn mostly_persian(text: &str) -> bool {
     all > 0 && persian * 100 >= all * PERSIAN_PERCENT
 }
 
-fn digit(c: char) -> Option<char> {
+pub(crate) fn digit(c: char) -> Option<char> {
     let n = match c {
         '0'..='9' => c as u32 - '0' as u32,
         '۰'..='۹' => c as u32 - '۰' as u32,
@@ -119,7 +120,13 @@ fn has_phone_or_card(text: &str) -> bool {
             }
             break;
         }
-        if is_number_of_a_person(&digits, plus) {
+        // A price in rial can look like a mobile number without its zero.
+        let after: String = chars[i..].iter().take(8).collect();
+        let money = ["ریال", "تومان"]
+            .iter()
+            .any(|unit| after.trim_start().starts_with(unit));
+        let price = money && !plus && digits.len() == 10 && !digits.starts_with('0');
+        if !price && is_number_of_a_person(&digits, plus) {
             return true;
         }
     }

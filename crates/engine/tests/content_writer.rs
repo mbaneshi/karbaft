@@ -7,7 +7,7 @@
 
 use karb_core::command::Autonomy;
 use karb_engine::{EngineConfig, RiskTier, StepDef, check_against_registry, load_dir};
-use serde_json::{Value, json};
+use serde_json::json;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
@@ -90,9 +90,9 @@ fn each_workflow_reads_public_rows_and_offers_the_model_one_tool() {
     let cfg = config();
     let tools = &cfg.agents["content_writer"].tools;
     assert_eq!(cfg.workflows.len(), 2);
-    for (name, subject, flag) in [
-        ("content_post_product", "shop_product.find", "published"),
-        ("content_post_service", "service.find", "active"),
+    for (name, subject) in [
+        ("content_post_product", "shop_product.find"),
+        ("content_post_service", "service.find"),
     ] {
         let w = &cfg.workflows[name];
         assert_eq!(w.model_tools(tools), [FILE_IT], "{name}");
@@ -107,14 +107,15 @@ fn each_workflow_reads_public_rows_and_offers_the_model_one_tool() {
             ["content.draft.brief", subject, "faq_item.find"],
             "{name}"
         );
-        assert_eq!(steps[1].input["where"][flag], Value::Bool(true), "{name}");
-        assert_eq!(steps[1].input["where"]["name"], "نام", "{name}");
+        // The record type says which rows are public; no flag is named here.
+        assert_eq!(steps[1].input["where"], json!({"name": "نام"}), "{name}");
+        assert_eq!(steps[1].input["rows"], "public", "{name}");
         assert_eq!(
             steps[1].stop_unless.as_deref(),
-            Some(format!("/items/0/data/{flag}").as_str()),
+            Some("/items/0/data/name"),
             "{name}"
         );
-        assert_eq!(steps[2].input["where"], json!({"published": true}));
+        assert_eq!(steps[2].input["rows"], "public", "{name}");
         assert!(matches!(w.steps.last(), Some(StepDef::Model { .. })));
     }
     assert!(cfg.prompts["content_post"].contains("content__post__publish_new"));

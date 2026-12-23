@@ -16,18 +16,18 @@ kind = "command"
 command = "content.draft.brief"
 input = { id = "{{input.request}}" }
 
-# The subject. Published rows only; no match ends the run with no model call.
+# The subject. Public rows only; no match ends the run with no model call.
 [[steps]]
 kind = "command"
 command = "shop_product.find"
-input = { where = { published = true, name = "{{input.subject}}" }, limit = 1 }
-stop_unless = "/items/0/data/published"
+input = { where = { name = "{{input.subject}}" }, rows = "public", limit = 1 }
+stop_unless = "/items/0/data/name"
 
 # The business's published questions and answers.
 [[steps]]
 kind = "command"
 command = "faq_item.find"
-input = { where = { published = true }, limit = 10 }
+input = { rows = "public", limit = 10 }
 
 [[steps]]
 kind = "model"

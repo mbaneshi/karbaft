@@ -1,6 +1,7 @@
 //! The checked shape of a draft, and the refusals of a request.
 
 use karb_core::sdk::{CommandError, Value};
+use karb_module_content::claims::check_numbers;
 use karb_module_content::draft::{Draft, check, source};
 use karb_module_content::refusal::StartRefusal;
 
@@ -131,5 +132,40 @@ fn each_refusal_has_its_own_code_and_words() {
         StartRefusal::MonthlyCap { cap: 10 }
             .message()
             .contains("۱۰")
+    );
+}
+
+/// The numbers a draft may hold are its sources' numbers, in Persian or
+/// Latin digits, with a scale word, in toman where the record holds rial.
+#[test]
+fn a_number_in_no_source_is_refused_by_name() {
+    let records = [
+        serde_json::json!({"name": "قهوه", "price": 9_500_000, "id": "77"}),
+        serde_json::json!({"minutes": 30, "text": "ساعت ۹ تا ۱۷ با ۲۰٪ تخفیف"}),
+    ];
+    let held = "قیمت ۹۵۰ هزار تومان، یعنی ۹٬۵۰۰٬۰۰۰ ریال یا 9500000، \
+                مدت ۳۰ دقیقه، ساعت 9 تا 17 با ۲۰٪ تخفیف.";
+    assert!(check_numbers(&with_body(held), &records).is_ok());
+    for (made_up, number) in [
+        ("فقط ۹۰۰ هزار تومان.", "۹۰۰"),
+        ("تخفیف ۵۰٪ دارد.", "۵۰"),
+        ("قیمت ۹۵۰۰۰۰۰ تومان است.", "۹۵۰۰۰۰۰"),
+        ("کد ۷۷ را بگویید.", "۷۷"),
+    ] {
+        let Err(CommandError::Invalid(errors)) = check_numbers(&with_body(made_up), &records)
+        else {
+            panic!("{made_up} passed");
+        };
+        assert_eq!(errors.codes["/body"], "content.unknown_number");
+        assert!(errors.messages["/body"].contains(number), "{made_up}");
+    }
+}
+
+/// A price in rial can look like a mobile number without its zero.
+#[test]
+fn a_rial_price_is_not_taken_for_a_mobile_number() {
+    assert!(check(with_body("قیمت آن 9200000000 ریال است.")).is_ok());
+    assert!(
+        codes(with_body("با 9123456789 تماس بگیرید.")).contains(&"content.personal_data".into())
     );
 }
