@@ -3,6 +3,7 @@
 	import {
 		approveOutreach,
 		checkOutreach,
+		closedBusinesses,
 		markSentOutreach,
 		reconcileOutreach,
 		rejectOutreach,
@@ -23,7 +24,8 @@
 	 * The outreach approval queue. Nothing here sends by itself: a draft is
 	 * approved by the founder at the version `check` returned, and a row shows
 	 * «تأیید» only while `check` says it can be approved. The recipient is
-	 * only ever the masked form `check` returns.
+	 * only ever the masked form `check` returns. A manual draft approved before
+	 * its business said no shows that instead: no text to copy, no button.
 	 */
 	interface QueueRow {
 		id: string;
@@ -34,6 +36,8 @@
 		checking: boolean;
 		notice: string;
 		busy: boolean;
+		/** Approved, and its business must no longer be contacted. */
+		closed: boolean;
 	}
 
 	let off = $state(false);
@@ -74,9 +78,24 @@
 			}
 			const res = await listAll('crm_outreach_draft');
 			titles = res.refTitles;
+			// `check` answers for waiting drafts only; an approved one is matched
+			// here. If the list cannot be read, no text is shown at all.
+			const stopped = new Set<string>();
+			if (res.items.some((r) => r.data.state === 'approved')) {
+				const [opps, closed] = await Promise.all([listAll('crm_opportunity'), closedBusinesses()]);
+				const no = new Set(closed);
+				for (const o of opps.items) if (no.has(String(o.data.business))) stopped.add(o.id);
+			}
 			rows = newestFirst(res.items)
 				.filter((r) => visibleInQueue(String(r.data.state)))
-				.map((r) => ({ ...r, check: null, checking: r.data.state === 'draft', notice: '', busy: false }));
+				.map((r) => ({
+					...r,
+					check: null,
+					checking: r.data.state === 'draft',
+					notice: '',
+					busy: false,
+					closed: r.data.state === 'approved' && stopped.has(String(r.data.opportunity))
+				}));
 			void Promise.all(rows.filter((r) => r.data.state === 'draft').map(recheck));
 			void loadSettings();
 		} catch (e) {
@@ -167,7 +186,8 @@
 		try {
 			const res = await markSentOutreach(r.id);
 			if ('refused' in res) {
-				r.notice = refusalMessage(res.refused);
+				if (res.refused === 'do_not_contact') r.closed = true;
+				else r.notice = refusalMessage(res.refused);
 				return;
 			}
 			leave(r, res.state);
@@ -268,7 +288,7 @@
 				<code dir="ltr" class="tag">{String(r.data.asset_tag ?? '')}</code>
 				{#if r.updated_at}<span class="sub">{jalali(r.updated_at)}</span>{/if}
 			</div>
-			<p class="body">{String(r.data.body ?? '')}</p>
+			{#if !r.closed}<p class="body">{String(r.data.body ?? '')}</p>{/if}
 			{#if opp}<p class="sub">{CRM.whyText(opp)}</p>{/if}
 			{#if state === 'draft' && r.check?.site}
 				<p class="sub">{CRM.openSiteFirst}: <Link href={r.check.site} external>{CRM.openSite}</Link></p>
@@ -278,13 +298,15 @@
 			{:else if r.data.channel === 'manual'}
 				<p class="sub">{CRM.recipient}: {CRM.recipientManual}</p>
 			{/if}
-			{#if r.checking}
+			{#if r.closed}
+				<p class="reason" role="status">{CRM.notOk} {refusalMessage('do_not_contact')}</p>
+			{:else if r.checking}
 				<p class="sub">{CRM.rowChecking}</p>
 			{:else if state === 'draft' && r.check && !r.check.ok && r.check.code}
 				<p class="reason" role="status">{CRM.notOk} {refusalMessage(r.check.code)}</p>
 			{/if}
 			{#if r.notice}<p class="reason" role="alert">{r.notice}</p>{/if}
-			{#if waitsForFounder(state)}
+			{#if waitsForFounder(state) && !r.closed}
 				<p class="sub">{CRM.quietNote}</p>
 				{#if r.data.channel !== 'manual'}<p class="sub">{CRM.queuedNote}</p>{/if}
 				{#if !canApprove}<p class="sub">{CRM.noApprovePermission}</p>{/if}
