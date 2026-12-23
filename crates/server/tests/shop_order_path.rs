@@ -1121,3 +1121,31 @@ async fn a_delivery_choice_shows_its_price_and_the_total_stands_once() {
         "{quoted}"
     );
 }
+
+/// A number that is not a card's is never shown to a buyer, whatever the
+/// settings row holds.
+#[tokio::test]
+async fn only_a_real_card_number_is_shown() {
+    let t = setup(true).await;
+    let (id, page) = placed_order(&t).await;
+    moved(
+        &t,
+        "shop_order.set_state",
+        &id,
+        json!({"state": "confirmed"}),
+    )
+    .await;
+    for number in ["1234", "0000 0000 0000 0000", "کارت نداریم"] {
+        sqlx::query("UPDATE shop_shop_settings SET data = json_set(data, '$.card_number', ?)")
+            .bind(number)
+            .execute(&t.state.pool)
+            .await
+            .unwrap();
+        for uri in [page.clone(), format!("{page}?placed=1")] {
+            let (_, body) = private(&t, &uri).await;
+            assert!(!body.contains(number), "{uri}: {body}");
+            assert!(!body.contains("shop-card-number\">"), "{uri}: {body}");
+            assert!(!body.contains("name=\"digits\""), "{uri}: {body}");
+        }
+    }
+}

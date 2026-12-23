@@ -8,7 +8,7 @@
 use crate::cart::{self, Delivery, Line, Problem};
 use crate::order::{
     MAX_CLAIMS, Order, OrderState, PROVINCES, PaymentClaim, PaymentMethod, PaymentState,
-    TOKEN_BYTES, hash, is_token,
+    TOKEN_BYTES, hash, is_token, real_card,
 };
 use karb_core::sdk::{
     Lang, ModuleBuilder, PageError, PageFuture, PageInput, PublicPage, Read, Value, anyhow, json,
@@ -664,7 +664,7 @@ fn order_page(read: &mut Read, input: PageInput) -> PageFuture<'_> {
         .map_err(|e| failed(e.into()))?;
         // Only once the store has confirmed the order: nothing is to be paid
         // for goods it may not have.
-        let card = (owes && order.state != OrderState::New && !settings.card_number.is_empty())
+        let card = (owes && order.state != OrderState::New && real_card(&settings.card_number))
             .then(|| json!({"number": settings.card_number, "holder": settings.card_holder}));
         Ok(json!({
             "token": token,
