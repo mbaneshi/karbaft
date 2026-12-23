@@ -349,6 +349,18 @@ const WORDING: &[(&str, [&str; 3])] = &[
         ],
     ),
     (
+        "shop.order.cancelled_ask",
+        [
+            "این سفارش لغو شده است. اگر پرسشی دارید با فروشگاه تماس بگیرید.",
+            "أُلغي هذا الطلب. إن كان لديك سؤال فاتصل بالمتجر.",
+            "This order was cancelled. If you have a question, contact the store.",
+        ],
+    ),
+    (
+        "shop.order.contact",
+        ["تماس با فروشگاه", "التواصل مع المتجر", "Contact the store"],
+    ),
+    (
         "shop.order.copy",
         ["کپی نشانی", "نسخ الرابط", "Copy the address"],
     ),

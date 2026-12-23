@@ -1541,3 +1541,29 @@ async fn the_order_page_shows_its_full_address() {
     assert!(body.contains("وضعیت سفارش در همین نشانی"), "{body}");
     assert!(!body.contains("شمارهٔ کارت و وضعیت"), "{body}");
 }
+
+/// A cancelled order's page offers the shop's phone. The reason the owner
+/// wrote is theirs: the dashboard asks for it as a note to themselves.
+#[tokio::test]
+async fn a_cancelled_order_offers_the_shops_phone_and_keeps_the_note_private() {
+    const ASK: &str = "این سفارش لغو شده است";
+    let t = setup(true).await;
+    let (id, page) = placed_order(&t).await;
+    let (_, body) = private(&t, &page).await;
+    assert!(!body.contains(ASK), "{body}");
+    cancelled(&t, &id).await;
+    let (_, body) = private(&t, &page).await;
+    assert!(body.contains(ASK) && !body.contains("تمام شد"), "{body}");
+
+    run(
+        &t,
+        "page.create",
+        json!({"slug": "contact", "title": "تماس", "published": true,
+            "doc": {"sections": [{"blocks": [
+                {"id": "c", "type": "contact", "props": {"mobile": "0900-000-0000"}}]}]}}),
+    )
+    .await;
+    let (_, body) = private(&t, &page).await;
+    assert!(body.contains("href=\"tel:09000000000\""), "{body}");
+    assert!(body.contains("۰۹۰۰۰۰۰۰۰۰۰"), "{body}");
+}
