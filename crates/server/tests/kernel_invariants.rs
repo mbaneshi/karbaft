@@ -110,6 +110,16 @@ const READS: &[&str] = &[
     "crm.offer.list",
     "crm.offer.states",
     "crm.contact.closed",
+    #[cfg(feature = "charges")]
+    "charges.month.preview",
+    #[cfg(feature = "charges")]
+    "charges.month.view",
+    #[cfg(feature = "charges")]
+    "charges.unit.account",
+    #[cfg(feature = "charges")]
+    "charges.expense.list",
+    #[cfg(feature = "charges")]
+    "charges.leases.ending",
 ];
 
 /// Commands allowed to call a provider, and the one call each may make.
@@ -582,6 +592,12 @@ fn sample(type_: &str, n: u32) -> Value {
         "crm_site_audit" => json!({"business": "k1-biz", "score": 10 + n,
             "checked_at": format!("2026-12-1{n}T08:00:00Z")}),
         // Unlisted, so it needs no provision zone.
+        "charges_building" => json!({"title": format!("ساختمان {n}")}),
+        "charges_unit" => json!({"label": format!("k1-{n}"), "building": "k1-bld"}),
+        "charges_tenant" => json!({"name": format!("مستأجر {n}")}),
+        // On the second unit: the first already has the parents' lease.
+        "charges_lease" => json!({"unit": "k1-free", "tenant": "k1-tenant",
+            "from": "2026-02-01", "rent_rial": 1000 + n}),
         "fleet_demo" => {
             let letter = char::from(b'a' + (n % 26) as u8);
             json!({"trade": format!("k-sample-{letter}"), "title": "نمونه",
@@ -742,6 +758,74 @@ async fn shop_parents(w: &World) {
     }
 }
 
+/// The rows the rent samples point at, written directly (setup only): a
+/// building, two units, a tenant and a lease. Nothing in a build without the
+/// module.
+async fn charges_parents(w: &World) {
+    if !cfg!(feature = "charges") {
+        return;
+    }
+    for (table, id, data) in [
+        ("charges_charges_building", "k1-bld", r#"{"title":"k1"}"#),
+        (
+            "charges_charges_unit",
+            "k1-unit",
+            r#"{"label":"1","building":"k1-bld","active":true}"#,
+        ),
+        (
+            "charges_charges_unit",
+            "k1-free",
+            r#"{"label":"2","building":"k1-bld","active":true}"#,
+        ),
+        (
+            "charges_charges_tenant",
+            "k1-tenant",
+            r#"{"name":"k1","phone":"09120000000"}"#,
+        ),
+        (
+            "charges_charges_lease",
+            "k1-lease",
+            r#"{"title":"1","unit":"k1-unit","tenant":"k1-tenant","from":"2026-01-01","rent_rial":1000}"#,
+        ),
+    ] {
+        sqlx::query(AssertSqlSafe(format!(
+            "INSERT OR IGNORE INTO {table} (id, data, version, search_key, created_at, updated_at)
+             VALUES (?, ?, 1, '', '2026-12-10T00:00:00Z', '2026-12-10T00:00:00Z')"
+        )))
+        .bind(id)
+        .bind(data)
+        .execute(&w.state.pool)
+        .await
+        .unwrap();
+    }
+}
+
+/// One amount the sample lease owes (setup); the first money line of a site.
+async fn charges_owed(w: &World) {
+    charges_parents(w).await;
+    run_owner(
+        w,
+        "charges.charge.add",
+        json!({"lease": "k1-lease", "month": "1405-09", "amount_rial": 1000, "title": "k1",
+               "request_id": "k1-charge-owed"}),
+    )
+    .await;
+}
+
+/// Who runs `name` in a fixture: the owner, at noon in Tehran for the one
+/// command that refuses the night.
+fn caller(w: &World, name: &str) -> Ctx {
+    if name != "charges.reminder.send" {
+        return w.owner.clone();
+    }
+    let today = w.state.clock.now().date_naive();
+    let noon = today.and_hms_opt(8, 30, 0).expect("a time").and_utc();
+    Ctx {
+        clock: Arc::new(karb_core::clock::FixedClock(noon)),
+        ..w.owner.clone()
+    }
+}
+
 /// The outreach rows the S4 samples point at, on top of `crm_parents`: a
 /// contact with a Bale id and an approved message asset (setup only).
 async fn outreach_parents(w: &World) {
@@ -841,6 +925,7 @@ async fn outreach_seal(w: &World) {
 async fn create(w: &World, type_: &str) -> String {
     crm_parents(w).await;
     shop_parents(w).await;
+    charges_parents(w).await;
     if type_ == "crm_outreach_settings" {
         outreach_seal(w).await;
     }
@@ -984,6 +1069,87 @@ async fn prepare(w: &World, name: &str) -> Value {
             "value": {"primary": "#112233", "accent": "#445566", "radius": 4, "scale": 1.0}}),
         "notify.link_code" => json!({}),
         "job.list" => json!({}),
+        "charges.setup.units" => {
+            charges_parents(w).await;
+            json!({"building": "k1-bld", "from": 5, "to": 6})
+        }
+        "charges.setup.leases" => {
+            charges_parents(w).await;
+            json!({"building": "k1-bld", "rows": [{"unit": "2", "name": "k1",
+                "rent_rial": 1000, "from": "2026-02-01"}]})
+        }
+        "charges.month.preview" => {
+            charges_parents(w).await;
+            json!({"building": "k1-bld", "month": "1405-10"})
+        }
+        "charges.month.post" => {
+            charges_parents(w).await;
+            json!({"building": "k1-bld", "month": "1405-10", "shared_total_rial": 100,
+                   "request_id": "k1-request"})
+        }
+        "charges.month.view" => {
+            charges_parents(w).await;
+            json!({"building": "k1-bld", "month": "1405-10"})
+        }
+        "charges.unit.account" => {
+            charges_parents(w).await;
+            json!({"unit": "k1-unit"})
+        }
+        "charges.expense.list" => {
+            charges_parents(w).await;
+            json!({"building": "k1-bld"})
+        }
+        "charges.leases.ending" => json!({}),
+        "charges.charge.add" => {
+            charges_parents(w).await;
+            json!({"lease": "k1-lease", "month": "1405-09", "amount_rial": 1000, "title": "k1",
+                   "request_id": "k1-charge"})
+        }
+        "charges.payment.record" => {
+            charges_parents(w).await;
+            json!({"lease": "k1-lease", "amount_rial": 1000, "paid_on": "2026-12-01",
+                   "method": "cash", "request_id": "k1-payment"})
+        }
+        "charges.line.reverse" => {
+            charges_owed(w).await;
+            json!({"line": 1, "reason": "k1"})
+        }
+        "charges.expense.add" => {
+            charges_parents(w).await;
+            json!({"building": "k1-bld", "category": "cleaning", "title": "k1",
+                   "amount_rial": 1000, "spent_on": "2026-12-01", "request_id": "k1-expense"})
+        }
+        "charges.expense.reverse" => {
+            charges_parents(w).await;
+            run_owner(
+                w,
+                "charges.expense.add",
+                json!({"building": "k1-bld", "category": "cleaning", "title": "k1",
+                       "amount_rial": 1000, "spent_on": "2026-12-01", "request_id": "k1-expense"}),
+            )
+            .await;
+            json!({"expense": 1, "reason": "k1"})
+        }
+        "charges.reminder.send" => {
+            charges_owed(w).await;
+            json!({"lease": "k1-lease"})
+        }
+        "charges.tenant.erase" => {
+            charges_parents(w).await;
+            json!({"tenant": "k1-tenant"})
+        }
+        // A tenant whose lease ended long ago and who owes nothing.
+        "charges.retention" => {
+            charges_parents(w).await;
+            sqlx::query(
+                "UPDATE charges_charges_lease
+                 SET data = json_set(data, '$.until', '2020-01-01', '$.from', '2019-01-01')",
+            )
+            .execute(&w.state.pool)
+            .await
+            .unwrap();
+            json!({})
+        }
         // A page at version 2, put back to version 1.
         "document.revert" => {
             let id = page_v2(w).await;
@@ -1859,6 +2025,7 @@ async fn prepare(w: &World, name: &str) -> Value {
             }
             crm_parents(w).await;
             shop_parents(w).await;
+            charges_parents(w).await;
             let input = generic_input(w, type_, verb).await;
             if type_ == "crm_outreach_settings" {
                 outreach_seal(w).await;
@@ -2044,7 +2211,7 @@ async fn run_ok(name: &str) -> Run {
     let input = prepare(&w, name).await;
     w.calls.take();
     let before = snapshot(&w.state.pool).await;
-    let out = w.state.commands.run(&w.owner, name, input).await;
+    let out = w.state.commands.run(&caller(&w, name), name, input).await;
     assert!(out.is_ok(), "{name}: the fixture must succeed: {out:?}");
     let after = snapshot(&w.state.pool).await;
     Run {
@@ -2071,7 +2238,7 @@ async fn run_with_cause(name: &str) -> CauseRun {
     let input = prepare(&w, name).await;
     let ctx = Ctx {
         cause: Some(format!("probe:{name}")),
-        ..w.owner.clone()
+        ..caller(&w, name)
     };
     let before = snapshot(&w.state.pool).await;
     let mark: i64 = sqlx::query_scalar("SELECT COALESCE(MAX(seq), 0) FROM event_log")
@@ -2114,7 +2281,7 @@ async fn assert_atomic(name: &str, target: &str, at: usize) {
     let input = prepare(&w, name).await;
     let before = snapshot(&w.state.pool).await;
     arm(&w.state.pool, target, at).await;
-    let out = w.state.commands.run(&w.owner, name, input).await;
+    let out = w.state.commands.run(&caller(&w, name), name, input).await;
     arm(&w.state.pool, target, 0).await;
     assert!(
         out.is_err() || LEFT_FOR_NEXT_PASS.contains(&name),
@@ -2183,6 +2350,17 @@ const KNOWN_CAUSE_GAPS: [&str; 0] = [];
 /// Adding a command here is a reviewed act: it exempts that command from
 /// `k1_every_change_carries_the_callers_cause`.
 const CAUSE_NOT_APPLICABLE: &[&str] = &[
+    // The rent module's views and its preview of a month: they write nothing.
+    #[cfg(feature = "charges")]
+    "charges.expense.list",
+    #[cfg(feature = "charges")]
+    "charges.leases.ending",
+    #[cfg(feature = "charges")]
+    "charges.month.preview",
+    #[cfg(feature = "charges")]
+    "charges.month.view",
+    #[cfg(feature = "charges")]
+    "charges.unit.account",
     // A list of what was sent to a channel: read only.
     #[cfg(feature = "content")]
     "content.publication.list",

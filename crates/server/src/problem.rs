@@ -304,7 +304,10 @@ impl From<CommandError> for Problem {
                 match err.downcast_ref::<karb_module_fleet::DemoRefused>() {
                     // Refused by a record's own hook, with its field.
                     Some(refused) => Problem::invalid(refused.0.clone()),
-                    None => Problem::internal(&err),
+                    None => match err.downcast_ref::<CommandError>() {
+                        Some(CommandError::Invalid(fields)) => Problem::invalid(fields.clone()),
+                        _ => Problem::internal(&err),
+                    },
                 }
             }
         }
@@ -422,5 +425,23 @@ impl IntoResponse for Problem {
             header::HeaderValue::from_static("application/problem+json"),
         );
         res
+    }
+}
+
+#[cfg(test)]
+mod refused_by_a_record {
+    use super::Problem;
+    use karb_core::sdk::{CommandError, FieldErrors};
+
+    /// A record's own check refuses inside the write, so its refusal arrives
+    /// wrapped: it is still the caller's field to correct, not our fault.
+    #[test]
+    fn a_wrapped_refusal_answers_422_with_its_field() {
+        let mut fields = FieldErrors::default();
+        fields.insert("/from".to_owned(), "overlap".to_owned(), "taken".to_owned());
+        let wrapped = CommandError::Other(anyhow::Error::new(CommandError::Invalid(fields)));
+        let problem = Problem::from(wrapped);
+        let shown = format!("{problem:?}");
+        assert!(shown.contains("422") && shown.contains("/from"), "{shown}");
     }
 }

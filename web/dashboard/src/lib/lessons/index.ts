@@ -7,11 +7,12 @@ import { history } from './history';
 import { ladder } from './ladder';
 import { moduleBlocks } from './moduleBlocks';
 import { payment } from './payment';
+import { rent } from './rent';
 import { sms } from './sms';
 import { website } from './website';
 
 /** Every lesson, in the order of the spec's table. */
-export const LESSONS: Lesson[] = [website, domain, payment, sms, ai, ladder, bands, blocks, history, moduleBlocks];
+export const LESSONS: Lesson[] = [website, domain, payment, sms, ai, ladder, bands, blocks, history, moduleBlocks, rent];
 
 export function lessonById(id: string): Lesson | undefined {
 	return LESSONS.find((l) => l.id === id);
