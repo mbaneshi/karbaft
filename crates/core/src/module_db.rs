@@ -18,16 +18,18 @@ use crate::command::CommandError;
 use crate::ctx::Ctx;
 use crate::entity::{EntityDef, EntityStore, ListOrder, create_in, delete_in, update_in};
 use crate::eventlog::{self, NewEvent};
+use crate::payment::{GatewayAnswer, Payments, RecordPayment};
 use anyhow::anyhow;
 use serde_json::Value;
 use sqlx::{Sqlite, SqliteConnection, SqlitePool, Transaction};
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 
 struct Inner {
     pool: SqlitePool,
     store: EntityStore,
     module: String,
     entities: Vec<Arc<EntityDef>>,
+    payments: Arc<OnceLock<Payments>>,
 }
 
 /// One module's handle on the site database. Cheap to clone.
@@ -42,6 +44,7 @@ impl Db {
         store: EntityStore,
         module: String,
         entities: Vec<Arc<EntityDef>>,
+        payments: Arc<OnceLock<Payments>>,
     ) -> Db {
         Db {
             inner: Arc::new(Inner {
@@ -49,6 +52,7 @@ impl Db {
                 store,
                 module,
                 entities,
+                payments,
             }),
         }
     }
@@ -71,6 +75,49 @@ impl Db {
                     self.inner.module
                 ))
             })
+    }
+
+    fn payments(&self) -> Result<&Payments, CommandError> {
+        let missing = || CommandError::CapabilityMissing("payments".into());
+        self.inner.payments.get().ok_or_else(missing)
+    }
+
+    /// Every payment attempt for one of this module's records, newest first.
+    pub async fn payments_of(
+        &self,
+        type_: &str,
+        record_id: &str,
+    ) -> Result<Vec<RecordPayment>, CommandError> {
+        self.def(type_)?;
+        self.payments()?
+            .record_payments(type_, Some(record_id))
+            .await
+    }
+
+    /// The payments for this module's `type_` records that the owner has to
+    /// check or return: captured but not marked on the record, or sent back.
+    pub async fn held_payments(&self, type_: &str) -> Result<Vec<RecordPayment>, CommandError> {
+        self.def(type_)?;
+        self.payments()?.record_payments(type_, None).await
+    }
+
+    /// Asks the gateway again about a verified payment (people only). Never
+    /// call it inside a write transaction.
+    pub async fn ask_payment(
+        &self,
+        ctx: &Ctx,
+        type_: &str,
+        payment_id: &str,
+    ) -> Result<GatewayAnswer, CommandError> {
+        self.def(type_)?;
+        self.payments()?.ask_again(ctx, type_, payment_id).await
+    }
+
+    /// Tells the site's listeners about committed entity writes.
+    pub(crate) fn changed(&self, emitted: &[Emitted]) {
+        for (def, id, event) in emitted {
+            self.inner.store.changed(def, id, event);
+        }
     }
 
     /// A read snapshot. Never committed: anything written through it is
@@ -165,10 +212,58 @@ pub struct Tx {
     command: String,
     baseline: i64,
     events: usize,
-    emitted: Vec<(Arc<EntityDef>, String, &'static str)>,
+    emitted: Vec<Emitted>,
 }
 
+/// An entity write to announce after the commit.
+pub(crate) type Emitted = (Arc<EntityDef>, String, &'static str);
+
 impl Tx {
+    /// A module's handle on a transaction the kernel owns (a payment's hook);
+    /// [`Tx::into_parts`] takes it back.
+    pub(crate) fn over(tx: Transaction<'static, Sqlite>, db: Db, command: &str) -> Tx {
+        Tx {
+            tx,
+            db,
+            command: command.to_owned(),
+            baseline: 0,
+            events: 0,
+            emitted: Vec::new(),
+        }
+    }
+
+    pub(crate) fn into_parts(self) -> (Transaction<'static, Sqlite>, Vec<Emitted>) {
+        (self.tx, self.emitted)
+    }
+
+    pub(crate) fn module(&self) -> &str {
+        self.db.module()
+    }
+
+    /// The kernel logged an event of its own on this transaction.
+    pub(crate) fn logged(&mut self) {
+        self.events += 1;
+    }
+
+    /// Opens a payment of `amount_rial` for this module's record: the attempt
+    /// is written on this transaction, which is committed, and only then is the
+    /// gateway asked. Returns where to send the payer. A record has one open
+    /// attempt: asking again returns its page. The type must be declared with
+    /// `ModuleBuilder::payable`; agents are refused. The amount comes from the
+    /// record, never from the request.
+    pub async fn commit_for_payment(
+        self,
+        ctx: &Ctx,
+        type_: &str,
+        record_id: &str,
+        amount_rial: i64,
+    ) -> Result<String, CommandError> {
+        let payments = self.db.payments()?.clone();
+        payments
+            .commit_record(self, ctx, type_, record_id, amount_rial)
+            .await
+    }
+
     /// The connection, for the module's own tables (setup DDL) and reads.
     /// Every change made through it must be covered by an [`Tx::audit`] or
     /// an entity write in this transaction, or [`Tx::commit`] refuses.
@@ -264,9 +359,7 @@ impl Tx {
             )));
         }
         self.tx.commit().await.map_err(anyhow::Error::from)?;
-        for (def, id, event) in &self.emitted {
-            self.db.inner.store.changed(def, id, event);
-        }
+        self.db.changed(&self.emitted);
         Ok(())
     }
 }

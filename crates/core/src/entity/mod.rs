@@ -784,6 +784,7 @@ impl EntityStore {
             return Ok(false);
         }
         forget_record_lang(&mut tx, id).await?;
+        forget_payer(&mut tx, &def.type_, id).await?;
         if def.versioned {
             crate::document::erase_in(&mut tx, &def.type_, id).await?;
         }
@@ -1058,6 +1059,20 @@ pub(crate) async fn update_in(
     Ok(new_version)
 }
 
+/// Payments for a removed record keep amount, date and reference number; the
+/// payer's masked card number goes with the record.
+async fn forget_payer(tx: &mut SqliteConnection, type_: &str, id: &str) -> anyhow::Result<()> {
+    sqlx::query(
+        "UPDATE payment_intent SET card_mask = NULL
+         WHERE record_type = ? AND record_id = ? AND card_mask IS NOT NULL",
+    )
+    .bind(type_)
+    .bind(id)
+    .execute(tx)
+    .await?;
+    Ok(())
+}
+
 /// The delete on the caller's transaction; refused while referenced;
 /// `on_deleted` runs last.
 pub(crate) async fn delete_in(
@@ -1086,6 +1101,7 @@ pub(crate) async fn delete_in(
         return Err(conflict_or_missing(tx, def, id).await);
     }
     forget_record_lang(tx, id).await?;
+    forget_payer(tx, &def.type_, id).await?;
     if def.versioned {
         crate::document::erase_in(tx, &def.type_, id).await?;
     }

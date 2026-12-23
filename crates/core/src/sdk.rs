@@ -77,6 +77,16 @@
 //! blocks. The kernel checks every entry and keeps one table of every block
 //! with its owner (the base catalogue, its own header and footer, modules).
 //!
+//! # Online payment for a record
+//! `ModuleBuilder::payable(Payable { type_, paid, return_path })` declares a
+//! record type a buyer can pay online. A command reads the amount from the
+//! record on a [`Tx`] and calls `tx.commit_for_payment(ctx, type_, id,
+//! amount_rial)`, which returns the gateway page. `paid` marks the record
+//! inside the verifying transaction (see [`PaidHook`]). `db.payments_of`,
+//! `db.held_payments` and `db.ask_payment` show the owner what happened.
+//! Agents can neither open a payment nor mark one. A module erasing the record
+//! needs nothing more: the payer's masked card number goes with it.
+//!
 //! # Run-once jobs
 //! `at(conn, ctx, module, Once { .. })` schedules a command to run once at a
 //! set time, on the caller's own transaction; `cancel_key` cancels it while
@@ -105,6 +115,7 @@ pub use crate::inbox::{Call, InboxItem, InboxSource};
 pub use crate::jobs::{Flow, JobDecl, Lane, Once, at, cancel_key, progress};
 pub use crate::module::{AppMount, Module, ModuleBuilder};
 pub use crate::module_db::{Audit, Db, Read, Tx};
+pub use crate::payment::{GatewayAnswer, Paid, PaidFuture, PaidHook, Payable, RecordPayment};
 pub use crate::proposal::{Provenance, Submitted, Why};
 pub use crate::public_page::{
     PageError, PageFuture, PageInput, PublicPage, SitemapEntry, SitemapFuture,

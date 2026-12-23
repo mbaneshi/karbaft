@@ -13,6 +13,7 @@ use crate::ids::IdGen;
 use crate::inbox::{InboxItem, InboxSource};
 use crate::jobs::JobDecl;
 use crate::module_db::Db;
+use crate::payment::{Payable, Payments, Record};
 use crate::public_page::{PublicPage, Sitemap};
 use crate::settings::{Registry, SettingsGroup};
 use crate::site::{page::RESERVED, slug_ok};
@@ -24,7 +25,7 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 use sqlx::SqlitePool;
 use std::collections::{BTreeSet, HashMap, HashSet};
-use std::sync::{Arc, RwLock};
+use std::sync::{Arc, OnceLock, RwLock};
 
 /// Every compiled module's public prefix and app mount, enabled or not: no
 /// owner's page may take one (ADR 0026, 0027).
@@ -140,6 +141,7 @@ pub struct ModuleBuilder {
     subscriptions: Vec<SubscriptionDecl>,
     blocks: Vec<crate::site::ModuleBlock>,
     sources: Vec<crate::site::source::SourceDecl>,
+    payables: Vec<Payable>,
 }
 
 /// Builds commands once the entity store exists (they need to write entities).
@@ -207,6 +209,11 @@ impl ModuleBuilder {
     /// A page on the public site (ADR 0026); checked at boot.
     pub fn public_page(&mut self, page: PublicPage) {
         self.pages.push(page);
+    }
+
+    /// A record type of this module that can be paid online.
+    pub fn payable(&mut self, p: Payable) {
+        self.payables.push(p);
     }
 
     /// A place for a built browser app (ADR 0027); checked at boot.
@@ -352,6 +359,8 @@ struct ModuleInfo {
     jobs: Vec<JobDecl>,
     subscriptions: Vec<SubscriptionDecl>,
     inbox: Vec<Arc<dyn InboxSource>>,
+    /// Each payable type with the handle its hook writes through.
+    payables: Vec<(Payable, String, Db)>,
 }
 
 struct Inner {
@@ -359,6 +368,8 @@ struct Inner {
     modules: Vec<ModuleInfo>,
     cache: Cache,
     caps: Capabilities,
+    /// Every module's [`Db`] takes payments through this once it is set.
+    payments: Arc<OnceLock<Payments>>,
 }
 
 #[derive(Clone)]
@@ -538,6 +549,7 @@ impl ModuleRegistry {
                 subscriptions: Vec::new(),
                 blocks: Vec::new(),
                 sources: Vec::new(),
+                payables: Vec::new(),
             };
             module.register(&mut builder);
             check_pages(&builder, &mut claimed)?;
@@ -624,6 +636,7 @@ impl ModuleRegistry {
         let store = EntityStore::new(pool.clone(), bus);
         let cache: Cache = Arc::new(RwLock::new(HashMap::new()));
         let mut infos = Vec::new();
+        let payments = Arc::new(OnceLock::new());
         let mut guarded: Vec<Guarded> = Vec::new();
         let boot = Ctx {
             lang: None,
@@ -658,7 +671,28 @@ impl ModuleRegistry {
                 store.clone(),
                 manifest.id.clone(),
                 entities.clone(),
+                payments.clone(),
             );
+            let mut payables = Vec::new();
+            for p in builder.payables {
+                let def = entities.iter().find(|d| d.type_ == p.type_);
+                let Some(def) = def else {
+                    bail!(
+                        "module {}: payable {} is not its entity type",
+                        manifest.id,
+                        p.type_
+                    );
+                };
+                // The hook's handle has no way to open a payment itself.
+                let hook_db = Db::new(
+                    pool.clone(),
+                    store.clone(),
+                    manifest.id.clone(),
+                    entities.clone(),
+                    Arc::default(),
+                );
+                payables.push((p, def.table.clone(), hook_db));
+            }
             let inbox: Vec<Arc<dyn InboxSource>> = builder
                 .inbox
                 .into_iter()
@@ -770,6 +804,7 @@ impl ModuleRegistry {
                 jobs: builder.jobs,
                 subscriptions: builder.subscriptions,
                 inbox,
+                payables,
             });
         }
 
@@ -804,6 +839,7 @@ impl ModuleRegistry {
                 modules: infos,
                 cache,
                 caps: caps.clone(),
+                payments,
             }),
         };
         for g in guarded {
@@ -822,6 +858,27 @@ impl ModuleRegistry {
             .expect("module cache lock")
             .get(id)
             .is_some_and(|(e, _)| *e)
+    }
+
+    /// Connects the site's payments to the modules' payable record types.
+    /// Called once, at boot.
+    pub fn set_payments(&self, payments: &Payments) {
+        let records = self.inner.modules.iter().flat_map(|m| {
+            m.payables.iter().map(|(payable, table, db)| {
+                let (cache, module) = (self.inner.cache.clone(), m.manifest.id.clone());
+                Record {
+                    payable: *payable,
+                    table: table.clone(),
+                    db: db.clone(),
+                    enabled: Box::new(move || {
+                        let cache = cache.read().expect("module cache lock");
+                        cache.get(&module).is_some_and(|(e, _)| *e)
+                    }),
+                }
+            })
+        });
+        payments.set_records(records.collect());
+        let _ = self.inner.payments.set(payments.clone());
     }
 
     pub fn entity(&self, type_: &str) -> Option<Arc<EntityDef>> {

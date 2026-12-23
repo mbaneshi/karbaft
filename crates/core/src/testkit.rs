@@ -77,6 +77,12 @@ impl TestSite {
         })
     }
 
+    /// Connects a payments service (with a fake gateway) to the modules'
+    /// payable record types, as the server does.
+    pub fn set_payments(&self, payments: &crate::payment::Payments) {
+        self.registry.set_payments(payments);
+    }
+
     /// Every job the registered modules declare, as `(module, job)`.
     pub fn jobs(&self) -> Vec<(String, JobDecl)> {
         self.registry.jobs()

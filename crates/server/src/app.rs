@@ -734,6 +734,7 @@ async fn build_parts(
         config.base_url.join("pay/callback")?,
     );
     payments.set_wallet(Arc::new(crate::pay::CoreWallet));
+    modules.set_payments(&payments);
     commands.register(TopupRequest::new(payments.clone()));
     // The kernel's own jobs' commands (#702): always registered, declared as
     // jobs only for the providers this site has (`kernel_jobs`).
