@@ -64,6 +64,8 @@ export const FLEET = {
 	openAdmin: 'Open admin',
 	version: 'Version',
 	statusUp: 'Ready',
+	needsPerson: 'Needs a person',
+	needsLook: 'Worth a look',
 	statusDown: 'Not ready',
 	statusUnknown: 'Last known status; the server is silent.',
 	unregistered: 'Not registered',

@@ -167,7 +167,12 @@ describe('badge tones and edge cases', () => {
 		set([host()]);
 		render(Page);
 		await screen.findByText('shop.example.ir');
-		expect(notReadyBadge()!.classList.contains('danger')).toBe(true);
+		// The first word says a person is needed; "not ready" moves to the small line.
+		const first = screen.getAllByTestId('site-state')[0];
+		expect(first.textContent?.trim()).toBe(FLEET.needsPerson);
+		expect(first.querySelector('.badge')!.classList.contains('danger')).toBe(true);
+		expect(notReadyBadge()).toBeUndefined();
+		expect(first.parentElement!.textContent).toContain(FLEET.notReady);
 	});
 
 	it('the same site under a failing host is not danger', async () => {
@@ -370,5 +375,32 @@ describe('what a site uses', () => {
 		render(Page);
 		await screen.findByText('clinic.example.ir');
 		expect(screen.queryByTestId('care-no_backup_timer')).toBeNull();
+	});
+
+	it('leads with the worst word, yellow for a site worth a look, green otherwise', async () => {
+		const h = host();
+		const [clinic, shop] = h.report!.sites;
+		h.report!.sites = [
+			{ ...clinic, care: { errors_24h: 3, restored_at: ago(90) } },
+			{ ...shop, ready: true, newest_backup_at: ago(90), care: { restored_at: ago(90) } }
+		];
+		set([h]);
+		render(Page);
+		await screen.findByText('clinic.example.ir');
+		expect(screen.getAllByTestId('site-state').map((e) => e.textContent?.trim())).toEqual([FLEET.needsLook, FLEET.statusUp]);
+	});
+
+	it("names the customer beside the site, from the record's business", async () => {
+		reg([]);
+		vi.mocked(ents.listEntities).mockImplementation((async (type: string) => ({
+			items:
+				type === 'crm_business'
+					? [{ id: 'b1', version: 1, data: { name: 'کلینیک نمونه' } }]
+					: [{ ...CLINIC, version: 1, data: { ...CLINIC.data, business_id: 'b1' } }],
+			next: null
+		})) as never);
+		set([host()]);
+		render(Page);
+		expect((await screen.findByTestId('client')).textContent).toBe('کلینیک نمونه');
 	});
 });

@@ -25,16 +25,20 @@
 		}
 	}
 
+	type Customer = { id: string; brand: string; domainExpiresOn?: string; businessId?: string };
+
 	/** The known customer records by `site_id` (scoped to the host so two hosts may reuse an id). */
-	let records = $state<Record<string, { id: string; brand: string; domainExpiresOn?: string }> | null>(null);
+	let records = $state<Record<string, Customer> | null>(null);
 	let registryError = $state(false);
+	/** Business names by id, for the records that name one: an operator knows clients, not site ids. */
+	let clients = $state<Record<string, string>>({});
 	let creating = $state('');
 	let createError = $state('');
 	const key = (host: string, site: string) => `${host}\u0000${site}`;
 
 	async function loadRecords() {
 		try {
-			const out: Record<string, { id: string; brand: string; domainExpiresOn?: string }> = {};
+			const out: Record<string, Customer> = {};
 			let after: string | undefined;
 			do {
 				const page = await listEntities('fleet_customer_site', { limit: 200, after });
@@ -43,16 +47,34 @@
 					out[key(String(d.host_id), String(d.site_id))] = {
 						id: it.id,
 						brand: String(d.brand ?? 'karbaft'),
-						domainExpiresOn: typeof d.domain_expires_on === 'string' ? d.domain_expires_on : undefined
+						domainExpiresOn: typeof d.domain_expires_on === 'string' ? d.domain_expires_on : undefined,
+						businessId: typeof d.business_id === 'string' ? d.business_id : undefined
 					};
 				}
 				after = page.next ?? undefined;
 			} while (after);
 			records = out;
 			registryError = false;
+			if (Object.values(out).some((r) => r.businessId)) loadClients();
 		} catch {
 			records = null;
 			registryError = true;
+		}
+	}
+
+	/** Names are a help, not the report: without them (no CRM, a failed read) the rows stand as they are. */
+	async function loadClients() {
+		try {
+			const out: Record<string, string> = {};
+			let after: string | undefined;
+			do {
+				const page = await listEntities('crm_business', { limit: 200, after });
+				for (const it of page.items) out[it.id] = String((it.data as Record<string, unknown>).name ?? '');
+				after = page.next ?? undefined;
+			} while (after);
+			clients = out;
+		} catch {
+			clients = {};
 		}
 	}
 
@@ -172,9 +194,13 @@
 									{#each rows(h, current) as { site, lines } (site.site)}
 										{@const url = siteUrl(site.domain)}
 										{@const rec = records?.[key(h.host_id, site.site)]}
+										{@const worst = careRank(lines)}
 										<tr>
 											<td>
 												<div class="stack">
+													{#if rec?.businessId && clients[rec.businessId]}
+														<strong data-testid="client">{clients[rec.businessId]}</strong>
+													{/if}
 													{#if url}
 														<a href={url} target="_blank" rel="noopener noreferrer"><Ltr text={site.domain} /></a>
 														<a class="sub" href="{url}/admin" target="_blank" rel="noopener noreferrer">{FLEET.openAdmin}</a>
@@ -186,11 +212,22 @@
 											</td>
 											<td>
 												<div class="stack">
-													<Badge tone={!current ? 'neutral' : site.ready ? 'success' : 'danger'}
-														>{site.ready ? FLEET.statusUp : FLEET.statusDown}</Badge
-													>
+													<!-- The first word is the worst one; readiness then moves to the small line. -->
+													{#if worst > 0}
+														<span data-testid="site-state"
+															><Badge tone={worst === 2 ? 'danger' : 'warning'}>{worst === 2 ? FLEET.needsPerson : FLEET.needsLook}</Badge></span
+														>
+													{:else}
+														<span data-testid="site-state"
+															><Badge tone={!current ? 'neutral' : site.ready ? 'success' : 'danger'}
+																>{site.ready ? FLEET.statusUp : FLEET.statusDown}</Badge
+															></span
+														>
+													{/if}
 													{#if !current}<span class="muted">{FLEET.statusUnknown}</span>{/if}
-													<span class="muted">{FLEET.version}: {#if site.version}<Ltr text={site.version} />{:else}{FLEET.none}{/if}</span>
+													<span class="muted"
+														>{#if worst > 0}<span>{site.ready ? FLEET.statusUp : FLEET.statusDown}</span>{' · '}{/if}{FLEET.version}: {#if site.version}<Ltr text={site.version} />{:else}{FLEET.none}{/if}</span
+													>
 													<SiteCare {lines} />
 												</div>
 											</td>

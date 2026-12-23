@@ -58,7 +58,20 @@ async function show(page: Page) {
 		route.fulfill({ json: { site_name: 'کاربافت', operator_name: 'کاربافت', bale_bot: true, control_room: true } })
 	);
 	await page.route('**/v1/fleet/status', (route) => route.fulfill({ json: STATUS }));
-	await page.route('**/v1/entities/fleet_customer_site**', (route) => route.fulfill({ json: { items: [], next: null } }));
+	const items = (rows: { id: string; data: Record<string, unknown> }[]) => ({ items: rows.map((r) => ({ ...r, version: 1 })), next: null });
+	await page.route('**/v1/entities/fleet_customer_site**', (route) =>
+		route.fulfill({
+			json: items(
+				sites.map((s, i) => ({
+					id: `c${i}`,
+					data: { site_id: s.site, host_id: 'host-1', brand: 'karbaft', domain: s.domain, business_id: `b${i}` }
+				}))
+			)
+		})
+	);
+	await page.route('**/v1/entities/crm_business**', (route) =>
+		route.fulfill({ json: items(sites.map((s, i) => ({ id: `b${i}`, data: { name: `کسب‌وکار نمونه ${new Intl.NumberFormat('fa').format(i + 1)}` } }))) })
+	);
 	await open(page, '/fleet', 'light');
 	await page.getByTestId('care-no_backup_timer').waitFor();
 }
@@ -77,14 +90,21 @@ for (const size of SIZES) {
 		await expect(rows.nth(2)).toContainText('site-24');
 		await expect(rows.nth(3)).toContainText('site-12');
 		await expect(rows.nth(4)).toContainText('site-15');
-		for (const [shade, n] of [
-			['red', 0],
-			['yellow', 3],
-			['good', 5]
+		// The status cell of one row of each shade; the words are asserted, so a
+		// picture of the wrong place cannot pass.
+		for (const [shade, n, word, reason] of [
+			['red', 0, 'نیاز به رسیدگی', 'care-no_backup_timer'],
+			['yellow', 3, 'نگاهی لازم است', 'care-errors'],
+			['good', 5, 'آماده', null]
 		] as const) {
-			await expect(rows.nth(n)).toHaveScreenshot(`fleet-care-${shade}-${size.width}.png`);
+			const cell = rows.nth(n).locator('td').nth(1);
+			await expect(cell.getByTestId('site-state')).toHaveText(word);
+			if (reason) await expect(cell.getByTestId(reason)).toBeVisible();
+			await cell.scrollIntoViewIfNeeded();
+			await expect(cell).toHaveScreenshot(`fleet-care-${shade}-${size.width}.png`);
 		}
 		await rows.nth(0).scrollIntoViewIfNeeded();
+		await expect(rows.nth(0).getByTestId('client')).toBeInViewport();
 		await expect(page).toHaveScreenshot(`fleet-care-list-${size.width}.png`);
 	});
 }

@@ -68,6 +68,8 @@ export const FLEET = bilingual({
 	openAdmin: 'ورود به مدیریت',
 	version: 'نسخه',
 	statusUp: 'آماده',
+	needsPerson: 'نیاز به رسیدگی',
+	needsLook: 'نگاهی لازم است',
 	statusDown: 'آماده نیست',
 	statusUnknown: 'آخرین وضعیت شناخته‌شده؛ سرور بی‌خبر است.',
 	unregistered: 'ثبت‌نشده',
