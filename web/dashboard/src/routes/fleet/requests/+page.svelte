@@ -596,6 +596,9 @@
 									{:else}
 										<span class="muted">{REQUESTS.failedAt}: <Ltr text={r.data.failed_step} /></span>
 									{/if}
+									{#if r.data.failed_reason}
+										<small class="muted said" data-testid="failed-reason">{REQUESTS.serverSaid} <Ltr text={r.data.failed_reason} /></small>
+									{/if}
 								{/if}
 								{#if st === 'link_failed'}<span class="muted">{REQUESTS.linkFailedHint}</span>{/if}
 								{#if st === 'accepted' && blockers.length > 0}
@@ -654,6 +657,10 @@
 		align-items: center;
 		min-height: var(--size-touch);
 		margin-inline-end: var(--space-2);
+		overflow-wrap: anywhere;
+	}
+	.said {
+		display: block;
 		overflow-wrap: anywhere;
 	}
 	.steps {

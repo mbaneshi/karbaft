@@ -156,7 +156,7 @@ impl RequestState {
 #[schemars(extend(
     "x-order" = ["site", "pack", "look", "primary_color", "accent_color", "purpose", "sample_data", "release", "business_name", "city", "public_phone",
         "public_mobile", "address", "map_link", "instagram", "hours", "tagline", "phone", "consent", "lead_id",
-                 "host_id", "state", "failed_step"],
+                 "host_id", "state", "failed_step", "failed_reason"],
     "x-icon" = "clock",
     "x-section" = "audience",
     "x-description" = "درخواست‌های ساخت سایت تازه، از ثبت تا آماده شدن، با شمارهٔ صاحب کسب‌وکار."
@@ -262,6 +262,10 @@ pub struct SiteRequest {
     #[serde(default)]
     #[schemars(length(max = 64), extend("x-label" = "مرحلهٔ ناموفق", "x-widget" = "text"))]
     pub failed_step: Option<String>,
+    /// What the host said about the failure, one plain line.
+    #[serde(default)]
+    #[schemars(length(max = 300), extend("x-label" = "متن سرور", "x-widget" = "text"))]
+    pub failed_reason: Option<String>,
     /// The setup link went out by SMS (the link itself is never kept).
     #[serde(default)]
     #[schemars(extend("x-label" = "پیوند فرستاده شد", "x-hidden" = true))]

@@ -249,6 +249,7 @@ export const REQUESTS = bilingual({
 	stopHint: 'با این کار چیزی پاک نمی‌شود و نام سایت گرفته می‌ماند تا از سرور پرسیده شود.',
 	stopped: 'دیگر منتظر نیستیم',
 	/** Steps that say what to do, shown in place of the step's code. */
+	serverSaid: 'متن سرور:',
 	failedWhy: {
 		host_old: 'ابتدا میزبان را به‌روز کنید',
 		host_later: 'سرور این درخواست دیگر در تنظیمات نیست. آن را برگردانید و «دوباره بفرست» را بزنید؛ نام سایت گرفته مانده است.',

@@ -198,6 +198,7 @@ export const REQUESTS = {
 	stopWaiting: 'Stop waiting',
 	stopHint: 'Nothing is deleted, and the site name stays taken until the server has been asked.',
 	stopped: 'No longer waiting',
+	serverSaid: 'From the server:',
 	failedWhy: {
 		host_old: 'Update the host first',
 		host_later: 'This request\'s server is no longer in the settings. Put it back and press “Send again”; the site name stays taken.',

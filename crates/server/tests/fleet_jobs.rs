@@ -53,6 +53,12 @@ impl FakeAgent {
         let j = jobs.get_mut(job_id).expect("job was posted");
         j.steps = steps.iter().map(|s| (*s).to_owned()).collect();
         j.failed_step = failed.map(str::to_owned);
+        j.failed_reason = None;
+    }
+    /// What a newer agent adds to a failed job.
+    fn say(&self, job_id: &str, reason: &str) {
+        let mut jobs = self.jobs.lock().unwrap();
+        jobs.get_mut(job_id).expect("job was posted").failed_reason = Some(reason.to_owned());
     }
     fn give_token(&self, job_id: &str) {
         self.tokens
@@ -121,6 +127,7 @@ impl Transport for FakeAgent {
                 verb,
                 steps: vec!["queued".into()],
                 failed_step: None,
+                failed_reason: None,
                 setup_token: None,
             });
         Ok(serde_json::to_vec(&JobAccepted { job_id }).unwrap())
@@ -969,9 +976,14 @@ async fn a_long_build_is_waited_for_until_the_host_ends_it() {
         &["queued", "allocated", "provisioned"],
         Some("pack_applied"),
     );
+    w.agent
+        .say(&job, &format!("Error: \u{1}vars line 2{}", "y".repeat(400)));
     w.follow().await;
     let row = w.row(&id).await;
     assert_eq!(row["failed_step"], "pack_applied");
+    let reason = row["failed_reason"].as_str().unwrap();
+    assert!(reason.starts_with("Error: vars line 2"), "{reason}");
+    assert_eq!(reason.len(), 300);
     assert!(row["waiting"].is_null());
     // A half-built site is there: the name stays this request's, through a
     // refused try too, and only its own retry can reach it.
@@ -979,9 +991,13 @@ async fn a_long_build_is_waited_for_until_the_host_ends_it() {
     let again = w.run("fleet.site.retry", json!({"id": id})).await;
     let job = again["job_id"].as_str().unwrap().to_owned();
     w.follow().await;
+    // Sent again: the last failure's words are gone.
+    assert!(w.row(&id).await["failed_reason"].is_null());
     w.agent.set(&job, &["queued"], Some("preflight"));
     w.follow().await;
     assert_eq!(w.row(&id).await["failed_step"], "preflight");
+    // An agent from before the reason says none.
+    assert!(w.row(&id).await["failed_reason"].is_null());
     assert_name_held(&w, &id).await;
 }
 

@@ -305,6 +305,7 @@ async fn start_job(
     req.state = to;
     req.job_id = Some(job_id.clone());
     req.failed_step = None;
+    req.failed_reason = None;
     let data = serde_json::to_value(&req).map_err(anyhow::Error::from)?;
     tx.update(ctx, SiteRequest::TYPE, id, data, version).await?;
     tx.commit().await?;
@@ -413,6 +414,7 @@ impl Command for StopWaiting {
         };
         req.state = RequestState::Failed;
         req.failed_step = Some(STOPPED.to_owned());
+        req.failed_reason = None;
         req.waiting = None;
         req.holds_name = true;
         let data = serde_json::to_value(&req).map_err(anyhow::Error::from)?;
