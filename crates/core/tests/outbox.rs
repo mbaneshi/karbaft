@@ -530,7 +530,13 @@ async fn a_module_is_asked_about_its_own_messages_only() {
     assert_eq!(next_at, karb_core::clock::to_db(later));
     let (status, attempts, _, error, _) = row(&t.pool, &dropped).await;
     assert_eq!((status.as_str(), attempts), ("failed", 0));
-    assert_eq!(error.as_deref(), Some("too old"));
+    assert_eq!(error.as_deref(), Some("stopped: too old"));
+    // A stop is listed, counts toward no failure and cannot be sent again.
+    assert_eq!(outbox::failed_count(&t.pool).await.unwrap(), 0);
+    let listed = outbox::failures(&t.pool, 10).await.unwrap();
+    assert_eq!(listed.len(), 1);
+    assert!(listed[0].stopped && !listed[0].retryable);
+    assert_eq!(listed[0].error.as_deref(), Some("too old"));
     for id in [&broken, &unknown] {
         let (status, attempts, _, error, _) = row(&t.pool, id).await;
         assert_eq!((status.as_str(), attempts), ("pending", 0));
