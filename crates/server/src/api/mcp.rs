@@ -382,12 +382,9 @@ async fn call(
         summary: &summary,
         provenance: Provenance::Untrusted,
     };
-    let whole = match partial::fill(state, &command, input.clone()).await {
-        Ok(whole) => whole,
-        Err(e) => return Ok(refused(&e)),
-    };
+    let published = !caller.unpublished;
     Ok(
-        match state.proposals.submit(&ctx, &command, whole, why).await {
+        match partial::file(state, &ctx, &command, &input, published, why).await {
             Ok(Submitted::Ran(value)) => {
                 let mut result = json!({
                     "content": [{"type": "text", "text": value.to_string()}],
@@ -416,7 +413,7 @@ async fn call(
                     "isError": false,
                 })
             }
-            Err(e) => refused(&partial::guard(state, &command, &input, e)),
+            Err(e) => refused(&e),
         },
     )
 }

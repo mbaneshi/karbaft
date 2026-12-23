@@ -27,6 +27,7 @@ use axum::{
 use chrono::{DateTime, Duration, Utc};
 use karb_core::{
     auth::Actor,
+    command::{CommandError, FieldErrors},
     ctx::Ctx,
     policy::Decision,
     proposal::{ProposalStatus, Provenance, Submitted, Why, content_hash},
@@ -133,6 +134,32 @@ pub fn surface(state: &AppState, agent: &Actor, unpublished: bool) -> BTreeMap<S
             ))
         })
         .collect()
+}
+
+/// Refuses, as the key is made, a program key that could never make a read it
+/// names: a type with no public rule is read only with the box ticked. The
+/// call itself is refused too ([`granted`]).
+pub fn check_new_key(state: &AppState, input: &Value) -> Result<(), CommandError> {
+    if input["unpublished"] == true {
+        return Ok(());
+    }
+    let names = input["api"].as_array().into_iter().flatten();
+    let unreadable = names.filter_map(Value::as_str).any(|name| {
+        name.split_once('.')
+            .filter(|(_, verb)| matches!(*verb, "read" | "find"))
+            .and_then(|(type_, _)| state.modules.entity(type_))
+            .is_some_and(|def| def.public.is_none())
+    });
+    if !unreadable {
+        return Ok(());
+    }
+    let mut errors = FieldErrors::default();
+    errors.insert(
+        "/api".to_owned(),
+        "mcp.api_unpublished".to_owned(),
+        "a read of a record type with no published state needs unpublished".to_owned(),
+    );
+    Err(CommandError::Invalid(errors))
 }
 
 /// The commands `caller` may call now.
@@ -512,11 +539,8 @@ async fn submit(
     } else {
         None
     };
-    let whole = match partial::fill(state, name, input.clone()).await {
-        Ok(whole) => whole,
-        Err(e) => return refused(e).await,
-    };
-    match state.proposals.submit(&ctx, name, whole, why).await {
+    let published = !caller.unpublished;
+    match partial::file(state, &ctx, name, &input, published, why).await {
         Ok(Submitted::Ran(value)) => Answer {
             status: StatusCode::OK,
             body: value,
@@ -536,12 +560,12 @@ async fn submit(
             }
             waits_for_owner(&id)
         }
-        Err(e) => refused(partial::guard(state, name, &input, e)).await,
+        Err(e) => refused(e).await,
     }
 }
 
 /// A command's refusal in the API's one problem form.
-async fn refused(e: karb_core::command::CommandError) -> Answer {
+async fn refused(e: CommandError) -> Answer {
     let response = Problem::from(e).into_response();
     let status = response.status();
     let bytes = axum::body::to_bytes(response.into_body(), 64 * 1024).await;

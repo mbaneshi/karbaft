@@ -53,6 +53,7 @@ export const MCP = {
 
 export const MCP_ERRORS = {
 	'mcp.too_many_keys': 'You have the most keys allowed. Revoke one first.',
+	'mcp.api_unpublished': 'Reading a part with no published state needs the "not published" tick.',
 	'mcp.api': 'The chosen calls are not right.',
 	'mcp.types': 'The chosen parts are not valid.',
 	length: 'The name must be 1 to 60 characters.'
