@@ -903,6 +903,71 @@ async fn sample_licences_do_not_count_as_loaded() {
     assert_eq!(status, StatusCode::OK, "{body}");
 }
 
+/// Two purchases of one feature at the same moment pay once.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn two_purchases_at_once_pay_once() {
+    let t = shop_on_sale().await;
+    let system = Ctx::system(Actor::system());
+    let wallet_ctx = WalletCtx::new(&t.state.pool, &system);
+    wallet::topup(&wallet_ctx, FAKE_TOPUP, "test")
+        .await
+        .unwrap();
+    let before = wallet::status(&t.state.pool).await.unwrap().balance_rial;
+    let buy = json!({"feature": "module:shop", "unit": "30d", "amount_rial": FAKE_PRICE});
+    let uri = "/v1/commands/entitlement.purchase";
+    let (a, b) = tokio::join!(
+        t.call("POST", uri, Some(buy.clone())),
+        t.call("POST", uri, Some(buy.clone()))
+    );
+    let mut got = [a.0, b.0];
+    got.sort();
+    assert_eq!(
+        got,
+        [StatusCode::OK, StatusCode::UNPROCESSABLE_ENTITY],
+        "{} {}",
+        a.1,
+        b.1
+    );
+    let lost = if a.0 == StatusCode::OK { b.1 } else { a.1 };
+    assert!(lost.to_string().contains("already_held"), "{lost}");
+    let after = wallet::status(&t.state.pool).await.unwrap().balance_rial;
+    assert_eq!(before - after, FAKE_PRICE);
+    let held: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM site_entitlement")
+        .fetch_one(&t.state.pool)
+        .await
+        .unwrap();
+    assert_eq!(held, 1);
+}
+
+/// With no price, nothing changes for any site: no module is locked or asked
+/// to be filled, and an owner's own switch hides no more than it did.
+#[cfg(all(feature = "licenses", feature = "journeys"))]
+#[tokio::test]
+async fn with_no_price_nothing_changes_for_any_site() {
+    let t = on_sale(&[]).await;
+    let (_, list) = t.call("GET", "/v1/modules", None).await;
+    for m in list.as_array().unwrap() {
+        assert!(m.get("locked").is_none() && m.get("setup").is_none(), "{m}");
+    }
+    let operator = Ctx::system(Actor::job(&["licenses:manage"]));
+    let batch = json!({"licenses": [{
+        "id": "nemooneh-01", "title": "پروانه نمونه", "sector": "صنفی",
+        "source_url": "https://example.test/1", "retrieved_at": "2026-11-25T19:06:48Z",
+        "items": [{"kind": "document", "seq": 1, "label": "شرط"}],
+    }]});
+    let run = t.state.commands.run(&operator, "licenses.import", batch);
+    run.await.unwrap();
+    let off = json!({"module": "licenses", "enabled": false});
+    let (status, body) = t
+        .call("POST", "/v1/commands/modules.set_enabled", Some(off))
+        .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(text(&t, "/licenses", None).await.0, StatusCode::NOT_FOUND);
+    for uri in ["/assessment?l=nemooneh-01", "/roadmap?l=nemooneh-01&who=person"] {
+        assert_eq!(text(&t, uri, None).await.0, StatusCode::OK, "{uri}");
+    }
+}
+
 /// A line can outlive what it names: a rename, a module dropped, a build
 /// without its cargo feature.
 #[tokio::test]
