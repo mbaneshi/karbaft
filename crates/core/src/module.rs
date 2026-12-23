@@ -13,6 +13,7 @@ use crate::ids::IdGen;
 use crate::inbox::{InboxItem, InboxSource};
 use crate::jobs::JobDecl;
 use crate::module_db::Db;
+use crate::outbox::{DeliveryCheck, DeliveryChecks};
 use crate::public_page::{PublicPage, Sitemap};
 use crate::settings::{Registry, SettingsGroup};
 use crate::site::{page::RESERVED, slug_ok};
@@ -116,6 +117,8 @@ struct SettingsDecl {
 type DbCommand = Box<dyn FnOnce(Db) -> Box<dyn ErasedCommand> + Send>;
 type DbSource = Box<dyn FnOnce(Db) -> Arc<dyn InboxSource> + Send>;
 
+type DbCheck = Box<dyn FnOnce(Db) -> Arc<dyn DeliveryCheck> + Send>;
+
 /// A built browser app served under `/<prefix>/` from the directory the site
 /// config names in `[apps] <module id>` (ADR 0027).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -132,6 +135,7 @@ pub struct ModuleBuilder {
     setup: Vec<&'static str>,
     db_commands: Vec<DbCommand>,
     inbox: Vec<DbSource>,
+    delivery_checks: Vec<DbCheck>,
     pages: Vec<PublicPage>,
     templates: Vec<(&'static str, &'static str)>,
     sitemaps: Vec<Sitemap>,
@@ -192,6 +196,20 @@ impl ModuleBuilder {
     {
         self.inbox.push(Box::new(move |db| {
             Arc::new(build(db)) as Arc<dyn InboxSource>
+        }));
+    }
+
+    /// The module's last look at its queued messages before they are sent
+    /// ([`DeliveryCheck`], one per module), built once at boot with the module's [`Db`]. It
+    /// is asked whether the module is on or off: a message already queued
+    /// is still held to the module's rules.
+    pub fn delivery_check_with<C, F>(&mut self, build: F)
+    where
+        C: DeliveryCheck + 'static,
+        F: FnOnce(Db) -> C + Send + 'static,
+    {
+        self.delivery_checks.push(Box::new(move |db| {
+            Arc::new(build(db)) as Arc<dyn DeliveryCheck>
         }));
     }
 
@@ -352,6 +370,7 @@ struct ModuleInfo {
     jobs: Vec<JobDecl>,
     subscriptions: Vec<SubscriptionDecl>,
     inbox: Vec<Arc<dyn InboxSource>>,
+    delivery_checks: Vec<Arc<dyn DeliveryCheck>>,
 }
 
 struct Inner {
@@ -530,6 +549,7 @@ impl ModuleRegistry {
                 setup: Vec::new(),
                 db_commands: Vec::new(),
                 inbox: Vec::new(),
+                delivery_checks: Vec::new(),
                 pages: Vec::new(),
                 templates: Vec::new(),
                 sitemaps: Vec::new(),
@@ -670,6 +690,14 @@ impl ModuleRegistry {
                     }) as Arc<dyn InboxSource>
                 })
                 .collect();
+            let id = &manifest.id;
+            let one = builder.delivery_checks.len() <= 1;
+            ensure!(one, "module {id}: more than one delivery check");
+            let delivery_checks = builder
+                .delivery_checks
+                .into_iter()
+                .map(|build| build(db.clone()))
+                .collect();
             for build in builder.db_commands {
                 guarded.push(Guarded {
                     module: manifest.id.clone(),
@@ -770,6 +798,7 @@ impl ModuleRegistry {
                 jobs: builder.jobs,
                 subscriptions: builder.subscriptions,
                 inbox,
+                delivery_checks,
             });
         }
 
@@ -920,6 +949,16 @@ impl ModuleRegistry {
     pub fn inbox_sources(&self) -> Vec<Arc<dyn InboxSource>> {
         let m = self.inner.modules.iter();
         m.flat_map(|m| m.inbox.iter().cloned()).collect()
+    }
+
+    /// Every module's delivery checks, for the job that sends the messages.
+    pub fn delivery_checks(&self) -> DeliveryChecks {
+        let m = self.inner.modules.iter();
+        m.flat_map(|m| {
+            let checks = m.delivery_checks.iter();
+            checks.map(|c| (m.manifest.id.clone(), c.clone()))
+        })
+        .collect()
     }
 
     /// Every module's templates, `(name, source)`.

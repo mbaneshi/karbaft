@@ -1,0 +1,3 @@
+# A module that declares two delivery checks is refused at start (core-change, #628).
+# The second was ignored in silence. Stacked on 628-delivery-check.
+3
