@@ -234,6 +234,8 @@ jobs:
         run: bash deploy/test-job-runner.sh
       - name: karb-host-ops
         run: bash deploy/test-host-ops.sh
+      - name: karb-host-renew tests
+        run: bash deploy/test-host-renew.sh
 
   # The required status. Passes only when `changes` succeeded and every other
   # job succeeded or was skipped because the change is docs only.

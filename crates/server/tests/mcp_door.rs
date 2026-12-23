@@ -714,3 +714,21 @@ async fn a_key_gets_no_read_of_a_type_with_no_rule() {
     let body = tool(&t, &key, "lead__find", json!({})).await;
     assert_eq!(body["error"]["code"], -32602, "{body}");
 }
+
+#[tokio::test]
+async fn an_update_sends_only_what_changes() {
+    let t = setup().await;
+    let (_, key) = new_key(&t).await;
+    let (_, id) = a_product(&t, "چای").await;
+    let change = json!({"id": id, "version": 1, "data": {"price_rial": 2000}});
+    let body = tool(&t, &key, "shop_product__update", change).await;
+    assert_eq!(body["result"]["isError"], false, "{body}");
+    assert_eq!(
+        body["result"]["structuredContent"]["kept"],
+        json!(["attributes", "photos", "slug"])
+    );
+    let hidden = json!({"id": id, "version": 1, "data": {"slug": "x"}});
+    let body = tool(&t, &key, "shop_product__update", hidden).await;
+    assert_eq!(body["result"]["isError"], true, "{body}");
+    assert!(body.to_string().contains("/data/slug"), "{body}");
+}

@@ -326,6 +326,11 @@ async fn read_tool(deps: &AssistantDeps, name: &str, args: &Value) -> anyhow::Re
                 Some(mut row) => {
                     // Every section's id, so page__change can name it.
                     karb_core::site::node::fill_section_ids(&mut row["data"]["doc"]);
+                    // Style keys this version cannot read, so it can say so.
+                    let bad = karb_core::site::node::style_problems(&row["data"]["doc"]);
+                    if !bad.is_empty() {
+                        row["style_problems"] = json!(bad);
+                    }
                     row
                 }
                 None => tool_error("no page with this id"),

@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { NETWORK_ERROR, Problem } from '$lib/api';
-	import { createMcpKey, mcpKeys, mcpTypes, revokeMcpKey, type McpKey, type McpType, type NewMcpKey } from '$lib/api/mcp';
+	import { apiNames, createApiKey, createMcpKey, mcpKeys, mcpTypes, revokeMcpKey, type ApiName, type McpKey, type McpType, type NewMcpKey } from '$lib/api/mcp';
 	import { Badge, Button, Checkbox, EmptyState, ErrorPanel, Ltr, PageHeader, Skeleton, TextField } from '$lib/components';
 	import { jalali } from '$lib/jalali';
 	import { MCP, MCP_ERRORS } from '$lib/messages/mcp';
@@ -23,13 +23,20 @@
 	let unpublished = $state(false);
 	let chosen = $state<Record<string, boolean>>({});
 	let creating = $state(false);
+	let program = $state(false);
+	let names = $state<ApiName[]>([]);
+	let allowed = $state<Record<string, boolean>>({});
+	let freshForProgram = $state(false);
 	let fresh = $state<NewMcpKey | null>(null);
 	let copyNote = $state('');
 
 	let asking = $state<string | null>(null);
 	let revoking = $state<string | null>(null);
 
-	const address = `${location.origin}/v1/mcp`;
+	const address = $derived(`${location.origin}${freshForProgram ? '/v1/api/openapi.json' : '/v1/mcp'}`);
+	const shown = $derived(names.filter((n) => unpublished || !n.unpublished_only));
+	const granting = $derived(shown.filter((n) => allowed[n.name]));
+	const nameLabel = $derived(new Map(names.map((n) => [n.name, n.label])));
 	const picked = $derived(types.filter((t) => chosen[t.type]).map((t) => t.type));
 	const typeLabel = $derived(new Map(types.map((t) => [t.type, t.label])));
 
@@ -49,6 +56,10 @@
 			keys = k.keys;
 			types = t.items;
 			loaded = true;
+			// Without this list the screen still works for assistants.
+			names = await apiNames()
+				.then((n) => n?.items ?? [])
+				.catch(() => []);
 		} catch (e) {
 			loadError = message(e);
 		}
@@ -62,18 +73,28 @@
 		e.preventDefault();
 		error = '';
 		notice = '';
-		if (limited && picked.length === 0) {
+		if (program && granting.length === 0) {
+			error = MCP.mayPick;
+			return;
+		}
+		if (!program && limited && picked.length === 0) {
 			error = MCP.scopeNone;
 			return;
 		}
 		creating = true;
 		try {
-			fresh = await createMcpKey(label.trim(), limited ? picked : undefined, unpublished);
+			const forProgram = program;
+			fresh = forProgram
+				? await createApiKey(label.trim(), granting.map((n) => n.name), unpublished)
+				: await createMcpKey(label.trim(), limited ? picked : undefined, unpublished);
+			freshForProgram = forProgram;
 			copyNote = '';
 			label = '';
 			limited = false;
 			unpublished = false;
 			chosen = {};
+			program = false;
+			allowed = {};
 			keys = (await mcpKeys()).keys;
 		} catch (err) {
 			error = message(err);
@@ -144,7 +165,7 @@
 				</div>
 			</dl>
 			{#if copyNote}<p class="muted" role="status">{copyNote}</p>{/if}
-			<p class="muted">{MCP.howTo}</p>
+			<p class="muted">{freshForProgram ? MCP.apiHowTo : MCP.howTo}</p>
 			<Button variant="primary" onclick={() => (fresh = null)}>{MCP.done}</Button>
 		</section>
 	{/if}
@@ -153,6 +174,37 @@
 		<h2 id="mcp-new">{MCP.newTitle}</h2>
 		<form onsubmit={create}>
 			<TextField id="mcp-label" label={MCP.label} hint={MCP.labelHint} bind:value={label} required maxlength={60} />
+			{#if names.length}
+				<Checkbox id="mcp-program" label={MCP.forProgram} hint={MCP.forProgramHint} bind:checked={program} />
+			{/if}
+			{#if program}
+				<fieldset>
+					<legend>{MCP.mayTitle}</legend>
+					<p class="muted">{MCP.mayPick}</p>
+					<div class="types">
+						{#each shown as n (n.name)}
+							<Checkbox
+								id="mcp-api-{n.name}"
+								label={n.label}
+								hint={n.waits ? MCP.waits : undefined}
+								checked={allowed[n.name] === true}
+								onchange={(on) => (allowed = { ...allowed, [n.name]: on })}
+							/>
+						{/each}
+					</div>
+					{#if granting.length}
+						<div data-testid="may">
+							<p class="muted">{MCP.may}</p>
+							<ul>
+								{#each granting as n (n.name)}<li>{n.label}{n.waits ? ` (${MCP.waits})` : ''}</li>{/each}
+							</ul>
+						</div>
+					{/if}
+					{#if names.some((n) => !n.waits)}
+						<Checkbox id="mcp-api-unpublished" label={MCP.unpublished} hint={MCP.unpublishedHint} bind:checked={unpublished} />
+					{/if}
+				</fieldset>
+			{:else}
 			<fieldset>
 				<legend>{MCP.scopeTitle}</legend>
 				{#if types.length === 0}
@@ -177,6 +229,7 @@
 					{/if}
 				{/if}
 			</fieldset>
+			{/if}
 			<Button type="submit" variant="primary" icon="plus" loading={creating}>{MCP.create}</Button>
 		</form>
 	</section>
@@ -186,6 +239,7 @@
 		{#if keys.length === 0}
 			<div data-testid="empty"><EmptyState title={MCP.empty} text={MCP.emptyText} /></div>
 		{:else}
+			<p class="muted">{MCP.earlierKeys}</p>
 			<ul class="keys">
 				{#each keys as k (k.id)}
 					<li class="card" aria-labelledby="mcp-key-{k.id}">
@@ -197,7 +251,10 @@
 							<div>
 								<dt>{MCP.scope}</dt>
 								<dd class="badges">
-									{#if k.types?.length}
+									{#if k.api?.length}
+										<Badge tone="warning">{MCP.kind}</Badge>
+										{#each k.api as n (n)}<Badge>{nameLabel.get(n) ?? n}</Badge>{/each}
+									{:else if k.types?.length}
 										{#each k.types as t (t)}<Badge>{typeLabel.get(t) ?? t}</Badge>{/each}
 									{:else}
 										<Badge tone="info">{MCP.all}</Badge>

@@ -798,6 +798,16 @@ async fn build_parts(
     commands.register(karb_core::translation::DeleteTranslation::new(pool.clone()));
     commands.register(karb_core::plans::SavePlan::new(pool.clone()));
     commands.register(karb_core::plans::RefundPurchase::new(pool.clone()));
+    #[cfg(feature = "content")]
+    crate::content_plan::register(
+        &mut commands,
+        crate::content_plan::Parts {
+            pool: pool.clone(),
+            modules: Arc::new(modules.clone()),
+            tz: config.tz(),
+            bot: config.bale.is_some(),
+        },
+    );
     let entities = EntityStore::new(pool.clone(), bus.clone());
     let changesets = Changesets::new(entities.clone(), modules.entity("page"))
         .with_settings((*settings).clone());
@@ -896,6 +906,8 @@ async fn build_parts(
     proposals.limit(karb_core::agent::ASSISTANT_ORIGIN, 20);
     #[cfg(feature = "mcp")]
     proposals.limit(crate::api::mcp::ORIGIN, crate::api::mcp::MAX_PENDING);
+    #[cfg(feature = "mcp")]
+    proposals.limit(crate::api::keyed::ORIGIN, crate::api::mcp::MAX_PENDING);
     let assistant = crate::engine::assistant(&engine, &pool, &clock, &ids, &agent).await?;
     let files = Arc::new(crate::storage::build(&config, pool.clone())?);
     let phone_codes = Arc::new(crate::phone_codes::PhoneCodes::new(

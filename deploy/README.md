@@ -361,7 +361,8 @@ Layout:
 | `smoke <site> [version]` | post-deploy smoke: the binary reports `version`, `karb health --ready`, the home page answers, `audit verify` passes |
 | `rollback <site>` | puts back the version and the pre-upgrade database from before the last successful upgrade (the newer database is moved aside); usable once per upgrade |
 | `suspend <site>` | writes the paused route (same `Host()` rules, every path answered with `paused.html` from `PAUSED_URL`, template `deploy/traefik/karb-paused.yml.example`), then stops and disables `karb@<site>`. Data, backups, config, keys and the backup timer stay |
-| `resume <site>` | enables and starts `karb@<site>`, waits for `/readyz`, then puts the normal route back; a site that does not become ready keeps its paused route |
+| `backup-off <site>` | stops the site's daily backup timer and nothing else; the job runner asks for it when a build fails. `resume` starts it again |
+| `resume <site>` | enables and starts `karb@<site>`, waits for `/readyz`, then puts the normal route back and the daily backup timer on; a site that does not become ready keeps its paused route |
 | `set-host <site> <host> [--drop-old]` | moves a site to its own domain (#579): validates the name, rewrites the site's line in `instances` and `base_url` in `<site>.toml` (every other key and the mode stay), writes the Traefik route for the new host (exact `Host()` rules, `www.` redirected permanently to the apex, priority 1002) and turns the old host into a permanent redirect (`karb-<site>-oldhost.yml`; `--drop-old` removes it instead), restarts, waits for `/readyz` and runs `smoke`. Any failure puts the inventory line, config and route files back and restarts on the old values. The same host again is a no-op. Prints the DNS records to create; never touches DNS |
 | `pack-looks <binary> <pack>` | the ids of the looks a pack offers, one a line, `default` first: `<binary> pack directions` run as a throwaway user. Reads only the pack, needs no site; the job runner asks it before it builds a site in a look |
 | `pack-apply <site> <pack> [vars-file\|-] [look]` | `karb pack apply --pack <pack>` as the site's own user, in the given look when there is one (`--direction`; `-` stands for no vars file); the vars file (business name, city and the client's other details) is handed to the site's process as a systemd credential, never read by karb-ctl. A running site is restarted afterwards, since the pack switches its modules (#366) |
@@ -1145,7 +1146,9 @@ client's other details the request gave: `phone`, `mobile`, `address`,
   `verb=`, `steps=queued,allocated,provisioned,pack_applied,owner_created,ready`
   (`queued,suspended` / `queued,resumed` for the other verbs) and, on
   failure, `failed=<step>`; a refusal before any change is
-  `steps=queued` and `failed=preflight` (the reason goes to the journal).
+  `steps=queued` and `failed=preflight`. A failed job also has `reason=`:
+  the last error lines of `karb-ctl` or `karb`, or the runner's own words,
+  in plain ASCII, with no line that holds a value of the details file.
   No token and no personal data are ever in it;
 - a job that was begun and not finished (a kill, a power cut) leaves
   `/var/lib/karb-agent/running`; `karb-job-runner.path` starts the runner for
@@ -1161,8 +1164,13 @@ client's other details the request gave: `phone`, `mobile`, `address`,
   was set aside holds the site's database and keys and is removed 30 days
   later** (`cleared/keep-until`, by the first job run after that time): copy
   out before then anything you want to keep;
-- a `ctl.env` or inventory the runner refuses is told to every waiting job
-  (`failed=host_config`), which is taken off the spool;
+- a `ctl.env` or inventory the runner refuses is told to the oldest waiting
+  job (`failed=host_config`), which is taken off the spool; the others wait
+  and run once the file is put right and the path unit is started again
+  (`systemctl reset-failed karb-job-runner.path karb-job-runner.service`,
+  then `systemctl start karb-job-runner.path`);
+- a provision that fails after preflight also stops the site's daily backup
+  timer (`karb-ctl backup-off`);
 - a failure after preflight stops: the site is put behind its paused page
   (`karb-ctl suspend`), nothing is deleted, the job copy stays in the work
   directory, nothing is retried on its own. To clear it without building
@@ -1232,6 +1240,21 @@ of a provision (#332).
 
 Install (as root; a production step, only with the founder's go):
 
+On a host that has no site yet, first lay down what `karb-ctl` and
+`karb-host-ops` expect to find (the unit is `karb.service`, installed under its
+template name):
+
+```sh
+install -d -m 0755 -o root -g root /etc/karb /usr/local/lib/karb /usr/local/lib/karb/units /usr/local/lib/karb/versions
+for d in /etc/systemd/system /usr/local/lib/karb/units; do
+  install -m 0644 deploy/karb.service "$d/karb@.service"
+  install -m 0644 deploy/karb-backup@.service deploy/karb-backup@.timer deploy/karb-backup-alert@.service "$d/"
+done
+install -m 0644 -o root -g root /dev/null /etc/karb/instances   # empty; only on a new host
+```
+
+`ctl.env` and `instances` must not be writable by group or others.
+
 ```sh
 install -m 0755 -o root -g root deploy/karb-job-runner /usr/local/sbin/karb-job-runner
 install -m 0755 -o root -g root deploy/karb-ctl /usr/local/sbin/karb-ctl
@@ -1271,6 +1294,36 @@ the sites themselves.
 builds a copy of the runner with only the root prefix and uid changed, and
 covers every refusal above, the vars hand-over, the token, the same id twice,
 two queued jobs, a runner waiting on the lock, and a failure at each step.
+
+### Renewing a host's programs
+
+A release that changes the agent, the job runner or `karb-ctl` renews all
+three together, on the host first and the control room after it. Put the
+release's `karb-agent` binary, `deploy/karb-job-runner`, `deploy/karb-ctl`
+and `deploy/karb-host-renew` in one directory on the host, then (a production
+step, only with the founder's go). Where the installed backup unit calls
+`karb-ctl backup-files`, a `karb-ctl` without that command is refused, both
+when renewing and when going back:
+
+```sh
+sudo bash karb-host-renew --check .   # which unit runs, what would change
+sudo bash karb-host-renew .           # renew; prints the way back
+sudo bash karb-host-renew --back <stamp>
+```
+
+Before anything is replaced, the files are checked (a `SHA256SUMS` beside them,
+the agent's machine type, that the scripts are whole) and the new agent runs its
+own self-test. It refuses while `karb-ctl` or a job is running.
+
+The old files stay beside the new ones as `<name>.before-<stamp>` (hard links:
+going back needs no free space; do not overwrite an installed program in place).
+If a copy fails, the run is interrupted, or the new agent fails its self-test or
+does not stay running, they are put back at once. A kill that cannot be caught
+(`kill -9`, power loss) leaves each file whole but may leave some old and some
+new: run the renewal again, or `--back` with the stamp it printed first. It
+renews no unit file, and it renews only: a host with no agent needs "Host agent"
+above first. The release for new sites and the packs are renewed apart
+(`karb-host-ops`).
 
 ### Control room
 

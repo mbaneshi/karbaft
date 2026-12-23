@@ -358,6 +358,8 @@ fn the_details_a_host_takes_are_the_packs_vars() {
     use karb_server::pack::{MAX_VARS_FILE, VAR_KEYS};
     let mut expected = vec![("business_name", MAX_FREE_TEXT), ("city", MAX_FREE_TEXT)];
     expected.extend_from_slice(DETAIL_KEYS);
+    // Only a details file carries it: a demo request has no practice behind it.
+    expected.push(("council_number", 20));
     assert_eq!(VAR_KEYS, expected.as_slice());
     assert_eq!(MAX_VARS_FILE, MAX_VARS_BYTES as u64);
 

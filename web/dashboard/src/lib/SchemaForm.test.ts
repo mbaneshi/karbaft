@@ -242,3 +242,23 @@ describe('SchemaForm group (UI primitives stage 3b)', () => {
 		expect(sent?.heading_face).toBeNull();
 	});
 });
+
+describe('SchemaForm, a list inside a list', () => {
+	it('draws the inner list of an item that refers to a shared definition (footer link groups)', () => {
+		// The shape the server sends for `footer.link_groups`: both lists refer to `$defs`.
+		const list = (ref: string, label: string) => ({ type: 'array', items: { $ref: `#/$defs/${ref}` }, 'x-label': label });
+		const text = (label: string) => ({ type: 'string', 'x-label': label });
+		const schema = {
+			properties: { link_groups: list('Group', 'دسته‌ها') },
+			$defs: {
+				Group: { type: 'object', properties: { title: text('عنوان دسته'), links: list('Link', 'پیوندها') } },
+				Link: { type: 'object', properties: { label: text('عنوان'), href: text('پیوند') } }
+			}
+		} as unknown as ObjectSchema;
+		const value = { link_groups: [{ title: 'بیماران', links: [{ label: 'نوبت', href: '/nobat' }] }] };
+		render(SchemaForm, { schema, value });
+		expect(screen.getByRole('group', { name: 'پیوندها' })).toBeInTheDocument();
+		expect(screen.getByDisplayValue('نوبت')).toBeInTheDocument();
+		expect(screen.getByDisplayValue('/nobat')).toBeInTheDocument();
+	});
+});

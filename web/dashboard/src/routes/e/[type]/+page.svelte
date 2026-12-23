@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { rowTitle } from '$lib/entityTitle';
 	import { goto } from '$app/navigation';
 	import { base } from '$app/paths';
 	import { page } from '$app/state';
@@ -74,8 +75,7 @@
 	]);
 
 	function titleOf(r: EntityRow): string {
-		const v = info ? r.data[info.title_field] : undefined;
-		return typeof v === 'string' && v !== '' ? v : String(v ?? r.id);
+		return rowTitle(info, r.data) ?? String((info ? r.data[info.title_field] : undefined) ?? r.id);
 	}
 
 	function refTitle(v: unknown): string | null {

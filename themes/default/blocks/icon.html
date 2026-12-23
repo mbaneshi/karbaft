@@ -1,0 +1,2 @@
+{#- One drawing of the shared set, by name: it follows the text's size and colour. Without a label it is decoration. -#}
+<span id="{{ block.id }}" class="block l-icon">{% if block.props.label %}{{ icon(block.props.name, label=block.props.label) }}{% else %}{{ icon(block.props.name) }}{% endif %}</span>

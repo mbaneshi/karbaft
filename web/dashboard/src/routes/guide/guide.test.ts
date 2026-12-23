@@ -28,7 +28,7 @@ describe('guide', () => {
 
 	it('a known lesson shows its title', () => {
 		render(One);
-		expect(screen.getByRole('heading', { level: 1, name: LESSONS[0].title })).toBeInTheDocument();
+		expect(screen.getByRole('heading', { level: 1, name: lessonById('website')!.title })).toBeInTheDocument();
 	});
 
 	it('an unknown lesson says so and links back', () => {

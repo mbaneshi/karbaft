@@ -23,6 +23,7 @@ cat >"$T/bin/systemctl" <<'EOF'
 #!/usr/bin/env bash
 case $1 in
 daemon-reload) echo "reload script=$(head -n 1 "$SBIN_DIR/karb-ctl") unit=$(cat "$SYSTEMD_DIR/karb-backup@.service")" >>"$STUB/reloads" ;;
+is-enabled) [[ $MODE != timer-off ]] || [[ $3 != karb-backup@shop2.timer ]] || exit 1 ;;
 list-units) [[ $MODE != failed-unit ]] || echo "karb-backup@shop1.service loaded failed failed x" ;;
 start)
 	s=${2#karb-backup@}; s=${s%.service}; B=$KARB_STATE/karb-backups/$s
@@ -123,6 +124,9 @@ host; echo x >"$DRILL_UNDO"
 refused "an unfinished drill" 'drill is not finished'
 host; rm "$KARB_LIB/sites/shop2"
 refused "a site without a program" 'no program link'
+host; export MODE=timer-off
+refused "a site whose nightly backup is off" 'shop2 has no nightly backup'
+export MODE=''
 
 host; found=$(tree)
 check "--check passes" run --check
@@ -140,6 +144,7 @@ check "install: again says it is done" says 'already installed'
 rm "$T/reloads"
 check "--back" run --back
 check "--back: everything as before" left_as_found
+check "--back: says how to restore a set with files" says 'karb-ctl restore <site>'
 check "--back: the unit was back before the script" grep -qx 'reload script=#new unit=old service' "$T/reloads"
 check "--back: twice" run --back
 check "--back: says there is nothing left" says 'nothing to take back'

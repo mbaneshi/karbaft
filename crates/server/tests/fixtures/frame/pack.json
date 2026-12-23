@@ -1,0 +1,103 @@
+{
+  "id": "frame-fixture",
+  "version": 1,
+  "layout": true,
+  "modules": [],
+  "pages": [
+    {
+      "slug": "home",
+      "title": "خانه",
+      "published": true,
+      "doc": {
+        "sections": [
+          {
+            "blocks": [
+              {
+                "id": "show",
+                "type": "grid",
+                "props": {},
+                "style": {
+                  "tracks": "start_wide",
+                  "gap": "l"
+                },
+                "children": [
+                  {
+                    "id": "show-browser",
+                    "type": "frame",
+                    "variant": "browser",
+                    "props": {
+                      "label": "نمونهٔ سایت در مرورگر",
+                      "address": "shoma.karbaft.ir"
+                    },
+                    "children": [
+                      {
+                        "id": "show-shot",
+                        "type": "image",
+                        "props": {
+                          "image_src": "/static/samples/room.svg",
+                          "image_alt": "نمای سایت"
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    "id": "show-phone",
+                    "type": "frame",
+                    "variant": "phone",
+                    "style": {
+                      "align": "center"
+                    },
+                    "props": {
+                      "label": "همان سایت روی گوشی"
+                    },
+                    "children": [
+                      {
+                        "id": "show-screen",
+                        "type": "box",
+                        "props": {},
+                        "children": [
+                          {
+                            "id": "show-title",
+                            "type": "heading",
+                            "props": {
+                              "text": "مطب دکتر نمونه",
+                              "level": 3
+                            }
+                          },
+                          {
+                            "id": "show-line",
+                            "type": "paragraph",
+                            "props": {
+                              "text": "نوبت‌دهی آنلاین، هر روز هفته."
+                            }
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ],
+  "theme": {
+    "preset": "custom",
+    "primary": "#243B53",
+    "accent": "#2F7D6D",
+    "type_pair": "vazirmatn-system",
+    "roundness": "soft",
+    "density": "comfortable",
+    "motion": "subtle",
+    "derivation_version": 1
+  },
+  "site": {
+    "name": "نمونهٔ قاب",
+    "tagline": "یک صفحه با دو قاب",
+    "primary_color": "#243B53",
+    "show_tagline": false
+  },
+  "posts": []
+}

@@ -30,12 +30,21 @@ pub const SAMPLE_MARKS: &[&str] = &[
     "موبایل نمونه",
     "دستی نمونه",
     "فنی نمونه",
+    // The made-up numbers a template dials when it is given none.
+    "-00000000",
+    "-۰۰۰۰۰۰۰۰",
+    "989000000000",
 ];
+
+/// Whether `text` carries a sample mark.
+pub fn is_sample_text(text: &str) -> bool {
+    SAMPLE_MARKS.iter().any(|m| text.contains(m))
+}
 
 /// Whether any text in `value`, at any depth, carries a sample mark.
 pub fn holds_sample_text(value: &Value) -> bool {
     match value {
-        Value::String(s) => SAMPLE_MARKS.iter().any(|m| s.contains(m)),
+        Value::String(s) => is_sample_text(s),
         Value::Array(list) => list.iter().any(holds_sample_text),
         Value::Object(map) => map.values().any(holds_sample_text),
         _ => false,
@@ -53,6 +62,9 @@ mod tests {
             &json!({"a": [{"b": "ساعت ۹ تا ۱۷ (نمونه)"}]})
         ));
         assert!(holds_sample_text(&json!("خیابان نمونه، پلاک ۱")));
+        assert!(holds_sample_text(&json!({"phone": "071-00000000"})));
+        assert!(holds_sample_text(&json!({"href": "tel:+989000000000"})));
+        assert!(!holds_sample_text(&json!({"phone": "071-32300000"})));
         assert!(!holds_sample_text(
             &json!({"a": "نمونه‌کارها", "b": "یک نمونه بیاورید"})
         ));

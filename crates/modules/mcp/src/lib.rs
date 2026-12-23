@@ -16,8 +16,8 @@ use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
 use chrono::{DateTime, Duration, Utc};
 use karb_core::sdk::sqlx::SqlitePool;
 use karb_core::sdk::{
-    ActorKind, Audit, Autonomy, Command, CommandError, Ctx, Db, FieldErrors, Module, ModuleBuilder,
-    SubscriptionDecl, anyhow, async_trait, sqlx,
+    ActorKind, Audit, Autonomy, Command, CommandError, Ctx, Db, FieldErrors, JobDecl, Lane, Module,
+    ModuleBuilder, SubscriptionDecl, anyhow, async_trait, sqlx,
 };
 use rand::Rng;
 use schemars::JsonSchema;
@@ -37,6 +37,8 @@ pub const MAX_TYPES: usize = 50;
 pub const MAX_LABEL_CHARS: usize = 60;
 /// Every key starts with this, so a leaked one is recognisable.
 pub const KEY_PREFIX: &str = "karb_mcp_";
+/// How long an `Idempotency-Key` is remembered.
+pub const REPLAY_HOURS: i64 = 24;
 /// A use is written at most this often.
 const TOUCH_AFTER_MINUTES: i64 = 60;
 
@@ -57,6 +59,24 @@ CREATE INDEX IF NOT EXISTS mcp_key_user ON mcp_key (user_id);
 -- The keys whose maker chose to show them unpublished records too. A key
 -- without a row here sees published records only.
 CREATE TABLE IF NOT EXISTS mcp_key_unpublished (key_id TEXT PRIMARY KEY);
+CREATE TABLE IF NOT EXISTS mcp_api_grant (
+    key_id TEXT NOT NULL,
+    name TEXT NOT NULL,
+    PRIMARY KEY (key_id, name)
+);
+CREATE TABLE IF NOT EXISTS mcp_api_request (
+    proposal_id TEXT PRIMARY KEY,
+    key_id TEXT NOT NULL,
+    command TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS mcp_api_idempotency (
+    key_id TEXT NOT NULL,
+    idempotency_key TEXT NOT NULL,
+    request_hash TEXT NOT NULL,
+    proposal_id TEXT,
+    created_at TEXT NOT NULL,
+    PRIMARY KEY (key_id, idempotency_key)
+);
 ";
 
 fn to_db(t: DateTime<Utc>) -> String {
@@ -105,6 +125,15 @@ pub struct KeyOwner {
     pub types: Option<Vec<String>>,
     /// Whether its maker chose to show it unpublished records.
     pub unpublished: bool,
+    /// The commands the key may call over plain HTTP; empty for an MCP key.
+    pub api: Vec<String>,
+}
+
+async fn grants(pool: &SqlitePool, key_id: &str) -> Result<Vec<String>, sqlx::Error> {
+    sqlx::query_scalar("SELECT name FROM mcp_api_grant WHERE key_id = ? ORDER BY name")
+        .bind(key_id)
+        .fetch_all(pool)
+        .await
 }
 
 /// The stored list of record types: `Ok(None)` when the key has no limit,
@@ -148,7 +177,9 @@ pub async fn resolve(
             .execute(pool)
             .await?;
     }
+    let api = grants(pool, &key_id).await?;
     Ok(Some(KeyOwner {
+        api,
         key_id,
         user_id,
         label,
@@ -172,6 +203,34 @@ pub struct CreateInput {
     /// records only.
     #[serde(default)]
     pub unpublished: bool,
+    /// Make a key for programs that call the site over plain HTTP: exactly
+    /// these commands and nothing else. Never with `types`, never empty.
+    #[serde(default)]
+    #[schemars(length(min = 1, max = 50))]
+    pub api: Option<Vec<String>>,
+}
+
+/// A command's name: `<something>.<verb>`, lower case.
+fn checked_api(names: Option<Vec<String>>) -> Result<Option<Vec<String>>, CommandError> {
+    let Some(mut names) = names else {
+        return Ok(None);
+    };
+    names.sort();
+    names.dedup();
+    let named = |n: &String| {
+        (3..=96).contains(&n.len())
+            && n.contains('.')
+            && n.bytes()
+                .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b"._".contains(&b))
+    };
+    if names.is_empty() || names.len() > MAX_TYPES || !names.iter().all(named) {
+        return Err(invalid(
+            "/api",
+            "mcp.api",
+            format!("api must be 1 to {MAX_TYPES} command names"),
+        ));
+    }
+    Ok(Some(names))
 }
 
 fn invalid(pointer: &str, code: &str, message: String) -> CommandError {
@@ -239,7 +298,20 @@ impl Command for CreateKey {
                 format!("label must be 1 to {MAX_LABEL_CHARS} characters"),
             ));
         }
-        let types = checked_types(input.types)?;
+        let api = checked_api(input.api)?;
+        let mut types = checked_types(input.types)?;
+        if api.is_some() {
+            if types.is_some() {
+                return Err(invalid(
+                    "/types",
+                    "mcp.types",
+                    "a key for programs is limited by its command list only".to_owned(),
+                ));
+            }
+            // No record type for the MCP door: such a key reaches only what
+            // its own list says.
+            types = Some(Vec::new());
+        }
         let stored = types
             .as_ref()
             .map(|t| serde_json::to_string(t).map_err(other))
@@ -286,13 +358,21 @@ impl Command for CreateKey {
                 .await
                 .map_err(other)?;
         }
+        for name in api.iter().flatten() {
+            sqlx::query("INSERT INTO mcp_api_grant (key_id, name) VALUES (?, ?)")
+                .bind(&id)
+                .bind(name)
+                .execute(tx.conn())
+                .await
+                .map_err(other)?;
+        }
         tx.audit(
             ctx,
             Audit {
                 entity_type: "mcp_key",
                 entity_id: &id,
                 event: "mcp_key.created",
-                changed: &["label", "expires_at", "types", "unpublished"],
+                changed: &["label", "expires_at", "types", "unpublished", "api"],
             },
         )
         .await?;
@@ -321,6 +401,8 @@ pub struct KeyInfo {
     pub types: Option<Vec<String>>,
     /// Whether it also sees what is not published.
     pub unpublished: bool,
+    /// The commands a key for programs may call; absent for an MCP key.
+    pub api: Option<Vec<String>>,
 }
 
 #[derive(Serialize, JsonSchema)]
@@ -355,10 +437,27 @@ impl Command for ListKeys {
         .fetch_all(read.conn())
         .await
         .map_err(other)?;
+        let granted: Vec<(String, String)> = sqlx::query_as(
+            "SELECT g.key_id, g.name FROM mcp_api_grant g JOIN mcp_key k ON k.id = g.key_id \
+             WHERE k.user_id = ? ORDER BY g.name",
+        )
+        .bind(&ctx.actor.sub)
+        .fetch_all(read.conn())
+        .await
+        .map_err(other)?;
+        let api_of = |id: &str| {
+            let names: Vec<String> = granted
+                .iter()
+                .filter(|(k, _)| k == id)
+                .map(|(_, n)| n.clone())
+                .collect();
+            (!names.is_empty()).then_some(names)
+        };
         let keys = rows
             .into_iter()
             .map(
                 |(id, label, created_at, expires_at, last_used_at, types, unpublished)| KeyInfo {
+                    api: api_of(&id),
                     id,
                     label,
                     created_at,
@@ -495,6 +594,54 @@ impl Command for RevokeForUser {
     }
 }
 
+#[derive(Debug, Default, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct SweepInput {}
+
+#[derive(Serialize, JsonSchema)]
+pub struct Swept {
+    pub removed: u64,
+}
+
+pub struct SweepRepeats {
+    db: Db,
+}
+
+#[async_trait]
+impl Command for SweepRepeats {
+    const NAME: &'static str = "mcp.api.sweep";
+    const DESCRIPTION: &'static str =
+        "System only: forget each Idempotency-Key older than it is remembered for.";
+    const PERMISSION: &'static str = "mcp:system";
+    const AUTONOMY: Autonomy = Autonomy::Never;
+    type Input = SweepInput;
+    type Output = Swept;
+
+    async fn execute(&self, ctx: &Ctx, _input: SweepInput) -> Result<Swept, CommandError> {
+        let mut tx = self.db.write(Self::NAME).await?;
+        let removed = sqlx::query("DELETE FROM mcp_api_idempotency WHERE created_at < ?")
+            .bind(to_db(ctx.clock.now() - Duration::hours(REPLAY_HOURS)))
+            .execute(tx.conn())
+            .await
+            .map_err(other)?
+            .rows_affected();
+        if removed > 0 {
+            tx.audit(
+                ctx,
+                Audit {
+                    entity_type: "mcp_key",
+                    entity_id: "",
+                    event: "mcp_key.repeats_forgotten",
+                    changed: &[],
+                },
+            )
+            .await?;
+        }
+        tx.commit().await?;
+        Ok(Swept { removed })
+    }
+}
+
 pub struct Mcp;
 
 impl Module for Mcp {
@@ -507,6 +654,14 @@ impl Module for Mcp {
         m.command_with(|db| ListKeys { db });
         m.command_with(|db| RevokeKey { db });
         m.command_with(|db| RevokeForUser { db });
+        m.command_with(|db| SweepRepeats { db });
+        m.job(JobDecl {
+            name: "mcp.api_sweep",
+            command: SweepRepeats::NAME,
+            every: std::time::Duration::from_secs(3_600),
+            perms: &["mcp:system"],
+            lane: Lane::Default,
+        });
         m.on(SubscriptionDecl {
             name: "mcp.password_changed",
             event: "user.password_changed",

@@ -110,3 +110,50 @@ async fn admin_serves_manifest_and_icons_with_types() {
         "shell links the manifest"
     );
 }
+
+/// A second visit does not fetch the dashboard again.
+#[tokio::test]
+async fn a_browser_keeps_what_cannot_change_and_asks_for_the_rest() {
+    let (app, _d) = setup().await;
+    let res = get(&app, "/admin/").await;
+    assert_eq!(res.headers()[header::CACHE_CONTROL], "no-cache");
+    let shell = text(res).await;
+    let start = shell.find("/admin/_app/immutable/").expect("a built file");
+    let hashed = &shell[start..start + shell[start..].find('"').unwrap()];
+    let res = get(&app, hashed).await;
+    assert_eq!(res.status(), StatusCode::OK, "{hashed}");
+    assert_eq!(
+        res.headers()[header::CACHE_CONTROL],
+        "public, max-age=31536000, immutable"
+    );
+
+    let font = "/admin/fonts/Vazirmatn.woff2";
+    let res = get(&app, font).await;
+    assert_eq!(res.headers()[header::CACHE_CONTROL], "no-cache");
+    let tag = res.headers()[header::ETAG].clone();
+    let ask = |tag: &str| {
+        Request::get(font)
+            .header(header::IF_NONE_MATCH, tag)
+            .body(Body::empty())
+            .unwrap()
+    };
+    let res = app
+        .clone()
+        .oneshot(ask(tag.to_str().unwrap()))
+        .await
+        .unwrap();
+    assert_eq!(res.status(), StatusCode::NOT_MODIFIED);
+    assert_eq!(res.headers()[header::ETAG], tag);
+    assert!(text_len(res).await == 0);
+    let res = app.clone().oneshot(ask("\"other\"")).await.unwrap();
+    assert_eq!(res.status(), StatusCode::OK);
+
+    // A file that is not there is never kept.
+    let res = get(&app, "/admin/_app/immutable/gone.js").await;
+    assert_eq!(res.status(), StatusCode::NOT_FOUND);
+    assert!(res.headers().get(header::CACHE_CONTROL).is_none());
+}
+
+async fn text_len(res: Response<Body>) -> usize {
+    res.into_body().collect().await.unwrap().to_bytes().len()
+}

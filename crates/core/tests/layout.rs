@@ -272,6 +272,7 @@ fn the_primitives_declare_their_layout() {
         ("heading", &["size"][..]),
         ("button", &["size"][..]),
         ("paragraph", &["size"][..]),
+        ("icon", &["size"][..]),
         ("divider", &[][..]),
     ] {
         let b = def(t);

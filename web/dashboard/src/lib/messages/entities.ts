@@ -16,6 +16,9 @@ export function linked(label: string): string {
 }
 
 export const ENTITIES = bilingual({
+	/** Said right after a new service is saved: it has no times until linked. */
+	unofferedService: 'هنوز هیچ‌کس این خدمت را انجام نمی‌دهد؛ تا انتخاب نکنید وقتی نشان داده نمی‌شود.',
+	chooseWho: 'انتخاب کنید چه کسی انجامش می‌دهد',
 	openFull: 'باز کردن کامل',
 	unsaved: 'تغییرات ذخیره نشده‌اند.',
 	keepEditing: 'ادامهٔ ویرایش',

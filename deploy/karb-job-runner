@@ -146,12 +146,13 @@ ctl() { env -i PATH="$PATH" LANG="$CLEAN_LANG" "$KARB_CTL" "$@" </dev/null; }
 
 # --- state ---------------------------------------------------------------------
 STEPS=''
-write_state() { # write_state <id> <verb> [failed-step]
-	local id=$1 verb=$2 failed=${3:-} tmp=$STATE/.$1.tmp
+write_state() { # write_state <id> <verb> [failed-step] [reason]
+	local id=$1 verb=$2 failed=${3:-} reason=${4:-} tmp=$STATE/.$1.tmp
 	{
 		echo "verb=$verb"
 		echo "steps=$STEPS"
 		if [[ -n $failed ]]; then echo "failed=$failed"; fi
+		if [[ -n $reason ]]; then echo "reason=$reason"; fi
 	} >"$tmp"
 	chmod 0644 "$tmp"
 	mv -f -T -- "$tmp" "$STATE/$id"
@@ -397,8 +398,41 @@ preflight_provision() {
 
 # --- the verbs ---------------------------------------------------------------------
 # After preflight: each step either succeeds or ends the job with its name.
+# karb-ctl for a step that can fail a job: what it says goes to the journal as
+# always, and a copy stays in the job's folder for the reason.
+ctl_said() {
+	local rc=0
+	ctl "$@" > >(tee -- "$WORK/$JOB/out" >&2) 2>&1 || rc=$?
+	wait "$!" 2>/dev/null || true
+	return "$rc"
+}
+
+# The reason a step failed, for the state file: the last lines that karb-ctl or
+# karb wrote as an error, in plain ASCII, and none that holds a value of the
+# details file. Call it while the vars copy is still there.
+why() { # why <id>
+	local jd=$WORK/$1 line value
+	local -a values=()
+	REASON=''
+	[[ -f $jd/out ]] || return 0
+	if [[ -f $jd/vars ]]; then
+		while IFS= read -r line || [[ -n $line ]]; do
+			value=${line#*=}
+			((${#value} < 3)) || values+=("$value")
+		done <"$jd/vars"
+	fi
+	REASON=$(grep -aE '^(karb-ctl: |Error: |    [^ ])' "$jd/out" | {
+		while IFS= read -r line; do
+			for value in "${values[@]}"; do [[ $line != *"$value"* ]] || continue 2; done
+			printf '%s\n' "$line"
+		done
+	} | tr -cd '\n\040-\176' | sed 's/^ *//' | tail -n 3 | paste -sd '|' - | cut -c1-300) || REASON=''
+}
+
 fail() { # fail <id> <step>
-	write_state "$1" "$VERB" "$2"
+	write_state "$1" "$VERB" "$2" "$REASON"
+	# A site that never got ready keeps its data, not a daily backup of it.
+	[[ $VERB != provision ]] || ctl backup-off "$SITE" >&2 || true
 	stamp_half "$1"
 	log "job $1: $VERB $SITE failed at $2; everything is kept for a person (runbook: failed provision)"
 }
@@ -418,7 +452,8 @@ do_provision() {
 	echo "$site $site.${CFG[PROVISION_ZONE]} $PORT" >"$jd/line"
 	cat -- "$jd/line" >>"$ETC/instances"
 	step "$id" allocated
-	if ! ctl provision "$site" "$BINARY" ${LABEL:+"$LABEL"} >&2; then
+	if ! ctl_said provision "$site" "$BINARY" ${LABEL:+"$LABEL"}; then
+		why "$id"
 		rm -f -- "$jd/vars"
 		ctl suspend "$site" >&2 || true
 		fail "$id" provisioned
@@ -431,7 +466,8 @@ do_provision() {
 	if [[ -n $SAMPLE ]]; then look_args+=(sample); fi
 	if [[ -n $PRIMARY ]]; then look_args+=("primary=$PRIMARY"); fi
 	if [[ -n $ACCENT ]]; then look_args+=("accent=$ACCENT"); fi
-	if ! ctl pack-apply "$site" "$R${CFG[PACKS_DIR]}/$PACK" "$jd/vars" "${look_args[@]}" >&2; then
+	if ! ctl_said pack-apply "$site" "$R${CFG[PACKS_DIR]}/$PACK" "$jd/vars" "${look_args[@]}"; then
+		why "$id"
 		rm -f -- "$jd/vars"
 		ctl suspend "$site" >&2 || true
 		fail "$id" pack_applied
@@ -441,8 +477,11 @@ do_provision() {
 	step "$id" pack_applied
 	# The token is a credential: it goes from karb's stdout to a root-only
 	# file, then by rename to the agent. Never logged, never in the state.
-	if ! ctl exec "$site" -- user create-owner --config "/etc/karb/$site.toml" owner --setup-link >"$jd/token" ||
-		! token_ok "$jd/token"; then
+	local owner_rc=0
+	ctl exec "$site" -- user create-owner --config "/etc/karb/$site.toml" owner --setup-link >"$jd/token" 2>"$jd/out" || owner_rc=$?
+	cat -- "$jd/out" >&2
+	if ((owner_rc != 0)) || ! token_ok "$jd/token"; then
+		why "$id"
 		rm -f -- "$jd/token"
 		ctl suspend "$site" >&2 || true
 		fail "$id" owner_created
@@ -451,7 +490,8 @@ do_provision() {
 	chown "$AGENT_UID:$AGENT_GID" "$jd/token"
 	chmod 0600 "$jd/token"
 	step "$id" owner_created
-	if ! ctl smoke "$site" >&2; then
+	if ! ctl_said smoke "$site"; then
+		why "$id"
 		rm -f -- "$jd/token"
 		fail "$id" ready
 		return
@@ -496,7 +536,8 @@ do_relink() {
 do_site_verb() { # suspend or resume a site the runner made
 	local id=$1 done_step
 	if [[ $VERB == suspend ]]; then done_step=suspended; else done_step=resumed; fi
-	if ! ctl "$VERB" "$SITE" >&2; then
+	if ! ctl_said "$VERB" "$SITE"; then
+		why "$id"
 		fail "$id" "$done_step"
 		return
 	fi
@@ -508,6 +549,7 @@ do_site_verb() { # suspend or resume a site the runner made
 # --- one job -----------------------------------------------------------------------
 process() {
 	local id=$1 jd=$WORK/$1 nfiles
+	JOB=$id
 	VERB='' SITE='' PACK='' RELEASE='' LOOK='' SAMPLE='' PRIMARY='' ACCENT='' STEPS=queued REASON='' REFUSED_AS='' PORT='' BINARY='' LABEL=''
 
 	# Same id again (a retry after a timeout): one job, one site.
@@ -524,7 +566,7 @@ process() {
 
 	if ! take "$id" "$nfiles"; then
 		log "job $id: refused: $REASON"
-		write_state "$id" "${VERB:-unknown}" "${REFUSED_AS:-preflight}"
+		write_state "$id" "${VERB:-unknown}" "${REFUSED_AS:-preflight}" "$REASON"
 		rm -f -- "$jd/vars"
 		drop "$id" job
 		drop "$id" vars
@@ -614,9 +656,10 @@ recover() {
 		rm -rf --one-file-system -- "$jd"
 	elif [[ -n $next ]]; then
 		rm -f -- "$jd/token" "$RESULTS/$id.token"
-		write_state "$id" "$VERB" "$next"
+		write_state "$id" "$VERB" "$next" 'the run was interrupted'
 		if [[ $VERB == provision && -f $jd/line ]] && grep -qxF -- "$(<"$jd/line")" "$ETC/instances"; then
 			ctl suspend "$SITE" >&2 || log "job $id: $SITE could not be paused"
+			ctl backup-off "$SITE" >&2 || true
 			stamp_half "$id"
 		fi
 		log "job $id: $VERB $SITE was interrupted at $next"
@@ -639,21 +682,33 @@ sweep_cleared() {
 	done
 }
 
-# The runner cannot use its own settings: every waiting job says so, rather
-# than wait without a word.
-refuse_waiting() {
-	local f id
-	for f in "$SPOOL"/*.job; do
-		id=${f##*/}
-		id=${id%.job}
-		[[ $id =~ ^[0-9a-f]{32}$ && (-e $f || -L $f) ]] || continue
+# With settings the runner refuses, the oldest waiting job is told why and the
+# others stay. The same settings tell no second job: the path unit starts the
+# runner again for the ones waiting, until its start limit stops it.
+refuse_waiting() { # refuse_waiting <why>
+	local next id mark
+	mark=$(cksum "$ETC/ctl.env" "$ETC/instances" 2>&1; stat -c '%a %u' "$ETC/ctl.env" "$ETC/instances" 2>&1) || true
+	[[ ! -f $WORK/refused-settings || $(<"$WORK/refused-settings") != "$mark" ]] || return 0
+	while :; do
+		next=$(oldest_job)
+		[[ -n $next ]] || return 0
+		id=${next%.job}
 		if [[ ! -e $STATE/$id ]]; then
 			STEPS=queued
-			write_state "$id" unknown host_config
+			write_state "$id" unknown host_config "$(tr -cd '\040-\176' <<<"$1" | cut -c1-300)"
+			echo "$mark" >"$WORK/refused-settings"
+			drop "$id" job
+			drop "$id" vars
+			return 0
 		fi
 		drop "$id" job
 		drop "$id" vars
 	done
+}
+
+oldest_job() {
+	find "$SPOOL" -mindepth 1 -maxdepth 1 -regextype posix-extended -regex '.*/[0-9a-f]{32}\.job' \
+		-printf '%T@ %f\n' | sort -n | head -1 | cut -d' ' -f2
 }
 
 # --- main ----------------------------------------------------------------------------
@@ -674,9 +729,12 @@ flock 9
 # Before anything else: it needs none of our settings.
 recover
 sweep_cleared
-if ! (read_config && check_root_file "$ETC/instances") 2>/dev/null; then refuse_waiting; fi
+if ! said=$( (read_config && check_root_file "$ETC/instances") 2>&1); then
+	refuse_waiting "$(sed -n 's/^karb-job-runner: //p' <<<"$said" | tail -n 1)"
+fi
 read_config
 check_root_file "$ETC/instances"
+rm -f -- "$WORK/refused-settings"
 
 # Names the agent never writes are removed unopened, so the loop ends.
 find "$SPOOL" -mindepth 1 -maxdepth 1 -name '*.job' -regextype posix-extended \
@@ -684,9 +742,7 @@ find "$SPOOL" -mindepth 1 -maxdepth 1 -name '*.job' -regextype posix-extended \
 
 # Until the spool holds no job: the oldest first.
 while :; do
-	next=$(find "$SPOOL" -mindepth 1 -maxdepth 1 -regextype posix-extended -regex '.*/[0-9a-f]{32}\.job' \
-		-printf '%T@ %f\n' | sort -n | head -1)
+	next=$(oldest_job)
 	[[ -n $next ]] || break
-	next=${next#* }
 	process "${next%.job}"
 done

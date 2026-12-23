@@ -21,7 +21,7 @@ if (!['storefront', 'houshkar', 'dental'].includes(name) || !/^\d+$/.test(port ?
 	throw new Error('usage: serve-proof.mjs <storefront|houshkar|dental> <port>');
 }
 
-const dir = join(tmpdir(), 'karb-site-e2e', `proof-${name}`);
+const dir = join(tmpdir(), 'karb-site-e2e', `proof-${name}-${port}`);
 rmSync(dir, { recursive: true, force: true });
 mkdirSync(join(dir, 'data'), { recursive: true });
 const config = join(dir, 'site.toml');

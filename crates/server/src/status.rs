@@ -319,6 +319,8 @@ pub struct Alerts {
     pub takes_requests: bool,
     /// A Bale chat is linked.
     pub bale: bool,
+    /// A mobile is set, whether or not the site can send it an SMS.
+    pub number: bool,
     /// A mobile is set and the site has an SMS provider to reach it.
     pub sms: bool,
 }
@@ -327,6 +329,12 @@ impl Alerts {
     /// Requests arrive but nobody is alerted.
     pub fn unheard(&self) -> bool {
         self.takes_requests && !self.bale && !self.sms
+    }
+
+    /// Unheard although the owner did their part: a mobile is set and the
+    /// site has no SMS provider to send to it.
+    pub fn no_provider(&self) -> bool {
+        self.unheard() && self.number
     }
 }
 
@@ -367,6 +375,7 @@ pub async fn alerts(pool: &SqlitePool, config: &Config) -> anyhow::Result<Alerts
     Ok(Alerts {
         takes_requests: on > 0,
         bale: set(&notify.bale_chat_id),
+        number: set(&notify.sms_phone),
         sms: set(&notify.sms_phone) && !config.sms.is_empty(),
     })
 }

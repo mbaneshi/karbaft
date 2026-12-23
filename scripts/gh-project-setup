@@ -39,7 +39,7 @@ if want labels; then
 	mk security "B60205" "Security-relevant (report vulnerabilities privately, not here)"
 	mk chore "C5DEF5" "Maintenance with no user-visible change"
 	mk needs-spec "FBCA04" "Not ready: needs a spec or acceptance line"
-	mk area:core "0E8A16" "crates/core, the kernel (core-change label applies)"
+	mk area:core "0E8A16" "crates/core, the kernel"
 	mk area:server "0E8A16" "crates/server and the karb binary"
 	mk area:dashboard "0E8A16" "web/dashboard"
 	mk area:modules "0E8A16" "crates/modules/*"

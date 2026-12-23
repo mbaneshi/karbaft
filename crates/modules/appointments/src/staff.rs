@@ -509,7 +509,7 @@ pub struct Day {
 }
 
 /// What an agent sees of a mobile: seven stars and the last four digits.
-fn mask(mobile: &str) -> String {
+pub(crate) fn mask(mobile: &str) -> String {
     let tail: String = mobile
         .chars()
         .rev()

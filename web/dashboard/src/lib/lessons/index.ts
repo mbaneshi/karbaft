@@ -4,14 +4,18 @@ import { bands } from './bands';
 import { blocks } from './blocks';
 import { domain } from './domain';
 import { history } from './history';
+import { closeDay, hours, photo, price } from './howto';
 import { ladder } from './ladder';
 import { moduleBlocks } from './moduleBlocks';
 import { payment } from './payment';
 import { sms } from './sms';
 import { website } from './website';
 
-/** Every lesson, in the order of the spec's table. */
-export const LESSONS: Lesson[] = [website, domain, payment, sms, ai, ladder, bands, blocks, history, moduleBlocks];
+/** The changes an owner makes most; first in the guide. */
+export const HOWTO: Lesson[] = [price, hours, photo, closeDay];
+
+/** Every lesson: the how-to ones, then in the order of the spec's table. */
+export const LESSONS: Lesson[] = [...HOWTO, website, domain, payment, sms, ai, ladder, bands, blocks, history, moduleBlocks];
 
 export function lessonById(id: string): Lesson | undefined {
 	return LESSONS.find((l) => l.id === id);

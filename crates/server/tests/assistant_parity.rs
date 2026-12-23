@@ -65,7 +65,6 @@ async fn site() -> (
     karb_core::auth::Actor,
     tempfile::TempDir,
 ) {
-    let dir = tempfile::tempdir().unwrap();
     let ai = FakeAi::default();
     ai.script.lock().unwrap().extend((0..2).map(|_| {
         Ok(AiResponse {
@@ -74,7 +73,20 @@ async fn site() -> (
             usage: None,
         })
     }));
-    let caps = Capabilities::default().with_ai(Arc::new(ai));
+    site_with(Arc::new(ai)).await
+}
+
+async fn site_with(
+    ai: Arc<dyn karb_core::capability::AiProvider>,
+) -> (
+    Router,
+    AppState,
+    String,
+    karb_core::auth::Actor,
+    tempfile::TempDir,
+) {
+    let dir = tempfile::tempdir().unwrap();
+    let caps = Capabilities::default().with_ai(ai);
     let mut config = Config::minimal(dir.path());
     // For the bot's route: the test site has no wallet.
     config.bot.require_wallet = false;
@@ -143,8 +155,47 @@ async fn chat_while_agents_are_paused_is_agent_paused() {
         let (status, body) = post(&app, "/v1/agent/chat", Some(&cookie), body).await;
         assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE, "{body}");
         assert_eq!(body["code"], "agent.paused");
+        // Refused before it began: nothing is unfinished.
+        assert_eq!(body["unfinished"], Value::Null, "{body}");
     }
     assert_eq!(runs(&state).await, 0);
+}
+
+/// Stops the agents while its one answer is being made.
+#[derive(Default)]
+struct StopsDuring(std::sync::OnceLock<(AppState, karb_core::auth::Actor)>);
+
+#[async_trait::async_trait]
+impl karb_core::capability::AiProvider for StopsDuring {
+    fn id(&self) -> &str {
+        "fake"
+    }
+    async fn complete(
+        &self,
+        _req: &karb_core::capability::AiRequest,
+    ) -> Result<AiResponse, karb_core::capability::CapabilityError> {
+        let (state, owner) = self.0.get().expect("the site is built");
+        command(state, owner, "engine.pause_agents", json!({"on": true})).await;
+        Ok(AiResponse {
+            content: "باشه".into(),
+            tool_calls: vec![],
+            usage: None,
+        })
+    }
+}
+
+#[tokio::test]
+async fn a_turn_stopped_half_way_is_reported_as_unfinished_with_its_charge() {
+    let ai = Arc::new(StopsDuring::default());
+    let (app, state, cookie, owner, _dir) = site_with(ai.clone()).await;
+    assert!(ai.0.set((state.clone(), owner.clone())).is_ok());
+    command(&state, &owner, "engine.assistant.set", json!({"on": true})).await;
+    let said = json!({"text": "سلام"});
+    let (status, body) = post(&app, "/v1/agent/chat", Some(&cookie), said).await;
+    assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE, "{body}");
+    assert_eq!(body["code"], "agent.paused");
+    assert_eq!(body["unfinished"], true, "{body}");
+    assert_eq!(body["charged_rial"], 0, "{body}");
 }
 
 /// Every site builds the assistant at boot: with its switch off, nothing it

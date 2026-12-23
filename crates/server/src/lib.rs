@@ -9,6 +9,8 @@ pub mod booking;
 pub mod brief;
 #[cfg(feature = "content")]
 pub mod content_deliver;
+#[cfg(feature = "content")]
+pub mod content_plan;
 pub mod contract;
 pub mod demo_link;
 pub mod end_users;
@@ -25,6 +27,7 @@ pub mod live;
 pub mod markdown;
 pub mod mathml;
 pub mod module_pages;
+pub mod opening;
 pub mod origin;
 pub mod pack;
 pub mod pack_demo;

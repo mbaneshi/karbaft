@@ -16,7 +16,9 @@ use crate::action::{self, Outcome};
 use crate::app::AppState;
 use crate::forms::{self, ClientKey};
 use crate::language::{self, PageLang};
-use crate::public::{FormState, base_ctx, base_ctx_in, counted, not_found, server_error};
+use crate::public::{
+    FormState, base_ctx, base_ctx_in, business_contact, counted, not_found, server_error,
+};
 use axum::{
     Form, Router,
     extract::{DefaultBodyLimit, Query, RawPathParams, State},
@@ -202,8 +204,12 @@ async fn view(
         Lane::Base => base_ctx(state).await,
         Lane::Lang(_, pl) => base_ctx_in(state, None, None, pl).await,
     };
+    let business = business_contact(state).await.map(|href| match lane {
+        Lane::Lang(_, pl) if href.starts_with('/') => crate::language::localize(&pl.prefix, &href),
+        _ => href,
+    });
     let ctx = context! {
-        site, theme, data,
+        site, theme, data, business,
         page => context! { path => uri.path() },
         sent => form.sent,
         errors => form.errors,

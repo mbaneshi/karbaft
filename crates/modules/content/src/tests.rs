@@ -1,6 +1,6 @@
 use super::*;
 use karb_core::sdk::testkit::TestSite;
-use karb_core::sdk::{CommandError, json, sqlx};
+use karb_core::sdk::{Actor, CommandError, json, sqlx};
 
 async fn site() -> TestSite {
     TestSite::new(vec![Box::new(Content)]).await
@@ -43,15 +43,21 @@ async fn status(site: &TestSite) -> String {
     list["items"][0]["state"].as_str().unwrap().to_owned()
 }
 
+/// The site's own job that delivers what the owner sent.
+fn job() -> Actor {
+    Actor::job(&["content:deliver"])
+}
+
 async fn claim(site: &TestSite) -> karb_core::sdk::Value {
-    site.run("content.publication.claim", json!({}))
+    site.run_as(&job(), "content.publication.claim", json!({}))
         .await
         .unwrap()["next"]
         .clone()
 }
 
 async fn finish(site: &TestSite, id: &karb_core::sdk::Value, ending: &str) {
-    site.run(
+    site.run_as(
+        &job(),
         "content.publication.finish",
         json!({"id": id, "ending": ending}),
     )
@@ -221,4 +227,29 @@ async fn an_agent_and_a_visitor_cannot_send() {
         .await;
     assert!(err.is_err());
     assert!(claim(&site).await.is_null());
+}
+
+#[tokio::test]
+async fn the_owner_cannot_take_the_part_of_the_job() {
+    let site = site().await;
+    channel(&site, true).await;
+    let id = post(&site, "a", true).await;
+    site.run("content.post.send", send(&id)).await.unwrap();
+    let err = site.run("content.publication.claim", json!({})).await;
+    assert!(
+        matches!(err, Err(CommandError::Forbidden { .. })),
+        "{err:?}"
+    );
+    let next = claim(&site).await;
+    let err = site
+        .run(
+            "content.publication.finish",
+            json!({"id": next["id"], "ending": "sent"}),
+        )
+        .await;
+    assert!(
+        matches!(err, Err(CommandError::Forbidden { .. })),
+        "{err:?}"
+    );
+    assert_eq!(status(&site).await, "sending");
 }

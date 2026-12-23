@@ -1,3 +1,5 @@
+import { rial } from './format';
+
 export const AGENT = {
 	nav: 'Assistant',
 	intro: 'Say in plain words what you want. The assistant proposes changes, and nothing is published until you approve.',
@@ -5,17 +7,36 @@ export const AGENT = {
 	thinking: 'The assistant is writing a reply…',
 	message: 'Your message',
 	messageHint: 'Enter sends; Shift+Enter starts a new line.',
+	messageHintTouch: 'Enter starts a new line; use the send button.',
+	secondsUnit: 's',
 	conversation: 'Conversation',
 	you: 'You',
 	assistant: 'Assistant reply',
 	newConversation: 'New conversation',
+	past: 'Earlier conversations',
+	untitled: 'Untitled conversation',
+	retry: 'Try again',
+	noPast: 'You have no conversations yet.',
+	pastKept: 'Your newest 20 conversations, those on Bale and in the page editor included. Each is kept for 90 days.',
 	emptyTitle: 'What would you like from the assistant?',
 	emptyText: 'Try one of these or write your own request.',
 	preview: 'Preview',
+	previewTab: 'Open in a new tab',
+	recorded: 'Recorded with your approval.',
+	seeRecord: 'See it',
+	editRecord: 'Edit',
+	otherFields: 'Other fields',
+	savedEdit: 'What you wrote is saved.',
+	oldWaits: 'The earlier proposal is still waiting; refuse it in:',
+	recordChanged: 'This record changed after the proposal. This is how it is now; nothing was written over.',
+	refused: 'Refused; nothing changed. If something should be different, write it.',
+	whoApproves: "Approving this is the site's main manager's to do.",
+	notWaiting: 'This proposal is not in the waiting list.',
+	notShown: 'This proposal could not be shown here.',
 	approve: 'Approve and publish',
 	reject: 'Reject',
 	before: 'Before',
-	after: 'After',
+	after: 'Proposed',
 	added: 'Added',
 	removed: 'Removed',
 	moved: 'Moved',
@@ -53,3 +74,13 @@ export const AGENT_EXAMPLES = [
 export const useExampleLabel = (t: string) => `Write this request: ${t}`;
 
 export const viewNth = (n: number) => `The answer's view ${n}`;
+
+export const stoppedReply = (charged?: number) => {
+	const cost =
+		charged === undefined
+			? 'The amount taken from the wallet cannot be shown here; see the wallet page.'
+			: charged === 0
+				? 'Nothing was taken from the wallet for this message.'
+				: `${rial(charged)} were taken from the wallet for this message.`;
+	return `The assistant was stopped part-way and your answer is not finished. ${cost} Send your message again once it is running.`;
+};

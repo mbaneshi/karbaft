@@ -33,6 +33,7 @@ use karb_core::ctx::Ctx;
 use karb_core::eventlog::{self, NewEvent};
 use karb_core::ids::IdGen;
 use karb_core::proposal::{Provenance, Submitted, Why};
+use karb_core::wallet::{self, HoldId};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use sqlx::{SqliteConnection, SqlitePool};
@@ -84,6 +85,11 @@ pub enum ChatError {
     /// A kill switch stops the agents (`agent.paused`).
     #[error("the agents are paused")]
     Paused,
+    /// A kill switch stopped a turn that had started: it is not finished.
+    /// `charged_rial` is what the wallet took for it; `None` when that could
+    /// not be read.
+    #[error("the turn was stopped before it finished")]
+    Stopped { charged_rial: Option<i64> },
     #[error("over budget")]
     OverBudget,
     #[error("the turn failed")]
@@ -101,6 +107,7 @@ impl std::fmt::Debug for ChatError {
             ChatError::ConversationNotFound => "ConversationNotFound",
             ChatError::TurnInProgress => "TurnInProgress",
             ChatError::Paused => "Paused",
+            ChatError::Stopped { .. } => "Stopped",
             ChatError::OverBudget => "OverBudget",
             ChatError::Other(_) => "Other",
         })
@@ -797,7 +804,15 @@ impl Assistant {
         abandoned.lease = None;
         match halted? {
             Halted::Done(output) => Ok(outcome_of(&output)?),
-            Halted::Paused => Err(ChatError::Paused),
+            Halted::Paused => Err(ChatError::Stopped {
+                charged_rial: self
+                    .charged(&lease.run_id)
+                    .await
+                    .inspect_err(
+                        |e| tracing::warn!(error = %e, "charge of a stopped turn not read"),
+                    )
+                    .ok(),
+            }),
             Halted::AiOff => Err(ChatError::Off),
             Halted::NoLocalModel => Err(ChatError::NoLocalModel),
             Halted::Unavailable => Err(ChatError::Unavailable("every provider failed".to_owned())),
@@ -810,6 +825,24 @@ impl Assistant {
                 available_rial,
             }),
         }
+    }
+
+    /// What the wallet took for the run's model calls, by their holds.
+    async fn charged(&self, run: &RunId) -> anyhow::Result<i64> {
+        let pool = &self.inner.chat.pool;
+        // The gate names a hold `ai:engine:<run>:<step>:<call>`; `;` is the
+        // character after `:`.
+        let holds: Vec<i64> =
+            sqlx::query_scalar("SELECT id FROM wallet_hold WHERE ref >= ? AND ref < ?")
+                .bind(format!("ai:engine:{}:", run.0))
+                .bind(format!("ai:engine:{};", run.0))
+                .fetch_all(pool)
+                .await?;
+        let mut total = 0;
+        for id in holds {
+            total += wallet::charged_for_hold(pool, HoldId(id)).await?;
+        }
+        Ok(total)
     }
 
     /// Ends the dashboard turns of this conversation that were cut off: one

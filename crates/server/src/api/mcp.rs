@@ -19,7 +19,9 @@
 //!
 //! [`Proposals::submit`]: karb_core::proposal::Proposals::submit
 
-use crate::{api::auth::CurrentUser, app::AppState, forms::RateLimiter, problem::Problem};
+use crate::{
+    api::auth::CurrentUser, api::partial, app::AppState, forms::RateLimiter, problem::Problem,
+};
 use axum::{
     Json, Router,
     extract::{FromRequestParts, State, rejection::JsonRejection},
@@ -67,14 +69,17 @@ pub fn limiter() -> RateLimiter {
 /// The person behind `Authorization: Bearer <access key>`, with the key's
 /// id and label. Any failure is a bare 401: the answer never says whether a
 /// key existed, expired or was revoked.
+#[derive(Clone)]
 pub struct McpCaller {
-    user: User,
-    key_id: String,
-    label: String,
+    pub(crate) user: User,
+    pub(crate) key_id: String,
+    pub(crate) label: String,
     /// The record types the key is limited to; `None` for no limit.
     types: Option<Vec<String>>,
     /// Whether the key also sees what is not published.
-    unpublished: bool,
+    pub(crate) unpublished: bool,
+    /// The commands a key for programs may call over plain HTTP.
+    pub(crate) api: Vec<String>,
 }
 
 fn unauthorized() -> Response {
@@ -116,6 +121,7 @@ impl FromRequestParts<AppState> for McpCaller {
                 label: key.label,
                 types: key.types,
                 unpublished: key.unpublished,
+                api: key.api,
             }),
             Ok(_) => Err(unauthorized()),
             Err(e) => {
@@ -130,7 +136,7 @@ impl FromRequestParts<AppState> for McpCaller {
 /// those only what the agent's person may run, and of those only the record
 /// types the key is limited to (`types`; `None` for no limit). Without
 /// `unpublished`, a type with no public rule has no read at all.
-fn offered(
+pub(crate) fn offered(
     state: &AppState,
     agent: &Actor,
     types: Option<&[String]>,
@@ -237,8 +243,10 @@ async fn handle(
         _ => return StatusCode::ACCEPTED.into_response(),
     };
     let now = state.clock.now();
-    if let Some(wait) = state.mcp_limits.retry_after(&caller.key_id, now) {
-        let secs = wait.num_seconds().max(1).to_string();
+    // One step under one lock: calls at the same moment cannot all pass.
+    if !state.mcp_limits.allow(&caller.key_id, now) {
+        let wait = state.mcp_limits.retry_after(&caller.key_id, now);
+        let secs = wait.map_or(1, |w| w.num_seconds().max(1)).to_string();
         return (
             [(
                 header::RETRY_AFTER,
@@ -248,7 +256,6 @@ async fn handle(
         )
             .into_response();
     }
-    state.mcp_limits.record(&caller.key_id, now);
     let params = obj.get("params").cloned().unwrap_or(Value::Null);
     let agent = Actor::agent_for(&caller.user);
     match method {
@@ -260,6 +267,30 @@ async fn handle(
             Err(message) => failure(&id, INVALID_PARAMS, &message),
         },
         _ => failure(&id, METHOD_NOT_FOUND, "this door offers tools only"),
+    }
+}
+
+/// What a key that sees published records only is told when it asks for more.
+pub(crate) const PUBLISHED_ONLY: &str = "this key sees published records only";
+
+/// Holds a record read of such a key to published rows; `false`: it asked for
+/// others. An agent carries its person's right to edit, which would show it
+/// every row. One rule for both doors.
+pub(crate) fn published_only(command: &str, input: &mut Value) -> bool {
+    if !(command.ends_with(".read") || command.ends_with(".find")) {
+        return true;
+    }
+    if input.get("rows").is_some_and(|r| r != "public") {
+        return false;
+    }
+    input["rows"] = json!("public");
+    true
+}
+
+/// Which rows to read is not such a key's to choose.
+pub(crate) fn hide_rows(schema: &mut Value) {
+    if let Some(props) = schema["properties"].as_object_mut() {
+        props.remove("rows");
     }
 }
 
@@ -275,7 +306,8 @@ fn initialize(params: &Value) -> Value {
         "capabilities": {"tools": {}},
         "serverInfo": {"name": "karb", "version": env!("KARB_VERSION")},
         "instructions": "You work for the owner of this site, as their agent. \
-            Reads return only the fields the site lets an agent see. A change is never \
+            Reads return only the fields the site lets an agent see. An update takes \
+            the id, the version and only the fields to change. A change is never \
             applied directly: it becomes a proposal that the owner approves or rejects in \
             the site's inbox, and the tool result gives you its id. Tell the owner to \
             look in their inbox; do not say a change was made until they approve it.",
@@ -285,16 +317,17 @@ fn initialize(params: &Value) -> Value {
 fn tools(state: &AppState, agent: &Actor, caller: &McpCaller) -> Vec<Value> {
     let types = caller.types.as_deref();
     let mut list = offered(state, agent, types, caller.unpublished);
-    if !caller.unpublished {
-        // Not this key's to choose: see `call`.
-        for command in &mut list {
-            if let Some(props) = command["input_schema"]["properties"].as_object_mut() {
-                props.remove("rows");
-            }
+    for c in &mut list {
+        let Some(name) = c["name"].as_str().map(str::to_owned) else {
+            continue;
+        };
+        let schema = c["input_schema"].take();
+        c["input_schema"] = partial::door_schema(state, &name, schema);
+        if !caller.unpublished {
+            hide_rows(&mut c["input_schema"]);
         }
     }
-    let list = Value::Array(list);
-    command_tools(&list)
+    command_tools(&Value::Array(list))
         .into_iter()
         .map(|t| {
             json!({
@@ -329,14 +362,8 @@ async fn call(
         Some(v @ Value::Object(_)) => v.clone(),
         Some(_) => return Err("params.arguments must be an object".to_owned()),
     };
-    // An agent carries its person's right to edit, which would show it
-    // every row: a key sees published rows unless its maker chose otherwise.
-    let is_read = command.ends_with(".read") || command.ends_with(".find");
-    if is_read && !caller.unpublished {
-        if input.get("rows").is_some_and(|r| r != "public") {
-            return Err("this key sees published records only".to_owned());
-        }
-        input["rows"] = json!("public");
+    if !caller.unpublished && !published_only(&command, &mut input) {
+        return Err(PUBLISHED_ONLY.to_owned());
     }
     let ctx = Ctx {
         lang: None,
@@ -355,8 +382,12 @@ async fn call(
         summary: &summary,
         provenance: Provenance::Untrusted,
     };
+    let whole = match partial::fill(state, &command, input.clone()).await {
+        Ok(whole) => whole,
+        Err(e) => return Ok(refused(&e)),
+    };
     Ok(
-        match state.proposals.submit(&ctx, &command, input, why).await {
+        match state.proposals.submit(&ctx, &command, whole, why).await {
             Ok(Submitted::Ran(value)) => {
                 let mut result = json!({
                     "content": [{"type": "text", "text": value.to_string()}],
@@ -367,15 +398,25 @@ async fn call(
                 }
                 result
             }
-            Ok(Submitted::Proposed(id)) => json!({
-                "content": [{"type": "text", "text": format!(
+            Ok(Submitted::Proposed(id)) => {
+                let mut said = format!(
                     "Nothing was changed. This change needs the owner's approval and now \
                      waits in the site's inbox as proposal {id}."
-                )}],
-                "structuredContent": {"status": "proposed", "proposal_id": id},
-                "isError": false,
-            }),
-            Err(e) => refused(&e),
+                );
+                let mut content = json!({"status": "proposed", "proposal_id": id});
+                if let Some(kept) = partial::kept(state, &command, &input) {
+                    if !kept.is_empty() {
+                        said = format!("{said} Kept as they are: {}.", kept.join(", "));
+                    }
+                    content["kept"] = kept.into();
+                }
+                json!({
+                    "content": [{"type": "text", "text": said}],
+                    "structuredContent": content,
+                    "isError": false,
+                })
+            }
+            Err(e) => refused(&partial::guard(state, &command, &input, e)),
         },
     )
 }

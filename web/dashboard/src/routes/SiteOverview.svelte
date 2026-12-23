@@ -13,6 +13,7 @@
 	import { presetDays } from './bazdid/range';
 	import FollowUps from './crm/FollowUps.svelte';
 	import NewRequests from './NewRequests.svelte';
+	import NextBookings from './NextBookings.svelte';
 	import Funnel from './crm/Funnel.svelte';
 	import { today } from '$lib/components/jalaliCalendar';
 	import { jalali, jalaliDay } from '$lib/jalali';
@@ -97,7 +98,7 @@
 		if (ov.outbox.failed_24h > 0) out.push(`${faDigits(ov.outbox.failed_24h)} ${T.outboxFailed}`);
 		if (ov.outbox.stuck) out.push(T.outboxStuck);
 		if (ov.backup.overdue) out.push(T.backupOverdue);
-		if (ov.alerts?.unheard) out.push(T.alertsUnheard);
+		if (ov.alerts?.unheard) out.push(ov.alerts.no_provider ? T.alertsOurs : T.alertsUnheard);
 		return out;
 	});
 
@@ -148,6 +149,18 @@
 </script>
 
 <PageHeader title={site || T.title} description={T.intro} />
+
+{#if ov?.alerts?.unheard}
+	<p class="unheard" role="status" data-testid="unheard">
+		{#if ov.alerts.no_provider}
+			{T.alertsOurs}
+		{:else}
+			<Link href="{base}/settings/notify">{T.alertsAsk}</Link>
+		{/if}
+	</p>
+{/if}
+
+<NextBookings />
 
 <NewRequests />
 
@@ -324,6 +337,14 @@
 </section>
 
 <style>
+	.unheard {
+		margin: 0 0 var(--space-gap-section);
+		padding: var(--space-inset-card);
+		border: 1px solid var(--color-state-warning);
+		border-radius: var(--radius-card);
+		background: var(--color-surface-raised);
+		font-weight: 600;
+	}
 	.block {
 		margin-block-end: var(--space-gap-section);
 	}
