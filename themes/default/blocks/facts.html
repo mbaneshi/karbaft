@@ -1,5 +1,5 @@
 {#- Term and value pairs; the rules are in crates/server/src/style.rs, on the pages that hold one. -#}
 {%- set p = block.props -%}
 <div id="{{ block.id }}" class="block facts">{% if p.title %}<h2>{{ p.title }}</h2>{% endif %}
-<dl class="facts-list facts-{% if block.variant == "cells" %}cells{% else %}rows{% endif %}">{% for f in p["items"] %}<div><dt>{{ f.term }}</dt><dd>{% if f.href %}<a href="{{ f.href|safe_url }}"><bdi>{{ f.value }}</bdi></a>{% else %}<bdi>{{ f.value }}</bdi>{% endif %}</dd></div>{% endfor %}</dl>
+<dl class="facts-list facts-{% if block.variant == "cells" %}cells{% elif block.variant == "line" %}line{% else %}rows{% endif %}">{% for f in p["items"] %}<div><dt>{{ f.term }}</dt><dd>{% if f.href %}<a href="{{ f.href|safe_url }}"><bdi>{{ f.value }}</bdi></a>{% else %}<bdi>{{ f.value }}</bdi>{% endif %}</dd></div>{% endfor %}</dl>
 {% if p.note %}<p class="muted note">{{ p.note }}</p>{% endif %}</div>
