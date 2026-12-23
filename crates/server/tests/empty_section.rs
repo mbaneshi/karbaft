@@ -139,6 +139,7 @@ async fn a_section_holding_one_visible_block_is_unchanged_to_the_byte() {
     )
     .await;
     // Captured from the renderer as it was before empty sections were dropped.
+    // Since then two coloured bands touch, and the last one touches the footer.
     let want = include_str!("fixtures/golden/visible_sections.html");
     assert_eq!(t.drawn().await, want);
 }
