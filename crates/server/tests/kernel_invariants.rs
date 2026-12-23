@@ -85,6 +85,7 @@ const UNDER_OWNER_EVENT: &[&str] = &["document", "document_version", "document_p
 /// `engine.workflow.list`: the site's workflows and their switches, read-only.
 /// `document.history`, `document.get`: a document's versions, read-only.
 /// `crm.stage_history`, `crm.payments`: the recorded changes and payments.
+/// `crm.first_contact.prepare`: a prepared message for a person, read-only.
 const READS: &[&str] = &[
     "appointment.find_slots",
     "appointment.day",
@@ -101,6 +102,7 @@ const READS: &[&str] = &[
     "mcp.key.list",
     "crm.stage_history",
     "crm.payments",
+    "crm.first_contact.prepare",
 ];
 
 /// Commands allowed to call a provider, and the one call each may make.
@@ -1212,6 +1214,35 @@ async fn prepare(w: &World, name: &str) -> Value {
             crm_parents(w).await;
             json!({"opportunity": "k1-opp", "value_rial": 1_000_000})
         }
+        // Marks `k1-opp` not suitable and its business rejected (two entity writes).
+        "crm.next_step.set" => {
+            crm_parents(w).await;
+            json!({"opportunity": "k1-opp", "step": "not_suitable", "reason": "تعطیل شده"})
+        }
+        // A first contact needs a chosen step and a text for the trade.
+        "crm.first_contact.prepare" | "crm.first_contact.sent" => {
+            crm_parents(w).await;
+            run_owner(
+                w,
+                "crm.next_step.set",
+                json!({"opportunity": "k1-opp", "step": "look_at_site"}),
+            )
+            .await;
+            run_owner(
+                w,
+                "crm_growth_asset.create",
+                json!({"data": {"kind": "message", "title": "اولین تماس",
+                                "tag": "first-general", "body": "سلام {business}"}}),
+            )
+            .await;
+            if name == "crm.first_contact.prepare" {
+                json!({"opportunity": "k1-opp"})
+            } else {
+                json!({"opportunity": "k1-opp", "way": "phone", "text": "سلام",
+                       "follow_up": "2099-01-01T05:30:00Z"})
+            }
+        }
+        "crm.first_contact.starters" => json!({}),
         "crm.stage_history" | "crm.payments" => json!({}),
         "crm.payment.record" => {
             crm_parents(w).await;
@@ -2004,6 +2035,9 @@ const CAUSE_NOT_APPLICABLE: &[&str] = &[
     "appointment.find_slots",
     #[cfg(feature = "appointments")]
     "appointment.hours.get",
+    // Read only on a snapshot; writes nothing (listed in READS).
+    // Read only; writes nothing (listed in READS).
+    "crm.first_contact.prepare",
     // Read only on a snapshot; writes nothing (listed in READS).
     "crm.outreach.check",
     // Read only; writes nothing (listed in READS).

@@ -100,6 +100,36 @@ becomes one fixed sentence for the audit's main gap.
   files when it ends; `schedule/client-loop.service` and `.timer` run it weekly.
   Switching the timer on for a live site needs the founder's go.
 
+## The daily finder (the part that may run by itself)
+
+```sh
+bun run src/daily.ts --settings finder.json --state state.json --out out/daily
+```
+
+`schedule/daily-finder.sh` runs it and hands the result to the site's `crm.import`;
+`daily-finder.service` and `.timer` run that once a day. It writes to no one and uses
+no model. Settings (one file per site, see `schedule/finder.example.json`):
+
+| Setting | Meaning |
+| --- | --- |
+| `enabled` | `false` unless a person switches it on; off asks nothing |
+| `targets` | list of `{trade, city}`; a trade is an industry id above |
+| `per_day` | new businesses handed over a day, 10 by default, 50 at most |
+| `asset_tag` | the approved first message; empty (the default) writes no draft |
+| `max_refusals` | refusals in a row before the map is no longer asked (3) |
+
+- **One source:** OpenStreetMap through `overpass-api.de`, one query per trade and
+  run, 30 s apart, no retry. Every business carries the ODbL line and the date.
+- **Only new or changed** entries are handed over; those with a landline come first,
+  then those with a website. What is missing is named in the deal's next action.
+- **One finding:** the deal says one plain sentence about the site, with its date
+  (`src/finding.ts`): no site listed on the map, does not open from our machine, too
+  slow, certificate not accepted, refused the look, not checked, not set for phones,
+  no secure connection, or no online booking (only for trades that book a time).
+- **Refused:** after `max_refusals` the run fails and says so; remove `stopped` from
+  the state file to start again. The state holds source ids and fingerprints only.
+- A notice on the dashboard for a stopped source is not built yet.
+
 ## Output
 
 `out/leads.csv`: the CRM import contract, in this column order:

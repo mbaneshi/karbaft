@@ -1,0 +1,14 @@
+# One run of the daily finder. Copy to /etc/systemd/system/ and set the paths;
+# switching it on for a live site needs the founder's go.
+[Unit]
+Description=KarBaft daily finder: a few new businesses for the desk (sends nothing)
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=karb
+StateDirectory=karb-finder
+Environment=KARB_CONFIG=/etc/karb/site.toml
+Environment=FINDER_SETTINGS=/etc/karb/finder.json
+Environment=FINDER_STATE=/var/lib/karb-finder/state.json
+ExecStart=/opt/karbaft/tools/lead-scout/schedule/daily-finder.sh

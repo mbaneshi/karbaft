@@ -142,6 +142,12 @@ export async function assertPublicUrl(url: string, lookup: Lookup): Promise<URL>
 
 const MAX_HOPS = 3;
 
+/** A status that means "not for you", not "broken". */
+const REFUSING = new Set([401, 403, 429, 503]);
+
+const CERTIFICATE = /CERT|certificate|self.?signed|ALTNAME|UNABLE_TO_VERIFY/i;
+const codeOf = (e: unknown) => String((e as { code?: unknown })?.code ?? "");
+
 /** GET that follows at most three redirects, checking each hop like the first address. */
 async function publicGet(
   url: string,
@@ -217,19 +223,23 @@ export async function checkPresence(
   origin = origin.replace(/^http:/, "https:");
   try {
     await assertPublicUrl(`${origin}/`, lookup);
-  } catch {
-    // Not a public web address: no request is made at all.
+  } catch (e) {
+    // A name that does not exist is a site that does not open. Anything else
+    // is not a public web address: no request is made at all.
+    if (codeOf(e) === "ENOTFOUND") return { ...base, error: "host not found", why: "unreachable" };
     return { ...base, error: "address not public" };
   }
   // Only a host's first page is looked at: an address below it is someone's
   // page on that host, and the look would be at the host's.
   const asked = new URL(website);
   if (asked.pathname !== "/" || asked.search) return { ...base, error: "not a site's first page" };
+  let badCertificate = false;
+  let slow = false;
   const look = async (origin: string): Promise<Presence | "unreachable"> => {
     try {
       const { res: r } = await publicGet(`${origin}/robots.txt`, doFetch, lookup, { headers }, timeoutMs);
       if (r.ok && !robotsAllowsRoot(await readCapped(r))) {
-        const p = { ...base, status: "robots_disallowed" as const, has_website: true, https: origin.startsWith("https:") };
+        const p = { ...base, status: "robots_disallowed" as const, has_website: true, https: origin.startsWith("https:"), why: "refused" as const };
         return { ...p, score: score(p) };
       }
     } catch {
@@ -242,12 +252,14 @@ export async function checkPresence(
       base.error = e instanceof Error ? `${e.name}: ${e.message}`.slice(0, 160) : "fetch failed";
       // Our own refusal to follow is not a failed connection: no second try.
       if (e instanceof Error && /address not|not a web address|too many redirects/.test(e.message)) return { ...base };
+      if (e instanceof Error && CERTIFICATE.test(`${codeOf(e)} ${e.message}`)) badCertificate = true;
+      slow = e instanceof Error && e.name === "TimeoutError";
       return "unreachable";
     }
     const { res, url: finalUrl } = got;
     // An answer, if only a refusal or a challenge: what the site is like
     // stays unknown.
-    if (res.status !== 200) return { ...base, error: `HTTP ${res.status}` };
+    if (res.status !== 200) return { ...base, error: `HTTP ${res.status}`, why: REFUSING.has(res.status) ? "refused" : "unreachable" };
     if (bareHost(finalUrl) !== bareHost(origin)) return { ...base, error: "redirects to another host" };
     const type = res.headers.get("content-type") ?? "";
     if (!type.includes("html")) return { ...base, status: "not_html", has_website: true };
@@ -262,7 +274,11 @@ export async function checkPresence(
       return { ...base, error: "read failed" };
     }
   };
+  // One failed connection is not a finding: https is tried twice before the
+  // plain address is looked at and "no secure connection" can be said.
   let seen = await look(origin);
+  if (seen === "unreachable") seen = await look(origin);
   if (seen === "unreachable") seen = await look(origin.replace(/^https:/, "http:"));
-  return seen === "unreachable" ? { ...base } : seen;
+  if (seen === "unreachable") return { ...base, why: badCertificate ? "certificate" : slow ? "slow" : "unreachable" };
+  return badCertificate ? { ...seen, why: "certificate" } : seen;
 }

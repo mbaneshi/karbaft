@@ -17,6 +17,10 @@ export interface Prospect {
   campaign: string;
   asset_tag: string;
   min_score?: number;
+  /** What a person still has to do; fills only empty fields of the deal. */
+  /** Update the business the site already has; never file it as new. */
+  update_only?: boolean;
+  plan?: { observed_problems?: string; priority?: "low" | "normal" };
 }
 
 export interface ProspectOptions {

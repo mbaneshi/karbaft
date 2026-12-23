@@ -84,6 +84,19 @@ describe("checkPresence", () => {
     const p = await checkPresence("osm:node/1", "https://a.test/", { fetchImpl: fake, now, lookup });
     expect([p.status, p.https, p.error]).toEqual(["ok", false, null]);
   });
+  test("one failed https then a good one is not a missing secure connection", async () => {
+    let failed = false;
+    const fake = (async (url: string | URL | Request) => {
+      if (String(url).endsWith("/robots.txt")) return new Response("", { status: 404 });
+      if (!failed) {
+        failed = true;
+        throw new TypeError("connection reset");
+      }
+      return new Response(WORDS, { status: 200, headers: { "content-type": "text/html" } });
+    }) as typeof fetch;
+    const p = await checkPresence("osm:node/1", "https://a.test/", { fetchImpl: fake, now, lookup });
+    expect([p.status, p.https]).toEqual(["ok", true]);
+  });
   test("a refusal from the site is an error, with no second try", async () => {
     const calls: string[] = [];
     const fake = (async (url: string | URL | Request) => {
@@ -195,5 +208,35 @@ describe("what is not the business's own first page is never judged", () => {
     for (const words of ["نوبت‌گیری", "نوبت\u200cدهي", "نوبت&zwnj;گيري"]) {
       expect(analyseHtml(`<p>${words}</p>`, "https://a.test/").booking_hint).toBe(true);
     }
+  });
+});
+
+describe("why a site was not seen", () => {
+  const lookup = async () => ["93.184.216.34"];
+  const failing = (make: () => Error) => (async () => { throw make(); }) as unknown as typeof fetch;
+  const why = async (fetchImpl: typeof fetch, find = lookup) =>
+    (await checkPresence("osm:node/1", "https://a.test/", { fetchImpl, lookup: find })).why;
+  const coded = (code: string) => Object.assign(new Error(code), { code });
+
+  test("a name that does not exist, or a connection that fails, does not open", async () => {
+    expect(await why(failing(() => new Error("x")), async () => { throw coded("ENOTFOUND"); })).toBe("unreachable");
+    expect(await why(failing(() => coded("ECONNREFUSED")))).toBe("unreachable");
+    // Our own name server failing says nothing about the site.
+    expect(await why(failing(() => new Error("x")), async () => { throw coded("EAI_AGAIN"); })).toBeUndefined();
+  });
+  test("too slow, a bad certificate and a refusal are each their own", async () => {
+    expect(await why(failing(() => Object.assign(new Error("timed out"), { name: "TimeoutError" })))).toBe("slow");
+    expect(await why(failing(() => coded("CERT_HAS_EXPIRED")))).toBe("certificate");
+    for (const [status, is] of [[403, "refused"], [429, "refused"], [503, "refused"], [500, "unreachable"], [404, "unreachable"]] as const)
+      expect(await why((async () => new Response("", { status })) as unknown as typeof fetch)).toBe(is);
+  });
+  test("a plain address that opens still keeps the certificate error", async () => {
+    const page = `<html><body>${"متن سایت ".repeat(60)}</body></html>`;
+    const fetchImpl = (async (url: string) => {
+      if (url.startsWith("https:")) throw coded("UNABLE_TO_VERIFY_LEAF_SIGNATURE");
+      return new Response(page, { headers: { "content-type": "text/html" } });
+    }) as unknown as typeof fetch;
+    const seen = await checkPresence("osm:node/1", "https://a.test/", { fetchImpl, lookup });
+    expect([seen.status, seen.https, seen.why]).toEqual(["ok", false, "certificate"]);
   });
 });

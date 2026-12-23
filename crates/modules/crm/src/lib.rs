@@ -120,6 +120,11 @@ pub struct Business {
     #[serde(default)]
     #[schemars(extend("x-label" = "امتیاز خودکار", "x-hidden" = true))]
     pub scored_as: String,
+    /// When the client loop wrote this business's first message; it writes
+    /// one only once, even after the deal is deleted. Never edited by hand.
+    #[serde(default)]
+    #[schemars(extend("x-label" = "نخستین پیش‌نویس", "x-widget" = "datetime", "x-hidden" = true))]
+    pub first_draft_at: Option<String>,
     /// Wins over everything: outreach to this business is refused.
     #[serde(default)]
     #[schemars(extend("x-label" = "تماس نگیرید", "x-hint" = "روشن: هیچ پیام ارسالی برای این کسب‌وکار تأیید نمی‌شود."))]
@@ -152,9 +157,19 @@ impl Entity for Business {
         "score",
         "score_reason",
         "scored_as",
+        "first_draft_at",
         "do_not_contact",
         "notes",
     ];
+
+    async fn on_updated(
+        tx: &mut SqliteConnection,
+        _ctx: &Ctx,
+        id: &str,
+        data: &Value,
+    ) -> anyhow::Result<()> {
+        assess::release(tx, id, data).await
+    }
 }
 
 /// A person at a business. Name, phone and email are personal data.
@@ -337,6 +352,24 @@ pub enum Priority {
     High,
 }
 
+/// What a person chose to do next on a deal. Nothing sets it by itself.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+#[schemars(inline, extend("x-labels" = [
+    "انتخاب نشده", "کامل‌کردن شماره", "دیدن سایت", "ساختن سایت نمونه", "مناسب نیست", "پیگیری پاسخ"
+]))]
+pub enum NextStep {
+    #[default]
+    None,
+    CompleteNumber,
+    LookAtSite,
+    PrepareSample,
+    NotSuitable,
+    // Set when a person records having sent the first message. (A plain comment:
+    // a documented variant turns the schema's `enum` into `oneOf`.)
+    FollowUp,
+}
+
 /// A chance to sign a business up.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[schemars(extend("x-order" = [
@@ -413,6 +446,14 @@ pub struct Opportunity {
         extend("x-label" = "یادداشت و پیوندها", "x-widget" = "textarea", "x-hint" = "پیوند نمایش محصول و پیشنهاد قیمت را اینجا بگذارید")
     )]
     pub notes: String,
+    /// Chosen by a person through `crm.next_step.set`.
+    #[serde(default)]
+    #[schemars(extend("x-label" = "قدم بعدی انتخاب‌شده", "x-hidden" = true))]
+    pub next_step: NextStep,
+    /// Why the deal is not suitable, in a few words.
+    #[serde(default)]
+    #[schemars(length(max = 200), extend("x-label" = "دلیل مناسب نبودن", "x-hidden" = true))]
+    pub next_step_reason: String,
     /// When the client loop wrote this deal's first message; it writes one only
     /// once, so this stays when the draft is erased. Never edited by hand.
     #[serde(default)]
@@ -446,6 +487,8 @@ impl Entity for Opportunity {
     const LABEL_PLURAL: &'static str = "فرصت‌های فروش";
     const TITLE_FIELD: &'static str = "title";
     const AUDIT_VALUES: &'static [&'static str] = &[
+        "next_step",
+        "next_step_reason",
         "business",
         "title",
         "stage",
@@ -476,6 +519,7 @@ impl Entity for Opportunity {
         id: &str,
         data: &Value,
     ) -> anyhow::Result<()> {
+        assess::hold(tx, id, data).await?;
         history::record(tx, ctx, id, data).await
     }
 
@@ -485,10 +529,12 @@ impl Entity for Opportunity {
         id: &str,
         data: &Value,
     ) -> anyhow::Result<()> {
+        assess::hold(tx, id, data).await?;
         history::record(tx, ctx, id, data).await
     }
 
     async fn on_deleted(tx: &mut SqliteConnection, _ctx: &Ctx, id: &str) -> anyhow::Result<()> {
+        assess::forget(tx, id).await?;
         history::forget(tx, id).await
     }
 
@@ -496,11 +542,15 @@ impl Entity for Opportunity {
     fn check(data: &Value) -> Vec<(String, String)> {
         let lost = data["stage"] == "lost";
         let reason = data["lost_reason"].as_str().unwrap_or("").trim();
+        let mut errors = Vec::new();
         if lost && reason.is_empty() {
-            vec![("/lost_reason".to_owned(), "minLength".to_owned())]
-        } else {
-            vec![]
+            errors.push(("/lost_reason".to_owned(), "minLength".to_owned()));
         }
+        let why = data["next_step_reason"].as_str().unwrap_or("").trim();
+        if data["next_step"] == "not_suitable" && why.is_empty() {
+            errors.push(("/next_step_reason".to_owned(), "minLength".to_owned()));
+        }
+        errors
     }
 }
 
@@ -1325,7 +1375,12 @@ impl Module for Crm {
         m.setup(SETUP);
         m.setup(guard::SETUP);
         m.setup(history::SETUP);
+        m.setup(assess::SETUP);
         m.setup(payments::SETUP);
+        m.command_with(|db| assess::SetNextStep { db });
+        m.command_with(|db| first_contact::Prepare { db });
+        m.command_with(|db| first_contact::Sent { db });
+        m.command_with(|db| first_contact::Starters { db });
         m.command_with(|db| payments::RecordPayment { db });
         m.command_with(|db| payments::VoidPayment { db });
         m.command_with(|db| payments::Payments { db });
@@ -1364,7 +1419,9 @@ impl Module for Crm {
     }
 }
 
+mod assess;
 mod channel;
+mod first_contact;
 mod guard;
 mod history;
 mod inbox;

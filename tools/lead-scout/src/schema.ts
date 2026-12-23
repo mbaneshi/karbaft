@@ -94,6 +94,8 @@ export const Presence = z.object({
   /** A way to call, write or ask on the page; the value itself is never kept. */
   contact_hint: z.boolean().default(false),
   social_links: z.array(z.string()),
+  /** Why the site could not be seen as it should, when that is itself a fact. */
+  why: z.enum(["unreachable", "slow", "refused", "certificate"]).optional(),
   score: z.number().int().min(0).max(5),
 });
 export type Presence = z.infer<typeof Presence>;
