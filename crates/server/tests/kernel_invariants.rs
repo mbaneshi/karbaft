@@ -99,6 +99,8 @@ const READS: &[&str] = &[
     "crm.stage_history",
     "crm.payments",
     "crm.first_contact.prepare",
+    "crm.offer.preview",
+    "crm.offer.list",
 ];
 
 /// Commands allowed to call a provider, and the one call each may make.
@@ -610,6 +612,7 @@ fn sample(type_: &str, n: u32) -> Value {
         "alias" => {
             json!({"path": format!("/k1-old/{n}.html"), "kind": "page", "target": format!("k1-new-{n}")})
         }
+        "crm_offer_reply" => json!({"page": format!("proposal/k1-{n}")}),
         "seo_meta" => json!({"address": format!("/k1-seo-{n}"), "title": format!("عنوان {n}")}),
         "seo_tag" => json!({"name": format!("k1-tag-{n}"), "content": "x"}),
         "seo_site" => json!({"name": format!("سازمان {n}"), "defaults": false}),
@@ -924,6 +927,15 @@ async fn file_proposal(w: &World, origin: &str, key: &str) {
 /// Does any setup `name` needs and returns an input on which it succeeds
 /// and writes. Panics for a command it does not know, so a new command
 /// cannot slip past these invariants.
+fn offer_draft_input() -> Value {
+    json!({"opportunity": "k1-opp", "what_we_do": "نمونه", "included": "نمونه",
+           "price_rial": 12_345_670, "valid_days": 14})
+}
+
+async fn offer_draft(w: &World) -> Value {
+    run_owner(w, "crm.offer.save", offer_draft_input()).await["id"].clone()
+}
+
 async fn prepare(w: &World, name: &str) -> Value {
     match name {
         "settings.update" => json!({"group": "theme", "version": 0,
@@ -1227,6 +1239,33 @@ async fn prepare(w: &World, name: &str) -> Value {
                 json!({"opportunity": "k1-opp", "way": "phone", "text": "سلام",
                        "follow_up": "2099-01-01T05:30:00Z"})
             }
+        }
+        "crm.offer.save" | "crm.offer.preview" | "crm.offer.list" => {
+            crm_parents(w).await;
+            match name {
+                "crm.offer.save" => offer_draft_input(),
+                "crm.offer.list" => json!({"opportunity": "k1-opp"}),
+                _ => json!({"id": offer_draft(w).await}),
+            }
+        }
+        "crm.offer.ready" | "crm.offer.withdraw" => {
+            crm_parents(w).await;
+            json!({"id": offer_draft(w).await})
+        }
+        // A ready offer whose button was pressed: the call goes on the deal.
+        "crm.offer.follow_up" => {
+            crm_parents(w).await;
+            let id = offer_draft(w).await;
+            let ready = run_owner(w, "crm.offer.ready", json!({ "id": id })).await;
+            let page = ready["path"]
+                .as_str()
+                .unwrap()
+                .trim_start_matches('/')
+                .to_owned();
+            let reply =
+                run_owner(w, "crm_offer_reply.create", json!({"data": {"page": page}})).await;
+            json!({"entity_type": "crm_offer_reply", "entity_id": reply["id"],
+                   "event": "crm_offer_reply.created", "at": "2026-12-23T09:00:00.000Z"})
         }
         "crm.first_contact.starters" => json!({}),
         "crm.stage_history" | "crm.payments" => json!({}),
@@ -2009,6 +2048,8 @@ const CAUSE_NOT_APPLICABLE: &[&str] = &[
     // Read only on a snapshot; writes nothing (listed in READS).
     // Read only; writes nothing (listed in READS).
     "crm.first_contact.prepare",
+    "crm.offer.preview",
+    "crm.offer.list",
     // Read only on a snapshot; writes nothing (listed in READS).
     "crm.outreach.check",
     // Read only; writes nothing (listed in READS).

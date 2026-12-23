@@ -20,7 +20,7 @@
 | `redirects` | نشانی‌های قدیمی | 0.1.0 |  | redirects |
 | `aliases` | نشانی‌های قدیمی با محتوا | 0.1.0 |  | aliases |
 
-## Commands (161)
+## Commands (172)
 
 | name | permission | autonomy | description |
 |---|---|---|---|
@@ -60,6 +60,12 @@
 | `crm.import` | `crm:manage` | never | File a batch of found businesses, each as crm.prospect.file would; answers with counts. Run by the operator from the server's console (karb data import). |
 | `crm.log_activity` | `crm_activity:write` | ask | Log an activity on a sales opportunity; a next follow-up date on it also becomes the opportunity's next follow-up. |
 | `crm.next_step.set` | `crm_opportunity:write` | never | A person's choice of what to do next on a sales opportunity. Not suitable needs a reason, marks the business rejected and stops what is waiting; any other step takes that rejection back. |
+| `crm.offer.follow_up` | `crm:system` | never | System only: after the first press on an offer's button, puts the call on the deal's follow-up, once. |
+| `crm.offer.list` | `crm_opportunity:read` | never | The offers of one deal, newest first. |
+| `crm.offer.preview` | `crm_opportunity:read` | never | A person only: the page a draft offer would show if it were made ready now. |
+| `crm.offer.ready` | `crm_opportunity:write` | never | A person only, after reading the preview: freezes the draft's text and opens its address until its date. Sends nothing. |
+| `crm.offer.save` | `crm_opportunity:write` | never | A person only: writes the deal's one draft offer (what we do, what is included and what is not, the price in rials, how it is paid and for how many days it will be open, at most 60). The draft answers to no address. |
+| `crm.offer.withdraw` | `crm_opportunity:write` | never | A person only: closes a ready offer's address at once, or throws a draft away. |
 | `crm.opportunity.attach_demo` | `crm_opportunity:write` | ask | Attach a demo address to a sales opportunity and give it a short tracking link /d/<tag>; the tag stays when the address changes. |
 | `crm.opportunity.mark_won` | `crm_opportunity:write` | ask | Move a sales opportunity to payment received, with the contract amount in rials if known; clears its follow-up. This is not payment evidence: the deal is not counted as a paying customer until a person records the payment. |
 | `crm.outreach.approve` | `crm_outreach:approve` | never | The founder approves a drafted message at the version he checked: bale and sms are queued for sending, manual waits for mark_sent. A refusal returns {refused: code} and, unless the draft was already decided or changed, is logged as a note. |
@@ -91,6 +97,11 @@
 | `crm_growth_asset.create` | `crm_growth_asset:write` | ask | Create a crm_growth_asset (ابزار رشد); returns its id and version. |
 | `crm_growth_asset.delete` | `crm_growth_asset:write` | ask | Delete a crm_growth_asset (ابزار رشد); optimistic lock by version, needs approval for agents. |
 | `crm_growth_asset.update` | `crm_growth_asset:write` | ask | Update a crm_growth_asset (ابزار رشد); optimistic lock by version. |
+| `crm_offer_reply.create` | `crm_offer_reply:write` | ask | Create a crm_offer_reply (پاسخ پیشنهاد); returns its id and version. |
+| `crm_offer_reply.delete` | `crm_offer_reply:write` | ask | Delete a crm_offer_reply (پاسخ پیشنهاد); optimistic lock by version, needs approval for agents. |
+| `crm_offer_reply.erase` | `crm_offer_reply:erase` | never | Erase a crm_offer_reply (پاسخ پیشنهاد); erases personal data on request; people only, never agents. |
+| `crm_offer_reply.intake` | `crm_offer_reply:intake` | auto | Submit a crm_offer_reply (پاسخ پیشنهاد); public form submission, only the intake fields are kept. |
+| `crm_offer_reply.update` | `crm_offer_reply:write` | ask | Update a crm_offer_reply (پاسخ پیشنهاد); optimistic lock by version. |
 | `crm_opportunity.create` | `crm_opportunity:write` | ask | Create a crm_opportunity (فرصت فروش); returns its id and version. |
 | `crm_opportunity.delete` | `crm_opportunity:write` | ask | Delete a crm_opportunity (فرصت فروش); optimistic lock by version, needs approval for agents. |
 | `crm_opportunity.update` | `crm_opportunity:write` | ask | Update a crm_opportunity (فرصت فروش); optimistic lock by version. |

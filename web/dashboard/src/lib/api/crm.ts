@@ -89,3 +89,32 @@ export const markContacted = (opportunity: string, way: ContactWay, text: string
 
 /** Starting texts for the first contact, added as drafts to edit. */
 export const addStarterTexts = () => runCommand<{ added: number }>('crm.first_contact.starters', {});
+
+export interface Offer {
+	id: number;
+	state: 'draft' | 'ready' | 'withdrawn' | 'expired';
+	path: string | null;
+	valid_until: string | null;
+	interested_at: string | null;
+	what_we_do: string;
+	included: string;
+	not_included: string;
+	price_rial: number;
+	payment_terms: string;
+	valid_days: number;
+}
+export interface OfferDraft {
+	opportunity: string;
+	what_we_do: string;
+	included: string;
+	not_included: string;
+	price_rial: number;
+	payment_terms: string;
+	valid_days: number;
+}
+export const listOffers = (opportunity: string) => runCommand<{ offers: Offer[] }>('crm.offer.list', { opportunity });
+export const saveOffer = (draft: OfferDraft) => runCommand<Refusable<{ id: number }>>('crm.offer.save', draft);
+export const readyOffer = (id: number) => runCommand<Refusable<{ path: string }>>('crm.offer.ready', { id });
+export const withdrawOffer = (id: number) => runCommand('crm.offer.withdraw', { id });
+/** The draft as its reader will see it. */
+export const offerPreview = (id: number) => `/v1/offers/${id}/preview`;

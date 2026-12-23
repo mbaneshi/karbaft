@@ -1,0 +1,26 @@
+{#- The offer of a deal (module crm). `data`: the frozen page, `interested` once the button has been pressed, `path`. `data.preview` marks the person's own look before it is made ready: no button works there. No script; noindex, and it sends no referrer. A site overrides it with theme/crm/offer.html. -#}
+{% extends "base.html" %}
+{% block title %}پیشنهاد برای {{ data.business }} · {{ site.name }}{% endblock %}
+{% block description %}
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+{% endblock %}
+{% block content %}
+<article class="block">
+{% if data.preview %}<p class="muted note" role="status"><strong>پیش‌نمایش.</strong> هنوز هیچ‌کس این صفحه را نمی‌بیند.</p>{% endif %}
+<h1>پیشنهاد برای {{ data.business }}</h1>
+{% if data.finding %}<section><h2>چیزی که دیدیم</h2><p>{{ data.finding }}.</p></section>{% endif %}
+<section><h2>کاری که می‌کنیم</h2>{% for l in data.what_we_do %}<p>{{ l }}</p>{% endfor %}</section>
+{% if data.preview_url %}<p><a href="{{ data.preview_url|safe_url }}" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">دیدن نمونهٔ سایت شما</a></p>{% endif %}
+<section><h2>شامل می‌شود</h2><ul>{% for l in data.included %}<li>{{ l }}</li>{% endfor %}</ul></section>
+{% if data.not_included %}<section><h2>شامل نمی‌شود</h2><ul>{% for l in data.not_included %}<li>{{ l }}</li>{% endfor %}</ul></section>{% endif %}
+<section><h2>قیمت</h2><p><strong>{{ data.price_rial|toman }}</strong></p>{% if data.payment_terms %}<p>{{ data.payment_terms }}</p>{% endif %}
+<p class="muted">این پیشنهاد تا {{ data.valid_until|jalali }} معتبر است.</p></section>
+{% if sent or data.interested %}<p role="status"><strong>دریافت شد. با شما تماس می‌گیریم.</strong></p>
+{% else %}<form method="post" action="{{ data.path|safe_url }}">
+<div class="hp" aria-hidden="true"><input type="text" name="website" value="" tabindex="-1" autocomplete="off"></div>
+<button type="submit"{% if data.preview %} disabled{% endif %}>موافقم، با من تماس بگیرید</button>
+</form>
+<p class="muted">این دکمه فقط می‌گوید که علاقه‌مندید؛ قرارداد نیست و تعهدی نمی‌سازد.</p>{% endif %}
+</article>
+{% endblock %}

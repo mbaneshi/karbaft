@@ -8,6 +8,7 @@
 	import { problemMessage } from '$lib/messages';
 	import { SALES } from '$lib/messages/sales';
 	import FirstContact from './FirstContact.svelte';
+	import Offer from './Offer.svelte';
 	import { applyEdit, editOf, editValid, stepChange, type Deal } from './logic';
 	import { CUSTOMER, paymentOf, tomanEcho, type Stage } from '../crm/logic';
 	import { tomanDigits } from './money';
@@ -169,6 +170,9 @@
 					ondone(name, SALES.sentSaved(name));
 				}}
 			/>
+		{/if}
+		{#if stage !== 'lost'}
+			<Offer opportunity={deal.id} solution={String(deal.row.data.recommended_solution ?? '')} />
 		{/if}
 		<Select id="sales-row-stage" label={SALES.stage} options={stages} bind:value={stage} />
 		{#if stage === 'lost'}

@@ -22,6 +22,7 @@ pub mod entities;
 pub mod fleet;
 pub mod inbox;
 pub mod modules;
+pub mod offer_preview;
 pub mod onboarding;
 pub mod outbox;
 pub mod overview;
@@ -66,6 +67,7 @@ const GROUPS: &[fn() -> Router<AppState>] = &[
     translations::routes,
     inbox::routes,
     views::routes,
+    offer_preview::routes,
 ];
 
 /// All `/v1` routes, behind the same-origin guard for mutations.

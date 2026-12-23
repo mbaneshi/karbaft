@@ -1,0 +1,674 @@
+//! The offer of a deal: a prepared page a person reads, then makes ready, so
+//! that its long random address answers. Nothing here sends anything: the
+//! person copies the link.
+//!
+//! An offer is a draft until a person presses ready, which freezes the text
+//! the client will read. It answers until its date or until it is withdrawn.
+//! The price is typed by a person each time; there is no default anywhere.
+//! The page's one button records an interest, once, and puts the call on the
+//! deal's follow-up, so it is on the day's list.
+//!
+//! The rows are written only by the commands below, which only a person may
+//! run. They go when their deal or business goes.
+
+use crate::outreach::{SQL_BUSINESS, SQL_OPPORTUNITY, TS, fetch, other};
+use crate::payments::person;
+use crate::prospect::current_sentence;
+use crate::{Opportunity, Verification};
+use chrono::{DateTime, Days, NaiveDate, Utc};
+use chrono_tz::Asia::Tehran;
+use karb_core::sdk::{
+    ActorKind, Audit, Autonomy, Command, CommandError, Ctx, Db, Entity, FieldErrors, ModuleBuilder,
+    PageError, PageFuture, PageInput, PublicPage, Read, SqliteConnection, SubscriptionDecl, Value,
+    anyhow, async_trait, json, sqlx,
+};
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
+use std::time::Duration;
+
+/// The longest an offer may stay open.
+pub const MAX_VALID_DAYS: i64 = 60;
+const FOLLOW_UP: &str = "پاسخ پیشنهاد: تماس بگیرید";
+
+pub const SETUP: &str = "
+    CREATE TABLE IF NOT EXISTS crm_offer (
+        id INTEGER PRIMARY KEY,
+        opportunity_id TEXT NOT NULL,
+        business_id TEXT NOT NULL,
+        state TEXT NOT NULL,
+        token TEXT UNIQUE,
+        what_we_do TEXT NOT NULL,
+        included TEXT NOT NULL,
+        not_included TEXT NOT NULL,
+        price_rial INTEGER NOT NULL,
+        payment_terms TEXT NOT NULL,
+        valid_days INTEGER NOT NULL,
+        page TEXT,
+        valid_until TEXT,
+        ready_by TEXT,
+        ready_at TEXT,
+        interested_at TEXT,
+        tasked_at TEXT
+    );
+";
+
+/// What the client reads, as it was when the offer was made ready. It holds
+/// the business's name and no phone, person or address of theirs.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Page {
+    pub business: String,
+    pub finding: Option<String>,
+    pub what_we_do: Vec<String>,
+    pub included: Vec<String>,
+    pub not_included: Vec<String>,
+    pub price_rial: i64,
+    pub payment_terms: String,
+    pub valid_until: String,
+    pub preview_url: Option<String>,
+}
+
+/// The press of the page's button: only the address it was pressed on.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[schemars(extend("x-menu" = false, "x-icon" = "inbox", "x-section" = "audience"))]
+pub struct OfferReply {
+    #[serde(default)]
+    #[schemars(length(max = 200), extend("x-label" = "نشانی", "x-hidden" = true))]
+    pub page: String,
+}
+
+fn today(now: DateTime<Utc>) -> NaiveDate {
+    now.with_timezone(&Tehran).date_naive()
+}
+
+/// The token is the last part of the page's address, whatever its language.
+fn token_of(page: &str) -> &str {
+    page.rsplit('/').next().unwrap_or("")
+}
+
+impl Entity for OfferReply {
+    const TYPE: &'static str = "crm_offer_reply";
+    const LABEL: &'static str = "پاسخ پیشنهاد";
+    const LABEL_PLURAL: &'static str = "پاسخ‌های پیشنهاد";
+    const TITLE_FIELD: &'static str = "page";
+    const INTAKE_FIELDS: &'static [&'static str] = &["page"];
+    const RETENTION_DAYS: Option<u32> = Some(365);
+    /// The address is the key to the offer: never in the log.
+    const AUDIT_VALUES: &'static [&'static str] = &[];
+
+    /// Records the first interest of a live offer, in the press's own
+    /// transaction; a press on any other address records nothing.
+    async fn on_created(
+        tx: &mut SqliteConnection,
+        ctx: &Ctx,
+        _id: &str,
+        data: &Value,
+    ) -> anyhow::Result<()> {
+        let token = token_of(data["page"].as_str().unwrap_or(""));
+        if token.is_empty() {
+            return Ok(());
+        }
+        let now = ctx.clock.now();
+        sqlx::query(
+            "UPDATE crm_offer SET interested_at = ?
+             WHERE token = ? AND state = 'ready' AND valid_until >= ? AND interested_at IS NULL",
+        )
+        .bind(now.format(TS).to_string())
+        .bind(token)
+        .bind(today(now).to_string())
+        .execute(tx)
+        .await?;
+        Ok(())
+    }
+}
+
+pub(crate) async fn forget_deal(conn: &mut SqliteConnection, id: &str) -> anyhow::Result<()> {
+    sqlx::query("DELETE FROM crm_offer WHERE opportunity_id = ?")
+        .bind(id)
+        .execute(conn)
+        .await?;
+    Ok(())
+}
+
+pub(crate) async fn forget_business(conn: &mut SqliteConnection, id: &str) -> anyhow::Result<()> {
+    sqlx::query("DELETE FROM crm_offer WHERE business_id = ?")
+        .bind(id)
+        .execute(conn)
+        .await?;
+    Ok(())
+}
+
+fn lines(text: &str) -> Vec<String> {
+    text.lines()
+        .map(str::trim)
+        .filter(|l| !l.is_empty())
+        .map(str::to_owned)
+        .collect()
+}
+
+struct Row {
+    id: i64,
+    opportunity_id: String,
+    state: String,
+    token: Option<String>,
+    what_we_do: String,
+    included: String,
+    not_included: String,
+    price_rial: i64,
+    payment_terms: String,
+    valid_days: i64,
+    page: Option<String>,
+    valid_until: Option<String>,
+    interested_at: Option<String>,
+}
+
+type Columns = (
+    i64,
+    String,
+    String,
+    Option<String>,
+    String,
+    String,
+    String,
+    i64,
+    String,
+    i64,
+    Option<String>,
+    Option<String>,
+    Option<String>,
+);
+
+impl From<Columns> for Row {
+    fn from(c: Columns) -> Row {
+        Row {
+            id: c.0,
+            opportunity_id: c.1,
+            state: c.2,
+            token: c.3,
+            what_we_do: c.4,
+            included: c.5,
+            not_included: c.6,
+            price_rial: c.7,
+            payment_terms: c.8,
+            valid_days: c.9,
+            page: c.10,
+            valid_until: c.11,
+            interested_at: c.12,
+        }
+    }
+}
+
+const BY_ID: &str = "SELECT id, opportunity_id, state, token, what_we_do, included, not_included,
+    price_rial, payment_terms, valid_days, page, valid_until, interested_at
+    FROM crm_offer WHERE id = ?";
+const BY_DEAL: &str = "SELECT id, opportunity_id, state, token, what_we_do, included, not_included,
+    price_rial, payment_terms, valid_days, page, valid_until, interested_at
+    FROM crm_offer WHERE opportunity_id = ? ORDER BY id DESC";
+
+async fn row(conn: &mut SqliteConnection, id: i64) -> Result<Row, CommandError> {
+    let found: Option<Columns> = sqlx::query_as(BY_ID)
+        .bind(id)
+        .fetch_optional(conn)
+        .await
+        .map_err(other)?;
+    found.map(Row::from).ok_or(CommandError::EntityNotFound)
+}
+
+/// A deal and its business, and why it gets no offer, if it gets none.
+async fn deal(
+    conn: &mut SqliteConnection,
+    opportunity: &str,
+) -> Result<(Value, Value, String, Option<&'static str>), CommandError> {
+    let (deal, _) = fetch(conn, SQL_OPPORTUNITY, opportunity)
+        .await?
+        .ok_or(CommandError::EntityNotFound)?;
+    let business = deal["business"].as_str().unwrap_or("").to_owned();
+    let (biz, _) = fetch(conn, SQL_BUSINESS, &business)
+        .await?
+        .ok_or(CommandError::EntityNotFound)?;
+    let refused = if biz["do_not_contact"] == true {
+        Some("do_not_contact")
+    } else if biz["verification"] == json!(Verification::Rejected) || deal["stage"] == "lost" {
+        Some("business_rejected")
+    } else {
+        None
+    };
+    Ok((deal, biz, business, refused))
+}
+
+/// The page a draft would freeze if it were made ready now.
+async fn compose(
+    conn: &mut SqliteConnection,
+    draft: &Row,
+    now: DateTime<Utc>,
+) -> Result<(Page, Option<&'static str>), CommandError> {
+    let (deal, biz, business, refused) = deal(conn, &draft.opportunity_id).await?;
+    let website = biz["website"].as_str().unwrap_or("");
+    let finding = current_sentence(conn, &business, website, now).await?;
+    let demo = deal["demo_url"].as_str().unwrap_or("").trim();
+    let days = u64::try_from(draft.valid_days.clamp(1, MAX_VALID_DAYS)).unwrap_or(1);
+    let until = today(now)
+        .checked_add_days(Days::new(days))
+        .ok_or_else(|| other(anyhow::anyhow!("no such day")))?;
+    let page = Page {
+        business: biz["name"].as_str().unwrap_or("").to_owned(),
+        finding: finding.map(str::to_owned),
+        what_we_do: lines(&draft.what_we_do),
+        included: lines(&draft.included),
+        not_included: lines(&draft.not_included),
+        price_rial: draft.price_rial,
+        payment_terms: draft.payment_terms.trim().to_owned(),
+        valid_until: until.to_string(),
+        preview_url: (demo.starts_with("https://") || demo.starts_with("http://"))
+            .then(|| demo.to_owned()),
+    };
+    Ok((page, refused))
+}
+
+fn address(token: &str) -> String {
+    format!("/proposal/{token}")
+}
+
+// ---------------------------------------------------------------- commands
+
+#[derive(Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct SaveInput {
+    pub opportunity: String,
+    #[schemars(length(min = 1, max = 2000))]
+    pub what_we_do: String,
+    #[schemars(length(min = 1, max = 2000))]
+    pub included: String,
+    #[serde(default)]
+    #[schemars(length(max = 2000))]
+    pub not_included: String,
+    /// Whole rials, typed by the person for this offer.
+    #[schemars(range(min = 1))]
+    pub price_rial: i64,
+    #[serde(default)]
+    #[schemars(length(max = 500))]
+    pub payment_terms: String,
+    #[schemars(range(min = 1, max = 60))]
+    pub valid_days: i64,
+}
+
+pub struct Save {
+    pub(crate) db: Db,
+}
+
+#[async_trait]
+impl Command for Save {
+    const NAME: &'static str = "crm.offer.save";
+    const DESCRIPTION: &'static str = "A person only: writes the deal's one draft offer (what we do, what is included and what is not, the price in rials, how it is paid and for how many days it will be open, at most 60). The draft answers to no address.";
+    const PERMISSION: &'static str = "crm_opportunity:write";
+    const AUTONOMY: Autonomy = Autonomy::Never;
+    type Input = SaveInput;
+    type Output = Value;
+
+    async fn execute(&self, ctx: &Ctx, input: SaveInput) -> Result<Value, CommandError> {
+        person(ctx, Self::NAME)?;
+        for (bad, pointer) in [
+            (
+                !(1..=MAX_VALID_DAYS).contains(&input.valid_days),
+                "/valid_days",
+            ),
+            (input.price_rial < 1, "/price_rial"),
+            (input.what_we_do.trim().is_empty(), "/what_we_do"),
+            (input.included.trim().is_empty(), "/included"),
+        ] {
+            if bad {
+                let mut errors = FieldErrors::default();
+                errors.insert(
+                    pointer.to_owned(),
+                    "required".to_owned(),
+                    "out of range".to_owned(),
+                );
+                return Err(CommandError::Invalid(errors));
+            }
+        }
+        let mut tx = self.db.write(Self::NAME).await?;
+        let (_, _, business, refused) = deal(tx.conn(), &input.opportunity).await?;
+        if let Some(code) = refused {
+            return Ok(json!({"refused": code}));
+        }
+        let draft: Option<(i64,)> =
+            sqlx::query_as("SELECT id FROM crm_offer WHERE opportunity_id = ? AND state = 'draft'")
+                .bind(&input.opportunity)
+                .fetch_optional(tx.conn())
+                .await
+                .map_err(other)?;
+        let sql = match draft {
+            Some(_) => {
+                "UPDATE crm_offer SET business_id = ?2, what_we_do = ?3, included = ?4,
+                    not_included = ?5, price_rial = ?6, payment_terms = ?7, valid_days = ?8
+                 WHERE id = ?9 AND opportunity_id = ?1 RETURNING id"
+            }
+            None => {
+                "INSERT INTO crm_offer (opportunity_id, business_id, state, what_we_do, included,
+                    not_included, price_rial, payment_terms, valid_days)
+                 VALUES (?1, ?2, 'draft', ?3, ?4, ?5, ?6, ?7, ?8) RETURNING id"
+            }
+        };
+        let mut q = sqlx::query_scalar::<_, i64>(sql)
+            .bind(&input.opportunity)
+            .bind(&business)
+            .bind(input.what_we_do.trim())
+            .bind(input.included.trim())
+            .bind(input.not_included.trim())
+            .bind(input.price_rial)
+            .bind(input.payment_terms.trim())
+            .bind(input.valid_days);
+        if let Some((id,)) = draft {
+            q = q.bind(id);
+        }
+        let id = q.fetch_one(tx.conn()).await.map_err(other)?;
+        audit(&mut tx, ctx, id, "crm_offer.saved").await?;
+        tx.commit().await?;
+        Ok(json!({"id": id}))
+    }
+}
+
+async fn audit(
+    tx: &mut karb_core::sdk::Tx,
+    ctx: &Ctx,
+    id: i64,
+    event: &str,
+) -> Result<(), CommandError> {
+    tx.audit(
+        ctx,
+        Audit {
+            entity_type: "crm_offer",
+            entity_id: &id.to_string(),
+            event,
+            changed: &["state"],
+        },
+    )
+    .await
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct OfferId {
+    pub id: i64,
+}
+
+pub struct Preview {
+    pub(crate) db: Db,
+}
+
+#[async_trait]
+impl Command for Preview {
+    const NAME: &'static str = "crm.offer.preview";
+    const DESCRIPTION: &'static str =
+        "A person only: the page a draft offer would show if it were made ready now.";
+    const PERMISSION: &'static str = "crm_opportunity:read";
+    const AUTONOMY: Autonomy = Autonomy::Never;
+    type Input = OfferId;
+    type Output = Value;
+
+    async fn execute(&self, ctx: &Ctx, input: OfferId) -> Result<Value, CommandError> {
+        person(ctx, Self::NAME)?;
+        let mut snapshot = self.db.read().await?;
+        let draft = row(snapshot.conn(), input.id).await?;
+        let page = match (&draft.page, draft.state.as_str()) {
+            (Some(frozen), _) => serde_json::from_str(frozen).map_err(anyhow::Error::from)?,
+            (None, _) => compose(snapshot.conn(), &draft, ctx.clock.now()).await?.0,
+        };
+        Ok(serde_json::to_value(page).map_err(anyhow::Error::from)?)
+    }
+}
+
+pub struct Ready {
+    pub(crate) db: Db,
+}
+
+#[async_trait]
+impl Command for Ready {
+    const NAME: &'static str = "crm.offer.ready";
+    const DESCRIPTION: &'static str = "A person only, after reading the preview: freezes the draft's text and opens its address until its date. Sends nothing.";
+    const PERMISSION: &'static str = "crm_opportunity:write";
+    const AUTONOMY: Autonomy = Autonomy::Never;
+    type Input = OfferId;
+    type Output = Value;
+
+    async fn execute(&self, ctx: &Ctx, input: OfferId) -> Result<Value, CommandError> {
+        person(ctx, Self::NAME)?;
+        let mut tx = self.db.write(Self::NAME).await?;
+        let draft = row(tx.conn(), input.id).await?;
+        if draft.state != "draft" {
+            return Ok(json!({"refused": "not_a_draft"}));
+        }
+        let now = ctx.clock.now();
+        let (page, refused) = compose(tx.conn(), &draft, now).await?;
+        if let Some(code) = refused {
+            return Ok(json!({"refused": code}));
+        }
+        let frozen = serde_json::to_string(&page).map_err(anyhow::Error::from)?;
+        // 16 random bytes from the database's own generator.
+        let token: String = sqlx::query_scalar(
+            "UPDATE crm_offer SET state = 'ready', token = lower(hex(randomblob(16))),
+                page = ?, valid_until = ?, ready_at = ?, ready_by = ?
+             WHERE id = ? RETURNING token",
+        )
+        .bind(frozen)
+        .bind(&page.valid_until)
+        .bind(now.format(TS).to_string())
+        .bind(&ctx.actor.sub)
+        .bind(draft.id)
+        .fetch_one(tx.conn())
+        .await
+        .map_err(other)?;
+        audit(&mut tx, ctx, draft.id, "crm_offer.ready").await?;
+        tx.commit().await?;
+        Ok(json!({"id": draft.id, "path": address(&token)}))
+    }
+}
+
+pub struct Withdraw {
+    pub(crate) db: Db,
+}
+
+#[async_trait]
+impl Command for Withdraw {
+    const NAME: &'static str = "crm.offer.withdraw";
+    const DESCRIPTION: &'static str =
+        "A person only: closes a ready offer's address at once, or throws a draft away.";
+    const PERMISSION: &'static str = "crm_opportunity:write";
+    const AUTONOMY: Autonomy = Autonomy::Never;
+    type Input = OfferId;
+    type Output = Value;
+
+    async fn execute(&self, ctx: &Ctx, input: OfferId) -> Result<Value, CommandError> {
+        person(ctx, Self::NAME)?;
+        let mut tx = self.db.write(Self::NAME).await?;
+        let offer = row(tx.conn(), input.id).await?;
+        let sql = match offer.state.as_str() {
+            "draft" => "DELETE FROM crm_offer WHERE id = ?",
+            "ready" => "UPDATE crm_offer SET state = 'withdrawn' WHERE id = ?",
+            _ => return Ok(json!({"id": offer.id})),
+        };
+        sqlx::query(sql)
+            .bind(offer.id)
+            .execute(tx.conn())
+            .await
+            .map_err(other)?;
+        audit(&mut tx, ctx, offer.id, "crm_offer.withdrawn").await?;
+        tx.commit().await?;
+        Ok(json!({"id": offer.id}))
+    }
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct ListInput {
+    pub opportunity: String,
+}
+
+pub struct List {
+    pub(crate) db: Db,
+}
+
+#[async_trait]
+impl Command for List {
+    const NAME: &'static str = "crm.offer.list";
+    const DESCRIPTION: &'static str = "The offers of one deal, newest first.";
+    const PERMISSION: &'static str = "crm_opportunity:read";
+    const AUTONOMY: Autonomy = Autonomy::Never;
+    type Input = ListInput;
+    type Output = Value;
+
+    async fn execute(&self, ctx: &Ctx, input: ListInput) -> Result<Value, CommandError> {
+        person(ctx, Self::NAME)?;
+        let mut snapshot = self.db.read().await?;
+        let rows: Vec<Columns> = sqlx::query_as(BY_DEAL)
+            .bind(&input.opportunity)
+            .fetch_all(snapshot.conn())
+            .await
+            .map_err(other)?;
+        let now = today(ctx.clock.now()).to_string();
+        let offers: Vec<Value> = rows
+            .into_iter()
+            .map(Row::from)
+            .map(|r| {
+                let expired = r.state == "ready" && r.valid_until.as_deref() < Some(now.as_str());
+                json!({
+                    "id": r.id,
+                    "state": if expired { "expired" } else { r.state.as_str() },
+                    "path": r.token.as_deref().filter(|_| r.state == "ready" && !expired).map(address),
+                    "valid_until": r.valid_until,
+                    "interested_at": r.interested_at,
+                    "what_we_do": r.what_we_do,
+                    "included": r.included,
+                    "not_included": r.not_included,
+                    "price_rial": r.price_rial,
+                    "payment_terms": r.payment_terms,
+                    "valid_days": r.valid_days,
+                })
+            })
+            .collect();
+        Ok(json!({ "offers": offers }))
+    }
+}
+
+/// What a subscription hands its command.
+#[derive(Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+#[allow(dead_code)] // a subscription's whole input; only the id is needed
+pub struct FollowUpInput {
+    pub entity_type: String,
+    pub entity_id: String,
+    pub event: String,
+    pub at: String,
+}
+
+pub struct FollowUp {
+    pub(crate) db: Db,
+}
+
+#[async_trait]
+impl Command for FollowUp {
+    const NAME: &'static str = "crm.offer.follow_up";
+    const DESCRIPTION: &'static str = "System only: after the first press on an offer's button, puts the call on the deal's follow-up, once.";
+    const PERMISSION: &'static str = "crm:system";
+    const AUTONOMY: Autonomy = Autonomy::Never;
+    type Input = FollowUpInput;
+    type Output = Value;
+
+    async fn execute(&self, ctx: &Ctx, input: FollowUpInput) -> Result<Value, CommandError> {
+        if ctx.actor.kind == ActorKind::Visitor {
+            return Err(CommandError::Forbidden {
+                reason: "visitors may not run this".to_owned(),
+            });
+        }
+        let mut tx = self.db.write(Self::NAME).await?;
+        let reply: Option<(String,)> = sqlx::query_as(
+            "SELECT COALESCE(json_extract(data, '$.page'), '') FROM crm_crm_offer_reply
+             WHERE id = ?",
+        )
+        .bind(&input.entity_id)
+        .fetch_optional(tx.conn())
+        .await
+        .map_err(other)?;
+        let waiting: Option<(i64, String, String)> = sqlx::query_as(
+            "SELECT id, opportunity_id, interested_at FROM crm_offer
+             WHERE token = ? AND interested_at IS NOT NULL AND tasked_at IS NULL",
+        )
+        .bind(token_of(reply.as_ref().map_or("", |(page,)| page)))
+        .fetch_optional(tx.conn())
+        .await
+        .map_err(other)?;
+        let Some((offer, opportunity, at)) = waiting else {
+            return Ok(json!({"tasked": false}));
+        };
+        let Some((mut deal, version)) = fetch(tx.conn(), SQL_OPPORTUNITY, &opportunity).await?
+        else {
+            return Ok(json!({"tasked": false}));
+        };
+        deal["next_follow_up"] = json!(at);
+        deal["next_action"] = json!(FOLLOW_UP);
+        sqlx::query("UPDATE crm_offer SET tasked_at = ? WHERE id = ?")
+            .bind(ctx.clock.now().format(TS).to_string())
+            .bind(offer)
+            .execute(tx.conn())
+            .await
+            .map_err(other)?;
+        tx.update(ctx, Opportunity::TYPE, &opportunity, deal, version)
+            .await?;
+        audit(&mut tx, ctx, offer, "crm_offer.interest").await?;
+        tx.commit().await?;
+        Ok(json!({"tasked": true}))
+    }
+}
+
+// ---------------------------------------------------------------- the page
+
+fn load(read: &mut Read, input: PageInput) -> PageFuture<'_> {
+    Box::pin(async move {
+        let token = input.params.get("token").map_or("", String::as_str);
+        let found: Option<(String, String, Option<String>)> = sqlx::query_as(
+            "SELECT page, valid_until, interested_at FROM crm_offer
+             WHERE token = ? AND state = 'ready'",
+        )
+        .bind(token)
+        .fetch_optional(read.conn())
+        .await
+        .map_err(|e| PageError::Failed(e.into()))?;
+        let Some((page, until, interested)) = found else {
+            return Err(PageError::NotFound);
+        };
+        if until < today(Utc::now()).to_string() {
+            return Err(PageError::NotFound);
+        }
+        let mut data: Value =
+            serde_json::from_str(&page).map_err(|e| PageError::Failed(e.into()))?;
+        data["interested"] = json!(interested.is_some());
+        data["path"] = json!(address(token));
+        Ok(data)
+    })
+}
+
+pub(crate) fn register(m: &mut ModuleBuilder) {
+    m.entity::<OfferReply>();
+    m.setup(SETUP);
+    m.command_with(|db| Save { db });
+    m.command_with(|db| Preview { db });
+    m.command_with(|db| Ready { db });
+    m.command_with(|db| Withdraw { db });
+    m.command_with(|db| List { db });
+    m.command_with(|db| FollowUp { db });
+    m.on(SubscriptionDecl {
+        name: "crm.offer.interest",
+        event: "crm_offer_reply.created",
+        command: FollowUp::NAME,
+        delay: Duration::ZERO,
+        perms: &["crm:system"],
+    });
+    m.public_page(PublicPage {
+        path: "/proposal/{token}",
+        load,
+        template: TEMPLATE,
+        intake: Some(OfferReply::TYPE),
+    });
+    m.templates(&[(TEMPLATE, include_str!("../templates/offer.html"))]);
+}
+
+const TEMPLATE: &str = "crm/offer.html";

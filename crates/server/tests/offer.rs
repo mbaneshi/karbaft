@@ -1,0 +1,340 @@
+//! The offer of a deal (module crm): a draft answers to no address; a person
+//! makes it ready; the client reads the frozen text and presses the one
+//! button, which puts the call on the day's list; a date or a withdrawal
+//! closes it; it goes with its deal. Names, price and words are invented.
+#![cfg(feature = "leads")]
+
+use axum::{
+    Router,
+    body::Body,
+    http::{HeaderMap, Request, StatusCode, header},
+};
+use http_body_util::BodyExt;
+use karb_core::{
+    auth::{Actor, create_user},
+    config::Config,
+    ctx::Ctx,
+    module::Module,
+    site::SiteModule,
+};
+use karb_server::app::{AppState, build_app_with};
+use serde_json::{Value, json};
+use tower::ServiceExt;
+
+/// Nobody could mistake it for a real price.
+const PRICE_RIAL: i64 = 12_345_670;
+
+struct T {
+    app: Router,
+    state: AppState,
+    admin: String,
+    _dir: tempfile::TempDir,
+}
+
+async fn send(app: &Router, req: Request<Body>) -> (StatusCode, HeaderMap, String) {
+    let res = app.clone().oneshot(req).await.unwrap();
+    let (status, headers) = (res.status(), res.headers().clone());
+    let body = res.into_body().collect().await.unwrap().to_bytes();
+    (status, headers, String::from_utf8_lossy(&body).into_owned())
+}
+
+impl T {
+    async fn new() -> T {
+        let dir = tempfile::tempdir().unwrap();
+        let mut modules: Vec<Box<dyn Module>> = vec![Box::new(SiteModule)];
+        modules.extend(karb_modules::all());
+        let (app, state) = build_app_with(Config::minimal(dir.path()), modules, Default::default())
+            .await
+            .unwrap();
+        // A run-time password: no secret literal in the source.
+        let password = format!("{:x}{:x}", rand::random::<u64>(), rand::random::<u64>());
+        create_user(&state.pool, "admin", &password, "admin")
+            .await
+            .unwrap();
+        let req = Request::post("/v1/auth/login")
+            .header(header::CONTENT_TYPE, "application/json")
+            .body(Body::from(
+                json!({"username": "admin", "password": password}).to_string(),
+            ))
+            .unwrap();
+        let (status, headers, _) = send(&app, req).await;
+        assert!(status.is_success(), "login: {status}");
+        let admin = headers[header::SET_COOKIE]
+            .to_str()
+            .unwrap()
+            .split(';')
+            .next()
+            .unwrap()
+            .to_owned();
+        T {
+            app,
+            state,
+            admin,
+            _dir: dir,
+        }
+    }
+
+    async fn api(&self, method: &str, uri: &str, body: Value) -> (StatusCode, Value) {
+        let req = Request::builder()
+            .method(method)
+            .uri(uri)
+            .header(header::COOKIE, &self.admin)
+            .header(header::CONTENT_TYPE, "application/json")
+            .body(Body::from(body.to_string()))
+            .unwrap();
+        let (status, _, text) = send(&self.app, req).await;
+        (status, serde_json::from_str(&text).unwrap_or(Value::Null))
+    }
+
+    async fn run(&self, command: &str, input: Value) -> Value {
+        let (status, out) = self
+            .api("POST", &format!("/v1/commands/{command}"), input)
+            .await;
+        assert!(status.is_success(), "{command}: {status} {out}");
+        out
+    }
+
+    async fn create(&self, ty: &str, data: Value) -> String {
+        let (status, out) = self
+            .api(
+                "POST",
+                &format!("/v1/entities/{ty}"),
+                json!({ "data": data }),
+            )
+            .await;
+        assert!(status.is_success(), "create {ty}: {status} {out}");
+        out["id"].as_str().unwrap().to_owned()
+    }
+
+    async fn get(&self, uri: &str) -> (StatusCode, HeaderMap, String) {
+        send(&self.app, Request::get(uri).body(Body::empty()).unwrap()).await
+    }
+
+    async fn press(&self, path: &str) -> StatusCode {
+        let req = Request::post(path)
+            .header(header::CONTENT_TYPE, "application/x-www-form-urlencoded")
+            .header("sec-fetch-site", "same-origin")
+            .body(Body::from("website="))
+            .unwrap();
+        let (status, _, _) = send(&self.app, req).await;
+        // What the server's ten-second job does, then the jobs it scheduled.
+        let job = Ctx::system(Actor::job(&["subscription:system"]));
+        self.state
+            .commands
+            .run(&job, "subscription.scan", json!({}))
+            .await
+            .unwrap();
+        while self.state.jobs.run_due().await.unwrap() > 0 {}
+        status
+    }
+
+    /// A business, its deal and a draft offer for it.
+    async fn draft(&self) -> (String, String, i64) {
+        let business = self
+            .create(
+                "crm_business",
+                json!({"name": "آرایشگاه نمونهٔ خیالی", "category": "salon", "phone": "07100000000",
+                       "website": "https://sample.example"}),
+            )
+            .await;
+        let deal = self
+            .create(
+                "crm_opportunity",
+                json!({"business": business, "title": "سایت نمونه", "stage": "responded",
+                       "demo_url": "https://sample.example/preview"}),
+            )
+            .await;
+        // A look at their front page, of today: the finding the page may say.
+        self.create(
+            "crm_site_audit",
+            json!({"business": business, "status": "ok", "site": "sample.example",
+                   "https": true, "mobile": false, "booking": true, "contact": true, "score": 70,
+                   "checked_at": chrono::Utc::now().to_rfc3339()}),
+        )
+        .await;
+        let out = self
+            .run(
+                "crm.offer.save",
+                json!({"opportunity": deal, "what_we_do": "یک سایت خیالی می‌سازیم",
+                       "included": "صفحهٔ نمونه\nفرم نمونه", "not_included": "عکاسی",
+                       "price_rial": PRICE_RIAL, "payment_terms": "نقدی", "valid_days": 14}),
+            )
+            .await;
+        (business, deal, out["id"].as_i64().unwrap())
+    }
+
+    async fn deal(&self, id: &str) -> Value {
+        let (_, row) = self
+            .api(
+                "GET",
+                &format!("/v1/entities/crm_opportunity/{id}"),
+                Value::Null,
+            )
+            .await;
+        row["data"].clone()
+    }
+
+    async fn offers(&self, deal: &str) -> Vec<Value> {
+        self.run("crm.offer.list", json!({ "opportunity": deal }))
+            .await["offers"]
+            .as_array()
+            .unwrap()
+            .clone()
+    }
+}
+
+#[tokio::test]
+async fn a_draft_has_no_address_and_its_preview_is_for_the_signed_in_person() {
+    let t = T::new().await;
+    let (_, deal, id) = t.draft().await;
+    assert_eq!(t.offers(&deal).await[0]["path"], Value::Null);
+
+    let (status, _, _) = t.get(&format!("/v1/offers/{id}/preview")).await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+
+    let req = Request::get(format!("/v1/offers/{id}/preview"))
+        .header(header::COOKIE, &t.admin)
+        .body(Body::empty())
+        .unwrap();
+    let (status, headers, html) = send(&t.app, req).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(headers[header::CACHE_CONTROL], "no-store");
+    assert!(html.contains("پیش‌نمایش") && html.contains("disabled"));
+    assert!(html.contains("یک سایت خیالی می‌سازیم"));
+}
+
+#[tokio::test]
+async fn a_ready_offer_keeps_its_text_and_one_press_puts_the_call_on_the_day() {
+    let t = T::new().await;
+    let (business, deal, id) = t.draft().await;
+    let path = t.run("crm.offer.ready", json!({ "id": id })).await["path"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let token = path.strip_prefix("/proposal/").unwrap();
+    assert_eq!(token.len(), 32);
+
+    // The deal and the business change; the client reads what was frozen.
+    let (status, _) = t
+        .api(
+            "PUT",
+            &format!("/v1/entities/crm_business/{business}"),
+            json!({"data": {"name": "نام دیگر", "category": "salon",
+                                  "website": "https://sample.example"}, "version": 1}),
+        )
+        .await;
+    assert!(status.is_success());
+
+    let (status, headers, html) = t.get(&path).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(headers[header::CACHE_CONTROL], "no-store");
+    assert_eq!(headers[header::REFERRER_POLICY], "no-referrer");
+    assert_eq!(headers["x-robots-tag"], "noindex");
+    assert!(html.contains("آرایشگاه نمونهٔ خیالی") && !html.contains("نام دیگر"));
+    assert!(
+        html.contains("۱٬۲۳۴٬۵۶۷") || html.contains("۱,۲۳۴,۵۶۷"),
+        "{html}"
+    );
+    assert_eq!(html.matches("تومان").count(), 1, "the unit is said once");
+    assert!(html.contains("صفحهٔ اول سایت شما برای نمایش روی گوشی تنظیم نشده است"));
+    assert!(!html.contains("07100000000") && !html.contains("۰۷۱۰۰۰۰۰۰۰۰"));
+    assert!(html.contains("rel=\"noopener noreferrer\""));
+    let (_, _, sitemap) = t.get("/sitemap.xml").await;
+    assert!(!sitemap.contains("proposal"));
+
+    assert_eq!(
+        t.deal(&deal).await["next_action"].as_str().unwrap_or(""),
+        ""
+    );
+    assert_eq!(t.press(&path).await, StatusCode::SEE_OTHER);
+    let pressed = t.deal(&deal).await;
+    assert_eq!(pressed["next_action"], "پاسخ پیشنهاد: تماس بگیرید");
+    assert_eq!(pressed["stage"], "responded");
+    let at = t.offers(&deal).await[0]["interested_at"].clone();
+    assert!(at.is_string() && pressed["next_follow_up"] == at);
+
+    // A second press records nothing new.
+    assert_eq!(t.press(&path).await, StatusCode::SEE_OTHER);
+    assert_eq!(t.offers(&deal).await[0]["interested_at"], at);
+    let (_, _, html) = t.get(&path).await;
+    assert!(html.contains("دریافت شد") && !html.contains("<button type=\"submit\">موافقم"));
+
+    // The log holds neither the address nor the offer's words.
+    let (logged,): (i64,) = sqlx::query_as(
+        "SELECT count(*) FROM event_log
+         WHERE COALESCE(before, '') || COALESCE(after, '') LIKE '%' || ? || '%'",
+    )
+    .bind(token)
+    .fetch_one(&t.state.pool)
+    .await
+    .unwrap();
+    assert_eq!(logged, 0);
+}
+
+#[tokio::test]
+async fn a_date_or_a_withdrawal_closes_the_address_and_a_dead_press_records_nothing() {
+    let t = T::new().await;
+    let (_, deal, id) = t.draft().await;
+    let path = t.run("crm.offer.ready", json!({ "id": id })).await["path"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    sqlx::query("UPDATE crm_offer SET valid_until = '2000-01-01' WHERE id = ?")
+        .bind(id)
+        .execute(&t.state.pool)
+        .await
+        .unwrap();
+    assert_eq!(t.get(&path).await.0, StatusCode::NOT_FOUND);
+    assert_eq!(t.offers(&deal).await[0]["state"], "expired");
+    t.press(&path).await;
+    assert_eq!(t.offers(&deal).await[0]["interested_at"], Value::Null);
+    assert_eq!(
+        t.deal(&deal).await["next_action"].as_str().unwrap_or(""),
+        ""
+    );
+
+    sqlx::query("UPDATE crm_offer SET valid_until = '2999-01-01' WHERE id = ?")
+        .bind(id)
+        .execute(&t.state.pool)
+        .await
+        .unwrap();
+    assert_eq!(t.get(&path).await.0, StatusCode::OK);
+    t.run("crm.offer.withdraw", json!({ "id": id })).await;
+    assert_eq!(t.get(&path).await.0, StatusCode::NOT_FOUND);
+    assert_eq!(t.offers(&deal).await[0]["path"], Value::Null);
+}
+
+#[tokio::test]
+async fn an_offer_takes_at_most_sixty_days_and_goes_with_its_deal() {
+    let t = T::new().await;
+    let (_, deal, id) = t.draft().await;
+    for days in [0, 61] {
+        let (status, _) = t
+            .api(
+                "POST",
+                "/v1/commands/crm.offer.save",
+                json!({"opportunity": deal, "what_we_do": "x", "included": "y",
+                       "price_rial": PRICE_RIAL, "valid_days": days}),
+            )
+            .await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{days} days");
+    }
+    let path = t.run("crm.offer.ready", json!({ "id": id })).await["path"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let (status, out) = t
+        .api(
+            "DELETE",
+            &format!("/v1/entities/crm_opportunity/{deal}?version=1"),
+            Value::Null,
+        )
+        .await;
+    assert!(status.is_success(), "delete: {status} {out}");
+    assert_eq!(t.get(&path).await.0, StatusCode::NOT_FOUND);
+    let (left,): (i64,) = sqlx::query_as("SELECT count(*) FROM crm_offer")
+        .fetch_one(&t.state.pool)
+        .await
+        .unwrap();
+    assert_eq!(left, 0);
+}

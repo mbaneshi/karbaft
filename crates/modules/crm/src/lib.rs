@@ -162,6 +162,10 @@ impl Entity for Business {
         "notes",
     ];
 
+    async fn on_deleted(tx: &mut SqliteConnection, _ctx: &Ctx, id: &str) -> anyhow::Result<()> {
+        offer::forget_business(tx, id).await
+    }
+
     async fn on_updated(
         tx: &mut SqliteConnection,
         _ctx: &Ctx,
@@ -535,6 +539,7 @@ impl Entity for Opportunity {
 
     async fn on_deleted(tx: &mut SqliteConnection, _ctx: &Ctx, id: &str) -> anyhow::Result<()> {
         assess::forget(tx, id).await?;
+        offer::forget_deal(tx, id).await?;
         history::forget(tx, id).await
     }
 
@@ -1377,6 +1382,7 @@ impl Module for Crm {
         m.setup(history::SETUP);
         m.setup(assess::SETUP);
         m.setup(payments::SETUP);
+        offer::register(m);
         m.command_with(|db| assess::SetNextStep { db });
         m.command_with(|db| first_contact::Prepare { db });
         m.command_with(|db| first_contact::Sent { db });
@@ -1425,7 +1431,9 @@ mod first_contact;
 mod guard;
 mod history;
 mod inbox;
+mod offer;
 mod payments;
+pub use offer::{MAX_VALID_DAYS, OfferReply};
 mod prospect;
 pub use channel::Channel;
 /// The outreach guard's boot SQL (tables, seal reset, monotone backfill);
