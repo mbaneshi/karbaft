@@ -1241,3 +1241,66 @@ async fn the_site_export_leaves_out_a_module_never_granted() {
     let tree = karb_server::home::tree(&t.state).await.unwrap();
     assert!(tree.contains_key(path), "{:?}", tree.keys());
 }
+
+/// The first price of a module that is off today is stored only with the
+/// operator's word on whether this site is given it or sold it.
+#[tokio::test]
+async fn the_first_price_of_a_module_that_is_off_needs_grant_or_sell() {
+    for (choice, granted) in [("grant", 1), ("sell", 0)] {
+        let t = on_sale(&[]).await;
+        let off = json!({"module": "shop", "enabled": false});
+        let uri = "/v1/commands/modules.set_enabled";
+        assert_eq!(t.call("POST", uri, Some(off)).await.0, StatusCode::OK);
+        let config = t._dir.path().join("karb.toml");
+        std::fs::write(
+            &config,
+            format!(
+                "data_dir = {:?}\nbind = \"127.0.0.1:0\"\nbase_url = \"http://127.0.0.1/\"\n",
+                t._dir.path().display().to_string()
+            ),
+        )
+        .unwrap();
+        let file = t._dir.path().join("prices.toml");
+        let list = PriceList {
+            units: vec![sold("shop")],
+            ..PriceList::default()
+        };
+        std::fs::write(&file, toml::to_string(&list).unwrap()).unwrap();
+        let set = |more: &[&str]| {
+            std::process::Command::new(env!("CARGO_BIN_EXE_karb"))
+                .args(["wallet", "prices", "set", "--file"])
+                .arg(&file)
+                .args(more)
+                .arg("--config")
+                .arg(&config)
+                .output()
+                .unwrap()
+        };
+        let refused = set(&[]);
+        let err = String::from_utf8_lossy(&refused.stderr);
+        assert!(!refused.status.success() && err.contains("shop"), "{err}");
+        let stored: String = sqlx::query_scalar("SELECT value FROM wallet_price_list")
+            .fetch_one(&t.state.pool)
+            .await
+            .unwrap();
+        assert!(!stored.contains("module:shop"), "{stored}");
+
+        let done = set(&["--off-modules", choice]);
+        let err = String::from_utf8_lossy(&done.stderr);
+        assert!(done.status.success(), "{err}");
+        let rows: i64 = sqlx::query_scalar(
+            "SELECT count(*) FROM site_entitlement WHERE feature = 'module:shop'",
+        )
+        .fetch_one(&t.state.pool)
+        .await
+        .unwrap();
+        assert_eq!(rows, granted, "{choice}");
+        let on: i64 = sqlx::query_scalar("SELECT enabled FROM site_modules WHERE module = 'shop'")
+            .fetch_one(&t.state.pool)
+            .await
+            .unwrap();
+        assert_eq!(on, 0, "it stays off");
+        // Priced now, so a later list asks nothing.
+        assert!(set(&[]).status.success());
+    }
+}

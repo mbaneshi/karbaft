@@ -269,7 +269,17 @@ enum PricesCommand {
         config: PathBuf,
         #[arg(long)]
         file: PathBuf,
+        /// For a module that is off on this site and priced for the first
+        /// time: give it to this site, or sell it to it. Required then.
+        #[arg(long)]
+        off_modules: Option<OffModules>,
     },
+}
+
+#[derive(Clone, Copy, PartialEq, clap::ValueEnum)]
+enum OffModules {
+    Grant,
+    Sell,
 }
 
 #[derive(Subcommand)]
@@ -991,6 +1001,31 @@ async fn data_import(
     Ok(())
 }
 
+/// The modules `new` puts a first price on that are off on this site and were
+/// never given to it.
+async fn off_and_newly_priced(
+    pool: &sqlx::SqlitePool,
+    from_config: Option<&karb_core::wallet::PriceList>,
+    new: &karb_core::wallet::PriceList,
+) -> anyhow::Result<Vec<String>> {
+    let (now, _) = karb_core::wallet::prices(pool, from_config).await?;
+    let off: Vec<String> = sqlx::query_scalar(
+        "SELECT module FROM site_modules WHERE enabled = 0 AND NOT EXISTS
+           (SELECT 1 FROM site_entitlement WHERE feature = 'module:' || module)
+         ORDER BY module",
+    )
+    .fetch_all(pool)
+    .await?;
+    let priced = |list: &karb_core::wallet::PriceList, module: &str| {
+        let name = format!("feature:module:{module}");
+        list.units.iter().any(|u| u.capability == name)
+    };
+    Ok(off
+        .into_iter()
+        .filter(|m| priced(new, m) && !priced(&now, m))
+        .collect())
+}
+
 /// `karb entitlement grant`: as the system actor, the only one that may,
 /// through the command registry.
 async fn entitlement_grant(
@@ -1048,13 +1083,33 @@ async fn wallet_command(command: WalletCommand) -> anyhow::Result<()> {
             vec![Box::new(karb_core::site::SiteModule)];
         modules.extend(karb_modules::all());
         let sold = karb_core::module::module_features(&modules)?;
-        if let PricesCommand::Set { file, .. } = command {
+        if let PricesCommand::Set {
+            file, off_modules, ..
+        } = command
+        {
             let text = std::fs::read_to_string(file)
                 .with_context(|| format!("reading {}", file.display()))?;
             let prices: wallet::PriceList = toml::from_str(&text)
                 .map_err(|e| anyhow::anyhow!("parsing {}: {}", file.display(), e.message()))?;
             // Refused here rather than at the site's next start.
             karb_core::entitlement::check_sold(&prices, &sold)?;
+            let off = off_and_newly_priced(&pool, from_config, &prices).await?;
+            if !off.is_empty() {
+                let choice = off_modules.with_context(|| {
+                    format!(
+                        "off on this site and priced for the first time: {}. \
+                         Add --off-modules grant (this site keeps them) or sell",
+                        off.join(", ")
+                    )
+                })?;
+                if choice == OffModules::Grant {
+                    for module in &off {
+                        let feature = format!("module:{module}");
+                        let note = "off when first priced".to_owned();
+                        entitlement_grant(config.clone(), feature, None, note).await?;
+                    }
+                }
+            }
             wallet::set_prices(&wallet::WalletCtx::new(&pool, &ctx), &prices)
                 .await
                 .map_err(|e| anyhow::anyhow!("{e}"))?;
