@@ -10,6 +10,7 @@
 
 use anyhow::Context as _;
 use karb_core::config::{Config, Lane};
+use karb_core::theme::{Rgb, contrast};
 use serde::Deserialize;
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -33,6 +34,37 @@ struct Sheet {
     support: Option<String>,
     #[serde(default)]
     credit: Option<Credit>,
+    #[serde(default)]
+    colors: Colors,
+}
+
+/// The dashboard's one brand hue, per mode, as `#rrggbb`: buttons, brand
+/// text, the focus ring and the browser bar. Absent: the built-in teal.
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Colors {
+    primary: Option<String>,
+    primary_dark: Option<String>,
+}
+
+const PRIMARY: &str = "#006b70";
+/// The dashboard surfaces the colour is read on, then the text written on it,
+/// light and dark. A test keeps them equal to the dashboard's tokens.
+const LIGHT: [&str; 4] = ["#fff8ed", "#ffffff", "#f9f1e4", "#ffffff"];
+const DARK: [&str; 4] = ["#0a181d", "#11262d", "#061115", "#0a181d"];
+
+/// The theme's pairs for a brand hue: 4.5 to 1 as text on the page surfaces
+/// and under the button's text, which also covers the focus ring's 3 to 1.
+fn check_color(key: &str, hex: &str, against: [&str; 4]) -> anyhow::Result<()> {
+    let color = Rgb::parse(hex).with_context(|| format!("{key} is not a colour like #006b70"))?;
+    for other in against {
+        let other = Rgb::parse(other).expect("a dashboard colour reads");
+        anyhow::ensure!(
+            contrast(color, other) >= 4.5,
+            "{key} {hex} is too faint to read on the dashboard (4.5 to 1 is needed)"
+        );
+    }
+    Ok(())
 }
 
 /// The developer credit under every page.
@@ -154,6 +186,30 @@ impl Brand {
         self.sheet.credit.as_ref()
     }
 
+    /// The colour of the browser bar of an installed dashboard.
+    pub fn primary(&self) -> &str {
+        self.sheet.colors.primary.as_deref().unwrap_or(PRIMARY)
+    }
+
+    /// The style sheet that puts the brand's colours over the dashboard's;
+    /// `None` when the brand names none.
+    pub fn css(&self) -> Option<String> {
+        let colors = &self.sheet.colors;
+        let rule = |mode: &str, hex: &Option<String>| {
+            hex.as_ref().map(|c| {
+                format!(":root:root{mode}{{--color-surface-inverse:{c};--color-text-brand:{c};--color-focus-ring:{c}}}\n")
+            })
+        };
+        let css: String = [
+            rule(":not([data-mode='dark'])", &colors.primary),
+            rule("[data-mode='dark']", &colors.primary_dark),
+        ]
+        .into_iter()
+        .flatten()
+        .collect();
+        (!css.is_empty()).then_some(css)
+    }
+
     /// Put the name where a shipped text says `{brand}`; `lang` picks the
     /// spelling.
     pub fn fill(&self, text: &str, lang: &str) -> String {
@@ -221,6 +277,12 @@ fn parse(text: &str) -> anyhow::Result<Sheet> {
                 .any(|p| link.starts_with(p)),
             "a link must start with https://, mailto: or tel:"
         );
+    }
+    if let Some(c) = &sheet.colors.primary {
+        check_color("primary", c, LIGHT)?;
+    }
+    if let Some(c) = &sheet.colors.primary_dark {
+        check_color("primary_dark", c, DARK)?;
     }
     Ok(sheet)
 }
@@ -331,6 +393,9 @@ mod tests {
             Some("name = \"A\"\nlogo = 1"),
             Some("name = \"<b>\""),
             Some("name = \"A\"\nlink = \"javascript:x\""),
+            Some("name = \"A\"\n[colors]\nprimary = \"red;}\""),
+            Some("name = \"A\"\n[colors]\nprimary = \"#7aa0cc\""),
+            Some("name = \"A\"\n[colors]\nprimary_dark = \"#131212\""),
         ] {
             let dir = folder(toml);
             let error = Brand::of_folder(dir.path()).unwrap_err().to_string();
@@ -399,6 +464,28 @@ mod tests {
         install(Brand::built_in()).unwrap();
         install(Brand::built_in()).unwrap();
         assert!(install(Brand::neutral()).is_err());
+    }
+
+    #[test]
+    fn the_contrast_check_reads_the_dashboards_own_colours() {
+        let tokens = include_str!("../../../web/dashboard/src/lib/tokens/tokens.css");
+        let (light, dark) = tokens.split_once(":root[data-mode='dark']").unwrap();
+        let names = [
+            "surface-page",
+            "surface-raised",
+            "surface-sunken",
+            "text-on-inverse",
+        ];
+        for (css, want) in [(light, LIGHT), (dark, DARK)] {
+            for (name, hex) in names.iter().zip(want) {
+                assert!(
+                    css.contains(&format!("--color-{name}: {hex};")),
+                    "{name} {hex}"
+                );
+            }
+        }
+        assert!(light.contains(&format!("--color-surface-inverse: {PRIMARY};")));
+        assert!(Brand::neutral().css().is_none());
     }
 
     #[test]

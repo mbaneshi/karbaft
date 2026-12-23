@@ -56,7 +56,9 @@ fn branded(brand: &Brand, path: &str) -> Option<Response> {
     if brand.is_built_in() {
         return None;
     }
-    let (mime, bytes) = if path == "manifest.webmanifest" {
+    let (mime, bytes) = if path == "brand.css" {
+        ("text/css", brand.css()?.into_bytes())
+    } else if path == "manifest.webmanifest" {
         ("application/manifest+json", manifest(brand).into_bytes())
     } else if ICONS.contains(&path) {
         match brand.icon(path) {
@@ -107,8 +109,8 @@ fn manifest(brand: &Brand) -> String {
     let mut manifest = json!({
         "name": "پنل مدیریت", "lang": "fa", "dir": "rtl",
         "id": "/admin/", "start_url": "/admin/", "scope": "/admin/",
-        "display": "standalone", "theme_color": "#222222",
-        "background_color": "#ffffff", "icons": icons,
+        "display": "standalone", "theme_color": brand.primary(),
+        "background_color": "#fff8ed", "icons": icons,
     });
     if !name.is_empty() {
         manifest["name"] = json!(name);

@@ -119,6 +119,12 @@ async fn the_partners_site_shows_the_partner() {
     assert_eq!(manifest["name"], "Encadeiateia");
     assert_eq!(manifest["short_name"], "Encadeiateia");
     assert_eq!(manifest["icons"].as_array().unwrap().len(), 3);
+    assert_eq!(manifest["theme_color"], "#131212");
+
+    let (_, css) = get(&app, "/admin/brand.css", "").await;
+    let css = String::from_utf8(css).unwrap();
+    assert!(css.contains("--color-surface-inverse:#131212"), "{css}");
+    assert!(css.contains("--color-surface-inverse:#7aa0cc"), "{css}");
 
     let (status, _) = get(&app, "/whats-new", "").await;
     assert_eq!(status, StatusCode::NOT_FOUND);

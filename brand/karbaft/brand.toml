@@ -14,3 +14,8 @@ ar = "كاربافت"
 [credit]
 name = "mbaneshi.ir"
 href = "https://mbaneshi.ir"
+
+# The dashboard's hue, light and dark: the built-in values.
+[colors]
+primary = "#006b70"
+primary_dark = "#38c8be"

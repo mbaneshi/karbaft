@@ -41,6 +41,8 @@ async fn a_foreign_site_without_a_folder_is_neutral() {
             assert!(!body.contains(word), "{uri} says {word}: {body}");
         }
     }
+    let (_, css) = get("/admin/brand.css").await;
+    assert!(!css.contains("--color"), "{css}");
     let (_, icon) = get("/admin/favicon.svg").await;
     assert!(icon.contains("></text>"), "{icon}");
     let (status, _) = get("/admin/icons/icon-192.png").await;
