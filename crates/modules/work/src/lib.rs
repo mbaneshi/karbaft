@@ -52,7 +52,7 @@ pub enum About {
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[schemars(extend(
-    "x-order" = ["title", "kind", "due", "assignee", "state", "about", "about_id", "rule", "key"],
+    "x-order" = ["title", "kind", "due", "assignee", "state", "about"],
     "x-icon" = "list-checks",
     "x-description" = "کارهای امروز و پیش رو: چه کاری، تا چه روزی و با چه کسی."
 ))]

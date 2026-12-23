@@ -59,7 +59,7 @@ impl Command for Ensure {
     const NAME: &'static str = "work.ensure";
     const DESCRIPTION: &'static str = "Make or refresh the task a rule keeps for one thing";
     const PERMISSION: &'static str = RULE_PERMISSION;
-    const AUTONOMY: Autonomy = Autonomy::Auto;
+    const AUTONOMY: Autonomy = Autonomy::Never;
     type Input = EnsureInput;
     type Output = Changed;
 
@@ -115,7 +115,7 @@ impl Command for Close {
     const NAME: &'static str = "work.close";
     const DESCRIPTION: &'static str = "Close the task a rule kept for one thing";
     const PERMISSION: &'static str = RULE_PERMISSION;
-    const AUTONOMY: Autonomy = Autonomy::Auto;
+    const AUTONOMY: Autonomy = Autonomy::Never;
     type Input = CloseInput;
     type Output = Changed;
 

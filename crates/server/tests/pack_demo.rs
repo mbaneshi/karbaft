@@ -211,7 +211,8 @@ async fn the_showcase_pack_fills_every_module_and_its_pages_answer() {
         .map(|m| m["id"].as_str().unwrap().to_owned())
         // The studio is not in the production feature list, and a pack may
         // name only modules its build has.
-        .filter(|id| !["site", "fleet", "cad", "studio"].contains(&id.as_str()))
+        // Nor yet `work`: the owner of karbaft.ir adds it to his build list.
+        .filter(|id| !["site", "fleet", "cad", "studio", "work"].contains(&id.as_str()))
         .collect();
     assert_eq!(
         listed,

@@ -20,8 +20,9 @@
 | `seo` | سئو | 0.1.0 |  | seo |
 | `redirects` | نشانی‌های قدیمی | 0.1.0 |  | redirects |
 | `aliases` | نشانی‌های قدیمی با محتوا | 0.1.0 |  | aliases |
+| `work` | کارها | 0.1.0 |  | tasks |
 
-## Commands (186)
+## Commands (192)
 
 | name | permission | autonomy | description |
 |---|---|---|---|
@@ -211,3 +212,9 @@
 | `studio_composition.delete` | `studio_composition:write` | ask | Delete a studio_composition (کاروسل); optimistic lock by version, needs approval for agents. |
 | `studio_composition.update` | `studio_composition:write` | ask | Update a studio_composition (کاروسل); optimistic lock by version. |
 | `subscription.scan` | `subscription:system` | never | System only: reads the events committed since the last pass and schedules the command of each subscription that names one of them. |
+| `work.close` | `work:system` | never | Close the task a rule kept for one thing |
+| `work.ensure` | `work:system` | never | Make or refresh the task a rule keeps for one thing |
+| `work_task.create` | `work_task:write` | ask | Create a work_task (کار); returns its id and version. |
+| `work_task.delete` | `work_task:write` | ask | Delete a work_task (کار); optimistic lock by version, needs approval for agents. |
+| `work_task.erase` | `work_task:erase` | never | Erase a work_task (کار); erases personal data on request; people only, never agents. |
+| `work_task.update` | `work_task:write` | ask | Update a work_task (کار); optimistic lock by version. |
