@@ -20,7 +20,8 @@ cat >"$T/bin/systemctl" <<'STUB'
 echo "$*" >>"$STUB/calls"
 case $1 in
 list-units) if [[ -f $STUB/backup-running ]]; then rm -f "$STUB/backup-running"; echo "karb-backup@beta.service"; fi ;;
-is-active) echo active ;;
+is-active) if [[ $* == *karb-backup@beta.timer ]]; then exit 3; fi; [[ $* == *--quiet* ]] || echo active ;;
+is-enabled) ;;
 esac
 exit 0
 STUB
@@ -54,6 +55,9 @@ check() {
 care_of() { bash "$ctl" status --json alpha | jq -e ".[0].care | $1" >/dev/null; }
 
 check "status before any job: everything unknown" care_of '.backup_bytes == null and .check_ok == null and .errors_24h == null and .cert_not_after == null and .restored_at == null'
+
+check "a site with its backup timer" care_of '.backup_timer == true'
+check "a site without it" eval 'bash "$ctl" status --json beta | jq -e ".[0].care.backup_timer == false" >/dev/null'
 
 db=$KARB_STATE/karb-backups/alpha
 python3 -c 'import sqlite3, sys

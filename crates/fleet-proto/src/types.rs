@@ -36,6 +36,8 @@ pub struct SiteCare {
     /// The newest backup copy of the database, and the oldest one kept.
     pub backup_bytes: Option<u64>,
     pub oldest_backup_bytes: Option<u64>,
+    /// Whether the nightly backup timer is enabled and waiting.
+    pub backup_timer: Option<bool>,
     /// When the oldest copy kept was made.
     pub oldest_backup_at: Option<String>,
     /// Whether the newest backup has the files beside the database.

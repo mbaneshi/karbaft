@@ -756,9 +756,12 @@ EOF
 # sizes of the backup copies. Anything not known is null.
 care_json() {
 	local d=$KARB_STATE/karb-care/$1 b newest oldest db='' first='' first_at='' files=''
-	local checked='' ok='' restored='' cert='' errors=''
+	local checked='' ok='' restored='' cert='' errors='' timer=false
 	b=$(backup_dir "$1")
 	newest=$(newest_backup "$1")
+	# A timer that is not both enabled and waiting makes no copy.
+	if "$SYSTEMCTL" is-enabled --quiet "karb-backup@$1.timer" >/dev/null 2>&1 &&
+		"$SYSTEMCTL" is-active --quiet "karb-backup@$1.timer" >/dev/null 2>&1; then timer=true; fi
 	if [[ -n $newest ]]; then
 		oldest=$(find "$b" -maxdepth 1 -name 'karb-*.db' -type f | sort | head -n 1)
 		db=$(stat -c %s "$newest" 2>/dev/null || true)
@@ -778,13 +781,13 @@ care_json() {
 	fi
 	jq -nc --arg db "$db" --arg first "$first" --arg first_at "$first_at" --arg files "$files" \
 		--arg checked "$checked" --arg ok "$ok" --arg restored "$restored" --arg cert "$cert" \
-		--arg errors "$errors" '
+		--arg errors "$errors" --argjson timer "$timer" '
 		def n: if . == "" then null else tonumber end;
 		def s: if . == "" then null else . end;
 		def b: if . == "" then null else . == "true" end;
 		{backup_bytes: ($db | n), oldest_backup_bytes: ($first | n), oldest_backup: ($first_at | s),
 		 backup_has_files: ($files | b), checked_at: ($checked | s), check_ok: ($ok | b),
-		 restored_at: ($restored | s), cert_not_after: ($cert | s), errors_24h: ($errors | n)}'
+		 restored_at: ($restored | s), cert_not_after: ($cert | s), errors_24h: ($errors | n), backup_timer: $timer}'
 }
 
 cmd_status() {
