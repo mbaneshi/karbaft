@@ -18,6 +18,7 @@
 	import {
 		canCancel,
 		cancelledFrom,
+		changes,
 		linesOf,
 		methodOf,
 		moneyCase,
@@ -99,7 +100,8 @@
 		reasonError = '';
 		dayError = '';
 		try {
-			await runCommand(command, { id, ...input });
+			// What the screen shows goes with the action: it is done only while that holds.
+			await runCommand(command, { id, ...input, seen_state: standing, seen_payment: paymentOf(data) });
 			asking = null;
 			reason = '';
 			toasts.show(ORDERS.moved, 'success');
@@ -114,9 +116,12 @@
 			} else {
 				asking = null;
 				// Someone else moved it, or the move is not allowed any more: show where it stands now.
-				const stale = codes['/state'] === 'move' || codes['/id'] === 'move' || (e instanceof Problem && e.code === 'entity.conflict');
-				refused = stale ? ORDERS.stale : message(e);
+				const moved = codes['/seen_state'] === 'stale';
+				const stale = moved || codes['/state'] === 'move' || codes['/id'] === 'move' || (e instanceof Problem && e.code === 'entity.conflict');
+				const before = data;
 				if (stale) await load();
+				const what = moved ? changes(before, data) : [];
+				refused = what.length ? ORDERS.changed(what.join('؛ ')) : stale ? ORDERS.stale : message(e);
 			}
 		} finally {
 			busy = '';

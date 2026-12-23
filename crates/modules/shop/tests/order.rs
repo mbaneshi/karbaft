@@ -188,7 +188,8 @@ async fn an_order_takes_every_price_from_the_catalogue() {
 async fn no_buyer_value_reaches_the_event_log() {
     let st = store().await;
     let (id, _) = placed(&st).await;
-    st.s.run(
+    act(
+        &st,
         "shop_order.cancel",
         json!({"id": id, "reason": "مریم خواست"}),
     )
@@ -290,28 +291,27 @@ async fn only_the_allowed_moves_are_made() {
     let (id, _) = placed(&st).await;
     let go = |state: &str| json!({"id": id, "state": state});
     for state in ["packed", "sent", "delivered", "new", "cancelled"] {
-        let out = st.s.run("shop_order.set_state", go(state)).await;
+        let out = act(&st, "shop_order.set_state", go(state)).await;
         assert!(
             matches!(out, Err(CommandError::Invalid(_))),
             "new -> {state}"
         );
     }
-    let out =
-        st.s.run("shop_order.confirm_payment", json!({"id": id}))
-            .await
-            .unwrap();
+    let out = act(&st, "shop_order.confirm_payment", json!({"id": id}))
+        .await
+        .unwrap();
     assert_eq!(out["payment_state"], "paid");
     assert!(
-        st.s.run("shop_order.confirm_payment", json!({"id": id}))
+        act(&st, "shop_order.confirm_payment", json!({"id": id}))
             .await
             .is_err()
     );
     for state in ["confirmed", "packed", "sent", "delivered"] {
-        let out = st.s.run("shop_order.set_state", go(state)).await.unwrap();
+        let out = act(&st, "shop_order.set_state", go(state)).await.unwrap();
         assert_eq!(out["state"], state);
     }
     assert!(
-        st.s.run("shop_order.cancel", json!({"id": id, "reason": "دیر"}))
+        act(&st, "shop_order.cancel", json!({"id": id, "reason": "دیر"}))
             .await
             .is_err(),
         "a delivered order cannot be cancelled"
@@ -320,7 +320,8 @@ async fn only_the_allowed_moves_are_made() {
     // A packed order may be handed over; a cancel needs a reason and ends it.
     let (second, _) = placed(&st).await;
     for state in ["confirmed", "packed", "delivered"] {
-        st.s.run(
+        act(
+            &st,
             "shop_order.set_state",
             json!({"id": second, "state": state}),
         )
@@ -329,17 +330,21 @@ async fn only_the_allowed_moves_are_made() {
     }
     let (third, _) = placed(&st).await;
     assert!(
-        st.s.run("shop_order.cancel", json!({"id": third, "reason": " "}))
-            .await
-            .is_err()
-    );
-    let out =
-        st.s.run(
+        act(
+            &st,
             "shop_order.cancel",
-            json!({"id": third, "reason": "پشیمان شد"}),
+            json!({"id": third, "reason": " "})
         )
         .await
-        .unwrap();
+        .is_err()
+    );
+    let out = act(
+        &st,
+        "shop_order.cancel",
+        json!({"id": third, "reason": "پشیمان شد"}),
+    )
+    .await
+    .unwrap();
     assert_eq!(out["state"], "cancelled");
     for command in ["shop_order.set_state", "shop_order.confirm_payment"] {
         let input = if command.ends_with("state") {
@@ -347,7 +352,7 @@ async fn only_the_allowed_moves_are_made() {
         } else {
             json!({"id": third})
         };
-        assert!(st.s.run(command, input).await.is_err(), "{command}");
+        assert!(act(&st, command, input).await.is_err(), "{command}");
     }
 }
 
@@ -420,13 +425,18 @@ async fn an_agent_places_confirms_and_claims_nothing() {
     let st = store().await;
     let (id, token) = placed(&st).await;
     let agent: Actor = st.s.agent();
+    let shown = |mut input: Value| {
+        input["seen_state"] = json!("new");
+        input["seen_payment"] = json!("unpaid");
+        input
+    };
     for (command, input) in [
-        ("shop_order.confirm_payment", json!({"id": id})),
+        ("shop_order.confirm_payment", shown(json!({"id": id}))),
         (
             "shop_order.set_state",
-            json!({"id": id, "state": "confirmed"}),
+            shown(json!({"id": id, "state": "confirmed"})),
         ),
-        ("shop_order.cancel", json!({"id": id, "reason": "x"})),
+        ("shop_order.cancel", shown(json!({"id": id, "reason": "x"}))),
         ("shop_order.create", json!({"data": order(&st, "")})),
     ] {
         let out = st.s.run_as(&agent, command, input).await;
@@ -448,6 +458,14 @@ async fn an_agent_places_confirms_and_claims_nothing() {
     }
     assert_eq!(orders(&st).await, 1);
     assert!(st.s.list("shop_payment_claim").await.is_empty());
+}
+
+/// A person's action from a screen that shows the order as it is now.
+async fn act(store: &Store, command: &str, mut input: Value) -> Result<Value, CommandError> {
+    let row = data(store, input["id"].as_str().unwrap()).await;
+    input["seen_state"] = row["state"].clone();
+    input["seen_payment"] = row["payment_state"].clone();
+    store.s.run(command, input).await
 }
 
 async fn claim(store: &Store, page: &str, digits: &str) -> Result<Value, CommandError> {
@@ -522,7 +540,7 @@ async fn a_claim_is_for_the_order_whose_page_it_was_sent_from() {
     assert!(claim(&st, &format!("orders/{cod}"), "1234").await.is_err());
 
     // A claimed order can be confirmed.
-    st.s.run("shop_order.confirm_payment", json!({"id": id}))
+    act(&st, "shop_order.confirm_payment", json!({"id": id}))
         .await
         .unwrap();
 }
@@ -535,12 +553,17 @@ async fn old_finished_orders_lose_the_buyer_and_keep_the_sale() {
         .await
         .unwrap();
     for state in ["confirmed", "packed", "delivered"] {
-        st.s.run("shop_order.set_state", json!({"id": done, "state": state}))
-            .await
-            .unwrap();
+        act(
+            &st,
+            "shop_order.set_state",
+            json!({"id": done, "state": state}),
+        )
+        .await
+        .unwrap();
     }
     let (cancelled, _) = placed(&st).await;
-    st.s.run(
+    act(
+        &st,
         "shop_order.cancel",
         json!({"id": cancelled, "reason": "مریم"}),
     )
@@ -814,7 +837,8 @@ async fn a_claim_is_written_into_the_orders_own_history_once() {
     assert_eq!(note(&claims[1]).await, false);
     assert_eq!(lines().await.len(), 3);
     // The extra events are not versions: the order can still be changed.
-    st.s.run(
+    act(
+        &st,
         "shop_order.set_state",
         json!({"id": id, "state": "confirmed"}),
     )
@@ -879,10 +903,11 @@ async fn waiting_orders_are_counted_without_naming_any() {
     let (first, token) = placed(&st).await;
     let (second, _) = placed(&st).await;
     let (gone, _) = placed(&st).await;
-    st.s.run("shop_order.cancel", json!({"id": gone, "reason": "x"}))
+    act(&st, "shop_order.cancel", json!({"id": gone, "reason": "x"}))
         .await
         .unwrap();
-    st.s.run(
+    act(
+        &st,
         "shop_order.set_state",
         json!({"id": first, "state": "confirmed"}),
     )
@@ -1016,12 +1041,12 @@ async fn cancelling_keeps_a_payment_to_check_or_return_on_the_count() {
         .await
         .unwrap();
     let (paid, _) = placed(&st).await;
-    st.s.run("shop_order.confirm_payment", json!({"id": paid}))
+    act(&st, "shop_order.confirm_payment", json!({"id": paid}))
         .await
         .unwrap();
     let (unpaid, _) = placed(&st).await;
     for id in [&claimed, &paid, &unpaid] {
-        st.s.run("shop_order.cancel", json!({"id": id, "reason": "x"}))
+        act(&st, "shop_order.cancel", json!({"id": id, "reason": "x"}))
             .await
             .unwrap();
     }
@@ -1045,7 +1070,8 @@ async fn a_cancelled_orders_money_is_closed_by_a_person() {
         .await
         .unwrap();
     let close = async |id: &str, outcome: &str, day: Option<&str>| {
-        st.s.run(
+        act(
+            &st,
             "shop_order.close_money",
             json!({"id": id, "outcome": outcome, "day": day}),
         )
@@ -1062,7 +1088,7 @@ async fn a_cancelled_orders_money_is_closed_by_a_person() {
         id
     };
     let cancel = async |id: &str| {
-        st.s.run("shop_order.cancel", json!({"id": id, "reason": "x"}))
+        act(&st, "shop_order.cancel", json!({"id": id, "reason": "x"}))
             .await
             .unwrap();
     };
@@ -1102,7 +1128,7 @@ async fn a_cancelled_orders_money_is_closed_by_a_person() {
 
     // Money that arrived can be returned, not declared missing.
     let (paid, _) = placed(&st).await;
-    st.s.run("shop_order.confirm_payment", json!({"id": paid}))
+    act(&st, "shop_order.confirm_payment", json!({"id": paid}))
         .await
         .unwrap();
     cancel(&paid).await;
@@ -1124,4 +1150,47 @@ async fn a_cancelled_orders_money_is_closed_by_a_person() {
         .await;
         assert!(out.is_err(), "claimed>{to}");
     }
+}
+
+#[tokio::test]
+async fn an_action_from_an_old_screen_changes_nothing() {
+    let st = store().await;
+    let (id, token) = placed(&st).await;
+    let version = st.s.get("shop_order", &id).await.unwrap()["version"].clone();
+    // The screen showed a new, unpaid order; the buyer then says they paid,
+    // which raises no version.
+    claim(&st, &format!("orders/{token}"), "1234")
+        .await
+        .unwrap();
+    assert_eq!(
+        st.s.get("shop_order", &id).await.unwrap()["version"],
+        version
+    );
+    let before = st.s.get("shop_order", &id).await.unwrap();
+    for (command, mut input) in [
+        ("shop_order.confirm_payment", json!({"id": id})),
+        (
+            "shop_order.set_state",
+            json!({"id": id, "state": "confirmed"}),
+        ),
+        ("shop_order.cancel", json!({"id": id, "reason": "x"})),
+        (
+            "shop_order.close_money",
+            json!({"id": id, "outcome": "nothing_arrived"}),
+        ),
+    ] {
+        // Nothing to show is refused too: an action says what it saw.
+        assert!(st.s.run(command, input.clone()).await.is_err(), "{command}");
+        for (state, payment) in [("new", "unpaid"), ("confirmed", "claimed")] {
+            input["seen_state"] = json!(state);
+            input["seen_payment"] = json!(payment);
+            let err = st.s.run(command, input.clone()).await.unwrap_err();
+            assert_eq!(
+                codes(err),
+                [("/seen_state".to_owned(), "stale".to_owned())],
+                "{command}"
+            );
+        }
+    }
+    assert_eq!(st.s.get("shop_order", &id).await.unwrap(), before);
 }

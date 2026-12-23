@@ -43,16 +43,33 @@ pub struct Standing {
     pub payment_state: PaymentState,
 }
 
-/// Loads the order, lets `change` move it and saves it.
+/// What the screen showed when a person chose an action: it is done only
+/// while the order still stands there. The version alone does not say so, for
+/// a buyer's claim moves the payment without raising it.
+fn still(order: &Order, state: OrderState, payment: PaymentState) -> Result<(), CommandError> {
+    if order.state == state && order.payment_state == payment {
+        return Ok(());
+    }
+    Err(refused(
+        "seen_state",
+        "stale",
+        "the order has changed since it was shown; nothing was done",
+    ))
+}
+
+/// Loads the order, lets `change` move it and saves it, unless it has moved
+/// from `seen`.
 async fn change(
     db: &Db,
     ctx: &Ctx,
     command: &str,
     id: &str,
+    seen: (OrderState, PaymentState),
     change: impl FnOnce(&mut Order) -> Result<(), CommandError>,
 ) -> Result<Standing, CommandError> {
     let mut tx = db.write(command).await?;
     let (mut order, version) = load(&mut tx, id).await?;
+    still(&order, seen.0, seen.1)?;
     change(&mut order)?;
     let standing = Standing {
         state: order.state,
@@ -69,6 +86,10 @@ async fn change(
 pub struct OrderInput {
     /// The order's id.
     pub id: String,
+    /// The order's `state` as the caller last saw it.
+    pub seen_state: OrderState,
+    /// Its `payment_state` as the caller last saw it.
+    pub seen_payment: PaymentState,
 }
 
 pub struct ConfirmPayment {
@@ -85,7 +106,8 @@ impl Command for ConfirmPayment {
     type Output = Standing;
 
     async fn execute(&self, ctx: &Ctx, input: OrderInput) -> Result<Standing, CommandError> {
-        change(&self.db, ctx, Self::NAME, &input.id, |order| {
+        let seen = (input.seen_state, input.seen_payment);
+        change(&self.db, ctx, Self::NAME, &input.id, seen, |order| {
             let open = matches!(
                 order.payment_state,
                 PaymentState::Unpaid | PaymentState::Claimed
@@ -107,6 +129,8 @@ pub struct SetStateInput {
     /// `confirmed`, `packed`, `sent` or `delivered`; cancelling is
     /// `shop_order.cancel`.
     pub state: OrderState,
+    pub seen_state: OrderState,
+    pub seen_payment: PaymentState,
 }
 
 /// The forward moves: each step in turn; a packed order may be handed over
@@ -134,7 +158,8 @@ impl Command for SetState {
     type Output = Standing;
 
     async fn execute(&self, ctx: &Ctx, input: SetStateInput) -> Result<Standing, CommandError> {
-        change(&self.db, ctx, Self::NAME, &input.id, |order| {
+        let seen = (input.seen_state, input.seen_payment);
+        change(&self.db, ctx, Self::NAME, &input.id, seen, |order| {
             if !may_move(order.state, input.state) {
                 return Err(refused("state", "move", "not an allowed move"));
             }
@@ -152,6 +177,8 @@ pub struct CancelInput {
     /// Why; kept on the order, not logged.
     #[schemars(length(min = 1, max = 200))]
     pub reason: String,
+    pub seen_state: OrderState,
+    pub seen_payment: PaymentState,
 }
 
 pub struct Cancel {
@@ -172,7 +199,8 @@ impl Command for Cancel {
         if reason.is_empty() || reason.chars().count() > 200 {
             return Err(refused("reason", "required", "give a reason"));
         }
-        change(&self.db, ctx, Self::NAME, &input.id, |order| {
+        let seen = (input.seen_state, input.seen_payment);
+        change(&self.db, ctx, Self::NAME, &input.id, seen, |order| {
             if matches!(order.state, OrderState::Delivered | OrderState::Cancelled) {
                 return Err(refused(
                     "id",
@@ -205,6 +233,8 @@ pub struct CloseMoneyInput {
     /// The day the money was given back (`YYYY-MM-DD`), for `returned`.
     #[serde(default)]
     pub day: Option<String>,
+    pub seen_state: OrderState,
+    pub seen_payment: PaymentState,
 }
 
 /// Ends the money of a cancelled order, by a person who looked at the account.
@@ -227,6 +257,7 @@ impl Command for CloseMoney {
         let now = timestamp(ctx);
         let mut tx = self.db.write(Self::NAME).await?;
         let (mut order, version) = load(&mut tx, &input.id).await?;
+        still(&order, input.seen_state, input.seen_payment)?;
         let owed = order.state == OrderState::Cancelled
             && match input.outcome {
                 MoneyOutcome::Returned => matches!(

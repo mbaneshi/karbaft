@@ -620,18 +620,20 @@ async fn an_old_order_outlives_the_kernels_sweep_and_loses_only_the_buyer() {
         .await
         .unwrap();
     // One delivered, one cancelled, one still open; all placed three years ago.
+    let mut seen = "new";
     for state in ["confirmed", "packed", "sent", "delivered"] {
         command(
             &t,
             "shop_order.set_state",
-            json!({"id": ids[0], "state": state}),
+            json!({"id": ids[0], "state": state, "seen_state": seen, "seen_payment": "unpaid"}),
         )
         .await;
+        seen = state;
     }
     command(
         &t,
         "shop_order.cancel",
-        json!({"id": ids[1], "reason": "پشیمان شد"}),
+        json!({"id": ids[1], "reason": "پشیمان شد", "seen_state": "new", "seen_payment": "unpaid"}),
     )
     .await;
     sqlx::query(

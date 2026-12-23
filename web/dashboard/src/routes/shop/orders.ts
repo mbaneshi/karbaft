@@ -36,6 +36,14 @@ export function moneyCase(data: Record<string, unknown>): 'claimed' | 'paid' | n
 	return stateOf(data) === 'cancelled' && (p === 'claimed' || p === 'paid') ? p : null;
 }
 
+/** What differs between two readings of one order, in words. */
+export function changes(before: Record<string, unknown>, after: Record<string, unknown>): string[] {
+	const said: string[] = [];
+	if (stateOf(before) !== stateOf(after)) said.push(ORDERS.stateChanged(stateWord(stateOf(before)), stateWord(stateOf(after))));
+	if (paymentOf(before) !== paymentOf(after)) said.push(ORDERS.moneyChanged(moneyWord(before), moneyWord(after)));
+	return said;
+}
+
 export const numberOf = (data: Record<string, unknown>) => faDigits(num(data.number));
 
 /** A queue the owner works through, or one state; empty for every order. */

@@ -1596,13 +1596,12 @@ async fn prepare(w: &World, name: &str) -> Value {
             data["note"] = json!("زنگ بزنید");
             json!({"id": id, "version": 1, "data": data})
         }
-        "shop_order.confirm_payment" => json!({"id": create(w, "shop_order").await}),
-        "shop_order.set_state" => {
-            json!({"id": create(w, "shop_order").await, "state": "confirmed"})
-        }
-        "shop_order.cancel" => {
-            json!({"id": create(w, "shop_order").await, "reason": "پشیمان شد"})
-        }
+        "shop_order.confirm_payment" => json!({"id": create(w, "shop_order").await,
+            "seen_state": "new", "seen_payment": "unpaid"}),
+        "shop_order.set_state" => json!({"id": create(w, "shop_order").await,
+            "state": "confirmed", "seen_state": "new", "seen_payment": "unpaid"}),
+        "shop_order.cancel" => json!({"id": create(w, "shop_order").await,
+            "reason": "پشیمان شد", "seen_state": "new", "seen_payment": "unpaid"}),
         // A cancelled order whose buyer says they paid.
         "shop_order.close_money" => {
             let id = create(w, "shop_order").await;
@@ -1614,7 +1613,8 @@ async fn prepare(w: &World, name: &str) -> Value {
             .execute(&w.state.pool)
             .await
             .unwrap();
-            json!({"id": id, "outcome": "nothing_arrived"})
+            json!({"id": id, "outcome": "nothing_arrived",
+                "seen_state": "cancelled", "seen_payment": "claimed"})
         }
         "shop_order.waiting" => json!({}),
         "shop_order.note_claim" => json!({"entity_type": "shop_payment_claim",

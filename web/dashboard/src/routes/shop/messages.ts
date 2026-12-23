@@ -137,6 +137,9 @@ export const ORDERS = bilingual({
 	nothingLeft: 'کاری برای این سفارش نمانده است.',
 	readOnly: 'شما این سفارش را می‌بینید، اما اجازهٔ تغییر آن را ندارید.',
 	stale: 'این کار روی سفارش دیگر ممکن نیست. سفارش تازه شد؛ دوباره نگاه کنید.',
+	changed: (what: string) => `سفارش در این فاصله تغییر کرده بود و کاری انجام نشد. ${what}. دوباره نگاه کنید.`,
+	stateChanged: (from: string, to: string) => `وضعیت از «${from}» به «${to}» رفته است`,
+	moneyChanged: (from: string, to: string) => `پرداخت از «${from}» به «${to}» رفته است`,
 	moved: 'ثبت شد.',
 
 	lines: 'کالاها',

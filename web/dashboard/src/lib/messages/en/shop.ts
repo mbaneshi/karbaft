@@ -133,6 +133,9 @@ export const ORDERS = {
 	nothingLeft: 'Nothing is left to do for this order.',
 	readOnly: 'You can see this order, but you are not allowed to change it.',
 	stale: 'This can no longer be done to the order. It has been reloaded; look again.',
+	changed: (what: string) => `The order had changed, so nothing was done. ${what}. Look again.`,
+	stateChanged: (from: string, to: string) => `Its state went from "${from}" to "${to}"`,
+	moneyChanged: (from: string, to: string) => `Its payment went from "${from}" to "${to}"`,
 	moved: 'Recorded.',
 
 	lines: 'Products',

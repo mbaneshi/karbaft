@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from '@testing-library/svelte';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
@@ -299,7 +299,13 @@ describe('the order page', () => {
 		scope.getByRole('button', { name: ORDERS.returnMoney }).click();
 		(await screen.findByRole('button', { name: ORDERS.returnYes })).click();
 		await waitFor(() =>
-			expect(commands.runCommand).toHaveBeenCalledWith('shop_order.close_money', { id: 'o1', outcome: 'returned', day: expect.stringMatching(/^\d{4}-\d\d-\d\d$/) })
+			expect(commands.runCommand).toHaveBeenCalledWith('shop_order.close_money', {
+				id: 'o1',
+				outcome: 'returned',
+				day: expect.stringMatching(/^\d{4}-\d\d-\d\d$/),
+				seen_state: 'cancelled',
+				seen_payment: 'claimed'
+			})
 		);
 	});
 
@@ -310,8 +316,25 @@ describe('the order page', () => {
 		);
 		scope.getByRole('button', { name: ORDERS.move.confirmed }).click();
 		await screen.findByText(ORDERS.stale);
-		expect(commands.runCommand).toHaveBeenCalledWith('shop_order.set_state', { id: 'o1', state: 'confirmed' });
+		expect(commands.runCommand).toHaveBeenCalledWith('shop_order.set_state', { id: 'o1', state: 'confirmed', seen_state: 'new', seen_payment: 'unpaid' });
 		expect(entities.getEntity).toHaveBeenCalledTimes(2);
+	});
+
+	it('an action from an old screen is not done: what changed is said and the order is shown fresh', async () => {
+		const scope = await show({});
+		vi.mocked(entities.getEntity).mockResolvedValue(order('o1', { payment_state: 'paid' }));
+		vi.mocked(commands.runCommand).mockRejectedValue(
+			new Problem({ status: 422, code: 'validation.failed', title: '', detail: '', error_codes: { '/seen_state': 'stale' } })
+		);
+		scope.getByRole('button', { name: ORDERS.cancel }).click();
+		const dialog = await screen.findByRole('dialog');
+		expect(dialog.textContent).not.toContain(ORDERS.cancelPaid);
+		within(dialog).getByRole('textbox', { name: ORDERS.reason });
+		await fireEvent.input(within(dialog).getByRole('textbox', { name: ORDERS.reason }), { target: { value: 'x' } });
+		within(dialog).getByRole('button', { name: ORDERS.cancelYes }).click();
+		const said = await screen.findByRole('alert');
+		expect(said.textContent).toContain(ORDERS.moneyChanged(ORDERS.money.unpaid, ORDERS.money.paid));
+		expect(screen.queryByRole('button', { name: ORDERS.confirmPayment })).toBeNull();
 	});
 
 	it('keeps the buyer out of the page’s title', async () => {
