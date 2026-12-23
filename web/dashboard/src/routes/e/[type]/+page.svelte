@@ -5,7 +5,7 @@
 	import { listEntities } from '$lib/api/entities';
 	import { modules } from '$lib/api/modules';
 	import { NETWORK_ERROR, Problem } from '$lib/api';
-	import { Button, EmptyState, ErrorPanel, PageHeader, Skeleton, TextField } from '$lib/components';
+	import { Button, EmptyState, ErrorPanel, Link, PageHeader, Skeleton, TextField } from '$lib/components';
 	import { DataTable, type TableColumn, type TableQuery } from '$lib/components/data';
 	import RowPanel from './RowPanel.svelte';
 	import NewFromTemplate from '$lib/widgets/NewFromTemplate.svelte';
@@ -36,6 +36,10 @@
 	let shown: Row[] = [];
 
 	const type = $derived(page.params.type ?? '');
+	/** `?status=new`: only the rows of that status, as a link from a message asks (the morning brief). */
+	const wanted = $derived(page.url?.searchParams.get('status') ?? '');
+	const statusField = $derived(info?.schema?.properties?.status as { enum?: string[]; 'x-labels'?: string[] } | undefined);
+	const only = $derived(statusField?.enum?.includes(wanted) ? wanted : '');
 	const guide = $derived(guideFor(`/e/${type}`));
 
 	$effect(() => {
@@ -98,8 +102,17 @@
 	const load = $derived.by(() => {
 		const t = type;
 		const search = q;
+		const status = only;
 		return async (tq: TableQuery) => {
 			try {
+				if (status) {
+					const all = await listStatus(t, status, search, tq);
+					const from = Number(tq.after ?? 0);
+					const to = from + (tq.limit ?? all.length);
+					const rows = all.slice(from, to).map(toRow);
+					shown = rows;
+					return { rows, next: to < all.length ? String(to) : null };
+				}
 				const res = await listEntities(t, {
 					q: search || undefined,
 					after: tq.after,
@@ -115,6 +128,26 @@
 			}
 		};
 	});
+
+	/** The list API has no status filter: every page is read, then filtered here. */
+	async function listStatus(t: string, status: string, search: string, tq: TableQuery): Promise<EntityRow[]> {
+		const found: EntityRow[] = [];
+		const titles: Record<string, string> = {};
+		let after: string | undefined;
+		do {
+			const res = await listEntities(t, {
+				q: search || undefined,
+				after,
+				limit: 200,
+				...(tq.sort === 'updated_at' ? { sort: 'updated_at' as const, desc: !!tq.desc } : {})
+			});
+			found.push(...res.items.filter((r) => (r.data.status ?? 'new') === status));
+			Object.assign(titles, res.ref_titles ?? {});
+			after = res.next ?? undefined;
+		} while (after);
+		refTitles = titles;
+		return found;
+	}
 
 	function onsearch() {
 		clearTimeout(timer);
@@ -186,6 +219,13 @@
 			<Button variant="primary" icon="plus" onclick={() => goto(`${base}/e/${type}/new`)}>{ENTITIES.create(info!.label)}</Button>
 		{/snippet}
 	</PageHeader>
+
+	{#if only}
+		<p class="only" role="status">
+			{ENTITIES.onlyStatus(statusField?.['x-labels']?.[statusField.enum?.indexOf(only) ?? -1] ?? only)}
+			<Link href="{base}/e/{type}">{ENTITIES.showAll}</Link>
+		</p>
+	{/if}
 
 	<form class="search" role="search" aria-label={ENTITIES.searchIn(info.label_plural)} onsubmit={applyNow}>
 		<TextField id="entity-search" type="search" label={ENTITIES.search} hint={ENTITIES.searchHint} bind:value={typed} oninput={onsearch} />
