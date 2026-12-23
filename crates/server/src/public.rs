@@ -1,5 +1,6 @@
 //! The public site: pages, blog, theme static files, form submissions.
 
+use crate::phone_ui::PhoneSettings;
 use crate::style::StyleUse;
 use crate::{
     analytics::{self, Visit},
@@ -324,15 +325,27 @@ pub(crate) async fn base_ctx_in(
         member_login => state.end_users.enabled() && state.end_users.sms_ready(),
         ..site_info
     };
+    let phone = state
+        .settings
+        .get_typed::<PhoneSettings>()
+        .await
+        .unwrap_or_else(|e| {
+            tracing::warn!(error = %e, "phone settings unreadable; the features stay off");
+            PhoneSettings::default()
+        });
     let (header, footer) = render_chrome(
         state,
+        phone.fold_menu,
         &chrome,
         &site_info,
         &nav_pages,
         (has_posts, &blog_href),
         pl.lang,
     );
+    let bar = phone.bar(&pl.prefix, pl.lang);
     let site = context! {
+        bar => bar,
+        fold => phone.fold_menu,
         nav_pages => nav_pages,
         has_posts => has_posts,
         header => header,
@@ -460,6 +473,7 @@ fn render_slot(state: &AppState, slot: &Node, extra: Value) -> Option<Value> {
 /// The header and footer slots as HTML (`site.header`, `site.footer`).
 fn render_chrome(
     state: &AppState,
+    fold: bool,
     chrome: &ChromeSettings,
     site: &Value,
     nav_pages: &[Value],
@@ -482,7 +496,7 @@ fn render_chrome(
     let header = render_slot(
         state,
         &chrome.header_block(),
-        context! { site => site.clone(), menu => menu.clone() },
+        context! { site => site.clone(), menu => menu.clone(), fold => fold },
     );
     let footer = render_slot(
         state,
