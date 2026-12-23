@@ -18,6 +18,8 @@ pub fn t(lang: Lang, key: &str) -> &'static str {
         "privacy" => ("حریم خصوصی", "الخصوصية", "Privacy"),
         "admin_login" => ("ورود مدیر", "دخول المدير", "Admin sign-in"),
         "member_login" => ("ورود کاربران", "دخول المستخدمين", "Sign in"),
+        "palettes_legend" => ("رنگ‌بندی صفحه", "ألوان الصفحة", "Page colours"),
+        "palettes_own" => ("پیش‌فرض", "الافتراضي", "Default"),
         "dark_mode" => ("حالت تیره", "الوضع الداكن", "Dark mode"),
         "credit" => (
             "طراحی و توسعه:",

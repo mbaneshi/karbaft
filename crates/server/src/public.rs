@@ -771,6 +771,7 @@ fn render_node<'a>(
             "divider" => uses.push(StyleUse::Primitive { type_: "divider" }),
             "paragraph" => uses.push(StyleUse::Primitive { type_: "paragraph" }),
             "drawing" => uses.push(StyleUse::Primitive { type_: "drawing" }),
+            "palettes" => uses.push(StyleUse::Primitive { type_: "palettes" }),
             _ => {}
         }
         html
@@ -1116,6 +1117,8 @@ pub(crate) async fn render_page_in(
     let mut page_css = crate::style::node_css(&resolved.scales(), &uses);
     page_css += &crate::style::schemes_css(&resolved, &surfaces);
     page_css += &crate::style::joins_css(&resolved.scales(), &page.doc.sections);
+    page_css += &crate::style::palettes_css(&resolved, page.doc.blocks());
+    page_css += &crate::style::text_fill_css(&resolved, &page.doc);
     let (site, theme) = base_ctx_in(state, Some(&resolved), site_draft, pl).await;
     let page_css = Value::from_safe_string(page_css);
     match state.renderer.render(

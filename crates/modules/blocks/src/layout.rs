@@ -42,6 +42,12 @@ const SIZED: Layout = Layout {
     style: &["size"],
 };
 
+/// A heading: `size`, and `text_fill`, its letters filled with a blend.
+const HEADED: Layout = Layout {
+    accepts: Accepts::Nothing,
+    style: &["size", "text_fill"],
+};
+
 fn container(style: &'static [&'static str]) -> Layout {
     Layout {
         accepts: Accepts::PageBlocks,
@@ -150,7 +156,7 @@ pub(crate) fn defs() -> Vec<BlockDef> {
             "One heading line, level 1 to 4 (1 is the page's main heading, use it once when the page has no hero); its text may link somewhere (href).",
             schema_of::<HeadingProps>(),
             one("blocks/heading.html", "یک تیتر.", "A heading."),
-            SIZED,
+            HEADED,
         ),
         def(
             "button",
@@ -184,6 +190,20 @@ pub(crate) fn defs() -> Vec<BlockDef> {
             "A small picture of strokes and shapes, named by `name`, that draws itself once and rests, in the site's own colours. `label` says what it shows; leave it out when it only decorates. `start` load plays it as the page opens (use it on the first screen); view (the default) plays it as it comes into view. `pace` brisk or calm (the default) sets how fast it draws. `start` load plays once on opening and rests; view draws along with the scroll and undraws on the way back; unset is load in the first section and view below.",
             schema_of::<DrawingProps>(),
             one("blocks/drawing.html", "یک نقاشی.", "A drawing."),
+            Layout::LEAF,
+        ),
+        def(
+            "palettes",
+            "رنگ‌بندی",
+            "چند نمونه رنگ که با یک ضربه رنگ‌های همین صفحه را عوض می‌کنند.",
+            "sun",
+            "A few swatches: a tap repaints the page in one of two to six palettes, for this page only (a reload or leaving it returns the site's own), with no script. Sections painted with one of the site's tones or blends keep those colours, so a page built from them changes little; one block to a page; not drawn in print or forced colours. Each palette names a primary and an accent colour the site already has (`own`, or `tone-1` to `tone-6` of its palette), never a colour value. A browser that cannot do it does not draw the block; the site's own palette is always the first choice.",
+            schema_of::<PalettesProps>(),
+            one(
+                "blocks/palettes.html",
+                "چند رنگ‌بندی برای انتخاب.",
+                "Swatches that repaint the page.",
+            ),
             Layout::LEAF,
         ),
         def(
