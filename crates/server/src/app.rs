@@ -193,6 +193,8 @@ pub fn capabilities(config: &Config) -> anyhow::Result<Capabilities> {
 pub fn capabilities_and_gates(
     config: &Config,
 ) -> anyhow::Result<(Capabilities, Vec<Arc<SmsGate>>)> {
+    // A provider may carry the brand's name: the brand is read first.
+    crate::brand::install_for(config)?;
     let mut caps = Capabilities::default();
     let mut gates = Vec::new();
     if let Some(b) = &config.bale {
@@ -270,13 +272,16 @@ pub fn capabilities_and_gates(
         "[zibal] and [zarinpal] are both set: a site has one payment provider"
     );
     if let Some(z) = &config.zarinpal {
-        caps = caps.with_payments(Arc::new(Zarinpal::new(
-            z.merchant.clone(),
-            z.api_base
-                .clone()
-                .unwrap_or_else(karb_provider_zarinpal::default_api_base),
-            Duration::from_secs(z.timeout_secs),
-        )?));
+        caps = caps.with_payments(Arc::new(
+            Zarinpal::new(
+                z.merchant.clone(),
+                z.api_base
+                    .clone()
+                    .unwrap_or_else(karb_provider_zarinpal::default_api_base),
+                Duration::from_secs(z.timeout_secs),
+            )?
+            .named(crate::brand::current().payment_name()),
+        ));
     }
     if let Some(z) = &config.zibal {
         caps = caps.with_payments(Arc::new(Zibal::new(
@@ -769,6 +774,9 @@ async fn build_parts(
     modules: Vec<Box<dyn Module>>,
     caps: Capabilities,
 ) -> anyhow::Result<(AppState, crate::engine::EngineBoot)> {
+    // Before anything shows a name: a brand folder that cannot be read stops
+    // the start here.
+    crate::brand::install_for(&config)?;
     // The page blocks every site has, before any page or module block is read.
     karb_modules::install_catalogue();
     let pool = db::open(&config.data_dir).await?;

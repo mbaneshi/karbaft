@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { setReadOnly } from '$lib/readOnly';
+	import { loadBrandName } from '$lib/brand';
 	import '$lib/tokens/tokens.css';
 	import '$lib/components/kit.css';
 	import '$lib/components/overlays.css';
@@ -82,6 +83,7 @@
 				ctx = { groups, entities, perms: user.perms, modules: enabled.map((m) => m.id), locked };
 				username = user.username;
 				ready = true;
+				loadBrandName();
 				siteInfo().then(
 					(s) => {
 						siteName = s.site_name || KIT.home;

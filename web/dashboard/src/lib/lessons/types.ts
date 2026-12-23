@@ -25,7 +25,7 @@ export interface Lesson {
 	steps: string[];
 	/** What the owner does. */
 	yours: string[];
-	/** What Karbaft does. */
+	/** What we do. */
 	ours: string[];
 	/** 2 to 4 words, each with one plain line. */
 	words: { term: string; meaning: string }[];

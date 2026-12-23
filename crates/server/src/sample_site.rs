@@ -164,9 +164,6 @@ pub(crate) async fn noindex(mut res: Response) -> Response {
     res
 }
 
-/// Where a visitor's "a person wants a site" goes instead.
-const CONTACT: &str = "https://karbaft.ir/contact";
-
 /// The public sample's one gate. With the switch off the request passes
 /// untouched. With it on, the answer says so, and a request that could write
 /// is answered here unless [`open`] names it, its body never read.
@@ -325,14 +322,22 @@ async fn discarded(state: &AppState, parts: &Parts) -> Response {
         return Problem::new(StatusCode::FORBIDDEN, "sample.discarded", message).into_response();
     }
     let (site, theme) = base_ctx_in(state, None, None, &pl).await;
+    // Where a visitor's "a person wants a site" goes instead: the brand's
+    // support page, when it has one.
+    let brand = crate::brand::current();
+    let code = match pl.lang {
+        karb_core::text::Lang::Fa => "fa",
+        karb_core::text::Lang::Ar => "ar",
+        _ => "en",
+    };
     // A Portuguese sample is another brand's: no link to ours.
     let link = match pl.lang {
-        karb_core::text::Lang::Pt => "",
-        l => crate::wording::t(l, "sample_contact"),
+        karb_core::text::Lang::Pt => String::new(),
+        l => brand.fill(crate::wording::t(l, "sample_contact"), code),
     };
     match state.renderer.render(
         "sample_notice.html",
-        context! { site, theme, message, link, contact => CONTACT },
+        context! { site, theme, message, link, contact => brand.support() },
     ) {
         Ok(html) => (
             [(header::CACHE_CONTROL, HeaderValue::from_static("no-store"))],

@@ -290,6 +290,13 @@ impl Command for Sent {
 /// The same texts `sites/first-contact/pack.json` applies (a test holds them equal).
 const STARTERS: &str = include_str!("first_contact_texts.json");
 
+static BRAND: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+
+/// The site's brand name, for the `{brand}` in the starting texts.
+pub fn install_brand_name(name: &str) {
+    let _ = BRAND.set(name.to_owned());
+}
+
 #[derive(Debug, Deserialize, JsonSchema)]
 pub struct StartersInput {}
 
@@ -308,7 +315,10 @@ impl Command for Starters {
 
     async fn execute(&self, ctx: &Ctx, _: StartersInput) -> Result<Value, CommandError> {
         person(ctx, Self::NAME)?;
-        let texts: Vec<Value> = serde_json::from_str(STARTERS).map_err(anyhow::Error::from)?;
+        let texts: Vec<Value> = serde_json::from_str(
+            &STARTERS.replace("{brand}", BRAND.get().map_or("", String::as_str)),
+        )
+        .map_err(anyhow::Error::from)?;
         let mut tx = self.db.write(Self::NAME).await?;
         let mut added = 0;
         for data in texts {

@@ -484,8 +484,10 @@ impl Follower<'_> {
             return Err("token unusable");
         }
         let text = format!(
-            "کاربافت: سایت «{}» ساخته شد. برای گذاشتن رمز ورود این پیوند را باز کنید (یک بار، تا ۷۲ ساعت):\nhttps://{}.{zone}/admin/setup?token={token}",
-            r.business_name, r.site
+            "{}: سایت «{}» ساخته شد. برای گذاشتن رمز ورود این پیوند را باز کنید (یک بار، تا ۷۲ ساعت):\nhttps://{}.{zone}/admin/setup?token={token}",
+            crate::brand::current().local_name("fa"),
+            r.business_name,
+            r.site
         );
         // The error's kind only: a provider message could echo the text.
         self.sms
@@ -638,7 +640,7 @@ mod tests {
     fn blockers_name_only_what_is_missing() {
         assert_eq!(provision_blockers(None, false), [BLOCKER_ZONE, BLOCKER_SMS]);
         assert_eq!(provision_blockers(None, true), [BLOCKER_ZONE]);
-        assert_eq!(provision_blockers(Some("karbaft.ir"), false), [BLOCKER_SMS]);
-        assert!(provision_blockers(Some("karbaft.ir"), true).is_empty());
+        assert_eq!(provision_blockers(Some("example.ir"), false), [BLOCKER_SMS]);
+        assert!(provision_blockers(Some("example.ir"), true).is_empty());
     }
 }

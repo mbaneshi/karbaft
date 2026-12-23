@@ -1,4 +1,4 @@
-//! Redirects for old addresses (NC-14, #438). When a site moves onto Karbaft
+//! Redirects for old addresses (NC-14, #438). When a site moves onto karb
 //! its old addresses keep answering: 301 to the new address, or 410 when the
 //! page is gone for good. A rule is only looked at where the site would
 //! otherwise answer 404, so a live page can never be hidden by one.
