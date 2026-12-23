@@ -432,3 +432,46 @@ Answered one question at a time. Where an answer differs from §10.3's recommend
 | Q16 | **Changed: `provision`, `job`, `suspend` and `resume`.** Suspend stops the site's unit and serves a "paused" page through its route; resume starts it again. Nothing is deleted. Proposed limit, to be confirmed in review: suspend and resume act only on sites that `provision` created (demos and trials), never on a site provisioned by hand (today: taban, yousefi, implantrescue and the others in `/etc/karb/instances`). `upgrade`, `backup` and `restart` stay as §7 left them. |
 
 **Hosts, checked read-only on 2026-12-14 with the founder's go** (arvan-box, nothing changed): 32 GB of 47 GB free, about 10 GB of memory available, load near 0; nine sites running, all provisioned by hand, ports 18310–18620, each with a daily backup timer; **no `karb-agent` unit and no WireGuard interface**, so §7 steps 1–3 are not installed yet; `/etc/karb/ctl.env` holds one key (`TRAEFIK_DYNAMIC`), so the port range, zone and limits of Q11 and Q14 are new keys; leftovers from the H0 drills (`h0-a`, `h0-b`) and the old `ground` routes remain (#173).
+
+### 10.9 Amendment: the request carries the client's details and a look (2026-12-22)
+
+A demo built from the business name and the city alone still shows the pack's sample phone, address and hours. The request may now also carry what the business shows on its site, and one of the pack's looks. Nothing else in §10 changes: the same verb, the same spool, the same two files, no new channel.
+
+**What is added, all optional**
+
+| Field | Where it travels | Form |
+|---|---|---|
+| `phone` (public landline), `mobile` (public mobile) | vars file | digits, `+`, `-` and spaces, 4 to 20 characters |
+| `address` | vars file | one line, at most 200 characters |
+| `map_link` | vars file | an `https://` link with no space, at most 300 characters |
+| `instagram` | vars file | the page's name, `@name` or its `instagram.com` address |
+| `hours` | vars file | one line, at most 80 characters |
+| `tagline` | vars file | one line, at most 100 characters |
+| `look` | job file, a line `look=<id>` after `release` | `^[a-z][a-z0-9-]{1,30}$`, never `default` |
+
+The limits are the ones `karb pack apply --vars` already enforces (`VAR_KEYS` in `crates/server/src/pack.rs`); a test keeps the two lists equal. Every value is still one line with no control character, and the vars file still fits in 2048 bytes: a request whose file would be larger is refused whole, never cut.
+
+**The owner's mobile is not one of them.** In the control room the request keeps `phone` for the owner's own mobile, which receives the setup link and never reaches a host (Q15). The public numbers are separate fields there, `public_phone` and `public_mobile`, with their own labels on the form; only those two are written to the vars file, under the pack's keys `phone` and `mobile`.
+
+**Q9 still holds.** The details are free text, so they go in the vars file root never reads. The look is an id from a fixed pattern, so it goes in the job file like the pack and the release.
+
+**The look is checked before anything is built**, in two places:
+
+1. The control room refuses a look the chosen pack does not offer when the request is made, with a message on the form. It knows the looks of the packs in this repository from a table a test keeps equal to `packs/`.
+2. The runner's preflight asks the host's own copy of the pack, with the release that will apply it: `karb-ctl pack-looks <binary> <pack>` runs `karb pack directions` as a throwaway user with no site. A look the pack does not have, or a pack whose looks cannot be read, refuses the job at `preflight`, before a name or a port is taken.
+
+`karb-ctl pack-apply <site> <pack> [vars-file|-] [look]` then passes the look to `karb pack apply --direction`.
+
+**Versions that differ.** Every new field has a default, so each pair still understands the other:
+
+| Control room | Agent and runner | What happens |
+|---|---|---|
+| new | new | details and look applied |
+| old | new | the request has neither; the site is built as before |
+| new | old agent | the agent ignores what it does not know; the site is built without the details and in the pack's default look |
+| new | new agent, old runner | a job with a look is refused at `preflight` (the old runner does not know the line); a job without one runs, and details fail at `pack_applied` only if the site's release is older than the packs' seven detail keys |
+
+The `provision` verb reports version 2 in the agent's capabilities, so the difference is visible.
+
+**Installing it** means a new agent and a new runner and `karb-ctl` on the host, which is a production step and needs the founder's go (§10.6).
+

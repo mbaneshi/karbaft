@@ -20,6 +20,7 @@ pub mod mathml;
 pub mod module_pages;
 pub mod origin;
 pub mod pack;
+pub mod pack_demo;
 pub mod pages_cli;
 pub mod pay;
 pub mod phone_codes;

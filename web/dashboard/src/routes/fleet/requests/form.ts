@@ -19,6 +19,78 @@ export const PACKS: { id: string; label: string; about: string }[] = [
 	{ id: 'professional', label: 'خدمات حرفه‌ای', about: 'دفتر خدماتی عمومی، فرم تماس' }
 ];
 
+/**
+ * The looks each pack offers besides the pack as written (`karb pack
+ * directions`): the id, and the label and note the pack gives it. A pack not
+ * listed has none. A test keeps this in step with `packs/`.
+ */
+export const LOOKS: Record<string, { id: string; label: string; about: string }[]> = {
+	dental: [
+		{ id: 'calm', label: 'آرام و روشن', about: 'آبی ملایم با خط استعداد؛ آغاز صفحه وسط‌چین و خدمات به‌صورت فهرست.' },
+		{ id: 'warm', label: 'گرم و خانوادگی', about: 'رنگ‌های گرم با تیتر لاله‌زار؛ نظر مراجعان به‌صورت نقل‌قول و پرسش‌ها باز.' }
+	],
+	'dental-leads': [
+		{ id: 'calm', label: 'آرام و روشن', about: 'آبی ملایم با خط استعداد؛ آغاز صفحه وسط‌چین و خدمات به‌صورت فهرست.' },
+		{ id: 'warm', label: 'گرم و خانوادگی', about: 'رنگ‌های گرم با تیتر لاله‌زار؛ نظر مراجعان به‌صورت نقل‌قول و پرسش‌ها باز.' }
+	],
+	engineering: [
+		{ id: 'blueprint', label: 'نقشه‌ای', about: 'آبی نقشه با تیتر پررنگ؛ آغاز صفحهٔ ساده و خدمات به‌صورت فهرست.' },
+		{ id: 'earth', label: 'خاکی', about: 'قهوه‌ای و سبز با خط مرکزی؛ آغاز صفحه وسط‌چین و پرسش‌ها باز.' }
+	]
+};
+
+/** The looks of one pack; empty when it has none. */
+export function looksOf(pack: string): { id: string; label: string; about: string }[] {
+	return LOOKS[pack] ?? [];
+}
+
+/**
+ * What the site shows about the business, each optional. `public_phone` and
+ * `public_mobile` are the numbers visitors call: never the owner's own
+ * mobile, which only receives the sign-in link.
+ */
+export const DETAIL_FIELDS = ['public_phone', 'public_mobile', 'address', 'map_link', 'instagram', 'hours', 'tagline'] as const;
+export type DetailField = (typeof DETAIL_FIELDS)[number];
+
+/** The longest value of each detail, in characters (the server's and the pack's limits). */
+export const DETAIL_MAX: Record<DetailField, number> = {
+	public_phone: 20,
+	public_mobile: 20,
+	address: 200,
+	map_link: 300,
+	instagram: 100,
+	hours: 80,
+	tagline: 100
+};
+
+/** Whether one detail is in the form the server takes; a blank always is (it is left out). */
+export function detailOk(field: DetailField, value: string): boolean {
+	const v = value.trim();
+	if (!v) return true;
+	// eslint-disable-next-line no-control-regex
+	if ([...v].length > DETAIL_MAX[field] || /[\u0000-\u001f\u007f-\u009f]/.test(v)) return false;
+	switch (field) {
+		case 'public_phone':
+		case 'public_mobile': {
+			const n = asciiDigits(v);
+			return n.length >= 4 && /\d/.test(n) && /^[\d+\- ]+$/.test(n);
+		}
+		case 'map_link':
+			return /^https:\/\/[^\s"<>]+$/.test(v);
+		case 'instagram':
+			return /^[A-Za-z0-9._]{1,30}$/.test(v.replace(/^https:\/\/(www\.)?instagram\.com\//, '').replace(/\/+$/, '').replace(/^@/, ''));
+		default:
+			return true;
+	}
+}
+
+/** The details to send: trimmed, the blank ones left out. */
+export function detailsToSend(values: Record<DetailField, string>): Partial<Record<DetailField, string>> {
+	const out: Partial<Record<DetailField, string>> = {};
+	for (const f of DETAIL_FIELDS) if (values[f].trim()) out[f] = values[f].trim();
+	return out;
+}
+
 /** Never a customer site name (the job runner's `BUILTIN_RESERVED`). */
 export const RESERVED = ['www', 'api', 'admin', 'mail', 'smtp', 'imap', 'pop', 'ftp', 'ns1', 'ns2', 'root', 'karb', 'karbaft', 'agent', 'hub', 'control', 'status', 'traefik'];
 

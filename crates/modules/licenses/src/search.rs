@@ -86,14 +86,23 @@ pub fn score(entry: Folded<'_>, query: &str) -> Option<f64> {
     Some(score - length as f64 / 120.0)
 }
 
-/// Persian letters in alphabet order (after [`normalize_fa`] no other form of
-/// them is left).
-const ALPHABET: &str = "ءابپتثجچحخدذرزژسشصضطظعغفقکگلمنوهی";
+/// Stands for «آ» while a text is folded for sorting: [`normalize_fa`] turns
+/// «آ» into «ا», but the alphabet has it as its own first letter.
+const MADDA: char = '\u{0672}';
 
-/// A sort key that puts folded Persian text in alphabet order: پ after ب, گ
-/// after ک, which plain code-point order does not.
-pub fn fa_key(folded: &str) -> Vec<u32> {
-    folded
+/// Persian letters in alphabet order: «آ» (as [`MADDA`]) first, then «ا» and
+/// the hamza, as Persian dictionaries and CLDR's `fa` collation have them.
+const ALPHABET: &str = "\u{0672}اءبپتثجچحخدذرزژسشصضطظعغفقکگلمنوهی";
+
+/// A sort key that puts Persian text in alphabet order: «آگهی» before
+/// «اجازه», پ after ب, گ after ک, which plain code-point order does not.
+/// Spelling variants, marks and punctuation are folded as for search.
+pub fn sort_key(text: &str) -> Vec<u32> {
+    let kept: String = text
+        .chars()
+        .map(|c| if c == 'آ' { MADDA } else { c })
+        .collect();
+    normalize_fa(&kept)
         .chars()
         .map(|c| match ALPHABET.chars().position(|a| a == c) {
             Some(i) => 0x11_0000 + i as u32,
@@ -106,7 +115,7 @@ pub fn fa_key(folded: &str) -> Vec<u32> {
 pub fn by_score(a: (f64, &str), b: (f64, &str)) -> Ordering {
     b.0.partial_cmp(&a.0)
         .unwrap_or(Ordering::Equal)
-        .then_with(|| fa_key(a.1).cmp(&fa_key(b.1)))
+        .then_with(|| sort_key(a.1).cmp(&sort_key(b.1)))
 }
 
 #[cfg(test)]
@@ -213,11 +222,19 @@ mod tests {
 
     #[test]
     fn the_sort_key_follows_the_persian_alphabet() {
-        let mut words = vec!["گل", "کار", "پدر", "بار", "ژاله", "زر", "یک", "وام", "هنر"];
-        words.sort_by_key(|w| fa_key(w));
+        let mut words = vec![
+            "گل", "کار", "پدر", "بار", "ژاله", "زر", "یک", "وام", "هنر", "ابر", "آب",
+        ];
+        words.sort_by_key(|w| sort_key(w));
         assert_eq!(
             words,
-            ["بار", "پدر", "زر", "ژاله", "کار", "گل", "وام", "هنر", "یک"]
+            [
+                "آب", "ابر", "بار", "پدر", "زر", "ژاله", "کار", "گل", "وام", "هنر", "یک"
+            ]
         );
+        // «آ» is a letter of its own, before «ا», wherever it stands.
+        assert!(sort_key("تصویر آگهی تأسیس") < sort_key("تصویر اجازه اشتغال"));
+        // Spelling variants sort as one.
+        assert_eq!(sort_key("لبنيات ارگانيك"), sort_key("لبنیات ارگانیک"));
     }
 }

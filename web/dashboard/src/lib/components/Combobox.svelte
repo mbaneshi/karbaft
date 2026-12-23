@@ -27,8 +27,12 @@
 		error?: string;
 		required?: boolean;
 		disabled?: boolean;
-		/** Search elsewhere (e.g. on the server): called with the typed text, and `options` are shown as given. */
-		onsearch?: (q: string) => void;
+		/**
+		 * Search elsewhere (e.g. on the server): called with the typed text, and `options` are shown as given.
+		 * When the list closes after typing it is called with `''` and `closed` true: the search starts over,
+		 * but the user erased nothing.
+		 */
+		onsearch?: (q: string, closed?: boolean) => void;
 	} = $props();
 
 	let search = $state('');
@@ -45,12 +49,13 @@
 			type="single"
 			bind:value
 			bind:open
+			allowDeselect={!required}
 			items={filtered}
 			{disabled}
 			onOpenChange={(o) => {
 				if (!o && search !== '') {
 					search = '';
-					onsearch?.('');
+					onsearch?.('', true);
 				}
 			}}
 		>

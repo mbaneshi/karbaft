@@ -60,6 +60,7 @@ export const OVERVIEW = bilingual({
 	visitsToday: 'بازدیدکنندهٔ امروز',
 	failed: 'ارسال‌های ناموفق',
 	failedNone: 'همه فرستاده شده‌اند',
+	waiting: (n: string, since: string) => `${n} پیام هنوز فرستاده نشده (از ${since})`,
 	failedSome: 'برای ارسال دوباره باز کنید',
 	week: 'بازدیدکنندگان هفت روز اخیر',
 	allVisits: 'همهٔ آمار بازدید'

@@ -149,6 +149,36 @@ describe('make a demo', () => {
 		await waitFor(() => expect(api.requestSite).toHaveBeenCalledWith(expect.objectContaining({ city: 'ده‌بید' })));
 	});
 
+	it('keeps a typed city when the list closes', async () => {
+		setRows([]);
+		vi.mocked(api.requestSite).mockResolvedValue({ id: 'n' });
+		render(Page);
+		await screen.findByTestId('empty');
+		await fillValid();
+		const input = screen.getByRole('combobox', { name: new RegExp(`^${REQUESTS.city}`) });
+		await fireEvent.input(input, { target: { value: 'ده‌بید' } });
+		await screen.findByRole('option', { name: REQUESTS.otherCity('ده‌بید') });
+		await fireEvent.keyDown(input, { key: 'Escape' });
+		await waitFor(() => expect(screen.queryByRole('option')).not.toBeInTheDocument());
+		await fireEvent.click(screen.getByRole('button', { name: REQUESTS.submit }));
+		await waitFor(() => expect(api.requestSite).toHaveBeenCalledWith(expect.objectContaining({ city: 'ده‌بید' })));
+	});
+
+	it.each(['Enter', 'Tab'])('keeps a city typed in full when %s picks it in the list', async (key) => {
+		setRows([]);
+		vi.mocked(api.requestSite).mockResolvedValue({ id: 'n' });
+		render(Page);
+		await screen.findByTestId('empty');
+		await fillValid();
+		const input = screen.getByRole('combobox', { name: new RegExp(`^${REQUESTS.city}`) });
+		await fireEvent.input(input, { target: { value: 'تبریز' } });
+		await screen.findByRole('option', { name: 'تبریز' });
+		await fireEvent.keyDown(input, { key: 'ArrowDown' });
+		await fireEvent.keyDown(input, { key });
+		await fireEvent.click(screen.getByRole('button', { name: REQUESTS.submit }));
+		await waitFor(() => expect(api.requestSite).toHaveBeenCalledWith(expect.objectContaining({ city: 'تبریز' })));
+	});
+
 	it('without consent nothing is sent', async () => {
 		setRows([]);
 		render(Page);
@@ -168,6 +198,73 @@ describe('make a demo', () => {
 		await fillValid();
 		await fireEvent.click(screen.getByRole('button', { name: REQUESTS.submit }));
 		expect(await screen.findByText(REQUESTS.fieldCodes.throttle)).toBeInTheDocument();
+	});
+
+	it('sends the details and the look, apart from the owner\'s mobile', async () => {
+		pageState.url = new URL('http://x/admin/fleet/requests?pack=dental');
+		setRows([]);
+		vi.mocked(api.requestSite).mockResolvedValue({ id: 'n' });
+		render(Page);
+		await screen.findByTestId('empty');
+		await fillValid();
+		const lookField = screen.getByLabelText(new RegExp(`^${REQUESTS.look}`));
+		expect(lookField).toHaveTextContent(REQUESTS.lookDefault);
+		const mouse = { button: 0, pointerType: 'mouse', pointerId: 1 };
+		await fireEvent.pointerDown(lookField, mouse);
+		await fireEvent.pointerUp(lookField, mouse);
+		const warm = await screen.findByRole('option', { name: /گرم و خانوادگی/ });
+		await fireEvent.pointerDown(warm, mouse);
+		await fireEvent.pointerUp(warm, mouse);
+		await fireEvent.click(warm);
+		await fireEvent.input(screen.getByLabelText(new RegExp(REQUESTS.publicPhone)), { target: { value: ' 021 0000 0000 ' } });
+		await fireEvent.input(screen.getByLabelText(new RegExp(REQUESTS.hours)), { target: { value: 'شنبه تا چهارشنبه ۹ تا ۱۷' } });
+		await fireEvent.click(screen.getByRole('button', { name: REQUESTS.submit }));
+		await waitFor(() =>
+			expect(api.requestSite).toHaveBeenCalledWith({
+				site: 'demo-new',
+				pack: 'dental',
+				business_name: 'کلینیک «لبخند»',
+				city: 'شیراز',
+				public_phone: '021 0000 0000',
+				hours: 'شنبه تا چهارشنبه ۹ تا ۱۷',
+				look: 'warm',
+				phone: '09121234567',
+				consent: true,
+				host_id: 'arvan-box'
+			})
+		);
+	});
+
+	it('offers a look only for a pack that has looks', async () => {
+		setRows([]);
+		render(Page);
+		await screen.findByTestId('empty');
+		expect(screen.queryByLabelText(new RegExp(`^${REQUESTS.look}`))).toBeNull();
+	});
+
+	it('refuses a detail in the wrong form without sending, and shows it where it was typed', async () => {
+		setRows([]);
+		render(Page);
+		await screen.findByTestId('empty');
+		await fillValid();
+		await fireEvent.input(screen.getByLabelText(new RegExp(REQUESTS.mapLink)), { target: { value: 'http://example.com/map' } });
+		await fireEvent.click(screen.getByRole('button', { name: REQUESTS.submit }));
+		expect(await screen.findByText(REQUESTS.detailErrors.map_link)).toBeInTheDocument();
+		expect(screen.getByTestId('site-details')).toHaveAttribute('open');
+		expect(api.requestSite).not.toHaveBeenCalled();
+	});
+
+	it('says in plain words when the server refuses the look', async () => {
+		pageState.url = new URL('http://x/admin/fleet/requests?pack=dental');
+		setRows([]);
+		vi.mocked(api.requestSite).mockRejectedValue(
+			new Problem({ status: 422, title: 'invalid', detail: '', code: 'validation.failed', error_codes: { '/look': 'look' } })
+		);
+		render(Page);
+		await screen.findByTestId('empty');
+		await fillValid();
+		await fireEvent.click(screen.getByRole('button', { name: REQUESTS.submit }));
+		expect(await screen.findByText(REQUESTS.fieldCodes.look)).toBeInTheDocument();
 	});
 });
 

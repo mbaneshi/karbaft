@@ -100,9 +100,10 @@ pub struct KeyOwner {
     pub types: Option<Vec<String>>,
 }
 
-/// The stored list of record types, or `None` when the key has no limit.
-fn stored_types(json: Option<String>) -> Option<Vec<String>> {
-    json.and_then(|t| serde_json::from_str(&t).ok())
+/// The stored list of record types: `Ok(None)` when the key has no limit,
+/// `Err` when a list is stored and cannot be read. A limit is never dropped.
+fn stored_types(json: Option<String>) -> Result<Option<Vec<String>>, serde_json::Error> {
+    json.map(|t| serde_json::from_str(&t)).transpose()
 }
 
 /// The key behind `token`, when it is active. Records the use, at most once
@@ -128,6 +129,9 @@ pub async fn resolve(
     let Some((key_id, user_id, label, last_used, types)) = row else {
         return Ok(None);
     };
+    let Ok(types) = stored_types(types) else {
+        return Ok(None);
+    };
     let stale = to_db(now - Duration::minutes(TOUCH_AFTER_MINUTES));
     if last_used.is_none_or(|t| t < stale) {
         sqlx::query("UPDATE mcp_key SET last_used_at = ? WHERE id = ? AND revoked_at IS NULL")
@@ -140,7 +144,7 @@ pub async fn resolve(
         key_id,
         user_id,
         label,
-        types: stored_types(types),
+        types,
     }))
 }
 
@@ -337,7 +341,9 @@ impl Command for ListKeys {
                     created_at,
                     expires_at,
                     last_used_at,
-                    types: stored_types(types),
+                    // Unreadable: the key is refused, so it reaches
+                    // nothing. Listed all the same, to be revoked.
+                    types: stored_types(types).unwrap_or_else(|_| Some(Vec::new())),
                 },
             )
             .collect();

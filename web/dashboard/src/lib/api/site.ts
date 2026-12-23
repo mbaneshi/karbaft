@@ -9,6 +9,8 @@ export interface SiteInfo {
 	bale_bot: boolean;
 	/** True when this site is the control room (`[control_room]`): the fleet page is shown only then. */
 	control_room?: boolean;
+	/** True when the assistant can answer here: a provider is configured and the `ai` setting lets a call through. */
+	assistant?: boolean;
 }
 export const siteInfo = () => request<SiteInfo>('GET', '/v1/site/info');
 

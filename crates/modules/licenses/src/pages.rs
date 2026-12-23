@@ -32,11 +32,41 @@ pub(crate) fn register(m: &mut ModuleBuilder) {
         template: "licenses/detail.html",
         intake: None,
     });
+    m.public_page(PublicPage {
+        path: "/licenses/compare",
+        load: crate::compare_page::compare_page,
+        template: "licenses/compare.html",
+        intake: None,
+    });
+    m.public_page(PublicPage {
+        path: "/sectors",
+        load: crate::sector_pages::sectors_page,
+        template: "licenses/sectors.html",
+        intake: None,
+    });
+    m.public_page(PublicPage {
+        path: "/sectors/{slug}",
+        load: crate::sector_pages::sector_page,
+        template: "licenses/sector.html",
+        intake: None,
+    });
     m.templates(&[
         ("licenses/list.html", include_str!("../templates/list.html")),
         (
             "licenses/detail.html",
             include_str!("../templates/detail.html"),
+        ),
+        (
+            "licenses/compare.html",
+            include_str!("../templates/compare.html"),
+        ),
+        (
+            "licenses/sectors.html",
+            include_str!("../templates/sectors.html"),
+        ),
+        (
+            "licenses/sector.html",
+            include_str!("../templates/sector.html"),
         ),
     ]);
     m.sitemap(addresses);
@@ -140,8 +170,8 @@ impl Wanted {
     }
 }
 
-/// Percent-encoding of a query value.
-fn encode(s: &str) -> String {
+/// Percent-encoding of a query value or a path segment.
+pub(crate) fn encode(s: &str) -> String {
     let mut out = String::new();
     for b in s.bytes() {
         match b {
@@ -160,8 +190,8 @@ struct Found {
     title: String,
     issuer: Option<String>,
     sector: String,
-    /// The folded title (computed here for a licence imported before the finder).
-    title_n: String,
+    /// The title's place in the alphabet.
+    order: Vec<u32>,
     requirements: Option<i64>,
     offline_checks: Option<i64>,
     days: Option<i64>,
@@ -268,10 +298,10 @@ pub fn list_page(read: &mut Read, input: PageInput) -> PageFuture<'_> {
             };
             found.push(Found {
                 id,
+                order: crate::search::sort_key(&title),
                 title,
                 issuer,
                 sector,
-                title_n,
                 requirements: req,
                 offline_checks: off,
                 days,
@@ -279,17 +309,26 @@ pub fn list_page(read: &mut Read, input: PageInput) -> PageFuture<'_> {
             });
         }
         if query.is_empty() {
-            found.sort_by_cached_key(|l| {
+            found.sort_by(|a, b| {
                 (
-                    l.requirements.unwrap_or(999),
-                    l.days.unwrap_or(9999),
-                    crate::search::fa_key(&l.title_n),
-                    l.id.clone(),
+                    a.requirements.unwrap_or(999),
+                    a.days.unwrap_or(9999),
+                    &a.order,
+                    &a.id,
                 )
+                    .cmp(&(
+                        b.requirements.unwrap_or(999),
+                        b.days.unwrap_or(9999),
+                        &b.order,
+                        &b.id,
+                    ))
             });
         } else {
             found.sort_by(|a, b| {
-                crate::search::by_score((a.score, &a.title_n), (b.score, &b.title_n))
+                b.score
+                    .partial_cmp(&a.score)
+                    .unwrap_or(std::cmp::Ordering::Equal)
+                    .then_with(|| a.order.cmp(&b.order))
                     .then_with(|| a.id.cmp(&b.id))
             });
         }
@@ -393,6 +432,13 @@ pub fn detail_page(read: &mut Read, input: PageInput) -> PageFuture<'_> {
         .fetch_all(read.conn())
         .await
         .map_err(failed)?;
+        let sector_name: Option<String> =
+            sqlx::query_scalar("SELECT name FROM licenses_sector WHERE slug = ?")
+                .bind(&sector)
+                .fetch_optional(read.conn())
+                .await
+                .map_err(failed)?;
+        let sector_name = sector_name.unwrap_or_else(|| sector.clone());
         let mut groups = vec![];
         for (kind, heading) in GROUPS {
             let of_kind: Vec<Value> = items
@@ -410,7 +456,8 @@ pub fn detail_page(read: &mut Read, input: PageInput) -> PageFuture<'_> {
         Ok(json!({
             "id": id, "code": text(code), "title": title,
             "official_title": text(official).filter(|o| *o != title),
-            "issuer": text(issuer), "sector": sector, "introduction": text(introduction),
+            "issuer": text(issuer), "sector": sector, "sector_name": sector_name,
+            "introduction": text(introduction),
             "guide": text(guide), "receive_method": text(receive_method),
             "issue_duration": text(issue_duration), "validity": text(validity),
             "source_url": source_url, "retrieved_at": retrieved_at, "groups": groups,
@@ -418,8 +465,8 @@ pub fn detail_page(read: &mut Read, input: PageInput) -> PageFuture<'_> {
     })
 }
 
-/// `/licenses` (dated by its newest retrieval) and every licence. Nothing
-/// while the store has no licence.
+/// `/licenses` (dated by its newest retrieval), the sectors and every
+/// licence. Nothing while the store has no licence.
 pub fn addresses(read: &mut Read) -> SitemapFuture<'_> {
     Box::pin(async move {
         let rows: Vec<(String, String)> =
@@ -427,15 +474,31 @@ pub fn addresses(read: &mut Read) -> SitemapFuture<'_> {
                 .fetch_all(read.conn())
                 .await
                 .map_err(failed)?;
-        let newest = rows.iter().map(|(_, at)| at.clone()).max();
-        let index = newest.map(|lastmod| SitemapEntry {
+        let Some(newest) = rows.iter().map(|(_, at)| at.clone()).max() else {
+            return Ok(vec![]);
+        };
+        let mut out = vec![SitemapEntry {
             path: "/licenses".to_owned(),
-            lastmod,
-        });
-        let each = rows.into_iter().map(|(id, lastmod)| SitemapEntry {
+            lastmod: newest.clone(),
+        }];
+        // The sectors and each sector that has a page, dated like the list.
+        let sectors = crate::sector_pages::public_sectors(read)
+            .await
+            .map_err(failed)?;
+        if !sectors.is_empty() {
+            out.push(SitemapEntry {
+                path: "/sectors".to_owned(),
+                lastmod: newest.clone(),
+            });
+        }
+        out.extend(sectors.into_iter().map(|(slug, _, _)| SitemapEntry {
+            path: format!("/sectors/{}", encode(&slug)),
+            lastmod: newest.clone(),
+        }));
+        out.extend(rows.into_iter().map(|(id, lastmod)| SitemapEntry {
             path: format!("/licenses/{id}"),
             lastmod,
-        });
-        Ok(index.into_iter().chain(each).collect())
+        }));
+        Ok(out)
     })
 }
