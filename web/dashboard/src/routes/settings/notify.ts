@@ -11,3 +11,14 @@ export function withoutBaleChat(schema: ObjectSchema): ObjectSchema {
 	if (!props.bale_chat_id) return schema;
 	return { ...schema, properties: { ...props, bale_chat_id: { ...props.bale_chat_id, 'x-hidden': true } } };
 }
+
+/**
+ * The one channel the morning brief uses, from the `notify` settings value: a
+ * linked Bale chat first, the SMS mobile only without one (the server's rule,
+ * `brief.send`).
+ */
+export function briefChannel(notify: Record<string, unknown>): 'bale' | 'sms' | 'none' {
+	const set = (v: unknown) => typeof v === 'string' && v.trim() !== '';
+	if (set(notify.bale_chat_id)) return 'bale';
+	return set(notify.sms_phone) ? 'sms' : 'none';
+}

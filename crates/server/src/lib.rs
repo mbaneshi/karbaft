@@ -6,6 +6,7 @@ pub mod app;
 pub mod app_mounts;
 pub mod bazdid;
 pub mod booking;
+pub mod brief;
 pub mod contract;
 pub mod demo_link;
 pub mod end_users;
