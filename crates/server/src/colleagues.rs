@@ -27,6 +27,8 @@ pub const SECRETARY: &[&str] = &[
     "shop_payment_claim:read",
     "shop_product:read",
     "shop_category:read",
+    // As a visitor sees it: published questions.
+    "faq_item:read",
     // Customers.
     "crm_contact:read",
     "crm_contact:write",
@@ -63,7 +65,6 @@ pub const WRITER: &[&str] = &[
     "composition:write",
     "faq_item:read",
     "faq_item:write",
-    "translation:write",
     // The site's own files; another person's need `storage:members`.
     "storage:read",
     "storage:write",

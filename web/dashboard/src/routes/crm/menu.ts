@@ -7,9 +7,9 @@ import { CRM } from './messages';
  */
 export const menu: MenuDecl = ({ entities }): MenuEntry[] => [
 	...(entities.some((e) => e.type === 'crm_opportunity')
-		? [{ label: CRM.pipeline, href: '/crm', icon: 'columns', order: 21, section: 'audience' as const }]
+		? [{ label: CRM.pipeline, href: '/crm', icon: 'columns', order: 21, permission: 'crm_opportunity:read', section: 'audience' as const }]
 		: []),
 	...(entities.some((e) => e.type === 'crm_outreach_draft')
-		? [{ label: CRM.queue, href: '/crm/queue', icon: 'list-checks', order: 22, section: 'audience' as const }]
+		? [{ label: CRM.queue, href: '/crm/queue', icon: 'list-checks', order: 22, permission: 'crm_outreach_draft:read', section: 'audience' as const }]
 		: [])
 ];

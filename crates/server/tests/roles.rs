@@ -29,6 +29,8 @@ const ANYONE: &[&str] = &[
     // Only the caller's own.
     "/bot/links",
     "/agent/tools",
+    // Asked before anyone signs in: which ways in the site offers.
+    "/auth/methods",
     // Public content, as a page reads it.
     "/sources/{name}",
 ];
@@ -44,7 +46,6 @@ const WRITER_ROUTES: &[&str] = &[
     "/storage/files/{id}/preview",
     "/storage/files/{id}/shares",
     "/changesets/{id}/preview/{page_id}",
-    "/translations/{lang}/{type}/{id}",
 ];
 
 /// GET routes outside the walk: machine doors with their own credentials.
@@ -381,4 +382,37 @@ async fn the_owner_still_reaches_what_the_roles_cannot() {
         let (status, body) = send(&t, "GET", uri, &cookie, Value::Null).await;
         assert_eq!(status, StatusCode::OK, "{uri}: {body}");
     }
+}
+
+/// The dashboard's menu tests read the two roles from this file.
+#[test]
+fn the_dashboard_knows_the_same_roles() {
+    let path = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../web/dashboard/src/lib/roles.json"
+    );
+    let held: Value = serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
+    assert_eq!(
+        held,
+        json!({
+            "secretary": karb_server::colleagues::SECRETARY,
+            "writer": karb_server::colleagues::WRITER,
+        })
+    );
+}
+
+#[tokio::test]
+async fn a_draft_post_is_the_writers_to_see_and_not_the_secretarys() {
+    let t = site().await;
+    let writer = signed_in(&t, "writer").await;
+    let secretary = signed_in(&t, "secretary").await;
+    let body = json!({"data": {"title": "پیش‌نویس نمونه", "slug": "draft-sample",
+        "body": "متن نمونه", "published": false}});
+    let (status, made) = send(&t, "POST", "/v1/commands/post.create", &writer, body).await;
+    assert_eq!(status, StatusCode::OK, "{made}");
+    let (status, seen) = send(&t, "GET", "/v1/entities/post", &writer, Value::Null).await;
+    assert_eq!(status, StatusCode::OK, "{seen}");
+    assert!(seen.to_string().contains("draft-sample"), "{seen}");
+    let (status, got) = send(&t, "GET", "/v1/entities/post", &secretary, Value::Null).await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{got}");
 }

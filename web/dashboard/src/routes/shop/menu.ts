@@ -16,6 +16,7 @@ const SCREENS: [type: string, entry: Omit<MenuEntry, 'section' | 'replaces'>][] 
 export const menu: MenuDecl = ({ entities }) =>
 	SCREENS.filter(([type]) => entities.some((e) => e.type === type)).map(([type, entry]) => ({
 		...entry,
+		permission: `${type}:read`,
 		section: 'shop' as const,
 		replaces: [`/e/${type}`]
 	}));

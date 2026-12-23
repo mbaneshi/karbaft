@@ -9,7 +9,7 @@ import { APPT } from './messages';
 export const menu: MenuDecl = ({ entities }) =>
 	entities.some((e) => e.type === 'booking')
 		? [
-				{ label: APPT.title, href: '/appointments', icon: 'calendar', order: 22, section: 'booking' },
-				{ label: APPT.settings, href: '/appointments/settings', icon: 'settings', order: 27, section: 'booking', advanced: true }
+				{ label: APPT.title, href: '/appointments', icon: 'calendar', order: 22, permission: 'booking:read', section: 'booking' },
+				{ label: APPT.settings, href: '/appointments/settings', icon: 'settings', order: 27, permission: 'booking_settings:write', section: 'booking', advanced: true }
 			]
 		: [];

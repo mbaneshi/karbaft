@@ -13,11 +13,12 @@
 	import { siteInfo } from '$lib/api/site';
 	import { BitsConfig } from 'bits-ui';
 	import { applyLocale, DIR } from '$lib/i18n';
+	import { session } from '$lib/session.svelte';
 	import AppShell from '$lib/components/frame/AppShell.svelte';
 	import ErrorPanel from '$lib/components/ErrorPanel.svelte';
 	import { colorMode } from '$lib/components/mode.svelte';
 	import type { Crumb } from '$lib/components/types';
-	import { buildMenu, currentEntry, routeMenus, type MenuContext } from '$lib/menu';
+	import { allowed, buildMenu, currentEntry, routeMenus, type MenuContext } from '$lib/menu';
 	import { problemMessage } from '$lib/messages';
 	import { KIT } from '$lib/messages/kit';
 
@@ -59,11 +60,13 @@
 		(async () => {
 			try {
 				const user = await me();
-				const groups = (await schema()).groups;
+				// Settings are the owner's; a narrower role gets the frame without them.
+				const groups = allowed(user.perms, 'settings:read') ? (await schema()).groups : [];
 				const enabled = (await modules()).filter((m) => m.enabled);
 				const entities = enabled.flatMap((m) => m.entities);
 				ctx = { groups, entities, perms: user.perms, modules: enabled.map((m) => m.id) };
 				username = user.username;
+				session.perms = user.perms;
 				ready = true;
 				siteInfo().then(
 					(s) => {
@@ -86,6 +89,7 @@
 			// the session may already be gone; leave regardless
 		}
 		ctx = { groups: [], entities: [], perms: [] };
+		session.perms = [];
 		ready = false;
 		await goto(`${base}/login`);
 	}
