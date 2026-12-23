@@ -237,6 +237,27 @@ pub struct Outbound {
     pending: Vec<CommandResult>,
 }
 
+/// The check-in as it is sent. A host with so many sites that their numbers no
+/// longer fit leaves out usage, then care, so that the room still hears from
+/// it. Care goes last: it is what says a person must act.
+fn check_in_bytes(mut body: CheckIn) -> serde_json::Result<Vec<u8>> {
+    let bytes = serde_json::to_vec(&body)?;
+    if bytes.len() <= MAX_CHECKIN_BODY {
+        return Ok(bytes);
+    }
+    for site in &mut body.status.sites {
+        site.usage = None;
+    }
+    let bytes = serde_json::to_vec(&body)?;
+    if bytes.len() <= MAX_CHECKIN_BODY {
+        return Ok(bytes);
+    }
+    for site in &mut body.status.sites {
+        site.care = None;
+    }
+    serde_json::to_vec(&body)
+}
+
 /// Wait after `failures` failed check-ins in a row: double each time, capped.
 pub fn backoff(base: Duration, failures: u32) -> Duration {
     if failures == 0 {
@@ -304,7 +325,7 @@ impl Outbound {
         };
         body.validate()
             .map_err(|_| anyhow::anyhow!("the check-in is malformed"))?;
-        let bytes = serde_json::to_vec(&body)?;
+        let bytes = check_in_bytes(body)?;
         if bytes.len() > MAX_CHECKIN_BODY {
             bail!("the check-in is larger than the limit");
         }
@@ -425,5 +446,74 @@ impl Outbound {
             }
             delay = jitter(backoff(base, failures));
         }
+    }
+}
+
+#[cfg(test)]
+mod size_tests {
+    use super::*;
+    use karb_fleet_proto::{SiteCare, SiteStatus, SiteUsage, StatusReport};
+
+    fn check_in(sites: usize) -> CheckIn {
+        let site = SiteStatus {
+            site: "a-site-name".into(),
+            domain: "a-site-name.example.ir".into(),
+            unit: "active".into(),
+            version: Some("karb-v0.18.26".into()),
+            ready: true,
+            newest_backup_at: None,
+            care: Some(SiteCare {
+                backup_bytes: Some(u64::MAX),
+                backup_timer: Some(true),
+                checked_at: Some("2026-12-18T05:40:00Z".into()),
+                ..Default::default()
+            }),
+            usage: Some(SiteUsage {
+                memory_bytes: Some(u64::MAX),
+                memory_peak_bytes: Some(u64::MAX),
+                run: Some("0".repeat(32)),
+                cpu_nsec: Some(u64::MAX),
+                data_bytes: Some(u64::MAX),
+                ..Default::default()
+            }),
+        };
+        CheckIn {
+            protocol: PROTOCOL.into(),
+            agent_version: AGENT_VERSION.into(),
+            host_id: "h".into(),
+            clock_unix: 0,
+            status: StatusReport {
+                protocol: PROTOCOL.into(),
+                agent_version: AGENT_VERSION.into(),
+                host_id: "h".into(),
+                generated_at: "t".into(),
+                disk_free_bytes: None,
+                disk_total_bytes: None,
+                sites: vec![site; sites],
+                offsite: None,
+            },
+            results: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn usage_is_dropped_only_when_the_check_in_would_not_fit() {
+        let small = check_in_bytes(check_in(3)).unwrap();
+        assert!(String::from_utf8(small).unwrap().contains("\"usage\""));
+        let large = check_in_bytes(check_in(200)).unwrap();
+        assert!(large.len() <= MAX_CHECKIN_BODY);
+        assert!(!String::from_utf8(large).unwrap().contains("\"usage\""));
+    }
+
+    #[test]
+    fn care_outlasts_usage_and_goes_only_when_it_must() {
+        let first_without_usage = (1..400)
+            .map(|n| String::from_utf8(check_in_bytes(check_in(n)).unwrap()).unwrap())
+            .find(|body| !body.contains("\"usage\""))
+            .expect("some host is too large for usage");
+        assert!(first_without_usage.contains("\"care\""));
+        let huge = check_in_bytes(check_in(300)).unwrap();
+        assert!(huge.len() <= MAX_CHECKIN_BODY);
+        assert!(!String::from_utf8(huge).unwrap().contains("\"care\""));
     }
 }

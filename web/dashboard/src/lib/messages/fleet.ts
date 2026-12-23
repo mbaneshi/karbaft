@@ -24,7 +24,46 @@ export const FLEET = bilingual({
 		status: 'وضعیت',
 		customer: 'مشتری',
 		backup: 'آخرین پشتیبان',
-		offsite: 'نسخهٔ بیرون از سرور'
+		offsite: 'نسخهٔ بیرون از سرور',
+		use: 'مصرف'
+	},
+	care: {
+		not_ready: 'سایت پاسخ نمی‌دهد',
+		no_backup_timer: 'این سایت زمان‌بند پشتیبان ندارد',
+		backup_old: 'پشتیبان تازه ندارد',
+		backup_without_files: 'پشتیبان آخر فایل‌ها را ندارد',
+		check_failed: 'نسخهٔ پشتیبان آسیب دیده است',
+		check_old: 'پشتیبان مدتی است بررسی نشده',
+		disk_low: 'دیسک سرور رو به پر شدن است',
+		cert_ending: 'گواهی امنیتی رو به پایان است',
+		domain_ending: 'دامنه رو به پایان است',
+		errors: 'خطا در ۲۴ ساعت',
+		restore_never: 'بازیابی هنوز آزموده نشده',
+		hours: 'ساعت',
+		days: 'روز',
+		ended: 'تمام شده'
+	},
+	use: {
+		none: 'گزارش نشده',
+		memory: 'حافظه',
+		of: 'از',
+		peak: 'بیشترین از آخرین راه‌اندازی',
+		cpu: 'پردازندهٔ امروز',
+		disk: 'دیسک',
+		database: 'پایگاه داده',
+		files: 'فایل‌ها',
+		restarts: 'راه‌اندازی خودکار امروز',
+		month: '۳۱ روز گذشته',
+		day: 'روز',
+		most: 'بیشترین حافظهٔ دیده‌شده',
+		failed: 'خوانده نشد. دوباره تلاش کنید.',
+		note: 'حافظه شامل حافظهٔ نهان فایل‌هاست. روزها به وقت تهران‌اند. پشتیبان‌ها، واسط وب، ربات مشترک، فایل‌های روی S3 و ترافیک شمرده نمی‌شوند.',
+		warnings: {
+			memory_slowed: 'سقف حافظه سایت را کند کرده',
+			memory_peak: 'حافظه به سقف رسیده',
+			cpu: 'نزدیک سقف پردازنده',
+			restarts: 'خودبه‌خود دوباره راه افتاده'
+		} as Record<string, string>
 	},
 	openAdmin: 'ورود به مدیریت',
 	version: 'نسخه',
@@ -89,6 +128,14 @@ export function diskText(bytes: number | null): string {
 	if (bytes === null) return FLEET.diskUnknown;
 	const units = bilingual({ gib: 'گیگابایت', mib: 'مگابایت' }, { gib: 'GB', mib: 'MB' });
 	const [n, unit] = bytes >= GIB ? [bytes / GIB, units.gib] : [bytes / MIB, units.mib];
+	return `${new Intl.NumberFormat(resolve(LOCALE, 'fa-IR', 'en-US'), { maximumFractionDigits: 1 }).format(n)} ${unit}`;
+}
+
+/** Processor time: seconds, minutes or hours, whichever reads best. */
+export function cpuText(nsec: number): string {
+	const units = bilingual({ s: 'ثانیه', m: 'دقیقه', h: 'ساعت' }, { s: 's', m: 'min', h: 'h' });
+	const secs = nsec / 1e9;
+	const [n, unit] = secs >= 3600 ? [secs / 3600, units.h] : secs >= 60 ? [secs / 60, units.m] : [secs, units.s];
 	return `${new Intl.NumberFormat(resolve(LOCALE, 'fa-IR', 'en-US'), { maximumFractionDigits: 1 }).format(n)} ${unit}`;
 }
 

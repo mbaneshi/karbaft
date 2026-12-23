@@ -37,8 +37,8 @@ impl Ops for FakeOps {
 }
 
 const CTL_JSON: &str = r#"[
-  {"site":"alpha","domain":"alpha.example","unit":"active","version":"0.12.0","ready":true,"newest_backup":"karb-20261211T033000Z.db","care":{"backup_bytes":4096,"oldest_backup":"karb-20261112T033000Z.db","check_ok":true,"restored_at":null}},
-  {"site":"beta","domain":"beta.example","unit":"failed","version":null,"ready":false,"newest_backup":null,"extra":"ignored"}
+{"site":"alpha","domain":"alpha.example","unit":"active","version":"0.12.0","ready":true,"newest_backup":"karb-20261211T033000Z.db","care":{"backup_bytes":4096,"oldest_backup":"karb-20261112T033000Z.db","check_ok":true,"restored_at":null},"usage":{"memory_bytes":1048576,"run":"ab","a_later_field":1}},
+  {"site":"beta","domain":"beta.example","unit":"failed","version":null,"ready":false,"newest_backup":null,"extra":"ignored","usage":{"memory_bytes":"not a number"}}
 ]"#;
 
 fn app_with(cfg: Config, ops: FakeOps) -> Router {
@@ -245,6 +245,7 @@ async fn status_merges_ops_and_offsite() {
     assert_eq!(r.host_id, "host-1");
     assert_eq!(r.generated_at, "2025-12-10T20:53:20Z");
     assert!(r.disk_free_bytes.is_some_and(|n| n > 0));
+    assert!(r.disk_total_bytes >= r.disk_free_bytes, "{r:?}");
     assert_eq!(r.sites.len(), 2);
     let alpha = &r.sites[0];
     assert_eq!(alpha.site, "alpha");
@@ -272,6 +273,11 @@ async fn status_merges_ops_and_offsite() {
         "{care:?}"
     );
     assert_eq!(beta.care, None, "a host without the jobs sends none");
+    // Usage passes through; one this agent cannot read is left out.
+    let usage = alpha.usage.as_ref().expect("alpha reports usage");
+    assert_eq!(usage.memory_bytes, Some(1_048_576));
+    assert_eq!(usage.run.as_deref(), Some("ab"));
+    assert_eq!(beta.usage, None);
     let off = r.offsite.expect("offsite present");
     assert_eq!(off.sent_at, "2026-12-11T04:30:12Z");
     assert_eq!(off.sites, vec!["alpha".to_string(), "beta".to_string()]);
@@ -336,6 +342,7 @@ async fn status_disk_free_is_none_when_unreadable() {
     assert_eq!(status, StatusCode::OK);
     let r: StatusReport = serde_json::from_slice(&body).unwrap();
     assert_eq!(r.disk_free_bytes, None);
+    assert_eq!(r.disk_total_bytes, None);
     let v: serde_json::Value = serde_json::from_slice(&body).unwrap();
     assert!(v["disk_free_bytes"].is_null());
 }

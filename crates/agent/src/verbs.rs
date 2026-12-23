@@ -136,6 +136,10 @@ pub(crate) struct CtlSite {
     newest_backup: Option<String>,
     #[serde(default)]
     care: Option<CtlCare>,
+    /// Read leniently: a shape this agent does not know costs the site its
+    /// usage, not the host its status.
+    #[serde(default)]
+    usage: Option<serde_json::Value>,
 }
 
 /// The `care` object, as the host writes it: a backup is named by its file.
@@ -328,6 +332,7 @@ pub(crate) async fn build_status(st: &AgentState) -> Option<StatusReport> {
                 oldest_backup_at: c.oldest_backup.as_deref().and_then(backup_time),
                 ..c.numbers
             }),
+            usage: s.usage.and_then(|v| serde_json::from_value(v).ok()),
         })
         .collect();
     let offsite = match &st.cfg.offsite_status {
@@ -351,6 +356,7 @@ pub(crate) async fn build_status(st: &AgentState) -> Option<StatusReport> {
         host_id: st.cfg.host_id.clone(),
         generated_at,
         disk_free_bytes,
+        disk_total_bytes: disk_total_bytes(&st.cfg.disk_path).ok(),
         sites,
         offsite,
     })
@@ -419,6 +425,22 @@ async fn read_offsite(path: &Path) -> Option<OffsiteStatus> {
 
 /// Bytes available to unprivileged users on the filesystem holding `path`.
 pub fn disk_free_bytes(path: &Path) -> std::io::Result<u64> {
+    let s = filesystem(path)?;
+    // The field widths differ by platform (u32 on macOS, u64 on Linux).
+    #[allow(clippy::unnecessary_cast)]
+    let bytes = (s.f_bavail as u64).saturating_mul(s.f_frsize as u64);
+    Ok(bytes)
+}
+
+/// The size of the filesystem holding `path`.
+pub fn disk_total_bytes(path: &Path) -> std::io::Result<u64> {
+    let s = filesystem(path)?;
+    #[allow(clippy::unnecessary_cast)]
+    let bytes = (s.f_blocks as u64).saturating_mul(s.f_frsize as u64);
+    Ok(bytes)
+}
+
+fn filesystem(path: &Path) -> std::io::Result<libc::statvfs> {
     use std::os::unix::ffi::OsStrExt;
     let c = std::ffi::CString::new(path.as_os_str().as_bytes())?;
     let mut buf = std::mem::MaybeUninit::<libc::statvfs>::zeroed();
@@ -429,11 +451,7 @@ pub fn disk_free_bytes(path: &Path) -> std::io::Result<u64> {
         return Err(std::io::Error::last_os_error());
     }
     // SAFETY: statvfs returned 0, so it has filled the (already zeroed) struct.
-    let s = unsafe { buf.assume_init() };
-    // The field widths differ by platform (u32 on macOS, u64 on Linux).
-    #[allow(clippy::unnecessary_cast)]
-    let bytes = (s.f_bavail as u64).saturating_mul(s.f_frsize as u64);
-    Ok(bytes)
+    Ok(unsafe { buf.assume_init() })
 }
 
 #[cfg(test)]

@@ -6,6 +6,9 @@
 	import { jalali } from '$lib/jalali';
 	import { problemMessage } from '$lib/messages';
 	import { FLEET, ageText, diskText, errorKind } from '$lib/messages/fleet';
+	import { careLines, careRank } from '$lib/view/care';
+	import SiteCare from './SiteCare.svelte';
+	import SiteUse from './SiteUse.svelte';
 
 	let status = $state<FleetStatus | null>(null);
 	let loadError = $state('');
@@ -23,7 +26,7 @@
 	}
 
 	/** The known customer records by `site_id` (scoped to the host so two hosts may reuse an id). */
-	let records = $state<Record<string, { id: string; brand: string }> | null>(null);
+	let records = $state<Record<string, { id: string; brand: string; domainExpiresOn?: string }> | null>(null);
 	let registryError = $state(false);
 	let creating = $state('');
 	let createError = $state('');
@@ -31,13 +34,17 @@
 
 	async function loadRecords() {
 		try {
-			const out: Record<string, { id: string; brand: string }> = {};
+			const out: Record<string, { id: string; brand: string; domainExpiresOn?: string }> = {};
 			let after: string | undefined;
 			do {
 				const page = await listEntities('fleet_customer_site', { limit: 200, after });
 				for (const it of page.items) {
 					const d = it.data as Record<string, unknown>;
-					out[key(String(d.host_id), String(d.site_id))] = { id: it.id, brand: String(d.brand ?? 'karbaft') };
+					out[key(String(d.host_id), String(d.site_id))] = {
+						id: it.id,
+						brand: String(d.brand ?? 'karbaft'),
+						domainExpiresOn: typeof d.domain_expires_on === 'string' ? d.domain_expires_on : undefined
+					};
 				}
 				after = page.next ?? undefined;
 			} while (after);
@@ -76,6 +83,20 @@
 
 	/** Last-ok sites are only a memory when the host is failing or silent: dim them, no green or red. */
 	const isCurrent = (h: HostRow, stale: boolean) => h.ok && !stale;
+
+	/**
+	 * A host's sites with what each needs, the ones that need a person first.
+	 * A report that is only a memory says nothing about today: no lines.
+	 */
+	function rows(h: HostRow, current: boolean) {
+		const report = h.report!;
+		return report.sites
+			.map((site) => {
+				const expires = records?.[key(h.host_id, site.site)]?.domainExpiresOn;
+				return { site, lines: current ? careLines(site, report, expires, now) : [] };
+			})
+			.sort((a, b) => careRank(b.lines) - careRank(a.lines));
+	}
 
 	/** Silent: no healthy report within the window (or never one). Distinct from a poll error. */
 	function silence(h: HostRow, afterSecs: number): { stale: boolean; age: string } {
@@ -144,10 +165,11 @@
 										<th>{FLEET.cols.customer}</th>
 										<th>{FLEET.cols.backup}</th>
 										<th>{FLEET.cols.offsite}</th>
+										<th>{FLEET.cols.use}</th>
 									</tr>
 								</thead>
 								<tbody>
-									{#each r.sites as site (site.site)}
+									{#each rows(h, current) as { site, lines } (site.site)}
 										{@const url = siteUrl(site.domain)}
 										{@const rec = records?.[key(h.host_id, site.site)]}
 										<tr>
@@ -169,6 +191,7 @@
 													>
 													{#if !current}<span class="muted">{FLEET.statusUnknown}</span>{/if}
 													<span class="muted">{FLEET.version}: {#if site.version}<Ltr text={site.version} />{:else}{FLEET.none}{/if}</span>
+													<SiteCare {lines} />
 												</div>
 											</td>
 											<td>
@@ -194,11 +217,13 @@
 												{#if site.newest_backup_at}{jalali(site.newest_backup_at)} ({ageOf(site.newest_backup_at)}){:else}{FLEET.none}{/if}
 											</td>
 											<td>{r.offsite ? (r.offsite.sites.includes(site.site) ? FLEET.has : FLEET.hasNot) : FLEET.none}</td>
+											<td><SiteUse host={h.host_id} {site} today={h.today?.[site.site]} /></td>
 										</tr>
 									{/each}
 								</tbody>
 							</table>
 						</div>
+						{#if r.sites.some((x) => x.usage)}<p class="muted">{FLEET.use.note}</p>{/if}
 					{/if}
 				{/if}
 			</li>

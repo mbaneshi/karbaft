@@ -34,6 +34,8 @@ export const CARE_LIMITS = {
 	backupHours: 26,
 	checkDays: 8,
 	diskFreeBytes: 2 * 1024 ** 3,
+	/** The least share of the disk left free; only where its size is reported. */
+	diskFreeShare: 0.1,
 	certDays: 14,
 	domainDays: 30
 } as const;
@@ -43,7 +45,7 @@ const daysUntil = (when: string, now: number) => Math.floor((Date.parse(when) - 
 
 export function careLines(
 	site: SiteStatus,
-	host: { disk_free_bytes: number | null },
+	host: { disk_free_bytes: number | null; disk_total_bytes?: number },
 	domainExpiresOn: string | null | undefined,
 	now: number
 ): CareLine[] {
@@ -64,8 +66,10 @@ export function careLines(
 		const days = Math.floor((now - Date.parse(care.checked_at)) / DAY);
 		if (days > CARE_LIMITS.checkDays) red('check_old', days);
 	}
-	if (host.disk_free_bytes !== null && host.disk_free_bytes < CARE_LIMITS.diskFreeBytes) {
-		red('disk_low', host.disk_free_bytes);
+	const free = host.disk_free_bytes;
+	const total = host.disk_total_bytes;
+	if (free !== null && (free < CARE_LIMITS.diskFreeBytes || (!!total && free < total * CARE_LIMITS.diskFreeShare))) {
+		red('disk_low', free);
 	}
 	if (care?.cert_not_after) {
 		const days = daysUntil(care.cert_not_after, now);
@@ -80,3 +84,8 @@ export function careLines(
 	if (care && !care.restored_at) out.push({ level: 'note', code: 'restore_never' });
 	return out;
 }
+
+const RANK: Record<CareLevel, number> = { red: 2, yellow: 1, note: 0 };
+
+/** The weightiest of a site's lines, for putting the ones that need a person first. */
+export const careRank = (lines: CareLine[]) => Math.max(0, ...lines.map((l) => RANK[l.level]));

@@ -10,6 +10,8 @@ export interface SiteStatus {
 	newest_backup_at: string | null;
 	/** Absent from a host without the site-care jobs. */
 	care?: SiteCare;
+	/** What the site uses; absent from a host that does not report it. */
+	usage?: SiteUsage;
 }
 
 /** Counts, sizes and times about one site; `null` or absent means not known. */
@@ -26,6 +28,32 @@ export interface SiteCare {
 	errors_24h?: number | null;
 }
 
+/** crates/fleet-proto `SiteUsage`: a number the host could not read is absent, never 0. */
+export interface SiteUsage {
+	memory_bytes?: number;
+	memory_peak_bytes?: number;
+	memory_high_bytes?: number;
+	memory_max_bytes?: number;
+	data_bytes?: number;
+	files_bytes?: number;
+	database_bytes?: number;
+}
+
+/** One day of one site (crates/modules/fleet `SiteDay`), days being Tehran days. */
+export interface SiteDay {
+	day: string;
+	memory_bytes: number | null;
+	memory_most_bytes: number | null;
+	memory_peak_bytes: number | null;
+	memory_high_bytes: number | null;
+	slowed: number;
+	cpu_used_nsec: number;
+	restarts: number;
+	data_bytes: number | null;
+	database_bytes: number | null;
+	warnings: ('memory_slowed' | 'memory_peak' | 'cpu' | 'restarts')[];
+}
+
 /** What a host's agent reported (crates/fleet-proto `StatusReport`). */
 export interface StatusReport {
 	/** The wire protocol, e.g. `"v1"`. */
@@ -35,6 +63,8 @@ export interface StatusReport {
 	generated_at: string;
 	/** `null` when the agent could not read it; a real 0 means a full disk. */
 	disk_free_bytes: number | null;
+	/** Absent from an agent that does not report it. */
+	disk_total_bytes?: number;
 	sites: SiteStatus[];
 	offsite: { sent_at: string; sites: string[] } | null;
 }
@@ -51,6 +81,8 @@ export interface HostRow {
 	error: string | null;
 	report: StatusReport | null;
 	last_ok_at: string | null;
+	/** Today's line of each site that reports its usage, by site id. */
+	today?: Record<string, SiteDay>;
 }
 
 export interface FleetStatus {
@@ -62,6 +94,8 @@ export interface FleetStatus {
 	provision_blockers?: string[];
 }
 
+export const siteUsageDays = (host: string, site: string) =>
+	request<{ days: SiteDay[] }>('GET', `/v1/fleet/usage?host=${encodeURIComponent(host)}&site=${encodeURIComponent(site)}`);
 export const fleetStatus = () => request<FleetStatus>('GET', '/v1/fleet/status');
 
 /** A site request's data (crates/modules/fleet `SiteRequest`). */

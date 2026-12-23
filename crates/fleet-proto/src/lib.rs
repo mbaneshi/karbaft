@@ -14,8 +14,8 @@ pub use sign::{PublicKey, SignedHeaders, SigningKey, new_nonce, string_to_sign, 
 pub use types::{
     Capabilities, ClientDetails, DETAIL_KEYS, JobAccepted, JobState, MAX_FREE_TEXT, MAX_VARS_BYTES,
     OffsiteStatus, Pong, ProvisionRequest, SideEffect, SiteCare, SiteJobRequest, SiteStatus,
-    StatusReport, VerbInfo, valid_colour, valid_detail, valid_job_id, valid_look, valid_pack,
-    valid_release, valid_site, vars_file,
+    SiteUsage, StatusReport, VerbInfo, valid_colour, valid_detail, valid_job_id, valid_look,
+    valid_pack, valid_release, valid_site, vars_file,
 };
 
 /// Protocol version string carried in reports and the signing string prefix.

@@ -54,6 +54,12 @@ READY_INTERVAL=${READY_INTERVAL:-1}
 TIMEZONE=${TIMEZONE:-Asia/Tehran}
 TAR=${TAR:-tar}
 DF=${DF:-df}
+# `status --json` reads each site's use (metering): systemd's counters in one
+# call, the cgroup's memory.events, and du under a time limit. All the du calls
+# of one status share DU_BUDGET seconds; past it, disk is left out.
+CGROUP_ROOT=${CGROUP_ROOT:-/sys/fs/cgroup}
+DU_BUDGET=${DU_BUDGET:-8}
+USAGE_PROPS=Id,MemoryCurrent,MemoryPeak,MemoryHigh,MemoryMax,CPUUsageNSec,CPUQuotaPerSecUSec,NRestarts,InvocationID,ControlGroup
 # Free space the files archive must leave for the site and tomorrow's
 # database copy (or 3 times the database, if that is more).
 FILES_RESERVE_KB=${FILES_RESERVE_KB:-2097152}
@@ -790,6 +796,50 @@ care_json() {
 		 restored_at: ($restored | s), cert_not_after: ($cert | s), errors_24h: ($errors | n), backup_timer: $timer}'
 }
 
+# du_bytes <path>...: the disk the paths take, in bytes; nothing when it cannot
+# be read in time. du does not follow a link it finds, or is given.
+du_bytes() {
+	local kb
+	((SECONDS < du_until)) || return 0
+	kb=$(timeout -s KILL 3 du -skc -- "$@" 2>/dev/null | awk 'END { print $1 }') || return 0
+	if [[ $kb =~ ^[0-9]+$ ]]; then echo $((kb * 1024)); fi
+}
+
+# site_usage <site> <systemctl show output for all sites>: the site's `usage`
+# object. A number that cannot be read is left out, never written as 0.
+site_usage() {
+	local site=$1 block cg events slowed='' data total='' files='' db='' d
+	local dirs=() dbs=()
+	block=$(awk -v RS= -v id="Id=karb@$site.service" 'index("\n" $0 "\n", "\n" id "\n")' <<<"$2")
+	cg=$(sed -n 's/^ControlGroup=//p' <<<"$block")
+	events=$CGROUP_ROOT$cg/memory.events
+	if [[ -n $cg && -r $events ]]; then slowed=$(awk '$1 == "high" { print $2 }' "$events"); fi
+	data=$(data_dir "$site")
+	if [[ -d $data ]]; then
+		total=$(du_bytes "$data/")
+		for d in $FILE_DIRS; do
+			if [[ -d $data/$d && ! -L $data/$d ]]; then dirs+=("$data/$d"); fi
+		done
+		if ((${#dirs[@]})); then files=$(du_bytes "${dirs[@]}"); elif [[ -n $total ]]; then files=0; fi
+		for d in karb.db karb.db-wal; do
+			if [[ -f $data/$d ]]; then dbs+=("$data/$d"); fi
+		done
+		if ((${#dbs[@]})); then db=$(du_bytes "${dbs[@]}"); fi
+	fi
+	jq -nc --arg show "$block" --arg slowed "$slowed" --arg data "$total" --arg files "$files" --arg db "$db" '
+		def n: if . != null and test("^[0-9]{1,19}$") and . != "18446744073709551615" then tonumber else null end;
+		def pct: (capture("^(?<v>[0-9]+([.][0-9]+)?)(?<u>ms|s)$")
+			| (.v | tonumber) * (if .u == "ms" then 0.1 else 100 end) | round) // null;
+		($show | split("\n") | map(select(contains("=")) | {key: .[:index("=")], value: .[index("=") + 1:]}) | from_entries) as $p
+		| {memory_bytes: ($p.MemoryCurrent | n), memory_peak_bytes: ($p.MemoryPeak | n),
+		   memory_high_bytes: ($p.MemoryHigh | n), memory_max_bytes: ($p.MemoryMax | n),
+		   memory_slowed: ($slowed | n), cpu_nsec: ($p.CPUUsageNSec | n),
+		   cpu_quota_percent: (($p.CPUQuotaPerSecUSec // "") | pct), restarts: ($p.NRestarts | n),
+		   run: (($p.InvocationID // "") | if . == "" then null else . end),
+		   data_bytes: ($data | n), files_bytes: ($files | n), database_bytes: ($db | n)}
+		| with_entries(select(.value != null))'
+}
+
 cmd_status() {
 	local list site hp host port json=0 objs='' unit ver ready nb cs
 	if [[ ${1:-} == --json ]]; then
@@ -798,6 +848,11 @@ cmd_status() {
 		command -v jq >/dev/null || die "status --json needs jq (not installed)"
 	fi
 	if (($#)); then list=$1; else list=$(sites); fi
+	if ((json)); then
+		local units=() show='' usage du_until=$((SECONDS + DU_BUDGET))
+		for site in $list; do units+=("karb@$site.service"); done
+		if ((${#units[@]})); then show=$("$SYSTEMCTL" show -p "$USAGE_PROPS" -- "${units[@]}" 2>/dev/null || true); fi
+	fi
 	((json)) || printf '%-14s %-24s %-10s %-22s %-6s %-28s %s\n' SITE HOST UNIT VERSION READY "NEWEST BACKUP" "CHECKED SINCE"
 	for site in $list; do
 		hp=$(lookup "$site")
@@ -808,7 +863,8 @@ cmd_status() {
 		nb=$(newest_backup "$site")
 		cs=$(checked_since "$(backup_dir "$site")")
 		if ((json)); then
-			objs+=$(jq -nc --arg site "$site" --arg domain "$host" --arg unit "$unit" \
+			usage=$(site_usage "$site" "$show") || usage='{}'
+			objs+=$(jq -nc --argjson usage "$usage" --arg site "$site" --arg domain "$host" --arg unit "$unit" \
 				--arg version "$(base "$ver")" --arg code "$ready" --arg nb "$(base "$nb")" --arg cs "$cs" \
 				--argjson care "$(care_json "$site")" \
 				'{site: $site, domain: $domain, unit: $unit,
@@ -816,7 +872,8 @@ cmd_status() {
 				  ready: ($code == "200"),
 				  newest_backup: (if $nb == "-" then null else $nb end),
 				  checked_since: (if $cs == "" then null else $cs end),
-				  care: $care}')
+				  care: $care}
+				+ (if $usage == {} then {} else {usage: $usage} end)')
 			objs+=$'\n'
 		else
 			printf '%-14s %-24s %-10s %-22s %-6s %-28s %s\n' "$site" "$host" "$unit" "$(base "$ver")" "$ready" "$(base "$nb")" "${cs:-none yet}"

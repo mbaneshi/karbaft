@@ -20,7 +20,46 @@ export const FLEET = {
 		status: 'Status',
 		customer: 'Customer',
 		backup: 'Last backup',
-		offsite: 'Off-server copy'
+		offsite: 'Off-server copy',
+		use: 'Use'
+	},
+	care: {
+		not_ready: 'The site does not answer',
+		no_backup_timer: 'This site has no backup timer',
+		backup_old: 'No recent backup',
+		backup_without_files: 'The last backup has no files',
+		check_failed: 'The backup copy is damaged',
+		check_old: 'The backup has not been checked lately',
+		disk_low: 'The server disk is filling up',
+		cert_ending: 'The certificate is ending',
+		domain_ending: 'The domain is ending',
+		errors: 'Errors in 24 hours',
+		restore_never: 'A restore has never been proven',
+		hours: 'hours',
+		days: 'days',
+		ended: 'ended'
+	},
+	use: {
+		none: 'Not reported',
+		memory: 'Memory',
+		of: 'of',
+		peak: 'most since the last start',
+		cpu: 'Processor today',
+		disk: 'Disk',
+		database: 'database',
+		files: 'files',
+		restarts: 'Automatic restarts today',
+		month: 'Last 31 days',
+		day: 'Day',
+		most: 'Most memory seen',
+		failed: 'Could not be read. Try again.',
+		note: 'Memory includes the file cache. Days are Tehran days. Backups, the web proxy, the shared bot, files on S3 and traffic are not counted.',
+		warnings: {
+			memory_slowed: 'the memory limit slowed the site',
+			memory_peak: 'memory reached its limit',
+			cpu: 'near the processor limit',
+			restarts: 'restarted by itself'
+		} as Record<string, string>
 	},
 	openAdmin: 'Open admin',
 	version: 'Version',

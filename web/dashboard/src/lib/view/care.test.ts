@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { SiteCare, SiteStatus } from '$lib/api/fleet';
-import { careLines } from './care';
+import { careLines, careRank } from './care';
 
 const NOW = Date.parse('2026-12-23T12:00:00Z');
 const GB = 1024 ** 3;
@@ -63,6 +63,21 @@ describe('careLines', () => {
 			{ level: 'yellow', code: 'errors', value: 7 },
 			{ level: 'note', code: 'restore_never' }
 		]);
+	});
+
+	it('is red under a tenth of the disk, only when its size is known', () => {
+		const on = (free: number, total?: number) =>
+			careLines(site(healthy), { disk_free_bytes: free, disk_total_bytes: total }, null, NOW).map((l) => l.code);
+		expect(on(9 * GB, 100 * GB)).toEqual(['disk_low']);
+		expect(on(11 * GB, 100 * GB)).toEqual([]);
+		expect(on(9 * GB)).toEqual([]);
+	});
+
+	it('ranks a red site above a yellow one, and that above the rest', () => {
+		const rank = (s: SiteStatus) => careRank(careLines(s, { disk_free_bytes: null }, null, NOW));
+		expect(rank(site({ ...healthy, backup_timer: false }))).toBeGreaterThan(rank(site({ ...healthy, errors_24h: 1 })));
+		expect(rank(site({ ...healthy, errors_24h: 1 }))).toBeGreaterThan(rank(site({ ...healthy, restored_at: null })));
+		expect(rank(site(healthy))).toBe(0);
 	});
 
 	it('does not turn unknown numbers into lines', () => {
