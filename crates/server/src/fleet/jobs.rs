@@ -60,6 +60,14 @@ pub const TOO_LONG: &str = "too_long";
 /// well under a minute; jobs run one at a time.
 pub const QUEUED_LIMIT: Duration = Duration::minutes(5);
 pub const BUILD_LIMIT: Duration = Duration::minutes(20);
+/// The failed steps after which the host still has something under the name.
+const LEFT_ON_HOST: &[&str] = &[
+    "allocated",
+    "provisioned",
+    "pack_applied",
+    "owner_created",
+    "ready",
+];
 /// The first version of the `provision` verb that takes details and a look.
 const PROVISION_WITH_DETAILS: u64 = 2;
 /// The first that takes sample data and the business's colours.
@@ -321,6 +329,9 @@ impl Follower<'_> {
                 s @ (RequestState::Suspending | RequestState::Resuming) => done_step(s).to_owned(),
                 _ => step.chars().take(64).collect(),
             });
+            // Never taken back here: a later refusal does not empty the host.
+            next.holds_name |= row.data.state == RequestState::Provisioning
+                && LEFT_ON_HOST.contains(&step.as_str());
         } else if job.steps.last().map(String::as_str) == Some(done_step(row.data.state)) {
             next.state = match row.data.state {
                 RequestState::Provisioning if next.link_sent => RequestState::Ready,

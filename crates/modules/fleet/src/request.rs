@@ -158,7 +158,8 @@ impl Command for RequestSite {
                (SELECT COUNT(*) FROM {TABLE} o
                  WHERE o.id != n.id
                    AND json_extract(o.data, '$.site') = json_extract(n.data, '$.site')
-                   AND json_extract(o.data, '$.state') != 'failed')
+                   AND (json_extract(o.data, '$.state') != 'failed'
+                        OR json_extract(o.data, '$.holds_name') = 1))
              FROM {TABLE} n WHERE n.id = ?"
         )))
         .bind(&id)
@@ -241,7 +242,8 @@ async fn start_job(
         let others: i64 = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
             "SELECT COUNT(*) FROM {TABLE}
              WHERE id != ?1 AND json_extract(data, '$.site') = ?2
-               AND json_extract(data, '$.state') != 'failed'"
+               AND (json_extract(data, '$.state') != 'failed'
+                    OR json_extract(data, '$.holds_name') = 1)"
         )))
         .bind(id)
         .bind(&req.site)

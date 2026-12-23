@@ -1024,7 +1024,10 @@ client's other details the request gave: `phone`, `mobile`, `address`,
 - a new job for the same name clears a half-built site first: only one the
   runner made, that never reached `ready` and whose config is as that job left
   it. Config, keys, data and backups move to `runner/<old id>/cleared/`.
-  Anything else under the name is left alone (`failed=name_taken`);
+  Anything else under the name is left alone (`failed=name_taken`). **What
+  was set aside holds the site's database and keys and is removed 30 days
+  later** (`cleared/keep-until`, by the first job run after that time): copy
+  out before then anything you want to keep;
 - a `ctl.env` or inventory the runner refuses is told to every waiting job
   (`failed=host_config`), which is taken off the spool;
 - a failure after preflight stops: the site is put behind its paused page

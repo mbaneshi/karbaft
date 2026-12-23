@@ -611,6 +611,31 @@ newid; provision "$id" again1
 run
 check "after a failed pack: cleared and built" grep -q ',ready$' "$A/state/$id"
 
+# Clearing that stops half way is finished by the next try.
+cut_at pack-apply half1
+half=$id
+run
+mkdir -p "$R/var/lib/private/karb/half1" "$A/runner/$half/cleared/data/in-the-way"
+echo db >"$R/var/lib/private/karb/half1/karb.db"
+newid; provision "$id" half1
+run
+check "a move that fails: said, and may be tried again" [ "$(state "$id")" = $'verb=provision\nsteps=queued\nfailed=preflight' ]
+check "with the config already set aside" [ ! -e "$R/etc/karb/half1.toml" -a -e "$A/runner/$half/cleared/config.toml" ]
+rm -r "$A/runner/$half/cleared/data"
+newid; provision "$id" half1
+run
+check "the next try finishes the clearing and builds" grep -q ',ready$' "$A/state/$id"
+check "the data is set aside, not lost" [ -s "$A/runner/$half/cleared/data/karb.db" ]
+check "one inventory line after it" [ "$(grep -c '^half1 ' "$R/etc/karb/instances")" = 1 ]
+
+# What was set aside has an end.
+check "it has a date to go by" [ "$(cat "$A/runner/$half/cleared/keep-until")" -gt "$(($(date +%s) + 29 * 86400))" ]
+run
+check "and stays until then" [ -d "$A/runner/$half/cleared" ]
+echo 1 >"$A/runner/$half/cleared/keep-until"
+run
+check "then goes" [ ! -e "$A/runner/$half/cleared" ]
+
 # Left alone: a config a person wrote again, and a site that reached ready.
 cut_at pack-apply hand1
 run

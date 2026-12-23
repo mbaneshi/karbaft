@@ -303,7 +303,10 @@ stamp_half() { # stamp_half <id>
 
 # Trying again: the half-built site an earlier job left under this name goes,
 # only when it never reached `ready` and is exactly as that job left it.
-# Nothing is deleted: config, keys, data and backups move to that job's folder.
+# Config, keys, data and backups move to that job's folder and stay there for
+# KEEP_DAYS. Once begun it can be finished by a later run: a kill or a failed
+# move leaves the mark and `cleared/` behind.
+readonly KEEP_DAYS=30
 clear_half() {
 	local h line keep f
 	for h in "$WORK"/*/half; do
@@ -311,11 +314,18 @@ clear_half() {
 		line=$(head -n 1 -- "$h")
 		[[ ${line%% *} == "$SITE" ]] || continue
 		is_provisioned "$SITE" && return 0
-		grep -qxF -- "$line" "$ETC/instances" || continue
-		[[ $(tail -n +2 -- "$h") == "$(config_mark "$SITE")" ]] || continue
 		keep=${h%/half}/cleared
+		if ! grep -qxF -- "$line" "$ETC/instances"; then
+			# Stopped after the last move, or a person took the name out.
+			[[ ! -d $keep ]] || rm -f -- "$h"
+			continue
+		fi
+		# A config written again since is a person's. One that is gone was
+		# moved by an earlier run of this.
+		[[ $(tail -n +2 -- "$h") == "$(config_mark "$SITE")" || (-d $keep && ! -e $ETC/$SITE.toml) ]] || continue
 		ctl remove "$SITE" >&2 || return 1
 		[[ -d $keep ]] || mkdir -m 0700 -- "$keep" || return 1
+		[[ -f $keep/keep-until ]] || echo $(($(date +%s) + KEEP_DAYS * 86400)) >"$keep/keep-until"
 		for f in "$ETC/$SITE.toml:config.toml" "$ETC/$SITE.d:keys" "$SITE_DATA/$SITE:data" "$BACKUPS/$SITE:backups"; do
 			[[ ! -e ${f%:*} ]] || mv -T -- "${f%:*}" "$keep/${f##*:}" || return 1
 		done
@@ -566,6 +576,19 @@ recover() {
 	rm -f -- "$RUNNING"
 }
 
+# What clearing set aside goes once its keep-until has passed.
+sweep_cleared() {
+	local k until
+	for k in "$WORK"/*/cleared/keep-until; do
+		[[ -f $k ]] || continue
+		until=$(<"$k")
+		[[ $until =~ ^[0-9]{1,12}$ ]] || continue
+		(($(date +%s) >= until)) || continue
+		rm -rf --one-file-system -- "${k%/keep-until}"
+		log "removed what was cleared more than $KEEP_DAYS days ago"
+	done
+}
+
 # The runner cannot use its own settings: every waiting job says so, rather
 # than wait without a word.
 refuse_waiting() {
@@ -600,6 +623,7 @@ flock 9
 
 # Before anything else: it needs none of our settings.
 recover
+sweep_cleared
 if ! (read_config && check_root_file "$ETC/instances") 2>/dev/null; then refuse_waiting; fi
 read_config
 check_root_file "$ETC/instances"

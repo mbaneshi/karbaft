@@ -969,6 +969,27 @@ async fn a_long_build_is_waited_for_until_the_host_ends_it() {
     let row = w.row(&id).await;
     assert_eq!(row["failed_step"], "pack_applied");
     assert!(row["waiting"].is_null());
+    // A half-built site is there: the name stays this request's, through a
+    // refused try too, and only its own retry can reach it.
+    assert_name_held(&w, &id).await;
+    let again = w.run("fleet.site.retry", json!({"id": id})).await;
+    let job = again["job_id"].as_str().unwrap().to_owned();
+    w.follow().await;
+    w.agent.set(&job, &["queued"], Some("preflight"));
+    w.follow().await;
+    assert_eq!(w.row(&id).await["failed_step"], "preflight");
+    assert_name_held(&w, &id).await;
+}
+
+/// A refusal before anything was made gives the name back.
+#[tokio::test]
+async fn a_build_that_made_nothing_does_not_hold_the_name() {
+    let w = world().await;
+    let (id, job) = w.accepted().await;
+    w.follow().await;
+    w.agent.set(&job, &["queued"], Some("preflight"));
+    w.follow().await;
+    assert_eq!(w.row(&id).await["holds_name"], false);
 }
 
 #[tokio::test]
