@@ -87,7 +87,7 @@ That is a separate shape, to be written once this piece and the badge are built 
 - **One picture:** the stage is `role="img"` with its label; the floor that holds the frames is `aria-hidden`, and each frame's own content is already inert, so nothing in it takes focus or is read twice.
 - **At 360 and in print:** below the tablet screen only the middle frame is shown, upright and whole (the others are `display:none`); the five buttons that change which one is shown wait for page-local state (package 6).
 - **Motion:** one entrance, only where movement is allowed (the site's motion setting on and no reduced-movement request): the side frames start behind the middle one, upright and level, and settle once in 700 ms; the resting picture is the base state, so reduced motion, motion off and print show it from the first frame. No loop, nothing tied to scrolling.
-- **Page weight:** no script at all; the rules are written once per page that holds a stage, about 1.7 KB of CSS before compression; the page's 2 KiB of decorative script is untouched.
+- **Page weight:** no script at all; the rules are written once per page that holds a stage, measured on the front page's scene: about 1.5 KB of stage rules, the whole page's own style 3.3 KB (about 1 KB compressed); the page's 2 KiB of decorative script is untouched.
 - **A screenshot keeps its own shape** on a stage, not the site's 4:3 crop; that is one rule scoped to the stage.
 
 ## Decisions (defaults)
