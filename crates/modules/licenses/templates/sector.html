@@ -10,36 +10,44 @@
 {% if data.fee.median is not none %}<p>جمع ردیف‌های هزینه در نیمی از مجوزها {{ data.fee.median_text }} یا کمتر است.</p>
 <p class="muted">این جمع را ما حساب کرده‌ایم، نه درگاه: همهٔ ردیف‌های هزینهٔ هر مجوز با هم، حتی ردیف‌هایی که شاید جایگزین یکدیگر باشند. درگاه واحد پول را ننوشته است. از میان {{ data.fee.licences|fa_digits }} مجوز با هزینهٔ خوانا{% if data.fee.by_city %}؛ {{ data.fee.by_city|fa_digits }} مجوز با هزینهٔ وابسته به شهر کنار گذاشته شده{% endif %}{% if data.fee.unreadable %}؛ {{ data.fee.unreadable|fa_digits }} مجوز که بخشی از هزینه‌شان خوانا نیست کنار گذاشته شده{% endif %}.</p>{% endif %}
 <h2>چه نهادی صادر می‌کند؟</h2>
-<div class="prose" style="overflow-x:auto"><table>
+{% for part in [data.issuers[:5], data.issuers[5:]] %}{% if part %}{% if loop.index0 %}<details><summary>نمایش {{ part|length|fa_digits }} ردیف دیگر</summary>{% endif %}
+<div style="overflow-x:auto"><table class="hours">
 <thead><tr><th scope="col">نهاد صادرکننده</th><th scope="col">تعداد مجوز</th></tr></thead>
-<tbody>{% for i in data.issuers %}<tr><th scope="row">{{ i.label }}</th><td>{{ i.count|fa_digits }}</td></tr>
+<tbody>{% for i in part %}<tr><th scope="row">{{ i.label }}</th><td>{{ i.count|fa_digits }}</td></tr>
 {% endfor %}</tbody>
 </table></div>
+{% if loop.index0 %}</details>{% endif %}{% endif %}{% endfor %}
 <h2>صدور چقدر طول می‌کشد؟</h2>
-<div class="prose" style="overflow-x:auto"><table>
+<div style="overflow-x:auto"><table class="hours">
 <thead><tr><th scope="col">روز کاری</th><th scope="col">تعداد مجوز</th></tr></thead>
 <tbody>{% for b in data.time.bins %}<tr><th scope="row">{{ b.label }}{% if b.median %} (میانه){% endif %}</th><td>{{ b.count|fa_digits }}</td></tr>
 {% endfor %}</tbody>
 </table></div>
 {% if data.time.unknown %}<p class="muted">{{ data.time.unknown|fa_digits }} مجوز زمان صدور را اعلام نکرده‌اند.</p>{% endif %}
 {% if data.documents %}<h2>مدارکی که بیشتر خواسته می‌شود</h2>
-<div class="prose" style="overflow-x:auto"><table>
+{% for part in [data.documents[:5], data.documents[5:]] %}{% if part %}{% if loop.index0 %}<details><summary>نمایش {{ part|length|fa_digits }} ردیف دیگر</summary>{% endif %}
+<div style="overflow-x:auto"><table class="hours">
 <thead><tr><th scope="col">مدرک</th><th scope="col">تعداد مجوز</th></tr></thead>
-<tbody>{% for d in data.documents %}<tr><th scope="row">{{ d.label }}</th><td>{{ d.count|fa_digits }}</td></tr>
+<tbody>{% for d in part %}<tr><th scope="row">{{ d.label }}</th><td>{{ d.count|fa_digits }}</td></tr>
 {% endfor %}</tbody>
-</table></div>{% endif %}
+</table></div>
+{% if loop.index0 %}</details>{% endif %}{% endif %}{% endfor %}{% endif %}
 {% if data.checks %}<h2>استعلام‌هایی که بیشتر گرفته می‌شود</h2>
-<div class="prose" style="overflow-x:auto"><table>
+{% for part in [data.checks[:5], data.checks[5:]] %}{% if part %}{% if loop.index0 %}<details><summary>نمایش {{ part|length|fa_digits }} ردیف دیگر</summary>{% endif %}
+<div style="overflow-x:auto"><table class="hours">
 <thead><tr><th scope="col">استعلام</th><th scope="col">تعداد مجوز</th><th scope="col">غیربرخط</th></tr></thead>
-<tbody>{% for c in data.checks %}<tr><th scope="row">{{ c.label }}</th><td>{{ c.count|fa_digits }}</td><td>{{ c.offline|fa_digits }}</td></tr>
+<tbody>{% for c in part %}<tr><th scope="row">{{ c.label }}</th><td>{{ c.count|fa_digits }}</td><td>{{ c.offline|fa_digits }}</td></tr>
 {% endfor %}</tbody>
-</table></div>{% endif %}
+</table></div>
+{% if loop.index0 %}</details>{% endif %}{% endif %}{% endfor %}{% endif %}
 {% for title, rows in [("زودترین صدور", data.fastest), ("دیرترین صدور", data.slowest), ("کم‌الزام‌ترین مجوزها", data.fewest)] %}{% if rows %}<h2>{{ title }}</h2>
-<div class="prose" style="overflow-x:auto"><table>
+{% for part in [rows[:5], rows[5:]] %}{% if part %}{% if loop.index0 %}<details><summary>نمایش {{ part|length|fa_digits }} ردیف دیگر</summary>{% endif %}
+<div style="overflow-x:auto"><table class="hours">
 <thead><tr><th scope="col">مجوز</th><th scope="col">صادرکننده</th><th scope="col">روز کاری</th><th scope="col">الزام</th></tr></thead>
-<tbody>{% for r in rows %}<tr><th scope="row"><a href="{{ r.href|safe_url }}">{{ r.title }}</a></th><td>{{ r.issuer or "نامشخص" }}</td><td>{% if r.days is not none %}{{ r.days|fa_digits }}{% else %}نامشخص{% endif %}</td><td>{% if r.requirements is not none %}{{ r.requirements|fa_digits }}{% else %}نامشخص{% endif %}</td></tr>
+<tbody>{% for r in part %}<tr><th scope="row"><a href="{{ r.href|safe_url }}">{{ r.title }}</a></th><td>{{ r.issuer or "نامشخص" }}</td><td>{% if r.days is not none %}{{ r.days|fa_digits }}{% else %}نامشخص{% endif %}</td><td>{% if r.requirements is not none %}{{ r.requirements|fa_digits }}{% else %}نامشخص{% endif %}</td></tr>
 {% endfor %}</tbody>
-</table></div>{% endif %}{% endfor %}
+</table></div>
+{% if loop.index0 %}</details>{% endif %}{% endif %}{% endfor %}{% endif %}{% endfor %}
 {% if data.families %}<h2>مجوزهایی با الزام‌های یکسان</h2>
 <ul>{% for f in data.families %}<li>{{ f.example }} و {{ f.others|fa_digits }} مجوز مشابه</li>
 {% endfor %}</ul>{% endif %}
