@@ -55,6 +55,7 @@ export const OVERVIEW = {
 	visitsToday: "Today's visitors",
 	failed: 'Failed sends',
 	failedNone: 'Everything was sent',
+	waiting: (n: string, since: string) => `${n} message(s) not sent yet (since ${since})`,
 	failedSome: 'Open to send again',
 	week: 'Visitors in the last seven days',
 	allVisits: 'All visit statistics'

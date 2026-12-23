@@ -1,0 +1,117 @@
+{
+  "id": "first-contact",
+  "version": 1,
+  "theme": {
+    "preset": "custom",
+    "primary": "#11262D",
+    "accent": "#F2B84B",
+    "type_pair": "vazirmatn",
+    "roundness": "soft",
+    "density": "comfortable",
+    "motion": "subtle",
+    "derivation_version": 1
+  },
+  "pages": [],
+  "posts": [],
+  "seed": [
+    {
+      "type": "crm_growth_asset",
+      "key": "first-dental-clinic",
+      "data": {
+        "kind": "message",
+        "tag": "first-dental-clinic",
+        "title": "اولین تماس: دندان‌پزشکی",
+        "status": "draft",
+        "body": "سلام، وقتتان به خیر.\n{sender} هستم، از کاربافت مزاحم می‌شوم.\nنگاهی به حضور «{business}» در وب انداختم؛ {finding}.\nبرای مطب‌ها و کلینیک‌های دندان‌پزشکی سایت و نوبت‌دهی آنلاین می‌سازیم.\nیک نمونه این‌جاست: {sample}\nاگر وقت داشته باشید چند دقیقه صحبت کنیم. اگر مایل نیستید، بفرمایید تا دیگر مزاحم نشوم."
+      }
+    },
+    {
+      "type": "crm_growth_asset",
+      "key": "first-salon",
+      "data": {
+        "kind": "message",
+        "tag": "first-salon",
+        "title": "اولین تماس: آرایشگاه و سالن",
+        "status": "draft",
+        "body": "سلام، وقتتان به خیر.\n{sender} هستم، از کاربافت مزاحم می‌شوم.\nنگاهی به حضور «{business}» در وب انداختم؛ {finding}.\nبرای سالن‌ها سایت و نوبت‌دهی آنلاین می‌سازیم.\nیک نمونه این‌جاست: {sample}\nاگر وقت داشته باشید چند دقیقه صحبت کنیم. اگر مایل نیستید، بفرمایید تا دیگر مزاحم نشوم."
+      }
+    },
+    {
+      "type": "crm_growth_asset",
+      "key": "first-law-office",
+      "data": {
+        "kind": "message",
+        "tag": "first-law-office",
+        "title": "اولین تماس: دفتر وکالت",
+        "status": "draft",
+        "body": "سلام، وقتتان به خیر.\n{sender} هستم، از کاربافت مزاحم می‌شوم.\nنگاهی به حضور «{business}» در وب انداختم؛ {finding}.\nبرای دفترهای وکالت سایت و وقت‌گیری آنلاین می‌سازیم.\nیک نمونه این‌جاست: {sample}\nاگر وقت داشته باشید چند دقیقه صحبت کنیم. اگر مایل نیستید، بفرمایید تا دیگر مزاحم نشوم."
+      }
+    },
+    {
+      "type": "crm_growth_asset",
+      "key": "first-mobile-shop",
+      "data": {
+        "kind": "message",
+        "tag": "first-mobile-shop",
+        "title": "اولین تماس: فروشگاه موبایل",
+        "status": "draft",
+        "body": "سلام، وقتتان به خیر.\n{sender} هستم، از کاربافت مزاحم می‌شوم.\nنگاهی به حضور «{business}» در وب انداختم؛ {finding}.\nبرای فروشگاه‌های موبایل سایت و فهرست کالا می‌سازیم.\nیک نمونه این‌جاست: {sample}\nاگر وقت داشته باشید چند دقیقه صحبت کنیم. اگر مایل نیستید، بفرمایید تا دیگر مزاحم نشوم."
+      }
+    },
+    {
+      "type": "crm_growth_asset",
+      "key": "first-restaurant",
+      "data": {
+        "kind": "message",
+        "tag": "first-restaurant",
+        "title": "اولین تماس: رستوران و کافه",
+        "status": "draft",
+        "body": "سلام، وقتتان به خیر.\n{sender} هستم، از کاربافت مزاحم می‌شوم.\nنگاهی به حضور «{business}» در وب انداختم؛ {finding}.\nبرای رستوران‌ها و کافه‌ها سایت و منوی آنلاین می‌سازیم.\nیک نمونه این‌جاست: {sample}\nاگر وقت داشته باشید چند دقیقه صحبت کنیم. اگر مایل نیستید، بفرمایید تا دیگر مزاحم نشوم."
+      }
+    },
+    {
+      "type": "crm_growth_asset",
+      "key": "first-handicrafts-shop",
+      "data": {
+        "kind": "message",
+        "tag": "first-handicrafts-shop",
+        "title": "اولین تماس: صنایع دستی",
+        "status": "draft",
+        "body": "سلام، وقتتان به خیر.\n{sender} هستم، از کاربافت مزاحم می‌شوم.\nنگاهی به حضور «{business}» در وب انداختم؛ {finding}.\nبرای فروشگاه‌های صنایع دستی سایت و فروشگاه اینترنتی می‌سازیم.\nیک نمونه این‌جاست: {sample}\nاگر وقت داشته باشید چند دقیقه صحبت کنیم. اگر مایل نیستید، بفرمایید تا دیگر مزاحم نشوم."
+      }
+    },
+    {
+      "type": "crm_growth_asset",
+      "key": "first-surveying-office",
+      "data": {
+        "kind": "message",
+        "tag": "first-surveying-office",
+        "title": "اولین تماس: نقشه‌برداری",
+        "status": "draft",
+        "body": "سلام، وقتتان به خیر.\n{sender} هستم، از کاربافت مزاحم می‌شوم.\nنگاهی به حضور «{business}» در وب انداختم؛ {finding}.\nبرای دفترهای نقشه‌برداری سایت معرفی خدمات و نمونه‌کار می‌سازیم.\nیک نمونه این‌جاست: {sample}\nاگر وقت داشته باشید چند دقیقه صحبت کنیم. اگر مایل نیستید، بفرمایید تا دیگر مزاحم نشوم."
+      }
+    },
+    {
+      "type": "crm_growth_asset",
+      "key": "first-engineering-office",
+      "data": {
+        "kind": "message",
+        "tag": "first-engineering-office",
+        "title": "اولین تماس: دفتر مهندسی",
+        "status": "draft",
+        "body": "سلام، وقتتان به خیر.\n{sender} هستم، از کاربافت مزاحم می‌شوم.\nنگاهی به حضور «{business}» در وب انداختم؛ {finding}.\nبرای دفترهای مهندسی سایت معرفی خدمات و نمونه‌کار می‌سازیم.\nیک نمونه این‌جاست: {sample}\nاگر وقت داشته باشید چند دقیقه صحبت کنیم. اگر مایل نیستید، بفرمایید تا دیگر مزاحم نشوم."
+      }
+    },
+    {
+      "type": "crm_growth_asset",
+      "key": "first-general",
+      "data": {
+        "kind": "message",
+        "tag": "first-general",
+        "title": "اولین تماس: همهٔ صنف‌ها",
+        "status": "draft",
+        "body": "سلام، وقتتان به خیر.\n{sender} هستم، از کاربافت مزاحم می‌شوم.\nنگاهی به حضور «{business}» در وب انداختم؛ {finding}.\nبرای کسب‌وکارهای محلی سایت می‌سازیم.\nیک نمونه این‌جاست: {sample}\nاگر وقت داشته باشید چند دقیقه صحبت کنیم. اگر مایل نیستید، بفرمایید تا دیگر مزاحم نشوم."
+      }
+    }
+  ]
+}

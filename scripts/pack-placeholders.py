@@ -55,10 +55,14 @@ ENGINEERING = [
     ("project-4.webp", 1200, 800, "picture", "عکس پروژهٔ شما", "نمونهٔ ۴"),
 ]
 
+# The showcase pack reuses two of the engineering pictures.
+SHOWCASE = [p for p in ENGINEERING if p[0] in ("field.webp", "office.webp")]
+
 # A pack and the folders that receive its pictures.
 PACKS = {
     "dental": (DENTAL, ["packs/dental/media", "packs/dental-leads/media"]),
     "engineering": (ENGINEERING, ["packs/engineering/media"]),
+    "showcase": (SHOWCASE, ["packs/showcase/media"]),
 }
 
 

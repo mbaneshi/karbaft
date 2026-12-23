@@ -305,6 +305,8 @@ async fn a_lifecycle_verb_writes_a_job_only_when_allowed_and_job_is_not_carried(
         release: None,
         business_name: "Demo".into(),
         city: "Dubai".into(),
+        details: Default::default(),
+        look: None,
     })
     .unwrap();
     r.queue(

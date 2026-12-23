@@ -92,18 +92,73 @@ async fn an_applicant_marks_items_and_drops_none() {
 #[tokio::test]
 async fn unknown_licence_is_not_found() {
     let s = site().await;
-    for pairs in [
-        &[("l", "nope")][..],
-        &[][..],
-        &[("l", "")][..],
-        &[("l", "   ")][..],
-    ] {
-        assert!(matches!(roadmap(&s, pairs).await, Err(PageError::NotFound)));
-        assert!(matches!(
-            assessment(&s, pairs).await,
-            Err(PageError::NotFound)
-        ));
+    let pairs = &[("l", "nope")][..];
+    assert!(matches!(roadmap(&s, pairs).await, Err(PageError::NotFound)));
+    assert!(matches!(
+        assessment(&s, pairs).await,
+        Err(PageError::NotFound)
+    ));
+}
+
+#[tokio::test]
+async fn without_a_licence_the_assessment_is_the_search_for_one() {
+    let s = site().await;
+    // Nothing is listed until the visitor searches or picks a sector.
+    for pairs in [&[][..], &[("l", "")][..], &[("l", "   ")][..]] {
+        let start = assessment(&s, pairs).await.unwrap();
+        assert_eq!(start["start"], json!(true));
+        assert_eq!(start["searched"], json!(false));
+        assert_eq!(start["licenses"], json!([]));
+        assert_eq!(
+            start["sectors"],
+            json!([{"slug": "صنفی", "name": "صنفی", "count": 3}])
+        );
     }
+    // A search lists the licences, each leading to the choice of applicant.
+    let found = assessment(&s, &[("q", "پروانه")]).await.unwrap();
+    assert_eq!(found["searched"], json!(true));
+    assert_eq!(found["total"], json!(3));
+    let hrefs: Vec<&str> = found["licenses"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|l| l["href"].as_str().unwrap())
+        .collect();
+    assert_eq!(
+        hrefs,
+        [
+            "/assessment?l=7",
+            "/assessment?l=a-b_c",
+            "/assessment?l=empty"
+        ]
+    );
+    // A sector does too; a search that finds nothing is still a page.
+    let sector = assessment(&s, &[("sector", "صنفی")]).await.unwrap();
+    assert_eq!(sector["total"], json!(3));
+    let none = assessment(&s, &[("q", "هیچ")]).await.unwrap();
+    assert_eq!(none["total"], json!(0));
+    assert_eq!(none["licenses"], json!([]));
+    // The finder's other filters are not this page's.
+    let who = assessment(&s, &[("who", "foreign")]).await.unwrap();
+    assert_eq!(who["searched"], json!(false));
+}
+
+#[tokio::test]
+async fn without_a_licence_the_roadmap_points_to_the_start() {
+    let s = site().await;
+    for pairs in [&[][..], &[("l", " ")][..], &[("who", "person")][..]] {
+        assert_eq!(roadmap(&s, pairs).await.unwrap(), json!({"start": true}));
+    }
+    // A site with no catalogue has neither page.
+    let empty = Site::new(vec![Box::new(Licenses), Box::new(Journeys)]).await;
+    assert!(matches!(
+        roadmap(&empty, &[]).await,
+        Err(PageError::NotFound)
+    ));
+    assert!(matches!(
+        assessment(&empty, &[]).await,
+        Err(PageError::NotFound)
+    ));
 }
 
 #[tokio::test]

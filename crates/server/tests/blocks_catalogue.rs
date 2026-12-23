@@ -76,6 +76,14 @@ async fn create_page(app: &Router, cookie: &str, data: Value) -> (StatusCode, St
     .await
 }
 
+/// The footer links the privacy notice only once this page is published.
+async fn publish_privacy(app: &Router, cookie: &str) {
+    let doc = json!({"sections": []});
+    let page = json!({"slug": "privacy", "title": "حریم خصوصی", "published": true, "doc": doc});
+    let (s, body) = create_page(app, cookie, page).await;
+    assert!(s.is_success(), "{body}");
+}
+
 async fn set_chrome(app: &Router, cookie: &str, value: Value) -> (StatusCode, String) {
     let (_, got) = call(app, "GET", "/v1/settings/chrome", Some(cookie), None).await;
     let got: Value = serde_json::from_str(&got).unwrap();
@@ -216,7 +224,7 @@ async fn a_v1_page_renders_unchanged() {
     );
     assert!(html.contains(&format!("<footer class=\"site-footer\">{brand}")));
     assert!(html.contains(
-        "<a href=\"/blog\">وبلاگ</a><a href=\"/privacy\">حریم خصوصی</a><a href=\"/admin/\">ورود مدیر</a></nav><p class=\"footer-credit\">"
+        "<a href=\"/blog\">وبلاگ</a><a href=\"/admin/\">ورود مدیر</a></nav><p class=\"footer-credit\">"
     ));
     // The stored page keeps its v1 shape (no variant or band written).
     let (_, list) = call(&app, "GET", "/v1/entities/page", Some(&c), None).await;
@@ -265,6 +273,7 @@ async fn unknown_variant_and_missing_alt_are_refused() {
 #[tokio::test]
 async fn the_footer_links_privacy_once() {
     let (app, c, _d) = setup().await;
+    publish_privacy(&app, &c).await;
     for variant in ["simple", "columns"] {
         let (s, body) = set_chrome(
             &app,
@@ -293,6 +302,7 @@ async fn the_footer_links_privacy_once() {
 #[tokio::test]
 async fn header_and_footer_slots_are_configurable() {
     let (app, c, _d) = setup().await;
+    publish_privacy(&app, &c).await;
     let (s, body) = set_chrome(
         &app,
         &c,

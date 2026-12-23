@@ -120,7 +120,34 @@ export const REQUESTS = bilingual({
 	businessName: 'نام کسب‌وکار',
 	city: 'شهر',
 	phone: 'موبایل صاحب کسب‌وکار',
-	phoneHint: 'پیوند ورود به این شماره پیامک می‌شود.',
+	phoneHint: 'پیوند ورود به این شماره پیامک می‌شود. روی سایت دیده نمی‌شود.',
+	look: 'ظاهر',
+	lookHint: 'رنگ، خط و چیدمان نمونهٔ سایت.',
+	lookDefault: 'پیش‌فرض بسته',
+	detailsTitle: 'مشخصات روی سایت (اختیاری)',
+	detailsIntro: 'هرچه این‌جا بنویسید روی سایت دمو می‌آید. هر کدام خالی بماند، آن بخش نمونه می‌ماند یا نشان داده نمی‌شود.',
+	publicPhone: 'تلفن ثابت روی سایت',
+	publicPhoneHint: 'شماره‌ای که مراجعان می‌بینند؛ نه موبایل صاحب کسب‌وکار.',
+	publicMobile: 'موبایل روی سایت',
+	publicMobileHint: 'برای تماس و پیام مراجعان. پیوند ورود به این شماره فرستاده نمی‌شود.',
+	address: 'نشانی',
+	mapLink: 'پیوند نقشه',
+	mapLinkHint: 'پیوند https از نشان، بلد یا نقشه‌ای دیگر.',
+	instagram: 'اینستاگرام',
+	instagramHint: 'نام صفحه یا پیوند آن.',
+	hours: 'ساعت کاری',
+	hoursHint: 'در یک خط، مثل «شنبه تا چهارشنبه ۹ تا ۱۷».',
+	tagline: 'شعار',
+	taglineHint: 'یک خط کوتاه زیر نام کسب‌وکار.',
+	detailErrors: {
+		public_phone: 'شماره فقط رقم، +، خط تیره و فاصله داشته باشد (۴ تا ۲۰ نویسه).',
+		public_mobile: 'شماره فقط رقم، +، خط تیره و فاصله داشته باشد (۴ تا ۲۰ نویسه).',
+		address: 'نشانی در یک خط و حداکثر ۲۰۰ نویسه باشد.',
+		map_link: 'پیوند نقشه با https:// شروع شود و فاصله نداشته باشد.',
+		instagram: 'نام صفحهٔ اینستاگرام را بنویسید: حروف انگلیسی، رقم، نقطه و زیرخط.',
+		hours: 'ساعت کاری در یک خط و حداکثر ۸۰ نویسه باشد.',
+		tagline: 'شعار در یک خط و حداکثر ۱۰۰ نویسه باشد.'
+	} as Record<string, string>,
 	host: 'سرور',
 	noHost: 'هنوز سروری تعریف نشده است.',
 	consent: 'صاحب کسب‌وکار با شرایط و تماس دربارهٔ سایتش موافقت کرده است.',
@@ -142,6 +169,8 @@ export const REQUESTS = bilingual({
 	suspended: 'درخواست توقف فرستاده شد.',
 	resumed: 'درخواست ادامه فرستاده شد.',
 	failedAt: 'مرحلهٔ ناموفق',
+	/** Steps that say what to do, shown in place of the step's code. */
+	failedWhy: { host_old: 'ابتدا میزبان را به‌روز کنید' } as Record<string, string>,
 	/** #354: why an accepted request is not being built, on the form and on the row. */
 	blockedForm: 'تا این موارد درست نشود، درخواست تأییدشده ساخته نمی‌شود:',
 	blockedRow: 'منتظر است:',
@@ -168,6 +197,8 @@ export const REQUESTS = bilingual({
 		taken: 'این نام سایت پیش‌تر درخواست شده است.',
 		consent: 'بدون رضایت صاحب کسب‌وکار نمی‌شود درخواست داد.',
 		phone: 'شمارهٔ موبایل به شکل ۰۹xxxxxxxxx باشد.',
+		look: 'این بسته چنین ظاهری ندارد؛ یکی از فهرست را انتخاب کنید.',
+		too_long: 'مشخصات روی هم بلندتر از اندازه است؛ نشانی یا پیوند نقشه را کوتاه‌تر کنید.',
 		state: 'وضعیت این درخواست اجازهٔ این کار را نمی‌دهد.'
 	} as Record<string, string>
 }, EN_REQUESTS);

@@ -16,6 +16,6 @@ export interface OutboxFailure {
 	retryable: boolean;
 }
 export const outboxFailures = (limit = 50) =>
-	request<{ items: OutboxFailure[]; total: number }>('GET', `/v1/outbox/failures?limit=${limit}`);
+	request<{ items: OutboxFailure[]; total: number; waiting: number; waiting_since: string | null }>('GET', `/v1/outbox/failures?limit=${limit}`);
 /** Queues a failed message again (`outbox.retry`, owner only). */
 export const retryOutbox = (id: string) => runCommand<{ id: string; status: string }>('outbox.retry', { id });

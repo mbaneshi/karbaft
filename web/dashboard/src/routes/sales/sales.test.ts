@@ -17,10 +17,12 @@ import { Problem } from '$lib/api';
 import * as entities from '$lib/api/entities';
 import * as mods from '$lib/api/modules';
 import type { EntityRow, ModuleInfo } from '$lib/types';
-import { NO_FILTERS, applyEdit, deals, editOf, editValid, missingOwnerOrAction, distinct, dueState, fold, lastActivities, matches, sortDeals, stageCounts } from './logic';
+import { NO_FILTERS, applyEdit, deals, editOf, editValid, missingOwnerOrAction, distinct, dueState, fold, lastActivities, matches, sortDeals, stageCounts, stepChange } from './logic';
 import { menu } from './menu';
 import { SALES } from '$lib/messages/sales';
 import Sales from './+page.svelte';
+import opportunitySchema from './opportunity.schema.json';
+import { todayList, type Deal } from './logic';
 
 type D = Record<string, unknown>;
 const row = (id: string, data: D): EntityRow => ({ id, version: 1, data });
@@ -193,6 +195,14 @@ describe('sales desk screen', () => {
 		vi.setSystemTime(NOW);
 	});
 
+	it('opens the deal from the list of the day', async () => {
+		setup();
+		render(Sales);
+		const list = await screen.findByTestId('today');
+		await fireEvent.click(within(list).getAllByRole('button', { name: new RegExp(SALES.todayOpen) })[0]);
+		expect(await screen.findByRole('dialog')).toBeInTheDocument();
+	});
+
 	it('shows every deal in one table with its stage, city, phone and last activity', async () => {
 		setup();
 		render(Sales);
@@ -355,5 +365,163 @@ describe('payment evidence on a sales row', () => {
 		expect(tomanEcho('x')).toBe('');
 		expect(paymentOf('۰', '2026-12-20', 'r')).toBe('partial');
 		expect(paymentOf('۱۰۰', '2026-12-20', ' r ')).toEqual({ amount_rial: 1000, paid_on: '2026-12-20', reference: 'r' });
+	});
+});
+
+describe('why and what next', () => {
+	it('works out what is missing and stores nothing', () => {
+		const contacts = [row('c1', { business: 'b1', name: 'نمونه' })];
+		const list = deals(OPPS, BUSINESSES, ACTIVITIES, NOW, TZ, null, contacts);
+		expect(list.find((d) => d.id === 'o1')!.missing).toEqual(['website', 'address']);
+		expect(list.find((d) => d.id === 'o3')!.missing).toEqual(['phone', 'website', 'address', 'person']);
+		// Contacts unread: a person's name is not called missing.
+		expect(byId('o1').missing).toEqual(['website', 'address']);
+		// A deal whose business could not be read says nothing is known to lack.
+		expect(byId('o4').missing).toEqual([]);
+	});
+	it('sends a step only when it changed, with a reason only for not suitable', () => {
+		expect(stepChange(byId('o1'), 'none', 'x')).toBeNull();
+		expect(stepChange(byId('o1'), 'look_at_site', 'x')).toEqual({ step: 'look_at_site', reason: '' });
+		expect(stepChange(byId('o1'), 'not_suitable', ' بسته ')).toEqual({ step: 'not_suitable', reason: 'بسته' });
+	});
+	it('shows the block in the dialog and asks a reason before saving "not suitable"', async () => {
+		setup({}, { next_step: { enum: ['none', 'not_suitable'], 'x-labels': ['انتخاب نشده', 'مناسب نیست'] } });
+		vi.mocked(commands.runCommand).mockImplementation((async (name: string) => (name === 'crm.payments' ? { payments: [] } : { step: 'not_suitable' })) as never);
+		render(Sales);
+		const rows = within(await screen.findByTestId('deals')).getAllByTestId('deal');
+		await fireEvent.click(within(rows[0]).getByRole('button', { name: SALES.why }));
+		const why = await screen.findByTestId('why');
+		expect(why).toHaveTextContent(SALES.missing.website);
+		await fireEvent.pointerDown(within(why).getByLabelText(SALES.nextStep), { button: 0, pointerType: 'mouse' });
+		await fireEvent.pointerUp(await screen.findByRole('option', { name: 'مناسب نیست' }), { button: 0, pointerType: 'mouse' });
+		const save = screen.getByRole('button', { name: SALES.save });
+		expect(save).toBeDisabled();
+		await fireEvent.input(screen.getByLabelText(SALES.stepReason, { exact: false }), { target: { value: 'تعطیل' } });
+		await fireEvent.click(save);
+		await waitFor(() => expect(commands.runCommand).toHaveBeenCalledWith('crm.next_step.set', { opportunity: 'o1', step: 'not_suitable', reason: 'تعطیل' }));
+		expect(entities.updateEntity).not.toHaveBeenCalled();
+	});
+});
+
+describe('first contact', () => {
+	const STEPS = { next_step: { enum: ['none', 'look_at_site'], 'x-labels': ['انتخاب نشده', 'دیدن سایت'] } };
+	const chosen = [{ ...OPPS[0], data: { ...OPPS[0].data, next_step: 'look_at_site' } }];
+	const answer = (prepare: unknown) =>
+		vi.mocked(commands.runCommand).mockImplementation((async (name: string) =>
+			name === 'crm.payments' ? { payments: [] } : name === 'crm.first_contact.prepare' ? prepare : { next_follow_up: 'x' }) as never);
+	const openDeal = async () => {
+		render(Sales);
+		const rows = within(await screen.findByTestId('deals')).getAllByTestId('deal');
+		await fireEvent.click(within(rows[0]).getByRole('button', { name: SALES.why }));
+		return screen.findByRole('dialog');
+	};
+
+	it('shows the prepared text, and records the edited words as sent by hand', async () => {
+		setup({ crm_opportunity: chosen }, STEPS);
+		answer({ text: 'سلام نمونه' });
+		await openDeal();
+		const box = await screen.findByTestId('first-contact');
+		await fireEvent.input(within(box).getByLabelText(SALES.firstText, { exact: false }), { target: { value: 'متن خودم' } });
+		await fireEvent.click(within(box).getByRole('button', { name: SALES.iSent }));
+		await waitFor(() =>
+			expect(commands.runCommand).toHaveBeenCalledWith('crm.first_contact.sent', {
+				opportunity: 'o1',
+				way: 'phone',
+				text: 'متن خودم',
+				follow_up: expect.stringMatching(/T05:30:00/)
+			})
+		);
+		expect(entities.updateEntity).not.toHaveBeenCalled();
+	});
+
+	it('has no box for a business the server refuses', async () => {
+		setup({ crm_opportunity: chosen }, STEPS);
+		answer({ refused: 'do_not_contact' });
+		await openDeal();
+		await waitFor(() => expect(commands.runCommand).toHaveBeenCalledWith('crm.first_contact.prepare', { opportunity: 'o1' }));
+		expect(screen.queryByTestId('first-contact')).toBeNull();
+	});
+
+	it('offers starter texts when the trade has none, then shows the text', async () => {
+		setup({ crm_opportunity: chosen }, STEPS);
+		let added = false;
+		vi.mocked(commands.runCommand).mockImplementation((async (name: string) => {
+			if (name === 'crm.payments') return { payments: [] };
+			if (name === 'crm.first_contact.starters') return ((added = true), { added: 9 });
+			return added ? { text: '[نام شما] هستم' } : { refused: 'no_text' };
+		}) as never);
+		await openDeal();
+		await fireEvent.click(await screen.findByRole('button', { name: SALES.addTexts }));
+		const box = await screen.findByTestId('first-contact');
+		// Nothing goes out without the sender's name.
+		expect(within(box).getByRole('button', { name: SALES.iSent })).toBeDisabled();
+		expect(within(box).getByRole('button', { name: SALES.copy })).toBeDisabled();
+		await fireEvent.input(within(box).getByLabelText(SALES.firstText, { exact: false }), { target: { value: 'سارا هستم' } });
+		expect(within(box).getByRole('button', { name: SALES.iSent })).toBeEnabled();
+	});
+
+	it('shows a trade the finder knows in Persian and any other as written', async () => {
+		setup({ crm_business: [row('b1', { name: 'الف', category: 'dental clinic', city: 'شیراز' }), row('b3', { name: 'ج', category: 'گل‌فروشی', city: 'شیراز' })] });
+		render(Sales);
+		const table = await screen.findByTestId('deals');
+		expect(within(table).getAllByText('دندان‌پزشکی').length).toBeGreaterThan(0);
+		expect(within(table).getAllByText('گل‌فروشی').length).toBeGreaterThan(0);
+		expect(within(table).queryByText('dental clinic')).toBeNull();
+	});
+
+	it('offers the next steps from the schema the server really sends', async () => {
+		setup({}, opportunitySchema.properties);
+		answer({ text: 'x' });
+		const dialog = await openDeal();
+		await fireEvent.pointerDown(within(dialog).getByLabelText(SALES.nextStep), { button: 0, pointerType: 'mouse' });
+		const labels = opportunitySchema.properties.next_step['x-labels'];
+		for (const name of labels) expect(await screen.findByRole('option', { name })).toBeInTheDocument();
+	});
+
+	it('asks for nothing before a next step is chosen', async () => {
+		setup({}, STEPS);
+		answer({ text: 'x' });
+		await openDeal();
+		expect(screen.queryByTestId('first-contact')).toBeNull();
+		expect(commands.runCommand).not.toHaveBeenCalledWith('crm.first_contact.prepare', expect.anything());
+	});
+});
+
+describe('today list', () => {
+	const deal = (id: string, over: Partial<Deal> = {}) =>
+		({ id, businessId: `b-${id}`, category: 'salon', stage: 'discovered', followUp: '', due: null, contact: null, step: 'none', score: 50, doNotContact: false, rejected: false, ...over }) as Deal;
+	const ids = (list: Deal[], limit?: number) => todayList(list, limit).map((t) => t.deal.id);
+
+	it('puts due follow-ups first, then answers, then new ones', () => {
+		const list = [
+			deal('new'),
+			deal('answered', { stage: 'responded', contact: 'reply' }),
+			deal('today', { stage: 'contacted', contact: 'call', due: 'today', followUp: '2026-12-22T05:30:00Z' }),
+			deal('late', { stage: 'contacted', contact: 'call', due: 'overdue', followUp: '2026-12-01T05:30:00Z' })
+		];
+		expect(todayList(list).map((t) => [t.deal.id, t.why])).toEqual([['late', 'due'], ['today', 'due'], ['answered', 'answered'], ['new', 'new']]);
+	});
+
+	it('takes the trades in turn, the higher score first, and stops at the limit', () => {
+		const list = [deal('s1', { score: 90 }), deal('s2', { score: 80 }), deal('s3', { score: 70 }), deal('r1', { category: 'restaurant', score: 40 }), deal('r2', { category: 'restaurant', score: 30 })];
+		expect(ids(list, 4)).toEqual(['s1', 'r1', 's2', 'r2']);
+		expect(ids(Array.from({ length: 30 }, (_, i) => deal(`n${i}`)))).toHaveLength(10);
+	});
+
+	it('leaves out who said no, who is not suitable, the closed, the postponed and the already contacted', () => {
+		const list = [
+			deal('no', { doNotContact: true, due: 'today' }),
+			deal('rejected', { rejected: true }),
+			deal('unsuitable', { step: 'not_suitable' }),
+			deal('lost', { stage: 'lost', contact: 'reply' }),
+			deal('later', { followUp: '2099-01-01T05:30:00Z' }),
+			deal('called', { contact: 'call' }),
+			deal('other-deal', { businessId: 'b-called' })
+		];
+		expect(ids(list)).toEqual([]);
+	});
+
+	it('lists a business once', () => {
+		expect(ids([deal('a', { businessId: 'x' }), deal('b', { businessId: 'x' })])).toEqual(['a']);
 	});
 });

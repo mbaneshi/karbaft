@@ -52,7 +52,7 @@ fn with_ready_fields(p: Post, lang: Option<Lang>) -> Result<Value, PageError> {
 }
 
 /// The summary a post's first line may carry, as the storefront theme reads it.
-fn excerpt_of(body: &str) -> Option<String> {
+pub(crate) fn excerpt_of(body: &str) -> Option<String> {
     let first = body.lines().next()?.trim();
     let inner = first.strip_prefix("<!--excerpt:")?;
     let text = inner.strip_suffix("-->").unwrap_or(inner).trim();

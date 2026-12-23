@@ -408,6 +408,35 @@ async fn menu_lists_published_pages_and_footer_links_privacy_and_sign_in() {
     assert!(body.contains(r#"rel="preload" href="/static/vazirmatn.woff2""#));
 }
 
+/// A fresh site holds its privacy notice as a draft until the owner has read
+/// it. Until then nothing links it, so no visitor lands on "not found"; the
+/// link appears with the page.
+#[tokio::test]
+async fn the_privacy_notice_is_linked_only_once_it_is_published() {
+    let (app, _s, c, _d) = setup().await;
+    create(
+        &app,
+        &c,
+        "page",
+        page("home", true, json!([hero("a", "x")])),
+    )
+    .await;
+    create(
+        &app,
+        &c,
+        "page",
+        page("privacy", false, json!([hero("p", "x")])),
+    )
+    .await;
+    let (status, _) = get(&app, "/privacy").await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    for path in ["/", "/no-such-page"] {
+        let (_, body) = get(&app, path).await;
+        assert!(!body.contains(r#"href="/privacy""#), "{path}");
+        assert!(body.contains(r#"href="/admin/""#), "{path}");
+    }
+}
+
 #[tokio::test]
 async fn static_files_are_cached_and_revalidated() {
     let (app, _s, _c, _d) = setup().await;

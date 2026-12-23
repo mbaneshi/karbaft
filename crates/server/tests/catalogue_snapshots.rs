@@ -12,7 +12,12 @@
 //! block, variant or prop) refreshes them with
 //! `UPDATE_GOLDEN=1 cargo test -p karb-server --test catalogue_snapshots`
 //! and says so in its pull request.
-#![cfg(all(feature = "leads", feature = "appointments", feature = "shop"))]
+#![cfg(all(
+    feature = "leads",
+    feature = "appointments",
+    feature = "shop",
+    feature = "licenses"
+))]
 
 use karb_core::config::Config;
 use karb_core::site::blocks::block_translatable;
@@ -206,10 +211,10 @@ fn every_catalogue_template_is_in_the_default_theme() {
             n += 1;
         }
     }
-    assert_eq!(n, 54, "every variant of the 27 built-in types");
+    assert_eq!(n, 56, "every variant of the 29 built-in types");
 }
 
-/// The six layout primitives (UI primitives stage 5b, decision B11): each
+/// The layout primitives (UI primitives stage 5b, decision B11; the rail, 4-4): each
 /// entry as `the_catalogue_is_unchanged` describes one, with its whole
 /// Definition, and its validation lines as `block_validation_is_unchanged`
 /// writes them.
@@ -220,7 +225,7 @@ async fn the_layout_catalogue_is_stable() {
         .into_iter()
         .filter(|b| b.group == "layout")
         .collect();
-    assert_eq!(layout.len(), 8);
+    assert_eq!(layout.len(), 10);
     let mut entries = vec![];
     let mut lines = String::new();
     for b in layout {

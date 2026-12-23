@@ -28,6 +28,18 @@ async function show(page: Page, view: View, mode: Mode, path = '/') {
 	await settled(page);
 }
 
+for (const mode of MODES) {
+	test(`operator home accept question 360 ${mode}`, async ({ page, external }) => {
+		void external;
+		await page.setViewportSize(SIZES[0]);
+		await show(page, 'loaded', mode);
+		await page.getByRole('button', { name: 'تأیید demo-lab' }).click();
+		await expect(page.getByRole('dialog')).toBeVisible();
+		await expect(page).toHaveScreenshot(`operator-home-accept-360-${mode}.png`);
+		expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+	});
+}
+
 test('the document has the four blocks, in the order the screen opens on', () => {
 	expect(SECTIONS.map((s) => s.href)).toEqual(['/inbox', '/fleet', '/fleet/requests', '/usage']);
 });

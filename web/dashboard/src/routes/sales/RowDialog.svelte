@@ -2,18 +2,19 @@
 	import { untrack } from 'svelte';
 	import { NETWORK_ERROR, Problem } from '$lib/api';
 	import { updateEntity } from '$lib/api/entities';
-	import { recordPayment, voidPayment } from '$lib/api/crm';
+	import { recordPayment, setNextStep, voidPayment } from '$lib/api/crm';
 	import { Button, DatePicker, Dialog, NumberField, Select, TextField } from '$lib/components';
 	import type { Option } from '$lib/components';
 	import { problemMessage } from '$lib/messages';
 	import { SALES } from '$lib/messages/sales';
-	import { applyEdit, editOf, editValid, type Deal } from './logic';
+	import FirstContact from './FirstContact.svelte';
+	import { applyEdit, editOf, editValid, stepChange, type Deal } from './logic';
 	import { CUSTOMER, paymentOf, tomanEcho, type Stage } from '../crm/logic';
 	import { tomanDigits } from './money';
 	import { CRM } from '../crm/messages';
 	import { refusalMessage } from '../crm/queue/logic';
 	import { faDigits } from '$lib/components/digits';
-	import { jalaliDay } from '$lib/jalali';
+	import { jalali, jalaliDay } from '$lib/jalali';
 
 	/**
 	 * Change a deal's stage and next follow-up from its row: one update of the
@@ -27,6 +28,8 @@
 		stages,
 		ownerFields = false,
 		sources = [],
+		steps = [],
+		foundBy = {},
 		tz,
 		ondone
 	}: {
@@ -37,8 +40,12 @@
 		ownerFields?: boolean;
 		/** The acquisition sources to choose from; empty on a site without the field. */
 		sources?: Option[];
+		/** The next steps to choose from; empty on a site without the field. */
+		steps?: Option[];
+		/** The labels of a business's source. */
+		foundBy?: Record<string, string>;
 		tz: string;
-		ondone: (title: string) => void;
+		ondone: (title: string, said?: string) => void;
 	} = $props();
 
 	// The dialog is keyed by the deal and its version, so the first values are the right ones.
@@ -49,6 +56,9 @@
 	let owner = $state(start.owner);
 	let nextAction = $state(start.nextAction);
 	let source = $state(start.source);
+	let step = $state(untrack(() => deal.step));
+	let stepReason = $state(untrack(() => deal.stepReason));
+	const stepIncomplete = $derived(step === 'not_suitable' && !stepReason.trim());
 	let amount = $state<number | null>(null);
 	let paidOn = $state<string | null>(null);
 	let reference = $state('');
@@ -86,13 +96,14 @@
 
 	async function save(e: SubmitEvent) {
 		e.preventDefault();
-		if (!editValid(edit) || busy) return;
+		if (!editValid(edit) || stepIncomplete || busy) return;
 		if (evidence === 'partial') {
 			failure = CRM.paymentIncomplete;
 			return;
 		}
 		const data = applyEdit(deal, edit, tz);
-		if (!data && evidence === 'empty') {
+		const chosen = steps.length ? stepChange(deal, step, stepReason) : null;
+		if (!data && !chosen && evidence === 'empty') {
 			open = false;
 			return;
 		}
@@ -101,6 +112,13 @@
 		try {
 			// The edit first: a payment on a deal already at a customer stage moves nothing.
 			if (data) await updateEntity('crm_opportunity', deal.id, data, deal.row.version);
+			if (chosen) {
+				const res = await setNextStep(deal.id, chosen.step, chosen.reason);
+				if ('refused' in res) {
+					failure = refusalMessage(res.refused);
+					return;
+				}
+			}
 			if (evidence !== 'empty') {
 				const res = await recordPayment(deal.id, evidence);
 				if ('refused' in res) {
@@ -120,6 +138,38 @@
 
 <Dialog bind:open title={SALES.editFor(name)}>
 	<form id="sales-row" class="form" onsubmit={save}>
+		<section class="why" data-testid="why" aria-labelledby="sales-why">
+			<h3 id="sales-why">{SALES.why}</h3>
+			<dl>
+				{#if deal.found.source || deal.found.at}
+					<dt>{SALES.foundOn}</dt>
+					<dd>
+						{[foundBy[deal.found.source] ?? deal.found.source, deal.found.at ? jalali(deal.found.at) : ''].filter(Boolean).join('، ')}
+						{#if deal.found.restrictions}<span class="licence" dir="auto">{deal.found.restrictions}</span>{/if}
+					</dd>
+				{/if}
+				<dt>{SALES.finding}</dt>
+				<dd>{deal.found.finding || SALES.noFinding}</dd>
+				<dt>{SALES.missingTitle}</dt>
+				<dd>{deal.missing.length ? deal.missing.map((m) => SALES.missing[m]).join('، ') : SALES.missingNone}</dd>
+			</dl>
+			{#if steps.length}
+				<Select id="sales-row-step" label={SALES.nextStep} options={steps} bind:value={step} />
+				{#if step === 'not_suitable'}
+					<TextField id="sales-row-step-reason" label={SALES.stepReason} hint={SALES.stepReasonHint} bind:value={stepReason} required maxlength={200} />
+				{/if}
+			{/if}
+		</section>
+		{#if steps.length && deal.step !== 'none' && deal.step !== 'not_suitable'}
+			<FirstContact
+				opportunity={deal.id}
+				{tz}
+				onsent={() => {
+					open = false;
+					ondone(name, SALES.sentSaved(name));
+				}}
+			/>
+		{/if}
 		<Select id="sales-row-stage" label={SALES.stage} options={stages} bind:value={stage} />
 		{#if stage === 'lost'}
 			<TextField id="sales-row-lost" label={SALES.lostReason} bind:value={lostReason} required maxlength={500} />
@@ -160,7 +210,7 @@
 	</form>
 	{#snippet actions()}
 		<Button onclick={() => (open = false)}>{SALES.cancel}</Button>
-		<Button type="submit" form="sales-row" variant="primary" loading={busy} disabled={!editValid(edit) || evidence === 'partial'}>{evidence === 'empty' ? SALES.save : CRM.closeDealSubmit}</Button>
+		<Button type="submit" form="sales-row" variant="primary" loading={busy} disabled={!editValid(edit) || stepIncomplete || evidence === 'partial'}>{evidence === 'empty' ? SALES.save : CRM.closeDealSubmit}</Button>
 	{/snippet}
 </Dialog>
 
@@ -168,6 +218,24 @@
 	.form {
 		display: grid;
 		gap: var(--space-gap-stack);
+	}
+	.why {
+		display: grid;
+		gap: var(--space-gap-stack);
+		min-inline-size: 0;
+	}
+	.why :is(h3, dl, dd) {
+		margin: 0;
+	}
+	.why dt {
+		color: var(--color-text-muted);
+	}
+	.why dd {
+		overflow-wrap: anywhere;
+	}
+	.licence {
+		display: block;
+		color: var(--color-text-muted);
 	}
 	.payment {
 		display: grid;
