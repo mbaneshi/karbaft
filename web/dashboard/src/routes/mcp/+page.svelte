@@ -20,6 +20,7 @@
 
 	let label = $state('');
 	let limited = $state(false);
+	let unpublished = $state(false);
 	let chosen = $state<Record<string, boolean>>({});
 	let creating = $state(false);
 	let fresh = $state<NewMcpKey | null>(null);
@@ -67,10 +68,11 @@
 		}
 		creating = true;
 		try {
-			fresh = await createMcpKey(label.trim(), limited ? picked : undefined);
+			fresh = await createMcpKey(label.trim(), limited ? picked : undefined, unpublished);
 			copyNote = '';
 			label = '';
 			limited = false;
+			unpublished = false;
 			chosen = {};
 			keys = (await mcpKeys()).keys;
 		} catch (err) {
@@ -171,7 +173,7 @@
 						</div>
 					{/if}
 					{#if types.some((t) => t.read)}
-						<p class="muted">{MCP.readsAll}</p>
+						<Checkbox id="mcp-unpublished" label={MCP.unpublished} hint={MCP.unpublishedHint} bind:checked={unpublished} />
 					{/if}
 				{/if}
 			</fieldset>
@@ -200,6 +202,7 @@
 									{:else}
 										<Badge tone="info">{MCP.all}</Badge>
 									{/if}
+									{#if k.unpublished}<Badge tone="info">{MCP.seesUnpublished}</Badge>{/if}
 								</dd>
 							</div>
 						</dl>

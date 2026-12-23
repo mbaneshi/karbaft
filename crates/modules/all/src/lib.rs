@@ -49,6 +49,8 @@ pub struct McpKey {
     pub user_id: String,
     pub label: String,
     pub types: Option<Vec<String>>,
+    /// Whether its maker chose to show it unpublished records.
+    pub unpublished: bool,
 }
 
 /// The key behind an MCP access key's text. `None` for an unknown, expired
@@ -67,6 +69,7 @@ pub async fn mcp_key_user(
                 user_id: k.user_id,
                 label: k.label,
                 types: k.types,
+                unpublished: k.unpublished,
             }))
     }
     #[cfg(not(feature = "mcp"))]
