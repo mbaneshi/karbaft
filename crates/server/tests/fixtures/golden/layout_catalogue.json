@@ -434,6 +434,141 @@
   },
   {
     "definition": {
+      "description": "A small picture of strokes and shapes, named by `name`, that draws itself once and rests, in the site's own colours. `label` says what it shows; leave it out when it only decorates. `start` load plays it as the page opens (use it on the first screen); view (the default) plays it as it comes into view. `pace` brisk or calm (the default) sets how fast it draws. `start` load plays once on opening and rests; view draws along with the scroll and undraws on the way back; unset is load in the first section and view below.",
+      "fixtures": [
+        {
+          "label": "یک دندان",
+          "name": "tooth"
+        }
+      ],
+      "group": "layout",
+      "hint": "یک نقاشی خطی که یک بار خودش کشیده می‌شود.",
+      "icon": "image",
+      "kind": "block",
+      "label": "نقاشی متحرک",
+      "region": "page",
+      "schema": {
+        "$defs": {
+          "DrawingPace": {
+            "description": "How fast a drawing draws itself.",
+            "enum": [
+              "brisk",
+              "calm"
+            ],
+            "type": "string",
+            "x-labels": [
+              "تند",
+              "آرام"
+            ]
+          },
+          "DrawingStart": {
+            "description": "When a drawing plays.",
+            "enum": [
+              "load",
+              "view"
+            ],
+            "type": "string",
+            "x-labels": [
+              "با باز شدن صفحه",
+              "وقتی دیده شد"
+            ]
+          }
+        },
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "description": "One drawing that draws itself, by name.",
+        "properties": {
+          "label": {
+            "description": "What a screen reader says for it; without one the drawing is decoration.",
+            "maxLength": 120,
+            "type": [
+              "string",
+              "null"
+            ],
+            "x-label": "نام نقاشی برای صفحه‌خوان",
+            "x-translatable": true
+          },
+          "name": {
+            "enum": [
+              "route",
+              "thread",
+              "tooth"
+            ],
+            "type": "string",
+            "x-label": "نقاشی"
+          },
+          "pace": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/DrawingPace"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Absent means calm.",
+            "x-label": "سرعت"
+          },
+          "start": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/DrawingStart"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "x-hint": "«وقتی دیده شد» همراه پیمایش کشیده می‌شود و با برگشتن به بالا پاک می‌شود. «با باز شدن صفحه» یک بار پخش می‌شود و می‌ماند؛ در اولین بخش صفحه همین را بگذارید. اگر انتخاب نشود، در اولین بخش با باز شدن صفحه است و پایین‌تر همراه پیمایش.",
+            "x-label": "آغاز حرکت"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "title": "DrawingProps",
+        "type": "object",
+        "x-order": [
+          "name",
+          "label",
+          "start",
+          "pace"
+        ]
+      },
+      "slots": [],
+      "type": "drawing",
+      "variants": [
+        {
+          "description": "A drawing.",
+          "hint": "یک نقاشی.",
+          "id": "default",
+          "label": "معمولی"
+        }
+      ],
+      "version": 1
+    },
+    "fixture": {
+      "label": "یک دندان",
+      "name": "tooth"
+    },
+    "slot": "page",
+    "translatable": {
+      "lists": [],
+      "props": [
+        "label"
+      ]
+    },
+    "type": "drawing",
+    "variants": [
+      {
+        "deprecated": false,
+        "id": "default",
+        "template": "blocks/drawing.html"
+      }
+    ],
+    "version": 1
+  },
+  {
+    "definition": {
       "description": "Plain text, never read as Markdown: a subtitle, a description, a name, a price or a small marker; its variant says which. Its text may link somewhere (href).",
       "fixtures": [
         {

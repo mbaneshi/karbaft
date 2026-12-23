@@ -7,6 +7,8 @@
 mod booking_common;
 #[path = "common/content.rs"]
 mod content;
+#[path = "common/motion.rs"]
+mod motion_check;
 
 use axum::{
     Router,
@@ -870,4 +872,101 @@ async fn a_compact_form_in_a_column_keeps_its_inputs_inside() {
         let body = setup(doc).await.html("/a").await;
         assert!(!body.contains(rule), "{body}");
     }
+}
+
+// ---- The drawing leaf: a picture that draws itself once ----
+
+#[tokio::test]
+async fn a_drawing_is_written_into_the_page_in_the_sites_colours() {
+    let blocks = vec![
+        leaf(
+            "d0",
+            "drawing",
+            json!({"name": "tooth", "start": "load", "pace": "brisk"}),
+        ),
+        leaf(
+            "d1",
+            "drawing",
+            json!({"name": "route", "label": "راه <ما>"}),
+        ),
+        leaf("d2", "drawing", json!({"name": "thread"})),
+    ];
+    let t = setup(section(blocks)).await;
+    let body = t.html("/a").await;
+    let main = main_of(&body);
+    for want in [
+        r#"data-start="load" data-pace="brisk" aria-hidden="true""#,
+        r#"data-start="auto" data-pace="calm" role="img" aria-label="راه &lt;ما&gt;""#,
+        r#"class="dr-accent dr-soft""#,
+    ] {
+        assert!(main.contains(want), "{want} in {main}");
+    }
+    assert!(body.contains(".drawing .dr-line{stroke:var(--color-border-strong)}"));
+    assert_eq!(body.matches("@keyframes karb-do-draw{").count(), 1);
+    // An unfilled line stays unfilled: the rule comes after the colour roles.
+    let none = body.find(r#".drawing [fill="none"]{fill:none}"#).unwrap();
+    assert!(none > body.find(".drawing .dr-accent{").unwrap());
+    assert_eq!(
+        motion_check::motion_breaches(&motion_check::all_styles(&body)),
+        Vec::<String>::new()
+    );
+    for bad in [
+        json!({"name": "no-such-drawing"}),
+        json!({"name": "tooth", "start": "always"}),
+        json!({}),
+    ] {
+        let page = json!({
+            "slug": "b", "title": "ب", "published": true,
+            "doc": {"sections": [{"blocks": [leaf("x", "drawing", bad.clone())]}]}
+        });
+        let errors = <karb_core::site::Page as karb_core::entity::Entity>::check(&page);
+        assert!(!errors.is_empty(), "{bad} was accepted");
+    }
+}
+
+/// The drawing's movement is inside the motion gate: a site with motion off
+/// draws the whole picture still, and a visitor who asks for less motion too
+/// (no drawing animation outside that query).
+#[tokio::test]
+async fn a_drawing_stands_still_with_motion_off_or_reduced() {
+    let blocks = vec![leaf("d0", "drawing", json!({"name": "tooth"}))];
+    let t = setup(section(blocks)).await;
+    let moving = t.html("/a").await;
+    let css = motion_check::all_styles(&moving);
+    assert!(css.contains(".drawing{--beat:400ms}.drawing[data-pace=\"brisk\"]{--beat:200ms}"));
+    let gate = css
+        .find(".drawing [data-do]{")
+        .expect("the drawing's animation");
+    let media = css[..gate].rfind("@media").unwrap();
+    assert!(css[media..gate].starts_with("@media (prefers-reduced-motion:no-preference){"));
+    t.set_theme(json!({"motion": "none"})).await;
+    let still = t.html("/a").await;
+    let css = motion_check::all_styles(&still);
+    assert!(css.contains(".drawing .dr-line{"), "still drawn");
+    assert!(
+        !css.contains("karb-do-") && !css.contains("--beat:"),
+        "{css}"
+    );
+    assert!(still.contains("class=\"drawing\""));
+}
+
+/// Below the first screen a drawing that waits for view stands whole where
+/// the browser has no view timeline, and one with no `start` behaves as
+/// `load` in the first section and as `view` in the others.
+#[tokio::test]
+async fn a_drawing_waits_for_view_only_where_the_browser_can() {
+    let blocks = vec![leaf("d0", "drawing", json!({"name": "tooth"}))];
+    let t = setup(section(blocks)).await;
+    let html = t.html("/a").await;
+    assert!(html.contains("data-start=\"auto\""), "{html}");
+    let css = motion_check::all_styles(&html);
+    let waits = ".drawing[data-start=\"view\"] [data-do],main>section~section .drawing[data-start=\"auto\"] [data-do]";
+    for want in [
+        format!("@supports (animation-timeline:view()){{{waits}{{animation-timeline:view()"),
+        format!("@supports not (animation-timeline:view()){{{waits}{{animation:none}}}}"),
+    ] {
+        assert!(css.contains(&want), "{want} in {css}");
+    }
+    // `load` is in neither rule: it plays once, in every browser.
+    assert!(!css.contains(".drawing[data-start=\"load\"]"), "{css}");
 }

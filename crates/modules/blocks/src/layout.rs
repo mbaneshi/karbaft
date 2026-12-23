@@ -163,6 +163,16 @@ pub(crate) fn defs() -> Vec<BlockDef> {
             Layout::LEAF,
         ),
         def(
+            "drawing",
+            "نقاشی متحرک",
+            "یک نقاشی خطی که یک بار خودش کشیده می‌شود.",
+            "image",
+            "A small picture of strokes and shapes, named by `name`, that draws itself once and rests, in the site's own colours. `label` says what it shows; leave it out when it only decorates. `start` load plays it as the page opens (use it on the first screen); view (the default) plays it as it comes into view. `pace` brisk or calm (the default) sets how fast it draws. `start` load plays once on opening and rests; view draws along with the scroll and undraws on the way back; unset is load in the first section and view below.",
+            schema_of::<DrawingProps>(),
+            one("blocks/drawing.html", "یک نقاشی.", "A drawing."),
+            Layout::LEAF,
+        ),
+        def(
             "paragraph",
             "بند",
             "یک بند نوشتهٔ ساده.",

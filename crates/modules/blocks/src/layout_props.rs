@@ -77,6 +77,63 @@ pub(crate) struct ParagraphProps {
     href: Option<String>,
 }
 
+/// The generated drawings' names: the only ones a drawing may name.
+fn drawing_names(_: &mut schemars::SchemaGenerator) -> schemars::Schema {
+    let set: serde_json::Value = serde_json::from_str(include_str!(
+        "../../../../themes/default/static/drawings.json"
+    ))
+    .expect("drawings.json is JSON");
+    let names: Vec<&str> = set
+        .as_object()
+        .map(|all| all.keys().map(String::as_str).collect())
+        .unwrap_or_default();
+    schemars::json_schema!({ "type": "string", "enum": names })
+}
+
+/// When a drawing plays.
+#[derive(Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+#[schemars(extend("x-labels" = ["با باز شدن صفحه", "وقتی دیده شد"]))]
+pub(crate) enum DrawingStart {
+    Load,
+    View,
+}
+
+/// How fast a drawing draws itself.
+#[derive(Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+#[schemars(extend("x-labels" = ["تند", "آرام"]))]
+pub(crate) enum DrawingPace {
+    Brisk,
+    Calm,
+}
+
+/// One drawing that draws itself, by name.
+#[derive(Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+#[schemars(extend("x-order" = ["name", "label", "start", "pace"]))]
+pub(crate) struct DrawingProps {
+    #[schemars(schema_with = "drawing_names", extend("x-label" = "نقاشی"))]
+    name: String,
+    /// What a screen reader says for it; without one the drawing is decoration.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(
+        length(max = 120),
+        extend("x-translatable" = true, "x-label" = "نام نقاشی برای صفحه‌خوان")
+    )]
+    label: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(extend(
+        "x-label" = "آغاز حرکت",
+        "x-hint" = "«وقتی دیده شد» همراه پیمایش کشیده می‌شود و با برگشتن به بالا پاک می‌شود. «با باز شدن صفحه» یک بار پخش می‌شود و می‌ماند؛ در اولین بخش صفحه همین را بگذارید. اگر انتخاب نشود، در اولین بخش با باز شدن صفحه است و پایین‌تر همراه پیمایش."
+    ))]
+    start: Option<DrawingStart>,
+    /// Absent means calm.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(extend("x-label" = "سرعت"))]
+    pace: Option<DrawingPace>,
+}
+
 /// How a button looks.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
