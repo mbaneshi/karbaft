@@ -478,8 +478,25 @@ impl TakumiRenderer {
             let Some(png) = &brand.logo else {
                 return Ok(None);
             };
-            Ok(Some(Node::image(png.clone()).with_tw(tw(format!(
-                "w-[{side}px] h-[{side}px] shrink-0 object-contain"
+            // A logo is drawn for the site's light header: on a coloured ground
+            // it gets a light card, so it does not vanish into its own colour.
+            let inset = if look.ground == GroundName::Page {
+                0
+            } else {
+                side / 10
+            };
+            let image = Node::image(png.clone()).with_tw(tw(format!(
+                "w-[{0}px] h-[{0}px] shrink-0 object-contain",
+                side - 2 * inset
+            ))?);
+            if inset == 0 {
+                return Ok(Some(image));
+            }
+            Ok(Some(Node::container(vec![image]).with_tw(tw(format!(
+                "flex shrink-0 items-center justify-center w-[{side}px] h-[{side}px] \
+                 rounded-[{}px] bg-[{}]",
+                side / 5,
+                brand.plate.bg
             ))?)))
         };
 
