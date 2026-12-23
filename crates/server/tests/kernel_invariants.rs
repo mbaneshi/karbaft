@@ -2223,6 +2223,9 @@ const KNOWN_CAUSE_GAPS: [&str; 0] = [];
 /// Adding a command here is a reviewed act: it exempts that command from
 /// `k1_every_change_carries_the_callers_cause`.
 const CAUSE_NOT_APPLICABLE: &[&str] = &[
+    "crm.notice.clients",
+    "crm.notice.preview",
+    "crm.notice.result",
     // A list of what was sent to a channel: read only.
     #[cfg(feature = "content")]
     "content.publication.list",

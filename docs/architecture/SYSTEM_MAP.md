@@ -21,7 +21,7 @@
 | `redirects` | نشانی‌های قدیمی | 0.1.0 |  | redirects |
 | `aliases` | نشانی‌های قدیمی با محتوا | 0.1.0 |  | aliases |
 
-## Commands (190)
+## Commands (192)
 
 | name | permission | autonomy | description |
 |---|---|---|---|
@@ -64,10 +64,12 @@
 | `crm.import` | `crm:manage` | never | File a batch of found businesses, each as crm.prospect.file would; answers with counts. Run by the operator from the server's console (karb data import). |
 | `crm.log_activity` | `crm_activity:write` | ask | Log an activity on a sales opportunity; a next follow-up date on it also becomes the opportunity's next follow-up. |
 | `crm.next_step.set` | `crm_opportunity:write` | never | A person's choice of what to do next on a sales opportunity. Not suitable needs a reason, marks the business rejected and stops what is waiting; any other step takes that rejection back. |
-| `crm.notice.clients` | `crm_outreach:approve` | never | The clients a service notice can go to: name, trade, by which channel, or why not. No number. |
-| `crm.notice.preview` | `crm_outreach:approve` | never | What a service notice would send and to whom, with who is left out and why and about what the SMS costs. Writes nothing. |
-| `crm.notice.result` | `crm_outreach:approve` | never | What became of each message of a notice: waiting, handed to the provider, or failed. |
-| `crm.notice.send` | `crm_outreach:approve` | never | A person sends a previewed service notice to the chosen clients by Bale or SMS. Clients who said no are left out. Over the day's cap the rest stay unsent; send again with the same key. |
+| `crm.notice.clients` | `crm_outreach:approve` | never | The clients a message of this kind can go to: name, trade, by which channel, or why not. No number. |
+| `crm.notice.feed` | `crm:system` | never | Hands the next few waiting messages of confirmed notices to the outbox, within quiet hours and the day's cap. System only. |
+| `crm.notice.preview` | `crm_outreach:approve` | never | What a message to clients would say and to whom, who is left out and why, and about what the SMS costs. Writes nothing. |
+| `crm.notice.result` | `crm_outreach:approve` | never | Who got a notice and who did not: waiting, stopped, left out and why, queued, handed to the provider, or failed. Without a key, the latest notice. |
+| `crm.notice.send` | `crm_outreach:approve` | never | A person confirms a previewed message to clients. It goes out by Bale or SMS a few at a time, within the day's cap and outside quiet hours, until it is done or stopped. |
+| `crm.notice.stop` | `crm_outreach:approve` | never | Stops a notice: whoever still waits gets nothing. A message already handed to the outbox still goes. |
 | `crm.offer.follow_up` | `crm:system` | never | System only: after the first press on an offer's button, puts the call on the deal's follow-up, once. |
 | `crm.offer.list` | `crm_opportunity:read` | never | The offers of one deal, newest first. |
 | `crm.offer.preview` | `crm_opportunity:read` | never | A person only: the page a draft offer would show if it were made ready now. |
