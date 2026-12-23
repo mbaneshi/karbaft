@@ -170,11 +170,18 @@ impl Command for Process {
         let Some((provider, status, body)) = row else {
             return Ok(json!({ "processed": 0, "why": "gone" }));
         };
-        if status != "new" {
+        // A done event is final; a failed one is tried again when its job is run again, and a
+        // success then replaces the failure.
+        if status == "done" {
             return Ok(json!({ "processed": 0, "why": status }));
         }
         let set = |s| async move {
-            inbound::set_status(&self.pool, &input.id, s)
+            let mut conn = self
+                .pool
+                .acquire()
+                .await
+                .map_err(|e| CommandError::Other(e.into()))?;
+            inbound::set_status(&mut conn, &input.id, s)
                 .await
                 .map_err(|e| CommandError::Other(e.into()))
         };

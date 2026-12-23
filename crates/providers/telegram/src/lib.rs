@@ -226,6 +226,8 @@ impl MessengerProvider for Telegram {
     }
 }
 
+use sha2::{Digest, Sha256};
+
 /// The inbound side: what Telegram posts to the webhook.
 #[derive(Debug, Default, Clone, Copy)]
 pub struct TelegramHook;
@@ -257,10 +259,18 @@ impl InboundProvider for TelegramHook {
         if !hit {
             return Err(Refusal::BadCredential);
         }
+        // Update ids count up per bot, and a bot has its own secret token: a short digest of the
+        // token names the bot, so a replaced bot never collides with the old one's ids.
+        let account: String = Sha256::digest(token.as_bytes())
+            .iter()
+            .take(6)
+            .map(|b| format!("{b:02x}"))
+            .collect();
         let body: Value = serde_json::from_slice(raw).map_err(|_| Refusal::Malformed)?;
         let update_id = body["update_id"].as_i64().ok_or(Refusal::Malformed)?;
         Ok(Verified {
             event_id: update_id.to_string(),
+            account,
             timestamp: None,
         })
     }

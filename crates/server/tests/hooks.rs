@@ -400,3 +400,26 @@ async fn an_iranian_site_answers_404_for_every_foreign_provider() {
     assert_eq!(send(&app, good("e1")).await.0, StatusCode::NOT_FOUND);
     assert_eq!(rows(&state).await, 0);
 }
+
+#[tokio::test]
+async fn an_event_id_over_the_limit_is_refused_and_stores_nothing() {
+    let r = rig().await;
+    let (st, _) = send(&r.app, good(&"e".repeat(300))).await;
+    assert_eq!(st, StatusCode::BAD_REQUEST);
+    assert_eq!(rows(&r.state).await, 0);
+    assert_eq!(count(&r.state, "fake:malformed"), 1);
+}
+
+#[tokio::test]
+async fn a_body_that_is_not_utf8_is_refused_and_stores_nothing() {
+    let r = rig().await;
+    let mut req = Request::post(format!("/hooks/fake/{PATH_SECRET}"))
+        .header(header::CONTENT_TYPE, "application/json")
+        .header("x-fake-token", TOKEN)
+        .body(Body::from(vec![0xff, 0xfe, 0x7b]))
+        .unwrap();
+    req.headers_mut().remove(header::CONTENT_LENGTH);
+    let (st, _) = send(&r.app, req).await;
+    assert_eq!(st, StatusCode::BAD_REQUEST);
+    assert_eq!(rows(&r.state).await, 0);
+}

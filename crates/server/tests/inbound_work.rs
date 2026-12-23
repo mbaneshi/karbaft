@@ -200,7 +200,12 @@ async fn run_process(r: &Rig, id: &str, cause: Option<String>) -> Result<Value, 
 async fn stored_only(r: &Rig, event_id: &str, body: &str) -> String {
     let id = format!("direct-{event_id}");
     let mut tx = r.state.pool.begin().await.unwrap();
-    karb_core::inbound::record(&mut tx, &id, "fake", event_id, t0(), body)
+    let verified = karb_core::capability::inbound::Verified {
+        event_id: event_id.to_owned(),
+        account: String::new(),
+        timestamp: None,
+    };
+    karb_core::inbound::record(&mut tx, &id, "fake", &verified, t0(), body)
         .await
         .unwrap();
     tx.commit().await.unwrap();
@@ -232,6 +237,22 @@ async fn a_failing_handler_is_retried_until_the_last_attempt_and_then_marked_fai
     assert!(run_process(&r, &id, Some("once:j1".into())).await.is_err());
     assert_eq!(status_of(&r.state, "e1").await, "failed");
     assert_eq!(r.state.inbound.counts().get("fake:failed"), Some(&1));
+}
+
+#[tokio::test]
+async fn a_failed_event_run_again_and_succeeding_is_recorded_as_done() {
+    let r = rig().await;
+    *r.handler.fail.lock().unwrap() = true;
+    let id = stored_only(&r, "e1", r#"{"id":"e1","kind":"message"}"#).await;
+    sqlx::query("UPDATE inbound_event SET status = 'failed' WHERE id = ?")
+        .bind(&id)
+        .execute(&r.state.pool)
+        .await
+        .unwrap();
+    *r.handler.fail.lock().unwrap() = false;
+    let out = run_process(&r, &id, None).await.unwrap();
+    assert_eq!(out["processed"], 1);
+    assert_eq!(status_of(&r.state, "e1").await, "done");
 }
 
 #[tokio::test]
