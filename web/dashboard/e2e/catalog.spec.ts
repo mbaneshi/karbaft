@@ -60,6 +60,7 @@ const ENTRIES = [
 	'text-field',
 	'toaster',
 	'toggle',
+	'toggle-group',
 	'tooltip',
 	'view-grid',
 	'view-section',
