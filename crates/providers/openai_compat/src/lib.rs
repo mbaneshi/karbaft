@@ -8,7 +8,8 @@
 
 use async_trait::async_trait;
 use karb_core::capability::{
-    AiProvider, AiRequest, AiResponse, AiUsage, CapabilityError, Message, Role, ToolCall,
+    AiProvider, AiRequest, AiResponse, AiUsage, CapabilityError, Message, RequestRefused, Role,
+    ToolCall,
 };
 use serde_json::{Value, json};
 use std::time::Duration;
@@ -204,6 +205,18 @@ fn message_json(m: &Message) -> Value {
         Role::Tool => "tool",
     };
     let mut v = json!({"role": role, "content": m.content});
+    // Loaded pictures go as parts beside the text; a stored one has no
+    // bytes and is left out.
+    let pictures: Vec<String> = m.pictures.iter().filter_map(|p| p.data_url()).collect();
+    if !pictures.is_empty() {
+        let mut parts = vec![json!({"type": "text", "text": m.content})];
+        parts.extend(
+            pictures
+                .into_iter()
+                .map(|url| json!({"type": "image_url", "image_url": {"url": url}})),
+        );
+        v["content"] = Value::Array(parts);
+    }
     if !m.tool_calls.is_empty() {
         v["tool_calls"] = m
             .tool_calls
@@ -245,6 +258,7 @@ fn map_status(id: &str, code: u16) -> CapabilityError {
         401 | 403 => CapabilityError::Auth,
         429 => CapabilityError::Quota,
         500..=599 => CapabilityError::Unavailable(format!("ai {id}: HTTP {code}")),
+        400 => CapabilityError::Other(RequestRefused(format!("ai {id}: HTTP 400")).into()),
         c => CapabilityError::Other(anyhow::anyhow!("ai {id}: HTTP {c}")),
     }
 }
@@ -373,6 +387,37 @@ mod tests {
         assert!(!p("http://127.0.0.1:8080/v1").is_local());
         assert!(p("http://127.0.0.1:8080/v1").local(true).is_local());
         assert!(!p("http://127.0.0.1:8080/v1").local(false).is_local());
+    }
+
+    #[test]
+    fn a_loaded_picture_is_an_image_url_part() {
+        let mut m = Message::user("قیمت‌ها؟");
+        m.pictures.push(karb_core::capability::Picture {
+            file: "f1".into(),
+            content_type: "image/jpeg".into(),
+            bytes: b"abc".to_vec(),
+        });
+        assert_eq!(
+            message_json(&m)["content"],
+            json!([
+                {"type": "text", "text": "قیمت‌ها؟"},
+                {"type": "image_url", "image_url": {"url": "data:image/jpeg;base64,YWJj"}},
+            ])
+        );
+        m.pictures[0].bytes.clear();
+        assert_eq!(message_json(&m)["content"], json!("قیمت‌ها؟"));
+    }
+
+    #[test]
+    fn a_bad_request_is_told_apart() {
+        let CapabilityError::Other(e) = map_status("x", 400) else {
+            panic!("not Other");
+        };
+        assert!(e.is::<karb_core::capability::RequestRefused>());
+        let CapabilityError::Other(e) = map_status("x", 404) else {
+            panic!("not Other");
+        };
+        assert!(!e.is::<karb_core::capability::RequestRefused>());
     }
 
     #[test]

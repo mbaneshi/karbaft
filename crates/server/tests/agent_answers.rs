@@ -649,3 +649,82 @@ async fn a_bale_reply_is_text_only() {
     assert!(status.is_client_error(), "{status}");
     assert_eq!(seen(&t.ai).len(), 3);
 }
+
+/// One message may change a page and show a view: the change waits for the
+/// owner and the view is under the reply.
+#[tokio::test]
+async fn one_message_can_change_a_page_and_show_a_view() {
+    let t = setup().await;
+    let proof = proof();
+    let page = json!({"slug": "about", "title": "دربارهٔ ما", "published": true,
+        "doc": {"sections": [{"blocks": [
+            {"id": "t1", "type": "text", "props": {"markdown": "یک"}},
+            {"id": "t2", "type": "text", "props": {"markdown": "دو"}}]}]}});
+    let (status, page) = post(&t, &t.owner, "/v1/entities/page", json!({"data": page})).await;
+    assert_eq!(status, StatusCode::OK, "{page}");
+    let id = page["id"].as_str().unwrap();
+    script(
+        &t,
+        vec![
+            tool("read__page", json!({ "id": id })),
+            tool(
+                "page__change",
+                json!({"page_id": id, "ops": [{"op": "remove", "id": "t1"}]}),
+            ),
+            show(&proof["view"]),
+            text("پیشنهاد دادم و نشان دادم."),
+        ],
+    );
+    let body = json!({"text": "بند اول را بردار و بازدید را نشان بده", "views": true});
+    let reply = chat(&t, &t.owner, body).await;
+    assert!(reply["changeset_id"].is_string(), "{reply}");
+    assert_eq!(reply["view"], proof["view"]);
+}
+
+/// The site's engine switch.
+async fn switch(t: &T, on: bool) {
+    sqlx::query(
+        "INSERT OR REPLACE INTO engine_control (key, value, set_by, set_at)
+         VALUES ('assistant', ?, 'test', '2026-12-23T00:00:00.000Z')",
+    )
+    .bind(i64::from(on))
+    .execute(&t.state.pool)
+    .await
+    .unwrap();
+}
+
+/// A conversation begun on one engine is followed up on the other: the view
+/// of the last reply is the one that changes.
+#[tokio::test]
+async fn a_follow_up_changes_the_view_after_the_engine_switch_is_flipped() {
+    let t = setup().await;
+    let proof = proof();
+    let mut left: Vec<&str> = proof["view"]["children"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|c| c["id"].as_str().unwrap())
+        .collect();
+    assert!(left.len() >= 3, "the proof view has nodes to remove");
+
+    switch(&t, false).await;
+    script(&t, vec![show(&proof["view"]), text("نشان دادم.")]);
+    let first = chat(&t, &t.owner, json!({"text": "نشان بده", "views": true})).await;
+    let id = &first["conversation_id"];
+
+    for on in [true, false] {
+        switch(&t, on).await;
+        let gone = left.pop().unwrap();
+        let ops = json!({"on": "last", "ops": [{"op": "remove", "id": gone}]});
+        script(&t, vec![tool("view__show", ops), text("برداشتم.")]);
+        let body = json!({"text": "کمتر", "views": true, "conversation_id": id});
+        let reply = chat(&t, &t.owner, body).await;
+        let now: Vec<&str> = reply["view"]["children"]
+            .as_array()
+            .unwrap_or_else(|| panic!("switch {on}: {reply}"))
+            .iter()
+            .map(|c| c["id"].as_str().unwrap())
+            .collect();
+        assert_eq!(now, left, "switch {on}");
+    }
+}

@@ -33,6 +33,7 @@ pub use blob::{BlobError, BlobKey, BlobStore, CompletedPart, Disposition, Presig
 pub use config::{Backend, S3Config, StorageConfig};
 
 use crate::auth::{Actor, ActorKind};
+use crate::capability::Picture;
 use crate::clock::{Clock, to_db};
 use crate::ctx::Ctx;
 use crate::eventlog::{self, NewEvent};
@@ -62,6 +63,8 @@ pub const PART_URL_HOURS: i64 = 12;
 pub const UPLOAD_HOURS: i64 = 24;
 /// Presigned download URLs (owner downloads, share redirects, media).
 pub const GET_URL_MINUTES: i64 = 10;
+/// The longest edge of a picture a model is sent.
+pub const PICTURE_EDGE: u32 = 1280;
 /// The longest share link.
 pub const MAX_SHARE_DAYS: i64 = 30;
 /// Deleted rows and spent share links are kept this long for the audit view.
@@ -857,6 +860,29 @@ impl Storage {
         }
         let bytes = self.blob.get(&BlobKey::parse(&r.3)?, max_bytes).await?;
         Ok((view(&r), bytes))
+    }
+
+    /// A stored image as a model may be shown it: a copy re-encoded at
+    /// [`PICTURE_EDGE`], never the original, so nothing hidden in the file
+    /// (its location) leaves.
+    pub async fn picture(&self, id: &str, scope: Scope<'_>) -> Result<Picture, StorageError> {
+        let (file, bytes) = self.read(id, scope, media::MAX_SOURCE_BYTES).await?;
+        let ct = file.content_type;
+        if !content::IMAGE_TYPES.contains(&ct.as_str()) {
+            return Err(StorageError::Invalid(
+                "only a JPEG, PNG, WebP or GIF image can be attached".into(),
+            ));
+        }
+        let (content_type, bytes) =
+            tokio::task::spawn_blocking(move || media::shrink(bytes, &ct, PICTURE_EDGE))
+                .await
+                .map_err(|e| StorageError::Other(e.into()))?
+                .map_err(|e| StorageError::Invalid(e.to_string()))?;
+        Ok(Picture {
+            file: file.id,
+            content_type: content_type.to_owned(),
+            bytes,
+        })
     }
 
     // ---- listing, download, delete ----------------------------------------

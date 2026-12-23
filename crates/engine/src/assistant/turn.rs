@@ -27,7 +27,9 @@ use chrono::{DateTime, Utc};
 use karb_core::agent::answer::{self, Answer};
 use karb_core::agent::{ASSISTANT_ORIGIN, Brain, TurnOptions};
 use karb_core::auth::Actor;
-use karb_core::capability::{AiGate, AiGateError, AiUsage, Message, Role, ToolCall, ToolSpec};
+use karb_core::capability::{
+    AiGate, AiGateError, AiUsage, Message, Picture, Role, ToolCall, ToolSpec,
+};
 use karb_core::changeset::Op;
 use karb_core::clock::{Clock, to_db};
 use karb_core::ctx::Ctx;
@@ -38,7 +40,7 @@ use karb_core::wallet::{self, HoldId};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use sqlx::{SqliteConnection, SqlitePool};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 use std::sync::Arc;
 use tokio::sync::Mutex;
 
@@ -69,6 +71,15 @@ pub enum ChatError {
     /// The site's `ai` setting is `local_only` with no local model.
     #[error("this site uses a local model only and none is configured")]
     NoLocalModel,
+    /// A picture while `ai.pictures` is off (`ai.pictures_off`).
+    #[error("reading pictures is switched off for this site")]
+    PicturesOff,
+    /// A picture on a `local_only` site (`ai.pictures_local_only`).
+    #[error("this site uses a local model only and no picture is sent")]
+    PicturesLocalOnly,
+    /// The model refused the picture (`ai.picture_unreadable`).
+    #[error("the model could not read the picture")]
+    PictureUnreadable,
     /// Every ai provider failed over (`agent.unavailable`).
     #[error("ai unavailable: {0}")]
     Unavailable(String),
@@ -103,6 +114,9 @@ impl std::fmt::Debug for ChatError {
             ChatError::Missing => "Missing",
             ChatError::Off => "Off",
             ChatError::NoLocalModel => "NoLocalModel",
+            ChatError::PicturesOff => "PicturesOff",
+            ChatError::PicturesLocalOnly => "PicturesLocalOnly",
+            ChatError::PictureUnreadable => "PictureUnreadable",
             ChatError::Unavailable(_) => "Unavailable",
             ChatError::InsufficientFunds { .. } => "InsufficientFunds",
             ChatError::ConversationNotFound => "ConversationNotFound",
@@ -120,6 +134,9 @@ impl From<AiGateError> for ChatError {
         match e {
             AiGateError::Off => ChatError::Off,
             AiGateError::NoLocalModel => ChatError::NoLocalModel,
+            AiGateError::PicturesOff => ChatError::PicturesOff,
+            AiGateError::PicturesLocalOnly => ChatError::PicturesLocalOnly,
+            AiGateError::PictureUnreadable => ChatError::PictureUnreadable,
             other => ChatError::Other(anyhow::Error::new(other)),
         }
     }
@@ -182,6 +199,10 @@ struct Chat {
     /// One settle at a time: its "already filed?" checks and its writes must
     /// not interleave with those of another worker of the same run.
     settling: Mutex<()>,
+    /// The loaded pictures of the turns being worked, by run id. Only in
+    /// memory: the run keeps their file ids, and a turn cut off is never
+    /// sent to a model again without them having been sent once.
+    pictures: std::sync::Mutex<HashMap<String, Vec<Picture>>>,
 }
 
 fn field<'a>(run: &'a RunRow, name: &str) -> anyhow::Result<&'a str> {
@@ -189,6 +210,22 @@ fn field<'a>(run: &'a RunRow, name: &str) -> anyhow::Result<&'a str> {
         .get(name)
         .and_then(Value::as_str)
         .with_context(|| format!("chat run without {name}"))
+}
+
+/// The person's message of `run`, its pictures as stored: ids only.
+fn user_message(run: &RunRow) -> anyhow::Result<Message> {
+    let mut message = Message::user(field(run, "text")?);
+    let files = run.input["pictures"].as_array();
+    message.pictures = files
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+        .map(|file| Picture {
+            file: file.to_owned(),
+            ..Default::default()
+        })
+        .collect();
+    Ok(message)
 }
 
 fn owner_of(run: &RunRow) -> anyhow::Result<&str> {
@@ -240,6 +277,22 @@ impl Chat {
         Ok(Some(id))
     }
 
+    /// What this turn's proposals say about where they came from: a picture
+    /// is outside content, now and for the rest of its conversation.
+    async fn provenance(&self, run: &RunRow) -> anyhow::Result<Provenance> {
+        let id = field(run, "conversation_id")?;
+        let prior = history::conversation(&self.pool, owner_of(run)?, id).await?;
+        let pictured = !user_message(run)?.pictures.is_empty()
+            || prior.iter().flatten().any(|m| !m.pictures.is_empty());
+        Ok(if pictured {
+            Provenance::Untrusted
+        } else {
+            // The text is the owner's own, from the dashboard or their
+            // linked chat.
+            Provenance::Internal
+        })
+    }
+
     /// Each record change as its own proposal, keyed `<run>:<n>`; returns
     /// the ids and how many could not be filed.
     async fn submit(
@@ -253,6 +306,7 @@ impl Chat {
         let Some(records) = &self.deps.records else {
             return Ok((ids, left));
         };
+        let provenance = self.provenance(run).await?;
         for (n, op) in changes.into_iter().enumerate() {
             let key = format!("{}:{n}", run.id.0);
             // Filed by an earlier attempt, and maybe decided since.
@@ -272,9 +326,7 @@ impl Chat {
                 origin: ASSISTANT_ORIGIN,
                 key: &key,
                 summary,
-                // The text is the owner's own, from the dashboard or their
-                // linked chat.
-                provenance: Provenance::Internal,
+                provenance,
             };
             match records
                 .proposals
@@ -348,7 +400,13 @@ impl RunKind for Chat {
             let prior = history::read(&self.pool, owner_of(run)?, id, seen).await?;
             opening.extend(prior.unwrap_or_default());
         }
-        opening.push(Message::user(field(run, "text")?));
+        let mut message = user_message(run)?;
+        let held = self.pictures.lock().expect("held pictures");
+        if let Some(loaded) = held.get(&run.id.0) {
+            message.pictures.clone_from(loaded);
+        }
+        drop(held);
+        opening.push(message);
         Ok(opening)
     }
 
@@ -388,7 +446,7 @@ impl RunKind for Chat {
         }
         let owner = owner_of(run)?;
         let conversation_id = field(run, "conversation_id")?;
-        let mut new = vec![Message::user(field(run, "text")?)];
+        let mut new = vec![user_message(run)?];
         new.extend_from_slice(said);
         let model_calls = said.iter().filter(|m| m.role == Role::Assistant).count();
         let tool_calls: usize = said.iter().map(|m| m.tool_calls.len()).sum();
@@ -613,6 +671,7 @@ impl Assistant {
             gate: engine.gate.clone(),
             journal: journal.clone(),
             settling: Mutex::new(()),
+            pictures: Default::default(),
         });
         let gateway = Gateway::new(
             config.routing.clone(),
@@ -690,9 +749,25 @@ impl Assistant {
             .await
     }
 
+    /// [`Assistant::chat`] with pictures and nothing else.
+    pub async fn chat_with_pictures(
+        &self,
+        owner: &Actor,
+        conversation_id: Option<&str>,
+        text: &str,
+        pictures: Vec<Picture>,
+    ) -> Result<TurnOutcome, ChatError> {
+        let options = TurnOptions {
+            pictures,
+            ..TurnOptions::default()
+        };
+        self.chat_with(owner, conversation_id, text, options).await
+    }
+
     /// [`Assistant::chat`] for a caller that says what it can do with the
-    /// reply: `options.views` offers the turn the tools that put a view
-    /// under it.
+    /// reply and what goes with the message: `options.views` offers the turn
+    /// the tools that put a view under it, `options.pictures` are the loaded
+    /// pictures the person attached. The bot sends neither.
     pub async fn chat_with(
         &self,
         owner: &Actor,
@@ -701,12 +776,25 @@ impl Assistant {
         options: TurnOptions,
     ) -> Result<TurnOutcome, ChatError> {
         self.door(owner, conversation_id).await?;
-        let views = options.views.as_ref().map(views::stored);
-        match self
-            .start(owner, conversation_id, text, None, views)
-            .await?
-        {
-            Claim::New(lease) => self.work(lease).await,
+        let TurnOptions { views, pictures } = options;
+        if !pictures.is_empty() {
+            self.inner.chat.gate.check_pictures().await?;
+        }
+        let views = views.as_ref().map(views::stored);
+        let claim = self
+            .start(owner, conversation_id, text, &pictures, None, views)
+            .await?;
+        match claim {
+            Claim::New(lease) => {
+                let id = lease.run_id.0.clone();
+                let held = &self.inner.chat.pictures;
+                held.lock()
+                    .expect("held pictures")
+                    .insert(id.clone(), pictures);
+                let done = self.work(lease).await;
+                held.lock().expect("held pictures").remove(&id);
+                done
+            }
             // A run with no key is always new.
             _ => Err(ChatError::Other(anyhow!("a new chat run was not claimed"))),
         }
@@ -763,7 +851,7 @@ impl Assistant {
         }
         // A chat client shows text only: the turn is offered no view tool.
         match self
-            .start(owner, conversation_id, text, Some(key), None)
+            .start(owner, conversation_id, text, &[], Some(key), None)
             .await?
         {
             Claim::New(lease) | Claim::Resume(lease) => self.work(lease).await,
@@ -807,6 +895,7 @@ impl Assistant {
         owner: &Actor,
         conversation_id: Option<&str>,
         text: &str,
+        pictures: &[Picture],
         key: Option<String>,
         views: Option<Value>,
     ) -> Result<Claim, ChatError> {
@@ -824,6 +913,9 @@ impl Assistant {
             "source": source});
         if let Some(views) = views {
             input[views::INPUT] = views;
+        }
+        if !pictures.is_empty() {
+            input["pictures"] = pictures.iter().map(|p| p.file.as_str()).collect();
         }
         let claim = inner
             .runs
@@ -889,6 +981,7 @@ impl Assistant {
             }),
             Halted::AiOff => Err(ChatError::Off),
             Halted::NoLocalModel => Err(ChatError::NoLocalModel),
+            Halted::PictureUnreadable => Err(ChatError::PictureUnreadable),
             Halted::Unavailable => Err(ChatError::Unavailable("every provider failed".to_owned())),
             Halted::OverBudget => Err(ChatError::OverBudget),
             Halted::InsufficientFunds {
@@ -1094,7 +1187,11 @@ mod tests {
     async fn a_run_ended_under_its_worker_files_nothing() {
         let dir = tempfile::tempdir().unwrap();
         let (a, pool, owner) = assistant(dir.path()).await;
-        let Claim::New(lease) = a.start(&owner, None, "salam", None, None).await.unwrap() else {
+        let Claim::New(lease) = a
+            .start(&owner, None, "salam", &[], None, None)
+            .await
+            .unwrap()
+        else {
             panic!("not claimed");
         };
         let run = a.inner.runs.get(&lease.run_id).await.unwrap().unwrap();
@@ -1132,7 +1229,11 @@ mod tests {
     async fn settle_run_twice_at_once_files_once() {
         let dir = tempfile::tempdir().unwrap();
         let (a, pool, owner) = assistant(dir.path()).await;
-        let Claim::New(lease) = a.start(&owner, None, "salam", None, None).await.unwrap() else {
+        let Claim::New(lease) = a
+            .start(&owner, None, "salam", &[], None, None)
+            .await
+            .unwrap()
+        else {
             panic!("not claimed");
         };
         let journal = &a.inner.chat.journal;
