@@ -5,7 +5,7 @@ import { faDigits } from '$lib/components/digits';
 import { formatValue } from '$lib/components/data';
 import type { EntityRow, FieldSchema } from '$lib/types';
 import { ENTITIES } from '$lib/messages/entities';
-import { SHOP } from './messages';
+import { ORDERS, SHOP } from './messages';
 
 type Tone = 'neutral' | 'info' | 'success' | 'warning' | 'danger';
 
@@ -107,6 +107,20 @@ export function categoryRow(r: EntityRow): Row {
 			attributes: { state: 'value', value: n ? SHOP.attributes(faDigits(n)) : SHOP.noAttributes },
 			status: { state: 'value', value: r.data.published === true ? ENTITIES.published : ENTITIES.draft },
 			updated_at: { state: 'value', value: r.updated_at ?? null }
+		}
+	};
+}
+
+/** A delivery method as a table row: its name, price in rials as its form takes it, place and whether it is offered. */
+export function methodRow(r: EntityRow): Row {
+	return {
+		key: r.id,
+		version: r.version,
+		cells: {
+			name: { state: 'value', value: text(r.data.name) || r.id },
+			price: { state: 'value', value: typeof r.data.price_rial === 'number' ? formatValue(r.data.price_rial, 'rial') : null },
+			position: { state: 'value', value: typeof r.data.position === 'number' ? r.data.position : null },
+			status: { state: 'value', value: r.data.active === true ? ORDERS.active : ORDERS.inactive }
 		}
 	};
 }

@@ -573,6 +573,7 @@ mod tests {
                 type_: "lead".into(),
                 key: "a".into(),
                 data,
+                new_site_only: false,
             }],
         };
         let ok = json!({"name": "مریم نمونه", "phone": "09700000101", "page": "contact",
@@ -613,6 +614,7 @@ mod tests {
                 type_: type_.into(),
                 key: "a".into(),
                 data: json!({}),
+                new_site_only: false,
             }],
         };
         for t in DEMO_TYPES {

@@ -1,0 +1,344 @@
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
+vi.mock('$lib/api/entities', async (orig) => {
+	const real = await orig<typeof import('$lib/api/entities')>();
+	return { ...real, listEntities: vi.fn(), getEntity: vi.fn(), revisions: vi.fn() };
+});
+vi.mock('$lib/api/commands', () => ({ runCommand: vi.fn() }));
+vi.mock('$lib/api/auth', () => ({ me: vi.fn() }));
+
+import { Problem } from '$lib/api';
+import * as auth from '$lib/api/auth';
+import * as commands from '$lib/api/commands';
+import * as entities from '$lib/api/entities';
+import type { EntityRow, Revision } from '$lib/types';
+import { claimsOf, refusal } from './orderData';
+import Orders from './orders/+page.svelte';
+import OrderView from './OrderView.svelte';
+import { canCancel, cancelledFrom, inView, moneyWord, movesFrom, orderRow, takesPayment, timeline } from './orders';
+import { ORDERS } from './messages';
+import { FRESH_MS, newOrders, refreshWaiting } from './waiting.svelte';
+
+const order = (id: string, over: Record<string, unknown> = {}): EntityRow => ({
+	id,
+	version: 1,
+	updated_at: '2026-12-22T08:30:00.000Z',
+	data: {
+		title: 'سفارش ۱۰۰۱',
+		number: 1001,
+		state: 'new',
+		payment_state: 'unpaid',
+		payment_method: 'card',
+		lines: [{ slug: 'a', name: 'قاب', price_rial: 1_000_000, qty: 2, total_rial: 2_000_000 }],
+		items_rial: 2_000_000,
+		delivery_name: 'پیک',
+		delivery_rial: 600_000,
+		total_rial: 2_600_000,
+		name: 'خریدار نمونه',
+		mobile: '09120000000',
+		province: 'تهران',
+		city: 'تهران',
+		address: 'نشانی نمونه',
+		postal_code: '',
+		note: '',
+		placed_at: '2026-12-22T08:00:00.000Z',
+		...over
+	}
+});
+const rev = (version: number, at: string, data: Record<string, unknown>, over: Partial<Revision> = {}): Revision => ({
+	at,
+	actor: 'u1',
+	actor_kind: 'human',
+	actor_name: 'admin',
+	event: version === 1 ? 'created' : 'updated',
+	version,
+	data,
+	...over
+});
+const claim = (id: string, orderId: string, said_at: string, digits = '1234'): EntityRow => ({ id, version: 1, data: { order: orderId, said_at, digits } });
+
+beforeEach(() => {
+	vi.resetAllMocks();
+});
+
+describe('the moves a screen offers', () => {
+	it('are the commands’ own: one step on, and a packed order may be handed over', () => {
+		expect(movesFrom('new')).toEqual(['confirmed']);
+		expect(movesFrom('confirmed')).toEqual(['packed']);
+		expect(movesFrom('packed')).toEqual(['sent', 'delivered']);
+		expect(movesFrom('sent')).toEqual(['delivered']);
+		expect(movesFrom('delivered')).toEqual([]);
+		expect(movesFrom('cancelled')).toEqual([]);
+		expect(canCancel('sent')).toBe(true);
+		expect(canCancel('delivered')).toBe(false);
+		expect(canCancel('cancelled')).toBe(false);
+		expect(takesPayment({ payment_state: 'claimed', state: 'new' })).toBe(true);
+		expect(takesPayment({ payment_state: 'paid', state: 'new' })).toBe(false);
+		expect(takesPayment({ payment_state: 'unpaid', state: 'cancelled' })).toBe(false);
+	});
+});
+
+describe('the three queues', () => {
+	const d = (state: string, payment_state: string, payment_method = 'card') => ({ state, payment_state, payment_method });
+
+	it('new is what nobody has confirmed', () => {
+		expect(inView(d('new', 'paid'), 'new')).toBe(true);
+		expect(inView(d('confirmed', 'paid'), 'new')).toBe(false);
+	});
+
+	it('payments to check are claims, and money on a cancelled order', () => {
+		expect(inView(d('new', 'claimed'), 'check')).toBe(true);
+		expect(inView(d('cancelled', 'claimed'), 'check')).toBe(true);
+		expect(inView(d('cancelled', 'paid'), 'check')).toBe(true);
+		for (const p of ['unpaid', 'refunded']) expect(inView(d('cancelled', p), 'check')).toBe(false);
+		expect(inView(d('delivered', 'paid'), 'check')).toBe(false);
+		expect(moneyWord(d('cancelled', 'claimed'))).toBe(ORDERS.money.claimedCancelled);
+		expect(moneyWord(d('cancelled', 'paid'))).toBe(ORDERS.money.paidCancelled);
+		expect(inView(d('new', 'unpaid'), 'check')).toBe(false);
+	});
+
+	it('to send: accepted, and paid or paid at the door', () => {
+		expect(inView(d('confirmed', 'paid'), 'send')).toBe(true);
+		expect(inView(d('packed', 'unpaid', 'on_delivery'), 'send')).toBe(true);
+		for (const p of ['unpaid', 'claimed', 'refunded']) expect(inView(d('confirmed', p), 'send')).toBe(false);
+		expect(inView(d('new', 'paid'), 'send')).toBe(false);
+		expect(inView(d('sent', 'paid'), 'send')).toBe(false);
+	});
+
+	it('or one state, or every order', () => {
+		expect(inView(d('sent', 'paid'), 'state:sent')).toBe(true);
+		expect(inView(d('sent', 'paid'), 'state:new')).toBe(false);
+		expect(inView(d('cancelled', 'unpaid'), '')).toBe(true);
+	});
+});
+
+describe('words and rows', () => {
+	it('says where the money stands, and how it is to come while it has not', () => {
+		expect(moneyWord({ payment_method: 'on_delivery', payment_state: 'unpaid' })).toBe(ORDERS.money.on_delivery);
+		expect(moneyWord({ payment_method: 'card', payment_state: 'unpaid' })).toBe(ORDERS.money.unpaid);
+		expect(moneyWord({ payment_method: 'card', payment_state: 'claimed' })).toBe(ORDERS.money.claimed);
+	});
+
+	it('a row: Persian number, toman, words; nothing of the mobile or address', () => {
+		const row = orderRow(order('o1'));
+		expect(Object.keys(row.cells)).toEqual(['number', 'placed_at', 'name', 'total', 'state', 'payment']);
+		expect(JSON.stringify(row)).not.toContain('09120000000');
+		expect(JSON.stringify(row)).not.toContain('نشانی نمونه');
+		expect(row.cells.number).toEqual({ state: 'value', value: '۱۰۰۱' });
+		expect(row.cells.total).toEqual({ state: 'value', value: '۲۶۰٬۰۰۰ تومان' });
+	});
+});
+
+describe('the timeline', () => {
+	const revisions = [
+		rev(3, '2026-12-22T10:00:00.000Z', { state: 'cancelled', payment_state: 'paid' }),
+		rev(2, '2026-12-22T09:00:00.000Z', { state: 'new', payment_state: 'paid' }),
+		rev(1, '2026-12-22T08:00:00.000Z', { state: 'new', payment_state: 'unpaid' }, { actor: 'visitor', actor_kind: 'visitor', actor_name: null })
+	];
+
+	it('shows the buyer as the one who said they paid, once, at the time they said it', () => {
+		const moments = timeline(revisions, [claim('c1', 'o1', '2026-12-22T08:10:00.000Z')], { cancel_reason: 'ناموجود شد' });
+		expect(moments.map((m) => [m.by.label ?? m.by.name, m.what])).toEqual([
+			['admin', ORDERS.events.state(ORDERS.states.cancelled)],
+			['admin', ORDERS.events.paid],
+			[ORDERS.buyerActor, ORDERS.events.claimed],
+			[ORDERS.buyerActor, ORDERS.events.placed]
+		]);
+		expect(moments[0].detail).toBe(ORDERS.cancelReason('ناموجود شد'));
+		expect(moments[2].detail).toBe(ORDERS.digits('۱۲۳۴'));
+		expect(cancelledFrom(revisions)).toBe('new');
+	});
+
+	it('closing a cancelled order’s money is a line: returned with its day, or nothing came', () => {
+		const cancelled = rev(2, '2026-12-22T09:00:00.000Z', { state: 'cancelled', payment_state: 'claimed' });
+		const closed = (payment_state: string) => [rev(3, '2026-12-22T10:00:00.000Z', { state: 'cancelled', payment_state }), cancelled, revisions[2]];
+		expect(timeline(closed('unpaid'), [], {})[0].what).toBe(ORDERS.events.nothingArrived);
+		const back = timeline(closed('refunded'), [], { returned_on: '2026-12-22' })[0];
+		expect(back.what).toBe(ORDERS.events.refunded);
+		expect(back.detail).toContain('۱۴۰۵');
+	});
+
+	it('a version that only carries the claim’s move is not a second «paid» line', () => {
+		const moments = timeline(
+			[rev(2, '2026-12-22T09:00:00.000Z', { state: 'confirmed', payment_state: 'claimed' }), revisions[2]],
+			[claim('c1', 'o1', '2026-12-22T08:10:00.000Z', '')],
+			{}
+		);
+		expect(moments.map((m) => m.what)).toEqual([ORDERS.events.state(ORDERS.states.confirmed), ORDERS.events.claimed, ORDERS.events.placed]);
+		expect(moments[1].detail).toBe(ORDERS.digitsBlanked);
+	});
+
+	it('a save that moves nothing is an edit, or the yearly erasing when the system made it', () => {
+		const same = { state: 'delivered', payment_state: 'paid' };
+		const moments = timeline([rev(2, '2028-12-23T00:00:00.000Z', same, { actor: 'system', actor_kind: 'system' }), rev(1, '2026-12-22T08:00:00.000Z', same)], [], {});
+		expect(moments[0].what).toBe(ORDERS.events.blanked);
+	});
+});
+
+describe('the claims of one order', () => {
+	it('reads pages newest first and stops at the order’s own time', async () => {
+		const pages = [
+			{ items: [claim('c3', 'o2', '2026-12-22T12:00:00.000Z'), claim('c2', 'o1', '2026-12-22T11:00:00.000Z')], next: 'a' },
+			{ items: [claim('c1', 'o1', '2026-12-22T08:10:00.000Z'), claim('c0', 'o9', '2026-12-20T00:00:00.000Z')], next: 'b' }
+		];
+		vi.mocked(entities.listEntities).mockResolvedValueOnce(pages[0]).mockResolvedValueOnce(pages[1]);
+		expect((await claimsOf('o1', '2026-12-22T08:00:00.000Z')).map((c) => c.id)).toEqual(['c2', 'c1']);
+		expect(entities.listEntities).toHaveBeenCalledTimes(2);
+	});
+
+	it('knows a refusal for what it is', () => {
+		const p = (status: number, code: string) => new Problem({ status, code, title: '', detail: '' });
+		expect(refusal(p(403, 'auth.forbidden'))).toBe('forbidden');
+		expect(refusal(p(404, 'module.disabled'))).toBe('off');
+		expect(refusal(p(500, 'internal'))).toBeNull();
+	});
+});
+
+describe('the menu’s count', () => {
+	it('asks once for redraws close together, and again when told', async () => {
+		vi.useFakeTimers();
+		vi.setSystemTime(10 * FRESH_MS);
+		vi.mocked(commands.runCommand).mockResolvedValue({ new: 3 });
+		newOrders.load();
+		newOrders.load();
+		expect(commands.runCommand).toHaveBeenCalledTimes(1);
+		expect(commands.runCommand).toHaveBeenCalledWith('shop_order.waiting', {});
+		refreshWaiting();
+		expect(commands.runCommand).toHaveBeenCalledTimes(2);
+		vi.useRealTimers();
+		await waitFor(() => expect(newOrders.value()).toBe(3));
+	});
+
+	it('shows nothing when the answer is refused', async () => {
+		vi.mocked(commands.runCommand).mockRejectedValue(new Error('no'));
+		refreshWaiting();
+		await waitFor(() => expect(newOrders.value()).toBe(0));
+	});
+});
+
+describe('a person without the permission', () => {
+	const forbidden = new Problem({ status: 403, code: 'auth.forbidden', title: '', detail: '' });
+
+	it('is told so on the list, with no retry and no order', async () => {
+		vi.mocked(entities.listEntities).mockRejectedValue(forbidden);
+		render(Orders);
+		await screen.findByText(ORDERS.noAccess);
+		expect(screen.queryByRole('button', { name: ORDERS.queue.all })).toBeNull();
+		expect(screen.queryByRole('alert')).toBeNull();
+	});
+
+	it('is told so on an order', async () => {
+		vi.mocked(entities.getEntity).mockRejectedValue(forbidden);
+		vi.mocked(auth.me).mockResolvedValue({ sub: 'u', username: 'u', perms: [] });
+		render(OrderView, { id: 'o1' });
+		await screen.findByText(ORDERS.noAccess);
+	});
+
+	it('to change sees the order and no buttons', async () => {
+		vi.mocked(entities.getEntity).mockResolvedValue(order('o1'));
+		vi.mocked(entities.revisions).mockResolvedValue([]);
+		vi.mocked(entities.listEntities).mockRejectedValue(forbidden);
+		vi.mocked(auth.me).mockResolvedValue({ sub: 'u', username: 'u', perms: ['shop_order:read'] });
+		render(OrderView, { id: 'o1' });
+		await screen.findByText(ORDERS.readOnly);
+		expect(screen.getByText(ORDERS.claimsOff)).toBeTruthy();
+		expect(screen.queryByRole('button', { name: ORDERS.confirmPayment })).toBeNull();
+		expect(screen.queryByRole('button', { name: ORDERS.cancel })).toBeNull();
+	});
+});
+
+describe('the order page', () => {
+	async function show(data: Record<string, unknown>) {
+		vi.mocked(entities.getEntity).mockResolvedValue(order('o1', data));
+		vi.mocked(entities.revisions).mockResolvedValue([]);
+		vi.mocked(entities.listEntities).mockResolvedValue({ items: [], next: null });
+		vi.mocked(auth.me).mockResolvedValue({ sub: 'u', username: 'u', perms: ['*:*'] });
+		render(OrderView, { id: 'o1' });
+		const next = (await screen.findByRole('heading', { name: ORDERS.next })).closest('section')!;
+		return within(next);
+	}
+	const names = (scope: ReturnType<typeof within>) => scope.queryAllByRole('button').map((b: HTMLElement) => b.textContent?.trim());
+
+	it('a card order: the money first, then the step, then cancel', async () => {
+		expect(names(await show({}))).toEqual([ORDERS.confirmPayment, ORDERS.move.confirmed, ORDERS.cancel]);
+	});
+
+	it('paid at the door: the step first', async () => {
+		expect(names(await show({ payment_method: 'on_delivery', state: 'packed' }))).toEqual([ORDERS.move.sent, ORDERS.move.delivered, ORDERS.confirmPayment, ORDERS.cancel]);
+	});
+
+	it('cancelled: no move at all', async () => {
+		const scope = await show({ state: 'cancelled', cancel_reason: 'x' });
+		expect(names(scope)).toEqual([]);
+		expect(scope.getByText(ORDERS.nothingLeft)).toBeTruthy();
+	});
+
+	it.each([
+		['claimed', ORDERS.cancelClaimed],
+		['paid', ORDERS.cancelPaid]
+	])('cancelling a %s order says what to do about the money', async (payment_state, words) => {
+		const scope = await show({ payment_state });
+		scope.getByRole('button', { name: ORDERS.cancel }).click();
+		expect((await screen.findByRole('dialog')).textContent).toContain(words);
+	});
+
+	it.each([
+		['claimed', [ORDERS.returnMoney, ORDERS.nothingCame]],
+		['paid', [ORDERS.returnMoney]],
+		['refunded', []]
+	])('a cancelled, %s order offers to close its money', async (payment_state, buttons) => {
+		const scope = await show({ state: 'cancelled', payment_state, cancel_reason: 'x' });
+		expect(names(scope)).toEqual(buttons);
+	});
+
+	it('records the money returned with today, or that none came', async () => {
+		const scope = await show({ state: 'cancelled', payment_state: 'claimed', cancel_reason: 'x' });
+		vi.mocked(commands.runCommand).mockResolvedValue({});
+		scope.getByRole('button', { name: ORDERS.returnMoney }).click();
+		(await screen.findByRole('button', { name: ORDERS.returnYes })).click();
+		await waitFor(() =>
+			expect(commands.runCommand).toHaveBeenCalledWith('shop_order.close_money', {
+				id: 'o1',
+				outcome: 'returned',
+				day: expect.stringMatching(/^\d{4}-\d\d-\d\d$/),
+				seen_state: 'cancelled',
+				seen_payment: 'claimed'
+			})
+		);
+	});
+
+	it('a move refused as no longer possible is said in words and the order is read again', async () => {
+		const scope = await show({ payment_method: 'on_delivery' });
+		vi.mocked(commands.runCommand).mockRejectedValue(
+			new Problem({ status: 422, code: 'validation.failed', title: '', detail: '', error_codes: { '/state': 'move' } })
+		);
+		scope.getByRole('button', { name: ORDERS.move.confirmed }).click();
+		await screen.findByText(ORDERS.stale);
+		expect(commands.runCommand).toHaveBeenCalledWith('shop_order.set_state', { id: 'o1', state: 'confirmed', seen_state: 'new', seen_payment: 'unpaid' });
+		expect(entities.getEntity).toHaveBeenCalledTimes(2);
+	});
+
+	it('an action from an old screen is not done: what changed is said and the order is shown fresh', async () => {
+		const scope = await show({});
+		vi.mocked(entities.getEntity).mockResolvedValue(order('o1', { payment_state: 'paid' }));
+		vi.mocked(commands.runCommand).mockRejectedValue(
+			new Problem({ status: 422, code: 'validation.failed', title: '', detail: '', error_codes: { '/seen_state': 'stale' } })
+		);
+		scope.getByRole('button', { name: ORDERS.cancel }).click();
+		const dialog = await screen.findByRole('dialog');
+		expect(dialog.textContent).not.toContain(ORDERS.cancelPaid);
+		within(dialog).getByRole('textbox', { name: ORDERS.reason });
+		await fireEvent.input(within(dialog).getByRole('textbox', { name: ORDERS.reason }), { target: { value: 'x' } });
+		within(dialog).getByRole('button', { name: ORDERS.cancelYes }).click();
+		const said = await screen.findByRole('alert');
+		expect(said.textContent).toContain(ORDERS.moneyChanged(ORDERS.money.unpaid, ORDERS.money.paid));
+		expect(screen.queryByRole('button', { name: ORDERS.confirmPayment })).toBeNull();
+	});
+
+	it('keeps the buyer out of the page’s title', async () => {
+		await show({});
+		expect(screen.getByRole('heading', { level: 1 }).textContent).toBe(ORDERS.order('۱۰۰۱'));
+	});
+});

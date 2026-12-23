@@ -292,6 +292,12 @@ pub struct SeedRow {
     pub type_: String,
     pub key: String,
     pub data: Value,
+    /// Only for a new site: the row is added when, before this apply, the pack
+    /// had never seeded this site and no type the pack seeds held a row. A row
+    /// that switches something on (a way to pay or to deliver) is marked so,
+    /// and a later apply never turns it on for a business already at work.
+    #[serde(default)]
+    pub new_site_only: bool,
 }
 
 fn theme_any_version<'de, D: serde::Deserializer<'de>>(d: D) -> Result<ThemeSettings, D::Error> {
@@ -1457,6 +1463,8 @@ pub async fn apply(
     let mut ids: BTreeMap<String, String> = BTreeMap::new();
     // Keys whose row the owner deleted: not re-made, nor what refers to them.
     let mut gone: BTreeSet<String> = BTreeSet::new();
+    // Asked before the first row is made.
+    let new_site = pack.seed.iter().any(|r| r.new_site_only) && is_new_site(state, pack).await?;
     for row in &pack.seed {
         let def = state
             .modules
@@ -1478,6 +1486,10 @@ pub async fn apply(
             } else {
                 gone.insert(row.key.clone());
             }
+            out.push(kept);
+            continue;
+        }
+        if row.new_site_only && !new_site {
             out.push(kept);
             continue;
         }
@@ -1521,6 +1533,43 @@ pub async fn apply(
     }
     crate::pack_demo::apply_imports(state, pack, dry_run, &mut out).await?;
     Ok(out)
+}
+
+/// Whether this pack has never seeded the site and none of the types it seeds
+/// holds a row.
+async fn is_new_site(state: &AppState, pack: &Pack) -> anyhow::Result<bool> {
+    let seeded: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM pack_seed WHERE pack_id = ?")
+        .bind(&pack.id)
+        .fetch_one(&state.pool)
+        .await?;
+    if seeded > 0 {
+        return Ok(false);
+    }
+    let tables: BTreeSet<String> = pack
+        .seed
+        .iter()
+        .filter_map(|r| state.modules.entity(&r.type_))
+        .map(|def| def.table.clone())
+        .collect();
+    for table in tables {
+        // `table` comes from the module registry, never from the pack.
+        let sql = format!("SELECT COUNT(*) FROM {table}");
+        // A module the pack is only about to switch on has no rows yet.
+        let exists: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM sqlite_master WHERE name = ?")
+            .bind(&table)
+            .fetch_one(&state.pool)
+            .await?;
+        if exists == 0 {
+            continue;
+        }
+        let n: i64 = sqlx::query_scalar(sqlx::AssertSqlSafe(sql))
+            .fetch_one(&state.pool)
+            .await?;
+        if n > 0 {
+            return Ok(false);
+        }
+    }
+    Ok(true)
 }
 
 /// The `@key` names a seed row's data refers to.

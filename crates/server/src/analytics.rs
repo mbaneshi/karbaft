@@ -213,11 +213,16 @@ pub fn count(state: &AppState, visit: &Visit, status: axum::http::StatusCode) {
 
 /// Strips query and fragment, drops a trailing slash (except the root), and
 /// caps the length. A booking cancel link (`/b/cancel/{token}`) is kept as
-/// `/b/cancel`: its token is a secret.
+/// `/b/cancel`: its token is a secret. In the same way nothing after
+/// `/orders/`, `/checkout/` or `/cart/` is kept, under a language prefix
+/// too: an order's token is a secret and a cart's item list is not a page.
 pub fn normalize_path(raw: &str) -> String {
     let p = raw.split(['?', '#']).next().unwrap_or("");
     if p.starts_with("/b/cancel/") {
         return "/b/cancel".to_owned();
+    }
+    if let Some(masked) = masked(p) {
+        return masked;
     }
     let p = if p.len() > 1 {
         p.trim_end_matches('/')
@@ -226,6 +231,28 @@ pub fn normalize_path(raw: &str) -> String {
     };
     let p = if p.is_empty() { "/" } else { p };
     p.chars().take(MAX_PATH).collect()
+}
+
+/// First path segments of addresses that belong to one visitor: nothing
+/// after them is stored, and module pages there are never cached.
+const MASKED: [&str; 3] = ["orders", "checkout", "cart"];
+
+/// Whether an address (a path, or a route pattern) is under [`MASKED`].
+pub(crate) fn is_private(path: &str) -> bool {
+    masked(path).is_some()
+}
+
+/// `/orders/x` -> `/orders`, `/en/checkout/a/b` -> `/en/checkout`; `None`
+/// for any other path.
+fn masked(path: &str) -> Option<String> {
+    let mut segments = path.split('/').filter(|s| !s.is_empty());
+    let first = segments.next()?;
+    if MASKED.contains(&first) {
+        return Some(format!("/{first}"));
+    }
+    let second = segments.next()?;
+    (crate::language::parse(first).is_some() && MASKED.contains(&second))
+        .then(|| format!("/{first}/{second}"))
 }
 
 /// The lower-cased host of a referrer URL; `None` when it has none.
@@ -370,6 +397,32 @@ mod tests {
         assert_eq!(normalize_path(&format!("/b/cancel/{t}/?x")), "/b/cancel");
         assert_eq!(normalize_path("/b/cancel"), "/b/cancel");
         assert_eq!(normalize_path("/b/cancelled"), "/b/cancelled");
+    }
+
+    /// Order tokens and item lists never reach the stored path: the counted
+    /// view and the beacon's page and link clicks all go through here.
+    #[test]
+    fn nothing_after_the_order_pages_is_kept() {
+        let t = "ab".repeat(24);
+        for (raw, kept) in [
+            (format!("/orders/{t}"), "/orders"),
+            (format!("/orders/{t}/?sent=1"), "/orders"),
+            (format!("//orders//{t}"), "/orders"),
+            (format!("/checkout/{t}/case:2,charger:1"), "/checkout"),
+            (format!("/en/orders/{t}"), "/en/orders"),
+            (format!("/ar/checkout/{t}/case:2"), "/ar/checkout"),
+            ("/cart/case:2".to_owned(), "/cart"),
+            ("/cart?items=case:2".to_owned(), "/cart"),
+            ("/checkout?items=case:2".to_owned(), "/checkout"),
+        ] {
+            assert_eq!(normalize_path(&raw), kept, "{kept}");
+        }
+        // Only those segments, and only at the start of an address.
+        assert_eq!(normalize_path("/blog/orders/x"), "/blog/orders/x");
+        assert_eq!(normalize_path("/ordersheet/x"), "/ordersheet/x");
+        let a = Analytics::default();
+        a.record(&visit(&format!("/orders/{t}"), None), "example.ir", "d");
+        assert_eq!(only(&a).0.1, "/orders");
     }
 
     #[test]

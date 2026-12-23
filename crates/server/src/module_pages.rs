@@ -4,11 +4,17 @@
 //!   address parameters and the query string; its output is the template's
 //!   `data`, rendered inside the site's chrome. Not-found, or a module that
 //!   is switched off, shows the site's not-found page. A view writes nothing.
+//!   Data with `see_other` (an address on this site) answers 303 to it, so a
+//!   page can give its form an address of its own, which Back returns to.
 //! - `POST` (only when the page names an intake entity): the same-origin
 //!   check, then the one visitor path (`crate::action`) with every intake
 //!   field of the entity: honeypot, per-IP limit, `<entity>.intake` as an
-//!   anonymous visitor; success answers 303 to `<address>?sent=1`, field
+//!   anonymous visitor; success answers 303 to the record's own address
+//!   where it has one (`crate::action`), else to `<address>?sent=1`; field
 //!   errors re-render the page.
+//! - A page at an address that belongs to one visitor
+//!   (`crate::analytics::is_private`) answers `Cache-Control: no-store` and
+//!   `Referrer-Policy: same-origin`, whatever it answers.
 
 use crate::action::{self, Outcome};
 use crate::app::AppState;
@@ -142,9 +148,24 @@ fn page_route(
             },
         );
     }
-    route
+    let route = route
         .layer(DefaultBodyLimit::max(forms::BODY_LIMIT))
-        .layer(middleware::from_fn(crate::origin::same_origin))
+        .layer(middleware::from_fn(crate::origin::same_origin));
+    if crate::analytics::is_private(page.path) {
+        route.layer(middleware::map_response(private))
+    } else {
+        route
+    }
+}
+
+async fn private(mut res: Response) -> Response {
+    let headers = res.headers_mut();
+    headers.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    headers.insert(
+        header::REFERRER_POLICY,
+        HeaderValue::from_static("same-origin"),
+    );
+    res
 }
 
 fn page_input(params: &RawPathParams, query: BTreeMap<String, String>) -> PageInput {
@@ -156,12 +177,33 @@ fn page_input(params: &RawPathParams, query: BTreeMap<String, String>) -> PageIn
     PageInput { params, query }
 }
 
-async fn load(state: &AppState, page: &PublicPage, input: PageInput) -> Result<Value, PageError> {
+/// What a loader answered with: data to draw, or another address.
+enum Loaded {
+    Data(Value),
+    SeeOther(String),
+}
+
+async fn load(state: &AppState, page: &PublicPage, input: PageInput) -> Result<Loaded, PageError> {
     let mut read = Read::begin(&state.read_pool)
         .await
         .map_err(|e| PageError::Failed(e.into()))?;
     let data = (page.load)(&mut read, input).await?;
-    Ok(Value::from(minijinja::value::Serde(&data)))
+    // A path on this site only: `//host` would leave it.
+    let to = data["see_other"]
+        .as_str()
+        .filter(|to| to.starts_with('/') && !to.starts_with("//") && !to.contains('\\'));
+    Ok(match to {
+        Some(to) => Loaded::SeeOther(to.to_owned()),
+        None => Loaded::Data(Value::from(minijinja::value::Serde(&data))),
+    })
+}
+
+/// 303 to `to`.
+fn see(state: &AppState, to: String) -> Response {
+    match HeaderValue::try_from(to) {
+        Ok(to) => (StatusCode::SEE_OTHER, [(header::LOCATION, to)]).into_response(),
+        Err(e) => server_error(state, "page redirect", &e),
+    }
 }
 
 async fn view(
@@ -177,7 +219,16 @@ async fn view(
         return not_found(state).await;
     }
     let data = match load(state, page, input).await {
-        Ok(data) => data,
+        Ok(Loaded::Data(data)) => data,
+        Ok(Loaded::SeeOther(to)) => {
+            return see(
+                state,
+                match lane {
+                    Lane::Base => to,
+                    Lane::Lang(l, _) => format!("/{}{to}", l.as_str()),
+                },
+            );
+        }
         Err(PageError::NotFound) => return not_found(state).await,
         Err(PageError::Failed(e)) => return server_error(state, page.template, &e),
     };
@@ -216,10 +267,7 @@ async fn submit(
         return not_found(state).await;
     }
     let path = uri.path();
-    let sent = || match HeaderValue::try_from(format!("{path}?sent=1")) {
-        Ok(to) => (StatusCode::SEE_OTHER, [(header::LOCATION, to)]).into_response(),
-        Err(e) => server_error(state, "form redirect", &e),
-    };
+    let sent = || see(state, format!("{path}?sent=1"));
     let Some(act) = action::of_module_page(target, path) else {
         return forms::closed(state).await;
     };
@@ -228,7 +276,14 @@ async fn submit(
         Lane::Lang(l, _) => Some(*l),
     };
     match action::run(state, &act, client, &fields, lang).await {
-        Outcome::Pretend | Outcome::Created => sent(),
+        Outcome::Created { next: Some(next) } => see(
+            state,
+            match lang {
+                Some(l) => format!("/{}{next}", l.as_str()),
+                None => next,
+            },
+        ),
+        Outcome::Pretend | Outcome::Created { next: None } => sent(),
         Outcome::Fields { errors, values } => {
             let form = FormState {
                 errors,

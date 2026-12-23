@@ -361,7 +361,7 @@ pub async fn submit(
 
     match action::run(&state, &act, &client, &fields, lang).await {
         // POST/redirect/GET; a filled honeypot is answered the same way.
-        Outcome::Pretend | Outcome::Created => sent(&state, &page.slug, &block_id, lang),
+        Outcome::Pretend | Outcome::Created { .. } => sent(&state, &page.slug, &block_id, lang),
         Outcome::Fields { errors, values } => {
             let form = FormState {
                 sent: false,

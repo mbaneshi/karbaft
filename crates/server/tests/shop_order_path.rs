@@ -1,0 +1,690 @@
+//! Shop step 2 end to end with no script: from a pack's store, `/checkout`
+//! to the placed order, its status page, the payment claim and the owner's
+//! list; and a store that takes no orders says nothing about them.
+
+#![cfg(feature = "shop")]
+
+use axum::{
+    Router,
+    body::Body,
+    extract::ConnectInfo,
+    http::{Request, StatusCode, header},
+};
+use http_body_util::BodyExt;
+use karb_core::{
+    auth::create_user, capability::Capabilities, config::Config, ctx::Ctx, module::Module,
+    site::SiteModule,
+};
+use karb_server::app::{AppState, build_app_with};
+use serde_json::{Value, json};
+use std::net::SocketAddr;
+use tower::ServiceExt;
+
+struct T {
+    app: Router,
+    state: AppState,
+    admin: Ctx,
+    /// Made at run time.
+    password: String,
+    _dir: tempfile::TempDir,
+}
+
+async fn run(t: &T, command: &str, data: Value) -> String {
+    let out = t
+        .state
+        .commands
+        .run(&t.admin, command, json!({ "data": data }))
+        .await
+        .unwrap_or_else(|e| panic!("{command}: {e:?}"));
+    out["id"].as_str().unwrap().to_owned()
+}
+
+/// A store with one priced product; `selling` adds delivery and payment.
+async fn setup(selling: bool) -> T {
+    let dir = tempfile::tempdir().unwrap();
+    let mut modules: Vec<Box<dyn Module>> = vec![Box::new(SiteModule)];
+    modules.extend(karb_modules::all());
+    let (app, state) = build_app_with(
+        Config::minimal(dir.path()),
+        modules,
+        Capabilities::default(),
+    )
+    .await
+    .unwrap();
+    let password = format!(
+        "p{}-{:x}",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos()
+    );
+    let admin = Ctx::system(
+        create_user(&state.pool, "admin", &password, "admin")
+            .await
+            .unwrap(),
+    );
+    let t = T {
+        app,
+        state,
+        admin,
+        password,
+        _dir: dir,
+    };
+    let category = run(
+        &t,
+        "shop_category.create",
+        json!({"name": "لوازم", "slug": "things", "position": 1, "attributes": [], "published": true}),
+    )
+    .await;
+    run(
+        &t,
+        "shop_product.create",
+        json!({"name": "قاب سیلیکونی", "slug": "case", "code": "C1", "category": category,
+            "price_rial": 2_500_000, "in_stock": true, "photos": [], "description": "",
+            "attributes": [], "published": true}),
+    )
+    .await;
+    if selling {
+        run(
+            &t,
+            "shop_delivery_method.create",
+            json!({"name": "پیک", "price_rial": 600_000, "position": 1, "active": true}),
+        )
+        .await;
+        run(
+            &t,
+            "shop_settings.create",
+            json!({"key": "site", "on_delivery": true, "card": true,
+                "card_number": "1111 2222 3333 4444", "card_holder": "نمونه",
+                "after_note": "تماس می‌گیریم."}),
+        )
+        .await;
+    }
+    t
+}
+
+async fn send(t: &T, req: Request<Body>) -> (StatusCode, Option<String>, String) {
+    let res = t.app.clone().oneshot(req).await.unwrap();
+    let status = res.status();
+    let location = res
+        .headers()
+        .get(header::LOCATION)
+        .map(|v| v.to_str().unwrap().to_owned());
+    let body = res.into_body().collect().await.unwrap().to_bytes();
+    (status, location, String::from_utf8(body.to_vec()).unwrap())
+}
+
+async fn get(t: &T, uri: &str) -> (StatusCode, String) {
+    let (status, _, body) = send(t, Request::get(uri).body(Body::empty()).unwrap()).await;
+    (status, body)
+}
+
+async fn post(t: &T, uri: &str, fields: &[(&str, String)]) -> (StatusCode, Option<String>, String) {
+    let enc = |s: &str| -> String {
+        s.bytes()
+            .map(|b| match b {
+                b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' => {
+                    (b as char).to_string()
+                }
+                _ => format!("%{b:02X}"),
+            })
+            .collect()
+    };
+    let body: Vec<String> = fields
+        .iter()
+        .map(|(k, v)| format!("{k}={}", enc(v)))
+        .collect();
+    // A new address each time: the per-address form limit is not the subject.
+    static NEXT: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(1);
+    let host = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let peer = SocketAddr::from(([203, 0, 113, host], 40000));
+    let req = Request::post(uri)
+        .header(header::CONTENT_TYPE, "application/x-www-form-urlencoded")
+        .extension(ConnectInfo(peer))
+        .body(Body::from(body.join("&")))
+        .unwrap();
+    send(t, req).await
+}
+
+/// The value of the first `name="..."` input, or of the attribute `name`.
+fn after<'a>(body: &'a str, before: &str) -> &'a str {
+    let at = body
+        .find(before)
+        .unwrap_or_else(|| panic!("no {before} in {body}"));
+    let rest = &body[at + before.len()..];
+    &rest[..rest.find('"').unwrap()]
+}
+
+/// The address of the tables and columns that hold `secret`.
+async fn holding(t: &T, secret: &str) -> Vec<String> {
+    let tables: Vec<String> =
+        sqlx::query_scalar("SELECT name FROM sqlite_master WHERE type = 'table'")
+            .fetch_all(&t.state.pool)
+            .await
+            .unwrap();
+    let mut found = vec![];
+    for table in tables {
+        let columns: Vec<String> = sqlx::query_scalar("SELECT name FROM pragma_table_info(?)")
+            .bind(&table)
+            .fetch_all(&t.state.pool)
+            .await
+            .unwrap();
+        for column in columns {
+            let n: i64 = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+                "SELECT COUNT(*) FROM \"{table}\" WHERE instr(CAST(\"{column}\" AS TEXT), ?) > 0"
+            )))
+            .bind(secret)
+            .fetch_one(&t.state.pool)
+            .await
+            .unwrap();
+            if n > 0 {
+                found.push(format!("{table}.{column}"));
+            }
+        }
+    }
+    found
+}
+
+/// The owner's CSV export of one table, as the dashboard downloads it.
+async fn export(t: &T, table: &str) -> String {
+    let login = json!({"username": "admin", "password": t.password}).to_string();
+    let res = t
+        .app
+        .clone()
+        .oneshot(
+            Request::post("/v1/auth/login")
+                .header(header::CONTENT_TYPE, "application/json")
+                .body(Body::from(login))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(res.status(), StatusCode::NO_CONTENT);
+    let cookie = res.headers()[header::SET_COOKIE]
+        .to_str()
+        .unwrap()
+        .split(';')
+        .next()
+        .unwrap()
+        .to_owned();
+    let (status, _, csv) = send(
+        t,
+        Request::post("/v1/daftar/export")
+            .header(header::CONTENT_TYPE, "application/json")
+            .header(header::COOKIE, cookie)
+            .body(Body::from(json!({"table": table}).to_string()))
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{csv}");
+    csv
+}
+
+const NOINDEX: &str = "<meta name=\"robots\" content=\"noindex\">";
+const REFERRER: &str = "<meta name=\"referrer\" content=\"same-origin\">";
+
+/// Status, `Location` and body, with the headers a private page must carry.
+async fn private(t: &T, uri: &str) -> (StatusCode, String) {
+    let res = t
+        .app
+        .clone()
+        .oneshot(Request::get(uri).body(Body::empty()).unwrap())
+        .await
+        .unwrap();
+    assert_eq!(res.headers()[header::CACHE_CONTROL], "no-store", "{uri}");
+    assert_eq!(
+        res.headers()[header::REFERRER_POLICY],
+        "same-origin",
+        "{uri}"
+    );
+    let status = res.status();
+    let body = res.into_body().collect().await.unwrap().to_bytes();
+    (status, String::from_utf8(body.to_vec()).unwrap())
+}
+
+/// Where `/checkout?items=...` sends a buyer: the form's own address.
+async fn form_address(t: &T, uri: &str) -> String {
+    let res = t
+        .app
+        .clone()
+        .oneshot(Request::get(uri).body(Body::empty()).unwrap())
+        .await
+        .unwrap();
+    assert_eq!(res.status(), StatusCode::SEE_OTHER, "{uri}");
+    assert_eq!(res.headers()[header::CACHE_CONTROL], "no-store", "{uri}");
+    res.headers()[header::LOCATION].to_str().unwrap().to_owned()
+}
+
+/// The order form of `/checkout?items=...` filled in by a made-up buyer:
+/// its address and fields, without the tick.
+async fn filled(t: &T, items: &str) -> (String, Vec<(&'static str, String)>) {
+    let at = form_address(t, &format!("/checkout?items={items}")).await;
+    let (status, page) = private(t, &at).await;
+    assert_eq!(status, StatusCode::OK, "{page}");
+    let action = after(
+        &page,
+        "class=\"lead shop-checkout\" method=\"post\" action=\"",
+    )
+    .to_owned();
+    let key = after(&page, "name=\"key\" value=\"").to_owned();
+    assert_eq!(key.len(), 48);
+    assert_eq!(action, format!("/checkout/{key}/{items}"));
+    let fields = vec![
+        ("website", String::new()),
+        ("items", items.to_owned()),
+        ("key", key),
+        (
+            "quoted",
+            after(&page, "name=\"quoted\" value=\"").to_owned(),
+        ),
+        ("name", "خریدار آزمایشی".to_owned()),
+        ("mobile", "09121234567".to_owned()),
+        ("province", "فارس".to_owned()),
+        ("city", "شیراز".to_owned()),
+        ("address", "خیابان نمونه".to_owned()),
+        ("postal_code", String::new()),
+        ("note", String::new()),
+        (
+            "delivery",
+            after(&page, "name=\"delivery\" value=\"").to_owned(),
+        ),
+        ("payment_method", "card".to_owned()),
+    ];
+    (action, fields)
+}
+
+async fn order_rows(t: &T) -> Vec<Value> {
+    let rows: Vec<String> = sqlx::query_scalar("SELECT data FROM shop_shop_order")
+        .fetch_all(&t.state.pool)
+        .await
+        .unwrap();
+    rows.iter()
+        .map(|r| serde_json::from_str(r).unwrap())
+        .collect()
+}
+
+#[tokio::test]
+async fn an_order_is_placed_without_script_and_reaches_the_owner() {
+    let t = setup(true).await;
+    // The product page offers it as a plain GET form.
+    let (status, page) = get(&t, "/products/case").await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(page.contains("action=\"/checkout\""), "{page}");
+    assert!(page.contains("<option value=\"case:2\">۲</option>"));
+
+    let (status, cart) = private(&t, "/cart?items=case:2,nothing:1").await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(cart.contains("۵۶۰٬۰۰۰ تومان"), "items and courier: {cart}");
+    assert!(cart.contains("در جمع نیامده"), "the unavailable line");
+    assert!(cart.contains("/cart?items=case:3,nothing:1&amp;delivery="));
+    assert!(cart.contains(NOINDEX) && cart.contains(REFERRER));
+
+    let at = form_address(&t, "/checkout?items=case%3A2").await;
+    let (_, checkout) = private(&t, &at).await;
+    assert!(checkout.contains(NOINDEX) && checkout.contains(REFERRER));
+    for words in [
+        "همین الان پولی پرداخت نمی‌شود",
+        "همان‌جا پرداخت کنید",
+        "ثبت سفارش، پرداخت نیست.",
+        "مبلغ کل با «پیک»",
+        "<option value=\"فارس\">",
+    ] {
+        assert!(checkout.contains(words), "{words}: {checkout}");
+    }
+
+    let (action, mut fields) = filled(&t, "case:2").await;
+    // Without the tick: the form again, under its field, with what was typed.
+    let (status, _, refused) = post(&t, &action, &fields).await;
+    assert_eq!(status, StatusCode::OK, "{refused}");
+    assert!(refused.contains("id=\"order-agree-error\""), "{refused}");
+    assert!(refused.contains("value=\"خریدار آزمایشی\""));
+    fields.push(("agree", "1".to_owned()));
+
+    // What a visitor posts as the server's own fields is not used.
+    let chosen = "a".repeat(48);
+    let mut tampered = fields.clone();
+    tampered.push(("token", chosen.clone()));
+    tampered.push(("token_hash", "b".repeat(64)));
+    tampered.push(("key_hash", "c".repeat(64)));
+    tampered.push(("next", "https://example.org/".to_owned()));
+    let (status, location, body) = post(&t, &action, &tampered).await;
+    assert_eq!(status, StatusCode::SEE_OTHER, "{body}");
+    let to = location.unwrap();
+    let token = to
+        .strip_prefix("/orders/")
+        .and_then(|rest| rest.strip_suffix("?placed=1"))
+        .unwrap_or_else(|| panic!("{to}"))
+        .to_owned();
+    assert_eq!(token.len(), 48);
+    assert_ne!(token, chosen);
+    assert_eq!(
+        get(&t, &format!("/orders/{chosen}")).await.0,
+        StatusCode::NOT_FOUND
+    );
+    let row = order_rows(&t).await.remove(0);
+    assert_ne!(row["token_hash"], "b".repeat(64));
+    assert_ne!(row["key_hash"], "c".repeat(64));
+
+    // The landing: placed, the card, what to do, keep the address.
+    let (status, placed) = private(&t, &to).await;
+    assert_eq!(status, StatusCode::OK);
+    for words in [
+        "سفارش شما ثبت شد.",
+        "۱۰۰۱",
+        "1111 2222 3333 4444",
+        "این نشانی را نگه دارید",
+        "با شمارهٔ سفارش به فروشگاه زنگ بزنید",
+        "تماس می‌گیریم.",
+    ] {
+        assert!(placed.contains(words), "{words}: {placed}");
+    }
+    assert!(placed.contains(&format!("/orders/{token}</bdi>")));
+    assert!(placed.contains(NOINDEX) && placed.contains(REFERRER));
+
+    // The same form again lands on the same order; nothing new is stored.
+    let (status, again, body) = post(&t, &action, &fields).await;
+    assert_eq!(status, StatusCode::SEE_OTHER, "{body}");
+    assert_eq!(again.as_deref(), Some(to.as_str()));
+    // With anything changed it reveals nothing.
+    let mut other = fields.clone();
+    other.iter_mut().find(|(k, _)| *k == "city").unwrap().1 = "مرودشت".to_owned();
+    let (status, location, body) = post(&t, &action, &other).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(location, None);
+    assert!(body.contains("پیش‌تر فرستاده شده است"), "{body}");
+    assert!(!body.contains(&token) && !body.contains("/orders/") && !body.contains("۱۰۰۱"));
+    // Neither does the form's own address, which Back returns to: it holds
+    // the same key, so the same words typed again are the same send.
+    let (_, form) = private(&t, &action).await;
+    assert_eq!(
+        after(&form, "name=\"key\" value=\""),
+        fields.iter().find(|(k, _)| *k == "key").unwrap().1
+    );
+    assert!(!form.contains(&token) && !form.contains("/orders/") && !form.contains("۱۰۰۱"));
+    assert_eq!(order_rows(&t).await.len(), 1);
+
+    let (status, order) = private(&t, &format!("/orders/{token}")).await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(order.contains("••••••••۵۶۷"), "the mobile masked: {order}");
+    assert!(!order.contains("سفارش شما ثبت شد."));
+    for hidden in ["خریدار آزمایشی", "خیابان نمونه", "09121234567", "۰۹۱۲"]
+    {
+        assert!(!order.contains(hidden), "{hidden}");
+    }
+
+    let claim = format!("/orders/{token}");
+    let (status, _, bad) = post(&t, &claim, &[("digits", "1".to_owned())]).await;
+    assert_eq!(status, StatusCode::OK, "{bad}");
+    assert!(bad.contains("id=\"pay-digits-error\""), "{bad}");
+    // A whole card number is refused, with a sentence that says what to type.
+    let (status, _, card) = post(&t, &claim, &[("digits", "6037 9912 3456 7890".to_owned())]).await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(card.contains("نه کل شمارهٔ کارت"), "{card}");
+    let (status, location, _) = post(&t, &claim, &[("digits", "4321".to_owned())]).await;
+    assert_eq!(status, StatusCode::SEE_OTHER);
+    // A second click, or Back and send again: answered the same, one claim.
+    let (status, second, body) = post(&t, &claim, &[("digits", "۴۳ ۲۱".to_owned())]).await;
+    assert_eq!(status, StatusCode::SEE_OTHER, "{body}");
+    assert_eq!(second, location);
+    let claims: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM shop_shop_payment_claim")
+        .fetch_one(&t.state.pool)
+        .await
+        .unwrap();
+    assert_eq!(claims, 1);
+    let (_, claimed) = private(&t, &location.unwrap()).await;
+    assert!(claimed.contains("در انتظار بررسی"), "{claimed}");
+
+    // The owner's list; the token is in no table, export or event.
+    let row = order_rows(&t).await.remove(0);
+    assert_eq!(row["total_rial"], 5_600_000);
+    assert_eq!(row["payment_state"], "claimed");
+    assert_eq!(holding(&t, &token).await, Vec::<String>::new());
+    for (table, held) in [
+        ("shop_shop_order", "شیراز"),
+        ("shop_shop_payment_claim", "4321"),
+    ] {
+        let csv = export(&t, table).await;
+        assert!(csv.contains(held), "the export has the rows: {csv}");
+        assert!(!csv.contains(&token), "{table}: {csv}");
+    }
+
+    // No address of these pages is in the sitemap.
+    let (_, sitemap) = get(&t, "/sitemap.xml").await;
+    for part in ["/cart", "/checkout", "/orders"] {
+        assert!(!sitemap.contains(part), "{part}: {sitemap}");
+    }
+    for uri in [
+        "/orders/abc".to_owned(),
+        format!("/orders/{}", "0".repeat(48)),
+        "/checkout/abc/case:1".to_owned(),
+    ] {
+        assert_eq!(private(&t, &uri).await.0, StatusCode::NOT_FOUND, "{uri}");
+    }
+}
+
+#[tokio::test]
+async fn the_sum_is_the_same_in_the_cart_at_checkout_and_on_the_order() {
+    let t = setup(true).await;
+    for (name, price, position) in [("حضوری", 0, 2), ("پست", 900_000, 3)] {
+        run(
+            &t,
+            "shop_delivery_method.create",
+            json!({"name": name, "price_rial": price, "position": position, "active": true}),
+        )
+        .await;
+    }
+    let methods: Vec<(String, String)> =
+        sqlx::query_as("SELECT id, json_extract(data, '$.name') FROM shop_shop_delivery_method")
+            .fetch_all(&t.state.pool)
+            .await
+            .unwrap();
+    assert_eq!(methods.len(), 3);
+    // 2 x 250,000 toman, and each way's price.
+    for (id, name) in methods {
+        let sum = match name.as_str() {
+            "پیک" => "۵۶۰٬۰۰۰ تومان",
+            "پست" => "۵۹۰٬۰۰۰ تومان",
+            _ => "۵۰۰٬۰۰۰ تومان",
+        };
+        // The label of the choice, in the cart and at checkout.
+        let label = format!("<span>{name}</span><strong>{sum}</strong>");
+        let (_, cart) = private(&t, &format!("/cart?items=case:2&delivery={id}")).await;
+        assert!(cart.contains(&label), "{name}: {cart}");
+        assert!(cart.contains(&format!("<dd>{sum}</dd>")), "{name}: {cart}");
+        let at = form_address(&t, &format!("/checkout?items=case:2&delivery={id}")).await;
+        let (_, checkout) = private(&t, &at).await;
+        assert!(checkout.contains(&label), "{name}: {checkout}");
+        assert!(
+            checkout.contains(&format!("«{name}»</dt><dd>{sum}</dd>")),
+            "{name}"
+        );
+
+        let (action, mut fields) = filled(&t, "case:2").await;
+        fields.iter_mut().find(|(k, _)| *k == "delivery").unwrap().1 = id;
+        fields.push(("agree", "1".to_owned()));
+        let (status, location, body) = post(&t, &action, &fields).await;
+        assert_eq!(status, StatusCode::SEE_OTHER, "{body}");
+        let (_, order) = private(&t, &location.unwrap()).await;
+        assert!(
+            order.contains(&format!("<dd>{sum}</dd>")),
+            "{name}: {order}"
+        );
+    }
+}
+
+/// A price or a delivery price that changed while the form was open: the
+/// buyer is shown the new total and sends the form again.
+#[tokio::test]
+async fn a_changed_price_is_confirmed_by_the_buyer_first() {
+    let t = setup(true).await;
+    for (table, command_name, price, total) in [
+        (
+            "shop_shop_product",
+            "shop_product.update",
+            3_000_000,
+            "۶۶۰٬۰۰۰ تومان",
+        ),
+        (
+            "shop_shop_delivery_method",
+            "shop_delivery_method.update",
+            800_000,
+            "۶۸۰٬۰۰۰ تومان",
+        ),
+    ] {
+        let (action, mut fields) = filled(&t, "case:2").await;
+        fields.push(("agree", "1".to_owned()));
+        let before = order_rows(&t).await.len();
+        let (id, data, version): (String, String, i64) = sqlx::query_as(sqlx::AssertSqlSafe(
+            format!("SELECT id, data, version FROM {table}"),
+        ))
+        .fetch_one(&t.state.pool)
+        .await
+        .unwrap();
+        let mut data: Value = serde_json::from_str(&data).unwrap();
+        data["price_rial"] = json!(price);
+        command(
+            &t,
+            command_name,
+            json!({"id": id, "data": data, "version": version}),
+        )
+        .await;
+
+        let (status, location, body) = post(&t, &action, &fields).await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(location, None);
+        assert!(body.contains("سفارش ثبت نشد"), "{body}");
+        assert!(
+            body.contains(&format!("<strong>{total}</strong></span></p>")),
+            "{body}"
+        );
+        assert!(body.contains("value=\"خریدار آزمایشی\""));
+        assert_eq!(order_rows(&t).await.len(), before);
+
+        fields.iter_mut().find(|(k, _)| *k == "quoted").unwrap().1 =
+            after(&body, "name=\"quoted\" value=\"").to_owned();
+        let (status, _, body) = post(&t, &action, &fields).await;
+        assert_eq!(status, StatusCode::SEE_OTHER, "{body}");
+        assert_eq!(order_rows(&t).await.len(), before + 1);
+    }
+}
+
+#[tokio::test]
+async fn a_store_with_no_way_to_pay_or_deliver_offers_no_ordering() {
+    let t = setup(false).await;
+    for uri in ["/products", "/products/case"] {
+        let (status, page) = get(&t, uri).await;
+        assert_eq!(status, StatusCode::OK);
+        assert!(!page.contains("data-shop-cart"), "{uri}");
+        assert!(
+            !page.contains("/checkout") && !page.contains("/cart"),
+            "{uri}"
+        );
+    }
+    let (status, checkout) = get(&t, "/checkout?items=case:1").await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(!checkout.contains("<form class=\"lead"), "{checkout}");
+    assert!(checkout.contains("سفارش اینترنتی نمی‌گیرد"));
+}
+
+async fn command(t: &T, name: &str, input: serde_json::Value) {
+    t.state
+        .commands
+        .run(&t.admin, name, input)
+        .await
+        .unwrap_or_else(|e| panic!("{name}: {e:?}"));
+}
+
+/// The kernel's sweep deletes whole rows of a type with a retention period,
+/// and one line of the order's definition keeps it off orders
+/// (`RETENTION_WHERE`). What stays, what goes and when.
+#[tokio::test]
+async fn an_old_order_outlives_the_kernels_sweep_and_loses_only_the_buyer() {
+    let t = setup(true).await;
+    let delivery: String = sqlx::query_scalar("SELECT id FROM shop_shop_delivery_method")
+        .fetch_one(&t.state.pool)
+        .await
+        .unwrap();
+    for _ in 0..3 {
+        run(
+            &t,
+            "shop_order.create",
+            json!({"items": "case:1", "delivery": delivery, "payment_method": "card",
+                "name": "خریدار نمونه", "mobile": "09120000000", "province": "فارس",
+                "city": "شیراز", "address": "نشانی نمونه", "agree": "1"}),
+        )
+        .await;
+    }
+    let ids: Vec<String> = sqlx::query_scalar("SELECT id FROM shop_shop_order ORDER BY id")
+        .fetch_all(&t.state.pool)
+        .await
+        .unwrap();
+    // One delivered, one cancelled, one still open; all placed three years ago.
+    let mut seen = "new";
+    for state in ["confirmed", "packed", "sent", "delivered"] {
+        command(
+            &t,
+            "shop_order.set_state",
+            json!({"id": ids[0], "state": state, "seen_state": seen, "seen_payment": "unpaid"}),
+        )
+        .await;
+        seen = state;
+    }
+    command(
+        &t,
+        "shop_order.cancel",
+        json!({"id": ids[1], "reason": "پشیمان شد", "seen_state": "new", "seen_payment": "unpaid"}),
+    )
+    .await;
+    sqlx::query(
+        "UPDATE shop_shop_order
+         SET created_at = '2023-01-01T00:00:00.000Z', updated_at = '2023-01-01T00:00:00.000Z'",
+    )
+    .execute(&t.state.pool)
+    .await
+    .unwrap();
+    let rows = async || -> Vec<(String, serde_json::Value)> {
+        let rows: Vec<(String, String)> =
+            sqlx::query_as("SELECT id, data FROM shop_shop_order ORDER BY id")
+                .fetch_all(&t.state.pool)
+                .await
+                .unwrap();
+        rows.into_iter()
+            .map(|(id, data)| (id, serde_json::from_str(&data).unwrap()))
+            .collect()
+    };
+    let before = rows().await;
+
+    karb_core::retention::sweep(
+        &t.state.pool,
+        &t.state.modules.retained_entities(),
+        t.state.clock.clone(),
+    )
+    .await
+    .unwrap();
+    assert_eq!(rows().await, before, "the sweep takes no order");
+
+    command(&t, "shop_order.retention", json!({})).await;
+    let after = rows().await;
+    assert_eq!(after.len(), 3);
+    for ((id, old), (_, new)) in before.iter().zip(&after) {
+        for kept in [
+            "number",
+            "lines",
+            "items_rial",
+            "delivery_rial",
+            "total_rial",
+            "state",
+        ] {
+            assert_eq!(new[kept], old[kept], "{kept}");
+        }
+        if id == &ids[2] {
+            assert_eq!(new, old, "an open order is not touched");
+        } else {
+            let text = new.to_string();
+            for gone in ["خریدار نمونه", "09120000000", "نشانی نمونه"] {
+                assert!(!text.contains(gone), "{gone}");
+            }
+        }
+    }
+}

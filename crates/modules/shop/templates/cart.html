@@ -1,0 +1,36 @@
+{#- The cart (module shop). Everything is in the address: `data` is `quote` of its list (lines, delivery choices, totals) with plain links for every change; `given` is false for a bare `/cart`. A site overrides it with theme/shop/cart.html. -#}
+{% extends "base.html" %}
+{% block title %}{{ t("shop.cart") }} · {{ site.name }}{% endblock %}
+{% block head_style %}<meta name="robots" content="noindex"><meta name="referrer" content="same-origin">{% endblock %}
+{% block content %}
+{%- set bp = "" if site.home|default("/") == "/" else site.home -%}
+{% include "shop/style.html" %}{% include "shop/order_style.html" %}
+<div class="block shop-order"{% if data.given %} data-cart="{{ data.cart }}"{% else %} data-cart-empty{% endif %}>
+<h1>{{ t("shop.cart") }}</h1>
+{% if not data.lines %}<p class="notice" role="note">{{ icon("info") }}<span>{{ t("shop.cart.empty") }}</span></p>
+<p><a class="btn" href="{{ (bp ~ "/products")|safe_url }}">{{ t("shop.products") }}</a></p>
+{% else %}<ul class="shop-lines plain-list">{% for line in data.lines %}
+<li class="card shop-line{% if line.problem %} shop-line-off{% endif %}"><span class="shop-photo">{% if line.photo %}<img src="/media/{{ line.photo }}?w=320" alt="">{% else %}{{ icon("image") }}{% endif %}</span><div class="shop-line-text">
+{% if line.problem != "gone" %}<a href="{{ (bp ~ "/products/" ~ line.slug)|safe_url }}">{{ line.name }}</a>{% else %}<span><bdi>{{ line.slug }}</bdi></span>{% endif %}
+{% if line.problem %}<p class="note">{{ t("shop.cart." ~ line.problem) }}</p>
+<div class="shop-line-row"><a class="shop-remove" href="{{ (bp ~ "/cart?" ~ line.without)|safe_url }}" aria-label="{{ t("shop.cart.remove") }}: {{ line.name or line.slug }}">{{ t("shop.cart.remove") }}</a></div>
+{% else %}<p class="muted note">{{ t("shop.cart.unit") }}: {{ line.price_rial|toman }}</p>
+<div class="shop-line-row"><span class="shop-qty">{% if line.less %}<a href="{{ (bp ~ "/cart?" ~ line.less)|safe_url }}" aria-label="{{ t("shop.cart.less") }}: {{ line.name }}">−</a>{% endif %}<span>{{ t("shop.cart.qty") }}: {{ line.qty|fa_digits }}</span>{% if line.more %}<a href="{{ (bp ~ "/cart?" ~ line.more)|safe_url }}" aria-label="{{ t("shop.cart.more") }}: {{ line.name }}">+</a>{% endif %}</span><strong>{{ line.total_rial|toman }}</strong></div>
+<div class="shop-line-row"><a class="shop-remove" href="{{ (bp ~ "/cart?" ~ line.without)|safe_url }}" aria-label="{{ t("shop.cart.remove") }}: {{ line.name }}">{{ t("shop.cart.remove") }}</a></div>{% endif %}
+</div></li>{% endfor %}
+</ul>
+{% if data.ordering and data["items"] %}<h2>{{ t("shop.order.delivery") }}</h2>
+<div class="shop-choices">{% for m in data.delivery %}
+<a class="shop-choice" href="{{ (bp ~ "/cart?" ~ m.query)|safe_url }}"{% if m.chosen %} aria-current="true"{% endif %}><span><span>{{ m.name }}</span><strong>{{ m.total_rial|toman }}</strong></span></a>{% endfor %}
+</div>{% endif %}
+<dl class="shop-sums">
+<div><dt>{{ t("shop.cart.items") }}</dt><dd>{{ data.items_rial|toman }}</dd></div>
+{% if data.ordering and data["items"] %}<div><dt>{{ t("shop.order.delivery") }}</dt><dd>{% if data.delivery_rial %}{{ data.delivery_rial|toman }}{% else %}{{ t("shop.order.free") }}{% endif %}</dd></div>
+<div class="shop-total"><dt>{{ t("shop.order.total") }}</dt><dd>{{ data.total_rial|toman }}</dd></div>{% endif %}
+</dl>
+{% if not data.ordering %}<p class="notice" role="note">{{ icon("info") }}<span>{{ t("shop.order.closed") }}</span></p>
+{% elif data["items"] %}<p><a class="btn" href="{{ (bp ~ "/checkout?" ~ data.checkout)|safe_url }}">{{ t("shop.order.go") }}</a></p>{% endif %}
+{% endif %}
+</div>
+{% endblock %}
+{% block main %}{{ super() }}{%- set bp = "" if site.home|default("/") == "/" else site.home -%}{% include "shop/tray.html" %}{% endblock %}

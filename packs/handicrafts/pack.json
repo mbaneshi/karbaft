@@ -1183,6 +1183,50 @@
         ],
         "published": true
       }
+    },
+    {
+      "type": "shop_delivery_method",
+      "key": "delivery-pickup",
+      "new_site_only": true,
+      "data": {
+        "name": "تحویل حضوری",
+        "price_rial": 0,
+        "position": 1,
+        "active": true
+      }
+    },
+    {
+      "type": "shop_delivery_method",
+      "key": "delivery-courier",
+      "new_site_only": true,
+      "data": {
+        "name": "پیک درون شهر",
+        "price_rial": 600000,
+        "position": 2,
+        "active": true
+      }
+    },
+    {
+      "type": "shop_delivery_method",
+      "key": "delivery-post",
+      "new_site_only": true,
+      "data": {
+        "name": "پست",
+        "price_rial": 900000,
+        "position": 3,
+        "active": true
+      }
+    },
+    {
+      "type": "shop_settings",
+      "key": "shop-settings",
+      "new_site_only": true,
+      "data": {
+        "key": "site",
+        "on_delivery": true,
+        "card": false,
+        "after_note": "برای هماهنگی با شما تماس می‌گیریم."
+      }
     }
   ],
   "directions": [
