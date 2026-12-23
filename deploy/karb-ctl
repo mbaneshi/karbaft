@@ -23,7 +23,7 @@
 #   karb-ctl pack-flags <binary>
 #   karb-ctl hub-status
 #   karb-ctl hub-upgrade <binary> <version>
-#   karb-ctl home      init <site> [--remote <address> [--unchecked]] | off <site> | status [site]
+#   karb-ctl home      init <site> [--remote <address> [--unchecked]] | off <site> | status [site] | restore <site> <dir>
 #
 # `upgrade-release` is the unattended upgrade to a release already installed
 # under $KARB_LIB/versions, with the site's feature set: stop, back up, close
@@ -1490,6 +1490,60 @@ cmd_home_init() {
 	fi
 }
 
+# Run as the site's user: its database is never opened as root.
+home_has_content() {
+	"$SYSTEMD_RUN" --wait --pipe --quiet --collect \
+		-p DynamicUser=yes -p "User=karb-$1" -p "StateDirectory=karb/$1" \
+		-p NoNewPrivileges=yes -p ProtectSystem=strict -p ProtectHome=yes \
+		"$KARB_PYTHON" -I -c '
+import sqlite3, sys
+db = sqlite3.connect("file:%s?mode=ro" % sys.argv[1], uri=True, timeout=30)
+for table in ("document", "settings", "storage_object"):
+    # Every new database holds its currency (ADR 0609): that row is not content.
+    rows = " WHERE \"group\" != \"currency\"" if table == "settings" else ""
+    if db.execute("SELECT 1 FROM %s%s LIMIT 1" % (table, rows)).fetchone():
+        print(table)
+' "$(data_dir "$1")/karb.db"
+}
+
+HOME_STAGE=''
+
+# The way back: a home repository's definition into a site that has nothing
+# yet, by `karb pack apply`, which writes all of it or nothing.
+cmd_home_restore() {
+	local site=$1 from=$2 cfg=$KARB_ETC/$1.toml hp found rel pictures
+	hp=$(lookup "$site")
+	[[ -n $(current_version "$site") ]] || die "$site is not provisioned"
+	[[ -d $from ]] || die "no directory at $from"
+	[[ -f $from/cell.json && ! -L $from/cell.json ]] || die "$from is not a home repository: no cell.json"
+	[[ $(head -c 200 "$from/cell.json") == "{\"format\":1,\"site\":\"$site\"}" ]] ||
+		die "$from is not $site's home repository (see its cell.json)"
+	[[ $(run_as_site "$site" pack apply --help 2>/dev/null) == *--edited* ]] ||
+		die "$site runs a version that cannot read a home repository: upgrade it first"
+	found=$(home_has_content "$site") || die "$site's database could not be read"
+	[[ -z $found ]] || die "$site already has content (${found//$'\n'/, }): restore builds a new, empty site only"
+	# A copy of the export's files alone, where the site's user can read it.
+	mkdir -p "$KARB_STATE"
+	HOME_STAGE=$(mktemp -d "$KARB_STATE/karb-restore.XXXXXX")
+	trap 'rm -rf "$HOME_STAGE"' EXIT
+	chmod 0755 "$HOME_STAGE"
+	while IFS= read -r rel; do
+		rel=${rel#./}
+		[[ $rel =~ $HOME_PATHS && $rel != cell.json && $rel != README.md ]] || continue
+		(($(wc -c <"$from/$rel") <= HOME_FILE_MAX)) || die "$rel is over the size limit"
+		install -D -m 0644 "$from/$rel" "$HOME_STAGE/$rel"
+	done < <(cd "$from" && find . -name .git -prune -o -type f -print)
+	find "$HOME_STAGE" -type d -exec chmod 0755 {} +
+	run_as_site "$site" pack apply --config "$cfg" --pack "$HOME_STAGE"
+	pictures=$(grep -rhoE '/media/[0-9a-f-]+' "$HOME_STAGE" | sort -u | wc -l | tr -d ' ') || true
+	if [[ $("$SYSTEMCTL" is-active "karb@$site.service" 2>/dev/null || true) == active ]]; then
+		"$SYSTEMCTL" restart "karb@$site.service" || true
+		wait_ready "${hp#* }" || die "$site did not come back after the restore (journalctl -u karb@$site)"
+	fi
+	say "$site: the definition is restored. Not in a home repository: accounts, drafts, the database's records of people and business, and stored files (karb-backup@ has those)."
+	((pictures == 0)) || say "$pictures picture(s) the pages name are not here: copy them from a backup."
+}
+
 cmd_home() {
 	case ${1:-} in
 	init)
@@ -1504,6 +1558,7 @@ cmd_home() {
 		fi
 		;;
 	off) (($# == 2)) || usage; cmd_home_off "$2" ;;
+	restore) (($# == 3)) || usage; cmd_home_restore "$2" "$3" ;;
 	status) (($# <= 2)) || usage; shift; cmd_home_status "$@" ;;
 	*) usage ;;
 	esac
