@@ -811,3 +811,44 @@ async fn an_order_not_yet_confirmed_says_stock_is_confirmed_first() {
         assert!(!body.contains(STOCK), "{uri}: {body}");
     }
 }
+#[tokio::test]
+async fn the_placed_notice_follows_how_and_whether_the_order_is_to_be_paid() {
+    const AT_THE_DOOR: &str = "هنگام تحویل می‌دهید";
+    const STOCK: &str = "ابتدا موجودی را تأیید می‌کنیم";
+    let t = setup(true).await;
+    let (id, page) = placed_order(&t).await;
+    let placed = format!("{page}?placed=1");
+    let (_, body) = private(&t, &placed).await;
+    assert!(
+        body.contains(STOCK) && !body.contains(AT_THE_DOOR),
+        "{body}"
+    );
+    paid(&t, &id).await;
+    let (_, body) = private(&t, &placed).await;
+    assert!(!body.contains(AT_THE_DOOR), "paid by card: {body}");
+    moved(
+        &t,
+        "shop_order.set_state",
+        &id,
+        json!({"state": "confirmed"}),
+    )
+    .await;
+    let (_, body) = private(&t, &placed).await;
+    assert!(!body.contains(STOCK), "confirmed: {body}");
+
+    let (id, page) = placed_order(&t).await;
+    cancelled(&t, &id).await;
+    let (_, body) = private(&t, &format!("{page}?placed=1")).await;
+    assert!(
+        !body.contains(AT_THE_DOOR) && !body.contains(STOCK),
+        "{body}"
+    );
+
+    let (action, mut fields) = filled(&t, "case:1").await;
+    fields.retain(|(k, _)| *k != "payment_method");
+    fields.push(("payment_method", "on_delivery".to_owned()));
+    fields.push(("agree", "1".to_owned()));
+    let (_, location, body) = post(&t, &action, &fields).await;
+    let (_, body) = private(&t, &location.expect(&body)).await;
+    assert!(body.contains(STOCK) && body.contains(AT_THE_DOOR), "{body}");
+}

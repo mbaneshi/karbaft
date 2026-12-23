@@ -10,7 +10,8 @@
 {% if data.placed %}<div class="card shop-placed" data-cart="">
 <p class="thanks" role="status">{{ icon("check-circle", weight="fill") }}{{ t("shop.order.placed") }} {{ t("shop.order.number") }} {{ data.number|fa_digits }}</p>
 {% if data.state == "new" %}<p>{{ t("shop.order.stock_first") }}</p>{% endif %}
-<p>{% if data.card %}{{ t("shop.order.next_card") }}{% else %}{{ t("shop.order.next_delivery") }}{% endif %}</p>
+{% if data.payment_method == "card" %}{% if data.card %}<p>{{ t("shop.order.next_card") }}</p>{% endif %}
+{% elif data.payment_state == "unpaid" and data.state not in ["delivered", "cancelled"] %}<p>{{ t("shop.order.next_delivery") }}</p>{% endif %}
 {% if data.card %}<p class="shop-card-number"><bdi dir="ltr">{{ data.card.number }}</bdi></p>
 {% if data.card.holder %}<p>{{ t("shop.pay.holder") }}: {{ data.card.holder }}</p>{% endif %}{% endif %}
 {% if data.note %}<p>{{ data.note }}</p>{% endif %}
