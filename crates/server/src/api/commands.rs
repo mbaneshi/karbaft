@@ -36,6 +36,7 @@ async fn run(
     };
     // The one door a person makes a key through. The module cannot see which
     // record types have a public rule; the server can.
+    #[cfg(feature = "mcp")]
     if name == "mcp.key.create" {
         crate::api::keyed::check_new_key(&state, &input)?;
     }
