@@ -46,15 +46,17 @@ fn element(text: &str) -> String {
     )
 }
 
-fn folder(pack: bool) -> tempfile::TempDir {
+fn folder(pack: Option<&str>) -> tempfile::TempDir {
     let dir = tempfile::tempdir().unwrap();
     let toml = format!(
         "data_dir = {:?}\nbind = \"127.0.0.1:0\"\nbase_url = \"http://127.0.0.1/\"\n\n[end_users]\n",
         dir.path().join("data")
     );
     std::fs::write(dir.path().join("site.toml"), toml).unwrap();
-    if pack {
-        let pack = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../packs/showcase");
+    if let Some(name) = pack {
+        let pack = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../packs")
+            .join(name);
         Command::cargo_bin("karb")
             .unwrap()
             .args(["pack", "apply", "--demo", "--config"])
@@ -151,7 +153,7 @@ fn steady(body: &str) -> String {
 /// and with it on the line directly above the button and nothing else.
 #[tokio::test]
 async fn each_form_says_it_only_while_closed() {
-    let dir = folder(true);
+    let dir = folder(Some("showcase"));
     let (app, state) = start(dir.path()).await;
     let forms = [
         ("/contact".to_owned(), "<button type=\"submit\""),
@@ -180,8 +182,83 @@ async fn each_form_says_it_only_while_closed() {
     assert!(!get(&app, "/licenses").await.contains("sample-closed"));
 }
 
+async fn post(app: &Router, uri: &str, body: &str) -> (StatusCode, Option<String>, String) {
+    let peer = std::net::SocketAddr::from(([203, 0, 113, 9], 40000));
+    let req = Request::post(uri)
+        .header("content-type", "application/x-www-form-urlencoded")
+        .extension(axum::extract::ConnectInfo(peer))
+        .body(Body::from(body.to_owned()))
+        .unwrap();
+    let res = app.clone().oneshot(req).await.unwrap();
+    let status = res.status();
+    let location = res
+        .headers()
+        .get("location")
+        .map(|v| v.to_str().unwrap().to_owned());
+    let bytes = res.into_body().collect().await.unwrap().to_bytes();
+    (status, location, String::from_utf8(bytes.to_vec()).unwrap())
+}
+
+/// A shop sample takes orders, so its order form and the payment claim form
+/// of an order say they are closed, and neither records anything.
+#[tokio::test]
+async fn the_shop_s_order_and_payment_claim_forms_close_too() {
+    let dir = folder(Some("mobile-shop"));
+    let (app, state) = start(dir.path()).await;
+    sqlx::query(
+        "UPDATE shop_shop_settings SET data = json_set(data, '$.card', json('true'), \
+         '$.card_number', '1111 2222 3333 4444', '$.card_holder', 'نمونه')",
+    )
+    .execute(&state.pool)
+    .await
+    .unwrap();
+    // One order while the forms are open: its page holds the claim form.
+    let to_form = app
+        .clone()
+        .oneshot(
+            Request::get("/checkout?items=galaxy-a55-128:1")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    let checkout = to_form.headers()["location"].to_str().unwrap().to_owned();
+    let form = get(&app, &checkout).await;
+    let body = format!(
+        "website=&items=galaxy-a55-128%3A1&key={}&quoted={}&name=a&mobile=09700000001\
+         &province=%D9%81%D8%A7%D8%B1%D8%B3&city=c&address=a&postal_code=&note=\
+         &delivery={}&payment_method=card&agree=1",
+        value(&form, "key"),
+        value(&form, "quoted")
+            .replace('=', "%3D")
+            .replace(';', "%3B"),
+        value(&form, "delivery"),
+    );
+    let (status, placed, page) = post(&app, &checkout, &body).await;
+    assert_eq!(status, StatusCode::SEE_OTHER, "{page}");
+    let order = placed.unwrap();
+    let order = order.split('?').next().unwrap();
+
+    assert!(close_forms(&state).await.unwrap());
+    let line = element(FA);
+    for uri in [checkout.as_str(), order] {
+        let page = get(&app, uri).await;
+        assert_eq!(page.matches(&line).count(), 1, "{uri}: {page}");
+    }
+    let rows = async |table: &str| -> i64 {
+        sqlx::query_scalar(sqlx::AssertSqlSafe(format!("SELECT COUNT(*) FROM {table}")))
+            .fetch_one(&state.pool)
+            .await
+            .unwrap()
+    };
+    post(&app, &checkout, &body).await;
+    post(&app, order, "website=&digits=4321").await;
+    assert_eq!(rows("shop_shop_order").await, 1);
+    assert_eq!(rows("shop_shop_payment_claim").await, 0);
+}
+
 async fn second_language(lang: &str, line: &str) {
-    let dir = folder(false);
+    let dir = folder(None);
     let (app, state) = start(dir.path()).await;
     let ctx = Ctx::system(Actor {
         sub: "owner".into(),
