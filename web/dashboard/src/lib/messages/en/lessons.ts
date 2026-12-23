@@ -314,3 +314,35 @@ export const closeDay = {
 	],
 	screen: { href: '/appointments/closed', label: 'Closed days' }
 };
+
+export const rent = {
+	id: 'rent',
+	needs: 'charges_building',
+	title: 'How do I record the first month of rent and charge?',
+	short: 'Rent and charge',
+	answer: 'You enter the units and leases once, then each month you post it, record what was paid and remind those who owe.',
+	comparison: 'Like a building\'s account book: what you wrote stays, and a mistake is put right with a reversing line.',
+	steps: [
+		'Add the building and write how to pay in it. Then in "Rent and charge", section "Leases", press "Set up at once" and make the units from the first number to the last.',
+		'Copy your table of tenants from a spreadsheet and paste it there: unit, name, mobile, rent in toman, from, until. Correct the marked lines and save.',
+		'Press "New month", write the month\'s shared cost, look at the "Preview" and then "Post the month".',
+		'When money arrives press "Paid". For part of what is owed choose "Part of it" and write the amount. A wrong tap: press "Undo" within a few seconds; later, "Reverse" on the unit\'s account.',
+		'For someone who still owes press "Remind" and then "Send". A tenant gets one reminder a week, and nothing is sent at night.'
+	],
+	yours: [
+		'Entering rents and numbers correctly',
+		'Recording each payment once you have seen the money arrive',
+		'Telling tenants that the site keeps their name and number'
+	],
+	ours: [
+		'Working out each unit\'s share and balance',
+		'Keeping every money line: nothing is removed, a mistake is reversed',
+		'Sending a reminder only when you ask, if the SMS service is connected'
+	],
+	words: [
+		{ term: 'Shared charge', meaning: 'The building\'s common cost, split over the units; an empty unit\'s share is the owner\'s.' },
+		{ term: 'Account', meaning: 'Every amount of a unit: what it should have paid and what it paid.' },
+		{ term: 'Reversal', meaning: 'A line that cancels a wrong one without removing it.' }
+	],
+	screen: { href: '/charges', label: 'Rent and charge' }
+};

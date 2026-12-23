@@ -71,3 +71,11 @@ for (const mode of MODES) {
 		expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
 	});
 }
+
+test('rent guide 360 light', async ({ page, external }) => {
+	void external;
+	await page.setViewportSize(SIZES[0]);
+	await open(page, '/guide/rent', 'light');
+	await expect(page).toHaveScreenshot('rent-guide-360-light.png', { fullPage: true });
+	expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+});

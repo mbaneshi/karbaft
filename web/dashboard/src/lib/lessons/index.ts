@@ -8,6 +8,7 @@ import { closeDay, hours, photo, price } from './howto';
 import { ladder } from './ladder';
 import { moduleBlocks } from './moduleBlocks';
 import { payment } from './payment';
+import { rent } from './rent';
 import { sms } from './sms';
 import { website } from './website';
 
@@ -15,7 +16,7 @@ import { website } from './website';
 export const HOWTO: Lesson[] = [price, hours, photo, closeDay];
 
 /** Every lesson: the how-to ones, then in the order of the spec's table. */
-export const LESSONS: Lesson[] = [...HOWTO, website, domain, payment, sms, ai, ladder, bands, blocks, history, moduleBlocks];
+export const LESSONS: Lesson[] = [...HOWTO, website, domain, payment, sms, ai, ladder, bands, blocks, history, moduleBlocks, rent];
 
 export function lessonById(id: string): Lesson | undefined {
 	return LESSONS.find((l) => l.id === id);
