@@ -162,32 +162,13 @@
             "blocks": [
               {
                 "id": "dishes",
-                "type": "cards",
+                "type": "shop_products",
                 "props": {
-                  "title": "غذاهای پرطرفدار",
-                  "items": [
-                    {
-                      "title": "چلوکباب کوبیده",
-                      "body": "دو سیخ کوبیدهٔ گوسفندی با برنج ایرانی و گوجهٔ کبابی (نمونه).",
-                      "image_src": "media/dish-1.webp",
-                      "image_alt": "عکس نمونه؛ جای عکس غذا"
-                    },
-                    {
-                      "title": "خورش قورمه‌سبزی",
-                      "body": "سبزی تازه، لوبیا قرمز و گوشت گوسفندی با برنج (نمونه).",
-                      "image_src": "media/dish-2.webp",
-                      "image_alt": "عکس نمونه؛ جای عکس غذا"
-                    },
-                    {
-                      "title": "کشک بادمجان",
-                      "body": "بادمجان کبابی، کشک محلی، نعناداغ و گردو (نمونه).",
-                      "image_src": "media/dish-3.webp",
-                      "image_alt": "عکس نمونه؛ جای عکس غذا"
-                    }
-                  ]
+                  "category": "mains",
+                  "limit": 3,
+                  "title": "از منو"
                 },
-                "variant": "grid",
-                "version": 2
+                "variant": "grid"
               },
               {
                 "id": "dishes-more",
