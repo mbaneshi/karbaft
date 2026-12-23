@@ -622,7 +622,7 @@
 									{@const url = r.data.domain && r.data.certificate === 'ok' ? `https://${r.data.domain}` : demoUrl(r.data.site, zone)}
 									{#if url}<a class="site-link" href={url} target="_blank" rel="noopener"><Ltr text={url.slice('https://'.length)} /></a>{/if}
 									<Button loading={busy === `suspend:${r.id}`} onclick={() => act('suspend', r.id)}>{REQUESTS.suspend}</Button>
-									{#if st === 'ready'}<DomainDialog id={r.id} data={r.data} onchange={load} />{/if}
+									{#if st === 'ready'}<div class="domain"><DomainDialog id={r.id} data={r.data} onchange={load} /></div>{/if}
 								{:else if st === 'suspended'}
 									<Button loading={busy === `resume:${r.id}`} onclick={() => act('resume', r.id)}>{REQUESTS.resume}</Button>
 								{/if}
@@ -783,6 +783,10 @@
 	.actions {
 		white-space: nowrap;
 	}
+	/* On its own line: a third button beside the others squeezes the columns. */
+	.domain {
+		margin-block-start: var(--space-2);
+	}
 	/* A phone: one block per request, each cell under its column name. */
 	@media (max-width: 40rem) {
 		table,
@@ -817,6 +821,10 @@
 			content: attr(data-label);
 			color: var(--color-text-muted);
 			font-weight: 600;
+		}
+		.domain {
+			display: grid;
+			margin-block-start: 0;
 		}
 		td.actions:empty,
 		td.actions:not(:has(button)) {

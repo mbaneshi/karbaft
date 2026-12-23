@@ -582,6 +582,32 @@ check "set-host: and the site is paused" grep -q 'paused' "$T/traefik/karb-sigma
 check "set-host: resume after it" run resume sigma
 check "set-host: resumed on the address before" grep -q 'Host(`between.example`)' "$T/traefik/karb-sigma.yml"
 check "set-host: nothing is left pending" [ ! -e "$KARB_LIB/set-host/sigma" ]
+# A record is for the site it was written for. Removed by hand, or made again on
+# another port, it is dropped and nothing is put back.
+pending=$KARB_LIB/set-host/sigma
+touch "$T/killonrestart"
+run set-host sigma gone.example || true
+cp "$KARB_ETC/instances" "$T/inst.keep"
+sed -i '/^sigma /d' "$KARB_ETC/instances"
+cp "$KARB_ETC/instances" "$T/inst.without"
+cp "$KARB_ETC/sigma.toml" "$T/cfg.half"
+run suspend sigma || true
+check "set-host: a site gone from the inventory drops the record" [ ! -e "$pending" ]
+check "set-host: and writes nothing for it" cmp -s "$KARB_ETC/instances" "$T/inst.without"
+check "set-host: nor its config" cmp -s "$KARB_ETC/sigma.toml" "$T/cfg.half"
+cp "$T/inst.keep" "$KARB_ETC/instances"
+run set-host sigma later.example
+touch "$T/killonrestart"
+run set-host sigma again.example || true
+sed -i 's/^sigma .*/sigma fresh.example 18071/' "$KARB_ETC/instances"
+run suspend sigma || true
+check "set-host: a site made again on another port drops the record" [ ! -e "$pending" ]
+check "set-host: and its new line is kept" grep -qx 'sigma fresh.example 18071' "$KARB_ETC/instances"
+cp "$T/inst.keep" "$KARB_ETC/instances"
+run resume sigma
+run set-host sigma later.example
+check "set-host: no half record is left" not compgen -G "$KARB_LIB/set-host/*"
+
 # Other ways a route file names a host.
 for rule in 'Host(`a.example`, `held.example`)' 'Host("held.example")' 'Host( `www.held.example` )' 'Host(`HELD.example`) && PathPrefix(`/x`)'; do
 	printf "http:\n  routers:\n    x:\n      rule: '%s'\n" "$rule" >"$T/traefik/other.yml"

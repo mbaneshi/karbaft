@@ -1209,18 +1209,31 @@ restore_move() { # site record
 	snap_restore "${files[@]}"
 }
 
+# Renamed first: a kill during the removal leaves no half a record.
+drop_record() {
+	rm -rf "$1.old"
+	mv -T "$1" "$1.old"
+	rm -rf "$1.old"
+}
+
 # A set-host that was killed half way is undone before anything else touches
-# that site.
+# that site. A record whose site is gone from the inventory, or is on another
+# port (removed by hand and made again), is dropped.
 settle_set_host() {
 	local site=$1 pending=$KARB_LIB/set-host/$1 hp
 	[[ -d $pending ]] || return 0
+	if [[ $(awk -v s="$site" '!/^[[:space:]]*(#|$)/ && $1 == s { print $3 }' "$KARB_ETC/instances") != "$(<"$pending/port")" ]]; then
+		say "dropping what an interrupted set-host kept of $site: it is not the site in the inventory now"
+		drop_record "$pending"
+		return 0
+	fi
 	say "an earlier set-host on $site was interrupted: putting back what it found"
 	restore_move "$site" "$pending"
 	if hp=$(lookup "$site" 2>/dev/null) && [[ $("$SYSTEMCTL" is-active "karb@$site.service" 2>/dev/null || true) == active ]]; then
 		"$SYSTEMCTL" restart "karb@$site.service" || true
 		wait_ready "${hp#* }" || true
 	fi
-	rm -rf "$pending"
+	drop_record "$pending"
 }
 
 # Moves a site to another address: inventory, base_url, Traefik routes, restart,
@@ -1289,6 +1302,7 @@ cmd_set_host() {
 	rm -rf "$SNAP"
 	mkdir -m 0700 "$SNAP"
 	echo "$old" >"$SNAP/host"
+	echo "$port" >"$SNAP/port"
 	local files
 	mapfile -t files < <(set_host_files "$site")
 	snap_files "${files[@]}"
@@ -1296,7 +1310,7 @@ cmd_set_host() {
 	SNAP=$pending
 	say "$site: $old -> $new"
 	if set_host_apply "$site" "$old" "$new" "$port" "$drop" "$redirect"; then
-		rm -rf "$pending"
+		drop_record "$pending"
 		say "$site now answers on $new (https://$new/)"
 		if [[ -n $TRAEFIK_DYNAMIC ]]; then
 			if ((drop)); then
@@ -1312,7 +1326,7 @@ cmd_set_host() {
 	fi
 	say "set-host FAILED on $site: restoring $old"
 	restore_move "$site" "$pending"
-	rm -rf "$pending"
+	drop_record "$pending"
 	"$SYSTEMCTL" restart "karb@$site.service" || true
 	if wait_ready "$port"; then
 		die "set-host failed and was rolled back; $site answers on $old again (journalctl -u karb@$site)"
