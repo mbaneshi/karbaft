@@ -378,6 +378,7 @@ fn contact_vars() -> PackVars {
         instagram: Some("https://instagram.com/taban.clinic".into()),
         hours: Some("شنبه تا چهارشنبه ۹ تا ۱۷".into()),
         tagline: Some("لبخند سالم".into()),
+        council_number: Some("12345".into()),
     }
 }
 
@@ -418,7 +419,19 @@ fn the_dental_and_engineering_packs_take_the_contact_keys() {
         assert!(!plain.contains("{{"), "{name}: {plain}");
         // A field that may not be empty is left out, not filled with nothing.
         assert!(!plain.contains(r#""map_href""#), "{name}");
-        assert!(!plain.contains(r#""phone":""#), "{name}");
+        if name == "engineering" {
+            assert!(!plain.contains(r#""phone":""#), "{name}");
+        } else {
+            // A practice must show a landline with its code (art. 22), so the
+            // sample shows one; the council line and the Instagram link stay
+            // out until they are given.
+            assert!(plain.contains(r#""phone":"071-00000000""#), "{name}");
+            assert!(!plain.contains("instagram.com"), "{name}");
+            assert!(!plain.contains("اینستاگرام"), "{name}");
+            assert!(!plain.contains("نظام پزشکی:"), "{name}");
+            assert!(!plain.contains(r#""footer_note":""#), "{name}");
+            assert!(filled.contains("شمارهٔ نظام پزشکی: 12345"), "{name}");
+        }
         assert!(plain.contains(r#""mobile":"0900-000-0000""#), "{name}");
         assert!(plain.contains("(نشانی نمونه)"), "{name}");
         assert!(plain.contains(r#""href":"tel:+989000000000""#), "{name}");
@@ -558,4 +571,53 @@ fn the_cli_lists_and_takes_a_direction() {
     let stderr = String::from_utf8(out.stderr).unwrap();
     assert!(stderr.contains("default, calm, warm"), "{stderr}");
     assert!(!tmp.path().join("data").exists(), "the site was opened");
+}
+
+/// The Medical Council's directive on medical advertising (28 Dey 1402), for
+/// the two dentist packs: what a practice's site may not say (arts. 14 to 16,
+/// 22), at most five services (22), no link off its own pages (35).
+#[test]
+fn a_dentist_pack_keeps_the_advertising_directive() {
+    // Incentives (art. 15), superlatives (art. 16), the names and titles a
+    // practice may not use (art. 22), and before/after pictures (art. 24).
+    const REFUSED: &[&str] = &[
+        "تخفیف",
+        "رایگان",
+        "اقساط",
+        "تضمین",
+        "جایزه",
+        "هدیه",
+        "قرعه",
+        "پورسانت",
+        "بهترین",
+        "برترین",
+        "اولین",
+        "مجهزترین",
+        "کلینیک",
+        "مرکز",
+        "زیبایی",
+        "قبل و بعد",
+    ];
+    for name in ["dental", "dental-leads"] {
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../packs")
+            .join(name);
+        let text = std::fs::read_to_string(dir.join("pack.json")).unwrap();
+        let demo = std::fs::read_to_string(dir.join("demo.json")).unwrap();
+        for word in REFUSED {
+            assert!(!text.contains(word), "{name}: the pack says {word}");
+            // A blog post may be about a child's *first* examination.
+            if *word != "اولین" {
+                assert!(!demo.contains(word), "{name}: the demo content says {word}");
+            }
+        }
+        let pack: serde_json::Value = serde_json::from_str(&text).unwrap();
+        let services = pack["brain"]["services"].as_array().unwrap().len();
+        assert!(services <= 5, "{name}: {services} services");
+        if let Some(seed) = pack["seed"].as_array() {
+            let listed = seed.iter().filter(|r| r["type"] == "service").count();
+            assert!(listed <= 5, "{name}: {listed} bookable services");
+        }
+        assert_eq!(pack["chrome"]["footer_credit_hidden"], true, "{name}");
+    }
 }

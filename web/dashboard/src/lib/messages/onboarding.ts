@@ -22,7 +22,8 @@ export const ONBOARDING = bilingual({
 		phone: 'شماره موبایلتان را ثبت کنید تا بدون رمز عبور، با کد پیامکی وارد شوید',
 		first_post: 'اولین نوشتهٔ وبلاگ را منتشر کنید',
 		sample_text: 'متن‌های نمونه را عوض کنید و آنچه دربارهٔ کارتان نوشته شده بخوانید',
-		booking_hours: 'ساعت‌ها و نام‌های نوبت‌دهی را بررسی کنید'
+		booking_hours: 'ساعت‌ها و نام‌های نوبت‌دهی را بررسی کنید',
+		permit: 'پیش از دادن نشانی سایت به کسی: شمارهٔ نظام پزشکی و مجوز تبلیغات نظام پزشکی (با کد QR) لازم است'
 	} as Record<StepKey, string>,
 	guide: `راهنمای ساده: ${guideList}`,
 	/** A settings screen among the places that hold sample text, by its `href`. */
@@ -37,6 +38,7 @@ export const ONBOARDING = bilingual({
 	keep: 'همین بماند',
 	/** The privacy text is a promise in the owner's name: the word says they read it. */
 	keepBooking: 'درست است',
+	keepPermit: 'مجوز را گرفتم و در سایت گذاشتم',
 	keepPrivacy: 'خواندم؛ همین بماند',
 	keepFailed: 'ثبت نشد؛ دوباره امتحان کنید.',
 	/** Read out for a closed step; the tick alone would be colour and shape only. */

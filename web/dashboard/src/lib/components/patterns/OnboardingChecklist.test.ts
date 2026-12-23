@@ -12,6 +12,7 @@ const HREFS: Record<StepKey, string> = {
 	privacy: '/e/page/p2',
 	bale: '/settings/notify',
 	alerts: '/settings/notify',
+	permit: '/settings/chrome',
 	phone: '/account',
 	first_post: '/e/post/new',
 	sample_text: '/e/page/p3',
