@@ -362,6 +362,23 @@ enum PackCommand {
         #[arg(long)]
         public_sample: bool,
     },
+    /// A sample site stops being one: removes what `apply --demo` made and
+    /// nobody has changed, then the sample marker. Safe to run again.
+    /// Restart the server afterwards.
+    DemoRemove {
+        #[arg(long)]
+        config: PathBuf,
+        /// The pack that was applied with `--demo`; needed unless it is
+        /// built into this binary.
+        #[arg(long, value_name = "NAME|DIR")]
+        pack: Option<String>,
+        /// Print what would be removed and kept; write nothing.
+        #[arg(long)]
+        dry_run: bool,
+        /// Take the sample marker away although made-up items stay.
+        #[arg(long)]
+        accept_kept: bool,
+    },
     /// List the looks a pack can be applied in, `default` first: one
     /// `id<TAB>label<TAB>about` line each, or a JSON array with `--json`.
     /// Reads only the pack; no site is opened.
@@ -621,6 +638,21 @@ async fn main() -> anyhow::Result<()> {
                 public_sample,
             )
             .await
+        }
+        Command::Pack {
+            command:
+                PackCommand::DemoRemove {
+                    config,
+                    pack,
+                    dry_run,
+                    accept_kept,
+                },
+        } => {
+            let opts = karb_server::pack_demo_remove::Options {
+                dry_run,
+                accept_kept,
+            };
+            pack_demo_remove(Config::load(&config)?, pack.as_deref(), opts).await
         }
         Command::Pack {
             command: PackCommand::Directions { pack, json },
@@ -1119,6 +1151,29 @@ async fn pack_apply(
                 println!("{line}");
             }
         }
+        eprintln!("dry run: nothing written");
+    }
+    Ok(())
+}
+
+/// `karb pack demo-remove`. Runs beside a serving site, as `pack apply` does.
+async fn pack_demo_remove(
+    config: Config,
+    name: Option<&str>,
+    opts: karb_server::pack_demo_remove::Options,
+) -> anyhow::Result<()> {
+    let db_file = config.data_dir.join(db::DB_FILE);
+    anyhow::ensure!(db_file.exists(), "no database at {}", db_file.display());
+    let pack = name.map(karb_server::pack::load).transpose()?;
+    let caps = karb_server::app::capabilities(&config)?;
+    let mut modules: Vec<Box<dyn karb_core::module::Module>> =
+        vec![Box::new(karb_core::site::SiteModule)];
+    modules.extend(karb_modules::all());
+    let state = karb_server::app::build_state(config, modules, caps).await?;
+    let pack = pack.or_else(|| karb_server::pack_demo_remove::marked_pack(&state));
+    karb_server::pack_demo_remove::run(&state, pack.as_ref(), opts, &mut |line| println!("{line}"))
+        .await?;
+    if opts.dry_run {
         eprintln!("dry run: nothing written");
     }
     Ok(())
