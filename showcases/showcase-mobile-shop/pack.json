@@ -274,7 +274,7 @@
                     "id": "t49",
                     "type": "image",
                     "props": {
-                      "image_src": "media/five.webp",
+                      "image_src": "media/five.jpg",
                       "image_alt": "گوشی باز شده در پنج لایه"
                     },
                     "variant": "contained"
@@ -484,7 +484,7 @@
                         "id": "t70",
                         "type": "image",
                         "props": {
-                          "image_src": "media/g0.webp",
+                          "image_src": "media/g0.jpg",
                           "image_alt": "گوشی نو"
                         },
                         "variant": "contained"
@@ -521,7 +521,7 @@
                         "id": "t74",
                         "type": "image",
                         "props": {
-                          "image_src": "media/g1.webp",
+                          "image_src": "media/g1.jpg",
                           "image_alt": "قاب"
                         },
                         "variant": "contained"
@@ -558,7 +558,7 @@
                         "id": "t78",
                         "type": "image",
                         "props": {
-                          "image_src": "media/g2.webp",
+                          "image_src": "media/g2.jpg",
                           "image_alt": "محافظ صفحه"
                         },
                         "variant": "contained"
@@ -595,7 +595,7 @@
                         "id": "t82",
                         "type": "image",
                         "props": {
-                          "image_src": "media/g3.webp",
+                          "image_src": "media/g3.jpg",
                           "image_alt": "شارژر و کابل"
                         },
                         "variant": "contained"
@@ -632,7 +632,7 @@
                         "id": "t86",
                         "type": "image",
                         "props": {
-                          "image_src": "media/g4.webp",
+                          "image_src": "media/g4.jpg",
                           "image_alt": "هندزفری"
                         },
                         "variant": "contained"
@@ -911,7 +911,7 @@
                         "id": "t113",
                         "type": "image",
                         "props": {
-                          "image_src": "media/map.webp",
+                          "image_src": "media/map.jpg",
                           "image_alt": "نقشهٔ ساختگی محل فروشگاه"
                         },
                         "variant": "contained"
