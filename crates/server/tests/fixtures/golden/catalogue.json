@@ -2676,7 +2676,7 @@
         "version": 1
       },
       {
-        "description": "The site's own bookable services with price and duration, always as the dashboard has them. Prefer it to a hand-written price list on a site that takes bookings. Needs the appointments module.",
+        "description": "The site's own active services with price and duration, always as the dashboard has them. Prefer it to a hand-written price list on a site that takes bookings. Needs the appointments module.",
         "fixtures": [
           {
             "limit": 6
@@ -4804,7 +4804,7 @@
         "version": 1
       },
       {
-        "description": "The site's own bookable services with price and duration, always as the dashboard has them. Prefer it to a hand-written price list on a site that takes bookings. Needs the appointments module.",
+        "description": "The site's own active services with price and duration, always as the dashboard has them. Prefer it to a hand-written price list on a site that takes bookings. Needs the appointments module.",
         "fixtures": [
           {
             "limit": 6

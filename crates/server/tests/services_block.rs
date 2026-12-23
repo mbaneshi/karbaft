@@ -135,6 +135,13 @@ async fn a_visitor_sees_the_sites_own_services_or_nothing() {
 
     let l = create(&s, "location", json!({"name": "مطب"})).await;
     service(&s, &l, "جرم‌گیری", json!({"price_rial": 8_000_000})).await;
+    service(
+        &s,
+        &l,
+        "حضوری",
+        json!({"online": false, "price_text": "توافقی"}),
+    )
+    .await;
     service(&s, &l, "<i>x</i>", json!({"price_text": "<b>رایگان</b>"})).await;
     service(&s, &l, "پنهان", json!({"active": false})).await;
     let (_, body) = get(&s, "/prices").await;
@@ -142,7 +149,8 @@ async fn a_visitor_sees_the_sites_own_services_or_nothing() {
     for want in [
         "قیمت‌های ما",
         "جرم‌گیری",
-        "۸۰۰٬۰۰۰ تومان",
+        "حضوری",
+        "توافقی",
         "۴۵ دقیقه",
         "price-list",
     ] {
@@ -159,11 +167,17 @@ async fn a_visitor_sees_the_sites_own_services_or_nothing() {
         "{main}"
     );
 
+    // Listing only: the online-only amount and any booking way stay out.
+    assert!(
+        !main.contains("تومان") && !main.contains("<a ") && !main.contains("<button"),
+        "{main}"
+    );
+
     page(&s, "cards", json!([services_block("cards")])).await;
     let (_, body) = get(&s, "/cards").await;
     assert_eq!(
         body.matches("class=\"card service-card\"").count(),
-        2,
+        3,
         "{body}"
     );
 

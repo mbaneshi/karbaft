@@ -1,32 +1,35 @@
 //! The `appointments_services` page section: the services this site offers,
-//! with price and duration, read from the site's own rows through the public
+//! with duration and the owner's price text, read from the site's own rows through the public
 //! source `appointments.services`. A page that carries it never states a
 //! price of its own: with no service to show, a visitor sees nothing (heading
 //! included) and the editor's preview says why.
 
-use crate::browse::{load_all, settings};
+use crate::browse::load_all;
 use crate::model::Service;
-use crate::switches::resolve;
 use karb_core::sdk::{
-    BlockData, BlockDef, BlockRead, Layout, ModuleBlock, ModuleBuilder, PageError, PageFuture,
-    Read, Slot, SourceDecl, SourceQuery, Value, Variant, anyhow, jalali::persian_digits, json,
+    BlockData, BlockDef, BlockRead, Lang, Layout, ModuleBlock, ModuleBuilder, PageError,
+    PageFuture, Read, Slot, SourceDecl, SourceQuery, SqliteConnection, Value, Variant, anyhow,
+    jalali::persian_digits, json, sqlx,
 };
 use schemars::JsonSchema;
 use serde::Deserialize;
 
 const TEMPLATE: &str = "appointments/services_block.html";
 
+/// The word after a number of minutes, `[fa, ar, en]`.
+const MINUTES: [&str; 3] = ["دقیقه", "دقيقة", "minutes"];
+
 /// The block's fixed wording, `[fa, ar, en]` (ADR 0028).
 const WORDING: &[(&str, [&str; 3])] = &[
     (
         "appointments.none",
         [
-            "بازدیدکننده این بخش را نمی‌بیند: هنوز خدمت فعالی با رزرو آنلاین ثبت نشده است.",
-            "لا يرى الزائر هذا القسم: لا توجد بعد خدمة نشطة يمكن حجزها عبر الإنترنت.",
-            "Visitors do not see this section: there is no active service bookable online yet.",
+            "بازدیدکننده این بخش را نمی‌بیند: هنوز خدمت فعالی ثبت نشده است.",
+            "لا يرى الزائر هذا القسم: لا توجد بعد خدمة نشطة.",
+            "Visitors do not see this section: there is no active service yet.",
         ],
     ),
-    ("appointments.minutes", ["دقیقه", "دقيقة", "minutes"]),
+    ("appointments.minutes", MINUTES),
 ];
 
 #[derive(Debug, Deserialize, JsonSchema)]
@@ -66,68 +69,67 @@ const VARIANTS: &[Variant] = &[
 
 /// What a visitor sees of a service, then two made from these for a repeated
 /// card: `price` and `duration`.
-const FIELDS: &[&str] = &[
-    "name",
-    "duration_min",
-    "price_text",
-    "price_rial",
-    "price",
-    "duration",
-];
+const FIELDS: &[&str] = &["name", "duration_min", "price_text", "price", "duration"];
 
-/// The services a visitor can book: active and online, oldest first, as the
-/// booking form lists them.
+/// The active services, oldest first, whether or not they can be booked
+/// online: the section only lists them and offers no booking.
 fn services<'a>(read: &'a mut Read, q: &'a SourceQuery) -> PageFuture<'a> {
     Box::pin(async move {
         let failed = |e| PageError::Failed(anyhow::Error::new(e));
         let conn = read.conn();
+        let lang = match q.lang {
+            Some(l) => l,
+            None => base_lang(conn).await.map_err(PageError::Failed)?,
+        };
         let all = load_all::<Service>(conn, "appointments_service", "", None)
             .await
             .map_err(failed)?;
-        let site = settings(conn).await.map_err(failed)?;
         let items = all
             .into_iter()
             .map(|(_, s)| s)
-            .filter(|s| s.active && resolve(&site, &s.switches, None, s.duration_min).online)
+            .filter(|s| s.active)
             .take(q.limit as usize)
-            .map(card)
+            .map(|s| card(s, lang))
             .collect();
         Ok(Value::Array(items))
     })
 }
 
-/// `price` is the owner's own words, else the amount in Toman, else absent.
-fn card(s: Service) -> Value {
+/// The site's base language (`languages.base`), Persian when unset: a query
+/// carries no language for a base-language page.
+async fn base_lang(conn: &mut SqliteConnection) -> anyhow::Result<Lang> {
+    let base: Option<String> = sqlx::query_scalar(
+        r#"SELECT json_extract(value, '$.base') FROM settings WHERE "group" = 'languages'"#,
+    )
+    .fetch_optional(conn)
+    .await?
+    .flatten();
+    Ok(match base.as_deref() {
+        Some("ar") => Lang::Ar,
+        Some("en") => Lang::En,
+        _ => Lang::Fa,
+    })
+}
+
+/// `duration` is in the page's language (Persian digits on Persian pages, as
+/// the `fa_digits` filter writes); `price` is the owner's own words, else absent.
+fn card(s: Service, lang: Lang) -> Value {
+    let n = s.duration_min.to_string();
+    let duration = match lang {
+        Lang::Fa => format!("{} {}", persian_digits(&n), MINUTES[0]),
+        Lang::Ar => format!("{n} {}", MINUTES[1]),
+        Lang::En => format!("{n} {}", MINUTES[2]),
+    };
     let mut out = json!({
         "name": s.name,
         "duration_min": s.duration_min,
         "price_text": s.price_text,
-        "duration": format!("{} دقیقه", persian_digits(&s.duration_min.to_string())),
+        "duration": duration,
     });
-    let rial = s.price_rial.filter(|r| *r > 0);
-    if let Some(r) = rial {
-        out["price_rial"] = json!(r);
-    }
     if !s.price_text.is_empty() {
         out["price"] = json!(s.price_text);
-    } else if let Some(r) = rial {
-        out["price"] = json!(toman(r));
     }
     out
-}
-
-/// Whole rials as Toman text with Persian digits and «٬» every three
-/// digits: what the server's `toman` filter writes.
-fn toman(rial: i64) -> String {
-    let digits = (rial / 10).to_string();
-    let mut out = String::new();
-    for (i, c) in digits.chars().enumerate() {
-        if i > 0 && (digits.len() - i).is_multiple_of(3) {
-            out.push('٬');
-        }
-        out.push(c);
-    }
-    format!("{} تومان", persian_digits(&out))
 }
 
 /// `appointments.services`: the public read the section shows.
@@ -152,7 +154,7 @@ pub fn services_section() -> ModuleBlock {
             hint: "خدمت‌های ثبت‌شدهٔ همین سایت، با قیمت و مدت.",
             icon: "list-checks",
             group: "appointments",
-            description: "The site's own bookable services with price and duration, always as the dashboard has them. Prefer it to a hand-written price list on a site that takes bookings. Needs the appointments module.",
+            description: "The site's own active services with price and duration, always as the dashboard has them. Prefer it to a hand-written price list on a site that takes bookings. Needs the appointments module.",
             schema: serde_json::to_value(schemars::schema_for!(Props)).expect("schema serializes"),
             variants: VARIANTS,
             slot: Slot::Page,
