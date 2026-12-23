@@ -304,7 +304,10 @@ impl From<CommandError> for Problem {
                 match err.downcast_ref::<karb_module_fleet::DemoRefused>() {
                     // Refused by a record's own hook, with its field.
                     Some(refused) => Problem::invalid(refused.0.clone()),
-                    None => Problem::internal(&err),
+                    None => match err.downcast_ref::<CommandError>() {
+                        Some(CommandError::Invalid(fields)) => Problem::invalid(fields.clone()),
+                        _ => Problem::internal(&err),
+                    },
                 }
             }
         }
