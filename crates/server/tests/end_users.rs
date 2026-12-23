@@ -1088,7 +1088,7 @@ async fn a_persian_site_keeps_its_words_on_every_step() {
     )
     .await;
     assert!(r.body.contains(
-        "<p class=\"error\" role=\"alert\">برای پاک کردن حساب، گزینهٔ تأیید را بزنید.</p>"
+        "<p class=\"error\" role=\"alert\" tabindex=\"-1\" autofocus>برای پاک کردن حساب، گزینهٔ تأیید را بزنید.</p>"
     ));
 
     // Erased.
