@@ -6,8 +6,11 @@ use std::hint::black_box;
 use std::thread;
 use std::time::{Duration, Instant};
 
+#[allow(dead_code)]
+mod support;
+
 use karb_docs::sandbox::{AT_ONCE, MEMORY_BYTES, Sandbox, child, child_with};
-use karb_docs::{Document, Limits, Refusal};
+use karb_docs::{Document, Limits, Refusal, Room};
 
 fn main() {
     match std::env::args().nth(1).as_deref() {
@@ -18,7 +21,7 @@ fn main() {
     // The parent holds a secret the child must not see.
     assert!(std::env::var_os("PATH").is_some());
 
-    let tests: [(&str, fn()); 9] = [
+    let tests: [(&str, fn()); 12] = [
         ("a_normal_file_is_read", a_normal_file_is_read),
         ("a_stack_overflow_ends_only_the_child", stack_overflow),
         ("a_child_past_the_time_limit_is_killed", past_the_time_limit),
@@ -27,12 +30,24 @@ fn main() {
         ("only_so_many_run_at_once", at_once),
         ("refusals_come_back_as_they_are", refusals),
         (
+            "a_small_machine_reads_one_at_a_time",
+            a_small_machine_reads_one_at_a_time_and_only_what_fits,
+        ),
+        (
+            "too_little_free_starts_nothing",
+            with_too_little_free_nothing_is_started,
+        ),
+        (
             "a_closed_output_does_not_free_the_clock",
             output_closed_and_still_running,
         ),
         (
             "a_place_is_taken_before_the_file",
             places_are_taken_before_a_file_is_fetched,
+        ),
+        (
+            "a_file_over_the_cap_says_no_room",
+            a_file_over_the_cap_says_there_is_no_room,
         ),
     ];
     for (name, test) in tests {
@@ -74,7 +89,7 @@ fn deeper(n: u64) -> u64 {
 }
 
 fn sandbox(mode: &str) -> Sandbox {
-    Sandbox::new(std::env::current_exe().unwrap(), &[mode])
+    Sandbox::new(std::env::current_exe().unwrap(), &[mode]).with_room(Room::PLENTY)
 }
 
 fn quick() -> Limits {
@@ -134,7 +149,7 @@ fn environment() {
         .split(',')
         .filter(|n| !n.starts_with("__CF"))
         .collect();
-    assert_eq!(names, ["MALLOC_ARENA_MAX"]);
+    assert_eq!(names, ["MALLOC_ARENA_MAX", "RAYON_NUM_THREADS"]);
 }
 
 fn at_once() {
@@ -159,7 +174,8 @@ fn output_closed_and_still_running() {
     if !cfg!(unix) {
         return;
     }
-    let readers = Sandbox::new("/bin/sh", &["-c", "exec >&-; exec /bin/sleep 60"]);
+    let readers =
+        Sandbox::new("/bin/sh", &["-c", "exec >&-; exec /bin/sleep 60"]).with_room(Room::PLENTY);
     let started = Instant::now();
     let got = readers.read(b"x", "a.txt", &quick());
     assert_eq!(got, Err(Refusal::TooSlow));
@@ -174,6 +190,51 @@ fn places_are_taken_before_a_file_is_fetched() {
     let place = readers.place().unwrap();
     let got = place.read(b"abc", "a.txt", &Limits::default()).unwrap();
     assert_eq!(got.text, "abc");
+}
+
+const MIB: u64 = 1024 * 1024;
+
+fn in_room(free: u64) -> Sandbox {
+    // A program that is not there: a reader that was started says Unreadable.
+    Sandbox::new("/nonexistent/reader", &[]).with_room(Room {
+        limit: 96 * MIB,
+        free,
+    })
+}
+
+fn a_small_machine_reads_one_at_a_time_and_only_what_fits() {
+    let readers = in_room(40 * MIB);
+    let held = readers.place().unwrap();
+    assert_eq!(readers.place().err(), Some(Refusal::Busy));
+    drop(held);
+    let most = readers.limits().max_input_bytes;
+    assert!(most > 1 << 20 && most < 20 << 20, "{most}");
+    let big = vec![0; most + 1];
+    let got = readers.read(&big, "a.txt", &Limits::default());
+    assert_eq!(got, Err(Refusal::TooLarge));
+}
+
+fn with_too_little_free_nothing_is_started() {
+    let readers = in_room(8 * MIB);
+    assert_eq!(readers.place().err(), Some(Refusal::NoRoom));
+    let got = readers.read(b"x", "a.txt", &Limits::default());
+    assert_eq!(got, Err(Refusal::NoRoom));
+}
+
+/// A file that does not fit the cap is said to have no room, not to be
+/// damaged. Only Linux holds the child to a cap.
+fn a_file_over_the_cap_says_there_is_no_room() {
+    if !cfg!(target_os = "linux") {
+        return;
+    }
+    let readers = sandbox("child").with_room(Room {
+        limit: 96 * MIB,
+        free: 20 * MIB,
+    });
+    let body = support::paragraph("a sentence of ordinary length").repeat(400_000);
+    let file = support::docx(&body);
+    let got = readers.read(&file, "a.docx", &Limits::default());
+    assert_eq!(got, Err(Refusal::NoRoom));
 }
 
 fn refusals() {

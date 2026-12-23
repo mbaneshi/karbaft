@@ -6,7 +6,7 @@
 use std::io::{self, Read};
 
 use flate2::read::{DeflateDecoder, ZlibDecoder};
-use lopdf::content::Content;
+use lopdf::content::{Content, Operation};
 use lopdf::{Dictionary, Document, Object, ObjectId, Stream};
 use pdf_extract::{MediaBox, OutputDev, OutputError, Transform};
 
@@ -31,6 +31,7 @@ pub(crate) fn read(bytes: &[u8], limits: &Limits, out: &mut Output) -> Result<()
     tame_streams(&mut doc, limits, out)?;
     spell_out_widths(&mut doc);
     rescale_type3_widths(&mut doc);
+    spell_out_quotes(&mut doc, out)?;
 
     let pages = doc.get_pages();
     if pages.is_empty() {
@@ -40,6 +41,7 @@ pub(crate) fn read(bytes: &[u8], limits: &Limits, out: &mut Output) -> Result<()
     let mut lines = Lines::default();
     let mut any_text = false;
     let mut pictures = 0;
+    let mut picture_beside_text = false;
     for (index, (&number, &page)) in pages.iter().enumerate() {
         if index == limits.max_pages {
             out.truncated = true;
@@ -57,9 +59,10 @@ pub(crate) fn read(bytes: &[u8], limits: &Limits, out: &mut Output) -> Result<()
         // A page that shows no text (a scan) is not handed on at all.
         let shows = walk(&doc, &content, resources, 0, &mut budget, out)?;
         if !shows.text {
-            pictures += usize::from(shows.drawing);
+            pictures += usize::from(shows.picture || shows.drawing);
             continue;
         }
+        picture_beside_text |= shows.picture;
         lines.deadline = Some(out.deadline);
         lines.glyphs_left = limits.max_output_chars.saturating_mul(2);
         lines.cut = false;
@@ -78,19 +81,22 @@ pub(crate) fn read(bytes: &[u8], limits: &Limits, out: &mut Output) -> Result<()
             }
             any_text = true;
             if !(out.push(line) && out.push("\n")) {
-                note_pictures(out, pictures);
+                note_pictures(out, pictures, picture_beside_text);
                 return Ok(());
             }
         }
     }
-    note_pictures(out, pictures);
+    note_pictures(out, pictures, picture_beside_text);
     if !any_text {
         return Err(Refusal::NoTextLayer);
     }
     Ok(())
 }
 
-fn note_pictures(out: &mut Output, pictures: usize) {
+fn note_pictures(out: &mut Output, pictures: usize, beside_text: bool) {
+    if beside_text {
+        out.notes.push(Note::PictureText);
+    }
     if pictures > 0 {
         out.notes.push(Note::PicturePages(pictures));
     }
@@ -220,6 +226,84 @@ fn spell_out_widths(doc: &mut Document) {
     }
 }
 
+/// `pdf-extract` 0.12 skips `'` and `"`, which move to the next line and show
+/// a string. Rewritten as the operators they stand for, which it does read.
+fn spell_out_quotes(doc: &mut Document, out: &Output) -> Result<(), Refusal> {
+    let forms: Vec<ObjectId> = doc
+        .objects
+        .iter()
+        .filter(|(_, object)| {
+            object.as_stream().is_ok_and(|s| {
+                s.dict
+                    .get(b"Subtype")
+                    .and_then(Object::as_name)
+                    .is_ok_and(|name| name == b"Form")
+            })
+        })
+        .map(|(&id, _)| id)
+        .collect();
+    for id in forms {
+        out.check_time()?;
+        let Ok(Object::Stream(stream)) = doc.get_object_mut(id) else {
+            continue;
+        };
+        let plain = stream
+            .decompressed_content()
+            .unwrap_or_else(|_| stream.content.clone());
+        if let Some(rewritten) = without_quotes(&plain)? {
+            stream.set_plain_content(rewritten);
+        }
+    }
+    let pages: Vec<ObjectId> = doc.get_pages().into_values().collect();
+    for page in pages {
+        out.check_time()?;
+        let content = doc
+            .get_page_content(page)
+            .map_err(|_| Refusal::Unreadable)?;
+        if let Some(rewritten) = without_quotes(&content)? {
+            doc.change_page_content(page, rewritten)
+                .map_err(|_| Refusal::Unreadable)?;
+        }
+    }
+    Ok(())
+}
+
+/// The content with every `'` and `"` spelled out, or `None` without any.
+fn without_quotes(content: &[u8]) -> Result<Option<Vec<u8>>, Refusal> {
+    // Most content has neither byte, and is left as it is.
+    if !content.iter().any(|b| matches!(b, b'\'' | b'"')) {
+        return Ok(None);
+    }
+    let content = Content::decode(content).map_err(|_| Refusal::Unreadable)?;
+    let mut operations = Vec::with_capacity(content.operations.len());
+    let mut found = false;
+    for operation in content.operations {
+        let next_line = || Operation::new("T*", Vec::new());
+        match (operation.operator.as_str(), operation.operands.as_slice()) {
+            ("'", [text]) => {
+                operations.push(next_line());
+                operations.push(Operation::new("Tj", vec![text.clone()]));
+                found = true;
+            }
+            ("\"", [word, letter, text]) => {
+                operations.push(Operation::new("Tw", vec![word.clone()]));
+                operations.push(Operation::new("Tc", vec![letter.clone()]));
+                operations.push(next_line());
+                operations.push(Operation::new("Tj", vec![text.clone()]));
+                found = true;
+            }
+            _ => operations.push(operation),
+        }
+    }
+    if !found {
+        return Ok(None);
+    }
+    Content { operations }
+        .encode()
+        .map(Some)
+        .map_err(|_| Refusal::Unreadable)
+}
+
 /// A Type3 font measures in its own units (`FontMatrix`), which `pdf-extract`
 /// takes for thousandths. Browsers write variable fonts this way, with 2048
 /// units, so every glyph came out twice as wide.
@@ -306,7 +390,8 @@ fn inherited_resources(doc: &Document, page: ObjectId) -> Result<Option<&Diction
 #[derive(Default, Clone, Copy)]
 struct Shows {
     text: bool,
-    /// A picture, or lines and fills.
+    picture: bool,
+    /// Lines and fills.
     drawing: bool,
 }
 
@@ -332,7 +417,8 @@ fn walk<'a>(
     for operation in content.operations {
         match operation.operator.as_str() {
             "Tj" | "TJ" | "'" | "\"" => shows.text = true,
-            "BI" | "f" | "F" | "f*" | "S" | "s" | "B" | "B*" | "b" | "b*" | "sh" => {
+            "BI" => shows.picture = true,
+            "f" | "F" | "f*" | "S" | "s" | "B" | "B*" | "b" | "b*" | "sh" => {
                 shows.drawing = true;
             }
             "Do" => {
@@ -355,7 +441,7 @@ fn walk<'a>(
                     .and_then(Object::as_name)
                     .is_ok_and(|name| name == b"Image")
                 {
-                    shows.drawing = true;
+                    shows.picture = true;
                     continue;
                 }
                 let own = dictionary(doc, &form.dict, b"Resources").or(resources);
@@ -367,6 +453,7 @@ fn walk<'a>(
                 };
                 let within = walk(doc, &inner, own, depth + 1, budget, out)?;
                 shows.text |= within.text;
+                shows.picture |= within.picture;
                 shows.drawing |= within.drawing;
             }
             _ => {}

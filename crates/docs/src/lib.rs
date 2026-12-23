@@ -19,10 +19,13 @@
 //! In text read from a PDF the half-space (ZWNJ) comes out as a plain space.
 
 mod pdf;
+mod room;
 mod rtl;
 pub mod sandbox;
 mod text;
 mod zipped;
+
+pub use room::Room;
 
 use std::fmt;
 use std::panic::{self, AssertUnwindSafe};
@@ -89,6 +92,8 @@ pub struct Document {
 pub enum Note {
     /// PDF pages with no text, only a picture or a drawing: not read.
     PicturePages(usize),
+    /// A PDF page that was read also holds a picture, whose words were not.
+    PictureText,
     /// Word: not read.
     HeadersFooters,
     /// Word footnotes and endnotes: not read.
@@ -107,6 +112,7 @@ impl Note {
             Self::PicturePages(n) => {
                 format!("{} صفحه عکس بود و خوانده نشد.", persian_number(n))
             }
+            Self::PictureText => "نوشته‌های داخل عکس خوانده نمی‌شود.".to_owned(),
             Self::HeadersFooters => "سرصفحه و پاصفحه خوانده نشد.".to_owned(),
             Self::Footnotes => "پانویس‌ها خوانده نشد.".to_owned(),
             Self::Comments => "یادداشت‌های کنار متن خوانده نشد.".to_owned(),
@@ -122,6 +128,7 @@ impl fmt::Display for Note {
             Self::PicturePages(n) => {
                 write!(f, "{n} page(s) were pictures only and were not read")
             }
+            Self::PictureText => f.write_str("words inside pictures are not read"),
             Self::HeadersFooters => f.write_str("headers and footers were not read"),
             Self::Footnotes => f.write_str("footnotes were not read"),
             Self::Comments => f.write_str("comments were not read"),
@@ -159,6 +166,8 @@ pub enum Refusal {
     Unsupported,
     /// As many files as allowed are being read already.
     Busy,
+    /// Not enough memory is free to read a file now.
+    NoRoom,
 }
 
 impl Refusal {
@@ -171,6 +180,7 @@ impl Refusal {
             Self::NoTextLayer => "این PDF تصویر است (اسکن) و متنی برای خواندن ندارد.",
             Self::Unreadable => "این فایل خراب است یا قابل خواندن نیست.",
             Self::Unsupported => "این نوع فایل خوانده نمی‌شود.",
+            Self::NoRoom => "الان جای کافی برای خواندن فایل نیست. کمی بعد دوباره بفرستید.",
             Self::Busy => "الان فایل‌های دیگری در حال خواندن است. کمی بعد دوباره بفرستید.",
         }
     }
@@ -188,6 +198,7 @@ impl fmt::Display for Refusal {
             Self::NoTextLayer => "This PDF is a scan (pictures only) and has no text to read.",
             Self::Unreadable => "This file is damaged or cannot be read.",
             Self::Unsupported => "This kind of file cannot be read.",
+            Self::NoRoom => "There is not enough free memory to read a file now. Try again later.",
             Self::Busy => "Other files are being read right now. Try again in a moment.",
         })
     }

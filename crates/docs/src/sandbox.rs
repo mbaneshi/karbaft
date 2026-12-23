@@ -7,13 +7,15 @@
 //! - has no logger and a discarded standard error, because parser messages can
 //!   quote the document;
 //! - is killed when it runs past [`Limits::max_time`];
-//! - on Linux may add at most [`MEMORY_BYTES`] of address space to what it
-//!   starts with, writes no core file, and is the first process the kernel
-//!   ends when the machine runs short of memory;
-//! - at most [`AT_ONCE`] run at a time; further files get [`Refusal::Busy`].
+//! - on Linux may add only as much address space as is free around the
+//!   program ([`Room`]: its control group's limit, or the machine's), never
+//!   more than [`MEMORY_BYTES`]; writes no core file; and gives way first when
+//!   memory is short;
+//! - at most [`AT_ONCE`] run at a time, one where the limit is under 1 GiB;
+//!   further files get [`Refusal::Busy`].
 //!
-//! So a small machine (a mini PC) needs `AT_ONCE * MEMORY_BYTES` (1 GiB) spare
-//! in the worst case, beside the uploads the parent holds.
+//! With too little free, nothing is started ([`Refusal::NoRoom`]), and the
+//! largest file taken follows what is free ([`Sandbox::limits`]).
 //!
 //! macOS (development only) does not enforce an address-space limit, so there
 //! the child has no memory cap; the other protections and the size limits in
@@ -32,11 +34,11 @@ use std::sync::mpsc;
 use std::thread;
 use std::time::{Duration, Instant};
 
-use crate::{Document, Limits, Note, Pages, Refusal, detect, extract};
+use crate::{Document, Limits, Note, Pages, Refusal, Room, detect, extract};
 
 /// The hidden argument with which the program starts itself as the reader.
 pub const CHILD_COMMAND: &str = "read-document";
-/// Address space the reader may add to what it starts with (Linux).
+/// The most address space the reader may add to what it starts with (Linux).
 pub const MEMORY_BYTES: u64 = 512 * 1024 * 1024;
 /// Readers running at the same time.
 pub const AT_ONCE: usize = 2;
@@ -48,6 +50,8 @@ pub struct Sandbox {
     program: PathBuf,
     args: Vec<String>,
     running: AtomicUsize,
+    /// Stands in for what is measured, in tests.
+    room: Option<Room>,
 }
 
 impl Sandbox {
@@ -57,6 +61,28 @@ impl Sandbox {
             program: program.into(),
             args: args.iter().map(|a| (*a).to_string()).collect(),
             running: AtomicUsize::new(0),
+            room: None,
+        }
+    }
+
+    /// With `room` in place of what is measured, so tests can stand in a
+    /// small machine.
+    #[doc(hidden)]
+    pub fn with_room(mut self, room: Room) -> Self {
+        self.room = Some(room);
+        self
+    }
+
+    fn room(&self) -> Room {
+        self.room.unwrap_or_else(Room::now)
+    }
+
+    /// The limits as they stand now: the largest file follows what is free.
+    pub fn limits(&self) -> Limits {
+        let limits = Limits::default();
+        Limits {
+            max_input_bytes: self.room().max_input(limits.max_input_bytes),
+            ..limits
         }
     }
 
@@ -75,14 +101,19 @@ impl Sandbox {
         })
     }
 
-    /// One of the [`AT_ONCE`] places, or [`Refusal::Busy`]. A caller that
-    /// has a file to fetch takes its place first, so the files held in memory
-    /// are no more than the places.
+    /// A place to read a file in, or [`Refusal::Busy`] with all of them
+    /// taken and [`Refusal::NoRoom`] with too little free. A caller that has a
+    /// file to fetch takes its place first, so the files held in memory are no
+    /// more than the places.
     pub fn place(&self) -> Result<Place<'_>, Refusal> {
-        let slot = Slot::take(&self.running).ok_or(Refusal::Busy)?;
+        let room = self.room();
+        let places = if room.one_at_a_time() { 1 } else { AT_ONCE };
+        let slot = Slot::take(&self.running, places).ok_or(Refusal::Busy)?;
+        room.child_cap(MEMORY_BYTES).ok_or(Refusal::NoRoom)?;
         Ok(Place {
             sandbox: self,
             _slot: slot,
+            max_input_bytes: room.max_input(usize::MAX),
         })
     }
 
@@ -93,15 +124,16 @@ impl Sandbox {
     }
 
     fn run(&self, bytes: &[u8], name: &str, limits: &Limits) -> Result<Document, Refusal> {
-        if bytes.len() > limits.max_input_bytes {
-            return Err(Refusal::TooLarge);
-        }
+        // Measured again, with the file now held.
+        let cap = self.room().child_cap(MEMORY_BYTES).ok_or(Refusal::NoRoom)?;
         let mut command = Command::new(&self.program);
         command
             .args(&self.args)
             .env_clear()
             // One allocator arena: each more would reserve 64 MiB of the cap.
             .env("MALLOC_ARENA_MAX", "1")
+            // The PDF library's pool would be a thread and its stack per CPU.
+            .env("RAYON_NUM_THREADS", "1")
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::null());
@@ -113,7 +145,7 @@ impl Sandbox {
             let _ = child.wait();
             return Err(Refusal::Unreadable);
         };
-        let header = header(name, limits);
+        let header = header(name, limits, cap);
         // Four bytes a character at most, and the status line.
         let most = (limits.max_output_chars as u64)
             .saturating_mul(4)
@@ -144,10 +176,24 @@ impl Sandbox {
             match reply {
                 // Only a child that ended well has said all it had to say.
                 Ok(Ok(reply)) if status.success() => parse(&reply),
+                // Ran into a cap smaller than the usual one.
+                _ if cap < MEMORY_BYTES && out_of_memory(status) => Err(Refusal::NoRoom),
                 _ => Err(Refusal::Unreadable),
             }
         })
     }
+}
+
+/// Ended by running into the memory it was allowed (abort or kill).
+#[cfg(unix)]
+fn out_of_memory(status: ExitStatus) -> bool {
+    use std::os::unix::process::ExitStatusExt;
+    matches!(status.signal(), Some(6 | 9))
+}
+
+#[cfg(not(unix))]
+fn out_of_memory(_: ExitStatus) -> bool {
+    false
 }
 
 /// How the child ended, or `None` when it had not by `deadline`. A child
@@ -166,11 +212,20 @@ fn wait_until(child: &mut Child, deadline: Instant) -> Option<ExitStatus> {
 pub struct Place<'a> {
     sandbox: &'a Sandbox,
     _slot: Slot<'a>,
+    max_input_bytes: usize,
 }
 
 impl Place<'_> {
+    /// The largest file this place takes.
+    pub fn max_input_bytes(&self) -> usize {
+        self.max_input_bytes
+    }
+
     /// As [`Sandbox::read`], in this place.
     pub fn read(self, bytes: &[u8], name: &str, limits: &Limits) -> Result<Document, Refusal> {
+        if bytes.len() > limits.max_input_bytes.min(self.max_input_bytes) {
+            return Err(Refusal::TooLarge);
+        }
         self.sandbox.run(bytes, name, limits)
     }
 }
@@ -179,10 +234,10 @@ impl Place<'_> {
 struct Slot<'a>(&'a AtomicUsize);
 
 impl<'a> Slot<'a> {
-    fn take(running: &'a AtomicUsize) -> Option<Self> {
+    fn take(running: &'a AtomicUsize, places: usize) -> Option<Self> {
         running
             .try_update(Ordering::SeqCst, Ordering::SeqCst, |n| {
-                (n < AT_ONCE).then_some(n + 1)
+                (n < places).then_some(n + 1)
             })
             .ok()
             .map(|_| Self(running))
@@ -208,7 +263,7 @@ pub fn child() {
 pub fn child_with(read: impl FnOnce(&[u8], &str, &Limits) -> Result<Document, Refusal>) {
     let mut input = io::stdin().lock();
     let mut line = String::new();
-    let Some((name, limits)) = input
+    let Some((name, limits, cap)) = input
         .read_line(&mut line)
         .ok()
         .and_then(|_| parse_header(&line))
@@ -216,7 +271,7 @@ pub fn child_with(read: impl FnOnce(&[u8], &str, &Limits) -> Result<Document, Re
         std::process::exit(2);
     };
     // Before a byte of the file is looked at; no cap, no reading.
-    if confine(&limits).is_err() {
+    if confine(&limits, cap).is_err() {
         std::process::exit(3);
     }
     let mut bytes = Vec::new();
@@ -250,7 +305,7 @@ pub fn child_with(read: impl FnOnce(&[u8], &str, &Limits) -> Result<Document, Re
 }
 
 #[cfg(target_os = "linux")]
-fn confine(limits: &Limits) -> io::Result<()> {
+fn confine(limits: &Limits, most: u64) -> io::Result<()> {
     use rustix::process::{Resource, Rlimit, setrlimit};
 
     let cap = |resource, value: u64| {
@@ -268,7 +323,7 @@ fn confine(limits: &Limits) -> io::Result<()> {
         .and_then(|n| n.parse().ok())
         .ok_or(io::ErrorKind::InvalidData)?;
     let now = pages.saturating_mul(rustix::param::page_size() as u64);
-    cap(Resource::As, now.saturating_add(MEMORY_BYTES))?;
+    cap(Resource::As, now.saturating_add(most.min(MEMORY_BYTES)))?;
     cap(Resource::Core, 0)?;
     // Ends a reader whose parent is no longer there to kill it.
     cap(Resource::Cpu, limits.max_time.as_secs().saturating_add(2))?;
@@ -278,12 +333,12 @@ fn confine(limits: &Limits) -> io::Result<()> {
 }
 
 #[cfg(not(target_os = "linux"))]
-fn confine(_limits: &Limits) -> io::Result<()> {
+fn confine(_limits: &Limits, _most: u64) -> io::Result<()> {
     Ok(())
 }
 
-/// One line: the limits, then the file's name, which only its extension needs.
-fn header(name: &str, limits: &Limits) -> String {
+/// One line: the limits and the memory cap, then the file's name, which only its extension needs.
+fn header(name: &str, limits: &Limits, cap: u64) -> String {
     let extension: String = name
         .rsplit_once('.')
         .map_or("", |(_, e)| e)
@@ -292,7 +347,7 @@ fn header(name: &str, limits: &Limits) -> String {
         .take(16)
         .collect();
     format!(
-        "{} {} {} {} {} {} file.{extension}\n",
+        "{} {} {} {} {} {} {cap} file.{extension}\n",
         limits.max_input_bytes,
         limits.max_unpacked_bytes,
         limits.max_pages,
@@ -302,7 +357,7 @@ fn header(name: &str, limits: &Limits) -> String {
     )
 }
 
-fn parse_header(line: &str) -> Option<(String, Limits)> {
+fn parse_header(line: &str) -> Option<(String, Limits, u64)> {
     let mut parts = line.split_whitespace();
     let mut number = || parts.next()?.parse::<u64>().ok();
     let limits = Limits {
@@ -313,10 +368,11 @@ fn parse_header(line: &str) -> Option<(String, Limits)> {
         max_output_chars: number()?.try_into().ok()?,
         max_time: Duration::from_millis(number()?),
     };
-    Some((parts.next()?.to_string(), limits))
+    let cap = number()?;
+    Some((parts.next()?.to_string(), limits, cap))
 }
 
-const REFUSALS: [(&str, Refusal); 8] = [
+const REFUSALS: [(&str, Refusal); 9] = [
     ("large", Refusal::TooLarge),
     ("unpacks", Refusal::UnpacksTooLarge),
     ("slow", Refusal::TooSlow),
@@ -325,6 +381,7 @@ const REFUSALS: [(&str, Refusal); 8] = [
     ("unreadable", Refusal::Unreadable),
     ("unsupported", Refusal::Unsupported),
     ("busy", Refusal::Busy),
+    ("room", Refusal::NoRoom),
 ];
 
 fn code(refusal: Refusal) -> &'static str {
@@ -340,6 +397,7 @@ fn note_codes(notes: &[Note]) -> String {
         .iter()
         .map(|note| match note {
             Note::PicturePages(n) => format!("p{n}"),
+            Note::PictureText => "i".into(),
             Note::HeadersFooters => "h".into(),
             Note::Footnotes => "f".into(),
             Note::Comments => "c".into(),
@@ -358,6 +416,7 @@ fn parse_notes(codes: &str) -> Vec<Note> {
     codes
         .split(',')
         .filter_map(|code| match code {
+            "i" => Some(Note::PictureText),
             "h" => Some(Note::HeadersFooters),
             "f" => Some(Note::Footnotes),
             "c" => Some(Note::Comments),
