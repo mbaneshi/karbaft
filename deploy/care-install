@@ -4,7 +4,9 @@
 #   care-install          install karb-care, its timers and the new karb-ctl
 #   care-install --undo   remove them and put the earlier karb-ctl back
 #
-# Run as root from a checkout of a release. The sites are not touched.
+# Run as root from a checkout of a release. The sites are not touched. It
+# installs only over a karb-ctl whose every verb this one has, and --undo puts
+# the earlier one back only while the installed one is still the one it wrote.
 set -euo pipefail
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 SBIN_DIR=${SBIN_DIR:-/usr/local/sbin}
@@ -13,17 +15,51 @@ SYSTEMCTL=${SYSTEMCTL:-systemctl}
 REQUIRE_ROOT=${REQUIRE_ROOT:-1}
 JOBS="errors cert check"
 OLD=$SBIN_DIR/karb-ctl.before-care
+# The checksum of the karb-ctl this script wrote.
+SUM=$SBIN_DIR/karb-ctl.care-sha256
 
 if [[ $REQUIRE_ROOT == 1 && $(id -u) != 0 ]]; then
 	echo 'care-install: run as root' >&2
 	exit 1
 fi
 
+sum_of() { sha256sum "$1" | cut -d' ' -f1; }
+# Whether the installed karb-ctl is byte for byte the one written here.
+ours_installed() {
+	[[ -f $SBIN_DIR/karb-ctl && -f $SUM && $(sum_of "$SBIN_DIR/karb-ctl") == "$(cat "$SUM")" ]]
+}
+# The verbs a karb-ctl accepts, one a line: its `status | ... ) ;;` line.
+verbs_of() { sed -n 's/^\(status | .*\)) ;;$/\1/p' "$1" | head -n 1 | tr -d ' ' | tr '|' '\n'; }
+
+# Stops before anything is written if replacing the host's karb-ctl would
+# take a verb away.
+check_verbs() {
+	local theirs ours verb lost=()
+	[[ -f $SBIN_DIR/karb-ctl ]] || return 0
+	theirs=$(verbs_of "$SBIN_DIR/karb-ctl")
+	ours=$(verbs_of "$here/karb-ctl")
+	if [[ -z $theirs || -z $ours ]]; then
+		echo "care-install: the list of verbs of karb-ctl cannot be read; nothing changed" >&2
+		exit 1
+	fi
+	for verb in $theirs; do
+		grep -qxF -- "$verb" <<<"$ours" || lost+=("$verb")
+	done
+	if ((${#lost[@]})); then
+		echo "care-install: this host's karb-ctl has verbs that this one lacks (${lost[*]}), so nothing changed; install from a release that has them" >&2
+		exit 1
+	fi
+}
+
 case ${1:-} in
 '')
-	# The first install keeps the karb-ctl that was there; a second run must
-	# not overwrite that copy with its own.
-	if [[ -f $SBIN_DIR/karb-ctl && ! -f $OLD ]]; then cp -p "$SBIN_DIR/karb-ctl" "$OLD"; fi
+	check_verbs
+	# Keeps the karb-ctl that was there, never a copy of our own: not one a
+	# first run wrote, and not this release's.
+	if [[ -f $SBIN_DIR/karb-ctl ]] && ! ours_installed && ! cmp -s "$SBIN_DIR/karb-ctl" "$here/karb-ctl"; then
+		cp -p "$SBIN_DIR/karb-ctl" "$OLD"
+	fi
+	sum_of "$here/karb-ctl" >"$SUM"
 	install -m 0755 "$here/karb-ctl" "$SBIN_DIR/karb-ctl"
 	install -m 0755 "$here/karb-care" "$SBIN_DIR/karb-care"
 	install -m 0644 "$here/karb-care@.service" "$SYSTEMD_DIR/"
@@ -38,7 +74,14 @@ case ${1:-} in
 		rm -f "$SYSTEMD_DIR/karb-care-$job.timer"
 	done
 	rm -f "$SYSTEMD_DIR/karb-care@.service" "$SBIN_DIR/karb-care"
-	if [[ -f $OLD ]]; then mv -f "$OLD" "$SBIN_DIR/karb-ctl"; fi
+	if [[ -f $OLD ]]; then
+		if ours_installed; then
+			mv -f "$OLD" "$SBIN_DIR/karb-ctl"
+		else
+			echo "care-install: karb-ctl was changed since the install and is left as it is; the earlier one stays at $OLD"
+		fi
+	fi
+	rm -f "$SUM"
 	"$SYSTEMCTL" daemon-reload
 	echo "removed. The numbers already written stay in /var/lib/private/karb-care."
 	;;

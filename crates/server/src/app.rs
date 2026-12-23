@@ -4,6 +4,7 @@ use crate::{
     forms::RateLimiter,
     health,
     live::{Live, spawn_reloader},
+    maintenance::Maintenance,
     public,
     render::Renderer,
 };
@@ -64,6 +65,8 @@ pub struct AppState {
     pub clock: Arc<dyn Clock>,
     pub ids: Arc<dyn IdGen>,
     pub passwords: PasswordGate,
+    /// The switch that closes the site during an upgrade ([`crate::maintenance`]).
+    pub maintenance: Maintenance,
     pub modules: Arc<ModuleRegistry>,
     pub entities: EntityStore,
     /// Queued agent writes awaiting a person's approval.
@@ -365,8 +368,6 @@ fn kernel_jobs(caps: &Capabilities) -> Vec<(String, JobDecl)> {
         // The inbox cards of the follow-up rules (`crate::proactive`): each
         // off until switched on.
         (KERNEL.to_owned(), crate::proactive::JOB),
-        // The task rules (`crate::work_rules`): each off until switched on.
-        (KERNEL.to_owned(), crate::work_rules::JOB),
         (
             KERNEL.to_owned(),
             JobDecl {
@@ -378,6 +379,10 @@ fn kernel_jobs(caps: &Capabilities) -> Vec<(String, JobDecl)> {
             },
         ),
     ];
+    // The task rules (`crate::work_rules`): each off until switched on. A build
+    // without the tasks has neither the rules nor their settings.
+    #[cfg(feature = "work")]
+    jobs.push((KERNEL.to_owned(), crate::work_rules::JOB));
     if caps.has("messenger") || caps.has("sms") {
         jobs.push((KERNEL.to_owned(), OUTBOX_JOB));
     }
@@ -401,6 +406,7 @@ fn spawn_content_delivery(state: &AppState, caps: Capabilities) {
         let (state, caps) = (state_.clone(), caps.clone());
         async move {
             loop {
+                state.maintenance.open().await;
                 match crate::content_deliver::deliver_once(&state, &caps).await {
                     Ok(true) => continue,
                     Ok(false) => {}
@@ -425,6 +431,7 @@ fn spawn_link_poller(
     settings: Arc<SettingsStore>,
     caps: Capabilities,
     clock: Arc<dyn Clock>,
+    maintenance: Maintenance,
 ) {
     if !caps.has("messenger") {
         return;
@@ -438,11 +445,13 @@ fn spawn_link_poller(
             clock.clone(),
             offset.clone(),
         );
+        let maintenance = maintenance.clone();
         async move {
             let mut tick = tokio::time::interval(LINK_POLL_EVERY);
             tick.set_missed_tick_behavior(MissedTickBehavior::Delay);
             loop {
                 tick.tick().await;
+                maintenance.open().await;
                 match notify::has_live_code(&pool, clock.as_ref()).await {
                     Ok(false) => continue,
                     Ok(true) => {}
@@ -472,15 +481,18 @@ fn spawn_retention_sweep(
     modules: Arc<ModuleRegistry>,
     clock: Arc<dyn Clock>,
     assistant: karb_engine::Assistant,
+    maintenance: Maintenance,
 ) {
     supervise_on(tasks, "retention-sweep", move || {
         let (pool, modules, clock) = (pool.clone(), modules.clone(), clock.clone());
         let assistant = assistant.clone();
+        let maintenance = maintenance.clone();
         async move {
             let mut tick = tokio::time::interval(RETENTION_EVERY);
             tick.set_missed_tick_behavior(MissedTickBehavior::Delay);
             loop {
                 tick.tick().await;
+                maintenance.open().await;
                 // Before the kernel's sweep, whose checkpoint then drops the
                 // text this one clears from the write-ahead log too.
                 sweep_engine_records(&assistant).await;
@@ -537,6 +549,7 @@ fn spawn_analytics_flush(state: AppState) {
             tick.set_missed_tick_behavior(MissedTickBehavior::Delay);
             loop {
                 tick.tick().await;
+                state.maintenance.open().await;
                 if let Err(e) = state.analytics.flush(&state.pool).await {
                     tracing::warn!(error = %e, "analytics flush failed; will retry");
                 }
@@ -592,10 +605,13 @@ fn spawn_jobs(state: &AppState) {
             Lane::Network => "jobs-network",
             Lane::Heavy => "jobs-heavy",
         };
+        let maintenance = state.maintenance.clone();
         supervise_on(&state.tasks, name, move || {
-            let jobs = jobs.clone();
+            let (jobs, maintenance) = (jobs.clone(), maintenance.clone());
             async move {
                 loop {
+                    // Jobs that fall due while the site is closed run after.
+                    maintenance.open().await;
                     // After a failed pass, back off: an overdue row would
                     // otherwise make `next_wait_in` answer one second, every
                     // second.
@@ -660,6 +676,7 @@ pub async fn build_app_with(
         state.modules.clone(),
         state.clock.clone(),
         state.assistant.clone(),
+        state.maintenance.clone(),
     );
     // Only the server's start writes the job rows; one-shot commands do not.
     state.jobs.sync().await?;
@@ -675,6 +692,7 @@ pub async fn build_app_with(
         state.settings.clone(),
         caps,
         state.clock.clone(),
+        state.maintenance.clone(),
     );
     let app = Router::new()
         .merge(api::api_router())
@@ -710,6 +728,11 @@ pub async fn build_app_with(
     } else {
         app
     };
+    // Outermost: a closed site answers before anything else reads or writes.
+    let app = app.layer(axum::middleware::from_fn_with_state(
+        state.clone(),
+        crate::maintenance::gate,
+    ));
     Ok((app, state))
 }
 
@@ -750,6 +773,7 @@ async fn build_parts(
     registry.register::<crate::proactive::ProactiveSettings>();
     registry.register::<crate::sample_site::PublicSample>();
     registry.register::<crate::brief::BriefSettings>();
+    #[cfg(feature = "work")]
     registry.register::<crate::work_rules::TaskRules>();
     if config.control_room.is_some() {
         registry.register::<crate::fleet::ControlRoomSettings>();
@@ -863,7 +887,9 @@ async fn build_parts(
         clock.clone(),
     )?;
     karb_core::inbox::Inbox::register_commands(&notice, pool.clone(), &mut commands);
+    #[cfg(feature = "work")]
     let task_commands = Arc::new(std::sync::OnceLock::new());
+    #[cfg(feature = "work")]
     commands.register(crate::work_rules::RunRules {
         pool: pool.clone(),
         settings: settings.clone(),
@@ -900,6 +926,7 @@ async fn build_parts(
     subscriptions.register_commands(&mut commands);
     let commands = Arc::new(commands);
     subscriptions.check(&commands)?;
+    #[cfg(feature = "work")]
     let _ = task_commands.set(Arc::downgrade(&commands));
     // A broken job declaration stops the boot with its message. This only
     // checks: `build_app_with` writes the rows.
@@ -994,6 +1021,7 @@ async fn build_parts(
             config.base_url.host_str().unwrap_or_default(),
             config.tz(),
         )),
+        maintenance: Maintenance::new(&config.data_dir),
         config: Arc::new(config),
         live,
         renderer,

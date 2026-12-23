@@ -24,6 +24,7 @@ pub mod home;
 mod home_links;
 pub mod language;
 pub mod live;
+pub mod maintenance;
 pub mod markdown;
 pub mod mathml;
 pub mod module_pages;
@@ -59,4 +60,5 @@ pub mod translations_view;
 pub mod views;
 pub mod whats_new;
 pub mod wording;
+#[cfg(feature = "work")]
 pub mod work_rules;

@@ -820,6 +820,7 @@ pub fn spawn(state: AppState) {
             tick.set_missed_tick_behavior(MissedTickBehavior::Delay);
             loop {
                 tick.tick().await;
+                state.maintenance.open().await;
                 if let Err(e) = state.bazdid.flush(&state.pool, state.clock.now()).await {
                     tracing::warn!(error = %e, "bazdid flush failed; will retry");
                 }

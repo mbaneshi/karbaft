@@ -652,10 +652,12 @@ async fn a_chat_shows_in_its_persons_list_only_with_the_right_to_chat() {
     assert_eq!(list[0]["title"], "تیتر را کوتاه کن");
     assert!(list[0]["updated_at"].as_str().unwrap().ends_with('Z'));
 
-    create_user(&t.state.pool, "other", "pw-123456", "admin")
+    // Made at run time: no secret literal in the source.
+    let password = format!("pw-{:016x}", rand::random::<u64>());
+    create_user(&t.state.pool, "other", &password, "admin")
         .await
         .unwrap();
-    let other = login(&t.app, "other").await;
+    let other = login_with(&t.app, "other", &password).await;
     let (_, body) = call(&t.app, "GET", uri, Some(&other), None).await;
     assert_eq!(body, json!({"conversations": []}));
 
@@ -665,10 +667,10 @@ async fn a_chat_shows_in_its_persons_list_only_with_the_right_to_chat() {
     .execute(&t.state.pool)
     .await
     .unwrap();
-    create_user(&t.state.pool, "editor", "pw-123456", "editor")
+    create_user(&t.state.pool, "editor", &password, "editor")
         .await
         .unwrap();
-    let editor = login(&t.app, "editor").await;
+    let editor = login_with(&t.app, "editor", &password).await;
     let (by_id, _) = call(&t.app, "GET", &format!("{uri}/x"), Some(&editor), None).await;
     let (listed, _) = call(&t.app, "GET", uri, Some(&editor), None).await;
     assert_eq!(

@@ -30,6 +30,7 @@
 use async_trait::async_trait;
 use chrono::{DateTime, Duration, Timelike, Utc};
 use chrono_tz::Tz;
+use karb_core::auth::Actor;
 use karb_core::clock::{Clock, to_db};
 use karb_core::command::{Autonomy, Command, CommandError};
 use karb_core::ctx::Ctx;
@@ -177,14 +178,17 @@ fn request_line(
     )
 }
 
-/// The right to read what a line counts.
-fn read_permission(path: &str) -> Option<&'static str> {
+/// Whether `actor` may read what the line for `path` counts. A line this list
+/// does not name is told to nobody: it gets its right here first.
+fn may_read(actor: &Actor, path: &str) -> bool {
     match path {
-        "admin/e/lead?status=new" => Some("lead:read"),
-        "admin/e/shop_request?status=new" => Some("shop_request:read"),
-        "admin/appointments" => Some("booking:read"),
-        "admin/e/work_task" => Some("work_task:read"),
-        _ => None,
+        "admin/e/lead?status=new" => actor.can("lead:read"),
+        "admin/e/shop_request?status=new" => actor.can("shop_request:read"),
+        "admin/appointments" => actor.can("booking:read"),
+        "admin/e/work_task" => actor.can("work_task:read"),
+        // Says only that something could not be counted.
+        "admin/" => true,
+        _ => false,
     }
 }
 
@@ -614,9 +618,7 @@ impl SendBrief {
             .into_iter()
             .filter_map(|l| match l.path {
                 "admin/inbox" => (waiting > 0).then(|| inbox_line(waiting)),
-                path => read_permission(path)
-                    .is_none_or(|perm| ctx.actor.can(perm))
-                    .then_some(l),
+                path => may_read(&ctx.actor, path).then_some(l),
             })
             .map(|l| (l.text, l.path))
             .collect();

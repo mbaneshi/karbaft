@@ -135,10 +135,12 @@ const TABLE: &[Row] = &[
     ("/plans/purchases", "/plans/purchases", No, No, No),
     ("/plans/entitlements", "/plans/entitlements?subject=none", No, No, No),
     ("/ai/invocations", "/ai/invocations", No, No, No),
+    ("/agent/conversations", "/agent/conversations", No, No, No),
     ("/agent/conversations/{id}", "/agent/conversations/none", No, No, No),
     ("/changesets", "/changesets", No, No, No),
     ("/changesets/{id}", "/changesets/none", No, No, No),
     ("/overview", "/overview", No, No, No),
+    ("/brief", "/brief", No, No, No),
     ("/onboarding", "/onboarding", No, No, No),
     ("/outbox/failures", "/outbox/failures", No, No, No),
     ("/studio/templates/tip/starter", "/studio/templates/tip/starter", No, No, No),
@@ -148,6 +150,20 @@ const TABLE: &[Row] = &[
 /// Declared `GET` routes that the table cannot call on this site, and why.
 const ELSEWHERE: &[(&str, &str)] = &[
     ("/fleet/status", "control room only: operator_home.rs"),
+    ("/fleet/usage", "control room only, asks for fleet:read"),
+    (
+        "/fleet/domain",
+        "control room only, asks for fleet:lifecycle",
+    ),
+    ("/api/names", "answers access keys, not a session: keyed.rs"),
+    (
+        "/api/openapi.json",
+        "answers access keys, not a session: keyed.rs",
+    ),
+    (
+        "/api/proposals/{id}",
+        "answers access keys, not a session: keyed.rs",
+    ),
     ("/mcp/types", "answers MCP tokens, not a session: mcp.rs"),
     (
         "/entities/{type}/{id}",
@@ -166,6 +182,13 @@ const ELSEWHERE: &[(&str, &str)] = &[
         "needs a composition: studio.rs",
     ),
 ];
+
+/// Whether this build has the module that answers `request`: the smaller
+/// builds carry neither the studio nor the leads.
+fn built(request: &str) -> bool {
+    (cfg!(feature = "studio") || !request.starts_with("/studio/"))
+        && (cfg!(feature = "leads") || request != "/entities/lead")
+}
 
 /// The paths of the `GET` routes declared in `src/api`.
 fn declared() -> Vec<String> {
@@ -283,7 +306,7 @@ async fn each_role_reads_what_the_table_says_and_nothing_more() {
     }
 
     let mut wrong = Vec::new();
-    for &(_, request, secretary, writer, nothing) in TABLE {
+    for &(_, request, secretary, writer, nothing) in TABLE.iter().filter(|row| built(row.1)) {
         let period = if request.starts_with("/bazdid/") && !request.ends_with("live") {
             PERIOD
         } else {
@@ -353,10 +376,12 @@ const ASKS: &[(&str, &str, &str)] = &[
     ("/plans", "/plans", "plans:read"),
     ("/plans/purchases", "/plans/purchases", "plans:read"),
     ("/plans/entitlements", "/plans/entitlements?subject=none", "plans:read"),
+    ("/agent/conversations", "/agent/conversations", "agent:chat"),
     ("/agent/conversations/{id}", "/agent/conversations/none", "agent:chat"),
     ("/changesets", "/changesets", "changeset:read"),
     ("/changesets/{id}", "/changesets/none", "changeset:read"),
     ("/overview", "/overview", "site:status"),
+    ("/brief", "/brief", "site:status"),
     ("/onboarding", "/onboarding", "site:status"),
     ("/outbox/failures", "/outbox/failures", "outbox:retry"),
     ("/studio/templates/tip/starter", "/studio/templates/tip/starter", "studio_composition:write"),
@@ -616,6 +641,7 @@ async fn the_inbox_shows_a_source_to_its_read_permission_and_no_other() {
     }
 }
 
+#[cfg(feature = "shop")]
 #[tokio::test]
 async fn a_public_source_holds_only_what_the_site_publishes() {
     let site = Site::new().await;
@@ -669,7 +695,7 @@ async fn the_named_permission_alone_opens_a_closed_read() {
     let site = Site::new().await;
     let nobody = site.person("nothing", &[]).await;
     let holder = site.person("probe", &[]).await;
-    for &(_, request, permission) in ASKS {
+    for &(_, request, permission) in ASKS.iter().filter(|row| built(row.1)) {
         sqlx::query("UPDATE roles SET perms = ?1 WHERE name = 'probe'")
             .bind(serde_json::to_string(&[permission]).unwrap())
             .execute(&site.state.pool)
