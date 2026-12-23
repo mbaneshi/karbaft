@@ -17,6 +17,7 @@ pub mod messages;
 pub mod model;
 pub mod occupancy;
 mod release;
+mod reminder_check;
 mod schedule;
 mod staff;
 pub mod switches;
@@ -81,6 +82,8 @@ impl Module for Appointments {
         m.setup(occupancy::SETUP);
         m.setup(cancel::SETUP);
         m.setup(due::SETUP);
+        m.setup(reminder_check::SETUP);
+        m.delivery_check_with(|db| reminder_check::ReminderCheck { db });
         m.setup(schedule::SETUP);
     }
 }

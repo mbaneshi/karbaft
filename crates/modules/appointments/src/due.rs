@@ -223,7 +223,7 @@ async fn remind_one(
     if day != Some(tomorrow) || local.hour() < u32::from(eff.reminder_hour) {
         return Ok(false);
     }
-    queue_reminder(tx, ctx, &data).await?;
+    queue_reminder(tx, ctx, id, &data).await?;
     data["reminded_at"] = Value::from(now_db.as_str());
     tx.update(ctx, "booking", id, data, version).await?;
     Ok(true)
