@@ -958,6 +958,7 @@ impl ModuleRegistry {
                             let mut e = d.definition().to_json();
                             e["label_plural"] = json!(d.label_plural);
                             e["title_field"] = json!(d.title_field);
+                            e["agent_proposes"] = json!(d.agent_proposes);
                             e
                         }).collect::<Vec<_>>(),
                         "settings": m.settings,

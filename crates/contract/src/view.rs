@@ -88,6 +88,9 @@ pub struct Definition {
     /// A record in [`MODULES`]: the field a list shows as the row's title.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub title_field: Option<String>,
+    /// A record in [`MODULES`]: the assistant may propose changes to it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub agent_proposes: Option<bool>,
 }
 
 /// One visible thing, nested to any depth. `props`, `style`, `bind` and `on`

@@ -167,6 +167,8 @@ export interface RecordDefinition {
 	schema: ObjectSchema;
 	label_plural: string;
 	title_field: string;
+	/** The assistant may propose changes to records of this type. Absent on older servers. */
+	agent_proposes?: boolean;
 }
 
 export type EntityInfo = RecordDefinition;
