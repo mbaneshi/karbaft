@@ -272,11 +272,14 @@ async fn reads_are_not_checked() {
 /// `crm.outreach.check`: a read; the recipient comes back masked.
 /// `crm.outreach.reconcile`: copies settled outbox states onto queued drafts
 /// and notes each once; sends nothing.
+/// `shop_order.waiting`: a read of three whole numbers; names no order and
+/// no buyer.
 fn agent_auto_allowed(name: &str) -> bool {
     name.ends_with(".intake")
         || name == "appointment.find_slots"
         || name == "appointment.day"
         || name == "knowledge.search"
+        || name == "shop_order.waiting"
         || OUTREACH_AUTO.contains(&name)
 }
 
