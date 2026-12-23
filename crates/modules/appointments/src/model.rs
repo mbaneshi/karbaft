@@ -371,7 +371,7 @@ impl Entity for ResourceUnit {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[schemars(extend(
     "x-order" = ["service", "pool", "quantity"],
-    "x-icon" = "check-circle",
+    "x-icon" = "check",
     "x-section" = "booking",
     "x-menu-order" = 26,
     "x-menu-advanced" = true,
