@@ -101,6 +101,9 @@ pub(crate) fn of_module_page(target: &str, path: &str) -> Option<VisitorAction> 
 /// sees what a sent form shows.
 const ADDRESSED: &[(&str, &str)] = &[("shop_order", "/orders/")];
 
+/// Fields a visitor must choose: one that was not posted is sent empty.
+const CHOSEN: &[&str] = &["payment_method"];
+
 /// Made at process start and kept in memory only.
 static SECRET: LazyLock<[u8; 32]> = LazyLock::new(rand::random);
 
@@ -172,6 +175,13 @@ pub(crate) async fn run(
     }
     if consent {
         values.insert("consent".to_owned(), "1".to_owned());
+    }
+    // A way to pay is the buyer's to name: a send without one is refused
+    // under its field rather than given the record's default.
+    for field in CHOSEN {
+        if a.input.contains_key(*field) {
+            data.entry(*field).or_insert_with(|| json!(""));
+        }
     }
     let address = ADDRESSED
         .iter()

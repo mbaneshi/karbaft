@@ -139,6 +139,30 @@ const WORDING: &[(&str, [&str; 3])] = &[
         ["روش ارسال", "طريقة التوصيل", "Delivery"],
     ),
     ("shop.order.free", ["رایگان", "مجانًا", "Free"]),
+    (
+        "shop.order.before_delivery",
+        [
+            "هزینهٔ ارسال در این مبلغ نیست؛ با انتخاب روش ارسال معلوم می‌شود.",
+            "لا يشمل هذا المبلغ تكلفة التوصيل؛ تظهر عند اختيار طريقة التوصيل.",
+            "Delivery is not in this amount; it shows once you choose a way of delivery.",
+        ],
+    ),
+    (
+        "shop.order.pick_delivery",
+        [
+            "یک روش ارسال انتخاب کنید.",
+            "اختر طريقة التوصيل.",
+            "Choose a way of delivery.",
+        ],
+    ),
+    (
+        "shop.order.pick_payment",
+        [
+            "یک روش پرداخت انتخاب کنید.",
+            "اختر طريقة الدفع.",
+            "Choose a way to pay.",
+        ],
+    ),
     ("shop.order.total", ["مبلغ کل", "الإجمالي", "Total"]),
     (
         "shop.order.payment",
@@ -468,9 +492,14 @@ async fn quote(
     delivery: Option<&str>,
 ) -> Result<Value, PageError> {
     let methods: Vec<Delivery> = cart::deliveries(read.conn()).await.map_err(failed)?;
+    // The way the buyer chose (`?delivery=`), or the only one there is. With
+    // several and none chosen there is none: nothing is chosen for the buyer.
     let chosen = delivery
         .and_then(|id| methods.iter().find(|m| m.id == id))
-        .or(methods.first());
+        .or(match methods.as_slice() {
+            [only] => Some(only),
+            _ => None,
+        });
     let chosen_id = chosen.map(|m| m.id.as_str());
 
     let mut lines = vec![];
@@ -518,6 +547,7 @@ async fn quote(
         "items_rial": total,
         "delivery": deliveries,
         "delivery_rial": delivery_rial,
+        "delivery_chosen": chosen_id.is_some(),
         "total_rial": total.saturating_add(delivery_rial),
         "checkout": match chosen_id {
             Some(id) => format!("items={items}&delivery={id}"),

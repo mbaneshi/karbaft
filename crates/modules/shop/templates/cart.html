@@ -25,9 +25,10 @@
 </div>{% endif %}
 <dl class="shop-sums">
 <div><dt>{{ t("shop.cart.items") }}</dt><dd>{{ data.items_rial|toman }}</dd></div>
-{% if data.ordering and data["items"] %}<div><dt>{{ t("shop.order.delivery") }}</dt><dd>{% if data.delivery_rial %}{{ data.delivery_rial|toman }}{% else %}{{ t("shop.order.free") }}{% endif %}</dd></div>
+{% if data.ordering and data["items"] and data.delivery_chosen %}<div><dt>{{ t("shop.order.delivery") }}</dt><dd>{% if data.delivery_rial %}{{ data.delivery_rial|toman }}{% else %}{{ t("shop.order.free") }}{% endif %}</dd></div>
 <div class="shop-total"><dt>{{ t("shop.order.total") }}</dt><dd>{{ data.total_rial|toman }}</dd></div>{% endif %}
 </dl>
+{% if data.ordering and data["items"] and not data.delivery_chosen %}<p class="muted note">{{ t("shop.order.before_delivery") }}</p>{% endif %}
 {% if not data.ordering %}<p class="notice" role="note">{{ icon("info") }}<span>{{ t("shop.order.closed") }}</span></p>
 {% elif data["items"] %}<p><a class="btn" href="{{ (bp ~ "/checkout?" ~ data.checkout)|safe_url }}">{{ t("shop.order.go") }}</a></p>{% endif %}
 {% endif %}

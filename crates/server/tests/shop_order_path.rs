@@ -1192,3 +1192,83 @@ async fn a_published_product_without_a_category_is_on_sale() {
     assert!(!list.contains("href=\"/products/case\""), "{list}");
     assert_eq!(get(&t, "/products/case").await.0, StatusCode::NOT_FOUND);
 }
+
+const PENDING: &str = "هزینهٔ ارسال در این مبلغ نیست";
+
+/// Whether an input of `name` is drawn already checked.
+fn preselected(page: &str, name: &str) -> bool {
+    page.split('<')
+        .filter(|tag| tag.starts_with("input ") && tag.contains(&format!("name=\"{name}\"")))
+        .any(|tag| tag.split('>').next().unwrap().contains(" checked"))
+}
+
+async fn second_way(t: &T) -> String {
+    run(
+        t,
+        "shop_delivery_method.create",
+        json!({"name": "پست", "price_rial": 900_000, "position": 2, "active": true}),
+    )
+    .await
+}
+
+#[tokio::test]
+async fn the_only_way_to_deliver_is_chosen_already() {
+    let t = setup(true).await;
+    let (_, page) = get_checkout(&t).await;
+    assert!(preselected(&page, "delivery"), "{page}");
+    assert!(!page.contains(PENDING), "{page}");
+    // Two ways to pay: the buyer says which.
+    assert!(!preselected(&page, "payment_method"), "{page}");
+}
+
+#[tokio::test]
+async fn with_several_ways_the_buyer_chooses_and_the_total_says_so() {
+    let t = setup(true).await;
+    let post_id = second_way(&t).await;
+    let (_, page) = get_checkout(&t).await;
+    assert!(!preselected(&page, "delivery"), "{page}");
+    assert!(page.contains(PENDING), "{page}");
+    let (_, cart) = private(&t, "/cart?items=case:2").await;
+    assert!(!cart.contains("\" aria-current=\"true\">"), "{cart}");
+    assert!(cart.contains(PENDING), "{cart}");
+    assert!(!cart.contains("۵۶۰٬۰۰۰ تومان"), "no total yet: {cart}");
+    assert!(cart.contains("/checkout?items=case:2\""), "{cart}");
+
+    // Chosen in the cart: kept at checkout.
+    let at = form_address(&t, &format!("/checkout?items=case:2&delivery={post_id}")).await;
+    let (_, chosen) = private(&t, &at).await;
+    assert!(
+        chosen.contains(&format!("value=\"{post_id}\" required checked")),
+        "{chosen}"
+    );
+    assert!(!chosen.contains(PENDING), "{chosen}");
+}
+
+/// A send without a way of delivery or of payment places nothing: the form
+/// comes back at the choice with everything typed.
+#[tokio::test]
+async fn a_send_without_a_choice_returns_to_it_with_what_was_typed() {
+    let t = setup(true).await;
+    second_way(&t).await;
+    for (missing, said) in [
+        ("delivery", "یک روش ارسال انتخاب کنید"),
+        ("payment_method", "یک روش پرداخت انتخاب کنید"),
+    ] {
+        let (action, mut fields) = filled(&t, "case:1").await;
+        fields.retain(|(k, _)| *k != missing);
+        fields.push(("agree", "1".to_owned()));
+        let (status, location, body) = post(&t, &action, &fields).await;
+        assert_eq!(
+            (status, location),
+            (StatusCode::OK, None),
+            "{missing}: {body}"
+        );
+        assert!(body.contains(said), "{missing}: {body}");
+        for kept in ["خریدار آزمایشی", "09121234567", "خیابان نمونه", "شیراز"]
+        {
+            assert!(body.contains(kept), "{missing}: {kept}");
+        }
+        assert!(!preselected(&body, missing), "{missing}: {body}");
+    }
+    assert!(order_rows(&t).await.is_empty());
+}
