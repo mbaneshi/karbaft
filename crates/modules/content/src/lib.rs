@@ -14,8 +14,8 @@
 
 use karb_core::sdk::sqlx::{self, SqliteConnection};
 use karb_core::sdk::{
-    Audit, Autonomy, Command, CommandError, Ctx, Db, Entity, FieldErrors, Module, ModuleBuilder,
-    SubscriptionDecl, Value, async_trait, json,
+    ActorKind, Audit, Autonomy, Command, CommandError, Ctx, Db, Entity, FieldErrors, Module,
+    ModuleBuilder, SubscriptionDecl, Value, async_trait, json,
 };
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -380,6 +380,7 @@ impl Command for RecordSite {
     type Output = Value;
 
     async fn execute(&self, ctx: &Ctx, input: RecordSiteInput) -> Result<Value, CommandError> {
+        job_only(ctx)?;
         let mut tx = self.db.write(Self::NAME).await?;
         let changes: Vec<Change> = sqlx::query_as(
             "SELECT id, actor, at, before, after FROM event_log \
@@ -435,6 +436,17 @@ impl Command for RecordSite {
 /// longer than any provider's timeout.
 const ANSWER_WAIT_SECS: i64 = 120;
 
+/// The site's own jobs record and deliver publications: no signed-in person
+/// does, whatever their permissions. Checked before anything is read.
+fn job_only(ctx: &Ctx) -> Result<(), CommandError> {
+    if ctx.actor.kind != ActorKind::System {
+        return Err(CommandError::Forbidden {
+            reason: "only the site's own jobs run this".to_owned(),
+        });
+    }
+    Ok(())
+}
+
 const DELIVER_PERMISSION: &str = "content:deliver";
 
 async fn set_status(
@@ -482,6 +494,7 @@ impl Command for Claim {
     type Output = Value;
 
     async fn execute(&self, ctx: &Ctx, _input: ClaimInput) -> Result<Value, CommandError> {
+        job_only(ctx)?;
         let now = ctx.clock.now().to_rfc3339();
         let mut tx = self.db.write(Self::NAME).await?;
         let lost: Vec<String> = sqlx::query_scalar(
@@ -560,6 +573,7 @@ impl Command for Finish {
     type Output = Value;
 
     async fn execute(&self, ctx: &Ctx, input: FinishInput) -> Result<Value, CommandError> {
+        job_only(ctx)?;
         let (status, event) = match input.ending {
             Ending::Sent => ("sent", "content_publication.sent"),
             Ending::Refused => ("refused", "content_publication.refused"),
