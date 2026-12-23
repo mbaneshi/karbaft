@@ -2,6 +2,7 @@
 import type { Row } from '$lib/api/daftar';
 import { whoActed } from '$lib/actors';
 import { faDigits } from '$lib/components/digits';
+import { formatJ, fromIso } from '$lib/components/jalaliCalendar';
 import { toman } from '$lib/messages/plans';
 import type { EntityRow, Revision } from '$lib/types';
 import { ORDERS } from './messages';
@@ -143,7 +144,13 @@ export function timeline(revisions: Revision[], claims: EntityRow[], data: Recor
 			add(ORDERS.events.state(stateWord(state)), state === 'cancelled' && reason ? ORDERS.cancelReason(reason) : undefined);
 		}
 		const paid = now.payment_state;
-		if (paid !== before.payment_state && (paid === 'paid' || paid === 'refunded')) add(ORDERS.events[paid]);
+		if (paid !== before.payment_state && paid === 'paid') add(ORDERS.events.paid);
+		if (paid !== before.payment_state && paid === 'refunded') {
+			const day = text(data.returned_on);
+			add(ORDERS.events.refunded, day ? ORDERS.events.returnedOn(formatJ(fromIso(day)!)) : undefined);
+		}
+		// Only closing a claim takes it back to unpaid.
+		if (paid === 'unpaid' && before.payment_state === 'claimed') add(ORDERS.events.nothingArrived);
 		if (moments.length === count) add(r.actor_kind === 'system' ? ORDERS.events.blanked : ORDERS.events.edited);
 	});
 	// A stable sort: of two things at one instant the later written stays on top.

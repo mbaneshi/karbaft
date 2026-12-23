@@ -1036,3 +1036,92 @@ async fn cancelling_keeps_a_payment_to_check_or_return_on_the_count() {
     assert_eq!(out["payment_claimed"], 2, "the claim and the money taken");
     assert!(out["oldest_hours"].as_i64().unwrap() > 24, "{out}");
 }
+
+#[tokio::test]
+async fn a_cancelled_orders_money_is_closed_by_a_person() {
+    let st = store().await;
+    let today: String = sqlx::query_scalar("SELECT date('now')")
+        .fetch_one(st.s.pool())
+        .await
+        .unwrap();
+    let close = async |id: &str, outcome: &str, day: Option<&str>| {
+        st.s.run(
+            "shop_order.close_money",
+            json!({"id": id, "outcome": outcome, "day": day}),
+        )
+        .await
+    };
+    let waiting = async || {
+        st.s.run("shop_order.waiting", json!({})).await.unwrap()["payment_claimed"].clone()
+    };
+    let claimed = async || {
+        let (id, token) = placed(&st).await;
+        claim(&st, &format!("orders/{token}"), "1234")
+            .await
+            .unwrap();
+        id
+    };
+    let cancel = async |id: &str| {
+        st.s.run("shop_order.cancel", json!({"id": id, "reason": "x"}))
+            .await
+            .unwrap();
+    };
+
+    // An order still alive is not closed this way.
+    let first = claimed().await;
+    assert!(close(&first, "nothing_arrived", None).await.is_err());
+    cancel(&first).await;
+    // Neither an agent nor a visitor.
+    for actor in [st.s.agent(), st.s.visitor()] {
+        let out =
+            st.s.run_as(
+                &actor,
+                "shop_order.close_money",
+                json!({"id": first, "outcome": "nothing_arrived"}),
+            )
+            .await;
+        assert!(out.is_err(), "{out:?}");
+    }
+    for day in [None, Some("2000-01-01"), Some("2999-01-01"), Some("امروز")] {
+        let err = close(&first, "returned", day).await.unwrap_err();
+        assert_eq!(codes(err), [("/day".to_owned(), "day".to_owned())]);
+    }
+    let second = claimed().await;
+    cancel(&second).await;
+    assert_eq!(waiting().await, 2);
+
+    let out = close(&first, "returned", Some(&today)).await.unwrap();
+    assert_eq!(out["payment_state"], "refunded");
+    assert_eq!(data(&st, &first).await["returned_on"], today.as_str());
+    let out = close(&second, "nothing_arrived", None).await.unwrap();
+    assert_eq!(out["payment_state"], "unpaid");
+    assert_eq!(waiting().await, 0);
+    for id in [&first, &second] {
+        assert!(close(id, "returned", Some(&today)).await.is_err(), "once");
+    }
+
+    // Money that arrived can be returned, not declared missing.
+    let (paid, _) = placed(&st).await;
+    st.s.run("shop_order.confirm_payment", json!({"id": paid}))
+        .await
+        .unwrap();
+    cancel(&paid).await;
+    assert!(close(&paid, "nothing_arrived", None).await.is_err());
+    close(&paid, "returned", Some(&today)).await.unwrap();
+
+    // The database holds the new moves to cancelled orders.
+    let (alive, token) = placed(&st).await;
+    claim(&st, &format!("orders/{token}"), "1234")
+        .await
+        .unwrap();
+    for to in ["unpaid", "refunded"] {
+        let out = sqlx::query(
+            "UPDATE shop_shop_order SET data = json_set(data, '$.payment_state', ?) WHERE id = ?",
+        )
+        .bind(to)
+        .bind(&alive)
+        .execute(st.s.pool())
+        .await;
+        assert!(out.is_err(), "claimed>{to}");
+    }
+}

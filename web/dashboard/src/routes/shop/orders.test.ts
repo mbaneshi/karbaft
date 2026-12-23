@@ -151,6 +151,15 @@ describe('the timeline', () => {
 		expect(cancelledFrom(revisions)).toBe('new');
 	});
 
+	it('closing a cancelled order’s money is a line: returned with its day, or nothing came', () => {
+		const cancelled = rev(2, '2026-12-22T09:00:00.000Z', { state: 'cancelled', payment_state: 'claimed' });
+		const closed = (payment_state: string) => [rev(3, '2026-12-22T10:00:00.000Z', { state: 'cancelled', payment_state }), cancelled, revisions[2]];
+		expect(timeline(closed('unpaid'), [], {})[0].what).toBe(ORDERS.events.nothingArrived);
+		const back = timeline(closed('refunded'), [], { returned_on: '2026-12-22' })[0];
+		expect(back.what).toBe(ORDERS.events.refunded);
+		expect(back.detail).toContain('۱۴۰۵');
+	});
+
 	it('a version that only carries the claim’s move is not a second «paid» line', () => {
 		const moments = timeline(
 			[rev(2, '2026-12-22T09:00:00.000Z', { state: 'confirmed', payment_state: 'claimed' }), revisions[2]],
@@ -273,6 +282,25 @@ describe('the order page', () => {
 		const scope = await show({ payment_state });
 		scope.getByRole('button', { name: ORDERS.cancel }).click();
 		expect((await screen.findByRole('dialog')).textContent).toContain(words);
+	});
+
+	it.each([
+		['claimed', [ORDERS.returnMoney, ORDERS.nothingCame]],
+		['paid', [ORDERS.returnMoney]],
+		['refunded', []]
+	])('a cancelled, %s order offers to close its money', async (payment_state, buttons) => {
+		const scope = await show({ state: 'cancelled', payment_state, cancel_reason: 'x' });
+		expect(names(scope)).toEqual(buttons);
+	});
+
+	it('records the money returned with today, or that none came', async () => {
+		const scope = await show({ state: 'cancelled', payment_state: 'claimed', cancel_reason: 'x' });
+		vi.mocked(commands.runCommand).mockResolvedValue({});
+		scope.getByRole('button', { name: ORDERS.returnMoney }).click();
+		(await screen.findByRole('button', { name: ORDERS.returnYes })).click();
+		await waitFor(() =>
+			expect(commands.runCommand).toHaveBeenCalledWith('shop_order.close_money', { id: 'o1', outcome: 'returned', day: expect.stringMatching(/^\d{4}-\d\d-\d\d$/) })
+		);
 	});
 
 	it('a move refused as no longer possible is said in words and the order is read again', async () => {

@@ -115,7 +115,11 @@ pub(crate) const SETUP: &str = "
             AND coalesce(json_extract(NEW.data, '$.cancel_reason'), '') = '')
         OR (json_extract(NEW.data, '$.payment_state') IS NOT json_extract(OLD.data, '$.payment_state')
             AND (json_extract(OLD.data, '$.payment_state') || '>' || json_extract(NEW.data, '$.payment_state'))
-                NOT IN ('unpaid>claimed', 'unpaid>paid', 'claimed>paid', 'paid>refunded'))
+                NOT IN ('unpaid>claimed', 'unpaid>paid', 'claimed>paid', 'paid>refunded')
+            -- A cancelled order's claim is closed: returned, or nothing came.
+            AND NOT (json_extract(OLD.data, '$.state') = 'cancelled'
+                     AND json_extract(OLD.data, '$.payment_state') = 'claimed'
+                     AND json_extract(NEW.data, '$.payment_state') IN ('refunded', 'unpaid')))
         OR coalesce(json_extract(NEW.data, '$.token'), '') <> ''
         OR coalesce(json_extract(NEW.data, '$.key'), '') <> ''
     )
@@ -283,6 +287,10 @@ pub struct Order {
     #[serde(default)]
     #[schemars(extend("x-label" = "زمان ثبت", "x-widget" = "text", "x-hidden" = true))]
     pub placed_at: Option<String>,
+    /// The day a cancelled order's money was given back (`YYYY-MM-DD`).
+    #[serde(default)]
+    #[schemars(length(max = 10), extend("x-label" = "روز برگشت پول", "x-widget" = "text", "x-hidden" = true))]
+    pub returned_on: String,
     #[serde(default)]
     #[schemars(extend("x-label" = "زمان پاک شدن مشخصات", "x-widget" = "text", "x-hidden" = true))]
     pub blanked_at: Option<String>,
@@ -450,6 +458,7 @@ impl Entity for Order {
             || order.state != OrderState::New
             || order.payment_state != PaymentState::Unpaid
             || !order.lines.is_empty()
+            || !order.returned_on.is_empty()
             || (order.items_rial, order.delivery_rial, order.total_rial) != (0, 0, 0)
         {
             return Err(refuse(&[("state", "computed")]));

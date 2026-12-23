@@ -188,6 +188,87 @@ impl Command for Cancel {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum MoneyOutcome {
+    /// The money was given back to the buyer.
+    Returned,
+    /// The buyer said they paid and nothing came.
+    NothingArrived,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct CloseMoneyInput {
+    pub id: String,
+    pub outcome: MoneyOutcome,
+    /// The day the money was given back (`YYYY-MM-DD`), for `returned`.
+    #[serde(default)]
+    pub day: Option<String>,
+}
+
+/// Ends the money of a cancelled order, by a person who looked at the account.
+pub struct CloseMoney {
+    pub db: Db,
+}
+
+#[async_trait]
+impl Command for CloseMoney {
+    const NAME: &'static str = "shop_order.close_money";
+    const DESCRIPTION: &'static str =
+        "On a cancelled order, record the money as returned, or as never arrived.";
+    const PERMISSION: &'static str = "shop_order:write";
+    const AUTONOMY: Autonomy = Autonomy::Never;
+    type Input = CloseMoneyInput;
+    type Output = Standing;
+
+    async fn execute(&self, ctx: &Ctx, input: CloseMoneyInput) -> Result<Standing, CommandError> {
+        let day = input.day.unwrap_or_default();
+        let now = timestamp(ctx);
+        let mut tx = self.db.write(Self::NAME).await?;
+        let (mut order, version) = load(&mut tx, &input.id).await?;
+        let owed = order.state == OrderState::Cancelled
+            && match input.outcome {
+                MoneyOutcome::Returned => matches!(
+                    order.payment_state,
+                    PaymentState::Claimed | PaymentState::Paid
+                ),
+                MoneyOutcome::NothingArrived => order.payment_state == PaymentState::Claimed,
+            };
+        if !owed {
+            return Err(refused("id", "move", "no money is open on this order"));
+        }
+        if input.outcome == MoneyOutcome::Returned {
+            // A real day, from the order's to today (a day's room for the clock's zone).
+            let fits: Option<bool> = sqlx::query_scalar(
+                "SELECT date(?1) = ?1 AND ?1 <= date(?2, '+1 day') AND ?1 >= date(?3, '-1 day')",
+            )
+            .bind(&day)
+            .bind(&now)
+            .bind(order.placed_at.as_deref().unwrap_or(&now))
+            .fetch_one(tx.conn())
+            .await
+            .map_err(other)?;
+            if fits != Some(true) {
+                return Err(refused("day", "day", "choose the day it was returned"));
+            }
+            order.payment_state = PaymentState::Refunded;
+            order.returned_on = day;
+        } else {
+            order.payment_state = PaymentState::Unpaid;
+        }
+        let standing = Standing {
+            state: order.state,
+            payment_state: order.payment_state,
+        };
+        let data = serde_json::to_value(&order).map_err(other)?;
+        tx.update(ctx, "shop_order", &input.id, data, version)
+            .await?;
+        tx.commit().await?;
+        Ok(standing)
+    }
+}
+
 #[derive(Debug, Default, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct RetentionInput {}

@@ -5,8 +5,9 @@
 	import { me } from '$lib/api/auth';
 	import { runCommand } from '$lib/api/commands';
 	import { getEntity, revisions as fetchRevisions } from '$lib/api/entities';
-	import { Badge, Button, Dialog, EmptyState, ErrorPanel, Link, Ltr, PageHeader, Skeleton, Stepper, TextField, toasts } from '$lib/components';
+	import { Badge, Button, DatePicker, Dialog, EmptyState, ErrorPanel, Link, Ltr, PageHeader, Skeleton, Stepper, TextField, toasts } from '$lib/components';
 	import { faDigits } from '$lib/components/digits';
+	import { toIso, today } from '$lib/components/jalaliCalendar';
 	import { jalali } from '$lib/jalali';
 	import { allowed } from '$lib/menu';
 	import { problemMessage } from '$lib/messages';
@@ -51,7 +52,9 @@
 	/** Why the last action did not happen, in words. */
 	let refused = $state('');
 	let busy = $state('');
-	let asking = $state<'pay' | 'delivered' | 'cancel' | null>(null);
+	let asking = $state<'pay' | 'delivered' | 'cancel' | 'return' | 'nothing' | null>(null);
+	let day = $state<string | null>(null);
+	let dayError = $state('');
 	let reason = $state('');
 	let reasonError = $state('');
 
@@ -94,6 +97,7 @@
 		busy = command;
 		refused = '';
 		reasonError = '';
+		dayError = '';
 		try {
 			await runCommand(command, { id, ...input });
 			asking = null;
@@ -105,6 +109,8 @@
 			const codes = e instanceof Problem ? (e.error_codes ?? {}) : {};
 			if (codes['/reason']) {
 				reasonError = ORDERS.reasonRequired;
+			} else if (codes['/day']) {
+				dayError = ORDERS.dayWrong;
 			} else {
 				asking = null;
 				// Someone else moved it, or the move is not allowed any more: show where it stands now.
@@ -130,6 +136,13 @@
 		void run('shop_order.cancel', { reason: reason.trim() });
 	}
 
+	function returnMoney() {
+		if (!day) {
+			dayError = ORDERS.dayWrong;
+			return;
+		}
+		void run('shop_order.close_money', { outcome: 'returned', day });
+	}
 	const stateTone = $derived(standing === 'cancelled' ? 'danger' : standing === 'delivered' ? 'success' : standing === 'new' ? 'info' : 'neutral');
 	const moneyTone = $derived(moneyCase(data) || paymentOf(data) === 'claimed' ? 'warning' : paymentOf(data) === 'paid' ? 'success' : 'neutral');
 	/** What cancelling leaves to do about money. */
@@ -203,7 +216,15 @@
 							{/if}
 						</div>
 					{:else}
-						<p class="muted">{ORDERS.nothingLeft}</p>
+						{#if !moneyCase(data)}<p class="muted">{ORDERS.nothingLeft}</p>{/if}
+					{/if}
+					{#if moneyCase(data)}
+						<div class="actions">
+							<Button variant="primary" disabled={!!busy} onclick={() => ((day = toIso(today())), (dayError = ''), (asking = 'return'))}>{ORDERS.returnMoney}</Button>
+							{#if moneyCase(data) === 'claimed'}
+								<Button variant="secondary" disabled={!!busy} onclick={() => (asking = 'nothing')}>{ORDERS.nothingCame}</Button>
+							{/if}
+						</div>
 					{/if}
 				{/if}
 			</section>
@@ -311,6 +332,25 @@
 	{#snippet actions()}
 		<Button variant="quiet" onclick={() => (asking = null)}>{ORDERS.keep}</Button>
 		<Button variant="danger" loading={!!busy} onclick={() => cancel()}>{ORDERS.cancelYes}</Button>
+	{/snippet}
+</Dialog>
+
+<Dialog
+	bind:open={() => asking === 'return', (v) => (asking = v ? 'return' : null)}
+	title={ORDERS.returnTitle}
+	description={ORDERS.returnText(toman(Number(data.total_rial ?? 0)))}
+>
+	<DatePicker id="returned-on" label={ORDERS.returnDay} bind:value={day} max={toIso(today())} error={dayError || undefined} required />
+	{#snippet actions()}
+		<Button variant="quiet" onclick={() => (asking = null)}>{ORDERS.keep}</Button>
+		<Button variant="primary" loading={!!busy} onclick={returnMoney}>{ORDERS.returnYes}</Button>
+	{/snippet}
+</Dialog>
+
+<Dialog bind:open={() => asking === 'nothing', (v) => (asking = v ? 'nothing' : null)} title={ORDERS.nothingCameTitle} description={ORDERS.nothingCameText}>
+	{#snippet actions()}
+		<Button variant="quiet" onclick={() => (asking = null)}>{ORDERS.keep}</Button>
+		<Button variant="primary" loading={!!busy} onclick={() => run('shop_order.close_money', { outcome: 'nothing_arrived' })}>{ORDERS.nothingCameYes}</Button>
 	{/snippet}
 </Dialog>
 

@@ -1603,6 +1603,19 @@ async fn prepare(w: &World, name: &str) -> Value {
         "shop_order.cancel" => {
             json!({"id": create(w, "shop_order").await, "reason": "پشیمان شد"})
         }
+        // A cancelled order whose buyer says they paid.
+        "shop_order.close_money" => {
+            let id = create(w, "shop_order").await;
+            sqlx::query(
+                "UPDATE shop_shop_order SET data = json_set(data, '$.state', 'cancelled',
+                     '$.cancel_reason', 'k1', '$.payment_state', 'claimed') WHERE id = ?",
+            )
+            .bind(&id)
+            .execute(&w.state.pool)
+            .await
+            .unwrap();
+            json!({"id": id, "outcome": "nothing_arrived"})
+        }
         "shop_order.waiting" => json!({}),
         "shop_order.note_claim" => json!({"entity_type": "shop_payment_claim",
             "entity_id": create(w, "shop_payment_claim").await,
