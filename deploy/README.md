@@ -416,6 +416,24 @@ with stub `systemctl`, `systemd-run` and `curl`, including an upgrade to a
 broken build that rolls back both binary and database, and hub upgrades
 that fail `karb-hub check` or crash-loop and roll back.
 
+### Site care: the numbers a person watches
+
+`karb-care` writes counts, sizes and times about each site to
+`/var/lib/private/karb-care/<site>/`; `karb-ctl status --json` adds them to each
+site as `care` (memory and disk use of a site are reported apart, as `usage`).
+It never keeps a line of a log or a row of a database.
+
+| job | when | what |
+|---|---|---|
+| `errors` | hourly | lines at level ERROR in 24 hours |
+| `cert` | daily | when the certificate ends, from a handshake on this host |
+| `check` | Friday 05:30 | `integrity_check` on the newest backup copy, lowest priority, never while a backup runs |
+
+A restore by `karb-ctl restore` writes its date; until then the site has never
+been proven restorable. `care-install` puts this on a host and
+`care-install --undo` takes it away and puts the earlier `karb-ctl` back. The
+sites are not restarted.
+
 ## karbaft-ops: password-free operations (OPS-1)
 
 `deploy/karbaft-ops` (installed root-owned as `/usr/local/sbin/karbaft-ops`)
@@ -1080,6 +1098,25 @@ user: `karb-offsite` writes it `0644` in a `0755` directory
 (`StateDirectoryMode=0755`); it holds only site names, backup file names and
 hashes. A missing file is reported as no offsite; an unreadable or malformed
 one is logged by kind and also reported as no offsite.
+
+### What each site uses (metering)
+
+`karb-ctl status --json` adds a `usage` object to each site; the agent carries it
+in the signed status, and the control room keeps one line per site per day
+(Tehran days) for 400 days. An older host or agent sends none and the panel says
+"not reported". A number that cannot be read is left out, never shown as 0.
+
+| Shown | Comes from | Does not count |
+|---|---|---|
+| memory now, most since the last start | `MemoryCurrent`, `MemoryPeak` of `karb@<site>`: the cgroup, file cache included, not RSS | the backup unit, the proxy, the hub |
+| limit, and "slowed" | `MemoryHigh`; `high` in the cgroup's `memory.events` | |
+| processor today | what `CPUUsageNSec` grew by between reports, against `CPUQuota` | what a run used after its last report before a restart |
+| automatic restarts today | what `NRestarts` grew by | restarts by hand, upgrades |
+| disk, database, files | `du` of the site's data directory; `karb.db` and its WAL; `storage`, `engine`, `themes`, `apps` | backup copies, files on S3 |
+
+Traffic, SMS, AI and wallet use are not in it. All the `du` calls of one status
+share 8 seconds (3 each at most); past that the disk numbers are left out. A host
+whose check-in would pass 64 KiB sends it without `usage`.
 
 ### Outbound mode: the host calls the control room
 

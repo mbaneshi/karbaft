@@ -1,0 +1,49 @@
+#!/usr/bin/env bash
+# Puts the site-care collector on a host, or takes it away again.
+#
+#   care-install          install karb-care, its timers and the new karb-ctl
+#   care-install --undo   remove them and put the earlier karb-ctl back
+#
+# Run as root from a checkout of a release. The sites are not touched.
+set -euo pipefail
+here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+SBIN_DIR=${SBIN_DIR:-/usr/local/sbin}
+SYSTEMD_DIR=${SYSTEMD_DIR:-/etc/systemd/system}
+SYSTEMCTL=${SYSTEMCTL:-systemctl}
+REQUIRE_ROOT=${REQUIRE_ROOT:-1}
+JOBS="errors cert check"
+OLD=$SBIN_DIR/karb-ctl.before-care
+
+if [[ $REQUIRE_ROOT == 1 && $(id -u) != 0 ]]; then
+	echo 'care-install: run as root' >&2
+	exit 1
+fi
+
+case ${1:-} in
+'')
+	# The first install keeps the karb-ctl that was there; a second run must
+	# not overwrite that copy with its own.
+	if [[ -f $SBIN_DIR/karb-ctl && ! -f $OLD ]]; then cp -p "$SBIN_DIR/karb-ctl" "$OLD"; fi
+	install -m 0755 "$here/karb-ctl" "$SBIN_DIR/karb-ctl"
+	install -m 0755 "$here/karb-care" "$SBIN_DIR/karb-care"
+	install -m 0644 "$here/karb-care@.service" "$SYSTEMD_DIR/"
+	for job in $JOBS; do install -m 0644 "$here/karb-care-$job.timer" "$SYSTEMD_DIR/"; done
+	"$SYSTEMCTL" daemon-reload
+	for job in $JOBS; do "$SYSTEMCTL" enable --now "karb-care-$job.timer"; done
+	echo "installed. Way back: $here/care-install --undo"
+	;;
+--undo)
+	for job in $JOBS; do
+		"$SYSTEMCTL" disable --now "karb-care-$job.timer" || true
+		rm -f "$SYSTEMD_DIR/karb-care-$job.timer"
+	done
+	rm -f "$SYSTEMD_DIR/karb-care@.service" "$SBIN_DIR/karb-care"
+	if [[ -f $OLD ]]; then mv -f "$OLD" "$SBIN_DIR/karb-ctl"; fi
+	"$SYSTEMCTL" daemon-reload
+	echo "removed. The numbers already written stay in /var/lib/private/karb-care."
+	;;
+*)
+	echo 'usage: care-install [--undo]' >&2
+	exit 2
+	;;
+esac

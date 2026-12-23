@@ -6,12 +6,12 @@
 use crate::{api::auth::CurrentUser, app::AppState, problem::Problem};
 use axum::{
     Json, Router,
-    extract::State,
+    extract::{Query, State},
     http::StatusCode,
     routing::{get, post},
 };
 use karb_core::policy::Decision;
-use karb_module_fleet::{FleetStore, HostRow, SqliteFleetStore};
+use karb_module_fleet::{FleetStore, HostRow, SiteDay, SqliteFleetStore};
 use serde_json::{Value, json};
 use std::collections::HashMap;
 
@@ -21,6 +21,7 @@ pub fn routes() -> Router<AppState> {
     // command queue are per app, carried by the `Extension`.
     Router::new()
         .route("/fleet/status", get(status))
+        .route("/fleet/usage", get(usage))
         .route("/fleet/checkin", post(crate::fleet::checkin_handler))
         .layer(axum::Extension(crate::fleet::Outbound::new()))
 }
@@ -46,6 +47,64 @@ fn not_yet(host_id: &str) -> Value {
         "report": null,
         "last_ok_at": null,
     })
+}
+
+/// A day's line as the dashboard reads it, with what is near its limit.
+fn day_json(d: &SiteDay) -> Value {
+    let mut v = json!(d);
+    v["warnings"] = json!(d.warnings());
+    v
+}
+
+/// Adds `today`, `{site: day}`, to a host's row: what each of its sites has
+/// used since midnight in Tehran. Left out when no site of it reports usage.
+async fn add_today(state: &AppState, row: &mut Value) -> Result<(), Problem> {
+    let Some(day) = karb_module_fleet::day_of(&state.clock.now().to_rfc3339()) else {
+        return Ok(());
+    };
+    let host = row["host_id"].as_str().unwrap_or_default().to_owned();
+    let lines = karb_module_fleet::of_day(&state.pool, &host, &day)
+        .await
+        .map_err(|e| Problem::internal(&e))?;
+    if !lines.is_empty() {
+        row["today"] = lines
+            .iter()
+            .map(|(site, d)| (site.clone(), day_json(d)))
+            .collect::<serde_json::Map<_, _>>()
+            .into();
+    }
+    Ok(())
+}
+
+#[derive(serde::Deserialize)]
+struct UsageQuery {
+    host: String,
+    site: String,
+}
+
+/// `GET /v1/fleet/usage?host=&site=`: `{ days }`, the last 31 days of one
+/// site, newest first. The same door as `/fleet/status`.
+async fn usage(
+    State(state): State<AppState>,
+    CurrentUser(user): CurrentUser,
+    Query(q): Query<UsageQuery>,
+) -> Result<Json<Value>, Problem> {
+    if state.config.control_room.is_none() {
+        return Err(Problem::new(
+            StatusCode::NOT_FOUND,
+            "not_found",
+            "not found",
+        ));
+    }
+    if let Decision::Deny { .. } = state.policy.check(&user, "fleet:read") {
+        return Err(Problem::forbidden());
+    }
+    let days = karb_module_fleet::month(&state.pool, &q.host, &q.site)
+        .await
+        .map_err(|e| Problem::internal(&e))?;
+    Ok(Json(
+        json!({ "days": days.iter().map(day_json).collect::<Vec<_>>() }),
+    ))
 }
 
 /// `{ stale_after_secs, hosts: [HostRow…], zone, provision_blockers }`: one
@@ -110,6 +169,9 @@ async fn status(
         v["last_seen"] = json!(seen);
         v["silent"] = json!(silent);
         hosts.push(v);
+    }
+    for h in &mut hosts {
+        add_today(&state, h).await?;
     }
     // The domain new sites get (`<site>.<zone>`), so the dashboard can build
     // a demo's address; `null` until the operator sets it.

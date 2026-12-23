@@ -116,6 +116,8 @@ start | restart)
 		touch "$STUB/running-karb-hub" ;;
 	esac ;;
 show)
+	# `status --json` asks for every site's counters in one call.
+	if [[ ${3:-} == Id,* ]]; then cat "$STUB/show-usage" 2>/dev/null || true; exit 0; fi
 	# A crash-looping hub is restarted by systemd between two reads.
 	n=$(cat "$STUB/hub-nrestarts" 2>/dev/null || echo 0)
 	if [[ $(cat "$STUB/hub-mode" 2>/dev/null) == crashloop ]]; then n=$((n + 1)); echo "$n" >"$STUB/hub-nrestarts"; fi
@@ -233,6 +235,50 @@ check "json lists alpha ready on karb-v1" jq -e '.[] | select(.site=="alpha") | 
 check "json is one array" jq -e 'type=="array"' "$T/out"
 check "status --json filters to one site" run status --json alpha
 check "json filter yields only alpha" jq -e 'length==1 and .[0].site=="alpha"' "$T/out"
+
+# --- usage (metering) ------------------------------------------------------------
+export CGROUP_ROOT=$T/cgroup
+mkdir -p "$CGROUP_ROOT/karb/alpha"
+printf 'low 0\nhigh 7\nmax 0\noom 0\n' >"$CGROUP_ROOT/karb/alpha/memory.events"
+cat >"$T/show-usage" <<'SHOW'
+Id=karb@alpha.service
+MemoryCurrent=10485760
+MemoryPeak=31457280
+MemoryHigh=67108864
+MemoryMax=100663296
+CPUUsageNSec=1500000000
+CPUQuotaPerSecUSec=500ms
+NRestarts=2
+InvocationID=0123456789abcdef0123456789abcdef
+ControlGroup=/karb/alpha
+
+Id=karb@beta.service
+MemoryCurrent=[not set]
+MemoryPeak=18446744073709551615
+MemoryHigh=infinity
+MemoryMax=infinity
+CPUUsageNSec=[not set]
+CPUQuotaPerSecUSec=infinity
+NRestarts=0
+InvocationID=
+ControlGroup=
+SHOW
+mkdir -p "$KARB_STATE/karb/alpha/storage"
+head -c 40000 /dev/zero >"$KARB_STATE/karb/alpha/storage/blob"
+ln -s / "$KARB_STATE/karb/alpha/themes"
+: >"$T/log"
+check "status --json with usage" run status --json
+usage() { jq -e ".[] | select(.site==\"$1\") | .usage | $2" "$T/out" >/dev/null; }
+check "memory, limits and processor time" usage alpha '.memory_bytes==10485760 and .memory_peak_bytes==31457280 and .memory_high_bytes==67108864 and .memory_max_bytes==100663296 and .cpu_nsec==1500000000 and .cpu_quota_percent==50'
+check "restarts, slowed count and the run" usage alpha '.restarts==2 and .memory_slowed==7 and .run=="0123456789abcdef0123456789abcdef"'
+check "disk: files counted, a planted link not followed" usage alpha '.files_bytes>=40000 and .files_bytes<1000000 and .data_bytes>=.files_bytes and .database_bytes>0'
+check "what systemd does not know is left out, not zero" usage beta 'has("memory_bytes") or has("memory_peak_bytes") or has("memory_high_bytes") or has("cpu_nsec") or has("cpu_quota_percent") or has("run") or has("memory_slowed") | not'
+check "one systemctl show for all sites" [ "$(grep -c '^systemctl show -p Id,' "$T/log")" = 1 ]
+check "out of time: disk is left out, not zero" env DU_BUDGET=0 bash "$ctl" status --json alpha
+DU_BUDGET=0 run status --json alpha
+check "no disk numbers without time" usage alpha 'has("data_bytes") or has("files_bytes") or has("database_bytes") | not'
+rm -rf "$KARB_STATE/karb/alpha/storage" "$KARB_STATE/karb/alpha/themes"
+rm -f "$T/show-usage"
 
 # --- upgrade keeps keys, recreates a missing key directory -------------------------
 printf 'KEY\n' >"$KARB_ETC/alpha.d/kavenegar.key"

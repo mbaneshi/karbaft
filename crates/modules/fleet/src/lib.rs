@@ -19,6 +19,7 @@
 mod demo;
 mod request;
 mod store;
+mod usage;
 
 pub use demo::{
     CHECK_CAUSE, CheckResult, Demo, DemoRefused, DemoRow, LastCheck, code as demo_code, demo_of,
@@ -29,6 +30,7 @@ pub use request::{
     StopWaiting, Suspend,
 };
 pub use store::{FleetStore, HostRow, RequestRow, SETUP, SqliteFleetStore, active_requests};
+pub use usage::{KEEP_DAYS, MONTH_DAYS, SiteDay, day_of, month, of_day};
 
 use karb_core::sdk::{Entity, Module, ModuleBuilder, Value, anyhow, sqlx};
 use schemars::JsonSchema;
@@ -48,7 +50,7 @@ pub enum Brand {
 /// A site we run for a customer.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[schemars(extend(
-    "x-order" = ["site_id", "host_id", "business_id", "brand", "domain", "notes"],
+    "x-order" = ["site_id", "host_id", "business_id", "brand", "domain", "domain_expires_on", "notes"],
     "x-icon" = "database",
     "x-section" = "audience",
     "x-description" = "سایت‌هایی که برای مشتری‌ها می‌سازیم و نگه می‌داریم، با سرور و دامنهٔ هر کدام."
@@ -69,6 +71,13 @@ pub struct CustomerSite {
     pub brand: Brand,
     #[schemars(length(min = 1, max = 253), extend("x-label" = "دامنه", "x-widget" = "text"))]
     pub domain: String,
+    /// Typed by a person: a host cannot know when a domain ends.
+    #[serde(default)]
+    #[schemars(
+        regex(pattern = r"^\d{4}-\d{2}-\d{2}$"),
+        extend("x-label" = "پایان دامنه", "x-widget" = "date", "x-hint" = "اگر نمی‌دانید خالی بگذارید.")
+    )]
+    pub domain_expires_on: Option<String>,
     #[serde(default)]
     #[schemars(length(max = 4000), extend("x-label" = "یادداشت", "x-widget" = "textarea"))]
     pub notes: Option<String>,
@@ -85,8 +94,24 @@ impl Entity for CustomerSite {
         "business_id",
         "brand",
         "domain",
+        "domain_expires_on",
         "notes",
     ];
+
+    fn check(data: &Value) -> Vec<(String, String)> {
+        match data["domain_expires_on"].as_str() {
+            Some(day) if !day.is_empty() && !real_day(day) => {
+                vec![("/domain_expires_on".to_owned(), "date".to_owned())]
+            }
+            _ => Vec::new(),
+        }
+    }
+}
+
+/// Whether `day` is a day of the calendar, written `YYYY-MM-DD` in full.
+fn real_day(day: &str) -> bool {
+    chrono::NaiveDate::parse_from_str(day, "%Y-%m-%d")
+        .is_ok_and(|d| d.format("%Y-%m-%d").to_string() == day)
 }
 
 /// Where a site request is. `suspending` and `resuming` are the two
@@ -456,6 +481,7 @@ impl Module for Fleet {
         m.entity::<SiteRequest>();
         m.entity::<Demo>();
         m.setup(store::SETUP);
+        m.setup(usage::SETUP);
         m.setup(demo::SETUP);
         m.command_with(|db| RequestSite { db });
         m.command_with(|db| Accept { db });
