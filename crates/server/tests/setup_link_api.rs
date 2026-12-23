@@ -119,6 +119,9 @@ async fn api_setup_refuses_expired_weak_and_unknown() {
     assert_eq!(s, StatusCode::OK);
 }
 
+// The command-line tests run `karb` beside a live site, as an operator does.
+// They have two threads: on one, waiting for the command would stop that site
+// in the middle of a write, and the command would wait for the lock in vain.
 fn write_config(dir: &Path) -> PathBuf {
     let path = dir.join("site.toml");
     std::fs::write(
@@ -132,7 +135,7 @@ fn write_config(dir: &Path) -> PathBuf {
     path
 }
 
-#[tokio::test]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn cli_create_owner_prints_only_the_token() {
     let dir = tempfile::tempdir().unwrap();
     let cfg = write_config(dir.path());
@@ -181,10 +184,12 @@ async fn cli_create_owner_prints_only_the_token() {
         .get_output()
         .clone();
     assert!(out.stdout.is_empty());
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(!stderr.contains("locked"), "refused by the name: {stderr}");
 }
 
 /// #355: `karb user setup-link` as the job runner's `relink` verb calls it.
-#[tokio::test]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn cli_setup_link_replaces_an_unused_link_and_refuses_an_active_owner() {
     let dir = tempfile::tempdir().unwrap();
     let cfg = write_config(dir.path());
@@ -225,7 +230,8 @@ async fn cli_setup_link_replaces_an_unused_link_and_refuses_an_active_owner() {
 
     // The owner is in: exit 3, nothing on stdout.
     let out = run(&["setup-link", "owner"]);
-    assert_eq!(out.status.code(), Some(3));
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert_eq!(out.status.code(), Some(3), "{stderr}");
     assert!(out.stdout.is_empty());
     // An unknown user is an ordinary failure, not the "needs no link" code.
     let out = run(&["setup-link", "nobody"]);
@@ -266,7 +272,7 @@ fn cli_create_owner_needs_setup_link() {
 
 /// #192: `create-owner --phone` makes the owner with a verified phone, so
 /// the owner signs in by code; no setup link is needed and none is printed.
-#[tokio::test]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn cli_create_owner_with_a_phone_needs_no_link() {
     let dir = tempfile::tempdir().unwrap();
     let cfg = write_config(dir.path());
@@ -305,7 +311,7 @@ async fn cli_create_owner_with_a_phone_needs_no_link() {
     assert_eq!(links, 0);
 }
 
-#[tokio::test]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn cli_create_owner_with_a_phone_and_a_link_prints_the_token() {
     let dir = tempfile::tempdir().unwrap();
     let cfg = write_config(dir.path());
@@ -356,7 +362,7 @@ fn cli_create_owner_refuses_a_bad_phone_and_creates_nothing() {
 }
 
 /// #192 break-glass: `user set-phone <username> <phone>` on the host.
-#[tokio::test]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn cli_set_phone() {
     let dir = tempfile::tempdir().unwrap();
     let cfg = write_config(dir.path());
