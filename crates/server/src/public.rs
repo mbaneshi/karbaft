@@ -1121,7 +1121,7 @@ async fn has_published_post(state: &AppState) -> bool {
     })
 }
 
-pub(crate) async fn published_posts(state: &AppState) -> anyhow::Result<Vec<Post>> {
+async fn published_posts(state: &AppState) -> anyhow::Result<Vec<Post>> {
     let mut conn = state.pool.acquire().await?;
     published_posts_on(&mut conn).await
 }
@@ -1308,7 +1308,7 @@ async fn static_file(
 
 const STATIC_CACHE: &str = "public, max-age=86400";
 
-fn static_etag(bytes: &[u8]) -> String {
+pub(crate) fn static_etag(bytes: &[u8]) -> String {
     use sha2::{Digest, Sha256};
     let d = Sha256::digest(bytes);
     let hex: String = d[..12].iter().map(|b| format!("{b:02x}")).collect();
