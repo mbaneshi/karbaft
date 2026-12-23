@@ -1,6 +1,6 @@
 # Payment for a module's own record (design)
 
-Status: design for review. No code yet. The kernel part adds a migration and needs the founder's `core-change` label.
+Status: design reviewed; code follows in two pull requests. The kernel part adds a migration and needs the founder's `core-change` label.
 
 ## Whose money, and who is offered it
 
@@ -26,6 +26,7 @@ Status: design for review. No code yet. The kernel part adds a migration and nee
 - **The amount comes from the record**, read by the server. Nothing from the page sets it. While an attempt is open, the order's lines and total do not change.
 - **One open attempt per record**, held by a unique index. A second press gets the same attempt back.
 - **Paid means verified by the gateway**, for our reference, with the gateway's amount equal to the intent's. The record's amount is compared inside the hook, because an order may have changed after an attempt expired. Amounts are rial everywhere inside; toman is only on screen.
+- **A different amount or reference.** When the gateway's amount or reference differs from ours, the attempt is verified and listed for the owner, and the order is not paid.
 - **Once.** A second verify, callback or pass changes nothing.
 - **Verified at once.** The callback verifies straight away, and the every-minute pass verifies a payment it finds paid and not verified; it never only expires it.
 - **Money the gateway has sent back is never "paid".** Where the gateway reports a payment as refunded (15), being refunded (16) or reversed (18), the order says the money went back. For a payment already recorded, the owner can ask the gateway again from the order.
