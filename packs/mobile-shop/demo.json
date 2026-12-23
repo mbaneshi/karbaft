@@ -70,6 +70,518 @@
       }
     },
     {
+      "type": "shop_product",
+      "key": "galaxy-a55-128",
+      "data": {
+        "name": "سامسونگ گلکسی A55 با حافظهٔ ۱۲۸ گیگابایت",
+        "slug": "galaxy-a55-128",
+        "code": "SM-A55-128",
+        "category": "@phones",
+        "price_rial": 315000000,
+        "in_stock": true,
+        "photos": [
+          {
+            "image": "media/galaxy-a55-128-1.webp",
+            "alt": "سامسونگ گلکسی A55 با حافظهٔ ۱۲۸ گیگابایت، نمای جلو"
+          },
+          {
+            "image": "media/galaxy-a55-128-2.webp",
+            "alt": "سامسونگ گلکسی A55 با حافظهٔ ۱۲۸ گیگابایت، نمای پشت"
+          },
+          {
+            "image": "media/galaxy-a55-128-3.webp",
+            "alt": "سامسونگ گلکسی A55 با حافظهٔ ۱۲۸ گیگابایت، جلو و پشت کنار هم"
+          }
+        ],
+        "description": "صفحه‌نمایش ۶٫۶ اینچی، دوربین ۵۰ مگاپیکسلی و باتری ۵۰۰۰ میلی‌آمپرساعتی.",
+        "attributes": [
+          {
+            "key": "brand",
+            "value": "سامسونگ"
+          },
+          {
+            "key": "storage",
+            "value": "128"
+          },
+          {
+            "key": "colour",
+            "value": "سرمه‌ای"
+          },
+          {
+            "key": "dual_sim",
+            "value": "بله"
+          },
+          {
+            "key": "imei_tracked",
+            "value": "بله"
+          },
+          {
+            "key": "warranty",
+            "value": "18"
+          }
+        ],
+        "published": true
+      }
+    },
+    {
+      "type": "shop_product",
+      "key": "galaxy-a55-256",
+      "data": {
+        "name": "سامسونگ گلکسی A55 با حافظهٔ ۲۵۶ گیگابایت",
+        "slug": "galaxy-a55-256",
+        "code": "SM-A55-256",
+        "category": "@phones",
+        "price_rial": 365000000,
+        "in_stock": true,
+        "photos": [
+          {
+            "image": "media/galaxy-a55-256-1.webp",
+            "alt": "سامسونگ گلکسی A55 با حافظهٔ ۲۵۶ گیگابایت، نمای جلو"
+          },
+          {
+            "image": "media/galaxy-a55-256-2.webp",
+            "alt": "سامسونگ گلکسی A55 با حافظهٔ ۲۵۶ گیگابایت، نمای پشت"
+          },
+          {
+            "image": "media/galaxy-a55-256-3.webp",
+            "alt": "سامسونگ گلکسی A55 با حافظهٔ ۲۵۶ گیگابایت، جلو و پشت کنار هم"
+          }
+        ],
+        "description": "همان گلکسی A55 با حافظهٔ بیشتر برای عکس‌ها و فیلم‌ها.",
+        "attributes": [
+          {
+            "key": "brand",
+            "value": "سامسونگ"
+          },
+          {
+            "key": "storage",
+            "value": "۲۵۶"
+          },
+          {
+            "key": "colour",
+            "value": "مشکی"
+          },
+          {
+            "key": "dual_sim",
+            "value": "بله"
+          },
+          {
+            "key": "imei_tracked",
+            "value": "بله"
+          },
+          {
+            "key": "warranty",
+            "value": "18"
+          }
+        ],
+        "published": true
+      }
+    },
+    {
+      "type": "shop_product",
+      "key": "iphone-13-128",
+      "data": {
+        "name": "اپل آیفون ۱۳ با حافظهٔ ۱۲۸ گیگابایت",
+        "slug": "iphone-13-128",
+        "code": "IP13-128",
+        "category": "@phones",
+        "price_rial": 540000000,
+        "in_stock": true,
+        "photos": [
+          {
+            "image": "media/iphone-13-128-1.webp",
+            "alt": "اپل آیفون ۱۳ با حافظهٔ ۱۲۸ گیگابایت، نمای جلو"
+          },
+          {
+            "image": "media/iphone-13-128-2.webp",
+            "alt": "اپل آیفون ۱۳ با حافظهٔ ۱۲۸ گیگابایت، نمای پشت"
+          },
+          {
+            "image": "media/iphone-13-128-3.webp",
+            "alt": "اپل آیفون ۱۳ با حافظهٔ ۱۲۸ گیگابایت، جلو و پشت کنار هم"
+          }
+        ],
+        "description": "آیفون ۱۳ با یک سیم‌کارت؛ آکبند، همراه جعبه و کابل (نمونه).",
+        "attributes": [
+          {
+            "key": "brand",
+            "value": "اپل"
+          },
+          {
+            "key": "storage",
+            "value": "128"
+          },
+          {
+            "key": "colour",
+            "value": "سفید"
+          },
+          {
+            "key": "dual_sim",
+            "value": "خیر"
+          },
+          {
+            "key": "imei_tracked",
+            "value": "بله"
+          },
+          {
+            "key": "warranty",
+            "value": "12"
+          }
+        ],
+        "published": true
+      }
+    },
+    {
+      "type": "shop_product",
+      "key": "iphone-15-256",
+      "data": {
+        "name": "اپل آیفون ۱۵ با حافظهٔ ۲۵۶ گیگابایت",
+        "slug": "iphone-15-256",
+        "code": "IP15-256",
+        "category": "@phones",
+        "price_rial": 920000000,
+        "in_stock": false,
+        "photos": [
+          {
+            "image": "media/iphone-15-256-1.webp",
+            "alt": "اپل آیفون ۱۵ با حافظهٔ ۲۵۶ گیگابایت، نمای جلو"
+          },
+          {
+            "image": "media/iphone-15-256-2.webp",
+            "alt": "اپل آیفون ۱۵ با حافظهٔ ۲۵۶ گیگابایت، نمای پشت"
+          },
+          {
+            "image": "media/iphone-15-256-3.webp",
+            "alt": "اپل آیفون ۱۵ با حافظهٔ ۲۵۶ گیگابایت، جلو و پشت کنار هم"
+          }
+        ],
+        "description": "آیفون ۱۵ با درگاه Type-C و دوربین ۴۸ مگاپیکسلی.",
+        "attributes": [
+          {
+            "key": "brand",
+            "value": "اپل"
+          },
+          {
+            "key": "storage",
+            "value": "256"
+          },
+          {
+            "key": "colour",
+            "value": "آبی"
+          },
+          {
+            "key": "dual_sim",
+            "value": "بله"
+          },
+          {
+            "key": "imei_tracked",
+            "value": "بله"
+          },
+          {
+            "key": "warranty",
+            "value": "18"
+          }
+        ],
+        "published": true
+      }
+    },
+    {
+      "type": "shop_product",
+      "key": "redmi-note-13-128",
+      "data": {
+        "name": "شیائومی ردمی نوت ۱۳ با حافظهٔ ۱۲۸ گیگابایت",
+        "slug": "redmi-note-13-128",
+        "code": "RN13-128",
+        "category": "@phones",
+        "price_rial": 125000000,
+        "in_stock": true,
+        "photos": [
+          {
+            "image": "media/redmi-note-13-128-1.webp",
+            "alt": "شیائومی ردمی نوت ۱۳ با حافظهٔ ۱۲۸ گیگابایت، نمای جلو"
+          },
+          {
+            "image": "media/redmi-note-13-128-2.webp",
+            "alt": "شیائومی ردمی نوت ۱۳ با حافظهٔ ۱۲۸ گیگابایت، نمای پشت"
+          },
+          {
+            "image": "media/redmi-note-13-128-3.webp",
+            "alt": "شیائومی ردمی نوت ۱۳ با حافظهٔ ۱۲۸ گیگابایت، جلو و پشت کنار هم"
+          }
+        ],
+        "description": "گوشی اقتصادی با صفحه‌نمایش امولد و شارژ سریع ۳۳ وات.",
+        "attributes": [
+          {
+            "key": "brand",
+            "value": "شیائومی"
+          },
+          {
+            "key": "storage",
+            "value": "128"
+          },
+          {
+            "key": "colour",
+            "value": "سبز"
+          },
+          {
+            "key": "dual_sim",
+            "value": "بله"
+          },
+          {
+            "key": "imei_tracked",
+            "value": "بله"
+          },
+          {
+            "key": "warranty",
+            "value": "18"
+          }
+        ],
+        "published": true
+      }
+    },
+    {
+      "type": "shop_product",
+      "key": "poco-x6-pro-256",
+      "data": {
+        "name": "شیائومی پوکو X6 پرو با حافظهٔ ۲۵۶ گیگابایت",
+        "slug": "poco-x6-pro-256",
+        "code": "POCO-X6P-256",
+        "category": "@phones",
+        "price_rial": 225000000,
+        "in_stock": true,
+        "photos": [
+          {
+            "image": "media/poco-x6-pro-256-1.webp",
+            "alt": "شیائومی پوکو X6 پرو با حافظهٔ ۲۵۶ گیگابایت، نمای جلو"
+          },
+          {
+            "image": "media/poco-x6-pro-256-2.webp",
+            "alt": "شیائومی پوکو X6 پرو با حافظهٔ ۲۵۶ گیگابایت، نمای پشت"
+          },
+          {
+            "image": "media/poco-x6-pro-256-3.webp",
+            "alt": "شیائومی پوکو X6 پرو با حافظهٔ ۲۵۶ گیگابایت، جلو و پشت کنار هم"
+          }
+        ],
+        "description": "پردازندهٔ پرقدرت برای بازی و صفحه‌نمایش ۱۲۰ هرتزی.",
+        "attributes": [
+          {
+            "key": "brand",
+            "value": "شیائومی"
+          },
+          {
+            "key": "storage",
+            "value": "256"
+          },
+          {
+            "key": "colour",
+            "value": "زرد"
+          },
+          {
+            "key": "dual_sim",
+            "value": "بله"
+          },
+          {
+            "key": "imei_tracked",
+            "value": "بله"
+          },
+          {
+            "key": "warranty",
+            "value": "18"
+          }
+        ],
+        "published": true
+      }
+    },
+    {
+      "type": "shop_product",
+      "key": "case-galaxy-a55",
+      "data": {
+        "name": "قاب سیلیکونی گلکسی A55",
+        "slug": "case-galaxy-a55",
+        "code": "CASE-A55-SIL",
+        "category": "@accessories",
+        "price_rial": 2500000,
+        "in_stock": true,
+        "photos": [
+          {
+            "image": "media/case-galaxy-a55-1.webp",
+            "alt": "قاب سیلیکونی گلکسی A55، قاب از پشت"
+          },
+          {
+            "image": "media/case-galaxy-a55-2.webp",
+            "alt": "قاب سیلیکونی گلکسی A55، قاب کنار گوشی"
+          }
+        ],
+        "description": "قاب نرم و ضدلغزش با لبهٔ برجسته دور دوربین.",
+        "attributes": [
+          {
+            "key": "kind",
+            "value": "قاب"
+          },
+          {
+            "key": "compatible_with",
+            "value": "سامسونگ گلکسی A55"
+          }
+        ],
+        "published": true
+      }
+    },
+    {
+      "type": "shop_product",
+      "key": "charger-samsung-25w",
+      "data": {
+        "name": "شارژر ۲۵ وات سامسونگ",
+        "slug": "charger-samsung-25w",
+        "code": "CHG-SM-25W",
+        "category": "@accessories",
+        "price_rial": 6900000,
+        "in_stock": true,
+        "photos": [
+          {
+            "image": "media/charger-samsung-25w-1.webp",
+            "alt": "شارژر ۲۵ وات سامسونگ، شارژر و کابل"
+          },
+          {
+            "image": "media/charger-samsung-25w-2.webp",
+            "alt": "شارژر ۲۵ وات سامسونگ، کابل جمع‌شده"
+          }
+        ],
+        "description": "شارژر دیواری اصلی با کابل Type-C به Type-C.",
+        "attributes": [
+          {
+            "key": "kind",
+            "value": "شارژر"
+          },
+          {
+            "key": "compatible_with",
+            "value": "گوشی‌های دارای درگاه Type-C"
+          }
+        ],
+        "published": true
+      }
+    },
+    {
+      "type": "shop_product",
+      "key": "redmi-buds-5",
+      "data": {
+        "name": "هندزفری بلوتوثی ردمی بادز ۵",
+        "slug": "redmi-buds-5",
+        "code": "RB5-BLK",
+        "category": "@accessories",
+        "price_rial": 14500000,
+        "in_stock": true,
+        "photos": [
+          {
+            "image": "media/redmi-buds-5-1.webp",
+            "alt": "هندزفری بلوتوثی ردمی بادز ۵، هندزفری در قاب شارژ"
+          },
+          {
+            "image": "media/redmi-buds-5-2.webp",
+            "alt": "هندزفری بلوتوثی ردمی بادز ۵، دو گوشی هندزفری"
+          }
+        ],
+        "description": "هندزفری بی‌سیم با حذف نویز و تا ۱۰ ساعت پخش با هر بار شارژ.",
+        "attributes": [
+          {
+            "key": "kind",
+            "value": "هندزفری"
+          },
+          {
+            "key": "compatible_with",
+            "value": "همهٔ گوشی‌های بلوتوث‌دار"
+          }
+        ],
+        "published": true
+      }
+    },
+    {
+      "type": "shop_product",
+      "key": "glass-iphone-13",
+      "data": {
+        "name": "محافظ صفحهٔ شیشه‌ای آیفون ۱۳",
+        "slug": "glass-iphone-13",
+        "code": "GLS-IP13",
+        "category": "@accessories",
+        "price_rial": 1800000,
+        "in_stock": true,
+        "photos": [
+          {
+            "image": "media/glass-iphone-13-1.webp",
+            "alt": "محافظ صفحهٔ شیشه‌ای آیفون ۱۳، محافظ روی صفحهٔ گوشی"
+          },
+          {
+            "image": "media/glass-iphone-13-2.webp",
+            "alt": "محافظ صفحهٔ شیشه‌ای آیفون ۱۳، چند لایهٔ محافظ"
+          }
+        ],
+        "description": "شیشهٔ ضدخش تمام‌صفحه.",
+        "attributes": [
+          {
+            "key": "kind",
+            "value": "محافظ صفحه"
+          },
+          {
+            "key": "compatible_with",
+            "value": "آیفون ۱۳ و ۱۳ پرو"
+          }
+        ],
+        "published": true
+      }
+    },
+    {
+      "type": "shop_product",
+      "key": "screen-replacement",
+      "data": {
+        "name": "تعویض صفحه‌نمایش گوشی",
+        "slug": "screen-replacement",
+        "code": "REP-LCD",
+        "category": "@repairs",
+        "price_rial": 0,
+        "in_stock": true,
+        "photos": [
+          {
+            "image": "media/screen-replacement-1.webp",
+            "alt": "تعویض صفحه‌نمایش گوشی، گوشی با صفحهٔ شکسته و آچار"
+          }
+        ],
+        "description": "هزینه به مدل گوشی بستگی دارد؛ برای اطلاع از قیمت تماس بگیرید.",
+        "attributes": [
+          {
+            "key": "duration",
+            "value": "یک تا دو روز کاری"
+          }
+        ],
+        "published": true
+      }
+    },
+    {
+      "type": "shop_product",
+      "key": "battery-replacement",
+      "data": {
+        "name": "تعویض باتری گوشی",
+        "slug": "battery-replacement",
+        "code": "REP-BAT",
+        "category": "@repairs",
+        "price_rial": 0,
+        "in_stock": true,
+        "photos": [
+          {
+            "image": "media/battery-replacement-1.webp",
+            "alt": "تعویض باتری گوشی، باتری گوشی و آچار"
+          }
+        ],
+        "description": "تعویض باتری؛ برای اطلاع از قیمت تماس بگیرید.",
+        "attributes": [
+          {
+            "key": "duration",
+            "value": "پس از بررسی"
+          }
+        ],
+        "published": true
+      }
+    },
+    {
       "type": "lead",
       "key": "demo-lead-1",
       "data": {

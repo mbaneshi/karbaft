@@ -80,6 +80,374 @@
       }
     },
     {
+      "type": "shop_product",
+      "key": "kashk-bademjan",
+      "data": {
+        "name": "کشک بادمجان",
+        "slug": "kashk-bademjan",
+        "code": "RS-01",
+        "category": "@starter",
+        "price_rial": 3200000,
+        "in_stock": true,
+        "photos": [
+          {
+            "image": "media/kashk-bademjan-1.webp",
+            "alt": "کشک بادمجان، نمای بالا"
+          },
+          {
+            "image": "media/kashk-bademjan-2.webp",
+            "alt": "کشک بادمجان، از نزدیک"
+          }
+        ],
+        "description": "بادمجان کبابی، کشک محلی، نعناداغ و گردو.",
+        "attributes": [
+          {
+            "key": "serving",
+            "value": "۲ نفر"
+          }
+        ],
+        "published": true
+      }
+    },
+    {
+      "type": "shop_product",
+      "key": "mirza-ghasemi",
+      "data": {
+        "name": "میرزاقاسمی",
+        "slug": "mirza-ghasemi",
+        "code": "RS-02",
+        "category": "@starter",
+        "price_rial": 2900000,
+        "in_stock": true,
+        "photos": [
+          {
+            "image": "media/mirza-ghasemi-1.webp",
+            "alt": "میرزاقاسمی، نمای بالا"
+          },
+          {
+            "image": "media/mirza-ghasemi-2.webp",
+            "alt": "میرزاقاسمی، از نزدیک"
+          }
+        ],
+        "description": "بادمجان دودی، گوجه، سیر و تخم‌مرغ به سبک گیلانی.",
+        "attributes": [
+          {
+            "key": "serving",
+            "value": "۲ نفر"
+          }
+        ],
+        "published": true
+      }
+    },
+    {
+      "type": "shop_product",
+      "key": "salad-shirazi",
+      "data": {
+        "name": "سالاد شیرازی",
+        "slug": "salad-shirazi",
+        "code": "RS-03",
+        "category": "@starter",
+        "price_rial": 1500000,
+        "in_stock": true,
+        "photos": [
+          {
+            "image": "media/salad-shirazi-1.webp",
+            "alt": "سالاد شیرازی، نمای بالا"
+          }
+        ],
+        "description": "خیار، گوجه، پیاز، آبغوره و نعنای خشک.",
+        "attributes": [
+          {
+            "key": "serving",
+            "value": "۱ نفر"
+          }
+        ],
+        "published": true
+      }
+    },
+    {
+      "type": "shop_product",
+      "key": "koobideh",
+      "data": {
+        "name": "چلوکباب کوبیده",
+        "slug": "koobideh",
+        "code": "RS-04",
+        "category": "@mains",
+        "price_rial": 6800000,
+        "in_stock": true,
+        "photos": [
+          {
+            "image": "media/koobideh-1.webp",
+            "alt": "چلوکباب کوبیده، بشقاب غذا"
+          },
+          {
+            "image": "media/koobideh-2.webp",
+            "alt": "چلوکباب کوبیده، از نزدیک"
+          }
+        ],
+        "description": "دو سیخ کوبیدهٔ گوسفندی با برنج ایرانی و گوجهٔ کبابی.",
+        "attributes": [
+          {
+            "key": "weight",
+            "value": "۲۸۰"
+          },
+          {
+            "key": "side",
+            "value": "برنج، گوجه، کره"
+          }
+        ],
+        "published": true
+      }
+    },
+    {
+      "type": "shop_product",
+      "key": "joojeh",
+      "data": {
+        "name": "چلوجوجه‌کباب",
+        "slug": "joojeh",
+        "code": "RS-05",
+        "category": "@mains",
+        "price_rial": 5900000,
+        "in_stock": true,
+        "photos": [
+          {
+            "image": "media/joojeh-1.webp",
+            "alt": "چلوجوجه‌کباب، بشقاب غذا"
+          },
+          {
+            "image": "media/joojeh-2.webp",
+            "alt": "چلوجوجه‌کباب، از نزدیک"
+          }
+        ],
+        "description": "سینهٔ مرغ زعفرانی با برنج و گوجهٔ کبابی.",
+        "attributes": [
+          {
+            "key": "weight",
+            "value": "۳۵۰"
+          },
+          {
+            "key": "side",
+            "value": "برنج، گوجه"
+          }
+        ],
+        "published": true
+      }
+    },
+    {
+      "type": "shop_product",
+      "key": "barg",
+      "data": {
+        "name": "چلوکباب برگ",
+        "slug": "barg",
+        "code": "RS-06",
+        "category": "@mains",
+        "price_rial": 9800000,
+        "in_stock": true,
+        "photos": [
+          {
+            "image": "media/barg-1.webp",
+            "alt": "چلوکباب برگ، بشقاب غذا"
+          },
+          {
+            "image": "media/barg-2.webp",
+            "alt": "چلوکباب برگ، از نزدیک"
+          }
+        ],
+        "description": "فیلهٔ گوسفندی با برنج ایرانی.",
+        "attributes": [
+          {
+            "key": "weight",
+            "value": "۲۵۰"
+          },
+          {
+            "key": "side",
+            "value": "برنج، گوجه، کره"
+          }
+        ],
+        "published": true
+      }
+    },
+    {
+      "type": "shop_product",
+      "key": "ghormeh",
+      "data": {
+        "name": "خورش قورمه‌سبزی",
+        "slug": "ghormeh",
+        "code": "RS-07",
+        "category": "@mains",
+        "price_rial": 5200000,
+        "in_stock": true,
+        "photos": [
+          {
+            "image": "media/ghormeh-1.webp",
+            "alt": "خورش قورمه‌سبزی، خورش با برنج"
+          },
+          {
+            "image": "media/ghormeh-2.webp",
+            "alt": "خورش قورمه‌سبزی، کاسهٔ خورش از نزدیک"
+          }
+        ],
+        "description": "سبزی تازه، لوبیا قرمز و گوشت گوسفندی، با برنج.",
+        "attributes": [
+          {
+            "key": "weight",
+            "value": "۱۵۰"
+          },
+          {
+            "key": "side",
+            "value": "برنج"
+          }
+        ],
+        "published": true
+      }
+    },
+    {
+      "type": "shop_product",
+      "key": "fesenjan",
+      "data": {
+        "name": "خورش فسنجان",
+        "slug": "fesenjan",
+        "code": "RS-08",
+        "category": "@mains",
+        "price_rial": 5600000,
+        "in_stock": true,
+        "photos": [
+          {
+            "image": "media/fesenjan-1.webp",
+            "alt": "خورش فسنجان، خورش با برنج"
+          },
+          {
+            "image": "media/fesenjan-2.webp",
+            "alt": "خورش فسنجان، کاسهٔ خورش از نزدیک"
+          }
+        ],
+        "description": "گردو و رب انار با مرغ، با برنج.",
+        "attributes": [
+          {
+            "key": "weight",
+            "value": "۲۰۰"
+          },
+          {
+            "key": "side",
+            "value": "برنج"
+          }
+        ],
+        "published": true
+      }
+    },
+    {
+      "type": "shop_product",
+      "key": "doogh",
+      "data": {
+        "name": "دوغ",
+        "slug": "doogh",
+        "code": "RS-09",
+        "category": "@drink",
+        "price_rial": 600000,
+        "in_stock": true,
+        "photos": [
+          {
+            "image": "media/doogh-1.webp",
+            "alt": "دوغ، لیوان نوشیدنی"
+          }
+        ],
+        "description": "دوغ گازدار با پونهٔ کوهی.",
+        "attributes": [
+          {
+            "key": "size",
+            "value": "بزرگ"
+          }
+        ],
+        "published": true
+      }
+    },
+    {
+      "type": "shop_product",
+      "key": "sharbat",
+      "data": {
+        "name": "شربت بیدمشک",
+        "slug": "sharbat",
+        "code": "RS-10",
+        "category": "@drink",
+        "price_rial": 900000,
+        "in_stock": true,
+        "photos": [
+          {
+            "image": "media/sharbat-1.webp",
+            "alt": "شربت بیدمشک، لیوان نوشیدنی"
+          }
+        ],
+        "description": "شربت خنک بیدمشک با تخم‌شربتی.",
+        "attributes": [
+          {
+            "key": "size",
+            "value": "کوچک"
+          }
+        ],
+        "published": true
+      }
+    },
+    {
+      "type": "shop_product",
+      "key": "faloodeh",
+      "data": {
+        "name": "فالوده شیرازی",
+        "slug": "faloodeh",
+        "code": "RS-11",
+        "category": "@dessert",
+        "price_rial": 1400000,
+        "in_stock": true,
+        "photos": [
+          {
+            "image": "media/faloodeh-1.webp",
+            "alt": "فالوده شیرازی، کاسهٔ دسر"
+          },
+          {
+            "image": "media/faloodeh-2.webp",
+            "alt": "فالوده شیرازی، از نزدیک"
+          }
+        ],
+        "description": "فالودهٔ یخی با آب‌لیمو و شربت آلبالو.",
+        "attributes": [
+          {
+            "key": "serving",
+            "value": "۱ نفر"
+          }
+        ],
+        "published": true
+      }
+    },
+    {
+      "type": "shop_product",
+      "key": "sholeh-zard",
+      "data": {
+        "name": "شله‌زرد",
+        "slug": "sholeh-zard",
+        "code": "RS-12",
+        "category": "@dessert",
+        "price_rial": 1200000,
+        "in_stock": true,
+        "photos": [
+          {
+            "image": "media/sholeh-zard-1.webp",
+            "alt": "شله‌زرد، کاسهٔ دسر"
+          },
+          {
+            "image": "media/sholeh-zard-2.webp",
+            "alt": "شله‌زرد، از نزدیک"
+          }
+        ],
+        "description": "شله‌زرد زعفرانی با دارچین و پستهٔ خلال.",
+        "attributes": [
+          {
+            "key": "serving",
+            "value": "۱ نفر"
+          }
+        ],
+        "published": true
+      }
+    },
+    {
       "type": "lead",
       "key": "demo-lead-1",
       "data": {
