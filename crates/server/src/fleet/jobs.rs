@@ -407,10 +407,14 @@ impl Follower<'_> {
         let mut next = row.data.clone();
         next.state = RequestState::Failed;
         next.waiting = None;
-        // A host had the job: something may be there under the name.
-        next.holds_name |= row.data.state != RequestState::Accepted;
+        // The host is gone from the config with the job: something may be
+        // there under the name.
+        next.holds_name |= step == NO_HOST && row.data.state != RequestState::Accepted;
         next.failed_step = Some(match row.data.state {
             RequestState::Accepted => step.to_owned(),
+            // A suspend or resume is named after itself, as in `apply`: it
+            // is not a build to send again.
+            s @ (RequestState::Suspending | RequestState::Resuming) => done_step(s).to_owned(),
             _ => format!("{step}_later"),
         });
         self.save(row, next).await;

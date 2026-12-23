@@ -153,6 +153,7 @@ export const REQUESTS = {
 	stopped: 'No longer waiting',
 	failedWhy: {
 		host_old: 'Update the host first',
+		host_later: 'This request\'s server is no longer in the settings. Put it back and press “Send again”; the site name stays taken.',
 		stopped_waiting: 'No longer waiting. The site name stays taken until “Send again” has asked the server.',
 		old_release: 'Not built: the release for new sites on the host is too old. Update it and try again.',
 		old_pack: 'Not built: the packs on the host are too old. Update them and try again.',

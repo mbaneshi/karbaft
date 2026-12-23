@@ -321,7 +321,7 @@ impl Command for Accept {
 /// The failed steps after which the host may still hold the job unfinished, or
 /// never had it: it was too old, refused it, or is not listed. Trying again
 /// sends the same job.
-pub const NEVER_RAN_STEPS: &[&str] = &["host_old", "refused", "host", STOPPED];
+pub const NEVER_RAN_STEPS: &[&str] = &["host_old", "refused", "host", "host_later", STOPPED];
 
 /// The step of a request a person stopped waiting for.
 pub const STOPPED: &str = "stopped_waiting";
@@ -336,6 +336,7 @@ pub const RETRYABLE_STEPS: &[&str] = &[
     "host_old",
     "refused",
     "host",
+    "host_later",
     STOPPED,
     "host_config",
     "preflight",

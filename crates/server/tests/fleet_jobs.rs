@@ -1033,6 +1033,25 @@ async fn a_host_no_longer_listed_mid_build_keeps_the_name() {
     w.follow().await;
     assert_eq!(w.row(&id).await["failed_step"], "host_later");
     assert_name_held(&w, &id).await;
+
+    // The host is listed again: sending again asks about the same job.
+    let job = w.row(&id).await["job_id"].clone();
+    let row = w.state.entities.get(&def, &id).await.unwrap().unwrap();
+    let mut data = row["data"].clone();
+    data["host_id"] = json!("h1");
+    w.run(
+        "fleet_site_request.update",
+        json!({"id": id, "data": data, "version": row["version"]}),
+    )
+    .await;
+    let again = w.run("fleet.site.retry", json!({"id": id})).await;
+    assert_eq!(again["job_id"], job);
+    w.agent.set(job.as_str().unwrap(), ALL_STEPS, None);
+    w.agent.give_token(job.as_str().unwrap());
+    w.follow().await;
+    w.follow().await;
+    assert_eq!(w.row(&id).await["state"], "ready");
+    assert_eq!(w.agent.jobs.lock().unwrap().len(), 1);
 }
 
 /// A refusal before anything was made gives the name back.
