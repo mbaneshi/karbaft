@@ -43,6 +43,30 @@ const WORDING: &[(&str, [&str; 3])] = &[
             "No products here yet.",
         ],
     ),
+    (
+        "shop.none_preview",
+        [
+            "هنوز محصولی منتشر نشده است؛ بازدیدکننده این بخش را نمی‌بیند.",
+            "لم يُنشر أي منتج بعد؛ لا يرى الزائر هذا القسم.",
+            "Nothing is published yet, so visitors do not see this section.",
+        ],
+    ),
+    (
+        "shop.none_in_category",
+        [
+            "در این دسته هنوز محصولی منتشر نشده است؛ بازدیدکننده این بخش را نمی‌بیند.",
+            "لم يُنشر أي منتج في هذه الفئة بعد؛ لا يرى الزائر هذا القسم.",
+            "Nothing in this category is published yet, so visitors do not see this section.",
+        ],
+    ),
+    (
+        "shop.empty",
+        [
+            "فهرست ما هنوز اینجا قرار نگرفته است.",
+            "قائمتنا ليست هنا بعد.",
+            "Our list is not here yet.",
+        ],
+    ),
     ("shop.call", ["تماس بگیرید", "اتصل بنا", "Contact us"]),
     ("shop.in", ["موجود", "متوفر", "In stock"]),
     ("shop.no_photo", ["بدون عکس", "بدون صورة", "No photo"]),
@@ -264,6 +288,17 @@ pub fn catalogue_page(read: &mut Read, input: PageInput) -> PageFuture<'_> {
             .find(|c| wanted.category.as_deref() == c["slug"].as_str())
             .cloned();
         data["current"] = current.unwrap_or(Value::Null);
+        // Whether a visitor could see anything at all, whatever was asked.
+        let any: bool = sqlx::query_scalar(
+            "SELECT EXISTS (SELECT 1 FROM shop_shop_product p
+             JOIN shop_shop_category c ON c.id = json_extract(p.data, '$.category')
+             WHERE json_extract(p.data, '$.published') = 1
+               AND json_extract(c.data, '$.published') = 1)",
+        )
+        .fetch_one(read.conn())
+        .await
+        .map_err(failed)?;
+        data["any"] = json!(any);
 
         // What was asked, as the next page's address carries it on.
         let mut pairs: Vec<(&str, String)> = vec![];
