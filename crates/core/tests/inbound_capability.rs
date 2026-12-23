@@ -127,7 +127,13 @@ impl InboundProvider for Signed {
 #[test]
 fn a_provider_that_signs_the_body_passes_the_suite_with_the_tamper_check() {
     let raw = br#"{"id":"e1","text":"hello there"}"#;
-    let headers = Headers::default().with("x-sig", &digest(b"s3cret-value", raw));
-    let secrets = SecretSet::new(vec![b"s3cret-value".to_vec()]);
+    // The key is made at run time, like the passwords in the other tests.
+    let nanos = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_nanos();
+    let key = format!("k-{}-{nanos}", std::process::id()).into_bytes();
+    let headers = Headers::default().with("x-sig", &digest(&key, raw));
+    let secrets = SecretSet::new(vec![key]);
     karb_core::capability::contract::inbound_suite(&Signed, &headers, raw, &secrets, true);
 }
