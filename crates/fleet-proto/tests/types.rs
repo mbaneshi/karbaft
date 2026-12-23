@@ -88,6 +88,7 @@ fn job_state_round_trips() {
         verb: "provision".into(),
         steps: vec!["queued".into(), "allocated".into(), "provisioned".into()],
         failed_step: Some("pack_applied".into()),
+        failed_reason: Some("Error: vars line 2".into()),
         setup_token: Some("tok".into()),
     };
     let json = serde_json::to_string(&s).unwrap();
@@ -108,12 +109,47 @@ fn setup_token_absent_serialises_without_field() {
         verb: "provision".into(),
         steps: vec!["queued".into()],
         failed_step: None,
+        failed_reason: None,
         setup_token: None,
     };
     let v: serde_json::Value = serde_json::to_value(&s).unwrap();
     let obj = v.as_object().unwrap();
     assert!(!obj.contains_key("setup_token"));
     assert!(!obj.contains_key("failed_step"));
+    assert!(!obj.contains_key("failed_reason"));
+}
+
+/// A host agent from before the reason answers a new control room.
+#[test]
+fn an_older_agent_answer_has_no_reason() {
+    let s: JobState = serde_json::from_str(
+        r#"{"job_id":"x","verb":"provision","steps":["queued"],"failed_step":"preflight"}"#,
+    )
+    .unwrap();
+    assert_eq!(s.failed_step.as_deref(), Some("preflight"));
+    assert_eq!(s.failed_reason, None);
+}
+
+/// A new host agent answers a control room from before the reason.
+#[test]
+fn an_older_control_room_reads_an_answer_with_a_reason() {
+    #[derive(serde::Deserialize)]
+    struct Before {
+        job_id: String,
+        failed_step: Option<String>,
+    }
+    let answer = serde_json::to_string(&JobState {
+        job_id: "x".into(),
+        verb: "provision".into(),
+        steps: vec!["queued".into()],
+        failed_step: Some("preflight".into()),
+        failed_reason: Some("reserved name".into()),
+        setup_token: None,
+    })
+    .unwrap();
+    let old: Before = serde_json::from_str(&answer).unwrap();
+    assert_eq!(old.job_id, "x");
+    assert_eq!(old.failed_step.as_deref(), Some("preflight"));
 }
 
 #[test]

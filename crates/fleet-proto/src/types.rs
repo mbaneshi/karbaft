@@ -336,6 +336,17 @@ pub struct JobAccepted {
     pub job_id: String,
 }
 
+/// The longest reason a job answer carries, in characters.
+pub const MAX_REASON: usize = 300;
+
+/// A host's reason line as it may be kept and shown: printable ASCII only,
+/// trimmed, at most [`MAX_REASON`] characters; `None` when nothing is left.
+pub fn clean_reason(raw: &str) -> Option<String> {
+    let kept: String = raw.chars().filter(|c| (' '..='~').contains(c)).collect();
+    let kept: String = kept.trim().chars().take(MAX_REASON).collect();
+    (!kept.is_empty()).then_some(kept)
+}
+
 /// `GET /v1/job?id=`: what the host's job runner has done so far.
 /// `steps` in order: `queued`, `allocated`, `provisioned`, `pack_applied`,
 /// `owner_created`, `ready` (suspend/resume report their own steps).
@@ -347,6 +358,11 @@ pub struct JobState {
     /// The step that failed; the job stopped there and is not retried.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub failed_step: Option<String>,
+    /// What the host said when it failed, for the operator: see
+    /// [`clean_reason`]. Absent from an agent or runner before it, and
+    /// ignored by a control room before it: either side may be newer.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub failed_reason: Option<String>,
     /// The owner's one-time setup token. A credential: present in at most one
     /// answer, never logged.
     #[serde(default, skip_serializing_if = "Option::is_none")]

@@ -72,6 +72,16 @@ describe('make a demo', () => {
 		expect(screen.getByText(REQUESTS.states.provisioning)).toBeInTheDocument();
 	});
 
+	it('shows the server\'s line as text under the plain sentence', async () => {
+		setRows([req('a', 'demo-a', 'failed', { failed_step: 'pack_applied', failed_reason: 'Error: <b>vars</b> line 2' })]);
+		render(Page);
+		await screen.findByText('demo-a');
+		expect(screen.getByText(REQUESTS.failedWhy.pack_applied)).toBeInTheDocument();
+		const line = screen.getByTestId('failed-reason');
+		expect(line).toHaveTextContent(`${REQUESTS.serverSaid} Error: <b>vars</b> line 2`);
+		expect(line.querySelector('b')).toBeNull();
+	});
+
 	it('gives a built site\'s address as a link beside its button', async () => {
 		setRows([req('b', 'demo-b', 'ready'), req('f', 'demo-f', 'link_failed'), req('a', 'demo-a', 'requested')]);
 		render(Page);

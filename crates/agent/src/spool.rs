@@ -62,6 +62,7 @@
 //! verb=<verb>
 //! steps=<comma list>       e.g. queued,allocated,provisioned
 //! failed=<step>            optional: the step that failed
+//! reason=<text>            optional, with `failed`: why, for the operator
 //! ```
 //!
 //! `verb` and `steps` are required; `steps` may be empty. Unknown keys are
@@ -76,8 +77,8 @@
 //! writes nothing and answers with the same id.
 
 use karb_fleet_proto::{
-    JobState, MAX_FREE_TEXT, ProvisionRequest, SiteJobRequest, valid_colour, valid_job_id,
-    valid_look, valid_pack, valid_release, valid_site, vars_file,
+    JobState, MAX_FREE_TEXT, ProvisionRequest, SiteJobRequest, clean_reason, valid_colour,
+    valid_job_id, valid_look, valid_pack, valid_release, valid_site, vars_file,
 };
 use std::fs::{File, OpenOptions};
 use std::io::{Read, Write};
@@ -195,6 +196,7 @@ impl Spool {
                         .to_string(),
                     steps: vec!["queued".to_string()],
                     failed_step: None,
+                    failed_reason: None,
                     setup_token: None,
                 },
                 None => return Ok(None),
@@ -346,6 +348,10 @@ fn parse_state(job_id: &str, text: &str) -> Result<JobState, SpoolError> {
         failed_step: field(text, "failed")
             .filter(|s| !s.is_empty())
             .map(str::to_string),
+        failed_reason: field(text, "failed")
+            .filter(|s| !s.is_empty())
+            .and(field(text, "reason"))
+            .and_then(clean_reason),
         setup_token: None,
     })
 }

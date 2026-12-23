@@ -115,6 +115,8 @@ export interface SiteRequest {
 	/** When it was last sent to its host (RFC 3339). */
 	since?: string | null;
 	failed_step?: string | null;
+	/** The host's own line about that failure. */
+	failed_reason?: string | null;
 	link_sent?: boolean;
 	/** Absent on a request from before this was asked. */
 	purpose?: string | null;

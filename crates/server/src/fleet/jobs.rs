@@ -35,7 +35,9 @@ use karb_core::auth::Actor;
 use karb_core::capability::SmsSender;
 use karb_core::config::FleetHost;
 use karb_core::ctx::Ctx;
-use karb_fleet_proto::{Capabilities, ClientDetails, JobState, ProvisionRequest, SiteJobRequest};
+use karb_fleet_proto::{
+    Capabilities, ClientDetails, JobState, ProvisionRequest, SiteJobRequest, clean_reason,
+};
 use karb_module_fleet::{RequestRow, RequestState, active_requests};
 use serde_json::json;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -323,6 +325,8 @@ impl Follower<'_> {
         }
         if let Some(step) = job.failed_step {
             next.state = RequestState::Failed;
+            // The agent is another machine: cleaned again here.
+            next.failed_reason = job.failed_reason.as_deref().and_then(clean_reason);
             next.failed_step = Some(match row.data.state {
                 // A suspend or resume that failed is named after itself: it
                 // is not a build to try again.
@@ -407,6 +411,7 @@ impl Follower<'_> {
         let mut next = row.data.clone();
         next.state = RequestState::Failed;
         next.waiting = None;
+        next.failed_reason = None;
         // The host is gone from the config with the job: something may be
         // there under the name.
         next.holds_name |= step == NO_HOST && row.data.state != RequestState::Accepted;
