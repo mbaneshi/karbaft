@@ -11,6 +11,11 @@
 //!
 //! The lines printed carry a type, an id, a post's slug or an import's key,
 //! never a row's data. The marker goes last (see [`Options`]).
+//!
+//! The pack's own rows are never deleted. One still as made that says «نمونه»
+//! is made-up, so it is listed and holds the marker; the rest of those are
+//! only counted by type. Rows of another pack's demo data hold the marker
+//! until the command is run with that pack.
 
 use crate::app::AppState;
 use crate::pack::Pack;
@@ -18,7 +23,7 @@ use crate::pack_demo::{DEMO_ACTOR, DEMO_TYPES, Demo};
 use crate::sample_site::{self, PublicSample};
 use anyhow::anyhow;
 use karb_core::{auth::Actor, ctx::Ctx, settings::SettingsGroup};
-use serde_json::json;
+use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet};
 
 #[derive(Debug, Clone, Copy, Default)]
@@ -28,6 +33,10 @@ pub struct Options {
     /// Take the marker away even though made-up rows stay. Without it the
     /// site stays marked while any does.
     pub accept_kept: bool,
+    /// Delete on a site with no sample marker. Without it such a site is only
+    /// listed: a key or a slug that a newer pack calls demo may be a real
+    /// business's own goods, seeded when the pack still held them.
+    pub remove_unmarked: bool,
 }
 
 #[derive(Debug, Default, PartialEq, Eq)]
@@ -42,6 +51,75 @@ pub struct Outcome {
 
 /// (entity type, id).
 type Row = (String, String);
+
+/// Another pack the ledger names, and its demo data, when its files are found.
+type Others = BTreeMap<String, Option<(Pack, Demo)>>;
+
+/// The word made-up content says of itself.
+const SAMPLE_WORD: &str = "نمونه";
+/// Words that start with the same letters and say nothing of the kind:
+/// «portfolio», and the sampling a laboratory or a soil engineer sells.
+const NOT_SAMPLES: [&str; 3] = ["کار", "برداری", "گیری"];
+
+fn says_sample(v: &Value) -> bool {
+    match v {
+        Value::String(s) => NOT_SAMPLES
+            .iter()
+            // Written with a half space, a space or nothing between.
+            .flat_map(|tail| ["\u{200c}", " ", ""].map(|gap| format!("{SAMPLE_WORD}{gap}{tail}")))
+            .fold(s.clone(), |s, word| s.replace(&word, ""))
+            .contains(SAMPLE_WORD),
+        Value::Array(a) => a.iter().any(says_sample),
+        Value::Object(o) => o.values().any(says_sample),
+        _ => false,
+    }
+}
+
+async fn row_says_sample(state: &AppState, (type_, id): &Row) -> anyhow::Result<bool> {
+    let Some(def) = state.modules.entity(type_) else {
+        return Ok(false);
+    };
+    // The table name comes from the module registry.
+    let sql = format!("SELECT data FROM {} WHERE id = ?", def.table);
+    let data: Option<String> = sqlx::query_scalar(sqlx::AssertSqlSafe(sql))
+        .bind(id)
+        .fetch_optional(&state.pool)
+        .await?;
+    Ok(match data {
+        Some(d) => says_sample(&serde_json::from_str(&d)?),
+        None => false,
+    })
+}
+
+fn post_slugs(pack: &Pack) -> BTreeSet<&str> {
+    pack.posts
+        .iter()
+        .chain(pack.posts_in.values().flatten())
+        .map(|p| p.slug.as_str())
+        .collect()
+}
+
+/// The pack of that id: built into the binary, or the folder beside `pack`'s.
+fn other_pack(pack: &Pack, id: &str) -> anyhow::Result<Option<(Pack, Demo)>> {
+    let plain = id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-');
+    let beside = pack
+        .dir
+        .as_deref()
+        .and_then(|d| d.parent())
+        .map(|p| p.join(id))
+        .filter(|d| plain && d.join("pack.json").is_file());
+    let found = match beside {
+        Some(dir) => Some(crate::pack::from_path(&dir)?),
+        None => crate::pack::by_name(id),
+    };
+    found
+        .filter(|p| p.id == id)
+        .map(|p| {
+            let demo = Demo::of(&p)?.unwrap_or_default();
+            Ok((p, demo))
+        })
+        .transpose()
+}
 
 /// Why a row nobody at the pack made stays.
 const NOT_OURS: &str = "not made by the demo (a person's row)";
@@ -164,7 +242,8 @@ pub async fn run(
     // The log keeps a removed row's creation: only rows still there count.
     let mut people = Vec::new();
     for row in made {
-        if version_of(state, &row).await?.is_some() {
+        let unknown = state.modules.entity(&row.0).is_none();
+        if unknown || version_of(state, &row).await?.is_some() {
             people.push(row);
         }
     }
@@ -210,66 +289,126 @@ pub async fn run(
         );
     };
 
-    let mut candidates: BTreeSet<Row> = people
-        .into_iter()
-        .filter(|row| DEMO_TYPES.contains(&row.0.as_str()))
-        .collect();
+    let mut others = Others::new();
+    for (id, ..) in &ledger {
+        if *id != pack.id && !others.contains_key(id) {
+            others.insert(id.clone(), other_pack(pack, id)?);
+        }
+    }
+
+    let mut candidates: BTreeSet<Row> = BTreeSet::new();
     // Staying rows the demo made, with why.
     let mut kept: BTreeMap<Row, String> = BTreeMap::new();
+    // The packs' own rows: never deleted.
+    let mut template: BTreeSet<Row> = BTreeSet::new();
+    for row in people {
+        if state.modules.entity(&row.0).is_none() {
+            kept.insert(row, "this program has no such type".to_owned());
+        } else if DEMO_TYPES.contains(&row.0.as_str()) {
+            candidates.insert(row);
+        }
+    }
     let own_ids: BTreeSet<&str> = ledger
         .iter()
         .filter(|(id, key, ..)| *id == pack.id && pack.seed.iter().any(|r| r.key == *key))
         .map(|r| r.3.as_str())
         .collect();
-    if evidence {
-        for (id, key, type_, entity_id) in &ledger {
-            if *id != pack.id || type_ == "import" {
+    for (id, key, type_, entity_id) in &ledger {
+        if type_ == "import" {
+            continue;
+        }
+        let row = (type_.clone(), entity_id.clone());
+        if state.modules.entity(type_).is_none() {
+            kept.insert(row, "this program has no such type".to_owned());
+            continue;
+        }
+        let Some(version) = version_of(state, &row).await? else {
+            continue;
+        };
+        let files = if *id == pack.id {
+            Some((pack, &demo))
+        } else {
+            others.get(id).and_then(Option::as_ref).map(|(p, d)| (p, d))
+        };
+        let why = match files {
+            Some((p, d)) if d.seed.iter().any(|r| r.key == *key) => {
+                if *id == pack.id {
+                    if !own_ids.contains(entity_id.as_str()) {
+                        candidates.insert(row);
+                    }
+                    continue;
+                }
+                format!("demo data of pack {}: run again with --pack for it", p.id)
+            }
+            Some((p, _)) if p.seed.iter().any(|r| r.key == *key) => {
+                template.insert(row);
                 continue;
             }
-            let row = (type_.clone(), entity_id.clone());
-            if demo_keys.contains(key.as_str()) {
-                if !own_ids.contains(entity_id.as_str()) {
-                    candidates.insert(row);
-                }
-            } else if !pack.seed.iter().any(|r| r.key == *key)
-                && version_of(state, &row).await?.is_some()
-            {
-                kept.insert(row, "seeded, but no longer in the pack's files".to_owned());
-            }
+            Some(_) => "seeded, but no longer in the pack's files".to_owned(),
+            None => format!("seeded by pack {id}, whose files are not found"),
+        };
+        if touched(state, &row, version).await? != Some(NOT_OURS) {
+            kept.insert(row, why);
         }
     }
 
-    // Posts are not in the ledger: a demo post is one the system made whose
-    // slug demo.json names.
-    let posts: Vec<(String, Option<String>)> = if evidence {
+    // Posts are not in the ledger: a pack's post is one the system made, told
+    // by its slug.
+    let posts: Vec<(String, Option<String>)> =
         sqlx::query_as("SELECT id, json_extract(data, '$.slug') FROM site_post ORDER BY id")
             .fetch_all(&state.pool)
-            .await?
-    } else {
-        Vec::new()
-    };
-    let own_slugs: BTreeSet<&str> = pack
-        .posts
-        .iter()
-        .chain(pack.posts_in.values().flatten())
-        .map(|p| p.slug.as_str())
-        .collect();
+            .await?;
     let mut slugs: BTreeMap<String, String> = BTreeMap::new();
     for (id, slug) in posts {
         let slug = slug.unwrap_or_default();
-        if own_slugs.contains(slug.as_str()) {
-            continue;
-        }
         let row = ("post".to_owned(), id.clone());
         let Some(version) = version_of(state, &row).await? else {
             continue;
         };
-        if demo.posts.iter().any(|p| p.slug == slug) {
-            slugs.insert(id, slug);
-            candidates.insert(row);
-        } else if touched(state, &row, version).await? != Some(NOT_OURS) {
-            slugs.insert(id, slug);
+        slugs.insert(id, slug.clone());
+        let by_system = touched(state, &row, version).await? != Some(NOT_OURS);
+        let other = others.values().flatten();
+        if post_slugs(pack).contains(slug.as_str()) {
+            template.insert(row);
+        } else if demo.posts.iter().any(|p| p.slug == slug) {
+            if evidence {
+                candidates.insert(row);
+            }
+        } else if let Some((p, _)) = other
+            .clone()
+            .find(|(_, d)| d.posts.iter().any(|x| x.slug == slug))
+        {
+            if by_system {
+                let why = format!("demo data of pack {}: run again with --pack for it", p.id);
+                kept.insert(row, why);
+            }
+        } else if other
+            .clone()
+            .any(|(p, _)| post_slugs(p).contains(slug.as_str()))
+        {
+            template.insert(row);
+        } else if by_system {
             kept.insert(row, "made by a pack, slug not in its files".to_owned());
+        }
+    }
+
+    // A pack's own row, still as made: listed when it says it is a sample,
+    // else counted.
+    let mut as_made: BTreeMap<String, usize> = BTreeMap::new();
+    for row in template {
+        if candidates.contains(&row) || kept.contains_key(&row) {
+            continue;
+        }
+        let Some(version) = version_of(state, &row).await? else {
+            continue;
+        };
+        if touched(state, &row, version).await?.is_some() {
+            continue;
+        }
+        if row_says_sample(state, &row).await? {
+            kept.insert(row, "a made-up placeholder of the template".to_owned());
+        } else {
+            *as_made.entry(row.0).or_default() += 1;
         }
     }
 
@@ -281,7 +420,20 @@ pub async fn run(
         let Some(version) = version_of(state, &row).await? else {
             continue;
         };
+        // What the delete would be refused for, said before it is tried.
+        let off = state
+            .modules
+            .entity(&row.0)
+            .filter(|d| !state.modules.is_enabled(&d.module))
+            .map(|d| d.module.clone());
         match touched(state, &row, version).await? {
+            None if off.is_some() => {
+                let module = off.unwrap_or_default();
+                kept.insert(
+                    row,
+                    format!("the delete is refused: module {module} is off"),
+                );
+            }
             None => {
                 removable.insert(row, version);
             }
@@ -326,6 +478,7 @@ pub async fn run(
         None => format!("{} {}", row.0, row.1),
     };
     let mut out = Outcome::default();
+    let list_only = !marked && !opts.remove_unmarked;
     // Referrers first.
     let mut left = removable;
     while !left.is_empty() {
@@ -344,6 +497,10 @@ pub async fn run(
         let Some(version) = left.remove(&row) else {
             continue;
         };
+        if list_only {
+            say(format!("= would remove {}", name(&row)));
+            continue;
+        }
         if !opts.dry_run {
             let command = format!("{}.delete", row.0);
             let ctx = ctx(state, vec![format!("{}:write", row.0)]);
@@ -372,11 +529,11 @@ pub async fn run(
             name(row)
         ));
     }
-    for imp in &demo.imports {
-        if evidence
-            && ledger
-                .iter()
-                .any(|(id, key, ..)| *id == pack.id && *key == imp.key)
+    let here = std::iter::once((pack, &demo)).chain(others.values().flatten().map(|(p, d)| (p, d)));
+    for (p, imp) in here.flat_map(|(p, d)| d.imports.iter().map(move |i| (p, i))) {
+        if ledger
+            .iter()
+            .any(|(id, key, ..)| *id == p.id && *key == imp.key)
         {
             say(format!(
                 "= keep import {}: loaded by {}; no command removes it",
@@ -397,13 +554,22 @@ pub async fn run(
     if evidence && serde_json::to_string(&demo)?.contains("media/") {
         say("= keep uploaded demo files: remove them in the dashboard's media".to_owned());
     }
-    if ledger.iter().any(|(id, ..)| *id != pack.id) {
+    if list_only {
         say(
-            "note: another pack was applied here too; if with --demo, run again with its --pack"
+            "no sample marker: listed only, nothing was removed. If these are demo rows \
+             and not the business's own, run again with --remove-unmarked"
                 .to_owned(),
         );
     }
-
+    // Before the mark's line: once the mark goes, this is the only warning.
+    if !as_made.is_empty() {
+        let counts: Vec<String> = as_made.iter().map(|(t, n)| format!("{t} {n}")).collect();
+        say(format!(
+            "these rows came with the template, check their names and hours \
+             before the site goes to a client: {}",
+            counts.join(", ")
+        ));
+    }
     finish(state, marked, opts, &mut out, say).await?;
     Ok(out)
 }
@@ -469,4 +635,26 @@ async fn finish(
     say("- remove marker sample-site".to_owned());
     say("restart the server: it reads the marker only at start".to_owned());
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_portfolio_and_sampling_are_not_samples() {
+        assert!(says_sample(&json!({"name": "دکتر سارا نمونه"})));
+        assert!(says_sample(&json!({"a": ["نشانی (نمونهٔ)"]})));
+        assert!(says_sample(&json!({"name": "نمونه\u{200c}گیری (نمونه)"})));
+        for no in [
+            "نمونه\u{200c}کارها",
+            "نمونه کار ما",
+            "نمونه\u{200c}برداری از خاک",
+            "نمونه گیری در منزل",
+            "نمونهگیری",
+            "پزشک اول",
+        ] {
+            assert!(!says_sample(&json!({"title": no})), "{no}");
+        }
+    }
 }

@@ -21,9 +21,9 @@ const DOWN = row('d1', {
 	title: 'نمونهٔ دندان‌پزشکی',
 	address: 'https://dental.karbaft.ir',
 	check_result: 'down',
-	failed: 'phone privacy',
+	failed: 'phone intake',
 	advice:
-		'صفحهٔ اول پیوند تلفن دارد؛ آن را بردارید.\nدر تنظیمات همان سایت «نمونهٔ عمومی» را روشن کنید، یا صفحهٔ حریم خصوصی بسازید و در صفحهٔ اول پیوند دهید.',
+		'صفحهٔ اول پیوند تلفن دارد؛ آن را بردارید.\nفرم‌های بازدیدکنندهٔ این نمونه بسته نیست؛ در تنظیمات همان سایت «نمونهٔ عمومی» را روشن کنید.',
 	failures: 3
 });
 const UP = row('d2', {
@@ -86,7 +86,7 @@ test('a refused demo says what to do, in Persian', async ({ page, external }) =>
 	void external;
 	await show(page, 'down', 'light');
 	await expect(page.getByLabel('دلیل رد و کار لازم')).toHaveValue(/در تنظیمات همان سایت «نمونهٔ عمومی» را روشن کنید/);
-	await expect(page.locator('#main')).not.toContainText('privacy');
+	await expect(page.locator('#main')).not.toContainText('intake');
 });
 
 test('saving keeps the hidden codes of the check', async ({ page, external }) => {
@@ -95,7 +95,7 @@ test('saving keeps the hidden codes of the check', async ({ page, external }) =>
 	await page.getByLabel('عنوان', { exact: true }).fill('مطب نمونه');
 	const put = page.waitForRequest((r) => r.method() === 'PUT');
 	await page.getByRole('button', { name: 'ذخیره' }).click();
-	expect((await put).postDataJSON().data).toMatchObject({ failed: 'phone privacy', failures: 3 });
+	expect((await put).postDataJSON().data).toMatchObject({ failed: 'phone intake', failures: 3 });
 });
 
 test('the list shows each demo\'s last check', async ({ page, external }) => {

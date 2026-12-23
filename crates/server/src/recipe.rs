@@ -199,6 +199,7 @@ pub async fn apply_cli(
     path: &Path,
     dry_run: bool,
     demo: bool,
+    public_sample: bool,
 ) -> anyhow::Result<()> {
     let recipe = Recipe::from_file(path)?;
     let (pack, vars) = (recipe.pack()?, recipe.vars()?);
@@ -222,6 +223,13 @@ pub async fn apply_cli(
     let changes = crate::pack_demo::apply(&state, &pack, &vars, sample.as_ref(), dry_run).await?;
     for change in changes {
         println!("{change}");
+    }
+    // After the recipe: a refused apply switches nothing.
+    if public_sample {
+        println!(
+            "{}",
+            crate::sample_site::apply_switch(&state, dry_run).await?
+        );
     }
     if dry_run {
         eprintln!("dry run: nothing written");

@@ -68,16 +68,33 @@ impl SettingsGroup for PublicSample {
 }
 
 /// The switch as stored now, read on every use: a change from the panel or
-/// the command line holds from the next request, with no restart. Unreadable
-/// means off, so a real site never turns its visitors away by mistake.
+/// the command line holds from the next request, with no restart. While it
+/// cannot be read, the last value read holds; before any, the forms are closed
+/// only on a site that carries the sample marker, so a real site never turns
+/// its visitors away.
 pub(crate) async fn forms_closed(state: &AppState) -> bool {
-    match state.settings.get_typed::<PublicSample>().await {
-        Ok(s) => s.forms_closed,
+    let read = state.settings.get_typed::<PublicSample>().await;
+    let mut last = state
+        .sample_forms
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    match read {
+        Ok(s) => *last.insert(s.forms_closed),
         Err(e) => {
-            tracing::warn!(error = %e, "public sample setting unreadable; taken as off");
-            false
+            let closed = last.unwrap_or_else(|| is_sample(&state.config.data_dir));
+            tracing::warn!(error = %e, closed, "public sample setting unreadable");
+            closed
         }
     }
+}
+
+/// `--public-sample` of `karb pack apply`, and the line it prints.
+pub async fn apply_switch(state: &AppState, dry_run: bool) -> anyhow::Result<&'static str> {
+    Ok(if dry_run || close_forms(state).await? {
+        "+ setting public_sample on"
+    } else {
+        "= setting public_sample on"
+    })
 }
 
 /// Switches it on for the operator (`karb pack apply --public-sample`);

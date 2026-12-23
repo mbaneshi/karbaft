@@ -488,3 +488,92 @@ async fn shapes_languages_and_the_owner() {
     }
     assert_eq!(site.sms.count(), 0);
 }
+
+/// A recipe applied with `flags` to the site in `dir`; what it printed.
+fn recipe(dir: &Path, flags: &[&str]) -> String {
+    let file = dir.join("recipe.json");
+    std::fs::write(&file, r#"{"recipe": 1, "pack": "professional"}"#).unwrap();
+    let done = Command::cargo_bin("karb")
+        .unwrap()
+        .args(["pack", "apply"])
+        .args(flags)
+        .arg("--config")
+        .arg(dir.join("site.toml"))
+        .arg("--recipe")
+        .arg(file)
+        .assert()
+        .success();
+    String::from_utf8(done.get_output().stdout.clone()).unwrap()
+}
+
+/// Whether the site in `dir` says it keeps nothing a visitor sends.
+async fn closed(dir: &Path) -> bool {
+    let site = start(dir).await;
+    let res = get(&site.app, "/").await;
+    // The next `karb pack apply` wants the database to itself.
+    site.state.pool.close().await;
+    res.headers.contains_key(INTAKE_HEADER)
+}
+
+#[tokio::test]
+async fn a_recipe_takes_the_public_sample_flag() {
+    const LINE: &str = "setting public_sample on";
+    let dir = empty_folder();
+    assert!(!recipe(dir.path(), &[]).contains(LINE));
+    assert!(!closed(dir.path()).await);
+
+    let out = recipe(dir.path(), &["--public-sample", "--dry-run"]);
+    assert!(out.contains(&format!("+ {LINE}")), "{out}");
+    assert!(!closed(dir.path()).await);
+
+    let out = recipe(dir.path(), &["--public-sample"]);
+    assert!(out.contains(&format!("+ {LINE}")), "{out}");
+    assert!(closed(dir.path()).await);
+    let out = recipe(dir.path(), &["--public-sample"]);
+    assert!(out.contains(&format!("= {LINE}")), "{out}");
+}
+
+/// Stores a value the setting's type refuses.
+async fn unreadable(state: &AppState) {
+    sqlx::query(
+        "INSERT INTO settings (\"group\", value, version) VALUES ('public_sample', '{\"x\":1}', 1)
+         ON CONFLICT (\"group\") DO UPDATE SET value = excluded.value",
+    )
+    .execute(&state.pool)
+    .await
+    .unwrap();
+}
+
+#[tokio::test]
+async fn an_unreadable_switch_that_was_never_read_follows_the_sample_marker() {
+    for (flags, marked) in [(&["--demo"][..], true), (&[][..], false)] {
+        let dir = empty_folder();
+        recipe(dir.path(), flags);
+        let site = start(dir.path()).await;
+        unreadable(&site.state).await;
+        let res = post(&site.app, "/f/contact/form", LEAD).await;
+        assert_eq!(
+            res.headers.contains_key(INTAKE_HEADER),
+            marked,
+            "{}",
+            res.body
+        );
+        assert_eq!(res.body.contains(SENTENCE), marked, "{}", res.body);
+    }
+}
+
+#[tokio::test]
+async fn an_unreadable_switch_keeps_the_last_value_read() {
+    // Against the marker both times: a marked site read open stays open, an
+    // unmarked one read closed stays closed.
+    for (flags, was_closed) in [(&["--demo"][..], false), (&["--public-sample"][..], true)] {
+        let dir = empty_folder();
+        recipe(dir.path(), flags);
+        let site = start(dir.path()).await;
+        for _ in 0..2 {
+            let res = get(&site.app, "/").await;
+            assert_eq!(res.headers.contains_key(INTAKE_HEADER), was_closed);
+            unreadable(&site.state).await;
+        }
+    }
+}

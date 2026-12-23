@@ -378,6 +378,10 @@ enum PackCommand {
         /// Take the sample marker away although made-up items stay.
         #[arg(long)]
         accept_kept: bool,
+        /// Delete on a site with no sample marker, which is otherwise only
+        /// listed. Check the list first.
+        #[arg(long)]
+        remove_unmarked: bool,
     },
     /// List the looks a pack can be applied in, `default` first: one
     /// `id<TAB>label<TAB>about` line each, or a JSON array with `--json`.
@@ -626,7 +630,14 @@ async fn main() -> anyhow::Result<()> {
         } => {
             if let Some(recipe) = recipe {
                 let config = Config::load(&config)?;
-                return karb_server::recipe::apply_cli(config, &recipe, dry_run, demo).await;
+                return karb_server::recipe::apply_cli(
+                    config,
+                    &recipe,
+                    dry_run,
+                    demo,
+                    public_sample,
+                )
+                .await;
             }
             pack_apply(
                 Config::load(&config)?,
@@ -646,11 +657,13 @@ async fn main() -> anyhow::Result<()> {
                     pack,
                     dry_run,
                     accept_kept,
+                    remove_unmarked,
                 },
         } => {
             let opts = karb_server::pack_demo_remove::Options {
                 dry_run,
                 accept_kept,
+                remove_unmarked,
             };
             pack_demo_remove(Config::load(&config)?, pack.as_deref(), opts).await
         }
@@ -1125,11 +1138,10 @@ async fn pack_apply(
     }
     // After the pack: a refused apply switches nothing.
     if public_sample {
-        if dry_run || karb_server::sample_site::close_forms(&state).await? {
-            println!("+ setting public_sample on");
-        } else {
-            println!("= setting public_sample on");
-        }
+        println!(
+            "{}",
+            karb_server::sample_site::apply_switch(&state, dry_run).await?
+        );
     }
     if dry_run {
         let added: Vec<String> = changes
