@@ -51,6 +51,10 @@ pub(crate) fn register(m: &mut ModuleBuilder) {
         intake: None,
     });
     m.templates(&[
+        (
+            "licenses/search_block.html",
+            include_str!("../templates/search_block.html"),
+        ),
         ("licenses/list.html", include_str!("../templates/list.html")),
         (
             "licenses/detail.html",
@@ -69,6 +73,7 @@ pub(crate) fn register(m: &mut ModuleBuilder) {
             include_str!("../templates/sector.html"),
         ),
     ]);
+    m.block(crate::block::search_section());
     m.sitemap(addresses);
 }
 
@@ -234,8 +239,8 @@ type FinderRow = (
 /// `?offline=none|some` and `?p=` (thirty a page). With a query the results
 /// keep their relevance order; without one the lightest come first (fewest
 /// real requirements, then the shortest stated time, then the title). A view
-/// that matches nothing is a page that says so; a page past the last, or a
-/// store with no licence, is not found.
+/// that matches nothing is a page that says so; a page past the last is not
+/// found, and so is a store with no licence unless something is searched.
 pub fn list_page(read: &mut Read, input: PageInput) -> PageFuture<'_> {
     Box::pin(async move {
         let want = Wanted::of(&input);
@@ -251,7 +256,9 @@ pub fn list_page(read: &mut Read, input: PageInput) -> PageFuture<'_> {
             .await
             .map_err(failed)?;
         let catalogue = rows.len() as i64;
-        if catalogue == 0 {
+        // A search on an empty store still answers «nothing found»: the search
+        // section may sit on a page before anything is imported.
+        if catalogue == 0 && query.is_empty() {
             return Err(PageError::NotFound);
         }
         let mut found = vec![];
