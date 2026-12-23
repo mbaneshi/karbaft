@@ -737,11 +737,10 @@ async fn build_parts(
     commands.register(TopupRequest::new(payments.clone()));
     // The kernel's own jobs' commands (#702): always registered, declared as
     // jobs only for the providers this site has (`kernel_jobs`).
-    commands.register(outbox::SendDue::new(
-        pool.clone(),
-        caps.clone(),
-        OUTBOX_BATCH,
-    ));
+    commands.register(
+        outbox::SendDue::new(pool.clone(), caps.clone(), OUTBOX_BATCH)
+            .with_checks(modules.delivery_checks()),
+    );
     commands.register(karb_core::payment::Reconcile::new(
         payments.clone(),
         chrono::Duration::minutes(crate::pay::STALE_AFTER_MINUTES),

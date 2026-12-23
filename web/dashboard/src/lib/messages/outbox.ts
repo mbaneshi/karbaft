@@ -7,6 +7,8 @@ export const OUTBOX = bilingual({
 	title: 'ارسال‌های ناموفق',
 	intro:
 		'پیامک‌هایی که سایت برای کاربرانش می‌فرستد (مثل کد ورود) و پیام‌های بله‌ای که برای شما می‌فرستد، اگر پس از چند بار تلاش نرسند این‌جا می‌آیند. «ارسال دوباره» همان پیام را دوباره می‌فرستد. متن پیام‌ها برای حفظ حریم خصوصی نشان داده نمی‌شود.',
+	stoppedTitle: 'پیام‌های متوقف‌شده',
+	stoppedIntro: 'این پیام‌ها به‌عمد فرستاده نشده‌اند. ارسال ناموفقی ثبت نشده است.',
 	total: (n: number) => `${n.toLocaleString('fa-IR')} ارسال ناموفق`,
 	empty: 'همهٔ پیامک‌ها و پیام‌های بله رسیدند.',
 	waitingTitle: 'ارسال ناموفقی ثبت نشده، اما هنوز همه نرسیده‌اند.',
@@ -19,6 +21,7 @@ export const OUTBOX = bilingual({
 	attempts: 'تلاش‌ها',
 	error: 'جزئیات خطا',
 	retry: 'ارسال دوباره',
+	stopped: 'به‌عمد فرستاده نشد؛ خطا نیست.',
 	retried: 'پیام دوباره در صف ارسال قرار گرفت.',
 	expired: 'متن پیام طبق سیاست نگهداری پاک شده و ارسال دوباره ممکن نیست.',
 	channels: {
@@ -29,5 +32,6 @@ export const OUTBOX = bilingual({
 /** Persian copy for the root error code of a refused retry. */
 export const OUTBOX_RETRY_ERRORS: Record<string, string> = bilingual({
 	'outbox.not_failed': 'این پیام دیگر ناموفق نیست.',
+	'outbox.stopped': 'این پیام به‌عمد متوقف شده و فرستاده نمی‌شود.',
 	'outbox.body_removed': 'متن پیام طبق سیاست نگهداری پاک شده و ارسال دوباره ممکن نیست.'
 }, EN_OUTBOX_RETRY_ERRORS);

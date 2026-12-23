@@ -13,7 +13,8 @@
 //! `karb-core = { path = "../../core", features = ["testkit"] }`.
 
 use crate::auth::{Actor, create_user};
-use crate::capability::Capabilities;
+use crate::capability::{Capabilities, FakeSms};
+use crate::clock::FixedClock;
 use crate::command::{CommandError, Commands};
 use crate::ctx::Ctx;
 use crate::entity::{EntityDef, EntityStore};
@@ -21,6 +22,7 @@ use crate::events::Bus;
 use crate::inbox::InboxSource;
 use crate::jobs::JobDecl;
 use crate::module::{Module, ModuleRegistry};
+use crate::outbox::run_due_checked;
 use crate::policy::RolePolicy;
 use crate::settings::Registry;
 use serde_json::{Value, json};
@@ -90,6 +92,19 @@ impl TestSite {
     /// Every inbox source the registered modules declare.
     pub fn inbox_sources(&self) -> Vec<Arc<dyn InboxSource>> {
         self.registry.inbox_sources()
+    }
+
+    /// One delivery pass at `now`, with the modules' delivery checks, as the
+    /// server's job runs it: the `(recipient, text)` of each SMS that left.
+    pub async fn deliver_sms(&self, now: chrono::DateTime<chrono::Utc>) -> Vec<(String, String)> {
+        let sms = Arc::new(FakeSms::default());
+        let caps = Capabilities::default().with_sms(sms.clone());
+        let checks = self.registry.delivery_checks();
+        run_due_checked(&self.pool, &caps, &FixedClock(now), 100, &checks)
+            .await
+            .expect("delivery pass");
+        let sent = sms.sent.lock().expect("fake sms");
+        sent.clone()
     }
 
     /// The site owner (role `admin`: every permission).

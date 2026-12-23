@@ -17,6 +17,8 @@
 	let error = $state('');
 	let notice = $state('');
 	let busy = $state<string | null>(null);
+	/** Rows on the page and none of them a failure: it must not speak of one. */
+	const onlyStopped = $derived(total === 0 && items.length > 0);
 
 	function message(e: unknown): string {
 		if (!(e instanceof Problem)) return NETWORK_ERROR;
@@ -57,7 +59,7 @@
 	}
 </script>
 
-<PageHeader title={OUTBOX.title} description={OUTBOX.intro} />
+<PageHeader title={onlyStopped ? OUTBOX.stoppedTitle : OUTBOX.title} description={onlyStopped ? OUTBOX.stoppedIntro : OUTBOX.intro} />
 
 {#if error}<p class="error" role="alert">{error}</p>{/if}
 {#if notice}<p class="notice" role="status">{notice}</p>{/if}
@@ -75,23 +77,30 @@
 		<EmptyState title={waiting.n > 0 ? OUTBOX.waitingTitle : OUTBOX.empty} text={OUTBOX.emptyText} icon={waiting.n > 0 ? 'clock' : 'check-circle'} />
 	</div>
 {:else}
-	<p class="total" data-testid="total">{OUTBOX.total(total)}</p>
+	{#if total > 0}<p class="total" data-testid="total">{OUTBOX.total(total)}</p>{/if}
 	<ul class="failures">
 		{#each items as f (f.id)}
 			<li class="card" aria-labelledby="ob-{f.id}">
 				<div class="head" id="ob-{f.id}">
-					<Badge tone="danger">{OUTBOX.channels[f.channel] ?? f.channel}</Badge>
+					<Badge tone={f.stopped ? 'neutral' : 'danger'}>{OUTBOX.channels[f.channel] ?? f.channel}</Badge>
 					<span>{OUTBOX.recipient}: <Ltr text={f.recipient} /></span>
 				</div>
+				{#if f.stopped}<p class="muted" data-testid="stopped">{OUTBOX.stopped}</p>{/if}
 				<dl>
 					<div><dt>{OUTBOX.created}</dt><dd>{jalali(f.created_at)}</dd></div>
-					<div><dt>{OUTBOX.failed}</dt><dd>{jalali(f.failed_at)}</dd></div>
-					<div><dt>{OUTBOX.attempts}</dt><dd>{faDigits(f.attempts)}</dd></div>
+					{#if !f.stopped}
+						<div><dt>{OUTBOX.failed}</dt><dd>{jalali(f.failed_at)}</dd></div>
+						<div><dt>{OUTBOX.attempts}</dt><dd>{faDigits(f.attempts)}</dd></div>
+					{/if}
 				</dl>
-				{#if f.error}
+				{#if f.error && f.stopped}
+					<p class="detail" dir="auto">{f.error}</p>
+				{:else if f.error}
 					<p class="detail"><span class="label">{OUTBOX.error}:</span> <Ltr code text={f.error} /></p>
 				{/if}
-				{#if f.retryable}
+				{#if f.stopped}
+					<!-- Nothing to send again. -->
+				{:else if f.retryable}
 					<Button loading={busy === f.id} disabled={busy !== null && busy !== f.id} onclick={() => retry(f.id)}>{OUTBOX.retry}</Button>
 				{:else}
 					<p class="muted">{OUTBOX.expired}</p>
