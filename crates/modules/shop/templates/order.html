@@ -41,7 +41,7 @@
 <p class="shop-card-number"><bdi dir="ltr">{{ data.card.number }}</bdi></p>
 {% if data.card.holder %}<p>{{ t("shop.pay.holder") }}: {{ data.card.holder }}</p>{% endif %}{% endif %}
 {% if sent or data.payment_state == "claimed" %}<p class="thanks" role="status">{{ icon("check-circle", weight="fill") }}{{ t("shop.pay.thanks") }}</p>{% endif %}
-{% if data.claimable %}<form class="lead shop-checkout" method="post" action="{{ (bp ~ "/orders/" ~ data.token)|safe_url }}">
+{% if data.claimable and not module_off %}<form class="lead shop-checkout" method="post" action="{{ (bp ~ "/orders/" ~ data.token)|safe_url }}">
 <div class="hp" aria-hidden="true"><input type="text" name="website" value="" tabindex="-1" autocomplete="off"></div>
 <label>{{ t("shop.pay.digits") }}<input type="text" name="digits" value="{{ values.digits|default("") }}" maxlength="40" inputmode="numeric" required{% if errors.digits %} aria-invalid="true" aria-describedby="pay-digits-error" autofocus{% endif %}>{% if errors.digits %}<span class="field-error" id="pay-digits-error">{{ t("shop.pay.bad") }}</span>{% endif %}</label>
 <button type="submit">{{ t("shop.pay.said") }}</button>

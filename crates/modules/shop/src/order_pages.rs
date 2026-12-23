@@ -617,6 +617,19 @@ fn masked(mobile: &str) -> Option<String> {
     (mobile.len() >= 10).then(|| format!("{}{tail}", "•".repeat(mobile.len() - 3)))
 }
 
+/// Still owed something: its goods, or its money back. Such an order's page
+/// stays readable while the shop is switched off.
+fn open(order: &Order) -> bool {
+    match order.state {
+        OrderState::Delivered => false,
+        OrderState::Cancelled => matches!(
+            order.payment_state,
+            PaymentState::Claimed | PaymentState::Paid
+        ),
+        _ => true,
+    }
+}
+
 fn order_page(read: &mut Read, input: PageInput) -> PageFuture<'_> {
     Box::pin(async move {
         let token = input.params.get("token").cloned().unwrap_or_default();
@@ -658,6 +671,7 @@ fn order_page(read: &mut Read, input: PageInput) -> PageFuture<'_> {
             "mobile": order.mobile.as_deref().and_then(masked),
             "card": card,
             "claimable": claims < MAX_CLAIMS,
+            "readable_while_off": open(&order),
             "placed": input.query.get("placed").is_some_and(|v| v == "1"),
             "note": settings.after_note,
         }))

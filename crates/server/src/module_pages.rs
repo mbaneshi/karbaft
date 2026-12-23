@@ -234,11 +234,24 @@ async fn view(
     form: FormState,
     lane: &Lane,
 ) -> Response {
-    if !state.modules.is_enabled(module) {
+    // While a module is off, only a page a token opens may still be read, and
+    // only when its loader says so (`readable_while_off`): a buyer's open
+    // order. Its forms stay refused (`submit`), so the template hides them.
+    let off = !state.modules.is_enabled(module);
+    if off && !page.path.contains("{token}") {
         return not_found(state).await;
     }
     let data = match load(state, page, input).await {
-        Ok(Loaded::Data(data)) => data,
+        Ok(Loaded::Data(data)) => {
+            let readable = data
+                .get_attr("readable_while_off")
+                .is_ok_and(|v| v.is_true());
+            if off && !readable {
+                return not_found(state).await;
+            }
+            data
+        }
+        Ok(Loaded::SeeOther(_)) if off => return not_found(state).await,
         Ok(Loaded::SeeOther(to)) => {
             return see(
                 state,
@@ -257,6 +270,7 @@ async fn view(
     };
     let ctx = context! {
         site, theme, data,
+        module_off => off,
         page => context! { path => uri.path() },
         sent => form.sent,
         errors => form.errors,

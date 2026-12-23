@@ -869,3 +869,59 @@ async fn the_placed_notice_follows_how_and_whether_the_order_is_to_be_paid() {
     let (_, body) = private(&t, &location.expect(&body)).await;
     assert!(body.contains(STOCK) && body.contains(AT_THE_DOOR), "{body}");
 }
+#[tokio::test]
+async fn an_open_order_stays_readable_with_the_shop_switched_off() {
+    let t = setup(true).await;
+    let (_, open) = placed_order(&t).await;
+    let (id, owed) = placed_order(&t).await;
+    paid(&t, &id).await;
+    cancelled(&t, &id).await;
+    let (id, done) = placed_order(&t).await;
+    for state in ["confirmed", "packed", "delivered"] {
+        moved(&t, "shop_order.set_state", &id, json!({"state": state})).await;
+    }
+    let (id, gone) = placed_order(&t).await;
+    cancelled(&t, &id).await;
+    let (action, mut fields) = filled(&t, "case:1").await;
+    fields.push(("agree", "1".to_owned()));
+    let checkout = form_address(&t, "/checkout?items=case:1").await;
+
+    let off = json!({"module": "shop", "enabled": false});
+    t.state
+        .commands
+        .run(&t.admin, "modules.set_enabled", off)
+        .await
+        .unwrap();
+
+    let (status, body) = private(&t, &open).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert!(body.contains("۱۰۰۱") && body.contains("1111 2222 3333 4444"));
+    assert!(
+        !body.contains("<form class=\"lead"),
+        "no claim form: {body}"
+    );
+    let (status, body) = private(&t, &owed).await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(body.contains(WILL_RETURN), "{body}");
+    for uri in [
+        done.as_str(),
+        gone.as_str(),
+        "/cart?items=case:1",
+        "/checkout?items=case:1",
+        &checkout,
+        "/products/case",
+    ] {
+        assert_eq!(get(&t, uri).await.0, StatusCode::NOT_FOUND, "{uri}");
+    }
+    for (uri, fields) in [
+        (action.as_str(), fields),
+        (open.as_str(), vec![("digits", "4321".to_owned())]),
+    ] {
+        assert_eq!(
+            post(&t, uri, &fields).await.0,
+            StatusCode::NOT_FOUND,
+            "{uri}"
+        );
+    }
+    assert_eq!(order_rows(&t).await.len(), 4);
+}
