@@ -1,2 +1,2 @@
 {%- set l = block.props.level if block.props.level in [1, 2, 3, 4] else 2 -%}
-<h{{ l }} id="{{ block.id }}" class="block l-heading">{% if block.props.href %}<a href="{{ block.props.href|safe_url }}">{{ block.props.text }}</a>{% else %}{{ block.props.text }}{% endif %}</h{{ l }}>
+<h{{ l }} id="{{ block.id }}" class="block l-heading">{% if block.props.href %}<a href="{{ block.props.href|safe_url }}">{% if block.fill %}<span class="tf">{{ block.props.text }}</span>{% else %}{{ block.props.text }}{% endif %}</a>{% elif block.fill %}<span class="tf">{{ block.props.text }}</span>{% else %}{{ block.props.text }}{% endif %}</h{{ l }}>

@@ -163,7 +163,7 @@ async fn a_deep_blend_fills_in_light_mode_only() {
     .await;
     let css = page_style(&t.html().await);
     assert!(
-        css.contains(r#"html[data-color-mode='light'] [id="big"]{background-image"#),
+        css.contains(r#"html[data-color-mode='light'] [id="big"] .tf{background-image"#),
         "{css}"
     );
     assert!(
@@ -171,7 +171,7 @@ async fn a_deep_blend_fills_in_light_mode_only() {
         "{css}"
     );
     assert!(
-        !css.contains(r#"html[data-color-mode='dark'] [id="big"]"#),
+        !css.contains(r#"html[data-color-mode='dark'] [id="big"] .tf"#),
         "{css}"
     );
     assert!(css.contains("background-clip:text"), "{css}");
@@ -199,11 +199,11 @@ async fn a_middle_blend_fills_in_both_modes_with_one_rule() {
     .await;
     let css = page_style(&t.html().await);
     assert!(
-        css.contains(r#"[id="big"]{background-image:linear-gradient(135deg,"#),
+        css.contains(r#"[id="big"] .tf{background-image:linear-gradient(var(--tf-dir),"#),
         "{css}"
     );
     assert!(
-        !css.contains(r#"data-color-mode='light'] [id="big"]"#),
+        !css.contains(r#"data-color-mode='light'] [id="big"] .tf"#),
         "{css}"
     );
 }
@@ -222,7 +222,7 @@ async fn a_heading_inside_a_container_is_filled_and_one_on_a_tone_is_not() {
     let theme = tones_and_blends(json!({"blend-1": {"from": "tone-4", "to": "tone-5"}}));
     let t = setup(boxed(None)).await;
     t.set_theme(theme.clone()).await;
-    assert!(page_style(&t.html().await).contains(r#"[id="big"]{background-image"#));
+    assert!(page_style(&t.html().await).contains(r#"[id="big"] .tf{background-image"#));
     // A box painted with a tone: the surface under the heading is not the
     // page's, so the heading stays solid rather than guess.
     let t = setup(boxed(Some("tone-1"))).await;
@@ -246,11 +246,11 @@ async fn a_pale_blend_fills_in_dark_mode_only_and_an_unset_one_nowhere() {
     .await;
     let css = page_style(&t.html().await);
     assert!(
-        css.contains(r#"html[data-color-mode='dark'] [id="big"]{background-image"#),
+        css.contains(r#"html[data-color-mode='dark'] [id="big"] .tf{background-image"#),
         "{css}"
     );
     assert!(
-        !css.contains(r#"html[data-color-mode='light'] [id="big"]"#),
+        !css.contains(r#"html[data-color-mode='light'] [id="big"] .tf"#),
         "{css}"
     );
     // A blend the site never set draws nothing either.
@@ -294,4 +294,44 @@ async fn a_heading_without_the_key_writes_no_fill_rule() {
     ))
     .await;
     assert!(!page_style(&t.html().await).contains("background-clip"));
+}
+
+#[tokio::test]
+async fn the_blend_is_painted_on_an_inner_span_only_when_the_key_is_set() {
+    let doc = json!({"sections": [
+        {"blocks": [{"id": "fill", "type": "heading", "props": {"text": "کاربافت", "level": 2},
+            "style": {"size": "display", "text_fill": "blend-1"}}]},
+        {"blocks": [{"id": "plain", "type": "heading", "props": {"text": "ساده", "level": 2},
+            "style": {"size": "display"}}]}
+    ]});
+    let t = setup(doc).await;
+    t.set_theme(tones_and_blends(
+        json!({"blend-1": {"from": "tone-3", "to": "tone-6"}}),
+    ))
+    .await;
+    let page = t.html().await;
+    assert!(
+        page.contains(
+            r#"<h2 id="fill" class="block l-heading"><span class="tf">کاربافت</span></h2>"#
+        ),
+        "the filled heading carries the span"
+    );
+    // A heading without the key is the bytes it was: no span, no class.
+    assert!(
+        page.contains(r#"<h2 id="plain" class="block l-heading">ساده</h2>"#),
+        "the plain heading is unchanged"
+    );
+    let css = page_style(&page);
+    // The direction follows the writing direction; one rule each, once.
+    assert!(css.contains(".tf{--tf-dir:to right;"), "{css}");
+    assert!(
+        css.contains("html[dir='rtl'] .tf{--tf-dir:to left}"),
+        "{css}"
+    );
+    assert!(
+        css.contains(".tf::selection{-webkit-text-fill-color:currentColor}"),
+        "{css}"
+    );
+    assert_eq!(css.matches("html[dir='rtl'] .tf{--tf-dir").count(), 1);
+    assert!(css.contains("box-decoration-break:clone"), "{css}");
 }

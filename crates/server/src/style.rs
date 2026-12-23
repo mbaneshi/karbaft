@@ -844,25 +844,30 @@ pub fn text_fill_css(theme: &ThemeSettings, page: &karb_core::site::PageDoc) -> 
         ) {
             let fill = |surface| palette::text_fill(self.input, blend, surface);
             let (light, dark) = (fill(g[0]), fill(g[1]));
+            // The blend is painted on the heading's inner `.tf` span, so it
+            // covers the words themselves and not the heading's whole box; its
+            // direction follows the writing direction (`--tf-dir`, set once),
+            // and every line of a wrapped heading carries the whole blend
+            // (`box-decoration-break: clone`), so a short last line is not one colour.
             let decl = |(from, to): (karb_core::theme::Rgb, karb_core::theme::Rgb)| {
                 format!(
-                    "background-image:linear-gradient(135deg,{from},{to});-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;color:transparent"
+                    "background-image:linear-gradient(var(--tf-dir),{from},{to});-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;color:transparent"
                 )
             };
             match (light, dark) {
                 (Some(l), Some(d)) if l == d => {
-                    self.rules += &format!("[id=\"{id}\"]{{{}}}", decl(l));
+                    self.rules += &format!("[id=\"{id}\"] .tf{{{}}}", decl(l));
                 }
                 (l, d) => {
                     if let Some(l) = l {
                         self.rules += &format!(
-                            "html[data-color-mode='light'] [id=\"{id}\"]{{{0}}}@media (prefers-color-scheme:light){{html:not([data-color-mode='dark']) [id=\"{id}\"]{{{0}}}}}",
+                            "html[data-color-mode='light'] [id=\"{id}\"] .tf{{{0}}}@media (prefers-color-scheme:light){{html:not([data-color-mode='dark']) [id=\"{id}\"] .tf{{{0}}}}}",
                             decl(l)
                         );
                     }
                     if let Some(d) = d {
                         self.rules += &format!(
-                            "html[data-color-mode='dark'] [id=\"{id}\"]{{{0}}}@media (prefers-color-scheme:dark){{html:not([data-color-mode='light']) [id=\"{id}\"]{{{0}}}}}",
+                            "html[data-color-mode='dark'] [id=\"{id}\"] .tf{{{0}}}@media (prefers-color-scheme:dark){{html:not([data-color-mode='light']) [id=\"{id}\"] .tf{{{0}}}}}",
                             decl(d)
                         );
                     }
@@ -882,7 +887,7 @@ pub fn text_fill_css(theme: &ThemeSettings, page: &karb_core::site::PageDoc) -> 
         return walk.rules;
     }
     format!(
-        "@media not print{{@media not (forced-colors:active){{@supports ((-webkit-background-clip:text) or (background-clip:text)){{{}}}}}}}",
+        "@media not print{{@media not (forced-colors:active){{@supports ((-webkit-background-clip:text) or (background-clip:text)){{.tf{{--tf-dir:to right;padding-block:.15em;-webkit-box-decoration-break:clone;box-decoration-break:clone}}html[dir='rtl'] .tf{{--tf-dir:to left}}.tf::selection{{-webkit-text-fill-color:currentColor}}{}}}}}}}",
         walk.rules
     )
 }
