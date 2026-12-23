@@ -211,7 +211,10 @@ fn fit(w: u32, h: u32, edge: u32) -> (u32, u32) {
 
 /// Whether `bytes` is a WebP of one lossy frame and nothing else. That form
 /// has no alpha channel and no place for metadata (both need the extended
-/// form), so its bytes can be served as they are.
+/// form), so its bytes can be served as they are. EXIF, XMP and ICC chunks,
+/// and so a photo's place, need the extended (`VP8X`) form or a second
+/// chunk; this refuses both, and every such file is re-encoded as before,
+/// which drops them.
 fn is_plain_lossy_webp(bytes: &[u8]) -> bool {
     let le = |at: usize| {
         let four: [u8; 4] = bytes.get(at..at + 4)?.try_into().ok()?;
@@ -352,6 +355,49 @@ mod tests {
         longer.extend_from_slice(b"more");
         assert!(!is_plain_lossy_webp(&longer));
         assert!(!is_plain_lossy_webp(&png(4, 4)));
+    }
+
+    /// `LOSSY_WEBP`'s frame with an EXIF chunk after it, in the extended
+    /// form (`extended`) or wrongly without its header.
+    fn lossy_webp_with_exif(extended: bool) -> Vec<u8> {
+        let chunk = |name: &[u8; 4], data: &[u8]| {
+            let mut c = name.to_vec();
+            c.extend((data.len() as u32).to_le_bytes());
+            c.extend(data);
+            c.resize(c.len() + data.len() % 2, 0);
+            c
+        };
+        let mut body = b"WEBP".to_vec();
+        if extended {
+            // Flags (EXIF), three reserved bytes, width - 1, height - 1.
+            body.extend(chunk(b"VP8X", &[8, 0, 0, 0, 0x8f, 1, 0, 0xc7, 0, 0]));
+        }
+        body.extend(&LOSSY_WEBP[12..]);
+        body.extend(chunk(b"EXIF", b"a-place-that-must-not-leave"));
+        let mut file = b"RIFF".to_vec();
+        file.extend((body.len() as u32).to_le_bytes());
+        file.extend(body);
+        file
+    }
+
+    #[test]
+    fn a_webp_that_carries_exif_is_re_encoded_without_it() {
+        let holds = |bytes: &[u8], what: &[u8]| bytes.windows(what.len()).any(|w| w == what);
+        for extended in [true, false] {
+            let source = lossy_webp_with_exif(extended);
+            assert!(holds(&source, b"a-place-that-must-not-leave"));
+            assert!(!is_plain_lossy_webp(&source), "extended {extended}");
+        }
+        let v = variants(lossy_webp_with_exif(true), "image/webp").unwrap();
+        for x in &v {
+            assert_eq!(x.content_type, "image/webp");
+            assert!(!holds(&x.bytes, b"EXIF"), "{}", x.name);
+            assert!(
+                !holds(&x.bytes, b"a-place-that-must-not-leave"),
+                "{}",
+                x.name
+            );
+        }
     }
 
     #[test]
