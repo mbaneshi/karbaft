@@ -33,6 +33,7 @@ const WITHHELD_TYPES: &[(&str, &str)] = &[
     ("crm_opportunity", "a deal with a named party"),
     ("crm_outreach_draft", "a message to a named person"),
     ("crm_outreach_settings", "the sender's contact details"),
+    ("crm_site_audit", "an audit of a prospect's website"),
     ("fleet_customer_site", "the operator's customers"),
     ("fleet_site_request", "a requester's name and mobile"),
     ("kb_source", "uploaded documents, not reviewed for export"),
