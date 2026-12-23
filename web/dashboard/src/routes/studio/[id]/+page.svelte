@@ -9,15 +9,15 @@
 	import Color from '$lib/widgets/Color.svelte';
 	import Textarea from '$lib/widgets/Textarea.svelte';
 	import Preview from '../Preview.svelte';
-	import { change, exportCarousel, type ExportedFile, loadCarousel } from '../data';
-	import { type Composition, editable, MAX_PAGES, newPage, opsFor, type Page, pagesOf, withIds, withTracks } from '../logic';
+	import { change, exportCarousel, type ExportedFile, loadCarousel, siteColors } from '../data';
+	import { type Composition, editable, MAX_PAGES, newPage, opsFor, type Page, pagesOf, stampOf, withIds, withTracks } from '../logic';
 	import { STUDIO } from '../messages';
 
 	/**
 	 * One carousel: its pages side by side as the server draws them, the
 	 * chosen page's title, text and background, and the export. Every edit is
 	 * saved a moment after typing stops (one `studio_composition.change` on
-	 * the version this screen holds); the pictures follow the saved version.
+	 * the version this screen holds); a page's picture follows what is saved of it.
 	 * Leaving the screen sends what is still waiting instead of dropping it.
 	 */
 	const id = $derived(page.params.id ?? '');
@@ -41,6 +41,24 @@
 	const canEdit = $derived(doc !== null && editable(doc));
 	const ratio = $derived(doc?.canvas ? `${doc.canvas.width} / ${doc.canvas.height}` : '4 / 5');
 	const current = $derived(pages[chosen]);
+	let strip = $state<HTMLOListElement>();
+	/** On a phone the pages are one row: keep the chosen one in sight. */
+	$effect(() => {
+		strip?.children[chosen]?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+	});
+	/** The site's own brand colours, offered before any other; none when they cannot be read. */
+	let brand = $state<{ label: string; hex: string }[]>([]);
+	$effect(() => {
+		siteColors().then(
+			(c) => (brand = c),
+			() => {}
+		);
+	});
+
+	function paint(hex: string) {
+		pages[chosen].background = hex.toUpperCase();
+		touch();
+	}
 
 	async function load() {
 		failure = '';
@@ -67,6 +85,8 @@
 	});
 	/** Where each page on screen sits in the stored carousel; absent until it is saved. */
 	const storedAt = $derived(new Map(stored.map((p, n) => [p.key, n])));
+	/** What each saved page's picture was asked for; a reload (`attempt`) asks again. */
+	const stamps = $derived(new Map(stored.map((p) => [p.key, stampOf(p, attempt)])));
 	/** Set once the screen is being left: what is waiting is sent at once, with no timer. */
 	let leaving = false;
 
@@ -221,14 +241,14 @@
 		{#if pages.length === 0}
 			<EmptyState title={STUDIO.noPages} text={STUDIO.noPagesText} icon="images" />
 		{:else}
-			<ol class="strip" data-testid="pages">
+			<ol class="strip" data-testid="pages" bind:this={strip}>
 				{#each pages as p, n (p.key)}
 					{@const at = storedAt.get(p.key)}
 					<li>
 						<button type="button" class="page" aria-current={n === chosen ? 'true' : undefined} onclick={() => (chosen = n)}>
 							{#if at !== undefined}
 								<!-- The picture of this page, by its own place in the saved carousel: never a neighbour's. -->
-								<Preview {id} page={at} {version} {ratio} />
+								<Preview {id} page={at} stamp={stamps.get(p.key) ?? ''} {ratio} />
 							{:else}
 								<div class="pending" style:aspect-ratio={ratio}><Skeleton lines={3} /></div>
 							{/if}
@@ -249,6 +269,17 @@
 			{#key current.key}
 				<TextField id="studio-title" label={STUDIO.pageTitle} bind:value={pages[chosen].title} maxlength={200} dir="auto" />
 				<Textarea id="studio-body" label={STUDIO.pageBody} field={{ maxLength: 1500 }} bind:value={pages[chosen].body} />
+				{#if brand.length}
+					<fieldset class="brand">
+						<legend>{STUDIO.siteColours}</legend>
+						{#each brand as c (c.label)}
+							<button type="button" class="chip" aria-pressed={current.background.toLowerCase() === c.hex.toLowerCase()} onclick={() => paint(c.hex)}>
+								<span class="swatch" style:background-color={c.hex} aria-hidden="true"></span>
+								{c.label}
+							</button>
+						{/each}
+					</fieldset>
+				{/if}
 				<Color id="studio-bg" label={STUDIO.background} field={{}} bind:value={pages[chosen].background} />
 			{/key}
 		</section>
@@ -301,6 +332,61 @@
 		margin: 0;
 		padding: 0;
 		list-style: none;
+	}
+	/* A phone: one row that scrolls sideways, two pages to a screen. */
+	@media (max-width: 40rem) {
+		.strip {
+			grid-template-columns: none;
+			grid-auto-flow: column;
+			grid-auto-columns: calc((100% - var(--space-gap-stack)) / 2);
+			overflow-x: auto;
+			scroll-snap-type: inline mandatory;
+		}
+		.strip li {
+			min-inline-size: 0;
+			scroll-snap-align: start;
+		}
+	}
+	.brand {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.5rem;
+		margin: 0;
+		padding: 0;
+		border: 0;
+	}
+	legend {
+		padding: 0;
+		margin-block-end: 0.35rem;
+		font-size: var(--font-size-sm);
+		font-weight: 600;
+	}
+	.chip {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.5rem;
+		min-block-size: var(--size-touch);
+		padding: 0.35rem 0.75rem;
+		font: inherit;
+		color: inherit;
+		border: 1px solid var(--color-border-default);
+		border-radius: var(--radius-control);
+		background: var(--color-surface-raised);
+		cursor: pointer;
+	}
+	.chip[aria-pressed='true'] {
+		border-color: var(--color-accent-default);
+		background: var(--color-surface-selected);
+	}
+	.chip:focus-visible {
+		outline: var(--size-focus-ring) solid var(--color-focus-ring);
+		outline-offset: 2px;
+	}
+	.swatch {
+		inline-size: 1.25rem;
+		block-size: 1.25rem;
+		border-radius: var(--radius-pill);
+		border: 1px solid var(--color-border-strong);
 	}
 	.page {
 		display: grid;

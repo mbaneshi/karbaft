@@ -23,6 +23,9 @@ export const STUDIO = {
 	pageTitle: 'Title',
 	pageBody: 'Text',
 	background: 'Background colour',
+	siteColours: 'Site colours',
+	primaryColour: 'Primary',
+	accentColour: 'Accent',
 	pickColor: 'Pick the background colour',
 	previewOf: (n: number) => `Preview of page ${n}`,
 	previewHint: 'The preview is the same image the export stores.',
@@ -33,7 +36,7 @@ export const STUDIO = {
 	conflict: 'This carousel was changed somewhere else. Refresh the page.',
 	reload: 'Refresh',
 	notEditable: 'This document was made with another tool and cannot be edited on this screen.',
-	tooManyPages: 'A carousel has at most 100 pages.',
+	tooManyPages: 'A carousel has at most 20 pages.',
 
 	export: 'Export images',
 	exporting: 'Making the images…',
@@ -50,7 +53,7 @@ export const STUDIO = {
 			'studio.render.uncovered': 'This page has a character the font does not have (an arrow or an emoji, for example). Remove it.',
 			'studio.render.overflow': 'The text of this page does not fit in the image. Make it shorter.',
 			'studio.render.page_budget': 'This page holds more text than one image takes. Make it shorter.',
-			'studio.render.busy': 'The renderer is busy. Try again shortly.',
+			'server.busy': 'The server is busy; try again in a moment.',
 			'studio.render.unsupported': 'This page holds something that is not drawn yet.',
 			'studio.render.no_such_page': 'This page no longer exists.',
 			'studio.render.canvas_too_large': 'The image size is above the limit.'

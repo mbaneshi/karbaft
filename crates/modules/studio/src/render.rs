@@ -113,7 +113,7 @@ pub trait PageRenderer: Send + Sync {
 /// Changes when the same composition would be drawn differently by a new
 /// build (a layout rule, a default size, the font). A cached picture is
 /// good for one version of a record and one revision of the renderer.
-pub const RENDER_REVISION: u32 = 1;
+pub const RENDER_REVISION: u32 = 2;
 
 /// Every page, in order, each through [`PageRenderer::render_page`]. All or
 /// nothing: one page that cannot be drawn refuses the whole export. It holds

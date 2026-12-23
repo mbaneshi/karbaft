@@ -94,7 +94,14 @@ fn fresh_password() -> String {
     format!("pw-{:016x}", rand::random::<u64>())
 }
 
-async fn setup() -> (Router, AppState, String, tempfile::TempDir) {
+/// The tests share the process's one turn to draw; an unoptimised build draws
+/// slowly, so they run one after another rather than wait each other out.
+static ONE_TEST: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
+type Site = (tempfile::TempDir, tokio::sync::MutexGuard<'static, ()>);
+
+async fn setup() -> (Router, AppState, String, Site) {
+    let alone = ONE_TEST.lock().await;
     let dir = tempfile::tempdir().unwrap();
     let (app, state) = build_app_with(
         Config::minimal(dir.path()),
@@ -108,7 +115,7 @@ async fn setup() -> (Router, AppState, String, tempfile::TempDir) {
         .await
         .unwrap();
     let cookie = login(&app, "owner", &password).await;
-    (app, state, cookie, dir)
+    (app, state, cookie, (dir, alone))
 }
 
 fn page_ops(page: u32, title: &str, body: &str, bg: &str) -> Vec<Value> {
@@ -419,7 +426,7 @@ async fn an_unchanged_preview_is_not_redrawn() {
     let nobody = call_with(&app, "GET", &uri, "", None, &[("if-none-match", &tag)]).await;
     assert_eq!(nobody.status, StatusCode::UNAUTHORIZED);
 
-    // An edit moves the version, so the old tag no longer holds.
+    // An edit of this page changes its tag.
     let r = call(
         &app,
         "POST",
@@ -436,6 +443,41 @@ async fn an_unchanged_preview_is_not_redrawn() {
     assert_eq!(after.status, StatusCode::OK);
     assert_ne!(after.headers[header::ETAG].to_str().unwrap(), tag);
     assert_ne!(after.body, first.body);
+}
+
+/// The tag follows what a page draws: an edit of one page leaves the others'.
+#[tokio::test]
+async fn an_edit_of_one_page_leaves_the_other_pages_tags() {
+    let (app, _state, cookie, _dir) = setup().await;
+    let id = carousel(&app, &cookie).await;
+    let uri = |page| format!("/v1/studio/compositions/{id}/pages/{page}/preview");
+    let mut tags = Vec::new();
+    for page in 0..3 {
+        let r = call(&app, "GET", &uri(page), &cookie, None).await;
+        tags.push(r.headers[header::ETAG].to_str().unwrap().to_owned());
+    }
+    let r = call(
+        &app,
+        "POST",
+        "/v1/commands/studio_composition.change",
+        &cookie,
+        Some(
+            json!({"id": id, "base": 2, "ops": [{"op": "set_content", "id": "b1",
+            "content": {"type": "text", "text": "فقط سه گام"}}]}),
+        ),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.json());
+    for (page, tag) in tags.iter().enumerate() {
+        let held = [("if-none-match", tag.as_str())];
+        let r = call_with(&app, "GET", &uri(page), &cookie, None, &held).await;
+        let expected = if page == 1 {
+            StatusCode::OK
+        } else {
+            StatusCode::NOT_MODIFIED
+        };
+        assert_eq!(r.status, expected, "page {page}");
+    }
 }
 
 /// Text that does not fit refuses the page, with the page number only.

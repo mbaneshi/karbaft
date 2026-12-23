@@ -5,7 +5,7 @@
 //!
 //! | Route | |
 //! |---|---|
-//! | `GET /studio/compositions/{id}/pages/{page}/preview` | the PNG of one page of the stored composition; `304` for an `If-None-Match` that still holds |
+//! | `GET /studio/compositions/{id}/pages/{page}/preview` | the PNG of one page of the stored composition; `304` for an `If-None-Match` of a page that still looks the same |
 //! | `POST /studio/compositions/{id}/export` | every page stored as a file; `{id, version, files: [{id, page, filename, size_bytes}]}` |
 //!
 //! **One picture.** Both routes draw through `PageRenderer::render_page` of
@@ -15,11 +15,13 @@
 //! **Where files go:** the site's storage, subject `site`, kind `file`;
 //! nothing is fetched and nothing is sent anywhere else. The answer carries
 //! file ids, never an address.
-//! **Bounded work.** At most [`DRAW_SLOTS`] pages are drawn at a time in the
-//! process; a request waits [`DRAW_WAIT`] for a slot and [`DRAW_TIME`] for
-//! its picture. A preview carries an `ETag` of the record's version, so a
-//! page that did not change is not drawn again. An export draws and stores
-//! one page at a time.
+//! **One place to draw.** Previews and exports share one [`DrawQueue`]: one
+//! page is drawn at a time in the process, and an export keeps its turn while
+//! the store decodes and writes that page. The rest wait in arrival order for
+//! [`DRAW_WAIT`], then get `server.busy` (429). A request that goes away does not
+//! free the turn while its drawing still runs. A preview's `ETag` is made
+//! from what the page draws, so an edit of one page leaves the tags of the
+//! others, and an unchanged page is answered without drawing.
 //! **All or nothing.** If a page cannot be drawn or stored, the pages
 //! already stored are deleted. If one of those cannot be deleted either, the
 //! error names the ids that were left (`studio.export.partial`).
@@ -45,21 +47,63 @@ use karb_module_studio::{
     Composition, PageRenderer, RENDER_REVISION, RenderError, TYPE, TakumiRenderer,
 };
 use serde_json::{Value, json};
-use std::sync::Arc;
+use sha2::{Digest, Sha256};
+use std::sync::{Arc, LazyLock};
 use std::time::Duration;
-use tokio::sync::Semaphore;
+use tokio::sync::{OwnedSemaphorePermit, Semaphore};
 
-/// Pages drawn at the same time in the whole process (CPU and memory budget).
-pub const DRAW_SLOTS: usize = 2;
-/// How long a request waits for a slot before it is told to come back.
-pub const DRAW_WAIT: Duration = Duration::from_secs(10);
+/// How long a request waits for its turn to draw.
+pub const DRAW_WAIT: Duration = Duration::from_secs(5);
 /// How long a request waits for its own picture.
 pub const DRAW_TIME: Duration = Duration::from_secs(20);
 
-fn gate() -> Arc<Semaphore> {
-    static GATE: std::sync::OnceLock<Arc<Semaphore>> = std::sync::OnceLock::new();
-    GATE.get_or_init(|| Arc::new(Semaphore::new(DRAW_SLOTS)))
-        .clone()
+/// The queue in front of the renderer: one turn at a time, in arrival order.
+pub struct DrawQueue {
+    slot: Arc<Semaphore>,
+    wait: Duration,
+    time: Duration,
+}
+
+static QUEUE: LazyLock<DrawQueue> = LazyLock::new(|| DrawQueue::new(DRAW_WAIT, DRAW_TIME));
+
+impl DrawQueue {
+    fn new(wait: Duration, time: Duration) -> DrawQueue {
+        DrawQueue {
+            slot: Arc::new(Semaphore::new(1)),
+            wait,
+            time,
+        }
+    }
+
+    /// The process's queue.
+    pub fn shared() -> &'static DrawQueue {
+        &QUEUE
+    }
+
+    /// The underlying semaphore, so tests can hold the turn.
+    pub fn semaphore(&self) -> Arc<Semaphore> {
+        self.slot.clone()
+    }
+
+    /// Runs `f` off the async threads once it is its turn, and hands the turn
+    /// back with the result for work that must follow inside it. Giving up
+    /// while waiting leaves the queue; the turn travels with `f`, so a caller
+    /// that goes away does not free it while `f` still runs.
+    async fn run<T, F>(&self, f: F) -> Result<(T, OwnedSemaphorePermit), Problem>
+    where
+        T: Send + 'static,
+        F: FnOnce() -> T + Send + 'static,
+    {
+        let turn = tokio::time::timeout(self.wait, self.semaphore().acquire_owned())
+            .await
+            .map_err(|_| Problem::busy())?
+            .map_err(|e| Problem::internal(&e.into()))?;
+        let work = tokio::task::spawn_blocking(move || (f(), turn));
+        tokio::time::timeout(self.time, work)
+            .await
+            .map_err(|_| Problem::busy())?
+            .map_err(|e| Problem::internal(&e.into()))
+    }
 }
 
 pub fn routes() -> Router<AppState> {
@@ -114,37 +158,31 @@ fn render_problem(e: RenderError) -> Problem {
     Problem::new(status, e.code(), e.to_string())
 }
 
-fn busy() -> Problem {
-    Problem::new(
-        StatusCode::SERVICE_UNAVAILABLE,
-        "studio.render.busy",
-        "the renderer is busy; try again shortly",
-    )
+/// One page as a PNG, and the turn it was drawn in.
+async fn draw(
+    composition: Arc<Composition>,
+    page: u32,
+) -> Result<(Vec<u8>, OwnedSemaphorePermit), Problem> {
+    let (png, turn) = DrawQueue::shared()
+        .run(move || TakumiRenderer::shared().render_page(&composition, page))
+        .await?;
+    Ok((png.map_err(render_problem)?, turn))
 }
 
-/// One page, drawn off the async threads, inside the process-wide bound.
-/// The slot belongs to the drawing itself: a request that stops waiting
-/// does not free it early.
-async fn draw(composition: Arc<Composition>, page: u32) -> Result<Vec<u8>, Problem> {
-    let slot = tokio::time::timeout(DRAW_WAIT, gate().acquire_owned())
-        .await
-        .map_err(|_| busy())?
-        .map_err(|e| Problem::internal(&e.into()))?;
-    let work = tokio::task::spawn_blocking(move || {
-        let _slot = slot;
-        TakumiRenderer::shared().render_page(&composition, page)
-    });
-    tokio::time::timeout(DRAW_TIME, work)
-        .await
-        .map_err(|_| busy())?
-        .map_err(|e| Problem::internal(&e.into()))?
-        .map_err(render_problem)
-}
-
-/// The tag of one page's picture: the record's version, the page and the
-/// renderer's revision. The picture is a pure function of the three.
-fn etag(version: i64, page: u32) -> String {
-    format!("\"v{version}-p{page}-r{RENDER_REVISION}\"")
+/// The tag of one page's picture: a hash of everything the page draws (not of
+/// its number or the record's version) and the renderer's revision.
+fn etag(composition: &Composition, page: u32) -> Result<String, Problem> {
+    let look = composition.page_look(page).map_err(render_problem)?;
+    let drawn = format!(
+        "{:?}",
+        (look.width, look.height, look.background, &look.texts)
+    );
+    let hash: String = Sha256::digest(drawn)
+        .iter()
+        .take(16)
+        .map(|b| format!("{b:02x}"))
+        .collect();
+    Ok(format!("\"r{RENDER_REVISION}-{hash}\""))
 }
 
 /// The headers every preview answer carries. `no-cache` makes the browser
@@ -173,8 +211,8 @@ async fn preview(
     Path((id, page)): Path<(String, u32)>,
     headers: HeaderMap,
 ) -> Result<Response, Problem> {
-    let (composition, version) = load(&state, &user, &[&format!("{TYPE}:read")], &id).await?;
-    let tag = etag(version, page);
+    let (composition, _) = load(&state, &user, &[&format!("{TYPE}:read")], &id).await?;
+    let tag = etag(&composition, page)?;
     let held = headers
         .get(header::IF_NONE_MATCH)
         .and_then(|v| v.to_str().ok())
@@ -182,7 +220,7 @@ async fn preview(
     if held {
         return Ok((StatusCode::NOT_MODIFIED, preview_headers(&tag)).into_response());
     }
-    let png = draw(Arc::new(composition), page).await?;
+    let (png, _) = draw(Arc::new(composition), page).await?;
     Ok((
         preview_headers(&tag),
         [(header::CONTENT_TYPE, "image/png")],
@@ -228,6 +266,7 @@ fn filename(id: &str, version: i64, page: usize) -> String {
 }
 
 /// Draws and stores page after page, so one picture is in memory at a time.
+/// Each page takes its own turn and keeps it until the page is stored.
 async fn store(
     state: AppState,
     ctx: Ctx,
@@ -249,7 +288,8 @@ async fn store(
     let mut failed = None;
     for page in 0..pages {
         let one = async {
-            let png = draw(composition.clone(), page).await?;
+            // Held to the end of this block: the store decodes the PNG.
+            let (png, _turn) = draw(composition.clone(), page).await?;
             let now = karb_core::clock::Clock::now(state.clock.as_ref());
             state
                 .files
@@ -315,4 +355,63 @@ async fn store(
     };
     logged.await.map_err(|e| Problem::internal(&e))?;
     Ok(json!({"id": id, "version": version, "files": files}))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::mpsc;
+
+    fn queue(wait: Duration) -> Arc<DrawQueue> {
+        Arc::new(DrawQueue::new(wait, Duration::from_secs(60)))
+    }
+
+    #[tokio::test]
+    async fn a_caller_that_goes_away_keeps_the_turn_until_its_work_ends() {
+        let q = queue(Duration::from_millis(50));
+        let (started, has_started) = tokio::sync::oneshot::channel();
+        let (finish, may_finish) = mpsc::channel::<()>();
+        let caller = tokio::spawn({
+            let q = q.clone();
+            async move {
+                q.run(move || {
+                    started.send(()).ok();
+                    may_finish.recv().ok();
+                })
+                .await
+                .map(drop)
+            }
+        });
+        has_started.await.unwrap();
+        caller.abort();
+        assert!(caller.await.unwrap_err().is_cancelled());
+        // Still drawing: the next one is told to come back.
+        let busy = q.run(|| ()).await.map(drop).unwrap_err();
+        assert_eq!(busy.into_response().status(), StatusCode::TOO_MANY_REQUESTS);
+        finish.send(()).unwrap();
+        let turn = tokio::time::timeout(Duration::from_secs(10), q.semaphore().acquire_owned());
+        assert!(turn.await.is_ok());
+    }
+
+    #[tokio::test]
+    async fn waiting_callers_take_turns_in_order_and_one_that_leaves_is_skipped() {
+        let q = queue(Duration::from_secs(60));
+        let held = q.semaphore().acquire_owned().await.unwrap();
+        let ran = Arc::new(std::sync::Mutex::new(Vec::new()));
+        let mut callers = Vec::new();
+        for n in 0..4 {
+            let (q, ran) = (q.clone(), ran.clone());
+            callers.push(tokio::spawn(async move {
+                q.run(move || ran.lock().unwrap().push(n)).await.map(drop)
+            }));
+            // Let it join the queue before the next one does.
+            tokio::task::yield_now().await;
+        }
+        callers[1].abort();
+        drop(held);
+        for (n, c) in callers.into_iter().enumerate() {
+            assert_eq!(c.await.is_ok(), n != 1);
+        }
+        assert_eq!(*ran.lock().unwrap(), [0, 2, 3]);
+    }
 }

@@ -46,7 +46,7 @@ Each is a default, open to the review. The ones marked **costly later** are hard
 | D7 | `format: 1` and unknown fields are refused | A newer document is rejected loudly by an older build instead of being half-read. New fields mean a new format number and a migration | Medium |
 | D8 | `props` is free-form JSON (at most 64 keys) | Position and style belong to the renderer and the template. Typing them now would freeze guesses | Low |
 | D9 | Media is named by a storage id, never a path or URL | A render must not fetch arbitrary addresses (render service anti-goal). The id becomes an envelope id when that lands | Low |
-| D10 | Hard limits: 64 tracks, 10 000 items, 100 pages, 8192 px a side, 10 000 characters a text, six hours, 500 ops a change | Bounds what a request or a model can make the renderer do | Low |
+| D10 | Hard limits: 64 tracks, 10 000 items, 20 pages, 8192 px a side, 10 000 characters a text, six hours, 500 ops a change | Bounds what a request or a model can make the renderer do | Low |
 | D11 | A change is a list of ops applied as a whole, validated once at the end | Swapping two clips passes through an overlap; only the end state has to be valid. One change is also the natural unit for one saved version, one event and one approval | Medium |
 
 Derived values are not stored: `duration()` is the end of the last item, `page_count()` the highest page plus one, `frame_count()` exists only when the duration sits on the frame grid.

@@ -58,8 +58,9 @@ fn node(look: &PageLook<'_>) -> Result<Node, RenderError> {
             Align::Center => "text-center",
             Align::End => "text-end",
         };
+        // A title's lines are balanced, so its last word is not left alone.
         let weight = match t.role {
-            Role::Title => "font-bold",
+            Role::Title => "font-bold text-balance",
             Role::Body => "font-normal",
         };
         texts.push(Node::text(t.text.to_owned()).with_tw(tw(format!(
@@ -119,5 +120,46 @@ impl PageRenderer for TakumiRenderer {
         takumi::write_image(&image, &mut png, OutputFormat::Png)
             .map_err(|_| RenderError::Engine("encode"))?;
         Ok(png)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::present::TextLook;
+
+    /// The text of the last line of a title drawn on a portrait page.
+    fn last_line(text: &str) -> String {
+        let look = PageLook {
+            page: 0,
+            width: 1080,
+            height: 1350,
+            background: "#ffffff",
+            texts: vec![TextLook {
+                text,
+                role: Role::Title,
+                size: 72,
+                color: "#111827",
+                align: Align::Start,
+            }],
+        };
+        let options = RenderOptions::builder()
+            .viewport(Viewport::new((look.width, look.height)))
+            .node(node(&look).unwrap())
+            .fonts(&TakumiRenderer::shared().fonts)
+            .build();
+        let measured = takumi::measure(options).unwrap();
+        let runs = &measured.children[0].runs;
+        let bottom = runs.iter().map(|r| r.y).fold(0.0, f32::max);
+        let last = runs.iter().filter(|r| r.y == bottom);
+        last.map(|r| r.text.as_str()).collect()
+    }
+
+    /// Filled line by line, this title leaves «می‌کنند» alone on its third.
+    #[test]
+    fn a_title_does_not_leave_its_last_word_alone() {
+        let title = "چرا مشتری‌ها نوبت اینترنتی را بیشتر دوست دارند و استفاده می‌کنند";
+        let line = last_line(title);
+        assert!(line.trim().contains(' '), "{line:?}");
     }
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { type Composition, editable, inkOn, newPage, opsFor, pagesOf, previewPath, withIds, withTracks } from './logic';
+import { brandColours, type Composition, editable, inkOn, MAX_PAGES, newPage, opsFor, pagesOf, previewPath, stampOf, withIds, withTracks } from './logic';
 
 const text = (id: string, page: number, t: string, props: Record<string, unknown> = {}) => ({
 	id,
@@ -148,12 +148,33 @@ describe('the carousel model', () => {
 		expect(editable(doubled)).toBe(false);
 	});
 
+	it('offers the two brand colours of the site, and nothing that is not a colour', () => {
+		expect(brandColours({ primary: '#0F766E', accent: '#f59e0b' }, ['a', 'b'])).toEqual([
+			{ label: 'a', hex: '#0F766E' },
+			{ label: 'b', hex: '#f59e0b' }
+		]);
+		expect(brandColours({ primary: 'red', accent: '#f59e0b' }, ['a', 'b'])).toEqual([{ label: 'b', hex: '#f59e0b' }]);
+		expect(brandColours(null, ['a', 'b'])).toEqual([]);
+	});
+
 	it('picks readable text for a background', () => {
 		expect(inkOn('#0f766e')).toBe('#ffffff');
 		expect(inkOn('#fde68a')).toBe('#111827');
 	});
 
-	it('a preview address names the page and carries the version', () => {
-		expect(previewPath('abc', 2, 7)).toBe('/v1/studio/compositions/abc/pages/2/preview?v=7');
+	it('a carousel has at most 20 pages', () => {
+		expect(MAX_PAGES).toBe(20);
+	});
+
+	it('a preview address names the page and stays the same across saves', () => {
+		expect(previewPath('abc', 2)).toBe('/v1/studio/compositions/abc/pages/2/preview');
+	});
+
+	it('only the edited page has a new stamp, so only it is drawn again', () => {
+		const before = pagesOf(doc());
+		const after = before.map((p, n) => (n === 1 ? { ...p, body: 'تازه' } : p));
+		expect(after.map((p, n) => stampOf(p, 0) !== stampOf(before[n], 0))).toEqual([false, true]);
+		// A reload of the screen asks for every picture again.
+		expect(stampOf(before[0], 1)).not.toBe(stampOf(before[0], 0));
 	});
 });

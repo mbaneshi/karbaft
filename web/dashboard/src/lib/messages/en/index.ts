@@ -31,6 +31,7 @@ export const BASE_PROBLEMS: Record<string, string> = {
 	'validation.failed': 'A few things need fixing.',
 	'request.malformed': 'The request is not valid.',
 	rate_limited: 'Too many attempts; try again shortly.',
+	'server.busy': 'The server is busy; try again in a moment.',
 	internal: 'Server error. Try again.'
 };
 

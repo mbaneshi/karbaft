@@ -9,14 +9,18 @@
 	 * last picture stays up while the next one is drawn, so typing does not
 	 * make the page flash.
 	 */
-	let { id, page, version, ratio }: { id: string; page: number; version: number; ratio: string } = $props();
+	let { id, page, stamp, ratio }: { id: string; page: number; stamp: string; ratio: string } = $props();
+	/** Derived, so a parent update that leaves these as they were asks for nothing. */
+	const at = $derived(page);
+	const drawn = $derived(stamp);
 
 	let url = $state('');
 	let error = $state('');
 
 	$effect(() => {
+		void drawn;
 		const stop = new AbortController();
-		previewBlob(id, page, version, stop.signal).then(
+		previewBlob(id, at, stop.signal).then(
 			(blob) => {
 				const next = URL.createObjectURL(blob);
 				if (url) URL.revokeObjectURL(url);

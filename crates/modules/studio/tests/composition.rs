@@ -255,6 +255,12 @@ fn placement_must_match_the_kind() {
     v.tracks[1].items[0].at = Placement::Page { page: 0 };
     assert_eq!(codes(&v), ["studio.placement.mismatch"]);
 
+    assert_eq!(limits::PAGES, 20);
+    let mut c = carousel();
+    c.tracks[0].items[1].at = Placement::Page {
+        page: limits::PAGES - 1,
+    };
+    assert_eq!(c.validate(), Ok(()));
     let mut c = carousel();
     c.tracks[0].items[1].at = Placement::Page {
         page: limits::PAGES,

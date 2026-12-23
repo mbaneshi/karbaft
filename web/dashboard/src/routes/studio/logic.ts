@@ -50,12 +50,18 @@ export const SERVER_BACKGROUND = '#ffffff';
 /** The colour of the first page of a new carousel. */
 export const FIRST_BACKGROUND = '#0f766e';
 /** The document's own limit (`limits::PAGES`). */
-export const MAX_PAGES = 100;
+export const MAX_PAGES = 20;
 /** The document's limit on an id (`limits::ID_LEN`). */
 const ID_LEN = 64;
 
 const HEX = /^#[0-9a-fA-F]{6}$/;
 export const isColor = (s: string) => HEX.test(s);
+
+/** The site's primary and accent colours as swatches, leaving out what is not `#rrggbb`. */
+export const brandColours = (colors: { primary: string; accent: string } | null, labels: [string, string]) =>
+	colors
+		? [colors.primary, colors.accent].map((hex, n) => ({ label: labels[n], hex })).filter((c) => isColor(c.hex))
+		: [];
 
 /** White on a dark background, near-black on a light one. */
 export function inkOn(background: string): string {
@@ -199,6 +205,11 @@ export function opsFor(doc: Composition, before: Page[], after: Page[]): Op[] {
 	return ops;
 }
 
-/** The address of a page's server-drawn picture; `version` only breaks the browser's cache. */
-export const previewPath = (id: string, page: number, version: number) =>
-	`/v1/studio/compositions/${encodeURIComponent(id)}/pages/${page}/preview?v=${version}`;
+/**
+ * What this screen knows of a page's picture: the picture is asked for again
+ * only when this changes, so an edit of one page draws that page alone.
+ */
+export const stampOf = (p: Page, load: number) => JSON.stringify([load, p.background.toLowerCase(), p.title, p.body]);
+
+/** The address of a page's server-drawn picture; it stays the same, and the browser revalidates by its tag. */
+export const previewPath = (id: string, page: number) => `/v1/studio/compositions/${encodeURIComponent(id)}/pages/${page}/preview`;

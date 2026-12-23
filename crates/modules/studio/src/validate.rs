@@ -11,7 +11,7 @@ pub mod limits {
 
     pub const TRACKS: usize = 64;
     pub const ITEMS: usize = 10_000;
-    pub const PAGES: u32 = 100;
+    pub const PAGES: u32 = 20;
     pub const CANVAS_SIDE: u32 = 8192;
     pub const ID_LEN: usize = 64;
     pub const TEXT_LEN: usize = 10_000;
