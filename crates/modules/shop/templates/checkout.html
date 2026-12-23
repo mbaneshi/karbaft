@@ -45,7 +45,7 @@
 </fieldset>
 <fieldset><legend>{{ t("shop.order.delivery") }}</legend>
 <div class="shop-choices">{% for m in data.delivery %}
-<label class="shop-choice"><input type="radio" name="delivery" value="{{ m.id }}" required{% if (values.delivery and values.delivery == m.id) or (not values.delivery and m.chosen) %} checked{% endif %}><span><span>{{ m.name }}</span><strong>{{ m.total_rial|toman }}</strong></span></label>{% endfor %}
+<label class="shop-choice"><input type="radio" name="delivery" value="{{ m.id }}" required{% if (values.delivery and values.delivery == m.id) or (not values.delivery and m.chosen) %} checked{% endif %}><span><span>{{ m.name }}</span><strong>{% if m.price_rial %}{{ m.price_rial|toman }}{% else %}{{ t("shop.order.free") }}{% endif %}</strong></span></label>{% endfor %}
 </div>{% if errors.delivery %}<p class="field-error">{{ errors.delivery }}</p>{% endif %}
 </fieldset>
 <fieldset><legend>{{ t("shop.order.payment") }}</legend>
@@ -60,9 +60,13 @@
 <label class="shop-choice"><input type="checkbox" name="agree" value="1" required{% if values.agree %} checked{% endif %}{% if errors.agree %} aria-invalid="true" aria-describedby="order-agree-error"{% endif %}{% if first == "agree" %} autofocus{% endif %}><span>{{ t("shop.order.agree") }}</span></label>
 <p class="note"><a href="/privacy">{{ t("shop.order.privacy") }}</a></p>
 {% if errors.agree %}<p class="field-error" id="order-agree-error">{{ errors.agree }}</p>{% endif %}
-{%- for m in data.delivery %}{% if (values.delivery and values.delivery == m.id) or (not values.delivery and m.chosen) %}
-<dl class="shop-sums"><div class="shop-total"><dt>{{ t("shop.order.sum_with") }} «{{ m.name }}»</dt><dd>{{ m.total_rial|toman }}</dd></div></dl>
-{%- endif %}{% endfor %}
+{#- One total per way of delivery. Where the browser can (`:has`), only the checked way's is drawn, with no script; elsewhere all are, each naming its way. #}
+<style>@supports selector(:has(*)) {
+.shop-checkout .shop-way-total { display: none; }
+{% for m in data.delivery %}.shop-checkout:has(input[name="delivery"][value="{{ m.id }}"]:checked) [data-way="{{ m.id }}"] { display: grid; }
+{% endfor %}}</style>
+{% for m in data.delivery %}<dl class="shop-sums shop-way-total" data-way="{{ m.id }}"><div class="shop-total"><dt>{{ t("shop.order.sum_with") }} «{{ m.name }}»</dt><dd>{{ m.total_rial|toman }}</dd></div></dl>
+{% endfor -%}
 <div class="shop-submit"><button type="submit">{{ t("shop.order.place") }}</button><span class="note">{{ t("shop.order.not_payment") }}</span></div>
 </form>
 {% endif %}

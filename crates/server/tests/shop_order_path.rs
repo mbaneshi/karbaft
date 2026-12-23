@@ -501,8 +501,14 @@ async fn the_sum_is_the_same_in_the_cart_at_checkout_and_on_the_order() {
             "پست" => "۵۹۰٬۰۰۰ تومان",
             _ => "۵۰۰٬۰۰۰ تومان",
         };
-        // The label of the choice, in the cart and at checkout.
-        let label = format!("<span>{name}</span><strong>{sum}</strong>");
+        // The label of the choice, in the cart and at checkout: what this
+        // way of delivery costs, not the total.
+        let postage = match name.as_str() {
+            "پیک" => "۶۰٬۰۰۰ تومان",
+            "پست" => "۹۰٬۰۰۰ تومان",
+            _ => "رایگان",
+        };
+        let label = format!("<span>{name}</span><strong>{postage}</strong>");
         let (_, cart) = private(&t, &format!("/cart?items=case:2&delivery={id}")).await;
         assert!(cart.contains(&label), "{name}: {cart}");
         assert!(cart.contains(&format!("<dd>{sum}</dd>")), "{name}: {cart}");
@@ -1080,4 +1086,38 @@ fn a_shop_pack_s_privacy_text_says_how_long_a_purchase_request_is_kept() {
         assert_eq!(text.contains(SENTENCE), shop, "{}", pack["id"]);
     }
     assert_eq!(shops, 4);
+}
+
+/// Each way of delivery shows its own price; the total stands below the
+/// form's fields, one row per way so that it follows the choice with no
+/// script, and the form still posts totals.
+#[tokio::test]
+async fn a_delivery_choice_shows_its_price_and_the_total_stands_once() {
+    let t = setup(true).await;
+    run(
+        &t,
+        "shop_delivery_method.create",
+        json!({"name": "پست", "price_rial": 900_000, "position": 2, "active": true}),
+    )
+    .await;
+    let (_, page) = get_checkout(&t).await;
+    for (name, postage, total) in [
+        ("پیک", "۶۰٬۰۰۰ تومان", "۳۱۰٬۰۰۰ تومان"),
+        ("پست", "۹۰٬۰۰۰ تومان", "۳۴۰٬۰۰۰ تومان"),
+    ] {
+        assert!(
+            page.contains(&format!("<span>{name}</span><strong>{postage}</strong>")),
+            "{page}"
+        );
+        assert_eq!(page.matches(total).count(), 1, "{total}: {page}");
+        assert!(page.contains(&format!("«{name}»</dt><dd>{total}</dd>")));
+    }
+    // With `:has`, only the checked way's total is drawn.
+    assert!(page.contains(".shop-checkout .shop-way-total { display: none; }"));
+    assert!(page.contains(":checked)"), "{page}");
+    let quoted = after(&page, "name=\"quoted\" value=\"");
+    assert!(
+        quoted.contains("=3100000;") && quoted.contains("=3400000;"),
+        "{quoted}"
+    );
 }
