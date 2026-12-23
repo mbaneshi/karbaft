@@ -9,8 +9,9 @@
 //! a key, and the key is shown once: the table keeps its SHA-256 hash.
 //!
 //! A key ends when it is revoked, after [`KEY_TTL_DAYS`] days, when its
-//! person is deleted, and when their password changes (a subscription on
-//! `user.password_changed`, ADR 0049).
+//! person is deleted, when their password changes, when they are switched
+//! off and when they get a new sign-in link (subscriptions on those events,
+//! ADR 0049).
 
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
 use chrono::{DateTime, Duration, Utc};
@@ -528,7 +529,7 @@ pub struct RevokeForUser {
 #[async_trait]
 impl Command for RevokeForUser {
     const NAME: &'static str = "mcp.key.revoke_for_user";
-    const DESCRIPTION: &'static str = "Revoke every access key of the person whose password changed. Run by the subscription on user.password_changed. System only.";
+    const DESCRIPTION: &'static str = "Revoke every access key of a person whose password changed, who was switched off or who got a new sign-in link. Run by subscriptions. System only.";
     const PERMISSION: &'static str = "mcp:system";
     const AUTONOMY: Autonomy = Autonomy::Never;
     type Input = EventInput;
@@ -638,12 +639,18 @@ impl Module for Mcp {
             perms: &["mcp:system"],
             lane: Lane::Default,
         });
-        m.on(SubscriptionDecl {
-            name: "mcp.password_changed",
-            event: "user.password_changed",
-            command: RevokeForUser::NAME,
-            delay: std::time::Duration::ZERO,
-            perms: &["mcp:system"],
-        });
+        for (name, event) in [
+            ("mcp.password_changed", "user.password_changed"),
+            ("mcp.user_switched_off", "user.switched_off"),
+            ("mcp.user_link_issued", "user.link_issued"),
+        ] {
+            m.on(SubscriptionDecl {
+                name,
+                event,
+                command: RevokeForUser::NAME,
+                delay: std::time::Duration::ZERO,
+                perms: &["mcp:system"],
+            });
+        }
     }
 }

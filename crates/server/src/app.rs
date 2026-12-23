@@ -848,6 +848,8 @@ async fn build_parts(
             bot: config.bale.is_some(),
         },
     );
+    let staff = karb_core::staff::Staff::new(pool.clone(), PasswordGate::standard());
+    karb_core::staff::Staff::register_commands(&Arc::new(staff), &mut commands);
     let entities = EntityStore::new(pool.clone(), bus.clone());
     let changesets = Changesets::new(entities.clone(), modules.entity("page"))
         .with_settings((*settings).clone());
@@ -921,8 +923,10 @@ async fn build_parts(
         commands: scan_commands.clone(),
         tz: config.tz(),
     });
-    let subscriptions =
-        karb_core::subscription::Subscriptions::new(pool.clone(), modules.subscriptions())?;
+    commands.register(crate::colleagues::EndTurns);
+    let mut declared = modules.subscriptions();
+    declared.extend(crate::colleagues::subscriptions());
+    let subscriptions = karb_core::subscription::Subscriptions::new(pool.clone(), declared)?;
     subscriptions.register_commands(&mut commands);
     let commands = Arc::new(commands);
     subscriptions.check(&commands)?;
