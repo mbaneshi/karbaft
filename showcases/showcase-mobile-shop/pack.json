@@ -1110,7 +1110,7 @@
                   "title": "تماس با ما",
                   "buttons": [
                     {
-                      "label": "تماس",
+                      "label": "درخواست تماس",
                       "kind": "call",
                       "href": "#request"
                     },

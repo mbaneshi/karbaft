@@ -836,7 +836,7 @@
                   "title": "تماس با سالن",
                   "buttons": [
                     {
-                      "label": "تماس",
+                      "label": "انتخاب وقت",
                       "kind": "call",
                       "href": "#book"
                     },
