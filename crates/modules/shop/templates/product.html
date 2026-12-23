@@ -49,8 +49,8 @@
 <section id="request" class="block" aria-labelledby="request-title">
 <h2 id="request-title">{{ t("shop.request") }}</h2>
 {% if sent %}<p class="thanks" role="status">{{ icon("check-circle", weight="fill") }}{{ t("shop.thanks") }}</p>
-{% else %}{% if errors.limit %}<p class="notice" role="alert">{{ icon("info") }}<span>{{ t("shop.limit") }}</span></p>{% endif %}
-<form class="lead" method="post" action="{{ (bp ~ "/products/" ~ data.slug)|safe_url }}">
+{% else %}{% if errors.limit %}<p class="notice" role="alert">{{ icon("info") }}<span>{{ t("shop.limit") }}</span></p>
+{% endif %}<form class="lead" method="post" action="{{ (bp ~ "/products/" ~ data.slug)|safe_url }}">
 <div class="hp" aria-hidden="true"><input type="text" name="website" value="" tabindex="-1" autocomplete="off"></div>
 <input type="hidden" name="product" value="{{ data.id }}">
 <label>{{ t("shop.name") }}<input type="text" name="name" value="{{ values.name|default("") }}" maxlength="80" required autocomplete="name"{% if errors.name %} aria-invalid="true" aria-describedby="request-name-error"{% endif %}{% if first == "name" %} autofocus{% endif %}>{% if errors.name %}<span class="field-error" id="request-name-error">{{ errors.name }}</span>{% endif %}</label>

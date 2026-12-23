@@ -22,8 +22,8 @@
 <section id="request" class="block" aria-labelledby="request-title">
 <h2 id="request-title">Send an enquiry</h2>
 {% if sent %}<p class="thanks" role="status">{{ icon("check-circle", weight="fill") }}Thanks, we have your enquiry and will reply soon.</p>
-{% else %}{% if errors.limit %}<p class="field-error" role="alert">{{ t("shop.limit") }}</p>{% endif %}
-<form class="lead" method="post" action="/products/{{ data.slug }}">
+{% else %}{% if errors.limit %}<p class="field-error" role="alert">{{ t("shop.limit") }}</p>
+{% endif %}<form class="lead" method="post" action="/products/{{ data.slug }}">
 <div class="hp" aria-hidden="true"><input type="text" name="website" value="" tabindex="-1" autocomplete="off"></div>
 <input type="hidden" name="product" value="{{ data.id }}">
 <label>Name<input type="text" name="name" value="{{ values.name|default("") }}" maxlength="80" required autocomplete="name"{% if first == "name" %} autofocus{% endif %}>{% if errors.name %}<span class="field-error">Please enter your name.</span>{% endif %}</label>
