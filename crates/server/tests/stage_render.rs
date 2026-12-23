@@ -224,6 +224,13 @@ async fn the_rules_are_logical_below_the_tablet_screen_one_frame_and_the_entranc
             "{physical} in {stage_rules}"
         );
     }
+    // In a full-width section it is as wide as the screen allows, up to 72rem.
+    assert!(
+        css.contains(
+            r#"main>section[data-width="full"]>.block.l-stage{inline-size:min(100cqi,72rem)"#
+        ),
+        "{css}"
+    );
     // Below the tablet screen only the middle frame, upright.
     assert!(
         css.contains(r#".l-stage .stage-item:not([data-d="0"]){display:none}"#),

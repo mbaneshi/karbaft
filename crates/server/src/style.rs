@@ -235,9 +235,12 @@ fn primitive(type_: &str) -> &'static [&'static str] {
         // the fan's numbers (17.5% between frames, 5 degrees and 5% a step) are the platform's.
         "stage" => &[
             ".l-stage{position:relative;min-inline-size:0;container-type:inline-size}",
-            ".stage-floor{position:relative;inline-size:100%;aspect-ratio:16/9;--s:1}",
+            // The floor is as tall as the middle frame (in the flow) plus room for the
+            // lowest drop and the lean of the outer frames: measured in the stage's own width.
+            ".stage-floor{position:relative;inline-size:100%;padding-block:1.5cqi 10.5cqi;--s:1}",
             ".stage-floor:dir(rtl){--s:-1}",
-            ".l-stage .stage-item{position:absolute;inset-block-start:calc(6% + var(--ad) * 5%);inset-inline-start:calc(39.5% + var(--d) * 17.5%);inline-size:21%;z-index:calc(10 - var(--ad));rotate:calc(var(--d) * 5deg * var(--s))}",
+            ".l-stage .stage-item{position:absolute;inset-block-start:calc(1.5cqi + var(--ad) * 3cqi);inset-inline-start:calc(39.5% + var(--d) * 17.5%);inline-size:21%;z-index:calc(10 - var(--ad));rotate:calc(var(--d) * 5deg * var(--s))}",
+            ".l-stage .stage-item[data-d=\"0\"]{position:relative;inset:auto;margin-inline:auto}",
             ".l-stage .stage-item .l-frame{display:block}",
             ".l-stage .stage-item .l-frame[data-variant=\"phone\"] .frame-device{inline-size:100%;margin-inline:0}",
             ".l-stage .stage-item .frame-screen{padding:0;gap:0}",
@@ -502,8 +505,12 @@ pub fn node_css(scales: &Scales, uses: &[StyleUse]) -> String {
     out.extend(nested);
     // Below the tablet screen a stage shows its middle frame alone, upright and whole.
     if uses.contains(&StyleUse::Primitive { type_: "stage" }) {
+        // In a full-width section the stage is as wide as the screen allows, up
+        // to 72rem, centred; elsewhere it keeps the page's column. `cqi` is
+        // `main`'s own width, so a scrollbar cannot make the page scroll sideways.
+        out += "main{container-type:inline-size}main>section[data-width=\"full\"]>.block.l-stage{inline-size:min(100cqi,72rem);margin-inline:calc((100% - min(100cqi,72rem))/2)}";
         out += &format!(
-            "@media not all and (min-width:{}){{.l-stage .stage-floor{{aspect-ratio:auto}}.l-stage .stage-item:not([data-d=\"0\"]){{display:none}}.l-stage .stage-item[data-d=\"0\"]{{position:static;inline-size:min(100%,20rem);margin-inline:auto;rotate:none}}}}",
+            "@media not all and (min-width:{}){{.l-stage .stage-floor{{padding-block:0}}.l-stage .stage-item:not([data-d=\"0\"]){{display:none}}.l-stage .stage-item[data-d=\"0\"]{{position:static;inline-size:min(100%,20rem);margin-inline:auto;rotate:none}}}}",
             scales.screen.tablet.as_str()
         );
     }
