@@ -27,10 +27,18 @@ const WITHHELD_TYPES: &[(&str, &str)] = &[
     ),
     ("availability_rule", "a staff member's working hours"),
     ("booking", "a visitor's name and mobile"),
+    (
+        "channel_profile",
+        "where the owner's posts are sent, with an internal note on tone",
+    ),
     ("crm_activity", "what was said to and by a contact"),
     ("crm_business", "a prospect or customer"),
     ("crm_contact", "a person"),
     ("crm_growth_asset", "sales material tied to prospects"),
+    (
+        "crm_offer_reply",
+        "a client's answer to an offer made to them",
+    ),
     ("crm_opportunity", "a deal with a named party"),
     ("crm_outreach_draft", "a message to a named person"),
     ("crm_outreach_settings", "the sender's contact details"),
