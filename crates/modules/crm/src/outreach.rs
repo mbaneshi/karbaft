@@ -11,6 +11,7 @@
 
 use crate::guard::{Seal, sealed};
 use crate::prospect::{finding_refusal, finding_site};
+use crate::said_no::business_said_no;
 use crate::{
     Activity, Business, Channel, Contact, DraftState, Opportunity, OutreachChannel, OutreachDraft,
     OutreachSettings, load_settings,
@@ -488,8 +489,9 @@ async fn do_not_contact(
     business: &str,
     contact: Option<&Contact>,
 ) -> Result<bool, CommandError> {
-    let business: Business = parse(&fetch_ref(conn, SQL_BUSINESS, business).await?.0)?;
-    Ok(business.do_not_contact || contact.is_some_and(|c| c.do_not_contact))
+    // The drafted contact may belong to another business (refused later as a
+    // mismatch): its own no still counts first.
+    Ok(business_said_no(conn, business).await? || contact.is_some_and(|c| c.do_not_contact))
 }
 
 /// The text as it is queued: an SMS ends with the opt-out line, added once.

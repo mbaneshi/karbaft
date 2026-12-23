@@ -1704,3 +1704,31 @@ async fn queued_send_schedules_the_follow_up_at_approve() {
     // approve runs at DAYTIME (2026-12-17T09:00:00Z)
     assert_eq!(follow_up_after(&s, &f).await, "2026-12-31T09:00:00.000Z");
 }
+
+/// Another contact of the business said no: neither the approval nor the
+/// mark-sent of a draft to anyone there goes through.
+#[tokio::test]
+async fn a_colleagues_no_closes_approve_and_mark_sent() {
+    let s = site().await;
+    let f = fx(&s).await;
+    let approved = draft(&s, &f, "manual", Some(&f.contact)).await;
+    approve(&s, &approved).await;
+    let waiting = draft(&s, &f, "manual", None).await;
+    s.create(
+        "crm_contact",
+        json!({"business": f.biz, "name": "همکار نمونه", "how_obtained": "نمونه",
+               "do_not_contact": true}),
+    )
+    .await
+    .unwrap();
+    assert_eq!(
+        s.run("crm.outreach.mark_sent", json!({"id": approved}))
+            .await
+            .unwrap(),
+        json!({"refused": "do_not_contact"})
+    );
+    assert_eq!(
+        approve(&s, &waiting).await,
+        json!({"refused": "do_not_contact"})
+    );
+}
