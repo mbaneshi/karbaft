@@ -122,6 +122,10 @@ sha256() {
 	if command -v sha256sum >/dev/null; then sha256sum "$1"; else shasum -a 256 "$1"; fi | cut -c1-64
 }
 
+# Folders a site's own user reaches its program through: open to all to read,
+# whatever umask the caller has (the job runner's is closed).
+shared_dirs() { install -d -m 0755 "$@"; }
+
 # Installs a binary as an immutable version; prints its path.
 install_version() {
 	local bin=$1 label=${2:-} sum
@@ -129,7 +133,7 @@ install_version() {
 	sum=$(sha256 "$bin")
 	label=${label:-${sum:0:12}}
 	[[ $label =~ ^[a-z0-9][a-z0-9._-]*$ ]] || die "label must match [a-z0-9._-]: $label"
-	mkdir -p "$KARB_LIB/sites"
+	shared_dirs "$KARB_LIB" "$KARB_LIB/sites"
 	install_immutable "$bin" "$KARB_LIB/versions" "karb-$label"
 }
 
@@ -141,7 +145,7 @@ install_immutable() {
 	[[ $name =~ ^[a-z0-9][a-z0-9._-]*$ ]] || die "label must match [a-z0-9._-]: $name"
 	sum=$(sha256 "$bin")
 	dest=$dir/$name
-	mkdir -p "$dir"
+	shared_dirs "$dir"
 	if [[ -e $dest ]]; then
 		[[ $(sha256 "$dest") == "$sum" ]] || die "$dest exists with different content; versions are immutable"
 	else
@@ -1390,7 +1394,7 @@ if [[ $REQUIRE_ROOT == 1 && $(id -u) != 0 ]]; then die "run as root (sudo karb-c
 
 # One change at a time per host (flock is util-linux; absent on macOS tests).
 if [[ $cmd != status && $cmd != exec && $cmd != smoke && $cmd != pack-apply && $cmd != pack-looks && $cmd != pack-flags && $cmd != hub-status ]] && command -v flock >/dev/null; then
-	mkdir -p "$KARB_LIB"
+	shared_dirs "$KARB_LIB"
 	exec 9>"$KARB_LIB/.lock"
 	flock -n 9 || die "another karb-ctl is running"
 fi
