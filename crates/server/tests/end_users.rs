@@ -1159,6 +1159,14 @@ async fn speak(t: &T, code: &str, name: &str) {
             .await
             .unwrap_or_else(|e| panic!("{group}: {e:?}"));
     }
+    // The running copy of the site settings follows on an event.
+    for _ in 0..500 {
+        if t.state.live.site().name == name {
+            return;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+    }
+    panic!("the site's new name did not reach the running copy");
 }
 
 /// The page's own part and its title, as one text.
