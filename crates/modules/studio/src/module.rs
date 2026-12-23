@@ -221,8 +221,24 @@ impl Change {
             ),
         })?;
         let refused = next.presentation_issues();
-        if let Some(first) = refused.first() {
-            return Err(invalid("/ops".into(), first.code, words(&refused)));
+        if !refused.is_empty() {
+            // Each refusal under its own place, so a form can name the slot.
+            let mut errors = FieldErrors::default();
+            for issue in &refused {
+                let named = ["studio.slot.", "studio.template."]
+                    .iter()
+                    .any(|p| issue.code.starts_with(p));
+                errors.insert(
+                    if named {
+                        format!("/ops/{}", issue.at)
+                    } else {
+                        "/ops".to_owned()
+                    },
+                    issue.code.to_owned(),
+                    issue.message.clone(),
+                );
+            }
+            return Err(CommandError::Invalid(errors));
         }
         let mut after = before.clone();
         after["document"] =

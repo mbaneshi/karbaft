@@ -4,10 +4,11 @@
 	import { NETWORK_ERROR, Problem } from '$lib/api';
 	import { createEntity, listEntities } from '$lib/api/entities';
 	import { modules } from '$lib/api/modules';
-	import { Button, Dialog, EmptyState, ErrorPanel, Link, PageHeader, Skeleton, TextField } from '$lib/components';
+	import { Button, Dialog, EmptyState, ErrorPanel, Link, PageHeader, Select, Skeleton, TextField } from '$lib/components';
 	import { jalali } from '$lib/jalali';
 	import { problemMessage } from '$lib/messages';
 	import type { EntityRow } from '$lib/types';
+	import { tipStarter } from './data';
 	import { STUDIO } from './messages';
 
 	/** Every carousel of the site, newest change first, and the way to start one. */
@@ -20,6 +21,8 @@
 	let name = $state('');
 	let nameError = $state('');
 	let busy = $state(false);
+	let template = $state('blank');
+	let size = $state('post');
 
 	const message = (e: unknown) => (e instanceof Problem ? problemMessage(e) : NETWORK_ERROR);
 
@@ -48,7 +51,8 @@
 		busy = true;
 		nameError = '';
 		try {
-			const { id } = await createEntity(TYPE, { title: name.trim() });
+			const document = template === 'tip' ? (await tipStarter(size === 'story')).document : undefined;
+			const { id } = await createEntity(TYPE, { title: name.trim(), ...(document ? { document } : {}) });
 			await goto(`${base}/studio/${id}`);
 		} catch (err) {
 			nameError = `${STUDIO.createFailed} ${message(err)}`;
@@ -86,6 +90,10 @@
 <Dialog bind:open={creating} title={STUDIO.newCarousel}>
 	<form id="studio-new" onsubmit={create}>
 		<TextField id="studio-name" label={STUDIO.name} hint={STUDIO.nameHint} bind:value={name} error={nameError} required maxlength={200} dir="auto" />
+		<Select id="studio-template" label={STUDIO.template} hint={template === 'tip' ? STUDIO.tipHint : undefined} options={[{ value: 'blank', label: STUDIO.blank }, { value: 'tip', label: STUDIO.tip }]} bind:value={template} />
+		{#if template === 'tip'}
+			<Select id="studio-size" label={STUDIO.size} options={[{ value: 'post', label: STUDIO.post }, { value: 'story', label: STUDIO.story }]} bind:value={size} />
+		{/if}
 	</form>
 	{#snippet actions()}
 		<Button onclick={() => (creating = false)}>{STUDIO.cancel}</Button>
@@ -94,6 +102,10 @@
 </Dialog>
 
 <style>
+	form {
+		display: grid;
+		gap: var(--space-gap-stack);
+	}
 	.note,
 	.when {
 		color: var(--color-text-muted);
