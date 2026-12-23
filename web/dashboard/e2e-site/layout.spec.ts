@@ -163,32 +163,33 @@ for (const mode of ['light', 'dark'] as const)
 			for (const id of BRANDS) expect(trees[id], `${id}: accessibility tree`).toBe(trees.karbaft);
 		});
 
-test('a compact form in a three-column grid keeps its inputs inside the form', async ({ page }) => {
-	const site = origin('karbaft');
-	await ensurePage(page.request, site, 'narrow-form', 'فرم فشرده', [
-		{
-			blocks: [
-				node('cols', 'grid', { columns: { base: '1', tablet: '3' } }, [
-					{ ...leaf('signup', 'form', { title: 'ثبت‌نام', target: 'lead' }), variant: 'compact' },
-					text('beside-1', 'ستون دوم.'),
-					text('beside-2', 'ستون سوم.')
-				])
-			]
+for (const variant of ['default', 'compact'] as const)
+	test(`a ${variant} form in a three-column grid keeps its inputs inside the form`, async ({ page }) => {
+		const site = origin('karbaft');
+		await ensurePage(page.request, site, `narrow-form-${variant}`, 'فرم در ستون باریک', [
+			{
+				blocks: [
+					node('cols', 'grid', { columns: { base: '1', tablet: '3' } }, [
+						{ ...leaf('signup', 'form', { title: 'ثبت‌نام', target: 'lead' }), ...(variant === 'compact' && { variant }) },
+						text('beside-1', 'ستون دوم.'),
+						text('beside-2', 'ستون سوم.')
+					])
+				]
+			}
+		]);
+		for (const width of [360, 768, 1280]) {
+			await page.setViewportSize({ width, height: 900 });
+			await page.goto(`${site}/narrow-form-${variant}`);
+			await page.evaluate(() => document.fonts.ready);
+			const form = (await page.locator('main form.lead').boundingBox())!;
+			const inputs = page.locator('main form.lead :is([name=name], [name=phone], [name=message])');
+			await expect(inputs).toHaveCount(variant === 'compact' ? 2 : 3);
+			for (const input of await inputs.all()) {
+				const box = (await input.boundingBox())!;
+				expect(box.x, `${width}: starts inside the form`).toBeGreaterThanOrEqual(form.x - 0.5);
+				expect(box.x + box.width, `${width}: ends inside the form`).toBeLessThanOrEqual(form.x + form.width + 0.5);
+			}
+			const [scroll, inner] = await page.evaluate(() => [document.documentElement.scrollWidth, window.innerWidth]);
+			expect(scroll, `${width}: no sideways scroll`).toBeLessThanOrEqual(inner);
 		}
-	]);
-	for (const width of [360, 768, 1280]) {
-		await page.setViewportSize({ width, height: 900 });
-		await page.goto(`${site}/narrow-form`);
-		await page.evaluate(() => document.fonts.ready);
-		const form = (await page.locator('form.lead-compact').boundingBox())!;
-		const inputs = page.locator('form.lead-compact input:is([name=name], [name=phone])');
-		await expect(inputs).toHaveCount(2);
-		for (const input of await inputs.all()) {
-			const box = (await input.boundingBox())!;
-			expect(box.x, `${width}: starts inside the form`).toBeGreaterThanOrEqual(form.x - 0.5);
-			expect(box.x + box.width, `${width}: ends inside the form`).toBeLessThanOrEqual(form.x + form.width + 0.5);
-		}
-		const [scroll, inner] = await page.evaluate(() => [document.documentElement.scrollWidth, window.innerWidth]);
-		expect(scroll, `${width}: no sideways scroll`).toBeLessThanOrEqual(inner);
-	}
-});
+	});

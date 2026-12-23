@@ -1941,7 +1941,6 @@ async fn content_post(w: &World) -> String {
 }
 
 /// An unpublished post of its own.
-#[cfg(feature = "content")]
 async fn content_draft(w: &World) -> String {
     let data = json!({"slug": "k1-draft", "title": "پیش‌نویس", "body": "متن", "published": false});
     let out = run_owner(w, "post.create", json!({ "data": data })).await;

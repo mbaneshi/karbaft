@@ -77,8 +77,8 @@
         "href": "{{instagram|#}}"
       },
       {
-        "label": "بله (نمونه)",
-        "href": "#"
+        "label": "بله",
+        "href": "{{bale?}}"
       },
       {
         "label": "حریم خصوصی",
