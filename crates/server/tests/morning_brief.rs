@@ -758,7 +758,9 @@ async fn a_brief_without_the_inboxs_number_holds_no_notice() {
 
 /// An owner account with a live chat link, as the account page leaves it.
 async fn linked_owner(state: &AppState, external_ref: &str, expires: &str) {
-    let id = karb_core::auth::create_user(&state.pool, "boss", "a long enough password", "admin")
+    // Made at run time: no secret literal in the source.
+    let password = format!("pw-{:016x}", rand::random::<u64>());
+    let id = karb_core::auth::create_user(&state.pool, "boss", &password, "admin")
         .await
         .unwrap()
         .sub;
