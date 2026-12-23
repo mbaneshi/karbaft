@@ -139,7 +139,7 @@ pub mod notify {
 /// body)` queues a message that exists only if the caller's transaction
 /// commits. Commands never call a provider themselves (K5).
 pub mod outbox {
-    pub use crate::outbox::enqueue;
+    pub use crate::outbox::{Delivery, DeliveryCheck, enqueue};
 }
 
 /// Bindings and the read through a source, as the renderer runs them (for a

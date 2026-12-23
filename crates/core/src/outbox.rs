@@ -17,11 +17,12 @@ use crate::command::{Autonomy, Command, CommandError, FieldErrors};
 use crate::ctx::Ctx;
 use crate::eventlog::{self, NewEvent};
 use async_trait::async_trait;
-use chrono::Duration;
+use chrono::{DateTime, Duration, Utc};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use sqlx::{SqliteConnection, SqlitePool};
+use std::sync::Arc;
 
 /// Channels the outbox can deliver, and the capability each one needs.
 const CHANNELS: &[(&str, &str)] = &[("bale", "messenger"), ("sms", "sms")];
@@ -66,6 +67,42 @@ pub async fn enqueue(
     Ok(id)
 }
 
+/// What a module says about a queued message right before it is sent.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Delivery {
+    /// Send it now.
+    Send,
+    /// Not before this time. No attempt is counted.
+    Later(DateTime<Utc>),
+    /// Never: the row becomes `failed` with this reason, which the owner
+    /// reads in the failed messages. It holds no personal data.
+    Drop(String),
+}
+
+/// A module's last look at its own queued messages, asked before every
+/// delivery attempt, retries included. `id` is what [`enqueue`] returned;
+/// for a message that is not the module's the answer is [`Delivery::Send`].
+/// While a check fails with an error, the message is not sent.
+#[async_trait]
+pub trait DeliveryCheck: Send + Sync {
+    async fn check(&self, id: &str, now: DateTime<Utc>) -> anyhow::Result<Delivery>;
+}
+
+/// The first answer that is not [`Delivery::Send`].
+async fn ask(
+    checks: &[Arc<dyn DeliveryCheck>],
+    id: &str,
+    now: DateTime<Utc>,
+) -> anyhow::Result<Delivery> {
+    for check in checks {
+        let answer = check.check(id, now).await?;
+        if answer != Delivery::Send {
+            return Ok(answer);
+        }
+    }
+    Ok(Delivery::Send)
+}
+
 /// Attempts up to `limit` due rows whose channel has a configured
 /// capability; returns how many were sent. Rows for a channel without a
 /// provider stay pending, untouched.
@@ -74,6 +111,17 @@ pub async fn run_due(
     caps: &Capabilities,
     clock: &dyn Clock,
     limit: u32,
+) -> anyhow::Result<usize> {
+    run_due_checked(pool, caps, clock, limit, &[]).await
+}
+
+/// [`run_due`], asking `checks` about each message before it is sent.
+pub async fn run_due_checked(
+    pool: &SqlitePool,
+    caps: &Capabilities,
+    clock: &dyn Clock,
+    limit: u32,
+    checks: &[Arc<dyn DeliveryCheck>],
 ) -> anyhow::Result<usize> {
     let channels: Vec<&str> = CHANNELS
         .iter()
@@ -113,6 +161,36 @@ pub async fn run_due(
             .rows_affected();
             if claimed != 1 {
                 continue;
+            }
+
+            match ask(checks, &id, clock.now()).await {
+                Ok(Delivery::Send) => {}
+                Ok(Delivery::Later(at)) => {
+                    sqlx::query("UPDATE outbox SET next_at = ? WHERE id = ? AND next_at = ?")
+                        .bind(to_db(at))
+                        .bind(&id)
+                        .bind(&lease)
+                        .execute(pool)
+                        .await?;
+                    continue;
+                }
+                Ok(Delivery::Drop(reason)) => {
+                    sqlx::query(
+                        "UPDATE outbox SET status = 'failed', last_error = ?
+                         WHERE id = ? AND next_at = ?",
+                    )
+                    .bind(truncate(&reason))
+                    .bind(&id)
+                    .bind(&lease)
+                    .execute(pool)
+                    .await?;
+                    continue;
+                }
+                // Asked again when the lease ends.
+                Err(e) => {
+                    tracing::warn!(outbox = %id, error = %e, "delivery check failed");
+                    continue;
+                }
             }
 
             let attempt = attempts + 1;
@@ -386,11 +464,23 @@ pub struct SendDue {
     pool: SqlitePool,
     caps: Capabilities,
     batch: u32,
+    checks: Vec<Arc<dyn DeliveryCheck>>,
 }
 
 impl SendDue {
     pub fn new(pool: SqlitePool, caps: Capabilities, batch: u32) -> SendDue {
-        SendDue { pool, caps, batch }
+        SendDue {
+            pool,
+            caps,
+            batch,
+            checks: Vec::new(),
+        }
+    }
+
+    /// The modules' delivery checks.
+    pub fn with_checks(mut self, checks: Vec<Arc<dyn DeliveryCheck>>) -> SendDue {
+        self.checks = checks;
+        self
     }
 }
 
@@ -408,7 +498,8 @@ impl Command for SendDue {
     type Output = Value;
 
     async fn execute(&self, ctx: &Ctx, _input: SendDueInput) -> Result<Value, CommandError> {
-        let sent = run_due(&self.pool, &self.caps, ctx.clock.as_ref(), self.batch).await?;
+        let clock = ctx.clock.as_ref();
+        let sent = run_due_checked(&self.pool, &self.caps, clock, self.batch, &self.checks).await?;
         Ok(json!({ "sent": sent }))
     }
 }
