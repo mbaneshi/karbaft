@@ -1691,3 +1691,30 @@ async fn without_a_provider_the_sign_in_page_says_it_is_not_available() {
         }
     }
 }
+
+/// The sign-in page links the privacy notice only once it is published.
+#[tokio::test]
+async fn the_sign_in_page_links_privacy_only_once_published() {
+    let t = setup().await;
+    let link = "href=\"/privacy\"";
+    let page = call(&t, "GET", "/u/sign-in", "10.0.0.1", None, &[]).await;
+    assert!(!page.body.contains(link), "{}", page.body);
+    let admin = admin_cookie(&t).await;
+    let data = json!({"data": {"slug": "privacy", "title": "حریم خصوصی", "published": true,
+                               "doc": {"sections": []}}});
+    let res = t
+        .app
+        .clone()
+        .oneshot(
+            Request::post("/v1/entities/page")
+                .header(header::CONTENT_TYPE, "application/json")
+                .header(header::COOKIE, admin)
+                .body(Body::from(data.to_string()))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert!(res.status().is_success(), "{}", res.status());
+    let page = call(&t, "GET", "/u/sign-in", "10.0.0.1", None, &[]).await;
+    assert!(page.body.contains(link), "{}", page.body);
+}

@@ -31,7 +31,7 @@
 <label>{{ t("member_phone") }}<input type="tel" name="phone" inputmode="tel" dir="ltr" maxlength="20" required autocomplete="tel" placeholder="09xxxxxxxxx" autofocus{% if error %} aria-invalid="true" aria-describedby="member-error"{% endif %}></label>
 <button type="submit">{{ t("member_send_code") }}</button>
 </form>
-<p class="muted">{{ privacy }}</p>
+{% if site.privacy_page %}<p class="muted">{{ privacy }}</p>{% endif %}
 {% elif step == "unavailable" %}
 <h1>{{ t("member_sign_in") }}</h1>
 <p>{{ t("member_unavailable") }}</p>
