@@ -1,0 +1,4 @@
+# A plain lossy WebP upload is kept as the served picture instead of being
+# re-encoded without loss, with its tests (core-change, #956).
+# media.rs: 441 lines before, 565 after.
+124

@@ -9,8 +9,8 @@
 //! pure-Rust encoder that is fast on a mini PC; the variant table carries a
 //! content type per row, so the switch needs no migration. One exception: a
 //! source that is already a plain lossy WebP became several times larger when
-//! re-encoded without loss, so its own bytes are the `full` variant and only
-//! the narrower ones are made, as JPEG.
+//! re-encoded without loss, so its own bytes are the `full` variant; narrower
+//! ones are made as JPEG, and only where they weigh less than it does.
 //!
 //! **Ruling: the original is kept, never served as site media.** The owner's
 //! download and share links give back the exact bytes they uploaded (a file
@@ -230,7 +230,8 @@ fn is_plain_lossy_webp(bytes: &[u8]) -> bool {
 /// The variants for one original: each width in [`WIDTHS`] narrower than
 /// the (capped) original, plus `full` at the original size up to
 /// [`MAX_EDGE`]. WebP for PNG, GIF and WebP sources; JPEG for JPEG ones. A
-/// plain lossy WebP keeps its bytes as `full` and gets JPEG narrower ones.
+/// plain lossy WebP keeps its bytes as `full` and gets the JPEG narrower ones
+/// that weigh less than those bytes.
 /// Takes the bytes by value so they are freed as soon as they are decoded.
 pub fn variants(bytes: Vec<u8>, content_type: &str) -> Result<Vec<Variant>, MediaError> {
     if bytes.len() as u64 > MAX_SOURCE_BYTES {
@@ -241,7 +242,7 @@ pub fn variants(bytes: Vec<u8>, content_type: &str) -> Result<Vec<Variant>, Medi
     let lossy_webp = content_type == "image/webp" && is_plain_lossy_webp(&bytes);
     // Kept only when it can be served as it is; otherwise freed here.
     let small_enough = img.width().max(img.height()) <= MAX_EDGE;
-    let as_is = Some(bytes).filter(|_| lossy_webp && small_enough);
+    let as_is = (lossy_webp && small_enough).then_some(bytes);
     let (fw, fh) = fit(img.width(), img.height(), MAX_EDGE);
     let base = if (fw, fh) == (img.width(), img.height()) {
         img
@@ -265,12 +266,18 @@ pub fn variants(bytes: Vec<u8>, content_type: &str) -> Result<Vec<Variant>, Medi
     for &w in WIDTHS.iter().filter(|&&w| w < base.width()) {
         let h = ((u64::from(base.height()) * u64::from(w)) / u64::from(base.width())).max(1) as u32;
         let small = base.thumbnail_exact(w, h);
+        let bytes = encode(&small)?;
+        // A narrower copy that weighs as much as the kept upload saves a
+        // visitor nothing: leave it out, and `pick` serves a wider one.
+        if as_is.as_ref().is_some_and(|full| bytes.len() >= full.len()) {
+            continue;
+        }
         out.push(Variant {
             name: format!("w{w}.{ext}"),
             width: w,
             height: h,
             content_type: ct,
-            bytes: encode(&small)?,
+            bytes,
         });
     }
     let (name, content_type, bytes) = match as_is {
@@ -344,17 +351,37 @@ mod tests {
             .iter()
             .map(|v| (v.name.as_str(), v.width, v.content_type))
             .collect();
-        let want = [
-            ("w320.jpg", 320, "image/jpeg"),
-            ("full.webp", 400, "image/webp"),
-        ];
-        assert_eq!(got, want);
-        assert_eq!(v[1].bytes, LOSSY_WEBP);
+        // No `w320.jpg`: it would weigh more than the whole upload.
+        assert_eq!(got, [("full.webp", 400, "image/webp")]);
+        assert_eq!(v[0].bytes, LOSSY_WEBP);
         // With anything after the frame it is re-encoded like any other.
         let mut longer = LOSSY_WEBP.to_vec();
         longer.extend_from_slice(b"more");
         assert!(!is_plain_lossy_webp(&longer));
         assert!(!is_plain_lossy_webp(&png(4, 4)));
+    }
+
+    /// `LOSSY_WEBP` made heavy: zeros at the end of its frame, which the
+    /// decoder reads past, with both sizes counting them.
+    fn heavy_lossy_webp() -> Vec<u8> {
+        let mut file = LOSSY_WEBP.to_vec();
+        file.resize(file.len() + 30_000, 0);
+        let riff = (file.len() - 8) as u32;
+        let frame = (file.len() - 20) as u32;
+        file[4..8].copy_from_slice(&riff.to_le_bytes());
+        file[16..20].copy_from_slice(&frame.to_le_bytes());
+        file
+    }
+
+    #[test]
+    fn a_narrower_jpeg_is_made_only_where_it_weighs_less_than_the_upload() {
+        let source = heavy_lossy_webp();
+        assert!(is_plain_lossy_webp(&source));
+        let v = variants(source.clone(), "image/webp").unwrap();
+        let got: Vec<_> = v.iter().map(|v| (v.name.as_str(), v.width)).collect();
+        assert_eq!(got, [("w320.jpg", 320), ("full.webp", 400)]);
+        assert!(v[0].bytes.len() < source.len());
+        assert_eq!(v[1].bytes, source);
     }
 
     /// `LOSSY_WEBP`'s frame with an EXIF chunk after it, in the extended
