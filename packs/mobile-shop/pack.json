@@ -149,8 +149,7 @@
                     "desktop": "2"
                   },
                   "gap": "l",
-                  "align": "center",
-                  "enter": "zoom"
+                  "align": "center"
                 },
                 "children": [
                   {
