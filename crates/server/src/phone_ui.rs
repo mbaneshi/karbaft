@@ -94,10 +94,7 @@ impl PhoneSettings {
     /// What the page draws (`site.bar`): nothing unless the bar is on and has
     /// a target. `prefix` is the page's language (`/en`, or empty).
     pub(crate) fn bar(&self, prefix: &str, lang: Lang) -> Value {
-        let call = self
-            .bar_phone
-            .as_deref()
-            .map(|p| format!("tel:{}", p.replace([' ', '-'], "")));
+        let call = self.bar_phone.as_deref().map(|p| format!("tel:{p}"));
         let book = self.bar_book_href.as_deref().map(|href| {
             if prefix.is_empty() {
                 href.to_owned()

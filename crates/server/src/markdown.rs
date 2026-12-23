@@ -31,10 +31,35 @@ pub(crate) fn safe_href(url: &str) -> String {
         .iter()
         .any(|p| l.starts_with(p));
     if ok && safe_url(u) {
-        u.to_owned()
+        dial(u)
     } else {
         String::new()
     }
+}
+
+/// A `tel:` or `sms:` address as a phone dials it: Persian and Arabic digits
+/// become Latin, spaces, dashes and brackets go, the leading `+` stays. What
+/// follows `?` or `;` is kept as typed. Every other address is returned
+/// unchanged. Only the address: the text a visitor reads is not touched.
+fn dial(href: &str) -> String {
+    let scheme = match href.get(..4) {
+        Some(s) if s.eq_ignore_ascii_case("tel:") || s.eq_ignore_ascii_case("sms:") => s,
+        _ => return href.to_owned(),
+    };
+    let rest = &href[4..];
+    let (number, tail) = rest.split_at(rest.find(['?', ';']).unwrap_or(rest.len()));
+    let mut out = String::new();
+    for c in karb_core::jalali::latin_digits(&number.replace("%20", "")).chars() {
+        // `,` separates the numbers of one `sms:` address.
+        let leading = out.is_empty() || out.ends_with(',');
+        if c.is_ascii_digit() || matches!(c, '*' | '#' | ',') || (c == '+' && leading) {
+            out.push(c);
+        }
+    }
+    if out.is_empty() {
+        return href.to_owned();
+    }
+    format!("{scheme}{out}{tail}")
 }
 
 fn esc(s: &str) -> String {
@@ -373,6 +398,13 @@ mod tests {
         assert_eq!(safe_href("/contact"), "/contact");
         assert_eq!(safe_href("https://a.ir/x"), "https://a.ir/x");
         assert_eq!(safe_href("tel:+98912"), "tel:+98912");
+        assert_eq!(safe_href("tel:+۹۸ (۷۱) ۳۲۲۲-۲۲ ۲۲"), "tel:+987132222222");
+        assert_eq!(safe_href("TEL: ٠٩١٢ ٣٤٥ ٦٧٨٩"), "TEL:09123456789");
+        assert_eq!(
+            safe_href("sms:۰۹۱۲۰۰۰۰۰۰۰?body=سلام ۲"),
+            "sms:09120000000?body=سلام ۲"
+        );
+        assert_eq!(safe_href("/۱۲"), "/۱۲");
     }
 
     #[test]
