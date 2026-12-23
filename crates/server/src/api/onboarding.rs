@@ -20,14 +20,14 @@
 //! ([`crate::sample_text`]). The step `sample_text` lists the published pages
 //! and the site and footer settings that still carry a mark, each with its
 //! editor. It ticks when none does, or when the owner keeps them as they are.
-//! A public sample site (one with made-up demo people) does not show it:
-//! there the text is meant to stay.
+//! A sample site ([`crate::sample_site`]) does not show it: there the text
+//! is meant to stay. Once the site stops being a sample, the step appears.
 
 use crate::{
     api::{auth::CurrentUser, overview::PERMISSION},
     app::AppState,
-    pack_demo::DEMO_ACTOR,
     problem::Problem,
+    sample_site,
     sample_text::holds_sample_text,
 };
 use axum::{
@@ -371,8 +371,7 @@ async fn steps(state: &AppState, user: &karb_core::auth::User) -> Result<Vec<Ste
             .fetch_one(&state.pool)
             .await
             .map_err(|e| internal(e.into()))?;
-    let sample_site = !places.is_empty() && ok(is_sample_site(state).await)?;
-    if !sample_site && (!places.is_empty() || built_by_a_pack) {
+    if !sample_site::is_sample(&state.config.data_dir) && (!places.is_empty() || built_by_a_pack) {
         let judged = judged(
             true,
             !places.is_empty(),
@@ -428,17 +427,6 @@ async fn steps(state: &AppState, user: &karb_core::auth::User) -> Result<Vec<Ste
     };
     steps.push(step("first_post", first_post, post_href, true));
     Ok(steps)
-}
-
-/// Whether made-up demo people were put on this site (`--demo`): it is a
-/// sample shown to others, not a business's own.
-async fn is_sample_site(state: &AppState) -> anyhow::Result<bool> {
-    Ok(
-        sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM event_log WHERE actor = ?)")
-            .bind(DEMO_ACTOR)
-            .fetch_one(&state.pool)
-            .await?,
-    )
 }
 
 /// The newest published post the system wrote: the sample to review.

@@ -839,10 +839,11 @@ async fn sample_text_is_listed_page_by_page_until_the_owner_replaces_or_keeps_it
     assert!(hrefs(&body).is_empty(), "{body}");
 }
 
-/// A sample shown to others (`--demo`) keeps its sample text.
+/// A sample shown to others (`--demo`) keeps its sample text; once it stops
+/// being a sample, its owner is shown what is left.
 #[cfg(feature = "leads")]
 #[tokio::test]
-async fn a_sample_site_does_not_ask_for_its_sample_text_to_be_replaced() {
+async fn a_sample_site_asks_for_its_sample_text_only_once_it_is_no_longer_one() {
     let dir = tempfile::tempdir().unwrap();
     let mut modules: Vec<Box<dyn Module>> = vec![Box::new(SiteModule)];
     modules.extend(karb_modules::all());
@@ -871,4 +872,12 @@ async fn a_sample_site_does_not_ask_for_its_sample_text_to_be_replaced() {
     let (_, body, _) = get(&app, Some(&owner)).await;
     let steps = body["steps"].as_array().unwrap();
     assert!(steps.iter().all(|s| s["key"] != "sample_text"), "{body}");
+
+    // The same site becomes the client's: the mark goes, and the log still
+    // holds that demo rows were once written.
+    std::fs::remove_file(dir.path().join(karb_server::sample_site::FILE)).unwrap();
+    let (_, body, _) = get(&app, Some(&owner)).await;
+    let s = step(&body, "sample_text");
+    assert_eq!(s["review"], true, "{body}");
+    assert!(!s["places"].as_array().unwrap().is_empty(), "{body}");
 }

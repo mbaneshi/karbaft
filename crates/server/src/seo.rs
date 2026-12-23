@@ -22,7 +22,13 @@ pub async fn robots(State(state): State<AppState>) -> Response {
 }
 
 pub async fn sitemap(State(state): State<AppState>) -> Response {
-    match entries(&state).await {
+    // A sample site offers nothing to index.
+    let listed = if state.renderer.is_sample() {
+        Ok(Vec::new())
+    } else {
+        entries(&state).await
+    };
+    match listed {
         Ok(entries) => {
             let mut xml = String::from(
                 "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<urlset xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\">\n",
@@ -345,6 +351,10 @@ fn capped(text: &str) -> String {
 /// sitemap, and so is a post dated after today. One feed, in the base
 /// language: there is none under a language prefix.
 pub async fn rss(State(state): State<AppState>, headers: HeaderMap) -> Response {
+    // A sample site offers nothing to index: no feed.
+    if state.renderer.is_sample() {
+        return StatusCode::NOT_FOUND.into_response();
+    }
     let hidden = if state.modules.is_enabled("seo") {
         karb_modules::seo_noindex(&state.read_pool).await
     } else {

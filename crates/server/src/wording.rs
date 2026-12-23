@@ -8,6 +8,11 @@ use karb_core::text::Lang;
 /// in a template is seen instead of vanishing.
 pub fn t(lang: Lang, key: &str) -> &'static str {
     let (fa, ar, en) = match key {
+        "sample_site" => (
+            "این سایت نمونه است و برای نمایش ساخته شده",
+            "هذا موقع تجريبي أُنشئ للعرض",
+            "This is a sample site, made for demonstration",
+        ),
         "main_nav" => ("اصلی", "الرئيسية", "Main"),
         "footer_nav" => ("پانویس", "التذييل", "Footer"),
         "menu_toggle" => ("منو", "القائمة", "Menu"),
