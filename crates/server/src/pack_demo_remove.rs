@@ -57,14 +57,17 @@ type Others = BTreeMap<String, Option<(Pack, Demo)>>;
 
 /// The word made-up content says of itself.
 const SAMPLE_WORD: &str = "نمونه";
-/// «portfolio», which starts with the same letters and says nothing of the kind.
-const PORTFOLIO: [&str; 3] = ["نمونه\u{200c}کار", "نمونه کار", "نمونهکار"];
+/// Words that start with the same letters and say nothing of the kind:
+/// «portfolio», and the sampling a laboratory or a soil engineer sells.
+const NOT_SAMPLES: [&str; 3] = ["کار", "برداری", "گیری"];
 
 fn says_sample(v: &Value) -> bool {
     match v {
-        Value::String(s) => PORTFOLIO
+        Value::String(s) => NOT_SAMPLES
             .iter()
-            .fold(s.clone(), |s, p| s.replace(p, ""))
+            // Written with a half space, a space or nothing between.
+            .flat_map(|tail| ["\u{200c}", " ", ""].map(|gap| format!("{SAMPLE_WORD}{gap}{tail}")))
+            .fold(s.clone(), |s, word| s.replace(&word, ""))
             .contains(SAMPLE_WORD),
         Value::Array(a) => a.iter().any(says_sample),
         Value::Object(o) => o.values().any(says_sample),
@@ -558,14 +561,16 @@ pub async fn run(
                 .to_owned(),
         );
     }
-    finish(state, marked, opts, &mut out, say).await?;
+    // Before the mark's line: once the mark goes, this is the only warning.
     if !as_made.is_empty() {
         let counts: Vec<String> = as_made.iter().map(|(t, n)| format!("{t} {n}")).collect();
         say(format!(
-            "still as the template made it, check before opening: {}",
+            "these rows came with the template, check their names and hours \
+             before the site goes to a client: {}",
             counts.join(", ")
         ));
     }
+    finish(state, marked, opts, &mut out, say).await?;
     Ok(out)
 }
 
@@ -637,10 +642,18 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_portfolio_is_not_a_sample() {
+    fn a_portfolio_and_sampling_are_not_samples() {
         assert!(says_sample(&json!({"name": "دکتر سارا نمونه"})));
         assert!(says_sample(&json!({"a": ["نشانی (نمونهٔ)"]})));
-        for no in ["نمونه\u{200c}کارها", "نمونه کار ما", "پزشک اول"] {
+        assert!(says_sample(&json!({"name": "نمونه\u{200c}گیری (نمونه)"})));
+        for no in [
+            "نمونه\u{200c}کارها",
+            "نمونه کار ما",
+            "نمونه\u{200c}برداری از خاک",
+            "نمونه گیری در منزل",
+            "نمونهگیری",
+            "پزشک اول",
+        ] {
             assert!(!says_sample(&json!({"title": no})), "{no}");
         }
     }

@@ -332,14 +332,25 @@ async fn the_templates_placeholders_are_listed_and_its_other_rows_counted() {
     );
     assert!(!out.unmarked && sample_site::is_sample(dir.path()));
     assert_eq!(counts(&state).await["provider"], 2);
-    let last = lines.last().unwrap();
-    assert!(last.starts_with("still as the template made it, check before opening: "));
+    let last = lines
+        .iter()
+        .find(|l| l.starts_with("these rows came with the template, check their names"))
+        .unwrap();
     assert!(
         last.contains("availability_rule 11") && last.contains("service 6"),
         "{last}"
     );
     assert!(!last.contains("provider 2"), "{last}");
     assert!(lines.iter().all(|l| !l.contains("نمونه")));
+    // The mark goes: the template's line has been said by then.
+    let accept = Options {
+        accept_kept: true,
+        ..Options::default()
+    };
+    let (out, lines) = remove(&state, &p, accept).await;
+    assert!(out.unmarked);
+    let at = |start: &str| lines.iter().position(|l| l.starts_with(start)).unwrap();
+    assert!(at("these rows came with the template") < at("- remove marker"));
 }
 
 #[tokio::test]
