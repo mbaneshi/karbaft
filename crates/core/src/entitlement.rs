@@ -227,6 +227,8 @@ struct Snapshot {
     held: Held,
     /// Every feature any row names.
     ever: BTreeSet<String>,
+    /// By feature key: when the operator last took a row back.
+    taken: BTreeMap<String, String>,
 }
 
 impl Snapshot {
@@ -407,6 +409,21 @@ impl Entitlements for Gate {
         s.entitled(feature, &now)
     }
 
+    fn ended_at(&self, feature: &str) -> Option<String> {
+        let now = to_db(self.now());
+        let s = self.snapshot.read().expect("gate lock");
+        if !matches!(
+            s.entitled(feature, &now),
+            Entitled::No { expired: true, .. }
+        ) {
+            return None;
+        }
+        let rows = s.held.iter().filter(|h| h.0 == feature);
+        let end = rows.filter_map(|h| h.2.as_ref()).max()?;
+        let taken_since = s.taken.get(feature).is_some_and(|t| t >= end);
+        (!taken_since).then(|| end.clone())
+    }
+
     fn renewal(&self, feature: &str) -> Option<(String, String)> {
         let now = self.now();
         let s = self.snapshot.read().expect("gate lock");
@@ -430,7 +447,23 @@ impl Entitlements for Gate {
                 .fetch_all(&self.pool)
                 .await?;
         let ever = ever.into_iter().collect();
-        *self.snapshot.write().expect("gate lock") = Snapshot { offers, held, ever };
+        let taken: Vec<(String, String)> = sqlx::query_as(
+            "SELECT feature, MAX(revoked_at) FROM site_entitlement
+             WHERE revoked_at IS NOT NULL AND ref NOT IN (?, ?, ?, ?) GROUP BY feature",
+        )
+        .bind(OFF_UNCHECKED)
+        .bind(OFF_AT_UPGRADE)
+        .bind(SELL_CHOSEN)
+        .bind(WAS_HERE)
+        .fetch_all(&self.pool)
+        .await?;
+        let taken = taken.into_iter().collect();
+        *self.snapshot.write().expect("gate lock") = Snapshot {
+            offers,
+            held,
+            ever,
+            taken,
+        };
         Ok(())
     }
 }

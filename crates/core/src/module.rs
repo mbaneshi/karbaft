@@ -369,6 +369,11 @@ pub trait Entitlements: Send + Sync {
     }
 
     fn entitled(&self, feature: &str) -> Entitled;
+    /// When a feature's period ran out, by the clock; `None` for one never
+    /// given, still running, or taken back by the operator.
+    fn ended_at(&self, _feature: &str) -> Option<String> {
+        None
+    }
     /// `(unit, end)` of a held feature whose next period may be paid now.
     fn renewal(&self, _feature: &str) -> Option<(String, String)> {
         None
@@ -1273,11 +1278,18 @@ impl ModuleRegistry {
                     }
                     let feature = module_feature(&m.manifest.id);
                     if let Entitled::No { unit, .. } = self.inner.gate.entitled(&feature) {
-                        entry["locked"] = json!({
+                        let mut locked = json!({
                             "feature": feature,
                             "unit": unit,
                             "trial_available": false,
                         });
+                        if let Some(at) = self.inner.gate.ended_at(&feature) {
+                            locked["ended_at"] = json!(at);
+                        }
+                        if self.inner.gate.ever_held(&feature) {
+                            locked["readable"] = json!(true);
+                        }
+                        entry["locked"] = locked;
                     }
                     if let Some((unit, expires)) = self.inner.gate.renewal(&feature) {
                         entry["renewable"] =
