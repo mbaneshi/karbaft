@@ -151,10 +151,11 @@ fn drawing_function(
         tracing::warn!(drawing = name, "unknown drawing");
         return Ok(Value::from_safe_string(String::new()));
     };
-    let start = if start.as_deref() == Some("load") {
-        "load"
-    } else {
-        "view"
+    // Unset: the stylesheet reads it by the section the drawing stands in.
+    let start = match start.as_deref() {
+        Some("load") => "load",
+        Some("view") => "view",
+        _ => "auto",
     };
     let pace = if pace.as_deref() == Some("brisk") {
         "brisk"

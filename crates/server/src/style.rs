@@ -386,8 +386,10 @@ pub fn node_css(scales: &Scales, uses: &[StyleUse]) -> String {
 
 /// How a drawing draws itself: once, in beats of its pace, each element
 /// from its hidden state to its drawn one, so the resting state is the whole
-/// picture. A drawing that waits for view follows the scroll where the
-/// browser can.
+/// picture. A drawing that waits for view (`view`, or unset below the first
+/// section) follows the scroll, and undraws on the way back; a browser
+/// without view timelines shows it whole. Unset in the first section, it
+/// plays once on opening, like `load`.
 const DRAWING_MOTION: &str = "@keyframes karb-do-draw{from{stroke-dasharray:1;stroke-dashoffset:1;fill-opacity:0}to{stroke-dasharray:1;stroke-dashoffset:0}}\
 @keyframes karb-do-fade{from{opacity:0}}\
 @keyframes karb-do-rise{from{opacity:0;translate:0 12px}}\
@@ -400,7 +402,8 @@ const DRAWING_MOTION: &str = "@keyframes karb-do-draw{from{stroke-dasharray:1;st
 .drawing [data-do=\"rise\"]{animation-name:karb-do-rise}\
 .drawing [data-do=\"pop\"]{animation-name:karb-do-pop}\
 .drawing [data-do=\"swing\"]{animation-name:karb-do-swing}\
-@supports (animation-timeline:view()){.drawing[data-start=\"view\"] [data-do]{animation-timeline:view();animation-delay:0s;animation-duration:auto;animation-range:cover calc(var(--at) * 3.5%) cover calc((var(--at) + var(--for)) * 3.5%)}}}";
+@supports (animation-timeline:view()){.drawing[data-start=\"view\"] [data-do],main>section~section .drawing[data-start=\"auto\"] [data-do]{animation-timeline:view();animation-delay:0s;animation-duration:auto;animation-range:cover calc(var(--at) * 3.5%) cover calc((var(--at) + var(--for)) * 3.5%)}}\
+@supports not (animation-timeline:view()){.drawing[data-start=\"view\"] [data-do],main>section~section .drawing[data-start=\"auto\"] [data-do]{animation:none}}}";
 
 /// One beat at each pace, from the scales data: calm unless the drawing says
 /// brisk. Not tied to the site's `motion.base`.

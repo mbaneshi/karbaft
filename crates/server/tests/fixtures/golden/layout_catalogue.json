@@ -428,7 +428,7 @@
   },
   {
     "definition": {
-      "description": "A small picture of strokes and shapes, named by `name`, that draws itself once and rests, in the site's own colours. `label` says what it shows; leave it out when it only decorates. `start` load plays it as the page opens (use it on the first screen); view (the default) plays it as it comes into view. `pace` brisk or calm (the default) sets how fast it draws.",
+      "description": "A small picture of strokes and shapes, named by `name`, that draws itself once and rests, in the site's own colours. `label` says what it shows; leave it out when it only decorates. `start` load plays it as the page opens (use it on the first screen); view (the default) plays it as it comes into view. `pace` brisk or calm (the default) sets how fast it draws. `start` load plays once on opening and rests; view draws along with the scroll and undraws on the way back; unset is load in the first section and view below.",
       "fixtures": [
         {
           "label": "یک دندان",
@@ -512,6 +512,7 @@
                 "type": "null"
               }
             ],
+            "x-hint": "«وقتی دیده شد» همراه پیمایش کشیده می‌شود و با برگشتن به بالا پاک می‌شود. «با باز شدن صفحه» یک بار پخش می‌شود و می‌ماند؛ در اولین بخش صفحه همین را بگذارید. اگر انتخاب نشود، در اولین بخش با باز شدن صفحه است و پایین‌تر همراه پیمایش.",
             "x-label": "آغاز حرکت"
           }
         },

@@ -294,3 +294,32 @@ fn every_role_stands_out_on_every_surface() {
     }
     assert!(low.is_empty(), "{low:#?}");
 }
+
+/// The longest shipped drawing is the tooth: twelve beats, 4.8 seconds at the
+/// calm pace, under the five a drawing may last. And every element that draws
+/// itself has `pathLength="1"`, which the dash movement counts on.
+#[test]
+fn every_shipped_drawing_is_short_and_every_draw_has_its_length() {
+    let made = fs::read_to_string(root().join("themes/default/static/drawings.json")).unwrap();
+    let made: serde_json::Value = serde_json::from_str(&made).unwrap();
+    let number = |tag: &str, name: &str| -> u32 {
+        tag.split_once(name).map_or(0, |(_, rest)| {
+            let end = rest
+                .find(|c: char| !c.is_ascii_digit())
+                .unwrap_or(rest.len());
+            rest[..end].parse().unwrap()
+        })
+    };
+    let (mut longest, mut draws) = (0, 0);
+    for (name, drawing) in made.as_object().unwrap() {
+        for tag in drawing.to_string().split('<') {
+            longest = longest.max((number(tag, "--at:") + number(tag, "--for:")) * pace("calm"));
+            if tag.contains("data-do=\\\"draw\\\"") {
+                draws += 1;
+                assert!(tag.contains("pathLength=\\\"1\\\""), "{name}: {tag}");
+            }
+        }
+    }
+    assert!(draws >= 4, "{draws}");
+    assert_eq!(longest, 4800);
+}

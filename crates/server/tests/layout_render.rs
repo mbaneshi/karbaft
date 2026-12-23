@@ -865,7 +865,7 @@ async fn a_drawing_is_written_into_the_page_in_the_sites_colours() {
     let main = main_of(&body);
     for want in [
         r#"data-start="load" data-pace="brisk" aria-hidden="true""#,
-        r#"data-start="view" data-pace="calm" role="img" aria-label="راه &lt;ما&gt;""#,
+        r#"data-start="auto" data-pace="calm" role="img" aria-label="راه &lt;ما&gt;""#,
         r#"class="dr-accent dr-soft""#,
     ] {
         assert!(main.contains(want), "{want} in {main}");
@@ -917,4 +917,25 @@ async fn a_drawing_stands_still_with_motion_off_or_reduced() {
         "{css}"
     );
     assert!(still.contains("class=\"drawing\""));
+}
+
+/// Below the first screen a drawing that waits for view stands whole where
+/// the browser has no view timeline, and one with no `start` behaves as
+/// `load` in the first section and as `view` in the others.
+#[tokio::test]
+async fn a_drawing_waits_for_view_only_where_the_browser_can() {
+    let blocks = vec![leaf("d0", "drawing", json!({"name": "tooth"}))];
+    let t = setup(section(blocks)).await;
+    let html = t.html("/a").await;
+    assert!(html.contains("data-start=\"auto\""), "{html}");
+    let css = motion_check::all_styles(&html);
+    let waits = ".drawing[data-start=\"view\"] [data-do],main>section~section .drawing[data-start=\"auto\"] [data-do]";
+    for want in [
+        format!("@supports (animation-timeline:view()){{{waits}{{animation-timeline:view()"),
+        format!("@supports not (animation-timeline:view()){{{waits}{{animation:none}}}}"),
+    ] {
+        assert!(css.contains(&want), "{want} in {css}");
+    }
+    // `load` is in neither rule: it plays once, in every browser.
+    assert!(!css.contains(".drawing[data-start=\"load\"]"), "{css}");
 }

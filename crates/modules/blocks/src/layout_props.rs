@@ -123,7 +123,10 @@ pub(crate) struct DrawingProps {
     )]
     label: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[schemars(extend("x-label" = "آغاز حرکت"))]
+    #[schemars(extend(
+        "x-label" = "آغاز حرکت",
+        "x-hint" = "«وقتی دیده شد» همراه پیمایش کشیده می‌شود و با برگشتن به بالا پاک می‌شود. «با باز شدن صفحه» یک بار پخش می‌شود و می‌ماند؛ در اولین بخش صفحه همین را بگذارید. اگر انتخاب نشود، در اولین بخش با باز شدن صفحه است و پایین‌تر همراه پیمایش."
+    ))]
     start: Option<DrawingStart>,
     /// Absent means calm.
     #[serde(default, skip_serializing_if = "Option::is_none")]
