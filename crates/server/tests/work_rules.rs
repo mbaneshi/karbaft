@@ -164,3 +164,30 @@ async fn the_morning_brief_counts_tasks_and_names_nobody() {
     assert!(body.contains("۱ کار امروز، ۱ عقب‌افتاده"), "{body}");
     assert!(!body.contains("مریم"), "{body}");
 }
+
+/// A rule's task never copies the person: once the request is erased, the
+/// task is closed and holds neither their name nor their number.
+#[tokio::test]
+async fn the_closed_task_of_an_erased_request_keeps_no_name_or_number() {
+    let dir = tempfile::tempdir().unwrap();
+    let state = site(dir.path()).await;
+    switch_on(&state).await;
+    lead(&state, "l1", "new").await;
+    run(&state, "work.rules", json!({})).await;
+    sqlx::query("DELETE FROM leads_lead WHERE id = 'l1'")
+        .execute(&state.pool)
+        .await
+        .unwrap();
+    run(&state, "work.rules", json!({})).await;
+    let rows: Vec<(String, String)> = sqlx::query_as("SELECT data, search_key FROM work_work_task")
+        .fetch_all(&state.pool)
+        .await
+        .unwrap();
+    assert_eq!(rows.len(), 1);
+    assert_ne!(tasks(&state).await[0].1, "open");
+    let whole = format!("{}{}", rows[0].0, rows[0].1);
+    assert!(
+        !whole.contains("مریم") && !whole.contains("9123456789"),
+        "{whole}"
+    );
+}
