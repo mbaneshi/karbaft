@@ -57,8 +57,36 @@ describe('Blocks', () => {
 
 	it('numbers sections in Persian digits', () => {
 		render(Blocks, { id: 'f-doc', label: 'محتوا', field, value: reactive({ sections: [{ blocks: [] }, { blocks: [] }, { blocks: [] }] }) });
-		expect(screen.getByRole('heading', { name: 'بخش ۳' })).toBeInTheDocument();
+		expect(screen.getByRole('heading', { name: /^بخش ۳/ })).toBeInTheDocument();
 		expect(screen.queryByText(/بخش 3/)).toBeNull();
+	});
+
+	it('lists several sections closed, opens one at a time and keeps what was typed', async () => {
+		const value = reactive({
+			sections: [
+				{ blocks: [{ id: 'a', type: 'text', props: { markdown: 'سلام' } }] },
+				{ blocks: [{ id: 'b', type: 'text', props: { markdown: 'خدمات ما' } }] }
+			]
+		});
+		const { container } = render(Blocks, { id: 'f-doc', label: 'محتوا', field, value });
+		const body = (i: number) => container.querySelector<HTMLElement>(`#f-doc-section${i}-body`)!;
+		expect([body(0).hidden, body(1).hidden]).toEqual([true, true]);
+		const line = (n: string) => screen.getByRole('button', { name: new RegExp(`^بخش ${n}`) });
+		expect(line('۲').textContent).toContain('خدمات ما');
+		await fireEvent.click(line('۱'));
+		expect([body(0).hidden, body(1).hidden]).toEqual([false, true]);
+		await fireEvent.input(screen.getByDisplayValue('سلام'), { target: { value: 'درود' } });
+		await fireEvent.click(line('۲'));
+		expect([body(0).hidden, body(1).hidden]).toEqual([true, false]);
+		expect(value.sections[0].blocks[0].props.markdown).toBe('درود');
+	});
+
+	it('opens a section that has an error, and the only section of a page', () => {
+		const two = reactive({ sections: [{ blocks: [] }, { blocks: [] }] });
+		const { container } = render(Blocks, { id: 'f-doc', label: 'محتوا', field, value: two, errorCodes: { '/sections/1/blocks/0/type': 'block.unknown' } });
+		expect([...container.querySelectorAll<HTMLElement>('.body')].map((b) => b.hidden)).toEqual([true, false]);
+		const one = render(Blocks, { id: 'f-one', label: 'محتوا', field, value: reactive({ sections: [{ blocks: [] }] }) });
+		expect(one.container.querySelector<HTMLElement>('.body')!.hidden).toBe(false);
 	});
 
 	it('adds a section', async () => {
