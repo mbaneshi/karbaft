@@ -215,7 +215,16 @@ pub fn detect(bytes: &[u8], name: &str) -> Option<Kind> {
         return Some(Kind::Pdf);
     }
     if bytes.starts_with(b"PK\x03\x04") {
-        return quietly(|| Ok(zipped::kind(bytes))).ok().flatten();
+        let named = match extension {
+            Some("docx") => Some(Kind::Docx),
+            Some("xlsx") => Some(Kind::Xlsx),
+            _ => None,
+        };
+        // A file cut short has lost its list of contents: its name still
+        // says what it was, and reading it says it is damaged.
+        return quietly(|| Ok(zipped::kind(bytes).unwrap_or(named)))
+            .ok()
+            .flatten();
     }
     // A password-protected DOCX or XLSX is an OLE container, not a zip.
     if bytes.starts_with(&[0xD0, 0xCF, 0x11, 0xE0]) {

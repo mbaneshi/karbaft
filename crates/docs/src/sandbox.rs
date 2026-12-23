@@ -189,11 +189,14 @@ impl Sandbox {
     }
 }
 
-/// Ended by running into the memory it was allowed (abort or kill).
+/// Ended by running into the memory it was allowed: an abort, a kill, or on
+/// a static build a fault (bus or segmentation).
 #[cfg(unix)]
 fn out_of_memory(status: ExitStatus) -> bool {
     use std::os::unix::process::ExitStatusExt;
-    matches!(status.signal(), Some(6 | 9))
+    // SIGBUS is numbered apart from system to system.
+    const BUS: i32 = if cfg!(target_os = "linux") { 7 } else { 10 };
+    matches!(status.signal(), Some(6 | 9 | 11 | BUS))
 }
 
 #[cfg(not(unix))]
