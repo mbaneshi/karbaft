@@ -1092,3 +1092,57 @@ async fn cli_put_backs_up_first_and_records_the_event() {
         .assert()
         .failure();
 }
+
+#[tokio::test]
+async fn the_price_list_needs_the_wallet_read_permission() {
+    let (app, state, _d) = setup().await;
+    let admin = login(&app, "admin").await;
+    sqlx::query(
+        "INSERT INTO roles (id, name, perms) VALUES ('r-pages', 'pages', '[\"page:read\"]')",
+    )
+    .execute(&state.pool)
+    .await
+    .unwrap();
+    let word = format!(
+        "w{:x}",
+        std::hash::BuildHasher::hash_one(&std::collections::hash_map::RandomState::new(), 0)
+    );
+    create_user(&state.pool, "pages", &word, "pages")
+        .await
+        .unwrap();
+    let res = app
+        .clone()
+        .oneshot(req(
+            "POST",
+            "/v1/auth/login",
+            None,
+            Some(json!({"username": "pages", "password": word})),
+        ))
+        .await
+        .unwrap();
+    assert_eq!(res.status(), StatusCode::NO_CONTENT);
+    let pages = res.headers()[header::SET_COOKIE]
+        .to_str()
+        .unwrap()
+        .split(';')
+        .next()
+        .unwrap()
+        .to_owned();
+
+    for name in ["wallet_price_list", "ledger_entry"] {
+        let rows = format!("/v1/daftar/tables/{name}/rows");
+        let (s, _, _) = call(&app, "GET", &rows, &admin, None).await;
+        assert_eq!(s, StatusCode::OK, "{name}");
+        let (s, _, _) = call(&app, "GET", &rows, &pages, None).await;
+        assert_eq!(s, StatusCode::FORBIDDEN, "{name}");
+        let (_, cat, _) = call(&app, "GET", "/v1/daftar/tables", &pages, None).await;
+        assert!(
+            cat["tables"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .all(|t| t["name"] != name),
+            "{name}"
+        );
+    }
+}

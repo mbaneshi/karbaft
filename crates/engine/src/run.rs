@@ -7,6 +7,7 @@
 use crate::config::EngineConfig;
 use anyhow::Context;
 use chrono::{DateTime, Duration, Utc};
+use karb_core::agent::ASSISTANT_ORIGIN;
 use karb_core::clock::{Clock, to_db};
 use karb_core::ctx::Ctx;
 use karb_core::eventlog::{self, NewEvent};
@@ -16,6 +17,11 @@ use std::sync::Arc;
 
 /// The default lease length, `budgets.run_lease_secs`'s default.
 const DEFAULT_LEASE_SECS: u32 = 60;
+/// `engine_run.kind` of a workflow or agent run: what the tick claims.
+pub const RUN_KIND: &str = "run";
+/// `engine_run.kind` of a chat turn: worked inline by the request that
+/// started it, never by the tick.
+pub const CHAT_KIND: &str = "chat";
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct RunId(pub String);
@@ -85,6 +91,31 @@ pub struct Started<'a> {
     pub key: Option<String>,
 }
 
+/// A chat run, started already claimed by the request that works it.
+pub struct StartedChat<'a> {
+    pub run: NewRun,
+    /// The config `run.config_hash` names, pinned with the run.
+    pub config: &'a EngineConfig,
+    /// The person the run acts for (`users.id`).
+    pub owner_sub: String,
+    /// At most one live or finished chat run exists per key, over all
+    /// owners, so the caller scopes it. `None` always starts one.
+    pub key: Option<String>,
+}
+
+/// What [`RunStore::start_claimed`] found.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Claim {
+    /// A new run, held by the caller.
+    New(Lease),
+    /// The key's run finished.
+    Done(RunId),
+    /// The key's run is held by another worker.
+    InProgress,
+    /// The key's run was cut off and its lease ran out: now the caller's.
+    Resume(Lease),
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Lease {
     pub run_id: RunId,
@@ -93,7 +124,7 @@ pub struct Lease {
     pub expires_at: DateTime<Utc>,
 }
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Clone, PartialEq)]
 pub struct RunRow {
     pub id: RunId,
     pub role: String,
@@ -118,6 +149,21 @@ pub struct RunRow {
     /// The workflow that started the run, when one did.
     pub workflow: Option<String>,
     pub start_key: Option<String>,
+    /// [`RUN_KIND`] or [`CHAT_KIND`].
+    pub kind: String,
+}
+
+/// Never the input or the key: a chat run's input holds what a person wrote.
+impl std::fmt::Debug for RunRow {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("RunRow")
+            .field("id", &self.id)
+            .field("kind", &self.kind)
+            .field("role", &self.role)
+            .field("status", &self.status)
+            .field("lease_token", &self.lease_token)
+            .finish_non_exhaustive()
+    }
 }
 
 fn parse_time(s: &str) -> anyhow::Result<DateTime<Utc>> {
@@ -152,6 +198,7 @@ fn row_of(r: &SqliteRow) -> anyhow::Result<RunRow> {
         owner_sub: r.try_get("owner_sub")?,
         workflow: r.try_get("workflow")?,
         start_key: r.try_get("start_key")?,
+        kind: r.try_get("kind")?,
     })
 }
 
@@ -236,7 +283,10 @@ impl RunStore {
         let mut tx = self.pool.begin_with("BEGIN IMMEDIATE").await?;
         if let Some(key) = &s.key {
             let existing: Option<String> = sqlx::query_scalar(
-                "SELECT id FROM engine_run WHERE workflow = ? AND start_key = ?",
+                "SELECT id FROM engine_run WHERE workflow = ?1 AND start_key = ?2
+                 UNION ALL
+                 SELECT run_id FROM engine_run_key WHERE workflow = ?1 AND start_key = ?2
+                 LIMIT 1",
             )
             .bind(&s.workflow)
             .bind(key)
@@ -295,9 +345,117 @@ impl RunStore {
         Ok((RunId(id), true))
     }
 
+    /// Creates a chat run already `running` and leased to `worker`, with
+    /// `engine_run.created` (no values). When the key already has a run,
+    /// nothing is created: see [`Claim`].
+    pub async fn start_claimed(
+        &self,
+        ctx: &Ctx,
+        s: StartedChat<'_>,
+        worker: &str,
+    ) -> anyhow::Result<Claim> {
+        let at = self.clock.now();
+        let expires_at = at + self.lease();
+        let (now, exp) = (to_db(at), to_db(expires_at));
+        let r = s.run;
+        let lease = |run_id: String, token: i64| Lease {
+            run_id: RunId(run_id),
+            worker: worker.to_owned(),
+            token,
+            expires_at,
+        };
+        let mut tx = self.pool.begin_with("BEGIN IMMEDIATE").await?;
+        if let Some(key) = &s.key {
+            let existing = sqlx::query(
+                "SELECT id, status, lease_expires_at FROM engine_run
+                 WHERE kind = 'chat' AND start_key = ?",
+            )
+            .bind(key)
+            .fetch_optional(&mut *tx)
+            .await?;
+            if let Some(row) = existing {
+                let id: String = row.try_get("id")?;
+                let status: String = row.try_get("status")?;
+                if status == RunStatus::Done.as_str() {
+                    return Ok(Claim::Done(RunId(id)));
+                }
+                let lapsed = opt_time(row.try_get("lease_expires_at")?)?.is_some_and(|t| t <= at);
+                if status != RunStatus::Running.as_str() || !lapsed {
+                    return Ok(Claim::InProgress);
+                }
+                let token: i64 = sqlx::query_scalar(
+                    "UPDATE engine_run
+                     SET lease_worker = ?1, lease_token = lease_token + 1,
+                         lease_expires_at = ?2, updated_at = ?3
+                     WHERE id = ?4
+                     RETURNING lease_token",
+                )
+                .bind(worker)
+                .bind(&exp)
+                .bind(&now)
+                .bind(&id)
+                .fetch_one(&mut *tx)
+                .await?;
+                tx.commit().await?;
+                return Ok(Claim::Resume(lease(id, token)));
+            }
+        }
+        let id = ctx.ids.new_id();
+        // First write wins, as `ConfigStore::pin`.
+        sqlx::query(
+            "INSERT OR IGNORE INTO engine_config_version (hash, body, loaded_at) VALUES (?, ?, ?)",
+        )
+        .bind(&r.config_hash)
+        .bind(serde_json::to_string(s.config)?)
+        .bind(&now)
+        .execute(&mut *tx)
+        .await?;
+        sqlx::query(
+            "INSERT INTO engine_run (id, role, pack, config_hash, code_version, status, input,
+                                     max_turns, budget_usd_micros, spent_usd_micros,
+                                     created_at, updated_at, owner_sub, start_key, kind,
+                                     lease_worker, lease_token, lease_expires_at)
+             VALUES (?, ?, ?, ?, ?, 'running', ?, ?, ?, 0, ?, ?, ?, ?, 'chat', ?, 1, ?)",
+        )
+        .bind(&id)
+        .bind(&r.role)
+        .bind(&r.pack)
+        .bind(&r.config_hash)
+        .bind(&r.code_version)
+        .bind(r.input.to_string())
+        .bind(i64::from(r.max_turns))
+        .bind(r.budget_usd_micros)
+        .bind(&now)
+        .bind(&now)
+        .bind(&s.owner_sub)
+        .bind(&s.key)
+        .bind(worker)
+        .bind(&exp)
+        .execute(&mut *tx)
+        .await
+        .context("inserting engine_run")?;
+        eventlog::append(
+            &mut tx,
+            ctx,
+            None,
+            NewEvent {
+                entity_type: "engine_run",
+                entity_id: &id,
+                event: "engine_run.created",
+                before: None,
+                after: None,
+                changed: None,
+            },
+        )
+        .await?;
+        tx.commit().await?;
+        Ok(Claim::New(lease(id, 1)))
+    }
+
     /// Claims up to `limit` runs that are `queued` or `running` with an
     /// expired lease (waking `waiting` runs is the scheduler's job). Each
     /// claim bumps `lease_token` and holds the run for the store's lease length.
+    /// Chat runs are never claimed here: their own request works them.
     pub async fn claim_due(&self, worker: &str, limit: i64) -> anyhow::Result<Vec<Lease>> {
         let now = self.clock.now();
         let (now_s, exp) = (to_db(now), to_db(now + self.lease()));
@@ -308,7 +466,8 @@ impl RunStore {
                  lease_expires_at = ?2, updated_at = ?3
              WHERE id IN (
                  SELECT id FROM engine_run
-                 WHERE status = 'queued' OR (status = 'running' AND lease_expires_at <= ?3)
+                 WHERE kind = 'run'
+                   AND (status = 'queued' OR (status = 'running' AND lease_expires_at <= ?3))
                  ORDER BY created_at, id LIMIT ?4)
              RETURNING id, lease_token",
         )
@@ -348,8 +507,151 @@ impl RunStore {
         Ok(res.rows_affected() == 1)
     }
 
+    /// Runs `work` while renewing `l` three times per lease length, so the
+    /// run is not taken for cut off however long one step lasts.
+    pub(crate) async fn keep_leased<T>(&self, l: &Lease, work: impl Future<Output = T>) -> T {
+        let every = std::time::Duration::from_millis(u64::from(self.lease_secs.max(1)) * 333);
+        tokio::select! {
+            out = work => out,
+            () = async {
+                loop {
+                    tokio::time::sleep(every).await;
+                    if let Err(e) = self.renew(l).await {
+                        tracing::warn!(run_id = l.run_id.0, error = %e, "lease not renewed");
+                    }
+                }
+            } => unreachable!("the renewal loop never ends"),
+        }
+    }
+
+    /// Ends the lease now, leaving the run `running`: the next request for
+    /// it takes it up at once.
+    pub(crate) async fn release(&self, l: &Lease) -> anyhow::Result<()> {
+        sqlx::query(
+            "UPDATE engine_run SET lease_expires_at = ?
+             WHERE id = ? AND lease_token = ? AND status = 'running'",
+        )
+        .bind(to_db(self.clock.now()))
+        .bind(&l.run_id.0)
+        .bind(l.token)
+        .execute(&self.pool)
+        .await?;
+        Ok(())
+    }
+
+    /// The chat run holding `key`, and whether its lease has run out while
+    /// it was `running`. A failed run holds no key.
+    pub(crate) async fn chat_by_key(&self, key: &str) -> anyhow::Result<Option<(RunRow, bool)>> {
+        let row = sqlx::query("SELECT * FROM engine_run WHERE kind = 'chat' AND start_key = ?")
+            .bind(key)
+            .fetch_optional(&self.pool)
+            .await?;
+        let now = self.clock.now();
+        row.as_ref()
+            .map(|r| {
+                let run = row_of(r)?;
+                let lapsed = run.status == RunStatus::Running
+                    && run.lease_expires_at.is_some_and(|t| t <= now);
+                Ok((run, lapsed))
+            })
+            .transpose()
+    }
+
+    /// The chat runs of `conversation_id` with no key (no client will send
+    /// their message again) that were cut off.
+    pub(crate) async fn cut_off_chats(&self, conversation_id: &str) -> anyhow::Result<Vec<RunId>> {
+        let ids: Vec<String> = sqlx::query_scalar(
+            "SELECT id FROM engine_run
+             WHERE kind = 'chat' AND status = 'running' AND start_key IS NULL
+               AND lease_expires_at <= ? AND json_extract(input, '$.conversation_id') = ?
+             ORDER BY created_at, id",
+        )
+        .bind(to_db(self.clock.now()))
+        .bind(conversation_id)
+        .fetch_all(&self.pool)
+        .await?;
+        Ok(ids.into_iter().map(RunId).collect())
+    }
+
+    /// Every chat run still `running` whose lease ran out at or before
+    /// `lapsed_by`, oldest first.
+    pub(crate) async fn lapsed_chats(
+        &self,
+        lapsed_by: DateTime<Utc>,
+    ) -> anyhow::Result<Vec<RunRow>> {
+        let rows = sqlx::query(
+            "SELECT * FROM engine_run
+             WHERE kind = 'chat' AND status = 'running' AND lease_expires_at <= ?
+             ORDER BY created_at, id",
+        )
+        .bind(to_db(lapsed_by))
+        .fetch_all(&self.pool)
+        .await?;
+        // One row that cannot be read does not hide the others.
+        Ok(rows
+            .iter()
+            .filter_map(|r| {
+                row_of(r)
+                    .inspect_err(|e| tracing::warn!(error = %e, "cut-off chat run not read"))
+                    .ok()
+            })
+            .collect())
+    }
+
+    /// Claims one cut-off chat run; `None` when it is no longer cut off.
+    pub(crate) async fn claim_cut_off(
+        &self,
+        id: &RunId,
+        worker: &str,
+    ) -> anyhow::Result<Option<Lease>> {
+        let now = self.clock.now();
+        let expires_at = now + self.lease();
+        let token: Option<i64> = sqlx::query_scalar(
+            "UPDATE engine_run
+             SET lease_worker = ?1, lease_token = lease_token + 1,
+                 lease_expires_at = ?2, updated_at = ?3
+             WHERE id = ?4 AND kind = 'chat' AND status = 'running' AND lease_expires_at <= ?3
+             RETURNING lease_token",
+        )
+        .bind(worker)
+        .bind(to_db(expires_at))
+        .bind(to_db(now))
+        .bind(&id.0)
+        .fetch_optional(&self.pool)
+        .await?;
+        Ok(token.map(|token| Lease {
+            run_id: id.clone(),
+            worker: worker.to_owned(),
+            token,
+            expires_at,
+        }))
+    }
+
+    /// Records, once, the last stored message of the chat run's conversation
+    /// that it sees (`input.history_seq`), so a resumed run rebuilds the same
+    /// context. Call it with the conversation's lock held.
+    pub(crate) async fn set_history_seq(&self, l: &Lease) -> anyhow::Result<()> {
+        sqlx::query(
+            "UPDATE engine_run
+             SET input = json_set(input, '$.history_seq',
+                 (SELECT COALESCE(MAX(seq), 0) FROM agent_message
+                  WHERE conversation_id = json_extract(engine_run.input, '$.conversation_id')))
+             WHERE id = ? AND lease_token = ? AND kind = 'chat'
+               AND json_extract(input, '$.history_seq') IS NULL",
+        )
+        .bind(&l.run_id.0)
+        .bind(l.token)
+        .execute(&self.pool)
+        .await?;
+        Ok(())
+    }
+
     /// Moves the run to `s` while the lease token matches (the fence); false
     /// otherwise. Leaving `running` releases the lease but keeps its token.
+    /// A chat run that ends without finishing frees its key, and a chat run
+    /// that ends for any reason loses its text in the same transaction: what
+    /// the person wrote and every step's output. Hashes, statuses, costs and
+    /// attributes stay.
     pub async fn set_status(
         &self,
         l: &Lease,
@@ -358,11 +660,19 @@ impl RunStore {
         parked_on: Option<&str>,
     ) -> anyhow::Result<bool> {
         let released = s != RunStatus::Running;
+        let ended = matches!(
+            s,
+            RunStatus::Done | RunStatus::Failed | RunStatus::Cancelled | RunStatus::OverBudget
+        );
+        let mut tx = self.pool.begin_with("BEGIN IMMEDIATE").await?;
         let res = sqlx::query(
             "UPDATE engine_run
              SET status = ?1, wake_at = ?2, parked_on = ?3, updated_at = ?4,
                  lease_worker = CASE WHEN ?5 THEN NULL ELSE lease_worker END,
-                 lease_expires_at = CASE WHEN ?5 THEN NULL ELSE lease_expires_at END
+                 lease_expires_at = CASE WHEN ?5 THEN NULL ELSE lease_expires_at END,
+                 start_key = CASE
+                     WHEN kind = 'chat' AND ?1 IN ('failed', 'cancelled', 'over_budget') THEN NULL
+                     ELSE start_key END
              WHERE id = ?6 AND lease_token = ?7 AND status = 'running'",
         )
         .bind(s.as_str())
@@ -372,9 +682,103 @@ impl RunStore {
         .bind(released)
         .bind(&l.run_id.0)
         .bind(l.token)
-        .execute(&self.pool)
+        .execute(&mut *tx)
         .await?;
-        Ok(res.rows_affected() == 1)
+        let moved = res.rows_affected() == 1;
+        if moved && ended {
+            sqlx::query(
+                "UPDATE engine_run SET input = json_replace(input, '$.text', '')
+                 WHERE id = ? AND kind = 'chat'",
+            )
+            .bind(&l.run_id.0)
+            .execute(&mut *tx)
+            .await?;
+            sqlx::query(
+                "UPDATE engine_step SET output = NULL
+                 WHERE run_id = ?1
+                   AND EXISTS (SELECT 1 FROM engine_run WHERE id = ?1 AND kind = 'chat')",
+            )
+            .bind(&l.run_id.0)
+            .execute(&mut *tx)
+            .await?;
+        }
+        tx.commit().await?;
+        Ok(moved)
+    }
+
+    /// Ends every unfinished run of `owner_sub`, for a person who is
+    /// switched off or removed: each becomes `cancelled` and its lease token
+    /// moves on, so a worker still on it cannot finish a step or write history.
+    /// One already filing may still file, so a run whose settle step began
+    /// keeps its key and is never filed twice. A chat run
+    /// loses its text in the same transaction and frees its key, unless it
+    /// had filed something. An approval such a run waits on can no longer be
+    /// approved, since no run waits on it. Files nothing and calls no model.
+    /// Returns how many runs it ended; safe to call again.
+    pub async fn end_owned_by(&self, ctx: &Ctx, owner_sub: &str) -> anyhow::Result<u64> {
+        let now = to_db(self.clock.now());
+        let mut tx = self.pool.begin_with("BEGIN IMMEDIATE").await?;
+        let ids: Vec<String> = sqlx::query_scalar(
+            "SELECT id FROM engine_run
+             WHERE owner_sub = ? AND status IN ('queued', 'running', 'parked', 'waiting')
+             ORDER BY created_at, id",
+        )
+        .bind(owner_sub)
+        .fetch_all(&mut *tx)
+        .await?;
+        for id in &ids {
+            sqlx::query(
+                "UPDATE engine_run
+                 SET status = 'cancelled', wake_at = NULL, parked_on = NULL, updated_at = ?2,
+                     lease_worker = NULL, lease_expires_at = NULL,
+                     lease_token = lease_token + 1,
+                     input = CASE WHEN kind = 'chat'
+                         THEN json_replace(input, '$.text', '') ELSE input END,
+                     start_key = CASE
+                         WHEN kind = 'chat'
+                          AND NOT EXISTS (SELECT 1 FROM engine_step
+                                          WHERE run_id = ?1 AND kind = 'handoff')
+                          AND NOT EXISTS (SELECT 1 FROM engine_chat_turn WHERE run_id = ?1)
+                          AND NOT EXISTS (SELECT 1 FROM event_log
+                                          WHERE substr(cause, 1, length('engine:' || ?1 || ':'))
+                                                = 'engine:' || ?1 || ':'
+                                            AND event = 'changeset.proposed')
+                          AND NOT EXISTS (SELECT 1 FROM proposal
+                                          WHERE origin = ?3
+                                            AND substr(key, 1, length(?1 || ':')) = ?1 || ':')
+                         THEN NULL ELSE start_key END
+                 WHERE id = ?1",
+            )
+            .bind(id)
+            .bind(&now)
+            .bind(ASSISTANT_ORIGIN)
+            .execute(&mut *tx)
+            .await?;
+            sqlx::query(
+                "UPDATE engine_step SET output = NULL
+                 WHERE run_id = ?1
+                   AND EXISTS (SELECT 1 FROM engine_run WHERE id = ?1 AND kind = 'chat')",
+            )
+            .bind(id)
+            .execute(&mut *tx)
+            .await?;
+            eventlog::append(
+                &mut tx,
+                ctx,
+                None,
+                NewEvent {
+                    entity_type: "engine_run",
+                    entity_id: id,
+                    event: "engine_run.cancelled",
+                    before: None,
+                    after: None,
+                    changed: None,
+                },
+            )
+            .await?;
+        }
+        tx.commit().await?;
+        Ok(ids.len() as u64)
     }
 
     pub async fn get(&self, id: &RunId) -> anyhow::Result<Option<RunRow>> {

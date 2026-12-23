@@ -2,6 +2,7 @@
 
 pub mod alert;
 pub mod approval;
+pub mod assistant;
 pub mod budget;
 pub mod commands;
 pub mod config;
@@ -12,6 +13,7 @@ pub mod identity;
 pub mod journal;
 pub mod park;
 pub mod policy;
+pub mod retention;
 pub mod run;
 pub mod runner;
 pub mod schema;
@@ -20,6 +22,10 @@ pub mod workflow;
 pub use alert::{Alert, AlertSink, FakeAlertSink, LogAlertSink};
 pub use approval::{
     ApprovalError, ApprovalStore, EngineGuard, PendingApproval, register_approval_commands,
+};
+pub use assistant::{
+    ASSISTANT_ROLE, Assistant, AssistantDeps, AssistantEngine, ChatError, MAX_MODEL_CALLS,
+    TurnOutcome, assistant_role,
 };
 pub use budget::{BudgetDecision, BudgetGuard, BudgetScope};
 pub use commands::{Workflows, register_engine_commands};
@@ -39,6 +45,10 @@ pub use journal::{
 };
 pub use park::{ApprovalLookup, ApprovalStatus, Scheduler, TickReport};
 pub use policy::{GateDecision, check_against_registry, gate};
-pub use run::{Lease, NewRun, RunId, RunRow, RunStatus, RunStore, Started};
-pub use runner::{EngineDeps, Runner};
+pub use retention::{Swept, sweep_records};
+pub use run::{
+    CHAT_KIND, Claim, Lease, NewRun, RUN_KIND, RunId, RunRow, RunStatus, RunStore, Started,
+    StartedChat,
+};
+pub use runner::{Ending, EngineDeps, Halted, RunKind, Runner};
 pub use workflow::{FixedStep, PromptDef, StepDef, WorkflowDef, WorkflowStore, WorkflowSwitch};

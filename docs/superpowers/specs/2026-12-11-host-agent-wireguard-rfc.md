@@ -475,3 +475,7 @@ The `provision` verb reports version 2 in the agent's capabilities, so the diffe
 
 **Installing it** means a new agent and a new runner and `karb-ctl` on the host, which is a production step and needs the founder's go (§10.6).
 
+
+### 10.10 Amendment: sample data and the business's two colours (2026-12-22)
+
+The provision request may also carry `sample_data`, `primary_color` and `accent_color`, all optional. The job file may end with `sample=1`, `primary=rrggbb` and `accent=rrggbb`, in that order, after `release` and `look`; colours are six lower-case hex digits, so the job file's narrow set of bytes does not change. `karb-ctl` passes them as `--demo`, `--primary` and `--accent`, and skips what the site's release does not have. An old runner refuses a job that carries any of these lines at `preflight`. Installing it is the same production step as §10.9.

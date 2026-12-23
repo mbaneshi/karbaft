@@ -101,7 +101,7 @@ const views = {
 	},
 	/** The dialog of the customer-stage deal with no payment, its evidence filled in. */
 	payment: async (page: Page) => {
-		await page.locator('[data-testid=deal][data-stage=onboarding]').getByRole('button', { name: 'تغییر' }).click();
+		await page.locator('[data-testid=deal][data-stage=onboarding]').getByRole('button', { name: page.viewportSize()!.width < 600 ? 'چرا و بعد چه' : 'تغییر' }).click();
 		const box = page.getByTestId('payment');
 		await box.getByLabel('مبلغ دریافت‌شده', { exact: false }).fill('۲۵۰۰۰۰۰۰');
 		await box.getByLabel('تاریخ دریافت').click();
@@ -139,23 +139,24 @@ for (const view of Object.keys(views) as (keyof typeof views)[]) {
 
 const rect = async (of: Locator) => (await of.boundingBox()) as NonNullable<Awaited<ReturnType<Locator['boundingBox']>>>;
 
-test('sales desk at 360: the stage sits under the business name, inside the screen, and no cell clips', async ({ page, external }) => {
+test('sales desk at 360: ten compact cards, one row of stages, nothing off the screen', async ({ page, external }) => {
 	void external;
 	await page.setViewportSize(SIZES[0]);
 	await show(page, 'desk', 'light');
+	await expect(page.locator('table')).toHaveCount(0);
 	const deals = page.getByTestId('deal');
-	await expect(deals).toHaveCount(plan.length);
+	await expect(deals).toHaveCount(10);
 	for (const deal of await deals.all()) {
-		const name = await rect(deal.locator('th a'));
-		const stage = await rect(deal.getByTestId('phone-stage'));
-		expect(stage.y).toBeGreaterThanOrEqual(name.y + name.height);
-		expect(stage.x).toBeGreaterThanOrEqual(0);
-		expect(stage.x + stage.width).toBeLessThanOrEqual(SIZES[0].width);
+		const card = await rect(deal);
+		expect(card.x).toBeGreaterThanOrEqual(0);
+		expect(card.x + card.width).toBeLessThanOrEqual(SIZES[0].width);
+		expect((await rect(deal.locator('a.tel'))).height).toBeGreaterThanOrEqual(44);
 	}
-	const clipped = await page.locator('[data-testid=deals] :is(th, td)').evaluateAll((cells) => cells.filter((c) => c.scrollWidth > c.clientWidth + 1).map((c) => c.textContent?.trim()));
-	expect(clipped).toEqual([]);
-	// The page itself does not scroll sideways; the table scrolls inside it.
+	const chips = await page.getByTestId('stage-chips').locator('button').evaluateAll((all) => new Set(all.map((c) => (c as HTMLElement).offsetTop)).size);
+	expect(chips).toBe(1);
 	expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(SIZES[0].width);
+	await page.getByRole('button', { name: /مورد دیگر/ }).click();
+	await expect(deals).toHaveCount(plan.length);
 });
 
 test('a deal at 360: why and what next is inside the screen', async ({ page, external }) => {
@@ -167,4 +168,32 @@ test('a deal at 360: why and what next is inside the screen', async ({ page, ext
 	expect(box.x).toBeGreaterThanOrEqual(0);
 	expect(box.x + box.width).toBeLessThanOrEqual(SIZES[0].width);
 	expect(await why.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+});
+
+for (const width of [1280, 1024]) {
+	test(`sales desk at ${width}: the last column is on the screen`, async ({ page, external }) => {
+		void external;
+		await page.setViewportSize({ width, height: 800 });
+		await show(page, 'desk', 'light');
+		for (const cell of await page.locator('[data-testid=deals] tr > :last-child').all()) {
+			const box = await rect(cell);
+			expect(box.x).toBeGreaterThanOrEqual(0);
+			expect(box.x + box.width).toBeLessThanOrEqual(width);
+		}
+		// Nor does the table scroll inside itself.
+		expect(await page.locator('.table-wrap').evaluate((e) => e.scrollWidth - e.clientWidth)).toBeLessThanOrEqual(1);
+	});
+}
+
+test('sales numbers at 360: the week stays put while the figures scroll', async ({ page, external }) => {
+	void external;
+	await page.setViewportSize(SIZES[0]);
+	await show(page, 'numbers', 'light');
+	const region = page.getByRole('region', { name: 'جدول هفته‌ها' });
+	const week = region.locator('tbody th').first();
+	const before = await rect(week);
+	await region.focus();
+	await region.evaluate((e) => (e.scrollLeft = -e.scrollWidth));
+	expect((await rect(week)).x).toBeCloseTo(before.x, 0);
+	expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(SIZES[0].width);
 });

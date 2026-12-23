@@ -69,7 +69,7 @@ impl StepStatus {
     }
 }
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Clone, PartialEq)]
 pub struct StepRecord {
     pub run_id: RunId,
     pub step_no: i64,
@@ -81,6 +81,18 @@ pub struct StepRecord {
     pub cost_usd_micros: i64,
     /// OTel GenAI fields, policy decision, approver. Never prompt or reply text.
     pub attrs: Value,
+}
+
+/// Never the output: a chat step's output holds what was written.
+impl std::fmt::Debug for StepRecord {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("StepRecord")
+            .field("run_id", &self.run_id)
+            .field("step_no", &self.step_no)
+            .field("kind", &self.kind)
+            .field("status", &self.status)
+            .finish_non_exhaustive()
+    }
 }
 
 pub(crate) fn input_hash(v: &Value) -> String {

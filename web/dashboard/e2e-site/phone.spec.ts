@@ -1,6 +1,7 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type APIRequestContext, type Browser, type Page } from '@playwright/test';
 import brands from './brands.json' with { type: 'json' };
+import { settled } from './settled';
 
 /**
  * The call and book bar of a phone screen (the `phone` settings, #670), on
@@ -230,6 +231,7 @@ for (const mode of ['light', 'dark'] as const)
 		// The focus ring is drawn on the menu button.
 		await toggle(page).focus();
 		expect(await toggle(page).evaluate((e) => getComputedStyle(e).outlineStyle)).toBe('solid');
+		await settled(page);
 		await expect(page).toHaveScreenshot(`menu-open-360-${mode}.png`);
 		const axe = await new AxeBuilder({ page }).include('nav.site-nav').analyze();
 		expect(axe.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target).join(' ')}`)).toEqual([]);

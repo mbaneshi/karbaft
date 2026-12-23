@@ -1,0 +1,343 @@
+#!/usr/bin/env bash
+# rollout-backup: gives every site on a host the backup that carries its files,
+# by replacing karb-ctl and the shared karb-backup@ units.
+#
+#   rollout-backup --check     look only, change nothing
+#   rollout-backup             install, then back up the biggest site and
+#                              measure the memory peak
+#   rollout-backup --back      put back what was installed before the last
+#                              rollout, while its files are still installed
+#   rollout-backup --morning   the next day: did every site get a whole set?
+#
+# Run it as root on the host, from a clean checkout of a release tag (--check
+# and the install refuse anything else): what it installs is the karb-ctl and
+# karb-backup@ units beside this file. A failure or a signal while installing
+# takes everything back by itself. After kill -9 or a power cut, run --back.
+#
+# Taking back restores the units FIRST and the script SECOND, because the new
+# karb-backup@.service calls `karb-ctl backup-files`: an older karb-ctl under
+# the new unit would fail every site's backup, and then upgrades too.
+# shellcheck disable=SC2015 # "a && b || stop": stop is meant for either failing
+set -uo pipefail
+umask 022
+export LC_ALL=C
+
+here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+KARB_ETC=${KARB_ETC:-/etc/karb}
+KARB_LIB=${KARB_LIB:-/usr/local/lib/karb}
+KARB_STATE=${KARB_STATE:-/var/lib/private}
+SBIN_DIR=${SBIN_DIR:-/usr/local/sbin}
+SYSTEMD_DIR=${SYSTEMD_DIR:-/etc/systemd/system}
+RUN_SYSTEMD=${RUN_SYSTEMD:-/run/systemd/system}
+SYSTEMCTL=${SYSTEMCTL:-systemctl}
+JOURNALCTL=${JOURNALCTL:-journalctl}
+DF=${DF:-df}
+CGROUP_ROOT=${CGROUP_ROOT:-/sys/fs/cgroup}
+REQUIRE_ROOT=${REQUIRE_ROOT:-1}
+DRILL_UNDO=${DRILL_UNDO:-/root/drill-undo.sh}
+HOUR=${HOUR:-$(date +%H)}
+KARB_PYTHON=${KARB_PYTHON:-python3}
+
+die() { echo "rollout-backup: $*" >&2; exit 1; }
+usage() { die "usage: rollout-backup [--check | --back | --morning]"; }
+
+INSTANCES=$KARB_ETC/instances
+STAGED=$KARB_LIB/units
+# Names the directory with what the last rollout kept (and, in new/, what it
+# put). Written before anything changes and removed once it is taken back; a
+# finished rollout before it is recorded again then.
+RECORD=$KARB_LIB/rollout-kept
+UNITS="karb-backup@.service karb-backup@.timer"
+LIMIT=100663296
+
+(($# <= 1)) || usage
+case ${1:-} in
+'') mode=install ;;
+--check | --back | --morning) mode=$1 ;;
+*) usage ;;
+esac
+if [[ $REQUIRE_ROOT == 1 && $(id -u) != 0 ]]; then die "run as root"; fi
+
+listed() { awk '!/^[[:space:]]*(#|$)/ { print $1 }' "$INSTANCES"; }
+# The commands a karb-ctl accepts, one per line.
+words() { grep -m1 -E '^status \|' "$1" 2>/dev/null | sed 's/).*//' | tr -d ' ' | tr '|' '\n'; }
+# Copies $1 to $2 with mode $3 so that $2 is never seen half written.
+put() { install -m "$3" "$1" "$2.tmp" && mv -f "$2.tmp" "$2"; }
+newest_db() { find "$KARB_STATE/karb-backups/$1" -maxdepth 1 -type f -name 'karb-*.db' 2>/dev/null | sort | tail -1; }
+# The database and the files archive of the set $1 match its checksum file.
+whole_set() {
+	[[ -f ${1%.db}.files.tar && -f ${1%.db}.sha256 ]] &&
+		[[ $(cd "$(dirname "$1")" && sha256sum -c "$(basename "${1%.db}").sha256" 2>/dev/null | grep -c ': OK$') == 2 ]]
+}
+installed_is_new() {
+	local u
+	cmp -s "$here/karb-ctl" "$SBIN_DIR/karb-ctl" || return 1
+	for u in $UNITS; do
+		cmp -s "$here/$u" "$SYSTEMD_DIR/$u" && cmp -s "$here/$u" "$STAGED/$u" || return 1
+	done
+}
+lock() { # flock arguments
+	command -v flock >/dev/null || return 0
+	exec 9>"$KARB_LIB/.lock"
+	flock "$@" 9
+}
+
+# Prints the first installed file that is neither what the rollout kept in $1
+# put there nor what it found there; fails when there is none.
+replaced_since() {
+	local keep=$1 u f was
+	for f in "$SBIN_DIR/karb-ctl:karb-ctl" $(for u in $UNITS; do
+		echo "$SYSTEMD_DIR/$u:units/$u" "$STAGED/$u:staged/$u"
+	done); do
+		was=${f##*:} f=${f%:*}
+		cmp -s "$f" "$keep/new/${was##*/}" || cmp -s "$f" "$keep/$was" || { echo "$f"; return 0; }
+	done
+	return 1
+}
+
+# --- take back ----------------------------------------------------------------
+take_back() {
+	local keep u
+	if [[ ! -f $RECORD ]]; then
+		echo "nothing to take back: no rollout is recorded on this host"
+		return 0
+	fi
+	keep=$(cat "$RECORD")
+	for u in $UNITS; do
+		[[ -f $keep/units/$u && -f $keep/staged/$u ]] || die "the kept copy of $u is missing in $keep; nothing was changed"
+	done
+	[[ -f $keep/karb-ctl ]] || die "the kept karb-ctl is missing in $keep; nothing was changed"
+	if u=$(replaced_since "$keep"); then
+		die "$u is no longer what that rollout installed (something else was installed since); nothing was changed"
+	fi
+	for u in "$RUN_SYSTEMD"/karb-backup@*.service.d/rollout-peak.conf; do
+		if [[ -e $u ]]; then rm -f "$u"; rmdir "$(dirname "$u")" 2>/dev/null; fi
+	done
+	# Units first. The script stays the new one unless this worked.
+	for u in $UNITS; do
+		put "$keep/units/$u" "$SYSTEMD_DIR/$u" 0644 && put "$keep/staged/$u" "$STAGED/$u" 0644 ||
+			die "$u could not be put back; karb-ctl was left as it is. Fix this and run --back again"
+	done
+	"$SYSTEMCTL" daemon-reload || die "systemd did not reload; karb-ctl was left as it is. Run --back again"
+	put "$keep/karb-ctl" "$SBIN_DIR/karb-ctl" 0755 || die "karb-ctl could not be put back; run --back again"
+	for u in $UNITS; do
+		cmp -s "$keep/units/$u" "$SYSTEMD_DIR/$u" && cmp -s "$keep/staged/$u" "$STAGED/$u" || die "$u differs from the kept copy"
+	done
+	cmp -s "$keep/karb-ctl" "$SBIN_DIR/karb-ctl" || die "karb-ctl differs from the kept copy"
+	if [[ -f $keep/previous ]]; then
+		put "$keep/previous" "$RECORD" 0644 || die "everything is put back, but the earlier record could not be restored"
+	else
+		rm -f "$RECORD"
+	fi
+	echo "BACK: the units and karb-ctl are as before the rollout. Archives and checksum files already written stay."
+}
+
+if [[ $mode == --back ]]; then
+	lock -w 180 || die "another karb-ctl is running"
+	take_back
+	exit
+fi
+
+# --- the next morning ---------------------------------------------------------
+if [[ $mode == --morning ]]; then
+	bad=0
+	for s in $(listed); do
+		db=$(newest_db "$s")
+		why=''
+		if [[ -z $db ]]; then
+			why="no backup at all"
+		elif [[ -z $(find "$db" -mmin -1560) ]]; then
+			why="the newest backup is older than 26 hours"
+		elif [[ ! -f ${db%.db}.files.tar ]]; then
+			why="no files archive"
+		elif ! whole_set "$db"; then
+			why="the set does not match its checksums"
+		fi
+		if [[ -z $why ]]; then
+			echo "ok       $s ${db##*/}"
+		else
+			echo "MISSING  $s: $why (journalctl -u karb-backup@$s -n 20)"
+			bad=$((bad + 1))
+		fi
+	done
+	failed=$("$SYSTEMCTL" list-units --failed --plain --no-legend 'karb*' 2>/dev/null)
+	if [[ -n $failed ]]; then
+		echo "failed units:"
+		echo "$failed"
+		bad=$((bad + 1))
+	fi
+	"$DF" -Ph "$KARB_STATE" | tail -1
+	if ((bad)); then die "$bad thing(s) to look at"; fi
+	echo "every site has a whole set from last night"
+	exit 0
+fi
+
+# --- check: look, change nothing ----------------------------------------------
+# What is installed here as root must be a release, so the checkout must be a
+# clean one of a release tag. The host's checkout may belong to another user:
+# git is told to read this one, only for these commands, without writing to it.
+release_only() {
+	local top cfg tag changed
+	top=$(dirname "$here")
+	cfg=$(mktemp) || die "cannot make a temporary file; nothing was changed"
+	printf '[safe]\n\tdirectory = %s\n' "$top" >"$cfg"
+	release_git() { GIT_CONFIG_GLOBAL=$cfg git --no-optional-locks -c core.fsmonitor=false -C "$top" "$@"; }
+	if ! tag=$(release_git describe --tags --exact-match --match 'v[0-9]*.[0-9]*.[0-9]*' 2>/dev/null); then
+		rm -f "$cfg"
+		die "it runs only from a clean checkout of a release tag, and no release tag was found in $top; nothing was changed"
+	fi
+	if ! changed=$(release_git status --porcelain --untracked-files=no && release_git status --porcelain -- "$here") || [[ -n $changed ]]; then
+		rm -f "$cfg"
+		die "it runs only from a clean checkout of a release tag, and the checkout of $tag in $top has changed files; nothing was changed"
+	fi
+	rm -f "$cfg"
+	echo "release $tag"
+}
+release_only
+
+problems=0
+no() { echo "check: $*"; problems=$((problems + 1)); }
+preflight() {
+	local w u s avail
+	for u in karb-ctl $UNITS; do
+		[[ -f $here/$u ]] || { no "no $u beside this script"; return; }
+	done
+	for u in $UNITS; do
+		[[ -f $SYSTEMD_DIR/$u && -f $STAGED/$u ]] || no "$u is not installed on this host"
+	done
+	words "$here/karb-ctl" | grep -x backup-files >/dev/null || no "the release's karb-ctl has no backup-files command"
+	if [[ -f $SBIN_DIR/karb-ctl ]]; then
+		for w in $(words "$SBIN_DIR/karb-ctl"); do
+			words "$here/karb-ctl" | grep -x -- "$w" >/dev/null || no "the release's karb-ctl lacks '$w', which the installed one has"
+		done
+	else
+		no "no karb-ctl is installed in $SBIN_DIR"
+	fi
+	"$KARB_PYTHON" -I -c 'import sqlite3' 2>/dev/null || no "python3 with its sqlite3 module is needed (restore uses it)"
+	command -v sha256sum >/dev/null || no "sha256sum is needed"
+	[[ -f $CGROUP_ROOT/cgroup.controllers ]] || no "this host does not run cgroup v2, so the memory peak cannot be read"
+	avail=$("$DF" -Pk "$KARB_STATE" | awk 'NR == 2 { print $4 }')
+	[[ $avail =~ ^[0-9]+$ ]] && ((avail >= 3145728)) || no "less than 3 GB free under $KARB_STATE"
+	((10#$HOUR != 3 && 10#$HOUR != 4)) || no "between 03:00 and 05:00 the nightly backup runs; come back later"
+	[[ ! -e $DRILL_UNDO && ! -e $KARB_LIB/drill ]] || no "a restore drill is not finished (bash $DRILL_UNDO)"
+	for u in "$SYSTEMD_DIR"/karb-backup@?*.service "$SYSTEMD_DIR"/karb-backup@?*.service.d; do
+		[[ ! -e $u ]] || no "$u overrides the shared unit for one site"
+	done
+	if [[ -f $INSTANCES ]]; then
+		[[ -n $(listed) ]] || no "no site is listed in $INSTANCES"
+		for s in $(listed); do
+			[[ -L $KARB_LIB/sites/$s ]] || no "$s is listed but has no program link"
+		done
+	else
+		no "no inventory at $INSTANCES"
+	fi
+}
+
+preflight
+# Everything already in place, and its backup checked where a rollout did it.
+if installed_is_new && { [[ -f $RECORD && -f $(cat "$RECORD")/checked ]] || { [[ ! -f $RECORD ]] && ((problems == 0)); }; }; then
+	echo "already installed: nothing to do. The next-morning look: rollout-backup --morning"
+	exit 0
+fi
+# A finished rollout does not stand in the way of the next one, and neither
+# does an unfinished one whose files something else has replaced since.
+if [[ -f $RECORD ]]; then
+	last=$(cat "$RECORD")
+	[[ -f $last/checked ]] || replaced_since "$last" >/dev/null ||
+		no "an earlier rollout did not finish: run --back first"
+fi
+if ((problems)); then die "$problems check(s) failed; nothing was changed"; fi
+if [[ $mode == --check ]]; then
+	echo "check passed: nothing was changed. To install: rollout-backup"
+	exit 0
+fi
+
+# --- install ------------------------------------------------------------------
+lock -n || die "another karb-ctl is running; nothing was changed"
+KEEP=$KARB_STATE/rollout-kept-$(date +%Y%m%d-%H%M%S)-$$
+(umask 077 && mkdir -p "$KEEP/units" "$KEEP/staged" "$KEEP/new") || die "cannot make $KEEP; nothing was changed"
+cp -p "$SBIN_DIR/karb-ctl" "$KEEP/karb-ctl" || die "cannot keep karb-ctl; nothing was changed"
+for u in $UNITS; do
+	cp -p "$SYSTEMD_DIR/$u" "$KEEP/units/$u" && cp -p "$STAGED/$u" "$KEEP/staged/$u" ||
+		die "cannot keep $u; nothing was changed"
+done
+for u in karb-ctl $UNITS; do
+	cp "$here/$u" "$KEEP/new/$u" || die "cannot keep what is to be installed; nothing was changed"
+done
+if [[ -f $RECORD && -f $(cat "$RECORD")/checked ]]; then
+	cp "$RECORD" "$KEEP/previous" || die "cannot keep the earlier record; nothing was changed"
+fi
+
+done_ok=0 reason='' peak_dir=''
+finish() {
+	local rc=$?
+	trap '' INT TERM HUP PIPE
+	trap - EXIT
+	exec 1>&3 2>&4
+	if [[ -n $peak_dir ]]; then
+		rm -f "$peak_dir/rollout-peak.conf"
+		rmdir "$peak_dir" 2>/dev/null
+		"$SYSTEMCTL" daemon-reload
+	fi
+	if ((!done_ok)); then
+		echo "STOPPED: ${reason:-an unexpected error}"
+		(take_back)
+		((rc != 0)) || rc=1
+	fi
+	exit "$rc"
+}
+stop() { reason=$*; exit 1; }
+exec 3>&1 4>&2
+trap 'reason="interrupted (Ctrl-C)"; exit 130' INT
+trap 'reason="ended by a signal"; exit 143' TERM
+trap 'reason="the terminal was lost"; exit 129' HUP
+echo "$KEEP" >"$RECORD.tmp" && mv -f "$RECORD.tmp" "$RECORD" || die "cannot record the rollout; nothing was changed"
+trap finish EXIT
+
+echo "install: karb-ctl first, then the units (the old ones are kept in $KEEP)"
+put "$here/karb-ctl" "$SBIN_DIR/karb-ctl" 0755 || stop "karb-ctl could not be installed"
+for u in $UNITS; do
+	put "$here/$u" "$STAGED/$u" 0644 && put "$here/$u" "$SYSTEMD_DIR/$u" 0644 || stop "$u could not be installed"
+done
+"$SYSTEMCTL" daemon-reload || stop "systemd did not reload"
+
+# The site with the most bytes in the directories the archive carries.
+BIG=$(for s in $(listed); do
+	kb=0
+	for p in storage engine themes apps; do
+		if [[ -d $KARB_STATE/karb/$s/$p ]]; then kb=$((kb + $(du -sk "$KARB_STATE/karb/$s/$p" | cut -f1))); fi
+	done
+	echo "$kb $s"
+done | sort -n | tail -1)
+kb=${BIG%% *} BIG=${BIG#* }
+echo "backing up the biggest site, $BIG ($kb KiB of files); it keeps running"
+peak_dir=$RUN_SYSTEMD/karb-backup@$BIG.service.d
+mkdir -p "$peak_dir" || stop "the memory measurement could not be set up"
+# shellcheck disable=SC2016 # expanded by the sh inside the unit
+printf '%s\n' '[Service]' \
+	'ExecStopPost=/bin/sh -c '\''d=/sys/fs/cgroup$(cut -d: -f3 /proc/self/cgroup); echo "PEAK $(cat $d/memory.peak) $(grep oom_kill $d/memory.events | tr "\n" " ")"'\''' \
+	>"$peak_dir/rollout-peak.conf" || stop "the memory measurement could not be set up"
+"$SYSTEMCTL" daemon-reload || stop "systemd did not reload"
+since=$(date +%s)
+started=0
+"$SYSTEMCTL" start "karb-backup@$BIG.service" || started=$?
+out=$("$JOURNALCTL" -u "karb-backup@$BIG.service" --since "@$since" -o cat --no-pager 2>/dev/null)
+((started == 0)) || { echo "$out" | tail -15; stop "the backup of $BIG failed"; }
+line=$(grep '^PEAK ' <<<"$out" | tail -1)
+peak=$(awk '{ print $2 }' <<<"$line")
+oom=$(sed -n 's/.* oom_kill \([0-9]*\).*/\1/p' <<<"$line")
+[[ $peak =~ ^[0-9]+$ && $oom =~ ^[0-9]+$ ]] || stop "the memory peak of $BIG's backup could not be read"
+((oom == 0)) || stop "the backup of $BIG ran out of memory (oom_kill $oom)"
+grep -q 'files: ' <<<"$out" || stop "the backup of $BIG wrote no files archive"
+whole_set "$(newest_db "$BIG")" || stop "the set of $BIG does not match its checksums"
+: >"$KEEP/checked" || stop "the result could not be recorded"
+done_ok=1
+
+echo
+echo "INSTALLED for $(listed | wc -l | tr -d ' ') site(s); no site was restarted"
+echo "biggest site $BIG: memory peak $peak bytes (limit $LIMIT), oom_kill $oom"
+if ((peak >= LIMIT)); then
+	echo "REPORT THIS: the peak reached the limit. The backup succeeded and nothing ran out of memory (the number includes file cache)."
+fi
+echo "tomorrow:  bash $here/rollout-backup --morning"
+echo "take back: bash $here/rollout-backup --back"

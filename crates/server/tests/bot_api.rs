@@ -264,6 +264,10 @@ fn v1_routes() -> Vec<(String, String)> {
         if file.ends_with("api/mcp.rs") && !cfg!(feature = "mcp") {
             continue;
         }
+        // So are the studio's (#617).
+        if file.ends_with("api/studio.rs") && !cfg!(feature = "studio") {
+            continue;
+        }
         group_count += 1;
         let src = std::fs::read_to_string(&file).unwrap();
         let body = src

@@ -2,10 +2,12 @@ import { render, screen } from '@testing-library/svelte';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('$lib/api/modules', () => ({ modules: vi.fn() }));
+vi.mock('$lib/mayRequestSite', () => ({ mayRequestSite: vi.fn() }));
 vi.mock('$lib/api/entities', () => ({ listEntities: vi.fn() }));
 
 import * as entities from '$lib/api/entities';
 import * as mods from '$lib/api/modules';
+import * as may from '$lib/mayRequestSite';
 import type { ModuleInfo } from '$lib/types';
 import NewRequests from './NewRequests.svelte';
 
@@ -46,5 +48,17 @@ describe('new requests on the home screen', () => {
 		render(NewRequests);
 		await vi.waitFor(() => expect(mods.modules).toHaveBeenCalled());
 		expect(entities.listEntities).not.toHaveBeenCalled();
+	});
+
+	it('offers a site request from a message only where asked and allowed', async () => {
+		vi.mocked(entities.listEntities).mockResolvedValue({ items: [row('a', 'new')], next: null });
+		vi.mocked(may.mayRequestSite).mockResolvedValue(true);
+		const plain = render(NewRequests);
+		await screen.findByRole('link', { name: 'نام a' });
+		expect(may.mayRequestSite).not.toHaveBeenCalled();
+		plain.unmount();
+		render(NewRequests, { props: { demo: true } });
+		const link = await screen.findByRole('link', { name: 'ساخت دمو برای نام a' });
+		expect(link.getAttribute('href')).toContain('/fleet/requests?lead=a');
 	});
 });

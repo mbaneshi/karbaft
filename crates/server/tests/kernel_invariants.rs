@@ -619,6 +619,8 @@ fn sample(type_: &str, n: u32) -> Value {
         "seo_meta" => json!({"address": format!("/k1-seo-{n}"), "title": format!("عنوان {n}")}),
         "seo_tag" => json!({"name": format!("k1-tag-{n}"), "content": "x"}),
         "seo_site" => json!({"name": format!("سازمان {n}"), "defaults": false}),
+        // The document defaults to an empty carousel.
+        "studio_composition" => json!({"title": format!("کاروسل {n}")}),
         // A piece version is never edited and a (type, version) is written
         // once: the same data for every `n`, so `update` saves it unchanged.
         "composition" => json!({"type": "lib_k1_row", "version": 1, "label": "ردیف",
@@ -1492,10 +1494,46 @@ async fn prepare(w: &World, name: &str) -> Value {
         "fleet.site.accept" => json!({"id": site_request(w, "requested").await}),
         "fleet.site.suspend" => json!({"id": site_request(w, "ready").await}),
         "fleet.site.resume" => json!({"id": site_request(w, "suspended").await}),
+        "fleet.site.stop_waiting" => {
+            let mut data = sample("fleet_site_request", 1);
+            data["state"] = json!("provisioning");
+            data["job_id"] = json!("0".repeat(32));
+            data["waiting"] = json!("no_answer");
+            data["since"] = json!("2020-01-01T00:00:00+00:00");
+            let input = json!({ "data": data });
+            let out = w
+                .state
+                .commands
+                .run(&w.owner, "fleet_site_request.create", input)
+                .await
+                .unwrap_or_else(|e| panic!("creating a waiting site request: {e:?}"));
+            json!({"id": out["id"]})
+        }
+        "fleet.site.retry" => {
+            let mut data = sample("fleet_site_request", 1);
+            data["state"] = json!("failed");
+            data["failed_step"] = json!("refused");
+            let input = json!({ "data": data });
+            let out = w
+                .state
+                .commands
+                .run(&w.owner, "fleet_site_request.create", input)
+                .await
+                .unwrap_or_else(|e| panic!("creating a failed site request: {e:?}"));
+            json!({"id": out["id"]})
+        }
         // Knowledge Karb: a read that logs only that it searched.
         "knowledge.search" => {
             create(w, "kb_source").await;
             json!({"query": "متن"})
+        }
+        // Studio: one op on the version the fixture just created.
+        "studio_composition.change" => {
+            let id = create(w, "studio_composition").await;
+            json!({"id": id, "base": 1, "ops": [{"op": "add_item", "track": "title",
+                "item": {"id": "k1-title", "at": {"page": 0},
+                    "content": {"type": "text", "text": "تیتر"},
+                    "props": {"role": "title", "background": "#0f766e"}}}]})
         }
         // H0-9 (K7): a message that failed for good, text still kept.
         "outbox.retry" => {
@@ -1618,7 +1656,9 @@ async fn prepare(w: &World, name: &str) -> Value {
         // A read that logs only that it listed.
         "engine.approval.list" => json!({}),
         "engine.pause_role" => json!({"role": "writer", "on": true}),
-        "engine.pause_agents" | "engine.hold_outbox" => json!({"on": true}),
+        "engine.pause_agents" | "engine.hold_outbox" | "engine.assistant.set" => {
+            json!({"on": true})
+        }
         "engine.budget.raise_today" => json!({"scope_key": "global", "usd": 1.0}),
         // The workflow the world's engine folder holds (`engine_folder`).
         "engine.workflow.set" => json!({"name": "k1", "on": true}),

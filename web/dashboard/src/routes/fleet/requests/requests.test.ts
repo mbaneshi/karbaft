@@ -1,7 +1,8 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/svelte';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const pageState = vi.hoisted(() => ({ url: new URL('http://x/admin/fleet/requests') }));
+vi.mock('$lib/api/entities', async (orig) => ({ ...(await orig<typeof import('$lib/api/entities')>()), getEntity: vi.fn(), updateEntity: vi.fn() }));
 vi.mock('$app/state', () => ({ page: pageState }));
 vi.mock('$lib/api/crm', () => ({ attachDemo: vi.fn() }));
 vi.mock('$lib/api/fleet', async (orig) => {
@@ -10,11 +11,13 @@ vi.mock('$lib/api/fleet', async (orig) => {
 });
 
 import { Problem } from '$lib/api';
+import * as entities from '$lib/api/entities';
 import * as api from '$lib/api/fleet';
 import * as crm from '$lib/api/crm';
 import { toasts } from '$lib/components';
 import { REQUESTS } from '$lib/messages/fleet';
 import Page from './+page.svelte';
+import { looksOf } from './form';
 
 const req = (id: string, site: string, state: string, extra: Partial<api.SiteRequest> = {}) => ({
 	id,
@@ -25,6 +28,7 @@ const req = (id: string, site: string, state: string, extra: Partial<api.SiteReq
 		business_name: `کلینیک ${site}`,
 		city: 'شیراز',
 		phone: '09121234567',
+		sample_data: true,
 		consent: true,
 		host_id: 'arvan-box',
 		state,
@@ -53,15 +57,73 @@ describe('make a demo', () => {
 			req('b', 'demo-b', 'ready'),
 			req('c', 'demo-c', 'suspended'),
 			req('d', 'demo-d', 'failed', { failed_step: 'provisioned' }),
-			req('e', 'demo-e', 'provisioning')
+			req('e', 'demo-e', 'provisioning'),
+			req('f', 'demo-f', 'failed', { failed_step: 'suspended' })
 		]);
 		render(Page);
 		await screen.findByText('demo-a');
 		expect(screen.getAllByRole('button', { name: REQUESTS.accept })).toHaveLength(1);
 		expect(screen.getAllByRole('button', { name: REQUESTS.suspend })).toHaveLength(1);
 		expect(screen.getAllByRole('button', { name: REQUESTS.resume })).toHaveLength(1);
-		expect(screen.getByText('provisioned')).toBeInTheDocument();
+		// A stopped build says where, and can be tried again; a failed suspend cannot.
+		expect(screen.getByText(REQUESTS.failedWhy.provisioned)).toBeInTheDocument();
+		expect(screen.getByText('suspended')).toBeInTheDocument();
+		expect(screen.getAllByRole('button', { name: REQUESTS.retry })).toHaveLength(1);
 		expect(screen.getByText(REQUESTS.states.provisioning)).toBeInTheDocument();
+	});
+
+	it('gives a built site\'s address as a link beside its button', async () => {
+		setRows([req('b', 'demo-b', 'ready'), req('f', 'demo-f', 'link_failed'), req('a', 'demo-a', 'requested')]);
+		render(Page);
+		const link = await screen.findByRole('link', { name: 'demo-b.karbaft.ir' });
+		expect(link).toHaveAttribute('href', 'https://demo-b.karbaft.ir');
+		expect(screen.getByRole('link', { name: 'demo-f.karbaft.ir' })).toBeInTheDocument();
+		expect(screen.queryByRole('link', { name: 'demo-a.karbaft.ir' })).not.toBeInTheDocument();
+	});
+
+	it('says a silent server is still waited for, with nothing to press', async () => {
+		setRows([req('a', 'demo-a', 'provisioning', { waiting: 'no_answer' })]);
+		render(Page);
+		expect(await screen.findByText(REQUESTS.waitingWhy.no_answer)).toBeInTheDocument();
+		expect(screen.getByText(REQUESTS.states.provisioning)).toBeInTheDocument();
+		expect(screen.queryByRole('button', { name: REQUESTS.retry })).not.toBeInTheDocument();
+	});
+
+	it('offers to stop waiting only after an hour of silence', async () => {
+		const since = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
+		setRows([
+			req('a', 'demo-a', 'provisioning', { waiting: 'no_answer', since: since(59) }),
+			req('b', 'demo-b', 'provisioning', { waiting: 'no_answer', since: since(61) })
+		]);
+		render(Page);
+		await screen.findByText('demo-b');
+		expect(screen.getAllByRole('button', { name: REQUESTS.stopWaiting })).toHaveLength(1);
+		expect(screen.getByText(REQUESTS.stopHint)).toBeInTheDocument();
+	});
+
+	it('shows the build steps the host has finished, and reads the rows again', async () => {
+		vi.useFakeTimers({ shouldAdvanceTime: true });
+		setRows([req('a', 'demo-a', 'provisioning', { job_step: 'provisioned' })]);
+		render(Page);
+		await screen.findByText('demo-a');
+		const list = screen.getByRole('list', { name: REQUESTS.buildSteps });
+		expect(list.querySelectorAll('li.done')).toHaveLength(2);
+		setRows([req('a', 'demo-a', 'ready', { job_step: 'ready' })]);
+		await vi.advanceTimersByTimeAsync(3100);
+		await screen.findByText(REQUESTS.states.ready);
+		expect(screen.queryByRole('list', { name: REQUESTS.buildSteps })).toBeNull();
+		vi.useRealTimers();
+	});
+
+	it('offers to send again only a request no host took', async () => {
+		setRows([req('a', 'demo-a', 'failed', { failed_step: 'host_old' }), req('b', 'demo-b', 'failed', { failed_step: 'name_taken' })]);
+		vi.mocked(api.siteAction).mockResolvedValue({ id: 'a', job_id: 'j' });
+		render(Page);
+		await screen.findByText('demo-a');
+		const buttons = screen.getAllByRole('button', { name: REQUESTS.retry });
+		expect(buttons).toHaveLength(1);
+		await fireEvent.click(buttons[0]);
+		await waitFor(() => expect(api.siteAction).toHaveBeenCalledWith('retry', 'a'));
 	});
 
 	it('accept runs fleet.site.accept and reloads', async () => {
@@ -86,8 +148,64 @@ describe('make a demo', () => {
 		await fireEvent.input(screen.getByLabelText(new RegExp(REQUESTS.site)), { target: { value: 'demo-new' } });
 		await chooseCity('شیراز', 'شیراز');
 		await fireEvent.input(screen.getByLabelText(new RegExp(REQUESTS.phone)), { target: { value: '۰۹۱۲ ۱۲۳ ۴۵۶۷' } });
+		await fireEvent.click(screen.getByLabelText(REQUESTS.purposes.sample));
 		await fireEvent.click(screen.getByLabelText(REQUESTS.consent));
 	}
+
+	it('fills the form from a visitor’s message and sends the lead with the request', async () => {
+		setRows([]);
+		vi.mocked(api.requestSite).mockResolvedValue({ id: 'n' });
+		vi.mocked(entities.getEntity).mockResolvedValue({ id: 'L1', version: 1, data: { name: 'مریم', phone: '09120000000', message: 'سایت سالن می‌خواهم' } });
+		pageState.url = new URL('http://x/admin/fleet/requests?lead=L1');
+		render(Page);
+		const panel = await screen.findByTestId('from-lead');
+		expect(panel).toHaveTextContent('سایت سالن می‌خواهم');
+		expect(screen.getByLabelText(REQUESTS.businessName, { exact: false })).toHaveValue('مریم');
+		expect(screen.getByLabelText(REQUESTS.consent)).not.toBeChecked();
+		expect(api.requestSite).not.toHaveBeenCalled();
+	});
+
+	it('marks the message handled by the press that records the request, and says when it could not', async () => {
+		setRows([]);
+		vi.mocked(api.requestSite).mockResolvedValue({ id: 'n' });
+		vi.mocked(entities.getEntity).mockResolvedValue({ id: 'L1', version: 4, data: { name: 'مریم', phone: '09120000000', message: '', status: 'new' } });
+		vi.mocked(entities.updateEntity).mockReset().mockRejectedValue(new Error('offline'));
+		pageState.url = new URL('http://x/admin/fleet/requests?lead=L1');
+		render(Page);
+		await screen.findByTestId('from-lead');
+		expect(entities.updateEntity).not.toHaveBeenCalled();
+		await fillValid();
+		await fireEvent.click(screen.getByLabelText(REQUESTS.purposes.client));
+		await fireEvent.click(screen.getByRole('button', { name: REQUESTS.submit }));
+		expect(await screen.findByText(REQUESTS.leadNotMarked)).toBeInTheDocument();
+		expect(api.requestSite).toHaveBeenCalledWith(expect.objectContaining({ lead_id: 'L1' }));
+		expect(entities.updateEntity).toHaveBeenCalledWith('lead', 'L1', expect.objectContaining({ status: 'contacted', name: 'مریم' }), 4);
+	});
+
+	it('a second press on the same message shows the request already made', async () => {
+		setRows([{ id: 'r9', version: 1, data: { site: 'demo-one', business_name: 'مریم', city: 'شیراز', state: 'requested', lead_id: 'L1' } }] as never);
+		pageState.url = new URL('http://x/admin/fleet/requests?lead=L1');
+		render(Page);
+		expect(await screen.findByText(REQUESTS.leadUsed)).toBeInTheDocument();
+		expect(entities.getEntity).not.toHaveBeenCalled();
+		expect(document.getElementById('request-r9')).toHaveAttribute('aria-current', 'true');
+	});
+
+	it('asks what the site is for, with no default, and sends no sample data for a real one', async () => {
+		setRows([]);
+		vi.mocked(api.requestSite).mockResolvedValue({ id: 'n' });
+		render(Page);
+		await screen.findByTestId('empty');
+		for (const p of ['sample', 'client']) expect(screen.getByLabelText(REQUESTS.purposes[p])).not.toBeChecked();
+		await fireEvent.click(screen.getByRole('button', { name: REQUESTS.submit }));
+		expect(await screen.findByText(REQUESTS.purposeRequired)).toBeInTheDocument();
+		expect(api.requestSite).not.toHaveBeenCalled();
+		await fillValid();
+		await fireEvent.click(screen.getByLabelText(REQUESTS.purposes.client));
+		expect(screen.queryByLabelText(REQUESTS.sampleData)).toBeNull();
+		await fireEvent.click(screen.getByRole('button', { name: REQUESTS.submit }));
+		await waitFor(() => expect(api.requestSite).toHaveBeenCalledWith(expect.objectContaining({ purpose: 'client', sample_data: false })));
+	});
 
 	it('submits a request with the chosen pack, city and host, the mobile normalised', async () => {
 		setRows([]);
@@ -103,6 +221,8 @@ describe('make a demo', () => {
 				business_name: 'کلینیک «لبخند»',
 				city: 'شیراز',
 				phone: '09121234567',
+				purpose: 'sample',
+				sample_data: true,
 				consent: true,
 				host_id: 'arvan-box'
 			})
@@ -207,15 +327,9 @@ describe('make a demo', () => {
 		render(Page);
 		await screen.findByTestId('empty');
 		await fillValid();
-		const lookField = screen.getByLabelText(new RegExp(`^${REQUESTS.look}`));
-		expect(lookField).toHaveTextContent(REQUESTS.lookDefault);
-		const mouse = { button: 0, pointerType: 'mouse', pointerId: 1 };
-		await fireEvent.pointerDown(lookField, mouse);
-		await fireEvent.pointerUp(lookField, mouse);
-		const warm = await screen.findByRole('option', { name: /گرم و خانوادگی/ });
-		await fireEvent.pointerDown(warm, mouse);
-		await fireEvent.pointerUp(warm, mouse);
-		await fireEvent.click(warm);
+		const looks = screen.getByRole('group', { name: REQUESTS.look });
+		expect(within(looks).getByRole('radio', { name: REQUESTS.lookDefault })).toBeChecked();
+		await fireEvent.click(within(looks).getByRole('radio', { name: 'گرم و خانوادگی' }));
 		await fireEvent.input(screen.getByLabelText(new RegExp(REQUESTS.publicPhone)), { target: { value: ' 021 0000 0000 ' } });
 		await fireEvent.input(screen.getByLabelText(new RegExp(REQUESTS.hours)), { target: { value: 'شنبه تا چهارشنبه ۹ تا ۱۷' } });
 		await fireEvent.click(screen.getByRole('button', { name: REQUESTS.submit }));
@@ -229,17 +343,22 @@ describe('make a demo', () => {
 				hours: 'شنبه تا چهارشنبه ۹ تا ۱۷',
 				look: 'warm',
 				phone: '09121234567',
+				purpose: 'sample',
+				sample_data: true,
 				consent: true,
 				host_id: 'arvan-box'
 			})
 		);
 	});
 
-	it('offers a look only for a pack that has looks', async () => {
+	it('offers the looks of the pack that is chosen', async () => {
 		setRows([]);
 		render(Page);
 		await screen.findByTestId('empty');
-		expect(screen.queryByLabelText(new RegExp(`^${REQUESTS.look}`))).toBeNull();
+		const looks = screen.getByRole('group', { name: REQUESTS.look });
+		for (const look of looksOf('professional')) expect(looks).toHaveTextContent(look.label);
+		await fireEvent.click(screen.getByRole('radio', { name: 'سالن زیبایی' }));
+		for (const look of looksOf('salon')) expect(looks).toHaveTextContent(look.label);
 	});
 
 	it('refuses a detail in the wrong form without sending, and shows it where it was typed', async () => {
@@ -273,6 +392,7 @@ describe('from an opportunity (#415)', () => {
 	const submit = async () => {
 		await fireEvent.input(screen.getByLabelText(new RegExp(REQUESTS.site)), { target: { value: 'demo-new' } });
 		await fireEvent.input(screen.getByLabelText(new RegExp(REQUESTS.phone)), { target: { value: '09121234567' } });
+		await fireEvent.click(screen.getByLabelText(REQUESTS.purposes.sample));
 		await fireEvent.click(screen.getByLabelText(REQUESTS.consent));
 		await fireEvent.click(screen.getByRole('button', { name: REQUESTS.submit }));
 	};

@@ -413,6 +413,11 @@ fn shop_pack_with_a_photo() -> tempfile::TempDir {
     v["site"]["logo_file"] = "media/phone.png".into();
     std::fs::write(dir.path().join("pack.json"), v.to_string()).unwrap();
     std::fs::create_dir(dir.path().join("media")).unwrap();
+    // The pictures the pack's pages show.
+    for file in std::fs::read_dir(std::path::Path::new(shop).join("media")).unwrap() {
+        let file = file.unwrap();
+        std::fs::copy(file.path(), dir.path().join("media").join(file.file_name())).unwrap();
+    }
     let img = image::RgbImage::from_pixel(64, 64, image::Rgb([10, 120, 200]));
     img.save(dir.path().join("media/phone.png")).unwrap();
     dir
@@ -452,11 +457,13 @@ async fn a_seeded_product_photo_is_stored_as_a_file_id_and_shown() {
         1,
         "{changes:?}"
     );
-    assert_eq!(media_count(&state).await, 1);
-    let id: String = sqlx::query_scalar("SELECT id FROM storage_object")
-        .fetch_one(&state.pool)
-        .await
-        .unwrap();
+    // This picture once, for the product and the logo, beside those of the pages.
+    let stored = media_count(&state).await;
+    let id: String =
+        sqlx::query_scalar("SELECT id FROM storage_object WHERE filename = 'phone.png'")
+            .fetch_one(&state.pool)
+            .await
+            .unwrap();
 
     let product = page_json(&state, "shop_shop_product", "pictured").await;
     let product: serde_json::Value = serde_json::from_str(&product).unwrap();
@@ -479,7 +486,7 @@ async fn a_seeded_product_photo_is_stored_as_a_file_id_and_shown() {
         .map(|c| c.to_string())
         .collect();
     assert!(!again.iter().any(|c| c.starts_with('+')), "{again:?}");
-    assert_eq!(media_count(&state).await, 1);
+    assert_eq!(media_count(&state).await, stored);
 }
 
 #[cfg(all(feature = "shop", feature = "leads"))]
@@ -1033,6 +1040,35 @@ async fn pack_with_the_same_base_language_applies_again() {
             .unwrap();
     }
     assert_eq!(page_count(&state).await, 2);
+}
+
+/// A pack's folded phone menu is for a new site. A site at work keeps its
+/// header, also when nobody ever saved the phone settings.
+#[tokio::test]
+async fn a_packs_phone_menu_is_for_a_new_site_only() {
+    let d = language_pack("fa", "one");
+    let plain = pack::load(d.path().to_str().unwrap()).unwrap();
+    let mut folded = plain.clone();
+    folded.phone = Some(karb_server::phone_ui::PhoneSettings {
+        fold_menu: true,
+        ..Default::default()
+    });
+    let vars = pack::PackVars::default();
+
+    let (new, _d) = site_with(vec![Box::new(SiteModule)]).await;
+    pack::apply(&new, &folded, &vars, false).await.unwrap();
+    let (value, version) = new.settings.get("phone").await.unwrap();
+    assert_eq!((&value["fold_menu"], version), (&true.into(), 1));
+
+    let (at_work, _d) = site_with(vec![Box::new(SiteModule)]).await;
+    pack::apply(&at_work, &plain, &vars, false).await.unwrap();
+    let changes = pack::apply(&at_work, &folded, &vars, false).await.unwrap();
+    let (_, version) = at_work.settings.get("phone").await.unwrap();
+    assert_eq!(version, 0);
+    assert!(changes.contains(&pack::PackChange::Kept {
+        kind: "phone".into(),
+        slug: "phone".into()
+    }));
 }
 
 /// The first-contact texts (one per trade) are data: each loads, and none

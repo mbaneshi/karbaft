@@ -41,6 +41,8 @@ head -c 5000 /dev/urandom >"$BACKUP_ROOT/alpha/karb-20261211T033000Z.db"
 head -c 3000 /dev/urandom >"$BACKUP_ROOT/beta/karb-20261211T033100Z.db"
 head -c 100 /dev/urandom >"$BACKUP_ROOT/alpha/karb-20261210T033000Z.db"
 touch -d '30 hours ago' "$BACKUP_ROOT/alpha/karb-20261210T033000Z.db"
+# The files archive beside a database copy stays on the host.
+head -c 200 /dev/urandom >"$BACKUP_ROOT/alpha/karb-20261211T033000Z.files.tar"
 
 fail() { echo "FAIL: $*" >&2; exit 1; }
 ok() { echo "ok - $*"; }
@@ -59,6 +61,10 @@ for s in alpha:karb-20261211T033000Z beta:karb-20261211T033100Z; do
 	grep -q "caption=karb backup · testhost · $site · $base.db · db sha256 $sum" "$T/curl.log" || fail "$site: caption"
 done
 ok "each site's newest backup is uploaded and decrypts to the exact bytes"
+
+[[ $(find "$T/sent" -type f | wc -l) == 2 ]] || fail "more than the two databases were sent"
+if grep -q 'files\.tar' "$T/curl.log"; then fail "a files archive was sent"; fi
+ok "a files archive is never sent"
 
 grep '^ARGV' "$T/curl.log" | grep -q SECRET && fail "token on curl's command line"
 grep '^ARGV' "$T/curl.log" | grep -q -- "--noproxy \*" || fail "Bale not forced direct"

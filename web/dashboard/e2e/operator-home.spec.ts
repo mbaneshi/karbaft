@@ -2,7 +2,7 @@ import AxeBuilder from '@axe-core/playwright';
 import type { Page } from '@playwright/test';
 import HOME_DOC from '../src/lib/screens/operator-home.json' with { type: 'json' };
 import { expect, MODES, open, SIZES, test, type Mode } from './fixtures';
-import { asked, CONTROL_ROOM, mock, READ_PATHS, type View } from './operatorHomeMock';
+import { asked, CONTROL_ROOM, mock, mockMessage, READ_PATHS, type View } from './operatorHomeMock';
 import { mock as mockOverview } from './overviewMock';
 
 /**
@@ -39,6 +39,27 @@ for (const mode of MODES) {
 		expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
 	});
 }
+
+for (const mode of MODES) {
+	test(`operator home with a visitor's message 360 ${mode}`, async ({ page, external }) => {
+		void external;
+		await page.setViewportSize(SIZES[0]);
+		await mockMessage(page);
+		await show(page, 'loaded', mode);
+		await expect(page.getByRole('link', { name: 'ساخت دمو برای مریم رضایی' })).toHaveAttribute('href', '/admin/fleet/requests?lead=L1');
+		await expect(page).toHaveScreenshot(`operator-home-message-360-${mode}.png`);
+		expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+	});
+}
+
+test('a site request that waits is counted as a decision and linked', async ({ page, external }) => {
+	void external;
+	await show(page, 'loaded', 'light');
+	const link = region(page, 0).getByRole('link', { name: 'کلینیک لبخند' });
+	await expect(link).toHaveAttribute('href', '/admin/fleet/requests?request=r1');
+	await link.click();
+	await expect(page.locator('#request-r1')).toHaveAttribute('aria-current', 'true');
+});
 
 test('the document has the four blocks, in the order the screen opens on', () => {
 	expect(SECTIONS.map((s) => s.href)).toEqual(['/inbox', '/fleet', '/fleet/requests', '/usage']);
@@ -89,10 +110,10 @@ test('the operator home is Persian, right to left, with Jalali dates', async ({ 
 test('each block shows what its own screen would, and no more', async ({ page, external }) => {
 	void external;
 	await show(page, 'loaded', 'light');
-	// what waits: the three items in the route's order, the one from outside content marked
+	// what waits: the site request that waits, then the three items in the route's order, the one from outside content marked
 	const waiting = region(page, 0).getByRole('listitem');
-	await expect(waiting).toHaveCount(3);
-	await expect(waiting.nth(2)).toContainText('از محتوای بیرونی');
+	await expect(waiting).toHaveCount(4);
+	await expect(waiting.nth(3)).toContainText('از محتوای بیرونی');
 	// hosts first, then sites: the one that is not ready, the one nobody can vouch for, the ready ones
 	const fleet = region(page, 1).getByRole('listitem');
 	await expect(fleet).toHaveCount(6);
@@ -122,7 +143,7 @@ test('each block links to its full screen, in order, from the keyboard', async (
 	await page.setViewportSize({ width: 1280, height: 860 });
 	await show(page, 'loaded', 'light');
 	for (let i = 0; i < SECTIONS.length; i++) {
-		await expect(region(page, i).getByRole('link')).toHaveAttribute('href', `/admin${SECTIONS[i].href}`);
+		await expect(region(page, i).getByRole('link').first()).toHaveAttribute('href', `/admin${SECTIONS[i].href}`);
 	}
 	// Tab from the top of the content reaches the four links in the document's order.
 	await page.locator('#main h1').evaluate((h) => {
@@ -134,7 +155,9 @@ test('each block links to its full screen, in order, from the keyboard', async (
 		await page.keyboard.press('Tab');
 		const href = await page.evaluate(() => {
 			const el = document.activeElement;
-			return el instanceof HTMLAnchorElement && el.closest('.view-section') ? el.getAttribute('href') : null;
+			const href = el instanceof HTMLAnchorElement && el.closest('.view-section') ? el.getAttribute('href') : null;
+			// a row's own link is not the block's
+			return href?.includes('?') ? null : href;
 		});
 		if (href) reached.push(href);
 	}
@@ -199,7 +222,7 @@ test('the control address draws the same screen on the control room', async ({ p
 	void external;
 	await show(page, 'loaded', 'light', '/control');
 	await expect(page.getByRole('heading', { level: 1, name: 'اتاق کنترل' })).toBeVisible();
-	await expect(region(page, 0).getByRole('listitem')).toHaveCount(3);
+	await expect(region(page, 0).getByRole('listitem')).toHaveCount(4);
 });
 
 test('on a customer site the home address is the site overview and the home asks nothing', async ({ page, external }) => {

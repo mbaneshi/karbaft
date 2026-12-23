@@ -160,7 +160,7 @@ fn page_style(html: &str) -> Option<&str> {
 
 #[tokio::test]
 async fn a_page_without_style_has_no_style_rule() {
-    let t = setup(doc(json!({"band": "muted"}), json!({}), None)).await;
+    let t = setup(doc(json!({}), json!({"band": "muted"}), None)).await;
     let html = t.html().await;
     assert!(!html.contains("data-gap"), "a section without style");
     assert!(page_style(&html).is_none());
@@ -461,6 +461,8 @@ fn full_width(page: &str, narrow: &str) -> String {
     .concat()
 }
 
+const UNDER_HEADER: &str = "main{padding-block-start:0}";
+const JOINS_NEXT: &str = "main>section:nth-of-type(1){margin-block-end:0}";
 const GAP_M: &str = r#"section[data-gap="m"]>.block{margin-block-end:1rem}"#;
 const NARROW: &str = r#"section[data-width="narrow"]{max-inline-size:40rem;margin-inline:auto}"#;
 
@@ -564,7 +566,7 @@ async fn a_width_step_this_binary_does_not_know_shows_on_the_measure_and_refuses
         "{html}"
     );
     assert!(!html.contains("data-width"), "{html}");
-    assert_eq!(page_style(&html), Some(GAP_M));
+    assert_eq!(page_style(&html), Some(&*format!("{GAP_M}{UNDER_HEADER}")));
     let (id, version): (String, i64) = sqlx::query_as("SELECT id, version FROM site_page")
         .fetch_one(&t.state.pool)
         .await
@@ -952,4 +954,49 @@ async fn no_write_path_stores_a_style_this_binary_cannot_read() {
     let doc: Value = serde_json::from_str(&stored().await.0).unwrap();
     let added = &doc["doc"]["sections"][1]["blocks"][0];
     assert_eq!(added["style"], json!({"space_after": "l", "size": "lg"}));
+}
+
+/// The page's own style for two sections with these settings.
+async fn joins(first: Value, second: Value) -> Option<String> {
+    let t = setup(doc(first, second, None)).await;
+    page_style(&t.html().await).map(str::to_owned)
+}
+
+#[tokio::test]
+async fn neighbouring_sections_of_one_band_touch() {
+    let css = joins(json!({"band": "brand"}), json!({"band": "brand"})).await;
+    assert_eq!(css, Some(format!("{UNDER_HEADER}{JOINS_NEXT}")));
+}
+
+#[tokio::test]
+async fn a_first_band_starts_under_the_header_and_other_bands_keep_their_room() {
+    let css = joins(json!({"band": "brand"}), json!({"band": "muted"})).await;
+    assert_eq!(css.as_deref(), Some(UNDER_HEADER));
+    // `light` is the page's own colour: nothing to close.
+    let css = joins(json!({"band": "light"}), json!({"band": "light"})).await;
+    assert_eq!(css, None);
+}
+
+#[tokio::test]
+async fn bands_join_only_on_the_screens_that_show_both() {
+    let css = joins(
+        json!({"band": "brand"}),
+        json!({"band": "brand", "hide_below": "tablet"}),
+    )
+    .await
+    .unwrap();
+    let want = format!("{UNDER_HEADER}@media (min-width:40rem){{{JOINS_NEXT}}}");
+    assert!(css.ends_with(&want), "{css}");
+}
+
+#[tokio::test]
+async fn the_page_opens_with_the_first_section_a_screen_shows() {
+    let css = joins(
+        json!({"band": "brand", "hide_below": "tablet"}),
+        json!({"band": "light"}),
+    )
+    .await
+    .unwrap();
+    let want = format!("@media (min-width:40rem){{{UNDER_HEADER}}}");
+    assert!(css.ends_with(&want), "{css}");
 }
