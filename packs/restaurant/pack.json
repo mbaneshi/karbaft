@@ -118,8 +118,8 @@
                       "subtitle": "غذای خانگی ایرانی در {{city|شهر شما}}؛ منو را ببینید و میز را آنلاین رزرو کنید",
                       "cta_label": "رزرو میز",
                       "cta_href": "/rezerv",
-                      "image_src": "media/hall.webp",
-                      "image_alt": "عکس نمونه؛ جای عکس رستوران"
+                      "image_src": "media/hero-drawing.webp",
+                      "image_alt": "نقاشی یک دیگ غذا روی میز چیده‌شده"
                     },
                     "variant": "split",
                     "version": 2
@@ -1570,7 +1570,7 @@
     {
       "id": "cafe",
       "label": "کافه و امروزی",
-      "about": "سرمه‌ای و نارنجی با خط استعداد؛ نظر مهمانان به‌صورت نقل‌قول و پرسش‌ها باز.",
+      "about": "سرمه‌ای و نارنجی با خط استعداد؛ پرسش‌ها باز.",
       "theme": {
         "preset": "custom",
         "primary": "#22344A",

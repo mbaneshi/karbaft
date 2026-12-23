@@ -78,7 +78,6 @@ SALON = [
 ]
 
 RESTAURANT = [
-    ("hall.webp", 1000, 800, "picture", "عکس رستوران شما", SAMPLE),
     ("dish-1.webp", 1200, 800, "picture", "عکس غذای شما", "نمونهٔ ۱"),
     ("dish-2.webp", 1200, 800, "picture", "عکس غذای شما", "نمونهٔ ۲"),
     ("dish-3.webp", 1200, 800, "picture", "عکس غذای شما", "نمونهٔ ۳"),
@@ -86,8 +85,6 @@ RESTAURANT = [
     ("space-2.webp", 1200, 800, "picture", "عکس تراس یا حیاط", SAMPLE),
     ("space-3.webp", 1200, 800, "picture", "عکس میز چیده‌شده", SAMPLE),
 ]
-
-ONE_PAGE = [("cover.webp", 1000, 800, "picture", "عکس کار شما", SAMPLE)]
 
 # The showcase pack reuses two of the engineering pictures.
 SHOWCASE = [p for p in ENGINEERING if p[0] in ("field.webp", "office.webp")]
@@ -99,7 +96,6 @@ PACKS = {
     "showcase": (SHOWCASE, ["packs/showcase/media"]),
     "law-office": (LAW_OFFICE, ["packs/law-office/media"]),
     "salon": (SALON, ["packs/salon/media"]),
-    "one-page": (ONE_PAGE, ["packs/one-page/media"]),
     "restaurant": (RESTAURANT, ["packs/restaurant/media"]),
 }
 
