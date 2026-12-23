@@ -37,7 +37,7 @@ use crate::eventlog::{self, NewEvent};
 use crate::settings::languages::Languages;
 use crate::settings::site::SiteSettings;
 use crate::site::translatable::{self, Merged};
-use crate::site::{ChromeSettings, Post, page::Page};
+use crate::site::{ChromeSettings, FooterSettings, Post, page::Page};
 use crate::text::{Lang, normalize_on_save_in};
 use async_trait::async_trait;
 use schemars::JsonSchema;
@@ -80,7 +80,8 @@ pub async fn get(
 }
 
 /// The record a translation belongs to, as JSON. `page` takes a page id;
-/// `settings` takes the group `site` or `chrome` (its defaults until saved).
+/// `settings` takes the group `site`, `chrome` or `footer` (its defaults until
+/// saved).
 async fn load(
     conn: &mut SqliteConnection,
     target_type: &str,
@@ -97,11 +98,15 @@ async fn load(
             r#"SELECT value FROM settings WHERE "group" = ?"#,
             serde_json::to_value(ChromeSettings::default()).ok(),
         ),
+        ("settings", "footer") => (
+            r#"SELECT value FROM settings WHERE "group" = ?"#,
+            serde_json::to_value(FooterSettings::default()).ok(),
+        ),
         _ => {
             return Err(bad(
                 "/target_type",
                 "translation.target",
-                "translate a `page`, a `post`, or `settings` `site` / `chrome`".into(),
+                "translate a `page`, a `post`, or `settings` `site` / `chrome` / `footer`".into(),
             ));
         }
     };
@@ -122,6 +127,7 @@ fn fields_of(target_type: &str, target_id: &str, v: &Value) -> Fields {
         ("page", _) => translatable::page_fields(v),
         ("post", _) => translatable::post_fields(v),
         ("settings", "site") => translatable::site_fields(v),
+        ("settings", "footer") => translatable::footer_fields(v),
         _ => translatable::chrome_fields(v),
     }
 }
@@ -145,6 +151,7 @@ fn problems(target_type: &str, target_id: &str, src: &Value, m: &Merged) -> Vec<
         ("page", _) => translatable::apply_page(&mut shown, m),
         ("post", _) => translatable::apply_post(&mut shown, m),
         ("settings", "site") => translatable::apply_site(&mut shown, m),
+        ("settings", "footer") => translatable::apply_footer(&mut shown, m),
         _ => translatable::apply_chrome(&mut shown, m),
     }
     let list = |v: &Value| -> Vec<String> {
@@ -159,6 +166,7 @@ fn problems(target_type: &str, target_id: &str, src: &Value, m: &Merged) -> Vec<
                 .chain(schema_problems::<Post>(v))
                 .collect(),
             ("settings", "site") => schema_problems::<SiteSettings>(v),
+            ("settings", "footer") => schema_problems::<FooterSettings>(v),
             _ => schema_problems::<ChromeSettings>(v),
         }
     };
@@ -195,7 +203,7 @@ async fn languages_in(conn: &mut SqliteConnection) -> Result<Languages, CommandE
 pub struct SetInput {
     /// `page` or `settings`.
     pub target_type: String,
-    /// A page id, or the settings group `site` / `chrome`.
+    /// A page id, or the settings group `site` / `chrome` / `footer`.
     pub target_id: String,
     pub lang: Lang,
     /// Field path -> text in `lang`. An empty text removes the field.

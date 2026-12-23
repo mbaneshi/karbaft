@@ -73,7 +73,10 @@ pub struct ChromeSettings {
     )]
     pub header_cta_href: Option<String>,
     #[serde(default)]
-    #[schemars(extend("x-label" = "چیدمان پانویس"))]
+    #[schemars(extend(
+        "x-label" = "چیدمان پانویس",
+        "x-hint" = "نشانی، ساعت کاری و دسته‌های پیوند در «پایین صفحهٔ دسته‌بندی‌شده» تنظیم می‌شوند."
+    ))]
     pub footer_variant: FooterVariant,
     #[serde(default)]
     #[schemars(length(max = 300), extend("x-label" = "متن پانویس"))]

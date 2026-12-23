@@ -41,6 +41,7 @@
 			targets = [
 				{ key: 'site', type: 'settings', id: 'site', label: T.siteName },
 				{ key: 'chrome', type: 'settings', id: 'chrome', label: T.chrome },
+				{ key: 'footer', type: 'settings', id: 'footer', label: T.footer },
 				...pages.items.map((p) => ({
 					key: `page:${p.id}`,
 					type: 'page',

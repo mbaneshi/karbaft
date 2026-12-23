@@ -60,9 +60,9 @@ async fn resolve(conn: &mut SqliteConnection, target: &str) -> anyhow::Result<(S
                 id.with_context(|| format!("no post with slug `{slug}`"))?,
             ))
         }
-        Some(("settings", g @ ("site" | "chrome"))) => Ok(("settings".into(), g.into())),
+        Some(("settings", g @ ("site" | "chrome" | "footer"))) => Ok(("settings".into(), g.into())),
         _ => bail!(
-            "unknown target `{target}` (use page:<slug>, post:<slug>, settings:site or settings:chrome)"
+            "unknown target `{target}` (use page:<slug>, post:<slug>, settings:site, settings:chrome or settings:footer)"
         ),
     }
 }

@@ -4,6 +4,10 @@ Date: 2026-12-23. Part of #670 (the UI primitives program). Two features of the 
 
 "Rules for whoever builds this" in `docs/superpowers/plans/2026-12-22-ui-expressiveness-steps-badge-connector.md` applies to every pull request below, all twelve, unchanged. The form of this note follows `docs/superpowers/specs/2026-12-22-ui-shape-drawings.md`. It sits beside `docs/superpowers/specs/2026-12-22-ui-shape-phone-menu-and-action-bar.md` (the folded phone menu, #887 (the shape note of a folded phone menu and a bottom action bar), still a note: nothing of it is built) and says how a second level lives inside that note's disclosure.
 
+## Changed while building (2026-12-23): the footer has a group of its own
+
+The footer's new fields are not in the `chrome` group. They are a second kernel settings group, `footer`, with its own on switch `groups`; there is no third `footer_variant`. **Why:** an older program refuses unknown fields and values in `chrome` and falls back to the default header and footer, seal included. It ignores a whole group it does not know, so going back needs nothing cleared first. The group is in the kernel, so it stays translatable (`settings` `footer`), which answers decision F1's objection. The cost: the footer is set in two sections of the settings form, and each says where the other part is. The note, the extra links, the seal and the credit stay in `chrome` and are drawn in both layouts. `groups` with nothing filled in draws today's footer. Where this note says otherwise about the footer (the field table, F1, F2, Back-out, the test names), this section wins: the tests are `crates/server/tests/footer_groups.rs` and `web/dashboard/e2e-site/footer-groups.spec.ts`. The menu's second level (pull request 2) has the same problem going back; its shape is proposed with that pull request.
+
 ## What it is
 
 1. **The footer as groups.** A third footer layout, `groups`, that draws up to five kinds of group in a grid: the brand with its note; the address, phone and hours; up to three titled groups of links; the social links; the trust seal and the credit. The owner writes plain fields once; the layout draws them.

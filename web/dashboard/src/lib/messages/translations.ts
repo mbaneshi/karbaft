@@ -14,6 +14,7 @@ export const TRANSLATIONS = bilingual({
 	targets: 'بخش‌های سایت',
 	siteName: 'نام و شعار سایت',
 	chrome: 'منو و پایین صفحه',
+	footer: 'پایین صفحهٔ دسته‌بندی‌شده',
 	page: (title: string) => `صفحه: ${title}`,
 	post: (title: string) => `نوشته: ${title}`,
 	progress: (done: number, total: number) => `${done.toLocaleString('fa-IR')} از ${total.toLocaleString('fa-IR')} ترجمه شده`,
