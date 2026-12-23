@@ -9,8 +9,12 @@
 	import { diffDoc, pageBlocks, withSectionIds } from './pageOps';
 	import type { ChangesetChange, ChangesetOp, ChangesetView } from './types';
 
-	let { changeset, ondecided }: { changeset: ChangesetView; ondecided?: (status: string) => void } =
-		$props();
+	/** `previewLink` false: the screen shows the preview itself, so the card does not offer its own. */
+	let {
+		changeset,
+		ondecided,
+		previewLink = true
+	}: { changeset: ChangesetView; ondecided?: (status: string) => void; previewLink?: boolean } = $props();
 
 	let status = $state('');
 	let failure = $state('');
@@ -194,7 +198,7 @@
 					</li>
 				{/each}
 			</ul>
-			{#if current === 'proposed'}
+			{#if current === 'proposed' && previewLink}
 				<Link href={previewUrl(changeset.id, c.page_id)} external>{AGENT.preview}</Link>
 			{/if}
 		</section>

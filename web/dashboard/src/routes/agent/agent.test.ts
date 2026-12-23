@@ -161,9 +161,12 @@ describe('a proposal stands under the reply that made it', () => {
 
 	it('on a narrow screen the preview opens in a sheet', async () => {
 		await ask();
+		// One control for one wish: the card's own link is not offered beside the button.
+		expect(screen.queryByRole('link', { name: new RegExp(`^${AGENT.preview}`) })).toBeNull();
 		expect(api.changesetPreview).not.toHaveBeenCalled();
 		await fireEvent.click(screen.getByRole('button', { name: PAGE_CONVERSATION.openProposal }));
 		expect(await screen.findByRole('dialog')).toBeInTheDocument();
+		expect(screen.getByRole('link', { name: new RegExp(AGENT.previewTab) })).toHaveAttribute('href', expect.stringContaining('cs1'));
 		await waitFor(() => expect(api.changesetPreview).toHaveBeenCalledWith('cs1', 'p1', expect.anything()));
 	});
 
@@ -173,5 +176,6 @@ describe('a proposal stands under the reply that made it', () => {
 		await waitFor(() => expect(api.changesetPreview).toHaveBeenCalledWith('cs1', 'p1', expect.anything()));
 		expect(screen.getByRole('heading', { name: PAGE_CONVERSATION.proposal })).toBeInTheDocument();
 		expect(screen.queryByRole('button', { name: PAGE_CONVERSATION.openProposal })).toBeNull();
+		expect(screen.queryByRole('link', { name: new RegExp(`^${AGENT.preview}`) })).toBeNull();
 	});
 });

@@ -1,9 +1,9 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { changesets, changeset as getChangeset } from '$lib/api/agent';
+	import { changesets, changeset as getChangeset, previewUrl } from '$lib/api/agent';
 	import { NETWORK_ERROR, Problem } from '$lib/api';
 	import ChangesetCard from '$lib/ChangesetCard.svelte';
-	import { Button, ErrorPanel, PageHeader, Sheet } from '$lib/components';
+	import { Button, ErrorPanel, Link, PageHeader, Sheet } from '$lib/components';
 	import { Conversation } from '$lib/components/patterns';
 	import { AGENT } from '$lib/messages/agent';
 	import { PAGE_CONVERSATION } from '$lib/messages/pageConversation';
@@ -66,6 +66,10 @@
 	/** Narrow: the proposal whose preview is open in the sheet. */
 	let sheet = $state<string | null>(null);
 	const inSheet = $derived(sheet ? card(sheet) : undefined);
+	// One wish, one control: where the screen draws the preview, the card does
+	// not offer it again. A proposal of several pages keeps the card's links,
+	// since the drawn preview shows one.
+	const shown = (c: ChangesetView) => !!pageOf(c) && c.changes.length === 1 && (!wide || beside?.id === c.id);
 
 	onMount(async () => {
 		try {
@@ -107,7 +111,7 @@
 			{#snippet under(id)}
 				{@const c = card(id)}
 				{#if c}
-					<ChangesetCard changeset={c} ondecided={(s) => decided(id, s)} />
+					<ChangesetCard changeset={c} previewLink={!shown(c)} ondecided={(s) => decided(id, s)} />
 					{#if !wide && pageOf(c)}
 						<Button onclick={() => (sheet = id)}>{PAGE_CONVERSATION.openProposal}</Button>
 					{/if}
@@ -125,6 +129,7 @@
 {#if !wide && inSheet && pageOf(inSheet)}
 	<Sheet bind:open={() => true, (v) => !v && (sheet = null)} title={PAGE_CONVERSATION.proposal}>
 		<ProposalPreview changeset={inSheet} pageId={pageOf(inSheet)!} ondecided={(s) => decided(inSheet.id, s)} />
+		<p class="tab"><Link href={previewUrl(inSheet.id, pageOf(inSheet)!)} external>{AGENT.previewTab}</Link></p>
 	</Sheet>
 {/if}
 
@@ -135,6 +140,10 @@
 		gap: var(--space-gap-section);
 		max-inline-size: 48rem;
 		min-inline-size: 0;
+	}
+	.tab {
+		margin: var(--space-gap-stack) 0 0;
+		font-size: var(--font-size-sm);
 	}
 	.layout.split {
 		display: grid;

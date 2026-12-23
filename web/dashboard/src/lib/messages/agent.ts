@@ -18,6 +18,7 @@ export const AGENT = bilingual({
 	emptyTitle: 'از دستیار چه می‌خواهید؟',
 	emptyText: 'یکی از این‌ها را امتحان کنید یا درخواست خودتان را بنویسید.',
 	preview: 'پیش‌نمایش',
+	previewTab: 'باز کردن در زبانهٔ تازه',
 	approve: 'تأیید و انتشار',
 	reject: 'رد',
 	before: 'پیش از این',

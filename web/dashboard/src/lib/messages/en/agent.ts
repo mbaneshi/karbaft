@@ -14,6 +14,7 @@ export const AGENT = {
 	emptyTitle: 'What would you like from the assistant?',
 	emptyText: 'Try one of these or write your own request.',
 	preview: 'Preview',
+	previewTab: 'Open in a new tab',
 	approve: 'Approve and publish',
 	reject: 'Reject',
 	before: 'Before',
