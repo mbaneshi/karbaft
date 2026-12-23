@@ -55,6 +55,40 @@ ENGINEERING = [
     ("project-4.webp", 1200, 800, "picture", "عکس پروژهٔ شما", "نمونهٔ ۴"),
 ]
 
+LAW_OFFICE = [
+    ("lawyer.webp", 1000, 800, "person", "عکس شما", SAMPLE),
+    ("lawyer-1.webp", 800, 600, "person", "عکس شما", SAMPLE),
+    ("lawyer-2.webp", 800, 600, "person", "عکس همکار شما", SAMPLE),
+    ("office-1.webp", 1200, 800, "picture", "عکس دفتر شما", SAMPLE),
+    ("office-2.webp", 1200, 800, "picture", "عکس اتاق جلسه", SAMPLE),
+    ("office-3.webp", 1200, 800, "picture", "عکس پذیرش", SAMPLE),
+]
+
+SALON = [
+    ("salon.webp", 1000, 800, "picture", "عکس سالن شما", SAMPLE),
+    ("stylist-1.webp", 800, 600, "person", "عکس شما", SAMPLE),
+    ("stylist-2.webp", 800, 600, "person", "عکس همکار شما", SAMPLE),
+    ("stylist-3.webp", 800, 600, "person", "عکس همکار شما", SAMPLE),
+    ("work-1.webp", 1200, 800, "picture", "عکس نمونه‌کار شما", "نمونهٔ ۱"),
+    ("work-2.webp", 1200, 800, "picture", "عکس نمونه‌کار شما", "نمونهٔ ۲"),
+    ("work-3.webp", 1200, 800, "picture", "عکس نمونه‌کار شما", "نمونهٔ ۳"),
+    ("work-4.webp", 1200, 800, "picture", "عکس نمونه‌کار شما", "نمونهٔ ۴"),
+    ("space-1.webp", 1200, 800, "picture", "عکس فضای سالن", SAMPLE),
+    ("space-2.webp", 1200, 800, "picture", "عکس میز کار", SAMPLE),
+]
+
+RESTAURANT = [
+    ("hall.webp", 1000, 800, "picture", "عکس رستوران شما", SAMPLE),
+    ("dish-1.webp", 1200, 800, "picture", "عکس غذای شما", "نمونهٔ ۱"),
+    ("dish-2.webp", 1200, 800, "picture", "عکس غذای شما", "نمونهٔ ۲"),
+    ("dish-3.webp", 1200, 800, "picture", "عکس غذای شما", "نمونهٔ ۳"),
+    ("space-1.webp", 1200, 800, "picture", "عکس سالن شما", SAMPLE),
+    ("space-2.webp", 1200, 800, "picture", "عکس تراس یا حیاط", SAMPLE),
+    ("space-3.webp", 1200, 800, "picture", "عکس میز چیده‌شده", SAMPLE),
+]
+
+ONE_PAGE = [("cover.webp", 1000, 800, "picture", "عکس کار شما", SAMPLE)]
+
 # The showcase pack reuses two of the engineering pictures.
 SHOWCASE = [p for p in ENGINEERING if p[0] in ("field.webp", "office.webp")]
 
@@ -63,6 +97,10 @@ PACKS = {
     "dental": (DENTAL, ["packs/dental/media", "packs/dental-leads/media"]),
     "engineering": (ENGINEERING, ["packs/engineering/media"]),
     "showcase": (SHOWCASE, ["packs/showcase/media"]),
+    "law-office": (LAW_OFFICE, ["packs/law-office/media"]),
+    "salon": (SALON, ["packs/salon/media"]),
+    "one-page": (ONE_PAGE, ["packs/one-page/media"]),
+    "restaurant": (RESTAURANT, ["packs/restaurant/media"]),
 }
 
 

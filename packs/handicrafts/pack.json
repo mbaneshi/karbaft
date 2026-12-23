@@ -1,8 +1,12 @@
 {
   "id": "handicrafts",
-  "version": 2,
+  "version": 3,
   "layout": true,
-  "modules": ["shop", "leads"],
+  "modules": [
+    "shop",
+    "leads",
+    "faq"
+  ],
   "theme": {
     "preset": "custom",
     "primary": "#8A4B2A",
@@ -15,7 +19,7 @@
     "derivation_version": 1
   },
   "brain": {
-    "name": "{{business_name|کارگاه صنایع دستی}}",
+    "name": "{{business_name|کارگاه صنایع دستی نمونه}}",
     "industry": "صنایع دستی و کسب‌وکار خانگی",
     "services": [
       {
@@ -35,14 +39,14 @@
       }
     ],
     "area": "{{city}}",
-    "hours": "سفارش آنلاین در همهٔ روزها",
+    "hours": "درخواست خرید از سایت در همهٔ روزها",
     "tone": "گرم، اصیل و ساده",
     "audience": "خریداران هدیه و دوستداران هنر دستی",
     "faqs": []
   },
   "site": {
-    "name": "{{business_name|کارگاه صنایع دستی}}",
-    "tagline": "ساخت دست، از کارگاه تا خانهٔ شما",
+    "name": "{{business_name|کارگاه صنایع دستی نمونه}}",
+    "tagline": "{{tagline|ساخت دست، از کارگاه تا خانهٔ شما}}",
     "primary_color": "#8A4B2A",
     "show_tagline": true
   },
@@ -67,12 +71,23 @@
     ],
     "footer_links": [
       {
+        "label": "اینستاگرام",
+        "href": "{{instagram|#}}"
+      },
+      {
+        "label": "بله (نمونه)",
+        "href": "#"
+      },
+      {
         "label": "حریم خصوصی",
         "href": "/privacy"
       }
     ],
     "header_variant": "centered",
-    "footer_variant": "columns"
+    "footer_variant": "columns",
+    "header_cta_label": "دیدن محصولات",
+    "header_cta_href": "/products",
+    "footer_note": "هر چه در این سایت «نمونه» نام دارد جانگهدار است؛ اطلاعات کارگاه خود را جایگزین کنید."
   },
   "pages": [
     {
@@ -87,7 +102,7 @@
                 "id": "notice",
                 "type": "text",
                 "props": {
-                  "markdown": "**این یک سایت نمونه است.** کارگاه، کالاها، قیمت‌ها و نام‌ها ساختگی‌اند تا ببینید سایت شما با کاربافت چه شکلی می‌شود. پیامکی فرستاده نمی‌شود و نوبت یا خریدی واقعی ثبت نمی‌شود."
+                  "markdown": "**این یک سایت نمونه است.** کارگاه، کالاها، قیمت‌ها و نام‌ها ساختگی‌اند و هر چه «نمونه» نام دارد باید با اطلاعات شما جایگزین شود تا ببینید سایت شما با کاربافت چه شکلی می‌شود. چیزی فروخته یا فرستاده نمی‌شود و پیامکی فرستاده نمی‌شود."
                 }
               }
             ]
@@ -95,21 +110,59 @@
           {
             "blocks": [
               {
-                "id": "hero",
-                "type": "hero",
-                "props": {
-                  "title": "{{business_name|کارگاه صنایع دستی}}",
-                  "subtitle": "سفال، گلیم و زیورآلات دست‌ساز از {{city|کارگاه ما}}",
-                  "cta_label": "دیدن محصولات",
-                  "cta_href": "/products"
+                "id": "hero-box",
+                "type": "box",
+                "props": {},
+                "style": {
+                  "surface": "muted",
+                  "pad": "xl",
+                  "radius": "card"
                 },
-                "version": 2
+                "children": [
+                  {
+                    "id": "hero",
+                    "type": "hero",
+                    "props": {
+                      "title": "{{business_name|کارگاه صنایع دستی نمونه}}",
+                      "subtitle": "سفال، گلیم و زیورآلات دست‌ساز از {{city|شهر شما}}",
+                      "cta_label": "دیدن محصولات",
+                      "cta_href": "/products"
+                    },
+                    "variant": "centered",
+                    "version": 2
+                  }
+                ]
               }
             ]
           },
           {
-            "band": "brand",
-            "spacing": "loose",
+            "spacing": "tight",
+            "blocks": [
+              {
+                "id": "promise",
+                "type": "cards",
+                "props": {
+                  "items": [
+                    {
+                      "title": "هر قطعه یکتا"
+                    },
+                    {
+                      "title": "مواد طبیعی"
+                    },
+                    {
+                      "title": "بسته‌بندی هدیه"
+                    },
+                    {
+                      "title": "ارسال به سراسر کشور"
+                    }
+                  ]
+                },
+                "variant": "strip"
+              }
+            ]
+          },
+          {
+            "band": "muted",
             "blocks": [
               {
                 "id": "why",
@@ -123,11 +176,54 @@
                     },
                     {
                       "title": "مواد طبیعی",
-                      "body": "پشم، رنگ گیاهی و نقرهٔ عیار ۹۲۵."
+                      "body": "پشم، رنگ گیاهی و نقرهٔ عیار ۹۲۵ (نمونه)."
                     },
                     {
                       "title": "بسته‌بندی هدیه",
-                      "body": "هر سفارش آمادهٔ هدیه دادن فرستاده می‌شود."
+                      "body": "هر قطعه آمادهٔ هدیه دادن فرستاده می‌شود."
+                    }
+                  ]
+                },
+                "version": 2
+              },
+              {
+                "id": "why-more",
+                "type": "actions",
+                "props": {
+                  "buttons": [
+                    {
+                      "label": "همهٔ محصولات با قیمت",
+                      "kind": "link",
+                      "href": "/products"
+                    }
+                  ]
+                },
+                "variant": "inline"
+              }
+            ]
+          },
+          {
+            "blocks": [
+              {
+                "id": "extra",
+                "type": "cards",
+                "props": {
+                  "title": "ساخت ویژه",
+                  "items": [
+                    {
+                      "marker": "۰۱",
+                      "title": "ساخت با اندازه و رنگ شما",
+                      "body": "گلیم و سفال را به اندازه و رنگی که می‌خواهید می‌سازیم (نمونه)."
+                    },
+                    {
+                      "marker": "۰۲",
+                      "title": "هدیهٔ سازمانی",
+                      "body": "برای شرکت‌ها و مراسم، با بسته‌بندی و کارت نام."
+                    },
+                    {
+                      "marker": "۰۳",
+                      "title": "خرید عمده",
+                      "body": "برای فروشگاه‌ها و گالری‌ها، با فهرست قیمت جدا (نمونه)."
                     }
                   ]
                 },
@@ -136,6 +232,110 @@
             ]
           },
           {
+            "band": "muted",
+            "spacing": "loose",
+            "blocks": [
+              {
+                "id": "steps",
+                "type": "cards",
+                "props": {
+                  "title": "خرید در چهار گام",
+                  "items": [
+                    {
+                      "title": "کالا را انتخاب کنید",
+                      "body": "در صفحهٔ «محصولات» عکس، اندازه و قیمت هر قطعه را ببینید."
+                    },
+                    {
+                      "title": "درخواست خرید بدهید",
+                      "body": "«درخواست خرید» را بزنید و نام و شماره را بنویسید."
+                    },
+                    {
+                      "title": "هماهنگی",
+                      "body": "برای رنگ، اندازه و ارسال با شما تماس می‌گیریم."
+                    },
+                    {
+                      "title": "بسته‌بندی و ارسال",
+                      "body": "هر قطعه ضربه‌گیر می‌شود و آمادهٔ هدیه فرستاده می‌شود."
+                    }
+                  ]
+                },
+                "variant": "list",
+                "version": 2
+              }
+            ]
+          },
+          {
+            "band": "muted",
+            "blocks": [
+              {
+                "id": "know-row",
+                "type": "grid",
+                "props": {},
+                "style": {
+                  "columns": {
+                    "base": "1",
+                    "tablet": "2"
+                  },
+                  "gap": "l"
+                },
+                "children": [
+                  {
+                    "id": "ship",
+                    "type": "text",
+                    "props": {
+                      "markdown": "## ارسال\n\n- پست پیشتاز به سراسر کشور\n- بسته‌بندی ضربه‌گیر برای سفال\n- تحویل حضوری از کارگاه با هماهنگی\n- زمان ساخت کار ویژه جدا گفته می‌شود"
+                    }
+                  },
+                  {
+                    "id": "pay",
+                    "type": "text",
+                    "props": {
+                      "markdown": "## نگهداری و بازگشت\n\n- راهنمای شست‌وشو همراه هر قطعه\n- اگر در راه شکست، عکس بفرستید؛ جایگزین می‌فرستیم (نمونه)\n- هفت روز مهلت بازگشت برای کالای آماده (نمونه)\n- تفاوت جزئی رنگ و نقش، نشانهٔ دست‌ساز بودن است"
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "blocks": [
+              {
+                "id": "faq",
+                "type": "faq",
+                "props": {
+                  "title": "پرسش‌های متداول",
+                  "items": [
+                    {
+                      "question": "چطور خرید کنم؟",
+                      "answer": "کالا را در «محصولات» انتخاب کنید و «درخواست خرید» را بزنید؛ برای هماهنگی با شما تماس می‌گیریم."
+                    },
+                    {
+                      "question": "ارسال چقدر طول می‌کشد؟",
+                      "answer": "پس از هماهنگی، دو تا چهار روز کاری (زمان نمونه)."
+                    },
+                    {
+                      "question": "اگر کالا در راه شکست چه کنم؟",
+                      "answer": "عکس بسته و کالا را بفرستید؛ کالای شکسته را عوض می‌کنیم."
+                    },
+                    {
+                      "question": "با طرح دلخواه هم می‌سازید؟",
+                      "answer": "بله؛ رنگ، اندازه و نقش را در فرم تماس بنویسید تا زمان و قیمت را بگوییم."
+                    },
+                    {
+                      "question": "ظرف‌های سفالی برای غذا مناسب‌اند؟",
+                      "answer": "ظرف‌های لعاب‌دار بله؛ ظرف بدون لعاب فقط برای دکور است."
+                    },
+                    {
+                      "question": "می‌توانم از کارگاه بازدید کنم؟",
+                      "answer": "بله، با هماهنگی قبلی؛ از صفحهٔ تماس پیام بدهید."
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "band": "light",
             "blocks": [
               {
                 "id": "contact-box",
@@ -143,39 +343,90 @@
                 "props": {},
                 "style": {
                   "surface": "muted",
-                  "pad": "xl",
+                  "pad": "l",
                   "radius": "card"
                 },
                 "children": [
                   {
-                    "id": "contact-row",
-                    "type": "grid",
-                    "props": {},
-                    "style": {
-                      "tracks": "end_wide",
-                      "gap": "l"
-                    },
-                    "children": [
-                      {
-                        "id": "how",
-                        "type": "text",
-                        "props": {
-                          "markdown": "## چطور سفارش بدهم؟\n\nکالا را در [محصولات](/products) انتخاب کنید و «درخواست خرید» را بزنید. برای هماهنگی رنگ، اندازه و ارسال با شما تماس می‌گیریم."
-                        },
-                        "variant": "lead"
-                      },
-                      {
-                        "id": "contact",
-                        "type": "form",
-                        "props": {
-                          "title": "سفارش ویژه دارید؟",
-                          "target": "lead",
-                          "submit_label": "ارسال پیام"
-                        }
-                      }
-                    ]
+                    "id": "contact",
+                    "type": "form",
+                    "props": {
+                      "title": "کار ویژه‌ای می‌خواهید؟",
+                      "target": "lead",
+                      "submit_label": "ارسال پیام"
+                    }
                   }
                 ]
+              }
+            ]
+          },
+          {
+            "blocks": [
+              {
+                "id": "where-row",
+                "type": "grid",
+                "props": {},
+                "style": {
+                  "columns": {
+                    "base": "1",
+                    "tablet": "2"
+                  },
+                  "gap": "l"
+                },
+                "children": [
+                  {
+                    "id": "address",
+                    "type": "contact",
+                    "props": {
+                      "title": "نشانی و تماس",
+                      "address": "{{address|خیابان نمونه، کوچهٔ هنرمندان، پلاک ۴ (نشانی نمونه)}}",
+                      "phone": "{{phone?}}",
+                      "mobile": "{{mobile|0900-000-0000}}",
+                      "map_href": "{{map_link?}}"
+                    },
+                    "variant": "card"
+                  },
+                  {
+                    "id": "hours",
+                    "type": "hours",
+                    "props": {
+                      "title": "ساعت کاری",
+                      "rows": [
+                        {
+                          "days": "روزها و ساعت‌ها",
+                          "hours": "{{hours|شنبه تا پنجشنبه ۹ تا ۱۸ (نمونه)}}"
+                        }
+                      ],
+                      "note": "بازدید از کارگاه با هماهنگی قبلی."
+                    },
+                    "variant": "table"
+                  }
+                ]
+              },
+              {
+                "id": "call",
+                "type": "actions",
+                "props": {
+                  "title": "همین حالا تماس بگیرید",
+                  "buttons": [
+                    {
+                      "label": "تماس",
+                      "kind": "call",
+                      "href": "tel:{{mobile_tel|+989000000000}}"
+                    },
+                    {
+                      "label": "پیامک",
+                      "kind": "sms",
+                      "href": "sms:{{mobile_tel|+989000000000}}"
+                    },
+                    {
+                      "label": "دیدن محصولات",
+                      "kind": "link",
+                      "href": "/products"
+                    }
+                  ]
+                },
+                "variant": "band"
               }
             ]
           }
@@ -194,8 +445,54 @@
                 "id": "about",
                 "type": "text",
                 "props": {
-                  "markdown": "## دربارهٔ {{business_name|ما}}\n\n{{business_name|این کارگاه}} در {{city|شهر شما}} سفال، دستبافت و زیورآلات دست‌ساز می‌سازد. این متن را از پیشخوان به داستان کارگاه خودتان تغییر دهید."
+                  "markdown": "## داستان کارگاه\n\nاین متن نمونه است. در چند جمله بگویید کارگاه از چه سالی در {{city|شهر شما}} کار می‌کند، چه چیزهایی می‌سازید و این هنر را از که آموخته‌اید."
                 }
+              }
+            ]
+          },
+          {
+            "band": "muted",
+            "blocks": [
+              {
+                "id": "values",
+                "type": "cards",
+                "props": {
+                  "title": "شیوهٔ کار ما",
+                  "items": [
+                    {
+                      "title": "ساخت با دست",
+                      "body": "هر قطعه از آغاز تا پایان در کارگاه ساخته می‌شود."
+                    },
+                    {
+                      "title": "مواد طبیعی",
+                      "body": "پشم، رنگ گیاهی، خاک رس و نقرهٔ عیار ۹۲۵ (نمونه)."
+                    },
+                    {
+                      "title": "تعداد کم",
+                      "body": "از هر طرح چند قطعه بیشتر ساخته نمی‌شود."
+                    }
+                  ]
+                },
+                "variant": "grid",
+                "version": 2
+              }
+            ]
+          },
+          {
+            "blocks": [
+              {
+                "id": "shop",
+                "type": "actions",
+                "props": {
+                  "buttons": [
+                    {
+                      "label": "دیدن محصولات",
+                      "kind": "link",
+                      "href": "/products"
+                    }
+                  ]
+                },
+                "variant": "inline"
               }
             ]
           }
@@ -211,6 +508,52 @@
           {
             "blocks": [
               {
+                "id": "contact-row",
+                "type": "grid",
+                "props": {},
+                "style": {
+                  "columns": {
+                    "base": "1",
+                    "tablet": "2"
+                  },
+                  "gap": "l"
+                },
+                "children": [
+                  {
+                    "id": "address",
+                    "type": "contact",
+                    "props": {
+                      "title": "نشانی و تماس",
+                      "address": "{{address|خیابان نمونه، کوچهٔ هنرمندان، پلاک ۴ (نشانی نمونه)}}",
+                      "phone": "{{phone?}}",
+                      "mobile": "{{mobile|0900-000-0000}}",
+                      "map_href": "{{map_link?}}"
+                    },
+                    "variant": "card"
+                  },
+                  {
+                    "id": "hours",
+                    "type": "hours",
+                    "props": {
+                      "title": "ساعت کاری",
+                      "rows": [
+                        {
+                          "days": "روزها و ساعت‌ها",
+                          "hours": "{{hours|شنبه تا پنجشنبه ۹ تا ۱۸ (نمونه)}}"
+                        }
+                      ],
+                      "note": "بازدید از کارگاه با هماهنگی قبلی."
+                    },
+                    "variant": "table"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "band": "light",
+            "blocks": [
+              {
                 "id": "contact-box",
                 "type": "box",
                 "props": {},
@@ -224,7 +567,7 @@
                     "id": "intro",
                     "type": "text",
                     "props": {
-                      "markdown": "برای سفارش ویژه یا خرید عمده فرم زیر را پر کنید؛ به‌زودی با شما تماس می‌گیریم."
+                      "markdown": "برای کار ویژه یا خرید عمده فرم زیر را پر کنید؛ به‌زودی با شما تماس می‌گیریم."
                     }
                   },
                   {
@@ -237,6 +580,35 @@
                     }
                   }
                 ]
+              }
+            ]
+          },
+          {
+            "blocks": [
+              {
+                "id": "call",
+                "type": "actions",
+                "props": {
+                  "title": "تماس با ما",
+                  "buttons": [
+                    {
+                      "label": "تماس",
+                      "kind": "call",
+                      "href": "tel:{{mobile_tel|+989000000000}}"
+                    },
+                    {
+                      "label": "پیامک",
+                      "kind": "sms",
+                      "href": "sms:{{mobile_tel|+989000000000}}"
+                    },
+                    {
+                      "label": "دیدن محصولات",
+                      "kind": "link",
+                      "href": "/products"
+                    }
+                  ]
+                },
+                "variant": "band"
               }
             ]
           }
@@ -271,6 +643,20 @@
       "published": true,
       "published_at": null,
       "body": "سه نشانهٔ ساده:\n\n1. **پشت گلیم** همان نقش روی آن را دارد.\n2. **ریشه‌ها** ادامهٔ تار گلیم‌اند، نه دوخته‌شده.\n3. **نقش‌ها** کمی نامنظم‌اند؛ دست انسان کامل تکرار نمی‌کند.\n\nگلیم‌های ما را در [محصولات](/products) ببینید."
+    },
+    {
+      "slug": "pottery-care",
+      "title": "از ظرف سفالی چطور نگهداری کنیم؟",
+      "published": true,
+      "published_at": null,
+      "body": "سفال دست‌ساز با کمی مراقبت سال‌ها می‌ماند.\n\n- **با دست بشویید**، نه در ماشین ظرفشویی.\n- **از سرد به داغ** ناگهانی نبرید؛ ترک می‌خورد.\n- ظرف بدون لعاب را **پیش از اولین استفاده** چند ساعت در آب بگذارید.\n\nظرف‌های ما را در [محصولات](/products) ببینید.\n\n_این نوشته نمونه است._"
+    },
+    {
+      "slug": "handmade-gift",
+      "title": "هدیهٔ دست‌ساز برای چه مناسبتی خوب است؟",
+      "published": true,
+      "published_at": null,
+      "body": "هدیهٔ دست‌ساز می‌گوید برای انتخابش وقت گذاشته‌اید.\n\n1. **خانهٔ نو:** گلدان یا ست فنجان سفالی.\n2. **تولد:** گردنبند یا گوشوارهٔ نقره.\n3. **عید:** رومیزی ترمه یا کوسن جاجیم.\n\nهر قطعه را آمادهٔ هدیه دادن بسته‌بندی می‌کنیم. [محصولات](/products) را ببینید.\n\n_این نوشته نمونه است._"
     }
   ],
   "seed": [
@@ -784,6 +1170,56 @@
       }
     },
     {
+      "type": "faq_item",
+      "key": "faq-1",
+      "data": {
+        "question": "چطور خرید کنم؟",
+        "answer": "کالا را در «محصولات» انتخاب کنید و «درخواست خرید» را بزنید؛ برای هماهنگی با شما تماس می‌گیریم.",
+        "position": 1,
+        "published": true
+      }
+    },
+    {
+      "type": "faq_item",
+      "key": "faq-2",
+      "data": {
+        "question": "ارسال چقدر طول می‌کشد؟",
+        "answer": "پس از هماهنگی، دو تا چهار روز کاری (زمان نمونه).",
+        "position": 2,
+        "published": true
+      }
+    },
+    {
+      "type": "faq_item",
+      "key": "faq-3",
+      "data": {
+        "question": "اگر کالا در راه شکست چه کنم؟",
+        "answer": "عکس بسته و کالا را بفرستید؛ کالای شکسته را عوض می‌کنیم.",
+        "position": 3,
+        "published": true
+      }
+    },
+    {
+      "type": "faq_item",
+      "key": "faq-4",
+      "data": {
+        "question": "با طرح دلخواه هم می‌سازید؟",
+        "answer": "بله؛ رنگ، اندازه و نقش را در فرم تماس بنویسید تا زمان و قیمت را بگوییم.",
+        "position": 4,
+        "published": true
+      }
+    },
+    {
+      "type": "faq_item",
+      "key": "faq-5",
+      "data": {
+        "question": "ظرف‌های سفالی برای غذا مناسب‌اند؟",
+        "answer": "ظرف‌های لعاب‌دار بله؛ ظرف بدون لعاب فقط برای دکور است.",
+        "position": 5,
+        "published": true
+      }
+    },
+    {
       "type": "shop_product",
       "key": "tile-star",
       "data": {
@@ -849,6 +1285,51 @@
           }
         ],
         "published": true
+      }
+    }
+  ],
+  "directions": [
+    {
+      "id": "earth",
+      "label": "خاکی و آرام",
+      "about": "سبز زیتونی و خاکی با خط مرکزی؛ گام‌های خرید کنار هم و پرسش‌ها باز.",
+      "theme": {
+        "preset": "custom",
+        "primary": "#55623B",
+        "accent": "#B5532A",
+        "look": "nature",
+        "type_pair": "markazi",
+        "roundness": "soft",
+        "density": "comfortable",
+        "motion": "subtle",
+        "derivation_version": 1
+      },
+      "variants": {
+        "home": {
+          "steps": "grid",
+          "faq": "open"
+        }
+      }
+    },
+    {
+      "id": "azure",
+      "label": "لاجوردی",
+      "about": "لاجوردی و طلایی با تیتر لاله‌زار؛ نظر خریداران به‌صورت نقل‌قول و ساعت کاری فشرده.",
+      "theme": {
+        "preset": "custom",
+        "primary": "#1E3F7A",
+        "accent": "#C9962B",
+        "look": "orosi",
+        "type_pair": "lalezar-vazirmatn",
+        "roundness": "soft",
+        "density": "comfortable",
+        "motion": "subtle",
+        "derivation_version": 1
+      },
+      "variants": {
+        "home": {
+          "hours": "compact"
+        }
       }
     }
   ]

@@ -7,14 +7,22 @@
   ],
   "theme": {
     "preset": "custom",
-    "primary": "#0E6E6E",
-    "accent": "#E4A11B",
+    "primary": "#0e4f5c",
+    "accent": "#e8765c",
     "look": "soft",
-    "type_pair": "vazirmatn",
+    "type_pair": "lalezar-vazirmatn",
     "roundness": "round",
-    "density": "comfortable",
+    "density": "compact",
     "motion": "subtle",
-    "derivation_version": 1
+    "derivation_version": 1,
+    "scales": {
+      "width": {
+        "page": 72
+      },
+      "type": {
+        "display": 3
+      }
+    }
   },
   "brain": {
     "name": "{{business_name|مطب دندانپزشکی دکتر نمونه}}",
@@ -114,7 +122,7 @@
                 "id": "notice",
                 "type": "text",
                 "props": {
-                  "markdown": "**این یک سایت نمونه است.** مدارک، نظرها و قیمت‌ها ساختگی‌اند، عکس‌ها جانگهدارند و هر چه «نمونه» نام دارد باید با اطلاعات شما جایگزین شود تا ببینید سایت شما با کاربافت چه شکلی می‌شود. پیامکی فرستاده نمی‌شود و نوبت یا خریدی واقعی ثبت نمی‌شود."
+                  "markdown": "**این یک سایت نمونه است.** مدارک و قیمت‌ها ساختگی‌اند، عکس‌ها جانگهدارند و هر چه «نمونه» نام دارد باید با اطلاعات شما جایگزین شود تا ببینید سایت شما با کاربافت چه شکلی می‌شود. پیامکی فرستاده نمی‌شود و نوبت یا خریدی واقعی ثبت نمی‌شود."
                 }
               }
             ]
@@ -126,9 +134,7 @@
                 "type": "box",
                 "props": {},
                 "style": {
-                  "surface": "muted",
-                  "pad": "xl",
-                  "radius": "card"
+                  "pad": "l"
                 },
                 "children": [
                   {
@@ -136,18 +142,19 @@
                     "type": "hero",
                     "props": {
                       "title": "{{business_name|مطب دندانپزشکی دکتر نمونه}}",
-                      "subtitle": "دندانپزشک زیبایی و ترمیمی در {{city|شهر شما}}؛ برای نوبت پیام بگذارید",
+                      "subtitle": "{{tagline|لبخند سالم، با برنامهٔ درمان روشن}}. دندانپزشک زیبایی و ترمیمی در {{city|شهر شما}}؛ برای نوبت پیام بگذارید",
                       "cta_label": "درخواست نوبت",
                       "cta_href": "/contact",
-                      "image_src": "media/portrait.webp",
-                      "image_alt": "عکس نمونه؛ جای عکس پزشک"
+                      "image_src": "/static/drawings/hero-tooth.svg",
+                      "image_alt": "نقاشی یک دندان"
                     },
                     "variant": "split",
                     "version": 2
                   }
                 ]
               }
-            ]
+            ],
+            "band": "brand"
           },
           {
             "spacing": "tight",
@@ -257,69 +264,6 @@
                   ]
                 },
                 "variant": "inline"
-              }
-            ]
-          },
-          {
-            "band": "muted",
-            "blocks": [
-              {
-                "id": "results",
-                "type": "before_after",
-                "props": {
-                  "title": "نمونهٔ درمان‌ها",
-                  "items": [
-                    {
-                      "before_src": "media/before-1.webp",
-                      "before_alt": "عکس نمونه؛ جای عکس قبل از درمان",
-                      "after_src": "media/after-1.webp",
-                      "after_alt": "عکس نمونه؛ جای عکس بعد از درمان",
-                      "caption": "نمونهٔ ۱: نوع درمان و مدت آن را اینجا بنویسید."
-                    },
-                    {
-                      "before_src": "media/before-2.webp",
-                      "before_alt": "عکس نمونه؛ جای عکس قبل از درمان",
-                      "after_src": "media/after-2.webp",
-                      "after_alt": "عکس نمونه؛ جای عکس بعد از درمان",
-                      "caption": "نمونهٔ ۲: نوع درمان و مدت آن را اینجا بنویسید."
-                    }
-                  ]
-                }
-              },
-              {
-                "id": "results-note",
-                "type": "text",
-                "props": {
-                  "markdown": "عکس‌های قبل و بعد را فقط با رضایت بیمار بگذارید."
-                }
-              }
-            ]
-          },
-          {
-            "blocks": [
-              {
-                "id": "reviews",
-                "type": "testimonials",
-                "props": {
-                  "title": "نظر مراجعان",
-                  "items": [
-                    {
-                      "quote": "این یک نظر نمونه است. جملهٔ یکی از مراجعان خود را، با اجازهٔ او، اینجا بنویسید.",
-                      "name": "مراجع نمونهٔ ۱",
-                      "detail": "ترمیم دندان"
-                    },
-                    {
-                      "quote": "این یک نظر نمونه است. بهتر است کوتاه باشد و از یک تجربهٔ مشخص بگوید.",
-                      "name": "مراجع نمونهٔ ۲",
-                      "detail": "درمان ریشه"
-                    },
-                    {
-                      "quote": "این یک نظر نمونه است. نام را می‌توانید کوتاه بنویسید، مثل «خانم م.».",
-                      "name": "مراجع نمونهٔ ۳",
-                      "detail": "سفید کردن دندان"
-                    }
-                  ]
-                }
               }
             ]
           },
@@ -833,7 +777,7 @@
     {
       "id": "warm",
       "label": "گرم و خانوادگی",
-      "about": "رنگ‌های گرم با تیتر لاله‌زار؛ نظر مراجعان به‌صورت نقل‌قول و پرسش‌ها باز.",
+      "about": "رنگ‌های گرم با تیتر لاله‌زار؛ پرسش‌ها باز.",
       "theme": {
         "preset": "custom",
         "primary": "#A6452C",
@@ -847,7 +791,6 @@
       },
       "variants": {
         "home": {
-          "reviews": "quote",
           "faq": "open",
           "hours": "compact"
         }
