@@ -142,21 +142,29 @@ fn demo_link(opp: &Value, s: &OutreachSettings) -> Result<String, &'static str> 
     Ok(format!("{base}/d/{tag}"))
 }
 
-/// The asset's text with `{business}` and `{demo_link}` filled in. Any other
-/// placeholder refuses, so a raw `{...}` is never sent.
+/// The asset's text with `{business}` and `{demo_link}` filled in, and
+/// `{finding}` when the caller has one (a first message after a site audit).
+/// Any other placeholder refuses, so a raw `{...}` is never sent.
 fn fill(
     template: &str,
     business: &str,
     opp: &Value,
     s: &OutreachSettings,
+    finding: Option<&str>,
 ) -> Result<String, &'static str> {
-    if placeholders(template).any(|p| p != "business" && p != "demo_link") {
+    let known =
+        |p: &str| p == "business" || p == "demo_link" || (p == "finding" && finding.is_some());
+    if placeholders(template).any(|p| !known(p)) {
         return Err("placeholder_unfilled");
     }
     // The link first: a business name is never searched for placeholders.
     let mut body = template.to_owned();
     if template.contains("{demo_link}") {
         body = body.replace("{demo_link}", &demo_link(opp, s)?);
+    }
+    // The finding is one of this module's own fixed sentences.
+    if let Some(finding) = finding {
+        body = body.replace("{finding}", finding);
     }
     let body = body.replace("{business}", business);
     if body.trim().is_empty() {
@@ -576,6 +584,7 @@ impl Command for DraftOutreach {
             input.channel,
             input.contact,
             "",
+            None,
         )
         .await?;
         // A refusal wrote nothing: the transaction is dropped, not committed.
@@ -589,8 +598,10 @@ impl Command for DraftOutreach {
 /// Creates one undecided draft on `opportunity` from the asset tagged
 /// `asset_tag` ({business} and {demo_link} filled in), on the caller's write
 /// transaction; `reason` is stored when not empty (the pulse marks its
-/// follow-ups with it). Returns `{id}` or `{refused: code}`; a refusal writes
-/// nothing. The caller commits.
+/// follow-ups with it); `finding` fills `{finding}` when the asset has it.
+/// Returns `{id}` or `{refused: code}`; a refusal writes nothing. The caller
+/// commits.
+#[allow(clippy::too_many_arguments)] // one caller per kind of draft; a struct would only rename them
 pub(crate) async fn create_draft(
     tx: &mut Tx,
     ctx: &Ctx,
@@ -599,6 +610,7 @@ pub(crate) async fn create_draft(
     channel: OutreachChannel,
     contact: Option<String>,
     reason: &str,
+    finding: Option<&str>,
 ) -> Result<Value, CommandError> {
     let Some((opp, _)) = fetch(tx.conn(), SQL_OPPORTUNITY, opportunity).await? else {
         return Err(CommandError::EntityNotFound);
@@ -617,7 +629,7 @@ pub(crate) async fn create_draft(
     let Some(template) = usable_asset(tx.conn(), asset_tag).await? else {
         return Ok(refused("asset_missing"));
     };
-    let body = match fill(&template, &business.name, &opp, &settings) {
+    let body = match fill(&template, &business.name, &opp, &settings, finding) {
         Ok(b) => b,
         Err(code) => return Ok(refused(code)),
     };
@@ -1256,19 +1268,22 @@ mod tests {
         };
         let opp = json!({"demo_tag": "abcdef012345"});
         assert_eq!(
-            fill("{business}: {demo_link}", "ک", &opp, &s).as_deref(),
+            fill("{business}: {demo_link}", "ک", &opp, &s, None).as_deref(),
             Ok("ک: https://karbaft.ir/d/abcdef012345")
         );
-        assert_eq!(fill("{name}", "ک", &opp, &s), Err("placeholder_unfilled"));
         assert_eq!(
-            fill("{demo_link}", "ک", &json!({}), &s),
+            fill("{name}", "ک", &opp, &s, None),
+            Err("placeholder_unfilled")
+        );
+        assert_eq!(
+            fill("{demo_link}", "ک", &json!({}), &s, None),
             Err("demo_missing")
         );
         let long = "x".repeat(1001);
-        assert_eq!(fill(&long, "ک", &opp, &s), Err("body_too_long"));
+        assert_eq!(fill(&long, "ک", &opp, &s, None), Err("body_too_long"));
         // A business name with braces is never read as a placeholder.
         assert_eq!(
-            fill("{business}", "{demo_link}", &opp, &s).as_deref(),
+            fill("{business}", "{demo_link}", &opp, &s, None).as_deref(),
             Ok("{demo_link}")
         );
     }

@@ -69,6 +69,37 @@ Import steps: dashboard CSV import → preview → certain duplicates are skippe
 possible duplicates are decided by a person. Importing into the live CRM needs the
 founder's go.
 
+## The client loop (find → audit → file)
+
+```sh
+bun run scout --presence --out out/loop                      # find, then look at each business's own homepage
+bun run prospects --out out/loop --campaign scout:dental:shiraz --asset-tag first-contact
+karb data import --config site.toml --command crm.import --input out/loop/prospects.jsonl
+```
+
+`prospects` turns `leads.csv` + `report.json` into `prospects.jsonl`, the input of
+the site's `crm.import` command. The file's format is in
+`docs/guides/crm-import-file.md`; a file written by hand or by another tool is
+imported the same way. The site then, for each business: files it once
+(the same `source_ref` is the same business; a shared phone, site or name in the
+same city is left for a person), stores the audit and a score from 0 to 100, opens
+one deal, and writes a first message from the approved message asset named by
+`--asset-tag`. The asset's text may use `{business}` and `{finding}`; `{finding}`
+becomes one fixed sentence for the audit's main gap.
+
+- **Nothing is sent.** Each message is an ordinary outreach draft: it waits in the
+  inbox, and a person approves or rejects it there.
+- **Never twice.** A business gets one first message. One that was contacted, said
+  no (`do_not_contact`), was rejected by a person, or whose deal moved on gets none.
+- **What the audit reads:** `robots.txt` and the homepage of the business's own
+  site, one site at a time with a pause, 10 s and 512 KiB at most. It keeps five
+  yes/no flags (secure connection, phone-ready, online booking, a way to ask,
+  social links) and no text from the page. Addresses that are not on the public
+  internet, carry a login or a port, or redirect to such a place are not requested.
+- **On a schedule:** `schedule/client-loop.sh` is one whole run and removes its
+  files when it ends; `schedule/client-loop.service` and `.timer` run it weekly.
+  Switching the timer on for a live site needs the founder's go.
+
 ## Output
 
 `out/leads.csv`: the CRM import contract, in this column order:

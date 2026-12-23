@@ -91,6 +91,8 @@ export const Presence = z.object({
   https: z.boolean(),
   mobile_viewport: z.boolean(),
   booking_hint: z.boolean(),
+  /** A way to call, write or ask on the page; the value itself is never kept. */
+  contact_hint: z.boolean().default(false),
   social_links: z.array(z.string()),
   score: z.number().int().min(0).max(5),
 });

@@ -741,23 +741,36 @@ async fn data_import(
         kind: auth::ActorKind::Human,
     };
     let ctx = karb_core::ctx::Ctx::system(operator);
-    let mut batches = 0usize;
+    let (mut batches, mut bad) = (0usize, Vec::new());
     for (i, line) in std::io::BufReader::new(file).lines().enumerate() {
         let n = i + 1;
         let line = line.with_context(|| format!("line {n}: reading"))?;
         if line.trim().is_empty() {
             continue;
         }
-        let value: serde_json::Value =
-            serde_json::from_str(&line).with_context(|| format!("line {n}: not JSON"))?;
-        state
+        let value: serde_json::Value = match serde_json::from_str(&line) {
+            Ok(value) => value,
+            // The client loop's file is many lines of many businesses: one
+            // bad line must not hold back the rest.
+            Err(_) if command == "crm.import" => {
+                bad.push(n);
+                continue;
+            }
+            Err(e) => return Err(e).with_context(|| format!("line {n}: not JSON")),
+        };
+        let out = state
             .commands
             .run(&ctx, command, value)
             .await
             .map_err(|e| anyhow::anyhow!("line {n}: {e}"))?;
+        // Counts and source ids: what the person running this needs to act on.
+        if command == "crm.import" {
+            println!("line {n}: {out}");
+        }
         batches += 1;
     }
     println!("imported {batches} batches");
+    anyhow::ensure!(bad.is_empty(), "not JSON, so not imported: lines {bad:?}");
     Ok(())
 }
 
