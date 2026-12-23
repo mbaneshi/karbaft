@@ -1288,13 +1288,19 @@ sudo bash karb-host-renew .           # renew; prints the way back
 sudo bash karb-host-renew --back <stamp>
 ```
 
-The old files stay beside the new ones as `<name>.before-<stamp>`. If a copy
-fails, the run is interrupted, or the new agent fails its self-test or does not
-start, they are put back at once. A kill that cannot be caught (`kill -9`,
-power loss) leaves each file whole but may leave some old and some new: run the
-renewal again, or `--back` with the stamp it printed first. It renews no unit
-file, and it renews only: a host with no agent needs "Host agent" above first. The release
-for new sites and the packs are renewed apart (`karb-host-ops`).
+Before anything is replaced, the files are checked (a `SHA256SUMS` beside them,
+the agent's machine type, that the scripts are whole) and the new agent runs its
+own self-test. It refuses while `karb-ctl` or a job is running.
+
+The old files stay beside the new ones as `<name>.before-<stamp>` (hard links:
+going back needs no free space; do not overwrite an installed program in place).
+If a copy fails, the run is interrupted, or the new agent fails its self-test or
+does not stay running, they are put back at once. A kill that cannot be caught
+(`kill -9`, power loss) leaves each file whole but may leave some old and some
+new: run the renewal again, or `--back` with the stamp it printed first. It
+renews no unit file, and it renews only: a host with no agent needs "Host agent"
+above first. The release for new sites and the packs are renewed apart
+(`karb-host-ops`).
 
 ### Control room
 
