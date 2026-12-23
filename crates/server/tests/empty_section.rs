@@ -19,6 +19,7 @@ use tower::ServiceExt;
 struct T {
     app: Router,
     state: AppState,
+    #[cfg_attr(not(feature = "shop"), allow(dead_code))]
     admin: Ctx,
     _dir: tempfile::TempDir,
 }
@@ -74,6 +75,7 @@ impl T {
         drawn(&self.html().await)
     }
 
+    #[cfg(feature = "shop")]
     async fn run(&self, command: &str, input: Value) -> Value {
         self.state
             .commands
@@ -116,6 +118,7 @@ fn posts(id: &str) -> Value {
     json!({"id": id, "type": "posts", "props": {"title": "تازه‌ها"}})
 }
 
+#[cfg(feature = "shop")]
 fn shop(id: &str) -> Value {
     json!({"id": id, "type": "shop_products", "props": {"title": "کالاها"}})
 }
@@ -144,6 +147,7 @@ async fn a_section_holding_one_visible_block_is_unchanged_to_the_byte() {
     assert_eq!(t.drawn().await, want);
 }
 
+#[cfg(feature = "shop")]
 #[tokio::test]
 async fn a_block_whose_module_is_off_leaves_no_section() {
     let t = setup(
@@ -203,7 +207,14 @@ async fn templates_that_write_nothing_leave_no_section() {
         ("shop/products_block.html", ""),
     ];
     let boxed = json!({"id": "c1", "type": "box", "props": {}, "children": [posts("p2")]});
-    for block in [posts("p1"), shop("s1"), gallery("g1"), boxed] {
+    #[cfg(feature = "shop")]
+    let of_modules = vec![shop("s1")];
+    #[cfg(not(feature = "shop"))]
+    let of_modules = vec![];
+    for block in [posts("p1"), gallery("g1"), boxed]
+        .into_iter()
+        .chain(of_modules)
+    {
         let t = setup(
             json!([band(json!([block])), {"blocks": [text("t1")]}]),
             &empty,
