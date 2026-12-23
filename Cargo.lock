@@ -1863,6 +1863,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "karb-module-work"
+version = "0.1.0"
+dependencies = [
+ "karb-core",
+ "schemars",
+ "serde",
+ "serde_json",
+ "tokio",
+]
+
+[[package]]
 name = "karb-modules"
 version = "0.1.0"
 dependencies = [
@@ -1885,6 +1896,7 @@ dependencies = [
  "karb-module-seo",
  "karb-module-shop",
  "karb-module-studio",
+ "karb-module-work",
  "serde_json",
  "tokio",
  "toml",
