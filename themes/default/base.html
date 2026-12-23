@@ -287,7 +287,7 @@ body:has(> .sample-strip):has(.hero-full) .site-nav { position: absolute; inset-
 </style>{% endif %}
 </head>
 <body>{% if sample_site %}
-<p class="sample-strip" role="note">{{ t("sample_site") }}</p>{% endif %}
+<aside class="sample-strip">{{ t("sample_site") }}</aside>{% endif %}
 {#- Header and footer are site slots (chrome settings); the markup after `else` is the fallback when a slot cannot render. -#}
 {% if site.header %}{{ site.header }}{% else %}<nav class="site-nav" aria-label="{{ t("main_nav") }}"><a class="brand" href="{{ site.home|default("/")|safe_url }}">{% if site.logo_file %}<img class="brand-mark brand-logo" src="/media/{{ site.logo_file }}?w=240" alt="" height="28">{% endif %}{{ site.name }}</a>{% for p in site.nav_pages %}<a href="/{{ p.slug }}">{{ p.title }}</a>{% endfor %}{% if site.has_posts %}<a href="/blog">{{ t("blog") }}</a>{% endif %}{% for a in site.alternates %}<a class="lang-switch" href="{{ a.href|safe_url }}" hreflang="{{ a.lang }}" lang="{{ a.lang }}">{{ a.label }}</a>{% endfor %}<button type="button" class="mode-switch" data-mode-switch aria-label="{{ t("dark_mode") }}" hidden><span class="to-dark">{{ icon("moon") }}</span><span class="to-light">{{ icon("sun") }}</span></button></nav>{% endif %}
 {% block main %}<main>{% block content %}{% endblock %}</main>{% endblock %}

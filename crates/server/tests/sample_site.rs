@@ -25,7 +25,7 @@ const LINE: &str = "این سایت نمونه است و برای نمایش س�
     feature = "seo",
     feature = "aliases"
 ))]
-const STRIP: &str = "<p class=\"sample-strip\" role=\"note\">";
+const STRIP: &str = "<aside class=\"sample-strip\">";
 
 /// A site's folder: `site.toml` beside `data/`.
 struct Site {
@@ -292,7 +292,7 @@ fn without_additions(body: &str) -> String {
     for (from, to) in [
         ("\n<meta name=\"robots\" content=\"noindex\">", ""),
         ("\n<style>\n.sample-strip", "</style>"),
-        ("\n<p class=\"sample-strip\"", "</p>"),
+        ("\n<aside class=\"sample-strip\"", "</aside>"),
     ] {
         let at = out.find(from).unwrap_or_else(|| panic!("no {from:?}"));
         let end = if to.is_empty() {
