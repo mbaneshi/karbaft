@@ -359,6 +359,8 @@ async fn every_public_page_carries_the_line_once_and_is_otherwise_unchanged() {
     }
     let (_, _, sitemap) = get(&app, "/sitemap.xml").await;
     assert!(sitemap.contains("<url>"));
+    let (feed, _, _) = get(&app, "/rss.xml").await;
+    assert_eq!(feed, StatusCode::OK);
 
     std::fs::write(site.marker(), mark).unwrap();
     let app = site.start().await;
@@ -383,4 +385,10 @@ async fn every_public_page_carries_the_line_once_and_is_otherwise_unchanged() {
     let (status, _, sitemap) = get(&app, "/sitemap.xml").await;
     assert_eq!(status, StatusCode::OK);
     assert!(sitemap.contains("<urlset") && !sitemap.contains("<url>"));
+    // What a search engine or a feed reader asks for: none offers a page.
+    let (feed, headers, _) = get(&app, "/rss.xml").await;
+    assert_eq!(feed, StatusCode::NOT_FOUND);
+    assert_eq!(headers["x-robots-tag"], "noindex");
+    let (_, headers, _) = get(&app, "/robots.txt").await;
+    assert_eq!(headers["x-robots-tag"], "noindex");
 }
