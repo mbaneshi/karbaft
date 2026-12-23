@@ -482,7 +482,7 @@ operation runs.
 | Relied on by | Paths |
 |---|---|
 | itself | `/usr/local/sbin/karbaft-ops` (run as root, by that path) |
-| the system tools it calls | `/usr/bin/bash`, `env`, `head`, `find`, `sed`, `readlink`, `wc`, `systemctl`, `systemd-run`, `journalctl`, `logger`, `flock`, `df`; `/usr/sbin`, `/usr/bin` (karb-ctl's `PATH`: curl, awk, sha256sum, ... live there). A tool may be a chain of symlinks (Ubuntu 26.04: `env`, `head`, `readlink`, `wc` point into uutils under `/usr/lib/cargo/bin/coreutils/`, `df` to `gnudf`): every link must be root's, in a trusted directory, at most 8 deep, and end at a trusted file |
+| the system tools it calls | `/usr/bin/bash`, `du`, `env`, `head`, `find`, `sed`, `readlink`, `wc`, `systemctl`, `systemd-run`, `journalctl`, `logger`, `flock`, `df`; `/usr/sbin`, `/usr/bin` (karb-ctl's `PATH`: curl, awk, sha256sum, ... live there). A tool may be a chain of symlinks (Ubuntu 26.04: `env`, `head`, `readlink`, `wc` point into uutils under `/usr/lib/cargo/bin/coreutils/`, `df` to `gnudf`): every link must be root's, in a trusted directory, at most 8 deep, and end at a trusted file |
 | karb-ctl | `/usr/local/sbin/karb-ctl`, `/etc/karb/instances`, `/etc/karb/ctl.env` (sourced, if present) |
 | the units karb-ctl starts | `/etc/systemd/system/karb@.service`, `karb-backup@.service`, `karb-backup@.timer`, `karb-hub.service` (if present), and every drop-in directory and file for them or for this site's instances (`karb@<site>.service.d/` ...) |
 | the site | `/etc/karb/<site>.toml`, `/etc/karb/<site>.d/` and its files |
@@ -501,8 +501,9 @@ contents of the binaries, which the release process vouches for (see
 one at a time; `/run` is root's, so the lock file cannot be planted), then
 refuses (exit 4) when the newest `karb-*.db` in
 `/var/lib/private/karb-backups/<site>/` is under 10 minutes old, or when
-the free space there is under the larger of 2 GiB and 3 times the database
-(`karb.db` plus its WAL). Only then does it run `karb-ctl backup <site>`.
+the free space there is under what `storage/`, `engine/`, `themes/` and
+`apps/` take plus the larger of 2 GiB and 3 times the database (`karb.db` plus
+its WAL). Only then does it run `karb-ctl backup <site>`.
 Retention is the backup unit's own: every run of `karb-backup@<site>`
 (timer or manual) is `karb backup --keep-days 30`, which deletes its own
 backups older than 30 days. So manual backups add at most 6 an hour, each

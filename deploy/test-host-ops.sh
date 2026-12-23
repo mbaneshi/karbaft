@@ -30,7 +30,7 @@ check "shipped: no root prefix" grep -qx "readonly R=''" "$src"
 check "shipped: runs as uid 0" grep -qx 'readonly OPS_UID=0' "$src"
 check "shipped: installs as gid 0" grep -qx 'readonly OPS_GID=0' "$src"
 check "shipped: re-execs /usr/bin/bash" grep -qx 'readonly BASH_BIN=/usr/bin/bash' "$src"
-check "shipped: checks the system tools, bash included" grep -qx "readonly SYS_BINS='/usr/bin/bash /usr/bin/env /usr/bin/find /usr/bin/readlink /usr/bin/sed /usr/bin/sort /usr/bin/wc'" "$src"
+check "shipped: checks the system tools, bash included" grep -qx "readonly SYS_BINS='/usr/bin/bash /usr/bin/du /usr/bin/env /usr/bin/find /usr/bin/readlink /usr/bin/sed /usr/bin/sort /usr/bin/wc'" "$src"
 check "shipped: stages are ubuntu's" grep -qx 'readonly OPERATOR=ubuntu' "$src"
 check "shipped: no eval" not grep -Eq '(^|[^a-z_])eval([^a-z_]|$)' "$src"
 check "shipped: no sh -c / bash -c" not grep -Eq '(sh|bash) -c' "$src"
@@ -373,6 +373,11 @@ check "refused: a site link outside versions" refused 3 'points outside' upgrade
 ln -sfn "$L/versions/karb-v0.18.4-f.leads" "$L/sites/demo2"
 echo 1000000 >"$T/df-avail"
 check "refused: too little disk for the pre-upgrade backup" refused 4 'MiB free' upgrade-site demo2 v0.19.0 leads
+mkdir -p "$R/var/lib/private/karb/demo2/themes"
+head -c 1048576 /dev/urandom >"$R/var/lib/private/karb/demo2/themes/f"
+echo 2097152 >"$T/df-avail"
+check "refused: too little disk once the files count" refused 4 'need 20[45][0-9] MiB' upgrade-site demo2 v0.19.0 leads
+rm -rf "$R/var/lib/private/karb/demo2/themes"
 echo 20000000 >"$T/df-avail"
 reset
 echo 1 >"$T/rc.upgrade"

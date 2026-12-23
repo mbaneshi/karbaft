@@ -27,7 +27,7 @@ check "shipped: shebang is /usr/bin/bash -p" [ "$(head -1 "$src")" = '#!/usr/bin
 check "shipped: no root prefix" grep -qx "readonly R=''" "$src"
 check "shipped: runs as uid 0" grep -qx 'readonly OPS_UID=0' "$src"
 check "shipped: re-execs /usr/bin/bash" grep -qx 'readonly BASH_BIN=/usr/bin/bash' "$src"
-check "shipped: checks the system tools, bash included" grep -qx "readonly SYS_BINS='/usr/bin/bash /usr/bin/env /usr/bin/head /usr/bin/find /usr/bin/sed /usr/bin/readlink /usr/bin/wc'" "$src"
+check "shipped: checks the system tools, bash included" grep -qx "readonly SYS_BINS='/usr/bin/bash /usr/bin/du /usr/bin/env /usr/bin/head /usr/bin/find /usr/bin/sed /usr/bin/readlink /usr/bin/wc'" "$src"
 check "shipped: stages are bm's" grep -qx 'readonly OPERATOR=bm' "$src"
 check "shipped: no eval" not grep -Eq '(^|[^a-z_])eval([^a-z_]|$)' "$src"
 check "shipped: no sh -c / bash -c" not grep -Eq '(sh|bash) -c' "$src"
@@ -545,6 +545,12 @@ check "backup: refused below 3x the database (1 GiB db, 2.5 GiB free)" backup_re
 echo 3670016 >"$T/df-avail"
 reset
 check "backup: allowed with 3.5 GiB free" run backup
+# The files count: 3 GiB for the database and 1 MiB of them.
+mkdir -p "$R/var/lib/private/karb/karbaft/storage"
+head -c 1048576 /dev/urandom >"$R/var/lib/private/karb/karbaft/storage/f"
+echo 3145728 >"$T/df-avail"
+check "backup: refused when only the database fits" backup_refused 'need 307[3-9] MiB'
+rm -rf "$R/var/lib/private/karb/karbaft/storage"
 printf 'SQLite format 3' >"$R/var/lib/private/karb/karbaft/karb.db"
 echo 20000000 >"$T/df-avail"
 touch "$T/df-broken"
