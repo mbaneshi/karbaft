@@ -14,7 +14,7 @@ import { siteInfo } from '$lib/api/site';
 import { uploadFile } from '$lib/api/storage';
 import { Problem } from '$lib/api';
 import type { ViewNode } from '$lib/api/views';
-import { AGENT, attachedName, documentTooLarge, readPages, viewNth } from '$lib/messages/agent';
+import { AGENT, attachLimit, attachedName, documentTooLarge, readPages, viewNth } from '$lib/messages/agent';
 import { settle } from '$lib/testing/drawing';
 import { VIEWS } from '$lib/view/registry';
 import Conversation from './Conversation.svelte';
@@ -92,6 +92,27 @@ describe('conversation pattern', () => {
 		expect(screen.getByText(attachedName('offer.pdf'))).toBeInTheDocument();
 		// One message only carries it.
 		expect(screen.queryByRole('button', { name: `${AGENT.detach}: offer.pdf` })).toBeNull();
+	});
+
+	it.each([
+		[4 * 1048576, () => attachLimit(4 * 1048576)],
+		[0, () => AGENT.attachNoRoom]
+	])('says before a file is chosen what size is read now (%i)', async (document_max_bytes, said) => {
+		vi.mocked(siteInfo).mockResolvedValue({ site_name: 's', operator_name: 'o', bale_bot: false, documents: true, document_max_bytes });
+		render(Conversation, { idPrefix: 't' });
+		expect(await screen.findByText(said())).toBeInTheDocument();
+	});
+
+	it('checks a chosen file against the limit as it stands then', async () => {
+		const info = { site_name: 's', operator_name: 'o', bale_bot: false, documents: true };
+		vi.mocked(siteInfo)
+			.mockResolvedValueOnce({ ...info, document_max_bytes: 4 * 1048576 })
+			.mockResolvedValue({ ...info, document_max_bytes: 0 });
+		const { container } = render(Conversation, { idPrefix: 't' });
+		await screen.findByRole('button', { name: AGENT.attach });
+		await fireEvent.change(container.querySelector('input[type="file"]')!, { target: { files: [new File(['x'], 'a.pdf')] } });
+		await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent(AGENT.attachNoRoom));
+		expect(uploadFile).not.toHaveBeenCalled();
 	});
 
 	it('does not upload a file over what can be read now, and says the size', async () => {

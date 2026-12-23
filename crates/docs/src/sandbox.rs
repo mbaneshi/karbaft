@@ -77,11 +77,16 @@ impl Sandbox {
         self.room.unwrap_or_else(Room::now)
     }
 
-    /// The limits as they stand now: the largest file follows what is free.
+    /// The limits as they stand now: the largest file follows what is free,
+    /// and is 0 when [`Sandbox::place`] would find no room.
     pub fn limits(&self) -> Limits {
         let limits = Limits::default();
+        let room = self.room();
+        let max_input_bytes = room
+            .child_cap(MEMORY_BYTES)
+            .map_or(0, |_| room.max_input(limits.max_input_bytes));
         Limits {
-            max_input_bytes: self.room().max_input(limits.max_input_bytes),
+            max_input_bytes,
             ..limits
         }
     }

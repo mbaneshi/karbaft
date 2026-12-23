@@ -492,6 +492,13 @@ async fn the_largest_file_follows_the_free_memory_and_is_told() {
     let (_, body) = t.chat(json!({"text": "بخوان", "document": large})).await;
     assert_eq!(body["code"], "document.too_large");
 
+    // Enough for a figure, not enough to start: the screen is told nothing
+    // is read now, as the refusal would.
+    let t = site_in(true, true, room(16 * mib), vec![]).await;
+    assert_eq!(t.info(&t.cookie).await["document_max_bytes"], 0);
+    let (_, body) = t.chat(json!({"text": "بخوان", "document": "nope"})).await;
+    assert_eq!(body["code"], "document.no_room");
+
     let t = site_in(true, true, room(8 * mib), vec![]).await;
     let (status, body) = t.chat(json!({"text": "بخوان", "document": "nope"})).await;
     assert_eq!(status, StatusCode::TOO_MANY_REQUESTS, "{body}");

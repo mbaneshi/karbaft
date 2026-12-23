@@ -4,6 +4,7 @@ import {
 	AGENT as EN_AGENT,
 	AGENT_EXAMPLES as EN_AGENT_EXAMPLES,
 	attachedName as EN_attachedName,
+	attachLimit as EN_attachLimit,
 	documentNote as EN_documentNote,
 	documentTooLarge as EN_documentTooLarge,
 	readPages as EN_readPages,
@@ -60,7 +61,8 @@ export const AGENT = bilingual({
 	viewEmptyText: 'وقتی داده‌ای ثبت شود، همین‌جا دیده می‌شود.',
 	attach: 'پیوست سند',
 	attachNotice: 'متن سند فقط با همین پیام برای دستیار فرستاده می‌شود و در پرسش‌های بعدی دیده نمی‌شود. خود فایل در بخش فایل‌ها می‌ماند.',
-	detach: 'برداشتن سند'
+	detach: 'برداشتن سند',
+	attachNoRoom: 'الان فایلی خوانده نمی‌شود'
 } as const, EN_AGENT);
 
 /** Example requests offered while the conversation is empty. */
@@ -91,6 +93,11 @@ const NOTES: Record<DocumentNote, (count: number) => string> = {
 };
 /** What the reader says about a document. */
 export const documentNote = bilingual((kind: DocumentNote, count = 0) => NOTES[kind](count), EN_documentNote);
+/** Said by the attach button, before a file is chosen. */
+export const attachLimit = bilingual(
+	(bytes: number) => `تا حدود ${megabytes(bytes).toLocaleString('fa-IR')} مگابایت`,
+	EN_attachLimit
+);
 /** A file over what can be read now, before it is uploaded. */
 export const documentTooLarge = bilingual(
 	(bytes: number) => `سند باید کمتر از ${megabytes(bytes).toLocaleString('fa-IR')} مگابایت باشد.`,

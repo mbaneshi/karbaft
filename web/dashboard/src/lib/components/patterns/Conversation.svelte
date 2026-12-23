@@ -8,7 +8,7 @@
 	import EmptyState from '../EmptyState.svelte';
 	import ErrorPanel from '../ErrorPanel.svelte';
 	import Field from '../Field.svelte';
-	import { AGENT, AGENT_EXAMPLES, attachedName, documentNote, documentTooLarge, readPages, readStart, useExampleLabel, viewNth } from '$lib/messages/agent';
+	import { AGENT, AGENT_EXAMPLES, attachLimit, attachedName, documentNote, documentTooLarge, readPages, readStart, useExampleLabel, viewNth } from '$lib/messages/agent';
 	import { problemMessage } from '$lib/messages';
 	import type { ChatContext, ChatMessage, ChatReply } from '$lib/types';
 	import AnswerView from '$lib/view/AnswerView.svelte';
@@ -73,6 +73,8 @@
 	let documents = $state(false);
 	/** The largest file the server reads now. */
 	let largest = $state<number>();
+	/** Under a tenth of a megabyte is no file at all. */
+	const noRoom = $derived(largest !== undefined && largest < 104858);
 	let attached = $state<{ id: string; name: string } | null>(null);
 	let attaching = $state(false);
 	let picker = $state<HTMLInputElement>();
@@ -116,13 +118,15 @@
 		const file = input.files?.[0];
 		input.value = '';
 		if (!file) return;
-		if (largest !== undefined && file.size > largest) {
-			failure = documentTooLarge(largest);
-			return;
-		}
 		attaching = true;
 		failure = '';
 		try {
+			// The limit follows the free memory, so it is asked again.
+			await offerDocuments();
+			if (noRoom || (largest !== undefined && file.size > largest)) {
+				failure = noRoom ? AGENT.attachNoRoom : documentTooLarge(largest!);
+				return;
+			}
 			const stored = await uploadFile(file);
 			attached = { id: stored.id, name: file.name };
 		} catch (e) {
@@ -168,6 +172,7 @@
 			attached = sent;
 		} finally {
 			busy = false;
+			if (sent) void offerDocuments();
 		}
 	}
 
@@ -264,6 +269,7 @@
 					onchange={(e) => void attach(e.currentTarget)}
 				/>
 				<Button icon="file" disabled={busy} loading={attaching} onclick={() => picker?.click()}>{AGENT.attach}</Button>
+				{#if largest !== undefined}<small>{noRoom ? AGENT.attachNoRoom : attachLimit(largest)}</small>{/if}
 			{/if}
 		</div>
 	{/if}
