@@ -740,11 +740,12 @@ async fn build_parts(
     commands.register(TopupRequest::new(payments.clone()));
     // The kernel's own jobs' commands (#702): always registered, declared as
     // jobs only for the providers this site has (`kernel_jobs`).
-    commands.register(outbox::SendDue::new(
-        pool.clone(),
-        caps.clone(),
-        OUTBOX_BATCH,
-    ));
+    // Behind the morning brief's rule that one past its day never leaves.
+    commands.register(crate::brief::SendOutbox {
+        deliver: outbox::SendDue::new(pool.clone(), caps.clone(), OUTBOX_BATCH),
+        pool: pool.clone(),
+        tz: config.tz(),
+    });
     commands.register(karb_core::payment::Reconcile::new(
         payments.clone(),
         chrono::Duration::minutes(crate::pay::STALE_AFTER_MINUTES),
@@ -801,6 +802,8 @@ async fn build_parts(
         sources,
         base_url: config.base_url.clone(),
         tz: config.tz(),
+        bale: caps.has("messenger"),
+        sms: caps.has("sms"),
     });
     let subscriptions =
         karb_core::subscription::Subscriptions::new(pool.clone(), modules.subscriptions())?;

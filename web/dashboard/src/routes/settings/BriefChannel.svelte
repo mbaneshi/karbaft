@@ -5,11 +5,12 @@
 
 	const T = SETTINGS.briefChannel;
 
-	let { channel }: { channel: 'bale' | 'sms' | 'none' } = $props();
+	let { channel, ownBot }: { channel: 'bale' | 'sms' | 'none'; ownBot: boolean } = $props();
 </script>
 
 <p class="channel" data-brief-channel={channel}>
 	{T[channel]}
+	{#if channel === 'sms' && ownBot}{T.toBale}{/if}
 	<Link href="{base}/settings/notify">{T.toNotify}</Link>
 </p>
 

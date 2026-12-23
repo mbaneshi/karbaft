@@ -50,9 +50,10 @@ export const SETTINGS = {
 		saveToApply: 'Press "Save" to apply it to the site.'
 	},
 	briefChannel: {
-		bale: 'The morning brief is sent to your Bale chat.',
-		sms: 'No Bale chat is linked, so the morning brief is sent by SMS, without links.',
-		none: 'No Bale chat is linked and no mobile is set, so no brief is sent.',
+		bale: 'Tomorrow’s brief goes to your Bale chat.',
+		sms: 'Tomorrow’s brief goes by SMS, without links. A quiet day has no SMS.',
+		none: 'Tomorrow’s brief has no channel: the site has neither its own Bale bot with a chat, nor an SMS service with a mobile number.',
+		toBale: 'SMS costs money every day; to get it by Bale, link the Bale chat under "Alerts".',
 		toNotify: 'Go to "Alerts"'
 	},
 	official: {

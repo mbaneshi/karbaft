@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { page } from '$app/state';
 	import { getSettings, putSettings, schema, themeRevisions } from '$lib/api/settings';
+	import { siteOverview } from '$lib/api/overview';
 	import { NETWORK_ERROR, Problem } from '$lib/api';
 	import { Button, ErrorPanel, PageHeader, Skeleton, toasts } from '$lib/components';
 	import { fieldMessage, problemMessage } from '$lib/messages';
@@ -19,7 +20,7 @@
 	import { labelsOf } from '../preview';
 	import { SCREEN_LESSONS } from '$lib/lessons';
 	import { LessonLinks } from '$lib/components/patterns';
-	import { briefChannel, withoutBaleChat } from '../notify';
+	import { withoutBaleChat } from '../notify';
 
 	let group = $state<Group | null>(null);
 	let value = $state<Record<string, unknown>>({});
@@ -125,16 +126,16 @@
 			() => (ownBot = true)
 		);
 	});
-	// The morning brief goes by one channel, set on the notify screen: say which.
-	let channel = $state<'bale' | 'sms' | 'none' | null>(null);
+	// The morning brief goes by one channel, which the server picks: say which.
+	let brief = $state<{ channel: 'bale' | 'sms' | 'none'; ownBot: boolean } | null>(null);
 	$effect(() => {
 		if (group?.group !== 'brief') {
-			channel = null;
+			brief = null;
 			return;
 		}
-		getSettings('notify').then(
-			(n) => (channel = briefChannel(n.value)),
-			() => (channel = null)
+		siteOverview().then(
+			(o) => (brief = o.brief_channel ? { channel: o.brief_channel, ownBot: o.services.bale.own_bot } : null),
+			() => (brief = null)
 		);
 	});
 	const official = $derived(group?.group === 'notify' && ownBot === false && !value.bale_chat_id);
@@ -153,8 +154,8 @@
 	{#if official}
 		<div class="notice"><OfficialBotNotice /></div>
 	{/if}
-	{#if group.group === 'brief' && channel}
-		<BriefChannel {channel} />
+	{#if group.group === 'brief' && brief}
+		<BriefChannel {...brief} />
 	{/if}
 	{#if waiting}
 		<div class="loading" role="status" aria-busy="true">

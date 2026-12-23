@@ -1,14 +1,19 @@
-//! The owner's morning brief: one short message a day, after the hour the
-//! owner sets (site time zone), to the owner's own alert target on one
-//! channel: the linked Bale chat, or the SMS number only when no chat is
-//! linked (`notify::owner_via`). Off until switched on. It holds counts only,
-//! and by Bale dashboard links, never anything a visitor typed. No model call.
-//! An SMS costs money, so a quiet morning sends none: the quiet line goes by
-//! Bale only.
+//! The owner's morning brief: one short message a calendar day of the site,
+//! after the hour the owner sets, on one channel: the Bale chat of the alert
+//! settings, else SMS, else a chat an owner linked on the account page
+//! ([`recipients`]). A channel is used only where it can really send: Bale
+//! needs the site's own bot, SMS needs a provider and the alert number. Off until switched on. It holds counts only, and by Bale
+//! dashboard links, never anything a visitor typed. No model call. An SMS
+//! costs money, so a quiet morning sends none: the quiet line goes by Bale
+//! only.
 //!
-//! On a day whose brief was sent, the inbox's "N items wait" notice is held
-//! until that brief's window ends ([`notice_inbox`]): the number is already in
-//! the brief. A missed, failed or late brief holds nothing.
+//! A brief is queued in the outbox; one that has not left by the end of its
+//! day is dropped before any later delivery pass ([`SendOutbox`]).
+//!
+//! A brief that left and carried the inbox's number is that day's inbox
+//! notice ([`notice_inbox`]): the notice is held for a day after it left, and
+//! while a queued one is still inside its window. A brief that never left
+//! holds nothing after its window.
 //!
 //! Each number is the one its link's screen shows. A part that cannot be read
 //! costs its own line, and the message says so.
@@ -18,8 +23,9 @@
 //! server is where the modules are put together.
 //!
 //! The `brief.send` job runs every few minutes. A day is decided once, by one
-//! `brief.sent` or `brief.quiet` event written in the same transaction as the
-//! queued message, so a restart or a second run never sends it again.
+//! `brief.queued` or `brief.quiet` event written in the same transaction as
+//! the queued message, so a restart, a second run or a changed hour never
+//! sends it again.
 
 use async_trait::async_trait;
 use chrono::{DateTime, Duration, Timelike, Utc};
@@ -32,8 +38,11 @@ use karb_core::inbox::{Inbox, InboxItem, InboxSource};
 use karb_core::jalali::persian_digits;
 use karb_core::jobs::{JobDecl, Lane};
 use karb_core::module::ModuleRegistry;
-use karb_core::notify;
+use karb_core::notify::NotifySettings;
+use karb_core::outbox::{self, SendDue, SendDueInput};
+use karb_core::phone_signin;
 use karb_core::settings::{SettingsGroup, SettingsStore};
+use karb_core::types::phone::normalize_ir_mobile;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -66,7 +75,10 @@ const APPROVAL: &str = " تأیید";
 /// The inbox screen shows at most this many (`INBOX_LIMIT`), then «۱۰۰+».
 const INBOX_SHOWN: u64 = karb_core::inbox::INBOX_LIMIT as u64;
 const ENTITY: &str = "brief";
-const SENT: &str = "brief.sent";
+const QUEUED: &str = "brief.queued";
+/// How long a brief that left stands for the inbox notice: one day, and one
+/// turn of the job so the next brief is not preceded by a notice.
+const NOTICED_FOR: Duration = Duration::minutes(24 * 60 + 10);
 /// A day that had nothing to say and no quiet line to send (the switch off, or
 /// no Bale chat): decided, nothing queued.
 const QUIET_DAY: &str = "brief.quiet";
@@ -87,7 +99,7 @@ pub struct BriefSettings {
     #[schemars(extend(
         "x-label" = "گزارش صبحگاهی",
         "x-widget" = "boolean",
-        "x-hint" = "روزی یک پیام کوتاه، فقط از یک راه: اگر گفتگوی بله در «اعلان‌ها» وصل باشد از بله، وگرنه با پیامک (بدون پیوند). نام و شمارهٔ کسی در آن نیست. روزی که گزارش فرستاده شود، تا پایان سه ساعت پس از ساعت ارسال، خبر «مورد منتظر تأیید» جدا نمی‌آید؛ عددش در گزارش است."
+        "x-hint" = "روزی یک پیام کوتاه، فقط از یک راه: اگر سایت ربات بلهٔ خودش را داشته باشد و گفتگوی بله در «اعلان‌ها» وصل باشد، از بله؛ وگرنه با پیامک و بدون پیوند، اگر سرویس پیامک سایت راه افتاده و شماره ثبت شده باشد؛ و اگر پیامک ممکن نباشد، از گفتگوی بله‌ای که در صفحهٔ «حساب» وصل کرده‌اید. گفتگویی که فقط به ربات رسمی وصل است هنوز گزارش نمی‌گیرد. نام و شمارهٔ کسی در آن نیست. گزارشی که تا پایان همان روز بیرون نرود، دیگر فرستاده نمی‌شود. وقتی گزارشی با عدد صندوق برسد، تا یک شبانه‌روز خبر «مورد منتظر تأیید» جدا نمی‌آید."
     ))]
     pub enabled: bool,
     /// The hour of the day, in the site's time zone.
@@ -224,19 +236,24 @@ struct HeldDuringBrief {
 }
 
 impl HeldDuringBrief {
-    /// Whether a brief that carries the inbox's number was sent and its
-    /// window is still open.
+    /// Whether a brief that carries the inbox's number left within the last
+    /// day, or waits to leave and its window is still open.
     async fn held(&self) -> anyhow::Result<bool> {
         if !self.settings.get_typed::<BriefSettings>().await?.enabled {
             return Ok(false);
         }
+        let now = self.clock.now();
         let found: Option<i64> = sqlx::query_scalar(
-            "SELECT 1 FROM event_log
-             WHERE entity_type = 'brief' AND event = 'brief.sent'
-               AND json_extract(after, '$.inbox') = 1
-               AND json_extract(after, '$.until') > ? LIMIT 1",
+            "SELECT 1 FROM event_log e
+             JOIN outbox o ON o.id = json_extract(e.after, '$.outbox')
+             WHERE e.entity_type = 'brief' AND e.event = 'brief.queued'
+               AND json_extract(e.after, '$.inbox') = 1
+               AND ((o.status = 'sent' AND o.sent_at > ?)
+                 OR (o.status = 'pending' AND json_extract(e.after, '$.until') > ?))
+             LIMIT 1",
         )
-        .bind(to_db(self.clock.now()))
+        .bind(to_db(now - NOTICED_FOR))
+        .bind(to_db(now))
         .fetch_optional(&self.pool)
         .await?;
         Ok(found.is_some())
@@ -262,6 +279,58 @@ impl InboxSource for HeldDuringBrief {
     }
 }
 
+/// Drops the briefs of earlier days that never left: a waiting one is
+/// removed, and a failed one loses its text so it cannot be retried.
+async fn drop_stale(pool: &SqlitePool, today: &str) -> anyhow::Result<()> {
+    // Most passes have nothing that could be stale: take no write lock then.
+    let any: Option<i64> = sqlx::query_scalar(
+        "SELECT 1 FROM outbox WHERE status IN ('pending', 'failed') AND body != '' LIMIT 1",
+    )
+    .fetch_optional(pool)
+    .await?;
+    if any.is_none() {
+        return Ok(());
+    }
+    for sql in [
+        "DELETE FROM outbox WHERE status = 'pending' AND id IN
+           (SELECT json_extract(after, '$.outbox') FROM event_log
+            WHERE entity_type = 'brief' AND event = 'brief.queued'
+              AND json_extract(after, '$.date') < ?)",
+        "UPDATE outbox SET body = '' WHERE status = 'failed' AND body != '' AND id IN
+           (SELECT json_extract(after, '$.outbox') FROM event_log
+            WHERE entity_type = 'brief' AND event = 'brief.queued'
+              AND json_extract(after, '$.date') < ?)",
+    ] {
+        sqlx::query(sql).bind(today).execute(pool).await?;
+    }
+    Ok(())
+}
+
+/// `outbox.send` as this server runs it: the kernel's delivery pass, after
+/// the briefs that are past their day are dropped, so a repaired provider
+/// never flushes old ones.
+pub struct SendOutbox {
+    pub deliver: SendDue,
+    pub pool: SqlitePool,
+    pub tz: Tz,
+}
+
+#[async_trait]
+impl Command for SendOutbox {
+    const NAME: &'static str = SendDue::NAME;
+    const DESCRIPTION: &'static str = SendDue::DESCRIPTION;
+    const PERMISSION: &'static str = SendDue::PERMISSION;
+    const AUTONOMY: Autonomy = SendDue::AUTONOMY;
+    type Input = SendDueInput;
+    type Output = Value;
+
+    async fn execute(&self, ctx: &Ctx, input: SendDueInput) -> Result<Value, CommandError> {
+        let today = ctx.clock.now().with_timezone(&self.tz).date_naive();
+        drop_stale(&self.pool, &today.format("%Y-%m-%d").to_string()).await?;
+        self.deliver.execute(ctx, input).await
+    }
+}
+
 /// `brief.send`.
 pub struct SendBrief {
     pub pool: SqlitePool,
@@ -271,6 +340,66 @@ pub struct SendBrief {
     pub sources: Vec<Arc<dyn InboxSource>>,
     pub base_url: url::Url,
     pub tz: Tz,
+    /// The site has its own Bale bot.
+    pub bale: bool,
+    /// The site has an SMS provider.
+    pub sms: bool,
+}
+
+/// What a brief queued at `now` can really go to: the Bale chat and the SMS
+/// number. Bale wins when both are here ([`channel`]). `bale` says the site
+/// has its own bot, `sms` that it has an SMS provider.
+///
+/// The chat in the alert settings is the site's own bot's. One linked on the
+/// account page may belong to another bot, so it is used only when SMS is not
+/// to be had.
+pub async fn recipients(
+    pool: &SqlitePool,
+    notify: NotifySettings,
+    bale: bool,
+    sms: bool,
+    now: DateTime<Utc>,
+) -> anyhow::Result<(Option<String>, Option<String>)> {
+    let phone = notify
+        .sms_phone
+        .as_deref()
+        .filter(|_| sms)
+        .and_then(normalize_ir_mobile);
+    let mut chat = notify.bale_chat_id.filter(|c| bale && !c.is_empty());
+    if bale && chat.is_none() && phone.is_none() {
+        chat = owners_chat(pool, now).await?;
+    }
+    Ok((chat, phone))
+}
+
+/// The one channel of [`recipients`]: `bale`, `sms` or `none`.
+pub fn channel((chat, phone): &(Option<String>, Option<String>)) -> &'static str {
+    match (chat, phone) {
+        (Some(_), _) => "bale",
+        (None, Some(_)) => "sms",
+        (None, None) => "none",
+    }
+}
+
+/// The Bale chat an owner linked on the account page, the oldest owner
+/// account first.
+async fn owners_chat(pool: &SqlitePool, now: DateTime<Utc>) -> anyhow::Result<Option<String>> {
+    let owners: Vec<String> = sqlx::query_scalar(
+        "SELECT u.id FROM users u
+         JOIN user_roles ur ON ur.user_id = u.id
+         JOIN roles r ON r.id = ur.role_id
+         WHERE u.kind = 'human' AND r.name = 'admin'
+         ORDER BY u.created_at, u.id",
+    )
+    .fetch_all(pool)
+    .await?;
+    for owner in owners {
+        let chats = phone_signin::bale_chats(pool, &owner, now).await?;
+        if let Some(chat) = chats.into_iter().next() {
+            return Ok(Some(chat));
+        }
+    }
+    Ok(None)
 }
 
 #[derive(Debug, Deserialize, JsonSchema)]
@@ -294,12 +423,22 @@ fn age(oldest: Option<&str>, now: DateTime<Utc>) -> String {
 }
 
 impl SendBrief {
-    async fn decided(conn: &mut sqlx::SqliteConnection, day: &str) -> Result<bool, anyhow::Error> {
+    /// Whether `day`'s brief is decided, or one was already queued on the
+    /// calendar day `today` (the hour was changed after it).
+    async fn decided(
+        conn: &mut sqlx::SqliteConnection,
+        day: &str,
+        today: &str,
+    ) -> Result<bool, anyhow::Error> {
         let found: Option<i64> = sqlx::query_scalar(
             "SELECT 1 FROM event_log
-             WHERE entity_type = 'brief' AND entity_id = ? LIMIT 1",
+             WHERE entity_type = 'brief'
+               AND (entity_id = ?
+                 OR (event = 'brief.queued' AND json_extract(after, '$.date') = ?))
+             LIMIT 1",
         )
         .bind(day)
+        .bind(today)
         .fetch_optional(conn)
         .await?;
         Ok(found.is_some())
@@ -325,8 +464,8 @@ impl SendBrief {
         .await?)
     }
 
-    /// What waits now, and whether the inbox was read in full. A module that
-    /// is off is left out; a part that cannot be read is named as unread.
+    /// What waits now, and whether it includes the inbox's full number. A
+    /// module that is off is left out; a part that cannot be read is named as unread.
     async fn lines(&self, now: DateTime<Utc>, today: &str) -> (Vec<Line>, bool) {
         let mut lines = Vec::new();
         let mut unread = false;
@@ -392,7 +531,7 @@ impl SendBrief {
             tracing::warn!("morning brief: a part could not be read");
             lines.push(Line::unread());
         }
-        (lines, inbox_read)
+        (lines, inbox_read && waiting > 0)
     }
 
     fn message(&self, lines: &[Line]) -> anyhow::Result<String> {
@@ -422,17 +561,17 @@ impl SendBrief {
 impl Command for SendBrief {
     const NAME: &'static str = "brief.send";
     const DESCRIPTION: &'static str =
-        "Sends the owner the morning brief, once a day, if it is switched on and due.";
+        "Queues the owner's morning brief, once a day, if it is switched on and due.";
     const PERMISSION: &'static str = "brief:system";
     const AUTONOMY: Autonomy = Autonomy::Never;
     type Input = SendBriefInput;
     type Output = Value;
 
     /// Nothing is written while the brief is off, outside its hours, or while
-    /// no alert channel is set up (a channel linked within the window still
+    /// no channel can send (one set up within the window still
     /// gets today's).
     async fn execute(&self, ctx: &Ctx, _: SendBriefInput) -> Result<Value, CommandError> {
-        let nothing = json!({"sent": 0});
+        let nothing = json!({"queued": 0});
         let settings: BriefSettings = self.settings.get_typed().await?;
         if !settings.enabled {
             return Ok(nothing);
@@ -457,12 +596,12 @@ impl Command for SendBrief {
         let until = to_db(now + Duration::seconds(i64::from(WINDOW_HOURS * 3600 - into)));
         {
             let mut conn = self.pool.acquire().await.map_err(anyhow::Error::from)?;
-            if Self::decided(&mut conn, &day).await? {
+            if Self::decided(&mut conn, &day, &today).await? {
                 return Ok(nothing);
             }
         }
         // Read before the write lock: the inbox reads on its own connections.
-        let (lines, inbox_read) = self.lines(now, &today).await;
+        let (lines, inbox) = self.lines(now, &today).await;
         // The Bale text and the SMS text; which one goes is decided below. The
         // quiet line has no SMS text.
         let texts = if !lines.is_empty() {
@@ -472,38 +611,33 @@ impl Command for SendBrief {
         } else {
             None
         };
-        let has_sms = self
-            .settings
-            .get_typed::<notify::NotifySettings>()
-            .await?
-            .sms_phone
-            .is_some_and(|p| !p.trim().is_empty());
+        let notify = self.settings.get_typed().await?;
+        let (chat, phone) = recipients(&self.pool, notify, self.bale, self.sms, now).await?;
         let mut tx = self
             .pool
             .begin_with("BEGIN IMMEDIATE")
             .await
             .map_err(anyhow::Error::from)?;
-        if Self::decided(&mut tx, &day).await? {
+        if Self::decided(&mut tx, &day, &today).await? {
             return Ok(nothing);
         }
-        // One channel: Bale, and SMS only when no Bale chat is linked.
-        let mut sent = false;
+        // One channel: Bale, and SMS only when Bale is not to be had.
+        let mut message = None;
         if let Some((bale, sms)) = &texts {
-            sent = notify::owner_via(&mut tx, ctx, bale, true, false).await?;
-            if !sent {
-                match sms {
-                    Some(sms) => {
-                        sent = notify::owner_via(&mut tx, ctx, sms, false, true).await?;
-                        if !sent {
-                            return Ok(nothing);
-                        }
-                    }
-                    // A quiet day with only an SMS number: decided, unsent.
-                    None if has_sms => {}
-                    None => return Ok(nothing),
-                }
-            }
+            message = match (&chat, &phone, sms) {
+                (Some(chat), ..) => Some(("bale", chat, bale)),
+                (None, Some(phone), Some(sms)) => Some(("sms", phone, sms)),
+                // A quiet day with only SMS: decided, nothing queued.
+                (None, Some(_), None) => None,
+                (None, None, _) => return Ok(nothing),
+            };
         }
+        let id = match message {
+            Some((channel, recipient, body)) => {
+                Some(outbox::enqueue(&mut tx, ctx, channel, recipient, body).await?)
+            }
+            None => None,
+        };
         eventlog::append(
             &mut tx,
             ctx,
@@ -511,19 +645,21 @@ impl Command for SendBrief {
             NewEvent {
                 entity_type: ENTITY,
                 entity_id: &day,
-                event: if sent { SENT } else { QUIET_DAY },
+                event: if id.is_some() { QUEUED } else { QUIET_DAY },
                 before: None,
                 after: Some(json!({
                     "lines": lines.len(),
-                    "inbox": inbox_read,
+                    "inbox": inbox,
                     "until": until,
+                    "date": today,
+                    "outbox": id,
                 })),
                 changed: None,
             },
         )
         .await?;
         tx.commit().await.map_err(anyhow::Error::from)?;
-        Ok(json!({ "sent": i64::from(sent) }))
+        Ok(json!({ "queued": i64::from(id.is_some()) }))
     }
 }
 

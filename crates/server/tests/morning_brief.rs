@@ -8,7 +8,7 @@
 use async_trait::async_trait;
 use chrono::{DateTime, Timelike, Utc};
 use karb_core::auth::{Actor, ActorKind};
-use karb_core::capability::Capabilities;
+use karb_core::capability::{Capabilities, FakeMessenger, FakeSms};
 use karb_core::clock::{FixedClock, to_db};
 use karb_core::config::Config;
 use karb_core::ctx::Ctx;
@@ -51,11 +51,20 @@ fn at(now: &str) -> Ctx {
 }
 
 async fn boot(config: Config) -> AppState {
+    boot_with(config, providers()).await
+}
+
+/// A Bale bot and an SMS provider, both fake.
+fn providers() -> Capabilities {
+    Capabilities::default()
+        .with_messenger(Arc::new(FakeMessenger::default()))
+        .with_sms(Arc::new(FakeSms::default()))
+}
+
+async fn boot_with(config: Config, caps: Capabilities) -> AppState {
     let mut modules: Vec<Box<dyn Module>> = vec![Box::new(SiteModule)];
     modules.extend(karb_modules::all());
-    build_state(config, modules, Capabilities::default())
-        .await
-        .unwrap()
+    build_state(config, modules, caps).await.unwrap()
 }
 
 async fn run(state: &AppState, now: &str, command: &str, input: Value) -> Value {
@@ -535,10 +544,13 @@ async fn a_late_hour_has_its_three_hours_across_midnight_and_sends_once() {
     // 00:30 belongs to the same window: not a second one.
     send(&state, "2026-12-23T21:00:00Z").await;
     assert_eq!(briefs(&state).await.len(), 1);
-    // 02:00 is past it; 23:00 on the 24th is the next.
+    // 02:00 is past it. 23:00 on the 24th is the calendar day that already
+    // had one at 01:30; 23:00 on the 25th is the next.
     send(&state, "2026-12-23T22:30:00Z").await;
     assert_eq!(briefs(&state).await.len(), 1);
     send(&state, "2026-12-24T19:30:00Z").await;
+    assert_eq!(briefs(&state).await.len(), 1);
+    send(&state, "2026-12-25T19:30:00Z").await;
     assert_eq!(briefs(&state).await.len(), 2);
 }
 
@@ -639,5 +651,193 @@ async fn every_brief_says_how_to_stop_it_within_the_limits() {
         let text = briefs(&state).await.remove(0);
         assert!(text.ends_with(STOP), "{text}");
         assert!(text.encode_utf16().count() <= limit, "{text}");
+    }
+}
+
+async fn set(state: &AppState, group: &str, version: i64, value: Value) {
+    run(
+        state,
+        EIGHT,
+        "settings.update",
+        json!({"group": group, "version": version, "value": value}),
+    )
+    .await;
+}
+
+/// `(status, body)` of every queued brief.
+async fn rows(state: &AppState) -> Vec<(String, String)> {
+    sqlx::query_as("SELECT status, body FROM outbox WHERE channel IN ('bale', 'sms')")
+        .fetch_all(&state.pool)
+        .await
+        .unwrap()
+}
+
+#[tokio::test]
+async fn nothing_is_queued_for_a_channel_the_site_cannot_send_on() {
+    let both = json!({"bale_chat_id": "777", "sms_phone": PHONE});
+    let dir = tempfile::tempdir().unwrap();
+    let state = boot_with(Config::minimal(dir.path()), Capabilities::default()).await;
+    set(&state, "notify", 0, both).await;
+    switch_on(&state, false).await;
+    waiting_work(&state).await;
+    send(&state, EIGHT).await;
+    assert!(rows(&state).await.is_empty());
+    drop(state);
+    // The day was not decided: a provider set up within the window sends it,
+    // here by SMS since there is still no bot.
+    let caps = Capabilities::default().with_sms(Arc::new(FakeSms::default()));
+    let state = boot_with(Config::minimal(dir.path()), caps).await;
+    send(&state, "2026-12-23T04:40:00Z").await;
+    assert_eq!(channels(&state).await, ["sms"]);
+}
+
+#[tokio::test]
+async fn a_brief_that_did_not_leave_on_its_day_never_leaves() {
+    let dir = tempfile::tempdir().unwrap();
+    let messenger = Arc::new(FakeMessenger::default());
+    messenger
+        .down
+        .store(true, std::sync::atomic::Ordering::SeqCst);
+    let caps = Capabilities::default().with_messenger(messenger.clone());
+    let state = boot_with(Config::minimal(dir.path()), caps).await;
+    set(&state, "notify", 0, json!({"bale_chat_id": "777"})).await;
+    switch_on(&state, true).await;
+    send(&state, EIGHT).await;
+    run(&state, EIGHT, "outbox.send", json!({})).await;
+    assert_eq!(rows(&state).await[0].0, "pending");
+    // The bot is back the next morning: yesterday's brief is gone.
+    messenger
+        .down
+        .store(false, std::sync::atomic::Ordering::SeqCst);
+    run(&state, "2026-12-24T04:00:00Z", "outbox.send", json!({})).await;
+    assert!(messenger.sent.lock().unwrap().is_empty());
+    assert!(rows(&state).await.is_empty());
+}
+
+#[tokio::test]
+async fn a_failed_brief_of_an_earlier_day_cannot_be_retried() {
+    let dir = tempfile::tempdir().unwrap();
+    let state = site(dir.path()).await;
+    switch_on(&state, true).await;
+    send(&state, EIGHT).await;
+    sqlx::query("UPDATE outbox SET status = 'failed'")
+        .execute(&state.pool)
+        .await
+        .unwrap();
+    // The same day keeps its text, the next day does not.
+    run(&state, "2026-12-23T12:00:00Z", "outbox.send", json!({})).await;
+    assert!(!rows(&state).await[0].1.is_empty());
+    run(&state, "2026-12-24T04:00:00Z", "outbox.send", json!({})).await;
+    assert_eq!(rows(&state).await, [("failed".to_owned(), String::new())]);
+}
+
+#[tokio::test]
+async fn a_brief_that_left_stands_for_the_days_inbox_notice() {
+    let dir = tempfile::tempdir().unwrap();
+    let state = site(dir.path()).await;
+    switch_on(&state, false).await;
+    waiting_draft(&state).await;
+    send(&state, EIGHT).await;
+    run(&state, EIGHT, "outbox.send", json!({})).await;
+    assert_eq!(rows(&state).await[0].0, "sent");
+    // Well after the window, and up to a day and ten minutes later.
+    assert_eq!(noticeable(&state, "2026-12-23T12:00:00Z").await, 0);
+    assert_eq!(noticeable(&state, "2026-12-24T04:39:00Z").await, 0);
+    assert_eq!(noticeable(&state, "2026-12-24T04:40:00Z").await, 1);
+}
+
+#[tokio::test]
+async fn a_brief_without_the_inboxs_number_holds_no_notice() {
+    let dir = tempfile::tempdir().unwrap();
+    let state = site(dir.path()).await;
+    switch_on(&state, true).await;
+    send(&state, EIGHT).await;
+    run(&state, EIGHT, "outbox.send", json!({})).await;
+    assert_eq!(noticeable(&state, EIGHT).await, 1);
+}
+
+/// An owner account with a live chat link, as the account page leaves it.
+async fn linked_owner(state: &AppState, external_ref: &str, expires: &str) {
+    let id = karb_core::auth::create_user(&state.pool, "boss", "a long enough password", "admin")
+        .await
+        .unwrap()
+        .sub;
+    sqlx::query(
+        "INSERT INTO chat_link (id, user_id, external_ref, token_hash, created_at, expires_at)
+         VALUES ('c1', ?, ?, 'h', '2026-12-01T00:00:00.000Z', ?)",
+    )
+    .bind(id)
+    .bind(external_ref)
+    .bind(to_db(time(expires)))
+    .execute(&state.pool)
+    .await
+    .unwrap();
+}
+
+#[tokio::test]
+async fn an_owners_linked_chat_is_used_when_the_setting_is_empty() {
+    for (expires, sent) in [("2027-01-01T00:00:00Z", 1), ("2026-12-01T00:00:00Z", 0)] {
+        let dir = tempfile::tempdir().unwrap();
+        let state = boot(Config::minimal(dir.path())).await;
+        linked_owner(&state, "bale:555", expires).await;
+        switch_on(&state, true).await;
+        send(&state, EIGHT).await;
+        let to: Vec<(String, String)> = sqlx::query_as("SELECT channel, recipient FROM outbox")
+            .fetch_all(&state.pool)
+            .await
+            .unwrap();
+        assert_eq!(to.len(), sent, "{expires}");
+        assert!(to.iter().all(|(c, r)| c == "bale" && r == "555"), "{to:?}");
+    }
+}
+
+#[tokio::test]
+async fn a_changed_hour_never_brings_a_second_brief_that_day() {
+    let dir = tempfile::tempdir().unwrap();
+    let state = site(dir.path()).await;
+    set(
+        &state,
+        "brief",
+        0,
+        json!({"enabled": true, "hour": 23, "quiet_line": true}),
+    )
+    .await;
+    // 01:30 on the 24th: the late window of the 23rd.
+    send(&state, "2026-12-23T22:00:00Z").await;
+    assert_eq!(briefs(&state).await.len(), 1);
+    set(
+        &state,
+        "brief",
+        1,
+        json!({"enabled": true, "hour": 8, "quiet_line": true}),
+    )
+    .await;
+    // 08:00 and, after another change, 10:00 on the same 24th.
+    send(&state, "2026-12-24T04:30:00Z").await;
+    set(
+        &state,
+        "brief",
+        2,
+        json!({"enabled": true, "hour": 10, "quiet_line": true}),
+    )
+    .await;
+    send(&state, "2026-12-24T06:30:00Z").await;
+    assert_eq!(briefs(&state).await.len(), 1);
+}
+
+/// An account-page link may belong to another bot than the site's, so SMS
+/// comes first where it can send.
+#[tokio::test]
+async fn sms_comes_before_a_chat_linked_on_the_account_page() {
+    let bot_only = || Capabilities::default().with_messenger(Arc::new(FakeMessenger::default()));
+    for (caps, channel) in [(providers(), "sms"), (bot_only(), "bale")] {
+        let dir = tempfile::tempdir().unwrap();
+        let state = boot_with(Config::minimal(dir.path()), caps).await;
+        set(&state, "notify", 0, json!({"sms_phone": PHONE})).await;
+        linked_owner(&state, "bale:555", "2027-01-01T00:00:00Z").await;
+        switch_on(&state, false).await;
+        waiting_work(&state).await;
+        send(&state, EIGHT).await;
+        assert_eq!(channels(&state).await, [channel]);
     }
 }
