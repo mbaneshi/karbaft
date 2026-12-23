@@ -37,12 +37,22 @@ describe('service notice', () => {
 		await fireEvent.click(screen.getByRole('button', { name: CRM.noticePreview('۱') }));
 		await screen.findByTestId('notice-preview');
 		const calls = (name: string) => vi.mocked(runCommand).mock.calls.filter((c) => c[0] === name);
-		await fireEvent.click(screen.getByRole('button', { name: CRM.noticeSend }));
+		const sendName = CRM.noticeSend('۱');
+		// A changed text greys the preview and takes its button away until it is asked for again.
+		await fireEvent.click(screen.getByRole('button', { name: CRM.noticeName }));
+		expect(screen.getByRole('textbox', { name: CRM.noticeText })).toHaveValue('سلام' + CRM.noticeNameToken);
+		expect(screen.getByTestId('notice-preview')).toHaveClass('stale');
+		expect(screen.getByRole('button', { name: sendName })).toBeDisabled();
+		expect(screen.getByText(CRM.noticeStale)).toBeInTheDocument();
+		await fireEvent.click(screen.getByRole('button', { name: CRM.noticePreview('۱') }));
+		await vi.waitFor(() => expect(screen.getByRole('button', { name: sendName })).toBeEnabled());
+		expect(screen.getByTestId('notice-preview')).not.toHaveClass('stale');
+		await fireEvent.click(screen.getByRole('button', { name: sendName }));
 		expect(calls('crm.notice.send')).toHaveLength(0);
-		await fireEvent.click(screen.getAllByRole('button', { name: CRM.noticeSend }).at(-1)!);
+		await fireEvent.click(screen.getAllByRole('button', { name: sendName }).at(-1)!);
 		await screen.findByTestId('notice-result');
 		expect(calls('crm.notice.send')).toHaveLength(1);
-		expect(calls('crm.notice.send')[0][1]).toMatchObject({ body: 'سلام', businesses: ['b1'], confirmed: 1 });
+		expect(calls('crm.notice.send')[0][1]).toMatchObject({ body: 'سلام' + CRM.noticeNameToken, businesses: ['b1'], confirmed: 1 });
 		await fireEvent.click(screen.getByRole('button', { name: CRM.noticeStop }));
 		expect(calls('crm.notice.stop')[0][1]).toEqual({ key: 'k' });
 	});

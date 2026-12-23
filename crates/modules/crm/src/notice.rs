@@ -250,7 +250,9 @@ fn message(
     settings: &crate::OutreachSettings,
 ) -> Result<(&'static str, String, String), &'static str> {
     let (channel, to) = client.way.clone()?;
-    let body = body.replace("{name}", &client.name);
+    let body = body
+        .replace("{نام}", &client.name)
+        .replace("{name}", &client.name);
     let body = match channel {
         "sms" => {
             if settings.optout_line.trim().is_empty() {
@@ -309,7 +311,7 @@ impl Command for ClientList {
 pub struct PreviewInput {
     #[serde(default)]
     pub kind: Kind,
-    /// The message; `{name}` is filled with the business's name.
+    /// The message; `{نام}` or `{name}` is filled with the business's name.
     pub body: String,
     pub businesses: Vec<String>,
     /// The price of one SMS part, when it differs from the remembered one.

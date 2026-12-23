@@ -171,7 +171,7 @@ async fn states(t: &T) -> Vec<(String, String, String)> {
 }
 
 fn confirm(key: &str, ids: &[&String]) -> Value {
-    json!({"key": key, "body": "سلام {name}", "businesses": ids, "confirmed": ids.len(),
+    json!({"key": key, "body": "سلام {نام}", "businesses": ids, "confirmed": ids.len(),
            "sms_part_rial": 900})
 }
 

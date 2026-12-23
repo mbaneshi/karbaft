@@ -9,7 +9,8 @@
 	/**
 	 * One message to several clients. Nothing goes out by itself: the person
 	 * picks the kind and the clients, reads the preview and confirms once.
-	 * Changing anything throws the preview away. Confirmed messages go out a
+	 * Changing anything greys the preview out until it is asked for again.
+	 * Confirmed messages go out a
 	 * few at a time; the list below says who got it and can be stopped. A
 	 * channel is only a name here: a new one needs no change on this screen.
 	 */
@@ -43,6 +44,9 @@
 	let body = $state('');
 	let price = $state<number | null>(null);
 	let preview = $state<Preview | null>(null);
+	/** What the preview was asked for: anything else makes it out of date. */
+	let previewOf = $state('');
+	let textarea = $state<HTMLTextAreaElement>();
 	let confirming = $state(false);
 	let busy = $state(false);
 	let messages = $state<Sent[]>([]);
@@ -75,23 +79,28 @@
 		refresh().catch(() => undefined);
 	});
 
-	/** A changed kind, text or choice needs a new preview. */
-	function changed() {
-		preview = null;
+	/** Puts the name's placeholder where the cursor is. */
+	function addName() {
+		const at = textarea?.selectionStart ?? body.length;
+		const end = textarea?.selectionEnd ?? at;
+		body = body.slice(0, at) + CRM.noticeNameToken + body.slice(end);
+		textarea?.focus();
 	}
 
 	function chooseShown() {
 		for (const c of shown) if (c.channel) chosen[c.business] = true;
-		changed();
 	}
 
 	const input = () => ({ kind, body, businesses: picked, ...(price == null ? {} : { sms_part_rial: price }) });
+	const stale = $derived(!!preview && previewOf !== JSON.stringify(input()));
 
 	async function see() {
 		failure = '';
 		busy = true;
 		try {
-			preview = await runCommand<Preview>('crm.notice.preview', input());
+			const asked = input();
+			preview = await runCommand<Preview>('crm.notice.preview', asked);
+			previewOf = JSON.stringify(asked);
 		} catch (e) {
 			failure = message(e);
 		} finally {
@@ -101,7 +110,7 @@
 
 	async function send() {
 		confirming = false;
-		if (!preview) return;
+		if (!preview || stale) return;
 		failure = '';
 		busy = true;
 		try {
@@ -145,7 +154,7 @@
 {:else}
 	<section class="box" aria-labelledby="notice-who">
 		<h2 id="notice-who">{CRM.noticeWho}</h2>
-		<Select id="notice-kind" label={CRM.noticeKind} bind:value={kind} hint={CRM.noticeKindHint} options={[{ value: 'service', label: CRM.noticeKinds.service }, { value: 'offer', label: CRM.noticeKinds.offer }]} onchange={() => ((chosen = {}), changed())} />
+		<Select id="notice-kind" label={CRM.noticeKind} bind:value={kind} hint={CRM.noticeKindHint} options={[{ value: 'service', label: CRM.noticeKinds.service }, { value: 'offer', label: CRM.noticeKinds.offer }]} onchange={() => (chosen = {})} />
 		<div class="row">
 			{#if trades.length > 0}
 				<Select id="notice-trade" label={CRM.noticeTrade} bind:value={trade} options={[{ value: '', label: CRM.noticeAllTrades }, ...trades.map((t) => ({ value: t, label: t }))]} />
@@ -155,7 +164,7 @@
 		<ul>
 			{#each shown as c (c.business)}
 				<li>
-					<Checkbox id="notice-{c.business}" label={c.name} disabled={!c.channel} checked={!!chosen[c.business]} onchange={(on) => ((chosen[c.business] = on), changed())} />
+					<Checkbox id="notice-{c.business}" label={c.name} disabled={!c.channel} checked={!!chosen[c.business]} onchange={(on) => (chosen[c.business] = on)} />
 					<Badge tone={c.channel ? 'info' : 'warning'}>{c.channel ? channelName(c.channel) : why(c.why ?? '')}</Badge>
 				</li>
 			{/each}
@@ -165,15 +174,17 @@
 	<section class="box">
 		<Field id="notice-body" label={CRM.noticeText} hint={CRM.noticeTextHint}>
 			{#snippet control({ id, describedby })}
-				<textarea {id} aria-describedby={describedby} rows="4" maxlength="600" bind:value={body} oninput={changed}></textarea>
+				<textarea {id} aria-describedby={describedby} rows="6" maxlength="600" bind:this={textarea} bind:value={body}></textarea>
 			{/snippet}
 		</Field>
+		<Button onclick={addName}>{CRM.noticeName}</Button>
 		<NumberField id="notice-price" label={CRM.noticePrice} bind:value={price} min={0} steppers={false} />
 		<Button disabled={busy || !body.trim() || picked.length === 0} onclick={see}>{CRM.noticePreview(faDigits(picked.length))}</Button>
 	</section>
 
 	{#if preview}
-		<section class="box" data-testid="notice-preview">
+		{#if stale}<p class="hint" role="status">{CRM.noticeStale}</p>{/if}
+		<section class="box preview" class:stale data-testid="notice-preview" aria-label={CRM.noticePreviewTitle}>
 			<p>{CRM.noticeCount(faDigits(preview.recipients.length))}</p>
 			{#if preview.sms_parts > 0}
 				<p>{CRM.noticeCost(faDigits(preview.sms_parts), preview.cost_rial == null ? null : faDigits(preview.cost_rial))}</p>
@@ -190,7 +201,7 @@
 					{#each preview.left_out as l, i (i)}<li>{l.name}: {why(l.why)}</li>{/each}
 				</ul>
 			{/if}
-			<Button disabled={busy || preview.recipients.length === 0} onclick={() => (confirming = true)}>{CRM.noticeSend}</Button>
+			<Button variant="primary" disabled={busy || stale || preview.recipients.length === 0} onclick={() => (confirming = true)}>{CRM.noticeSend(faDigits(preview.recipients.length))}</Button>
 		</section>
 	{/if}
 {/if}
@@ -219,7 +230,7 @@
 {/if}
 
 <Dialog bind:open={confirming} title={CRM.noticeConfirm(faDigits(preview?.recipients.length ?? 0))}>
-	<Button onclick={send}>{CRM.noticeSend}</Button>
+	<Button variant="primary" onclick={send}>{CRM.noticeSend(faDigits(preview?.recipients.length ?? 0))}</Button>
 </Dialog>
 
 <style>
@@ -253,8 +264,23 @@
 		align-items: center;
 		gap: 0.6rem;
 	}
+	/* The field takes the column, not the width of its own content. */
+	.box :global(.kit-field:has(textarea)) {
+		justify-self: stretch;
+	}
+	.preview {
+		justify-self: stretch;
+		padding: var(--space-inset-card);
+		border: 1px solid var(--color-border-default);
+		border-radius: var(--radius-card);
+	}
+	.preview.stale {
+		opacity: 0.45;
+		filter: grayscale(1);
+	}
 	textarea {
-		width: min(100%, 32rem);
+		box-sizing: border-box;
+		width: 100%;
 		font: inherit;
 		padding: 0.6rem;
 		border: 1px solid var(--color-border-default);

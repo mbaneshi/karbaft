@@ -40,7 +40,7 @@ async function show(page: Page, mode: (typeof MODES)[number]) {
 		await page.route(`**/v1/commands/crm.notice.${command}`, (route) => route.fulfill({ json }));
 	await open(page, '/crm/notice', mode);
 	await page.getByRole('button', { name: 'انتخاب همهٔ این‌ها' }).click();
-	await page.getByRole('textbox', { name: 'متن پیام' }).fill('سلام، {name} عزیز. سرور شنبه ساعت ۲ بامداد ده دقیقه خاموش می‌شود.');
+	await page.getByRole('textbox', { name: 'متن پیام' }).fill('سلام، {نام} عزیز. سرور شنبه ساعت ۲ بامداد ده دقیقه خاموش می‌شود.');
 	await page.getByRole('button', { name: 'پیش‌نمایش برای ۲ مشتری' }).click();
 	await page.getByTestId('notice-preview').waitFor();
 	await page.getByTestId('notice-result').waitFor();
