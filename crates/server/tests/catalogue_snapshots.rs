@@ -12,7 +12,12 @@
 //! block, variant or prop) refreshes them with
 //! `UPDATE_GOLDEN=1 cargo test -p karb-server --test catalogue_snapshots`
 //! and says so in its pull request.
-#![cfg(all(feature = "leads", feature = "appointments", feature = "shop"))]
+#![cfg(all(
+    feature = "leads",
+    feature = "appointments",
+    feature = "shop",
+    feature = "licenses"
+))]
 
 use karb_core::config::Config;
 use karb_core::site::blocks::block_translatable;
