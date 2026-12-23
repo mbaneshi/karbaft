@@ -14,9 +14,10 @@ pub mod redact;
 pub mod sms;
 
 pub use ai::{
-    AiProvider, AiRequest, AiResponse, AiSender, AiUsage, FakeAi, Message, Role, ToolCall, ToolSpec,
+    AiProvider, AiRequest, AiResponse, AiSender, AiUsage, FakeAi, Message, Picture, Role, ToolCall,
+    ToolSpec,
 };
-pub use gate::{AiCall, AiGate, AiGateError, AiMode, AiSettings};
+pub use gate::{AiCall, AiGate, AiGateError, AiMode, AiSettings, PICTURE_UNIT};
 pub use messenger::{FakeMessenger, MessengerProvider, MessengerSender, Update};
 pub use payments::{
     FakePayments, Inquiry, PaymentError, PaymentEvent, PaymentProvider, PaymentStart, Refund,

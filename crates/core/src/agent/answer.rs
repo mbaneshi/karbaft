@@ -10,7 +10,7 @@
 //! turn. `view__show` is a tool of the turn and not a command: a view
 //! writes nothing and can run nothing.
 
-use crate::capability::{ToolCall, ToolSpec};
+use crate::capability::{Picture, ToolCall, ToolSpec};
 use crate::command::FieldErrors;
 use crate::site::change::{ChangeOp, one};
 use crate::site::node::Node;
@@ -49,6 +49,8 @@ pub type Choices = BTreeMap<String, Vec<Choice>>;
 #[derive(Debug, Clone, Default)]
 pub struct TurnOptions {
     pub views: Option<Choices>,
+    /// Pictures the person attached to this turn's message, loaded.
+    pub pictures: Vec<Picture>,
 }
 
 /// The sentences added to the system prompt of a turn that can draw views.

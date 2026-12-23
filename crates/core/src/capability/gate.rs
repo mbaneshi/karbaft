@@ -31,7 +31,7 @@ pub enum AiMode {
 /// that never saved it is `online`.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
-#[schemars(extend("x-order" = ["mode"]))]
+#[schemars(extend("x-order" = ["mode", "pictures"]))]
 pub struct AiSettings {
     #[serde(default)]
     #[schemars(extend(
@@ -39,12 +39,21 @@ pub struct AiSettings {
         "x-hint" = "خاموش: هیچ متنی برای مدل فرستاده نمی‌شود. روشن: متن پس از پوشاندن شماره‌ها و ایمیل‌ها برای سرویس هوش مصنوعی فرستاده می‌شود. فقط مدل محلی: متن فقط به مدلی می‌رسد که روی سرور خود این سایت اجرا می‌شود."
     ))]
     pub mode: AiMode,
+    #[serde(default)]
+    #[schemars(extend(
+        "x-label" = "خواندن تصویر",
+        "x-hint" = "تصویری که در گفت‌وگو پیوست می‌کنید همان‌طور که هست برای مدل آنلاین فرستاده می‌شود و نام یا شماره‌ای که داخل آن باشد پوشانده نمی‌شود. با روشن کردن این گزینه این را می‌پذیرید."
+    ))]
+    pub pictures: bool,
 }
+
+/// The price-list unit of one picture in one model call (capability `ai`).
+pub const PICTURE_UNIT: &str = "picture";
 
 impl SettingsGroup for AiSettings {
     const GROUP: &'static str = "ai";
     const LABEL: &'static str = "هوش مصنوعی";
-    const AUDIT_VALUES: &'static [&'static str] = &["mode"];
+    const AUDIT_VALUES: &'static [&'static str] = &["mode", "pictures"];
 }
 
 /// One model call.
@@ -71,6 +80,12 @@ pub enum AiGateError {
     /// local: nothing was held or called.
     #[error("this site uses a local model only and none is configured")]
     NoLocalModel,
+    /// The request carries a picture and `ai.pictures` is off.
+    #[error("reading pictures is switched off for this site")]
+    PicturesOff,
+    /// The request carries a picture and the site is `local_only`.
+    #[error("this site uses a local model only and no picture is sent")]
+    PicturesLocalOnly,
     /// The wallet refused the hold: nothing was called.
     #[error(transparent)]
     Wallet(WalletError),
@@ -142,14 +157,22 @@ impl AiGate {
     /// [`AiGate::call`] asks this itself; a caller with work to set up
     /// first can ask before it starts.
     pub async fn check(&self) -> Result<(), AiGateError> {
-        self.admitted().await.map(drop)
+        self.admitted(false).await.map(drop)
+    }
+
+    /// [`AiGate::check`] for a call that carries a picture, asked before
+    /// any file is read for it.
+    pub async fn check_pictures(&self) -> Result<(), AiGateError> {
+        self.admitted(true).await.map(drop)
     }
 
     /// The decision: the providers a call may reach under the site's setting.
-    async fn admitted(&self) -> Result<AiSender, AiGateError> {
+    async fn admitted(&self, pictures: bool) -> Result<AiSender, AiGateError> {
         let settings: AiSettings = self.settings.get_typed().await?;
         match settings.mode {
             AiMode::Off => Err(AiGateError::Off),
+            AiMode::LocalOnly if pictures => Err(AiGateError::PicturesLocalOnly),
+            AiMode::Online if pictures && !settings.pictures => Err(AiGateError::PicturesOff),
             AiMode::Online => Ok(self.sender.clone()),
             AiMode::LocalOnly => {
                 let local = self.sender.local_only();
@@ -172,7 +195,15 @@ impl AiGate {
         call: AiCall,
         r: &mut Redactor,
     ) -> Result<AiResponse, AiGateError> {
-        let sender = self.admitted().await?;
+        // Only a picture with its bytes is sent; a stored one is not.
+        let images = call
+            .request
+            .messages
+            .iter()
+            .flat_map(|m| &m.pictures)
+            .filter(|p| !p.bytes.is_empty())
+            .count() as i64;
+        let sender = self.admitted(images > 0).await?;
         let AiCall {
             request,
             turn_ref,
@@ -180,8 +211,9 @@ impl AiGate {
             conversation_id,
             owner,
         } = call;
-        let failed = |category, latency_ms| {
-            Invocation::failed(
+        let failed = |category, latency_ms| Invocation {
+            images,
+            ..Invocation::failed(
                 &turn_ref,
                 call_index,
                 &conversation_id,
@@ -194,7 +226,9 @@ impl AiGate {
         let (prices, _) = wallet::prices(&self.pool, self.config_prices.as_deref()).await?;
         let purse = WalletCtx::new(&self.pool, ctx);
         let hold_ref = format!("ai:{turn_ref}:{call_index}");
-        let held = match wallet::hold(&purse, AI_CAPABILITY, &hold_ref, prices.ai_hold_rial).await {
+        let pictures_rial = prices.unit_charge(AI_CAPABILITY, PICTURE_UNIT, images as f64);
+        let hold_rial = prices.ai_hold_rial.saturating_add(pictures_rial);
+        let held = match wallet::hold(&purse, AI_CAPABILITY, &hold_ref, hold_rial).await {
             Ok(held) => held,
             Err(e) => {
                 if matches!(e, WalletError::InsufficientFunds { .. }) {
@@ -221,7 +255,7 @@ impl AiGate {
         };
         let latency_ms = i64::try_from(started.elapsed().as_millis()).ok();
         let usage = resp.usage.as_ref();
-        let list_price_rial = prices.ai_charge(usage);
+        let list_price_rial = prices.ai_charge(usage).saturating_add(pictures_rial);
         let mut row = Invocation {
             provider: usage.map(|u| u.provider.clone()),
             model: usage.map(|u| u.model.clone()),

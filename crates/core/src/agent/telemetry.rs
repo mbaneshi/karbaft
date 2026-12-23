@@ -94,7 +94,7 @@ pub struct Invocation {
     pub cached_tokens: Option<i64>,
     pub reasoning_tokens: Option<i64>,
     pub estimated_cost_rial: Option<i64>,
-    /// `prices.ai_charge(usage)`.
+    /// `prices.ai_charge(usage)` plus the pictures' unit price.
     pub list_price_rial: i64,
     /// What the wallet actually debited (0 in free mode).
     pub customer_charge_rial: i64,
@@ -103,6 +103,8 @@ pub struct Invocation {
     pub error_category: Option<ErrorCategory>,
     /// Function names only, never arguments.
     pub tool_call_names: Vec<String>,
+    /// Pictures the call sent.
+    pub images: i64,
 }
 
 impl Invocation {
@@ -135,6 +137,7 @@ impl Invocation {
             status: InvStatus::Error,
             error_category: Some(category),
             tool_call_names: Vec::new(),
+            images: 0,
         }
     }
 }
@@ -146,8 +149,8 @@ pub async fn record(pool: &SqlitePool, clock: &dyn Clock, row: &Invocation) -> a
             (at, turn_ref, call_index, conversation_id, actor_sub, agent_sub, provider, model,
              prompt_tokens, completion_tokens, cached_tokens, reasoning_tokens,
              estimated_cost_rial, actual_cost_rial, list_price_rial, customer_charge_rial,
-             latency_ms, status, error_category, tool_call_names)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, ?, ?)",
+             latency_ms, status, error_category, tool_call_names, images)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, ?, ?, ?)",
     )
     .bind(to_db(clock.now()))
     .bind(&row.turn_ref)
@@ -168,6 +171,7 @@ pub async fn record(pool: &SqlitePool, clock: &dyn Clock, row: &Invocation) -> a
     .bind(row.status.as_str())
     .bind(row.error_category.map(ErrorCategory::as_str))
     .bind(serde_json::to_string(&row.tool_call_names)?)
+    .bind(row.images)
     .execute(pool)
     .await
     .context("recording ai invocation")?;
@@ -253,6 +257,7 @@ pub async fn list(pool: &SqlitePool, f: &InvocationFilter) -> anyhow::Result<Vec
                     tool_call_names: serde_json::from_str(
                         &r.try_get::<String, _>("tool_call_names")?,
                     )?,
+                    images: r.try_get("images")?,
                 },
             })
         })

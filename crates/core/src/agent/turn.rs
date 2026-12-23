@@ -153,6 +153,12 @@ pub enum AgentError {
     /// configured (`ai.no_local_model`).
     #[error("this site uses a local model only and none is configured")]
     NoLocalModel,
+    /// A picture while `ai.pictures` is off (`ai.pictures_off`).
+    #[error("reading pictures is switched off for this site")]
+    PicturesOff,
+    /// A picture on a `local_only` site (`ai.pictures_local_only`).
+    #[error("this site uses a local model only and no picture is sent")]
+    PicturesLocalOnly,
     #[error(transparent)]
     Other(#[from] anyhow::Error),
 }
@@ -191,6 +197,8 @@ impl From<AiGateError> for AgentError {
         match e {
             AiGateError::Off => AgentError::Off,
             AiGateError::NoLocalModel => AgentError::NoLocalModel,
+            AiGateError::PicturesOff => AgentError::PicturesOff,
+            AiGateError::PicturesLocalOnly => AgentError::PicturesLocalOnly,
             AiGateError::Provider(e) => e.into(),
             // A call the wallet did not charge fails the turn: its answer
             // is not used.
@@ -918,6 +926,7 @@ async fn run_turn_inner(
     };
 
     let mut new = vec![Message::user(text)];
+    new[0].pictures = options.pictures;
     let mut redactor = Redactor::default();
     let mut draft: Vec<Op> = Vec::new();
     let mut proposed: Vec<Op> = Vec::new();
