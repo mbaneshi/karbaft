@@ -83,7 +83,7 @@ fn preset_labels(schema: &mut schemars::Schema) {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 #[schemars(extend("x-order" = [
-    "preset", "primary", "accent", "look", "type_pair", "roundness", "density", "motion",
+    "preset", "primary", "accent", "look", "type_pair", "roundness", "density", "motion", "mode",
     "heading_face", "body_face", "scales", "palette"
 ]))]
 pub struct ThemeSettings {
@@ -140,6 +140,15 @@ pub struct ThemeSettings {
         "x-hint" = "جلوه‌های حرکتی کوچک، مثل نرم باز شدن منو و دکمه‌ها."
     ))]
     pub motion: Motion,
+    /// Light or dark: the visitor's to choose, or pinned by the site. It
+    /// changes no derived value, only what the page's root carries.
+    #[serde(default, skip_serializing_if = "ModeChoice::is_auto")]
+    #[schemars(extend(
+        "default" = "auto",
+        "x-label" = "روشن یا تیره",
+        "x-hint" = "بازدیدکننده خودش انتخاب کند، یا سایت همیشه روشن یا همیشه تیره باشد."
+    ))]
+    pub mode: ModeChoice,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[schemars(schema_with = "optional_face", extend(
         "x-label" = "فونت عنوان‌ها",
@@ -176,6 +185,33 @@ pub struct ThemeSettings {
     /// changes derivation never changes a published look by itself).
     #[schemars(range(min = 1), extend("x-label" = "نسخهٔ طراحی", "x-hidden" = true))]
     pub derivation_version: u32,
+}
+
+/// Which colour mode a site is shown in (`theme.mode`, #670).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "kebab-case")]
+#[schemars(inline, extend("x-labels" = ["به انتخاب بازدیدکننده", "همیشه روشن", "همیشه تیره"]))]
+pub enum ModeChoice {
+    #[default]
+    Auto,
+    Light,
+    Dark,
+}
+
+impl ModeChoice {
+    pub fn is_auto(&self) -> bool {
+        *self == ModeChoice::Auto
+    }
+
+    /// The `data-color-mode` a pinned page's root carries; `None` leaves it
+    /// to the visitor.
+    pub fn pinned(self) -> Option<&'static str> {
+        match self {
+            ModeChoice::Auto => None,
+            ModeChoice::Light => Some("light"),
+            ModeChoice::Dark => Some("dark"),
+        }
+    }
 }
 
 /// The look of the site (spec 2026-12-17-theme-engine-design.md): one of
@@ -302,6 +338,7 @@ impl Default for ThemeSettings {
             roundness: Roundness::default(),
             density: Density::default(),
             motion: Motion::default(),
+            mode: ModeChoice::default(),
             heading_face: None,
             body_face: None,
             scales: ScaleValues::default(),
@@ -481,6 +518,7 @@ impl ThemeSettings {
 impl SettingsGroup for ThemeSettings {
     const GROUP: &'static str = "theme";
     const LABEL: &'static str = "رنگ و فونت";
+    const TOLERANT_READ: bool = true;
     const AUDIT_VALUES: &'static [&'static str] = &[
         "preset",
         "primary",

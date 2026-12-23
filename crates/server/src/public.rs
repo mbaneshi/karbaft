@@ -319,7 +319,14 @@ pub(crate) async fn base_ctx_in(
         .iter()
         .map(|(l, u)| context! { lang => *l, url => u })
         .collect();
+    let theme = match draft {
+        Some(t) => t.clone(),
+        None => theme(state).await,
+    };
+    // A pinned mode: the root carries it and no switch is drawn (`theme.mode`).
+    let color_mode = theme.mode.pinned().map_or(Value::UNDEFINED, Value::from);
     let site_info = context! {
+        color_mode => color_mode,
         lang => pl.lang.as_str(), dir => pl.dir, alternates => alternates,
         home => if pl.prefix.is_empty() { "/" } else { pl.prefix.as_str() },
         privacy_page => privacy_page,
@@ -356,10 +363,6 @@ pub(crate) async fn base_ctx_in(
         header => header,
         footer => footer,
         ..site_info
-    };
-    let theme = match draft {
-        Some(t) => t.clone(),
-        None => theme(state).await,
     };
     let css = crate::tokens::site_css(&theme);
     // Every scale value is a checked `Css` (no `;`, braces, quotes or `<`),
