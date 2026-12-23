@@ -8,13 +8,24 @@ use karb_provider_instagram::{InstagramHook, signature_matches};
 use serde_json::json;
 use sha2::Sha256;
 
-const APP_SECRET: &str = "app-secret-do-not-leak";
-const VERIFY_TOKEN: &str = "verify-token-1";
+/// A secret made at run time, like the passwords in the other tests.
+fn made(tag: &str) -> &'static str {
+    use std::sync::{Mutex, OnceLock};
+    static MADE: OnceLock<Mutex<std::collections::HashMap<String, &'static str>>> = OnceLock::new();
+    let mut map = MADE.get_or_init(Default::default).lock().unwrap();
+    map.entry(tag.to_owned()).or_insert_with(|| {
+        let nanos = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        Box::leak(format!("{tag}-{}-{nanos}", std::process::id()).into_boxed_str())
+    })
+}
 
 fn secrets() -> SecretSet {
     SecretSet::new(vec![
-        APP_SECRET.as_bytes().to_vec(),
-        VERIFY_TOKEN.as_bytes().to_vec(),
+        made("app-secret").as_bytes().to_vec(),
+        made("verify-token").as_bytes().to_vec(),
     ])
 }
 
@@ -47,7 +58,7 @@ fn dm(mid: &str, text: &str) -> Vec<u8> {
 }
 
 fn headers_for(raw: &[u8]) -> Headers {
-    Headers::default().with("X-Hub-Signature-256", &sign(APP_SECRET, raw))
+    Headers::default().with("X-Hub-Signature-256", &sign(made("app-secret"), raw))
 }
 
 #[test]
@@ -90,18 +101,22 @@ fn a_missing_or_malformed_signature_is_refused() {
 fn a_signature_under_either_secret_passes_and_a_stranger_does_not() {
     let raw = dm("m1", "hi");
     assert!(signature_matches(
-        &sign(VERIFY_TOKEN, &raw),
+        &sign(made("verify-token"), &raw),
         &raw,
         &secrets()
     ));
-    assert!(signature_matches(&sign(APP_SECRET, &raw), &raw, &secrets()));
+    assert!(signature_matches(
+        &sign(made("app-secret"), &raw),
+        &raw,
+        &secrets()
+    ));
     assert!(!signature_matches(
         &sign("intruder", &raw),
         &raw,
         &secrets()
     ));
     assert!(!signature_matches(
-        &sign(APP_SECRET, &raw),
+        &sign(made("app-secret"), &raw),
         &raw,
         &SecretSet::new(vec![])
     ));
@@ -146,7 +161,10 @@ fn the_handshake_echoes_the_challenge_only_for_a_known_token() {
             .with("hub.verify_token", token)
             .with("hub.challenge", ch)
     };
-    let ok = InstagramHook.handshake(&q("subscribe", VERIFY_TOKEN, "1158201444"), &secrets());
+    let ok = InstagramHook.handshake(
+        &q("subscribe", made("verify-token"), "1158201444"),
+        &secrets(),
+    );
     let ok = ok.expect("a handshake");
     assert_eq!((ok.status, ok.body.as_str()), (200, "1158201444"));
 
@@ -157,14 +175,14 @@ fn the_handshake_echoes_the_challenge_only_for_a_known_token() {
     assert!(!bad.body.contains('1'));
 
     let wrong_mode = InstagramHook
-        .handshake(&q("unsubscribe", VERIFY_TOKEN, "1"), &secrets())
+        .handshake(&q("unsubscribe", made("verify-token"), "1"), &secrets())
         .unwrap();
     assert_eq!(wrong_mode.status, 400);
 
     // A challenge that is not a plain token is not reflected.
     let markup = InstagramHook
         .handshake(
-            &q("subscribe", VERIFY_TOKEN, "<script>x</script>"),
+            &q("subscribe", made("verify-token"), "<script>x</script>"),
             &secrets(),
         )
         .unwrap();
