@@ -15,8 +15,7 @@
 {% if data.card %}<p class="shop-card-number"><bdi dir="ltr">{{ data.card.number }}</bdi></p>
 {% if data.card.holder %}<p>{{ t("shop.pay.holder") }}: {{ data.card.holder }}</p>{% endif %}{% endif %}
 {% if data.note %}<p>{{ data.note }}</p>{% endif %}
-<p><strong>{{ t("shop.order.keep") }}</strong></p>
-<p class="shop-link note"><bdi dir="ltr">{{ bp }}/orders/{{ data.token }}</bdi></p>
+{% include "shop/order_link.html" %}
 <p>{{ t("shop.order.lost") }}</p>
 </div>{% endif %}
 <dl class="shop-sums">
@@ -49,7 +48,8 @@
 </form>{% endif %}
 </section>{% endif %}
 {% if not data.placed %}{% if data.note %}<p>{{ data.note }}</p>{% endif %}
-<p class="muted note">{{ t("shop.order.keep") }} {{ t("shop.order.lost") }}</p>{% endif %}
+{% include "shop/order_link.html" %}
+<p class="muted note">{{ t("shop.order.lost") }}</p>{% endif %}
 </div>
 {% endblock %}
 {% block main %}{{ super() }}{% if data.placed or data.ordering %}{%- set bp = "" if site.home|default("/") == "/" else site.home -%}{% include "shop/tray.html" %}{% endif %}{% endblock %}

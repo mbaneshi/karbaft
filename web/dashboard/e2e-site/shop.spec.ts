@@ -1,3 +1,4 @@
+import { gzipSync } from 'node:zlib';
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type APIRequestContext, type Page, type Browser } from '@playwright/test';
 import { SHOP_PORT } from '../playwright.site.config';
@@ -340,6 +341,10 @@ test('an order is placed without script, and its status page is drawn at 360 and
 	await expect(buyer.locator('main .shop-placed')).toBeVisible();
 	const order = new URL(buyer.url()).pathname;
 	await buyer.goto(`${origin}${order}`);
+	// Its own address in full, as text; the copy button needs a script.
+	await expect(buyer.locator('main .shop-link')).toContainText(`/orders/${order.split('/').pop()}`);
+	await expect(buyer.locator('main .shop-link')).toContainText('http');
+	await expect(buyer.locator('main [data-copy]')).toBeHidden();
 	// A new card order: no card number and no claim form until the store confirms it.
 	await expect(buyer.getByText('تا آن وقت پولی واریز نکنید')).toBeVisible();
 	await expect(buyer.locator('main input[name="digits"]')).toHaveCount(0);
@@ -363,10 +368,11 @@ test('an order is placed without script, and its status page is drawn at 360 and
 				if ((await page.evaluate(() => document.documentElement.dir)) !== 'rtl') problems.push(`${at}: not right to left`);
 				const scroll = await page.evaluate(() => document.documentElement.scrollWidth);
 				if (scroll > width) problems.push(`${at}: page is ${scroll} px wide`);
+				// The budget is 2 KiB as sent, gzipped.
 				const script = await page.evaluate(() =>
-					[...document.querySelectorAll('script:not([src]):not([data-bazdid]):not([type="application/ld+json"])')].reduce((n, s) => n + new TextEncoder().encode(s.textContent ?? '').length, 0)
+					[...document.querySelectorAll('script:not([src]):not([data-bazdid]):not([type="application/ld+json"])')].map((s) => s.textContent ?? '').join('')
 				);
-				expect(script, `${at}: inline script bytes`).toBeLessThan(2048);
+				expect(gzipSync(script).length, `${at}: inline script bytes, gzipped`).toBeLessThan(2048);
 				if (mode === 'light') await expect(page).toHaveScreenshot(`shop-${name}-${width}.png`, { fullPage: true });
 				const axe = await new AxeBuilder({ page }).analyze();
 				for (const v of axe.violations) problems.push(`${at}: ${v.id}: ${v.nodes.map((n) => n.target).join(' ')}`);

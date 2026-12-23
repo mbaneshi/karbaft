@@ -329,6 +329,8 @@ pub(crate) async fn base_ctx_in(
     };
     let site_info = context! {
         cart => takes_orders,
+        // The site's own address, for one that is to be copied elsewhere.
+        origin => state.config.base_url.as_str().trim_end_matches('/'),
         lang => pl.lang.as_str(), dir => pl.dir, alternates => alternates,
         home => if pl.prefix.is_empty() { "/" } else { pl.prefix.as_str() },
         privacy_page => privacy_page,

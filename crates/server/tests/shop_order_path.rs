@@ -383,7 +383,7 @@ async fn an_order_is_placed_without_script_and_reaches_the_owner() {
         "سفارش شما ثبت شد.",
         "۱۰۰۱",
         CARD_LATER,
-        "این نشانی را نگه دارید",
+        "همین نشانی نشان داده می‌شود",
         "با شمارهٔ سفارش به فروشگاه زنگ بزنید",
         "تماس می‌گیریم.",
     ] {
@@ -1506,4 +1506,38 @@ async fn a_new_site_leads_to_its_store_and_its_cart() {
         .unwrap();
     let (_, body) = get(&t, "/about").await;
     assert!(!body.contains(SHOP_LINK), "{body}");
+}
+
+/// The order's page shows its own address in full, as text a buyer can
+/// select, and says what appears there; copying is an addition.
+#[tokio::test]
+async fn the_order_page_shows_its_full_address() {
+    let t = setup(true).await;
+    let origin = t
+        .state
+        .config
+        .base_url
+        .as_str()
+        .trim_end_matches('/')
+        .to_owned();
+    let (_, page) = placed_order(&t).await;
+    let full = format!(">{origin}{page}</bdi>");
+    for uri in [page.clone(), format!("{page}?placed=1")] {
+        let (_, body) = private(&t, &uri).await;
+        assert_eq!(body.matches(&full).count(), 1, "{uri}: {body}");
+        assert!(
+            body.contains("شمارهٔ کارت و وضعیت سفارش در همین نشانی"),
+            "{body}"
+        );
+        assert!(body.contains("data-copy hidden"), "{uri}: {body}");
+    }
+    // Paid at the door: there is no card to speak of.
+    let (action, mut fields) = filled(&t, "case:1").await;
+    fields.retain(|(k, _)| *k != "payment_method");
+    fields.push(("payment_method", "on_delivery".to_owned()));
+    fields.push(("agree", "1".to_owned()));
+    let (_, location, body) = post(&t, &action, &fields).await;
+    let (_, body) = private(&t, &location.expect(&body)).await;
+    assert!(body.contains("وضعیت سفارش در همین نشانی"), "{body}");
+    assert!(!body.contains("شمارهٔ کارت و وضعیت"), "{body}");
 }

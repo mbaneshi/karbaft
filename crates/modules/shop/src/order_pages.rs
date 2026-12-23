@@ -333,13 +333,26 @@ const WORDING: &[(&str, [&str; 3])] = &[
         ],
     ),
     (
-        "shop.order.keep",
+        "shop.order.here_card",
         [
-            "این نشانی را نگه دارید؛ وضعیت سفارش را از آن می‌بینید.",
-            "احتفظ بهذا الرابط لمتابعة طلبك.",
-            "Save this link: it shows where your order is.",
+            "شمارهٔ کارت و وضعیت سفارش در همین نشانی نشان داده می‌شود؛ آن را نگه دارید.",
+            "يظهر رقم البطاقة وحالة الطلب في هذا الرابط؛ احتفظ به.",
+            "The card number and the state of your order appear at this address; keep it.",
         ],
     ),
+    (
+        "shop.order.here",
+        [
+            "وضعیت سفارش در همین نشانی نشان داده می‌شود؛ آن را نگه دارید.",
+            "تظهر حالة الطلب في هذا الرابط؛ احتفظ به.",
+            "The state of your order appears at this address; keep it.",
+        ],
+    ),
+    (
+        "shop.order.copy",
+        ["کپی نشانی", "نسخ الرابط", "Copy the address"],
+    ),
+    ("shop.order.copied", ["کپی شد", "تم النسخ", "Copied"]),
     ("shop.order.number", ["سفارش شمارهٔ", "الطلب رقم", "Order"]),
     ("shop.order.state", ["وضعیت", "الحالة", "Status"]),
     ("shop.order.state.new", ["ثبت شد", "مسجل", "Received"]),
@@ -470,6 +483,10 @@ pub(crate) fn register(m: &mut ModuleBuilder) {
             include_str!("../templates/checkout.html"),
         ),
         ("shop/order.html", include_str!("../templates/order.html")),
+        (
+            "shop/order_link.html",
+            include_str!("../templates/order_link.html"),
+        ),
         ("shop/tray.html", include_str!("../templates/tray.html")),
         (
             "shop/order_style.html",
