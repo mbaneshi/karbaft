@@ -106,8 +106,7 @@
       }
     ],
     "header_variant": "centered",
-    "footer_variant": "columns",
-    "footer_note": "هر چه در این سایت «نمونه» نام دارد جانگهدار است؛ اطلاعات سالن خود را جایگزین کنید."
+    "footer_variant": "columns"
   },
   "directions": [
     {

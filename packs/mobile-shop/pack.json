@@ -93,8 +93,7 @@
     ],
     "footer_variant": "columns",
     "header_cta_label": "دیدن محصولات",
-    "header_cta_href": "/products",
-    "footer_note": "هر چه در این سایت «نمونه» نام دارد جانگهدار است؛ اطلاعات فروشگاه خود را جایگزین کنید."
+    "header_cta_href": "/products"
   },
   "pages": [
     {
