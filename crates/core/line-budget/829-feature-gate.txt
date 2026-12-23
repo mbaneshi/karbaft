@@ -2,5 +2,5 @@
 # module switch, purchase at the shown price, renewal, grant and the daily
 # expiry, and what a page reads deciding with it whether the public sees it
 # (core-change, #829).
-# 40040 lines before, 41079 after.
-1025
+# 40040 lines before, 41091 after.
+1037

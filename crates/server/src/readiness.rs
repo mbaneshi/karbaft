@@ -153,6 +153,14 @@ pub(crate) fn refuse_unfillable(gate: &Gate, pool: SqlitePool) {
 const LICENCES: &str =
     "SELECT EXISTS(SELECT 1 FROM licenses_license WHERE id NOT LIKE 'nemooneh-%')";
 
+/// Whether `module` waits for licences and holds only a demo's samples.
+pub(crate) async fn only_samples(state: &AppState, module: &str) -> bool {
+    matches!(module, "licenses" | "journeys")
+        && holds(state, "SELECT EXISTS(SELECT 1 FROM licenses_license)")
+            .await
+            .unwrap_or(false)
+}
+
 /// What `module`, sold here, still lacks. A failed read leaves it as open as
 /// it was.
 async fn lacks(state: &AppState, module: &str) -> Option<Missing> {

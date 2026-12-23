@@ -1067,3 +1067,105 @@ async fn a_price_for_a_name_this_build_lacks_is_ignored_and_shown() {
     assert!(!set.status.success());
     assert!(String::from_utf8_lossy(&set.stderr).contains("shop.checkout"));
 }
+
+async fn grant(t: &T, module: &str) {
+    let operator = Ctx::system(Actor::job(&["entitlement:grant"]));
+    let input = json!({"feature": format!("module:{module}")});
+    t.state
+        .commands
+        .run(&operator, "entitlement.grant", input)
+        .await
+        .unwrap();
+    let input = json!({"module": module, "enabled": true});
+    let uri = "/v1/commands/modules.set_enabled";
+    assert_eq!(t.call("POST", uri, Some(input)).await.0, StatusCode::OK);
+}
+
+/// A module that is on while what it reads is locked says what it waits for.
+#[cfg(all(feature = "licenses", feature = "journeys"))]
+#[tokio::test]
+async fn a_module_reading_a_locked_one_says_what_it_waits_for() {
+    let t = on_sale(&["licenses", "journeys"]).await;
+    grant(&t, "journeys").await;
+    let waits = async || {
+        let (_, list) = t.call("GET", "/v1/modules", None).await;
+        let list = list.as_array().unwrap().clone();
+        let of = |id: &str| list.iter().find(|m| m["id"] == id).unwrap().clone();
+        (of("licenses"), of("journeys"))
+    };
+    let (licences, journeys) = waits().await;
+    assert_eq!(journeys["waits_for"], licences["label"], "{journeys}");
+    assert_eq!(licences.get("waits_for"), None);
+    grant(&t, "licenses").await;
+    assert_eq!(waits().await.1.get("waits_for"), None);
+}
+
+/// A site whose licences are all samples says so where the pages would be.
+#[cfg(feature = "licenses")]
+#[tokio::test]
+async fn pages_holding_only_samples_say_so() {
+    let t = on_sale(&["licenses"]).await;
+    grant(&t, "licenses").await;
+    let sample = json!({"licenses": [{
+        "id": "nemooneh-01", "title": "پروانه نمونه", "sector": "صنفی",
+        "source_url": "https://example.test/1", "retrieved_at": "2026-11-25T19:06:48Z",
+        "items": [{"kind": "document", "seq": 1, "label": "شرط"}],
+    }]});
+    let operator = Ctx::system(Actor::job(&["licenses:manage"]));
+    let run = t.state.commands.run(&operator, "licenses.import", sample);
+    run.await.unwrap();
+    let (status, page) = text(&t, "/licenses", None).await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(page.contains("فعلاً فقط نمونه‌ها"), "{page}");
+}
+
+/// A demo writes nothing into a locked module, and says which rows it left
+/// out, so removing the demo leaves nothing behind after a purchase.
+#[cfg(all(
+    feature = "licenses",
+    feature = "journeys",
+    feature = "redirects",
+    feature = "seo",
+    feature = "aliases"
+))]
+#[tokio::test]
+async fn a_demo_loads_nothing_into_a_locked_module() {
+    use karb_server::pack::{self, PackVars};
+    use karb_server::pack_demo::{self, Demo};
+    let t = on_sale(&["shop", "licenses", "journeys"]).await;
+    let showcase = pack::from_path(std::path::Path::new(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../packs/showcase"
+    )))
+    .unwrap();
+    let demo = Demo::of(&showcase).unwrap().unwrap();
+    let apply = async |dry_run| {
+        let changes = pack_demo::apply(
+            &t.state,
+            &showcase,
+            &PackVars::default(),
+            Some(&demo),
+            dry_run,
+        )
+        .await;
+        let lines: Vec<String> = changes.unwrap().iter().map(|c| c.to_string()).collect();
+        lines
+    };
+    let preview = apply(true).await;
+    let lines = apply(false).await;
+    assert_eq!(preview, lines, "the dry run says what the apply does");
+    for want in [
+        "= import licence-catalogue (not added: licenses is not unlocked)",
+        "= demo shop_request demo-request-1 (not added: shop is not unlocked)",
+    ] {
+        assert!(lines.iter().any(|l| l.contains(want)), "{want}: {lines:?}");
+    }
+    for table in ["licenses_license", "shop_shop_product", "shop_shop_request"] {
+        let count: i64 =
+            sqlx::query_scalar(sqlx::AssertSqlSafe(format!("SELECT count(*) FROM {table}")))
+                .fetch_one(&t.state.pool)
+                .await
+                .unwrap();
+        assert_eq!(count, 0, "{table}");
+    }
+}

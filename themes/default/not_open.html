@@ -1,3 +1,4 @@
 {% extends "base.html" %}
-{% block title %}{{ t("not_open") }} · {{ site.name }}{% endblock %}
-{% block main %}<main class="centered"><div><p role="status">{{ t("not_open") }}</p><p><a href="{{ site.home|default("/")|safe_url }}">{{ t("not_found_text") }}</a></p></div></main>{% endblock %}
+{% set said = "only_samples" if samples else "not_open" %}
+{% block title %}{{ t(said) }} · {{ site.name }}{% endblock %}
+{% block main %}<main class="centered"><div><p role="status">{{ t(said) }}</p><p><a href="{{ site.home|default("/")|safe_url }}">{{ t("not_found_text") }}</a></p></div></main>{% endblock %}

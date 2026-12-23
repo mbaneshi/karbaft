@@ -13,6 +13,7 @@ export const MODULES = bilingual({
 	locked: (label: string, about: string | undefined) =>
 		`«${label}»${about ? ` برای ${about.replace(/\.$/, '')} است و` : ''} با «فعال‌سازی» و پرداخت از کیف پول سایت باز می‌شود؛ داده‌هایتان می‌ماند.`,
 	lockedNav: (label: string) => `${label} (قفل)`,
+	waits: (label: string) => `منتظر «${label}»: تا فعال‌شدن آن، بازدیدکننده‌ها این بخش را نمی‌بینند.`,
 	unlock: 'فعال‌سازی',
 	ending: (label: string, date: string) =>
 		`دسترسی به «${label}» در ${date} تمام می‌شود؛ تمدید، دورهٔ تازه را از همان تاریخ شروع می‌کند.`,

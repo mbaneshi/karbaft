@@ -276,7 +276,8 @@ fn f22_module_dependencies_are_allow_listed() {
 
 /// A module with public pages that is built on another one's crate may show its
 /// rows, and says so in `module.toml`: that line is what keeps them off the public site while
-/// the other module is locked.
+/// the other module is locked. It sees Cargo dependencies only: raw SQL into
+/// another module's tables declares nothing and is not caught here.
 #[test]
 fn a_module_that_uses_another_declares_what_it_reads() {
     let modules = repo_root().join("crates/modules");

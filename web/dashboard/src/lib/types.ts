@@ -187,6 +187,8 @@ export interface ModuleInfo {
 	 * has none and the operator loads the data.
 	 */
 	setup?: { path: string | null };
+	/** The label of a locked feature this one shows; visitors do not see it meanwhile. */
+	waits_for?: string;
 	/** Present while the feature is held and its next period may be paid. */
 	renewable?: { feature: string; unit: string; expires_at: string };
 }

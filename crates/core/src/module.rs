@@ -1102,14 +1102,23 @@ impl ModuleRegistry {
         on.flat_map(|m| m.sitemaps.iter().copied()).collect()
     }
 
-    /// `[{id, version, label, enabled, reason, entities, settings}]`.
+    /// `[{id, version, label, enabled, reason, entities, settings}]`, and
+    /// `waits_for` on an enabled module whose pages show a locked one.
     pub fn list(&self) -> Value {
+        // Read before the cache is locked: `locked_read` locks it itself.
+        let waits: Vec<Option<&str>> = self
+            .inner
+            .modules
+            .iter()
+            .map(|m| self.locked_read(&m.manifest.id))
+            .collect();
         let cache = self.inner.cache.read().expect("module cache lock");
         Value::Array(
             self.inner
                 .modules
                 .iter()
-                .map(|m| {
+                .zip(waits)
+                .map(|(m, waits)| {
                     let (enabled, reason) =
                         cache.get(&m.manifest.id).cloned().unwrap_or((false, None));
                     let mut entry = json!({
@@ -1126,6 +1135,9 @@ impl ModuleRegistry {
                         }).collect::<Vec<_>>(),
                         "settings": m.settings,
                     });
+                    if let Some(label) = waits.filter(|_| enabled) {
+                        entry["waits_for"] = json!(label);
+                    }
                     let feature = module_feature(&m.manifest.id);
                     if let Entitled::No { unit, .. } = self.inner.gate.entitled(&feature) {
                         entry["locked"] = json!({

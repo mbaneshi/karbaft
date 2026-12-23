@@ -400,8 +400,14 @@ pub(crate) async fn apply_imports(
             out.push(PackChange::Kept { kind, slug });
             continue;
         }
+        let module = import_module(&imp.command)?;
+        // Like a seed row: added by a later apply, once the module is unlocked.
+        if pack::locked(state, module) {
+            let slug = format!("{slug} (not added: {module} is not unlocked)");
+            out.push(PackChange::Kept { kind, slug });
+            continue;
+        }
         if !dry_run {
-            let module = import_module(&imp.command)?;
             let ctx = actor_ctx(state, vec![format!("{module}:manage")]);
             state
                 .commands
@@ -484,7 +490,7 @@ async fn apply_demo(
             Some(id) if pack::row_exists(state, &entity(row)?.table, &id).await? => {
                 ids.insert(row.key.clone(), id);
             }
-            None if dry_run => {
+            None if dry_run && !pack::locked(state, &entity(row)?.module) => {
                 ids.insert(row.key.clone(), format!("@new:{}", row.key));
             }
             _ => {
@@ -495,6 +501,14 @@ async fn apply_demo(
     for row in demo.seed.iter().filter(|r| is_person(r)) {
         let def = entity(row)?;
         let (kind, slug) = ("demo".to_owned(), format!("{} {}", row.type_, row.key));
+        if pack::locked(state, &def.module)
+            && pack::ledger_get(state, &pack.id, &row.key).await?.is_none()
+        {
+            gone.insert(row.key.clone());
+            let slug = format!("{slug} (not added: {} is not unlocked)", def.module);
+            out.push(PackChange::Kept { kind, slug });
+            continue;
+        }
         let refers_to_gone = pack::seed_keys_in(&row.data)
             .iter()
             .any(|k| gone.contains(*k));

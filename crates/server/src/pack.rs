@@ -403,7 +403,7 @@ fn module_ids(state: &AppState) -> Vec<String> {
 }
 
 /// Whether `module` is sold on this site and not yet unlocked here.
-fn locked(state: &AppState, module: &str) -> bool {
+pub(crate) fn locked(state: &AppState, module: &str) -> bool {
     let list = state.modules.list();
     list.as_array().is_some_and(|a| {
         a.iter()

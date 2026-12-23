@@ -8,6 +8,7 @@ export const MODULES = {
 	locked: (label: string, about: string | undefined) =>
 		`"${label}"${about ? ` covers ${about.replace(/\.$/, '').toLowerCase()} and` : ''} opens when you choose "Activate" and pay from the site wallet; your data stays.`,
 	lockedNav: (label: string) => `${label} (locked)`,
+	waits: (label: string) => `Waits for "${label}": visitors do not see this part until that one is activated.`,
 	unlock: 'Activate',
 	ending: (label: string, date: string) => `Access to "${label}" ends on ${date}; renewing starts the next period from that date.`,
 	renew: 'Renew',

@@ -23,6 +23,7 @@ import * as cmds from '$lib/api/commands';
 import * as money from '$lib/api/wallet';
 import { Problem } from '$lib/api';
 import { jalali } from '$lib/jalali';
+import { KIT } from '$lib/messages/kit';
 import { MODULES } from '$lib/messages/modules';
 import { MAX_TOPUP_RIAL, MIN_TOPUP_RIAL } from '$lib/walletLimits';
 import type { ModuleInfo, WalletStatus } from '$lib/types';
@@ -60,6 +61,13 @@ describe('site features page (#366)', () => {
 		expect(screen.queryByRole('switch', { name: 'سایت' })).toBeNull();
 		expect(screen.queryByRole('switch', { name: 'ناوگان' })).toBeNull();
 		expect(screen.getByText(MODULES.about.crm)).toBeInTheDocument();
+	});
+
+	it('says what a part waits for instead of saying it is on', async () => {
+		vi.mocked(mods.modules).mockResolvedValue([{ ...mod('journeys', 'مسیرها', true), waits_for: 'مجوزها' }]);
+		render(Page);
+		expect(await screen.findByText(MODULES.waits('مجوزها'))).toBeInTheDocument();
+		expect(screen.queryByText(KIT.on)).toBeNull();
 	});
 
 	it('shows a locked feature with one sentence, and unlocks it from the wallet', async () => {

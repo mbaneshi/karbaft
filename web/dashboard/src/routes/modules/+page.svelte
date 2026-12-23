@@ -85,8 +85,9 @@
 					<h2 id="module-{m.id}">{m.label}</h2>
 					<Unlock module={m} {reload} {land} openNow={wanted === m.id} onopened={opened} />
 				{:else}
-					<Toggle id="module-{m.id}" label={m.label} checked={m.enabled} disabled={busy !== null} onchange={(v) => flip(m, v)} />
+					<Toggle id="module-{m.id}" label={m.label} checked={m.enabled} disabled={busy !== null} showState={!m.waits_for} onchange={(v) => flip(m, v)} />
 					{#if MODULES.about[m.id]}<p class="about">{MODULES.about[m.id]}</p>{/if}
+					{#if m.waits_for}<p class="muted">{MODULES.waits(m.waits_for)}</p>{/if}
 					{#if m.reason}<p class="muted">{MODULES.auto}</p>{/if}
 					{#if m.locked || m.renewable}<Unlock module={m} {reload} {land} openNow={wanted === m.id} onopened={opened} />{/if}
 				{/if}
