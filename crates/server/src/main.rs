@@ -135,6 +135,7 @@ enum HomeCommand {
     /// when the directory already matches. Only the files it owns are
     /// touched: `.git` and anything else in the directory stay. Links in
     /// menus and ids inside page documents are not checked yet.
+    /// `MANIFEST.json`, written last, lists every file with its SHA-256.
     Export {
         #[arg(long)]
         config: PathBuf,
@@ -336,7 +337,7 @@ enum PackCommand {
         /// A recipe: one JSON file that names the pack, its look and the
         /// business (docs/guides/site-recipe.md), in place of `--pack`,
         /// `--vars` and `--direction`.
-        #[arg(long, value_name = "FILE", conflicts_with_all = ["pack", "vars", "direction"])]
+        #[arg(long, value_name = "FILE", conflicts_with_all = ["pack", "vars", "direction", "demo"])]
         recipe: Option<PathBuf>,
         /// Report what would change without writing anything; with
         /// `--vars`, also the filled text of the pages and posts it would add.
@@ -364,6 +365,11 @@ enum PackCommand {
         /// The business's second colour, `#RRGGBB`.
         #[arg(long, value_name = "#RRGGBB", conflicts_with = "recipe")]
         accent: Option<String>,
+        /// For a site export only: apply files that differ from its
+        /// `MANIFEST.json` (a change made by hand or in git). A missing file
+        /// is still refused.
+        #[arg(long, conflicts_with = "recipe")]
+        edited: bool,
     },
     /// List the looks a pack can be applied in, `default` first: one
     /// `id<TAB>label<TAB>about` line each, or a JSON array with `--json`.
@@ -609,6 +615,7 @@ async fn main() -> anyhow::Result<()> {
                     demo,
                     primary,
                     accent,
+                    edited,
                 },
         } => {
             if let Some(recipe) = recipe {
@@ -632,6 +639,7 @@ async fn main() -> anyhow::Result<()> {
                     accent,
                     ..Default::default()
                 },
+                edited,
             )
             .await
         }
@@ -1060,6 +1068,7 @@ async fn pages_flatten(
     Ok(())
 }
 
+#[allow(clippy::too_many_arguments)]
 async fn pack_apply(
     config: Config,
     name: &str,
@@ -1068,8 +1077,35 @@ async fn pack_apply(
     dry_run: bool,
     demo: bool,
     colours: karb_server::recipe::RecipeTheme,
+    edited: bool,
 ) -> anyhow::Result<()> {
     use karb_server::pack::{self, PackChange, PackVars};
+    // A directory `karb home export` wrote is applied as it is: it has no
+    // placeholders, looks or sample people.
+    if karb_server::home_apply::is_export(Path::new(name)) {
+        anyhow::ensure!(
+            vars.is_none() && direction.is_none() && !demo && colours == Default::default(),
+            "--vars, --direction, --demo, --primary and --accent do not apply to a site export"
+        );
+        let caps = karb_server::app::capabilities(&config)?;
+        let mut modules: Vec<Box<dyn karb_core::module::Module>> =
+            vec![Box::new(karb_core::site::SiteModule)];
+        modules.extend(karb_modules::all());
+        let state = karb_server::app::build_state(config, modules, caps).await?;
+        let report =
+            karb_server::home_apply::apply(&state, Path::new(name), dry_run, edited).await?;
+        for line in &report.differs {
+            println!("edited: {line}");
+        }
+        for change in &report.changes {
+            println!("{change}");
+        }
+        if dry_run {
+            eprintln!("dry run: nothing written");
+        }
+        return Ok(());
+    }
+    anyhow::ensure!(!edited, "--edited is for a site export");
     // All are read before the site is opened: a bad file or an unknown
     // direction changes nothing.
     let written = pack::load(name)?;

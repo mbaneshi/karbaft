@@ -52,14 +52,20 @@
 //! settings/<group>.json              a saved settings group
 //! translations/<lang>/<type>/<id>.json
 //! HEAD.json                          the event log's head (seq, hash)
+//! MANIFEST.json                      every file above, with its SHA-256
 //! ```
 //! `HEAD.json` is rewritten only when another file changed (or it is
 //! missing): the log moves with every visitor request, and the tree must not.
+//!
+//! `MANIFEST.json` is written last: `{"format":1,"count":N,"files":{path:
+//! sha256}}`, every file the export owns in the directory (the kept files of
+//! types this build does not have included), except itself.
 
 use crate::app::AppState;
 use crate::home_links::Hidden;
 use anyhow::Context;
 use serde_json::{Map, Value, json};
+use sha2::{Digest, Sha256};
 use sqlx::{AssertSqlSafe, SqliteConnection};
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::Write as _;
@@ -96,10 +102,11 @@ pub const SETTINGS_GROUPS: &[&str] = &["chrome", "languages", "layout", "site", 
 /// The directories and root files the export owns. Anything else in the
 /// target directory (`.git`, a README, `home.toml`) is never touched.
 const OWNED_DIRS: &[&str] = &["definitions", "records", "settings", "translations"];
-const OWNED_FILES: &[&str] = &["modules.json", HEAD];
+const OWNED_FILES: &[&str] = &["modules.json", HEAD, MANIFEST];
 const HEAD: &str = "HEAD.json";
+pub(crate) const MANIFEST: &str = "MANIFEST.json";
 /// Present while a first export is being written.
-const MARKER: &str = ".export-in-progress";
+pub(crate) const MARKER: &str = ".export-in-progress";
 
 /// Fields left out of an exported row: notes for the people who run the
 /// site, never shown on it.
@@ -147,7 +154,7 @@ fn file_bytes(v: Value) -> anyhow::Result<Vec<u8>> {
 /// letters, digits, `-` and `_` stay, a `.` stays unless it leads, every
 /// other byte becomes `%XX`. So no id can name `..`, a hidden file or a
 /// path, and two ids that differ only by case get two names on any disk.
-fn safe_name(raw: &str) -> String {
+pub(crate) fn safe_name(raw: &str) -> String {
     let mut out = String::with_capacity(raw.len());
     for (i, b) in raw.bytes().enumerate() {
         let keep = b.is_ascii_lowercase()
@@ -169,11 +176,23 @@ fn safe_name(raw: &str) -> String {
 
 /// The second lock on [`RECORD_TYPES`]: a type with a retention rule or
 /// intake fields holds personal data and is never exported, listed or not.
-fn exportable(def: &karb_core::entity::EntityDef) -> bool {
+pub(crate) fn exportable(def: &karb_core::entity::EntityDef) -> bool {
     def.retention_days.is_none() && def.intake_fields.is_empty()
 }
 
-/// The whole tree, path to bytes, without [`HEAD`]. Paths use `/`.
+/// The bytes of [`MANIFEST`] for these files and their hashes.
+fn manifest_bytes(sums: BTreeMap<String, String>) -> anyhow::Result<Vec<u8>> {
+    file_bytes(json!({"format": 1, "count": sums.len(), "files": sums}))
+}
+
+fn sha256_hex(bytes: &[u8]) -> String {
+    Sha256::digest(bytes)
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect()
+}
+
+/// The whole tree, path to bytes, without [`HEAD`] and [`MANIFEST`]. Paths use `/`.
 pub async fn tree(state: &AppState) -> anyhow::Result<BTreeMap<String, Vec<u8>>> {
     Ok(snapshot(state).await?.1)
 }
@@ -403,7 +422,7 @@ async fn records(
 
 /// Every file under the directories the export owns, and its owned root
 /// files, as `/`-separated paths relative to `dir`.
-fn owned_on_disk(dir: &Path) -> anyhow::Result<BTreeSet<String>> {
+pub(crate) fn owned_on_disk(dir: &Path) -> anyhow::Result<BTreeSet<String>> {
     fn walk(base: &Path, at: &Path, out: &mut BTreeSet<String>) -> anyhow::Result<()> {
         for entry in std::fs::read_dir(at)? {
             let entry = entry?;
@@ -563,25 +582,55 @@ pub async fn export(state: &AppState, dir: &Path, dry_run: bool) -> anyhow::Resu
         }
     }
     for rel in &on_disk {
-        if rel != HEAD && !files.contains_key(rel) && !of_absent_type(rel) {
+        if rel != HEAD && rel != MANIFEST && !files.contains_key(rel) && !of_absent_type(rel) {
             changes.push(Change::Removed(rel.clone()));
         }
     }
 
     let head_missing = !on_disk.contains(HEAD);
-    if changes.is_empty() && !head_missing {
+    changes.sort_by(|a, b| path_of(a).cmp(path_of(b)));
+    // The head goes after the tree, so a run that stops midway leaves the
+    // old one. It changes only with another file.
+    let old_head = if head_missing {
+        None
+    } else {
+        Some(std::fs::read(dir.join(HEAD))?)
+    };
+    let head = match old_head {
+        Some(old) if changes.is_empty() || old == head => old,
+        old => {
+            changes.push(match old {
+                Some(_) => Change::Changed(HEAD.to_owned()),
+                None => Change::Added(HEAD.to_owned()),
+            });
+            head
+        }
+    };
+
+    // The manifest describes the directory as it will be, and goes last.
+    let mut sums: BTreeMap<String, String> = files
+        .iter()
+        .map(|(rel, bytes)| (rel.clone(), sha256_hex(bytes)))
+        .collect();
+    sums.insert(HEAD.to_owned(), sha256_hex(&head));
+    for rel in on_disk.iter().filter(|rel| of_absent_type(rel)) {
+        if !files.contains_key(rel) {
+            sums.insert(rel.clone(), sha256_hex(&std::fs::read(at(dir, rel))?));
+        }
+    }
+    let manifest = manifest_bytes(sums)?;
+    if !on_disk.contains(MANIFEST) {
+        changes.push(Change::Added(MANIFEST.to_owned()));
+    } else if std::fs::read(dir.join(MANIFEST))? != manifest {
+        changes.push(Change::Changed(MANIFEST.to_owned()));
+    }
+
+    if changes.is_empty() {
         // Left by a run that stopped after its last file.
         if !dry_run {
             remove_if_there(&dir.join(MARKER))?;
         }
         return Ok(changes);
-    }
-    changes.sort_by(|a, b| path_of(a).cmp(path_of(b)));
-    // The head goes last, so a run that stops midway leaves the old head.
-    if head_missing {
-        changes.push(Change::Added(HEAD.to_owned()));
-    } else if std::fs::read(dir.join(HEAD))? != head {
-        changes.push(Change::Changed(HEAD.to_owned()));
     }
     if dry_run {
         return Ok(changes);
@@ -605,7 +654,11 @@ pub async fn export(state: &AppState, dir: &Path, dry_run: bool) -> anyhow::Resu
                 if let Some(parent) = path.parent() {
                     std::fs::create_dir_all(parent)?;
                 }
-                let bytes = if rel == HEAD { &head } else { &files[rel] };
+                let bytes = match rel.as_str() {
+                    HEAD => &head,
+                    MANIFEST => &manifest,
+                    _ => &files[rel],
+                };
                 // Whole or not at all: a new file beside it, then a rename.
                 let tmp = path.with_extension("json.tmp");
                 write_new(&tmp, bytes).with_context(|| format!("writing {rel}"))?;
