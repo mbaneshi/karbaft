@@ -180,6 +180,9 @@ async fn an_empty_catalogue_says_so_and_offers_the_contact_way() {
     assert!(!body.contains("<form class=\"shop-find\""), "{body}");
     assert!(!body.contains("category=bread"), "{body}");
     assert!(!body.contains("href=\"tel:"), "{body}");
+    // The same for one category's address while nothing is published.
+    let (_, body) = get(&t, "/products?category=bread").await;
+    assert!(body.contains(EMPTY), "{body}");
 
     let contact = json!({"slug": "contact", "title": "تماس", "published": true,
         "doc": {"sections": [{"blocks": [
@@ -200,6 +203,15 @@ async fn an_empty_catalogue_says_so_and_offers_the_contact_way() {
 
 async fn product_published(t: &T) {
     sqlx::query("UPDATE shop_shop_product SET data = json_set(data, '$.published', json('true'))")
+        .execute(&t.state.pool)
+        .await
+        .unwrap();
+}
+
+async fn category_published(t: &T, on: bool) {
+    let sql = "UPDATE shop_shop_category SET data = json_set(data, '$.published', json(?))";
+    sqlx::query(sql)
+        .bind(if on { "true" } else { "false" })
         .execute(&t.state.pool)
         .await
         .unwrap();
@@ -226,8 +238,19 @@ async fn the_checklist_asks_for_the_first_product_where_the_shop_is_on() {
     assert_eq!(s["done"], false, "{s}");
     assert_eq!(s["href"], "/shop/products/new");
 
+    // Published, in a category no visitor sees.
     product_published(&t).await;
+    category_published(&t, false).await;
+    assert_eq!(step(&t).await.unwrap()["done"], false);
+    category_published(&t, true).await;
     assert_eq!(step(&t).await.unwrap()["done"], true);
+
+    // A pack's sample is not the owner's product.
+    sqlx::query("UPDATE shop_shop_product SET created_by = 'system', updated_by = 'system'")
+        .execute(&t.state.pool)
+        .await
+        .unwrap();
+    assert_eq!(step(&t).await.unwrap()["done"], false);
 
     sqlx::query("UPDATE site_modules SET enabled = 0 WHERE module = 'shop'")
         .execute(&t.state.pool)
