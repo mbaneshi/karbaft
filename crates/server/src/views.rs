@@ -8,6 +8,7 @@
 
 use karb_core::view::{self, Offer, ReadDecl, Shape, ViewDecl};
 use std::collections::BTreeMap;
+use std::sync::{Mutex, PoisonError};
 
 /// `(type, Definition)`, leaves before the layout views that hold them.
 pub const DEFINITIONS: [(&str, &str); 15] = [
@@ -140,8 +141,11 @@ pub fn reads() -> [(&'static str, ReadDecl); 7] {
 
 /// Registers the reads, then every Definition (owner "server"), then the
 /// assistant's offers; the error names the file. The same again is a no-op
-/// (a process may boot twice).
+/// (a process may boot twice), also at the same moment: one boot registers
+/// at a time, or both would find a view missing and add it.
 pub fn install() -> anyhow::Result<()> {
+    static ONE_AT_A_TIME: Mutex<()> = Mutex::new(());
+    let _turn = ONE_AT_A_TIME.lock().unwrap_or_else(PoisonError::into_inner);
     for (owner, r) in reads() {
         view::register_read(owner, r)?;
     }

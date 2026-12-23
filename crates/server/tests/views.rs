@@ -325,6 +325,21 @@ async fn a_dashboard_read_names_a_route_that_exists() {
         .await;
 }
 
+/// Two sites may start in one process at the same moment.
+#[test]
+fn boots_at_the_same_moment_register_each_view_once() {
+    let start = std::sync::Barrier::new(8);
+    std::thread::scope(|s| {
+        for _ in 0..8 {
+            s.spawn(|| {
+                start.wait();
+                karb_server::views::install().unwrap();
+            });
+        }
+    });
+    assert_eq!(karb_core::view::views_json().len(), 15);
+}
+
 #[test]
 fn the_dashboard_copy_of_the_views_is_current() {
     karb_server::views::install().unwrap();
