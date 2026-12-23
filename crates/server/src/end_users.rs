@@ -297,7 +297,7 @@ impl Msg {
 fn number(lang: Lang, n: i64) -> String {
     match lang {
         Lang::Fa => fa_digits(&n.to_string()),
-        Lang::Ar | Lang::En => n.to_string(),
+        Lang::Ar | Lang::En | Lang::Pt => n.to_string(),
     }
 }
 

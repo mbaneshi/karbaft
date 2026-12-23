@@ -7,6 +7,10 @@ use karb_core::text::Lang;
 /// The wording for `key`; an unknown key shows as `??` on the page, so a typo
 /// in a template is seen instead of vanishing.
 pub fn t(lang: Lang, key: &str) -> &'static str {
+    // Portuguese has its own table; a word it lacks is the English one.
+    if lang == Lang::Pt {
+        return crate::wording_pt::get(key).unwrap_or_else(|| t(Lang::En, key));
+    }
     let (fa, ar, en) = match key {
         "sample_site" => (
             crate::sample_site::LINE_FA,
@@ -452,7 +456,7 @@ pub fn t(lang: Lang, key: &str) -> &'static str {
                 match lang {
                     Lang::Fa => 0,
                     Lang::Ar => 1,
-                    Lang::En => 2,
+                    Lang::En | Lang::Pt => 2,
                 },
             )
             .unwrap_or("??");
@@ -461,7 +465,7 @@ pub fn t(lang: Lang, key: &str) -> &'static str {
     match lang {
         Lang::Fa => fa,
         Lang::Ar => ar,
-        Lang::En => en,
+        Lang::En | Lang::Pt => en,
     }
 }
 
@@ -470,6 +474,7 @@ pub fn lang_of(code: &str) -> Lang {
     match code {
         "ar" => Lang::Ar,
         "en" => Lang::En,
+        "pt" => Lang::Pt,
         _ => Lang::Fa,
     }
 }

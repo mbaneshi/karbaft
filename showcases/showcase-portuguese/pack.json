@@ -1,0 +1,333 @@
+{
+  "id": "showcase-portuguese",
+  "version": 1,
+  "layout": true,
+  "modules": [
+    "appointments",
+    "leads"
+  ],
+  "languages": {
+    "base": "pt",
+    "enabled": []
+  },
+  "theme": {
+    "preset": "custom",
+    "primary": "#2F3A44",
+    "accent": "#8C8478",
+    "look": "minimal",
+    "type_pair": "vazirmatn",
+    "roundness": "soft",
+    "density": "comfortable",
+    "motion": "none",
+    "derivation_version": 1
+  },
+  "site": {
+    "name": "Encadeiateia",
+    "tagline": "{{tagline|Site de exemplo}}",
+    "primary_color": "#2F3A44",
+    "show_tagline": true
+  },
+  "phone": {
+    "fold_menu": true
+  },
+  "chrome": {
+    "header_variant": "bar",
+    "menu": [
+      {
+        "label": "Início",
+        "href": "/"
+      },
+      {
+        "label": "Serviços",
+        "href": "/#services"
+      },
+      {
+        "label": "Contacto",
+        "href": "/#contact"
+      }
+    ],
+    "header_cta_label": "Marcar",
+    "header_cta_href": "/#book",
+    "footer_variant": "simple",
+    "footer_note": "Site de exemplo: nomes, horários e contactos são inventados.",
+    "footer_credit_hidden": true
+  },
+  "pages": [
+    {
+      "slug": "home",
+      "title": "Início",
+      "published": true,
+      "doc": {
+        "sections": [
+          {
+            "blocks": [
+              {
+                "id": "hero-box",
+                "type": "box",
+                "props": {},
+                "style": {
+                  "surface": "muted",
+                  "pad": "xl",
+                  "radius": "card"
+                },
+                "children": [
+                  {
+                    "id": "hero",
+                    "type": "hero",
+                    "version": 2,
+                    "variant": "centered",
+                    "props": {
+                      "title": "Um exemplo de site para o seu negócio",
+                      "subtitle": "Os textos desta página são de exemplo e podem ser todos alterados.",
+                      "cta_label": "Marcar uma hora",
+                      "cta_href": "#book"
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "blocks": [
+              {
+                "id": "services",
+                "type": "services",
+                "version": 2,
+                "variant": "cards",
+                "props": {
+                  "title": "Serviços",
+                  "items": [
+                    {
+                      "name": "Primeira conversa",
+                      "description": "Para ouvir o que precisa e explicar os passos seguintes.",
+                      "price": "Preço sob consulta (exemplo)"
+                    },
+                    {
+                      "name": "Análise do pedido",
+                      "description": "Vemos os elementos que trouxer e dizemos o que propomos.",
+                      "price": "Preço sob consulta (exemplo)"
+                    },
+                    {
+                      "name": "Acompanhamento",
+                      "description": "Uma sessão para rever o que ficou combinado.",
+                      "price": "Preço sob consulta (exemplo)"
+                    }
+                  ],
+                  "note": "Serviços de exemplo."
+                }
+              }
+            ]
+          },
+          {
+            "band": "muted",
+            "blocks": [
+              {
+                "id": "book",
+                "type": "booking",
+                "props": {
+                  "title": "Marcar uma hora",
+                  "submit_label": "Pedir marcação"
+                }
+              }
+            ]
+          },
+          {
+            "blocks": [
+              {
+                "id": "contact-box",
+                "type": "box",
+                "props": {},
+                "style": {
+                  "surface": "muted",
+                  "pad": "l",
+                  "radius": "card"
+                },
+                "children": [
+                  {
+                    "id": "ask",
+                    "type": "form",
+                    "props": {
+                      "title": "Enviar uma mensagem",
+                      "target": "lead",
+                      "submit_label": "Enviar"
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "blocks": [
+              {
+                "id": "where-row",
+                "type": "grid",
+                "props": {},
+                "style": {
+                  "columns": {
+                    "base": "1",
+                    "tablet": "2"
+                  },
+                  "gap": "l"
+                },
+                "children": [
+                  {
+                    "id": "contact",
+                    "type": "contact",
+                    "variant": "card",
+                    "props": {
+                      "title": "Morada e contactos",
+                      "address": "{{address|Rua de Exemplo, 1, Lisboa (morada de exemplo)}}",
+                      "email": "ola@example.pt"
+                    }
+                  },
+                  {
+                    "id": "hours",
+                    "type": "hours",
+                    "variant": "table",
+                    "props": {
+                      "title": "Horário",
+                      "rows": [
+                        {
+                          "days": "Segunda a sexta",
+                          "hours": "9h às 18h (exemplo)"
+                        }
+                      ]
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ],
+  "posts": [],
+  "seed": [
+    {
+      "type": "location",
+      "key": "main",
+      "data": {
+        "name": "Escritório",
+        "address": "{{city|Lisboa}}",
+        "timezone": "Europe/Lisbon"
+      }
+    },
+    {
+      "type": "provider",
+      "key": "p1",
+      "data": {
+        "name": "Ana (exemplo)",
+        "title": "Atendimento",
+        "location": "@main"
+      }
+    },
+    {
+      "type": "service",
+      "key": "first",
+      "data": {
+        "name": "Primeira conversa",
+        "description": "Para ouvir o que precisa e explicar os passos seguintes.",
+        "duration_min": 30,
+        "price_text": "Preço sob consulta (exemplo)",
+        "location": "@main"
+      }
+    },
+    {
+      "type": "service",
+      "key": "review",
+      "data": {
+        "name": "Análise do pedido",
+        "description": "Vemos os elementos que trouxer e dizemos o que propomos.",
+        "duration_min": 60,
+        "price_text": "Preço sob consulta (exemplo)",
+        "location": "@main"
+      }
+    },
+    {
+      "type": "service",
+      "key": "follow",
+      "data": {
+        "name": "Acompanhamento",
+        "description": "Uma sessão para rever o que ficou combinado.",
+        "duration_min": 45,
+        "price_text": "Preço sob consulta (exemplo)",
+        "location": "@main"
+      }
+    },
+    {
+      "type": "provider_service",
+      "key": "p1-first",
+      "data": {
+        "provider": "@p1",
+        "service": "@first"
+      }
+    },
+    {
+      "type": "provider_service",
+      "key": "p1-review",
+      "data": {
+        "provider": "@p1",
+        "service": "@review"
+      }
+    },
+    {
+      "type": "provider_service",
+      "key": "p1-follow",
+      "data": {
+        "provider": "@p1",
+        "service": "@follow"
+      }
+    },
+    {
+      "type": "availability_rule",
+      "key": "p1-mon",
+      "data": {
+        "provider": "@p1",
+        "weekday": "mon",
+        "start": "09:00",
+        "end": "18:00"
+      }
+    },
+    {
+      "type": "availability_rule",
+      "key": "p1-tue",
+      "data": {
+        "provider": "@p1",
+        "weekday": "tue",
+        "start": "09:00",
+        "end": "18:00"
+      }
+    },
+    {
+      "type": "availability_rule",
+      "key": "p1-wed",
+      "data": {
+        "provider": "@p1",
+        "weekday": "wed",
+        "start": "09:00",
+        "end": "18:00"
+      }
+    },
+    {
+      "type": "availability_rule",
+      "key": "p1-thu",
+      "data": {
+        "provider": "@p1",
+        "weekday": "thu",
+        "start": "09:00",
+        "end": "18:00"
+      }
+    },
+    {
+      "type": "availability_rule",
+      "key": "p1-fri",
+      "data": {
+        "provider": "@p1",
+        "weekday": "fri",
+        "start": "09:00",
+        "end": "18:00"
+      }
+    }
+  ]
+}

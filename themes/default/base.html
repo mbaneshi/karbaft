@@ -120,11 +120,11 @@ h3 { font-size: var(--font-size-lg); }
 .toc-l3 { padding-inline-start: 1.25rem; }
 blockquote[class^='markdown-alert-'] { margin-inline: 0; padding: 0.75rem 1rem; border-inline-start: 4px solid var(--color-border-default); border-radius: var(--radius-card); background: var(--color-surface-raised); }
 blockquote[class^='markdown-alert-']::before { display: block; font-weight: 700; margin-bottom: 0.25rem; }
-.markdown-alert-note::before { content: 'نکته'; }
-.markdown-alert-tip::before { content: 'توصیه'; }
-.markdown-alert-important::before { content: 'مهم'; }
-.markdown-alert-warning::before { content: 'هشدار'; }
-.markdown-alert-caution::before { content: 'احتیاط'; }
+.markdown-alert-note::before { content: '{{ t("alert_note") if site.lang == "pt" else "نکته" }}'; }
+.markdown-alert-tip::before { content: '{{ t("alert_tip") if site.lang == "pt" else "توصیه" }}'; }
+.markdown-alert-important::before { content: '{{ t("alert_important") if site.lang == "pt" else "مهم" }}'; }
+.markdown-alert-warning::before { content: '{{ t("alert_warning") if site.lang == "pt" else "هشدار" }}'; }
+.markdown-alert-caution::before { content: '{{ t("alert_caution") if site.lang == "pt" else "احتیاط" }}'; }
 .footnote-definition { font-size: 0.9em; color: var(--color-text-muted); }
 h1[id], h2[id], h3[id], h4[id] { scroll-margin-top: 5rem; }
 math { direction: ltr; unicode-bidi: isolate; }

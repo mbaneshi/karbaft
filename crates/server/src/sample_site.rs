@@ -41,6 +41,7 @@ pub const FILE: &str = "sample-site";
 pub const LINE_FA: &str = "این سایت نمونه است و برای نمایش ساخته شده";
 pub const LINE_AR: &str = "هذا موقع تجريبي أُنشئ للعرض";
 pub const LINE_EN: &str = "This is a sample site, made for demonstration";
+pub const LINE_PT: &str = "Este é um site de exemplo, criado para demonstração";
 
 /// The answer header, with [`INTAKE_DISCARDED`] as its value, by which a
 /// public sample says it keeps nothing a visitor sends. The control room's demo

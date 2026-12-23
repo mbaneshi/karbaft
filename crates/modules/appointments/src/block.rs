@@ -107,6 +107,7 @@ async fn base_lang(conn: &mut SqliteConnection) -> anyhow::Result<Lang> {
     Ok(match base.as_deref() {
         Some("ar") => Lang::Ar,
         Some("en") => Lang::En,
+        Some("pt") => Lang::Pt,
         _ => Lang::Fa,
     })
 }
@@ -119,6 +120,7 @@ fn card(s: Service, lang: Lang) -> Value {
         Lang::Fa => format!("{} {}", persian_digits(&n), MINUTES[0]),
         Lang::Ar => format!("{n} {}", MINUTES[1]),
         Lang::En => format!("{n} {}", MINUTES[2]),
+        Lang::Pt => format!("{n} min"),
     };
     let mut out = json!({
         "name": s.name,

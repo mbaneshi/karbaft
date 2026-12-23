@@ -28,7 +28,7 @@
 
 use crate::app::AppState;
 use crate::public::{base_ctx, fallback, not_found, server_error};
-use crate::sample_site::{INTAKE_DISCARDED, INTAKE_HEADER, LINE_AR, LINE_EN, LINE_FA};
+use crate::sample_site::{INTAKE_DISCARDED, INTAKE_HEADER, LINE_AR, LINE_EN, LINE_FA, LINE_PT};
 use crate::supervise::supervise_on;
 use async_trait::async_trait;
 use axum::{
@@ -342,7 +342,7 @@ async fn inspect(probe: &dyn DemoProbe, host: &str) -> Verdict {
     if !says_noindex(&answer) {
         verdict.broke(code::NOINDEX);
     }
-    if ![LINE_FA, LINE_AR, LINE_EN]
+    if ![LINE_FA, LINE_AR, LINE_EN, LINE_PT]
         .iter()
         .any(|line| answer.body.contains(line))
     {

@@ -230,7 +230,7 @@ pub(crate) fn server_error(state: &AppState, what: &str, e: &dyn std::fmt::Displ
     tracing::error!(error = %e, "{what} failed");
     (
         StatusCode::INTERNAL_SERVER_ERROR,
-        Html(state.renderer.render_error()),
+        Html(state.renderer.render_error_in(state.live.base().as_str())),
     )
         .into_response()
 }

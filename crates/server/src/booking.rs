@@ -31,7 +31,7 @@ use axum::{
     response::{Html, IntoResponse, Response},
     routing::{get, post},
 };
-use chrono::{DateTime, Duration, NaiveDate, Utc};
+use chrono::{DateTime, Datelike, Duration, NaiveDate, Utc};
 use karb_core::text::Lang;
 use karb_core::{
     auth::{Actor, ActorKind},
@@ -44,6 +44,7 @@ use karb_core::{
 };
 use minijinja::{Value, context, value::Serde};
 use serde_json::{Map, json};
+use std::cell::Cell;
 use std::collections::BTreeMap;
 use std::collections::HashMap;
 
@@ -104,7 +105,8 @@ pub fn routes() -> Router<AppState> {
             get(cancel_page)
                 .post(cancel_post)
                 .layer(DefaultBodyLimit::max(BODY_LIMIT)),
-        );
+        )
+        .route_layer(middleware::from_fn(base_scope));
     // The same flow under `/{lang}` for a second language (ADR 0028, slice 4).
     let lang = Router::new()
         .route(
@@ -134,16 +136,18 @@ pub fn routes() -> Router<AppState> {
 tokio::task_local! {
     /// The language of the booking request being served, and whether it is a
     /// second language of the site (Persian and the base language when unset).
-    static LANG: (Lang, bool);
+    static LANG: Cell<(Lang, bool)>;
 }
 
 fn cur() -> Lang {
-    LANG.try_with(|l| l.0).unwrap_or(Lang::Fa)
+    LANG.try_with(|l| l.get().0).unwrap_or(Lang::Fa)
 }
 
 /// The request's language when it is a second language of the site.
 fn second() -> Option<Lang> {
-    LANG.try_with(|l| l.1.then_some(l.0)).ok().flatten()
+    LANG.try_with(|l| l.get().1.then_some(l.get().0))
+        .ok()
+        .flatten()
 }
 
 /// `""` for the base language, else `/en`: what the flow's own addresses start with.
@@ -158,7 +162,7 @@ fn w(key: &str) -> &'static str {
 /// Runs `f` as a request in `lang` (the booking block is rendered inside a
 /// page); `second` says the page is in a second language of the site.
 pub(crate) async fn with_lang<F: std::future::Future>(lang: Lang, second: bool, f: F) -> F::Output {
-    LANG.scope((lang, second), f).await
+    LANG.scope(Cell::new((lang, second)), f).await
 }
 
 /// Puts a `/{lang}/b/...` request in its language; a code that is no second
@@ -170,13 +174,24 @@ async fn lang_scope(params: RawPathParams, req: axum::extract::Request, next: Ne
         .map(|(_, v)| v.to_owned())
         .unwrap_or_default();
     match language::parse(&code) {
-        Some(l) => LANG.scope((l, true), next.run(req)).await,
+        Some(l) => LANG.scope(Cell::new((l, true)), next.run(req)).await,
         None => StatusCode::NOT_FOUND.into_response(),
     }
 }
 
+/// Holds the language of a request at the flow's own `/b/...` addresses, which
+/// [`lang_gate`] sets once it has the site to ask.
+async fn base_scope(req: axum::extract::Request, next: Next) -> Response {
+    LANG.scope(Cell::new((Lang::Fa, false)), next.run(req))
+        .await
+}
+
 /// `Some(answer)` when the request is in a second language that is not ready.
 async fn lang_gate(state: &AppState) -> Option<Response> {
+    // A Portuguese site's own addresses answer in Portuguese.
+    if second().is_none() && state.live.base() == Lang::Pt {
+        let _ = LANG.try_with(|l| l.set((Lang::Pt, false)));
+    }
     let lang = second()?;
     match language::for_lang_of(state, lang, language::Subject::Page(None)).await {
         Some(_) => None,
@@ -382,13 +397,13 @@ pub(crate) async fn block_view(
         let mut days = out["days"].clone();
         for d in days.as_array_mut().into_iter().flatten() {
             if let Some(date) = d["date"].as_str().map(str::to_owned) {
-                d["label"] = date.into();
+                d["label"] = plain_day(&date).into();
             }
         }
         let mut slots = out["slots"].clone();
         for sl in slots.as_array_mut().into_iter().flatten() {
             if let Some(l) = sl["label"].as_str() {
-                sl["label"] = latin_digits(l).into();
+                sl["label"] = plain_time(latin_digits(l)).into();
             }
         }
         (days, slots)
@@ -397,7 +412,7 @@ pub(crate) async fn block_view(
         if cur() != Lang::Fa
             && let Some(date) = d["date"].as_str().map(str::to_owned)
         {
-            d["label"] = date.into();
+            d["label"] = plain_day(&date).into();
         }
         d
     });
@@ -940,6 +955,52 @@ struct Summary {
     time: Option<String>,
 }
 
+/// A `YYYY-MM-DD` day as a page that is not Persian shows it: in words on a
+/// Portuguese one, unchanged elsewhere.
+fn plain_day(date: &str) -> String {
+    const WEEKDAYS: [&str; 7] = [
+        "segunda-feira",
+        "terça-feira",
+        "quarta-feira",
+        "quinta-feira",
+        "sexta-feira",
+        "sábado",
+        "domingo",
+    ];
+    const MONTHS: [&str; 12] = [
+        "janeiro",
+        "fevereiro",
+        "março",
+        "abril",
+        "maio",
+        "junho",
+        "julho",
+        "agosto",
+        "setembro",
+        "outubro",
+        "novembro",
+        "dezembro",
+    ];
+    match NaiveDate::parse_from_str(date, "%Y-%m-%d") {
+        Ok(d) if cur() == Lang::Pt => format!(
+            "{}, {} de {}",
+            WEEKDAYS[d.weekday().num_days_from_monday() as usize],
+            d.day(),
+            MONTHS[d.month0() as usize]
+        ),
+        _ => date.to_owned(),
+    }
+}
+
+/// An `HH:MM` time as a page that is not Persian shows it: `14h30` on a
+/// Portuguese one.
+fn plain_time(hm: String) -> String {
+    match cur() {
+        Lang::Pt => hm.replacen(':', "h", 1),
+        _ => hm,
+    }
+}
+
 async fn summary(state: &AppState, row: &serde_json::Value) -> Summary {
     let s = |k: &str| row[k].as_str().unwrap_or_default();
     let service = row_field(state, "appointments_service", s("service"), "name").await;
@@ -954,12 +1015,16 @@ async fn summary(state: &AppState, row: &serde_json::Value) -> Summary {
             if fa {
                 day_label(d)
             } else {
-                d.format("%Y-%m-%d").to_string()
+                plain_day(&d.format("%Y-%m-%d").to_string())
             }
         });
     let time = DateTime::parse_from_rfc3339(s("start_at")).ok().map(|t| {
         let hm = t.with_timezone(&tz).format("%H:%M").to_string();
-        if fa { persian_digits(&hm) } else { hm }
+        if fa {
+            persian_digits(&hm)
+        } else {
+            plain_time(hm)
+        }
     });
     Summary { service, day, time }
 }
