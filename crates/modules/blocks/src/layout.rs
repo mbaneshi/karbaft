@@ -251,6 +251,20 @@ pub(crate) fn defs() -> Vec<BlockDef> {
             Layout::LEAF,
         ),
         def(
+            "steps",
+            "گام‌ها",
+            "دو تا شش گام شماره‌دار که با پایین رفتن صفحه یکی‌یکی روشن می‌شوند.",
+            "list-numbers",
+            "Two to six numbered steps (`items`, each a `title` and an optional `text`) that light one after another as the visitor scrolls down: a numbered badge and a line to the next step. Four or fewer stand in a row on a wide screen; more, and a phone, stand in a column. Where the browser cannot follow the scroll, with reduced motion and in print, every step is lit. Nothing moves by itself.",
+            schema_of::<StepsProps>(),
+            one(
+                "blocks/steps.html",
+                "گام‌های شماره‌دار.",
+                "Numbered steps that light as you scroll.",
+            ),
+            Layout::LEAF,
+        ),
+        def(
             "paragraph",
             "بند",
             "یک بند نوشتهٔ ساده.",

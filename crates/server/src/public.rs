@@ -772,6 +772,7 @@ fn render_node<'a>(
             "paragraph" => uses.push(StyleUse::Primitive { type_: "paragraph" }),
             "icon" => uses.push(StyleUse::Primitive { type_: "icon" }),
             "drawing" => uses.push(StyleUse::Primitive { type_: "drawing" }),
+            "steps" => uses.push(StyleUse::Primitive { type_: "steps" }),
             _ => {}
         }
         html

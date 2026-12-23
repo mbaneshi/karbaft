@@ -1061,6 +1061,156 @@
   },
   {
     "definition": {
+      "description": "Two to six numbered steps (`items`, each a `title` and an optional `text`) that light one after another as the visitor scrolls down: a numbered badge and a line to the next step. Four or fewer stand in a row on a wide screen; more, and a phone, stand in a column. Where the browser cannot follow the scroll, with reduced motion and in print, every step is lit. Nothing moves by itself.",
+      "fixtures": [
+        {
+          "items": [
+            {
+              "text": "نیازتان را می‌شنویم.",
+              "title": "گفت‌وگو"
+            },
+            {
+              "text": "نمونهٔ سایت را می‌سازیم.",
+              "title": "طراحی"
+            },
+            {
+              "title": "راه‌اندازی"
+            }
+          ],
+          "label": "از اول تا تحویل"
+        }
+      ],
+      "group": "layout",
+      "hint": "دو تا شش گام شماره‌دار که با پایین رفتن صفحه یکی‌یکی روشن می‌شوند.",
+      "icon": "list-numbers",
+      "kind": "block",
+      "label": "گام‌ها",
+      "region": "page",
+      "schema": {
+        "$defs": {
+          "StepItem": {
+            "additionalProperties": false,
+            "description": "One step of a `steps` block.",
+            "properties": {
+              "text": {
+                "maxLength": 200,
+                "minLength": 1,
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "x-label": "توضیح",
+                "x-translatable": true,
+                "x-widget": "textarea"
+              },
+              "title": {
+                "maxLength": 60,
+                "minLength": 1,
+                "type": "string",
+                "x-label": "عنوان گام",
+                "x-translatable": true
+              }
+            },
+            "required": [
+              "title"
+            ],
+            "type": "object",
+            "x-order": [
+              "title",
+              "text"
+            ]
+          }
+        },
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "description": "Numbered steps that light as the visitor scrolls.",
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/$defs/StepItem"
+            },
+            "maxItems": 6,
+            "minItems": 2,
+            "type": "array",
+            "x-label": "گام‌ها"
+          },
+          "label": {
+            "description": "The list's accessible name; leave it out when a heading above says it.",
+            "maxLength": 160,
+            "minLength": 1,
+            "type": [
+              "string",
+              "null"
+            ],
+            "x-label": "نام فهرست برای نابینایان",
+            "x-translatable": true
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "StepsProps",
+        "type": "object",
+        "x-order": [
+          "label",
+          "items"
+        ]
+      },
+      "slots": [],
+      "type": "steps",
+      "variants": [
+        {
+          "description": "Numbered steps that light as you scroll.",
+          "hint": "گام‌های شماره‌دار.",
+          "id": "default",
+          "label": "معمولی"
+        }
+      ],
+      "version": 1
+    },
+    "fixture": {
+      "items": [
+        {
+          "text": "نیازتان را می‌شنویم.",
+          "title": "گفت‌وگو"
+        },
+        {
+          "text": "نمونهٔ سایت را می‌سازیم.",
+          "title": "طراحی"
+        },
+        {
+          "title": "راه‌اندازی"
+        }
+      ],
+      "label": "از اول تا تحویل"
+    },
+    "slot": "page",
+    "translatable": {
+      "lists": [
+        [
+          "items",
+          [
+            "title",
+            "text"
+          ]
+        ]
+      ],
+      "props": [
+        "label"
+      ]
+    },
+    "type": "steps",
+    "variants": [
+      {
+        "deprecated": false,
+        "id": "default",
+        "template": "blocks/steps.html"
+      }
+    ],
+    "version": 1
+  },
+  {
+    "definition": {
       "description": "Plain text, never read as Markdown: a subtitle, a description, a name, a price or a small marker; its variant says which. Its text may link somewhere (href).",
       "fixtures": [
         {
