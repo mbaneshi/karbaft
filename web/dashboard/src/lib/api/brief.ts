@@ -7,6 +7,12 @@ import type { Call } from './inbox';
  */
 export type BriefProposal = {
 	id: string;
+	/** The rule that filed it. */
+	kind: 'lead' | 'booking' | 'offer';
+	/** What an approval sends it by. */
+	channel: 'sms' | 'bale';
+	/** A lead: days unanswered. A booking: days until it (0 is today). */
+	days: number;
 	/** The exact message an approval sends. */
 	text: string;
 	name: string;
@@ -23,6 +29,10 @@ export type Brief = {
 	can_leave: boolean;
 	/** It cannot, although a mobile is set: the site has no SMS provider. */
 	no_provider: boolean;
+	/** Everything waiting in the inbox, the proposal included. */
+	waiting: number;
+	/** What the owner already did with today's proposal. */
+	done: 'sent' | 'set_aside' | null;
 	/** `path` is from the dashboard's root. */
 	lines: { text: string; path: string }[];
 	proposal: BriefProposal | null;

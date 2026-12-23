@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { tick } from 'svelte';
 	import { NETWORK_ERROR, Problem } from '$lib/api';
 	import { changeset as changesetView } from '$lib/api/agent';
 	import { approveOutreach, checkOutreach, type OutreachCheck } from '$lib/api/crm';
@@ -130,6 +131,14 @@
 		void load();
 	});
 
+	/** A link to one card: the list arrives after the page, so the browser cannot find it itself. */
+	let shown = false;
+	$effect(() => {
+		if (!view || shown || !location.hash.startsWith('#item-')) return;
+		shown = true;
+		void tick().then(() => document.getElementById(location.hash.slice(1))?.scrollIntoView());
+	});
+
 	/** One decision on a card: runs it, reloads the list, and puts a refusal on the card (or on the page when the card is gone). */
 	async function settle(i: InboxItem, run: () => Promise<Notice | null>) {
 		const k = key(i);
@@ -205,7 +214,7 @@
 				{@const check = checks[k]}
 				{@const set = sets[k]}
 				{@const words = buttonLabels(i)}
-				<li class="card" data-testid="inbox-item">
+				<li class="card" data-testid="inbox-item" id="item-{i.source}-{i.id}">
 					<!-- The card's heading: what kind of decision this is. A page change's own card has headings one level below. -->
 					<h2 class="head">
 						<Badge tone="neutral">{sourceLabel(i.source)}</Badge>

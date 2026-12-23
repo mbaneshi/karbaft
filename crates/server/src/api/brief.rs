@@ -4,6 +4,10 @@
 //! proactive rules ([`crate::proactive`]) with its exact text and receiver.
 //! Empty while the brief is off. Read-only: nothing is written or sent; the
 //! card is decided by the inbox's own calls.
+//!
+//! One proposal a day: once a person decided a proactive card that day, here
+//! or in the inbox, none is offered until the next. The proposal's own row
+//! remembers it (`status`, `decided_at`).
 
 use crate::{
     api::{auth::CurrentUser, overview::PERMISSION},
@@ -19,8 +23,10 @@ use axum::{
     response::IntoResponse,
     routing::get,
 };
+use chrono::{DateTime, NaiveDate, NaiveTime, TimeZone, Utc};
 use karb_core::{
     auth::Actor,
+    clock::to_db,
     ctx::Ctx,
     inbox::{Call, INBOX_LIMIT, InboxItem, InboxSource},
     notify::NotifySettings,
@@ -41,7 +47,11 @@ pub struct Brief {
     pub can_leave: bool,
     /// It cannot, although a mobile is set: the site has no SMS provider.
     pub no_provider: bool,
+    /// Everything waiting in the inbox, the proposal included.
+    pub waiting: u64,
     pub lines: Vec<BriefLine>,
+    /// `sent` or `set_aside`: what was done with today's proposal.
+    pub done: Option<&'static str>,
     pub proposal: Option<BriefProposal>,
 }
 
@@ -55,6 +65,12 @@ pub struct BriefLine {
 #[derive(Debug, Serialize)]
 pub struct BriefProposal {
     pub id: String,
+    /// The rule that filed it: `lead`, `booking` or `offer`.
+    pub kind: &'static str,
+    /// What an approval sends it by; all three rules send SMS.
+    pub channel: &'static str,
+    /// A lead: days unanswered. A booking: days until it (0 is today).
+    pub days: i64,
     /// The exact message an approval sends.
     pub text: String,
     pub name: String,
@@ -123,13 +139,42 @@ async fn read(state: &AppState, user: Actor) -> anyhow::Result<Brief> {
     .collect();
 
     let can_leave = brief::channel(&to) != "none";
+    let done = decided_today(state, now).await?;
     Ok(Brief {
         enabled: true,
         can_leave,
         no_provider: !can_leave && number && !sms,
+        waiting: state.inbox.count().await,
         lines,
-        proposal: proposal(state, user).await?,
+        done,
+        proposal: match done {
+            Some(_) => None,
+            None => proposal(state, user).await?,
+        },
     })
+}
+
+/// What a person last did with a proactive card today, by the site's calendar.
+async fn decided_today(
+    state: &AppState,
+    now: DateTime<Utc>,
+) -> anyhow::Result<Option<&'static str>> {
+    let tz = state.config.tz();
+    let midnight = now.with_timezone(&tz).date_naive().and_time(NaiveTime::MIN);
+    let since = tz
+        .from_local_datetime(&midnight)
+        .earliest()
+        .map_or_else(|| midnight.and_utc(), |t| t.with_timezone(&Utc));
+    let status: Option<String> = sqlx::query_scalar(
+        "SELECT status FROM proposal
+         WHERE origin = ? AND status IN ('approved', 'rejected') AND decided_at >= ?
+         ORDER BY decided_at DESC LIMIT 1",
+    )
+    .bind(proactive::ORIGIN)
+    .bind(to_db(since))
+    .fetch_optional(&state.pool)
+    .await?;
+    Ok(status.map(|s| if s == "approved" { "sent" } else { "set_aside" }))
 }
 
 /// The proactive card that runs out first. One whose case has moved on (its
@@ -162,9 +207,18 @@ async fn proposal(state: &AppState, user: Actor) -> anyhow::Result<Option<BriefP
     let Some(text) = detail["input"]["body"].as_str() else {
         return Ok(None);
     };
-    let (name, phone) = receiver(state, &detail).await?;
+    let kind = match detail["command"].as_str() {
+        Some("lead.followup.send") => "lead",
+        Some("appointment.approve_and_tell") => "booking",
+        Some("crm.offer.nudge") => "offer",
+        _ => return Ok(None),
+    };
+    let Receiver { name, phone, days } = receiver(state, &detail).await?;
     Ok(Some(BriefProposal {
         id,
+        kind,
+        channel: "sms",
+        days,
         text: text.to_owned(),
         name,
         phone,
@@ -174,43 +228,66 @@ async fn proposal(state: &AppState, user: Actor) -> anyhow::Result<Option<BriefP
     }))
 }
 
-/// Whom the card's command would message: the name its preview shows and the
-/// number on the record it names.
-async fn receiver(state: &AppState, detail: &Value) -> anyhow::Result<(String, String)> {
+/// Whom the card's command would message, and how long its case has been so.
+struct Receiver {
+    name: String,
+    phone: String,
+    days: i64,
+}
+
+/// The name is the one the command's preview shows; the number and the dates
+/// are on the record the command names.
+async fn receiver(state: &AppState, detail: &Value) -> anyhow::Result<Receiver> {
     let to = &detail["preview"]["sms"]["to"];
     // A lead's preview names the page too; the others give the name alone.
     let name = to.as_str().or_else(|| to["name"].as_str());
-    let (sql, id) = match detail["command"].as_str() {
-        Some("lead.followup.send") => (
-            "SELECT json_extract(data, '$.phone') FROM leads_lead WHERE id = ?",
-            detail["input"]["id"].as_str(),
-        ),
-        Some("appointment.approve_and_tell") => (
-            "SELECT json_extract(data, '$.mobile') FROM appointments_booking WHERE id = ?",
-            detail["input"]["booking"].as_str(),
-        ),
-        _ => ("", None),
-    };
-    let phone: Option<String> = match id {
-        Some(id) => sqlx::query_scalar::<_, Option<String>>(sql)
-            .bind(id)
+    let now = state.clock.now();
+    let today = now.with_timezone(&state.config.tz()).date_naive();
+    let (mut phone, mut days) = (None, 0);
+    match detail["command"].as_str() {
+        Some("lead.followup.send") => {
+            let row: Option<(Option<String>, String)> = sqlx::query_as(
+                "SELECT json_extract(data, '$.phone'), created_at FROM leads_lead WHERE id = ?",
+            )
+            .bind(detail["input"]["id"].as_str())
             .fetch_optional(&state.pool)
-            .await?
-            .flatten(),
-        None => match detail["input"]["id"].as_i64() {
-            Some(offer) if detail["command"] == "crm.offer.nudge" => {
+            .await?;
+            if let Some((number, created)) = row {
+                phone = number;
+                days = DateTime::parse_from_rfc3339(&created)
+                    .map_or(0, |t| (now - t.with_timezone(&Utc)).num_days());
+            }
+        }
+        Some("appointment.approve_and_tell") => {
+            let row: Option<(Option<String>, Option<String>)> = sqlx::query_as(
+                "SELECT json_extract(data, '$.mobile'), json_extract(data, '$.local_date')
+                 FROM appointments_booking WHERE id = ?",
+            )
+            .bind(detail["input"]["booking"].as_str())
+            .fetch_optional(&state.pool)
+            .await?;
+            if let Some((number, date)) = row {
+                phone = number;
+                days = date
+                    .and_then(|d| NaiveDate::parse_from_str(&d, "%Y-%m-%d").ok())
+                    .map_or(0, |d| (d - today).num_days());
+            }
+        }
+        Some("crm.offer.nudge") => {
+            if let Some(offer) = detail["input"]["id"].as_i64() {
                 let mut conn = state.pool.acquire().await?;
-                karb_module_crm::nudge_target(&mut conn, offer, state.clock.now())
+                phone = karb_module_crm::nudge_target(&mut conn, offer, now)
                     .await
                     .map_err(|_| anyhow::anyhow!("offer {offer} could not be read"))?
                     .ok()
-                    .map(|n| n.phone)
+                    .map(|n| n.phone);
             }
-            _ => None,
-        },
-    };
-    Ok((
-        name.unwrap_or_default().to_owned(),
-        phone.unwrap_or_default(),
-    ))
+        }
+        _ => {}
+    }
+    Ok(Receiver {
+        name: name.unwrap_or_default().to_owned(),
+        phone: phone.unwrap_or_default(),
+        days,
+    })
 }

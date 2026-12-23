@@ -361,3 +361,16 @@ describe('the inbox page', () => {
 		expect(modules).not.toHaveBeenCalled();
 	});
 });
+
+describe('a link to one card', () => {
+	it('scrolls to it once the list has arrived', async () => {
+		const scrolled = vi.fn();
+		Element.prototype.scrollIntoView = scrolled;
+		location.hash = '#item-proposal-p1';
+		vi.mocked(inbox).mockResolvedValue({ items: [item], failed: [] });
+		render(Page);
+		await waitFor(() => expect(scrolled).toHaveBeenCalledTimes(1));
+		expect((scrolled.mock.contexts[0] as Element).id).toBe('item-proposal-p1');
+		location.hash = '';
+	});
+});
