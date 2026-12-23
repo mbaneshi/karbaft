@@ -24,15 +24,15 @@ On 2026-12-14 the work moved fast, but the way it moved cost too much:
 
 4. **One command per upgrade.** `sudo karbaft-ops upgrade <version>` does the site, the hub and the smoke check together and prints one verdict. The release script stages for it and refuses a feature set that differs from production's.
 
-5. **One founder queue a day.** The agent collects everything only the founder can do (merges of kernel PRs, labels, server commands, decisions) into one message on the *Now* issue, ordered and with exact commands, instead of interrupting all day. Urgent production issues are the only exception.
+5. **One founder queue a day.** The agent collects everything only the founder can do (server commands, decisions) into one message on the *Now* issue, ordered and with exact commands, instead of interrupting all day. Urgent production issues are the only exception.
 
-6. **The label is the approval.** For a kernel change the founder adds `core-change` after reading the PR; the agent then merges it the moment CI is green. Without the label nothing kernel merges. Batches of PRs go through one batch PR (merge commit) so CI runs once.
+6. **A second session is the approval.** A kernel change is run by a session that did not write it, and the PR says who, at which commit, what was run and what was found; the agent then merges it the moment CI is green (FD-63, 2026-12-23; before that the founder's `core-change` label). Batches of PRs go through one batch PR (merge commit) so CI runs once.
 
 7. **CI fast enough not to matter.** Parallel CI jobs (#252) stay; docs-only PRs skip the code checks. Target: a code PR green in ≤ 10 minutes.
 
 ## What stays as it is
 
-- Every production change still needs the founder's go (FD-34, ADR 0024): the agent prepares, the founder runs or approves. The exceptions are exactly the ones FD-50 delegates: merging a kernel PR the founder has labelled `core-change` once CI is green, `karbaft-ops upgrade` on karbaft.ir, and the three `karb-host-ops` verbs on arvan-box (`deploy/README.md`).
+- Every production change still needs the founder's go (FD-34, ADR 0024): the agent prepares, the founder runs or approves. The exceptions are exactly the ones FD-50 delegates: merging a kernel PR a second session has run once CI is green (FD-63), `karbaft-ops upgrade` on karbaft.ir, and the three `karb-host-ops` verbs on arvan-box (`deploy/README.md`).
 - Public promises (legal text, prices) still get one founder read.
 - Strategic work still goes design → plan → build; tactical work goes issue → PR.
 

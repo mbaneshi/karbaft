@@ -202,7 +202,7 @@ F1–F18: `SYSTEM_ARCHITECTURE.md` §12, `ARCHITECTURE_BLUEPRINT.md` §11, `FINA
   - **F20 [I]** kernel line budget, ratchet (`crates/core/tests/architecture.rs`);
   - **F21 [I]** no industry terms in kernel code, ratchet;
   - **F22 [I]** module-to-module dependencies only from an allow-list;
-  - **F23 [I]** kernel changes carry a founder-applied `core-change` label (`.github/workflows/core-change.yml`; limit while agents share the founder's account: ADR 0024);
+  - **F23 [I]** a kernel change is run by a second session before it merges, and the pull request says so (ADR 0024, FD-63; until 2026-12-23 a founder-applied label);
   - the generated system map `docs/architecture/SYSTEM_MAP.md` **[I]**, failing when stale;
   - one-way doors and the definition of *organization*: ADR 0024.
 
