@@ -10,14 +10,22 @@
   ],
   "theme": {
     "preset": "custom",
-    "primary": "#1F3A5F",
-    "accent": "#B8893A",
+    "primary": "#741F2E",
+    "accent": "#EBCBD1",
     "look": "editorial",
-    "type_pair": "vazirmatn-system",
+    "type_pair": "markazi",
     "roundness": "sharp",
     "density": "comfortable",
-    "motion": "none",
-    "derivation_version": 1
+    "motion": "subtle",
+    "derivation_version": 1,
+    "scales": {
+      "type": {
+        "heading_weight": 700
+      },
+      "width": {
+        "page": 58
+      }
+    }
   },
   "brain": {
     "name": "{{business_name|دفتر وکالت نمونه}}",
@@ -181,9 +189,7 @@
                 "type": "box",
                 "props": {},
                 "style": {
-                  "surface": "muted",
-                  "pad": "xl",
-                  "radius": "card"
+                  "pad": "l"
                 },
                 "children": [
                   {
@@ -194,15 +200,16 @@
                       "subtitle": "وکالت و مشاورهٔ حقوقی در {{city|شهر شما}}؛ نوبت مشاوره را آنلاین بگیرید",
                       "cta_label": "نوبت مشاوره",
                       "cta_href": "/nobat",
-                      "image_src": "media/lawyer.webp",
-                      "image_alt": "عکس نمونه؛ جای عکس وکیل"
+                      "image_src": "media/hero-drawing.webp",
+                      "image_alt": "نقاشی یک پوشهٔ پرونده"
                     },
                     "variant": "split",
                     "version": 2
                   }
                 ]
               }
-            ]
+            ],
+            "band": "brand"
           },
           {
             "spacing": "tight",
