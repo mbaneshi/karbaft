@@ -92,6 +92,7 @@ async function setGroup(request: APIRequestContext, group: string, value: unknow
 test.describe.configure({ mode: 'serial', timeout: 120_000 });
 
 test.beforeAll(async ({ playwright }) => {
+	test.setTimeout(120_000); // eight packs with their pictures are uploaded here
 	const request = await playwright.request.newContext();
 	const login = await request.post(`${origin}/v1/auth/login`, { data: { username: 'admin', password: 'e2e-password-123' } });
 	expect(login.status()).toBe(204);
