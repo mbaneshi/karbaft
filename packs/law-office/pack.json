@@ -397,8 +397,7 @@
                 "variant": "list",
                 "props": {
                   "title": "چه کاری را می‌آورید؟"
-                },
-                "version": 1
+                }
               },
               {
                 "id": "all-services",
@@ -643,8 +642,7 @@
                 "type": "appointments_services",
                 "props": {
                   "title": "خدمات"
-                },
-                "version": 1
+                }
               }
             ]
           }

@@ -129,11 +129,13 @@ fn card(s: Service, lang: Lang) -> Value {
     };
     let mut out = json!({
         "name": s.name,
-        "description": s.description,
         "duration_min": s.duration_min,
         "price_text": s.price_text,
         "duration": duration,
     });
+    if !s.description.trim().is_empty() {
+        out["description"] = json!(s.description);
+    }
     if !s.price_text.is_empty() {
         out["price"] = json!(s.price_text);
     }
