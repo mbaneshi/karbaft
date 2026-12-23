@@ -80,7 +80,7 @@ export const ORDERS = bilingual({
 	methods: { on_delivery: 'در محل', card: 'کارت به کارت' },
 
 	queues: 'کارهای امروز',
-	queue: { all: 'همه', new: 'تازه', check: 'پرداخت برای بررسی', send: 'برای ارسال' },
+	queue: { all: 'همه', new: 'تازه', check: 'بررسی پرداخت', send: 'برای ارسال' },
 	queueCount: (name: string, n: string) => `${name} (${n})`,
 	stateFilter: 'وضعیت سفارش',
 	anyState: 'همهٔ وضعیت‌ها',

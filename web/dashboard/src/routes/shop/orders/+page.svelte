@@ -162,11 +162,14 @@
 		flex: 1 1 18rem;
 	}
 	.state {
-		flex: 0 1 14rem;
-		min-inline-size: 12rem;
+		flex: 1 1 100%;
 		margin-block-end: calc(-1 * var(--space-gap-stack));
 	}
 	@media (min-width: 40rem) {
+		.state {
+			flex: 0 1 14rem;
+			min-inline-size: 12rem;
+		}
 		.queues {
 			display: flex;
 			flex-wrap: wrap;
