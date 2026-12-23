@@ -64,6 +64,7 @@ test('on a wide screen the header is still there after scrolling', async ({ brow
 	await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(200);
 	const nav = (await page.locator('.site-nav').boundingBox())!;
 	expect(nav.y).toBeCloseTo(0, 0);
+	await expect(page).toHaveScreenshot('stays-scrolled-1280.png');
 	await context.close();
 });
 
@@ -82,5 +83,6 @@ for (const [name, width, height] of [['a phone', 360, 740], ['a short wide scree
 		await page.mouse.wheel(0, 2000);
 		await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(200);
 		expect((await page.locator('.site-nav').boundingBox())!.y).toBeLessThan(0);
+		if (width === 360) await expect(page).toHaveScreenshot('scrolls-away-360.png');
 		await context.close();
 	});
