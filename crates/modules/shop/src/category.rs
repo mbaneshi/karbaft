@@ -2,7 +2,7 @@
 //! described by (a phone has a brand and a storage size, a shirt a size).
 //! The set is data, so a new kind of store needs no code (spec §5.6).
 
-use karb_core::sdk::{Entity, Value};
+use karb_core::sdk::{Entity, PublicRule, Value};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
@@ -101,6 +101,12 @@ impl Entity for Category {
     const LABEL: &'static str = "دسته";
     const LABEL_PLURAL: &'static str = "دسته‌های کالا";
     const TITLE_FIELD: &'static str = "name";
+    /// A published category; its products are public only inside one.
+    const PUBLIC: Option<PublicRule> = Some(PublicRule {
+        flag: Some("published"),
+        through: &[],
+        fields: &["name", "slug"],
+    });
     /// Not personal data, so values may be logged (K6).
     const AUDIT_VALUES: &'static [&'static str] =
         &["name", "slug", "position", "attributes", "published"];
