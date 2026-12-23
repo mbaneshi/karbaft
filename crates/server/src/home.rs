@@ -92,6 +92,7 @@ pub const RECORD_TYPES: &[&str] = &[
     "service",
     "service_requirement",
     "shop_category",
+    "shop_delivery_method",
     "shop_product",
 ];
 

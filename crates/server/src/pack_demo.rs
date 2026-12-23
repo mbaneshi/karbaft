@@ -75,11 +75,13 @@ pub const DEMO_TYPES: [&str; 8] = [
 /// The types of made-up content a demo file may hold, seeded like the pack's
 /// own rows. A type in neither list is refused, so a demo file cannot add,
 /// say, a booking.
-pub const DEMO_CONTENT_TYPES: [&str; 14] = [
+pub const DEMO_CONTENT_TYPES: [&str; 16] = [
     "faq_item",
     "kb_source",
     "shop_category",
     "shop_product",
+    "shop_delivery_method",
+    "shop_settings",
     "location",
     "provider",
     "service",
@@ -580,6 +582,7 @@ mod tests {
                 type_: "lead".into(),
                 key: "a".into(),
                 data,
+                new_site_only: false,
             }],
         };
         let ok = json!({"name": "مریم نمونه", "phone": "09700000101", "page": "contact",
@@ -620,6 +623,7 @@ mod tests {
                 type_: type_.into(),
                 key: "a".into(),
                 data: json!({}),
+                new_site_only: false,
             }],
         };
         for t in DEMO_TYPES {

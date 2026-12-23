@@ -54,6 +54,11 @@ const WITHHELD_TYPES: &[(&str, &str)] = &[
         "resource_unit",
         "its label can be a staff member's name, like a provider's",
     ),
+    ("shop_order", "a buyer's name, mobile and address"),
+    (
+        "shop_payment_claim",
+        "a buyer's word about a payment: card digits or a tracking number",
+    ),
     ("shop_request", "a buyer's name and phone"),
     (
         "charges_building",
@@ -65,6 +70,10 @@ const WITHHELD_TYPES: &[(&str, &str)] = &[
     ),
     ("charges_tenant", "a tenant's name and phone"),
     ("charges_lease", "who rents what, and for how much"),
+    (
+        "shop_settings",
+        "the owner's bank card number and the name on it",
+    ),
     (
         "studio_composition",
         "drafts of social pictures, not what the site shows",

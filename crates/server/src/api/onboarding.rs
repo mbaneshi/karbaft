@@ -460,12 +460,47 @@ async fn steps(state: &AppState, user: &karb_core::auth::User) -> Result<Vec<Ste
         let written = confirmed(state, key).await.map_err(internal)?;
         steps.push(step(key, (written, !written), "/e/page".into(), false));
     }
+    steps.extend(delivery_step(state).await.map_err(internal)?);
     let post_href = match (first_post.1, sample_post_id(state).await.map_err(internal)?) {
         (true, Some(id)) => format!("/e/post/{id}"),
         _ => NEW_POST.into(),
     };
     steps.push(step("first_post", first_post, post_href, true));
     Ok(steps)
+}
+
+/// A shop takes orders only with a delivery method and a way to pay (none is
+/// on until the owner turns one on): the step is there while the shop is on,
+/// done once both are, and leads to the one still missing.
+async fn delivery_step(state: &AppState) -> anyhow::Result<Option<Step>> {
+    if !state.modules.is_enabled("shop") {
+        return Ok(None);
+    }
+    let (delivers, paid): (bool, bool) = sqlx::query_as(
+        "SELECT \
+           EXISTS (SELECT 1 FROM shop_shop_delivery_method \
+             WHERE json_extract(data, '$.active') = 1), \
+           EXISTS (SELECT 1 FROM shop_shop_settings \
+             WHERE json_extract(data, '$.key') = 'site' \
+               AND (json_extract(data, '$.on_delivery') = 1 \
+                 OR json_extract(data, '$.card') = 1))",
+    )
+    .fetch_one(&state.pool)
+    .await?;
+    // Done, or with nothing to deliver by: the delivery methods.
+    let href = if delivers && !paid {
+        "/shop/settings"
+    } else {
+        "/shop/delivery"
+    };
+    Ok(Some(Step {
+        key: "delivery",
+        done: delivers && paid,
+        review: false,
+        href: href.into(),
+        skippable: true,
+        places: Vec::new(),
+    }))
 }
 
 /// Whether the site has booking hours at all, whether any provider or any of

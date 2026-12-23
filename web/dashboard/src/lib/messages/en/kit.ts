@@ -35,6 +35,7 @@ export const KIT = {
 	nextMonth: 'Next month',
 	today: 'Today',
 	clear: 'Clear',
+	stepDone: 'Done',
 	rangeFrom: 'From',
 	rangeTo: 'To',
 	required: 'Required',

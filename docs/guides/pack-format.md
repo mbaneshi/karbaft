@@ -116,7 +116,7 @@ With the flag the demo data joins the pack before it is applied, so posts, conte
 
 A seed row in `demo.json` is one of two kinds. Any other type (a booking, say) is refused, and the refusal names it.
 
-- **Content:** `faq_item`, `kb_source`, `shop_category`, `shop_product`, `location`, `provider`, `service`, `provider_service`, `availability_rule`, `booking_settings`, `seo_site`, `seo_meta`, `redirects_rule`, `alias`.
+- **Content:** `faq_item`, `kb_source`, `shop_category`, `shop_product`, `shop_delivery_method`, `shop_settings`, `location`, `provider`, `service`, `provider_service`, `availability_rule`, `booking_settings`, `seo_site`, `seo_meta`, `redirects_rule`, `alias`.
 - **Sample people:** enquiries (`lead`), purchase requests (`shop_request`) and the CRM's six (businesses, contacts, opportunities, activities, growth assets, outreach drafts). Such rows look like personal data, so they must never reach a real customer's site: `pack.json` still refuses the personal types.
 
 ```json

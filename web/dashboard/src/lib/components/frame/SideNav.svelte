@@ -1,5 +1,7 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
+	import Badge from '../Badge.svelte';
+	import { faDigits } from '../digits';
 	import Icon from '../Icon.svelte';
 	import Tooltip from '../Tooltip.svelte';
 	import { navSections } from './navSections.svelte';
@@ -48,6 +50,11 @@
 	const foldId = (section: string) => `${section}:advanced`;
 
 	$effect(() => {
+		const counts = items.flatMap((i) => (i.count ? [i.count] : []));
+		untrack(() => counts.forEach((c) => c.load()));
+	});
+
+	$effect(() => {
 		const id = currentSection;
 		const fold = current?.advanced === true;
 		untrack(() => {
@@ -69,6 +76,11 @@
 	>
 		{#if item.icon}<Icon name={item.icon} />{/if}
 		<span class:kit-visually-hidden={rail}>{item.label}</span>
+		{#if item.count && item.count.value() > 0}
+			{@const n = faDigits(item.count.value())}
+			<span class="count" aria-hidden="true"><Badge tone="info">{n}</Badge></span>
+			<span class="kit-visually-hidden">{item.count.label(n)}</span>
+		{/if}
 	</a>
 	<!-- Outside the link, so the description does not become part of its name. -->
 	{#if about}<span id={aboutId} class="kit-visually-hidden">{about}</span>{/if}
@@ -223,8 +235,20 @@
 	:global([dir='ltr']) a[aria-current='page'] {
 		box-shadow: inset 3px 0 0 var(--color-text-brand);
 	}
+	.count {
+		margin-inline-start: auto;
+	}
 	.rail {
 		padding-inline: 0.25rem;
+	}
+	.rail a {
+		position: relative;
+	}
+	.rail .count {
+		position: absolute;
+		inset-block-start: 0;
+		inset-inline-end: 0;
+		scale: 0.8;
 	}
 	.rail a {
 		justify-content: center;

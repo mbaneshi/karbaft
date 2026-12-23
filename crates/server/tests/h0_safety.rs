@@ -275,6 +275,8 @@ async fn reads_are_not_checked() {
 /// and notes each once; sends nothing.
 /// `lead.followup.check`: a read; answers only whether a lead still waits for
 /// a follow-up, with nothing about the person, and refuses a visitor.
+/// `shop_order.waiting`: a read of three whole numbers; names no order and
+/// no buyer.
 fn agent_auto_allowed(name: &str) -> bool {
     name.ends_with(".intake")
         || name == "appointment.find_slots"
@@ -282,6 +284,7 @@ fn agent_auto_allowed(name: &str) -> bool {
         || name == "appointment.upcoming"
         || name == "knowledge.search"
         || name == "lead.followup.check"
+        || name == "shop_order.waiting"
         || OUTREACH_AUTO.contains(&name)
 }
 
@@ -597,6 +600,28 @@ const REVIEWED_PUBLIC_PAGES: &[(&str, &str, Option<&str>, bool)] = &[
         "shop",
         "/products/{slug}",
         Some("shop_request"),
+        cfg!(feature = "shop"),
+    ),
+    // The cart in the address, priced from published products: no personal data.
+    ("shop", "/cart", None, cfg!(feature = "shop")),
+    // The order summary and its form; the same published products, a new
+    // one-time token and the ways to pay and deliver.
+    ("shop", "/checkout", None, cfg!(feature = "shop")),
+    // The form's own address; it shows nothing of any order. `shop_order.intake`
+    // takes every price from the catalogue.
+    (
+        "shop",
+        "/checkout/{key}/{items}",
+        Some("shop_order"),
+        cfg!(feature = "shop"),
+    ),
+    // One order, found only by its 192-bit token (stored as a hash): number, state, lines,
+    // totals, the store's card and the mobile masked; no name, no address.
+    // A post records a payment claim for that order only.
+    (
+        "shop",
+        "/orders/{token}",
+        Some("shop_payment_claim"),
         cfg!(feature = "shop"),
     ),
     // The licence list: reference data imported by the operator; no visitor input.

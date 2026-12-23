@@ -26,7 +26,8 @@ export const ONBOARDING = bilingual({
 		booking_hours: 'ساعت‌ها و نام‌های نوبت‌دهی را بررسی کنید',
 		permit: 'پیش از دادن نشانی سایت به کسی: شمارهٔ نظام پزشکی و مجوز تبلیغات نظام پزشکی (با کد QR) لازم است',
 		food_facts: 'روی سایت بنویسید: کدام غذاها بدون گوشت‌اند، بیرون‌بر در چه ظرفی است و سر میز کارت‌خوان دارید یا نه',
-		craft_facts: 'روی سایت بنویسید: بازدید از کارگاه ممکن است یا نه، و چطور'
+		craft_facts: 'روی سایت بنویسید: بازدید از کارگاه ممکن است یا نه، و چطور',
+		delivery: 'برای گرفتن سفارش، روش ارسال و روش پرداخت را تعیین کنید'
 	} as Record<StepKey, string>,
 	guide: `راهنمای ساده: ${guideList}`,
 	/** A settings screen among the places that hold sample text, by its `href`. */

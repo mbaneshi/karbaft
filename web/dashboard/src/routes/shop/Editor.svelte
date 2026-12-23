@@ -19,7 +19,34 @@
 	 * with the version history beside it. Only where it leads back to differs:
 	 * the shop's own list.
 	 */
-	let { type, id, list, listLabel }: { type: string; id: string; list: string; listLabel: string } = $props();
+	let {
+		type,
+		id,
+		list,
+		listLabel,
+		heading,
+		description,
+		preset,
+		keep = false,
+		oncreated,
+		onrow
+	}: {
+		type: string;
+		id: string;
+		list: string;
+		listLabel: string;
+		/** The page's title and line, for a row that has no name of its own. */
+		heading?: string;
+		description?: string;
+		/** What a new row starts with: fields the form does not show. */
+		preset?: Record<string, unknown>;
+		/** The row is never deleted from here. */
+		keep?: boolean;
+		/** Instead of going back to the list after a new row is saved. */
+		oncreated?: () => void;
+		/** Told the row as it is stored, when read and after a save. */
+		onrow?: (data: Record<string, unknown>) => void;
+	} = $props();
 
 	let info = $state<EntityInfo | null>(null);
 	let off = $state(false);
@@ -46,7 +73,7 @@
 				return;
 			}
 			if (isNew) {
-				saved = {};
+				saved = { ...preset };
 				version = 0;
 			} else {
 				const row = await getEntity(type, id);
@@ -72,6 +99,10 @@
 	}
 
 	$effect(() => {
+		if (info) onrow?.(saved);
+	});
+
+	$effect(() => {
 		void type;
 		void id;
 		void load();
@@ -79,7 +110,7 @@
 
 	const entity = $derived<EntityDescription | null>(
 		info
-			? { label: info.label, labelPlural: info.label_plural, columns: [], schema: info.schema, commands: { create: 'create', update: 'update', delete: 'delete' } }
+			? { label: info.label, labelPlural: info.label_plural, columns: [], schema: info.schema, commands: { create: 'create', update: 'update', ...(keep ? {} : { delete: 'delete' }) } }
 			: null
 	);
 
@@ -95,7 +126,8 @@
 	async function onsaved(r: { id: string; version: number; data: Record<string, unknown> }) {
 		if (isNew) {
 			toasts.show(ENTITIES.created, 'success');
-			await goto(listHref);
+			if (oncreated) oncreated();
+			else await goto(listHref);
 			return;
 		}
 		version = r.version;
@@ -119,6 +151,7 @@
 
 	const title = $derived.by(() => {
 		if (!info) return '';
+		if (heading) return heading;
 		if (isNew) return SHOP.newTitle[type] ?? ENTITIES.newTitle(info.label);
 		const v = saved[info.title_field];
 		return typeof v === 'string' && v ? v : info.label;
@@ -135,7 +168,7 @@
 {:else if !info || !entity}
 	<Skeleton lines={8} />
 {:else}
-	<PageHeader {title} description={isNew ? undefined : info.label}>
+	<PageHeader {title} description={description ?? (isNew ? undefined : info.label)}>
 		{#snippet actions()}
 			{#if hasPublished && !isNew}
 				{#if saved.published === true}<Badge tone="success">{ENTITIES.published}</Badge>{:else}<Badge>{ENTITIES.draft}</Badge>{/if}
