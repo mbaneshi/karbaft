@@ -77,7 +77,7 @@ const UNDER_OWNER_EVENT: &[&str] = &["document", "document_version", "document_p
 /// Pure reads: they write nothing, so K1 holds for them trivially and the
 /// fault injection has nothing to bite on. K3 still runs them.
 /// `appointment.find_slots`: free times only, no personal data, no event.
-/// `appointment.day`: the schedule, read-only.
+/// `appointment.day`, `appointment.upcoming`: the schedule, read-only.
 /// `crm.outreach.check`: whether a draft would be approved, on a read snapshot.
 /// `lead.followup.check`: whether a lead still waits for a follow-up; a yes or
 /// no, nothing about the person, no event.
@@ -92,6 +92,7 @@ const READS: &[&str] = &[
     "content.publication.list",
     "appointment.find_slots",
     "appointment.day",
+    "appointment.upcoming",
     "appointment.hours.get",
     "crm.outreach.check",
     #[cfg(feature = "leads")]
@@ -1079,6 +1080,7 @@ async fn prepare(w: &World, name: &str) -> Value {
         }
         "appointment.find_slots" => json!({}),
         "appointment.day" => json!({"date": "2026-12-12"}),
+        "appointment.upcoming" => json!({}),
         "appointment.hours.get" => {
             appointment_clinic(w).await;
             json!({})
@@ -2203,6 +2205,8 @@ const CAUSE_NOT_APPLICABLE: &[&str] = &[
     // day's schedule.
     #[cfg(feature = "appointments")]
     "appointment.day",
+    #[cfg(feature = "appointments")]
+    "appointment.upcoming",
     #[cfg(feature = "appointments")]
     "appointment.find_slots",
     #[cfg(feature = "appointments")]

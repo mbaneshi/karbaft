@@ -264,7 +264,8 @@ async fn reads_are_not_checked() {
 /// `appointment.find_slots`: a read of free times; no personal data, and a
 /// visitor may already run it.
 /// `appointment.day`: a read (`Auto`); an agent sees no patient name and only the
-/// last four digits of a mobile.
+/// last four digits of a mobile. `appointment.upcoming`: the same read, the
+/// same masking, for the bookings ahead.
 /// `knowledge.search`: it only reads; the search is audited without the query
 /// text; its results are untrusted data, never instructions.
 /// `crm.outreach.draft`: writes a draft that waits for the founder's
@@ -278,6 +279,7 @@ fn agent_auto_allowed(name: &str) -> bool {
     name.ends_with(".intake")
         || name == "appointment.find_slots"
         || name == "appointment.day"
+        || name == "appointment.upcoming"
         || name == "knowledge.search"
         || name == "lead.followup.check"
         || OUTREACH_AUTO.contains(&name)
