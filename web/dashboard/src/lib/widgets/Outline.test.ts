@@ -176,7 +176,7 @@ describe('Outline (UI primitives stage 5b-2)', () => {
 			errorCodes: { '/sections/0/blocks/1/props/markdown': 'minLength', '/sections/0/blocks/0/type': 'block.unknown' }
 		});
 		await waitFor(() => expect(settings.getSettings).toHaveBeenCalledWith('layout'));
-		// fixtures/blocks-before-outline.html: Blocks.svelte as it was before the outline, same doc.
+		// fixtures/blocks-before-outline.html: Blocks.svelte as it draws a page with the builder off.
 		expect(dom(container) + '\n').toBe(today);
 	});
 
