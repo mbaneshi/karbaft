@@ -26,8 +26,8 @@ pub use demo::{
     listed_demos, made_for_a_prospect, own_host, provision_zone,
 };
 pub use request::{
-    Accept, NEVER_RAN_STEPS, RETRYABLE_STEPS, RequestSite, Resume, Retry, STOP_AFTER, STOPPED,
-    StopWaiting, Suspend,
+    Accept, CheckCertificate, NEVER_RAN_STEPS, RETRYABLE_STEPS, RequestSite, Resume, Retry,
+    STOP_AFTER, STOPPED, SetHost, SetHostInput, StopWaiting, Suspend,
 };
 pub use store::{FleetStore, HostRow, RequestRow, SETUP, SqliteFleetStore, active_requests};
 pub use usage::{KEEP_DAYS, MONTH_DAYS, SiteDay, day_of, month, of_day};
@@ -122,7 +122,7 @@ fn real_day(day: &str) -> bool {
     inline,
     extend("x-labels" = [
         "در انتظار تأیید", "تأیید شد", "در حال ساخت", "آماده", "ناموفق",
-        "پیوند نرسید", "در حال توقف", "متوقف", "در حال ادامه"
+        "پیوند نرسید", "در حال توقف", "متوقف", "در حال ادامه", "در حال وصل دامنه"
     ])
 )]
 pub enum RequestState {
@@ -136,6 +136,7 @@ pub enum RequestState {
     Suspending,
     Suspended,
     Resuming,
+    Connecting,
 }
 
 impl RequestState {
@@ -147,6 +148,7 @@ impl RequestState {
                 | RequestState::Provisioning
                 | RequestState::Suspending
                 | RequestState::Resuming
+                | RequestState::Connecting
         )
     }
 }
@@ -270,6 +272,29 @@ pub struct SiteRequest {
     #[serde(default)]
     #[schemars(extend("x-label" = "پیوند فرستاده شد", "x-hidden" = true))]
     pub link_sent: bool,
+    /// The business's own domain, once the host has reported it connected.
+    #[serde(default)]
+    #[schemars(length(max = 253), extend("x-label" = "دامنهٔ اختصاصی", "x-hidden" = true))]
+    pub domain: Option<String>,
+    /// The name the job in flight gives the site; none = back to its own
+    /// `<site>.<zone>`.
+    #[serde(default)]
+    #[schemars(length(max = 253), extend("x-label" = "دامنهٔ خواسته‌شده", "x-hidden" = true))]
+    pub wanted_domain: Option<String>,
+    /// The step the last change of name failed at.
+    #[serde(default)]
+    #[schemars(length(max = 64), extend("x-label" = "خطای دامنه", "x-hidden" = true))]
+    pub domain_error: Option<String>,
+    /// The own domain's certificate: `waiting`, `ok` or `failed`.
+    #[serde(default)]
+    #[schemars(length(max = 8), extend("x-label" = "گواهی دامنه", "x-hidden" = true))]
+    pub certificate: Option<String>,
+    #[serde(default)]
+    #[schemars(extend("x-label" = "دفعه‌های بررسی گواهی", "x-hidden" = true))]
+    pub certificate_tries: u32,
+    #[serde(default)]
+    #[schemars(length(max = 40), extend("x-label" = "آخرین بررسی گواهی", "x-hidden" = true))]
+    pub certificate_checked: Option<String>,
 }
 
 /// The request's fields that hold a detail, with the key each has in a
@@ -492,6 +517,8 @@ impl Module for Fleet {
         m.command_with(|db| Retry { db });
         m.command_with(|db| StopWaiting { db });
         m.command_with(|db| Suspend { db });
+        m.command_with(|db| SetHost { db });
+        m.command_with(|db| CheckCertificate { db });
         m.command_with(|db| Resume { db });
     }
 }

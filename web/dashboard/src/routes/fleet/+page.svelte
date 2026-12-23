@@ -1,11 +1,11 @@
 <script lang="ts">
 	import { NETWORK_ERROR, Problem } from '$lib/api';
-	import { fleetStatus, type FleetStatus, type HostRow, type SiteStatus } from '$lib/api/fleet';
+	import { fleetStatus, listSiteRequests, type FleetStatus, type HostRow, type SiteStatus } from '$lib/api/fleet';
 	import { createEntity, listEntities } from '$lib/api/entities';
 	import { Badge, Button, EmptyState, ErrorPanel, Ltr, PageHeader, Skeleton } from '$lib/components';
 	import { jalali } from '$lib/jalali';
 	import { problemMessage } from '$lib/messages';
-	import { FLEET, ageText, diskText, errorKind } from '$lib/messages/fleet';
+	import { FLEET, REQUESTS, ageText, diskText, errorKind } from '$lib/messages/fleet';
 	import { careLines, careRank } from '$lib/view/care';
 	import SiteCare from './SiteCare.svelte';
 	import SiteUse from './SiteUse.svelte';
@@ -78,6 +78,16 @@
 		}
 	}
 
+	/** Sites made from a request; the others were made by hand. Null until read. */
+	let requested = $state<Set<string> | null>(null);
+	async function loadRequested() {
+		try {
+			requested = new Set((await listSiteRequests()).items.map((r) => key(r.data.host_id, r.data.site)));
+		} catch {
+			requested = null;
+		}
+	}
+
 	/** One click: the record, prefilled from what the host reported. The brand starts as karbaft; edit it in the record. */
 	async function register(host: string, s: SiteStatus) {
 		creating = key(host, s.site);
@@ -99,6 +109,7 @@
 	$effect(() => {
 		load();
 		loadRecords();
+		loadRequested();
 	});
 
 	const ageOf = (iso: string) => ageText((now - new Date(iso).getTime()) / 1000);
@@ -208,6 +219,7 @@
 														<Ltr text={site.domain} />
 													{/if}
 													<span class="muted"><Ltr text={site.site} /></span>
+													{#if requested && !requested.has(key(h.host_id, site.site))}<span class="muted">{REQUESTS.domain.byHand}</span>{/if}
 												</div>
 											</td>
 											<td>

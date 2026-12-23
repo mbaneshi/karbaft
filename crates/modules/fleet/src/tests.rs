@@ -11,6 +11,7 @@ fn report(host: &str, sites: &[&str]) -> StatusReport {
         generated_at: "2026-12-11T10:00:00Z".into(),
         disk_free_bytes: Some(1000),
         disk_total_bytes: None,
+        public_ipv4: None,
         sites: sites
             .iter()
             .map(|s| SiteStatus {

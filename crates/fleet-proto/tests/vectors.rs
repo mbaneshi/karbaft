@@ -107,6 +107,7 @@ fn status_report_roundtrips_json() {
         generated_at: "2026-12-11T00:00:00Z".into(),
         disk_free_bytes: Some(42),
         disk_total_bytes: None,
+        public_ipv4: None,
         sites: vec![SiteStatus {
             site: "a".into(),
             domain: "a.example".into(),

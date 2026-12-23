@@ -43,6 +43,7 @@ fn status(host: &str) -> StatusReport {
         generated_at: "2026-12-22T04:00:00Z".into(),
         disk_free_bytes: Some(19_000_000_000),
         disk_total_bytes: None,
+        public_ipv4: None,
         sites: vec![],
         offsite: None,
     }

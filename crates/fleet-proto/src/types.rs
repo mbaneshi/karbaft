@@ -14,6 +14,10 @@ pub struct StatusReport {
     /// it, or when it could not be read.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub disk_total_bytes: Option<u64>,
+    /// The address a site's DNS records must point to, as the host's own
+    /// settings say it; `None` when they do not say.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub public_ipv4: Option<String>,
     pub sites: Vec<SiteStatus>,
     pub offsite: Option<OffsiteStatus>,
 }
@@ -330,6 +334,39 @@ pub struct SiteJobRequest {
     pub site: String,
 }
 
+/// `POST /v1/set-host`: give a site the name it answers on. The name is the
+/// owner's own domain, or `<site>.<zone>` to go back.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SetHostRequest {
+    pub job_id: String,
+    pub site: String,
+    pub host: String,
+    /// The site already has this name: send its old address on to it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub redirect: bool,
+}
+
+/// A plain lowercase DNS name of at least two labels with a letter top level
+/// (so no address), not `www.`, at most 253 characters. The host checks it
+/// again by the same rule (`valid_host` in `karb-ctl`).
+pub fn valid_host(s: &str) -> bool {
+    let labels: Vec<&str> = s.split('.').collect();
+    let label = |l: &str| {
+        let b = l.as_bytes();
+        (1..=63).contains(&b.len())
+            && b.iter().all(|&c| lower_or_digit(c) || c == b'-')
+            && b[0] != b'-'
+            && b[b.len() - 1] != b'-'
+    };
+    s.len() <= 253
+        && !s.starts_with("www.")
+        && labels.len() >= 2
+        && labels.iter().all(|l| label(l))
+        && labels
+            .last()
+            .is_some_and(|tld| tld.as_bytes()[0].is_ascii_lowercase())
+}
+
 /// `202` answer to a lifecycle verb.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct JobAccepted {
@@ -404,4 +441,36 @@ pub fn valid_release(s: &str) -> bool {
         && b[1..]
             .iter()
             .all(|&c| lower_or_digit(c) || c == b'-' || c == b'.')
+}
+
+#[cfg(test)]
+mod host_name_tests {
+    use super::valid_host;
+
+    #[test]
+    fn a_host_name_is_a_plain_dns_name() {
+        for good in [
+            "example.ir",
+            "shop.example.ir",
+            "a-b.example.co",
+            "xn--mgb.ir",
+        ] {
+            assert!(valid_host(good), "{good}");
+        }
+        for bad in [
+            "example",
+            "www.example.ir",
+            "Example.ir",
+            "https://example.ir",
+            "example.ir/",
+            "example.ir:443",
+            "192.0.2.1",
+            "-a.ir",
+            "a-.ir",
+            "a..ir",
+            "a.ir\nhost=b.ir",
+        ] {
+            assert!(!valid_host(bad), "{bad:?}");
+        }
+    }
 }

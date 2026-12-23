@@ -16,14 +16,15 @@
 //!
 //! ```text
 //! id=<job id>              ^[0-9a-f]{32}$, equal to the file name stem
-//! verb=<verb>              provision | suspend | resume | relink
+//! verb=<verb>              provision | suspend | resume | relink | set-host
 //! site=<site>              ^[a-z][a-z0-9-]{2,30}$
 //! pack=<pack>              provision only: ^[a-z][a-z0-9-]{1,30}$
 //! release=<release>        provision only, optional: ^[a-z0-9][a-z0-9.-]{0,31}$
 //! look=<look>              provision only, optional: ^[a-z][a-z0-9-]{1,30}$
 //! ```
 //!
-//! `suspend`, `resume` and `relink` job files hold exactly `id`, `verb`, `site`.
+//! `suspend`, `resume` and `relink` job files hold exactly `id`, `verb`, `site`;
+//! `set-host` holds those and `host=<name>` (`karb_fleet_proto::valid_host`).
 //! `provision` holds `id`, `verb`, `site`, `pack`, then `release` only when
 //! the request named one (absent = the host's "for new sites" pointer), then
 //! `look` only when the request named one (absent = the pack as written).
@@ -77,8 +78,9 @@
 //! writes nothing and answers with the same id.
 
 use karb_fleet_proto::{
-    JobState, MAX_FREE_TEXT, ProvisionRequest, SiteJobRequest, clean_reason, valid_colour,
-    valid_job_id, valid_look, valid_pack, valid_release, valid_site, vars_file,
+    JobState, MAX_FREE_TEXT, ProvisionRequest, SetHostRequest, SiteJobRequest, clean_reason,
+    valid_colour, valid_host, valid_job_id, valid_look, valid_pack, valid_release, valid_site,
+    vars_file,
 };
 use std::fs::{File, OpenOptions};
 use std::io::{Read, Write};
@@ -128,6 +130,8 @@ pub enum JobRequest<'a> {
     Provision(&'a ProvisionRequest),
     /// `suspend` or `resume`.
     Site(&'a SiteJobRequest),
+    /// `set-host`.
+    Host(&'a SetHostRequest),
 }
 
 pub struct Spool {
@@ -161,6 +165,7 @@ impl Spool {
         let id = match req {
             JobRequest::Provision(p) => &p.job_id,
             JobRequest::Site(s) => &s.job_id,
+            JobRequest::Host(h) => &h.job_id,
         };
         let _guard = self.lock.lock().unwrap_or_else(|e| e.into_inner());
         if self.known(id)? {
@@ -263,6 +268,19 @@ impl Spool {
                 }
                 Ok((
                     format!("id={}\nverb={verb}\nsite={}\n", s.job_id, s.site),
+                    None,
+                ))
+            }
+            ("set-host", JobRequest::Host(h)) => {
+                if !(valid_job_id(&h.job_id) && valid_site(&h.site) && valid_host(&h.host)) {
+                    return Err(SpoolError::Invalid);
+                }
+                let redirect = if h.redirect { "redirect=old\n" } else { "" };
+                Ok((
+                    format!(
+                        "id={}\nverb=set-host\nsite={}\nhost={}\n{redirect}",
+                        h.job_id, h.site, h.host
+                    ),
                     None,
                 ))
             }

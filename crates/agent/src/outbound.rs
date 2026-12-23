@@ -489,6 +489,7 @@ mod size_tests {
                 generated_at: "t".into(),
                 disk_free_bytes: None,
                 disk_total_bytes: None,
+                public_ipv4: None,
                 sites: vec![site; sites],
                 offsite: None,
             },
