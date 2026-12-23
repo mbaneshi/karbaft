@@ -64,7 +64,7 @@
 </div>{% if errors.payment_method %}<p class="field-error">{{ t("shop.order.pick_payment") }}</p>{% endif %}
 </fieldset>
 <label class="shop-choice"><input type="checkbox" name="agree" value="1" required{% if values.agree %} checked{% endif %}{% if errors.agree %} aria-invalid="true" aria-describedby="order-agree-error"{% endif %}{% if first == "agree" %} autofocus{% endif %}><span>{{ t("shop.order.agree") }}</span></label>
-<p class="note"><a href="/privacy">{{ t("shop.order.privacy") }}</a></p>
+{% if site.privacy_page %}<p class="note"><a href="/privacy">{{ t("shop.order.privacy") }}</a></p>{% endif %}
 {% if errors.agree %}<p class="field-error" id="order-agree-error">{{ errors.agree }}</p>{% endif %}
 {#- One total per way of delivery. Where the browser can (`:has`), only the checked way's is drawn, with no script; elsewhere all are, each naming its way. #}
 <style>@supports selector(:has(*)) {

@@ -1567,3 +1567,20 @@ async fn a_cancelled_order_offers_the_shops_phone_and_keeps_the_note_private() {
     assert!(body.contains("href=\"tel:09000000000\""), "{body}");
     assert!(body.contains("۰۹۰۰۰۰۰۰۰۰۰"), "{body}");
 }
+
+/// The tick's privacy link is there once there is a page for it to open.
+#[tokio::test]
+async fn the_privacy_link_beside_the_tick_always_opens() {
+    const LINK: &str = "href=\"/privacy\"";
+    let t = setup(true).await;
+    let (_, page) = get_checkout(&t).await;
+    assert!(!page.contains(LINK), "{page}");
+    self::page(&t, "privacy").await;
+    let (_, page) = get_checkout(&t).await;
+    let after_tick = &page[page.find("name=\"agree\"").unwrap()..];
+    assert!(
+        after_tick[..after_tick.find("</form>").unwrap()].contains(LINK),
+        "{page}"
+    );
+    assert_eq!(get(&t, "/privacy").await.0, StatusCode::OK);
+}
