@@ -5,14 +5,22 @@
 //! entity is resolved, and nothing is written to disk. Every [`Refusal`] is a
 //! fixed sentence that never quotes the document.
 //!
-//! Two limits of an in-process reader, for whoever wires this in:
-//! - A parser that overflows the stack or runs out of memory ends the process;
-//!   `catch_unwind` cannot stop that. Public uploads belong in a child process.
-//! - A thread cannot be killed. Past [`Limits::max_time`] the caller gets
-//!   [`Refusal::TooSlow`] at once, while the parser stops at its next checkpoint.
+//! # Files from strangers
+//!
+//! Read them with [`sandbox::Sandbox`], which runs [`detect`] and [`extract`]
+//! in a child process: a parser that overflows the stack, runs out of memory
+//! or never returns ends the child, not the caller. [`extract`] alone runs in
+//! the caller's process, where `catch_unwind` cannot stop a stack overflow and
+//! a thread past [`Limits::max_time`] can only be left to reach its next
+//! checkpoint.
+//!
+//! # Persian
+//!
+//! In text read from a PDF the half-space (ZWNJ) comes out as a plain space.
 
 mod pdf;
 mod rtl;
+pub mod sandbox;
 mod text;
 mod zipped;
 
@@ -80,6 +88,10 @@ pub enum Refusal {
     Protected,
     NoTextLayer,
     Unreadable,
+    /// Not a kind of file that can be read.
+    Unsupported,
+    /// As many files as allowed are being read already.
+    Busy,
 }
 
 impl Refusal {
@@ -91,6 +103,8 @@ impl Refusal {
             Self::Protected => "این فایل رمز دارد. نسخهٔ بدون رمز آن را بفرستید.",
             Self::NoTextLayer => "این PDF تصویر است (اسکن) و متنی برای خواندن ندارد.",
             Self::Unreadable => "این فایل خراب است یا قابل خواندن نیست.",
+            Self::Unsupported => "این نوع فایل خوانده نمی‌شود.",
+            Self::Busy => "الان فایل‌های دیگری در حال خواندن است. کمی بعد دوباره بفرستید.",
         }
     }
 }
@@ -106,6 +120,8 @@ impl fmt::Display for Refusal {
             }
             Self::NoTextLayer => "This PDF is a scan (pictures only) and has no text to read.",
             Self::Unreadable => "This file is damaged or cannot be read.",
+            Self::Unsupported => "This kind of file cannot be read.",
+            Self::Busy => "Other files are being read right now. Try again in a moment.",
         })
     }
 }
