@@ -2893,12 +2893,8 @@ async fn a_slow_model_call_keeps_its_run_leased() {
     assert_eq!(t.fake.seen.lock().unwrap().len(), 1);
 }
 
-/// The same site, asked through the kernel's turn and through the engine,
-/// sends the model the same request.
-#[tokio::test]
-async fn the_model_is_sent_what_the_kernel_sent() {
-    let t = setup_with(vec![text("یک"), text("دو")], true).await;
-    let records = t.deps.reads.records.clone().unwrap();
+/// What the kernel's own turn works with, on the same site.
+fn kernel_deps(t: &T) -> karb_core::agent::AgentDeps {
     let kernel = karb_core::agent::AgentDeps::new(
         t.pool.clone(),
         t.deps.gate.clone(),
@@ -2907,8 +2903,19 @@ async fn the_model_is_sent_what_the_kernel_sent() {
         t.deps.reads.settings.clone(),
         t.deps.reads.entities.clone(),
         t.deps.reads.page.clone(),
-    )
-    .with_record_proposals(records.proposals, records.defs.into_values().collect());
+    );
+    match t.deps.reads.records.clone() {
+        Some(r) => kernel.with_record_proposals(r.proposals, r.defs.into_values().collect()),
+        None => kernel,
+    }
+}
+
+/// The same site, asked through the kernel's turn and through the engine,
+/// sends the model the same request.
+#[tokio::test]
+async fn the_model_is_sent_what_the_kernel_sent() {
+    let t = setup_with(vec![text("یک"), text("دو")], true).await;
+    let kernel = kernel_deps(&t);
     let agent = Ctx::system(Actor::agent_for(&t.owner));
     agent::run_turn(&kernel, &agent, None, "سلام").await.unwrap();
     run_turn(&t.assistant, &t.owner, None, "سلام").await.unwrap();
@@ -2917,6 +2924,46 @@ async fn the_model_is_sent_what_the_kernel_sent() {
         serde_json::to_value(&seen[0]).unwrap(),
         serde_json::to_value(&seen[1]).unwrap()
     );
+}
+
+/// `read__page` answers the same on both paths, style problems included.
+#[tokio::test]
+async fn read_page_answers_what_the_kernel_answers() {
+    let t = setup(vec![]).await;
+    sqlx::query(
+        "UPDATE site_page SET data = json_set(data, '$.doc.sections[0].blocks[0].style',
+                                             json('{\"nope\": 1}'))
+         WHERE id = ?",
+    )
+    .bind(&t.page_id)
+    .execute(&t.pool)
+    .await
+    .unwrap();
+    let read = || call("read__page", &json!({"id": t.page_id}).to_string());
+    t.fake
+        .script
+        .lock()
+        .unwrap()
+        .extend([read(), text("یک"), read(), text("دو")]);
+    let agent = Ctx::system(Actor::agent_for(&t.owner));
+    agent::run_turn(&kernel_deps(&t), &agent, None, "بخوان")
+        .await
+        .unwrap();
+    run_turn(&t.assistant, &t.owner, None, "بخوان")
+        .await
+        .unwrap();
+    let seen = t.fake.seen.lock().unwrap().clone();
+    // The second and fourth requests carry what the read returned.
+    let answer = |i: usize| {
+        let last = seen[i].messages.last().unwrap();
+        assert_eq!(last.role, Role::Tool);
+        serde_json::from_str::<Value>(&last.content).unwrap()
+    };
+    assert_eq!(
+        answer(1)["style_problems"],
+        json!([["/doc/sections/0/blocks/0/style/nope", "style.unknown"]])
+    );
+    assert_eq!(answer(1), answer(3));
 }
 
 // ---- the retention sweep (G3) ----
