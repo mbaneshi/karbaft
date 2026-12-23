@@ -2,7 +2,8 @@
 //! to visitors, for a module the site's price list sells. Such a module may
 //! be bought while it holds no rows: until it does, its pages say so, no menu
 //! leads to them, and `/v1/modules` names the panel screen of the first
-//! missing step. A module that is not sold here is not asked.
+//! missing step. A module that is not sold here is not asked, and neither is
+//! one the site holds from the upgrade: a price takes nothing from a visitor.
 
 use crate::app::AppState;
 use karb_core::entitlement::Gate;
@@ -84,12 +85,27 @@ const PRODUCT: &str = "SELECT EXISTS(SELECT 1 FROM shop_shop_product p
 const CATEGORY: &str = "SELECT EXISTS(SELECT 1 FROM shop_shop_category
      WHERE json_extract(data, '$.published') = 1)";
 
-/// Which of [`MODULES`] the site's price list sells.
+/// The modules the site was given for what it already had on.
+async fn from_upgrade(state: &AppState) -> Vec<String> {
+    let held = sqlx::query_scalar(
+        "SELECT substr(feature, 8) FROM site_entitlement
+         WHERE source = 'grant' AND ref = 'upgrade' AND revoked_at IS NULL",
+    );
+    held.fetch_all(&state.read_pool).await.unwrap_or_else(|e| {
+        tracing::warn!(error = %e, "upgrade grants unreadable for the setup check");
+        Vec::new()
+    })
+}
+
+/// Which of [`MODULES`] the site's price list sells and does not already hold
+/// from the upgrade.
 async fn sold(state: &AppState) -> Vec<&'static str> {
+    let held = from_upgrade(state).await;
     let config = state.config.wallet.as_ref().and_then(|w| w.prices.as_ref());
     match wallet::prices(&state.read_pool, config).await {
         Ok((list, _)) => MODULES
             .into_iter()
+            .filter(|m| !held.iter().any(|h| h == m))
             .filter(|m| {
                 let name = format!("feature:module:{m}");
                 list.units.iter().any(|u| u.capability == name)
@@ -131,13 +147,20 @@ async fn step(state: &AppState, module: &str) -> sqlx::Result<Option<Missing>> {
 /// What the sheet says too, where the panel has no screen for the data.
 const NOT_LOADED: &str = "فهرست مجوزها هنوز روی این سایت بارگذاری نشده و از پنل وارد نمی‌شود؛ تا مدیر فنی آن را بارگذاری نکند، فعال‌سازی ممکن نیست.";
 
+/// The control room's module has no use on another site.
+const NOT_A_CONTROL_ROOM: &str = "این بخش فقط روی سایت اتاق کنترل کار می‌کند و اینجا فروخته نمی‌شود.";
+
 /// A purchase is refused where paying could not be followed by filling the
-/// module in: no rows, and no panel screen for them. A failed read refuses
-/// too, since money is at stake.
-pub(crate) fn refuse_unfillable(gate: &Gate, pool: SqlitePool) {
+/// module in (no rows, and no panel screen for them), and for the control
+/// room's module on a site that is not one. A failed read refuses too, since
+/// money is at stake.
+pub(crate) fn refuse_unfillable(gate: &Gate, pool: SqlitePool, control_room: bool) {
     gate.refuse_sale_when(Box::new(move |feature| {
         let pool = pool.clone();
         Box::pin(async move {
+            if !control_room && feature == format!("module:{}", crate::pack::FLEET_MODULE) {
+                return Ok(Some(NOT_A_CONTROL_ROOM.to_owned()));
+            }
             let needs_licences = matches!(feature.as_str(), "module:licenses" | "module:journeys");
             let empty = needs_licences
                 && !sqlx::query_scalar::<_, bool>(LICENCES)

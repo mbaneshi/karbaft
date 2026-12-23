@@ -1513,3 +1513,117 @@ async fn after_a_subscription_ends_reading_is_open_and_writing_is_refused() {
         assert!(body.to_string().contains("تمدید"), "{body}");
     }
 }
+
+/// What a site holds from the upgrade is never asked whether it is filled in:
+/// a price changes nothing a visitor sees.
+#[cfg(all(feature = "licenses", feature = "journeys"))]
+#[tokio::test]
+async fn a_price_takes_nothing_from_a_site_that_held_the_module() {
+    use karb_server::pack::{self, PackVars};
+    let dir = tempfile::tempdir().unwrap();
+    let plain = async || {
+        build_app_with(
+            Config::minimal(dir.path()),
+            modules(),
+            Capabilities::default(),
+        )
+        .await
+        .unwrap()
+    };
+    let (_, state) = plain().await;
+    let dental = pack::from_path(std::path::Path::new(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../packs/dental"
+    )))
+    .unwrap();
+    pack::apply(&state, &dental, &PackVars::default(), false)
+        .await
+        .unwrap();
+    // The pack switched off what it does not use; this site has them on.
+    let switch = Ctx::system(Actor::job(&["modules:write"]));
+    for module in ["shop", "licenses", "journeys"] {
+        let input = json!({"module": module, "enabled": true});
+        let run = state.commands.run(&switch, "modules.set_enabled", input);
+        run.await.unwrap();
+    }
+    let sample = json!({"licenses": [{
+        "id": "nemooneh-01", "title": "پروانه نمونه", "sector": "صنفی",
+        "source_url": "https://example.test/1", "retrieved_at": "2026-11-25T19:06:48Z",
+        "items": [{"kind": "document", "seq": 1, "label": "شرط"}],
+    }]});
+    let operator = Ctx::system(Actor::job(&["licenses:manage"]));
+    let run = state.commands.run(&operator, "licenses.import", sample);
+    run.await.unwrap();
+    // Nothing bookable, and the shop has nothing published.
+    for sql in [
+        "DELETE FROM appointments_availability_rule",
+        "DELETE FROM appointments_availability_override",
+        "DROP TABLE site_entitlement",
+        "DELETE FROM _sqlx_migrations WHERE version >= 20261222200000",
+    ] {
+        sqlx::query(sql).execute(&state.pool).await.unwrap();
+    }
+    state.pool.close().await;
+
+    const PAGES: [&str; 7] = [
+        "/",
+        "/about",
+        "/nobat",
+        "/products",
+        "/licenses",
+        "/sectors",
+        "/sitemap.xml",
+    ];
+    let seen = async || {
+        let (app, state) = plain().await;
+        let mut seen = Vec::new();
+        for uri in PAGES {
+            let res = app
+                .clone()
+                .oneshot(req("GET", uri, None, None))
+                .await
+                .unwrap();
+            let status = res.status();
+            let body = res.into_body().collect().await.unwrap().to_bytes();
+            seen.push((uri, status, String::from_utf8_lossy(&body).into_owned()));
+        }
+        let mut list = state.modules.list();
+        karb_server::readiness::describe(&state, &mut list).await;
+        state.pool.close().await;
+        (seen, list)
+    };
+    let (before, _) = seen().await;
+    let sells = ["appointments", "shop", "licenses", "journeys"];
+    operator_sells(dir.path(), sells.iter().map(|m| sold(m)).collect()).await;
+    let (after, list) = seen().await;
+    for (was, is) in before.iter().zip(&after) {
+        assert_eq!((was.0, was.1), (is.0, is.1));
+        assert!(was.2 == is.2, "{} changed: {}", is.0, is.2);
+    }
+    for m in list.as_array().unwrap() {
+        assert!(m.get("setup").is_none(), "{m}");
+    }
+}
+
+/// The control room's module is not sold where there is no control room: it
+/// would be switched off at the next start.
+#[tokio::test]
+async fn fleet_is_not_sold_without_a_control_room() {
+    let t = on_sale(&["fleet"]).await;
+    let system = Ctx::system(Actor::system());
+    let wallet_ctx = WalletCtx::new(&t.state.pool, &system);
+    wallet::topup(&wallet_ctx, FAKE_TOPUP, "test")
+        .await
+        .unwrap();
+    let before = wallet::status(&t.state.pool).await.unwrap().balance_rial;
+    let buy = json!({"feature": "module:fleet", "unit": "30d", "amount_rial": FAKE_PRICE});
+    let uri = "/v1/commands/entitlement.purchase";
+    let (status, body) = t.call("POST", uri, Some(buy)).await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{body}");
+    assert!(body.to_string().contains("اتاق کنترل"), "{body}");
+    assert!(body.to_string().contains("nothing_to_sell"), "{body}");
+    assert_eq!(
+        wallet::status(&t.state.pool).await.unwrap().balance_rial,
+        before
+    );
+}
