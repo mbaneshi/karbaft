@@ -1367,6 +1367,7 @@ dependencies = [
  "icu_calendar",
  "image",
  "jsonschema",
+ "karb-core",
  "karb-module-blocks",
  "libsqlite3-sys",
  "rand",
