@@ -12,9 +12,10 @@
 	import { toman } from './money';
 	import { CRM } from '../crm/messages';
 	import { listPayments, type Payment } from '$lib/api/crm';
-	import { NO_FILTERS, deals, distinct, matches, missingOwnerOrAction, sortDeals, stageCounts, type Deal, type Filters } from './logic';
+	import { NO_FILTERS, deals, distinct, matches, missingOwnerOrAction, sortDeals, stageCounts, todayList, type Deal, type Filters } from './logic';
 	import { SALES } from '$lib/messages/sales';
 	import RowDialog from './RowDialog.svelte';
+	import TodayList from './Today.svelte';
 
 	/**
 	 * Every deal in one table (#377). A row's stage and next follow-up are
@@ -136,6 +137,11 @@
 	{#each notes as note (note)}
 		<p class="note" role="status">{note}</p>
 	{/each}
+
+	<!-- Without the activities an answered business would look new: no list then. -->
+	{#if !notes.includes(SALES.activitiesFailed) && !notes.includes(SALES.businessesFailed)}
+		<TodayList items={todayList(all)} {tz} {tradeName} onopen={edited} />
+	{/if}
 
 	<div class="stages" role="group" aria-label={SALES.colStage} data-testid="stage-chips">
 		<button type="button" class="chip" aria-pressed={filters.stage === ''} onclick={() => pick('')}>

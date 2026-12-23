@@ -22,6 +22,7 @@ import { menu } from './menu';
 import { SALES } from '$lib/messages/sales';
 import Sales from './+page.svelte';
 import opportunitySchema from './opportunity.schema.json';
+import { todayList, type Deal } from './logic';
 
 type D = Record<string, unknown>;
 const row = (id: string, data: D): EntityRow => ({ id, version: 1, data });
@@ -192,6 +193,14 @@ describe('sales desk screen', () => {
 		vi.clearAllMocks();
 		vi.useFakeTimers({ toFake: ['Date'] });
 		vi.setSystemTime(NOW);
+	});
+
+	it('opens the deal from the list of the day', async () => {
+		setup();
+		render(Sales);
+		const list = await screen.findByTestId('today');
+		await fireEvent.click(within(list).getAllByRole('button', { name: new RegExp(SALES.todayOpen) })[0]);
+		expect(await screen.findByRole('dialog')).toBeInTheDocument();
 	});
 
 	it('shows every deal in one table with its stage, city, phone and last activity', async () => {
@@ -475,5 +484,44 @@ describe('first contact', () => {
 		await openDeal();
 		expect(screen.queryByTestId('first-contact')).toBeNull();
 		expect(commands.runCommand).not.toHaveBeenCalledWith('crm.first_contact.prepare', expect.anything());
+	});
+});
+
+describe('today list', () => {
+	const deal = (id: string, over: Partial<Deal> = {}) =>
+		({ id, businessId: `b-${id}`, category: 'salon', stage: 'discovered', followUp: '', due: null, contact: null, step: 'none', score: 50, doNotContact: false, rejected: false, ...over }) as Deal;
+	const ids = (list: Deal[], limit?: number) => todayList(list, limit).map((t) => t.deal.id);
+
+	it('puts due follow-ups first, then answers, then new ones', () => {
+		const list = [
+			deal('new'),
+			deal('answered', { stage: 'responded', contact: 'reply' }),
+			deal('today', { stage: 'contacted', contact: 'call', due: 'today', followUp: '2026-12-22T05:30:00Z' }),
+			deal('late', { stage: 'contacted', contact: 'call', due: 'overdue', followUp: '2026-12-01T05:30:00Z' })
+		];
+		expect(todayList(list).map((t) => [t.deal.id, t.why])).toEqual([['late', 'due'], ['today', 'due'], ['answered', 'answered'], ['new', 'new']]);
+	});
+
+	it('takes the trades in turn, the higher score first, and stops at the limit', () => {
+		const list = [deal('s1', { score: 90 }), deal('s2', { score: 80 }), deal('s3', { score: 70 }), deal('r1', { category: 'restaurant', score: 40 }), deal('r2', { category: 'restaurant', score: 30 })];
+		expect(ids(list, 4)).toEqual(['s1', 'r1', 's2', 'r2']);
+		expect(ids(Array.from({ length: 30 }, (_, i) => deal(`n${i}`)))).toHaveLength(10);
+	});
+
+	it('leaves out who said no, who is not suitable, the closed, the postponed and the already contacted', () => {
+		const list = [
+			deal('no', { doNotContact: true, due: 'today' }),
+			deal('rejected', { rejected: true }),
+			deal('unsuitable', { step: 'not_suitable' }),
+			deal('lost', { stage: 'lost', contact: 'reply' }),
+			deal('later', { followUp: '2099-01-01T05:30:00Z' }),
+			deal('called', { contact: 'call' }),
+			deal('other-deal', { businessId: 'b-called' })
+		];
+		expect(ids(list)).toEqual([]);
+	});
+
+	it('lists a business once', () => {
+		expect(ids([deal('a', { businessId: 'x' }), deal('b', { businessId: 'x' })])).toEqual(['a']);
 	});
 });
