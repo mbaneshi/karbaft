@@ -353,9 +353,12 @@ impl RunKind for Chat {
         earlier: &[StepRecord],
     ) -> anyhow::Result<Option<Value>> {
         // A view tool is the turn's own: it is taken before the commands.
-        if views::is_view(&call.name)
-            && let Some(mut view) = views::opened(&self.pool, run, owner_of(run)?).await?
-        {
+        if views::is_view(&call.name) && views::offered(run) {
+            let Some(mut view) = views::opened(&self.pool, run, owner_of(run)?).await else {
+                return Ok(Some(Value::String(
+                    "The view is not available. Answer in text.".into(),
+                )));
+            };
             views::again(&mut view, &views::answered(earlier)?);
             // The model reads the kernel's text as it is.
             return Ok(view.run(call).map(Value::String));
@@ -391,7 +394,7 @@ impl RunKind for Chat {
         // A view needs its text, and a turn that ran out of calls on a view
         // that never passed says so: the fixed sentence is the stored reply.
         let queued = !ops.is_empty() || !records.is_empty();
-        let mut view = views::opened(&self.pool, run, owner).await?;
+        let mut view = views::opened(&self.pool, run, owner).await;
         if let Some(view) = view.as_mut() {
             views::again(view, said.iter().flat_map(|m| &m.tool_calls));
         }

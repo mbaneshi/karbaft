@@ -70,7 +70,18 @@ fn choices(run: &RunRow) -> anyhow::Result<Option<Choices>> {
 /// The turn's view as it stands before any of its calls: `None` when the
 /// run's caller cannot draw one. The base of a follow-up is the latest view
 /// that still passes among the messages the run saw.
-pub(super) async fn opened(
+///
+/// A view that cannot be read is left out: the model calls are paid by then,
+/// and the text reply does not depend on it.
+pub(super) async fn opened(pool: &SqlitePool, run: &RunRow, owner: &str) -> Option<Answer> {
+    read_opened(pool, run, owner).await.unwrap_or_else(|_| {
+        // No error text: it can quote what was stored.
+        tracing::warn!(run = %run.id.0, "the turn's view could not be read");
+        None
+    })
+}
+
+async fn read_opened(
     pool: &SqlitePool,
     run: &RunRow,
     owner: &str,

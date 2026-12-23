@@ -1600,3 +1600,59 @@ async fn a_turn_finished_later_stores_the_view_it_showed() {
     assert_eq!(views, [tree_of(&two_cards()), expected]);
     assert_eq!(count(&t, "SELECT COUNT(*) FROM changeset").await, 1);
 }
+
+/// The view is an extra: when what a run stored for it cannot be read, the
+/// turn still ends, with its text and no view.
+#[tokio::test]
+async fn a_view_that_cannot_be_read_leaves_the_text_reply() {
+    let _one = ONE.lock().await;
+    let t = setup(vec![]).await;
+    let first = ask(&t, vec![text("سلام.")]).await;
+    let id = first.conversation_id.as_str();
+    // The turn files a page change, so that a cut one is finished later
+    // instead of being dropped.
+    let home: String = sqlx::query_scalar("SELECT id FROM site_page LIMIT 1")
+        .fetch_one(&t.pool)
+        .await
+        .unwrap();
+    let edit = json!({"page_id": home, "block_id": "hero", "props": {"title": "تازه"}});
+    t.fake.script.lock().unwrap().extend([
+        show(two_cards()),
+        call("page__set_block", &edit.to_string()),
+        text("دو کارت گذاشتم."),
+    ]);
+    sqlx::query(
+        "CREATE TRIGGER no_history BEFORE INSERT ON agent_message
+         BEGIN SELECT RAISE(ABORT, 'simulated crash'); END",
+    )
+    .execute(&t.pool)
+    .await
+    .unwrap();
+    let cut = run_turn_with(&t.deps, &t.agent, Some(id), "نشان بده", drawing()).await;
+    assert!(cut.is_err(), "{cut:?}");
+    sqlx::query("DROP TRIGGER no_history")
+        .execute(&t.pool)
+        .await
+        .unwrap();
+    let broken = sqlx::query(
+        "UPDATE engine_run SET input = json_set(input, '$.views', json('{\"x\": 1}'))
+         WHERE json_extract(input, '$.views') IS NOT NULL",
+    )
+    .execute(&t.pool)
+    .await
+    .unwrap();
+    // The run of the first message was offered views too; it is finished.
+    assert!(broken.rows_affected() >= 1);
+    t.fake.script.lock().unwrap().push_back(text("باشه."));
+    run_turn(&t.deps, &t.agent, Some(id), "ممنون")
+        .await
+        .unwrap();
+
+    let all = agent::conversation_with_views(&t.pool, &t.owner_sub, id)
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(all.iter().all(|(_, view)| view.is_none()));
+    let said: Vec<&str> = all.iter().map(|(m, _)| m.content.as_str()).collect();
+    assert!(said.contains(&"دو کارت گذاشتم."), "{said:?}");
+}

@@ -52,15 +52,21 @@ pub(super) async fn last_view(
     id: &str,
     seq: i64,
 ) -> anyhow::Result<Option<Value>> {
-    let Some(seen) = read(pool, owner, id, seq).await? else {
-        return Ok(None);
-    };
-    // Both reads are in message order, so the first `seen.len()` are those.
+    // Counted, not read: the messages themselves are read once, below, which
+    // also answers `None` for a conversation that is not `owner`'s. Both are
+    // in message order, so the first `seen` of them are the ones.
+    let seen: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM agent_message WHERE conversation_id = ? AND seq <= ?",
+    )
+    .bind(id)
+    .bind(seq)
+    .fetch_one(pool)
+    .await?;
     let all = conversation_with_views(pool, owner, id).await?;
     Ok(all
         .unwrap_or_default()
         .into_iter()
-        .take(seen.len())
+        .take(usize::try_from(seen).unwrap_or(0))
         .filter_map(|(_, view)| view)
         .next_back())
 }
