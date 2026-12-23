@@ -150,7 +150,7 @@ export const ORDERS = {
 	address: 'Address',
 	postalCode: 'Postal code',
 	note: "Buyer's note",
-	blanked: "The buyer's details were erased after two years.",
+	blanked: "The buyer's details have been erased.",
 	payment: 'Payment',
 	method: 'Method',
 	claims: 'What the buyer said about paying',

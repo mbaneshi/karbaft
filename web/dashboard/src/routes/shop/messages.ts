@@ -154,7 +154,7 @@ export const ORDERS = bilingual({
 	address: 'نشانی',
 	postalCode: 'کد پستی',
 	note: 'توضیح خریدار',
-	blanked: 'مشخصات خریدار پس از دو سال پاک شده است.',
+	blanked: 'مشخصات خریدار پاک شده است.',
 	payment: 'پرداخت',
 	method: 'روش',
 	claims: 'گفتهٔ خریدار دربارهٔ پرداخت',

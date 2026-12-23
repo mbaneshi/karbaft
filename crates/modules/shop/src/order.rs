@@ -18,9 +18,10 @@
 //! kept the same way.
 //!
 //! An order is personal data: the buyer's name, mobile, address, postal
-//! code and note are never audited, never marked for an agent, never in the
-//! owner's alert, and blanked after [`RETENTION_DAYS`] by
-//! `shop_order.retention` (`order_commands`).
+//! code and note are never audited, never marked for an agent and never in
+//! the owner's alert. `shop_order.retention` (`order_commands`) blanks them
+//! on finished orders older than [`RETENTION_DAYS`]; it runs when it is
+//! asked to, on no schedule.
 
 use crate::attributes::fold;
 use crate::cart::{self, Problem};
@@ -449,8 +450,8 @@ impl Entity for Order {
     /// The kernel's sweep deletes whole rows. An order must keep its number,
     /// lines and totals (the store's own books) and lose only what says who
     /// bought, which the sweep cannot do. So the sweep is told to take no
-    /// order, and `shop_order.retention` (a daily job of this module) blanks
-    /// the buyer's fields after the same [`RETENTION_DAYS`]. Removing this
+    /// order, and `shop_order.retention` blanks the buyer's fields after the
+    /// same [`RETENTION_DAYS`]. Removing this
     /// line would make the sweep delete every order older than two years.
     const RETENTION_WHERE: Option<&'static str> = Some("1 = 0");
 
