@@ -453,11 +453,14 @@ async fn every_record_type_has_its_answer_for_visitors() {
     }
     // No booking switch and no amount asked online: the price a visitor
     // sees is the owner's own text.
-    let service = state.modules.entity("service").unwrap().public.unwrap();
-    assert_eq!(
-        service.fields,
-        ["name", "description", "duration_min", "price_text"]
-    );
+    #[cfg(feature = "appointments")]
+    {
+        let service = state.modules.entity("service").unwrap().public.unwrap();
+        assert_eq!(
+            service.fields,
+            ["name", "description", "duration_min", "price_text"]
+        );
+    }
 }
 
 /// F1: a record type opts in to the assistant's proposals only when it is on
