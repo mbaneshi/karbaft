@@ -9,6 +9,7 @@ import Page from './+page.svelte';
 
 describe('service notice', () => {
 	it('sends only after a preview and a confirm, and only the chosen reachable clients', async () => {
+		let sentAlready = false;
 		vi.mocked(runCommand).mockImplementation((async (name: string) => {
 			if (name === 'crm.notice.clients')
 				return {
@@ -16,12 +17,17 @@ describe('service notice', () => {
 						{ business: 'b1', name: 'کلینیک الف', category: '', channel: 'sms', why: null },
 						{ business: 'b2', name: 'کلینیک ب', category: '', channel: null, why: 'do_not_contact' }
 					],
+					daily_cap: 20,
 					sms_part_rial: 900
 				};
 			if (name === 'crm.notice.preview')
-				return { recipients: [{ business: 'b1', name: 'کلینیک الف', channel: 'sms', text: 'سلام' }], left_out: [], sms_parts: 1, cost_rial: 900 };
-			if (name === 'crm.notice.send') return { queued: 1, left_out: [] };
-			return { messages: [{ name: 'کلینیک الف', channel: 'sms', state: 'pending' }] };
+				return { recipients: [{ business: 'b1', name: 'کلینیک الف', channel: 'sms', text: 'سلام' }], left_out: [], sms_parts: 1, cost_rial: 900, daily_cap: 20 };
+			if (name === 'crm.notice.send') {
+				sentAlready = true;
+				return { accepted: 1, left_out: [] };
+			}
+			if (name === 'crm.notice.stop') return { stopped: 1 };
+			return sentAlready ? { key: 'k', messages: [{ name: 'کلینیک الف', channel: 'sms', state: 'waiting', why: null }] } : { key: null, messages: [] };
 		}) as never);
 		render(Page);
 		await screen.findByText('کلینیک الف');
@@ -30,14 +36,14 @@ describe('service notice', () => {
 		await fireEvent.input(screen.getByRole('textbox', { name: CRM.noticeText }), { target: { value: 'سلام' } });
 		await fireEvent.click(screen.getByRole('button', { name: CRM.noticePreview('۱') }));
 		await screen.findByTestId('notice-preview');
-		const sent = () => vi.mocked(runCommand).mock.calls.filter((c) => c[0] === 'crm.notice.send');
+		const calls = (name: string) => vi.mocked(runCommand).mock.calls.filter((c) => c[0] === name);
 		await fireEvent.click(screen.getByRole('button', { name: CRM.noticeSend }));
-		expect(sent()).toHaveLength(0);
-		const confirm = screen.getAllByRole('button', { name: CRM.noticeSend }).at(-1)!;
-		await fireEvent.click(confirm);
+		expect(calls('crm.notice.send')).toHaveLength(0);
+		await fireEvent.click(screen.getAllByRole('button', { name: CRM.noticeSend }).at(-1)!);
 		await screen.findByTestId('notice-result');
-		expect(sent()).toHaveLength(1);
-		expect(sent()[0][1]).toMatchObject({ body: 'سلام', businesses: ['b1'] });
-		expect(screen.getByText(CRM.noticeState.pending)).toBeInTheDocument();
+		expect(calls('crm.notice.send')).toHaveLength(1);
+		expect(calls('crm.notice.send')[0][1]).toMatchObject({ body: 'سلام', businesses: ['b1'], confirmed: 1 });
+		await fireEvent.click(screen.getByRole('button', { name: CRM.noticeStop }));
+		expect(calls('crm.notice.stop')[0][1]).toEqual({ key: 'k' });
 	});
 });

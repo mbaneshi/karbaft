@@ -1445,7 +1445,17 @@ async fn prepare(w: &World, name: &str) -> Value {
         }
         "crm.notice.send" => {
             client(w).await;
-            json!({"key": "k1", "body": "خبر", "businesses": ["k1-biz"]})
+            notice()
+        }
+        "crm.notice.feed" => {
+            client(w).await;
+            run_owner(w, "crm.notice.send", notice()).await;
+            json!({})
+        }
+        "crm.notice.stop" => {
+            client(w).await;
+            run_owner(w, "crm.notice.send", notice()).await;
+            json!({"key": "k1"})
         }
         "crm.notice.result" => json!({"key": "k1"}),
         // Read only (listed in READS).
@@ -2036,6 +2046,10 @@ async fn appointment_clinic(w: &World) -> Clinic {
         last: last["start"].as_str().unwrap().to_owned(),
         token: last["token"].as_str().unwrap().to_owned(),
     }
+}
+
+fn notice() -> Value {
+    json!({"key": "k1", "body": "خبر", "businesses": ["k1-biz"], "confirmed": 1})
 }
 
 fn prepare_plan() -> Value {

@@ -1,6 +1,6 @@
-//! One service notice to several clients (module crm): who counts as a
-//! client, who is left out and why, what is queued, that the same notice
-//! never reaches one twice, the day's cap, and that only a person sends.
+//! One message to several clients (module crm): who counts as a client, who
+//! is left out and why, never more than the confirmed count and never twice,
+//! the day's cap, stopping, offers only by consent, and only a person confirms.
 //! Nothing leaves: no provider is configured. Names are invented.
 
 use axum::{
@@ -142,8 +142,41 @@ async fn queued(t: &T) -> Vec<(String, String, String)> {
         .unwrap()
 }
 
+async fn feed(t: &T) -> Value {
+    let ctx = Ctx::system(Actor {
+        sub: "system".into(),
+        username: "system".into(),
+        perms: vec!["crm:system".into()],
+        kind: ActorKind::System,
+    });
+    t.state
+        .commands
+        .run(&ctx, "crm.notice.feed", json!({}))
+        .await
+        .unwrap()
+}
+
+/// `(name, state, why)` of the latest notice.
+async fn states(t: &T) -> Vec<(String, String, String)> {
+    let result = t.run("crm.notice.result", json!({})).await;
+    result["messages"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|m| {
+            let s = |k: &str| m[k].as_str().unwrap_or_default().to_owned();
+            (s("name"), s("state"), s("why"))
+        })
+        .collect()
+}
+
+fn confirm(key: &str, ids: &[&String]) -> Value {
+    json!({"key": key, "body": "سلام {name}", "businesses": ids, "confirmed": ids.len(),
+           "sms_part_rial": 900})
+}
+
 #[tokio::test]
-async fn a_notice_reaches_each_client_once_and_names_who_it_left_out() {
+async fn who_said_no_gets_nothing_and_the_preview_says_who_is_left_out() {
     let t = T::new().await;
     open_hours(&t, 50).await;
     let alef = business(&t, "الف", "09120000001", "active").await;
@@ -164,20 +197,14 @@ async fn a_notice_reaches_each_client_once_and_names_who_it_left_out() {
     .await;
 
     let list = t.run("crm.notice.clients", json!({})).await;
-    let listed: Vec<&str> = list["clients"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|c| c["business"].as_str().unwrap())
-        .collect();
+    assert_eq!(list["clients"].as_array().unwrap().len(), 4, "{list}");
     assert!(
-        !listed.contains(&not_yet.as_str()),
+        !list.to_string().contains(&not_yet),
         "not a client yet: {list}"
     );
-    assert_eq!(listed.len(), 4, "{list}");
     assert!(!list.to_string().contains("0912"), "no number: {list}");
 
-    let all = json!([alef, be, said_no, landline, not_yet]);
+    let all = [&alef, &be, &said_no, &landline, &not_yet];
     let seen = t
         .run(
             "crm.notice.preview",
@@ -198,14 +225,14 @@ async fn a_notice_reaches_each_client_once_and_names_who_it_left_out() {
         why.contains(&"do_not_contact") && why.contains(&"no_way"),
         "{seen}"
     );
-    assert!(queued(&t).await.is_empty(), "a preview sends nothing");
 
-    let input = json!({"key": "n1", "body": "سلام {name}", "businesses": all, "sms_part_rial": 900});
-    let out = t.run("crm.notice.send", input.clone()).await;
-    assert_eq!(out["queued"], 2, "{out}");
-    let rows = queued(&t).await;
+    // Confirming sends nothing by itself; the job does, with the text shown.
+    let out = t.run("crm.notice.send", confirm("n1", &all)).await;
+    assert_eq!(out["accepted"], 2, "{out}");
+    assert!(queued(&t).await.is_empty());
+    assert_eq!(feed(&t).await["queued"], 2);
     assert_eq!(
-        rows,
+        queued(&t).await,
         [
             (
                 "sms".to_owned(),
@@ -215,32 +242,98 @@ async fn a_notice_reaches_each_client_once_and_names_who_it_left_out() {
             ("bale".to_owned(), "555".to_owned(), "سلام ب".to_owned()),
         ]
     );
-    let again = t.run("crm.notice.send", input).await;
-    assert_eq!(
-        (&again["queued"], &again["already"]),
-        (&json!(0), &json!(2)),
-        "{again}"
-    );
-    assert_eq!(queued(&t).await.len(), 2);
+    assert!(states(&t).await.iter().all(|s| s.1 == "pending"));
+}
 
-    let result = t.run("crm.notice.result", json!({"key": "n1"})).await;
-    assert_eq!(result["messages"][0]["state"], "pending", "{result}");
-    assert_eq!(
-        t.run("crm.notice.clients", json!({})).await["sms_part_rial"],
-        900
-    );
+#[tokio::test]
+async fn never_more_than_confirmed_and_never_twice() {
+    let t = T::new().await;
+    open_hours(&t, 50).await;
+    let a = business(&t, "الف", "09120000001", "active").await;
+    let b = business(&t, "ب", "09120000002", "active").await;
+    // The person saw one receiver; a second id in the list adds nobody.
+    let input = json!({"key": "n1", "body": "خبر", "businesses": [a, b], "confirmed": 1});
+    let out = t.run("crm.notice.send", input.clone()).await;
+    assert_eq!(out["accepted"], 1, "{out}");
+    assert_eq!(out["left_out"][0]["why"], "over_count", "{out}");
+    assert_eq!(feed(&t).await["queued"], 1);
+    // Confirmed again and fed again, as after a restart: nothing more.
+    let mut again = input;
+    again["confirmed"] = json!(2);
+    assert_eq!(t.run("crm.notice.send", again).await["accepted"], 1);
+    assert_eq!(feed(&t).await["queued"], 0);
+    assert_eq!(queued(&t).await.len(), 1);
+}
 
-    // The same key names one text.
-    let (status, _) = t
-        .api(
-            "POST",
-            "/v1/commands/crm.notice.send",
-            json!({"key": "n1", "body": "دیگر", "businesses": [alef]}),
+#[tokio::test]
+async fn a_run_waits_at_the_days_cap_goes_on_and_can_be_stopped() {
+    let t = T::new().await;
+    open_hours(&t, 1).await;
+    let a = business(&t, "الف", "09120000001", "active").await;
+    let b = business(&t, "ب", "09120000002", "active").await;
+    let c = business(&t, "پ", "09120000003", "active").await;
+    t.run("crm.notice.send", confirm("n1", &[&a, &b, &c])).await;
+    assert_eq!(feed(&t).await["queued"], 1);
+    assert_eq!(feed(&t).await["queued"], 0, "the day is full");
+    open_hours(&t, 2).await;
+    assert_eq!(feed(&t).await["queued"], 1);
+    assert_eq!(
+        t.run("crm.notice.stop", json!({"key": "n1"})).await["stopped"],
+        1
+    );
+    open_hours(&t, 50).await;
+    assert_eq!(feed(&t).await["queued"], 0);
+    let got: Vec<String> = states(&t).await.into_iter().map(|s| s.1).collect();
+    assert_eq!(got.iter().filter(|s| *s == "pending").count(), 2, "{got:?}");
+    assert_eq!(got.iter().filter(|s| *s == "stopped").count(), 1, "{got:?}");
+}
+
+#[tokio::test]
+async fn a_no_said_after_the_confirmation_still_counts() {
+    let t = T::new().await;
+    open_hours(&t, 50).await;
+    let a = business(&t, "الف", "09120000001", "active").await;
+    t.run("crm.notice.send", confirm("n1", &[&a])).await;
+    t.create(
+        "crm_contact",
+        json!({"business": a, "name": "کسی", "do_not_contact": true}),
+    )
+    .await;
+    assert_eq!(feed(&t).await["queued"], 0);
+    assert!(queued(&t).await.is_empty());
+    assert_eq!(states(&t).await[0].1, "left");
+}
+
+#[tokio::test]
+async fn an_offer_goes_only_to_a_contact_who_agreed() {
+    let t = T::new().await;
+    open_hours(&t, 50).await;
+    // The business's own number is not anyone's yes.
+    let a = business(&t, "الف", "09120000001", "active").await;
+    let b = business(&t, "ب", "09120000002", "active").await;
+    t.create(
+        "crm_contact",
+        json!({"business": b, "name": "کسی", "phone": "09120000009", "offers_ok": true}),
+    )
+    .await;
+    let seen = t
+        .run(
+            "crm.notice.preview",
+            json!({"kind": "offer", "body": "پیشنهاد", "businesses": [a, b]}),
         )
         .await;
-    assert!(!status.is_success());
+    assert_eq!(seen["left_out"][0]["why"], "no_consent", "{seen}");
+    let mut input = confirm("n1", &[&a, &b]);
+    input["kind"] = json!("offer");
+    assert_eq!(t.run("crm.notice.send", input).await["accepted"], 1);
+    feed(&t).await;
+    assert_eq!(queued(&t).await[0].1, "09120000009");
+}
 
-    // Only a person.
+#[tokio::test]
+async fn only_a_person_confirms() {
+    let t = T::new().await;
+    let a = business(&t, "الف", "09120000001", "active").await;
     for kind in [ActorKind::Agent, ActorKind::Visitor, ActorKind::System] {
         let ctx = Ctx::system(Actor {
             sub: "x".into(),
@@ -251,33 +344,10 @@ async fn a_notice_reaches_each_client_once_and_names_who_it_left_out() {
         let out = t
             .state
             .commands
-            .run(
-                &ctx,
-                "crm.notice.send",
-                json!({"key": "n2", "body": "x", "businesses": [alef]}),
-            )
+            .run(&ctx, "crm.notice.send", confirm("n2", &[&a]))
             .await;
         assert!(out.is_err(), "{out:?}");
     }
-}
-
-#[tokio::test]
-async fn over_the_days_cap_the_rest_wait_for_another_send() {
-    let t = T::new().await;
-    open_hours(&t, 1).await;
-    let a = business(&t, "الف", "09120000001", "active").await;
-    let b = business(&t, "ب", "09120000002", "active").await;
-    let input = json!({"key": "n1", "body": "خبر", "businesses": [a, b]});
-    let out = t.run("crm.notice.send", input.clone()).await;
-    assert_eq!(out["queued"], 1, "{out}");
-    assert_eq!(out["left_out"][0]["why"], "cap_daily", "{out}");
-    open_hours(&t, 5).await;
-    let out = t.run("crm.notice.send", input).await;
-    assert_eq!(
-        (&out["queued"], &out["already"]),
-        (&json!(1), &json!(1)),
-        "{out}"
-    );
 }
 
 #[cfg(feature = "leads")]

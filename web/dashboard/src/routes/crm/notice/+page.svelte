@@ -7,15 +7,17 @@
 	import { CRM } from '../messages';
 
 	/**
-	 * One service notice to several clients. Nothing goes out by itself: the
-	 * person picks the clients, reads the preview and confirms once. Changing
-	 * the text or the choice throws the preview away.
+	 * One message to several clients. Nothing goes out by itself: the person
+	 * picks the kind and the clients, reads the preview and confirms once.
+	 * Changing anything throws the preview away. Confirmed messages go out a
+	 * few at a time; the list below says who got it and can be stopped. A
+	 * channel is only a name here: a new one needs no change on this screen.
 	 */
 	interface Client {
 		business: string;
 		name: string;
 		category: string;
-		channel: 'sms' | 'bale' | null;
+		channel: string | null;
 		why: string | null;
 	}
 	interface Preview {
@@ -23,34 +25,44 @@
 		left_out: { name: string; why: string }[];
 		sms_parts: number;
 		cost_rial: number | null;
+		daily_cap: number;
+	}
+	interface Sent {
+		name: string;
+		channel: string;
+		state: string;
+		why: string | null;
 	}
 
 	let clients = $state<Client[] | null>(null);
 	let failure = $state('');
 	let chosen = $state<Record<string, boolean>>({});
+	let kind = $state('service');
 	let trade = $state('');
+	let dailyCap = $state(0);
 	let body = $state('');
 	let price = $state<number | null>(null);
 	let preview = $state<Preview | null>(null);
 	let confirming = $state(false);
 	let busy = $state(false);
-	let result = $state<{ queued: number; left_out: { name: string; why: string }[] } | null>(null);
-	let messages = $state<{ name: string; channel: string; state: string }[]>([]);
-	/** Names this notice: pressing send again reaches only those not yet reached. */
-	let key = '';
+	let messages = $state<Sent[]>([]);
+	/** Names this notice: confirming it twice adds nobody. */
+	let key = $state('');
 
 	const message = (e: unknown) => (e instanceof Problem ? problemMessage(e) : NETWORK_ERROR);
 	const trades = $derived([...new Set((clients ?? []).map((c) => c.category).filter(Boolean))]);
 	const shown = $derived((clients ?? []).filter((c) => !trade || c.category === trade));
 	const picked = $derived((clients ?? []).filter((c) => c.channel && chosen[c.business]).map((c) => c.business));
 	const why = (code: string) => CRM.noticeWhy[code] ?? code;
+	const channelName = (c: string) => CRM.noticeChannel[c] ?? c;
 
 	async function load() {
 		failure = '';
 		try {
-			const res = await runCommand<{ clients: Client[]; sms_part_rial: number | null }>('crm.notice.clients', {});
+			const res = await runCommand<{ clients: Client[]; daily_cap: number; sms_part_rial: number | null }>('crm.notice.clients', { kind });
 			clients = res.clients;
-			price = res.sms_part_rial;
+			dailyCap = res.daily_cap;
+			price ??= res.sms_part_rial;
 		} catch (e) {
 			failure = message(e);
 		}
@@ -58,12 +70,14 @@
 	$effect(() => {
 		load();
 	});
+	// The latest notice, so that one still going can be seen and stopped.
+	$effect(() => {
+		refresh().catch(() => undefined);
+	});
 
-	/** A changed text or choice needs a new preview, and is a new notice. */
+	/** A changed kind, text or choice needs a new preview. */
 	function changed() {
 		preview = null;
-		result = null;
-		key = '';
 	}
 
 	function chooseShown() {
@@ -71,7 +85,7 @@
 		changed();
 	}
 
-	const input = () => ({ body, businesses: picked, ...(price == null ? {} : { sms_part_rial: price }) });
+	const input = () => ({ kind, body, businesses: picked, ...(price == null ? {} : { sms_part_rial: price }) });
 
 	async function see() {
 		failure = '';
@@ -86,13 +100,16 @@
 	}
 
 	async function send() {
+		confirming = false;
+		if (!preview) return;
 		failure = '';
 		busy = true;
-		confirming = false;
 		try {
-			key ||= `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
-			result = await runCommand('crm.notice.send', { key, ...input() });
-			await refresh();
+			const next = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+			const businesses = preview.recipients.map((r) => r.business);
+			await runCommand('crm.notice.send', { key: next, ...input(), businesses, confirmed: businesses.length });
+			preview = null;
+			await refresh(next);
 		} catch (e) {
 			failure = message(e);
 		} finally {
@@ -100,8 +117,20 @@
 		}
 	}
 
-	async function refresh() {
-		messages = (await runCommand<{ messages: typeof messages }>('crm.notice.result', { key })).messages;
+	async function refresh(which?: string) {
+		const res = await runCommand<{ key: string | null; messages: Sent[] }>('crm.notice.result', which ? { key: which } : {});
+		key = res.key ?? '';
+		messages = res.messages;
+	}
+
+	async function stop() {
+		failure = '';
+		try {
+			await runCommand('crm.notice.stop', { key });
+			await refresh(key);
+		} catch (e) {
+			failure = message(e);
+		}
 	}
 </script>
 
@@ -116,6 +145,7 @@
 {:else}
 	<section class="box" aria-labelledby="notice-who">
 		<h2 id="notice-who">{CRM.noticeWho}</h2>
+		<Select id="notice-kind" label={CRM.noticeKind} bind:value={kind} hint={CRM.noticeKindHint} options={[{ value: 'service', label: CRM.noticeKinds.service }, { value: 'offer', label: CRM.noticeKinds.offer }]} onchange={() => ((chosen = {}), changed())} />
 		<div class="row">
 			{#if trades.length > 0}
 				<Select id="notice-trade" label={CRM.noticeTrade} bind:value={trade} options={[{ value: '', label: CRM.noticeAllTrades }, ...trades.map((t) => ({ value: t, label: t }))]} />
@@ -126,7 +156,7 @@
 			{#each shown as c (c.business)}
 				<li>
 					<Checkbox id="notice-{c.business}" label={c.name} disabled={!c.channel} checked={!!chosen[c.business]} onchange={(on) => ((chosen[c.business] = on), changed())} />
-					<Badge tone={c.channel ? 'info' : 'warning'}>{c.channel ? CRM.noticeChannel[c.channel] : why(c.why ?? '')}</Badge>
+					<Badge tone={c.channel ? 'info' : 'warning'}>{c.channel ? channelName(c.channel) : why(c.why ?? '')}</Badge>
 				</li>
 			{/each}
 		</ul>
@@ -148,34 +178,44 @@
 			{#if preview.sms_parts > 0}
 				<p>{CRM.noticeCost(faDigits(preview.sms_parts), preview.cost_rial == null ? null : faDigits(preview.cost_rial))}</p>
 			{/if}
-			{#if preview.recipients[0]}<blockquote>{preview.recipients[0].text}</blockquote>{/if}
+			<p class="hint">{CRM.noticeCap(faDigits(preview.daily_cap))}</p>
+			{#each [...new Set(preview.recipients.map((r) => r.channel))] as channel (channel)}
+				{@const first = preview.recipients.find((r) => r.channel === channel)}
+				<p>{CRM.noticeExample(channelName(channel), faDigits(preview.recipients.filter((r) => r.channel === channel).length))}</p>
+				<blockquote>{first?.text}</blockquote>
+			{/each}
 			{#if preview.left_out.length}
-				<h3>{CRM.noticeLeftOut}</h3>
+				<h3>{CRM.noticeLeftOut(faDigits(preview.left_out.length))}</h3>
 				<ul>
-					{#each preview.left_out as l (l.name)}<li>{l.name}: {why(l.why)}</li>{/each}
+					{#each preview.left_out as l, i (i)}<li>{l.name}: {why(l.why)}</li>{/each}
 				</ul>
 			{/if}
 			<Button disabled={busy || preview.recipients.length === 0} onclick={() => (confirming = true)}>{CRM.noticeSend}</Button>
 		</section>
 	{/if}
+{/if}
 
-	{#if result}
-		<section class="box" data-testid="notice-result">
-			<p role="status">{CRM.noticeQueued(faDigits(result.queued))}</p>
-			{#if result.left_out.length}
-				<ul>
-					{#each result.left_out as l (l.name)}<li>{l.name}: {why(l.why)}</li>{/each}
-				</ul>
+{#if messages.length}
+	<section class="box" aria-labelledby="notice-got" data-testid="notice-result">
+		<h2 id="notice-got">{CRM.noticeGot}</h2>
+		<p role="status">{CRM.noticeProgress(faDigits(messages.filter((m) => m.state === 'sent').length), faDigits(messages.length))}</p>
+		<ul>
+			{#each messages as m, i (i)}
+				<li>
+					{m.name}
+					<Badge tone={m.state === 'sent' || m.state === 'pending' ? 'info' : 'warning'}>{CRM.noticeState[m.state] ?? m.state}</Badge>
+					{#if m.why}<span class="hint">{why(m.why)}</span>{/if}
+				</li>
+			{/each}
+		</ul>
+		<p class="hint">{CRM.noticeResultHint}</p>
+		<div class="row">
+			{#if messages.some((m) => m.state === 'waiting')}
+				<Button variant="quiet" onclick={stop}>{CRM.noticeStop}</Button>
 			{/if}
-			<ul>
-				{#each messages as m, i (i)}
-					<li>{m.name} <Badge tone={m.state === 'failed' ? 'warning' : 'info'}>{CRM.noticeState[m.state] ?? m.state}</Badge></li>
-				{/each}
-			</ul>
-			<p class="hint">{CRM.noticeResultHint}</p>
-			<Button variant="quiet" onclick={() => refresh().catch((e) => (failure = message(e)))}>{CRM.noticeRefresh}</Button>
-		</section>
-	{/if}
+			<Button variant="quiet" onclick={() => refresh(key).catch((e) => (failure = message(e)))}>{CRM.noticeRefresh}</Button>
+		</div>
+	</section>
 {/if}
 
 <Dialog bind:open={confirming} title={CRM.noticeConfirm(faDigits(preview?.recipients.length ?? 0))}>

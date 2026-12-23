@@ -11,8 +11,5 @@ export const menu: MenuDecl = ({ entities }): MenuEntry[] => [
 		: []),
 	...(entities.some((e) => e.type === 'crm_outreach_draft')
 		? [{ label: CRM.queue, href: '/crm/queue', icon: 'list-checks', order: 22, section: 'audience' as const }]
-		: []),
-	...(entities.some((e) => e.type === 'crm_opportunity')
-		? [{ label: CRM.noticeMenu, href: '/crm/notice', icon: 'list-checks', order: 23, section: 'audience' as const }]
 		: [])
 ];
