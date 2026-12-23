@@ -974,8 +974,14 @@ const JOB_ONLY: &[&str] = &[
 ];
 
 /// The caller `cmd` is run as: the owner, or the job runner; at noon in Tehran
-/// for the one command that refuses the night.
+/// for the one command that refuses the night. The operator's grant of a paid
+/// module and its daily check run as the system, never as the owner.
 fn caller(w: &World, cmd: &str) -> Ctx {
+    match cmd {
+        "entitlement.grant" => return Ctx::system(Actor::job(&["entitlement:grant"])),
+        "entitlement.expire" => return Ctx::system(Actor::job(&["entitlement:system"])),
+        _ => {}
+    }
     if JOB_ONLY.contains(&cmd) {
         return Ctx {
             actor: Actor::job(&["content:record", "content:deliver"]),
@@ -2609,16 +2615,6 @@ fn notice() -> Value {
 
 fn prepare_plan() -> Value {
     json!({"slug": "basic", "name": "پایه", "price_rial": 100_000, "duration_days": 30})
-}
-
-/// The entitlement commands meet their own actor: the operator's grant and
-/// the daily job run as the system actor, never as the owner.
-fn caller(w: &World, name: &str) -> Ctx {
-    match name {
-        "entitlement.grant" => Ctx::system(Actor::job(&["entitlement:grant"])),
-        "entitlement.expire" => Ctx::system(Actor::job(&["entitlement:system"])),
-        _ => w.owner.clone(),
-    }
 }
 
 /// Puts the probe module on sale, the operator's way.
