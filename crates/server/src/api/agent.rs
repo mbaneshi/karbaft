@@ -7,6 +7,7 @@ use crate::{api::auth::CurrentUser, app::AppState, problem::Problem, public::loa
 use axum::{
     Json, Router,
     extract::{Path, State},
+    http::StatusCode,
     routing::{get, post},
 };
 use karb_core::{
@@ -15,6 +16,7 @@ use karb_core::{
     ctx::Ctx,
     policy::Decision,
 };
+use karb_engine::{ChatError, TurnOutcome};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
@@ -152,6 +154,34 @@ async fn chat(
         Some(c) => format!("{}\n{}", context_line(&state, &user, c).await?, input.text),
         None => input.text,
     };
+    let id = input.conversation_id.as_deref();
+    if state
+        .assistant
+        .on()
+        .await
+        .map_err(|e| Problem::internal(&e))?
+    {
+        // A turn that can draw a view stays on the kernel's path: the view
+        // tools are not the engine's yet. The kill switches still stop it.
+        if options.views.is_none() {
+            let out = engine_turn(&state, user, input.conversation_id, text).await?;
+            return Ok(Json(json!({
+                "conversation_id": out.conversation_id,
+                "reply": out.reply,
+                "changeset_id": out.changeset_id,
+                "proposal_ids": out.proposal_ids,
+                "view": null,
+            })));
+        }
+        if state
+            .assistant
+            .paused()
+            .await
+            .map_err(|e| Problem::internal(&e))?
+        {
+            return Err(ChatError::Paused.into());
+        }
+    }
     let ctx = Ctx {
         lang: None,
         actor: Actor::agent_for(&user),
@@ -159,7 +189,6 @@ async fn chat(
         ids: state.ids.clone(),
         cause: None,
     };
-    let id = input.conversation_id.as_deref();
     let out = agent::run_turn_with(&state.agent, &ctx, id, &text, options).await?;
     Ok(Json(json!({
         "conversation_id": out.conversation_id,
@@ -168,6 +197,33 @@ async fn chat(
         "proposal_ids": out.proposal_ids,
         "view": out.view,
     })))
+}
+
+/// A turn on the engine, spawned so a client that goes away cannot cancel it
+/// mid-way.
+async fn engine_turn(
+    state: &AppState,
+    user: Actor,
+    conversation_id: Option<String>,
+    text: String,
+) -> Result<TurnOutcome, Problem> {
+    let assistant = state.assistant.clone();
+    let turn = tokio::spawn(async move {
+        assistant
+            .chat(&user, conversation_id.as_deref(), &text)
+            .await
+    });
+    match turn.await {
+        Ok(result) => Ok(result?),
+        Err(e) => {
+            tracing::error!(panicked = e.is_panic(), "chat turn task failed");
+            Err(Problem::new(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "internal",
+                "internal server error",
+            ))
+        }
+    }
 }
 
 /// `{messages: [{role, content, view?}]}`, oldest first, without tool

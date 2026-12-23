@@ -943,6 +943,17 @@ fn render_block(
 /// The visible marker of a private preview.
 pub const PREVIEW_BANNER: &str = "پیش‌نمایش — هنوز منتشر نشده";
 
+/// `html` with its first lazy picture loaded at once, or `None` when it has
+/// no lazy picture. Only `<img>`: a lazy frame stays lazy.
+fn first_picture_eager(html: &str) -> Option<String> {
+    const LAZY: &str = " loading=\"lazy\"";
+    let at = html.match_indices("<img ").find_map(|(start, _)| {
+        let tag = &html[start..start + html[start..].find('>')?];
+        tag.find(LAZY).map(|i| start + i)
+    })?;
+    Some(format!("{}{}", &html[..at], &html[at + LAZY.len()..]))
+}
+
 /// Puts the preview banner right after `<body …>` (or first, if a theme has
 /// no body tag), so no theme can render a preview that looks published.
 fn with_banner(html: String) -> String {
@@ -1042,6 +1053,9 @@ pub(crate) async fn render_page_in(
     let mut count = 0;
     let mut uses = vec![];
     let mut surfaces: BTreeSet<Surface> = BTreeSet::new();
+    // The first picture of the page's sections loads at once; the templates
+    // mark every one lazy.
+    let mut eager_done = false;
     let sections: Vec<Value> = page
         .doc
         .sections
@@ -1076,7 +1090,13 @@ pub(crate) async fn render_page_in(
                 .blocks
                 .iter()
                 .filter_map(|b| render_node(state, page, b, &cx, &mut uses, false, &mut count))
-                .map(Value::from_safe_string)
+                .map(|mut html| {
+                    if !eager_done && let Some(eager) = first_picture_eager(&html) {
+                        html = eager;
+                        eager_done = true;
+                    }
+                    Value::from_safe_string(html)
+                })
                 .collect();
             context! {
                 band => s.band.map(Surface::name),
@@ -1096,6 +1116,7 @@ pub(crate) async fn render_page_in(
     surfaces.extend(page.doc.blocks().filter_map(|b| b.style?.surface));
     let mut page_css = crate::style::node_css(&resolved.scales(), &uses);
     page_css += &crate::style::schemes_css(&resolved, &surfaces);
+    page_css += &crate::style::joins_css(&resolved.scales(), &page.doc.sections);
     let (site, theme) = base_ctx_in(state, Some(&resolved), site_draft, pl).await;
     let page_css = Value::from_safe_string(page_css);
     match state.renderer.render(
@@ -1453,5 +1474,20 @@ mod privacy_link_tests {
         assert_eq!(without_privacy_links(kept), kept);
         let gone = r#"<a href="/privacy">a</a><a class="x" href="/en/privacy/">b</a><a href='/privacy?x#y' rel="noopener"><bdi>c</bdi></a><a href="&#x2f;privacy">d</a>"#;
         assert_eq!(without_privacy_links(&format!("<p>{gone}</p>")), "<p></p>");
+    }
+}
+
+#[cfg(test)]
+mod first_picture_tests {
+    use super::first_picture_eager;
+
+    #[test]
+    fn only_the_first_picture_loads_at_once() {
+        let html = r#"<iframe loading="lazy"></iframe><img src="a" alt="" loading="lazy"><img src="b" loading="lazy">"#;
+        let want =
+            r#"<iframe loading="lazy"></iframe><img src="a" alt=""><img src="b" loading="lazy">"#;
+        assert_eq!(first_picture_eager(html).as_deref(), Some(want));
+        assert_eq!(first_picture_eager("<p>no picture</p>"), None);
+        assert_eq!(first_picture_eager(r#"<img src="a">"#), None);
     }
 }

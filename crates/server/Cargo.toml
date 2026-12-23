@@ -12,7 +12,7 @@ name = "karb"
 path = "src/main.rs"
 
 [features]
-default = ["leads", "appointments", "shop", "licenses", "journeys", "redirects", "seo", "aliases"]
+default = ["leads", "appointments", "shop", "licenses", "journeys", "redirects", "seo", "aliases", "studio"]
 # The leads module (visitor intake of personal data). Off for builds that
 # must carry no lead surface. Production ships every default feature since
 # 2026-12-22 (the founder's decision); before that, `leads` only.
@@ -25,6 +25,8 @@ shop = ["karb-modules/shop"]
 licenses = ["karb-modules/licenses"]
 # The journeys module: staged roadmaps from catalogue items. In production builds since 2026-12-22 (the founder's decision).
 journeys = ["karb-modules/journeys"]
+# The studio module: carousels drawn in-process to PNG files in the site's own storage (#617). Off in production builds until the founder says so.
+studio = ["karb-modules/studio", "dep:karb-module-studio"]
 # A browser drawing editor mounted at `/cad/` (ADR 0027). Off unless a build asks for it.
 cad = ["karb-modules/cad"]
 # Old addresses answer 301 or 410 (NC-14): a site moved from another stack keeps its links.
@@ -47,6 +49,7 @@ karb-engine = { path = "../engine" }
 karb-fleet-proto = { path = "../fleet-proto" }
 karb-module-fleet = { path = "../modules/fleet" }
 karb-modules = { path = "../modules/all", default-features = false }
+karb-module-studio = { path = "../modules/studio", optional = true }
 karb-provider-bale = { path = "../providers/bale" }
 karb-provider-kavenegar = { path = "../providers/kavenegar" }
 karb-provider-mellipayamak = { path = "../providers/mellipayamak" }

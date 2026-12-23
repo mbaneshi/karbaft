@@ -209,7 +209,9 @@ async fn the_showcase_pack_fills_every_module_and_its_pages_answer() {
         .unwrap()
         .iter()
         .map(|m| m["id"].as_str().unwrap().to_owned())
-        .filter(|id| id != "site" && id != "fleet" && id != "cad")
+        // The studio is not in the production feature list, and a pack may
+        // name only modules its build has.
+        .filter(|id| !["site", "fleet", "cad", "studio"].contains(&id.as_str()))
         .collect();
     assert_eq!(
         listed,
@@ -1012,4 +1014,25 @@ fn the_demo_flag_on_a_pack_without_demo_data_says_so() {
     assert_eq!(said, ["pack small has no demo data"], "{with_demo}");
     assert!(with_demo.contains("+ page contact"), "{with_demo}");
     assert!(!run(false).contains("no demo data"));
+}
+
+/// The two colours the job runner passes are laid by a real run of the
+/// command, not only accepted.
+#[test]
+fn the_command_applies_a_pack_in_two_given_colours() {
+    let tmp = tempfile::tempdir().unwrap();
+    let cfg = write_config(tmp.path());
+    let out = Command::cargo_bin("karb")
+        .unwrap()
+        .args(["pack", "apply", "--config"])
+        .arg(&cfg)
+        .arg("--pack")
+        .arg(packs_root().join("handicrafts"))
+        .args(["--primary", "#0E6E6E", "--accent", "#AA3311"])
+        .assert()
+        .success()
+        .get_output()
+        .clone();
+    let out = String::from_utf8(out.stdout).unwrap();
+    assert!(out.contains("+ page home"), "{out}");
 }

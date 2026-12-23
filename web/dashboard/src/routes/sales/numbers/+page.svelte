@@ -212,7 +212,9 @@
 
 	<section aria-labelledby="sales-weekly">
 		<h2 id="sales-weekly">{SALES.weeklyTitle(WEEKS)}</h2>
-		<div class="table-wrap">
+		<!-- Scrolls inside itself on a phone, so it must be reachable by keyboard. -->
+		<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+		<div class="table-wrap scrolls" role="region" aria-label={SALES.weeklyTable} tabindex="0">
 			<table data-testid="weekly">
 				<thead>
 					<tr>
@@ -295,6 +297,25 @@
 	}
 	.table-wrap {
 		overflow-x: auto;
+	}
+	/* A shadow at an edge says there is more that way; the cover at each end
+	   of the content hides it once that end is reached. */
+	.scrolls {
+		background:
+			linear-gradient(to right, var(--color-surface-default) 30%, transparent) left / 2.5rem 100% local no-repeat,
+			linear-gradient(to left, var(--color-surface-default) 30%, transparent) right / 2.5rem 100% local no-repeat,
+			radial-gradient(farthest-side at left, var(--color-border-strong), transparent) left / 0.9rem 100% scroll no-repeat,
+			radial-gradient(farthest-side at right, var(--color-border-strong), transparent) right / 0.9rem 100% scroll no-repeat;
+	}
+	.scrolls:focus-visible {
+		outline: 2px solid var(--color-focus-ring);
+		outline-offset: 2px;
+	}
+	.scrolls tbody th,
+	.scrolls thead th:first-child {
+		position: sticky;
+		inset-inline-start: 0;
+		background: var(--color-surface-default);
 	}
 	table {
 		inline-size: 100%;

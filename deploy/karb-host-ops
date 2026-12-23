@@ -29,7 +29,7 @@ readonly R=''
 readonly OPS_UID=0
 readonly OPS_GID=0
 readonly BASH_BIN=/usr/bin/bash
-readonly SYS_BINS='/usr/bin/bash /usr/bin/env /usr/bin/find /usr/bin/readlink /usr/bin/sed /usr/bin/sort /usr/bin/wc'
+readonly SYS_BINS='/usr/bin/bash /usr/bin/du /usr/bin/env /usr/bin/find /usr/bin/readlink /usr/bin/sed /usr/bin/sort /usr/bin/wc'
 # The account that stages binaries and packs (the SSH user).
 readonly OPERATOR=ubuntu
 
@@ -542,6 +542,15 @@ room_for_backup() { # room_for_backup <site> <dir>
 	[[ $avail =~ ^[0-9]{1,15}$ ]] || die 4 "refused: cannot read the free space under $2"
 	need=$((size * BACKUP_FACTOR / 1024))
 	if ((need < BACKUP_MIN_FREE_KB)); then need=$BACKUP_MIN_FREE_KB; fi
+	# Plus the files the backup carries.
+	for f in storage engine themes apps; do
+		f=$KARB_STATE/karb/$1/$f
+		[[ -d $f && ! -L $f ]] || continue
+		# du fails when a file goes away under it, and still prints the total.
+		size=$(/usr/bin/du -sk -- "$f" 2>/dev/null | { read -r a _ && echo "$a"; }) || true
+		[[ $size =~ ^[0-9]{1,15}$ ]] || die 4 "refused: cannot measure $f"
+		need=$((need + size))
+	done
 	((avail >= need)) || die 4 "refused: $((avail / 1024)) MiB free under $2, need $((need / 1024)) MiB"
 }
 

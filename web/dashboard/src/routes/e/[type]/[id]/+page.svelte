@@ -6,6 +6,8 @@
 	import { me } from '$lib/api/auth';
 	import { siteInfo } from '$lib/api/site';
 	import { allowed } from '$lib/menu';
+	import { mayRequestSite } from '$lib/mayRequestSite';
+	import { REQUESTS as FLEET_REQUESTS } from '$lib/messages/fleet';
 	import Dialog from '$lib/components/Dialog.svelte';
 	import { PUBLISH } from '$lib/messages/publish';
 	import { createEntity, deleteEntity, getEntity, listEntities, revisions as fetchRevisions, updateEntity } from '$lib/api/entities';
@@ -71,6 +73,11 @@
 	/** The assistant can answer on this site. */
 	let assistant = $state(false);
 	let perms = $state<string[]>([]);
+	/** A visitor's message can become a site request (control room only). */
+	let canDemo = $state(false);
+	$effect(() => {
+		if (page.params.type === 'lead') mayRequestSite().then((yes) => (canDemo = yes));
+	});
 	/** The mounted form, for the header's publish button. */
 	let form = $state<{ saveWith: (patch: Record<string, unknown>) => Promise<boolean> }>();
 	let publishing = $state(false);
@@ -334,6 +341,9 @@
 				{:else}
 					<Button variant="primary" disabled={publishing} onclick={publish}>{formDirty ? PUBLISH.saveAndPublish : PUBLISH.publish}</Button>
 				{/if}
+			{/if}
+			{#if canDemo && page.params.type === 'lead' && !isNew}
+				<Link href="{base}/fleet/requests?lead={encodeURIComponent(page.params.id ?? '')}">{FLEET_REQUESTS.makeDemo}</Link>
 			{/if}
 			<Link href={listHref}>{ENTITIES.back(info!.label_plural)}</Link>
 		{/snippet}

@@ -127,6 +127,9 @@ fn requests_round_trip() {
         city: "شیراز".into(),
         details: ClientDetails::default(),
         look: None,
+        sample_data: false,
+        primary_color: None,
+        accent_color: None,
     };
     let json = serde_json::to_string(&p).unwrap();
     assert!(!json.contains("release"), "absent release is not sent");
@@ -193,6 +196,9 @@ fn details_and_look_round_trip_and_only_what_is_set_is_sent() {
             ..full_details()
         },
         look: Some("calm".into()),
+        sample_data: false,
+        primary_color: None,
+        accent_color: None,
     };
     let json = serde_json::to_string(&p).unwrap();
     assert!(!json.contains("mobile"), "{json}");

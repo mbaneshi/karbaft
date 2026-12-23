@@ -170,8 +170,8 @@ async fn pack_dry_run_writes_nothing() {
         .filter(|c| !matches!(c, PackChange::Added { kind, .. } | PackChange::Kept { kind, .. } if kind == "module"))
         .collect();
     // Seven, plus the page builder switch that version 2 of the pack seeds
-    // (UI primitives stage 5d-2).
-    assert_eq!(content.len(), 8, "{changes:?}");
+    // (UI primitives stage 5d-2) and the folded phone menu.
+    assert_eq!(content.len(), 9, "{changes:?}");
     assert!(changes.contains(&PackChange::Added {
         kind: "layout".into(),
         slug: "layout".into()
@@ -334,7 +334,7 @@ async fn north_star_slice() {
     // 3. The home page from the pack.
     let (status, home) = get(&t.app, "/").await;
     assert_eq!(status, StatusCode::OK);
-    assert!(home.contains("دفتر خدمات مهندسی"), "{home}");
+    assert!(home.contains("دفتر مشاوره"), "{home}");
     // The hero's `#contact` button lands on the form.
     assert!(home.contains(r##"href="#contact""##), "{home}");
     assert!(home.contains(r#"id="contact""#), "{home}");

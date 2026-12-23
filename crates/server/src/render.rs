@@ -48,6 +48,7 @@ impl Renderer {
         env.add_filter("fa_digits", fa_digits_filter);
         env.add_filter("markdown", markdown_filter);
         env.add_filter("safe_url", safe_url_filter);
+        env.add_filter("picture", picture_filter);
         env.add_function("icon", icon_function);
         env.add_function("t", wording_function);
         env.add_function("drawing", drawing_function);
@@ -57,6 +58,7 @@ impl Renderer {
         load_templates(&mut error_env, None);
         error_env.add_filter("markdown", markdown_filter);
         error_env.add_filter("safe_url", safe_url_filter);
+        error_env.add_filter("picture", picture_filter);
         env.add_filter("safe_url", safe_url_filter);
         Renderer {
             env,
@@ -282,6 +284,50 @@ fn safe_url_filter(url: &str) -> Value {
     Value::from_safe_string(out)
 }
 
+/// The widths a page offers the browser for an uploaded picture: the media
+/// route's own (`/media/{id}?w=`).
+const PICTURE_WIDTHS: [u32; 3] = [320, 640, 1280];
+
+/// How wide each kind of place draws a picture: the one rule for every
+/// template. The page is at most 72rem, stacks under 40rem or 48rem, and
+/// keeps about 1.25rem at each side of a phone.
+fn picture_sizes(slot: &str) -> &'static str {
+    match slot {
+        // Half of a split from the tablet up.
+        "half" => "(min-width: 48rem) 36rem, calc(100vw - 2.5rem)",
+        // One of a before and after pair.
+        "pair" => "(min-width: 40rem) 36rem, calc(100vw - 2.5rem)",
+        // Inside a card of a grid, which has its own padding.
+        "card" => "(min-width: 40rem) 36rem, calc(100vw - 4rem)",
+        // A tile of a gallery grid, and of its scrolling strip.
+        "tile" => "(min-width: 40rem) 24rem, calc(100vw - 2.5rem)",
+        "strip" => "(min-width: 24rem) 18rem, 80vw",
+        // The storefront's photo cards: one, two, then four across.
+        "shelf" => "(min-width: 64rem) 18rem, (min-width: 40rem) 36rem, calc(100vw - 2.5rem)",
+        "avatar" => "4.5rem",
+        _ => "(min-width: 75rem) 72rem, calc(100vw - 2.5rem)",
+    }
+}
+
+/// `{{ src|picture("card") }}`: the `srcset` and `sizes` of an uploaded
+/// picture, with a leading space; empty for any other address, and for one
+/// that already asks for a width.
+fn picture_filter(url: &str, slot: &str) -> Value {
+    let uploaded = url.strip_prefix("/media/").is_some_and(|id| {
+        !id.is_empty() && id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
+    });
+    if !uploaded {
+        return Value::from_safe_string(String::new());
+    }
+    let set = PICTURE_WIDTHS
+        .map(|w| format!("{url}?w={w} {w}w"))
+        .join(", ");
+    Value::from_safe_string(format!(
+        " srcset=\"{set}\" sizes=\"{}\"",
+        picture_sizes(slot)
+    ))
+}
+
 /// `{{ text|markdown }}`: sanitised HTML, marked safe for autoescape.
 fn markdown_filter(src: &str) -> Value {
     Value::from_safe_string(crate::markdown::markdown_to_html(src))
@@ -414,5 +460,27 @@ mod icon_tests {
         );
         assert_eq!(render(r#"{{ icon("nope") }}"#), "");
         assert_eq!(render(r#"{{ icon("menu", weight="bold") }}"#), "");
+    }
+}
+
+#[cfg(test)]
+mod picture_tests {
+    use super::picture_filter;
+
+    #[test]
+    fn only_an_uploaded_picture_offers_widths() {
+        let got = picture_filter("/media/01A", "avatar").to_string();
+        let want = r#" srcset="/media/01A?w=320 320w, /media/01A?w=640 640w, /media/01A?w=1280 1280w" sizes="4.5rem""#;
+        assert_eq!(got, want);
+        for other in [
+            "",
+            "/media/",
+            "/media/01A?w=640",
+            "/static/a.svg",
+            "https://example.com/a.jpg",
+            "/media/a\"b",
+        ] {
+            assert_eq!(picture_filter(other, "full").to_string(), "", "{other}");
+        }
     }
 }
