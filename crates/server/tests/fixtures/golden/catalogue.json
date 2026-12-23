@@ -649,7 +649,14 @@
       },
       "slot": "page",
       "translatable": {
-        "lists": [],
+        "lists": [
+          [
+            "questions",
+            [
+              "label"
+            ]
+          ]
+        ],
         "props": [
           "title",
           "submit_label"
@@ -2623,6 +2630,61 @@
           "$schema": "https://json-schema.org/draft/2020-12/schema",
           "additionalProperties": false,
           "properties": {
+            "questions": {
+              "description": "Up to four questions of the owner's own, asked above the message.",
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "kind": {
+                    "default": "text",
+                    "enum": [
+                      "text",
+                      "choice"
+                    ],
+                    "type": "string",
+                    "x-label": "نوع پاسخ",
+                    "x-labels": [
+                      "نوشتنی",
+                      "چندگزینه‌ای"
+                    ]
+                  },
+                  "label": {
+                    "maxLength": 80,
+                    "minLength": 1,
+                    "type": "string",
+                    "x-hint": "کد ملی، شمارهٔ کارت، اطلاعات سلامت یا مدرک نپرسید؛ پاسخ‌ها مثل پیام درخواست نگه داشته می‌شوند.",
+                    "x-label": "پرسش",
+                    "x-translatable": true
+                  },
+                  "options": {
+                    "description": "The choices of a `choice` question, one per line; the first eight are offered.",
+                    "maxLength": 500,
+                    "type": "string",
+                    "x-hint": "برای پرسش چندگزینه‌ای؛ هر گزینه در یک خط، تا هشت گزینه.",
+                    "x-label": "گزینه‌ها",
+                    "x-widget": "textarea"
+                  },
+                  "required": {
+                    "default": false,
+                    "type": "boolean",
+                    "x-label": "پاسخ لازم است"
+                  }
+                },
+                "required": [
+                  "label"
+                ],
+                "type": "object",
+                "x-order": [
+                  "label",
+                  "kind",
+                  "options",
+                  "required"
+                ]
+              },
+              "maxItems": 4,
+              "type": "array",
+              "x-label": "پرسش‌های شما"
+            },
             "submit_label": {
               "default": "ارسال",
               "type": "string",
@@ -2651,7 +2713,8 @@
           "x-order": [
             "title",
             "target",
-            "submit_label"
+            "submit_label",
+            "questions"
           ]
         },
         "slots": [],
@@ -4906,6 +4969,61 @@
           "$schema": "https://json-schema.org/draft/2020-12/schema",
           "additionalProperties": false,
           "properties": {
+            "questions": {
+              "description": "Up to four questions of the owner's own, asked above the message.",
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "kind": {
+                    "default": "text",
+                    "enum": [
+                      "text",
+                      "choice"
+                    ],
+                    "type": "string",
+                    "x-label": "نوع پاسخ",
+                    "x-labels": [
+                      "نوشتنی",
+                      "چندگزینه‌ای"
+                    ]
+                  },
+                  "label": {
+                    "maxLength": 80,
+                    "minLength": 1,
+                    "type": "string",
+                    "x-hint": "کد ملی، شمارهٔ کارت، اطلاعات سلامت یا مدرک نپرسید؛ پاسخ‌ها مثل پیام درخواست نگه داشته می‌شوند.",
+                    "x-label": "پرسش",
+                    "x-translatable": true
+                  },
+                  "options": {
+                    "description": "The choices of a `choice` question, one per line; the first eight are offered.",
+                    "maxLength": 500,
+                    "type": "string",
+                    "x-hint": "برای پرسش چندگزینه‌ای؛ هر گزینه در یک خط، تا هشت گزینه.",
+                    "x-label": "گزینه‌ها",
+                    "x-widget": "textarea"
+                  },
+                  "required": {
+                    "default": false,
+                    "type": "boolean",
+                    "x-label": "پاسخ لازم است"
+                  }
+                },
+                "required": [
+                  "label"
+                ],
+                "type": "object",
+                "x-order": [
+                  "label",
+                  "kind",
+                  "options",
+                  "required"
+                ]
+              },
+              "maxItems": 4,
+              "type": "array",
+              "x-label": "پرسش‌های شما"
+            },
             "submit_label": {
               "default": "ارسال",
               "type": "string",
@@ -4934,7 +5052,8 @@
           "x-order": [
             "title",
             "target",
-            "submit_label"
+            "submit_label",
+            "questions"
           ]
         },
         "slots": [],
