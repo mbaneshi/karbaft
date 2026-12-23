@@ -498,7 +498,9 @@ impl Command for Waiting {
                 reason: "not for visitors".into(),
             });
         }
-        let mut tx = self.db.write(Self::NAME).await?;
+        // A snapshot only: the menu asks often, so it takes no write lock and
+        // logs nothing.
+        let mut read = self.db.read().await?;
         let (new, payment_claimed, oldest_hours): (i64, i64, i64) = sqlx::query_as(
             "SELECT
                COUNT(*) FILTER (WHERE json_extract(data, '$.state') = 'new'),
@@ -513,20 +515,9 @@ impl Command for Waiting {
                    AND json_extract(data, '$.payment_state') = 'paid')",
         )
         .bind(timestamp(ctx))
-        .fetch_one(tx.conn())
+        .fetch_one(read.conn())
         .await
         .map_err(other)?;
-        tx.audit(
-            ctx,
-            Audit {
-                entity_type: "shop_order",
-                entity_id: "waiting",
-                event: "shop_order.counted",
-                changed: &[],
-            },
-        )
-        .await?;
-        tx.commit().await?;
         Ok(WaitingCounts {
             new,
             payment_claimed,

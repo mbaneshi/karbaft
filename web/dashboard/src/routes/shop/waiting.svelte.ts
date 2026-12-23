@@ -3,7 +3,7 @@ import { runCommand } from '$lib/api/commands';
 import type { MenuCount } from '$lib/menu';
 import { ORDERS } from './messages';
 
-/** Each ask is an entry in the site's event log, so the menu's redraws share one answer. */
+/** The menu's redraws share one answer for this long. */
 export const FRESH_MS = 30_000;
 
 let waiting = $state(0);

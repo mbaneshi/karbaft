@@ -927,7 +927,23 @@ async fn waiting_orders_are_counted_without_naming_any() {
         .execute(st.s.pool())
         .await
         .unwrap();
+    let logged = async || -> i64 {
+        sqlx::query_scalar("SELECT COUNT(*) FROM event_log")
+            .fetch_one(st.s.pool())
+            .await
+            .unwrap()
+    };
+    let before = logged().await;
+    // Counting while another transaction holds the write lock, and writing
+    // nothing: the menu asks again and again.
+    let mut held = st.s.pool().begin_with("BEGIN IMMEDIATE").await.unwrap();
+    sqlx::query("DELETE FROM shop_claim_noted")
+        .execute(&mut *held)
+        .await
+        .unwrap();
     let out = count().await;
+    held.rollback().await.unwrap();
+    assert_eq!(logged().await, before);
     // Exactly these three keys, all whole numbers.
     let keys: Vec<&String> = out.as_object().unwrap().keys().collect();
     assert_eq!(keys, ["new", "oldest_hours", "payment_claimed"]);

@@ -83,6 +83,7 @@ const UNDER_OWNER_EVENT: &[&str] = &["document", "document_version", "document_p
 /// `job.list`: the state of each job, read-only.
 /// `engine.workflow.list`: the site's workflows and their switches, read-only.
 /// `document.history`, `document.get`: a document's versions, read-only.
+/// `shop_order.waiting`: three counts, read-only.
 const READS: &[&str] = &[
     "appointment.find_slots",
     "appointment.day",
@@ -91,6 +92,7 @@ const READS: &[&str] = &[
     "engine.workflow.list",
     "document.history",
     "document.get",
+    "shop_order.waiting",
 ];
 
 /// Commands allowed to call a provider, and the one call each may make.
@@ -2019,9 +2021,6 @@ const CAUSE_NOT_APPLICABLE: &[&str] = &[
     "shop_product.read",
     #[cfg(feature = "shop")]
     "shop_product.find",
-    // Read only; writes its audit event and nothing else.
-    #[cfg(feature = "shop")]
-    "shop_order.waiting",
     // Read only; writes its audit event and nothing else.
     "engine.approval.list",
     // Read only; writes its audit event and nothing else.
