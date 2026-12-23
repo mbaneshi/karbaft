@@ -24,4 +24,8 @@ describe('the two roles', () => {
 	it('offers a writer pages, posts and pictures', () => {
 		expect(menuFor(ROLES.writer)).toEqual(['/', '/guide', '/inbox', '/account', '/files', '/e/page', '/e/post', '/e/faq_item'].sort());
 	});
+
+	it('offers a role with one permission only that entry beside everyone\'s own', () => {
+		expect(menuFor(['faq_item:read'])).toEqual(['/', '/guide', '/inbox', '/account', '/e/faq_item'].sort());
+	});
 });
