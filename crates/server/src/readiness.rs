@@ -148,7 +148,10 @@ pub(crate) fn refuse_unfillable(gate: &Gate, pool: SqlitePool) {
     }));
 }
 
-const LICENCES: &str = "SELECT EXISTS(SELECT 1 FROM licenses_license)";
+/// A demo's made-up licences ([`crate::pack_demo::DEMO_LICENCE_PREFIX`]) are
+/// not loaded licences.
+const LICENCES: &str =
+    "SELECT EXISTS(SELECT 1 FROM licenses_license WHERE id NOT LIKE 'nemooneh-%')";
 
 /// What `module`, sold here, still lacks. A failed read leaves it as open as
 /// it was.

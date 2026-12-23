@@ -60,6 +60,9 @@ pub const DEMO_NAME_WORD: &str = "نمونه";
 /// digits), so the kernel's phone check takes it. The prefix is this one
 /// constant.
 pub const DEMO_PHONE_PREFIX: &str = "09700000";
+/// What the id of every licence a demo file loads starts with: how a sample
+/// is told from a catalogue (`crate::readiness` does not count these).
+pub const DEMO_LICENCE_PREFIX: &str = "nemooneh-";
 /// The types of sample people a demo file may hold: enquiries, purchase
 /// requests and the CRM's records.
 pub const DEMO_TYPES: [&str; 8] = [
@@ -226,6 +229,16 @@ impl Demo {
                 DEMO_CONTENT_TYPES.join(", ")
             );
             walk(&r.data, &r.key)?;
+        }
+        for imp in self.imports.iter().filter(|i| i.command == "licenses.import") {
+            let rows = imp.input["licenses"].as_array();
+            anyhow::ensure!(
+                rows.into_iter().flatten().all(|l| l["id"]
+                    .as_str()
+                    .is_some_and(|id| id.starts_with(DEMO_LICENCE_PREFIX))),
+                "demo import `{}`: every licence id must start with {DEMO_LICENCE_PREFIX}",
+                imp.key
+            );
         }
         Ok(())
     }

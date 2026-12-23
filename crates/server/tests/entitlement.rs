@@ -871,6 +871,38 @@ async fn what_reads_a_locked_module_is_not_sold_before_it() {
     }
 }
 
+/// The made-up licences a pack's demo loads are not a catalogue: a site that
+/// holds nothing else has nothing to sell.
+#[cfg(all(feature = "licenses", feature = "journeys"))]
+#[tokio::test]
+async fn sample_licences_do_not_count_as_loaded() {
+    let t = on_sale(&["licenses", "journeys"]).await;
+    let operator = Ctx::system(Actor::job(&["licenses:manage"]));
+    let load = |id: &str| {
+        json!({"licenses": [{
+            "id": id, "title": "پروانه نمونه", "sector": "صنفی",
+            "source_url": "https://example.test/1", "retrieved_at": "2026-11-25T19:06:48Z",
+            "items": [{"kind": "document", "seq": 1, "label": "شرط"}],
+        }]})
+    };
+    let run = t.state.commands.run(&operator, "licenses.import", load("nemooneh-01"));
+    run.await.unwrap();
+    let system = Ctx::system(Actor::system());
+    let wallet_ctx = WalletCtx::new(&t.state.pool, &system);
+    wallet::topup(&wallet_ctx, FAKE_TOPUP, "test")
+        .await
+        .unwrap();
+    let buy = json!({"feature": "module:licenses", "unit": "30d", "amount_rial": FAKE_PRICE});
+    let uri = "/v1/commands/entitlement.purchase";
+    let (status, body) = t.call("POST", uri, Some(buy.clone())).await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{body}");
+    assert!(body.to_string().contains("nothing_to_sell"), "{body}");
+    let run = t.state.commands.run(&operator, "licenses.import", load("1"));
+    run.await.unwrap();
+    let (status, body) = t.call("POST", uri, Some(buy)).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+}
+
 /// A line can outlive what it names: a rename, a module dropped, a build
 /// without its cargo feature.
 #[tokio::test]
