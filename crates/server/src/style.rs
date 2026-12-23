@@ -260,6 +260,25 @@ fn primitive(type_: &str) -> &'static [&'static str] {
             ".stage-floor:dir(rtl){--s:-1}",
             ".l-stage .stage-item{position:absolute;inset-block-start:calc(1.5cqi + var(--ad) * 3cqi);inset-inline-start:calc(39.5% + var(--d) * 17.5%);inline-size:21%;z-index:calc(10 - var(--ad));rotate:calc(var(--d) * 5deg * var(--s))}",
             ".l-stage .stage-item[data-d=\"0\"]{position:relative;inset:auto;margin-inline:auto}",
+        ],
+        // The visitor's choice on a stage (`choose`).
+        "stage_choose" => &[
+            // The visitor's choice (`choose`): chips are a native radio group; the chosen frame
+            // is the one in front (`--k`), its ground and sentence show. CSS only.
+            ".l-stage .stage-item[data-i=\"0\"]{--i:0}.l-stage .stage-item[data-i=\"1\"]{--i:1}.l-stage .stage-item[data-i=\"2\"]{--i:2}.l-stage .stage-item[data-i=\"3\"]{--i:3}.l-stage .stage-item[data-i=\"4\"]{--i:4}.l-stage[data-mid=\"0\"]{--k:0;--m:0}.l-stage[data-mid=\"1\"]{--k:1;--m:1}.l-stage[data-mid=\"2\"]{--k:2;--m:2}.l-stage[data-choose]:has(input[value=\"0\"]:checked){--k:0}.l-stage[data-choose]:has(input[value=\"1\"]:checked){--k:1}.l-stage[data-choose]:has(input[value=\"2\"]:checked){--k:2}.l-stage[data-choose]:has(input[value=\"3\"]:checked){--k:3}.l-stage[data-choose]:has(input[value=\"4\"]:checked){--k:4}.l-stage[data-count=\"1\"]{--n:1}.l-stage[data-count=\"2\"]{--n:2}.l-stage[data-count=\"3\"]{--n:3}.l-stage[data-count=\"4\"]{--n:4}.l-stage[data-count=\"5\"]{--n:5}",
+            ".stage-sr{position:absolute;inline-size:1px;block-size:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}",
+            ".stage-chips{display:flex;flex-wrap:wrap;justify-content:center;gap:var(--space-gap-inline);border:0;padding:0;margin:0 0 var(--space-gap-stack);min-inline-size:0}",
+            ".stage-chip{position:relative;display:inline-flex;align-items:center;min-block-size:44px;padding-inline:var(--space-gap-stack);border:2px solid transparent;border-radius:var(--radius-pill);background-color:var(--color-surface-raised);color:var(--color-text-default);cursor:pointer;opacity:.85}",
+            ".stage-chip[data-band]{background-color:var(--color-surface-page)}",
+            ".stage-chip input{position:absolute;opacity:0;inline-size:1px;block-size:1px}",
+            ".stage-chip:has(input:checked){border-color:var(--color-text-default);font-weight:700;opacity:1}",
+            ".stage-chip:has(input:focus-visible){outline:3px solid var(--color-border-focus,currentColor);outline-offset:2px}",
+            ".stage-ground{position:absolute;inset:0;border-radius:var(--radius-card);background-color:var(--color-surface-page);opacity:0;pointer-events:none}",
+            ".stage-notes{margin-block-start:var(--space-gap-stack);text-align:center}",
+            ".stage-note{display:none;margin:0 auto;max-inline-size:36rem;padding:var(--space-gap-stack) var(--space-inset-card);border-radius:var(--radius-card);background-color:var(--color-surface-raised);color:var(--color-text-default)}",
+            ".stage-note[data-band]{background-color:var(--color-surface-page)}",
+            ".l-stage:has(input[value=\"0\"]:checked) .stage-note[data-i=\"0\"]{display:block}.l-stage:has(input[value=\"1\"]:checked) .stage-note[data-i=\"1\"]{display:block}.l-stage:has(input[value=\"2\"]:checked) .stage-note[data-i=\"2\"]{display:block}.l-stage:has(input[value=\"3\"]:checked) .stage-note[data-i=\"3\"]{display:block}.l-stage:has(input[value=\"4\"]:checked) .stage-note[data-i=\"4\"]{display:block}",
+            ".l-stage:has(input[value=\"0\"]:checked) .stage-ground[data-i=\"0\"],.l-stage:has(input[value=\"0\"]:checked) .stage-note[data-i=\"0\"]{opacity:1}.l-stage:has(input[value=\"1\"]:checked) .stage-ground[data-i=\"1\"],.l-stage:has(input[value=\"1\"]:checked) .stage-note[data-i=\"1\"]{opacity:1}.l-stage:has(input[value=\"2\"]:checked) .stage-ground[data-i=\"2\"],.l-stage:has(input[value=\"2\"]:checked) .stage-note[data-i=\"2\"]{opacity:1}.l-stage:has(input[value=\"3\"]:checked) .stage-ground[data-i=\"3\"],.l-stage:has(input[value=\"3\"]:checked) .stage-note[data-i=\"3\"]{opacity:1}.l-stage:has(input[value=\"4\"]:checked) .stage-ground[data-i=\"4\"],.l-stage:has(input[value=\"4\"]:checked) .stage-note[data-i=\"4\"]{opacity:1}",
             ".l-stage .stage-item .l-frame{display:block}",
             ".l-stage .stage-item .l-frame[data-variant=\"phone\"] .frame-device{inline-size:100%;margin-inline:0}",
             ".l-stage .stage-item .frame-screen{padding:0;gap:0}",
@@ -548,6 +567,22 @@ pub fn node_css(scales: &Scales, uses: &[StyleUse]) -> String {
             "@media not all and (min-width:{}){{.l-stage{{margin-inline:calc(-1 * var(--space-inset-card))}}main>section[data-width=\"full\"]>.block.l-stage{{inline-size:auto;margin-inline:0}}.l-stage .stage-floor{{display:grid;grid-auto-flow:column;grid-auto-columns:min(78%,20rem);gap:var(--space-gap-stack);padding:0 var(--space-inset-card);scroll-padding-inline:var(--space-inset-card);overflow-x:auto;overscroll-behavior-x:contain;scroll-snap-type:inline mandatory;scrollbar-width:none}}.l-stage .stage-item,.l-stage .stage-item[data-d=\"0\"]{{position:relative;inset:auto;inline-size:auto;margin:0;rotate:none;scroll-snap-align:start}}.l-stage .stage-item[data-d=\"0\"]{{order:-1}}}}",
             scales.screen.tablet.as_str()
         );
+        if uses.contains(&StyleUse::Primitive {
+            type_: "stage_choose",
+        }) {
+            // With `choose`, on a tablet or wider every frame is placed by its distance to the
+            // chosen one (`--k`), all absolutely, on a floor of a fixed shape, so a choice moves them.
+            let t = scales.screen.tablet.as_str();
+            out += &format!(
+                "@media (min-width:{t}){{.l-stage[data-choose] .stage-floor{{aspect-ratio:2/1.02;padding:0}}.l-stage[data-choose] .stage-item,.l-stage[data-choose] .stage-item[data-d=\"0\"]{{--d:calc(mod(var(--i) - var(--k) + var(--m) + var(--n), var(--n)) - var(--m));--ad:max(var(--d),-1 * var(--d));position:absolute;margin:0;inset-block-start:calc(1.5cqi + var(--ad) * 3cqi);inset-inline-start:calc(39.5% + var(--d) * 17.5%);inline-size:21%;z-index:calc(10 - var(--ad));rotate:calc(var(--d) * 5deg * var(--s))}}}}"
+            );
+            // On a phone a stage that lets the visitor choose shows the chosen frame alone, upright
+            // and whole, and the chips reach the others (a snapping row would keep the old frame
+            // in view after a choice: Chrome re-snaps to the element it had); no grounds.
+            out += &format!(
+                "@media not all and (min-width:{t}){{.l-stage[data-choose] .stage-floor{{display:block;overflow:visible;padding:0}}.l-stage[data-choose] .stage-item,.l-stage[data-choose] .stage-item[data-d=\"0\"]{{display:none;inline-size:min(100%,20rem);margin-inline:auto;order:0}}.l-stage .stage-ground{{display:none}}.l-stage[data-choose]:has(input[value=\"0\"]:checked) .stage-item[data-i=\"0\"]{{display:block}}.l-stage[data-choose]:has(input[value=\"1\"]:checked) .stage-item[data-i=\"1\"]{{display:block}}.l-stage[data-choose]:has(input[value=\"2\"]:checked) .stage-item[data-i=\"2\"]{{display:block}}.l-stage[data-choose]:has(input[value=\"3\"]:checked) .stage-item[data-i=\"3\"]{{display:block}}.l-stage[data-choose]:has(input[value=\"4\"]:checked) .stage-item[data-i=\"4\"]{{display:block}}}}"
+            );
+        }
     }
     if motion_on(scales) {
         out.extend(frames);
@@ -571,7 +606,7 @@ pub fn node_css(scales: &Scales, uses: &[StyleUse]) -> String {
 /// The fan's one entrance: the side frames start behind the middle one,
 /// upright and level, and settle once; the resting picture is the base state.
 const STAGE_MOTION: &str = "@keyframes karb-stage-fan{from{translate:calc(var(--d) * -83.33% * var(--s)) calc(var(--ad) * -6.7%);rotate:0deg}}\
-@media (prefers-reduced-motion:no-preference){.l-stage .stage-item:not([data-d=\"0\"]){animation:karb-stage-fan 700ms ease-out backwards}}";
+@media (prefers-reduced-motion:no-preference){.l-stage .stage-item:not([data-d=\"0\"]){animation:karb-stage-fan 700ms ease-out backwards}.l-stage[data-choose] .stage-item{transition:inset-inline-start .6s cubic-bezier(.2,.9,.25,1),inset-block-start .6s cubic-bezier(.2,.9,.25,1),rotate .6s cubic-bezier(.2,.9,.25,1)}.l-stage .stage-ground{transition:opacity .4s}}";
 
 /// How a drawing draws itself: once, in beats of its pace, each element
 /// from its hidden state to its drawn one, so the resting state is the whole

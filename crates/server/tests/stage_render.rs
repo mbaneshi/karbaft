@@ -236,13 +236,14 @@ async fn the_rules_are_logical_below_the_tablet_screen_one_frame_and_the_entranc
         "{css}"
     );
     assert!(
-        !css.contains("display:none"),
+        !css.split('}')
+            .any(|r| r.contains(".stage-item") && r.contains("display:none")),
         "no frame is hidden any more: {css}"
     );
     // The one entrance, only where movement is allowed.
     assert!(css.contains("@keyframes karb-stage-fan"), "{css}");
     assert!(
-        css.contains("@media (prefers-reduced-motion:no-preference){.l-stage .stage-item:not([data-d=\"0\"]){animation:karb-stage-fan 700ms ease-out backwards}}"),
+        css.contains("@media (prefers-reduced-motion:no-preference){.l-stage .stage-item:not([data-d=\"0\"]){animation:karb-stage-fan 700ms ease-out backwards}"),
         "{css}"
     );
 }
@@ -275,4 +276,95 @@ async fn a_frame_on_a_stage_holds_nothing_one_can_tab_to() {
     // The frame's screen is inert: a link inside is neither focusable nor clickable,
     // so drawing the middle frame first never changes the order of Tab.
     assert!(html.contains(r#"class="frame-screen" inert>"#), "{html}");
+}
+
+fn choosing(choose: bool) -> Value {
+    let tones = ["tone-1", "tone-2", "tone-3", "tone-4", "tone-5"];
+    let frames: Vec<Value> = (0..5)
+        .map(|i| {
+            json!({"id": format!("f{i}"), "type": "frame", "variant": "phone",
+                "props": {"label": format!("نمونهٔ {i}"), "chip": format!("چیپ {i}"),
+                    "note": format!("جملهٔ {i}"), "tone": tones[i]},
+                "children": [{"id": format!("f{i}-img"), "type": "image",
+                    "props": {"image_src": "/static/samples/room.svg", "image_alt": "x"}}]})
+        })
+        .collect();
+    let mut props = json!({"label": "پنج سایت"});
+    if choose {
+        props["choose"] = json!(true);
+    }
+    json!({"sections": [{"width": "full", "blocks": [
+        {"id": "scene", "type": "stage", "props": props, "children": frames}]}]})
+}
+
+#[tokio::test]
+async fn a_stage_without_the_option_is_the_stage_it_was() {
+    let t = setup(choosing(false)).await;
+    let html = t.html().await;
+    for gone in [
+        "stage-chips",
+        "stage-ground",
+        "stage-notes",
+        "data-choose",
+        "type=\"radio\"",
+    ] {
+        let body = html.split("<body").nth(1).unwrap();
+        assert!(!body.contains(gone), "{gone} in the page body");
+    }
+}
+
+#[tokio::test]
+async fn the_chips_are_a_native_radio_group_the_middle_one_checked_and_the_tone_and_sentence_follow()
+ {
+    let t = setup(choosing(true)).await;
+    let html = t.html().await;
+    let body = html.split("<body").nth(1).unwrap();
+    assert!(
+        body.contains(
+            r#"<fieldset class="stage-chips"><legend class="stage-sr">پنج سایت</legend>"#
+        ),
+        "{body}"
+    );
+    // Five radios, one name, the middle one checked, each chip painted in its frame's tone.
+    assert_eq!(body.matches(r#"type="radio" name="scene-pick""#).count(), 5);
+    assert!(
+        body.contains(
+            r#"<input type="radio" name="scene-pick" value="2" autocomplete="off" checked>"#
+        ),
+        "{body}"
+    );
+    assert!(
+        body.contains(r#"<label class="stage-chip" data-band="tone-3">"#),
+        "{body}"
+    );
+    // Each frame's sentence and ground wait in the page; the CSS shows the chosen one.
+    assert_eq!(body.matches(r#"class="stage-note""#).count(), 5);
+    assert_eq!(body.matches(r#"class="stage-ground""#).count(), 5);
+    let css = page_style(&html);
+    assert!(
+        css.contains(r#".l-stage[data-choose]:has(input[value="3"]:checked){--k:3}"#),
+        "{css}"
+    );
+    assert!(
+        css.contains(
+            r#".l-stage:has(input[value="1"]:checked) .stage-note[data-i="1"]{display:block}"#
+        ),
+        "{css}"
+    );
+    // The schemes of the tones the frames name are written, once each.
+    assert!(
+        css.contains("[data-band='tone-1']") && css.contains("[data-band='tone-5']"),
+        "{css}"
+    );
+    // No script, and the chip's colour is a scheme, not a raw value.
+    assert!(!body[..body.find("</main>").unwrap()].contains("<script"));
+    // On a phone the chosen frame stands alone.
+    assert!(css.contains(r#".l-stage[data-choose]:has(input[value="4"]:checked) .stage-item[data-i="4"]{display:block}"#), "{css}");
+    // The others stand around the chosen one in a cycle (mod), so the fan stays whole.
+    assert!(
+        css.contains(
+            "--d:calc(mod(var(--i) - var(--k) + var(--m) + var(--n), var(--n)) - var(--m))"
+        ),
+        "{css}"
+    );
 }
