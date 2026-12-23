@@ -102,6 +102,12 @@ export function backTo(data: Record<string, unknown>): Step | null {
 /** A confirmation that the money arrived can be taken back. */
 export const canUnpay = (data: Record<string, unknown>) => !data.blanked_at && paymentOf(data) === 'paid';
 
+/** What happens to buyers' details, as the settings row says (`shop_order.retention` reads it). */
+export function retentionLine(settings: Record<string, unknown>): string {
+	const days = num(settings.blank_after_days);
+	return days ? ORDERS.detailsBlanked(faDigits(days)) : ORDERS.detailsKept;
+}
+
 export interface Line {
 	name: string;
 	qty: number;

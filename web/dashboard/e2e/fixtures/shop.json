@@ -790,6 +790,16 @@
         "x-label": "پیام پس از ثبت سفارش",
         "x-widget": "textarea"
       },
+      "blank_after_days": {
+        "format": "uint32",
+        "maximum": 3650,
+        "minimum": 30,
+        "type": [
+          "integer",
+          "null"
+        ],
+        "x-label": "پاک کردن مشخصات خریدار پس از (روز)"
+      },
       "card": {
         "default": false,
         "type": "boolean",
@@ -834,7 +844,8 @@
       "card",
       "card_number",
       "card_holder",
-      "after_note"
+      "after_note",
+      "blank_after_days"
     ],
     "x-section": "audience"
   },

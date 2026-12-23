@@ -1937,7 +1937,7 @@ async fn prepare(w: &World, name: &str) -> Value {
             "entity_id": create(w, "shop_payment_claim").await,
             "event": "shop_payment_claim.created",
             "at": "2026-12-22T00:00:00Z"}),
-        // A delivered order older than the retention period.
+        // A delivered order older than the period asked for.
         "shop_order.retention" => {
             insert_row(
                 w,
@@ -1947,7 +1947,7 @@ async fn prepare(w: &World, name: &str) -> Value {
                 "2020-01-01T00:00:00Z",
             )
             .await;
-            json!({})
+            json!({"older_than_days": 365})
         }
         // Licences: a batch of one licence with one item; it logs the batch.
         "licenses.import" => json!({"licenses": [{

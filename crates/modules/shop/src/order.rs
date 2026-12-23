@@ -19,9 +19,9 @@
 //!
 //! An order is personal data: the buyer's name, mobile, address, postal
 //! code and note are never audited, never marked for an agent and never in
-//! the owner's alert. `shop_order.retention` (`order_commands`) blanks them
-//! on finished orders older than [`RETENTION_DAYS`]; it runs when it is
-//! asked to, on no schedule.
+//! the owner's alert. `shop_order.retention` (`order_commands`) runs daily
+//! and blanks them on finished orders older than the period the shop's
+//! settings give; with none set, they are kept.
 
 use crate::attributes::fold;
 use crate::cart::{self, Problem};
@@ -67,8 +67,6 @@ pub const PROVINCES: [&str; 31] = [
     "همدان",
     "یزد",
 ];
-/// The platform's rule for requests and bookings, two years.
-pub const RETENTION_DAYS: u32 = 730;
 /// The first order of a site.
 const FIRST_NUMBER: i64 = 1001;
 /// Claims one order takes; more is noise.
@@ -478,16 +476,16 @@ impl Entity for Order {
     /// Nothing the buyer typed (K6), and no amount: the create is logged
     /// before the hook has computed them.
     const AUDIT_VALUES: &'static [&'static str] = &["state", "payment_state", "payment_method"];
-    /// Gives the type its `erase` command.
-    const RETENTION_DAYS: Option<u32> = Some(RETENTION_DAYS);
+    /// Only gives the type its `erase` command: not a period anything is
+    /// blanked by. The shop's `blank_after_days` is that.
+    const RETENTION_DAYS: Option<u32> = Some(36_500);
     /// ON PURPOSE A CONDITION THAT SELECTS NOTHING. DO NOT "FIX" IT.
     ///
     /// The kernel's sweep deletes whole rows. An order must keep its number,
     /// lines and totals (the store's own books) and lose only what says who
     /// bought, which the sweep cannot do. So the sweep is told to take no
-    /// order, and `shop_order.retention` blanks the buyer's fields after the
-    /// same [`RETENTION_DAYS`]. Removing this
-    /// line would make the sweep delete every order older than two years.
+    /// order, and `shop_order.retention` blanks the buyer's fields. Removing
+    /// this line would make the sweep delete orders.
     const RETENTION_WHERE: Option<&'static str> = Some("1 = 0");
 
     async fn on_created(
@@ -720,7 +718,9 @@ impl Entity for DeliveryMethod {
 /// while a payment method is on here and a delivery method is active.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[schemars(extend(
-    "x-order" = ["on_delivery", "card", "card_number", "card_holder", "after_note"],
+    "x-order" = [
+        "on_delivery", "card", "card_number", "card_holder", "after_note", "blank_after_days"
+    ],
     "x-icon" = "squares",
     "x-section" = "audience",
     "x-menu-advanced" = true,
@@ -744,6 +744,10 @@ pub struct ShopSettings {
     #[serde(default)]
     #[schemars(length(max = 300), extend("x-label" = "پیام پس از ثبت سفارش", "x-widget" = "textarea"))]
     pub after_note: String,
+    /// Empty: buyers' details are kept.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(range(min = 30, max = 3650), extend("x-label" = "پاک کردن مشخصات خریدار پس از (روز)"))]
+    pub blank_after_days: Option<u32>,
 }
 
 /// Sixteen digits that are not all zeros: without such a number card payment
@@ -772,7 +776,7 @@ impl Entity for ShopSettings {
     const LABEL: &'static str = "تنظیمات فروش";
     const LABEL_PLURAL: &'static str = "تنظیمات فروش";
     const TITLE_FIELD: &'static str = "key";
-    const AUDIT_VALUES: &'static [&'static str] = &["on_delivery", "card"];
+    const AUDIT_VALUES: &'static [&'static str] = &["on_delivery", "card", "blank_after_days"];
 
     /// One row, `site`; a card number is sixteen digits.
     fn check(data: &Value) -> Vec<(String, String)> {

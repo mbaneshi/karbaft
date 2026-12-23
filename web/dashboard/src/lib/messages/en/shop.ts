@@ -176,6 +176,8 @@ export const ORDERS = {
 		unpaid: 'Payment confirmation taken back'
 	},
 
+	detailsKept: 'Buyers’ details are kept: nothing is erased on its own until you set a period here.',
+	detailsBlanked: (days: string) => `On finished orders (delivered or cancelled), buyers’ details are erased ${days} days after the order was placed; the number, goods and amount stay.`,
 	backStep: (s: string) => `Back to “${s}”`,
 	backTitle: (s: string) => `Move the order back to “${s}”?`,
 	backText: 'The order goes back one step and the money is not touched. The reason stays in the order’s history.',

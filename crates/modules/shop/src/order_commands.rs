@@ -1,11 +1,9 @@
 //! What a signed-in person does to an order, and the daily blanking of old
-//! buyers' details. Every write goes through the module's [`Db`], so it is
+//! buyers' details, once the shop's settings give a period for it. Every write goes through the module's [`Db`], so it is
 //! logged with the caller's cause; the trigger (`order::SETUP`) holds the
 //! allowed moves under them too.
 
-use crate::order::{
-    Order, OrderState, PaymentState, RETENTION_DAYS, Step, StepBack, moved, moving, timestamp,
-};
+use crate::order::{Order, OrderState, PaymentState, Step, StepBack, moved, moving, timestamp};
 use karb_core::sdk::{
     ActorKind, Audit, Autonomy, Command, CommandError, Ctx, Db, FieldErrors, Tx, async_trait, json,
     sqlx,
@@ -406,7 +404,13 @@ impl Command for CloseMoney {
 
 #[derive(Debug, Default, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
-pub struct RetentionInput {}
+pub struct RetentionInput {
+    /// Blank orders older than this many days, for this run only; without it
+    /// the period in the shop's settings, and with neither, nothing.
+    #[serde(default)]
+    #[schemars(range(min = 30, max = 3650))]
+    pub older_than_days: Option<u32>,
+}
 
 #[derive(Debug, Serialize)]
 pub struct RetentionOutput {
@@ -414,9 +418,9 @@ pub struct RetentionOutput {
 }
 
 /// The daily job: a finished order (delivered or cancelled) placed more than
-/// [`RETENTION_DAYS`] ago loses what says who bought, and its claims their
-/// digits. Number, lines and totals stay. An open order is left alone,
-/// whatever its age.
+/// the shop's `blank_after_days` ago loses what says who bought, and its
+/// claims their digits. Number, lines and totals stay. An open order is left
+/// alone, whatever its age, and with no period set so is every order.
 pub struct Retention {
     pub db: Db,
 }
@@ -434,10 +438,27 @@ impl Command for Retention {
     async fn execute(
         &self,
         ctx: &Ctx,
-        _input: RetentionInput,
+        input: RetentionInput,
     ) -> Result<RetentionOutput, CommandError> {
+        if input
+            .older_than_days
+            .is_some_and(|d| !(30..=3650).contains(&d))
+        {
+            return Err(refused("older_than_days", "range", "30 to 3650 days"));
+        }
         let mut tx = self.db.write(Self::NAME).await?;
-        let cutoff = format!("-{RETENTION_DAYS} days");
+        let set: Option<u32> = sqlx::query_scalar(
+            "SELECT json_extract(data, '$.blank_after_days') FROM shop_shop_settings
+             WHERE json_extract(data, '$.key') = 'site'",
+        )
+        .fetch_optional(tx.conn())
+        .await
+        .map_err(other)?
+        .flatten();
+        let Some(days) = input.older_than_days.or(set) else {
+            return Ok(RetentionOutput { blanked: 0 });
+        };
+        let cutoff = format!("-{days} days");
         let due: Vec<String> = sqlx::query_scalar(
             "SELECT id FROM shop_shop_order
              WHERE json_extract(data, '$.blanked_at') IS NULL

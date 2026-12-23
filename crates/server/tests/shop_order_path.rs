@@ -664,6 +664,23 @@ async fn an_old_order_outlives_the_kernels_sweep_and_loses_only_the_buyer() {
     .unwrap();
     assert_eq!(rows().await, before, "the sweep takes no order");
 
+    // The daily job is scheduled, and keeps everything while no period is set.
+    let jobs = t.state.modules.jobs();
+    assert!(
+        jobs.iter()
+            .any(|(_, j)| j.command == "shop_order.retention" && j.every.as_secs() == 86_400)
+    );
+    command(&t, "shop_order.retention", json!({})).await;
+    assert_eq!(rows().await, before, "no period, nothing blanked");
+    let (id, version, data): (String, i64, String) =
+        sqlx::query_as("SELECT id, version, data FROM shop_shop_settings")
+            .fetch_one(&t.state.pool)
+            .await
+            .unwrap();
+    let mut data: serde_json::Value = serde_json::from_str(&data).unwrap();
+    data["blank_after_days"] = json!(365);
+    let input = json!({"id": id, "version": version, "data": data});
+    command(&t, "shop_settings.update", input).await;
     command(&t, "shop_order.retention", json!({})).await;
     let after = rows().await;
     assert_eq!(after.len(), 3);

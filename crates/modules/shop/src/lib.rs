@@ -34,7 +34,7 @@ pub use pages::{addresses, catalogue_page, product_page};
 pub use product::{Photo, Product};
 pub use request::{Request, RequestStatus, owner_text};
 
-use karb_core::sdk::{Module, ModuleBuilder, SubscriptionDecl};
+use karb_core::sdk::{JobDecl, Lane, Module, ModuleBuilder, SubscriptionDecl};
 use std::time::Duration;
 
 /// Unique fields. The store reports a violation of an index named
@@ -72,6 +72,13 @@ impl Module for Shop {
         m.command_with(|db| order_commands::GoBack { db });
         m.command_with(|db| order_commands::CloseMoney { db });
         m.command_with(|db| order_commands::Retention { db });
+        m.job(JobDecl {
+            name: "shop.order_retention",
+            command: "shop_order.retention",
+            every: Duration::from_secs(24 * 3_600),
+            perms: &["shop_order:system"],
+            lane: Lane::Default,
+        });
         m.command_with(|db| order_commands::NoteClaim { db });
         m.command_with(|db| order_commands::Waiting { db });
         m.on(SubscriptionDecl {

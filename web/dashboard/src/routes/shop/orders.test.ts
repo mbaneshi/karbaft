@@ -17,7 +17,7 @@ import type { EntityRow, Revision } from '$lib/types';
 import { claimsOf, refusal } from './orderData';
 import Orders from './orders/+page.svelte';
 import OrderView from './OrderView.svelte';
-import { backTo, canCancel, canUnpay, cancelledFrom, inView, moneyWord, movesFrom, orderRow, takesPayment, timeline } from './orders';
+import { backTo, canCancel, canUnpay, cancelledFrom, inView, moneyWord, movesFrom, orderRow, retentionLine, takesPayment, timeline } from './orders';
 import { ORDERS } from './messages';
 import { FRESH_MS, newOrders, refreshWaiting } from './waiting.svelte';
 
@@ -202,6 +202,14 @@ describe('a step taken back', () => {
 		);
 		expect(state[0].what).toBe(ORDERS.events.back(ORDERS.states.new));
 		expect(state[0].detail).toBeUndefined();
+	});
+});
+
+describe('what happens to buyers’ details', () => {
+	it('says the period the settings hold, and that they are kept with none', () => {
+		expect(retentionLine({})).toBe(ORDERS.detailsKept);
+		expect(retentionLine({ blank_after_days: null })).toBe(ORDERS.detailsKept);
+		expect(retentionLine({ blank_after_days: 90 })).toBe(ORDERS.detailsBlanked('۹۰'));
 	});
 });
 

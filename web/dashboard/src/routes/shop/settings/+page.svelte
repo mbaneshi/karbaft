@@ -7,6 +7,7 @@
 	import Editor from '../Editor.svelte';
 	import { ORDERS, SHOP } from '../messages';
 	import { refusal } from '../orderData';
+	import { retentionLine } from '../orders';
 
 	/**
 	 * How orders are paid: the site's one settings row (`key = "site"`) in its
@@ -17,6 +18,8 @@
 	let denied = $state<'forbidden' | 'off' | null>(null);
 	let failure = $state('');
 	let attempt = $state(0);
+	/** The stored row, for the line that says what happens to buyers' details. */
+	let row = $state<Record<string, unknown>>({});
 
 	$effect(() => {
 		void attempt;
@@ -53,7 +56,8 @@
 			list="/shop/orders"
 			listLabel={ORDERS.orders}
 			heading={ORDERS.settings}
-			description={ORDERS.settingsIntro}
+			description="{ORDERS.settingsIntro} {retentionLine(row)}"
+			onrow={(data) => (row = data)}
 			preset={{ key: 'site' }}
 			keep
 			oncreated={() => ((id = null), void attempt++)}

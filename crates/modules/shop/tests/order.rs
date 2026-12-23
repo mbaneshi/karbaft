@@ -551,6 +551,34 @@ async fn a_claim_is_for_the_order_whose_page_it_was_sent_from() {
         .unwrap();
 }
 
+async fn set_period(store: &Store, days: u32) {
+    let row = store.s.get("shop_settings", &store.settings).await.unwrap();
+    let mut data = row["data"].clone();
+    data["blank_after_days"] = json!(days);
+    let input = json!({"id": store.settings, "version": row["version"], "data": data});
+    store.s.run("shop_settings.update", input).await.unwrap();
+}
+
+#[tokio::test]
+async fn a_person_may_blank_by_a_period_given_with_the_command() {
+    let st = store().await;
+    let (id, _) = placed(&st).await;
+    act(&st, "shop_order.cancel", json!({"id": id, "reason": "x"}))
+        .await
+        .unwrap();
+    let owner = st.s.owner().clone();
+    let out =
+        st.s.run_at(
+            &owner,
+            "shop_order.retention",
+            json!({"older_than_days": 30}),
+            days_from_now(31).into(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(out["blanked"], 1);
+}
+
 #[tokio::test]
 async fn old_finished_orders_lose_the_buyer_and_keep_the_sale() {
     let st = store().await;
@@ -591,10 +619,14 @@ async fn old_finished_orders_lose_the_buyer_and_keep_the_sale() {
             .as_u64()
             .unwrap()
     };
-    assert_eq!(run(729).await, 0);
+    // No period set: everything is kept, however old.
+    assert_eq!(run(10_000).await, 0);
     assert_eq!(data(&st, &done).await, sale);
-    assert_eq!(run(731).await, 2);
-    assert_eq!(run(731).await, 0, "once");
+    set_period(&st, 90).await;
+    assert_eq!(run(89).await, 0);
+    assert_eq!(data(&st, &done).await, sale);
+    assert_eq!(run(91).await, 2);
+    assert_eq!(run(91).await, 0, "once");
 
     for id in [&done, &cancelled] {
         let row = data(&st, id).await;

@@ -28,7 +28,8 @@
 		description,
 		preset,
 		keep = false,
-		oncreated
+		oncreated,
+		onrow
 	}: {
 		type: string;
 		id: string;
@@ -43,6 +44,8 @@
 		keep?: boolean;
 		/** Instead of going back to the list after a new row is saved. */
 		oncreated?: () => void;
+		/** Told the row as it is stored, when read and after a save. */
+		onrow?: (data: Record<string, unknown>) => void;
 	} = $props();
 
 	let info = $state<EntityInfo | null>(null);
@@ -94,6 +97,10 @@
 			history = [];
 		}
 	}
+
+	$effect(() => {
+		if (info) onrow?.(saved);
+	});
 
 	$effect(() => {
 		void type;
