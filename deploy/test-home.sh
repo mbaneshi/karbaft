@@ -19,6 +19,7 @@ cp "$root"/deploy/karb-home-* "$KARB_LIB/units/"
 cat >"$T/bin/systemctl" <<'E'
 #!/usr/bin/env bash
 echo "systemctl $*" >>"$STUB/log"
+[[ $1 != is-enabled || ! -f $STUB/suspended ]] || exit 1
 E
 cat >"$T/bin/curl" <<'E'
 #!/usr/bin/env bash
@@ -288,6 +289,54 @@ printf '"%s"\n' "$(head -c 5000000 /dev/zero | tr '\0' a)" >"$home/repo/records/
 g commit -qam big
 refused "a large file" "size limit"
 start
+
+echo "== the push reads every file through one git process"
+start
+for i in $(seq 40); do echo "{\"n\":$i}" >"$home/repo/records/page/n$i.json"; done
+g add -A && g commit -qm many
+bundle
+cat >"$T/bin/git-log" <<E
+#!/usr/bin/env bash
+echo "\$*" >>"$T/gitlog"
+exec $(command -v git) "\$@"
+E
+chmod +x "$T/bin/git-log"
+GIT=$T/bin/git-log push >/dev/null
+[[ $(git -C "$T/new.git" rev-parse main) == "$(g rev-parse HEAD)" ]] || fail "not sent"
+n=$(grep -c ' cat-file ' "$T/gitlog")
+((n <= 4)) || fail "$n cat-file processes for 40 files"
+start
+
+echo "== home off stops both timers and keeps the repository"
+cp "$T/creds/remote" "$KARB_ETC/alpha.home/remote"
+: >"$T/log"
+out=$(bash "$ctl" home off alpha 2>&1)
+has "$(cat "$T/log")" "disable --now karb-home-commit@alpha.timer karb-home-push@alpha.timer"
+has "$out" "deploy key"
+[[ -d $home/repo/.git && -f $KARB_ETC/alpha.home/key ]] || fail "off removed something"
+has "$(bash "$ctl" home status alpha)" "switched off"
+if bash "$ctl" home off beta >/dev/null 2>&1; then fail "off without a home repository"; fi
+
+echo "== init again without --remote turns the push off"
+: >"$T/log"
+out=$(bash "$ctl" home init alpha 2>&1)
+has "$out" "push is off"
+has "$(cat "$T/log")" "disable --now karb-home-push@alpha.timer"
+has "$(cat "$T/log")" "enable --now karb-home-commit@alpha.timer"
+hasnt "$(cat "$T/log")" "enable --now karb-home-push@alpha.timer"
+[[ ! -f $KARB_ETC/alpha.home/remote ]] || fail "the address is still there"
+out=$(bash "$ctl" home status alpha)
+has "$out" "no remote"
+hasnt "$out" "switched off"
+
+echo "== a suspended site's status says so, and init starts no timer"
+touch "$T/suspended"
+has "$(bash "$ctl" home status alpha)" "suspended: timers stopped"
+: >"$T/log"
+out=$(bash "$ctl" home init alpha 2>&1)
+has "$out" "suspended"
+hasnt "$(cat "$T/log")" "enable --now"
+rm "$T/suspended"
 
 echo "== status does not follow a link a unit's user made"
 echo "secret-text" >"$T/secret"

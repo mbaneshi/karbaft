@@ -1487,6 +1487,7 @@ Then, per site:
 sudo karb-ctl home init <site> --remote git@github.com:<owner>/<repo>.git
 sudo karb-ctl home status <site>
 sudo karb-ctl home status          # one line per site on the host
+sudo karb-ctl home off <site>
 ```
 
 `init` prints the site's public key; add it to that one repository as a deploy
@@ -1512,5 +1513,11 @@ remote that is not GitHub, add its host key to
   this site does not have. `home status` says why.
 - If the remote cannot be reached, commits wait on the host and the push is
   tried again; the site is not affected.
+- `home off <site>` stops both timers; the repository and the deploy key stay
+  on the host (delete the key from the remote repository to end its access).
+  `home init` again turns it on. `home init` without `--remote` turns only the
+  push off and forgets the address.
+- `suspend` stops the site's home timers and `resume` starts the ones `home
+  init` turned on.
 
 The repository is in `/var/lib/private/karb-home/<site>/repo`.

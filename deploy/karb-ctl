@@ -20,7 +20,7 @@
 #   karb-ctl pack-flags <binary>
 #   karb-ctl hub-status
 #   karb-ctl hub-upgrade <binary> <version>
-#   karb-ctl home      init <site> [--remote <address> [--unchecked]] | status [site]
+#   karb-ctl home      init <site> [--remote <address> [--unchecked]] | off <site> | status [site]
 #
 # `backup` exits 0 when database and files are saved, 7 when the database copy
 # is saved and the files are not, and anything else when no new copy was made.
@@ -764,7 +764,7 @@ EOF
 
 # --- home repository ---------------------------------------------------------
 # `home-commit` and `home-push` are what the two units run; each has only what
-# it needs. `home init` and `home status` are the operator's.
+# it needs. `home init`, `home off` and `home status` are the operator's.
 
 home_etc() { echo "$KARB_ETC/$1.home"; }
 
@@ -884,8 +884,8 @@ home_contents() {
 import json, os, subprocess, sys
 git, repo, cell, limit = sys.argv[1], sys.argv[2], sys.argv[3], int(sys.argv[4])
 env = dict(os.environ, GIT_NO_REPLACE_OBJECTS="1", GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL="/dev/null")
-def cat(*a):
-    return subprocess.run([git, "--git-dir", repo, "cat-file", *a], env=env, check=True, capture_output=True).stdout
+# One reader for all files.
+reader = subprocess.Popen([git, "--git-dir", repo, "cat-file", "--batch"], env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE)
 def no_constant(name):
     raise ValueError(name)
 seen = set()
@@ -895,9 +895,17 @@ for line in sys.stdin.read().splitlines():
     if set(oid) == {"0"} or (oid, path) in seen:
         continue
     seen.add((oid, path))
-    if int(cat("-s", oid)) > limit:
+    reader.stdin.write(oid.encode() + b"\n")
+    reader.stdin.flush()
+    head = reader.stdout.readline().split()
+    if len(head) != 3 or head[1] != b"blob":
+        sys.exit("unreadable object")
+    size = int(head[2])
+    if size > limit:
         sys.exit(print("a file over the size limit: " + path))
-    body = cat("blob", oid)
+    body = reader.stdout.read(size + 1)[:size]
+    if len(body) != size:
+        sys.exit("unreadable object")
     if path == "cell.json" and body != cell.encode() + b"\n":
         sys.exit(print("cell.json does not name this site"))
     if path != "README.md":
@@ -991,6 +999,38 @@ home_line() {
 	head -n 1 "$1" | tr -cd 'A-Za-z0-9 .,:;_/-' | head -c 200
 }
 
+# The timers follow the site: `suspend` stops them and `resume` starts the ones
+# `home init` turned on. $KARB_ETC/<site>.home/off is `home off`; the address
+# on file is what turns the push on.
+home_timers_stop() {
+	[[ -d $(home_etc "$1") ]] || return 0
+	"$SYSTEMCTL" disable --now "karb-home-commit@$1.timer" "karb-home-push@$1.timer" || say "$1: the home timers did not stop"
+}
+
+home_timers_start() {
+	local etc
+	etc=$(home_etc "$1")
+	[[ -d $etc && ! -f $etc/off ]] || return 0
+	"$SYSTEMCTL" enable --now "karb-home-commit@$1.timer" || say "$1: the home commit timer did not start"
+	[[ ! -f $etc/remote ]] || "$SYSTEMCTL" enable --now "karb-home-push@$1.timer" || say "$1: the home push timer did not start"
+}
+
+# A suspended (or removed) site's unit is disabled.
+site_disabled() { ! "$SYSTEMCTL" is-enabled --quiet "karb@$1.service" 2>/dev/null; }
+
+cmd_home_off() {
+	local site=$1 etc
+	lookup "$site" >/dev/null
+	etc=$(home_etc "$site")
+	[[ -d $etc ]] || die "$site has no home repository"
+	"$SYSTEMCTL" disable --now "karb-home-commit@$site.timer" "karb-home-push@$site.timer" ||
+		die "$site: the home timers did not stop"
+	touch "$etc/off"
+	"$SYSTEMCTL" stop "karb-home-push@$site.service" || true
+	say "$site: home repository off: no more commits or pushes. Commits made so far stay in $KARB_STATE/karb-home/$site/repo."
+	say "the deploy key stays in $etc/key; to end its access, delete the deploy key from the repository (\`home init\` turns it on again)"
+}
+
 # One line per site, for every site on the host or the one named.
 cmd_home_status() {
 	local list site
@@ -1015,7 +1055,12 @@ home_status_line() {
 	change=$(home_line "$home/change")
 	commit=$(home_line "$home/commit")
 	pushed=$(home_line "$push/pushed")
+	if [[ -f $etc/off ]]; then
+		echo "$site: switched off (home off), last commit ${commit:-never}; the repository stays on this host"
+		return
+	fi
 	out="$site: last change ${change:--}, last commit ${commit:-never}"
+	! site_disabled "$site" || out="$out, suspended: timers stopped"
 	[[ ! -f $etc/remote ]] || url=$(head -n 1 "$etc/remote")
 	if [[ -z $url ]]; then
 		echo "$out, no remote: commits stay on this host"
@@ -1090,10 +1135,20 @@ cmd_home_init() {
 	if [[ ! -f $etc/known_hosts ]]; then
 		cp "$KARB_LIB/units/karb-home-known-hosts" "$etc/known_hosts" 2>/dev/null || : >"$etc/known_hosts"
 	fi
-	"$SYSTEMCTL" enable --now "karb-home-commit@$site.timer"
+	rm -f "$etc/off"
 	if [[ -n $url ]]; then
 		put_line "$etc/remote" "$url${word:+$'\n'$word}"
-		"$SYSTEMCTL" enable --now "karb-home-push@$site.timer"
+	elif [[ -f $etc/remote ]]; then
+		"$SYSTEMCTL" disable --now "karb-home-push@$site.timer"
+		rm -f "$etc/remote"
+		say "the push is off and the address forgotten; the deploy key stays in $etc/key: delete it from the repository to end its access"
+	fi
+	if site_disabled "$site"; then
+		say "$site is suspended: \`karb-ctl resume $site\` starts the home timers"
+	else
+		home_timers_start "$site"
+	fi
+	if [[ -n $url ]]; then
 		[[ $url == *github.com* ]] || say "add the host key of this remote to $etc/known_hosts"
 	fi
 	say "$site: $HOME_SENTENCE. Database backups stay separate (karb-backup@)."
@@ -1118,6 +1173,7 @@ cmd_home() {
 			usage
 		fi
 		;;
+	off) (($# == 2)) || usage; cmd_home_off "$2" ;;
 	status) (($# <= 2)) || usage; shift; cmd_home_status "$@" ;;
 	*) usage ;;
 	esac
@@ -1319,9 +1375,9 @@ cmd_remove() {
 	local site=$1 f
 	lookup "$site" >/dev/null
 	"$SYSTEMCTL" disable --now "karb-backup@$site.timer" || true
-	if [[ -d $(home_etc "$site") ]]; then
-		"$SYSTEMCTL" disable --now "karb-home-commit@$site.timer" "karb-home-push@$site.timer" || true
-	fi
+	# Marked off: a site provisioned again under this name starts no timer by itself.
+	if [[ -d $(home_etc "$site") ]]; then touch "$(home_etc "$site")/off"; fi
+	home_timers_stop "$site"
 	"$SYSTEMCTL" disable --now "karb@$site.service" || true
 	if [[ -n $TRAEFIK_DYNAMIC ]]; then
 		f=$(route_file "$site")
@@ -1418,6 +1474,7 @@ cmd_suspend() {
 	else
 		say "TRAEFIK_DYNAMIC not set in $KARB_ETC/ctl.env: no paused route written"
 	fi
+	home_timers_stop "$site"
 	"$SYSTEMCTL" disable --now "karb@$site.service"
 	say "$site suspended. Kept: $(data_dir "$site"), $(backup_dir "$site"), $KARB_ETC/$site.toml"
 }
@@ -1433,6 +1490,7 @@ cmd_resume() {
 	"$SYSTEMCTL" start "karb@$site.service" || true
 	wait_ready "$port" || die "$site did not become ready on :$port; it stays paused (journalctl -u karb@$site)"
 	write_route "$site" "$host" "$port"
+	home_timers_start "$site"
 	say "$site resumed on $host"
 }
 
