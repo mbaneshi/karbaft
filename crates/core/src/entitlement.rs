@@ -29,7 +29,9 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 use sqlx::{Sqlite, SqliteConnection, SqlitePool, Transaction};
 use std::collections::{BTreeMap, BTreeSet};
-use std::sync::{Arc, Mutex, RwLock};
+use std::future::Future;
+use std::pin::Pin;
+use std::sync::{Arc, Mutex, OnceLock, RwLock};
 use std::time::Instant;
 
 /// The owner is told this long before an entitlement ends, and from then on
@@ -176,7 +178,17 @@ impl Floor {
 }
 
 /// The gate: the price list and the site's rows, read into memory.
+/// Why a feature has nothing to sell yet, as the sentence its buyer reads;
+/// `None` when it can be sold. The host answers: the kernel does not know
+/// what a module's data is.
+pub type Unsellable = Box<
+    dyn Fn(String) -> Pin<Box<dyn Future<Output = anyhow::Result<Option<String>>> + Send>>
+        + Send
+        + Sync,
+>;
+
 pub struct Gate {
+    unsellable: OnceLock<Unsellable>,
     /// The feature keys something asks about.
     known: BTreeSet<String>,
     pool: SqlitePool,
@@ -195,6 +207,7 @@ impl Gate {
         known: BTreeSet<String>,
     ) -> Gate {
         Gate {
+            unsellable: OnceLock::new(),
             known,
             pool,
             clock,
@@ -202,6 +215,11 @@ impl Gate {
             snapshot: RwLock::default(),
             floor: Mutex::default(),
         }
+    }
+
+    /// Asked by every purchase. Set once, at start.
+    pub fn refuse_sale_when(&self, check: Unsellable) {
+        let _ = self.unsellable.set(check);
     }
 
     /// The time every entitlement is judged at.
@@ -460,6 +478,11 @@ impl Command for Purchase {
         if (input.unit.as_str(), input.amount_rial) != (offer.unit.as_str(), offer.rial) {
             let message = "قیمت تغییر کرده است؛ دوباره نگاه کنید.";
             return Err(invalid("/amount_rial", "price_changed", message));
+        }
+        if let Some(check) = self.gate.unsellable.get()
+            && let Some(why) = check(feature.to_owned()).await?
+        {
+            return Err(invalid("/feature", "nothing_to_sell", &why));
         }
         let now = self.gate.now();
         let mut tx = self

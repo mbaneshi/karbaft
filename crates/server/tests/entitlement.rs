@@ -10,7 +10,7 @@ use axum::{
 };
 use http_body_util::BodyExt;
 use karb_core::{
-    auth::{Actor, create_user},
+    auth::{Actor, ActorKind, create_user},
     capability::{Capabilities, FakePayments},
     config::Config,
     ctx::Ctx,
@@ -702,6 +702,71 @@ async fn a_bought_module_with_nothing_in_it_is_not_open_yet() {
     assert_eq!(setup("licenses"), json!({"path": null}));
     assert_eq!(setup("journeys"), json!({"path": null}));
     assert_eq!(setup("leads"), Value::Null);
+}
+
+/// The server says no as well as the sheet: nothing is charged for a module
+/// whose rows the panel cannot enter.
+#[cfg(all(feature = "licenses", feature = "journeys"))]
+#[tokio::test]
+async fn a_module_that_could_not_be_filled_is_not_sold() {
+    let t = on_sale(&["licenses", "journeys"]).await;
+    let system = Ctx::system(Actor::system());
+    let wallet_ctx = WalletCtx::new(&t.state.pool, &system);
+    wallet::topup(&wallet_ctx, FAKE_TOPUP, "test")
+        .await
+        .unwrap();
+    let before = wallet::status(&t.state.pool).await.unwrap().balance_rial;
+    let uri = "/v1/commands/entitlement.purchase";
+    let buy = |module: &str| json!({"feature": format!("module:{module}"), "unit": "30d", "amount_rial": FAKE_PRICE});
+    for module in ["licenses", "journeys"] {
+        let (status, body) = t.call("POST", uri, Some(buy(module))).await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{body}");
+        assert!(body.to_string().contains("nothing_to_sell"), "{body}");
+    }
+    assert_eq!(
+        wallet::status(&t.state.pool).await.unwrap().balance_rial,
+        before
+    );
+    let held: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM site_entitlement")
+        .fetch_one(&t.state.pool)
+        .await
+        .unwrap();
+    assert_eq!(held, 0);
+
+    let batch = json!({"licenses": [{
+        "id": "1", "title": "پروانه نمونه", "sector": "صنفی",
+        "source_url": "https://example.test/1", "retrieved_at": "2026-11-25T19:06:48Z",
+        "items": [{"kind": "document", "seq": 1, "label": "شرط"}],
+    }]});
+    // Locked: not from a signed-in person or an assistant, whatever they hold.
+    for kind in [ActorKind::Human, ActorKind::Agent] {
+        let ctx = Ctx::system(Actor {
+            kind,
+            ..Actor::job(&["licenses:manage"])
+        });
+        let run = t.state.commands.run(&ctx, "licenses.import", batch.clone());
+        let got = run.await.expect_err("refused while locked").code();
+        // An assistant is stopped earlier, since it may never import.
+        let want = if kind == ActorKind::Human {
+            "module.disabled"
+        } else {
+            "auth.forbidden"
+        };
+        assert_eq!(got, want, "{kind:?}");
+    }
+    let operator = Ctx::system(Actor::job(&["licenses:manage"]));
+    t.state
+        .commands
+        .run(&operator, "licenses.import", batch)
+        .await
+        .unwrap();
+    assert!(!t.state.modules.is_enabled("licenses"));
+    assert_eq!(text(&t, "/licenses", None).await.0, StatusCode::NOT_FOUND);
+    let (status, body) = t.call("POST", uri, Some(buy("licenses"))).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let (status, page) = text(&t, "/licenses", None).await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(page.contains("پروانه نمونه"), "{page}");
 }
 
 /// A line can outlive what it names: a rename, a module dropped, a build

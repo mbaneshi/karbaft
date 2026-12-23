@@ -2,7 +2,7 @@
 //! commands); the registry turns that into tables, guarded commands and
 //! settings groups, and tracks per-site enablement.
 
-use crate::auth::Actor;
+use crate::auth::{Actor, ActorKind};
 use crate::clock::Clock;
 use crate::command::{Autonomy, Command, CommandError, Commands, ErasedCommand};
 use crate::ctx::Ctx;
@@ -412,7 +412,21 @@ pub struct ModuleRegistry {
 struct Guarded {
     module: String,
     cache: Cache,
+    gate: Arc<dyn Entitlements>,
     inner: Box<dyn ErasedCommand>,
+}
+
+impl Guarded {
+    /// The operator loading a module's data before the site has unlocked it:
+    /// its own import, under the system actor. Nothing is shown until then.
+    fn loads_locked(&self, ctx: &Ctx) -> bool {
+        ctx.actor.kind == ActorKind::System
+            && self.inner.name().strip_suffix(".import") == Some(&self.module)
+            && matches!(
+                self.gate.entitled(&module_feature(&self.module)),
+                Entitled::No { .. }
+            )
+    }
 }
 
 #[async_trait]
@@ -443,13 +457,13 @@ impl ErasedCommand for Guarded {
             .is_some_and(|(e, _)| *e)
     }
     async fn run(&self, ctx: &Ctx, input: Value) -> Result<Value, CommandError> {
-        if !self.available() {
+        if !self.available() && !self.loads_locked(ctx) {
             return Err(CommandError::ModuleDisabled);
         }
         self.inner.run(ctx, input).await
     }
     async fn dry_run(&self, ctx: &Ctx, input: Value) -> Result<Option<Value>, CommandError> {
-        if !self.available() {
+        if !self.available() && !self.loads_locked(ctx) {
             return Err(CommandError::ModuleDisabled);
         }
         self.inner.dry_run(ctx, input).await
@@ -799,6 +813,7 @@ impl ModuleRegistry {
                     guarded.push(Guarded {
                         module: manifest.id.clone(),
                         cache: cache.clone(),
+                        gate: gate.clone(),
                         inner: cmd,
                     });
                 }
@@ -830,6 +845,7 @@ impl ModuleRegistry {
                 guarded.push(Guarded {
                     module: manifest.id.clone(),
                     cache: cache.clone(),
+                    gate: gate.clone(),
                     inner: build(db.clone()),
                 });
             }
@@ -838,6 +854,7 @@ impl ModuleRegistry {
                     guarded.push(Guarded {
                         module: manifest.id.clone(),
                         cache: cache.clone(),
+                        gate: gate.clone(),
                         inner: cmd,
                     });
                 }
@@ -846,6 +863,7 @@ impl ModuleRegistry {
                 guarded.push(Guarded {
                     module: manifest.id.clone(),
                     cache: cache.clone(),
+                    gate: gate.clone(),
                     inner: cmd,
                 });
             }

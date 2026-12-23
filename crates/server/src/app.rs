@@ -717,6 +717,7 @@ async fn build_parts(
     let sold = karb_core::module::module_features(&modules)?;
     let gate = Arc::new(Gate::new(pool.clone(), clock.clone(), prices, sold));
     gate.close_ended(ids.clone()).await?;
+    crate::readiness::refuse_unfillable(&gate, pool.clone());
     let modules = ModuleRegistry::build_gated(
         modules,
         pool.clone(),

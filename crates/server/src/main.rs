@@ -907,7 +907,8 @@ async fn data_import(
         sub: "operator:cli".to_owned(),
         username: "operator".to_owned(),
         perms: vec![format!("{module}:manage")],
-        kind: auth::ActorKind::Human,
+        // The operator on the server: may load a module not yet unlocked.
+        kind: auth::ActorKind::System,
     };
     let ctx = karb_core::ctx::Ctx::system(operator);
     let (mut batches, mut bad) = (0usize, Vec::new());

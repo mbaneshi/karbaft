@@ -5,8 +5,10 @@
 //! missing step. A module that is not sold here is not asked.
 
 use crate::app::AppState;
+use karb_core::entitlement::Gate;
 use karb_core::wallet;
 use serde_json::{Value, json};
+use sqlx::SqlitePool;
 
 /// The first missing step of a module. `path` is the dashboard screen it is
 /// filled on; `None` when the panel has none (the operator loads the data).
@@ -121,14 +123,32 @@ async fn step(state: &AppState, module: &str) -> sqlx::Result<Option<Missing>> {
         "shop" if holds(state, PRODUCT).await? => None,
         "shop" if holds(state, CATEGORY).await? => at(Some("/e/shop_product")),
         "shop" => at(Some("/e/shop_category")),
-        "licenses" | "journeys"
-            if !holds(state, "SELECT EXISTS(SELECT 1 FROM licenses_license)").await? =>
-        {
-            at(None)
-        }
+        "licenses" | "journeys" if !holds(state, LICENCES).await? => at(None),
         _ => None,
     })
 }
+
+/// What the sheet says too, where the panel has no screen for the data.
+const NOT_LOADED: &str = "فهرست مجوزها هنوز روی این سایت بارگذاری نشده و از پنل وارد نمی‌شود؛ تا مدیر فنی آن را بارگذاری نکند، فعال‌سازی ممکن نیست.";
+
+/// A purchase is refused where paying could not be followed by filling the
+/// module in: no rows, and no panel screen for them. A failed read refuses
+/// too, since money is at stake.
+pub(crate) fn refuse_unfillable(gate: &Gate, pool: SqlitePool) {
+    gate.refuse_sale_when(Box::new(move |feature| {
+        let pool = pool.clone();
+        Box::pin(async move {
+            let needs_licences = matches!(feature.as_str(), "module:licenses" | "module:journeys");
+            let empty = needs_licences
+                && !sqlx::query_scalar::<_, bool>(LICENCES)
+                    .fetch_one(&pool)
+                    .await?;
+            Ok(empty.then(|| NOT_LOADED.to_owned()))
+        })
+    }));
+}
+
+const LICENCES: &str = "SELECT EXISTS(SELECT 1 FROM licenses_license)";
 
 /// What `module`, sold here, still lacks. A failed read leaves it as open as
 /// it was.
