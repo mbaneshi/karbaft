@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 vi.mock('$lib/api/commands', () => ({ runCommand: vi.fn() }));
 
 import { runCommand } from '$lib/api/commands';
-import { canApprove, changedFields, channelLabel, countLabel, decide, detailLines, flags, hasOwnScreen, heldCode, isRefusal, previewOf, showEmpty, sourceLabel, type InboxItem } from './logic';
+import { askedBy, blockedReason, canApprove, changedFields, channelLabel, countLabel, decide, detailLines, flags, hasOwnScreen, heldCode, isRefusal, offNames, previewOf, showEmpty, sourceLabel, type InboxItem } from './logic';
 import { INBOX } from './messages';
 
 const item = (over: Partial<InboxItem> = {}): InboxItem => ({
@@ -69,7 +69,7 @@ describe('the approvals inbox logic', () => {
 	it('each_card_shows_what_its_source_carries', () => {
 		expect(detailLines(item())).toEqual([
 			{ label: INBOX.command, text: 'page.create', code: true },
-			{ label: INBOX.input, text: '{"n":1}', code: true }
+			{ label: INBOX.input, text: '', code: false, value: { n: 1 } }
 		]);
 		expect(detailLines(item({ detail: { command: 'page.create' } }))).toEqual([{ label: INBOX.command, text: 'page.create', code: true }]);
 		expect(detailLines(item({ source: 'changeset', detail: { stale: false, pages: ['home', 'about'] } }))).toEqual([
@@ -158,5 +158,27 @@ describe('a proposal the outreach rules would hold', () => {
 		expect(heldCode(item({ detail: { preview: { held: 'something new' } } }))).toBeNull();
 		expect(heldCode(item({ detail: { preview: null } }))).toBeNull();
 		expect(heldCode(item())).toBeNull();
+	});
+});
+
+describe('what a proposal card says', () => {
+	const filed = (over: Partial<InboxItem> = {}, detail: Record<string, unknown> = {}) =>
+		item({ detail: { command: 'shop_product.update', origin: 'assistant', input: { id: 'x' }, preview: { before: {}, after: {} }, ...detail }, ...over });
+	const off = offNames([
+		{ id: 'shop', enabled: false, entities: [{ type: 'shop_product' }] },
+		{ id: 'faq', enabled: true, entities: [{ type: 'faq_item' }] }
+	]);
+
+	it('says_why_approving_cannot_work', () => {
+		const now = Date.parse('2026-12-20T12:00:00Z');
+		expect(blockedReason(filed(), new Set(), now)).toBeNull();
+		expect(blockedReason(filed({ expires_at: '2026-12-20T11:00:00Z' }), new Set(), now)).toBe('expired');
+		expect(blockedReason(filed(), off, now)).toBe('module_off');
+		expect(blockedReason(filed({}, { preview: null }), new Set(), now)).toBe('changed');
+	});
+	it('says_who_asked', () => {
+		expect(askedBy(filed())).toBe(INBOX.askers.assistant);
+		expect(askedBy(filed({}, { origin: 'leads' }))).toBe('leads');
+		expect(askedBy(item())).toBe('');
 	});
 });

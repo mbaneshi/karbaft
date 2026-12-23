@@ -13,6 +13,8 @@
 	import { CRM } from '../crm/messages';
 	import { refusalMessage } from '../crm/queue/logic';
 	import {
+		askedBy,
+		blockedReason,
 		canApprove,
 		countLabel,
 		decide,
@@ -20,12 +22,15 @@
 		flags,
 		hasOwnScreen, heldCode,
 		isRefusal,
+		offNames,
 		previewOf,
 		showEmpty,
 		sourceLabel,
 		type InboxItem
 	} from './logic';
 	import { INBOX } from './messages';
+	import PlainText from './PlainText.svelte';
+	import PlainValue from './PlainValue.svelte';
 	import Preview from './Preview.svelte';
 
 	/**
@@ -56,6 +61,8 @@
 	/** Each record type's own label and the field its title is in. */
 	let kinds = $state<Record<string, { label: string; titleField: string }>>({});
 	let labelsAsked = false;
+	/** Modules that are off, and their record types. */
+	let off = $state<Set<string>>(new Set());
 
 	async function loadLabels() {
 		if (labelsAsked) return;
@@ -63,7 +70,9 @@
 		try {
 			const out: Record<string, Record<string, string>> = {};
 			const types: Record<string, { label: string; titleField: string }> = {};
-			for (const m of await modules()) {
+			const mods = await modules();
+			off = offNames(mods);
+			for (const m of mods) {
 				for (const e of m.entities) {
 					types[e.type] = { label: e.label, titleField: e.title_field };
 					const byField: Record<string, string> = {};
@@ -114,7 +123,7 @@
 			view = await inbox();
 			failure = '';
 			refreshFailed = false;
-			if (view.items.some((i) => previewOf(i).kind === 'changes')) void loadLabels();
+			if (view.items.some((i) => previewOf(i).kind !== 'none')) void loadLabels();
 			// Not awaited: the list and its buttons do not wait for the slowest check.
 			void enrich(view.items);
 		} catch (e) {
@@ -196,6 +205,8 @@
 				{@const preview = previewOf(i)}
 				{@const check = checks[k]}
 				{@const set = sets[k]}
+				{@const blocked = blockedReason(i, off)}
+				{@const asker = askedBy(i)}
 				<li class="card" data-testid="inbox-item">
 					<!-- The card's heading: what kind of decision this is. A page change's own card has headings one level below. -->
 					<h2 class="head">
@@ -206,7 +217,12 @@
 					{#if set}
 						<ChangesetCard changeset={set} ondecided={pageChangeDecided} />
 					{:else}
-						<p class="summary" id={summaryId} dir="auto">{check ? check.body : i.summary}</p>
+						{#if i.source === 'proposal'}
+							<p class="summary" id={summaryId} dir="auto"><PlainText text={i.summary} /></p>
+						{:else}
+							<p class="summary" id={summaryId} dir="auto">{check ? check.body : i.summary}</p>
+						{/if}
+						{#if asker}<p class="detail" data-testid="asked-by"><span class="sub">{INBOX.askedBy}:</span> {asker}</p>{/if}
 						{#if check}
 							<p class="detail">
 								<span class="sub">{CRM.recipient}:</span>
@@ -222,7 +238,9 @@
 						{#each detailLines(i) as line (line.label)}
 							<p class="detail">
 								<span class="sub">{line.label}:</span>
-								{#if line.code}<Ltr code text={line.text} />{:else}<span dir="auto">{line.text}</span>{/if}
+								{#if line.value !== undefined}<PlainValue value={line.value} />{:else if line.code}<Ltr code text={line.text} />{:else}<span
+										dir="auto">{line.text}</span
+									>{/if}
 							</p>
 						{/each}
 						{#if preview.kind === 'changes'}
@@ -254,14 +272,15 @@
 							{notices[k].text}{#if notices[k].href} <Link href={notices[k].href}>{INBOX.review}</Link>{/if}
 						</p>
 					{/if}
+					{#if blocked && canApprove(i)}<p class="reason" id="{summaryId}-blocked" data-testid="blocked">{INBOX.blocked[blocked]}</p>{/if}
 					{#if !set}
 					<div class="actions">
 						{#if canApprove(i)}
 							<Button
 								variant="primary"
-								disabled={busy[k]}
+								disabled={busy[k] || !!blocked}
 								aria-label={INBOX.actionLabel(INBOX.approve, label)}
-								aria-describedby={summaryId}
+								aria-describedby={blocked ? `${summaryId}-blocked` : summaryId}
 								onclick={() => void act(i, true)}>{INBOX.approve}</Button
 							>
 						{:else if i.approve && check?.ok}

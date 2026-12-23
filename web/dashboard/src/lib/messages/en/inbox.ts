@@ -45,5 +45,21 @@ export const INBOX = {
 	record: 'Record',
 	newRecord: 'new',
 	listSep: ', ',
+	yes: 'yes',
+	no: 'no',
+	photos: (n: string) => `Photos: ${n}`,
+	removed: (field: string) => `${field}: will be removed`,
+	askedBy: 'Asked by',
+	askers: {
+		assistant: 'the assistant',
+		engine: 'an automatic task',
+		mcp: 'an outside AI app',
+		api: 'an outside app with an access key'
+	} as Record<string, string>,
+	blocked: {
+		expired: 'This proposal has expired and can no longer be approved.',
+		module_off: 'This part is turned off; approving will not work until it is on.',
+		changed: 'It cannot be approved now: the record changed after this proposal, or the input is no longer accepted.'
+	},
 	actionLabel: (action: string, source: string) => `${action}: ${source}`
 };
