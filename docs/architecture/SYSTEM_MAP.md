@@ -21,7 +21,7 @@
 | `redirects` | نشانی‌های قدیمی | 0.1.0 |  | redirects |
 | `aliases` | نشانی‌های قدیمی با محتوا | 0.1.0 |  | aliases |
 
-## Commands (183)
+## Commands (186)
 
 | name | permission | autonomy | description |
 |---|---|---|---|
@@ -133,6 +133,9 @@
 | `fleet_customer_site.create` | `fleet_customer_site:write` | ask | Create a fleet_customer_site (سایت مشتری); returns its id and version. |
 | `fleet_customer_site.delete` | `fleet_customer_site:write` | ask | Delete a fleet_customer_site (سایت مشتری); optimistic lock by version, needs approval for agents. |
 | `fleet_customer_site.update` | `fleet_customer_site:write` | ask | Update a fleet_customer_site (سایت مشتری); optimistic lock by version. |
+| `fleet_demo.create` | `fleet_demo:write` | ask | Create a fleet_demo (نمونه‌سایت); returns its id and version. |
+| `fleet_demo.delete` | `fleet_demo:write` | ask | Delete a fleet_demo (نمونه‌سایت); optimistic lock by version, needs approval for agents. |
+| `fleet_demo.update` | `fleet_demo:write` | ask | Update a fleet_demo (نمونه‌سایت); optimistic lock by version. |
 | `fleet_site_request.create` | `fleet_site_request:write` | ask | Create a fleet_site_request (درخواست سایت); returns its id and version. |
 | `fleet_site_request.delete` | `fleet_site_request:write` | ask | Delete a fleet_site_request (درخواست سایت); optimistic lock by version, needs approval for agents. |
 | `fleet_site_request.erase` | `fleet_site_request:erase` | never | Erase a fleet_site_request (درخواست سایت); erases personal data on request; people only, never agents. |
