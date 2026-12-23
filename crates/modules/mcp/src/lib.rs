@@ -24,6 +24,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
+pub mod notices;
 #[cfg(test)]
 mod tests;
 
@@ -553,7 +554,18 @@ impl Command for RevokeForUser {
         .await
         .map_err(other)?
         .rows_affected();
-        if revoked > 0 {
+        let removed = sqlx::query(
+            "UPDATE mcp_notice SET removed_at = ? \
+             WHERE user_id = ? AND removed_at IS NULL AND created_at <= ?",
+        )
+        .bind(to_db(ctx.clock.now()))
+        .bind(&input.entity_id)
+        .bind(&input.at)
+        .execute(tx.conn())
+        .await
+        .map_err(other)?
+        .rows_affected();
+        if revoked + removed > 0 {
             tx.audit(
                 ctx,
                 Audit {
@@ -626,6 +638,16 @@ impl Module for Mcp {
     }
     fn register(&self, m: &mut ModuleBuilder) {
         m.setup(SETUP);
+        m.setup(notices::SETUP);
+        m.command_with(|db| notices::Create { db });
+        m.command_with(|db| notices::List { db });
+        m.command_with(|db| notices::Remove { db });
+        m.command_with(|db| notices::Queue { db });
+        m.command_with(|db| notices::Claim { db });
+        m.command_with(|db| notices::Finish { db });
+        for on in notices::subscriptions() {
+            m.on(on);
+        }
         m.command_with(|db| CreateKey { db });
         m.command_with(|db| ListKeys { db });
         m.command_with(|db| RevokeKey { db });

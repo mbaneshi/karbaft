@@ -1,0 +1,150 @@
+//! Signed notices: a request arrives, the chosen address is told its name
+//! and id under a signature, and a failed call is tried again.
+#![cfg(all(feature = "mcp", feature = "leads"))]
+
+use async_trait::async_trait;
+use hmac::{Hmac, KeyInit, Mac};
+use karb_core::auth::{Actor, ActorKind};
+use karb_core::config::Config;
+use karb_core::ctx::Ctx;
+use karb_server::app::{AppState, build_app};
+use karb_server::notice_deliver::{Notice, Sender, deliver_once};
+use serde_json::{Value, json};
+use sha2::Sha256;
+use std::sync::Mutex;
+
+/// Answers `takes` and keeps what it was given.
+struct Far {
+    takes: bool,
+    got: Mutex<Vec<Notice>>,
+}
+
+#[async_trait]
+impl Sender for Far {
+    async fn send(&self, notice: &Notice) -> bool {
+        self.got.lock().unwrap().push(notice.clone());
+        self.takes
+    }
+}
+
+fn far(takes: bool) -> Far {
+    Far {
+        takes,
+        got: Mutex::new(Vec::new()),
+    }
+}
+
+async fn run(s: &AppState, kind: ActorKind, name: &str, input: Value) -> Value {
+    let ctx = Ctx {
+        lang: None,
+        actor: Actor {
+            sub: "owner-1".into(),
+            username: "owner".into(),
+            perms: vec!["*:*".into()],
+            kind,
+        },
+        clock: s.clock.clone(),
+        ids: s.ids.clone(),
+        cause: None,
+    };
+    s.commands.run(&ctx, name, input).await.unwrap()
+}
+
+async fn settle(s: &AppState) {
+    run(s, ActorKind::System, "subscription.scan", json!({})).await;
+    s.jobs.run_due().await.unwrap();
+}
+
+async fn site() -> (AppState, tempfile::TempDir) {
+    let dir = tempfile::tempdir().unwrap();
+    let (_, state) = build_app(Config::minimal(dir.path())).await.unwrap();
+    settle(&state).await;
+    (state, dir)
+}
+
+async fn address(s: &AppState) -> String {
+    let input = json!({"url": "https://example.com/hook", "events": ["lead.created"]});
+    run(s, ActorKind::Human, "mcp.notice.create", input).await["secret"]
+        .as_str()
+        .unwrap()
+        .to_owned()
+}
+
+async fn lead(s: &AppState) -> String {
+    let input = json!({"data": {"name": "مریم", "phone": "09121234567", "message": "سلام",
+        "page": "/", "consent": true, "status": "new"}});
+    run(s, ActorKind::Human, "lead.create", input).await["id"]
+        .as_str()
+        .unwrap()
+        .to_owned()
+}
+
+#[tokio::test]
+async fn a_new_request_is_told_once_signed_and_without_its_contents() {
+    let (s, _d) = site().await;
+    let secret = address(&s).await;
+    let id = lead(&s).await;
+    settle(&s).await;
+    let far = far(true);
+    assert!(deliver_once(&s, &far).await.unwrap());
+    assert!(!deliver_once(&s, &far).await.unwrap());
+    let got = far.got.lock().unwrap().clone();
+    assert_eq!(got.len(), 1);
+    let body: Value = serde_json::from_str(&got[0].body).unwrap();
+    assert_eq!(body["event"], "lead.created");
+    assert_eq!(body["id"], id.as_str());
+    assert_eq!(body.as_object().unwrap().len(), 4, "{body}");
+    assert!(!got[0].body.contains("0912"));
+    let header = |name: &str| {
+        got[0]
+            .headers
+            .iter()
+            .find(|(n, _)| *n == name)
+            .map(|(_, v)| v.clone())
+            .unwrap()
+    };
+    let mut mac = <Hmac<Sha256> as KeyInit>::new_from_slice(secret.as_bytes()).unwrap();
+    mac.update(format!("{}.{}", header("x-karb-timestamp"), got[0].body).as_bytes());
+    let expected: String = mac
+        .finalize()
+        .into_bytes()
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect();
+    assert_eq!(header("x-karb-signature"), format!("sha256={expected}"));
+}
+
+#[tokio::test]
+async fn a_failed_call_waits_and_a_removed_address_gets_nothing() {
+    let (s, _d) = site().await;
+    address(&s).await;
+    lead(&s).await;
+    settle(&s).await;
+    let down = far(false);
+    assert!(deliver_once(&s, &down).await.unwrap());
+    // Not due again yet.
+    assert!(!deliver_once(&s, &down).await.unwrap());
+    let (tries, state): (i64, String) = sqlx::query_as("SELECT tries, state FROM mcp_delivery")
+        .fetch_one(&s.pool)
+        .await
+        .unwrap();
+    assert_eq!((tries, state.as_str()), (1, "queued"));
+
+    let listed = run(&s, ActorKind::Human, "mcp.notice.list", json!({})).await;
+    assert!(listed["notices"][0]["secret"].is_null());
+    let id = listed["notices"][0]["id"].clone();
+    run(
+        &s,
+        ActorKind::Human,
+        "mcp.notice.remove",
+        json!({ "id": id }),
+    )
+    .await;
+    sqlx::query("UPDATE mcp_delivery SET next_at = '2000-01-01T00:00:00.000Z'")
+        .execute(&s.pool)
+        .await
+        .unwrap();
+    let up = far(true);
+    assert!(!deliver_once(&s, &up).await.unwrap());
+    assert!(up.got.lock().unwrap().is_empty());
+}

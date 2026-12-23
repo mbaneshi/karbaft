@@ -658,6 +658,8 @@ pub async fn build_app_with(
     crate::storage::spawn_sweep(&state);
     #[cfg(feature = "content")]
     spawn_content_delivery(&state, caps.clone());
+    #[cfg(feature = "mcp")]
+    crate::notice_deliver::spawn(&state);
     spawn_link_poller(
         &state.tasks,
         state.pool.clone(),

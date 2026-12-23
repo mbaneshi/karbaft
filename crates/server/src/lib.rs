@@ -24,6 +24,8 @@ pub mod live;
 pub mod markdown;
 pub mod mathml;
 pub mod module_pages;
+#[cfg(feature = "mcp")]
+pub mod notice_deliver;
 pub mod origin;
 pub mod pack;
 pub mod pack_demo;
