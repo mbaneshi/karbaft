@@ -269,6 +269,7 @@ async fn start_job(
     };
     if to == RequestState::Accepted {
         req.job_step = None;
+        req.waiting = None;
         req.link_sent = false;
         req.since = Some(ctx.clock.now().to_rfc3339());
     }
@@ -315,16 +316,9 @@ impl Command for Accept {
 }
 
 /// The failed steps after which the host may still hold the job unfinished, or
-/// never had it: it was too old, refused it, is not listed, or did not answer
-/// in time. Trying again sends the same job.
-pub const NEVER_RAN_STEPS: &[&str] = &[
-    "host_old",
-    "refused",
-    "host",
-    "no_answer",
-    "unreachable",
-    "too_long",
-];
+/// never had it: it was too old, refused it, or is not listed. Trying again
+/// sends the same job.
+pub const NEVER_RAN_STEPS: &[&str] = &["host_old", "refused", "host"];
 
 /// The failed steps `fleet.site.retry` takes: those above, and those where the
 /// host's runner said the job stopped. It clears a half-built site of its own
@@ -333,9 +327,6 @@ pub const RETRYABLE_STEPS: &[&str] = &[
     "host_old",
     "refused",
     "host",
-    "no_answer",
-    "unreachable",
-    "too_long",
     "host_config",
     "preflight",
     "old_pack",

@@ -19,6 +19,10 @@
 //! so the token is never written anywhere. A send that fails marks the
 //! request `link_failed` for a person. Nothing is retried on its own.
 //!
+//! Silence is not failure. A build no host has begun or ended in time stays in
+//! flight, with `waiting` saying why: it keeps its name and is followed until
+//! the host answers, since the host may still build it.
+//!
 //! State changes go through `fleet_site_request.update` as the system actor
 //! with exactly that permission and cause `fleet:job`, so each is in the
 //! audit log. Errors are logged by kind; no body, phone or token is logged.
@@ -45,11 +49,12 @@ pub const NO_HOST: &str = "host";
 /// The step stored when the host is too old for what the request carries:
 /// it would build the site with the pack's sample details instead.
 pub const HOST_OLD: &str = "host_old";
-/// The host answers, but its runner has not taken the job in [`QUEUED_LIMIT`].
+/// `waiting`: the host answers, but its runner has not taken the job in
+/// [`QUEUED_LIMIT`].
 pub const NO_ANSWER: &str = "no_answer";
-/// The host has not been reached since the request was accepted.
+/// `waiting`: the host has not been reached for that long.
 pub const UNREACHABLE: &str = "unreachable";
-/// The build began and has not ended in [`BUILD_LIMIT`].
+/// `waiting`: the build began and has not ended in [`BUILD_LIMIT`].
 pub const TOO_LONG: &str = "too_long";
 /// How long a request waits for a host to begin, and to finish. A build takes
 /// well under a minute; jobs run one at a time.
@@ -97,7 +102,10 @@ impl Round<'_> {
         match self {
             Round::All => true,
             Round::Asked(id) => row.id == id && matches!(state, Accepted | Suspending | Resuming),
-            Round::Working => matches!(state, Provisioning | Suspending | Resuming),
+            // A silent one is asked about at the status poll's pace.
+            Round::Working => {
+                matches!(state, Provisioning | Suspending | Resuming) && row.data.waiting.is_none()
+            }
         }
     }
 }
@@ -184,7 +192,7 @@ impl Follower<'_> {
             Err(e) => {
                 self.unreached.store(true, Ordering::Relaxed);
                 tracing::warn!(request = %row.id, error = %e.kind(), "fleet jobs: job not read");
-                self.give_up_unreached(row).await;
+                self.note_unreached(row).await;
             }
         }
     }
@@ -219,7 +227,7 @@ impl Follower<'_> {
                         Some(v) if v >= needs => {}
                         Some(_) => return self.fail(row, HOST_OLD).await,
                         // Not read: asked again next round, like a failed post.
-                        None => return self.give_up_unreached(row).await,
+                        None => return self.note_unreached(row).await,
                     }
                 }
                 let req = ProvisionRequest {
@@ -256,6 +264,7 @@ impl Follower<'_> {
             Ok(_) if r.state == RequestState::Accepted => {
                 let mut next = r.clone();
                 next.state = RequestState::Provisioning;
+                next.waiting = None;
                 self.save(row, next).await;
             }
             Ok(_) => {}
@@ -263,7 +272,7 @@ impl Follower<'_> {
             Err(e) => {
                 self.unreached.store(true, Ordering::Relaxed);
                 tracing::warn!(request = %row.id, error = %e.kind(), "fleet jobs: post failed");
-                self.give_up_unreached(row).await;
+                self.note_unreached(row).await;
             }
         }
     }
@@ -295,6 +304,7 @@ impl Follower<'_> {
                 Err(kind) => {
                     tracing::warn!(request = %row.id, error = kind, "fleet jobs: setup link not sent");
                     next.state = RequestState::LinkFailed;
+                    next.waiting = None;
                     self.save(row, next).await;
                     return;
                 }
@@ -323,10 +333,10 @@ impl Follower<'_> {
         } else if row.data.state == RequestState::Provisioning {
             let now = self.state.clock.now();
             next.since.get_or_insert_with(|| now.to_rfc3339());
-            if let Some(step) = overdue(&next, now) {
-                next.state = RequestState::Failed;
-                next.failed_step = Some(step.to_owned());
-            }
+            next.waiting = overdue(&next, now).map(str::to_owned);
+        }
+        if next.state != RequestState::Provisioning {
+            next.waiting = None;
         }
         if next != row.data {
             self.save(row, next).await;
@@ -363,8 +373,8 @@ impl Follower<'_> {
             })
     }
 
-    /// A build whose host cannot be asked is given up like a silent one.
-    async fn give_up_unreached(&self, row: &RequestRow) {
+    /// A build whose host cannot be asked waits like a silent one.
+    async fn note_unreached(&self, row: &RequestRow) {
         let waiting = matches!(
             row.data.state,
             RequestState::Accepted | RequestState::Provisioning
@@ -373,9 +383,10 @@ impl Follower<'_> {
             return;
         };
         let mut next = row.data.clone();
-        next.state = RequestState::Failed;
-        next.failed_step = Some(if step == NO_ANSWER { UNREACHABLE } else { step }.to_owned());
-        self.save(row, next).await;
+        next.waiting = Some(if step == NO_ANSWER { UNREACHABLE } else { step }.to_owned());
+        if next != row.data {
+            self.save(row, next).await;
+        }
     }
 
     /// A failure of the control room's own making. Once a host had taken a
@@ -384,6 +395,7 @@ impl Follower<'_> {
     async fn fail(&self, row: &RequestRow, step: &str) {
         let mut next = row.data.clone();
         next.state = RequestState::Failed;
+        next.waiting = None;
         next.failed_step = Some(match row.data.state {
             RequestState::Accepted => step.to_owned(),
             _ => format!("{step}_later"),

@@ -266,9 +266,6 @@
 		'host_old',
 		'refused',
 		'host',
-		'no_answer',
-		'unreachable',
-		'too_long',
 		'host_config',
 		'preflight',
 		'old_pack',
@@ -513,6 +510,9 @@
 											</li>
 										{/each}
 									</ol>
+								{/if}
+								{#if (st === 'accepted' || st === 'provisioning') && r.data.waiting}
+									<span class="muted" role="status">{REQUESTS.waitingWhy[r.data.waiting]}</span>
 								{/if}
 								{#if st === 'failed' && r.data.failed_step}
 									{#if REQUESTS.failedWhy[r.data.failed_step]}

@@ -1004,9 +1004,10 @@ client's other details the request gave: `phone`, `mobile`, `address`,
   port) → `karb-ctl provision` → `karb-ctl pack-apply` (with the look,
   when there is one) → `karb user
   create-owner --config /etc/karb/<site>.toml owner --setup-link` as the
-  site's user (the token goes to `/var/lib/karb-agent/results/<id>.token`,
-  the agent's, 0600, by rename) → `karb-ctl smoke` → the site is added to
-  `/var/lib/karb-agent/provisioned`;
+  site's user → `karb-ctl smoke` → the site is added to
+  `/var/lib/karb-agent/provisioned` → only then the token goes to
+  `/var/lib/karb-agent/results/<id>.token` (the agent's, 0600, by rename), so
+  the owner gets no link to a site that did not pass its check;
 - the state file `/var/lib/karb-agent/state/<id>` (root, 0644) says
   `verb=`, `steps=queued,allocated,provisioned,pack_applied,owner_created,ready`
   (`queued,suspended` / `queued,resumed` for the other verbs) and, on

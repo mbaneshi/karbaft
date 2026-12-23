@@ -141,13 +141,15 @@ export const REQUESTS = {
 	steps: { queued: 'Queued', provisioned: 'Site made', pack_applied: 'Pack applied', owner_created: 'Owner made', ready: 'Ready' },
 	stepDone: '(done)',
 	failedAt: 'Failed step',
+	waitingWhy: {
+		no_answer: 'No answer from the server yet: it has not started the build. Still waiting.',
+		unreachable: 'No answer from the server yet: it could not be reached. Still waiting.',
+		too_long: 'No answer from the server yet: the build is taking too long. Still waiting.'
+	} as Record<string, string>,
 	failedWhy: {
 		host_old: 'Update the host first',
 		old_release: 'Not built: the release for new sites on the host is too old. Update it and try again.',
 		old_pack: 'Not built: the packs on the host are too old. Update them and try again.',
-		no_answer: 'No answer from the server: it did not start the build.',
-		unreachable: 'No answer from the server: it could not be reached.',
-		too_long: 'No answer from the server: the build took too long.',
 		host_config: 'The server refused its own settings. Fix ctl.env on the server and try again.',
 		preflight: 'The server refused the job before starting (room, daily limit or pack). Its journal says why.',
 		name_taken: 'This name is already taken on the server and was left alone. Request another name.',

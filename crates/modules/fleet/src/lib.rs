@@ -209,6 +209,11 @@ pub struct SiteRequest {
     #[serde(default)]
     #[schemars(length(max = 40), extend("x-label" = "فرستاده‌شده در", "x-hidden" = true))]
     pub since: Option<String>,
+    /// Why nothing has been heard of a build for too long; it is still
+    /// followed. See the job follower.
+    #[serde(default)]
+    #[schemars(length(max = 64), extend("x-label" = "در انتظار سرور", "x-hidden" = true))]
+    pub waiting: Option<String>,
     /// The step that failed; nothing is retried on its own.
     #[serde(default)]
     #[schemars(length(max = 64), extend("x-label" = "مرحلهٔ ناموفق", "x-widget" = "text"))]

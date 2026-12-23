@@ -431,13 +431,16 @@ do_provision() {
 	fi
 	chown "$AGENT_UID:$AGENT_GID" "$jd/token"
 	chmod 0600 "$jd/token"
-	mv -f -T -- "$jd/token" "$RESULTS/$id.token"
 	step "$id" owner_created
 	if ! ctl smoke "$site" >&2; then
+		rm -f -- "$jd/token"
 		fail "$id" ready
 		return
 	fi
 	echo "$site" >>"$PROVISIONED"
+	# Only a site that passed its check hands out the owner's link; the token
+	# is in place before `ready` is, so no answer has one without the other.
+	mv -f -T -- "$jd/token" "$RESULTS/$id.token"
 	step "$id" ready
 	rm -rf --one-file-system -- "$jd"
 	log "job $id: $site ready"
@@ -545,13 +548,14 @@ recover() {
 	resume:queued) next=resumed ;;
 	*) next='' ;;
 	esac
-	rm -f -- "$jd/vars" "$jd/token"
+	rm -f -- "$jd/vars"
 	if [[ $VERB == provision && $next == ready ]] && is_provisioned "$SITE"; then
-		# Stopped between the last two writes: the site did get there.
+		# Stopped after the check passed: the site did get there.
+		[[ ! -f $jd/token ]] || mv -f -T -- "$jd/token" "$RESULTS/$id.token"
 		step "$id" ready
 		rm -rf --one-file-system -- "$jd"
 	elif [[ -n $next ]]; then
-		rm -f -- "$RESULTS/$id.token"
+		rm -f -- "$jd/token" "$RESULTS/$id.token"
 		write_state "$id" "$VERB" "$next"
 		if [[ $VERB == provision && -f $jd/line ]] && grep -qxF -- "$(<"$jd/line")" "$ETC/instances"; then
 			ctl suspend "$SITE" >&2 || log "job $id: $SITE could not be paused"

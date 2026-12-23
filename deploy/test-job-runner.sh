@@ -117,6 +117,7 @@ cat >"$R/usr/local/sbin/karb-ctl" <<EOF
 set -u
 echo "\$*" >>"$T/log"
 env >"$T/ctl-env"
+[ \$1 != smoke ] || ls "$A/results" >"$T/at-smoke"
 [ \$1 != provision ] || echo "site \$2" >"$R/etc/karb/\$2.toml"
 [ ! -e "$T/fail-\$1" ] || exit 1
 # A kill or a power cut in the middle of this step: the runner dies here.
@@ -240,6 +241,7 @@ check "token file: the token only" [ "$(cat "$A/results/$id.token")" = 'tokABCDE
 check "token file: agent's, 0600" [ "$(stat -c '%u %a' "$A/results/$id.token")" = "$me 600" ]
 check "token never in the state file" not grep -q tokABC "$A/state/$id"
 check "token never logged" not grep -q tokABC "$T/err" "$T/out"
+check "no link is handed over before the site passed its check" not grep -q token "$T/at-smoke"
 check "business name never logged" not grep -q 'کلینیک' "$T/err" "$T/out"
 check "site listed as provisioned" grep -qx alpha1 "$A/provisioned"
 check "spool empty" spool_empty
@@ -456,7 +458,8 @@ rm "$T/fail-provision"
 touch "$T/fail-smoke"
 newid; provision "$id" eee3
 run
-check "failed readiness: failed=ready, token still handed over" [ "$(state "$id")" = $'verb=provision\nsteps=queued,allocated,provisioned,pack_applied,owner_created\nfailed=ready' ]
+check "failed readiness: failed=ready" [ "$(state "$id")" = $'verb=provision\nsteps=queued,allocated,provisioned,pack_applied,owner_created\nfailed=ready' ]
+check "failed readiness: the owner's link is not handed over" [ -z "$(find "$A" -name "$id.token" -o -path "*$id/token")" ]
 rm "$T/fail-smoke"
 
 # --- a look (RFC §10.9) --------------------------------------------------------
@@ -591,6 +594,13 @@ for pair in provision:provisioned:allocated pack-apply:pack_applied:provisioned 
 	check "$step_name: the old config is kept, not deleted" grep -qx "site $s" "$A/runner/$cut/cleared/config.toml"
 	check "$step_name: one inventory line" [ "$(grep -c "^$s " "$R/etc/karb/instances")" = 1 ]
 done
+
+# Stopped after the check had passed, before the link was handed over.
+cut_at smoke late1
+echo late1 >>"$A/provisioned"
+run
+check "stopped after the check: ready" grep -q ',ready$' "$A/state/$id"
+check "stopped after the check: the token is there" [ -s "$A/results/$id.token" ]
 
 # A step that failed by itself is cleared on the next try too.
 touch "$T/fail-pack-apply"
