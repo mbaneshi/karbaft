@@ -2,7 +2,7 @@
 {%- set b = booking -%}
 {%- set empty -%}<p class="thanks" role="status">{{ icon("calendar") }}{{ t("bk_none") }}</p>{%- endset -%}
 <div id="{{ block.id }}" class="block booking">{% if block.props.title %}<h2>{{ block.props.title }}</h2>{% endif %}
-{% if not b or b.closed %}<p class="note muted">{{ t("bk_off") }}</p>
+{% if not b or b.closed %}<p class="note muted">{{ t("not_open" if b and b.not_open else "bk_off") }}</p>
 {% elif b.no_sms %}<p class="note muted">{{ t("bk_off_call") }}</p>
 {% elif not b.s %}{% if b.services %}<form method="get" action="{{ b.path }}#{{ block.id }}"><p>{{ t("bk_pick_service") }}</p><div class="buttons">{% for s in b.services %}<button name="s" value="{{ s.id }}">{{ s.name }}</button>{% endfor %}</div></form>{% else %}{{ empty }}{% endif %}
 {% else %}<ul class="price-list">
