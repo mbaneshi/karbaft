@@ -942,8 +942,10 @@ async fn build_parts(
         modules.entity("page"),
     )
     .with_record_proposals(proposals.clone(), modules.agent_proposed());
-    // At most this many of the assistant's proposals wait at once.
-    proposals.limit(karb_core::agent::ASSISTANT_ORIGIN, 20);
+    // At most this many of the assistant's proposals wait at once: from one
+    // person, and on the whole site.
+    proposals.limit_each(karb_core::agent::ASSISTANT_ORIGIN, 20);
+    proposals.limit(karb_core::agent::ASSISTANT_ORIGIN, 60);
     #[cfg(feature = "mcp")]
     proposals.limit(crate::api::mcp::ORIGIN, crate::api::mcp::MAX_PENDING);
     #[cfg(feature = "mcp")]

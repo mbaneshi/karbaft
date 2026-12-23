@@ -9,6 +9,7 @@ use karb_core::ctx::Ctx;
 use karb_core::db;
 use karb_core::entity::{Entity, EntityDef, EntityStore, crud_commands};
 use karb_core::events::Bus;
+use karb_core::inbox::InboxSource as _;
 use karb_core::policy::RolePolicy;
 use karb_core::proposal::{Proposals, Provenance, Submitted, Why};
 use schemars::JsonSchema;
@@ -352,4 +353,41 @@ async fn the_approved_proposal_writes_the_record_as_the_person() {
     .unwrap();
     assert_eq!(actor, t.admin.actor.sub);
     assert_eq!(cause.as_deref(), Some(format!("proposal:{id}").as_str()));
+}
+
+#[tokio::test]
+async fn a_card_names_the_asking_person_and_nothing_else_about_them() {
+    let t = setup().await;
+    let sara = create_user(&t.pool, "sara", &test_password(), "admin")
+        .await
+        .unwrap();
+    let asking = Ctx::system(Actor::agent_for(&sara));
+    t.props
+        .submit(&asking, "note.create", note("a"), why("k1"))
+        .await
+        .unwrap();
+    let items = t.props.waiting(&t.admin, 10).await.unwrap();
+    assert_eq!(items[0].detail["asked_by"], "sara");
+    assert!(!items[0].detail.to_string().contains(&sara.sub));
+}
+
+#[tokio::test]
+async fn a_card_of_a_person_who_is_gone_says_so_in_the_sites_language() {
+    let t = setup().await;
+    let mut gone = agent(&t, &["note:write"]);
+    gone.actor.sub = "agent:no-such-person".to_owned();
+    t.props
+        .submit(&gone, "note.create", note("a"), why("k1"))
+        .await
+        .unwrap();
+    let asked_by =
+        async || t.props.waiting(&t.admin, 10).await.unwrap()[0].detail["asked_by"].clone();
+    assert_eq!(asked_by().await, "کسی که دیگر اینجا نیست");
+    sqlx::query(
+        r#"INSERT INTO settings ("group", value, version) VALUES ('languages', '{"base":"en"}', 1)"#,
+    )
+    .execute(&t.pool)
+    .await
+    .unwrap();
+    assert_eq!(asked_by().await, "someone who has left");
 }

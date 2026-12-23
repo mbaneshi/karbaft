@@ -3,6 +3,7 @@
 
 mod agent_read;
 pub mod commands;
+pub mod partial;
 
 pub use agent_read::MAX_FIND;
 pub use commands::crud_commands;

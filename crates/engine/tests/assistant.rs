@@ -2137,6 +2137,26 @@ impl Entity for Memo {
     const TITLE_FIELD: &'static str = "text";
 }
 
+/// Goods for sale: the photos are not marked for agents.
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
+struct Good {
+    #[schemars(extend("x-agent" = true))]
+    name: String,
+    #[schemars(extend("x-agent" = true))]
+    price: i64,
+    photos: Vec<String>,
+    #[schemars(extend("x-agent" = true))]
+    description: String,
+}
+
+impl karb_core::entity::Entity for Good {
+    const TYPE: &'static str = "good";
+    const LABEL: &'static str = "کالا";
+    const LABEL_PLURAL: &'static str = "کالاها";
+    const TITLE_FIELD: &'static str = "name";
+    const AGENT_PROPOSES: bool = true;
+}
+
 struct Tips;
 impl Module for Tips {
     fn manifest(&self) -> &'static str {
@@ -2145,6 +2165,7 @@ impl Module for Tips {
     fn register(&self, m: &mut ModuleBuilder) {
         m.entity::<Tip>();
         m.entity::<Memo>();
+        m.entity::<Good>();
     }
 }
 
@@ -3461,4 +3482,186 @@ async fn documents_are_off_until_set_and_need_the_engine_too() {
     assert!(t.assistant.documents_on().await.unwrap());
     control.set_documents(ctx, false).await.unwrap();
     assert!(!t.assistant.documents_on().await.unwrap());
+}
+
+fn goods() -> Value {
+    json!({"name": "گوشی", "price": 100, "photos": ["a", "b"], "description": "صفحهٔ بزرگ"})
+}
+
+async fn made_goods(t: &T) -> String {
+    let made = t
+        .commands
+        .run(&t.human, "good.create", json!({"data": goods()}))
+        .await
+        .unwrap();
+    made["id"].as_str().unwrap().to_owned()
+}
+
+async fn stored_goods(t: &T, id: &str) -> Value {
+    let data: String = sqlx::query_scalar("SELECT data FROM tips_good WHERE id = ?")
+        .bind(id)
+        .fetch_one(&t.pool)
+        .await
+        .unwrap();
+    serde_json::from_str(&data).unwrap()
+}
+
+async fn approve(t: &T, id: &str) -> Result<Value, karb_core::command::CommandError> {
+    t.commands
+        .run(
+            &t.human,
+            "proposal.decide",
+            json!({"id": id, "approve": true}),
+        )
+        .await
+}
+
+#[tokio::test]
+async fn an_approved_price_change_keeps_the_photos_and_the_description() {
+    let t = setup_with(vec![], true).await;
+    let id = made_goods(&t).await;
+    let args = json!({"id": id, "data": {"price": 200}}).to_string();
+    t.fake
+        .script
+        .lock()
+        .unwrap()
+        .extend([call("good__update", &args), text("قیمت را عوض کردم.")]);
+    let out = run_turn(&t.assistant, &t.owner, None, "عوض کن")
+        .await
+        .unwrap();
+    approve(&t, &out.proposal_ids[0]).await.unwrap();
+    let mut want = goods();
+    want["price"] = json!(200);
+    assert_eq!(stored_goods(&t, &id).await, want);
+    // The tool asks for the changed fields only, among those it may read.
+    let seen = t.fake.seen.lock().unwrap();
+    let update = seen[0]
+        .tools
+        .iter()
+        .find(|s| s.name == "good__update")
+        .unwrap();
+    assert_eq!(update.parameters["required"], json!(["id", "data"]));
+    let data = &update.parameters["properties"]["data"];
+    assert!(data.get("required").is_none(), "{data}");
+    assert!(data["properties"].get("photos").is_none(), "{data}");
+    assert!(data["properties"].get("price").is_some(), "{data}");
+}
+
+#[tokio::test]
+async fn a_record_changed_while_a_change_waits_is_left_as_it_is() {
+    let t = setup_with(vec![], true).await;
+    let id = made_goods(&t).await;
+    let args = json!({"id": id, "data": {"price": 200}}).to_string();
+    t.fake
+        .script
+        .lock()
+        .unwrap()
+        .extend([call("good__update", &args), text("قیمت را عوض کردم.")]);
+    let out = run_turn(&t.assistant, &t.owner, None, "عوض کن")
+        .await
+        .unwrap();
+    let mut theirs = goods();
+    theirs["description"] = json!("تازه");
+    t.commands
+        .run(
+            &t.human,
+            "good.update",
+            json!({"id": id, "version": 1, "data": theirs}),
+        )
+        .await
+        .unwrap();
+    let refused = approve(&t, &out.proposal_ids[0]).await.unwrap_err();
+    assert_eq!(refused.code(), "entity.conflict");
+    assert_eq!(stored_goods(&t, &id).await, theirs);
+}
+
+#[tokio::test]
+async fn an_unread_or_empty_field_is_refused_and_nothing_is_filed() {
+    let t = setup_with(vec![], true).await;
+    let id = made_goods(&t).await;
+    let tipped = t
+        .commands
+        .run(&t.human, "tip.create", json!({"data": {"text": "قدیمی"}}))
+        .await
+        .unwrap();
+    let change = |data: Value| json!({"id": id, "data": data}).to_string();
+    t.fake.script.lock().unwrap().extend([
+        calls(&[
+            ("good__update", &change(json!({"photos": []}))),
+            ("good__update", &change(json!({"description": " "}))),
+            (
+                "tip__update",
+                &json!({"id": tipped["id"], "data": {"text": ""}}).to_string(),
+            ),
+        ]),
+        text("نشد."),
+    ]);
+    let out = run_turn(&t.assistant, &t.owner, None, "عوض کن")
+        .await
+        .unwrap();
+    assert!(out.proposal_ids.is_empty());
+    assert!(waiting(&t).await.is_empty());
+    assert_eq!(stored_goods(&t, &id).await, goods());
+    let said = tool_messages(&t, &out.conversation_id).await;
+    let codes = [
+        ("/data/photos", "api.field_not_readable"),
+        ("/data/description", "agent.field_empty"),
+        ("/data/text", "agent.field_empty"),
+    ];
+    for (message, (pointer, code)) in said.iter().zip(codes) {
+        let answer: Value = serde_json::from_str(&message.content).unwrap();
+        assert_eq!(answer["errors"][pointer]["code"], code, "{answer}");
+        assert!(!message.content.contains("صفحهٔ بزرگ"), "{answer}");
+    }
+    assert_eq!(said.len(), 3);
+}
+
+async fn member(t: &T) -> Actor {
+    create_user(&t.pool, "member", &test_password(), "admin")
+        .await
+        .unwrap()
+}
+
+#[tokio::test]
+async fn each_person_has_their_own_room_in_the_queue() {
+    let t = setup_with(vec![], true).await;
+    t.proposals.limit_each("assistant", 1);
+    let other = member(&t).await;
+    t.fake.script.lock().unwrap().extend([
+        calls(&[("tip__create", &tip("یک")), ("tip__create", &tip("دو"))]),
+        text("یکی."),
+        call("tip__create", &tip("سه")),
+        text("شد."),
+    ]);
+    let full = run_turn(&t.assistant, &t.owner, None, "عوض کن")
+        .await
+        .unwrap();
+    assert_eq!(full.proposal_ids.len(), 1);
+    let theirs = run_turn(&t.assistant, &other, None, "اضافه کن")
+        .await
+        .unwrap();
+    assert_eq!(theirs.proposal_ids.len(), 1);
+    assert_eq!(waiting(&t).await.len(), 2);
+}
+
+#[tokio::test]
+async fn the_whole_site_has_a_ceiling_over_every_person() {
+    let t = setup_with(vec![], true).await;
+    t.proposals.limit_each("assistant", 5);
+    t.proposals.limit("assistant", 1);
+    let other = member(&t).await;
+    t.fake.script.lock().unwrap().extend([
+        call("tip__create", &tip("یک")),
+        text("یکی."),
+        call("tip__create", &tip("دو")),
+        text("نشد."),
+    ]);
+    run_turn(&t.assistant, &t.owner, None, "عوض کن")
+        .await
+        .unwrap();
+    let theirs = run_turn(&t.assistant, &other, None, "اضافه کن")
+        .await
+        .unwrap();
+    assert!(theirs.proposal_ids.is_empty());
+    assert_eq!(waiting(&t).await.len(), 1);
 }
