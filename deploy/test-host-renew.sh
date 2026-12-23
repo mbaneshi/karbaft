@@ -63,7 +63,7 @@ check "--check changes nothing" olds
 check "renew" run "$T/new"
 check "the new agent is in place" is "$R/usr/local/bin/karb-agent" new-agent
 check "the unit that runs was restarted" grep -qx 'restart karb-agent-outbound.service' "$T/log"
-stamp=$(sed -n 's/.*--back //p' "$T/out")
+stamp=$(sed -n 's/^  karb-host-renew --back //p' "$T/out")
 check "it says how to go back" test -n "$stamp"
 check "the old file is kept beside the new one" is "$R/usr/local/bin/karb-agent.before-$stamp" old-agent
 check "--back" run --back "$stamp"
@@ -97,9 +97,44 @@ check "with nothing changed" olds
 check "--check refuses it too" not run --check "$T/new"
 echo "$new_ctl" >"$T/new/karb-ctl"
 check "a karb-ctl with the command is taken" run "$T/new"
-stamp=$(sed -n 's/.*--back \([0-9-]*\)$/\1/p' "$T/out")
+stamp=$(sed -n 's/^  karb-host-renew --back //p' "$T/out")
 check "going back to one without it is refused" not run --back "$stamp"
 check "and the newer one stays" is "$R/usr/local/sbin/karb-ctl" "$new_ctl"
 check "as do the others" is "$R/usr/local/bin/karb-agent" new-agent
+# Ended in the middle: a file that cannot take its place, or a signal.
+rm -f "$R/etc/systemd/system/karb-backup@.service" "$R"/usr/local/*bin/*.before-*
+old
+echo new-ctl >"$T/new/karb-ctl"
+cat >"$T/mv" <<STUB
+#!/bin/sh
+case "\$*" in
+*karb-job-runner.next*)
+	if [ -e "$T/fail-mv" ]; then rm "$T/fail-mv"; exit 1; fi
+	if [ -e "$T/kill-mv" ]; then rm "$T/kill-mv"; kill -TERM \$PPID; exit 0; fi
+	;;
+esac
+exec $(command -v mv) "\$@"
+STUB
+chmod 0755 "$T/mv"
+for how in fail kill; do
+	touch "$T/$how-mv"
+	check "a $how between two files fails the renewal" not env PATH="$T:$PATH" \
+		KARB_RENEW_ROOT="$R" KARB_SYSTEMCTL="$T/systemctl" KARB_RUNUSER="$T/runuser" \
+		bash "$here/karb-host-renew" "$T/new"
+	check "and leaves the old set ($how)" olds
+	rm -f "$R"/usr/local/*bin/*.before-*
+done
+
+chmod 0700 "$R/usr/local/sbin/karb-ctl"
+check "renew once" run "$T/new"
+stamp=$(sed -n 's/^  karb-host-renew --back //p' "$T/out")
+check "renew again with the same files" run "$T/new"
+check "says there is nothing to do" says 'nothing to renew'
+echo newer-ctl >"$T/new/karb-ctl"
+check "renew with another file" run "$T/new"
+check "--back to before the first" run --back "$stamp"
+check "gives the first files" olds
+check "with their own mode" test "$(stat -c %a "$R/usr/local/sbin/karb-ctl")" = 700
+
 echo "$passes passed, $fails failed"
 [ "$fails" = 0 ]

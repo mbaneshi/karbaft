@@ -81,43 +81,86 @@ check() {
 	echo "packs with sample data: $n"
 }
 
-# restore <stamp>: every file of that renewal back in its place.
+# stage <n> <file> [cp flags]: a whole copy beside the target, not yet in use.
+stage() {
+	local t
+	t=$(target "$1")
+	cp "${@:3}" -- "$2" "$t.next"
+}
+# Each staged file takes its place by a rename: never a half-written program.
+swap() {
+	local n t
+	for n in "${NAMES[@]}"; do
+		t=$(target "$n")
+		mv -f -- "$t.next" "$t"
+	done
+}
+# restore <stamp>: every file of that renewal back, as it was. All are copied
+# before any takes its place.
 restore() {
 	local stamp=$1 n t
 	for n in "${NAMES[@]}"; do
 		t=$(target "$n")
 		[[ -f $t.before-$stamp ]] || die "no file $t.before-$stamp"
 	done
-	fits_units "$(target karb-ctl).before-$stamp"
 	for n in "${NAMES[@]}"; do
-		t=$(target "$n")
-		install -m 0755 -- "$t.before-$stamp" "$t"
+		stage "$n" "$(target "$n").before-$stamp" -p
 	done
+	swap
+}
+
+# While a renewal is under way: whatever ends this script, the old files go
+# back.
+UNDER_WAY='' UNIT=''
+undo() {
+	local code=$?
+	[[ -n $UNDER_WAY ]] || return 0
+	local stamp=$UNDER_WAY
+	UNDER_WAY=''
+	trap '' INT TERM HUP
+	restore "$stamp"
+	"$SYSTEMCTL" restart "$UNIT" || true
+	echo "karb-host-renew: the renewal did not finish: the old files are back" >&2 || true
+	exit $((code ? code : 1))
 }
 
 renew() {
-	local dir=$1 n t u stamp
+	local dir=$1 n t stamp changed=''
 	have_files "$dir"
 	fits_units "$dir/karb-ctl"
-	u=$(unit)
-	[[ -n $u ]] || die 'no agent is running here: install it first (deploy/README.md, "Host agent")'
+	UNIT=$(unit)
+	[[ -n $UNIT ]] || die 'no agent is running here: install it first (deploy/README.md, "Host agent")'
 	for n in "${NAMES[@]}"; do
-		[[ -f $(target "$n") ]] || die "$(target "$n") is not installed: this renews, it does not install"
+		t=$(target "$n")
+		[[ -f $t ]] || die "$t is not installed: this renews, it does not install"
+		cmp -s -- "$dir/$n" "$t" || changed=1
 	done
-	stamp=$(date -u +%Y%m%d-%H%M%S)
+	# A second run must not put the new files over the way back.
+	if [[ -z $changed ]]; then
+		echo "nothing to renew: all three files are already these"
+		return
+	fi
+	while :; do
+		stamp=$(date -u +%Y%m%d-%H%M%S)
+		[[ -e $(target karb-agent).before-$stamp ]] || break
+		sleep 1
+	done
 	for n in "${NAMES[@]}"; do
 		t=$(target "$n")
 		cp -p -- "$t" "$t.before-$stamp"
 	done
 	for n in "${NAMES[@]}"; do
-		install -m 0755 -- "$dir/$n" "$(target "$n")"
+		stage "$n" "$dir/$n"
+		chmod 0755 -- "$(target "$n").next"
 	done
-	if ! self_test || ! "$SYSTEMCTL" restart "$u" || ! "$SYSTEMCTL" is-active --quiet "$u"; then
-		restore "$stamp"
-		"$SYSTEMCTL" restart "$u" || true
-		die "the new agent did not start: the old files are back"
-	fi
-	echo "renewed, $u restarted. To go back:"
+	echo "to go back: karb-host-renew --back $stamp"
+	UNDER_WAY=$stamp
+	swap
+	self_test || die "the new agent failed its self-test"
+	"$SYSTEMCTL" restart "$UNIT" || die "$UNIT did not restart"
+	"$SYSTEMCTL" is-active --quiet "$UNIT" || die "$UNIT is not running"
+	UNDER_WAY=''
+	echo "renewed, $UNIT restarted. To go back:"
 	echo "  karb-host-renew --back $stamp"
 }
 
@@ -125,6 +168,7 @@ back() {
 	local stamp=$1 u
 	[[ $stamp =~ ^[0-9]{8}-[0-9]{6}$ ]] || die "not a stamp: $stamp"
 	u=$(unit)
+	[[ ! -f $(target karb-ctl).before-$stamp ]] || fits_units "$(target karb-ctl).before-$stamp"
 	restore "$stamp"
 	# A stopped agent has no active unit: restart whichever is enabled.
 	if [[ -z $u ]]; then
@@ -136,6 +180,8 @@ back() {
 	echo "the files of $stamp are back, $u restarted"
 }
 
+trap undo EXIT
+trap 'exit 130' INT TERM HUP
 [[ -n $R || $(id -u) == 0 ]] || die 'run as root'
 case ${1:-} in
 --check) (($# == 2)) || die 'usage: karb-host-renew --check <dir>'; check "$2" ;;
