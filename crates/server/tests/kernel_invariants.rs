@@ -1228,6 +1228,7 @@ async fn prepare(w: &World, name: &str) -> Value {
                        "follow_up": "2099-01-01T05:30:00Z"})
             }
         }
+        "crm.first_contact.starters" => json!({}),
         "crm.stage_history" | "crm.payments" => json!({}),
         "crm.payment.record" => {
             crm_parents(w).await;

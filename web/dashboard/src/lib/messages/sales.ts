@@ -59,6 +59,20 @@ export const SALES = bilingual({
 	sentSaved: (title: string) => `تماس با «${title}» ثبت شد`,
 	contactRefused: 'ثبت نشد: برای این کسب‌وکار دیگر نباید تماس ثبت شود یا پیش‌تر ثبت شده است.',
 	noText: 'برای این صنف متنی ثبت نشده است.',
+	addTexts: 'متن‌های شروع را بساز',
+	addTextsHint: 'برای هر صنف یک متن پیش‌نویس ساخته می‌شود؛ پیش از فرستادن بخوانید و درستش کنید.',
+	senderBlank: 'به‌جای «[نام شما]» نام خودتان را بنویسید.',
+	/** The finder's trades; any other category is shown as it was written. */
+	trades: {
+		'dental clinic': 'دندان‌پزشکی',
+		'surveying office': 'دفتر نقشه‌برداری',
+		'engineering office': 'دفتر مهندسی',
+		salon: 'آرایشگاه و سالن',
+		restaurant: 'رستوران و کافه',
+		'law office': 'دفتر وکالت',
+		'mobile shop': 'فروشگاه موبایل',
+		'handicrafts shop': 'صنایع دستی'
+	} as Record<string, string>,
 	stepReason: 'چرا مناسب نیست؟',
 	stepReasonHint: 'چند کلمه. این کسب‌وکار «ردشده» می‌شود و دوباره پیدا نمی‌شود؛ با انتخاب قدمی دیگر برمی‌گردد.',
 	owner: 'مسئول',

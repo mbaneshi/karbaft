@@ -376,6 +376,9 @@ async fn rules(
     if do_not_contact(conn, biz_id, contact).await? {
         return Ok(Err("do_not_contact"));
     }
+    if rejected(conn, biz_id).await? {
+        return Ok(Err("business_rejected"));
+    }
     if contact.is_some_and(|c| c.business != biz_id) {
         return Ok(Err("contact_mismatch"));
     }
@@ -414,6 +417,45 @@ async fn rules(
 }
 
 /// Whether the business, or the contact when there is one, said no.
+/// Whether the business was judged not suitable or otherwise rejected.
+async fn rejected(conn: &mut SqliteConnection, business: &str) -> Result<bool, CommandError> {
+    let (data, _) = fetch_ref(conn, SQL_BUSINESS, business).await?;
+    Ok(data["verification"] == json!(crate::Verification::Rejected))
+}
+
+/// Rejects every message of the business that has not gone yet.
+pub(crate) async fn withdraw_waiting(
+    tx: &mut Tx,
+    ctx: &Ctx,
+    business: &str,
+) -> Result<(), CommandError> {
+    let waiting: Vec<(String,)> = sqlx::query_as(
+        "SELECT d.id FROM crm_crm_outreach_draft d
+         JOIN crm_crm_opportunity o ON o.id = json_extract(d.data, '$.opportunity')
+         WHERE json_extract(o.data, '$.business') = ?
+           AND json_extract(d.data, '$.state') IN ('draft', 'approved')",
+    )
+    .bind(business)
+    .fetch_all(tx.conn())
+    .await
+    .map_err(other)?;
+    for (id,) in waiting {
+        let (data, version) = fetch_ref(tx.conn(), SQL_DRAFT, &id).await?;
+        let draft: OutreachDraft = parse(&data)?;
+        let reason = crate::pulse::keep_followup_marker(&draft.reason, "مناسب نیست".to_owned());
+        set_draft(
+            tx,
+            ctx,
+            &id,
+            data,
+            version,
+            json!({"state": "rejected", "reason": reason, "decided_at": now(ctx)}),
+        )
+        .await?;
+    }
+    Ok(())
+}
+
 async fn do_not_contact(
     conn: &mut SqliteConnection,
     business: &str,
@@ -441,6 +483,7 @@ fn queued_body(channel: Channel, body: &str, settings: &OutreachSettings) -> Str
 fn refusal_label(code: &str) -> &str {
     match code {
         "do_not_contact" => "درخواست عدم تماس",
+        "business_rejected" => "مناسب نیست",
         "cold_sms_disabled" => "پیامک سرد خاموش است",
         "needs_mobile" => "موبایل معتبر ندارد",
         "needs_bale_id" => "شناسهٔ بله ندارد",
@@ -884,19 +927,26 @@ impl Command for MarkSentOutreach {
             None => None,
         };
         let biz = opp["business"].as_str().unwrap_or("").to_owned();
-        if do_not_contact(tx.conn(), &biz, contact.as_ref()).await? {
+        let no = if do_not_contact(tx.conn(), &biz, contact.as_ref()).await? {
+            Some("do_not_contact")
+        } else if rejected(tx.conn(), &biz).await? {
+            Some("business_rejected")
+        } else {
+            None
+        };
+        if let Some(code) = no {
             activity(
                 &mut tx,
                 ctx,
                 &draft.opportunity,
                 "note",
-                &format!("ارسال رد شد: {}", refusal_label("do_not_contact")),
+                &format!("ارسال رد شد: {}", refusal_label(code)),
                 &draft.asset_tag,
                 None,
             )
             .await?;
             tx.commit().await?;
-            return Ok(refused("do_not_contact"));
+            return Ok(refused(code));
         }
         set_draft(
             &mut tx,

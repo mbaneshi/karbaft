@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { NETWORK_ERROR, Problem } from '$lib/api';
-	import { markContacted, prepareFirstContact, type ContactWay } from '$lib/api/crm';
+	import { addStarterTexts, markContacted, prepareFirstContact, type ContactWay } from '$lib/api/crm';
 	import { Button, DatePicker, Select } from '$lib/components';
 	import Field from '$lib/components/Field.svelte';
 	import { problemMessage } from '$lib/messages';
@@ -27,10 +27,10 @@
 	const message = (e: unknown) => (e instanceof Problem ? problemMessage(e) : NETWORK_ERROR);
 	const ways = $derived(Object.entries(SALES.ways).map(([value, label]) => ({ value, label })));
 
-	$effect(() => {
-		const id = opportunity;
-		day = dayIn(new Date(Date.now() + 3 * 86_400_000), tz);
-		prepareFirstContact(id).then(
+	const unnamed = $derived(text.includes('[نام شما]'));
+
+	function load(id: string) {
+		return prepareFirstContact(id).then(
 			(r) => {
 				if ('text' in r) {
 					text = r.text;
@@ -39,7 +39,25 @@
 			},
 			(e) => (failure = message(e))
 		);
+	}
+
+	$effect(() => {
+		day = dayIn(new Date(Date.now() + 3 * 86_400_000), tz);
+		void load(opportunity);
 	});
+
+	async function starters() {
+		busy = true;
+		failure = '';
+		try {
+			await addStarterTexts();
+			await load(opportunity);
+		} catch (e) {
+			failure = message(e);
+		} finally {
+			busy = false;
+		}
+	}
 
 	async function copy() {
 		try {
@@ -53,7 +71,7 @@
 	}
 
 	async function sent() {
-		if (!text.trim() || !day || busy) return;
+		if (!text.trim() || unnamed || !day || busy) return;
 		busy = true;
 		failure = '';
 		try {
@@ -69,7 +87,10 @@
 </script>
 
 {#if box === 'no-text'}
-	<p class="note">{SALES.noText}</p>
+	<p class="note">{SALES.noText} {SALES.addTextsHint}</p>
+	<div class="row">
+		<Button loading={busy} onclick={() => void starters()}>{SALES.addTexts}</Button>
+	</div>
 {:else if box === 'ready'}
 	<section class="first" data-testid="first-contact" aria-labelledby="sales-first">
 		<h3 id="sales-first">{SALES.firstContact}</h3>
@@ -78,14 +99,15 @@
 				<textarea id={c.id} class="kit-input" rows="8" maxlength={1800} aria-describedby={c.describedby} bind:value={text} bind:this={area}></textarea>
 			{/snippet}
 		</Field>
+		{#if unnamed}<p class="note">{SALES.senderBlank}</p>{/if}
 		<div class="row">
-			<Button onclick={() => void copy()}>{SALES.copy}</Button>
+			<Button disabled={unnamed} onclick={() => void copy()}>{SALES.copy}</Button>
 			<span aria-live="polite">{note}</span>
 		</div>
 		<Select id="sales-first-way" label={SALES.way} options={ways} bind:value={way} />
 		<DatePicker id="sales-first-day" label={SALES.followUpDay} bind:value={day} />
 		<div class="row">
-			<Button variant="primary" loading={busy} disabled={!text.trim() || !day} onclick={() => void sent()}>{SALES.iSent}</Button>
+			<Button variant="primary" loading={busy} disabled={!text.trim() || unnamed || !day} onclick={() => void sent()}>{SALES.iSent}</Button>
 		</div>
 	</section>
 {/if}

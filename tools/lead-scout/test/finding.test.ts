@@ -23,6 +23,12 @@ describe("the one-sentence finding", () => {
     for (const status of ["error", "not_html", "robots_disallowed"] as const)
       expect(say("salon", "https://a.test/", look({ status, mobile_viewport: false }))).toStartWith(FINDINGS.not_checked);
   });
+  test("why a site was not seen is said when that is itself a fact, and before any gap", () => {
+    for (const why of ["unreachable", "slow", "refused", "certificate"] as const)
+      expect(say("salon", "https://a.test/", look({ status: "error", why, mobile_viewport: false }))).toStartWith(FINDINGS[why]);
+    expect(say("salon", "https://a.test/", look({ why: "certificate", https: false }))).toStartWith(FINDINGS.certificate);
+    expect(FINDINGS.unreachable).toContain("از دستگاه ما");
+  });
   test("one gap, the phone page first, then the secure connection, then booking", () => {
     const all = { mobile_viewport: false, https: false, booking_hint: false };
     expect(say("salon", "https://a.test/", look(all))).toStartWith(FINDINGS.no_phone_page);

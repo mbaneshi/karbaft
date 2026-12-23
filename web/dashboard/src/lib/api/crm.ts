@@ -86,3 +86,6 @@ export const prepareFirstContact = (opportunity: string) =>
 /** A person's record that they made the first contact. */
 export const markContacted = (opportunity: string, way: ContactWay, text: string, followUp: string) =>
 	runCommand<Refusable<{ next_follow_up: string }>>('crm.first_contact.sent', { opportunity, way, text, follow_up: followUp });
+
+/** Starting texts for the first contact, added as drafts to edit. */
+export const addStarterTexts = () => runCommand<{ added: number }>('crm.first_contact.starters', {});

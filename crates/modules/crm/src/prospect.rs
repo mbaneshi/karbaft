@@ -233,6 +233,10 @@ pub struct ProspectInput {
     /// The qualifier's notes for the deal.
     #[serde(default)]
     pub plan: Option<PlanInput>,
+    /// Only update a business the site already has: one it does not have is
+    /// skipped, so what a person erased does not come back.
+    #[serde(default)]
+    pub update_only: bool,
 }
 
 const DEFAULT_MIN_SCORE: i64 = 25;
@@ -899,6 +903,9 @@ async fn file_one(
                     score = data["score"].as_i64();
                 }
                 (id, "updated")
+            }
+            Known::New if input.update_only => {
+                return Ok(json!({"outcome": "skipped", "reason": "gone"}));
             }
             Known::New => {
                 let (id, _) = tx

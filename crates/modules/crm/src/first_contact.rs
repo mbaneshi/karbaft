@@ -8,20 +8,24 @@
 //! the sample's address. A line naming `{finding}` or `{sample}` is left out
 //! when there is nothing to put in it.
 
+use crate::assess::choose;
 use crate::outreach::{SQL_BUSINESS, SQL_OPPORTUNITY, TS, activity, fetch, other};
 use crate::payments::person;
 use crate::prospect::current_sentence;
-use crate::{NextStep, Opportunity, Verification};
+use crate::{GrowthAsset, NextStep, Verification};
 use chrono::{DateTime, Utc};
 use karb_core::sdk::{
-    Autonomy, Command, CommandError, Ctx, Db, Entity, SqliteConnection, Value, async_trait, json,
-    sqlx,
+    Autonomy, Command, CommandError, Ctx, Db, Entity, SqliteConnection, Value, anyhow, async_trait,
+    json, sqlx,
 };
 use schemars::JsonSchema;
 use serde::Deserialize;
 
 /// Room for the header line inside an activity's summary.
 const MAX_TEXT: usize = 1800;
+
+/// Where a text names the sender and the person has not yet written it in.
+pub const SENDER_BLANK: &str = "[نام شما]";
 
 /// Why this deal gets no box. A "no" comes first.
 async fn closed_to_contact(
@@ -106,7 +110,8 @@ fn fill(template: &str, business: &str, finding: Option<&str>, sample: Option<&s
         .filter(|line| !(finding.is_none() && line.contains("{finding}")))
         .filter(|line| !(sample.is_none() && line.contains("{sample}")))
         .map(|line| {
-            line.replace("{finding}", finding.unwrap_or(""))
+            line.replace("{sender}", SENDER_BLANK)
+                .replace("{finding}", finding.unwrap_or(""))
                 .replace("{sample}", sample.unwrap_or(""))
                 .replace("{business}", business)
         })
@@ -241,6 +246,9 @@ impl Command for Sent {
         if text.is_empty() || text.chars().count() > MAX_TEXT {
             return Ok(json!({"refused": "text_missing_or_long"}));
         }
+        if text.contains(SENDER_BLANK) {
+            return Ok(json!({"refused": "sender_missing"}));
+        }
         let Ok(at) = DateTime::parse_from_rfc3339(input.follow_up.trim()) else {
             return Ok(json!({"refused": "date_invalid"}));
         };
@@ -264,16 +272,61 @@ impl Command for Sent {
             Some(&next),
         )
         .await?;
-        // Read again: logging the activity may have moved the deal.
-        let (mut deal, version) = fetch(tx.conn(), SQL_OPPORTUNITY, &input.opportunity)
-            .await?
-            .ok_or(CommandError::EntityNotFound)?;
-        deal["next_step"] = json!(NextStep::FollowUp);
-        deal["next_follow_up"] = json!(next);
-        tx.update(ctx, Opportunity::TYPE, &input.opportunity, deal, version)
-            .await?;
+        // Contact was made: the deal moves forward, never back.
+        let mut also = vec![("next_follow_up", json!(next))];
+        if matches!(
+            deal["stage"].as_str(),
+            Some("discovered" | "qualified" | "demo_prepared" | "ready_for_contact")
+        ) {
+            also.push(("stage", json!("contacted")));
+        }
+        choose(
+            &mut tx,
+            ctx,
+            &input.opportunity,
+            NextStep::FollowUp,
+            "",
+            &also,
+        )
+        .await?;
         tx.commit().await?;
         Ok(json!({"next_follow_up": next}))
+    }
+}
+
+/// The same texts `sites/first-contact/pack.json` applies (a test holds them equal).
+const STARTERS: &str = include_str!("first_contact_texts.json");
+
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct StartersInput {}
+
+pub struct Starters {
+    pub db: Db,
+}
+
+#[async_trait]
+impl Command for Starters {
+    const NAME: &'static str = "crm.first_contact.starters";
+    const DESCRIPTION: &'static str = "A person adds starting texts for the first contact, one per trade and a general one, as drafts to edit. A tag that already has a message is left alone. Sends nothing.";
+    const PERMISSION: &'static str = "crm_growth_asset:write";
+    const AUTONOMY: Autonomy = Autonomy::Never;
+    type Input = StartersInput;
+    type Output = Value;
+
+    async fn execute(&self, ctx: &Ctx, _: StartersInput) -> Result<Value, CommandError> {
+        person(ctx, Self::NAME)?;
+        let texts: Vec<Value> = serde_json::from_str(STARTERS).map_err(anyhow::Error::from)?;
+        let mut tx = self.db.write(Self::NAME).await?;
+        let mut added = 0;
+        for data in texts {
+            let tag = data["tag"].as_str().unwrap_or("");
+            if asset(tx.conn(), "message", tag).await?.is_none() {
+                tx.create(ctx, GrowthAsset::TYPE, data).await?;
+                added += 1;
+            }
+        }
+        tx.commit().await?;
+        Ok(json!({"added": added}))
     }
 }
 

@@ -21,6 +21,7 @@ import { NO_FILTERS, applyEdit, deals, editOf, editValid, missingOwnerOrAction, 
 import { menu } from './menu';
 import { SALES } from '$lib/messages/sales';
 import Sales from './+page.svelte';
+import opportunitySchema from './opportunity.schema.json';
 
 type D = Record<string, unknown>;
 const row = (id: string, data: D): EntityRow => ({ id, version: 1, data });
@@ -430,6 +431,42 @@ describe('first contact', () => {
 		await openDeal();
 		await waitFor(() => expect(commands.runCommand).toHaveBeenCalledWith('crm.first_contact.prepare', { opportunity: 'o1' }));
 		expect(screen.queryByTestId('first-contact')).toBeNull();
+	});
+
+	it('offers starter texts when the trade has none, then shows the text', async () => {
+		setup({}, opportunitySchema.properties);
+		let added = false;
+		vi.mocked(commands.runCommand).mockImplementation((async (name: string) => {
+			if (name === 'crm.payments') return { payments: [] };
+			if (name === 'crm.first_contact.starters') return ((added = true), { added: 9 });
+			return added ? { text: '[نام شما] هستم' } : { refused: 'no_text' };
+		}) as never);
+		await openDeal();
+		await fireEvent.click(await screen.findByRole('button', { name: SALES.addTexts }));
+		const box = await screen.findByTestId('first-contact');
+		// Nothing goes out without the sender's name.
+		expect(within(box).getByRole('button', { name: SALES.iSent })).toBeDisabled();
+		expect(within(box).getByRole('button', { name: SALES.copy })).toBeDisabled();
+		await fireEvent.input(within(box).getByLabelText(SALES.firstText, { exact: false }), { target: { value: 'سارا هستم' } });
+		expect(within(box).getByRole('button', { name: SALES.iSent })).toBeEnabled();
+	});
+
+	it('shows a trade the finder knows in Persian and any other as written', async () => {
+		setup({ crm_business: [row('b1', { name: 'الف', category: 'dental clinic', city: 'شیراز' }), row('b3', { name: 'ج', category: 'گل‌فروشی', city: 'شیراز' })] });
+		render(Sales);
+		const table = await screen.findByTestId('deals');
+		expect(within(table).getAllByText('دندان‌پزشکی').length).toBeGreaterThan(0);
+		expect(within(table).getAllByText('گل‌فروشی').length).toBeGreaterThan(0);
+		expect(within(table).queryByText('dental clinic')).toBeNull();
+	});
+
+	it('offers the next steps from the schema the server really sends', async () => {
+		setup({}, opportunitySchema.properties);
+		answer({ text: 'x' });
+		const dialog = await openDeal();
+		await fireEvent.pointerDown(within(dialog).getByLabelText(SALES.nextStep), { button: 0, pointerType: 'mouse' });
+		const labels = opportunitySchema.properties.next_step['x-labels'];
+		for (const name of labels) expect(await screen.findByRole('option', { name })).toBeInTheDocument();
 	});
 
 	it('asks for nothing before a next step is chosen', async () => {

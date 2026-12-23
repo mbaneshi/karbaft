@@ -88,6 +88,7 @@
 	const stageLabels = $derived(enumLabels(info?.crm_opportunity, 'stage'));
 	const kindLabels = $derived(enumLabels(info?.crm_activity, 'kind'));
 	const tz = $derived(siteTz(info?.crm_opportunity));
+	const tradeName = (c: string) => SALES.trades[c] ?? c;
 	const all = $derived<Deal[] | null>(rows ? deals(rows.opps, rows.businesses, rows.activities, now, tz, rows.payments, rows.contacts) : null);
 	// The stage chips count what the other filters leave, so a chip never promises rows it cannot show.
 	const beforeStage = $derived(all ? all.filter((d) => matches(d, { ...filters, stage: '' })) : []);
@@ -96,7 +97,7 @@
 	const cityOptions = $derived([{ value: '', label: SALES.allCities }, ...distinct(all ?? [], 'city').map((c) => ({ value: c, label: c }))]);
 	const categoryOptions = $derived([
 		{ value: '', label: SALES.allCategories },
-		...distinct(all ?? [], 'category').map((c) => ({ value: c, label: c }))
+		...distinct(all ?? [], 'category').map((c) => ({ value: c, label: tradeName(c) }))
 	]);
 	const filtered = $derived(filters.stage !== '' || filters.city !== '' || filters.category !== '' || filters.query.trim() !== '' || filters.dueOnly || filters.gapsOnly);
 	// The two fields exist on a site once its CRM has them; until then they are neither shown nor written.
@@ -191,7 +192,7 @@
 							<th scope="row">
 								<a href="{base}/e/crm_opportunity/{encodeURIComponent(d.id)}">{d.business || d.title}</a>
 								{#if d.business && d.title}<span class="sub">{d.title}</span>{/if}
-								{#if d.category}<span class="sub">{d.category}</span>{/if}
+								{#if d.category}<span class="sub">{tradeName(d.category)}</span>{/if}
 								<!-- On a phone the stage column is off screen; it is said here instead. -->
 								<span class="sub phone-stage" data-testid="phone-stage">{stageLabel(stageLabels, d.stage, CRM.legacyMark)}</span>
 								{#if d.unverified}<span class="phone-stage"><Badge tone="warning">{SALES.unverified}</Badge></span>{/if}
