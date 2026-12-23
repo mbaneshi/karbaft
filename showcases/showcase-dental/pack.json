@@ -288,7 +288,8 @@
                         "type": "contact",
                         "props": {
                           "address": "{{address|شیراز، بلوار معالی‌آباد، ساختمان نمونه، طبقهٔ دوم (نشانی نمونه)}}",
-                          "map_href": "{{map_link?}}"
+                          "map_href": "{{map_link?}}",
+                          "phone": "{{phone|071-00000000}}"
                         }
                       },
                       {
@@ -1034,7 +1035,7 @@
                     "props": {
                       "title": "نشانی و تماس",
                       "address": "{{address|خیابان نمونه، ساختمان پزشکان نمونه، طبقهٔ ۲ (نشانی نمونه)}}",
-                      "phone": "{{phone?}}",
+                      "phone": "{{phone|071-00000000}}",
                       "mobile": "{{mobile|0900-000-0000}}",
                       "map_href": "{{map_link?}}"
                     },

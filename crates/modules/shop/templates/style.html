@@ -10,6 +10,8 @@
 .shop-card .price { margin-block-start: auto; white-space: normal; }
 .shop-state { margin: 0; font-size: var(--font-size-sm); color: var(--color-text-muted); }
 .shop-state-in { color: var(--color-state-success); }
+/* The success colour is drawn for a light page. On any other surface (the brand, the dark, a tone or a blend) the state reads in the surface's own text colour, which every band's pair keeps at 4.5:1 or more. */
+[data-band]:not([data-band="light"], [data-band="muted"]) .shop-state-in { color: var(--color-text-default); font-weight: 700; }
 .shop-services { margin-block-start: var(--space-gap-section); }
 .shop-services > :is(h2, h3) { margin: 0; }
 .shop-services > p { margin: 0 0 var(--space-gap-stack); }
