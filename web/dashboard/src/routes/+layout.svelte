@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { setReadOnly } from '$lib/readOnly';
 	import '$lib/tokens/tokens.css';
 	import '$lib/components/kit.css';
 	import '$lib/components/overlays.css';
@@ -50,6 +51,7 @@
 		const [, first, second] = path.split('/');
 		return readOnlyModules.find((m) => (first === 'e' ? m.entities.some((e) => e.type === second) : m.id === first));
 	});
+	setReadOnly(() => !!lockedHere);
 	const crumbs = $derived.by((): Crumb[] => {
 		const entry = currentEntry(menu, path);
 		const home: Crumb = { label: siteName, href: `${base}/` };

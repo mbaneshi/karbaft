@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Write from '$lib/Write.svelte';
 	import { goto } from '$app/navigation';
 	import { base } from '$app/paths';
 	import { NETWORK_ERROR, Problem } from '$lib/api';
@@ -101,7 +102,7 @@
 	{#snippet actions()}
 		<Button icon="table" onclick={() => goto(`${base}/appointments/all`)}>{APPT.allBookings}</Button>
 		<Button icon="settings" onclick={() => goto(`${base}/appointments/settings`)}>{APPT.settings}</Button>
-		<Button variant="primary" icon="plus" disabled={off} onclick={() => (creating = true)}>{APPT.newBooking}</Button>
+		<Write><Button variant="primary" icon="plus" disabled={off} onclick={() => (creating = true)}>{APPT.newBooking}</Button></Write>
 	{/snippet}
 </PageHeader>
 
@@ -145,6 +146,7 @@
 							<p class="meta">{b.service}</p>
 							<p class="meta" dir="auto">{APPT.phone(b.mobile)}{b.tracking_code ? ` · ${APPT.tracking(b.tracking_code)}` : ''}</p>
 							{#if b.allowed.length || b.movable}
+<Write>
 								<div class="moves">
 									{#each b.allowed as s (s)}
 										<Button variant={s === 'cancelled' ? 'danger' : 'secondary'} disabled={busy === b.id} onclick={() => move(b.id, s)}>{label(s)}</Button>
@@ -156,6 +158,7 @@
 											}}>{APPT.move}</Button>
 									{/if}
 								</div>
+							</Write>
 							{/if}
 						</article>
 					{:else}

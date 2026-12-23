@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Write from '$lib/Write.svelte';
 	import { onMount } from 'svelte';
 	import { base } from '$app/paths';
 	import { NETWORK_ERROR, Problem } from '$lib/api';
@@ -216,6 +217,7 @@
 					{#if moneyCase(data) === 'paid'}<p class="warn">{ORDERS.refundNote}</p>{/if}
 				{/if}
 				{#if refused}<p class="warn" role="alert">{refused}</p>{/if}
+				<Write>
 				{#if !writer}
 					<p class="muted">{ORDERS.readOnly}</p>
 				{:else}
@@ -260,6 +262,7 @@
 						</div>
 					{/if}
 				{/if}
+				</Write>
 			</section>
 
 			<section class="card" aria-labelledby="o-pay">

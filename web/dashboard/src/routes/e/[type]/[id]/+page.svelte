@@ -13,7 +13,7 @@
 	import { createEntity, deleteEntity, getEntity, listEntities, revisions as fetchRevisions, updateEntity } from '$lib/api/entities';
 	import { modules } from '$lib/api/modules';
 	import { readOnly, usable } from '$lib/moduleState';
-	import RecordView from './RecordView.svelte';
+	import RecordView from '$lib/RecordView.svelte';
 	import { runCommand } from '$lib/api/commands';
 	import { setContext } from 'svelte';
 	import { PAGE_JOURNAL, PageJournal, asFormProblem, pageChange, withSectionIds, type Doc } from '$lib/pageOps';
