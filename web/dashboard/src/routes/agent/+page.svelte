@@ -80,7 +80,7 @@
 	});
 </script>
 
-<PageHeader title={AGENT.nav} description={AGENT.intro}>
+<PageHeader title={AGENT.nav} description={AGENT.intro} foldGuide={count > 0}>
 	{#snippet actions()}
 		{#if count}<Button icon="plus" onclick={() => chat?.startOver()} disabled={busy}>{AGENT.newConversation}</Button>{/if}
 	{/snippet}
@@ -111,10 +111,12 @@
 			{#snippet under(id)}
 				{@const c = card(id)}
 				{#if c}
-					<ChangesetCard changeset={c} previewLink={!shown(c)} ondecided={(s) => decided(id, s)} />
-					{#if !wide && pageOf(c)}
-						<Button onclick={() => (sheet = id)}>{PAGE_CONVERSATION.openProposal}</Button>
-					{/if}
+					<ChangesetCard
+						changeset={c}
+						previewLink={!shown(c)}
+						onpreview={!wide && pageOf(c) ? () => (sheet = id) : undefined}
+						ondecided={(s) => decided(id, s)}
+					/>
 				{/if}
 			{/snippet}
 		</Conversation>

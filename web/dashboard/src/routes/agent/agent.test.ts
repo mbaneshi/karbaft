@@ -2,6 +2,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('$app/paths', () => ({ base: '' }));
+vi.mock('$app/state', () => ({ page: { url: new URL('http://localhost/agent'), params: {} } }));
 vi.mock('$lib/api/agent', async (orig) => {
 	const real = await orig<typeof import('$lib/api/agent')>();
 	return { ...real, chat: vi.fn(), conversation: vi.fn(), changesets: vi.fn(), changeset: vi.fn(), changesetPreview: vi.fn() };
@@ -11,6 +12,7 @@ import * as api from '$lib/api/agent';
 import { Problem } from '$lib/api';
 import { AGENT, AGENT_EXAMPLES } from '$lib/messages/agent';
 import { PAGE_CONVERSATION } from '$lib/messages/pageConversation';
+import { GUIDE_UI } from '$lib/messages/guides';
 import Page from './+page.svelte';
 
 beforeEach(() => {
@@ -164,7 +166,12 @@ describe('a proposal stands under the reply that made it', () => {
 		// One control for one wish: the card's own link is not offered beside the button.
 		expect(screen.queryByRole('link', { name: new RegExp(`^${AGENT.preview}`) })).toBeNull();
 		expect(api.changesetPreview).not.toHaveBeenCalled();
-		await fireEvent.click(screen.getByRole('button', { name: PAGE_CONVERSATION.openProposal }));
+		const press = screen.getByRole('button', { name: PAGE_CONVERSATION.openProposal });
+		const approve = screen.getByRole('button', { name: AGENT.approve });
+		// In the card, in the row with approve and refuse, approve first.
+		expect(press.parentElement).toBe(approve.parentElement);
+		expect(approve.compareDocumentPosition(press) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+		await fireEvent.click(press);
 		expect(await screen.findByRole('dialog')).toBeInTheDocument();
 		expect(screen.getByRole('link', { name: new RegExp(AGENT.previewTab) })).toHaveAttribute('href', expect.stringContaining('cs1'));
 		await waitFor(() => expect(api.changesetPreview).toHaveBeenCalledWith('cs1', 'p1', expect.anything()));
@@ -179,3 +186,20 @@ describe('a proposal stands under the reply that made it', () => {
 		expect(screen.queryByRole('link', { name: new RegExp(`^${AGENT.preview}`) })).toBeNull();
 	});
 });
+
+describe('the guide while a conversation runs', () => {
+	it('folds to one line once there is a message, opens on a press, and remembers nothing', async () => {
+		localStorage.clear();
+		vi.mocked(api.chat).mockResolvedValue({ conversation_id: 'k1', reply: 'سلام!', changeset_id: null });
+		render(Page);
+		expect(screen.getByRole('region', { name: GUIDE_UI.what })).toBeInTheDocument();
+		const box = screen.getByRole('textbox');
+		await fireEvent.input(box, { target: { value: 'سلام' } });
+		await fireEvent.keyDown(box, { key: 'Enter' });
+		await waitFor(() => expect(screen.queryByRole('region', { name: GUIDE_UI.what })).toBeNull());
+		expect(localStorage.length).toBe(0);
+		await fireEvent.click(screen.getByRole('button', { name: GUIDE_UI.what }));
+		expect(screen.getByRole('region', { name: GUIDE_UI.what })).toBeInTheDocument();
+	});
+});
+
