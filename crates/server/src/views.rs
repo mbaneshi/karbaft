@@ -70,7 +70,7 @@ pub fn reads() -> [(&'static str, ReadDecl); 7] {
                 filters: &["table", "q"],
                 fields: &[],
                 route: "GET /v1/daftar/tables/{table}/rows",
-                permission: "signed in, and <type>:read on an entity table",
+                permission: "signed in; <type>:read on an entity table, data:read on any other",
             },
         ),
         (
@@ -82,7 +82,7 @@ pub fn reads() -> [(&'static str, ReadDecl); 7] {
                 filters: &["table", "key"],
                 fields: &[],
                 route: "GET /v1/daftar/tables/{table}/rows/{key}",
-                permission: "signed in, and <type>:read on an entity table",
+                permission: "signed in; <type>:read on an entity table, data:read on any other",
             },
         ),
         // The operator home's reads (#804): each one item whose fields the
