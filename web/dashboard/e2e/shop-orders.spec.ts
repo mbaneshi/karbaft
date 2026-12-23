@@ -113,12 +113,13 @@ async function mock(page: Page, m: Mock = {}): Promise<Seen> {
 	await page.route('**/v1/modules', (route) => route.fulfill({ json: [SHOP] }));
 	await page.route('**/v1/commands/shop_order.*', (route) => {
 		const name = new URL(route.request().url()).pathname.split('/v1/commands/')[1];
-		if (name === 'shop_order.waiting') return route.fulfill({ json: { new: orders.filter((o) => o.data.state === 'new').length, payment_claimed: 1, oldest_hours: 3 } });
+		if (name === 'shop_order.waiting') return route.fulfill({ json: { new: orders.filter((o) => o.data.state === 'new').length, payment_claimed: 2, oldest_hours: 3 } });
 		const input = route.request().postDataJSON();
 		seen.commands.push({ name, input });
 		const target = orders.find((o) => o.id === input.id)!;
 		if (name === 'shop_order.confirm_payment') target.data.payment_state = 'paid';
 		if (name === 'shop_order.set_state') target.data.state = input.state;
+		if (name === 'shop_order.close_money') target.data.payment_state = input.outcome === 'returned' ? 'refunded' : 'unpaid';
 		if (name === 'shop_order.cancel') {
 			target.data.state = 'cancelled';
 			target.data.cancel_reason = input.reason;
@@ -196,9 +197,10 @@ test('the three queues and the state filter narrow the list; the address stays b
 	await expect(rows(page).first()).toContainText('۱۰۰۶');
 	await page.getByRole('button', { name: 'تازه (۲)' }).click();
 	await expect(rows(page)).toHaveCount(2);
-	await page.getByRole('button', { name: 'بررسی پرداخت (۱)' }).click();
-	await expect(rows(page)).toHaveCount(1);
+	await page.getByRole('button', { name: 'بررسی پرداخت (۲)' }).click();
+	await expect(rows(page)).toHaveCount(2);
 	await expect(rows(page).first()).toContainText('خریدار می‌گوید پرداخت کرده');
+	await expect(rows(page).nth(1)).toContainText('پول رسیده؛ باید برگردانید');
 	await page.getByRole('button', { name: 'برای ارسال (۲)' }).click();
 	await expect(rows(page)).toHaveCount(2);
 	await page.getByRole('combobox', { name: 'وضعیت سفارش' }).click();
@@ -237,8 +239,8 @@ test('on a phone: money confirmed, the order moved, and the history and title ho
 	await page.getByRole('button', { name: 'تأیید سفارش' }).click();
 	await expect(page.getByRole('button', { name: 'بسته‌بندی شد' })).toBeVisible();
 	expect(seen.commands).toEqual([
-		{ name: 'shop_order.confirm_payment', input: { id: 'o1006' } },
-		{ name: 'shop_order.set_state', input: { id: 'o1006', state: 'confirmed' } }
+		{ name: 'shop_order.confirm_payment', input: { id: 'o1006', seen_state: 'new', seen_payment: 'claimed' } },
+		{ name: 'shop_order.set_state', input: { id: 'o1006', state: 'confirmed', seen_state: 'new', seen_payment: 'paid' } }
 	]);
 });
 
@@ -255,8 +257,27 @@ test('cancelling asks for a reason, from the keyboard', async ({ page, external 
 	await dialog.getByRole('textbox', { name: 'دلیل لغو' }).fill('خریدار منصرف شد');
 	await page.keyboard.press('Enter');
 	await expect(dialog).toHaveCount(0);
-	expect(seen.commands).toEqual([{ name: 'shop_order.cancel', input: { id: 'o1006', reason: 'خریدار منصرف شد' } }]);
+	expect(seen.commands).toEqual([{ name: 'shop_order.cancel', input: { id: 'o1006', reason: 'خریدار منصرف شد', seen_state: 'new', seen_payment: 'claimed' } }]);
 	await expect(page.getByText('دلیل لغو: خریدار منصرف شد').first()).toBeVisible();
+	// The claim outlives the order: it is still to be checked.
+	await expect(page.getByRole('button', { name: 'پول را برگرداندم' })).toBeVisible();
+	await expect(page.getByRole('button', { name: 'پولی نرسیده بود' })).toBeVisible();
+});
+
+test('on a phone: the money of a cancelled order is returned with its day, and the case closes', async ({ page, external }) => {
+	void external;
+	await page.setViewportSize({ width: 360, height: 780 });
+	const seen = await show(page, 'order-cancelled', 'light');
+	await page.getByRole('button', { name: 'پول را برگرداندم' }).click();
+	const dialog = page.getByRole('dialog', { name: 'برگشت پول ثبت شود؟' });
+	expect((await new AxeBuilder({ page }).include('[role="dialog"]').analyze()).violations).toEqual([]);
+	await dialog.getByRole('button', { name: 'ثبت شود' }).click();
+	await expect(dialog).toHaveCount(0);
+	await expect(page.getByRole('button', { name: 'پول را برگرداندم' })).toHaveCount(0);
+	expect(seen.commands).toEqual([
+		{ name: 'shop_order.close_money', input: { id: 'o1001', outcome: 'returned', day: expect.stringMatching(/^\d{4}-\d\d-\d\d$/), seen_state: 'cancelled', seen_payment: 'paid' } }
+	]);
+	await expect(page.getByText('بازپرداخت شد').first()).toBeVisible();
 });
 
 test('a person without the permission is told so, and gets no count', async ({ page, external }) => {
