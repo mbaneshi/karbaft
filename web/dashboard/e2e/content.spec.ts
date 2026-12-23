@@ -685,6 +685,9 @@ test('page editor on a site without the assistant: opens on the form, the chat s
 	await mock(page, {
 		'GET /v1/site/info': { site_name: 'کافه نمونه', operator_name: 'ارائه‌دهندهٔ سرویس', bale_bot: true, assistant: false }
 	});
+	// Tall enough for the whole page: a full-page picture changes the window for a
+	// moment, the layout switches, and the preview is drawn again under the picture.
+	await page.setViewportSize({ width: 1280, height: 1460 });
 	await open(page, '/e/page/about', 'light');
 	await settle(page);
 	const ways = page.getByRole('group', { name: 'شیوهٔ ویرایش' });
@@ -694,7 +697,7 @@ test('page editor on a site without the assistant: opens on the form, the chat s
 	await expect(page.getByRole('textbox', { name: 'پیام شما' })).toHaveCount(0);
 	// The preview draws after the form: the picture waits for it.
 	await expect(page.frameLocator('iframe').getByRole('heading', { name: 'درباره ما' })).toBeVisible();
-	await expect(page).toHaveScreenshot('page-editor-no-assistant-1280-light.png', { fullPage: true });
+	await expect(page).toHaveScreenshot('page-editor-no-assistant-1280-light.png');
 });
 
 for (const size of SIZES) {

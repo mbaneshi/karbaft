@@ -72,6 +72,23 @@ async fn set(state: &AppState, group: &str, value: Value) {
         .unwrap_or_else(|e| panic!("{group}: {e:?}"));
 }
 
+/// The footer names the privacy notice only once its page is published.
+async fn publish_privacy(state: &AppState) {
+    let owner = Ctx::system(Actor {
+        sub: "owner".into(),
+        username: "owner".into(),
+        perms: vec!["*:*".into()],
+        kind: ActorKind::Human,
+    });
+    let data = json!({"slug": "privacy", "title": "حریم خصوصی", "published": true,
+                      "doc": {"sections": []}});
+    state
+        .commands
+        .run(&owner, "page.create", json!({"data": data}))
+        .await
+        .unwrap_or_else(|e| panic!("privacy: {e:?}"));
+}
+
 async fn get(app: &Router, uri: &str) -> String {
     let request = Request::get(uri).body(Body::empty()).unwrap();
     let response = app.clone().oneshot(request).await.unwrap();
@@ -104,6 +121,7 @@ async fn a_site_with_visitor_sign_in_links_to_the_account_in_both_footers() {
         let dir = tempfile::tempdir().unwrap();
         let (app, state) = site(true, dir.path()).await;
         set(&state, "chrome", json!({"footer_variant": variant})).await;
+        publish_privacy(&state).await;
         assert_between(&get(&app, "/").await, "ورود کاربران");
         // The same link on a page that is not found: it uses the same footer.
         assert_between(&get(&app, "/no-such-page").await, "ورود کاربران");
@@ -116,6 +134,7 @@ async fn the_link_follows_the_sites_language() {
         let dir = tempfile::tempdir().unwrap();
         let (app, state) = site(true, dir.path()).await;
         set(&state, "languages", json!({"base": lang, "enabled": []})).await;
+        publish_privacy(&state).await;
         assert_between(&get(&app, "/").await, words);
     }
 }

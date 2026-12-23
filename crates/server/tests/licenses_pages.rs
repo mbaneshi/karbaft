@@ -33,6 +33,13 @@ async fn get(app: &axum::Router, uri: &str) -> (StatusCode, String) {
 }
 
 async fn site(import: bool) -> (axum::Router, tempfile::TempDir) {
+    let (app, _, dir) = site_with_commands(import).await;
+    (app, dir)
+}
+
+async fn site_with_commands(
+    import: bool,
+) -> (axum::Router, karb_server::app::AppState, tempfile::TempDir) {
     let dir = tempfile::tempdir().unwrap();
     let mut modules: Vec<Box<dyn Module>> = vec![Box::new(SiteModule)];
     modules.extend(karb_modules::all());
@@ -64,7 +71,7 @@ async fn site(import: bool) -> (axum::Router, tempfile::TempDir) {
             .await
             .unwrap();
     }
-    (app, dir)
+    (app, state, dir)
 }
 
 #[tokio::test]
@@ -187,4 +194,34 @@ async fn the_compare_page_is_served_without_script_and_kept_out_of_the_index() {
         list.contains(r#"<input type="checkbox" name="c.1" value="42" aria-label="مقایسه: "#),
         "{list}"
     );
+}
+
+#[tokio::test]
+async fn the_search_section_is_a_plain_form_on_any_page() {
+    let (app, state, _dir) = site_with_commands(false).await;
+    let admin = Ctx::system(karb_core::auth::Actor {
+        sub: "owner-1".into(),
+        username: "owner".into(),
+        perms: vec!["*:*".into()],
+        kind: karb_core::auth::ActorKind::Human,
+    });
+    let doc = json!({"sections": [{"blocks": [{"id": "s", "type": "licenses_search",
+        "props": {"title": "<b>مجوز</b>", "ready": "کافه، نان\"وایی ،"}}]}]});
+    state
+        .commands
+        .run(
+            &admin,
+            "page.create",
+            json!({"data": {"slug": "find", "title": "t", "published": true, "doc": doc}}),
+        )
+        .await
+        .unwrap();
+    let (status, body) = get(&app, "/find").await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(body.contains("action=\"/licenses\" role=\"search\""));
+    assert!(body.contains("<h2>&lt;b&gt;مجوز"));
+    assert!(body.contains("name=\"q\" value=\"کافه\""));
+    // Two words, the empty last one left out, the quote escaped.
+    assert_eq!(body.matches("name=\"q\" value=").count(), 2);
+    assert!(!body.contains("نان\"وایی"));
 }

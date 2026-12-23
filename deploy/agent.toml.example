@@ -16,7 +16,7 @@ trusted_keys = [
 
 # Default: the read verbs below. Anything not listed answers 404.
 # The lifecycle verbs write job files for the root job runner and are off
-# until listed: add "provision", "suspend", "resume" and "job" only once the
+# until listed: add "provision", "suspend", "resume", "relink" and "job" only once the
 # runner and its units are installed (RFC §10.6 step 1, founder's go).
 allowed_verbs = ["ping", "status", "capabilities"]
 

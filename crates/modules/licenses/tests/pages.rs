@@ -602,3 +602,60 @@ async fn fewer_than_two_licences_is_a_page_that_says_how_to_pick() {
     assert_eq!(data["columns"][0]["only_here"], json!([]));
     assert_eq!(data["columns"][0]["requirements"], json!(0));
 }
+
+#[tokio::test]
+async fn a_search_on_an_empty_store_finds_nothing_and_is_a_page() {
+    let s = site_with(vec![]).await;
+    let mut read = Read::begin(s.pool()).await.unwrap();
+    let data = list_page(&mut read, asks(&[("q", "رستوران")]))
+        .await
+        .unwrap();
+    assert_eq!(data["total"], json!(0));
+}
+
+#[tokio::test]
+async fn a_sector_page_reads_its_numbers_from_the_store() {
+    let cost = |seq: i64, amount: &str| json!({"kind": "cost", "seq": seq, "label": "هزینه صدور", "amount": amount});
+    let s = site_with(vec![
+        with(
+            "1",
+            "الف",
+            json!({"sector": "food", "items": [cost(1, "1,000"), cost(2, "500"),
+                                          item("document", 1, "کارت ملی", None)]}),
+        ),
+        with(
+            "2",
+            "ب",
+            json!({"sector": "food", "items": [cost(1, "200")]}),
+        ),
+    ])
+    .await;
+    let mut read = Read::begin(s.pool()).await.unwrap();
+    let data = sector_page(&mut read, by_slug("food")).await.unwrap();
+    // Totals 1500 and 200: the upper middle is 1500.
+    assert_eq!(
+        data["fee"],
+        json!({"median": 1500, "median_text": "۱٬۵۰۰", "licences": 2, "by_city": 0,
+               "unreadable": 0})
+    );
+    // Licence 2 lists no requirement (a fee is not one): not known, not zero.
+    assert_eq!(data["unknown_requirements"], 1);
+    assert_eq!(data["fewest"].as_array().unwrap().len(), 1);
+    assert_eq!(data["fewest"][0]["href"], "/licenses/1");
+    assert_eq!(data["fewest"][0]["requirements"], 1);
+    assert_eq!(data["fastest"], json!([]));
+}
+
+#[tokio::test]
+async fn a_licence_with_no_sector_makes_no_sector_page() {
+    let s = site_with(vec![
+        with("1", "الف", json!({"sector": "food"})),
+        with("2", "ب", json!({"sector": ""})),
+    ])
+    .await;
+    let mut read = Read::begin(s.pool()).await.unwrap();
+    let data = sectors_page(&mut read, PageInput::default()).await.unwrap();
+    assert_eq!(data["total"], json!(1));
+    let e = sector_page(&mut read, by_slug("")).await.unwrap_err();
+    assert!(matches!(e, PageError::NotFound));
+}

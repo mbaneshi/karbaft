@@ -102,6 +102,7 @@ pub fn localize(prefix: &str, href: &str) -> String {
         "whats-new",
         "robots.txt",
         "sitemap.xml",
+        "rss.xml",
         "healthz",
         "readyz",
         "b",

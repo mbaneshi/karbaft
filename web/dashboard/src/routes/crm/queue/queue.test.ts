@@ -150,6 +150,20 @@ describe('the approval queue page', () => {
 		expect(within(by('متن m')).queryByRole('button', { name: /^تأیید و ارسال:/ })).toBeNull();
 	});
 
+	it('a message about their site links to it and asks to open it first', async () => {
+		setup([draft('p'), draft('m')]);
+		vi.mocked(crm.checkOutreach).mockImplementation(checkBy({ p: { site: 'https://clinic.test' } }));
+		render(Queue);
+		const rows = await screen.findAllByTestId('draft');
+		const by = (t: string) => rows.find((r) => r.textContent?.includes(t))!;
+		const link = within(by('متن p')).getByRole('link', { name: CRM.openSite });
+		expect(link).toHaveAttribute('href', 'https://clinic.test');
+		expect(link).toHaveAttribute('target', '_blank');
+		expect(link).toHaveAttribute('rel', 'noopener noreferrer');
+		expect(by('متن p').textContent).toContain('پیش از تأیید، سایت را یک بار باز کنید');
+		expect(within(by('متن m')).queryByRole('link', { name: CRM.openSite })).toBeNull();
+	});
+
 	it('a draft whose check fails has no approve button and shows the Persian reason', async () => {
 		setup([draft('x', { channel: 'sms' })]);
 		vi.mocked(crm.checkOutreach).mockResolvedValue({ ok: false, code: 'cold_sms_disabled', recipient_masked: '***4567', channel: 'sms', version: 3, body: 'متن m' });

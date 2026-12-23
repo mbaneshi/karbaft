@@ -7,6 +7,7 @@
 //! Uses the engine only through `karb_core::sdk` (the boundary test
 //! enforces it).
 
+mod block;
 mod compare_page;
 mod derive;
 mod derive_cmd;
@@ -17,7 +18,9 @@ mod pages;
 pub mod search;
 mod sector_pages;
 pub mod sectors;
+pub mod summary;
 
+pub use block::search_section;
 pub use compare_page::{MAX_COMPARE, compare_page};
 pub use derive::{BASE_KIT_SHARE, CheckRow, Derived, FamilyRow, Recipe, RecipeItem, derive};
 pub use derive_cmd::{Derive, DeriveInput};
@@ -55,6 +58,8 @@ const SETUP: &str = "
     );
     CREATE INDEX IF NOT EXISTS licenses_license_title ON licenses_license (title, id);
     CREATE INDEX IF NOT EXISTS licenses_item_by_license ON licenses_item (license_id, kind, seq);
+    -- Sector pages read one sector at a time.
+    CREATE INDEX IF NOT EXISTS licenses_license_sector ON licenses_license (sector);
     -- v2 (additive: the tables above are never altered). Who answers an inquiry,
     -- through which gateway, online or offline; who may apply; the family a
     -- licence belongs to once `licenses.derive` has run.

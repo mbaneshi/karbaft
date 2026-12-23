@@ -1,0 +1,2 @@
+{#- The call and book bar of a phone screen (the `phone` settings). -#}
+<nav class="action-bar" aria-label="{{ t("bar_label") }}">{% if site.bar.call %}<a class="btn bar-call" href="{{ site.bar.call|safe_url }}">{{ icon("phone") }}<span>{{ site.bar.call_label }}</span></a>{% endif %}{% if site.bar.book %}<a class="btn bar-book" href="{{ site.bar.book|safe_url }}">{{ icon("calendar") }}<span>{{ site.bar.book_label }}</span></a>{% endif %}</nav>

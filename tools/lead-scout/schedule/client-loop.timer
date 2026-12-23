@@ -1,0 +1,10 @@
+[Unit]
+Description=KarBaft client loop, once a week
+
+[Timer]
+OnCalendar=Sat 06:00 Asia/Tehran
+RandomizedDelaySec=30min
+Persistent=true
+
+[Install]
+WantedBy=timers.target

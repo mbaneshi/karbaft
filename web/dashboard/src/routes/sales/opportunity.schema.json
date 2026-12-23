@@ -1,0 +1,312 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "A chance to sign a business up.",
+  "properties": {
+    "acquisition_source": {
+      "default": "unknown",
+      "description": "How a deal came to us; `unknown` until someone says.",
+      "enum": [
+        "unknown",
+        "own_network",
+        "referral",
+        "discovery",
+        "inbound_form",
+        "partner",
+        "other"
+      ],
+      "type": "string",
+      "x-label": "از چه راهی آمد",
+      "x-labels": [
+        "نامشخص",
+        "شبکهٔ خودمان",
+        "معرفی",
+        "کشف (جست‌وجوی خودمان)",
+        "فرم ورودی",
+        "شریک",
+        "دیگر"
+      ]
+    },
+    "business": {
+      "type": "string",
+      "x-label": "کسب‌وکار",
+      "x-ref": "crm_business"
+    },
+    "demo_tag": {
+      "default": "",
+      "description": "The short tracking key of `/d/<tag>`; set by `crm.opportunity.attach_demo`.",
+      "pattern": "^([a-f0-9]{12})?$",
+      "type": "string",
+      "x-hidden": true,
+      "x-label": "برچسب پیوند نمایش",
+      "x-widget": "text"
+    },
+    "demo_url": {
+      "default": "",
+      "maxLength": 300,
+      "type": "string",
+      "x-label": "پیوند نمایش",
+      "x-widget": "text"
+    },
+    "effort_days": {
+      "default": null,
+      "format": "int64",
+      "maximum": 365,
+      "minimum": 0,
+      "type": [
+        "integer",
+        "null"
+      ],
+      "x-label": "برآورد زمان تحویل (روز)"
+    },
+    "estimated_value_rial": {
+      "default": null,
+      "description": "Whole rials (ADR 0003); the board shows toman. Was `estimated_value_toman`\nuntil 2026-12-14, renamed while no stored opportunity had a value.",
+      "format": "int64",
+      "minimum": 0,
+      "type": [
+        "integer",
+        "null"
+      ],
+      "x-label": "ارزش تخمینی (ریال)"
+    },
+    "first_draft_at": {
+      "default": null,
+      "description": "When the client loop wrote this deal's first message; it writes one only\nonce, so this stays when the draft is erased. Never edited by hand.",
+      "type": [
+        "string",
+        "null"
+      ],
+      "x-hidden": true,
+      "x-label": "نخستین پیش‌نویس",
+      "x-widget": "datetime"
+    },
+    "lost_reason": {
+      "default": "",
+      "maxLength": 500,
+      "type": "string",
+      "x-label": "چرا از دست رفت",
+      "x-show-when": {
+        "stage": "lost"
+      },
+      "x-widget": "text"
+    },
+    "next_action": {
+      "default": "",
+      "maxLength": 300,
+      "type": "string",
+      "x-label": "اقدام بعدی",
+      "x-widget": "text"
+    },
+    "next_follow_up": {
+      "default": null,
+      "type": [
+        "string",
+        "null"
+      ],
+      "x-label": "پیگیری بعدی",
+      "x-widget": "datetime"
+    },
+    "next_step": {
+      "default": "none",
+      "description": "Chosen by a person through `crm.next_step.set`.",
+      "enum": [
+        "none",
+        "complete_number",
+        "look_at_site",
+        "prepare_sample",
+        "not_suitable",
+        "follow_up"
+      ],
+      "type": "string",
+      "x-hidden": true,
+      "x-label": "قدم بعدی انتخاب‌شده",
+      "x-labels": [
+        "انتخاب نشده",
+        "کامل‌کردن شماره",
+        "دیدن سایت",
+        "ساختن سایت نمونه",
+        "مناسب نیست",
+        "پیگیری پاسخ"
+      ]
+    },
+    "next_step_reason": {
+      "default": "",
+      "description": "Why the deal is not suitable, in a few words.",
+      "maxLength": 200,
+      "type": "string",
+      "x-hidden": true,
+      "x-label": "دلیل مناسب نبودن"
+    },
+    "notes": {
+      "default": "",
+      "description": "Links to the demo and the proposal until those have their own Karbs.",
+      "maxLength": 4000,
+      "type": "string",
+      "x-hint": "پیوند نمایش محصول و پیشنهاد قیمت را اینجا بگذارید",
+      "x-label": "یادداشت و پیوندها",
+      "x-widget": "textarea"
+    },
+    "observed_problems": {
+      "default": "",
+      "maxLength": 1000,
+      "type": "string",
+      "x-label": "مشکل‌های دیده‌شده",
+      "x-widget": "textarea"
+    },
+    "owner": {
+      "default": "",
+      "description": "The username of the person who works this deal.",
+      "maxLength": 100,
+      "type": "string",
+      "x-label": "مسئول",
+      "x-widget": "text"
+    },
+    "priority": {
+      "default": "normal",
+      "enum": [
+        "low",
+        "normal",
+        "high"
+      ],
+      "type": "string",
+      "x-label": "اولویت",
+      "x-labels": [
+        "کم",
+        "معمولی",
+        "زیاد"
+      ]
+    },
+    "recommended_solution": {
+      "default": "",
+      "maxLength": 1000,
+      "type": "string",
+      "x-label": "راه‌حل پیشنهادی",
+      "x-widget": "textarea"
+    },
+    "referral_asked_at": {
+      "default": null,
+      "description": "Set by the pulse in the same transaction as the referral draft; never edited by hand.",
+      "type": [
+        "string",
+        "null"
+      ],
+      "x-hidden": true,
+      "x-label": "درخواست معرفی",
+      "x-widget": "datetime"
+    },
+    "source_campaign": {
+      "default": "",
+      "maxLength": 100,
+      "type": "string",
+      "x-label": "از کدام کمپین",
+      "x-widget": "text"
+    },
+    "stage": {
+      "default": "discovered",
+      "description": "Where an opportunity stands. `won` is followed by `onboarding`.\nThe fourteen stages of a deal, in the order a deal usually moves (the\nfounder's list and labels of 2026-12-22), then two legacy stages. A deal\nmay move to any stage from any stage: none requires the one before it.\n\nNo stored value is rewritten. `demo` (\"product demo\", after a meeting) and\n`won` (\"contract closed\") meant something the new list has no stage for, so\nthey stay readable with their old labels and are listed in\n[`LEGACY_STAGES`] (the schema has no keyword for it; the dashboard keeps the\nsame two names): a record that holds one keeps it, and it is not offered\nfor a new move. The\nkeys `meeting`, `proposal` and `onboarding` keep their meaning and only\ngain the founder's wording.",
+      "enum": [
+        "discovered",
+        "qualified",
+        "demo_prepared",
+        "ready_for_contact",
+        "contacted",
+        "responded",
+        "meeting",
+        "proposal",
+        "negotiation",
+        "payment_received",
+        "onboarding",
+        "delivered",
+        "active",
+        "lost",
+        "demo",
+        "won"
+      ],
+      "type": "string",
+      "x-label": "مرحله",
+      "x-labels": [
+        "شناسایی‌شده",
+        "واجد شرایط",
+        "دمو آماده",
+        "آماده تماس",
+        "تماس گرفته شد",
+        "پاسخ دریافت شد",
+        "جلسه هماهنگ شد",
+        "پیشنهاد ارسال شد",
+        "در حال مذاکره",
+        "پرداخت دریافت شد",
+        "راه‌اندازی شد",
+        "تحویل شد",
+        "فعال",
+        "از دست رفته",
+        "نمایش محصول",
+        "قرارداد بستیم"
+      ]
+    },
+    "stale": {
+      "default": false,
+      "description": "Set by the pulse when an open opportunity has had no activity for\n`OutreachSettings::stale_days`; never edited by hand.",
+      "type": "boolean",
+      "x-hidden": true,
+      "x-label": "بی‌حرکت"
+    },
+    "title": {
+      "maxLength": 200,
+      "minLength": 1,
+      "type": "string",
+      "x-hint": "مثلاً سایت و نوبت‌دهی برای کلینیک",
+      "x-label": "عنوان",
+      "x-widget": "text"
+    },
+    "won_at": {
+      "default": null,
+      "description": "When the deal was closed; set by `crm.opportunity.mark_won`.",
+      "type": [
+        "string",
+        "null"
+      ],
+      "x-hidden": true,
+      "x-label": "تاریخ بستن قرارداد",
+      "x-widget": "datetime"
+    },
+    "won_value_rial": {
+      "default": null,
+      "description": "Whole rials (ADR 0003).",
+      "format": "int64",
+      "minimum": 0,
+      "type": [
+        "integer",
+        "null"
+      ],
+      "x-label": "ارزش قرارداد (ریال)"
+    }
+  },
+  "required": [
+    "business",
+    "title"
+  ],
+  "title": "Opportunity",
+  "type": "object",
+  "x-description": "هر فرصت فروش، مرحله‌اش و تاریخ پیگیری بعدی.",
+  "x-icon": "chart",
+  "x-order": [
+    "business",
+    "title",
+    "stage",
+    "priority",
+    "owner",
+    "observed_problems",
+    "recommended_solution",
+    "effort_days",
+    "estimated_value_rial",
+    "won_value_rial",
+    "next_action",
+    "next_follow_up",
+    "lost_reason",
+    "demo_url",
+    "source_campaign",
+    "acquisition_source",
+    "notes"
+  ],
+  "x-section": "audience"
+}

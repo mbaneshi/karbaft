@@ -85,6 +85,7 @@ const UNDER_OWNER_EVENT: &[&str] = &["document", "document_version", "document_p
 /// `engine.workflow.list`: the site's workflows and their switches, read-only.
 /// `document.history`, `document.get`: a document's versions, read-only.
 /// `crm.stage_history`, `crm.payments`: the recorded changes and payments.
+/// `crm.first_contact.prepare`: a prepared message for a person, read-only.
 const READS: &[&str] = &[
     "appointment.find_slots",
     "appointment.day",
@@ -101,6 +102,7 @@ const READS: &[&str] = &[
     "mcp.key.list",
     "crm.stage_history",
     "crm.payments",
+    "crm.first_contact.prepare",
 ];
 
 /// Commands allowed to call a provider, and the one call each may make.
@@ -570,6 +572,8 @@ fn sample(type_: &str, n: u32) -> Value {
         "crm_outreach_draft" => json!({"opportunity": "k1-opp", "asset_tag": "k1-asset-1",
             "body": format!("پیام {n}")}),
         "crm_outreach_settings" => json!({"daily_cap": 10 + n}),
+        "crm_site_audit" => json!({"business": "k1-biz", "score": 10 + n,
+            "checked_at": format!("2026-12-1{n}T08:00:00Z")}),
         "fleet_customer_site" => json!({"site_id": format!("site-{n}"), "host_id": "host-1",
             "business_id": "k1-biz", "brand": "karbaft", "domain": format!("site{n}.example.ir")}),
         "fleet_site_request" => json!({"site": format!("k1-site-{n}"), "pack": "professional",
@@ -775,6 +779,16 @@ async fn run_owner(w: &World, cmd: &str, input: Value) -> Value {
         .run(&w.owner, cmd, input)
         .await
         .unwrap_or_else(|e| panic!("{cmd}: {e:?}"))
+}
+
+/// One found business with the look at its site, as `crm.prospect.file` takes it.
+fn found_business(source_ref: &str) -> Value {
+    json!({"business": {"name": "کلینیک تازه", "city": "شیراز", "source": "osm",
+                        "website": "https://tazeh.example.ir", "source_ref": source_ref},
+           // Every field, and a time of today: an old look is not a look.
+           "audit": {"status": "ok", "https": true, "mobile": false, "booking": false,
+                     "contact": false, "checked_at": chrono::Utc::now().to_rfc3339()},
+           "campaign": "scout:dental:shiraz", "asset_tag": "k1-msg"})
 }
 
 /// A fresh outreach draft on `k1-opp` (setup); returns its id.
@@ -1200,6 +1214,35 @@ async fn prepare(w: &World, name: &str) -> Value {
             crm_parents(w).await;
             json!({"opportunity": "k1-opp", "value_rial": 1_000_000})
         }
+        // Marks `k1-opp` not suitable and its business rejected (two entity writes).
+        "crm.next_step.set" => {
+            crm_parents(w).await;
+            json!({"opportunity": "k1-opp", "step": "not_suitable", "reason": "تعطیل شده"})
+        }
+        // A first contact needs a chosen step and a text for the trade.
+        "crm.first_contact.prepare" | "crm.first_contact.sent" => {
+            crm_parents(w).await;
+            run_owner(
+                w,
+                "crm.next_step.set",
+                json!({"opportunity": "k1-opp", "step": "look_at_site"}),
+            )
+            .await;
+            run_owner(
+                w,
+                "crm_growth_asset.create",
+                json!({"data": {"kind": "message", "title": "اولین تماس",
+                                "tag": "first-general", "body": "سلام {business}"}}),
+            )
+            .await;
+            if name == "crm.first_contact.prepare" {
+                json!({"opportunity": "k1-opp"})
+            } else {
+                json!({"opportunity": "k1-opp", "way": "phone", "text": "سلام",
+                       "follow_up": "2099-01-01T05:30:00Z"})
+            }
+        }
+        "crm.first_contact.starters" => json!({}),
         "crm.stage_history" | "crm.payments" => json!({}),
         "crm.payment.record" => {
             crm_parents(w).await;
@@ -1281,6 +1324,16 @@ async fn prepare(w: &World, name: &str) -> Value {
         // Erases a draft (sealed delete) and notes the erase on `k1-opp`.
         "crm.outreach.erase" => json!({"id": outreach_draft(w, "bale").await}),
         "crm.outreach.settings_set" => json!({"daily_cap": 5}),
+        // A found business with a weak site: the business, a deal, the
+        // audit and a first message drafted from the approved asset.
+        "crm.prospect.file" => {
+            outreach_parents(w).await;
+            found_business("osm:node/901")
+        }
+        "crm.import" => {
+            outreach_parents(w).await;
+            json!({"prospects": [found_business("osm:node/902")]})
+        }
         // A manual message sent on `k1-opp` whose follow-up is past due:
         // the pulse drafts the follow-up and moves the date.
         "crm.pulse.run" => {
@@ -1982,6 +2035,9 @@ const CAUSE_NOT_APPLICABLE: &[&str] = &[
     "appointment.find_slots",
     #[cfg(feature = "appointments")]
     "appointment.hours.get",
+    // Read only on a snapshot; writes nothing (listed in READS).
+    // Read only; writes nothing (listed in READS).
+    "crm.first_contact.prepare",
     // Read only on a snapshot; writes nothing (listed in READS).
     "crm.outreach.check",
     // Read only; writes nothing (listed in READS).

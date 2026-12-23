@@ -21,6 +21,7 @@ use tower::ServiceExt;
 const NOW: i64 = 1_765_400_000;
 const ID: &str = "0123456789abcdef0123456789abcdef";
 const ID2: &str = "fedcba9876543210fedcba9876543210";
+const ID3: &str = "00112233445566778899aabbccddeeff";
 
 fn key() -> SigningKey {
     let pkcs8 = Ed25519KeyPair::generate_pkcs8(&SystemRandom::new()).unwrap();
@@ -68,7 +69,7 @@ impl Host {
     fn config(&self, key: &SigningKey) -> Config {
         let text = format!(
             "host_id = \"host-1\"\nlisten = \"10.77.0.2:7700\"\ntrusted_keys = [\"{}\"]\n\
-             allowed_verbs = [\"ping\", \"capabilities\", \"provision\", \"suspend\", \"resume\", \"job\"]\n\
+             allowed_verbs = [\"ping\", \"capabilities\", \"provision\", \"suspend\", \"resume\", \"relink\", \"job\"]\n\
              spool_dir = \"{}\"\nstate_dir = \"{}\"\nresult_dir = \"{}\"\n",
             key.public_key().to_base64(),
             self.spool.display(),
@@ -294,6 +295,7 @@ async fn suspend_and_resume_write_a_job_without_vars() {
     for (path, id, verb) in [
         ("/v1/suspend", ID, "suspend"),
         ("/v1/resume", ID2, "resume"),
+        ("/v1/relink", ID3, "relink"),
     ] {
         let req = SiteJobRequest {
             job_id: id.into(),
@@ -587,6 +589,7 @@ async fn capabilities_lists_lifecycle_verbs_when_allowed() {
             ("provision", SideEffect::Lifecycle),
             ("suspend", SideEffect::Lifecycle),
             ("resume", SideEffect::Lifecycle),
+            ("relink", SideEffect::Lifecycle),
             ("job", SideEffect::Read),
         ]
     );
