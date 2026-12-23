@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { onMount, tick } from 'svelte';
+	import { onMount, tick, type Snippet } from 'svelte';
 	import { chat, conversation } from '$lib/api/agent';
 	import { NETWORK_ERROR, Problem } from '$lib/api';
 	import Button from '../Button.svelte';
@@ -34,6 +34,8 @@
 		views = false,
 		busy = $bindable(false),
 		count = $bindable(0),
+		placed = $bindable([]),
+		under,
 		onproposal
 	}: {
 		/** Prefix of the element ids (two conversations never share one). */
@@ -58,6 +60,10 @@
 		/** Visible messages, for the screen's own controls. */
 		count?: number;
 		onproposal?: (changesetId: string) => void | Promise<void>;
+		/** Draws a proposal under the reply that made it (given its changeset id). */
+		under?: Snippet<[string]>;
+		/** The changeset ids now drawn under a reply; the screen shows the others itself. */
+		placed?: string[];
 	} = $props();
 
 	// The props seed the state once; the conversation owns it afterwards.
@@ -109,11 +115,34 @@
 	const message = (e: unknown) => (e instanceof Problem ? problemMessage(e) : NETWORK_ERROR);
 	const boxId = $derived(`${idPrefix}-message`);
 
+	/**
+	 * Which reply made which proposal. The read of a conversation does not say,
+	 * so the browser keeps it, for as long as it keeps the conversation id: the
+	 * reply's position among the replies, and the two ids. Never any text.
+	 */
+	let links = $state<Record<number, string>>({});
+	const linkKey = $derived(storageKey ? `${storageKey}.proposals` : null);
+	const replies = $derived(visible.filter((m) => m.role === 'assistant'));
+	const proposalOf = (m: ChatMessage): string | undefined => (under ? links[replies.indexOf(m)] : undefined);
+	$effect(() => {
+		placed = visible.flatMap((m) => (m.role === 'assistant' ? (proposalOf(m) ?? []) : []));
+	});
+
+	function readLinks(conversationId: string) {
+		try {
+			const kept = JSON.parse(sessionStorage.getItem(linkKey!) ?? 'null');
+			if (kept?.conversation === conversationId) links = kept.at;
+		} catch {
+			// an unreadable entry: the cards stand where the screen puts them
+		}
+	}
+
 	onMount(async () => {
 		touch = window.matchMedia?.('(pointer: coarse)').matches ?? false;
 		const id = storageKey ? sessionStorage.getItem(storageKey) : null;
 		if (!id) return;
 		try {
+			readLinks(id);
 			messages = (await conversation(id)).messages;
 			conversationId = id;
 		} catch (e) {
@@ -139,8 +168,12 @@
 			conversationId = r.conversation_id;
 			if (storageKey) sessionStorage.setItem(storageKey, r.conversation_id);
 			messages = [...messages, { role: 'assistant', content: r.reply, ...(r.view ? { view: r.view } : {}) }];
-			void follow();
+			if (r.changeset_id && r.reply !== '') {
+				links[replies.length - 1] = r.changeset_id;
+				if (linkKey) sessionStorage.setItem(linkKey, JSON.stringify({ conversation: r.conversation_id, at: links }));
+			}
 			if (r.changeset_id) await onproposal?.(r.changeset_id);
+			void follow();
 		} catch (e) {
 			failure = message(e);
 			if (!answered) {
@@ -168,6 +201,8 @@
 	/** Forgets the conversation (and its stored id) and shows the examples again. */
 	export function startOver() {
 		if (storageKey) sessionStorage.removeItem(storageKey);
+		if (linkKey) sessionStorage.removeItem(linkKey);
+		links = {};
 		conversationId = null;
 		messages = [];
 		failure = '';
@@ -189,11 +224,15 @@
 	{:else}
 		<ol class="messages" bind:this={list}>
 			{#each visible as m, i (i)}
-				<li class={m.role === 'user' ? 'user' : 'assistant'} class:wide={views && !!m.view}>
+				{@const made = m.role === 'assistant' ? proposalOf(m) : undefined}
+				<li class={m.role === 'user' ? 'user' : 'assistant'} class:wide={(views && !!m.view) || !!made}>
 					<span class="who">{m.role === 'user' ? AGENT.you : AGENT.assistant}</span>
 					{#if m.content !== ''}<div class="bubble" dir="auto">{m.content}</div>{/if}
 					{#if views && m.view}
 						<div class="view"><AnswerView root={m.view} open={i === newest} label={viewNames[i]} /></div>
+					{/if}
+					{#if made}
+						<div class="view">{@render under!(made)}</div>
 					{/if}
 				</li>
 			{/each}

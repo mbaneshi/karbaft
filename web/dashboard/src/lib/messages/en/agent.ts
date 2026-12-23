@@ -17,7 +17,7 @@ export const AGENT = {
 	approve: 'Approve and publish',
 	reject: 'Reject',
 	before: 'Before',
-	after: 'After',
+	after: 'Proposed',
 	added: 'Added',
 	removed: 'Removed',
 	moved: 'Moved',
