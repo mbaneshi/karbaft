@@ -242,3 +242,14 @@ fn it_is_a_foreign_lane_provider() {
     assert!(check_lane(&InstagramHook, SiteLane::Foreign).is_ok());
     assert!(check_lane(&InstagramHook, SiteLane::Iran).is_err());
 }
+
+#[test]
+fn the_instagram_account_of_the_first_entry_is_the_account() {
+    let raw = dm("m1", "hello");
+    let v = InstagramHook
+        .verify(&headers_for(&raw), &raw, &secrets())
+        .unwrap();
+    let body: serde_json::Value = serde_json::from_slice(&raw).unwrap();
+    assert_eq!(v.account, body["entry"][0]["id"].as_str().unwrap());
+    assert!(!v.account.is_empty());
+}

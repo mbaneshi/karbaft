@@ -118,8 +118,15 @@ pub fn constant_time_eq(a: &[u8], b: &[u8]) -> bool {
 /// A request the provider vouches for.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Verified {
-    /// The provider's own id for the event; with the provider's id it is the de-duplication key.
+    /// The provider's own id for the delivery; with the provider's id and the account it is the
+    /// de-duplication key, so it names one delivery, not one event inside it: a provider that
+    /// batches events in one request gives one id for the whole request (a digest of the body is
+    /// enough). A provider that reports a payment puts the status into the id, so that a later
+    /// "paid" after a "pending" is a new delivery and not a duplicate.
     pub event_id: String,
+    /// Which of the site's accounts at the provider this is for (a bot, a page, an endpoint), so
+    /// that two accounts on one site, or a replaced one, never share ids. Empty when there is one.
+    pub account: String,
     /// The provider's timestamp, where it sends one (the replay window applies). `None` means the
     /// provider sends none, and the window is skipped: de-duplication alone guards against replay.
     pub timestamp: Option<DateTime<Utc>>,
@@ -228,6 +235,7 @@ impl InboundProvider for FakeInbound {
         };
         Ok(Verified {
             event_id,
+            account: String::new(),
             timestamp,
         })
     }
@@ -265,7 +273,7 @@ mod tests {
             &headers,
             br#"{"id":"e1","kind":"message"}"#,
             &secrets,
-            true,
+            false,
         );
     }
 }

@@ -178,6 +178,15 @@ const RULES: &[Rule] = &[
         &["user_id", "expires_at", "used_at"],
         &["code_hash"],
     ),
+    // Inbound provider events: the raw body is what a person sent, so it stays hidden here; the
+    // retention sweep empties it after seven days.
+    rule(
+        "inbound_event",
+        Personal,
+        None,
+        &["id", "provider", "received_at", "status"],
+        &["account", "event_id", "body"],
+    ),
     rule(
         "changeset",
         Infra,

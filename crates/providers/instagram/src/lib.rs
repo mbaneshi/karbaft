@@ -112,8 +112,15 @@ impl InboundProvider for InstagramHook {
         if body["object"].as_str() != Some("instagram") {
             return Err(Refusal::Malformed);
         }
+        // One delivery may batch several entries; its id is the digest of the whole body. The
+        // account is the first entry's id (the Instagram account the event is for).
+        let account = body["entry"][0]["id"]
+            .as_str()
+            .unwrap_or_default()
+            .to_owned();
         Ok(Verified {
             event_id: hex(&Sha256::digest(raw)),
+            account,
             timestamp: None,
         })
     }
