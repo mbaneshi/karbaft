@@ -584,7 +584,7 @@ describe('a domain of its own (#196)', () => {
 		});
 		const dialog = await openDialog();
 		expect(await within(dialog).findByText(REQUESTS.domain.recordStates.extra, { exact: false })).toBeTruthy();
-		expect(within(dialog).getByText(REQUESTS.domain.cdn)).toBeTruthy();
+		expect(within(dialog).getByText(REQUESTS.domain.cdn('Cloudflare'))).toBeTruthy();
 		expect(within(dialog).queryByText(REQUESTS.domain.recordStates.elsewhere, { exact: false })).toBeNull();
 	});
 });

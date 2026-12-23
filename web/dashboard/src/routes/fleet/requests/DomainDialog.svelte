@@ -80,7 +80,7 @@
 								<td>
 									{#if !(record.cdn && record.state === 'elsewhere')}{COPY.recordStates[record.state]}{/if}
 									{#if record.state !== 'ok' && record.found.length}<Ltr text={record.found.join(', ')} />{/if}
-									{#if record.cdn}<p>{COPY.cdn}</p>{/if}
+									{#if record.cdn}<p>{COPY.cdn(record.cdn)}</p>{/if}
 								</td>
 							</tr>
 						{/each}

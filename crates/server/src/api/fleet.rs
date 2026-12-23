@@ -96,7 +96,9 @@ async fn domain_check(
     let address = public_ipv4(&state.pool, &host_id).await;
     let [a, b] = domain::names(&host);
     let found = [domain::resolve(&a).await, domain::resolve(&b).await];
-    Ok(Json(domain::judge(&host, address, found)))
+    let mut check = domain::judge(&host, address, found);
+    domain::name_cdns(&mut check, &state.config.data_dir);
+    Ok(Json(check))
 }
 
 fn not_found() -> Problem {

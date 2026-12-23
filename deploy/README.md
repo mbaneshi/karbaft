@@ -396,7 +396,9 @@ A site the job runner made can be given its domain from the control room (verb
 `agent.toml`: without the verb listed, the panel says the server's programs are
 old). The control room checks the new name's certificate by asking this host's
 public address, so where the control room runs on the same box, the box must be
-able to reach its own public address. On the host, this prints what such a job would do and changes
+able to reach its own public address. Which
+CDN a name stands behind is read from the list shipped as `cdn-ranges.txt`; to
+renew it without a build, put a new copy in the control room's data folder. On the host, this prints what such a job would do and changes
 nothing:
 
 ```bash

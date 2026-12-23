@@ -208,7 +208,7 @@ export const REQUESTS = {
 			extra: 'It has one more record; delete that one',
 			unknown: 'DNS did not answer just now; check again'
 		} as Record<string, string>,
-		cdn: 'Looks like it stands behind a CDN; switch the CDN cloud off for this name.',
+		cdn: (provider: string) => `Your domain stands behind ${provider}; switch the cloud off for this record until the certificate is there, then on again.`,
 		noAddress: 'The server’s address is not set: write public_ipv4 in its agent.toml.',
 		waitingRecords: 'Waiting for the records. A DNS change can take some hours; check again later.',
 		ready: 'Both records reach this server.',

@@ -4,6 +4,7 @@
 
 use serde::Serialize;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
+use std::path::Path;
 use std::time::Duration;
 
 /// Failed HTTPS checks after which the control room stops asking by itself.
@@ -40,8 +41,8 @@ pub struct Record {
     pub state: RecordState,
     /// What the name answers now.
     pub found: Vec<IpAddr>,
-    /// The CDN one of those addresses belongs to.
-    pub cdn: Option<&'static str>,
+    /// The CDN one of those addresses belongs to ([`name_cdns`]).
+    pub cdn: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -54,36 +55,39 @@ pub struct DomainCheck {
     pub ready: bool,
 }
 
-/// Ranges of the CDNs a customer's name is likely to sit behind. Written from
-/// memory on 2026-12-23: check against the providers' published lists. They
-/// only add a sentence to the panel and decide nothing.
-const CDN: &[(&str, [u8; 4], u8)] = &[
-    ("Arvan", [185, 143, 232, 0], 22),
-    ("Cloudflare", [103, 21, 244, 0], 22),
-    ("Cloudflare", [103, 22, 200, 0], 22),
-    ("Cloudflare", [103, 31, 4, 0], 22),
-    ("Cloudflare", [104, 16, 0, 0], 13),
-    ("Cloudflare", [104, 24, 0, 0], 14),
-    ("Cloudflare", [108, 162, 192, 0], 18),
-    ("Cloudflare", [131, 0, 72, 0], 22),
-    ("Cloudflare", [141, 101, 64, 0], 18),
-    ("Cloudflare", [162, 158, 0, 0], 15),
-    ("Cloudflare", [172, 64, 0, 0], 13),
-    ("Cloudflare", [173, 245, 48, 0], 20),
-    ("Cloudflare", [188, 114, 96, 0], 20),
-    ("Cloudflare", [190, 93, 240, 0], 20),
-    ("Cloudflare", [197, 234, 240, 0], 22),
-    ("Cloudflare", [198, 41, 128, 0], 17),
-];
+/// The shipped list: the providers' ranges, their sources and the date are in
+/// the file. It only chooses the panel's sentence and decides nothing.
+const CDN: &str = include_str!("../../../../deploy/cdn-ranges.txt");
+/// A file of this name in the data folder replaces the shipped list.
+const CDN_FILE: &str = "cdn-ranges.txt";
 
-fn cdn_of(ip: IpAddr) -> Option<&'static str> {
-    let IpAddr::V4(ip) = ip else { return None };
-    CDN.iter()
-        .find(|(_, net, len)| {
-            let mask = u32::MAX << (32 - len);
-            u32::from(ip) & mask == u32::from(Ipv4Addr::from(*net)) & mask
-        })
-        .map(|(name, ..)| *name)
+/// Whose range holds `ip`, in a list of `provider range` lines. A line that
+/// does not read is passed over.
+fn cdn_of(list: &str, ip: IpAddr) -> Option<String> {
+    list.lines().find_map(|line| {
+        let (name, range) = line.split_once(' ')?;
+        let (net, len) = range.trim().split_once('/')?;
+        let (net, len): (IpAddr, u32) = (net.parse().ok()?, len.parse().ok()?);
+        let inside = match (net, ip) {
+            (IpAddr::V4(net), IpAddr::V4(ip)) if (1..=32).contains(&len) => {
+                (u32::from(net) ^ u32::from(ip)) >> (32 - len) == 0
+            }
+            (IpAddr::V6(net), IpAddr::V6(ip)) if (1..=128).contains(&len) => {
+                (u128::from(net) ^ u128::from(ip)) >> (128 - len) == 0
+            }
+            _ => false,
+        };
+        (inside && !name.starts_with('#')).then(|| name.to_owned())
+    })
+}
+
+/// Names the CDN behind each record that does not already point here.
+pub fn name_cdns(check: &mut DomainCheck, data_dir: &Path) {
+    let own = std::fs::read_to_string(data_dir.join(CDN_FILE));
+    let list = own.as_deref().unwrap_or(CDN);
+    for record in &mut check.records {
+        record.cdn = record.found.iter().find_map(|a| cdn_of(list, *a));
+    }
 }
 
 /// What the two names' answers mean, `found[i]` being those of `names(host)[i]`.
@@ -114,12 +118,11 @@ pub fn judge(
             } else {
                 RecordState::Ok
             };
-            let cdn = found.iter().find_map(|a| cdn_of(*a));
             Record {
                 name,
                 state,
                 found,
-                cdn,
+                cdn: None,
             }
         })
         .collect();
@@ -196,18 +199,32 @@ mod tests {
     }
 
     #[test]
-    fn a_cdn_is_named() {
-        let c = judge(
-            "a.ir",
-            None,
-            [
-                Some(vec![ip("104.21.3.4")]),
-                Some(vec![ip("185.143.233.1")]),
-            ],
-        );
-        assert_eq!(c.records[0].cdn, Some("Cloudflare"));
-        assert_eq!(c.records[1].cdn, Some("Arvan"));
-        assert_eq!(cdn_of(ip("192.0.2.1")), None);
+    fn a_cdn_is_named_from_the_list_and_a_file_replaces_it() {
+        for (address, name) in [
+            ("104.21.3.4", Some("Cloudflare")),
+            ("2606:4700::1", Some("Cloudflare")),
+            ("185.143.233.1", Some("ArvanCloud")),
+            ("188.229.116.17", Some("ArvanCloud")),
+            ("188.229.116.20", None),
+            ("192.0.2.1", None),
+        ] {
+            assert_eq!(cdn_of(CDN, ip(address)).as_deref(), name, "{address}");
+        }
+        // Every line of the shipped list reads.
+        for line in CDN.lines().filter(|l| !l.starts_with('#')) {
+            let range = line.split_once(' ').unwrap().1;
+            let net = ip(range.split_once('/').unwrap().0);
+            assert!(cdn_of(line, net).is_some(), "{line}");
+        }
+        let dir = tempfile::tempdir().unwrap();
+        let found = [Some(vec![ip("192.0.2.1")]), Some(vec![ip("104.21.3.4")])];
+        let mut check = judge("a.ir", None, found);
+        name_cdns(&mut check, dir.path());
+        assert_eq!(check.records[1].cdn.as_deref(), Some("Cloudflare"));
+        std::fs::write(dir.path().join(CDN_FILE), "Other 192.0.2.0/24\nbroken\n").unwrap();
+        name_cdns(&mut check, dir.path());
+        assert_eq!(check.records[0].cdn.as_deref(), Some("Other"));
+        assert_eq!(check.records[1].cdn, None);
     }
 
     #[test]
