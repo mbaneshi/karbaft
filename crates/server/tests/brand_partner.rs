@@ -36,6 +36,15 @@ fn copy(from: &Path, to: &Path) {
     }
 }
 
+async fn policy(app: &Router, uri: &str) -> String {
+    let request = Request::get(uri).body(Body::empty()).unwrap();
+    let response = app.clone().oneshot(request).await.unwrap();
+    response.headers()[header::CONTENT_SECURITY_POLICY]
+        .to_str()
+        .unwrap()
+        .to_owned()
+}
+
 async fn get(app: &Router, uri: &str, cookie: &str) -> (StatusCode, Vec<u8>) {
     let request = Request::get(uri)
         .header(header::COOKIE, cookie)
@@ -104,6 +113,7 @@ async fn the_partners_site_shows_the_partner() {
         assert_eq!(status, StatusCode::OK, "{file}");
         assert_eq!(bytes, std::fs::read(theirs().join(file)).unwrap(), "{file}");
     }
+    assert!(policy(&app, "/admin/favicon.svg").await.contains("sandbox"));
     let (_, manifest) = get(&app, "/admin/manifest.webmanifest", "").await;
     let manifest: Value = serde_json::from_slice(&manifest).unwrap();
     assert_eq!(manifest["name"], "Encadeiateia");

@@ -184,6 +184,8 @@ pub fn capabilities(config: &Config) -> anyhow::Result<Capabilities> {
 pub fn capabilities_and_gates(
     config: &Config,
 ) -> anyhow::Result<(Capabilities, Vec<Arc<SmsGate>>)> {
+    // A provider may carry the brand's name: the brand is read first.
+    crate::brand::install_for(config)?;
     let mut caps = Capabilities::default();
     let mut gates = Vec::new();
     if let Some(b) = &config.bale {
@@ -261,7 +263,6 @@ pub fn capabilities_and_gates(
         "[zibal] and [zarinpal] are both set: a site has one payment provider"
     );
     if let Some(z) = &config.zarinpal {
-        let brand_name = crate::brand::current();
         caps = caps.with_payments(Arc::new(
             Zarinpal::new(
                 z.merchant.clone(),
@@ -270,7 +271,7 @@ pub fn capabilities_and_gates(
                     .unwrap_or_else(karb_provider_zarinpal::default_api_base),
                 Duration::from_secs(z.timeout_secs),
             )?
-            .named(brand_name.payment_name()),
+            .named(crate::brand::current().payment_name()),
         ));
     }
     if let Some(z) = &config.zibal {
@@ -725,18 +726,7 @@ async fn build_parts(
 ) -> anyhow::Result<(AppState, crate::engine::EngineBoot)> {
     // Before anything shows a name: a brand folder that cannot be read stops
     // the start here.
-    let brand = match crate::brand::Brand::of_folder(&config.data_dir)? {
-        Some(brand) => brand,
-        None if config.lane == karb_core::config::Lane::Foreign => {
-            tracing::warn!(
-                "foreign lane and no brand/ folder: the site shows no name, logo or credit"
-            );
-            crate::brand::Brand::neutral()
-        }
-        None => crate::brand::Brand::built_in(),
-    };
-    crate::brand::install(brand);
-    karb_modules::install_brand_name(crate::brand::current().in_texts("fa"));
+    crate::brand::install_for(&config)?;
     // The page blocks every site has, before any page or module block is read.
     karb_modules::install_catalogue();
     let pool = db::open(&config.data_dir).await?;

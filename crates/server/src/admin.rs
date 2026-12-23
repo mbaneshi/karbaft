@@ -60,8 +60,8 @@ fn branded(brand: &Brand, path: &str) -> Option<Response> {
         ("application/manifest+json", manifest(brand).into_bytes())
     } else if ICONS.contains(&path) {
         match brand.icon(path) {
-            Some(bytes) if path.ends_with(".svg") => ("image/svg+xml", bytes),
-            Some(bytes) => ("image/png", bytes),
+            Some(bytes) if path.ends_with(".svg") => ("image/svg+xml", bytes.to_vec()),
+            Some(bytes) => ("image/png", bytes.to_vec()),
             None if path == "favicon.svg" => ("image/svg+xml", brand.letter_icon().into_bytes()),
             None => return Some(StatusCode::NOT_FOUND.into_response()),
         }
@@ -74,6 +74,11 @@ fn branded(brand: &Brand, path: &str) -> Option<Response> {
                 (header::CONTENT_TYPE, mime),
                 (header::CACHE_CONTROL, "no-cache"),
                 (header::X_CONTENT_TYPE_OPTIONS, "nosniff"),
+                // A picture only, however it is opened.
+                (
+                    header::CONTENT_SECURITY_POLICY,
+                    "default-src 'none'; style-src 'unsafe-inline'; sandbox",
+                ),
             ],
             bytes,
         )

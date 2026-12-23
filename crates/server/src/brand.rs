@@ -9,14 +9,17 @@
 //! One process serves one site, so the brand is read once and kept.
 
 use anyhow::Context as _;
+use karb_core::config::{Config, Lane};
 use serde::Deserialize;
 use std::collections::BTreeMap;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::sync::OnceLock;
 
+const MAX_SHEET: u64 = 16 * 1024;
+const MAX_PICTURE: u64 = 512 * 1024;
 const BUILT_IN: &str = include_str!("../../../brand/karbaft/brand.toml");
 
-#[derive(Debug, Clone, Default, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Sheet {
     name: String,
@@ -33,21 +36,22 @@ struct Sheet {
 }
 
 /// The developer credit under every page.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Credit {
     pub name: String,
     pub href: String,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 enum Files {
     BuiltIn,
-    Folder(PathBuf),
+    /// A folder's pictures, read once at start.
+    Own(BTreeMap<&'static str, Vec<u8>>),
     None,
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct Brand {
     sheet: Sheet,
     files: Files,
@@ -77,27 +81,43 @@ impl Brand {
         }
     }
 
+    /// The brand of the site this config names: its `brand/` folder, or
+    /// else the one its lane gives.
+    pub fn of_site(config: &Config) -> anyhow::Result<Brand> {
+        Ok(match Brand::of_folder(&config.data_dir)? {
+            Some(brand) => brand,
+            None if config.lane == Lane::Foreign => Brand::neutral(),
+            None => Brand::built_in(),
+        })
+    }
+
     /// The brand of the site whose data is in `data_dir`; `None` when it has
     /// no `brand/` folder.
     pub fn of_folder(data_dir: &Path) -> anyhow::Result<Option<Brand>> {
         let dir = data_dir.join("brand");
-        if !dir.try_exists().unwrap_or(true) {
-            return Ok(None);
-        }
-        let file = dir.join("brand.toml");
-        let sheet = std::fs::read_to_string(&file)
-            .map_err(anyhow::Error::from)
-            .and_then(|text| parse(&text))
-            .with_context(|| {
-                format!(
-                    "the site does not start because its brand file {} cannot be used",
-                    file.display()
-                )
-            })?;
-        Ok(Some(Brand {
-            sheet,
-            files: Files::Folder(dir),
-        }))
+        // The entry itself, so a link that leads nowhere is not "no folder".
+        let entry = match std::fs::symlink_metadata(&dir) {
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+            other => other,
+        };
+        let read = || -> anyhow::Result<Brand> {
+            anyhow::ensure!(entry?.is_dir(), "brand/ is not a plain folder");
+            let text = plain_file(&dir.join("brand.toml"), MAX_SHEET)?
+                .context("there is no brand.toml")?;
+            Ok(Brand {
+                sheet: std::str::from_utf8(&text)
+                    .map_err(anyhow::Error::from)
+                    .and_then(parse)
+                    .map_err(|e| anyhow::anyhow!("brand.toml: {e}"))?,
+                files: Files::Own(pictures(&dir)?),
+            })
+        };
+        read().map(Some).map_err(|e| {
+            anyhow::anyhow!(
+                "the site does not start because its brand folder {} cannot be used: {e}",
+                dir.display()
+            )
+        })
     }
 
     /// Whether this is the program's own brand, served as built.
@@ -151,9 +171,9 @@ impl Brand {
     }
 
     /// One of [`ICONS`] from the brand's folder.
-    pub fn icon(&self, name: &str) -> Option<Vec<u8>> {
+    pub fn icon(&self, name: &str) -> Option<&[u8]> {
         match &self.files {
-            Files::Folder(dir) if ICONS.contains(&name) => std::fs::read(dir.join(name)).ok(),
+            Files::Own(pictures) => pictures.get(name).map(Vec::as_slice),
             _ => None,
         }
     }
@@ -205,11 +225,76 @@ fn parse(text: &str) -> anyhow::Result<Sheet> {
     Ok(sheet)
 }
 
+/// A link or anything else that is not a plain file of at most `limit` bytes
+/// is refused; `None` when there is nothing by that name.
+fn plain_file(path: &Path, limit: u64) -> anyhow::Result<Option<Vec<u8>>> {
+    let name = path.file_name().unwrap_or_default().to_string_lossy();
+    let entry = match std::fs::symlink_metadata(path) {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        other => other?,
+    };
+    anyhow::ensure!(entry.is_file(), "{name} is not a plain file");
+    anyhow::ensure!(entry.len() <= limit, "{name} is over {} KiB", limit / 1024);
+    Ok(Some(std::fs::read(path)?))
+}
+
+fn pictures(dir: &Path) -> anyhow::Result<BTreeMap<&'static str, Vec<u8>>> {
+    match std::fs::symlink_metadata(dir.join("icons")) {
+        Ok(entry) => anyhow::ensure!(entry.is_dir(), "icons is not a plain folder"),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+        Err(e) => return Err(e.into()),
+    }
+    let mut out = BTreeMap::new();
+    for name in ICONS {
+        let Some(bytes) = plain_file(&dir.join(name), MAX_PICTURE)? else {
+            continue;
+        };
+        let is_named_type = if name.ends_with(".svg") {
+            std::str::from_utf8(&bytes).is_ok_and(|t| {
+                let t = t.trim_start_matches('\u{feff}').trim_start();
+                (t.starts_with("<svg") || t.starts_with("<?xml")) && t.contains("<svg")
+            })
+        } else {
+            bytes.starts_with(b"\x89PNG\r\n\x1a\n")
+        };
+        anyhow::ensure!(is_named_type, "{name} is not the picture its name says");
+        out.insert(name, bytes);
+    }
+    Ok(out)
+}
+
 static CURRENT: OnceLock<Brand> = OnceLock::new();
 
-/// Keep this brand for the life of the process; the first one stays.
-pub fn install(brand: Brand) {
-    let _ = CURRENT.set(brand);
+/// Read the site's brand and keep it for the life of the process. Call it
+/// before anything names the product; a second call for the same brand is
+/// fine.
+pub fn install_for(config: &Config) -> anyhow::Result<()> {
+    install(Brand::of_site(config)?)?;
+    karb_modules::install_brand_name(current().in_texts("fa"));
+    Ok(())
+}
+
+/// Keep this brand. Another one already in use is an error, never ignored:
+/// something named the product before the site's brand was read.
+fn install(brand: Brand) -> anyhow::Result<()> {
+    let neutral = brand == Brand::neutral();
+    match CURRENT.set(brand) {
+        Ok(()) => {
+            if neutral {
+                tracing::warn!(
+                    "foreign lane and no brand/ folder: the site shows no name, logo or credit"
+                );
+            }
+            Ok(())
+        }
+        Err(brand) => {
+            anyhow::ensure!(
+                *current() == brand,
+                "the site does not start because another brand is already in use in this process"
+            );
+            Ok(())
+        }
+    }
 }
 
 /// The site's brand.
@@ -258,6 +343,62 @@ mod tests {
                 "{error}"
             );
         }
+    }
+
+    /// Brand files are read as plain pictures with a limit.
+    #[test]
+    fn only_plain_files_of_their_type_and_size_are_read() {
+        const PNG: &[u8] = b"\x89PNG\r\n\x1a\n....";
+        let ok = folder(Some("name = \"A\""));
+        let brand = ok.path().join("brand");
+        std::fs::create_dir(brand.join("icons")).unwrap();
+        std::fs::write(brand.join("icons/icon-192.png"), PNG).unwrap();
+        std::fs::write(brand.join("favicon.svg"), "<?xml version=\"1.0\"?><svg/>").unwrap();
+        assert!(Brand::of_folder(ok.path()).unwrap().is_some());
+        for (file, bytes) in [
+            ("icons/icon-192.png", b"<svg/>".to_vec()),
+            ("favicon.svg", PNG.to_vec()),
+            ("favicon.svg", b"<html>".to_vec()),
+            ("icons/icon-512.png", [PNG, &vec![0; 600 * 1024]].concat()),
+        ] {
+            let before = std::fs::read(brand.join(file)).ok();
+            std::fs::write(brand.join(file), bytes).unwrap();
+            assert!(Brand::of_folder(ok.path()).is_err(), "{file}");
+            match before {
+                Some(b) => std::fs::write(brand.join(file), b).unwrap(),
+                None => std::fs::remove_file(brand.join(file)).unwrap(),
+            }
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_link_is_refused_wherever_it_stands() {
+        use std::os::unix::fs::symlink;
+        let real = folder(Some("name = \"A\""));
+        // `brand/` itself, leading somewhere and leading nowhere.
+        for to in [real.path().join("brand"), real.path().join("gone")] {
+            let site = tempfile::tempdir().unwrap();
+            symlink(to, site.path().join("brand")).unwrap();
+            assert!(Brand::of_folder(site.path()).is_err());
+        }
+        for name in ["brand.toml", "favicon.svg", "icons"] {
+            let site = folder((name != "brand.toml").then_some("name = \"A\""));
+            symlink(
+                real.path().join("brand/brand.toml"),
+                site.path().join("brand").join(name),
+            )
+            .unwrap();
+            assert!(Brand::of_folder(site.path()).is_err(), "{name}");
+        }
+    }
+
+    /// A wrong order is never silent.
+    #[test]
+    fn a_second_brand_in_one_process_is_an_error() {
+        install(Brand::built_in()).unwrap();
+        install(Brand::built_in()).unwrap();
+        assert!(install(Brand::neutral()).is_err());
     }
 
     #[test]

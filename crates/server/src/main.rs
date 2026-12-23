@@ -470,7 +470,7 @@ async fn main() -> anyhow::Result<()> {
         .init();
 
     match Cli::parse().command {
-        Command::Serve { config } => serve(Config::load(&config)?).await,
+        Command::Serve { config } => serve(load_site(&config)?).await,
         Command::Backup {
             config,
             dir,
@@ -494,7 +494,7 @@ async fn main() -> anyhow::Result<()> {
             Ok(())
         }
         Command::Migrate { config } => {
-            let config = Config::load(&config)?;
+            let config = load_site(&config)?;
             db::open(&config.data_dir).await?;
             eprintln!("migrations applied in {}", config.data_dir.display());
             Ok(())
@@ -502,7 +502,7 @@ async fn main() -> anyhow::Result<()> {
         Command::Audit {
             command: AuditCommand::Verify { config },
         } => {
-            let config = Config::load(&config)?;
+            let config = load_site(&config)?;
             let pool = db::open(&config.data_dir).await?;
             let v = eventlog::verify(&pool).await?;
             match v.first_bad_seq {
@@ -547,7 +547,7 @@ async fn main() -> anyhow::Result<()> {
                     role,
                 },
         } => {
-            let config = Config::load(&config)?;
+            let config = load_site(&config)?;
             let password = read_password()?;
             let pool = db::open(&config.data_dir).await?;
             let user = auth::create_user(&pool, &username, &password, &role).await?;
@@ -573,7 +573,7 @@ async fn main() -> anyhow::Result<()> {
                         .ok_or_else(|| anyhow::anyhow!("--phone is not an Iranian mobile number"))
                 })
                 .transpose()?;
-            let config = Config::load(&config)?;
+            let config = load_site(&config)?;
             let pool = db::open(&config.data_dir).await?;
             // A random password nobody sees; the setup link replaces it.
             let unusable: String = rand::random::<[u8; 32]>()
@@ -603,7 +603,7 @@ async fn main() -> anyhow::Result<()> {
                     config,
                 },
         } => {
-            let config = Config::load(&config)?;
+            let config = load_site(&config)?;
             let db_file = config.data_dir.join(db::DB_FILE);
             anyhow::ensure!(db_file.exists(), "no database at {}", db_file.display());
             let pool = db::open(&config.data_dir).await?;
@@ -614,7 +614,7 @@ async fn main() -> anyhow::Result<()> {
         Command::User {
             command: UserCommand::SetPassword { config, username },
         } => {
-            let config = Config::load(&config)?;
+            let config = load_site(&config)?;
             let password = read_password()?;
             let db_file = config.data_dir.join(db::DB_FILE);
             anyhow::ensure!(db_file.exists(), "no database at {}", db_file.display());
@@ -639,7 +639,7 @@ async fn main() -> anyhow::Result<()> {
                 },
         } => {
             if let Some(recipe) = recipe {
-                let config = Config::load(&config)?;
+                let config = load_site(&config)?;
                 return karb_server::recipe::apply_cli(
                     config,
                     &recipe,
@@ -650,7 +650,7 @@ async fn main() -> anyhow::Result<()> {
                 .await;
             }
             pack_apply(
-                Config::load(&config)?,
+                load_site(&config)?,
                 &pack.context("--pack or --recipe is needed")?,
                 vars.as_deref(),
                 direction.as_deref(),
@@ -680,7 +680,7 @@ async fn main() -> anyhow::Result<()> {
                 accept_kept,
                 remove_unmarked,
             };
-            pack_demo_remove(Config::load(&config)?, pack.as_deref(), opts).await
+            pack_demo_remove(load_site(&config)?, pack.as_deref(), opts).await
         }
         Command::Pack {
             command: PackCommand::Directions { pack, json },
@@ -692,16 +692,16 @@ async fn main() -> anyhow::Result<()> {
                     dry_run,
                     only,
                 },
-        } => pages_flatten(Config::load(&config)?, dry_run, "flatten", only.as_deref()).await,
+        } => pages_flatten(load_site(&config)?, dry_run, "flatten", only.as_deref()).await,
         Command::Pages {
             command: PagesCommand::DetachAll { config, dry_run },
-        } => pages_flatten(Config::load(&config)?, dry_run, "detach-all", None).await,
+        } => pages_flatten(load_site(&config)?, dry_run, "detach-all", None).await,
         Command::Pages {
             command: PagesCommand::Untwin { config, dry_run },
-        } => pages_flatten(Config::load(&config)?, dry_run, "untwin", None).await,
+        } => pages_flatten(load_site(&config)?, dry_run, "untwin", None).await,
         Command::Pages {
             command: PagesCommand::Unmotion { config, dry_run },
-        } => pages_flatten(Config::load(&config)?, dry_run, "unmotion", None).await,
+        } => pages_flatten(load_site(&config)?, dry_run, "unmotion", None).await,
         Command::Home {
             command:
                 HomeCommand::Export {
@@ -709,13 +709,13 @@ async fn main() -> anyhow::Result<()> {
                     dir,
                     dry_run,
                 },
-        } => home_export(Config::load(&config)?, &dir, dry_run).await,
+        } => home_export(load_site(&config)?, &dir, dry_run).await,
         Command::Pages {
             command: PagesCommand::Unfull { config, dry_run },
-        } => pages_flatten(Config::load(&config)?, dry_run, "unfull", None).await,
+        } => pages_flatten(load_site(&config)?, dry_run, "unfull", None).await,
         Command::Pages {
             command: PagesCommand::Unstep { config, dry_run },
-        } => pages_flatten(Config::load(&config)?, dry_run, "unstep", None).await,
+        } => pages_flatten(load_site(&config)?, dry_run, "unstep", None).await,
         Command::Wallet { command } => wallet_command(command).await,
         Command::Data { command } => data_command(command).await,
         Command::Translations {
@@ -761,11 +761,20 @@ async fn main() -> anyhow::Result<()> {
     }
 }
 
+/// The config of a site, with its brand read before anything else happens.
+/// Backup, health and status name nothing and load the config alone, so a
+/// brand folder that cannot be read never stops a backup.
+fn load_site(path: impl AsRef<std::path::Path>) -> anyhow::Result<Config> {
+    let config = Config::load(path.as_ref())?;
+    karb_server::brand::install_for(&config)?;
+    Ok(config)
+}
+
 /// `karb translations missing`: read-only, no command is run.
 async fn translations_missing(config: PathBuf, lang: String) -> anyhow::Result<()> {
     let lang: karb_core::text::Lang = serde_json::from_value(serde_json::Value::String(lang))
         .context("the language is `fa`, `ar` or `en`")?;
-    let config = Config::load(&config)?;
+    let config = load_site(&config)?;
     let db_file = config.data_dir.join(db::DB_FILE);
     anyhow::ensure!(db_file.exists(), "no database at {}", db_file.display());
     let caps = karb_server::app::capabilities(&config)?;
@@ -809,7 +818,7 @@ async fn translations_import(
 ) -> anyhow::Result<()> {
     let text =
         std::fs::read_to_string(file).with_context(|| format!("reading {}", file.display()))?;
-    let config = Config::load(&config)?;
+    let config = load_site(&config)?;
     let db_file = config.data_dir.join(db::DB_FILE);
     anyhow::ensure!(db_file.exists(), "no database at {}", db_file.display());
     let caps = karb_server::app::capabilities(&config)?;
@@ -854,7 +863,7 @@ async fn data_command(command: DataCommand) -> anyhow::Result<()> {
                 .with_context(|| format!("--set {s:?} is not column=value"))
         })
         .collect::<anyhow::Result<Vec<_>>>()?;
-    let config = Config::load(&config)?;
+    let config = load_site(&config)?;
     let db_file = config.data_dir.join(db::DB_FILE);
     anyhow::ensure!(db_file.exists(), "no database at {}", db_file.display());
     let caps = karb_server::app::capabilities(&config)?;
@@ -910,7 +919,7 @@ async fn data_import(
         .with_context(|| format!("{command:?} is not an import command (<module>.import)"))?;
     let file =
         std::fs::File::open(input).with_context(|| format!("opening {}", input.display()))?;
-    let config = Config::load(&config)?;
+    let config = load_site(&config)?;
     let db_file = config.data_dir.join(db::DB_FILE);
     anyhow::ensure!(db_file.exists(), "no database at {}", db_file.display());
     let caps = karb_server::app::capabilities(&config)?;
@@ -967,7 +976,7 @@ async fn wallet_command(command: WalletCommand) -> anyhow::Result<()> {
             command: PricesCommand::Show { config } | PricesCommand::Set { config, .. },
         } => config,
     };
-    let config = Config::load(config)?;
+    let config = load_site(config)?;
     let db_file = config.data_dir.join(db::DB_FILE);
     anyhow::ensure!(db_file.exists(), "no database at {}", db_file.display());
     let pool = db::open(&config.data_dir).await?;
