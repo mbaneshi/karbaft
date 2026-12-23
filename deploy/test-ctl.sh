@@ -591,6 +591,165 @@ check "rollback: leaves newer files where they are" [ -f "$D/storage/objects/o/a
 check "rollback: says so" grep -q 'files in .* stay as they are' "$T/out"
 rm "$D/storage/objects/o/after-upgrade"
 
+# --- upgrade-release: the unattended upgrade -----------------------------------
+export BACKUP_WAIT=5
+mkbin r100 v1.0.0
+mkbin r110 v1.1.0
+mkbin r120 v1.2.0 broken
+mkbin r130 v1.3.0 badaudit
+mkbin r140 v1.4.0
+printf 'rel rel.example 18090\n' >>"$KARB_ETC/instances"
+cp "$KARB_ETC/ctl.env" "$T/ctl.env.rel"
+check "release: provision rel" run provision rel "$T/r100.bin" v1.0.0-f.leads
+for v in 110:v1.1.0 120:v1.2.0 130:v1.3.0 140:v1.4.0; do
+	cp "$T/r${v%%:*}.bin" "$KARB_LIB/versions/karb-${v#*:}-f.leads"
+done
+cp "$T/r140.bin" "$KARB_LIB/versions/karb-v1.5.0-f.leads.shop"
+R=$KARB_STATE/karb/rel
+mkdir -p "$R/storage"
+echo file >"$R/storage/a"
+job=$KARB_LIB/sites/rel.job
+# rel_is <version>: the link, and the site is up
+rel_is() { [[ $(link rel) == "$KARB_LIB/versions/karb-$1-f.leads" && -f $T/ready/rel ]]; }
+# ends <code> <args...>
+ends() { local want=$1 rc=0; shift; run "$@" || rc=$?; [[ $rc == "$want" ]]; }
+untouched() { rel_is "$1" && [[ ! -e $job ]] && ! grep -q 'stop karb@rel' "$T/log"; }
+
+: >"$T/log"
+check "release: upgraded, exit 0" ends 0 upgrade-release rel v1.1.0
+check "release: same feature set" rel_is v1.1.0
+check "release: fresh backup with files" grep -q 'karb-backup@rel' "$T/log"
+check "release: stop, then backup, then start" awk '/stop karb@rel/ { a = NR } /start karb-backup@rel/ { b = NR } /start karb@rel/ { c = NR } END { exit !(a && a < b && b < c) }' "$T/log"
+check "release: job closed" [ ! -e "$job" ]
+check "release: says writes are not blocked" grep -q 'writes are NOT blocked' "$T/out"
+: >"$T/log"
+check "release: already on it, exit 0" ends 0 upgrade-release rel v1.1.0
+check "release: ... untouched" untouched v1.1.0
+check "release: older refused" ends 22 upgrade-release rel v1.0.0
+check "release: not installed refused" ends 22 upgrade-release rel v9.0.0
+check "release: not with that feature set refused" ends 22 upgrade-release rel v1.5.0
+check "release: ... says so" grep -q 'feature set' "$T/out"
+check "release: a path is not a version" ends 22 upgrade-release rel "$T/r140.bin"
+check "release: unknown site refused" ends 22 upgrade-release nope v1.4.0
+check "release: refusals touched nothing" untouched v1.1.0
+
+before=$(db rel)
+check "release: not ready, rolled back, exit 20" ends 20 upgrade-release rel v1.2.0
+check "release: ... previous version up" rel_is v1.1.0
+check "release: ... database back" [ "$(db rel)" = "$(printf '%s\nmigrated by r110' "$before")" ]
+check "release: ... job closed" [ ! -e "$job" ]
+check "release: smoke failure, exit 20" ends 20 upgrade-release rel v1.3.0
+check "release: ... previous version up" rel_is v1.1.0
+
+# Both the new and the previous version fail to come up.
+cp "$KARB_LIB/versions/karb-v1.1.0-f.leads" "$T/r110.keep"
+sed -i 's/ mode=$/ mode=/; s/\[\[ $mode == broken \]\] || touch/[[ $mode == broken || -f $STUB\/allbroken ]] || touch/' "$KARB_LIB/versions/karb-v1.1.0-f.leads"
+touch "$T/allbroken"
+check "release: rollback failed, exit 21" ends 21 upgrade-release rel v1.2.0
+check "release: ... job kept" grep -qx restored "$job"
+check "release: a pending job blocks a manual upgrade" not run upgrade rel "$T/r140.bin" v1.4.0-f.leads
+check "release: ... and pack-apply" not run pack-apply rel dental
+rm "$T/allbroken"
+cp "$T/r110.keep" "$KARB_LIB/versions/karb-v1.1.0-f.leads"
+echo "written meanwhile" >>"$R/karb.db"
+check "recover: the previous version starts, exit 20" ends 20 upgrade-recover rel
+check "recover: ... the database is not replaced again" grep -q 'written meanwhile' "$R/karb.db"
+check "recover: nothing left" ends 0 upgrade-recover rel
+
+# Database-only backup, and no database copy at all.
+: >"$T/log"
+rc=0
+env "DF=$T/bin/df-full" bash "$ctl" upgrade-release rel v1.4.0 >"$T/out" 2>&1 || rc=$?
+check "release: database-only backup refuses the upgrade" [ "$rc" = 20 ]
+check "release: ... still up on the old version" rel_is v1.1.0
+
+# A running backup is waited for, then a fresh one taken.
+cp "$T/bin/systemctl" "$T/bin/systemctl.real"
+cat >"$T/bin/systemctl" <<'EOF'
+#!/usr/bin/env bash
+if [[ $1 == is-active && ${2:-} == karb-backup@* && -s $STUB/busy ]]; then
+	n=$(<"$STUB/busy")
+	echo "busy $n" >>"$STUB/log"
+	if ((n > 1)); then echo $((n - 1)) >"$STUB/busy"; else : >"$STUB/busy"; fi
+	echo activating
+	exit 3
+fi
+if [[ $1 == is-enabled && -f $STUB/disabled ]]; then echo disabled; exit 1; fi
+exec "$STUB/bin/systemctl.real" "$@"
+EOF
+echo 99 >"$T/busy"
+: >"$T/log"
+check "release: a backup that never ends refuses" ends 22 upgrade-release rel v1.4.0
+check "release: ... untouched" untouched v1.1.0
+echo 3 >"$T/busy"
+: >"$T/log"
+check "release: waits for a running backup" ends 0 upgrade-release rel v1.4.0
+check "release: ... then takes its own" awk '/^busy 1$/ { a = NR } /start karb-backup@rel/ { b = NR } END { exit !(a && a < b) }' "$T/log"
+
+# Suspended, stopped, new unit files, the lock.
+ln -sfn "$KARB_LIB/versions/karb-v1.1.0-f.leads" "$KARB_LIB/sites/rel"
+: >"$T/log"
+touch "$T/disabled"
+check "release: a disabled unit refuses" ends 22 upgrade-release rel v1.4.0
+rm "$T/disabled"
+check "release: suspend rel" run suspend rel
+: >"$T/log"
+check "release: a suspended site is refused" ends 22 upgrade-release rel v1.4.0
+check "release: ... and never started" not grep -q 'start karb@rel' "$T/log"
+check "release: resume rel" run resume rel
+rm "$T/running-rel"
+check "release: a stopped site is refused" ends 22 upgrade-release rel v1.4.0
+touch "$T/running-rel"
+echo '# newer' >>"$KARB_LIB/units/karb@.service"
+cp "$SYSTEMD_DIR/karb@.service" "$T/unit.installed"
+: >"$T/log"
+check "release: new unit files refuse" ends 22 upgrade-release rel v1.4.0
+check "release: ... says a person must" grep -q 'a person must' "$T/out"
+check "release: ... none installed" cmp -s "$T/unit.installed" "$SYSTEMD_DIR/karb@.service"
+check "release: ... untouched" untouched v1.1.0
+cp "$T/unit.installed" "$KARB_LIB/units/karb@.service"
+if command -v flock >/dev/null; then
+	exec 7>"$KARB_LIB/.lock"
+	flock 7
+	check "release: another karb-ctl holds the lock" ends 22 upgrade-release rel v1.4.0
+	check "release: pack-apply waits for the lock" not env LOCK_WAIT=0 bash "$ctl" pack-apply rel dental
+	exec 7>&-
+fi
+
+# A killed run: the job file, the link and the database as it left them.
+pre=$(find "$KARB_STATE/karb-backups/rel" -name 'karb-*.db' | sort | tail -1)
+killed() { # killed <phase> <next version>
+	printf '%s\n' "$1" "$KARB_LIB/versions/karb-v1.1.0-f.leads" "$KARB_LIB/versions/karb-$2-f.leads" "$pre" >"$job"
+}
+killed backup v1.4.0
+rm -f "$T/running-rel" "$T/ready/rel"
+check "killed before the switch: taken back" ends 20 upgrade-recover rel
+check "killed before the switch: ... up" rel_is v1.1.0
+killed switched v1.4.0
+ln -sfn "$KARB_LIB/versions/karb-v1.4.0-f.leads" "$KARB_LIB/sites/rel"
+check "killed after the switch: smoke passes, finished" ends 0 upgrade-recover rel
+check "killed after the switch: ... on the new version" rel_is v1.4.0
+check "killed after the switch: ... rollback still works" run rollback rel
+killed switched v1.2.0
+ln -sfn "$KARB_LIB/versions/karb-v1.2.0-f.leads" "$KARB_LIB/sites/rel"
+check "killed, broken: the next run takes it back, then upgrades" ends 0 upgrade-release rel v1.4.0
+check "killed, broken: ... says taking back" grep -q 'taking back' "$T/out"
+check "killed, broken: ... on the wanted version" rel_is v1.4.0
+
+# A real kill in the middle leaves the job file behind.
+ln -sfn "$KARB_LIB/versions/karb-v1.1.0-f.leads" "$KARB_LIB/sites/rel"
+cp "$KARB_LIB/versions/karb-v1.4.0-f.leads" "$T/r140.keep"
+sed -i 's/^serve)$/serve)\n\tif [[ -f $STUB\/kill ]]; then rm "$STUB\/kill"; kill -9 "$(<"$STUB\/ctlpid")"; exit 1; fi/' "$KARB_LIB/versions/karb-v1.4.0-f.leads"
+touch "$T/kill"
+# shellcheck disable=SC2016 # expanded by the inner bash
+bash -c 'echo $$ >"$STUB/ctlpid"; exec bash "$CTL" upgrade-release rel v1.4.0' >"$T/out" 2>&1 || true
+check "killed for real: job file says switched" grep -qx switched "$job"
+cp "$T/r140.keep" "$KARB_LIB/versions/karb-v1.4.0-f.leads"
+check "killed for real: recovered" ends 0 upgrade-recover rel
+check "killed for real: ... on the new version" rel_is v1.4.0
+mv "$T/bin/systemctl.real" "$T/bin/systemctl"
+cp "$T/ctl.env.rel" "$KARB_ETC/ctl.env"
+
 # --- restore puts the files back ---------------------------------------------
 rm "$D/apps/cad/outside"
 set4=$(backup_of)

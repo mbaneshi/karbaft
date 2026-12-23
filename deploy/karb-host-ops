@@ -466,7 +466,7 @@ op_install_packs() {
 
 # --- upgrade-site ----------------------------------------------------------------
 op_upgrade_site() {
-	local site=$1 v=$2 features=$3 listed=0 name _ f label bin cur cur_v suffix before after rc=0 dir where
+	local site=$1 v=$2 features=$3 listed=0 name _ f label bin cur cur_v suffix before rc=0 dir where
 	[[ $site =~ $SITE_RE ]] || reject "upgrade-site: bad site name"
 	[[ $v =~ $VERSION_RE ]] || reject "upgrade-site: the version is vX.Y.Z"
 	[[ $features =~ $FEATURES_RE ]] || reject "upgrade-site: features are like leads or leads.shop"
@@ -514,23 +514,12 @@ op_upgrade_site() {
 	room_for_backup "$site" "$where"
 
 	log "op=$op site=$site from=$cur to=$label" || true
-	"$KARB_CTL" upgrade "$site" "$bin" "$label" </dev/null || rc=$?
-	if ((rc != 0)); then
-		echo "karb-host-ops: upgrade-site: karb-ctl upgrade failed (exit $rc)" >&2
-		finish "$rc"
-	fi
-	after=$(/usr/bin/readlink -- "$KARB_LIB/sites/$site") || after=''
-	"$KARB_CTL" smoke "$site" "$v" </dev/null || rc=$?
-	if ((rc != 0)); then
-		if [[ -n $after && $after != "$before" ]]; then
-			echo "karb-host-ops: upgrade-site: smoke failed: rolling $site back to ${before##*/}" >&2
-			"$KARB_CTL" rollback "$site" </dev/null ||
-				echo "karb-host-ops: upgrade-site: the rollback failed too: look at journalctl -u karb@$site now" >&2
-		fi
-		finish "$rc"
-	fi
-	echo "karb-host-ops: $site runs $label, smoke ok"
-	finish 0
+	# The whole sequence (lock, backup, switch, smoke, way back) is karb-ctl's.
+	# Its codes pass through: 20 not upgraded and as before, 21 rollback
+	# failed, 22 refused.
+	"$KARB_CTL" upgrade-release "$site" "$v" </dev/null || rc=$?
+	if ((rc == 0)); then echo "karb-host-ops: $site runs $label, smoke ok"; fi
+	finish "$rc"
 }
 
 room_for_backup() { # room_for_backup <site> <dir>

@@ -4,6 +4,8 @@
 #   karb-ctl status    [--json] [site]
 #   karb-ctl provision <site> <binary> [label]
 #   karb-ctl upgrade   <site> <binary> [label]
+#   karb-ctl upgrade-release <site> <vX.Y.Z>
+#   karb-ctl upgrade-recover <site>
 #   karb-ctl backup    <site>
 #   karb-ctl restore   <site> <backup-file> [--damaged]
 #   karb-ctl backup-files <data-dir> <backup-dir>   (run by karb-backup@)
@@ -20,6 +22,13 @@
 #   karb-ctl pack-flags <binary>
 #   karb-ctl hub-status
 #   karb-ctl hub-upgrade <binary> <version>
+#
+# `upgrade-release` is the unattended upgrade to a release already installed
+# under $KARB_LIB/versions, with the site's feature set. It exits 0 upgraded,
+# 20 not upgraded and running as before, 21 rollback failed (look now),
+# 22 refused with nothing changed. It does NOT block writes while the new
+# version is smoke-tested. `upgrade-recover` finishes or takes back a run
+# that was killed; upgrade-release does the same first.
 #
 # `backup` exits 0 when database and files are saved, 7 when the database copy
 # is saved and the files are not, and anything else when no new copy was made.
@@ -75,7 +84,7 @@ HUB_SETTLE=${HUB_SETTLE:-8}
 
 die() { echo "karb-ctl: $*" >&2; exit 1; }
 say() { echo "== $*" >&2; }
-usage() { sed -n '2,20p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2; }
+usage() { sed -n '2,22p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2; }
 
 # shellcheck source=/dev/null
 # -r: the backup unit runs backup-files as the site's user.
@@ -115,6 +124,12 @@ site_link() { echo "$KARB_LIB/sites/$1"; }
 # Written by a successful upgrade: the previous version, the pre-upgrade
 # backup and the new version, one per line, for `rollback`.
 previous_file() { echo "$KARB_LIB/sites/$1.previous"; }
+# Present while an upgrade-release runs, or after one was killed or failed to
+# roll back: phase, previous version, new version, backup, one per line.
+job_file() { echo "$KARB_LIB/sites/$1.job"; }
+no_pending_job() {
+	[[ ! -e $(job_file "$1") ]] || die "$1 has an unfinished upgrade: run karb-ctl upgrade-recover $1 first"
+}
 
 # --- pieces ----------------------------------------------------------------
 
@@ -788,6 +803,7 @@ cmd_status() {
 cmd_provision() {
 	local site=$1 bin=$2 label=${3:-} hp host port version
 	hp=$(lookup "$site")
+	no_pending_job "$site"
 	host=${hp% *} port=${hp#* }
 	[[ -z $(current_version "$site") ]] || die "$site is already provisioned; use upgrade"
 	if [[ -n $TRAEFIK_DYNAMIC ]] && ! route_is_ours "$site"; then
@@ -816,6 +832,7 @@ cmd_provision() {
 cmd_upgrade() {
 	local site=$1 bin=$2 label=${3:-} hp port prev next pre
 	hp=$(lookup "$site")
+	no_pending_job "$site"
 	port=${hp#* }
 	prev=$(current_version "$site")
 	[[ -n $prev ]] || die "$site is not provisioned; use provision"
@@ -857,6 +874,204 @@ cmd_upgrade() {
 	die "upgrade failed AND the rollback is not ready: look at journalctl -u karb@$site now"
 }
 
+# --- the unattended upgrade ------------------------------------------------
+
+E_BACK=20
+E_STUCK=21
+E_REFUSED=22
+# How many times (READY_INTERVAL apart) to look for a running backup to end.
+BACKUP_WAIT=${BACKUP_WAIT:-1800}
+
+refuse() { echo "karb-ctl: refused: $*" >&2; exit "$E_REFUSED"; }
+
+vnum() {
+	[[ $1 =~ ^v([0-9]{1,4})\.([0-9]{1,4})\.([0-9]{1,4})$ ]] || return 1
+	echo $((10#${BASH_REMATCH[1]} * 100000000 + 10#${BASH_REMATCH[2]} * 10000 + 10#${BASH_REMATCH[3]}))
+}
+
+# `systemctl start` of a backup already running joins it, and its copy may be
+# from before the site stopped: so wait for it to end first.
+wait_backup_idle() {
+	local i state
+	for ((i = 0; i < BACKUP_WAIT; i++)); do
+		state=$("$SYSTEMCTL" is-active "karb-backup@$1.service" 2>/dev/null || true)
+		case $state in
+		active | activating | deactivating | reloading) sleep "$READY_INTERVAL" ;;
+		*) return 0 ;;
+		esac
+	done
+	return 1
+}
+
+# Suspended: the paused route is in place, or the unit is disabled.
+is_suspended() {
+	if [[ -n $TRAEFIK_DYNAMIC ]] && grep -qs "karb-$1-paused" "$(route_file "$1")"; then return 0; fi
+	[[ $("$SYSTEMCTL" is-enabled "karb@$1.service" 2>/dev/null || true) == disabled ]]
+}
+
+# Whether installing the staged unit files would change the installed ones.
+units_differ() {
+	local u
+	for u in $UNITS; do
+		[[ -f $KARB_LIB/units/$u ]] || continue
+		cmp -s "$KARB_LIB/units/$u" "$SYSTEMD_DIR/$u" || return 0
+	done
+	return 1
+}
+
+write_job() { # write_job <site> <phase> <prev> <next> <backup>
+	local f
+	f=$(job_file "$1")
+	printf '%s\n' "${@:2}" >"$f.tmp"
+	mv -f "$f.tmp" "$f"
+}
+
+# The new version passed: recorded so that `rollback` works, job closed.
+job_done() { # job_done <site> <prev> <next> <backup>
+	printf '%s\n%s\n%s\n' "$2" "$4" "$3" >"$(previous_file "$1")"
+	rm -f "$(job_file "$1")"
+}
+
+# Takes an unfinished job back to the previous version. From phase `switched`
+# or `rollback` the pre-upgrade database comes back too (the newer one is kept
+# aside); in `backup` nothing was switched, and in `restored` the previous
+# version may have taken writes already, so the database stays. Returns
+# $E_BACK, or $E_STUCK with the job file kept.
+take_back() {
+	local site=$1 phase prev next pre hp port
+	hp=$(lookup "$site")
+	port=${hp#* }
+	{
+		read -r phase && read -r prev && read -r next
+		read -r pre || pre=''
+	} <"$(job_file "$site")" || return "$E_STUCK"
+	if [[ $phase == switched || $phase == rollback ]]; then
+		say "$site: taking back $(basename "$next"): $(basename "$prev") and $pre"
+		write_job "$site" rollback "$prev" "$next" "$pre"
+		"$SYSTEMCTL" stop "karb@$site.service" || return "$E_STUCK"
+		[[ -x $prev && -f $pre ]] || return "$E_STUCK"
+		(put_database "$site" "$pre") || return "$E_STUCK"
+		point "$site" "$prev" || return "$E_STUCK"
+		write_job "$site" restored "$prev" "$next" "$pre"
+	fi
+	if is_suspended "$site"; then
+		say "$site is suspended: left stopped on $(basename "$prev")"
+	else
+		"$SYSTEMCTL" start "karb@$site.service" || true
+		wait_ready "$port" || return "$E_STUCK"
+		say "$site runs $(basename "$prev")"
+	fi
+	rm -f "$(job_file "$site")"
+	return "$E_BACK"
+}
+
+# Takes back and ends the run.
+job_fail() {
+	local rc=0
+	take_back "$1" || rc=$?
+	if ((rc == E_BACK)); then
+		say "$1 was NOT upgraded: it is as before"
+	else
+		say "ROLLBACK FAILED on $1: look at journalctl -u karb@$1 now"
+	fi
+	exit "$rc"
+}
+
+# A run that was killed: finished when the new version passes its smoke test,
+# taken back otherwise. Returns 0 (finished), $E_BACK or $E_STUCK.
+recover_job() {
+	local site=$1 phase prev next pre hp port v
+	hp=$(lookup "$site")
+	port=${hp#* }
+	{
+		read -r phase && read -r prev && read -r next
+		read -r pre || pre=''
+	} <"$(job_file "$site")" || return "$E_STUCK"
+	say "$site: an upgrade to $(basename "$next") did not finish (stopped at: $phase)"
+	if [[ $phase == switched && $(current_version "$site") == "$next" ]] && ! is_suspended "$site"; then
+		v=$(basename "$next")
+		v=${v#karb-}
+		v=${v%%-f.*}
+		"$SYSTEMCTL" start "karb@$site.service" || true
+		if wait_ready "$port" && (cmd_smoke "$site" "$v"); then
+			job_done "$site" "$prev" "$next" "$pre"
+			say "$site: finished; it runs $(basename "$next")"
+			return 0
+		fi
+	fi
+	take_back "$site"
+}
+
+cmd_upgrade_recover() {
+	local site=$1 rc=0
+	lookup "$site" >/dev/null || exit "$E_REFUSED"
+	if [[ ! -e $(job_file "$site") ]]; then
+		say "$site has no unfinished upgrade"
+		return
+	fi
+	recover_job "$site" || rc=$?
+	exit "$rc"
+}
+
+cmd_upgrade_release() {
+	local site=$1 v=$2 hp port prev cur cur_v suffix next pre rc=0
+	vnum "$v" >/dev/null || refuse "the version is vX.Y.Z, not '$v'"
+	hp=$(lookup "$site") || exit "$E_REFUSED"
+	port=${hp#* }
+	if [[ -e $(job_file "$site") ]]; then
+		recover_job "$site" || rc=$?
+		((rc == 0 || rc == E_BACK)) || exit "$rc"
+	fi
+	prev=$(current_version "$site")
+	[[ -n $prev ]] || refuse "$site is not provisioned"
+	cur=${prev##*/}
+	[[ $cur =~ ^karb-(v[0-9]{1,4}\.[0-9]{1,4}\.[0-9]{1,4})(-f\.[a-z0-9][a-z0-9.]{0,63})?$ ]] ||
+		refuse "$site runs '$cur', not a vX.Y.Z release"
+	cur_v=${BASH_REMATCH[1]} suffix=${BASH_REMATCH[2]}
+	(($(vnum "$v") >= $(vnum "$cur_v"))) || refuse "$v is older than the running $cur_v (going back is karb-ctl rollback)"
+	next=$KARB_LIB/versions/karb-$v$suffix
+	[[ -f $next && -x $next ]] ||
+		refuse "no release $v with the feature set of $site is installed (wanted $next)"
+	! is_suspended "$site" || refuse "$site is suspended; it is not upgraded"
+	[[ $("$SYSTEMCTL" is-active "karb@$site.service" 2>/dev/null || true) == active ]] ||
+		refuse "$site is not running; it is not started by an upgrade"
+	if [[ $next == "$prev" ]]; then
+		(cmd_smoke "$site" "$v") || refuse "$site already runs $cur, and its smoke test fails"
+		say "$site already runs $cur"
+		return
+	fi
+	! units_differ ||
+		refuse "the unit files in $KARB_LIB/units differ from the installed ones: a person must install them (karb-ctl upgrade)"
+	ensure_key_dirs "$site"
+	wait_backup_idle "$site" || refuse "a backup of $site is still running"
+
+	# From here a killed run leaves the job file, and any exit that is not one
+	# of the three end states counts as stuck.
+	trap 'rc=$?; case $rc in 0 | '"$E_BACK | $E_STUCK"') ;; *) exit '"$E_STUCK"' ;; esac' EXIT
+	write_job "$site" backup "$prev" "$next" ''
+	"$SYSTEMCTL" stop "karb@$site.service" || job_fail "$site"
+	wait_backup_idle "$site" || job_fail "$site"
+	say "backup before upgrade"
+	# Anything but 0 (the database-only backup too) stops the upgrade.
+	rc=0
+	pre=$(take_backup "$site") || rc=1
+	if ((rc != 0)) || [[ ! -f $(files_of "$pre") ]]; then
+		say "no complete backup (database and files), no upgrade"
+		job_fail "$site"
+	fi
+	write_job "$site" switched "$prev" "$next" "$pre"
+	say "$site: $cur -> ${next##*/}"
+	say "WARNING: writes are NOT blocked during the smoke test; after a rollback, what was written then is only in karb.db.before-*"
+	point "$site" "$next"
+	"$SYSTEMCTL" start "karb@$site.service" || true
+	if wait_ready "$port" && (cmd_smoke "$site" "$v"); then
+		job_done "$site" "$prev" "$next" "$pre"
+		say "$site upgraded to ${next##*/}; pre-upgrade backup $pre"
+		return
+	fi
+	job_fail "$site"
+}
+
 cmd_backup() {
 	lookup "$1" >/dev/null
 	take_backup "$1" || exit "$?"
@@ -880,6 +1095,7 @@ stop_mid_restore() {
 cmd_restore() {
 	local site=$1 file=$2 damaged=${3:-} hp port dir files='' stage='' sums='' stamp rc=0
 	hp=$(lookup "$site")
+	no_pending_job "$site"
 	port=${hp#* }
 	[[ -z $damaged || $damaged == --damaged ]] || usage
 	[[ -f $file ]] || die "no backup at $file"
@@ -946,6 +1162,7 @@ cmd_restore() {
 cmd_remove() {
 	local site=$1 f
 	lookup "$site" >/dev/null
+	no_pending_job "$site"
 	"$SYSTEMCTL" disable --now "karb-backup@$site.timer" || true
 	"$SYSTEMCTL" disable --now "karb@$site.service" || true
 	if [[ -n $TRAEFIK_DYNAMIC ]]; then
@@ -992,6 +1209,7 @@ cmd_smoke() {
 cmd_rollback() {
 	local site=$1 hp port f prev pre next cur
 	hp=$(lookup "$site")
+	no_pending_job "$site"
 	port=${hp#* }
 	f=$(previous_file "$site")
 	[[ -f $f ]] || die "$site has no upgrade to roll back"
@@ -1052,6 +1270,7 @@ cmd_suspend() {
 cmd_resume() {
 	local site=$1 hp host port
 	hp=$(lookup "$site")
+	no_pending_job "$site"
 	host=${hp% *} port=${hp#* }
 	[[ -n $(current_version "$site") ]] || die "$site is not provisioned"
 	"$SYSTEMCTL" enable "karb@$site.service"
@@ -1140,6 +1359,7 @@ cmd_set_host() {
 	(($# == 0)) || usage
 	valid_host "$new" || die "not a plain lowercase DNS name (no scheme, port, path or IP; not www.): '$new'"
 	hp=$(lookup "$site")
+	no_pending_job "$site"
 	old=${hp% *} port=${hp#* }
 	[[ -n $(current_version "$site") ]] || die "$site is not provisioned"
 	[[ -f $KARB_ETC/$site.toml ]] || die "no config at $KARB_ETC/$site.toml"
@@ -1186,6 +1406,7 @@ cmd_set_host() {
 cmd_pack_apply() {
 	local site=$1 pack=$2 vars=${3:-} look=${4:-} sample='' colours=() extra args hp
 	hp=$(lookup "$site")
+	no_pending_job "$site"
 	[[ -n $(current_version "$site") ]] || die "$site is not provisioned"
 	[[ $vars != - ]] || vars=''
 	[[ $look != - ]] || look=''
@@ -1374,7 +1595,7 @@ cmd_hub_upgrade() {
 cmd=$1
 shift
 case $cmd in
-status | provision | upgrade | backup | backup-files | restore | remove | exec | smoke | rollback | deploy | suspend | resume | set-host | pack-apply | pack-looks | pack-flags | hub-status | hub-upgrade) ;;
+status | provision | upgrade | upgrade-release | upgrade-recover | backup | backup-files | restore | remove | exec | smoke | rollback | deploy | suspend | resume | set-host | pack-apply | pack-looks | pack-flags | hub-status | hub-upgrade) ;;
 -h | --help | help) usage ;;
 *) usage ;;
 esac
@@ -1389,16 +1610,24 @@ fi
 if [[ $REQUIRE_ROOT == 1 && $(id -u) != 0 ]]; then die "run as root (sudo karb-ctl $cmd ...)"; fi
 
 # One change at a time per host (flock is util-linux; absent on macOS tests).
-if [[ $cmd != status && $cmd != exec && $cmd != smoke && $cmd != pack-apply && $cmd != pack-looks && $cmd != pack-flags && $cmd != hub-status ]] && command -v flock >/dev/null; then
+if [[ $cmd != status && $cmd != exec && $cmd != smoke && $cmd != pack-looks && $cmd != pack-flags && $cmd != hub-status ]] && command -v flock >/dev/null; then
 	mkdir -p "$KARB_LIB"
 	exec 9>"$KARB_LIB/.lock"
-	flock -n 9 || die "another karb-ctl is running"
+	if [[ $cmd == pack-apply ]]; then
+		# It writes the database and restarts the site: it waits its turn.
+		flock -w "${LOCK_WAIT:-600}" 9 || die "another karb-ctl is running"
+	elif ! flock -n 9; then
+		[[ $cmd != upgrade-release && $cmd != upgrade-recover ]] || refuse "another karb-ctl is running"
+		die "another karb-ctl is running"
+	fi
 fi
 
 case $cmd in
 status) (($# <= 1)) || [[ $# -eq 2 && $1 == --json ]] || usage; cmd_status "$@" ;;
 provision) (($# == 2 || $# == 3)) || usage; cmd_provision "$@" ;;
 upgrade) (($# == 2 || $# == 3)) || usage; cmd_upgrade "$@" ;;
+upgrade-release) (($# == 2)) || usage; cmd_upgrade_release "$@" ;;
+upgrade-recover) (($# == 1)) || usage; cmd_upgrade_recover "$@" ;;
 backup) (($# == 1)) || usage; cmd_backup "$@" ;;
 restore) (($# == 2 || $# == 3)) || usage; cmd_restore "$@" ;;
 remove) (($# == 1)) || usage; cmd_remove "$@" ;;
