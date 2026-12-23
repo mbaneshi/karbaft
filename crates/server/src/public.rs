@@ -974,10 +974,11 @@ pub async fn render_page(
     preview: bool,
     theme: Option<&ThemeSettings>,
 ) -> Response {
-    render_page_drafts(state, page, form, preview, theme, None).await
+    render_page_drafts(state, page, form, preview, theme, None, false).await
 }
 
-/// [`render_page`] with a draft `site` value too.
+/// [`render_page`] with a draft `site` value too. `draft` marks the page
+/// editor's render of an unsaved page: blocks see it as `site.draft`.
 pub(crate) async fn render_page_drafts(
     state: &AppState,
     page: &Page,
@@ -985,12 +986,14 @@ pub(crate) async fn render_page_drafts(
     preview: bool,
     theme: Option<&ThemeSettings>,
     site_draft: Option<&SiteSettings>,
+    draft: bool,
 ) -> Response {
     let pl = language::for_base(state, Some(&page.slug)).await;
-    render_page_in(state, page, form, preview, theme, site_draft, &pl).await
+    render_page_in(state, page, form, preview, theme, site_draft, draft, &pl).await
 }
 
 /// [`render_page_drafts`] in a given language.
+#[allow(clippy::too_many_arguments)]
 pub(crate) async fn render_page_in(
     state: &AppState,
     page: &Page,
@@ -998,6 +1001,7 @@ pub(crate) async fn render_page_in(
     preview: bool,
     theme: Option<&ThemeSettings>,
     site_draft: Option<&SiteSettings>,
+    draft: bool,
     pl: &PageLang,
 ) -> Response {
     // Pieces become the nodes of their bodies (UI primitives stage 5c).
@@ -1034,6 +1038,8 @@ pub(crate) async fn render_page_in(
         second => !pl.prefix.is_empty(),
         // The editor's private preview: a block may say why it is empty.
         preview => preview,
+        // The page editor's render of an unsaved page: the same, and nothing else.
+        draft => draft,
     };
     let cx = RenderCx {
         form,
@@ -1211,7 +1217,9 @@ async fn lang_inner(
         return not_found_in(state, &pl.without_head()).await;
     }
     match language::translated_page(state, lang, slug).await {
-        Some(page) => render_page_in(state, &page, &q.form_state(), false, None, None, &pl).await,
+        Some(page) => {
+            render_page_in(state, &page, &q.form_state(), false, None, None, false, &pl).await
+        }
         // A page with no translation yet: the base page, not a dead link.
         None if matches!(load_page(state, slug).await, Ok(Some(_))) => to_base(StatusCode::FOUND),
         None => not_found_in(state, &pl.without_head()).await,

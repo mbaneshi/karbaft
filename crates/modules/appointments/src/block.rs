@@ -2,7 +2,7 @@
 //! with duration and the owner's price text, read from the site's own rows through the public
 //! source `appointments.services`. A page that carries it never states a
 //! price of its own: with no service to show, a visitor sees nothing (heading
-//! included) and the editor's preview says why.
+//! included); the preview and the page editor's draft render say why.
 
 use crate::browse::load_all;
 use crate::model::Service;

@@ -1,5 +1,5 @@
-{#- The services section (module appointments). `block.props.title`, `block.data.services`, `block.variant`: list or cards. A site overrides it with theme/appointments/services_block.html. A price is the owner's own words or nothing. With no service it writes nothing, heading included; only the editor's preview (`site.preview`) says why. -#}
-{%- if block.data.services or site.preview %}
+{#- The services section (module appointments). `block.props.title`, `block.data.services`, `block.variant`: list or cards. A site overrides it with theme/appointments/services_block.html. A price is the owner's own words or nothing. With no service it writes nothing, heading included; only the preview (`site.preview`) and the page editor's draft render (`site.draft`) say why. -#}
+{%- if block.data.services or site.preview or site.draft %}
 <section id="{{ block.id }}" class="block"{% if block.props.title %} aria-label="{{ block.props.title }}"{% endif %}>{% if block.props.title %}<h2>{{ block.props.title }}</h2>{% endif %}
 {%- if not block.data.services %}
 <p class="notice" role="note">{{ icon("info") }}<span>{{ t("appointments.none") }}</span></p>
