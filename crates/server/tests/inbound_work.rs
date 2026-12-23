@@ -20,7 +20,7 @@ use karb_core::{
 };
 use karb_server::app::{AppState, build_app_with};
 use karb_server::hooks;
-use karb_server::inbound_work::InboundHandler;
+use karb_server::inbound_work::{Delivery, InboundHandler};
 use serde_json::{Value, json};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -39,19 +39,67 @@ fn t0() -> DateTime<Utc> {
 struct Recorder {
     seen: Mutex<Vec<(String, Value)>>,
     fail: Mutex<bool>,
+    /// Fails the event whose `n` is 2 while set (a batch whose second event is not yet good).
+    fail_second: Mutex<bool>,
+    /// Every call, in order: (row id, index).
+    calls: Mutex<Vec<(String, usize)>>,
+    /// What a handler keyed on (row id, index) has made: once each, however often it is called.
+    effects: Mutex<std::collections::BTreeSet<(String, usize)>>,
 }
 
 #[async_trait]
 impl InboundHandler for Recorder {
-    async fn handle(&self, _: &Ctx, provider: &str, event: &Inbound) -> anyhow::Result<()> {
+    async fn handle(&self, _: &Ctx, d: &Delivery, event: &Inbound) -> anyhow::Result<()> {
         self.seen
             .lock()
             .unwrap()
-            .push((provider.to_owned(), event.payload.clone()));
+            .push((d.provider.clone(), event.payload.clone()));
+        self.calls.lock().unwrap().push((d.row_id.clone(), d.index));
+        if event.payload["n"] == 2 && *self.fail_second.lock().unwrap() {
+            anyhow::bail!("the second event failed");
+        }
+        self.effects
+            .lock()
+            .unwrap()
+            .insert((d.row_id.clone(), d.index));
         if *self.fail.lock().unwrap() {
             anyhow::bail!("the handler failed");
         }
         Ok(())
+    }
+}
+
+/// A provider that batches: a body `{"id", "events": [..]}` is one delivery of several events.
+struct Batch;
+
+impl karb_core::capability::InboundProvider for Batch {
+    fn id(&self) -> &str {
+        "batch"
+    }
+    fn lane(&self) -> SiteLane {
+        SiteLane::Foreign
+    }
+    fn verify(
+        &self,
+        h: &karb_core::capability::Headers,
+        raw: &[u8],
+        s: &SecretSet,
+    ) -> Result<karb_core::capability::inbound::Verified, karb_core::capability::Refusal> {
+        FakeInbound::default().verify(h, raw, s)
+    }
+    fn parse(&self, raw: &[u8]) -> Result<Vec<Inbound>, karb_core::capability::Refusal> {
+        let body: Value =
+            serde_json::from_slice(raw).map_err(|_| karb_core::capability::Refusal::Malformed)?;
+        Ok(body["events"]
+            .as_array()
+            .cloned()
+            .unwrap_or_default()
+            .into_iter()
+            .map(|payload| Inbound {
+                kind: "message".into(),
+                payload,
+            })
+            .collect())
     }
 }
 
@@ -88,6 +136,15 @@ async fn rig() -> Rig {
         )
         .unwrap();
     let handler = Arc::new(Recorder::default());
+    state
+        .inbound
+        .register(
+            Arc::new(Batch),
+            SecretSet::new(vec![PATH_SECRET.as_bytes().to_vec()]),
+            SecretSet::new(vec![TOKEN.as_bytes().to_vec()]),
+            hooks::DEFAULT_BODY_CAP,
+        )
+        .unwrap();
     state.inbound.set_handler("message", handler.clone());
     let hooks = hooks::routes().with_state(state.clone());
     Rig {
@@ -198,6 +255,10 @@ async fn run_process(r: &Rig, id: &str, cause: Option<String>) -> Result<Value, 
 /// An event no job has touched yet: insert the row without the sink, so the real dispatcher
 /// has nothing to take.
 async fn stored_only(r: &Rig, event_id: &str, body: &str) -> String {
+    stored_for(r, "fake", event_id, body).await
+}
+
+async fn stored_for(r: &Rig, provider: &str, event_id: &str, body: &str) -> String {
     let id = format!("direct-{event_id}");
     let mut tx = r.state.pool.begin().await.unwrap();
     let verified = karb_core::capability::inbound::Verified {
@@ -205,7 +266,7 @@ async fn stored_only(r: &Rig, event_id: &str, body: &str) -> String {
         account: String::new(),
         timestamp: None,
     };
-    karb_core::inbound::record(&mut tx, &id, "fake", &verified, t0(), body)
+    karb_core::inbound::record(&mut tx, &id, provider, &verified, t0(), body)
         .await
         .unwrap();
     tx.commit().await.unwrap();
@@ -362,4 +423,56 @@ async fn the_failure_view_lists_failed_events_to_an_admin_and_never_shows_a_body
     assert_eq!(v["by_status"]["failed"], 1);
     assert_eq!(v["failed"][0]["event_id"], "e9");
     assert_eq!(v["failed"][0]["provider"], "fake");
+}
+
+#[tokio::test]
+async fn a_retried_batch_calls_the_handler_again_with_the_same_row_and_index_so_a_keyed_effect_is_made_once()
+ {
+    let r = rig().await;
+    *r.handler.fail_second.lock().unwrap() = true;
+    let body = r#"{"id":"b1","events":[{"n":1},{"n":2}]}"#;
+    let id = stored_for(&r, "batch", "b1", body).await;
+    assert!(run_process(&r, &id, None).await.is_err());
+    *r.handler.fail_second.lock().unwrap() = false;
+    run_process(&r, &id, None).await.unwrap();
+    let calls = r.handler.calls.lock().unwrap().clone();
+    assert_eq!(
+        calls,
+        vec![
+            (id.clone(), 0),
+            (id.clone(), 1),
+            (id.clone(), 0),
+            (id.clone(), 1)
+        ],
+        "the retry runs the whole delivery again"
+    );
+    let effects = r.handler.effects.lock().unwrap().clone();
+    assert_eq!(
+        effects.into_iter().collect::<Vec<_>>(),
+        vec![(id.clone(), 0), (id, 1)],
+        "each effect was made once"
+    );
+}
+
+#[tokio::test]
+async fn a_handler_is_told_the_account_of_the_stored_event() {
+    let r = rig().await;
+    let id = stored_only(&r, "e9", r#"{"id":"e9","kind":"message"}"#).await;
+    sqlx::query("UPDATE inbound_event SET account = 'bot-7' WHERE id = ?")
+        .bind(&id)
+        .execute(&r.state.pool)
+        .await
+        .unwrap();
+    struct Spy(Mutex<Vec<String>>);
+    #[async_trait]
+    impl InboundHandler for Spy {
+        async fn handle(&self, _: &Ctx, d: &Delivery, _: &Inbound) -> anyhow::Result<()> {
+            self.0.lock().unwrap().push(d.account.clone());
+            Ok(())
+        }
+    }
+    let spy = Arc::new(Spy(Mutex::default()));
+    r.state.inbound.set_handler("message", spy.clone());
+    run_process(&r, &id, None).await.unwrap();
+    assert_eq!(*spy.0.lock().unwrap(), vec!["bot-7".to_string()]);
 }
