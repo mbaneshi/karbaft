@@ -100,12 +100,11 @@ async fn switch_off(
     State(state): State<AppState>,
     CurrentUser(user): CurrentUser,
     Path(id): Path<String>,
-    body: Result<Json<Value>, JsonRejection>,
+    // Held as a result: who may is decided before what the body looks like.
+    body: Result<Json<OffBody>, JsonRejection>,
 ) -> Result<Json<Value>, Problem> {
     may_manage(&state, &user)?;
     let Json(body) = body?;
-    let body: OffBody = serde_json::from_value(body)
-        .map_err(|_| Problem::invalid_field("/alerts", "invalid", "not a choice about alerts"))?;
     let ctx = Ctx {
         lang: None,
         actor: user,
