@@ -598,8 +598,8 @@ async fn fewer_than_two_licences_is_a_page_that_says_how_to_pick() {
 async fn a_search_on_an_empty_store_finds_nothing_and_is_a_page() {
     let s = site_with(vec![]).await;
     let mut read = Read::begin(s.pool()).await.unwrap();
-    let mut input = PageInput::default();
-    input.params.insert("q".into(), "رستوران".into());
-    let data = list_page(&mut read, input).await.unwrap();
+    let data = list_page(&mut read, asks(&[("q", "رستوران")]))
+        .await
+        .unwrap();
     assert_eq!(data["total"], json!(0));
 }
