@@ -34,6 +34,8 @@ export const ENTITIES = bilingual({
 	edit: (name: string) => `ویرایش «${name}»`,
 	colActions: 'کارها',
 	emptyTitle: (label: string) => `هنوز ${indefinite(label)} نساخته‌اید`,
+	onlyStatus: (label: string) => `فقط «${label}»`,
+	showAll: 'نمایش همه',
 	emptyText: 'اولین مورد را بسازید؛ پس از ذخیره، این‌جا فهرست می‌شود.',
 	/** The empty list's one button (#177): «اولین کسب‌وکار را اضافه کنید». */
 	createFirst: (label: string) => `اولین ${label} را اضافه کنید`,

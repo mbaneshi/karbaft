@@ -760,14 +760,19 @@ async fn build_parts(
         vec![Arc::new(proposals.clone()), Arc::new(changesets.clone())];
     sources.extend(modules.inbox_sources());
     let inbox = Arc::new(karb_core::inbox::Inbox::new(sources.clone())?);
-    // The notice counts nothing while the morning brief is on.
-    let notice = crate::brief::notice_inbox(sources, settings.clone())?;
+    // The notice counts nothing while a sent morning brief's window is open.
+    let notice = crate::brief::notice_inbox(
+        sources.clone(),
+        settings.clone(),
+        pool.clone(),
+        clock.clone(),
+    )?;
     karb_core::inbox::Inbox::register_commands(&notice, pool.clone(), &mut commands);
     commands.register(crate::brief::SendBrief {
         pool: pool.clone(),
         settings: settings.clone(),
         modules: modules.clone(),
-        inbox: inbox.clone(),
+        sources,
         base_url: config.base_url.clone(),
         tz: config.tz(),
     });

@@ -4,8 +4,12 @@
 //! linked (`notify::owner_via`). Off until switched on. It holds counts only,
 //! and by Bale dashboard links, never anything a visitor typed. No model call.
 //!
-//! While it is on, the inbox's "N items wait" notice is held ([`notice_inbox`])
-//! and that number stands in the brief.
+//! On a day whose brief was sent, the inbox's "N items wait" notice is held
+//! until that brief's window ends ([`notice_inbox`]): the number is already in
+//! the brief. A missed, failed or late brief holds nothing.
+//!
+//! Each number is the one its link's screen shows. A part that cannot be read
+//! costs its own line, and the message says so.
 //!
 //! It lives here, in the server, because it reads across modules: a module may
 //! read only its own tables (ADR 0022), and the kernel names no industry. The
@@ -18,6 +22,7 @@
 use async_trait::async_trait;
 use chrono::{DateTime, Duration, Timelike, Utc};
 use chrono_tz::Tz;
+use karb_core::clock::{Clock, to_db};
 use karb_core::command::{Autonomy, Command, CommandError};
 use karb_core::ctx::Ctx;
 use karb_core::eventlog::{self, NewEvent};
@@ -33,9 +38,9 @@ use serde_json::{Value, json};
 use sqlx::SqlitePool;
 use std::sync::Arc;
 
-/// The brief goes out within this many hours of the set hour. A site that was
-/// down the whole window, or switched the brief on later in the day, waits for
-/// tomorrow: a "morning" message never arrives at night.
+/// The brief goes out within this many hours of the set hour, across midnight
+/// when the hour is late. A site that was down the whole window, or switched
+/// the brief on after it, waits for the next day.
 pub const WINDOW_HOURS: u32 = 3;
 
 /// The longest Bale message, in characters. Past it, the links of the single
@@ -48,6 +53,13 @@ pub const SMS_MAX_UNITS: usize = 134;
 
 const TITLE: &str = "گزارش صبح";
 const QUIET: &str = "گزارش صبح: امروز چیز تازه‌ای منتظر شما نیست.";
+/// How to stop it; the last words of every brief.
+const STOP: &str = "برای قطع: تنظیمات ← گزارش صبحگاهی";
+/// A part that could not be read, so the owner does not take silence for none.
+const UNREAD: &str = "بخشی خوانده نشد؛ داشبورد را ببینید";
+const UNREAD_BARE: &str = "بخشی خوانده نشد";
+/// The inbox screen shows at most this many (`INBOX_LIMIT`), then «۱۰۰+».
+const INBOX_SHOWN: u64 = karb_core::inbox::INBOX_LIMIT as u64;
 const ENTITY: &str = "brief";
 const SENT: &str = "brief.sent";
 /// A day that had nothing to say and no quiet line: decided, nothing queued.
@@ -69,7 +81,7 @@ pub struct BriefSettings {
     #[schemars(extend(
         "x-label" = "گزارش صبحگاهی",
         "x-widget" = "boolean",
-        "x-hint" = "روزی یک پیام کوتاه، فقط از یک راه: اگر گفتگوی بله در «اعلان‌ها» وصل باشد از بله، وگرنه با پیامک (بدون پیوند). نام و شمارهٔ کسی در آن نیست. تا روشن است، خبر «مورد منتظر تأیید» جدا فرستاده نمی‌شود و عددش در همین گزارش می‌آید."
+        "x-hint" = "روزی یک پیام کوتاه، فقط از یک راه: اگر گفتگوی بله در «اعلان‌ها» وصل باشد از بله، وگرنه با پیامک (بدون پیوند). نام و شمارهٔ کسی در آن نیست. روزی که گزارش فرستاده شود، تا پایان سه ساعت پس از ساعت ارسال، خبر «مورد منتظر تأیید» جدا نمی‌آید؛ عددش در گزارش است."
     ))]
     pub enabled: bool,
     /// The hour of the day, in the site's time zone.
@@ -106,8 +118,8 @@ impl SettingsGroup for BriefSettings {
     const AUDIT_VALUES: &'static [&'static str] = &["enabled", "hour", "quiet_line"];
 }
 
-/// One thing that waits: what the owner reads, the same without its age (for
-/// a long SMS), and its dashboard path.
+/// One thing that waits: what the owner reads, a shorter form (for a long
+/// SMS), and its dashboard path.
 struct Line {
     text: String,
     bare: String,
@@ -115,23 +127,34 @@ struct Line {
 }
 
 impl Line {
-    /// `what` is the count with its noun; `age` how long the oldest waited.
-    fn new(what: String, age: Option<String>, path: &'static str) -> Line {
-        let text = match age {
-            Some(age) => format!("{what}، قدیمی‌ترین {age}"),
-            None => what.clone(),
-        };
-        Line {
-            text,
-            bare: what,
-            path,
-        }
+    fn new(text: String, bare: String, path: &'static str) -> Line {
+        Line { text, bare, path }
     }
+
+    fn unread() -> Line {
+        Line::new(UNREAD.to_owned(), UNREAD_BARE.to_owned(), "admin/")
+    }
+}
+
+/// A count of visitor requests and how long the oldest has waited.
+fn request_line(
+    n: i64,
+    noun: &str,
+    short: &str,
+    oldest: Option<&str>,
+    now: DateTime<Utc>,
+    path: &'static str,
+) -> Line {
+    Line::new(
+        format!("{} {noun}، قدیمی‌ترین {}", fa(n), age(oldest, now)),
+        format!("{} {short}", fa(n)),
+        path,
+    )
 }
 
 /// The SMS form: no links, within [`SMS_MAX_UNITS`].
 fn sms_message(lines: &[Line]) -> String {
-    let join = |texts: Vec<&str>| format!("{TITLE}\n{}", texts.join("\n"));
+    let join = |texts: Vec<&str>| format!("{TITLE}\n{}\n{STOP}", texts.join("\n"));
     let full = join(lines.iter().map(|l| l.text.as_str()).collect());
     if full.encode_utf16().count() <= SMS_MAX_UNITS {
         return full;
@@ -139,31 +162,57 @@ fn sms_message(lines: &[Line]) -> String {
     join(lines.iter().map(|l| l.bare.as_str()).collect())
 }
 
-/// The inbox as `inbox.notice` counts it: empty while the brief is on, so the
-/// owner is not told twice; as it is while the brief is off.
+/// The inbox as `inbox.notice` counts it: empty while a sent brief's window
+/// is open and the brief is still on; as it is at every other time.
 pub fn notice_inbox(
     sources: Vec<Arc<dyn InboxSource>>,
     settings: Arc<SettingsStore>,
+    pool: SqlitePool,
+    clock: Arc<dyn Clock>,
 ) -> anyhow::Result<Arc<Inbox>> {
     let held = sources
         .into_iter()
         .map(|inner| {
-            Arc::new(HeldWhileBriefOn {
+            Arc::new(HeldDuringBrief {
                 inner,
                 settings: settings.clone(),
+                pool: pool.clone(),
+                clock: clock.clone(),
             }) as Arc<dyn InboxSource>
         })
         .collect();
     Ok(Arc::new(Inbox::new(held)?))
 }
 
-struct HeldWhileBriefOn {
+struct HeldDuringBrief {
     inner: Arc<dyn InboxSource>,
     settings: Arc<SettingsStore>,
+    pool: SqlitePool,
+    clock: Arc<dyn Clock>,
+}
+
+impl HeldDuringBrief {
+    /// Whether a brief that carries the inbox's number was sent and its
+    /// window is still open.
+    async fn held(&self) -> anyhow::Result<bool> {
+        if !self.settings.get_typed::<BriefSettings>().await?.enabled {
+            return Ok(false);
+        }
+        let found: Option<i64> = sqlx::query_scalar(
+            "SELECT 1 FROM event_log
+             WHERE entity_type = 'brief' AND event = 'brief.sent'
+               AND json_extract(after, '$.inbox') = 1
+               AND json_extract(after, '$.until') > ? LIMIT 1",
+        )
+        .bind(to_db(self.clock.now()))
+        .fetch_optional(&self.pool)
+        .await?;
+        Ok(found.is_some())
+    }
 }
 
 #[async_trait]
-impl InboxSource for HeldWhileBriefOn {
+impl InboxSource for HeldDuringBrief {
     fn name(&self) -> &'static str {
         self.inner.name()
     }
@@ -173,7 +222,8 @@ impl InboxSource for HeldWhileBriefOn {
     }
 
     async fn count(&self) -> anyhow::Result<u64> {
-        if self.settings.get_typed::<BriefSettings>().await?.enabled {
+        // A hold that cannot be checked holds nothing.
+        if self.held().await.unwrap_or(false) {
             return Ok(0);
         }
         self.inner.count().await
@@ -185,7 +235,8 @@ pub struct SendBrief {
     pub pool: SqlitePool,
     pub settings: Arc<SettingsStore>,
     pub modules: ModuleRegistry,
-    pub inbox: Arc<Inbox>,
+    /// The inbox's sources, counted one by one so a failure is seen.
+    pub sources: Vec<Arc<dyn InboxSource>>,
     pub base_url: url::Url,
     pub tz: Tz,
 }
@@ -222,67 +273,106 @@ impl SendBrief {
         Ok(found.is_some())
     }
 
-    /// What waits this morning. A module that is off is left out.
-    async fn lines(&self, now: DateTime<Utc>, today: &str) -> anyhow::Result<Vec<Line>> {
+    /// The unanswered leads or shop requests: the rows `?status=new` lists.
+    async fn new_requests(&self, sql: &'static str) -> anyhow::Result<(i64, Option<String>)> {
+        Ok(sqlx::query_as(sql).fetch_one(&self.pool).await?)
+    }
+
+    /// The bookings the day screen shows for `day`: its statuses, and only
+    /// those of a provider it has a column for.
+    async fn bookings(&self, day: &str) -> anyhow::Result<i64> {
+        Ok(sqlx::query_scalar(
+            "SELECT COUNT(*) FROM appointments_booking
+             WHERE json_extract(data, '$.local_date') = ?
+               AND json_extract(data, '$.status') IN
+                   ('booked','confirmed','attended','no_show','pending_approval','pending_payment')
+               AND json_extract(data, '$.provider') IN (SELECT id FROM appointments_provider)",
+        )
+        .bind(day)
+        .fetch_one(&self.pool)
+        .await?)
+    }
+
+    /// What waits now, and whether the inbox was read in full. A module that
+    /// is off is left out; a part that cannot be read is named as unread.
+    async fn lines(&self, now: DateTime<Utc>, today: &str) -> (Vec<Line>, bool) {
         let mut lines = Vec::new();
+        let mut unread = false;
         if self.modules.is_enabled("leads") {
-            let (n, oldest): (i64, Option<String>) = sqlx::query_as(
-                "SELECT COUNT(*), MIN(created_at) FROM leads_lead
-                 WHERE COALESCE(json_extract(data, '$.status'), 'new') = 'new'",
-            )
-            .fetch_one(&self.pool)
-            .await?;
-            if n > 0 {
-                lines.push(Line::new(
-                    format!("{} درخواست بی‌پاسخ", fa(n)),
-                    Some(age(oldest.as_deref(), now)),
-                    "admin/e/lead",
-                ));
+            match self
+                .new_requests(
+                    "SELECT COUNT(*), MIN(created_at) FROM leads_lead
+                     WHERE COALESCE(json_extract(data, '$.status'), 'new') = 'new'",
+                )
+                .await
+            {
+                Ok((0, _)) => {}
+                Ok((n, oldest)) => lines.push(request_line(
+                    n,
+                    "درخواست بی‌پاسخ",
+                    "بی‌پاسخ",
+                    oldest.as_deref(),
+                    now,
+                    "admin/e/lead?status=new",
+                )),
+                Err(_) => unread = true,
             }
         }
         if self.modules.is_enabled("shop") {
-            let (n, oldest): (i64, Option<String>) = sqlx::query_as(
-                "SELECT COUNT(*), MIN(created_at) FROM shop_shop_request
-                 WHERE COALESCE(json_extract(data, '$.status'), 'new') = 'new'",
-            )
-            .fetch_one(&self.pool)
-            .await?;
-            if n > 0 {
-                lines.push(Line::new(
-                    format!("{} درخواست خرید تازه", fa(n)),
-                    Some(age(oldest.as_deref(), now)),
-                    "admin/e/shop_request",
-                ));
+            match self
+                .new_requests(
+                    "SELECT COUNT(*), MIN(created_at) FROM shop_shop_request
+                     WHERE COALESCE(json_extract(data, '$.status'), 'new') = 'new'",
+                )
+                .await
+            {
+                Ok((0, _)) => {}
+                Ok((n, oldest)) => lines.push(request_line(
+                    n,
+                    "درخواست خرید تازه",
+                    "خرید تازه",
+                    oldest.as_deref(),
+                    now,
+                    "admin/e/shop_request?status=new",
+                )),
+                Err(_) => unread = true,
             }
         }
         if self.modules.is_enabled("appointments") {
-            let n: i64 = sqlx::query_scalar(
-                "SELECT COUNT(*) FROM appointments_booking
-                 WHERE json_extract(data, '$.local_date') = ?
-                   AND json_extract(data, '$.status')
-                       IN ('booked', 'confirmed', 'pending_approval')",
-            )
-            .bind(today)
-            .fetch_one(&self.pool)
-            .await?;
-            if n > 0 {
-                lines.push(Line::new(
-                    format!("{} نوبت امروز", fa(n)),
-                    None,
-                    "admin/appointments",
-                ));
+            match self.bookings(today).await {
+                Ok(0) => {}
+                Ok(n) => {
+                    let text = format!("{} نوبت امروز", fa(n));
+                    lines.push(Line::new(text.clone(), text, "admin/appointments"));
+                }
+                Err(_) => unread = true,
             }
         }
-        // The inbox already leaves out the sources of modules that are off.
-        let waiting = i64::try_from(self.inbox.count().await)?;
+        // Sources of modules that are off count nothing.
+        let (mut waiting, mut inbox_read) = (0_u64, true);
+        for source in &self.sources {
+            match source.count().await {
+                Ok(n) => waiting += n,
+                Err(_) => inbox_read = false,
+            }
+        }
         if waiting > 0 {
+            let n = if waiting >= INBOX_SHOWN {
+                format!("{}+", persian_digits(&INBOX_SHOWN.to_string()))
+            } else {
+                persian_digits(&waiting.to_string())
+            };
             lines.push(Line::new(
-                format!("{} مورد در صندوق تأیید", fa(waiting)),
-                None,
+                format!("{n} مورد در صندوق تأیید"),
+                format!("{n} در صندوق"),
                 "admin/inbox",
             ));
         }
-        Ok(lines)
+        if unread || !inbox_read {
+            tracing::warn!("morning brief: a part could not be read");
+            lines.push(Line::unread());
+        }
+        (lines, inbox_read)
     }
 
     fn message(&self, lines: &[Line]) -> anyhow::Result<String> {
@@ -290,6 +380,8 @@ impl SendBrief {
         for l in lines {
             full.push_str(&format!("\n{}: {}", l.text, self.base_url.join(l.path)?));
         }
+        full.push('\n');
+        full.push_str(STOP);
         if full.chars().count() <= MAX_CHARS {
             return Ok(full);
         }
@@ -300,6 +392,8 @@ impl SendBrief {
         }
         short.push('\n');
         short.push_str(self.base_url.join("admin/")?.as_str());
+        short.push('\n');
+        short.push_str(STOP);
         Ok(short)
     }
 }
@@ -325,23 +419,35 @@ impl Command for SendBrief {
         }
         let now = ctx.clock.now();
         let local = now.with_timezone(&self.tz);
-        if local.hour() < settings.hour || local.hour() >= settings.hour + WINDOW_HOURS {
+        // Hours since the set hour, round the clock.
+        let since = (local.hour() + 24 - settings.hour) % 24;
+        if since >= WINDOW_HOURS {
             return Ok(nothing);
         }
-        let today = local.date_naive().format("%Y-%m-%d").to_string();
+        let today = local.date_naive();
+        // The brief belongs to the day its window opened on.
+        let opened = if local.hour() < settings.hour {
+            today.pred_opt().unwrap_or(today)
+        } else {
+            today
+        };
+        let day = opened.format("%Y-%m-%d").to_string();
+        let today = today.format("%Y-%m-%d").to_string();
+        let into = since * 3600 + local.minute() * 60 + local.second();
+        let until = to_db(now + Duration::seconds(i64::from(WINDOW_HOURS * 3600 - into)));
         {
             let mut conn = self.pool.acquire().await.map_err(anyhow::Error::from)?;
-            if Self::decided(&mut conn, &today).await? {
+            if Self::decided(&mut conn, &day).await? {
                 return Ok(nothing);
             }
         }
         // Read before the write lock: the inbox reads on its own connections.
-        let lines = self.lines(now, &today).await?;
+        let (lines, inbox_read) = self.lines(now, &today).await;
         // The Bale text and the SMS text; which one goes is decided below.
         let texts = if !lines.is_empty() {
             Some((self.message(&lines)?, sms_message(&lines)))
         } else if settings.quiet_line {
-            Some((QUIET.to_owned(), QUIET.to_owned()))
+            Some((format!("{QUIET}\n{STOP}"), format!("{QUIET}\n{STOP}")))
         } else {
             None
         };
@@ -350,7 +456,7 @@ impl Command for SendBrief {
             .begin_with("BEGIN IMMEDIATE")
             .await
             .map_err(anyhow::Error::from)?;
-        if Self::decided(&mut tx, &today).await? {
+        if Self::decided(&mut tx, &day).await? {
             return Ok(nothing);
         }
         // One channel: Bale, and SMS only when no Bale chat is linked.
@@ -367,10 +473,14 @@ impl Command for SendBrief {
             Some(Self::NAME),
             NewEvent {
                 entity_type: ENTITY,
-                entity_id: &today,
+                entity_id: &day,
                 event: if texts.is_some() { SENT } else { QUIET_DAY },
                 before: None,
-                after: Some(json!({ "lines": lines.len() })),
+                after: Some(json!({
+                    "lines": lines.len(),
+                    "inbox": inbox_read,
+                    "until": until,
+                })),
                 changed: None,
             },
         )
@@ -385,26 +495,22 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_long_sms_drops_the_ages_and_fits_two_parts() {
-        let big = || fa(1_234_567);
-        let lines: Vec<Line> = [
-            "درخواست بی‌پاسخ",
-            "درخواست خرید تازه",
-            "نوبت امروز",
-            "مورد در صندوق تأیید",
-        ]
-        .into_iter()
-        .map(|noun| {
-            Line::new(
-                format!("{} {noun}", big()),
-                Some(format!("{} روز", big())),
-                "admin/inbox",
-            )
-        })
-        .collect();
+    fn a_long_sms_is_shortened_and_fits_two_parts_with_the_stop_line() {
+        let big = fa(1_234_567);
+        let mut lines: Vec<Line> = ["بی‌پاسخ", "خرید تازه", "نوبت امروز", "در صندوق"]
+            .into_iter()
+            .map(|short| {
+                Line::new(
+                    format!("{big} درخواست بی‌پاسخ، قدیمی‌ترین {big} روز"),
+                    format!("{big} {short}"),
+                    "admin/inbox",
+                )
+            })
+            .collect();
+        lines.push(Line::unread());
         let text = sms_message(&lines);
         assert!(text.encode_utf16().count() <= SMS_MAX_UNITS, "{text}");
         assert!(!text.contains("قدیمی‌ترین"), "{text}");
-        assert!(text.contains("صندوق تأیید"), "{text}");
+        assert!(text.ends_with(STOP), "{text}");
     }
 }

@@ -3,22 +3,25 @@
 //! only.
 #![cfg(all(feature = "leads", feature = "shop", feature = "appointments"))]
 
-use chrono::{DateTime, Utc};
+use async_trait::async_trait;
+use chrono::{DateTime, Timelike, Utc};
 use karb_core::auth::{Actor, ActorKind};
 use karb_core::capability::Capabilities;
 use karb_core::clock::{FixedClock, to_db};
 use karb_core::config::Config;
 use karb_core::ctx::Ctx;
+use karb_core::inbox::{InboxItem, InboxSource};
 use karb_core::module::Module;
 use karb_core::site::SiteModule;
 use karb_server::app::{AppState, build_state};
-use karb_server::brief::{MAX_CHARS, SMS_MAX_UNITS};
+use karb_server::brief::{MAX_CHARS, SMS_MAX_UNITS, notice_inbox};
 use serde_json::{Value, json};
 use std::path::Path;
 use std::sync::Arc;
 
 const NAME: &str = "مریم رضایی";
 const PHONE: &str = "09123456789";
+const STOP: &str = "برای قطع: تنظیمات ← گزارش صبحگاهی";
 /// 08:00 on 2026-12-23 in Tehran (UTC+3:30).
 const EIGHT: &str = "2026-12-23T04:30:00Z";
 
@@ -114,6 +117,14 @@ async fn row(state: &AppState, table: &str, id: &str, data: Value, created: &str
 async fn waiting_work(state: &AppState) {
     row(
         state,
+        "appointments_provider",
+        "p1",
+        json!({"name": "دکتر", "active": true}),
+        "2026-12-01T04:00:00Z",
+    )
+    .await;
+    row(
+        state,
         "leads_lead",
         "l1",
         json!({"name": NAME, "phone": PHONE, "status": "new"}),
@@ -133,7 +144,7 @@ async fn waiting_work(state: &AppState) {
         "appointments_booking",
         "b1",
         json!({"name": NAME, "mobile": PHONE, "status": "booked",
-               "local_date": "2026-12-23"}),
+               "provider": "p1", "local_date": "2026-12-23"}),
         "2026-12-20T04:00:00Z",
     )
     .await;
@@ -170,7 +181,8 @@ async fn an_empty_day_sends_one_line_when_asked_to() {
     send(&state, "2026-12-23T04:40:00Z").await;
     let got = briefs(&state).await;
     assert_eq!(got.len(), 1);
-    assert_eq!(got[0].lines().count(), 1, "{}", got[0]);
+    assert_eq!(got[0].lines().count(), 2, "{}", got[0]);
+    assert!(got[0].ends_with(STOP), "{}", got[0]);
 }
 
 #[tokio::test]
@@ -298,18 +310,87 @@ async fn channels(state: &AppState) -> Vec<String> {
         .unwrap()
 }
 
+/// One thing waiting, whatever the time.
+struct OneWaiting;
+
+#[async_trait]
+impl InboxSource for OneWaiting {
+    fn name(&self) -> &'static str {
+        "stub"
+    }
+    async fn waiting(&self, _: &Ctx, _: u32) -> anyhow::Result<Vec<InboxItem>> {
+        Ok(Vec::new())
+    }
+    async fn count(&self) -> anyhow::Result<u64> {
+        Ok(1)
+    }
+}
+
+/// What the notice would count at `now`.
+async fn noticeable(state: &AppState, now: &str) -> u64 {
+    notice_inbox(
+        vec![Arc::new(OneWaiting)],
+        state.settings.clone(),
+        state.pool.clone(),
+        Arc::new(FixedClock(time(now))),
+    )
+    .unwrap()
+    .count()
+    .await
+}
+
 #[tokio::test]
-async fn while_the_brief_is_on_the_notice_is_held_and_its_number_is_in_the_brief() {
+async fn the_notice_is_held_only_until_the_sent_briefs_window_ends() {
     let dir = tempfile::tempdir().unwrap();
     let state = site(dir.path()).await;
     switch_on(&state, false).await;
     waiting_draft(&state).await;
-    run(&state, EIGHT, "inbox.notice", json!({})).await;
-    assert_eq!(notices(&state).await, 0);
-    send(&state, EIGHT).await;
+    // Before the brief goes, nothing is held.
+    assert_eq!(noticeable(&state, EIGHT).await, 1);
+    send(&state, "2026-12-23T05:00:00Z").await;
     let got = briefs(&state).await;
-    assert_eq!(got.len(), 1);
     assert!(got[0].contains("۱ مورد در صندوق تأیید"), "{}", got[0]);
+    // 10:59, then 11:00 in Tehran.
+    assert_eq!(noticeable(&state, "2026-12-23T07:29:00Z").await, 0);
+    assert_eq!(noticeable(&state, "2026-12-23T07:30:00Z").await, 1);
+}
+
+#[tokio::test]
+async fn a_missed_late_or_unsent_brief_holds_nothing() {
+    let dir = tempfile::tempdir().unwrap();
+    // No channel: the brief cannot be queued.
+    let state = boot(Config::minimal(dir.path())).await;
+    switch_on(&state, true).await;
+    send(&state, EIGHT).await;
+    assert_eq!(noticeable(&state, EIGHT).await, 1);
+    // Switched on or run after the window.
+    let dir = tempfile::tempdir().unwrap();
+    let state = site(dir.path()).await;
+    switch_on(&state, true).await;
+    send(&state, "2026-12-23T09:00:00Z").await;
+    assert_eq!(noticeable(&state, "2026-12-23T09:00:00Z").await, 1);
+}
+
+#[tokio::test]
+async fn the_servers_own_notice_job_is_held_after_a_brief() {
+    let dir = tempfile::tempdir().unwrap();
+    let state = site(dir.path()).await;
+    // The hold reads the real clock: the brief's hour is the current one.
+    let now = chrono::Utc::now();
+    let stamp = to_db(now);
+    let hour = now.with_timezone(&state.config.tz()).hour();
+    run(
+        &state,
+        &stamp,
+        "settings.update",
+        json!({"group": "brief", "version": 0,
+               "value": {"enabled": true, "hour": hour, "quiet_line": true}}),
+    )
+    .await;
+    waiting_draft(&state).await;
+    send(&state, &stamp).await;
+    run(&state, &stamp, "inbox.notice", json!({})).await;
+    assert_eq!(notices(&state).await, 0);
 }
 
 #[tokio::test]
@@ -373,5 +454,125 @@ async fn the_window_is_three_hours_from_the_set_hour() {
         switch_on(&state, true).await;
         send(&state, now).await;
         assert_eq!(briefs(&state).await.len(), sent, "{now}");
+    }
+}
+
+#[tokio::test]
+async fn a_late_hour_has_its_three_hours_across_midnight_and_sends_once() {
+    let dir = tempfile::tempdir().unwrap();
+    let state = site(dir.path()).await;
+    run(
+        &state,
+        EIGHT,
+        "settings.update",
+        json!({"group": "brief", "version": 0,
+               "value": {"enabled": true, "hour": 23, "quiet_line": true}}),
+    )
+    .await;
+    // 01:30 on the 24th in Tehran: still the window of the 23rd.
+    send(&state, "2026-12-23T22:00:00Z").await;
+    assert_eq!(briefs(&state).await.len(), 1);
+    // 00:30 belongs to the same window: not a second one.
+    send(&state, "2026-12-23T21:00:00Z").await;
+    assert_eq!(briefs(&state).await.len(), 1);
+    // 02:00 is past it; 23:00 on the 24th is the next.
+    send(&state, "2026-12-23T22:30:00Z").await;
+    assert_eq!(briefs(&state).await.len(), 1);
+    send(&state, "2026-12-24T19:30:00Z").await;
+    assert_eq!(briefs(&state).await.len(), 2);
+}
+
+#[tokio::test]
+async fn an_unreadable_part_says_so_and_costs_only_its_line() {
+    let dir = tempfile::tempdir().unwrap();
+    let state = site(dir.path()).await;
+    switch_on(&state, true).await;
+    waiting_work(&state).await;
+    // The inbox's crm source and nothing else loses its table.
+    sqlx::query("DROP TABLE crm_crm_outreach_draft")
+        .execute(&state.pool)
+        .await
+        .unwrap();
+    send(&state, EIGHT).await;
+    let text = briefs(&state).await.remove(0);
+    assert!(text.contains("بخشی خوانده نشد"), "{text}");
+    assert!(text.contains("نوبت امروز"), "{text}");
+    assert!(!text.contains("چیز تازه‌ای"), "{text}");
+}
+
+#[tokio::test]
+async fn an_unreadable_inbox_on_an_empty_day_is_not_called_quiet() {
+    let dir = tempfile::tempdir().unwrap();
+    let state = site(dir.path()).await;
+    switch_on(&state, true).await;
+    sqlx::query("DROP TABLE crm_crm_outreach_draft")
+        .execute(&state.pool)
+        .await
+        .unwrap();
+    send(&state, EIGHT).await;
+    let text = briefs(&state).await.remove(0);
+    assert!(text.contains("بخشی خوانده نشد"), "{text}");
+    assert!(!text.contains("چیز تازه‌ای"), "{text}");
+}
+
+#[tokio::test]
+async fn each_number_is_what_its_screen_shows() {
+    let dir = tempfile::tempdir().unwrap();
+    let state = site(dir.path()).await;
+    switch_on(&state, false).await;
+    waiting_work(&state).await;
+    for (id, status, provider) in [
+        ("b2", "attended", "p1"),
+        ("b3", "pending_payment", "p1"),
+        ("b4", "cancelled", "p1"),
+        // No column on the day screen.
+        ("b5", "booked", "gone"),
+    ] {
+        row(
+            &state,
+            "appointments_booking",
+            id,
+            json!({"status": status, "provider": provider, "local_date": "2026-12-23"}),
+            "2026-12-20T04:00:00Z",
+        )
+        .await;
+    }
+    // Answered: not in the `?status=new` list.
+    row(
+        &state,
+        "leads_lead",
+        "l2",
+        json!({"status": "contacted"}),
+        "2026-12-20T04:00:00Z",
+    )
+    .await;
+    send(&state, EIGHT).await;
+    let text = briefs(&state).await.remove(0);
+    assert!(text.contains("۳ نوبت امروز"), "{text}");
+    assert!(text.contains("۱ درخواست بی‌پاسخ"), "{text}");
+}
+
+#[tokio::test]
+async fn every_brief_says_how_to_stop_it_within_the_limits() {
+    for (notify, limit) in [
+        (json!({"bale_chat_id": "777"}), MAX_CHARS),
+        (json!({"sms_phone": PHONE}), SMS_MAX_UNITS),
+    ] {
+        let dir = tempfile::tempdir().unwrap();
+        let state = boot(Config::minimal(dir.path())).await;
+        run(
+            &state,
+            EIGHT,
+            "settings.update",
+            json!({"group": "notify", "version": 0, "value": notify}),
+        )
+        .await;
+        switch_on(&state, false).await;
+        waiting_work(&state).await;
+        waiting_draft(&state).await;
+        send(&state, EIGHT).await;
+        let text = briefs(&state).await.remove(0);
+        assert!(text.ends_with(STOP), "{text}");
+        assert!(text.encode_utf16().count() <= limit, "{text}");
     }
 }

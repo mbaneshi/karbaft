@@ -15,6 +15,8 @@ export const ENTITIES = {
 	edit: (name: string) => `Edit "${name}"`,
 	colActions: 'Actions',
 	emptyTitle: (label: string) => `No ${label} yet`,
+	onlyStatus: (label: string) => `Only "${label}"`,
+	showAll: 'Show all',
 	emptyText: 'Create the first one; after you save it, it is listed here.',
 	createFirst: (label: string) => `Add your first ${label}`,
 	noMatch: (q: string) => `Nothing found for "${q}"`,
