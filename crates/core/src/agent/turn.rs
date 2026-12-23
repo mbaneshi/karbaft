@@ -82,6 +82,8 @@ inverse; never write a colour or a gradient, the owner sets those in the theme. 
 Any block may also take enter (fade, rise, zoom) and hover (lift, glow), named motion steps the \
 site sizes; add motion only when the owner asks for it, and say that visitors who turned motion \
 off will not see it. \
+A stack, a grid or a box may take sequence (quick, calm): its blocks that carry enter come in one \
+after another. \
 A block that reads data (the latest posts, the shop's products) may carry bind {from, where, limit}: \
 from is the source its catalogue entry names, where filters on the names the source lists, limit is \
 at most the source's maximum; you never see what a binding reads. \

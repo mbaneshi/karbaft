@@ -11,7 +11,7 @@ use crate::command::FieldErrors;
 use crate::theme::palette::Surface;
 use crate::theme::scale::{
     Align, Columns, Direction, Enter, HeightStep, Hover, Justify, RadiusStep, Responsive, Screen,
-    Scrim, SizeStep, SpaceStep, Tracks, WidthStep,
+    Scrim, Sequence, SizeStep, SpaceStep, Tracks, WidthStep,
 };
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -117,6 +117,9 @@ pub struct Style {
     /// A page block: what it does under a pointer.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub hover: Option<Hover>,
+    /// A container: its entering blocks come in one after another.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sequence: Option<Sequence>,
     /// A heading, a paragraph or a button: how large its text is drawn.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub size: Option<SizeStep>,
@@ -139,8 +142,9 @@ pub const MOTION_STYLE: [&str; 2] = ["enter", "hover"];
 /// The look keys a leaf block may declare on its entry (#670 package 1).
 pub const LEAF_STYLE: [&str; 1] = ["size"];
 /// Every style key: a section's, then `space_after`, then a container's own,
+/// then the motion keys.
 /// then the motion keys, then a leaf's look keys.
-pub const STYLE_KEYS: [&str; 19] = [
+pub const STYLE_KEYS: [&str; 20] = [
     "surface",
     "space_block",
     "gap",
@@ -159,6 +163,7 @@ pub const STYLE_KEYS: [&str; 19] = [
     "scrim",
     "enter",
     "hover",
+    "sequence",
     "size",
 ];
 
@@ -411,7 +416,11 @@ pub fn style_schema() -> Value {
         .filter(|b| !b.layout.style.is_empty())
     {
         let keys: Vec<&str> = BLOCK_STYLE.iter().chain(b.layout.style).copied().collect();
-        out[b.type_] = kind(&keys);
+        let mut form = kind(&keys);
+        if keys.contains(&"sequence") {
+            form["properties"]["sequence"]["x-hint"] = json!(MOTION_HINT);
+        }
+        out[b.type_] = form;
     }
     out
 }
@@ -419,7 +428,7 @@ pub fn style_schema() -> Value {
 const MOTION_HINT: &str =
     "فقط وقتی دیده می‌شود که پویانمایی سایت روشن باشد و بازدیدکننده حرکت کمتر نخواسته باشد.";
 
-const STYLE_LABELS: [(&str, &str); 19] = [
+const STYLE_LABELS: [(&str, &str); 20] = [
     ("surface", "رنگ زمینه"),
     ("space_block", "فاصلهٔ بالا و پایین"),
     ("gap", "فاصلهٔ میان بلوک‌ها"),
@@ -438,6 +447,7 @@ const STYLE_LABELS: [(&str, &str); 19] = [
     ("scrim", "پردهٔ روی تصویر"),
     ("enter", "ورود به دید"),
     ("hover", "زیر نشانگر"),
+    ("sequence", "یکی پس از دیگری"),
     ("size", "اندازهٔ نوشته"),
 ];
 

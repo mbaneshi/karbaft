@@ -125,6 +125,11 @@ steps!(
     #[schemars(extend("x-labels" = ["برخاستن", "درخشش"]))]
     Hover { Lift = "lift", Glow = "glow" }
 );
+// A container: its blocks that carry `enter` come in one after another.
+steps!(
+    #[schemars(extend("x-labels" = ["تند", "آرام"]))]
+    Sequence { Quick = "quick", Calm = "calm" }
+);
 // A text node's size (#670 package 1): the type steps, and `2xl` between
 // `xl` and `display`.
 steps!(
