@@ -1,0 +1,21 @@
+# The role a drafted post runs in (#389).
+role = "content_writer"
+# The site's routing.toml must route this class on this node.
+model_class = "writer"
+node = "hub"
+# The reads the fixed steps use, and one filing command. The model step is
+# offered the filing command alone (see the workflows). A tool that is not a
+# registered command refuses the whole engine config.
+tools = [
+  "content.draft.brief",
+  "shop_product.find",
+  "service.find",
+  "faq_item.find",
+  "content.post.publish_new",
+]
+max_turns = 3
+per_run_usd = 0.10
+# The owner's note and the free text of FAQ answers and descriptions.
+reads_untrusted = true
+# Only marked fields of records that hold no personal data by design.
+reads_sensitive = false

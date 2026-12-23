@@ -34,6 +34,10 @@ pub struct WorkflowDef {
     /// What a run may spend on the model. A rule leaves it out.
     #[serde(default)]
     pub budget_usd: f64,
+    /// How long an approval this workflow's run asks for waits for a
+    /// decision. Left out: the site's `budgets.approval_ttl_hours`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub approval_ttl_hours: Option<u32>,
     pub steps: Vec<StepDef>,
 }
 
@@ -276,6 +280,9 @@ fn problem(cfg: &EngineConfig, file_stem: &str, w: &WorkflowDef) -> Option<&'sta
     }
     if !(w.budget_usd.is_finite() && w.budget_usd >= 0.0) {
         return Some("budget");
+    }
+    if w.approval_ttl_hours == Some(0) {
+        return Some("approval_ttl");
     }
     // A workflow never asks for more than its role or the site allows.
     if w.max_turns > agent.max_turns.min(cfg.budgets.max_turns) {

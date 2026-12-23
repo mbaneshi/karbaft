@@ -65,6 +65,14 @@ fn failed(e: sqlx::Error) -> CommandError {
     CommandError::Other(e.into())
 }
 
+fn unfit() -> CommandError {
+    invalid(
+        "/",
+        "content.draft.subject",
+        "این مورد منتشر یا فعال نیست، یا همنام دیگری دارد.",
+    )
+}
+
 /// What a source or a subject may be: its type, its table, the field that
 /// names it and what makes it public.
 struct Kind {
@@ -204,7 +212,7 @@ impl Command for Start {
         let _one = p.starting.lock().await;
         p.admit(ctx, workflow, None).await?;
         let Some(subject) = p.subject(kind, &id).await? else {
-            return Err(StartRefusal::Subject.into());
+            return Err(unfit());
         };
         let mut data = json!({"subject": subject, "note": note});
         data[field] = json!(id);
@@ -263,7 +271,10 @@ impl Parts {
         .map_err(failed)?;
         let room = i64::from(cap.monthly_cap) + i64::from(upto.is_some());
         if used >= room {
-            return Err(StartRefusal::MonthlyCap.into());
+            return Err(StartRefusal::MonthlyCap {
+                cap: cap.monthly_cap,
+            }
+            .into());
         }
         let wallet = karb_core::wallet::status(&self.pool)
             .await
@@ -273,7 +284,7 @@ impl Parts {
                 .await
                 .map_err(|e| CommandError::Other(e.into()))?;
             if wallet.available_rial < prices.ai_hold_rial {
-                return Err(StartRefusal::Wallet.into());
+                return Err(StartRefusal::WalletShort.into());
             }
         }
         Ok(())
@@ -445,7 +456,7 @@ impl PublishNew {
         };
         let mut ids = Vec::new();
         for source in &draft.sources {
-            let (type_, id) = source.split_once(':').ok_or_else(unknown)?;
+            let (type_, id) = draft::source(source).ok_or_else(unknown)?;
             let kind = [&PRODUCT, &SERVICE, &FAQ]
                 .into_iter()
                 .find(|k| k.type_ == type_)
@@ -455,12 +466,15 @@ impl PublishNew {
             }
             ids.push(id.to_owned());
         }
-        let same: Option<i64> =
-            sqlx::query_scalar("SELECT 1 FROM site_post WHERE json_extract(data, '$.title') = ?")
-                .bind(&draft.title)
-                .fetch_optional(&self.0.pool)
-                .await
-                .map_err(failed)?;
+        let same: Option<i64> = sqlx::query_scalar(
+            "SELECT 1 FROM site_post WHERE json_extract(data, '$.title') = ?1 \
+             OR json_extract(data, '$.body') = ?2",
+        )
+        .bind(&draft.title)
+        .bind(&draft.body)
+        .fetch_optional(&self.0.pool)
+        .await
+        .map_err(failed)?;
         if same.is_some() {
             return Err(invalid(
                 "/title",

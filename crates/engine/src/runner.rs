@@ -952,9 +952,22 @@ impl Runner {
             }
             _ => format!("Agent `{}` asks to run `{command}`.", c.run.role),
         };
-        let requested = self
-            .deps
-            .approvals
+        // A workflow may wait longer or shorter than the site does.
+        let own_wait = c
+            .run
+            .workflow
+            .as_ref()
+            .and_then(|w| c.cfg.workflows.get(w))
+            .and_then(|w| w.approval_ttl_hours);
+        let approvals = match own_wait {
+            Some(hours) => self
+                .deps
+                .approvals
+                .clone()
+                .with_ttl(Duration::hours(i64::from(hours))),
+            None => self.deps.approvals.clone(),
+        };
+        let requested = approvals
             .request(
                 &c.ctx, &c.run.id, step_no, command, input, &summary, provenance,
             )

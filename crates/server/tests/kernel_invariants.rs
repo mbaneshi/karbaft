@@ -1073,7 +1073,11 @@ async fn prepare(w: &World, name: &str) -> Value {
                    "event": "draft_request.created", "at": "2026-12-22T00:00:00.000Z"})
         }
         "content.draft.brief" => json!({"id": create(w, "draft_request").await}),
-        "content.post.publish_new" => json!({"title": "عنوان تازه", "body": "متن"}),
+        "content.post.publish_new" => {
+            writer_world(w).await;
+            json!({"title": "عنوان تازه", "body": "این متنی آزمایشی دربارهٔ کالا است. ".repeat(12),
+                   "sources": ["shop_product:k1p"]})
+        }
         // A post that was created published, told as its subscription tells it.
         "content.publication.record" => {
             let id = content_post(w).await;

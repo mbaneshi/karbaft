@@ -2,6 +2,7 @@
 //! about it: the owner's note, the business's name and the channel's voice.
 //! The server stores the request and starts the run (`content.draft.start`).
 
+use crate::refusal::DEFAULT_MONTHLY_DRAFTS;
 use karb_core::sdk::sqlx;
 use karb_core::sdk::{
     ActorKind, Autonomy, Command, CommandError, Ctx, Db, Entity, ModuleBuilder, Value, async_trait,
@@ -13,11 +14,8 @@ use serde::{Deserialize, Serialize};
 
 const MAX_BUSINESS_NAME: usize = 100;
 
-/// Requests a site stores in one Jalali month, unless it sets another number.
-pub const MONTHLY_CAP: u32 = 10;
-
 fn monthly_cap() -> u32 {
-    MONTHLY_CAP
+    DEFAULT_MONTHLY_DRAFTS
 }
 
 #[derive(Debug, Serialize, Deserialize, JsonSchema)]
@@ -30,7 +28,7 @@ pub struct WriterSettings {
 impl Default for WriterSettings {
     fn default() -> WriterSettings {
         WriterSettings {
-            monthly_cap: MONTHLY_CAP,
+            monthly_cap: DEFAULT_MONTHLY_DRAFTS,
         }
     }
 }

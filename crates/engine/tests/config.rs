@@ -583,6 +583,7 @@ fn the_model_step_names_its_tools_or_takes_the_rest() {
         pack: "p".into(),
         max_turns: 2,
         budget_usd: 0.1,
+        approval_ttl_hours: None,
         steps: vec![
             StepDef::Command {
                 command: "look".into(),

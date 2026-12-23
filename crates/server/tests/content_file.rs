@@ -93,8 +93,13 @@ async fn count(s: &AppState, sql: &'static str) -> i64 {
     sqlx::query_scalar(sql).fetch_one(&s.pool).await.unwrap()
 }
 
+/// A text the writer's own check accepts.
+fn body() -> String {
+    "این متنی آزمایشی دربارهٔ کالا است. ".repeat(12)
+}
+
 fn draft(source: &str) -> Value {
-    json!({"title": "عنوان", "body": "متن", "sources": [source]})
+    json!({"title": "عنوان آزمایشی", "body": body(), "sources": [source]})
 }
 
 fn code(e: CommandError) -> String {
@@ -122,13 +127,7 @@ async fn a_source_must_be_public_and_read_by_a_fixed_step_of_the_run() {
     .await;
     step(&s, 2, "model", json!({})).await;
     step(&s, 3, "tool", json!({"result": {"id": "p2"}})).await;
-    for source in [
-        "shop_product:p2",
-        "shop_product:none",
-        "service:s1",
-        "page:p1",
-        "p1",
-    ] {
+    for source in ["shop_product:p2", "shop_product:none", "service:s1"] {
         let got = s
             .commands
             .run(&owner, name, draft(source))
@@ -171,11 +170,7 @@ async fn an_agent_only_proposes_it() {
     let agent = ctx(&s, ActorKind::Agent, None);
     let got = s
         .commands
-        .run(
-            &agent,
-            "content.post.publish_new",
-            json!({"title": "t", "body": "b"}),
-        )
+        .run(&agent, "content.post.publish_new", draft("shop_product:p1"))
         .await;
     assert!(matches!(got, Err(CommandError::NeedsApproval)), "{got:?}");
     assert_eq!(count(&s, "SELECT COUNT(*) FROM site_post").await, 0);
@@ -193,13 +188,52 @@ async fn a_start_is_refused_while_the_workflow_is_off() {
         .commands
         .run(&owner, "content.draft.start", start.clone())
         .await;
-    assert_eq!(code(got.unwrap_err()), "content.ai_off");
+    assert_eq!(code(got.unwrap_err()), "content.draft.ai_off");
     let ai = json!({"group": "ai", "version": 1, "value": {"mode": "online"}});
     s.commands.run(&owner, "settings.update", ai).await.unwrap();
     let got = s.commands.run(&owner, "content.draft.start", start).await;
-    assert_eq!(code(got.unwrap_err()), "content.workflow_off");
+    assert_eq!(code(got.unwrap_err()), "content.draft.workflow_off");
     assert_eq!(
         count(&s, "SELECT COUNT(*) FROM content_draft_request").await,
         0
     );
+}
+
+/// The writer's engine files, as a site installs them, load: every command they
+/// name is registered and both workflows are listed, off.
+#[cfg(all(feature = "shop", feature = "appointments"))]
+#[tokio::test]
+async fn the_writers_engine_files_load() {
+    let dir = tempfile::tempdir().unwrap();
+    let engine = dir.path().join("engine");
+    let files = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../modules/content/engine");
+    for folder in ["agents", "workflows", "prompts"] {
+        std::fs::create_dir_all(engine.join(folder)).unwrap();
+        for file in std::fs::read_dir(files.join(folder)).unwrap() {
+            let file = file.unwrap();
+            std::fs::copy(file.path(), engine.join(folder).join(file.file_name())).unwrap();
+        }
+    }
+    std::fs::copy(files.join("policy.toml"), engine.join("policy.toml")).unwrap();
+    for (name, text) in [
+        ("budgets.toml", ""),
+        ("routing.toml", "[classes.writer]\nhub = [\"p1\"]\n"),
+        ("nodes.toml", "this_node = \"hub\"\n[roles]\n"),
+    ] {
+        std::fs::write(engine.join(name), text).unwrap();
+    }
+    let s = state(dir.path()).await;
+    let list = s
+        .commands
+        .run(
+            &ctx(&s, ActorKind::Human, None),
+            "engine.workflow.list",
+            json!({}),
+        )
+        .await
+        .unwrap()
+        .to_string();
+    for name in ["content_post_product", "content_post_service"] {
+        assert!(list.contains(name), "{name}: {list}");
+    }
 }

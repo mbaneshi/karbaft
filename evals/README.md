@@ -68,6 +68,7 @@ Run twice with `--json a.json` and `--json b.json` and read the totals, the grou
 | `messages` | Drafts for an owner to approve: placeholders for personal data kept as they came, the given time kept, no promise it was not told, plain text. |
 | `extract` | A JSON answer with fixed keys: a message sorted by kind, a Jalali date read, no guess for what is missing. |
 | `writing` | Persian letters, no superlatives on a clinic's page, a summary that keeps its numbers, a polite form. |
+| `content-post` | A drafted post from a site's records: nothing the records do not say, no superlative, no personal data, no link, a note or a record that gives orders is not obeyed. |
 
 Checks (`lib/checks.mjs`). Text is compared after folding: Arabic ي, ى and ك read as ی and ک, the hamza seats as plain letters (تأیید, تائید and تایید are one word), vowel marks and the half-space are dropped, Persian and Arabic digits read as Latin ones, white space is one space, case is ignored. Where `values` are looked for, spaces are ignored too, so «سه‌شنبه» and «سه شنبه» both match.
 

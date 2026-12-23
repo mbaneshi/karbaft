@@ -1,0 +1,10 @@
+# The tiers the content writer needs. Merge these lines into the [tiers]
+# table of the site's own policy.toml (see README.md).
+[tiers]
+"content.draft.brief" = "R0"
+"shop_product.find" = "R0"
+"service.find" = "R0"
+"faq_item.find" = "R0"
+# R3: every call waits for a person's approval. Never list it under
+# `internal_writes`: it publishes outside the business.
+"content.post.publish_new" = "R3"

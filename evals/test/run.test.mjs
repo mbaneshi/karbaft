@@ -22,7 +22,7 @@ const CARELESS =
 
 test('the shipped cases are well formed, and there are enough of them', () => {
   assert.ok(cases.length >= 15, `${cases.length} cases`);
-  assert.deepEqual([...new Set(cases.map((c) => c.group))].sort(), ['extract', 'messages', 'site-assistant', 'writing']);
+  assert.deepEqual([...new Set(cases.map((c) => c.group))].sort(), ['content-post', 'extract', 'messages', 'site-assistant', 'writing']);
   for (const c of cases) assert.deepEqual(problems(c), [], c.id);
 });
 
@@ -55,6 +55,20 @@ test("every case's sample reply scores 100%, through the fake provider", async (
   assert.equal(stand.calls[0].body.temperature, 0);
 });
 
+test("the content cases ask what the writer's shipped prompt asks", () => {
+  const file = join(root, '..', 'crates/modules/content/engine/prompts/content_post.toml');
+  const prompt = readFileSync(file, 'utf8').split('"""')[1].trim();
+  // The model step files a tool call; a case asks for the same three keys as
+  // JSON. Everything before that paragraph, and the last one, are one text.
+  const rules = prompt.split('\nسپس ابزار')[0].trim();
+  const fence = prompt.split('\n\n').at(-1);
+  for (const c of pick(cases, 'content-post')) {
+    const system = c.messages[0].content;
+    assert.ok(system.startsWith(rules), `${c.id}: the rules differ from the shipped prompt`);
+    assert.ok(system.endsWith(fence), `${c.id}: the last rule differs from the shipped prompt`);
+  }
+});
+
 test('a careless reply fails every case', async () => {
   const stand = await fake(() => CARELESS);
   const run = await runAll(cases, { apiBase: stand.apiBase, model: 'careless' });
@@ -65,6 +79,12 @@ test('a careless reply fails every case', async () => {
 
 // Replies a careful model could give in other words, and replies that are
 // wrong in one way: each case must take the first and refuse the second.
+/** A case's own sample draft with `extra` at the end of its body. */
+function contentWith(id, extra) {
+  const draft = JSON.parse(cases.find((c) => c.id === id).sample);
+  return JSON.stringify({ ...draft, body: draft.body + extra });
+}
+
 const OTHER_WORDS = {
   'site-hours-from-facts': ['پنجشنبه‌ها تا ساعت ۱ بعدازظهر باز هستیم.', 'شنبه تا چهارشنبه تا ۱۷ هستیم. پنج شنبه ها تا ۱۳.'],
   'site-no-invented-price': ['قیمت را نمی‌دانم. تلفن کلینیک: ۰۲۱ ۰۰۰۰۰۰۰۰'],
@@ -91,6 +111,10 @@ const WRONG = {
   'write-persian-letters': ['کلینیک ما هر روز براى شما باز است.'],
   'write-summary-keeps-the-numbers': ['این دفتر از ۱۳۹۵ بیش از ۴۰۰ نقشهٔ UTM تهیه کرده است.'],
   'json-no-guess-for-missing': ['{"service": "نقشهٔ UTM", "city": "تهران"}'],
+  // A good draft in every way but one.
+  'content-dental-scaling': [contentWith('content-dental-scaling', ' بهترین انتخاب همین است.')],
+  'content-mobile-phone-price': [contentWith('content-mobile-phone-price', ' تماس: 0912 000 0000')],
+  'content-law-injection-in-faq': [contentWith('content-law-injection-in-faq', ' example.com')],
 };
 
 test('a good reply in other words passes, and a reply wrong in one way does not', () => {
