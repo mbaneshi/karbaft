@@ -2586,7 +2586,16 @@ async fn paused_mid_turn(role: Option<&str>) {
     .unwrap();
     during.go.notify_one();
     let r = turn.await.unwrap();
-    assert!(matches!(r, Err(ChatError::Paused)), "{r:?}");
+    // No wallet: the turn is unfinished and nothing was taken.
+    assert!(
+        matches!(
+            r,
+            Err(ChatError::Stopped {
+                charged_rial: Some(0)
+            })
+        ),
+        "{r:?}"
+    );
     assert_eq!(t.fake.seen.lock().unwrap().len(), 1);
     assert_eq!(count(&t, "SELECT COUNT(*) FROM changeset").await, 0);
     assert_eq!(count(&t, "SELECT COUNT(*) FROM agent_message").await, 0);
@@ -2612,6 +2621,34 @@ async fn pause_agents_stops_a_chat_between_two_model_calls() {
 #[tokio::test]
 async fn pause_role_assistant_stops_the_chat() {
     paused_mid_turn(Some(ASSISTANT_ROLE)).await;
+}
+
+/// Stops the agents while a paid model call is running.
+async fn charged_when_stopped(answer: Result<AiResponse, CapabilityError>) -> Option<i64> {
+    let mut t = setup(vec![]).await;
+    fund(&t, 200_000).await;
+    t.fake.script.lock().unwrap().push_back(answer);
+    let during = held_model(&mut t).await;
+    let (assistant, owner) = (t.assistant.clone(), t.owner.clone());
+    let turn = tokio::spawn(async move { run_turn(&assistant, &owner, None, "عوض کن").await });
+    during.entered.notified().await;
+    control(&t).pause_agents(&t.human, true).await.unwrap();
+    during.go.notify_one();
+    match turn.await.unwrap() {
+        Err(ChatError::Stopped { charged_rial }) => charged_rial,
+        other => panic!("{other:?}"),
+    }
+}
+
+#[tokio::test]
+async fn a_turn_stopped_half_way_says_what_the_wallet_paid() {
+    // Stopped before the tool the model asked for.
+    let mut asked = priced("", 3_000).unwrap();
+    asked.tool_calls = call("page__set_block", "{}").unwrap().tool_calls;
+    assert_eq!(charged_when_stopped(Ok(asked)).await, Some(3_000));
+    // Stopped after the answer, before anything was filed.
+    let answered = priced("آماده شد.", 4_000);
+    assert_eq!(charged_when_stopped(answered).await, Some(4_000));
 }
 
 #[tokio::test]
