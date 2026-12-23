@@ -22,7 +22,7 @@ const ITEMS = [
 		reject: { command: 'proposal.decide', input: { id: 'p1', approve: false } },
 		detail: {
 			command: 'sms.send_all',
-			origin: 'agent',
+			origin: 'assistant',
 			provenance: 'untrusted',
 			input: { template: 'eid-sale', audience: 'all', note: 'تخفیف ۲۰ درصد' }
 		}

@@ -132,7 +132,7 @@ describe('the inbox page', () => {
 		expect(ok).toHaveAttribute('aria-describedby');
 		expect(document.getElementById(ok.getAttribute('aria-describedby') ?? '')).toHaveTextContent(item.summary);
 		expect(screen.getByText('page.create')).toBeInTheDocument();
-		expect(screen.getByText('{"n":1}')).toBeInTheDocument();
+		expect(screen.getByTestId('inbox-item')).toHaveTextContent('n: 1');
 	});
 
 	it('a_draft_shows_its_recipient_and_exact_text_and_is_approved_at_the_checked_version', async () => {
@@ -357,8 +357,33 @@ describe('the inbox page', () => {
 		vi.mocked(inbox).mockResolvedValue({ items: [proposed], failed: [] });
 		render(Page);
 		expect(await screen.findByTestId('preview-unavailable')).toHaveTextContent(INBOX.previewUnavailable);
-		expect(screen.getByText('{"n":1}')).toBeInTheDocument();
-		expect(modules).not.toHaveBeenCalled();
+		expect(screen.getByTestId('inbox-item')).toHaveTextContent('n: 1');
+	});
+});
+
+describe('a proposal card', () => {
+	const filed = (over: Partial<InboxItem> = {}): InboxItem => ({
+		...item,
+		detail: { command: 'shop_product.update', origin: 'assistant', input: { id: 'x' }, preview: null },
+		...over
+	});
+
+	it('says who asked and keeps approve off, with why, when the record changed', async () => {
+		vi.mocked(inbox).mockResolvedValue({ items: [filed()], failed: [] });
+		vi.mocked(modules).mockResolvedValue([]);
+		render(Page);
+		const button = await screen.findByRole('button', { name: label(INBOX.approve, item) });
+		expect(button).toBeDisabled();
+		expect(screen.getByTestId('blocked')).toHaveTextContent(INBOX.blocked.changed);
+		expect(screen.getByTestId('asked-by')).toHaveTextContent(INBOX.askers.assistant);
+		expect(screen.getByRole('button', { name: label(INBOX.reject, item) })).toBeEnabled();
+	});
+
+	it('keeps approve off when the module is off', async () => {
+		vi.mocked(inbox).mockResolvedValue({ items: [filed()], failed: [] });
+		vi.mocked(modules).mockResolvedValue([{ id: 'shop', enabled: false, entities: [{ type: 'shop_product', label: 'کالا', schema: {} }] }] as never);
+		render(Page);
+		await waitFor(() => expect(screen.getByTestId('blocked')).toHaveTextContent(INBOX.blocked.module_off));
 	});
 });
 

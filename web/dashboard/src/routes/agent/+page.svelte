@@ -16,7 +16,7 @@
 	import { problemMessage } from '$lib/messages';
 	import type { ChangesetView } from '$lib/types';
 	import ProposalPreview from '../e/[type]/[id]/ProposalPreview.svelte';
-	import { INBOX_LIMIT, previewOf } from '../inbox/logic';
+	import { INBOX_LIMIT, offNames, previewOf } from '../inbox/logic';
 	import { INBOX } from '../inbox/messages';
 	import PastConversations from './PastConversations.svelte';
 	import RecordProposal from './RecordProposal.svelte';
@@ -67,6 +67,8 @@
 	let filed = $state<Record<string, InboxItem | null>>({});
 	let types = $state<Record<string, { label: string; titleField: string; fields: Record<string, string>; info: EntityInfo }>>({});
 	let mayRead = $state(true);
+	/** Modules that are off, and their record types. */
+	let off = $state<Set<string>>(new Set());
 	let perms = $state<string[]>([]);
 	/** The inbox lists oldest first and stops at its limit: when it is full, a new proposal can be outside it. */
 	let listFull = $state(false);
@@ -83,6 +85,7 @@
 			const [view, mods, user] = await Promise.all([inbox(), modules().catch(() => []), me().catch(() => null)]);
 			perms = user?.perms ?? [];
 			mayRead = !user || allowed(user.perms, 'proposal:read');
+			off = offNames(mods);
 			for (const m of mods.filter((m) => m.enabled)) {
 				for (const e of m.entities) {
 					const fields: Record<string, string> = {};
@@ -194,7 +197,7 @@
 					{@const item = filed[id]}
 					{#if item}
 						{@const type = typeOf(item)}
-						<RecordProposal {item} kind={type?.label} labels={type?.fields} titleField={type?.titleField} info={type?.info} mayWrite={!!type && allowed(perms, `${type.info.type}:write`)} />
+						<RecordProposal {item} kind={type?.label} labels={type?.fields} titleField={type?.titleField} info={type?.info} mayWrite={!!type && allowed(perms, `${type.info.type}:write`)} {off} />
 					{:else if item === null}
 						<p class="hint">
 							{#if mayRead}{listFull ? AGENT.notShown : AGENT.notWaiting} <Link href="{base}/inbox">{INBOX.title}</Link>{:else}{AGENT.whoApproves}{/if}
