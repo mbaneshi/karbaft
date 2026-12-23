@@ -52,7 +52,7 @@ pub trait Transport: Send + Sync {
         body: &[u8],
     ) -> Result<Vec<u8>, TransportError>;
     /// The addresses a customer's domain answers with now.
-    async fn resolve(&self, name: &str) -> Vec<IpAddr> {
+    async fn resolve(&self, name: &str) -> Option<Vec<IpAddr>> {
         domain::resolve(name).await
     }
     /// Whether `ip` answers `name` over HTTPS with a trusted certificate.

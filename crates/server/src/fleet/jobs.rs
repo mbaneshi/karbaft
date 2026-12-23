@@ -37,6 +37,7 @@ use karb_core::capability::SmsSender;
 use karb_core::config::FleetHost;
 use karb_core::ctx::Ctx;
 use karb_fleet_proto::{
+    valid_job_id,
     Capabilities, ClientDetails, JobState, ProvisionRequest, SetHostRequest, SiteJobRequest,
 };
 use karb_module_fleet::{FleetStore, RequestRow, RequestState, SqliteFleetStore, active_requests};
@@ -233,6 +234,10 @@ impl Follower<'_> {
                     let address = self.public_ipv4(&r.host_id).await;
                     let [a, b] = domain::names(domain);
                     let found = [self.t.resolve(&a).await, self.t.resolve(&b).await];
+                    // No answer from DNS is not an answer about the name.
+                    if found.iter().any(Option::is_none) {
+                        return self.note_unreached(row).await;
+                    }
                     if !domain::judge(domain, address, found).ready {
                         return self.fail(row, DNS_NOT_READY).await;
                     }
@@ -249,6 +254,7 @@ impl Follower<'_> {
                         .wanted_domain
                         .clone()
                         .unwrap_or_else(|| format!("{}.{zone}", r.site)),
+                    redirect: redirect_pass(r),
                 };
                 ("/v1/set-host", serde_json::to_vec(&req))
             }
@@ -358,6 +364,17 @@ impl Follower<'_> {
         next.certificate_checked = Some(now.to_rfc3339());
         if self.t.https_answers(domain, address).await {
             next.certificate = Some("ok".to_owned());
+            // Now the old address can be sent on: the same name once more.
+            let id: String = self.state.ids.new_id().replace('-', "");
+            if valid_job_id(&id) {
+                next.state = RequestState::Connecting;
+                next.job_id = Some(id);
+                next.wanted_domain = next.domain.clone();
+                next.domain_error = None;
+                next.job_step = None;
+                next.waiting = None;
+                next.since = Some(now.to_rfc3339());
+            }
         } else {
             next.certificate_tries += 1;
             if next.certificate_tries >= domain::CERT_TRIES {
@@ -408,6 +425,10 @@ impl Follower<'_> {
                 domain_failed(&mut next, &step);
             } else if job.steps.last().map(String::as_str) == Some(done_step(row.data.state)) {
                 domain_done(&mut next);
+            } else {
+                let now = self.state.clock.now();
+                next.since.get_or_insert_with(|| now.to_rfc3339());
+                next.waiting = overdue(&next, now).map(str::to_owned);
             }
         } else if let Some(step) = job.failed_step {
             next.state = RequestState::Failed;
@@ -434,7 +455,10 @@ impl Follower<'_> {
             next.since.get_or_insert_with(|| now.to_rfc3339());
             next.waiting = overdue(&next, now).map(str::to_owned);
         }
-        if next.state != RequestState::Provisioning {
+        if !matches!(
+            next.state,
+            RequestState::Provisioning | RequestState::Connecting
+        ) {
             next.waiting = None;
         }
         if next != row.data {
@@ -476,7 +500,7 @@ impl Follower<'_> {
     async fn note_unreached(&self, row: &RequestRow) {
         let waiting = matches!(
             row.data.state,
-            RequestState::Accepted | RequestState::Provisioning
+            RequestState::Accepted | RequestState::Provisioning | RequestState::Connecting
         );
         let Some(step) = overdue(&row.data, self.state.clock.now()).filter(|_| waiting) else {
             return;
@@ -551,14 +575,33 @@ fn overdue(r: &karb_module_fleet::SiteRequest, now: DateTime<Utc>) -> Option<&'s
     }
 }
 
+/// The second job of a connect: the name the site already has, asked again so
+/// that the old address is sent to it.
+fn redirect_pass(r: &karb_module_fleet::SiteRequest) -> bool {
+    r.domain.is_some() && r.wanted_domain == r.domain
+}
+
 fn domain_failed(next: &mut karb_module_fleet::SiteRequest, step: &str) {
+    if redirect_pass(next) {
+        // The domain works and both addresses answer: only the redirect is
+        // missing, and checking the certificate again asks for it again.
+        next.domain_error = Some("redirect".to_owned());
+        next.certificate = Some("failed".to_owned());
+    } else {
+        next.domain_error = Some(step.chars().take(64).collect());
+    }
     next.state = RequestState::Ready;
-    next.domain_error = Some(step.chars().take(64).collect());
     next.wanted_domain = None;
+    next.waiting = None;
 }
 
 fn domain_done(next: &mut karb_module_fleet::SiteRequest) {
     next.state = RequestState::Ready;
+    next.waiting = None;
+    if redirect_pass(next) {
+        next.wanted_domain = None;
+        return;
+    }
     next.domain = next.wanted_domain.take();
     next.certificate = next.domain.is_some().then(|| "waiting".to_owned());
     next.certificate_tries = 0;

@@ -272,9 +272,10 @@ impl Spool {
                 if !(valid_job_id(&h.job_id) && valid_site(&h.site) && valid_host(&h.host)) {
                     return Err(SpoolError::Invalid);
                 }
+                let redirect = if h.redirect { "redirect=old\n" } else { "" };
                 Ok((
                     format!(
-                        "id={}\nverb=set-host\nsite={}\nhost={}\n",
+                        "id={}\nverb=set-host\nsite={}\nhost={}\n{redirect}",
                         h.job_id, h.site, h.host
                     ),
                     None,

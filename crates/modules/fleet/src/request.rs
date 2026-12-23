@@ -397,7 +397,7 @@ impl Command for StopWaiting {
         let (version, mut req) = load(&mut tx, &input.id).await?;
         let silent = matches!(
             req.state,
-            RequestState::Accepted | RequestState::Provisioning
+            RequestState::Accepted | RequestState::Provisioning | RequestState::Connecting
         ) && req.waiting.is_some()
             && req
                 .since
@@ -408,13 +408,25 @@ impl Command for StopWaiting {
             return Err(invalid(
                 "/id",
                 "state",
-                "only a build no host has answered about for an hour can be stopped",
+                "only work no host has answered about for an hour can be stopped",
             ));
         };
-        req.state = RequestState::Failed;
-        req.failed_step = Some(STOPPED.to_owned());
+        if req.state == RequestState::Connecting {
+            // A built site stays ready; whether it moved is not known.
+            if req.domain.is_some() && req.wanted_domain == req.domain {
+                req.domain_error = Some("redirect".to_owned());
+                req.certificate = Some("failed".to_owned());
+            } else {
+                req.domain_error = Some(STOPPED.to_owned());
+            }
+            req.state = RequestState::Ready;
+            req.wanted_domain = None;
+        } else {
+            req.state = RequestState::Failed;
+            req.failed_step = Some(STOPPED.to_owned());
+            req.holds_name = true;
+        }
         req.waiting = None;
-        req.holds_name = true;
         let data = serde_json::to_value(&req).map_err(anyhow::Error::from)?;
         tx.update(ctx, SiteRequest::TYPE, &input.id, data, version)
             .await?;
@@ -552,6 +564,16 @@ impl Command for SetHost {
             ));
         }
         let mut tx = self.db.write(Self::NAME).await?;
+        if let Some(h) = &host
+            && let Some(zone) = crate::demo::provision_zone(tx.conn()).await?
+            && (*h == zone || h.ends_with(&format!(".{zone}")))
+        {
+            return Err(invalid(
+                "/host",
+                "own_zone",
+                "this name is one of ours, not the business's own domain",
+            ));
+        }
         let (version, mut req) = load(&mut tx, &input.id).await?;
         if req.state == RequestState::Connecting
             && req.wanted_domain == host
@@ -579,7 +601,9 @@ impl Command for SetHost {
                     "take the site back to its own address first",
                 ));
             }
-            (None, None) => {
+            // After a failure the host may have moved even though the record
+            // has no domain: the way back is always open then.
+            (None, None) if req.domain_error.is_none() => {
                 return Err(invalid("/host", "no_domain", "the site has no domain"));
             }
             _ => {}
@@ -605,6 +629,8 @@ impl Command for SetHost {
         req.wanted_domain = host;
         req.domain_error = None;
         req.waiting = None;
+        req.job_step = None;
+        req.since = Some(ctx.clock.now().to_rfc3339());
         let data = serde_json::to_value(&req).map_err(anyhow::Error::from)?;
         tx.update(ctx, SiteRequest::TYPE, &input.id, data, version)
             .await?;
@@ -648,6 +674,7 @@ impl Command for CheckCertificate {
             ));
         }
         req.certificate = Some("waiting".to_owned());
+        req.domain_error = None;
         req.certificate_tries = 0;
         req.certificate_checked = None;
         let data = serde_json::to_value(&req).map_err(anyhow::Error::from)?;

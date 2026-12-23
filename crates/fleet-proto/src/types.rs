@@ -259,6 +259,9 @@ pub struct SetHostRequest {
     pub job_id: String,
     pub site: String,
     pub host: String,
+    /// The site already has this name: send its old address on to it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub redirect: bool,
 }
 
 /// A plain lowercase DNS name of at least two labels with a letter top level

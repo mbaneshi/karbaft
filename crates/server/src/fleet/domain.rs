@@ -28,6 +28,10 @@ pub enum RecordState {
     Elsewhere,
     /// An AAAA record that is not this host's (the host has no IPv6 address).
     ForeignV6,
+    /// This host's A record, and another one beside it.
+    Extra,
+    /// DNS did not answer in time: nothing is known.
+    Unknown,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -83,16 +87,28 @@ fn cdn_of(ip: IpAddr) -> Option<&'static str> {
 }
 
 /// What the two names' answers mean, `found[i]` being those of `names(host)[i]`.
-pub fn judge(host: &str, address: Option<Ipv4Addr>, found: [Vec<IpAddr>; 2]) -> DomainCheck {
+pub fn judge(
+    host: &str,
+    address: Option<Ipv4Addr>,
+    found: [Option<Vec<IpAddr>>; 2],
+) -> DomainCheck {
     let records: Vec<Record> = names(host)
         .into_iter()
         .zip(found)
         .map(|(name, found)| {
             let ours = address.map(IpAddr::V4);
-            let state = if found.is_empty() {
+            let asked = found.is_some();
+            let found = found.unwrap_or_default();
+            let state = if !asked {
+                RecordState::Unknown
+            } else if found.is_empty() {
                 RecordState::Missing
             } else if found.iter().any(|a| a.is_ipv4() && Some(*a) != ours) {
-                RecordState::Elsewhere
+                if found.iter().any(|a| Some(*a) == ours) {
+                    RecordState::Extra
+                } else {
+                    RecordState::Elsewhere
+                }
             } else if found.iter().any(IpAddr::is_ipv6) {
                 RecordState::ForeignV6
             } else {
@@ -115,16 +131,19 @@ pub fn judge(host: &str, address: Option<Ipv4Addr>, found: [Vec<IpAddr>; 2]) -> 
     }
 }
 
-/// The addresses a name answers with; none when it does not resolve.
-pub async fn resolve(name: &str) -> Vec<IpAddr> {
+/// The addresses a name answers with: empty when it has none, `None` when DNS
+/// did not answer, which says nothing about the name.
+pub async fn resolve(name: &str) -> Option<Vec<IpAddr>> {
     let look = tokio::net::lookup_host((name.to_owned(), 443));
-    let Ok(Ok(found)) = tokio::time::timeout(LIMIT, look).await else {
-        return Vec::new();
+    let found = match tokio::time::timeout(LIMIT, look).await {
+        Ok(Ok(found)) => found,
+        Ok(Err(e)) if !e.to_string().contains("Temporary failure") => return Some(Vec::new()),
+        _ => return None,
     };
     let mut out: Vec<IpAddr> = found.map(|a| a.ip()).collect();
     out.sort();
     out.dedup();
-    out
+    Some(out)
 }
 
 /// Whether `ip` answers `name` over HTTPS with a certificate a browser takes.
@@ -154,14 +173,14 @@ mod tests {
     fn only_records_that_all_point_to_the_host_are_ready() {
         let ours = Some(Ipv4Addr::new(192, 0, 2, 7));
         let good = vec![ip("192.0.2.7")];
-        let check = |a: Vec<IpAddr>, b: Vec<IpAddr>| judge("example.ir", ours, [a, b]);
+        let check = |a: Vec<IpAddr>, b: Vec<IpAddr>| judge("example.ir", ours, [Some(a), Some(b)]);
         assert!(check(good.clone(), good.clone()).ready);
         for (other, state) in [
             (vec![], RecordState::Missing),
             (vec![ip("192.0.2.8")], RecordState::Elsewhere),
             (
                 vec![ip("192.0.2.7"), ip("192.0.2.8")],
-                RecordState::Elsewhere,
+                RecordState::Extra,
             ),
             (
                 vec![ip("192.0.2.7"), ip("2001:db8::1")],
@@ -173,7 +192,10 @@ mod tests {
             assert_eq!(c.records[1].state, state);
             assert_eq!(c.records[1].name, "www.example.ir");
         }
-        assert!(!judge("example.ir", None, [good.clone(), good]).ready);
+        assert!(!judge("example.ir", None, [Some(good.clone()), Some(good.clone())]).ready);
+        let silent = judge("example.ir", ours, [Some(good), None]);
+        assert_eq!(silent.records[1].state, RecordState::Unknown);
+        assert!(!silent.ready);
     }
 
     #[test]
@@ -181,7 +203,10 @@ mod tests {
         let c = judge(
             "a.ir",
             None,
-            [vec![ip("104.21.3.4")], vec![ip("185.143.233.1")]],
+            [
+                Some(vec![ip("104.21.3.4")]),
+                Some(vec![ip("185.143.233.1")]),
+            ],
         );
         assert_eq!(c.records[0].cdn, Some("Cloudflare"));
         assert_eq!(c.records[1].cdn, Some("Arvan"));

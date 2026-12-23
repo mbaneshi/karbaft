@@ -51,6 +51,8 @@ struct FakeAgent {
     /// What names resolve to; a name not here has no address.
     dns: Mutex<HashMap<String, Vec<IpAddr>>>,
     certificate: AtomicBool,
+    /// DNS does not answer in time.
+    dns_down: AtomicBool,
     certificate_asked: Mutex<Vec<(String, Ipv4Addr)>>,
 }
 
@@ -136,13 +138,12 @@ impl Transport for FakeAgent {
         Ok(serde_json::to_vec(&JobAccepted { job_id }).unwrap())
     }
 
-    async fn resolve(&self, name: &str) -> Vec<IpAddr> {
-        self.dns
-            .lock()
-            .unwrap()
-            .get(name)
-            .cloned()
-            .unwrap_or_default()
+    async fn resolve(&self, name: &str) -> Option<Vec<IpAddr>> {
+        if self.dns_down.load(Ordering::SeqCst) {
+            return None;
+        }
+        let found = self.dns.lock().unwrap().get(name).cloned();
+        Some(found.unwrap_or_default())
     }
 
     async fn https_answers(&self, name: &str, ip: Ipv4Addr) -> bool {
@@ -1208,12 +1209,31 @@ async fn a_domain_is_connected_when_the_records_point_to_the_host_and_taken_back
         [("example.ir".to_owned(), ADDRESS)]
     );
 
+    // With the certificate there, the old address is sent on: a second job
+    // for the same name.
+    w.follow().await;
+    let posts = domain_posts(&w);
+    let redirect = posts[1]["job_id"].as_str().unwrap().to_owned();
+    assert_ne!(redirect, job);
+    assert_eq!(
+        posts[1],
+        json!({"job_id": redirect, "site": "demo-one", "host": "example.ir", "redirect": true})
+    );
+    w.agent.set(&redirect, &["queued", "connected"], None);
+    w.follow().await;
+    w.follow().await;
+    let row = w.row(&id).await;
+    assert_eq!(row["state"], "ready");
+    assert_eq!(row["domain"], "example.ir");
+    assert_eq!(row["certificate"], "ok");
+    assert_eq!(domain_posts(&w).len(), 2);
+
     // Back, with the domain's records already gone.
     w.agent.dns.lock().unwrap().clear();
     let back = set_host(&w, &id, Value::Null).await;
     w.follow().await;
     assert_eq!(
-        domain_posts(&w)[1],
+        domain_posts(&w)[2],
         json!({"job_id": back, "site": "demo-one", "host": "demo-one.demo.karbaft.ir"})
     );
     w.agent.set(&back, &["queued", "connected"], None);
@@ -1269,4 +1289,109 @@ async fn certificate_checks_wait_between_tries() {
     w.follow().await;
     assert_eq!(w.agent.certificate_asked.lock().unwrap().len(), 1);
     assert_eq!(w.row(&id).await["certificate_tries"], 1);
+}
+
+/// A domain connected and its certificate found: the redirect job is out.
+async fn redirecting() -> (World, String, String) {
+    let (w, id) = built().await;
+    point(&w, &["example.ir", "www.example.ir"], ADDRESS);
+    let job = set_host(&w, &id, json!("example.ir")).await;
+    w.follow().await;
+    w.agent.set(&job, &["queued", "connected"], None);
+    w.agent.certificate.store(true, Ordering::SeqCst);
+    w.follow().await;
+    w.follow().await;
+    w.follow().await;
+    let job = domain_posts(&w)[1]["job_id"].as_str().unwrap().to_owned();
+    (w, id, job)
+}
+
+#[tokio::test]
+async fn a_redirect_that_fails_keeps_the_domain_and_can_be_asked_again() {
+    let (w, id, job) = redirecting().await;
+    w.agent.set(&job, &["queued"], Some("connected"));
+    w.follow().await;
+    let row = w.row(&id).await;
+    assert_eq!(row["state"], "ready");
+    assert_eq!(row["domain"], "example.ir");
+    assert_eq!(row["domain_error"], "redirect");
+    assert_eq!(row["certificate"], "failed");
+    w.run("fleet.site.check_certificate", json!({"id": id}))
+        .await;
+    w.follow().await;
+    w.follow().await;
+    assert_eq!(domain_posts(&w).len(), 3);
+    assert_eq!(domain_posts(&w)[2]["redirect"], true);
+}
+
+#[tokio::test]
+async fn after_a_failed_connect_the_site_can_be_sent_back_to_its_own_address() {
+    let (w, id) = built().await;
+    point(&w, &["example.ir", "www.example.ir"], ADDRESS);
+    let job = set_host(&w, &id, json!("example.ir")).await;
+    w.follow().await;
+    w.agent.set(&job, &["queued"], Some("unrestored"));
+    w.follow().await;
+    assert_eq!(w.row(&id).await["domain_error"], "unrestored");
+    let back = set_host(&w, &id, Value::Null).await;
+    w.follow().await;
+    assert_eq!(
+        domain_posts(&w)[1],
+        json!({"job_id": back, "site": "demo-one", "host": "demo-one.demo.karbaft.ir"})
+    );
+}
+
+#[tokio::test]
+async fn a_change_no_host_answers_about_can_be_stopped() {
+    let (w, id) = built().await;
+    point(&w, &["example.ir", "www.example.ir"], ADDRESS);
+    set_host(&w, &id, json!("example.ir")).await;
+    w.agent.down.store(true, Ordering::SeqCst);
+    w.follow().await;
+    waited(&w, &id, 61).await;
+    w.follow().await;
+    let row = w.row(&id).await;
+    assert_eq!(row["state"], "connecting");
+    assert_eq!(row["waiting"], "unreachable");
+    w.run("fleet.site.stop_waiting", json!({"id": id})).await;
+    let row = w.row(&id).await;
+    assert_eq!(row["state"], "ready");
+    assert_eq!(row["domain_error"], "stopped_waiting");
+    assert_eq!(row["waiting"], Value::Null);
+    // Whether the host moved is not known, so the way back is open.
+    set_host(&w, &id, Value::Null).await;
+}
+
+#[tokio::test]
+async fn a_name_at_or_under_our_own_zone_is_not_a_business_domain() {
+    let (w, id) = built().await;
+    for host in [
+        "demo.karbaft.ir",
+        "other.demo.karbaft.ir",
+        "a.demo-one.demo.karbaft.ir",
+    ] {
+        let e = w
+            .state
+            .commands
+            .run(&w.owner, "fleet.site.set_host", json!({"id": id, "host": host}))
+            .await
+            .unwrap_err();
+        assert!(format!("{e:?}").contains("own_zone"), "{host}: {e:?}");
+    }
+}
+
+#[tokio::test]
+async fn a_dns_that_does_not_answer_is_waited_for() {
+    let (w, id) = built().await;
+    set_host(&w, &id, json!("example.ir")).await;
+    w.agent.dns_down.store(true, Ordering::SeqCst);
+    w.follow().await;
+    let row = w.row(&id).await;
+    assert_eq!(row["state"], "connecting");
+    assert_eq!(row["domain_error"], Value::Null);
+    assert!(domain_posts(&w).is_empty());
+    w.agent.dns_down.store(false, Ordering::SeqCst);
+    point(&w, &["example.ir", "www.example.ir"], ADDRESS);
+    w.follow().await;
+    assert_eq!(domain_posts(&w).len(), 1);
 }

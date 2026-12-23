@@ -1631,6 +1631,23 @@ async fn prepare(w: &World, name: &str) -> Value {
                 .unwrap_or_else(|e| panic!("creating a failed site request: {e:?}"));
             json!({"id": out["id"]})
         }
+        "fleet.site.set_host" => {
+            json!({"id": site_request(w, "ready").await, "host": "k1.example.ir"})
+        }
+        "fleet.site.check_certificate" => {
+            let mut data = sample("fleet_site_request", 1);
+            data["state"] = json!("ready");
+            data["domain"] = json!("k1.example.ir");
+            data["certificate"] = json!("failed");
+            let input = json!({ "data": data });
+            let out = w
+                .state
+                .commands
+                .run(&w.owner, "fleet_site_request.create", input)
+                .await
+                .unwrap_or_else(|e| panic!("creating a connected site request: {e:?}"));
+            json!({"id": out["id"]})
+        }
         // Knowledge Karb: a read that logs only that it searched.
         "knowledge.search" => {
             create(w, "kb_source").await;
