@@ -214,6 +214,8 @@ jobs:
         run: bash deploy/test-ctl.sh
       - name: site-care tests
         run: bash deploy/test-care.sh
+      - name: karb-ctl home repository
+        run: bash deploy/test-home.sh
       - name: restore-drill
         run: bash deploy/test-restore-drill.sh
       - name: rollout-backup
