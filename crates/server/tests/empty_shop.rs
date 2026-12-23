@@ -110,11 +110,14 @@ async fn product(t: &T, category: &str, published: bool) -> String {
 
 const BLOCK_TITLE: &str = "پیشنهاد امروز";
 
+const MORE: &str = "همهٔ منو";
+
 /// The home page with a titled products block; returns its id.
 async fn home(t: &T) -> String {
     let data = json!({"slug": "home", "title": "خانه", "published": true,
         "doc": {"sections": [{"blocks": [
-            {"id": "goods", "type": "shop_products", "props": {"title": BLOCK_TITLE}}]}]}});
+            {"id": "goods", "type": "shop_products",
+             "props": {"title": BLOCK_TITLE, "more_label": MORE}}]}]}});
     create(t, "page", data).await
 }
 
@@ -135,7 +138,7 @@ async fn an_empty_products_block_is_for_the_owners_eyes_only() {
     let op = Op {
         command: "page.set_block".into(),
         input: json!({"page_id": page, "version": 1, "block_id": "goods",
-                      "props": {"title": BLOCK_TITLE}}),
+                      "props": {"title": BLOCK_TITLE, "more_label": MORE}}),
     };
     let changeset = t
         .state
@@ -146,6 +149,8 @@ async fn an_empty_products_block_is_for_the_owners_eyes_only() {
     let (status, preview) = get(&t, &format!("/v1/changesets/{changeset}/preview/{page}")).await;
     assert_eq!(status, StatusCode::OK, "{preview}");
     assert!(preview.contains(BLOCK_TITLE), "{preview}");
+    // No button to a list that has nothing in it.
+    assert!(!preview.contains(MORE), "{preview}");
     assert!(
         preview.contains("بازدیدکننده این بخش را نمی‌بیند"),
         "{preview}"
@@ -157,6 +162,8 @@ async fn an_empty_products_block_is_for_the_owners_eyes_only() {
     let (_, public) = get(&t, "/").await;
     assert!(public.contains(BLOCK_TITLE), "{public}");
     assert!(public.contains("نان سنگک"), "{public}");
+    assert!(public.contains(MORE), "{public}");
+    assert!(public.contains("href=\"/products\""), "{public}");
 }
 
 #[tokio::test]
