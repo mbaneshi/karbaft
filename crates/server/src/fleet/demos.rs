@@ -15,8 +15,7 @@
 //! - a do-not-index signal and the sample line;
 //! - no telephone link;
 //! - the answer says it keeps no visitor data
-//!   ([`crate::sample_site::INTAKE_HEADER`]), or the page links a privacy page
-//!   on the same host that answers 200;
+//!   ([`crate::sample_site::INTAKE_HEADER`]);
 //! - every link on the same host answers 200, or redirects once to an address
 //!   on the same host that answers 200. At most [`MAX_LINKS`] links, within a
 //!   total time limit. No other host is asked.
@@ -248,16 +247,12 @@ fn unescape(s: &str) -> String {
     out
 }
 
-/// `(tag name, href)` of every tag that has one, quoted or not.
-fn hrefs(page: &str) -> Vec<(String, String)> {
+/// The `href` of every tag that has one, quoted or not.
+fn hrefs(page: &str) -> Vec<String> {
     let mut out = Vec::new();
     for tag in page.split('<').skip(1) {
         let tag = tag.split('>').next().unwrap_or_default();
         let lower = tag.to_ascii_lowercase();
-        let name = lower
-            .split(|c: char| c.is_ascii_whitespace() || c == '/')
-            .next()
-            .unwrap_or_default();
         for (at, word) in lower.match_indices("href") {
             // An attribute of its own, not the tail of another's name.
             if !lower[..at].ends_with(|c: char| c.is_ascii_whitespace() || "\"'/".contains(c)) {
@@ -272,7 +267,7 @@ fn hrefs(page: &str) -> Vec<(String, String)> {
                 _ => value.split(|c: char| c.is_ascii_whitespace()).next(),
             };
             if let Some(value) = value {
-                out.push((name.to_owned(), unescape(value).trim().to_owned()));
+                out.push(unescape(value).trim().to_owned());
             }
         }
     }
@@ -356,20 +351,15 @@ async fn inspect(probe: &dyn DemoProbe, host: &str) -> Verdict {
     let found = hrefs(&answer.body);
     if found
         .iter()
-        .any(|(_, href)| href.to_ascii_lowercase().starts_with("tel:"))
+        .any(|href| href.to_ascii_lowercase().starts_with("tel:"))
     {
         verdict.broke(code::PHONE);
     }
     let mut links: Vec<Url> = Vec::new();
-    let mut notices: Vec<Url> = Vec::new();
-    for (tag, href) in &found {
+    for href in &found {
         let Some(url) = same_host(&front, href) else {
             continue;
         };
-        let last = url.path().rsplit('/').next();
-        if tag == "a" && last == Some("privacy") {
-            notices.push(url.clone());
-        }
         // The front page itself has just answered.
         if url != front && !links.contains(&url) {
             links.push(url);
@@ -398,15 +388,8 @@ async fn inspect(probe: &dyn DemoProbe, host: &str) -> Verdict {
             }
         }
     }
-    let keeps_nothing = answer.intake.trim().eq_ignore_ascii_case(INTAKE_DISCARDED);
-    if !keeps_nothing && !notices.iter().any(|u| seen.get(u) == Some(&Ok(true))) {
-        // Down at once unless a notice was simply not reached.
-        let unreached = notices.iter().any(|u| !matches!(seen.get(u), Some(Ok(_))));
-        if unreached {
-            verdict.note(code::PRIVACY);
-        } else {
-            verdict.broke(code::PRIVACY);
-        }
+    if !answer.intake.trim().eq_ignore_ascii_case(INTAKE_DISCARDED) {
+        verdict.broke(code::INTAKE);
     }
     verdict
 }

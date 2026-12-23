@@ -160,7 +160,7 @@ How sample people behave:
 
 - Every POST, PUT, PATCH and DELETE is answered before any handler: a form gets a page saying the request was not recorded, with a link to https://karbaft.ir/contact; a script gets the same sentence as a `403` problem (`sample.discarded`); the visit beacon gets an empty `204`.
 - Still open: the owner's password sign-in and setup link, the dashboard (`/v1` with its session, `/admin`) and uploads (`/blob/`). Phone-code sign-in, members' `/u/` sign-in and the chat bot are closed. A demo tracking link `/d/` redirects but notes no open. Page views are still counted.
-- Only then does every answer carry `x-karb-sample-intake: discarded`, so the demo ledger lists the site only with the switch on or with a published privacy page that answers.
+- Only then does every answer carry `x-karb-sample-intake: discarded`, and the demo ledger lists a site only when its answer carries it: a public demo needs the switch on.
 
 **What a demo job must pass.** The job that builds a demo site (`deploy/karb-job-runner`) is the one caller that should add `--demo` to its `karb pack apply` call, and only for a demo site; the flag is passed by hand until the job carries it. A customer's site, or a demo that is being turned into one, is applied without it. The flag is off by default so that forgetting it leaves a site clean.
 

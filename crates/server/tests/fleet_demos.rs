@@ -189,6 +189,7 @@ impl Fake {
             status: 200,
             robots: "noindex".into(),
             body: ready_page(),
+            intake: sample_site::INTAKE_DISCARDED.into(),
             ..Answer::default()
         }))
     }
@@ -226,6 +227,7 @@ impl DemoProbe for Served {
             status: status.as_u16(),
             robots: value("x-robots-tag").unwrap_or_default(),
             location: value("location"),
+            intake: value(sample_site::INTAKE_HEADER).unwrap_or_default(),
             body,
             ..Answer::default()
         })
@@ -246,6 +248,7 @@ impl Pages {
                 status: 200,
                 robots: "noindex".into(),
                 body: front.into(),
+                intake: sample_site::INTAKE_DISCARDED.into(),
                 ..Answer::default()
             },
             other: BTreeMap::new(),
@@ -366,41 +369,14 @@ async fn a_telephone_link_makes_it_not_ready() {
 }
 
 #[tokio::test]
-async fn it_keeps_no_visitor_data_or_links_a_working_privacy_page() {
-    let line = sample_site::LINE_FA;
-    // Saying it keeps nothing is enough.
-    let mut pages = Pages::new(line);
-    pages.front.intake = sample_site::INTAKE_DISCARDED.into();
-    ready(pages).await;
-    let mut pages = Pages::new(line);
-    pages.front.intake = "kept".into();
-    fails_as(pages, "privacy").await;
-    // Or a notice on the same host; another host's is not asked.
-    for front in [
-        line.to_owned(),
-        format!("{line}<a href=\"https://evil.example.com/privacy\">x</a>"),
-        format!("{line}<a href=\"//evil.example.com/privacy\">x</a>"),
-        format!("{line}<a href=\"{ADDRESS}.evil.com/privacy\">x</a>"),
-    ] {
-        let pages = fails_as(Pages::new(&front), "privacy").await;
-        assert_eq!(pages.asked(), ["/"], "{front}");
-    }
-    fails_as(
-        Pages::new(&ready_page()).answers("/privacy", 404, ""),
-        "links privacy",
-    )
-    .await;
-    fails_as(
-        Pages::new(&ready_page()).fails("/privacy", ProbeFailed::Slow),
-        "links slow privacy",
-    )
-    .await;
-    // A full address on the same host, escaped, and a language's own notice.
-    for href in [
-        format!("{ADDRESS}/privacy"),
-        "&#x2f;en&#x2f;privacy".to_owned(),
-    ] {
-        ready(Pages::new(&format!("{line}<a href=\"{href}\">x</a>"))).await;
+async fn only_an_answer_that_says_it_keeps_no_visitor_data_is_ready() {
+    // The header is enough; no privacy page is needed.
+    ready(Pages::new(sample_site::LINE_FA)).await;
+    // A working privacy page does not stand in for it.
+    for intake in ["", "kept"] {
+        let mut pages = Pages::new(&ready_page());
+        pages.front.intake = intake.into();
+        fails_as(pages, "intake").await;
     }
 }
 
@@ -704,34 +680,27 @@ async fn a_sample_site_of_this_build_passes_and_another_site_does_not() {
     w.create(demo("dental", ADDRESS, true)).await.unwrap();
     let sample = site(true).await;
     let plain = site(false).await;
-    // The footer always links the notice; the page has to be there.
-    w.check(&Served(sample.app.clone()), Utc::now()).await;
-    assert_eq!(w.get("/demo/dental").await.0, StatusCode::OK);
+    // The footer always links the notice; a page there does not open the door.
+    let page = json!({"data": {"slug": "privacy", "title": "حریم خصوصی", "published": true,
+                               "doc": {"sections": []}}});
     for s in [&sample, &plain] {
-        s.run(
-            "page.create",
-            json!({"data": {"slug": "privacy", "title": "حریم خصوصی", "published": true,
-                            "doc": {"sections": []}}}),
-        )
-        .await
-        .unwrap();
+        s.run("page.create", page.clone()).await.unwrap();
     }
-    w.check(
-        &Served(sample.app.clone()),
-        Utc::now() + Duration::minutes(10),
-    )
-    .await;
     let id: String = sqlx::query_scalar("SELECT id FROM fleet_fleet_demo")
         .fetch_one(&w.state.pool)
         .await
         .unwrap();
+    let now = Utc::now();
+    w.check(&Served(sample.app.clone()), now).await;
+    assert_eq!(w.row(&id).await.1["failed"], "intake");
+    assert_eq!(w.get("/demo/dental").await.0, StatusCode::OK);
+    sample_site::close_forms(&sample.state).await.unwrap();
+    w.check(&Served(sample.app.clone()), now + Duration::minutes(10))
+        .await;
     assert_eq!(w.row(&id).await.1["failed"], "");
     assert_eq!(w.get("/demo/dental").await.0, StatusCode::FOUND);
-    w.check(
-        &Served(plain.app.clone()),
-        Utc::now() + Duration::minutes(20),
-    )
-    .await;
+    w.check(&Served(plain.app.clone()), now + Duration::minutes(20))
+        .await;
     assert_eq!(w.get("/demo/dental").await.0, StatusCode::OK);
 }
 
@@ -821,12 +790,14 @@ async fn the_probe_follows_no_redirect_reads_a_bounded_body_and_does_not_wait() 
 }
 
 #[tokio::test]
-async fn a_demo_refused_for_privacy_says_to_switch_on_the_public_sample() {
+async fn a_demo_without_the_header_says_to_switch_on_the_public_sample() {
     let w = world().await;
     let id = w.create(demo("dental", ADDRESS, true)).await.unwrap();
-    w.check(&Pages::new(sample_site::LINE_FA), Utc::now()).await;
+    let mut kept = Pages::new(&ready_page());
+    kept.front.intake = String::new();
+    w.check(&kept, Utc::now()).await;
     let row = w.row(&id).await.1;
-    assert_eq!(row["failed"], "privacy");
+    assert_eq!(row["failed"], "intake");
     let advice = row["advice"].as_str().unwrap();
     assert!(
         advice.contains("در تنظیمات همان سایت «نمونهٔ عمومی» را روشن کنید"),
@@ -846,7 +817,6 @@ async fn a_ready_demo_without_the_intake_header_at_its_next_check_is_not_linked(
     let w = world().await;
     let id = w.create(demo("dental", ADDRESS, true)).await.unwrap();
     let mut pages = Pages::new(sample_site::LINE_FA);
-    pages.front.intake = sample_site::INTAKE_DISCARDED.into();
     let at = Utc::now();
     w.check(&pages, at).await;
     assert_eq!(w.get("/demo/dental").await.0, StatusCode::FOUND);
