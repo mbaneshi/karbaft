@@ -992,6 +992,31 @@ check "hub-upgrade needs two arguments" not run hub-upgrade "$T/h1.bin"
 
 check "usage on no command" not run
 
+# The job runner calls karb-ctl with a closed umask: on a fresh host the site's
+# own user must still reach its program through the folders made here.
+printf 'omega omega.example 18099\n' >>"$KARB_ETC/instances"
+fresh=$T/fresh/lib/karb
+(umask 077 && KARB_LIB=$fresh bash "$ctl" provision omega "$T/v1.bin" v1 >"$T/out" 2>&1) || bad "closed umask: provision failed"
+for d in "$fresh" "$fresh/sites" "$fresh/versions"; do
+	check "closed umask: ${d#"$T"/fresh/} is open to the site's user" [ -n "$(find "$d" -maxdepth 0 -perm 755)" ]
+done
+chmod 0700 "$fresh/sites"
+printf 'psi2 psi2.example 18100\n' >>"$KARB_ETC/instances"
+(umask 077 && KARB_LIB=$fresh bash "$ctl" provision psi2 "$T/v1.bin" v1 >"$T/out" 2>&1) || bad "closed umask: second provision failed"
+check "closed umask: a folder left closed is opened by the next provision" [ -n "$(find "$fresh/sites" -maxdepth 0 -perm 755)" ]
+
+# A build that failed keeps its site but not its daily backup; resume starts it again.
+printf 'bk bk.example 18098\n' >>"$KARB_ETC/instances"
+run provision bk "$T/v1.bin" v1
+: >"$STUB/log"
+check "backup-off: done" run backup-off bk
+check "backup-off: the timer is stopped" grep -q 'systemctl disable --now karb-backup@bk.timer' "$STUB/log"
+check "backup-off: the site itself is not stopped" not grep -q 'disable --now karb@bk.service' "$STUB/log"
+run suspend bk
+: >"$STUB/log"
+check "resume after it" run resume bk
+check "resume: the daily backup is on again" grep -q 'systemctl enable --now karb-backup@bk.timer' "$STUB/log"
+
 # --- deploy.sh: production deploys a clean, tagged tree (H0-14) ---------------
 # A scratch repository holding deploy.sh, with stub build and transport tools.
 R=$T/repo

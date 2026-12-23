@@ -119,6 +119,7 @@ echo "\$*" >>"$T/log"
 env >"$T/ctl-env"
 [ \$1 != smoke ] || ls "$A/results" >"$T/at-smoke"
 [ \$1 != provision ] || echo "site \$2" >"$R/etc/karb/\$2.toml"
+[ ! -e "$T/say-\$1" ] || cat "$T/say-\$1" >&2
 [ ! -e "$T/fail-\$1" ] || exit 1
 # A kill or a power cut in the middle of this step: the runner dies here.
 [ ! -e "$T/kill-\$1" ] || { rm -f "$T/kill-\$1"; kill -9 \$PPID; exit 1; }
@@ -167,7 +168,8 @@ provision() { # provision <id> <site> [release]: a job and its vars
 	put "$1" job "id=$1"$'\n'"verb=provision"$'\n'"site=$2"$'\n'"pack=professional"$'\n'"$rel"
 	echo "$1" >"$T/cur"
 }
-state() { cat "$A/state/$1" 2>/dev/null || true; }
+# The state without its reason line, which has checks of its own.
+state() { grep -v '^reason=' "$A/state/$1" 2>/dev/null || true; }
 inv() { cksum <"$R/etc/karb/instances"; }
 spool_empty() { [ -z "$(ls -A "$A/jobs")" ]; }
 no_ctl() { [ ! -s "$T/log" ]; }
@@ -187,7 +189,7 @@ run
 check "wrong uid refused (exit 3)" [ "$rc" = 3 ]
 build "$me"
 settings_refused() { # settings_refused <what>: exit 4, the waiting job says why, nothing built
-	check "$1: exit 4, the job says host_config" [ "$rc" = 4 -a "$(state "$id")" = $'verb=unknown\nsteps=queued\nfailed=host_config' ]
+	check "$1: exit 4, the job says host_config" [ "$rc" = 4 -a "$(state "$id" | head -3)" = $'verb=unknown\nsteps=queued\nfailed=host_config' ]
 	check "$1: the job and its vars are taken away, karb-ctl not asked" [ -z "$(ls -A "$A/jobs")" -a ! -s "$T/log" ]
 }
 newid
@@ -738,6 +740,45 @@ run
 check "bad ctl.env after a kill: the job is still marked and the site paused" [ "$rc" = 4 -a ! -e "$A/running" ]
 check "and it says where it stopped" grep -qx 'failed=pack_applied' "$A/state/$cut"
 env_default
+
+rm -f "$A/jobs/"*
+setenv PROVISION_MAX_SITES 99
+setenv PROVISION_MAX_JOBS_PER_HOUR 99
+setenv PROVISION_MAX_JOBS_PER_DAY 99
+# Only the oldest waiting job is told; the others wait for the host to be put right.
+newid; first=$id; provision "$first" beta1
+touch -d '1 minute ago' "$A/jobs/$first.job"
+newid; second=$id; provision "$second" beta2
+setenv PROVISION_ZONE 'bad zone'
+run
+check "host settings: the oldest job is told, with the reason" grep -qx 'reason=ctl.env: bad PROVISION_ZONE' "$A/state/$first"
+check "host settings: the next one waits" [ -e "$A/jobs/$second.job" -a -e "$A/jobs/$second.vars" -a ! -e "$A/state/$second" ]
+run
+check "host settings: a later run tells no other job" [ "$rc" = 4 -a -e "$A/jobs/$second.job" -a ! -e "$A/state/$second" ]
+env_default
+setenv PROVISION_MAX_SITES 99
+setenv PROVISION_MAX_JOBS_PER_HOUR 99
+setenv PROVISION_MAX_JOBS_PER_DAY 99
+run
+check "host settings put right: the waiting job runs" grep -qx 'steps=queued,allocated,provisioned,pack_applied,owner_created,ready' "$A/state/$second"
+
+# Why a job failed stands in its state, without a value from the details file.
+echo 'Error: vars line 2: phone takes 4 to 20 digits' >"$T/say-pack-apply"
+printf '%s\n' 'Error: no page for شیراز' 'karb-ctl: city=شیراز refused' 'some other chatter' >>"$T/say-pack-apply"
+touch "$T/fail-pack-apply"
+newid; provision "$id" why1; run
+check "a failed job: the reason is in its state" grep -q '^reason=Error: vars line 2: phone takes 4 to 20 digits' "$A/state/$id"
+check "the reason holds no value of the details file, no other chatter" not grep -Eq 'شیراز|city=|chatter' "$A/state/$id"
+check "a failed build: its daily backup is switched off" grep -qx 'backup-off why1' "$T/log"
+rm -f "$T/fail-pack-apply" "$T/say-pack-apply"
+newid; provision "$id" admin; run
+check "a refused job says why" grep -qx 'reason=reserved name' "$A/state/$id"
+printf 'karb-ctl: why2 is not ok\n' >"$T/say-smoke"
+touch "$T/fail-smoke"
+newid; provision "$id" why2; run
+check "failed at the check: the reason" grep -qx 'reason=karb-ctl: why2 is not ok' "$A/state/$id"
+check "failed at the check: its daily backup is switched off" grep -qx 'backup-off why2' "$T/log"
+rm -f "$T/fail-smoke" "$T/say-smoke"
 
 echo "$passes passed, $fails failed"
 [ "$fails" = 0 ]
