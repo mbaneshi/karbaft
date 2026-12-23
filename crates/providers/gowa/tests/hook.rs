@@ -161,3 +161,12 @@ fn it_is_a_foreign_lane_provider() {
     assert_eq!(GowaHook.lane(), SiteLane::Foreign);
     assert!(check_lane(&GowaHook, SiteLane::Iran).is_err());
 }
+
+#[test]
+fn the_linked_device_is_the_account() {
+    let raw = text("A1", "971511111111@s.whatsapp.net", false);
+    let v = GowaHook
+        .verify(&headers_for(&raw), &raw, &secrets())
+        .unwrap();
+    assert_eq!(v.account, "971500000000@s.whatsapp.net");
+}

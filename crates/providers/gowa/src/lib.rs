@@ -102,8 +102,11 @@ impl InboundProvider for GowaHook {
             .as_str()
             .filter(|s| !s.is_empty())
             .map_or_else(|| hex(&Sha256::digest(raw)), str::to_owned);
+        // The linked device is the account: a re-linked number starts a new one.
+        let account = body["device_id"].as_str().unwrap_or_default().to_owned();
         Ok(Verified {
             event_id: format!("{event}:{id}"),
+            account,
             timestamp: None,
         })
     }
