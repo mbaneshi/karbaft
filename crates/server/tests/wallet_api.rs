@@ -20,6 +20,11 @@ use serde_json::{Value, json};
 use std::sync::Arc;
 use tower::ServiceExt;
 
+/// The same in one test run and never written here.
+fn test_password() -> String {
+    format!("pw-{}-wallet", std::process::id())
+}
+
 async fn login(app: &Router, username: &str) -> String {
     let res = app
         .clone()
@@ -27,7 +32,7 @@ async fn login(app: &Router, username: &str) -> String {
             Request::post("/v1/auth/login")
                 .header(header::CONTENT_TYPE, "application/json")
                 .body(Body::from(
-                    json!({"username": username, "password": "pw-123456"}).to_string(),
+                    json!({"username": username, "password": test_password()}).to_string(),
                 ))
                 .unwrap(),
         )
@@ -86,7 +91,7 @@ async fn setup(caps: Capabilities) -> (Router, AppState, String, tempfile::TempD
         .await
         .unwrap();
     }
-    create_user(&state.pool, "owner", "pw-123456", "admin")
+    create_user(&state.pool, "owner", &test_password(), "admin")
         .await
         .unwrap();
     let owner = login(&app, "owner").await;
@@ -152,7 +157,7 @@ async fn wallet_is_forbidden_without_permission() {
     .execute(&state.pool)
     .await
     .unwrap();
-    create_user(&state.pool, "editor", "pw-123456", "editor")
+    create_user(&state.pool, "editor", &test_password(), "editor")
         .await
         .unwrap();
     let editor = login(&app, "editor").await;

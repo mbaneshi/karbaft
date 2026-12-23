@@ -269,9 +269,13 @@ async fn retention_log_has_counts_only() {
         .with_writer(move || writer.clone())
         .finish();
     {
+        // While one subscriber is alive, tracing asks only the thread that
+        // meets a call site first. That may be another test's thread, which
+        // has none, and the line would not be written. With a second one
+        // alive it asks every subscriber.
+        let _second = tracing::Dispatch::new(tracing_subscriber::registry());
         let _capture = tracing::subscriber::set_default(subscriber);
-        // Another test of this binary may have met these call sites first,
-        // with no subscriber: ask again, or the line is not written.
+        // Call sites met before now are asked again.
         tracing::callsite::rebuild_interest_cache();
         karb_server::app::sweep_engine_records(&state.assistant).await;
     }
