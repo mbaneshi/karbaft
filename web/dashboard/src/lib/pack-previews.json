@@ -51,7 +51,7 @@
 		}
 	},
 	"handicrafts": {
-		"hash": "520ce8d076daca35b08901306176f430bc97d01c10da03f41be639597ddef398",
+		"hash": "973ad08d6ed6e862b90c4421558e1436c1c8999f14b24fa4eb82ee08a8834976",
 		"looks": {
 			"": {
 				"primary": "#8A4B2A",
@@ -85,7 +85,7 @@
 		}
 	},
 	"mobile-shop": {
-		"hash": "c3cc91ab44eccd48dba60810799b1a38760a5b3b8d4379a2733287b300b3a69a",
+		"hash": "41a0f9b49b25d5060bd75a02c1f84fe6b2e665cd893d7ab01560225b14f5a532",
 		"looks": {
 			"": {
 				"primary": "#2B35F0",
@@ -136,7 +136,7 @@
 		}
 	},
 	"restaurant": {
-		"hash": "fa58ef07cafcc9983df23386cf49af04f0a49c372d9ce09a00fdf7f5b21ced63",
+		"hash": "0265e2f48042926cbe2507b8b4fc5041f306facf6337ea4d5fb17c03ded6d9de",
 		"looks": {
 			"": {
 				"primary": "#7A2E1F",
