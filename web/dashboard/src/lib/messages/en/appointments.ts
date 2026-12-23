@@ -86,7 +86,12 @@ export const HOURS = {
 	confirm: 'Yes, save',
 	saved: 'Working hours saved.',
 	invalid: 'Check the times: each range ends after it starts, minutes are multiples of 5, and the two ranges do not overlap.',
-	replaces: (names: string) => `The separate hours of these people will be replaced: ${names}`,
+	others: (name: string) => `The other doctors have different hours; only ${name}'s change here.`,
+	closes: (days: string, name: string) => `${days} closes for ${name}`,
+	opens: (days: string, name: string) => `${days} opens for ${name}`,
+	moves: (name: string, days: string, from: string, to: string) => `${name}, ${days}: ${from} becomes ${to}`,
+	between: (start: string, end: string) => `${start} to ${end}`,
+	and: ' and ',
 	outside: (n: string) => `${n} booked appointment(s) fall outside these hours. They are not cancelled and stay as they are.`,
 	noDoctors: 'Add a doctor first.',
 	closed: (days: string) => `${days}: marked closed, so no time would be offered. If you work then, first remove it from the closed days and save; if it is closed for one doctor only, on that doctor.`,
@@ -97,5 +102,5 @@ export const HOURS = {
 	toOverrides: 'Exceptions',
 	toRules: 'Dated working hours',
 	pageText: 'The working-hours text on the site pages is separate; write it the same way.',
-	toSettings: 'Site settings'
+	toPages: 'Pages'
 };
