@@ -294,6 +294,17 @@ echo "secret-text" >"$T/secret"
 ln -sf "$T/secret" "$home/commit"
 hasnt "$(bash "$ctl" home status alpha)" "secret-text"
 
+echo "== status without a site is one line for each"
+out=$(bash "$ctl" home status)
+[[ $(wc -l <<<"$out") -eq 2 ]] || fail "not one line per site: $out"
+has "$out" "alpha: last change"
+has "$out" "beta: no home repository"
+printf 'alpha alpha.example 18081\nbeta beta.example 18081\ngamma gamma.example 18083\n' >"$KARB_ETC/instances"
+out=$(bash "$ctl" home status 2>/dev/null)
+has "$out" "beta: status not readable"
+has "$out" "gamma: no home repository"
+printf 'alpha alpha.example 18081\nbeta beta.example 18082\n' >"$KARB_ETC/instances"
+
 echo "== deploy.sh stages every home unit and the host keys"
 for f in "$root"/deploy/karb-home-*; do
 	grep -qF -- "\$root/deploy/${f##*/}" "$root/deploy/deploy.sh" || fail "deploy.sh does not ship ${f##*/}"

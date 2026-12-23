@@ -1486,6 +1486,7 @@ Then, per site:
 ```bash
 sudo karb-ctl home init <site> --remote git@github.com:<owner>/<repo>.git
 sudo karb-ctl home status <site>
+sudo karb-ctl home status          # one line per site on the host
 ```
 
 `init` prints the site's public key; add it to that one repository as a deploy

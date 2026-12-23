@@ -20,7 +20,7 @@
 #   karb-ctl pack-flags <binary>
 #   karb-ctl hub-status
 #   karb-ctl hub-upgrade <binary> <version>
-#   karb-ctl home      init <site> [--remote <address> [--unchecked]] | status <site>
+#   karb-ctl home      init <site> [--remote <address> [--unchecked]] | status [site]
 #
 # `backup` exits 0 when database and files are saved, 7 when the database copy
 # is saved and the files are not, and anything else when no new copy was made.
@@ -991,7 +991,21 @@ home_line() {
 	head -n 1 "$1" | tr -cd 'A-Za-z0-9 .,:;_/-' | head -c 200
 }
 
+# One line per site, for every site on the host or the one named.
 cmd_home_status() {
+	local list site
+	if (($#)); then
+		home_status_line "$1"
+		return
+	fi
+	list=$(sites)
+	for site in $list; do
+		# In a subshell: one site that cannot be read does not hide the rest.
+		(home_status_line "$site") || echo "$site: status not readable"
+	done
+}
+
+home_status_line() {
 	local site=$1 etc home push url='' out seen problem change commit pushed
 	lookup "$site" >/dev/null
 	etc=$(home_etc "$site")
@@ -1104,7 +1118,7 @@ cmd_home() {
 			usage
 		fi
 		;;
-	status) (($# == 2)) || usage; cmd_home_status "$2" ;;
+	status) (($# <= 2)) || usage; shift; cmd_home_status "$@" ;;
 	*) usage ;;
 	esac
 }
