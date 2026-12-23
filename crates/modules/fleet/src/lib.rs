@@ -111,7 +111,6 @@ pub enum RequestState {
     Suspending,
     Suspended,
     Resuming,
-    /// The host is changing the name a built site answers on.
     Connecting,
 }
 
