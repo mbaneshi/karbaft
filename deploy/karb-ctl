@@ -752,6 +752,41 @@ EOF
 
 # --- commands --------------------------------------------------------------
 
+# The `care` object of a site in `status --json`: what karb-care wrote and the
+# sizes of the backup copies. Anything not known is null.
+care_json() {
+	local d=$KARB_STATE/karb-care/$1 b newest oldest db='' first='' first_at='' files=''
+	local checked='' ok='' restored='' cert='' errors=''
+	b=$(backup_dir "$1")
+	newest=$(newest_backup "$1")
+	if [[ -n $newest ]]; then
+		oldest=$(find "$b" -maxdepth 1 -name 'karb-*.db' -type f | sort | head -n 1)
+		db=$(stat -c %s "$newest" 2>/dev/null || true)
+		first=$(stat -c %s "$oldest" 2>/dev/null || true)
+		first_at=${oldest##*/}
+		if [[ -f $(files_of "$newest") ]]; then files=true; else files=false; fi
+	fi
+	if [[ -f $d/check ]]; then
+		read -r checked ok <"$d/check" || true
+		if [[ $ok == ok ]]; then ok=true; else ok=false; fi
+	fi
+	[[ ! -f $d/restored ]] || read -r restored <"$d/restored" || true
+	[[ ! -f $d/cert ]] || read -r cert <"$d/cert" || true
+	# An error count older than three hours says nothing about now.
+	if [[ -f $d/errors ]]; then
+		errors=$(awk -v from=$(($(date +%s) - 10800)) '$2 >= from { print $1 }' "$d/errors")
+	fi
+	jq -nc --arg db "$db" --arg first "$first" --arg first_at "$first_at" --arg files "$files" \
+		--arg checked "$checked" --arg ok "$ok" --arg restored "$restored" --arg cert "$cert" \
+		--arg errors "$errors" '
+		def n: if . == "" then null else tonumber end;
+		def s: if . == "" then null else . end;
+		def b: if . == "" then null else . == "true" end;
+		{backup_bytes: ($db | n), oldest_backup_bytes: ($first | n), oldest_backup: ($first_at | s),
+		 backup_has_files: ($files | b), checked_at: ($checked | s), check_ok: ($ok | b),
+		 restored_at: ($restored | s), cert_not_after: ($cert | s), errors_24h: ($errors | n)}'
+}
+
 cmd_status() {
 	local list site hp host port json=0 objs='' unit ver ready nb cs
 	if [[ ${1:-} == --json ]]; then
@@ -772,11 +807,13 @@ cmd_status() {
 		if ((json)); then
 			objs+=$(jq -nc --arg site "$site" --arg domain "$host" --arg unit "$unit" \
 				--arg version "$(base "$ver")" --arg code "$ready" --arg nb "$(base "$nb")" --arg cs "$cs" \
+				--argjson care "$(care_json "$site")" \
 				'{site: $site, domain: $domain, unit: $unit,
 				  version: (if $version == "-" then null else $version end),
 				  ready: ($code == "200"),
 				  newest_backup: (if $nb == "-" then null else $nb end),
-				  checked_since: (if $cs == "" then null else $cs end)}')
+				  checked_since: (if $cs == "" then null else $cs end),
+				  care: $care}')
 			objs+=$'\n'
 		else
 			printf '%-14s %-24s %-10s %-22s %-6s %-28s %s\n' "$site" "$host" "$unit" "$(base "$ver")" "$ready" "$(base "$nb")" "${cs:-none yet}"
@@ -939,6 +976,10 @@ cmd_restore() {
 	fi
 	if [[ -z $files ]]; then
 		say "this backup has no files archive: storage, engine, themes and apps were NOT restored and are as they were"
+	fi
+	# The day this site's backup was last proven by putting it back.
+	if ! { mkdir -p "$KARB_STATE/karb-care/$site" && date -u +%Y-%m-%dT%H:%M:%SZ >"$KARB_STATE/karb-care/$site/restored"; }; then
+		say "WARNING: the date of this restore could not be written"
 	fi
 	say "$site restored from $file; check it with: karb-ctl exec $site -- audit verify --config $KARB_ETC/$site.toml"
 }

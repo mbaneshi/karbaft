@@ -416,6 +416,24 @@ with stub `systemctl`, `systemd-run` and `curl`, including an upgrade to a
 broken build that rolls back both binary and database, and hub upgrades
 that fail `karb-hub check` or crash-loop and roll back.
 
+### Site care: the numbers a person watches
+
+`karb-care` writes counts, sizes and times about each site to
+`/var/lib/private/karb-care/<site>/`; `karb-ctl status --json` adds them to each
+site as `care` (memory and disk use of a site are reported apart, as `usage`).
+It never keeps a line of a log or a row of a database.
+
+| job | when | what |
+|---|---|---|
+| `errors` | hourly | lines at level ERROR in 24 hours |
+| `cert` | daily | when the certificate ends, from a handshake on this host |
+| `check` | Friday 05:30 | `integrity_check` on the newest backup copy, lowest priority, never while a backup runs |
+
+A restore by `karb-ctl restore` writes its date; until then the site has never
+been proven restorable. `care-install` puts this on a host and
+`care-install --undo` takes it away and puts the earlier `karb-ctl` back. The
+sites are not restarted.
+
 ## karbaft-ops: password-free operations (OPS-1)
 
 `deploy/karbaft-ops` (installed root-owned as `/usr/local/sbin/karbaft-ops`)

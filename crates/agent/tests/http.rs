@@ -37,7 +37,7 @@ impl Ops for FakeOps {
 }
 
 const CTL_JSON: &str = r#"[
-  {"site":"alpha","domain":"alpha.example","unit":"active","version":"0.12.0","ready":true,"newest_backup":"karb-20261211T033000Z.db"},
+  {"site":"alpha","domain":"alpha.example","unit":"active","version":"0.12.0","ready":true,"newest_backup":"karb-20261211T033000Z.db","care":{"backup_bytes":4096,"oldest_backup":"karb-20261112T033000Z.db","check_ok":true,"restored_at":null}},
   {"site":"beta","domain":"beta.example","unit":"failed","version":null,"ready":false,"newest_backup":null,"extra":"ignored"}
 ]"#;
 
@@ -260,6 +260,18 @@ async fn status_merges_ops_and_offsite() {
     assert!(!beta.ready);
     assert_eq!(beta.version, None);
     assert_eq!(beta.newest_backup_at, None);
+    // The host's numbers are passed on, the oldest copy's name as its time.
+    let care = alpha.care.as_ref().expect("alpha has numbers");
+    assert_eq!(care.backup_bytes, Some(4096));
+    assert_eq!(care.check_ok, Some(true));
+    assert_eq!(care.restored_at, None);
+    assert!(
+        care.oldest_backup_at
+            .as_deref()
+            .is_some_and(|t| t.starts_with("2026-11-12T03:30:00")),
+        "{care:?}"
+    );
+    assert_eq!(beta.care, None, "a host without the jobs sends none");
     let off = r.offsite.expect("offsite present");
     assert_eq!(off.sent_at, "2026-12-11T04:30:12Z");
     assert_eq!(off.sites, vec!["alpha".to_string(), "beta".to_string()]);

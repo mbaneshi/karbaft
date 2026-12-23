@@ -12,7 +12,7 @@ use axum::response::{IntoResponse, Response};
 use chrono::{DateTime, NaiveDateTime, SecondsFormat};
 use karb_fleet_proto::{
     Capabilities, JobAccepted, OffsiteStatus, PROTOCOL, Pong, ProvisionRequest, SideEffect,
-    SiteJobRequest, SiteStatus, StatusReport, VerbInfo,
+    SiteCare, SiteJobRequest, SiteStatus, StatusReport, VerbInfo,
 };
 use serde::Deserialize;
 use std::path::Path;
@@ -134,6 +134,17 @@ pub(crate) struct CtlSite {
     version: Option<String>,
     ready: bool,
     newest_backup: Option<String>,
+    #[serde(default)]
+    care: Option<CtlCare>,
+}
+
+/// The `care` object, as the host writes it: a backup is named by its file.
+#[derive(Deserialize)]
+struct CtlCare {
+    #[serde(default)]
+    oldest_backup: Option<String>,
+    #[serde(flatten)]
+    numbers: SiteCare,
 }
 
 #[derive(Deserialize)]
@@ -313,6 +324,10 @@ pub(crate) async fn build_status(st: &AgentState) -> Option<StatusReport> {
             unit: s.unit,
             version: s.version,
             ready: s.ready,
+            care: s.care.map(|c| SiteCare {
+                oldest_backup_at: c.oldest_backup.as_deref().and_then(backup_time),
+                ..c.numbers
+            }),
         })
         .collect();
     let offsite = match &st.cfg.offsite_status {

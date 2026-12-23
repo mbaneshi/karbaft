@@ -22,6 +22,32 @@ pub struct SiteStatus {
     pub version: Option<String>,
     pub ready: bool,
     pub newest_backup_at: Option<String>,
+    /// The numbers a person watches. Absent from a host without the site-care
+    /// jobs.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub care: Option<SiteCare>,
+}
+
+/// Counts, sizes and times about one site, as the host measured them; never
+/// anything from the site's content. `None` means not known.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct SiteCare {
+    /// The newest backup copy of the database, and the oldest one kept.
+    pub backup_bytes: Option<u64>,
+    pub oldest_backup_bytes: Option<u64>,
+    /// When the oldest copy kept was made.
+    pub oldest_backup_at: Option<String>,
+    /// Whether the newest backup has the files beside the database.
+    pub backup_has_files: Option<bool>,
+    /// The last integrity check of a backup copy, and what it said.
+    pub checked_at: Option<String>,
+    pub check_ok: Option<bool>,
+    /// The last time a backup was put back on this site.
+    pub restored_at: Option<String>,
+    pub cert_not_after: Option<String>,
+    /// Lines at level ERROR in the last 24 hours.
+    pub errors_24h: Option<u64>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

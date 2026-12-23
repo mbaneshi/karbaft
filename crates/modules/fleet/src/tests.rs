@@ -19,6 +19,7 @@ fn report(host: &str, sites: &[&str]) -> StatusReport {
                 version: Some("0.1.0".into()),
                 ready: true,
                 newest_backup_at: None,
+                care: None,
             })
             .collect(),
         offsite: None,

@@ -113,6 +113,7 @@ fn status_report_roundtrips_json() {
             version: Some("0.13.0".into()),
             ready: true,
             newest_backup_at: None,
+            care: None,
         }],
         offsite: Some(OffsiteStatus {
             sent_at: "t".into(),
