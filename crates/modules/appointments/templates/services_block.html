@@ -1,0 +1,11 @@
+{#- The services section (module appointments). `block.props.title`, `block.data.services`, `block.variant`: list or cards. A site overrides it with theme/appointments/services_block.html. A price is the owner's own words, else the amount in Toman, else nothing. With no service it writes nothing, heading included; only the editor's preview (`site.preview`) says why. -#}
+{%- if block.data.services or site.preview %}
+<section id="{{ block.id }}" class="block"{% if block.props.title %} aria-label="{{ block.props.title }}"{% endif %}>{% if block.props.title %}<h2>{{ block.props.title }}</h2>{% endif %}
+{%- if not block.data.services %}
+<p class="notice" role="note">{{ icon("info") }}<span>{{ t("appointments.none") }}</span></p>
+{%- else %}
+{%- set cards = block.variant == "cards" %}
+<ul class="{{ "cards plain-list" if cards else "price-list" }}">{% for s in block.data.services %}<li{% if cards %} class="card service-card"{% endif %}>{% if not cards %}<div>{% endif %}<h3>{{ s.name }}</h3><p class="muted">{{ s.duration_min|fa_digits }} {{ t("appointments.minutes") }}</p>{% if not cards %}</div>{% endif %}{% if s.price_text %}<p class="price">{{ s.price_text }}</p>{% elif s.price_rial %}<p class="price">{{ s.price_rial|toman }}</p>{% endif %}</li>{% endfor %}</ul>
+{%- endif %}
+</section>
+{%- endif %}

@@ -61,6 +61,9 @@ header unknown :additionalProperties
 footer fixture -
 footer empty -
 footer unknown :additionalProperties
+appointments_services fixture -
+appointments_services empty -
+appointments_services unknown :additionalProperties
 shop_products fixture -
 shop_products empty -
 shop_products unknown :additionalProperties

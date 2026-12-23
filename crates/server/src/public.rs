@@ -931,7 +931,8 @@ fn render_block(
         _ => own,
     };
     match state.renderer.render(variant.template, ctx) {
-        Ok(html) => Some(html),
+        // A template that writes nothing draws nothing.
+        Ok(html) => Some(html).filter(|h| !h.trim().is_empty()),
         Err(e) => {
             tracing::warn!(page = %page.slug, block = %block.id, error = %e, "block render failed; skipped");
             None
@@ -1031,6 +1032,8 @@ pub(crate) async fn render_page_in(
         home => if pl.prefix.is_empty() { "/" } else { pl.prefix.as_str() },
         // The page is in a second language of the site (it has a prefix).
         second => !pl.prefix.is_empty(),
+        // The editor's private preview: a block may say why it is empty.
+        preview => preview,
     };
     let cx = RenderCx {
         form,

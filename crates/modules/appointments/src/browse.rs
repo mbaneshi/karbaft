@@ -161,7 +161,7 @@ async fn load<T: DeserializeOwned>(
 }
 
 /// Every row of a table (oldest first), typed, with ids.
-async fn load_all<T: DeserializeOwned>(
+pub(crate) async fn load_all<T: DeserializeOwned>(
     conn: &mut SqliteConnection,
     table: &str,
     filter: &str,
