@@ -59,6 +59,7 @@ export const MCP = bilingual({
 export const MCP_ERRORS: Record<string, string> = bilingual({
 	'mcp.too_many_keys': 'به بیشترین تعداد کلید رسیده‌اید. اول یکی را لغو کنید.',
 	'mcp.types': 'بخش‌های انتخاب‌شده درست نیستند.',
+	'mcp.api_unpublished': 'خواندن بخشی که حالت انتشار ندارد، تیک «منتشرنشده‌ها» را لازم دارد.',
 	'mcp.api': 'کارهای انتخاب‌شده درست نیستند.',
 	length: 'نام باید ۱ تا ۶۰ نویسه باشد.'
 }, EN_MCP_ERRORS);
