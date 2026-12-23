@@ -434,7 +434,7 @@ describe('first contact', () => {
 	});
 
 	it('offers starter texts when the trade has none, then shows the text', async () => {
-		setup({}, opportunitySchema.properties);
+		setup({ crm_opportunity: chosen }, STEPS);
 		let added = false;
 		vi.mocked(commands.runCommand).mockImplementation((async (name: string) => {
 			if (name === 'crm.payments') return { payments: [] };

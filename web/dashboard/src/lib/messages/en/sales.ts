@@ -57,7 +57,7 @@ export const SALES = {
 	noText: 'No text is saved for this trade.',
 	addTexts: 'Make starter texts',
 	addTextsHint: 'One draft text per trade. Read and correct it before you send it.',
-	senderBlank: 'Write your own name in place of «[نام شما]».',
+	senderBlank: 'Write your own name where the text asks for it.',
 	trades: {} as Record<string, string>,
 	stepReason: 'Why is it not suitable?',
 	stepReasonHint: 'A few words. The business is marked rejected and is not found again; choosing another step takes that back.',
