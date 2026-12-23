@@ -5,6 +5,8 @@
 #
 #   KARB_BIN         the site's binary          (default: karb)
 #   KARB_CONFIG      the site's config file     (required)
+#   FINDER_BIN       the finder as one compiled file, for a host without bun
+#                    (default: `bun run src/daily.ts` beside this script)
 #   FINDER_SETTINGS  this site's settings file  (required)
 #   FINDER_STATE     what was already handed over (required; kept between runs)
 set -euo pipefail
@@ -14,6 +16,7 @@ cd "$(dirname "$0")/.."
 : "${FINDER_SETTINGS:?set FINDER_SETTINGS to the finder settings of the site}"
 : "${FINDER_STATE:?set FINDER_STATE to a file that outlives the run}"
 KARB_BIN="${KARB_BIN:-karb}"
+if [ -n "${FINDER_BIN:-}" ]; then finder=("$FINDER_BIN"); else finder=(bun run src/daily.ts); fi
 
 # The run's files hold business contact details: a folder of their own,
 # readable by this user only, removed however the run ends.
@@ -25,7 +28,7 @@ trap 'rm -rf -- "$run"' EXIT
 rm -f -- "$FINDER_STATE.pending"
 
 status=0
-bun run src/daily.ts --settings "$FINDER_SETTINGS" --state "$FINDER_STATE" --out "$run" || status=$?
+"${finder[@]}" --settings "$FINDER_SETTINGS" --state "$FINDER_STATE" --out "$run" || status=$?
 # A run that stopped half way still files what it found before it stopped.
 if [ -s "$run/prospects.jsonl" ]; then
   "$KARB_BIN" data import --config "$KARB_CONFIG" --command crm.import --input "$run/prospects.jsonl"
