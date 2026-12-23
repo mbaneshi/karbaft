@@ -185,15 +185,7 @@ async fn refused_records(t: &T, cookie: &str, perms: &[&str]) {
     for kernel in ["users", "event_log", "settings", "sessions", "roles"] {
         assert!(!listed.contains(kernel), "{kernel} is listed");
     }
-    let commands = t.state.commands.list();
-    let types: BTreeSet<&str> = commands
-        .as_array()
-        .unwrap()
-        .iter()
-        .filter_map(|c| c["name"].as_str().unwrap().strip_suffix(".create"))
-        .collect();
-    assert!(types.len() > 10, "{types:?}");
-    for type_ in types {
+    for type_ in record_types(t) {
         let may = perms.contains(&format!("{type_}:read").as_str());
         let uri = format!("/v1/entities/{type_}");
         let (status, body) = send(t, "GET", &uri, cookie, Value::Null).await;
@@ -208,31 +200,103 @@ async fn refused_records(t: &T, cookie: &str, perms: &[&str]) {
     }
 }
 
-/// Every GET route the dashboard's source declares.
+/// The text of a call up to its closing parenthesis.
+fn call(after: &str) -> &str {
+    let mut depth = 1;
+    for (i, c) in after.char_indices() {
+        match c {
+            '(' => depth += 1,
+            ')' => depth -= 1,
+            _ => {}
+        }
+        if depth == 0 {
+            return &after[..i];
+        }
+    }
+    panic!("an unclosed call: {after:.80}");
+}
+
+/// Whether a route's methods answer GET: `get(..)` anywhere in the chain.
+fn answers_get(methods: &str) -> bool {
+    methods
+        .match_indices("get(")
+        .any(|(i, _)| !methods[..i].ends_with(|c: char| c.is_alphanumeric() || c == '_'))
+}
+
+/// Every GET route under `/v1`: those of each group the router merges.
 fn get_routes() -> BTreeSet<String> {
     let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/src");
-    let mut files: Vec<String> = std::fs::read_dir(format!("{dir}/api"))
-        .unwrap()
-        .map(|e| std::fs::read_to_string(e.unwrap().path()).unwrap())
-        .collect();
-    files.push(std::fs::read_to_string(format!("{dir}/pay.rs")).unwrap());
+    let router = std::fs::read_to_string(format!("{dir}/api/mod.rs")).unwrap();
+    let groups = router.split_once("const GROUPS").unwrap().1;
+    let groups = groups.split_once("= &[").unwrap().1;
+    let groups = groups.split_once("];").unwrap().0;
     let mut out = BTreeSet::new();
-    for source in files {
+    for group in groups.lines().map(str::trim) {
+        let Some(group) = group.strip_suffix(',') else {
+            continue;
+        };
+        let file = match group {
+            "crate::pay::api_routes" => "pay.rs".to_owned(),
+            _ => {
+                let name = group.strip_suffix("::routes");
+                let name = name.unwrap_or_else(|| panic!("where are {group}'s routes?"));
+                format!("api/{name}.rs")
+            }
+        };
+        // Built only with the `mcp` feature.
+        if file == "api/mcp.rs" && !cfg!(feature = "mcp") {
+            continue;
+        }
+        let source = std::fs::read_to_string(format!("{dir}/{file}")).unwrap();
         for after in source.split(".route(").skip(1) {
-            let Some((_, rest)) = after.split_once('"') else {
-                continue;
-            };
-            let Some((path, methods)) = rest.split_once('"') else {
-                continue;
-            };
-            let methods = methods.trim_start_matches(|c: char| c == ',' || c.is_whitespace());
-            if methods.starts_with("get(") {
+            let route = call(after);
+            let path = route.trim_start().strip_prefix('"');
+            let path = path.unwrap_or_else(|| panic!("{file}: a path this walk cannot read"));
+            let (path, methods) = path.split_once('"').unwrap();
+            if answers_get(methods) {
                 out.insert(path.to_owned());
             }
+        }
+        for other in [".route_service(", ".nest(", ".nest_service("] {
+            assert!(
+                !source.contains(other),
+                "{file}: the walk does not read {other}"
+            );
         }
     }
     assert!(out.len() > 40, "{out:?}");
     out
+}
+
+/// The record types the site has.
+fn record_types(t: &T) -> BTreeSet<String> {
+    let types: BTreeSet<String> = t
+        .state
+        .commands
+        .list()
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|c| c["name"].as_str().unwrap().strip_suffix(".create"))
+        .map(str::to_owned)
+        .collect();
+    assert!(types.len() > 10, "{types:?}");
+    types
+}
+
+/// Every record route, for every type the role does not read.
+async fn refused_record_routes(t: &T, cookie: &str, perms: &[&str], path: &str) {
+    for type_ in record_types(t) {
+        if perms.contains(&format!("{type_}:read").as_str()) {
+            continue;
+        }
+        let uri = format!("/v1{}", filled(&path.replace("{type}", &type_)));
+        let (status, body) = send(t, "GET", &uri, cookie, Value::Null).await;
+        assert!(
+            status == StatusCode::FORBIDDEN || status == StatusCode::NOT_FOUND,
+            "{uri}: {status} {body}"
+        );
+    }
 }
 
 /// A route with something in each of its places. `None` where no real value
@@ -255,7 +319,7 @@ fn filled(path: &str) -> String {
         .replace("{name}", "x")
 }
 
-async fn walk_routes(t: &T, cookie: &str, allowed: &[&str]) {
+async fn walk_routes(t: &T, cookie: &str, perms: &[&str], allowed: &[&str]) {
     for path in get_routes() {
         if ANYONE.contains(&path.as_str()) || NOT_A_SCREEN.contains(&path.as_str()) {
             continue;
@@ -270,7 +334,7 @@ async fn walk_routes(t: &T, cookie: &str, allowed: &[&str]) {
         if may {
             assert_ne!(status, StatusCode::FORBIDDEN, "{path}: {body}");
         } else if path.starts_with("/entities") {
-            continue; // walked per type above
+            refused_record_routes(t, cookie, perms, &path).await;
         } else if path == "/fleet/status" {
             // Not the control room: there is no such address at all.
             assert_eq!(status, StatusCode::NOT_FOUND, "{path}: {body}");
@@ -331,7 +395,7 @@ async fn a_secretary_reaches_requests_customers_appointments_orders_and_nothing_
     }
     refused_commands(&t, &cookie, &allowed).await;
     refused_records(&t, &cookie, perms).await;
-    walk_routes(&t, &cookie, SECRETARY_ROUTES).await;
+    walk_routes(&t, &cookie, perms, SECRETARY_ROUTES).await;
     refused_writes(&t, &cookie).await;
 }
 
@@ -357,7 +421,7 @@ async fn a_writer_reaches_pages_posts_and_media_and_no_customer_data() {
     }
     refused_commands(&t, &cookie, &allowed).await;
     refused_records(&t, &cookie, perms).await;
-    walk_routes(&t, &cookie, WRITER_ROUTES).await;
+    walk_routes(&t, &cookie, perms, WRITER_ROUTES).await;
     refused_writes(&t, &cookie).await;
     // Media: the site's own files, never another person's.
     for uri in [
@@ -367,6 +431,24 @@ async fn a_writer_reaches_pages_posts_and_media_and_no_customer_data() {
         let (status, _) = send(&t, "GET", uri, &cookie, Value::Null).await;
         assert_eq!(status, StatusCode::FORBIDDEN, "{uri}");
     }
+}
+
+/// Any role is held to its list: one permission of one module opens that
+/// module's records and nothing else.
+#[tokio::test]
+async fn a_role_with_one_permission_reads_that_and_nothing_else() {
+    let t = site().await;
+    let perms = ["faq_item:read"];
+    let list = perms.map(str::to_owned);
+    karb_core::staff::ensure_role(&t.state.pool, "one_permission", &list)
+        .await
+        .unwrap();
+    let cookie = signed_in(&t, "one_permission").await;
+    let allowed = reachable(&t, &perms);
+    refused_commands(&t, &cookie, &allowed).await;
+    refused_records(&t, &cookie, &perms).await;
+    walk_routes(&t, &cookie, &perms, &[]).await;
+    refused_writes(&t, &cookie).await;
 }
 
 #[tokio::test]
