@@ -118,7 +118,7 @@ fn page_route(
                 sent: query.get("sent").is_some_and(|v| v == "1"),
                 ..Default::default()
             };
-            let input = page_input(&params, query);
+            let input = page_input(&state, &params, query);
             counted(
                 &state,
                 &visit,
@@ -137,7 +137,7 @@ fn page_route(
                     Ok(l) => l,
                     Err(res) => return res,
                 };
-                let input = page_input(&params, BTreeMap::new());
+                let input = page_input(&state, &params, BTreeMap::new());
                 submit(&state, &module, &page, &uri, input, &client, fields, &lane).await
             },
         );
@@ -147,13 +147,21 @@ fn page_route(
         .layer(middleware::from_fn(crate::origin::same_origin))
 }
 
-fn page_input(params: &RawPathParams, query: BTreeMap<String, String>) -> PageInput {
+fn page_input(
+    state: &AppState,
+    params: &RawPathParams,
+    query: BTreeMap<String, String>,
+) -> PageInput {
     let params = params
         .iter()
         .filter(|(k, _)| *k != "lang")
         .map(|(k, v)| (k.to_owned(), v.to_owned()))
         .collect();
-    PageInput { params, query }
+    PageInput {
+        params,
+        query,
+        online_payment: state.payments.has_provider(),
+    }
 }
 
 async fn load(state: &AppState, page: &PublicPage, input: PageInput) -> Result<Value, PageError> {

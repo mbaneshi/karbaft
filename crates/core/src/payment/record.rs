@@ -12,6 +12,10 @@
 //! - An attempt nobody paid expires after 15 minutes and stays settleable for
 //!   a day, by callback and by the reconcile pass.
 //! - Money the gateway has sent back never marks a record paid.
+//! - Asking and recording are the kernel's: they run with the module switched
+//!   off, and `payment.held` lists what the owner has to look at.
+//! - An open attempt of a gateway the site no longer uses is listed too, and a
+//!   person may close it (`payment.close_attempt`). A site has one gateway.
 
 use super::*;
 use crate::auth::ActorKind;
@@ -27,6 +31,11 @@ const OPEN_MINUTES: i64 = 15;
 const SENT_BACK: [i64; 3] = [15, 16, 18];
 /// The gateway's own internal error: ask again later.
 const GATEWAY_ERROR: i64 = -2;
+
+/// What the owner reads beside an attempt of a gateway no longer in use:
+/// "first check the old gateway's own panel".
+const CHECK_OLD_GATEWAY: &str =
+    "اول پنل درگاه قبلی را بررسی کنید: این پرداخت دیگر از آن درگاه پیگیری نمی‌شود.";
 
 /// The latest event of the intent in the outer query.
 const LAST_EVENT: &str = "(SELECT e.event FROM event_log e
@@ -74,6 +83,7 @@ pub(crate) struct Record {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, sqlx::FromRow)]
 pub struct RecordPayment {
     pub id: String,
+    pub record_type: String,
     pub record_id: String,
     pub at: String,
     pub amount_rial: i64,
@@ -83,8 +93,11 @@ pub struct RecordPayment {
     pub ref_number: Option<String>,
     /// Why the record was not marked paid: `amount_mismatch`,
     /// `reference_mismatch`, `module_off`, `record_gone`, the hook's refusal
-    /// code, or `sent_back` (the gateway returned the money).
+    /// code, `sent_back` (the gateway returned the money), or
+    /// `gateway_changed` (open with a gateway the site no longer uses).
     pub note: Option<String>,
+    /// For `gateway_changed`: what to do first.
+    pub advice: Option<String>,
 }
 
 /// What the gateway says now about a recorded payment.
@@ -188,7 +201,7 @@ impl Payments {
             return Err(CommandError::EntityNotFound);
         }
         let open: Option<(String, Option<String>)> = sqlx::query_as(
-            "SELECT id, (SELECT json_extract(e.after, '$.redirect_url') FROM event_log e
+            "SELECT provider, (SELECT json_extract(e.after, '$.redirect_url') FROM event_log e
                  WHERE e.entity_type = 'payment_intent' AND e.entity_id = payment_intent.id
                    AND e.event = 'payment_intent.redirected' LIMIT 1)
              FROM payment_intent
@@ -199,10 +212,13 @@ impl Payments {
         .fetch_optional(tx.conn())
         .await
         .map_err(db)?;
-        if let Some((_, url)) = open {
+        if let Some((opened_with, url)) = open {
             tx.commit().await?;
-            // No page yet: the first request is still with the gateway.
-            return url.ok_or(CommandError::PaymentUnavailable);
+            // No page to give: the first request is still with the gateway, or
+            // the attempt is of a gateway no longer in use (`payment.held`).
+            return url
+                .filter(|_| opened_with == provider.id())
+                .ok_or(CommandError::PaymentUnavailable);
         }
         if amount_rial <= 0 {
             return Err(amount_error("minimum", "must be more than 0 rial".into()));
@@ -497,30 +513,76 @@ impl Payments {
         Ok(())
     }
 
-    /// Attempts for records of `type_`: those of `record_id`, or without one
-    /// every payment held for the owner. Newest first.
+    /// Attempts for records (of `type_`, of one `record_id`). Without a
+    /// record id, only those the owner has to look at. Newest first.
     pub(crate) async fn record_payments(
         &self,
-        type_: &str,
+        type_: Option<&str>,
         record_id: Option<&str>,
     ) -> Result<Vec<RecordPayment>, CommandError> {
-        let sql = "SELECT * FROM (
-             SELECT id, record_id, at, amount_rial, state, verified_at, ref_number,
-                    (SELECT COALESCE(json_extract(e.after, '$.reason'), 'sent_back')
-                     FROM event_log e
-                     WHERE e.entity_type = 'payment_intent' AND e.entity_id = payment_intent.id
-                       AND e.event IN ('payment_intent.held', 'payment_intent.sent_back')
-                     ORDER BY e.seq DESC LIMIT 1) AS note
+        let sql = "SELECT *, CASE WHEN note = 'gateway_changed' THEN ?4 END AS advice FROM (
+             SELECT id, record_type, record_id, at, amount_rial, state, verified_at, ref_number,
+                    CASE WHEN state IN ('created', 'redirected') AND provider != ?3
+                         THEN 'gateway_changed'
+                         ELSE (SELECT COALESCE(json_extract(e.after, '$.reason'), 'sent_back')
+                               FROM event_log e
+                               WHERE e.entity_type = 'payment_intent'
+                                 AND e.entity_id = payment_intent.id
+                                 AND e.event IN
+                                     ('payment_intent.held', 'payment_intent.sent_back')
+                               ORDER BY e.seq DESC LIMIT 1) END AS note
              FROM payment_intent
-             WHERE record_type = ?1 AND (?2 IS NULL OR record_id = ?2))
+             WHERE record_type IS NOT NULL AND (?1 IS NULL OR record_type = ?1)
+               AND (?2 IS NULL OR record_id = ?2))
            WHERE ?2 IS NOT NULL OR note IS NOT NULL
            ORDER BY at DESC, id DESC";
         sqlx::query_as(sql)
             .bind(type_)
             .bind(record_id)
+            .bind(self.provider.as_ref().map_or("", |p| p.id()))
+            .bind(CHECK_OLD_GATEWAY)
             .fetch_all(&self.pool)
             .await
             .map_err(db)
+    }
+
+    /// Closes an open attempt of a gateway the site no longer uses, which
+    /// nothing can ask about; the record may then be paid again.
+    async fn close_by_hand(
+        &self,
+        ctx: &Ctx,
+        payment_id: &str,
+        reason: &str,
+    ) -> Result<(), CommandError> {
+        let current = self.provider.as_ref().map_or("", |p| p.id());
+        let mut tx = self.pool.begin_with("BEGIN IMMEDIATE").await.map_err(db)?;
+        let done = sqlx::query(
+            "UPDATE payment_intent SET state = 'failed'
+             WHERE id = ? AND record_type IS NOT NULL AND provider != ?
+               AND state IN ('created', 'redirected')",
+        )
+        .bind(payment_id)
+        .bind(current)
+        .execute(&mut *tx)
+        .await
+        .map_err(db)?
+        .rows_affected();
+        if done == 0 {
+            return Err(CommandError::Invalid(FieldErrors::root(
+                "not_closable",
+                "only an open attempt of a gateway no longer in use is closed by hand".into(),
+            )));
+        }
+        let event = NewEvent {
+            entity_type: "payment_intent",
+            entity_id: payment_id,
+            event: "payment_intent.closed_by_hand",
+            before: None,
+            after: Some(json!({ "state": "failed", "reason": reason })),
+            changed: Some(vec!["state".into()]),
+        };
+        eventlog::append(&mut tx, ctx, Some(CloseAttempt::NAME), event).await?;
+        tx.commit().await.map_err(db)
     }
 
     /// Asks the gateway again about a recorded payment of a `type_` record.
@@ -563,5 +625,102 @@ impl Payments {
             Ok(_) | Err(PaymentError::UnknownTrack) => GatewayAnswer::Unknown,
             Err(_) => return Err(CommandError::PaymentUnavailable),
         })
+    }
+}
+
+/// `payment.held`: the site's record payments a person has to look at,
+/// whatever module they belong to and whether it is on.
+pub struct HeldPayments {
+    payments: Payments,
+}
+
+impl HeldPayments {
+    pub fn new(payments: Payments) -> HeldPayments {
+        HeldPayments { payments }
+    }
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct HeldInput {}
+
+#[async_trait]
+impl Command for HeldPayments {
+    const NAME: &'static str = "payment.held";
+    const DESCRIPTION: &'static str = "List the online payments the owner has to check or return.";
+    const PERMISSION: &'static str = "payment:read";
+    const AUTONOMY: Autonomy = Autonomy::Never;
+    type Input = HeldInput;
+    type Output = Vec<RecordPayment>;
+
+    async fn execute(
+        &self,
+        _ctx: &Ctx,
+        _input: HeldInput,
+    ) -> Result<Vec<RecordPayment>, CommandError> {
+        self.payments.record_payments(None, None).await
+    }
+}
+
+/// `payment.close_attempt`: a person closes an attempt of a gateway the site
+/// no longer uses, with a reason, after checking that gateway's panel.
+pub struct CloseAttempt {
+    payments: Payments,
+}
+
+impl CloseAttempt {
+    pub fn new(payments: Payments) -> CloseAttempt {
+        CloseAttempt { payments }
+    }
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct CloseAttemptInput {
+    pub payment_id: String,
+    /// Why it is closed; kept in the event log.
+    pub reason: String,
+    /// The person has checked the old gateway's own panel and confirms.
+    pub confirm: bool,
+}
+
+#[async_trait]
+impl Command for CloseAttempt {
+    const NAME: &'static str = "payment.close_attempt";
+    const DESCRIPTION: &'static str = "Close a payment attempt of a gateway this site no longer \
+        uses. Check the old gateway's own panel first.";
+    const PERMISSION: &'static str = "payment:close";
+    const AUTONOMY: Autonomy = Autonomy::Never;
+    type Input = CloseAttemptInput;
+    type Output = serde_json::Value;
+
+    async fn execute(
+        &self,
+        ctx: &Ctx,
+        input: CloseAttemptInput,
+    ) -> Result<serde_json::Value, CommandError> {
+        // A signed-in person only; an access key acts as an agent.
+        if ctx.actor.kind != ActorKind::Human {
+            return Err(CommandError::Forbidden {
+                reason: "only a person closes a payment attempt".into(),
+            });
+        }
+        let reason = input.reason.trim();
+        if reason.is_empty() || reason.chars().count() > 300 {
+            return Err(CommandError::Invalid(FieldErrors::root(
+                "reason",
+                "1 to 300 characters".into(),
+            )));
+        }
+        if !input.confirm {
+            return Err(CommandError::Invalid(FieldErrors::root(
+                "confirm",
+                "confirm after checking the old gateway's own panel".into(),
+            )));
+        }
+        self.payments
+            .close_by_hand(ctx, &input.payment_id, reason)
+            .await?;
+        Ok(json!({}))
     }
 }

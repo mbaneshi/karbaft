@@ -747,6 +747,8 @@ async fn build_parts(
         payments.clone(),
         chrono::Duration::minutes(crate::pay::STALE_AFTER_MINUTES),
     ));
+    commands.register(karb_core::payment::HeldPayments::new(payments.clone()));
+    commands.register(karb_core::payment::CloseAttempt::new(payments.clone()));
     commands.register(wallet::ExpireHold::new(pool.clone()));
     commands.register(wallet::SweepHolds::new(pool.clone()));
     commands.register(karb_core::translation::SetTranslation::new(pool.clone()));

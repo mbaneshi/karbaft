@@ -36,7 +36,9 @@ use std::sync::{Arc, OnceLock};
 
 mod record;
 pub(crate) use record::Record;
-pub use record::{GatewayAnswer, Paid, PaidFuture, PaidHook, Payable, RecordPayment};
+pub use record::{
+    CloseAttempt, GatewayAnswer, HeldPayments, Paid, PaidFuture, PaidHook, Payable, RecordPayment,
+};
 
 /// The smallest top-up: 1,000 toman.
 pub const MIN_TOPUP_RIAL: i64 = 10_000;

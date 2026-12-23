@@ -1,3 +1,3 @@
 # A payment for a module's own record: the intent, the gateway, the verifying
 # transaction and the erase rule are the kernel's (spec 2026-12-23-payment-for-a-record).
-794
+958

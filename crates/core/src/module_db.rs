@@ -90,15 +90,16 @@ impl Db {
     ) -> Result<Vec<RecordPayment>, CommandError> {
         self.def(type_)?;
         self.payments()?
-            .record_payments(type_, Some(record_id))
+            .record_payments(Some(type_), Some(record_id))
             .await
     }
 
     /// The payments for this module's `type_` records that the owner has to
-    /// check or return: captured but not marked on the record, or sent back.
+    /// check or return: captured but not marked on the record, sent back, or
+    /// open with a gateway no longer in use. `payment.held` lists all types.
     pub async fn held_payments(&self, type_: &str) -> Result<Vec<RecordPayment>, CommandError> {
         self.def(type_)?;
-        self.payments()?.record_payments(type_, None).await
+        self.payments()?.record_payments(Some(type_), None).await
     }
 
     /// Asks the gateway again about a verified payment (people only). Never

@@ -4,7 +4,9 @@
 use async_trait::async_trait;
 use chrono::{DateTime, Duration, Utc};
 use karb_core::auth::{Actor, ActorKind};
-use karb_core::capability::{FakePayments, PaymentProvider};
+use karb_core::capability::{
+    FakePayments, Inquiry, PaymentError, PaymentProvider, PaymentStart, Verified,
+};
 use karb_core::clock::FixedClock;
 use karb_core::command::{Autonomy, Command, CommandError, Commands, FieldErrors};
 use karb_core::ctx::Ctx;
@@ -15,7 +17,8 @@ use karb_core::ids::UuidV7;
 use karb_core::module::{Capabilities, Module, ModuleBuilder, ModuleRegistry};
 use karb_core::module_db::{Db, Tx};
 use karb_core::payment::{
-    GatewayAnswer, Paid, PaidFuture, Payable, Payments, RecordPayment, Settlement,
+    CloseAttempt, GatewayAnswer, HeldPayments, Paid, PaidFuture, Payable, Payments, RecordPayment,
+    Settlement,
 };
 use karb_core::policy::RolePolicy;
 use karb_core::settings::Registry;
@@ -176,10 +179,8 @@ fn payments_on(pool: &sqlx::SqlitePool, gateway: Option<Arc<FakePayments>>) -> P
     )
 }
 
-async fn setup_with(gateway_on: bool) -> T {
-    let dir = tempfile::tempdir().unwrap();
-    let pool = db::open(dir.path()).await.unwrap();
-    let gateway = Arc::new(FakePayments::default());
+/// Boots the modules and the kernel's two payment commands on `pool`.
+async fn boot(pool: &sqlx::SqlitePool, payments: &Payments) -> (Commands, Db) {
     let slot = Arc::new(std::sync::OnceLock::new());
     let mut commands = Commands::new(Arc::new(RolePolicy));
     let registry = ModuleRegistry::build(
@@ -194,15 +195,25 @@ async fn setup_with(gateway_on: bool) -> T {
     )
     .await
     .unwrap();
+    registry.set_payments(payments);
+    commands.register(HeldPayments::new(payments.clone()));
+    commands.register(CloseAttempt::new(payments.clone()));
+    (commands, slot.get().unwrap().clone())
+}
+
+async fn setup_with(gateway_on: bool) -> T {
+    let dir = tempfile::tempdir().unwrap();
+    let pool = db::open(dir.path()).await.unwrap();
+    let gateway = Arc::new(FakePayments::default());
     let payments = payments_on(&pool, gateway_on.then(|| gateway.clone()));
-    registry.set_payments(&payments);
+    let (commands, db) = boot(&pool, &payments).await;
     T {
         _dir: dir,
         pool,
         gateway,
         payments,
         commands,
-        db: slot.get().unwrap().clone(),
+        db,
     }
 }
 
@@ -610,4 +621,134 @@ async fn an_older_program_leaves_a_record_row_open() {
         .await
         .unwrap();
     assert_eq!(state, "redirected");
+}
+
+/// A second gateway, over a fake of its own.
+struct Other(FakePayments);
+
+#[async_trait]
+impl PaymentProvider for Other {
+    fn id(&self) -> &'static str {
+        "other"
+    }
+    async fn request(
+        &self,
+        amount: i64,
+        url: &url::Url,
+        reference: &str,
+    ) -> Result<PaymentStart, PaymentError> {
+        self.0.request(amount, url, reference).await
+    }
+    async fn verify(&self, track: &str) -> Result<Verified, PaymentError> {
+        self.0.verify(track).await
+    }
+    async fn inquire(&self, track: &str) -> Result<Inquiry, PaymentError> {
+        self.0.inquire(track).await
+    }
+}
+
+/// The same site, started again with another gateway or none.
+async fn restart(t: &mut T, provider: Option<Arc<dyn PaymentProvider>>) {
+    t.payments = Payments::new(
+        t.pool.clone(),
+        provider,
+        "https://site.example/pay/callback".parse().unwrap(),
+    );
+    (t.commands, t.db) = boot(&t.pool, &t.payments).await;
+}
+
+#[tokio::test]
+async fn an_attempt_of_a_gateway_no_longer_used_is_closed_by_a_person() {
+    let mut t = setup().await;
+    let id = t.sale("new").await;
+    t.pay(0, &id).await;
+
+    // With no gateway at all it is listed too.
+    restart(&mut t, None).await;
+    let listed = t.run("payment.held", json!({})).await;
+    assert_eq!(listed[0]["note"], "gateway_changed");
+
+    restart(&mut t, Some(Arc::new(Other(FakePayments::default())))).await;
+    // Never asked of the new gateway, never expired, its page never given.
+    assert_eq!(t.pass(60).await, Default::default());
+    assert!(matches!(
+        t.try_pay(owner(), 60, &id).await,
+        Err(CommandError::PaymentUnavailable)
+    ));
+    let listed = t.run("payment.held", json!({})).await;
+    assert_eq!(listed[0]["note"], "gateway_changed");
+    assert!(listed[0]["advice"].as_str().unwrap().contains("پنل"));
+    assert_eq!(listed[0]["state"], "redirected");
+    let payment = listed[0]["id"].clone();
+    let input = json!({"payment_id": payment, "reason": "پنل قبلی: پولی نیامده", "confirm": true});
+
+    for actor in [
+        Actor::agent_for(&owner()),
+        Actor::visitor(vec!["*:*".into()]),
+        Actor::job(&["payment:close"]),
+    ] {
+        let r = t
+            .commands
+            .run(&ctx(actor, 61), "payment.close_attempt", input.clone())
+            .await;
+        assert!(matches!(r, Err(CommandError::Forbidden { .. })), "{r:?}");
+    }
+    let mut unconfirmed = input.clone();
+    unconfirmed["confirm"] = json!(false);
+    let r = t
+        .commands
+        .run(&ctx(owner(), 61), "payment.close_attempt", unconfirmed)
+        .await;
+    assert!(matches!(r, Err(CommandError::Invalid(_))), "{r:?}");
+
+    t.run("payment.close_attempt", input.clone()).await;
+    assert_eq!(t.run("payment.held", json!({})).await, json!([]));
+    let logged: String = sqlx::query_scalar(
+        "SELECT after FROM event_log WHERE event = 'payment_intent.closed_by_hand'",
+    )
+    .fetch_one(&t.pool)
+    .await
+    .unwrap();
+    assert!(logged.contains("پولی نیامده"), "{logged}");
+    t.chain_holds().await;
+
+    // A new attempt opens for the record; being of the site's own gateway,
+    // it is not one to close by hand.
+    t.pay(62, &id).await;
+    let new = t.attempts(&id).await.remove(0);
+    assert_eq!(new.state, "redirected");
+    let r = t
+        .commands
+        .run(
+            &ctx(owner(), 63),
+            "payment.close_attempt",
+            json!({"payment_id": new.id, "reason": "x", "confirm": true}),
+        )
+        .await;
+    assert!(matches!(r, Err(CommandError::Invalid(_))), "{r:?}");
+}
+
+#[tokio::test]
+async fn a_payment_is_recorded_and_listed_while_its_module_is_off() {
+    let t = setup().await;
+    let id = t.sale("new").await;
+    let track = t.pay(0, &id).await;
+    t.gateway.pay(&track);
+    t.run(
+        "modules.set_enabled",
+        json!({"module": "shopfake", "enabled": false}),
+    )
+    .await;
+    // The callback asks and records all the same.
+    assert_eq!(t.settle(1, &track).await, Settlement::Held);
+    assert!(matches!(
+        t.commands
+            .run(&ctx(owner(), 2), "sale.pay", json!({ "id": id }))
+            .await,
+        Err(CommandError::ModuleDisabled)
+    ));
+    // The kernel's list shows it while the module's own commands do not run.
+    let listed = t.run("payment.held", json!({})).await;
+    assert_eq!(listed[0]["note"], "module_off");
+    assert_eq!(listed[0]["record_id"], json!(id));
 }
