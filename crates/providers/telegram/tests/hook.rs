@@ -53,6 +53,20 @@ fn the_update_id_is_the_event_id_and_there_is_no_timestamp() {
 }
 
 #[test]
+fn a_replaced_bot_has_another_account_so_its_update_ids_never_collide() {
+    let other = SecretSet::new(vec![b"another-secret-token".to_vec()]);
+    let a = TelegramHook
+        .verify(&headers(SECRET), &text_update(5), &secrets())
+        .unwrap();
+    let b = TelegramHook
+        .verify(&headers("another-secret-token"), &text_update(5), &other)
+        .unwrap();
+    assert_eq!(a.event_id, b.event_id);
+    assert_ne!(a.account, b.account);
+    assert!(!a.account.is_empty() && !a.account.contains(SECRET));
+}
+
+#[test]
 fn a_wrong_or_missing_token_is_refused_and_a_body_without_an_update_id_is_malformed() {
     let raw = text_update(1);
     assert_eq!(
