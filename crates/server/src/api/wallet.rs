@@ -9,7 +9,7 @@ use axum::{
     extract::{Query, State},
     routing::get,
 };
-use karb_core::{auth::Actor, policy::Decision, wallet};
+use karb_core::{auth::Actor, command::Command, entitlement, policy::Decision, wallet};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
@@ -26,6 +26,12 @@ fn require_read(state: &AppState, user: &Actor) -> Result<(), Problem> {
     }
 }
 
+/// Whether `user` may unlock a feature from the wallet.
+pub(crate) fn may_spend(state: &AppState, user: &Actor) -> bool {
+    let permission = <entitlement::Purchase as Command>::PERMISSION;
+    matches!(state.policy.check(user, permission), Decision::Allow)
+}
+
 async fn status(
     State(state): State<AppState>,
     CurrentUser(user): CurrentUser,
@@ -35,9 +41,15 @@ async fn status(
         .await
         .map_err(|e| Problem::internal(&e))?;
     let config_prices = state.config.wallet.as_ref().and_then(|w| w.prices.as_ref());
-    let (prices, source) = wallet::prices(&state.pool, config_prices)
+    let (mut prices, source) = wallet::prices(&state.pool, config_prices)
         .await
         .map_err(|e| Problem::internal(&e))?;
+    // A feature's price is for someone who may pay it.
+    if !may_spend(&state, &user) {
+        prices
+            .units
+            .retain(|u| !u.capability.starts_with("feature:"));
+    }
     let mut body = json!(s);
     body["prices"] = json!(prices);
     body["prices_source"] = json!(source);
