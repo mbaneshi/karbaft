@@ -63,6 +63,7 @@ export const UI = {
 	markdownPreview: 'Preview',
 	refHint: 'Type a name to find it.',
 	refClear: 'Clear selection',
+	refOff: 'off',
 	refRemoved: 'Removed',
 	pickImage: 'Choose from files',
 	uploadImage: 'Upload a new image',

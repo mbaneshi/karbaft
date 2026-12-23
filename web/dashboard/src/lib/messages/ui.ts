@@ -67,6 +67,7 @@ export const UI = bilingual({
 	markdownPreview: 'پیش‌نمایش',
 	refHint: 'نام را بنویسید تا پیدا شود.',
 	refClear: 'برداشتن انتخاب',
+	refOff: 'خاموش',
 	refRemoved: 'حذف‌شده',
 	pickImage: 'انتخاب از فایل‌ها',
 	uploadImage: 'بارگذاری تصویر تازه',
