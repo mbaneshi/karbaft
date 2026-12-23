@@ -36,7 +36,13 @@ cat >"$T/bin/openssl" <<'STUB'
 #!/usr/bin/env bash
 if [[ $1 == s_client ]]; then echo "certificate for ${*: -1}"; else
 	read -r line
-	[[ $line == *alpha.example ]] && echo "notAfter=Mar  1 12:00:00 2027 GMT"
+	[[ $line == *alpha.example ]] || exit 1
+	echo "notAfter=Mar  1 12:00:00 2027 GMT"
+	if [[ -f $STUB/other-name ]]; then
+		echo "Hostname alpha.example does NOT match certificate"
+	else
+		echo "Hostname alpha.example does match certificate"
+	fi
 fi
 STUB
 printf '#!/usr/bin/env bash\nprintf 200\n' >"$T/bin/curl"
@@ -86,19 +92,65 @@ echo "9 1000" >"$KARB_STATE/karb-care/alpha/errors"
 check "an old count is unknown" care_of '.errors_24h == null'
 
 check "cert runs" bash "$care" cert
-check "the day the certificate ends" care_of '.cert_not_after == "2027-03-01T12:00:00Z"'
+check "the day the certificate ends" care_of '.cert_not_after == "2027-03-01T12:00:00Z" and .cert_for_host == true'
+touch "$T/other-name"
+check "cert runs against another name" bash "$care" cert
+check "a certificate for another name is said, with no day" care_of '.cert_for_host == false and .cert_not_after == null'
+rm "$T/other-name"
+check "cert runs again" bash "$care" cert
+check "and the right one is back" care_of '.cert_for_host == true'
 check "a site with no journal and no certificate writes nothing" eval '[[ ! -e $KARB_STATE/karb-care/beta/errors && ! -e $KARB_STATE/karb-care/beta/cert ]]'
 check "an unknown job is refused" eval '! bash "$care" nothing'
 
 sbin=$T/sbin units=$T/units
 mkdir -p "$sbin" "$units"
-echo old >"$sbin/karb-ctl"
 install_it() { SBIN_DIR=$sbin SYSTEMD_DIR=$units bash "$root/deploy/care-install" "$@"; }
+# A karb-ctl of the host that accepts the verbs $1.
+host_ctl() {
+	rm -rf "$sbin" "$units"
+	mkdir -p "$sbin" "$units"
+	printf '#!/bin/sh\ncase $cmd in\n%s) ;;\nesac\n' "$1" >"$sbin/karb-ctl"
+	cp "$sbin/karb-ctl" "$T/earlier"
+}
+nothing_changed() {
+	cmp -s "$sbin/karb-ctl" "$T/earlier" && [[ $(ls "$sbin") == karb-ctl && -z $(ls "$units") && ! -s $T/calls ]]
+}
+
+host_ctl 'status | backup'
 check "install" install_it
 check "install again" install_it
 check "the new karb-ctl and the timers are there" eval 'cmp -s "$sbin/karb-ctl" "$ctl" && [[ -x $sbin/karb-care && -f $units/karb-care-check.timer ]]'
 check "undo" install_it --undo
-check "the earlier karb-ctl is back and nothing is left" eval '[[ $(cat "$sbin/karb-ctl") == old && ! -e $sbin/karb-care && -z $(ls "$units") ]]'
+check "the earlier karb-ctl is back and nothing is left" eval 'cmp -s "$sbin/karb-ctl" "$T/earlier" && [[ $(ls "$sbin") == karb-ctl && -z $(ls "$units") ]]'
+
+host_ctl 'status | backup | newer-verb | another-verb'
+: >"$T/calls"
+check "a host with verbs ours lacks is refused" eval '! install_it 2>"$T/said"'
+check "the verbs are named" grep -q 'newer-verb another-verb' "$T/said"
+check "and nothing changed" nothing_changed
+rm -rf "$sbin" "$units"
+mkdir -p "$sbin" "$units"
+echo something >"$sbin/karb-ctl"
+cp "$sbin/karb-ctl" "$T/earlier"
+check "a karb-ctl with no list of verbs is refused" eval '! install_it'
+check "and nothing changed" nothing_changed
+
+host_ctl 'status | backup'
+check "install before a later update" install_it
+echo "# a later release" >>"$sbin/karb-ctl"
+cp "$sbin/karb-ctl" "$T/later"
+check "undo after the update" eval 'install_it --undo >"$T/said"'
+check "the later karb-ctl stays" cmp -s "$sbin/karb-ctl" "$T/later"
+check "and it is said" grep -q 'left as it is' "$T/said"
+check "the rest is undone" eval '[[ ! -e $sbin/karb-care && ! -e $sbin/karb-ctl.care-sha256 && -z $(ls "$units") ]]'
+check "install over the later one" install_it
+check "undo again" install_it --undo
+check "the later one is what comes back" cmp -s "$sbin/karb-ctl" "$T/later"
+
+rm -rf "$sbin" "$units"
+mkdir -p "$sbin" "$units"
+check "a host with no karb-ctl" install_it
+check "gets ours" cmp -s "$sbin/karb-ctl" "$ctl"
 
 ((fails == 0)) || {
 	echo "$fails failed"

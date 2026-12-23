@@ -4,7 +4,8 @@
 # counts, sizes and times: never a line of a log or a row of a database.
 #
 #   karb-care errors   error lines of the last 24 hours (hourly)
-#   karb-care cert     when each certificate ends       (daily)
+#   karb-care cert     when each certificate ends, and
+#                      whether it is for the site's name (daily)
 #   karb-care check    integrity of the newest backup   (weekly)
 #
 # A number that cannot be read is not written: status then says it is unknown.
@@ -65,13 +66,19 @@ errors_site() {
 }
 
 cert_site() {
-	local site=$1 d host end iso
+	local site=$1 d host answer end iso
 	host=$(host_of "$site")
 	d=$(care_dir "$site") || return 0
-	end=$("$OPENSSL" s_client -connect "$TLS_ADDRESS" -servername "$host" </dev/null 2>/dev/null |
-		"$OPENSSL" x509 -noout -enddate 2>/dev/null) || return 0
-	iso=$(date -u -d "${end#notAfter=}" +%Y-%m-%dT%H:%M:%SZ 2>/dev/null) || return 0
-	[[ -n ${end#notAfter=} ]] && put "$d/cert" "$iso"
+	answer=$("$OPENSSL" s_client -connect "$TLS_ADDRESS" -servername "$host" </dev/null 2>/dev/null |
+		"$OPENSSL" x509 -noout -enddate -checkhost "$host" 2>/dev/null) || return 0
+	end=$(sed -n 's/^notAfter=//p' <<<"$answer")
+	[[ -n $end ]] || return 0
+	iso=$(date -u -d "$end" +%Y-%m-%dT%H:%M:%SZ 2>/dev/null) || return 0
+	# openssl says it in words and exits 0 either way.
+	case $answer in
+	*" does match certificate"*) put "$d/cert" "$iso" ;;
+	*" does NOT match certificate"*) put "$d/cert" "$iso other-name" ;;
+	esac
 }
 
 backup_running() {

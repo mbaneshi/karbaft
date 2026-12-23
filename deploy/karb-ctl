@@ -845,7 +845,7 @@ rewrite_old_route() {
 # sizes of the backup copies. Anything not known is null.
 care_json() {
 	local d=$KARB_STATE/karb-care/$1 b newest oldest db='' first='' first_at='' files=''
-	local checked='' ok='' restored='' cert='' errors='' timer=false
+	local checked='' ok='' restored='' cert='' cert_name='' cert_ours='' errors='' timer=false
 	b=$(backup_dir "$1")
 	newest=$(newest_backup "$1")
 	# A timer that is not both enabled and waiting makes no copy.
@@ -863,20 +863,28 @@ care_json() {
 		if [[ $ok == ok ]]; then ok=true; else ok=false; fi
 	fi
 	[[ ! -f $d/restored ]] || read -r restored <"$d/restored" || true
-	[[ ! -f $d/cert ]] || read -r cert <"$d/cert" || true
+	# A certificate for another name has no last day to show for this site.
+	if [[ -f $d/cert ]]; then
+		read -r cert cert_name <"$d/cert" || true
+		if [[ $cert_name == other-name ]]; then
+			cert='' cert_ours=false
+		elif [[ -n $cert ]]; then
+			cert_ours=true
+		fi
+	fi
 	# An error count older than three hours says nothing about now.
 	if [[ -f $d/errors ]]; then
 		errors=$(awk -v from=$(($(date +%s) - 10800)) '$2 >= from { print $1 }' "$d/errors")
 	fi
 	jq -nc --arg db "$db" --arg first "$first" --arg first_at "$first_at" --arg files "$files" \
 		--arg checked "$checked" --arg ok "$ok" --arg restored "$restored" --arg cert "$cert" \
-		--arg errors "$errors" --argjson timer "$timer" '
+		--arg cert_ours "$cert_ours" --arg errors "$errors" --argjson timer "$timer" '
 		def n: if . == "" then null else tonumber end;
 		def s: if . == "" then null else . end;
 		def b: if . == "" then null else . == "true" end;
 		{backup_bytes: ($db | n), oldest_backup_bytes: ($first | n), oldest_backup: ($first_at | s),
 		 backup_has_files: ($files | b), checked_at: ($checked | s), check_ok: ($ok | b),
-		 restored_at: ($restored | s), cert_not_after: ($cert | s), errors_24h: ($errors | n), backup_timer: $timer}'
+		 restored_at: ($restored | s), cert_not_after: ($cert | s), cert_for_host: ($cert_ours | b), errors_24h: ($errors | n), backup_timer: $timer}'
 }
 
 # du_bytes <path>...: the disk the paths take, in bytes; nothing when it cannot
