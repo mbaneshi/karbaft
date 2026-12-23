@@ -390,6 +390,15 @@ Move a site to its own domain (the DNS part is yours, karb-ctl never does it):
 sudo karb-ctl set-host example example.ir      # add --drop-old to remove the old host's redirect
 ```
 
+A site the job runner made can be given its domain from the control room (verb
+`set-host`; add it to the agent's `allowed_verbs` and set `public_ipv4` in
+`agent.toml`). On the host, this prints what such a job would do and changes
+nothing:
+
+```bash
+sudo karb-job-runner --dry-run-set-host <site> <domain>
+```
+
 Create these records at the registrar or DNS provider (the command prints
 them too; set `KARB_PUBLIC_IPV4` to have it print the address):
 

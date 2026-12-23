@@ -106,6 +106,7 @@ fn status_report_roundtrips_json() {
         host_id: "arvan-box".into(),
         generated_at: "2026-12-11T00:00:00Z".into(),
         disk_free_bytes: Some(42),
+        public_ipv4: None,
         sites: vec![SiteStatus {
             site: "a".into(),
             domain: "a.example".into(),

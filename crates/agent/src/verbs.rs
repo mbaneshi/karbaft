@@ -11,8 +11,8 @@ use axum::http::{Method, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use chrono::{DateTime, NaiveDateTime, SecondsFormat};
 use karb_fleet_proto::{
-    Capabilities, JobAccepted, OffsiteStatus, PROTOCOL, Pong, ProvisionRequest, SideEffect,
-    SiteJobRequest, SiteStatus, StatusReport, VerbInfo,
+    Capabilities, JobAccepted, OffsiteStatus, PROTOCOL, Pong, ProvisionRequest, SetHostRequest,
+    SideEffect, SiteJobRequest, SiteStatus, StatusReport, VerbInfo,
 };
 use serde::Deserialize;
 use std::path::Path;
@@ -76,6 +76,13 @@ pub const VERBS: &[Verb] = &[
         class: SideEffect::Lifecycle,
         method: Method::POST,
         path: "/v1/relink",
+    },
+    Verb {
+        name: "set-host",
+        version: 1,
+        class: SideEffect::Lifecycle,
+        method: Method::POST,
+        path: "/v1/set-host",
     },
     Verb {
         name: "job",
@@ -212,6 +219,7 @@ enum Job {
     // (#831) and is far larger than the other one.
     Provision(Box<ProvisionRequest>),
     Site(SiteJobRequest),
+    Host(SetHostRequest),
 }
 
 /// Run a spool submit off the async runtime and answer `202 {job_id}`.
@@ -223,6 +231,7 @@ async fn submit(st: AgentState, verb: &'static str, job: Result<Job, JsonRejecti
     let res = tokio::task::spawn_blocking(move || match &job {
         Job::Provision(req) => spool.submit(verb, JobRequest::Provision(req)),
         Job::Site(req) => spool.submit(verb, JobRequest::Site(req)),
+        Job::Host(req) => spool.submit(verb, JobRequest::Host(req)),
     })
     .await
     .unwrap_or(Err(SpoolError::Io(std::io::ErrorKind::Other)));
@@ -257,6 +266,11 @@ pub async fn resume(State(st): State<AgentState>, body: Body<SiteJobRequest>) ->
 /// back once through `job`, as after a provision.
 pub async fn relink(State(st): State<AgentState>, body: Body<SiteJobRequest>) -> Response {
     submit(st, "relink", body.map(|Json(r)| Job::Site(r))).await
+}
+
+/// Give a site the name it answers on (the owner's domain, or back).
+pub async fn set_host(State(st): State<AgentState>, body: Body<SetHostRequest>) -> Response {
+    submit(st, "set-host", body.map(|Json(r)| Job::Host(r))).await
 }
 
 /// `GET /v1/job?id=<job id>`. Unknown id: bare 404. The setup token, when
@@ -336,6 +350,7 @@ pub(crate) async fn build_status(st: &AgentState) -> Option<StatusReport> {
         host_id: st.cfg.host_id.clone(),
         generated_at,
         disk_free_bytes,
+        public_ipv4: st.cfg.public_ipv4.map(|a| a.to_string()),
         sites,
         offsite,
     })

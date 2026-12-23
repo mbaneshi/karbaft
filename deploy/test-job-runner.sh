@@ -409,6 +409,44 @@ newid; site_job "$id" suspend alpha1
 check "a failed suspend: failed=suspended" [ "$(state "$id")" = $'verb=suspend\nsteps=queued\nfailed=suspended' ]
 rm "$T/fail-suspend"
 
+# --- a site's own name ------------------------------------------------------------
+host_job() { # host_job <id> <site> <host>
+	put "$1" job "id=$1"$'\n'"verb=set-host"$'\n'"site=$2"$'\n'"host=$3"$'\n'
+}
+# The inventory line a provision by the stub would have left.
+echo 'alpha1 alpha1.demo.test 18700' >>"$R/etc/karb/instances"
+newid; host_job "$id" alpha1 shop.example.ir
+run
+check "set-host: karb-ctl is asked, with the old name redirecting" [ "$(cat "$T/log")" = 'set-host alpha1 shop.example.ir' ]
+check "set-host: state" [ "$(state "$id")" = $'verb=set-host\nsteps=queued,connected' ]
+sed -i 's|^alpha1 alpha1.demo.test |alpha1 shop.example.ir |' "$R/etc/karb/instances"
+newid; host_job "$id" alpha1 other.example.ir
+run
+check "set-host: a second domain waits for the way back" grep -qx 'failed=preflight' "$A/state/$id"
+check "set-host: and karb-ctl is not asked" no_ctl
+newid; host_job "$id" alpha1 alpha1.demo.test
+run
+check "set-host: going back drops the redirect from the domain" [ "$(cat "$T/log")" = 'set-host alpha1 alpha1.demo.test --drop-old' ]
+for bad in other.demo.test demo.test www.example.ir 1.2.3.4 'Shop.example.ir' 'a.ir;id'; do
+	newid; host_job "$id" alpha1 "$bad"
+	run
+	check "set-host: $bad is refused" [ ! -s "$T/log" ]
+done
+newid; host_job "$id" taban shop2.example.ir
+run
+check "set-host: a site the runner did not make is refused" no_ctl
+touch "$T/fail-set-host"
+sed -i 's|^alpha1 shop.example.ir |alpha1 alpha1.demo.test |' "$R/etc/karb/instances"
+newid; host_job "$id" alpha1 shop.example.ir
+run
+check "set-host: a failure is named" [ "$(state "$id")" = $'verb=set-host\nsteps=queued\nfailed=connected' ]
+rm "$T/fail-set-host"
+: >"$T/log"
+check "set-host: the dry run passes" "$runner" --dry-run-set-host alpha1 shop.example.ir
+check "set-host: the dry run asks karb-ctl to change nothing" [ "$(cat "$T/log")" = 'set-host alpha1 shop.example.ir --dry-run' ]
+check "set-host: the dry run refuses like a job" not "$runner" --dry-run-set-host taban shop.example.ir
+sed -i '/^alpha1 /d' "$R/etc/karb/instances"
+
 # --- two jobs queued, both done, oldest first ---------------------------------------------------
 a=$(printf 'f%031x' 1) b=$(printf 'e%031x' 2)
 provision "$a" ddd1

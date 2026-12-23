@@ -428,6 +428,9 @@ inv_other_before=$(grep -v '^sigma ' "$KARB_ETC/instances")
 check "set-host: provisioned route has the default priority" grep -q 'priority: 1000' "$T/traefik/karb-sigma.yml"
 check "set-host: unknown site refused" not run set-host nosuch new.example
 check "set-host: unknown site says so" grep -q 'not in' "$T/out"
+before=$(cksum "$KARB_ETC/instances" "$KARB_ETC/sigma.toml" "$T/traefik/karb-sigma.yml")
+check "set-host --dry-run" run set-host sigma dry.example --dry-run
+check "set-host --dry-run changes nothing" [ "$(cksum "$KARB_ETC/instances" "$KARB_ETC/sigma.toml" "$T/traefik/karb-sigma.yml")" = "$before" ]
 check "set-host: usage without a host" not run set-host sigma
 for h in Gamma.Example https://new.example new.example:8443 new.example/path 203.0.113.9 '' localhost -new.example new..example www.new.example 'new example'; do
 	check "set-host: bad host '$h' refused" not run set-host sigma "$h"

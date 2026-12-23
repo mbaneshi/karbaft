@@ -14,7 +14,7 @@
 #   karb-ctl deploy    <site> <binary> <label> [version]
 #   karb-ctl suspend   <site>
 #   karb-ctl resume    <site>
-#   karb-ctl set-host  <site> <host> [--drop-old]
+#   karb-ctl set-host  <site> <host> [--drop-old] [--dry-run]
 #   karb-ctl pack-apply <site> <pack> [vars-file|-] [look|-] [sample] [primary=#rrggbb] [accent=#rrggbb]
 #   karb-ctl pack-looks <binary> <pack>
 #   karb-ctl pack-flags <binary>
@@ -1134,9 +1134,10 @@ set_host_apply() {
 # --drop-old removes that redirect instead), restart, ready, smoke. Anything
 # failing puts every file back and restarts the site on the old values.
 cmd_set_host() {
-	local site=$1 new=$2 drop=0 hp old port f
+	local site=$1 new=$2 drop=0 dry=0 hp old port f
 	shift 2
 	if [[ ${1:-} == --drop-old ]]; then drop=1; shift; fi
+	if [[ ${1:-} == --dry-run ]]; then dry=1; shift; fi
 	(($# == 0)) || usage
 	valid_host "$new" || die "not a plain lowercase DNS name (no scheme, port, path or IP; not www.): '$new'"
 	hp=$(lookup "$site")
@@ -1154,6 +1155,23 @@ cmd_set_host() {
 		die "$site is not running (suspended?); resume it first"
 	if [[ -n $TRAEFIK_DYNAMIC ]]; then
 		route_is_ours "$site" || die "$(route_file "$site") was not written by karb-ctl; not touching it"
+	fi
+	if ((dry)); then
+		say "$site: $old -> $new (dry run: nothing is changed)"
+		say "would write: $KARB_ETC/instances, $KARB_ETC/$site.toml (base_url)"
+		if [[ -n $TRAEFIK_DYNAMIC ]]; then
+			say "would route $new and www.$new in $(route_file "$site")"
+			if ((drop)); then
+				say "would remove the redirect in $(old_route_file "$site")"
+			else
+				say "would redirect $old and www.$old to $new in $(old_route_file "$site")"
+			fi
+		else
+			say "TRAEFIK_DYNAMIC not set: no route would be written"
+		fi
+		say "would restart karb@$site.service, then check that it is ready"
+		print_dns_checklist "$new"
+		return
 	fi
 	SNAP=$(mktemp -d)
 	local files=("$KARB_ETC/instances" "$KARB_ETC/$site.toml")
@@ -1408,7 +1426,7 @@ rollback) (($# == 1)) || usage; cmd_rollback "$@" ;;
 deploy) (($# == 3 || $# == 4)) || usage; cmd_deploy "$@" ;;
 suspend) (($# == 1)) || usage; cmd_suspend "$@" ;;
 resume) (($# == 1)) || usage; cmd_resume "$@" ;;
-set-host) (($# == 2 || $# == 3)) || usage; cmd_set_host "$@" ;;
+set-host) (($# >= 2 && $# <= 4)) || usage; cmd_set_host "$@" ;;
 pack-apply) (($# >= 2 && $# <= 7)) || usage; cmd_pack_apply "$@" ;;
 pack-looks) (($# == 2)) || usage; cmd_pack_looks "$@" ;;
 pack-flags) (($# == 1)) || usage; cmd_pack_flags "$@" ;;
