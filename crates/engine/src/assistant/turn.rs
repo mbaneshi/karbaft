@@ -247,6 +247,7 @@ impl Chat {
         changes: Vec<Op>,
     ) -> anyhow::Result<(Vec<String>, usize)> {
         let (mut ids, mut left) = (Vec::new(), 0);
+        let ctx = &for_asker(ctx, run)?;
         let Some(records) = &self.deps.records else {
             return Ok((ids, left));
         };
@@ -291,6 +292,14 @@ impl Chat {
         }
         Ok((ids, left))
     }
+}
+
+/// `ctx` naming the person who asked: a record change is proposed by their
+/// assistant, so each person's waiting changes are counted as theirs.
+fn for_asker(ctx: &Ctx, run: &RunRow) -> anyhow::Result<Ctx> {
+    let mut ctx = ctx.clone();
+    ctx.actor.sub = format!("agent:{}", owner_of(run)?);
+    Ok(ctx)
 }
 
 /// Errors unless `run` is still `running` under the lease it was loaded with.
@@ -343,12 +352,13 @@ impl RunKind for Chat {
     async fn handle(
         &self,
         ctx: &Ctx,
-        _run: &RunRow,
+        run: &RunRow,
         call: &ToolCall,
         earlier: &[StepRecord],
     ) -> anyhow::Result<Option<Value>> {
         // Always answered: no call of this role reaches the command path.
-        Ok(Some(tools::handle(&self.deps, ctx, call, earlier).await))
+        let ctx = for_asker(ctx, run)?;
+        Ok(Some(tools::handle(&self.deps, &ctx, call, earlier).await))
     }
 
     async fn settle(

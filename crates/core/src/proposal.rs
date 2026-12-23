@@ -12,7 +12,7 @@ use chrono::Duration;
 use serde::Serialize;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
-use sqlx::{Row as _, SqlitePool};
+use sqlx::{Row as _, SqliteConnection, SqlitePool};
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, OnceLock, Weak};
 
@@ -168,6 +168,9 @@ pub struct Proposals {
     clock: Arc<dyn Clock>,
     /// Per-origin caps, shared by every clone.
     caps: Arc<Mutex<HashMap<String, u32>>>,
+    /// Caps on what one proposer of an origin may have waiting, under the
+    /// origin's own cap.
+    each: Arc<Mutex<HashMap<String, u32>>>,
     /// The registry approved commands run through, late-bound and weak,
     /// shared by every clone.
     commands: Arc<OnceLock<Weak<Commands>>>,
@@ -187,6 +190,7 @@ impl Proposals {
             pool,
             clock,
             caps: Arc::new(Mutex::new(HashMap::new())),
+            each: Arc::new(Mutex::new(HashMap::new())),
             commands: Arc::new(OnceLock::new()),
             decide_lock: Arc::new(tokio::sync::Mutex::new(())),
             guards: Arc::new(Mutex::new(HashMap::new())),
@@ -201,6 +205,20 @@ impl Proposals {
             .insert(origin.to_owned(), max_pending);
     }
 
+    /// Sets the cap on what one proposer (an actor's `sub`) of `origin` may
+    /// have waiting. [`Proposals::limit`] stays the cap of them all.
+    pub fn limit_each(&self, origin: &str, max_pending: u32) {
+        self.each
+            .lock()
+            .expect("caps lock")
+            .insert(origin.to_owned(), max_pending);
+    }
+
+    fn cap_each(&self, origin: &str) -> u32 {
+        let each = self.each.lock().expect("caps lock");
+        each.get(origin).copied().unwrap_or(u32::MAX)
+    }
+
     fn cap(&self, origin: &str) -> u32 {
         self.caps
             .lock()
@@ -210,16 +228,29 @@ impl Proposals {
             .unwrap_or(DEFAULT_MAX_PENDING)
     }
 
-    /// How many more proposals of `origin` may wait before its cap is reached.
-    pub async fn room(&self, origin: &str) -> anyhow::Result<u32> {
-        let pending: i64 = sqlx::query_scalar(
-            "SELECT COUNT(*) FROM proposal WHERE origin = ? AND status = 'pending'",
+    /// How many more proposals of `origin` may wait from `proposer` before
+    /// its own cap or the origin's is reached.
+    pub async fn room_for(&self, origin: &str, proposer: &str) -> anyhow::Result<u32> {
+        let mut conn = self.pool.acquire().await?;
+        self.room_on(&mut conn, origin, proposer).await
+    }
+
+    async fn room_on(
+        &self,
+        conn: &mut SqliteConnection,
+        origin: &str,
+        proposer: &str,
+    ) -> anyhow::Result<u32> {
+        let (all, own): (i64, i64) = sqlx::query_as(
+            "SELECT COUNT(*), COALESCE(SUM(proposed_by = ?), 0)
+             FROM proposal WHERE origin = ? AND status = 'pending'",
         )
+        .bind(proposer)
         .bind(origin)
-        .fetch_one(&self.pool)
+        .fetch_one(conn)
         .await?;
-        let pending = u32::try_from(pending).unwrap_or(u32::MAX);
-        Ok(self.cap(origin).saturating_sub(pending))
+        let left = |cap: u32, n: i64| cap.saturating_sub(u32::try_from(n).unwrap_or(u32::MAX));
+        Ok(left(self.cap(origin), all).min(left(self.cap_each(origin), own)))
     }
 
     /// Queues a proposal and returns its id. Idempotent while pending: the
@@ -247,13 +278,7 @@ impl Proposals {
             tx.commit().await?;
             return Ok(id);
         }
-        let pending: i64 = sqlx::query_scalar(
-            "SELECT COUNT(*) FROM proposal WHERE origin = ? AND status = 'pending'",
-        )
-        .bind(new.origin)
-        .fetch_one(&mut *tx)
-        .await?;
-        if pending >= i64::from(self.cap(new.origin)) {
+        if self.room_on(&mut tx, new.origin, &ctx.actor.sub).await? == 0 {
             return Err(ProposalError::QueueFull.into());
         }
         let id = ctx.ids.new_id();
