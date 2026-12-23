@@ -1,15 +1,17 @@
 <script lang="ts">
 	import { onMount, tick, type Snippet } from 'svelte';
 	import { chat, conversation } from '$lib/api/agent';
+	import { siteInfo } from '$lib/api/site';
+	import { uploadFile } from '$lib/api/storage';
 	import { NETWORK_ERROR, Problem } from '$lib/api';
 	import Button from '../Button.svelte';
 	import EmptyState from '../EmptyState.svelte';
 	import ErrorPanel from '../ErrorPanel.svelte';
 	import Field from '../Field.svelte';
-	import { AGENT, AGENT_EXAMPLES, useExampleLabel, viewNth } from '$lib/messages/agent';
+	import { AGENT, AGENT_EXAMPLES, attachLimit, attachedName, documentNote, documentTooLarge, readPages, readStart, useExampleLabel, viewNth } from '$lib/messages/agent';
 	import { faDigits } from '../digits';
 	import { problemMessage } from '$lib/messages';
-	import type { ChatContext, ChatMessage } from '$lib/types';
+	import type { ChatContext, ChatMessage, ChatReply } from '$lib/types';
 	import AnswerView from '$lib/view/AnswerView.svelte';
 
 	/**
@@ -20,7 +22,8 @@
 	 * the screen decides where the proposal is shown. Used by the assistant
 	 * screen and by the page editor (with the page as `context`). With `views`
 	 * a turn says it can draw a view, and a reply that carries one gets it
-	 * under its text (catalog pattern `answer-view`).
+	 * under its text (catalog pattern `answer-view`). Where the server says so
+	 * (`documents` of site info), one document can go with a message.
 	 */
 	let {
 		idPrefix = 'agent',
@@ -77,11 +80,31 @@
 
 	// The props seed the state once; the conversation owns it afterwards.
 	// svelte-ignore state_referenced_locally
-	let messages = $state<ChatMessage[]>([...initial]);
+	let messages = $state<Shown[]>([...initial]);
 	let text = $state('');
 	// svelte-ignore state_referenced_locally
 	let failure = $state(error);
 	let conversationId = $state<string | null>(null);
+	/** The server takes a document from this person on this site. */
+	let documents = $state(false);
+	/** The largest file the server reads now. */
+	let largest = $state<number>();
+	/** Under a tenth of a megabyte is no file at all. */
+	const noRoom = $derived(largest !== undefined && largest < 104858);
+	let attached = $state<{ id: string; name: string } | null>(null);
+	let attaching = $state(false);
+	let picker = $state<HTMLInputElement>();
+
+	/** A message, with what this screen alone knows about its document. */
+	type Shown = ChatMessage & { file?: string; note?: string };
+
+	/** The line under an answer about what was read of its document. */
+	function partRead(read: ChatReply['document']) {
+		if (!read) return undefined;
+		const { pages_read: n, pages_total: total, chars } = read;
+		const cut = !read.truncated ? [] : [n !== null && total !== null && n < total ? readPages(n, total) : readStart(chars)];
+		return [...cut, ...(read.notes ?? []).map((note) => documentNote(note.kind, note.count))].join(' ') || undefined;
+	}
 	/** A touch keyboard has no Shift+Enter: there Enter is a new line and the button sends. */
 	let touch = $state(false);
 	let seconds = $state(0);
@@ -124,6 +147,38 @@
 	const message = (e: unknown) => (e instanceof Problem ? problemMessage(e) : NETWORK_ERROR);
 	const boxId = $derived(`${idPrefix}-message`);
 
+	async function offerDocuments() {
+		try {
+			const info = await siteInfo();
+			documents = info.documents === true;
+			largest = info.document_max_bytes;
+		} catch {
+			documents = false;
+		}
+	}
+
+	async function attach(input: HTMLInputElement) {
+		const file = input.files?.[0];
+		input.value = '';
+		if (!file) return;
+		attaching = true;
+		failure = '';
+		try {
+			// The limit follows the free memory, so it is asked again.
+			await offerDocuments();
+			if (noRoom || (largest !== undefined && file.size > largest)) {
+				failure = noRoom ? AGENT.attachNoRoom : documentTooLarge(largest!);
+				return;
+			}
+			const stored = await uploadFile(file);
+			attached = { id: stored.id, name: file.name };
+		} catch (e) {
+			failure = message(e);
+		} finally {
+			attaching = false;
+		}
+	}
+
 	/**
 	 * Which reply made which proposal. The read of a conversation does not say,
 	 * so the browser keeps it, for as long as it keeps the conversation id: the
@@ -153,6 +208,7 @@
 	}
 
 	onMount(async () => {
+		void offerDocuments();
 		touch = window.matchMedia?.('(pointer: coarse)').matches ?? false;
 		const id = storageKey ? sessionStorage.getItem(storageKey) : null;
 		if (!id) return;
@@ -172,17 +228,21 @@
 		if (!t || busy) return;
 		busy = true;
 		failure = '';
-		const sent: ChatMessage = { role: 'user', content: t };
+		const doc = attached;
+		const sent: Shown = { role: 'user', content: t, ...(doc ? { file: doc.name } : {}) };
 		messages = [...messages, sent];
 		text = '';
+		attached = null;
 		void follow();
 		let answered = false;
 		try {
-			const r = views ? await chat(t, conversationId, context, { views: true }) : await chat(t, conversationId, context);
+			const options = { ...(views ? { views: true } : {}), ...(doc ? { document: doc.id } : {}) };
+			const r = views || doc ? await chat(t, conversationId, context, options) : await chat(t, conversationId, context);
 			answered = true;
 			conversationId = r.conversation_id;
 			if (storageKey) sessionStorage.setItem(storageKey, r.conversation_id);
-			messages = [...messages, { role: 'assistant', content: r.reply, ...(r.view ? { view: r.view } : {}) }];
+			const note = partRead(r.document);
+			messages = [...messages, { role: 'assistant', content: r.reply, ...(r.view ? { view: r.view } : {}), ...(note ? { note } : {}) }];
 			if ((r.changeset_id || r.proposal_ids?.length) && r.reply !== '') {
 				if (r.changeset_id) links[replies.length - 1] = r.changeset_id;
 				if (r.proposal_ids?.length) rows[replies.length - 1] = r.proposal_ids;
@@ -195,9 +255,12 @@
 			if (!answered) {
 				messages = messages.slice(0, -1);
 				text = text.trim() ? `${t}\n${text}` : t;
+				// A refused turn keeps its document, so it need not be chosen again.
+				attached = doc;
 			}
 		} finally {
 			busy = false;
+			if (doc) void offerDocuments();
 		}
 	}
 
@@ -251,6 +314,7 @@
 		rows = {};
 		conversationId = null;
 		messages = [];
+		attached = null;
 		failure = '';
 	}
 </script>
@@ -275,6 +339,8 @@
 				<li class={m.role === 'user' ? 'user' : 'assistant'} class:wide={(views && !!m.view) || !!made || !!filed}>
 					<span class="who">{m.role === 'user' ? AGENT.you : AGENT.assistant}</span>
 					{#if m.content !== ''}<div class="bubble" dir="auto">{m.content}</div>{/if}
+					{#if m.file}<span class="who">{attachedName(m.file)}</span>{/if}
+					{#if m.note}<span class="who" role="note">{m.note}</span>{/if}
 					{#if views && m.view}
 						<div class="view"><AnswerView root={m.view} open={i === newest} label={viewNames[i]} /></div>
 					{/if}
@@ -310,6 +376,18 @@
 		{#snippet control({ id, describedby })}
 			<!-- One line: room at its start for an attach button, then the text, then send. -->
 			<div class="line">
+				{#if documents && !attached}
+					<input
+						bind:this={picker}
+						type="file"
+						accept=".pdf,.docx,.xlsx,.txt,.csv,.tsv,.md"
+						class="kit-visually-hidden"
+						tabindex="-1"
+						aria-hidden="true"
+						onchange={(e) => void attach(e.currentTarget)}
+					/>
+					<Button icon="file" disabled={busy} loading={attaching} onclick={() => picker?.click()}>{AGENT.attach}</Button>
+				{/if}
 				<!-- RTL while empty, so the caret and any punctuation start on the right; then the text decides. -->
 				<textarea
 					bind:this={box}
@@ -322,10 +400,21 @@
 					bind:value={text}
 					{onkeydown}
 				></textarea>
-				<Button type="submit" variant="primary" icon="arrow-forward" loading={busy}>{AGENT.send}</Button>
+				<Button type="submit" variant="primary" icon="arrow-forward" disabled={attaching} loading={busy}>{AGENT.send}</Button>
 			</div>
 		{/snippet}
 	</Field>
+	{#if documents}
+		<div class="attached">
+			{#if attached}
+				<bdi>{attached.name}</bdi>
+				<Button variant="secondary" aria-label="{AGENT.detach}: {attached.name}" disabled={busy} onclick={() => (attached = null)}>{AGENT.detach}</Button>
+				<small>{AGENT.attachNotice}</small>
+			{:else if largest !== undefined}
+				<small>{noRoom ? AGENT.attachNoRoom : attachLimit(largest)}</small>
+			{/if}
+		</div>
+	{/if}
 </form>
 
 <style>
@@ -423,6 +512,19 @@
 		inset-block-end: 0;
 		z-index: 1;
 		padding: var(--space-gap-inline);
+	}
+	.attached {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: var(--space-gap-inline);
+		margin-block-start: var(--space-gap-inline);
+		overflow-wrap: anywhere;
+	}
+	.attached small {
+		flex-basis: 100%;
+		color: var(--color-text-muted);
+		font-size: var(--font-size-sm);
 	}
 	/* The line says what it is in its placeholder; the label stays for a screen reader. */
 	.composer :global(label) {

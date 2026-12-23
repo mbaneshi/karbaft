@@ -635,7 +635,15 @@ impl RunStore {
             "UPDATE engine_run
              SET input = json_set(input, '$.history_seq',
                  (SELECT COALESCE(MAX(seq), 0) FROM agent_message
-                  WHERE conversation_id = json_extract(engine_run.input, '$.conversation_id')))
+                  WHERE conversation_id = json_extract(engine_run.input, '$.conversation_id')),
+                 '$.after_document',
+                 (SELECT EXISTS (SELECT 1 FROM engine_run e
+                  WHERE e.kind = 'chat' AND e.id != engine_run.id
+                    AND e.owner_sub = engine_run.owner_sub
+                    AND json_extract(e.input, '$.conversation_id')
+                        = json_extract(engine_run.input, '$.conversation_id')
+                    AND (json_extract(e.input, '$.document') IS NOT NULL
+                         OR json_extract(e.input, '$.after_document') = 1))))
              WHERE id = ? AND lease_token = ? AND kind = 'chat'
                AND json_extract(input, '$.history_seq') IS NULL",
         )

@@ -4,14 +4,16 @@ import type { ChangesetView, ChatContext, ChatMessage, ChatReply, ConversationSu
 /**
  * One turn. `context` tells the server what the person is looking at (a page
  * being edited). `options.views` says this caller can draw a view under the
- * reply; without it the request is as it was.
+ * reply; without it the request is as it was. `options.document` is the id of
+ * a stored file whose text the assistant reads in this turn only.
  */
-export const chat = (text: string, conversationId?: string | null, context?: ChatContext | null, options?: { views?: boolean }) =>
+export const chat = (text: string, conversationId?: string | null, context?: ChatContext | null, options?: { views?: boolean; document?: string }) =>
 	request<ChatReply>('POST', '/v1/agent/chat', {
 		text,
 		...(conversationId ? { conversation_id: conversationId } : {}),
 		...(context ? { context } : {}),
-		...(options?.views ? { views: true } : {})
+		...(options?.views ? { views: true } : {}),
+		...(options?.document ? { document: options.document } : {})
 	});
 /** The signed-in person's own newest 20 conversations, newest first. `title` is empty when nothing was typed. */
 export const conversations = () => request<{ conversations: ConversationSummary[] }>('GET', '/v1/agent/conversations');

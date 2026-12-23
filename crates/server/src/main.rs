@@ -19,6 +19,10 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Command {
+    /// Internal: read one uploaded document from the pipe, as the child
+    /// process of a running site (see `karb_docs::sandbox`).
+    #[command(name = karb_docs::sandbox::CHILD_COMMAND, hide = true)]
+    ReadDocument,
     /// Run the site: public pages, the dashboard at /admin and the API at /v1.
     Serve {
         #[arg(long)]
@@ -460,8 +464,19 @@ enum UserCommand {
 /// How long an owner's setup link works (RFC §10.8).
 const SETUP_LINK_TTL: std::time::Duration = std::time::Duration::from_secs(72 * 3600);
 
+fn main() -> anyhow::Result<()> {
+    let cli = Cli::parse();
+    // Before the runtime and the logger: the reader starts no thread it does
+    // not need, and the PDF parsers have nowhere to write document content.
+    if matches!(cli.command, Command::ReadDocument) {
+        karb_docs::sandbox::child();
+        return Ok(());
+    }
+    run(cli)
+}
+
 #[tokio::main]
-async fn main() -> anyhow::Result<()> {
+async fn run(cli: Cli) -> anyhow::Result<()> {
     tracing_subscriber::fmt()
         .with_env_filter(
             tracing_subscriber::EnvFilter::try_from_default_env().unwrap_or_else(|_| "info".into()),
@@ -469,7 +484,8 @@ async fn main() -> anyhow::Result<()> {
         .with_writer(std::io::stderr)
         .init();
 
-    match Cli::parse().command {
+    match cli.command {
+        Command::ReadDocument => unreachable!("handled before the runtime starts"),
         Command::Serve { config } => serve(Config::load(&config)?).await,
         Command::Backup {
             config,
