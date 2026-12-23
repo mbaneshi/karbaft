@@ -21,6 +21,7 @@ use crate::events::Bus;
 use crate::inbox::InboxSource;
 use crate::jobs::JobDecl;
 use crate::module::{Module, ModuleRegistry};
+use crate::outbox::DeliveryCheck;
 use crate::policy::RolePolicy;
 use crate::settings::Registry;
 use serde_json::{Value, json};
@@ -90,6 +91,11 @@ impl TestSite {
     /// Every inbox source the registered modules declare.
     pub fn inbox_sources(&self) -> Vec<Arc<dyn InboxSource>> {
         self.registry.inbox_sources()
+    }
+
+    /// Every delivery check the registered modules declare.
+    pub fn delivery_checks(&self) -> Vec<Arc<dyn DeliveryCheck>> {
+        self.registry.delivery_checks()
     }
 
     /// The site owner (role `admin`: every permission).
