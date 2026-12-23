@@ -2021,6 +2021,9 @@ const CAUSE_NOT_APPLICABLE: &[&str] = &[
     "shop_product.read",
     #[cfg(feature = "shop")]
     "shop_product.find",
+    // Read only; writes nothing (also in `READS`).
+    #[cfg(feature = "shop")]
+    "shop_order.waiting",
     // Read only; writes its audit event and nothing else.
     "engine.approval.list",
     // Read only; writes its audit event and nothing else.
