@@ -18,6 +18,7 @@ use karb_core::{
 use karb_provider_telegram::Telegram;
 use karb_server::app::{AppState, build_app_with};
 use karb_server::inbound_alert::{CAP, TelegramAlert, WINDOW_MINUTES};
+use karb_server::inbound_work::Delivery;
 use karb_server::inbound_work::InboundHandler;
 use serde_json::{Value, json};
 use sha2::Sha256;
@@ -64,6 +65,15 @@ async fn fake_bot() -> (url::Url, Arc<Bot>) {
     let base = url::Url::parse(&format!("http://{}/", listener.local_addr().unwrap())).unwrap();
     tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
     (base, bot)
+}
+
+fn d(provider: &str) -> Delivery {
+    Delivery {
+        row_id: "row".into(),
+        provider: provider.into(),
+        account: "acct".into(),
+        index: 0,
+    }
 }
 
 fn modules() -> Vec<Box<dyn Module>> {
@@ -115,9 +125,9 @@ async fn a_message_is_announced_once_with_a_short_clean_excerpt() {
     let h = handler(base, state.pool.clone());
     let long = format!("hello\u{7}\n\n  world {}", "x".repeat(400));
     let c = ctx("2026-12-23T10:00:00Z");
-    h.handle(&c, "gowa", &wa("A1", &long)).await.unwrap();
+    h.handle(&c, &d("gowa"), &wa("A1", &long)).await.unwrap();
     // The job may run twice: the same message is not announced again.
-    h.handle(&c, "gowa", &wa("A1", &long)).await.unwrap();
+    h.handle(&c, &d("gowa"), &wa("A1", &long)).await.unwrap();
     let texts = bot.texts.lock().unwrap().clone();
     assert_eq!(texts.len(), 1);
     assert_eq!(texts[0].0, CHAT);
@@ -132,7 +142,7 @@ async fn a_message_is_announced_once_with_a_short_clean_excerpt() {
     assert!(!texts[0].1.contains('\u{7}'));
     assert!(texts[0].1.chars().count() < 260);
     let proof: i64 = sqlx::query_scalar(
-        "SELECT count(*) FROM event_log WHERE entity_type = 'inbound_alert' AND entity_id = 'gowa:A1'",
+        "SELECT count(*) FROM event_log WHERE entity_type = 'inbound_alert' AND entity_id = 'gowa:acct:A1'",
     )
     .fetch_one(&state.pool)
     .await
@@ -150,12 +160,16 @@ async fn an_instagram_message_and_an_attachment_only_message() {
         kind: "message".into(),
         payload: json!({"igsid": "555", "account_id": "178", "message_id": id, "text": text, "attachments": att}),
     };
-    h.handle(&c, "instagram", &ig("m1", "salam", json!([])))
+    h.handle(&c, &d("instagram"), &ig("m1", "salam", json!([])))
         .await
         .unwrap();
-    h.handle(&c, "instagram", &ig("m2", "", json!(["image", "audio"])))
-        .await
-        .unwrap();
+    h.handle(
+        &c,
+        &d("instagram"),
+        &ig("m2", "", json!(["image", "audio"])),
+    )
+    .await
+    .unwrap();
     let t = bot.texts.lock().unwrap().clone();
     assert_eq!(t[0].1, "Instagram from 555:\nsalam");
     assert_eq!(t[1].1, "Instagram from 555:\n(no text: image, audio)");
@@ -169,8 +183,8 @@ async fn groups_and_the_owners_own_telegram_are_not_announced() {
     let c = ctx("2026-12-23T10:00:00Z");
     let mut group = wa("G1", "hi all");
     group.payload["is_group"] = json!(true);
-    h.handle(&c, "gowa", &group).await.unwrap();
-    h.handle(&c, "telegram", &wa("T1", "to my own bot"))
+    h.handle(&c, &d("gowa"), &group).await.unwrap();
+    h.handle(&c, &d("telegram"), &wa("T1", "to my own bot"))
         .await
         .unwrap();
     assert!(bot.texts.lock().unwrap().is_empty());
@@ -183,10 +197,10 @@ async fn a_failed_send_is_an_error_so_the_job_retries_and_nothing_is_marked() {
     let h = handler(base, state.pool.clone());
     let c = ctx("2026-12-23T10:00:00Z");
     *bot.fail.lock().unwrap() = true;
-    let e = h.handle(&c, "gowa", &wa("A1", "hi")).await.unwrap_err();
+    let e = h.handle(&c, &d("gowa"), &wa("A1", "hi")).await.unwrap_err();
     assert!(!format!("{e:#}").contains("BOT-TOKEN"));
     *bot.fail.lock().unwrap() = false;
-    h.handle(&c, "gowa", &wa("A1", "hi")).await.unwrap();
+    h.handle(&c, &d("gowa"), &wa("A1", "hi")).await.unwrap();
     assert_eq!(bot.texts.lock().unwrap().len(), 1, "the retry delivers it");
 }
 
@@ -197,7 +211,7 @@ async fn a_burst_is_capped_with_one_summary_line_and_the_window_reopens() {
     let h = handler(base, state.pool.clone());
     let c = ctx("2026-12-23T10:00:00Z");
     for i in 0..CAP + 5 {
-        h.handle(&c, "gowa", &wa(&format!("B{i}"), "hi"))
+        h.handle(&c, &d("gowa"), &wa(&format!("B{i}"), "hi"))
             .await
             .unwrap();
     }
@@ -206,7 +220,9 @@ async fn a_burst_is_capped_with_one_summary_line_and_the_window_reopens() {
     assert!(t[CAP].1.starts_with(&format!("More than {CAP} messages")));
     let later = ctx("2026-12-23T10:11:00Z");
     const { assert!(WINDOW_MINUTES < 11) };
-    h.handle(&later, "gowa", &wa("B99", "after")).await.unwrap();
+    h.handle(&later, &d("gowa"), &wa("B99", "after"))
+        .await
+        .unwrap();
     assert_eq!(bot.texts.lock().unwrap().len(), CAP + 2);
 }
 

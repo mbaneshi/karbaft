@@ -11,7 +11,7 @@
 //! The Telegram channel itself is never announced here: a message the owner writes to his own bot
 //! is not news, and announcing it to the same chat would loop.
 
-use crate::inbound_work::InboundHandler;
+use crate::inbound_work::{Delivery, InboundHandler};
 use async_trait::async_trait;
 use chrono::{DateTime, Duration, Utc};
 use karb_core::capability::MessengerProvider;
@@ -161,7 +161,8 @@ fn describe(provider: &str, p: &Value) -> Option<String> {
 
 #[async_trait]
 impl InboundHandler for TelegramAlert {
-    async fn handle(&self, ctx: &Ctx, provider: &str, event: &Inbound) -> anyhow::Result<()> {
+    async fn handle(&self, ctx: &Ctx, delivery: &Delivery, event: &Inbound) -> anyhow::Result<()> {
+        let provider = delivery.provider.as_str();
         if provider == "telegram" {
             return Ok(());
         }
@@ -170,7 +171,7 @@ impl InboundHandler for TelegramAlert {
             return Ok(());
         };
         let message_id = str_of(&event.payload, "message_id");
-        let key = format!("{provider}:{message_id}");
+        let key = format!("{provider}:{}:{message_id}", delivery.account);
         if !message_id.is_empty() {
             let seen: Option<i64> = sqlx::query_scalar(
                 "SELECT 1 FROM event_log WHERE entity_type = ?1 AND entity_id = ?2 LIMIT 1",
