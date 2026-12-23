@@ -86,8 +86,8 @@
         "href": "{{instagram|#}}"
       },
       {
-        "label": "بله (نمونه)",
-        "href": "#"
+        "label": "بله",
+        "href": "{{bale?}}"
       },
       {
         "label": "حریم خصوصی",
@@ -95,8 +95,8 @@
       }
     ],
     "footer_variant": "columns",
-    "header_cta_label": "دیدن محصولات",
-    "header_cta_href": "/products"
+    "header_cta_label": "درخواست خرید",
+    "header_cta_href": "/#request"
   },
   "pages": [
     {
@@ -108,193 +108,770 @@
           {
             "blocks": [
               {
-                "id": "hero-box",
-                "type": "box",
-                "props": {},
-                "style": {
-                  "pad": "l"
-                },
-                "children": [
-                  {
-                    "id": "hero",
-                    "type": "hero",
-                    "props": {
-                      "title": "{{business_name|فروشگاه موبایل نمونه}}",
-                      "subtitle": "گوشی، لوازم جانبی و تعمیرات در {{city|شهر شما}}",
-                      "cta_label": "دیدن محصولات",
-                      "cta_href": "/products",
-                      "image_src": "media/hero-drawing.webp",
-                      "image_alt": "نقاشی گوشی که لایه‌هایش از هم باز می‌شود"
-                    },
-                    "variant": "split",
-                    "version": 2
-                  }
-                ]
-              }
-            ],
-            "band": "brand"
-          },
-          {
-            "spacing": "tight",
-            "blocks": [
-              {
-                "id": "promise",
-                "type": "cards",
-                "props": {
-                  "items": [
-                    {
-                      "title": "پیش از خرید بپرسید"
-                    },
-                    {
-                      "title": "قیمت روشن روی سایت"
-                    },
-                    {
-                      "title": "تعمیرات موبایل"
-                    },
-                    {
-                      "title": "مشاوره پیش از خرید"
-                    }
-                  ]
-                },
-                "variant": "strip"
-              }
-            ]
-          },
-          {
-            "band": "muted",
-            "blocks": [
-              {
-                "id": "why",
-                "type": "cards",
-                "props": {
-                  "title": "چرا از ما بخرید",
-                  "items": [
-                    {
-                      "title": "پیش از خرید بپرسید",
-                      "body": "وضعیت رجیستری و گارانتی هر گوشی را پیش از خرید بپرسید."
-                    },
-                    {
-                      "title": "قیمت روشن",
-                      "body": "قیمت هر کالا روی سایت است؛ پیش از خرید غافلگیر نمی‌شوید."
-                    },
-                    {
-                      "title": "تعمیر در محل",
-                      "body": "زمان تعمیر پس از دیدن گوشی گفته می‌شود."
-                    }
-                  ]
-                },
-                "version": 2
-              },
-              {
-                "id": "why-more",
-                "type": "actions",
-                "props": {
-                  "buttons": [
-                    {
-                      "label": "همهٔ محصولات با قیمت",
-                      "kind": "link",
-                      "href": "/products"
-                    }
-                  ]
-                },
-                "variant": "inline"
-              }
-            ]
-          },
-          {
-            "blocks": [
-              {
-                "id": "extra",
-                "type": "cards",
-                "props": {
-                  "title": "تعمیر و خدمات",
-                  "items": [
-                    {
-                      "marker": "۰۱",
-                      "title": "تعویض صفحه و باتری",
-                      "body": "زمان و هزینه پس از دیدن گوشی گفته می‌شود."
-                    },
-                    {
-                      "marker": "۰۲",
-                      "title": "انتقال اطلاعات و راه‌اندازی",
-                      "body": "مخاطبان، عکس‌ها و برنامه‌ها را به گوشی تازه می‌بریم."
-                    },
-                    {
-                      "marker": "۰۳",
-                      "title": "خرید گوشی کارکرده",
-                      "body": "گوشی شما را قیمت می‌گذاریم و از بهای گوشی تازه کم می‌کنیم (نمونه)."
-                    }
-                  ]
-                },
-                "version": 2
-              }
-            ]
-          },
-          {
-            "band": "muted",
-            "spacing": "loose",
-            "blocks": [
-              {
-                "id": "steps",
-                "type": "cards",
-                "props": {
-                  "title": "خرید در چهار گام",
-                  "items": [
-                    {
-                      "title": "کالا را پیدا کنید",
-                      "body": "در صفحهٔ «محصولات» مدل، رنگ و قیمت را ببینید."
-                    },
-                    {
-                      "title": "درخواست خرید بدهید",
-                      "body": "«درخواست خرید» را بزنید و نام و شماره را بنویسید."
-                    },
-                    {
-                      "title": "تأیید تلفنی",
-                      "body": "همکاران ما تماس می‌گیرند و موجودی و رنگ را تأیید می‌کنند."
-                    },
-                    {
-                      "title": "تحویل",
-                      "body": "حضوری در فروشگاه یا با پیک و پست، هر کدام که بخواهید."
-                    }
-                  ]
-                },
-                "variant": "list",
-                "version": 2
-              }
-            ]
-          },
-          {
-            "band": "muted",
-            "blocks": [
-              {
-                "id": "know-row",
+                "id": "t47",
                 "type": "grid",
                 "props": {},
                 "style": {
                   "columns": {
                     "base": "1",
-                    "tablet": "2"
+                    "desktop": "2"
                   },
-                  "gap": "l"
+                  "gap": "l",
+                  "align": "center"
                 },
                 "children": [
                   {
-                    "id": "ship",
-                    "type": "text",
-                    "props": {
-                      "markdown": "## ارسال و تحویل\n\n- تحویل حضوری در فروشگاه\n- برای ارسال، پیش از سفارش هماهنگ کنید"
-                    }
+                    "id": "t45",
+                    "type": "stack",
+                    "props": {},
+                    "style": {
+                      "gap": "m",
+                      "align": "start"
+                    },
+                    "children": [
+                      {
+                        "id": "t32",
+                        "type": "heading",
+                        "props": {
+                          "text": "{{tagline|گوشی می‌خواهید؟ یا گوشی‌تان خراب شده؟}}",
+                          "level": 1
+                        }
+                      },
+                      {
+                        "id": "t33",
+                        "type": "paragraph",
+                        "props": {
+                          "text": "{{business_name|فروشگاه موبایل نمونه}}: گوشی، لوازم جانبی و تعمیرات در {{city|شهر شما}}"
+                        },
+                        "variant": "lead"
+                      },
+                      {
+                        "id": "t40",
+                        "type": "grid",
+                        "props": {},
+                        "style": {
+                          "columns": {
+                            "base": "1",
+                            "tablet": "2"
+                          },
+                          "gap": "m"
+                        },
+                        "children": [
+                          {
+                            "id": "t36",
+                            "type": "box",
+                            "props": {},
+                            "style": {
+                              "surface": "inverse",
+                              "pad": "l",
+                              "radius": "card"
+                            },
+                            "children": [
+                              {
+                                "id": "t34",
+                                "type": "paragraph",
+                                "props": {
+                                  "text": "بگویید چه می‌خواهید تا تماس بگیریم."
+                                }
+                              },
+                              {
+                                "id": "t35",
+                                "type": "button",
+                                "props": {
+                                  "label": "درخواست خرید",
+                                  "href": "#request",
+                                  "kind": "primary"
+                                }
+                              }
+                            ]
+                          },
+                          {
+                            "id": "t39",
+                            "type": "box",
+                            "props": {},
+                            "style": {
+                              "surface": "muted",
+                              "pad": "l",
+                              "radius": "card"
+                            },
+                            "children": [
+                              {
+                                "id": "t37",
+                                "type": "paragraph",
+                                "props": {
+                                  "text": "خرابی را بنویسید یا گوشی را بیاورید."
+                                }
+                              },
+                              {
+                                "id": "t38",
+                                "type": "button",
+                                "props": {
+                                  "label": "درخواست تعمیر",
+                                  "href": "#request",
+                                  "kind": "primary"
+                                }
+                              }
+                            ]
+                          }
+                        ]
+                      },
+                      {
+                        "id": "t41",
+                        "type": "paragraph",
+                        "props": {
+                          "text": "{{hours|شنبه تا پنجشنبه ۱۰ تا ۲۱ (نمونه)}}"
+                        },
+                        "variant": "strong"
+                      },
+                      {
+                        "id": "t42",
+                        "type": "paragraph",
+                        "props": {
+                          "text": "{{address|خیابان نمونه، پاساژ نمونه، طبقهٔ همکف، پلاک ۲۱ (نشانی نمونه)}}"
+                        }
+                      },
+                      {
+                        "id": "t43",
+                        "type": "button",
+                        "props": {
+                          "label": "تماس",
+                          "href": "tel:{{mobile_tel|+989000000000}}",
+                          "kind": "quiet"
+                        }
+                      }
+                    ]
                   },
                   {
-                    "id": "pay",
-                    "type": "text",
+                    "id": "t46",
+                    "type": "image",
                     "props": {
-                      "markdown": "## گارانتی و بازگشت\n\n- شرایط گارانتی و بازگشت هر کالا را پیش از خرید بپرسید"
-                    }
+                      "image_src": "media/layers.jpg",
+                      "image_alt": "تصویر یک گوشی که لایه‌هایش از هم باز می‌شود"
+                    },
+                    "variant": "contained"
                   }
                 ]
               }
-            ]
+            ],
+            "band": "brand",
+            "width": "full"
+          },
+          {
+            "blocks": [
+              {
+                "id": "t48",
+                "type": "heading",
+                "props": {
+                  "text": "از محافظ تا عیب‌یابی",
+                  "level": 2
+                }
+              },
+              {
+                "id": "t67",
+                "type": "grid",
+                "props": {},
+                "style": {
+                  "columns": {
+                    "base": "1",
+                    "desktop": "2"
+                  },
+                  "align": "center"
+                },
+                "children": [
+                  {
+                    "id": "t49",
+                    "type": "image",
+                    "props": {
+                      "image_src": "media/five.jpg",
+                      "image_alt": "گوشی باز شده در پنج لایه"
+                    },
+                    "variant": "contained"
+                  },
+                  {
+                    "id": "t66",
+                    "type": "stack",
+                    "props": {},
+                    "style": {
+                      "gap": "s"
+                    },
+                    "children": [
+                      {
+                        "id": "t52",
+                        "type": "box",
+                        "props": {},
+                        "style": {
+                          "surface": "light",
+                          "pad": "m",
+                          "radius": "card"
+                        },
+                        "children": [
+                          {
+                            "id": "t50",
+                            "type": "heading",
+                            "props": {
+                              "text": "۱. محافظ صفحه",
+                              "level": 3
+                            }
+                          },
+                          {
+                            "id": "t51",
+                            "type": "paragraph",
+                            "props": {
+                              "text": "محافظ ترک خورده یا هنوز ندارید؟ مدل گوشی را بنویسید تا مناسبش را بپرسیم."
+                            }
+                          }
+                        ]
+                      },
+                      {
+                        "id": "t55",
+                        "type": "box",
+                        "props": {},
+                        "style": {
+                          "surface": "light",
+                          "pad": "m",
+                          "radius": "card"
+                        },
+                        "children": [
+                          {
+                            "id": "t53",
+                            "type": "heading",
+                            "props": {
+                              "text": "۲. تعویض صفحه",
+                              "level": 3
+                            }
+                          },
+                          {
+                            "id": "t54",
+                            "type": "paragraph",
+                            "props": {
+                              "text": "شیشه شکسته، لکه، خط رنگی یا لمسی که جواب نمی‌دهد."
+                            }
+                          }
+                        ]
+                      },
+                      {
+                        "id": "t58",
+                        "type": "box",
+                        "props": {},
+                        "style": {
+                          "surface": "light",
+                          "pad": "m",
+                          "radius": "card"
+                        },
+                        "children": [
+                          {
+                            "id": "t56",
+                            "type": "heading",
+                            "props": {
+                              "text": "۳. تعویض باتری",
+                              "level": 3
+                            }
+                          },
+                          {
+                            "id": "t57",
+                            "type": "paragraph",
+                            "props": {
+                              "text": "شارژ زود تمام می‌شود یا گوشی ناگهان خاموش می‌شود."
+                            }
+                          }
+                        ]
+                      },
+                      {
+                        "id": "t61",
+                        "type": "box",
+                        "props": {},
+                        "style": {
+                          "surface": "light",
+                          "pad": "m",
+                          "radius": "card"
+                        },
+                        "children": [
+                          {
+                            "id": "t59",
+                            "type": "heading",
+                            "props": {
+                              "text": "۴. عیب‌یابی",
+                              "level": 3
+                            }
+                          },
+                          {
+                            "id": "t60",
+                            "type": "paragraph",
+                            "props": {
+                              "text": "روشن نمی‌شود، شارژ نمی‌گیرد یا صدا ندارد؟ اول بررسی می‌کنیم."
+                            }
+                          }
+                        ]
+                      },
+                      {
+                        "id": "t64",
+                        "type": "box",
+                        "props": {},
+                        "style": {
+                          "surface": "light",
+                          "pad": "m",
+                          "radius": "card"
+                        },
+                        "children": [
+                          {
+                            "id": "t62",
+                            "type": "heading",
+                            "props": {
+                              "text": "۵. قاب و پشت گوشی",
+                              "level": 3
+                            }
+                          },
+                          {
+                            "id": "t63",
+                            "type": "paragraph",
+                            "props": {
+                              "text": "قاب تازه می‌خواهید یا پشت گوشی آسیب دیده؟ بپرسید."
+                            }
+                          }
+                        ]
+                      },
+                      {
+                        "id": "t65",
+                        "type": "button",
+                        "props": {
+                          "label": "درخواست تعمیر",
+                          "href": "#request",
+                          "kind": "primary"
+                        }
+                      }
+                    ]
+                  }
+                ]
+              }
+            ],
+            "band": "brand",
+            "anchor": "repair"
+          },
+          {
+            "blocks": [
+              {
+                "id": "t68",
+                "type": "heading",
+                "props": {
+                  "text": "گوشی و لوازم",
+                  "level": 2
+                }
+              },
+              {
+                "id": "t69",
+                "type": "paragraph",
+                "props": {
+                  "text": "قیمت و موجودی را بپرسید؛ درخواستتان را بفرستید تا تماس بگیریم."
+                },
+                "variant": "lead"
+              },
+              {
+                "id": "t73",
+                "type": "box",
+                "props": {},
+                "style": {
+                  "surface": "light",
+                  "pad": "s",
+                  "radius": "card",
+                  "hover": "lift"
+                },
+                "children": [
+                  {
+                    "id": "first-row",
+                    "type": "grid",
+                    "props": {},
+                    "style": {
+                      "columns": {
+                        "base": "1",
+                        "tablet": "2"
+                      },
+                      "gap": "m",
+                      "align": {
+                        "base": "stretch",
+                        "tablet": "center"
+                      }
+                    },
+                    "children": [
+                      {
+                        "id": "t70",
+                        "type": "image",
+                        "props": {
+                          "image_src": "media/g0.jpg",
+                          "image_alt": "گوشی نو"
+                        },
+                        "variant": "contained"
+                      },
+                      {
+                        "id": "first-words",
+                        "type": "stack",
+                        "props": {},
+                        "style": {
+                          "gap": "xs"
+                        },
+                        "children": [
+                          {
+                            "id": "t71",
+                            "type": "heading",
+                            "props": {
+                              "text": "گوشی نو",
+                              "level": 3
+                            }
+                          },
+                          {
+                            "id": "t72",
+                            "type": "paragraph",
+                            "props": {
+                              "text": "بودجه و کاربردتان را بگویید تا چند گزینه پیشنهاد دهیم."
+                            }
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "id": "t90",
+                "type": "grid",
+                "props": {},
+                "style": {
+                  "columns": {
+                    "base": "2",
+                    "tablet": "4"
+                  },
+                  "gap": "s"
+                },
+                "children": [
+                  {
+                    "id": "t77",
+                    "type": "box",
+                    "props": {},
+                    "style": {
+                      "surface": "light",
+                      "pad": "s",
+                      "radius": "card",
+                      "hover": "lift"
+                    },
+                    "children": [
+                      {
+                        "id": "t74",
+                        "type": "image",
+                        "props": {
+                          "image_src": "media/g1.jpg",
+                          "image_alt": "قاب"
+                        },
+                        "variant": "contained"
+                      },
+                      {
+                        "id": "t75",
+                        "type": "heading",
+                        "props": {
+                          "text": "قاب",
+                          "level": 3
+                        }
+                      },
+                      {
+                        "id": "t76",
+                        "type": "paragraph",
+                        "props": {
+                          "text": "مدل گوشی و رنگ دلخواه را بنویسید."
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    "id": "t81",
+                    "type": "box",
+                    "props": {},
+                    "style": {
+                      "surface": "light",
+                      "pad": "s",
+                      "radius": "card",
+                      "hover": "lift"
+                    },
+                    "children": [
+                      {
+                        "id": "t78",
+                        "type": "image",
+                        "props": {
+                          "image_src": "media/g2.jpg",
+                          "image_alt": "محافظ صفحه"
+                        },
+                        "variant": "contained"
+                      },
+                      {
+                        "id": "t79",
+                        "type": "heading",
+                        "props": {
+                          "text": "محافظ صفحه",
+                          "level": 3
+                        }
+                      },
+                      {
+                        "id": "t80",
+                        "type": "paragraph",
+                        "props": {
+                          "text": "ساده یا مات؛ دربارهٔ نصب هم بپرسید."
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    "id": "t85",
+                    "type": "box",
+                    "props": {},
+                    "style": {
+                      "surface": "light",
+                      "pad": "s",
+                      "radius": "card",
+                      "hover": "lift"
+                    },
+                    "children": [
+                      {
+                        "id": "t82",
+                        "type": "image",
+                        "props": {
+                          "image_src": "media/g3.jpg",
+                          "image_alt": "شارژر و کابل"
+                        },
+                        "variant": "contained"
+                      },
+                      {
+                        "id": "t83",
+                        "type": "heading",
+                        "props": {
+                          "text": "شارژر و کابل",
+                          "level": 3
+                        }
+                      },
+                      {
+                        "id": "t84",
+                        "type": "paragraph",
+                        "props": {
+                          "text": "متناسب با درگاه گوشی شما."
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    "id": "t89",
+                    "type": "box",
+                    "props": {},
+                    "style": {
+                      "surface": "light",
+                      "pad": "s",
+                      "radius": "card",
+                      "hover": "lift"
+                    },
+                    "children": [
+                      {
+                        "id": "t86",
+                        "type": "image",
+                        "props": {
+                          "image_src": "media/g4.jpg",
+                          "image_alt": "هندزفری"
+                        },
+                        "variant": "contained"
+                      },
+                      {
+                        "id": "t87",
+                        "type": "heading",
+                        "props": {
+                          "text": "هندزفری",
+                          "level": 3
+                        }
+                      },
+                      {
+                        "id": "t88",
+                        "type": "paragraph",
+                        "props": {
+                          "text": "سیمی یا بی‌سیم؛ موجودی را بپرسید."
+                        }
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "id": "t91",
+                "type": "button",
+                "props": {
+                  "label": "درخواست خرید",
+                  "href": "#request",
+                  "kind": "primary"
+                }
+              }
+            ],
+            "band": "brand",
+            "anchor": "shop"
+          },
+          {
+            "blocks": [
+              {
+                "id": "t92",
+                "type": "heading",
+                "props": {
+                  "text": "تعمیر چطور پیش می‌رود؟",
+                  "level": 2
+                }
+              },
+              {
+                "id": "t109",
+                "type": "grid",
+                "props": {},
+                "style": {
+                  "columns": {
+                    "base": "1",
+                    "tablet": "2",
+                    "desktop": "4"
+                  },
+                  "gap": "m"
+                },
+                "children": [
+                  {
+                    "id": "t96",
+                    "type": "box",
+                    "props": {},
+                    "style": {
+                      "surface": "light",
+                      "pad": "m",
+                      "radius": "card"
+                    },
+                    "children": [
+                      {
+                        "id": "t93",
+                        "type": "paragraph",
+                        "props": {
+                          "text": "۱"
+                        },
+                        "variant": "marker"
+                      },
+                      {
+                        "id": "t94",
+                        "type": "heading",
+                        "props": {
+                          "text": "درخواست",
+                          "level": 3
+                        }
+                      },
+                      {
+                        "id": "t95",
+                        "type": "paragraph",
+                        "props": {
+                          "text": "مدل گوشی و خرابی را می‌نویسید یا تلفن می‌زنید."
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    "id": "t100",
+                    "type": "box",
+                    "props": {},
+                    "style": {
+                      "surface": "light",
+                      "pad": "m",
+                      "radius": "card"
+                    },
+                    "children": [
+                      {
+                        "id": "t97",
+                        "type": "paragraph",
+                        "props": {
+                          "text": "۲"
+                        },
+                        "variant": "marker"
+                      },
+                      {
+                        "id": "t98",
+                        "type": "heading",
+                        "props": {
+                          "text": "تحویل",
+                          "level": 3
+                        }
+                      },
+                      {
+                        "id": "t99",
+                        "type": "paragraph",
+                        "props": {
+                          "text": "گوشی را به فروشگاه می‌آورید."
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    "id": "t104",
+                    "type": "box",
+                    "props": {},
+                    "style": {
+                      "surface": "light",
+                      "pad": "m",
+                      "radius": "card"
+                    },
+                    "children": [
+                      {
+                        "id": "t101",
+                        "type": "paragraph",
+                        "props": {
+                          "text": "۳"
+                        },
+                        "variant": "marker"
+                      },
+                      {
+                        "id": "t102",
+                        "type": "heading",
+                        "props": {
+                          "text": "بررسی",
+                          "level": 3
+                        }
+                      },
+                      {
+                        "id": "t103",
+                        "type": "paragraph",
+                        "props": {
+                          "text": "عیب را می‌بینیم و دربارهٔ هزینه حرف می‌زنیم."
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    "id": "t108",
+                    "type": "box",
+                    "props": {},
+                    "style": {
+                      "surface": "light",
+                      "pad": "m",
+                      "radius": "card"
+                    },
+                    "children": [
+                      {
+                        "id": "t105",
+                        "type": "paragraph",
+                        "props": {
+                          "text": "۴"
+                        },
+                        "variant": "marker"
+                      },
+                      {
+                        "id": "t106",
+                        "type": "heading",
+                        "props": {
+                          "text": "دریافت",
+                          "level": 3
+                        }
+                      },
+                      {
+                        "id": "t107",
+                        "type": "paragraph",
+                        "props": {
+                          "text": "گوشی را همان‌جا امتحان می‌کنید و می‌برید."
+                        }
+                      }
+                    ]
+                  }
+                ]
+              }
+            ],
+            "band": "brand"
           },
           {
             "blocks": [
@@ -305,7 +882,7 @@
                   "title": "پرسش‌های متداول",
                   "items": [
                     {
-                      "question": "گوشی‌ها رجیستر شده‌اند؟",
+                      "question": "رجیستری گوشی را چطور بررسی کنم؟",
                       "answer": "پیش از خرید، رجیستری گوشی را استعلام بگیرید."
                     },
                     {
@@ -317,46 +894,50 @@
                       "answer": "به نوع خرابی بستگی دارد؛ پس از دیدن گوشی گفته می‌شود."
                     },
                     {
-                      "question": "گوشی کارکرده می‌خرید؟",
-                      "answer": "بله؛ پس از تست در فروشگاه قیمت می‌دهیم."
-                    },
-                    {
                       "question": "چطور خرید کنم؟",
                       "answer": "در صفحهٔ کالا «درخواست خرید» را بزنید؛ برای هماهنگی تحویل با شما تماس می‌گیریم."
+                    },
+                    {
+                      "question": "پیش از تعمیر چه کار کنم؟",
+                      "answer": "اگر گوشی روشن می‌شود، از اطلاعاتتان پشتیبان بگیرید."
+                    },
+                    {
+                      "question": "گوشی‌ام روشن نمی‌شود.",
+                      "answer": "همین را در فرم بنویسید یا گوشی را بیاورید تا عیب‌یابی شود."
                     }
                   ]
                 }
               }
-            ]
+            ],
+            "band": "brand",
+            "anchor": "faq"
           },
           {
-            "band": "light",
             "blocks": [
               {
-                "id": "contact-box",
-                "type": "box",
-                "props": {},
-                "style": {
-                  "surface": "muted",
-                  "pad": "l",
-                  "radius": "card"
-                },
-                "children": [
-                  {
-                    "id": "contact",
-                    "type": "form",
-                    "props": {
-                      "title": "سؤالی دارید؟",
-                      "target": "lead",
-                      "submit_label": "ارسال پیام"
-                    }
-                  }
-                ]
+                "id": "contact",
+                "type": "form",
+                "props": {
+                  "target": "lead",
+                  "title": "درخواستتان را بفرستید",
+                  "submit_label": "فرستادن درخواست"
+                }
               }
-            ]
+            ],
+            "band": "brand",
+            "anchor": "request"
           },
           {
+            "band": "brand",
             "blocks": [
+              {
+                "id": "t112",
+                "type": "heading",
+                "props": {
+                  "text": "کجا و کی",
+                  "level": 2
+                }
+              },
               {
                 "id": "where-row",
                 "type": "grid",
@@ -392,36 +973,11 @@
                           "hours": "{{hours|شنبه تا پنجشنبه ۱۰ تا ۲۱ (نمونه)}}"
                         }
                       ],
-                      "note": "جمعه‌ها تعطیل است."
+                      "note": "جمعه‌ها تعطیل است (نمونه)."
                     },
                     "variant": "table"
                   }
                 ]
-              },
-              {
-                "id": "call",
-                "type": "actions",
-                "props": {
-                  "title": "همین حالا تماس بگیرید",
-                  "buttons": [
-                    {
-                      "label": "تماس",
-                      "kind": "call",
-                      "href": "tel:{{mobile_tel|+989000000000}}"
-                    },
-                    {
-                      "label": "پیامک",
-                      "kind": "sms",
-                      "href": "sms:{{mobile_tel|+989000000000}}"
-                    },
-                    {
-                      "label": "دیدن محصولات",
-                      "kind": "link",
-                      "href": "/products"
-                    }
-                  ]
-                },
-                "variant": "band"
               }
             ]
           }
@@ -459,12 +1015,12 @@
                       "body": "هنگام تحویل، جعبه و مدارک گوشی را بررسی کنید."
                     },
                     {
-                      "title": "قیمت روز",
-                      "body": "قیمت سایت همان قیمت فروشگاه است."
+                      "title": "موجودی",
+                      "body": "پیش از آمدن، موجود بودن کالا را بپرسید."
                     },
                     {
-                      "title": "پشتیبانی پس از خرید",
-                      "body": "برای راه‌اندازی و پرسش‌ها پاسخ‌گو هستیم."
+                      "title": "پرسش پس از خرید",
+                      "body": "برای راه‌اندازی و پرسش‌های دیگر پیام بدهید."
                     }
                   ]
                 },
@@ -537,7 +1093,7 @@
                           "hours": "{{hours|شنبه تا پنجشنبه ۱۰ تا ۲۱ (نمونه)}}"
                         }
                       ],
-                      "note": "جمعه‌ها تعطیل است."
+                      "note": "جمعه‌ها تعطیل است (نمونه)."
                     },
                     "variant": "table"
                   }
@@ -637,7 +1193,7 @@
       "title": "پیش از خرید گوشی این پنج نکته را بپرسید",
       "published": true,
       "published_at": null,
-      "body": "خرید گوشی تصمیم کوچکی نیست. پیش از خرید این‌ها را بپرسید:\n\n1. **رجیستری:** آیا گوشی رجیستر شده است؟\n2. **گارانتی:** چه شرکتی و چند ماه؟\n3. **نسخه و حافظه:** حافظه و رم دقیق چقدر است؟\n4. **جعبه و لوازم:** شارژر و کابل همراهش هست؟\n5. **مهلت تست:** اگر ایرادی داشت تا کی می‌توانید برگردانید؟\n\nدر {{business_name|فروشگاه ما}} پاسخ همهٔ این‌ها را پیش از خرید می‌گوییم."
+      "body": "خرید گوشی تصمیم کوچکی نیست. پیش از خرید این‌ها را بپرسید:\n\n1. **رجیستری:** آیا گوشی رجیستر شده است؟\n2. **گارانتی:** چه شرکتی و چند ماه؟\n3. **نسخه و حافظه:** حافظه و رم دقیق چقدر است؟\n4. **جعبه و لوازم:** شارژر و کابل همراهش هست؟\n5. **مهلت تست:** اگر ایرادی داشت تا کی می‌توانید برگردانید؟"
     }
   ],
   "seed": [
@@ -789,525 +1345,13 @@
           }
         ]
       }
-    },
-    {
-      "type": "shop_product",
-      "key": "galaxy-a55-128",
-      "data": {
-        "name": "سامسونگ گلکسی A55 با حافظهٔ ۱۲۸ گیگابایت",
-        "slug": "galaxy-a55-128",
-        "code": "SM-A55-128",
-        "category": "@phones",
-        "price_rial": 315000000,
-        "in_stock": true,
-        "photos": [
-          {
-            "image": "media/galaxy-a55-128-1.webp",
-            "alt": "سامسونگ گلکسی A55 با حافظهٔ ۱۲۸ گیگابایت، نمای جلو"
-          },
-          {
-            "image": "media/galaxy-a55-128-2.webp",
-            "alt": "سامسونگ گلکسی A55 با حافظهٔ ۱۲۸ گیگابایت، نمای پشت"
-          },
-          {
-            "image": "media/galaxy-a55-128-3.webp",
-            "alt": "سامسونگ گلکسی A55 با حافظهٔ ۱۲۸ گیگابایت، جلو و پشت کنار هم"
-          }
-        ],
-        "description": "صفحه‌نمایش ۶٫۶ اینچی، دوربین ۵۰ مگاپیکسلی و باتری ۵۰۰۰ میلی‌آمپرساعتی.",
-        "attributes": [
-          {
-            "key": "brand",
-            "value": "سامسونگ"
-          },
-          {
-            "key": "storage",
-            "value": "128"
-          },
-          {
-            "key": "colour",
-            "value": "سرمه‌ای"
-          },
-          {
-            "key": "dual_sim",
-            "value": "بله"
-          },
-          {
-            "key": "imei_tracked",
-            "value": "بله"
-          },
-          {
-            "key": "warranty",
-            "value": "18"
-          }
-        ],
-        "published": true
-      }
-    },
-    {
-      "type": "shop_product",
-      "key": "galaxy-a55-256",
-      "data": {
-        "name": "سامسونگ گلکسی A55 با حافظهٔ ۲۵۶ گیگابایت",
-        "slug": "galaxy-a55-256",
-        "code": "SM-A55-256",
-        "category": "@phones",
-        "price_rial": 365000000,
-        "in_stock": true,
-        "photos": [
-          {
-            "image": "media/galaxy-a55-256-1.webp",
-            "alt": "سامسونگ گلکسی A55 با حافظهٔ ۲۵۶ گیگابایت، نمای جلو"
-          },
-          {
-            "image": "media/galaxy-a55-256-2.webp",
-            "alt": "سامسونگ گلکسی A55 با حافظهٔ ۲۵۶ گیگابایت، نمای پشت"
-          },
-          {
-            "image": "media/galaxy-a55-256-3.webp",
-            "alt": "سامسونگ گلکسی A55 با حافظهٔ ۲۵۶ گیگابایت، جلو و پشت کنار هم"
-          }
-        ],
-        "description": "همان گلکسی A55 با حافظهٔ بیشتر برای عکس‌ها و فیلم‌ها.",
-        "attributes": [
-          {
-            "key": "brand",
-            "value": "سامسونگ"
-          },
-          {
-            "key": "storage",
-            "value": "۲۵۶"
-          },
-          {
-            "key": "colour",
-            "value": "مشکی"
-          },
-          {
-            "key": "dual_sim",
-            "value": "بله"
-          },
-          {
-            "key": "imei_tracked",
-            "value": "بله"
-          },
-          {
-            "key": "warranty",
-            "value": "18"
-          }
-        ],
-        "published": true
-      }
-    },
-    {
-      "type": "shop_product",
-      "key": "iphone-13-128",
-      "data": {
-        "name": "اپل آیفون ۱۳ با حافظهٔ ۱۲۸ گیگابایت",
-        "slug": "iphone-13-128",
-        "code": "IP13-128",
-        "category": "@phones",
-        "price_rial": 540000000,
-        "in_stock": true,
-        "photos": [
-          {
-            "image": "media/iphone-13-128-1.webp",
-            "alt": "اپل آیفون ۱۳ با حافظهٔ ۱۲۸ گیگابایت، نمای جلو"
-          },
-          {
-            "image": "media/iphone-13-128-2.webp",
-            "alt": "اپل آیفون ۱۳ با حافظهٔ ۱۲۸ گیگابایت، نمای پشت"
-          },
-          {
-            "image": "media/iphone-13-128-3.webp",
-            "alt": "اپل آیفون ۱۳ با حافظهٔ ۱۲۸ گیگابایت، جلو و پشت کنار هم"
-          }
-        ],
-        "description": "آیفون ۱۳ با یک سیم‌کارت؛ آکبند، همراه جعبه و کابل (نمونه).",
-        "attributes": [
-          {
-            "key": "brand",
-            "value": "اپل"
-          },
-          {
-            "key": "storage",
-            "value": "128"
-          },
-          {
-            "key": "colour",
-            "value": "سفید"
-          },
-          {
-            "key": "dual_sim",
-            "value": "خیر"
-          },
-          {
-            "key": "imei_tracked",
-            "value": "بله"
-          },
-          {
-            "key": "warranty",
-            "value": "12"
-          }
-        ],
-        "published": true
-      }
-    },
-    {
-      "type": "shop_product",
-      "key": "iphone-15-256",
-      "data": {
-        "name": "اپل آیفون ۱۵ با حافظهٔ ۲۵۶ گیگابایت",
-        "slug": "iphone-15-256",
-        "code": "IP15-256",
-        "category": "@phones",
-        "price_rial": 920000000,
-        "in_stock": false,
-        "photos": [
-          {
-            "image": "media/iphone-15-256-1.webp",
-            "alt": "اپل آیفون ۱۵ با حافظهٔ ۲۵۶ گیگابایت، نمای جلو"
-          },
-          {
-            "image": "media/iphone-15-256-2.webp",
-            "alt": "اپل آیفون ۱۵ با حافظهٔ ۲۵۶ گیگابایت، نمای پشت"
-          },
-          {
-            "image": "media/iphone-15-256-3.webp",
-            "alt": "اپل آیفون ۱۵ با حافظهٔ ۲۵۶ گیگابایت، جلو و پشت کنار هم"
-          }
-        ],
-        "description": "آیفون ۱۵ با درگاه Type-C و دوربین ۴۸ مگاپیکسلی.",
-        "attributes": [
-          {
-            "key": "brand",
-            "value": "اپل"
-          },
-          {
-            "key": "storage",
-            "value": "256"
-          },
-          {
-            "key": "colour",
-            "value": "آبی"
-          },
-          {
-            "key": "dual_sim",
-            "value": "بله"
-          },
-          {
-            "key": "imei_tracked",
-            "value": "بله"
-          },
-          {
-            "key": "warranty",
-            "value": "18"
-          }
-        ],
-        "published": true
-      }
-    },
-    {
-      "type": "shop_product",
-      "key": "redmi-note-13-128",
-      "data": {
-        "name": "شیائومی ردمی نوت ۱۳ با حافظهٔ ۱۲۸ گیگابایت",
-        "slug": "redmi-note-13-128",
-        "code": "RN13-128",
-        "category": "@phones",
-        "price_rial": 125000000,
-        "in_stock": true,
-        "photos": [
-          {
-            "image": "media/redmi-note-13-128-1.webp",
-            "alt": "شیائومی ردمی نوت ۱۳ با حافظهٔ ۱۲۸ گیگابایت، نمای جلو"
-          },
-          {
-            "image": "media/redmi-note-13-128-2.webp",
-            "alt": "شیائومی ردمی نوت ۱۳ با حافظهٔ ۱۲۸ گیگابایت، نمای پشت"
-          },
-          {
-            "image": "media/redmi-note-13-128-3.webp",
-            "alt": "شیائومی ردمی نوت ۱۳ با حافظهٔ ۱۲۸ گیگابایت، جلو و پشت کنار هم"
-          }
-        ],
-        "description": "گوشی اقتصادی با صفحه‌نمایش امولد و شارژ سریع ۳۳ وات.",
-        "attributes": [
-          {
-            "key": "brand",
-            "value": "شیائومی"
-          },
-          {
-            "key": "storage",
-            "value": "128"
-          },
-          {
-            "key": "colour",
-            "value": "سبز"
-          },
-          {
-            "key": "dual_sim",
-            "value": "بله"
-          },
-          {
-            "key": "imei_tracked",
-            "value": "بله"
-          },
-          {
-            "key": "warranty",
-            "value": "18"
-          }
-        ],
-        "published": true
-      }
-    },
-    {
-      "type": "shop_product",
-      "key": "poco-x6-pro-256",
-      "data": {
-        "name": "شیائومی پوکو X6 پرو با حافظهٔ ۲۵۶ گیگابایت",
-        "slug": "poco-x6-pro-256",
-        "code": "POCO-X6P-256",
-        "category": "@phones",
-        "price_rial": 225000000,
-        "in_stock": true,
-        "photos": [
-          {
-            "image": "media/poco-x6-pro-256-1.webp",
-            "alt": "شیائومی پوکو X6 پرو با حافظهٔ ۲۵۶ گیگابایت، نمای جلو"
-          },
-          {
-            "image": "media/poco-x6-pro-256-2.webp",
-            "alt": "شیائومی پوکو X6 پرو با حافظهٔ ۲۵۶ گیگابایت، نمای پشت"
-          },
-          {
-            "image": "media/poco-x6-pro-256-3.webp",
-            "alt": "شیائومی پوکو X6 پرو با حافظهٔ ۲۵۶ گیگابایت، جلو و پشت کنار هم"
-          }
-        ],
-        "description": "پردازندهٔ پرقدرت برای بازی و صفحه‌نمایش ۱۲۰ هرتزی.",
-        "attributes": [
-          {
-            "key": "brand",
-            "value": "شیائومی"
-          },
-          {
-            "key": "storage",
-            "value": "256"
-          },
-          {
-            "key": "colour",
-            "value": "زرد"
-          },
-          {
-            "key": "dual_sim",
-            "value": "بله"
-          },
-          {
-            "key": "imei_tracked",
-            "value": "بله"
-          },
-          {
-            "key": "warranty",
-            "value": "18"
-          }
-        ],
-        "published": true
-      }
-    },
-    {
-      "type": "shop_product",
-      "key": "case-galaxy-a55",
-      "data": {
-        "name": "قاب سیلیکونی گلکسی A55",
-        "slug": "case-galaxy-a55",
-        "code": "CASE-A55-SIL",
-        "category": "@accessories",
-        "price_rial": 2500000,
-        "in_stock": true,
-        "photos": [
-          {
-            "image": "media/case-galaxy-a55-1.webp",
-            "alt": "قاب سیلیکونی گلکسی A55، قاب از پشت"
-          },
-          {
-            "image": "media/case-galaxy-a55-2.webp",
-            "alt": "قاب سیلیکونی گلکسی A55، قاب کنار گوشی"
-          }
-        ],
-        "description": "قاب نرم و ضدلغزش با لبهٔ برجسته دور دوربین.",
-        "attributes": [
-          {
-            "key": "kind",
-            "value": "قاب"
-          },
-          {
-            "key": "compatible_with",
-            "value": "سامسونگ گلکسی A55"
-          }
-        ],
-        "published": true
-      }
-    },
-    {
-      "type": "shop_product",
-      "key": "charger-samsung-25w",
-      "data": {
-        "name": "شارژر ۲۵ وات سامسونگ",
-        "slug": "charger-samsung-25w",
-        "code": "CHG-SM-25W",
-        "category": "@accessories",
-        "price_rial": 6900000,
-        "in_stock": true,
-        "photos": [
-          {
-            "image": "media/charger-samsung-25w-1.webp",
-            "alt": "شارژر ۲۵ وات سامسونگ، شارژر و کابل"
-          },
-          {
-            "image": "media/charger-samsung-25w-2.webp",
-            "alt": "شارژر ۲۵ وات سامسونگ، کابل جمع‌شده"
-          }
-        ],
-        "description": "شارژر دیواری اصلی با کابل Type-C به Type-C.",
-        "attributes": [
-          {
-            "key": "kind",
-            "value": "شارژر"
-          },
-          {
-            "key": "compatible_with",
-            "value": "گوشی‌های دارای درگاه Type-C"
-          }
-        ],
-        "published": true
-      }
-    },
-    {
-      "type": "shop_product",
-      "key": "redmi-buds-5",
-      "data": {
-        "name": "هندزفری بلوتوثی ردمی بادز ۵",
-        "slug": "redmi-buds-5",
-        "code": "RB5-BLK",
-        "category": "@accessories",
-        "price_rial": 14500000,
-        "in_stock": true,
-        "photos": [
-          {
-            "image": "media/redmi-buds-5-1.webp",
-            "alt": "هندزفری بلوتوثی ردمی بادز ۵، هندزفری در قاب شارژ"
-          },
-          {
-            "image": "media/redmi-buds-5-2.webp",
-            "alt": "هندزفری بلوتوثی ردمی بادز ۵، دو گوشی هندزفری"
-          }
-        ],
-        "description": "هندزفری بی‌سیم با حذف نویز و تا ۱۰ ساعت پخش با هر بار شارژ.",
-        "attributes": [
-          {
-            "key": "kind",
-            "value": "هندزفری"
-          },
-          {
-            "key": "compatible_with",
-            "value": "همهٔ گوشی‌های بلوتوث‌دار"
-          }
-        ],
-        "published": true
-      }
-    },
-    {
-      "type": "shop_product",
-      "key": "glass-iphone-13",
-      "data": {
-        "name": "محافظ صفحهٔ شیشه‌ای آیفون ۱۳",
-        "slug": "glass-iphone-13",
-        "code": "GLS-IP13",
-        "category": "@accessories",
-        "price_rial": 1800000,
-        "in_stock": true,
-        "photos": [
-          {
-            "image": "media/glass-iphone-13-1.webp",
-            "alt": "محافظ صفحهٔ شیشه‌ای آیفون ۱۳، محافظ روی صفحهٔ گوشی"
-          },
-          {
-            "image": "media/glass-iphone-13-2.webp",
-            "alt": "محافظ صفحهٔ شیشه‌ای آیفون ۱۳، چند لایهٔ محافظ"
-          }
-        ],
-        "description": "شیشهٔ ضدخش تمام‌صفحه.",
-        "attributes": [
-          {
-            "key": "kind",
-            "value": "محافظ صفحه"
-          },
-          {
-            "key": "compatible_with",
-            "value": "آیفون ۱۳ و ۱۳ پرو"
-          }
-        ],
-        "published": true
-      }
-    },
-    {
-      "type": "shop_product",
-      "key": "screen-replacement",
-      "data": {
-        "name": "تعویض صفحه‌نمایش گوشی",
-        "slug": "screen-replacement",
-        "code": "REP-LCD",
-        "category": "@repairs",
-        "price_rial": 0,
-        "in_stock": true,
-        "photos": [
-          {
-            "image": "media/screen-replacement-1.webp",
-            "alt": "تعویض صفحه‌نمایش گوشی، گوشی با صفحهٔ شکسته و آچار"
-          }
-        ],
-        "description": "هزینه به مدل گوشی بستگی دارد؛ برای اطلاع از قیمت تماس بگیرید.",
-        "attributes": [
-          {
-            "key": "duration",
-            "value": "یک تا دو روز کاری"
-          }
-        ],
-        "published": true
-      }
-    },
-    {
-      "type": "shop_product",
-      "key": "battery-replacement",
-      "data": {
-        "name": "تعویض باتری گوشی",
-        "slug": "battery-replacement",
-        "code": "REP-BAT",
-        "category": "@repairs",
-        "price_rial": 0,
-        "in_stock": true,
-        "photos": [
-          {
-            "image": "media/battery-replacement-1.webp",
-            "alt": "تعویض باتری گوشی، باتری گوشی و آچار"
-          }
-        ],
-        "description": "تعویض باتری؛ برای اطلاع از قیمت تماس بگیرید.",
-        "attributes": [
-          {
-            "key": "duration",
-            "value": "پس از بررسی"
-          }
-        ],
-        "published": true
-      }
     }
   ],
   "directions": [
     {
       "id": "clean",
       "label": "ساده و روشن",
-      "about": "آبی روشن با خط استعداد؛ گام‌های خرید کنار هم و پرسش‌ها باز.",
+      "about": "آبی روشن با خط استعداد؛ پرسش‌ها باز.",
       "theme": {
         "preset": "custom",
         "primary": "#1F5FA8",
@@ -1321,7 +1365,6 @@
       },
       "variants": {
         "home": {
-          "steps": "grid",
           "faq": "open"
         }
       }
@@ -1329,7 +1372,7 @@
     {
       "id": "night",
       "label": "تیره و پررنگ",
-      "about": "سرمه‌ای تیره و سبز روشن؛ ساعت کاری فشرده.",
+      "about": "سرمه‌ای تیره و سبز روشن؛ ساعت کاری به‌صورت جدول.",
       "theme": {
         "preset": "custom",
         "primary": "#141E30",
@@ -1343,7 +1386,7 @@
       },
       "variants": {
         "home": {
-          "hours": "compact"
+          "hours": "table"
         }
       }
     }

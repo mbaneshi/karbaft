@@ -1,5 +1,5 @@
 import { Problem, request } from './core';
-import type { ChangesetView, ChatContext, ChatMessage, ChatReply } from '$lib/types';
+import type { ChangesetView, ChatContext, ChatMessage, ChatReply, ConversationSummary } from '$lib/types';
 
 /**
  * One turn. `context` tells the server what the person is looking at (a page
@@ -15,6 +15,8 @@ export const chat = (text: string, conversationId?: string | null, context?: Cha
 		...(options?.views ? { views: true } : {}),
 		...(options?.document ? { document: options.document } : {})
 	});
+/** The signed-in person's own newest 20 conversations, newest first. `title` is empty when nothing was typed. */
+export const conversations = () => request<{ conversations: ConversationSummary[] }>('GET', '/v1/agent/conversations');
 export const conversation = (id: string) =>
 	request<{ messages: ChatMessage[] }>('GET', `/v1/agent/conversations/${encodeURIComponent(id)}`);
 export const changesets = (status?: string) =>

@@ -114,10 +114,21 @@ fn arranged_pack_dirs() -> (Vec<PathBuf>, Vec<PathBuf>) {
 /// A page with the ids of its uploaded media taken out: a pack's pictures
 /// get a new id on every apply.
 fn without_media_ids(body: &str) -> String {
+    without_ids_after(body, "/media/")
+}
+
+/// A page with the ids of its services taken out: a block of services to
+/// book has a button per service, and a pack's services get new ids too.
+fn without_service_ids(body: &str) -> String {
+    without_ids_after(body, "<button name=\"s\" value=\"")
+}
+
+/// `body` with the id that follows every `mark` replaced by `ID`.
+fn without_ids_after(body: &str, mark: &str) -> String {
     let mut out = String::with_capacity(body.len());
     let mut rest = body;
-    while let Some(i) = rest.find("/media/") {
-        let (head, tail) = rest.split_at(i + "/media/".len());
+    while let Some(i) = rest.find(mark) {
+        let (head, tail) = rest.split_at(i + mark.len());
         out.push_str(head);
         let end = tail
             .find(|c: char| !(c.is_ascii_alphanumeric() || c == '-'))
@@ -421,7 +432,7 @@ async fn every_pack_v2_page_renders_stable() {
             lines.push(format!(
                 "{name}/{slug} {} {}",
                 status.as_u16(),
-                sha256_hex(&without_media_ids(&body))
+                sha256_hex(&without_service_ids(&without_media_ids(&body)))
             ));
         }
     }

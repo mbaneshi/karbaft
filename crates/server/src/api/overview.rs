@@ -13,7 +13,7 @@
 use crate::{
     api::{auth::CurrentUser, site},
     app::AppState,
-    health,
+    brief, health,
     problem::Problem,
     status::{self, BACKUP_MAX_AGE_HOURS},
 };
@@ -39,12 +39,17 @@ pub struct Overview {
     pub outbox: Outbox,
     pub alerts: Alerts,
     pub spend: Spend,
+    /// The one channel a morning brief queued now would use: `bale`, `sms`
+    /// or `none`.
+    pub brief_channel: &'static str,
 }
 
 #[derive(Debug, Serialize)]
 pub struct Alerts {
     /// Visitor requests arrive but no owner alert target is set (#321).
     pub unheard: bool,
+    /// Unheard only because the site has no SMS provider for the mobile set.
+    pub no_provider: bool,
 }
 
 #[derive(Debug, Serialize)]
@@ -181,6 +186,23 @@ async fn overview(
         .map_err(internal)?
         .is_empty();
 
+    let notify = state
+        .settings
+        .get_typed()
+        .await
+        .map_err(|e| Problem::internal(&e))?;
+    let brief_channel = brief::channel(
+        &brief::recipients(
+            pool,
+            notify,
+            has_messenger,
+            !state.config.sms.is_empty(),
+            now,
+        )
+        .await
+        .map_err(|e| Problem::internal(&e))?,
+    );
+
     let month_start = jalali_month_start(now, state.config.tz());
     let month_rial: i64 = sqlx::query_scalar(
         "SELECT COALESCE(SUM(amount_rial), 0) FROM ledger_entry \
@@ -261,11 +283,13 @@ async fn overview(
         },
         alerts: Alerts {
             unheard: alerts.unheard(),
+            no_provider: alerts.no_provider(),
         },
         spend: Spend {
             month_from: month_start.0.format("%Y-%m-%d").to_string(),
             month_rial,
         },
+        brief_channel,
     }))
 }
 

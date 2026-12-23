@@ -98,6 +98,8 @@ pub struct Business {
     pub hours: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tagline: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub council_number: Option<String>,
 }
 
 /// The recipe's JSON Schema, as `packs/recipe.schema.json` holds it.
@@ -205,27 +207,38 @@ pub async fn apply_cli(
     config: Config,
     path: &Path,
     dry_run: bool,
-    with_demo: bool,
+    demo: bool,
+    public_sample: bool,
 ) -> anyhow::Result<()> {
     let recipe = Recipe::from_file(path)?;
     let (pack, vars) = (recipe.pack()?, recipe.vars()?);
-    if let Some(d) = &recipe.direction {
-        println!("direction {d}");
-    }
-    let demo = match with_demo {
+    // The named pack's sample data, on the recipe's look and business.
+    let sample = match demo {
         true => crate::pack_demo::Demo::of(&pack)?,
         false => None,
     };
-    if with_demo && demo.is_none() {
+    if demo && sample.is_none() {
         println!("pack {} has no demo data", pack.id);
+    }
+    let sample = demo.then(|| sample.unwrap_or_default());
+    if let Some(d) = &recipe.direction {
+        println!("direction {d}");
     }
     let caps = crate::app::capabilities(&config)?;
     let mut modules: Vec<Box<dyn karb_core::module::Module>> =
         vec![Box::new(karb_core::site::SiteModule)];
     modules.extend(karb_modules::all());
     let state = crate::app::build_state(config, modules, caps).await?;
-    for change in crate::pack_demo::apply(&state, &pack, &vars, demo.as_ref(), dry_run).await? {
+    let changes = crate::pack_demo::apply(&state, &pack, &vars, sample.as_ref(), dry_run).await?;
+    for change in changes {
         println!("{change}");
+    }
+    // After the recipe: a refused apply switches nothing.
+    if public_sample {
+        println!(
+            "{}",
+            crate::sample_site::apply_switch(&state, dry_run).await?
+        );
     }
     if dry_run {
         eprintln!("dry run: nothing written");

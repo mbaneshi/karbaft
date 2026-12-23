@@ -20,6 +20,7 @@
 	import { EntityForm, type CommandRunner, type EntityDescription } from '$lib/components/patterns';
 	import { problemMessage } from '$lib/messages';
 	import { ENTITIES } from '$lib/messages/entities';
+	import { rowTitle } from '$lib/entityTitle';
 	import Revisions from '$lib/Revisions.svelte';
 	import DocHistory from '$lib/DocHistory.svelte';
 	import type { EntityInfo, Revision } from '$lib/types';
@@ -237,7 +238,9 @@
 	async function onsaved(r: { id: string; version: number; data: Record<string, unknown> }) {
 		if (isNew) {
 			toasts.show(ENTITIES.created, 'success');
-			await goto(listHref);
+			// A new service has no one yet: stay on it and say so (a machine-only one needs no one).
+			const unoffered = type === 'service' && r.data.needs_provider !== false;
+			await goto(unoffered ? `${base}/e/service/${r.id}?unoffered=1` : listHref);
 			return;
 		}
 		version = r.version;
@@ -246,6 +249,8 @@
 		journal.reset(docOf(saved));
 		liveBase = live === null ? null : JSON.stringify(live);
 		toasts.show(ENTITIES.saved, 'success');
+		// The system may rewrite its own fields on a save (a new address clears a check).
+		if (Object.values(info?.schema?.properties ?? {}).some((f) => f.readOnly)) return reloadSaved();
 		void loadHistory();
 	}
 
@@ -307,8 +312,7 @@
 	const title = $derived.by(() => {
 		if (!info) return '';
 		if (isNew) return ENTITIES.newTitle(info.label);
-		const v = saved[info.title_field];
-		return typeof v === 'string' && v ? v : info.label;
+		return rowTitle(info, saved) ?? info.label;
 	});
 	/** Only the site's own pages have a live preview. */
 	const previewDraft = $derived(
@@ -349,6 +353,12 @@
 		{/snippet}
 	</PageHeader>
 
+	{#if type === 'service' && !isNew && page.url?.searchParams.has('unoffered')}
+		<p class="notice" role="status">
+			{ENTITIES.unofferedService}
+			<a href="{base}/e/provider_service/new">{ENTITIES.chooseWho}</a>
+		</p>
+	{/if}
 	{#if justPublished}
 		<p class="notice" role="status">
 			{PUBLISH.published}

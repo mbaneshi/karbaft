@@ -293,7 +293,14 @@ async fn status_with_unreadable_or_malformed_offsite_is_none_and_200() {
     let unreadable = dir.path().join("unreadable.json");
     std::fs::write(&unreadable, r#"{"sent_at":"t","sites":[]}"#).unwrap();
     std::fs::set_permissions(&unreadable, std::fs::Permissions::from_mode(0o000)).unwrap();
-    for p in [&malformed, &unreadable] {
+    let mut cases = vec![&malformed];
+    // Root reads a file whatever its mode, so that case cannot be set up.
+    if std::fs::read(&unreadable).is_ok() {
+        eprintln!("skipped: the unreadable case, this user can read a 0000 file");
+    } else {
+        cases.push(&unreadable);
+    }
+    for p in cases {
         let extra = format!("offsite_status = \"{}\"\n", p.display());
         let a = app_with(
             config(&k, &extra),

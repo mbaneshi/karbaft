@@ -21,6 +21,8 @@ export interface FieldSchema {
 	'x-labels'?: string[];
 	/** Internal: kept and saved, never shown. */
 	'x-hidden'?: boolean;
+	/** Written by the system: takes no input, and an enum gets a list column. */
+	readOnly?: boolean;
 	/** Shown only while every named field holds the given value. */
 	'x-show-when'?: Record<string, unknown>;
 	/** The id of a row of this entity type (`x-ref`): a searchable picker, the title in lists. */
@@ -247,6 +249,13 @@ export interface ChangesetView {
 	from_file?: boolean;
 }
 
+/** One line of `GET /v1/agent/conversations`; `updated_at` is the last message's time. */
+export interface ConversationSummary {
+	id: string;
+	title: string;
+	updated_at: string;
+}
+
 export interface ChatMessage {
 	role: string;
 	content: string;
@@ -266,6 +275,8 @@ export interface ChatReply {
 	conversation_id: string;
 	reply: string;
 	changeset_id: string | null;
+	/** Records this turn proposed (a new product, a changed question); each waits in the inbox. */
+	proposal_ids?: string[];
 	/** The reply's view, when the turn asked for views and the assistant showed one. */
 	view?: ViewNode | null;
 	/** How much of an attached document the turn carried. */

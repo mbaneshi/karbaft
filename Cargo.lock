@@ -2008,6 +2008,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "karb-module-content"
+version = "0.1.0"
+dependencies = [
+ "karb-core",
+ "schemars",
+ "serde",
+ "serde_json",
+ "tokio",
+]
+
+[[package]]
 name = "karb-module-crm"
 version = "0.1.0"
 dependencies = [
@@ -2070,6 +2081,7 @@ name = "karb-module-leads"
 version = "0.1.0"
 dependencies = [
  "karb-core",
+ "karb-module-crm",
  "schemars",
  "serde",
  "serde_json",
@@ -2151,6 +2163,7 @@ dependencies = [
  "schemars",
  "serde",
  "serde_json",
+ "sha2 0.11.3",
  "takumi",
  "tokio",
 ]
@@ -2165,6 +2178,7 @@ dependencies = [
  "karb-module-appointments",
  "karb-module-blocks",
  "karb-module-cad",
+ "karb-module-content",
  "karb-module-crm",
  "karb-module-faq",
  "karb-module-fleet",

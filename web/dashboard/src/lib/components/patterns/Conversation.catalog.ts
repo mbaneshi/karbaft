@@ -40,10 +40,10 @@ export const entry: CatalogEntry = {
 	id: 'conversation',
 	kind: 'pattern',
 	surface: 'dashboard',
-	version: '1.0.0',
+	version: '1.4.0',
 	title: 'گفت‌وگو با دستیار',
 	summary:
-		'The conversation with the assistant: messages (the person on the start side, the assistant on the end side), example requests while it is empty, a "thinking" line while a turn runs, an error panel, and the message box (Enter sends, Shift+Enter is a new line). A turn that proposes a change hands its changeset id to the screen, which shows the proposal where it fits: the assistant screen as a card, the page editor in its preview frame. The conversation never approves anything itself. On a site whose assistant runs on the engine a person can attach one document to a message; its text is read for that turn only.',
+		'The conversation with the assistant: messages (the person on the start side, the assistant on the end side), example requests while it is empty, a "thinking" line with the seconds passed while a turn runs, an error panel, and the message line (Enter sends, Shift+Enter is a new line; on a touch screen Enter is a new line and the button sends). On the screen variant the line stays at the bottom once there is a message; on a narrow screen the key hint is for a screen reader only. The box grows with its text and stays usable while a turn runs; a message that failed comes back into it. A turn that proposes a change hands its changeset id to the screen, which shows the proposal where it fits: the assistant screen as a card, the page editor in its preview frame. The conversation never approves anything itself. On a site whose assistant runs on the engine a person can attach one document to a message; its text is read for that turn only.',
 	component: Conversation,
 	props: [
 		{ name: 'idPrefix', type: 'string', doc: "Default 'agent'. Element ids are `${idPrefix}-message` and `${idPrefix}-conversation`." },
@@ -56,6 +56,9 @@ export const entry: CatalogEntry = {
 		{ name: 'views', type: 'boolean', doc: 'Default false. True: each turn says it can draw a view, and a reply that carries one gets it under its text (pattern `answer-view`): the newest drawn, each older one behind a button.' },
 		{ name: 'busy / count', type: 'boolean / number (bindable)', doc: 'A turn is running; how many messages are visible.' },
 		{ name: 'onproposal', type: '(changesetId: string) => void | Promise<void>', doc: 'Called when a turn proposes a change.' },
+		{ name: 'under / placed', type: 'Snippet<[changesetId]> / string[] (bindable)', doc: 'With `under`, a proposal is drawn under the reply that made it; `placed` names those. The pair is kept in sessionStorage beside the conversation id (`<storageKey>.proposals`: ids and a position, no text).' },
+		{ name: 'records / placedRecords', type: 'Snippet<[proposalIds]> / string[] (bindable)', doc: 'With `records`, the records a reply proposed are drawn under it; kept the same way, ids only.' },
+		{ name: 'open(id) / current', type: '(id) => Promise<boolean> / string | null (bindable)', doc: 'Shows an earlier conversation and carries on in it; `current` is the one on screen.' },
 		{ name: 'startOver()', type: 'method', doc: 'Forgets the conversation and its stored id.' }
 	],
 	variants: ['screen', 'panel'],
@@ -88,7 +91,7 @@ export const entry: CatalogEntry = {
 	phone: 'One column; bubbles take up to 90 % of the width; the example buttons are full width and wrap; the send button keeps the touch size.',
 	motion: { none: 'Static.', full: 'Static; only the kit button spinner while a turn runs.' },
 	permissions: ['agent:chat', 'page:read (with a page context)', 'storage:read and storage:write (to attach a document)'],
-	keyboard: 'Tab reaches each example (Enter fills the box and focuses it), then the message box, the file button where documents are taken, and the send button. In the box Enter sends and Shift+Enter starts a new line.',
+	keyboard: 'Tab reaches each example (Enter fills the box and focuses it), then the file button where documents are taken, the message box and the send button. In the box Enter sends and Shift+Enter starts a new line (touch: Enter is a new line). Focus stays in the box after sending.',
 	fixtures: [
 		{ id: 'empty', label: 'گفت‌وگوی خالی با نمونه‌ها', props: { idPrefix: 'cv-empty', label: 'گفت‌وگوی خالی' } },
 		{ id: 'page', label: 'گفت‌وگو دربارهٔ یک صفحه', props: { idPrefix: 'cv-page', label: 'گفت‌وگو دربارهٔ صفحه', variant: 'panel', examples: PAGE_EXAMPLES, initial: TALK } },

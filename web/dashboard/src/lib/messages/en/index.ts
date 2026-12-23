@@ -32,6 +32,7 @@ export const BASE_PROBLEMS: Record<string, string> = {
 	'document.no_room': 'There is not enough free memory to read a file now. Try again later.',
 	'document.busy': 'Other files are being read right now. Try again in a moment.',
 	'agent.conversation_not_found': 'This conversation was not found.',
+	'agent.paused': 'The assistant is paused. Send your message again once it is running.',
 	'ai.off': "AI is switched off in this site's settings.",
 	'ai.no_local_model': 'This site uses a local model only, and no local model is set up yet.',
 	'block.not_found': 'This block was not found.',

@@ -12,8 +12,12 @@ const HREFS: Record<StepKey, string> = {
 	privacy: '/e/page/p2',
 	bale: '/settings/notify',
 	alerts: '/settings/notify',
+	permit: '/settings/chrome',
 	phone: '/account',
-	first_post: '/e/post/new'
+	first_product: '/shop/products/new',
+	first_post: '/e/post/new',
+	sample_text: '/e/page/p3',
+	booking_hours: '/appointments/settings'
 };
 const ORDER: StepKey[] = ['name', 'contact', 'logo', 'privacy', 'bale', 'first_post'];
 
@@ -41,6 +45,25 @@ describe('onboarding checklist', () => {
 		expect(onconfirm).toHaveBeenCalledWith('name');
 		// The privacy text asks for a stronger word.
 		expect(screen.getByRole('button', { name: new RegExp(`^${T.keepPrivacy}\\s*${T.steps.privacy}`) })).toBeInTheDocument();
+	});
+
+	it('lists each place that still holds sample text, a link to its editor', () => {
+		const places = [
+			{ title: 'تماس با ما', href: '/e/page/p3' },
+			{ title: '', href: '/settings/chrome' }
+		];
+		const list: OnboardingStep[] = [{ key: 'sample_text', done: false, review: true, href: '/e/page/p3', skippable: false, places }];
+		render(OnboardingChecklist, { steps: list, onconfirm: vi.fn(), remember: false });
+		expect(screen.getByRole('link', { name: 'تماس با ما' })).toHaveAttribute('href', '/admin/e/page/p3');
+		expect(screen.getByRole('link', { name: T.settingsPlaces['/settings/chrome'] })).toHaveAttribute('href', '/admin/settings/chrome');
+		expect(screen.queryByRole('link', { name: new RegExp(`^${T.review}`) })).toBeNull();
+		expect(screen.getByRole('button', { name: new RegExp(`^${T.keep}`) })).toBeInTheDocument();
+	});
+
+	it('asks the owner to say the booking hours are right', () => {
+		const list: OnboardingStep[] = [{ key: 'booking_hours', done: false, review: true, href: '/appointments/settings', skippable: false }];
+		render(OnboardingChecklist, { steps: list, onconfirm: vi.fn(), remember: false });
+		expect(screen.getByRole('button', { name: new RegExp(`^${T.keepBooking}`) })).toBeInTheDocument();
 	});
 
 	it('says so when keeping a sample fails, and offers no keep without a handler', async () => {

@@ -7,7 +7,7 @@ export const entry: CatalogEntry = {
 	id: 'entity-form',
 	kind: 'pattern',
 	surface: 'dashboard',
-	version: '1.1.0',
+	version: '1.2.0',
 	title: 'فرم موجودیت',
 	summary:
 		"Creates or edits one entity through its own commands. Fields come from the description (kit controls: text, number, rial, Jalali date, select, toggle) or from a JSON schema (SchemaForm); the server's field errors appear under each field, a summary is announced and focus moves to the first field to fix.",

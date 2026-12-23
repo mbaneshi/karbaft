@@ -1,5 +1,5 @@
 /**
- * The carousel screen's model: a list of pages, each a title, a body and a
+ * The carousel screen's model (a page of a template is `template.ts`): a list of pages, each a title, a body and a
  * background colour, read from a composition and written back as ops.
  *
  * In the document a page's title sits on the track `title`, its body on the
@@ -9,10 +9,12 @@
  * as a whole on the version this screen last saw.
  */
 
+import { contentOf, emptyPage, type Filled, filledOf, propsOf, type TemplateContent } from './template';
+
 export interface Item {
 	id: string;
 	at: { page: number } | { start: number; duration: number };
-	content: { type: 'text'; text: string } | { type: 'media'; asset: string } | { type: 'template'; template: string };
+	content: { type: 'text'; text: string } | { type: 'media'; asset: string } | TemplateContent;
 	props?: Record<string, unknown>;
 }
 export interface Track {
@@ -41,6 +43,8 @@ export interface Page {
 	/** The ids of the stored items; absent until the page is saved. */
 	titleId?: string;
 	bodyId?: string;
+	/** Set on a page made from a template; its one item is `titleId`, on the title track. */
+	tpl?: Filled;
 }
 
 export const TITLE_TRACK = 'title';
@@ -74,11 +78,22 @@ export function inkOn(background: string): string {
 const pageOf = (i: Item) => ('page' in i.at ? i.at.page : -1);
 const textOf = (i?: Item) => (i && i.content.type === 'text' ? i.content.text : '');
 
+/** True when the carousel is made of template pages. */
+export const isTemplate = (doc: Composition) => doc.tracks.some((t) => t.items.some((i) => i.content.type === 'template'));
+
 /**
  * True when this screen can edit the document: paged, only the two tracks it
  * knows, only text on them, and one item a page on each.
  */
 export function editable(doc: Composition): boolean {
+	if (isTemplate(doc)) {
+		const items = doc.tracks.flatMap((t) => t.items.map((i) => ({ t, i })));
+		return (
+			doc.kind === 'paged' &&
+			items.every(({ t, i }) => t.id === TITLE_TRACK && i.content.type === 'template' && filledOf(i.content) !== null) &&
+			new Set(items.map(({ i }) => pageOf(i))).size === items.length
+		);
+	}
 	return (
 		doc.kind === 'paged' &&
 		doc.tracks.every((t) => {
@@ -115,6 +130,8 @@ export function pagesOf(doc: Composition): Page[] {
 	return Array.from({ length: count }, (_, n) => {
 		const t = titles.get(n);
 		const b = bodies.get(n);
+		const tpl = t?.content.type === 'template' ? filledOf(t.content, t.props) : null;
+		if (t && tpl) return { key: `t:${t.id}`, title: '', body: '', background: SERVER_BACKGROUND, titleId: t.id, tpl };
 		return {
 			// Ids are unique in a document, and the prefix names which id it is.
 			key: t ? `t:${t.id}` : b ? `b:${b.id}` : `gap:${n}`,
@@ -129,6 +146,7 @@ export function pagesOf(doc: Composition): Page[] {
 
 /** A new page after `pages`, in the colour of the last one. `unique` tells it from every other new page. */
 export function newPage(pages: Page[], unique: string): Page {
+	if (pages.some((p) => p.tpl)) return { key: `new:${unique}`, title: '', body: '', background: SERVER_BACKGROUND, tpl: emptyPage() };
 	return { key: `new:${unique}`, title: '', body: '', background: pages.at(-1)?.background ?? FIRST_BACKGROUND };
 }
 
@@ -155,13 +173,13 @@ export function withIds(doc: Composition, pages: Page[]): Page[] {
 		taken.add(id);
 		return id;
 	};
-	return pages.map((p, n) => ({ ...p, titleId: p.titleId ?? fresh('t', p, n), bodyId: p.bodyId ?? fresh('b', p, n) }));
+	return pages.map((p, n) => ({ ...p, titleId: p.titleId ?? fresh('t', p, n), bodyId: p.tpl ? undefined : (p.bodyId ?? fresh('b', p, n)) }));
 }
 
 /** `doc` with the two tracks this screen writes, as it stands after a save. */
 export function withTracks(doc: Composition): Composition {
 	const missing = [TITLE_TRACK, BODY_TRACK].filter((id) => !doc.tracks.some((t) => t.id === id));
-	return missing.length === 0 ? doc : { ...doc, tracks: [...doc.tracks, ...missing.map((id) => ({ id, kind: 'visual' as const, items: [] }))] };
+	return isTemplate(doc) || missing.length === 0 ? doc : { ...doc, tracks: [...doc.tracks, ...missing.map((id) => ({ id, kind: 'visual' as const, items: [] }))] };
 }
 
 /**
@@ -172,7 +190,8 @@ export function withTracks(doc: Composition): Composition {
  */
 export function opsFor(doc: Composition, before: Page[], after: Page[]): Op[] {
 	const ops: Op[] = [];
-	for (const track of [TITLE_TRACK, BODY_TRACK]) {
+	const needed = isTemplate(doc) ? [TITLE_TRACK] : [TITLE_TRACK, BODY_TRACK];
+	for (const track of needed) {
 		if (!doc.tracks.some((t) => t.id === track)) ops.push({ op: 'add_track', id: track, kind: 'visual' });
 	}
 	const kept = new Set(after.map((p) => p.key));
@@ -185,6 +204,20 @@ export function opsFor(doc: Composition, before: Page[], after: Page[]): Op[] {
 	const named = withIds(doc, after);
 	after.forEach((p, n) => {
 		const old = was.get(p.key);
+		if (p.tpl) {
+			const id = named[n].titleId!;
+			const content = contentOf(p.tpl);
+			if (!p.titleId) {
+				ops.push({ op: 'add_item', track: TITLE_TRACK, item: { id, at: { page: n }, content, props: propsOf(p.tpl) } });
+				return;
+			}
+			if (old && old.n !== n) ops.push({ op: 'place_item', id, at: { page: n } });
+			const oldTpl = old?.p.tpl;
+			if (!oldTpl) return;
+			if (JSON.stringify(content) !== JSON.stringify(contentOf(oldTpl))) ops.push({ op: 'set_content', id, content });
+			if (JSON.stringify(propsOf(p.tpl)) !== JSON.stringify(propsOf(oldTpl))) ops.push({ op: 'set_props', id, set: propsOf(p.tpl) });
+			return;
+		}
 		const background = p.background.toLowerCase();
 		const ink = inkOn(background);
 		const recoloured = !old || old.p.background.toLowerCase() !== background;
@@ -209,7 +242,7 @@ export function opsFor(doc: Composition, before: Page[], after: Page[]): Op[] {
  * What this screen knows of a page's picture: the picture is asked for again
  * only when this changes, so an edit of one page draws that page alone.
  */
-export const stampOf = (p: Page, load: number) => JSON.stringify([load, p.background.toLowerCase(), p.title, p.body]);
+export const stampOf = (p: Page, load: number) => JSON.stringify([load, p.background.toLowerCase(), p.title, p.body, p.tpl]);
 
 /** The address of a page's server-drawn picture; it stays the same, and the browser revalidates by its tag. */
 export const previewPath = (id: string, page: number) => `/v1/studio/compositions/${encodeURIComponent(id)}/pages/${page}/preview`;

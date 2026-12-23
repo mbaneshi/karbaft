@@ -7,6 +7,7 @@
 import type { Problem } from '$lib/api';
 import { bilingual } from '$lib/i18n';
 import * as en from './en/index';
+import { stoppedReply } from './agent';
 import CODES from './field-codes.json';
 
 export { rial } from './format';
@@ -46,6 +47,7 @@ const BASE_PROBLEMS: Record<string, string> = bilingual<Record<string, string>>(
 	'document.no_room': 'الان جای کافی برای خواندن فایل نیست. کمی بعد دوباره بفرستید.',
 	'document.busy': 'الان فایل‌های دیگری در حال خواندن است. کمی بعد دوباره بفرستید.',
 	'agent.conversation_not_found': 'این گفت‌وگو پیدا نشد.',
+	'agent.paused': 'دستیار فعلاً متوقف شده است. پس از راه‌اندازی دوباره، پیامتان را بفرستید.',
 	'ai.off': 'هوش مصنوعی در تنظیمات این سایت خاموش است.',
 	'ai.no_local_model': 'این سایت فقط از مدل محلی استفاده می‌کند و مدل محلی هنوز راه‌اندازی نشده است.',
 	'block.not_found': 'این بلوک پیدا نشد.',
@@ -74,6 +76,7 @@ const PROBLEMS: Record<string, string> = Object.assign(
 const PROBLEM_FALLBACK = bilingual('خطایی رخ داد. دوباره امتحان کنید.', en.PROBLEM_FALLBACK);
 
 export function problemMessage(p: Problem): string {
+	if (p.code === 'agent.paused' && p.unfinished) return stoppedReply(p.charged_rial);
 	return (p.code !== undefined && PROBLEMS[p.code]) || PROBLEM_FALLBACK;
 }
 

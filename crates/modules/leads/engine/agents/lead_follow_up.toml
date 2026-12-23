@@ -4,7 +4,7 @@ role = "lead_follow_up"
 model_class = "writer"
 node = "hub"
 tools = ["lead.followup.check", "lead.read", "lead.followup.send"]
-max_turns = 3
+max_turns = 2
 per_run_usd = 0.05
 # `lead.read` returns the slug of the page the form was on, which a visitor
 # supplied.

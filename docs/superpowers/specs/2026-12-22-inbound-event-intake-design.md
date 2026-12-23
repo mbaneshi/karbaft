@@ -55,9 +55,9 @@ A fake provider drives the contract suite. Adapters live in `crates/providers/`;
 
 ### 3.4 Storage and retention
 
-A table `inbound_event`: id, provider, event id, received time, status (`new`, `done`, `failed`), the raw body, and the job key. Unique on (provider, event id).
+A table `inbound_event`: id, provider, event id, received time, status (`new`, `done`, `failed`), the raw body, and the job key. Unique on (provider, account, event id): the account names which of the site's accounts at the provider the event is for (a bot, a page, a linked device), so a replaced or second account never shares ids with the first. An event id names one delivery; a provider that batches events in one request gives one id for the request, and a provider that reports a payment puts the status into the id. A `failed` event may still be recorded as `done` by a later retry; a `done` one never changes. The id, the account and the body have length limits, and the table refuses anything over them.
 
-- The raw body is personal data. It is erased 7 days after receipt (long enough for retries), and the row is kept 30 days so the de-duplication key outlives the replay window and the retry horizon. Both numbers are settings with these defaults.
+- The raw body is personal data and is hidden in the data browser. Erasing a person from the site does not reach these bodies: they expire by themselves, 7 days after receipt (long enough for retries), and the row is kept 30 days so the de-duplication key outlives the replay window and the retry horizon. Both numbers are settings with these defaults.
 - Customer messages inside bodies follow the RFC section 3.7: audit on export, redaction before any model call, untrusted as instructions.
 - The retention sweep gains this table; the deletion event carries no payload.
 

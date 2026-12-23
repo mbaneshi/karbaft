@@ -5,7 +5,7 @@ import { request } from './core';
  * fixed order; `href` is a dashboard path without the `/admin` base. A skip is
  * the browser's own business, so the server only says which step may be skipped.
  */
-export type StepKey = 'name' | 'contact' | 'logo' | 'privacy' | 'bale' | 'alerts' | 'phone' | 'first_post';
+export type StepKey = 'name' | 'contact' | 'logo' | 'privacy' | 'bale' | 'alerts' | 'phone' | 'first_product' | 'first_post' | 'sample_text' | 'booking_hours' | 'permit';
 
 export interface OnboardingStep {
 	key: StepKey;
@@ -18,6 +18,8 @@ export interface OnboardingStep {
 	review?: boolean;
 	href: string;
 	skippable: boolean;
+	/** Where the sample text is (`sample_text` only); an empty title is a settings screen, named by its `href`. */
+	places?: { title: string; href: string }[];
 }
 
 export interface Onboarding {

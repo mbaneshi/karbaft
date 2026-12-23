@@ -1,0 +1,73 @@
+{
+  "id": "steps-fixture",
+  "version": 1,
+  "layout": true,
+  "modules": [],
+  "pages": [
+    {
+      "slug": "home",
+      "title": "خانه",
+      "published": true,
+      "doc": {
+        "sections": [
+          {
+            "blocks": [
+              {
+                "id": "steps4",
+                "type": "steps",
+                "props": {
+                  "label": "از اول تا تحویل",
+                  "items": [
+                    {
+                      "title": "گفت‌وگو",
+                      "text": "نیازتان را می‌شنویم و می‌گوییم چه چیز لازم است."
+                    },
+                    {
+                      "title": "طراحی",
+                      "text": "نمونهٔ سایت شما را با رنگ و حال کسب‌وکارتان می‌سازیم."
+                    },
+                    {
+                      "title": "راه‌اندازی",
+                      "text": "سایت روی نشانی خودتان باز می‌شود."
+                    },
+                    {
+                      "title": "مراقبت",
+                      "text": "هر ماه آن را می‌بینیم و کوچک‌کوچک بهتر می‌کنیم."
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ],
+  "theme": {
+    "preset": "custom",
+    "primary": "#243B53",
+    "accent": "#2F7D6D",
+    "type_pair": "vazirmatn-system",
+    "roundness": "soft",
+    "density": "comfortable",
+    "motion": "subtle",
+    "derivation_version": 1,
+    "palette": {
+      "tones": {
+        "tone-1": "#16241d",
+        "tone-2": "#8b2566",
+        "tone-3": "#2b37ee",
+        "tone-4": "#7a1f2e",
+        "tone-5": "#0e4e58",
+        "tone-6": "#E8A33D"
+      }
+    }
+  },
+  "site": {
+    "name": "نمونهٔ قاب",
+    "tagline": "یک صفحه با دو قاب",
+    "primary_color": "#243B53",
+    "show_tagline": false
+  },
+  "posts": []
+}

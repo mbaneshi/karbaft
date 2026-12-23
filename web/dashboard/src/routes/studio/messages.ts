@@ -53,12 +53,32 @@ export const STUDIO = bilingual(
 		downloadFailed: 'دریافت نشد:',
 		allFiles: 'همهٔ فایل‌ها',
 
+		template: 'قالب',
+		blank: 'خالی',
+		tip: 'نکته (پنج صفحهٔ آماده)',
+		tipHint: 'پنج صفحه با یک نمونهٔ مناسب کار شما ساخته می‌شود؛ نوشته‌ها را عوض کنید و خروجی بگیرید. نام، نشان و رنگ‌ها از سایت خودتان است.',
+		size: 'اندازه',
+		post: 'پست (۱۰۸۰ در ۱۳۵۰)',
+		story: 'استوری (۱۰۸۰ در ۱۹۲۰)',
+		slot: (name: string) => ({ title: 'عنوان', subtitle: 'زیرعنوان', body: 'متن', source: 'منبع' })[name] ?? name,
+		sourceHint: 'این صفحه عدد دارد؛ اگر منبعی دارید بنویسید. خالی ماندنش مانعی ندارد.',
+		ground: (name: string) => ({ page: 'رنگ صفحهٔ سایت', primary: 'رنگ اصلی سایت', accent: 'رنگ تأکید سایت' })[name] ?? name,
+		drawing: 'طرح',
+		drawingName: (name: string) => ({ none: 'بدون طرح', message: 'پیام', booking: 'تلفن و تقویم', waiting: 'اتاق انتظار', tooth: 'دندان', checkup: 'معاینهٔ دندان' })[name] ?? name,
+		pageNumber: 'شمارهٔ صفحه',
+		slotRefused: (code: string) =>
+			code === 'studio.slot.uncovered' ? 'نویسه‌ای دارد که قلم آن را ندارد (مثل پیکان یا شکلک). آن را بردارید.' : 'در جای خودش جا نمی‌شود. کوتاه‌ترش کنید.',
+
 		/** Why a page could not be drawn, by the server's code. */
 		renderError: (code?: string) =>
 			({
 				'studio.render.uncovered': 'در متن این صفحه نویسه‌ای هست که قلم آن را ندارد (مثل پیکان یا شکلک). آن را بردارید.',
 				'studio.render.overflow': 'متن این صفحه در تصویر جا نمی‌شود. کوتاه‌ترش کنید.',
 				'studio.render.page_budget': 'متن این صفحه بیشتر از اندازهٔ یک تصویر است. کوتاه‌ترش کنید.',
+				'studio.render.slot_overflow': 'یکی از نوشته‌های این صفحه جا نمی‌شود. کوتاه‌ترش کنید.',
+				'studio.render.slot_uncovered': 'در این صفحه نویسه‌ای هست که قلم آن را ندارد. آن را بردارید.',
+				'studio.render.site': 'نام یا نشانی سایت در جای خودش جا نمی‌شود.',
+				'studio.render.logo': 'نشان سایت به صورت تصویر خوانده نشد. آن را دوباره بارگذاری کنید.',
 				'server.busy': 'سرور مشغول است؛ چند لحظهٔ دیگر دوباره امتحان کنید.',
 				'studio.render.unsupported': 'این صفحه چیزی دارد که هنوز رسم نمی‌شود.',
 				'studio.render.no_such_page': 'این صفحه دیگر وجود ندارد.',

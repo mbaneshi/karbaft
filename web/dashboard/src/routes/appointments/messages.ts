@@ -9,6 +9,17 @@ export const APPT = bilingual({
 	settings: 'تنظیمات نوبت‌دهی',
 	/** The full list of bookings (the `booking` entity), one click from the day view. */
 	allBookings: 'همهٔ نوبت‌ها',
+	allIntro: 'نوبت‌ها به ترتیب زمان.',
+	ahead: 'پیشِ رو',
+	past: 'گذشته',
+	search: 'جست‌وجو در همهٔ نوبت‌ها',
+	noneAhead: 'هنوز نوبتی برای روزهای پیشِ رو ثبت نشده است.',
+	nonePast: 'هنوز نوبتی نگذشته است.',
+	col: { day: 'روز', time: 'ساعت', name: 'نام', service: 'خدمت', provider: 'با', status: 'وضعیت', code: 'کد پیگیری', updated: 'آخرین تغییر' },
+	next: 'نوبت‌های پیشِ رو',
+	waiting: (n: string) => `${n} نوبت منتظر تأیید است`,
+	more: (n: string) => `${n} نوبت دیگر در ۷ روز آینده`,
+	goTo: (day: string) => `رفتن به ${day}`,
 	newBooking: 'نوبت جدید',
 	today: 'امروز',
 	previousDay: 'روز قبل',
@@ -79,7 +90,12 @@ export const HOURS = bilingual({
 	confirm: 'بله، ذخیره شود',
 	saved: 'ساعت کاری ذخیره شد.',
 	invalid: 'ساعت‌ها را بررسی کنید: هر بازه باید پس از شروع تمام شود، دقیقه‌ها مضرب ۵ باشند و دو بازه روی هم نیفتند.',
-	replaces: (names: string) => `ساعت‌های جداگانهٔ این افراد جایگزین می‌شود: ${names}`,
+	others: (name: string) => `پزشکان دیگر ساعت دیگری دارند؛ این‌جا فقط ساعت ${name} عوض می‌شود.`,
+	closes: (days: string, name: string) => `${days} برای ${name} بسته می‌شود`,
+	opens: (days: string, name: string) => `${days} برای ${name} باز می‌شود`,
+	moves: (name: string, days: string, from: string, to: string) => `${name}، ${days}: ${from} می‌شود ${to}`,
+	between: (start: string, end: string) => `${start} تا ${end}`,
+	and: ' و ',
 	outside: (n: string) => `${n} نوبتِ ثبت‌شده بیرون از این ساعت‌هاست. لغو نمی‌شوند و سر جایشان می‌مانند.`,
 	noDoctors: 'اول پزشک را اضافه کنید.',
 	closed: (days: string) => `${days} تعطیل ثبت شده است و وقتی نشان داده نمی‌شود. اگر آن روز کار می‌کنید، اول آن را از «روزهای تعطیل» بردارید و ذخیره کنید؛ اگر فقط برای یک پزشک تعطیل است، در مشخصات همان پزشک.`,
@@ -90,7 +106,7 @@ export const HOURS = bilingual({
 	toOverrides: 'استثناها',
 	toRules: 'ساعت‌های کاری تاریخ‌دار',
 	pageText: 'متن «ساعت کاری» روی صفحه‌های سایت جداگانه است؛ آن را هم همین‌طور بنویسید.',
-	toSettings: 'تنظیمات سایت'
+	toPages: 'صفحه‌ها'
 }, EN_HOURS);
 
 /** Copy for the switches page. */

@@ -1,0 +1,321 @@
+#!/usr/bin/env bash
+# karb-host-renew: renew the host's three programs together (the agent, the
+# job runner, karb-ctl), keeping the old files beside the new ones, and put
+# them back with one command. Run as root, before the control room is
+# upgraded. See deploy/README.md, "Renewing a host's programs".
+#
+#   karb-host-renew --check <dir>   say what runs and what would change
+#   karb-host-renew <dir>           renew from <dir>
+#   karb-host-renew --back <stamp>  put the files of that renewal back
+#
+# <dir> holds karb-agent (the release's binary), karb-job-runner and karb-ctl,
+# and may hold a SHA256SUMS that names them.
+# The KARB_* variables are for the tests.
+set -euo pipefail
+umask 022
+
+R=${KARB_RENEW_ROOT:-}
+SYSTEMCTL=${KARB_SYSTEMCTL:-systemctl}
+RUNUSER=${KARB_RUNUSER:-runuser}
+# Longer than the agent units' RestartSec, so a crash loop shows.
+SETTLE=${KARB_SETTLE:-15}
+NAMES=(karb-agent karb-job-runner karb-ctl)
+
+die() {
+	echo "karb-host-renew: $*" >&2
+	exit 1
+}
+target() {
+	case $1 in
+	karb-agent) echo "$R/usr/local/bin/$1" ;;
+	*) echo "$R/usr/local/sbin/$1" ;;
+	esac
+}
+# The record of what was kept for a renewal.
+record() { echo "$R/usr/local/sbin/karb-host-renew.before-$1.sha256"; }
+# The agent's unit that runs here; empty when none does.
+unit() {
+	local u
+	for u in karb-agent karb-agent-outbound; do
+		if "$SYSTEMCTL" is-active --quiet "$u.service"; then
+			echo "$u.service"
+			return
+		fi
+	done
+}
+short() {
+	if [[ -f $1 ]]; then sha256sum -- "$1" | cut -c1-12; else echo missing; fi
+}
+
+# --- is this file what it should be ------------------------------------------
+# A program's word size, byte order and machine, from its ELF header.
+machine_of() {
+	local h
+	h=$(head -c 20 -- "$1" 2>/dev/null | od -An -tx1 | tr -d ' \n')
+	[[ ${h:0:8} == 7f454c46 && ${#h} == 40 ]] || return 1
+	echo "${h:8:4}${h:36:4}"
+}
+# fits <name> <file>: a program for this machine, or the script of that name.
+fits() {
+	local want have
+	if [[ $1 == karb-agent ]]; then
+		have=$(machine_of "$2") || die "$2 is not a program"
+		want=$(machine_of "$(target karb-agent)") || want=$have
+		[[ $have == "$want" ]] || die "$2 is a program for another machine"
+	else
+		[[ $(sed -n 2p -- "$2") == "# $1:"* ]] || die "$2 is not the $1 script"
+		bash -n "$2" || die "$2 is not a whole script"
+	fi
+}
+# The release's checksums, when they lie beside the files.
+sums_agree() {
+	local dir=$1 n want listed=0
+	[[ -e $dir/SHA256SUMS ]] || return 0
+	for n in "${NAMES[@]}"; do
+		want=$(awk -v n="$n" '{ f = $2; sub(/^[*]/, "", f); sub(/^[.]\//, "", f); if (f == n) print $1 }' "$dir/SHA256SUMS")
+		if [[ -z $want ]]; then
+			echo "note: SHA256SUMS does not name $n"
+			continue
+		fi
+		[[ $(sha256sum -- "$dir/$n" | cut -d' ' -f1) == "$want" ]] || die "$dir/$n is not the file SHA256SUMS names. Nothing was changed"
+		listed=$((listed + 1))
+	done
+	((listed > 0)) || die "$dir/SHA256SUMS names none of the three files. Nothing was changed"
+}
+# The installed backup unit, and the one karb-ctl will install at an upgrade.
+backup_units() {
+	local f
+	for f in "$R/etc/systemd/system/karb-backup@.service" "$R/usr/local/lib/karb/units/karb-backup@.service"; do
+		[[ ! -f $f ]] || echo "$f"
+	done
+}
+has_backup_files() {
+	grep -qw backup-files <<<"$(grep -m1 -E '^status \|' "$1")"
+}
+# fits_units <karb-ctl>: refuses one that lacks a command a backup unit
+# calls: every site's backup would fail under it.
+fits_units() {
+	local u
+	while IFS= read -r u; do
+		grep -qs 'karb-ctl backup-files' "$u" || continue
+		has_backup_files "$1" ||
+			die "$1 has no backup-files command, which $u calls: every backup would fail. Nothing was changed"
+	done < <(backup_units)
+}
+backups_note() {
+	local u
+	has_backup_files "$1" || return 0
+	while IFS= read -r u; do
+		grep -qs 'karb-ctl backup-files' "$u" ||
+			echo "note: $u saves the database only. To save the files too: deploy/rollout-backup, from a clean checkout of the release"
+	done < <(backup_units)
+}
+new_files_fit() {
+	local dir=$1 n
+	for n in "${NAMES[@]}"; do
+		[[ -f $dir/$n && ! -L $dir/$n ]] || die "no file $dir/$n"
+	done
+	sums_agree "$dir"
+	for n in "${NAMES[@]}"; do
+		fits "$n" "$dir/$n"
+	done
+	fits_units "$dir/karb-ctl"
+}
+
+# --- the agent ----------------------------------------------------------------
+as_agent() { "$RUNUSER" -u karb-agent -- "$@"; }
+self_test() { as_agent "$1" --config "$R/etc/karb-agent/agent.toml" self-test; }
+restart_unit() {
+	# systemd refuses a unit that was restarted too often in a short while.
+	"$SYSTEMCTL" reset-failed "$1" 2>/dev/null || true
+	"$SYSTEMCTL" restart "$1"
+}
+# Running, and still the same process once a crash loop would have shown.
+starts_and_stays() {
+	local before
+	restart_unit "$1" || return 1
+	before=$("$SYSTEMCTL" show -p NRestarts --value "$1")
+	sleep "$SETTLE"
+	"$SYSTEMCTL" is-active --quiet "$1" &&
+		[[ $("$SYSTEMCTL" show -p NRestarts --value "$1") == "$before" ]]
+}
+
+# --- changing files -----------------------------------------------------------
+# One at a time, and never beside a running job or a running karb-ctl.
+LOCKED=''
+lock() {
+	command -v flock >/dev/null || die 'flock (util-linux) is needed'
+	mkdir -p "$R/usr/local/lib/karb"
+	exec 8>>"$R/usr/local/lib/karb/.lock"
+	flock -n 8 || die 'karb-ctl or another renewal is running: run this again when it is done'
+	if [[ -d $R/var/lib/karb-agent ]]; then
+		exec 9>>"$R/var/lib/karb-agent/runner.lock"
+		flock -n 9 || die 'a job is running (a site is being built or changed): run this again when it is done'
+	fi
+	LOCKED=1
+}
+unstage() {
+	local n
+	for n in "${NAMES[@]}"; do
+		rm -f -- "$(target "$n").next"
+	done
+}
+# Each file takes its place by a rename: never a half-written program.
+swap() {
+	local n t
+	for n in "${NAMES[@]}"; do
+		t=$(target "$n")
+		mv -f -- "$t.next" "$t"
+	done
+}
+# restore <stamp>: every file of that renewal back, as it was. By link and
+# rename, so it needs no free space.
+restore() {
+	local stamp=$1 n t
+	for n in "${NAMES[@]}"; do
+		t=$(target "$n")
+		[[ -f $t.before-$stamp ]] || die "no file $t.before-$stamp"
+	done
+	for n in "${NAMES[@]}"; do
+		t=$(target "$n")
+		[[ ! $t -ef $t.before-$stamp ]] || continue
+		rm -f -- "$t.next"
+		ln -- "$t.before-$stamp" "$t.next"
+		mv -f -- "$t.next" "$t"
+	done
+}
+
+# While files are changing: whatever ends this script, one whole set is left.
+UNDER_WAY='' UNIT='' WHY=''
+undo() {
+	local code=$?
+	trap '' INT TERM HUP PIPE
+	if [[ -n $UNDER_WAY ]]; then
+		local stamp=$UNDER_WAY
+		UNDER_WAY=''
+		restore "$stamp"
+		echo "karb-host-renew: $WHY" >&2 || true
+		if ! restart_unit "$UNIT" || ! "$SYSTEMCTL" is-active --quiet "$UNIT"; then
+			echo "karb-host-renew: $UNIT did not restart: see systemctl status $UNIT" >&2 || true
+		fi
+		((code)) || code=1
+	fi
+	[[ -z $LOCKED ]] || unstage
+	exit "$code"
+}
+
+check() {
+	local dir=$1 n old new u link packs=0
+	new_files_fit "$dir"
+	u=$(unit)
+	echo "agent unit: ${u:-none is running}"
+	for n in "${NAMES[@]}"; do
+		old=$(short "$(target "$n")")
+		new=$(short "$dir/$n")
+		if [[ $old == "$new" ]]; then
+			echo "$n: $old, unchanged"
+		else
+			echo "$n: $old -> $new"
+		fi
+	done
+	# Not renewed here, but a new site is only as new as these.
+	link=$(readlink -- "$R/usr/local/lib/karb/releases/new-sites" || true)
+	echo "release for new sites: ${link##*/}"
+	if [[ -d $R/usr/local/share/karb/packs ]]; then
+		packs=$(find "$R/usr/local/share/karb/packs/" -mindepth 2 -maxdepth 2 -name demo.json | wc -l)
+	fi
+	echo "packs with sample data: $packs"
+	backups_note "$dir/karb-ctl"
+}
+
+renew() {
+	local dir=$1 n t stamp changed='' agent
+	new_files_fit "$dir"
+	lock
+	UNIT=$(unit)
+	[[ -n $UNIT ]] || die 'no agent is running here: install it first (deploy/README.md, "Host agent")'
+	for n in "${NAMES[@]}"; do
+		t=$(target "$n")
+		[[ -f $t ]] || die "$t is not installed: this renews, it does not install"
+		cmp -s -- "$dir/$n" "$t" || changed=1
+	done
+	# A second run must not keep the new files as the way back.
+	if [[ -z $changed ]]; then
+		echo "nothing to renew: all three files are already these"
+		return
+	fi
+	for n in "${NAMES[@]}"; do
+		t=$(target "$n")
+		rm -f -- "$t.next"
+		cp -- "$dir/$n" "$t.next"
+		chmod 0755 -- "$t.next"
+	done
+	# The new agent proves itself before anything is replaced.
+	agent=$(target karb-agent).next
+	as_agent "$agent" --version >/dev/null || die 'the new agent does not run here. Nothing was changed'
+	self_test "$agent" || die 'the new agent failed its self-test. Nothing was changed'
+	while :; do
+		stamp=$(date -u +%Y%m%d-%H%M%S)
+		[[ -e $(record "$stamp") || -e $(target karb-agent).before-$stamp ]] || break
+		sleep 1
+	done
+	for n in "${NAMES[@]}"; do
+		t=$(target "$n")
+		ln -- "$t" "$t.before-$stamp"
+	done
+	for n in "${NAMES[@]}"; do
+		sha256sum -- "$(target "$n").before-$stamp"
+	done >"$(record "$stamp")"
+	echo "to go back: karb-host-renew --back $stamp"
+	WHY='the renewal did not finish: the old files are back'
+	UNDER_WAY=$stamp
+	swap
+	self_test "$(target karb-agent)" || die 'the new agent failed its self-test'
+	starts_and_stays "$UNIT" || die "$UNIT did not stay running"
+	UNDER_WAY=''
+	echo "renewed, $UNIT restarted. To go back:"
+	echo "  karb-host-renew --back $stamp"
+	backups_note "$(target karb-ctl)"
+}
+
+back() {
+	local stamp=$1 n f u
+	[[ $stamp =~ ^[0-9]{8}-[0-9]{6}$ ]] || die "not a stamp: $stamp"
+	lock
+	for n in "${NAMES[@]}"; do
+		f=$(target "$n").before-$stamp
+		[[ -f $f && ! -L $f ]] || die "no file $f"
+	done
+	[[ -f $(record "$stamp") ]] || die "no record of what was kept at $stamp. Nothing was changed"
+	sha256sum --check --quiet --strict "$(record "$stamp")" >/dev/null 2>&1 ||
+		die "a file kept at $stamp is no longer what was kept. Nothing was changed"
+	for n in "${NAMES[@]}"; do
+		fits "$n" "$(target "$n").before-$stamp"
+	done
+	fits_units "$(target karb-ctl).before-$stamp"
+	u=$(unit)
+	# A stopped agent has no active unit: restart whichever is enabled.
+	if [[ -z $u ]]; then
+		for u in karb-agent.service karb-agent-outbound.service; do
+			! "$SYSTEMCTL" is-enabled --quiet "$u" || break
+		done
+	fi
+	UNIT=$u
+	# A signal from here on finishes the way back.
+	WHY="interrupted: the files of $stamp are back all the same"
+	UNDER_WAY=$stamp
+	restore "$stamp"
+	UNDER_WAY=''
+	starts_and_stays "$u" || die "the files of $stamp are back, but $u did not stay running: see systemctl status $u"
+	echo "the files of $stamp are back, $u restarted"
+}
+
+[[ -n $R || $(id -u) == 0 ]] || die 'run as root'
+trap undo EXIT
+trap 'exit 130' INT TERM HUP
+case ${1:-} in
+--check) (($# == 2)) || die 'usage: karb-host-renew --check <dir>'; check "$2" ;;
+--back) (($# == 2)) || die 'usage: karb-host-renew --back <stamp>'; back "$2" ;;
+'' | -*) die 'usage: karb-host-renew [--check] <dir> | --back <stamp>' ;;
+*) (($# == 1)) || die 'usage: karb-host-renew <dir>'; renew "$1" ;;
+esac

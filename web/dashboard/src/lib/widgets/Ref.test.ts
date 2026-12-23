@@ -77,3 +77,24 @@ describe('Ref', () => {
 		expect(await screen.findByRole('alert')).toHaveTextContent(NETWORK_ERROR);
 	});
 });
+
+describe('Ref, a row that is switched off', () => {
+	it('comes last and says so', async () => {
+		const items = [
+			{ id: 'c1', version: 1, data: { name: 'پزشک دوم', active: false }, updated_at: null },
+			{ id: 'c2', version: 1, data: { name: 'پزشک اول', active: true }, updated_at: null }
+		];
+		vi.stubGlobal(
+			'fetch',
+			vi.fn(async (input: RequestInfo | URL) =>
+				json(new URL(String(input), 'http://x').pathname === '/v1/modules' ? MODULES : { items, next: null })
+			)
+		);
+		render(Ref, { id: 'f-off', label: 'مخاطب', field: { type: ['string', 'null'], 'x-ref': 'contact' }, value: null });
+		await vi.waitFor(() => expect(fetch).toHaveBeenCalledWith(expect.stringContaining('/v1/entities/contact?limit=20'), expect.anything()));
+		await fireEvent.input(screen.getByRole('combobox', { name: 'مخاطب' }), { target: { value: 'پزشک' } });
+		await vi.waitFor(() =>
+			expect(screen.getAllByRole('option', { hidden: true }).map((o) => o.textContent?.trim())).toEqual(['پزشک اول', `پزشک دوم (${UI.refOff})`])
+		);
+	});
+});
