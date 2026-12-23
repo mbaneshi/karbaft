@@ -79,6 +79,63 @@ pub struct Document {
     pub truncated: bool,
     /// For a PDF; other kinds have no pages of their own.
     pub pages: Option<Pages>,
+    /// What a reader of the text should know about what it holds.
+    pub notes: Vec<Note>,
+}
+
+/// Something of the file that was left out, or that a person looking at the
+/// file does not see and the text holds.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Note {
+    /// PDF pages with no text, only a picture or a drawing: not read.
+    PicturePages(usize),
+    /// Word: not read.
+    HeadersFooters,
+    /// Word footnotes and endnotes: not read.
+    Footnotes,
+    /// Word: not read.
+    Comments,
+    /// Excel: read.
+    HiddenSheets,
+    /// Excel rows or columns: read.
+    HiddenRows,
+}
+
+impl Note {
+    pub fn persian(self) -> String {
+        match self {
+            Self::PicturePages(n) => {
+                format!("{} صفحه عکس بود و خوانده نشد.", persian_number(n))
+            }
+            Self::HeadersFooters => "سرصفحه و پاصفحه خوانده نشد.".to_owned(),
+            Self::Footnotes => "پانویس‌ها خوانده نشد.".to_owned(),
+            Self::Comments => "یادداشت‌های کنار متن خوانده نشد.".to_owned(),
+            Self::HiddenSheets => "برگه‌های پنهان هم خوانده شد.".to_owned(),
+            Self::HiddenRows => "ردیف‌ها یا ستون‌های پنهان هم خوانده شد.".to_owned(),
+        }
+    }
+}
+
+impl fmt::Display for Note {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::PicturePages(n) => {
+                write!(f, "{n} page(s) were pictures only and were not read")
+            }
+            Self::HeadersFooters => f.write_str("headers and footers were not read"),
+            Self::Footnotes => f.write_str("footnotes were not read"),
+            Self::Comments => f.write_str("comments were not read"),
+            Self::HiddenSheets => f.write_str("hidden sheets were read too"),
+            Self::HiddenRows => f.write_str("hidden rows or columns were read too"),
+        }
+    }
+}
+
+fn persian_number(n: usize) -> String {
+    n.to_string()
+        .bytes()
+        .filter_map(|b| char::from_u32(u32::from('۰') + u32::from(b - b'0')))
+        .collect()
 }
 
 /// How much of a paged file the text comes from.
@@ -244,6 +301,7 @@ struct Output {
     room: usize,
     truncated: bool,
     pages: Option<Pages>,
+    notes: Vec<Note>,
     deadline: Instant,
 }
 
@@ -254,6 +312,7 @@ impl Output {
             room: max_chars,
             truncated: false,
             pages: None,
+            notes: Vec::new(),
             deadline,
         }
     }
@@ -287,6 +346,7 @@ impl Output {
             text: self.text.trim_end().to_string(),
             truncated: self.truncated,
             pages: self.pages,
+            notes: self.notes,
         }
     }
 }

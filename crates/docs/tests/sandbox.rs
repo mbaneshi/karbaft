@@ -18,7 +18,7 @@ fn main() {
     // The parent holds a secret the child must not see.
     assert!(std::env::var_os("PATH").is_some());
 
-    let tests: [(&str, fn()); 7] = [
+    let tests: [(&str, fn()); 9] = [
         ("a_normal_file_is_read", a_normal_file_is_read),
         ("a_stack_overflow_ends_only_the_child", stack_overflow),
         ("a_child_past_the_time_limit_is_killed", past_the_time_limit),
@@ -26,6 +26,14 @@ fn main() {
         ("the_child_has_no_environment_of_ours", environment),
         ("only_so_many_run_at_once", at_once),
         ("refusals_come_back_as_they_are", refusals),
+        (
+            "a_closed_output_does_not_free_the_clock",
+            output_closed_and_still_running,
+        ),
+        (
+            "a_place_is_taken_before_the_file",
+            places_are_taken_before_a_file_is_fetched,
+        ),
     ];
     for (name, test) in tests {
         test();
@@ -55,6 +63,7 @@ fn broken(_: &[u8], name: &str, _: &Limits) -> Result<Document, Refusal> {
         text,
         truncated: false,
         pages: None,
+        notes: Vec::new(),
     })
 }
 
@@ -143,6 +152,28 @@ fn at_once() {
         assert_eq!(got, Err(Refusal::Busy));
     });
     assert!(readers.read(b"x", "a.env", &slow).is_ok());
+}
+
+/// A child that says it is done and stays is not waited for past its time.
+fn output_closed_and_still_running() {
+    if !cfg!(unix) {
+        return;
+    }
+    let readers = Sandbox::new("/bin/sh", &["-c", "exec >&-; exec /bin/sleep 60"]);
+    let started = Instant::now();
+    let got = readers.read(b"x", "a.txt", &quick());
+    assert_eq!(got, Err(Refusal::TooSlow));
+    assert!(started.elapsed() < Duration::from_secs(20));
+}
+
+fn places_are_taken_before_a_file_is_fetched() {
+    let readers = sandbox("child");
+    let held: Vec<_> = (0..AT_ONCE).map(|_| readers.place().unwrap()).collect();
+    assert_eq!(readers.place().err(), Some(Refusal::Busy));
+    drop(held);
+    let place = readers.place().unwrap();
+    let got = place.read(b"abc", "a.txt", &Limits::default()).unwrap();
+    assert_eq!(got.text, "abc");
 }
 
 fn refusals() {

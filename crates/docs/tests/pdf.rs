@@ -1,6 +1,6 @@
 mod support;
 
-use karb_docs::{Document, Kind, Limits, Pages, Refusal, extract};
+use karb_docs::{Document, Kind, Limits, Note, Pages, Refusal, extract};
 use support::*;
 
 fn read(bytes: &[u8]) -> Result<Document, Refusal> {
@@ -260,4 +260,41 @@ fn the_pages_read_and_the_pages_there_are_are_told() {
 fn a_text_file_has_no_pages() {
     let got = extract(b"abc", Kind::Text, &Limits::default()).unwrap();
     assert_eq!(got.pages, None);
+}
+
+/// A file of text pages with a scanned page, a blank one and another scan.
+fn mixed() -> Vec<u8> {
+    use lopdf::{Object, Stream, dictionary};
+
+    let page = || vec![on_screen(&["a", "b"])];
+    let mut doc = lopdf::Document::load_mem(&pdf(&[page(), page(), page(), page()])).unwrap();
+    let image = doc.add_object(Stream::new(
+        dictionary! {
+            "Type" => "XObject", "Subtype" => "Image", "Width" => 8, "Height" => 8,
+            "ColorSpace" => "DeviceGray", "BitsPerComponent" => 8, "Filter" => "DCTDecode",
+        },
+        (0..=255u8).collect(),
+    ));
+    let drawn = b"q 500 0 0 700 40 60 cm /Im0 Do Q".to_vec();
+    for (number, content) in [(2, drawn.clone()), (3, Vec::new()), (4, drawn)] {
+        let id = doc.get_pages()[&number];
+        let content = doc.add_object(Stream::new(dictionary! {}, content));
+        let resources = dictionary! { "XObject" => dictionary! { "Im0" => image } };
+        let page = doc.get_dictionary_mut(id).unwrap();
+        page.set("Contents", content);
+        page.set("Resources", Object::Dictionary(resources));
+    }
+    let mut bytes = Vec::new();
+    doc.save_to(&mut bytes).unwrap();
+    bytes
+}
+
+#[test]
+fn pages_that_are_pictures_are_counted_and_said() {
+    let got = read(&mixed()).unwrap();
+    assert_eq!(got.text, "ab");
+    assert_eq!(got.notes, [Note::PicturePages(2)]);
+    assert_eq!(got.notes[0].persian(), "۲ صفحه عکس بود و خوانده نشد.");
+    let plain = read(&pdf(&[vec![on_screen(&["a"])]])).unwrap();
+    assert_eq!(plain.notes, []);
 }

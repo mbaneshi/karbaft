@@ -1,6 +1,6 @@
 mod support;
 
-use karb_docs::{Document, Kind, Limits, Refusal, detect, extract};
+use karb_docs::{Document, Kind, Limits, Note, Refusal, detect, extract};
 use support::*;
 
 fn read(bytes: &[u8], kind: Kind) -> Result<Document, Refusal> {
@@ -160,5 +160,55 @@ fn no_time_means_a_refusal() {
     assert_eq!(
         extract(&docx(&paragraph("a")), Kind::Docx, &limits),
         Err(Refusal::TooSlow)
+    );
+}
+
+#[test]
+fn the_parts_of_a_word_file_that_are_not_read_are_said() {
+    let part = |root: &str, words: &str| {
+        format!(
+            r#"<w:{root} xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">{}</w:{root}>"#,
+            paragraph(words)
+        )
+    };
+    let body = part("document", "body");
+    let header = part("hdr", "top");
+    let notes = part("footnotes", "below");
+    let comments = part("comments", "aside");
+    let file = zip_of(&[
+        ("word/document.xml", body.as_bytes()),
+        ("word/header1.xml", header.as_bytes()),
+        ("word/footnotes.xml", notes.as_bytes()),
+        ("word/comments.xml", comments.as_bytes()),
+    ]);
+    let got = read(&file, Kind::Docx).unwrap();
+    assert_eq!(got.text, "body");
+    assert_eq!(
+        got.notes,
+        [Note::HeadersFooters, Note::Footnotes, Note::Comments]
+    );
+    // Parts with no words of their own, as Word writes them, say nothing.
+    let empty = part("footnotes", "");
+    let file = zip_of(&[
+        ("word/document.xml", body.as_bytes()),
+        ("word/footnotes.xml", empty.as_bytes()),
+    ]);
+    assert_eq!(read(&file, Kind::Docx).unwrap().notes, []);
+}
+
+#[test]
+fn hidden_sheets_and_rows_that_are_read_are_said() {
+    let row = r#"<row r="1"><c r="A1" t="str"><v>seen</v></c></row>"#;
+    let hidden = r#"<row r="2" hidden="1"><c r="A2" t="str"><v>kept</v></c></row>"#;
+    let data = format!("{row}{hidden}");
+    let got = read(&xlsx(&[], &[("s", &data)]), Kind::Xlsx).unwrap();
+    assert!(got.text.contains("kept"));
+    assert_eq!(got.notes, [Note::HiddenRows]);
+    let file = xlsx(&[], &[("a", row), (r#"b" state="hidden"#, row)]);
+    let got = read(&file, Kind::Xlsx).unwrap();
+    assert_eq!(got.notes, [Note::HiddenSheets]);
+    assert_eq!(
+        read(&xlsx(&[], &[("s", row)]), Kind::Xlsx).unwrap().notes,
+        []
     );
 }
