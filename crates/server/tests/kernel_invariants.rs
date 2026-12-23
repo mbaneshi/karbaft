@@ -992,7 +992,18 @@ async fn prepare(w: &World, name: &str) -> Value {
         // Publishing by hand (#388): a channel and a published post.
         "content.post.send" => {
             create(w, "channel_profile").await;
-            json!({"post_id": content_post(w).await})
+            json!({"post_id": content_post(w).await, "post_version": 1})
+        }
+        "content.publication.claim" | "content.publication.finish" => {
+            create(w, "channel_profile").await;
+            let send = json!({"post_id": content_post(w).await, "post_version": 1});
+            run_owner(w, "content.post.send", send).await;
+            if name == "content.publication.claim" {
+                json!({})
+            } else {
+                let next = run_owner(w, "content.publication.claim", json!({})).await;
+                json!({"id": next["next"]["id"], "ending": "sent"})
+            }
         }
         "content.publication.list" => json!({}),
         // A post that was created published, told as its subscription tells it.

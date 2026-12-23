@@ -3,6 +3,11 @@
 //! record of every publication: who, when and which text. A post goes to a
 //! channel once. Nothing here sends by itself.
 //!
+//! A channel send is made at most once without a person: it is queued, marked
+//! `sending` before the call ([`Claim`]; the server makes the call) and ends
+//! `sent`, `refused` (the channel said no) or `unclear` (no answer says
+//! whether it went). Nothing is tried again by itself.
+//!
 //! Publishing on the website is the ordinary edit of the post. It is recorded
 //! from the change that published it ([`RecordSite`]), so the text is the
 //! text of that change, and publishing from the editor is recorded too.
@@ -10,7 +15,7 @@
 use karb_core::sdk::sqlx::{self, SqliteConnection};
 use karb_core::sdk::{
     Audit, Autonomy, Command, CommandError, Ctx, Db, Entity, FieldErrors, Module, ModuleBuilder,
-    SubscriptionDecl, Value, async_trait, json, outbox,
+    SubscriptionDecl, Value, async_trait, json,
 };
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -30,7 +35,8 @@ CREATE TABLE IF NOT EXISTS content_publication (
     text TEXT NOT NULL,
     sent_by TEXT NOT NULL,
     sent_at TEXT NOT NULL,
-    outbox_id TEXT,
+    status TEXT NOT NULL,
+    claimed_at TEXT,
     event_id TEXT UNIQUE
 );
 CREATE UNIQUE INDEX IF NOT EXISTS content_publication_bale
@@ -81,9 +87,8 @@ pub struct Publication {
     pub text: String,
     pub sent_by: String,
     pub sent_at: String,
-    /// For a channel: `pending`, `sent` or `failed`, as the outbox has it (a
-    /// failed send is retried from the failed messages list, not by sending
-    /// again). For the website: `published`.
+    /// For a channel: `queued`, `sending`, `sent`, `refused` or `unclear`.
+    /// For the website: `published`.
     pub state: String,
     /// For the website: the id of the change that published the post.
     pub event_id: Option<String>,
@@ -97,13 +102,12 @@ type Row = (
     String,
     String,
     String,
-    Option<String>,
+    String,
     Option<String>,
 );
 
 const SELECT: &str = "SELECT p.id, p.post_id, p.channel, p.handle, p.text, p.sent_by, p.sent_at, \
-    CASE p.channel WHEN 'site' THEN 'published' ELSE o.status END, p.event_id \
-    FROM content_publication p LEFT JOIN outbox o ON o.id = p.outbox_id";
+    p.status, p.event_id FROM content_publication p";
 
 fn publication(r: Row) -> Publication {
     Publication {
@@ -114,8 +118,7 @@ fn publication(r: Row) -> Publication {
         text: r.4,
         sent_by: r.5,
         sent_at: r.6,
-        // The outbox drops nothing it still has to send.
-        state: r.7.unwrap_or_else(|| "sent".to_owned()),
+        state: r.7,
         event_id: r.8,
     }
 }
@@ -132,6 +135,7 @@ fn invalid(path: &str, message: &str) -> CommandError {
 }
 
 struct StoredPost {
+    version: i64,
     published: bool,
     title: String,
     body: String,
@@ -144,17 +148,21 @@ impl StoredPost {
     }
 }
 
+/// `(version, published, title, body)` of a post.
+type PostRow = (i64, Option<bool>, Option<String>, Option<String>);
+
 async fn stored_post(conn: &mut SqliteConnection, id: &str) -> Result<StoredPost, CommandError> {
-    let row: Option<(Option<bool>, Option<String>, Option<String>)> = sqlx::query_as(
-        "SELECT json_extract(data, '$.published'), json_extract(data, '$.title'), \
+    let row: Option<PostRow> = sqlx::query_as(
+        "SELECT version, json_extract(data, '$.published'), json_extract(data, '$.title'), \
          json_extract(data, '$.body') FROM site_post WHERE id = ?",
     )
     .bind(id)
     .fetch_optional(conn)
     .await
     .map_err(other)?;
-    let (published, title, body) = row.ok_or(CommandError::EntityNotFound)?;
+    let (version, published, title, body) = row.ok_or(CommandError::EntityNotFound)?;
     Ok(StoredPost {
+        version,
         published: published == Some(true),
         title: title.unwrap_or_default(),
         body: body.unwrap_or_default(),
@@ -180,9 +188,19 @@ async fn sent_already(
 #[serde(deny_unknown_fields)]
 pub struct SendInput {
     pub post_id: String,
+    /// The post's version the person looked at; a changed post is not sent.
+    pub post_version: i64,
     /// What to send; without it, the post's title and body.
     #[serde(default)]
     pub text: Option<String>,
+    /// Send again after an `unclear` end, once the channel has been looked at.
+    #[serde(default)]
+    pub again: bool,
+}
+
+/// Whether an earlier publication leaves the post free to be sent.
+fn may_send(earlier: &Publication, again: bool) -> bool {
+    earlier.state == "refused" || (earlier.state == "unclear" && again)
 }
 
 /// The channel to use and the text to send, or why the post cannot go.
@@ -193,6 +211,12 @@ async fn prepare(
     let post = stored_post(conn, &input.post_id).await?;
     if !post.published {
         return Err(invalid("/post_id", "این نوشته هنوز منتشر نشده است."));
+    }
+    if post.version != input.post_version {
+        return Err(invalid(
+            "/post_version",
+            "نوشته تغییر کرده است؛ دوباره ببینید.",
+        ));
     }
     let handle: Option<String> = sqlx::query_scalar(
         "SELECT json_extract(data, '$.handle') FROM content_channel_profile \
@@ -228,7 +252,7 @@ pub struct SendPost {
 #[async_trait]
 impl Command for SendPost {
     const NAME: &'static str = "content.post.send";
-    const DESCRIPTION: &'static str = "Send a published post to the business's Bale channel, as text. It cannot be taken back. A post goes to a channel once.";
+    const DESCRIPTION: &'static str = "Send a published post to the business's Bale channel, as text. It cannot be taken back. A post goes to a channel once; after an unclear end, only with `again`.";
     const PERMISSION: &'static str = "content:publish";
     const AUTONOMY: Autonomy = Autonomy::Ask;
     type Input = SendInput;
@@ -236,18 +260,21 @@ impl Command for SendPost {
 
     async fn execute(&self, ctx: &Ctx, input: SendInput) -> Result<Value, CommandError> {
         let mut tx = self.db.write(Self::NAME).await?;
-        if let Some(p) = sent_already(tx.conn(), &input.post_id, "bale").await? {
+        let earlier = sent_already(tx.conn(), &input.post_id, "bale").await?;
+        if let Some(p) = &earlier
+            && !may_send(p, input.again)
+        {
             return Ok(json!({"already": true, "publication": p}));
         }
         let (handle, text) = prepare(tx.conn(), &input).await?;
-        let outbox_id = outbox::enqueue(tx.conn(), ctx, "bale", &handle, &text)
-            .await
-            .map_err(CommandError::Other)?;
-        let id = ctx.ids.new_id();
+        let id = earlier.map_or_else(|| ctx.ids.new_id(), |p| p.id);
         sqlx::query(
             "INSERT INTO content_publication \
-             (id, post_id, channel, handle, text, sent_by, sent_at, outbox_id) \
-             VALUES (?, ?, 'bale', ?, ?, ?, strftime('%Y-%m-%dT%H:%M:%fZ', ?), ?)",
+             (id, post_id, channel, handle, text, sent_by, sent_at, status) \
+             VALUES (?, ?, 'bale', ?, ?, ?, strftime('%Y-%m-%dT%H:%M:%fZ', ?), 'queued') \
+             ON CONFLICT (id) DO UPDATE SET handle = excluded.handle, text = excluded.text, \
+             sent_by = excluded.sent_by, sent_at = excluded.sent_at, status = 'queued', \
+             claimed_at = NULL",
         )
         .bind(&id)
         .bind(&input.post_id)
@@ -255,7 +282,6 @@ impl Command for SendPost {
         .bind(&text)
         .bind(&ctx.actor.sub)
         .bind(ctx.clock.now().to_rfc3339())
-        .bind(&outbox_id)
         .execute(tx.conn())
         .await
         .map_err(other)?;
@@ -276,7 +302,9 @@ impl Command for SendPost {
 
     async fn dry_run(&self, _ctx: &Ctx, input: SendInput) -> Result<Option<Value>, CommandError> {
         let mut read = self.db.read().await?;
-        if let Some(p) = sent_already(read.conn(), &input.post_id, "bale").await? {
+        if let Some(p) = sent_already(read.conn(), &input.post_id, "bale").await?
+            && !may_send(&p, input.again)
+        {
             return Ok(Some(json!({"before": p, "after": p})));
         }
         let (handle, text) = prepare(read.conn(), &input).await?;
@@ -318,6 +346,7 @@ fn published_by(before: Option<&str>, after: Option<&str>) -> Option<String> {
     }
     let field = |name: &str| after[name].as_str().unwrap_or("").to_owned();
     let post = StoredPost {
+        version: 0,
         published: true,
         title: field("title"),
         body: field("body"),
@@ -361,8 +390,8 @@ impl Command for RecordSite {
             let id = ctx.ids.new_id();
             let added = sqlx::query(
                 "INSERT OR IGNORE INTO content_publication \
-                 (id, post_id, channel, handle, text, sent_by, sent_at, event_id) \
-                 VALUES (?, ?, 'site', '', ?, ?, ?, ?)",
+                 (id, post_id, channel, handle, text, sent_by, sent_at, event_id, status) \
+                 VALUES (?, ?, 'site', '', ?, ?, ?, ?, 'published')",
             )
             .bind(&id)
             .bind(&input.entity_id)
@@ -390,6 +419,158 @@ impl Command for RecordSite {
         }
         tx.commit().await?;
         Ok(json!({ "recorded": recorded }))
+    }
+}
+
+/// How long a `sending` row waits for its answer before nobody will give it:
+/// longer than any provider's timeout.
+const ANSWER_WAIT_SECS: i64 = 120;
+
+const DELIVER_PERMISSION: &str = "content:deliver";
+
+async fn set_status(
+    tx: &mut karb_core::sdk::Tx,
+    ctx: &Ctx,
+    id: &str,
+    status: &str,
+    event: &str,
+) -> Result<(), CommandError> {
+    sqlx::query("UPDATE content_publication SET status = ? WHERE id = ?")
+        .bind(status)
+        .bind(id)
+        .execute(tx.conn())
+        .await
+        .map_err(other)?;
+    tx.audit(
+        ctx,
+        Audit {
+            entity_type: "content_publication",
+            entity_id: id,
+            event,
+            changed: &["status"],
+        },
+    )
+    .await
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct ClaimInput {}
+
+/// Takes the oldest queued send and marks it `sending`, committed before the
+/// call is made. A `sending` row nobody answered for ends `unclear` here.
+pub struct Claim {
+    db: Db,
+}
+
+#[async_trait]
+impl Command for Claim {
+    const NAME: &'static str = "content.publication.claim";
+    const DESCRIPTION: &'static str = "System only: take the next queued channel send.";
+    const PERMISSION: &'static str = DELIVER_PERMISSION;
+    const AUTONOMY: Autonomy = Autonomy::Never;
+    type Input = ClaimInput;
+    type Output = Value;
+
+    async fn execute(&self, ctx: &Ctx, _input: ClaimInput) -> Result<Value, CommandError> {
+        let now = ctx.clock.now().to_rfc3339();
+        let mut tx = self.db.write(Self::NAME).await?;
+        let lost: Vec<String> = sqlx::query_scalar(
+            "SELECT id FROM content_publication WHERE status = 'sending' \
+             AND unixepoch(?) - unixepoch(claimed_at) >= ?",
+        )
+        .bind(&now)
+        .bind(ANSWER_WAIT_SECS)
+        .fetch_all(tx.conn())
+        .await
+        .map_err(other)?;
+        for id in lost {
+            set_status(&mut tx, ctx, &id, "unclear", "content_publication.unclear").await?;
+        }
+        let next: Option<(String, String, String, String)> = sqlx::query_as(
+            "SELECT id, post_id, handle, text FROM content_publication \
+             WHERE status = 'queued' ORDER BY sent_at, id LIMIT 1",
+        )
+        .fetch_optional(tx.conn())
+        .await
+        .map_err(other)?;
+        let Some((id, post_id, handle, text)) = next else {
+            tx.commit().await?;
+            return Ok(json!({"next": null}));
+        };
+        // A post taken back while it waited does not go.
+        let published = match stored_post(tx.conn(), &post_id).await {
+            Ok(post) => post.published,
+            Err(CommandError::EntityNotFound) => false,
+            Err(e) => return Err(e),
+        };
+        if !published {
+            set_status(&mut tx, ctx, &id, "refused", "content_publication.refused").await?;
+            tx.commit().await?;
+            return Ok(json!({"next": null}));
+        }
+        sqlx::query("UPDATE content_publication SET claimed_at = ? WHERE id = ?")
+            .bind(&now)
+            .bind(&id)
+            .execute(tx.conn())
+            .await
+            .map_err(other)?;
+        set_status(&mut tx, ctx, &id, "sending", "content_publication.sending").await?;
+        tx.commit().await?;
+        Ok(json!({"next": {"id": id, "handle": handle, "text": text}}))
+    }
+}
+
+/// How a send ended.
+#[derive(Debug, Clone, Copy, Deserialize, Serialize, JsonSchema)]
+#[serde(rename_all = "lowercase")]
+pub enum Ending {
+    Sent,
+    Refused,
+    Unclear,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct FinishInput {
+    pub id: String,
+    pub ending: Ending,
+}
+
+pub struct Finish {
+    db: Db,
+}
+
+#[async_trait]
+impl Command for Finish {
+    const NAME: &'static str = "content.publication.finish";
+    const DESCRIPTION: &'static str = "System only: record how a channel send ended.";
+    const PERMISSION: &'static str = DELIVER_PERMISSION;
+    const AUTONOMY: Autonomy = Autonomy::Never;
+    type Input = FinishInput;
+    type Output = Value;
+
+    async fn execute(&self, ctx: &Ctx, input: FinishInput) -> Result<Value, CommandError> {
+        let (status, event) = match input.ending {
+            Ending::Sent => ("sent", "content_publication.sent"),
+            Ending::Refused => ("refused", "content_publication.refused"),
+            Ending::Unclear => ("unclear", "content_publication.unclear"),
+        };
+        let mut tx = self.db.write(Self::NAME).await?;
+        let waiting: Option<String> = sqlx::query_scalar(
+            "SELECT id FROM content_publication \
+             WHERE id = ? AND status IN ('sending', 'unclear')",
+        )
+        .bind(&input.id)
+        .fetch_optional(tx.conn())
+        .await
+        .map_err(other)?;
+        let done = waiting.is_some();
+        if done {
+            set_status(&mut tx, ctx, &input.id, status, event).await?;
+        }
+        tx.commit().await?;
+        Ok(json!({ "done": done }))
     }
 }
 
@@ -452,6 +633,8 @@ impl Module for Content {
         m.setup(SETUP);
         m.command_with(|db| SendPost { db });
         m.command_with(|db| RecordSite { db });
+        m.command_with(|db| Claim { db });
+        m.command_with(|db| Finish { db });
         m.command_with(|db| ListPublications { db });
         m.on(on_post("content.post.created", "post.created"));
         m.on(on_post("content.post.updated", "post.updated"));

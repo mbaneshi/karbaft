@@ -32,7 +32,31 @@ async fn channel(site: &TestSite, enabled: bool) {
 }
 
 fn send(id: &str) -> karb_core::sdk::Value {
-    json!({"post_id": id})
+    json!({"post_id": id, "post_version": 1})
+}
+
+async fn status(site: &TestSite) -> String {
+    let list = site
+        .run("content.publication.list", json!({}))
+        .await
+        .unwrap();
+    list["items"][0]["state"].as_str().unwrap().to_owned()
+}
+
+async fn claim(site: &TestSite) -> karb_core::sdk::Value {
+    site.run("content.publication.claim", json!({}))
+        .await
+        .unwrap()["next"]
+        .clone()
+}
+
+async fn finish(site: &TestSite, id: &karb_core::sdk::Value, ending: &str) {
+    site.run(
+        "content.publication.finish",
+        json!({"id": id, "ending": ending}),
+    )
+    .await
+    .unwrap();
 }
 
 #[tokio::test]
@@ -40,27 +64,22 @@ async fn a_press_queues_the_post_once_and_records_it() {
     let site = site().await;
     channel(&site, true).await;
     let id = post(&site, "a", true).await;
-    assert!(site.outbox().await.is_empty(), "nothing leaves by itself");
+    assert!(claim(&site).await.is_null(), "nothing leaves by itself");
 
     let out = site.run("content.post.send", send(&id)).await.unwrap();
     assert_eq!(out["already"], json!(false));
-    assert_eq!(
-        site.outbox().await,
-        vec![(
-            "bale".to_owned(),
-            "@ourshop".to_owned(),
-            "عنوان\n\nمتن نوشته".to_owned()
-        )]
-    );
+    assert!(site.outbox().await.is_empty(), "never through the outbox");
 
-    // A second press sends nothing, whatever text it carries.
+    // A second press queues nothing, whatever it carries.
     let again = site
-        .run("content.post.send", json!({"post_id": id, "text": "دیگر"}))
+        .run(
+            "content.post.send",
+            json!({"post_id": id, "post_version": 1, "text": "دیگر", "again": true}),
+        )
         .await
         .unwrap();
     assert_eq!(again["already"], json!(true));
     assert_eq!(again["publication"]["id"], out["publication"]["id"]);
-    assert_eq!(site.outbox().await.len(), 1);
 
     let list = site
         .run("content.publication.list", json!({"post_id": id}))
@@ -72,8 +91,16 @@ async fn a_press_queues_the_post_once_and_records_it() {
     assert_eq!(item["handle"], "@ourshop");
     assert_eq!(item["text"], "عنوان\n\nمتن نوشته");
     assert_eq!(item["sent_by"], json!(site.owner().sub));
-    assert_eq!(item["state"], "pending");
+    assert_eq!(item["state"], "queued");
     assert!(item["sent_at"].as_str().is_some_and(|t| !t.is_empty()));
+
+    let next = claim(&site).await;
+    assert_eq!(next["handle"], "@ourshop");
+    assert_eq!(next["text"], "عنوان\n\nمتن نوشته");
+    assert_eq!(status(&site).await, "sending");
+    assert!(claim(&site).await.is_null(), "taken once");
+    finish(&site, &next["id"], "sent").await;
+    assert_eq!(status(&site).await, "sent");
 }
 
 #[tokio::test]
@@ -82,11 +109,76 @@ async fn the_owners_own_text_is_what_goes_and_what_is_recorded() {
     channel(&site, true).await;
     let id = post(&site, "a", true).await;
     let out = site
-        .run("content.post.send", json!({"post_id": id, "text": "کوتاه"}))
+        .run(
+            "content.post.send",
+            json!({"post_id": id, "post_version": 1, "text": "کوتاه"}),
+        )
         .await
         .unwrap();
     assert_eq!(out["publication"]["text"], "کوتاه");
-    assert_eq!(site.outbox().await[0].2, "کوتاه");
+    assert_eq!(claim(&site).await["text"], "کوتاه");
+}
+
+#[tokio::test]
+async fn only_an_unclear_send_needs_again_and_a_refused_one_does_not() {
+    let site = site().await;
+    channel(&site, true).await;
+    let id = post(&site, "a", true).await;
+    let resend = json!({"post_id": id, "post_version": 1, "again": true});
+    for (ending, plain_press_sends) in [("refused", true), ("unclear", false)] {
+        site.run("content.post.send", resend.clone()).await.unwrap();
+        let next = claim(&site).await;
+        finish(&site, &next["id"], ending).await;
+        assert_eq!(status(&site).await, ending);
+        assert!(claim(&site).await.is_null(), "nothing is tried by itself");
+        let out = site.run("content.post.send", send(&id)).await.unwrap();
+        assert_eq!(out["already"], json!(!plain_press_sends), "{ending}");
+        if plain_press_sends {
+            let next = claim(&site).await;
+            finish(&site, &next["id"], "unclear").await;
+        }
+    }
+    let out = site.run("content.post.send", resend).await.unwrap();
+    assert_eq!(out["already"], json!(false));
+    assert_eq!(status(&site).await, "queued");
+}
+
+#[tokio::test]
+async fn a_send_nobody_answered_for_ends_unclear() {
+    let site = site().await;
+    channel(&site, true).await;
+    let id = post(&site, "a", true).await;
+    site.run("content.post.send", send(&id)).await.unwrap();
+    assert!(!claim(&site).await.is_null());
+    // The process stopped here: the row is as the claim left it, long ago.
+    sqlx::query("UPDATE content_publication SET claimed_at = '2020-01-01T00:00:00+00:00'")
+        .execute(site.pool())
+        .await
+        .unwrap();
+    assert!(claim(&site).await.is_null());
+    assert_eq!(status(&site).await, "unclear");
+}
+
+#[tokio::test]
+async fn a_changed_post_is_not_sent_and_one_taken_back_does_not_go() {
+    let site = site().await;
+    channel(&site, true).await;
+    let id = post(&site, "a", true).await;
+    let err = site
+        .run(
+            "content.post.send",
+            json!({"post_id": id, "post_version": 2}),
+        )
+        .await
+        .unwrap_err();
+    assert_eq!(err.code(), "validation.failed");
+    site.run("content.post.send", send(&id)).await.unwrap();
+    sqlx::query("UPDATE site_post SET data = json_set(data, '$.published', json('false'))")
+        .execute(site.pool())
+        .await
+        .unwrap();
+    assert!(claim(&site).await.is_null());
+    assert_eq!(status(&site).await, "refused");
 }
 
 #[tokio::test]
@@ -103,15 +195,15 @@ async fn a_post_that_cannot_go_is_refused_and_nothing_is_queued() {
     channel(&site, true).await;
     for input in [
         send(&draft),
-        json!({"post_id": ready, "text": "  "}),
-        json!({"post_id": ready, "text": "ا".repeat(4097)}),
+        json!({"post_id": ready, "post_version": 1, "text": "  "}),
+        json!({"post_id": ready, "post_version": 1, "text": "ا".repeat(4097)}),
     ] {
         let err = site.run("content.post.send", input).await.unwrap_err();
         assert_eq!(err.code(), "validation.failed");
     }
     let err = site.run("content.post.send", send("nope")).await;
     assert!(matches!(err, Err(CommandError::EntityNotFound)));
-    assert!(site.outbox().await.is_empty());
+    assert!(claim(&site).await.is_null());
 }
 
 #[tokio::test]
@@ -128,5 +220,5 @@ async fn an_agent_and_a_visitor_cannot_send() {
         .run_as(&site.visitor(), "content.post.send", send(&id))
         .await;
     assert!(err.is_err());
-    assert!(site.outbox().await.is_empty());
+    assert!(claim(&site).await.is_null());
 }
