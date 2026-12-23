@@ -388,6 +388,7 @@ const PUBLIC_ROWS: &[(&str, Visitors)] = &[
     ("crm_opportunity", Visitors::None),
     ("crm_outreach_draft", Visitors::None),
     ("crm_outreach_settings", Visitors::None),
+    ("crm_site_audit", Visitors::None),
     ("faq_item", Visitors::Flag("published")),
     ("fleet_customer_site", Visitors::None),
     ("fleet_site_request", Visitors::None),
