@@ -94,6 +94,28 @@ enum Command {
         #[command(subcommand)]
         command: TranslationsCommand,
     },
+    /// The contract a shell is built against: commands, records, views.
+    Contract {
+        #[command(subcommand)]
+        command: ContractCommand,
+    },
+}
+
+#[derive(Subcommand)]
+enum ContractCommand {
+    /// Write this build's contract as JSON, from a fresh empty site: the
+    /// same for every site on this build. Needs no config.
+    Export {
+        /// Write to this file; standard output when left out.
+        #[arg(long)]
+        out: Option<PathBuf>,
+    },
+    /// Compare this build's contract with an older export. Prints what a
+    /// client built for the older one would lose; exits 1 if anything.
+    Check {
+        #[arg(long)]
+        against: PathBuf,
+    },
 }
 
 #[derive(Subcommand)]
@@ -596,6 +618,35 @@ async fn main() -> anyhow::Result<()> {
         Command::Translations {
             command: TranslationsCommand::Missing { config, lang },
         } => translations_missing(config, lang).await,
+        Command::Contract {
+            command: ContractCommand::Export { out },
+        } => {
+            let text = serde_json::to_string_pretty(&contract_now().await?)? + "\n";
+            match out {
+                Some(path) => std::fs::write(&path, text)
+                    .with_context(|| format!("writing {}", path.display()))?,
+                None => print!("{text}"),
+            }
+            Ok(())
+        }
+        Command::Contract {
+            command: ContractCommand::Check { against },
+        } => {
+            let text = std::fs::read_to_string(&against)
+                .with_context(|| format!("reading {}", against.display()))?;
+            let old: serde_json::Value = serde_json::from_str(&text)
+                .with_context(|| format!("{} is not JSON", against.display()))?;
+            let lost = karb_server::contract::breaking(&old, &contract_now().await?);
+            if lost.is_empty() {
+                eprintln!("compatible: nothing in {} is lost", against.display());
+                return Ok(());
+            }
+            for line in &lost {
+                println!("{line}");
+            }
+            eprintln!("{} breaking change(s)", lost.len());
+            std::process::exit(1);
+        }
     }
 }
 
@@ -614,6 +665,28 @@ async fn translations_missing(config: PathBuf, lang: String) -> anyhow::Result<(
     let rows = karb_server::translations_view::missing(&state, lang).await?;
     println!("{}", serde_json::to_string_pretty(&rows)?);
     Ok(())
+}
+
+/// This build's contract, read from a fresh site in a temporary folder
+/// (every module, no provider), which is removed afterwards.
+async fn contract_now() -> anyhow::Result<serde_json::Value> {
+    // Always a new folder with a random name, removed when `dir` is dropped.
+    let dir = tempfile::Builder::new()
+        .prefix("karb-contract-")
+        .tempdir()?;
+    async {
+        let mut modules: Vec<Box<dyn karb_core::module::Module>> =
+            vec![Box::new(karb_core::site::SiteModule)];
+        modules.extend(karb_modules::all());
+        let caps = karb_server::app::capabilities(&Config::minimal(dir.path()))?;
+        let state =
+            karb_server::app::build_state(Config::minimal(dir.path()), modules, caps).await?;
+        let doc = karb_server::contract::export(&state);
+        state.pool.close().await;
+        state.read_pool.close().await;
+        anyhow::Ok(doc)
+    }
+    .await
 }
 
 /// `karb translations import`: as the operator, holding only
