@@ -8,6 +8,16 @@ channel is a second act by a person.
 server does not have: `content.draft.brief`, `content.post.publish_new`,
 `faq_item.find` and `service.find` must be there first.
 
+The workflows ask each read for public rows (`rows = "public"`), which needs
+record types that say which rows are public (#997). Before that is on the
+server, do not install them.
+
+## Going back a version
+
+`approval_ttl_hours` is a new workflow key, and an older program refuses the
+whole engine configuration that holds it. Before going back, remove the two
+`content_post_*.toml` workflow files from `<data_dir>/engine/workflows/`.
+
 ## The files
 
 | File | What it holds |

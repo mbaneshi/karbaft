@@ -20,6 +20,7 @@ use karb_core::sdk::{
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
+pub mod claims;
 pub mod draft;
 pub mod refusal;
 mod request;
