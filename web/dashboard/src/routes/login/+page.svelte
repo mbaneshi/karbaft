@@ -173,6 +173,7 @@
 				{/if}
 			{/snippet}
 		</Tabs>
+		<p class="forgot">{LOGIN.forgot}</p>
 	</section>
 </main>
 
@@ -198,6 +199,10 @@
 	}
 	.intro {
 		margin: 0.25rem 0 var(--space-gap-stack);
+		color: var(--color-text-muted);
+	}
+	.forgot {
+		margin: var(--space-gap-stack) 0 0;
 		color: var(--color-text-muted);
 	}
 	.error,

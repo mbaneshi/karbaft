@@ -4,6 +4,7 @@
 	import { base } from '$app/paths';
 	import { page } from '$app/state';
 	import { listEntities } from '$lib/api/entities';
+	import { may } from '$lib/session.svelte';
 	import { modules } from '$lib/api/modules';
 	import { NETWORK_ERROR, Problem } from '$lib/api';
 	import { Button, EmptyState, ErrorPanel, Link, PageHeader, Skeleton, TextField } from '$lib/components';
@@ -42,6 +43,7 @@
 	const statusField = $derived(info?.schema?.properties?.status as { enum?: string[]; 'x-labels'?: string[] } | undefined);
 	const only = $derived(statusField?.enum?.includes(wanted) ? wanted : '');
 	const guide = $derived(guideFor(`/e/${type}`));
+	const writes = $derived(may(`${type}:write`));
 
 	$effect(() => {
 		const t = type;
@@ -189,7 +191,7 @@
 		if (e.code === 'Slash') {
 			e.preventDefault();
 			document.getElementById('entity-search')?.focus();
-		} else if (e.code === 'KeyN') {
+		} else if (e.code === 'KeyN' && writes) {
 			e.preventDefault();
 			void goto(`${base}/e/${type}/new`);
 		}
@@ -215,8 +217,10 @@
 {:else}
 	<PageHeader title={info.label_plural} description={ENTITIES.intros[type] ?? guide?.why ?? ENTITIES.intro(info.label_plural)}>
 		{#snippet actions()}
-			{#if type === 'page'}<NewFromTemplate />{/if}
-			<Button variant="primary" icon="plus" onclick={() => goto(`${base}/e/${type}/new`)}>{ENTITIES.create(info!.label)}</Button>
+			{#if writes}
+				{#if type === 'page'}<NewFromTemplate />{/if}
+				<Button variant="primary" icon="plus" onclick={() => goto(`${base}/e/${type}/new`)}>{ENTITIES.create(info!.label)}</Button>
+			{/if}
 		{/snippet}
 	</PageHeader>
 
@@ -243,7 +247,7 @@
 				icon="empty"
 			>
 				{#snippet action()}
-					<Button variant="primary" icon="plus" onclick={() => goto(`${base}/e/${type}/new`)}>{ENTITIES.createFirst(info!.label)}</Button>
+					{#if writes}<Button variant="primary" icon="plus" onclick={() => goto(`${base}/e/${type}/new`)}>{ENTITIES.createFirst(info!.label)}</Button>{/if}
 				{/snippet}
 			</EmptyState>
 		{/if}

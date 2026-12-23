@@ -29,6 +29,7 @@ export const menu: MenuDecl = ({ entities }) =>
 			return {
 				label: e.label_plural,
 				href: `/e/${e.type}`,
+				permission: `${e.type}:read`,
 				icon: entityIcon(e),
 				order: typeof order === 'number' ? order : 20,
 				section: entitySection(e),

@@ -923,6 +923,7 @@ async fn build_parts(
         commands: scan_commands.clone(),
         tz: config.tz(),
     });
+    crate::colleagues::ensure_roles(&pool).await?;
     commands.register(crate::colleagues::EndTurns);
     let mut declared = modules.subscriptions();
     declared.extend(crate::colleagues::subscriptions());

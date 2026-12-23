@@ -21,7 +21,8 @@ export const LOGIN = {
 		`That password is not right. You can try ${left} more time${left === 1 ? '' : 's'}.`,
 	username: 'Username',
 	password: 'Password',
-	submit: 'Sign in'
+	submit: 'Sign in',
+	forgot: 'Forgot your password? Ask the site owner for a new sign-in link.'
 };
 
 export const PROBLEMS: Record<string, string> = {
