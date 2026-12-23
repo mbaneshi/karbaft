@@ -960,3 +960,27 @@ async fn a_claim_never_keeps_a_card_number() {
         .await;
     assert!(out.is_err(), "{out:?}");
 }
+
+#[tokio::test]
+async fn a_total_that_is_no_longer_true_is_not_taken() {
+    let st = store().await;
+    let shown = |total: i64| format!("other=1;{}={total};", st.courier);
+    let send = async |total: i64| {
+        let token = token();
+        let mut form = order(&st, &token);
+        form["quoted"] = json!(shown(total));
+        intake(&st, form).await
+    };
+    for total in [9_599_999, 960_000, 0] {
+        assert_eq!(
+            codes(send(total).await.unwrap_err()),
+            [("/data/quoted".to_owned(), "price".to_owned())]
+        );
+    }
+    assert_eq!(orders(&st).await, 0);
+    let id = send(9_600_000).await.unwrap();
+    let row = data(&st, &id).await;
+    // A refused send takes no order number.
+    assert_eq!(row["number"], 1001);
+    assert_eq!(row["quoted"], "");
+}

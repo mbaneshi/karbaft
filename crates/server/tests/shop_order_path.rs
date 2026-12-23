@@ -274,6 +274,10 @@ async fn filled(t: &T, items: &str) -> (String, Vec<(&'static str, String)>) {
         ("website", String::new()),
         ("items", items.to_owned()),
         ("key", key),
+        (
+            "quoted",
+            after(&page, "name=\"quoted\" value=\"").to_owned(),
+        ),
         ("name", "خریدار آزمایشی".to_owned()),
         ("mobile", "09121234567".to_owned()),
         ("province", "فارس".to_owned()),
@@ -506,6 +510,62 @@ async fn the_sum_is_the_same_in_the_cart_at_checkout_and_on_the_order() {
             order.contains(&format!("<dd>{sum}</dd>")),
             "{name}: {order}"
         );
+    }
+}
+
+/// A price or a delivery price that changed while the form was open: the
+/// buyer is shown the new total and sends the form again.
+#[tokio::test]
+async fn a_changed_price_is_confirmed_by_the_buyer_first() {
+    let t = setup(true).await;
+    for (table, command_name, price, total) in [
+        (
+            "shop_shop_product",
+            "shop_product.update",
+            3_000_000,
+            "۶۶۰٬۰۰۰ تومان",
+        ),
+        (
+            "shop_shop_delivery_method",
+            "shop_delivery_method.update",
+            800_000,
+            "۶۸۰٬۰۰۰ تومان",
+        ),
+    ] {
+        let (action, mut fields) = filled(&t, "case:2").await;
+        fields.push(("agree", "1".to_owned()));
+        let before = order_rows(&t).await.len();
+        let (id, data, version): (String, String, i64) = sqlx::query_as(sqlx::AssertSqlSafe(
+            format!("SELECT id, data, version FROM {table}"),
+        ))
+        .fetch_one(&t.state.pool)
+        .await
+        .unwrap();
+        let mut data: Value = serde_json::from_str(&data).unwrap();
+        data["price_rial"] = json!(price);
+        command(
+            &t,
+            command_name,
+            json!({"id": id, "data": data, "version": version}),
+        )
+        .await;
+
+        let (status, location, body) = post(&t, &action, &fields).await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(location, None);
+        assert!(body.contains("سفارش ثبت نشد"), "{body}");
+        assert!(
+            body.contains(&format!("<strong>{total}</strong></span></p>")),
+            "{body}"
+        );
+        assert!(body.contains("value=\"خریدار آزمایشی\""));
+        assert_eq!(order_rows(&t).await.len(), before);
+
+        fields.iter_mut().find(|(k, _)| *k == "quoted").unwrap().1 =
+            after(&body, "name=\"quoted\" value=\"").to_owned();
+        let (status, _, body) = post(&t, &action, &fields).await;
+        assert_eq!(status, StatusCode::SEE_OTHER, "{body}");
+        assert_eq!(order_rows(&t).await.len(), before + 1);
     }
 }
 

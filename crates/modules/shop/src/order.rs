@@ -249,6 +249,11 @@ pub struct Order {
     #[serde(default)]
     #[schemars(length(max = 64), extend("x-label" = "ارسال انتخابی", "x-widget" = "text", "x-hidden" = true))]
     pub delivery: String,
+    /// The totals the form showed (`{delivery id}={rial};...`); a total that
+    /// is no longer true is not taken. Emptied once compared.
+    #[serde(default)]
+    #[schemars(length(max = 4000), extend("x-label" = "جمع نشان‌داده‌شده", "x-widget" = "text", "x-hidden" = true))]
+    pub quoted: String,
     /// The consent tick as posted; emptied once recorded.
     #[serde(default)]
     #[schemars(length(max = 8), extend("x-label" = "تیک پذیرش", "x-widget" = "text", "x-hidden" = true))]
@@ -388,6 +393,7 @@ impl Entity for Order {
     const INTAKE_FIELDS: &'static [&'static str] = &[
         "items",
         "delivery",
+        "quoted",
         "payment_method",
         "name",
         "mobile",
@@ -434,6 +440,7 @@ impl Entity for Order {
             ("note", &order.note, 500),
             ("items", &order.items, 2500),
             ("delivery", &order.delivery, 64),
+            ("quoted", &order.quoted, 4000),
             ("agree", &order.agree, 8),
             ("token", &order.token, TOKEN_BYTES * 2),
             ("key", &order.key, TOKEN_BYTES * 2),
@@ -551,11 +558,21 @@ impl Entity for Order {
             });
         }
         order.items_rial = items_rial;
+        let delivery_id = delivery.id;
         order.delivery_name = delivery.name;
         order.delivery_rial = delivery.price_rial;
         order.total_rial = items_rial
             .checked_add(delivery.price_rial)
             .ok_or_else(|| refuse(&[("items", "quantity")]))?;
+
+        // The buyer agreed to the total the form showed: after a change of a
+        // price the form comes back with the new one, to be sent again.
+        if !order.quoted.is_empty() {
+            let agreed = format!("{}={}", delivery_id, order.total_rial);
+            if !order.quoted.split(';').any(|shown| shown == agreed) {
+                return Err(refuse(&[("quoted", "price")]));
+            }
+        }
 
         order.number = sqlx::query_scalar(
             "INSERT INTO shop_order_counter (id, last) VALUES (1, ?)
@@ -574,6 +591,7 @@ impl Entity for Order {
         order.placed_at = Some(now);
         order.items = String::new();
         order.delivery = String::new();
+        order.quoted = String::new();
         order.agree = String::new();
         order.cancel_reason = String::new();
         order.blanked_at = None;

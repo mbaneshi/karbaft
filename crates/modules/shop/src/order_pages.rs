@@ -87,6 +87,14 @@ const WORDING: &[(&str, [&str; 3])] = &[
         ],
     ),
     (
+        "shop.order.price_changed",
+        [
+            "قیمت کالا یا هزینهٔ ارسال تغییر کرده و سفارش ثبت نشد. اگر جمع تازه را می‌پذیرید، دوباره ثبت کنید. جمع تازه:",
+            "تغيّر سعر منتج أو تكلفة التوصيل ولم يُسجَّل الطلب. إن قبلت الإجمالي الجديد فأرسل الطلب من جديد. الإجمالي الجديد:",
+            "A price or the delivery cost has changed and the order was not placed. If you accept the new total, place the order again. New total:",
+        ],
+    ),
+    (
         "shop.order.closed",
         [
             "این فروشگاه اکنون سفارش اینترنتی نمی‌گیرد.",

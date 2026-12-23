@@ -22,11 +22,13 @@
 {%- set order = ["items", "name", "mobile", "province", "city", "address", "postal_code", "note", "delivery", "payment_method", "agree"] %}
 {%- set first = order|select("in", errors)|first|default("") %}
 {% if errors.key %}<p class="notice" role="alert">{{ icon("info") }}<span>{{ t("shop.order.already") }}</span></p>
-{% elif errors.items %}<p class="notice" role="alert">{{ icon("info") }}<span>{{ t("shop.order.changed") }}</span></p>{% endif %}
+{% elif errors.items %}<p class="notice" role="alert">{{ icon("info") }}<span>{{ t("shop.order.changed") }}</span></p>
+{% elif errors.quoted %}{% for m in data.delivery %}{% if values.delivery == m.id %}<p class="notice" role="alert">{{ icon("info") }}<span>{{ t("shop.order.price_changed") }} <strong>{{ m.total_rial|toman }}</strong></span></p>{% endif %}{% endfor %}{% endif %}
 <form class="lead shop-checkout" method="post" action="{{ (bp ~ data.action)|safe_url }}">
 <div class="hp" aria-hidden="true"><input type="text" name="website" value="" tabindex="-1" autocomplete="off"></div>
 <input type="hidden" name="items" value="{{ data["items"] }}">
 <input type="hidden" name="key" value="{{ data.key }}">
+<input type="hidden" name="quoted" value="{% for m in data.delivery %}{{ m.id }}={{ m.total_rial }};{% endfor %}">
 <fieldset><legend>{{ t("shop.order.buyer") }}</legend>
 {%- for f in [("name", "shop.order.name", "text", 80, "name"), ("mobile", "shop.order.mobile", "tel", 20, "tel")] %}
 <label>{{ t(f[1]) }}<input type="{{ f[2] }}" name="{{ f[0] }}" value="{{ values[f[0]]|default("") }}" maxlength="{{ f[3] }}" autocomplete="{{ f[4] }}" required{% if errors[f[0]] %} aria-invalid="true" aria-describedby="order-{{ f[0] }}-error"{% endif %}{% if first == f[0] %} autofocus{% endif %}>{% if errors[f[0]] %}<span class="field-error" id="order-{{ f[0] }}-error">{{ errors[f[0]] }}</span>{% endif %}</label>
