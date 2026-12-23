@@ -509,7 +509,8 @@ describe('page editor: conversation first', () => {
 	const row = { id: 'p1', version: 2, data: { slug: 'home', title: 'خانه', doc: { sections: [] } } };
 	const after = { id: 'p1', version: 3, data: { slug: 'home', title: 'خانهٔ گرم', doc: { sections: [] } } };
 	const cs = { id: 'cs1', status: 'proposed', summary: 'عنوان صفحه', stale: false, changes: [], settings: [], ops: [] };
-	const wide = (matches: boolean) => vi.stubGlobal('matchMedia', () => ({ matches, addEventListener() {}, removeEventListener() {} }));
+	// A wide screen with a mouse: only the width answers yes, not the touch pointer.
+	const wide = (matches: boolean) => vi.stubGlobal('matchMedia', (q: string) => ({ matches: matches && !q.includes('pointer'), addEventListener() {}, removeEventListener() {} }));
 
 	beforeEach(() => {
 		sessionStorage.clear();
