@@ -5,7 +5,7 @@
 {%- set bp = "" if site.home|default("/") == "/" else site.home -%}
 <script type="application/ld+json">{{ data.ld|tojson }}</script>
 {% include "shop/style.html" %}{% include "shop/page_style.html" %}
-<nav class="shop-crumbs" aria-label="{{ t("shop.path") }}"><a href="{{ (bp ~ "/products")|safe_url }}">{{ t("shop.products") }}</a> / <a href="{{ (bp ~ "/products?category=" ~ data.category.slug)|safe_url }}">{{ data.category.name }}</a></nav>
+<nav class="shop-crumbs" aria-label="{{ t("shop.path") }}"><a href="{{ (bp ~ "/products")|safe_url }}">{{ t("shop.products") }}</a>{% if data.category %} / <a href="{{ (bp ~ "/products?category=" ~ data.category.slug)|safe_url }}">{{ data.category.name }}</a>{% endif %}</nav>
 <article class="block shop-product">
 <div class="shop-product-top">
 <div class="shop-gallery">

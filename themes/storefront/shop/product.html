@@ -2,8 +2,8 @@
 {% block title %}{{ data.name }} · {{ site.name }}{% endblock %}
 {% block content %}
 {#@site-data#}
-<script type="application/ld+json">{{ {"@context": "https://schema.org", "@type": "Product", "name": data.name, "sku": data.slug, "category": data.category.name, "image": [d.photos.base ~ data.slug ~ "." ~ d.photos.ext[data.slug]|default(d.photos.default_ext)]}|tojson }}</script>
-<nav class="shop-crumbs" aria-label="Breadcrumb"><a href="/products">{{ d.strings.en.shop_label }}</a> / <a href="/products?category={{ data.category.slug }}">{{ data.category.name }}</a></nav>
+<script type="application/ld+json">{{ {"@context": "https://schema.org", "@type": "Product", "name": data.name, "sku": data.slug, "category": data.category.name if data.category else none, "image": [d.photos.base ~ data.slug ~ "." ~ d.photos.ext[data.slug]|default(d.photos.default_ext)]}|tojson }}</script>
+<nav class="shop-crumbs" aria-label="Breadcrumb"><a href="/products">{{ d.strings.en.shop_label }}</a>{% if data.category %} / <a href="/products?category={{ data.category.slug }}">{{ data.category.name }}</a>{% endif %}</nav>
 <article class="block product-page">
 <h1>{{ data.name }}</h1>
 <div class="product-split">

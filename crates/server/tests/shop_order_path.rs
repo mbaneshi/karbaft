@@ -1149,3 +1149,46 @@ async fn only_a_real_card_number_is_shown() {
         }
     }
 }
+
+/// A published product with no category is on sale like any other: listed,
+/// with its own page, in the sitemap, and it can be ordered.
+#[tokio::test]
+async fn a_published_product_without_a_category_is_on_sale() {
+    let t = setup(true).await;
+    sqlx::query("UPDATE shop_shop_product SET data = json_set(data, '$.category', '')")
+        .execute(&t.state.pool)
+        .await
+        .unwrap();
+    let (status, list) = get(&t, "/products").await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(list.contains("href=\"/products/case\""), "{list}");
+    let (status, page) = get(&t, "/products/case").await;
+    assert_eq!(status, StatusCode::OK, "{page}");
+    assert!(page.contains("action=\"/checkout\""), "{page}");
+    assert!(!page.contains("?category=\""), "{page}");
+    let (_, sitemap) = get(&t, "/sitemap.xml").await;
+    assert!(sitemap.contains("/products/case</loc>"), "{sitemap}");
+    let (_, cart) = private(&t, "/cart?items=case:1").await;
+    assert!(cart.contains("قاب سیلیکونی"), "{cart}");
+    placed_order(&t).await;
+
+    // A hidden category still hides its products.
+    let category: String = sqlx::query_scalar("SELECT id FROM shop_shop_category")
+        .fetch_one(&t.state.pool)
+        .await
+        .unwrap();
+    sqlx::query("UPDATE shop_shop_product SET data = json_set(data, '$.category', ?)")
+        .bind(&category)
+        .execute(&t.state.pool)
+        .await
+        .unwrap();
+    sqlx::query(
+        "UPDATE shop_shop_category SET data = json_set(data, '$.published', json('false'))",
+    )
+    .execute(&t.state.pool)
+    .await
+    .unwrap();
+    let (_, list) = get(&t, "/products").await;
+    assert!(!list.contains("href=\"/products/case\""), "{list}");
+    assert_eq!(get(&t, "/products/case").await.0, StatusCode::NOT_FOUND);
+}

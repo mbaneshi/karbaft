@@ -291,9 +291,9 @@ pub fn catalogue_page(read: &mut Read, input: PageInput) -> PageFuture<'_> {
         // Whether a visitor could see anything at all, whatever was asked.
         let any: bool = sqlx::query_scalar(
             "SELECT EXISTS (SELECT 1 FROM shop_shop_product p
-             JOIN shop_shop_category c ON c.id = json_extract(p.data, '$.category')
+             LEFT JOIN shop_shop_category c ON c.id = json_extract(p.data, '$.category')
              WHERE json_extract(p.data, '$.published') = 1
-               AND json_extract(c.data, '$.published') = 1)",
+               AND COALESCE(json_extract(c.data, '$.published'), 1) = 1)",
         )
         .fetch_one(read.conn())
         .await
@@ -409,9 +409,9 @@ pub fn addresses(read: &mut Read) -> SitemapFuture<'_> {
     Box::pin(async move {
         let rows: Vec<(String, String)> = sqlx::query_as(
             "SELECT json_extract(p.data, '$.slug'), p.updated_at FROM shop_shop_product p
-             JOIN shop_shop_category c ON c.id = json_extract(p.data, '$.category')
+             LEFT JOIN shop_shop_category c ON c.id = json_extract(p.data, '$.category')
              WHERE json_extract(p.data, '$.published') = 1
-               AND json_extract(c.data, '$.published') = 1
+               AND COALESCE(json_extract(c.data, '$.published'), 1) = 1
              ORDER BY p.updated_at DESC, json_extract(p.data, '$.slug')",
         )
         .fetch_all(read.conn())
