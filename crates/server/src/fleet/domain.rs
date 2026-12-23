@@ -50,7 +50,9 @@ pub struct DomainCheck {
     pub ready: bool,
 }
 
-/// Published ranges of the CDNs a customer's name is likely to sit behind.
+/// Ranges of the CDNs a customer's name is likely to sit behind. Written from
+/// memory on 2026-12-23: check against the providers' published lists. They
+/// only add a sentence to the panel and decide nothing.
 const CDN: &[(&str, [u8; 4], u8)] = &[
     ("Arvan", [185, 143, 232, 0], 22),
     ("Cloudflare", [103, 21, 244, 0], 22),

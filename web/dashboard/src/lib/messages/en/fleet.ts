@@ -206,7 +206,7 @@ export const REQUESTS = {
 			elsewhere: 'This name now opens another site; when its record points here, it moves over',
 			foreign_v6: 'It has an AAAA record that does not reach this server and breaks the certificate; delete it'
 		} as Record<string, string>,
-		cdn: (name: string) => `This name goes through a CDN (${name}); switch the cloud off for it until the certificate is there.`,
+		cdn: 'Looks like it stands behind a CDN.',
 		noAddress: 'The server’s address is not set: write public_ipv4 in its agent.toml.',
 		waitingRecords: 'Waiting for the records. A DNS change can take some hours; check again later.',
 		ready: 'Both records reach this server.',
