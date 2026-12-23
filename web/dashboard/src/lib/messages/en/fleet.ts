@@ -148,8 +148,12 @@ export const REQUESTS = {
 		unreachable: 'No answer from the server yet: it could not be reached. Still waiting.',
 		too_long: 'No answer from the server yet: the build is taking too long. Still waiting.'
 	} as Record<string, string>,
+	stopWaiting: 'Stop waiting',
+	stopHint: 'Nothing is deleted, and the site name stays taken until the server has been asked.',
+	stopped: 'No longer waiting',
 	failedWhy: {
 		host_old: 'Update the host first',
+		stopped_waiting: 'No longer waiting. The site name stays taken until “Send again” has asked the server.',
 		old_release: 'Not built: the release for new sites on the host is too old. Update it and try again.',
 		old_pack: 'Not built: the packs on the host are too old. Update them and try again.',
 		host_config: 'The server refused its own settings. Fix ctl.env on the server and try again.',

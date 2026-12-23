@@ -3,6 +3,7 @@
 //! control room's job follower does that, after the founder's accept.
 
 use crate::{RequestState, SiteRequest};
+use chrono::{DateTime, Duration};
 use karb_core::sdk::{
     Autonomy, Command, CommandError, Ctx, Db, Entity, FieldErrors, Tx, Value, anyhow, async_trait,
     json, sqlx,
@@ -320,7 +321,13 @@ impl Command for Accept {
 /// The failed steps after which the host may still hold the job unfinished, or
 /// never had it: it was too old, refused it, or is not listed. Trying again
 /// sends the same job.
-pub const NEVER_RAN_STEPS: &[&str] = &["host_old", "refused", "host"];
+pub const NEVER_RAN_STEPS: &[&str] = &["host_old", "refused", "host", STOPPED];
+
+/// The step of a request a person stopped waiting for.
+pub const STOPPED: &str = "stopped_waiting";
+
+/// How long a host must have been silent before a person may stop waiting.
+pub const STOP_AFTER: Duration = Duration::hours(1);
 
 /// The failed steps `fleet.site.retry` takes: those above, and those where the
 /// host's runner said the job stopped. It clears a half-built site of its own
@@ -329,6 +336,7 @@ pub const RETRYABLE_STEPS: &[&str] = &[
     "host_old",
     "refused",
     "host",
+    STOPPED,
     "host_config",
     "preflight",
     "old_pack",
@@ -339,6 +347,57 @@ pub const RETRYABLE_STEPS: &[&str] = &[
     "owner_created",
     "ready",
 ];
+
+/// `fleet.site.stop_waiting`: the way out of a build no host answers for.
+/// The row stops being followed and keeps its name and its job number, so
+/// sending it again asks the host about that same job. Nothing is deleted,
+/// here or on the host. People only.
+pub struct StopWaiting {
+    pub db: Db,
+}
+
+#[async_trait]
+impl Command for StopWaiting {
+    const NAME: &'static str = "fleet.site.stop_waiting";
+    const DESCRIPTION: &'static str = "Stop waiting for a host that has not answered about a build for an hour. The site name stays taken until the host has been asked again (fleet.site.retry); nothing is deleted.";
+    const PERMISSION: &'static str = "fleet:accept";
+    const AUTONOMY: Autonomy = Autonomy::Ask;
+    type Input = IdInput;
+    type Output = JobOutput;
+
+    async fn execute(&self, ctx: &Ctx, input: IdInput) -> Result<JobOutput, CommandError> {
+        let mut tx = self.db.write(Self::NAME).await?;
+        let (version, mut req) = load(&mut tx, &input.id).await?;
+        let silent = matches!(
+            req.state,
+            RequestState::Accepted | RequestState::Provisioning
+        ) && req.waiting.is_some()
+            && req
+                .since
+                .as_deref()
+                .and_then(|s| DateTime::parse_from_rfc3339(s).ok())
+                .is_some_and(|since| ctx.clock.now().signed_duration_since(since) >= STOP_AFTER);
+        let Some(job_id) = req.job_id.clone().filter(|_| silent) else {
+            return Err(invalid(
+                "/id",
+                "state",
+                "only a build no host has answered about for an hour can be stopped",
+            ));
+        };
+        req.state = RequestState::Failed;
+        req.failed_step = Some(STOPPED.to_owned());
+        req.waiting = None;
+        req.holds_name = true;
+        let data = serde_json::to_value(&req).map_err(anyhow::Error::from)?;
+        tx.update(ctx, SiteRequest::TYPE, &input.id, data, version)
+            .await?;
+        tx.commit().await?;
+        Ok(JobOutput {
+            id: input.id,
+            job_id,
+        })
+    }
+}
 
 /// `fleet.site.retry`: send a failed request again, as it is. People only.
 pub struct Retry {

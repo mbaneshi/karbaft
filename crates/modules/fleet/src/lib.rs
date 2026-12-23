@@ -17,7 +17,10 @@
 mod request;
 mod store;
 
-pub use request::{Accept, NEVER_RAN_STEPS, RETRYABLE_STEPS, RequestSite, Resume, Retry, Suspend};
+pub use request::{
+    Accept, NEVER_RAN_STEPS, RETRYABLE_STEPS, RequestSite, Resume, Retry, STOP_AFTER, STOPPED,
+    StopWaiting, Suspend,
+};
 pub use store::{FleetStore, HostRow, RequestRow, SETUP, SqliteFleetStore, active_requests};
 
 use karb_core::sdk::{Entity, Module, ModuleBuilder, Value, anyhow, sqlx};
@@ -443,6 +446,7 @@ impl Module for Fleet {
         m.command_with(|db| RequestSite { db });
         m.command_with(|db| Accept { db });
         m.command_with(|db| Retry { db });
+        m.command_with(|db| StopWaiting { db });
         m.command_with(|db| Suspend { db });
         m.command_with(|db| Resume { db });
     }

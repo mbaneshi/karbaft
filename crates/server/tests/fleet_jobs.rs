@@ -981,6 +981,60 @@ async fn a_long_build_is_waited_for_until_the_host_ends_it() {
     assert_name_held(&w, &id).await;
 }
 
+#[tokio::test]
+async fn after_an_hour_of_silence_a_person_may_stop_waiting() {
+    let w = world().await;
+    let (id, job) = w.accepted().await;
+    w.follow().await;
+    waited(&w, &id, 59).await;
+    w.follow().await;
+    let input = json!({"id": id});
+    let early = w
+        .state
+        .commands
+        .run(&w.owner, "fleet.site.stop_waiting", input)
+        .await;
+    assert!(early.is_err(), "not before the hour");
+    waited(&w, &id, 61).await;
+    w.run("fleet.site.stop_waiting", json!({"id": id})).await;
+    let row = w.row(&id).await;
+    assert_eq!(row["state"], "failed");
+    assert_eq!(row["failed_step"], "stopped_waiting");
+    assert_name_held(&w, &id).await;
+
+    // The host built it meanwhile. Sending again asks about the same job.
+    w.agent.set(&job, ALL_STEPS, None);
+    w.agent.give_token(&job);
+    let again = w.run("fleet.site.retry", json!({"id": id})).await;
+    assert_eq!(again["job_id"], job.as_str());
+    w.follow().await;
+    w.follow().await;
+    let row = w.row(&id).await;
+    assert_eq!(row["state"], "ready");
+    assert_eq!(row["link_sent"], true);
+    assert_eq!(w.agent.jobs.lock().unwrap().len(), 1);
+}
+
+/// A host taken out of the config part way through still has the name.
+#[tokio::test]
+async fn a_host_no_longer_listed_mid_build_keeps_the_name() {
+    let w = world().await;
+    let (id, _) = w.accepted().await;
+    w.follow().await;
+    let def = w.state.modules.entity("fleet_site_request").unwrap();
+    let row = w.state.entities.get(&def, &id).await.unwrap().unwrap();
+    let mut data = row["data"].clone();
+    data["host_id"] = json!("gone");
+    w.run(
+        "fleet_site_request.update",
+        json!({"id": id, "data": data, "version": row["version"]}),
+    )
+    .await;
+    w.follow().await;
+    assert_eq!(w.row(&id).await["failed_step"], "host_later");
+    assert_name_held(&w, &id).await;
+}
+
 /// A refusal before anything was made gives the name back.
 #[tokio::test]
 async fn a_build_that_made_nothing_does_not_hold_the_name() {

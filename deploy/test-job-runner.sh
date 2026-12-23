@@ -636,6 +636,24 @@ echo 1 >"$A/runner/$half/cleared/keep-until"
 run
 check "then goes" [ ! -e "$A/runner/$half/cleared" ]
 
+# A clearing cut off and not tried again for longer than that is still finished.
+cut_at pack-apply half2
+half=$id
+run
+mkdir -p "$R/var/lib/private/karb/half2" "$A/runner/$half/cleared/data/in-the-way"
+echo db >"$R/var/lib/private/karb/half2/karb.db"
+newid; provision "$id" half2
+run
+echo 1 >"$A/runner/$half/cleared/keep-until"
+run
+check "an unfinished clearing is not swept" [ -e "$A/runner/$half/cleared/config.toml" ]
+rm -r "$A/runner/$half/cleared/data"
+newid; provision "$id" half2
+run
+check "it is finished and the site built" grep -q ',ready$' "$A/state/$id"
+run
+check "and then swept" [ ! -e "$A/runner/$half/cleared" ]
+
 # Left alone: a config a person wrote again, and a site that reached ready.
 cut_at pack-apply hand1
 run

@@ -42,6 +42,12 @@
 	const ordered = $derived([...options].sort((a, b) => Number(b.value === lead) - Number(a.value === lead)));
 	const shown = $derived(ordered.slice(0, first));
 	const rest = $derived(ordered.slice(first));
+	// A card chosen from outside (the form changing its mind) is never left
+	// behind the fold.
+	let open = $state(false);
+	$effect(() => {
+		if (rest.some((o) => o.value === value)) open = true;
+	});
 
 	const described = $derived([hint && `${id}-hint`, error && `${id}-error`].filter(Boolean).join(' ') || undefined);
 </script>
@@ -90,7 +96,7 @@
 		{/each}
 	</div>
 	{#if rest.length > 0}
-		<details>
+		<details bind:open>
 			<summary>{REQUESTS.seeAll}</summary>
 			<div class="cards">
 				{#each rest as o (o.value)}

@@ -86,6 +86,18 @@ describe('make a demo', () => {
 		expect(screen.queryByRole('button', { name: REQUESTS.retry })).not.toBeInTheDocument();
 	});
 
+	it('offers to stop waiting only after an hour of silence', async () => {
+		const since = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
+		setRows([
+			req('a', 'demo-a', 'provisioning', { waiting: 'no_answer', since: since(59) }),
+			req('b', 'demo-b', 'provisioning', { waiting: 'no_answer', since: since(61) })
+		]);
+		render(Page);
+		await screen.findByText('demo-b');
+		expect(screen.getAllByRole('button', { name: REQUESTS.stopWaiting })).toHaveLength(1);
+		expect(screen.getByText(REQUESTS.stopHint)).toBeInTheDocument();
+	});
+
 	it('shows the build steps the host has finished, and reads the rows again', async () => {
 		vi.useFakeTimers({ shouldAdvanceTime: true });
 		setRows([req('a', 'demo-a', 'provisioning', { job_step: 'provisioned' })]);
@@ -136,6 +148,25 @@ describe('make a demo', () => {
 		await fireEvent.click(screen.getByLabelText(REQUESTS.purposes.sample));
 		await fireEvent.click(screen.getByLabelText(REQUESTS.consent));
 	}
+
+	it('opens the fold when the form itself changes to a card behind it', async () => {
+		setRows([]);
+		// Opened for a dentist, so that card leads and the general one is behind the fold.
+		pageState.url = new URL('http://x/admin/fleet/requests?pack=dental');
+		render(Page);
+		await screen.findByLabelText(REQUESTS.purposes.sample);
+		await fireEvent.click(screen.getByLabelText(REQUESTS.purposes.sample));
+		await fireEvent.click(screen.getByRole('radio', { name: 'نمایش همهٔ بخش‌ها' }));
+		// The operator closes the fold again.
+		for (const d of document.querySelectorAll('details')) {
+			d.open = false;
+			await fireEvent(d, new Event('toggle'));
+		}
+		await fireEvent.click(screen.getByLabelText(REQUESTS.purposes.client));
+		const chosen = screen.getByRole('radio', { name: 'خدمات حرفه‌ای' });
+		expect(chosen).toBeChecked();
+		await waitFor(() => expect(chosen.closest('details')).toHaveProperty('open', true));
+	});
 
 	it('offers the showcase pack for a sample only', async () => {
 		setRows([]);

@@ -20,7 +20,7 @@
 | `redirects` | نشانی‌های قدیمی | 0.1.0 |  | redirects |
 | `aliases` | نشانی‌های قدیمی با محتوا | 0.1.0 |  | aliases |
 
-## Commands (145)
+## Commands (146)
 
 | name | permission | autonomy | description |
 |---|---|---|---|
@@ -97,6 +97,7 @@
 | `fleet.site.request` | `fleet:request` | ask | Record a request for a new site (name, pack, business name, city, owner's phone, consent; optionally the public phone, mobile, address, map link, Instagram, hours, tagline, one of the pack's looks, the business's two colours, whether it is a sample or a real customer's site, and, for a sample only, made-up data); nothing is built until the founder accepts it. |
 | `fleet.site.resume` | `fleet:lifecycle` | ask | Resume a suspended site built from a request. |
 | `fleet.site.retry` | `fleet:accept` | ask | Send a failed site request to its host again, unchanged; the host first clears a half-built site of that earlier job. |
+| `fleet.site.stop_waiting` | `fleet:accept` | ask | Stop waiting for a host that has not answered about a build for an hour. The site name stays taken until the host has been asked again (fleet.site.retry); nothing is deleted. |
 | `fleet.site.suspend` | `fleet:lifecycle` | ask | Suspend a site built from a request: the host stops it and serves a paused page; nothing is deleted. |
 | `fleet_customer_site.create` | `fleet_customer_site:write` | ask | Create a fleet_customer_site (سایت مشتری); returns its id and version. |
 | `fleet_customer_site.delete` | `fleet_customer_site:write` | ask | Delete a fleet_customer_site (سایت مشتری); optimistic lock by version, needs approval for agents. |

@@ -62,6 +62,8 @@ export interface SiteRequest {
 	job_step?: string | null;
 	/** Why a build has been silent too long; it is still followed. */
 	waiting?: string | null;
+	/** When it was last sent to its host (RFC 3339). */
+	since?: string | null;
 	failed_step?: string | null;
 	link_sent?: boolean;
 	/** Absent on a request from before this was asked. */
@@ -104,6 +106,6 @@ export const listSiteRequests = () =>
 
 const command = <T>(name: string, input: unknown) => request<T>('POST', `/v1/commands/${name}`, input);
 export const requestSite = (input: NewSiteRequest) => command<{ id: string }>('fleet.site.request', input);
-/** `fleet.site.accept`, `.retry`, `.suspend` or `.resume` on one request. */
-export const siteAction = (verb: 'accept' | 'retry' | 'suspend' | 'resume', id: string) =>
+/** `fleet.site.accept`, `.retry`, `.stop_waiting`, `.suspend` or `.resume` on one request. */
+export const siteAction = (verb: 'accept' | 'retry' | 'stop_waiting' | 'suspend' | 'resume', id: string) =>
 	command<{ id: string; job_id: string }>(`fleet.site.${verb}`, { id });

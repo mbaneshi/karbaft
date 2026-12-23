@@ -581,6 +581,8 @@ sweep_cleared() {
 	local k until
 	for k in "$WORK"/*/cleared/keep-until; do
 		[[ -f $k ]] || continue
+		# A clearing still to be finished needs what is here to go on.
+		[[ ! -f ${k%/cleared/keep-until}/half ]] || continue
 		until=$(<"$k")
 		[[ $until =~ ^[0-9]{1,12}$ ]] || continue
 		(($(date +%s) >= until)) || continue

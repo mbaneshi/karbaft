@@ -273,6 +273,7 @@
 		'host_old',
 		'refused',
 		'host',
+		'stopped_waiting',
 		'host_config',
 		'preflight',
 		'old_pack',
@@ -284,11 +285,19 @@
 		'ready'
 	];
 
-	async function act(verb: 'accept' | 'retry' | 'suspend' | 'resume', id: string) {
+	/** `STOP_AFTER` in the fleet module. */
+	const STOP_AFTER_MS = 60 * 60 * 1000;
+	const canStop = (r: SiteRequest) =>
+		(r.state === 'accepted' || r.state === 'provisioning') &&
+		!!r.waiting &&
+		!!r.since &&
+		Date.now() - Date.parse(r.since) >= STOP_AFTER_MS;
+
+	async function act(verb: 'accept' | 'retry' | 'stop_waiting' | 'suspend' | 'resume', id: string) {
 		busy = `${verb}:${id}`;
 		try {
 			await siteAction(verb, id);
-			toasts.show({ accept: REQUESTS.accepted, retry: REQUESTS.retried, suspend: REQUESTS.suspended, resume: REQUESTS.resumed }[verb], 'success');
+			toasts.show({ accept: REQUESTS.accepted, retry: REQUESTS.retried, stop_waiting: REQUESTS.stopped, suspend: REQUESTS.suspended, resume: REQUESTS.resumed }[verb], 'success');
 			await load();
 		} catch (err) {
 			const codes = err instanceof Problem ? Object.values(err.error_codes ?? {}) : [];
@@ -520,6 +529,7 @@
 								{/if}
 								{#if (st === 'accepted' || st === 'provisioning') && r.data.waiting}
 									<span class="muted" role="status">{REQUESTS.waitingWhy[r.data.waiting]}</span>
+									{#if canStop(r.data)}<span class="muted">{REQUESTS.stopHint}</span>{/if}
 								{/if}
 								{#if st === 'failed' && r.data.failed_step}
 									{#if REQUESTS.failedWhy[r.data.failed_step]}
@@ -542,6 +552,8 @@
 							<td class="actions" data-label={REQUESTS.cols.actions}>
 								{#if st === 'requested'}
 									<Button variant="primary" loading={busy === `accept:${r.id}`} onclick={() => act('accept', r.id)}>{REQUESTS.accept}</Button>
+								{:else if canStop(r.data)}
+									<Button loading={busy === `stop_waiting:${r.id}`} onclick={() => act('stop_waiting', r.id)}>{REQUESTS.stopWaiting}</Button>
 								{:else if st === 'failed' && RETRYABLE.includes(r.data.failed_step ?? '')}
 									<Button loading={busy === `retry:${r.id}`} onclick={() => act('retry', r.id)}>{REQUESTS.retry}</Button>
 								{:else if st === 'ready' || st === 'link_failed'}

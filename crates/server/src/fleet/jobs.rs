@@ -407,6 +407,8 @@ impl Follower<'_> {
         let mut next = row.data.clone();
         next.state = RequestState::Failed;
         next.waiting = None;
+        // A host had the job: something may be there under the name.
+        next.holds_name |= row.data.state != RequestState::Accepted;
         next.failed_step = Some(match row.data.state {
             RequestState::Accepted => step.to_owned(),
             _ => format!("{step}_later"),
