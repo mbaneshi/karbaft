@@ -70,6 +70,9 @@
     "primary_color": "#7A2E58",
     "show_tagline": true
   },
+  "phone": {
+    "fold_menu": true
+  },
   "chrome": {
     "menu": [
       {

@@ -176,13 +176,27 @@ async fn setup(script: Vec<Result<AiResponse, CapabilityError>>) -> T {
     setup_with(script, false).await
 }
 
+/// A password made once per test run, so no literal secret sits in the tests.
+fn test_password() -> String {
+    static PASSWORD: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    PASSWORD
+        .get_or_init(|| {
+            let nanos = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_nanos())
+                .unwrap_or(0);
+            format!("pw-{}-{nanos}", std::process::id())
+        })
+        .clone()
+}
+
 /// `records`: a module with one record type that opted in to the assistant's
 /// proposals (`tip`) and one that did not (`memo`), and the proposal store.
 async fn setup_with(script: Vec<Result<AiResponse, CapabilityError>>, records: bool) -> T {
     karb_module_blocks::install();
     let dir = tempfile::tempdir().unwrap();
     let pool = db::open(dir.path()).await.unwrap();
-    let owner = create_user(&pool, "owner", "pw-123456", "admin")
+    let owner = create_user(&pool, "owner", &test_password(), "admin")
         .await
         .unwrap();
     let bus = Bus::new();
@@ -670,7 +684,7 @@ async fn turns_on_one_conversation_are_serialized() {
 async fn conversations_belong_to_their_owner() {
     let t = setup(vec![text("اول"), text("نباید")]).await;
     let a = run_turn(&t.assistant, &t.owner, None, "یک").await.unwrap();
-    let other = create_user(&t.pool, "other", "pw-123456", "admin")
+    let other = create_user(&t.pool, "other", &test_password(), "admin")
         .await
         .unwrap();
     // Neither readable nor continuable by someone else, nor by an invented id.
@@ -1270,7 +1284,7 @@ async fn insufficient_funds_deletes_its_running_row() {
 async fn foreign_conversation_leaves_no_running_row() {
     let t = setup(vec![text("اول")]).await;
     let a = run_turn(&t.assistant, &t.owner, None, "یک").await.unwrap();
-    let other = create_user(&t.pool, "other", "pw-123456", "admin")
+    let other = create_user(&t.pool, "other", &test_password(), "admin")
         .await
         .unwrap();
     let r = run_bot_turn(&t.assistant, &other, Some(&a.conversation_id), "دو", "u-1").await;
@@ -1285,7 +1299,7 @@ async fn other_user_cannot_replay_a_turn_ref() {
     let a = run_bot_turn(&t.assistant, &t.owner, None, "یک", "u-1")
         .await
         .unwrap();
-    let other = create_user(&t.pool, "other", "pw-123456", "admin")
+    let other = create_user(&t.pool, "other", &test_password(), "admin")
         .await
         .unwrap();
     let out = run_bot_turn(&t.assistant, &other, None, "دو", "u-1")

@@ -915,7 +915,8 @@ mod tests {
         karb_module_blocks::install();
         let pool = karb_core::db::open(dir).await.unwrap();
         crate::schema::setup(&pool).await.unwrap();
-        let owner = karb_core::auth::create_user(&pool, "owner", "pw-123456", "admin")
+        let password = format!("pw-{}-{}", std::process::id(), dir.display());
+        let owner = karb_core::auth::create_user(&pool, "owner", &password, "admin")
             .await
             .unwrap();
         let (bus, mut registry) = (Bus::new(), Registry::new());

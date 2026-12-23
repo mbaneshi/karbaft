@@ -45,6 +45,10 @@ const WITHHELD_TYPES: &[(&str, &str)] = &[
         "its label can be a staff member's name, like a provider's",
     ),
     ("shop_request", "a buyer's name and phone"),
+    (
+        "studio_composition",
+        "drafts of social pictures, not what the site shows",
+    ),
 ];
 
 /// Settings groups that are **not** exported, each with its reason.

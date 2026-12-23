@@ -170,8 +170,8 @@ async fn pack_dry_run_writes_nothing() {
         .filter(|c| !matches!(c, PackChange::Added { kind, .. } | PackChange::Kept { kind, .. } if kind == "module"))
         .collect();
     // Seven, plus the page builder switch that version 2 of the pack seeds
-    // (UI primitives stage 5d-2).
-    assert_eq!(content.len(), 8, "{changes:?}");
+    // (UI primitives stage 5d-2) and the folded phone menu.
+    assert_eq!(content.len(), 9, "{changes:?}");
     assert!(changes.contains(&PackChange::Added {
         kind: "layout".into(),
         slug: "layout".into()

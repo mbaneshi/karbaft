@@ -57,6 +57,9 @@
     "audience": "کسب‌وکارهای کوچک و خانواده‌ها",
     "faqs": []
   },
+  "phone": {
+    "fold_menu": true
+  },
   "directions": [
     {
       "id": "warm",

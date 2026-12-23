@@ -17,6 +17,7 @@ import * as crm from '$lib/api/crm';
 import { toasts } from '$lib/components';
 import { REQUESTS } from '$lib/messages/fleet';
 import Page from './+page.svelte';
+import { looksOf } from './form';
 
 const req = (id: string, site: string, state: string, extra: Partial<api.SiteRequest> = {}) => ({
 	id,
@@ -350,11 +351,14 @@ describe('make a demo', () => {
 		);
 	});
 
-	it('offers a look only for a pack that has looks', async () => {
+	it('offers the looks of the pack that is chosen', async () => {
 		setRows([]);
 		render(Page);
 		await screen.findByTestId('empty');
-		expect(screen.queryByRole('group', { name: REQUESTS.look })).toBeNull();
+		const looks = screen.getByRole('group', { name: REQUESTS.look });
+		for (const look of looksOf('professional')) expect(looks).toHaveTextContent(look.label);
+		await fireEvent.click(screen.getByRole('radio', { name: 'سالن زیبایی' }));
+		for (const look of looksOf('salon')) expect(looks).toHaveTextContent(look.label);
 	});
 
 	it('refuses a detail in the wrong form without sending, and shows it where it was typed', async () => {

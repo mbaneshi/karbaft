@@ -76,6 +76,11 @@ pub struct Pack {
     /// Header, menu and footer; seeded only on a site that never set them.
     #[serde(default)]
     pub chrome: Option<ChromeSettings>,
+    /// What a visitor on a phone gets on top of the page, the folded menu
+    /// for one. Seeded on a new site only: a pack applied again never
+    /// changes the header of a site at work.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub phone: Option<crate::phone_ui::PhoneSettings>,
     pub pages: Vec<Page>,
     pub posts: Vec<Post>,
     /// Posts written in one of the site's extra languages, by language
@@ -1110,6 +1115,7 @@ pub fn preview(pack: &Pack, vars: &PackVars) -> anyhow::Result<Vec<String>> {
     for (head, value) in [
         ("site site", serde_json::to_value(&pack.site)?),
         ("chrome chrome", serde_json::to_value(&pack.chrome)?),
+        ("phone phone", serde_json::to_value(&pack.phone)?),
         ("brain brain", serde_json::to_value(&pack.brain)?),
     ] {
         walk(vars, &value, head, &mut out);
@@ -1286,6 +1292,11 @@ pub async fn apply(
             ChromeSettings::GROUP,
             pack.chrome.as_ref().map(serde_json::to_value),
         ),
+        (
+            "phone",
+            crate::phone_ui::PhoneSettings::GROUP,
+            pack.phone.as_ref().map(serde_json::to_value),
+        ),
     ];
     for (kind, group, value) in groups {
         let Some(mut value) = value.transpose()? else {
@@ -1296,7 +1307,9 @@ pub async fn apply(
             .get(group)
             .await
             .map_err(|e| anyhow!("reading {group} settings: {e}"))?;
-        if version == 0 {
+        // The phone settings change how a header looks, so a site at work
+        // keeps its own even when it never saved them.
+        if version == 0 && (fresh || kind != "phone") {
             let schema = settings_schema(state, group);
             media
                 .resolve(state, &ctx, &mut value, schema.as_ref(), dry_run, &mut out)

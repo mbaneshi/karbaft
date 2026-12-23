@@ -1,1 +1,181 @@
-{}
+{
+	"dental": {
+		"hash": "550e59025d1b0a11cddbd164c360cec39107ff6c210ba94e44b0637dfa8e5382",
+		"looks": {
+			"": {
+				"primary": "#0e4f5c",
+				"accent": "#e8765c"
+			},
+			"calm": {
+				"primary": "#2B5F8A",
+				"accent": "#5FB49C"
+			},
+			"warm": {
+				"primary": "#A6452C",
+				"accent": "#2F7F79"
+			}
+		}
+	},
+	"dental-leads": {
+		"hash": "5aa1de2439f5545fa92371727fd3294a9af33acdd3052448b761252dea5f4cb1",
+		"looks": {
+			"": {
+				"primary": "#0e4f5c",
+				"accent": "#e8765c"
+			},
+			"calm": {
+				"primary": "#2B5F8A",
+				"accent": "#5FB49C"
+			},
+			"warm": {
+				"primary": "#A6452C",
+				"accent": "#2F7F79"
+			}
+		}
+	},
+	"engineering": {
+		"hash": "9b500bf8d5a45d1787feea9801a94376d57322e897807889610516bd84f3f225",
+		"looks": {
+			"": {
+				"primary": "#13211c",
+				"accent": "#b6e63e"
+			},
+			"blueprint": {
+				"primary": "#1D4E89",
+				"accent": "#F2A541"
+			},
+			"earth": {
+				"primary": "#5A4632",
+				"accent": "#2F6F4F"
+			}
+		}
+	},
+	"handicrafts": {
+		"hash": "1c0d81cb39a1bd72c98e92d68108fb6f2388a5ebc8aaa1e8e94340d1e77cc408",
+		"looks": {
+			"": {
+				"primary": "#8A4B2A",
+				"accent": "#2E7D7A"
+			},
+			"earth": {
+				"primary": "#55623B",
+				"accent": "#B5532A"
+			},
+			"azure": {
+				"primary": "#1E3F7A",
+				"accent": "#C9962B"
+			}
+		}
+	},
+	"law-office": {
+		"hash": "0afc64453daf5bacce314605517a5a67c98ea14a3553f7ebb0ca441e969b605b",
+		"looks": {
+			"": {
+				"primary": "#741F2E",
+				"accent": "#EBCBD1"
+			},
+			"modern": {
+				"primary": "#1E5145",
+				"accent": "#C9772B"
+			},
+			"classic": {
+				"primary": "#6B1F2A",
+				"accent": "#A8842C"
+			}
+		}
+	},
+	"mobile-shop": {
+		"hash": "77da127c649456f62a2f5a8a5e2594e8d3a422425c82e9b02cf083ab8e7e3b0e",
+		"looks": {
+			"": {
+				"primary": "#2B35F0",
+				"accent": "#CBFF2F"
+			},
+			"clean": {
+				"primary": "#1F5FA8",
+				"accent": "#F28C28"
+			},
+			"night": {
+				"primary": "#141E30",
+				"accent": "#2BB673"
+			}
+		}
+	},
+	"one-page": {
+		"hash": "a279eb9013584a258ba4c1306e6cf0a0fd20b1da9e65d76a7a56737a5a89c6e8",
+		"looks": {
+			"": {
+				"primary": "#1F4E79",
+				"accent": "#D9822B"
+			},
+			"warm": {
+				"primary": "#6B4A2F",
+				"accent": "#2F7A62"
+			},
+			"bold": {
+				"primary": "#23283A",
+				"accent": "#E0A526"
+			}
+		}
+	},
+	"professional": {
+		"hash": "ee2bdbef73859de675f50772777cf80c66ce9646e93660f312ac3b497189d6f5",
+		"looks": {
+			"": {
+				"primary": "#1F3A5F",
+				"accent": "#C8553D"
+			},
+			"warm": {
+				"primary": "#5B4636",
+				"accent": "#2F7A62"
+			},
+			"clear": {
+				"primary": "#0F5C63",
+				"accent": "#D98A1F"
+			}
+		}
+	},
+	"restaurant": {
+		"hash": "ad31546ca2373b834b340f74558e05ebaf028bfded8851d5f98392434030be21",
+		"looks": {
+			"": {
+				"primary": "#7A2E1F",
+				"accent": "#D9A441"
+			},
+			"garden": {
+				"primary": "#3F5B3A",
+				"accent": "#C4622D"
+			},
+			"cafe": {
+				"primary": "#22344A",
+				"accent": "#E08A2E"
+			}
+		}
+	},
+	"salon": {
+		"hash": "54fc6d7b6848a2dcf3cd22d4313a7f33d85347f2a073f672f05ed344011cb48a",
+		"looks": {
+			"": {
+				"primary": "#8A2566",
+				"accent": "#FFC4A3"
+			},
+			"soft": {
+				"primary": "#9C5A6B",
+				"accent": "#3F7D74"
+			},
+			"bold": {
+				"primary": "#2A2330",
+				"accent": "#C99A3B"
+			}
+		}
+	},
+	"showcase": {
+		"hash": "735369f647def7a963b13b6c0bc60db1f354fada9469a71643380506f1c1f6f9",
+		"looks": {
+			"": {
+				"primary": "#1F5F8B",
+				"accent": "#D9822B"
+			}
+		}
+	}
+}

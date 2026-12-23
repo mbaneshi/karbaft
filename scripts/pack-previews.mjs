@@ -70,7 +70,15 @@ async function firstScreen(browser, dir, look) {
 			}
 		}
 		await page.evaluate(() => document.fonts.ready);
-		const png = await page.screenshot();
+		// A drawing that draws itself is an image, and an image does not hear of
+		// the reduced motion set here: take the picture once nothing changes.
+		let png = await page.screenshot();
+		for (let same = 0, tries = 0; same < 3 && tries < 40; tries++) {
+			await page.waitForTimeout(250);
+			const next = await page.screenshot();
+			same = next.equals(png) ? same + 1 : 0;
+			png = next;
+		}
 		await context.close();
 		return png;
 	} finally {

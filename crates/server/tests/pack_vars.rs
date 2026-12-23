@@ -418,7 +418,7 @@ fn the_dental_and_engineering_packs_take_the_contact_keys() {
         assert!(!plain.contains("{{"), "{name}: {plain}");
         // A field that may not be empty is left out, not filled with nothing.
         assert!(!plain.contains(r#""map_href""#), "{name}");
-        assert!(!plain.contains(r#""phone""#), "{name}");
+        assert!(!plain.contains(r#""phone":""#), "{name}");
         assert!(plain.contains(r#""mobile":"0900-000-0000""#), "{name}");
         assert!(plain.contains("(نشانی نمونه)"), "{name}");
         assert!(plain.contains(r#""href":"tel:+989000000000""#), "{name}");
