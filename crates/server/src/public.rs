@@ -44,6 +44,7 @@ pub fn public_router() -> Router<AppState> {
         )
         .merge(booking::routes())
         .merge(crate::demo_link::routes())
+        .merge(crate::fleet::demo_routes())
         .route("/{slug}", get(page_by_slug))
         .route("/{lang}/{slug}", get(lang_page).fallback(fallback))
         .route(

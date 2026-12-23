@@ -9,10 +9,27 @@ use karb_core::text::Lang;
 pub fn t(lang: Lang, key: &str) -> &'static str {
     let (fa, ar, en) = match key {
         "sample_site" => (
-            "این سایت نمونه است و برای نمایش ساخته شده",
-            "هذا موقع تجريبي أُنشئ للعرض",
-            "This is a sample site, made for demonstration",
+            crate::sample_site::LINE_FA,
+            crate::sample_site::LINE_AR,
+            crate::sample_site::LINE_EN,
         ),
+        "sample_discarded" => (
+            "این یک سایت نمونه است؛ درخواست شما جایی ثبت نشد.",
+            "هذا موقع تجريبي؛ لم يُسجَّل طلبك في أي مكان.",
+            "This is a sample site; your request was not recorded anywhere.",
+        ),
+        "sample_closed" => (
+            "این سایت نمونه است؛ فرم‌ها بسته‌اند و چیزی ثبت نمی‌شود.",
+            "هذا موقع تجريبي؛ النماذج مغلقة ولا يُسجَّل أي شيء.",
+            "This is a sample site; the forms are closed and nothing is recorded.",
+        ),
+        "sample_contact" => ("تماس با کارباف", "تواصل مع كارباف", "Contact Karbaft"),
+        "demo_down" => (
+            "این نمونه الان در دسترس نیست؛ درخواست بدهید تا با شما تماس بگیریم.",
+            "هذا النموذج غير متاح الآن؛ أرسل طلبك لنتواصل معك.",
+            "This demo is not available right now; send a request and we will call you.",
+        ),
+        "demo_request" => ("ثبت درخواست", "إرسال طلب", "Send a request"),
         "main_nav" => ("اصلی", "الرئيسية", "Main"),
         "footer_nav" => ("پانویس", "التذييل", "Footer"),
         "menu_toggle" => ("منو", "القائمة", "Menu"),

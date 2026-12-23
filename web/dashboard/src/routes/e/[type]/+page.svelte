@@ -13,7 +13,7 @@
 	import { ENTITIES } from '$lib/messages/entities';
 	import type { Row } from '$lib/api/daftar';
 	import type { EntityInfo, EntityRow } from '$lib/types';
-	import { orderedFields } from '$lib/schemaFields';
+	import { enumOptions, orderedFields } from '$lib/schemaFields';
 	import { UI } from '$lib/messages/ui';
 	import { GUIDE_UI, guideFor } from '$lib/messages/guides';
 
@@ -56,6 +56,8 @@
 	const hasPublished = $derived(info?.schema?.properties?.published?.type === 'boolean');
 	/** Visible `x-ref` fields: each gets a column showing the target's title. */
 	const refFields = $derived(orderedFields(info?.schema ?? {}).filter(([, f]) => f['x-ref']));
+	/** Choices the system writes (`readOnly` enums, a check's result): each gets a column. */
+	const stateFields = $derived(orderedFields(info?.schema ?? {}).filter(([, f]) => f.readOnly && f.enum));
 	/** `{id: title}` of the referenced rows on the current page (from the list response). */
 	let refTitles: Record<string, string> = {};
 
@@ -63,6 +65,7 @@
 		{ key: 'title', label: ENTITIES.colTitle, kind: 'text' },
 		...refFields.map(([name, f]) => ({ key: `ref:${name}`, label: f['x-label'] ?? name, kind: 'text' as const })),
 		...(hasPublished ? [{ key: 'status', label: ENTITIES.colStatus, kind: 'text' as const }] : []),
+		...stateFields.map(([name, f]) => ({ key: `state:${name}`, label: f['x-label'] ?? name, kind: 'text' as const })),
 		{ key: 'updated_at', label: ENTITIES.colUpdated, kind: 'datetime', sortable: true }
 	]);
 
@@ -84,6 +87,9 @@
 				title: { state: 'value', value: titleOf(r) },
 				status: { state: 'value', value: r.data.published === true ? ENTITIES.published : ENTITIES.draft },
 				...Object.fromEntries(refFields.map(([name]) => [`ref:${name}`, { state: 'value' as const, value: refTitle(r.data[name]) }])),
+				...Object.fromEntries(
+					stateFields.map(([name, f]) => [`state:${name}`, { state: 'value' as const, value: enumOptions(f).find((o) => o.value === r.data[name])?.label ?? null }])
+				),
 				updated_at: { state: 'value', value: r.updated_at ?? null }
 			}
 		};

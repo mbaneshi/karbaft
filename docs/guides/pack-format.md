@@ -151,10 +151,33 @@ How sample people behave:
 **A sample site says so.** `karb pack apply --demo` (not with `--dry-run`, and not when the apply is refused) writes the file `sample-site` in the site's data folder, before the first made-up row. If it cannot be written, the apply stops with no made-up content added. A server that finds the file at start shows «این سایت نمونه است و برای نمایش ساخته شده» above the header of every public page (in Arabic or English on those pages), answers with `noindex` and serves an empty sitemap. No pack or dashboard setting turns it on or off. For the operator:
 
 - The server reads it at start: restart after adding or removing it. `karb-ctl pack-apply` restarts a running site, but not when the apply fails; then restart by hand.
-- A restore into the same site keeps the file. A copy to another host brings it only if you copy it.
+- The file lives only in the data folder. `karb-ctl backup` and `restore` carry the database and the `storage`, `engine`, `themes` and `apps` folders (`karb backup` alone, the database only); none of them carries `sample-site`, and a restore neither adds nor removes it.
+  - A client's database restored into an old demo folder shows the line and `noindex`: run `demo-remove` (below), or delete the file, and restart.
 - Demos that already exist keep the notice inside their pages, so they are not silent; they lack `noindex` and get it when you create the file once (any content) and restart.
-- Make a new site for a demo that becomes a client's site; do not convert it. If someone converts one anyway, removing the file and restarting is the last step, after all invented content is gone.
+- When a demo is bought, `demo-remove` (next) turns the same site into the client's. Delete the file by hand only when no invented content is left.
 - A site theme that replaces `base.html` must carry the line itself.
+
+**When the customer buys: `karb pack demo-remove --config <site.toml> [--pack <name|dir>]`.** On a `karb-ctl` host: `karb-ctl exec <site> -- pack demo-remove …`. `--pack` is the pack applied with `--demo` (the second word in `sample-site`); only a built-in pack can be left out. It may run beside a serving site. In this order:
+
+1. Take a copy: `karb-ctl backup <site>`. Deleted rows come back only from that copy (restoring it needs `sample-site` created again).
+2. Run with `--dry-run` and read the list.
+3. Run it for real.
+4. Restart the server.
+
+A site with no `sample-site` file is **only listed**: nothing is deleted without `--remove-unmarked`. A real business seeded when a pack's `pack.json` still held its goods can match the keys a newer `demo.json` uses, so give the flag only for a site you know is a demo.
+
+- **Removed**, through `<type>.delete`: the content rows, sample people and posts of `demo.json` that nobody has changed or translated.
+- **Kept and listed:** edited rows; what a visitor or the owner added (a request for a sample product keeps both); rows a kept row refers to; imports (the sample licences have no delete command); modules the demo switched on; uploaded files. The theme, pages, menu and settings of `pack.json` are not demo data and stay, so review a `demo_only` pack's pages.
+- **The template's own rows are never deleted.** One still as made that says «نمونه» (not «نمونه‌کار», «نمونه‌برداری» or «نمونه‌گیری») is made-up: listed, and it holds the mark until edited or deleted. The rest still as made are counted by type in one line before the mark's, «these rows came with the template, check their names and hours before the site goes to a client», which holds nothing.
+- **Two demo packs:** the other pack's demo rows hold the mark; run again with its `--pack`. A row whose module is off (switch it on) or whose type the program lacks is kept too, and `--dry-run` says so.
+- **The mark goes last.** While a made-up item stays, `sample-site` stays too, unless `--accept-kept` is given; the items are then printed as warnings. When the mark goes, `public_sample` is switched off as well, so the client's forms are not silently discarded.
+- Running it again is safe. A later `apply --demo` does not bring removed rows back.
+
+**A public sample keeps nothing.** `--demo` alone changes no form: a demo made for one customer takes requests like any site. For a sample that strangers walk into, switch on «نمونهٔ عمومی: فرم‌های بازدیدکننده بسته است», in the dashboard under «نمونهٔ عمومی» or with `karb pack apply --public-sample`. It is off by default, holds from the next request with no restart, and is turned off again in the dashboard.
+
+- Every POST, PUT, PATCH and DELETE is answered before any handler: a form gets a page saying the request was not recorded, with a link to https://karbaft.ir/contact; a script gets the same sentence as a `403` problem (`sample.discarded`); the visit beacon gets an empty `204`.
+- Still open: the owner's password sign-in and setup link, the dashboard (`/v1` with its session, `/admin`) and uploads (`/blob/`). Phone-code sign-in, members' `/u/` sign-in and the chat bot are closed. A demo tracking link `/d/` redirects but notes no open. Page views are still counted.
+- Only then does every answer carry `x-karb-sample-intake: discarded`, and the demo ledger lists a site only when its answer carries it: a public demo needs the switch on.
 
 **What a demo job must pass.** The job that builds a demo site (`deploy/karb-job-runner`) is the one caller that should add `--demo` to its `karb pack apply` call, and only for a demo site; the flag is passed by hand until the job carries it. A customer's site, or a demo that is being turned into one, is applied without it. The flag is off by default so that forgetting it leaves a site clean.
 

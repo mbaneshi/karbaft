@@ -364,6 +364,31 @@ enum PackCommand {
         /// The business's second colour, `#RRGGBB`.
         #[arg(long, value_name = "#RRGGBB", conflicts_with = "recipe")]
         accent: Option<String>,
+        /// Close visitors' forms: the «نمونهٔ عمومی» setting, for a sample
+        /// that strangers see. Never for a customer's demo or site.
+        #[arg(long)]
+        public_sample: bool,
+    },
+    /// A sample site stops being one: removes what `apply --demo` made and
+    /// nobody has changed, then the sample marker. Safe to run again.
+    /// Restart the server afterwards.
+    DemoRemove {
+        #[arg(long)]
+        config: PathBuf,
+        /// The pack that was applied with `--demo`; needed unless it is
+        /// built into this binary.
+        #[arg(long, value_name = "NAME|DIR")]
+        pack: Option<String>,
+        /// Print what would be removed and kept; write nothing.
+        #[arg(long)]
+        dry_run: bool,
+        /// Take the sample marker away although made-up items stay.
+        #[arg(long)]
+        accept_kept: bool,
+        /// Delete on a site with no sample marker, which is otherwise only
+        /// listed. Check the list first.
+        #[arg(long)]
+        remove_unmarked: bool,
     },
     /// List the looks a pack can be applied in, `default` first: one
     /// `id<TAB>label<TAB>about` line each, or a JSON array with `--json`.
@@ -609,14 +634,17 @@ async fn main() -> anyhow::Result<()> {
                     demo,
                     primary,
                     accent,
+                    public_sample,
                 },
         } => {
             if let Some(recipe) = recipe {
+                let config = Config::load(&config)?;
                 return karb_server::recipe::apply_cli(
-                    Config::load(&config)?,
+                    config,
                     &recipe,
                     dry_run,
                     demo,
+                    public_sample,
                 )
                 .await;
             }
@@ -632,8 +660,26 @@ async fn main() -> anyhow::Result<()> {
                     accent,
                     ..Default::default()
                 },
+                public_sample,
             )
             .await
+        }
+        Command::Pack {
+            command:
+                PackCommand::DemoRemove {
+                    config,
+                    pack,
+                    dry_run,
+                    accept_kept,
+                    remove_unmarked,
+                },
+        } => {
+            let opts = karb_server::pack_demo_remove::Options {
+                dry_run,
+                accept_kept,
+                remove_unmarked,
+            };
+            pack_demo_remove(Config::load(&config)?, pack.as_deref(), opts).await
         }
         Command::Pack {
             command: PackCommand::Directions { pack, json },
@@ -1068,6 +1114,7 @@ async fn pack_apply(
     dry_run: bool,
     demo: bool,
     colours: karb_server::recipe::RecipeTheme,
+    public_sample: bool,
 ) -> anyhow::Result<()> {
     use karb_server::pack::{self, PackChange, PackVars};
     // All are read before the site is opened: a bad file or an unknown
@@ -1107,6 +1154,13 @@ async fn pack_apply(
     for change in &changes {
         println!("{change}");
     }
+    // After the pack: a refused apply switches nothing.
+    if public_sample {
+        println!(
+            "{}",
+            karb_server::sample_site::apply_switch(&state, dry_run).await?
+        );
+    }
     if dry_run {
         let added: Vec<String> = changes
             .iter()
@@ -1127,6 +1181,29 @@ async fn pack_apply(
                 println!("{line}");
             }
         }
+        eprintln!("dry run: nothing written");
+    }
+    Ok(())
+}
+
+/// `karb pack demo-remove`. Runs beside a serving site, as `pack apply` does.
+async fn pack_demo_remove(
+    config: Config,
+    name: Option<&str>,
+    opts: karb_server::pack_demo_remove::Options,
+) -> anyhow::Result<()> {
+    let db_file = config.data_dir.join(db::DB_FILE);
+    anyhow::ensure!(db_file.exists(), "no database at {}", db_file.display());
+    let pack = name.map(karb_server::pack::load).transpose()?;
+    let caps = karb_server::app::capabilities(&config)?;
+    let mut modules: Vec<Box<dyn karb_core::module::Module>> =
+        vec![Box::new(karb_core::site::SiteModule)];
+    modules.extend(karb_modules::all());
+    let state = karb_server::app::build_state(config, modules, caps).await?;
+    let pack = pack.or_else(|| karb_server::pack_demo_remove::marked_pack(&state));
+    karb_server::pack_demo_remove::run(&state, pack.as_ref(), opts, &mut |line| println!("{line}"))
+        .await?;
+    if opts.dry_run {
         eprintln!("dry run: nothing written");
     }
     Ok(())

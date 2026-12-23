@@ -91,6 +91,8 @@ pub struct AppState {
     /// Calls per access key at the MCP door (#459).
     #[cfg(feature = "mcp")]
     pub mcp_limits: Arc<RateLimiter>,
+    /// The public sample switch as last read ([`crate::sample_site`]).
+    pub sample_forms: Arc<std::sync::Mutex<Option<bool>>>,
     /// The last audit-chain verification, for `/readyz` (H0-12).
     pub audit: Arc<std::sync::RwLock<crate::health::AuditStatus>>,
     /// Privacy-preserving page-view counts, buffered in memory (C6).
@@ -604,6 +606,7 @@ pub async fn build_app_with(
             Arc::new(karb_module_fleet::SqliteFleetStore::new(state.pool.clone())),
             caps.sms(),
         );
+        crate::fleet::spawn_demo_checker(&state, Arc::new(crate::fleet::HttpProbe::new()?));
     }
     spawn_reloader(
         &state.tasks,
@@ -654,6 +657,11 @@ pub async fn build_app_with(
             crate::seo::inject_head,
         ))
         .with_state(state.clone());
+    // Passes everything on until the owner or operator closes the forms.
+    let app = app.layer(axum::middleware::from_fn_with_state(
+        state.clone(),
+        crate::sample_site::gate,
+    ));
     let app = if state.renderer.is_sample() {
         tracing::info!("sample site: public pages say so and ask not to be indexed");
         app.layer(axum::middleware::map_response(crate::sample_site::noindex))
@@ -696,6 +704,7 @@ async fn build_parts(
     registry.register::<Brain>();
     registry.register::<karb_core::capability::AiSettings>();
     registry.register::<NotifySettings>();
+    registry.register::<crate::sample_site::PublicSample>();
     if config.control_room.is_some() {
         registry.register::<crate::fleet::ControlRoomSettings>();
     }
@@ -872,6 +881,7 @@ async fn build_parts(
         config.appointments.codes_per_hour,
     ));
     let state = AppState {
+        sample_forms: Default::default(),
         files,
         pool,
         read_pool,

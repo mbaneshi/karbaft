@@ -10,7 +10,8 @@ export const ENTITIES = {
 	newTitle: (label: string) => `New ${label}`,
 	intro: (plural: string) => `All ${plural} on this site.`,
 	intros: {
-		post: 'The site blog posts, newest first.'
+		post: 'The site blog posts, newest first.',
+		fleet_demo: 'The public sample site of each trade, at /demo/ and the trade key.'
 	},
 	edit: (name: string) => `Edit "${name}"`,
 	colActions: 'Actions',

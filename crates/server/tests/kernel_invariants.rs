@@ -574,6 +574,12 @@ fn sample(type_: &str, n: u32) -> Value {
         "crm_outreach_settings" => json!({"daily_cap": 10 + n}),
         "crm_site_audit" => json!({"business": "k1-biz", "score": 10 + n,
             "checked_at": format!("2026-12-1{n}T08:00:00Z")}),
+        // Unlisted, so it needs no provision zone.
+        "fleet_demo" => {
+            let letter = char::from(b'a' + (n % 26) as u8);
+            json!({"trade": format!("k-sample-{letter}"), "title": "نمونه",
+                "address": "https://sample.demo.karbaft.ir"})
+        }
         "fleet_customer_site" => json!({"site_id": format!("site-{n}"), "host_id": "host-1",
             "business_id": "k1-biz", "brand": "karbaft", "domain": format!("site{n}.example.ir")}),
         "fleet_site_request" => json!({"site": format!("k1-site-{n}"), "pack": "professional",
