@@ -415,7 +415,9 @@ async fn deep_pages_stay_under_fuel() {
 #[test]
 fn no_layout_template_has_a_script() {
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../themes/default/blocks");
-    for t in ["stack", "grid", "box", "heading", "button", "divider"] {
+    for t in [
+        "stack", "grid", "box", "rail", "heading", "button", "divider",
+    ] {
         let src = std::fs::read_to_string(root.join(format!("{t}.html"))).unwrap();
         assert!(!src.contains("<script"), "{t}");
         let lower = src.to_ascii_lowercase();
@@ -969,4 +971,89 @@ async fn a_drawing_waits_for_view_only_where_the_browser_can() {
     }
     // `load` is in neither rule: it plays once, in every browser.
     assert!(!css.contains(".drawing[data-start=\"load\"]"), "{css}");
+}
+
+// ---- Package 4-4: the rail ----
+
+fn rail(id: &str, edge: Option<&str>, style: Value) -> Value {
+    let mut n = holder(id, "rail", style, vec![text("t1"), text("t2")]);
+    n["props"] = json!({"label": "نمونه‌کارها"});
+    if let Some(e) = edge {
+        n["props"]["edge"] = e.into();
+    }
+    n
+}
+
+#[tokio::test]
+async fn a_rail_is_one_named_region_that_scrolls_inside_itself() {
+    let t = setup(section(vec![rail(
+        "r1",
+        None,
+        json!({"columns": {"base": "1", "tablet": "3"}}),
+    )]))
+    .await;
+    let body = t.html("/a").await;
+    in_order(
+        main_of(&body),
+        &[
+            r#"<div id="r1" class="block l l-rail" role="region" tabindex="0" aria-label="نمونه‌کارها" data-columns="1" data-columns-tablet="3">"#,
+            r#"<div id="t1""#,
+            r#"<div id="t2""#,
+        ],
+    );
+    assert!(body.contains("overflow-x:auto") && body.contains("::scroll-button(inline-end)"));
+    assert!(body.contains(
+        ".l-rail[data-columns=\"1\"]{grid-auto-columns:calc((100% + var(--peek,0px) - 1 * var(--space-gap-stack)) / 1.2)}"
+    ));
+    // Tiles that all fit have no arrows: one, or no more than the columns.
+    assert!(body.contains(".l-rail:not(:has(>:nth-child(2)))::scroll-button(*){content:none}"));
+    assert!(body.contains(
+        ".l-rail[data-columns-tablet=\"3\"]:not([data-bleed]):not(:has(>:nth-child(4)))::scroll-button(*){content:none}"
+    ));
+    // Contained: the page's measure stays on `main`.
+    assert!(!body.contains(" data-bleed>") && !body.contains("container-type:inline-size"));
+}
+
+#[tokio::test]
+async fn a_bleeding_rail_reaches_the_screen_edge_without_a_full_section() {
+    let t = setup(section(vec![rail("r1", Some("bleed"), Value::Null)])).await;
+    let body = t.html("/a").await;
+    assert!(body.contains(" data-bleed>"), "{body}");
+    assert!(body.contains("--page-gutter:"), "{body}");
+    assert!(body.contains("main{container-type:inline-size}"), "{body}");
+    assert!(
+        body.contains("main>section>.l-rail[data-bleed]{--bleed:max("),
+        "{body}"
+    );
+    assert!(
+        body.contains("scroll-padding-inline:var(--bleed)"),
+        "{body}"
+    );
+    // Logical properties only.
+    for physical in [
+        "margin-left",
+        "margin-right",
+        "padding-left",
+        "padding-right",
+    ] {
+        assert!(!body.contains(physical), "{physical}");
+    }
+}
+
+#[tokio::test]
+async fn a_rail_inside_another_container_has_no_arrows() {
+    let grid = holder(
+        "g1",
+        "grid",
+        json!({"columns": "2"}),
+        vec![rail("r1", None, Value::Null), text("t9")],
+    );
+    let t = setup(section(vec![grid])).await;
+    let body = t.html("/a").await;
+    assert!(
+        body.contains(".l>.block.l-rail::scroll-button(*){content:none}"),
+        "{body}"
+    );
+    // The arrows carry a name for a screen reader.
+    assert!(body.contains("content:\"‹\" / \"بعدی\""), "{body}");
 }

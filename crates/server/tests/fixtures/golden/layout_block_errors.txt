@@ -4,6 +4,9 @@ stack unknown :additionalProperties
 grid fixture -
 grid empty -
 grid unknown :additionalProperties
+rail fixture -
+rail empty /label:required
+rail unknown :additionalProperties
 box fixture -
 box empty -
 box unknown :additionalProperties

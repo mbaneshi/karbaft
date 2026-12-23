@@ -755,6 +755,13 @@ fn render_container<'a>(
         }
     };
     uses.push(StyleUse::Primitive { type_: def.type_ });
+    if def.type_ == "rail"
+        && b.props.get("edge").and_then(serde_json::Value::as_str) == Some("bleed")
+    {
+        uses.push(StyleUse::Primitive {
+            type_: "rail_bleed",
+        });
+    }
     if b.props
         .get("backdrop")
         .and_then(serde_json::Value::as_str)

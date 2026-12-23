@@ -49,7 +49,7 @@ fn container(style: &'static [&'static str]) -> Layout {
     }
 }
 
-/// The seven entries, in catalogue order, all in group `layout`.
+/// The eight entries, in catalogue order, all in group `layout`.
 pub(crate) fn defs() -> Vec<BlockDef> {
     let def = |type_, label, hint, icon, description, schema, variants, layout| BlockDef {
         type_,
@@ -93,6 +93,20 @@ pub(crate) fn defs() -> Vec<BlockDef> {
                 "Blocks in columns.",
             ),
             container(&["columns", "tracks", "gap", "align"]),
+        ),
+        def(
+            "rail",
+            "ردیف کشیدنی",
+            "بلوک‌ها در یک ردیف که با کشیدن ورق می‌خورد.",
+            "columns",
+            "A container: its blocks in one row the visitor scrolls sideways, with the start of the next one in view. label names the row for a screen reader. Style: columns (1 to 6, may change by screen: how many are in view), gap, align. edge bleed lets the row run to both edges of the screen (only directly in a section). Not for a list that must be seen whole.",
+            schema_of::<RailProps>(),
+            one(
+                "blocks/rail.html",
+                "یک ردیف کشیدنی.",
+                "A row scrolled sideways.",
+            ),
+            container(&["columns", "gap", "align"]),
         ),
         def(
             "box",

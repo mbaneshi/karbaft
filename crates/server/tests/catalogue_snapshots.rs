@@ -214,7 +214,7 @@ fn every_catalogue_template_is_in_the_default_theme() {
     assert_eq!(n, 54, "every variant of the 27 built-in types");
 }
 
-/// The six layout primitives (UI primitives stage 5b, decision B11): each
+/// The layout primitives (UI primitives stage 5b, decision B11; the rail, 4-4): each
 /// entry as `the_catalogue_is_unchanged` describes one, with its whole
 /// Definition, and its validation lines as `block_validation_is_unchanged`
 /// writes them.

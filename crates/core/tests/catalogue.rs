@@ -50,6 +50,7 @@ const PAGE_TYPES: [&str; 25] = [
     "booking",
     "stack",
     "grid",
+    "rail",
     "box",
     "heading",
     "button",
