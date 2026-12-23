@@ -187,10 +187,15 @@ async fn approve_refuses_do_not_contact_and_commits_the_note() {
         json!({"cold_sms_enabled": true, "optout_line": "لغو ۱۱"}),
     )
     .await;
+    // Written before anyone said no: the no still wins at approval.
+    let drafts = [
+        draft(&s, &f, "manual", None).await,
+        draft(&s, &f, "sms", Some(&f.contact)).await,
+    ];
+    let later = draft(&s, &f, "bale", Some(&f.contact)).await;
     // The business says no: every channel, manual included, is refused.
     patch(&s, "crm_business", &f.biz, json!({"do_not_contact": true})).await;
-    for (channel, contact) in [("manual", None), ("sms", Some(f.contact.as_str()))] {
-        let id = draft(&s, &f, channel, contact).await;
+    for id in drafts {
         assert_eq!(approve(&s, &id).await, json!({"refused": "do_not_contact"}));
         assert_eq!(state(&s, &id).await, "draft");
     }
@@ -203,8 +208,10 @@ async fn approve_refuses_do_not_contact_and_commits_the_note() {
         json!({"do_not_contact": true}),
     )
     .await;
-    let id = draft(&s, &f, "bale", Some(&f.contact)).await;
-    assert_eq!(approve(&s, &id).await, json!({"refused": "do_not_contact"}));
+    assert_eq!(
+        approve(&s, &later).await,
+        json!({"refused": "do_not_contact"})
+    );
     assert!(s.outbox().await.is_empty());
     let notes = activities(&s, "note").await;
     assert_eq!(notes.len(), 3, "{notes:?}");
@@ -770,12 +777,15 @@ async fn log_reply_with_stop_sets_do_not_contact_and_follow_up() {
     assert_eq!(opp["data"]["stage"], "contacted", "a reply keeps the stage");
     let biz = s.get("crm_business", &f.biz).await.unwrap();
     assert_eq!(biz["data"]["do_not_contact"], true);
-    // From now on nothing to this business is approved.
-    let after = draft(&s, &f, "manual", None).await;
-    assert_eq!(
-        approve(&s, &after).await,
-        json!({"refused": "do_not_contact"})
-    );
+    // From now on nothing is even drafted for this business.
+    let after = s
+        .run(
+            "crm.outreach.draft",
+            json!({"opportunity": f.opp, "asset_tag": "dental-msg-2", "channel": "manual"}),
+        )
+        .await
+        .unwrap();
+    assert_eq!(after, json!({"refused": "do_not_contact"}));
     // Without stop, the business stays reachable.
     let s2 = site().await;
     let f2 = fx(&s2).await;
@@ -1703,4 +1713,32 @@ async fn queued_send_schedules_the_follow_up_at_approve() {
     assert_eq!(approve(&s, &id).await, json!({"state": "queued"}));
     // approve runs at DAYTIME (2026-12-17T09:00:00Z)
     assert_eq!(follow_up_after(&s, &f).await, "2026-12-31T09:00:00.000Z");
+}
+
+/// Another contact of the business said no: neither the approval nor the
+/// mark-sent of a draft to anyone there goes through.
+#[tokio::test]
+async fn a_colleagues_no_closes_approve_and_mark_sent() {
+    let s = site().await;
+    let f = fx(&s).await;
+    let approved = draft(&s, &f, "manual", Some(&f.contact)).await;
+    approve(&s, &approved).await;
+    let waiting = draft(&s, &f, "manual", None).await;
+    s.create(
+        "crm_contact",
+        json!({"business": f.biz, "name": "همکار نمونه", "how_obtained": "نمونه",
+               "do_not_contact": true}),
+    )
+    .await
+    .unwrap();
+    assert_eq!(
+        s.run("crm.outreach.mark_sent", json!({"id": approved}))
+            .await
+            .unwrap(),
+        json!({"refused": "do_not_contact"})
+    );
+    assert_eq!(
+        approve(&s, &waiting).await,
+        json!({"refused": "do_not_contact"})
+    );
 }

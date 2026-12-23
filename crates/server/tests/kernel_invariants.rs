@@ -86,7 +86,10 @@ const UNDER_OWNER_EVENT: &[&str] = &["document", "document_version", "document_p
 /// `document.history`, `document.get`: a document's versions, read-only.
 /// `crm.stage_history`, `crm.payments`: the recorded changes and payments.
 /// `crm.first_contact.prepare`: a prepared message for a person, read-only.
+/// `crm.contact.closed`: who must not be contacted, read-only.
 const READS: &[&str] = &[
+    #[cfg(feature = "content")]
+    "content.publication.list",
     "appointment.find_slots",
     "appointment.day",
     "appointment.hours.get",
@@ -103,6 +106,10 @@ const READS: &[&str] = &[
     "crm.stage_history",
     "crm.payments",
     "crm.first_contact.prepare",
+    "crm.offer.preview",
+    "crm.offer.list",
+    "crm.offer.states",
+    "crm.contact.closed",
 ];
 
 /// Commands allowed to call a provider, and the one call each may make.
@@ -574,6 +581,12 @@ fn sample(type_: &str, n: u32) -> Value {
         "crm_outreach_settings" => json!({"daily_cap": 10 + n}),
         "crm_site_audit" => json!({"business": "k1-biz", "score": 10 + n,
             "checked_at": format!("2026-12-1{n}T08:00:00Z")}),
+        // Unlisted, so it needs no provision zone.
+        "fleet_demo" => {
+            let letter = char::from(b'a' + (n % 26) as u8);
+            json!({"trade": format!("k-sample-{letter}"), "title": "نمونه",
+                "address": "https://sample.demo.karbaft.ir"})
+        }
         "fleet_customer_site" => json!({"site_id": format!("site-{n}"), "host_id": "host-1",
             "business_id": "k1-biz", "brand": "karbaft", "domain": format!("site{n}.example.ir")}),
         "fleet_site_request" => json!({"site": format!("k1-site-{n}"), "pack": "professional",
@@ -614,6 +627,7 @@ fn sample(type_: &str, n: u32) -> Value {
         "alias" => {
             json!({"path": format!("/k1-old/{n}.html"), "kind": "page", "target": format!("k1-new-{n}")})
         }
+        "crm_offer_reply" => json!({"page": format!("k1-{n}")}),
         "seo_meta" => json!({"address": format!("/k1-seo-{n}"), "title": format!("عنوان {n}")}),
         "seo_tag" => json!({"name": format!("k1-tag-{n}"), "content": "x"}),
         "seo_site" => json!({"name": format!("سازمان {n}"), "defaults": false}),
@@ -621,6 +635,9 @@ fn sample(type_: &str, n: u32) -> Value {
         "studio_composition" => json!({"title": format!("کاروسل {n}")}),
         // A piece version is never edited and a (type, version) is written
         // once: the same data for every `n`, so `update` saves it unchanged.
+        "channel_profile" => {
+            json!({"channel": "bale", "handle": format!("@k1_{n}"), "voice": "", "enabled": true})
+        }
         "composition" => json!({"type": "lib_k1_row", "version": 1, "label": "ردیف",
             "region": "page", "schema": {"type": "object", "additionalProperties": false,
                 "properties": {"title": {"type": "string", "maxLength": 80}}},
@@ -851,6 +868,28 @@ async fn waiting_lead(w: &World) -> String {
         .to_owned()
 }
 
+/// A waiting lead whose follow-up was asked for, on a site that may send:
+/// the outreach settings hold an opt-out line and sending hours (setup).
+#[cfg(feature = "leads")]
+async fn due_lead(w: &World) -> String {
+    outreach_parents(w).await;
+    run_owner(
+        w,
+        "crm.outreach.settings_set",
+        json!({"optout_line": "لغو۱۱"}),
+    )
+    .await;
+    let id = waiting_lead(w).await;
+    run_owner(
+        w,
+        "lead.followup.due",
+        json!({"entity_type": "lead", "entity_id": id, "event": "lead.created",
+               "at": "2026-12-22T09:00:00Z"}),
+    )
+    .await;
+    id
+}
+
 /// A page saved twice (versions 1 and 2), made by the owner (setup).
 async fn page_v2(w: &World) -> String {
     let id = create(w, "page").await;
@@ -930,6 +969,15 @@ async fn file_proposal(w: &World, origin: &str, key: &str) {
 /// Does any setup `name` needs and returns an input on which it succeeds
 /// and writes. Panics for a command it does not know, so a new command
 /// cannot slip past these invariants.
+fn offer_draft_input() -> Value {
+    json!({"opportunity": "k1-opp", "what_we_do": "نمونه", "included": "نمونه",
+           "price_rial": 12_345_670, "valid_days": 14})
+}
+
+async fn offer_draft(w: &World) -> Value {
+    run_owner(w, "crm.offer.save", offer_draft_input()).await["id"].clone()
+}
+
 async fn prepare(w: &World, name: &str) -> Value {
     match name {
         "settings.update" => json!({"group": "theme", "version": 0,
@@ -998,6 +1046,51 @@ async fn prepare(w: &World, name: &str) -> Value {
         // One item waits and the owner's chat is linked: a notice is queued.
         "inbox.notice" => {
             file_proposal(w, "k1", "k1-key").await;
+            json!({})
+        }
+        // Publishing by hand (#388): a channel and a published post.
+        "content.post.send" => {
+            create(w, "channel_profile").await;
+            json!({"post_id": content_post(w).await, "post_version": 1})
+        }
+        "content.publication.claim" | "content.publication.finish" => {
+            create(w, "channel_profile").await;
+            let send = json!({"post_id": content_post(w).await, "post_version": 1});
+            run_owner(w, "content.post.send", send).await;
+            if name == "content.publication.claim" {
+                json!({})
+            } else {
+                let next = run_owner(w, "content.publication.claim", json!({})).await;
+                json!({"id": next["next"]["id"], "ending": "sent"})
+            }
+        }
+        "content.publication.list" => json!({}),
+        // A post that was created published, told as its subscription tells it.
+        "content.publication.record" => {
+            let id = content_post(w).await;
+            let at: String = sqlx::query_scalar(
+                "SELECT at FROM event_log WHERE entity_id = ? AND event = 'post.created'",
+            )
+            .bind(&id)
+            .fetch_one(&w.state.pool)
+            .await
+            .unwrap();
+            json!({"entity_type": "post", "entity_id": id, "event": "post.created", "at": at})
+        }
+        // The brief is on and its window is open now; with nothing waiting it
+        // still sends its quiet line to the linked chat.
+        "brief.send" => {
+            let local = w.state.clock.now().with_timezone(&w.state.config.tz());
+            let hour = chrono::Timelike::hour(&local).saturating_sub(1);
+            let value = json!({"enabled": true, "hour": hour, "quiet_line": true}).to_string();
+            sqlx::query(
+                r#"INSERT INTO settings ("group", value, version, updated_by, updated_at)
+                   VALUES ('brief', ?, 1, 'k1', '2026-12-21T00:00:00.000Z')"#,
+            )
+            .bind(value)
+            .execute(&w.state.pool)
+            .await
+            .unwrap();
             json!({})
         }
         "appointment.find_slots" => json!({}),
@@ -1244,8 +1337,47 @@ async fn prepare(w: &World, name: &str) -> Value {
                        "follow_up": "2099-01-01T05:30:00Z"})
             }
         }
+        "crm.offer.save" | "crm.offer.preview" | "crm.offer.list" => {
+            crm_parents(w).await;
+            match name {
+                "crm.offer.save" => offer_draft_input(),
+                "crm.offer.list" => json!({"opportunity": "k1-opp"}),
+                _ => json!({"id": offer_draft(w).await}),
+            }
+        }
+        "crm.offer.states" => {
+            crm_parents(w).await;
+            offer_draft(w).await;
+            json!({})
+        }
+        // A ready offer a person says they sent.
+        "crm.offer.sent" => {
+            crm_parents(w).await;
+            let id = offer_draft(w).await;
+            run_owner(w, "crm.offer.ready", json!({ "id": id })).await;
+            json!({"id": id, "way": "bale", "follow_up": "2099-01-01T05:30:00Z"})
+        }
+        "crm.offer.ready" | "crm.offer.withdraw" => {
+            crm_parents(w).await;
+            json!({"id": offer_draft(w).await})
+        }
+        // A ready offer whose button was pressed: the call goes on the deal.
+        "crm.offer.follow_up" => {
+            crm_parents(w).await;
+            let id = offer_draft(w).await;
+            let ready = run_owner(w, "crm.offer.ready", json!({ "id": id })).await;
+            let page = ready["path"]
+                .as_str()
+                .unwrap()
+                .trim_start_matches('/')
+                .to_owned();
+            let reply =
+                run_owner(w, "crm_offer_reply.create", json!({"data": {"page": page}})).await;
+            json!({"entity_type": "crm_offer_reply", "entity_id": reply["id"],
+                   "event": "crm_offer_reply.created", "at": "2026-12-23T09:00:00.000Z"})
+        }
         "crm.first_contact.starters" => json!({}),
-        "crm.stage_history" | "crm.payments" => json!({}),
+        "crm.stage_history" | "crm.payments" | "crm.contact.closed" => json!({}),
         "crm.payment.record" => {
             crm_parents(w).await;
             json!({"opportunity": "k1-opp", "amount_rial": 1_000_000,
@@ -1293,7 +1425,8 @@ async fn prepare(w: &World, name: &str) -> Value {
         // Read only (listed in READS).
         "lead.followup.check" => json!({"id": waiting_lead(w).await}),
         // The approved message: one SMS in the outbox, the lead marked.
-        "lead.followup.send" => json!({"id": waiting_lead(w).await,
+        #[cfg(feature = "leads")]
+        "lead.followup.send" => json!({"id": due_lead(w).await,
             "body": "سلام، برای هماهنگی به همین پیام پاسخ دهید."}),
         // A bale draft: approving it enqueues one message and logs outreach_sent.
         "crm.outreach.approve" => {
@@ -1746,6 +1879,18 @@ async fn layout_on(w: &World) {
     .unwrap();
 }
 
+/// A published post of its own.
+async fn content_post(w: &World) -> String {
+    let data = json!({"slug": "k1-content", "title": "عنوان", "body": "متن", "published": true});
+    let out = w
+        .state
+        .commands
+        .run(&w.owner, "post.create", json!({ "data": data }))
+        .await
+        .unwrap();
+    out["id"].as_str().unwrap().to_owned()
+}
+
 /// The input of a generic entity command (`<type>.<verb>`), after its setup.
 async fn generic_input(w: &World, type_: &str, verb: &str) -> Value {
     match verb {
@@ -2038,6 +2183,9 @@ const KNOWN_CAUSE_GAPS: [&str; 0] = [];
 /// Adding a command here is a reviewed act: it exempts that command from
 /// `k1_every_change_carries_the_callers_cause`.
 const CAUSE_NOT_APPLICABLE: &[&str] = &[
+    // A list of what was sent to a channel: read only.
+    #[cfg(feature = "content")]
+    "content.publication.list",
     // The generated reads for agents (`x-agent` fields). Each is read only
     // and writes its audit event (field names, no values) and nothing else.
     #[cfg(feature = "leads")]
@@ -2051,6 +2199,7 @@ const CAUSE_NOT_APPLICABLE: &[&str] = &[
     // The CRM's reads of its own side tables: they write nothing at all.
     "crm.payments",
     "crm.stage_history",
+    "crm.contact.closed",
     // Read only; writes its audit event and nothing else.
     "engine.approval.list",
     // Read only; writes its audit event and nothing else.
@@ -2078,16 +2227,14 @@ const CAUSE_NOT_APPLICABLE: &[&str] = &[
     // Read only on a snapshot; writes nothing (listed in READS).
     // Read only; writes nothing (listed in READS).
     "crm.first_contact.prepare",
+    "crm.offer.preview",
+    "crm.offer.list",
+    "crm.offer.states",
     // Read only on a snapshot; writes nothing (listed in READS).
     "crm.outreach.check",
     // Read only; writes nothing (listed in READS).
     #[cfg(feature = "leads")]
     "lead.followup.check",
-    // Not read only: schedules one run-once job (job_once, classed as
-    // infrastructure) and appends its events, so the probe sees no business
-    // change. The cause is unchecked here.
-    #[cfg(feature = "leads")]
-    "lead.followup.due",
     // Not read only: requeues an outbox row, a table classed as infrastructure
     // (INFRASTRUCTURE), so the probe cannot see it. The cause is unchecked.
     "outbox.retry",
@@ -2110,6 +2257,9 @@ const CAUSE_NOT_APPLICABLE: &[&str] = &[
     "inbox.notice",
     // Cancels or flags a job_once row (infrastructure) and appends its event.
     "job.stop",
+    // Queues the owner's morning brief (outbox, infrastructure) and appends
+    // its event, so the probe sees no business change.
+    "brief.send",
     // Delivers outbox rows (infrastructure) and writes no event (#702).
     "outbox.send",
     // Moves a bookmark and schedules run-once jobs (both infrastructure),

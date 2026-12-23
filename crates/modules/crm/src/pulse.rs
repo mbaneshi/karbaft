@@ -27,6 +27,7 @@
 use crate::outreach::{
     SQL_BUSINESS, SQL_CONTACT, SQL_OPPORTUNITY, TS, create_draft, no_visitors, other, usable_asset,
 };
+use crate::said_no::business_said_no;
 use crate::{
     Business, Channel, Contact, Opportunity, OutreachDraft, OutreachSettings, load_settings,
 };
@@ -372,8 +373,9 @@ pub(crate) async fn draft_one(
     }
     let (opp, _) = row(tx.conn(), SQL_OPPORTUNITY, id).await?;
     let biz_id = opp["business"].as_str().unwrap_or("");
-    let business: Business = read(&row(tx.conn(), SQL_BUSINESS, biz_id).await?.0)?;
-    if business.do_not_contact {
+    // An unreadable business is reported as such, before anything else.
+    read::<Business>(&row(tx.conn(), SQL_BUSINESS, biz_id).await?.0)?;
+    if business_said_no(tx.conn(), biz_id).await? {
         return no("dnc");
     }
     if open_draft(tx.conn(), id).await? {

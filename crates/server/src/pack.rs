@@ -725,8 +725,74 @@ fn file_ids(value: &mut Value, root: &Value, schema: &Value) {
     }
 }
 
+/// Every stored file `value` names: by address (`/media/<id>`, on its own or
+/// inside markdown or HTML) or, beside `schema`, as the bare id in a field
+/// that holds one.
+pub(crate) fn named_files(value: &Value, schema: Option<&Value>, out: &mut BTreeSet<String>) {
+    match value {
+        Value::String(s) => {
+            for (at, _) in s.match_indices(MEDIA_URL) {
+                // Not a path inside another site's address.
+                let before = s[..at].chars().next_back();
+                if before.is_some_and(|c| c.is_alphanumeric() || ".-_/:".contains(c)) {
+                    continue;
+                }
+                let tail = &s[at + MEDIA_URL.len()..];
+                let end = tail
+                    .find(|c: char| !(c.is_ascii_alphanumeric() || c == '-' || c == '_'))
+                    .unwrap_or(tail.len());
+                if end > 0 {
+                    out.insert(tail[..end].to_owned());
+                }
+            }
+        }
+        Value::Array(a) => a.iter().for_each(|x| named_files(x, None, out)),
+        Value::Object(o) => o.values().for_each(|x| named_files(x, None, out)),
+        _ => {}
+    }
+    if let Some(schema) = schema {
+        bare_ids(value, schema, schema, out);
+    }
+}
+
+fn bare_ids(value: &Value, root: &Value, schema: &Value, out: &mut BTreeSet<String>) {
+    let schema = deref(root, schema);
+    for key in ["anyOf", "oneOf", "allOf"] {
+        for alt in schema
+            .get(key)
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+        {
+            bare_ids(value, root, alt, out);
+        }
+    }
+    match value {
+        Value::String(s) => {
+            if holds_file_id(schema) && !s.is_empty() && !s.starts_with('/') {
+                out.insert(s.clone());
+            }
+        }
+        Value::Array(items) => {
+            if let Some(item) = schema.get("items") {
+                items.iter().for_each(|x| bare_ids(x, root, item, out));
+            }
+        }
+        Value::Object(fields) => {
+            if let Some(props) = schema.get("properties").and_then(Value::as_object) {
+                for (name, x) in fields {
+                    if let Some(prop) = props.get(name) {
+                        bare_ids(x, root, prop, out);
+                    }
+                }
+            }
+        }
+        _ => {}
+    }
+}
+
 /// The schema of one settings group, as the dashboard's form reads it.
-fn settings_schema(state: &AppState, group: &str) -> Option<Value> {
+pub(crate) fn settings_schema(state: &AppState, group: &str) -> Option<Value> {
     let all = state.registry.schemas();
     all["groups"]
         .as_array()?

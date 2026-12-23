@@ -11,6 +11,7 @@
 
 use crate::guard::{Seal, sealed};
 use crate::prospect::{finding_refusal, finding_site};
+use crate::said_no::business_said_no;
 use crate::{
     Activity, Business, Channel, Contact, DraftState, Opportunity, OutreachChannel, OutreachDraft,
     OutreachSettings, load_settings,
@@ -190,36 +191,10 @@ pub async fn check_limits(
     draft: &OutreachDraft,
     now: DateTime<Utc>,
 ) -> Result<(), &'static str> {
-    let tz: Tz = settings.timezone.parse().unwrap_or(chrono_tz::Asia::Tehran);
-    let local = now.with_timezone(&tz);
-    let (from, to) = (
-        u32::from(settings.quiet_from_hour),
-        u32::from(settings.quiet_to_hour),
-    );
-    let hour = local.hour();
-    // From inclusive, to exclusive; from > to wraps midnight.
-    let quiet = if from < to {
-        (from..to).contains(&hour)
-    } else {
-        hour >= from || hour < to
-    };
-    if quiet {
+    if quiet(settings, now) {
         return Err("quiet_hours");
     }
-    // A failed read refuses: when the count is unknown, nothing is sent.
-    let (start, end) = local_day_bounds(tz, local.date_naive());
-    let sent_today = count_decided(
-        conn,
-        &["queued", "sent", "failed", "approved", "sent_manual"],
-        &start.format(TS).to_string(),
-        Some(&end.format(TS).to_string()),
-        None,
-    )
-    .await
-    .map_err(|_| "limits_unavailable")?;
-    if sent_today >= i64::from(settings.daily_cap) {
-        return Err("cap_daily");
-    }
+    check_day(settings, conn, now).await?;
     if settings.recontact_days > 0 {
         let since = (now - Duration::days(i64::from(settings.recontact_days)))
             .format(TS)
@@ -242,6 +217,59 @@ pub async fn check_limits(
         if recent > 0 {
             return Err("recontact");
         }
+    }
+    Ok(())
+}
+
+fn zone(settings: &OutreachSettings) -> Tz {
+    settings.timezone.parse().unwrap_or(chrono_tz::Asia::Tehran)
+}
+
+/// Whether `now` is inside the quiet hours, in the settings' own zone.
+pub(crate) fn quiet(settings: &OutreachSettings, now: DateTime<Utc>) -> bool {
+    let (from, to) = (
+        u32::from(settings.quiet_from_hour),
+        u32::from(settings.quiet_to_hour),
+    );
+    let hour = now.with_timezone(&zone(settings)).hour();
+    // From inclusive, to exclusive; from > to wraps midnight.
+    if from < to {
+        (from..to).contains(&hour)
+    } else {
+        hour >= from || hour < to
+    }
+}
+
+/// The daily cap: the drafts decided today and the messages sent beside
+/// them ([`crate::direct`]) count together. A failed read refuses: when the
+/// count is unknown, nothing is sent.
+pub(crate) async fn check_day(
+    settings: &OutreachSettings,
+    conn: &mut SqliteConnection,
+    now: DateTime<Utc>,
+) -> Result<(), &'static str> {
+    let tz = zone(settings);
+    let (start, end) = local_day_bounds(tz, now.with_timezone(&tz).date_naive());
+    let (start, end) = (start.format(TS).to_string(), end.format(TS).to_string());
+    let drafts = count_decided(
+        conn,
+        &["queued", "sent", "failed", "approved", "sent_manual"],
+        &start,
+        Some(&end),
+        None,
+    )
+    .await
+    .map_err(|_| "limits_unavailable")?;
+    let (direct,): (i64,) = sqlx::query_as(
+        "SELECT COUNT(*) FROM crm_outreach_direct WHERE decided_at >= ? AND decided_at < ?",
+    )
+    .bind(&start)
+    .bind(&end)
+    .fetch_one(conn)
+    .await
+    .map_err(|_| "limits_unavailable")?;
+    if drafts + direct >= i64::from(settings.daily_cap) {
+        return Err("cap_daily");
     }
     Ok(())
 }
@@ -461,12 +489,13 @@ async fn do_not_contact(
     business: &str,
     contact: Option<&Contact>,
 ) -> Result<bool, CommandError> {
-    let business: Business = parse(&fetch_ref(conn, SQL_BUSINESS, business).await?.0)?;
-    Ok(business.do_not_contact || contact.is_some_and(|c| c.do_not_contact))
+    // The drafted contact may belong to another business (refused later as a
+    // mismatch): its own no still counts first.
+    Ok(business_said_no(conn, business).await? || contact.is_some_and(|c| c.do_not_contact))
 }
 
 /// The text as it is queued: an SMS ends with the opt-out line, added once.
-fn queued_body(channel: Channel, body: &str, settings: &OutreachSettings) -> String {
+pub(crate) fn queued_body(channel: Channel, body: &str, settings: &OutreachSettings) -> String {
     let line = settings.optout_line.trim();
     // Skipped only when the last LINE is the opt-out line: a body that merely
     // ends with the same characters still gets it.
@@ -674,6 +703,9 @@ pub(crate) async fn create_draft(
         if c["business"].as_str() != Some(biz_id.as_str()) {
             return Ok(refused("contact_mismatch"));
         }
+    }
+    if business_said_no(tx.conn(), &biz_id).await? {
+        return Ok(refused("do_not_contact"));
     }
     let business: Business = parse(&fetch_ref(tx.conn(), SQL_BUSINESS, &biz_id).await?.0)?;
     let settings = load_settings(tx.conn()).await?;

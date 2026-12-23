@@ -27,15 +27,24 @@ const WITHHELD_TYPES: &[(&str, &str)] = &[
     ),
     ("availability_rule", "a staff member's working hours"),
     ("booking", "a visitor's name and mobile"),
+    (
+        "channel_profile",
+        "where the owner's posts are sent, with an internal note on tone",
+    ),
     ("crm_activity", "what was said to and by a contact"),
     ("crm_business", "a prospect or customer"),
     ("crm_contact", "a person"),
     ("crm_growth_asset", "sales material tied to prospects"),
+    (
+        "crm_offer_reply",
+        "a client's answer to an offer made to them",
+    ),
     ("crm_opportunity", "a deal with a named party"),
     ("crm_outreach_draft", "a message to a named person"),
     ("crm_outreach_settings", "the sender's contact details"),
     ("crm_site_audit", "an audit of a prospect's website"),
     ("fleet_customer_site", "the operator's customers"),
+    ("fleet_demo", "the operator's public demos"),
     ("fleet_site_request", "a requester's name and mobile"),
     ("kb_source", "uploaded documents, not reviewed for export"),
     ("lead", "a visitor's name, phone and message"),
@@ -59,8 +68,13 @@ const WITHHELD_GROUPS: &[(&str, &str)] = &[
         "brain",
         "an internal profile: tone, audience, notes on services",
     ),
+    ("brief", "when the owner gets the morning message"),
     ("control_room", "the operator's fleet settings"),
     ("notify", "the owner's alert targets"),
+    (
+        "public_sample",
+        "closes forms on a sample strangers see; set per server, not part of the site",
+    ),
 ];
 
 async fn site() -> (AppState, tempfile::TempDir) {
@@ -335,6 +349,16 @@ async fn every_type_and_group_of_the_build_is_exported_or_withheld_by_name() {
                 "decide for settings group `{group}`: add it to home::SETTINGS_GROUPS or to WITHHELD_GROUPS (never both)"
             );
         }
+    }
+    // Groups the server registers itself belong to no module.
+    for group in state.registry.schemas()["groups"].as_array().unwrap() {
+        let group = group["group"].as_str().unwrap();
+        let exported = SETTINGS_GROUPS.contains(&group);
+        let withheld = WITHHELD_GROUPS.iter().any(|(g, _)| *g == group);
+        assert!(
+            exported != withheld,
+            "decide for settings group `{group}`: add it to home::SETTINGS_GROUPS or to WITHHELD_GROUPS (never both)"
+        );
     }
 }
 

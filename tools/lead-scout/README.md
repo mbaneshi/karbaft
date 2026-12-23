@@ -107,7 +107,9 @@ bun run src/daily.ts --settings finder.json --state state.json --out out/daily
 ```
 
 `schedule/daily-finder.sh` runs it and hands the result to the site's `crm.import`;
-`daily-finder.service` and `.timer` run that once a day. It writes to no one and uses
+`daily-finder.service` and `.timer` run that once a day. A host without bun runs the finder as one file
+(`bun build --compile --target=bun-linux-x64 src/daily.ts --outfile daily-finder`)
+with `FINDER_BIN` set to it. It writes to no one and uses
 no model. Settings (one file per site, see `schedule/finder.example.json`):
 
 | Setting | Meaning |

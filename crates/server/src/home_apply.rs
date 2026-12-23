@@ -32,7 +32,9 @@ use crate::app::AppState;
 use crate::home;
 use crate::pack::{self, PackChange};
 use anyhow::{Context, anyhow, bail, ensure};
-use karb_core::{config::Config, ctx::Ctx, ids::IdGen, translation::base_fields};
+use karb_core::{
+    config::Config, ctx::Ctx, ids::IdGen, storage::StorageError, translation::base_fields,
+};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
@@ -46,7 +48,15 @@ const LEDGER: &str = "home";
 
 /// Settings groups in the order they are applied: the language decides how
 /// every later text is saved.
-const GROUP_ORDER: &[&str] = &["languages", "theme", "site", "chrome", "layout"];
+const GROUP_ORDER: &[&str] = &[
+    "languages",
+    "theme",
+    "site",
+    "chrome",
+    "layout",
+    "header",
+    "phone",
+];
 
 /// True for a directory an export wrote, or started to: it is then read
 /// here, and an incomplete one is refused with the reason. A directory with
@@ -313,6 +323,9 @@ pub struct Report {
     /// Files of an edited tree that differ from its manifest.
     pub differs: Vec<String>,
     pub changes: Vec<PackChange>,
+    /// Pictures the export names that this site does not have (an export
+    /// carries no media), each with a file that names it.
+    pub missing: Vec<String>,
 }
 
 /// Applies the export in `dir` to the site, or with `dry_run` says what it
@@ -332,15 +345,78 @@ pub async fn apply(
         true => rehearsed,
         false => write(state, &home).await?,
     };
-    Ok(Report { differs, changes })
+    let missing = missing_pictures(state, &home).await?;
+    Ok(Report {
+        differs,
+        changes,
+        missing,
+    })
+}
+
+async fn missing_pictures(state: &AppState, home: &Home) -> anyhow::Result<Vec<String>> {
+    let mut named: BTreeMap<String, String> = BTreeMap::new();
+    let mut note = |value: &Value, schema: Option<&Value>, by: String| {
+        let mut ids = BTreeSet::new();
+        pack::named_files(value, schema, &mut ids);
+        for id in ids {
+            named.entry(id).or_insert_with(|| by.clone());
+        }
+    };
+    for r in &home.records {
+        let def = state.modules.entity(&r.type_).expect("checked in read");
+        let by = format!("records/{}/{}", r.type_, r.id);
+        note(&r.data, Some(&def.schema), by);
+    }
+    for (group, value) in &home.settings {
+        let schema = pack::settings_schema(state, group);
+        note(value, schema.as_ref(), format!("settings/{group}"));
+    }
+    for t in &home.translations {
+        let by = format!("translations/{}/{}/{}", t.lang, t.target_type, t.target_id);
+        for field in t.data.values() {
+            note(&Value::String(field.text.clone()), None, by.clone());
+        }
+    }
+    let mut out = vec![];
+    for (id, by) in named {
+        match state
+            .files
+            .storage
+            .media_url(&id, 1280, state.clock.now())
+            .await
+        {
+            Ok(_) => {}
+            Err(StorageError::NotFound) => out.push(format!("{id} (named in {by})")),
+            Err(e) => return Err(anyhow!("looking for picture {id}: {e}")),
+        }
+    }
+    Ok(out)
+}
+
+/// The start of a rehearsal folder's name, in the site's data folder.
+const REHEARSAL: &str = "rehearsal-";
+
+/// A run that was killed leaves its copy of the database behind: remove
+/// every such folder. One apply runs at a time.
+fn remove_old_rehearsals(data_dir: &Path) -> anyhow::Result<()> {
+    for entry in std::fs::read_dir(data_dir).context("reading the data folder")? {
+        let entry = entry?;
+        let old = entry.file_name().to_string_lossy().starts_with(REHEARSAL);
+        if old && entry.file_type()?.is_dir() {
+            std::fs::remove_dir_all(entry.path())
+                .with_context(|| format!("removing {}", entry.path().display()))?;
+        }
+    }
+    Ok(())
 }
 
 /// The whole apply on a throwaway copy of the database.
 async fn rehearse(state: &AppState, home: &Home) -> anyhow::Result<Vec<PackChange>> {
     // The copy holds everything the site holds, so it stays in the site's
     // own data folder, for its own user, and is removed when dropped.
+    remove_old_rehearsals(&state.config.data_dir)?;
     let mut place = tempfile::Builder::new();
-    place.prefix("rehearsal-");
+    place.prefix(REHEARSAL);
     #[cfg(unix)]
     place.permissions(std::os::unix::fs::PermissionsExt::from_mode(0o700));
     let tmp = place

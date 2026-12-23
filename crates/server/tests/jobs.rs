@@ -40,7 +40,11 @@ async fn the_kernel_jobs_are_listed() {
         .await
         .unwrap();
     let items = out["items"].as_array().unwrap();
-    for (name, every_secs) in [("proposal.sweep", 600), ("inbox.notice", 1800)] {
+    for (name, every_secs) in [
+        ("proposal.sweep", 600),
+        ("inbox.notice", 1800),
+        ("brief.send", 600),
+    ] {
         let job = items
             .iter()
             .find(|j| j["name"] == name)

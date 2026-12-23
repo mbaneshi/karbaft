@@ -178,9 +178,13 @@ impl Composition {
         let mut out = Vec::new();
         for (t, track) in self.tracks.iter().enumerate() {
             for (i, item) in track.items.iter().enumerate() {
-                read(item, &format!("tracks[{t}].items[{i}]"), &mut out);
+                // A template page reads its own props (`template.rs`).
+                if !matches!(item.content, Content::Template { .. }) {
+                    read(item, &format!("tracks[{t}].items[{i}]"), &mut out);
+                }
             }
         }
+        out.extend(self.template_issues());
         // Each page's budget: the texts it holds and their characters.
         let mut pages: std::collections::BTreeMap<u32, (usize, usize)> = Default::default();
         for (_, item) in self.items() {
@@ -204,8 +208,8 @@ impl Composition {
         out
     }
 
-    /// What page `page` looks like, or why it cannot be drawn.
-    pub fn page_look(&self, page: u32) -> Result<PageLook<'_>, RenderError> {
+    /// The canvas of still `page`, or why there is no such picture.
+    pub(crate) fn still(&self, page: u32) -> Result<crate::Canvas, RenderError> {
         if self.kind != Kind::Paged {
             return Err(RenderError::NotPaged);
         }
@@ -224,6 +228,12 @@ impl Composition {
         if page >= pages {
             return Err(RenderError::NoSuchPage { page, pages });
         }
+        Ok(canvas)
+    }
+
+    /// What page `page` looks like, or why it cannot be drawn.
+    pub fn page_look(&self, page: u32) -> Result<PageLook<'_>, RenderError> {
+        let canvas = self.still(page)?;
         let mut issues = Vec::new();
         let mut background = None;
         let mut texts = Vec::new();

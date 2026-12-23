@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { page } from '$app/state';
 	import { getSettings, putSettings, schema, themeRevisions } from '$lib/api/settings';
+	import { siteOverview } from '$lib/api/overview';
 	import { NETWORK_ERROR, Problem } from '$lib/api';
 	import { Button, ErrorPanel, PageHeader, Skeleton, toasts } from '$lib/components';
 	import { fieldMessage, problemMessage } from '$lib/messages';
@@ -15,6 +16,7 @@
 	import ThemePreview from '../ThemePreview.svelte';
 	import HeaderPreview from '../HeaderPreview.svelte';
 	import OfficialBotNotice from '../OfficialBotNotice.svelte';
+	import BriefChannel from '../BriefChannel.svelte';
 	import { labelsOf } from '../preview';
 	import { SCREEN_LESSONS } from '$lib/lessons';
 	import { LessonLinks } from '$lib/components/patterns';
@@ -124,6 +126,18 @@
 			() => (ownBot = true)
 		);
 	});
+	// The morning brief goes by one channel, which the server picks: say which.
+	let brief = $state<{ channel: 'bale' | 'sms' | 'none'; ownBot: boolean } | null>(null);
+	$effect(() => {
+		if (group?.group !== 'brief') {
+			brief = null;
+			return;
+		}
+		siteOverview().then(
+			(o) => (brief = o.brief_channel ? { channel: o.brief_channel, ownBot: o.services.bale.own_bot } : null),
+			() => (brief = null)
+		);
+	});
 	const official = $derived(group?.group === 'notify' && ownBot === false && !value.bale_chat_id);
 	const waiting = $derived(group?.group === 'notify' && ownBot === null);
 	const screenLessons = $derived(group && group.group in SCREEN_LESSONS ? SCREEN_LESSONS[group.group as keyof typeof SCREEN_LESSONS] : []);
@@ -139,6 +153,9 @@
 	<PageHeader title={group.label} description={SETTINGS.description[group.group]} actions={screenLessons.length ? lessonActions : undefined} />
 	{#if official}
 		<div class="notice"><OfficialBotNotice /></div>
+	{/if}
+	{#if group.group === 'brief' && brief}
+		<BriefChannel {...brief} />
 	{/if}
 	{#if waiting}
 		<div class="loading" role="status" aria-busy="true">

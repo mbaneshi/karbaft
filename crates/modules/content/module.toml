@@ -1,0 +1,6 @@
+id = "content"
+version = "0.1.0"
+label = "محتوا"
+kernel = ">=0.0.1"
+requires = []
+provides = ["content"]

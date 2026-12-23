@@ -19,6 +19,9 @@ export const SHOP_PORT = 4312;
 /** Two brands once more with visitor sign-in on (member.spec.ts): the brand's port + 20. */
 export const MEMBER_PORTS = { karbaft: 4321, law: 4322 } as const;
 
+/** A brand once more with the sample marker (sample.spec.ts): the brand's port + 40. */
+export const SAMPLE_PORT = 4341;
+
 export default defineConfig({
 	testDir: 'e2e-site',
 	snapshotPathTemplate: '{testDir}/__screenshots__/{testFilePath}/{arg}{ext}',
@@ -45,6 +48,12 @@ export default defineConfig({
 			reuseExistingServer: false,
 			timeout: 60_000
 		})),
+		{
+			command: 'node e2e-site/serve.mjs karbaft sample',
+			url: `http://127.0.0.1:${SAMPLE_PORT}/`,
+			reuseExistingServer: false,
+			timeout: 60_000
+		},
 		...Object.entries(PROOF_PORTS).map(([name, port]) => ({
 			command: `node e2e-site/serve-proof.mjs ${name} ${port}`,
 			url: `http://127.0.0.1:${port}/`,

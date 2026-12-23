@@ -551,3 +551,63 @@ async fn a_flag_an_export_would_ignore_is_refused() {
     assert!(said.contains("do not apply to a site export"), "{said}");
     assert!(!dir.path().join("data").exists(), "no site was opened");
 }
+
+#[tokio::test]
+async fn what_a_killed_run_left_behind_is_removed_before_a_rehearsal() {
+    let (a, _a) = with_a_question().await;
+    let out = exported(&a).await;
+    let (b, dir) = site().await;
+    let old = dir.path().join("rehearsal-killed");
+    std::fs::create_dir(&old).unwrap();
+    std::fs::write(old.join("karb.db"), "a copy with people in it").unwrap();
+    let other = dir.path().join("media-kept");
+    std::fs::create_dir(&other).unwrap();
+    apply(&b, out.path(), true).await;
+    assert!(!old.exists() && other.exists());
+}
+
+#[tokio::test]
+async fn a_picture_the_site_lacks_is_named_in_both_modes() {
+    let (a, _a) = with_a_question().await;
+    // By address inside an answer; another site's path is not ours.
+    let row = json!({"question": "عکس", "answer": "![x](/media/NOPE-1) https://x.test/media/NOPE-2",
+        "position": 2, "published": true});
+    run_as(
+        &a,
+        "faq_item:write",
+        "faq_item.create",
+        json!({"data": row}),
+    )
+    .await;
+    let out = exported(&a).await;
+    let (b, _b) = site().await;
+    for dry_run in [true, false] {
+        let report = karb_server::home_apply::apply(&b, out.path(), dry_run, false)
+            .await
+            .unwrap();
+        let named = report.missing.join("\n");
+        assert!(
+            named.contains("NOPE-1 (named in records/faq_item/"),
+            "{named}"
+        );
+        assert!(!named.contains("NOPE-2"), "{named}");
+    }
+}
+
+#[tokio::test]
+async fn how_the_header_and_the_phone_view_are_set_travels_with_the_site() {
+    let (a, _a) = with_a_question().await;
+    for (group, value) in [
+        ("header", json!({"stay": true})),
+        ("phone", json!({"fold_menu": true})),
+    ] {
+        let (_, version) = a.settings.get(group).await.unwrap();
+        let input = json!({"group": group, "value": value, "version": version});
+        run_as(&a, "settings:write", "settings.update", input).await;
+    }
+    let out = exported(&a).await;
+    let (b, _b) = site().await;
+    apply(&b, out.path(), false).await;
+    assert_eq!(b.settings.get("header").await.unwrap().0["stay"], true);
+    assert_eq!(b.settings.get("phone").await.unwrap().0["fold_menu"], true);
+}
