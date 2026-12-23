@@ -2828,6 +2828,12 @@
                 "hint": "موردها کنار هم، عنوان بالای مقدار.",
                 "id": "cells",
                 "label": "خانه‌ای"
+              },
+              {
+                "description": "One line of three to five short facts, each its term and value side by side, no boxes: the trust line under a headline; it wraps on a phone, each row from the reading side.",
+                "hint": "سه تا پنج مورد کوتاه در یک خط، بدون جعبه.",
+                "id": "line",
+                "label": "یک‌خطی"
               }
             ],
             "version": 1

@@ -21,7 +21,7 @@
 | `redirects` | نشانی‌های قدیمی | 0.1.0 |  | redirects |
 | `aliases` | نشانی‌های قدیمی با محتوا | 0.1.0 |  | aliases |
 
-## Commands (186)
+## Commands (187)
 
 | name | permission | autonomy | description |
 |---|---|---|---|
@@ -43,6 +43,7 @@
 | `appointment.reschedule` | `booking:write` | ask | Move a booking to a new free slot: the old booking is cancelled and a new one made in the same step, so no time is ever double-booked or lost. |
 | `appointment.run_due` | `appointment:system` | never | Expire lapsed holds and queue the day-before reminder SMS (once per booking, from the reminder hour in the location's timezone). System only. |
 | `appointment.set_status` | `booking:write` | ask | Change a booking's status along the allowed paths: booked to confirmed, attended, no_show or cancelled; attended and no_show swap; pending_approval to booked or cancelled. |
+| `appointment.upcoming` | `booking:read` | auto | The bookings still ahead, soonest first (or the past ones, newest first), with day, time, service, provider and status, and how many wait for a confirmation. For an agent the patient's name and mobile are hidden. |
 | `availability_override.create` | `availability_override:write` | ask | Create a availability_override (استثنای تقویم); returns its id and version. |
 | `availability_override.delete` | `availability_override:write` | ask | Delete a availability_override (استثنای تقویم); optimistic lock by version, needs approval for agents. |
 | `availability_override.update` | `availability_override:write` | ask | Update a availability_override (استثنای تقویم); optimistic lock by version. |
