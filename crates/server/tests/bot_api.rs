@@ -260,8 +260,11 @@ fn v1_routes() -> Vec<(String, String)> {
                 (root.join(format!("api/{module}.rs")), "routes".to_owned())
             }
         };
-        // The MCP door (#459) is routed only in a build with its feature.
-        if file.ends_with("api/mcp.rs") && !cfg!(feature = "mcp") {
+        // The MCP door and the keyed API (#459) are routed only in a build
+        // with their feature.
+        if (file.ends_with("api/mcp.rs") || file.ends_with("api/keyed.rs"))
+            && !cfg!(feature = "mcp")
+        {
             continue;
         }
         // So are the studio's (#617).
