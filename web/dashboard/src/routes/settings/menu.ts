@@ -9,7 +9,8 @@ export const GROUP_ICONS: Record<string, string> = {
 	chrome: 'menu',
 	layout: 'columns',
 	ai: 'power',
-	brief: 'sun'
+	brief: 'sun',
+	proactive: 'bell'
 };
 
 /**
@@ -26,7 +27,8 @@ export const GROUP_PLACES: Record<string, { section: SectionId; order: number }>
 	brain: { section: 'assistant', order: 31 },
 	ai: { section: 'assistant', order: 32 },
 	notify: { section: 'system', order: 51 },
-	brief: { section: 'system', order: 53 }
+	brief: { section: 'system', order: 53 },
+	proactive: { section: 'system', order: 54 }
 };
 
 /** One entry per settings group the server lists, in its order. */
