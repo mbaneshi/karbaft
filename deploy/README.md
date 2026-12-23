@@ -354,8 +354,8 @@ Layout:
 | `status [site]` | unit state, pinned version, `/readyz` code, newest backup, per site |
 | `provision <site> <binary> [label]` | installs the version, writes `/etc/karb/<site>.toml` (never overwritten), points the symlink, installs the units, enables the site and its daily backup timer, waits for `/readyz`, then writes the Traefik route. A site that already has a database (set up before karb-ctl) is backed up first and adopted |
 | `upgrade <site> <binary> [label]` | stops the site, backs it up, switches its symlink, starts it and waits for `/readyz`. If it isn't ready, puts back the previous binary **and the pre-upgrade database** (the failed one is moved aside, never deleted), restarts and exits non-zero |
-| `upgrade-release <site> <vX.Y.Z>` | the unattended upgrade, to a release already in `versions/` with the site's feature set: waits for a running backup, stops the site, takes a fresh backup (database **and** files, or no upgrade), closes the site ("Maintenance mode"), starts the new version closed, smokes it, opens; on failure puts version and database back. No visitor writes between the backup and the opening. Refuses a release without maintenance mode, staged unit files that differ from the installed ones, an installed `karb@.service` without the pre-start recovery, a suspended or stopped site. Exits 0 upgraded, 20 as before, 21 rollback failed, 22 refused |
-| `upgrade-recover <site>` | takes back a run that was killed before it opened the site (one that had passed keeps the new version); `upgrade-release` does this first. Until then other changes to the site are refused (`suspend` and `backup` are not). `--pre-start` is the form `karb@` runs before each start |
+| `upgrade-release <site> <vX.Y.Z>` | the unattended upgrade, to a release already in `versions/` with the site's feature set: waits for a running backup, stops the site, takes a fresh backup (database **and** files, or no upgrade), closes the site ("Maintenance mode"), starts the new version closed, smokes it, opens; on failure puts version and database back. No visitor writes between the backup and the opening. Refuses a release without maintenance mode, staged unit files that differ from the installed ones, installed units without the recovery before a start, a suspended or stopped site. Exits 0 upgraded, 20 as before, 21 rollback failed, 22 refused. A migration longer than `READY_TIMEOUT` (60 s) goes back cleanly; such a site is upgraded by a person with a higher value (`sudo READY_TIMEOUT=600 karb-ctl upgrade-release ...`) |
+| `upgrade-recover <site>` | takes back a run that was killed before it opened the site (one that had passed keeps the new version); `upgrade-release` does this first. Until then other changes to the site are refused (`suspend` and `backup` are not). `--pre-start` is the form `karb-recover@` runs before each start of `karb@` |
 | `backup <site>` | runs `karb-backup@<site>` once (database copy, then files archive, as the site's user) and prints the new database file |
 | `restore <site> <file> [--damaged]` | takes a safety backup, stops the site, puts the database copy and its files archive in place, keeping what it replaces as `*.before-<time>`, starts and waits for `/readyz`. `--damaged` skips the safety backup of an unreadable database |
 | `remove <site>` | stops and disables the site and its timer, removes its route and symlink. Data, backups and config stay |
@@ -371,21 +371,25 @@ Layout:
 | `hub-upgrade <binary> <version>` | upgrades the Bale hub (see "Bale hub: upgrades"). Does nothing and exits 0 when `karb-hub.service` is not installed |
 | `deploy <site> <binary> <label> [version]` | what `deploy.sh onprem` runs: `upgrade`, then `smoke`; a failed smoke runs `rollback`. Exits 4 when the upgrade itself failed (already rolled back), 1 when the smoke failed and was rolled back, 6 when the rollback failed |
 
-### First install of the new unit file
+### First install of the recovery unit
 
-`karb.service` now recovers an interrupted upgrade before each start. A person
-installs it, once on each host, after the founder's yes for that host.
+A power cut during an upgrade is undone by `karb-recover@<site>.service`
+before the site starts. A person installs it, once on each host, after the
+founder's yes for that host.
 
-What it changes: one line in `karb@.service`,
-`ExecStartPre=-+/usr/local/sbin/karb-ctl upgrade-recover %i --pre-start` (as root, before
-the site's program; its failure does not stop the start). The line needs the
-`karb-ctl` of the same checkout. Running sites are not restarted.
+What it changes: one new unit, `karb-recover@.service` (a root oneshot with no
+sandbox, so that it sees the backups; it runs `karb-ctl upgrade-recover <site>
+--pre-start`), and two lines in `karb@.service`, `Wants=` and `After=` that
+unit. Its failure does not stop the site's start. Both need the `karb-ctl` of
+the same checkout. Running sites are not restarted, and nothing is enabled.
 
 ```sh
 # from a checkout of the release, on the host
 sudo cp /etc/systemd/system/karb@.service /root/karb@.service.before
 sudo cp /usr/local/sbin/karb-ctl /root/karb-ctl.before
 sudo install -o root -g root -m 0755 deploy/karb-ctl /usr/local/sbin/karb-ctl
+sudo install -m 0644 deploy/karb-recover@.service /usr/local/lib/karb/units/karb-recover@.service
+sudo install -m 0644 deploy/karb-recover@.service /etc/systemd/system/karb-recover@.service
 sudo install -m 0644 deploy/karb.service /usr/local/lib/karb/units/karb@.service
 sudo install -m 0644 deploy/karb.service /etc/systemd/system/karb@.service
 sudo systemctl daemon-reload
@@ -394,13 +398,13 @@ sudo systemctl daemon-reload
 How to check it (`<site>` from `/etc/karb/instances`):
 
 ```sh
-systemctl cat karb@<site> | grep upgrade-recover   # the new line
-sudo karb-ctl upgrade-recover <site>; echo $?      # 0, nothing to do
+systemctl cat karb@<site> | grep karb-recover      # Wants= and After=
+sudo systemctl start karb-recover@<site>; echo $?  # 0, nothing to do
 sudo karb-ctl status <site>                        # active, ready 200, no MAINTENANCE line
 ```
 
-After the site's next start, `systemctl show -p ExecStartPre karb@<site>` shows
-`status=0`.
+After the site's next start, `journalctl -u karb-recover@<site>` shows that it
+ran first.
 
 The way back (first see that `status` shows no `MAINTENANCE` line):
 
@@ -408,6 +412,7 @@ The way back (first see that `status` shows no `MAINTENANCE` line):
 sudo install -m 0644 /root/karb@.service.before /etc/systemd/system/karb@.service
 sudo install -m 0644 /root/karb@.service.before /usr/local/lib/karb/units/karb@.service
 sudo install -m 0755 /root/karb-ctl.before /usr/local/sbin/karb-ctl
+sudo rm /etc/systemd/system/karb-recover@.service /usr/local/lib/karb/units/karb-recover@.service
 sudo systemctl daemon-reload
 ```
 
@@ -446,9 +451,11 @@ only: phase, previous version, new version, pre-upgrade database copy):
 A target release is refused when its binary does not contain
 `x-karb-maintenance`, the sign that it has this mode.
 
-The unit runs `karb-ctl upgrade-recover <site> --pre-start` before each start.
-It never waits for a lock and never calls `systemctl`, so the script that
-starts the unit is not blocked: with the upgrade lock held it does nothing.
+`karb-recover@<site>` runs `karb-ctl upgrade-recover <site> --pre-start` before
+each start of `karb@<site>` (a unit of its own: the site unit's commands, even
+with `+`, do not see the backups). It never waits for a lock and never calls
+`systemctl`, so the script that starts the site is not blocked: with the upgrade
+lock held it does nothing.
 With the lock free (the script is gone: a power cut) it puts back the previous
 version and database of an upgrade that had not opened the site, and removes
 the file; one that had passed stays on the new version. A file with no job is
@@ -573,7 +580,7 @@ operation runs.
 | itself | `/usr/local/sbin/karbaft-ops` (run as root, by that path) |
 | the system tools it calls | `/usr/bin/bash`, `du`, `env`, `head`, `find`, `sed`, `readlink`, `wc`, `systemctl`, `systemd-run`, `journalctl`, `logger`, `flock`, `df`; `/usr/sbin`, `/usr/bin` (karb-ctl's `PATH`: curl, awk, sha256sum, ... live there). A tool may be a chain of symlinks (Ubuntu 26.04: `env`, `head`, `readlink`, `wc` point into uutils under `/usr/lib/cargo/bin/coreutils/`, `df` to `gnudf`): every link must be root's, in a trusted directory, at most 8 deep, and end at a trusted file |
 | karb-ctl | `/usr/local/sbin/karb-ctl`, `/etc/karb/instances`, `/etc/karb/ctl.env` (sourced, if present) |
-| the units karb-ctl starts | `/etc/systemd/system/karb@.service`, `karb-backup@.service`, `karb-backup@.timer`, `karb-hub.service` (if present), and every drop-in directory and file for them or for this site's instances (`karb@<site>.service.d/` ...) |
+| the units karb-ctl starts | `/etc/systemd/system/karb@.service`, `karb-backup@.service`, `karb-backup@.timer`, `karb-recover@.service` and `karb-hub.service` (if present), and every drop-in directory and file for them or for this site's instances (`karb@<site>.service.d/` ...) |
 | the site | `/etc/karb/<site>.toml`, `/etc/karb/<site>.d/` and its files |
 | the binaries the units run | `/usr/local/lib/karb/sites/<site>`: root's symlink to an absolute `/usr/local/lib/karb/versions/karb-*` that is a regular, trusted file (no `..`, no relative target, no symlink chain); the same for `hub/current` into `hub/versions/karb-hub-*` |
 | `backup` | `/run` and `/run/karbaft-ops-backup.lock` |
@@ -930,6 +937,7 @@ must be installed with the unit:
 ```sh
 sudo install -m 0755 deploy/karb-ctl /usr/local/sbin/karb-ctl
 sudo install -m 0644 deploy/karb-backup@.service deploy/karb-backup@.timer \
+  deploy/karb-recover@.service \
   /usr/local/lib/karb/units/        # installed by the next provision or upgrade
 sudo systemctl enable --now karb-backup@<site>.timer   # 03:30 ± 30 min
 sudo systemctl start karb-backup@<site>                # one now

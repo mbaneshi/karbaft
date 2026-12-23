@@ -7,6 +7,11 @@
 Description=karb site %i
 After=network-online.target
 Wants=network-online.target
+# An upgrade cut short is undone first, by a unit of its own (it must see the
+# backups, which this unit does not). Wants=, not Requires=: a host where that
+# fails still starts, and a site it could not recover stays closed.
+Wants=karb-recover@%i.service
+After=karb-recover@%i.service
 
 [Service]
 # The config holds secrets, so it is root-only (0600). systemd copies it into a
@@ -17,10 +22,6 @@ LoadCredential=config:/etc/karb/%i.toml
 # named keys_<file>; a bare `key_file = "kavenegar.key"` resolves there. The
 # directory must exist, even empty: karb-ctl creates it.
 LoadCredential=keys:/etc/karb/%i.d
-# An upgrade cut short (a power cut) is undone before the site starts, so it
-# never stays closed: see "Maintenance mode" in deploy/README.md. `+`: as
-# root, outside the sandbox; `-`: a host without it still starts.
-ExecStartPre=-+/usr/local/sbin/karb-ctl upgrade-recover %i --pre-start
 ExecStart=/usr/local/lib/karb/sites/%i serve --config ${CREDENTIALS_DIRECTORY}/config
 Restart=on-failure
 RestartSec=2

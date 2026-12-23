@@ -27,7 +27,7 @@ EOF
 chmod +x "$T/dbcheck"
 mkdir -p "$T/bin" "$T/ready" "$KARB_ETC" "$T/traefik" "$KARB_LIB/units"
 cp "$root/deploy/karb.service" "$KARB_LIB/units/karb@.service"
-cp "$root/deploy/karb-backup@.service" "$root/deploy/karb-backup@.timer" "$KARB_LIB/units/"
+cp "$root/deploy/karb-backup@.service" "$root/deploy/karb-backup@.timer" "$root/deploy/karb-recover@.service" "$KARB_LIB/units/"
 
 printf '# site host port\nalpha alpha.example 18081\nbeta beta.example 18082\n' >"$KARB_ETC/instances"
 printf 'TRAEFIK_DYNAMIC=%s\nPAUSED_URL=http://127.0.0.1:18999\n' "$T/traefik" >"$KARB_ETC/ctl.env"
@@ -108,9 +108,11 @@ start | restart)
 		# Test hooks: one restart that fails, or one that never gets ready.
 		if [[ -f $STUB/failrestart ]]; then rm -f "$STUB/failrestart"; exit 1; fi
 		rm -f "$STUB/ready/$s"; touch "$STUB/running-$s"
-		# Like the unit: ExecStartPre (its failure ignored), then the program.
-		# A recovery that waits for the lock of the script calling us hangs.
-		if grep -qs '^ExecStartPre=.*upgrade-recover %i --pre-start$' "$SYSTEMD_DIR/karb@.service"; then
+		# Like the units: karb-recover@ first (Wants=, so its failure is
+		# ignored), then the program. A recovery that waits for the lock of the
+		# script calling us hangs.
+		if grep -qsx 'Wants=karb-recover@%i.service' "$SYSTEMD_DIR/karb@.service" &&
+			grep -qs '^ExecStart=.*upgrade-recover %i --pre-start$' "$SYSTEMD_DIR/karb-recover@.service"; then
 			rc=0
 			timeout 20 bash "$CTL" upgrade-recover "$s" --pre-start >>"$STUB/prestart" 2>&1 || rc=$?
 			echo "prestart $s $rc" >>"$STUB/log"
@@ -666,7 +668,7 @@ check "release: stop, then backup, then start" awk '/stop karb@rel/ { a = NR } /
 check "release: job closed" [ ! -e "$job" ]
 mm=$R/maintenance
 check "release: opened" [ ! -e "$mm" ]
-check "release: the unit's pre-start ran and did not hang" grep -qx 'prestart rel 0' "$T/log"
+check "release: the recovery unit ran and did not hang" grep -qx 'prestart rel 0' "$T/log"
 check "release: ... and left the run alone" not grep -q 'maintenance ended' "$T/prestart"
 check "release: the smoke test sent the value" [ -s "$T/values" ]
 check "release: ... 64 random characters" grep -qxE '[0-9a-f]{64}' <(head -1 "$T/values")
@@ -708,11 +710,17 @@ check "release: a release without maintenance mode refused" ends 22 upgrade-rele
 check "release: ... says so" grep -q 'no maintenance mode' "$T/out"
 check "release: ... untouched" untouched v1.1.0
 cp "$SYSTEMD_DIR/karb@.service" "$T/unit.installed"
-sed -i 's/ --pre-start$//' "$SYSTEMD_DIR/karb@.service" "$KARB_LIB/units/karb@.service"
-check "release: a unit without the pre-start recovery refuses" ends 22 upgrade-release rel v1.4.0
+sed -i '/karb-recover@/d' "$SYSTEMD_DIR/karb@.service" "$KARB_LIB/units/karb@.service"
+check "release: a site unit that does not pull in the recovery refuses" ends 22 upgrade-release rel v1.4.0
 check "release: ... untouched" untouched v1.1.0
 cp "$T/unit.installed" "$SYSTEMD_DIR/karb@.service"
 cp "$T/unit.installed" "$KARB_LIB/units/karb@.service"
+mv "$SYSTEMD_DIR/karb-recover@.service" "$T/recover.installed"
+mv "$KARB_LIB/units/karb-recover@.service" "$T/recover.staged"
+check "release: no recovery unit refuses" ends 22 upgrade-release rel v1.4.0
+check "release: ... untouched" untouched v1.1.0
+mv "$T/recover.installed" "$SYSTEMD_DIR/karb-recover@.service"
+mv "$T/recover.staged" "$KARB_LIB/units/karb-recover@.service"
 : >"$T/log"
 check "release: already on it, exit 0" ends 0 upgrade-release rel v1.1.0
 check "release: ... untouched" untouched v1.1.0
@@ -1038,7 +1046,18 @@ check "damaged: the site is ready" [ -f "$T/ready/phi" ]
 
 # --- maintenance mode: status, and recovery of an interrupted upgrade -------------
 mm=$KARB_STATE/karb/alpha/maintenance
-check "unit recovers before it starts the site" grep -qx 'ExecStartPre=-+/usr/local/sbin/karb-ctl upgrade-recover %i --pre-start' "$root/deploy/karb.service"
+# Read from the unit files themselves, since systemd is a stub here. No command
+# of karb@ can recover: even with `+` it sees the site's private mounts, where
+# the backup does not exist.
+site_unit=$root/deploy/karb.service recover_unit=$root/deploy/karb-recover@.service
+check "the site unit runs no recovery itself" not grep -Eq '^Exec[A-Za-z]*=.*(upgrade-recover|karb-ctl)' "$site_unit"
+check "... it pulls in the recovery unit" grep -qx 'Wants=karb-recover@%i.service' "$site_unit"
+check "... and starts after it" grep -qx 'After=karb-recover@%i.service' "$site_unit"
+check "the recovery is ordered before the site" grep -qx 'Before=karb@%i.service' "$recover_unit"
+check "... is a oneshot" grep -qx 'Type=oneshot' "$recover_unit"
+check "... that runs again at each start" not grep -q '^RemainAfterExit=' "$recover_unit"
+check "... and recovers" grep -qx 'ExecStart=/usr/local/sbin/karb-ctl upgrade-recover %i --pre-start' "$recover_unit"
+check "... as root, with no sandbox of its own" not grep -Eq '^(User|Group|DynamicUser|Private[A-Za-z]*|Protect[A-Za-z]*|[A-Za-z]*Paths|TemporaryFileSystem|Root[A-Za-z]*|[A-Za-z]*Directory|MountAPIVFS|NoNewPrivileges|CapabilityBoundingSet)=' "$recover_unit"
 check "no switch: status says nothing of it" run status alpha
 check "no switch: no maintenance line" not grep -q MAINTENANCE "$T/out"
 echo pass >"$mm"
@@ -1384,6 +1403,8 @@ check "migrate: sites point at the karb binary" [ "$(readlink "$M/lib/karb/sites
 check "migrate: ground-era rollback file set aside" [ -f "$M/lib/karb/sites/m1.previous.ground" -a ! -e "$M/lib/karb/sites/m1.previous" ]
 check "migrate: units installed" cmp -s "$root/deploy/karb.service" "$M/systemd/karb@.service"
 check "migrate: units staged for karb-ctl" [ -f "$M/lib/karb/units/karb-backup@.timer" ]
+check "migrate: recovery unit installed" cmp -s "$root/deploy/karb-recover@.service" "$M/systemd/karb-recover@.service"
+check "migrate: recovery unit staged" [ -f "$M/lib/karb/units/karb-recover@.service" ]
 check "migrate: karb-ctl installed" [ -x "$M/sbin/karb-ctl" ]
 check "migrate: dangling ground link removed" [ ! -L "$M/var/lib/ground" ]
 check "migrate: ground stopped before karb started" awk '/stop ground@m1.service/ { s = NR } /start karb@m1.service/ { k = NR } END { exit !(s && k && s < k) }' "$T/log"

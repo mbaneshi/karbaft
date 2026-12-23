@@ -117,7 +117,8 @@ onprem)
   (cd "$root" && cargo build --release --locked --bin karb --target "$target" --no-default-features --features "$features")
   stage=$(ssh "$DEPLOY_HOST" mktemp -d /tmp/karb-deploy.XXXXXX)
   scp "$root/target/$target/release/karb" "$root/deploy/karb-ctl" \
-    "$root/deploy/karb-backup@.service" "$root/deploy/karb-backup@.timer" "$DEPLOY_HOST:$stage/"
+    "$root/deploy/karb-backup@.service" "$root/deploy/karb-backup@.timer" \
+    "$root/deploy/karb-recover@.service" "$DEPLOY_HOST:$stage/"
   scp "$root/deploy/karb.service" "$DEPLOY_HOST:$stage/karb@.service"
   # karb-ctl deploy: upgrade (rolled back if not ready), then smoke; a
   # failed smoke redeploys the previous version and its database.
@@ -127,7 +128,7 @@ site=$1 stage=$2 label=$3 version=$4
 trap 'rm -rf "$stage"' EXIT
 sudo install -m 0755 "$stage/karb-ctl" /usr/local/sbin/karb-ctl
 sudo install -d -m 0755 /usr/local/lib/karb/units
-sudo install -m 0644 "$stage/karb@.service" "$stage/karb-backup@.service" "$stage/karb-backup@.timer" /usr/local/lib/karb/units/
+sudo install -m 0644 "$stage/karb@.service" "$stage/karb-backup@.service" "$stage/karb-backup@.timer" "$stage/karb-recover@.service" /usr/local/lib/karb/units/
 sudo /usr/local/sbin/karb-ctl deploy "$site" "$stage/karb" "$label" "$version"
 REMOTE
   ;;

@@ -5,7 +5,7 @@
 #   karb-ctl provision <site> <binary> [label]
 #   karb-ctl upgrade   <site> <binary> [label]
 #   karb-ctl upgrade-release <site> <vX.Y.Z>
-#   karb-ctl upgrade-recover <site> [--pre-start]   (--pre-start: karb@ only)
+#   karb-ctl upgrade-recover <site> [--pre-start]   (--pre-start: karb-recover@ only)
 #   karb-ctl backup    <site>
 #   karb-ctl restore   <site> <backup-file> [--damaged]
 #   karb-ctl backup-files <data-dir> <backup-dir>   (run by karb-backup@)
@@ -31,8 +31,8 @@
 # running as before, 21 rollback failed (look now), 22 refused with nothing
 # changed. A release without maintenance mode is refused. `upgrade-recover`
 # takes back a run that was killed before it opened the site (upgrade-release
-# does the same first); karb@ runs it with --pre-start before each start, which
-# covers a power cut.
+# does the same first); karb-recover@ runs it with --pre-start before each start
+# of karb@, which covers a power cut.
 #
 # `backup` exits 0 when database and files are saved, 7 when the database copy
 # is saved and the files are not, and anything else when no new copy was made.
@@ -79,7 +79,7 @@ KARB_PYTHON=${KARB_PYTHON:-python3}
 FILE_DIRS="storage engine themes apps"
 # The tests run unprivileged against a temporary root.
 REQUIRE_ROOT=${REQUIRE_ROOT:-1}
-UNITS="karb@.service karb-backup@.service karb-backup@.timer"
+UNITS="karb@.service karb-backup@.service karb-backup@.timer karb-recover@.service"
 # The hub: its unit, the binary a unit from before hub-upgrade runs (adopted
 # once, never removed), and how long a restarted hub must stay up.
 HUB_UNIT=karb-hub.service
@@ -188,7 +188,7 @@ point() {
 	local link
 	link=$(site_link "$1")
 	ln -sfn "$2" "$link.tmp"
-	mv -f "$link.tmp" "$link"
+	mv -f "$link.tmp" "$link" && sync
 }
 
 base() { if [[ -n ${1:-} ]]; then basename "$1"; else echo -; fi; }
@@ -218,6 +218,7 @@ install_units() {
 		chmod 0644 "$SYSTEMD_DIR/$u.tmp"
 		mv "$SYSTEMD_DIR/$u.tmp" "$SYSTEMD_DIR/$u"
 	done
+	sync
 	"$SYSTEMCTL" daemon-reload
 	say "installed units from $src"
 }
@@ -452,10 +453,13 @@ put_database() {
 	cp "$file" "$dir/karb.db.tmp" || { rm -f "$dir/karb.db.tmp"; return 1; }
 	chmod 0600 "$dir/karb.db.tmp" || return 1
 	chown_like "$dir" "$dir/karb.db.tmp" || return 1
+	# On disk before it takes the live database's name, and the names after.
+	sync || return 1
 	for f in karb.db karb.db-wal karb.db-shm; do
 		if [[ -e $dir/$f ]]; then mv "$dir/$f" "$dir/$f.before-$stamp" || return 1; fi
 	done
 	mv "$dir/karb.db.tmp" "$dir/karb.db" || return 1
+	sync || return 1
 	say "previous database kept as $dir/karb.db.before-$stamp"
 }
 
@@ -563,7 +567,9 @@ check_sum() {
 add_sum() {
 	local tmp=$1/.${2##*/}.partial
 	if { [[ ! -f $2 ]] || cat "$2"; } >"$tmp" 2>/dev/null && (cd "$1" && sha256sum "$3") >>"$tmp" 2>/dev/null; then
-		mv -f "$tmp" "$2"
+		# A power cut left a sums file of 0 bytes: this puts it, and the copy
+		# or archive it names, on disk.
+		mv -f "$tmp" "$2" && sync
 	else
 		rm -f "$tmp"
 		say "WARNING: no checksum could be written for $3: a restore can only check its structure"
@@ -957,6 +963,7 @@ read_job() {
 # The new version passed: recorded so that `rollback` works, job closed.
 job_done() { # job_done <site> <prev> <next> <backup>
 	printf '%s\n%s\n%s\n' "$2" "$4" "$3" >"$(previous_file "$1")"
+	sync
 	rm -f "$(job_file "$1")"
 }
 
@@ -979,6 +986,13 @@ close_site() {
 		mv -f "$tmp" "$f" && sync; then return 0; fi
 	rm -f "$tmp"
 	return 1
+}
+
+# Whether the installed units recover an interrupted upgrade before a start.
+recovers_before_start() {
+	grep -qsx 'Wants=karb-recover@%i.service' "$SYSTEMD_DIR/karb@.service" &&
+		grep -qsx 'After=karb-recover@%i.service' "$SYSTEMD_DIR/karb@.service" &&
+		grep -qsx 'ExecStart=/usr/local/sbin/karb-ctl upgrade-recover %i --pre-start' "$SYSTEMD_DIR/karb-recover@.service"
 }
 
 # Whether the running program turns a visitor away.
@@ -1065,8 +1079,9 @@ lock_upgrade() {
 	flock "${@:2}" 8
 }
 
-# Run by karb@<site> before each start. It must not wait for a lock or call
-# systemctl: the script that holds the lock may be the one starting the unit.
+# Run by karb-recover@<site> before each start of karb@<site>. It must not wait
+# for a lock or call systemctl: the script that holds the lock may be the one
+# starting the site, and systemd holds that start until this returns.
 # A free lock with a job or a maintenance file means the script is gone (a
 # power cut): an upgrade that had not opened the site is undone here, before
 # the program starts.
@@ -1143,8 +1158,8 @@ cmd_upgrade_release() {
 		refuse "$v has no maintenance mode: visitors could write before it is checked (karb-ctl upgrade, by a person)"
 	! units_differ ||
 		refuse "the unit files in $KARB_LIB/units differ from the installed ones: a person must install them (karb-ctl upgrade)"
-	grep -qs '^ExecStartPre=.*karb-ctl upgrade-recover %i --pre-start$' "$SYSTEMD_DIR/karb@.service" ||
-		refuse "the installed karb@.service does not recover before a start: a person must install the units (karb-ctl upgrade)"
+	recovers_before_start ||
+		refuse "the installed units do not recover before a start: a person must install the units (karb-ctl upgrade)"
 	ensure_key_dirs "$site"
 	wait_backup_idle "$site" || refuse "a backup of $site is still running"
 
