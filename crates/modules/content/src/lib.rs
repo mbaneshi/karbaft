@@ -20,13 +20,13 @@ use karb_core::sdk::{
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-mod draft;
-mod note;
+pub mod draft;
+pub mod refusal;
+mod request;
 #[cfg(test)]
 mod tests;
 
-pub use draft::{MONTHLY_LIMIT, WriterSettings};
-pub use note::MAX_SHORT_TEXT;
+pub use request::{MONTHLY_CAP, WriterSettings};
 
 /// The longest text Bale takes in one message.
 const BALE_MAX_CHARS: usize = 4096;
@@ -234,14 +234,9 @@ async fn prepare(
     let Some(handle) = handle else {
         return Err(invalid("/post_id", "کانال بلهٔ فعالی تعریف نشده است."));
     };
-    // Without a text of the person's: the short text filed with the post, else
-    // the post's own.
     let text = match &input.text {
         Some(t) => t.trim().to_owned(),
-        None => match note::short_text(conn, &input.post_id).await? {
-            Some(short) => short,
-            None => post.text(),
-        },
+        None => post.text(),
     };
     if text.is_empty() {
         return Err(invalid("/text", "متن خالی است."));
@@ -640,8 +635,7 @@ impl Module for Content {
     }
     fn register(&self, m: &mut ModuleBuilder) {
         m.entity::<ChannelProfile>();
-        draft::register(m);
-        note::register(m);
+        request::register(m);
         m.setup(SETUP);
         m.command_with(|db| SendPost { db });
         m.command_with(|db| RecordSite { db });

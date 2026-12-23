@@ -223,22 +223,9 @@ async fn an_agent_and_a_visitor_cannot_send() {
     assert!(claim(&site).await.is_null());
 }
 
-async fn writer_on(site: &TestSite) {
-    sqlx::query(
-        "INSERT INTO settings (\"group\", value, version, updated_by, updated_at) \
-         VALUES ('content_writer', '{\"enabled\":true}', 1, 'system', '2026-01-01T00:00:00.000Z')",
-    )
-    .execute(site.pool())
-    .await
-    .unwrap();
-}
-
-async fn start(site: &TestSite, subject: &str, note: &str) -> String {
-    let input = json!({"subject": subject, "note": note});
-    site.run("content.draft.start", input).await.unwrap()["id"]
-        .as_str()
-        .unwrap()
-        .to_owned()
+async fn request(site: &TestSite, note: &str) -> String {
+    let data = json!({"subject": "چای تازه", "note": note});
+    site.create("draft_request", data).await.unwrap()
 }
 
 async fn brief(site: &TestSite, id: &str) -> karb_core::sdk::Value {
@@ -248,69 +235,35 @@ async fn brief(site: &TestSite, id: &str) -> karb_core::sdk::Value {
         .unwrap()
 }
 
-async fn name_the_business(site: &TestSite, name: &str) {
+#[tokio::test]
+async fn a_brief_has_the_note_the_business_and_the_voice() {
+    let site = site().await;
+    let id = request(&site, "لحن صمیمی").await;
+    assert_eq!(
+        brief(&site, &id).await,
+        json!({"note": "لحن صمیمی", "business": "", "voice": ""})
+    );
     sqlx::query(
         "INSERT INTO settings (\"group\", value, version, updated_by, updated_at) \
          VALUES ('site', ?, 1, 'system', '2026-01-01T00:00:00.000Z')",
     )
-    .bind(json!({ "name": name }).to_string())
+    .bind(json!({ "name": "ن".repeat(120) }).to_string())
     .execute(site.pool())
     .await
     .unwrap();
-}
-
-#[tokio::test]
-async fn a_request_is_stored_and_its_brief_read_back() {
-    let site = site().await;
-    writer_on(&site).await;
-    let id = start(&site, "چای تازه", "لحن صمیمی").await;
-    // No name yet: the key is left out.
+    let profile = json!({"channel": "bale", "handle": "@s", "voice": "دوستانه", "enabled": true});
+    site.create("channel_profile", profile).await.unwrap();
     assert_eq!(
         brief(&site, &id).await,
-        json!({"subject": "چای تازه", "note": "لحن صمیمی"})
+        json!({"note": "لحن صمیمی", "business": "ن".repeat(100), "voice": "دوستانه"})
     );
-    name_the_business(&site, &"ن".repeat(120)).await;
-    assert_eq!(
-        brief(&site, &id).await,
-        json!({"subject": "چای تازه", "note": "لحن صمیمی", "business_name": "ن".repeat(100)})
-    );
-    let bare = site
-        .run("content.draft.start", json!({"subject": "s"}))
-        .await
-        .unwrap();
-    let id = bare["id"].as_str().unwrap();
-    assert_eq!(brief(&site, id).await["note"], "");
-    // Storing is all it does.
-    assert!(site.outbox().await.is_empty());
-}
-
-#[tokio::test]
-async fn a_request_is_kept_ninety_days() {
-    let site = site().await;
     assert_eq!(site.def("draft_request").retention_days, Some(90));
 }
 
 #[tokio::test]
-async fn a_bad_request_and_an_unknown_id_are_refused() {
+async fn a_visitor_reads_no_brief() {
     let site = site().await;
-    for input in [
-        json!({"subject": ""}),
-        json!({"subject": "  "}),
-        json!({"subject": "ا".repeat(201)}),
-        json!({"subject": "s", "note": "ا".repeat(501)}),
-    ] {
-        let got = site.run("content.draft.start", input.clone()).await;
-        assert!(got.is_err(), "{input}");
-    }
-    let got = site.run("content.draft.brief", json!({"id": "nope"})).await;
-    assert!(matches!(got, Err(CommandError::EntityNotFound)), "{got:?}");
-}
-
-#[tokio::test]
-async fn a_visitor_reads_no_brief_and_an_agent_starts_nothing_by_itself() {
-    let site = site().await;
-    writer_on(&site).await;
-    let id = start(&site, "s", "").await;
+    let id = request(&site, "").await;
     let mut visitor = site.visitor();
     visitor.perms = vec!["*:*".into()];
     let got = site
@@ -320,59 +273,4 @@ async fn a_visitor_reads_no_brief_and_an_agent_starts_nothing_by_itself() {
         matches!(got, Err(CommandError::Forbidden { .. })),
         "{got:?}"
     );
-    let got = site
-        .run_as(
-            &site.agent(),
-            "content.draft.start",
-            json!({"subject": "s"}),
-        )
-        .await;
-    assert!(matches!(got, Err(CommandError::NeedsApproval)), "{got:?}");
-}
-
-#[tokio::test]
-async fn the_writer_is_off_until_turned_on_and_stores_ten_in_thirty_days() {
-    let site = site().await;
-    let input = json!({"subject": "s"});
-    let got = site.run("content.draft.start", input.clone()).await;
-    assert!(matches!(got, Err(CommandError::Invalid(_))), "{got:?}");
-    writer_on(&site).await;
-    let mut last = String::new();
-    for _ in 0..MONTHLY_LIMIT {
-        last = start(&site, "s", "").await;
-    }
-    // Deleting a request frees no place.
-    let gone = json!({"id": last, "version": 1});
-    site.run("draft_request.delete", gone).await.unwrap();
-    let got = site.run("content.draft.start", input).await;
-    assert!(matches!(got, Err(CommandError::Invalid(_))), "{got:?}");
-}
-
-#[tokio::test]
-async fn a_request_names_a_service_or_a_product_that_is_there() {
-    let site = site().await;
-    writer_on(&site).await;
-    for input in [
-        json!({"subject": "s", "service_id": "a", "product_id": "b"}),
-        // Neither module is here: nothing is found.
-        json!({"subject": "s", "service_id": "a"}),
-        json!({"subject": "s", "product_id": "b"}),
-    ] {
-        let got = site.run("content.draft.start", input.clone()).await;
-        assert!(
-            matches!(got, Err(CommandError::Invalid(_))),
-            "{input} {got:?}"
-        );
-    }
-}
-
-#[tokio::test]
-async fn a_send_starts_from_the_short_text_filed_with_the_post() {
-    let site = site().await;
-    channel(&site, true).await;
-    let id = post(&site, "p1", true).await;
-    let note = json!({"post_id": id, "short_text": "  کوتاه  "});
-    site.run("content.post.note", note).await.unwrap();
-    let out = site.run("content.post.send", send(&id)).await.unwrap();
-    assert_eq!(out["publication"]["text"], "کوتاه");
 }

@@ -38,15 +38,42 @@ fn ctx(s: &AppState, kind: ActorKind, cause: Option<&str>) -> Ctx {
     }
 }
 
-async fn writer_on(s: &AppState) {
-    s.commands
-        .run(
-            &ctx(s, ActorKind::Human, None),
-            "settings.update",
-            json!({"group": "content_writer", "version": 0, "value": {"enabled": true}}),
-        )
-        .await
-        .unwrap();
+/// A published product in a published category, and a service that is not
+/// active. Written straight into the tables.
+async fn records(s: &AppState) {
+    for (table, id, data) in [
+        (
+            "shop_shop_category",
+            "c1",
+            json!({"name": "دسته", "published": true}),
+        ),
+        (
+            "shop_shop_product",
+            "p1",
+            json!({"name": "چای", "category": "c1", "published": true}),
+        ),
+        (
+            "shop_shop_product",
+            "p2",
+            json!({"name": "قهوه", "category": "c1", "published": true}),
+        ),
+        (
+            "appointments_service",
+            "s1",
+            json!({"name": "مشاوره", "active": false}),
+        ),
+    ] {
+        let sql = format!(
+            "INSERT INTO {table} (id, data, version, search_key, created_at, updated_at) \
+             VALUES (?, ?, 1, '', '2026-01-01T00:00:00.000Z', '2026-01-01T00:00:00.000Z')"
+        );
+        sqlx::query(sqlx::AssertSqlSafe(sql))
+            .bind(id)
+            .bind(data.to_string())
+            .execute(&s.pool)
+            .await
+            .unwrap();
+    }
 }
 
 async fn step(s: &AppState, no: i64, kind: &str, output: Value) {
@@ -67,67 +94,80 @@ async fn count(s: &AppState, sql: &'static str) -> i64 {
 }
 
 fn draft(source: &str) -> Value {
-    json!({"title": "عنوان", "body": "متن", "short_text": "کوتاه",
-           "claims": [{"text": "با منبع", "source_id": source}, {"text": "بی‌منبع"}]})
+    json!({"title": "عنوان", "body": "متن", "sources": [source]})
 }
 
+fn code(e: CommandError) -> String {
+    match e {
+        CommandError::Invalid(f) => f.codes.into_values().next().unwrap_or_default(),
+        other => other.code().to_owned(),
+    }
+}
+
+#[cfg(all(feature = "shop", feature = "appointments"))]
 #[tokio::test]
-async fn a_source_must_come_from_a_fixed_step_of_the_run() {
+async fn a_source_must_be_public_and_read_by_a_fixed_step_of_the_run() {
     let dir = tempfile::tempdir().unwrap();
     let s = state(dir.path()).await;
+    records(&s).await;
     let owner = ctx(&s, ActorKind::Human, Some("engine:r1:3:for:owner-1"));
     let name = "content.post.publish_new";
-    let off = s.commands.run(&owner, name, draft("svc-1")).await;
-    assert!(matches!(off, Err(CommandError::Invalid(_))), "{off:?}");
-    writer_on(&s).await;
-    // A fixed step read svc-1; after the model spoke, its own call read svc-2.
+    // A fixed step read p1; after the model spoke, its own call read p2.
     step(
         &s,
         1,
         "tool",
-        json!({"result": {"items": [{"id": "svc-1"}]}}),
+        json!({"result": {"items": [{"id": "p1"}, {"id": "s1"}]}}),
     )
     .await;
     step(&s, 2, "model", json!({})).await;
-    step(&s, 3, "tool", json!({"result": {"id": "svc-2"}})).await;
-    for source in ["svc-2", "made-up"] {
-        let got = s.commands.run(&owner, name, draft(source)).await;
-        assert!(
-            matches!(got, Err(CommandError::Invalid(_))),
-            "{source} {got:?}"
-        );
+    step(&s, 3, "tool", json!({"result": {"id": "p2"}})).await;
+    for source in [
+        "shop_product:p2",
+        "shop_product:none",
+        "service:s1",
+        "page:p1",
+        "p1",
+    ] {
+        let got = s
+            .commands
+            .run(&owner, name, draft(source))
+            .await
+            .unwrap_err();
+        assert_eq!(code(got), "content.source_unknown", "{source}");
     }
     // Outside a run no source is taken.
     let person = ctx(&s, ActorKind::Human, None);
-    let got = s.commands.run(&person, name, draft("svc-1")).await;
-    assert!(matches!(got, Err(CommandError::Invalid(_))), "{got:?}");
+    let got = s
+        .commands
+        .run(&person, name, draft("shop_product:p1"))
+        .await;
+    assert_eq!(code(got.unwrap_err()), "content.source_unknown");
     assert_eq!(count(&s, "SELECT COUNT(*) FROM site_post").await, 0);
 
     let card = s
         .commands
-        .dry_run(&person, name, draft("svc-1"))
+        .dry_run(&person, name, draft("shop_product:p1"))
         .await
         .unwrap()
         .unwrap();
-    assert_eq!(card["after"]["claims_without_source"], json!(["بی‌منبع"]));
+    assert_eq!(card["after"]["sources"], json!(["shop_product:p1"]));
     assert_eq!(count(&s, "SELECT COUNT(*) FROM site_post").await, 0);
 
-    let out = s.commands.run(&owner, name, draft("svc-1")).await.unwrap();
-    let post: String = sqlx::query_scalar("SELECT data FROM site_post WHERE id = ?")
-        .bind(out["post_id"].as_str().unwrap())
-        .fetch_one(&s.pool)
+    s.commands
+        .run(&owner, name, draft("shop_product:p1"))
         .await
         .unwrap();
-    assert!(post.contains("\"published\":true"), "{post}");
-    assert_eq!(count(&s, "SELECT COUNT(*) FROM content_post_note").await, 1);
+    assert_eq!(count(&s, "SELECT COUNT(*) FROM site_post").await, 1);
     assert_eq!(count(&s, "SELECT COUNT(*) FROM outbox").await, 0);
+    let again = s.commands.run(&owner, name, draft("shop_product:p1")).await;
+    assert_eq!(code(again.unwrap_err()), "content.duplicate");
 }
 
 #[tokio::test]
 async fn an_agent_only_proposes_it() {
     let dir = tempfile::tempdir().unwrap();
     let s = state(dir.path()).await;
-    writer_on(&s).await;
     let agent = ctx(&s, ActorKind::Agent, None);
     let got = s
         .commands
@@ -139,4 +179,27 @@ async fn an_agent_only_proposes_it() {
         .await;
     assert!(matches!(got, Err(CommandError::NeedsApproval)), "{got:?}");
     assert_eq!(count(&s, "SELECT COUNT(*) FROM site_post").await, 0);
+}
+
+#[tokio::test]
+async fn a_start_is_refused_while_the_workflow_is_off() {
+    let dir = tempfile::tempdir().unwrap();
+    let s = state(dir.path()).await;
+    let owner = ctx(&s, ActorKind::Human, None);
+    let ai = json!({"group": "ai", "version": 0, "value": {"mode": "off"}});
+    s.commands.run(&owner, "settings.update", ai).await.unwrap();
+    let start = json!({"product_id": "p1"});
+    let got = s
+        .commands
+        .run(&owner, "content.draft.start", start.clone())
+        .await;
+    assert_eq!(code(got.unwrap_err()), "content.ai_off");
+    let ai = json!({"group": "ai", "version": 1, "value": {"mode": "online"}});
+    s.commands.run(&owner, "settings.update", ai).await.unwrap();
+    let got = s.commands.run(&owner, "content.draft.start", start).await;
+    assert_eq!(code(got.unwrap_err()), "content.workflow_off");
+    assert_eq!(
+        count(&s, "SELECT COUNT(*) FROM content_draft_request").await,
+        0
+    );
 }

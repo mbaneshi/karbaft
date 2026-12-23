@@ -393,6 +393,11 @@ fn engine_folder(data_dir: &std::path::Path) {
              per_run_usd = 0.1\nnode = \"hub\"\nreads_untrusted = false\nreads_sensitive = false\n",
         ),
         (
+            "workflows/content_post_product.toml",
+            "name = \"content_post_product\"\nrole = \"clerk\"\npack = \"k1\"\n\
+             [[steps]]\nkind = \"command\"\ncommand = \"job.list\"\n",
+        ),
+        (
             "workflows/k1.toml",
             "name = \"k1\"\nrole = \"clerk\"\npack = \"k1\"\n\
              [[steps]]\nkind = \"command\"\ncommand = \"job.list\"\n",
@@ -938,19 +943,27 @@ async fn file_proposal(w: &World, origin: &str, key: &str) {
 /// Does any setup `name` needs and returns an input on which it succeeds
 /// and writes. Panics for a command it does not know, so a new command
 /// cannot slip past these invariants.
-#[cfg(feature = "content")]
-async fn writer_on(w: &World) {
-    sqlx::query(
-        r#"INSERT OR REPLACE INTO settings ("group", value, version, updated_by, updated_at)
-           VALUES ('content_writer', '{"enabled":true}', 1, 'k1', '2026-12-21T00:00:00.000Z')"#,
+/// AI on, the writer's workflow on and a published product to write of.
+async fn writer_world(w: &World) {
+    run_owner(
+        w,
+        "settings.update",
+        json!({"group": "ai", "version": 0, "value": {"mode": "online"}}),
     )
-    .execute(&w.state.pool)
-    .await
-    .unwrap();
+    .await;
+    for sql in [
+        "INSERT INTO engine_workflow (name, enabled, owner_sub, set_at)
+         VALUES ('content_post_product', 1, 'owner-1', '2026-12-22T00:00:00Z')",
+        r#"INSERT INTO shop_shop_category (id, data, version, search_key, created_at, updated_at)
+         VALUES ('k1c', '{"name":"c","published":true}', 1, '',
+                 '2026-12-21T00:00:00.000Z', '2026-12-21T00:00:00.000Z')"#,
+        r#"INSERT INTO shop_shop_product (id, data, version, search_key, created_at, updated_at)
+         VALUES ('k1p', '{"name":"کالا","category":"k1c","published":true}', 1, '',
+                 '2026-12-21T00:00:00.000Z', '2026-12-21T00:00:00.000Z')"#,
+    ] {
+        sqlx::query(sql).execute(&w.state.pool).await.unwrap();
+    }
 }
-
-#[cfg(not(feature = "content"))]
-async fn writer_on(_: &World) {}
 
 async fn prepare(w: &World, name: &str) -> Value {
     match name {
@@ -1039,16 +1052,28 @@ async fn prepare(w: &World, name: &str) -> Value {
             }
         }
         "content.publication.list" => json!({}),
+        // The writer's workflow is on and there is a published product to write of.
         "content.draft.start" => {
-            writer_on(w).await;
-            json!({"subject": "موضوع"})
+            writer_world(w).await;
+            json!({"product_id": "k1p"})
         }
-        "content.post.note" => json!({"post_id": content_post(w).await, "short_text": "کوتاه"}),
-        "content.post.publish_new" => {
-            writer_on(w).await;
-            json!({"title": "عنوان", "body": "متن", "short_text": "کوتاه"})
+        // A stored request told as its subscription tells it, the writer on.
+        "content.draft.run" => {
+            writer_world(w).await;
+            let id = run_owner(
+                w,
+                "draft_request.create",
+                json!({"data": {"subject": "کالا", "note": "", "product_id": "k1p"}}),
+            )
+            .await["id"]
+                .as_str()
+                .unwrap()
+                .to_owned();
+            json!({"entity_type": "draft_request", "entity_id": id,
+                   "event": "draft_request.created", "at": "2026-12-22T00:00:00.000Z"})
         }
         "content.draft.brief" => json!({"id": create(w, "draft_request").await}),
+        "content.post.publish_new" => json!({"title": "عنوان تازه", "body": "متن"}),
         // A post that was created published, told as its subscription tells it.
         "content.publication.record" => {
             let id = content_post(w).await;

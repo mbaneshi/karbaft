@@ -814,14 +814,31 @@ async fn build_parts(
     sources.extend(modules.inbox_sources());
     let inbox = Arc::new(karb_core::inbox::Inbox::new(sources)?);
     karb_core::inbox::Inbox::register_commands(&inbox, pool.clone(), &mut commands);
-    let subscriptions =
-        karb_core::subscription::Subscriptions::new(pool.clone(), modules.subscriptions())?;
+    let subscriptions = karb_core::subscription::Subscriptions::new(pool.clone(), {
+        #[allow(unused_mut)]
+        let mut all = modules.subscriptions();
+        #[cfg(feature = "content")]
+        all.push(("content".to_owned(), crate::content_writer::subscription()));
+        all
+    })?;
     subscriptions.register_commands(&mut commands);
     #[cfg(feature = "content")]
-    let publish = crate::content_file::register(&mut commands, pool.clone(), modules.clone());
+    let writer = crate::content_writer::register(
+        &mut commands,
+        crate::content_writer::Parts {
+            pool: pool.clone(),
+            modules: modules.clone(),
+            settings: settings.clone(),
+            workflows: engine.workflows.clone(),
+            tz: config.tz(),
+            config_prices: config.wallet.as_ref().and_then(|w| w.prices.clone()),
+            commands: Default::default(),
+            starting: Default::default(),
+        },
+    );
     let commands = Arc::new(commands);
     #[cfg(feature = "content")]
-    crate::content_file::bind(&publish, &commands);
+    crate::content_writer::bind(&writer, &commands);
     subscriptions.check(&commands)?;
     // A broken job declaration stops the boot with its message. This only
     // checks: `build_app_with` writes the rows.
