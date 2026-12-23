@@ -121,6 +121,19 @@ async fn get(t: &T, uri: &str) -> (StatusCode, String) {
 }
 
 async fn post(t: &T, uri: &str, fields: &[(&str, String)]) -> (StatusCode, Option<String>, String) {
+    // A new address each time: the per-address form limits are not the subject.
+    static NEXT: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(1);
+    let host = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    post_from(t, host, uri, fields).await
+}
+
+/// A send from one address, `203.0.113.{host}`.
+async fn post_from(
+    t: &T,
+    host: u8,
+    uri: &str,
+    fields: &[(&str, String)],
+) -> (StatusCode, Option<String>, String) {
     let enc = |s: &str| -> String {
         s.bytes()
             .map(|b| match b {
@@ -135,9 +148,6 @@ async fn post(t: &T, uri: &str, fields: &[(&str, String)]) -> (StatusCode, Optio
         .iter()
         .map(|(k, v)| format!("{k}={}", enc(v)))
         .collect();
-    // A new address each time: the per-address form limit is not the subject.
-    static NEXT: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(1);
-    let host = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     let peer = SocketAddr::from(([203, 0, 113, host], 40000));
     let req = Request::post(uri)
         .header(header::CONTENT_TYPE, "application/x-www-form-urlencoded")
@@ -1271,4 +1281,101 @@ async fn a_send_without_a_choice_returns_to_it_with_what_was_typed() {
         assert!(!preselected(&body, missing), "{missing}: {body}");
     }
     assert!(order_rows(&t).await.is_empty());
+}
+
+const TOO_MANY: &str = "تلاش‌ها زیاد بود";
+/// One address shared by many buyers, as on a mobile network.
+const SHARED: u8 = 200;
+
+/// Sends the order form for `items` from the shared address.
+async fn order_from_shared(t: &T, items: &str, mobile: &str) -> (StatusCode, String) {
+    let (action, mut fields) = filled(t, items).await;
+    fields.push(("agree", "1".to_owned()));
+    fields.iter_mut().find(|(k, _)| *k == "mobile").unwrap().1 = mobile.to_owned();
+    let (status, _, body) = post_from(t, SHARED, &action, &fields).await;
+    (status, body)
+}
+
+const MOBILE: &str = "09121234567";
+
+#[tokio::test]
+async fn a_refused_send_keeps_what_was_typed_and_counts_as_no_order() {
+    let t = setup(true).await;
+    // A mistyped mobile, again and again: nothing is used up.
+    for _ in 0..8 {
+        let (status, body) = order_from_shared(&t, "case:1", "0912").await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+    }
+    // Five orders of one cart, then that cart waits.
+    for _ in 0..5 {
+        let (status, body) = order_from_shared(&t, "case:1", MOBILE).await;
+        assert_eq!(status, StatusCode::SEE_OTHER, "{body}");
+    }
+    let (status, body) = order_from_shared(&t, "case:1", MOBILE).await;
+    assert_eq!(status, StatusCode::TOO_MANY_REQUESTS, "{body}");
+    assert!(body.contains(TOO_MANY), "{body}");
+    for kept in ["خریدار آزمایشی", MOBILE, "خیابان نمونه", "شیراز"] {
+        assert!(body.contains(kept), "{kept}: {body}");
+    }
+    assert_eq!(order_rows(&t).await.len(), 5);
+    // Another cart behind the same address is another buyer's.
+    let (status, body) = order_from_shared(&t, "case:2", MOBILE).await;
+    assert_eq!(status, StatusCode::SEE_OTHER, "{body}");
+}
+
+#[tokio::test]
+async fn one_address_has_a_bound_whatever_the_cart() {
+    let t = setup(true).await;
+    for qty in 1..=20 {
+        let (status, body) = order_from_shared(&t, &format!("case:{qty}"), MOBILE).await;
+        assert_eq!(status, StatusCode::SEE_OTHER, "{qty}: {body}");
+    }
+    let (status, body) = order_from_shared(&t, "case:1", MOBILE).await;
+    assert_eq!(status, StatusCode::TOO_MANY_REQUESTS, "{body}");
+    assert_eq!(order_rows(&t).await.len(), 20);
+
+    // Saying that an order was paid is no new order.
+    let id: String = sqlx::query_scalar("SELECT id FROM shop_shop_order LIMIT 1")
+        .fetch_one(&t.state.pool)
+        .await
+        .unwrap();
+    moved(
+        &t,
+        "shop_order.set_state",
+        &id,
+        json!({"state": "confirmed"}),
+    )
+    .await;
+    let (action, mut fields) = filled(&t, "case:1").await;
+    fields.push(("agree", "1".to_owned()));
+    let (_, location, body) = post(&t, &action, &fields).await;
+    let page = location.expect(&body).replace("?placed=1", "");
+    let id: String = sqlx::query_scalar(
+        "SELECT id FROM shop_shop_order ORDER BY json_extract(data, '$.number') DESC LIMIT 1",
+    )
+    .fetch_one(&t.state.pool)
+    .await
+    .unwrap();
+    moved(
+        &t,
+        "shop_order.set_state",
+        &id,
+        json!({"state": "confirmed"}),
+    )
+    .await;
+    let (status, _, body) = post_from(&t, SHARED, &page, &[("digits", "4321".to_owned())]).await;
+    assert_eq!(status, StatusCode::SEE_OTHER, "{body}");
+}
+
+#[tokio::test]
+async fn sends_from_one_address_are_bounded_even_when_all_are_refused() {
+    let t = setup(true).await;
+    let (action, fields) = filled(&t, "case:1").await;
+    for n in 0..60 {
+        let (status, _, body) = post_from(&t, SHARED, &action, &fields).await;
+        assert_eq!(status, StatusCode::OK, "{n}: {body}");
+    }
+    let (status, _, body) = post_from(&t, SHARED, &action, &fields).await;
+    assert_eq!(status, StatusCode::TOO_MANY_REQUESTS, "{body}");
+    assert!(body.contains("خیابان نمونه"), "{body}");
 }

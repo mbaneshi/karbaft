@@ -1,7 +1,7 @@
 use crate::supervise::{TaskBoard, supervise_on};
 use crate::{
     admin, api,
-    forms::RateLimiter,
+    forms::{BuyerLimits, RateLimiter},
     health,
     live::{Live, spawn_reloader},
     maintenance::Maintenance,
@@ -85,6 +85,8 @@ pub struct AppState {
     pub readers: Arc<std::sync::OnceLock<&'static karb_docs::sandbox::Sandbox>>,
     /// Per-IP limit for public form submissions.
     pub intake_limiter: Arc<RateLimiter>,
+    /// The store's order, request and payment-note sends ([`BuyerLimits`]).
+    pub buyer_limits: Arc<BuyerLimits>,
     /// Per-IP limit for booking holds and code confirms (separate budget).
     pub booking_limiter: Arc<RateLimiter>,
     /// Booking codes by SMS: the site-wide hourly cap and wrong codes per
@@ -1038,6 +1040,7 @@ async fn build_parts(
         assistant,
         readers: Arc::default(),
         intake_limiter: Arc::new(RateLimiter::intake()),
+        buyer_limits: Arc::new(BuyerLimits::new()),
         booking_limiter: Arc::new(RateLimiter::booking()),
         booking_limits,
         login_by_ip: Arc::new(RateLimiter::login_by_ip()),

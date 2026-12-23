@@ -21,6 +21,7 @@
 {% elif data["items"] %}
 {%- set order = ["items", "name", "mobile", "province", "city", "address", "postal_code", "note", "delivery", "payment_method", "agree"] %}
 {%- set first = order|select("in", errors)|first|default("") %}
+{% if errors.limit %}<p class="notice" role="alert">{{ icon("info") }}<span>{{ t("shop.limit") }}</span></p>{% endif %}
 {% if errors.key %}<p class="notice" role="alert">{{ icon("info") }}<span>{{ t("shop.order.already") }}</span></p>
 {% elif errors.items %}<p class="notice" role="alert">{{ icon("info") }}<span>{{ t("shop.order.changed") }}</span></p>
 {% elif errors.quoted %}{% for m in data.delivery %}{% if values.delivery == m.id %}<p class="notice" role="alert">{{ icon("info") }}<span>{{ t("shop.order.price_changed") }} <strong>{{ m.total_rial|toman }}</strong></span></p>{% endif %}{% endfor %}{% endif %}

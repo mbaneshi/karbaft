@@ -148,6 +148,14 @@ const WORDING: &[(&str, [&str; 3])] = &[
         ],
     ),
     (
+        "shop.limit",
+        [
+            "تلاش‌ها زیاد بود. آنچه نوشته‌اید همین‌جا مانده است؛ چند دقیقه بعد دوباره بفرستید.",
+            "المحاولات كثيرة. ما كتبته باقٍ هنا؛ أرسله من جديد بعد بضع دقائق.",
+            "Too many tries. What you typed is still here; send it again in a few minutes.",
+        ],
+    ),
+    (
         "shop.order.pick_delivery",
         [
             "یک روش ارسال انتخاب کنید.",

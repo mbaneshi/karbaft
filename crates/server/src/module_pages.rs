@@ -8,8 +8,8 @@
 //!   page can give its form an address of its own, which Back returns to.
 //! - `POST` (only when the page names an intake entity): the same-origin
 //!   check, then the one visitor path (`crate::action`) with every intake
-//!   field of the entity: honeypot, per-IP limit, `<entity>.intake` as an
-//!   anonymous visitor; success answers 303 to the record's own address
+//!   field of the entity: honeypot, limits (a buyer's own for the store's
+//!   sends, `forms::BuyerLimits`), `<entity>.intake` as an anonymous visitor; success answers 303 to the record's own address
 //!   where it has one (`crate::action`), else to `<address>?sent=1`; field
 //!   errors re-render the page.
 //! - A page at an address that belongs to one visitor
@@ -330,6 +330,20 @@ async fn submit(
                 ..Default::default()
             };
             view(state, module, page, uri, input, form, lane).await
+        }
+        Outcome::Limited { values } => {
+            let form = FormState {
+                errors: BTreeMap::from([("limit".to_owned(), "limit".to_owned())]),
+                values,
+                ..Default::default()
+            };
+            let mut res = view(state, module, page, uri, input, form, lane).await;
+            if res.status() == StatusCode::OK {
+                *res.status_mut() = StatusCode::TOO_MANY_REQUESTS;
+                res.headers_mut()
+                    .insert(header::RETRY_AFTER, HeaderValue::from_static("600"));
+            }
+            res
         }
         Outcome::Answer(res) => res,
     }
