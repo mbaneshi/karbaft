@@ -90,6 +90,8 @@ const UNDER_OWNER_EVENT: &[&str] = &["document", "document_version", "document_p
 const READS: &[&str] = &[
     #[cfg(feature = "content")]
     "content.publication.list",
+    #[cfg(feature = "content")]
+    "content.plan.week",
     "appointment.find_slots",
     "appointment.day",
     "appointment.hours.get",
@@ -1065,6 +1067,21 @@ async fn prepare(w: &World, name: &str) -> Value {
             }
         }
         "content.publication.list" => json!({}),
+        // The week plan (#388): a draft post and a day far enough ahead.
+        "content.plan.add" => {
+            json!({"post_id": content_draft(w).await, "channel": "site", "day": "2999-01-01"})
+        }
+        "content.plan.move" | "content.plan.cancel" => {
+            let add =
+                json!({"post_id": content_draft(w).await, "channel": "site", "day": "2999-01-01"});
+            let id = run_owner(w, "content.plan.add", add).await["id"].clone();
+            if name == "content.plan.move" {
+                json!({"id": id, "day": "2999-01-02"})
+            } else {
+                json!({"id": id})
+            }
+        }
+        "content.plan.week" => json!({}),
         // A post that was created published, told as its subscription tells it.
         "content.publication.record" => {
             let id = content_post(w).await;
@@ -1902,6 +1919,14 @@ async fn content_post(w: &World) -> String {
     out["id"].as_str().unwrap().to_owned()
 }
 
+/// An unpublished post of its own.
+#[cfg(feature = "content")]
+async fn content_draft(w: &World) -> String {
+    let data = json!({"slug": "k1-draft", "title": "پیش‌نویس", "body": "متن", "published": false});
+    let out = run_owner(w, "post.create", json!({ "data": data })).await;
+    out["id"].as_str().unwrap().to_owned()
+}
+
 /// The input of a generic entity command (`<type>.<verb>`), after its setup.
 async fn generic_input(w: &World, type_: &str, verb: &str) -> Value {
     match verb {
@@ -2197,6 +2222,9 @@ const CAUSE_NOT_APPLICABLE: &[&str] = &[
     // A list of what was sent to a channel: read only.
     #[cfg(feature = "content")]
     "content.publication.list",
+    // One week of the plan: read only.
+    #[cfg(feature = "content")]
+    "content.plan.week",
     // The generated reads for agents (`x-agent` fields). Each is read only
     // and writes its audit event (field names, no values) and nothing else.
     #[cfg(feature = "leads")]
