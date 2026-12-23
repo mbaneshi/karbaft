@@ -101,11 +101,22 @@ pub(crate) fn defs() -> Vec<BlockDef> {
             "columns",
             "A container: its blocks in one row the visitor scrolls sideways, with the start of the next one in view. label names the row for a screen reader. Style: columns (1 to 6, may change by screen: how many are in view), gap, align. edge bleed lets the row run to both edges of the screen (only directly in a section). Not for a list that must be seen whole.",
             schema_of::<RailProps>(),
-            one(
-                "blocks/rail.html",
-                "یک ردیف کشیدنی.",
-                "A row scrolled sideways.",
-            ),
+            Box::leak(Box::new([
+                variant(
+                    "default",
+                    "ردیف",
+                    "blocks/rail.html",
+                    "یک ردیف کشیدنی.",
+                    "A row scrolled sideways, several tiles in view.",
+                ),
+                variant(
+                    "slider",
+                    "اسلایدر",
+                    "blocks/rail.html",
+                    "یک اسلاید در هر نما، با نقطه‌ها.",
+                    "One slide in view at a time, snapping, with dots under it (dots and peek are settings). Each slide is any block, usually a box with a backdrop picture, a scrim and text over it, or a surface. Nothing moves by itself; `columns` is ignored.",
+                ),
+            ])),
             container(&["columns", "gap", "align"]),
         ),
         def(

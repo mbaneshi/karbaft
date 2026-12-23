@@ -196,6 +196,16 @@ fn primitive(type_: &str) -> &'static [&'static str] {
             // One tile is never a row to page through.
             ".l-rail:not(:has(>:nth-child(2)))::scroll-button(*){content:none}",
             "@supports selector(::scroll-button(*)){section>.block.l-rail{margin-block-end:var(--space-gap-inline)}.l-rail::scroll-button(*){margin-block-end:var(--space-gap-section)}}",
+            // The slider: one slide in view. The start of the next shows (the
+            // slide is a little narrower than the row), unless `peek` is off AND the
+            // browser draws arrows; without arrows the sliver stays, so a visitor
+            // can see there is more. `columns` is ignored.
+            ".l-rail[data-variant=\"slider\"]{grid-auto-columns:calc(100% - var(--space-inset-card))}",
+            "@supports selector(::scroll-button(*)){.l-rail[data-variant=\"slider\"][data-peek=\"off\"]{grid-auto-columns:100%}}",
+            "@media (prefers-reduced-motion:no-preference){.l-rail[data-variant=\"slider\"]{scroll-behavior:smooth}}",
+            // Dots: the browser's own scroll markers, real focusable controls, one
+            // for each tile, named by their number; none for a single tile.
+            "@supports selector(::scroll-marker){.l-rail[data-dots]{scroll-marker-group:after;counter-reset:slide}.l-rail[data-dots]::scroll-marker-group{display:flex;justify-content:center;flex-wrap:wrap;gap:0;padding-block:var(--space-gap-inline)}.l-rail[data-dots]>.block{counter-increment:slide}.l-rail[data-dots]>.block::scroll-marker{content:\"\" / counter(slide);inline-size:1.75rem;block-size:1.75rem;border:0;border-radius:50%;background:radial-gradient(circle,var(--dot,var(--color-border-strong)) 0 .3rem,transparent calc(.3rem + 1px));cursor:pointer}.l-rail[data-dots]>.block::scroll-marker:target-current{--dot:var(--color-text-brand)}.l-rail[data-dots]>.block::scroll-marker:focus-visible{outline:2px solid var(--color-border-focus,currentColor);outline-offset:-2px}.l-rail[data-dots]:not(:has(>:nth-child(2)))::scroll-marker-group{display:none}}",
         ],
         "box" => &[
             RESET,

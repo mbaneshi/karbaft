@@ -141,7 +141,7 @@ fn the_crate_installs_what_the_kernel_had() {
     let page: Vec<&str> = builtin_blocks().iter().map(|b| b.type_).collect();
     assert_eq!(page, PAGE_TYPES);
     let variants: usize = builtin_blocks().iter().map(|b| b.variants.len()).sum();
-    assert_eq!(variants, 55);
+    assert_eq!(variants, 56);
     assert_eq!(
         catalogue_groups(),
         [

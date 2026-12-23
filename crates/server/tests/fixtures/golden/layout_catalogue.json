@@ -120,6 +120,14 @@
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "additionalProperties": false,
         "properties": {
+          "dots": {
+            "description": "Dots under the row, one for each tile; on by default in the `slider`\nvariant, off in the plain row. They need a browser that draws them.",
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "x-label": "نقطه‌های پایین ردیف"
+          },
           "edge": {
             "description": "Where a rail's scrolling area ends.",
             "enum": [
@@ -143,6 +151,14 @@
             "type": "string",
             "x-label": "نام ردیف (برای صفحه‌خوان)",
             "x-translatable": true
+          },
+          "peek": {
+            "description": "In the `slider` variant: whether the start of the next slide shows\n(on by default). Off, a browser that draws arrows shows each slide\nwhole; a browser without arrows still shows the next one's start.",
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "x-label": "نمایش گوشهٔ اسلاید بعدی"
           }
         },
         "required": [
@@ -152,7 +168,9 @@
         "type": "object",
         "x-order": [
           "label",
-          "edge"
+          "edge",
+          "dots",
+          "peek"
         ]
       },
       "slots": [],
@@ -164,10 +182,16 @@
       "type": "rail",
       "variants": [
         {
-          "description": "A row scrolled sideways.",
+          "description": "A row scrolled sideways, several tiles in view.",
           "hint": "یک ردیف کشیدنی.",
           "id": "default",
-          "label": "معمولی"
+          "label": "ردیف"
+        },
+        {
+          "description": "One slide in view at a time, snapping, with dots under it (dots and peek are settings). Each slide is any block, usually a box with a backdrop picture, a scrim and text over it, or a surface. Nothing moves by itself; `columns` is ignored.",
+          "hint": "یک اسلاید در هر نما، با نقطه‌ها.",
+          "id": "slider",
+          "label": "اسلایدر"
         }
       ],
       "version": 1
@@ -187,6 +211,11 @@
       {
         "deprecated": false,
         "id": "default",
+        "template": "blocks/rail.html"
+      },
+      {
+        "deprecated": false,
+        "id": "slider",
         "template": "blocks/rail.html"
       }
     ],
