@@ -15,6 +15,7 @@
 	import { refusalMessage } from '../crm/queue/logic';
 	import {
 		askedBy,
+		askedByName,
 		blockedReason,
 		buttonLabels,
 		canApprove,
@@ -225,6 +226,7 @@
 				{@const words = buttonLabels(i)}
 				{@const blocked = blockedReason(i, off)}
 				{@const asker = askedBy(i)}
+				{@const person = askedByName(i)}
 				<li class="card" data-testid="inbox-item" id="item-{i.source}-{i.id}">
 					<!-- The card's heading: what kind of decision this is. A page change's own card has headings one level below. -->
 					<h2 class="head">
@@ -240,7 +242,12 @@
 						{:else}
 							<p class="summary" id={summaryId} dir="auto">{check ? check.body : i.summary}</p>
 						{/if}
-						{#if asker}<p class="detail" data-testid="asked-by"><span class="sub">{INBOX.askedBy}:</span> {asker}</p>{/if}
+						{#if asker || person}
+							<p class="detail" data-testid="asked-by">
+								<span class="sub">{INBOX.askedBy}:</span>
+								{asker}{#if person}{asker ? INBOX.listSep : ''}<bdi>{person}</bdi>{/if}
+							</p>
+						{/if}
 						{#if check}
 							<p class="detail">
 								<span class="sub">{CRM.recipient}:</span>

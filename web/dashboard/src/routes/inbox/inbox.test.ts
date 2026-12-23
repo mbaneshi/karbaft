@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 vi.mock('$lib/api/commands', () => ({ runCommand: vi.fn() }));
 
 import { runCommand } from '$lib/api/commands';
-import { askedBy, blockedReason, buttonLabels, canApprove, changedFields, channelLabel, countLabel, decide, detailLines, flags, hasOwnScreen, heldCode, isRefusal, offNames, previewOf, showEmpty, sourceLabel, type InboxItem } from './logic';
+import { askedBy, askedByName, blockedReason, buttonLabels, canApprove, changedFields, channelLabel, countLabel, decide, detailLines, flags, hasOwnScreen, heldCode, isRefusal, offNames, previewOf, showEmpty, sourceLabel, type InboxItem } from './logic';
 import { INBOX } from './messages';
 
 const item = (over: Partial<InboxItem> = {}): InboxItem => ({
@@ -190,5 +190,11 @@ describe('what a proposal card says', () => {
 		expect(askedBy(filed())).toBe(INBOX.askers.assistant);
 		expect(askedBy(filed({}, { origin: 'leads' }))).toBe('leads');
 		expect(askedBy(item())).toBe('');
+	});
+	it('names_the_person_after_the_source_as_the_server_sends_it', () => {
+		expect(askedByName(filed({}, { asked_by: 'sara' }))).toBe('sara');
+		expect(askedByName(filed({}, { asked_by: 'someone who has left' }))).toBe('someone who has left');
+		expect(askedByName(filed())).toBe('');
+		expect(askedByName(item({ source: 'changeset', detail: { asked_by: 'sara' } }))).toBe('');
 	});
 });

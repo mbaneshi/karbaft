@@ -379,6 +379,15 @@ describe('a proposal card', () => {
 		expect(screen.getByRole('button', { name: label(INBOX.reject, item) })).toBeEnabled();
 	});
 
+	it('shows the source and the person on one line', async () => {
+		const base = filed();
+		vi.mocked(inbox).mockResolvedValue({ items: [filed({ detail: { ...base.detail, asked_by: 'sara' } })], failed: [] });
+		vi.mocked(modules).mockResolvedValue([]);
+		render(Page);
+		const line = await screen.findByTestId('asked-by');
+		expect(line).toHaveTextContent(`${INBOX.askedBy}: ${INBOX.askers.assistant}${INBOX.listSep}sara`);
+	});
+
 	it('keeps approve off when the module is off', async () => {
 		vi.mocked(inbox).mockResolvedValue({ items: [filed()], failed: [] });
 		vi.mocked(modules).mockResolvedValue([{ id: 'shop', enabled: false, entities: [{ type: 'shop_product', label: 'کالا', schema: {} }] }] as never);

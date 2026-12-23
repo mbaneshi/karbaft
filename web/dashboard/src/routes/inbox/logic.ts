@@ -69,6 +69,12 @@ export function askedBy(item: InboxItem): string {
 	return typeof origin === 'string' ? (INBOX.askers[origin] ?? origin) : '';
 }
 
+/** The person who asked, as the server words it (one who has left included); '' when no person did. */
+export function askedByName(item: InboxItem): string {
+	const name = item.source === 'proposal' ? item.detail?.asked_by : undefined;
+	return typeof name === 'string' ? name : '';
+}
+
 /** One fact a card shows: its label, its text, and whether the text is code (left to right). */
 export type DetailLine = { label: string; text: string; code: boolean; value?: unknown };
 
