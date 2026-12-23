@@ -28,6 +28,7 @@ export const GUIDES = {
 	'/e/fleet_customer_site': { why: 'The sites we host for customers.', example: 'A clinic\'s site on a server.', steps: ['Record the site', 'Write the domain', 'Check its status'] },
 	'/e/fleet_site_request': { why: 'Requests to build a new site.', example: 'A request waiting for approval.', steps: ['Open the request', 'Review it', 'Approve'] },
 	'/appointments': { why: 'Today\'s appointments and the days after.', example: 'You can see that 11 o\'clock is free.', steps: ['Choose the day', 'Open the appointment', 'Mark present or absent'] },
+	'/appointments/closed': { why: 'Close a day you are away.', example: 'Tomorrow is closed.', steps: ['Choose the day', 'Pick closed or open', 'Save'] },
 	'/appointments/settings': { why: 'The SMS messages and booking rules.', example: 'A reminder one day before.', steps: ['Change the option', 'Look at the text', 'Save'] },
 	'/shop': { why: 'The shop\'s products with their photo, price and state. Click a product\'s card to edit it.', example: 'A black case, in stock and published.', related: 'Every product is in one category; visitors\' purchase requests arrive under "Purchase requests".', steps: ['Make a new product', 'Add a photo and a price', 'Publish'] },
 	'/shop/categories': { why: 'Every product is in one category. The properties of the products of each category (such as colour or storage) are defined here too.', example: '"Phone cases" with the property "colour".', steps: ['Make a category', 'Define its properties', 'Publish'] },
