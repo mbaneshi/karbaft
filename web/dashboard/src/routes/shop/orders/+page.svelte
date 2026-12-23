@@ -10,6 +10,7 @@
 	import { guideFor } from '$lib/messages/guides';
 	import type { EntityRow } from '$lib/types';
 	import { listUpTo } from '../data';
+	import DeliveryFirst from '../DeliveryFirst.svelte';
 	import { ORDERS, SHOP } from '../messages';
 	import { refusal } from '../orderData';
 	import { inView, orderRow, STEPS, stateWord, type State, type View } from '../orders';
@@ -105,6 +106,7 @@
 	<Skeleton lines={6} />
 {:else}
 	<PageHeader title={ORDERS.orders} description={intro} />
+	<DeliveryFirst />
 	{#if orders.length === 0}
 		<EmptyState title={ORDERS.emptyTitle} text={ORDERS.emptyText} icon="empty" />
 	{:else}

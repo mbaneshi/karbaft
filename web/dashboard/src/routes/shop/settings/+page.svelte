@@ -3,6 +3,7 @@
 	import { NETWORK_ERROR, Problem } from '$lib/api';
 	import { EmptyState, ErrorPanel, PageHeader, Skeleton } from '$lib/components';
 	import { problemMessage } from '$lib/messages';
+	import DeliveryFirst from '../DeliveryFirst.svelte';
 	import Editor from '../Editor.svelte';
 	import { ORDERS, SHOP } from '../messages';
 	import { refusal } from '../orderData';
@@ -44,6 +45,7 @@
 	<PageHeader title={ORDERS.settings} />
 	<Skeleton lines={6} />
 {:else}
+	<DeliveryFirst />
 	{#key id}
 		<Editor
 			type="shop_settings"

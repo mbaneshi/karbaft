@@ -436,12 +436,35 @@ async fn steps(state: &AppState, user: &karb_core::auth::User) -> Result<Vec<Ste
             .is_some();
         steps.push(step("phone", (has_phone, false), "/account".into(), false));
     }
+    steps.extend(delivery_step(state).await.map_err(internal)?);
     let post_href = match (first_post.1, sample_post_id(state).await.map_err(internal)?) {
         (true, Some(id)) => format!("/e/post/{id}"),
         _ => NEW_POST.into(),
     };
     steps.push(step("first_post", first_post, post_href, true));
     Ok(steps)
+}
+
+/// A shop takes orders only with a delivery method: the step is there while
+/// the shop is on, and done once one is offered.
+async fn delivery_step(state: &AppState) -> anyhow::Result<Option<Step>> {
+    if !state.modules.is_enabled("shop") {
+        return Ok(None);
+    }
+    let done = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM shop_shop_delivery_method \
+         WHERE json_extract(data, '$.active') = 1)",
+    )
+    .fetch_one(&state.pool)
+    .await?;
+    Ok(Some(Step {
+        key: "delivery",
+        done,
+        review: false,
+        href: "/shop/delivery".into(),
+        skippable: true,
+        places: Vec::new(),
+    }))
 }
 
 /// Whether the site has booking hours at all, and whether any provider or

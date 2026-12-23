@@ -98,6 +98,8 @@ export const ORDERS = bilingual({
 	emptyTitle: 'هنوز سفارشی نرسیده است',
 	emptyText: 'سفارش‌هایی که خریداران در سایت ثبت کنند این‌جا می‌آیند. برای گرفتن سفارش، یک روش ارسال فعال و یک روش پرداخت لازم است.',
 	noneInView: 'سفارشی در این فهرست نیست',
+	/** The one sentence while no delivery method is offered; `add` is its link. */
+	deliveryFirst: { lead: 'برای گرفتن سفارش، اول', add: 'یک روش تحویل اضافه کنید' },
 	showAll: 'نمایش همهٔ سفارش‌ها',
 
 	next: 'کار بعدی',

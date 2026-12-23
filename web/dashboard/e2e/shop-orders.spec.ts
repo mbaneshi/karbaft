@@ -97,6 +97,7 @@ const SETTINGS = [
 
 interface Mock {
 	orders?: typeof ORDERS;
+	delivery?: typeof DELIVERY;
 	perms?: string[];
 	/** The order list answers 403. */
 	forbidden?: boolean;
@@ -130,7 +131,7 @@ async function mock(page: Page, m: Mock = {}): Promise<Seen> {
 		const req = route.request();
 		const [type, id, tail] = new URL(req.url()).pathname.split('/v1/entities/')[1].split('/');
 		if (m.forbidden && type === 'shop_order') return route.fulfill({ status: 403, json: { title: 'Forbidden', code: 'auth.forbidden' } });
-		const tables: Record<string, { id: string }[]> = { shop_order: orders, shop_payment_claim: CLAIMS, shop_delivery_method: DELIVERY, shop_settings: SETTINGS };
+		const tables: Record<string, { id: string }[]> = { shop_order: orders, shop_payment_claim: CLAIMS, shop_delivery_method: m.delivery ?? DELIVERY, shop_settings: SETTINGS };
 		const rows = tables[type] ?? [];
 		if (tail === 'revisions') return route.fulfill({ json: { items: type === 'shop_order' ? (REVISIONS[id] ?? []) : [] } });
 		if (req.method() === 'PUT') {
@@ -287,6 +288,18 @@ test('a person without the permission is told so, and gets no count', async ({ p
 	await open(page, '/shop/orders', 'light');
 	await expect(page.getByText('اجازهٔ دیدن این بخش را ندارید.')).toBeVisible();
 	await expect(page.getByRole('navigation', { name: 'منوی اصلی' }).getByRole('link', { name: /سفارش تازه/ })).toHaveCount(0);
+});
+
+test('with no delivery method, orders and sales settings point to adding one', async ({ page, external }) => {
+	void external;
+	await page.setViewportSize({ width: 360, height: 780 });
+	await mock(page, { orders: [], delivery: [] });
+	const note = page.getByRole('note').filter({ hasText: 'برای گرفتن سفارش، اول یک روش تحویل اضافه کنید' });
+	for (const path of ['/shop/orders', '/shop/settings']) {
+		await open(page, path, 'light');
+		await expect(note.getByRole('link', { name: 'یک روش تحویل اضافه کنید' })).toHaveAttribute('href', '/admin/shop/delivery');
+		expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+	}
 });
 
 test('the sales settings save the one row, and are not deleted here', async ({ page, external }) => {

@@ -756,6 +756,40 @@ async fn a_site_from_any_pack_starts_at_zero_and_each_sample_ticks_on_confirm() 
     }
 }
 
+/// A shop is asked for a delivery method until one is offered.
+#[cfg(feature = "shop")]
+#[tokio::test]
+async fn a_shop_is_asked_for_a_delivery_method() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut modules: Vec<Box<dyn Module>> = vec![Box::new(SiteModule)];
+    modules.extend(karb_modules::all());
+    let (app, state) = build_app_with(
+        Config::minimal(dir.path()),
+        modules,
+        Capabilities::default(),
+    )
+    .await
+    .unwrap();
+    create_user(&state.pool, "owner", pw(), "admin")
+        .await
+        .unwrap();
+    let owner = login(&app, "owner").await;
+    let (_, body, _) = get(&app, Some(&owner)).await;
+    let s = step(&body, "delivery");
+    assert_eq!(s["done"], false, "{body}");
+    assert_eq!(s["skippable"], true, "{body}");
+    assert_eq!(s["href"], "/shop/delivery", "{body}");
+    create(
+        &app,
+        &owner,
+        "shop_delivery_method",
+        json!({"name": "تحویل حضوری", "price_rial": 0, "position": 1, "active": true}),
+    )
+    .await;
+    let (_, body, _) = get(&app, Some(&owner)).await;
+    assert_eq!(step(&body, "delivery")["done"], true, "{body}");
+}
+
 /// #192: where the site can send SMS, the owner is asked to add a phone
 /// for code sign-in; the step is done once the viewer's phone is verified.
 #[tokio::test]
