@@ -396,6 +396,29 @@ pub fn node_css(scales: &Scales, uses: &[StyleUse]) -> String {
 
 const MOTION_KEYS: [&str; 2] = karb_core::site::node::MOTION_STYLE;
 
+/// Neighbouring sections of one band touch: the first of the two gives up the
+/// room after it, which showed as a stripe of the page's own surface through
+/// one colour. Not before a section some screen hides, so that what follows it
+/// keeps its distance. One rule per band that has such a pair, in step order;
+/// "" for a page without one.
+pub fn joins_css(bands: impl Iterator<Item = Option<Surface>>) -> String {
+    let bands: Vec<Option<Surface>> = bands.collect();
+    let joined: BTreeSet<Surface> = bands
+        .windows(2)
+        .filter(|w| w[0] == w[1])
+        .filter_map(|w| w[0])
+        .collect();
+    joined
+        .into_iter()
+        .map(|s| {
+            let band = format!("section[data-band='{}']", s.name());
+            format!(
+                "{band}:has(+{band}:not([data-hide-below],[data-hide-from])){{margin-block-end:0}}"
+            )
+        })
+        .collect()
+}
+
 /// The schemes of the palette steps a page uses (#670 package 1), once per
 /// step, in step order: the twelve tokens under `[data-band='<step>']` (the
 /// same in light and dark: a site's colour is the site's), and for a blend

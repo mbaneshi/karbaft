@@ -953,3 +953,31 @@ async fn no_write_path_stores_a_style_this_binary_cannot_read() {
     let added = &doc["doc"]["sections"][1]["blocks"][0];
     assert_eq!(added["style"], json!({"space_after": "l", "size": "lg"}));
 }
+
+#[tokio::test]
+async fn neighbouring_sections_of_one_band_touch() {
+    let t = setup(doc(
+        json!({"band": "brand"}),
+        json!({"band": "brand"}),
+        None,
+    ))
+    .await;
+    let html = t.html().await;
+    assert_eq!(
+        page_style(&html),
+        Some(
+            "section[data-band='brand']:has(+section[data-band='brand']:not([data-hide-below],[data-hide-from])){margin-block-end:0}"
+        )
+    );
+}
+
+#[tokio::test]
+async fn sections_of_different_bands_keep_their_room() {
+    let t = setup(doc(
+        json!({"band": "brand"}),
+        json!({"band": "muted"}),
+        None,
+    ))
+    .await;
+    assert!(page_style(&t.html().await).is_none());
+}
