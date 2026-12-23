@@ -230,6 +230,7 @@
         "radius",
         "height",
         "scrim",
+        "shadow",
         "gap",
         "align",
         "justify"

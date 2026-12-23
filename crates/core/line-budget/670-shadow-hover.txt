@@ -1,0 +1,3 @@
+# The surface of a piece: a box's shadow and three hover steps (core-change, #670).
+# 40,664 lines before, 40,676 after.
+12

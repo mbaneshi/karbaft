@@ -250,6 +250,25 @@ enum PricesCommand {
 
 #[derive(Subcommand)]
 enum PagesCommand {
+    /// Remove one style key from every page, keeping every other key (run it
+    /// before going back to a binary that does not know the key or a step of
+    /// it). Prints `page <slug>: unstyled <n>` per page.
+    Unstyle {
+        #[arg(long)]
+        config: PathBuf,
+        /// Report what would change, write nothing.
+        #[arg(long)]
+        dry_run: bool,
+        /// The style key, such as `shadow` or `hover`.
+        #[arg(long)]
+        key: String,
+        /// Only on blocks of this type, such as `box`.
+        #[arg(long = "type", value_name = "TYPE")]
+        only: Option<String>,
+        /// Only where the key holds this step; may be given more than once.
+        #[arg(long = "value", value_name = "STEP")]
+        values: Vec<String>,
+    },
     /// Unwrap every layout container on every page, deepest first, so the
     /// blocks stand in their sections in order (the back-out of UI
     /// primitives stage 5b; run it before going back to an older binary).
@@ -640,6 +659,16 @@ async fn main() -> anyhow::Result<()> {
         } => pack_directions(&pack, json),
         Command::Pages {
             command:
+                PagesCommand::Unstyle {
+                    config,
+                    dry_run,
+                    key,
+                    only,
+                    values,
+                },
+        } => pages_unstyle(Config::load(&config)?, dry_run, &key, only, &values).await,
+        Command::Pages {
+            command:
                 PagesCommand::Flatten {
                     config,
                     dry_run,
@@ -1003,6 +1032,36 @@ async fn home_export(config: Config, dir: &Path, dry_run: bool) -> anyhow::Resul
     Ok(())
 }
 
+/// The site's state, for a tool that rewrites its pages.
+async fn pages_state(config: Config) -> anyhow::Result<karb_server::app::AppState> {
+    let db_file = config.data_dir.join(db::DB_FILE);
+    anyhow::ensure!(db_file.exists(), "no database at {}", db_file.display());
+    let caps = karb_server::app::capabilities(&config)?;
+    let mut modules: Vec<Box<dyn karb_core::module::Module>> =
+        vec![Box::new(karb_core::site::SiteModule)];
+    modules.extend(karb_modules::all());
+    karb_server::app::build_state(config, modules, caps).await
+}
+
+async fn pages_unstyle(
+    config: Config,
+    dry_run: bool,
+    key: &str,
+    only: Option<String>,
+    values: &[String],
+) -> anyhow::Result<()> {
+    let state = pages_state(config).await?;
+    let pages =
+        karb_server::pages_cli::unstyle(&state, dry_run, key, only.as_deref(), values).await?;
+    for page in pages {
+        println!("{page}");
+    }
+    if dry_run {
+        eprintln!("dry run: nothing written");
+    }
+    Ok(())
+}
+
 /// `karb pages flatten`: as the system actor, through `page.change`.
 /// `pages flatten`, `detach-all`, `untwin`, `unmotion` or `unfull`, by `tool`.
 async fn pages_flatten(
@@ -1011,13 +1070,7 @@ async fn pages_flatten(
     tool: &str,
     only: Option<&str>,
 ) -> anyhow::Result<()> {
-    let db_file = config.data_dir.join(db::DB_FILE);
-    anyhow::ensure!(db_file.exists(), "no database at {}", db_file.display());
-    let caps = karb_server::app::capabilities(&config)?;
-    let mut modules: Vec<Box<dyn karb_core::module::Module>> =
-        vec![Box::new(karb_core::site::SiteModule)];
-    modules.extend(karb_modules::all());
-    let state = karb_server::app::build_state(config, modules, caps).await?;
+    let state = pages_state(config).await?;
     use karb_server::pages_cli;
     let lines: Vec<String> = match tool {
         "detach-all" => pages_cli::detach_all(&state, dry_run)
