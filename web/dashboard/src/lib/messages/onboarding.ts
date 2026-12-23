@@ -23,7 +23,7 @@ export const ONBOARDING = bilingual({
 		first_post: 'اولین نوشتهٔ وبلاگ را منتشر کنید',
 		sample_text: 'متن‌های نمونه را عوض کنید و آنچه دربارهٔ کارتان نوشته شده بخوانید',
 		booking_hours: 'ساعت‌ها و نام‌های نوبت‌دهی را بررسی کنید',
-		delivery: 'برای گرفتن سفارش، یک روش تحویل اضافه کنید'
+		delivery: 'برای گرفتن سفارش، یک روش ارسال اضافه کنید'
 	} as Record<StepKey, string>,
 	guide: `راهنمای ساده: ${guideList}`,
 	/** A settings screen among the places that hold sample text, by its `href`. */

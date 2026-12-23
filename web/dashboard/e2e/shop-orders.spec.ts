@@ -294,10 +294,10 @@ test('with no delivery method, orders and sales settings point to adding one', a
 	void external;
 	await page.setViewportSize({ width: 360, height: 780 });
 	await mock(page, { orders: [], delivery: [] });
-	const note = page.getByRole('note').filter({ hasText: 'برای گرفتن سفارش، اول یک روش تحویل اضافه کنید' });
+	const note = page.getByRole('note').filter({ hasText: 'برای گرفتن سفارش، اول یک روش ارسال اضافه کنید' });
 	for (const path of ['/shop/orders', '/shop/settings']) {
 		await open(page, path, 'light');
-		await expect(note.getByRole('link', { name: 'یک روش تحویل اضافه کنید' })).toHaveAttribute('href', '/admin/shop/delivery');
+		await expect(note.getByRole('link', { name: 'یک روش ارسال اضافه کنید' })).toHaveAttribute('href', '/admin/shop/delivery');
 		expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
 	}
 });
