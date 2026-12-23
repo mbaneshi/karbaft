@@ -17,6 +17,7 @@ use karb_core::{
     site::SiteModule,
 };
 use karb_server::app::{AppState, build_app_with};
+use karb_server::health::PROBE_MAX_AGE;
 use karb_server::maintenance::{FILE, HEADER, SENTENCE};
 use serde_json::{Value, json};
 use std::net::SocketAddr;
@@ -231,4 +232,50 @@ async fn a_callback_while_closed_is_found_by_the_payment_check_after() {
         tokio::time::sleep(Duration::from_millis(100)).await;
     }
     assert_eq!(balance().await, 500_000);
+}
+
+#[tokio::test]
+async fn the_page_of_a_get_reloads_itself() {
+    let t = setup(Some(PASS)).await;
+    let html = [("accept", "text/html")];
+    let reload = "<meta http-equiv=\"refresh\" content=\"20\">";
+    let (status, _, page) = send(&t, "GET", "/pay/callback?trackId=1", &html, None).await;
+    assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE);
+    assert!(page.contains(reload), "{page}");
+    // A reload after a POST would not send the form again.
+    let (status, _, page) = send(&t, "POST", "/f/contact", &html, None).await;
+    assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE);
+    assert!(
+        page.contains(SENTENCE) && !page.contains("http-equiv"),
+        "{page}"
+    );
+}
+
+#[tokio::test]
+async fn a_long_closure_leaves_the_site_ready() {
+    let t = setup(Some(PASS)).await;
+    let ready = async || send(&t, "GET", "/readyz", &[], None).await;
+    let until_ready = async || {
+        for _ in 0..200 {
+            if ready().await.0 == StatusCode::OK {
+                return;
+            }
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+        panic!("not ready: {}", ready().await.2);
+    };
+    until_ready().await;
+    // As after a closure longer than the probe may be old: the last probe is
+    // stale, and only one made while closed can make the site ready again.
+    let past = PROBE_MAX_AGE + Duration::from_secs(1);
+    t.state
+        .readiness
+        .set_last_probe_ok(std::time::Instant::now().checked_sub(past));
+    assert_eq!(ready().await.0, StatusCode::SERVICE_UNAVAILABLE);
+    tokio::time::pause();
+    tokio::time::advance(past).await;
+    tokio::time::resume();
+    until_ready().await;
+    let (_, _, body) = send(&t, "GET", "/healthz", &[], None).await;
+    assert_eq!(body, "maintenance");
 }

@@ -12,7 +12,9 @@
 //!   nothing through. The sender's address is never enough;
 //! - the background tasks that write or send wait ([`Maintenance::open`]).
 //!
-//! The page is plain: it reads nothing from the database.
+//! The page is plain: it reads nothing from the database. Answering a GET it
+//! reloads itself, so a payer back from the bank gets through once the site
+//! opens; after any other method it does not.
 //!
 //! The mode is for upgrades: `karb-ctl upgrade-recover`, which the unit runs
 //! before each start, removes a file no running upgrade holds (deploy/README.md,
@@ -21,7 +23,7 @@
 use crate::app::AppState;
 use axum::{
     extract::{Request, State},
-    http::{HeaderMap, HeaderValue, StatusCode, header},
+    http::{HeaderMap, HeaderValue, Method, StatusCode, header},
     middleware::Next,
     response::{IntoResponse, Response},
 };
@@ -39,6 +41,8 @@ pub const HEADER: &str = "x-karb-maintenance";
 pub const MIN_PASS: usize = 32;
 /// `Retry-After` of a maintenance answer, in seconds.
 pub const RETRY_AFTER_SECS: u64 = 120;
+/// How often the maintenance page of a GET reloads itself, in seconds.
+pub const RELOAD_SECS: u64 = 20;
 /// How often a waiting task looks again.
 const RECHECK: Duration = Duration::from_secs(1);
 
@@ -101,16 +105,16 @@ pub async fn gate(State(state): State<AppState>, req: Request, next: Next) -> Re
     if !m.on() || matches!(req.uri().path(), "/healthz" | "/readyz") || m.passes(req.headers()) {
         return next.run(req).await;
     }
-    closed(req.headers())
+    closed(req.method(), req.headers())
 }
 
-fn closed(headers: &HeaderMap) -> Response {
+fn closed(method: &Method, headers: &HeaderMap) -> Response {
     let wants_html = headers
         .get(header::ACCEPT)
         .and_then(|v| v.to_str().ok())
         .is_some_and(|v| v.contains("text/html"));
     let (kind, body) = if wants_html {
-        ("text/html; charset=utf-8", page())
+        ("text/html; charset=utf-8", page(method == Method::GET))
     } else {
         ("text/plain; charset=utf-8", SENTENCE.to_owned())
     };
@@ -123,11 +127,16 @@ fn closed(headers: &HeaderMap) -> Response {
     res
 }
 
-fn page() -> String {
+fn page(reload: bool) -> String {
+    let reload = if reload {
+        format!("<meta http-equiv=\"refresh\" content=\"{RELOAD_SECS}\">\n")
+    } else {
+        String::new()
+    };
     format!(
         "<!doctype html>\n<html lang=\"fa\" dir=\"rtl\">\n<head>\n<meta charset=\"utf-8\">\n\
          <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n\
-         <meta name=\"robots\" content=\"noindex\">\n<title>به‌زودی برمی‌گردیم</title>\n\
+         <meta name=\"robots\" content=\"noindex\">\n{reload}<title>به‌زودی برمی‌گردیم</title>\n\
          <style>:root{{color-scheme:light dark}}body{{font-family:Vazirmatn,Tahoma,sans-serif;\
          display:grid;place-items:center;min-height:100vh;margin:0;padding:1rem;\
          text-align:center}}</style>\n</head>\n<body>\n<p>{SENTENCE}</p>\n</body>\n</html>\n"

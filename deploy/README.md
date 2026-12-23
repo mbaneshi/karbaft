@@ -369,6 +369,46 @@ Layout:
 | `hub-upgrade <binary> <version>` | upgrades the Bale hub (see "Bale hub: upgrades"). Does nothing and exits 0 when `karb-hub.service` is not installed |
 | `deploy <site> <binary> <label> [version]` | what `deploy.sh onprem` runs: `upgrade`, then `smoke`; a failed smoke runs `rollback`. Exits 4 when the upgrade itself failed (already rolled back), 1 when the smoke failed and was rolled back, 6 when the rollback failed |
 
+### First install of the new unit file
+
+`karb.service` now recovers an interrupted upgrade before each start. A person
+installs it, once on each host, after the founder's yes for that host.
+
+What it changes: one line in `karb@.service`,
+`ExecStartPre=-+/usr/local/sbin/karb-ctl upgrade-recover %i` (as root, before
+the site's program; its failure does not stop the start). The line needs the
+`karb-ctl` of the same checkout. Running sites are not restarted.
+
+```sh
+# from a checkout of the release, on the host
+sudo cp /etc/systemd/system/karb@.service /root/karb@.service.before
+sudo cp /usr/local/sbin/karb-ctl /root/karb-ctl.before
+sudo install -o root -g root -m 0755 deploy/karb-ctl /usr/local/sbin/karb-ctl
+sudo install -m 0644 deploy/karb.service /usr/local/lib/karb/units/karb@.service
+sudo install -m 0644 deploy/karb.service /etc/systemd/system/karb@.service
+sudo systemctl daemon-reload
+```
+
+How to check it (`<site>` from `/etc/karb/instances`):
+
+```sh
+systemctl cat karb@<site> | grep upgrade-recover   # the new line
+sudo karb-ctl upgrade-recover <site>; echo $?      # 0, nothing to do
+sudo karb-ctl status <site>                        # active, ready 200, no MAINTENANCE line
+```
+
+After the site's next start, `systemctl show -p ExecStartPre karb@<site>` shows
+`status=0`.
+
+The way back (first see that `status` shows no `MAINTENANCE` line):
+
+```sh
+sudo install -m 0644 /root/karb@.service.before /etc/systemd/system/karb@.service
+sudo install -m 0644 /root/karb@.service.before /usr/local/lib/karb/units/karb@.service
+sudo install -m 0755 /root/karb-ctl.before /usr/local/sbin/karb-ctl
+sudo systemctl daemon-reload
+```
+
 ### Maintenance mode
 
 The file `/var/lib/karb/<site>/maintenance` closes a site while an upgrade is
