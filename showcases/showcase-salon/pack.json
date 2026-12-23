@@ -166,27 +166,27 @@
                 "props": {
                   "items": [
                     {
-                      "image_src": "media/w0.webp",
+                      "image_src": "media/w0.jpg",
                       "image_alt": "رنگ و هایلایت",
                       "caption": "رنگ و هایلایت"
                     },
                     {
-                      "image_src": "media/w1.webp",
+                      "image_src": "media/w1.jpg",
                       "image_alt": "ناخن",
                       "caption": "ناخن"
                     },
                     {
-                      "image_src": "media/w2.webp",
+                      "image_src": "media/w2.jpg",
                       "image_alt": "ابزار کار",
                       "caption": "ابزار کار"
                     },
                     {
-                      "image_src": "media/w4.webp",
+                      "image_src": "media/w4.jpg",
                       "image_alt": "نمونهٔ رنگ",
                       "caption": "نمونهٔ رنگ"
                     },
                     {
-                      "image_src": "media/w5.webp",
+                      "image_src": "media/w5.jpg",
                       "image_alt": "فضای سالن",
                       "caption": "فضای سالن"
                     }
@@ -225,7 +225,7 @@
                         "id": "t126",
                         "type": "image",
                         "props": {
-                          "image_src": "media/w0.webp",
+                          "image_src": "media/w0.jpg",
                           "image_alt": "رنگ و هایلایت"
                         },
                         "variant": "contained"
@@ -253,7 +253,7 @@
                         "id": "t129",
                         "type": "image",
                         "props": {
-                          "image_src": "media/w1.webp",
+                          "image_src": "media/w1.jpg",
                           "image_alt": "ناخن"
                         },
                         "variant": "contained"
@@ -281,7 +281,7 @@
                         "id": "t132",
                         "type": "image",
                         "props": {
-                          "image_src": "media/w2.webp",
+                          "image_src": "media/w2.jpg",
                           "image_alt": "ابزار کار"
                         },
                         "variant": "contained"
@@ -344,7 +344,7 @@
                 "props": {
                   "title": "مو",
                   "markdown": "پیش از شروع دربارهٔ مدل و رنگ حرف می‌زنیم.\n\n- **کوتاهی**: کوتاهی و حالت‌دهی با مشاورهٔ مدل\n- **رنگ**: رنگ کامل یا ریشه\n- **هایلایت و بالیاژ**: روشن کردن بخشی از مو",
-                  "image_src": "media/hair.webp",
+                  "image_src": "media/hair.jpg",
                   "image_alt": "نقاشی دسته‌های رنگ مو"
                 },
                 "variant": "image-end"
@@ -361,7 +361,7 @@
                 "props": {
                   "title": "ناخن",
                   "markdown": "کاشت ژل یا پودر، و ترمیم.\n\nبادامی، گرد، مربعی",
-                  "image_src": "media/nails.webp",
+                  "image_src": "media/nails.jpg",
                   "image_alt": "نقاشی پنج ناخن رنگی"
                 },
                 "variant": "image-start"
@@ -440,7 +440,7 @@
                     "id": "t144",
                     "type": "image",
                     "props": {
-                      "image_src": "media/seat.webp",
+                      "image_src": "media/seat.jpg",
                       "image_alt": "نقاشی گوشه‌ای از سالن"
                     },
                     "variant": "contained"
