@@ -12,7 +12,16 @@
 	import type { ModuleInfo } from '$lib/types';
 
 	/** The sheet of a locked or ending feature: what it does, what it takes, and one action. */
-	let { module, reload }: { module: ModuleInfo; reload: () => void } = $props();
+	let {
+		module,
+		reload,
+		land
+	}: {
+		module: ModuleInfo;
+		reload: () => void;
+		/** Loads a screen of the panel afresh, so its menu and types are read again. */
+		land: (path: string) => void;
+	} = $props();
 
 	let open = $state(false);
 	let offer = $state<{ unit: string; rial: number } | null>(null);
@@ -31,6 +40,10 @@
 
 	const target = $derived(module.locked ?? module.renewable);
 	const action = $derived(module.locked ? MODULES.unlock : MODULES.renew);
+
+	/** The panel cannot fill it: not sold as a page that would stay empty. */
+	const blocked = $derived(module.setup?.path === null);
+	const todo = $derived(module.setup && (blocked ? MODULES.notLoaded : MODULES.needs[module.id]));
 
 	const explain = (e: unknown) => (e instanceof Problem ? problemMessage(e) : NETWORK_ERROR);
 
@@ -63,7 +76,10 @@
 		try {
 			await runCommand('entitlement.purchase', { feature: target?.feature, unit: offer.unit, amount_rial: offer.rial });
 			open = false;
-			reload();
+			// Bought with nothing in it yet: straight to where it is filled in.
+			const path = module.setup?.path;
+			if (path) land(`${base}${path}`);
+			else reload();
 		} catch (e) {
 			if (e instanceof Problem && e.error_codes?.['/amount_rial'] === 'price_changed') {
 				error = MODULES.priceChanged;
@@ -85,13 +101,16 @@
 {#if maySpend}<Button variant="primary" onclick={show}>{action}</Button>{/if}
 
 <Dialog bind:open title={module.label} description={MODULES.about[module.id]}>
+	{#if todo}<p>{todo}</p>{/if}
 	{#if offer}
 		<p>{MODULES.offer(offer.rial, parseInt(offer.unit, 10))}</p>
 		<p>{MODULES.balance(available)}</p>
 	{/if}
 	{#if error}<p class="error" role="alert">{error}</p>{/if}
 	{#snippet actions()}
-		{#if offer && available >= offer.rial}
+		{#if blocked}
+			<!-- Nothing to pay for until the list is loaded. -->
+		{:else if offer && available >= offer.rial}
 			<Button variant="primary" loading={busy} onclick={buy}>{MODULES.confirm}</Button>
 		{:else if offer}
 			<a href="{base}/wallet">{MODULES.topup}</a>

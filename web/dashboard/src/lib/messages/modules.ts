@@ -22,6 +22,13 @@ export const MODULES = bilingual({
 	balance: (rial: number) => `موجودی کیف پول: ${rial.toLocaleString('fa-IR')} ریال`,
 	confirm: 'پرداخت از کیف پول',
 	topup: 'افزایش اعتبار کیف پول',
+	/** What the owner fills in before visitors can use a feature. */
+	needs: {
+		appointments: 'پیش از آن‌که بازدیدکننده‌ها بتوانند نوبت بگیرند، باید شعبه، خدمت، پزشک یا کارشناس و ساعت کاری را خودتان وارد کنید.',
+		shop: 'پیش از باز شدن فروشگاه برای بازدیدکننده‌ها، باید دست‌کم یک دسته و یک کالا را خودتان وارد و منتشر کنید.'
+	} as Record<string, string>,
+	notLoaded:
+		'فهرست مجوزها هنوز روی این سایت بارگذاری نشده و از پنل وارد نمی‌شود؛ تا مدیر فنی آن را بارگذاری نکند، فعال‌سازی ممکن نیست.',
 	noOffer: 'شرایط فعال‌سازی خوانده نشد. کمی بعد دوباره تلاش کنید.',
 	/** One plain line per module id; a module without one shows only its name. */
 	about: {

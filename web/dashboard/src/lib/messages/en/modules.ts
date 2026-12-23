@@ -16,6 +16,12 @@ export const MODULES = {
 	balance: (rial: number) => `Wallet balance: ${rial.toLocaleString('en-US')} rial`,
 	confirm: 'Pay from the wallet',
 	topup: 'Add wallet credit',
+	needs: {
+		appointments: 'Before visitors can book, you need to enter a branch, a service, a doctor or specialist and the working hours.',
+		shop: 'Before visitors can use the store, you need to enter and publish at least one category and one product.'
+	},
+	notLoaded:
+		'The licence list is not loaded on this site yet and cannot be entered from the panel; activation opens once the technical operator loads it.',
 	noOffer: 'The terms could not be read. Try again shortly.',
 	about: {
 		appointments: 'Online booking, working days, doctors or specialists, and services.',
