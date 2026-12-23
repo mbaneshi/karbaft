@@ -747,6 +747,12 @@ async fn a_forms_own_questions_are_stored_with_their_wording() {
         body.contains("name=\"q0\"") && body.contains("field-error"),
         "{body}"
     );
+    // The page's own question takes the focus: a refused form lands on it.
+    assert!(
+        body.contains(r#"aria-describedby="ask-q0-error" autofocus>"#),
+        "{body}"
+    );
+    assert_eq!(body.matches(" autofocus").count(), 1, "{body}");
     assert!(leads(&t).await.is_empty());
 
     // A choice that is not in the list (the owner edited it while the page was
@@ -799,6 +805,11 @@ async fn a_forms_own_questions_are_stored_with_their_wording() {
     let (status, _, body) = submit_from(&t, uri, &good, "203.0.113.20").await;
     assert_eq!(status, StatusCode::OK, "{body}");
     assert!(body.contains("پرسش‌های این فرم عوض شده است"), "{body}");
+    // The form-wide message takes the focus, so it is in view.
+    assert!(
+        body.contains(r#"role="alert" tabindex="-1" autofocus>پرسش‌های"#),
+        "{body}"
+    );
     assert!(body.contains("value=\"مریم\""), "{body}");
     assert_eq!(leads(&t).await.len(), all.len());
 }

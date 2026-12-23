@@ -62,7 +62,18 @@
 	});
 
 	const target = $derived(module.locked ?? module.renewable);
-	const action = $derived(module.locked ? MODULES.unlock : MODULES.renew);
+	const endedAt = $derived(module.locked?.ended_at);
+	const action = $derived(module.locked && !endedAt ? MODULES.unlock : MODULES.renew);
+	/** Whether an ended period has a price now; asked only for someone who may pay it. */
+	let priced = $state<boolean | null>(null);
+	$effect(() => {
+		if (!endedAt || !maySpend) return;
+		const unit = module.locked?.unit;
+		wallet().then(
+			(w) => (priced = w.prices.units.some((u) => u.capability === unit)),
+			() => (priced = null) // the sheet says why it cannot be read
+		);
+	});
 
 	/** What the wallet lacks for the offer shown; zero when it is enough. */
 	const missing = $derived(offer ? Math.max(offer.rial - available, 0) : 0);
@@ -122,11 +133,17 @@
 </script>
 
 <p class="about">
-	{module.locked
-		? MODULES.locked(module.label, MODULES.about[module.id])
-		: MODULES.ending(module.label, jalali(module.renewable?.expires_at))}
+	{endedAt
+		? MODULES.ended(module.label, jalali(endedAt))
+		: module.locked
+			? MODULES.locked(module.label, MODULES.about[module.id])
+			: MODULES.ending(module.label, jalali(module.renewable?.expires_at))}
 </p>
-{#if maySpend}<Button variant="primary" onclick={show}>{action}</Button>{/if}
+{#if endedAt && (module.setup?.path === null || priced === false)}
+	<p class="about">{MODULES.cannotRenew}</p>
+{:else if maySpend}
+	<Button variant="primary" onclick={show}>{action}</Button>
+{/if}
 
 <Dialog bind:open title={module.label} description={MODULES.about[module.id]}>
 	{#if todo}<p>{todo}</p>{/if}

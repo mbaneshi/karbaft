@@ -1,4 +1,7 @@
 <script lang="ts">
+	import Write from '$lib/Write.svelte';
+	import { useReadOnly } from '$lib/readOnly';
+	import { MODULES } from '$lib/messages/modules';
 	import { goto } from '$app/navigation';
 	import { base } from '$app/paths';
 	import { listEntities } from '$lib/api/entities';
@@ -40,6 +43,8 @@
 		/** The «new» action; absent for a list the owner does not add to (requests come from visitors). */
 		create?: { label: string; first: string };
 	} = $props();
+
+	const readOnly = useReadOnly();
 
 	/** The screen's one-line description is its guide's (#177), so the guide does not repeat it. */
 	const intro = $derived(guideFor(path)?.why);
@@ -104,19 +109,20 @@
 {:else}
 	<PageHeader {title} description={intro}>
 		{#snippet actions()}
-			{#if create}<Button variant="primary" icon="plus" onclick={() => goto(href('new'))}>{create.label}</Button>{/if}
+			<Write>{#if create}<Button variant="primary" icon="plus" onclick={() => goto(href('new'))}>{create.label}</Button>{/if}</Write>
 		{/snippet}
 	</PageHeader>
 
 	{#snippet first()}
-		<Button variant="primary" icon="plus" onclick={() => goto(href('new'))}>{create?.first}</Button>
+		<Write><Button variant="primary" icon="plus" onclick={() => goto(href('new'))}>{create?.first}</Button></Write>
 	{/snippet}
 	{#snippet none()}
 		<EmptyState title={empty.title} text={empty.text} icon={empty.icon} action={create ? first : undefined} />
 	{/snippet}
 
 	{#snippet rowAction({ row, name }: { row: Row; name: string })}
-		<Button variant="quiet" icon="pencil" aria-label={rowLabel(name)} title={rowLabel(name)} onclick={() => open(row)} />
+		{@const label = readOnly() ? MODULES.view(name) : rowLabel(name)}
+		<Button variant="quiet" icon={readOnly() ? 'chevron-end' : 'pencil'} aria-label={label} title={label} onclick={() => open(row)} />
 	{/snippet}
 
 	<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->

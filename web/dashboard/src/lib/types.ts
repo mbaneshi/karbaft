@@ -182,7 +182,15 @@ export interface ModuleInfo {
 	entities: EntityInfo[];
 	settings: Group[];
 	/** Present while the feature is sold on this site and the site has no entitlement. */
-	locked?: { feature: string; unit: string; trial_available: boolean };
+	locked?: {
+		feature: string;
+		unit: string;
+		trial_available: boolean;
+		/** When the paid period ran out; absent for a module never bought or taken back. */
+		ended_at?: string;
+		/** The owner's rows stay open to read. */
+		readable?: boolean;
+	};
 	/**
 	 * Present while the feature is sold here and holds nothing a visitor could
 	 * use. `path` is the screen its owner fills first; `null` when the panel

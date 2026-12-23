@@ -262,3 +262,50 @@ describe('site features page (#366)', () => {
 		expect(screen.getByRole('status')).toHaveTextContent(MODULES.switched('مشتریان', true));
 	});
 });
+
+describe('a paid period that ended', () => {
+	const ended = { feature: 'module:shop', unit: 'feature:module:shop', trial_available: false, ended_at: '2026-12-20T08:00:00.000Z', readable: true };
+	const shop = (extra: Partial<ModuleInfo> = {}): ModuleInfo => ({
+		...mod('shop', 'فروشگاه', false),
+		entities: [{ type: 'shop_category', label: 'دسته', label_plural: 'دسته‌ها' }] as ModuleInfo['entities'],
+		locked: ended,
+		...extra
+	});
+	const priced = (units: { capability: string; unit: string; rial_per_unit: number }[]) =>
+		vi.mocked(money.wallet).mockResolvedValue({ available_rial: 0, prices: { units } } as unknown as WalletStatus);
+	const line = () => MODULES.ended('فروشگاه', jalali(ended.ended_at));
+
+	it('says when, offers renewal instead of a first activation, and leads to the rows', async () => {
+		vi.mocked(mods.modules).mockResolvedValue([shop()]);
+		priced([{ capability: ended.unit, unit: '30d', rial_per_unit: 700 }]);
+		render(Page);
+		expect(await screen.findByText(line())).toBeInTheDocument();
+		expect(screen.getByRole('button', { name: MODULES.renew })).toBeInTheDocument();
+		expect(screen.queryByRole('button', { name: MODULES.unlock })).toBeNull();
+		expect(screen.getByRole('link', { name: MODULES.view('دسته‌ها') })).toHaveAttribute('href', '/admin/e/shop_category');
+	});
+
+	it('shows no dead button when the renewal has no price now', async () => {
+		vi.mocked(mods.modules).mockResolvedValue([shop()]);
+		priced([]);
+		render(Page);
+		expect(await screen.findByText(MODULES.cannotRenew)).toBeInTheDocument();
+		expect(screen.queryByRole('button', { name: MODULES.renew })).toBeNull();
+	});
+
+	it('tells everyone the date, and an amount to nobody who may not spend', async () => {
+		signedIn('modules:read');
+		vi.mocked(mods.modules).mockResolvedValue([shop()]);
+		render(Page);
+		expect(await screen.findByText(line())).toBeInTheDocument();
+		expect(screen.queryByRole('button', { name: MODULES.renew })).toBeNull();
+		expect(money.wallet).not.toHaveBeenCalled();
+	});
+
+	it('is not said of a module that was never bought', async () => {
+		vi.mocked(mods.modules).mockResolvedValue([shop({ locked: { feature: 'module:shop', unit: ended.unit, trial_available: false } })]);
+		render(Page);
+		expect(await screen.findByRole('button', { name: MODULES.unlock })).toBeInTheDocument();
+		expect(screen.queryByRole('link', { name: MODULES.view('دسته‌ها') })).toBeNull();
+	});
+});

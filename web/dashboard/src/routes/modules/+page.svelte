@@ -5,7 +5,7 @@
 	import { NETWORK_ERROR, Problem } from '$lib/api';
 	import { runCommand } from '$lib/api/commands';
 	import { modules } from '$lib/api/modules';
-	import { ErrorPanel, PageHeader, Skeleton, Toggle } from '$lib/components';
+	import { ErrorPanel, Link, PageHeader, Skeleton, Toggle } from '$lib/components';
 	import { problemMessage } from '$lib/messages';
 	import { MODULES } from '$lib/messages/modules';
 	import type { ModuleInfo } from '$lib/types';
@@ -73,6 +73,16 @@
 {#if error}<p class="error" role="alert">{error}</p>{/if}
 {#if notice}<p class="notice" role="status">{notice}</p>{/if}
 
+{#snippet records(m: ModuleInfo)}
+	{#if m.locked?.readable && m.entities.length}
+		<ul class="records">
+			{#each m.entities as e (e.type)}
+				<li><Link href="{base}/e/{e.type}">{MODULES.view(e.label_plural)}</Link></li>
+			{/each}
+		</ul>
+	{/if}
+{/snippet}
+
 {#if loadError}
 	<ErrorPanel message={loadError} onretry={load} />
 {:else if !loaded}
@@ -84,12 +94,14 @@
 				{#if m.locked && !m.enabled}
 					<h2 id="module-{m.id}">{m.label}</h2>
 					<Unlock module={m} {reload} {land} openNow={wanted === m.id} onopened={opened} />
+					{@render records(m)}
 				{:else}
 					<Toggle id="module-{m.id}" label={m.label} checked={m.enabled} disabled={busy !== null} showState={!m.waits_for} onchange={(v) => flip(m, v)} />
 					{#if MODULES.about[m.id]}<p class="about">{MODULES.about[m.id]}</p>{/if}
 					{#if m.waits_for}<p class="muted">{MODULES.waits(m.waits_for)}</p>{/if}
 					{#if m.reason}<p class="muted">{MODULES.auto}</p>{/if}
 					{#if m.locked || m.renewable}<Unlock module={m} {reload} {land} openNow={wanted === m.id} onopened={opened} />{/if}
+					{@render records(m)}
 				{/if}
 			</li>
 		{/each}
@@ -104,6 +116,15 @@
 		display: grid;
 		grid-template-columns: repeat(auto-fill, minmax(min(100%, 22rem), 1fr));
 		gap: var(--space-gap-stack);
+	}
+	.records {
+		list-style: none;
+		margin: 0;
+		padding: 0;
+		display: flex;
+		flex-wrap: wrap;
+		gap: var(--space-gap-inline);
+		font-size: var(--font-size-sm);
 	}
 	.card {
 		display: flex;

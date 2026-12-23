@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Write from '$lib/Write.svelte';
 	import { goto } from '$app/navigation';
 	import { base } from '$app/paths';
 	import { NETWORK_ERROR, Problem } from '$lib/api';
@@ -97,7 +98,7 @@
 	<PageHeader title={SHOP.products} description={intro}>
 		{#snippet actions()}
 			{#if categories.length}
-				<Button variant="primary" icon="plus" onclick={() => goto(newHref)}>{SHOP.newProduct}</Button>
+				<Write><Button variant="primary" icon="plus" onclick={() => goto(newHref)}>{SHOP.newProduct}</Button></Write>
 			{/if}
 		{/snippet}
 	</PageHeader>
@@ -106,13 +107,13 @@
 		{#if categories.length === 0}
 			<EmptyState title={SHOP.needCategoryTitle} text={SHOP.needCategoryText} icon="folder">
 				{#snippet action()}
-					<Button variant="primary" icon="plus" onclick={() => goto(`${base}/shop/categories/new`)}>{SHOP.firstCategory}</Button>
+					<Write><Button variant="primary" icon="plus" onclick={() => goto(`${base}/shop/categories/new`)}>{SHOP.firstCategory}</Button></Write>
 				{/snippet}
 			</EmptyState>
 		{:else}
 			<EmptyState title={SHOP.emptyTitle} text={SHOP.emptyText} icon="images">
 				{#snippet action()}
-					<Button variant="primary" icon="plus" onclick={() => goto(newHref)}>{SHOP.firstProduct}</Button>
+					<Write><Button variant="primary" icon="plus" onclick={() => goto(newHref)}>{SHOP.firstProduct}</Button></Write>
 				{/snippet}
 			</EmptyState>
 		{/if}

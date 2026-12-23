@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { setReadOnly } from '$lib/readOnly';
 	import '$lib/tokens/tokens.css';
 	import '$lib/components/kit.css';
 	import '$lib/components/overlays.css';
@@ -9,6 +10,10 @@
 	import { NETWORK_ERROR, Problem } from '$lib/api';
 	import { logout, me } from '$lib/api/auth';
 	import { modules } from '$lib/api/modules';
+	import { MODULES } from '$lib/messages/modules';
+	import type { ModuleInfo } from '$lib/types';
+	import Link from '$lib/components/Link.svelte';
+	import { readOnly } from '$lib/moduleState';
 	import { schema } from '$lib/api/settings';
 	import { conversations } from '$lib/api/agent';
 	import { siteInfo } from '$lib/api/site';
@@ -40,6 +45,13 @@
 	// Entries come from each route's own `menu.ts` (see `$lib/menu`).
 	const menu = $derived(buildMenu(routeMenus, ctx));
 	const path = $derived(page.url.pathname.slice(base.length));
+	/** Locked modules whose rows are still the owner's, and the one whose screen this is. */
+	let readOnlyModules = $state<ModuleInfo[]>([]);
+	const lockedHere = $derived.by(() => {
+		const [, first, second] = path.split('/');
+		return readOnlyModules.find((m) => (first === 'e' ? m.entities.some((e) => e.type === second) : m.id === first));
+	});
+	setReadOnly(() => !!lockedHere);
 	const crumbs = $derived.by((): Crumb[] => {
 		const entry = currentEntry(menu, path);
 		const home: Crumb = { label: siteName, href: `${base}/` };
@@ -63,8 +75,10 @@
 				const groups = (await schema()).groups;
 				const all = await modules();
 				const enabled = all.filter((m) => m.enabled);
-				const locked = all.filter((m) => m.locked && !m.enabled).map((m) => ({ id: m.id, label: m.label }));
+				const locked = all.filter((m) => m.locked && !m.enabled).map((m) => ({ id: m.id, label: m.label, ended: !!m.locked?.ended_at }));
 				const entities = enabled.flatMap((m) => m.entities);
+				// An ended period counts from its hour, before the daily job switches the module off.
+				readOnlyModules = all.filter(readOnly);
 				ctx = { groups, entities, perms: user.perms, modules: enabled.map((m) => m.id), locked };
 				username = user.username;
 				ready = true;
@@ -111,7 +125,22 @@ applyLocale();
 		<main class="standalone"><ErrorPanel message={loadError} onretry={() => void attempt++} /></main>
 	{:else if ready}
 		<AppShell {menu} {path} {base} {siteName} {username} {crumbs} onsignout={signOut}>
+			{#if lockedHere}
+				<p class="read-only" role="status">
+					{lockedHere.locked?.ended_at ? MODULES.readOnlyEnded : MODULES.readOnlyLocked}
+					<Link href="{base}/modules?unlock={lockedHere.id}">{lockedHere.locked?.ended_at ? MODULES.renew : MODULES.unlock}</Link>
+				</p>
+			{/if}
 			{@render children()}
 		</AppShell>
 	{/if}
 </BitsConfig>
+
+<style>
+	.read-only {
+		margin: 0 0 var(--space-gap-stack);
+		padding: 0.5rem var(--space-inset-card);
+		border: 1px solid var(--color-state-danger);
+		border-radius: var(--radius-card);
+	}
+</style>

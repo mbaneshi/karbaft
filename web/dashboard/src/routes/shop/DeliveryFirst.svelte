@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Write from '$lib/Write.svelte';
 	import { base } from '$app/paths';
 	import { listEntities } from '$lib/api/entities';
 	import { ORDERS } from './messages';
@@ -27,9 +28,9 @@
 </script>
 
 {#if missing === 'delivery'}
-	<p role="note">{ORDERS.deliveryFirst.lead} <a href="{base}/shop/delivery">{ORDERS.deliveryFirst.add}</a></p>
+	<Write><p role="note">{ORDERS.deliveryFirst.lead} <a href="{base}/shop/delivery">{ORDERS.deliveryFirst.add}</a></p></Write>
 {:else if missing === 'payment'}
-	<p role="note">{ORDERS.paymentFirst.lead} <a href="{base}/shop/settings">{ORDERS.paymentFirst.add}</a></p>
+	<Write><p role="note">{ORDERS.paymentFirst.lead} <a href="{base}/shop/settings">{ORDERS.paymentFirst.add}</a></p></Write>
 {/if}
 
 <style>

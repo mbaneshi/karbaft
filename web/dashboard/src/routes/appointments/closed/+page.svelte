@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Write from '$lib/Write.svelte';
 	import { NETWORK_ERROR, Problem } from '$lib/api';
 	import { createEntity, deleteEntity, listEntities } from '$lib/api/entities';
 	import { Button, ErrorPanel, PageHeader, Select, Skeleton, TextField, toasts } from '$lib/components';
@@ -139,7 +140,7 @@
 {:else if !rows}
 	<Skeleton lines={5} />
 {:else}
-	<form onsubmit={save} novalidate>
+	<Write><form onsubmit={save} novalidate>
 		<JalaliDate id="closed-from" label={T.from} field={{}} bind:value={from} />
 		<JalaliDate id="closed-until" label={T.until} field={{}} bind:value={until} />
 		<Select id="closed-kind" label={T.kind} bind:value={kind} options={[{ value: 'closed', label: T.closed }, { value: 'open', label: T.open }]} />
@@ -154,7 +155,7 @@
 		{#if booked}<p class="warn" role="status">{T.booked(faDigits(booked))}</p>{/if}
 		{#if error}<p class="error" role="alert">{error}</p>{/if}
 		<Button type="submit" variant="primary" loading={busy}>{T.save}</Button>
-	</form>
+	</form></Write>
 
 	<section aria-labelledby="closed-list">
 		<h2 id="closed-list">{T.list}</h2>
@@ -163,7 +164,7 @@
 				{#each rows as r (r.id)}
 					<li>
 						<span><strong>{days(r)}</strong> · {r.data.kind === 'open' ? T.open : T.closed} · {whom(r)}</span>
-						<Button variant="quiet" aria-label={T.removeOf(days(r))} onclick={() => remove(r)}>{T.remove}</Button>
+						<Write><Button variant="quiet" aria-label={T.removeOf(days(r))} onclick={() => remove(r)}>{T.remove}</Button></Write>
 					</li>
 				{/each}
 			</ul>

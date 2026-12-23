@@ -54,7 +54,29 @@ export const USAGE = {
 		ai: 'AI',
 		sms: 'SMS',
 		storage: 'Storage'
-	}
+	},
+	features: {
+		aliases: 'Old addresses with content',
+		appointments: 'Appointments',
+		cad: 'Drawings',
+		charges: 'Rent and charges',
+		content: 'Content',
+		crm: 'Customers',
+		faq: 'Questions and answers',
+		fleet: 'Fleet',
+		journeys: 'Journeys',
+		knowledge: 'Knowledge',
+		leads: 'Leads',
+		licenses: 'Licences',
+		mcp: 'Door for outside agents (MCP)',
+		redirects: 'Old addresses',
+		seo: 'SEO',
+		shop: 'Shop',
+		studio: 'Studio',
+		work: 'Tasks'
+	},
+	otherFeature: 'Another feature',
+	units: { '30d': 'one month', '365d': 'one year', message: 'per message' }
 };
 
 export const PROBLEMS = {

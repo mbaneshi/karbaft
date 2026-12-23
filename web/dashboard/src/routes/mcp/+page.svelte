@@ -129,6 +129,9 @@
 		}
 	}
 
+	/** An assistant's key reads; a program's only where one of its calls does. */
+	const reads = (k: McpKey) => !k.api?.length || k.api.some((n) => n.endsWith('.read') || n.endsWith('.find'));
+
 	function can(t: McpType): string {
 		return [t.read && MCP.can.read, t.propose && MCP.can.propose].filter(Boolean).join('، ');
 	}
@@ -239,7 +242,6 @@
 		{#if keys.length === 0}
 			<div data-testid="empty"><EmptyState title={MCP.empty} text={MCP.emptyText} /></div>
 		{:else}
-			<p class="muted">{MCP.earlierKeys}</p>
 			<ul class="keys">
 				{#each keys as k (k.id)}
 					<li class="card" aria-labelledby="mcp-key-{k.id}">
@@ -259,7 +261,7 @@
 									{:else}
 										<Badge tone="info">{MCP.all}</Badge>
 									{/if}
-									{#if k.unpublished}<Badge tone="info">{MCP.seesUnpublished}</Badge>{/if}
+									{#if k.unpublished}<Badge tone="info">{MCP.seesUnpublished}</Badge>{:else if reads(k)}<Badge>{MCP.publishedOnly}</Badge>{/if}
 								</dd>
 							</div>
 						</dl>

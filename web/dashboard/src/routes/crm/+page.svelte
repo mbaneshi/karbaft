@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Write from '$lib/Write.svelte';
 	import { goto } from '$app/navigation';
 	import { base } from '$app/paths';
 	import { NETWORK_ERROR, Problem } from '$lib/api';
@@ -145,8 +146,8 @@
 <PageHeader title={CRM.pipeline} description={CRM.pipelineIntro}>
 	{#snippet actions()}
 		<Button onclick={() => goto(`${base}/crm/notice`)}>{CRM.noticeMenu}</Button>
-		<Button icon="table" onclick={() => goto(`${base}/crm/import`)}>{CRM.importAction}</Button>
-		<Button variant="primary" icon="plus" onclick={() => goto(`${base}/e/crm_opportunity/new`)}>{CRM.newOpportunity}</Button>
+		<Write><Button icon="table" onclick={() => goto(`${base}/crm/import`)}>{CRM.importAction}</Button></Write>
+		<Write><Button variant="primary" icon="plus" onclick={() => goto(`${base}/e/crm_opportunity/new`)}>{CRM.newOpportunity}</Button></Write>
 	{/snippet}
 </PageHeader>
 
@@ -158,7 +159,7 @@
 	<Skeleton lines={6} />
 {:else if opps?.length === 0}
 	<EmptyState title={CRM.empty} text={CRM.emptyText} icon="columns">
-		{#snippet action()}<Button variant="primary" onclick={() => goto(`${base}/crm/import`)}>{CRM.importAction}</Button>{/snippet}
+		{#snippet action()}<Write><Button variant="primary" onclick={() => goto(`${base}/crm/import`)}>{CRM.importAction}</Button></Write>{/snippet}
 	</EmptyState>
 {:else}
 	<div class="board" data-testid="pipeline">
@@ -193,6 +194,7 @@
 									<span class="sub">{CRM.linkCaveat} <a href="{base}/fleet/requests">{CRM.linkCaveatLink}</a></span>
 								</div>
 							{/if}
+							<Write>
 							<Select
 								id="crm-stage-{o.id}"
 								label={CRM.stage}
@@ -238,6 +240,7 @@
 									draftOpen = true;
 								}}>{CRM.draftAction}</Button
 							>
+							</Write>
 						</li>
 					{/each}
 				</ul>

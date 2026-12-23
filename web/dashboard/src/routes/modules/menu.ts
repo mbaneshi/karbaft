@@ -8,7 +8,7 @@ import { MODULES } from '$lib/messages/modules';
 export const menu: MenuDecl = ({ locked = [] }) =>
 	[
 		{ label: MODULES.nav, href: '/modules' },
-		...locked.map((m) => ({ label: MODULES.lockedNav(m.label), href: `/modules#module-${m.id}` }))
+		...locked.map((m) => ({ label: (m.ended ? MODULES.endedNav : MODULES.lockedNav)(m.label), href: `/modules#module-${m.id}` }))
 	].map((e) => ({
 		...e,
 		icon: e.href === '/modules' ? 'list-checks' : undefined,

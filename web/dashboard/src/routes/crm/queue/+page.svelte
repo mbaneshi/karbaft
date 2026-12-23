@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Write from '$lib/Write.svelte';
 	import { NETWORK_ERROR, Problem } from '$lib/api';
 	import {
 		approveOutreach,
@@ -310,7 +311,7 @@
 				<p class="sub">{CRM.quietNote}</p>
 				{#if r.data.channel !== 'manual'}<p class="sub">{CRM.queuedNote}</p>{/if}
 				{#if !canApprove}<p class="sub">{CRM.noApprovePermission}</p>{/if}
-				<div class="actions">
+				<Write><div class="actions">
 					{#if canApprove && state === 'draft' && r.check?.ok}
 						<Button variant="primary" loading={r.busy} aria-label={CRM.rowLabel(r.data.channel === 'manual' ? CRM.approve : CRM.approveSend, String(r.data.asset_tag ?? ''), String(r.data.body ?? ''))} onclick={() => void approve(r)}>
 							{r.data.channel === 'manual' ? CRM.approve : CRM.approveSend}
@@ -322,7 +323,7 @@
 					{#if state === 'draft'}
 						<Button disabled={r.busy} aria-label={CRM.rowLabel(CRM.reject, String(r.data.asset_tag ?? ''), String(r.data.body ?? ''))} onclick={() => askReject(r)}>{CRM.reject}</Button>
 					{/if}
-				</div>
+				</div></Write>
 			{/if}
 		</li>
 	{/snippet}
@@ -342,7 +343,7 @@
 
 	<details class="settings">
 		<summary>{CRM.settingsTitle}</summary>
-		<form class="form" onsubmit={saveSettings}>
+		<Write frozen><form class="form" onsubmit={saveSettings}>
 			<TextField id="out-link-base" label={CRM.linkBase} bind:value={form.link_base} dir="ltr" />
 			<NumberField id="out-cap" label={CRM.dailyCap} min={1} max={1000} bind:value={form.daily_cap as number | null} />
 			<NumberField id="out-qf" label={CRM.quietFrom} min={0} max={23} bind:value={form.quiet_from_hour as number | null} />
@@ -361,7 +362,7 @@
 			<p class="warning">{CRM.coldSmsWarning}</p>
 			{#if settingsFailure}<p class="reason" role="alert" data-testid="settings-error">{settingsFailure}</p>{/if}
 			<div class="actions"><Button type="submit" variant="primary" loading={settingsBusy}>{CRM.settingsSave}</Button></div>
-		</form>
+		</form></Write>
 	</details>
 {/if}
 

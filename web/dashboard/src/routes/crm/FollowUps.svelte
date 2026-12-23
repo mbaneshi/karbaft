@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Write from '$lib/Write.svelte';
 	import { base } from '$app/paths';
 	import { Badge, Button, Link } from '$lib/components';
 	import { updateEntity } from '$lib/api/entities';
@@ -98,7 +99,7 @@
 						{#if t.data.assignee}<span class="sub">{String(t.data.assignee)}</span>{/if}
 						<span class="sub">{jalaliDay(String(t.data.due))}</span>
 						<Badge tone={late ? 'warning' : 'info'}>{late ? CRM.overdue : CRM.today}</Badge>
-						<Button variant="quiet" aria-label="{CRM.taskDone}: {String(t.data.title)}" onclick={() => done(t)}>{CRM.taskDone}</Button>
+						<Write><Button variant="quiet" aria-label="{CRM.taskDone}: {String(t.data.title)}" onclick={() => done(t)}>{CRM.taskDone}</Button></Write>
 					</li>
 				{/each}
 				{#each due ?? [] as o (o.id)}
