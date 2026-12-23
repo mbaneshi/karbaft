@@ -50,7 +50,11 @@ async fn sms_count(s: &Site) -> usize {
 }
 
 async fn lead(s: &Site, consent: bool) -> String {
-    let data = json!({"name": NAME, "phone": PHONE, "message": "پیام آزمایشی",
+    lead_from(s, PHONE, consent).await
+}
+
+async fn lead_from(s: &Site, phone: &str, consent: bool) -> String {
+    let data = json!({"name": NAME, "phone": phone, "message": "پیام آزمایشی",
                       "page": "contact", "consent": consent});
     let out = s
         .run_as(&s.visitor(), "lead.intake", json!({ "data": data }))
@@ -61,7 +65,11 @@ async fn lead(s: &Site, consent: bool) -> String {
 
 /// A lead with the consent tick whose follow-up the module has asked for.
 async fn due_lead(s: &Site) -> String {
-    let id = lead(s, true).await;
+    due_lead_from(s, PHONE).await
+}
+
+async fn due_lead_from(s: &Site, phone: &str) -> String {
+    let id = lead_from(s, phone, true).await;
     let out = s.run("lead.followup.due", event(&id)).await.unwrap();
     assert_eq!(out, json!({"asked": true}));
     id
@@ -264,7 +272,7 @@ async fn the_outreach_rules_hold_a_follow_up_back() {
     s.run("crm.outreach.settings_set", json!({ "daily_cap": 1 }))
         .await
         .unwrap();
-    let second = due_lead(&s).await;
+    let second = due_lead_from(&s, "09120000001").await;
     let r = send_at(&s, &second, TEXT, DAYTIME).await;
     assert!(refused_with(&r, "cap_daily"), "{r:?}");
     assert_eq!(sms_count(&s).await, 1);
@@ -292,7 +300,7 @@ async fn the_consent_tick_decides_not_the_cold_sms_switch() {
     )
     .await
     .unwrap();
-    let unticked = lead(&s, false).await;
+    let unticked = lead_from(&s, "09120000002", false).await;
     let out = s.run("lead.followup.due", event(&unticked)).await.unwrap();
     assert_eq!(out, json!({"asked": false, "skipped": "no_consent"}));
     let r = send_at(&s, &unticked, TEXT, DAYTIME).await;
@@ -395,4 +403,64 @@ async fn nobody_but_a_person_sends_and_a_visitor_reaches_none_of_it() {
         let err = s.run_as(&s.visitor(), command, input).await.unwrap_err();
         assert_eq!(err.code(), "auth.forbidden", "{command}");
     }
+}
+
+/// One number, two requests: what happened to either settles both.
+#[tokio::test]
+async fn one_follow_up_for_a_number_not_for_a_request() {
+    for settle in ["sent", "answered", "lost"] {
+        let s = site().await;
+        let first = due_lead(&s).await;
+        // The same mobile written another way.
+        let second = due_lead_from(&s, "+989120000000").await;
+        match settle {
+            "sent" => {
+                send_at(&s, &first, TEXT, DAYTIME).await.unwrap();
+            }
+            status => {
+                let row = s.get("lead", &first).await.unwrap();
+                let mut data = row["data"].clone();
+                data["status"] = json!(if status == "answered" {
+                    "contacted"
+                } else {
+                    "lost"
+                });
+                s.run(
+                    "lead.update",
+                    json!({"id": first, "version": row["version"], "data": data}),
+                )
+                .await
+                .unwrap();
+            }
+        }
+        let before = sms_count(&s).await;
+        let r = send_at(&s, &second, TEXT, DAYTIME).await;
+        assert!(refused_with(&r, "answered"), "{settle}: {r:?}");
+        assert_eq!(sms_count(&s).await, before, "{settle}");
+        let check = s
+            .run("lead.followup.check", json!({ "id": second }))
+            .await
+            .unwrap();
+        assert_eq!(check, json!({"waiting": false}), "{settle}");
+        let third = lead(&s, true).await;
+        let out = s.run("lead.followup.due", event(&third)).await.unwrap();
+        assert_eq!(
+            out,
+            json!({"asked": false, "skipped": "answered"}),
+            "{settle}"
+        );
+    }
+}
+
+/// 20:55 in Tehran is still a sending hour; the message would arrive after it.
+#[tokio::test]
+async fn nothing_is_queued_right_before_the_quiet_hours() {
+    let s = site().await;
+    let id = due_lead(&s).await;
+    let r = send_at(&s, &id, TEXT, "2026-12-17T17:25:00Z").await;
+    assert!(refused_with(&r, "quiet_hours"), "{r:?}");
+    assert_eq!(sms_count(&s).await, 0);
+    send_at(&s, &id, TEXT, "2026-12-17T17:00:00Z")
+        .await
+        .unwrap();
 }

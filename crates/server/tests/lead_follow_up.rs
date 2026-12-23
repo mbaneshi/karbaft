@@ -256,8 +256,12 @@ impl Site {
 
     /// A visitor's form, as the public route sends it.
     async fn lead(&self, consent: bool) -> String {
+        self.lead_from(PHONE, consent).await
+    }
+
+    async fn lead_from(&self, phone: &str, consent: bool) -> String {
         let visitor = Ctx::system(Actor::visitor(self.state.modules.intake_perms()));
-        let data = json!({"name": NAME, "phone": PHONE, "message": MESSAGE,
+        let data = json!({"name": NAME, "phone": phone, "message": MESSAGE,
                           "page": PAGE, "consent": consent});
         let out = self
             .run(&visitor, "lead.intake", json!({ "data": data }))
@@ -678,7 +682,8 @@ async fn an_answered_lead_makes_no_model_call() {
     // Answered before the day has passed: no run is asked for.
     let early = s.lead(true).await;
     // Answered after its run was queued, before the runner works it.
-    let late = s.lead(true).await;
+    // Another person: one number's answer settles all of its requests.
+    let late = s.lead_from("09120000001", true).await;
     assert_eq!(s.scan().await, 2);
     s.answer(&early).await;
     s.a_day_passes().await;
