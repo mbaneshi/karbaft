@@ -21,7 +21,7 @@ use axum::{
     response::{IntoResponse, Response},
     routing::{get, post},
 };
-use chrono::Duration;
+use chrono::{DateTime, Duration, Utc};
 use karb_core::{
     auth::Actor,
     ctx::Ctx,
@@ -29,6 +29,7 @@ use karb_core::{
     proposal::{ProposalStatus, Provenance, Submitted, Why, content_hash},
 };
 use serde_json::{Map, Value, json};
+use sqlx::SqlitePool;
 use std::collections::BTreeMap;
 use std::time::Instant;
 
@@ -46,6 +47,11 @@ const MODULE: &str = "mcp";
 const CLAIM_SECS: i64 = 60;
 /// How long an `Idempotency-Key` is remembered, in hours (the module's).
 const REPLAY_HOURS: i64 = 24;
+/// How many changes of one key may wait at once: half of the door's room, so
+/// that one key never fills it.
+pub const PER_KEY_PENDING: i64 = super::mcp::MAX_PENDING as i64 / 2;
+/// Held from counting a key's waiting changes to filing the next one.
+static FILING: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
 pub fn routes() -> Router<AppState> {
     Router::new()
@@ -163,21 +169,22 @@ impl IntoResponse for Answer {
 /// Counts the call against the key's minute, or says how long to wait.
 fn limited(state: &AppState, caller: &McpCaller) -> Option<Response> {
     let now = state.clock.now();
-    if let Some(wait) = state.mcp_limits.retry_after(&caller.key_id, now) {
-        let secs = wait.num_seconds().max(1).to_string();
-        return Some(
-            (
-                [(
-                    header::RETRY_AFTER,
-                    HeaderValue::from_str(&secs).expect("digits"),
-                )],
-                Problem::rate_limited(),
-            )
-                .into_response(),
-        );
+    // One step under one lock: calls at the same moment cannot all pass.
+    if state.mcp_limits.allow(&caller.key_id, now) {
+        return None;
     }
-    state.mcp_limits.record(&caller.key_id, now);
-    None
+    let wait = state.mcp_limits.retry_after(&caller.key_id, now);
+    let secs = wait.map_or(1, |w| w.num_seconds().max(1)).to_string();
+    Some(
+        (
+            [(
+                header::RETRY_AFTER,
+                HeaderValue::from_str(&secs).expect("digits"),
+            )],
+            Problem::rate_limited(),
+        )
+            .into_response(),
+    )
 }
 
 /// The one line every call leaves: which key, what, how it ended and how
@@ -217,12 +224,21 @@ async fn run(
         )
     } else {
         match body {
-            // A read is run again and keeps nothing: only a change has a
-            // repeat to guard against.
-            Ok(Json(input @ Value::Object(_))) if waits => {
-                once(&state, &caller, &name, input, &headers).await
+            Ok(Json(input @ Value::Object(_))) => {
+                // In a task of its own: a caller that hangs up does not stop
+                // the work between filing a change and writing whose it is.
+                let (state, caller, name) = (state.clone(), caller.clone(), name.clone());
+                let work = tokio::spawn(async move {
+                    // A read is run again and keeps nothing: only a change
+                    // has a repeat to guard against.
+                    if waits {
+                        once(&state, &caller, &name, input, &headers).await
+                    } else {
+                        submit(&state, &caller, &name, input, false).await
+                    }
+                });
+                work.await.unwrap_or_else(|e| internal(&e.into()))
             }
-            Ok(Json(input @ Value::Object(_))) => submit(&state, &caller, &name, input).await,
             _ => Answer::problem(
                 StatusCode::BAD_REQUEST,
                 "api.body",
@@ -257,7 +273,7 @@ async fn once(
     headers: &HeaderMap,
 ) -> Answer {
     let Some(header) = headers.get("idempotency-key") else {
-        return submit(state, caller, name, input).await;
+        return submit(state, caller, name, input, true).await;
     };
     let Some(key) = header
         .to_str()
@@ -272,106 +288,151 @@ async fn once(
         );
     };
     let hash = content_hash(name, &input);
-    match claim(state, &caller.key_id, key, &hash).await {
-        Ok(Some(earlier)) => return earlier,
-        Ok(None) => {}
+    let now = state.clock.now();
+    let stamp = match claim(&state.pool, now, &caller.key_id, key, &hash).await {
+        Ok(Claim::Run(stamp)) => stamp,
+        Ok(Claim::Give(earlier)) => return earlier,
         Err(e) => return internal(&e.into()),
-    }
-    let answer = submit(state, caller, name, input).await;
-    let kept = match answer.body["proposal_id"].as_str() {
-        Some(id) if answer.status == StatusCode::ACCEPTED => {
-            sqlx::query(
-                "UPDATE mcp_api_idempotency SET proposal_id = ? \
-             WHERE key_id = ? AND idempotency_key = ?",
-            )
-            .bind(id)
-            .bind(&caller.key_id)
-            .bind(key)
-            .execute(&state.pool)
-            .await
-        }
-        _ => {
-            sqlx::query("DELETE FROM mcp_api_idempotency WHERE key_id = ? AND idempotency_key = ?")
-                .bind(&caller.key_id)
-                .bind(key)
-                .execute(&state.pool)
-                .await
-        }
     };
-    if let Err(e) = kept {
+    let answer = submit(state, caller, name, input, true).await;
+    if let Err(e) = settle(&state.pool, &caller.key_id, key, &stamp, &answer).await {
         tracing::warn!(error = %e, "api answer not kept for a repeat");
     }
     answer
 }
 
-/// `None`: this call must run. Otherwise the answer to give.
+enum Claim {
+    /// This call runs; its claim is marked with this time.
+    Run(String),
+    /// The answer to give instead.
+    Give(Answer),
+}
+
 async fn claim(
-    state: &AppState,
+    pool: &SqlitePool,
+    now: DateTime<Utc>,
     key_id: &str,
     key: &str,
     hash: &str,
-) -> Result<Option<Answer>, sqlx::Error> {
-    let now = state.clock.now();
+) -> Result<Claim, sqlx::Error> {
     let at = karb_core::clock::to_db(now);
     // Too old to count, whether or not the hourly sweep has passed.
     sqlx::query("DELETE FROM mcp_api_idempotency WHERE created_at < ?")
         .bind(karb_core::clock::to_db(now - Duration::hours(REPLAY_HOURS)))
-        .execute(&state.pool)
+        .execute(pool)
         .await?;
-    let first = sqlx::query(
-        "INSERT OR IGNORE INTO mcp_api_idempotency \
-         (key_id, idempotency_key, request_hash, created_at) VALUES (?, ?, ?, ?)",
-    )
-    .bind(key_id)
-    .bind(key)
-    .bind(hash)
-    .bind(&at)
-    .execute(&state.pool)
-    .await?
-    .rows_affected()
-        == 1;
-    if first {
-        return Ok(None);
+    // The row can go between the insert and the read (its call was refused):
+    // then the claim is made again.
+    for _ in 0..3 {
+        let first = sqlx::query(
+            "INSERT OR IGNORE INTO mcp_api_idempotency \
+             (key_id, idempotency_key, request_hash, created_at) VALUES (?, ?, ?, ?)",
+        )
+        .bind(key_id)
+        .bind(key)
+        .bind(hash)
+        .bind(&at)
+        .execute(pool)
+        .await?
+        .rows_affected()
+            == 1;
+        if first {
+            return Ok(Claim::Run(at));
+        }
+        let held: Option<(String, Option<String>)> = sqlx::query_as(
+            "SELECT request_hash, proposal_id FROM mcp_api_idempotency \
+             WHERE key_id = ? AND idempotency_key = ?",
+        )
+        .bind(key_id)
+        .bind(key)
+        .fetch_optional(pool)
+        .await?;
+        let Some((earlier, proposal)) = held else {
+            continue;
+        };
+        if earlier != hash {
+            return Ok(Claim::Give(Answer::problem(
+                StatusCode::UNPROCESSABLE_ENTITY,
+                "api.idempotency_reused",
+                "this Idempotency-Key was used for a different call",
+            )));
+        }
+        if let Some(id) = proposal {
+            return Ok(Claim::Give(waits_for_owner(&id)));
+        }
+        // The first call never answered (the program stopped): after a short
+        // wait, one caller takes its place.
+        let taken = sqlx::query(
+            "UPDATE mcp_api_idempotency SET created_at = ? \
+             WHERE key_id = ? AND idempotency_key = ? AND proposal_id IS NULL \
+             AND created_at < ?",
+        )
+        .bind(&at)
+        .bind(key_id)
+        .bind(key)
+        .bind(karb_core::clock::to_db(now - Duration::seconds(CLAIM_SECS)))
+        .execute(pool)
+        .await?
+        .rows_affected()
+            == 1;
+        if taken {
+            return Ok(Claim::Run(at));
+        }
+        break;
     }
-    let (earlier, proposal): (String, Option<String>) = sqlx::query_as(
-        "SELECT request_hash, proposal_id FROM mcp_api_idempotency \
-         WHERE key_id = ? AND idempotency_key = ?",
+    Ok(Claim::Give(Answer::problem(
+        StatusCode::CONFLICT,
+        "api.in_progress",
+        "the first call with this Idempotency-Key has not finished; try again in a minute",
+    )))
+}
+
+/// Keeps what a finished call leaves, only while the claim is still its own:
+/// a call that answers after another took its place changes nothing.
+async fn settle(
+    pool: &SqlitePool,
+    key_id: &str,
+    key: &str,
+    stamp: &str,
+    answer: &Answer,
+) -> Result<(), sqlx::Error> {
+    let query = match answer.body["proposal_id"].as_str() {
+        Some(id) if answer.status == StatusCode::ACCEPTED => sqlx::query(
+            "UPDATE mcp_api_idempotency SET proposal_id = ? \
+             WHERE key_id = ? AND idempotency_key = ? AND created_at = ?",
+        )
+        .bind(id.to_owned()),
+        _ => sqlx::query(
+            "DELETE FROM mcp_api_idempotency \
+             WHERE key_id = ? AND idempotency_key = ? AND created_at = ? \
+             AND proposal_id IS NULL",
+        ),
+    };
+    query
+        .bind(key_id)
+        .bind(key)
+        .bind(stamp)
+        .execute(pool)
+        .await?;
+    Ok(())
+}
+
+/// Whether this key may file another change. The same change, still waiting,
+/// is not another one.
+async fn has_room(state: &AppState, key_id: &str, proposal_key: &str) -> Result<bool, sqlx::Error> {
+    let prefix = format!("{key_id}:");
+    let waiting: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM proposal WHERE origin = ? AND status = 'pending' \
+         AND expires_at > ? AND substr(key, 1, ?) = ? AND key <> ?",
     )
-    .bind(key_id)
-    .bind(key)
+    .bind(ORIGIN)
+    .bind(karb_core::clock::to_db(state.clock.now()))
+    .bind(i64::try_from(prefix.len()).unwrap_or(i64::MAX))
+    .bind(&prefix)
+    .bind(proposal_key)
     .fetch_one(&state.pool)
     .await?;
-    if earlier != hash {
-        return Ok(Some(Answer::problem(
-            StatusCode::UNPROCESSABLE_ENTITY,
-            "api.idempotency_reused",
-            "this Idempotency-Key was used for a different call",
-        )));
-    }
-    if let Some(id) = proposal {
-        return Ok(Some(waits_for_owner(&id)));
-    }
-    // The first call never answered (the program stopped): after a short
-    // wait, one caller takes its place.
-    let taken = sqlx::query(
-        "UPDATE mcp_api_idempotency SET created_at = ? \
-         WHERE key_id = ? AND idempotency_key = ? AND proposal_id IS NULL AND created_at < ?",
-    )
-    .bind(&at)
-    .bind(key_id)
-    .bind(key)
-    .bind(karb_core::clock::to_db(now - Duration::seconds(CLAIM_SECS)))
-    .execute(&state.pool)
-    .await?
-    .rows_affected()
-        == 1;
-    Ok((!taken).then(|| {
-        Answer::problem(
-            StatusCode::CONFLICT,
-            "api.in_progress",
-            "the first call with this Idempotency-Key has not finished; try again in a minute",
-        )
-    }))
+    Ok(waiting < PER_KEY_PENDING)
 }
 
 fn internal(e: &anyhow::Error) -> Answer {
@@ -383,7 +444,13 @@ fn internal(e: &anyhow::Error) -> Answer {
     )
 }
 
-async fn submit(state: &AppState, caller: &McpCaller, name: &str, input: Value) -> Answer {
+async fn submit(
+    state: &AppState,
+    caller: &McpCaller,
+    name: &str,
+    input: Value,
+    waits: bool,
+) -> Answer {
     let ctx = Ctx {
         lang: None,
         actor: Actor::agent_for(&caller.user),
@@ -400,6 +467,22 @@ async fn submit(state: &AppState, caller: &McpCaller, name: &str, input: Value) 
         key: &key,
         summary: &summary,
         provenance: Provenance::Untrusted,
+    };
+    let _filing = if waits {
+        let held = FILING.lock().await;
+        match has_room(state, &caller.key_id, &key).await {
+            Ok(true) => Some(held),
+            Ok(false) => {
+                return Answer::problem(
+                    StatusCode::TOO_MANY_REQUESTS,
+                    "api.too_many_waiting",
+                    "too many changes of this key wait for the owner",
+                );
+            }
+            Err(e) => return internal(&e.into()),
+        }
+    } else {
+        None
     };
     match state.proposals.submit(&ctx, name, input, why).await {
         Ok(Submitted::Ran(value)) => Answer {
@@ -632,4 +715,41 @@ async fn openapi(State(state): State<AppState>, caller: McpCaller) -> Response {
     let body = describe(&state, &granted(&state, &caller));
     log(&caller, "openapi", StatusCode::OK, from);
     Json(body).into_response()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn a_call_that_answers_late_changes_nothing() {
+        let pool = SqlitePool::connect("sqlite::memory:").await.unwrap();
+        sqlx::query(
+            "CREATE TABLE mcp_api_idempotency (key_id TEXT, idempotency_key TEXT, \
+             request_hash TEXT, proposal_id TEXT, created_at TEXT, \
+             PRIMARY KEY (key_id, idempotency_key))",
+        )
+        .execute(&pool)
+        .await
+        .unwrap();
+        let start = Utc::now();
+        let run = async |at| match claim(&pool, at, "k", "x", "h").await.unwrap() {
+            Claim::Run(stamp) => stamp,
+            Claim::Give(a) => panic!("{}", a.body),
+        };
+        let first = run(start).await;
+        let second = run(start + Duration::minutes(2)).await;
+        let kept = waits_for_owner("p1");
+        settle(&pool, "k", "x", &second, &kept).await.unwrap();
+        let refused = Answer::problem(StatusCode::UNPROCESSABLE_ENTITY, "no", "no");
+        settle(&pool, "k", "x", &first, &refused).await.unwrap();
+        settle(&pool, "k", "x", &first, &waits_for_owner("p2"))
+            .await
+            .unwrap();
+        let id: String = sqlx::query_scalar("SELECT proposal_id FROM mcp_api_idempotency")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+        assert_eq!(id, "p1");
+    }
 }

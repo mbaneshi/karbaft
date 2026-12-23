@@ -484,3 +484,99 @@ async fn old_idempotency_keys_are_forgotten_by_time() {
     assert_eq!(out["removed"], 1);
     assert_eq!(rows(&t).await, [("new".to_owned(), None)]);
 }
+
+#[tokio::test]
+async fn one_key_never_fills_the_queue() {
+    let t = setup().await;
+    let category = category(&t).await;
+    let (_, k) = key(&t, &GRANTS).await;
+    let (_, other) = key(&t, &GRANTS).await;
+    let name = "shop_product.create";
+    for i in 0..10 {
+        let (status, body) = command(&t, &k, name, product(&category, &format!("p{i}"))).await;
+        assert_eq!(status, StatusCode::ACCEPTED, "{body}");
+    }
+    let (status, body) = command(&t, &k, name, product(&category, "p10")).await;
+    assert_eq!(status, StatusCode::TOO_MANY_REQUESTS, "{body}");
+    assert_eq!(body["code"], "api.too_many_waiting");
+    // The same change as one that waits is not another one.
+    let (status, _) = command(&t, &k, name, product(&category, "p0")).await;
+    assert_eq!(status, StatusCode::ACCEPTED);
+    let (status, body) = command(&t, &other, name, product(&category, "q")).await;
+    assert_eq!(status, StatusCode::ACCEPTED, "{body}");
+}
+
+#[tokio::test]
+async fn free_times_answer_a_key_as_they_answer_a_visitor() {
+    let t = setup().await;
+    let add = async |ty: &str, data: Value| {
+        let ctx = karb_core::ctx::Ctx {
+            lang: None,
+            actor: karb_core::auth::Actor::job(&[
+                "location:write",
+                "service:write",
+                "provider:write",
+                "availability_rule:write",
+                "provider_service:write",
+            ]),
+            clock: t.state.clock.clone(),
+            ids: t.state.ids.clone(),
+            cause: None,
+        };
+        let out = t
+            .state
+            .commands
+            .run(&ctx, &format!("{ty}.create"), json!({ "data": data }))
+            .await
+            .unwrap();
+        out["id"].as_str().unwrap().to_owned()
+    };
+    let location = add(
+        "location",
+        json!({"name": "کلینیک", "timezone": "Asia/Tehran"}),
+    )
+    .await;
+    let service = add(
+        "service",
+        json!({"name": "ویزیت", "duration_min": 30, "location": location}),
+    )
+    .await;
+    let provider = add(
+        "provider",
+        json!({"name": "دکتر نمونه", "location": location}),
+    )
+    .await;
+    for day in ["sat", "sun", "mon", "tue", "wed", "thu", "fri"] {
+        add(
+            "availability_rule",
+            json!({"provider": provider, "weekday": day, "start": "09:00", "end": "12:00"}),
+        )
+        .await;
+    }
+    add(
+        "provider_service",
+        json!({"provider": provider, "service": service}),
+    )
+    .await;
+    let (_, k) = key(&t, &["appointment.find_slots"]).await;
+    // Asking for the staff's view changes nothing for a key.
+    let ask = json!({"service": service, "provider": "any", "staff": true});
+    let (status, body) = command(&t, &k, "appointment.find_slots", ask).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert!(!body["days"].as_array().unwrap().is_empty(), "{body}");
+    let ctx = karb_core::ctx::Ctx {
+        lang: None,
+        actor: karb_core::auth::Actor::visitor(vec!["appointment:visit".to_owned()]),
+        clock: t.state.clock.clone(),
+        ids: t.state.ids.clone(),
+        cause: None,
+    };
+    let ask = json!({"service": service, "provider": "any"});
+    let public = t
+        .state
+        .commands
+        .run(&ctx, "appointment.find_slots", ask)
+        .await
+        .unwrap();
+    assert_eq!(body, public);
+}

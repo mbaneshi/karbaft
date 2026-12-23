@@ -17,6 +17,12 @@ The site must have the `mcp` module built in and switched on.
 - Send `Idempotency-Key: <your own id>` with a change. The same key and body
   within 24 hours get the first answer again. A refused call is not
   remembered. A read ignores the header.
+- At most 10 changes of one key wait for the owner at once, and 20 across all
+  keys. Past that the answer is `429` (`api.too_many_waiting`) or a refusal
+  saying the queue is full; the owner makes room by deciding in the inbox.
+- Taking a key away stops it at once. Changes it already sent stay in the
+  inbox until the owner accepts or refuses them.
+- An update replaces the whole record: send every field of it.
 - Refusals are `application/problem+json` with a `code`.
 - 120 calls a minute per key; `429` carries `Retry-After` in seconds.
 - A key ends after 90 days, when it is revoked, or when its maker's password

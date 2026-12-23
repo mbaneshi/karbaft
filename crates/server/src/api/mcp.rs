@@ -67,6 +67,7 @@ pub fn limiter() -> RateLimiter {
 /// The person behind `Authorization: Bearer <access key>`, with the key's
 /// id and label. Any failure is a bare 401: the answer never says whether a
 /// key existed, expired or was revoked.
+#[derive(Clone)]
 pub struct McpCaller {
     pub(crate) user: User,
     pub(crate) key_id: String,
