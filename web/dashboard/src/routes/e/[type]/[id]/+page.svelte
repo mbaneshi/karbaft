@@ -246,6 +246,8 @@
 		journal.reset(docOf(saved));
 		liveBase = live === null ? null : JSON.stringify(live);
 		toasts.show(ENTITIES.saved, 'success');
+		// The system may rewrite its own fields on a save (a new address clears a check).
+		if (Object.values(info?.schema?.properties ?? {}).some((f) => f.readOnly)) return reloadSaved();
 		void loadHistory();
 	}
 

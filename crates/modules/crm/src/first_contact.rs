@@ -12,6 +12,7 @@ use crate::assess::choose;
 use crate::outreach::{SQL_BUSINESS, SQL_OPPORTUNITY, TS, activity, fetch, other};
 use crate::payments::person;
 use crate::prospect::current_sentence;
+use crate::said_no::business_said_no;
 use crate::{GrowthAsset, NextStep, Verification};
 use chrono::{DateTime, Utc};
 use karb_core::sdk::{
@@ -35,15 +36,7 @@ async fn closed_to_contact(
     biz: &Value,
 ) -> Result<Option<&'static str>, CommandError> {
     let count = |sql: &'static str| sqlx::query_scalar::<_, i64>(sql).bind(business.to_owned());
-    let people_said_no = count(
-        "SELECT COUNT(*) FROM crm_crm_contact
-         WHERE json_extract(data, '$.business') = ?
-           AND json_extract(data, '$.do_not_contact') = 1",
-    )
-    .fetch_one(&mut *conn)
-    .await
-    .map_err(other)?;
-    if biz["do_not_contact"] == true || people_said_no > 0 {
+    if business_said_no(&mut *conn, business).await? {
         return Ok(Some("do_not_contact"));
     }
     if biz["verification"] == json!(Verification::Rejected) || deal["stage"] == "lost" {
@@ -198,7 +191,7 @@ pub enum ContactWay {
 }
 
 impl ContactWay {
-    fn label(self) -> &'static str {
+    pub(crate) fn label(self) -> &'static str {
         match self {
             Self::Phone => "تلفنی",
             Self::Bale => "با بله",
@@ -208,7 +201,7 @@ impl ContactWay {
     }
 
     /// The activity it is logged as.
-    fn kind(self) -> &'static str {
+    pub(crate) fn kind(self) -> &'static str {
         match self {
             Self::Phone => "call",
             Self::InPerson => "meeting",

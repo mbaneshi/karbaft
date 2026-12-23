@@ -19,6 +19,7 @@ pub struct Renderer {
     /// Embedded error page only (never the override), same fuel limit.
     error_env: Environment<'static>,
     theme_override: Option<PathBuf>,
+    sample: bool,
 }
 
 impl Renderer {
@@ -64,7 +65,20 @@ impl Renderer {
             env,
             error_env,
             theme_override,
+            sample: false,
         }
+    }
+
+    /// Every page says this is a sample site.
+    pub fn mark_sample(&mut self) {
+        self.sample = true;
+        self.env.add_global("sample_site", true);
+        self.error_env.add_global("sample_site", true);
+    }
+
+    /// Whether the site is a sample ([`crate::sample_site`]).
+    pub fn is_sample(&self) -> bool {
+        self.sample
     }
 
     pub fn render(&self, name: &str, ctx: Value) -> Result<String, minijinja::Error> {

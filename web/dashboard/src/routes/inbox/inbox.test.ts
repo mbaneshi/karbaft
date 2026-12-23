@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 vi.mock('$lib/api/commands', () => ({ runCommand: vi.fn() }));
 
 import { runCommand } from '$lib/api/commands';
-import { canApprove, changedFields, channelLabel, countLabel, decide, detailLines, flags, hasOwnScreen, isRefusal, previewOf, showEmpty, sourceLabel, type InboxItem } from './logic';
+import { canApprove, changedFields, channelLabel, countLabel, decide, detailLines, flags, hasOwnScreen, heldCode, isRefusal, previewOf, showEmpty, sourceLabel, type InboxItem } from './logic';
 import { INBOX } from './messages';
 
 const item = (over: Partial<InboxItem> = {}): InboxItem => ({
@@ -149,5 +149,14 @@ describe('the approvals inbox logic', () => {
 		expect(hidden).toMatchObject({ kind: 'changes', verb: 'delete', comparable: false, id: 'f1', changes: [] });
 		// Only a proposal carries a preview.
 		expect(previewOf(item({ source: 'changeset', detail: { preview: null } }))).toEqual({ kind: 'none' });
+	});
+});
+
+describe('a proposal the outreach rules would hold', () => {
+	it('names the rule it knows and nothing else', () => {
+		expect(heldCode(item({ detail: { preview: { before: null, after: null, held: 'quiet_hours' } } }))).toBe('quiet_hours');
+		expect(heldCode(item({ detail: { preview: { held: 'something new' } } }))).toBeNull();
+		expect(heldCode(item({ detail: { preview: null } }))).toBeNull();
+		expect(heldCode(item())).toBeNull();
 	});
 });

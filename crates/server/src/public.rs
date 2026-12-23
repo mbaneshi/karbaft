@@ -1,5 +1,6 @@
 //! The public site: pages, blog, theme static files, form submissions.
 
+use crate::header_ui::HeaderSettings;
 use crate::phone_ui::PhoneSettings;
 use crate::style::StyleUse;
 use crate::{
@@ -44,6 +45,7 @@ pub fn public_router() -> Router<AppState> {
         )
         .merge(booking::routes())
         .merge(crate::demo_link::routes())
+        .merge(crate::fleet::demo_routes())
         .route("/{slug}", get(page_by_slug))
         .route("/{lang}/{slug}", get(lang_page).fallback(fallback))
         .route(
@@ -354,9 +356,18 @@ pub(crate) async fn base_ctx_in(
             tracing::warn!(error = %e, "phone settings unreadable; the features stay off");
             PhoneSettings::default()
         });
+    let stay = state
+        .settings
+        .get_typed::<HeaderSettings>()
+        .await
+        .unwrap_or_else(|e| {
+            tracing::warn!(error = %e, "header settings unreadable; the header scrolls away");
+            HeaderSettings::default()
+        })
+        .stay;
     let (header, footer) = render_chrome(
         state,
-        phone.fold_menu,
+        (phone.fold_menu, stay),
         &chrome,
         &site_info,
         &nav_pages,
@@ -367,6 +378,7 @@ pub(crate) async fn base_ctx_in(
     let site = context! {
         bar => bar,
         fold => phone.fold_menu,
+        stay => stay,
         nav_pages => nav_pages,
         has_posts => has_posts,
         header => header,
@@ -494,7 +506,7 @@ fn render_slot(state: &AppState, slot: &Node, extra: Value) -> Option<Value> {
 /// The header and footer slots as HTML (`site.header`, `site.footer`).
 fn render_chrome(
     state: &AppState,
-    fold: bool,
+    (fold, stay): (bool, bool),
     chrome: &ChromeSettings,
     site: &Value,
     nav_pages: &[Value],
@@ -517,7 +529,7 @@ fn render_chrome(
     let header = render_slot(
         state,
         &chrome.header_block(),
-        context! { site => site.clone(), menu => menu.clone(), fold => fold },
+        context! { site => site.clone(), menu => menu.clone(), fold => fold, stay => stay },
     );
     let footer = render_slot(
         state,
