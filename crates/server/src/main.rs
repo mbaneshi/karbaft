@@ -603,8 +603,8 @@ async fn main() -> anyhow::Result<()> {
                 },
         } => {
             if let Some(recipe) = recipe {
-                return karb_server::recipe::apply_cli(Config::load(&config)?, &recipe, dry_run)
-                    .await;
+                let config = Config::load(&config)?;
+                return karb_server::recipe::apply_cli(config, &recipe, dry_run, demo).await;
             }
             pack_apply(
                 Config::load(&config)?,
