@@ -379,6 +379,7 @@ const PUBLIC_ROWS: &[(&str, Visitors)] = &[
     ("availability_rule", Visitors::None),
     ("booking", Visitors::None),
     ("booking_settings", Visitors::None),
+    ("channel_profile", Visitors::None),
     ("composition", Visitors::None),
     ("crm_activity", Visitors::None),
     ("crm_business", Visitors::None),
