@@ -15,7 +15,8 @@ The site must have the `mcp` module built in and switched on.
 - Every request carries `Authorization: Bearer <key>`.
 - A read answers `200`. A change answers `202` and waits for the owner.
 - Send `Idempotency-Key: <your own id>` with a change. The same key and body
-  within 24 hours get the first answer again.
+  within 24 hours get the first answer again. A refused call is not
+  remembered. A read ignores the header.
 - Refusals are `application/problem+json` with a `code`.
 - 120 calls a minute per key; `429` carries `Retry-After` in seconds.
 - A key ends after 90 days, when it is revoked, or when its maker's password

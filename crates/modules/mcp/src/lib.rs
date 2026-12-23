@@ -16,8 +16,8 @@ use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
 use chrono::{DateTime, Duration, Utc};
 use karb_core::sdk::sqlx::SqlitePool;
 use karb_core::sdk::{
-    ActorKind, Audit, Autonomy, Command, CommandError, Ctx, Db, FieldErrors, Module, ModuleBuilder,
-    SubscriptionDecl, anyhow, async_trait, sqlx,
+    ActorKind, Audit, Autonomy, Command, CommandError, Ctx, Db, FieldErrors, JobDecl, Lane, Module,
+    ModuleBuilder, SubscriptionDecl, anyhow, async_trait, sqlx,
 };
 use rand::Rng;
 use schemars::JsonSchema;
@@ -37,6 +37,8 @@ pub const MAX_TYPES: usize = 50;
 pub const MAX_LABEL_CHARS: usize = 60;
 /// Every key starts with this, so a leaked one is recognisable.
 pub const KEY_PREFIX: &str = "karb_mcp_";
+/// How long an `Idempotency-Key` is remembered.
+pub const REPLAY_HOURS: i64 = 24;
 /// A use is written at most this often.
 const TOUCH_AFTER_MINUTES: i64 = 60;
 
@@ -68,8 +70,7 @@ CREATE TABLE IF NOT EXISTS mcp_api_idempotency (
     key_id TEXT NOT NULL,
     idempotency_key TEXT NOT NULL,
     request_hash TEXT NOT NULL,
-    status INTEGER,
-    body TEXT,
+    proposal_id TEXT,
     created_at TEXT NOT NULL,
     PRIMARY KEY (key_id, idempotency_key)
 );
@@ -569,6 +570,54 @@ impl Command for RevokeForUser {
     }
 }
 
+#[derive(Debug, Default, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct SweepInput {}
+
+#[derive(Serialize, JsonSchema)]
+pub struct Swept {
+    pub removed: u64,
+}
+
+pub struct SweepRepeats {
+    db: Db,
+}
+
+#[async_trait]
+impl Command for SweepRepeats {
+    const NAME: &'static str = "mcp.api.sweep";
+    const DESCRIPTION: &'static str =
+        "System only: forget each Idempotency-Key older than it is remembered for.";
+    const PERMISSION: &'static str = "mcp:system";
+    const AUTONOMY: Autonomy = Autonomy::Never;
+    type Input = SweepInput;
+    type Output = Swept;
+
+    async fn execute(&self, ctx: &Ctx, _input: SweepInput) -> Result<Swept, CommandError> {
+        let mut tx = self.db.write(Self::NAME).await?;
+        let removed = sqlx::query("DELETE FROM mcp_api_idempotency WHERE created_at < ?")
+            .bind(to_db(ctx.clock.now() - Duration::hours(REPLAY_HOURS)))
+            .execute(tx.conn())
+            .await
+            .map_err(other)?
+            .rows_affected();
+        if removed > 0 {
+            tx.audit(
+                ctx,
+                Audit {
+                    entity_type: "mcp_key",
+                    entity_id: "",
+                    event: "mcp_key.repeats_forgotten",
+                    changed: &[],
+                },
+            )
+            .await?;
+        }
+        tx.commit().await?;
+        Ok(Swept { removed })
+    }
+}
+
 pub struct Mcp;
 
 impl Module for Mcp {
@@ -581,6 +630,14 @@ impl Module for Mcp {
         m.command_with(|db| ListKeys { db });
         m.command_with(|db| RevokeKey { db });
         m.command_with(|db| RevokeForUser { db });
+        m.command_with(|db| SweepRepeats { db });
+        m.job(JobDecl {
+            name: "mcp.api_sweep",
+            command: SweepRepeats::NAME,
+            every: std::time::Duration::from_secs(3_600),
+            perms: &["mcp:system"],
+            lane: Lane::Default,
+        });
         m.on(SubscriptionDecl {
             name: "mcp.password_changed",
             event: "user.password_changed",

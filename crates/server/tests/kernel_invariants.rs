@@ -1520,6 +1520,17 @@ async fn prepare(w: &World, name: &str) -> Value {
             json!({"id": key["id"]})
         }
         // The owner holds a key and their password changes after it was made.
+        "mcp.api.sweep" => {
+            sqlx::query(
+                "INSERT OR REPLACE INTO mcp_api_idempotency \
+                 (key_id, idempotency_key, request_hash, created_at) \
+                 VALUES ('k', 'k', '', '2000-01-01T00:00:00.000Z')",
+            )
+            .execute(&w.state.pool)
+            .await
+            .unwrap();
+            json!({})
+        }
         "mcp.key.revoke_for_user" => {
             run_owner(w, "mcp.key.create", json!({"label": "k1"})).await;
             json!({"entity_type": "user", "entity_id": "owner-1",

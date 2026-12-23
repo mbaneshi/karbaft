@@ -41,7 +41,10 @@ pub const API_VERSION: &str = "1.0.0";
 /// each answers without personal data.
 const COMMANDS: &[(&str, &str)] = &[("appointment.find_slots", "دیدن وقت‌های خالی نوبت")];
 const MODULE: &str = "mcp";
-/// How long a finished answer is given again for the same `Idempotency-Key`.
+/// How long a call that claimed an `Idempotency-Key` may take before another
+/// with the same key may run in its place: longer than any call takes.
+const CLAIM_SECS: i64 = 60;
+/// How long an `Idempotency-Key` is remembered, in hours (the module's).
 const REPLAY_HOURS: i64 = 24;
 
 pub fn routes() -> Router<AppState> {
@@ -202,7 +205,9 @@ async fn run(
         return wait;
     }
     // A name from the address goes to the log only once it is known.
-    let known = granted(&state, &caller).contains_key(&name);
+    let grant = granted(&state, &caller).remove(&name);
+    let known = grant.is_some();
+    let waits = grant.is_some_and(|g| g.waits);
     let shown = if known { name.as_str() } else { "unknown" };
     let answer = if !known {
         Answer::problem(
@@ -212,9 +217,12 @@ async fn run(
         )
     } else {
         match body {
-            Ok(Json(input @ Value::Object(_))) => {
+            // A read is run again and keeps nothing: only a change has a
+            // repeat to guard against.
+            Ok(Json(input @ Value::Object(_))) if waits => {
                 once(&state, &caller, &name, input, &headers).await
             }
+            Ok(Json(input @ Value::Object(_))) => submit(&state, &caller, &name, input).await,
             _ => Answer::problem(
                 StatusCode::BAD_REQUEST,
                 "api.body",
@@ -226,8 +234,21 @@ async fn run(
     answer.into_response()
 }
 
-/// Runs the call, or gives the first answer again when this key already sent
-/// this `Idempotency-Key`.
+/// A change that now waits for the owner.
+fn waits_for_owner(id: &str) -> Answer {
+    Answer {
+        status: StatusCode::ACCEPTED,
+        body: json!({
+            "status": "waiting",
+            "proposal_id": id,
+            "status_url": format!("/v1/api/proposals/{id}"),
+        }),
+    }
+}
+
+/// Files the change, or gives the first answer again when this key already
+/// sent this `Idempotency-Key`. What is kept for that is the proposal's id and
+/// nothing the call sent or got. A refused call keeps nothing and runs again.
 async fn once(
     state: &AppState,
     caller: &McpCaller,
@@ -251,32 +272,31 @@ async fn once(
         );
     };
     let hash = content_hash(name, &input);
-    let claim = match claim(state, &caller.key_id, key, &hash).await {
-        Ok(claim) => claim,
+    match claim(state, &caller.key_id, key, &hash).await {
+        Ok(Some(earlier)) => return earlier,
+        Ok(None) => {}
         Err(e) => return internal(&e.into()),
-    };
-    if let Some(earlier) = claim {
-        return earlier;
     }
     let answer = submit(state, caller, name, input).await;
-    let kept = if answer.status.is_server_error() {
-        // Nothing to give again: the same key may try once more.
-        sqlx::query("DELETE FROM mcp_api_idempotency WHERE key_id = ? AND idempotency_key = ?")
+    let kept = match answer.body["proposal_id"].as_str() {
+        Some(id) if answer.status == StatusCode::ACCEPTED => {
+            sqlx::query(
+                "UPDATE mcp_api_idempotency SET proposal_id = ? \
+             WHERE key_id = ? AND idempotency_key = ?",
+            )
+            .bind(id)
             .bind(&caller.key_id)
             .bind(key)
             .execute(&state.pool)
             .await
-    } else {
-        sqlx::query(
-            "UPDATE mcp_api_idempotency SET status = ?, body = ? \
-             WHERE key_id = ? AND idempotency_key = ?",
-        )
-        .bind(i64::from(answer.status.as_u16()))
-        .bind(answer.body.to_string())
-        .bind(&caller.key_id)
-        .bind(key)
-        .execute(&state.pool)
-        .await
+        }
+        _ => {
+            sqlx::query("DELETE FROM mcp_api_idempotency WHERE key_id = ? AND idempotency_key = ?")
+                .bind(&caller.key_id)
+                .bind(key)
+                .execute(&state.pool)
+                .await
+        }
     };
     if let Err(e) = kept {
         tracing::warn!(error = %e, "api answer not kept for a repeat");
@@ -284,7 +304,7 @@ async fn once(
     answer
 }
 
-/// `None`: this call is the first and must run. Otherwise the answer to give.
+/// `None`: this call must run. Otherwise the answer to give.
 async fn claim(
     state: &AppState,
     key_id: &str,
@@ -292,6 +312,8 @@ async fn claim(
     hash: &str,
 ) -> Result<Option<Answer>, sqlx::Error> {
     let now = state.clock.now();
+    let at = karb_core::clock::to_db(now);
+    // Too old to count, whether or not the hourly sweep has passed.
     sqlx::query("DELETE FROM mcp_api_idempotency WHERE created_at < ?")
         .bind(karb_core::clock::to_db(now - Duration::hours(REPLAY_HOURS)))
         .execute(&state.pool)
@@ -303,7 +325,7 @@ async fn claim(
     .bind(key_id)
     .bind(key)
     .bind(hash)
-    .bind(karb_core::clock::to_db(now))
+    .bind(&at)
     .execute(&state.pool)
     .await?
     .rows_affected()
@@ -311,8 +333,8 @@ async fn claim(
     if first {
         return Ok(None);
     }
-    let (earlier, status, body): (String, Option<i64>, Option<String>) = sqlx::query_as(
-        "SELECT request_hash, status, body FROM mcp_api_idempotency \
+    let (earlier, proposal): (String, Option<String>) = sqlx::query_as(
+        "SELECT request_hash, proposal_id FROM mcp_api_idempotency \
          WHERE key_id = ? AND idempotency_key = ?",
     )
     .bind(key_id)
@@ -326,17 +348,29 @@ async fn claim(
             "this Idempotency-Key was used for a different call",
         )));
     }
-    let answer = status
-        .and_then(|s| u16::try_from(s).ok())
-        .and_then(|s| StatusCode::from_u16(s).ok())
-        .zip(body.and_then(|b| serde_json::from_str(&b).ok()));
-    Ok(Some(match answer {
-        Some((status, body)) => Answer { status, body },
-        None => Answer::problem(
+    if let Some(id) = proposal {
+        return Ok(Some(waits_for_owner(&id)));
+    }
+    // The first call never answered (the program stopped): after a short
+    // wait, one caller takes its place.
+    let taken = sqlx::query(
+        "UPDATE mcp_api_idempotency SET created_at = ? \
+         WHERE key_id = ? AND idempotency_key = ? AND proposal_id IS NULL AND created_at < ?",
+    )
+    .bind(&at)
+    .bind(key_id)
+    .bind(key)
+    .bind(karb_core::clock::to_db(now - Duration::seconds(CLAIM_SECS)))
+    .execute(&state.pool)
+    .await?
+    .rows_affected()
+        == 1;
+    Ok((!taken).then(|| {
+        Answer::problem(
             StatusCode::CONFLICT,
             "api.in_progress",
-            "the first call with this Idempotency-Key has not finished",
-        ),
+            "the first call with this Idempotency-Key has not finished; try again in a minute",
+        )
     }))
 }
 
@@ -385,14 +419,7 @@ async fn submit(state: &AppState, caller: &McpCaller, name: &str, input: Value) 
             if let Err(e) = kept {
                 return internal(&e.into());
             }
-            Answer {
-                status: StatusCode::ACCEPTED,
-                body: json!({
-                    "status": "waiting",
-                    "proposal_id": id,
-                    "status_url": format!("/v1/api/proposals/{id}"),
-                }),
-            }
+            waits_for_owner(&id)
         }
         Err(e) => refused(e).await,
     }

@@ -361,3 +361,126 @@ async fn the_description_holds_what_the_key_may_call_and_nothing_else() {
             .any(|i| i["name"] == "shop_product.find")
     );
 }
+
+async fn rows(t: &T) -> Vec<(String, Option<String>)> {
+    sqlx::query_as("SELECT idempotency_key, proposal_id FROM mcp_api_idempotency")
+        .fetch_all(&t.state.pool)
+        .await
+        .unwrap()
+}
+
+#[tokio::test]
+async fn only_a_change_is_remembered_and_only_by_its_proposals_id() {
+    let t = setup().await;
+    let category = category(&t).await;
+    let (_, k) = key(&t, &GRANTS).await;
+    let find = "/v1/api/commands/shop_product.find";
+    let (status, _) = keyed(&t, &k, "POST", find, Some(json!({})), Some("r")).await;
+    assert_eq!(status, StatusCode::OK);
+    let create = "/v1/api/commands/shop_product.create";
+    let bad = Some(json!({"data": {}}));
+    let (status, _) = keyed(&t, &k, "POST", create, bad, Some("bad")).await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert!(rows(&t).await.is_empty());
+    let tea = Some(product(&category, "tea"));
+    let (_, body) = keyed(&t, &k, "POST", create, tea, Some("good")).await;
+    let id = body["proposal_id"].as_str().unwrap().to_owned();
+    assert_eq!(rows(&t).await, [("good".to_owned(), Some(id))]);
+}
+
+#[tokio::test]
+async fn a_call_that_never_answered_holds_its_key_for_a_minute_only() {
+    let t = setup().await;
+    let category = category(&t).await;
+    let (id, k) = key(&t, &GRANTS).await;
+    let tea = product(&category, "tea");
+    let hash = karb_core::proposal::content_hash("shop_product.create", &tea);
+    let claimed = |at: String| {
+        sqlx::query(
+            "INSERT OR REPLACE INTO mcp_api_idempotency \
+             (key_id, idempotency_key, request_hash, created_at) VALUES (?, 'x', ?, ?)",
+        )
+        .bind(id.clone())
+        .bind(hash.clone())
+        .bind(at)
+        .execute(&t.state.pool)
+    };
+    let now = t.state.clock.now();
+    let uri = "/v1/api/commands/shop_product.create";
+    claimed(karb_core::clock::to_db(now)).await.unwrap();
+    let (status, body) = keyed(&t, &k, "POST", uri, Some(tea.clone()), Some("x")).await;
+    assert_eq!(status, StatusCode::CONFLICT, "{body}");
+    claimed(karb_core::clock::to_db(now - chrono::Duration::minutes(2)))
+        .await
+        .unwrap();
+    let (status, body) = keyed(&t, &k, "POST", uri, Some(tea), Some("x")).await;
+    assert_eq!(status, StatusCode::ACCEPTED, "{body}");
+}
+
+#[tokio::test]
+async fn an_ended_key_reads_no_state() {
+    let t = setup().await;
+    let category = category(&t).await;
+    let mut ended = Vec::new();
+    for how in ["revoked", "expired"] {
+        let (id, k) = key(&t, &GRANTS).await;
+        let tea = product(&category, how);
+        let (status, body) = command(&t, &k, "shop_product.create", tea).await;
+        assert_eq!(status, StatusCode::ACCEPTED, "{body}");
+        let at = body["status_url"].as_str().unwrap().to_owned();
+        if how == "revoked" {
+            call(
+                &t,
+                "POST",
+                "/v1/commands/mcp.key.revoke",
+                Some(json!({ "id": id })),
+            )
+            .await;
+        } else {
+            sqlx::query("UPDATE mcp_key SET expires_at = '2000-01-01T00:00:00.000Z' WHERE id = ?")
+                .bind(&id)
+                .execute(&t.state.pool)
+                .await
+                .unwrap();
+        }
+        ended.push((k, at));
+    }
+    for (k, at) in ended {
+        let (status, _) = keyed(&t, &k, "GET", &at, None, None).await;
+        assert_eq!(status, StatusCode::UNAUTHORIZED);
+    }
+}
+
+#[tokio::test]
+async fn old_idempotency_keys_are_forgotten_by_time() {
+    let t = setup().await;
+    for (name, at) in [
+        ("old", "2000-01-01T00:00:00.000Z"),
+        ("new", "2999-01-01T00:00:00.000Z"),
+    ] {
+        sqlx::query(
+            "INSERT INTO mcp_api_idempotency (key_id, idempotency_key, request_hash, created_at) \
+             VALUES ('k', ?, '', ?)",
+        )
+        .bind(name)
+        .bind(at)
+        .execute(&t.state.pool)
+        .await
+        .unwrap();
+    }
+    let ctx = karb_core::ctx::Ctx {
+        lang: None,
+        actor: karb_core::auth::Actor::job(&["mcp:system"]),
+        clock: t.state.clock.clone(),
+        ids: t.state.ids.clone(),
+        cause: None,
+    };
+    let out = t
+        .state
+        .commands
+        .run(&ctx, "mcp.api.sweep", json!({}))
+        .await
+        .unwrap();
+    assert_eq!(out["removed"], 1);
+    assert_eq!(rows(&t).await, [("new".to_owned(), None)]);
+}
