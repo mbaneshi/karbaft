@@ -3066,7 +3066,7 @@
             "description": "A device drawn around its children, as a picture of a site: a browser window (a top bar with an address line) or a phone. Its content is shown and never used: nothing inside can be clicked, focused or submitted, and the whole frame is one image named by `label`. Put one image (a screenshot) in it, or a small tree of box, heading, paragraph and grid. Its size comes from its column; `align` places a phone at the start, the middle or the end.",
             "fixtures": [
               {
-                "address": "shoma.karbaft.ir",
+                "address": "shoma.example.ir",
                 "label": "نمونهٔ سایت یک مطب دندان‌پزشکی"
               }
             ],

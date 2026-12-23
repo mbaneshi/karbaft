@@ -22,6 +22,6 @@ export const entry: CatalogEntry = {
 	permissions: [],
 	fixtures: [
 		{ id: 'internal', label: 'درون داشبورد', props: { href: '#fx-internal', children: text('رفتن به تنظیمات') } },
-		{ id: 'external', label: 'سایت دیگر', props: { href: 'https://karbaft.ir', external: true, children: text('سایت کاربافت') } }
+		{ id: 'external', label: 'سایت دیگر', props: { href: 'https://example.ir', external: true, children: text('سایت نمونه') } }
 	]
 };

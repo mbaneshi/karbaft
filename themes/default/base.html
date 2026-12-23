@@ -11,7 +11,7 @@
 {%- else %}
 <link rel="icon" href="/admin/favicon.svg" type="image/svg+xml">
 {%- endif %}
-<link rel="apple-touch-icon" href="/admin/icons/apple-touch-icon.png">
+{% if brand.touch_icon %}<link rel="apple-touch-icon" href="/admin/icons/apple-touch-icon.png">{% endif %}
 {#- The visitor's light/dark choice, if they made one, before first paint; without it (or without JS) the OS decides. -#}
 <script data-site-mode>try{var m=localStorage.getItem("site.mode");if(m=="light"||m=="dark")document.documentElement.dataset.colorMode=m}catch(e){}</script>
 <title>{% block title %}{{ site.name }}{% endblock %}</title>

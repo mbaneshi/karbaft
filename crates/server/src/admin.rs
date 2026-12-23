@@ -2,6 +2,7 @@
 
 use crate::app::AppState;
 use crate::app_mounts::none_match;
+use crate::brand::{Brand, ICONS};
 use axum::{
     Router,
     extract::Path,
@@ -10,6 +11,7 @@ use axum::{
     routing::get,
 };
 use rust_embed::{EmbeddedFile, RustEmbed};
+use serde_json::json;
 
 #[derive(RustEmbed)]
 #[folder = "../../web/dashboard/build/"]
@@ -30,6 +32,9 @@ fn serve(path: &str, asked: &HeaderMap) -> Response {
     if path.split('/').any(|seg| seg == "..") {
         return StatusCode::NOT_FOUND.into_response();
     }
+    if let Some(response) = branded(crate::brand::current(), path) {
+        return response;
+    }
     if !path.is_empty()
         && let Some(file) = Dashboard::get(path)
     {
@@ -43,6 +48,68 @@ fn serve(path: &str, asked: &HeaderMap) -> Response {
         Some(index) => respond("index.html", index, asked),
         None => StatusCode::NOT_FOUND.into_response(),
     }
+}
+
+/// The icons and the manifest of a brand other than the one built in; the
+/// dashboard's own files are never sent in its place.
+fn branded(brand: &Brand, path: &str) -> Option<Response> {
+    if brand.is_built_in() {
+        return None;
+    }
+    let (mime, bytes) = if path == "manifest.webmanifest" {
+        ("application/manifest+json", manifest(brand).into_bytes())
+    } else if ICONS.contains(&path) {
+        match brand.icon(path) {
+            Some(bytes) if path.ends_with(".svg") => ("image/svg+xml", bytes),
+            Some(bytes) => ("image/png", bytes),
+            None if path == "favicon.svg" => ("image/svg+xml", brand.letter_icon().into_bytes()),
+            None => return Some(StatusCode::NOT_FOUND.into_response()),
+        }
+    } else {
+        return None;
+    };
+    Some(
+        (
+            [
+                (header::CONTENT_TYPE, mime),
+                (header::CACHE_CONTROL, "no-cache"),
+                (header::X_CONTENT_TYPE_OPTIONS, "nosniff"),
+            ],
+            bytes,
+        )
+            .into_response(),
+    )
+}
+
+/// The built dashboard's manifest with this brand's name and icons.
+fn manifest(brand: &Brand) -> String {
+    let mut icons = vec![];
+    for (name, sizes, purpose) in [
+        ("icons/icon-192.png", "192x192", "any"),
+        ("icons/icon-512.png", "512x512", "any"),
+        ("icons/icon-512.png", "512x512", "maskable"),
+    ] {
+        if brand.icon(name).is_some() {
+            icons.push(json!({"src": format!("/admin/{name}"), "sizes": sizes,
+                              "type": "image/png", "purpose": purpose}));
+        }
+    }
+    if icons.is_empty() {
+        icons.push(json!({"src": "/admin/favicon.svg", "sizes": "any",
+                          "type": "image/svg+xml", "purpose": "any"}));
+    }
+    let name = brand.local_name("fa");
+    let mut manifest = json!({
+        "name": "پنل مدیریت", "lang": "fa", "dir": "rtl",
+        "id": "/admin/", "start_url": "/admin/", "scope": "/admin/",
+        "display": "standalone", "theme_color": "#222222",
+        "background_color": "#ffffff", "icons": icons,
+    });
+    if !name.is_empty() {
+        manifest["name"] = json!(name);
+        manifest["short_name"] = json!(name);
+    }
+    manifest.to_string()
 }
 
 /// Hashed build output never changes under its name, so a browser keeps it.

@@ -123,7 +123,7 @@ fn callback() -> url::Url {
 #[tokio::test]
 async fn request_sends_rial_and_redirects_to_startpay() {
     let (base, s) = stub().await;
-    let z = zp(base.clone(), "m-1");
+    let z = zp(base.clone(), "m-1").named("KarBaft");
     let start = z
         .request(REAL_AMOUNT_AT_GATEWAY, &callback(), "topup:abc")
         .await

@@ -1,0 +1,12 @@
+# Encadeiateia, the partner's brand. Copy this folder to `brand/` inside a
+# site's data folder. Logo files go beside this one when the partner sends
+# them: favicon.svg, icons/apple-touch-icon.png, icons/icon-192.png,
+# icons/icon-512.png. Until then the name stands in type. No support line and
+# no credit line.
+name = "Encadeiateia"
+link = "https://encadeiateia.pt"
+#
+# The sign is mark.svg, redrawn until the original comes. Colours: blue
+# #7aa0cc to purple #9079b4, ground #131212. On the dark ground both may carry
+# text (6.9 and 5.0 to 1); on white neither does (2.7 and 3.8), so there they
+# are decoration only.

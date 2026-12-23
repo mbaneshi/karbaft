@@ -2,6 +2,7 @@
 	import { base } from '$app/paths';
 	import type { Lesson } from '$lib/lessons/types';
 	import { GUIDE } from '$lib/messages/guide';
+	import { brandName } from '$lib/brand';
 	import { mediaUrl } from '$lib/lessons/mediaUrl';
 	import Link from '../Link.svelte';
 	import Ltr from '../Ltr.svelte';
@@ -64,7 +65,7 @@
 			</ul>
 		</section>
 		<section>
-			<h2>{GUIDE.ours}</h2>
+			<h2>{GUIDE.ours($brandName)}</h2>
 			<ul>
 				{#each lesson.ours as line}<li>{line}</li>{/each}
 			</ul>

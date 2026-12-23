@@ -8,7 +8,9 @@
 use crate::analytics::Visit;
 use crate::app::AppState;
 use crate::public::{base_ctx, counted, server_error};
-use axum::{extract::State, response::Html, response::IntoResponse, response::Response};
+use axum::{
+    extract::State, http::StatusCode, response::Html, response::IntoResponse, response::Response,
+};
 use minijinja::{Value, context, value::Serde};
 use rust_embed::RustEmbed;
 use serde::Serialize;
@@ -47,7 +49,7 @@ pub fn releases() -> Vec<Release> {
                 key,
                 Release {
                     version: format!("{}.{}.{}", key[0], key[1], key[2]),
-                    body: body.trim().to_owned(),
+                    body: crate::brand::current().fill(body.trim(), "fa"),
                 },
             ))
         })
@@ -58,6 +60,10 @@ pub fn releases() -> Vec<Release> {
 }
 
 pub async fn whats_new(State(state): State<AppState>, visit: Visit) -> Response {
+    // The notes are ours: a site with a brand of its own shows none.
+    if !crate::brand::current().is_built_in() {
+        return StatusCode::NOT_FOUND.into_response();
+    }
     let response = {
         let (site, theme) = base_ctx(&state).await;
         match state.renderer.render(

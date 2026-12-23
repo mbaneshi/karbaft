@@ -1,7 +1,7 @@
 //! Template rendering: the default theme is embedded in the binary; a theme
 //! directory under the data dir can override any template or static file.
 
-use minijinja::{Environment, Value};
+use minijinja::{Environment, Value, context};
 use rust_embed::RustEmbed;
 use std::collections::BTreeMap;
 use std::path::{Component, Path, PathBuf};
@@ -54,6 +54,7 @@ impl Renderer {
         env.add_function("t", wording_function);
         env.add_function("drawing", drawing_function);
         env.add_filter("jalali", jalali_filter);
+        env.add_global("brand", brand_value());
         let mut error_env = Environment::new();
         error_env.set_fuel(Some(FUEL));
         load_templates(&mut error_env, None);
@@ -61,6 +62,7 @@ impl Renderer {
         error_env.add_filter("safe_url", safe_url_filter);
         error_env.add_filter("picture", picture_filter);
         env.add_filter("safe_url", safe_url_filter);
+        error_env.add_global("brand", brand_value());
         Renderer {
             env,
             error_env,
@@ -343,6 +345,20 @@ fn picture_filter(url: &str, slot: &str) -> Value {
 }
 
 /// `{{ text|markdown }}`: sanitised HTML, marked safe for autoescape.
+/// `brand` as every template sees it.
+fn brand_value() -> Value {
+    let b = crate::brand::current();
+    let credit = b.credit().map(|c| {
+        context! { name => c.name.clone(), href => c.href.clone() }
+    });
+    context! {
+        name => b.name(),
+        local => b.local_name("fa"),
+        credit => credit,
+        touch_icon => b.has_touch_icon(),
+    }
+}
+
 fn markdown_filter(src: &str) -> Value {
     Value::from_safe_string(crate::markdown::markdown_to_html(src))
 }
