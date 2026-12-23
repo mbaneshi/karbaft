@@ -119,6 +119,7 @@ pub fn spawn(state: &AppState, gates: Vec<Arc<SmsGate>>) {
             tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
             loop {
                 tick.tick().await;
+                state.maintenance.open().await;
                 for g in &gates {
                     let o = Observation {
                         failing_since: g.failing_since().map(DateTime::<Utc>::from),

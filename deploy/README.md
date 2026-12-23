@@ -369,6 +369,44 @@ Layout:
 | `hub-upgrade <binary> <version>` | upgrades the Bale hub (see "Bale hub: upgrades"). Does nothing and exits 0 when `karb-hub.service` is not installed |
 | `deploy <site> <binary> <label> [version]` | what `deploy.sh onprem` runs: `upgrade`, then `smoke`; a failed smoke runs `rollback`. Exits 4 when the upgrade itself failed (already rolled back), 1 when the smoke failed and was rolled back, 6 when the rollback failed |
 
+### Maintenance mode
+
+The file `/var/lib/karb/<site>/maintenance` closes a site while an upgrade is
+checked. Only root and the site's user can write it. The server looks at it on
+every request, so no restart is needed. While it is there:
+
+- every request answers 503 with `Retry-After: 120`, the header
+  `x-karb-maintenance: on` and one Persian sentence (a plain page for a
+  browser), except `/healthz` (200, `maintenance`) and `/readyz` (as usual);
+- jobs, payment check, reminders, outbox, Bale link polling, engine and the
+  other background writers wait, and run afterwards; the Bale hub asks again
+  for up to 15 minutes;
+- a request with the file's first line in the `x-karb-maintenance` header is
+  served as usual (the smoke test). The line must be at least 32 characters,
+  e.g. `openssl rand -hex 32`; an empty file lets nothing through.
+
+The file must be readable by the site's user (give it the data directory's
+owner, mode 0600).
+
+An upgrade script uses it in this order:
+
+1. hold `flock` on `/usr/local/lib/karb/sites/<site>.upgrade.lock` to the end;
+2. write the file, stop the site, back it up;
+3. write `/usr/local/lib/karb/sites/<site>.upgrading` (root-only): the previous
+   version's path, the pre-upgrade database copy, the new version's path, one
+   per line;
+4. switch the symlink, start, wait for `/readyz`, smoke test with the header;
+5. passed: remove the maintenance file, then the record. Failed: restore the
+   previous version and database first, then remove both.
+
+The unit runs `karb-ctl upgrade-recover <site>` before each start. With the
+lock free (the script is gone: a power cut) and both the file and the record
+there, it puts back the previous version and database and opens the site. A
+file with no record is removed; a record with no file is dropped and the new
+version stays. So a file written by hand lasts only until the next start.
+`karb-ctl status` prints a `MAINTENANCE` line (`"maintenance": true` with
+`--json`) for a closed site.
+
 `/readyz` answers on loopback only, so `karb-ctl` probes
 `http://127.0.0.1:<port>/readyz` with `curl` on the host; it waits up to 60 s
 (`READY_TIMEOUT`).
@@ -1328,7 +1366,8 @@ Register a host:
 ## Health, readiness and status (H0-12, #58)
 
 - `GET /healthz` is public and cheap: `ok` when the process answers and the
-  database reads, 503 otherwise. It writes nothing and returns no details.
+  database reads (`maintenance`, still 200, in maintenance mode), 503
+  otherwise. It writes nothing and returns no details.
   Use it for the proxy's or Traefik's health check.
 - `GET /readyz` answers on loopback only. A request carrying
   `X-Forwarded-For`, `Forwarded` or `X-Real-IP` (anything through the

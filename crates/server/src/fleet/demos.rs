@@ -514,6 +514,7 @@ pub fn spawn_demo_checker(state: &AppState, probe: Arc<dyn DemoProbe>) {
             tick.set_missed_tick_behavior(MissedTickBehavior::Delay);
             loop {
                 tick.tick().await;
+                app.maintenance.open().await;
                 check_demos(&app, probe.as_ref(), app.clock.now()).await;
             }
         }

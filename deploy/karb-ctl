@@ -14,6 +14,7 @@
 #   karb-ctl deploy    <site> <binary> <label> [version]
 #   karb-ctl suspend   <site>
 #   karb-ctl resume    <site>
+#   karb-ctl upgrade-recover <site>   (run by karb@ before each start)
 #   karb-ctl set-host  <site> <host> [--drop-old]
 #   karb-ctl pack-apply <site> <pack> [vars-file|-] [look|-] [sample] [primary=#rrggbb] [accent=#rrggbb]
 #   karb-ctl pack-looks <binary> <pack>
@@ -75,7 +76,7 @@ HUB_SETTLE=${HUB_SETTLE:-8}
 
 die() { echo "karb-ctl: $*" >&2; exit 1; }
 say() { echo "== $*" >&2; }
-usage() { sed -n '2,20p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2; }
+usage() { sed -n '2,21p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2; }
 
 # shellcheck source=/dev/null
 # -r: the backup unit runs backup-files as the site's user.
@@ -115,6 +116,16 @@ site_link() { echo "$KARB_LIB/sites/$1"; }
 # Written by a successful upgrade: the previous version, the pre-upgrade
 # backup and the new version, one per line, for `rollback`.
 previous_file() { echo "$KARB_LIB/sites/$1.previous"; }
+
+# While this file exists the site answers 503 (maintenance mode).
+maintenance_file() { echo "$(data_dir "$1")/maintenance"; }
+# Written by an upgrade that checks the new program in maintenance, before it
+# switches the symlink: previous version, pre-upgrade backup, new version,
+# one per line. Root-only, unlike the maintenance file, which the site's user
+# can write: recovery takes no path from that one.
+upgrade_record() { echo "$KARB_LIB/sites/$1.upgrading"; }
+# Held (flock) for as long as that upgrade runs.
+upgrade_lock() { echo "$KARB_LIB/sites/$1.upgrade.lock"; }
 
 # --- pieces ----------------------------------------------------------------
 
@@ -753,7 +764,7 @@ EOF
 # --- commands --------------------------------------------------------------
 
 cmd_status() {
-	local list site hp host port json=0 objs='' unit ver ready nb cs
+	local list site hp host port json=0 objs='' obj unit ver ready nb cs closed
 	if [[ ${1:-} == --json ]]; then
 		json=1
 		shift
@@ -769,17 +780,23 @@ cmd_status() {
 		ready=$(ready_code "$port")
 		nb=$(newest_backup "$site")
 		cs=$(checked_since "$(backup_dir "$site")")
+		closed=''
+		if [[ -e $(maintenance_file "$site") || -L $(maintenance_file "$site") ]]; then closed=1; fi
 		if ((json)); then
-			objs+=$(jq -nc --arg site "$site" --arg domain "$host" --arg unit "$unit" \
+			obj=$(jq -nc --arg site "$site" --arg domain "$host" --arg unit "$unit" \
 				--arg version "$(base "$ver")" --arg code "$ready" --arg nb "$(base "$nb")" --arg cs "$cs" \
 				'{site: $site, domain: $domain, unit: $unit,
 				  version: (if $version == "-" then null else $version end),
 				  ready: ($code == "200"),
 				  newest_backup: (if $nb == "-" then null else $nb end),
 				  checked_since: (if $cs == "" then null else $cs end)}')
-			objs+=$'\n'
+			if [[ -n $closed ]]; then obj=$(jq -c '. + {maintenance: true}' <<<"$obj"); fi
+			objs+=$obj$'\n'
 		else
 			printf '%-14s %-24s %-10s %-22s %-6s %-28s %s\n' "$site" "$host" "$unit" "$(base "$ver")" "$ready" "$(base "$nb")" "${cs:-none yet}"
+			if [[ -n $closed ]]; then
+				echo "  MAINTENANCE: $site is CLOSED to visitors ($(maintenance_file "$site")). With no upgrade running, restart karb@$site to open it."
+			fi
 		fi
 	done
 	if ((json)); then printf '%s' "$objs" | jq -s .; fi
@@ -1059,6 +1076,36 @@ cmd_resume() {
 	wait_ready "$port" || die "$site did not become ready on :$port; it stays paused (journalctl -u karb@$site)"
 	write_route "$site" "$host" "$port"
 	say "$site resumed on $host"
+}
+
+# Run by karb@<site> before each start. An upgrade that was interrupted (a
+# power cut) left the maintenance file and no one holds its lock: the site
+# goes back to the program and database from before it, and opens. A record
+# with no maintenance file means the new program was already let in.
+cmd_upgrade_recover() {
+	local site=$1 rec mode prev='' pre='' next=''
+	valid_site "$site"
+	rec=$(upgrade_record "$site")
+	mode=$(maintenance_file "$site")
+	[[ -e $rec || -e $mode || -L $mode ]] || return 0
+	lookup "$site" >/dev/null
+	if command -v flock >/dev/null; then
+		mkdir -p "$KARB_LIB/sites"
+		exec 8>"$(upgrade_lock "$site")"
+		# The upgrade is alive: this start is its own.
+		flock -n 8 || return 0
+	fi
+	if [[ -f $rec && (-e $mode || -L $mode) ]]; then
+		{ read -r prev && read -r pre && read -r next; } <"$rec" || die "unreadable $rec; $site stays closed"
+		if [[ $(current_version "$site") == "$next" && $next != "$prev" ]]; then
+			[[ -x $prev && -f $pre ]] || die "$rec points at a missing version or backup; $site stays closed"
+			say "$site: interrupted upgrade: back to $(basename "$prev") and $pre"
+			put_database "$site" "$pre"
+			point "$site" "$prev"
+		fi
+	fi
+	rm -f "$rec" "$mode"
+	say "$site: maintenance ended"
 }
 
 # Snapshots $@ into $SNAP (copy with mode and owner, or an .absent marker).
@@ -1374,7 +1421,7 @@ cmd_hub_upgrade() {
 cmd=$1
 shift
 case $cmd in
-status | provision | upgrade | backup | backup-files | restore | remove | exec | smoke | rollback | deploy | suspend | resume | set-host | pack-apply | pack-looks | pack-flags | hub-status | hub-upgrade) ;;
+status | provision | upgrade | backup | backup-files | restore | remove | exec | smoke | rollback | deploy | suspend | resume | upgrade-recover | set-host | pack-apply | pack-looks | pack-flags | hub-status | hub-upgrade) ;;
 -h | --help | help) usage ;;
 *) usage ;;
 esac
@@ -1389,7 +1436,7 @@ fi
 if [[ $REQUIRE_ROOT == 1 && $(id -u) != 0 ]]; then die "run as root (sudo karb-ctl $cmd ...)"; fi
 
 # One change at a time per host (flock is util-linux; absent on macOS tests).
-if [[ $cmd != status && $cmd != exec && $cmd != smoke && $cmd != pack-apply && $cmd != pack-looks && $cmd != pack-flags && $cmd != hub-status ]] && command -v flock >/dev/null; then
+if [[ $cmd != status && $cmd != exec && $cmd != smoke && $cmd != pack-apply && $cmd != pack-looks && $cmd != pack-flags && $cmd != hub-status && $cmd != upgrade-recover ]] && command -v flock >/dev/null; then
 	mkdir -p "$KARB_LIB"
 	exec 9>"$KARB_LIB/.lock"
 	flock -n 9 || die "another karb-ctl is running"
@@ -1408,6 +1455,7 @@ rollback) (($# == 1)) || usage; cmd_rollback "$@" ;;
 deploy) (($# == 3 || $# == 4)) || usage; cmd_deploy "$@" ;;
 suspend) (($# == 1)) || usage; cmd_suspend "$@" ;;
 resume) (($# == 1)) || usage; cmd_resume "$@" ;;
+upgrade-recover) (($# == 1)) || usage; cmd_upgrade_recover "$@" ;;
 set-host) (($# == 2 || $# == 3)) || usage; cmd_set_host "$@" ;;
 pack-apply) (($# >= 2 && $# <= 7)) || usage; cmd_pack_apply "$@" ;;
 pack-looks) (($# == 2)) || usage; cmd_pack_looks "$@" ;;

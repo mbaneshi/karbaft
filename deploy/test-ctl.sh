@@ -763,6 +763,58 @@ check "damaged: its wal and shm are kept" [ "$(cat "$D"/karb.db-wal.before-*)" =
 check "damaged: says what was not saved and where it is" grep -q "NOT saved: .*$D/karb.db\*.before-" "$T/out"
 check "damaged: the site is ready" [ -f "$T/ready/phi" ]
 
+# --- maintenance mode: status, and recovery of an interrupted upgrade -------------
+mm=$KARB_STATE/karb/alpha/maintenance
+rec=$KARB_LIB/sites/alpha.upgrading
+check "unit recovers before it starts the site" grep -qx 'ExecStartPre=-+/usr/local/sbin/karb-ctl upgrade-recover %i' "$root/deploy/karb.service"
+check "no switch: status says nothing of it" run status alpha
+check "no switch: no maintenance line" not grep -q MAINTENANCE "$T/out"
+echo pass >"$mm"
+check "status shows a closed site" run status alpha
+check "status names it" grep -q 'MAINTENANCE: alpha is CLOSED' "$T/out"
+check "status --json marks it" run status --json alpha
+check "json maintenance true" jq -e '.[0].maintenance == true' "$T/out"
+check "a forgotten file goes at the next start" run upgrade-recover alpha
+check "switch removed" [ ! -e "$mm" ]
+check "no switch: recover does nothing" run upgrade-recover alpha
+check "no switch: recover is silent" [ ! -s "$T/out" ]
+
+# An upgrade as it stands when the power goes: backup, record, new binary.
+old=$(link alpha)
+printf 'SQLite format 3 before\n' >"$T/pre.db"
+cp "$T/v2.bin" "$KARB_LIB/versions/karb-unpassed"
+half_upgrade() {
+	echo pass >"$mm"
+	printf '%s\n%s\n%s\n' "$old" "$T/pre.db" "$KARB_LIB/versions/karb-unpassed" >"$rec"
+	ln -sfn "$KARB_LIB/versions/karb-unpassed" "$KARB_LIB/sites/alpha"
+	echo 'migrated by unpassed' >>"$KARB_STATE/karb/alpha/karb.db"
+}
+half_upgrade
+if command -v flock >/dev/null; then
+	exec 7>"$KARB_LIB/sites/alpha.upgrade.lock"
+	flock -n 7
+	check "a running upgrade is left alone" run upgrade-recover alpha
+	check "still closed, still on the new binary" [ -e "$mm" -a "$(link alpha)" = "$KARB_LIB/versions/karb-unpassed" ]
+	exec 7>&-
+fi
+exec 6>"$KARB_LIB/.lock"
+if command -v flock >/dev/null; then flock -n 6; fi
+check "an interrupted upgrade is undone, whatever other karb-ctl runs" run upgrade-recover alpha
+exec 6>&-
+check "back on the program that passed" [ "$(link alpha)" = "$old" ]
+check "database from before the upgrade" [ "$(db alpha)" = 'SQLite format 3 before' ]
+check "new database kept aside" grep -lq 'migrated by unpassed' "$KARB_STATE/karb/alpha/"karb.db.before-*
+check "site opened" [ ! -e "$mm" -a ! -e "$rec" ]
+
+# Passed and opened, power lost before the record was removed.
+half_upgrade
+rm "$mm"
+check "a record without the switch" run upgrade-recover alpha
+check "keeps the new binary and database" [ "$(link alpha)" = "$KARB_LIB/versions/karb-unpassed" ]
+check "keeps the writes" grep -q 'migrated by unpassed' "$KARB_STATE/karb/alpha/karb.db"
+check "and drops the record" [ ! -e "$rec" ]
+ln -sfn "$old" "$KARB_LIB/sites/alpha"
+
 # --- remove --------------------------------------------------------------------
 check "remove alpha" run remove alpha
 check "alpha unit disabled" grep -q 'disable --now karb@alpha.service' "$T/log"

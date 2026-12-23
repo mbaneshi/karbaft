@@ -17,6 +17,10 @@ LoadCredential=config:/etc/karb/%i.toml
 # named keys_<file>; a bare `key_file = "kavenegar.key"` resolves there. The
 # directory must exist, even empty: karb-ctl creates it.
 LoadCredential=keys:/etc/karb/%i.d
+# An upgrade cut short (a power cut) is undone before the site starts, so it
+# never stays closed: see "Maintenance mode" in deploy/README.md. `+`: as
+# root, outside the sandbox; `-`: a host without it still starts.
+ExecStartPre=-+/usr/local/sbin/karb-ctl upgrade-recover %i
 ExecStart=/usr/local/lib/karb/sites/%i serve --config ${CREDENTIALS_DIRECTORY}/config
 Restart=on-failure
 RestartSec=2
