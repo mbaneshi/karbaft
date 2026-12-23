@@ -6,7 +6,7 @@
 use super::history::{self, ConversationLocks};
 use super::prompt::{CAPPED_REPLY, STOPPED_REPLY, not_queued_note, system_prompt};
 use super::tools::{self, Drafts};
-use super::{ASSISTANT_ROLE, AssistantDeps, MAX_MODEL_CALLS, assistant_role, replay};
+use super::{ASSISTANT_ROLE, AssistantDeps, MAX_MODEL_CALLS, assistant_role, replay, views};
 use crate::alert::AlertSink;
 use crate::approval::ApprovalStore;
 use crate::budget::BudgetGuard;
@@ -24,7 +24,8 @@ use crate::runner::{Ending, EngineDeps, Halted, RunKind, Runner};
 use anyhow::{Context as _, anyhow};
 use async_trait::async_trait;
 use chrono::{DateTime, Utc};
-use karb_core::agent::{ASSISTANT_ORIGIN, Brain};
+use karb_core::agent::answer::{self, Answer};
+use karb_core::agent::{ASSISTANT_ORIGIN, Brain, TurnOptions};
 use karb_core::auth::Actor;
 use karb_core::capability::{AiGate, AiGateError, AiUsage, Message, Role, ToolCall, ToolSpec};
 use karb_core::changeset::Op;
@@ -124,9 +125,11 @@ pub struct TurnOutcome {
     pub changeset_id: Option<String>,
     /// The proposals this turn filed for record changes, in the order asked.
     pub proposal_ids: Vec<String>,
+    /// The view the reply carries: the root node of the checked tree.
+    pub view: Option<Value>,
 }
 
-/// Never the reply.
+/// Never the reply, nor its view.
 impl std::fmt::Debug for TurnOutcome {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("TurnOutcome")
@@ -300,7 +303,7 @@ async fn ensure_held(conn: &mut SqliteConnection, run: &RunRow) -> anyhow::Resul
 
 fn outcome_value(o: TurnOutcome) -> Value {
     json!({"conversation_id": o.conversation_id, "reply": o.reply,
-           "changeset_id": o.changeset_id, "proposal_ids": o.proposal_ids})
+           "changeset_id": o.changeset_id, "proposal_ids": o.proposal_ids, "view": o.view})
 }
 
 fn outcome_of(v: &Value) -> anyhow::Result<TurnOutcome> {
@@ -311,18 +314,27 @@ fn outcome_of(v: &Value) -> anyhow::Result<TurnOutcome> {
         changeset_id: v["changeset_id"].as_str().map(str::to_owned),
         proposal_ids: serde_json::from_value(v["proposal_ids"].clone())
             .context("settled turn proposals")?,
+        view: v.get("view").filter(|view| !view.is_null()).cloned(),
     })
 }
 
 #[async_trait]
 impl RunKind for Chat {
-    async fn tools(&self, ctx: &Ctx, _run: &RunRow) -> anyhow::Result<Vec<ToolSpec>> {
-        Ok(tools::specs(&self.deps, ctx))
+    async fn tools(&self, ctx: &Ctx, run: &RunRow) -> anyhow::Result<Vec<ToolSpec>> {
+        let mut specs = tools::specs(&self.deps, ctx);
+        if views::offered(run) {
+            specs.extend(Answer::specs());
+        }
+        Ok(specs)
     }
 
     async fn opening(&self, run: &RunRow) -> anyhow::Result<Vec<Message>> {
         let brain: Brain = self.deps.settings.get_typed().await?;
-        let mut opening = vec![Message::system(&system_prompt(&brain))];
+        let mut prompt = system_prompt(&brain);
+        if views::offered(run) {
+            prompt = format!("{prompt}\n\n{}", answer::INSTRUCTIONS);
+        }
+        let mut opening = vec![Message::system(&prompt)];
         let seen = run.input["history_seq"].as_i64().unwrap_or(0);
         if seen > 0 {
             let id = field(run, "conversation_id")?;
@@ -336,10 +348,18 @@ impl RunKind for Chat {
     async fn handle(
         &self,
         ctx: &Ctx,
-        _run: &RunRow,
+        run: &RunRow,
         call: &ToolCall,
         earlier: &[StepRecord],
     ) -> anyhow::Result<Option<Value>> {
+        // A view tool is the turn's own: it is taken before the commands.
+        if views::is_view(&call.name)
+            && let Some(mut view) = views::opened(&self.pool, run, owner_of(run)?).await?
+        {
+            views::again(&mut view, &views::answered(earlier)?);
+            // The model reads the kernel's text as it is.
+            return Ok(view.run(call).map(Value::String));
+        }
         // Always answered: no call of this role reaches the command path.
         Ok(Some(tools::handle(&self.deps, ctx, call, earlier).await))
     }
@@ -362,17 +382,33 @@ impl RunKind for Chat {
         new.extend_from_slice(said);
         let model_calls = said.iter().filter(|m| m.role == Role::Assistant).count();
         let tool_calls: usize = said.iter().map(|m| m.tool_calls.len()).sum();
-        if end == Ending::OutOfTurns {
-            new.push(Message::assistant(CAPPED_REPLY));
-        }
-        let mut reply = new.last().map(|m| m.content.clone()).unwrap_or_default();
-
         // A run ended under this worker (its person was switched off) files
         // nothing. Asked again inside the history's write below.
         let mut conn = self.pool.acquire().await?;
         ensure_held(&mut conn, run).await?;
         drop(conn);
         let Drafts { ops, records } = tools::drafts(&self.journal.steps(&run.id).await?)?;
+        // A view needs its text, and a turn that ran out of calls on a view
+        // that never passed says so: the fixed sentence is the stored reply.
+        let queued = !ops.is_empty() || !records.is_empty();
+        let mut view = views::opened(&self.pool, run, owner).await?;
+        if let Some(view) = view.as_mut() {
+            views::again(view, said.iter().flat_map(|m| &m.tool_calls));
+        }
+        let spoke = match end {
+            Ending::Answered => said.last().map(|m| m.content.as_str()),
+            Ending::OutOfTurns => None,
+        };
+        if let Some(fixed) = view.as_ref().and_then(|v| v.fixed_reply(spoke, queued)) {
+            if spoke.is_some() {
+                new.pop();
+            }
+            new.push(Message::assistant(fixed));
+        } else if end == Ending::OutOfTurns {
+            new.push(Message::assistant(CAPPED_REPLY));
+        }
+        let view = view.and_then(Answer::take);
+        let mut reply = new.last().map(|m| m.content.clone()).unwrap_or_default();
         let summary: String = reply.chars().take(SUMMARY_CHARS).collect();
         let changeset_id = self.propose_once(ctx, run, step_no, &summary, ops).await?;
         let (proposal_ids, left) = self.submit(ctx, run, &summary, records).await?;
@@ -388,7 +424,15 @@ impl RunKind for Chat {
         let now = to_db(ctx.clock.now());
         let mut tx = self.pool.begin_with("BEGIN IMMEDIATE").await?;
         ensure_held(&mut tx, run).await?;
-        let seq = history::append(&mut tx, owner, conversation_id, &new, &now).await?;
+        let seq =
+            history::append(&mut tx, owner, conversation_id, &new, view.as_ref(), &now).await?;
+        let mut after = json!({"conversation_id": conversation_id,
+            "model_calls": model_calls, "tool_calls": tool_calls,
+            "changeset_id": changeset_id, "proposal_ids": proposal_ids});
+        if view.is_some() {
+            // That there was a view, never the view.
+            after["view"] = json!(true);
+        }
         eventlog::append(
             &mut tx,
             ctx,
@@ -398,9 +442,7 @@ impl RunKind for Chat {
                 entity_id: conversation_id,
                 event: "agent.turn",
                 before: None,
-                after: Some(json!({"conversation_id": conversation_id,
-                    "model_calls": model_calls, "tool_calls": tool_calls,
-                    "changeset_id": changeset_id, "proposal_ids": proposal_ids})),
+                after: Some(after),
                 changed: None,
             },
         )
@@ -427,6 +469,7 @@ impl RunKind for Chat {
             reply,
             changeset_id,
             proposal_ids,
+            view,
         }))
     }
 
@@ -607,7 +650,7 @@ impl Assistant {
     }
 
     /// Whether a kill switch stops the assistant now.
-    pub async fn paused(&self) -> anyhow::Result<bool> {
+    async fn paused(&self) -> anyhow::Result<bool> {
         let decision = self
             .inner
             .control
@@ -633,8 +676,26 @@ impl Assistant {
         conversation_id: Option<&str>,
         text: &str,
     ) -> Result<TurnOutcome, ChatError> {
+        self.chat_with(owner, conversation_id, text, TurnOptions::default())
+            .await
+    }
+
+    /// [`Assistant::chat`] for a caller that says what it can do with the
+    /// reply: `options.views` offers the turn the tools that put a view
+    /// under it.
+    pub async fn chat_with(
+        &self,
+        owner: &Actor,
+        conversation_id: Option<&str>,
+        text: &str,
+        options: TurnOptions,
+    ) -> Result<TurnOutcome, ChatError> {
         self.door(owner, conversation_id).await?;
-        match self.start(owner, conversation_id, text, None).await? {
+        let views = options.views.as_ref().map(views::stored);
+        match self
+            .start(owner, conversation_id, text, None, views)
+            .await?
+        {
             Claim::New(lease) => self.work(lease).await,
             // A run with no key is always new.
             _ => Err(ChatError::Other(anyhow!("a new chat run was not claimed"))),
@@ -676,6 +737,7 @@ impl Assistant {
                         reply: STOPPED_REPLY.to_owned(),
                         changeset_id: None,
                         proposal_ids: Vec::new(),
+                        view: None,
                     });
                 }
                 return Err(ChatError::TurnInProgress);
@@ -689,7 +751,11 @@ impl Assistant {
                 self.door(owner, conversation_id).await?;
             }
         }
-        match self.start(owner, conversation_id, text, Some(key)).await? {
+        // A chat client shows text only: the turn is offered no view tool.
+        match self
+            .start(owner, conversation_id, text, Some(key), None)
+            .await?
+        {
             Claim::New(lease) | Claim::Resume(lease) => self.work(lease).await,
             Claim::Done(run) => replay::chat_turn(&inner.chat.pool, &run, &owner.sub)
                 .await?
@@ -732,6 +798,7 @@ impl Assistant {
         conversation_id: Option<&str>,
         text: &str,
         key: Option<String>,
+        views: Option<Value>,
     ) -> Result<Claim, ChatError> {
         let inner = &self.inner;
         let ctx = Ctx {
@@ -743,6 +810,11 @@ impl Assistant {
         };
         let conversation_id = conversation_id.map_or_else(|| ctx.ids.new_id(), str::to_owned);
         let source = if key.is_some() { "bot" } else { "dashboard" };
+        let mut input = json!({"conversation_id": conversation_id, "text": text,
+            "source": source});
+        if let Some(views) = views {
+            input[views::INPUT] = views;
+        }
         let claim = inner
             .runs
             .start_claimed(
@@ -753,8 +825,7 @@ impl Assistant {
                         pack: "assistant".to_owned(),
                         config_hash: inner.hash.0.clone(),
                         code_version: env!("CARGO_PKG_VERSION").to_owned(),
-                        input: json!({"conversation_id": conversation_id, "text": text,
-                            "source": source}),
+                        input,
                         max_turns: MAX_MODEL_CALLS,
                         budget_usd_micros: 0,
                     },
@@ -987,7 +1058,7 @@ mod tests {
     async fn a_run_ended_under_its_worker_files_nothing() {
         let dir = tempfile::tempdir().unwrap();
         let (a, pool, owner) = assistant(dir.path()).await;
-        let Claim::New(lease) = a.start(&owner, None, "salam", None).await.unwrap() else {
+        let Claim::New(lease) = a.start(&owner, None, "salam", None, None).await.unwrap() else {
             panic!("not claimed");
         };
         let run = a.inner.runs.get(&lease.run_id).await.unwrap().unwrap();
@@ -1025,7 +1096,7 @@ mod tests {
     async fn settle_run_twice_at_once_files_once() {
         let dir = tempfile::tempdir().unwrap();
         let (a, pool, owner) = assistant(dir.path()).await;
-        let Claim::New(lease) = a.start(&owner, None, "salam", None).await.unwrap() else {
+        let Claim::New(lease) = a.start(&owner, None, "salam", None, None).await.unwrap() else {
             panic!("not claimed");
         };
         let journal = &a.inner.chat.journal;

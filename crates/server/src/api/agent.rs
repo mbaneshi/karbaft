@@ -16,7 +16,7 @@ use karb_core::{
     ctx::Ctx,
     policy::Decision,
 };
-use karb_engine::{ChatError, TurnOutcome};
+use karb_engine::TurnOutcome;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
@@ -161,26 +161,14 @@ async fn chat(
         .await
         .map_err(|e| Problem::internal(&e))?
     {
-        // A turn that can draw a view stays on the kernel's path: the view
-        // tools are not the engine's yet. The kill switches still stop it.
-        if options.views.is_none() {
-            let out = engine_turn(&state, user, input.conversation_id, text).await?;
-            return Ok(Json(json!({
-                "conversation_id": out.conversation_id,
-                "reply": out.reply,
-                "changeset_id": out.changeset_id,
-                "proposal_ids": out.proposal_ids,
-                "view": null,
-            })));
-        }
-        if state
-            .assistant
-            .paused()
-            .await
-            .map_err(|e| Problem::internal(&e))?
-        {
-            return Err(ChatError::Paused.into());
-        }
+        let out = engine_turn(&state, user, input.conversation_id, text, options).await?;
+        return Ok(Json(json!({
+            "conversation_id": out.conversation_id,
+            "reply": out.reply,
+            "changeset_id": out.changeset_id,
+            "proposal_ids": out.proposal_ids,
+            "view": out.view,
+        })));
     }
     let ctx = Ctx {
         lang: None,
@@ -206,11 +194,12 @@ async fn engine_turn(
     user: Actor,
     conversation_id: Option<String>,
     text: String,
+    options: agent::TurnOptions,
 ) -> Result<TurnOutcome, Problem> {
     let assistant = state.assistant.clone();
     let turn = tokio::spawn(async move {
         assistant
-            .chat(&user, conversation_id.as_deref(), &text)
+            .chat_with(&user, conversation_id.as_deref(), &text, options)
             .await
     });
     match turn.await {

@@ -1,11 +1,10 @@
 //! The chat's HTTP contract on the engine (issue #834, package G): the
 //! suites below run a second time here with the site's switch on. Each one's
 //! setup turns it on when it finds itself inside this file.
-//!
-//! `agent_answers.rs` is not here: a turn that can draw a view stays on the
-//! kernel's path whatever the switch says.
 #![allow(clippy::duplicate_mod)]
 
+#[path = "agent_answers.rs"]
+mod agent_answers;
 #[path = "agent_api.rs"]
 mod agent_api;
 #[path = "binding_action.rs"]

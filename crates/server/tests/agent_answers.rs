@@ -74,6 +74,16 @@ async fn setup() -> T {
     )
     .await
     .unwrap();
+    // `assistant_parity` runs this file again with the site's switch on.
+    if module_path!().starts_with("assistant_parity") {
+        sqlx::query(
+            "INSERT INTO engine_control (key, value, set_by, set_at)
+             VALUES ('assistant', 1, 'test', '2026-12-22T00:00:00.000Z')",
+        )
+        .execute(&state.pool)
+        .await
+        .unwrap();
+    }
     let pw = password();
     create_user(&state.pool, "owner", &pw, "admin")
         .await

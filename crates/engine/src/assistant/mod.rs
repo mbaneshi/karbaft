@@ -1,11 +1,8 @@
 //! The dashboard chat and the Bale bot as runs of the engine (issue #834,
 //! package G). Nothing the assistant asks for runs: a page edit is simulated
 //! and drafted, a record change is dry-run and proposed, and the one settle
-//! step files them.
-//!
-//! Not here: the views a dashboard reply may carry (`views` on the chat
-//! request) need `agent::answer`, which the kernel does not export. The
-//! server keeps those turns on the kernel's path.
+//! step files them. A turn whose caller can draw a view is also offered the
+//! kernel's two view tools, and its reply may carry a view.
 
 mod history;
 mod prompt;
@@ -13,6 +10,7 @@ mod replay;
 mod sweep;
 mod tools;
 mod turn;
+mod views;
 
 use crate::config::AgentDef;
 use karb_core::agent::RecordProposals;
