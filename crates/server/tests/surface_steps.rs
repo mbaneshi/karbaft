@@ -139,22 +139,24 @@ async fn a_box_takes_each_shadow_step() {
     let css = css_of(json!([
         boxed("a", json!({"shadow": "none"})),
         boxed("b", json!({"shadow": "soft"})),
-        boxed("c", json!({"shadow": "lifted"})),
+        boxed("c", json!({"shadow": "deep"})),
     ]))
     .await;
     for want in [
         r#".l-box[data-shadow="none"]{box-shadow:none}"#,
-        r#".l-box[data-shadow="soft"]{box-shadow:0 .25rem .75rem -.25rem var(--color-overlay-scrim)}"#,
-        r#".l-box[data-shadow="lifted"]{box-shadow:var(--shadow-overlay)}"#,
+        r#".l-box[data-shadow="soft"]{box-shadow:0 .25rem .75rem -.25rem var(--color-overlay-scrim),var(--shadow-edge,0 0 #0000)}"#,
+        r#"@media (prefers-color-scheme:dark){html:not([data-color-mode='light']) .l-box[data-shadow="soft"]{--shadow-edge:0 0 0 1px color-mix(in srgb,var(--color-text-default) 14%,transparent)}}"#,
+        r#"html[data-color-mode='dark'] .l-box[data-shadow="deep"]{--shadow-edge:0 0 0 1px color-mix(in srgb,var(--color-text-default) 14%,transparent)}"#,
+        r#".l-box[data-shadow="deep"]{box-shadow:var(--shadow-overlay),var(--shadow-edge,0 0 #0000)}"#,
         r#"@media (forced-colors:active){.l-box[data-shadow="soft"]{outline:1px solid CanvasText}}"#,
     ] {
         assert!(css.contains(want), "{want}\n{css}");
     }
     assert!(!css.contains("--shadow-ink"), "only a hard shadow has ink");
-    let t = setup(page(json!([boxed("a", json!({"shadow": "lifted"}))]))).await;
+    let t = setup(page(json!([boxed("a", json!({"shadow": "deep"}))]))).await;
     t.set_theme(json!({})).await;
     let html = t.html().await;
-    assert!(html.contains(r#"data-shadow="lifted""#));
+    assert!(html.contains(r#"data-shadow="deep""#));
     assert!(
         html.contains("--shadow-overlay:"),
         "the token the rule names"
@@ -188,7 +190,7 @@ async fn glow_keeps_the_shadow_and_alone_is_unchanged() {
         json!({"shadow": "soft", "hover": "glow"})
     )]))
     .await;
-    let want = "[data-shadow]:hover{box-shadow:0 0 0 2px var(--color-accent-edge),0 .25rem .75rem -.25rem var(--color-overlay-scrim)}";
+    let want = "[data-shadow]:hover{box-shadow:0 0 0 2px var(--color-accent-edge),0 .25rem .75rem -.25rem var(--color-overlay-scrim),var(--shadow-edge,0 0 #0000)}";
     assert!(both.contains(want), "{both}");
     let alone = css_of(json!([boxed("a", json!({"hover": "glow"}))])).await;
     assert!(alone.contains(

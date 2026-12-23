@@ -1749,7 +1749,7 @@ async fn the_style_schema_the_assistant_sees_lists_every_step() {
     assert!(
         seen[0].messages[0]
             .content
-            .contains("A box may take a shadow (soft, lifted, hard, none)")
+            .contains("A box may take a shadow (soft, deep, hard, none)")
     );
 }
 

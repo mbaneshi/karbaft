@@ -55,7 +55,7 @@ const steps = (shadows: boolean) => {
 		{
 			blocks: [
 				box('soft', s('soft')),
-				box('lifted', s('lifted', { hover: 'grow' })),
+				box('deep', s('deep', { hover: 'grow' })),
 				box('hard', s('hard', { hover: 'glow' })),
 				box('flat', s('none'), 'card'),
 				box('under', s('soft', { hover: 'underline' })),
@@ -164,7 +164,7 @@ for (const mode of ['light', 'dark'] as const)
 				expect(await rects(page), `${id}: a shadow moves nothing`).toEqual(before);
 				const [scroll, inner] = await page.evaluate(() => [document.documentElement.scrollWidth, window.innerWidth]);
 				expect(scroll, `${id}: nothing scrolls sideways`).toBeLessThanOrEqual(inner);
-				for (const name of ['soft', 'lifted', 'hard']) expect(await style(page, `#${name}`, 'box-shadow'), `${id}: ${name}`).not.toBe('none');
+				for (const name of ['soft', 'deep', 'hard']) expect(await style(page, `#${name}`, 'box-shadow'), `${id}: ${name}`).not.toBe('none');
 				expect(await style(page, '#flat', 'box-shadow'), `${id}: none takes the card's shadow`).toBe('none');
 				if (id === 'karbaft') await expect(page).toHaveScreenshot(`surface-${mode}-${width}.png`, { fullPage: true });
 				const axe = await new AxeBuilder({ page }).analyze();
@@ -213,8 +213,26 @@ test('underline and bar show to the pointer and the keyboard', async ({ browser 
 	}
 });
 
+test('soft and deep draw a lighter edge in dark mode only', async ({ browser }) => {
+	for (const id of BRANDS) {
+		for (const [mode, forced, edged] of [
+			['light', '', false],
+			['dark', '', true],
+			['light', 'dark', true],
+			['dark', 'light', false]
+		] as const) {
+			const { context, page } = await open(browser, id, 'surface', { mode });
+			if (forced) await page.evaluate((m) => (document.documentElement.dataset.colorMode = m), forced);
+			for (const name of ['soft', 'deep'])
+				// The edge is the only ring with no offset, no blur and a 1px spread.
+				expect((await style(page, `#${name}`, 'box-shadow')).includes('0px 0px 0px 1px'), `${id} ${mode} forced ${forced}: ${name}`).toBe(edged);
+			await context.close();
+		}
+	}
+});
+
 test('forced colours give a shadowed box an edge', async ({ browser }) => {
 	const { context, page } = await open(browser, 'karbaft', 'surface', { forced: true });
-	for (const name of ['soft', 'lifted', 'hard']) expect(await style(page, `#${name}`, 'outline-style')).toBe('solid');
+	for (const name of ['soft', 'deep', 'hard']) expect(await style(page, `#${name}`, 'outline-style')).toBe('solid');
 	await context.close();
 });

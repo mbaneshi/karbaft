@@ -1598,7 +1598,7 @@ async fn the_style_schema_the_assistant_sees_lists_every_step() {
             .contains("enter (fade, rise, zoom) and hover (lift, glow, grow)")
     );
     assert!(system.contains("hover underline or bar marks the link"));
-    assert!(system.contains("A box may take a shadow (soft, lifted, hard, none)"));
+    assert!(system.contains("A box may take a shadow (soft, deep, hard, none)"));
 }
 
 // Arranging a page (UI primitives stage 5b-2, #670).

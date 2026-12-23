@@ -128,8 +128,8 @@ steps!(
 );
 // A box's shadow: `none` also removes the one a look gives it.
 steps!(
-    #[schemars(extend("x-labels" = ["بدون سایه", "ملایم", "بلند", "سخت"]))]
-    Shadow { None = "none", Soft = "soft", Lifted = "lifted", Hard = "hard" }
+    #[schemars(extend("x-labels" = ["بدون سایه", "ملایم", "عمیق", "سخت"]))]
+    Shadow { None = "none", Soft = "soft", Deep = "deep", Hard = "hard" }
 );
 // A text node's size (#670 package 1): the type steps, and `2xl` between
 // `xl` and `display`.

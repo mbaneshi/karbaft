@@ -74,8 +74,8 @@ pub fn block_steps(st: &Style) -> Vec<(&'static str, &'static str)> {
 fn shadow_value(step: &str) -> Option<&'static str> {
     Some(match step {
         "none" => "none",
-        "soft" => "0 .25rem .75rem -.25rem var(--color-overlay-scrim)",
-        "lifted" => "var(--shadow-overlay)",
+        "soft" => "0 .25rem .75rem -.25rem var(--color-overlay-scrim),var(--shadow-edge,0 0 #0000)",
+        "deep" => "var(--shadow-overlay),var(--shadow-edge,0 0 #0000)",
         "hard" => "calc(var(--shadow-end) * .375rem) .375rem 0 var(--shadow-ink)",
         _ => return None,
     })
@@ -94,6 +94,18 @@ fn shadow_rules(step: &str, sel: &str) -> Option<Vec<String>> {
     out.push(format!(
         "@media (forced-colors:active){{{sel}{{outline:1px solid CanvasText}}}}"
     ));
+    // A dark shadow gives almost no depth on a dark page: a faint lighter
+    // edge does, in dark mode only, chosen by the system or the visitor.
+    if step == "soft" || step == "deep" {
+        let edge =
+            "--shadow-edge:0 0 0 1px color-mix(in srgb,var(--color-text-default) 14%,transparent)";
+        out.extend([
+            format!(
+                "@media (prefers-color-scheme:dark){{html:not([data-color-mode='light']) {sel}{{{edge}}}}}"
+            ),
+            format!("html[data-color-mode='dark'] {sel}{{{edge}}}"),
+        ]);
+    }
     if step == "hard" {
         out.extend([
             format!("{sel}{{--shadow-end:1;--shadow-ink:var(--color-text-default)}}"),
