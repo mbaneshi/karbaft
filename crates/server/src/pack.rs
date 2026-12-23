@@ -1232,6 +1232,7 @@ pub fn arrange(pack: &mut Pack, vars: &PackVars) -> anyhow::Result<Vec<String>> 
                     key: format!("{provider}-{day}-{}", start.replace(':', "")),
                     data: json!({"provider": format!("@{provider}"), "weekday": day,
                                  "start": start, "end": end}),
+                    new_site_only: false,
                 });
             }
         }
