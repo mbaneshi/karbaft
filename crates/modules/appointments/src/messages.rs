@@ -199,13 +199,28 @@ pub(crate) async fn queue_cancelled(
     Ok(())
 }
 
-/// Queues the day-before reminder.
+/// Queues the day-before reminder of booking `id`, and records what it was
+/// written for, so that [`crate::reminder_check`] can ask again before it goes.
 pub(crate) async fn queue_reminder(
     tx: &mut Tx,
     ctx: &Ctx,
+    id: &str,
     booking: &Value,
 ) -> Result<(), CommandError> {
     let f = facts(tx.conn(), booking).await?;
+    if f.mobile.is_empty() {
+        return Ok(());
+    }
     let body = reminder_sms(&f.service, &f.day, &f.time, &f.code);
-    to_patient(tx, ctx, &f, &body).await
+    let queued = outbox::enqueue_checked(tx.conn(), ctx, "appointments", "sms", &f.mobile, &body)
+        .await
+        .map_err(other)?;
+    sqlx::query("INSERT INTO appointments_queued (outbox_id, booking, start_at) VALUES (?, ?, ?)")
+        .bind(queued)
+        .bind(id)
+        .bind(booking["start_at"].as_str().unwrap_or_default())
+        .execute(tx.conn())
+        .await
+        .map_err(other)?;
+    Ok(())
 }

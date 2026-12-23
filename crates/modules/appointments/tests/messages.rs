@@ -3,6 +3,9 @@
 //! through the outbox; nothing is sent in a test.
 
 use chrono::{DateTime, Utc};
+use karb_core::capability::{Capabilities, FakeSms};
+use karb_core::clock::FixedClock;
+use karb_core::outbox;
 use karb_core::sdk::testkit::TestSite as Site;
 use karb_core::sdk::{Actor, ActorKind, Value, json, sqlx};
 use karb_module_appointments::Appointments;
@@ -532,4 +535,84 @@ async fn low_slots_alert_respects_owner_alert_none() {
     .await;
     assert_eq!(run_due(&s, at(12, "08:00")).await["slot_alerts"], 0);
     assert!(s.outbox().await.is_empty());
+}
+
+/// One delivery pass at `when`, with the module's check; the reminders that
+/// left, and the reasons of those dropped.
+async fn deliver(s: &Site, when: DateTime<Utc>) -> (usize, Vec<String>) {
+    let sms = std::sync::Arc::new(FakeSms::default());
+    let caps = Capabilities::default().with_sms(sms.clone());
+    let checks = s.delivery_checks();
+    outbox::run_due_checked(s.pool(), &caps, &FixedClock(when), 50, &checks)
+        .await
+        .unwrap();
+    let reminders = (sms.sent.lock().unwrap().iter())
+        .filter(|m| m.1.starts_with("یادآوری"))
+        .count();
+    let dropped: Vec<String> =
+        sqlx::query_scalar("SELECT last_error FROM outbox WHERE status = 'failed' ORDER BY rowid")
+            .fetch_all(s.pool())
+            .await
+            .unwrap();
+    (reminders, dropped)
+}
+
+/// A booking whose reminder is queued and not yet sent.
+async fn reminder_waiting(s: &Site) -> (Clinic, String) {
+    let c = clinic(s).await;
+    let (id, _) = book_as_visitor(s, &c, now()).await;
+    assert_eq!(run_due(s, at(15, "18:00")).await["reminded"], 1);
+    (c, id)
+}
+
+#[tokio::test]
+async fn an_unchanged_booking_is_reminded_exactly_once() {
+    let s = site().await;
+    reminder_waiting(&s).await;
+    assert_eq!(deliver(&s, at(15, "18:01")).await, (1, vec![]));
+    assert_eq!(deliver(&s, at(15, "18:30")).await, (0, vec![]));
+}
+
+#[tokio::test]
+async fn a_booking_cancelled_while_the_reminder_waits_gets_none() {
+    let s = site().await;
+    let (_, id) = reminder_waiting(&s).await;
+    s.run_at(
+        s.owner(),
+        "appointment.set_status",
+        json!({"booking": id, "status": "cancelled"}),
+        at(15, "18:00"),
+    )
+    .await
+    .unwrap();
+    let (sent, dropped) = deliver(&s, at(15, "18:01")).await;
+    assert_eq!(sent, 0);
+    assert_eq!(dropped, ["یادآوری فرستاده نشد: نوبت لغو شده است"]);
+}
+
+#[tokio::test]
+async fn a_booking_moved_while_the_reminder_waits_gets_none_with_the_old_hour() {
+    let s = site().await;
+    let (_, id) = reminder_waiting(&s).await;
+    s.run_at(
+        s.owner(),
+        "appointment.reschedule",
+        json!({"booking": id, "start": at(16, "11:00").to_rfc3339(), "idempotency_key": "m1"}),
+        at(15, "18:00"),
+    )
+    .await
+    .unwrap();
+    let (sent, dropped) = deliver(&s, at(15, "18:01")).await;
+    assert_eq!((sent, dropped.len()), (0, 1), "{dropped:?}");
+}
+
+#[tokio::test]
+async fn a_reminder_that_is_late_is_not_sent() {
+    for when in [at(16, "08:00"), at(16, "10:30")] {
+        let s = site().await;
+        reminder_waiting(&s).await;
+        let (sent, dropped) = deliver(&s, when).await;
+        assert_eq!(sent, 0);
+        assert_eq!(dropped, ["یادآوری فرستاده نشد: وقت آن گذشته است"]);
+    }
 }
