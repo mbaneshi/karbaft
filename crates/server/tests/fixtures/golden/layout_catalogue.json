@@ -449,6 +449,7 @@
           "label": {
             "description": "What a screen reader says for it; without one the icon is decoration.",
             "maxLength": 80,
+            "minLength": 1,
             "type": [
               "string",
               "null"
@@ -472,7 +473,6 @@
               "chat",
               "chat-text",
               "check",
-              "check-circle",
               "chevron-down",
               "chevron-end",
               "chevron-start",

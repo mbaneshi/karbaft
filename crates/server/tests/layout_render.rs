@@ -867,6 +867,7 @@ async fn an_icon_draws_one_of_the_shared_set_and_nothing_else() {
         json!({"name": "<svg onload=x>"}),
         json!({"name": "check", "src": "/media/abc"}),
         json!({}),
+        json!({"name": "check", "label": ""}),
     ] {
         let page = json!({
             "slug": "b", "title": "ب", "published": true,
@@ -874,5 +875,104 @@ async fn an_icon_draws_one_of_the_shared_set_and_nothing_else() {
         });
         let errors = <karb_core::site::Page as karb_core::entity::Entity>::check(&page);
         assert!(!errors.is_empty(), "{bad} was accepted");
+    }
+}
+
+/// An icon that points a way is turned over only in a right-to-left page: the
+/// mark is on the drawing in both, and the one rule that mirrors it asks for
+/// `dir="rtl"`. A drawing that points nowhere carries no mark.
+#[tokio::test]
+async fn a_mirrored_icon_turns_in_right_to_left_pages_only() {
+    let blocks = vec![
+        leaf("i0", "icon", json!({"name": "arrow-forward"})),
+        leaf("i1", "icon", json!({"name": "chevron-end"})),
+        leaf("i2", "icon", json!({"name": "check"})),
+    ];
+    let t = setup(section(blocks)).await;
+    let languages = json!({"base": "fa", "enabled": ["en"]});
+    t.run(
+        "settings.update",
+        json!({"group": "languages", "version": 0, "value": languages}),
+    )
+    .await;
+    let site = json!({"name": "کلینیک", "tagline": "", "primary_color": "#16235A",
+                      "show_tagline": true});
+    t.run(
+        "settings.update",
+        json!({"group": "site", "version": 0, "value": site}),
+    )
+    .await;
+    for (target, fields) in [
+        ("site", json!({"name": "The Clinic"})),
+        ("chrome", json!({})),
+    ] {
+        t.run(
+            "translation.set",
+            json!({"target_type": "settings", "target_id": target, "lang": "en",
+                   "fields": fields, "published": true}),
+        )
+        .await;
+    }
+    // A second language goes live once the home page is translated too.
+    let words = json!([{"id": "t1", "type": "text", "props": {"markdown": "سلام"}}]);
+    let home = t
+        .page("home", json!({"sections": [{"blocks": words}]}))
+        .await;
+    t.run(
+        "translation.set",
+        json!({"target_type": "page", "target_id": home, "lang": "en",
+               "fields": {"title": "Home", "block:t1/markdown": "Hello"}, "published": true}),
+    )
+    .await;
+    let id: String =
+        sqlx::query_scalar("SELECT id FROM site_page WHERE json_extract(data, '$.slug') = 'a'")
+            .fetch_one(&t.state.pool)
+            .await
+            .unwrap();
+    t.run(
+        "translation.set",
+        json!({"target_type": "page", "target_id": id, "lang": "en",
+               "fields": {"title": "Icons"}, "published": true}),
+    )
+    .await;
+    for (uri, dir) in [("/a", "rtl"), ("/en/a", "ltr")] {
+        let html = t.html(uri).await;
+        assert!(html.contains(&format!("dir=\"{dir}\"")), "{uri}");
+        assert!(html.contains("[dir=\"rtl\"] .icon-flip { transform: scaleX(-1); }"));
+        assert!(!html.contains("[dir=\"ltr\"] .icon-flip"));
+        let main = main_of(&html);
+        // `chevron-end` is drawn already pointing the right-to-left way and
+        // carries no mark: in a left-to-right page it points to the start.
+        for (name, class) in [
+            ("arrow-forward", "icon icon-flip"),
+            ("chevron-end", "icon"),
+            ("check", "icon"),
+        ] {
+            let use_ = format!("<use href=\"/static/icons.svg#{name}\">");
+            let at = main
+                .find(&use_)
+                .unwrap_or_else(|| panic!("{uri} {name}: {main}"));
+            let svg = &main[main[..at].rfind("<svg").unwrap()..at];
+            assert!(
+                svg.starts_with(&format!("<svg class=\"{class}\" ")),
+                "{uri} {svg}"
+            );
+        }
+    }
+}
+
+/// Every name the icon block offers must be a symbol of the sprite the site
+/// serves, or a saved page would draw nothing.
+#[tokio::test]
+async fn every_name_the_icon_block_offers_is_in_the_sprite() {
+    let t = setup(section(vec![])).await;
+    let sprite = t.html("/static/icons.svg").await;
+    let icon = karb_core::site::block_def("icon").expect("the icon block");
+    let schema = serde_json::to_value(&icon.schema).unwrap();
+    let names = schema["properties"]["name"]["enum"].as_array().unwrap();
+    assert!(!names.is_empty());
+    for name in names {
+        let id = format!("id=\"{}\"", name.as_str().unwrap());
+        assert!(sprite.contains(&id), "{id}");
     }
 }
