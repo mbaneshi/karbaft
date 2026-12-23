@@ -523,12 +523,14 @@ async fn a_sector_page_reads_its_numbers_from_the_store() {
     // Totals 1500 and 200: the upper middle is 1500.
     assert_eq!(
         data["fee"],
-        json!({"median": 1500, "licences": 2, "by_city": 0})
+        json!({"median": 1500, "median_text": "۱٬۵۰۰", "licences": 2, "by_city": 0,
+               "unreadable": 0})
     );
-    assert_eq!(data["fewest"][0]["href"], "/licenses/2");
-    // A fee is not a requirement; the one document is.
-    assert_eq!(data["fewest"][0]["requirements"], 0);
-    assert_eq!(data["fewest"][1]["requirements"], 1);
+    // Licence 2 lists no requirement (a fee is not one): not known, not zero.
+    assert_eq!(data["unknown_requirements"], 1);
+    assert_eq!(data["fewest"].as_array().unwrap().len(), 1);
+    assert_eq!(data["fewest"][0]["href"], "/licenses/1");
+    assert_eq!(data["fewest"][0]["requirements"], 1);
     assert_eq!(data["fastest"], json!([]));
 }
 

@@ -148,8 +148,11 @@ pub fn sector_page(read: &mut Read, input: PageInput) -> PageFuture<'_> {
             },
             "documents": asked("document"), "checks": asked("inquiry"),
             "median_requirements": computed.median_requirements,
-            "fee": {"median": computed.fee.median, "licences": computed.fee.licences,
-                    "by_city": computed.fee.by_city},
+            "unknown_requirements": computed.unknown_requirements,
+            "fee": {"median": computed.fee.median,
+                    "median_text": computed.fee.median.map(grouped),
+                    "licences": computed.fee.licences, "by_city": computed.fee.by_city,
+                    "unreadable": computed.fee.unreadable},
             "fastest": table(&computed.fastest), "slowest": table(&computed.slowest),
             "fewest": table(&computed.fewest),
             "families": computed.families.iter()
@@ -213,6 +216,19 @@ async fn computed(read: &mut Read, slug: &str) -> Result<summary::Summary, sqlx:
         })
         .collect();
     Ok(summary::summarize(&rows, &costs))
+}
+
+/// "1650000" as «۱٬۶۵۰٬۰۰۰».
+fn grouped(n: i64) -> String {
+    let digits = n.to_string();
+    let mut out = String::new();
+    for (i, c) in digits.chars().enumerate() {
+        if i > 0 && (digits.len() - i).is_multiple_of(3) {
+            out.push('٬');
+        }
+        out.push(char::from_u32(0x06F0 + u32::from(c) - u32::from('0')).unwrap_or(c));
+    }
+    out
 }
 
 fn table(rows: &[SummaryRow]) -> Vec<Value> {

@@ -3,7 +3,7 @@
 //! licences. Pure; a sector page passes its sector's licences. Medians are
 //! the finder's (the upper one when the count is even).
 
-use crate::search::sort_key;
+use crate::search::{normalize_fa, sort_key};
 use crate::sectors::median;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -37,11 +37,14 @@ pub struct CostRow {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Fee {
-    /// The middle total of the licences that state one.
+    /// The middle of the licences' totals; a total is every cost row of one
+    /// licence added up. A stated zero counts.
     pub median: Option<i64>,
     pub licences: i64,
     /// Left out because their fee differs by city.
     pub by_city: i64,
+    /// Left out because one of their cost rows states no readable amount.
+    pub unreadable: i64,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -53,7 +56,10 @@ pub struct Family {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Summary {
+    /// Over the licences whose requirements are known.
     pub median_requirements: Option<i64>,
+    /// Licences with no requirement listed: not known, so not counted as zero.
+    pub unknown_requirements: i64,
     pub fee: Fee,
     pub fastest: Vec<SummaryRow>,
     /// Empty when fewer than two licences state a time.
@@ -64,18 +70,32 @@ pub struct Summary {
 
 /// A cost row that applies only in some places.
 fn by_city(label: &str) -> bool {
+    let label = normalize_fa(label);
     ["کلانشهر", "کلان شهر", "سایر شهر", "مناطق محروم"]
         .iter()
         .any(|w| label.contains(w))
 }
 
-/// "1,650,000" (the unit is not stated by the portal); `None` when unusable.
+/// "1,650,000" or "۵۰۰" (the unit is not stated by the portal); «رایگان» is
+/// zero. `None` for anything else.
 fn amount(text: &str) -> Option<i64> {
+    let text = text.trim();
+    if text == "رایگان" {
+        return Some(0);
+    }
     let digits: String = text
         .chars()
-        .filter(|c| !matches!(c, ',' | '،') && !c.is_whitespace())
+        .filter(|c| !matches!(c, ',' | '،' | '٬' | '\u{200c}') && !c.is_whitespace())
+        .map(|c| match c {
+            '۰'..='۹' => char::from(b'0' + (c as u32 - 0x06F0) as u8),
+            '٠'..='٩' => char::from(b'0' + (c as u32 - 0x0660) as u8),
+            other => other,
+        })
         .collect();
-    digits.parse::<i64>().ok().filter(|n| *n > 0)
+    if digits.is_empty() || !digits.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    digits.parse().ok()
 }
 
 fn fee(rows: &[SummaryRow], costs: &[CostRow]) -> Fee {
@@ -86,21 +106,24 @@ fn fee(rows: &[SummaryRow], costs: &[CostRow]) -> Fee {
         .filter(|c| by_city(&c.label))
         .map(|c| c.license_id.as_str())
         .collect();
-    let mut totals: BTreeMap<&str, i64> = BTreeMap::new();
+    // `None` once one part of a licence's fee cannot be read: a sum of the
+    // rest would be less than what is asked.
+    let mut totals: BTreeMap<&str, Option<i64>> = BTreeMap::new();
     for c in in_set {
         if cities.contains(c.license_id.as_str()) {
             continue;
         }
-        if let Some(n) = c.amount.as_deref().and_then(amount) {
-            let total = totals.entry(c.license_id.as_str()).or_default();
-            *total = total.saturating_add(n);
-        }
+        let part = c.amount.as_deref().and_then(amount);
+        let total = totals.entry(c.license_id.as_str()).or_insert(Some(0));
+        *total = total.zip(part).map(|(t, n)| t.saturating_add(n));
     }
-    let totals: Vec<i64> = totals.into_values().collect();
+    let unreadable = totals.values().filter(|t| t.is_none()).count();
+    let totals: Vec<i64> = totals.into_values().flatten().collect();
     Fee {
         median: median(&totals),
         licences: totals.len() as i64,
         by_city: cities.len() as i64,
+        unreadable: unreadable as i64,
     }
 }
 
@@ -139,14 +162,13 @@ pub fn summarize(rows: &[SummaryRow], costs: &[CostRow]) -> Summary {
     } else {
         Vec::new()
     };
-    let mut fewest: Vec<&SummaryRow> = rows.iter().collect();
-    fewest.sort_by_cached_key(|r| {
-        let unknown = r.requirements.is_none();
-        (unknown, r.requirements, sort_key(&r.title), r.id.clone())
-    });
-    let requirements: Vec<i64> = rows.iter().filter_map(|r| r.requirements).collect();
+    let listed = |r: &SummaryRow| r.requirements.filter(|n| *n > 0);
+    let mut fewest: Vec<&SummaryRow> = rows.iter().filter(|r| listed(r).is_some()).collect();
+    fewest.sort_by_cached_key(|r| (listed(r), sort_key(&r.title), r.id.clone()));
+    let requirements: Vec<i64> = rows.iter().filter_map(listed).collect();
     Summary {
         median_requirements: median(&requirements),
+        unknown_requirements: (rows.len() - requirements.len()) as i64,
         fee: fee(rows, costs),
         fastest,
         slowest,
@@ -203,7 +225,7 @@ mod tests {
             // City-dependent: the whole licence is left out.
             cost("4", "برای کلانشهرها", "800"),
             cost("4", "هزینه صدور", "100"),
-            // Unusable amounts give no total.
+            // Free is a stated zero, not an unknown.
             cost("5", "هزینه صدور", "رایگان"),
             cost("6", "هزینه صدور", "0"),
             // Not in the set.
@@ -219,11 +241,49 @@ mod tests {
 
     #[test]
     fn the_median_fee_sums_per_licence_and_leaves_city_fees_out() {
-        // Totals: 1500, 200, 9000; sorted 200 1500 9000.
+        // Totals: 1500, 200, 9000, 0, 0; sorted 0 0 200 1500 9000.
         let fee = summarize(&set(), &costs()).fee;
-        assert_eq!(fee.median, Some(1500));
-        assert_eq!(fee.licences, 3);
+        assert_eq!(fee.median, Some(200));
+        assert_eq!(fee.licences, 5);
         assert_eq!(fee.by_city, 1);
+        assert_eq!(fee.unreadable, 0);
+    }
+
+    #[test]
+    fn a_fee_with_one_unreadable_part_has_no_total() {
+        let costs = [
+            cost("1", "هزینه صدور", "1,000"),
+            cost("1", "هزینه کارشناسی", "۵۰۰"),
+            cost("2", "هزینه صدور", "1,000"),
+            cost("2", "هزینه کارشناسی", "متغیر"),
+            cost("3", "هزینه صدور", "٢٠٠"),
+            cost("4", "هزینه صدور", "1.5"),
+        ];
+        // Totals 1500 and 200; 2 and 4 are left out and counted.
+        let fee = summarize(&set(), &costs).fee;
+        assert_eq!(
+            (fee.median, fee.licences, fee.unreadable),
+            (Some(1500), 2, 2)
+        );
+    }
+
+    #[test]
+    fn a_city_fee_is_known_however_it_is_spelled() {
+        let costs = [
+            cost("1", "هزینه در كلانشهرها", "100"),
+            cost("2", "هزینه در کلان\u{200c}شهر", "100"),
+        ];
+        assert_eq!(summarize(&set(), &costs).fee.by_city, 2);
+    }
+
+    #[test]
+    fn a_licence_with_no_requirement_listed_is_not_the_easiest() {
+        let mut rows = set();
+        rows.push(row("7", "ا", None, 0, None));
+        let s = summarize(&rows, &[]);
+        assert_eq!(s.unknown_requirements, 1);
+        assert_eq!(s.median_requirements, Some(6));
+        assert_eq!(ids(&s.fewest), ["3", "5", "1", "4", "6", "2"]);
     }
 
     #[test]
@@ -261,7 +321,8 @@ mod tests {
             Fee {
                 median: None,
                 licences: 0,
-                by_city: 0
+                by_city: 0,
+                unreadable: 0
             }
         );
         assert!(s.fastest.is_empty() && s.slowest.is_empty());

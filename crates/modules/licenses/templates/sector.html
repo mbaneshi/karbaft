@@ -1,4 +1,4 @@
-{#- One sector (module licenses, ADR 0026). `data`: slug, name, count, median_days, with_offline_checks, issuers (label, count), time (bins: label, count, median; known; unknown), documents and checks (label, count, offline), applicants (total, person, company, foreign), finder_href, median_requirements, fee (median, licences, by_city), fastest, slowest and fewest (title, href, issuer, days, requirements), families (example, count, others). A site overrides it with theme/licenses/sector.html. -#}
+{#- One sector (module licenses, ADR 0026). `data`: slug, name, count, median_days, with_offline_checks, issuers (label, count), time (bins: label, count, median; known; unknown), documents and checks (label, count, offline), applicants (total, person, company, foreign), finder_href, median_requirements, unknown_requirements, fee (median, median_text, licences, by_city, unreadable), fastest, slowest and fewest (title, href, issuer, days, requirements), families (example, count, others). A site overrides it with theme/licenses/sector.html. -#}
 {% extends "base.html" %}
 {% block title %}مجوزهای بخش {{ data.name }} · {{ site.name }}{% endblock %}
 {% block content %}
@@ -6,8 +6,9 @@
 <h1>مجوزهای بخش {{ data.name }}</h1>
 <p>{{ data.count|fa_digits }} نوع مجوز در این بخش هست.{% if data.median_days is not none %} از میان آن‌هایی که زمانشان اعلام شده، زمان صدور نیمی {{ data.median_days|fa_digits }} روز کاری یا کمتر است.{% endif %} {{ data.with_offline_checks|fa_digits }} مجوز از {{ data.count|fa_digits }} دست‌کم یک استعلام غیربرخط دارند.</p>
 <p><a class="btn" href="{{ data.finder_href|safe_url }}">دیدن مجوزهای این بخش</a></p>
-{% if data.median_requirements is not none %}<p>تعداد الزام‌های نیمی از مجوزها {{ data.median_requirements|fa_digits }} یا کمتر است.</p>{% endif %}
-{% if data.fee.median is not none %}<p>هزینهٔ اعلام‌شدهٔ نیمی از مجوزها {{ data.fee.median|fa_digits }} یا کمتر است (از میان {{ data.fee.licences|fa_digits }} مجوزی که هزینه دارند{% if data.fee.by_city %}، بدون {{ data.fee.by_city|fa_digits }} مجوزی که هزینه‌شان به شهر بستگی دارد{% endif %}). درگاه واحد پول را ننوشته است.</p>{% endif %}
+{% if data.median_requirements is not none %}<p>تعداد الزام‌های نیمی از مجوزها {{ data.median_requirements|fa_digits }} یا کمتر است.{% if data.unknown_requirements %} {{ data.unknown_requirements|fa_digits }} مجوز که الزامی برایشان ثبت نشده در این شمارش نیست.{% endif %}</p>{% endif %}
+{% if data.fee.median is not none %}<p>جمع ردیف‌های هزینه در نیمی از مجوزها {{ data.fee.median_text }} یا کمتر است.</p>
+<p class="muted">این جمع را ما حساب کرده‌ایم، نه درگاه: همهٔ ردیف‌های هزینهٔ هر مجوز با هم، حتی ردیف‌هایی که شاید جایگزین یکدیگر باشند. درگاه واحد پول را ننوشته است. از میان {{ data.fee.licences|fa_digits }} مجوز با هزینهٔ خوانا{% if data.fee.by_city %}؛ {{ data.fee.by_city|fa_digits }} مجوز با هزینهٔ وابسته به شهر کنار گذاشته شده{% endif %}{% if data.fee.unreadable %}؛ {{ data.fee.unreadable|fa_digits }} مجوز که بخشی از هزینه‌شان خوانا نیست کنار گذاشته شده{% endif %}.</p>{% endif %}
 <h2>چه نهادی صادر می‌کند؟</h2>
 <div class="prose" style="overflow-x:auto"><table>
 <thead><tr><th scope="col">نهاد صادرکننده</th><th scope="col">تعداد مجوز</th></tr></thead>
