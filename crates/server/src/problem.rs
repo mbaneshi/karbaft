@@ -10,6 +10,7 @@ use karb_core::agent::AgentError;
 use karb_core::auth::AuthError;
 use karb_core::command::{CommandError, FieldErrors};
 use karb_core::settings::SettingsError;
+use karb_engine::ChatError;
 use serde_json::{Map, Value, json};
 
 #[derive(Debug)]
@@ -152,6 +153,17 @@ impl Problem {
         )
     }
 
+    /// Every slot for a bounded piece of work stayed taken past the wait:
+    /// nothing was done, the same request can be sent again. Not a rate
+    /// limit, which is about what this caller did.
+    pub fn busy() -> Problem {
+        Problem::new(
+            StatusCode::TOO_MANY_REQUESTS,
+            "server.busy",
+            "the server is busy; try again",
+        )
+    }
+
     /// Too many failed sign-ins from this address or for this username (#53).
     pub fn too_many_attempts() -> Problem {
         Problem::new(
@@ -289,6 +301,37 @@ impl From<CommandError> for Problem {
                 p
             }
             CommandError::Other(err) => Problem::internal(&err),
+        }
+    }
+}
+
+/// The engine's chat answers with the codes the kernel's turn has, and one
+/// more: `agent.paused`, a kill switch.
+impl From<ChatError> for Problem {
+    fn from(e: ChatError) -> Problem {
+        match e {
+            ChatError::Missing => AgentError::Missing.into(),
+            ChatError::Off => AgentError::Off.into(),
+            ChatError::NoLocalModel => AgentError::NoLocalModel.into(),
+            ChatError::Unavailable(detail) => AgentError::Unavailable(detail).into(),
+            // A chat run is under no engine money limit, so never met.
+            ChatError::OverBudget => AgentError::Unavailable("over budget".to_owned()).into(),
+            ChatError::InsufficientFunds {
+                needed_rial,
+                available_rial,
+            } => AgentError::InsufficientFunds {
+                needed_rial,
+                available_rial,
+            }
+            .into(),
+            ChatError::ConversationNotFound => AgentError::ConversationNotFound.into(),
+            ChatError::TurnInProgress => AgentError::TurnInProgress.into(),
+            ChatError::Paused => Problem::new(
+                StatusCode::SERVICE_UNAVAILABLE,
+                "agent.paused",
+                "the assistant is paused on this site",
+            ),
+            ChatError::Other(err) => AgentError::Other(err).into(),
         }
     }
 }

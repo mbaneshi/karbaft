@@ -1,0 +1,6 @@
+id = "studio"
+version = "0.1.0"
+label = "استودیو"
+kernel = ">=0.0.1"
+requires = []
+provides = ["studio"]

@@ -13,6 +13,18 @@ export KARB_ETC=$T/etc/karb KARB_LIB=$T/lib/karb KARB_STATE=$T/var/lib/private
 export SYSTEMD_DIR=$T/etc/systemd/system SYSTEMCTL=$T/bin/systemctl SYSTEMD_RUN=$T/bin/systemd-run
 export CURL=$T/bin/curl READY_TIMEOUT=3 READY_INTERVAL=0 REQUIRE_ROOT=0 STUB=$T
 export HUB_LEGACY_BIN=$T/legacy/karb-hub HUB_SETTLE=0
+# The backup unit's second step; no free space is kept back in the tests.
+export CTL=$ctl FILES_RESERVE_KB=0
+# The stand-in databases are text behind the SQLite header: the check of a
+# restore passes them and reads only real ones (their header ends in a NUL).
+export KARB_PYTHON=$T/dbcheck
+cat >"$T/dbcheck" <<'EOF'
+#!/usr/bin/env bash
+db=${!#}
+[[ $(head -c 16 "$db" | od -An -tx1 | tr -d ' \n') == *00 ]] || exit 0
+exec python3 "$@"
+EOF
+chmod +x "$T/dbcheck"
 mkdir -p "$T/bin" "$T/ready" "$KARB_ETC" "$T/traefik" "$KARB_LIB/units"
 cp "$root/deploy/karb.service" "$KARB_LIB/units/karb@.service"
 cp "$root/deploy/karb-backup@.service" "$root/deploy/karb-backup@.timer" "$KARB_LIB/units/"
@@ -45,6 +57,8 @@ pack)
 		printf 'default\tپیش‌فرض\t\ncalm\tآرام\tرنگ‌های ملایم\n'
 	else
 		echo "karb $name $*"; [[ ${*: -2:1} != --vars ]] || { echo "vars:"; cat "${*: -1}"; }
+		# A release that knows the demo flags says so in its help.
+		[[ $mode != flags || ${*: -1} != --help ]] || echo "--demo --primary <PRIMARY> --accent <ACCENT>"
 	fi ;;
 *) echo "karb $name $*" ;;
 esac
@@ -57,9 +71,12 @@ mkbin v3-broken v3 broken
 mkbin t020 v0.2.0
 mkbin t030 v0.3.0 broken
 mkbin t040 v0.4.0 badaudit
+mkbin t050 v0.5.0 flags
 
 # systemctl: logs every call; start/restart runs the site's pinned binary;
-# the backup unit copies the database like `karb backup --dir` would.
+# the backup unit copies the database like `karb backup --dir` would (an
+# unreadable one fails; $STUB/rotate names a file rotation removes), then
+# runs the unit's second step, `karb-ctl backup-files`.
 cat >"$T/bin/systemctl" <<'EOF'
 #!/usr/bin/env bash
 set -eu
@@ -72,7 +89,17 @@ start | restart)
 		s=${unit#karb-backup@}; s=${s%.service}
 		n=$(($(cat "$STUB/backups" 2>/dev/null || echo 0) + 1)); echo "$n" >"$STUB/backups"
 		d=$KARB_STATE/karb-backups/$s; mkdir -p "$d"
-		cp "$KARB_STATE/karb/$s/karb.db" "$d/karb-20261208T$(printf %06d "$n")Z.db" ;;
+		[[ $(head -c 15 "$KARB_STATE/karb/$s/karb.db") == "SQLite format 3" ]] || exit 1
+		cp "$KARB_STATE/karb/$s/karb.db" "$d/karb-20261208T$(printf %06d "$n")Z.db"
+		if [[ -f $STUB/rotate ]]; then rm -f "$(cat "$STUB/rotate")" "$STUB/rotate"; fi
+		# Like systemd with DynamicUser: the unit names both directories
+		# through symlinks into private/.
+		lib=${KARB_STATE%/private}
+		for kind in karb karb-backups; do
+			mkdir -p "$lib/$kind"
+			[[ -L $lib/$kind/$s ]] || ln -s "../private/$kind/$s" "$lib/$kind/$s"
+		done
+		bash "$CTL" backup-files "$lib/karb/$s" "$lib/karb-backups/$s" ;;
 	karb@*.service)
 		s=${unit#karb@}; s=${s%.service}
 		# Test hooks: one restart that fails, or one that never gets ready.
@@ -353,7 +380,27 @@ check "the look is the pack's direction, the vars still a credential" grep -Eq "
 check "pack-apply with a look and no vars" run pack-apply beta "$T/packs/pro" - calm
 check "a look without a vars flag" grep -Eq "^karb t020 pack apply --config .*/beta/config --pack $T/packs/pro --direction calm$" "$T/out"
 check "pack-apply refuses a look that is not an id" not run pack-apply beta "$T/packs/pro" "$T/vars" 'Calm look'
-check "pack-apply refuses a fifth argument" not run pack-apply beta "$T/packs/pro" "$T/vars" calm extra
+check "pack-apply takes sample data from a release that has no --demo" run pack-apply beta "$T/packs/pro" - - sample
+check "that release is applied without it" grep -Eq "^karb t020 pack apply --config .*/beta/config --pack $T/packs/pro$" "$T/out"
+check "pack-apply takes colours from a release that cannot set them" run pack-apply beta "$T/packs/pro" - - 'primary=#112233'
+check "pack-apply refuses a colour that is not one" not run pack-apply beta "$T/packs/pro" - - 'primary=red'
+check "pack-apply refuses a fifth argument that is not sample" not run pack-apply beta "$T/packs/pro" "$T/vars" calm extra
+# A release that knows the flags gets all of them.
+printf 'chi chi.example 18096\n' >>"$KARB_ETC/instances"
+check "provision a site on a release with the demo flags" run provision chi "$T/t050.bin" v0.5.0
+check "pack-apply with sample data and both colours" run pack-apply chi "$T/packs/pro" - calm sample 'primary=#112233' 'accent=#aabbcc'
+check "--demo and both colours reach the release" grep -Eq "^karb t050 pack apply --config .*/chi/config --pack $T/packs/pro --direction calm --demo --primary[ =]#112233 --accent[ =]#aabbcc$|^karb t050 pack apply --config .*/chi/config --pack $T/packs/pro --direction calm --demo primary=#112233 accent=#aabbcc$" "$T/out"
+# A client's site: the runner passes no `sample`, so no --demo, even on a
+# release that has it.
+: >"$T/out"
+check "pack-apply without sample on a release with --demo" run pack-apply chi "$T/packs/pro" - calm 'primary=#112233'
+check "no sample data is asked for" not grep -q -- '--demo' "$T/out"
+check "the pack itself was applied" grep -q "^karb t050 pack apply " "$T/out"
+check "pack-flags: a release that knows both" run pack-flags "$T/t050.bin"
+check "both are named" [ "$(cat "$T/out")" = "$(printf 'demo\ncolours')" ]
+check "pack-flags: an older release" run pack-flags "$T/t020.bin"
+check "nothing is named" [ -z "$(cat "$T/out")" ]
+check "pack-flags refuses a missing binary" not run pack-flags "$T/none.bin"
 # pack-looks: what the pack offers, read by a throwaway user, no site needed.
 : >"$T/log"
 echo '{}' >"$T/packs/pro/pack.json"
@@ -471,6 +518,251 @@ run suspend tau
 check "set-host: a suspended site is refused" not run set-host tau tau.ir
 check "set-host: suspended refusal says resume" grep -q 'resume' "$T/out"
 
+# --- a backup carries the files (storage, engine, themes, apps) ------------------
+# Its own site, so that nothing above or below depends on it.
+printf 'phi phi.example 18095\n' >>"$KARB_ETC/instances"
+check "files: provision phi" run provision phi "$T/v1.bin" v1
+D=$KARB_STATE/karb/phi B=$KARB_STATE/karb-backups/phi
+check "backup unit archives the files after the database" [ "$(grep '^ExecStart=' "$SYSTEMD_DIR/karb-backup@.service" | sed -n 2p)" = 'ExecStart=/usr/local/sbin/karb-ctl backup-files /var/lib/karb/%i /var/lib/karb-backups/%i' ]
+check "backup unit names its failure alert" grep -qx 'OnFailure=karb-backup-alert@%i.service' "$SYSTEMD_DIR/karb-backup@.service"
+mkdir -p "$D/storage/objects/o" "$D/storage/uploads/u1" "$D/storage/tmp" "$D/engine/agents" "$D/themes/active" "$D/apps/cad"
+printf 'PICTURE\n' >"$D/storage/objects/o/picture one"
+printf 'key\n' >"$D/storage/signing.key"
+chmod 0600 "$D/storage/signing.key"
+echo part >"$D/storage/uploads/u1/1"
+echo joined >"$D/storage/tmp/u1"
+echo half >"$D/storage/objects/o/x.tmp"
+echo budget >"$D/engine/agents/drafter.toml"
+echo theme >"$D/themes/active/home.html"
+echo app >"$D/apps/cad/index.html"
+ln -s /etc/hostname "$D/apps/cad/outside"
+backup_of() { run backup phi && tail -1 "$T/out"; }
+arch() { echo "${1%.db}.files.tar"; }
+listed() { tar -tf "$(arch "$1")" | grep -x "$2" >/dev/null; }
+inode() { stat -c %i "$1" 2>/dev/null || stat -f %i "$1"; }
+set1=$(backup_of)
+check "files: the archive is beside the database copy" [ -f "$(arch "$set1")" ]
+check "files: the archive is 0600" [ "$(mode_of "$(arch "$set1")")" = 600 ]
+for f in 'storage/objects/o/picture one' storage/signing.key engine/agents/drafter.toml themes/active/home.html apps/cad/index.html; do
+	check "files: carries $f" listed "$set1" "$f"
+done
+check "files: leaves out unfinished uploads and links" not grep -Eq 'uploads/|storage/tmp|x\.tmp|outside' <(tar -tf "$(arch "$set1")")
+check "files: nothing half-written is left" [ -z "$(find "$B" -name '.karb-*')" ]
+check "files: a link is reported" run backup-files "$D" "$B"
+check "files: says it is not carried" grep -q 'links under .* not carried' "$T/out"
+check "files: status" run status phi
+check "files: the newest backup is still the database" grep -qE "$(basename "$set1") +[0-9-]{10}\$" "$T/out"
+set2=$(backup_of)
+check "files: unchanged files are stored once" [ "$(inode "$(arch "$set1")")" = "$(inode "$(arch "$set2")")" ]
+echo more >"$D/storage/objects/o/second"
+set3=$(backup_of)
+check "files: changed files get their own archive" [ "$(inode "$(arch "$set2")")" != "$(inode "$(arch "$set3")")" ]
+check "files: and the earlier archive is as it was" not listed "$set2" storage/objects/o/second
+rm "$set1"
+check "files: backup after a database copy is rotated away" run backup phi
+check "files: its archive goes too" [ ! -e "$(arch "$set1")" ]
+check "files: the others stay" [ -f "$(arch "$set2")" ]
+
+# A short disk, and an archiver that dies: the database is saved, no archive
+# appears, and it is reported.
+printf '#!/usr/bin/env bash\necho "Filesystem 1024-blocks Used Available Capacity Mounted"\necho "x 100 99 1 99%% /"\n' >"$T/bin/df-full"
+printf '#!/usr/bin/env bash\n[[ $1 == -cf ]] || exec tar "$@"\necho half >"$2"; exit 2\n' >"$T/bin/tar-dies"
+chmod +x "$T/bin/df-full" "$T/bin/tar-dies"
+count() { find "$B" -name "$1" | wc -l | tr -d ' '; }
+for broken in "DF=$T/bin/df-full" "TAR=$T/bin/tar-dies" "FILES_RESERVE_KB=999999999999"; do
+	dbs=$(count 'karb-*.db') tars=$(count 'karb-*.files.tar')
+	rc=0
+	env "$broken" bash "$ctl" backup phi >"$T/out" 2>&1 || rc=$?
+	check "${broken%%=*}: backup exits 7, database saved" [ "$rc" = 7 ]
+	check "${broken%%=*}: says the files are not in it" grep -q 'NOT in this backup' "$T/out"
+	check "${broken%%=*}: the database copy landed" [ "$(count 'karb-*.db')" = $((dbs + 1)) ]
+	check "${broken%%=*}: no archive, whole or half" [ "$(count 'karb-*.files.tar')" = "$tars" -a -z "$(find "$B" -name '.karb-*')" ]
+done
+# No database copy at all is not the same answer.
+cp "$D/karb.db" "$T/phi.db" && echo broken >"$D/karb.db"
+rc=0
+run backup phi || rc=$?
+check "failed database copy: backup exits 1, not 7" [ "$rc" = 1 ]
+cp "$T/phi.db" "$D/karb.db"
+check "short disk: an upgrade still goes on" env "DF=$T/bin/df-full" bash "$ctl" upgrade phi "$T/v2.bin" v2 >"$T/out" 2>&1
+echo after-upgrade >"$D/storage/objects/o/after-upgrade"
+check "rollback: works" run rollback phi
+check "rollback: leaves newer files where they are" [ -f "$D/storage/objects/o/after-upgrade" ]
+check "rollback: says so" grep -q 'files in .* stay as they are' "$T/out"
+rm "$D/storage/objects/o/after-upgrade"
+
+# --- restore puts the files back ---------------------------------------------
+rm "$D/apps/cad/outside"
+set4=$(backup_of)
+rm "$D/storage/objects/o/picture one"
+rm -r "$D/themes"
+echo newer >"$D/storage/objects/o/newer"
+if [[ $(id -u) == 0 ]]; then chown -R 65534:65534 "$D"; fi
+owner() { stat -c %u:%g "$1" 2>/dev/null || stat -f %u:%g "$1"; }
+check "restore with files" run restore phi "$set4"
+check "restore: the uploaded picture is back" [ "$(cat "$D/storage/objects/o/picture one" 2>/dev/null)" = PICTURE ]
+check "restore: engine, themes and apps are back" [ -f "$D/engine/agents/drafter.toml" -a -f "$D/themes/active/home.html" -a -f "$D/apps/cad/index.html" ]
+check "restore: a file uploaded since is kept aside, not overwritten" [ -n "$(ls "$D"/storage.before-*/objects/o/newer 2>/dev/null)" ]
+check "restore: it is not in the restored storage" [ ! -e "$D/storage/objects/o/newer" ]
+check "restore: files are owned like the data directory" [ "$(owner "$D/storage/objects/o/picture one")" = "$(owner "$D")" ]
+check "restore: the signing key stays 0600" [ "$(mode_of "$D/storage/signing.key")" = 600 ]
+check "restore: no staging left" [ -z "$(find "$D" -maxdepth 1 -name '.restore-*')$(find "$KARB_STATE" -maxdepth 1 -name '.karb-restore.*')" ]
+
+# The chosen backup is rotated away by the restore's own safety backup.
+echo "$set4" >"$T/rotate"
+rm "$D/storage/objects/o/picture one"
+check "restore of a backup the safety backup rotates" run restore phi "$set4"
+check "rotated: it was rotated away" [ ! -e "$set4" ]
+check "rotated: and still restored, with its files" [ -f "$D/storage/objects/o/picture one" -a -f "$D/karb.db" ]
+check "rotated: the site is ready" [ -f "$T/ready/phi" ]
+
+# A backup from before files were carried.
+cp "$set3" "$T/old.db"
+echo keep >"$D/storage/objects/o/keep"
+check "restore of a backup with no files archive" run restore phi "$T/old.db"
+check "restore: says the files were not restored" grep -q 'NOT restored' "$T/out"
+check "restore: and leaves them" [ -f "$D/storage/objects/o/keep" ]
+
+# Archives a backup never writes are refused before anything changes.
+if command -v python3 >/dev/null; then
+	cp "$set3" "$T/bad.db"
+	before=$(db phi)
+	for kind in dotdot absolute other symlink hardlink; do
+		python3 -I -c '
+import io, sys, tarfile
+out, kind = sys.argv[1], sys.argv[2]
+with tarfile.open(out, "w") as t:
+    names = {"dotdot": "storage/../../escape", "absolute": "/tmp/karb-escape", "other": "karb.db"}
+    i = tarfile.TarInfo(names.get(kind, "storage/link"))
+    if kind in ("symlink", "hardlink"):
+        i.type = tarfile.SYMTYPE if kind == "symlink" else tarfile.LNKTYPE
+        i.linkname = "/etc/passwd"
+        t.addfile(i)
+    else:
+        i.size = 1
+        t.addfile(i, io.BytesIO(b"x"))
+' "$T/bad.files.tar" "$kind"
+		: >"$T/log"
+		check "restore refuses an archive with: $kind" not run restore phi "$T/bad.db"
+		check "$kind: says why" grep -q 'a karb backup never does' "$T/out"
+		check "$kind: nothing changed, site not stopped" [ "$(db phi)" = "$before" -a -f "$D/storage/objects/o/keep" -a ! -s "$T/log" ]
+	done
+	check "no file escaped the data directory" [ ! -e "$KARB_STATE/karb/escape" -a ! -e /tmp/karb-escape ]
+	echo garbage >"$T/bad.files.tar"
+	check "restore refuses an unreadable archive" not run restore phi "$T/bad.db"
+fi
+
+# --- the files archives have their own count ----------------------------------
+check "keep: backup unit reads ctl.env, which may be absent" grep -qx 'EnvironmentFile=-/etc/karb/ctl.env' "$SYSTEMD_DIR/karb-backup@.service"
+cp "$KARB_ETC/ctl.env" "$T/ctl.env.keep"
+keep() { cp "$T/ctl.env.keep" "$KARB_ETC/ctl.env"; echo "FILES_KEEP=$1" >>"$KARB_ETC/ctl.env"; }
+for _ in 1 2 3 4 5 6 7 8 9; do backup_of >"$T/newest"; done
+last=$(cat "$T/newest")
+dbs=$(count 'karb-*.db')
+check "keep: seven archives by default" [ "$(count 'karb-*.files.tar')" = 7 ]
+check "keep: the one just taken is among them" [ -f "$(arch "$last")" ]
+check "keep: database copies are not counted" [ "$dbs" -gt 9 ]
+keep 3
+set6=$(backup_of)
+check "keep: the setting in ctl.env counts" [ "$(count 'karb-*.files.tar')" = 3 ]
+check "keep: and removes no database copy" [ "$(count 'karb-*.db')" = $((dbs + 1)) ]
+for bad in 0 -1 '' many 08 '"3 4"'; do
+	keep "$bad"
+	n=$(count 'karb-*.files.tar')
+	check "keep '$bad': backup still succeeds" run backup phi
+	check "keep '$bad': nothing removed" [ "$(count 'karb-*.files.tar')" = $((n + 1)) ]
+	check "keep '$bad': says why" grep -q 'FILES_KEEP must be a positive number' "$T/out"
+done
+keep 1
+late=$B/karb-20991231T000000Z
+cp "$set6" "$late.db"
+echo later >"$late.files.tar"
+set7=$(run backup-files "$D" "$B" && echo "$late.db")
+check "keep: the archive just written stays even when a later name exists" [ -f "$(arch "$set7")" ]
+rm "$late.db" "$late.files.tar"
+keep 2
+backup_of >/dev/null
+old=$(backup_of)
+backup_of >/dev/null
+# Restoring the older of the two: the safety backup makes it the third.
+rm "$D/storage/objects/o/picture one"
+check "keep: restore of the oldest archive" run restore phi "$old"
+check "keep: the archive being restored stays" [ -f "$(arch "$old")" ]
+check "keep: and its files are back" [ -f "$D/storage/objects/o/picture one" ]
+# A database copy whose archive has rotated away restores the database only.
+keep 1
+backup_of >/dev/null
+echo keep >"$D/storage/objects/o/keep"
+check "keep: the older set lost its archive" [ ! -e "$(arch "$old")" -a -f "$old" ]
+check "keep: restore of a rotated set" run restore phi "$old"
+check "keep: says the files were not restored" grep -q 'NOT restored' "$T/out"
+check "keep: and leaves them" [ -f "$D/storage/objects/o/keep" ]
+cp "$T/ctl.env.keep" "$KARB_ETC/ctl.env"
+
+# A move that fails half way leaves the site stopped, says so, and the command
+# it prints goes on. $MV_FAILS: the move from a path matching it fails.
+mkdir -p "$T/mvbin"
+printf '#!/usr/bin/env bash\n[[ -n ${MV_FAILS:-} && $1 == $MV_FAILS ]] && { echo "mv: cannot move $1" >&2; exit 1; }\nexec %s "$@"\n' "$(command -v mv)" >"$T/mvbin/mv"
+chmod +x "$T/mvbin/mv"
+mv_fails() { # pattern, restore arguments
+	local pat=$1
+	shift
+	: >"$T/log"
+	rc=0
+	MV_FAILS=$pat PATH=$T/mvbin:$PATH bash "$ctl" restore phi "$@" >"$T/out" 2>&1 || rc=$?
+}
+stopped() { [[ $(grep -E '(stop|start|restart) karb@phi' "$T/log" | tail -1) == *'stop karb@phi.service' ]]; }
+# The command the message ends with, run as it stands.
+go_on() { local cmd; cmd=$(sed -n 's/.*then run: karb-ctl //p' "$T/out"); [[ -n $cmd ]] && run $cmd; }
+set8=$(backup_of)
+for part in "*/themes" "*/.restore-files.*/engine"; do
+	echo since >"$D/storage/objects/o/since"
+	mv_fails "$part" "$set8"
+	check "failed move $part: exits non-zero" [ "$rc" = 1 ]
+	check "failed move $part: says the site is stopped, and what was replaced" grep -q 'phi is STOPPED: the database is restored from .*files are only partly replaced' "$T/out"
+	check "failed move $part: names the command" grep -qF "then run: karb-ctl restore phi $set8" "$T/out"
+	check "failed move $part: the site was left stopped" stopped
+	check "failed move $part: no staging left" [ -z "$(find "$D" -maxdepth 1 -name '.restore-*')" ]
+	check "failed move $part: the command goes on" go_on
+	check "failed move $part: and the files are whole" [ -f "$D/themes/active/home.html" -a -f "$D/engine/agents/drafter.toml" -a -f "$D/storage/objects/o/picture one" -a ! -e "$D/storage/objects/o/since" ]
+	rm -f "$T/ready/phi"; touch "$T/ready/phi"
+done
+# The chosen set is rotated away by the safety backup and the move then fails:
+# it is put back, so the printed command finds it.
+echo "$set8" >"$T/rotate"
+mv_fails "*/themes" "$set8"
+check "failed move after rotation: the chosen backup is there again" [ -f "$set8" -a -f "$(arch "$set8")" ]
+check "failed move after rotation: the command goes on" go_on
+# The database itself: nothing is started on a data directory without one.
+mv_fails "*/karb.db.tmp" "$set8"
+check "failed database move: says stopped and names --damaged" grep -qF "then run: karb-ctl restore phi $set8 --damaged" "$T/out"
+check "failed database move: the site was left stopped" stopped
+check "failed database move: there is no database" [ ! -e "$D/karb.db" ]
+check "failed database move: the command goes on" go_on
+check "failed database move: and there is one again" [ -f "$D/karb.db" ]
+# Nothing moved yet: the site is started again, as before.
+mv_fails "*/karb.db" "$set8"
+check "failed first move: nothing replaced, site started" grep -q 'nothing was replaced and phi was started again' "$T/out"
+check "failed first move: started" grep -q 'start karb@phi' "$T/log"
+
+# --- restore over a damaged database -----------------------------------------
+set5=$(backup_of)
+printf 'CORRUPT' >"$D/karb.db"
+echo wal >"$D/karb.db-wal"
+echo shm >"$D/karb.db-shm"
+: >"$T/log"
+check "damaged: restore without the flag is refused" not run restore phi "$set5"
+check "damaged: the refusal names the flag" grep -q -- "karb-ctl restore phi $set5 --damaged" "$T/out"
+check "damaged: nothing changed" [ "$(cat "$D/karb.db")" = CORRUPT -a -f "$D/karb.db-wal" ]
+check "damaged: the site was not stopped" not grep -q 'stop karb@phi' "$T/log"
+check "damaged: an unknown flag is refused" not run restore phi "$set5" --force
+check "damaged: restore with the flag" run restore phi "$set5" --damaged
+check "damaged: the database is the backup's" grep -q 'SQLite format 3' "$D/karb.db"
+check "damaged: the damaged database is kept" grep -qx CORRUPT <(for f in "$D"/karb.db.before-*; do cat "$f"; echo; done)
+check "damaged: its wal and shm are kept" [ "$(cat "$D"/karb.db-wal.before-*)" = wal -a "$(cat "$D"/karb.db-shm.before-*)" = shm ]
+check "damaged: says what was not saved and where it is" grep -q "NOT saved: .*$D/karb.db\*.before-" "$T/out"
+check "damaged: the site is ready" [ -f "$T/ready/phi" ]
+
 # --- remove --------------------------------------------------------------------
 check "remove alpha" run remove alpha
 check "alpha unit disabled" grep -q 'disable --now karb@alpha.service' "$T/log"
@@ -481,6 +773,103 @@ check "alpha backups kept" [ -f "$first" ]
 check "alpha config kept" [ -f "$KARB_ETC/alpha.toml" ]
 check "alpha keys kept" [ -f "$KARB_ETC/alpha.d/kavenegar.key" ]
 check "beta route kept" [ -f "$T/traefik/karb-beta.yml" ]
+
+# --- a damaged backup set is refused before anything changes ------------------
+# Real databases, so the real check runs (the stand-ins elsewhere are text).
+set6=$(backup_of)
+B=$(dirname "$set6")
+check "damaged set: backup writes checksums" grep -q "  ${set6##*/}\$" "${set6%.db}.sha256"
+python3 -I -c 'import sqlite3, sys
+db = sqlite3.connect(sys.argv[1]); db.execute("create table t(a text)"); db.execute("create index i on t(a)")
+db.executemany("insert into t values (?)", [("row %d " % n * 20,) for n in range(2000)]); db.commit()' "$T/good.db"
+size=$(wc -c <"$T/good.db")
+head -c $((size / 2)) "$T/good.db" >"$T/cut.db"
+cp "$T/good.db" "$T/page.db"
+head -c 4096 /dev/zero | tr '\0' x | dd of="$T/page.db" bs=4096 seek=$((size / 8192)) conv=notrunc status=none
+before=$(cat "$D/karb.db"; ls "$D" "$B")
+for bad in cut page; do
+	: >"$T/log"
+	check "damaged set: a $bad database is refused" not run restore phi "$T/$bad.db"
+	check "damaged set: $bad: says why" grep -q 'integrity check failed); nothing was changed' "$T/out"
+	check "damaged set: $bad: with --damaged too" not run restore phi "$T/$bad.db" --damaged
+	check "damaged set: $bad: the site was not stopped or backed up" not grep -qE '(stop|start) karb' "$T/log"
+done
+check "damaged set: a whole database passes" run restore phi "$T/good.db" --damaged
+echo "file contents" >"$D/storage/objects/o/big"
+set7=$(backup_of)
+tar7=${set7%.db}.files.tar
+keep7=$(mktemp "$T/tar.XXXXXX"); cp "$tar7" "$keep7"
+refused() { # name, message
+	: >"$T/log"
+	D_before=$(ls "$D" "$B")
+	check "damaged set: $1 is refused" not run restore phi "$set7"
+	check "damaged set: $1: says why" grep -q "$2.*nothing was changed" "$T/out"
+	check "damaged set: $1: nothing changed" [ "$(ls "$D" "$B")" = "$D_before" ]
+	check "damaged set: $1: the site was not stopped" not grep -qE '(stop|start) karb' "$T/log"
+	cp "$keep7" "$tar7"
+}
+# Writing into the archive also changes an identical earlier one it shares
+# bytes with; only this set is read below, and it is put back each time.
+head -c 1536 "$keep7" >"$tar7"; refused "an archive cut short" 'checksum differs'
+printf 'X' | dd of="$tar7" bs=1 seek=1600 conv=notrunc status=none; refused "an archive with a changed byte" 'checksum differs'
+mv "${set7%.db}.sha256" "$T/sums7"
+head -c 1024 "$keep7" >"$tar7"; refused "no checksums, an archive cut between files" 'cut short'
+printf 'junk' | dd of="$tar7" bs=1 seek=148 conv=notrunc status=none; refused "no checksums, a broken archive header" 'cannot be read'
+mv "$T/sums7" "${set7%.db}.sha256"
+check "damaged set: the whole set restores" run restore phi "$set7"
+
+# A sums file must name what it is asked about.
+sums7=${set7%.db}.sha256
+cp "$sums7" "$T/sums.keep"
+nosum() { # name, sums content command
+	: >"$T/log"
+	D_before=$(ls "$D" "$B")
+	check "sums: $1 is refused" not run restore phi "$set7"
+	check "sums: $1: says why" grep -q 'has no checksum for .*nothing was changed' "$T/out"
+	check "sums: $1: the site was not stopped" not grep -qE '(stop|start) karb' "$T/log"
+	cp "$T/sums.keep" "$sums7"
+}
+: >"$sums7"; nosum "an empty sums file"
+echo 'garbage' >"$sums7"; nosum "a garbled sums file"
+head -n 1 "$T/sums.keep" >"$sums7"; nosum "a sums file cut after its first line"
+sed 's/karb-/renamed-/' "$T/sums.keep" >"$sums7"; nosum "a set renamed with its sums file"
+
+# The database's checksum is written even when the files step fails.
+ln -s /etc "$D/engine.link"; mv "$D/engine" "$D/engine.real"; mv "$D/engine.link" "$D/engine"
+check "sums: a failed files step fails the backup" not run backup-files "$D" "$B"
+dbn=$(find -H "$B" -name 'karb-*.db' | sort | tail -1)
+check "sums: and leaves the database's checksum" grep -q "  ${dbn##*/}\$" "${dbn%.db}.sha256"
+rm "$D/engine"; mv "$D/engine.real" "$D/engine"
+
+# Since when the sets have checksums, as status says it.
+since() { bash "$ctl" status --json phi | jq -r '.[0].checked_since'; }
+mkdir -p "$T/held"; mv "$B"/karb-* "$T/held/"
+day() { printf 'SQLite format 3\n' >"$B/karb-$1T000000Z.db"; }
+sum() { (cd "$B" && sha256sum "$@" >"${1%.db}.sha256"); }
+day 20250101
+check "since: none yet" [ "$(since)" = null ]
+check "since: and in the table" eval 'run status phi && grep -q "none yet" "$T/out"'
+day 20250102; sum karb-20250102T000000Z.db
+day 20250103; sum karb-20250103T000000Z.db
+check "since: the first of the unbroken run" [ "$(since)" = 2025-01-02 ]
+check "since: in the table" eval 'run status phi && grep -q "CHECKED SINCE" "$T/out" && grep -q " 2025-01-02\$" "$T/out"'
+tar -cf "$B/karb-20250102T000000Z.files.tar" -T /dev/null
+check "since: a set whose sums miss its archive does not count" [ "$(since)" = 2025-01-03 ]
+day 20250104
+check "since: the newest set without sums means none" [ "$(since)" = null ]
+rm "$B"/karb-*; mv "$T/held"/* "$B/"
+
+# The check itself cannot run: stop, unless the operator says --damaged.
+printf '#!/bin/sh\necho "ModuleNotFoundError: no _sqlite3" >&2; exit 1\n' >"$T/nocheck"; chmod +x "$T/nocheck"
+for py in "$T/nocheck" "$T/not-installed"; do
+	: >"$T/log"
+	check "no check (${py##*/}): refused" not env KARB_PYTHON="$py" bash -c 'bash "$0" restore phi "$1" >"$2" 2>&1' "$ctl" "$set7" "$T/out"
+	check "no check (${py##*/}): not called damaged" grep -q 'could not run.*--damaged' "$T/out"
+	check "no check (${py##*/}): the site was not stopped" not grep -qE '(stop|start) karb' "$T/log"
+done
+check "no check: the error is shown" env KARB_PYTHON="$T/nocheck" bash -c '! bash "$0" restore phi "$1" 2>&1 | grep -q "no _sqlite3" && exit 1; exit 0' "$ctl" "$set7"
+check "no check: --damaged restores" env KARB_PYTHON="$T/nocheck" bash -c 'bash "$0" restore phi "$1" --damaged >"$2" 2>&1' "$ctl" "$set7" "$T/out"
+check "no check: and says it was unchecked" grep -q 'this backup was NOT checked (the check could not run on this host); it is restored as it is' "$T/out"
 
 # --- the Bale hub ----------------------------------------------------------------
 # A stub `karb-hub` per build: mkhub <name> <reported version> [badcheck|crashloop].

@@ -464,10 +464,12 @@ fn no_walker_knows_the_two_levels_by_hand() {
         !public.contains("\"sections\""),
         "public.rs walks \"sections\""
     );
+    // The render loop, and the rule for two neighbouring sections of one
+    // colour, which looks at the top level only.
     assert_eq!(
         public.matches(".sections").count(),
-        1,
-        "public.rs: only the render loop walks .sections"
+        2,
+        "public.rs: only the render loop and the joins between sections read .sections"
     );
 }
 

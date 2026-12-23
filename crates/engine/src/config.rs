@@ -5,6 +5,7 @@
 //! Errors name the file and the key, never a value: a bad line may hold a
 //! secret, and `toml`'s own error text quotes source snippets.
 
+use crate::assistant::ASSISTANT_ROLE;
 use crate::workflow::{self, PromptDef, WorkflowDef};
 use karb_core::clock::{Clock, to_db};
 use schemars::JsonSchema;
@@ -250,6 +251,8 @@ pub enum ConfigError {
     UnknownTool { role: String, tool: String },
     #[error("config: tool `{tool}` is `{kernel}` in the kernel; its tier is too low")]
     TierBelowKernel { tool: String, kernel: &'static str },
+    #[error("config: the role `{role}` is built in and may not be declared")]
+    ReservedRole { role: String },
     #[error("config: {file}: `{key}` must be greater than zero")]
     Zero { file: String, key: String },
     #[error("config: {file}: required field `{field}` is missing")]
@@ -366,6 +369,9 @@ pub fn load_dir(dir: &Path) -> Result<(EngineConfig, ConfigHash), ConfigError> {
                 });
             }
             let a: AgentDef = parse(name, text)?;
+            if a.role == ASSISTANT_ROLE {
+                return Err(ConfigError::ReservedRole { role: a.role });
+            }
             if agents.contains_key(&a.role) {
                 return Err(ConfigError::DuplicateRole {
                     role: a.role,
@@ -463,6 +469,17 @@ fn validate(cfg: &EngineConfig) -> Result<(), ConfigError> {
         }
     }
     workflow::validate(cfg)
+}
+
+impl EngineConfig {
+    /// This config with the built-in assistant role added.
+    pub fn with_assistant(mut self, role: AgentDef) -> Result<EngineConfig, ConfigError> {
+        if self.agents.contains_key(&role.role) {
+            return Err(ConfigError::ReservedRole { role: role.role });
+        }
+        self.agents.insert(role.role.clone(), role);
+        Ok(self)
+    }
 }
 
 /// Content-addressed store of the configs runs started under.

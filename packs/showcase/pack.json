@@ -59,6 +59,9 @@
     "primary_color": "#1F5F8B",
     "show_tagline": true
   },
+  "phone": {
+    "fold_menu": true
+  },
   "chrome": {
     "menu": [
       {

@@ -64,6 +64,8 @@ pub enum SiteError {
     AiOff,
     /// The site's `ai` setting is `local_only` and it has no local model.
     NoLocalModel,
+    /// A kill switch stops the site's agents.
+    Paused,
     Other,
 }
 
@@ -81,6 +83,7 @@ impl fmt::Display for SiteError {
             SiteError::ConversationNotFound => "conversation not found",
             SiteError::AiOff => "ai switched off",
             SiteError::NoLocalModel => "no local model",
+            SiteError::Paused => "agents paused",
             SiteError::Other => "site error",
         })
     }
@@ -203,7 +206,8 @@ fn redeem_error(status: StatusCode, _code: Option<&str>) -> SiteError {
 /// (token unknown, expired or revoked); 403 `auth.forbidden` (user lacks
 /// `agent:chat`); 409 `wallet_required`, `capability.missing` (no AI
 /// provider) or `agent.turn_in_progress`; 402 `wallet.insufficient_funds`;
-/// 404 `agent.conversation_not_found`; 503 `agent.unavailable`; 500. The
+/// 404 `agent.conversation_not_found`; 503 `agent.unavailable` or
+/// `agent.paused` (the owner stopped the agents); 500. The
 /// site's own switch for AI answers 403 `ai.off` or 503 `ai.no_local_model`:
 /// trying again does not help, so each has its own message.
 fn chat_error(status: StatusCode, code: Option<&str>) -> SiteError {
@@ -212,6 +216,7 @@ fn chat_error(status: StatusCode, code: Option<&str>) -> SiteError {
         (403, Some("auth.forbidden")) => SiteError::Forbidden,
         (_, Some("ai.off")) => SiteError::AiOff,
         (_, Some("ai.no_local_model")) => SiteError::NoLocalModel,
+        (_, Some("agent.paused")) => SiteError::Paused,
         (404, Some("agent.conversation_not_found")) => SiteError::ConversationNotFound,
         (409, Some("agent.turn_in_progress")) => SiteError::TurnInProgress,
         (409, Some("wallet_required")) => SiteError::WalletRequired,

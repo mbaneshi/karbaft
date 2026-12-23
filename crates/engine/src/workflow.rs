@@ -53,7 +53,13 @@ pub enum StepDef {
         stop_unless: Option<String>,
     },
     /// The model, with the named prompt and the results of the fixed steps.
-    Model { prompt: String },
+    Model {
+        prompt: String,
+        /// The tools the model is offered. Left out: the role's tools that no
+        /// fixed step of this workflow uses.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        tools: Option<Vec<String>>,
+    },
 }
 
 /// A prompt file: `prompts/<name>.toml`.
@@ -146,9 +152,31 @@ impl WorkflowDef {
     /// The prompt reference of the model step, when the workflow has one.
     pub fn prompt(&self) -> Option<&str> {
         self.steps.iter().find_map(|s| match s {
-            StepDef::Model { prompt } => Some(prompt.as_str()),
+            StepDef::Model { prompt, .. } => Some(prompt.as_str()),
             StepDef::Command { .. } => None,
         })
+    }
+
+    /// The commands of `role_tools` the model step offers: the ones it names,
+    /// else those no fixed step uses.
+    pub fn model_tools(&self, role_tools: &[String]) -> Vec<String> {
+        let named = self.steps.iter().find_map(|s| match s {
+            StepDef::Model { tools, .. } => tools.as_ref(),
+            StepDef::Command { .. } => None,
+        });
+        let fixed = |name: &String| {
+            self.steps
+                .iter()
+                .any(|s| matches!(s, StepDef::Command { command, .. } if command == name))
+        };
+        role_tools
+            .iter()
+            .filter(|t| match named {
+                Some(named) => named.contains(t),
+                None => !fixed(t),
+            })
+            .cloned()
+            .collect()
     }
 
     /// The keys of the run's input that the fixed steps read.
@@ -236,9 +264,12 @@ fn problem(cfg: &EngineConfig, file_stem: &str, w: &WorkflowDef) -> Option<&'sta
                     return Some("pointer");
                 }
             }
-            StepDef::Model { prompt } => {
+            StepDef::Model { prompt, tools } => {
                 if !cfg.prompts.contains_key(prompt) {
                     return Some("unknown_prompt");
+                }
+                if tools.iter().flatten().any(|t| !agent.tools.contains(t)) {
+                    return Some("model_tool_not_in_role");
                 }
             }
         }

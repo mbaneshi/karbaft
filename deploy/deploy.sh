@@ -24,6 +24,7 @@ if [[ ! $PORT =~ ^[0-9]+$ ]] || ((PORT < 1 || PORT > 65535)); then echo "PORT mu
 # Cargo features of the build. Default: the leads module. The shop is asked for
 # by name (`FEATURES=leads,shop`). `FEATURES=` (empty) builds neither: no
 # visitor intake of personal data.
+# studio: not yet, the founder decides
 features=${FEATURES-leads}
 [[ $features =~ ^[a-z0-9,_-]*$ ]] || { echo "FEATURES must be a comma list of feature names" >&2; exit 2; }
 

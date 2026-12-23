@@ -324,7 +324,8 @@ owns the lifecycle of every site on an on-prem or VPS host. It reads:
   `[a-z0-9-]`; ports are unique.
 - `/etc/karb/ctl.env` (optional): `TRAEFIK_DYNAMIC=<dir>`, the directory
   Traefik's file provider watches, on hosts that already run Traefik (FD-5a).
-  Without it no route is written. `PAUSED_URL=http://127.0.0.1:<port>`: a
+  Without it no route is written. `FILES_KEEP=<n>`: files archives kept per
+  site (see "Backup and restore"). `PAUSED_URL=http://127.0.0.1:<port>`: a
   static server on loopback holding `deploy/traefik/paused.html`, which a
   suspended site's route serves (`suspend` refuses without it when
   `TRAEFIK_DYNAMIC` is set). The job runner's keys live in the same file
@@ -353,8 +354,8 @@ Layout:
 | `status [site]` | unit state, pinned version, `/readyz` code, newest backup, per site |
 | `provision <site> <binary> [label]` | installs the version, writes `/etc/karb/<site>.toml` (never overwritten), points the symlink, installs the units, enables the site and its daily backup timer, waits for `/readyz`, then writes the Traefik route. A site that already has a database (set up before karb-ctl) is backed up first and adopted |
 | `upgrade <site> <binary> [label]` | stops the site, backs it up, switches its symlink, starts it and waits for `/readyz`. If it isn't ready, puts back the previous binary **and the pre-upgrade database** (the failed one is moved aside, never deleted), restarts and exits non-zero |
-| `backup <site>` | runs `karb-backup@<site>` once (`karb backup --dir`, as the site's user) and prints the new file |
-| `restore <site> <file>` | takes a safety backup, stops the site, moves the live database aside as `karb.db.before-<time>`, copies the file in owned by the site's user, starts and waits for `/readyz` |
+| `backup <site>` | runs `karb-backup@<site>` once (database copy, then files archive, as the site's user) and prints the new database file |
+| `restore <site> <file> [--damaged]` | takes a safety backup, stops the site, puts the database copy and its files archive in place, keeping what it replaces as `*.before-<time>`, starts and waits for `/readyz`. `--damaged` skips the safety backup of an unreadable database |
 | `remove <site>` | stops and disables the site and its timer, removes its route and symlink. Data, backups and config stay |
 | `exec <site> -- <args>` | runs `karb <args>` once as the site's own user in its sandbox |
 | `smoke <site> [version]` | post-deploy smoke: the binary reports `version`, `karb health --ready`, the home page answers, `audit verify` passes |
@@ -449,7 +450,7 @@ sudo -n /usr/local/sbin/karbaft-ops --site other status   # a site listed in /et
 
 Exit codes: 0 done, 2 a refused argument, 3 a refused environment or
 install, 4 a backup or upgrade refused for now, 5 a refused staged release,
-otherwise the code of the command that failed (`site-status` exits 1
+7 a backup whose database copy is saved and files are not, otherwise the code of the command that failed (`site-status` exits 1
 degraded, 2 critical).
 
 How it stays narrow:
@@ -482,7 +483,7 @@ operation runs.
 | Relied on by | Paths |
 |---|---|
 | itself | `/usr/local/sbin/karbaft-ops` (run as root, by that path) |
-| the system tools it calls | `/usr/bin/bash`, `env`, `head`, `find`, `sed`, `readlink`, `wc`, `systemctl`, `systemd-run`, `journalctl`, `logger`, `flock`, `df`; `/usr/sbin`, `/usr/bin` (karb-ctl's `PATH`: curl, awk, sha256sum, ... live there). A tool may be a chain of symlinks (Ubuntu 26.04: `env`, `head`, `readlink`, `wc` point into uutils under `/usr/lib/cargo/bin/coreutils/`, `df` to `gnudf`): every link must be root's, in a trusted directory, at most 8 deep, and end at a trusted file |
+| the system tools it calls | `/usr/bin/bash`, `du`, `env`, `head`, `find`, `sed`, `readlink`, `wc`, `systemctl`, `systemd-run`, `journalctl`, `logger`, `flock`, `df`; `/usr/sbin`, `/usr/bin` (karb-ctl's `PATH`: curl, awk, sha256sum, ... live there). A tool may be a chain of symlinks (Ubuntu 26.04: `env`, `head`, `readlink`, `wc` point into uutils under `/usr/lib/cargo/bin/coreutils/`, `df` to `gnudf`): every link must be root's, in a trusted directory, at most 8 deep, and end at a trusted file |
 | karb-ctl | `/usr/local/sbin/karb-ctl`, `/etc/karb/instances`, `/etc/karb/ctl.env` (sourced, if present) |
 | the units karb-ctl starts | `/etc/systemd/system/karb@.service`, `karb-backup@.service`, `karb-backup@.timer`, `karb-hub.service` (if present), and every drop-in directory and file for them or for this site's instances (`karb@<site>.service.d/` ...) |
 | the site | `/etc/karb/<site>.toml`, `/etc/karb/<site>.d/` and its files |
@@ -501,8 +502,9 @@ contents of the binaries, which the release process vouches for (see
 one at a time; `/run` is root's, so the lock file cannot be planted), then
 refuses (exit 4) when the newest `karb-*.db` in
 `/var/lib/private/karb-backups/<site>/` is under 10 minutes old, or when
-the free space there is under the larger of 2 GiB and 3 times the database
-(`karb.db` plus its WAL). Only then does it run `karb-ctl backup <site>`.
+the free space there is under what `storage/`, `engine/`, `themes/` and
+`apps/` take plus the larger of 2 GiB and 3 times the database (`karb.db` plus
+its WAL). Only then does it run `karb-ctl backup <site>`.
 Retention is the backup unit's own: every run of `karb-backup@<site>`
 (timer or manual) is `karb backup --keep-days 30`, which deletes its own
 backups older than 30 days. So manual backups add at most 6 an hour, each
@@ -817,8 +819,10 @@ and spent or expired share links are removed by the same sweep. Usage is
 recorded in the wallet under `storage` (`gb_uploaded`, `gb_downloaded`);
 price it with `[[wallet.prices.units]]`.
 
-`karb backup` copies the database only: on-prem, back up
-`<data_dir>/storage` alongside it; in the cloud, the bucket is the copy.
+`karb backup` copies the database only. On-prem, the backup unit then
+archives `<data_dir>/storage` beside it (see "Backup and restore"); a
+`local_dir` outside the data directory needs your own copy. In the cloud,
+the bucket is the copy.
 
 ## Backup and restore (H0-6)
 
@@ -827,21 +831,111 @@ price it with `[[wallet.prices.units]]`.
 running, then deletes its own backups older than `--keep-days` (other files
 in `<dir>` are never touched). It prints the new file's path.
 
-On-prem, the daily timer does this as the site's user:
+On-prem, the daily timer does this as the site's user, then runs
+`karb-ctl backup-files`, which writes `karb-<UTC time>.files.tar` beside the
+database copy: `storage/`, `engine/`, `themes/` and `apps/` from the data
+directory (regular files and folders only; unfinished uploads and links are
+left out). Nothing else in the data directory is carried, set-aside copies
+(`themes.before-*` and the like) included. Restore, `upgrade` and `status` go by the `.db` file. `karb-ctl`
+must be installed with the unit:
 
 ```sh
+sudo install -m 0755 deploy/karb-ctl /usr/local/sbin/karb-ctl
+sudo install -m 0644 deploy/karb-backup@.service deploy/karb-backup@.timer \
+  /usr/local/lib/karb/units/        # installed by the next provision or upgrade
 sudo systemctl enable --now karb-backup@<site>.timer   # 03:30 ± 30 min
 sudo systemctl start karb-backup@<site>                # one now
 sudo ls /var/lib/private/karb-backups/<site>/
 ```
 
+**Retention.** Database copies are kept 30 days. Files archives are counted:
+the newest 7 stay, or `FILES_KEEP=<n>` in `/etc/karb/ctl.env` (a positive
+number, on its own line with no trailing comment). The setting is read at
+every backup; any other value removes no archive and says so in the journal.
+Every set counts, so a manual backup or an upgrade takes one of the places and
+7 archives can be less than 7 nights. The archive just written and the one a
+restore is using are never removed by that run. Restoring a database copy
+older than the archives kept restores the database only, and the command says
+the files were not restored: they stay as they are.
+
+**Disk.** Each night adds one database copy and one files archive. The files
+can take up to 7 times the size of those four directories (8 while the new
+archive is being written). An archive identical to the one before it is stored
+once (a hard link), so a site whose files do not change keeps one whatever the
+number is; the lower number matters for a site whose files change between
+backups, where every night is a full copy. The archive is not compressed. `karb upgrade` backs up with the site stopped, so it stays down
+for as long as the files take to archive.
+
+**Short disk.** The database copy is made first. The archive is written only
+if, after it, at least 2 GiB (or 3 times the database, if more) stays free
+(`FILES_RESERVE_KB`), and it gets its name only when complete. Otherwise the
+unit fails: the database copy is there, the files are not in that set, and an
+`upgrade` or `restore` goes on with a warning. The unit's
+`OnFailure=karb-backup-alert@<site>.service` posts a line to the off-site
+group once that alert unit is installed (below).
+
+`karb-ctl backup <site>` exits 0 when database and files are saved, 7 when the
+database copy is saved and the files are not, and otherwise no new copy was
+made.
+
 Copy backups off the machine too: a disk failure takes the backup
 directory with it. Backups hold personal data: keep them private, and know
 that a lead erased today stays in older backups until they rotate out.
 
+### Rolling out the files backup (`rollout-backup`)
+
+One command per host replaces `karb-ctl` and the shared `karb-backup@` units
+with those of the release, after which every site's backup carries its files.
+Run it as root from a clean checkout of the release tag (it refuses anything
+else). It also refuses a release whose `karb-ctl` lacks `backup-files` or any
+command the installed one has.
+
+```bash
+bash deploy/rollout-backup --check     # looks, changes nothing
+bash deploy/rollout-backup             # installs; no site restarts
+bash deploy/rollout-backup --morning   # the next day
+bash deploy/rollout-backup --back      # puts back what was installed before
+```
+
+The install backs up the biggest site and reports the memory peak of that run.
+If the backup fails, runs out of memory, writes no files archive or does not
+match its checksums, everything is put back; the same after Ctrl-C or a lost
+terminal. After `kill -9` or a power cut run `--back`. A peak at the limit with
+a successful backup is reported and left installed. `--back` takes back the
+last rollout only, and refuses, changing nothing, when `karb-ctl` or a unit is
+no longer what that rollout installed or found (a later release or a deploy
+replaced it). A finished rollout does not stand in the way of the next
+release's. `--back` restores the units
+first and `karb-ctl` second: the new unit calls `karb-ctl backup-files`, which
+an older script does not have.
+
+### Restore drill (`restore-drill`)
+
+Proves backup and restore on a host, on a spare site of its own. Run it as root
+from a clean checkout of the release tag to be rolled out (it refuses anything
+else); it uses that checkout's
+`karb-ctl` and backup unit from a side path, for the spare only. Nothing is
+installed for the other sites.
+
+```bash
+bash deploy/restore-drill --check <spare> <port> <live>   # looks, changes nothing
+bash deploy/restore-drill <spare> <port> <live>
+```
+
+`<spare>` is a name that is not in `/etc/karb/instances` (an old folder of that
+name is moved aside and put back), `<port>` a free local port, `<live>` any
+listed site, whose program the spare runs. It takes a backup, checks the memory
+peak, loses the files and restores them, checks that a damaged copy of the set
+is refused, restores over a damaged database, and then takes everything back.
+The last lines are a short report ending in `UNCHANGED`, or naming what
+differs. It stops at the first unexpected result, and the take-back runs also
+after Ctrl-C or a lost terminal. After `kill -9` or a power cut run
+`bash /root/drill-undo.sh`.
+
 ### Off-site copy (`karb-offsite`)
 
-`deploy/karb-offsite` sends each site's newest nightly backup off the host
+`deploy/karb-offsite` sends each site's newest nightly database copy (never
+the files archive) off the host
 as a document in a private Bale group, encrypted (zstd, then OpenPGP to a
 public key; the private key stays with the operator, on no server). An
 optional mirror goes to Telegram, only through `TG_PROXY`. Bale is always
@@ -853,7 +947,7 @@ group (`karb-offsite-alert.service`).
 ```sh
 sudo install -m 0755 deploy/karb-offsite /usr/local/sbin/karb-offsite
 sudo install -m 0644 deploy/karb-offsite.service deploy/karb-offsite.timer \
-  deploy/karb-offsite-alert.service /etc/systemd/system/
+  deploy/karb-offsite-alert.service deploy/karb-backup-alert@.service /etc/systemd/system/
 sudo install -m 0644 offsite.pub.asc /etc/karb/offsite.pub.asc   # the public key only
 sudoedit /etc/karb/offsite.env    # 0600 root: BALE_BOT_TOKEN, BALE_CHAT_ID
                                   # optional: TG_BOT_TOKEN, TG_CHAT_ID, TG_PROXY
@@ -874,9 +968,36 @@ sudo karb-ctl restore <site> /var/lib/private/karb-backups/<site>/karb-<time>.db
 It takes a safety backup of the current database, stops the site, moves the
 live `karb.db` (and any `-wal`/`-shm`) aside as `*.before-<time>` (never
 deleted), copies the backup in owned by the site's user, starts the site and
-waits for `/readyz`. Then check: `sudo karb-ctl exec <site> -- audit verify
---config /etc/karb/<site>.toml` prints `ok`, the site and the dashboard
-load, and the head hash matches the one you recorded.
+waits for `/readyz`. When `karb-<time>.files.tar` is beside the file, the
+current `storage/`, `engine/`, `themes/` and `apps/` are moved aside the same
+way and the archive's are put in their place; without it the command says the
+files were not restored and leaves them.
+
+Before anything is touched the chosen set is checked: the database copy is read
+in full (SQLite's integrity check, through `python3`), the archive must be
+listable to its end, and both must match `karb-<time>.sha256`, written beside
+them at backup time. A set that fails is refused and the site is left as it is.
+A set made before checksums were written is checked for database integrity and
+a complete archive. `karb-ctl status` shows, for each site, the date from which
+every set has its checksums (`CHECKED SINCE`, `none yet` until the first one;
+`checked_since` in `--json`). If the integrity check itself cannot run,
+`restore` stops; `--damaged` then restores without it.
+
+Writing the checksums reads the files archive once more: about one second per
+GiB of files, which `karb upgrade` spends with the site stopped.
+
+If moving the files or the database into place fails half way, the command
+leaves the site stopped, says which of the two was replaced, and prints the
+`karb-ctl restore` command to run once the cause is fixed.
+
+If the current database is unreadable the safety backup cannot be taken and
+the command stops. `karb-ctl restore <site> <file> --damaged` sets the
+damaged files aside and restores without it.
+
+Then check: `sudo karb-ctl exec <site> -- audit verify --config
+/etc/karb/<site>.toml` prints `ok`, the site and the dashboard load. The
+steps after a restore (passwords, erasures, waiting messages) and the drill
+are in `docs/runbooks/restore-proof.md`.
 
 ## Host agent (#191)
 
@@ -1016,18 +1137,36 @@ client's other details the request gave: `phone`, `mobile`, `address`,
   port) → `karb-ctl provision` → `karb-ctl pack-apply` (with the look,
   when there is one) → `karb user
   create-owner --config /etc/karb/<site>.toml owner --setup-link` as the
-  site's user (the token goes to `/var/lib/karb-agent/results/<id>.token`,
-  the agent's, 0600, by rename) → `karb-ctl smoke` → the site is added to
-  `/var/lib/karb-agent/provisioned`;
+  site's user → `karb-ctl smoke` → the site is added to
+  `/var/lib/karb-agent/provisioned` → only then the token goes to
+  `/var/lib/karb-agent/results/<id>.token` (the agent's, 0600, by rename), so
+  the owner gets no link to a site that did not pass its check;
 - the state file `/var/lib/karb-agent/state/<id>` (root, 0644) says
   `verb=`, `steps=queued,allocated,provisioned,pack_applied,owner_created,ready`
   (`queued,suspended` / `queued,resumed` for the other verbs) and, on
   failure, `failed=<step>`; a refusal before any change is
   `steps=queued` and `failed=preflight` (the reason goes to the journal).
   No token and no personal data are ever in it;
+- a job that was begun and not finished (a kill, a power cut) leaves
+  `/var/lib/karb-agent/running`; `karb-job-runner.path` starts the runner for
+  it, which marks the job failed at the step it was in and pauses the
+  half-built site. **A host that already runs the job runner needs the new
+  `karb-job-runner.path` file** (copy it, `systemctl daemon-reload`,
+  `systemctl restart karb-job-runner.path`); `karb-host-renew` does not copy
+  unit files;
+- a new job for the same name clears a half-built site first: only one the
+  runner made, that never reached `ready` and whose config is as that job left
+  it. Config, keys, data and backups move to `runner/<old id>/cleared/`.
+  Anything else under the name is left alone (`failed=name_taken`). **What
+  was set aside holds the site's database and keys and is removed 30 days
+  later** (`cleared/keep-until`, by the first job run after that time): copy
+  out before then anything you want to keep;
+- a `ctl.env` or inventory the runner refuses is told to every waiting job
+  (`failed=host_config`), which is taken off the spool;
 - a failure after preflight stops: the site is put behind its paused page
   (`karb-ctl suspend`), nothing is deleted, the job copy stays in the work
-  directory, nothing is retried. A person clears it, in this order:
+  directory, nothing is retried on its own. To clear it without building
+  again, a person does, in this order:
   `karb-ctl remove <site>` first (it looks the site up in the inventory and
   refuses once the line is gone), then the site's line out of
   `/etc/karb/instances`, then out of `/var/lib/karb-agent/provisioned`; a new

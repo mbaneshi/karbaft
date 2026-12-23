@@ -126,3 +126,19 @@ export function asked(page: Page): string[] {
 	});
 	return paths;
 }
+
+const LEAD = {
+	id: 'L1',
+	version: 1,
+	updated_at: ago(3),
+	data: { name: 'مریم رضایی', phone: '09120000000', message: 'برای سالن زیبایی‌ام در شیراز سایت می‌خواهم.', status: 'new', page: 'home' }
+};
+
+/** A visitor's message waiting on the control room: the leads module is on and holds one. */
+export async function mockMessage(page: Page) {
+	await page.route('**/v1/modules', (route) =>
+		route.fulfill({ json: [{ id: 'leads', enabled: true, entities: [] }, { id: 'fleet', enabled: true, entities: [] }] })
+	);
+	await page.route('**/v1/entities/lead?**', (route) => route.fulfill({ json: { items: [LEAD], next: null } }));
+	await page.route('**/v1/entities/lead/L1', (route) => route.fulfill({ json: LEAD }));
+}

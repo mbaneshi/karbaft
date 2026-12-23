@@ -211,13 +211,50 @@ describe('sales desk screen', () => {
 		expect(rows).toHaveLength(4);
 		const first = within(rows[0]);
 		expect(first.getByText('کلینیک نمونهٔ یک')).toBeInTheDocument();
-		expect(first.getByText('شیراز')).toBeInTheDocument();
+		expect(first.getByText(/· شیراز$/)).toBeInTheDocument();
 		expect(first.getByText('07130000001')).toBeInTheDocument();
-		// In its own column, and again under the name for a phone's width.
-		expect(first.getAllByText('تماس گرفتیم')).toHaveLength(2);
+		expect(first.getByText('تماس گرفتیم')).toBeInTheDocument();
 		expect(first.getByText(SALES.overdue)).toBeInTheDocument();
 		expect(first.getByText('پیام')).toBeInTheDocument();
 		expect(screen.getByTestId('shown')).toHaveTextContent(SALES.shown(4, 4));
+	});
+
+	const phoneWidth = () => vi.stubGlobal('matchMedia', () => ({ matches: true, addEventListener: () => {}, removeEventListener: () => {} }));
+	/** `n` contacted deals, listed in the order of their names. */
+	const many = (n: number) => Array.from({ length: n }, (_, i) => row(`m${i}`, { title: `فرصت ${String(i + 10)}`, stage: 'contacted' }));
+
+	it('gives a phone a card per deal, ten at a time', async () => {
+		phoneWidth();
+		setup({ crm_opportunity: many(12) });
+		render(Sales);
+		const cards = await screen.findByTestId('deals');
+		expect(screen.queryByRole('table')).toBeNull();
+		expect(within(cards).getAllByTestId('deal')).toHaveLength(10);
+		expect(screen.getByTestId('shown')).toHaveTextContent(SALES.onScreen(10));
+		expect(within(cards).getByRole('button', { name: SALES.whyFor('فرصت 10') })).toBeInTheDocument();
+		await fireEvent.click(screen.getByRole('button', { name: SALES.moreRows(2, 2) }));
+		expect(within(cards).getAllByTestId('deal')).toHaveLength(12);
+		// The button is gone: the focus is on the first new card, and the press is announced.
+		await waitFor(() => expect(document.activeElement).toHaveTextContent('فرصت 20'));
+		expect(screen.getByTestId('more-said')).toHaveTextContent(SALES.moreShown(2, 12, 12));
+		vi.unstubAllGlobals();
+	});
+
+	it('keeps the edited card on a phone when the new order moves it past the first ten', async () => {
+		phoneWidth();
+		const opps = many(12);
+		setup({ crm_opportunity: opps });
+		vi.mocked(entities.updateEntity).mockResolvedValue({ version: 2 } as never);
+		render(Sales);
+		const cards = await screen.findByTestId('deals');
+		await fireEvent.click(within(cards).getByRole('button', { name: SALES.whyFor('فرصت 10') }));
+		const dialog = await screen.findByRole('dialog');
+		await choose(dialog, SALES.stage, 'جلسه');
+		setup({ crm_opportunity: [{ ...opps[0], version: 2, data: { ...opps[0].data, stage: 'meeting' } }, ...opps.slice(1)] });
+		await fireEvent.click(within(dialog).getByRole('button', { name: SALES.save }));
+		await waitFor(() => expect(within(screen.getByTestId('deals')).getAllByTestId('deal')).toHaveLength(12));
+		expect(within(screen.getByTestId('deals')).getAllByTestId('deal')[11]).toHaveTextContent('فرصت 10');
+		vi.unstubAllGlobals();
 	});
 
 	it('hides the phone of a business marked do-not-contact', async () => {
@@ -389,7 +426,7 @@ describe('why and what next', () => {
 		vi.mocked(commands.runCommand).mockImplementation((async (name: string) => (name === 'crm.payments' ? { payments: [] } : { step: 'not_suitable' })) as never);
 		render(Sales);
 		const rows = within(await screen.findByTestId('deals')).getAllByTestId('deal');
-		await fireEvent.click(within(rows[0]).getByRole('button', { name: SALES.why }));
+		await fireEvent.click(within(rows[0]).getByRole('button', { name: SALES.edit }));
 		const why = await screen.findByTestId('why');
 		expect(why).toHaveTextContent(SALES.missing.website);
 		await fireEvent.pointerDown(within(why).getByLabelText(SALES.nextStep), { button: 0, pointerType: 'mouse' });
@@ -412,7 +449,7 @@ describe('first contact', () => {
 	const openDeal = async () => {
 		render(Sales);
 		const rows = within(await screen.findByTestId('deals')).getAllByTestId('deal');
-		await fireEvent.click(within(rows[0]).getByRole('button', { name: SALES.why }));
+		await fireEvent.click(within(rows[0]).getByRole('button', { name: SALES.edit }));
 		return screen.findByRole('dialog');
 	};
 
@@ -464,8 +501,8 @@ describe('first contact', () => {
 		setup({ crm_business: [row('b1', { name: 'الف', category: 'dental clinic', city: 'شیراز' }), row('b3', { name: 'ج', category: 'گل‌فروشی', city: 'شیراز' })] });
 		render(Sales);
 		const table = await screen.findByTestId('deals');
-		expect(within(table).getAllByText('دندان‌پزشکی').length).toBeGreaterThan(0);
-		expect(within(table).getAllByText('گل‌فروشی').length).toBeGreaterThan(0);
+		expect(within(table).getAllByText(/^دندان‌پزشکی/).length).toBeGreaterThan(0);
+		expect(within(table).getAllByText(/^گل‌فروشی/).length).toBeGreaterThan(0);
 		expect(within(table).queryByText('dental clinic')).toBeNull();
 	});
 
