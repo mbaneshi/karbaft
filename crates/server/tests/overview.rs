@@ -140,6 +140,7 @@ async fn a_fresh_site_reports_its_state_without_writing() {
         json!({"pending": 0, "failed": 0, "failed_24h": 0, "stuck": false, "waiting_since": null})
     );
     assert_eq!(o["alerts"], json!({"unheard": false}));
+    assert_eq!(o["brief_channel"], "none");
     assert_eq!(o["spend"]["month_rial"], 0);
 
     let after: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM event_log")

@@ -9,6 +9,8 @@
 //!   field of the entity: honeypot, per-IP limit, `<entity>.intake` as an
 //!   anonymous visitor; success answers 303 to `<address>?sent=1`, field
 //!   errors re-render the page.
+//! - A page whose address holds a `{token}` is for the one who was given it:
+//!   never stored, never indexed, and it sends no referrer on.
 
 use crate::action::{self, Outcome};
 use crate::app::AppState;
@@ -142,9 +144,24 @@ fn page_route(
             },
         );
     }
+    if page.path.contains("{token}") {
+        route = route.layer(middleware::map_response(private));
+    }
     route
         .layer(DefaultBodyLimit::max(forms::BODY_LIMIT))
         .layer(middleware::from_fn(crate::origin::same_origin))
+}
+
+/// The headers of a page only its token opens.
+pub(crate) async fn private(mut res: Response) -> Response {
+    let h = res.headers_mut();
+    h.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    h.insert(
+        header::REFERRER_POLICY,
+        HeaderValue::from_static("no-referrer"),
+    );
+    h.insert("x-robots-tag", HeaderValue::from_static("noindex"));
+    res
 }
 
 fn page_input(params: &RawPathParams, query: BTreeMap<String, String>) -> PageInput {

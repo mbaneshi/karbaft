@@ -16,12 +16,15 @@
 //! Uses the engine only through `karb_core::sdk` (the boundary test
 //! enforces it).
 
+mod brand;
 mod edit;
 mod module;
 pub mod present;
 mod render;
+mod starter;
 #[cfg(feature = "takumi")]
 mod takumi;
+pub mod template;
 mod time;
 mod validate;
 
@@ -30,9 +33,11 @@ use std::collections::BTreeMap;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
+pub use brand::{Brand, Face, Ground, Plate};
 pub use edit::{EditError, Op};
 pub use module::{Change, ChangeInput, StoredComposition, Studio, TYPE, starter_carousel};
 pub use render::{PageRenderer, RENDER_REVISION, RenderError, render_all};
+pub use starter::{TRADES, starter_tip, trade_of_pack};
 #[cfg(feature = "takumi")]
 pub use takumi::TakumiRenderer;
 pub use time::{FrameRate, TICKS_PER_SECOND, Time};

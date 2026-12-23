@@ -175,6 +175,11 @@ pub struct StartRunInput {
     /// sent. Letters, digits and `_ . : -`, at most 128.
     #[serde(default)]
     pub key: Option<String>,
+    /// For a caller that cannot know whether the site holds the workflow
+    /// (a module's own job): a workflow that is not there answers
+    /// `skipped: "unknown"` instead of an error, so the job is not failed.
+    #[serde(default)]
+    pub missing_ok: bool,
 }
 
 struct StartRun(Workflows);
@@ -182,7 +187,7 @@ struct StartRun(Workflows);
 #[async_trait]
 impl Command for StartRun {
     const NAME: &'static str = "engine.run.start";
-    const DESCRIPTION: &'static str = "Starts a run of a workflow that is on. The run acts for the workflow's owner. A workflow that is off starts nothing.";
+    const DESCRIPTION: &'static str = "Starts a run of a workflow that is on. The run acts for the workflow's owner. A workflow that is off starts nothing; with `missing_ok`, neither does one the site does not hold.";
     const PERMISSION: &'static str = "engine:run";
     const AUTONOMY: Autonomy = Autonomy::Never;
     type Input = StartRunInput;
@@ -212,6 +217,9 @@ impl Command for StartRun {
             return Ok(off);
         };
         let Some(def) = cfg.workflows.get(&input.workflow) else {
+            if input.missing_ok {
+                return Ok(json!({ "run_id": null, "started": false, "skipped": "unknown" }));
+            }
             return Err(unknown_workflow());
         };
         let Some(switch) = self.0.switches.get(&input.workflow).await?.filter(|s| s.on) else {

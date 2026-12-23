@@ -3,9 +3,8 @@
 name = "lead_follow_up"
 role = "lead_follow_up"
 pack = "leads"
-# The model's call of `lead.followup.send`, its closing answer, and one
-# spare turn for a provider outage the run waited out.
-max_turns = 3
+# The model's call of `lead.followup.send` and its closing answer.
+max_turns = 2
 budget_usd = 0.05
 
 # Still unanswered? Otherwise the run ends here and no model is called.
