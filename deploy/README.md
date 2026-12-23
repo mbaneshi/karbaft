@@ -449,7 +449,7 @@ sudo -n /usr/local/sbin/karbaft-ops --site other status   # a site listed in /et
 
 Exit codes: 0 done, 2 a refused argument, 3 a refused environment or
 install, 4 a backup or upgrade refused for now, 5 a refused staged release,
-otherwise the code of the command that failed (`site-status` exits 1
+7 a backup whose database copy is saved and files are not, otherwise the code of the command that failed (`site-status` exits 1
 degraded, 2 critical).
 
 How it stays narrow:
@@ -979,6 +979,10 @@ every set has its checksums (`CHECKED SINCE`, `none yet` until the first one;
 
 Writing the checksums reads the files archive once more: about one second per
 GiB of files, which `karb upgrade` spends with the site stopped.
+
+If moving the files or the database into place fails half way, the command
+leaves the site stopped, says which of the two was replaced, and prints the
+`karb-ctl restore` command to run once the cause is fixed.
 
 If the current database is unreadable the safety backup cannot be taken and
 the command stops. `karb-ctl restore <site> <file> --damaged` sets the

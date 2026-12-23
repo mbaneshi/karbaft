@@ -458,12 +458,12 @@ swap_files() {
 	local stage=$1 dir=$2 stamp=$3 d
 	for d in $FILE_DIRS; do
 		if [[ -e $dir/$d || -L $dir/$d ]]; then
-			mv "$dir/$d" "$dir/$d.before-$stamp"
+			mv "$dir/$d" "$dir/$d.before-$stamp" || return 1
 			say "previous $d/ kept as $dir/$d.before-$stamp"
 		fi
-		if [[ -d $stage/$d ]]; then mv "$stage/$d" "$dir/$d"; fi
+		if [[ -d $stage/$d ]]; then mv "$stage/$d" "$dir/$d" || return 1; fi
 	done
-	rmdir "$stage"
+	rmdir "$stage" || say "WARNING: $stage is left behind; it can be removed"
 }
 
 # Reads every page and index of the database copy $1 (shown as $2) without
@@ -841,6 +841,19 @@ cmd_backup() {
 
 RESTORE_HOLD=''
 
+# A restore that fails half way leaves the site stopped: says what state it is
+# in and the command that goes on. $1 is what happened, $2 --damaged or empty.
+# Uses cmd_restore's variables. The chosen set is put back beside itself if the
+# safety backup rotated it away, so that the command finds it.
+stop_mid_restore() {
+	local held name
+	for held in "karb.db:$file" "files.tar:$files"; do
+		name=${held#*:}
+		[[ -z $name || -f $name ]] || ln "$RESTORE_HOLD/${held%%:*}" "$name" || say "WARNING: $name could not be kept"
+	done
+	die "$site is STOPPED: $1. Nothing was deleted: what was there is in $dir as *.before-$stamp. Fix the cause shown above, then run: karb-ctl restore $site $file${2:+ $2}"
+}
+
 cmd_restore() {
 	local site=$1 file=$2 damaged=${3:-} hp port dir files='' stage='' sums='' stamp rc=0
 	hp=$(lookup "$site")
@@ -884,10 +897,18 @@ cmd_restore() {
 	stamp=$(aside_stamp "$dir")
 	if ! put_database "$site" "$RESTORE_HOLD/karb.db" "$stamp"; then
 		[[ -z $stage ]] || rm -rf "$stage"
+		# With the live database moved away a start would make an empty one,
+		# and a safety backup has nothing to copy.
+		if [[ -e $dir/karb.db.before-$stamp ]]; then
+			stop_mid_restore "the live database was moved aside and $file could not be put in its place" --damaged
+		fi
 		"$SYSTEMCTL" start "karb@$site.service" || true
-		die "could not put $file in place; look in $dir before doing anything else"
+		die "could not put $file in place; nothing was replaced and $site was started again"
 	fi
-	if [[ -n $stage ]]; then swap_files "$stage" "$dir" "$stamp"; fi
+	if [[ -n $stage ]] && ! swap_files "$stage" "$dir" "$stamp"; then
+		rm -rf "$stage"
+		stop_mid_restore "the database is restored from $file, but the files are only partly replaced" "$damaged"
+	fi
 	"$SYSTEMCTL" start "karb@$site.service" || true
 	wait_ready "$port" || die "$site is not ready after the restore (journalctl -u karb@$site)"
 	if [[ -n $damaged ]]; then

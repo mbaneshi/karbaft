@@ -646,6 +646,52 @@ check "keep: says the files were not restored" grep -q 'NOT restored' "$T/out"
 check "keep: and leaves them" [ -f "$D/storage/objects/o/keep" ]
 cp "$T/ctl.env.keep" "$KARB_ETC/ctl.env"
 
+# A move that fails half way leaves the site stopped, says so, and the command
+# it prints goes on. $MV_FAILS: the move from a path matching it fails.
+mkdir -p "$T/mvbin"
+printf '#!/usr/bin/env bash\n[[ -n ${MV_FAILS:-} && $1 == $MV_FAILS ]] && { echo "mv: cannot move $1" >&2; exit 1; }\nexec %s "$@"\n' "$(command -v mv)" >"$T/mvbin/mv"
+chmod +x "$T/mvbin/mv"
+mv_fails() { # pattern, restore arguments
+	local pat=$1
+	shift
+	: >"$T/log"
+	rc=0
+	MV_FAILS=$pat PATH=$T/mvbin:$PATH bash "$ctl" restore phi "$@" >"$T/out" 2>&1 || rc=$?
+}
+stopped() { [[ $(grep -E '(stop|start|restart) karb@phi' "$T/log" | tail -1) == *'stop karb@phi.service' ]]; }
+# The command the message ends with, run as it stands.
+go_on() { local cmd; cmd=$(sed -n 's/.*then run: karb-ctl //p' "$T/out"); [[ -n $cmd ]] && run $cmd; }
+set8=$(backup_of)
+for part in "*/themes" "*/.restore-files.*/engine"; do
+	echo since >"$D/storage/objects/o/since"
+	mv_fails "$part" "$set8"
+	check "failed move $part: exits non-zero" [ "$rc" = 1 ]
+	check "failed move $part: says the site is stopped, and what was replaced" grep -q 'phi is STOPPED: the database is restored from .*files are only partly replaced' "$T/out"
+	check "failed move $part: names the command" grep -qF "then run: karb-ctl restore phi $set8" "$T/out"
+	check "failed move $part: the site was left stopped" stopped
+	check "failed move $part: no staging left" [ -z "$(find "$D" -maxdepth 1 -name '.restore-*')" ]
+	check "failed move $part: the command goes on" go_on
+	check "failed move $part: and the files are whole" [ -f "$D/themes/active/home.html" -a -f "$D/engine/agents/drafter.toml" -a -f "$D/storage/objects/o/picture one" -a ! -e "$D/storage/objects/o/since" ]
+	rm -f "$T/ready/phi"; touch "$T/ready/phi"
+done
+# The chosen set is rotated away by the safety backup and the move then fails:
+# it is put back, so the printed command finds it.
+echo "$set8" >"$T/rotate"
+mv_fails "*/themes" "$set8"
+check "failed move after rotation: the chosen backup is there again" [ -f "$set8" -a -f "$(arch "$set8")" ]
+check "failed move after rotation: the command goes on" go_on
+# The database itself: nothing is started on a data directory without one.
+mv_fails "*/karb.db.tmp" "$set8"
+check "failed database move: says stopped and names --damaged" grep -qF "then run: karb-ctl restore phi $set8 --damaged" "$T/out"
+check "failed database move: the site was left stopped" stopped
+check "failed database move: there is no database" [ ! -e "$D/karb.db" ]
+check "failed database move: the command goes on" go_on
+check "failed database move: and there is one again" [ -f "$D/karb.db" ]
+# Nothing moved yet: the site is started again, as before.
+mv_fails "*/karb.db" "$set8"
+check "failed first move: nothing replaced, site started" grep -q 'nothing was replaced and phi was started again' "$T/out"
+check "failed first move: started" grep -q 'start karb@phi' "$T/log"
+
 # --- restore over a damaged database -----------------------------------------
 set5=$(backup_of)
 printf 'CORRUPT' >"$D/karb.db"
