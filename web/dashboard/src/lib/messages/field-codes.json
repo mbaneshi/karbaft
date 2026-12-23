@@ -3,6 +3,10 @@
     "en": "This value is not valid.",
     "fa": "مقدار درست نیست."
   },
+  "choice": {
+    "en": "Choose one of the answers in the list.",
+    "fa": "یکی از گزینه‌های فهرست را انتخاب کنید."
+  },
   "consent": {
     "en": "Please tick this box to send your request.",
     "fa": "برای ثبت درخواست، این گزینه را تیک بزنید."
