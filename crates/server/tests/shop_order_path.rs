@@ -789,3 +789,25 @@ async fn the_buyer_is_told_about_their_money_after_a_cancel() {
         "{body}"
     );
 }
+
+#[tokio::test]
+async fn an_order_not_yet_confirmed_says_stock_is_confirmed_first() {
+    const STOCK: &str = "ابتدا موجودی را تأیید می‌کنیم";
+    let t = setup(true).await;
+    let (id, page) = placed_order(&t).await;
+    for uri in [format!("{page}?placed=1"), page.clone()] {
+        let (_, body) = private(&t, &uri).await;
+        assert_eq!(body.matches(STOCK).count(), 1, "{uri}: {body}");
+    }
+    moved(
+        &t,
+        "shop_order.set_state",
+        &id,
+        json!({"state": "confirmed"}),
+    )
+    .await;
+    for uri in [format!("{page}?placed=1"), page] {
+        let (_, body) = private(&t, &uri).await;
+        assert!(!body.contains(STOCK), "{uri}: {body}");
+    }
+}

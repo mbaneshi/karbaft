@@ -245,6 +245,14 @@ const WORDING: &[(&str, [&str; 3])] = &[
         ],
     ),
     (
+        "shop.order.stock_first",
+        [
+            "ابتدا موجودی را تأیید می‌کنیم.",
+            "نؤكّد توفر البضاعة أولًا.",
+            "We confirm the goods are available first.",
+        ],
+    ),
+    (
         "shop.order.money_back",
         [
             "سفارش لغو شده است؛ پول شما برگردانده می‌شود.",
