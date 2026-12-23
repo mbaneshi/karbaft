@@ -27,15 +27,25 @@ struct T {
     _dir: tempfile::TempDir,
 }
 
+/// A password made for this run.
+fn password() -> String {
+    let nanos = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_nanos();
+    format!("{}{nanos}", std::process::id())
+}
+
 async fn setup() -> T {
+    let password = password();
     let dir = tempfile::tempdir().unwrap();
     let (app, state) = build_app(Config::minimal(dir.path())).await.unwrap();
     let owner = Ctx::system(
-        create_user(&state.pool, "admin", "pw-123456", "admin")
+        create_user(&state.pool, "admin", &password, "admin")
             .await
             .unwrap(),
     );
-    let body = json!({"username": "admin", "password": "pw-123456"});
+    let body = json!({"username": "admin", "password": password});
     let res = app
         .clone()
         .oneshot(
