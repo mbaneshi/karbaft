@@ -256,11 +256,18 @@ fn the_primitives_declare_their_layout() {
     for (t, own) in [
         (
             "stack",
-            &["direction", "gap", "align", "justify", "sequence"][..],
+            &[
+                "direction",
+                "gap",
+                "align",
+                "justify",
+                "sequence",
+                "connector",
+            ][..],
         ),
         (
             "grid",
-            &["columns", "tracks", "gap", "align", "sequence"][..],
+            &["columns", "tracks", "gap", "align", "sequence", "connector"][..],
         ),
         (
             "box",
@@ -291,7 +298,14 @@ fn the_primitives_declare_their_layout() {
     assert_eq!(d["accepts"], json!("page"));
     assert_eq!(
         d["style"],
-        json!(["direction", "gap", "align", "justify", "sequence"])
+        json!([
+            "direction",
+            "gap",
+            "align",
+            "justify",
+            "sequence",
+            "connector"
+        ])
     );
 }
 
@@ -637,11 +651,18 @@ fn the_section_and_block_style_forms_are_unchanged() {
     for (t, own) in [
         (
             "stack",
-            &["direction", "gap", "align", "justify", "sequence"][..],
+            &[
+                "direction",
+                "gap",
+                "align",
+                "justify",
+                "sequence",
+                "connector",
+            ][..],
         ),
         (
             "grid",
-            &["columns", "tracks", "gap", "align", "sequence"][..],
+            &["columns", "tracks", "gap", "align", "sequence", "connector"][..],
         ),
         (
             "box",

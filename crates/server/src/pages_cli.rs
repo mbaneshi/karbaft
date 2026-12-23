@@ -313,6 +313,7 @@ pub async fn unmotion(state: &AppState, dry_run: bool) -> anyhow::Result<Vec<Unm
                     ("enter", st.enter.is_some()),
                     ("hover", st.hover.is_some()),
                     ("sequence", st.sequence.is_some()),
+                    ("connector", st.connector.is_some()),
                 ]
                 .into_iter()
                 .filter(|(_, set)| *set)

@@ -156,6 +156,11 @@ impl Tone {
 impl Blend {
     pub const ALL: [Blend; 3] = [Blend::B1, Blend::B2, Blend::B3];
 }
+// A line joining a container's blocks.
+steps!(
+    #[schemars(extend("x-labels" = ["خط", "خط‌چین"]))]
+    Connector { Line = "line", Dashed = "dashed" }
+);
 
 /// A style value that may change by screen: one step, or the step on phones
 /// (`base`) and from the site's `tablet` and `desktop` screens up.

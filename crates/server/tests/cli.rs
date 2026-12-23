@@ -1196,7 +1196,7 @@ async fn seed_motion(dir: &Path) -> PathBuf {
     };
     let a = json!({"sections": [{"blocks": [
         text("t1", json!({"enter": "rise", "space_after": "m"})),
-        {"id": "s1", "type": "stack", "props": {}, "style": {"sequence": "calm", "gap": "m"}, "children": [
+        {"id": "s1", "type": "stack", "props": {}, "style": {"sequence": "calm", "connector": "line", "gap": "m"}, "children": [
             text("t2", json!({"hover": "lift"}))]},
         text("t3", json!({"space_after": "l"}))
     ]}]});

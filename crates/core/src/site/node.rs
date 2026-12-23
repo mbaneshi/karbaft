@@ -10,8 +10,8 @@ use super::page::{Block, PageDoc, Section, Spacing};
 use crate::command::FieldErrors;
 use crate::theme::palette::Surface;
 use crate::theme::scale::{
-    Align, Columns, Direction, Enter, HeightStep, Hover, Justify, RadiusStep, Responsive, Screen,
-    Scrim, Sequence, SizeStep, SpaceStep, Tracks, WidthStep,
+    Align, Columns, Connector, Direction, Enter, HeightStep, Hover, Justify, RadiusStep,
+    Responsive, Screen, Scrim, Sequence, SizeStep, SpaceStep, Tracks, WidthStep,
 };
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -120,6 +120,9 @@ pub struct Style {
     /// A container: its entering blocks come in one after another.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sequence: Option<Sequence>,
+    /// A stack or a grid: a line joining its blocks.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub connector: Option<Connector>,
     /// A heading, a paragraph or a button: how large its text is drawn.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub size: Option<SizeStep>,
@@ -144,7 +147,7 @@ pub const LEAF_STYLE: [&str; 1] = ["size"];
 /// Every style key: a section's, then `space_after`, then a container's own,
 /// then the motion keys.
 /// then the motion keys, then a leaf's look keys.
-pub const STYLE_KEYS: [&str; 20] = [
+pub const STYLE_KEYS: [&str; 21] = [
     "surface",
     "space_block",
     "gap",
@@ -164,6 +167,7 @@ pub const STYLE_KEYS: [&str; 20] = [
     "enter",
     "hover",
     "sequence",
+    "connector",
     "size",
 ];
 
@@ -428,7 +432,7 @@ pub fn style_schema() -> Value {
 const MOTION_HINT: &str =
     "فقط وقتی دیده می‌شود که پویانمایی سایت روشن باشد و بازدیدکننده حرکت کمتر نخواسته باشد.";
 
-const STYLE_LABELS: [(&str, &str); 20] = [
+const STYLE_LABELS: [(&str, &str); 21] = [
     ("surface", "رنگ زمینه"),
     ("space_block", "فاصلهٔ بالا و پایین"),
     ("gap", "فاصلهٔ میان بلوک‌ها"),
@@ -448,6 +452,7 @@ const STYLE_LABELS: [(&str, &str); 20] = [
     ("enter", "ورود به دید"),
     ("hover", "زیر نشانگر"),
     ("sequence", "یکی پس از دیگری"),
+    ("connector", "خط پیوند"),
     ("size", "اندازهٔ نوشته"),
 ];
 
