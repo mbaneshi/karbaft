@@ -103,9 +103,6 @@
                 "props": {
                   "text": "حدود ملک‌تان را روی زمین و روی نقشه مشخص می‌کنیم",
                   "level": 1
-                },
-                "style": {
-                  "enter": "rise"
                 }
               },
               {
@@ -170,9 +167,6 @@
                         "props": {
                           "image_src": "media/plot.webp",
                           "image_alt": "طرح نمونهٔ یک قطعه زمین"
-                        },
-                        "style": {
-                          "enter": "zoom"
                         },
                         "variant": "contained"
                       },
