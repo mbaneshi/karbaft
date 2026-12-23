@@ -1,5 +1,6 @@
 import { bilingual } from '$lib/i18n';
-import { AGENT as EN_AGENT, AGENT_EXAMPLES as EN_AGENT_EXAMPLES, useExampleLabel as EN_useExampleLabel, viewNth as EN_viewNth } from './en/agent';
+import { rial } from './format';
+import { AGENT as EN_AGENT, stoppedReply as EN_stoppedReply, AGENT_EXAMPLES as EN_AGENT_EXAMPLES, useExampleLabel as EN_useExampleLabel, viewNth as EN_viewNth } from './en/agent';
 
 /** Copy for the agent chat panel and changeset cards. */
 export const AGENT = bilingual({
@@ -60,3 +61,14 @@ export const useExampleLabel = bilingual((t: string) => `نوشتن این در�
 
 /** The accessible name of the second and later views of a conversation (the first is `AGENT.viewLabel`). */
 export const viewNth = bilingual((n: number) => `نمای پاسخ ${n.toLocaleString('fa-IR')}`, EN_viewNth);
+
+/** A half-way stop: the answer is unfinished, and what the wallet took when that is known. */
+export const stoppedReply = bilingual((charged?: number) => {
+	const cost =
+		charged === undefined
+			? 'مبلغ کم‌شده از کیف پول را اینجا نمی‌توان گفت؛ آن را در صفحهٔ کیف پول ببینید.'
+			: charged === 0
+				? 'برای این پیام چیزی از کیف پول کم نشد.'
+				: `برای این پیام ${rial(charged)} از کیف پول کم شد.`;
+	return `دستیار وسط کار متوقف شد و پاسخ شما کامل نشد. ${cost} پس از راه‌اندازی دوباره، پیامتان را دوباره بفرستید.`;
+}, EN_stoppedReply);

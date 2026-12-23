@@ -1,9 +1,10 @@
 //! Client for the two site routes the hub relays to (`/v1/bot/links/redeem`
 //! and `/v1/bot/chat`), plus an in-memory double for handler tests.
 //!
-//! Errors are mapped from the HTTP status and the problem `code` field only.
-//! Nothing from a site response body ever lands in a [`SiteError`], a log
-//! line or a chat message, and the bearer token is never logged.
+//! Errors are mapped from the HTTP status and the problem `code` field, plus
+//! the charge of a stopped answer. No text from a site response body ever
+//! lands in a [`SiteError`], a log line or a chat message, and the bearer
+//! token is never logged.
 
 use async_trait::async_trait;
 use reqwest::{Client, StatusCode, redirect::Policy};
@@ -66,6 +67,11 @@ pub enum SiteError {
     NoLocalModel,
     /// A kill switch stops the site's agents.
     Paused,
+    /// A kill switch stopped this message's answer before it was finished.
+    /// `charged_rial` is what the site says its wallet took.
+    Stopped {
+        charged_rial: Option<u64>,
+    },
     Other,
 }
 
@@ -84,6 +90,7 @@ impl fmt::Display for SiteError {
             SiteError::AiOff => "ai switched off",
             SiteError::NoLocalModel => "no local model",
             SiteError::Paused => "agents paused",
+            SiteError::Stopped { .. } => "turn stopped unfinished",
             SiteError::Other => "site error",
         })
     }
@@ -187,7 +194,22 @@ async fn finish<T: serde::de::DeserializeOwned>(
         return serde_json::from_slice(&body).map_err(|_| SiteError::Other);
     }
     let code = problem_code(&body);
-    Err(map_error(status, code.as_deref()))
+    Err(match map_error(status, code.as_deref()) {
+        SiteError::Paused => paused_error(&body),
+        other => other,
+    })
+}
+
+/// `agent.paused`, with `unfinished` when the answer had been started. The
+/// amount is the one thing kept from a body: a number, never its text.
+fn paused_error(body: &[u8]) -> SiteError {
+    let v: serde_json::Value = serde_json::from_slice(body).unwrap_or_default();
+    if v["unfinished"] != true {
+        return SiteError::Paused;
+    }
+    SiteError::Stopped {
+        charged_rial: v["charged_rial"].as_u64(),
+    }
 }
 
 /// Redeem: 404 `bot.invalid_code`; 429 `rate_limited` (the site also sends

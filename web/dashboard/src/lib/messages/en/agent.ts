@@ -1,3 +1,5 @@
+import { rial } from './format';
+
 export const AGENT = {
 	nav: 'Assistant',
 	intro: 'Say in plain words what you want. The assistant proposes changes, and nothing is published until you approve.',
@@ -53,3 +55,13 @@ export const AGENT_EXAMPLES = [
 export const useExampleLabel = (t: string) => `Write this request: ${t}`;
 
 export const viewNth = (n: number) => `The answer's view ${n}`;
+
+export const stoppedReply = (charged?: number) => {
+	const cost =
+		charged === undefined
+			? 'The amount taken from the wallet cannot be shown here; see the wallet page.'
+			: charged === 0
+				? 'Nothing was taken from the wallet for this message.'
+				: `${rial(charged)} were taken from the wallet for this message.`;
+	return `The assistant was stopped part-way and your answer is not finished. ${cost} Send your message again once it is running.`;
+};
