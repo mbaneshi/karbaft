@@ -688,3 +688,104 @@ async fn an_old_order_outlives_the_kernels_sweep_and_loses_only_the_buyer() {
         }
     }
 }
+
+/// Places one card order as a buyer: its id and its page's address.
+async fn placed_order(t: &T) -> (String, String) {
+    let known: Vec<String> = sqlx::query_scalar("SELECT id FROM shop_shop_order")
+        .fetch_all(&t.state.pool)
+        .await
+        .unwrap();
+    let (action, mut fields) = filled(t, "case:1").await;
+    fields.push(("agree", "1".to_owned()));
+    let (status, location, body) = post(t, &action, &fields).await;
+    assert_eq!(status, StatusCode::SEE_OTHER, "{body}");
+    let ids: Vec<String> = sqlx::query_scalar("SELECT id FROM shop_shop_order")
+        .fetch_all(&t.state.pool)
+        .await
+        .unwrap();
+    let id = ids.into_iter().find(|i| !known.contains(i)).unwrap();
+    let page = location.unwrap().replace("?placed=1", "");
+    (id, page)
+}
+
+/// Runs an order command as the owner does, with what the order now shows.
+async fn moved(t: &T, command: &str, id: &str, mut input: Value) {
+    let (state, payment): (String, String) = sqlx::query_as(
+        "SELECT json_extract(data, '$.state'), json_extract(data, '$.payment_state')
+         FROM shop_shop_order WHERE id = ?",
+    )
+    .bind(id)
+    .fetch_one(&t.state.pool)
+    .await
+    .unwrap();
+    input["id"] = json!(id);
+    input["seen_state"] = json!(state);
+    input["seen_payment"] = json!(payment);
+    t.state
+        .commands
+        .run(&t.admin, command, input)
+        .await
+        .unwrap_or_else(|e| panic!("{command}: {e:?}"));
+}
+
+async fn paid(t: &T, id: &str) {
+    moved(t, "shop_order.confirm_payment", id, json!({})).await;
+}
+
+async fn cancelled(t: &T, id: &str) {
+    moved(t, "shop_order.cancel", id, json!({"reason": "تمام شد"})).await;
+}
+
+const WILL_RETURN: &str = "پول شما برگردانده می‌شود";
+const RETURNED: &str = "پول شما برگردانده شد";
+
+#[tokio::test]
+async fn the_buyer_is_told_about_their_money_after_a_cancel() {
+    let t = setup(true).await;
+    let (id, page) = placed_order(&t).await;
+    cancelled(&t, &id).await;
+    let (_, body) = private(&t, &page).await;
+    assert!(
+        !body.contains(WILL_RETURN) && !body.contains(RETURNED),
+        "{body}"
+    );
+
+    let (id, page) = placed_order(&t).await;
+    paid(&t, &id).await;
+    let (_, body) = private(&t, &page).await;
+    assert!(!body.contains(WILL_RETURN), "an open order: {body}");
+    cancelled(&t, &id).await;
+    let (_, body) = private(&t, &page).await;
+    assert!(
+        body.contains(WILL_RETURN) && !body.contains(RETURNED),
+        "{body}"
+    );
+    let today: String = sqlx::query_scalar("SELECT date('now')")
+        .fetch_one(&t.state.pool)
+        .await
+        .unwrap();
+    let input = json!({"outcome": "returned", "day": today});
+    moved(&t, "shop_order.close_money", &id, input).await;
+    let (_, body) = private(&t, &page).await;
+    assert!(
+        body.contains(RETURNED) && !body.contains(WILL_RETURN),
+        "{body}"
+    );
+    let said = &body[body.find(RETURNED).unwrap()..];
+    let said = &said[..said.find("</p>").unwrap()];
+    assert!(said.contains("۱۴۰"), "the Jalali day: {said}");
+    assert!(!said.contains(&today), "{said}");
+
+    // Said to have been paid, and nothing came: no claim about money.
+    let (id, page) = placed_order(&t).await;
+    let (status, _, _) = post(&t, &page, &[("digits", "4321".to_owned())]).await;
+    assert_eq!(status, StatusCode::SEE_OTHER);
+    cancelled(&t, &id).await;
+    let input = json!({"outcome": "nothing_arrived"});
+    moved(&t, "shop_order.close_money", &id, input).await;
+    let (_, body) = private(&t, &page).await;
+    assert!(
+        !body.contains(WILL_RETURN) && !body.contains(RETURNED),
+        "{body}"
+    );
+}

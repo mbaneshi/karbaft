@@ -245,6 +245,22 @@ const WORDING: &[(&str, [&str; 3])] = &[
         ],
     ),
     (
+        "shop.order.money_back",
+        [
+            "سفارش لغو شده است؛ پول شما برگردانده می‌شود.",
+            "أُلغي الطلب، وسيُعاد إليك مالك.",
+            "The order is cancelled; your money will be returned.",
+        ],
+    ),
+    (
+        "shop.order.money_returned",
+        [
+            "پول شما برگردانده شد. تاریخ برگشت:",
+            "أُعيد إليك مالك. تاريخ الإعادة:",
+            "Your money was returned. Date:",
+        ],
+    ),
+    (
         "shop.order.lost",
         [
             "اگر این نشانی گم شد، با شمارهٔ سفارش به فروشگاه زنگ بزنید.",
@@ -625,6 +641,7 @@ fn order_page(read: &mut Read, input: PageInput) -> PageFuture<'_> {
             "state": order.state,
             "payment_state": order.payment_state,
             "payment_method": order.payment_method,
+            "returned_on": order.returned_on,
             "lines": order.lines,
             "items_rial": order.items_rial,
             "delivery_name": order.delivery_name,

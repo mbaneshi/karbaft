@@ -22,6 +22,8 @@
 <div><dt>{{ t("shop.order.pay_state") }}</dt><dd>{{ t("shop.order." ~ data.payment_method) }}: {{ t("shop.order.pay." ~ data.payment_state) }}</dd></div>
 {% if data.mobile %}<div><dt>{{ t("shop.order.to") }}</dt><dd><bdi dir="ltr">{{ data.mobile|fa_digits }}</bdi></dd></div>{% endif %}
 </dl>
+{% if data.payment_state == "refunded" %}<p><strong>{{ t("shop.order.money_returned") }} {{ data.returned_on|jalali }}</strong></p>
+{% elif data.state == "cancelled" and data.payment_state == "paid" %}<p><strong>{{ t("shop.order.money_back") }}</strong></p>{% endif %}
 <ul class="shop-lines plain-list">{% for line in data.lines %}
 <li class="card shop-line-text shop-line-item"><span>{{ line.name }}</span><div class="shop-line-row"><span class="muted note">{{ line.qty|fa_digits }} × {{ line.price_rial|toman }}</span><strong>{{ line.total_rial|toman }}</strong></div></li>{% endfor %}
 </ul>
