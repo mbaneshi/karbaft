@@ -1253,6 +1253,71 @@ fn remove_providers(pack: &mut Pack, gone: &[String], notes: &mut Vec<String>) {
     });
 }
 
+/// What marks a pack's made-up text.
+const SAMPLE_MARK: &str = "(نمونه)";
+
+/// A line for each string of the site that still says it is a sample, with
+/// where it is, for the person who delivers the site.
+pub async fn sample_strings(state: &AppState) -> anyhow::Result<Vec<String>> {
+    fn walk(v: &Value, at: &str, out: &mut Vec<String>) {
+        match v {
+            // A long text is shown by the lines that hold the mark.
+            Value::String(s) => out.extend(
+                s.lines()
+                    .filter(|line| line.contains(SAMPLE_MARK))
+                    .map(|line| format!("  {at}: {}", line.trim())),
+            ),
+            Value::Array(a) => a.iter().for_each(|x| walk(x, at, out)),
+            Value::Object(o) => o.values().for_each(|x| walk(x, at, out)),
+            _ => {}
+        }
+    }
+    let mut out = Vec::new();
+    for (table, what) in [
+        ("site_page", "page"),
+        ("site_post", "post"),
+        ("appointments_location", "location"),
+        ("appointments_provider", "provider"),
+        ("appointments_service", "service"),
+        ("shop_shop_category", "category"),
+        ("shop_shop_product", "product"),
+    ] {
+        let there: bool = sqlx::query_scalar(
+            "SELECT EXISTS (SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?)",
+        )
+        .bind(table)
+        .fetch_one(&state.pool)
+        .await?;
+        if !there {
+            continue;
+        }
+        let rows: Vec<String> =
+            sqlx::query_scalar(sqlx::AssertSqlSafe(format!("SELECT data FROM {table}")))
+                .fetch_all(&state.pool)
+                .await?;
+        for row in rows {
+            let data: Value = serde_json::from_str(&row)?;
+            let name = ["slug", "name", "title"]
+                .iter()
+                .find_map(|k| data[*k].as_str())
+                .unwrap_or("");
+            walk(&data, &format!("{what} {name}"), &mut out);
+        }
+    }
+    let groups: Vec<(String, String)> =
+        sqlx::query_as(r#"SELECT "group", value FROM settings ORDER BY "group""#)
+            .fetch_all(&state.pool)
+            .await?;
+    for (group, value) in groups {
+        walk(
+            &serde_json::from_str(&value)?,
+            &format!("settings {group}"),
+            &mut out,
+        );
+    }
+    Ok(out)
+}
+
 /// The pack with every string filled from `vars` (see the module notes).
 pub fn fill(pack: &Pack, vars: &PackVars) -> anyhow::Result<Pack> {
     let mut v = serde_json::to_value(pack)?;

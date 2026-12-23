@@ -641,6 +641,8 @@ async fn the_files_hours_and_people_become_the_booking_setup() {
     };
     let first = apply();
     assert!(first.contains("درمان ریشه: nobody offers it"), "{first}");
+    assert!(first.contains("sample text still on the site:"), "{first}");
+    assert!(first.contains("page home: "), "{first}");
     let db = format!("sqlite:{}", tmp.path().join("data/karb.db").display());
     let pool = sqlx::SqlitePool::connect(&db).await.unwrap();
     let count = async |sql: &'static str| -> i64 {
@@ -652,6 +654,29 @@ async fn the_files_hours_and_people_become_the_booking_setup() {
     let again = apply();
     assert!(again.contains("left as they are"), "{again}");
     assert_eq!(count(rules).await, 6);
+}
+
+/// The sample rows are checked against the providers that are left.
+#[test]
+fn names_and_sample_data_go_together() {
+    let tmp = tempfile::tempdir().unwrap();
+    let cfg = write_config(tmp.path());
+    let file = vars_file(tmp.path(), "provider_1=دکتر نمونهٔ آزمایشی\n");
+    Command::cargo_bin("karb")
+        .unwrap()
+        .args([
+            "pack",
+            "apply",
+            "--pack",
+            concat!(env!("CARGO_MANIFEST_DIR"), "/../../packs/dental"),
+            "--config",
+        ])
+        .arg(&cfg)
+        .arg("--vars")
+        .arg(&file)
+        .arg("--demo")
+        .assert()
+        .success();
 }
 
 #[test]

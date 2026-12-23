@@ -137,11 +137,14 @@ fn day_names(days: &[usize]) -> String {
     joined(&out)
 }
 
+/// The start and end of each span of one day.
+type Times = Vec<(u16, u16)>;
+
 /// The spans as one Persian sentence, days with the same times together.
 pub fn sentence(spans: &[Span]) -> String {
-    let mut groups: Vec<(Vec<(u16, u16)>, Vec<usize>)> = Vec::new();
+    let mut groups: Vec<(Times, Vec<usize>)> = Vec::new();
     for d in 0..7 {
-        let times: Vec<(u16, u16)> = spans
+        let times: Times = spans
             .iter()
             .filter(|s| s.day == d)
             .map(|s| (s.start, s.end))

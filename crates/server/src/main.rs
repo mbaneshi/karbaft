@@ -1183,6 +1183,13 @@ async fn pack_apply(
     for change in &changes {
         println!("{change}");
     }
+    if client_file && !want_demo && !dry_run {
+        let left = pack::sample_strings(&state).await?;
+        if !left.is_empty() {
+            println!("sample text still on the site:");
+            left.iter().for_each(|line| println!("{line}"));
+        }
+    }
     // After the pack: a refused apply switches nothing.
     if public_sample {
         println!(
