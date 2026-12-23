@@ -559,3 +559,109 @@ fn repaint(checked: &str, own: &Derived, alt: &Derived) -> String {
     }
     format!("{light}@media (prefers-color-scheme: dark){{{dark_os}}}{dark_forced}")
 }
+
+
+/// The rule that fills a heading's letters with one of the site's blends
+/// (`text_fill`), for every heading of the page at any depth: the blend's
+/// two colours drawn through a clipped background, the solid text colour
+/// left under it. Light and dark are decided apart: the rule is written for
+/// a mode only where the blend reads at every point on the surface the
+/// heading stands on in that mode (the page, or the band of its section or of
+/// a box above it); a deep blend can fill in light mode and stay solid in
+/// dark. A heading inside a box painted with a tone or a blend, or over a
+/// picture, stays solid, as does one whose blend the site did not set. Not
+/// drawn where clipped backgrounds are unsupported, in forced colours or in
+/// print. "" for a page with no such heading.
+pub fn text_fill_css<'a>(
+    theme: &ThemeSettings,
+    sections: impl Iterator<Item = &'a karb_core::site::Section>,
+) -> String {
+    use karb_core::theme::derive;
+    let Some(input) = theme.input() else {
+        return String::new();
+    };
+    let Ok(own) = derive(&input) else {
+        return String::new();
+    };
+    // The page colour a band or the page stands on, in light and in dark.
+    let on = |band: Option<Surface>| -> Option<[karb_core::theme::Rgb; 2]> {
+        let at = |mode: Mode| {
+            let tokens = match band {
+                None => own.modes.get(&mode),
+                Some(Surface::Band(b)) => own.bands.get(&(b, mode)),
+                Some(_) => None,
+            }?;
+            tokens.colors.get("color.surface.page").copied()
+        };
+        Some([at(Mode::Light)?, at(Mode::Dark)?])
+    };
+    struct Walk<'t> {
+        input: &'t karb_core::theme::Input,
+        on: &'t dyn Fn(Option<Surface>) -> Option<[karb_core::theme::Rgb; 2]>,
+        rules: String,
+    }
+    impl Walk<'_> {
+        fn blocks(&mut self, blocks: &[karb_core::site::Block], ground: Option<[karb_core::theme::Rgb; 2]>) {
+            for b in blocks {
+                if let (Some(g), "heading", Some(blend)) =
+                    (ground, b.type_.as_str(), b.style.and_then(|st| st.text_fill))
+                    && b.id
+                        .bytes()
+                        .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == b'-')
+                {
+                    self.heading(&b.id, blend, g);
+                }
+                let st = b.style.unwrap_or_default();
+                let below = match st.surface {
+                    Some(surface) => (self.on)(Some(surface)),
+                    None if st.scrim.is_some() || b.props.get("backdrop").is_some_and(|v| !v.is_null()) => None,
+                    None => ground,
+                };
+                self.blocks(&b.children, below);
+            }
+        }
+        fn heading(&mut self, id: &str, blend: karb_core::theme::scale::Blend, g: [karb_core::theme::Rgb; 2]) {
+            let fill = |surface| palette::text_fill(self.input, blend, surface);
+            let (light, dark) = (fill(g[0]), fill(g[1]));
+            let decl = |(from, to): (karb_core::theme::Rgb, karb_core::theme::Rgb)| {
+                format!(
+                    "background-image:linear-gradient(135deg,{from},{to});-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;color:transparent"
+                )
+            };
+            match (light, dark) {
+                (Some(l), Some(d)) if l == d => {
+                    self.rules += &format!("[id=\"{id}\"]{{{}}}", decl(l));
+                }
+                (l, d) => {
+                    if let Some(l) = l {
+                        self.rules += &format!(
+                            "html[data-color-mode='light'] [id=\"{id}\"]{{{0}}}@media (prefers-color-scheme:light){{html:not([data-color-mode='dark']) [id=\"{id}\"]{{{0}}}}}",
+                            decl(l)
+                        );
+                    }
+                    if let Some(d) = d {
+                        self.rules += &format!(
+                            "html[data-color-mode='dark'] [id=\"{id}\"]{{{0}}}@media (prefers-color-scheme:dark){{html:not([data-color-mode='light']) [id=\"{id}\"]{{{0}}}}}",
+                            decl(d)
+                        );
+                    }
+                }
+            }
+        }
+    }
+    let mut walk = Walk {
+        input: &input,
+        on: &on,
+        rules: String::new(),
+    };
+    for s in sections {
+        walk.blocks(&s.blocks, on(s.band));
+    }
+    if walk.rules.is_empty() {
+        return walk.rules;
+    }
+    format!(
+        "@media not print{{@media not (forced-colors:active){{@supports ((-webkit-background-clip:text) or (background-clip:text)){{{}}}}}}}",
+        walk.rules
+    )
+}
