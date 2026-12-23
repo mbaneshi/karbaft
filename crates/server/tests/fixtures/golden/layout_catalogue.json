@@ -120,6 +120,14 @@
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "additionalProperties": false,
         "properties": {
+          "dots": {
+            "description": "Dots under the row, one for each tile; on by default in the `slider`\nvariant, off in the plain row. They need a browser that draws them.",
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "x-label": "نقطه‌های پایین ردیف"
+          },
           "edge": {
             "description": "Where a rail's scrolling area ends.",
             "enum": [
@@ -152,7 +160,8 @@
         "type": "object",
         "x-order": [
           "label",
-          "edge"
+          "edge",
+          "dots"
         ]
       },
       "slots": [],
@@ -164,10 +173,16 @@
       "type": "rail",
       "variants": [
         {
-          "description": "A row scrolled sideways.",
+          "description": "A row scrolled sideways, several tiles in view.",
           "hint": "یک ردیف کشیدنی.",
           "id": "default",
-          "label": "معمولی"
+          "label": "ردیف"
+        },
+        {
+          "description": "One slide in view at a time, snapping, with dots under it (`dots` is a setting). Where the browser draws arrows they sit over the slide's two sides; where it does not, about 8% of the next slide shows. Each slide is any block, usually a box with a backdrop picture, a scrim and text over it, or a surface. Nothing moves by itself; `columns` is ignored.",
+          "hint": "یک اسلاید در هر نما، با نقطه‌ها.",
+          "id": "slider",
+          "label": "اسلایدر"
         }
       ],
       "version": 1
@@ -187,6 +202,11 @@
       {
         "deprecated": false,
         "id": "default",
+        "template": "blocks/rail.html"
+      },
+      {
+        "deprecated": false,
+        "id": "slider",
         "template": "blocks/rail.html"
       }
     ],
@@ -379,7 +399,7 @@
   {
     "definition": {
       "accepts": "page",
-      "description": "Three or five `frame` blocks (a picture of a site each) stood on one stage as a fan: the middle one in front and upright, the others leaning outward, dropped a little and behind it, by their distance to the middle. The lean, drop, depth and the one entrance are the platform's, never page values. Only `frame` children are drawn, at most five; with an even count the middle is the later of the two central ones. One picture with one label for a screen reader; below the tablet screen only the middle frame is shown. Use three or five.",
+      "description": "Three or five `frame` blocks (a picture of a site each) stood on one stage as a fan: the middle one in front and upright, the others leaning outward, dropped a little and behind it, by their distance to the middle. The lean, drop, depth and the one entrance are the platform's, never page values. Only `frame` children are drawn, at most five; with an even count the middle is the later of the two central ones. A labelled group (each frame keeps its own label); below the tablet screen a snapping row of the frames, the middle one drawn first: a frame holds nothing one can tab to (its content is inert), so the drawing order never changes the tab order. Use three or five.",
       "fixtures": [
         {
           "arrange": "fan",

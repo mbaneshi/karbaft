@@ -101,11 +101,22 @@ pub(crate) fn defs() -> Vec<BlockDef> {
             "columns",
             "A container: its blocks in one row the visitor scrolls sideways, with the start of the next one in view. label names the row for a screen reader. Style: columns (1 to 6, may change by screen: how many are in view), gap, align. edge bleed lets the row run to both edges of the screen (only directly in a section). Not for a list that must be seen whole.",
             schema_of::<RailProps>(),
-            one(
-                "blocks/rail.html",
-                "یک ردیف کشیدنی.",
-                "A row scrolled sideways.",
-            ),
+            Box::leak(Box::new([
+                variant(
+                    "default",
+                    "ردیف",
+                    "blocks/rail.html",
+                    "یک ردیف کشیدنی.",
+                    "A row scrolled sideways, several tiles in view.",
+                ),
+                variant(
+                    "slider",
+                    "اسلایدر",
+                    "blocks/rail.html",
+                    "یک اسلاید در هر نما، با نقطه‌ها.",
+                    "One slide in view at a time, snapping, with dots under it (`dots` is a setting). Where the browser draws arrows they sit over the slide's two sides; where it does not, about 8% of the next slide shows. Each slide is any block, usually a box with a backdrop picture, a scrim and text over it, or a surface. Nothing moves by itself; `columns` is ignored.",
+                ),
+            ])),
             container(&["columns", "gap", "align"]),
         ),
         def(
@@ -172,7 +183,7 @@ pub(crate) fn defs() -> Vec<BlockDef> {
             "صحنه",
             "سه یا پنج قاب گوشی روی یک صحنه، میانی در جلو.",
             "device-mobile",
-            "Three or five `frame` blocks (a picture of a site each) stood on one stage as a fan: the middle one in front and upright, the others leaning outward, dropped a little and behind it, by their distance to the middle. The lean, drop, depth and the one entrance are the platform's, never page values. Only `frame` children are drawn, at most five; with an even count the middle is the later of the two central ones. One picture with one label for a screen reader; below the tablet screen only the middle frame is shown. Use three or five.",
+            "Three or five `frame` blocks (a picture of a site each) stood on one stage as a fan: the middle one in front and upright, the others leaning outward, dropped a little and behind it, by their distance to the middle. The lean, drop, depth and the one entrance are the platform's, never page values. Only `frame` children are drawn, at most five; with an even count the middle is the later of the two central ones. A labelled group (each frame keeps its own label); below the tablet screen a snapping row of the frames, the middle one drawn first: a frame holds nothing one can tab to (its content is inert), so the drawing order never changes the tab order. Use three or five.",
             schema_of::<StageProps>(),
             one(
                 "blocks/stage.html",

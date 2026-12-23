@@ -867,6 +867,11 @@ fn render_container<'a>(
             type_: "rail_bleed",
         });
     }
+    if def.type_ == "rail" && variant.id == "slider" {
+        uses.push(StyleUse::Primitive {
+            type_: "rail_slider",
+        });
+    }
     if b.props
         .get("backdrop")
         .and_then(serde_json::Value::as_str)
