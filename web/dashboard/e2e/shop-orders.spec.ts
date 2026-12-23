@@ -340,7 +340,7 @@ test('the sales settings save the one row, and are not deleted here', async ({ p
 	// Nothing is erased until a period is set, and the page says which it is.
 	await expect(page.getByText('خودبه‌خود پاک نمی‌شود')).toBeVisible();
 	await page.getByRole('textbox', { name: 'به نام' }).fill('فروشگاه تازه');
-	await page.getByRole('spinbutton', { name: 'پاک کردن مشخصات خریدار پس از (روز)' }).fill('90');
+	await page.getByRole('textbox', { name: 'پاک کردن مشخصات خریدار پس از (روز)' }).fill('90');
 	await page.getByRole('button', { name: 'ذخیره' }).click();
 	await expect(page.getByRole('status').filter({ hasText: 'ذخیره شد.' })).toBeVisible();
 	expect(seen.saved.at(-1)?.data).toMatchObject({ key: 'site', card_holder: 'فروشگاه تازه', blank_after_days: 90 });
