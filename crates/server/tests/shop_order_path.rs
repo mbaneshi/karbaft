@@ -154,7 +154,16 @@ async fn post_from(
         .extension(ConnectInfo(peer))
         .body(Body::from(body.join("&")))
         .unwrap();
-    send(t, req).await
+    let answer = send(t, req).await;
+    // A refused send answers with the form's own address to read (see
+    // `a_refused_send_redirects`): followed here as a browser does.
+    match &answer.1 {
+        Some(to) if to.contains("?again=") => {
+            let (status, body) = get(t, to).await;
+            (status, None, body)
+        }
+        _ => answer,
+    }
 }
 
 /// The value of the first `name="..."` input, or of the attribute `name`.
@@ -1583,4 +1592,41 @@ async fn the_privacy_link_beside_the_tick_always_opens() {
         "{page}"
     );
     assert_eq!(get(&t, "/privacy").await.0, StatusCode::OK);
+}
+
+/// Post, redirect, get for a refusal too: going Back from the order's page
+/// lands on a page that was read, never on a send to be repeated. The address
+/// carries nothing that was typed, and opens for its own form only.
+#[tokio::test]
+async fn a_refused_send_redirects() {
+    let t = setup(true).await;
+    let (action, fields) = filled(&t, "case:1").await;
+    let body: String = fields
+        .iter()
+        .map(|(k, v)| format!("{k}={}&", v.replace(' ', "+")))
+        .collect();
+    let req = Request::post(&action)
+        .header(header::CONTENT_TYPE, "application/x-www-form-urlencoded")
+        .body(Body::from(body))
+        .unwrap();
+    let (status, location, _) = send(&t, req).await;
+    assert_eq!(status, StatusCode::SEE_OTHER);
+    let to = location.unwrap();
+    let id = to.strip_prefix(&format!("{action}?again=")).expect(&to);
+    assert!(
+        id.len() == 32 && id.bytes().all(|b| b.is_ascii_hexdigit()),
+        "{to}"
+    );
+    // Read twice (a reload, or Back): the same page.
+    for _ in 0..2 {
+        let (status, page) = private(&t, &to).await;
+        assert_eq!(status, StatusCode::OK);
+        assert!(page.contains("id=\"order-agree-error\""), "{page}");
+        assert!(page.contains("value=\"خریدار آزمایشی\""), "{page}");
+    }
+    // Under another form's address it shows nothing of this one.
+    let (other, _) = filled(&t, "case:1").await;
+    let (status, page) = private(&t, &format!("{other}?again={id}")).await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(!page.contains("خریدار آزمایشی"), "{page}");
 }

@@ -1,6 +1,7 @@
 use crate::supervise::{TaskBoard, supervise_on};
 use crate::{
     admin, api,
+    flash::Flash,
     forms::{BuyerLimits, RateLimiter},
     health,
     live::{Live, spawn_reloader},
@@ -85,6 +86,8 @@ pub struct AppState {
     pub readers: Arc<std::sync::OnceLock<&'static karb_docs::sandbox::Sandbox>>,
     /// Per-IP limit for public form submissions.
     pub intake_limiter: Arc<RateLimiter>,
+    /// Refused sends waiting for their redirect to be read ([`Flash`]).
+    pub flash: Arc<Flash>,
     /// The store's order, request and payment-note sends ([`BuyerLimits`]).
     pub buyer_limits: Arc<BuyerLimits>,
     /// Per-IP limit for booking holds and code confirms (separate budget).
@@ -1040,6 +1043,7 @@ async fn build_parts(
         assistant,
         readers: Arc::default(),
         intake_limiter: Arc::new(RateLimiter::intake()),
+        flash: Arc::default(),
         buyer_limits: Arc::new(BuyerLimits::new()),
         booking_limiter: Arc::new(RateLimiter::booking()),
         booking_limits,

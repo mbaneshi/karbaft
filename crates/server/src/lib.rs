@@ -16,6 +16,7 @@ pub mod demo_link;
 pub mod end_users;
 mod engine;
 mod engine_alerts;
+mod flash;
 pub mod fleet;
 pub mod forms;
 pub mod header_ui;

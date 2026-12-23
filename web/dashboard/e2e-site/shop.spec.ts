@@ -335,11 +335,21 @@ test('an order is placed without script, and its status page is drawn at 360 and
 		await expect(buyer.locator('main .shop-way-none')).toBeHidden();
 	}
 	await fill(buyer);
+	// A refused send first (a mistyped mobile): back at the form, all kept.
+	await buyer.locator('main input[name="mobile"]').fill('0912');
+	await buyer.locator('main .shop-checkout button[type="submit"]').click();
+	await buyer.waitForURL((url) => url.searchParams.has('again'));
+	await expect(buyer.locator('main input[name="name"]')).toHaveValue('خریدار آزمایشی');
+	await buyer.locator('main input[name="mobile"]').fill('09121234567');
 	await buyer.locator('main .shop-checkout button[type="submit"]').click();
 	// The buyer lands on the order's page, with the notice at its top.
 	await buyer.waitForURL((url) => url.pathname.startsWith('/orders/'));
 	await expect(buyer.locator('main .shop-placed')).toBeVisible();
 	const order = new URL(buyer.url()).pathname;
+	// Back from the confirmation is a page that opens, not a send to repeat.
+	const back = await buyer.goBack();
+	expect(back?.status()).toBe(200);
+	await expect(buyer.locator('main .shop-checkout')).toBeVisible();
 	await buyer.goto(`${origin}${order}`);
 	// Its own address in full, as text; the copy button needs a script.
 	await expect(buyer.locator('main .shop-link')).toContainText(`/orders/${order.split('/').pop()}`);
