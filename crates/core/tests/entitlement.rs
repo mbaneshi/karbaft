@@ -313,6 +313,35 @@ async fn the_owner_is_told_then_the_module_goes_off_with_its_data_and_comes_back
     assert!(site.registry.is_enabled("notes"));
 }
 
+/// The list says a period ended, and when, as soon as the clock passes it:
+/// no daily job has run. A row the operator took back is not an ended one.
+#[tokio::test]
+async fn an_ended_period_is_dated_by_the_clock_and_a_taken_back_one_is_not() {
+    let dir = tempfile::tempdir().unwrap();
+    let site = Site::boot(dir.path(), start(), true).await;
+    site.topup().await;
+    let bought = site.clock.now();
+    site.buy().await.unwrap();
+    let end = bought + Duration::days(30);
+    assert!(site.entry().get("locked").is_none());
+
+    site.clock.set(end + Duration::hours(1));
+    assert_eq!(
+        site.entry()["locked"],
+        json!({"feature": FEATURE, "unit": "feature:module:notes", "trial_available": false,
+            "ended_at": to_db(end), "readable": true})
+    );
+
+    sqlx::query("UPDATE site_entitlement SET revoked_at = ?")
+        .bind(to_db(end + Duration::hours(1)))
+        .execute(&site.pool)
+        .await
+        .unwrap();
+    Entitlements::refresh(&*site.gate).await.unwrap();
+    let locked = site.entry()["locked"].clone();
+    assert!(locked.get("ended_at").is_none(), "{locked}");
+}
+
 #[tokio::test]
 async fn a_renewal_inside_the_window_adds_one_period() {
     let dir = tempfile::tempdir().unwrap();

@@ -1,0 +1,3 @@
+# A locked module says when its period ended and whether its rows are still
+# the owner's to read (core-change, #1307). Counted against refs/sv/M.
+45
