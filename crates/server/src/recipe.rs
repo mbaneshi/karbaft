@@ -158,25 +158,7 @@ impl Recipe {
         let written = pack::load(&self.pack)?;
         let mut pack = pack::directed(&written, self.direction.as_deref())?;
         if let Some(t) = &self.theme {
-            let mut theme = serde_json::to_value(&pack.theme)?;
-            for (key, value) in [("primary", &t.primary), ("accent", &t.accent)] {
-                if let Some(v) = value {
-                    anyhow::ensure!(hex_colour(v), "recipe theme.{key} takes #RRGGBB");
-                    theme[key] = Value::String(v.clone());
-                    theme["preset"] = Value::String("custom".to_owned());
-                }
-            }
-            for (key, value) in [
-                ("look", &t.look),
-                ("type_pair", &t.type_pair),
-                ("roundness", &t.roundness),
-            ] {
-                if let Some(v) = value {
-                    theme[key] = Value::String(v.clone());
-                }
-            }
-            pack.theme = serde_json::from_value::<ThemeSettings>(theme)
-                .map_err(|e| anyhow::anyhow!("recipe theme: {e}"))?;
+            themed(&mut pack, t)?;
         }
         if let Some(languages) = &self.languages {
             pack.languages = Some(languages.clone());
@@ -192,20 +174,57 @@ impl Recipe {
     }
 }
 
+/// Lays a recipe's theme keys on a pack, with the theme's own checks. Also
+/// what `pack apply --primary/--accent` does.
+pub fn themed(pack: &mut Pack, t: &RecipeTheme) -> anyhow::Result<()> {
+    let mut theme = serde_json::to_value(&pack.theme)?;
+    for (key, value) in [("primary", &t.primary), ("accent", &t.accent)] {
+        if let Some(v) = value {
+            anyhow::ensure!(hex_colour(v), "recipe theme.{key} takes #RRGGBB");
+            theme[key] = Value::String(v.clone());
+            theme["preset"] = Value::String("custom".to_owned());
+        }
+    }
+    for (key, value) in [
+        ("look", &t.look),
+        ("type_pair", &t.type_pair),
+        ("roundness", &t.roundness),
+    ] {
+        if let Some(v) = value {
+            theme[key] = Value::String(v.clone());
+        }
+    }
+    pack.theme = serde_json::from_value::<ThemeSettings>(theme)
+        .map_err(|e| anyhow::anyhow!("recipe theme: {e}"))?;
+    Ok(())
+}
+
 /// `karb pack apply --recipe <file>`: the recipe is read and resolved
 /// before the site is opened, so a bad file changes nothing.
-pub async fn apply_cli(config: Config, path: &Path, dry_run: bool) -> anyhow::Result<()> {
+pub async fn apply_cli(
+    config: Config,
+    path: &Path,
+    dry_run: bool,
+    with_demo: bool,
+) -> anyhow::Result<()> {
     let recipe = Recipe::from_file(path)?;
     let (pack, vars) = (recipe.pack()?, recipe.vars()?);
     if let Some(d) = &recipe.direction {
         println!("direction {d}");
+    }
+    let demo = match with_demo {
+        true => crate::pack_demo::Demo::of(&pack)?,
+        false => None,
+    };
+    if with_demo && demo.is_none() {
+        println!("pack {} has no demo data", pack.id);
     }
     let caps = crate::app::capabilities(&config)?;
     let mut modules: Vec<Box<dyn karb_core::module::Module>> =
         vec![Box::new(karb_core::site::SiteModule)];
     modules.extend(karb_modules::all());
     let state = crate::app::build_state(config, modules, caps).await?;
-    for change in pack::apply(&state, &pack, &vars, dry_run).await? {
+    for change in crate::pack_demo::apply(&state, &pack, &vars, demo.as_ref(), dry_run).await? {
         println!("{change}");
     }
     if dry_run {

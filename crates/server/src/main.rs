@@ -303,6 +303,13 @@ enum PackCommand {
         /// customer's.
         #[arg(long)]
         demo: bool,
+        /// The business's own main colour, `#RRGGBB`, on top of the pack or
+        /// direction.
+        #[arg(long, value_name = "#RRGGBB", conflicts_with = "recipe")]
+        primary: Option<String>,
+        /// The business's second colour, `#RRGGBB`.
+        #[arg(long, value_name = "#RRGGBB", conflicts_with = "recipe")]
+        accent: Option<String>,
     },
     /// List the looks a pack can be applied in, `default` first: one
     /// `id<TAB>label<TAB>about` line each, or a JSON array with `--json`.
@@ -546,11 +553,18 @@ async fn main() -> anyhow::Result<()> {
                     direction,
                     recipe,
                     demo,
+                    primary,
+                    accent,
                 },
         } => {
             if let Some(recipe) = recipe {
-                return karb_server::recipe::apply_cli(Config::load(&config)?, &recipe, dry_run)
-                    .await;
+                return karb_server::recipe::apply_cli(
+                    Config::load(&config)?,
+                    &recipe,
+                    dry_run,
+                    demo,
+                )
+                .await;
             }
             pack_apply(
                 Config::load(&config)?,
@@ -559,6 +573,11 @@ async fn main() -> anyhow::Result<()> {
                 direction.as_deref(),
                 dry_run,
                 demo,
+                karb_server::recipe::RecipeTheme {
+                    primary,
+                    accent,
+                    ..Default::default()
+                },
             )
             .await
         }
@@ -897,12 +916,16 @@ async fn pack_apply(
     direction: Option<&str>,
     dry_run: bool,
     demo: bool,
+    colours: karb_server::recipe::RecipeTheme,
 ) -> anyhow::Result<()> {
     use karb_server::pack::{self, PackChange, PackVars};
     // All are read before the site is opened: a bad file or an unknown
     // direction changes nothing.
     let written = pack::load(name)?;
-    let pack = pack::directed(&written, direction)?;
+    let mut pack = pack::directed(&written, direction)?;
+    if colours != Default::default() {
+        karb_server::recipe::themed(&mut pack, &colours)?;
+    }
     if let Some(chosen) = pack::directions(&written)
         .into_iter()
         .find(|c| Some(c.id.as_str()) == direction)

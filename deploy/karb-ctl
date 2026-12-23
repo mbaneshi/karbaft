@@ -14,8 +14,9 @@
 #   karb-ctl suspend   <site>
 #   karb-ctl resume    <site>
 #   karb-ctl set-host  <site> <host> [--drop-old]
-#   karb-ctl pack-apply <site> <pack> [vars-file|-] [look]
+#   karb-ctl pack-apply <site> <pack> [vars-file|-] [look|-] [sample] [primary=#rrggbb] [accent=#rrggbb]
 #   karb-ctl pack-looks <binary> <pack>
+#   karb-ctl pack-flags <binary>
 #   karb-ctl hub-status
 #   karb-ctl hub-upgrade <binary> <version>
 #
@@ -831,10 +832,20 @@ cmd_set_host() {
 # a credential, and karb parses it as data. A pack switches the site's
 # modules (#366), which a running site reads at boot: it is restarted.
 cmd_pack_apply() {
-	local site=$1 pack=$2 vars=${3:-} look=${4:-} args hp
+	local site=$1 pack=$2 vars=${3:-} look=${4:-} sample='' colours=() extra args hp
 	hp=$(lookup "$site")
 	[[ -n $(current_version "$site") ]] || die "$site is not provisioned"
 	[[ $vars != - ]] || vars=''
+	[[ $look != - ]] || look=''
+	for extra in "${@:5}"; do
+		if [[ $extra == sample ]]; then
+			sample=sample
+		elif [[ $extra =~ ^(primary|accent)=(#[0-9A-Fa-f]{6})$ ]]; then
+			colours+=("--${BASH_REMATCH[1]}" "${BASH_REMATCH[2]}")
+		else
+			die "after the look: sample, primary=#rrggbb or accent=#rrggbb"
+		fi
+	done
 	args=(pack apply --config "$KARB_ETC/$site.toml" --pack "$pack")
 	# One of the pack's looks, by id; the pack refuses one it does not have.
 	if [[ -n $look ]]; then
@@ -845,6 +856,23 @@ cmd_pack_apply() {
 		[[ -f $vars && ! -L $vars ]] || die "no vars file at $vars"
 		RUN_VARS=$vars
 		args+=(--vars "$vars")
+	fi
+	# Made-up sample rows. A release from before `--demo` still builds the
+	# site, without them.
+	if [[ -n $sample ]]; then
+		if [[ $(run_as_site "$site" pack apply --help 2>/dev/null) == *--demo* ]]; then
+			args+=(--demo)
+		else
+			echo "karb-ctl: this release adds no sample data" >&2
+		fi
+	fi
+	# The business's colours, when the release can lay them.
+	if ((${#colours[@]})); then
+		if [[ $(run_as_site "$site" pack apply --help 2>/dev/null) == *--primary* ]]; then
+			args+=("${colours[@]}")
+		else
+			echo "karb-ctl: this release cannot set the colours" >&2
+		fi
 	fi
 	run_as_site "$site" "${args[@]}"
 	if [[ $("$SYSTEMCTL" is-active "karb@$site.service" 2>/dev/null || true) == active ]]; then
@@ -864,6 +892,18 @@ cmd_pack_looks() {
 		-p DynamicUser=yes -p NoNewPrivileges=yes -p ProtectSystem=strict -p ProtectHome=yes \
 		"$bin" pack directions --pack "$pack") || die "the looks of $pack could not be read"
 	cut -f1 <<<"$out"
+}
+
+# What a release's `pack apply` can do beyond the pack itself, one per line:
+# `demo` (sample data) and `colours`. The job runner asks before it builds.
+cmd_pack_flags() {
+	local bin=$1 out
+	[[ -f $bin && -x $bin ]] || die "no binary at $bin"
+	out=$("$SYSTEMD_RUN" --wait --pipe --quiet --collect \
+		-p DynamicUser=yes -p NoNewPrivileges=yes -p ProtectSystem=strict -p ProtectHome=yes \
+		"$bin" pack apply --help) || die "$bin could not be asked"
+	[[ $out != *--demo* ]] || echo demo
+	[[ $out != *--primary* ]] || echo colours
 }
 
 # --- the Bale hub ----------------------------------------------------------
@@ -982,7 +1022,7 @@ cmd_hub_upgrade() {
 cmd=$1
 shift
 case $cmd in
-status | provision | upgrade | backup | restore | remove | exec | smoke | rollback | deploy | suspend | resume | set-host | pack-apply | pack-looks | hub-status | hub-upgrade) ;;
+status | provision | upgrade | backup | restore | remove | exec | smoke | rollback | deploy | suspend | resume | set-host | pack-apply | pack-looks | pack-flags | hub-status | hub-upgrade) ;;
 -h | --help | help) usage ;;
 *) usage ;;
 esac
@@ -990,7 +1030,7 @@ esac
 if [[ $REQUIRE_ROOT == 1 && $(id -u) != 0 ]]; then die "run as root (sudo karb-ctl $cmd ...)"; fi
 
 # One change at a time per host (flock is util-linux; absent on macOS tests).
-if [[ $cmd != status && $cmd != exec && $cmd != smoke && $cmd != pack-apply && $cmd != pack-looks && $cmd != hub-status ]] && command -v flock >/dev/null; then
+if [[ $cmd != status && $cmd != exec && $cmd != smoke && $cmd != pack-apply && $cmd != pack-looks && $cmd != pack-flags && $cmd != hub-status ]] && command -v flock >/dev/null; then
 	mkdir -p "$KARB_LIB"
 	exec 9>"$KARB_LIB/.lock"
 	flock -n 9 || die "another karb-ctl is running"
@@ -1010,8 +1050,9 @@ deploy) (($# == 3 || $# == 4)) || usage; cmd_deploy "$@" ;;
 suspend) (($# == 1)) || usage; cmd_suspend "$@" ;;
 resume) (($# == 1)) || usage; cmd_resume "$@" ;;
 set-host) (($# == 2 || $# == 3)) || usage; cmd_set_host "$@" ;;
-pack-apply) (($# >= 2 && $# <= 4)) || usage; cmd_pack_apply "$@" ;;
+pack-apply) (($# >= 2 && $# <= 7)) || usage; cmd_pack_apply "$@" ;;
 pack-looks) (($# == 2)) || usage; cmd_pack_looks "$@" ;;
+pack-flags) (($# == 1)) || usage; cmd_pack_flags "$@" ;;
 hub-status) (($# == 0)) || usage; cmd_hub_status ;;
 hub-upgrade) (($# == 2)) || usage; cmd_hub_upgrade "$@" ;;
 esac

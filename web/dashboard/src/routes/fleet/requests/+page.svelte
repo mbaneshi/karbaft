@@ -36,6 +36,8 @@
 		suggestSite,
 		type DetailField
 	} from './form';
+	import PickCards from './PickCards.svelte';
+	import { previewOf } from './previews';
 
 	type Row = { id: string; version: number; data: SiteRequest };
 
@@ -58,6 +60,13 @@
 	let phone = $state('');
 	/** One of the pack's looks; empty = the pack as written. */
 	let look = $state('');
+	/** What the site is; asked with no default. */
+	let purpose = $state<'' | 'sample' | 'client'>('');
+	/** Fill a sample site with the pack's made-up rows. */
+	let sampleData = $state(true);
+	/** The business's own colours, `#RRGGBB`; empty = the pack's. */
+	let primaryColor = $state('');
+	let accentColor = $state('');
 	/** What the site shows about the business, each optional. None is the owner's mobile above. */
 	const blankDetails = (): Record<DetailField, string> => ({
 		public_phone: '',
@@ -104,6 +113,40 @@
 		load();
 	});
 
+	/** How often the rows are read again while a host is working. */
+	const REFRESH_MS = 3000;
+	/** The build's steps as a person counts them. */
+	const BUILD_STEPS = ['queued', 'provisioned', 'pack_applied', 'owner_created', 'ready'] as const;
+	/** How many of them the host has finished; `allocated` is still the queue. */
+	const stepsDone = (step: string | null | undefined) =>
+		BUILD_STEPS.indexOf((step === 'allocated' ? 'queued' : step) as (typeof BUILD_STEPS)[number]) + 1;
+
+	let hidden = $state(typeof document !== 'undefined' && document.visibilityState === 'hidden');
+	$effect(() => {
+		const onVisibility = () => (hidden = document.visibilityState === 'hidden');
+		document.addEventListener('visibilitychange', onVisibility);
+		return () => document.removeEventListener('visibilitychange', onVisibility);
+	});
+	const moving = $derived(
+		rows?.some(
+			(r) =>
+				(r.data.state === 'accepted' && blockers.length === 0) ||
+				['provisioning', 'suspending', 'resuming'].includes(r.data.state)
+		) ?? false
+	);
+	$effect(() => {
+		if (!moving || hidden) return;
+		// The rows only, and quietly: the form and the page stay as they are.
+		const t = setInterval(async () => {
+			try {
+				rows = (await listSiteRequests()).items;
+			} catch {
+				/* the next round asks again */
+			}
+		}, REFRESH_MS);
+		return () => clearInterval(t);
+	});
+
 	// The site name follows the business name until the operator types one.
 	$effect(() => {
 		const suggested = suggestSite(businessName);
@@ -115,11 +158,22 @@
 	);
 	const mobileOk = $derived(phone.trim() === '' || normalMobile(phone) !== null);
 	const nameWarning = $derived(latinOnly(businessName) ? REQUESTS.latinName : undefined);
-	const packOptions = PACKS.map((p) => ({ value: p.id, label: `${p.label} — ${p.about}` }));
+	// The showcase pack is nothing but sample rows: offered for a sample only.
+	const packOptions = $derived(
+		PACKS.filter((p) => p.id !== 'showcase' || purpose === 'sample').map((p) => ({
+			value: p.id,
+			label: p.label,
+			about: p.about,
+			preview: previewOf(base, p.id)
+		}))
+	);
+	$effect(() => {
+		if (pack === 'showcase' && purpose !== 'sample') pack = 'professional';
+	});
 	const looks = $derived(looksOf(pack));
 	const lookOptions = $derived([
-		{ value: '', label: REQUESTS.lookDefault },
-		...looks.map((l) => ({ value: l.id, label: `${l.label} — ${l.about}` }))
+		{ value: '', label: REQUESTS.lookDefault, preview: previewOf(base, pack) },
+		...looks.map((l) => ({ value: l.id, label: l.label, about: l.about, preview: previewOf(base, pack, l.id) }))
 	]);
 	// A look belongs to its pack: another pack starts from its own default.
 	$effect(() => {
@@ -156,6 +210,7 @@
 		if (!mobile) local.phone = REQUESTS.fieldCodes.phone;
 		if (!city.trim()) local.city = REQUESTS.cityRequired;
 		if (!businessName.trim()) local.business_name = REQUESTS.businessRequired;
+		if (!purpose) local.purpose = REQUESTS.purposeRequired;
 		if (!consent) local.consent = REQUESTS.fieldCodes.consent;
 		for (const f of DETAIL_FIELDS) if (!detailOk(f, details[f])) local[f] = REQUESTS.detailErrors[f];
 		if (Object.keys(local).length > 0) {
@@ -173,6 +228,10 @@
 				city: city.trim(),
 				...detailsToSend(details),
 				...(look ? { look } : {}),
+				purpose: purpose || undefined,
+				sample_data: purpose === 'sample' && (sampleData || pack === 'showcase'),
+				...(primaryColor.trim() ? { primary_color: primaryColor.trim() } : {}),
+				...(accentColor.trim() ? { accent_color: accentColor.trim() } : {}),
 				phone: mobile ?? phone.trim(),
 				consent,
 				host_id: hostId
@@ -191,6 +250,9 @@
 			}
 			opp = null;
 			site = businessName = city = phone = cityQuery = look = '';
+			purpose = '';
+			sampleData = true;
+			primaryColor = accentColor = '';
 			details = blankDetails();
 			detailsOpen = false;
 			siteEdited = false;
@@ -206,11 +268,37 @@
 		}
 	}
 
-	async function act(verb: 'accept' | 'suspend' | 'resume', id: string) {
+	/** `RETRYABLE_STEPS` in the fleet module. */
+	const RETRYABLE = [
+		'host_old',
+		'refused',
+		'host',
+		'host_later',
+		'stopped_waiting',
+		'host_config',
+		'preflight',
+		'old_pack',
+		'old_release',
+		'allocated',
+		'provisioned',
+		'pack_applied',
+		'owner_created',
+		'ready'
+	];
+
+	/** `STOP_AFTER` in the fleet module. */
+	const STOP_AFTER_MS = 60 * 60 * 1000;
+	const canStop = (r: SiteRequest) =>
+		(r.state === 'accepted' || r.state === 'provisioning') &&
+		!!r.waiting &&
+		!!r.since &&
+		Date.now() - Date.parse(r.since) >= STOP_AFTER_MS;
+
+	async function act(verb: 'accept' | 'retry' | 'stop_waiting' | 'suspend' | 'resume', id: string) {
 		busy = `${verb}:${id}`;
 		try {
 			await siteAction(verb, id);
-			toasts.show({ accept: REQUESTS.accepted, suspend: REQUESTS.suspended, resume: REQUESTS.resumed }[verb], 'success');
+			toasts.show({ accept: REQUESTS.accepted, retry: REQUESTS.retried, stop_waiting: REQUESTS.stopped, suspend: REQUESTS.suspended, resume: REQUESTS.resumed }[verb], 'success');
 			await load();
 		} catch (err) {
 			const codes = err instanceof Problem ? Object.values(err.error_codes ?? {}) : [];
@@ -232,11 +320,11 @@
 <section class="card" aria-labelledby="new-request">
 	<h2 id="new-request">{REQUESTS.formTitle}</h2>
 	<form onsubmit={submit} novalidate data-testid="request-form">
+		<PickCards id="rq-pack" legend={REQUESTS.pack} hint={REQUESTS.packHint} options={packOptions} bind:value={pack} error={errors.pack} required first={4} />
+		{#if looks.length > 0 || errors.look}
+			<PickCards id="rq-look" legend={REQUESTS.look} hint={REQUESTS.lookHint} options={lookOptions} bind:value={look} error={errors.look} />
+		{/if}
 		<div class="grid">
-			<Select id="rq-pack" label={REQUESTS.pack} hint={REQUESTS.packHint} options={packOptions} bind:value={pack} error={errors.pack} required />
-			{#if looks.length > 0 || errors.look}
-				<Select id="rq-look" label={REQUESTS.look} hint={REQUESTS.lookHint} options={lookOptions} bind:value={look} error={errors.look} />
-			{/if}
 			<TextField
 				id="rq-business"
 				label={REQUESTS.businessName}
@@ -372,6 +460,22 @@
 				</ul>
 			</div>
 		{/if}
+		<TextField id="rq-primary" label={REQUESTS.primaryColor} hint={REQUESTS.colorHint} bind:value={primaryColor} error={errors.primary_color} />
+		<TextField id="rq-accent" label={REQUESTS.accentColor} hint={REQUESTS.colorHint} bind:value={accentColor} error={errors.accent_color} />
+		<fieldset class="purpose" aria-describedby={errors.purpose ? 'rq-purpose-error' : undefined}>
+			<legend>{REQUESTS.purpose}</legend>
+			{#each ['sample', 'client'] as const as p (p)}
+				<label><input type="radio" name="purpose" value={p} bind:group={purpose} required />{REQUESTS.purposes[p]}</label>
+			{/each}
+			{#if errors.purpose}<p class="error" role="alert" id="rq-purpose-error">{errors.purpose}</p>{/if}
+		</fieldset>
+		{#if purpose === 'sample'}
+			{#if pack === 'showcase'}
+				<p class="note">{REQUESTS.showcaseData}</p>
+			{:else}
+				<Checkbox id="rq-sample" label={REQUESTS.sampleData} bind:checked={sampleData} />
+			{/if}
+		{/if}
 		<Checkbox id="rq-consent" label={REQUESTS.consent} bind:checked={consent} />
 		{#if errors.consent}<p class="error" role="alert">{errors.consent}</p>{/if}
 		{#if formError || errors.form}<p class="error" role="alert">{formError || errors.form}</p>{/if}
@@ -406,10 +510,29 @@
 						{@const st = r.data.state}
 						<tr>
 							<td data-label={REQUESTS.cols.site}><Ltr text={r.data.site} /></td>
-							<td data-label={REQUESTS.cols.business}>{r.data.business_name}</td>
+							<td data-label={REQUESTS.cols.business}>
+								{r.data.business_name}
+								{#if r.data.purpose}<span class="muted">{REQUESTS.purposes[r.data.purpose]}</span>{/if}
+							</td>
 							<td data-label={REQUESTS.cols.city}>{r.data.city}</td>
 							<td data-label={REQUESTS.cols.state}>
 								<Badge tone={stateTone(st)}>{REQUESTS.states[st] ?? st}</Badge>
+								{#if st === 'provisioning' || (st === 'accepted' && blockers.length === 0)}
+									<ol class="steps" aria-label={REQUESTS.buildSteps}>
+										{#each BUILD_STEPS as step, i (step)}
+											{@const done = i < stepsDone(r.data.job_step)}
+											<li class:done>
+												<span aria-hidden="true">{done ? '✓' : '○'}</span>
+												{REQUESTS.steps[step]}
+												{#if done}<span class="visually-hidden">{REQUESTS.stepDone}</span>{/if}
+											</li>
+										{/each}
+									</ol>
+								{/if}
+								{#if (st === 'accepted' || st === 'provisioning') && r.data.waiting}
+									<span class="muted" role="status">{REQUESTS.waitingWhy[r.data.waiting]}</span>
+									{#if canStop(r.data)}<span class="muted">{REQUESTS.stopHint}</span>{/if}
+								{/if}
 								{#if st === 'failed' && r.data.failed_step}
 									{#if REQUESTS.failedWhy[r.data.failed_step]}
 										<span class="muted">{REQUESTS.failedWhy[r.data.failed_step]}</span>
@@ -431,7 +554,13 @@
 							<td class="actions" data-label={REQUESTS.cols.actions}>
 								{#if st === 'requested'}
 									<Button variant="primary" loading={busy === `accept:${r.id}`} onclick={() => act('accept', r.id)}>{REQUESTS.accept}</Button>
+								{:else if canStop(r.data)}
+									<Button loading={busy === `stop_waiting:${r.id}`} onclick={() => act('stop_waiting', r.id)}>{REQUESTS.stopWaiting}</Button>
+								{:else if st === 'failed' && RETRYABLE.includes(r.data.failed_step ?? '')}
+									<Button loading={busy === `retry:${r.id}`} onclick={() => act('retry', r.id)}>{REQUESTS.retry}</Button>
 								{:else if st === 'ready' || st === 'link_failed'}
+									{@const url = demoUrl(r.data.site, zone)}
+									{#if url}<a class="site-link" href={url} target="_blank" rel="noopener"><Ltr text={url.slice('https://'.length)} /></a>{/if}
 									<Button loading={busy === `suspend:${r.id}`} onclick={() => act('suspend', r.id)}>{REQUESTS.suspend}</Button>
 								{:else if st === 'suspended'}
 									<Button loading={busy === `resume:${r.id}`} onclick={() => act('resume', r.id)}>{REQUESTS.resume}</Button>
@@ -446,6 +575,31 @@
 </section>
 
 <style>
+	.site-link {
+		display: inline-flex;
+		align-items: center;
+		min-height: var(--size-touch);
+		margin-inline-end: var(--space-2);
+		overflow-wrap: anywhere;
+	}
+	.steps {
+		list-style: none;
+		margin: 0;
+		padding: 0;
+		color: var(--color-text-muted);
+		font-size: var(--font-size-sm);
+	}
+	.visually-hidden {
+		position: absolute;
+		inline-size: 1px;
+		block-size: 1px;
+		overflow: hidden;
+		clip-path: inset(50%);
+		white-space: nowrap;
+	}
+	.steps .done {
+		color: var(--color-text-default);
+	}
 	.card,
 	.list {
 		display: flex;
@@ -473,6 +627,20 @@
 		display: grid;
 		grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
 		gap: var(--space-gap-stack);
+	}
+	.purpose {
+		border: 0;
+		margin: 0;
+		padding: 0;
+		display: flex;
+		flex-wrap: wrap;
+		column-gap: var(--space-gap-stack);
+	}
+	.purpose label {
+		display: inline-flex;
+		align-items: center;
+		gap: var(--space-gap-inline);
+		min-block-size: var(--size-touch);
 	}
 	.note {
 		margin: 0;
@@ -562,6 +730,10 @@
 			gap: var(--space-gap-inline);
 			border: 0;
 			padding-block: 0.25rem;
+		}
+		/* Everything a cell holds stays beside its label, one under the other. */
+		td > :global(*) {
+			grid-column: 2;
 		}
 		td::before {
 			content: attr(data-label);

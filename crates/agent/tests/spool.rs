@@ -123,6 +123,9 @@ fn provision(id: &str) -> ProvisionRequest {
         city: "شیراز".into(),
         details: ClientDetails::default(),
         look: None,
+        sample_data: false,
+        primary_color: None,
+        accent_color: None,
     }
 }
 
@@ -183,12 +186,14 @@ async fn provision_with_details_and_a_look_writes_them() {
         tagline: None,
     };
     p.look = Some("calm".into());
+    p.sample_data = true;
+    p.primary_color = Some("#112233".into());
     let (status, _, _) = post_json(&h.app(&k), &k, "/v1/provision", &p).await;
     assert_eq!(status, StatusCode::ACCEPTED);
     assert_eq!(
         std::fs::read_to_string(h.spool.join(format!("{ID}.job"))).unwrap(),
         format!(
-            "id={ID}\nverb=provision\nsite=d1994\npack=professional\nrelease=stable\nlook=calm\n"
+            "id={ID}\nverb=provision\nsite=d1994\npack=professional\nrelease=stable\nlook=calm\nsample=1\nprimary=112233\n"
         )
     );
     assert_eq!(

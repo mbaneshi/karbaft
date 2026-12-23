@@ -13,7 +13,8 @@ pub use checkin::{
     routes_with as checkin_routes_with,
 };
 pub use jobs::{
-    BLOCKER_SMS, BLOCKER_ZONE, JOB_CAUSE, NO_HOST, REFUSED, follow_jobs, provision_blockers,
+    BLOCKER_SMS, BLOCKER_ZONE, JOB_CAUSE, NO_HOST, REFUSED, Round, follow, follow_jobs,
+    provision_blockers,
 };
 pub use karb_core::config::{ControlRoomConfig, FleetHost};
 pub use poller::{MISMATCH, POLLER_TASK, STATUS_PATH, poll_once, spawn_poller};

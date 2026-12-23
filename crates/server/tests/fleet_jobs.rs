@@ -12,12 +12,14 @@ use karb_core::{
     site::SiteModule,
 };
 use karb_fleet_proto::{JobAccepted, JobState, ProvisionRequest, SiteJobRequest};
+use karb_module_fleet::SqliteFleetStore;
 use karb_server::app::{AppState, build_state};
-use karb_server::fleet::{Transport, TransportError, follow_jobs};
+use karb_server::fleet::{Transport, TransportError, follow_jobs, spawn_poller};
 use serde_json::{Value, json};
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 const TOKEN: &str = "Zq8tokenVALUEthatMUSTneverBEstored4321xyz";
 
@@ -37,10 +39,12 @@ struct FakeAgent {
     jobs: Mutex<HashMap<String, JobState>>,
     tokens: Mutex<HashMap<String, String>>,
     refuse_posts: AtomicBool,
-    /// Its `provision` verb is version 1: it takes no details and no look.
-    old: AtomicBool,
+    /// How many versions its `provision` verb is behind the newest (3).
+    behind: std::sync::atomic::AtomicU32,
     /// Its capabilities cannot be read.
     silent: AtomicBool,
+    /// Posts do not reach it.
+    down: AtomicBool,
 }
 
 impl FakeAgent {
@@ -68,11 +72,7 @@ impl Transport for FakeAgent {
             if self.silent.load(Ordering::SeqCst) {
                 return Err(TransportError::Status(502));
             }
-            let version = if self.old.load(Ordering::SeqCst) {
-                1
-            } else {
-                2
-            };
+            let version = 3 - self.behind.load(Ordering::SeqCst);
             return Ok(
                 json!({"protocol": "v1", "agent_version": "0.0.0", "host_id": "h1",
                              "verbs": [{"name": "provision", "version": version,
@@ -102,6 +102,9 @@ impl Transport for FakeAgent {
         path: &str,
         body: &[u8],
     ) -> Result<Vec<u8>, TransportError> {
+        if self.down.load(Ordering::SeqCst) {
+            return Err(TransportError::Status(503));
+        }
         if self.refuse_posts.load(Ordering::SeqCst) {
             return Err(TransportError::Status(422));
         }
@@ -405,6 +408,9 @@ async fn accept_posts_provision_once() {
             city: "شیراز".into(),
             details: Default::default(),
             look: None,
+            sample_data: false,
+            primary_color: None,
+            accent_color: None,
         }
     );
     assert!(
@@ -566,7 +572,7 @@ async fn a_refused_post_fails_the_request() {
 #[tokio::test]
 async fn details_are_never_posted_to_a_host_too_old_for_them() {
     let w = world().await;
-    w.agent.old.store(true, Ordering::SeqCst);
+    w.agent.behind.store(2, Ordering::SeqCst);
     w.agent.silent.store(true, Ordering::SeqCst);
     let id = w
         .run(
@@ -595,6 +601,99 @@ async fn details_are_never_posted_to_a_host_too_old_for_them() {
     w.accepted().await;
     w.follow().await;
     assert_eq!(w.agent.posts().len(), 1);
+}
+
+/// A host that takes details but not yet sample data or colours would drop
+/// them without a word.
+#[tokio::test]
+async fn sample_data_and_colours_wait_for_a_host_that_takes_them() {
+    let w = world().await;
+    w.agent.behind.store(1, Ordering::SeqCst);
+    for (site, phone, extra) in [
+        (
+            "demo-one",
+            "09120000001",
+            json!({"purpose": "sample", "sample_data": true}),
+        ),
+        (
+            "demo-two",
+            "09120000002",
+            json!({"primary_color": "#0E6E6E"}),
+        ),
+    ] {
+        let mut input = json!({"site": site, "pack": "dental",
+               "business_name": "کلینیک نمونه", "city": "شیراز",
+               "phone": phone, "consent": true, "host_id": "h1"});
+        for (k, v) in extra.as_object().unwrap() {
+            input[k] = v.clone();
+        }
+        let id = w.run("fleet.site.request", input).await["id"]
+            .as_str()
+            .unwrap()
+            .to_owned();
+        w.run("fleet.site.accept", json!({"id": id})).await;
+        w.follow().await;
+        assert_eq!(w.row(&id).await["failed_step"], "host_old", "{site}");
+    }
+    assert!(w.agent.posts().is_empty());
+}
+
+/// A real client's site never asks the host for sample data; a sample that
+/// asked for it does.
+#[tokio::test]
+async fn only_a_sample_asks_the_host_for_sample_data() {
+    let w = world().await;
+    for (site, phone, purpose, sample_data) in [
+        ("real-one", "09120000001", "client", false),
+        ("demo-one", "09120000002", "sample", true),
+    ] {
+        let input = json!({"site": site, "pack": "dental", "purpose": purpose,
+            "sample_data": sample_data, "business_name": "کلینیک نمونه", "city": "شیراز",
+            "phone": phone, "consent": true, "host_id": "h1"});
+        let id = w.run("fleet.site.request", input).await["id"]
+            .as_str()
+            .unwrap()
+            .to_owned();
+        w.run("fleet.site.accept", json!({"id": id})).await;
+    }
+    w.follow().await;
+    let posts = w.agent.posts();
+    assert_eq!(posts.len(), 2, "{posts:?}");
+    for (_, body) in &posts {
+        let wanted = body["site"] == "demo-one";
+        assert_eq!(body["sample_data"] == true, wanted, "{body}");
+    }
+}
+
+/// A job the host had already taken is refused on the repeat: the step says
+/// so, and the request is not offered for retry.
+#[tokio::test]
+async fn a_refusal_after_the_host_took_the_job_is_not_retryable() {
+    let w = world().await;
+    let (id, job) = w.accepted().await;
+    w.follow().await;
+    w.agent.jobs.lock().unwrap().remove(&job);
+    w.agent.refuse_posts.store(true, Ordering::SeqCst);
+    w.follow().await;
+    assert_eq!(w.row(&id).await["failed_step"], "refused_later");
+}
+
+/// A retry posts the same job number again.
+#[tokio::test]
+async fn a_retried_request_keeps_its_job_number() {
+    let w = world().await;
+    let (id, job) = w.accepted().await;
+    w.agent.refuse_posts.store(true, Ordering::SeqCst);
+    w.follow().await;
+    assert_eq!(w.row(&id).await["failed_step"], "refused");
+    w.agent.refuse_posts.store(false, Ordering::SeqCst);
+    let again = w.run("fleet.site.retry", json!({"id": id})).await;
+    assert_eq!(again["job_id"], job.as_str());
+    w.follow().await;
+    let posts = w.agent.posts();
+    assert_eq!(posts.len(), 1, "{posts:?}");
+    assert_eq!(posts[0].1["job_id"], job.as_str());
+    assert_eq!(w.row(&id).await["state"], "provisioning");
 }
 
 #[tokio::test]
@@ -702,4 +801,296 @@ async fn follower_writes_are_audited_with_their_cause() {
             .await
             .unwrap();
     assert_eq!(causes.last().unwrap().as_deref(), Some("fleet:job"));
+}
+
+/// Two rounds meeting on one accepted request send one job: the same number,
+/// which the host takes once.
+#[tokio::test]
+async fn two_rounds_at_once_make_one_job() {
+    let w = world().await;
+    let (id, job) = w.accepted().await;
+    tokio::join!(w.follow(), w.follow());
+    let posts = w.agent.posts();
+    assert!(!posts.is_empty());
+    assert!(
+        posts.iter().all(|(_, b)| b["job_id"] == job.as_str()),
+        "{posts:?}"
+    );
+    assert_eq!(w.agent.jobs.lock().unwrap().len(), 1);
+    assert_eq!(w.row(&id).await["state"], "provisioning");
+}
+
+/// The program stops right after the send, before the state is saved: the
+/// next start sends the same job number again.
+#[tokio::test]
+async fn a_stop_right_after_the_send_repeats_the_same_job() {
+    let w = world().await;
+    let (id, job) = w.accepted().await;
+    w.follow().await;
+    // What was not saved: the request is still `accepted`.
+    let def = w.state.modules.entity("fleet_site_request").unwrap();
+    let row = w.state.entities.get(&def, &id).await.unwrap().unwrap();
+    let mut data = row["data"].clone();
+    data["state"] = json!("accepted");
+    w.run(
+        "fleet_site_request.update",
+        json!({"id": id, "data": data, "version": row["version"]}),
+    )
+    .await;
+    w.follow().await;
+    let posts = w.agent.posts();
+    assert_eq!(posts.len(), 2);
+    assert_eq!(posts[1].1["job_id"], job.as_str());
+    assert_eq!(w.agent.jobs.lock().unwrap().len(), 1);
+    assert_eq!(w.row(&id).await["state"], "provisioning");
+}
+
+/// The server's own poller, its next status round five minutes away: an
+/// accepted request reaches the host at once, and its steps are stored.
+#[tokio::test]
+async fn an_accepted_request_is_sent_at_once_and_its_steps_arrive() {
+    let w = world().await;
+    let agent = Arc::new(FakeAgent::default());
+    spawn_poller(
+        &w.state,
+        w.state.config.control_room.as_ref().unwrap(),
+        agent.clone(),
+        Arc::new(SqliteFleetStore::new(w.state.pool.clone())),
+        w.caps.sms(),
+    );
+    // The poller's first round, over nothing.
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    let (id, job) = w.accepted().await;
+    let until = async |state: &str, step: Option<&str>| {
+        for _ in 0..100 {
+            let row = w.row(&id).await;
+            if row["state"] == state && step.is_none_or(|s| row["job_step"] == s) {
+                return;
+            }
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
+        panic!("never {state} {step:?}: {}", w.row(&id).await["state"]);
+    };
+    until("provisioning", None).await;
+    assert_eq!(agent.posts().len(), 1);
+    agent.jobs.lock().unwrap().get_mut(&job).unwrap().steps =
+        vec!["queued".into(), "allocated".into(), "provisioned".into()];
+    until("provisioning", Some("provisioned")).await;
+    assert_eq!(agent.posts().len(), 1);
+}
+
+/// Puts the request's `since` back, as if it had waited that long.
+async fn waited(w: &World, id: &str, minutes: i64) {
+    let def = w.state.modules.entity("fleet_site_request").unwrap();
+    let row = w.state.entities.get(&def, id).await.unwrap().unwrap();
+    let mut data = row["data"].clone();
+    data["since"] = json!((w.state.clock.now() - chrono::Duration::minutes(minutes)).to_rfc3339());
+    w.run(
+        "fleet_site_request.update",
+        json!({"id": id, "data": data, "version": row["version"]}),
+    )
+    .await;
+}
+
+const ALL_STEPS: &[&str] = &[
+    "queued",
+    "allocated",
+    "provisioned",
+    "pack_applied",
+    "owner_created",
+    "ready",
+];
+
+/// A second request for `site` is refused while this one holds the name.
+async fn assert_name_held(w: &World, id: &str) {
+    let def = w.state.modules.entity("fleet_site_request").unwrap();
+    let row = w.state.entities.get(&def, id).await.unwrap().unwrap();
+    let data = json!({"site": row["data"]["site"], "pack": "professional",
+                      "business_name": "نمونه", "city": "شیراز",
+                      "phone": "09129999999", "consent": true, "host_id": "h1"});
+    let again = w
+        .state
+        .commands
+        .run(&w.owner, "fleet.site.request", data)
+        .await;
+    assert!(again.is_err(), "the name was given away");
+}
+
+#[tokio::test]
+async fn a_job_the_host_has_not_begun_is_waited_for_and_keeps_its_name() {
+    let w = world().await;
+    let (id, job) = w.accepted().await;
+    w.follow().await;
+    waited(&w, &id, 4).await;
+    w.follow().await;
+    assert!(w.row(&id).await["waiting"].is_null());
+    waited(&w, &id, 6).await;
+    w.follow().await;
+    let row = w.row(&id).await;
+    assert_eq!(row["state"], "provisioning", "silence is not failure");
+    assert_eq!(row["waiting"], "no_answer");
+    assert_name_held(&w, &id).await;
+
+    // The host comes back after all: the site is built and the link goes out.
+    w.agent.set(&job, ALL_STEPS, None);
+    w.agent.give_token(&job);
+    w.follow().await;
+    let row = w.row(&id).await;
+    assert_eq!(row["state"], "ready");
+    assert_eq!(row["link_sent"], true);
+    assert!(row["waiting"].is_null());
+    assert_eq!(w.agent.jobs.lock().unwrap().len(), 1);
+}
+
+#[tokio::test]
+async fn a_long_build_is_waited_for_until_the_host_ends_it() {
+    let w = world().await;
+    let (id, job) = w.accepted().await;
+    w.follow().await;
+    w.agent
+        .set(&job, &["queued", "allocated", "provisioned"], None);
+    waited(&w, &id, 6).await;
+    w.follow().await;
+    assert!(
+        w.row(&id).await["waiting"].is_null(),
+        "building may take longer"
+    );
+    waited(&w, &id, 21).await;
+    w.follow().await;
+    let row = w.row(&id).await;
+    assert_eq!(row["state"], "provisioning");
+    assert_eq!(row["waiting"], "too_long");
+    w.agent.set(
+        &job,
+        &["queued", "allocated", "provisioned"],
+        Some("pack_applied"),
+    );
+    w.follow().await;
+    let row = w.row(&id).await;
+    assert_eq!(row["failed_step"], "pack_applied");
+    assert!(row["waiting"].is_null());
+    // A half-built site is there: the name stays this request's, through a
+    // refused try too, and only its own retry can reach it.
+    assert_name_held(&w, &id).await;
+    let again = w.run("fleet.site.retry", json!({"id": id})).await;
+    let job = again["job_id"].as_str().unwrap().to_owned();
+    w.follow().await;
+    w.agent.set(&job, &["queued"], Some("preflight"));
+    w.follow().await;
+    assert_eq!(w.row(&id).await["failed_step"], "preflight");
+    assert_name_held(&w, &id).await;
+}
+
+#[tokio::test]
+async fn after_an_hour_of_silence_a_person_may_stop_waiting() {
+    let w = world().await;
+    let (id, job) = w.accepted().await;
+    w.follow().await;
+    waited(&w, &id, 59).await;
+    w.follow().await;
+    let input = json!({"id": id});
+    let early = w
+        .state
+        .commands
+        .run(&w.owner, "fleet.site.stop_waiting", input)
+        .await;
+    assert!(early.is_err(), "not before the hour");
+    waited(&w, &id, 61).await;
+    w.run("fleet.site.stop_waiting", json!({"id": id})).await;
+    let row = w.row(&id).await;
+    assert_eq!(row["state"], "failed");
+    assert_eq!(row["failed_step"], "stopped_waiting");
+    assert_name_held(&w, &id).await;
+
+    // The host built it meanwhile. Sending again asks about the same job.
+    w.agent.set(&job, ALL_STEPS, None);
+    w.agent.give_token(&job);
+    let again = w.run("fleet.site.retry", json!({"id": id})).await;
+    assert_eq!(again["job_id"], job.as_str());
+    w.follow().await;
+    w.follow().await;
+    let row = w.row(&id).await;
+    assert_eq!(row["state"], "ready");
+    assert_eq!(row["link_sent"], true);
+    assert_eq!(w.agent.jobs.lock().unwrap().len(), 1);
+}
+
+/// A host taken out of the config part way through still has the name.
+#[tokio::test]
+async fn a_host_no_longer_listed_mid_build_keeps_the_name() {
+    let w = world().await;
+    let (id, _) = w.accepted().await;
+    w.follow().await;
+    let def = w.state.modules.entity("fleet_site_request").unwrap();
+    let row = w.state.entities.get(&def, &id).await.unwrap().unwrap();
+    let mut data = row["data"].clone();
+    data["host_id"] = json!("gone");
+    w.run(
+        "fleet_site_request.update",
+        json!({"id": id, "data": data, "version": row["version"]}),
+    )
+    .await;
+    w.follow().await;
+    assert_eq!(w.row(&id).await["failed_step"], "host_later");
+    assert_name_held(&w, &id).await;
+
+    // The host is listed again: sending again asks about the same job.
+    let job = w.row(&id).await["job_id"].clone();
+    let row = w.state.entities.get(&def, &id).await.unwrap().unwrap();
+    let mut data = row["data"].clone();
+    data["host_id"] = json!("h1");
+    w.run(
+        "fleet_site_request.update",
+        json!({"id": id, "data": data, "version": row["version"]}),
+    )
+    .await;
+    let again = w.run("fleet.site.retry", json!({"id": id})).await;
+    assert_eq!(again["job_id"], job);
+    w.agent.set(job.as_str().unwrap(), ALL_STEPS, None);
+    w.agent.give_token(job.as_str().unwrap());
+    w.follow().await;
+    w.follow().await;
+    assert_eq!(w.row(&id).await["state"], "ready");
+    assert_eq!(w.agent.jobs.lock().unwrap().len(), 1);
+}
+
+/// A refusal before anything was made gives the name back.
+#[tokio::test]
+async fn a_build_that_made_nothing_does_not_hold_the_name() {
+    let w = world().await;
+    let (id, job) = w.accepted().await;
+    w.follow().await;
+    w.agent.set(&job, &["queued"], Some("preflight"));
+    w.follow().await;
+    assert_eq!(w.row(&id).await["holds_name"], false);
+}
+
+#[tokio::test]
+async fn a_host_that_is_not_reached_is_waited_for_and_then_sent_the_job() {
+    let w = world().await;
+    w.agent.down.store(true, Ordering::SeqCst);
+    let (id, job) = w.accepted().await;
+    w.follow().await;
+    waited(&w, &id, 6).await;
+    w.follow().await;
+    let row = w.row(&id).await;
+    assert_eq!(row["state"], "accepted");
+    assert_eq!(row["waiting"], "unreachable");
+    w.agent.down.store(false, Ordering::SeqCst);
+    w.follow().await;
+    let row = w.row(&id).await;
+    assert_eq!(row["state"], "provisioning");
+    assert_eq!(w.agent.posts().last().unwrap().1["job_id"], job.as_str());
+}
+
+#[tokio::test]
+async fn a_runner_that_refuses_its_settings_is_said_and_tried_again_as_a_new_job() {
+    let w = world().await;
+    let (id, job) = w.accepted().await;
+    w.follow().await;
+    w.agent.set(&job, &["queued"], Some("host_config"));
+    w.follow().await;
+    assert_eq!(w.row(&id).await["failed_step"], "host_config");
+    let again = w.run("fleet.site.retry", json!({"id": id})).await;
+    assert_ne!(again["job_id"], json!(job));
 }

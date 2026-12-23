@@ -1415,6 +1415,34 @@ async fn prepare(w: &World, name: &str) -> Value {
         "fleet.site.accept" => json!({"id": site_request(w, "requested").await}),
         "fleet.site.suspend" => json!({"id": site_request(w, "ready").await}),
         "fleet.site.resume" => json!({"id": site_request(w, "suspended").await}),
+        "fleet.site.stop_waiting" => {
+            let mut data = sample("fleet_site_request", 1);
+            data["state"] = json!("provisioning");
+            data["job_id"] = json!("0".repeat(32));
+            data["waiting"] = json!("no_answer");
+            data["since"] = json!("2020-01-01T00:00:00+00:00");
+            let input = json!({ "data": data });
+            let out = w
+                .state
+                .commands
+                .run(&w.owner, "fleet_site_request.create", input)
+                .await
+                .unwrap_or_else(|e| panic!("creating a waiting site request: {e:?}"));
+            json!({"id": out["id"]})
+        }
+        "fleet.site.retry" => {
+            let mut data = sample("fleet_site_request", 1);
+            data["state"] = json!("failed");
+            data["failed_step"] = json!("refused");
+            let input = json!({ "data": data });
+            let out = w
+                .state
+                .commands
+                .run(&w.owner, "fleet_site_request.create", input)
+                .await
+                .unwrap_or_else(|e| panic!("creating a failed site request: {e:?}"));
+            json!({"id": out["id"]})
+        }
         // Knowledge Karb: a read that logs only that it searched.
         "knowledge.search" => {
             create(w, "kb_source").await;

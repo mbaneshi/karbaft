@@ -43,6 +43,7 @@ pu=$root/deploy/karb-job-runner.path
 su=$root/deploy/karb-job-runner.service
 check "path unit: watches the spool" grep -qx 'PathChanged=/var/lib/karb-agent/jobs' "$pu"
 check "path unit: retriggers while a job is waiting" grep -qx 'PathExistsGlob=/var/lib/karb-agent/jobs/\*.job' "$pu"
+check "path unit: starts it again while a job is unfinished" grep -qx 'PathExists=/var/lib/karb-agent/running' "$pu"
 check "path unit: never creates the spool" grep -qx 'MakeDirectory=no' "$pu"
 check "service: oneshot" grep -qx 'Type=oneshot' "$su"
 check "service: runs the installed runner" grep -qx 'ExecStart=/usr/local/sbin/karb-job-runner' "$su"
@@ -59,7 +60,7 @@ check "the vars copy reaches karb only through pack-apply" grep -q 'pack-apply "
 
 if [ "$(uname -s)" != Linux ] || ! command -v flock >/dev/null; then
 	echo "skip: the behaviour checks need Linux (GNU stat/find, flock)"
-	echo "$passes passed, $fails failed"
+echo "$passes passed, $fails failed"
 	[ "$fails" = 0 ]
 	exit
 fi
@@ -71,6 +72,7 @@ mkdir -p "$R/usr/local/sbin" "$R/etc/karb" "$A/jobs" "$A/results" "$R/var/lib/pr
 chmod 0755 "$A"
 chmod 0770 "$A/jobs" "$A/results"
 echo '{}' >"$R/srv/packs/professional/pack.json"
+echo '{}' >"$R/srv/packs/professional/demo.json"
 for v in v1.0.0 v1.1.0-beta; do printf '#!/bin/sh\n' >"$R/srv/versions/karb-$v"; chmod 0755 "$R/srv/versions/karb-$v"; done
 ln -s ../versions/karb-v1.0.0 "$R/srv/releases/new-sites"
 ln -s ../versions/karb-v1.1.0-beta "$R/srv/releases/beta"
@@ -115,7 +117,11 @@ cat >"$R/usr/local/sbin/karb-ctl" <<EOF
 set -u
 echo "\$*" >>"$T/log"
 env >"$T/ctl-env"
+[ \$1 != smoke ] || ls "$A/results" >"$T/at-smoke"
+[ \$1 != provision ] || echo "site \$2" >"$R/etc/karb/\$2.toml"
 [ ! -e "$T/fail-\$1" ] || exit 1
+# A kill or a power cut in the middle of this step: the runner dies here.
+[ ! -e "$T/kill-\$1" ] || { rm -f "$T/kill-\$1"; kill -9 \$PPID; exit 1; }
 case \$1 in
 provision)
 	# What the agent would see right now.
@@ -127,6 +133,7 @@ pack-apply)
 		echo "\$4" >"$T/vars-path"
 	fi ;;
 pack-looks) printf 'default\ncalm\n' ;;
+pack-flags) [ -e "$T/old-release" ] || printf 'demo\ncolours\n' ;;
 exec)
 	case "\$*" in *'user create-owner'*'--setup-link'*) echo 'tokABCDEFGHIJKLMNOP_0123456789-xyz' ;; esac ;;
 esac
@@ -173,20 +180,36 @@ build $((me + 1))
 run
 check "wrong uid refused (exit 3)" [ "$rc" = 3 ]
 build "$me"
+settings_refused() { # settings_refused <what>: exit 4, the waiting job says why, nothing built
+	check "$1: exit 4, the job says host_config" [ "$rc" = 4 -a "$(state "$id")" = $'verb=unknown\nsteps=queued\nfailed=host_config' ]
+	check "$1: the job and its vars are taken away, karb-ctl not asked" [ -z "$(ls -A "$A/jobs")" -a ! -s "$T/log" ]
+}
 newid
 provision "$id" alpha1
 setenv PROVISION_ZONE 'bad zone'
 run
-check "bad ctl.env: exit 4, nothing consumed" [ "$rc" = 4 -a -e "$A/jobs/$id.job" ]
+settings_refused "bad ctl.env"
 env_default
 sed -i '/^SPOOL_MAX_FILES=/d' "$R/etc/karb/ctl.env"
+newid
+provision "$id" alpha1
 run
-check "missing ctl.env key: exit 4" [ "$rc" = 4 -a -e "$A/jobs/$id.job" ]
+settings_refused "missing ctl.env key"
 env_default
 echo 'PROVISION_MAX_SITES=99' >>"$R/etc/karb/ctl.env"
+newid
+provision "$id" alpha1
 run
-check "repeated ctl.env key: exit 4" [ "$rc" = 4 -a -e "$A/jobs/$id.job" ]
+settings_refused "repeated ctl.env key"
 env_default
+newid
+provision "$id" alpha1
+chmod 0666 "$R/etc/karb/instances" 2>/dev/null || { : >"$R/etc/karb/instances"; chmod 0666 "$R/etc/karb/instances"; }
+run
+settings_refused "an inventory others can write"
+chmod 0644 "$R/etc/karb/instances"
+newid
+provision "$id" alpha1
 chmod 0777 "$A/jobs"
 run
 check "world-writable spool: exit 4" [ "$rc" = 4 -a -e "$A/jobs/$id.job" ]
@@ -218,6 +241,7 @@ check "token file: the token only" [ "$(cat "$A/results/$id.token")" = 'tokABCDE
 check "token file: agent's, 0600" [ "$(stat -c '%u %a' "$A/results/$id.token")" = "$me 600" ]
 check "token never in the state file" not grep -q tokABC "$A/state/$id"
 check "token never logged" not grep -q tokABC "$T/err" "$T/out"
+check "no link is handed over before the site passed its check" not grep -q token "$T/at-smoke"
 check "business name never logged" not grep -q 'کلینیک' "$T/err" "$T/out"
 check "site listed as provisioned" grep -qx alpha1 "$A/provisioned"
 check "spool empty" spool_empty
@@ -314,19 +338,26 @@ newid; job "site too short" "$id" "id=$id"$'\nverb=provision\nsite=ab\npack=prof
 newid; job "site path" "$id" "id=$id"$'\nverb=provision\nsite=../x\npack=professional\n'
 newid; job "reserved site (built in)" "$id" "id=$id"$'\nverb=provision\nsite=www\npack=professional\n'
 newid; job "reserved site (reserved-sites)" "$id" "id=$id"$'\nverb=provision\nsite=shop-reserved\npack=professional\n'
-newid; job "taken site (inventory)" "$id" "id=$id"$'\nverb=provision\nsite=taban\npack=professional\n'
+taken() { # taken <what> <id> <content>: refused, and the step says the name is taken
+	put "$2" vars "$VARS"
+	put "$2" job "$3"
+	run
+	check "$1" [ "$(state "$2")" = $'verb=provision\nsteps=queued\nfailed=name_taken' -a ! -s "$T/log" -a "$(inv)" = "$inv0" ]
+}
+newid; taken "taken site (inventory)" "$id" "id=$id"$'\nverb=provision\nsite=taban\npack=professional\n'
 mkdir -p "$R/var/lib/private/karb/old1"
-newid; job "taken site (data left behind)" "$id" "id=$id"$'\nverb=provision\nsite=old1\npack=professional\n'
+newid; taken "taken site (data left behind)" "$id" "id=$id"$'\nverb=provision\nsite=old1\npack=professional\n'
 touch "$R/etc/karb/old2.toml"
-newid; job "taken site (config left behind)" "$id" "id=$id"$'\nverb=provision\nsite=old2\npack=professional\n'
+newid; taken "taken site (config left behind)" "$id" "id=$id"$'\nverb=provision\nsite=old2\npack=professional\n'
 echo x >"$R/traefik/karb-old3.yml"
-newid; job "taken site (route file)" "$id" "id=$id"$'\nverb=provision\nsite=old3\npack=professional\n'
+newid; taken "taken site (route file)" "$id" "id=$id"$'\nverb=provision\nsite=old3\npack=professional\n'
 # The route directory hidden from the runner, as ProtectHome= does to /home (#332).
 mv "$R/traefik" "$R/traefik.hidden"
 newid; job "route directory hidden from the runner" "$id" "id=$id"$'\nverb=provision\nsite=hidden1\npack=professional\n'
 check "that refusal names TRAEFIK_DYNAMIC" grep -q 'refused: TRAEFIK_DYNAMIC is missing or not writable' "$T/err"
 mv "$R/traefik.hidden" "$R/traefik"
-newid; job "unknown pack" "$id" "id=$id"$'\nverb=provision\nsite=cc1\npack=nope\n'
+newid; put "$id" vars "$VARS"; put "$id" job "id=$id"$'\nverb=provision\nsite=cc1\npack=nope\n'; run
+check "unknown pack: refused, and the step names the packs" grep -qx 'failed=old_pack' "$A/state/$id"
 newid; job "unknown release" "$id" "id=$id"$'\nverb=provision\nsite=cc1\npack=professional\nrelease=stable\n'
 newid; job "release with a path" "$id" "id=$id"$'\nverb=provision\nsite=cc1\npack=professional\nrelease=../versions/karb-v1.0.0\n'
 newid; job "no trailing newline" "$id" "id=$id"$'\nverb=provision\nsite=cc1\npack=professional'
@@ -422,11 +453,13 @@ newid; provision "$id" eee2
 run
 check "failed provision: failed=provisioned" [ "$(state "$id")" = $'verb=provision\nsteps=queued,allocated\nfailed=provisioned' ]
 check "failed provision: inventory kept" grep -q '^eee2 ' "$R/etc/karb/instances"
+check "failed provision: vars copy removed" [ -z "$(find "$A" -name '*vars*')" ]
 rm "$T/fail-provision"
 touch "$T/fail-smoke"
 newid; provision "$id" eee3
 run
-check "failed readiness: failed=ready, token still handed over" [ "$(state "$id")" = $'verb=provision\nsteps=queued,allocated,provisioned,pack_applied,owner_created\nfailed=ready' ]
+check "failed readiness: failed=ready" [ "$(state "$id")" = $'verb=provision\nsteps=queued,allocated,provisioned,pack_applied,owner_created\nfailed=ready' ]
+check "failed readiness: the owner's link is not handed over" [ -z "$(find "$A" -name "$id.token" -o -path "*$id/token")" ]
 rm "$T/fail-smoke"
 
 # --- a look (RFC §10.9) --------------------------------------------------------
@@ -473,10 +506,194 @@ newid; look_job "$id" look4 $'look=c\n'
 run; refused "a one-letter look" "$id"
 newid; look_job "$id" look4 $'look=9calm\n'
 run; refused "a look that starts with a digit" "$id"
+newid; look_job "$id" smpl1 $'sample=1\n'
+run
+check "sample data: pack-apply gets no look and the word sample" grep -Eq "^pack-apply smpl1 $R/srv/packs/professional $A/runner/$id/vars - sample$" "$T/log"
+newid; look_job "$id" smpl2 $'look=calm\nsample=1\n'
+run
+check "a look and sample data: both reach pack-apply" grep -Eq "^pack-apply smpl2 .* calm sample$" "$T/log"
+newid; look_job "$id" smpl4 $'primary=112233\naccent=aabbcc\n'
+run
+check "colours reach pack-apply" grep -Eq "^pack-apply smpl4 .* - primary=#112233 accent=#aabbcc$" "$T/log"
+inv0=$(inv)
+newid; look_job "$id" smpl5 $'primary=red\n'
+run; refused "a colour that is not one" "$id"
+newid; look_job "$id" smpl3 $'sample=yes\n'
+run; refused "a sample line that is not sample=1" "$id"
 newid; look_job "$id" look4 $'look=calm\nrelease=stable\n'
 run; refused "a look before the release" "$id"
 newid; look_job "$id" look4 $'look=calm\nlook=calm\n'
 run; refused "a look given twice" "$id"
+
+# A host too old for what was asked: refused before anything is built.
+too_old() { # too_old <what> <id> <step>
+	if [ "$rc" = 0 ] && [ "$(grep -c '^provision ' "$T/log")" = 0 ] && [ "$(inv)" = "$inv0" ] && spool_empty &&
+		grep -qx "failed=$3" "$A/state/$2" && grep -qx 'steps=queued' "$A/state/$2"; then
+		ok "$1"
+	else
+		bad "$1 (rc=$rc err=$err state=$(state "$2") log=$(cat "$T/log"))"
+	fi
+}
+inv0=$(inv)
+touch "$T/old-release"
+newid; look_job "$id" aged-host1 $'sample=1\n'
+run; too_old "sample data on a release without it: refused" "$id" old_release
+newid; look_job "$id" aged-host2 $'primary=112233\n'
+run; too_old "a colour on a release without it: refused" "$id" old_release
+rm "$T/old-release"
+touch "$T/fail-pack-flags"
+newid; look_job "$id" aged-host3 $'sample=1\n'
+run; too_old "a karb-ctl that cannot say what the release does: refused" "$id" old_release
+rm "$T/fail-pack-flags"
+mv "$R/srv/packs/professional/demo.json" "$T/demo.json"
+newid; look_job "$id" aged-host4 $'sample=1\n'
+run; too_old "sample data from an old pack folder: refused" "$id" old_pack
+check "the log says why" grep -q 'this pack has no sample data' "$T/err"
+mv "$T/demo.json" "$R/srv/packs/professional/demo.json"
+# Every optional line at once: nine lines.
+ln -s ../versions/karb-v1.0.0 "$R/srv/releases/stable"
+newid; look_job "$id" smpl6 $'release=stable\nlook=calm\nsample=1\nprimary=112233\naccent=aabbcc\n'
+[ "$(wc -l <"$A/jobs/$id.job")" -eq 9 ] || echo "not nine lines: $(wc -l <"$A/jobs/$id.job")"
+run
+check "a nine-line job: all of it reaches pack-apply" grep -Eq "^pack-apply smpl6 .* calm sample primary=#112233 accent=#aabbcc$" "$T/log"
+rm "$R/srv/releases/stable"
+# --- a job begun and not finished (a kill, a power cut) --------------------------
+setenv PROVISION_MAX_SITES 99
+setenv PROVISION_PORT_MAX 18799
+setenv PROVISION_MAX_JOBS_PER_HOUR 500
+setenv PROVISION_MAX_JOBS_PER_DAY 500
+cut_at() { # cut_at <karb-ctl command> <site>: a job whose runner dies in that step
+	newid
+	provision "$id" "$2"
+	touch "$T/kill-$1"
+	run
+}
+n_site=0
+for pair in provision:provisioned:allocated pack-apply:pack_applied:provisioned \
+	exec:owner_created:pack_applied smoke:ready:owner_created; do
+	IFS=: read -r cmd step_name last <<<"$pair"
+	n_site=$((n_site + 1))
+	s="cut$n_site"
+	cut_at "$cmd" "$s"
+	cut=$id
+	check "$step_name: the runner was killed, the job is marked as running" [ "$rc" = 137 -a -e "$A/running" ]
+	run
+	check "$step_name: the next run marks it failed there" grep -qx "failed=$step_name" "$A/state/$cut"
+	check "$step_name: and nothing past $last" grep -Eq "^steps=queued(,[a-z_]+)*,?$last\$|^steps=queued,$last\$" "$A/state/$cut"
+	check "$step_name: the site is paused at once" grep -qx "suspend $s" "$T/log"
+	check "$step_name: nothing removed, nothing retried" not grep -Eq '^(remove|provision|pack-apply|exec)' "$T/log"
+	check "$step_name: no vars, no token, no mark left" [ -z "$(find "$A" -name '*vars*' -o -name "$cut.token" -o -name running)" ]
+	check "$step_name: not listed as provisioned" not grep -qx "$s" "$A/provisioned"
+	run
+	check "$step_name: a further run does nothing" no_ctl
+	newid
+	provision "$id" "$s"
+	run
+	check "$step_name: tried again, the half-built site is cleared first" [ "$(head -1 "$T/log")" = "remove $s" ]
+	check "$step_name: and built" grep -q ',ready$' "$A/state/$id"
+	check "$step_name: the old config is kept, not deleted" grep -qx "site $s" "$A/runner/$cut/cleared/config.toml"
+	check "$step_name: one inventory line" [ "$(grep -c "^$s " "$R/etc/karb/instances")" = 1 ]
+done
+
+# Stopped after the check had passed, before the link was handed over.
+cut_at smoke late1
+echo late1 >>"$A/provisioned"
+run
+check "stopped after the check: ready" grep -q ',ready$' "$A/state/$id"
+check "stopped after the check: the token is there" [ -s "$A/results/$id.token" ]
+
+# A step that failed by itself is cleared on the next try too.
+touch "$T/fail-pack-apply"
+newid; provision "$id" again1
+run
+rm "$T/fail-pack-apply"
+newid; provision "$id" again1
+run
+check "after a failed pack: cleared and built" grep -q ',ready$' "$A/state/$id"
+
+# Clearing that stops half way is finished by the next try.
+cut_at pack-apply half1
+half=$id
+run
+mkdir -p "$R/var/lib/private/karb/half1" "$A/runner/$half/cleared/data/in-the-way"
+echo db >"$R/var/lib/private/karb/half1/karb.db"
+newid; provision "$id" half1
+run
+check "a move that fails: said, and may be tried again" [ "$(state "$id")" = $'verb=provision\nsteps=queued\nfailed=preflight' ]
+check "with the config already set aside" [ ! -e "$R/etc/karb/half1.toml" -a -e "$A/runner/$half/cleared/config.toml" ]
+rm -r "$A/runner/$half/cleared/data"
+newid; provision "$id" half1
+run
+check "the next try finishes the clearing and builds" grep -q ',ready$' "$A/state/$id"
+check "the data is set aside, not lost" [ -s "$A/runner/$half/cleared/data/karb.db" ]
+check "one inventory line after it" [ "$(grep -c '^half1 ' "$R/etc/karb/instances")" = 1 ]
+
+# What was set aside has an end.
+check "it has a date to go by" [ "$(cat "$A/runner/$half/cleared/keep-until")" -gt "$(($(date +%s) + 29 * 86400))" ]
+run
+check "and stays until then" [ -d "$A/runner/$half/cleared" ]
+echo 1 >"$A/runner/$half/cleared/keep-until"
+run
+check "then goes" [ ! -e "$A/runner/$half/cleared" ]
+
+# A clearing cut off and not tried again for longer than that is still finished.
+cut_at pack-apply half2
+half=$id
+run
+mkdir -p "$R/var/lib/private/karb/half2" "$A/runner/$half/cleared/data/in-the-way"
+echo db >"$R/var/lib/private/karb/half2/karb.db"
+newid; provision "$id" half2
+run
+echo 1 >"$A/runner/$half/cleared/keep-until"
+run
+check "an unfinished clearing is not swept" [ -e "$A/runner/$half/cleared/config.toml" ]
+rm -r "$A/runner/$half/cleared/data"
+newid; provision "$id" half2
+run
+check "it is finished and the site built" grep -q ',ready$' "$A/state/$id"
+run
+check "and then swept" [ ! -e "$A/runner/$half/cleared" ]
+
+# Left alone: a config a person wrote again, and a site that reached ready.
+cut_at pack-apply hand1
+run
+rm "$R/etc/karb/hand1.toml"
+echo 'by hand' >"$R/etc/karb/hand1.toml"
+newid; provision "$id" hand1
+run
+check "a config written again by hand: left alone" [ "$(state "$id")" = $'verb=provision\nsteps=queued\nfailed=name_taken' -a ! -s "$T/log" ]
+check "and still there" grep -qx 'by hand' "$R/etc/karb/hand1.toml"
+newid; provision "$id" cut1
+run
+check "a site that reached ready: left alone" [ "$(state "$id")" = $'verb=provision\nsteps=queued\nfailed=name_taken' -a ! -s "$T/log" ]
+
+# Stopped before the name was in the inventory: nothing to pause.
+newid
+provision "$id" early1
+mkdir -p "$A/runner/$id"
+cp "$A/jobs/$id.job" "$A/runner/$id/job"
+printf 'verb=provision\nsteps=queued\n' >"$A/state/$id"
+echo "$id" >"$A/running"
+run
+check "stopped while queued: failed=allocated, no karb-ctl" [ "$(state "$id")" = $'verb=provision\nsteps=queued\nfailed=allocated' -a ! -s "$T/log" ]
+check "and the waiting copy of the job is dropped" spool_empty
+
+# A suspend cut off says so.
+touch "$T/kill-suspend"
+newid; put "$id" job "id=$id"$'\nverb=suspend\nsite=cut1\n'
+run
+run
+check "a suspend cut off: failed=suspended" [ "$(state "$id")" = $'verb=suspend\nsteps=queued\nfailed=suspended' ]
+
+# The mark is taken back even when our settings are unreadable, so the path
+# unit is not started again and again.
+cut_at pack-apply bad1
+cut=$id
+setenv PROVISION_ZONE 'bad zone'
+run
+check "bad ctl.env after a kill: the job is still marked and the site paused" [ "$rc" = 4 -a ! -e "$A/running" ]
+check "and it says where it stopped" grep -qx 'failed=pack_applied' "$A/state/$cut"
+env_default
 
 echo "$passes passed, $fails failed"
 [ "$fails" = 0 ]

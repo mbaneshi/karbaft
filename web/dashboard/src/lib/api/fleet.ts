@@ -59,8 +59,15 @@ export interface SiteRequest {
 	consent: boolean;
 	host_id: string;
 	state: string;
+	job_step?: string | null;
+	/** Why a build has been silent too long; it is still followed. */
+	waiting?: string | null;
+	/** When it was last sent to its host (RFC 3339). */
+	since?: string | null;
 	failed_step?: string | null;
 	link_sent?: boolean;
+	/** Absent on a request from before this was asked. */
+	purpose?: string | null;
 }
 
 export interface NewSiteRequest {
@@ -79,6 +86,12 @@ export interface NewSiteRequest {
 	tagline?: string;
 	/** One of the pack's looks, by id; left out = the pack as written. */
 	look?: string;
+	/** A sample to show someone, or a real customer's site. */
+	purpose?: 'sample' | 'client';
+	/** Fill the demo with the pack's made-up sample rows. */
+	sample_data?: boolean;
+	primary_color?: string;
+	accent_color?: string;
 	/** The owner's own mobile: the sign-in link goes here and it is never shown on the site. */
 	phone: string;
 	consent: boolean;
@@ -93,6 +106,6 @@ export const listSiteRequests = () =>
 
 const command = <T>(name: string, input: unknown) => request<T>('POST', `/v1/commands/${name}`, input);
 export const requestSite = (input: NewSiteRequest) => command<{ id: string }>('fleet.site.request', input);
-/** `fleet.site.accept`, `fleet.site.suspend` or `fleet.site.resume` on one request. */
-export const siteAction = (verb: 'accept' | 'suspend' | 'resume', id: string) =>
+/** `fleet.site.accept`, `.retry`, `.stop_waiting`, `.suspend` or `.resume` on one request. */
+export const siteAction = (verb: 'accept' | 'retry' | 'stop_waiting' | 'suspend' | 'resume', id: string) =>
 	command<{ id: string; job_id: string }>(`fleet.site.${verb}`, { id });
