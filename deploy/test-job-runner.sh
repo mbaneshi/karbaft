@@ -477,6 +477,18 @@ for end in connected failed; do
 	fi
 	check "set-host $end: nothing is left marked running" [ ! -e "$A/running" ]
 done
+# A job waiting behind a killed one runs in the same round.
+newid; host_job "$id" alpha1 shop.example.ir
+cut=$id
+touch "$T/kill-set-host"
+run
+newid; site_job "$id" suspend alpha1
+next=$id
+: >"$T/log"
+run
+check "set-host: recovery and the next job: exit 0" [ "$rc" = 0 ]
+check "set-host: the killed job ended" grep -q 'connected' "$A/state/$cut"
+check "set-host: the job behind it ran" [ "$(state "$next")" = $'verb=suspend\nsteps=queued,suspended' ]
 : >"$T/log"
 check "set-host: the dry run passes" "$runner" --dry-run-set-host alpha1 shop.example.ir
 check "set-host: the dry run asks karb-ctl to change nothing" [ "$(cat "$T/log")" = 'set-host alpha1 shop.example.ir --dry-run' ]

@@ -230,7 +230,9 @@ impl Follower<'_> {
                     return;
                 };
                 // The proof is taken here, whatever the dashboard showed.
-                if let Some(domain) = r.wanted_domain.as_deref() {
+                // Not on the redirect pass: the certificate is there, and the
+                // owner may have the CDN's cloud on again by now.
+                if let Some(domain) = r.wanted_domain.as_deref().filter(|_| !redirect_pass(r)) {
                     let address = self.public_ipv4(&r.host_id).await;
                     let [a, b] = domain::names(domain);
                     let found = [self.t.resolve(&a).await, self.t.resolve(&b).await];

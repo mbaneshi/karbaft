@@ -1399,3 +1399,25 @@ async fn a_dns_that_does_not_answer_is_waited_for() {
     w.follow().await;
     assert_eq!(domain_posts(&w).len(), 1);
 }
+
+#[tokio::test]
+async fn the_redirect_is_asked_even_when_the_name_is_back_behind_a_cdn() {
+    let (w, id) = built().await;
+    point(&w, &["example.ir", "www.example.ir"], ADDRESS);
+    let job = set_host(&w, &id, json!("example.ir")).await;
+    w.follow().await;
+    w.agent.set(&job, &["queued", "connected"], None);
+    w.agent.certificate.store(true, Ordering::SeqCst);
+    w.follow().await;
+    // The owner switches the cloud on again, as the panel said they could.
+    point(
+        &w,
+        &["example.ir", "www.example.ir"],
+        Ipv4Addr::new(104, 21, 3, 4),
+    );
+    w.follow().await;
+    w.follow().await;
+    let posts = domain_posts(&w);
+    assert_eq!(posts.len(), 2);
+    assert_eq!(posts[1]["redirect"], true);
+}

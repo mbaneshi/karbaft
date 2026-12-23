@@ -678,12 +678,19 @@ recover() {
 	if [[ $VERB:$last == set-host:queued ]]; then
 		# karb-ctl undoes what the killed run left and does the move again,
 		# so the job still ends in connected or a named failure.
-		if (read_config && check_root_file "$ETC/instances") 2>/dev/null; then
+		# In a shell of its own: the settings are read once per shell, and
+		# the jobs waiting behind this one are the main shell's.
+		local rc=0
+		set +e
+		(
+			set -e
 			read_config
+			check_root_file "$ETC/instances"
 			do_set_host "$id"
-		else
-			fail "$id" connected
-		fi
+		)
+		rc=$?
+		set -e
+		((rc == 0)) || fail "$id" connected
 		rm -f -- "$RUNNING"
 		return 0
 	fi

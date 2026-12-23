@@ -3,6 +3,7 @@
 //! already answers it over HTTPS. Nothing here changes a host or a DNS record.
 
 use serde::Serialize;
+use std::borrow::Cow;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::path::Path;
 use std::time::Duration;
@@ -81,12 +82,33 @@ fn cdn_of(list: &str, ip: IpAddr) -> Option<String> {
     })
 }
 
-/// Names the CDN behind each record that does not already point here.
+/// The data folder's list where it names at least one range; the shipped one
+/// otherwise, said in the log when a file is there and gives nothing.
+fn cdn_list(data_dir: &Path) -> Cow<'static, str> {
+    match std::fs::read_to_string(data_dir.join(CDN_FILE)) {
+        Ok(own) if own.lines().any(reads) => Cow::Owned(own),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Cow::Borrowed(CDN),
+        _ => {
+            tracing::warn!("{CDN_FILE} gives no range: the shipped list is used");
+            Cow::Borrowed(CDN)
+        }
+    }
+}
+
+/// Whether one line of a list names a range.
+fn reads(line: &str) -> bool {
+    let net = line
+        .split_once(' ')
+        .and_then(|(_, range)| range.trim().split_once('/'))
+        .and_then(|(net, _)| net.parse::<IpAddr>().ok());
+    !line.starts_with('#') && net.is_some_and(|net| cdn_of(line, net).is_some())
+}
+
+/// Names the CDN each record's addresses belong to.
 pub fn name_cdns(check: &mut DomainCheck, data_dir: &Path) {
-    let own = std::fs::read_to_string(data_dir.join(CDN_FILE));
-    let list = own.as_deref().unwrap_or(CDN);
+    let list = cdn_list(data_dir);
     for record in &mut check.records {
-        record.cdn = record.found.iter().find_map(|a| cdn_of(list, *a));
+        record.cdn = record.found.iter().find_map(|a| cdn_of(&list, *a));
     }
 }
 
@@ -221,6 +243,12 @@ mod tests {
         let mut check = judge("a.ir", None, found);
         name_cdns(&mut check, dir.path());
         assert_eq!(check.records[1].cdn.as_deref(), Some("Cloudflare"));
+        // A file that says nothing does not take the names away.
+        for useless in ["", "# only a comment\n", "broken\n"] {
+            std::fs::write(dir.path().join(CDN_FILE), useless).unwrap();
+            name_cdns(&mut check, dir.path());
+            assert_eq!(check.records[1].cdn.as_deref(), Some("Cloudflare"));
+        }
         std::fs::write(dir.path().join(CDN_FILE), "Other 192.0.2.0/24\nbroken\n").unwrap();
         name_cdns(&mut check, dir.path());
         assert_eq!(check.records[0].cdn.as_deref(), Some("Other"));

@@ -497,7 +497,8 @@ check "set-host: prints the given address" grep -q 'sigma.com      A  198.51.100
 check "set-host: the old file follows the newest move" grep -q 'Host(`sigma.ir`)' "$oldr"
 # While both are served, a paused site's old address still leads to it.
 check "set-host: suspend with both served" run suspend sigma
-check "set-host: paused, the old address redirects" grep -q 'replacement: "https://sigma.com/${2}"' "$oldr"
+check "set-host: paused before the certificate, the old address shows the paused page" grep -q 'service: karb-sigma-paused' "$oldr"
+check "set-host: and is not sent to the name without one" not grep -q redirectRegex "$oldr"
 check "set-host: resume with both served" run resume sigma
 check "set-host: resumed, both served again" grep -q 'service: karb-sigma$' "$oldr"
 
@@ -559,6 +560,36 @@ if command -v flock >/dev/null; then
 	check "set-host: busy exits 75" [ "$rc" = 75 ]
 	wait "$holder"
 fi
+run set-host sigma later.example
+
+# A killed move is a record of one site: what happened to other sites since
+# stays, and a command on this site settles it first.
+printf 'rho rho.example 18098\n' >>"$KARB_ETC/instances"
+touch "$T/killonrestart"
+run set-host sigma between.example || true
+check "set-host: between: another site is provisioned" run provision rho "$T/v1.bin" v1
+printf 'psi psi.example 18097\n' >>"$KARB_ETC/instances"
+check "set-host: between: a second one" run provision psi "$T/v1.bin" v1
+check "set-host: between: and one is suspended" run suspend rho
+check "set-host: the killed move is run again" run set-host sigma between.example
+check "set-host: a site added in between is still in the inventory" [ "$(inv psi)" = psi.example ]
+check "set-host: a site suspended in between stays paused" grep -q 'paused' "$T/traefik/karb-rho.yml"
+touch "$T/killonrestart"
+run set-host sigma halfway.example || true
+check "set-host: suspend settles a killed move first" run suspend sigma
+check "set-host: the address is the one before it" [ "$(inv sigma)" = between.example ]
+check "set-host: and the site is paused" grep -q 'paused' "$T/traefik/karb-sigma.yml"
+check "set-host: resume after it" run resume sigma
+check "set-host: resumed on the address before" grep -q 'Host(`between.example`)' "$T/traefik/karb-sigma.yml"
+check "set-host: nothing is left pending" [ ! -e "$KARB_LIB/set-host/sigma" ]
+# Other ways a route file names a host.
+for rule in 'Host(`a.example`, `held.example`)' 'Host("held.example")' 'Host( `www.held.example` )' 'Host(`HELD.example`) && PathPrefix(`/x`)'; do
+	printf "http:\n  routers:\n    x:\n      rule: '%s'\n" "$rule" >"$T/traefik/other.yml"
+	check "set-host: held by $rule" not run set-host sigma held.example
+done
+printf 'http:\n  routers:\n    x:\n      rule: "Host(`notheld.example`)"\n' >"$T/traefik/other.yml"
+check "set-host: a longer name is another name" run set-host sigma held.example
+rm -f "$T/traefik/other.yml"
 run set-host sigma later.example
 
 # --drop-old removes the redirect instead of writing one

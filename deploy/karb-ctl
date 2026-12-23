@@ -731,19 +731,25 @@ old_host_route() {
 	echo "# mode: $mode"
 	echo "http:"
 	echo "  routers:"
-	service=karb-$site
-	[[ $how == serve ]] || service=noop@internal
+	case $how in
+	serve) service=karb-$site ;;
+	paused) service=karb-$site-paused ;;
+	*) service=noop@internal ;;
+	esac
 	for r in "karb-$site-old:$old" "karb-$site-old-www:www.$old"; do
 		echo "    ${r%%:*}:"
 		echo "      rule: \"Host(\`${r#*:}\`)\""
 		echo "      priority: $pr"
 		echo "      entryPoints: [websecure]"
-		[[ $how == serve ]] || echo "      middlewares: [karb-$site-old-to-new]"
+		case $how in
+		redirect) echo "      middlewares: [karb-$site-old-to-new]" ;;
+		paused) echo "      middlewares: [karb-$site-paused]" ;;
+		esac
 		echo "      service: $service"
 		echo "      tls:"
 		echo "        certResolver: letsencrypt"
 	done
-	[[ $how != serve ]] || return 0
+	[[ $how == redirect ]] || return 0
 	cat <<EOF
   middlewares:
     karb-$site-old-to-new:
@@ -764,13 +770,15 @@ write_old_route() { # site old new how mode
 old_route_field() { sed -n "s/^# $2: //p" "$(old_route_file "$1")" 2>/dev/null | head -1; }
 
 # Writes our old-address file again for a site on `new`: `keep` as its mode
-# says, `redirect` for now.
+# says; `paused` shows the paused page on an old address still being served, and
+# leaves a redirect as it is (the new name's certificate is there).
 rewrite_old_route() {
 	local site=$1 new=$2 how=$3 old mode
 	[[ -e $(old_route_file "$site") ]] && old_route_is_ours "$site" || return 0
 	old=$(old_route_field "$site" old-host) mode=$(old_route_field "$site" mode)
 	[[ -n $old && -n $mode ]] || return 0
 	[[ $how != keep ]] || how=$mode
+	[[ $how != paused || $mode == serve ]] || how=$mode
 	write_old_route "$site" "$old" "$new" "$how" "$mode"
 }
 
@@ -1065,7 +1073,7 @@ cmd_suspend() {
 		paused_route "$site" "$host" >"$f.tmp"
 		mv "$f.tmp" "$f"
 		say "route $f: paused page"
-		rewrite_old_route "$site" "$host" redirect
+		rewrite_old_route "$site" "$host" paused
 	else
 		say "TRAEFIK_DYNAMIC not set in $KARB_ETC/ctl.env: no paused route written"
 	fi
@@ -1175,14 +1183,44 @@ set_host_done() {
 	[[ $(ready_code "$port") == 200 ]]
 }
 
-# The name (or its www.) in a route file that is not this site's.
+# The name (or its www.) inside a Host() rule of a route file that is not this
+# site's, however the rule is quoted or spaced and with however many names.
 routed_elsewhere() {
-	local site=$1 host=$2 f
+	local site=$1 host=${2//./[.]} f
 	for f in "$TRAEFIK_DYNAMIC"/*.yml "$TRAEFIK_DYNAMIC"/*.yaml; do
 		[[ -f $f && $f != "$(route_file "$site")" && $f != "$(old_route_file "$site")" ]] || continue
-		if grep -qiF -e "Host(\`$host\`)" -e "Host(\`www.$host\`)" "$f"; then return 0; fi
+		if grep -qiE "Host[[:space:]]*\(([^)]*[^a-z0-9.-])?(www[.])?${host}([^a-z0-9.-][^)]*)?\)" "$f"; then return 0; fi
 	done
 	return 1
+}
+
+# A move in progress is a record of ONE site: the address it had and its own
+# files. Putting it back touches that site's inventory line and files only.
+set_host_files() {
+	echo "$KARB_ETC/$1.toml"
+	[[ -z $TRAEFIK_DYNAMIC ]] || { route_file "$1"; old_route_file "$1"; }
+}
+
+restore_move() { # site record
+	local site=$1 files
+	mapfile -t files < <(set_host_files "$site")
+	SNAP=$2
+	set_inventory_host "$site" "$(<"$2/host")"
+	snap_restore "${files[@]}"
+}
+
+# A set-host that was killed half way is undone before anything else touches
+# that site.
+settle_set_host() {
+	local site=$1 pending=$KARB_LIB/set-host/$1 hp
+	[[ -d $pending ]] || return 0
+	say "an earlier set-host on $site was interrupted: putting back what it found"
+	restore_move "$site" "$pending"
+	if hp=$(lookup "$site" 2>/dev/null) && [[ $("$SYSTEMCTL" is-active "karb@$site.service" 2>/dev/null || true) == active ]]; then
+		"$SYSTEMCTL" restart "karb@$site.service" || true
+		wait_ready "${hp#* }" || true
+	fi
+	rm -rf "$pending"
 }
 
 # Moves a site to another address: inventory, base_url, Traefik routes, restart,
@@ -1200,20 +1238,11 @@ cmd_set_host() {
 	if [[ ${1:-} == --dry-run ]]; then dry=1; shift; fi
 	(($# == 0 && drop + redirect < 2)) || usage
 	valid_host "$new" || die "not a plain lowercase DNS name (no scheme, port, path or IP; not www.): '$new'"
+	lookup "$site" >/dev/null
+	((dry)) || settle_set_host "$site"
 	hp=$(lookup "$site")
 	port=${hp#* }
-	local files=("$KARB_ETC/instances" "$KARB_ETC/$site.toml")
-	if [[ -n $TRAEFIK_DYNAMIC ]]; then files+=("$(route_file "$site")" "$(old_route_file "$site")"); fi
 	pending=$KARB_LIB/set-host/$site
-	if [[ -d $pending ]] && ((!dry)); then
-		say "an earlier set-host on $site was interrupted: restoring what it found"
-		SNAP=$pending
-		snap_restore "${files[@]}"
-		"$SYSTEMCTL" restart "karb@$site.service" || true
-		wait_ready "$port" || true
-		rm -rf "$pending"
-		hp=$(lookup "$site")
-	fi
 	old=${hp% *}
 	[[ -n $(current_version "$site") ]] || die "$site is not provisioned"
 	[[ -f $KARB_ETC/$site.toml ]] || die "no config at $KARB_ETC/$site.toml"
@@ -1259,6 +1288,9 @@ cmd_set_host() {
 	SNAP=$pending.new
 	rm -rf "$SNAP"
 	mkdir -m 0700 "$SNAP"
+	echo "$old" >"$SNAP/host"
+	local files
+	mapfile -t files < <(set_host_files "$site")
 	snap_files "${files[@]}"
 	mv -T "$SNAP" "$pending"
 	SNAP=$pending
@@ -1279,7 +1311,7 @@ cmd_set_host() {
 		return
 	fi
 	say "set-host FAILED on $site: restoring $old"
-	snap_restore "${files[@]}"
+	restore_move "$site" "$pending"
 	rm -rf "$pending"
 	"$SYSTEMCTL" restart "karb@$site.service" || true
 	if wait_ready "$port"; then
@@ -1510,6 +1542,12 @@ if [[ $cmd != status && $cmd != exec && $cmd != smoke && $cmd != pack-apply && $
 	fi
 fi
 
+# Whatever changes a site first puts back a move of it that was cut off.
+case $cmd in
+provision | upgrade | restore | remove | rollback | deploy | suspend | resume)
+	if [[ ${1:-} =~ ^[a-z][a-z0-9-]*$ ]]; then settle_set_host "$1"; fi
+	;;
+esac
 case $cmd in
 status) (($# <= 1)) || [[ $# -eq 2 && $1 == --json ]] || usage; cmd_status "$@" ;;
 provision) (($# == 2 || $# == 3)) || usage; cmd_provision "$@" ;;
