@@ -155,6 +155,12 @@ pub trait AiProvider: Send + Sync {
     async fn complete(&self, req: &AiRequest) -> Result<AiResponse, CapabilityError>;
 }
 
+/// A provider answered that the request itself is not acceptable (HTTP
+/// 400), carried inside [`CapabilityError::Other`].
+#[derive(Debug, thiserror::Error)]
+#[error("{0}")]
+pub struct RequestRefused(pub String);
+
 /// Tries providers in order with failover. A chain is sent through only by
 /// the gate ([`super::AiGate`]), which is the one door for a model call.
 #[derive(Clone)]

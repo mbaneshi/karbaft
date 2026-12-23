@@ -324,6 +324,7 @@ impl From<ChatError> for Problem {
             ChatError::NoLocalModel => AgentError::NoLocalModel.into(),
             ChatError::PicturesOff => AgentError::PicturesOff.into(),
             ChatError::PicturesLocalOnly => AgentError::PicturesLocalOnly.into(),
+            ChatError::PictureUnreadable => AgentError::PictureUnreadable.into(),
             ChatError::Unavailable(detail) => AgentError::Unavailable(detail).into(),
             // A chat run is under no engine money limit, so never met.
             ChatError::OverBudget => AgentError::Unavailable("over budget".to_owned()).into(),
@@ -406,6 +407,11 @@ impl From<AgentError> for Problem {
                 StatusCode::FORBIDDEN,
                 "ai.pictures_local_only",
                 "this site uses a local model only and no picture is sent",
+            ),
+            AgentError::PictureUnreadable => Problem::new(
+                StatusCode::UNPROCESSABLE_ENTITY,
+                "ai.picture_unreadable",
+                "the model could not read this picture",
             ),
             AgentError::Other(err) => Problem::internal(&err),
         }

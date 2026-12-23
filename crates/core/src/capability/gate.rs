@@ -3,7 +3,7 @@
 //! with failover, captures, and writes one `ai_invocation` row. No other
 //! code holds the wallet for a model call or writes that row.
 
-use super::{AiRequest, AiResponse, AiSender, CapabilityError, Redactor};
+use super::{AiRequest, AiResponse, AiSender, CapabilityError, Redactor, RequestRefused};
 use crate::agent::telemetry::{self, ErrorCategory, InvStatus, Invocation};
 use crate::ctx::Ctx;
 use crate::settings::{SettingsGroup, SettingsStore};
@@ -86,6 +86,10 @@ pub enum AiGateError {
     /// The request carries a picture and the site is `local_only`.
     #[error("this site uses a local model only and no picture is sent")]
     PicturesLocalOnly,
+    /// The model refused a request that carried a picture: it cannot read
+    /// pictures, or not this one. The hold was released.
+    #[error("the model could not read the picture")]
+    PictureUnreadable,
     /// The wallet refused the hold: nothing was called.
     #[error(transparent)]
     Wallet(WalletError),
@@ -250,7 +254,12 @@ impl AiGate {
                 }
                 self.note(ctx, &failed(ErrorCategory::from(&e), latency))
                     .await;
-                return Err(AiGateError::Provider(e));
+                return Err(match e {
+                    CapabilityError::Other(o) if images > 0 && o.is::<RequestRefused>() => {
+                        AiGateError::PictureUnreadable
+                    }
+                    e => AiGateError::Provider(e),
+                });
             }
         };
         let latency_ms = i64::try_from(started.elapsed().as_millis()).ok();

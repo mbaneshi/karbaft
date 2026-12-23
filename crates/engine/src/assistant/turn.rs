@@ -76,6 +76,9 @@ pub enum ChatError {
     /// A picture on a `local_only` site (`ai.pictures_local_only`).
     #[error("this site uses a local model only and no picture is sent")]
     PicturesLocalOnly,
+    /// The model refused the picture (`ai.picture_unreadable`).
+    #[error("the model could not read the picture")]
+    PictureUnreadable,
     /// Every ai provider failed over (`agent.unavailable`).
     #[error("ai unavailable: {0}")]
     Unavailable(String),
@@ -112,6 +115,7 @@ impl std::fmt::Debug for ChatError {
             ChatError::NoLocalModel => "NoLocalModel",
             ChatError::PicturesOff => "PicturesOff",
             ChatError::PicturesLocalOnly => "PicturesLocalOnly",
+            ChatError::PictureUnreadable => "PictureUnreadable",
             ChatError::Unavailable(_) => "Unavailable",
             ChatError::InsufficientFunds { .. } => "InsufficientFunds",
             ChatError::ConversationNotFound => "ConversationNotFound",
@@ -131,6 +135,7 @@ impl From<AiGateError> for ChatError {
             AiGateError::NoLocalModel => ChatError::NoLocalModel,
             AiGateError::PicturesOff => ChatError::PicturesOff,
             AiGateError::PicturesLocalOnly => ChatError::PicturesLocalOnly,
+            AiGateError::PictureUnreadable => ChatError::PictureUnreadable,
             other => ChatError::Other(anyhow::Error::new(other)),
         }
     }
@@ -269,6 +274,22 @@ impl Chat {
         Ok(Some(id))
     }
 
+    /// What this turn's proposals say about where they came from: a picture
+    /// is outside content, now and for the rest of its conversation.
+    async fn provenance(&self, run: &RunRow) -> anyhow::Result<Provenance> {
+        let id = field(run, "conversation_id")?;
+        let prior = history::conversation(&self.pool, owner_of(run)?, id).await?;
+        let pictured = !user_message(run)?.pictures.is_empty()
+            || prior.iter().flatten().any(|m| !m.pictures.is_empty());
+        Ok(if pictured {
+            Provenance::Untrusted
+        } else {
+            // The text is the owner's own, from the dashboard or their
+            // linked chat.
+            Provenance::Internal
+        })
+    }
+
     /// Each record change as its own proposal, keyed `<run>:<n>`; returns
     /// the ids and how many could not be filed.
     async fn submit(
@@ -282,6 +303,7 @@ impl Chat {
         let Some(records) = &self.deps.records else {
             return Ok((ids, left));
         };
+        let provenance = self.provenance(run).await?;
         for (n, op) in changes.into_iter().enumerate() {
             let key = format!("{}:{n}", run.id.0);
             // Filed by an earlier attempt, and maybe decided since.
@@ -301,9 +323,7 @@ impl Chat {
                 origin: ASSISTANT_ORIGIN,
                 key: &key,
                 summary,
-                // The text is the owner's own, from the dashboard or their
-                // linked chat.
-                provenance: Provenance::Internal,
+                provenance,
             };
             match records
                 .proposals
@@ -890,6 +910,7 @@ impl Assistant {
             }),
             Halted::AiOff => Err(ChatError::Off),
             Halted::NoLocalModel => Err(ChatError::NoLocalModel),
+            Halted::PictureUnreadable => Err(ChatError::PictureUnreadable),
             Halted::Unavailable => Err(ChatError::Unavailable("every provider failed".to_owned())),
             Halted::OverBudget => Err(ChatError::OverBudget),
             Halted::InsufficientFunds {

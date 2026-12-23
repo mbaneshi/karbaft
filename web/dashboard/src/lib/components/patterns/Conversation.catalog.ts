@@ -12,6 +12,7 @@ const CODES = [
 	'ai.no_local_model',
 	'ai.pictures_off',
 	'ai.pictures_local_only',
+	'ai.picture_unreadable',
 	'storage.invalid',
 	'storage.too_large',
 	'capability.missing',

@@ -15,6 +15,7 @@ import { uploadFile } from '$lib/api/storage';
 import { Problem } from '$lib/api';
 import type { ViewNode } from '$lib/api/views';
 import { AGENT, viewNth } from '$lib/messages/agent';
+import { problemMessage } from '$lib/messages';
 import { settle } from '$lib/testing/drawing';
 import { VIEWS } from '$lib/view/registry';
 import Conversation from './Conversation.svelte';
@@ -264,5 +265,24 @@ describe('conversation pattern', () => {
 			delete VIEWS['test-throws'];
 			quiet.mockRestore();
 		}
+	});
+
+	it('keeps the pictures of a refused turn, but not one the model cannot read', async () => {
+		vi.mocked(getSettings).mockResolvedValue({ value: { mode: 'online', pictures: true }, version: 1 });
+		vi.mocked(uploadFile).mockResolvedValue({ id: 'f1' } as Awaited<ReturnType<typeof uploadFile>>);
+		vi.mocked(api.chat)
+			.mockRejectedValueOnce(new Problem({ status: 503, title: 'x', detail: 'x', code: 'agent.unavailable' }))
+			.mockRejectedValueOnce(new Problem({ status: 422, title: 'x', detail: 'x', code: 'ai.picture_unreadable' }));
+		const { container } = render(Conversation, { idPrefix: 't' });
+		await screen.findByRole('group', { name: AGENT.attach });
+		const input = container.querySelector('input[type="file"]')!;
+		await fireEvent.change(input, { target: { files: [new File(['x'], 'menu.jpg', { type: 'image/jpeg' })] } });
+		await screen.findByText('menu.jpg', { selector: 'li bdi' });
+		await say('این را بخوان');
+		await screen.findByText(problemMessage(new Problem({ status: 503, title: 'x', detail: 'x', code: 'agent.unavailable' })));
+		expect(screen.getByText('menu.jpg', { selector: 'li bdi' })).toBeInTheDocument();
+		await say('این را بخوان');
+		await screen.findByText(problemMessage(new Problem({ status: 422, title: 'x', detail: 'x', code: 'ai.picture_unreadable' })));
+		expect(screen.queryByText('menu.jpg', { selector: 'li bdi' })).toBeNull();
 	});
 });

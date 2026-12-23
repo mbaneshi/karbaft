@@ -26,6 +26,7 @@ export const BASE_PROBLEMS: Record<string, string> = {
 	'ai.no_local_model': 'This site uses a local model only, and no local model is set up yet.',
 	'ai.pictures_off': "Reading pictures is switched off in this site's settings.",
 	'ai.pictures_local_only': 'This site uses a local model only, and no picture is sent to it.',
+	'ai.picture_unreadable': 'The model on this site could not read this picture. It was taken off; you can send the message without it.',
 	'block.not_found': 'This block was not found.',
 	'block.taken': 'This block id is already in use.',
 	'block.type': 'This block type is not valid.',

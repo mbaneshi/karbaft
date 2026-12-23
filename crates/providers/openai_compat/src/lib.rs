@@ -8,7 +8,8 @@
 
 use async_trait::async_trait;
 use karb_core::capability::{
-    AiProvider, AiRequest, AiResponse, AiUsage, CapabilityError, Message, Role, ToolCall,
+    AiProvider, AiRequest, AiResponse, AiUsage, CapabilityError, Message, RequestRefused, Role,
+    ToolCall,
 };
 use serde_json::{Value, json};
 use std::time::Duration;
@@ -257,6 +258,7 @@ fn map_status(id: &str, code: u16) -> CapabilityError {
         401 | 403 => CapabilityError::Auth,
         429 => CapabilityError::Quota,
         500..=599 => CapabilityError::Unavailable(format!("ai {id}: HTTP {code}")),
+        400 => CapabilityError::Other(RequestRefused(format!("ai {id}: HTTP 400")).into()),
         c => CapabilityError::Other(anyhow::anyhow!("ai {id}: HTTP {c}")),
     }
 }
@@ -404,6 +406,18 @@ mod tests {
         );
         m.pictures[0].bytes.clear();
         assert_eq!(message_json(&m)["content"], json!("قیمت‌ها؟"));
+    }
+
+    #[test]
+    fn a_bad_request_is_told_apart() {
+        let CapabilityError::Other(e) = map_status("x", 400) else {
+            panic!("not Other");
+        };
+        assert!(e.is::<karb_core::capability::RequestRefused>());
+        let CapabilityError::Other(e) = map_status("x", 404) else {
+            panic!("not Other");
+        };
+        assert!(!e.is::<karb_core::capability::RequestRefused>());
     }
 
     #[test]

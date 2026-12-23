@@ -228,8 +228,9 @@
 			failure = message(e);
 			if (!answered) {
 				messages = messages.slice(0, -1);
-				// A refused turn keeps its pictures, so they need not be chosen again.
-				attached = carried;
+				// A refused turn keeps its pictures, so they need not be chosen again,
+				// except one the model cannot read: sending it again would fail again.
+				attached = e instanceof Problem && e.code === 'ai.picture_unreadable' ? [] : carried;
 				text = text.trim() ? `${t}\n${text}` : t;
 			}
 		} finally {
