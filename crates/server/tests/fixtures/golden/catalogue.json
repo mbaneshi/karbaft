@@ -740,6 +740,11 @@
           "deprecated": false,
           "id": "cells",
           "template": "blocks/facts.html"
+        },
+        {
+          "deprecated": false,
+          "id": "line",
+          "template": "blocks/facts.html"
         }
       ],
       "version": 1
@@ -2860,6 +2865,12 @@
             "hint": "موردها کنار هم، عنوان بالای مقدار.",
             "id": "cells",
             "label": "خانه‌ای"
+          },
+          {
+            "description": "One line of three to five short facts, each its term and value side by side, no boxes: the trust line under a headline; it wraps, centred, on a phone.",
+            "hint": "سه تا پنج مورد کوتاه در یک خط، بدون جعبه.",
+            "id": "line",
+            "label": "یک‌خطی"
           }
         ],
         "version": 1
@@ -2981,6 +2992,17 @@
                 "null"
               ],
               "x-label": "تعداد کالا"
+            },
+            "more_label": {
+              "default": null,
+              "description": "The label of a button under the grid to the full list (the block's\ncategory, when it has one). Drawn only when there is something to\nshow. Read by the template.",
+              "maxLength": 60,
+              "type": [
+                "string",
+                "null"
+              ],
+              "x-hint": "خالی یعنی بدون دکمه.",
+              "x-label": "دکمهٔ فهرست کامل"
             },
             "title": {
               "default": null,
@@ -5126,6 +5148,12 @@
             "hint": "موردها کنار هم، عنوان بالای مقدار.",
             "id": "cells",
             "label": "خانه‌ای"
+          },
+          {
+            "description": "One line of three to five short facts, each its term and value side by side, no boxes: the trust line under a headline; it wraps, centred, on a phone.",
+            "hint": "سه تا پنج مورد کوتاه در یک خط، بدون جعبه.",
+            "id": "line",
+            "label": "یک‌خطی"
           }
         ],
         "version": 1
@@ -5247,6 +5275,17 @@
                 "null"
               ],
               "x-label": "تعداد کالا"
+            },
+            "more_label": {
+              "default": null,
+              "description": "The label of a button under the grid to the full list (the block's\ncategory, when it has one). Drawn only when there is something to\nshow. Read by the template.",
+              "maxLength": 60,
+              "type": [
+                "string",
+                "null"
+              ],
+              "x-hint": "خالی یعنی بدون دکمه.",
+              "x-label": "دکمهٔ فهرست کامل"
             },
             "title": {
               "default": null,
