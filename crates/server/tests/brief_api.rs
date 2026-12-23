@@ -173,6 +173,35 @@ async fn needs_the_owner() {
 }
 
 #[tokio::test]
+async fn no_right_to_the_source_shows_neither_count_nor_card() {
+    let dir = tempfile::tempdir().unwrap();
+    let (app, state) = setup(dir.path()).await;
+    with_cards(&state, &[PHONE]).await;
+    sqlx::query(
+        "INSERT INTO roles (id, name, perms) VALUES ('r-status', 'status', '[\"site:status\"]')",
+    )
+    .execute(&state.pool)
+    .await
+    .unwrap();
+    create_user(&state.pool, "status", "pw-123456", "status")
+        .await
+        .unwrap();
+    let cookie = login(&app, "status").await;
+    let (status, b) = get(&app, Some(&cookie)).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(b["waiting"], 0);
+    assert_eq!(b["lines"], json!([]));
+    assert_eq!(b["proposal"], Value::Null);
+
+    // The same day, the owner sees all three.
+    let cookie = login(&app, "owner").await;
+    let (_, b) = get(&app, Some(&cookie)).await;
+    assert_eq!(b["waiting"], 1);
+    assert_eq!(b["lines"].as_array().unwrap().len(), 2);
+    assert_eq!(b["proposal"]["phone"], PHONE);
+}
+
+#[tokio::test]
 async fn empty_while_the_brief_is_off() {
     let dir = tempfile::tempdir().unwrap();
     let (app, state) = setup(dir.path()).await;

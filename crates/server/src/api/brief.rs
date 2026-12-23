@@ -47,7 +47,7 @@ pub struct Brief {
     pub can_leave: bool,
     /// It cannot, although a mobile is set: the site has no SMS provider.
     pub no_provider: bool,
-    /// Everything waiting in the inbox, the proposal included.
+    /// What waits in the inbox sources the reader may read, the proposal included.
     pub waiting: u64,
     pub lines: Vec<BriefLine>,
     /// `sent` or `set_aside`: what was done with today's proposal.
@@ -119,7 +119,14 @@ async fn read(state: &AppState, user: Actor) -> anyhow::Result<Brief> {
         Arc::new(state.changesets.clone()),
     ];
     sources.extend(state.modules.inbox_sources());
-    let lines = SendBrief {
+    let ctx = Ctx {
+        lang: None,
+        actor: user,
+        clock: state.clock.clone(),
+        ids: state.ids.clone(),
+        cause: None,
+    };
+    let (lines, waiting) = SendBrief {
         pool: state.pool.clone(),
         settings: state.settings.clone(),
         modules: (*state.modules).clone(),
@@ -129,14 +136,15 @@ async fn read(state: &AppState, user: Actor) -> anyhow::Result<Brief> {
         bale,
         sms,
     }
-    .today(now)
-    .await
-    .into_iter()
-    .map(|(text, path)| BriefLine {
-        text,
-        path: path.strip_prefix("admin").unwrap_or(path),
-    })
-    .collect();
+    .today(&ctx, now)
+    .await;
+    let lines = lines
+        .into_iter()
+        .map(|(text, path)| BriefLine {
+            text,
+            path: path.strip_prefix("admin").unwrap_or(path),
+        })
+        .collect();
 
     let can_leave = brief::channel(&to) != "none";
     let done = decided_today(state, now).await?;
@@ -144,12 +152,12 @@ async fn read(state: &AppState, user: Actor) -> anyhow::Result<Brief> {
         enabled: true,
         can_leave,
         no_provider: !can_leave && number && !sms,
-        waiting: state.inbox.count().await,
+        waiting,
         lines,
         done,
         proposal: match done {
             Some(_) => None,
-            None => proposal(state, user).await?,
+            None => proposal(state, &ctx).await?,
         },
     })
 }
@@ -179,15 +187,8 @@ async fn decided_today(
 
 /// The proactive card that runs out first. One whose case has moved on (its
 /// preview is gone) is left to the inbox.
-async fn proposal(state: &AppState, user: Actor) -> anyhow::Result<Option<BriefProposal>> {
-    let ctx = Ctx {
-        lang: None,
-        actor: user,
-        clock: state.clock.clone(),
-        ids: state.ids.clone(),
-        cause: None,
-    };
-    let item = InboxSource::waiting(&state.proposals, &ctx, INBOX_LIMIT)
+async fn proposal(state: &AppState, ctx: &Ctx) -> anyhow::Result<Option<BriefProposal>> {
+    let item = InboxSource::waiting(&state.proposals, ctx, INBOX_LIMIT)
         .await?
         .into_iter()
         .filter(|i| {

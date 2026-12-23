@@ -177,6 +177,17 @@ fn request_line(
     )
 }
 
+/// The right to read what a line counts.
+fn read_permission(path: &str) -> Option<&'static str> {
+    match path {
+        "admin/e/lead?status=new" => Some("lead:read"),
+        "admin/e/shop_request?status=new" => Some("shop_request:read"),
+        "admin/appointments" => Some("booking:read"),
+        "admin/e/work_task" => Some("work_task:read"),
+        _ => None,
+    }
+}
+
 fn bookings_line(n: i64) -> Line {
     let text = format!("{} نوبت امروز", fa(n));
     Line::new(text.clone(), text, "admin/appointments")
@@ -579,12 +590,37 @@ impl SendBrief {
     }
 
     /// The lines a brief sent at `now` would hold, for the dashboard home:
-    /// each line's words and the dashboard path they are about. Writes
-    /// nothing and needs no channel.
-    pub(crate) async fn today(&self, now: DateTime<Utc>) -> Vec<(String, &'static str)> {
+    /// each line's words and the dashboard path they are about, and the
+    /// inbox's number. Only what `ctx.actor` may read is told or counted.
+    /// Writes nothing and needs no channel.
+    pub(crate) async fn today(
+        &self,
+        ctx: &Ctx,
+        now: DateTime<Utc>,
+    ) -> (Vec<(String, &'static str)>, u64) {
         let today = now.with_timezone(&self.tz).date_naive();
         let (lines, _) = self.lines(now, &today.format("%Y-%m-%d").to_string()).await;
-        lines.into_iter().map(|l| (l.text, l.path)).collect()
+
+        // A source that shows the reader no item gives them no number either.
+        let mut waiting = 0;
+        for source in &self.sources {
+            match source.waiting(ctx, 1).await {
+                Ok(items) if items.is_empty() => {}
+                Ok(_) => waiting += source.count().await.unwrap_or(0),
+                Err(_) => {}
+            }
+        }
+        let lines = lines
+            .into_iter()
+            .filter_map(|l| match l.path {
+                "admin/inbox" => (waiting > 0).then(|| inbox_line(waiting)),
+                path => read_permission(path)
+                    .is_none_or(|perm| ctx.actor.can(perm))
+                    .then_some(l),
+            })
+            .map(|l| (l.text, l.path))
+            .collect();
+        (lines, waiting)
     }
 
     fn message(&self, lines: &[Line]) -> anyhow::Result<String> {
