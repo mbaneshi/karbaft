@@ -10,8 +10,8 @@
 use karb_core::site::theme::ThemeSettings;
 use karb_core::site::{Band, Section, Style, Surface};
 use karb_core::theme::scale::{
-    Align, Columns, Css, Direction, Enter, HeightStep, Hover, Justify, RadiusStep, Responsive,
-    Scales, Screen, Scrim, SizeStep, SpaceStep, Tracks,
+    Align, Columns, Css, Direction, Enter, Flow, HeightStep, Hover, Justify, RadiusStep,
+    Responsive, Scales, Screen, Scrim, SizeStep, SpaceStep, Tracks,
 };
 use karb_core::theme::{css_name, palette};
 use std::collections::BTreeSet;
@@ -39,6 +39,7 @@ pub fn layout_steps(st: &Style) -> Vec<LayoutStep> {
         ("tracks", one(st.tracks.map(Tracks::name))),
         ("align", by(st.align, Align::name)),
         ("justify", by(st.justify, Justify::name)),
+        ("flow", by(st.flow, Flow::name)),
         ("pad", by(st.pad, SpaceStep::name)),
         ("radius", one(st.radius.map(RadiusStep::name))),
         ("height", one(st.height.map(HeightStep::name))),
@@ -238,6 +239,16 @@ fn layout_rules(scales: &Scales, key: &str, step: &str, sel: &str) -> Option<Vec
         ("align", "stretch") => "align-items:stretch".to_owned(),
         ("justify", "start" | "center" | "end") => format!("justify-content:{step}"),
         ("justify", "between") => "justify-content:space-between".to_owned(),
+        // The children of a grid in reverse (the Nth child takes order -N, so the last comes first),
+        // or back in the written order; up to eight children.
+        ("flow", "reverse") => {
+            return Some(
+                (1..=8)
+                    .map(|n| format!("{sel}>:nth-child({n}){{order:-{n}}}"))
+                    .collect(),
+            );
+        }
+        ("flow", "normal") => return Some(vec![format!("{sel}>:nth-child(n){{order:0}}")]),
         ("pad", s) => format!("padding-block:{0};padding-inline:{0}", space(s)?),
         ("radius", "none") => "border-radius:0".to_owned(),
         ("radius", "control" | "card" | "pill") => format!("border-radius:var(--radius-{step})"),

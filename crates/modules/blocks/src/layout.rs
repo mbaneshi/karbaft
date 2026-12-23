@@ -85,14 +85,14 @@ pub(crate) fn defs() -> Vec<BlockDef> {
             "شبکه",
             "بلوک‌ها در چند ستون.",
             "columns",
-            "A container: its blocks in equal columns (columns 1 to 6, may change by screen), or in two unequal columns from the tablet screen up (tracks start_wide or end_wide; not with columns). One column on phones unless columns says otherwise.",
+            "A container: its blocks in equal columns (columns 1 to 6, may change by screen), or in two unequal columns from the tablet screen up (tracks start_wide or end_wide; not with columns). One column on phones unless columns says otherwise. flow (normal or reverse, may change by screen) puts its blocks in the reverse order on the screens named: one picture can stand above the words on a phone and beside them on a tablet.",
             schema_of::<NoProps>(),
             one(
                 "blocks/grid.html",
                 "بلوک‌ها در ستون‌ها.",
                 "Blocks in columns.",
             ),
-            container(&["columns", "tracks", "gap", "align"]),
+            container(&["columns", "tracks", "gap", "align", "flow"]),
         ),
         def(
             "rail",

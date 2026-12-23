@@ -119,6 +119,17 @@
           "بزرگ شدن"
         ]
       },
+      "Flow": {
+        "enum": [
+          "normal",
+          "reverse"
+        ],
+        "type": "string",
+        "x-labels": [
+          "به ترتیب نوشته‌شده",
+          "برعکس"
+        ]
+      },
       "HeightStep": {
         "enum": [
           "auto",
@@ -294,6 +305,46 @@
                 "anyOf": [
                   {
                     "$ref": "#/$defs/Direction"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "base"
+            ],
+            "type": "object"
+          }
+        ],
+        "description": "A style value that may change by screen: one step, or the step on phones\n(`base`) and from the site's `tablet` and `desktop` screens up."
+      },
+      "Responsive_Flow": {
+        "anyOf": [
+          {
+            "$ref": "#/$defs/Flow"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "base": {
+                "$ref": "#/$defs/Flow"
+              },
+              "desktop": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/Flow"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "tablet": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/Flow"
                   },
                   {
                     "type": "null"
@@ -613,6 +664,17 @@
               }
             ],
             "description": "A page block: how it comes into view (UI primitives stage 6a)."
+          },
+          "flow": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/Responsive_Flow"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A grid: its children in the written order or in the reverse one, per screen."
           },
           "gap": {
             "anyOf": [
@@ -2737,7 +2799,7 @@
           },
           {
             "accepts": "page",
-            "description": "A container: its blocks in equal columns (columns 1 to 6, may change by screen), or in two unequal columns from the tablet screen up (tracks start_wide or end_wide; not with columns). One column on phones unless columns says otherwise.",
+            "description": "A container: its blocks in equal columns (columns 1 to 6, may change by screen), or in two unequal columns from the tablet screen up (tracks start_wide or end_wide; not with columns). One column on phones unless columns says otherwise. flow (normal or reverse, may change by screen) puts its blocks in the reverse order on the screens named: one picture can stand above the words on a phone and beside them on a tablet.",
             "fixtures": [
               {}
             ],
@@ -2759,7 +2821,8 @@
               "columns",
               "tracks",
               "gap",
-              "align"
+              "align",
+              "flow"
             ],
             "type": "grid",
             "variants": [
@@ -4196,6 +4259,77 @@
                 ],
                 "x-label": "شمار ستون‌ها"
               },
+              "flow": {
+                "anyOf": [
+                  {
+                    "enum": [
+                      "normal",
+                      "reverse",
+                      null
+                    ],
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "x-labels": [
+                      "به ترتیب نوشته‌شده",
+                      "برعکس",
+                      "پیش‌فرض"
+                    ]
+                  },
+                  {
+                    "additionalProperties": false,
+                    "properties": {
+                      "base": {
+                        "enum": [
+                          "normal",
+                          "reverse"
+                        ],
+                        "type": "string",
+                        "x-labels": [
+                          "به ترتیب نوشته‌شده",
+                          "برعکس"
+                        ]
+                      },
+                      "desktop": {
+                        "enum": [
+                          "normal",
+                          "reverse",
+                          null
+                        ],
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "x-labels": [
+                          "به ترتیب نوشته‌شده",
+                          "برعکس"
+                        ]
+                      },
+                      "tablet": {
+                        "enum": [
+                          "normal",
+                          "reverse",
+                          null
+                        ],
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "x-labels": [
+                          "به ترتیب نوشته‌شده",
+                          "برعکس"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "base"
+                    ],
+                    "type": "object"
+                  }
+                ],
+                "x-label": "ترتیب چیدن"
+              },
               "gap": {
                 "enum": [
                   "0",
@@ -4324,7 +4458,8 @@
               "columns",
               "tracks",
               "gap",
-              "align"
+              "align",
+              "flow"
             ]
           },
           "heading": {

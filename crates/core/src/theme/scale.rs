@@ -102,6 +102,10 @@ steps!(
     Align { Start = "start", Center = "center", End = "end", Stretch = "stretch" }
 );
 steps!(
+    #[schemars(extend("x-labels" = ["به ترتیب نوشته‌شده", "برعکس"]))]
+    Flow { Normal = "normal", Reverse = "reverse" }
+);
+steps!(
     #[schemars(extend("x-labels" = ["از آغاز", "وسط", "در پایان", "با فاصلهٔ برابر"]))]
     Justify { Start = "start", Center = "center", End = "end", Between = "between" }
 );
