@@ -41,7 +41,7 @@ pub enum Kind {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[schemars(extend(
     "x-order" = ["path", "kind", "target"],
-    "x-icon" = "link",
+    "x-icon" = "copy",
     "x-description" = "نشانی قدیمی که همان‌جا محتوای یک صفحه یا نوشته را نشان می‌دهد (بدون انتقال)."
 ))]
 pub struct Alias {
@@ -65,8 +65,8 @@ fn slug_ok(s: &str) -> bool {
 
 impl Entity for Alias {
     const TYPE: &'static str = "alias";
-    const LABEL: &'static str = "نشانی قدیمی";
-    const LABEL_PLURAL: &'static str = "نشانی‌های قدیمی";
+    const LABEL: &'static str = "نشانی قدیمی با محتوا";
+    const LABEL_PLURAL: &'static str = "نشانی‌های قدیمی با محتوا";
     const TITLE_FIELD: &'static str = "path";
     const AUDIT_VALUES: &'static [&'static str] = &["path", "kind", "target"];
 
