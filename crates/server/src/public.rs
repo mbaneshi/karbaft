@@ -524,7 +524,9 @@ fn footer_groups(f: &FooterSettings, lang: karb_core::text::Lang) -> Value {
     context! {
         address => &f.address,
         phone => &f.phone,
-        tel => f.phone.as_deref().map(|p| format!("tel:{}", p.replace([' ', '-'], ""))),
+        tel => f.phone.as_deref().map(|p| {
+            format!("tel:{}", karb_core::jalali::latin_digits(p).replace([' ', '-'], ""))
+        }),
         hours => hours,
         groups => groups,
         social => social,

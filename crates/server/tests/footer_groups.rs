@@ -13,6 +13,7 @@ use karb_core::{
     site::SiteModule,
 };
 use karb_server::app::{AppState, build_app_with};
+use minijinja::context;
 use serde_json::{Value, json};
 use std::sync::Arc;
 use tower::ServiceExt;
@@ -366,4 +367,45 @@ async fn the_limits_are_refused_with_their_field() {
             .expect_err(&value.to_string());
         assert!(error.contains(field), "{value}: {error}");
     }
+}
+
+#[tokio::test]
+async fn a_persian_or_arabic_phone_number_is_shown_as_typed_and_dialled_in_latin_digits() {
+    let s = site().await;
+    for (typed, dialled) in [
+        ("۰۷۱۳۲۲۲۲۲۲۲", "tel:07132222222"),
+        ("٠٧١-٣٢٢٢ ٢٢٢٢", "tel:07132222222"),
+    ] {
+        save(&s, "footer", json!({"groups": true, "phone": typed})).await;
+        let page = get(&s, "/").await;
+        let footer = footer_of(&page);
+        assert!(footer.contains(&format!("href=\"{dialled}\"")), "{footer}");
+        assert!(footer.contains(typed), "{footer}");
+    }
+}
+
+/// The mark is a template global of a sample site (`sample_site`); a value of
+/// the same name in the context reads the same way in the template.
+#[tokio::test]
+async fn a_sample_site_shows_the_number_and_dials_nothing() {
+    let s = site().await;
+    let footer = |sample: bool| {
+        let ctx = context! {
+            sample_site => sample,
+            site => context! { name => "نمونه" },
+            block => context! { variant => "simple", props => context! {} },
+            menu => Vec::<String>::new(),
+            links => Vec::<String>::new(),
+            fg => context! { phone => "071 3200 0000", tel => "tel:07132000000" },
+        };
+        s.state.renderer.render("blocks/footer.html", ctx).unwrap()
+    };
+    let real = footer(false);
+    assert!(real.contains("href=\"tel:07132000000\""), "{real}");
+    let sample = footer(true);
+    assert!(sample.contains("071 3200 0000"), "{sample}");
+    assert!(
+        !sample.contains("tel:") && !sample.contains("sms:"),
+        "{sample}"
+    );
 }

@@ -89,6 +89,11 @@ for (const [name, value] of [
 				expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
 				const axe = await new AxeBuilder({ page }).include('.site-footer').analyze();
 				expect(axe.violations, `${width} ${mode}`).toEqual([]);
+				// Every link is a tap target of at least 44 px each way.
+				for (const link of await page.locator('.site-footer-groups a:not(.footer-credit a)').all()) {
+					const box = (await link.boundingBox())!;
+					expect(Math.min(box.width, box.height), await link.innerText()).toBeGreaterThanOrEqual(44);
+				}
 				// Every group is named by its visible title.
 				if (name === 'full')
 					for (const title of ['صفحه‌ها', 'بیماران', 'خدمات', 'شبکه‌های اجتماعی'])

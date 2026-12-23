@@ -104,7 +104,7 @@ pub struct FooterSettings {
     pub address: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[schemars(
-        regex(pattern = "^[0-9+\\- ]{4,20}$"),
+        regex(pattern = "^[0-9۰-۹٠-٩+\\- ]{4,20}$"),
         extend("x-label" = "تلفن")
     )]
     pub phone: Option<String>,
