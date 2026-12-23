@@ -383,6 +383,37 @@ fn the_look_table_is_what_the_packs_offer() {
 }
 
 #[tokio::test]
+async fn one_lead_makes_one_request() {
+    let site = requests_site().await;
+    let from_lead = |name: &str, phone: &str| {
+        let mut data = ask(name, phone);
+        data["lead_id"] = json!("lead-1");
+        data
+    };
+    let asker = requester();
+    let run = async |data| site.run_as(&asker, "fleet.site.request", data).await;
+    let first = run(from_lead("from-lead", "09121111111")).await.unwrap();
+    // A second press, under any name, is refused while the first one stands.
+    let err = run(from_lead("from-lead-2", "09122222222"))
+        .await
+        .unwrap_err();
+    assert!(format!("{err:?}").contains("lead_used"), "{err:?}");
+    // One that can still be sent again holds the lead; one that cannot does not.
+    let set = async |step: &str| {
+        sqlx::query("UPDATE fleet_fleet_site_request SET data = json_set(data, '$.state', 'failed', '$.failed_step', ?) WHERE id = ?")
+            .bind(step)
+            .bind(first["id"].as_str().unwrap())
+            .execute(site.pool())
+            .await
+            .unwrap();
+    };
+    set("pack_applied").await;
+    assert!(run(from_lead("from-lead-3", "09123333333")).await.is_err());
+    set("name_taken").await;
+    run(from_lead("from-lead-4", "09124444444")).await.unwrap();
+}
+
+#[tokio::test]
 async fn a_site_name_in_use_is_refused() {
     let site = requests_site().await;
     site.run("fleet.site.request", ask("demo-one", "09121234567"))

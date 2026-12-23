@@ -1,8 +1,10 @@
 <script lang="ts">
+	import { tick } from 'svelte';
 	import { base } from '$app/paths';
 	import { page } from '$app/state';
 	import { NETWORK_ERROR, Problem } from '$lib/api';
 	import { attachDemo } from '$lib/api/crm';
+	import { getEntity } from '$lib/api/entities';
 	import { fleetStatus, listSiteRequests, requestSite, siteAction, type SiteRequest } from '$lib/api/fleet';
 	import {
 		Badge,
@@ -84,6 +86,15 @@
 	/** The opportunity this demo is for (`?opp=`); the operator still types his own mobile and ticks consent. */
 	let opp = $state<string | null>(prefill.opp);
 	let zone = $state<string | null>(null);
+	/** «ساخت دمو» on a visitor's message (`?lead=`): only the id is in the address. */
+	const asked = page.url.searchParams.get('lead') ?? '';
+	const leadParam = /^[A-Za-z0-9_-]{1,64}$/.test(asked) ? asked : null;
+	/** The lead the form is being filled from, and what the visitor wrote. */
+	let fromLead = $state<{ id: string; message: string } | null>(null);
+	let leadNotice = $state('');
+	let leadHandled = false;
+	/** The row a link points at (`?request=`, or the one already made from a lead). */
+	let focusId = $state(page.url.searchParams.get('request'));
 	/** Why an accepted request would wait (`zone`, `sms`); empty when nothing blocks a build. */
 	let blockers = $state<string[]>([]);
 	let errors = $state<Record<string, string>>({});
@@ -104,6 +115,10 @@
 				...status.hosts.flatMap((h) => h.report?.sites.map((s) => s.site) ?? [])
 			];
 			if (!hostId && hosts.length > 0) hostId = hosts[0];
+			if (leadParam && !leadHandled) {
+				leadHandled = true;
+				await fillFromLead(leadParam);
+			}
 		} catch (e) {
 			loadError = e instanceof Problem ? problemMessage(e) : NETWORK_ERROR;
 		}
@@ -111,6 +126,37 @@
 
 	$effect(() => {
 		load();
+	});
+
+	/** A lead makes one request: a second press shows that one instead. */
+	async function fillFromLead(id: string) {
+		const made = rows?.find(
+			(r) =>
+				r.data.lead_id === id &&
+				(r.data.state !== 'failed' || r.data.holds_name || RETRYABLE.includes(r.data.failed_step ?? ''))
+		);
+		if (made) {
+			focusId = made.id;
+			leadNotice = REQUESTS.leadUsed;
+			return;
+		}
+		try {
+			const lead = await getEntity('lead', id);
+			businessName = String(lead.data.name ?? '').slice(0, 100);
+			phone = String(lead.data.phone ?? '');
+			fromLead = { id, message: String(lead.data.message ?? '') };
+		} catch {
+			leadNotice = REQUESTS.leadUnread;
+		}
+	}
+
+	// Scrolls to the pointed row once, when it is on the page.
+	let scrolled = false;
+	$effect(() => {
+		if (scrolled || !focusId || !rows?.some((r) => r.id === focusId)) return;
+		scrolled = true;
+		const id = focusId;
+		tick().then(() => document.getElementById(`request-${id}`)?.scrollIntoView?.({ block: 'center' }));
 	});
 
 	/** How often the rows are read again while a host is working. */
@@ -158,18 +204,14 @@
 	);
 	const mobileOk = $derived(phone.trim() === '' || normalMobile(phone) !== null);
 	const nameWarning = $derived(latinOnly(businessName) ? REQUESTS.latinName : undefined);
-	// The showcase pack is nothing but sample rows: offered for a sample only.
 	const packOptions = $derived(
-		PACKS.filter((p) => p.id !== 'showcase' || purpose === 'sample').map((p) => ({
+		PACKS.map((p) => ({
 			value: p.id,
 			label: p.label,
 			about: p.about,
 			preview: previewOf(base, p.id)
 		}))
 	);
-	$effect(() => {
-		if (pack === 'showcase' && purpose !== 'sample') pack = 'professional';
-	});
 	const looks = $derived(looksOf(pack));
 	const lookOptions = $derived([
 		{ value: '', label: REQUESTS.lookDefault, preview: previewOf(base, pack) },
@@ -229,10 +271,11 @@
 				...detailsToSend(details),
 				...(look ? { look } : {}),
 				purpose: purpose || undefined,
-				sample_data: purpose === 'sample' && (sampleData || pack === 'showcase'),
+				sample_data: purpose === 'sample' && sampleData,
 				...(primaryColor.trim() ? { primary_color: primaryColor.trim() } : {}),
 				...(accentColor.trim() ? { accent_color: accentColor.trim() } : {}),
 				phone: mobile ?? phone.trim(),
+				...(fromLead ? { lead_id: fromLead.id } : {}),
 				consent,
 				host_id: hostId
 			});
@@ -249,6 +292,7 @@
 				}
 			}
 			opp = null;
+			fromLead = null;
 			site = businessName = city = phone = cityQuery = look = '';
 			purpose = '';
 			sampleData = true;
@@ -261,7 +305,8 @@
 		} catch (err) {
 			if (err instanceof Problem) {
 				errors = fieldErrors(err);
-				if (Object.keys(errors).length === 0) formError = problemMessage(err);
+				if (errors.lead_id) formError = errors.lead_id;
+				else if (Object.keys(errors).length === 0) formError = problemMessage(err);
 			} else formError = NETWORK_ERROR;
 		} finally {
 			saving = false;
@@ -319,6 +364,14 @@
 
 <section class="card" aria-labelledby="new-request">
 	<h2 id="new-request">{REQUESTS.formTitle}</h2>
+	{#if leadNotice}<p class="muted" role="status">{leadNotice}</p>{/if}
+	{#if fromLead}
+		<div class="lead" data-testid="from-lead">
+			<strong>{REQUESTS.fromLead}</strong>
+			{#if fromLead.message}<blockquote>{fromLead.message}</blockquote>{/if}
+			<span class="muted">{REQUESTS.leadHint}</span>
+		</div>
+	{/if}
 	<form onsubmit={submit} novalidate data-testid="request-form">
 		<PickCards id="rq-pack" legend={REQUESTS.pack} hint={REQUESTS.packHint} options={packOptions} bind:value={pack} error={errors.pack} required first={4} />
 		{#if looks.length > 0 || errors.look}
@@ -470,11 +523,7 @@
 			{#if errors.purpose}<p class="error" role="alert" id="rq-purpose-error">{errors.purpose}</p>{/if}
 		</fieldset>
 		{#if purpose === 'sample'}
-			{#if pack === 'showcase'}
-				<p class="note">{REQUESTS.showcaseData}</p>
-			{:else}
-				<Checkbox id="rq-sample" label={REQUESTS.sampleData} bind:checked={sampleData} />
-			{/if}
+			<Checkbox id="rq-sample" label={REQUESTS.sampleData} bind:checked={sampleData} />
 		{/if}
 		<Checkbox id="rq-consent" label={REQUESTS.consent} bind:checked={consent} />
 		{#if errors.consent}<p class="error" role="alert">{errors.consent}</p>{/if}
@@ -508,7 +557,7 @@
 				<tbody>
 					{#each rows as r (r.id)}
 						{@const st = r.data.state}
-						<tr>
+						<tr id="request-{r.id}" class:focused={focusId === r.id} aria-current={focusId === r.id ? 'true' : undefined}>
 							<td data-label={REQUESTS.cols.site}><Ltr text={r.data.site} /></td>
 							<td data-label={REQUESTS.cols.business}>
 								{r.data.business_name}
@@ -575,6 +624,23 @@
 </section>
 
 <style>
+	.lead {
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-2);
+		margin-block-end: var(--space-gap-stack);
+	}
+	.lead blockquote {
+		margin: 0;
+		padding-inline-start: var(--space-gap-stack);
+		border-inline-start: 3px solid var(--color-border-strong);
+		overflow-wrap: anywhere;
+		white-space: pre-line;
+	}
+	tr.focused {
+		outline: 2px solid var(--color-action-primary);
+		outline-offset: -2px;
+	}
 	.site-link {
 		display: inline-flex;
 		align-items: center;

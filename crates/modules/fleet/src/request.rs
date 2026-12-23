@@ -97,6 +97,9 @@ pub struct RequestInput {
     pub primary_color: Option<String>,
     #[serde(default)]
     pub accent_color: Option<String>,
+    /// The lead this request is made from; one lead makes one request.
+    #[serde(default)]
+    pub lead_id: Option<String>,
     /// The owner's own mobile: the setup link goes here. Never shown on
     /// the site.
     pub phone: String,
@@ -117,7 +120,7 @@ pub struct RequestSite {
 #[async_trait]
 impl Command for RequestSite {
     const NAME: &'static str = "fleet.site.request";
-    const DESCRIPTION: &'static str = "Record a request for a new site (name, pack, business name, city, owner's phone, consent; optionally the public phone, mobile, address, map link, Instagram, hours, tagline, one of the pack's looks, the business's two colours, whether it is a sample or a real customer's site, and, for a sample only, made-up data); nothing is built until the founder accepts it.";
+    const DESCRIPTION: &'static str = "Record a request for a new site (name, pack, business name, city, owner's phone, consent; optionally the public phone, mobile, address, map link, Instagram, hours, tagline, one of the pack's looks, the business's two colours, whether it is a sample or a real customer's site, and, for a sample only, made-up data; optionally the lead it is made from, once per lead); nothing is built until the founder accepts it.";
     const PERMISSION: &'static str = "fleet:request";
     const AUTONOMY: Autonomy = Autonomy::Ask;
     type Input = RequestInput;
@@ -143,6 +146,7 @@ impl Command for RequestSite {
             "tagline": given(input.tagline), "look": look,
             "purpose": given(input.purpose), "sample_data": input.sample_data,
             "primary_color": given(input.primary_color), "accent_color": given(input.accent_color),
+            "lead_id": given(input.lead_id),
             "phone": input.phone, "consent": true, "host_id": input.host_id,
             "state": RequestState::Requested,
         });
@@ -150,8 +154,16 @@ impl Command for RequestSite {
         // Created first, so the phone is compared in its normalised form;
         // a refusal below rolls the row back with the transaction.
         let (id, _) = tx.create(ctx, SiteRequest::TYPE, data).await?;
-        let (same_phone, same_site): (i64, i64) = sqlx::query_as(sqlx::AssertSqlSafe(format!(
-            "SELECT
+        // A failed request no longer counts for its lead only when nothing
+        // can send it again, so the lead is never left without a way forward.
+        let retryable = RETRYABLE_STEPS
+            .iter()
+            .map(|s| format!("'{s}'"))
+            .collect::<Vec<_>>()
+            .join(",");
+        let (same_phone, same_site, same_lead): (i64, i64, i64) =
+            sqlx::query_as(sqlx::AssertSqlSafe(format!(
+                "SELECT
                (SELECT COUNT(*) FROM {TABLE} o
                  WHERE o.id != n.id
                    AND json_extract(o.data, '$.phone') = json_extract(n.data, '$.phone')
@@ -160,13 +172,19 @@ impl Command for RequestSite {
                  WHERE o.id != n.id
                    AND json_extract(o.data, '$.site') = json_extract(n.data, '$.site')
                    AND (json_extract(o.data, '$.state') != 'failed'
-                        OR json_extract(o.data, '$.holds_name') = 1))
+                        OR json_extract(o.data, '$.holds_name') = 1)),
+               (SELECT COUNT(*) FROM {TABLE} o
+                 WHERE o.id != n.id
+                   AND json_extract(o.data, '$.lead_id') = json_extract(n.data, '$.lead_id')
+                   AND (json_extract(o.data, '$.state') != 'failed'
+                        OR json_extract(o.data, '$.holds_name') = 1
+                        OR json_extract(o.data, '$.failed_step') IN ({retryable})))
              FROM {TABLE} n WHERE n.id = ?"
-        )))
-        .bind(&id)
-        .fetch_one(tx.conn())
-        .await
-        .map_err(anyhow::Error::from)?;
+            )))
+            .bind(&id)
+            .fetch_one(tx.conn())
+            .await
+            .map_err(anyhow::Error::from)?;
         // The throttle guards self-serve sign-up. Whoever may accept
         // requests (the operator) could build the site anyway, and uses
         // their own number for every demo (#373).
@@ -175,6 +193,14 @@ impl Command for RequestSite {
                 "/phone",
                 "throttle",
                 "this number already asked for a site in the last 24 hours",
+            ));
+        }
+        // Before the site name: a second press is about the lead.
+        if same_lead > 0 {
+            return Err(invalid(
+                "/lead_id",
+                "lead_used",
+                "a request was already made from this message",
             ));
         }
         if same_site > 0 {

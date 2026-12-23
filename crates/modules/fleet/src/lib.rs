@@ -123,7 +123,7 @@ impl RequestState {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[schemars(extend(
     "x-order" = ["site", "pack", "look", "primary_color", "accent_color", "purpose", "sample_data", "release", "business_name", "city", "public_phone",
-        "public_mobile", "address", "map_link", "instagram", "hours", "tagline", "phone", "consent",
+        "public_mobile", "address", "map_link", "instagram", "hours", "tagline", "phone", "consent", "lead_id",
                  "host_id", "state", "failed_step"],
     "x-icon" = "clock",
     "x-section" = "audience",
@@ -189,6 +189,10 @@ pub struct SiteRequest {
     #[serde(default)]
     #[schemars(extend("x-label" = "دادهٔ نمونه"))]
     pub sample_data: bool,
+    /// The visitor's message (a lead's id) this request was made from.
+    #[serde(default)]
+    #[schemars(length(max = 64), extend("x-label" = "سرنخ", "x-widget" = "text"))]
+    pub lead_id: Option<String>,
     #[schemars(extend("x-label" = "موبایل صاحب کسب‌وکار", "x-widget" = "text", "x-type" = "phone"))]
     pub phone: String,
     /// The owner agreed to the terms and to being contacted about the site.

@@ -159,10 +159,12 @@ describe('the home address', () => {
 			expect(regions[i - 1].compareDocumentPosition(regions[i]) & Node.DOCUMENT_POSITION_FOLLOWING, sections()[i].title).toBeTruthy();
 		}
 		expect(sections().map((s) => s.href)).toEqual(['/inbox', '/fleet', '/fleet/requests', '/usage']);
-		sections().forEach((s, i) => expect(within(regions[i]).getByRole('link')).toHaveAttribute('href', `/admin${s.href}`));
+		sections().forEach((s, i) => expect(within(regions[i]).getAllByRole('link')[0]).toHaveAttribute('href', `/admin${s.href}`));
 		expect(screen.getByRole('link', { name: HOME.siteStatus })).toHaveAttribute('href', '/admin/overview');
 		// each block holds what its route answered
 		expect(regions[0]).toHaveTextContent('یک پرسش تازه');
+		// a site request that waits for the yes is a decision too, one press away
+		expect(within(regions[0]).getByRole('link', { name: 'کلینیک لبخند' })).toHaveAttribute('href', '/admin/fleet/requests?request=r1');
 		expect(regions[1]).toHaveTextContent('lab.example.ir');
 		expect(regions[2]).toHaveTextContent('demo-lab');
 		expect(within(regions[3]).getAllByRole('article')).toHaveLength(3);
@@ -256,7 +258,8 @@ describe('the operator home reads for itself', () => {
 		// the second answer is what shows
 		const waiting = screen.getByRole('region', { name: sections()[0].title });
 		expect(waiting).not.toHaveTextContent('یک پرسش تازه');
-		expect(within(waiting).queryByRole('listitem')).toBeNull();
+		// only the site request still waits
+		expect(within(waiting).getAllByRole('listitem')).toHaveLength(1);
 	});
 
 	it('a read that fails leaves the other three drawn', async () => {

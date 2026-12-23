@@ -5,6 +5,8 @@
 	import { Badge, Link, Ltr } from '$lib/components';
 	import { faDigits, latinDigits } from '$lib/components/digits';
 	import { jalali } from '$lib/jalali';
+	import { REQUESTS as FLEET_REQUESTS } from '$lib/messages/fleet';
+	import { mayRequestSite } from '$lib/mayRequestSite';
 	import { REQUESTS as T } from '$lib/messages/requests';
 	import type { EntityRow } from '$lib/types';
 
@@ -16,6 +18,12 @@
 	 * requests.
 	 */
 	const SHOWN = 5;
+	/** The operator home offers to make a site request from each message. */
+	let { demo = false }: { demo?: boolean } = $props();
+	let canDemo = $state(false);
+	$effect(() => {
+		if (demo) mayRequestSite().then((yes) => (canDemo = yes));
+	});
 	let waiting = $state<EntityRow[]>([]);
 	/** More rows exist than were read, so the count is a floor. */
 	let more = $state(false);
@@ -55,6 +63,9 @@
 					{#if r.data.phone}
 						<span class="call"><a href="tel:{dial(String(r.data.phone))}"><Ltr text={String(r.data.phone)} /></a></span>
 					{/if}
+					{#if canDemo}
+						<a class="demo" href="{base}/fleet/requests?lead={encodeURIComponent(r.id)}" aria-label={FLEET_REQUESTS.makeDemoFor(String(r.data.name ?? ''))}>{FLEET_REQUESTS.makeDemo}</a>
+					{/if}
 				</li>
 			{/each}
 		</ul>
@@ -93,6 +104,10 @@
 	/* A row of its own, so a tap on the number never opens the request. */
 	.call {
 		flex-basis: 100%;
+	}
+	.demo {
+		margin-inline-start: auto;
+		font-weight: 600;
 	}
 	.sub {
 		color: var(--color-text-muted);

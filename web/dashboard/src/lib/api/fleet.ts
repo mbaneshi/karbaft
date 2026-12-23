@@ -68,6 +68,9 @@ export interface SiteRequest {
 	link_sent?: boolean;
 	/** Absent on a request from before this was asked. */
 	purpose?: string | null;
+	/** The lead this request was made from. */
+	lead_id?: string | null;
+	holds_name?: boolean;
 }
 
 export interface NewSiteRequest {
@@ -96,6 +99,7 @@ export interface NewSiteRequest {
 	phone: string;
 	consent: boolean;
 	host_id: string;
+	lead_id?: string;
 }
 
 export const listSiteRequests = () =>

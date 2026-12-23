@@ -1,6 +1,7 @@
 import AxeBuilder from '@axe-core/playwright';
 import type { Page } from '@playwright/test';
 import { expect, MODES, open, SIZES, test } from './fixtures';
+import { mockMessage } from './operatorHomeMock';
 
 /**
  * «ساخت دمو» on the control room (#194, #201): the request form and the
@@ -81,6 +82,21 @@ for (const view of ['list', 'empty'] as const) {
 			expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
 		});
 	}
+}
+
+for (const mode of MODES) {
+	test(`fleet requests from a message 360 ${mode}`, async ({ page, external }) => {
+		void external;
+		await page.setViewportSize(SIZES[0]);
+		await mock(page, 'empty');
+		await mockMessage(page);
+		await open(page, '/fleet/requests?lead=L1', mode);
+		const panel = page.getByTestId('from-lead');
+		await expect(panel).toBeVisible();
+		await panel.scrollIntoViewIfNeeded();
+		await expect(page).toHaveScreenshot(`fleet-requests-message-360-${mode}.png`);
+		expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+	});
 }
 
 test('each state offers only its own action', async ({ page, external }) => {

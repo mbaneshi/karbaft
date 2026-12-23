@@ -2,6 +2,7 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/sve
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const pageState = vi.hoisted(() => ({ url: new URL('http://x/admin/fleet/requests') }));
+vi.mock('$lib/api/entities', async (orig) => ({ ...(await orig<typeof import('$lib/api/entities')>()), getEntity: vi.fn() }));
 vi.mock('$app/state', () => ({ page: pageState }));
 vi.mock('$lib/api/crm', () => ({ attachDemo: vi.fn() }));
 vi.mock('$lib/api/fleet', async (orig) => {
@@ -10,6 +11,7 @@ vi.mock('$lib/api/fleet', async (orig) => {
 });
 
 import { Problem } from '$lib/api';
+import * as entities from '$lib/api/entities';
 import * as api from '$lib/api/fleet';
 import * as crm from '$lib/api/crm';
 import { toasts } from '$lib/components';
@@ -149,35 +151,26 @@ describe('make a demo', () => {
 		await fireEvent.click(screen.getByLabelText(REQUESTS.consent));
 	}
 
-	it('opens the fold when the form itself changes to a card behind it', async () => {
+	it('fills the form from a visitor’s message and sends the lead with the request', async () => {
 		setRows([]);
-		// Opened for a dentist, so that card leads and the general one is behind the fold.
-		pageState.url = new URL('http://x/admin/fleet/requests?pack=dental');
+		vi.mocked(api.requestSite).mockResolvedValue({ id: 'n' });
+		vi.mocked(entities.getEntity).mockResolvedValue({ id: 'L1', version: 1, data: { name: 'مریم', phone: '09120000000', message: 'سایت سالن می‌خواهم' } });
+		pageState.url = new URL('http://x/admin/fleet/requests?lead=L1');
 		render(Page);
-		await screen.findByLabelText(REQUESTS.purposes.sample);
-		await fireEvent.click(screen.getByLabelText(REQUESTS.purposes.sample));
-		await fireEvent.click(screen.getByRole('radio', { name: 'نمایش همهٔ بخش‌ها' }));
-		// The operator closes the fold again.
-		for (const d of document.querySelectorAll('details')) {
-			d.open = false;
-			await fireEvent(d, new Event('toggle'));
-		}
-		await fireEvent.click(screen.getByLabelText(REQUESTS.purposes.client));
-		const chosen = screen.getByRole('radio', { name: 'خدمات حرفه‌ای' });
-		expect(chosen).toBeChecked();
-		await waitFor(() => expect(chosen.closest('details')).toHaveProperty('open', true));
+		const panel = await screen.findByTestId('from-lead');
+		expect(panel).toHaveTextContent('سایت سالن می‌خواهم');
+		expect(screen.getByLabelText(REQUESTS.businessName, { exact: false })).toHaveValue('مریم');
+		expect(screen.getByLabelText(REQUESTS.consent)).not.toBeChecked();
+		expect(api.requestSite).not.toHaveBeenCalled();
 	});
 
-	it('offers the showcase pack for a sample only', async () => {
-		setRows([]);
+	it('a second press on the same message shows the request already made', async () => {
+		setRows([{ id: 'r9', version: 1, data: { site: 'demo-one', business_name: 'مریم', city: 'شیراز', state: 'requested', lead_id: 'L1' } }] as never);
+		pageState.url = new URL('http://x/admin/fleet/requests?lead=L1');
 		render(Page);
-		await screen.findByTestId('empty');
-		const offered = () => screen.queryByRole('radio', { name: 'نمایش همهٔ بخش‌ها' }) !== null;
-		expect(offered()).toBe(false);
-		await fireEvent.click(screen.getByLabelText(REQUESTS.purposes.client));
-		expect(offered()).toBe(false);
-		await fireEvent.click(screen.getByLabelText(REQUESTS.purposes.sample));
-		expect(offered()).toBe(true);
+		expect(await screen.findByText(REQUESTS.leadUsed)).toBeInTheDocument();
+		expect(entities.getEntity).not.toHaveBeenCalled();
+		expect(document.getElementById('request-r9')).toHaveAttribute('aria-current', 'true');
 	});
 
 	it('asks what the site is for, with no default, and sends no sample data for a real one', async () => {
