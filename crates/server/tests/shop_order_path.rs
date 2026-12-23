@@ -1444,3 +1444,66 @@ async fn a_product_sold_out_at_checkout_is_named_and_the_rest_is_kept() {
     assert!(body.contains("href=\"/products\""), "{body}");
     assert!(!body.contains("type=\"submit\">ثبت سفارش"), "{body}");
 }
+
+async fn page(t: &T, slug: &str) {
+    run(
+        t,
+        "page.create",
+        json!({"slug": slug, "title": "دربارهٔ ما", "published": true,
+            "doc": {"sections": [{"blocks": [
+                {"id": "a", "type": "text", "props": {"markdown": "سلام"}}]}]}}),
+    )
+    .await;
+}
+
+const SHOP_LINK: &str = "href=\"/products\"";
+
+/// A new site: the menu leads to the store as soon as a product is on sale,
+/// and every page can show the cart. A menu the owner wrote is left as it is.
+#[tokio::test]
+async fn a_new_site_leads_to_its_store_and_its_cart() {
+    let t = setup(true).await;
+    page(&t, "about").await;
+    let (_, body) = get(&t, "/about").await;
+    assert!(
+        body.contains(SHOP_LINK) && body.contains(">محصولات</a>"),
+        "{body}"
+    );
+    assert_eq!(body.matches("<script data-shop-cart").count(), 1, "{body}");
+    // Once on the store's own pages too.
+    let (action, mut fields) = filled(&t, "case:1").await;
+    let (_, _, again) = post(&t, &action, &fields).await;
+    fields.push(("agree", "1".to_owned()));
+    let (_, location, _) = post(&t, &action, &fields).await;
+    let (_, placed) = private(&t, &location.unwrap()).await;
+    let (_, list) = get(&t, "/products").await;
+    let (_, product) = get(&t, "/products/case").await;
+    let (_, cart) = private(&t, "/cart?items=case:1").await;
+    for body in [again, placed, list, product, cart] {
+        assert_eq!(body.matches("<script data-shop-cart").count(), 1, "{body}");
+    }
+
+    // The owner's own menu.
+    command(
+        &t,
+        "settings.update",
+        json!({"group": "chrome", "version": 0,
+            "value": {"menu": [{"label": "خانه", "href": "/"}]}}),
+    )
+    .await;
+    let (_, body) = get(&t, "/about").await;
+    assert!(!body.contains(SHOP_LINK), "{body}");
+
+    // Nothing on sale, nothing to lead to.
+    let t = setup(false).await;
+    page(&t, "about").await;
+    let (_, body) = get(&t, "/about").await;
+    assert!(body.contains(SHOP_LINK), "on sale, ordering or not: {body}");
+    assert!(!body.contains("data-shop-cart"), "{body}");
+    sqlx::query("UPDATE shop_shop_product SET data = json_set(data, '$.published', json('false'))")
+        .execute(&t.state.pool)
+        .await
+        .unwrap();
+    let (_, body) = get(&t, "/about").await;
+    assert!(!body.contains(SHOP_LINK), "{body}");
+}

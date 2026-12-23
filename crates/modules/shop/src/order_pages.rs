@@ -736,6 +736,7 @@ fn order_page(read: &mut Read, input: PageInput) -> PageFuture<'_> {
             "card": card,
             "claimable": claims < MAX_CLAIMS,
             "readable_while_off": open(&order),
+            "ordering": cart::ordering(read.conn()).await.map_err(failed)?,
             "placed": input.query.get("placed").is_some_and(|v| v == "1"),
             "note": settings.after_note,
         }))

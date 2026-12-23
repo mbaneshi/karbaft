@@ -321,7 +321,14 @@ pub(crate) async fn base_ctx_in(
         .iter()
         .map(|(l, u)| context! { lang => *l, url => u })
         .collect();
+    // What the chrome says of the store (`karb_modules::store_front`).
+    let (on_sale, takes_orders) = if state.modules.is_enabled("shop") {
+        karb_modules::store_front(&state.read_pool).await
+    } else {
+        (false, false)
+    };
     let site_info = context! {
+        cart => takes_orders,
         lang => pl.lang.as_str(), dir => pl.dir, alternates => alternates,
         home => if pl.prefix.is_empty() { "/" } else { pl.prefix.as_str() },
         privacy_page => privacy_page,
@@ -356,6 +363,7 @@ pub(crate) async fn base_ctx_in(
         &site_info,
         &nav_pages,
         (has_posts, &blog_href),
+        on_sale.then(|| format!("{}/products", pl.prefix)),
         pl.lang,
     );
     let bar = phone.bar(&pl.prefix, pl.lang);
@@ -430,12 +438,14 @@ async fn chrome(state: &AppState) -> ChromeSettings {
 }
 
 /// The menu the header shows: the owner's items, or the automatic one
-/// (published pages, then the blog once it has a published post: a link to
-/// an empty blog only makes a new site look unfinished).
+/// (published pages, then the store once a product is on sale and the blog
+/// once it has a published post: a link to an empty list only makes a new
+/// site look unfinished).
 fn menu_items(
     chrome: &ChromeSettings,
     nav_pages: &[Value],
     blog: (bool, &str),
+    store: Option<String>,
     lang: karb_core::text::Lang,
 ) -> Vec<Value> {
     let (has_posts, blog_href) = blog;
@@ -456,6 +466,9 @@ fn menu_items(
                 .unwrap_or_default();
             context! { label => p.get_attr("title").ok(), href => format!("/{slug}") }
         })
+        .chain(store.map(
+            |href| context! { label => crate::wording::t(lang, "nav_products"), href => href },
+        ))
         .chain(
             has_posts
                 .then(|| context! { label => crate::wording::t(lang, "blog"), href => blog_href }),
@@ -495,9 +508,10 @@ fn render_chrome(
     site: &Value,
     nav_pages: &[Value],
     blog: (bool, &str),
+    store: Option<String>,
     lang: karb_core::text::Lang,
 ) -> (Option<Value>, Option<Value>) {
-    let menu = menu_items(chrome, nav_pages, blog, lang);
+    let menu = menu_items(chrome, nav_pages, blog, store, lang);
     // The footer repeats the menu; the owner's footer links follow, minus
     // any the menu already has.
     let in_menu: Vec<String> = menu

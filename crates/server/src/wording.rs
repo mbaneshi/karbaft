@@ -8,6 +8,7 @@ use karb_core::text::Lang;
 /// in a template is seen instead of vanishing.
 pub fn t(lang: Lang, key: &str) -> &'static str {
     let (fa, ar, en) = match key {
+        "nav_products" => ("محصولات", "المنتجات", "Products"),
         "sample_site" => (
             crate::sample_site::LINE_FA,
             crate::sample_site::LINE_AR,

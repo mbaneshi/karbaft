@@ -52,4 +52,4 @@
 <p class="muted note">{{ t("shop.order.keep") }} {{ t("shop.order.lost") }}</p>{% endif %}
 </div>
 {% endblock %}
-{% block main %}{{ super() }}{% if data.placed %}{%- set bp = "" if site.home|default("/") == "/" else site.home -%}{% include "shop/tray.html" %}{% endif %}{% endblock %}
+{% block main %}{{ super() }}{% if data.placed or data.ordering %}{%- set bp = "" if site.home|default("/") == "/" else site.home -%}{% include "shop/tray.html" %}{% endif %}{% endblock %}
