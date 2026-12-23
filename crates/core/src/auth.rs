@@ -2,16 +2,13 @@ use crate::ctx::Ctx;
 use crate::eventlog::{self, NewEvent};
 use crate::{clock, ids};
 use anyhow::{Context, anyhow};
-use argon2::{
-    Argon2,
-    password_hash::{PasswordHasher, PasswordVerifier, phc::PasswordHash},
-};
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
 use rand::Rng;
 use serde_json::json;
 use sha2::{Digest, Sha256};
 use sqlx::SqlitePool;
-use std::sync::{Arc, OnceLock};
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, LazyLock};
 use std::time::Duration;
 use tokio::sync::Semaphore;
 
@@ -162,27 +159,91 @@ impl From<sqlx::Error> for AuthError {
     }
 }
 
-fn hash_password(password: &str) -> anyhow::Result<String> {
-    Argon2::default()
-        .hash_password(password.as_bytes())
-        .map(|h| h.to_string())
-        .map_err(|e| anyhow!("hashing password: {e}"))
-}
+/// Verified against when the username is unknown, so an unknown account waits
+/// and works like a known one. A hash at the current Argon2 parameters.
+const DUMMY_HASH: &str = "$argon2id$v=19$m=19456,t=2,p=1$s0kmfBVPQ+A24FcusNUTXA$fuR4Hy4aduz0zhJBNj/hEVAOsyM0WmZKNRvoDV+AUAI";
 
-fn verify_password(password: &str, phc: &str) -> bool {
-    PasswordHash::new(phc)
-        .map(|h| {
-            Argon2::default()
-                .verify_password(password.as_bytes(), &h)
-                .is_ok()
-        })
-        .unwrap_or(false)
-}
+/// The only code that runs Argon2 (about 19 MiB and a core per call). Its
+/// functions are private: the way in is a turn at a [`PasswordGate`].
+mod kdf {
+    use super::{AuthError, Ordering, PasswordGate};
+    use anyhow::anyhow;
+    use argon2::{
+        Argon2,
+        password_hash::{PasswordHasher, PasswordVerifier, phc::PasswordHash},
+    };
 
-/// Verified against when the username is unknown, so timing doesn't leak existence.
-fn dummy_hash() -> &'static str {
-    static DUMMY: OnceLock<String> = OnceLock::new();
-    DUMMY.get_or_init(|| hash_password("dummy-password").expect("hash dummy password"))
+    impl PasswordGate {
+        pub(super) async fn hash(&self, password: &str) -> Result<String, AuthError> {
+            let password = password.to_owned();
+            let phc = self
+                .run(move || {
+                    Argon2::default()
+                        .hash_password(password.as_bytes())
+                        .map(|h| h.to_string())
+                        .map_err(|e| anyhow!("hashing password: {e}"))
+                })
+                .await??;
+            Ok(phc)
+        }
+
+        pub(super) async fn verify(&self, password: &str, phc: &str) -> Result<bool, AuthError> {
+            let (password, phc) = (password.to_owned(), phc.to_owned());
+            self.run(move || {
+                PasswordHash::new(&phc).is_ok_and(|h| {
+                    Argon2::default()
+                        .verify_password(password.as_bytes(), &h)
+                        .is_ok()
+                })
+            })
+            .await
+        }
+
+        /// Runs `f` off the async threads once a slot is free. Giving up while
+        /// waiting leaves the queue; the slot travels with `f`, so a caller
+        /// that goes away does not free it while `f` still runs.
+        async fn run<T, F>(&self, f: F) -> Result<T, AuthError>
+        where
+            T: Send + 'static,
+            F: FnOnce() -> T + Send + 'static,
+        {
+            let slots = self.slots.clone();
+            let permit = tokio::time::timeout(self.wait, self.semaphore().acquire_owned())
+                .await
+                .map_err(|_| AuthError::Busy)?
+                .map_err(|e| AuthError::Other(e.into()))?;
+            tokio::task::spawn_blocking(move || {
+                let running = slots.running.fetch_add(1, Ordering::SeqCst) + 1;
+                slots.peak.fetch_max(running, Ordering::SeqCst);
+                let out = f();
+                slots.running.fetch_sub(1, Ordering::SeqCst);
+                drop(permit);
+                out
+            })
+            .await
+            .map_err(|e| AuthError::Other(e.into()))
+        }
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+
+        /// An unknown account must cost what a known one costs.
+        #[test]
+        fn the_dummy_hash_has_the_current_parameters() {
+            let dummy = PasswordHash::new(super::super::DUMMY_HASH).expect("parses");
+            let fresh = Argon2::default()
+                .hash_password(super::super::new_token().as_bytes())
+                .expect("hashes")
+                .to_string();
+            let fresh = PasswordHash::new(&fresh).expect("parses");
+            assert_eq!(dummy.algorithm, fresh.algorithm);
+            assert_eq!(dummy.version, fresh.version);
+            assert_eq!(dummy.params, fresh.params);
+            assert_eq!(dummy.hash.map(|h| h.len()), fresh.hash.map(|h| h.len()));
+        }
+    }
 }
 
 pub(crate) fn token_hash(token: &str) -> String {
@@ -212,49 +273,76 @@ pub fn check_new_password(password: &str) -> Result<(), AuthError> {
     Ok(())
 }
 
-/// Bounds concurrent Argon2 work (each call takes ~19 MiB and a core).
-/// Owned state, one per site: cloning shares the same permits.
+/// Password checks and hashes that run at once; the rest wait their turn.
+pub const PASSWORD_SLOTS: usize = 2;
+
+/// How long a request waits for its turn before it is told to try again.
+const REQUEST_WAIT: Duration = Duration::from_secs(2);
+
+/// How long the command line waits: there is no client to hold up.
+const COMMAND_WAIT: Duration = Duration::from_secs(60);
+
+struct Slots {
+    permits: Arc<Semaphore>,
+    running: AtomicUsize,
+    peak: AtomicUsize,
+}
+
+impl Slots {
+    fn new(n: usize) -> Arc<Slots> {
+        Arc::new(Slots {
+            permits: Arc::new(Semaphore::new(n)),
+            running: AtomicUsize::new(0),
+            peak: AtomicUsize::new(0),
+        })
+    }
+}
+
+/// The one set of slots of this process.
+static SHARED: LazyLock<Arc<Slots>> = LazyLock::new(|| Slots::new(PASSWORD_SLOTS));
+
+/// The queue in front of Argon2, which only [`kdf`] runs. Waiters are served
+/// in arrival order; one that waits too long gets [`AuthError::Busy`].
 #[derive(Clone)]
 pub struct PasswordGate {
-    permits: Arc<Semaphore>,
+    slots: Arc<Slots>,
     wait: Duration,
 }
 
 impl PasswordGate {
-    pub fn new(permits: usize, wait: Duration) -> PasswordGate {
+    /// A gate with its own slots, never more than [`PASSWORD_SLOTS`], so a
+    /// test can hold or count them. Product code uses [`Self::standard`].
+    pub fn new(slots: usize, wait: Duration) -> PasswordGate {
         PasswordGate {
-            permits: Arc::new(Semaphore::new(permits)),
+            slots: Slots::new(slots.min(PASSWORD_SLOTS)),
             wait,
         }
     }
 
-    /// `min(4, available cores)` slots, waiting up to 2 s for one.
+    /// The process's shared slots, with the wait of a request.
     pub fn standard() -> PasswordGate {
-        let cores = std::thread::available_parallelism().map_or(1, |n| n.get());
-        PasswordGate::new(cores.min(4), Duration::from_secs(2))
+        PasswordGate {
+            slots: SHARED.clone(),
+            wait: REQUEST_WAIT,
+        }
+    }
+
+    /// The process's shared slots, with the wait of the command line.
+    fn command() -> PasswordGate {
+        PasswordGate {
+            slots: SHARED.clone(),
+            wait: COMMAND_WAIT,
+        }
     }
 
     /// The underlying semaphore, so tests can hold permits.
     pub fn semaphore(&self) -> Arc<Semaphore> {
-        self.permits.clone()
+        self.slots.permits.clone()
     }
 
-    async fn run<T, F>(&self, f: F) -> Result<T, AuthError>
-    where
-        T: Send + 'static,
-        F: FnOnce() -> T + Send + 'static,
-    {
-        let permit = tokio::time::timeout(self.wait, self.permits.clone().acquire_owned())
-            .await
-            .map_err(|_| AuthError::Busy)?
-            .map_err(|e| AuthError::Other(e.into()))?;
-        tokio::task::spawn_blocking(move || {
-            let out = f();
-            drop(permit);
-            out
-        })
-        .await
-        .map_err(|e| AuthError::Other(e.into()))
+    /// The most Argon2 calls that ever ran at once on these slots.
+    pub fn peak(&self) -> usize {
+        self.slots.peak.load(Ordering::SeqCst)
     }
 
     pub async fn create_user(
@@ -264,8 +352,7 @@ impl PasswordGate {
         password: &str,
         role: &str,
     ) -> Result<User, AuthError> {
-        let password = password.to_owned();
-        let phc = self.run(move || hash_password(&password)).await??;
+        let phc = self.hash(password).await?;
         Ok(insert_user(pool, username, &phc, role).await?)
     }
 
@@ -280,11 +367,8 @@ impl PasswordGate {
                 .bind(username)
                 .fetch_optional(pool)
                 .await?;
-        let phc = row
-            .as_ref()
-            .map_or_else(|| dummy_hash().to_owned(), |(_, h)| h.clone());
-        let password = password.to_owned();
-        let ok = self.run(move || verify_password(&password, &phc)).await?;
+        let phc = row.as_ref().map_or(DUMMY_HASH, |(_, h)| h);
+        let ok = self.verify(password, phc).await?;
         let Some((user_id, _)) = row.filter(|_| ok) else {
             return Err(AuthError::InvalidCredentials);
         };
@@ -307,9 +391,10 @@ impl PasswordGate {
                 .fetch_optional(pool)
                 .await?;
         let known = phc.is_some();
-        let phc = phc.unwrap_or_else(|| dummy_hash().to_owned());
-        let password = password.to_owned();
-        Ok(self.run(move || verify_password(&password, &phc)).await? && known)
+        let ok = self
+            .verify(password, phc.as_deref().unwrap_or(DUMMY_HASH))
+            .await?;
+        Ok(ok && known)
     }
 }
 
@@ -353,18 +438,15 @@ impl PasswordGate {
                 .fetch_optional(pool)
                 .await?;
         let phc = phc.ok_or(AuthError::InvalidCredentials)?;
-        let (cur, old) = (current.to_owned(), phc.clone());
-        if !self.run(move || verify_password(&cur, &old)).await? {
+        if !self.verify(current, &phc).await? {
             return Err(AuthError::WrongPassword);
         }
-        let (n, old) = (new.to_owned(), phc);
-        if self.run(move || verify_password(&n, &old)).await? {
+        if self.verify(new, &phc).await? {
             return Err(AuthError::WeakPassword(
                 "the new password must differ from the current one".into(),
             ));
         }
-        let n = new.to_owned();
-        let new_phc = self.run(move || hash_password(&n)).await??;
+        let new_phc = self.hash(new).await?;
         let mut tx = pool.begin_with("BEGIN IMMEDIATE").await?;
         sqlx::query("UPDATE users SET password_hash = ? WHERE id = ?")
             .bind(&new_phc)
@@ -413,7 +495,7 @@ pub async fn revoke_other_sessions(
 /// and ends **all** of that user's sessions and chat links. Returns how many were ended.
 pub async fn set_password(pool: &SqlitePool, username: &str, new: &str) -> anyhow::Result<u64> {
     check_new_password(new).map_err(|e| anyhow!(e))?;
-    let phc = hash_password(new)?;
+    let phc = PasswordGate::command().hash(new).await?;
     let mut tx = pool.begin_with("BEGIN IMMEDIATE").await?;
     let id: Option<String> = sqlx::query_scalar("SELECT id FROM users WHERE username = ?")
         .bind(username)
@@ -512,22 +594,21 @@ async fn insert_user(
     })
 }
 
-/// Unbounded convenience for the CLI and tests (one call, one process);
-/// the server goes through its shared [`PasswordGate`].
+/// For the CLI and tests: the same shared slots, with a longer wait.
 pub async fn create_user(
     pool: &SqlitePool,
     username: &str,
     password: &str,
     role: &str,
 ) -> anyhow::Result<User> {
-    let gate = PasswordGate::new(1, Duration::from_secs(60));
-    gate.create_user(pool, username, password, role)
+    PasswordGate::command()
+        .create_user(pool, username, password, role)
         .await
         .map_err(|e| anyhow!(e))
 }
 
 pub async fn login(pool: &SqlitePool, username: &str, password: &str) -> Result<String, AuthError> {
-    PasswordGate::new(1, Duration::from_secs(60))
+    PasswordGate::command()
         .login(pool, username, password)
         .await
 }
@@ -553,12 +634,40 @@ pub async fn issue_setup_link(
 /// Sets the password of the link's user, then removes the link and ends the
 /// user's sessions and chat links, in one transaction; returns the username.
 /// Unknown or used: `InvalidCredentials`; expired: `Expired`; a weak password
-/// leaves the link usable.
+/// or `Busy` leaves the link usable.
 pub async fn redeem_setup_link(
     pool: &SqlitePool,
     token: &str,
     new_password: &str,
 ) -> Result<String, AuthError> {
+    let gate = PasswordGate::command();
+    let (username, _) = redeem(&gate, pool, token, new_password, false).await?;
+    Ok(username)
+}
+
+impl PasswordGate {
+    /// [`redeem_setup_link`] that also signs the user in, in the same
+    /// transaction: one turn in the queue covers both. Returns the username
+    /// and the session token.
+    pub async fn redeem_setup_link_and_sign_in(
+        &self,
+        pool: &SqlitePool,
+        token: &str,
+        new_password: &str,
+    ) -> Result<(String, String), AuthError> {
+        let (username, session) = redeem(self, pool, token, new_password, true).await?;
+        let session = session.context("the sign-in made no session")?;
+        Ok((username, session))
+    }
+}
+
+async fn redeem(
+    gate: &PasswordGate,
+    pool: &SqlitePool,
+    token: &str,
+    new_password: &str,
+    sign_in: bool,
+) -> Result<(String, Option<String>), AuthError> {
     check_new_password(new_password)?;
     let hash = token_hash(token);
     let row: Option<(String, String, String)> = sqlx::query_as(
@@ -575,10 +684,7 @@ pub async fn redeem_setup_link(
         return Err(AuthError::Expired);
     }
     // Argon2 runs only for a live token, so a guess costs one hash lookup.
-    let n = new_password.to_owned();
-    let phc = PasswordGate::new(1, Duration::from_secs(60))
-        .run(move || hash_password(&n))
-        .await??;
+    let phc = gate.hash(new_password).await?;
     let mut tx = pool.begin_with("BEGIN IMMEDIATE").await?;
     // One use: only the request that removes the row sets the password.
     if delete.execute(&mut *tx).await?.rows_affected() == 0 {
@@ -595,8 +701,13 @@ pub async fn redeem_setup_link(
         .await?;
     crate::bot_link::revoke_all_in(&mut tx, &user_id).await?;
     password_event(&mut tx, &Ctx::system(Actor::system()), &user_id).await?;
+    let session = if sign_in {
+        Some(start_session(&mut tx, &user_id, clock::now_utc()).await?)
+    } else {
+        None
+    };
     tx.commit().await?;
-    Ok(username)
+    Ok((username, session))
 }
 
 pub async fn session_user(pool: &SqlitePool, token: &str) -> anyhow::Result<Option<User>> {

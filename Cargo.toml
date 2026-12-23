@@ -9,3 +9,11 @@ version = "0.1.0"
 authors = ["Mehdi Baneshi <https://mbaneshi.ir>"]
 homepage = "https://mbaneshi.ir"
 repository = "https://github.com/mbaneshi/karbaft"
+
+# The password KDF is far too slow unoptimised: tests would spend their time
+# in it and wait on its queue.
+[profile.dev.package.argon2]
+opt-level = 3
+
+[profile.dev.package.blake2]
+opt-level = 3

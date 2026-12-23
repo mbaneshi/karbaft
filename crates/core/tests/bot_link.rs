@@ -10,6 +10,13 @@ use karb_core::clock::FixedClock;
 use karb_core::db;
 use sqlx::SqlitePool;
 
+/// Made at run time: no password is written into the test.
+fn made() -> String {
+    format!("t-{}", uuid::Uuid::now_v7().simple())
+}
+static FIRST: std::sync::LazyLock<String> = std::sync::LazyLock::new(made);
+static SECOND: std::sync::LazyLock<String> = std::sync::LazyLock::new(made);
+
 async fn pool() -> (tempfile::TempDir, SqlitePool) {
     let dir = tempfile::tempdir().unwrap();
     let pool = db::open(dir.path()).await.unwrap();
@@ -35,10 +42,7 @@ fn real() -> FixedClock {
 }
 
 async fn user(pool: &SqlitePool, name: &str) -> String {
-    create_user(pool, name, "pw-123456", "admin")
-        .await
-        .unwrap()
-        .sub
+    create_user(pool, name, &FIRST, "admin").await.unwrap().sub
 }
 
 /// Issues a code for `sub` and redeems it as `ext`; returns the token.
@@ -302,9 +306,9 @@ async fn password_change_set_and_other_session_revoke_kill_links() {
 
     // Change with the current password.
     let token = link(&pool, &real(), &sub, "ext-1").await;
-    let here = login(&pool, "owner", "pw-123456").await.unwrap();
+    let here = login(&pool, "owner", &FIRST).await.unwrap();
     PasswordGate::new(1, std::time::Duration::from_secs(60))
-        .change_password(&pool, &sub, "pw-123456", "new-pass-2026", &here)
+        .change_password(&pool, &sub, &FIRST, &SECOND, &here)
         .await
         .unwrap();
     assert!(
@@ -367,9 +371,9 @@ async fn logout_and_session_expiry_keep_links() {
     let (_d, pool) = pool().await;
     let sub = user(&pool, "owner").await;
     let token = link(&pool, &real(), &sub, "ext-1").await;
-    let session = login(&pool, "owner", "pw-123456").await.unwrap();
+    let session = login(&pool, "owner", &FIRST).await.unwrap();
     logout(&pool, &session).await.unwrap();
-    let other = login(&pool, "owner", "pw-123456").await.unwrap();
+    let other = login(&pool, "owner", &FIRST).await.unwrap();
     sqlx::query("UPDATE sessions SET expires_at = '2000-01-01T00:00:00.000Z'")
         .execute(&pool)
         .await
@@ -418,7 +422,7 @@ async fn resolve_returns_user_with_current_permissions() {
         .execute(&pool)
         .await
         .unwrap();
-    let sub = create_user(&pool, "viewer", "pw-123456", "viewer")
+    let sub = create_user(&pool, "viewer", &FIRST, "viewer")
         .await
         .unwrap()
         .sub;
