@@ -52,7 +52,7 @@ export const UI = {
 	intoAbove: 'Into the container above',
 	outOf: 'Out of the container',
 	containerStyle: 'Layout and look',
-	backdropNote: 'Text over the image is kept readable by the scrim, not by the photo itself.',
+	backdropNote: 'Putting a picture behind a box sets the inverse surface and a scrim for you; the scrim, not the photo, keeps the text readable. Make it stronger under «Layout and look».',
 	everywhere: 'Everywhere',
 	byScreen: 'Screen size',
 	fromTablet: 'From tablet up',

@@ -1,7 +1,9 @@
 <script lang="ts">
+	import { untrack } from 'svelte';
 	import Button from '$lib/components/Button.svelte';
 	import { faDigits } from '$lib/components/digits';
 	import { fieldMessage } from '$lib/messages';
+	import { backdropStyle } from './backdrop';
 	import { UI } from '$lib/messages/ui';
 	import { under } from '$lib/pointers';
 	import SchemaForm from '$lib/SchemaForm.svelte';
@@ -103,6 +105,17 @@
 		if (Object.keys(style).length) block.style = style;
 		else delete block.style;
 	}
+	// A picture put behind a box: the inverse surface and a scrim are set here, so the page is valid.
+	let styleRev = $state(0);
+	$effect(() => {
+		const patch = backdropStyle(block.type, block.props, block.style);
+		const keys = Object.keys(patch);
+		if (!keys.length) return;
+		untrack(() => {
+			for (const k of keys) blockWrite(k, patch[k]);
+			styleRev += 1;
+		});
+	});
 	function bindWrite(bind: Record<string, unknown> | undefined) {
 		if (bind) block.bind = bind;
 		else delete block.bind;
@@ -263,13 +276,15 @@
 	{/if}
 	{#if unread}<p class="note">{UI.unreadStyle}</p>{/if}
 	{#if styleSchema}
-		<StyleFields
-			idPrefix="{prefix}-style-"
-			label={container ? UI.containerStyle : UI.blockStyle}
-			schema={styleSchema}
-			read={(k) => block.style?.[k]}
-			write={(k, v) => blockWrite(k, v)}
-		/>
+		{#key styleRev}
+			<StyleFields
+				idPrefix="{prefix}-style-"
+				label={container ? UI.containerStyle : UI.blockStyle}
+				schema={styleSchema}
+				read={(k) => block.style?.[k]}
+				write={(k, v) => blockWrite(k, v)}
+			/>
+		{/key}
 	{/if}
 	{#if motionSchema}
 		<StyleFields
