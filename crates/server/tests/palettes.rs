@@ -262,3 +262,18 @@ async fn a_site_that_sets_nothing_keeps_its_page_style_without_the_block() {
     let with_tones = t.html().await;
     assert_eq!(page_style(&plain), page_style(&with_tones));
 }
+
+#[tokio::test]
+async fn only_the_first_block_is_drawn_and_none_in_print_or_forced_colours() {
+    let one = |id: &str| json!({"id": id, "type": "palettes", "props": {"choices": [
+        {"name": "گرم", "primary": "tone-1", "accent": "tone-2"},
+        {"name": "دریایی", "primary": "tone-3", "accent": "tone-4"}]}});
+    let t = setup(json!({"sections": [{"blocks": [one("pa"), one("pb")]}]})).await;
+    t.set_theme(tones()).await;
+    let body = t.html().await;
+    let css = page_style(&body);
+    assert!(css.contains(r#"[id="pb"].l-palettes{display:none}"#), "{css}");
+    assert!(!css.contains(r#"[id="pa"].l-palettes{display:none}"#), "{css}");
+    assert!(css.contains("@media print,(forced-colors:active){.l-palettes{display:none}}"), "{css}");
+    assert!(body.contains(r#"autocomplete="off""#));
+}

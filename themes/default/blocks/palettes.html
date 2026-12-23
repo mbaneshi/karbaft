@@ -1,7 +1,7 @@
-{#- Swatches that repaint the page for this visit (#670): native radios; one CSS rule per choice, written for the page (`palettes_css`). Where the browser cannot do :has() the page's rules hide the whole block, so no one sees buttons that do nothing. -#}
+{#- Swatches that repaint the page, for this page only (#670): native radios; one CSS rule per choice, written for the page (`palettes_css`). Where the browser cannot do :has() the page's rules hide the whole block, so no one sees buttons that do nothing. -#}
 <fieldset id="{{ block.id }}" class="block l-palettes"><legend>{% if block.props.title %}{{ block.props.title }}{% else %}{{ t("palettes_legend") }}{% endif %}</legend>
-<div class="pal-row"><label class="pal"><input type="radio" name="{{ block.id }}-pal" id="pal-{{ block.id }}-0" checked><span class="pal-sw pal-sw-0" aria-hidden="true"></span><span>{{ t("palettes_own") }}</span></label>
+<div class="pal-row"><label class="pal"><input type="radio" name="{{ block.id }}-pal" id="pal-{{ block.id }}-0" autocomplete="off" checked><span class="pal-sw pal-sw-0" aria-hidden="true"></span><span>{{ t("palettes_own") }}</span></label>
 {%- for c in block.props.choices %}
-<label class="pal"><input type="radio" name="{{ block.id }}-pal" id="pal-{{ block.id }}-{{ loop.index }}"><span class="pal-sw pal-sw-{{ loop.index }}" aria-hidden="true"></span><span>{{ c.name }}</span></label>
+<label class="pal"><input type="radio" name="{{ block.id }}-pal" id="pal-{{ block.id }}-{{ loop.index }}" autocomplete="off"><span class="pal-sw pal-sw-{{ loop.index }}" aria-hidden="true"></span><span>{{ c.name }}</span></label>
 {%- endfor %}</div>
 </fieldset>

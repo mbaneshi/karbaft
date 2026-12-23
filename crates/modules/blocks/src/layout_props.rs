@@ -139,7 +139,7 @@ pub(crate) struct PaletteChoice {
     accent: String,
 }
 
-/// A few swatches that repaint the page for this visit.
+/// A few swatches that repaint the page, for this page only.
 #[derive(Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 #[schemars(extend("x-order" = ["title", "choices"]))]

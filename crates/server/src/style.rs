@@ -180,6 +180,7 @@ fn primitive(type_: &str) -> &'static [&'static str] {
         "palettes" => &[
             ".l-palettes{display:none;border:0;padding:0;min-inline-size:0;margin-block:0;margin-inline:0}",
             "@supports selector(:has(a)){.l-palettes{display:block}}",
+            "@media print,(forced-colors:active){.l-palettes{display:none}}",
             ".l-palettes legend{padding:0;margin-block-end:var(--space-gap-inline);font-weight:600}",
             ".l-palettes .pal-row{display:flex;flex-wrap:wrap;gap:var(--space-gap-inline)}",
             ".l-palettes .pal{position:relative;display:inline-flex;align-items:center;gap:var(--space-gap-inline);min-block-size:var(--size-touch);padding-inline:var(--space-gap-stack);border:2px solid var(--color-border-strong);border-radius:var(--radius-pill);cursor:pointer}",
@@ -461,12 +462,18 @@ pub fn palettes_css<'a>(
             .map(|t| palette::tone(&input, t))
     };
     let mut out = String::new();
-    for b in blocks.filter(|b| b.type_ == "palettes") {
+    for (n, b) in blocks.filter(|b| b.type_ == "palettes").enumerate() {
         let id = &b.id;
         if !id
             .bytes()
             .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == b'-')
         {
+            continue;
+        }
+        // One block to a page: a second would leave the first's choice
+        // painted while showing its own as chosen, so it is not drawn.
+        if n > 0 {
+            out += &format!("[id=\"{id}\"].l-palettes{{display:none}}");
             continue;
         }
         let Some(choices) = b.props.get("choices").and_then(|c| c.as_array()) else {
