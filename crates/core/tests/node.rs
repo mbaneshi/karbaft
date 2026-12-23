@@ -999,6 +999,10 @@ fn size_is_taken_by_the_kinds_that_declare_it() {
     ] {
         assert!(!node::style_allowed(t, "size"), "{t}");
     }
+    for k in ["size", "surface", "space_after", "hover"] {
+        assert!(node::style_allowed("badge", k), "{k}");
+    }
+    assert!(!node::style_allowed("badge", "pad"));
     assert_eq!(node::STYLE_KEYS.len(), 19);
     assert_eq!(node::STYLE_KEYS[18], "size");
     assert_eq!(node::LEAF_STYLE, ["size", "surface"]);

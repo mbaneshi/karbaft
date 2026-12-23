@@ -771,6 +771,7 @@ fn render_node<'a>(
             "divider" => uses.push(StyleUse::Primitive { type_: "divider" }),
             "paragraph" => uses.push(StyleUse::Primitive { type_: "paragraph" }),
             "drawing" => uses.push(StyleUse::Primitive { type_: "drawing" }),
+            "badge" => uses.push(StyleUse::Primitive { type_: "badge" }),
             _ => {}
         }
         html
@@ -789,6 +790,17 @@ fn render_node<'a>(
         }
     }
     Some(html)
+}
+
+/// The data attributes of a block's layout keys: a container's own, and a
+/// leaf's `surface`.
+fn layout_attrs(b: &Block) -> (Vec<crate::style::LayoutStep>, Value) {
+    let steps = crate::style::layout_steps(&b.style.unwrap_or_default());
+    let attrs: Vec<[String; 2]> = steps
+        .iter()
+        .map(|(key, screen, step)| [crate::style::layout_attr(key, screen), (*step).to_owned()])
+        .collect();
+    (steps, Value::from(Serde(&attrs)))
 }
 
 /// A container whose children render: its template, and its style uses.
@@ -815,14 +827,10 @@ fn render_container<'a>(
         return None;
     }
     let variant = def.variant(b.variant.as_deref()).or(def.variant(None))?;
-    let steps = crate::style::layout_steps(&b.style.unwrap_or_default());
-    let attrs: Vec<[String; 2]> = steps
-        .iter()
-        .map(|(key, screen, step)| [crate::style::layout_attr(key, screen), (*step).to_owned()])
-        .collect();
+    let (steps, attrs) = layout_attrs(b);
     let ctx = context! {
         block => context! { id => &b.id, type => &b.type_, variant => variant.id,
-            props => Value::from(Serde(&b.props)), attrs => Value::from(Serde(&attrs)) },
+            props => Value::from(Serde(&b.props)), attrs => attrs },
         children => children,
         site => cx.site.clone(),
     };
@@ -904,8 +912,9 @@ fn render_block(
     let data_value = data
         .map(|v| Value::from(Serde(v)))
         .unwrap_or(Value::UNDEFINED);
+    let (_, attrs) = layout_attrs(block);
     let own = context! {
-        block => context! { id => &block.id, type => &block.type_, variant => variant.id, props => Value::from(Serde(&block.props)), data => data_value },
+        block => context! { id => &block.id, type => &block.type_, variant => variant.id, props => Value::from(Serde(&block.props)), data => data_value, attrs => attrs },
         page => context! { slug => &page.slug, title => &page.title },
         // The wording function `t()` reads the language from `site`.
         site => site.clone(),

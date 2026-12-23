@@ -286,6 +286,7 @@ fn the_primitives_declare_their_layout() {
         ("button", &["size"][..]),
         ("paragraph", &["size"][..]),
         ("divider", &[][..]),
+        ("badge", &["size", "surface"][..]),
     ] {
         let b = def(t);
         assert_eq!(b.group, "layout", "{t}");

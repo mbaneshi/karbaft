@@ -49,7 +49,7 @@ fn container(style: &'static [&'static str]) -> Layout {
     }
 }
 
-/// The eight entries, in catalogue order, all in group `layout`.
+/// The entries, in catalogue order, all in group `layout`.
 pub(crate) fn defs() -> Vec<BlockDef> {
     let def = |type_, label, hint, icon, description, schema, variants, layout| BlockDef {
         type_,
@@ -238,6 +238,41 @@ pub(crate) fn defs() -> Vec<BlockDef> {
                 ),
             ])),
             SIZED,
+        ),
+        def(
+            "badge",
+            "نشان",
+            "یک برچسب یا شمارهٔ کوچک.",
+            "check-circle",
+            "A small label of up to 40 characters that may link somewhere (href). Its variant says its shape: a pill, a number circle or a larger sticker. fill is full, half or outline; style may take size and surface.",
+            schema_of::<BadgeProps>(),
+            Box::leak(Box::new([
+                variant(
+                    "default",
+                    "برچسب",
+                    "blocks/badge.html",
+                    "یک برچسب کوچک.",
+                    "A pill holding a short label.",
+                ),
+                variant(
+                    "number",
+                    "شماره",
+                    "blocks/badge.html",
+                    "یک شماره در دایره.",
+                    "A number in a circle.",
+                ),
+                variant(
+                    "sticker",
+                    "برجسته",
+                    "blocks/badge.html",
+                    "یک نشان بزرگ‌تر.",
+                    "A larger mark, such as a word that must stand out.",
+                ),
+            ])),
+            Layout {
+                accepts: Accepts::Nothing,
+                style: &["size", "surface"],
+            },
         ),
     ]
 }
