@@ -13,7 +13,7 @@
 //! [`Proposals::submit`]: karb_core::proposal::Proposals::submit
 
 use super::{
-    mcp::{McpCaller, offered},
+    mcp::{McpCaller, PUBLISHED_ONLY, hide_rows, offered, published_only},
     partial,
 };
 use crate::{api::auth::CurrentUser, app::AppState, problem::Problem};
@@ -40,7 +40,7 @@ use std::time::Instant;
 pub const ORIGIN: &str = "api";
 /// The version of what `openapi.json` describes. It moves whenever a command
 /// a key may call changes its input (`tests/api_contract.rs` holds that).
-pub const API_VERSION: &str = "1.1.0";
+pub const API_VERSION: &str = "1.2.0";
 /// Commands a key may call besides the record reads and proposals. Reviewed:
 /// each answers without personal data.
 const COMMANDS: &[(&str, &str)] = &[("appointment.find_slots", "دیدن وقت‌های خالی نوبت")];
@@ -69,11 +69,14 @@ pub fn routes() -> Router<AppState> {
 pub struct Grantable {
     pub label: String,
     pub waits: bool,
+    /// A read only a key that also sees unpublished records can make.
+    pub unpublished_only: bool,
 }
 
 /// Every command a key could be given on this site, for a caller who is
-/// `agent`: the MCP door's offer and [`COMMANDS`].
-pub fn surface(state: &AppState, agent: &Actor) -> BTreeMap<String, Grantable> {
+/// `agent`: the MCP door's offer and [`COMMANDS`]. Without `unpublished`, a
+/// record type with no public rule has no read at all.
+pub fn surface(state: &AppState, agent: &Actor, unpublished: bool) -> BTreeMap<String, Grantable> {
     let mut labels = BTreeMap::new();
     for def in state.modules.agent_readable() {
         labels.insert(
@@ -95,7 +98,12 @@ pub fn surface(state: &AppState, agent: &Actor) -> BTreeMap<String, Grantable> {
             format!("پیشنهاد تغییر در «{}»", def.label_plural),
         );
     }
-    let offered = offered(state, agent, None);
+    let offered = offered(state, agent, None, unpublished);
+    let published: Vec<Value> = if unpublished {
+        super::mcp::offered(state, agent, None, false)
+    } else {
+        Vec::new()
+    };
     let mine = state.commands.list_for(agent);
     let extra = mine
         .as_array()
@@ -118,6 +126,9 @@ pub fn surface(state: &AppState, agent: &Actor) -> BTreeMap<String, Grantable> {
                 Grantable {
                     label: labels.get(name)?.clone(),
                     waits: c["autonomy"] != "auto",
+                    unpublished_only: unpublished
+                        && (name.ends_with(".read") || name.ends_with(".find"))
+                        && !published.iter().any(|p| p["name"] == name),
                 },
             ))
         })
@@ -127,7 +138,7 @@ pub fn surface(state: &AppState, agent: &Actor) -> BTreeMap<String, Grantable> {
 /// The commands `caller` may call now.
 fn granted(state: &AppState, caller: &McpCaller) -> BTreeMap<String, Grantable> {
     let agent = Actor::agent_for(&caller.user);
-    let mut all = surface(state, &agent);
+    let mut all = surface(state, &agent, caller.unpublished);
     all.retain(|name, _| caller.api.iter().any(|n| n == name));
     all
 }
@@ -227,7 +238,7 @@ async fn run(
         log(&caller, "unknown", answer.status, from);
         return answer.into_response();
     }
-    let input = match body {
+    let mut input = match body {
         Ok(Json(input @ Value::Object(_))) => input,
         _ => {
             let answer = Answer::problem(
@@ -239,6 +250,11 @@ async fn run(
             return answer.into_response();
         }
     };
+    if !caller.unpublished && !published_only(&name, &mut input) {
+        let answer = Answer::problem(StatusCode::FORBIDDEN, "api.published_only", PUBLISHED_ONLY);
+        log(&caller, &name, answer.status, from);
+        return answer.into_response();
+    }
     // In a task of its own: a caller that hangs up does not stop the work
     // between filing a change and writing whose it is, nor the line about it.
     let work = tokio::spawn(async move {
@@ -612,9 +628,12 @@ async fn names(
     if let Decision::Deny { .. } = state.policy.check(&user, "mcp:manage") {
         return Err(Problem::forbidden());
     }
-    let items: Vec<Value> = surface(&state, &Actor::agent_for(&user))
+    let items: Vec<Value> = surface(&state, &Actor::agent_for(&user), true)
         .into_iter()
-        .map(|(name, g)| json!({"name": name, "label": g.label, "waits": g.waits}))
+        .map(|(name, g)| {
+            json!({"name": name, "label": g.label, "waits": g.waits,
+                "unpublished_only": g.unpublished_only})
+        })
         .collect();
     Ok(Json(json!({ "items": items })))
 }
@@ -649,7 +668,7 @@ fn lift(mut schema: Value, prefix: &str, components: &mut Map<String, Value>) ->
 }
 
 /// The description of what `granted` may call, from the command registry.
-fn describe(state: &AppState, granted: &BTreeMap<String, Grantable>) -> Value {
+fn describe(state: &AppState, granted: &BTreeMap<String, Grantable>, unpublished: bool) -> Value {
     let mut paths = Map::new();
     let mut components = Map::new();
     components.insert(
@@ -674,7 +693,10 @@ fn describe(state: &AppState, granted: &BTreeMap<String, Grantable>) -> Value {
             .commands
             .input_schema(name)
             .unwrap_or_else(|| json!({}));
-        let input = partial::door_schema(state, name, input);
+        let mut input = partial::door_schema(state, name, input);
+        if !unpublished {
+            hide_rows(&mut input);
+        }
         let done = if g.waits {
             json!({"202": {"description": "Waits for the owner", "content": object["content"]}})
         } else {
@@ -729,7 +751,7 @@ async fn openapi(State(state): State<AppState>, caller: McpCaller) -> Response {
         log(&caller, "limited", wait.status(), from);
         return wait;
     }
-    let body = describe(&state, &granted(&state, &caller));
+    let body = describe(&state, &granted(&state, &caller), caller.unpublished);
     log(&caller, "openapi", StatusCode::OK, from);
     Json(body).into_response()
 }

@@ -216,6 +216,12 @@ jobs:
         if: always()
         run: df -h / | tail -n 1
 
+      # Every record type of every feature needs its reviewed answer for
+      # visitors and agents; a build without its feature does not list it.
+      - name: test (record types of every feature)
+        if: matrix.set == 'cad'
+        run: cargo test -p karb-server --locked --all-features --test h0_safety
+
   # Deploy scripts: no Rust needed (test-ctl stubs cargo).
   deploy:
     needs: changes

@@ -76,6 +76,8 @@ pub struct McpCaller {
     pub(crate) label: String,
     /// The record types the key is limited to; `None` for no limit.
     types: Option<Vec<String>>,
+    /// Whether the key also sees what is not published.
+    pub(crate) unpublished: bool,
     /// The commands a key for programs may call over plain HTTP.
     pub(crate) api: Vec<String>,
 }
@@ -118,6 +120,7 @@ impl FromRequestParts<AppState> for McpCaller {
                 key_id: key.key_id,
                 label: key.label,
                 types: key.types,
+                unpublished: key.unpublished,
                 api: key.api,
             }),
             Ok(_) => Err(unauthorized()),
@@ -131,12 +134,18 @@ impl FromRequestParts<AppState> for McpCaller {
 
 /// The commands this door offers `agent`: what records opted in to, of
 /// those only what the agent's person may run, and of those only the record
-/// types the key is limited to (`types`; `None` for no limit).
-pub(crate) fn offered(state: &AppState, agent: &Actor, types: Option<&[String]>) -> Vec<Value> {
+/// types the key is limited to (`types`; `None` for no limit). Without
+/// `unpublished`, a type with no public rule has no read at all.
+pub(crate) fn offered(
+    state: &AppState,
+    agent: &Actor,
+    types: Option<&[String]>,
+    unpublished: bool,
+) -> Vec<Value> {
     let within = |type_: &str| types.is_none_or(|t| t.iter().any(|x| x == type_));
     let mut names = BTreeSet::new();
     for def in state.modules.agent_readable() {
-        if within(&def.type_) {
+        if within(&def.type_) && (unpublished || def.public.is_some()) {
             names.insert(format!("{}.read", def.type_));
             names.insert(format!("{}.find", def.type_));
         }
@@ -172,7 +181,7 @@ async fn types(
         return Err(Problem::forbidden());
     }
     let agent = Actor::agent_for(&user);
-    let names: BTreeSet<String> = offered(&state, &agent, None)
+    let names: BTreeSet<String> = offered(&state, &agent, None, true)
         .iter()
         .filter_map(|c| c["name"].as_str().map(str::to_owned))
         .collect();
@@ -252,15 +261,36 @@ async fn handle(
     match method {
         "initialize" => answer(&id, initialize(&params)),
         "ping" => answer(&id, json!({})),
-        "tools/list" => answer(
-            &id,
-            json!({"tools": tools(&state, &agent, caller.types.as_deref())}),
-        ),
+        "tools/list" => answer(&id, json!({"tools": tools(&state, &agent, &caller)})),
         "tools/call" => match call(&state, &caller, agent, &params).await {
             Ok(result) => answer(&id, result),
             Err(message) => failure(&id, INVALID_PARAMS, &message),
         },
         _ => failure(&id, METHOD_NOT_FOUND, "this door offers tools only"),
+    }
+}
+
+/// What a key that sees published records only is told when it asks for more.
+pub(crate) const PUBLISHED_ONLY: &str = "this key sees published records only";
+
+/// Holds a record read of such a key to published rows; `false`: it asked for
+/// others. An agent carries its person's right to edit, which would show it
+/// every row. One rule for both doors.
+pub(crate) fn published_only(command: &str, input: &mut Value) -> bool {
+    if !(command.ends_with(".read") || command.ends_with(".find")) {
+        return true;
+    }
+    if input.get("rows").is_some_and(|r| r != "public") {
+        return false;
+    }
+    input["rows"] = json!("public");
+    true
+}
+
+/// Which rows to read is not such a key's to choose.
+pub(crate) fn hide_rows(schema: &mut Value) {
+    if let Some(props) = schema["properties"].as_object_mut() {
+        props.remove("rows");
     }
 }
 
@@ -284,14 +314,18 @@ fn initialize(params: &Value) -> Value {
     })
 }
 
-fn tools(state: &AppState, agent: &Actor, types: Option<&[String]>) -> Vec<Value> {
-    let mut list = offered(state, agent, types);
+fn tools(state: &AppState, agent: &Actor, caller: &McpCaller) -> Vec<Value> {
+    let types = caller.types.as_deref();
+    let mut list = offered(state, agent, types, caller.unpublished);
     for c in &mut list {
         let Some(name) = c["name"].as_str().map(str::to_owned) else {
             continue;
         };
         let schema = c["input_schema"].take();
         c["input_schema"] = partial::door_schema(state, &name, schema);
+        if !caller.unpublished {
+            hide_rows(&mut c["input_schema"]);
+        }
     }
     command_tools(&Value::Array(list))
         .into_iter()
@@ -316,17 +350,21 @@ async fn call(
 ) -> Result<Value, String> {
     let name = params["name"].as_str().ok_or("params.name is required")?;
     let command = command_name(name);
-    if !offered(state, &agent, caller.types.as_deref())
+    let types = caller.types.as_deref();
+    if !offered(state, &agent, types, caller.unpublished)
         .iter()
         .any(|c| c["name"] == command.as_str())
     {
         return Err(format!("unknown tool: {name}"));
     }
-    let input = match params.get("arguments") {
+    let mut input = match params.get("arguments") {
         None | Some(Value::Null) => json!({}),
         Some(v @ Value::Object(_)) => v.clone(),
         Some(_) => return Err("params.arguments must be an object".to_owned()),
     };
+    if !caller.unpublished && !published_only(&command, &mut input) {
+        return Err(PUBLISHED_ONLY.to_owned());
+    }
     let ctx = Ctx {
         lang: None,
         actor: agent,

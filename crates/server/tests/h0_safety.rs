@@ -363,6 +363,94 @@ const OUTREACH_AUTO: &[&str] = &[
 /// proposal only waits in the inbox until a person decides.
 const AGENT_PROPOSED_TYPES: &[&str] = &["faq_item", "shop_product"];
 
+/// Which rows of each record type a visitor may see (`Entity::PUBLIC`).
+#[derive(Debug, PartialEq, Eq)]
+enum Visitors {
+    /// No row: the type declares no rule.
+    None,
+    /// The rows whose named field is `true`.
+    #[allow(dead_code)]
+    Flag(&'static str),
+    /// Every row, said explicitly.
+    #[allow(dead_code)]
+    EveryRow,
+}
+
+/// Every record type there is, with its answer. A new type fails the test
+/// below until someone decides, and a declaration changes its line here.
+const PUBLIC_ROWS: &[(&str, Visitors)] = &[
+    ("alias", Visitors::None),
+    ("availability_override", Visitors::None),
+    ("availability_rule", Visitors::None),
+    ("booking", Visitors::None),
+    ("booking_settings", Visitors::None),
+    ("channel_profile", Visitors::None),
+    ("composition", Visitors::None),
+    ("crm_activity", Visitors::None),
+    ("crm_business", Visitors::None),
+    ("crm_contact", Visitors::None),
+    ("crm_growth_asset", Visitors::None),
+    ("crm_offer_reply", Visitors::None),
+    ("crm_opportunity", Visitors::None),
+    ("crm_outreach_draft", Visitors::None),
+    ("crm_outreach_settings", Visitors::None),
+    ("crm_site_audit", Visitors::None),
+    ("faq_item", Visitors::Flag("published")),
+    ("fleet_customer_site", Visitors::None),
+    ("fleet_demo", Visitors::None),
+    ("fleet_site_request", Visitors::None),
+    ("kb_source", Visitors::None),
+    ("lead", Visitors::None),
+    ("location", Visitors::None),
+    ("page", Visitors::None),
+    ("post", Visitors::Flag("published")),
+    ("provider", Visitors::None),
+    ("provider_service", Visitors::None),
+    ("redirects_rule", Visitors::None),
+    ("resource_pool", Visitors::None),
+    ("resource_unit", Visitors::None),
+    ("seo_meta", Visitors::None),
+    ("seo_site", Visitors::None),
+    ("seo_tag", Visitors::None),
+    ("service", Visitors::Flag("active")),
+    ("service_requirement", Visitors::None),
+    ("shop_category", Visitors::Flag("published")),
+    ("shop_product", Visitors::Flag("published")),
+    ("shop_request", Visitors::None),
+    ("studio_composition", Visitors::None),
+];
+
+#[tokio::test]
+async fn every_record_type_has_its_answer_for_visitors() {
+    let (_app, state, _d) = setup().await;
+    let modules = state.modules.list();
+    let types = modules
+        .as_array()
+        .unwrap()
+        .iter()
+        .flat_map(|m| m["entities"].as_array().unwrap())
+        .map(|e| e["type"].as_str().unwrap().to_owned());
+    for type_ in types {
+        let answer = match state.modules.entity(&type_).unwrap().public {
+            None => Visitors::None,
+            Some(rule) => rule.flag.map_or(Visitors::EveryRow, Visitors::Flag),
+        };
+        let listed = PUBLIC_ROWS.iter().find(|(t, _)| *t == type_);
+        assert_eq!(
+            listed.map(|(_, a)| a),
+            Some(&answer),
+            "record type `{type_}`: write its answer in PUBLIC_ROWS"
+        );
+    }
+    // No booking switch and no amount asked online: the price a visitor
+    // sees is the owner's own text.
+    let service = state.modules.entity("service").unwrap().public.unwrap();
+    assert_eq!(
+        service.fields,
+        ["name", "description", "duration_min", "price_text"]
+    );
+}
+
 /// F1: a record type opts in to the assistant's proposals only when it is on
 /// the reviewed list, and a listed type that is built in has opted in.
 #[tokio::test]

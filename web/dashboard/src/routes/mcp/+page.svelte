@@ -20,6 +20,7 @@
 
 	let label = $state('');
 	let limited = $state(false);
+	let unpublished = $state(false);
 	let chosen = $state<Record<string, boolean>>({});
 	let creating = $state(false);
 	let program = $state(false);
@@ -33,7 +34,8 @@
 	let revoking = $state<string | null>(null);
 
 	const address = $derived(`${location.origin}${freshForProgram ? '/v1/api/openapi.json' : '/v1/mcp'}`);
-	const granting = $derived(names.filter((n) => allowed[n.name]));
+	const shown = $derived(names.filter((n) => unpublished || !n.unpublished_only));
+	const granting = $derived(shown.filter((n) => allowed[n.name]));
 	const nameLabel = $derived(new Map(names.map((n) => [n.name, n.label])));
 	const picked = $derived(types.filter((t) => chosen[t.type]).map((t) => t.type));
 	const typeLabel = $derived(new Map(types.map((t) => [t.type, t.label])));
@@ -83,12 +85,13 @@
 		try {
 			const forProgram = program;
 			fresh = forProgram
-				? await createApiKey(label.trim(), granting.map((n) => n.name))
-				: await createMcpKey(label.trim(), limited ? picked : undefined);
+				? await createApiKey(label.trim(), granting.map((n) => n.name), unpublished)
+				: await createMcpKey(label.trim(), limited ? picked : undefined, unpublished);
 			freshForProgram = forProgram;
 			copyNote = '';
 			label = '';
 			limited = false;
+			unpublished = false;
 			chosen = {};
 			program = false;
 			allowed = {};
@@ -179,7 +182,7 @@
 					<legend>{MCP.mayTitle}</legend>
 					<p class="muted">{MCP.mayPick}</p>
 					<div class="types">
-						{#each names as n (n.name)}
+						{#each shown as n (n.name)}
 							<Checkbox
 								id="mcp-api-{n.name}"
 								label={n.label}
@@ -197,8 +200,8 @@
 							</ul>
 						</div>
 					{/if}
-					{#if granting.some((n) => !n.waits)}
-						<p class="muted">{MCP.readsAll}</p>
+					{#if names.some((n) => !n.waits)}
+						<Checkbox id="mcp-api-unpublished" label={MCP.unpublished} hint={MCP.unpublishedHint} bind:checked={unpublished} />
 					{/if}
 				</fieldset>
 			{:else}
@@ -222,7 +225,7 @@
 						</div>
 					{/if}
 					{#if types.some((t) => t.read)}
-						<p class="muted">{MCP.readsAll}</p>
+						<Checkbox id="mcp-unpublished" label={MCP.unpublished} hint={MCP.unpublishedHint} bind:checked={unpublished} />
 					{/if}
 				{/if}
 			</fieldset>
@@ -236,6 +239,7 @@
 		{#if keys.length === 0}
 			<div data-testid="empty"><EmptyState title={MCP.empty} text={MCP.emptyText} /></div>
 		{:else}
+			<p class="muted">{MCP.earlierKeys}</p>
 			<ul class="keys">
 				{#each keys as k (k.id)}
 					<li class="card" aria-labelledby="mcp-key-{k.id}">
@@ -255,6 +259,7 @@
 									{:else}
 										<Badge tone="info">{MCP.all}</Badge>
 									{/if}
+									{#if k.unpublished}<Badge tone="info">{MCP.seesUnpublished}</Badge>{/if}
 								</dd>
 							</div>
 						</dl>

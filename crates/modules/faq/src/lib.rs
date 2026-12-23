@@ -1,7 +1,7 @@
 //! Frequently asked questions: the module that proves the engine, a whole
 //! content type declared with no change to kernel, server or dashboard.
 
-use karb_core::sdk::{Entity, Module, ModuleBuilder};
+use karb_core::sdk::{Entity, Module, ModuleBuilder, PublicRule};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
@@ -31,6 +31,11 @@ impl Entity for FaqItem {
     const LABEL: &'static str = "پرسش";
     const LABEL_PLURAL: &'static str = "پرسش‌های متداول";
     const TITLE_FIELD: &'static str = "question";
+    const PUBLIC: Option<PublicRule> = Some(PublicRule {
+        flag: Some("published"),
+        through: &[],
+        fields: &["question", "answer"],
+    });
     const AUDIT_VALUES: &'static [&'static str] = &["question", "answer", "position", "published"];
     /// The assistant may propose a new or changed question; the owner decides.
     const AGENT_PROPOSES: bool = true;
