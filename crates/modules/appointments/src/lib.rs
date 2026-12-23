@@ -6,8 +6,6 @@
 //! A booking is personal data: kept for `RETENTION_DAYS` after its start and
 //! never written to the event log (K6). Built only on `karb_core::sdk`.
 
-=======
-mod approve;
 mod block;
 mod approve;
 pub mod browse;
@@ -27,8 +25,6 @@ pub mod switches;
 pub mod tracking;
 mod upcoming;
 
-=======
-pub use approve::approval_text;
 pub use block::{services_section, services_source};
 pub use approve::approval_text;
 use karb_core::sdk::{JobDecl, Lane, Module, ModuleBuilder};
