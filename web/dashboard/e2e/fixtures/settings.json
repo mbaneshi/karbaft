@@ -1500,9 +1500,9 @@
           "properties": {
             "footer_credit_hidden": {
               "default": false,
-              "description": "The developer credit (a link to mbaneshi.ir) is shown unless the\nowner hides it.",
+              "description": "The developer credit the brand names is shown unless the\nowner hides it.",
               "type": "boolean",
-              "x-label": "پنهان کردن نام طراح و توسعه‌دهنده (mbaneshi.ir)"
+              "x-label": "پنهان کردن نام طراح و توسعه‌دهنده"
             },
             "footer_enamad_code": {
               "default": null,

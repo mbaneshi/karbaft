@@ -725,8 +725,16 @@ async fn build_parts(
 ) -> anyhow::Result<(AppState, crate::engine::EngineBoot)> {
     // Before anything shows a name: a brand folder that cannot be read stops
     // the start here.
-    let brand = crate::brand::Brand::of_folder(&config.data_dir)?
-        .unwrap_or_else(crate::brand::Brand::built_in);
+    let brand = match crate::brand::Brand::of_folder(&config.data_dir)? {
+        Some(brand) => brand,
+        None if config.lane == karb_core::config::Lane::Foreign => {
+            tracing::warn!(
+                "foreign lane and no brand/ folder: the site shows no name, logo or credit"
+            );
+            crate::brand::Brand::neutral()
+        }
+        None => crate::brand::Brand::built_in(),
+    };
     crate::brand::install(brand);
     karb_modules::install_brand_name(crate::brand::current().in_texts("fa"));
     // The page blocks every site has, before any page or module block is read.
