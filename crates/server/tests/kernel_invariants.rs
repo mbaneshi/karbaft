@@ -1607,14 +1607,17 @@ async fn prepare(w: &World, name: &str) -> Value {
         // A cancelled order whose buyer says they paid.
         "shop_order.close_money" => {
             let id = create(w, "shop_order").await;
-            sqlx::query(
+            // Where an order stands moves only while the shop marks it.
+            let mut tx = w.state.pool.begin().await.unwrap();
+            for sql in [
+                "INSERT INTO shop_order_move (id) VALUES (?)",
                 "UPDATE shop_shop_order SET data = json_set(data, '$.state', 'cancelled',
                      '$.cancel_reason', 'k1', '$.payment_state', 'claimed') WHERE id = ?",
-            )
-            .bind(&id)
-            .execute(&w.state.pool)
-            .await
-            .unwrap();
+                "DELETE FROM shop_order_move WHERE id = ?",
+            ] {
+                sqlx::query(sql).bind(&id).execute(&mut *tx).await.unwrap();
+            }
+            tx.commit().await.unwrap();
             json!({"id": id, "outcome": "nothing_arrived",
                 "seen_state": "cancelled", "seen_payment": "claimed"})
         }
