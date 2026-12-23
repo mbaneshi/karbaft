@@ -9,6 +9,8 @@ export const AGENT = bilingual({
 	thinking: 'دستیار در حال نوشتن پاسخ است…',
 	message: 'پیام شما',
 	messageHint: 'کلید اینتر می‌فرستد؛ شیفت و اینتر با هم، خط تازه می‌سازد.',
+	messageHintTouch: 'کلید اینتر خط تازه می‌سازد؛ با دکمهٔ ارسال بفرستید.',
+	secondsUnit: 'ثانیه',
 	conversation: 'گفت‌وگو',
 	you: 'شما',
 	assistant: 'پاسخ دستیار',

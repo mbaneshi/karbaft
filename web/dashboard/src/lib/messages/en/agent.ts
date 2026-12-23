@@ -5,6 +5,8 @@ export const AGENT = {
 	thinking: 'The assistant is writing a reply…',
 	message: 'Your message',
 	messageHint: 'Enter sends; Shift+Enter starts a new line.',
+	messageHintTouch: 'Enter starts a new line; use the send button.',
+	secondsUnit: 's',
 	conversation: 'Conversation',
 	you: 'You',
 	assistant: 'Assistant reply',
