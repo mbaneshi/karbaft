@@ -412,6 +412,15 @@ enum UserCommand {
         #[arg(long)]
         phone: Option<String>,
     },
+    /// Replace an owner's unused setup link with a new one (#355) and print
+    /// its token on stdout, and nothing else. For an owner whose link SMS
+    /// never arrived. Exits 3, printing nothing on stdout, when the user
+    /// already set a password or never had a setup link.
+    SetupLink {
+        username: String,
+        #[arg(long)]
+        config: PathBuf,
+    },
     /// Break-glass (#192): set a user's verified phone without a code, so
     /// they can sign in by code. Refuses a number another user has.
     SetPhone {
@@ -430,6 +439,10 @@ enum UserCommand {
         role: String,
     },
 }
+
+/// Exit code of `user setup-link` when the owner needs no link (already
+/// signed in) or cannot have one; the job runner reads it.
+const SETUP_LINK_REFUSED: i32 = 3;
 
 /// How long an owner's setup link works (RFC §10.8).
 const SETUP_LINK_TTL: std::time::Duration = std::time::Duration::from_secs(72 * 3600);
@@ -568,6 +581,25 @@ async fn main() -> anyhow::Result<()> {
                 println!("{token}");
             }
             Ok(())
+        }
+        Command::User {
+            command: UserCommand::SetupLink { username, config },
+        } => {
+            use karb_core::auth::ReissueError;
+            let config = Config::load(&config)?;
+            let pool = db::open(&config.data_dir).await?;
+            match auth::reissue_setup_link(&pool, &username, SETUP_LINK_TTL).await {
+                Ok(token) => {
+                    eprintln!("new setup link issued (72 hours); the old one no longer works");
+                    println!("{token}");
+                    Ok(())
+                }
+                Err(e @ (ReissueError::Active | ReissueError::NoLink)) => {
+                    eprintln!("no link issued: {e}");
+                    std::process::exit(SETUP_LINK_REFUSED);
+                }
+                Err(e) => Err(e.into()),
+            }
         }
         Command::User {
             command:
