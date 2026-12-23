@@ -8,6 +8,7 @@ export const EN = {
 	sections: {
 		home: 'Home',
 		booking: 'Appointments',
+		shop: 'Shop',
 		site: 'Site look',
 		content: 'Posts and pages',
 		assistant: 'Assistant',

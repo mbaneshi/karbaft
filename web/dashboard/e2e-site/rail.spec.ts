@@ -137,3 +137,28 @@ for (const mode of ['light', 'dark'] as const)
 			await context.close();
 		}
 	});
+
+test('tiles that all fit have no arrows under them', async ({ browser, playwright }) => {
+	const request = await playwright.request.newContext();
+	await ensureRailPage(request, origin('karbaft'));
+	const row = (id: string, tiles: number) => ({ ...rail(id, id, null), children: rail(id, id, null).children.slice(0, tiles) });
+	const after = (id: string) => ({ id: `after-${id}`, type: 'paragraph', props: { text: 'پس از ردیف' } });
+	if ((await request.get(`${origin('karbaft')}/rail-fit`)).status() !== 200) {
+		const blocks = [row('one', 1), after('one'), row('three', 3), after('three'), row('six', 6), after('six')];
+		const res = await request.post(`${origin('karbaft')}/v1/entities/page`, {
+			data: { data: { slug: 'rail-fit', title: 'جا می‌شود', published: true, doc: { sections: [{ blocks }] } } }
+		});
+		expect(res.ok(), await res.text()).toBe(true);
+	}
+	await request.dispose();
+	const { page, context } = await open(browser, 'karbaft', 1280);
+	await page.goto(`${origin('karbaft')}/rail-fit`);
+	const gap = async (id: string) => {
+		const r = await box(page, `#${id}`);
+		return (await box(page, `#after-${id}`)).y - (r.y + r.height);
+	};
+	// The arrows are a line of their own between a row and what follows it.
+	expect(await gap('six')).toBeGreaterThan((await gap('three')) + 40);
+	expect(await gap('one')).toBeCloseTo(await gap('three'), 0);
+	await context.close();
+});

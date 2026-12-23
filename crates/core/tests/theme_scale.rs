@@ -630,11 +630,12 @@ fn the_schema_passes_the_vocabulary() {
     assert!(errors.is_empty(), "{errors:?}");
     assert_eq!(s["properties"]["heading_face"]["x-label"], "فونت عنوان‌ها");
     let order = s["x-order"].as_array().unwrap();
-    let tail: Vec<&str> = order[order.len() - 3..]
+    let tail: Vec<&str> = order[order.len() - 4..order.len() - 1]
         .iter()
         .map(|v| v.as_str().unwrap())
         .collect();
     assert_eq!(tail, ["heading_face", "body_face", "scales"]);
+    assert_eq!(order.last().unwrap(), "palette");
 }
 
 #[test]
@@ -681,4 +682,157 @@ fn a_step_or_face_left_to_the_platform_is_stored_absent() {
     v["scales"] = json!({"space": {"m": null}});
     let up = ThemeSettings::upgrade_value(v);
     assert_eq!(up, serde_json::to_value(ThemeSettings::default()).unwrap());
+}
+
+// ---- Steps on a node (#670 package 1): the 2xl type step ----
+
+#[test]
+fn the_2xl_step_is_data_and_a_site_may_set_it() {
+    use karb_core::settings::SettingsGroup;
+    let plain = ThemeSettings::default();
+    let steps = plain.scales().type_.steps;
+    assert_eq!(steps.xxl.as_str(), "clamp(1.5rem, 4vw, 2.5rem)");
+    // Nothing drawn today reads it: the derived CSS does not name it.
+    assert!(!plain.derive().unwrap().css().contains("2xl"));
+    let r = karb_core::theme::scale::range("type", "2xl").unwrap();
+    assert_eq!((r.min, r.max, r.unit.as_deref()), (1.5, 4.0, Some("rem")));
+    let own = with(json!({"scales": {"type": {"2xl": 3}}}));
+    assert!(own.check().is_ok());
+    assert_eq!(
+        own.scales().type_.steps.xxl.as_str(),
+        "clamp(1.5rem, 4vw, 3rem)"
+    );
+    assert_eq!(own.derive().unwrap().css(), plain.derive().unwrap().css());
+    let schema = serde_json::to_value(schemars::schema_for!(ThemeSettings)).unwrap();
+    let field = &schema["properties"]["scales"]["properties"]["type"]["properties"]["2xl"];
+    assert_eq!(field["minimum"], 1.5);
+    assert_eq!(field["maximum"], 4.0);
+    assert_eq!(field["x-label"], "عنوان‌های بزرگ");
+}
+
+#[test]
+fn a_sites_2xl_keeps_its_place_between_xl_and_display() {
+    use karb_core::settings::SettingsGroup;
+    let codes = |t: &ThemeSettings| t.check().err().map(|e| e.codes);
+    let order = |at: &str| {
+        Some(std::collections::BTreeMap::from([(
+            at.to_owned(),
+            "scale.order".to_owned(),
+        )]))
+    };
+    // Its own 2xl below its xl, or above its display, is refused on 2xl.
+    let low = with(json!({"scales": {"type": {"xl": 2.5, "2xl": 2}}}));
+    assert_eq!(codes(&low), order("/scales/type/2xl"));
+    let high = with(json!({"scales": {"type": {"2xl": 4, "display": 3}}}));
+    assert_eq!(codes(&high), order("/scales/type/2xl"));
+    assert_eq!(
+        codes(&with(json!({"scales": {"type": {"2xl": 3.5}}}))),
+        None
+    );
+    // Left to the platform it follows the site: never below xl, never above
+    // display, and a theme that does not set it is never refused for it.
+    let big_xl = with(json!({"scales": {"type": {"xl": 3}}}));
+    assert_eq!(codes(&big_xl), None);
+    assert_eq!(
+        big_xl.scales().type_.steps.xxl.as_str(),
+        "clamp(3rem, 4vw, 3rem)"
+    );
+    let small_display = with(json!({"scales": {"type": {"display": 2}}}));
+    assert_eq!(codes(&small_display), None);
+    assert_eq!(
+        small_display.scales().type_.steps.xxl.as_str(),
+        "clamp(1.5rem, 4vw, 2rem)"
+    );
+}
+
+#[test]
+fn the_type_ladder_stays_ordered_at_the_ends_of_what_a_site_may_set() {
+    use karb_core::settings::SettingsGroup;
+    use karb_core::theme::scale::range;
+    let (xl, xxl, display) = (
+        range("type", "xl").unwrap(),
+        range("type", "2xl").unwrap(),
+        range("type", "display").unwrap(),
+    );
+    let top = |css: &str| -> f64 {
+        let last = css.rsplit(", ").next().unwrap_or(css);
+        let n = last.trim_end_matches(')').trim_end_matches("rem");
+        n.parse().unwrap()
+    };
+    // Every corner of the three ranges: a theme that saves with its xl at
+    // most its display keeps xl <= 2xl <= display; a 2xl out of place is
+    // refused, never reordered.
+    let ends = |min: f64, max: f64| [None, Some(min), Some(max)];
+    let (mut saved, mut refused) = (0, 0);
+    for a in ends(xl.min, xl.max) {
+        for b in ends(xxl.min, xxl.max) {
+            for c in ends(display.min, display.max) {
+                let mut own = serde_json::Map::new();
+                for (k, v) in [("xl", a), ("2xl", b), ("display", c)] {
+                    if let Some(v) = v {
+                        own.insert(k.to_owned(), json!(v));
+                    }
+                }
+                let t = with(json!({"scales": {"type": own}}));
+                if t.check().is_err() {
+                    refused += 1;
+                    continue;
+                }
+                saved += 1;
+                let s = t.scales().type_.steps;
+                let (x, y, z) = (
+                    top(s.xl.as_str()),
+                    top(s.xxl.as_str()),
+                    top(s.display.as_str()),
+                );
+                if x <= z {
+                    assert!(x <= y && y <= z, "{a:?} {b:?} {c:?}: {x} {y} {z}");
+                } else {
+                    // A site may set its xl above its display (accepted before
+                    // this step existed, and still): 2xl then stays at xl,
+                    // never below it, and such a theme sets no 2xl of its own.
+                    assert_eq!((b, y), (None, x), "{a:?} {c:?}");
+                }
+                // On a narrow screen a fluid size sits at its floor: there
+                // too `2xl` is at least `xl`, and never under 1.5 rem.
+                let floor = x.max(1.5).min(y);
+                assert_eq!(s.xxl.as_str(), format!("clamp({floor}rem, 4vw, {y}rem)"));
+            }
+        }
+    }
+    assert!(
+        saved >= 8 && refused >= 4,
+        "{saved} saved, {refused} refused"
+    );
+    // The smallest and the largest 2xl a site may set, beside steps that allow them.
+    let small = with(json!({"scales": {"type": {"2xl": xxl.min}}}));
+    assert!(small.check().is_ok());
+    assert_eq!(
+        small.scales().type_.steps.xxl.as_str(),
+        "clamp(1.5rem, 4vw, 1.5rem)"
+    );
+    let large = with(json!({"scales": {"type": {"2xl": xxl.max, "display": display.max}}}));
+    assert!(large.check().is_ok());
+    assert_eq!(
+        large.scales().type_.steps.xxl.as_str(),
+        "clamp(1.5rem, 4vw, 4rem)"
+    );
+    // A site with a large `xl`: its `2xl` starts there, not at 1.5 rem, so a
+    // phone never draws `2xl` under `xl`.
+    let big = with(json!({"scales": {"type": {"xl": 2, "2xl": 2.5}}}));
+    assert!(big.check().is_ok());
+    assert_eq!(
+        big.scales().type_.steps.xxl.as_str(),
+        "clamp(2rem, 4vw, 2.5rem)"
+    );
+    let left = with(json!({"scales": {"type": {"xl": xl.max}}}));
+    assert_eq!(
+        left.scales().type_.steps.xxl.as_str(),
+        "clamp(3rem, 4vw, 3rem)"
+    );
+    // Out of the range it is refused as any step is.
+    for out in [xxl.min - 0.1, xxl.max + 0.1] {
+        let t = with(json!({"scales": {"type": {"2xl": out}}}));
+        assert!(t.check().is_err(), "{out}");
+    }
 }

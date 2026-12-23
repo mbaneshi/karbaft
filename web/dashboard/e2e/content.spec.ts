@@ -836,6 +836,65 @@ test('page editor: choosing an entrance sends one style operation', async ({ pag
 	expect(body).toEqual({ page_id: 'about', version: 2, ops: [{ op: 'style', id: 'b-hero', style: { enter: 'fade' } }] });
 });
 
+test('page editor: a heading size is sent as a style operation', async ({ page, external }) => {
+	void external;
+	// A server that serves a heading and its own look form (steps on a node, #670 package 1);
+	// the shared mock keeps today's form and page, so the editor's screenshots stay as they are.
+	const heading = {
+		type: 'heading',
+		label: 'تیتر',
+		hint: 'یک تیتر تنها.',
+		icon: 'heading',
+		group: 'content',
+		variants: [{ id: 'default', label: 'ساده', hint: '', description: '' }],
+		schema: { type: 'object', properties: { text: { type: 'string', 'x-label': 'نوشته' } } }
+	};
+	const sizes = ['sm', 'md', 'lg', 'xl', '2xl', 'display'];
+	const names = ['نوشتهٔ کوچک', 'نوشتهٔ معمولی', 'نوشتهٔ درشت', 'عنوان میانی', 'عنوان بزرگ', 'بزرگ‌ترین عنوان'];
+	const sized = {
+		type: 'object',
+		'x-order': [...X_STYLE.block['x-order'], 'size'],
+		properties: { ...X_STYLE.block.properties, size: choice('اندازهٔ نوشته', sizes, names) }
+	};
+	const doc = PAGE_SCHEMA.properties.doc;
+	const schema = {
+		...PAGE_SCHEMA,
+		properties: {
+			...PAGE_SCHEMA.properties,
+			doc: { ...doc, 'x-blocks': [...doc['x-blocks'], heading], 'x-style': { ...X_STYLE, heading: sized } }
+		}
+	};
+	const modules = MODULES.map((m) =>
+		m.id === 'site' ? { ...m, entities: m.entities.map((e) => (e.type === 'page' ? { ...e, schema } : e)) } : m
+	);
+	const about = structuredClone(ABOUT);
+	about.doc.sections[1].blocks.push({ id: 'b-title', type: 'heading', props: { text: 'خدمات ما', level: 2 } } as never);
+	await mock(page, {
+		'GET /v1/modules': modules,
+		'GET /v1/entities/page/about': { id: 'about', version: 2, data: about }
+	});
+	let body: Record<string, unknown> | null = null;
+	await page.route('**/v1/commands/page.change', (route) => {
+		body = route.request().postDataJSON();
+		return route.fulfill({ json: { id: 'about', version: 3 } });
+	});
+	await open(page, '/e/page/about', 'light');
+	await settle(page);
+	// The page editor opens on the conversation (#653); this test works the form.
+	await page.getByRole('group', { name: 'شیوهٔ ویرایش' }).getByRole('button', { name: 'فرم' }).click();
+	// Only the heading's card offers a size: no other block has one.
+	const size = page.getByRole('combobox', { name: /اندازهٔ نوشته/ });
+	const card = page.getByRole('group', { name: 'تیتر', exact: true });
+	await card.locator('details.style').filter({ has: page.getByText('ظاهر بلوک', { exact: true }) }).locator(':scope > summary').click();
+	await expect(size).toHaveCount(1);
+	await size.click();
+	await page.getByRole('option', { name: 'عنوان بزرگ', exact: true }).click();
+	await expect(size).toContainText('عنوان بزرگ');
+	await page.getByRole('button', { name: 'ذخیره', exact: true }).click();
+	await expect.poll(() => body).not.toBeNull();
+	expect(body).toEqual({ page_id: 'about', version: 2, ops: [{ op: 'style', id: 'b-title', style: { size: '2xl' } }] });
+});
+
 test('page editor: a binding is sent as a bind operation', async ({ page, external }) => {
 	void external;
 	// A page with the latest posts, and a catalogue that says the posts block reads `site.posts`.

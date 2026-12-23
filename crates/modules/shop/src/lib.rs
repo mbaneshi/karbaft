@@ -16,8 +16,8 @@ mod request;
 pub use attributes::{AttrValue, fold, validate_attributes};
 pub use block::{products_section, products_source};
 pub use catalogue::{
-    Catalogue, CatalogueInput, CheckInput, CheckProduct, MAX_PAGE, ProductInput, ProductPage,
-    load_catalogue, load_product,
+    Catalogue, CatalogueInput, CheckInput, CheckProduct, MAX_PAGE, MAX_RELATED, MAX_WORDS,
+    ProductInput, ProductPage, Sort, load_catalogue, load_product,
 };
 pub use category::{AttrKind, AttributeDef, Category, Choice};
 pub use pages::{addresses, catalogue_page, product_page};

@@ -7,11 +7,13 @@
 //! a transition, both gated by `prefers-reduced-motion:no-preference`, and
 //! nothing at all is emitted when the site's motion base step is zero.
 
-use karb_core::site::{Band, Style};
+use karb_core::site::theme::ThemeSettings;
+use karb_core::site::{Style, Surface};
 use karb_core::theme::scale::{
     Align, Columns, Css, Direction, Enter, HeightStep, Hover, Justify, RadiusStep, Responsive,
-    Scales, Screen, Scrim, SpaceStep, Tracks,
+    Scales, Screen, Scrim, SizeStep, SpaceStep, Tracks,
 };
+use karb_core::theme::{css_name, palette};
 use std::collections::BTreeSet;
 
 /// One layout key at one screen: `(key, screen, step)`; `screen` is "" for
@@ -30,7 +32,7 @@ pub fn layout_steps(st: &Style) -> Vec<LayoutStep> {
     }
     let one = |s: Option<&'static str>| s.map(|s| vec![("", s)]).unwrap_or_default();
     let keys = [
-        ("surface", one(st.surface.map(Band::name))),
+        ("surface", one(st.surface.map(Surface::name))),
         ("gap", one(st.gap.map(SpaceStep::name))),
         ("direction", by(st.direction, Direction::name)),
         ("columns", by(st.columns, Columns::name)),
@@ -49,7 +51,8 @@ pub fn layout_steps(st: &Style) -> Vec<LayoutStep> {
 }
 
 /// A page block's own keys with the step each names, in form order:
-/// `space_after`, `hide_below`, `hide_from` (3b), then `enter`, `hover` (6a).
+/// `space_after`, `hide_below`, `hide_from` (3b), then `enter`, `hover`
+/// (6a), then `size` (#670 package 1).
 pub fn block_steps(st: &Style) -> Vec<(&'static str, &'static str)> {
     let keys = [
         ("space_after", st.space_after.map(SpaceStep::name)),
@@ -57,6 +60,7 @@ pub fn block_steps(st: &Style) -> Vec<(&'static str, &'static str)> {
         ("hide_from", st.hide_from.map(Screen::name)),
         ("enter", st.enter.map(Enter::name)),
         ("hover", st.hover.map(Hover::name)),
+        ("size", st.size.map(SizeStep::name)),
     ];
     keys.into_iter()
         .filter_map(|(k, step)| step.map(|s| (k, s)))
@@ -175,6 +179,8 @@ fn primitive(type_: &str) -> &'static [&'static str] {
             ".l-rail::scroll-button(*){min-inline-size:var(--size-touch);min-block-size:var(--size-touch);padding:0;border:1px solid var(--color-border-strong);border-radius:var(--radius-pill);background:var(--color-surface-raised);color:var(--color-text-default);box-shadow:none;font-size:var(--font-size-lg)}",
             ".l-rail::scroll-button(*):disabled{opacity:.4}",
             // The buttons follow the row: the block gap moves to after them.
+            // One tile is never a row to page through.
+            ".l-rail:not(:has(>:nth-child(2)))::scroll-button(*){content:none}",
             "@supports selector(::scroll-button(*)){.block.l-rail{margin-block-end:var(--space-gap-inline)}.l-rail::scroll-button(*){margin-block-end:var(--space-gap-section)}}",
         ],
         "box" => &[
@@ -318,6 +324,18 @@ pub fn node_css(scales: &Scales, uses: &[StyleUse]) -> String {
                 "@media (min-width:{}){{{sel}{{display:none}}}}",
                 screen(step)?.as_str()
             ),
+            // A text node's size: a type step, the two large ones fluid and
+            // the site's own; an unbroken word wraps on a narrow screen.
+            "size" => {
+                let steps = &scales.type_.steps;
+                let value = match step {
+                    "sm" | "md" | "lg" | "xl" => format!("var(--font-size-{step})"),
+                    "2xl" => steps.xxl.as_str().to_owned(),
+                    "display" => steps.display.as_str().to_owned(),
+                    _ => return None,
+                };
+                format!("{sel}{{font-size:{value};overflow-wrap:anywhere}}")
+            }
             _ => return None,
         })
     };
@@ -396,6 +414,13 @@ pub fn node_css(scales: &Scales, uses: &[StyleUse]) -> String {
                         group.insert(format!(
                             "{sel}{{grid-auto-columns:calc((100% + var(--peek,0px) - {step} * var(--space-gap-stack)) / {step}.2)}}"
                         ));
+                        // Tiles that all fit leave nothing to page through.
+                        if let Ok(n) = step.parse::<u8>() {
+                            group.insert(format!(
+                                "{sel}:not([data-bleed]):not(:has(>:nth-child({})))::scroll-button(*){{content:none}}",
+                                n + 1
+                            ));
+                        }
                     }
                     continue;
                 }
@@ -425,3 +450,36 @@ pub fn node_css(scales: &Scales, uses: &[StyleUse]) -> String {
 }
 
 const MOTION_KEYS: [&str; 2] = karb_core::site::node::MOTION_STYLE;
+
+/// The schemes of the palette steps a page uses (#670 package 1), once per
+/// step, in step order: the twelve tokens under `[data-band='<step>']` (the
+/// same in light and dark: a site's colour is the site's), and for a blend
+/// its two colours as the background of a box and, for a section band, as
+/// the band that reaches both edges of the screen. Every colour is one the
+/// derivation wrote; a band of the theme's own four, a blend the site did
+/// not set and a step no text reads on write nothing. "" for a page that
+/// names no palette step.
+pub fn schemes_css(theme: &ThemeSettings, uses: &std::collections::BTreeSet<Surface>) -> String {
+    let Some(input) = theme.input() else {
+        return String::new();
+    };
+    let mut out = String::new();
+    for s in uses.iter().filter(|s| s.is_palette()) {
+        let Ok(Some(scheme)) = palette::scheme(&input, *s) else {
+            continue;
+        };
+        let name = s.name();
+        out += &format!("[data-band='{name}']{{");
+        for (k, v) in &scheme.tokens.colors {
+            out += &format!("{}:{v};", css_name(k));
+        }
+        out += "}";
+        if let Some((a, b)) = scheme.blend {
+            out += &format!(
+                "[data-band='{name}']{{background-image:linear-gradient({a},{b})}}\
+                 section.band[data-band='{name}']{{border-image:linear-gradient({a},{b}) fill 0 / / 0 100vw}}"
+            );
+        }
+    }
+    out
+}

@@ -15,7 +15,10 @@
 //! that uses it is added, and rewritten to `/media/<id>`. Each file uploads
 //! once per apply; items already on the site are kept as they are, so a
 //! second apply uploads nothing. Seed rows may use `media/<file>` too (a
-//! share image, a logo): it becomes `/media/<id>`. Missing files fail before any write.
+//! share image, a logo): it becomes `/media/<id>`, or the bare `<id>` where
+//! the type's schema says the field holds a file id (the `image_file` widget
+//! with a pattern: a product's photo, the site's logo and tab icon). Missing
+//! files fail before any write.
 //!
 //! **Vars.** `{{business_name}}`, `{{city}}` and the contact keys
 //! ([`VAR_KEYS`]) in any string of the pack are
@@ -57,8 +60,10 @@ pub struct Pack {
     #[serde(default)]
     pub brain: Option<Brain>,
     /// The modules the business uses (module ids, e.g. `appointments`,
-    /// `leads`): `apply` enables exactly these and disables the rest. `None`
-    /// leaves every module as it is (see the module notes).
+    /// `leads`). The first apply, on a site with no theme yet, enables
+    /// exactly these and disables the rest; a later apply only switches on a
+    /// listed module that is off. `None` leaves every module as it is (see
+    /// the module notes).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub modules: Option<Vec<String>>,
     /// The site's base language and extra languages (ADR 0028); seeded first,
@@ -307,6 +312,7 @@ pub fn names() -> Vec<&'static str> {
 /// A built-in pack by name; `None` if there is no such pack.
 pub fn by_name(name: &str) -> Option<Pack> {
     let (_, text) = PACKS.iter().find(|(n, _)| *n == name)?;
+    refuse_unread_style(text).expect("built-in pack styles read");
     Some(serde_json::from_str(text).expect("built-in pack parses"))
 }
 
@@ -377,16 +383,29 @@ fn module_ids(state: &AppState) -> Vec<String> {
         .unwrap_or_default()
 }
 
-/// Whether `module` is on once the pack is applied: as the pack's list says
-/// when it has one, as the site has it otherwise. The kernel and the control
-/// room's module are never the pack's to switch.
-fn will_enable(state: &AppState, pack: &Pack, module: &str) -> bool {
+/// Whether `module` is on once the pack is applied. On a fresh site, as the
+/// pack's list says when it has one. On a seeded site the list only adds:
+/// what is on stays on. Without a list, as the site has it. The kernel and
+/// the control room's module are never the pack's to switch.
+fn will_enable(state: &AppState, pack: &Pack, fresh: bool, module: &str) -> bool {
     match &pack.modules {
         Some(list) if module != KERNEL_MODULE && module != FLEET_MODULE => {
-            list.iter().any(|m| m == module)
+            list.iter().any(|m| m == module) || (!fresh && state.modules.is_enabled(module))
         }
         _ => state.modules.is_enabled(module),
     }
+}
+
+/// A site no pack and no person has given a theme yet: the first apply.
+/// The theme is the mark because every pack carries one and it is saved
+/// once (see the top of this file); it is read before this apply saves it.
+async fn is_fresh(state: &AppState) -> anyhow::Result<bool> {
+    let (_, version) = state
+        .settings
+        .get(ThemeSettings::GROUP)
+        .await
+        .map_err(|e| anyhow!("reading theme settings: {e}"))?;
+    Ok(version == 0)
 }
 
 /// The pack's module list names modules of this build, each once, and
@@ -411,12 +430,16 @@ fn check_modules(state: &AppState, pack: &Pack) -> anyhow::Result<()> {
     Ok(())
 }
 
-/// Switches the modules to the pack's list (see the module notes): one
-/// `module` change per module, `<id> on` or `<id> off`.
+/// The pack's module list (see the module notes), one `module` change per
+/// module. On a fresh site the modules are switched to the list: `<id> on`
+/// or `<id> off`. On a seeded site the dashboard owns the switches: a
+/// listed module that is off is switched on, and a module that is on but
+/// not listed is kept, reported as `<id> on (not in the pack's list)`.
 async fn apply_modules(
     state: &AppState,
     ctx: &Ctx,
     pack: &Pack,
+    fresh: bool,
     dry_run: bool,
     out: &mut Vec<PackChange>,
 ) -> anyhow::Result<()> {
@@ -428,9 +451,19 @@ async fn apply_modules(
         if id == KERNEL_MODULE || (id == FLEET_MODULE && control_room) {
             continue;
         }
-        let want = id != FLEET_MODULE && list.contains(&id);
+        let listed = id != FLEET_MODULE && list.contains(&id);
+        let on = state.modules.is_enabled(&id);
+        // The control room's module is never left on for a business.
+        if !fresh && on && !listed && id != FLEET_MODULE {
+            out.push(PackChange::Kept {
+                kind: "module".into(),
+                slug: format!("{id} on (not in the pack's list)"),
+            });
+            continue;
+        }
+        let want = listed;
         let slug = format!("{id} {}", if want { "on" } else { "off" });
-        if state.modules.is_enabled(&id) == want {
+        if on == want {
             out.push(PackChange::Kept {
                 kind: "module".into(),
                 slug,
@@ -453,14 +486,14 @@ async fn apply_modules(
 /// it would render and silently store nothing (for example the professional
 /// pack in a build without the leads module). Likewise a booking block needs
 /// the appointments module. Checked before any write.
-fn check_form_targets(state: &AppState, pack: &Pack) -> anyhow::Result<()> {
+fn check_form_targets(state: &AppState, pack: &Pack, fresh: bool) -> anyhow::Result<()> {
     let accepts = |target: &str| {
         state
             .modules
             .entity(target)
-            .is_some_and(|d| d.is_intake() && will_enable(state, pack, &d.module))
+            .is_some_and(|d| d.is_intake() && will_enable(state, pack, fresh, &d.module))
     };
-    let bookings = will_enable(state, pack, crate::booking::MODULE);
+    let bookings = will_enable(state, pack, fresh, crate::booking::MODULE);
     for page in &pack.pages {
         let doc = serde_json::to_value(page)?;
         let mut stack = vec![&doc];
@@ -580,6 +613,88 @@ fn rewrite_refs(v: &mut Value, urls: &BTreeMap<String, String>) {
     }
 }
 
+/// The address a stored file is rewritten to.
+const MEDIA_URL: &str = "/media/";
+
+/// The part of `schema` that `at` points to, following a `$ref` into the
+/// root's `$defs`.
+fn deref<'a>(root: &'a Value, at: &'a Value) -> &'a Value {
+    let mut at = at;
+    // A chain of references ends; the bound only guards a schema that loops.
+    for _ in 0..8 {
+        let Some(name) = at
+            .get("$ref")
+            .and_then(Value::as_str)
+            .and_then(|r| r.strip_prefix("#/$defs/"))
+        else {
+            break;
+        };
+        match root.get("$defs").and_then(|d| d.get(name)) {
+            Some(next) => at = next,
+            None => break,
+        }
+    }
+    at
+}
+
+/// A field that holds the id of a stored file, not its address: the
+/// `image_file` widget with a pattern (a product's photo, the site's logo).
+fn holds_file_id(schema: &Value) -> bool {
+    schema.get("x-widget").and_then(Value::as_str) == Some("image_file")
+        && schema.get("pattern").is_some()
+}
+
+/// Walks `value` beside its type's schema and, where a field holds a file
+/// id, writes the id in place of the `/media/<id>` that [`rewrite_refs`]
+/// left there. Every other field keeps the address.
+fn file_ids(value: &mut Value, root: &Value, schema: &Value) {
+    let schema = deref(root, schema);
+    for key in ["anyOf", "oneOf", "allOf"] {
+        for alt in schema
+            .get(key)
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+        {
+            file_ids(value, root, alt);
+        }
+    }
+    match value {
+        Value::String(s) => {
+            if holds_file_id(schema)
+                && let Some(id) = s.strip_prefix(MEDIA_URL)
+            {
+                *s = id.to_owned();
+            }
+        }
+        Value::Array(items) => {
+            if let Some(item) = schema.get("items") {
+                items.iter_mut().for_each(|x| file_ids(x, root, item));
+            }
+        }
+        Value::Object(fields) => {
+            if let Some(props) = schema.get("properties").and_then(Value::as_object) {
+                for (name, x) in fields {
+                    if let Some(prop) = props.get(name) {
+                        file_ids(x, root, prop);
+                    }
+                }
+            }
+        }
+        _ => {}
+    }
+}
+
+/// The schema of one settings group, as the dashboard's form reads it.
+fn settings_schema(state: &AppState, group: &str) -> Option<Value> {
+    let all = state.registry.schemas();
+    all["groups"]
+        .as_array()?
+        .iter()
+        .find(|g| g["group"] == group)
+        .map(|g| g["schema"].clone())
+}
+
 fn content_type(name: &str) -> &'static str {
     match name
         .rsplit('.')
@@ -626,7 +741,8 @@ fn check_media(pack: &Pack) -> anyhow::Result<()> {
 }
 
 /// Uploads (once per apply) the media an item refers to and rewrites its
-/// references to `/media/<id>`. In a dry run it only reports the uploads.
+/// references to `/media/<id>`, or to the bare id where the item's `schema`
+/// says the field holds one. In a dry run it only reports the uploads.
 struct Media<'a> {
     dir: Option<&'a Path>,
     urls: BTreeMap<String, String>,
@@ -638,6 +754,7 @@ impl Media<'_> {
         state: &AppState,
         ctx: &Ctx,
         value: &mut Value,
+        schema: Option<&Value>,
         dry_run: bool,
         out: &mut Vec<PackChange>,
     ) -> anyhow::Result<()> {
@@ -669,7 +786,7 @@ impl Media<'_> {
                     )
                     .await
                     .map_err(|e| anyhow!("uploading media/{name}: {e}"))?;
-                format!("/media/{}", f.id)
+                format!("{MEDIA_URL}{}", f.id)
             };
             out.push(PackChange::Added {
                 kind: "media".into(),
@@ -679,6 +796,9 @@ impl Media<'_> {
         }
         if !dry_run {
             rewrite_refs(value, &self.urls);
+            if let Some(schema) = schema {
+                file_ids(value, schema, schema);
+            }
         }
         Ok(())
     }
@@ -799,6 +919,12 @@ impl PackVars {
         anyhow::ensure!(len <= MAX_VARS_FILE, "vars file over {MAX_VARS_FILE} bytes");
         let text =
             std::fs::read_to_string(path).with_context(|| format!("reading {}", path.display()))?;
+        Self::from_text(&text)
+    }
+
+    /// The same lines and the same refusals as [`PackVars::from_file`],
+    /// from text already in memory (a recipe's `business` part).
+    pub fn from_text(text: &str) -> anyhow::Result<PackVars> {
         let mut vars = PackVars::default();
         for (n, line) in text.split_terminator('\n').enumerate() {
             let n = n + 1;
@@ -1033,9 +1159,10 @@ pub async fn apply(
 ) -> anyhow::Result<Vec<PackChange>> {
     let pack = &fill(pack, vars)?;
     check_modules(state, pack)?;
-    check_form_targets(state, pack)?;
+    let fresh = is_fresh(state).await?;
+    check_form_targets(state, pack, fresh)?;
     check_media(pack)?;
-    check_seed(state, pack)?;
+    check_seed(state, pack, fresh)?;
     check_base_language(state, pack).await?;
     let ctx = seeder(state, pack);
     let pieces = check_compositions(state, &ctx, pack).await?;
@@ -1046,7 +1173,7 @@ pub async fn apply(
     };
 
     // First: the checks above and the seed below assume the pack's modules.
-    apply_modules(state, &ctx, pack, dry_run, &mut out).await?;
+    apply_modules(state, &ctx, pack, fresh, dry_run, &mut out).await?;
 
     if let Some(languages) = &pack.languages {
         let group = Languages::GROUP;
@@ -1122,8 +1249,9 @@ pub async fn apply(
             .await
             .map_err(|e| anyhow!("reading {group} settings: {e}"))?;
         if version == 0 {
+            let schema = settings_schema(state, group);
             media
-                .resolve(state, &ctx, &mut value, dry_run, &mut out)
+                .resolve(state, &ctx, &mut value, schema.as_ref(), dry_run, &mut out)
                 .await?;
             if !dry_run {
                 let input = json!({"group": group, "value": value, "version": 0});
@@ -1190,7 +1318,7 @@ pub async fn apply(
         } else {
             let mut data = serde_json::to_value(page)?;
             media
-                .resolve(state, &ctx, &mut data, dry_run, &mut out)
+                .resolve(state, &ctx, &mut data, None, dry_run, &mut out)
                 .await?;
             if !dry_run {
                 run(state, &ctx, "page.create", json!({ "data": data })).await?;
@@ -1217,7 +1345,7 @@ pub async fn apply(
             }
             let mut data = serde_json::to_value(&post)?;
             media
-                .resolve(state, &ctx, &mut data, dry_run, &mut out)
+                .resolve(state, &ctx, &mut data, None, dry_run, &mut out)
                 .await?;
             if !dry_run {
                 run(state, &ctx, "post.create", json!({ "data": data })).await?;
@@ -1284,7 +1412,7 @@ pub async fn apply(
         let mut data = row.data.clone();
         resolve_keys(&mut data, &ids, &row.key)?;
         media
-            .resolve(state, &ctx, &mut data, dry_run, &mut out)
+            .resolve(state, &ctx, &mut data, Some(&def.schema), dry_run, &mut out)
             .await?;
         let (id, change) = match find_seeded(state, &def.table, &data).await? {
             Some(id) => {
@@ -1418,7 +1546,7 @@ fn pieces_error(
     anyhow!("pack pieces refused: {}", lines.join("; "))
 }
 
-fn check_seed(state: &AppState, pack: &Pack) -> anyhow::Result<()> {
+fn check_seed(state: &AppState, pack: &Pack, fresh: bool) -> anyhow::Result<()> {
     let mut seen = BTreeSet::new();
     for row in &pack.seed {
         let def = state.modules.entity(&row.type_).ok_or_else(|| {
@@ -1428,7 +1556,7 @@ fn check_seed(state: &AppState, pack: &Pack) -> anyhow::Result<()> {
                 row.key
             )
         })?;
-        if !will_enable(state, pack, &def.module) {
+        if !will_enable(state, pack, fresh, &def.module) {
             return Err(anyhow!("pack needs module {}", def.module));
         }
         if def.retention_days.is_some() || !def.intake_fields.is_empty() {
@@ -1513,10 +1641,33 @@ pub fn from_path(path: &Path) -> anyhow::Result<Pack> {
     };
     let text =
         std::fs::read_to_string(&file).with_context(|| format!("reading {}", file.display()))?;
+    refuse_unread_style(&text).with_context(|| format!("checking {}", file.display()))?;
     let mut pack: Pack =
         serde_json::from_str(&text).with_context(|| format!("parsing {}", file.display()))?;
     pack.dir = file.parent().map(Path::to_path_buf);
     Ok(pack)
+}
+
+/// Refuses a pack whose pages hold a style key this version cannot read
+/// (#670 package 1), before anything is written: a pack is authored, so an
+/// unknown style word is named with its place, as an unknown block type is.
+fn refuse_unread_style(text: &str) -> anyhow::Result<()> {
+    let Ok(pack) = serde_json::from_str::<serde_json::Value>(text) else {
+        return Ok(()); // Not JSON: the typed read below says why.
+    };
+    let mut bad = vec![];
+    for (i, page) in pack["pages"].as_array().into_iter().flatten().enumerate() {
+        for (at, code) in karb_core::site::node::style_problems(&page["doc"]) {
+            let slug = page["slug"].as_str().unwrap_or("");
+            bad.push(format!("page {slug}: /pages/{i}{at}: {code}"));
+        }
+    }
+    anyhow::ensure!(
+        bad.is_empty(),
+        "the pack names a style this version does not have; nothing was written:\n{}",
+        bad.join("\n")
+    );
+    Ok(())
 }
 
 /// Loads a pack for the CLI: a built-in name, or else a path to a directory
@@ -1683,6 +1834,44 @@ mod tests {
             given.fill_str("{{business_name|ما}}/{{city|x}}/{{other|z}}"),
             "تابان|{{city|y}}/شیراز/{{other|z}}"
         );
+    }
+
+    #[test]
+    fn a_file_id_field_gets_the_bare_id_and_other_fields_keep_the_address() {
+        let schema = json!({
+            "type": "object",
+            "properties": {
+                "logo": {"type": ["string", "null"], "pattern": "^[0-9A-Za-z-]{1,64}$", "x-widget": "image_file"},
+                "share": {"type": "string", "x-widget": "image_file"},
+                "photos": {"type": "array", "items": {"$ref": "#/$defs/Photo"}},
+                "cover": {"anyOf": [{"$ref": "#/$defs/Photo"}, {"type": "null"}]},
+                "body": {"type": "string"}
+            },
+            "$defs": {"Photo": {"type": "object", "properties": {
+                "image": {"type": "string", "pattern": "^[0-9A-Za-z-]{1,64}$", "x-widget": "image_file"},
+                "alt": {"type": "string"}
+            }}}
+        });
+        let mut v = json!({
+            "logo": "/media/01A",
+            "share": "/media/01B",
+            "photos": [{"image": "/media/01C", "alt": "/media/01C"}, {"image": "01D", "alt": ""}],
+            "cover": {"image": "/media/01E", "alt": "x"},
+            "body": "/media/01F",
+            "unknown": "/media/01G"
+        });
+        file_ids(&mut v, &schema, &schema);
+        assert_eq!(v["logo"], "01A");
+        assert_eq!(
+            v["share"], "/media/01B",
+            "no pattern: the field holds an address"
+        );
+        assert_eq!(v["photos"][0]["image"], "01C");
+        assert_eq!(v["photos"][0]["alt"], "/media/01C");
+        assert_eq!(v["photos"][1]["image"], "01D", "an id is left as it is");
+        assert_eq!(v["cover"]["image"], "01E");
+        assert_eq!(v["body"], "/media/01F");
+        assert_eq!(v["unknown"], "/media/01G");
     }
 
     #[test]

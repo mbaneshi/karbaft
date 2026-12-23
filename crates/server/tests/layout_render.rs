@@ -875,8 +875,13 @@ async fn a_rail_is_one_named_region_that_scrolls_inside_itself() {
     assert!(body.contains(
         ".l-rail[data-columns=\"1\"]{grid-auto-columns:calc((100% + var(--peek,0px) - 1 * var(--space-gap-stack)) / 1.2)}"
     ));
+    // Tiles that all fit have no arrows: one, or no more than the columns.
+    assert!(body.contains(".l-rail:not(:has(>:nth-child(2)))::scroll-button(*){content:none}"));
+    assert!(body.contains(
+        ".l-rail[data-columns-tablet=\"3\"]:not([data-bleed]):not(:has(>:nth-child(4)))::scroll-button(*){content:none}"
+    ));
     // Contained: the page's measure stays on `main`.
-    assert!(!body.contains("data-bleed") && !body.contains("container-type:inline-size"));
+    assert!(!body.contains(" data-bleed>") && !body.contains("container-type:inline-size"));
 }
 
 #[tokio::test]

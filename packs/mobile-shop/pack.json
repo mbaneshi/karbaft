@@ -435,7 +435,20 @@
         "category": "@phones",
         "price_rial": 315000000,
         "in_stock": true,
-        "photos": [],
+        "photos": [
+          {
+            "image": "media/galaxy-a55-128-1.webp",
+            "alt": "سامسونگ گلکسی A55 با حافظهٔ ۱۲۸ گیگابایت، نمای جلو"
+          },
+          {
+            "image": "media/galaxy-a55-128-2.webp",
+            "alt": "سامسونگ گلکسی A55 با حافظهٔ ۱۲۸ گیگابایت، نمای پشت"
+          },
+          {
+            "image": "media/galaxy-a55-128-3.webp",
+            "alt": "سامسونگ گلکسی A55 با حافظهٔ ۱۲۸ گیگابایت، جلو و پشت کنار هم"
+          }
+        ],
         "description": "صفحه‌نمایش ۶٫۶ اینچی، دوربین ۵۰ مگاپیکسلی و باتری ۵۰۰۰ میلی‌آمپرساعتی.",
         "attributes": [
           {
@@ -476,7 +489,20 @@
         "category": "@phones",
         "price_rial": 365000000,
         "in_stock": true,
-        "photos": [],
+        "photos": [
+          {
+            "image": "media/galaxy-a55-256-1.webp",
+            "alt": "سامسونگ گلکسی A55 با حافظهٔ ۲۵۶ گیگابایت، نمای جلو"
+          },
+          {
+            "image": "media/galaxy-a55-256-2.webp",
+            "alt": "سامسونگ گلکسی A55 با حافظهٔ ۲۵۶ گیگابایت، نمای پشت"
+          },
+          {
+            "image": "media/galaxy-a55-256-3.webp",
+            "alt": "سامسونگ گلکسی A55 با حافظهٔ ۲۵۶ گیگابایت، جلو و پشت کنار هم"
+          }
+        ],
         "description": "همان گلکسی A55 با حافظهٔ بیشتر برای عکس‌ها و فیلم‌ها.",
         "attributes": [
           {
@@ -517,7 +543,20 @@
         "category": "@phones",
         "price_rial": 540000000,
         "in_stock": true,
-        "photos": [],
+        "photos": [
+          {
+            "image": "media/iphone-13-128-1.webp",
+            "alt": "اپل آیفون ۱۳ با حافظهٔ ۱۲۸ گیگابایت، نمای جلو"
+          },
+          {
+            "image": "media/iphone-13-128-2.webp",
+            "alt": "اپل آیفون ۱۳ با حافظهٔ ۱۲۸ گیگابایت، نمای پشت"
+          },
+          {
+            "image": "media/iphone-13-128-3.webp",
+            "alt": "اپل آیفون ۱۳ با حافظهٔ ۱۲۸ گیگابایت، جلو و پشت کنار هم"
+          }
+        ],
         "description": "آیفون ۱۳ با یک سیم‌کارت و باتری سالم؛ جعبه و شارژر اصلی همراه گوشی است.",
         "attributes": [
           {
@@ -558,7 +597,20 @@
         "category": "@phones",
         "price_rial": 920000000,
         "in_stock": false,
-        "photos": [],
+        "photos": [
+          {
+            "image": "media/iphone-15-256-1.webp",
+            "alt": "اپل آیفون ۱۵ با حافظهٔ ۲۵۶ گیگابایت، نمای جلو"
+          },
+          {
+            "image": "media/iphone-15-256-2.webp",
+            "alt": "اپل آیفون ۱۵ با حافظهٔ ۲۵۶ گیگابایت، نمای پشت"
+          },
+          {
+            "image": "media/iphone-15-256-3.webp",
+            "alt": "اپل آیفون ۱۵ با حافظهٔ ۲۵۶ گیگابایت، جلو و پشت کنار هم"
+          }
+        ],
         "description": "آیفون ۱۵ با درگاه Type-C و دوربین ۴۸ مگاپیکسلی.",
         "attributes": [
           {
@@ -599,7 +651,20 @@
         "category": "@phones",
         "price_rial": 125000000,
         "in_stock": true,
-        "photos": [],
+        "photos": [
+          {
+            "image": "media/redmi-note-13-128-1.webp",
+            "alt": "شیائومی ردمی نوت ۱۳ با حافظهٔ ۱۲۸ گیگابایت، نمای جلو"
+          },
+          {
+            "image": "media/redmi-note-13-128-2.webp",
+            "alt": "شیائومی ردمی نوت ۱۳ با حافظهٔ ۱۲۸ گیگابایت، نمای پشت"
+          },
+          {
+            "image": "media/redmi-note-13-128-3.webp",
+            "alt": "شیائومی ردمی نوت ۱۳ با حافظهٔ ۱۲۸ گیگابایت، جلو و پشت کنار هم"
+          }
+        ],
         "description": "گوشی اقتصادی با صفحه‌نمایش امولد و شارژ سریع ۳۳ وات.",
         "attributes": [
           {
@@ -640,7 +705,20 @@
         "category": "@phones",
         "price_rial": 225000000,
         "in_stock": true,
-        "photos": [],
+        "photos": [
+          {
+            "image": "media/poco-x6-pro-256-1.webp",
+            "alt": "شیائومی پوکو X6 پرو با حافظهٔ ۲۵۶ گیگابایت، نمای جلو"
+          },
+          {
+            "image": "media/poco-x6-pro-256-2.webp",
+            "alt": "شیائومی پوکو X6 پرو با حافظهٔ ۲۵۶ گیگابایت، نمای پشت"
+          },
+          {
+            "image": "media/poco-x6-pro-256-3.webp",
+            "alt": "شیائومی پوکو X6 پرو با حافظهٔ ۲۵۶ گیگابایت، جلو و پشت کنار هم"
+          }
+        ],
         "description": "پردازندهٔ پرقدرت برای بازی و صفحه‌نمایش ۱۲۰ هرتزی.",
         "attributes": [
           {
@@ -681,7 +759,16 @@
         "category": "@accessories",
         "price_rial": 2500000,
         "in_stock": true,
-        "photos": [],
+        "photos": [
+          {
+            "image": "media/case-galaxy-a55-1.webp",
+            "alt": "قاب سیلیکونی گلکسی A55، قاب از پشت"
+          },
+          {
+            "image": "media/case-galaxy-a55-2.webp",
+            "alt": "قاب سیلیکونی گلکسی A55، قاب کنار گوشی"
+          }
+        ],
         "description": "قاب نرم و ضدلغزش با لبهٔ برجسته دور دوربین.",
         "attributes": [
           {
@@ -706,7 +793,16 @@
         "category": "@accessories",
         "price_rial": 6900000,
         "in_stock": true,
-        "photos": [],
+        "photos": [
+          {
+            "image": "media/charger-samsung-25w-1.webp",
+            "alt": "شارژر ۲۵ وات سامسونگ، شارژر و کابل"
+          },
+          {
+            "image": "media/charger-samsung-25w-2.webp",
+            "alt": "شارژر ۲۵ وات سامسونگ، کابل جمع‌شده"
+          }
+        ],
         "description": "شارژر دیواری اصلی با کابل Type-C به Type-C.",
         "attributes": [
           {
@@ -731,7 +827,16 @@
         "category": "@accessories",
         "price_rial": 14500000,
         "in_stock": true,
-        "photos": [],
+        "photos": [
+          {
+            "image": "media/redmi-buds-5-1.webp",
+            "alt": "هندزفری بلوتوثی ردمی بادز ۵، هندزفری در قاب شارژ"
+          },
+          {
+            "image": "media/redmi-buds-5-2.webp",
+            "alt": "هندزفری بلوتوثی ردمی بادز ۵، دو گوشی هندزفری"
+          }
+        ],
         "description": "هندزفری بی‌سیم با حذف نویز و تا ۱۰ ساعت پخش با هر بار شارژ.",
         "attributes": [
           {
@@ -756,7 +861,16 @@
         "category": "@accessories",
         "price_rial": 1800000,
         "in_stock": true,
-        "photos": [],
+        "photos": [
+          {
+            "image": "media/glass-iphone-13-1.webp",
+            "alt": "محافظ صفحهٔ شیشه‌ای آیفون ۱۳، محافظ روی صفحهٔ گوشی"
+          },
+          {
+            "image": "media/glass-iphone-13-2.webp",
+            "alt": "محافظ صفحهٔ شیشه‌ای آیفون ۱۳، چند لایهٔ محافظ"
+          }
+        ],
         "description": "شیشهٔ ضدخش تمام‌صفحه؛ نصب در مغازه رایگان است.",
         "attributes": [
           {
@@ -781,7 +895,12 @@
         "category": "@repairs",
         "price_rial": 0,
         "in_stock": true,
-        "photos": [],
+        "photos": [
+          {
+            "image": "media/screen-replacement-1.webp",
+            "alt": "تعویض صفحه‌نمایش گوشی، گوشی با صفحهٔ شکسته و آچار"
+          }
+        ],
         "description": "هزینه به مدل گوشی بستگی دارد؛ برای اطلاع از قیمت تماس بگیرید.",
         "attributes": [
           {
@@ -802,7 +921,12 @@
         "category": "@repairs",
         "price_rial": 0,
         "in_stock": true,
-        "photos": [],
+        "photos": [
+          {
+            "image": "media/battery-replacement-1.webp",
+            "alt": "تعویض باتری گوشی، باتری گوشی و آچار"
+          }
+        ],
         "description": "باتری با سه ماه ضمانت تعویض؛ برای اطلاع از قیمت تماس بگیرید.",
         "attributes": [
           {
