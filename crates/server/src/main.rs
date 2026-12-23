@@ -99,6 +99,11 @@ enum Command {
         #[command(subcommand)]
         command: ContractCommand,
     },
+    /// The site's home: its definition as files (see the home design spec).
+    Home {
+        #[command(subcommand)]
+        command: HomeCommand,
+    },
 }
 
 #[derive(Subcommand)]
@@ -115,6 +120,30 @@ enum ContractCommand {
     Check {
         #[arg(long)]
         against: PathBuf,
+    },
+}
+
+#[derive(Subcommand)]
+enum HomeCommand {
+    /// Write the site's definition into `--dir` as text files made to be
+    /// kept in git: published pages, posts, catalogue and set-up records,
+    /// the site's public settings, published translations and which modules
+    /// are on. No personal data, no draft, no inactive row, no secret, no
+    /// timestamp; the rows of a switched-off module are kept, so switching
+    /// it on again loses nothing. Prints `+`, `~` or `-` and a path per
+    /// file it adds, changes or removes; prints nothing, and writes nothing,
+    /// when the directory already matches. Only the files it owns are
+    /// touched: `.git` and anything else in the directory stay. Links in
+    /// menus and ids inside page documents are not checked yet.
+    Export {
+        #[arg(long)]
+        config: PathBuf,
+        #[arg(long)]
+        dir: PathBuf,
+        /// Say what would change and write no file. The site is still opened
+        /// the normal way, so a newer binary migrates its database.
+        #[arg(long)]
+        dry_run: bool,
     },
 }
 
@@ -599,6 +628,14 @@ async fn main() -> anyhow::Result<()> {
         Command::Pages {
             command: PagesCommand::Unmotion { config, dry_run },
         } => pages_flatten(Config::load(&config)?, dry_run, "unmotion").await,
+        Command::Home {
+            command:
+                HomeCommand::Export {
+                    config,
+                    dir,
+                    dry_run,
+                },
+        } => home_export(Config::load(&config)?, &dir, dry_run).await,
         Command::Pages {
             command: PagesCommand::Unfull { config, dry_run },
         } => pages_flatten(Config::load(&config)?, dry_run, "unfull").await,
@@ -920,6 +957,21 @@ async fn wallet_command(command: WalletCommand) -> anyhow::Result<()> {
             "spent {} {} rial over {} use(s), quantity {}",
             t.capability, t.spent_rial, t.uses, t.quantity
         );
+    }
+    Ok(())
+}
+
+/// `karb home export`: the site's definition as files, into `dir`.
+async fn home_export(config: Config, dir: &Path, dry_run: bool) -> anyhow::Result<()> {
+    let db_file = config.data_dir.join(db::DB_FILE);
+    anyhow::ensure!(db_file.exists(), "no database at {}", db_file.display());
+    let caps = karb_server::app::capabilities(&config)?;
+    let mut modules: Vec<Box<dyn karb_core::module::Module>> =
+        vec![Box::new(karb_core::site::SiteModule)];
+    modules.extend(karb_modules::all());
+    let state = karb_server::app::build_state(config, modules, caps).await?;
+    for change in karb_server::home::export(&state, dir, dry_run).await? {
+        println!("{change}");
     }
     Ok(())
 }
