@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('$lib/api/fleet', async (orig) => {
 	const real = await orig<typeof import('$lib/api/fleet')>();
-	return { ...real, fleetStatus: vi.fn() };
+	return { ...real, fleetStatus: vi.fn(), siteUsageDays: vi.fn() };
 });
 vi.mock('$lib/api/entities', () => ({ listEntities: vi.fn(), createEntity: vi.fn() }));
 
@@ -306,5 +306,44 @@ describe('site list: links, registry, status', () => {
 		render(Page);
 		await screen.findAllByText(FLEET.statusUnknown);
 		expect(screen.getAllByText(FLEET.statusUp)[0].classList.contains('success')).toBe(false);
+	});
+});
+
+describe('what a site uses', () => {
+	const day: api.SiteDay = {
+		day: '2026-12-11',
+		memory_bytes: 10 * 1024 ** 2,
+		memory_most_bytes: 20 * 1024 ** 2,
+		memory_peak_bytes: 64 * 1024 ** 2,
+		memory_high_bytes: 64 * 1024 ** 2,
+		slowed: 3,
+		cpu_used_nsec: 90e9,
+		restarts: 0,
+		data_bytes: 1024 ** 3,
+		database_bytes: 1024 ** 2,
+		warnings: ['memory_slowed']
+	};
+
+	it('says not reported for a host that sends no usage', async () => {
+		set([host()]);
+		render(Page);
+		await screen.findByText('clinic.example.ir');
+		expect(screen.getAllByTestId('no-usage')).toHaveLength(2);
+		expect(screen.queryByTestId('usage')).not.toBeInTheDocument();
+	});
+
+	it('shows the numbers, a plain warning, and the month on request', async () => {
+		const h = host({ today: { clinic: day } });
+		h.report!.sites[0].usage = { memory_bytes: 10 * 1024 ** 2, memory_high_bytes: 64 * 1024 ** 2 };
+		set([h]);
+		vi.mocked(api.siteUsageDays).mockResolvedValue({ days: [day] });
+		render(Page);
+		const use = await screen.findByTestId('usage');
+		expect(use).toHaveTextContent(FLEET.use.warnings.memory_slowed);
+		// A number the host did not send is a dash, not zero.
+		expect(use).toHaveTextContent(`${FLEET.use.disk}: ${FLEET.none}`);
+		await fireEvent.click(screen.getByRole('button', { name: FLEET.use.month }));
+		expect(await screen.findByTestId('days')).toBeInTheDocument();
+		expect(api.siteUsageDays).toHaveBeenCalledWith('arvan-1', 'clinic');
 	});
 });

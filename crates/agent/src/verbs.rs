@@ -134,6 +134,10 @@ pub(crate) struct CtlSite {
     version: Option<String>,
     ready: bool,
     newest_backup: Option<String>,
+    /// Read leniently: a shape this agent does not know costs the site its
+    /// usage, not the host its status.
+    #[serde(default)]
+    usage: Option<serde_json::Value>,
 }
 
 #[derive(Deserialize)]
@@ -313,6 +317,7 @@ pub(crate) async fn build_status(st: &AgentState) -> Option<StatusReport> {
             unit: s.unit,
             version: s.version,
             ready: s.ready,
+            usage: s.usage.and_then(|v| serde_json::from_value(v).ok()),
         })
         .collect();
     let offsite = match &st.cfg.offsite_status {

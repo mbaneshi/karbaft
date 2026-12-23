@@ -6,6 +6,7 @@
 	import { jalali } from '$lib/jalali';
 	import { problemMessage } from '$lib/messages';
 	import { FLEET, ageText, diskText, errorKind } from '$lib/messages/fleet';
+	import SiteUse from './SiteUse.svelte';
 
 	let status = $state<FleetStatus | null>(null);
 	let loadError = $state('');
@@ -144,6 +145,7 @@
 										<th>{FLEET.cols.customer}</th>
 										<th>{FLEET.cols.backup}</th>
 										<th>{FLEET.cols.offsite}</th>
+										<th>{FLEET.cols.use}</th>
 									</tr>
 								</thead>
 								<tbody>
@@ -194,11 +196,13 @@
 												{#if site.newest_backup_at}{jalali(site.newest_backup_at)} ({ageOf(site.newest_backup_at)}){:else}{FLEET.none}{/if}
 											</td>
 											<td>{r.offsite ? (r.offsite.sites.includes(site.site) ? FLEET.has : FLEET.hasNot) : FLEET.none}</td>
+											<td><SiteUse host={h.host_id} {site} today={h.today?.[site.site]} /></td>
 										</tr>
 									{/each}
 								</tbody>
 							</table>
 						</div>
+						{#if r.sites.some((x) => x.usage)}<p class="muted">{FLEET.use.note}</p>{/if}
 					{/if}
 				{/if}
 			</li>

@@ -20,7 +20,30 @@ export const FLEET = {
 		status: 'Status',
 		customer: 'Customer',
 		backup: 'Last backup',
-		offsite: 'Off-server copy'
+		offsite: 'Off-server copy',
+		use: 'Use'
+	},
+	use: {
+		none: 'Not reported',
+		memory: 'Memory',
+		of: 'of',
+		peak: 'most since the last start',
+		cpu: 'Processor today',
+		disk: 'Disk',
+		database: 'database',
+		files: 'files',
+		restarts: 'Automatic restarts today',
+		month: 'Last 31 days',
+		day: 'Day',
+		most: 'Most memory seen',
+		failed: 'Could not be read. Try again.',
+		note: 'Memory includes the file cache. Days are Tehran days. Backups, the web proxy, the shared bot, files on S3 and traffic are not counted.',
+		warnings: {
+			memory_slowed: 'the memory limit slowed the site',
+			memory_peak: 'memory reached its limit',
+			cpu: 'near the processor limit',
+			restarts: 'restarted by itself'
+		} as Record<string, string>
 	},
 	openAdmin: 'Open admin',
 	version: 'Version',

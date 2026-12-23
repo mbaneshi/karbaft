@@ -37,8 +37,8 @@ impl Ops for FakeOps {
 }
 
 const CTL_JSON: &str = r#"[
-  {"site":"alpha","domain":"alpha.example","unit":"active","version":"0.12.0","ready":true,"newest_backup":"karb-20261211T033000Z.db"},
-  {"site":"beta","domain":"beta.example","unit":"failed","version":null,"ready":false,"newest_backup":null,"extra":"ignored"}
+  {"site":"alpha","domain":"alpha.example","unit":"active","version":"0.12.0","ready":true,"newest_backup":"karb-20261211T033000Z.db","usage":{"memory_bytes":1048576,"run":"ab","a_later_field":1}},
+  {"site":"beta","domain":"beta.example","unit":"failed","version":null,"ready":false,"newest_backup":null,"extra":"ignored","usage":{"memory_bytes":"not a number"}}
 ]"#;
 
 fn app_with(cfg: Config, ops: FakeOps) -> Router {
@@ -260,6 +260,11 @@ async fn status_merges_ops_and_offsite() {
     assert!(!beta.ready);
     assert_eq!(beta.version, None);
     assert_eq!(beta.newest_backup_at, None);
+    // Usage passes through; one this agent cannot read is left out.
+    let usage = alpha.usage.as_ref().expect("alpha reports usage");
+    assert_eq!(usage.memory_bytes, Some(1_048_576));
+    assert_eq!(usage.run.as_deref(), Some("ab"));
+    assert_eq!(beta.usage, None);
     let off = r.offsite.expect("offsite present");
     assert_eq!(off.sent_at, "2026-12-11T04:30:12Z");
     assert_eq!(off.sites, vec!["alpha".to_string(), "beta".to_string()]);

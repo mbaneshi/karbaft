@@ -19,6 +19,7 @@
 mod demo;
 mod request;
 mod store;
+mod usage;
 
 pub use demo::{
     CHECK_CAUSE, CheckResult, Demo, DemoRefused, DemoRow, LastCheck, code as demo_code, demo_of,
@@ -29,6 +30,7 @@ pub use request::{
     StopWaiting, Suspend,
 };
 pub use store::{FleetStore, HostRow, RequestRow, SETUP, SqliteFleetStore, active_requests};
+pub use usage::{KEEP_DAYS, MONTH_DAYS, SiteDay, day_of, month, of_day};
 
 use karb_core::sdk::{Entity, Module, ModuleBuilder, Value, anyhow, sqlx};
 use schemars::JsonSchema;
@@ -456,6 +458,7 @@ impl Module for Fleet {
         m.entity::<SiteRequest>();
         m.entity::<Demo>();
         m.setup(store::SETUP);
+        m.setup(usage::SETUP);
         m.setup(demo::SETUP);
         m.command_with(|db| RequestSite { db });
         m.command_with(|db| Accept { db });

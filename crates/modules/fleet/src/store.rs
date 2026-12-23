@@ -69,6 +69,10 @@ impl FleetStore for SqliteFleetStore {
         .bind(json)
         .execute(&self.pool)
         .await?;
+        // The report is stored either way: metering never silences a host.
+        if let Err(e) = crate::usage::record(&self.pool, host_id, at, report).await {
+            tracing::warn!(host = %host_id, error = %e, "fleet usage not counted");
+        }
         Ok(())
     }
 

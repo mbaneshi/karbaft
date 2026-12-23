@@ -1081,6 +1081,25 @@ user: `karb-offsite` writes it `0644` in a `0755` directory
 hashes. A missing file is reported as no offsite; an unreadable or malformed
 one is logged by kind and also reported as no offsite.
 
+### What each site uses (metering)
+
+`karb-ctl status --json` adds a `usage` object to each site; the agent carries it
+in the signed status, and the control room keeps one line per site per day
+(Tehran days) for 400 days. An older host or agent sends none and the panel says
+"not reported". A number that cannot be read is left out, never shown as 0.
+
+| Shown | Comes from | Does not count |
+|---|---|---|
+| memory now, most since the last start | `MemoryCurrent`, `MemoryPeak` of `karb@<site>`: the cgroup, file cache included, not RSS | the backup unit, the proxy, the hub |
+| limit, and "slowed" | `MemoryHigh`; `high` in the cgroup's `memory.events` | |
+| processor today | what `CPUUsageNSec` grew by between reports, against `CPUQuota` | what a run used after its last report before a restart |
+| automatic restarts today | what `NRestarts` grew by | restarts by hand, upgrades |
+| disk, database, files | `du` of the site's data directory; `karb.db` and its WAL; `storage`, `engine`, `themes`, `apps` | backup copies, files on S3 |
+
+Traffic, SMS, AI and wallet use are not in it. All the `du` calls of one status
+share 8 seconds (3 each at most); past that the disk numbers are left out. A host
+whose check-in would pass 64 KiB sends it without `usage`.
+
 ### Outbound mode: the host calls the control room
 
 For a host where a tunnel from the control room does not fit (a host abroad), the

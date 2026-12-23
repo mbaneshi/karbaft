@@ -113,6 +113,10 @@ fn status_report_roundtrips_json() {
             version: Some("0.13.0".into()),
             ready: true,
             newest_backup_at: None,
+            usage: Some(SiteUsage {
+                memory_bytes: Some(1),
+                ..Default::default()
+            }),
         }],
         offsite: Some(OffsiteStatus {
             sent_at: "t".into(),
@@ -151,4 +155,19 @@ fn disk_free_bytes_absent_or_null_is_none_and_zero_stays_zero() {
     assert_eq!(null.disk_free_bytes, None);
     let zero: StatusReport = serde_json::from_str(&base(r#""disk_free_bytes":0,"#)).unwrap();
     assert_eq!(zero.disk_free_bytes, Some(0));
+}
+
+/// An old host sends no `usage`; an old room ignores it. A number that was
+/// not read is not written at all.
+#[test]
+fn usage_is_additive_and_absent_numbers_are_not_zero() {
+    let old = r#"{"site":"a","domain":"d","unit":"u","version":null,"ready":true,"newest_backup_at":null}"#;
+    let s: SiteStatus = serde_json::from_str(old).unwrap();
+    assert_eq!(s.usage, None);
+    assert!(!serde_json::to_string(&s).unwrap().contains("usage"));
+    let u = SiteUsage {
+        cpu_nsec: Some(5),
+        ..Default::default()
+    };
+    assert_eq!(serde_json::to_string(&u).unwrap(), r#"{"cpu_nsec":5}"#);
 }

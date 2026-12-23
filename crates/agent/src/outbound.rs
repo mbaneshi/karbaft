@@ -237,6 +237,19 @@ pub struct Outbound {
     pending: Vec<CommandResult>,
 }
 
+/// The check-in as it is sent. A host with so many sites that their usage no
+/// longer fits sends it without any, so that the room still hears from it.
+fn check_in_bytes(mut body: CheckIn) -> serde_json::Result<Vec<u8>> {
+    let bytes = serde_json::to_vec(&body)?;
+    if bytes.len() <= MAX_CHECKIN_BODY {
+        return Ok(bytes);
+    }
+    for site in &mut body.status.sites {
+        site.usage = None;
+    }
+    serde_json::to_vec(&body)
+}
+
 /// Wait after `failures` failed check-ins in a row: double each time, capped.
 pub fn backoff(base: Duration, failures: u32) -> Duration {
     if failures == 0 {
@@ -304,7 +317,7 @@ impl Outbound {
         };
         body.validate()
             .map_err(|_| anyhow::anyhow!("the check-in is malformed"))?;
-        let bytes = serde_json::to_vec(&body)?;
+        let bytes = check_in_bytes(body)?;
         if bytes.len() > MAX_CHECKIN_BODY {
             bail!("the check-in is larger than the limit");
         }
@@ -425,5 +438,55 @@ impl Outbound {
             }
             delay = jitter(backoff(base, failures));
         }
+    }
+}
+
+#[cfg(test)]
+mod size_tests {
+    use super::*;
+    use karb_fleet_proto::{SiteStatus, SiteUsage, StatusReport};
+
+    fn check_in(sites: usize) -> CheckIn {
+        let site = SiteStatus {
+            site: "a-site-name".into(),
+            domain: "a-site-name.example.ir".into(),
+            unit: "active".into(),
+            version: Some("karb-v0.18.26".into()),
+            ready: true,
+            newest_backup_at: None,
+            usage: Some(SiteUsage {
+                memory_bytes: Some(u64::MAX),
+                memory_peak_bytes: Some(u64::MAX),
+                run: Some("0".repeat(32)),
+                cpu_nsec: Some(u64::MAX),
+                data_bytes: Some(u64::MAX),
+                ..Default::default()
+            }),
+        };
+        CheckIn {
+            protocol: PROTOCOL.into(),
+            agent_version: AGENT_VERSION.into(),
+            host_id: "h".into(),
+            clock_unix: 0,
+            status: StatusReport {
+                protocol: PROTOCOL.into(),
+                agent_version: AGENT_VERSION.into(),
+                host_id: "h".into(),
+                generated_at: "t".into(),
+                disk_free_bytes: None,
+                sites: vec![site; sites],
+                offsite: None,
+            },
+            results: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn usage_is_dropped_only_when_the_check_in_would_not_fit() {
+        let small = check_in_bytes(check_in(3)).unwrap();
+        assert!(String::from_utf8(small).unwrap().contains("\"usage\""));
+        let large = check_in_bytes(check_in(200)).unwrap();
+        assert!(large.len() <= MAX_CHECKIN_BODY);
+        assert!(!String::from_utf8(large).unwrap().contains("\"usage\""));
     }
 }
