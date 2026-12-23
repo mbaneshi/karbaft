@@ -775,6 +775,11 @@ fn render_node<'a>(
         }
         html
     };
+    // A block that writes nothing draws nothing: neither does a container
+    // or a section holding only such blocks.
+    if html.trim().is_empty() {
+        return None;
+    }
     if nested {
         if b.type_ == "form" && b.variant.as_deref() == Some("compact") {
             uses.push(StyleUse::CompactFormInColumn);
@@ -1055,12 +1060,16 @@ pub(crate) async fn render_page_in(
     // The first picture of the page's sections loads at once; the templates
     // mark every one lazy.
     let mut eager_done = false;
+    // A section whose blocks all draw nothing is left out whole, its style
+    // too. A preview (of a changeset, or of a draft) keeps it.
+    let keep_empty = preview || theme.is_some();
+    let mut drawn = vec![];
     let sections: Vec<Value> = page
         .doc
         .sections
         .iter()
-        .map(|s| {
-            surfaces.extend(s.band);
+        .filter_map(|s| {
+            let mark = uses.len();
             let gap = s.gap.map(SpaceStep::name);
             let width = s.width.map(WidthStep::name);
             let (below, from) = (
@@ -1097,13 +1106,19 @@ pub(crate) async fn render_page_in(
                     Value::from_safe_string(html)
                 })
                 .collect();
-            context! {
+            if blocks.is_empty() && !keep_empty {
+                uses.truncate(mark);
+                return None;
+            }
+            surfaces.extend(s.band);
+            drawn.push(s.clone());
+            Some(context! {
                 band => s.band.map(Surface::name),
                 spacing => s.spacing.map(Spacing::name),
                 anchor => &s.anchor,
                 gap, width, hide_below => below, hide_from => from,
                 blocks => blocks,
-            }
+            })
         })
         .collect();
     let resolved = match theme {
@@ -1115,7 +1130,7 @@ pub(crate) async fn render_page_in(
     surfaces.extend(page.doc.blocks().filter_map(|b| b.style?.surface));
     let mut page_css = crate::style::node_css(&resolved.scales(), &uses);
     page_css += &crate::style::schemes_css(&resolved, &surfaces);
-    page_css += &crate::style::joins_css(&resolved.scales(), &page.doc.sections);
+    page_css += &crate::style::joins_css(&resolved.scales(), &drawn);
     let (site, theme) = base_ctx_in(state, Some(&resolved), site_draft, pl).await;
     let page_css = Value::from_safe_string(page_css);
     match state.renderer.render(
