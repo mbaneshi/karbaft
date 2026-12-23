@@ -92,7 +92,7 @@ impl Entity for Product {
     const TITLE_FIELD: &'static str = "name";
     const PUBLIC: Option<PublicRule> = Some(PublicRule {
         flag: Some("published"),
-        through: &[],
+        through: &["category"],
         fields: &[
             "category",
             "code",

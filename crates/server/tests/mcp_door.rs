@@ -625,6 +625,29 @@ async fn one_of_each(t: &T) -> String {
     body["id"].as_str().unwrap().to_owned()
 }
 
+/// As on the shop's own pages: a published product is public only while its
+/// category is published.
+#[tokio::test]
+async fn hiding_a_category_hides_its_products_from_a_key() {
+    let t = setup().await;
+    let (_, key) = new_key(&t).await;
+    let (category, product) = a_product(&t, "چای").await;
+    assert_eq!(found(&t, &key).await, ["چای"]);
+
+    let hide = r#"UPDATE shop_shop_category
+                  SET data = json_set(data, '$.published', json('false')) WHERE id = ?"#;
+    let done = sqlx::query(hide)
+        .bind(&category)
+        .execute(&t.state.pool)
+        .await
+        .unwrap();
+    assert_eq!(done.rows_affected(), 1);
+
+    assert!(found(&t, &key).await.is_empty());
+    let body = tool(&t, &key, "shop_product__read", json!({"id": product})).await;
+    assert_eq!(body["result"]["isError"], true, "{body}");
+}
+
 /// A key made with no choice about unpublished records, as every key made
 /// before the choice existed.
 #[tokio::test]

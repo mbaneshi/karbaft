@@ -236,13 +236,7 @@ impl Entity for Service {
     const PUBLIC: Option<PublicRule> = Some(PublicRule {
         flag: Some("active"),
         through: &[],
-        fields: &[
-            "name",
-            "description",
-            "duration_min",
-            "price_text",
-            "price_rial",
-        ],
+        fields: &["name", "description", "duration_min", "price_text"],
     });
     fn check(data: &Value) -> Vec<(String, String)> {
         match data.get("duration_min").and_then(Value::as_u64) {
