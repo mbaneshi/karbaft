@@ -2,6 +2,7 @@
 	import { approveChangeset, previewUrl, rejectChangeset } from '$lib/api/agent';
 	import { NETWORK_ERROR, Problem } from '$lib/api';
 	import { AGENT } from '$lib/messages/agent';
+	import { PAGE_CONVERSATION } from '$lib/messages/pageConversation';
 	import { UI } from '$lib/messages/ui';
 	import { problemMessage } from '$lib/messages';
 	import { Badge, Button, Link, Ltr } from '$lib/components';
@@ -13,8 +14,15 @@
 	let {
 		changeset,
 		ondecided,
-		previewLink = true
-	}: { changeset: ChangesetView; ondecided?: (status: string) => void; previewLink?: boolean } = $props();
+		previewLink = true,
+		onpreview
+	}: {
+		changeset: ChangesetView;
+		ondecided?: (status: string) => void;
+		previewLink?: boolean;
+		/** Given: a button beside approve and refuse opens the screen's own preview. */
+		onpreview?: () => void;
+	} = $props();
 
 	let status = $state('');
 	let failure = $state('');
@@ -221,9 +229,10 @@
 	{:else if current === 'rejected'}
 		<p class="muted">{AGENT.rejected}</p>
 	{:else}
-		<div class="actions">
+		<div class="actions" class:three={!!onpreview}>
 			<Button variant="primary" disabled={busy} onclick={() => decide('approve')}>{AGENT.approve}</Button>
 			<Button variant="quiet" disabled={busy} onclick={() => decide('reject')}>{AGENT.reject}</Button>
+			{#if onpreview}<Button onclick={onpreview}>{PAGE_CONVERSATION.openProposal}</Button>{/if}
 		</div>
 	{/if}
 </article>
@@ -289,5 +298,14 @@
 		display: flex;
 		flex-wrap: wrap;
 		gap: var(--space-gap-inline);
+	}
+	/* Approve, refuse and see it stay in one row on a narrow phone; the touch height is the kit's. */
+	@media (max-width: 24rem) {
+		.actions.three {
+			gap: 0.25rem;
+		}
+		.actions.three :global(.btn) {
+			padding-inline: 0.625rem;
+		}
 	}
 </style>

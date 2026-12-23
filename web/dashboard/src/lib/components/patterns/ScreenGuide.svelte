@@ -8,7 +8,7 @@
 	 * that address. `shown` is the line the page header already shows: the
 	 * guide does not repeat it.
 	 */
-	let { path, text, shown }: { path: string; text: ScreenGuideText; shown?: string } = $props();
+	let { path, text, shown, folded = false }: { path: string; text: ScreenGuideText; shown?: string; folded?: boolean } = $props();
 
 	const key = $derived(`karb.guide.${path}`);
 	function seen(k: string): boolean {
@@ -20,7 +20,8 @@
 	}
 	/** The choice made on this mount; `null` until the user chooses. */
 	let chosen = $state<{ key: string; open: boolean } | null>(null);
-	const open = $derived(chosen?.key === key ? chosen.open : !seen(key));
+	/** `folded`: the screen is in use, so the guide is one line until it is asked for. Nothing is remembered for that. */
+	const open = $derived(chosen?.key === key ? chosen.open : !folded && !seen(key));
 
 	function set(next: boolean) {
 		chosen = { key, open: next };
