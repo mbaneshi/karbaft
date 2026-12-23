@@ -209,18 +209,33 @@ async fn the_folded_menu_holds_each_link_once_inside_the_disclosure() {
         let panel = &nav[nav.find("<details class=\"site-fold\"").unwrap()..];
         for href in ["href=\"/services\"", "href=\"/nobat\""] {
             assert_eq!(nav.matches(href).count(), 1, "{nav}");
-            assert!(panel.contains(href), "{nav}");
         }
+        // A short header button stays beside the toggle; the rest is inside.
+        assert!(panel.contains("href=\"/services\""), "{nav}");
+        assert!(!panel.contains("href=\"/nobat\""), "{nav}");
         assert!(panel.contains("<span>منو</span>"), "{nav}");
-        assert!(
-            nav.find("data-mode-switch").unwrap() < nav.find("<details").unwrap(),
-            "{nav}"
-        );
+        assert!(panel.contains("data-mode-switch"), "{nav}");
         assert_eq!(
             html.matches("<script").count(),
             never.matches("<script").count()
         );
     }
+}
+
+#[tokio::test]
+async fn a_long_header_button_goes_into_the_menu_and_a_lone_short_one_needs_no_menu() {
+    let t = setup().await;
+    let chrome = |label: &str| json!({"menu": [{"label": "خدمات", "href": "/services"}], "header_cta_label": label, "header_cta_href": "/nobat"});
+    t.save(json!({"fold_menu": true}), 0).await.unwrap();
+    t.save_group("chrome", chrome("درخواست وقت مشاوره"), 0)
+        .await
+        .unwrap();
+    let html = t.html().await;
+    let nav = header(&html);
+    assert!(
+        nav.find("<details").unwrap() < nav.find("href=\"/nobat\"").unwrap(),
+        "{nav}"
+    );
 }
 
 #[tokio::test]

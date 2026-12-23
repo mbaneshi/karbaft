@@ -197,10 +197,13 @@ test('with the menu folded, the header is one row at 360 and nothing overflows',
 	const brand = await box(page, 'nav.site-nav .brand');
 	expect(bar.height).toBeLessThan(brand.height + 24);
 	const button = await box(page, '.fold-toggle');
-	const mode = await box(page, '.mode-switch');
-	// Brand, switch, button from the inline start (right to left here), none on top of another.
-	expect(mode.x + mode.width).toBeLessThanOrEqual(brand.x + 0.5);
-	expect(button.x + button.width).toBeLessThanOrEqual(mode.x + 0.5);
+	const action = await box(page, 'nav.site-nav > .btn');
+	// Name, the one action, the menu button, from the inline start (right to left
+	// here), none on top of another, and the name keeps room to be read.
+	expect(action.x + action.width).toBeLessThanOrEqual(brand.x + 0.5);
+	expect(button.x + button.width).toBeLessThanOrEqual(action.x + 0.5);
+	expect(action.height).toBeGreaterThanOrEqual(44);
+	expect(brand.width).toBeGreaterThanOrEqual(100);
 	expect(button.height).toBeGreaterThanOrEqual(44);
 	expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
 	expect(external).toEqual([]);
@@ -215,8 +218,17 @@ for (const mode of ['light', 'dark'] as const)
 		await toggle(page).focus();
 		await page.keyboard.press('Enter');
 		await expect(link).toBeVisible();
-		// The header button is as wide as the panel.
-		expect((await box(page, '.site-menu .btn')).width).toBeCloseTo((await box(page, '.site-menu')).width, 0);
+		// Name and state, as a screen reader gets them.
+		await expect(nav(page)).toMatchAriaSnapshot(`
+			- navigation "منوی اصلی":
+			  - link
+			  - link "نوبت بگیرید"
+			  - group: منو
+			  - link "خانه"
+		`);
+		// The focus ring is drawn on the menu button.
+		await toggle(page).focus();
+		expect(await toggle(page).evaluate((e) => getComputedStyle(e).outlineStyle)).toBe('solid');
 		await expect(page).toHaveScreenshot(`menu-open-360-${mode}.png`);
 		const axe = await new AxeBuilder({ page }).include('nav.site-nav').analyze();
 		expect(axe.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target).join(' ')}`)).toEqual([]);
@@ -256,7 +268,7 @@ test("the header button's words are readable in the open menu, three brands, lig
 		for (const mode of ['light', 'dark'] as const) {
 			const { page, context } = await open(browser, '/', 360, mode);
 			await toggle(page).click();
-			expect(await contrast(page, '.site-menu .btn'), `${id} ${mode}`).toBeGreaterThanOrEqual(4.5);
+			expect(await contrast(page, 'nav.site-nav > .btn'), `${id} ${mode}`).toBeGreaterThanOrEqual(4.5);
 			await context.close();
 		}
 	}
