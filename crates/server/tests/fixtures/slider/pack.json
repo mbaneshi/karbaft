@@ -32,7 +32,8 @@
                       "scrim": "strong",
                       "height": "tall",
                       "align": "end",
-                      "pad": "l"
+                      "pad": "l",
+                      "justify": "end"
                     },
                     "children": [
                       {
@@ -71,7 +72,8 @@
                       "surface": "blend-1",
                       "height": "tall",
                       "align": "end",
-                      "pad": "l"
+                      "pad": "l",
+                      "justify": "end"
                     },
                     "children": [
                       {

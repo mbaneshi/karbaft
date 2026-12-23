@@ -202,6 +202,10 @@ async fn the_slider_rules_peek_without_arrows_dots_where_drawn_and_nothing_moves
         "{css}"
     );
     assert!(css.contains("::scroll-marker:target-current"), "{css}");
+    assert!(
+        css.contains(r#"@supports selector(::scroll-button(*)){.l-rail[data-variant="slider"]{scrollbar-width:none}}"#),
+        "{css}"
+    );
     // Smooth scrolling only where movement is allowed; nothing moves by itself.
     assert!(css.contains("@media (prefers-reduced-motion:no-preference){.l-rail[data-variant=\"slider\"]{scroll-behavior:smooth}}"), "{css}");
     assert!(
