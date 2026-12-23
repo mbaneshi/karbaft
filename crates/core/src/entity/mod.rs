@@ -917,6 +917,17 @@ async fn checked_new(
     let lang = ctx.lang.unwrap_or(base);
     let foreign = crate::settings::foreign_phones_in(tx).await?;
     let data = def.validate(data, lang, foreign)?;
+    // `pt` is a language's address. A page stored under it before then stays
+    // editable; a new one is refused.
+    if def.type_ == "page" && data["slug"] == "pt" {
+        let mut errors = FieldErrors::default();
+        errors.insert(
+            "/data/slug".to_owned(),
+            "slug".to_owned(),
+            "this address belongs to a language".to_owned(),
+        );
+        return Err(CommandError::Invalid(errors));
+    }
     check_refs(tx, def, &data, None).await?;
     Ok((data, lang, base))
 }

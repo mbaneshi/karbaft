@@ -28,7 +28,7 @@
 <form class="lead" method="post" action="/u/sign-in">
 <div class="hp" aria-hidden="true"><input type="text" name="website" value="" tabindex="-1" autocomplete="off"></div>
 <input type="hidden" name="next" value="{{ next }}">
-<label>{{ t("member_phone") }}<input type="tel" name="phone" inputmode="tel" dir="ltr" maxlength="20" required autocomplete="tel" placeholder="09xxxxxxxxx" autofocus{% if error %} aria-invalid="true" aria-describedby="member-error"{% endif %}></label>
+<label>{{ t("member_phone") }}<input type="tel" name="phone" inputmode="tel" dir="ltr" maxlength="20" required autocomplete="tel" placeholder="{{ "+351 912 345 678" if site.lang == "pt" else "09xxxxxxxxx" }}" autofocus{% if error %} aria-invalid="true" aria-describedby="member-error"{% endif %}></label>
 <button type="submit">{{ t("member_send_code") }}</button>
 </form>
 {% if site.privacy_page %}<p class="muted">{{ privacy }}</p>{% endif %}

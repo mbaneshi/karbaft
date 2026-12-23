@@ -161,8 +161,8 @@ pub async fn layout_on_in(conn: &mut SqliteConnection) -> anyhow::Result<bool> {
         .unwrap_or(false))
 }
 
-/// Whether the site has a second language switched on: phone fields then
-/// also take an international number (ADR 0028, slice 2c).
+/// Whether phone fields also take an international number: the site has a
+/// second language switched on (ADR 0028, slice 2c), or it is Portuguese.
 pub async fn foreign_phones_in(conn: &mut SqliteConnection) -> anyhow::Result<bool> {
     let row: Option<String> =
         sqlx::query_scalar(r#"SELECT value FROM settings WHERE "group" = 'languages'"#)
@@ -170,7 +170,7 @@ pub async fn foreign_phones_in(conn: &mut SqliteConnection) -> anyhow::Result<bo
             .await?;
     Ok(row
         .and_then(|v| serde_json::from_str::<Value>(&v).ok())
-        .and_then(|v| v.get("enabled")?.as_array().map(|a| !a.is_empty()))
+        .map(|v| v["base"] == "pt" || v["enabled"].as_array().is_some_and(|a| !a.is_empty()))
         .unwrap_or(false))
 }
 

@@ -31,7 +31,7 @@ use axum::{
     response::{Html, IntoResponse, Response},
     routing::{get, post},
 };
-use chrono::{DateTime, Datelike, Duration, NaiveDate, Utc};
+use chrono::{DateTime, Duration, NaiveDate, Utc};
 use karb_core::text::Lang;
 use karb_core::{
     auth::{Actor, ActorKind},
@@ -39,6 +39,7 @@ use karb_core::{
     command::{CommandError, FieldErrors},
     ctx::Ctx,
     jalali::{day_label, latin_digits, persian_digits},
+    portuguese,
     site::{Block, Page},
     types::phone::normalize_ir_mobile,
 };
@@ -428,7 +429,7 @@ pub(crate) async fn block_view(
         services => Value::from(Serde(&services)),
         providers => Value::from(Serde(&out["providers"])),
         any_provider => out["any_provider"].as_bool().unwrap_or(false),
-        provider_question => out["provider_question"].as_str().unwrap_or(w("bk_who")),
+        provider_question => out["provider_question"].as_str().filter(|q| !q.is_empty()).unwrap_or(w("bk_who")),
         days => Value::from(Serde(&days)),
         slots => Value::from(Serde(&slots)),
         empty_note => out["empty_note"].as_bool().unwrap_or(true),
@@ -958,36 +959,8 @@ struct Summary {
 /// A `YYYY-MM-DD` day as a page that is not Persian shows it: in words on a
 /// Portuguese one, unchanged elsewhere.
 fn plain_day(date: &str) -> String {
-    const WEEKDAYS: [&str; 7] = [
-        "segunda-feira",
-        "terça-feira",
-        "quarta-feira",
-        "quinta-feira",
-        "sexta-feira",
-        "sábado",
-        "domingo",
-    ];
-    const MONTHS: [&str; 12] = [
-        "janeiro",
-        "fevereiro",
-        "março",
-        "abril",
-        "maio",
-        "junho",
-        "julho",
-        "agosto",
-        "setembro",
-        "outubro",
-        "novembro",
-        "dezembro",
-    ];
     match NaiveDate::parse_from_str(date, "%Y-%m-%d") {
-        Ok(d) if cur() == Lang::Pt => format!(
-            "{}, {} de {}",
-            WEEKDAYS[d.weekday().num_days_from_monday() as usize],
-            d.day(),
-            MONTHS[d.month0() as usize]
-        ),
+        Ok(d) if cur() == Lang::Pt => portuguese::weekday_day(d),
         _ => date.to_owned(),
     }
 }
@@ -996,7 +969,7 @@ fn plain_day(date: &str) -> String {
 /// Portuguese one.
 fn plain_time(hm: String) -> String {
     match cur() {
-        Lang::Pt => hm.replacen(':', "h", 1),
+        Lang::Pt => portuguese::time(&hm),
         _ => hm,
     }
 }

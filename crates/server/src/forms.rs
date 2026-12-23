@@ -274,12 +274,23 @@ pub(crate) async fn rate_limited(state: &AppState, client: &str) -> Option<Respo
     if state.intake_limiter.allow(client, state.clock.now()) {
         return None;
     }
+    let (title, message) = if state.live.base() == Lang::Pt {
+        (
+            "Demasiadas tentativas",
+            "Demasiadas tentativas; volte a tentar dentro de alguns minutos.",
+        )
+    } else {
+        (
+            "تلاش‌ها زیاد بود",
+            "تلاش‌ها زیاد بود؛ چند دقیقه بعد دوباره امتحان کنید.",
+        )
+    };
     let mut res = notice(
         state,
         StatusCode::TOO_MANY_REQUESTS,
         "intake.rate_limited",
-        "تلاش‌ها زیاد بود",
-        "تلاش‌ها زیاد بود؛ چند دقیقه بعد دوباره امتحان کنید.",
+        title,
+        message,
     )
     .await;
     res.headers_mut()
