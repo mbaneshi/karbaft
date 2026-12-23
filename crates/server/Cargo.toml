@@ -77,7 +77,7 @@ serde_json = "1.0.154"
 sha2 = "0.11.3"
 sqlx = { version = "0.9.1", default-features = false, features = ["sqlite"] }
 async-trait = "0.1.92"
-tokio = { version = "1.54.1", features = ["rt-multi-thread", "macros", "signal", "sync", "time", "fs", "io-util"] }
+tokio = { version = "1.54.1", features = ["rt-multi-thread", "macros", "signal", "sync", "time", "fs", "io-util", "net"] }
 toml = "1.2.3"
 url = "2.5.9"
 tracing = "0.1.44"

@@ -1,9 +1,11 @@
 //! The call of a signed notice (module mcp).
 //!
-//! **Guarantees.** A notice goes over `https` only, to a public address: the
-//! name is looked up at every delivery, every address it gives must be
-//! public, the connection is made to those addresses and no other, and no
-//! redirect is followed. The body is the event's name and ids, signed with
+//! **Guarantees.** A notice goes over `https` on port 443 only, to a public
+//! address that is not this site's: the name is looked up at every delivery,
+//! every address it gives must pass, the connection is made to those
+//! addresses and no other, no redirect is followed, and lookup and call
+//! together end within ten seconds. Nothing is sent for a person who may no
+//! longer manage addresses. The body is the event's name and ids, signed with
 //! the address's secret.
 //!
 //! `X-Karb-Signature: sha256=<hex>` is the HMAC-SHA256, under the secret, of
@@ -12,8 +14,9 @@
 use crate::app::AppState;
 use crate::supervise::supervise_on;
 use async_trait::async_trait;
+use futures_util::future::join_all;
 use hmac::{Hmac, KeyInit, Mac};
-use karb_core::auth::Actor;
+use karb_core::auth::{self, Actor, ActorKind};
 use karb_core::command::CommandError;
 use karb_core::ctx::Ctx;
 use serde_json::{Value, json};
@@ -47,6 +50,8 @@ pub fn is_public(ip: IpAddr) -> bool {
                 || v4.is_broadcast()
                 || v4.is_multicast()
                 || v4.is_documentation()
+                // The old relay block.
+                || (a == 192 && b == 88 && c == 99)
                 || a == 0
                 || a >= 240
                 // Shared address space, benchmarking and protocol blocks.
@@ -61,33 +66,69 @@ pub fn is_public(ip: IpAddr) -> bool {
             (first & 0xe000) == 0x2000
                 && first != 0x2002
                 && !(first == 0x2001 && matches!(v6.segments()[1], 0 | 0x0db8))
+                && !(first == 0x3fff && v6.segments()[1] & 0xf000 == 0)
         }
     }
 }
 
+/// Whether `ip` is one of this machine's own addresses: the system would
+/// send to it from that same address. Nothing is sent to find out.
+async fn on_this_machine(ip: IpAddr) -> bool {
+    let any: IpAddr = match ip {
+        IpAddr::V4(_) => std::net::Ipv4Addr::UNSPECIFIED.into(),
+        IpAddr::V6(_) => std::net::Ipv6Addr::UNSPECIFIED.into(),
+    };
+    let Ok(socket) = tokio::net::UdpSocket::bind((any, 0)).await else {
+        return false;
+    };
+    socket.connect((ip, 443)).await.is_ok()
+        && socket.local_addr().is_ok_and(|local| local.ip() == ip)
+}
+
+/// A host name as compared with the site's own: `www.` makes no other site.
+fn name(host: &str) -> String {
+    let host = host.trim_end_matches('.').to_ascii_lowercase();
+    host.strip_prefix("www.").unwrap_or(&host).to_owned()
+}
+
 /// The real call.
-pub struct Https;
+pub struct Https {
+    /// The site's own host name, never called.
+    pub own: String,
+}
 
 impl Https {
-    /// The host of an `https` address and the public addresses it leads to.
-    async fn target(url: &str) -> Option<(String, Vec<SocketAddr>)> {
+    /// The host of an `https` address and the addresses it leads to, when all
+    /// of them may be called.
+    async fn target(&self, url: &str) -> Option<(String, Vec<SocketAddr>)> {
         let url = url::Url::parse(url).ok()?;
         if url.scheme() != "https" || !url.username().is_empty() || url.password().is_some() {
             return None;
         }
-        let port = url.port_or_known_default()?;
+        if url.port_or_known_default()? != 443 {
+            return None;
+        }
         let host = url.host_str()?.to_owned();
         let bare = host.trim_start_matches('[').trim_end_matches(']');
-        let found: Vec<SocketAddr> = tokio::net::lookup_host((bare, port)).await.ok()?.collect();
-        let all_public = !found.is_empty() && found.iter().all(|a| is_public(a.ip()));
-        all_public.then_some((host, found))
+        if name(bare) == name(&self.own) {
+            return None;
+        }
+        let found: Vec<SocketAddr> = tokio::net::lookup_host((bare, 443)).await.ok()?.collect();
+        if found.is_empty() {
+            return None;
+        }
+        // The site's own name is not looked up: behind a shared front, another
+        // customer's receiver has the same addresses.
+        for a in &found {
+            if !is_public(a.ip()) || on_this_machine(a.ip()).await {
+                return None;
+            }
+        }
+        Some((host, found))
     }
-}
 
-#[async_trait]
-impl Sender for Https {
-    async fn send(&self, notice: &Notice) -> bool {
-        let Some((host, addrs)) = Https::target(&notice.url).await else {
+    async fn call(&self, notice: &Notice) -> bool {
+        let Some((host, addrs)) = self.target(&notice.url).await else {
             return false;
         };
         let client = reqwest::Client::builder()
@@ -95,7 +136,6 @@ impl Sender for Https {
             .no_proxy()
             .redirect(reqwest::redirect::Policy::none())
             .resolve_to_addrs(&host, &addrs)
-            .timeout(Duration::from_secs(10))
             .build();
         let Ok(client) = client else {
             return false;
@@ -106,6 +146,15 @@ impl Sender for Https {
         }
         // Only the status is read; the answer's body is not.
         request.send().await.is_ok_and(|r| r.status().is_success())
+    }
+}
+
+#[async_trait]
+impl Sender for Https {
+    async fn send(&self, notice: &Notice) -> bool {
+        tokio::time::timeout(Duration::from_secs(10), self.call(notice))
+            .await
+            .unwrap_or(false)
     }
 }
 
@@ -139,14 +188,26 @@ fn signed(next: &Value, timestamp: i64) -> Option<Notice> {
     })
 }
 
-/// Takes one due delivery and makes it; whether there was one.
+/// Whether the person who added an address may still manage one, as an
+/// access key's person is checked.
+async fn still_may(state: &AppState, user_id: &str) -> Result<bool, CommandError> {
+    let user = auth::user_by_id(&state.pool, user_id)
+        .await
+        .map_err(CommandError::Other)?;
+    Ok(user.is_some_and(|u| u.kind == ActorKind::Human && u.can("mcp:manage")))
+}
+
+/// One pass: at most one due delivery per address and four addresses, called
+/// at once, so a slow address holds back its own and no other's. Whether there was any.
 pub async fn deliver_once(state: &AppState, sender: &dyn Sender) -> Result<bool, CommandError> {
     if !state.modules.is_enabled("mcp") {
         return Ok(false);
     }
     // Looked at first, so an idle site writes nothing.
     let due: Option<i64> = sqlx::query_scalar(
-        "SELECT 1 FROM mcp_delivery WHERE state = 'queued' AND next_at <= ? LIMIT 1",
+        "SELECT 1 FROM mcp_delivery d JOIN mcp_notice n ON n.id = d.notice_id \
+         AND n.removed_at IS NULL AND n.off IS NULL \
+         WHERE d.state = 'queued' AND d.next_at <= ? LIMIT 1",
     )
     .bind(karb_core::clock::to_db(state.clock.now()))
     .fetch_optional(&state.pool)
@@ -166,28 +227,51 @@ pub async fn deliver_once(state: &AppState, sender: &dyn Sender) -> Result<bool,
         .commands
         .run(&ctx, "mcp.notice.claim", json!({}))
         .await?;
-    let next = &out["next"];
-    let Some(id) = next["id"].as_str() else {
-        return Ok(false);
-    };
-    let taken = match signed(next, state.clock.now().timestamp()) {
-        Some(notice) => sender.send(&notice).await,
-        None => false,
-    };
-    state
-        .commands
-        .run(&ctx, "mcp.notice.finish", json!({"id": id, "taken": taken}))
-        .await?;
-    Ok(true)
+    let mut calls = Vec::new();
+    for next in out["due"].as_array().into_iter().flatten() {
+        let Some(id) = next["id"].as_str() else {
+            continue;
+        };
+        let may = still_may(state, next["user_id"].as_str().unwrap_or_default()).await?;
+        let notice = may
+            .then(|| signed(next, state.clock.now().timestamp()))
+            .flatten();
+        calls.push(async move {
+            let taken = match &notice {
+                Some(notice) => sender.send(notice).await,
+                None => false,
+            };
+            (id, taken, !may)
+        });
+    }
+    let any = !calls.is_empty();
+    for (id, taken, no_access) in join_all(calls).await {
+        state
+            .commands
+            .run(
+                &ctx,
+                "mcp.notice.finish",
+                json!({"id": id, "taken": taken, "no_access": no_access}),
+            )
+            .await?;
+    }
+    Ok(any)
 }
 
 pub(crate) fn spawn(state: &AppState) {
     let state_ = state.clone();
+    let own = state
+        .config
+        .base_url
+        .host_str()
+        .unwrap_or_default()
+        .to_owned();
     supervise_on(&state.tasks, "notice-delivery", move || {
         let state = state_.clone();
+        let sender = Https { own: own.clone() };
         async move {
             loop {
-                match deliver_once(&state, &Https).await {
+                match deliver_once(&state, &sender).await {
                     Ok(true) => continue,
                     Ok(false) => {}
                     Err(e) => {
@@ -229,6 +313,8 @@ mod tests {
             "2002:7f00:1::1",
             "2001:db8::1",
             "ff02::1",
+            "192.88.99.1",
+            "3fff::1",
         ] {
             assert!(!is_public(inside.parse().unwrap()), "{inside}");
         }
@@ -239,14 +325,21 @@ mod tests {
 
     #[tokio::test]
     async fn a_name_that_leads_inside_or_plain_http_is_not_called() {
+        let site = Https {
+            own: "site.example".to_owned(),
+        };
         for url in [
             "http://example.com/hook",
             "https://localhost/hook",
             "https://127.0.0.1/hook",
             "https://[::1]/hook",
             "https://user:pw@1.1.1.1/hook",
+            "https://1.1.1.1:8443/hook",
+            "https://Site.Example./hook",
+            "https://www.site.example/hook",
         ] {
-            assert!(Https::target(url).await.is_none(), "{url}");
+            assert!(site.target(url).await.is_none(), "{url}");
         }
+        assert!(site.target("https://1.1.1.1:443/hook").await.is_some());
     }
 }

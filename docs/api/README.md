@@ -103,8 +103,12 @@ def genuine(secret, timestamp, body, signature):
 `timestamp` is the `X-Karb-Timestamp` header, `signature` is
 `X-Karb-Signature`, `body` is the raw bytes.
 
-- The address must be `https` and public; private and local addresses are not
-  called, and redirects are not followed.
+- The address must be `https` on port 443 and public; private and local
+  addresses and the site's own are not called, and redirects are not followed.
 - Answer with a `2xx` status within 10 seconds. Otherwise the site tries again
   after 1 minute, 5 minutes, 30 minutes, 2 hours and 12 hours, then gives up.
+  After 20 failed calls in a row the address is switched off; the list says so
+  (`off`), and you add it again.
+- Nothing is sent once the person who added the address may no longer manage
+  addresses.
 - The same notice can arrive twice; `delivery_id` tells you.

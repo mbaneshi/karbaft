@@ -4,6 +4,7 @@
 
 use async_trait::async_trait;
 use hmac::{Hmac, KeyInit, Mac};
+use karb_core::auth::create_user;
 use karb_core::auth::{Actor, ActorKind};
 use karb_core::config::Config;
 use karb_core::ctx::Ctx;
@@ -34,11 +35,20 @@ fn far(takes: bool) -> Far {
     }
 }
 
+/// The person whose addresses these are: a real user, so they may still
+/// manage them when a delivery is made.
+async fn owner_id(s: &AppState) -> String {
+    sqlx::query_scalar("SELECT id FROM users WHERE username = 'owner'")
+        .fetch_one(&s.pool)
+        .await
+        .unwrap()
+}
+
 async fn run(s: &AppState, kind: ActorKind, name: &str, input: Value) -> Value {
     let ctx = Ctx {
         lang: None,
         actor: Actor {
-            sub: "owner-1".into(),
+            sub: owner_id(s).await,
             username: "owner".into(),
             perms: vec!["*:*".into()],
             kind,
@@ -58,6 +68,10 @@ async fn settle(s: &AppState) {
 async fn site() -> (AppState, tempfile::TempDir) {
     let dir = tempfile::tempdir().unwrap();
     let (_, state) = build_app(Config::minimal(dir.path())).await.unwrap();
+    let password = format!("pw-{}-notices", std::process::id());
+    create_user(&state.pool, "owner", &password, "admin")
+        .await
+        .unwrap();
     settle(&state).await;
     (state, dir)
 }
@@ -147,4 +161,46 @@ async fn a_failed_call_waits_and_a_removed_address_gets_nothing() {
     let up = far(true);
     assert!(!deliver_once(&s, &up).await.unwrap());
     assert!(up.got.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn nothing_leaves_for_a_person_who_may_no_longer_manage_addresses() {
+    let (s, _d) = site().await;
+    address(&s).await;
+    lead(&s).await;
+    settle(&s).await;
+    sqlx::query("DELETE FROM user_roles WHERE user_id = ?")
+        .bind(owner_id(&s).await)
+        .execute(&s.pool)
+        .await
+        .unwrap();
+    let up = far(true);
+    assert!(deliver_once(&s, &up).await.unwrap());
+    assert!(up.got.lock().unwrap().is_empty());
+    let listed = run(&s, ActorKind::Human, "mcp.notice.list", json!({})).await;
+    assert_eq!(listed["notices"][0]["off"], "no_access");
+}
+
+#[tokio::test]
+async fn a_pass_takes_one_per_address_and_too_many_failures_switch_it_off() {
+    let (s, _d) = site().await;
+    address(&s).await;
+    lead(&s).await;
+    lead(&s).await;
+    settle(&s).await;
+    let down = far(false);
+    assert!(deliver_once(&s, &down).await.unwrap());
+    assert_eq!(down.got.lock().unwrap().len(), 1);
+    for _ in 0..25 {
+        sqlx::query("UPDATE mcp_delivery SET next_at = '2000-01-01T00:00:00.000Z'")
+            .execute(&s.pool)
+            .await
+            .unwrap();
+        lead(&s).await;
+        settle(&s).await;
+        deliver_once(&s, &down).await.unwrap();
+    }
+    assert_eq!(down.got.lock().unwrap().len(), 20);
+    let listed = run(&s, ActorKind::Human, "mcp.notice.list", json!({})).await;
+    assert_eq!(listed["notices"][0]["off"], "failures");
 }

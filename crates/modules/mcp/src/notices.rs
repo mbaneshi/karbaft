@@ -17,7 +17,7 @@ use rand::Rng;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use crate::{EventInput, to_db};
+use crate::{EventInput, job_only, to_db};
 
 /// What a notice can be about.
 pub const EVENTS: [&str; 3] = ["lead.created", "shop_request.created", "booking.created"];
@@ -25,6 +25,11 @@ pub const EVENTS: [&str; 3] = ["lead.created", "shop_request.created", "booking.
 pub const MAX_NOTICES: i64 = 5;
 /// Tries for one delivery before it is given up.
 pub const MAX_TRIES: i64 = 6;
+/// Failed calls in a row after which an address is switched off.
+pub const OFF_AFTER: i64 = 20;
+/// Addresses called at once, one delivery each; the rest go in the next pass.
+/// Small, for a site's memory and task limits.
+const PER_PASS: i64 = 4;
 /// A delivery that ended is forgotten after this many days.
 pub const KEEP_DAYS: i64 = 30;
 /// Seconds to wait after the first, second, … failed try.
@@ -42,7 +47,9 @@ CREATE TABLE IF NOT EXISTS mcp_notice (
     secret TEXT NOT NULL,
     events TEXT NOT NULL,
     created_at TEXT NOT NULL,
-    removed_at TEXT
+    removed_at TEXT,
+    fails INTEGER NOT NULL DEFAULT 0,
+    off TEXT
 );
 CREATE TABLE IF NOT EXISTS mcp_delivery (
     id TEXT PRIMARY KEY,
@@ -67,7 +74,7 @@ fn invalid(pointer: &str, code: &str, message: &str) -> CommandError {
     CommandError::Invalid(errors)
 }
 
-/// An `https` address with a host name and no user in it. Where the name
+/// An `https` address on port 443, with a host name and no user in it. Where the name
 /// leads is checked at every delivery.
 fn checked_url(url: &str) -> Result<&str, CommandError> {
     let url = url.trim();
@@ -75,7 +82,11 @@ fn checked_url(url: &str) -> Result<&str, CommandError> {
         .strip_prefix("https://")
         .and_then(|rest| rest.split(['/', '?', '#']).next())
         .unwrap_or_default();
+    // What follows the host, past the brackets of an address written out.
+    let after = host.rsplit_once(']').map_or(host, |(_, rest)| rest);
+    let port_taken = after.rsplit_once(':').is_none_or(|(_, port)| port == "443");
     let plain = url.len() <= 500
+        && port_taken
         && !host.is_empty()
         && !host.contains('@')
         && !url.chars().any(|c| c.is_whitespace() || c.is_control());
@@ -83,7 +94,7 @@ fn checked_url(url: &str) -> Result<&str, CommandError> {
         return Err(invalid(
             "/url",
             "mcp.notice_url",
-            "the address must start with https:// and hold no user name",
+            "the address must start with https://, on port 443, and hold no user name",
         ));
     }
     Ok(url)
@@ -192,6 +203,9 @@ pub struct Info {
     pub created_at: String,
     /// Deliveries given up after the last try.
     pub failed: i64,
+    /// Why the site switched this address off: `failures` (too many failed
+    /// calls in a row) or `no_access` (its person may no longer use it).
+    pub off: Option<String>,
 }
 
 #[derive(Serialize, JsonSchema)]
@@ -215,10 +229,10 @@ impl Command for List {
 
     async fn execute(&self, ctx: &Ctx, _input: ListInput) -> Result<Notices, CommandError> {
         let mut read = self.db.read().await?;
-        let rows: Vec<(String, String, String, String, i64)> = sqlx::query_as(
+        let rows: Vec<(String, String, String, String, i64, Option<String>)> = sqlx::query_as(
             "SELECT n.id, n.url, n.events, n.created_at, \
-             (SELECT COUNT(*) FROM mcp_delivery d WHERE d.notice_id = n.id AND d.state = 'failed') \
-             FROM mcp_notice n WHERE n.user_id = ? AND n.removed_at IS NULL \
+             (SELECT COUNT(*) FROM mcp_delivery d WHERE d.notice_id = n.id AND d.state = 'failed'), \
+             n.off FROM mcp_notice n WHERE n.user_id = ? AND n.removed_at IS NULL \
              ORDER BY n.created_at DESC, n.id DESC",
         )
         .bind(&ctx.actor.sub)
@@ -227,12 +241,13 @@ impl Command for List {
         .map_err(other)?;
         let notices = rows
             .into_iter()
-            .map(|(id, url, events, created_at, failed)| Info {
+            .map(|(id, url, events, created_at, failed, off)| Info {
                 id,
                 url,
                 events: serde_json::from_str(&events).unwrap_or_default(),
                 created_at,
                 failed,
+                off,
             })
             .collect();
         Ok(Notices { notices })
@@ -316,10 +331,11 @@ impl Command for Queue {
 
     /// Safe to run twice: an address gets one delivery per event and record.
     async fn execute(&self, ctx: &Ctx, input: EventInput) -> Result<Queued, CommandError> {
+        job_only(ctx)?;
         let now = to_db(ctx.clock.now());
         let mut tx = self.db.write(Self::NAME).await?;
         let notices: Vec<String> = sqlx::query_scalar(
-            "SELECT id FROM mcp_notice WHERE removed_at IS NULL AND created_at <= ?1 \
+            "SELECT id FROM mcp_notice WHERE removed_at IS NULL AND off IS NULL AND created_at <= ?1 \
              AND EXISTS (SELECT 1 FROM json_each(events) WHERE value = ?2)",
         )
         .bind(&input.at)
@@ -368,8 +384,18 @@ impl Command for Queue {
 #[serde(deny_unknown_fields)]
 pub struct ClaimInput {}
 
-/// `id, url, secret, event, record_id, at` of the delivery to make.
-type Due = (String, String, String, String, String, String);
+/// `id, url, secret, user_id, event, record_id, at` of a delivery to make,
+/// and when it became due.
+type Due = (
+    String,
+    String,
+    String,
+    String,
+    String,
+    String,
+    String,
+    String,
+);
 
 pub struct Claim {
     pub(crate) db: Db,
@@ -378,50 +404,58 @@ pub struct Claim {
 #[async_trait]
 impl Command for Claim {
     const NAME: &'static str = "mcp.notice.claim";
-    const DESCRIPTION: &'static str = "System only: take the next delivery that is due.";
+    const DESCRIPTION: &'static str =
+        "System only: take the deliveries that are due, one for each address.";
     const PERMISSION: &'static str = SYSTEM;
     const AUTONOMY: Autonomy = Autonomy::Never;
     type Input = ClaimInput;
     type Output = Value;
 
     async fn execute(&self, ctx: &Ctx, _input: ClaimInput) -> Result<Value, CommandError> {
+        job_only(ctx)?;
         let now = ctx.clock.now();
         let mut tx = self.db.write(Self::NAME).await?;
-        let due: Option<Due> = sqlx::query_as(
-            "SELECT d.id, n.url, n.secret, d.event, d.record_id, d.at FROM mcp_delivery d \
-             JOIN mcp_notice n ON n.id = d.notice_id AND n.removed_at IS NULL \
-             WHERE d.state = 'queued' AND d.next_at <= ? ORDER BY d.next_at, d.id LIMIT 1",
+        // With one `MIN`, SQLite takes the other columns from that same row:
+        // each address's longest waiting delivery.
+        let due: Vec<Due> = sqlx::query_as(
+            "SELECT d.id, n.url, n.secret, n.user_id, d.event, d.record_id, d.at, \
+             MIN(d.next_at) AS due FROM mcp_delivery d \
+             JOIN mcp_notice n ON n.id = d.notice_id \
+             AND n.removed_at IS NULL AND n.off IS NULL \
+             WHERE d.state = 'queued' AND d.next_at <= ? \
+             GROUP BY n.id ORDER BY due, d.id LIMIT ?",
         )
         .bind(to_db(now))
-        .fetch_optional(tx.conn())
+        .bind(PER_PASS)
+        .fetch_all(tx.conn())
         .await
         .map_err(other)?;
-        let Some((id, url, secret, event, record_id, at)) = due else {
-            tx.commit().await?;
-            return Ok(json!({"next": null}));
-        };
-        // Held: not taken again while the call is out.
-        sqlx::query("UPDATE mcp_delivery SET next_at = ? WHERE id = ?")
-            .bind(to_db(now + Duration::seconds(CLAIM_SECS)))
-            .bind(&id)
-            .execute(tx.conn())
-            .await
-            .map_err(other)?;
-        tx.audit(
-            ctx,
-            Audit {
-                entity_type: "mcp_delivery",
-                entity_id: &id,
-                event: "mcp_delivery.claimed",
-                changed: &["next_at"],
-            },
-        )
-        .await?;
+        let mut out = Vec::with_capacity(due.len());
+        for (id, url, secret, user_id, event, record_id, at, _) in due {
+            // Held: not taken again while the call is out.
+            sqlx::query("UPDATE mcp_delivery SET next_at = ? WHERE id = ?")
+                .bind(to_db(now + Duration::seconds(CLAIM_SECS)))
+                .bind(&id)
+                .execute(tx.conn())
+                .await
+                .map_err(other)?;
+            tx.audit(
+                ctx,
+                Audit {
+                    entity_type: "mcp_delivery",
+                    entity_id: &id,
+                    event: "mcp_delivery.claimed",
+                    changed: &["next_at"],
+                },
+            )
+            .await?;
+            out.push(
+                json!({"id": id, "url": url, "secret": secret, "user_id": user_id,
+                "event": event, "record_id": record_id, "at": at}),
+            );
+        }
         tx.commit().await?;
-        Ok(
-            json!({"next": {"id": id, "url": url, "secret": secret, "event": event,
-            "record_id": record_id, "at": at}}),
-        )
+        Ok(json!({ "due": out }))
     }
 }
 
@@ -431,6 +465,9 @@ pub struct FinishInput {
     pub id: String,
     /// Whether the address answered with success.
     pub taken: bool,
+    /// Nothing was sent: the address's person may no longer use it.
+    #[serde(default)]
+    pub no_access: bool,
 }
 
 pub struct Finish {
@@ -447,19 +484,23 @@ impl Command for Finish {
     type Output = Value;
 
     async fn execute(&self, ctx: &Ctx, input: FinishInput) -> Result<Value, CommandError> {
+        job_only(ctx)?;
         let mut tx = self.db.write(Self::NAME).await?;
-        let tries: Option<i64> =
-            sqlx::query_scalar("SELECT tries FROM mcp_delivery WHERE id = ? AND state = 'queued'")
-                .bind(&input.id)
-                .fetch_optional(tx.conn())
-                .await
-                .map_err(other)?;
-        let Some(tries) = tries else {
+        let row: Option<(i64, String)> = sqlx::query_as(
+            "SELECT tries, notice_id FROM mcp_delivery WHERE id = ? AND state = 'queued'",
+        )
+        .bind(&input.id)
+        .fetch_optional(tx.conn())
+        .await
+        .map_err(other)?;
+        let Some((tries, notice_id)) = row else {
             tx.commit().await?;
             return Ok(json!({"done": false}));
         };
         let tries = tries + 1;
-        let state = if input.taken {
+        let state = if input.no_access {
+            "failed"
+        } else if input.taken {
             "sent"
         } else if tries >= MAX_TRIES {
             "failed"
@@ -489,6 +530,46 @@ impl Command for Finish {
             },
         )
         .await?;
+        let fails: i64 = sqlx::query_scalar(
+            "UPDATE mcp_notice SET fails = CASE WHEN ?1 THEN 0 ELSE fails + 1 END \
+             WHERE id = ?2 RETURNING fails",
+        )
+        .bind(state == "sent")
+        .bind(&notice_id)
+        .fetch_one(tx.conn())
+        .await
+        .map_err(other)?;
+        let off = if input.no_access {
+            Some("no_access")
+        } else {
+            (fails >= OFF_AFTER).then_some("failures")
+        };
+        if let Some(why) = off {
+            sqlx::query("UPDATE mcp_notice SET off = ?, secret = '' WHERE id = ?")
+                .bind(why)
+                .bind(&notice_id)
+                .execute(tx.conn())
+                .await
+                .map_err(other)?;
+            sqlx::query(
+                "UPDATE mcp_delivery SET state = 'failed' \
+                 WHERE notice_id = ? AND state = 'queued'",
+            )
+            .bind(&notice_id)
+            .execute(tx.conn())
+            .await
+            .map_err(other)?;
+            tx.audit(
+                ctx,
+                Audit {
+                    entity_type: "mcp_notice",
+                    entity_id: &notice_id,
+                    event: "mcp_notice.switched_off",
+                    changed: &["off"],
+                },
+            )
+            .await?;
+        }
         tx.commit().await?;
         Ok(json!({"done": true, "state": state}))
     }
