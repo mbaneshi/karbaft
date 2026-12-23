@@ -406,3 +406,17 @@ test('the cart is kept by the script, counted in the header and emptied by an or
 	await expect(link).toHaveCount(0);
 	await context.close();
 });
+
+test('«سفارش» on another product takes the kept cart along', async ({ browser }) => {
+	const context = await browser.newContext({ viewport: { width: 360, height: 780 }, locale: 'fa-IR', timezoneId: 'Asia/Tehran', reducedMotion: 'reduce' });
+	const page = await context.newPage();
+	await page.goto(`${origin}${PRODUCT}`);
+	await page.locator('main [data-add]').click();
+	await page.goto(`${origin}/products/charger-samsung-25w`);
+	await page.locator('main select[name="items"]').selectOption('charger-samsung-25w:2');
+	await page.locator('main .shop-buy button[type="submit"]').click();
+	await page.waitForURL((url) => url.pathname.startsWith('/checkout/'));
+	await expect(page.locator('main .shop-line')).toHaveCount(2);
+	expect(decodeURIComponent(new URL(page.url()).pathname)).toContain('galaxy-a55-128:1,charger-samsung-25w:2');
+	await context.close();
+});
