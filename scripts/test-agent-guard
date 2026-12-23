@@ -1,0 +1,58 @@
+#!/usr/bin/env bash
+# Tests for scripts/agent-guard. Run: bash scripts/test-agent-guard (or `just test-agent-guard`).
+set -uo pipefail
+guard="$(CDPATH= cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/agent-guard"
+fail=0
+
+run() { # role command -> exit code of the guard
+  local role="$1" cmd="$2"
+  python3 -I -c 'import json,sys; print(json.dumps({"tool_name":"Bash","tool_input":{"command":sys.argv[1]}}))' "$cmd" \
+    | KARB_AGENT_ROLE="$role" "$guard" 2>/dev/null
+}
+expect() { # want role command
+  local want="$1" role="$2" cmd="$3" got
+  run "$role" "$cmd"; got=$?
+  if [[ "$got" != "$want" ]]; then
+    echo "FAIL (want $want, got $got, role '${role}'): $cmd"; fail=1
+  fi
+}
+
+# core-change label: blocked for every role, reads pass.
+expect 2 ""              'gh pr edit 12 --add-label core-change'
+expect 2 "release-agent" 'gh pr edit 12 --add-label "core-change"'
+expect 2 ""              'gh pr edit 12 --remove-label core-change'
+expect 2 ""              'gh issue edit 3 --add-label area:core,core-change'
+expect 2 ""              'gh pr create --title x --body y --label core-change'
+expect 2 ""              'gh label edit core-change --color 000000'
+expect 2 ""              'gh label delete core-change --yes'
+expect 2 ""              'gh api repos/o/r/issues/12/labels -f "labels[]=core-change"'
+expect 2 ""              'gh api -X DELETE repos/o/r/issues/12/labels/core-change'
+expect 2 ""              'bash -c "gh pr edit 12 --add-label core-change"'
+expect 0 ""              'gh pr list --label core-change --json number'
+expect 0 ""              'gh api repos/o/r/issues/12/labels --jq ".[].name" | grep core-change'
+expect 0 ""              'gh pr edit 12 --add-label area:docs'
+expect 0 ""              'grep -n core-change docs/adr/0024-architecture-guardrails.md'
+
+# Repository variables and secrets: blocked for every role, reads pass.
+expect 2 "release-agent" 'gh variable set CORE_CHANGE_AUTHORIZERS --body agent'
+expect 2 ""              'gh variable set CI_RUNNER --body karb-ci'
+expect 2 ""              'gh variable delete CI_RUNNER'
+expect 2 ""              'gh secret set TOKEN --body x'
+expect 2 ""              'gh api -X PATCH repos/o/r/actions/variables/CORE_CHANGE_AUTHORIZERS -f value=x'
+expect 0 ""              'gh variable list'
+
+# Merging: only the release-agent.
+expect 2 ""              'gh pr merge 12 --squash'
+expect 2 "work-u1"       'gh pr merge 12 --auto --merge'
+expect 2 ""              'gh pr update-branch 12'
+expect 2 ""              'gh api -X PUT repos/o/r/pulls/12/merge'
+expect 0 "release-agent" 'gh pr merge 12 --merge'
+expect 0 "release-agent" 'gh pr update-branch 12'
+expect 0 ""              'gh pr view 12 --json mergeable'
+expect 0 ""              'git merge origin/dev'
+
+# Fails closed on unreadable input.
+if printf 'not json' | "$guard" 2>/dev/null; then echo "FAIL: unreadable input was allowed"; fail=1; fi
+
+[[ "$fail" == 0 ]] && echo "agent-guard: all tests passed"
+exit "$fail"

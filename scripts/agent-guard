@@ -1,0 +1,60 @@
+#!/usr/bin/env bash
+# Claude Code PreToolUse hook for Bash commands (wired in .claude/settings.json).
+#
+# A TEMPORARY GUARDRAIL, NOT A SECURITY BOUNDARY. It catches an agent's honest
+# mistakes; it does not stop a determined process (it reads the command text and
+# can be bypassed by indirection). The durable fix is a separate GitHub identity
+# per role: docs/superpowers/specs/2026-12-19-agent-dev-system-design.md.
+#
+# Blocks, for every agent session:
+#   1. applying or removing the `core-change` label (ADR 0024: the founder's approval);
+#   2. changing repository variables or secrets (CORE_CHANGE_AUTHORIZERS, CI_RUNNER, ...);
+#   3. merging or updating a PR branch, unless the session was started with
+#      KARB_AGENT_ROLE=release-agent (CLAUDE.md, "One merger").
+# Read-only commands (gh pr list --label core-change, gh variable list) pass.
+#
+# Input: the hook JSON on stdin. Exit 0 = allow, exit 2 = block (stderr goes to the agent).
+# Fails closed: if the command cannot be read, the call is blocked with a reason.
+set -uo pipefail
+
+cmd="$(python3 -I -c 'import json,sys; print(json.load(sys.stdin).get("tool_input",{}).get("command",""))' 2>/dev/null)" || {
+  echo "agent-guard: could not read the command (is python3 installed?); blocked. See scripts/agent-guard." >&2
+  exit 2
+}
+
+block() {
+  echo "agent-guard: blocked. $1" >&2
+  echo "This is the founder's step: put it in the founder's queue on the Now issue instead." >&2
+  exit 2
+}
+
+# Regexes are matched against the whole command, so `bash -c '...'` and pipelines are covered.
+label_write='--(add|remove)-label|gh[[:space:]]+label[[:space:]]+(create|edit|delete|clone)|gh[[:space:]]+(pr|issue)[[:space:]]+create.*(--label|[[:space:]]-l[[:space:]])'
+api_write='(-X|--method)[[:space:]]*(POST|PUT|PATCH|DELETE)|[[:space:]]-(f|F)[[:space:]]|--(field|raw-field|input)'
+
+if [[ "$cmd" == *core-change* ]]; then
+  if [[ "$cmd" =~ $label_write ]]; then
+    block "Only the founder applies or removes the core-change label (ADR 0024)."
+  fi
+  if [[ "$cmd" =~ gh[[:space:]]+api ]] && [[ "$cmd" == *labels* ]] && [[ "$cmd" =~ $api_write ]]; then
+    block "Only the founder applies or removes the core-change label (ADR 0024)."
+  fi
+fi
+
+if [[ "$cmd" =~ gh[[:space:]]+(variable|secret)[[:space:]]+(set|delete) ]]; then
+  block "Repository variables and secrets belong to the founder (CODEOWNERS: .github/, ADR 0024)."
+fi
+if [[ "$cmd" =~ gh[[:space:]]+api ]] && [[ "$cmd" =~ actions/(variables|secrets) ]] && [[ "$cmd" =~ $api_write ]]; then
+  block "Repository variables and secrets belong to the founder (CODEOWNERS: .github/, ADR 0024)."
+fi
+
+if [[ "${KARB_AGENT_ROLE:-}" != "release-agent" ]]; then
+  if [[ "$cmd" =~ gh[[:space:]]+pr[[:space:]]+(merge|update-branch) ]]; then
+    block "Only the session started with KARB_AGENT_ROLE=release-agent merges or updates PR branches (CLAUDE.md, One merger)."
+  fi
+  if [[ "$cmd" =~ gh[[:space:]]+api ]] && [[ "$cmd" =~ pulls/[0-9]+/(merge|update-branch) ]]; then
+    block "Only the session started with KARB_AGENT_ROLE=release-agent merges or updates PR branches (CLAUDE.md, One merger)."
+  fi
+fi
+
+exit 0

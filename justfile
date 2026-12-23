@@ -9,12 +9,25 @@ dashboard:
     pnpm -C web/dashboard build
 
 # The main local checks. CI runs more: the feature variants, the shell tests and the e2e suites (.github/workflows/ci.yml).
-check: dashboard
+check: check-web check-rust
+
+# Frontend only, the same steps as CI's `web` job. Needs node and pnpm, no Rust.
+check-web:
+    pnpm -C web/dashboard install --frozen-lockfile
+    pnpm -C web/dashboard tokens:check
+    pnpm -C web/dashboard lint:styles
     pnpm -C web/dashboard check
     pnpm -C web/dashboard test
+
+# Rust only. The server embeds the dashboard build, so it is built first.
+check-rust: dashboard
     cargo fmt --all --check
     cargo clippy --all-targets -- -D warnings
     cargo test --workspace
+
+# Test the agent guard hook (scripts/agent-guard).
+test-agent-guard:
+    bash scripts/test-agent-guard
 
 # Run a site locally. dev.toml is yours to write (gitignored); deploy/site.toml.example lists the keys.
 serve config="dev.toml": dashboard
