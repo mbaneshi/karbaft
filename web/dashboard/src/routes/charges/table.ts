@@ -35,13 +35,20 @@ export function isoOf(text: string): string | null {
 /** Tabs when the text came from a spreadsheet, else commas (Latin or Persian). */
 const cells = (line: string) => (line.includes('\t') ? line.split('\t') : line.split(/[,،;]/)).map((c) => c.trim());
 
+/** A heading line holds no digit at all. */
+const isHeading = (line: string) => !/\d/.test(latinDigits(line));
+
+/** The first line, when it is read as a heading and so left out; else null. */
+export function headingOf(text: string): string | null {
+	const first = text.split('\n').find((l) => l.trim() !== '');
+	return first !== undefined && isHeading(first) ? first.trim() : null;
+}
+
 export function parseTable(text: string): Parsed[] {
 	const out: Parsed[] = [];
 	text.split('\n').forEach((raw, i) => {
 		if (raw.trim() === '') return;
-		const line = latinDigits(raw);
-		// A heading line holds no digit at all.
-		if (out.length === 0 && !/\d/.test(line)) return;
+		if (out.length === 0 && headingOf(text) === raw.trim()) return;
 		// `latinDigits` drops thousands marks and Latin commas, so cells are cut first.
 		const [unit = '', name = '', phone = '', rent = '', from = '', until = ''] = cells(raw);
 		const amount = rials(rent);

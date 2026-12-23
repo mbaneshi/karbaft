@@ -7,7 +7,7 @@
 	import type { EntityRow } from '$lib/types';
 	import { listUpTo } from '../../shop/data';
 	import { message, money, run } from '../logic';
-	import { parseTable } from '../table';
+	import { headingOf, parseTable } from '../table';
 
 	/** Units 1 to N at once, then tenants and leases from a pasted table. */
 	let buildings = $state<EntityRow[] | null>(null);
@@ -36,6 +36,7 @@
 	});
 
 	const rows = $derived(parseTable(text));
+	const heading = $derived(headingOf(text));
 	const bad = $derived(rows.some((r) => r.problem !== null));
 	const words = (code: string) => (CHARGES.errors as Record<string, string>)[code] ?? code;
 
@@ -100,6 +101,9 @@
 	<p id="paste-hint">{CHARGES.pasteHint}</p>
 	<label for="setup-table">{CHARGES.table}</label>
 	<textarea id="setup-table" rows="8" dir="auto" aria-describedby="paste-hint" bind:value={text} oninput={() => (refused = {})}></textarea>
+	{#if heading}
+		<p role="status">{CHARGES.headingRead(heading)}</p>
+	{/if}
 	{#if rows.length > 0}
 		<ol>
 			{#each rows as r (r.line)}

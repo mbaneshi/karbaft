@@ -512,3 +512,21 @@ async fn a_tenant_who_never_had_a_lease_is_due_two_years_after_the_record() {
     let row = st.s.get("charges_tenant", &id).await.unwrap();
     assert_ne!(row["data"]["name"], "مستأجر پ");
 }
+
+#[tokio::test]
+async fn a_lease_has_a_start_date_on_every_road() {
+    let st = site().await;
+    for from in [json!(""), Value::Null] {
+        let data = json!({"unit": st.units[2], "tenant": st.tenants[0], "from": from,
+            "rent_rial": 5});
+        let out = st.s.create("charges_lease", data).await.map(Value::from);
+        assert!(out.is_err(), "{out:?}");
+    }
+    let out = st
+        .change("charges_lease", &st.leases[0], json!({"from": ""}))
+        .await;
+    assert_eq!(code(out), "date");
+    let input = json!({"building": st.building, "rows": [{"unit": "۳",
+        "name": "مستأجر ساختگی", "rent_rial": 1, "from": ""}]});
+    assert_eq!(code(st.run("charges.setup.leases", input).await), "date");
+}

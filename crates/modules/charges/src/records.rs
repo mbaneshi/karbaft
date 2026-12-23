@@ -280,8 +280,14 @@ impl Entity for Lease {
         "pay_day",
     ];
 
+    /// A lease always says when it began: without a day it would count as in
+    /// force for every month.
     fn check(data: &Value) -> Vec<(String, String)> {
-        check_dates(data)
+        let mut out = check_dates(data);
+        if data["from"].as_str().is_none_or(str::is_empty) {
+            out.push(("/from".to_owned(), "date".to_owned()));
+        }
+        out
     }
 
     async fn on_created(

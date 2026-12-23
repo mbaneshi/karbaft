@@ -16,7 +16,7 @@ import { CHARGES } from '$lib/messages/charges';
 import Month from './+page.svelte';
 import { menu } from './menu';
 import { message, money, monthOptions, requestId, rials } from './logic';
-import { isoOf, parseTable } from './table';
+import { headingOf, isoOf, parseTable } from './table';
 
 const row = (id: string, data: Record<string, unknown>) => ({ id, version: 1, data, updated_at: '2026-12-01T00:00:00Z' });
 
@@ -40,6 +40,15 @@ describe('a pasted table of leases', () => {
 		expect(got[0].row).toEqual({ unit: '1', name: 'مستأجر ساختگی', phone: '09120000000', rent_rial: 85_000_000, from: '2026-03-21', until: '' });
 		expect(got[1].row).toMatchObject({ unit: '2', rent_rial: 1000, from: '2026-09-23' });
 		expect(got[1].line).toBe(3);
+	});
+
+	it('names the line it read as a heading, so none is dropped in silence', () => {
+		expect(headingOf('\nواحد، نام\n۱، الف، ، 100، 1405/01/01')).toBe('واحد، نام');
+		expect(headingOf('۱، الف، ، 100، 1405/01/01')).toBeNull();
+		// A real first row without any digit is dropped from the rows, and named.
+		const text = 'الف، مستأجر، ، صد، اول فروردین\n۲، ب، ، 100، 1405/01/01';
+		expect(headingOf(text)).toContain('مستأجر');
+		expect(parseTable(text)).toHaveLength(1);
 	});
 
 	it('marks what cannot be sent', () => {
