@@ -30,10 +30,24 @@ pub const COMMAND: &str = "inbound.process";
 const PERMS: &[&str] = &["inbound:system"];
 const ATTEMPTS: u8 = 5;
 
-/// What to do with one kind of event. Idempotent: the job may run twice.
+/// Where an event came from: the stored row, the provider and account that sent it, and its place
+/// in the delivery (a provider may batch several events in one request).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Delivery {
+    pub row_id: String,
+    pub provider: String,
+    pub account: String,
+    pub index: usize,
+}
+
+/// What to do with one kind of event.
+///
+/// A handler may be called twice for the same `(delivery.row_id, delivery.index)`: a retry runs
+/// the whole delivery again, including the events that had already succeeded. It must make its
+/// effect once, for example by keying what it writes on that pair.
 #[async_trait]
 pub trait InboundHandler: Send + Sync {
-    async fn handle(&self, ctx: &Ctx, provider: &str, event: &Inbound) -> anyhow::Result<()>;
+    async fn handle(&self, ctx: &Ctx, delivery: &Delivery, event: &Inbound) -> anyhow::Result<()>;
 }
 
 /// Writes the processing job on the transaction that stores the event.
@@ -113,7 +127,14 @@ enum Outcome {
 }
 
 impl Process {
-    async fn work(&self, ctx: &Ctx, provider: &str, body: &str) -> Outcome {
+    async fn work(
+        &self,
+        ctx: &Ctx,
+        row_id: &str,
+        provider: &str,
+        account: &str,
+        body: &str,
+    ) -> Outcome {
         if body.is_empty() {
             return Outcome::Permanent("the body is no longer kept");
         }
@@ -123,10 +144,16 @@ impl Process {
         let Ok(events) = p.parse(body.as_bytes()) else {
             return Outcome::Permanent("the body cannot be read");
         };
-        for event in &events {
+        for (index, event) in events.iter().enumerate() {
             match self.hooks.handler(&event.kind) {
                 Some(h) => {
-                    if let Err(e) = h.handle(ctx, provider, event).await {
+                    let delivery = Delivery {
+                        row_id: row_id.to_owned(),
+                        provider: provider.to_owned(),
+                        account: account.to_owned(),
+                        index,
+                    };
+                    if let Err(e) = h.handle(ctx, &delivery, event).await {
                         return Outcome::Retry(e);
                     }
                 }
@@ -161,13 +188,14 @@ impl Command for Process {
     type Output = Value;
 
     async fn execute(&self, ctx: &Ctx, input: ProcessInput) -> Result<Value, CommandError> {
-        let row: Option<(String, String, String)> =
-            sqlx::query_as("SELECT provider, status, body FROM inbound_event WHERE id = ?")
-                .bind(&input.id)
-                .fetch_optional(&self.pool)
-                .await
-                .map_err(|e| CommandError::Other(e.into()))?;
-        let Some((provider, status, body)) = row else {
+        let row: Option<(String, String, String, String)> = sqlx::query_as(
+            "SELECT provider, status, body, account FROM inbound_event WHERE id = ?",
+        )
+        .bind(&input.id)
+        .fetch_optional(&self.pool)
+        .await
+        .map_err(|e| CommandError::Other(e.into()))?;
+        let Some((provider, status, body, account)) = row else {
             return Ok(json!({ "processed": 0, "why": "gone" }));
         };
         // A done event is final; a failed one is tried again when its job is run again, and a
@@ -175,17 +203,18 @@ impl Command for Process {
         if status == "done" {
             return Ok(json!({ "processed": 0, "why": status }));
         }
+        let row_id = input.id.as_str();
         let set = |s| async move {
             let mut conn = self
                 .pool
                 .acquire()
                 .await
                 .map_err(|e| CommandError::Other(e.into()))?;
-            inbound::set_status(&mut conn, &input.id, s)
+            inbound::set_status(&mut conn, row_id, s)
                 .await
                 .map_err(|e| CommandError::Other(e.into()))
         };
-        match self.work(ctx, &provider, &body).await {
+        match self.work(ctx, row_id, &provider, &account, &body).await {
             Outcome::Done(n) => {
                 set(Status::Done).await?;
                 self.hooks.count(&provider, "processed");
