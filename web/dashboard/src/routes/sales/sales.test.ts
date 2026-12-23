@@ -219,15 +219,41 @@ describe('sales desk screen', () => {
 		expect(screen.getByTestId('shown')).toHaveTextContent(SALES.shown(4, 4));
 	});
 
+	const phoneWidth = () => vi.stubGlobal('matchMedia', () => ({ matches: true, addEventListener: () => {}, removeEventListener: () => {} }));
+	/** `n` contacted deals, listed in the order of their names. */
+	const many = (n: number) => Array.from({ length: n }, (_, i) => row(`m${i}`, { title: `فرصت ${String(i + 10)}`, stage: 'contacted' }));
+
 	it('gives a phone a card per deal, ten at a time', async () => {
-		vi.stubGlobal('matchMedia', () => ({ matches: true, addEventListener: () => {}, removeEventListener: () => {} }));
-		setup({ crm_opportunity: Array.from({ length: 12 }, (_, i) => row(`m${i}`, { business: 'b1', title: `فرصت ${i}`, stage: 'contacted' })) });
+		phoneWidth();
+		setup({ crm_opportunity: many(12) });
 		render(Sales);
 		const cards = await screen.findByTestId('deals');
 		expect(screen.queryByRole('table')).toBeNull();
 		expect(within(cards).getAllByTestId('deal')).toHaveLength(10);
-		await fireEvent.click(screen.getByRole('button', { name: SALES.moreRows(2) }));
+		expect(screen.getByTestId('shown')).toHaveTextContent(SALES.onScreen(10));
+		expect(within(cards).getByRole('button', { name: SALES.whyFor('فرصت 10') })).toBeInTheDocument();
+		await fireEvent.click(screen.getByRole('button', { name: SALES.moreRows(2, 2) }));
 		expect(within(cards).getAllByTestId('deal')).toHaveLength(12);
+		// The button is gone: the focus is on the first new card, and the press is announced.
+		await waitFor(() => expect(document.activeElement).toHaveTextContent('فرصت 20'));
+		expect(screen.getByTestId('more-said')).toHaveTextContent(SALES.moreShown(2, 12, 12));
+		vi.unstubAllGlobals();
+	});
+
+	it('keeps the edited card on a phone when the new order moves it past the first ten', async () => {
+		phoneWidth();
+		const opps = many(12);
+		setup({ crm_opportunity: opps });
+		vi.mocked(entities.updateEntity).mockResolvedValue({ version: 2 } as never);
+		render(Sales);
+		const cards = await screen.findByTestId('deals');
+		await fireEvent.click(within(cards).getByRole('button', { name: SALES.whyFor('فرصت 10') }));
+		const dialog = await screen.findByRole('dialog');
+		await choose(dialog, SALES.stage, 'جلسه');
+		setup({ crm_opportunity: [{ ...opps[0], version: 2, data: { ...opps[0].data, stage: 'meeting' } }, ...opps.slice(1)] });
+		await fireEvent.click(within(dialog).getByRole('button', { name: SALES.save }));
+		await waitFor(() => expect(within(screen.getByTestId('deals')).getAllByTestId('deal')).toHaveLength(12));
+		expect(within(screen.getByTestId('deals')).getAllByTestId('deal')[11]).toHaveTextContent('فرصت 10');
 		vi.unstubAllGlobals();
 	});
 

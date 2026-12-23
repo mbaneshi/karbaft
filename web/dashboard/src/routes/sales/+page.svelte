@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { tick } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { base } from '$app/paths';
 	import { NETWORK_ERROR, Problem } from '$lib/api';
@@ -45,6 +46,11 @@
 	});
 	const CARDS = 10;
 	let cards = $state(CARDS);
+	/** The deal just edited: its card stays on the screen wherever the new order puts it. */
+	let kept = $state('');
+	/** What the last «next ten» added, for a screen reader. */
+	let said = $state('');
+	let list = $state<HTMLUListElement>();
 
 	const message = (e: unknown) => (e instanceof Problem ? problemMessage(e) : NETWORK_ERROR);
 
@@ -130,7 +136,19 @@
 	$effect(() => {
 		void Object.values(filters);
 		cards = CARDS;
+		kept = said = '';
 	});
+	const limit = $derived(Math.max(cards, shown.findIndex((d) => d.id === kept) + 1));
+
+	/** Ten more cards, with the focus on the first of them: the button may be gone. */
+	async function more() {
+		const first = limit;
+		cards = first + CARDS;
+		const now = Math.min(cards, shown.length);
+		said = SALES.moreShown(now - first, now, shown.length);
+		await tick();
+		list?.querySelectorAll<HTMLElement>('a.name')[first]?.focus();
+	}
 </script>
 
 <PageHeader title={SALES.title} description={SALES.intro}>
@@ -186,14 +204,15 @@
 
 	<p class="summary" data-testid="shown">
 		{SALES.shown(shown.length, all.length)}
+		{#if narrow && shown.length > limit}<span>· {SALES.onScreen(limit)}</span>{/if}
 		{#if filtered}<Button variant="quiet" onclick={() => (filters = { ...NO_FILTERS })}>{SALES.clear}</Button>{/if}
 	</p>
 
 	{#if shown.length === 0}
 		<p class="note">{SALES.noMatch}</p>
 	{:else if narrow}
-		<ul class="cards" data-testid="deals">
-			{#each shown.slice(0, cards) as d (d.id)}
+		<ul class="cards" data-testid="deals" bind:this={list}>
+			{#each shown.slice(0, limit) as d (d.id)}
 				<li class="card" data-testid="deal" data-stage={d.stage}>
 					<div class="top">
 						<div class="who">{@render business(d, false)}</div>
@@ -205,14 +224,15 @@
 					{/if}
 					<div class="foot">
 						{@render phone(d)}
-						<Button onclick={() => edited(d)}>{SALES.why}</Button>
+						<Button aria-label={SALES.whyFor(d.business || d.title)} onclick={() => edited(d)}>{SALES.why}</Button>
 					</div>
 				</li>
 			{/each}
 		</ul>
-		{#if shown.length > cards}
-			<div class="next"><Button onclick={() => (cards += CARDS)}>{SALES.moreRows(Math.min(CARDS, shown.length - cards))}</Button></div>
+		{#if shown.length > limit}
+			<div class="next"><Button onclick={more}>{SALES.moreRows(Math.min(CARDS, shown.length - limit), shown.length - limit)}</Button></div>
 		{/if}
+		<p class="kit-visually-hidden" aria-live="polite" data-testid="more-said">{said}</p>
 	{:else}
 		<div class="table-wrap">
 			<table data-testid="deals">
@@ -319,6 +339,7 @@
 			{tz}
 			ondone={(title, said) => {
 				toasts.show(said ?? SALES.saved(title), 'success');
+				kept = editing?.id ?? '';
 				attempt++;
 			}}
 		/>
@@ -464,6 +485,10 @@
 	.todo .sub::before {
 		content: ' · ';
 	}
+	/* Nothing to separate from when the card has no owner. */
+	.todo > .sub:first-child::before {
+		content: none;
+	}
 	.foot {
 		display: flex;
 		justify-content: space-between;
@@ -495,7 +520,8 @@
 		.stages {
 			flex-wrap: nowrap;
 			overflow-x: auto;
-			padding-block: 2px;
+			/* Room for a focused stage's outline: a scrolling row clips it. */
+			padding: 4px;
 		}
 		.chip {
 			flex: none;
