@@ -25,7 +25,7 @@ pub use approval::{
 };
 pub use assistant::{
     ASSISTANT_ROLE, Assistant, AssistantDeps, AssistantEngine, ChatError, MAX_MODEL_CALLS,
-    TurnOutcome, assistant_role,
+    TurnOutcome, TurnProgress, TurnState, TurnStep, assistant_role,
 };
 pub use budget::{BudgetDecision, BudgetGuard, BudgetScope};
 pub use commands::{Workflows, register_engine_commands};

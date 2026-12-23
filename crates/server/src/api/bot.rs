@@ -207,10 +207,18 @@ const MAX_TEXT: usize = 2000;
 const MAX_TURN_REF: usize = 64;
 
 /// `^[A-Za-z0-9:_-]{1,64}$`.
-fn valid_turn_ref(r: &str) -> bool {
+pub(super) fn valid_turn_ref(r: &str) -> bool {
     (1..=MAX_TURN_REF).contains(&r.len())
         && r.bytes()
             .all(|b| b.is_ascii_alphanumeric() || matches!(b, b':' | b'_' | b'-'))
+}
+
+pub(super) fn bad_turn_ref() -> Problem {
+    Problem::invalid_field(
+        "/turn_ref",
+        "pattern",
+        "turn_ref must be 1 to 64 of A-Z a-z 0-9 : _ -",
+    )
 }
 
 async fn has_wallet(state: &AppState) -> Result<bool, Problem> {
@@ -263,11 +271,7 @@ async fn chat(
         ));
     }
     if !valid_turn_ref(&input.turn_ref) {
-        return Err(Problem::invalid_field(
-            "/turn_ref",
-            "pattern",
-            "turn_ref must be 1 to 64 of A-Z a-z 0-9 : _ -",
-        ));
+        return Err(bad_turn_ref());
     }
     if state.config.bot.require_wallet && !has_wallet(&state).await? {
         return Err(Problem::new(

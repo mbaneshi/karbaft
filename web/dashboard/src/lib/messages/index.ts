@@ -36,6 +36,7 @@ const BASE_PROBLEMS: Record<string, string> = bilingual<Record<string, string>>(
 	'approval.held': 'با توقف اضطراری نگه داشته شده است؛ بعد از برداشتن توقف دوباره امتحان کنید.',
 	'agent.unavailable': 'دستیار هوش مصنوعی فعلاً در دسترس نیست.',
 	'agent.conversation_not_found': 'این گفت‌وگو پیدا نشد.',
+	'agent.turn_not_found': 'این نوبت پیدا نشد.',
 	'agent.paused': 'دستیار فعلاً متوقف شده است. پس از راه‌اندازی دوباره، پیامتان را بفرستید.',
 	'ai.off': 'هوش مصنوعی در تنظیمات این سایت خاموش است.',
 	'ai.no_local_model': 'این سایت فقط از مدل محلی استفاده می‌کند و مدل محلی هنوز راه‌اندازی نشده است.',

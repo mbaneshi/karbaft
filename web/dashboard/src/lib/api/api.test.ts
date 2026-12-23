@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { chat, turnProgress } from './agent';
 import {
 	changePassword,
 	login,
@@ -34,6 +35,14 @@ describe('api routes', () => {
 		['me', () => me(), 'GET', '/v1/auth/me'],
 		['siteInfo', () => siteInfo(), 'GET', '/v1/site/info'],
 		['version', () => version(), 'GET', '/v1/version'],
+		[
+			'chat with a turn ref',
+			() => chat('salam', null, null, { turnRef: 'turn-1' }),
+			'POST',
+			'/v1/agent/chat',
+			{ text: 'salam', turn_ref: 'turn-1' }
+		],
+		['turnProgress', () => turnProgress('turn:1'), 'GET', '/v1/agent/turns/turn%3A1'],
 		[
 			'changePassword',
 			() => changePassword('old-pass', 'new-pass-1'),

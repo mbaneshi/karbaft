@@ -8,6 +8,7 @@
 //! server keeps those turns on the kernel's path.
 
 mod history;
+mod progress;
 mod prompt;
 mod replay;
 mod sweep;
@@ -22,6 +23,7 @@ use karb_core::entity::{EntityDef, EntityStore};
 use karb_core::settings::SettingsStore;
 use std::sync::Arc;
 
+pub use progress::{TurnProgress, TurnState, TurnStep};
 pub use prompt::{CAPPED_REPLY, STOPPED_REPLY};
 pub use turn::{Assistant, AssistantEngine, ChatError, TurnOutcome};
 

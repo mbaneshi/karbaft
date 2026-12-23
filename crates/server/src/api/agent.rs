@@ -17,7 +17,7 @@ use karb_core::{
     ctx::Ctx,
     policy::Decision,
 };
-use karb_engine::{ChatError, TurnOutcome};
+use karb_engine::{ChatError, TurnOutcome, TurnProgress};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
@@ -27,6 +27,7 @@ pub fn routes() -> Router<AppState> {
         .route("/agent/chat", post(chat))
         .route("/agent/conversations", get(conversations))
         .route("/agent/conversations/{id}", get(conversation))
+        .route("/agent/turns/{turn_ref}", get(turn))
 }
 
 /// The actor's permitted commands as OpenAI-style function tools.
@@ -66,6 +67,10 @@ struct ChatIn {
     /// The caller can draw a view under the reply (the assistant screen).
     #[serde(default)]
     views: bool,
+    /// The caller's own id for this message, to read the turn's steps by
+    /// while it runs ([`turn`]).
+    #[serde(default)]
+    turn_ref: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -136,6 +141,11 @@ async fn chat(
             "text must be 1 to 2000 characters",
         ));
     }
+    if let Some(turn_ref) = &input.turn_ref
+        && !super::bot::valid_turn_ref(turn_ref)
+    {
+        return Err(super::bot::bad_turn_ref());
+    }
     // The view tools go to a caller that can draw a view and is not editing
     // a page. A table a view may list is one this person may open: the same
     // list `GET /v1/daftar/tables` gives them, the records' tables of it.
@@ -166,7 +176,8 @@ async fn chat(
         // A turn that can draw a view stays on the kernel's path: the view
         // tools are not the engine's yet. The kill switches still stop it.
         if options.views.is_none() {
-            let out = engine_turn(&state, user, input.conversation_id, text).await?;
+            let (conversation_id, turn_ref) = (input.conversation_id, input.turn_ref);
+            let out = engine_turn(&state, user, conversation_id, text, turn_ref).await?;
             return Ok(Json(json!({
                 "conversation_id": out.conversation_id,
                 "reply": out.reply,
@@ -208,11 +219,17 @@ async fn engine_turn(
     user: Actor,
     conversation_id: Option<String>,
     text: String,
+    turn_ref: Option<String>,
 ) -> Result<TurnOutcome, Problem> {
     let assistant = state.assistant.clone();
     let turn = tokio::spawn(async move {
         assistant
-            .chat(&user, conversation_id.as_deref(), &text)
+            .chat_marked(
+                &user,
+                conversation_id.as_deref(),
+                &text,
+                turn_ref.as_deref(),
+            )
             .await
     });
     match turn.await {
@@ -272,6 +289,24 @@ async fn conversations(
         })
         .collect();
     Ok(Json(json!({ "conversations": conversations })))
+}
+
+/// What the caller's turn marked `turn_ref` is doing: `{state, steps: [{kind,
+/// tool, status}]}`. Only a turn on the engine has steps. 404
+/// `agent.turn_not_found` when the caller has no such turn (yet).
+async fn turn(
+    State(state): State<AppState>,
+    CurrentUser(user): CurrentUser,
+    Path(turn_ref): Path<String>,
+) -> Result<Json<TurnProgress>, Problem> {
+    require_chat(&state, &user)?;
+    state
+        .assistant
+        .turn_progress(&user.sub, &turn_ref)
+        .await
+        .map_err(|e| Problem::internal(&e))?
+        .map(Json)
+        .ok_or_else(Problem::turn_not_found)
 }
 
 /// `{messages: [{role, content, view?}]}`, oldest first, without tool
