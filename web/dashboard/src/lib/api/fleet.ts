@@ -8,6 +8,22 @@ export interface SiteStatus {
 	version: string | null;
 	ready: boolean;
 	newest_backup_at: string | null;
+	/** Absent from a host without the site-care jobs. */
+	care?: SiteCare;
+}
+
+/** Counts, sizes and times about one site; `null` or absent means not known. */
+export interface SiteCare {
+	backup_bytes?: number | null;
+	oldest_backup_bytes?: number | null;
+	oldest_backup_at?: string | null;
+	backup_has_files?: boolean | null;
+	backup_timer?: boolean | null;
+	checked_at?: string | null;
+	check_ok?: boolean | null;
+	restored_at?: string | null;
+	cert_not_after?: string | null;
+	errors_24h?: number | null;
 }
 
 /** What a host's agent reported (crates/fleet-proto `StatusReport`). */

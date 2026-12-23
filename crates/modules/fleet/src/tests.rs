@@ -57,6 +57,34 @@ async fn entity_registers() {
 }
 
 #[tokio::test]
+async fn a_domains_last_day_is_a_day_of_the_calendar_or_nothing() {
+    let site = TestSite::new(vec![Box::new(karb_module_crm::Crm), Box::new(Fleet)]).await;
+    site.set_enabled("crm", true).await;
+    site.set_enabled("fleet", true).await;
+    let body = |day: serde_json::Value| json!({"site_id": "s1", "host_id": "h1", "domain": "a.ir", "domain_expires_on": day});
+    for bad in ["2027-02-30", "2027-2-3", "soon"] {
+        assert!(
+            site.create("fleet_customer_site", body(json!(bad)))
+                .await
+                .is_err(),
+            "{bad}"
+        );
+    }
+    let id = site
+        .create("fleet_customer_site", body(json!("2027-03-01")))
+        .await
+        .unwrap();
+    assert_eq!(
+        site.get("fleet_customer_site", &id).await.unwrap()["data"]["domain_expires_on"],
+        "2027-03-01"
+    );
+    // Not known is left empty.
+    site.create("fleet_customer_site", body(serde_json::Value::Null))
+        .await
+        .unwrap();
+}
+
+#[tokio::test]
 async fn record_ok_then_latest() {
     let (_site, s) = store().await;
     s.record_ok("h2", "2026-12-11T10:00:00Z", &report("h2", &["x"]))

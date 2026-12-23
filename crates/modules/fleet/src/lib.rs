@@ -48,7 +48,7 @@ pub enum Brand {
 /// A site we run for a customer.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[schemars(extend(
-    "x-order" = ["site_id", "host_id", "business_id", "brand", "domain", "notes"],
+    "x-order" = ["site_id", "host_id", "business_id", "brand", "domain", "domain_expires_on", "notes"],
     "x-icon" = "database",
     "x-section" = "audience",
     "x-description" = "سایت‌هایی که برای مشتری‌ها می‌سازیم و نگه می‌داریم، با سرور و دامنهٔ هر کدام."
@@ -69,6 +69,13 @@ pub struct CustomerSite {
     pub brand: Brand,
     #[schemars(length(min = 1, max = 253), extend("x-label" = "دامنه", "x-widget" = "text"))]
     pub domain: String,
+    /// Typed by a person: a host cannot know when a domain ends.
+    #[serde(default)]
+    #[schemars(
+        regex(pattern = r"^\d{4}-\d{2}-\d{2}$"),
+        extend("x-label" = "پایان دامنه", "x-widget" = "date", "x-hint" = "اگر نمی‌دانید خالی بگذارید.")
+    )]
+    pub domain_expires_on: Option<String>,
     #[serde(default)]
     #[schemars(length(max = 4000), extend("x-label" = "یادداشت", "x-widget" = "textarea"))]
     pub notes: Option<String>,
@@ -85,8 +92,24 @@ impl Entity for CustomerSite {
         "business_id",
         "brand",
         "domain",
+        "domain_expires_on",
         "notes",
     ];
+
+    fn check(data: &Value) -> Vec<(String, String)> {
+        match data["domain_expires_on"].as_str() {
+            Some(day) if !day.is_empty() && !real_day(day) => {
+                vec![("/domain_expires_on".to_owned(), "date".to_owned())]
+            }
+            _ => Vec::new(),
+        }
+    }
+}
+
+/// Whether `day` is a day of the calendar, written `YYYY-MM-DD` in full.
+fn real_day(day: &str) -> bool {
+    chrono::NaiveDate::parse_from_str(day, "%Y-%m-%d")
+        .is_ok_and(|d| d.format("%Y-%m-%d").to_string() == day)
 }
 
 /// Where a site request is. `suspending` and `resuming` are the two
