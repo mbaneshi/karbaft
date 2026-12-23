@@ -17,6 +17,7 @@
 //! secrets, the event log, payments, sessions, media bytes.
 //!
 //! **Which rows of an exported type stay home.**
+//! - Every row of a module that is locked and was never given to the site.
 //! - Unpublished rows of a type that has a `published` field.
 //! - Rows with `active = false`.
 //! - SEO, alias and redirect rows whose address or target is an unpublished
@@ -359,6 +360,9 @@ async fn records(
         let Some(def) = state.modules.entity(type_) else {
             continue; // not in this build
         };
+        if state.modules.withholds_rows(&def.module) {
+            continue;
+        }
         anyhow::ensure!(
             exportable(&def),
             "record type `{type_}` holds personal data and may not be exported"

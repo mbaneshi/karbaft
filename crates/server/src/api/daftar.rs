@@ -138,6 +138,11 @@ async fn spec_for(state: &AppState, user: &Actor, table: &str) -> Result<TableSp
     if !may_open(state, user, &spec.name) {
         return Err(Problem::forbidden());
     }
+    let withheld = state.modules.withheld_tables();
+    if withheld.iter().any(|p| spec.name.starts_with(p)) {
+        let why = "این بخش هنوز برای این سایت فعال نشده است.";
+        return Err(DaftarError::Forbidden(why.into()).into());
+    }
     Ok(spec)
 }
 
@@ -274,6 +279,7 @@ async fn run_query(
         &state.config.data_dir,
         &ctx(&state, user),
         &req.sql,
+        &state.modules.withheld_tables(),
     )
     .await?;
     Ok(Json(out))

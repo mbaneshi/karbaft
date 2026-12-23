@@ -362,6 +362,12 @@ pub enum Entitled {
 /// by the command that creates the work, never by the one that approves it.
 #[async_trait]
 pub trait Entitlements: Send + Sync {
+    /// Whether the site was ever given `feature`: a row of it exists, ended
+    /// and revoked ones included.
+    fn ever_held(&self, _feature: &str) -> bool {
+        false
+    }
+
     fn entitled(&self, feature: &str) -> Entitled;
     /// `(unit, end)` of a held feature whose next period may be paid now.
     fn renewal(&self, _feature: &str) -> Option<(String, String)> {
@@ -960,6 +966,21 @@ impl ModuleRegistry {
                 self.inner.gate.entitled(&module_feature(id)),
                 Entitled::No { .. }
             )
+    }
+
+    /// Whether `id`'s rows are not the owner's to read: it is locked and the
+    /// site was never given it. Every owner-facing read of module tables (the
+    /// data browser, its query box and export, the site export, the
+    /// assistant's views) asks this.
+    pub fn withholds_rows(&self, id: &str) -> bool {
+        self.locked(id) && !self.inner.gate.ever_held(&module_feature(id))
+    }
+
+    /// The name prefixes of those modules' tables (ADR 0022).
+    pub fn withheld_tables(&self) -> Vec<String> {
+        let ids = self.inner.modules.iter().map(|m| &m.manifest.id);
+        let ids = ids.filter(|id| self.withholds_rows(id));
+        ids.map(|id| format!("{id}_")).collect()
     }
 
     /// The label of the first locked module whose rows `id`'s pages show.

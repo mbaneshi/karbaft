@@ -140,9 +140,11 @@ async fn chat(
     let mut options = agent::TurnOptions::default();
     if input.views && input.context.is_none() {
         let tables = super::daftar::readable_tables(&state, &user).await?;
+        let withheld = state.modules.withheld_tables();
         let choices = tables
             .into_iter()
             .filter(|t| t.entity_type.is_some())
+            .filter(|t| !withheld.iter().any(|p| t.name.starts_with(p)))
             .map(|t| agent::Choice {
                 label: t.label.unwrap_or_else(|| t.name.clone()),
                 value: t.name,

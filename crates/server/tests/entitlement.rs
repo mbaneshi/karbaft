@@ -1169,3 +1169,75 @@ async fn a_demo_loads_nothing_into_a_locked_module() {
         assert_eq!(count, 0, "{table}");
     }
 }
+
+/// The rows of a module the site was never given are not the owner's to read:
+/// the data browser keeps their count and nothing else. Once given, also after
+/// it has ended, the owner reads and exports them.
+#[cfg(feature = "licenses")]
+#[tokio::test]
+async fn rows_of_a_module_never_granted_are_counted_not_shown() {
+    let t = on_sale(&["licenses"]).await;
+    let batch = json!({"licenses": [{
+        "id": "1", "title": "پروانه فروشی", "sector": "صنفی",
+        "source_url": "https://example.test/1", "retrieved_at": "2026-11-25T19:06:48Z",
+        "items": [{"kind": "document", "seq": 1, "label": "شرط"}],
+    }]});
+    let operator = Ctx::system(Actor::job(&["licenses:manage"]));
+    let run = t.state.commands.run(&operator, "licenses.import", batch);
+    run.await.unwrap();
+    let rows = "/v1/daftar/tables/licenses_license/rows";
+    let export = || json!({"table": "licenses_license"});
+    let query = || json!({"sql": "SELECT title FROM licenses_license"});
+
+    let (status, list) = t.call("GET", "/v1/daftar/tables", None).await;
+    assert_eq!(status, StatusCode::OK, "{list}");
+    let found = list["tables"].as_array().unwrap().iter();
+    let mut found = found.filter(|x| x["name"] == "licenses_license");
+    assert_eq!(found.next().unwrap()["rows"], 1);
+    let (status, body) = t.call("GET", rows, None).await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
+    let (status, body) = t.call("POST", "/v1/daftar/export", Some(export())).await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
+    let (status, body) = t.call("POST", "/v1/daftar/query", Some(query())).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["rows"], json!([[null]]), "{body}");
+
+    grant(&t, "licenses").await;
+    sqlx::query("UPDATE site_entitlement SET expires_at = '2000-01-01T00:00:00.000Z'")
+        .execute(&t.state.pool)
+        .await
+        .unwrap();
+    let system = Ctx::system(Actor::job(&["entitlement:system"]));
+    let expire = t
+        .state
+        .commands
+        .run(&system, "entitlement.expire", json!({}));
+    expire.await.unwrap();
+    assert!(!t.state.modules.is_enabled("licenses"), "it has ended");
+    let (status, body) = t.call("GET", rows, None).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let (_, body) = t.call("POST", "/v1/daftar/query", Some(query())).await;
+    assert_eq!(body["rows"], json!([["پروانه فروشی"]]), "{body}");
+}
+
+/// The site's export leaves out the same rows.
+#[cfg(feature = "shop")]
+#[tokio::test]
+async fn the_site_export_leaves_out_a_module_never_granted() {
+    let t = on_sale(&["shop"]).await;
+    let data = json!({"name": "دسته", "slug": "daste", "published": true}).to_string();
+    sqlx::query(
+        "INSERT INTO shop_shop_category (id, version, data, search_key, created_at, updated_at)
+         VALUES ('c1', 1, ?, '', '2026-01-01T00:00:00.000Z', '2026-01-01T00:00:00.000Z')",
+    )
+    .bind(data)
+    .execute(&t.state.pool)
+    .await
+    .unwrap();
+    let path = "records/shop_category/c1.json";
+    let tree = karb_server::home::tree(&t.state).await.unwrap();
+    assert!(!tree.contains_key(path), "{:?}", tree.keys());
+    grant(&t, "shop").await;
+    let tree = karb_server::home::tree(&t.state).await.unwrap();
+    assert!(tree.contains_key(path), "{:?}", tree.keys());
+}

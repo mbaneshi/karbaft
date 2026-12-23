@@ -129,6 +129,8 @@ struct Snapshot {
     /// By feature key.
     offers: BTreeMap<String, Offer>,
     held: Held,
+    /// Every feature any row names.
+    ever: BTreeSet<String>,
 }
 
 impl Snapshot {
@@ -289,6 +291,11 @@ impl Gate {
 
 #[async_trait]
 impl Entitlements for Gate {
+    fn ever_held(&self, feature: &str) -> bool {
+        let s = self.snapshot.read().expect("gate lock");
+        s.ever.contains(feature)
+    }
+
     fn entitled(&self, feature: &str) -> Entitled {
         let now = to_db(self.now());
         let s = self.snapshot.read().expect("gate lock");
@@ -310,7 +317,11 @@ impl Entitlements for Gate {
         self.observe().await?;
         let offers = self.offers().await?;
         let held = held(&mut *self.pool.acquire().await?).await?;
-        *self.snapshot.write().expect("gate lock") = Snapshot { offers, held };
+        let ever: Vec<String> = sqlx::query_scalar("SELECT feature FROM site_entitlement")
+            .fetch_all(&self.pool)
+            .await?;
+        let ever = ever.into_iter().collect();
+        *self.snapshot.write().expect("gate lock") = Snapshot { offers, held, ever };
         Ok(())
     }
 }
@@ -694,6 +705,7 @@ impl Command for Expire {
         let snapshot = Snapshot {
             offers,
             held: held(&mut tx).await.map_err(db)?,
+            ..Snapshot::default()
         };
         let mut states = Vec::new();
         for module in self.registry.ids() {
