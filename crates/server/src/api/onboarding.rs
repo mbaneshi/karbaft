@@ -369,12 +369,13 @@ async fn steps(state: &AppState, user: &karb_core::auth::User) -> Result<Vec<Ste
     // the owner is asked to check them. Not on a sample site.
     if !sample_site::is_sample(&state.config.data_dir)
         && state.modules.is_enabled(crate::booking::MODULE)
-        && let (rules, seeded) = booking_as_seeded(state).await.map_err(internal)?
-        && rules
+        && let (rules, seeded, providers) = booking_as_seeded(state).await.map_err(internal)?
+        && (rules || providers)
     {
         steps.push(step(
             "booking_hours",
-            judged(true, seeded, ok(confirmed(state, "booking_hours").await)?),
+            // Providers with no hours: the step is open until some are set.
+            judged(rules, seeded, ok(confirmed(state, "booking_hours").await)?),
             BOOKING_SETTINGS.into(),
             false,
         ));
@@ -444,15 +445,16 @@ async fn steps(state: &AppState, user: &karb_core::auth::User) -> Result<Vec<Ste
     Ok(steps)
 }
 
-/// Whether the site has booking hours at all, and whether any provider or
-/// any of those hours is still as a pack wrote it.
-async fn booking_as_seeded(state: &AppState) -> anyhow::Result<(bool, bool)> {
+/// Whether the site has booking hours at all, whether any provider or any of
+/// those hours is still as a pack wrote it, and whether it has a provider.
+async fn booking_as_seeded(state: &AppState) -> anyhow::Result<(bool, bool, bool)> {
     Ok(sqlx::query_as(
         "SELECT EXISTS (SELECT 1 FROM appointments_availability_rule), \
            EXISTS (SELECT 1 FROM appointments_availability_rule \
              WHERE COALESCE(updated_by, created_by) = 'system') \
            OR EXISTS (SELECT 1 FROM appointments_provider \
-             WHERE COALESCE(updated_by, created_by) = 'system')",
+             WHERE COALESCE(updated_by, created_by) = 'system'), \
+           EXISTS (SELECT 1 FROM appointments_provider)",
     )
     .fetch_one(&state.pool)
     .await?)

@@ -1132,10 +1132,18 @@ async fn pack_apply(
     {
         println!("direction {}: {}", chosen.id, chosen.label);
     }
+    let client_file = vars.is_some();
     let vars = match vars {
         Some(path) => PackVars::from_file(path)?,
         None => PackVars::default(),
     };
+    // A details file without sample data is a customer's own site.
+    if client_file && !demo && !public_sample && pack::without_sample_hours(&mut pack) {
+        println!(
+            "booking hours: none were given, so the pack's sample hours are not added \
+             and booking offers no times until they are set"
+        );
+    }
     let want_demo = demo;
     let demo = match demo {
         true => karb_server::pack_demo::Demo::of(&pack)?,

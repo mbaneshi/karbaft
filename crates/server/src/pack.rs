@@ -1076,6 +1076,15 @@ impl PackVars {
     }
 }
 
+/// Takes the pack's sample booking hours out, for a customer's site whose
+/// hours nobody gave: a visitor must not book a time the pack made up.
+/// Returns whether it had any.
+pub fn without_sample_hours(pack: &mut Pack) -> bool {
+    let before = pack.seed.len();
+    pack.seed.retain(|row| row.type_ != "availability_rule");
+    pack.seed.len() != before
+}
+
 /// The pack with every string filled from `vars` (see the module notes).
 pub fn fill(pack: &Pack, vars: &PackVars) -> anyhow::Result<Pack> {
     let mut v = serde_json::to_value(pack)?;

@@ -559,3 +559,46 @@ fn the_cli_lists_and_takes_a_direction() {
     assert!(stderr.contains("default, calm, warm"), "{stderr}");
     assert!(!tmp.path().join("data").exists(), "the site was opened");
 }
+
+/// The pack's booking hours are sample hours: a customer's site with no hours
+/// of its own gets none of them.
+#[tokio::test]
+async fn a_customers_site_gets_no_sample_hours() {
+    async fn rules(dir: &Path) -> i64 {
+        let pool =
+            sqlx::SqlitePool::connect(&format!("sqlite:{}", dir.join("data/karb.db").display()))
+                .await
+                .unwrap();
+        sqlx::query_scalar("SELECT COUNT(*) FROM appointments_availability_rule")
+            .fetch_one(&pool)
+            .await
+            .unwrap()
+    }
+    for (vars, demo, expect_rules) in [
+        (true, false, false),
+        (true, true, true),
+        (false, false, true),
+    ] {
+        let tmp = tempfile::tempdir().unwrap();
+        let cfg = write_config(tmp.path());
+        let mut cmd = Command::cargo_bin("karb").unwrap();
+        cmd.args(["pack", "apply", "--pack", "dental", "--config"])
+            .arg(&cfg);
+        if vars {
+            cmd.arg("--vars")
+                .arg(vars_file(tmp.path(), "business_name=کلینیک تابان\n"));
+        }
+        if demo {
+            cmd.arg("--demo");
+        }
+        let out = cmd.assert().success().get_output().clone();
+        let stdout = String::from_utf8(out.stdout).unwrap();
+        let said = stdout.contains("sample hours are not added");
+        assert_eq!(said, !expect_rules, "{stdout}");
+        assert_eq!(
+            rules(tmp.path()).await > 0,
+            expect_rules,
+            "vars={vars} demo={demo}"
+        );
+    }
+}
