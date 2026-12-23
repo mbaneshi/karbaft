@@ -88,9 +88,14 @@ describe('the three queues', () => {
 		expect(inView(d('confirmed', 'paid'), 'new')).toBe(false);
 	});
 
-	it('payments to check are claims on orders still alive', () => {
+	it('payments to check are claims, and money on a cancelled order', () => {
 		expect(inView(d('new', 'claimed'), 'check')).toBe(true);
-		expect(inView(d('cancelled', 'claimed'), 'check')).toBe(false);
+		expect(inView(d('cancelled', 'claimed'), 'check')).toBe(true);
+		expect(inView(d('cancelled', 'paid'), 'check')).toBe(true);
+		for (const p of ['unpaid', 'refunded']) expect(inView(d('cancelled', p), 'check')).toBe(false);
+		expect(inView(d('delivered', 'paid'), 'check')).toBe(false);
+		expect(moneyWord(d('cancelled', 'claimed'))).toBe(ORDERS.money.claimedCancelled);
+		expect(moneyWord(d('cancelled', 'paid'))).toBe(ORDERS.money.paidCancelled);
 		expect(inView(d('new', 'unpaid'), 'check')).toBe(false);
 	});
 
@@ -259,6 +264,15 @@ describe('the order page', () => {
 		const scope = await show({ state: 'cancelled', cancel_reason: 'x' });
 		expect(names(scope)).toEqual([]);
 		expect(scope.getByText(ORDERS.nothingLeft)).toBeTruthy();
+	});
+
+	it.each([
+		['claimed', ORDERS.cancelClaimed],
+		['paid', ORDERS.cancelPaid]
+	])('cancelling a %s order says what to do about the money', async (payment_state, words) => {
+		const scope = await show({ payment_state });
+		scope.getByRole('button', { name: ORDERS.cancel }).click();
+		expect((await screen.findByRole('dialog')).textContent).toContain(words);
 	});
 
 	it('a move refused as no longer possible is said in words and the order is read again', async () => {

@@ -23,8 +23,16 @@ export const stateWord = (s: State) => ORDERS.states[s] ?? s;
 /** Where the money stands: the state, or for an unpaid order the way it is to be paid. */
 export function moneyWord(data: Record<string, unknown>): string {
 	const p = paymentOf(data);
+	const owed = moneyCase(data);
+	if (owed) return owed === 'claimed' ? ORDERS.money.claimedCancelled : ORDERS.money.paidCancelled;
 	if (p !== 'unpaid') return ORDERS.money[p] ?? p;
 	return methodOf(data) === 'card' ? ORDERS.money.unpaid : ORDERS.money.on_delivery;
+}
+
+/** A cancelled order whose money is still open: to be checked, or to be returned. */
+export function moneyCase(data: Record<string, unknown>): 'claimed' | 'paid' | null {
+	const p = paymentOf(data);
+	return stateOf(data) === 'cancelled' && (p === 'claimed' || p === 'paid') ? p : null;
 }
 
 export const numberOf = (data: Record<string, unknown>) => faDigits(num(data.number));
@@ -36,7 +44,7 @@ export function inView(data: Record<string, unknown>, view: View): boolean {
 	if (view === '') return true;
 	const state = stateOf(data);
 	if (view === 'new') return state === 'new';
-	if (view === 'check') return paymentOf(data) === 'claimed' && state !== 'cancelled';
+	if (view === 'check') return paymentOf(data) === 'claimed' || moneyCase(data) !== null;
 	// What leaves the shop: accepted, and either paid or to be paid at the door.
 	if (view === 'send') {
 		return (state === 'confirmed' || state === 'packed') && (paymentOf(data) === 'paid' || (methodOf(data) === 'on_delivery' && paymentOf(data) === 'unpaid'));

@@ -1006,3 +1006,33 @@ async fn a_claim_tells_the_owner_the_order_number_and_nothing_else() {
         assert!(!text.contains(value), "{value}");
     }
 }
+
+#[tokio::test]
+async fn cancelling_keeps_a_payment_to_check_or_return_on_the_count() {
+    let st = store().await;
+    let count = async || st.s.run("shop_order.waiting", json!({})).await.unwrap();
+    let (claimed, token) = placed(&st).await;
+    claim(&st, &format!("orders/{token}"), "1234")
+        .await
+        .unwrap();
+    let (paid, _) = placed(&st).await;
+    st.s.run("shop_order.confirm_payment", json!({"id": paid}))
+        .await
+        .unwrap();
+    let (unpaid, _) = placed(&st).await;
+    for id in [&claimed, &paid, &unpaid] {
+        st.s.run("shop_order.cancel", json!({"id": id, "reason": "x"}))
+            .await
+            .unwrap();
+    }
+    sqlx::query("UPDATE shop_shop_order SET created_at = ? WHERE id = ?")
+        .bind("2026-01-01T00:00:00.000Z")
+        .bind(&paid)
+        .execute(st.s.pool())
+        .await
+        .unwrap();
+    let out = count().await;
+    assert_eq!(out["new"], 0);
+    assert_eq!(out["payment_claimed"], 2, "the claim and the money taken");
+    assert!(out["oldest_hours"].as_i64().unwrap() > 24, "{out}");
+}

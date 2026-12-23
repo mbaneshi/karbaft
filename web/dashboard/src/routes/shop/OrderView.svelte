@@ -19,6 +19,7 @@
 		cancelledFrom,
 		linesOf,
 		methodOf,
+		moneyCase,
 		movesFrom,
 		moneyWord,
 		numberOf,
@@ -130,7 +131,11 @@
 	}
 
 	const stateTone = $derived(standing === 'cancelled' ? 'danger' : standing === 'delivered' ? 'success' : standing === 'new' ? 'info' : 'neutral');
-	const moneyTone = $derived(paymentOf(data) === 'paid' ? 'success' : paymentOf(data) === 'claimed' ? 'warning' : 'neutral');
+	const moneyTone = $derived(moneyCase(data) || paymentOf(data) === 'claimed' ? 'warning' : paymentOf(data) === 'paid' ? 'success' : 'neutral');
+	/** What cancelling leaves to do about money. */
+	const cancelText = $derived(
+		[ORDERS.cancelText, paymentOf(data) === 'claimed' ? ORDERS.cancelClaimed : '', paymentOf(data) === 'paid' ? ORDERS.cancelPaid : ''].filter(Boolean).join(' ')
+	);
 </script>
 
 {#snippet pay(variant: 'primary' | 'secondary')}
@@ -171,7 +176,8 @@
 				/>
 				{#if standing === 'cancelled'}
 					{#if text(data.cancel_reason)}<p>{ORDERS.cancelReason(text(data.cancel_reason))}</p>{/if}
-					{#if paymentOf(data) === 'paid'}<p class="warn">{ORDERS.refundNote}</p>{/if}
+					{#if moneyCase(data) === 'claimed'}<p class="warn">{ORDERS.claimNote}</p>{/if}
+					{#if moneyCase(data) === 'paid'}<p class="warn">{ORDERS.refundNote}</p>{/if}
 				{/if}
 				{#if refused}<p class="warn" role="alert">{refused}</p>{/if}
 				{#if !writer}
@@ -298,7 +304,7 @@
 	{/snippet}
 </Dialog>
 
-<Dialog bind:open={() => asking === 'cancel', (v) => (asking = v ? 'cancel' : null)} title={ORDERS.cancelTitle} description={ORDERS.cancelText}>
+<Dialog bind:open={() => asking === 'cancel', (v) => (asking = v ? 'cancel' : null)} title={ORDERS.cancelTitle} description={cancelText}>
 	<form onsubmit={cancel} novalidate>
 		<TextField id="cancel-reason" label={ORDERS.reason} bind:value={reason} error={reasonError || undefined} maxlength={200} required />
 	</form>

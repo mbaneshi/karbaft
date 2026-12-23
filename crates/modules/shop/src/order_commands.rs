@@ -354,8 +354,9 @@ pub struct WaitingInput {}
 pub struct WaitingCounts {
     /// Orders nobody has confirmed yet.
     pub new: i64,
-    /// Orders, not cancelled, whose buyer says they paid and nobody has
-    /// checked.
+    /// Orders whose money waits for a person: a buyer says they paid and
+    /// nobody has checked (cancelled or not), or a cancelled order's money
+    /// has arrived and is still to be returned.
     pub payment_claimed: i64,
     /// Whole hours since the oldest of either was placed; 0 when none waits.
     pub oldest_hours: i64,
@@ -389,12 +390,15 @@ impl Command for Waiting {
         let (new, payment_claimed, oldest_hours): (i64, i64, i64) = sqlx::query_as(
             "SELECT
                COUNT(*) FILTER (WHERE json_extract(data, '$.state') = 'new'),
-               COUNT(*) FILTER (WHERE json_extract(data, '$.payment_state') = 'claimed'),
+               COUNT(*) FILTER (WHERE json_extract(data, '$.payment_state') = 'claimed'
+                   OR (json_extract(data, '$.state') = 'cancelled'
+                       AND json_extract(data, '$.payment_state') = 'paid')),
                COALESCE(MAX(0, CAST((julianday(?) - julianday(MIN(created_at))) * 24 AS INTEGER)), 0)
              FROM shop_shop_order
-             WHERE json_extract(data, '$.state') <> 'cancelled'
-               AND (json_extract(data, '$.state') = 'new'
-                    OR json_extract(data, '$.payment_state') = 'claimed')",
+             WHERE json_extract(data, '$.state') = 'new'
+               OR json_extract(data, '$.payment_state') = 'claimed'
+               OR (json_extract(data, '$.state') = 'cancelled'
+                   AND json_extract(data, '$.payment_state') = 'paid')",
         )
         .bind(timestamp(ctx))
         .fetch_one(tx.conn())
