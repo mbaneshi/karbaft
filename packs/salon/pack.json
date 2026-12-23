@@ -85,10 +85,6 @@
         "href": "/services"
       },
       {
-        "label": "نمونه‌کار",
-        "href": "/gallery"
-      },
-      {
         "label": "تماس",
         "href": "/contact"
       }
@@ -167,17 +163,6 @@
       "published": true,
       "doc": {
         "sections": [
-          {
-            "blocks": [
-              {
-                "id": "notice",
-                "type": "text",
-                "props": {
-                  "markdown": "**این یک سایت نمونه است.** سالن، قیمت‌ها و نوبت‌ها ساختگی‌اند، عکس‌ها جانگهدارند و هر چه «نمونه» نام دارد باید با اطلاعات شما جایگزین شود تا ببینید سایت شما با کاربافت چه شکلی می‌شود. پیامکی فرستاده نمی‌شود و نوبتی واقعی ثبت نمی‌شود."
-                }
-              }
-            ]
-          },
           {
             "blocks": [
               {
@@ -282,49 +267,6 @@
                       "label": "همهٔ خدمات و قیمت‌ها",
                       "kind": "link",
                       "href": "/services"
-                    }
-                  ]
-                },
-                "variant": "inline"
-              }
-            ]
-          },
-          {
-            "blocks": [
-              {
-                "id": "home-works",
-                "type": "gallery",
-                "props": {
-                  "title": "نمونه‌کارها",
-                  "items": [
-                    {
-                      "image_src": "media/work-1.webp",
-                      "image_alt": "عکس نمونه؛ جای عکس نمونه‌کار رنگ مو",
-                      "caption": "رنگ و هایلایت (نمونه)"
-                    },
-                    {
-                      "image_src": "media/work-2.webp",
-                      "image_alt": "عکس نمونه؛ جای عکس نمونه‌کار ناخن",
-                      "caption": "کاشت ناخن (نمونه)"
-                    },
-                    {
-                      "image_src": "media/work-3.webp",
-                      "image_alt": "عکس نمونه؛ جای عکس نمونه‌کار کوتاهی",
-                      "caption": "کوتاهی و حالت‌دهی (نمونه)"
-                    }
-                  ]
-                },
-                "variant": "grid"
-              },
-              {
-                "id": "home-works-more",
-                "type": "actions",
-                "props": {
-                  "buttons": [
-                    {
-                      "label": "همهٔ نمونه‌کارها",
-                      "kind": "link",
-                      "href": "/gallery"
                     }
                   ]
                 },
@@ -607,7 +549,7 @@
     {
       "slug": "gallery",
       "title": "نمونه‌کار",
-      "published": true,
+      "published": false,
       "doc": {
         "sections": [
           {

@@ -102,17 +102,6 @@
           {
             "blocks": [
               {
-                "id": "notice",
-                "type": "text",
-                "props": {
-                  "markdown": "**این یک سایت نمونه است.** رستوران، منو، قیمت‌ها و رزروها ساختگی‌اند، عکس‌ها جانگهدارند و هر چه «نمونه» نام دارد باید با اطلاعات شما جایگزین شود تا ببینید سایت شما با کاربافت چه شکلی می‌شود. پیامکی فرستاده نمی‌شود و رزرو یا درخواستی واقعی ثبت نمی‌شود."
-                }
-              }
-            ]
-          },
-          {
-            "blocks": [
-              {
                 "id": "hero-box",
                 "type": "box",
                 "props": {},
@@ -254,36 +243,6 @@
                   ]
                 },
                 "variant": "inline"
-              }
-            ]
-          },
-          {
-            "band": "muted",
-            "blocks": [
-              {
-                "id": "space",
-                "type": "gallery",
-                "props": {
-                  "title": "فضای رستوران",
-                  "items": [
-                    {
-                      "image_src": "media/space-1.webp",
-                      "image_alt": "عکس نمونه؛ جای عکس سالن",
-                      "caption": "سالن اصلی"
-                    },
-                    {
-                      "image_src": "media/space-2.webp",
-                      "image_alt": "عکس نمونه؛ جای عکس تراس",
-                      "caption": "تراس رو به باغ"
-                    },
-                    {
-                      "image_src": "media/space-3.webp",
-                      "image_alt": "عکس نمونه؛ جای عکس میز چیده‌شده",
-                      "caption": "میز چیده‌شده"
-                    }
-                  ]
-                },
-                "variant": "grid"
               }
             ]
           },
@@ -518,7 +477,7 @@
                 "type": "image_text",
                 "props": {
                   "title": "دربارهٔ رستوران",
-                  "markdown": "این متن نمونه است. در چند جمله بگویید رستوران از چه سالی کار می‌کند، آشپزخانه چه سبکی دارد و چرا مهمان‌ها برمی‌گردند.\n\n- آشپزخانه: غذای خانگی ایرانی\n- جا: سالن اصلی و تراس رو به باغ در {{city|شهر شما}}",
+                  "markdown": "{{business_name|رستوران}} در {{city|شهر شما}} میزبان شماست. برای دیدن منو یا رزرو میز، از همین سایت اقدام کنید.",
                   "image_src": "media/space-1.webp",
                   "image_alt": "عکس نمونه؛ جای عکس سالن",
                   "cta_label": "رزرو میز",
@@ -526,36 +485,6 @@
                 },
                 "variant": "image-start",
                 "version": 2
-              }
-            ]
-          },
-          {
-            "band": "muted",
-            "blocks": [
-              {
-                "id": "space",
-                "type": "gallery",
-                "props": {
-                  "title": "فضای رستوران",
-                  "items": [
-                    {
-                      "image_src": "media/space-1.webp",
-                      "image_alt": "عکس نمونه؛ جای عکس سالن",
-                      "caption": "سالن اصلی"
-                    },
-                    {
-                      "image_src": "media/space-2.webp",
-                      "image_alt": "عکس نمونه؛ جای عکس تراس",
-                      "caption": "تراس رو به باغ"
-                    },
-                    {
-                      "image_src": "media/space-3.webp",
-                      "image_alt": "عکس نمونه؛ جای عکس میز چیده‌شده",
-                      "caption": "میز چیده‌شده"
-                    }
-                  ]
-                },
-                "variant": "grid"
               }
             ]
           },
