@@ -12,7 +12,7 @@ export const ONBOARDING = {
 		alerts: 'Set up notifications so requests reach you',
 		phone: 'Add your mobile number so you can sign in with an SMS code instead of a password',
 		first_post: 'Publish your first blog post',
-		sample_text: 'Replace the sample text with your own',
+		sample_text: 'Replace the sample text, and read what the site says about your work',
 		booking_hours: 'Check the booking hours and names'
 	} as Record<StepKey, string>,
 	guide: 'Plain-language guide',

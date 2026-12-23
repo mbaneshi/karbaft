@@ -136,3 +136,27 @@ fn every_sample_phrase_of_a_client_template_is_one_the_checklist_knows() {
     }
     assert!(faults.is_empty(), "{faults:#?}");
 }
+
+/// A template promises nothing in the owner's name: these words only ever
+/// state a promise, so no client template carries them.
+#[test]
+fn no_client_template_promises_a_guarantee_a_return_or_anything_free() {
+    let packs = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../packs");
+    let mut faults = Vec::new();
+    for entry in fs::read_dir(packs).unwrap() {
+        let dir = entry.unwrap().path();
+        let Ok(text) = fs::read_to_string(dir.join("pack.json")) else {
+            continue;
+        };
+        let pack: Value = serde_json::from_str(&text).unwrap();
+        if pack["demo_only"] == true {
+            continue;
+        }
+        for word in ["تضمین", "ضمانت", "رایگان", "مرجوع"] {
+            if text.contains(word) {
+                faults.push(format!("{}: {word}", dir.display()));
+            }
+        }
+    }
+    assert!(faults.is_empty(), "{faults:#?}");
+}
