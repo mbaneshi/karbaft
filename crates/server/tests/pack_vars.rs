@@ -378,6 +378,7 @@ fn contact_vars() -> PackVars {
         instagram: Some("https://instagram.com/taban.clinic".into()),
         hours: Some("شنبه تا چهارشنبه ۹ تا ۱۷".into()),
         tagline: Some("لبخند سالم".into()),
+        ..PackVars::default()
     }
 }
 
@@ -582,8 +583,14 @@ async fn a_customers_site_gets_no_sample_hours() {
         let tmp = tempfile::tempdir().unwrap();
         let cfg = write_config(tmp.path());
         let mut cmd = Command::cargo_bin("karb").unwrap();
-        cmd.args(["pack", "apply", "--pack", "dental", "--config"])
-            .arg(&cfg);
+        cmd.args([
+            "pack",
+            "apply",
+            "--pack",
+            concat!(env!("CARGO_MANIFEST_DIR"), "/../../packs/dental"),
+            "--config",
+        ])
+        .arg(&cfg);
         if vars {
             cmd.arg("--vars")
                 .arg(vars_file(tmp.path(), "business_name=کلینیک تابان\n"));
@@ -601,4 +608,107 @@ async fn a_customers_site_gets_no_sample_hours() {
             "vars={vars} demo={demo}"
         );
     }
+}
+
+/// The file's hours and people are what a visitor can book.
+#[tokio::test]
+async fn the_files_hours_and_people_become_the_booking_setup() {
+    let tmp = tempfile::tempdir().unwrap();
+    let cfg = write_config(tmp.path());
+    let file = vars_file(
+        tmp.path(),
+        "business_name=کلینیک تابان\nopen=sat-wed 09:00-13:00; thu 09:00-12:00\n\
+         provider_1=دکتر نمونهٔ آزمایشی\n",
+    );
+    let apply = || {
+        let out = Command::cargo_bin("karb")
+            .unwrap()
+            .args([
+                "pack",
+                "apply",
+                "--pack",
+                concat!(env!("CARGO_MANIFEST_DIR"), "/../../packs/dental"),
+                "--config",
+            ])
+            .arg(&cfg)
+            .arg("--vars")
+            .arg(&file)
+            .assert()
+            .success()
+            .get_output()
+            .clone();
+        String::from_utf8(out.stdout).unwrap()
+    };
+    let first = apply();
+    assert!(first.contains("درمان ریشه: nobody offers it"), "{first}");
+    let db = format!("sqlite:{}", tmp.path().join("data/karb.db").display());
+    let pool = sqlx::SqlitePool::connect(&db).await.unwrap();
+    let count = async |sql: &'static str| -> i64 {
+        sqlx::query_scalar(sql).fetch_one(&pool).await.unwrap()
+    };
+    let rules = "SELECT COUNT(*) FROM appointments_availability_rule";
+    assert_eq!(count(rules).await, 6);
+    assert_eq!(count("SELECT COUNT(*) FROM appointments_provider").await, 1);
+    let again = apply();
+    assert!(again.contains("left as they are"), "{again}");
+    assert_eq!(count(rules).await, 6);
+}
+
+#[test]
+fn a_name_for_a_provider_the_pack_does_not_have_is_refused() {
+    let tmp = tempfile::tempdir().unwrap();
+    let cfg = write_config(tmp.path());
+    let file = vars_file(tmp.path(), "provider_3=کسی\n");
+    let out = Command::cargo_bin("karb")
+        .unwrap()
+        .args([
+            "pack",
+            "apply",
+            "--pack",
+            concat!(env!("CARGO_MANIFEST_DIR"), "/../../packs/dental"),
+            "--config",
+        ])
+        .arg(&cfg)
+        .arg("--vars")
+        .arg(&file)
+        .assert()
+        .failure()
+        .get_output()
+        .clone();
+    let stderr = String::from_utf8(out.stderr).unwrap();
+    assert!(stderr.contains("only 2 providers"), "{stderr}");
+    assert!(!tmp.path().join("data").exists());
+}
+
+/// A footer link and a note that exist only where the file gives their value.
+#[test]
+fn a_link_or_a_note_without_its_value_is_not_there() {
+    let doc = serde_json::json!({"links": [
+        {"label": "تماس", "href": "/contact"},
+        {"label": "بله", "href": "{{bale?}}"}
+    ], "note": "{{holidays?}}"});
+    let pack = |text: &str| {
+        let dir = vars_pack();
+        let path = dir.path().join("pack.json");
+        let mut pack: serde_json::Value =
+            serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+        pack["pages"][0]["doc"]["sections"][0]["blocks"][0]["props"]["extra"] = doc.clone();
+        std::fs::write(&path, pack.to_string()).unwrap();
+        let loaded = pack::load(dir.path().to_str().unwrap()).unwrap();
+        let filled = pack::fill(&loaded, &PackVars::from_text(text).unwrap()).unwrap();
+        let v = serde_json::to_value(&filled).unwrap();
+        v["pages"][0]["doc"]["sections"][0]["blocks"][0]["props"]["extra"].clone()
+    };
+    let none = pack("");
+    assert_eq!(none["links"].as_array().unwrap().len(), 1, "{none}");
+    assert!(none.get("note").is_none(), "{none}");
+
+    let given = pack("bale=@clinic_test\nholidays=جمعه‌ها تعطیل است\n");
+    assert_eq!(given["links"][1]["href"], "https://ble.ir/clinic_test");
+    assert_eq!(given["note"], "جمعه‌ها تعطیل است");
+
+    let refused = PackVars::from_text("bale=کلینیک\n")
+        .unwrap_err()
+        .to_string();
+    assert!(refused.contains("@name"), "{refused}");
 }

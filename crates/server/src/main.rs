@@ -1137,8 +1137,16 @@ async fn pack_apply(
         Some(path) => PackVars::from_file(path)?,
         None => PackVars::default(),
     };
+    for note in pack::arrange(&mut pack, &vars)? {
+        println!("{note}");
+    }
     // A details file without sample data is a customer's own site.
-    if client_file && !demo && !public_sample && pack::without_sample_hours(&mut pack) {
+    if client_file
+        && !demo
+        && !public_sample
+        && vars.open.is_none()
+        && pack::without_sample_hours(&mut pack)
+    {
         println!(
             "booking hours: none were given, so the pack's sample hours are not added \
              and booking offers no times until they are set"
@@ -1159,6 +1167,17 @@ async fn pack_apply(
         vec![Box::new(karb_core::site::SiteModule)];
     modules.extend(karb_modules::all());
     let state = karb_server::app::build_state(config, modules, caps).await?;
+    // Hours are only ever added, so a second set would offer the times of
+    // both: a site that has some keeps them as they are.
+    if vars.open.is_some() {
+        let has: bool =
+            sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM appointments_availability_rule)")
+                .fetch_one(&state.pool)
+                .await?;
+        if has && pack::without_sample_hours(&mut pack) {
+            println!("booking hours: the site already has some; they are left as they are");
+        }
+    }
     let changes =
         karb_server::pack_demo::apply(&state, &pack, &vars, demo.as_ref(), dry_run).await?;
     for change in &changes {

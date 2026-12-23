@@ -25,6 +25,7 @@ pub mod live;
 pub mod markdown;
 pub mod mathml;
 pub mod module_pages;
+pub mod opening;
 pub mod origin;
 pub mod pack;
 pub mod pack_demo;
