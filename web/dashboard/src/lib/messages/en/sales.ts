@@ -43,6 +43,7 @@ export const SALES = {
 		withdraw: 'Withdraw the offer',
 		expired: 'The earlier offer is past its date.',
 		withdrawn: 'The earlier offer was withdrawn.',
+		blocked: 'The offer is closed: this deal is no longer one to offer to.',
 		refused: {
 			do_not_contact: 'This business asked not to be contacted.',
 			business_rejected: 'This deal is not suitable or is lost.',

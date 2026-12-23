@@ -612,7 +612,7 @@ fn sample(type_: &str, n: u32) -> Value {
         "alias" => {
             json!({"path": format!("/k1-old/{n}.html"), "kind": "page", "target": format!("k1-new-{n}")})
         }
-        "crm_offer_reply" => json!({"page": format!("proposal/k1-{n}")}),
+        "crm_offer_reply" => json!({"page": format!("k1-{n}")}),
         "seo_meta" => json!({"address": format!("/k1-seo-{n}"), "title": format!("عنوان {n}")}),
         "seo_tag" => json!({"name": format!("k1-tag-{n}"), "content": "x"}),
         "seo_site" => json!({"name": format!("سازمان {n}"), "defaults": false}),

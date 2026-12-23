@@ -373,3 +373,132 @@ async fn an_offer_takes_at_most_sixty_days_and_goes_with_its_deal() {
         .unwrap();
     assert_eq!(left, 0);
 }
+
+#[tokio::test]
+async fn an_offer_closes_when_its_deal_is_no_longer_one_to_offer_to() {
+    let t = T::new().await;
+    for (field, value) in [("stage", "lost"), ("do_not_contact", "")] {
+        let (business, deal, id) = t.draft().await;
+        let path = t.run("crm.offer.ready", json!({ "id": id })).await["path"]
+            .as_str()
+            .unwrap()
+            .to_owned();
+        assert_eq!(t.get(&path).await.0, StatusCode::OK);
+        let (table, row, sql) = if field == "stage" {
+            ("crm_crm_opportunity", &deal, "json_set(data, '$.stage', ?)")
+        } else {
+            (
+                "crm_crm_business",
+                &business,
+                "json_set(data, '$.do_not_contact', json('true'), '$.note', ?)",
+            )
+        };
+        sqlx::query(sqlx::AssertSqlSafe(format!(
+            "UPDATE {table} SET data = {sql} WHERE id = ?"
+        )))
+        .bind(value)
+        .bind(row)
+        .execute(&t.state.pool)
+        .await
+        .unwrap();
+        assert_eq!(t.get(&path).await.0, StatusCode::NOT_FOUND, "{field}");
+        t.press(&path).await;
+        let offer = &t.offers(&deal).await[0];
+        assert_eq!(offer["state"], "blocked", "{field}");
+        assert_eq!(offer["path"], Value::Null);
+        assert_eq!(offer["interested_at"], Value::Null);
+        assert_eq!(
+            t.deal(&deal).await["next_action"].as_str().unwrap_or(""),
+            ""
+        );
+    }
+}
+
+#[tokio::test]
+async fn one_row_per_offer_counts_presses_and_never_holds_the_address() {
+    let t = T::new().await;
+    let (_, _, id) = t.draft().await;
+    let path = t.run("crm.offer.ready", json!({ "id": id })).await["path"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    t.press("/proposal/0123456789abcdef0123456789abcdef").await;
+    t.press(&path).await;
+    t.press(&path).await;
+    t.press(&path).await;
+    let rows: Vec<(String,)> = sqlx::query_as("SELECT data FROM crm_crm_offer_reply")
+        .fetch_all(&t.state.pool)
+        .await
+        .unwrap();
+    assert_eq!(rows.len(), 1, "{rows:?}");
+    let row: Value = serde_json::from_str(&rows[0].0).unwrap();
+    assert_eq!(row["offer"], id);
+    assert_eq!(row["presses"], 3);
+    assert!(!rows[0].0.contains("proposal"), "{}", rows[0].0);
+}
+
+#[tokio::test]
+async fn the_step_the_call_replaces_stays_in_the_deals_history() {
+    let t = T::new().await;
+    let (_, deal, id) = t.draft().await;
+    sqlx::query(
+        "UPDATE crm_crm_opportunity
+         SET data = json_set(data, '$.next_action', 'بازدید نمونه',
+                             '$.next_follow_up', '2999-01-01T05:30:00Z')
+         WHERE id = ?",
+    )
+    .bind(&deal)
+    .execute(&t.state.pool)
+    .await
+    .unwrap();
+    let path = t.run("crm.offer.ready", json!({ "id": id })).await["path"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    t.press(&path).await;
+    assert_eq!(
+        t.deal(&deal).await["next_action"],
+        "پاسخ پیشنهاد: تماس بگیرید"
+    );
+    let (note,): (String,) = sqlx::query_as(
+        "SELECT json_extract(data, '$.summary') FROM crm_crm_activity
+         WHERE json_extract(data, '$.opportunity') = ?",
+    )
+    .bind(&deal)
+    .fetch_one(&t.state.pool)
+    .await
+    .unwrap();
+    assert!(
+        note.contains("بازدید نمونه") && note.contains("تاریخ"),
+        "{note}"
+    );
+}
+
+#[tokio::test]
+async fn a_second_ready_offer_closes_the_first() {
+    let t = T::new().await;
+    let (_, deal, id) = t.draft().await;
+    let first = t.run("crm.offer.ready", json!({ "id": id })).await["path"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let again = t
+        .run(
+            "crm.offer.save",
+            json!({"opportunity": deal, "what_we_do": "x", "included": "y",
+                   "price_rial": PRICE_RIAL, "valid_days": 14}),
+        )
+        .await["id"]
+        .clone();
+    assert_eq!(
+        t.get(&first).await.0,
+        StatusCode::OK,
+        "a draft closes nothing"
+    );
+    let second = t.run("crm.offer.ready", json!({ "id": again })).await["path"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    assert_eq!(t.get(&first).await.0, StatusCode::NOT_FOUND);
+    assert_eq!(t.get(&second).await.0, StatusCode::OK);
+}

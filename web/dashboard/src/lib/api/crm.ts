@@ -92,7 +92,7 @@ export const addStarterTexts = () => runCommand<{ added: number }>('crm.first_co
 
 export interface Offer {
 	id: number;
-	state: 'draft' | 'ready' | 'withdrawn' | 'expired';
+	state: 'draft' | 'ready' | 'withdrawn' | 'expired' | 'blocked';
 	path: string | null;
 	valid_until: string | null;
 	interested_at: string | null;

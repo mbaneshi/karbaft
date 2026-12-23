@@ -35,7 +35,7 @@
 	let failure = $state('');
 
 	const ready = $derived(offers.find((o) => o.state === 'ready'));
-	const closed = $derived(offers.find((o) => o.state === 'expired' || o.state === 'withdrawn'));
+	const closed = $derived(offers.find((o) => ['expired', 'withdrawn', 'blocked'].includes(o.state)));
 	const rial = $derived(tomanToRial(price === null ? '' : String(price)));
 	const echo = $derived(tomanEcho(price === null ? '' : String(price)));
 	const whole = $derived(Boolean(form.what_we_do.trim() && form.included.trim() && rial && days && days >= 1 && days <= 60));
@@ -125,7 +125,7 @@
 				<span aria-live="polite">{note}</span>
 			</div>
 		{:else}
-			{#if closed}<p class="note">{closed.state === 'expired' ? SALES.offer.expired : SALES.offer.withdrawn}</p>{/if}
+			{#if closed}<p class="note">{closed.state === 'expired' ? SALES.offer.expired : closed.state === 'blocked' ? SALES.offer.blocked : SALES.offer.withdrawn}</p>{/if}
 			{#each [['what_we_do', SALES.offer.whatWeDo, ''], ['included', SALES.offer.included, SALES.offer.perLine], ['not_included', SALES.offer.notIncluded, SALES.offer.perLine]] as const as [name, label, hint] (name)}
 				<Field id="sales-offer-{name}" {label} {hint}>
 					{#snippet control(c)}

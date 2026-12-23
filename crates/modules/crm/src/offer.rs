@@ -14,13 +14,13 @@
 use crate::outreach::{SQL_BUSINESS, SQL_OPPORTUNITY, TS, fetch, other};
 use crate::payments::person;
 use crate::prospect::current_sentence;
-use crate::{Opportunity, Verification};
-use chrono::{DateTime, Days, NaiveDate, Utc};
+use crate::{Activity, Opportunity, Verification};
+use chrono::{DateTime, Datelike, Days, NaiveDate, Utc};
 use chrono_tz::Asia::Tehran;
 use karb_core::sdk::{
     ActorKind, Audit, Autonomy, Command, CommandError, Ctx, Db, Entity, FieldErrors, ModuleBuilder,
     PageError, PageFuture, PageInput, PublicPage, Read, SqliteConnection, SubscriptionDecl, Value,
-    anyhow, async_trait, json, sqlx,
+    anyhow, async_trait, jalali, json, sqlx,
 };
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -72,17 +72,30 @@ pub struct Page {
     pub picture: Option<String>,
 }
 
-/// The press of the page's button: only the address it was pressed on.
+/// The presses of an offer's button, one row per offer. A visitor's press
+/// arrives with the address it was pressed on; the row keeps the offer's
+/// number instead.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[schemars(extend("x-menu" = false, "x-icon" = "inbox", "x-section" = "audience"))]
 pub struct OfferReply {
     #[serde(default)]
     #[schemars(length(max = 200), extend("x-label" = "نشانی", "x-hidden" = true))]
     pub page: String,
+    #[serde(default)]
+    #[schemars(extend("x-label" = "پیشنهاد", "x-hidden" = true))]
+    pub offer: i64,
+    #[serde(default)]
+    #[schemars(extend("x-label" = "دفعات", "x-hidden" = true))]
+    pub presses: i64,
 }
 
 fn today(now: DateTime<Utc>) -> NaiveDate {
     now.with_timezone(&Tehran).date_naive()
+}
+
+fn jalali_date(day: NaiveDate) -> String {
+    let (y, m, d) = jalali::to_jalali(day.year(), day.month(), day.day());
+    jalali::persian_digits(&format!("{y}/{m}/{d}"))
 }
 
 /// The token is the last part of the page's address, whatever its language.
@@ -100,29 +113,107 @@ impl Entity for OfferReply {
     /// The address is the key to the offer: never in the log.
     const AUDIT_VALUES: &'static [&'static str] = &[];
 
-    /// Records the first interest of a live offer, in the press's own
-    /// transaction; a press on any other address records nothing.
+    /// A press on an open offer records the first interest and keeps one row
+    /// with the offer's number; a later press only counts; a press on any
+    /// other address leaves no row. All in the press's own transaction.
     async fn on_created(
         tx: &mut SqliteConnection,
         ctx: &Ctx,
-        _id: &str,
+        id: &str,
         data: &Value,
     ) -> anyhow::Result<()> {
-        let token = token_of(data["page"].as_str().unwrap_or(""));
-        if token.is_empty() {
+        let page = data["page"].as_str().unwrap_or("");
+        if !page.contains("proposal/") {
             return Ok(());
         }
         let now = ctx.clock.now();
+        let Some(offer) = open_offer(tx, token_of(page), today(now)).await? else {
+            return drop_reply(tx, id).await;
+        };
+        let counted = sqlx::query(
+            "UPDATE crm_crm_offer_reply
+             SET data = json_set(data, '$.presses', json_extract(data, '$.presses') + 1)
+             WHERE json_extract(data, '$.offer') = ? AND id <> ?",
+        )
+        .bind(offer.id)
+        .bind(id)
+        .execute(&mut *tx)
+        .await?
+        .rows_affected();
+        if counted > 0 {
+            return drop_reply(tx, id).await;
+        }
+        let kept =
+            json!({"page": format!("پیشنهاد {}", offer.id), "offer": offer.id, "presses": 1});
+        sqlx::query("UPDATE crm_crm_offer_reply SET data = ? WHERE id = ?")
+            .bind(kept.to_string())
+            .bind(id)
+            .execute(&mut *tx)
+            .await?;
         sqlx::query(
-            "UPDATE crm_offer SET interested_at = ?
-             WHERE token = ? AND state = 'ready' AND valid_until >= ? AND interested_at IS NULL",
+            "UPDATE crm_offer SET interested_at = ? WHERE id = ? AND interested_at IS NULL",
         )
         .bind(now.format(TS).to_string())
-        .bind(token)
-        .bind(today(now).to_string())
+        .bind(offer.id)
         .execute(tx)
         .await?;
         Ok(())
+    }
+}
+
+async fn drop_reply(conn: &mut SqliteConnection, id: &str) -> anyhow::Result<()> {
+    sqlx::query("DELETE FROM crm_crm_offer_reply WHERE id = ?")
+        .bind(id)
+        .execute(conn)
+        .await?;
+    Ok(())
+}
+
+/// What an address opens today.
+struct Open {
+    id: i64,
+    page: String,
+    interested: bool,
+}
+
+/// The offer a token opens: ready, in date, and its deal still one that may
+/// be offered to. Checked on every read and press, not only at ready.
+async fn open_offer(
+    conn: &mut SqliteConnection,
+    token: &str,
+    today: NaiveDate,
+) -> anyhow::Result<Option<Open>> {
+    if token.is_empty() {
+        return Ok(None);
+    }
+    let found: Option<(i64, String, String, Option<String>)> = sqlx::query_as(
+        "SELECT id, opportunity_id, page, interested_at FROM crm_offer
+         WHERE token = ? AND state = 'ready' AND valid_until >= ?",
+    )
+    .bind(token)
+    .bind(today.to_string())
+    .fetch_optional(&mut *conn)
+    .await?;
+    let Some((id, opportunity, page, interested)) = found else {
+        return Ok(None);
+    };
+    if !may_offer(conn, &opportunity).await? {
+        return Ok(None);
+    }
+    Ok(Some(Open {
+        id,
+        page,
+        interested: interested.is_some(),
+    }))
+}
+
+/// Whether the deal is still one to offer to: it and its business are there,
+/// no "do not contact", not rejected, not lost.
+async fn may_offer(conn: &mut SqliteConnection, opportunity: &str) -> anyhow::Result<bool> {
+    match deal(conn, opportunity).await {
+        Ok((_, _, _, refused)) => Ok(refused.is_none()),
+        Err(CommandError::EntityNotFound) => Ok(false),
+        Err(e) => Err(anyhow::anyhow!("the offer's deal could not be read: {e:?}")),
     }
 }
 
@@ -484,6 +575,19 @@ impl Command for Ready {
         .fetch_one(tx.conn())
         .await
         .map_err(other)?;
+        // One open offer per deal: an earlier one closes with this press.
+        let earlier: Vec<i64> = sqlx::query_scalar(
+            "UPDATE crm_offer SET state = 'withdrawn'
+             WHERE opportunity_id = ? AND state = 'ready' AND id <> ? RETURNING id",
+        )
+        .bind(&draft.opportunity_id)
+        .bind(draft.id)
+        .fetch_all(tx.conn())
+        .await
+        .map_err(other)?;
+        for id in earlier {
+            audit(&mut tx, ctx, id, "crm_offer.withdrawn").await?;
+        }
         audit(&mut tx, ctx, draft.id, "crm_offer.ready").await?;
         tx.commit().await?;
         Ok(json!({"id": draft.id, "path": address(&token)}))
@@ -551,16 +655,25 @@ impl Command for List {
             .fetch_all(snapshot.conn())
             .await
             .map_err(other)?;
+        let may = may_offer(snapshot.conn(), &input.opportunity).await?;
         let now = today(ctx.clock.now()).to_string();
         let offers: Vec<Value> = rows
             .into_iter()
             .map(Row::from)
             .map(|r| {
                 let expired = r.state == "ready" && r.valid_until.as_deref() < Some(now.as_str());
+                let blocked = r.state == "ready" && !expired && !may;
+                let state = if expired {
+                    "expired"
+                } else if blocked {
+                    "blocked"
+                } else {
+                    r.state.as_str()
+                };
                 json!({
                     "id": r.id,
-                    "state": if expired { "expired" } else { r.state.as_str() },
-                    "path": r.token.as_deref().filter(|_| r.state == "ready" && !expired).map(address),
+                    "state": state,
+                    "path": r.token.as_deref().filter(|_| state == "ready").map(address),
                     "valid_until": r.valid_until,
                     "interested_at": r.interested_at,
                     "what_we_do": r.what_we_do,
@@ -608,29 +721,47 @@ impl Command for FollowUp {
             });
         }
         let mut tx = self.db.write(Self::NAME).await?;
-        let reply: Option<(String,)> = sqlx::query_as(
-            "SELECT COALESCE(json_extract(data, '$.page'), '') FROM crm_crm_offer_reply
-             WHERE id = ?",
+        let waiting: Option<(i64, String, String)> = sqlx::query_as(
+            "SELECT o.id, o.opportunity_id, o.interested_at FROM crm_offer o
+             JOIN crm_crm_offer_reply r ON json_extract(r.data, '$.offer') = o.id
+             WHERE r.id = ? AND o.interested_at IS NOT NULL AND o.tasked_at IS NULL",
         )
         .bind(&input.entity_id)
-        .fetch_optional(tx.conn())
-        .await
-        .map_err(other)?;
-        let waiting: Option<(i64, String, String)> = sqlx::query_as(
-            "SELECT id, opportunity_id, interested_at FROM crm_offer
-             WHERE token = ? AND interested_at IS NOT NULL AND tasked_at IS NULL",
-        )
-        .bind(token_of(reply.as_ref().map_or("", |(page,)| page)))
         .fetch_optional(tx.conn())
         .await
         .map_err(other)?;
         let Some((offer, opportunity, at)) = waiting else {
             return Ok(json!({"tasked": false}));
         };
+        if !may_offer(tx.conn(), &opportunity).await? {
+            return Ok(json!({"tasked": false}));
+        }
         let Some((mut deal, version)) = fetch(tx.conn(), SQL_OPPORTUNITY, &opportunity).await?
         else {
             return Ok(json!({"tasked": false}));
         };
+        // The call takes the next step's place: what was there stays in the
+        // deal's history.
+        let step = deal["next_action"].as_str().unwrap_or("").trim().to_owned();
+        let date = deal["next_follow_up"].as_str().unwrap_or("").to_owned();
+        if !step.is_empty() || !date.is_empty() {
+            let day = DateTime::parse_from_rfc3339(&date)
+                .map(|d| format!("، تاریخ {}", jalali_date(today(d.with_timezone(&Utc)))))
+                .unwrap_or_default();
+            let step = if step.is_empty() {
+                "پیگیری"
+            } else {
+                &step
+            };
+            let summary = format!("پیش از دکمهٔ پیشنهاد، گام بعدی این بود: {step}{day}");
+            tx.create(
+                ctx,
+                Activity::TYPE,
+                json!({"opportunity": opportunity, "kind": "note",
+                       "occurred_at": at, "summary": summary}),
+            )
+            .await?;
+        }
         deal["next_follow_up"] = json!(at);
         deal["next_action"] = json!(FOLLOW_UP);
         sqlx::query("UPDATE crm_offer SET tasked_at = ? WHERE id = ?")
@@ -652,23 +783,15 @@ impl Command for FollowUp {
 fn load(read: &mut Read, input: PageInput) -> PageFuture<'_> {
     Box::pin(async move {
         let token = input.params.get("token").map_or("", String::as_str);
-        let found: Option<(String, String, Option<String>)> = sqlx::query_as(
-            "SELECT page, valid_until, interested_at FROM crm_offer
-             WHERE token = ? AND state = 'ready'",
-        )
-        .bind(token)
-        .fetch_optional(read.conn())
-        .await
-        .map_err(|e| PageError::Failed(e.into()))?;
-        let Some((page, until, interested)) = found else {
+        let Some(open) = open_offer(read.conn(), token, today(Utc::now()))
+            .await
+            .map_err(PageError::Failed)?
+        else {
             return Err(PageError::NotFound);
         };
-        if until < today(Utc::now()).to_string() {
-            return Err(PageError::NotFound);
-        }
         let mut data: Value =
-            serde_json::from_str(&page).map_err(|e| PageError::Failed(e.into()))?;
-        data["interested"] = json!(interested.is_some());
+            serde_json::from_str(&open.page).map_err(|e| PageError::Failed(e.into()))?;
+        data["interested"] = json!(open.interested);
         data["path"] = json!(address(token));
         Ok(data)
     })
