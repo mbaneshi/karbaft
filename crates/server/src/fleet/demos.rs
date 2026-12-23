@@ -481,6 +481,12 @@ async fn save(state: &AppState, row: &DemoRow, verdict: Verdict, now: DateTime<U
     let last = row.current_check();
     let mut next = row.data.clone();
     next.failed = verdict.codes.join(" ");
+    next.advice = verdict
+        .codes
+        .iter()
+        .map(|c| code::advice(c))
+        .collect::<Vec<_>>()
+        .join("\n");
     (next.check_result, next.failures) = if verdict.codes.is_empty() {
         (CheckResult::Up, 0)
     } else if verdict.at_once {

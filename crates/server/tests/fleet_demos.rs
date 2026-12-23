@@ -819,3 +819,40 @@ async fn the_probe_follows_no_redirect_reads_a_bounded_body_and_does_not_wait() 
     let slow = impatient.get(&format!("{base}/slow")).await;
     assert_eq!(slow.unwrap_err(), ProbeFailed::Slow);
 }
+
+#[tokio::test]
+async fn a_demo_refused_for_privacy_says_to_switch_on_the_public_sample() {
+    let w = world().await;
+    let id = w.create(demo("dental", ADDRESS, true)).await.unwrap();
+    w.check(&Pages::new(sample_site::LINE_FA), Utc::now()).await;
+    let row = w.row(&id).await.1;
+    assert_eq!(row["failed"], "privacy");
+    let advice = row["advice"].as_str().unwrap();
+    assert!(
+        advice.contains("در تنظیمات همان سایت «نمونهٔ عمومی» را روشن کنید"),
+        "{advice}"
+    );
+    // A passed check leaves nothing to do.
+    w.check(
+        &Pages::new(&ready_page()),
+        Utc::now() + Duration::minutes(10),
+    )
+    .await;
+    assert_eq!(w.row(&id).await.1["advice"], "");
+}
+
+#[tokio::test]
+async fn a_ready_demo_without_the_intake_header_at_its_next_check_is_not_linked() {
+    let w = world().await;
+    let id = w.create(demo("dental", ADDRESS, true)).await.unwrap();
+    let mut pages = Pages::new(sample_site::LINE_FA);
+    pages.front.intake = sample_site::INTAKE_DISCARDED.into();
+    let at = Utc::now();
+    w.check(&pages, at).await;
+    assert_eq!(w.get("/demo/dental").await.0, StatusCode::FOUND);
+    // The switch is turned off: the next answer no longer says it keeps nothing.
+    pages.front.intake = String::new();
+    w.check(&pages, at + Duration::minutes(10)).await;
+    assert_eq!(w.row(&id).await.1["check_result"], "down");
+    assert_eq!(w.get("/demo/dental").await.0, StatusCode::OK);
+}

@@ -63,12 +63,36 @@ pub mod code {
         PRIVACY,
         LINKS,
     ];
+
+    /// What the operator is told for a code: what is wrong and what to do.
+    pub fn advice(code: &str) -> &'static str {
+        match code {
+            ADDRESS => "نشانی بیرون از دامنهٔ ماست؛ نشانی نمونه را درست کنید.",
+            PROSPECT => "این سایت برای مشتری ساخته شده است؛ نشانی یک سایت نمونه را بدهید.",
+            UNREACHABLE => "سایت پاسخ نداد؛ روشن بودن سایت و درستی نشانی را بررسی کنید.",
+            SLOW => "سایت دیر پاسخ داد؛ وضعیت سرور آن را بررسی کنید.",
+            STATUS => "صفحهٔ اول سایت خطا داد؛ سایت را باز کنید و خطا را برطرف کنید.",
+            TOO_LARGE => "صفحهٔ اول بیش از اندازه بزرگ است؛ آن را سبک‌تر کنید.",
+            NOINDEX => {
+                "جلوی نمایه‌شدن سایت در موتورهای جست‌وجو گرفته نشده است؛ «نمونه» بودن سایت را بررسی کنید."
+            }
+            STRIP => "نوار «نمونه» در صفحهٔ اول نیست؛ «نمونه» بودن سایت را بررسی کنید.",
+            PHONE => "صفحهٔ اول پیوند تلفن دارد؛ آن را بردارید.",
+            PRIVACY => {
+                "در تنظیمات همان سایت «نمونهٔ عمومی» را روشن کنید، یا صفحهٔ حریم خصوصی بسازید و در صفحهٔ اول پیوند دهید."
+            }
+            LINKS => {
+                "پیوندی در صفحهٔ اول کار نمی‌کند یا پیوندها بیش از اندازه‌اند؛ آن‌ها را بررسی کنید."
+            }
+            _ => "",
+        }
+    }
 }
 
 /// One public demo of a trade.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[schemars(extend(
-    "x-order" = ["trade", "title", "address", "still", "listed", "check_result", "failed", "checked_at"],
+    "x-order" = ["trade", "title", "address", "still", "listed", "check_result", "advice", "checked_at"],
     "x-icon" = "database",
     "x-section" = "audience",
     "x-description" = "نمونه‌سایت‌های همگانی هر صنف، در نشانی /demo/<صنف>."
@@ -100,11 +124,15 @@ pub struct Demo {
     pub check_result: CheckResult,
     /// Codes of [`code`], space separated; empty after a passed check.
     #[serde(default)]
-    #[schemars(
-        length(max = 120),
-        extend("x-label" = "دلیل رد آخرین بررسی", "x-widget" = "text", "x-hint" = "خودکار پر می‌شود. address: نشانی خارج از دامنهٔ ما؛ prospect: سایت مشتری؛ unreachable: بی‌پاسخ؛ slow: کند؛ status: پاسخ ناموفق؛ too_large: صفحهٔ بیش از اندازه بزرگ؛ noindex: بدون منع نمایه‌سازی؛ strip: بدون نوار نمونه؛ phone: پیوند تلفن دارد؛ privacy: حریم خصوصی روشن نیست؛ links: پیوند خراب یا پیوندهای بیش از اندازه.")
-    )]
+    #[schemars(length(max = 120), extend("x-label" = "کدهای رد", "x-hidden" = true))]
     pub failed: String,
+    /// [`code::advice`] of each code in `failed`, one per line.
+    #[serde(default)]
+    #[schemars(
+        length(max = 2000),
+        extend("x-label" = "دلیل رد و کار لازم", "x-widget" = "textarea", "readOnly" = true, "x-hint" = "خودکار پر می‌شود؛ خالی یعنی ایرادی پیدا نشده است.")
+    )]
+    pub advice: String,
     #[serde(default)]
     #[schemars(length(max = 40), extend("x-label" = "زمان آخرین بررسی", "x-widget" = "datetime"))]
     pub checked_at: Option<String>,
@@ -256,6 +284,7 @@ impl Entity for Demo {
         "listed",
         "check_result",
         "failed",
+        "advice",
         "checked_at",
         "failures",
     ];

@@ -21,6 +21,8 @@ export interface FieldSchema {
 	'x-labels'?: string[];
 	/** Internal: kept and saved, never shown. */
 	'x-hidden'?: boolean;
+	/** Written by the system; a textarea shows it whole and takes no typing. */
+	readOnly?: boolean;
 	/** Shown only while every named field holds the given value. */
 	'x-show-when'?: Record<string, unknown>;
 	/** The id of a row of this entity type (`x-ref`): a searchable picker, the title in lists. */

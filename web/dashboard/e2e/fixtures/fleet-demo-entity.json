@@ -1,0 +1,135 @@
+{
+	"description": "نمونه‌سایت‌های همگانی هر صنف، در نشانی /demo/<صنف>.",
+	"fixtures": [],
+	"group": "audience",
+	"hint": "",
+	"icon": "database",
+	"kind": "record",
+	"label": "نمونه‌سایت",
+	"label_plural": "نمونه‌سایت‌ها",
+	"region": null,
+	"schema": {
+		"$schema": "https://json-schema.org/draft/2020-12/schema",
+		"description": "One public demo of a trade.",
+		"properties": {
+			"address": {
+				"maxLength": 270,
+				"minLength": 1,
+				"type": "string",
+				"x-hint": "مثلاً https://dental.karbaft.ir",
+				"x-label": "نشانی نمونه",
+				"x-widget": "text"
+			},
+			"advice": {
+				"readOnly": true,
+				"default": "",
+				"description": "[`code::advice`] of each code in `failed`, one per line.",
+				"maxLength": 2000,
+				"type": "string",
+				"x-hint": "خودکار پر می‌شود؛ خالی یعنی ایرادی پیدا نشده است.",
+				"x-label": "دلیل رد و کار لازم",
+				"x-widget": "textarea"
+			},
+			"check_result": {
+				"default": "never",
+				"description": "The check's last word on a listed demo.",
+				"enum": [
+					"never",
+					"up",
+					"down"
+				],
+				"type": "string",
+				"x-hint": "خودکار پر می‌شود.",
+				"x-label": "نتیجهٔ آخرین بررسی",
+				"x-labels": [
+					"بررسی نشده",
+					"سالم",
+					"از کار افتاده"
+				]
+			},
+			"checked_at": {
+				"default": null,
+				"maxLength": 40,
+				"type": [
+					"string",
+					"null"
+				],
+				"x-label": "زمان آخرین بررسی",
+				"x-widget": "datetime"
+			},
+			"failed": {
+				"default": "",
+				"description": "Codes of [`code`], space separated; empty after a passed check.",
+				"maxLength": 120,
+				"type": "string",
+				"x-hidden": true,
+				"x-label": "کدهای رد"
+			},
+			"failures": {
+				"default": 0,
+				"description": "Checks failed in a row.",
+				"format": "uint32",
+				"minimum": 0,
+				"type": "integer",
+				"x-hidden": true,
+				"x-label": "خطاهای پیاپی"
+			},
+			"listed": {
+				"default": false,
+				"type": "boolean",
+				"x-label": "نمایش همگانی"
+			},
+			"still": {
+				"default": null,
+				"pattern": "^[0-9A-Za-z-]{1,64}$",
+				"type": [
+					"string",
+					"null"
+				],
+				"x-hint": "وقتی نمونه در دسترس نیست نشان داده می‌شود.",
+				"x-label": "تصویر ثابت",
+				"x-widget": "image_file"
+			},
+			"title": {
+				"maxLength": 100,
+				"minLength": 1,
+				"type": "string",
+				"x-label": "عنوان",
+				"x-widget": "text"
+			},
+			"trade": {
+				"maxLength": 40,
+				"minLength": 1,
+				"type": "string",
+				"x-hint": "حروف کوچک انگلیسی و خط تیره؛ مثلاً dental",
+				"x-label": "کلید صنف",
+				"x-widget": "text"
+			}
+		},
+		"required": [
+			"trade",
+			"title",
+			"address"
+		],
+		"title": "Demo",
+		"type": "object",
+		"x-description": "نمونه‌سایت‌های همگانی هر صنف، در نشانی /demo/<صنف>.",
+		"x-icon": "database",
+		"x-order": [
+			"trade",
+			"title",
+			"address",
+			"still",
+			"listed",
+			"check_result",
+			"advice",
+			"checked_at"
+		],
+		"x-section": "audience"
+	},
+	"slots": [],
+	"title_field": "title",
+	"type": "fleet_demo",
+	"variants": [],
+	"version": 1
+}
