@@ -437,6 +437,7 @@ async fn steps(state: &AppState, user: &karb_core::auth::User) -> Result<Vec<Ste
             .is_some();
         steps.push(step("phone", (has_phone, false), "/account".into(), false));
     }
+    steps.extend(first_product(state).await.map_err(internal)?);
     let post_href = match (first_post.1, sample_post_id(state).await.map_err(internal)?) {
         (true, Some(id)) => format!("/e/post/{id}"),
         _ => NEW_POST.into(),
@@ -458,6 +459,36 @@ async fn booking_as_seeded(state: &AppState) -> anyhow::Result<(bool, bool, bool
     )
     .fetch_one(&state.pool)
     .await?)
+}
+
+/// On a site whose shop is on: done once a product of the owner's own is
+/// published; a pack's sample does not count.
+async fn first_product(state: &AppState) -> anyhow::Result<Option<Step>> {
+    let on: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM site_modules WHERE module = 'shop' AND enabled = 1)",
+    )
+    .fetch_one(&state.pool)
+    .await?;
+    if !on {
+        return Ok(None);
+    }
+    let done: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM shop_shop_product p
+           JOIN shop_shop_category c ON c.id = json_extract(p.data, '$.category')
+           WHERE json_extract(p.data, '$.published') = 1
+             AND json_extract(c.data, '$.published') = 1
+             AND COALESCE(p.updated_by, p.created_by) <> 'system')",
+    )
+    .fetch_one(&state.pool)
+    .await?;
+    Ok(Some(Step {
+        key: "first_product",
+        done,
+        review: false,
+        href: "/shop/products/new".into(),
+        skippable: true,
+        places: vec![],
+    }))
 }
 
 /// The newest published post the system wrote: the sample to review.

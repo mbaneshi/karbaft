@@ -623,6 +623,46 @@ async fn privacy_published(state: &AppState) -> bool {
     .unwrap_or(false)
 }
 
+/// The business's own way to be reached, from its published pages: the
+/// first phone in a contact block, else the contact page.
+pub(crate) async fn business_contact(state: &AppState) -> Option<String> {
+    let rows: Vec<String> = sqlx::query_scalar(
+        "SELECT data FROM site_page
+         WHERE CASE WHEN json_valid(data) THEN json_type(data, '$.published') = 'true' ELSE 0 END
+         ORDER BY created_at, id",
+    )
+    .fetch_all(&state.pool)
+    .await
+    .unwrap_or_default();
+    let pages: Vec<Page> = rows
+        .iter()
+        .filter_map(|d| Page::lenient(&serde_json::from_str(d).ok()?))
+        .collect();
+    let phone = pages
+        .iter()
+        .flat_map(|p| p.doc.blocks().filter(|b| b.type_ == "contact"))
+        .flat_map(|b| [&b.props["mobile"], &b.props["phone"]])
+        .filter_map(|v| v.as_str())
+        .map(|v| {
+            v.chars()
+                .filter_map(|c| match c {
+                    '+' => Some(c),
+                    '۰'..='۹' => char::from_digit(u32::from(c) - u32::from('۰'), 10),
+                    '٠'..='٩' => char::from_digit(u32::from(c) - u32::from('٠'), 10),
+                    c => c.is_ascii_digit().then_some(c),
+                })
+                .collect::<String>()
+        })
+        .find(|v| !v.is_empty());
+    match phone {
+        Some(p) => Some(format!("tel:{p}")),
+        None => pages
+            .iter()
+            .any(|p| p.slug == "contact")
+            .then(|| "/contact".to_owned()),
+    }
+}
+
 /// Every published page, `(slug, title)`, oldest first.
 async fn published_pages(state: &AppState) -> Vec<(String, String)> {
     let rows: Vec<(String, String)> = match sqlx::query_as(
