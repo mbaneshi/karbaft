@@ -534,6 +534,15 @@ impl SendBrief {
         (lines, inbox_read && waiting > 0)
     }
 
+    /// The lines a brief sent at `now` would hold, for the dashboard home:
+    /// each line's words and the dashboard path they are about. Writes
+    /// nothing and needs no channel.
+    pub(crate) async fn today(&self, now: DateTime<Utc>) -> Vec<(String, &'static str)> {
+        let today = now.with_timezone(&self.tz).date_naive();
+        let (lines, _) = self.lines(now, &today.format("%Y-%m-%d").to_string()).await;
+        lines.into_iter().map(|l| (l.text, l.path)).collect()
+    }
+
     fn message(&self, lines: &[Line]) -> anyhow::Result<String> {
         let mut full = TITLE.to_owned();
         for l in lines {
