@@ -1409,6 +1409,7 @@ async fn prepare(w: &World, name: &str) -> Value {
         // Read only (listed in READS).
         "lead.followup.check" => json!({"id": waiting_lead(w).await}),
         // The approved message: one SMS in the outbox, the lead marked.
+        #[cfg(feature = "leads")]
         "lead.followup.send" => json!({"id": due_lead(w).await,
             "body": "سلام، برای هماهنگی به همین پیام پاسخ دهید."}),
         // A bale draft: approving it enqueues one message and logs outreach_sent.
