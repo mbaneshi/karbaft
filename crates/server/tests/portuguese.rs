@@ -202,12 +202,198 @@ async fn hold(app: &Router) -> String {
 #[tokio::test]
 async fn a_booking_is_made_in_portuguese() {
     let (app, _state, sms, _dir) = site().await;
-    let code = hold(&app).await;
+    let (_, home) = get(&app, "/").await;
+    let s = value(&home, "s");
+    let (_, step) = get(&app, &format!("/?s={s}")).await;
+    let p = if step.contains(r#"name="p" value=""#) {
+        value(&step, "p")
+    } else {
+        "any".to_owned()
+    };
+    portuguese(&step);
+    let (_, days) = get(&app, &format!("/?s={s}&p={p}")).await;
+    portuguese(&days);
+    assert!(days.contains("-feira, "), "{days}");
+    // A later day than today, whose hours cannot all be past.
+    let d = days
+        .split(r#"name="d" value=""#)
+        .skip(2)
+        .find(|rest| !rest.split_once('>').unwrap().0.contains("disabled"))
+        .unwrap()
+        .split_once('"')
+        .unwrap()
+        .0;
+    let (_, hours) = get(&app, &format!("/?s={s}&p={p}&d={d}")).await;
+    portuguese(&hours);
+    assert!(hours.contains(">09h00<"), "{hours}");
+    let body = format!(
+        "s={s}&p={p}&d={d}&k={}&token={}&name=Ana&mobile=09121234567",
+        value(&hours, "k"),
+        value(&hours, "token")
+    );
+    let post = Request::post("/b/home/book/hold")
+        .header(header::CONTENT_TYPE, "application/x-www-form-urlencoded")
+        .body(Body::from(body))
+        .unwrap();
+    let (status, location, html) = send(&app, post).await;
+    assert_eq!(status, StatusCode::SEE_OTHER, "{html}");
+    let (_, code) = get(&app, &location).await;
     portuguese(&code);
     assert!(code.contains("Introduza o código de confirmação"), "{code}");
     assert!(code.contains(" de "), "{code}");
     let sent = sms.0.lock().unwrap().join("\n");
     assert!(sent.contains("código de confirmação"));
+}
+
+async fn post_form(app: &Router, uri: &str, body: &str) -> (StatusCode, String, String) {
+    let req = Request::post(uri)
+        .header(header::CONTENT_TYPE, "application/x-www-form-urlencoded")
+        .body(Body::from(body.to_owned()))
+        .unwrap();
+    send(app, req).await
+}
+
+/// The lead form takes a number with its country code, says what is wrong in
+/// Portuguese, and says "too many" in Portuguese.
+#[tokio::test]
+async fn the_contact_form_takes_a_portuguese_number_and_speaks_portuguese() {
+    let (app, state, _sms, _dir) = site().await;
+    let (status, _, html) = post_form(&app, "/f/home/ask", "name=Ana&phone=123&message=Ola").await;
+    assert_eq!(status, StatusCode::OK);
+    portuguese(&html);
+    assert!(html.contains("com o indicativo do país"), "{html}");
+
+    let (status, location, html) = post_form(
+        &app,
+        "/f/home/ask",
+        "name=Ana&phone=%2B351+912+345+678&message=Ola",
+    )
+    .await;
+    assert_eq!(status, StatusCode::SEE_OTHER, "{html}");
+    assert!(location.contains("sent=1"), "{location}");
+    let stored: String = sqlx::query_scalar("SELECT json_extract(data, '$.phone') FROM leads_lead")
+        .fetch_one(&state.pool)
+        .await
+        .unwrap();
+    assert_eq!(stored, "+351912345678");
+
+    let mut limited = String::new();
+    for _ in 0..40 {
+        let (status, _, html) = post_form(&app, "/f/home/ask", "name=&phone=1").await;
+        if status == StatusCode::TOO_MANY_REQUESTS {
+            limited = html;
+            break;
+        }
+    }
+    portuguese(&limited);
+    assert!(limited.contains("Demasiadas tentativas"), "{limited}");
+}
+
+/// The pages whose text is only Persian and about our product are not served.
+#[tokio::test]
+async fn persian_only_pages_are_not_served() {
+    let (app, _state, _sms, _dir) = site().await;
+    for uri in ["/whats-new", "/plans"] {
+        let (status, html) = get(&app, uri).await;
+        assert_eq!(status, StatusCode::NOT_FOUND, "{uri}");
+        portuguese(&html);
+    }
+}
+
+/// Every message of a booking, to the patient and to the owner, the code's
+/// year and the cancel page are Portuguese.
+#[tokio::test]
+async fn booking_messages_and_the_cancel_page_are_portuguese() {
+    let (app, state, sms, _dir) = site().await;
+    let code = hold(&app).await;
+    portuguese(&code);
+    let action = code
+        .split(r#"action=""#)
+        .filter_map(|r| r.split_once('"'))
+        .map(|(a, _)| a)
+        .find(|a| a.ends_with("/confirm"))
+        .unwrap()
+        .to_owned();
+    let pin: String = {
+        let sent = sms.0.lock().unwrap();
+        let digits: String = sent[0].chars().filter(char::is_ascii_digit).collect();
+        digits[digits.len() - 6..].to_owned()
+    };
+    let body = format!("booking={}&code={pin}", value(&code, "booking"));
+    let (status, location, html) = post_form(&app, &action, &body).await;
+    assert_eq!(status, StatusCode::SEE_OTHER, "{html}");
+    let (_, done) = get(&app, &location).await;
+    portuguese(&done);
+    assert!(
+        done.contains("N-20"),
+        "the year is the calendar's own: {done}"
+    );
+
+    let queued: Vec<String> = sqlx::query_scalar("SELECT body FROM outbox")
+        .fetch_all(&state.pool)
+        .await
+        .unwrap();
+    let message = queued
+        .iter()
+        .find(|p| p.contains("A sua marcação está feita"))
+        .unwrap_or_else(|| panic!("no message to the patient: {} queued", queued.len()));
+    assert!(message.contains("-feira, "), "{message}");
+    let url = message.split("/b/cancel/").nth(1).unwrap();
+    let token: String = url
+        .chars()
+        .take_while(char::is_ascii_alphanumeric)
+        .collect();
+    let (_, cancel) = get(&app, &format!("/b/cancel/{token}")).await;
+    portuguese(&cancel);
+    assert!(cancel.contains("h00"), "{cancel}");
+}
+
+/// `pt` is refused for a new page; a page stored under it before stays
+/// editable.
+#[tokio::test]
+async fn a_page_already_at_pt_can_still_be_saved() {
+    let (_app, state, _sms, _dir) = site().await;
+    let owner = Ctx::system(Actor {
+        sub: "owner".into(),
+        username: "owner".into(),
+        perms: vec!["*:*".into()],
+        kind: ActorKind::Human,
+    });
+    let page = |slug: &str, title: &str| json!({"slug": slug, "title": title, "published": true, "doc": {"sections": []}});
+    let new = state
+        .commands
+        .run(&owner, "page.create", json!({"data": page("pt", "Parts")}))
+        .await;
+    assert!(new.is_err());
+    let made = state
+        .commands
+        .run(
+            &owner,
+            "page.create",
+            json!({"data": page("parts", "Parts")}),
+        )
+        .await
+        .unwrap();
+    let id = made["id"].as_str().unwrap();
+    sqlx::query("UPDATE site_page SET data = json_set(data, '$.slug', 'pt') WHERE id = ?")
+        .bind(id)
+        .execute(&state.pool)
+        .await
+        .unwrap();
+    let version: i64 = sqlx::query_scalar("SELECT version FROM site_page WHERE id = ?")
+        .bind(id)
+        .fetch_one(&state.pool)
+        .await
+        .unwrap();
+    state
+        .commands
+        .run(
+            &owner,
+            "page.update",
+            json!({"id": id, "version": version, "data": page("pt", "Parts, edited")}),
+        )
+        .await
+        .unwrap();
 }
 
 /// An English or Arabic site's own `/b/...` pages answer in its language, not

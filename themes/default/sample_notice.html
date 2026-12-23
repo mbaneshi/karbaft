@@ -1,3 +1,3 @@
 {% extends "base.html" %}
 {% block title %}{{ message }} · {{ site.name }}{% endblock %}
-{% block main %}<main class="centered" data-code="sample.discarded"><div><p role="status">{{ message }}</p><p><a href="{{ contact|safe_url }}">{{ link }}</a></p></div></main>{% endblock %}
+{% block main %}<main class="centered" data-code="sample.discarded"><div><p role="status">{{ message }}</p>{% if link %}<p><a href="{{ contact|safe_url }}">{{ link }}</a></p>{% endif %}</div></main>{% endblock %}

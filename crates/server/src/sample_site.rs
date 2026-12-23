@@ -325,7 +325,11 @@ async fn discarded(state: &AppState, parts: &Parts) -> Response {
         return Problem::new(StatusCode::FORBIDDEN, "sample.discarded", message).into_response();
     }
     let (site, theme) = base_ctx_in(state, None, None, &pl).await;
-    let link = crate::wording::t(pl.lang, "sample_contact");
+    // A Portuguese sample is another brand's: no link to ours.
+    let link = match pl.lang {
+        karb_core::text::Lang::Pt => "",
+        l => crate::wording::t(l, "sample_contact"),
+    };
     match state.renderer.render(
         "sample_notice.html",
         context! { site, theme, message, link, contact => CONTACT },

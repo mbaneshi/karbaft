@@ -2,48 +2,13 @@
 
 use chrono::{Datelike, NaiveDate};
 
-const WEEKDAYS: [&str; 7] = [
-    "segunda-feira",
-    "terça-feira",
-    "quarta-feira",
-    "quinta-feira",
-    "sexta-feira",
-    "sábado",
-    "domingo",
-];
-
-const MONTHS: [&str; 12] = [
-    "janeiro",
-    "fevereiro",
-    "março",
-    "abril",
-    "maio",
-    "junho",
-    "julho",
-    "agosto",
-    "setembro",
-    "outubro",
-    "novembro",
-    "dezembro",
-];
-
-fn month(d: NaiveDate) -> &'static str {
-    MONTHS[d.month0() as usize]
-}
-
-/// `quinta-feira, 24 de dezembro`: a day still to come, on a button.
-pub(crate) fn weekday(d: NaiveDate) -> String {
-    format!(
-        "{}, {} de {}",
-        WEEKDAYS[d.weekday().num_days_from_monday() as usize],
-        d.day(),
-        month(d)
-    )
-}
-
 /// `15 de janeiro de 2027`.
 pub(crate) fn full(d: NaiveDate) -> String {
-    format!("{} de {} de {}", d.day(), month(d), d.year())
+    let words = karb_core::portuguese::weekday_day(d);
+    let day = words
+        .split_once(", ")
+        .map_or(words.as_str(), |(_, day)| day);
+    format!("{day} de {}", d.year())
 }
 
 /// [`full`] of a text that starts `YYYY-MM-DD`; anything else unchanged.
@@ -71,7 +36,6 @@ mod tests {
     #[test]
     fn days_and_zones_in_words() {
         let d = NaiveDate::from_ymd_opt(2027, 1, 15).unwrap();
-        assert_eq!(weekday(d), "sexta-feira, 15 de janeiro");
         assert_eq!(full(d), "15 de janeiro de 2027");
         assert_eq!(full_text("2027-03-01T10:00:00Z"), "1 de março de 2027");
         assert_eq!(full_text("soon"), "soon");

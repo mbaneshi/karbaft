@@ -40,6 +40,7 @@ use karb_core::{
     command::{CommandError, FieldErrors},
     ctx::Ctx,
     jalali::{day_label, latin_digits, persian_digits},
+    portuguese,
     site::{Block, Page},
     types::phone::normalize_ir_mobile,
 };
@@ -434,7 +435,7 @@ pub(crate) async fn block_view(
         services => Value::from(Serde(&services)),
         providers => Value::from(Serde(&out["providers"])),
         any_provider => out["any_provider"].as_bool().unwrap_or(false),
-        provider_question => out["provider_question"].as_str().unwrap_or(w("bk_who")),
+        provider_question => out["provider_question"].as_str().filter(|q| !q.is_empty()).unwrap_or(w("bk_who")),
         days => Value::from(Serde(&days)),
         slots => Value::from(Serde(&slots)),
         zone,
@@ -966,7 +967,7 @@ struct Summary {
 /// Portuguese one, unchanged elsewhere.
 fn plain_day(date: &str) -> String {
     match NaiveDate::parse_from_str(date, "%Y-%m-%d") {
-        Ok(d) if cur() == Lang::Pt => dates::weekday(d),
+        Ok(d) if cur() == Lang::Pt => portuguese::weekday_day(d),
         _ => date.to_owned(),
     }
 }
@@ -975,7 +976,7 @@ fn plain_day(date: &str) -> String {
 /// Portuguese one.
 fn plain_time(hm: String) -> String {
     match cur() {
-        Lang::Pt => hm.replacen(':', "h", 1),
+        Lang::Pt => portuguese::time(&hm),
         _ => hm,
     }
 }
@@ -995,7 +996,7 @@ async fn summary(state: &AppState, row: &serde_json::Value) -> Summary {
             if fa {
                 day_label(d)
             } else if pt {
-                format!("{} de {}", dates::weekday(d), d.year())
+                format!("{} de {}", portuguese::weekday_day(d), d.year())
             } else {
                 d.format("%Y-%m-%d").to_string()
             }

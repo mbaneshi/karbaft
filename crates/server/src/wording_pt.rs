@@ -14,7 +14,7 @@ pub const PT: &[(&str, &str)] = &[
         "sample_closed",
         "Este é um site de exemplo; os formulários estão fechados e nada é registado.",
     ),
-    ("sample_contact", "Contactar a Karbaft"),
+    ("sample_contact", "Contactar"),
     (
         "demo_down",
         "Esta demonstração não está disponível de momento; envie um pedido e entraremos em contacto consigo.",
@@ -217,7 +217,7 @@ pub const PT: &[(&str, &str)] = &[
     ("member_home", "Voltar à página inicial"),
     (
         "member_err_phone",
-        "Esse número de telemóvel não é válido. Introduza um número iraniano, como 09121234567.",
+        "Esse número de telemóvel não é válido. Introduza um número como +351 912 345 678.",
     ),
     (
         "member_err_too_many",
@@ -269,7 +269,7 @@ pub const PT: &[(&str, &str)] = &[
     ("err_max", "O texto é mais longo do que o permitido."),
     (
         "err_phone",
-        "Introduza um número de telefone válido. Fora do Irão, comece por + e o indicativo do país.",
+        "Introduza um número de telefone válido, com o indicativo do país, como +351 912 345 678.",
     ),
     ("err_value", "Este valor não é válido."),
     (

@@ -212,6 +212,10 @@ async fn notice(
 }
 
 async fn list(State(state): State<AppState>, headers: HeaderMap) -> Response {
+    // Its words are Persian so far: a Portuguese site does not serve it.
+    if state.live.base() == karb_core::text::Lang::Pt {
+        return crate::public::not_found(&state).await;
+    }
     let items = match plans::list_plans(&state.pool, false).await {
         Ok(p) => p,
         Err(e) => return server_error(&state, "plan list", &e),
