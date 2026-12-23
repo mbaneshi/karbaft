@@ -690,6 +690,9 @@ impl ModuleRegistry {
                     }) as Arc<dyn InboxSource>
                 })
                 .collect();
+            let id = &manifest.id;
+            let one = builder.delivery_checks.len() <= 1;
+            ensure!(one, "module {id}: more than one delivery check");
             let delivery_checks = builder
                 .delivery_checks
                 .into_iter()

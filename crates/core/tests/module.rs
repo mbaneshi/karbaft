@@ -855,3 +855,30 @@ async fn a_disabled_modules_source_is_left_out() {
     assert!(sources[0].waiting(&t.admin, 10).await.unwrap().is_empty());
     assert_eq!(sources[0].count().await.unwrap(), 0);
 }
+
+struct Never;
+
+#[async_trait::async_trait]
+impl karb_core::sdk::outbox::DeliveryCheck for Never {
+    async fn check(
+        &self,
+        _id: &str,
+        _now: chrono::DateTime<chrono::Utc>,
+    ) -> anyhow::Result<karb_core::sdk::outbox::Delivery> {
+        Ok(karb_core::sdk::outbox::Delivery::Send)
+    }
+}
+
+#[tokio::test]
+async fn a_second_delivery_check_is_refused_at_start() {
+    let two = Box::new(Notes {
+        manifest: NOTES,
+        entity: |m| {
+            m.delivery_check_with(|_| Never);
+            m.delivery_check_with(|_| Never);
+        },
+    });
+    let (_t, r) = try_build(vec![two], &Capabilities::default()).await;
+    let err = r.err().expect("refused").to_string();
+    assert!(err.contains("more than one delivery check"), "{err}");
+}
