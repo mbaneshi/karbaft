@@ -219,7 +219,7 @@ async fn the_search_section_is_a_plain_form_on_any_page() {
     let (status, body) = get(&app, "/find").await;
     assert_eq!(status, StatusCode::OK);
     assert!(body.contains("action=\"/licenses\" role=\"search\""));
-    assert!(body.contains("<h1>&lt;b&gt;مجوز"));
+    assert!(body.contains("<h2>&lt;b&gt;مجوز"));
     assert!(body.contains("name=\"q\" value=\"کافه\""));
     // Two words, the empty last one left out, the quote escaped.
     assert_eq!(body.matches("name=\"q\" value=").count(), 2);

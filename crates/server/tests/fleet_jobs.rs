@@ -338,10 +338,14 @@ async fn provision_carries_the_details_and_the_look_but_never_the_owners_mobile(
         ],
         "the public numbers, under the pack's own keys; the blank tagline is not sent"
     );
-    assert!(
-        !posts[0].1.to_string().contains("912"),
-        "the owner's own mobile never goes to the host"
-    );
+    // The whole number: the job's random id is hex and can hold "912".
+    let body = posts[0].1.to_string();
+    for number in ["9121234567", "912 123 4567"] {
+        assert!(
+            !body.contains(number),
+            "the owner's own mobile never goes to the host: {body}"
+        );
+    }
 }
 
 /// The limits a host checks are the pack's own: one list, kept in step.
