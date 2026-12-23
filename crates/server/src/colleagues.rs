@@ -23,7 +23,6 @@ pub const SECRETARY: &[&str] = &[
     "shop_request:write",
     // Orders (the records arrive with the shop's cart), and what was sold.
     "shop_order:read",
-    "shop_order:write",
     "shop_payment_claim:read",
     "shop_product:read",
     "shop_category:read",

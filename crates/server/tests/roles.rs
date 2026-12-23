@@ -393,6 +393,11 @@ async fn a_secretary_reaches_requests_customers_appointments_orders_and_nothing_
     for name in ["page.create", "post.create", "lead.erase", "users.add"] {
         assert!(!allowed.contains(name), "{name}");
     }
+    // Reads and counts orders; records nothing on them, money least of all.
+    assert!(
+        !perms.contains(&"shop_order:write"),
+        "a secretary records no money"
+    );
     refused_commands(&t, &cookie, &allowed).await;
     refused_records(&t, &cookie, perms).await;
     walk_routes(&t, &cookie, perms, SECRETARY_ROUTES).await;
