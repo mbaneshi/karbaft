@@ -1,5 +1,5 @@
 import { bilingual } from '$lib/i18n';
-import { APPT as EN_APPT, SWITCHES as EN_SWITCHES, HOURS as EN_HOURS } from '$lib/messages/en/appointments';
+import { APPT as EN_APPT, SWITCHES as EN_SWITCHES, HOURS as EN_HOURS, CLOSED as EN_CLOSED } from '$lib/messages/en/appointments';
 
 /** Copy for the appointment screens (plain words, Persian digits through `faDigits`). */
 export const APPT = bilingual({
@@ -74,6 +74,34 @@ export const APPT = bilingual({
 }, EN_APPT);
 
 /** Copy for the working-hours card. */
+export const CLOSED = bilingual({
+	title: 'روزهای تعطیل',
+	intro: 'روزی که نیستید ببندید تا کسی برای آن نوبت نگیرد. روزی را هم که بیرون از ساعت همیشگی می‌آیید، این‌جا باز کنید.',
+	from: 'روز',
+	until: 'تا روز (اگر چند روز است)',
+	who: 'برای',
+	all: 'همه',
+	branch: 'شعبه',
+	kind: 'این روز',
+	closed: 'تعطیل',
+	open: 'باز',
+	start: 'از ساعت (مثلاً ۱۰:۰۰)',
+	end: 'تا ساعت',
+	save: 'ثبت',
+	saved: 'ثبت شد.',
+	remove: 'برداشتن',
+	removeOf: (day: string) => `برداشتن ${day}`,
+	removed: 'برداشته شد.',
+	list: 'روزهای ثبت‌شده',
+	none: 'روزی ثبت نشده است.',
+	past: 'این روز گذشته است؛ روز امروز یا بعد از آن را انتخاب کنید.',
+	order: 'روز پایان پیش از روز شروع است.',
+	pickDay: 'روز را انتخاب کنید.',
+	times: 'برای روز باز، ساعت شروع و پایان را بنویسید.',
+	booked: (n: string) => `در روز اول ${n} نوبت ثبت شده است. بستن روز آن‌ها را لغو نمی‌کند؛ خودتان خبر دهید.`,
+	range: (a: string, b: string) => `${a} تا ${b}`
+}, EN_CLOSED);
+
 export const HOURS = bilingual({
 	title: 'ساعت کاری نوبت‌دهی',
 	intro: 'بیمار فقط در همین روزها و ساعت‌ها می‌تواند نوبت بگیرد. اگر ظهر تعطیل است، بازهٔ دوم را هم پر کنید.',
@@ -103,7 +131,7 @@ export const HOURS = bilingual({
 	toClosedDays: 'روزهای تعطیل (پایین همین صفحه)',
 	toDoctors: 'مشخصات پزشکان',
 	openings: (n: string) => `${n} زمان تاریخ‌دار یا بازشدن استثنایی هم هست که جدا برقرار می‌ماند و ممکن است بیرون از این ساعت‌ها وقت باز کند.`,
-	toOverrides: 'استثناها',
+	toOverrides: 'روزهای تعطیل',
 	toRules: 'ساعت‌های کاری تاریخ‌دار',
 	pageText: 'متن «ساعت کاری» روی صفحه‌های سایت جداگانه است؛ آن را هم همین‌طور بنویسید.',
 	toPages: 'صفحه‌ها'

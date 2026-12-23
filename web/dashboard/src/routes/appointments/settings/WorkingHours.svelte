@@ -135,7 +135,7 @@
 		{#if hours.extra_openings > 0}
 			<p class="problem" role="note">
 				{HOURS.openings(faDigits(hours.extra_openings))}
-				<Link href="{base}/e/availability_override">{HOURS.toOverrides}</Link>
+				<Link href="{base}/appointments/closed">{HOURS.toOverrides}</Link>
 				<Link href="{base}/e/availability_rule">{HOURS.toRules}</Link>
 			</p>
 		{/if}

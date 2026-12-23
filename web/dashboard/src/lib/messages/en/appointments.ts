@@ -81,6 +81,34 @@ export const SWITCHES = {
 };
 
 /** English twin of the working-hours card. */
+export const CLOSED = {
+	title: 'Closed days',
+	intro: 'Close a day you are away so nobody books it. Open a day you work outside your usual hours here too.',
+	from: 'Day',
+	until: 'Until (for several days)',
+	who: 'For',
+	all: 'Everyone',
+	branch: 'Branch',
+	kind: 'This day',
+	closed: 'Closed',
+	open: 'Open',
+	start: 'From (e.g. 10:00)',
+	end: 'To',
+	save: 'Save',
+	saved: 'Saved.',
+	remove: 'Remove',
+	removeOf: (day: string) => `Remove ${day}`,
+	removed: 'Removed.',
+	list: 'Saved days',
+	none: 'No day is saved.',
+	past: 'That day has passed; choose today or a later day.',
+	order: 'The last day is before the first.',
+	pickDay: 'Choose a day.',
+	times: 'For an open day, write the start and end times.',
+	booked: (n: string) => `${n} appointments are booked on the first day. Closing it does not cancel them; tell those people yourself.`,
+	range: (a: string, b: string) => `${a} to ${b}`
+};
+
 export const HOURS = {
 	title: 'Bookable working hours',
 	intro: 'A patient can book only on these days and times. If you close at noon, fill the second range too.',
@@ -110,7 +138,7 @@ export const HOURS = {
 	toClosedDays: 'Closed days (below on this page)',
 	toDoctors: 'Doctors',
 	openings: (n: string) => `${n} dated rule(s) or one-off opening(s) stay in force and may open times outside these hours.`,
-	toOverrides: 'Exceptions',
+	toOverrides: 'Closed days',
 	toRules: 'Dated working hours',
 	pageText: 'The working-hours text on the site pages is separate; write it the same way.',
 	toPages: 'Pages'

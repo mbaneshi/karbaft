@@ -84,6 +84,7 @@ describe('appointments day view', () => {
 	});
 		expect(typeof menu === 'function' && menu(ctx(['booking']))).toMatchObject([
 			{ href: '/appointments', icon: 'calendar', section: 'booking' },
+			{ href: '/appointments/closed', section: 'booking' },
 			{ href: '/appointments/settings', section: 'booking', advanced: true }
 		]);
 		expect(typeof menu === 'function' && menu(ctx(['lead']))).toEqual([]);
