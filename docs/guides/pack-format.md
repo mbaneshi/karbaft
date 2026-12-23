@@ -168,6 +168,8 @@ A site with no `sample-site` file is **only listed**: nothing is deleted without
 
 - **Removed**, through `<type>.delete`: the content rows, sample people and posts of `demo.json` that nobody has changed or translated.
 - **Kept and listed:** edited rows; what a visitor or the owner added (a request for a sample product keeps both); rows a kept row refers to; imports (the sample licences have no delete command); modules the demo switched on; uploaded files. The theme, pages, menu and settings of `pack.json` are not demo data and stay, so review a `demo_only` pack's pages.
+- **The template's own rows are never deleted.** One still as made that says «نمونه» (not «نمونه‌کار») is made-up: listed, and it holds the mark until edited or deleted. The rest still as made are counted by type in a closing line, «still as the template made it, check before opening», which holds nothing.
+- **Two demo packs:** the other pack's demo rows hold the mark; run again with its `--pack`. A row whose module is off (switch it on) or whose type the program lacks is kept too, and `--dry-run` says so.
 - **The mark goes last.** While a made-up item stays, `sample-site` stays too, unless `--accept-kept` is given; the items are then printed as warnings. When the mark goes, `public_sample` is switched off as well, so the client's forms are not silently discarded.
 - Running it again is safe. A later `apply --demo` does not bring removed rows back.
 

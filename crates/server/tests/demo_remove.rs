@@ -115,7 +115,7 @@ async fn by(state: &AppState, kind: ActorKind, command: &str, perm: &str, input:
 
 #[tokio::test]
 async fn apply_then_remove_leaves_what_a_plain_apply_does() {
-    for name in ["dental", "mobile-shop", "professional"] {
+    for name in ["mobile-shop", "professional"] {
         let p = load(name);
         let (plain, _a) = site().await;
         apply(&plain, &p, false).await;
@@ -239,7 +239,7 @@ async fn edited_rows_stay_and_so_does_the_owners_own() {
 
 #[tokio::test]
 async fn a_dry_run_changes_nothing_and_a_site_without_demo_is_untouched() {
-    let p = load("dental");
+    let p = load("mobile-shop");
     let (state, dir) = site().await;
     apply(&state, &p, true).await;
     let (rows, log) = (counts(&state).await, events(&state).await);
@@ -263,7 +263,7 @@ async fn a_dry_run_changes_nothing_and_a_site_without_demo_is_untouched() {
 /// A client's database in an old demo's folder: only the mark is there.
 #[tokio::test]
 async fn a_mark_without_demo_rows_is_just_taken_away() {
-    let p = load("dental");
+    let p = load("mobile-shop");
     let (state, dir) = site().await;
     apply(&state, &p, false).await;
     sample_site::mark(dir.path(), &p.id, state.clock.now()).unwrap();
@@ -314,4 +314,96 @@ async fn an_unmarked_site_is_only_listed() {
     let (out, _) = remove(&state, &newer, explicit).await;
     assert!(out.removed > 0);
     assert_eq!(counts(&state).await["shop_product"], 0);
+}
+
+/// The template's own made-up staff hold the mark; its other rows are only
+/// counted. No name is printed.
+#[tokio::test]
+async fn the_templates_placeholders_are_listed_and_its_other_rows_counted() {
+    let p = load("dental");
+    let (state, dir) = site().await;
+    apply(&state, &p, true).await;
+    let doctors = [demo_id(&state, "dr1").await, demo_id(&state, "dr2").await];
+    let (out, lines) = remove(&state, &p, Options::default()).await;
+    assert_eq!(
+        out.kept,
+        doctors.map(|id| format!("provider {id}")),
+        "{lines:?}"
+    );
+    assert!(!out.unmarked && sample_site::is_sample(dir.path()));
+    assert_eq!(counts(&state).await["provider"], 2);
+    let last = lines.last().unwrap();
+    assert!(last.starts_with("still as the template made it, check before opening: "));
+    assert!(
+        last.contains("availability_rule 11") && last.contains("service 6"),
+        "{last}"
+    );
+    assert!(!last.contains("provider 2"), "{last}");
+    assert!(lines.iter().all(|l| !l.contains("نمونه")));
+}
+
+#[tokio::test]
+async fn another_packs_demo_rows_hold_the_mark() {
+    let (first, second) = (load("mobile-shop"), load("professional"));
+    let (state, dir) = site().await;
+    apply(&state, &first, true).await;
+    apply(&state, &second, true).await;
+    let (out, lines) = remove(&state, &first, Options::default()).await;
+    assert!(
+        !out.unmarked && sample_site::is_sample(dir.path()),
+        "{lines:?}"
+    );
+    assert!(
+        out.kept.iter().any(|k| k.starts_with("faq_item ")),
+        "{lines:?}"
+    );
+    assert!(
+        out.kept.contains(&"post how-we-work".to_owned()),
+        "{lines:?}"
+    );
+    assert!(
+        lines
+            .iter()
+            .any(|l| l.contains("demo data of pack professional"))
+    );
+    let (out, lines) = remove(&state, &second, Options::default()).await;
+    assert!(out.kept.is_empty() && out.unmarked, "{lines:?}");
+}
+
+#[tokio::test]
+async fn a_dry_run_says_what_a_switched_off_module_will_refuse() {
+    let p = load("mobile-shop");
+    let (state, dir) = site().await;
+    apply(&state, &p, true).await;
+    let input = json!({"module": "faq", "enabled": false});
+    let perm = "modules:write";
+    by(&state, ActorKind::Human, "modules.set_enabled", perm, input).await;
+    let dry = Options {
+        dry_run: true,
+        ..Default::default()
+    };
+    let (would, lines) = remove(&state, &p, dry).await;
+    assert!(!would.unmarked && !would.kept.is_empty(), "{lines:?}");
+    assert!(
+        lines
+            .iter()
+            .any(|l| l.contains("refused: module faq is off"))
+    );
+    let (did, _) = remove(&state, &p, Options::default()).await;
+    assert_eq!(did, would);
+    assert!(sample_site::is_sample(dir.path()));
+}
+
+#[tokio::test]
+async fn a_row_of_a_type_this_program_lacks_is_listed() {
+    let p = load("mobile-shop");
+    let (state, dir) = site().await;
+    apply(&state, &p, true).await;
+    sqlx::query("INSERT INTO pack_seed VALUES ('mobile-shop', 'x', 'gone_type', 'row-1')")
+        .execute(&state.pool)
+        .await
+        .unwrap();
+    let (out, lines) = remove(&state, &p, Options::default()).await;
+    assert_eq!(out.kept, ["gone_type row-1"], "{lines:?}");
+    assert!(!out.unmarked && sample_site::is_sample(dir.path()));
 }
