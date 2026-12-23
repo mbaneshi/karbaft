@@ -10,7 +10,7 @@ use karb_core::db;
 use karb_core::entitlement::{self, Gate};
 use karb_core::ids::UuidV7;
 use karb_core::module::{
-    Capabilities, Entitled, Module, ModuleBuilder, ModuleRegistry, module_features,
+    Capabilities, Entitled, Entitlements, Module, ModuleBuilder, ModuleRegistry, module_features,
 };
 use karb_core::policy::RolePolicy;
 use karb_core::settings::Registry;
@@ -529,12 +529,18 @@ async fn a_name_no_gate_knows_is_neither_sold_nor_granted() {
         "feature:Notes",
     ] {
         let mut list = prices("30d");
-        list.units[0].capability = name.into();
+        let mut stray = list.units[0].clone();
+        stray.capability = name.into();
+        list.units.push(stray);
         let error = entitlement::check_sold(&list, &known).unwrap_err();
         assert!(error.to_string().contains(name), "{error}");
+        assert_eq!(entitlement::unsold(&list, &known), [name]);
+        // The line is left out; the rest of the list still sells.
+        let sold = list.units[0].capability["feature:".len()..].to_owned();
         let gate = Gate::new(pool.clone(), start(), Some(list), known.clone());
-        let r = karb_core::module::Entitlements::refresh(&gate).await;
-        assert!(r.is_err(), "{name}");
+        Entitlements::refresh(&gate).await.unwrap();
+        assert_eq!(gate.entitled(&name["feature:".len()..]), Entitled::Free);
+        assert_ne!(gate.entitled(&sold), Entitled::Free, "{sold}");
     }
     assert!(entitlement::check_sold(&prices("30d"), &known).is_ok());
     pool.close().await;

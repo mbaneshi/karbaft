@@ -81,6 +81,44 @@ describe('site features page (#366)', () => {
 		await waitFor(() => expect(reload).toHaveBeenCalled());
 	});
 
+	it.each([
+		['appointments', 'نوبت‌دهی', '/e/location'],
+		['shop', 'فروشگاه', '/e/shop_category']
+	])('says what %s needs filled in before paying, then lands on that screen', async (id, label, path) => {
+		const locked = { feature: `module:${id}`, unit: `feature:module:${id}`, trial_available: false };
+		vi.mocked(mods.modules).mockResolvedValue([{ ...mod(id, label, false), locked, setup: { path } }]);
+		vi.mocked(money.wallet).mockResolvedValue({
+			available_rial: 1000,
+			prices: { units: [{ capability: locked.unit, unit: '30d', rial_per_unit: 700 }] }
+		} as WalletStatus);
+		vi.mocked(cmds.runCommand).mockResolvedValue({});
+		const reload = vi.fn();
+		const land = vi.fn();
+		render(Page, { reload, land });
+		await fireEvent.click(await screen.findByRole('button', { name: MODULES.unlock }));
+		expect(await screen.findByText(MODULES.needs[id])).toBeInTheDocument();
+		expect(cmds.runCommand).not.toHaveBeenCalled();
+		await fireEvent.click(await screen.findByRole('button', { name: MODULES.confirm }));
+		await waitFor(() => expect(land).toHaveBeenCalledWith(`/admin${path}`));
+		expect(reload).not.toHaveBeenCalled();
+	});
+
+	it('takes no payment for a list only the operator can load', async () => {
+		const locked = { feature: 'module:licenses', unit: 'feature:module:licenses', trial_available: false };
+		vi.mocked(mods.modules).mockResolvedValue([{ ...mod('licenses', 'مجوزها', false), locked, setup: { path: null } }]);
+		vi.mocked(money.wallet).mockResolvedValue({
+			available_rial: 1000,
+			prices: { units: [{ capability: locked.unit, unit: '30d', rial_per_unit: 700 }] }
+		} as WalletStatus);
+		render(Page);
+		await fireEvent.click(await screen.findByRole('button', { name: MODULES.unlock }));
+		expect(await screen.findByText(MODULES.notLoaded)).toBeInTheDocument();
+		await screen.findByText(MODULES.offer(700, 30));
+		expect(screen.queryByRole('button', { name: MODULES.confirm })).toBeNull();
+		expect(screen.queryByRole('button', { name: MODULES.topup })).toBeNull();
+		expect(screen.queryByRole('link', { name: MODULES.topup })).toBeNull();
+	});
+
 	it('renews a held feature that is about to end', async () => {
 		const expires_at = '2027-01-21T08:00:00.000Z';
 		const renewable = { feature: 'module:shop', unit: 'feature:module:shop', expires_at };

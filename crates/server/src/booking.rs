@@ -328,6 +328,9 @@ pub(crate) async fn block_view(
     if !state.modules.is_enabled(MODULE) {
         return closed;
     }
+    if crate::readiness::missing(state, MODULE).await.is_some() {
+        return context! { closed => true, not_open => true };
+    }
     let q = query.for_block(block);
     let out = match find_slots(state, &q).await {
         Ok(v) => v,

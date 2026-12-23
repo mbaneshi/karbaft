@@ -18,7 +18,10 @@
 	 * listed only where it is already on (the operator's own site). The menu
 	 * is built once per load, so a switch reloads the page.
 	 */
-	let { reload = () => window.location.reload() }: { reload?: () => void } = $props();
+	let {
+		reload = () => window.location.reload(),
+		land = (path) => window.location.assign(path)
+	}: { reload?: () => void; land?: (path: string) => void } = $props();
 
 	let items = $state<ModuleInfo[]>([]);
 	let loaded = $state(false);
@@ -80,12 +83,12 @@
 			<li class="card" id="module-card-{m.id}">
 				{#if m.locked && !m.enabled}
 					<h2 id="module-{m.id}">{m.label}</h2>
-					<Unlock module={m} {reload} openNow={wanted === m.id} onopened={opened} />
+					<Unlock module={m} {reload} {land} openNow={wanted === m.id} onopened={opened} />
 				{:else}
 					<Toggle id="module-{m.id}" label={m.label} checked={m.enabled} disabled={busy !== null} onchange={(v) => flip(m, v)} />
 					{#if MODULES.about[m.id]}<p class="about">{MODULES.about[m.id]}</p>{/if}
 					{#if m.reason}<p class="muted">{MODULES.auto}</p>{/if}
-					{#if m.locked || m.renewable}<Unlock module={m} {reload} openNow={wanted === m.id} onopened={opened} />{/if}
+					{#if m.locked || m.renewable}<Unlock module={m} {reload} {land} openNow={wanted === m.id} onopened={opened} />{/if}
 				{/if}
 			</li>
 		{/each}

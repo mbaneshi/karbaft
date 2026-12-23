@@ -167,8 +167,13 @@ struct T {
 
 /// A new site where the operator sells the shop, with its owner signed in.
 async fn shop_on_sale() -> T {
+    on_sale(&["shop"]).await
+}
+
+/// A new site selling `modules`.
+async fn on_sale(sells: &[&str]) -> T {
     let dir = tempfile::tempdir().unwrap();
-    operator_sells(dir.path(), vec![sold("shop")]).await;
+    operator_sells(dir.path(), sells.iter().map(|m| sold(m)).collect()).await;
     let gateway = Arc::new(FakePayments::default());
     let caps = Capabilities::default().with_payments(gateway.clone());
     let (app, state) = build_app_with(Config::minimal(dir.path()), modules(), caps)
@@ -617,6 +622,33 @@ async fn a_pack_applies_on_a_new_site_with_priced_modules() {
         .run(&operator, "entitlement.grant", input)
         .await
         .unwrap();
+    // Bought, with nothing filled in yet: the page says it is not open, no
+    // menu leads there, and the panel knows where the owner starts.
+    let read = async |uri: &str| {
+        let res = app
+            .clone()
+            .oneshot(req("GET", uri, None, None))
+            .await
+            .unwrap();
+        assert_eq!(res.status(), StatusCode::OK, "{uri}");
+        let body = res.into_body().collect().await.unwrap().to_bytes();
+        String::from_utf8(body.to_vec()).unwrap()
+    };
+    let setup = async || {
+        let mut list = state.modules.list();
+        karb_server::readiness::describe(&state, &mut list).await;
+        let list = list.as_array().unwrap().clone();
+        let found = list.into_iter().find(|m| m["id"] == "appointments");
+        found.unwrap()["setup"].clone()
+    };
+    const NOT_OPEN: &str = "این بخش هنوز باز نشده است.";
+    let link = "href=\"/nobat\"";
+    assert!(read("/nobat").await.contains(NOT_OPEN));
+    let home = read("/about").await;
+    let header = &home[..home.find("</nav>").unwrap()];
+    assert!(!header.contains(link), "{header}");
+    assert_eq!(setup().await, json!({"path": "/e/location"}));
+
     let lines = pack::apply(&state, &dental, &PackVars::default(), false)
         .await
         .unwrap();
@@ -625,16 +657,62 @@ async fn a_pack_applies_on_a_new_site_with_priced_modules() {
             .iter()
             .any(|c| c.to_string() == "+ seed location main"),
     );
+    assert_eq!(setup().await, Value::Null);
+    assert!(!read("/nobat").await.contains(NOT_OPEN));
+    let home = read("/about").await;
+    assert!(home[..home.find("</nav>").unwrap()].contains(link));
 }
 
+/// The shop and the licence pages: the same rule for a module with pages of
+/// its own.
+#[cfg(feature = "licenses")]
 #[tokio::test]
-async fn a_price_for_a_name_nothing_asks_stops_the_start() {
+async fn a_bought_module_with_nothing_in_it_is_not_open_yet() {
+    // Licences that are not sold here are as they were.
+    let free = shop_on_sale().await;
+    let (status, _) = text(&free, "/licenses", None).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+
+    let t = on_sale(&["shop", "licenses", "journeys"]).await;
+    let operator = Ctx::system(Actor::job(&["entitlement:grant"]));
+    for module in ["shop", "licenses", "journeys"] {
+        let input = json!({"feature": format!("module:{module}")});
+        t.state
+            .commands
+            .run(&operator, "entitlement.grant", input)
+            .await
+            .unwrap();
+        let input = json!({"module": module, "enabled": true});
+        let uri = "/v1/commands/modules.set_enabled";
+        assert_eq!(t.call("POST", uri, Some(input)).await.0, StatusCode::OK);
+    }
+    for uri in ["/products", "/licenses", "/assessment?l=x"] {
+        let (status, page) = text(&t, uri, None).await;
+        assert_eq!(status, StatusCode::OK, "{uri}");
+        assert!(page.contains("این بخش هنوز باز نشده است."), "{uri}");
+    }
+    let (_, list) = t.call("GET", "/v1/modules", None).await;
+    let setup = |id: &str| {
+        let list = list.as_array().unwrap();
+        list.iter().find(|m| m["id"] == id).unwrap()["setup"].clone()
+    };
+    assert_eq!(setup("shop"), json!({"path": "/e/shop_category"}));
+    // No panel screen: the operator loads the licences.
+    assert_eq!(setup("licenses"), json!({"path": null}));
+    assert_eq!(setup("journeys"), json!({"path": null}));
+    assert_eq!(setup("leads"), Value::Null);
+}
+
+/// A line can outlive what it names: a rename, a module dropped, a build
+/// without its cargo feature.
+#[tokio::test]
+async fn a_price_for_a_name_this_build_lacks_is_ignored_and_shown() {
     let dir = tempfile::tempdir().unwrap();
     let pool = karb_core::db::open(dir.path()).await.unwrap();
-    let mut unit = sold("shop");
-    unit.capability = "feature:shop.checkout".into();
+    let mut gone = sold("shop");
+    gone.capability = "feature:shop.checkout".into();
     let list = PriceList {
-        units: vec![unit],
+        units: vec![gone, sold("shop")],
         ..PriceList::default()
     };
     sqlx::query(
@@ -646,12 +724,72 @@ async fn a_price_for_a_name_nothing_asks_stops_the_start() {
     .await
     .unwrap();
     pool.close().await;
-    let r = build_state(
+
+    let (app, state) = build_app_with(
         Config::minimal(dir.path()),
         modules(),
         Capabilities::default(),
     )
-    .await;
-    let error = r.err().expect("the start is refused").to_string();
-    assert!(error.contains("shop.checkout"), "{error}");
+    .await
+    .expect("the site starts");
+    assert!(
+        !state.modules.is_enabled("shop"),
+        "the good line still sells"
+    );
+    let password = format!("{:032x}", rand::random::<u128>());
+    create_user(&state.pool, "admin", &password, "admin")
+        .await
+        .unwrap();
+    let login = json!({"username": "admin", "password": password});
+    let res = app
+        .clone()
+        .oneshot(req("POST", "/v1/auth/login", None, Some(login)))
+        .await
+        .unwrap();
+    let cookie = res.headers()[header::SET_COOKIE].to_str().unwrap();
+    let cookie = cookie.split(';').next().unwrap().to_owned();
+    let res = app
+        .oneshot(req("GET", "/v1/wallet", Some(&cookie), None))
+        .await
+        .unwrap();
+    let body = res.into_body().collect().await.unwrap().to_bytes();
+    let wallet: Value = serde_json::from_slice(&body).unwrap();
+    let names: Vec<&str> = wallet["prices"]["units"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|u| u["capability"].as_str())
+        .collect();
+    assert_eq!(names, ["feature:module:shop"]);
+    state.pool.close().await;
+
+    // The operator's commands: shown when read, refused when set.
+    let config = dir.path().join("karb.toml");
+    std::fs::write(
+        &config,
+        format!(
+            "data_dir = {:?}\nbind = \"127.0.0.1:0\"\nbase_url = \"http://127.0.0.1/\"\n",
+            dir.path().display().to_string()
+        ),
+    )
+    .unwrap();
+    let karb = |args: &[&str]| {
+        std::process::Command::new(env!("CARGO_BIN_EXE_karb"))
+            .args(args)
+            .arg("--config")
+            .arg(&config)
+            .output()
+            .unwrap()
+    };
+    let shown = karb(&["wallet", "prices", "show"]);
+    let text = String::from_utf8_lossy(&shown.stdout);
+    let err = String::from_utf8_lossy(&shown.stderr);
+    assert!(shown.status.success(), "{err}");
+    let said = "# ignored, this build has no such feature: \"feature:shop.checkout\"";
+    assert!(text.contains(said), "{text}");
+    let file = dir.path().join("prices.toml");
+    std::fs::write(&file, toml::to_string(&list).unwrap()).unwrap();
+    let set = karb(&["wallet", "prices", "set", "--file", file.to_str().unwrap()]);
+    assert!(!set.status.success());
+    assert!(String::from_utf8_lossy(&set.stderr).contains("shop.checkout"));
 }

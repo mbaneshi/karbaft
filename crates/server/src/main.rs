@@ -814,16 +814,16 @@ async fn wallet_command(command: WalletCommand) -> anyhow::Result<()> {
     let ctx = karb_core::ctx::Ctx::system(operator);
     let from_config = config.wallet.as_ref().and_then(|w| w.prices.as_ref());
     if let WalletCommand::Prices { command } = &command {
+        let mut modules: Vec<Box<dyn karb_core::module::Module>> =
+            vec![Box::new(karb_core::site::SiteModule)];
+        modules.extend(karb_modules::all());
+        let sold = karb_core::module::module_features(&modules)?;
         if let PricesCommand::Set { file, .. } = command {
             let text = std::fs::read_to_string(file)
                 .with_context(|| format!("reading {}", file.display()))?;
             let prices: wallet::PriceList = toml::from_str(&text)
                 .map_err(|e| anyhow::anyhow!("parsing {}: {}", file.display(), e.message()))?;
             // Refused here rather than at the site's next start.
-            let mut modules: Vec<Box<dyn karb_core::module::Module>> =
-                vec![Box::new(karb_core::site::SiteModule)];
-            modules.extend(karb_modules::all());
-            let sold = karb_core::module::module_features(&modules)?;
             karb_core::entitlement::check_sold(&prices, &sold)?;
             wallet::set_prices(&wallet::WalletCtx::new(&pool, &ctx), &prices)
                 .await
@@ -838,6 +838,9 @@ async fn wallet_command(command: WalletCommand) -> anyhow::Result<()> {
             "# source: {}",
             serde_json::to_value(source)?.as_str().unwrap_or("")
         );
+        for name in karb_core::entitlement::unsold(&prices, &sold) {
+            println!("# ignored, this build has no such feature: {name:?}");
+        }
         print!("{}", toml::to_string(&prices)?);
         return Ok(());
     }
