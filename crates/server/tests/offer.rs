@@ -415,6 +415,26 @@ async fn an_offer_closes_when_its_deal_is_no_longer_one_to_offer_to() {
 }
 
 #[tokio::test]
+async fn an_offer_closes_when_another_business_with_its_number_says_no() {
+    let t = T::new().await;
+    let (_, deal, id) = t.draft().await;
+    let path = t.run("crm.offer.ready", json!({ "id": id })).await["path"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    assert_eq!(t.get(&path).await.0, StatusCode::OK);
+    // The same number, written another way, on a second record.
+    t.create(
+        "crm_business",
+        json!({"name": "شعبهٔ دوم خیالی", "category": "salon", "phone": "+98 71 0000 0000",
+               "do_not_contact": true}),
+    )
+    .await;
+    assert_eq!(t.get(&path).await.0, StatusCode::NOT_FOUND);
+    assert_eq!(t.offers(&deal).await[0]["state"], "blocked");
+}
+
+#[tokio::test]
 async fn one_row_per_offer_counts_presses_and_never_holds_the_address() {
     let t = T::new().await;
     let (_, _, id) = t.draft().await;
