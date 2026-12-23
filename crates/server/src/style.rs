@@ -8,7 +8,7 @@
 //! nothing at all is emitted when the site's motion base step is zero.
 
 use karb_core::site::theme::ThemeSettings;
-use karb_core::site::{Style, Surface};
+use karb_core::site::{Band, Section, Style, Surface};
 use karb_core::theme::scale::{
     Align, Columns, Css, Direction, Enter, HeightStep, Hover, Justify, RadiusStep, Responsive,
     Scales, Screen, Scrim, SizeStep, SpaceStep, Tracks,
@@ -397,27 +397,69 @@ pub fn node_css(scales: &Scales, uses: &[StyleUse]) -> String {
 const MOTION_KEYS: [&str; 2] = karb_core::site::node::MOTION_STYLE;
 
 /// Where a band would show a stripe of the page's own surface, it does not.
-/// A first section that is a band starts directly under the header. Two
-/// neighbours of one band touch: the first of them gives up the room after it
-/// (not before a section some screen hides, so that what follows it keeps its
-/// distance), one rule per band that has such a pair, in step order. "" for a
-/// page with neither.
-pub fn joins_css(bands: impl Iterator<Item = Option<Surface>>) -> String {
-    const SHOWN: &str = ":not([data-hide-below],[data-hide-from])";
-    let bands: Vec<Option<Surface>> = bands.collect();
-    let mut css = String::new();
-    if matches!(bands.first(), Some(Some(_))) {
-        css =
-            format!("main:has(>section:first-of-type[data-band]{SHOWN}){{padding-block-start:0}}");
+/// The band the page opens with starts directly under the header, and of two
+/// neighbours of one band the first gives up the room after it. A `light` band
+/// is the page's own colour, so it keeps both. Which section opens the page and
+/// which two are neighbours is worked out for each screen size, past the
+/// sections that size hides. "" for a page with neither.
+pub fn joins_css(scales: &Scales, sections: &[Section]) -> String {
+    let screens = &scales.screen;
+    let widths = [
+        screens.small.as_str(),
+        screens.tablet.as_str(),
+        screens.desktop.as_str(),
+    ];
+    let rank = |s: Screen| match s {
+        Screen::Small => 1,
+        Screen::Tablet => 2,
+        Screen::Desktop => 3,
+    };
+    // Range 0 is narrower than the small screen, range 3 the desktop and up.
+    let shown = |s: &Section, range: usize| {
+        s.hide_below.is_none_or(|b| range >= rank(b)) && s.hide_from.is_none_or(|f| range < rank(f))
+    };
+    let painted = |band: Option<Surface>| band.filter(|b| *b != Surface::Band(Band::Light));
+    let top = std::array::from_fn(|range| -> Option<bool> {
+        let first = sections.iter().find(|s| shown(s, range))?;
+        Some(painted(first.band).is_some())
+    });
+    let mut css = on_screens(&widths, top, "main{padding-block-start:0}");
+    for (i, s) in sections.iter().enumerate() {
+        let Some(band) = painted(s.band) else {
+            continue;
+        };
+        let joined = std::array::from_fn(|range| {
+            let next = sections[i + 1..].iter().find(|n| shown(n, range));
+            shown(s, range).then(|| next.is_some_and(|n| n.band == Some(band)))
+        });
+        let body = format!("main>section:nth-of-type({}){{margin-block-end:0}}", i + 1);
+        css += &on_screens(&widths, joined, &body);
     }
-    let joined: BTreeSet<Surface> = bands
-        .windows(2)
-        .filter(|w| w[0] == w[1])
-        .filter_map(|w| w[0])
-        .collect();
-    for s in joined {
-        let band = format!("section[data-band='{}']", s.name());
-        css += &format!("{band}:has(+{band}{SHOWN}){{margin-block-end:0}}");
+    css
+}
+
+/// `rule` for the screen ranges that want it: `Some(false)` must not have it,
+/// `None` (the rule's subject is hidden there) does not matter.
+fn on_screens(widths: &[&str; 3], wants: [Option<bool>; 4], rule: &str) -> String {
+    let mut css = String::new();
+    let mut from = 0;
+    for end in 0..=wants.len() {
+        if end < wants.len() && wants[end] != Some(false) {
+            continue;
+        }
+        if wants[from..end].contains(&Some(true)) {
+            let at_least = (from > 0).then(|| widths[from - 1]);
+            let below = (end < wants.len()).then(|| widths[end - 1]);
+            css += &match (at_least, below) {
+                (None, None) => rule.to_owned(),
+                (Some(a), None) => format!("@media (min-width:{a}){{{rule}}}"),
+                (None, Some(b)) => format!("@media not all and (min-width:{b}){{{rule}}}"),
+                (Some(a), Some(b)) => {
+                    format!("@media (min-width:{a}) and (not (min-width:{b})){{{rule}}}")
+                }
+            };
+        }
+        from = end + 1;
     }
     css
 }

@@ -461,7 +461,8 @@ fn full_width(page: &str, narrow: &str) -> String {
     .concat()
 }
 
-const UNDER_HEADER: &str = "main:has(>section:first-of-type[data-band]:not([data-hide-below],[data-hide-from])){padding-block-start:0}";
+const UNDER_HEADER: &str = "main{padding-block-start:0}";
+const JOINS_NEXT: &str = "main>section:nth-of-type(1){margin-block-end:0}";
 const GAP_M: &str = r#"section[data-gap="m"]>.block{margin-block-end:1rem}"#;
 const NARROW: &str = r#"section[data-width="narrow"]{max-inline-size:40rem;margin-inline:auto}"#;
 
@@ -955,26 +956,47 @@ async fn no_write_path_stores_a_style_this_binary_cannot_read() {
     assert_eq!(added["style"], json!({"space_after": "l", "size": "lg"}));
 }
 
+/// The page's own style for two sections with these settings.
+async fn joins(first: Value, second: Value) -> Option<String> {
+    let t = setup(doc(first, second, None)).await;
+    page_style(&t.html().await).map(str::to_owned)
+}
+
 #[tokio::test]
 async fn neighbouring_sections_of_one_band_touch() {
-    let t = setup(doc(
-        json!({"band": "brand"}),
-        json!({"band": "brand"}),
-        None,
-    ))
-    .await;
-    let html = t.html().await;
-    let join = "section[data-band='brand']:has(+section[data-band='brand']:not([data-hide-below],[data-hide-from])){margin-block-end:0}";
-    assert_eq!(page_style(&html), Some(&*format!("{UNDER_HEADER}{join}")));
+    let css = joins(json!({"band": "brand"}), json!({"band": "brand"})).await;
+    assert_eq!(css, Some(format!("{UNDER_HEADER}{JOINS_NEXT}")));
 }
 
 #[tokio::test]
 async fn a_first_band_starts_under_the_header_and_other_bands_keep_their_room() {
-    let t = setup(doc(
+    let css = joins(json!({"band": "brand"}), json!({"band": "muted"})).await;
+    assert_eq!(css.as_deref(), Some(UNDER_HEADER));
+    // `light` is the page's own colour: nothing to close.
+    let css = joins(json!({"band": "light"}), json!({"band": "light"})).await;
+    assert_eq!(css, None);
+}
+
+#[tokio::test]
+async fn bands_join_only_on_the_screens_that_show_both() {
+    let css = joins(
         json!({"band": "brand"}),
-        json!({"band": "muted"}),
-        None,
-    ))
-    .await;
-    assert_eq!(page_style(&t.html().await), Some(UNDER_HEADER));
+        json!({"band": "brand", "hide_below": "tablet"}),
+    )
+    .await
+    .unwrap();
+    let want = format!("{UNDER_HEADER}@media (min-width:40rem){{{JOINS_NEXT}}}");
+    assert!(css.ends_with(&want), "{css}");
+}
+
+#[tokio::test]
+async fn the_page_opens_with_the_first_section_a_screen_shows() {
+    let css = joins(
+        json!({"band": "brand", "hide_below": "tablet"}),
+        json!({"band": "light"}),
+    )
+    .await
+    .unwrap();
+    let want = format!("@media (min-width:40rem){{{UNDER_HEADER}}}");
+    assert!(css.ends_with(&want), "{css}");
 }
