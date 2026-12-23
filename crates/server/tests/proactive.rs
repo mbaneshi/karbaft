@@ -1,0 +1,572 @@
+//! The three follow-up rules (`proactive.scan`): off until switched on, one
+//! card a case, a daily ceiling, do-not-contact, dismiss, one send on a tap, a
+//! stale card that sends nothing, and an opening that a bot does not count as.
+#![cfg(all(feature = "leads", feature = "appointments"))]
+
+mod booking_common;
+
+use axum::{
+    body::Body,
+    http::{Request, StatusCode, header},
+};
+use booking_common::{MOBILE, Setup, T, create, day_page, hold, now, setup, tokens};
+use chrono::{DateTime, Datelike, Duration, Utc, Weekday};
+use karb_core::{
+    auth::{Actor, ActorKind},
+    clock::FixedClock,
+    command::CommandError,
+    ctx::Ctx,
+};
+use serde_json::{Value, json};
+use std::sync::Arc;
+use tower::ServiceExt;
+
+const LEAD_PHONE: &str = "09125550001";
+const OTHER_PHONE: &str = "09125550002";
+
+fn at(time: DateTime<Utc>) -> Ctx {
+    Ctx {
+        clock: Arc::new(FixedClock(time)),
+        ..Ctx::system(Actor {
+            sub: "owner".into(),
+            username: "owner".into(),
+            perms: vec!["*:*".into()],
+            kind: ActorKind::Human,
+        })
+    }
+}
+
+fn t(text: &str) -> DateTime<Utc> {
+    text.parse().unwrap()
+}
+
+/// Tuesday 2026-12-15 17:30 in Tehran: the evening before [`booking_common::WED`].
+fn tuesday_evening() -> DateTime<Utc> {
+    t("2026-12-15T14:00:00Z")
+}
+
+/// Wednesday 2026-12-23 11:30 in Tehran: long after [`now`], and the clinic
+/// (09:00–12:00 but Friday) is open.
+fn days_later() -> DateTime<Utc> {
+    now() + Duration::days(11)
+}
+
+/// 09:30 in Tehran, an opening hour, at least `days` days from now (the
+/// offer's page reads the real date).
+fn open_after(days: i64) -> DateTime<Utc> {
+    let mut day = (Utc::now().max(now()) + Duration::days(days)).date_naive();
+    if day.weekday() == Weekday::Fri {
+        day = day.succ_opt().unwrap();
+    }
+    day.and_hms_opt(6, 0, 0).unwrap().and_utc()
+}
+
+async fn run(site: &T, time: DateTime<Utc>, command: &str, input: Value) -> Value {
+    site.state
+        .commands
+        .run(&at(time), command, input)
+        .await
+        .unwrap_or_else(|e| panic!("{command}: {e:?}"))
+}
+
+async fn scan(site: &T, time: DateTime<Utc>) -> u64 {
+    let ctx = Ctx {
+        clock: Arc::new(FixedClock(time)),
+        ..Ctx::system(Actor::job(karb_server::proactive::JOB.perms))
+    };
+    site.state
+        .commands
+        .run(&ctx, "proactive.scan", json!({}))
+        .await
+        .unwrap()["filed"]
+        .as_u64()
+        .unwrap()
+}
+
+async fn switch_on(site: &T, patch: Value) {
+    let mut value =
+        serde_json::to_value(karb_server::proactive::ProactiveSettings::default()).unwrap();
+    for (k, v) in patch.as_object().unwrap() {
+        value[k] = v.clone();
+    }
+    run(
+        site,
+        now(),
+        "settings.update",
+        json!({"group": "proactive", "version": 0, "value": value}),
+    )
+    .await;
+}
+
+async fn allow_sms(site: &T) {
+    run(
+        site,
+        now(),
+        "crm.outreach.settings_set",
+        json!({"optout_line": "برای لغو ۱۱", "quiet_from_hour": 23, "quiet_to_hour": 7}),
+    )
+    .await;
+}
+
+/// The waiting cards: id, command, summary.
+async fn cards(site: &T) -> Vec<(String, String, String)> {
+    sqlx::query_as(
+        "SELECT id, command, summary FROM proposal
+         WHERE origin = 'proactive' AND status = 'pending' ORDER BY created_at, id",
+    )
+    .fetch_all(&site.state.pool)
+    .await
+    .unwrap()
+}
+
+async fn decide(
+    site: &T,
+    time: DateTime<Utc>,
+    id: &str,
+    approve: bool,
+) -> Result<Value, CommandError> {
+    site.state
+        .commands
+        .run(
+            &at(time),
+            "proposal.decide",
+            json!({"id": id, "approve": approve}),
+        )
+        .await
+}
+
+async fn queued_to(site: &T, phone: &str) -> Vec<String> {
+    sqlx::query_scalar("SELECT body FROM outbox WHERE recipient = ? ORDER BY created_at, id")
+        .bind(phone)
+        .fetch_all(&site.state.pool)
+        .await
+        .unwrap()
+}
+
+async fn lead(site: &T, phone: &str) -> String {
+    let visitor = Ctx {
+        clock: Arc::new(FixedClock(now())),
+        ..Ctx::system(Actor::visitor(site.state.modules.intake_perms()))
+    };
+    site.state
+        .commands
+        .run(
+            &visitor,
+            "lead.intake",
+            json!({"data": {"name": "نمونه", "phone": phone, "message": "سلام",
+                            "page": "home", "consent": true}}),
+        )
+        .await
+        .unwrap()["id"]
+        .as_str()
+        .unwrap()
+        .to_owned()
+}
+
+async fn clinic() -> T {
+    let site = setup(Setup {
+        settings: json!({"confirmation": "staff_approval"}),
+        ..Setup::default()
+    })
+    .await;
+    allow_sms(&site).await;
+    site
+}
+
+/// A visitor's booking for Wednesday that waits for approval; returns its id.
+async fn pending_booking(site: &T) -> String {
+    let token = tokens(&day_page(site).await)[0].clone();
+    let (status, _, _) = hold(site, &token, MOBILE, &[]).await;
+    assert_eq!(status, StatusCode::SEE_OTHER);
+    sqlx::query_scalar(
+        "SELECT id FROM appointments_booking
+         WHERE json_extract(data, '$.status') = 'pending_approval'",
+    )
+    .fetch_one(&site.state.pool)
+    .await
+    .unwrap()
+}
+
+async fn do_not_contact(site: &T, phone: &str) {
+    create(
+        &site.state,
+        "crm_business",
+        json!({"name": "بسته", "category": "salon", "phone": phone, "do_not_contact": true}),
+    )
+    .await;
+}
+
+#[tokio::test]
+async fn every_rule_is_off_until_switched_on() {
+    let site = clinic().await;
+    pending_booking(&site).await;
+    lead(&site, LEAD_PHONE).await;
+    assert_eq!(scan(&site, tuesday_evening()).await, 0);
+    assert_eq!(scan(&site, days_later()).await, 0);
+    assert!(cards(&site).await.is_empty());
+}
+
+#[tokio::test]
+async fn a_waiting_booking_gets_one_card_and_one_message_on_the_tap() {
+    let site = clinic().await;
+    let booking = pending_booking(&site).await;
+    switch_on(&site, json!({"booking_enabled": true})).await;
+    // Not before the hour.
+    assert_eq!(scan(&site, t("2026-12-15T12:00:00Z")).await, 0);
+    assert_eq!(scan(&site, tuesday_evening()).await, 1);
+    assert_eq!(scan(&site, tuesday_evening()).await, 0);
+    let card = cards(&site).await.remove(0);
+    assert_eq!(card.1, "appointment.approve_and_tell");
+    assert!(!card.2.contains(MOBILE));
+    let before = queued_to(&site, MOBILE).await.len();
+
+    decide(&site, tuesday_evening(), &card.0, true)
+        .await
+        .unwrap();
+    assert!(
+        decide(&site, tuesday_evening(), &card.0, true)
+            .await
+            .is_err()
+    );
+    // The reminder job of the evening finds it told already.
+    run(
+        &site,
+        t("2026-12-15T15:00:00Z"),
+        "appointment.run_due",
+        json!({}),
+    )
+    .await;
+    assert_eq!(queued_to(&site, MOBILE).await.len(), before + 1);
+    let status: String = sqlx::query_scalar(
+        "SELECT json_extract(data, '$.status') FROM appointments_booking WHERE id = ?",
+    )
+    .bind(&booking)
+    .fetch_one(&site.state.pool)
+    .await
+    .unwrap();
+    assert_eq!(status, "booked");
+}
+
+#[tokio::test]
+async fn a_booking_approved_elsewhere_makes_the_card_send_nothing() {
+    let site = clinic().await;
+    let booking = pending_booking(&site).await;
+    switch_on(&site, json!({"booking_enabled": true})).await;
+    assert_eq!(scan(&site, tuesday_evening()).await, 1);
+    let card = cards(&site).await.remove(0);
+    run(
+        &site,
+        tuesday_evening(),
+        "appointment.set_status",
+        json!({"booking": booking, "status": "booked"}),
+    )
+    .await;
+    let before = queued_to(&site, MOBILE).await.len();
+    let refused = decide(&site, tuesday_evening(), &card.0, true).await;
+    assert!(
+        matches!(refused, Err(CommandError::Invalid(_))),
+        "{refused:?}"
+    );
+    assert_eq!(queued_to(&site, MOBILE).await.len(), before);
+}
+
+#[tokio::test]
+async fn a_lead_waits_a_day_of_the_clock_and_is_answered_once() {
+    let site = clinic().await;
+    lead(&site, LEAD_PHONE).await;
+    switch_on(&site, json!({"lead_enabled": true})).await;
+    // Sunday, open: a minute short of a day, then past it.
+    let day = now() + Duration::days(1);
+    assert_eq!(scan(&site, day - Duration::minutes(1)).await, 0);
+    assert_eq!(scan(&site, days_later()).await, 1);
+    assert_eq!(scan(&site, days_later()).await, 0);
+    let card = cards(&site).await.remove(0);
+    assert_eq!(card.1, "lead.followup.send");
+
+    decide(&site, days_later(), &card.0, true).await.unwrap();
+    assert!(decide(&site, days_later(), &card.0, true).await.is_err());
+    assert_eq!(queued_to(&site, LEAD_PHONE).await.len(), 1);
+    assert_eq!(scan(&site, days_later()).await, 0);
+}
+
+#[tokio::test]
+async fn a_dismissed_card_never_comes_back_and_an_answered_lead_gets_nothing() {
+    let site = clinic().await;
+    lead(&site, LEAD_PHONE).await;
+    let answered = lead(&site, OTHER_PHONE).await;
+    switch_on(&site, json!({"lead_enabled": true})).await;
+    assert_eq!(scan(&site, days_later()).await, 2);
+    let waiting = cards(&site).await;
+    decide(&site, days_later(), &waiting[0].0, false)
+        .await
+        .unwrap();
+    assert_eq!(scan(&site, days_later() + Duration::days(1)).await, 0);
+
+    // Somebody rings the other one before the card is tapped.
+    let (data, version): (String, i64) =
+        sqlx::query_as("SELECT data, version FROM leads_lead WHERE id = ?")
+            .bind(&answered)
+            .fetch_one(&site.state.pool)
+            .await
+            .unwrap();
+    let mut data: Value = serde_json::from_str(&data).unwrap();
+    data["status"] = json!("contacted");
+    run(
+        &site,
+        days_later(),
+        "lead.update",
+        json!({"id": answered, "version": version, "data": data}),
+    )
+    .await;
+    let left = cards(&site).await.remove(0);
+    let refused = decide(&site, days_later(), &left.0, true).await;
+    assert!(
+        matches!(refused, Err(CommandError::Invalid(_))),
+        "{refused:?}"
+    );
+    assert!(queued_to(&site, LEAD_PHONE).await.is_empty());
+    assert!(queued_to(&site, OTHER_PHONE).await.is_empty());
+}
+
+#[tokio::test]
+async fn do_not_contact_wins_before_and_after_the_card() {
+    let site = clinic().await;
+    lead(&site, LEAD_PHONE).await;
+    lead(&site, OTHER_PHONE).await;
+    do_not_contact(&site, LEAD_PHONE).await;
+    switch_on(&site, json!({"lead_enabled": true})).await;
+    assert_eq!(scan(&site, days_later()).await, 1);
+    let card = cards(&site).await.remove(0);
+    do_not_contact(&site, OTHER_PHONE).await;
+    let refused = decide(&site, days_later(), &card.0, true).await;
+    assert!(
+        matches!(refused, Err(CommandError::Invalid(_))),
+        "{refused:?}"
+    );
+    assert!(queued_to(&site, LEAD_PHONE).await.is_empty());
+    assert!(queued_to(&site, OTHER_PHONE).await.is_empty());
+}
+
+#[tokio::test]
+async fn the_day_has_a_ceiling() {
+    let site = clinic().await;
+    lead(&site, LEAD_PHONE).await;
+    lead(&site, OTHER_PHONE).await;
+    switch_on(&site, json!({"lead_enabled": true, "daily_max": 1})).await;
+    assert_eq!(scan(&site, days_later()).await, 1);
+    assert_eq!(scan(&site, days_later()).await, 0);
+    assert_eq!(scan(&site, days_later() + Duration::days(1)).await, 1);
+}
+
+/// A sent offer of a deal; returns (deal, offer, the page's address).
+async fn sent_offer(site: &T) -> (String, i64, String) {
+    let business = create(
+        &site.state,
+        "crm_business",
+        json!({"name": "آرایشگاه خیالی", "category": "salon", "phone": OTHER_PHONE}),
+    )
+    .await;
+    let deal = create(
+        &site.state,
+        "crm_opportunity",
+        json!({"business": business, "title": "سایت نمونه", "stage": "responded"}),
+    )
+    .await;
+    // The page reads the real date, so the offer is made today.
+    let real = Utc::now();
+    let id = run(
+        site,
+        real,
+        "crm.offer.save",
+        json!({"opportunity": deal, "what_we_do": "سایت", "included": "صفحه",
+               "price_rial": 10, "valid_days": 30}),
+    )
+    .await["id"]
+        .as_i64()
+        .unwrap();
+    let path = run(site, real, "crm.offer.ready", json!({"id": id})).await["path"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    run(
+        site,
+        real,
+        "crm.offer.sent",
+        json!({"id": id, "way": "bale",
+               "follow_up": (real + Duration::days(20)).to_rfc3339()}),
+    )
+    .await;
+    (deal, id, path)
+}
+
+/// The page as the whole server serves it, to an agent with this name.
+async fn open(site: &T, path: &str, agent: &str) {
+    let app = karb_server::module_pages::routes(&site.state)
+        .layer(axum::middleware::from_fn_with_state(
+            site.state.clone(),
+            karb_server::proactive::offer_seen,
+        ))
+        .with_state(site.state.clone());
+    let req = Request::get(path)
+        .header(header::USER_AGENT, agent)
+        .body(Body::empty())
+        .unwrap();
+    assert_eq!(app.oneshot(req).await.unwrap().status(), StatusCode::OK);
+}
+
+async fn openings(site: &T) -> i64 {
+    sqlx::query_scalar("SELECT COUNT(*) FROM crm_offer_seen")
+        .fetch_one(&site.state.pool)
+        .await
+        .unwrap()
+}
+
+#[tokio::test]
+async fn a_preview_bot_is_not_an_opening_and_an_opened_offer_is_reminded_once() {
+    let site = clinic().await;
+    let (_, _, path) = sent_offer(&site).await;
+    switch_on(&site, json!({"offer_enabled": true})).await;
+    // The frozen clock of the site is in the past of the real one; the card
+    // is asked for a week after whichever is later.
+    let later = open_after(7);
+    for bot in ["TelegramBot (like TwitterBot)", "WhatsApp/2.23", ""] {
+        open(&site, &path, bot).await;
+    }
+    assert_eq!(openings(&site).await, 0);
+    assert_eq!(scan(&site, later).await, 0);
+    open(&site, &path, "Mozilla/5.0 (Android 14) Firefox/130.0").await;
+    assert_eq!(openings(&site).await, 1);
+
+    assert_eq!(scan(&site, later).await, 1);
+    assert_eq!(scan(&site, later).await, 0);
+    let card = cards(&site).await.remove(0);
+    assert_eq!(card.1, "crm.offer.nudge");
+    assert!(card.2.contains("صفحهٔ پیشنهاد"), "{}", card.2);
+    // Midday in Tehran, outside the quiet hours.
+    let noon = later.date_naive().and_hms_opt(8, 30, 0).unwrap().and_utc();
+    decide(&site, noon, &card.0, true).await.unwrap();
+    assert!(decide(&site, noon, &card.0, true).await.is_err());
+    assert_eq!(queued_to(&site, OTHER_PHONE).await.len(), 1);
+}
+
+#[tokio::test]
+async fn an_answered_offer_sends_nothing_and_a_waiting_draft_gets_no_card() {
+    let site = clinic().await;
+    let (deal, _, path) = sent_offer(&site).await;
+    switch_on(&site, json!({"offer_enabled": true})).await;
+    open(&site, &path, "Mozilla/5.0 Firefox/130.0").await;
+    let later = open_after(7);
+    assert_eq!(scan(&site, later).await, 1);
+    let card = cards(&site).await.remove(0);
+    run(
+        &site,
+        later,
+        "crm.outreach.log_reply",
+        json!({"opportunity": deal, "stop": false}),
+    )
+    .await;
+    let refused = decide(&site, later, &card.0, true).await;
+    assert!(
+        matches!(refused, Err(CommandError::Invalid(_))),
+        "{refused:?}"
+    );
+    assert!(queued_to(&site, OTHER_PHONE).await.is_empty());
+}
+
+#[tokio::test]
+async fn a_request_due_while_closed_appears_at_the_next_opening() {
+    let site = clinic().await;
+    lead(&site, LEAD_PHONE).await;
+    switch_on(&site, json!({"lead_enabled": true})).await;
+    // Due on Sunday 11:45; 12:05 is after closing.
+    assert_eq!(scan(&site, t("2026-12-13T08:35:00Z")).await, 0);
+    // Monday 08:59, then 09:00.
+    assert_eq!(scan(&site, t("2026-12-14T05:29:00Z")).await, 0);
+    assert_eq!(scan(&site, t("2026-12-14T05:30:00Z")).await, 1);
+}
+
+#[tokio::test]
+async fn an_offer_due_while_closed_appears_at_the_next_opening() {
+    let site = clinic().await;
+    let (_, _, path) = sent_offer(&site).await;
+    switch_on(&site, json!({"offer_enabled": true, "offer_days": 6})).await;
+    // Opened on Saturday 11:30, so due on Friday, when the clinic is closed.
+    open(&site, &path, "Mozilla/5.0 Firefox/130.0").await;
+    assert_eq!(scan(&site, t("2026-12-18T09:00:00Z")).await, 0);
+    // Saturday 08:59, then 09:00.
+    assert_eq!(scan(&site, t("2026-12-19T05:29:00Z")).await, 0);
+    assert_eq!(scan(&site, t("2026-12-19T05:30:00Z")).await, 1);
+}
+
+#[tokio::test]
+async fn the_ceiling_counts_all_three_rules_together() {
+    let site = clinic().await;
+    pending_booking(&site).await;
+    let (_, _, path) = sent_offer(&site).await;
+    open(&site, &path, "Mozilla/5.0 Firefox/130.0").await;
+    lead(&site, LEAD_PHONE).await;
+    switch_on(
+        &site,
+        json!({"booking_enabled": true, "booking_hour": 9, "offer_enabled": true,
+               "lead_enabled": true, "daily_max": 2}),
+    )
+    .await;
+    // Tuesday 11:35: all three are due and the clinic is open.
+    let tuesday = t("2026-12-15T08:05:00Z");
+    assert_eq!(scan(&site, tuesday).await, 2);
+    assert_eq!(scan(&site, tuesday).await, 0);
+    let commands: Vec<String> = cards(&site).await.into_iter().map(|c| c.1).collect();
+    assert_eq!(commands.len(), 2);
+    assert!(!commands.contains(&"lead.followup.send".to_owned()));
+    // The one left over gets the next day's place.
+    assert_eq!(
+        scan(&site, tuesday + Duration::days(1) - Duration::minutes(10)).await,
+        1
+    );
+}
+
+#[tokio::test]
+async fn an_expired_offer_makes_no_card() {
+    let site = clinic().await;
+    let (_, _, path) = sent_offer(&site).await;
+    switch_on(&site, json!({"offer_enabled": true})).await;
+    open(&site, &path, "Mozilla/5.0 Firefox/130.0").await;
+    assert_eq!(openings(&site).await, 1);
+    // The offer was valid for 30 days.
+    assert_eq!(scan(&site, open_after(32)).await, 0);
+    assert!(cards(&site).await.is_empty());
+}
+
+#[tokio::test]
+async fn the_morning_brief_counts_the_waiting_cards() {
+    let site = clinic().await;
+    lead(&site, LEAD_PHONE).await;
+    switch_on(&site, json!({"lead_enabled": true})).await;
+    assert_eq!(scan(&site, days_later()).await, 1);
+    for (group, value) in [
+        ("notify", json!({"sms_phone": "09129990000"})),
+        (
+            "brief",
+            json!({"enabled": true, "hour": 11, "quiet_line": false}),
+        ),
+    ] {
+        run(
+            &site,
+            days_later(),
+            "settings.update",
+            json!({"group": group, "version": 0, "value": value}),
+        )
+        .await;
+    }
+    let job = Ctx {
+        clock: Arc::new(FixedClock(days_later())),
+        ..Ctx::system(Actor::job(&["brief:system"]))
+    };
+    site.state
+        .commands
+        .run(&job, "brief.send", json!({}))
+        .await
+        .unwrap();
+    let body = queued_to(&site, "09129990000").await.pop().unwrap();
+    assert!(body.contains("۱ مورد در صندوق"), "{body}");
+}

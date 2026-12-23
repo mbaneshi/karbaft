@@ -13,12 +13,14 @@
 	import { CRM } from '../crm/messages';
 	import { refusalMessage } from '../crm/queue/logic';
 	import {
+		buttonLabels,
 		canApprove,
 		countLabel,
 		decide,
 		detailLines,
 		flags,
 		hasOwnScreen, heldCode,
+		isProactive,
 		isRefusal,
 		previewOf,
 		showEmpty,
@@ -150,9 +152,15 @@
 	}
 
 	const act = (i: InboxItem, approve: boolean) =>
-		settle(i, async () =>
-			isRefusal(await decide(i, approve)) ? { text: INBOX.notDoneHere, href: hasOwnScreen(i) ? i.href : null } : null
-		);
+		settle(i, async () => {
+			try {
+				return isRefusal(await decide(i, approve)) ? { text: INBOX.notDoneHere, href: hasOwnScreen(i) ? i.href : null } : null;
+			} catch (e) {
+				// A follow-up card checks its case again at the tap: a refusal means nothing left.
+				if (approve && isProactive(i) && e instanceof Problem && e.status < 500) return { text: INBOX.notSent, href: null };
+				throw e;
+			}
+		});
 
 	/** A draft is approved at the version its check read, so the text sent is the text shown. */
 	const approveDraft = (i: InboxItem, check: OutreachCheck) =>
@@ -196,6 +204,7 @@
 				{@const preview = previewOf(i)}
 				{@const check = checks[k]}
 				{@const set = sets[k]}
+				{@const words = buttonLabels(i)}
 				<li class="card" data-testid="inbox-item">
 					<!-- The card's heading: what kind of decision this is. A page change's own card has headings one level below. -->
 					<h2 class="head">
@@ -260,9 +269,9 @@
 							<Button
 								variant="primary"
 								disabled={busy[k]}
-								aria-label={INBOX.actionLabel(INBOX.approve, label)}
+								aria-label={INBOX.actionLabel(words.approve, label)}
 								aria-describedby={summaryId}
-								onclick={() => void act(i, true)}>{INBOX.approve}</Button
+								onclick={() => void act(i, true)}>{words.approve}</Button
 							>
 						{:else if i.approve && check?.ok}
 							<Button
@@ -283,9 +292,9 @@
 						{#if i.reject}
 							<Button
 								disabled={busy[k]}
-								aria-label={INBOX.actionLabel(INBOX.reject, label)}
+								aria-label={INBOX.actionLabel(words.reject, label)}
 								aria-describedby={summaryId}
-								onclick={() => void act(i, false)}>{INBOX.reject}</Button
+								onclick={() => void act(i, false)}>{words.reject}</Button
 							>
 						{/if}
 						{#if (canApprove(i) || (i.approve && check?.ok)) && hasOwnScreen(i)}

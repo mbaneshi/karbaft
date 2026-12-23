@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 vi.mock('$lib/api/commands', () => ({ runCommand: vi.fn() }));
 
 import { runCommand } from '$lib/api/commands';
-import { canApprove, changedFields, channelLabel, countLabel, decide, detailLines, flags, hasOwnScreen, heldCode, isRefusal, previewOf, showEmpty, sourceLabel, type InboxItem } from './logic';
+import { buttonLabels, canApprove, changedFields, channelLabel, countLabel, decide, detailLines, flags, hasOwnScreen, heldCode, isRefusal, previewOf, showEmpty, sourceLabel, type InboxItem } from './logic';
 import { INBOX } from './messages';
 
 const item = (over: Partial<InboxItem> = {}): InboxItem => ({
@@ -158,5 +158,15 @@ describe('a proposal the outreach rules would hold', () => {
 		expect(heldCode(item({ detail: { preview: { held: 'something new' } } }))).toBeNull();
 		expect(heldCode(item({ detail: { preview: null } }))).toBeNull();
 		expect(heldCode(item())).toBeNull();
+	});
+});
+
+describe('a follow-up card', () => {
+	const card = (origin: string): InboxItem =>
+		({ source: 'proposal', detail: { origin }, approve: null, reject: null }) as unknown as InboxItem;
+
+	it('says what a tap does, and other proposals keep their words', () => {
+		expect(buttonLabels(card('proactive'))).toEqual({ approve: INBOX.send, reject: INBOX.setAside });
+		expect(buttonLabels(card('assistant'))).toEqual({ approve: INBOX.approve, reject: INBOX.reject });
 	});
 });

@@ -7,6 +7,7 @@
 //! never written to the event log (K6). Built only on `karb_core::sdk`.
 
 mod block;
+mod approve;
 pub mod browse;
 mod cancel;
 mod confirm;
@@ -25,6 +26,7 @@ pub mod tracking;
 mod upcoming;
 
 pub use block::{services_section, services_source};
+pub use approve::approval_text;
 use karb_core::sdk::{JobDecl, Lane, Module, ModuleBuilder};
 use model::*;
 use std::time::Duration;
@@ -51,6 +53,7 @@ impl Module for Appointments {
         m.command_with(|db| hold::Hold { db });
         m.command_with(|db| confirm::Confirm { db });
         m.command_with(|db| release::ReleaseHold { db });
+        m.command_with(|db| approve::ApproveAndTell { db });
         m.command_with(|db| staff::Book { db });
         m.command_with(|db| staff::Reschedule { db });
         m.command_with(|db| staff::SetStatus { db });

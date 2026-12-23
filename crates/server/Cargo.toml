@@ -18,7 +18,7 @@ default = ["leads", "appointments", "shop", "licenses", "journeys", "redirects",
 # 2026-12-22 (the founder's decision); before that, `leads` only.
 leads = ["karb-modules/leads"]
 # Slot booking for clinics; holds visitor names and mobiles.
-appointments = ["karb-modules/appointments"]
+appointments = ["karb-modules/appointments", "dep:karb-module-appointments"]
 # The shop module (catalogue, purchase requests from visitors). Off unless a store's build asks for it.
 shop = ["karb-modules/shop"]
 # The licences module: a public reference catalogue of licence types, no visitor input.
@@ -52,6 +52,8 @@ karb-core = { path = "../core" }
 karb-docs = { path = "../docs" }
 karb-engine = { path = "../engine" }
 karb-fleet-proto = { path = "../fleet-proto" }
+karb-module-appointments = { path = "../modules/appointments", optional = true }
+karb-module-crm = { path = "../modules/crm" }
 karb-module-fleet = { path = "../modules/fleet" }
 karb-modules = { path = "../modules/all", default-features = false }
 karb-module-studio = { path = "../modules/studio", optional = true }
