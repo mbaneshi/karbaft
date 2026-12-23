@@ -36,7 +36,12 @@ export default defineConfig({
 		toHaveScreenshot: { animations: 'disabled', caret: 'hide', maxDiffPixelRatio: 0.002 }
 	},
 	use: { locale: 'fa-IR', timezoneId: 'Asia/Tehran', trace: 'retain-on-failure' },
-	projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'] } }],
+	// `header-stay` changes the menu of a brand's site that other pages are drawn
+	// on, so it runs alone, after them.
+	projects: [
+		{ name: 'chromium', testIgnore: '**/header-stay.spec.ts', use: { ...devices['Desktop Chrome'] } },
+		{ name: 'menu', testMatch: '**/header-stay.spec.ts', dependencies: ['chromium'], use: { ...devices['Desktop Chrome'] } }
+	],
 	webServer: [
 		...ids.map((id) => ({
 			command: `node e2e-site/serve.mjs ${id}`,
