@@ -1405,6 +1405,7 @@ impl Module for Crm {
         m.setup(assess::SETUP);
         m.setup(payments::SETUP);
         offer::register(m);
+        notice::register(m);
         m.setup(said_no::SETUP);
         m.command_with(|db| said_no::ClosedBusinesses { db });
         m.command_with(|db| assess::SetNextStep { db });
@@ -1456,6 +1457,7 @@ mod first_contact;
 mod guard;
 mod history;
 mod inbox;
+pub mod notice;
 mod offer;
 mod payments;
 pub use offer::{MAX_VALID_DAYS, OfferReply};

@@ -75,19 +75,33 @@ pub async fn send_sms(
     let Some(mobile) = normalize_ir_mobile(phone) else {
         return Ok(Err("needs_mobile"));
     };
-    let outbox_id = outbox::enqueue(conn, ctx, "sms", &mobile, &text)
+    Ok(Ok(queue(conn, ctx, source, "sms", &mobile, &text).await?))
+}
+
+/// Queues `text` on `channel` ("sms" or "bale") and counts it against the
+/// day's cap. The caller has decided that this person may be written to and
+/// has checked the limits ([`limits`]) on the same write transaction.
+pub(crate) async fn queue(
+    conn: &mut SqliteConnection,
+    ctx: &Ctx,
+    source: &str,
+    channel: &str,
+    recipient: &str,
+    text: &str,
+) -> Result<String, CommandError> {
+    let outbox_id = outbox::enqueue(conn, ctx, channel, recipient, text)
         .await
         .map_err(CommandError::Other)?;
     sqlx::query("INSERT INTO crm_outreach_direct (decided_at, source) VALUES (?, ?)")
-        .bind(now.format(crate::outreach::TS).to_string())
+        .bind(ctx.clock.now().format(crate::outreach::TS).to_string())
         .bind(source)
         .execute(conn)
         .await
         .map_err(other)?;
-    Ok(Ok(outbox_id))
+    Ok(outbox_id)
 }
 
-async fn limits(
+pub(crate) async fn limits(
     conn: &mut SqliteConnection,
     settings: &OutreachSettings,
     now: DateTime<Utc>,
