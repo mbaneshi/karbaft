@@ -954,6 +954,9 @@ async fn writer_world(w: &World) {
     for sql in [
         "INSERT INTO engine_workflow (name, enabled, owner_sub, set_at)
          VALUES ('content_post_product', 1, 'owner-1', '2026-12-22T00:00:00Z')",
+        r#"INSERT INTO engine_step (run_id, step_no, kind, input_hash, provenance, output, status, started_at)
+         VALUES ('k1run', 1, 'tool', 'h', 'system', '{"items":[{"id":"k1p"}]}', 'done',
+                 '2026-12-22T00:00:00Z')"#,
         r#"INSERT INTO shop_shop_category (id, data, version, search_key, created_at, updated_at)
          VALUES ('k1c', '{"name":"c","published":true}', 1, '',
                  '2026-12-21T00:00:00.000Z', '2026-12-21T00:00:00.000Z')"#,
@@ -1988,6 +1991,20 @@ async fn command_names() -> Vec<String> {
     names
 }
 
+/// `content.post.publish_new` works only inside a writer's run (its sources
+/// must be ones the run read), so its fixture runs under that run's cause.
+/// `writer_world` stores the step the cause points at.
+const WRITER_CAUSE: &str = "engine:k1run:2";
+
+/// The owner as `name`'s fixture calls it.
+fn caller(w: &World, name: &str) -> Ctx {
+    let mut ctx = w.owner.clone();
+    if name == "content.post.publish_new" {
+        ctx.cause = Some(WRITER_CAUSE.to_owned());
+    }
+    ctx
+}
+
 /// What one successful run of `name` did.
 struct Run {
     business: BTreeSet<String>,
@@ -2001,7 +2018,7 @@ async fn run_ok(name: &str) -> Run {
     let input = prepare(&w, name).await;
     w.calls.take();
     let before = snapshot(&w.state.pool).await;
-    let out = w.state.commands.run(&w.owner, name, input).await;
+    let out = w.state.commands.run(&caller(&w, name), name, input).await;
     assert!(out.is_ok(), "{name}: the fixture must succeed: {out:?}");
     let after = snapshot(&w.state.pool).await;
     Run {
@@ -2022,12 +2039,20 @@ struct CauseRun {
     causes: Vec<Option<String>>,
 }
 
-/// Like `run_ok`, but the owner's context carries `probe:<name>` as its cause.
+/// The cause the probe gives `name`.
+fn probe_cause(name: &str) -> String {
+    match name {
+        "content.post.publish_new" => WRITER_CAUSE.to_owned(),
+        _ => format!("probe:{name}"),
+    }
+}
+
+/// Like `run_ok`, but the owner's context carries `probe_cause(name)`.
 async fn run_with_cause(name: &str) -> CauseRun {
     let w = world().await;
     let input = prepare(&w, name).await;
     let ctx = Ctx {
-        cause: Some(format!("probe:{name}")),
+        cause: Some(probe_cause(name)),
         ..w.owner.clone()
     };
     let before = snapshot(&w.state.pool).await;
@@ -2056,7 +2081,7 @@ async fn run_with_cause(name: &str) -> CauseRun {
 /// command that changes no business table has nothing to prove: `None`.
 async fn carries_cause(name: &str) -> Option<bool> {
     let run = run_with_cause(name).await;
-    let probe = format!("probe:{name}");
+    let probe = probe_cause(name);
     run.changed_business.then(|| {
         run.causes
             .iter()
@@ -2071,7 +2096,7 @@ async fn assert_atomic(name: &str, target: &str, at: usize) {
     let input = prepare(&w, name).await;
     let before = snapshot(&w.state.pool).await;
     arm(&w.state.pool, target, at).await;
-    let out = w.state.commands.run(&w.owner, name, input).await;
+    let out = w.state.commands.run(&caller(&w, name), name, input).await;
     arm(&w.state.pool, target, 0).await;
     assert!(
         out.is_err() || LEFT_FOR_NEXT_PASS.contains(&name),

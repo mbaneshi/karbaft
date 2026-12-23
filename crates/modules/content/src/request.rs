@@ -2,42 +2,15 @@
 //! about it: the owner's note, the business's name and the channel's voice.
 //! The server stores the request and starts the run (`content.draft.start`).
 
-use crate::refusal::DEFAULT_MONTHLY_DRAFTS;
 use karb_core::sdk::sqlx;
 use karb_core::sdk::{
     ActorKind, Autonomy, Command, CommandError, Ctx, Db, Entity, ModuleBuilder, Value, async_trait,
     json,
 };
-use karb_core::settings::SettingsGroup;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 const MAX_BUSINESS_NAME: usize = 100;
-
-fn monthly_cap() -> u32 {
-    DEFAULT_MONTHLY_DRAFTS
-}
-
-#[derive(Debug, Serialize, Deserialize, JsonSchema)]
-pub struct WriterSettings {
-    #[serde(default = "monthly_cap")]
-    #[schemars(extend("x-label" = "سقف پیش‌نویس در هر ماه"))]
-    pub monthly_cap: u32,
-}
-
-impl Default for WriterSettings {
-    fn default() -> WriterSettings {
-        WriterSettings {
-            monthly_cap: DEFAULT_MONTHLY_DRAFTS,
-        }
-    }
-}
-
-impl SettingsGroup for WriterSettings {
-    const GROUP: &'static str = "content_writer";
-    const LABEL: &'static str = "نویسندهٔ محتوا";
-    const AUDIT_VALUES: &'static [&'static str] = &["monthly_cap"];
-}
 
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 #[schemars(extend(

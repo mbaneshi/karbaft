@@ -16,18 +16,42 @@ use karb_core::command::{Autonomy, Command, CommandError, Commands, FieldErrors}
 use karb_core::ctx::Ctx;
 use karb_core::jalali::{from_jalali, to_jalali};
 use karb_core::module::ModuleRegistry;
-use karb_core::settings::SettingsStore;
+use karb_core::settings::{SettingsGroup, SettingsStore};
 use karb_core::subscription::SubscriptionDecl;
 use karb_engine::Workflows;
-use karb_modules::content::WriterSettings;
 use karb_modules::content::draft::{self, Draft};
-use karb_modules::content::refusal::StartRefusal;
+use karb_modules::content::refusal::{DEFAULT_MONTHLY_DRAFTS, StartRefusal};
 use schemars::JsonSchema;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use sqlx::SqlitePool;
 use std::collections::HashSet;
 use std::sync::{Arc, OnceLock, Weak};
+
+fn monthly_cap() -> u32 {
+    DEFAULT_MONTHLY_DRAFTS
+}
+
+#[derive(Debug, Serialize, Deserialize, JsonSchema)]
+pub struct WriterSettings {
+    #[serde(default = "monthly_cap")]
+    #[schemars(extend("x-label" = "سقف پیش‌نویس در هر ماه"))]
+    pub monthly_cap: u32,
+}
+
+impl Default for WriterSettings {
+    fn default() -> WriterSettings {
+        WriterSettings {
+            monthly_cap: DEFAULT_MONTHLY_DRAFTS,
+        }
+    }
+}
+
+impl SettingsGroup for WriterSettings {
+    const GROUP: &'static str = "content_writer";
+    const LABEL: &'static str = "نویسندهٔ محتوا";
+    const AUDIT_VALUES: &'static [&'static str] = &["monthly_cap"];
+}
 
 /// What the two commands are built from.
 pub struct Parts {
@@ -282,7 +306,7 @@ impl Parts {
         if wallet.mode == "prepaid" {
             let (prices, _) = karb_core::wallet::prices(&self.pool, self.config_prices.as_ref())
                 .await
-                .map_err(|e| CommandError::Other(e.into()))?;
+                .map_err(CommandError::Other)?;
             if wallet.available_rial < prices.ai_hold_rial {
                 return Err(StartRefusal::WalletShort.into());
             }

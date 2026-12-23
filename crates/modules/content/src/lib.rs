@@ -26,8 +26,6 @@ mod request;
 #[cfg(test)]
 mod tests;
 
-pub use request::WriterSettings;
-
 /// The longest text Bale takes in one message.
 const BALE_MAX_CHARS: usize = 4096;
 

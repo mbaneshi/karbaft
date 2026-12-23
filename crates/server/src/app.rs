@@ -718,7 +718,7 @@ async fn build_parts(
     registry.register::<NotifySettings>();
     // Module settings are not supported yet, so the server offers the writer's switch.
     #[cfg(feature = "content")]
-    registry.register::<karb_modules::content::WriterSettings>();
+    registry.register::<crate::content_writer::WriterSettings>();
     if config.control_room.is_some() {
         registry.register::<crate::fleet::ControlRoomSettings>();
     }
