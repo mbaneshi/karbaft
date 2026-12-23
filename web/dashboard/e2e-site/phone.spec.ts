@@ -6,10 +6,10 @@ import brands from './brands.json' with { type: 'json' };
  * The call and book bar of a phone screen (the `phone` settings, #670), on
  * the dental pack: it stays at the bottom at 360 px, never covers the last
  * field or the footer's links, hides while a field has focus, and is not
- * there from the tablet screen up. Its own site (port 4311): the other specs
+ * there from the tablet screen up. Its own site (port 4313): the other specs
  * must never see the bar.
  */
-const ORIGIN = 'http://127.0.0.1:4311';
+const ORIGIN = 'http://127.0.0.1:4313';
 const BRANDS = ['karbaft', 'law', 'light-accent'] as const;
 const ON = { action_bar: true, bar_phone: '071-3000 1000', bar_book_href: '/nobat' };
 
@@ -220,11 +220,12 @@ for (const mode of ['light', 'dark'] as const)
 		await expect(link).toBeVisible();
 		// Name and state, as a screen reader gets them.
 		await expect(nav(page)).toMatchAriaSnapshot(`
-			- navigation "منوی اصلی":
+			- navigation "اصلی":
 			  - link
 			  - link "نوبت بگیرید"
-			  - group: منو
-			  - link "خانه"
+			  - group:
+			    - text: منو
+			    - link "خانه"
 		`);
 		// The focus ring is drawn on the menu button.
 		await toggle(page).focus();

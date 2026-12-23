@@ -951,6 +951,7 @@ fn other_code(t: &T) -> String {
 #[tokio::test]
 async fn a_persian_site_keeps_its_words_on_every_step() {
     let t = setup().await;
+    publish_privacy(&t).await;
     let name = t.state.live.site().name.clone();
     let ip = "198.51.100.1";
 
@@ -1389,6 +1390,7 @@ fn assert_has(r: &Res, lines: &[&str], what: &str) {
 /// Every step and every message, on a site whose base language is `w.lang`.
 async fn the_pages_speak(w: &Words) {
     let t = setup_with(Some(EndUsersConfig { codes_per_hour: 4 })).await;
+    publish_privacy(&t).await;
     speak(&t, w.lang, w.site).await;
     let ip = "198.51.100.1";
 
@@ -1623,6 +1625,7 @@ async fn a_storefront_site_renders_the_sign_in_step() {
     assert!(active.join("blocks/header.html").is_file());
     assert!(!active.join("member.html").exists());
     let t = setup_in(dir, Some(EndUsersConfig::default())).await;
+    publish_privacy(&t).await;
     let ip = "198.51.100.1";
 
     let r = call(&t, "GET", "/u/sign-in", ip, None, &[]).await;
@@ -1692,14 +1695,9 @@ async fn without_a_provider_the_sign_in_page_says_it_is_not_available() {
     }
 }
 
-/// The sign-in page links the privacy notice only once it is published.
-#[tokio::test]
-async fn the_sign_in_page_links_privacy_only_once_published() {
-    let t = setup().await;
-    let link = "href=\"/privacy\"";
-    let page = call(&t, "GET", "/u/sign-in", "10.0.0.1", None, &[]).await;
-    assert!(!page.body.contains(link), "{}", page.body);
-    let admin = admin_cookie(&t).await;
+/// Publishes the privacy page: the sign-in page names it from then on.
+async fn publish_privacy(t: &T) {
+    let admin = admin_cookie(t).await;
     let data = json!({"data": {"slug": "privacy", "title": "حریم خصوصی", "published": true,
                                "doc": {"sections": []}}});
     let res = t
@@ -1715,6 +1713,16 @@ async fn the_sign_in_page_links_privacy_only_once_published() {
         .await
         .unwrap();
     assert!(res.status().is_success(), "{}", res.status());
+}
+
+/// The sign-in page links the privacy notice only once it is published.
+#[tokio::test]
+async fn the_sign_in_page_links_privacy_only_once_published() {
+    let t = setup().await;
+    let link = "href=\"/privacy\"";
+    let page = call(&t, "GET", "/u/sign-in", "10.0.0.1", None, &[]).await;
+    assert!(!page.body.contains(link), "{}", page.body);
+    publish_privacy(&t).await;
     let page = call(&t, "GET", "/u/sign-in", "10.0.0.1", None, &[]).await;
     assert!(page.body.contains(link), "{}", page.body);
 }

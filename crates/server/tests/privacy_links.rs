@@ -32,12 +32,15 @@ async fn get(app: &Router, uri: &str) -> String {
     String::from_utf8_lossy(&bytes).into_owned()
 }
 
+/// The packs a site can start from; a demonstration pack is applied only with
+/// its made-up content, never to a client's site.
 fn packs() -> Vec<PathBuf> {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../packs");
     let mut dirs: Vec<PathBuf> = std::fs::read_dir(root)
         .unwrap()
         .map(|e| e.unwrap().path())
         .filter(|p| p.join("pack.json").is_file())
+        .filter(|p| !pack::from_path(p).unwrap().demo_only)
         .collect();
     dirs.sort();
     assert!(!dirs.is_empty());

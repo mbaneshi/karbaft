@@ -59,13 +59,24 @@ const TRADES: [(&str, [&str; 3]); 4] = [
     ("phone-layers", ["#1f3fd6", "#c6f432", "#fff"]),
 ];
 
-/// Every shipped drawing as (file name, source).
+/// Every shipped picture as (file name, source). The drawing block's own drawings lie in the same
+/// folder and keep other rules (they take the site's colours and are drawn in the page), which
+/// `drawing_sources.rs` checks: `drawings.json` names them.
 fn drawings() -> Vec<(String, String)> {
     let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../themes/default/static/drawings");
+    let blocks = fs::read_to_string(dir.join("../drawings.json")).expect("the block's drawings");
+    let blocks: serde_json::Map<String, serde_json::Value> =
+        serde_json::from_str(&blocks).expect("a JSON object");
     let mut all = Vec::new();
     for entry in fs::read_dir(&dir).expect("the drawings folder") {
         let path = entry.expect("a folder entry").path();
         let name = path.file_name().unwrap().to_string_lossy().into_owned();
+        if name
+            .strip_suffix(".svg")
+            .is_some_and(|stem| blocks.contains_key(stem))
+        {
+            continue;
+        }
         let svg = fs::read_to_string(&path).expect("readable drawing");
         all.push((name, svg));
     }
