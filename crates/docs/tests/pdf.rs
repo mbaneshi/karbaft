@@ -1,0 +1,234 @@
+mod support;
+
+use karb_docs::{Document, Kind, Limits, Refusal, extract};
+use support::*;
+
+fn read(bytes: &[u8]) -> Result<Document, Refusal> {
+    extract(bytes, Kind::Pdf, &Limits::default())
+}
+
+/// Glyphs given left to right on screen, written to the file in that order.
+fn on_screen(glyphs: &[&'static str]) -> Vec<Placed> {
+    glyphs
+        .iter()
+        .enumerate()
+        .map(|(i, g)| (*g, 100.0 + 5.0 * i as f64))
+        .collect()
+}
+
+fn line(placed: Vec<Placed>) -> String {
+    read(&pdf(&[vec![placed]])).unwrap().text
+}
+
+/// «سلام دنیا» as the joined shapes, in reading order; lam-alef is one glyph.
+const SHAPES: [&str; 8] = [
+    "\u{FEB3}", "\u{FEFC}", "\u{FEE1}", " ", "\u{FEA9}", "\u{FEE7}", "\u{FBFF}", "\u{FE8E}",
+];
+
+fn screen_order() -> Vec<&'static str> {
+    SHAPES.iter().rev().copied().collect()
+}
+
+/// Why the order is rebuilt at all: the library alone hands back a line stored
+/// in screen order backwards.
+#[test]
+fn pdf_extract_alone_returns_screen_order_persian_reversed() {
+    let file = pdf(&[vec![on_screen(&screen_order())]]);
+    let raw = pdf_extract::extract_text_from_mem(&file).unwrap();
+    assert!(!raw.contains("سلام"), "{raw:?}");
+    let reversed: String = screen_order().concat();
+    assert!(raw.contains(&reversed), "{raw:?}");
+}
+
+#[test]
+fn persian_shapes_stored_in_screen_order_are_read_in_reading_order() {
+    assert_eq!(line(on_screen(&screen_order())), "سلام دنیا");
+}
+
+#[test]
+fn persian_stored_in_reading_order_at_right_to_left_positions_reads_the_same() {
+    let placed = ["س", "ل", "ا", "م", " ", "د", "ن", "ی", "ا"]
+        .iter()
+        .enumerate()
+        .map(|(i, g)| (*g, 300.0 - 5.0 * i as f64))
+        .collect();
+    assert_eq!(line(placed), "سلام دنیا");
+}
+
+#[test]
+fn a_gap_is_a_space_when_no_space_glyph_was_written() {
+    let placed = vec![("ما", 122.0), ("با", 110.0)];
+    assert_eq!(line(placed), "ما با");
+}
+
+#[test]
+fn numbers_latin_and_brackets_inside_persian_keep_their_direction() {
+    // Typed: «کد ۱۴۰۵/۱۰ (KB 2) است»
+    let screen = [
+        "ت", "س", "ا", " ", "(", "K", "B", " ", "2", ")", " ", "۱", "۴", "۰", "۵", "/", "۱", "۰",
+        " ", "د", "ک",
+    ];
+    assert_eq!(line(on_screen(&screen)), "کد ۱۴۰۵/۱۰ (KB 2) است");
+}
+
+#[test]
+fn persian_inside_an_english_line_is_turned_and_english_is_not() {
+    let screen = ["N", "a", "m", "e", ":", " ", "ی", "ل", "ع"];
+    assert_eq!(line(on_screen(&screen)), "Name: علی");
+    assert_eq!(line(on_screen(&["P", "a", "i", "d"])), "Paid");
+}
+
+#[test]
+fn lines_and_pages_stay_apart_and_the_page_limit_cuts() {
+    let file = pdf(&[
+        vec![on_screen(&["a", "b"]), on_screen(&["c"])],
+        vec![on_screen(&["d"])],
+    ]);
+    assert_eq!(read(&file).unwrap().text, "ab\nc\nd");
+    let limits = Limits {
+        max_pages: 1,
+        ..Limits::default()
+    };
+    let got = extract(&file, Kind::Pdf, &limits).unwrap();
+    assert_eq!((got.text.as_str(), got.truncated), ("ab\nc", true));
+    let limits = Limits {
+        max_output_chars: 1,
+        ..Limits::default()
+    };
+    let got = extract(&file, Kind::Pdf, &limits).unwrap();
+    assert_eq!((got.text.as_str(), got.truncated), ("a", true));
+}
+
+#[test]
+fn a_scan_with_no_text_says_so() {
+    assert_eq!(read(&scanned_pdf()), Err(Refusal::NoTextLayer));
+}
+
+#[test]
+fn a_password_protected_pdf_is_refused() {
+    assert_eq!(read(&locked_pdf()), Err(Refusal::Protected));
+}
+
+#[test]
+fn a_compression_bomb_is_refused() {
+    let file = bomb_pdf(8 << 20);
+    assert!(file.len() < 64 * 1024);
+    let limits = Limits {
+        max_unpacked_bytes: 1 << 20,
+        ..Limits::default()
+    };
+    assert_eq!(
+        extract(&file, Kind::Pdf, &limits),
+        Err(Refusal::UnpacksTooLarge)
+    );
+}
+
+#[test]
+fn files_that_would_overflow_the_stack_are_refused() {
+    assert_eq!(read(&self_drawing_pdf()), Err(Refusal::Unreadable));
+    assert_eq!(read(&looping_parent_pdf()), Err(Refusal::Unreadable));
+}
+
+#[test]
+fn a_damaged_pdf_never_takes_the_caller_down() {
+    let good = pdf(&[vec![on_screen(&["a", "b"])]]);
+    for cut in (0..good.len()).step_by(37) {
+        let _ = read(&good[..cut]);
+        let mut bent = good.clone();
+        bent[cut] ^= 0x55;
+        let _ = read(&bent);
+    }
+}
+
+#[test]
+fn percentages_and_number_ranges_in_persian() {
+    // Typed: «۵۰٪ از ۱۰ - ۲۰»
+    let screen = [
+        "۲", "۰", " ", "-", " ", "۱", "۰", " ", "ز", "ا", " ", "۵", "۰", "٪",
+    ];
+    assert_eq!(line(on_screen(&screen)), "۵۰٪ از ۱۰ - ۲۰");
+}
+
+/// Browsers write widths as `first last width` and a default of zero; the
+/// library skips that form, which breaks words apart.
+#[test]
+fn widths_given_as_ranges_are_honoured() {
+    let file = pdf(&[vec![on_screen(&["a", "b", "c", "d"])]]);
+    let mut doc = lopdf::Document::load_mem(&file).unwrap();
+    for object in doc.objects.values_mut() {
+        if let Ok(font) = object.as_dict_mut()
+            && font.has(b"DW")
+        {
+            font.set("DW", 0);
+            font.set("W", vec![1.into(), 4.into(), 500.into()]);
+        }
+    }
+    let mut bytes = Vec::new();
+    doc.save_to(&mut bytes).unwrap();
+    assert_eq!(read(&bytes).unwrap().text, "abcd");
+}
+
+#[test]
+fn a_shaped_vowel_mark_stays_on_its_letter() {
+    // «کلاً» with the fathatan written as its isolated shape, to the left.
+    let placed = vec![
+        ("\u{FE70}", 100.0),
+        ("ا", 100.0),
+        ("ل", 105.0),
+        ("ک", 110.0),
+    ];
+    assert_eq!(line(placed), "کلا\u{64B}");
+}
+
+#[test]
+fn a_mark_left_of_its_letter_does_not_fall_on_the_space() {
+    // «ب کلاً»: the fathatan starts just inside the space before lam-alef.
+    let placed = vec![
+        ("\u{64B}", 104.5),
+        ("\u{FEFC}", 105.0),
+        ("ک", 110.0),
+        (" ", 100.0),
+        ("ب", 95.0),
+        ("\0", 96.0),
+    ];
+    assert_eq!(line(placed), "کلا\u{64B} ب");
+}
+
+/// A Type3 font in 2048 units, as browsers write variable fonts: taken for
+/// thousandths, every glyph would cover the gap between two words.
+#[test]
+fn type3_widths_are_measured_in_the_fonts_own_units() {
+    use lopdf::{Object, Stream, dictionary};
+
+    let file = pdf(&[vec![vec![("a", 10.0)]]]);
+    let mut doc = lopdf::Document::load_mem(&file).unwrap();
+    let cmap = b"1 begincodespacerange <00> <FF> endcodespacerange
+        3 beginbfchar <61> <0061> <62> <0062> <63> <0063> endbfchar";
+    let cmap = doc.add_object(Stream::new(dictionary! {}, cmap.to_vec()));
+    let matrix = Object::Real(1.0 / 2048.0);
+    let font = doc.add_object(dictionary! {
+        "Type" => "Font", "Subtype" => "Type3",
+        "FontMatrix" => vec![matrix.clone(), 0.into(), 0.into(), matrix, 0.into(), 0.into()],
+        "FontBBox" => vec![0.into(), 0.into(), 2048.into(), 2048.into()],
+        "CharProcs" => dictionary! {},
+        "Encoding" => dictionary! {
+            "Type" => "Encoding",
+            "Differences" => vec![97.into(), "a".into(), "b".into(), "c".into()],
+        },
+        "FirstChar" => 97, "LastChar" => 99,
+        "Widths" => vec![1024.into(), 1024.into(), 1024.into()],
+        "ToUnicode" => cmap,
+    });
+    let page = doc.get_pages()[&1];
+    let content = b"BT /F3 10 Tf 1 0 0 1 100 700 Tm (ab) Tj 1 0 0 1 113 700 Tm (c) Tj ET";
+    let content = doc.add_object(Stream::new(dictionary! {}, content.to_vec()));
+    let page = doc.get_dictionary_mut(page).unwrap();
+    page.set("Contents", content);
+    page.set(
+        "Resources",
+        dictionary! { "Font" => dictionary! { "F3" => font } },
+    );
+    let mut bytes = Vec::new();
+    doc.save_to(&mut bytes).unwrap();
+    assert_eq!(read(&bytes).unwrap().text, "ab c");
+}

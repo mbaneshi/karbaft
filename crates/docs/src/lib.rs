@@ -1,0 +1,291 @@
+//! Plain text out of an uploaded document.
+//!
+//! The bytes are untrusted. Nothing in a document is executed or followed: no
+//! macro is read, no link or relationship target is opened, no external XML
+//! entity is resolved, and nothing is written to disk. Every [`Refusal`] is a
+//! fixed sentence that never quotes the document.
+//!
+//! Two limits of an in-process reader, for whoever wires this in:
+//! - A parser that overflows the stack or runs out of memory ends the process;
+//!   `catch_unwind` cannot stop that. Public uploads belong in a child process.
+//! - A thread cannot be killed. Past [`Limits::max_time`] the caller gets
+//!   [`Refusal::TooSlow`] at once, while the parser stops at its next checkpoint.
+
+mod pdf;
+mod rtl;
+mod text;
+mod zipped;
+
+use std::fmt;
+use std::panic::{self, AssertUnwindSafe};
+use std::sync::{Once, mpsc};
+use std::thread;
+use std::time::{Duration, Instant};
+
+/// The PDF parsers write fragments of a broken file to the `log` facade. A
+/// program that installs a logger must switch these targets off.
+pub const LOG_TARGETS_TO_SILENCE: [&str; 2] = ["pdf_extract", "lopdf"];
+
+const THREAD_NAME: &str = "karb-docs";
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Kind {
+    Pdf,
+    Xlsx,
+    Docx,
+    /// Plain text, CSV, TSV or Markdown.
+    Text,
+}
+
+#[derive(Debug, Clone, Copy)]
+pub struct Limits {
+    pub max_input_bytes: usize,
+    /// Everything compressed inside the file, once unpacked.
+    pub max_unpacked_bytes: u64,
+    /// PDF pages read; the rest is cut off.
+    pub max_pages: usize,
+    /// Spreadsheet rows read, over all sheets; the rest is cut off.
+    pub max_rows: usize,
+    /// Characters returned; the rest is cut off.
+    pub max_output_chars: usize,
+    pub max_time: Duration,
+}
+
+impl Default for Limits {
+    fn default() -> Self {
+        Self {
+            max_input_bytes: 20 * 1024 * 1024,
+            max_unpacked_bytes: 100 * 1024 * 1024,
+            max_pages: 200,
+            max_rows: 50_000,
+            max_output_chars: 500_000,
+            max_time: Duration::from_secs(30),
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Document {
+    pub text: String,
+    /// A limit cut the text short.
+    pub truncated: bool,
+}
+
+/// Why a file gave no text.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Refusal {
+    TooLarge,
+    UnpacksTooLarge,
+    TooSlow,
+    Protected,
+    NoTextLayer,
+    Unreadable,
+}
+
+impl Refusal {
+    pub fn persian(self) -> &'static str {
+        match self {
+            Self::TooLarge => "حجم این فایل از حد مجاز بیشتر است.",
+            Self::UnpacksTooLarge => "محتوای فشردهٔ این فایل بیش از حد بزرگ است.",
+            Self::TooSlow => "خواندن این فایل بیش از حد طول کشید.",
+            Self::Protected => "این فایل رمز دارد. نسخهٔ بدون رمز آن را بفرستید.",
+            Self::NoTextLayer => "این PDF تصویر است (اسکن) و متنی برای خواندن ندارد.",
+            Self::Unreadable => "این فایل خراب است یا قابل خواندن نیست.",
+        }
+    }
+}
+
+impl fmt::Display for Refusal {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            Self::TooLarge => "This file is larger than the allowed size.",
+            Self::UnpacksTooLarge => "The compressed content of this file is too large.",
+            Self::TooSlow => "Reading this file took too long.",
+            Self::Protected => {
+                "This file is protected with a password. Send a copy without protection."
+            }
+            Self::NoTextLayer => "This PDF is a scan (pictures only) and has no text to read.",
+            Self::Unreadable => "This file is damaged or cannot be read.",
+        })
+    }
+}
+
+impl std::error::Error for Refusal {}
+
+/// The kind of a file, from its bytes; `name` only tells text files apart
+/// from other bytes, and a protected Office file from an old one.
+pub fn detect(bytes: &[u8], name: &str) -> Option<Kind> {
+    let extension = name.rsplit_once('.').map(|(_, e)| e.to_ascii_lowercase());
+    let extension = extension.as_deref();
+    if bytes.starts_with(b"%PDF-") {
+        return Some(Kind::Pdf);
+    }
+    if bytes.starts_with(b"PK\x03\x04") {
+        return quietly(|| Ok(zipped::kind(bytes))).ok().flatten();
+    }
+    // A password-protected DOCX or XLSX is an OLE container, not a zip.
+    if bytes.starts_with(&[0xD0, 0xCF, 0x11, 0xE0]) {
+        return match extension {
+            Some("docx") => Some(Kind::Docx),
+            Some("xlsx") => Some(Kind::Xlsx),
+            _ => None,
+        };
+    }
+    match extension {
+        Some("txt" | "csv" | "tsv" | "md") if text::decode(bytes).is_some() => Some(Kind::Text),
+        _ => None,
+    }
+}
+
+pub fn extract(bytes: &[u8], kind: Kind, limits: &Limits) -> Result<Document, Refusal> {
+    if bytes.len() > limits.max_input_bytes {
+        return Err(Refusal::TooLarge);
+    }
+    let bytes = bytes.to_vec();
+    let limits = *limits;
+    on_a_clock(limits.max_time, move |deadline| {
+        let mut out = Output::new(limits.max_output_chars, deadline);
+        match kind {
+            Kind::Pdf => pdf::read(&bytes, &limits, &mut out),
+            Kind::Docx | Kind::Xlsx if !bytes.starts_with(b"PK") => {
+                Err(if bytes.starts_with(&[0xD0, 0xCF, 0x11, 0xE0]) {
+                    Refusal::Protected
+                } else {
+                    Refusal::Unreadable
+                })
+            }
+            Kind::Docx => zipped::docx(&bytes, &limits, &mut out),
+            Kind::Xlsx => zipped::xlsx(&bytes, &limits, &mut out),
+            Kind::Text => text::read(&bytes, &mut out),
+        }?;
+        Ok(out.finish())
+    })
+}
+
+/// Runs a parser on its own thread so the caller never waits past `max_time`.
+fn on_a_clock<T: Send + 'static>(
+    max_time: Duration,
+    work: impl FnOnce(Instant) -> Result<T, Refusal> + Send + 'static,
+) -> Result<T, Refusal> {
+    silence_parser_panics();
+    let deadline = Instant::now() + max_time;
+    let (send, receive) = mpsc::sync_channel(1);
+    thread::Builder::new()
+        .name(THREAD_NAME.into())
+        .stack_size(8 * 1024 * 1024)
+        .spawn(move || {
+            let result = panic::catch_unwind(AssertUnwindSafe(|| work(deadline)));
+            // The caller may have given up already.
+            let _ = send.send(result.unwrap_or(Err(Refusal::Unreadable)));
+        })
+        .map_err(|_| Refusal::Unreadable)?;
+    match receive.recv_timeout(max_time) {
+        Ok(result) => result,
+        Err(mpsc::RecvTimeoutError::Timeout) => Err(Refusal::TooSlow),
+        Err(mpsc::RecvTimeoutError::Disconnected) => Err(Refusal::Unreadable),
+    }
+}
+
+fn quietly<T: Send>(work: impl FnOnce() -> Result<T, Refusal> + Send) -> Result<T, Refusal> {
+    silence_parser_panics();
+    thread::scope(|scope| {
+        thread::Builder::new()
+            .name(THREAD_NAME.into())
+            .spawn_scoped(scope, work)
+            .map_err(|_| Refusal::Unreadable)?
+            .join()
+            .unwrap_or(Err(Refusal::Unreadable))
+    })
+}
+
+/// A panic message can quote the bytes that caused it, and the default hook
+/// prints it before `catch_unwind` runs. Ours says nothing for reader threads.
+fn silence_parser_panics() {
+    static ONCE: Once = Once::new();
+    ONCE.call_once(|| {
+        let previous = panic::take_hook();
+        panic::set_hook(Box::new(move |info| {
+            if thread::current().name() != Some(THREAD_NAME) {
+                previous(info);
+            }
+        }));
+    });
+}
+
+/// The text so far, held to the character limit and the deadline.
+struct Output {
+    text: String,
+    room: usize,
+    truncated: bool,
+    deadline: Instant,
+}
+
+impl Output {
+    fn new(max_chars: usize, deadline: Instant) -> Self {
+        Self {
+            text: String::new(),
+            room: max_chars,
+            truncated: false,
+            deadline,
+        }
+    }
+
+    fn check_time(&self) -> Result<(), Refusal> {
+        if Instant::now() >= self.deadline {
+            return Err(Refusal::TooSlow);
+        }
+        Ok(())
+    }
+
+    /// `false` once nothing more fits: the reader should stop.
+    fn push(&mut self, piece: &str) -> bool {
+        // No control characters but the two that lay text out.
+        for c in piece
+            .chars()
+            .filter(|c| !c.is_control() || matches!(c, '\n' | '\t'))
+        {
+            if self.room == 0 {
+                self.truncated = true;
+                return false;
+            }
+            self.text.push(c);
+            self.room -= 1;
+        }
+        true
+    }
+
+    fn finish(self) -> Document {
+        Document {
+            text: self.text.trim_end().to_string(),
+            truncated: self.truncated,
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn control_characters_are_dropped() {
+        let got = extract(b"a\x07\r\nb\tc", Kind::Text, &Limits::default()).unwrap();
+        assert_eq!(got.text, "a\nb\tc");
+    }
+
+    #[test]
+    fn a_panicking_parser_is_a_refusal() {
+        let got: Result<(), _> = on_a_clock(Duration::from_secs(5), |_| panic!("secret content"));
+        assert_eq!(got, Err(Refusal::Unreadable));
+    }
+
+    #[test]
+    fn a_stuck_parser_is_left_behind_at_the_deadline() {
+        let started = Instant::now();
+        let got = on_a_clock(Duration::from_millis(50), |_| {
+            thread::sleep(Duration::from_secs(3));
+            Ok(())
+        });
+        assert_eq!(got, Err(Refusal::TooSlow));
+        assert!(started.elapsed() < Duration::from_secs(2));
+    }
+}
