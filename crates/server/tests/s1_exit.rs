@@ -334,7 +334,7 @@ async fn north_star_slice() {
     // 3. The home page from the pack.
     let (status, home) = get(&t.app, "/").await;
     assert_eq!(status, StatusCode::OK);
-    assert!(home.contains("دفتر خدمات مهندسی"), "{home}");
+    assert!(home.contains("دفتر مشاوره"), "{home}");
     // The hero's `#contact` button lands on the form.
     assert!(home.contains(r##"href="#contact""##), "{home}");
     assert!(home.contains(r#"id="contact""#), "{home}");
