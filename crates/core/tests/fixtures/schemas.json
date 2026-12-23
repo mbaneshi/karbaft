@@ -137,12 +137,18 @@
       "Hover": {
         "enum": [
           "lift",
-          "glow"
+          "glow",
+          "grow",
+          "underline",
+          "bar"
         ],
         "type": "string",
         "x-labels": [
           "برخاستن",
-          "درخشش"
+          "درخشش",
+          "بزرگ‌شدن",
+          "خط زیر پیوند",
+          "نوار زیر پیوند"
         ]
       },
       "Justify": {
@@ -508,6 +514,21 @@
         ],
         "type": "object"
       },
+      "Shadow": {
+        "enum": [
+          "none",
+          "soft",
+          "lifted",
+          "hard"
+        ],
+        "type": "string",
+        "x-labels": [
+          "بدون سایه",
+          "ملایم",
+          "بلند",
+          "سخت"
+        ]
+      },
       "SizeStep": {
         "enum": [
           "sm",
@@ -712,6 +733,17 @@
               }
             ],
             "description": "A box with a backdrop: the veil that keeps its text readable."
+          },
+          "shadow": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/Shadow"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A box: the shadow it casts."
           },
           "size": {
             "anyOf": [
@@ -2879,6 +2911,7 @@
               "radius",
               "height",
               "scrim",
+              "shadow",
               "gap",
               "align",
               "justify"
@@ -3811,6 +3844,27 @@
                   "پیش‌فرض"
                 ]
               },
+              "shadow": {
+                "enum": [
+                  "none",
+                  "soft",
+                  "lifted",
+                  "hard",
+                  null
+                ],
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "x-label": "سایه",
+                "x-labels": [
+                  "بدون سایه",
+                  "ملایم",
+                  "بلند",
+                  "سخت",
+                  "پیش‌فرض"
+                ]
+              },
               "space_after": {
                 "enum": [
                   "0",
@@ -3892,6 +3946,7 @@
               "radius",
               "height",
               "scrim",
+              "shadow",
               "gap",
               "align",
               "justify"
@@ -4460,6 +4515,9 @@
                 "enum": [
                   "lift",
                   "glow",
+                  "grow",
+                  "underline",
+                  "bar",
                   null
                 ],
                 "type": [
@@ -4471,6 +4529,9 @@
                 "x-labels": [
                   "برخاستن",
                   "درخشش",
+                  "بزرگ‌شدن",
+                  "خط زیر پیوند",
+                  "نوار زیر پیوند",
                   "پیش‌فرض"
                 ]
               }
