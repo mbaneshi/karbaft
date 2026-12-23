@@ -52,7 +52,7 @@ pub enum Channel {
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 #[schemars(extend(
     "x-order" = ["channel", "handle", "voice", "enabled"],
-    "x-icon" = "send",
+    "x-icon" = "megaphone",
     "x-description" = "کانال‌هایی که نوشته‌ها با دکمهٔ شما به آن‌ها فرستاده می‌شوند."
 ))]
 pub struct ChannelProfile {
