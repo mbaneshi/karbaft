@@ -278,6 +278,7 @@ async fn the_owner_sees_the_lock_pays_with_a_test_payment_and_the_shop_answers()
     let (status, out) = t.buy().await;
     assert_eq!(status, StatusCode::OK, "{out}");
     assert_eq!(t.shop().await["enabled"], true);
+    assert!(t.shop().await["paid_until"].is_string());
     assert_eq!(t.public_status().await, StatusCode::OK);
     let (_, wallet) = t.call("GET", "/v1/wallet", None).await;
     assert_eq!(wallet["balance_rial"], FAKE_TOPUP - FAKE_PRICE);
@@ -293,6 +294,7 @@ async fn the_owner_sees_the_lock_pays_with_a_test_payment_and_the_shop_answers()
     t.run_as_system("entitlement:system", "entitlement.expire")
         .await;
     assert_eq!(t.shop().await["reason"], "entitlement.expired:module:shop");
+    assert!(t.shop().await.get("paid_until").is_none());
     assert_eq!(t.public_status().await, StatusCode::NOT_FOUND);
     assert_eq!(t.buy().await.0, StatusCode::OK);
     assert_eq!(t.public_status().await, StatusCode::OK);

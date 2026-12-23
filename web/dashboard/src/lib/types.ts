@@ -199,6 +199,8 @@ export interface ModuleInfo {
 	setup?: { path: string | null };
 	/** The label of a locked feature this one shows; visitors do not see it meanwhile. */
 	waits_for?: string;
+	/** The end of the period the site holds now; absent when it has no end. */
+	paid_until?: string;
 	/** Present while the feature is held and its next period may be paid. */
 	renewable?: { feature: string; unit: string; expires_at: string };
 }

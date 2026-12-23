@@ -22,7 +22,7 @@ import * as mods from '$lib/api/modules';
 import * as cmds from '$lib/api/commands';
 import * as money from '$lib/api/wallet';
 import { Problem } from '$lib/api';
-import { jalali } from '$lib/jalali';
+import { jalaliDate } from '$lib/jalali';
 import { KIT } from '$lib/messages/kit';
 import { MODULES } from '$lib/messages/modules';
 import { MAX_TOPUP_RIAL, MIN_TOPUP_RIAL } from '$lib/walletLimits';
@@ -138,7 +138,7 @@ describe('site features page (#366)', () => {
 		vi.mocked(cmds.runCommand).mockResolvedValue({});
 		const reload = vi.fn();
 		render(Page, { reload });
-		expect(await screen.findByText(MODULES.ending('فروشگاه', jalali(expires_at)))).toBeInTheDocument();
+		expect(await screen.findByText(MODULES.ending('فروشگاه', jalaliDate(expires_at)))).toBeInTheDocument();
 		expect(screen.getByRole('switch')).toBeInTheDocument();
 		await fireEvent.click(await screen.findByRole('button', { name: MODULES.renew }));
 		await fireEvent.click(await screen.findByRole('button', { name: MODULES.confirm }));
@@ -273,7 +273,7 @@ describe('a paid period that ended', () => {
 	});
 	const priced = (units: { capability: string; unit: string; rial_per_unit: number }[]) =>
 		vi.mocked(money.wallet).mockResolvedValue({ available_rial: 0, prices: { units } } as unknown as WalletStatus);
-	const line = () => MODULES.ended('فروشگاه', jalali(ended.ended_at));
+	const line = () => MODULES.ended('فروشگاه', jalaliDate(ended.ended_at));
 
 	it('says when, offers renewal instead of a first activation, and leads to the rows', async () => {
 		vi.mocked(mods.modules).mockResolvedValue([shop()]);
@@ -307,5 +307,15 @@ describe('a paid period that ended', () => {
 		render(Page);
 		expect(await screen.findByRole('button', { name: MODULES.unlock })).toBeInTheDocument();
 		expect(screen.queryByRole('link', { name: MODULES.view('دسته‌ها') })).toBeNull();
+	});
+});
+
+describe('a paid module', () => {
+	it('says until when it is open, the date without a time', async () => {
+		const paid_until = '2027-01-21T08:00:00.000Z';
+		vi.mocked(mods.modules).mockResolvedValue([{ ...mod('shop', 'فروشگاه', true), paid_until }]);
+		render(Page);
+		expect(await screen.findByText(MODULES.until('فروشگاه', jalaliDate(paid_until)))).toBeInTheDocument();
+		expect(jalaliDate(paid_until)).not.toContain(':');
 	});
 });

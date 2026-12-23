@@ -4,6 +4,7 @@
 	import { page } from '$app/state';
 	import { guideFor } from '$lib/messages/guides';
 	import ScreenGuide from '../patterns/ScreenGuide.svelte';
+	import { useReadOnly } from '$lib/readOnly';
 
 	/** A screen's title, an optional one-line description and its actions (wrap on phones). */
 	let {
@@ -22,6 +23,9 @@
 		noGuide?: boolean;
 	} = $props();
 
+	/** A screen that may only be read teaches nobody to make something. */
+	const readOnly = useReadOnly();
+
 	// The gallery and tests may render a header with no address: then there is no guide.
 	const path = $derived(page.url?.pathname.slice((base ?? '').length).replace(/(?<=.)\/$/, '') || '/');
 	const guide = $derived(page.url ? guideFor(path) : null);
@@ -34,7 +38,7 @@
 	</div>
 	{#if actions}<div class="actions">{@render actions()}</div>{/if}
 </header>
-{#if guide && !noGuide}<ScreenGuide {path} text={guide} shown={description} folded={foldGuide} />{/if}
+{#if guide && !noGuide && !readOnly()}<ScreenGuide {path} text={guide} shown={description} folded={foldGuide} />{/if}
 
 <style>
 	.page-header {

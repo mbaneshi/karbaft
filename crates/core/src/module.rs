@@ -374,6 +374,11 @@ pub trait Entitlements: Send + Sync {
     fn ended_at(&self, _feature: &str) -> Option<String> {
         None
     }
+    /// The end of the period of `feature` the site holds now; `None` when it
+    /// holds none, or the hold has no end.
+    fn paid_until(&self, _feature: &str) -> Option<String> {
+        None
+    }
     /// `(unit, end)` of a held feature whose next period may be paid now.
     fn renewal(&self, _feature: &str) -> Option<(String, String)> {
         None
@@ -1314,6 +1319,9 @@ impl ModuleRegistry {
                             locked["readable"] = json!(true);
                         }
                         entry["locked"] = locked;
+                    }
+                    if let Some(until) = self.inner.gate.paid_until(&feature) {
+                        entry["paid_until"] = json!(until);
                     }
                     if let Some((unit, expires)) = self.inner.gate.renewal(&feature) {
                         entry["renewable"] =

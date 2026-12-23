@@ -2,6 +2,8 @@ import { render, screen } from '@testing-library/svelte';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
+vi.mock('$app/state', () => ({ page: { url: new URL('http://x/shop'), params: {} } }));
+vi.mock('$app/paths', () => ({ base: '' }));
 vi.mock('$lib/api/modules', () => ({ modules: vi.fn() }));
 vi.mock('$lib/api/auth', () => ({ me: vi.fn() }));
 vi.mock('$lib/api/commands', () => ({ runCommand: vi.fn() }));
@@ -13,6 +15,7 @@ vi.mock('$lib/api/entities', async (orig) => {
 import * as auth from '$lib/api/auth';
 import * as entities from '$lib/api/entities';
 import * as mods from '$lib/api/modules';
+import { GUIDE_UI } from '$lib/messages/guides';
 import { MODULES } from '$lib/messages/modules';
 import { reachable } from '$lib/reachable';
 import { readOnlyContext } from '$lib/readOnly';
@@ -71,5 +74,23 @@ describe('a shop that may only be read', () => {
 		await screen.findByText('سارا');
 		expect(screen.queryByRole('button', { name: ORDERS.confirmPayment })).toBeNull();
 		expect(reachable()).toEqual([]);
+	});
+});
+
+describe('an empty list that may only be read', () => {
+	it('invites nobody to make anything and teaches nothing', async () => {
+		vi.mocked(entities.listEntities).mockResolvedValue({ items: [], next: null });
+		render(Products, { context });
+		await screen.findByText(SHOP.emptyTitle);
+		for (const text of [SHOP.emptyText, SHOP.needCategoryText, SHOP.needCategoryTitle]) expect(screen.queryByText(text)).toBeNull();
+		expect(screen.queryByRole('region', { name: GUIDE_UI.what })).toBeNull();
+		expect(screen.queryByRole('button', { name: GUIDE_UI.what })).toBeNull();
+	});
+
+	it('still explains itself where it may be written', async () => {
+		vi.mocked(entities.listEntities).mockResolvedValue({ items: [], next: null });
+		render(Products);
+		await screen.findByText(SHOP.needCategoryText);
+		expect(screen.getByRole('region', { name: GUIDE_UI.what })).toBeInTheDocument();
 	});
 });

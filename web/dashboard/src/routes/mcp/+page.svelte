@@ -15,6 +15,8 @@
 	let types = $state<McpType[]>([]);
 	let loaded = $state(false);
 	let loadError = $state('');
+	/** The module is not on for this site: a state, with nothing to retry. */
+	let off = $state(false);
 	let error = $state('');
 	let notice = $state('');
 
@@ -61,7 +63,8 @@
 				.then((n) => n?.items ?? [])
 				.catch(() => []);
 		} catch (e) {
-			loadError = message(e);
+			off = e instanceof Problem && e.code === 'module.disabled';
+			loadError = off ? '' : message(e);
 		}
 	}
 
@@ -137,12 +140,14 @@
 	}
 </script>
 
-<PageHeader title={MCP.title} description={MCP.intro} />
+<PageHeader noGuide={off} title={MCP.title} description={MCP.intro} />
 
 {#if error}<p class="error" role="alert">{error}</p>{/if}
 {#if notice}<p class="notice" role="status">{notice}</p>{/if}
 
-{#if loadError}
+{#if off}
+	<EmptyState title={MCP.off} icon="power" />
+{:else if loadError}
 	<ErrorPanel message={loadError} onretry={load} />
 {:else if !loaded}
 	<Skeleton lines={4} />

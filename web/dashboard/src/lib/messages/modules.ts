@@ -18,6 +18,7 @@ export const MODULES = bilingual({
 		`دسترسی به «${label}» در ${date} تمام شد. داده‌هایتان می‌ماند و می‌توانید آن‌ها را ببینید؛ برای تغییر، تمدید کنید.`,
 	yes: 'بله',
 	no: 'خیر',
+	until: (label: string, date: string) => `دسترسی به «${label}» تا ${date} باز است.`,
 	cannotRenew: 'فعلاً از این‌جا تمدید نمی‌شود.',
 	view: (label: string) => `دیدن ${label}`,
 	/** Over a locked module's own screens. */

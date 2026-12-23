@@ -30,7 +30,7 @@ beforeEach(() => {
 	vi.mocked(mods.modules).mockResolvedValue([appointments as unknown as ModuleInfo]);
 	vi.mocked(overview.siteOverview).mockResolvedValue({ services: { sms: { configured: true, providers: [] } } } as never);
 	vi.mocked(commands.runCommand).mockImplementation((async (name: string) =>
-		name === 'appointment.day' ? { date_label: 'شنبه', providers: [{ id: 'p1', name: 'دکتر الف', bookings: [booking] }] } : undefined) as never);
+		name === 'appointment.day' ? { date_label: 'شنبه', providers: [{ id: 'p1', name: 'دکتر الف', bookings: [booking] }] } : { bookings: [], waiting: 0 }) as never);
 });
 
 describe('appointments that may only be read', () => {

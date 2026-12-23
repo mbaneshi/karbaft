@@ -7,7 +7,7 @@
 	import { runCommand } from '$lib/api/commands';
 	import { wallet } from '$lib/api/wallet';
 	import { Button, Dialog } from '$lib/components';
-	import { jalali } from '$lib/jalali';
+	import { jalaliDate } from '$lib/jalali';
 	import { allowed } from '$lib/menu';
 	import { problemMessage } from '$lib/messages';
 	import { MODULES } from '$lib/messages/modules';
@@ -134,10 +134,10 @@
 
 <p class="about">
 	{endedAt
-		? MODULES.ended(module.label, jalali(endedAt))
+		? MODULES.ended(module.label, jalaliDate(endedAt))
 		: module.locked
 			? MODULES.locked(module.label, MODULES.about[module.id])
-			: MODULES.ending(module.label, jalali(module.renewable?.expires_at))}
+			: MODULES.ending(module.label, jalaliDate(module.renewable?.expires_at))}
 </p>
 {#if endedAt && (module.setup?.path === null || priced === false)}
 	<p class="about">{MODULES.cannotRenew}</p>
