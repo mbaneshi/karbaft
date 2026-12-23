@@ -332,22 +332,13 @@
                     "id": "w1",
                     "type": "image",
                     "props": {
-                      "image_src": "media/hair.jpg",
-                      "image_alt": "نقاشی رشته‌های رنگ مو",
-                      "caption": "رنگ و هایلایت"
-                    }
-                  },
-                  {
-                    "id": "w2",
-                    "type": "image",
-                    "props": {
                       "image_src": "media/nails.jpg",
                       "image_alt": "نقاشی ناخن‌های لاک‌زده",
                       "caption": "ناخن"
                     }
                   },
                   {
-                    "id": "w3",
+                    "id": "w2",
                     "type": "image",
                     "props": {
                       "image_src": "media/w2.jpg",
@@ -356,12 +347,21 @@
                     }
                   },
                   {
-                    "id": "w4",
+                    "id": "w3",
                     "type": "image",
                     "props": {
                       "image_src": "media/seat.jpg",
                       "image_alt": "نقاشی آینه و صندلی سالن",
                       "caption": "فضای سالن"
+                    }
+                  },
+                  {
+                    "id": "w4",
+                    "type": "image",
+                    "props": {
+                      "image_src": "media/polish.webp",
+                      "image_alt": "نقاشی سه شیشهٔ لاک",
+                      "caption": "لاک"
                     }
                   }
                 ]
