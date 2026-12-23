@@ -10,6 +10,14 @@ pub struct StatusReport {
     /// (a real 0 means a full disk).
     #[serde(default)]
     pub disk_free_bytes: Option<u64>,
+    /// The size of that filesystem; `None` from an agent that does not report
+    /// it, or when it could not be read.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub disk_total_bytes: Option<u64>,
+    /// The address a site's DNS records must point to, as the host's own
+    /// settings say it; `None` when they do not say.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub public_ipv4: Option<String>,
     pub sites: Vec<SiteStatus>,
     pub offsite: Option<OffsiteStatus>,
 }
@@ -22,6 +30,84 @@ pub struct SiteStatus {
     pub version: Option<String>,
     pub ready: bool,
     pub newest_backup_at: Option<String>,
+    /// The numbers a person watches. Absent from a host without the site-care
+    /// jobs.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub care: Option<SiteCare>,
+    /// What the site uses (metering); `None` from a host or agent that does
+    /// not report it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub usage: Option<SiteUsage>,
+}
+
+/// Counts, sizes and times about one site, as the host measured them; never
+/// anything from the site's content. `None` means not known.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct SiteCare {
+    /// The newest backup copy of the database, and the oldest one kept.
+    pub backup_bytes: Option<u64>,
+    pub oldest_backup_bytes: Option<u64>,
+    /// Whether the nightly backup timer is enabled and waiting.
+    pub backup_timer: Option<bool>,
+    /// When the oldest copy kept was made.
+    pub oldest_backup_at: Option<String>,
+    /// Whether the newest backup has the files beside the database.
+    pub backup_has_files: Option<bool>,
+    /// The last integrity check of a backup copy, and what it said.
+    pub checked_at: Option<String>,
+    pub check_ok: Option<bool>,
+    /// The last time a backup was put back on this site.
+    pub restored_at: Option<String>,
+    pub cert_not_after: Option<String>,
+    /// Lines at level ERROR in the last 24 hours.
+    pub errors_24h: Option<u64>,
+}
+
+/// One site's use as its host reads it. A number that could not be read is
+/// `None`, never 0. Memory, processor time and the counters are those of the
+/// site's own unit (`karb@<site>`): the backup unit, backup copies, the proxy
+/// and the hub are not counted.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct SiteUsage {
+    /// The unit's cgroup memory now, file cache included (not RSS).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub memory_bytes: Option<u64>,
+    /// The most it has used since the unit last started.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub memory_peak_bytes: Option<u64>,
+    /// `MemoryHigh`: above this the kernel slows the site.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub memory_high_bytes: Option<u64>,
+    /// `MemoryMax`: above this the site is killed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub memory_max_bytes: Option<u64>,
+    /// How often `MemoryHigh` slowed the site since the unit last started
+    /// (`high` in the cgroup's `memory.events`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub memory_slowed: Option<u64>,
+    /// Processor time since the unit last started.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cpu_nsec: Option<u64>,
+    /// `CPUQuota`, in percent of one processor.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cpu_quota_percent: Option<u64>,
+    /// Automatic restarts since the unit was last started by hand.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub restarts: Option<u64>,
+    /// The unit's current run (systemd's invocation id): when it changes, the
+    /// counters above have started again from zero.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub run: Option<String>,
+    /// Disk taken by the site's data directory, everything in it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub data_bytes: Option<u64>,
+    /// Of that, its files (storage, engine, themes, apps).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub files_bytes: Option<u64>,
+    /// Of that, its database and the database's write-ahead log.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub database_bytes: Option<u64>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -248,10 +334,54 @@ pub struct SiteJobRequest {
     pub site: String,
 }
 
+/// `POST /v1/set-host`: give a site the name it answers on. The name is the
+/// owner's own domain, or `<site>.<zone>` to go back.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SetHostRequest {
+    pub job_id: String,
+    pub site: String,
+    pub host: String,
+    /// The site already has this name: send its old address on to it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub redirect: bool,
+}
+
+/// A plain lowercase DNS name of at least two labels with a letter top level
+/// (so no address), not `www.`, at most 253 characters. The host checks it
+/// again by the same rule (`valid_host` in `karb-ctl`).
+pub fn valid_host(s: &str) -> bool {
+    let labels: Vec<&str> = s.split('.').collect();
+    let label = |l: &str| {
+        let b = l.as_bytes();
+        (1..=63).contains(&b.len())
+            && b.iter().all(|&c| lower_or_digit(c) || c == b'-')
+            && b[0] != b'-'
+            && b[b.len() - 1] != b'-'
+    };
+    s.len() <= 253
+        && !s.starts_with("www.")
+        && labels.len() >= 2
+        && labels.iter().all(|l| label(l))
+        && labels
+            .last()
+            .is_some_and(|tld| tld.as_bytes()[0].is_ascii_lowercase())
+}
+
 /// `202` answer to a lifecycle verb.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct JobAccepted {
     pub job_id: String,
+}
+
+/// The longest reason a job answer carries, in characters.
+pub const MAX_REASON: usize = 300;
+
+/// A host's reason line as it may be kept and shown: printable ASCII only,
+/// trimmed, at most [`MAX_REASON`] characters; `None` when nothing is left.
+pub fn clean_reason(raw: &str) -> Option<String> {
+    let kept: String = raw.chars().filter(|c| (' '..='~').contains(c)).collect();
+    let kept: String = kept.trim().chars().take(MAX_REASON).collect();
+    (!kept.is_empty()).then_some(kept)
 }
 
 /// `GET /v1/job?id=`: what the host's job runner has done so far.
@@ -265,6 +395,11 @@ pub struct JobState {
     /// The step that failed; the job stopped there and is not retried.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub failed_step: Option<String>,
+    /// What the host said when it failed, for the operator: see
+    /// [`clean_reason`]. Absent from an agent or runner before it, and
+    /// ignored by a control room before it: either side may be newer.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub failed_reason: Option<String>,
     /// The owner's one-time setup token. A credential: present in at most one
     /// answer, never logged.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -306,4 +441,36 @@ pub fn valid_release(s: &str) -> bool {
         && b[1..]
             .iter()
             .all(|&c| lower_or_digit(c) || c == b'-' || c == b'.')
+}
+
+#[cfg(test)]
+mod host_name_tests {
+    use super::valid_host;
+
+    #[test]
+    fn a_host_name_is_a_plain_dns_name() {
+        for good in [
+            "example.ir",
+            "shop.example.ir",
+            "a-b.example.co",
+            "xn--mgb.ir",
+        ] {
+            assert!(valid_host(good), "{good}");
+        }
+        for bad in [
+            "example",
+            "www.example.ir",
+            "Example.ir",
+            "https://example.ir",
+            "example.ir/",
+            "example.ir:443",
+            "192.0.2.1",
+            "-a.ir",
+            "a-.ir",
+            "a..ir",
+            "a.ir\nhost=b.ir",
+        ] {
+            assert!(!valid_host(bad), "{bad:?}");
+        }
+    }
 }

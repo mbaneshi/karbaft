@@ -363,7 +363,7 @@ Layout:
 | `suspend <site>` | writes the paused route (same `Host()` rules, every path answered with `paused.html` from `PAUSED_URL`, template `deploy/traefik/karb-paused.yml.example`), then stops and disables `karb@<site>`. Data, backups, config, keys and the backup timer stay |
 | `backup-off <site>` | stops the site's daily backup timer and nothing else; the job runner asks for it when a build fails. `resume` starts it again |
 | `resume <site>` | enables and starts `karb@<site>`, waits for `/readyz`, then puts the normal route back and the daily backup timer on; a site that does not become ready keeps its paused route |
-| `set-host <site> <host> [--drop-old]` | moves a site to its own domain (#579): validates the name, rewrites the site's line in `instances` and `base_url` in `<site>.toml` (every other key and the mode stay), writes the Traefik route for the new host (exact `Host()` rules, `www.` redirected permanently to the apex, priority 1002) and turns the old host into a permanent redirect (`karb-<site>-oldhost.yml`; `--drop-old` removes it instead), restarts, waits for `/readyz` and runs `smoke`. Any failure puts the inventory line, config and route files back and restarts on the old values. The same host again is a no-op. Prints the DNS records to create; never touches DNS |
+| `set-host <site> <host> [--drop-old \| --redirect-old]` | moves a site to its own domain (#579): validates the name, rewrites the site's line in `instances` and `base_url` in `<site>.toml` (every other key and the mode stay), writes the Traefik route for the new host (exact `Host()` rules, `www.` redirected permanently to the apex, priority 1002), restarts, waits for `/readyz` and runs `smoke`. The old host keeps being served beside the new one (`karb-<site>-oldhost.yml`); `--redirect-old`, run with the same new host once its certificate is there, turns it into a temporary redirect, and `--drop-old` removes it. Any failure puts the inventory line, config and route files back and restarts on the old values (exit 1; 3 when the site then does not come ready; 75 when another karb-ctl is running). A move in progress is kept under `/usr/local/lib/karb/set-host/<site>/` as a record of that one site (the address it had and its own files), written before and removed after. After a killed run, the next command that changes that site (`set-host`, `suspend`, `resume`, `remove`, `upgrade`, `restore`, `rollback`, `deploy`, `provision`) puts it back first; other sites are not touched. A finished move asked again does nothing. Prints the DNS records to create; never touches DNS |
 | `pack-looks <binary> <pack>` | the ids of the looks a pack offers, one a line, `default` first: `<binary> pack directions` run as a throwaway user. Reads only the pack, needs no site; the job runner asks it before it builds a site in a look |
 | `pack-apply <site> <pack> [vars-file\|-] [look]` | `karb pack apply --pack <pack>` as the site's own user, in the given look when there is one (`--direction`; `-` stands for no vars file); the vars file (business name, city and the client's other details) is handed to the site's process as a systemd credential, never read by karb-ctl. A running site is restarted afterwards, since the pack switches its modules (#366) |
 | `hub-status` | the hub unit's state, its version and `NRestarts`; says so when the hub is not installed |
@@ -388,7 +388,22 @@ sudo karb-ctl status
 Move a site to its own domain (the DNS part is yours, karb-ctl never does it):
 
 ```sh
-sudo karb-ctl set-host example example.ir      # add --drop-old to remove the old host's redirect
+sudo karb-ctl set-host example example.ir                  # both addresses are served
+sudo karb-ctl set-host example example.ir --redirect-old   # once https://example.ir/ answers
+```
+
+A site the job runner made can be given its domain from the control room (verb
+`set-host`; add it to the agent's `allowed_verbs` and set `public_ipv4` in
+`agent.toml`: without the verb listed, the panel says the server's programs are
+old). The control room checks the new name's certificate by asking this host's
+public address, so where the control room runs on the same box, the box must be
+able to reach its own public address. Which
+CDN a name stands behind is read from the list shipped as `cdn-ranges.txt`; to
+renew it without a build, put a new copy in the control room's data folder. On the host, this prints what such a job would do and changes
+nothing:
+
+```bash
+sudo karb-job-runner --dry-run-set-host <site> <domain>
 ```
 
 Create these records at the registrar or DNS provider (the command prints
@@ -402,11 +417,11 @@ www.example.ir  A  <this host's public IPv4>
 Let's Encrypt (HTTP-01) issues the certificate on its own once both names
 resolve to this host; no wildcard is needed. Refused: an unknown site, a name
 already used by another site, a name that is not plain lowercase DNS (scheme,
-port, path, IP, uppercase, `www.`), a suspended site, and a route file karb-ctl
-did not write. Rollback is automatic when the restart, readiness or smoke
+port, path, IP, uppercase, `www.`), a name another route file holds, a
+suspended site, and a route file karb-ctl did not write. Rollback is automatic when the restart, readiness or smoke
 fails (files restored, site restarted on the old host); to undo a successful
 move run `set-host <site> <old-host>` again. A second move replaces the old-host
-redirect, so links to the very first host stop redirecting.
+file, so the very first host is no longer routed.
 
 A route file in `TRAEFIK_DYNAMIC` that karb-ctl did not write (its first
 line isn't `# Generated by karb-ctl`) is never overwritten or removed;
@@ -416,6 +431,24 @@ line isn't `# Generated by karb-ctl`) is never overwritten or removed;
 with stub `systemctl`, `systemd-run` and `curl`, including an upgrade to a
 broken build that rolls back both binary and database, and hub upgrades
 that fail `karb-hub check` or crash-loop and roll back.
+
+### Site care: the numbers a person watches
+
+`karb-care` writes counts, sizes and times about each site to
+`/var/lib/private/karb-care/<site>/`; `karb-ctl status --json` adds them to each
+site as `care` (memory and disk use of a site are reported apart, as `usage`).
+It never keeps a line of a log or a row of a database.
+
+| job | when | what |
+|---|---|---|
+| `errors` | hourly | lines at level ERROR in 24 hours |
+| `cert` | daily | when the certificate ends, from a handshake on this host |
+| `check` | Friday 05:30 | `integrity_check` on the newest backup copy, lowest priority, never while a backup runs |
+
+A restore by `karb-ctl restore` writes its date; until then the site has never
+been proven restorable. `care-install` puts this on a host and
+`care-install --undo` takes it away and puts the earlier `karb-ctl` back. The
+sites are not restarted.
 
 ## karbaft-ops: password-free operations (OPS-1)
 
@@ -1081,6 +1114,25 @@ user: `karb-offsite` writes it `0644` in a `0755` directory
 (`StateDirectoryMode=0755`); it holds only site names, backup file names and
 hashes. A missing file is reported as no offsite; an unreadable or malformed
 one is logged by kind and also reported as no offsite.
+
+### What each site uses (metering)
+
+`karb-ctl status --json` adds a `usage` object to each site; the agent carries it
+in the signed status, and the control room keeps one line per site per day
+(Tehran days) for 400 days. An older host or agent sends none and the panel says
+"not reported". A number that cannot be read is left out, never shown as 0.
+
+| Shown | Comes from | Does not count |
+|---|---|---|
+| memory now, most since the last start | `MemoryCurrent`, `MemoryPeak` of `karb@<site>`: the cgroup, file cache included, not RSS | the backup unit, the proxy, the hub |
+| limit, and "slowed" | `MemoryHigh`; `high` in the cgroup's `memory.events` | |
+| processor today | what `CPUUsageNSec` grew by between reports, against `CPUQuota` | what a run used after its last report before a restart |
+| automatic restarts today | what `NRestarts` grew by | restarts by hand, upgrades |
+| disk, database, files | `du` of the site's data directory; `karb.db` and its WAL; `storage`, `engine`, `themes`, `apps` | backup copies, files on S3 |
+
+Traffic, SMS, AI and wallet use are not in it. All the `du` calls of one status
+share 8 seconds (3 each at most); past that the disk numbers are left out. A host
+whose check-in would pass 64 KiB sends it without `usage`.
 
 ### Outbound mode: the host calls the control room
 

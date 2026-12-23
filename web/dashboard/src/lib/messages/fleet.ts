@@ -24,11 +24,52 @@ export const FLEET = bilingual({
 		status: 'وضعیت',
 		customer: 'مشتری',
 		backup: 'آخرین پشتیبان',
-		offsite: 'نسخهٔ بیرون از سرور'
+		offsite: 'نسخهٔ بیرون از سرور',
+		use: 'مصرف'
+	},
+	care: {
+		not_ready: 'سایت پاسخ نمی‌دهد',
+		no_backup_timer: 'این سایت زمان‌بند پشتیبان ندارد',
+		backup_old: 'پشتیبان تازه ندارد',
+		backup_without_files: 'پشتیبان آخر فایل‌ها را ندارد',
+		check_failed: 'نسخهٔ پشتیبان آسیب دیده است',
+		check_old: 'پشتیبان مدتی است بررسی نشده',
+		disk_low: 'دیسک سرور رو به پر شدن است',
+		cert_ending: 'گواهی امنیتی رو به پایان است',
+		domain_ending: 'دامنه رو به پایان است',
+		errors: 'خطا در ۲۴ ساعت',
+		restore_never: 'بازیابی هنوز آزموده نشده',
+		hours: 'ساعت',
+		days: 'روز',
+		ended: 'تمام شده'
+	},
+	use: {
+		none: 'گزارش نشده',
+		memory: 'حافظه',
+		of: 'از',
+		peak: 'بیشترین از آخرین راه‌اندازی',
+		cpu: 'پردازندهٔ امروز',
+		disk: 'دیسک',
+		database: 'پایگاه داده',
+		files: 'فایل‌ها',
+		restarts: 'راه‌اندازی خودکار امروز',
+		month: '۳۱ روز گذشته',
+		day: 'روز',
+		most: 'بیشترین حافظهٔ دیده‌شده',
+		failed: 'خوانده نشد. دوباره تلاش کنید.',
+		note: 'حافظه شامل حافظهٔ نهان فایل‌هاست. روزها به وقت تهران‌اند. پشتیبان‌ها، واسط وب، ربات مشترک، فایل‌های روی S3 و ترافیک شمرده نمی‌شوند.',
+		warnings: {
+			memory_slowed: 'سقف حافظه سایت را کند کرده',
+			memory_peak: 'حافظه به سقف رسیده',
+			cpu: 'نزدیک سقف پردازنده',
+			restarts: 'خودبه‌خود دوباره راه افتاده'
+		} as Record<string, string>
 	},
 	openAdmin: 'ورود به مدیریت',
 	version: 'نسخه',
 	statusUp: 'آماده',
+	needsPerson: 'نیاز به رسیدگی',
+	needsLook: 'نگاهی لازم است',
 	statusDown: 'آماده نیست',
 	statusUnknown: 'آخرین وضعیت شناخته‌شده؛ سرور بی‌خبر است.',
 	unregistered: 'ثبت‌نشده',
@@ -89,6 +130,14 @@ export function diskText(bytes: number | null): string {
 	if (bytes === null) return FLEET.diskUnknown;
 	const units = bilingual({ gib: 'گیگابایت', mib: 'مگابایت' }, { gib: 'GB', mib: 'MB' });
 	const [n, unit] = bytes >= GIB ? [bytes / GIB, units.gib] : [bytes / MIB, units.mib];
+	return `${new Intl.NumberFormat(resolve(LOCALE, 'fa-IR', 'en-US'), { maximumFractionDigits: 1 }).format(n)} ${unit}`;
+}
+
+/** Processor time: seconds, minutes or hours, whichever reads best. */
+export function cpuText(nsec: number): string {
+	const units = bilingual({ s: 'ثانیه', m: 'دقیقه', h: 'ساعت' }, { s: 's', m: 'min', h: 'h' });
+	const secs = nsec / 1e9;
+	const [n, unit] = secs >= 3600 ? [secs / 3600, units.h] : secs >= 60 ? [secs / 60, units.m] : [secs, units.s];
 	return `${new Intl.NumberFormat(resolve(LOCALE, 'fa-IR', 'en-US'), { maximumFractionDigits: 1 }).format(n)} ${unit}`;
 }
 
@@ -200,6 +249,7 @@ export const REQUESTS = bilingual({
 	stopHint: 'با این کار چیزی پاک نمی‌شود و نام سایت گرفته می‌ماند تا از سرور پرسیده شود.',
 	stopped: 'دیگر منتظر نیستیم',
 	/** Steps that say what to do, shown in place of the step's code. */
+	serverSaid: 'متن سرور:',
 	failedWhy: {
 		host_old: 'ابتدا میزبان را به‌روز کنید',
 		host_later: 'سرور این درخواست دیگر در تنظیمات نیست. آن را برگردانید و «دوباره بفرست» را بزنید؛ نام سایت گرفته مانده است.',
@@ -233,8 +283,61 @@ export const REQUESTS = bilingual({
 		link_failed: 'پیوند نرسید',
 		suspending: 'در حال توقف',
 		suspended: 'متوقف',
-		resuming: 'در حال ادامه'
+		resuming: 'در حال ادامه',
+		connecting: 'در حال وصل دامنه'
 	} as Record<string, string>,
+	/** #196: a site on the business's own domain. */
+	domain: {
+		open: 'دامنهٔ اختصاصی',
+		name: 'دامنه',
+		nameHint: 'بدون www و https؛ مثل example.ir',
+		badName: 'دامنه را به شکل example.ir بنویسید؛ دامنهٔ فارسی را به شکل xn-- وارد کنید.',
+		check: 'بررسی رکوردها',
+		intro: 'دو رکورد زیر را در جایی که دامنه ثبت شده بسازید. فقط رکورد A همین دو نام لازم است؛ رکوردهای ایمیل دامنه دست‌نخورده می‌ماند.',
+		cols: { name: 'نام', type: 'نوع', value: 'مقدار', now: 'الان' },
+		recordStates: {
+			ok: 'درست است',
+			missing: 'هنوز رکوردی ندارد',
+			elsewhere: 'این نام الان سایت دیگری را باز می‌کند؛ وقتی رکورد را به این‌جا ببرید، منتقل می‌شود',
+			foreign_v6: 'رکورد AAAA دارد که به این سرور نمی‌رسد و گواهی را خراب می‌کند؛ پاکش کنید',
+			extra: 'یک رکورد دیگر هم دارد؛ آن را پاک کنید',
+			unknown: 'الان از DNS جوابی نیامد؛ دوباره بررسی کنید'
+		} as Record<string, string>,
+		cdn: (provider: string) => `دامنهٔ شما پشت ${provider} است؛ ابر را برای این رکورد تا رسیدن گواهی خاموش کنید و بعد دوباره روشن کنید.`,
+		noAddress: 'نشانی این سرور گفته نشده است: public_ipv4 را در agent.toml سرور بنویسید.',
+		waitingRecords: 'منتظر رکوردها. تغییر DNS ممکن است چند ساعت طول بکشد؛ بعد دوباره بررسی کنید.',
+		ready: 'هر دو رکورد به این سرور می‌رسند.',
+		connect: 'وصل کن',
+		connecting: 'در حال وصل شدن',
+		certificate: { waiting: 'منتظر گواهی', ok: 'وصل شد', failed: 'گواهی نرسید' } as Record<string, string>,
+		certificateFailed: 'سرور هنوز با گواهی درست به این دامنه جواب نمی‌دهد. رکوردها و خاموش بودن CDN را ببینید و دوباره بررسی کنید.',
+		checkAgain: 'دوباره بررسی کن',
+		back: 'برگشت به نشانی قبلی',
+		backOwn: 'برگرداندن سایت به نشانی خودش',
+		waiting: 'هنوز جوابی از سرور یا DNS نیامده. منتظر می‌مانیم.',
+		stopHint: 'با این کار چیزی روی سرور عوض نمی‌شود؛ فقط دیگر منتظر نمی‌مانیم.',
+		byHand: 'دستی ساخته شده؛ دامنه‌اش از این پنل عوض نمی‌شود',
+		errors: {
+			dns_not_ready: 'وصل نشد: رکوردهای دامنه هنوز به این سرور نمی‌رسند.',
+			host_old: 'وصل نشد: برنامه‌های سرور قدیمی‌اند. اول سرور را تازه کنید.',
+			refused: 'سرور این درخواست را نپذیرفت.',
+			preflight: 'سرور کار را شروع نکرد؛ علت در گزارش سرور است.',
+			connected: 'تغییر انجام نشد؛ سایت روی همان نشانی قبل است.',
+			busy: 'سرور مشغول کار دیگری بود و چیزی عوض نشد؛ دوباره امتحان کنید.',
+			unrestored: 'تغییر انجام نشد و تنظیمات قبلی برگشت، اما سایت جواب نمی‌دهد. سرور را ببینید.',
+			redirect: 'دامنه وصل است، اما نشانی قبلی هنوز به آن هدایت نمی‌شود. گواهی را دوباره بررسی کنید.',
+			stopped_waiting: 'سرور جواب نداد و معلوم نیست نشانی عوض شده یا نه. دوباره وصل کنید یا سایت را به نشانی خودش برگردانید.',
+			host: 'سرور این سایت دیگر در تنظیمات نیست.',
+			host_config: 'سرور تنظیمات خودش را نپذیرفت.'
+		} as Record<string, string>,
+		codes: {
+			host: 'دامنه را به شکل example.ir بنویسید؛ دامنهٔ فارسی را به شکل xn-- وارد کنید.',
+			taken: 'این دامنه روی سایت دیگری است.',
+			has_domain: 'اول به نشانی قبلی برگردید.',
+			own_zone: 'این نام مال خود کارباف است، نه دامنهٔ کسب‌وکار.',
+			state: 'وضعیت این سایت اجازهٔ این کار را نمی‌دهد.'
+		} as Record<string, string>
+	},
 	/** Field codes the request command adds to the schema keywords. */
 	fieldCodes: {
 		throttle: 'این شماره در ۲۴ ساعت گذشته یک درخواست داده است.',

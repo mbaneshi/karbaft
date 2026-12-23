@@ -783,3 +783,46 @@ async fn http_transport_caps_the_body() {
         assert_eq!(e.kind(), "decode", "{path}: {e:?}");
     }
 }
+
+#[tokio::test]
+async fn usage_is_shown_for_today_and_looked_back_by_the_same_readers() {
+    let (_app, state, _d) = app_with_admin().await;
+    let store = SqliteFleetStore::new(state.pool.clone());
+    let at = karb_core::clock::to_db(state.clock.now());
+    let mut r = report("h1", &["alpha", "old"]);
+    r.sites[0].usage = Some(karb_fleet_proto::SiteUsage {
+        memory_bytes: Some(1024),
+        restarts: Some(0),
+        ..Default::default()
+    });
+    store.record_ok("h1", &at, &r).await.unwrap();
+    let app = control_room_api(&state, &["h1"]);
+    let owner = login(&app, "owner").await;
+    let (_, body) = fleet_status(&app, Some(&owner)).await;
+    let today = &body["hosts"][0]["today"];
+    assert_eq!(today["alpha"]["memory_bytes"], 1024, "{body}");
+    assert_eq!(today["alpha"]["warnings"], json!([]));
+    // A site from an old host has no line: the page says "not reported".
+    assert!(today.get("old").is_none(), "{body}");
+
+    let get = |cookie: Option<String>| {
+        let app = app.clone();
+        async move {
+            let mut b = Request::get("/v1/fleet/usage?host=h1&site=alpha");
+            if let Some(c) = cookie {
+                b = b.header(header::COOKIE, c);
+            }
+            let res = app.oneshot(b.body(Body::empty()).unwrap()).await.unwrap();
+            let status = res.status();
+            let bytes = res.into_body().collect().await.unwrap().to_bytes();
+            let body: Value = serde_json::from_slice(&bytes).unwrap_or(Value::Null);
+            (status, body)
+        }
+    };
+    assert_eq!(get(None).await.0, StatusCode::UNAUTHORIZED);
+    let editor = login(&app, "editor").await;
+    assert_eq!(get(Some(editor)).await.0, StatusCode::FORBIDDEN);
+    let (status, body) = get(Some(owner)).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["days"][0]["memory_bytes"], 1024, "{body}");
+}

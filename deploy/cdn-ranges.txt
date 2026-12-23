@@ -1,0 +1,47 @@
+# Address ranges of the CDNs a customer's name is likely to stand behind.
+# They only choose the sentence the panel says about a DNS record; they never
+# decide who a visitor is. A copy at <data_dir>/cdn-ranges.txt replaces this one
+# without a build.
+#
+# Fetched 2026-12-23 from the providers' own pages:
+#   https://www.arvancloud.ir/fa/ips.txt
+#   https://www.cloudflare.com/ips-v4
+#   https://www.cloudflare.com/ips-v6
+#
+# One line each: provider, range.
+ArvanCloud 185.143.232.0/22
+ArvanCloud 188.229.116.16/30
+ArvanCloud 94.101.182.0/27
+ArvanCloud 2.144.3.128/28
+ArvanCloud 37.32.16.0/27
+ArvanCloud 37.32.17.0/27
+ArvanCloud 37.32.18.0/27
+ArvanCloud 37.32.19.0/27
+ArvanCloud 185.215.232.0/22
+ArvanCloud 178.131.120.48/28
+ArvanCloud 94.101.183.0/28
+ArvanCloud 78.157.36.112/28
+ArvanCloud 95.38.61.80/28
+ArvanCloud 193.24.119.0/29
+Cloudflare 173.245.48.0/20
+Cloudflare 103.21.244.0/22
+Cloudflare 103.22.200.0/22
+Cloudflare 103.31.4.0/22
+Cloudflare 141.101.64.0/18
+Cloudflare 108.162.192.0/18
+Cloudflare 190.93.240.0/20
+Cloudflare 188.114.96.0/20
+Cloudflare 197.234.240.0/22
+Cloudflare 198.41.128.0/17
+Cloudflare 162.158.0.0/15
+Cloudflare 104.16.0.0/13
+Cloudflare 104.24.0.0/14
+Cloudflare 172.64.0.0/13
+Cloudflare 131.0.72.0/22
+Cloudflare 2400:cb00::/32
+Cloudflare 2606:4700::/32
+Cloudflare 2803:f800::/32
+Cloudflare 2405:b500::/32
+Cloudflare 2405:8100::/32
+Cloudflare 2a06:98c0::/29
+Cloudflare 2c0f:f248::/32

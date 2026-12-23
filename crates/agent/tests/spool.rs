@@ -515,6 +515,42 @@ async fn job_reports_the_failed_step() {
     let s: JobState = serde_json::from_slice(&body).unwrap();
     assert_eq!(s.steps, vec!["queued", "allocated", "provisioned"]);
     assert_eq!(s.failed_step.as_deref(), Some("pack_applied"));
+    // A runner from before the reason writes none.
+    assert_eq!(s.failed_reason, None);
+}
+
+#[tokio::test]
+async fn job_reports_why_it_failed() {
+    let k = key();
+    let h = Host::new();
+    let state = |extra: &str| {
+        let text = format!("verb=provision\nsteps=queued\n{extra}");
+        std::fs::write(h.state.join(ID), text).unwrap();
+    };
+    let reason = |body: axum::body::Bytes| {
+        serde_json::from_slice::<JobState>(&body)
+            .unwrap()
+            .failed_reason
+    };
+    state("failed=pack_applied\nreason=Error: vars line 2: phone = takes digits\n");
+    let (_, body) = get_job(&h.app(&k), &k, ID).await;
+    assert_eq!(
+        reason(body).as_deref(),
+        Some("Error: vars line 2: phone = takes digits")
+    );
+    // Only printable ASCII, and no more than the screen takes.
+    state(&format!(
+        "failed=ready\nreason=a\u{7}b ژ{}\n",
+        "x".repeat(400)
+    ));
+    let (_, body) = get_job(&h.app(&k), &k, ID).await;
+    let got = reason(body).unwrap();
+    assert_eq!(got.len(), 300);
+    assert!(got.starts_with("ab x"), "{got}");
+    // A reason belongs to a failure.
+    state("reason=something\n");
+    let (_, body) = get_job(&h.app(&k), &k, ID).await;
+    assert_eq!(reason(body), None);
 }
 
 #[tokio::test]
