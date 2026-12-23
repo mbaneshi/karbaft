@@ -205,6 +205,27 @@ fn primitive(type_: &str) -> &'static [&'static str] {
             &[".l-divider{border:0;border-block-start:1px solid var(--color-border-default)}"]
         }
         "paragraph" => &[".l-paragraph{margin:0}"],
+        "icon" => &[".l-icon{display:inline-flex;line-height:1}"],
+        // The `facts` block; `rows` goes side by side from the tablet screen up.
+        "facts" => &[
+            ".facts-list{display:grid;gap:var(--space-gap-inline);margin-block:0}",
+            ".facts-list>div{min-inline-size:0;overflow-wrap:anywhere}",
+            ".facts-list dt{color:var(--color-text-muted)}",
+            ".facts-list dd{margin-inline:0}",
+            ".facts-list a{display:inline-flex;align-items:center;min-block-size:var(--size-touch)}",
+            ".facts-list.facts-cells{gap:var(--space-gap-stack);grid-template-columns:repeat(auto-fit,minmax(min(100%,max(12rem,22%)),1fr))}",
+        ],
+        // A brand button (ADR 0035's step names only). Its face takes the
+        // brand band's derived, contrast-checked pair through `data-band`,
+        // while the link keeps its surroundings' focus ring and edge. On a
+        // brand band the pair is swapped, so the button still stands out;
+        // the nearest band decides.
+        "button_brand" => &[
+            ".btn.btn-brand{align-items:stretch;padding-inline:0;background:transparent;border-color:var(--color-text-brand)}",
+            ".btn-brand>.btn-brand-face{display:flex;flex:1;align-items:center;justify-content:center;padding-inline:1.4rem;border-radius:inherit;background:var(--brand-button-fill,var(--color-surface-page));color:var(--brand-button-text,var(--color-text-default))}",
+            "[data-band='brand']:not(.btn-brand-face){--brand-button-fill:var(--color-text-default);--brand-button-text:var(--color-surface-page)}",
+            "[data-band]:not([data-band='brand']){--brand-button-fill:initial;--brand-button-text:initial}",
+        ],
         "drawing" => &[
             ".drawing{display:block;inline-size:100%;max-block-size:80svh;stroke-linecap:round;stroke-linejoin:round}\
 .drawing .dr-line{stroke:var(--color-border-strong)}\
@@ -213,6 +234,22 @@ fn primitive(type_: &str) -> &'static [&'static str] {
 .drawing .dr-soft{fill:var(--color-surface-raised)}\
 .drawing .dr-brand{stroke:var(--color-text-brand)}\
 .drawing [fill=\"none\"]{fill:none}.drawing [stroke=\"none\"]{stroke:none}",
+        ],
+        // A device drawn around a picture of a site: sizes are the site's own steps.
+        "frame" => &[
+            RESET,
+            ".l-frame{display:flex;flex-direction:column;align-items:stretch;min-inline-size:0}",
+            ".frame-device{box-sizing:border-box;max-inline-size:100%;min-inline-size:0;overflow:hidden;background:var(--color-surface-raised);color:var(--color-text-default);border:1px solid var(--color-border-strong);border-radius:var(--radius-card)}",
+            ".frame-bar{display:flex;align-items:center;gap:var(--space-gap-inline);padding:var(--space-gap-inline) var(--space-inset-card);background:var(--color-surface-sunken);border-block-end:1px solid var(--color-border-default)}",
+            ".frame-dots{display:inline-flex;gap:calc(var(--space-gap-inline)/2)}",
+            ".frame-dots i{inline-size:var(--space-gap-inline);block-size:var(--space-gap-inline);border-radius:var(--radius-pill);background:var(--color-border-strong)}",
+            ".frame-address{flex:1 1 0;min-inline-size:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:center;font-size:var(--font-size-sm);color:var(--color-text-muted);background:var(--color-surface-raised);border-radius:var(--radius-pill);padding-inline:var(--space-inset-card)}",
+            ".frame-screen{display:flex;flex-direction:column;gap:var(--space-gap-stack);padding:var(--space-inset-card);min-inline-size:0;overflow:hidden;pointer-events:none;user-select:none}",
+            ".frame-screen>.block{margin-block:0;max-inline-size:100%}",
+            ".l-frame[data-variant=\"phone\"] .frame-device{inline-size:min(100%,20rem);border:var(--space-gap-inline) solid var(--color-border-strong);border-radius:calc(var(--radius-card)*2)}",
+            // A phone stands in the middle of its column unless `align` places it.
+            ".l-frame[data-variant=\"phone\"]:not([data-align]) .frame-device{margin-inline:auto}",
+            ".frame-notch{display:block;inline-size:30%;block-size:var(--space-gap-inline);margin-inline:auto;background:var(--color-border-strong);border-end-start-radius:var(--radius-control);border-end-end-radius:var(--radius-control)}",
         ],
         "backdrop" => &[".l-box[data-backdrop]{background-size:cover;background-position:center}"],
         _ => &[],
@@ -410,7 +447,12 @@ pub fn node_css(scales: &Scales, uses: &[StyleUse]) -> String {
                 sections.insert(full_width(scales, "section[data-width=\"full\"]"));
                 nested.extend(rail_bleed(scales));
             }
-            StyleUse::Primitive { type_ } => prims.extend(primitive(type_).iter().copied()),
+            StyleUse::Primitive { type_ } => {
+                prims.extend(primitive(type_).iter().copied());
+                if type_ == "facts" {
+                    tablet.insert(".facts-rows>div{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;column-gap:var(--space-gap-stack)}".to_owned());
+                }
+            }
             // Its two columns share the form's width, however narrow the
             // container's column is: an input never sizes them.
             StyleUse::CompactFormInColumn => {
@@ -422,7 +464,7 @@ pub fn node_css(scales: &Scales, uses: &[StyleUse]) -> String {
                 screen,
                 step,
             } => {
-                if !["stack", "grid", "box", "rail"].contains(&type_) {
+                if !["stack", "grid", "box", "rail", "frame"].contains(&type_) {
                     continue;
                 }
                 let on = if ["gap", "align", "justify"].contains(&key) {

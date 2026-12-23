@@ -282,6 +282,102 @@
   },
   {
     "definition": {
+      "accepts": "page",
+      "description": "A device drawn around its children, as a picture of a site: a browser window (a top bar with an address line) or a phone. Its content is shown and never used: nothing inside can be clicked, focused or submitted, and the whole frame is one image named by `label`. Put one image (a screenshot) in it, or a small tree of box, heading, paragraph and grid. Its size comes from its column; `align` places a phone at the start, the middle or the end.",
+      "fixtures": [
+        {
+          "address": "shoma.karbaft.ir",
+          "label": "نمونهٔ سایت یک مطب دندان‌پزشکی"
+        }
+      ],
+      "group": "layout",
+      "hint": "تصویری از یک سایت، در قاب مرورگر یا گوشی.",
+      "icon": "device-mobile",
+      "kind": "block",
+      "label": "قاب دستگاه",
+      "region": "page",
+      "schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "description": "A device drawn around its children: a picture of a site.",
+        "properties": {
+          "address": {
+            "description": "The browser's address line, drawn left to right; a phone has none.",
+            "maxLength": 60,
+            "type": [
+              "string",
+              "null"
+            ],
+            "x-label": "نشانی در نوار مرورگر"
+          },
+          "label": {
+            "description": "What the picture shows: the frame's accessible name.",
+            "maxLength": 160,
+            "minLength": 1,
+            "type": "string",
+            "x-label": "این تصویر چه چیزی را نشان می‌دهد",
+            "x-translatable": true
+          }
+        },
+        "required": [
+          "label"
+        ],
+        "title": "FrameProps",
+        "type": "object",
+        "x-order": [
+          "label",
+          "address"
+        ]
+      },
+      "slots": [],
+      "style": [
+        "align"
+      ],
+      "type": "frame",
+      "variants": [
+        {
+          "description": "A browser window: a top bar with three dots and an address line.",
+          "hint": "پنجرهٔ مرورگر با نوار نشانی.",
+          "id": "browser",
+          "label": "مرورگر"
+        },
+        {
+          "description": "A phone: a rounded body with a notch, one fixed width, never wider than its column.",
+          "hint": "یک گوشی با بدنهٔ گرد.",
+          "id": "phone",
+          "label": "گوشی"
+        }
+      ],
+      "version": 1
+    },
+    "fixture": {
+      "address": "shoma.karbaft.ir",
+      "label": "نمونهٔ سایت یک مطب دندان‌پزشکی"
+    },
+    "slot": "page",
+    "translatable": {
+      "lists": [],
+      "props": [
+        "label"
+      ]
+    },
+    "type": "frame",
+    "variants": [
+      {
+        "deprecated": false,
+        "id": "browser",
+        "template": "blocks/frame.html"
+      },
+      {
+        "deprecated": false,
+        "id": "phone",
+        "template": "blocks/frame.html"
+      }
+    ],
+    "version": 1
+  },
+  {
+    "definition": {
       "description": "One heading line, level 1 to 4 (1 is the page's main heading, use it once when the page has no hero); its text may link somewhere (href).",
       "fixtures": [
         {
@@ -386,7 +482,7 @@
   },
   {
     "definition": {
-      "description": "One button that links somewhere: a label, a link and its kind (primary or quiet).",
+      "description": "One button that links somewhere: a label, a link and its kind: primary (the accent colour), brand (the site's primary colour) or quiet.",
       "fixtures": [
         {
           "href": "/work",
@@ -414,13 +510,15 @@
             "description": "How a button looks.",
             "enum": [
               "primary",
+              "brand",
               "quiet"
             ],
             "type": "string",
             "x-label": "نمای دکمه",
             "x-labels": [
               "پررنگ",
-              "کم‌رنگ"
+              "رنگ اصلی سایت",
+              "آرام"
             ]
           },
           "label": {
@@ -519,6 +617,145 @@
         "deprecated": false,
         "id": "default",
         "template": "blocks/divider.html"
+      }
+    ],
+    "version": 1
+  },
+  {
+    "definition": {
+      "description": "One small drawing from the shared icon set, named by `name`; it takes the size and colour of the text around it; style `size` draws it larger. `label` is its accessible name; leave it out when the icon only decorates.",
+      "fixtures": [
+        {
+          "label": "انجام شد",
+          "name": "check"
+        }
+      ],
+      "group": "layout",
+      "hint": "یک نشانهٔ کوچک از مجموعهٔ نشانه‌های سایت.",
+      "icon": "image",
+      "kind": "block",
+      "label": "نشانه",
+      "region": "page",
+      "schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "description": "One drawing from the shared set, by name. It takes the size and colour\nof the text around it.",
+        "properties": {
+          "label": {
+            "description": "What a screen reader says for it; without one the icon is decoration.",
+            "maxLength": 80,
+            "minLength": 1,
+            "type": [
+              "string",
+              "null"
+            ],
+            "x-label": "نام نشانه برای صفحه‌خوان",
+            "x-translatable": true
+          },
+          "name": {
+            "enum": [
+              "address-book",
+              "alert",
+              "arrow-down",
+              "arrow-forward",
+              "arrow-up",
+              "article",
+              "assistant",
+              "bell",
+              "brain",
+              "calendar",
+              "chart",
+              "chat",
+              "chat-text",
+              "check",
+              "chevron-down",
+              "chevron-end",
+              "chevron-start",
+              "clock",
+              "close",
+              "columns",
+              "copy",
+              "database",
+              "device-mobile",
+              "empty",
+              "envelope",
+              "file",
+              "folder",
+              "globe",
+              "image",
+              "images",
+              "info",
+              "list-checks",
+              "logout",
+              "map-pin",
+              "megaphone",
+              "menu",
+              "meter",
+              "moon",
+              "outbox",
+              "palette",
+              "pencil",
+              "phone",
+              "plus",
+              "power",
+              "question",
+              "quotes",
+              "search",
+              "settings",
+              "squares",
+              "sun",
+              "table",
+              "trash",
+              "user",
+              "users",
+              "wallet"
+            ],
+            "type": "string",
+            "x-label": "نشانه"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "title": "IconProps",
+        "type": "object",
+        "x-order": [
+          "name",
+          "label"
+        ]
+      },
+      "slots": [],
+      "style": [
+        "size"
+      ],
+      "type": "icon",
+      "variants": [
+        {
+          "description": "An icon from the shared set.",
+          "hint": "یک نشانه.",
+          "id": "default",
+          "label": "معمولی"
+        }
+      ],
+      "version": 1
+    },
+    "fixture": {
+      "label": "انجام شد",
+      "name": "check"
+    },
+    "slot": "page",
+    "translatable": {
+      "lists": [],
+      "props": [
+        "label"
+      ]
+    },
+    "type": "icon",
+    "variants": [
+      {
+        "deprecated": false,
+        "id": "default",
+        "template": "blocks/icon.html"
       }
     ],
     "version": 1

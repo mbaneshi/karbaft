@@ -10,6 +10,9 @@ rail unknown :additionalProperties
 box fixture -
 box empty -
 box unknown :additionalProperties
+frame fixture -
+frame empty /label:required
+frame unknown :additionalProperties
 heading fixture -
 heading empty /text:required
 heading unknown :additionalProperties
@@ -19,6 +22,9 @@ button unknown :additionalProperties
 divider fixture -
 divider empty -
 divider unknown :additionalProperties
+icon fixture -
+icon empty /name:required
+icon unknown :additionalProperties
 drawing fixture -
 drawing empty /name:required
 drawing unknown :additionalProperties
