@@ -264,6 +264,8 @@ export interface ChatReply {
 	changeset_id: string | null;
 	/** The reply's view, when the turn asked for views and the assistant showed one. */
 	view?: ViewNode | null;
+	/** How much of an attached document the turn carried. */
+	document?: { truncated: boolean; chars: number; pages_read: number | null; pages_total: number | null };
 }
 
 /** `GET /v1/wallet`: amounts are integer rials. */

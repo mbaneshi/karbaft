@@ -11,7 +11,7 @@ use lopdf::{Dictionary, Document, Object, ObjectId, Stream};
 use pdf_extract::{MediaBox, OutputDev, OutputError, Transform};
 
 use crate::rtl::{self, Glyph};
-use crate::{Limits, Output, Refusal};
+use crate::{Limits, Output, Pages, Refusal};
 
 const MAX_DEPTH: usize = 12;
 /// Layers of compression looked through.
@@ -45,6 +45,10 @@ pub(crate) fn read(bytes: &[u8], limits: &Limits, out: &mut Output) -> Result<()
             break;
         }
         out.check_time()?;
+        out.pages = Some(Pages {
+            read: index + 1,
+            total: pages.len(),
+        });
         let resources = inherited_resources(&doc, page)?;
         let content = doc
             .get_page_content(page)

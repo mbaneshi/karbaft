@@ -31,7 +31,7 @@ use std::sync::mpsc;
 use std::thread;
 use std::time::Duration;
 
-use crate::{Document, Limits, Refusal, detect, extract};
+use crate::{Document, Limits, Pages, Refusal, detect, extract};
 
 /// The hidden argument with which the program starts itself as the reader.
 pub const CHILD_COMMAND: &str = "read-document";
@@ -100,7 +100,7 @@ impl Sandbox {
         // Four bytes a character at most, and the status line.
         let most = (limits.max_output_chars as u64)
             .saturating_mul(4)
-            .saturating_add(64);
+            .saturating_add(128);
         thread::scope(|scope| {
             // A child that stops reading closes the pipe, which ends this.
             scope.spawn(move || {
@@ -179,7 +179,17 @@ pub fn child_with(read: impl FnOnce(&[u8], &str, &Limits) -> Result<Document, Re
         std::process::exit(2);
     }
     let reply = match read(&bytes, &name, &limits) {
-        Ok(document) => format!("ok {}\n{}", u8::from(document.truncated), document.text),
+        Ok(document) => {
+            // No pages is written as 0 of 0: a PDF always has at least one.
+            let pages = document.pages.unwrap_or(Pages { read: 0, total: 0 });
+            format!(
+                "ok {} {} {}\n{}",
+                u8::from(document.truncated),
+                pages.read,
+                pages.total,
+                document.text
+            )
+        }
         Err(refusal) => format!("no {}\n", code(refusal)),
     };
     let mut output = io::stdout().lock();
@@ -281,10 +291,19 @@ fn parse(reply: &[u8]) -> Result<Document, Refusal> {
     let reply = std::str::from_utf8(reply).map_err(|_| Refusal::Unreadable)?;
     let (status, text) = reply.split_once('\n').ok_or(Refusal::Unreadable)?;
     match status.split_once(' ') {
-        Some(("ok", truncated)) => Ok(Document {
-            text: text.to_string(),
-            truncated: truncated == "1",
-        }),
+        Some(("ok", told)) => {
+            let mut told = told.split(' ');
+            let truncated = told.next() == Some("1");
+            let mut number = || told.next().and_then(|n| n.parse::<usize>().ok());
+            let (Some(read), Some(total)) = (number(), number()) else {
+                return Err(Refusal::Unreadable);
+            };
+            Ok(Document {
+                text: text.to_string(),
+                truncated,
+                pages: (total > 0).then_some(Pages { read, total }),
+            })
+        }
         Some(("no", refused)) => Err(REFUSALS
             .iter()
             .find(|(code, _)| *code == refused)

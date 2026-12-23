@@ -35,6 +35,11 @@ pub struct SiteInfo {
     /// through. The page editor opens on the chat only then.
     #[serde(default)]
     pub assistant: bool,
+    /// True when this person may attach a document to a question: the
+    /// assistant answers here, on the engine, and they may upload and read
+    /// files.
+    #[serde(default)]
+    pub documents: bool,
 }
 
 /// `GET /v1/version`.
@@ -51,13 +56,15 @@ pub const VERSION: &str = env!("KARB_VERSION");
 /// The running binary's build id (see `build.rs`).
 pub const BUILD: &str = env!("KARB_BUILD");
 
-async fn info(State(state): State<AppState>, CurrentUser(_): CurrentUser) -> Json<SiteInfo> {
+async fn info(State(state): State<AppState>, CurrentUser(user): CurrentUser) -> Json<SiteInfo> {
+    let assistant = state.agent.gate.has_provider() && state.agent.gate.check().await.is_ok();
     Json(SiteInfo {
         site_name: state.live.site().name.clone(),
         operator_name: state.config.operator.name.clone(),
         bale_bot: state.config.bale.is_some(),
         control_room: state.config.control_room.is_some(),
-        assistant: state.agent.gate.has_provider() && state.agent.gate.check().await.is_ok(),
+        assistant,
+        documents: assistant && crate::api::agent::documents_offered(&state, &user).await,
     })
 }
 

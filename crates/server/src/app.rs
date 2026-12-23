@@ -76,6 +76,10 @@ pub struct AppState {
     /// The same chat as runs of the engine, used while the site's switch is
     /// on (issue #834).
     pub assistant: karb_engine::Assistant,
+    /// Starts the child that reads an attached document
+    /// (`karb_docs::sandbox`). Unset until the first one, then this program;
+    /// a test, which is not `karb`, sets it first.
+    pub readers: Arc<std::sync::OnceLock<&'static karb_docs::sandbox::Sandbox>>,
     /// Per-IP limit for public form submissions.
     pub intake_limiter: Arc<RateLimiter>,
     /// Per-IP limit for booking holds and code confirms (separate budget).
@@ -887,6 +891,7 @@ async fn build_parts(
         inbox,
         agent,
         assistant,
+        readers: Arc::default(),
         intake_limiter: Arc::new(RateLimiter::intake()),
         booking_limiter: Arc::new(RateLimiter::booking()),
         booking_limits,

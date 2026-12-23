@@ -1,6 +1,6 @@
 mod support;
 
-use karb_docs::{Document, Kind, Limits, Refusal, extract};
+use karb_docs::{Document, Kind, Limits, Pages, Refusal, extract};
 use support::*;
 
 fn read(bytes: &[u8]) -> Result<Document, Refusal> {
@@ -231,4 +231,33 @@ fn type3_widths_are_measured_in_the_fonts_own_units() {
     let mut bytes = Vec::new();
     doc.save_to(&mut bytes).unwrap();
     assert_eq!(read(&bytes).unwrap().text, "ab c");
+}
+
+#[test]
+fn the_pages_read_and_the_pages_there_are_are_told() {
+    let page = || vec![on_screen(&["a", "b", "c", "d"])];
+    let file = pdf(&[page(), page(), page(), page(), page()]);
+    let read_with = |limits: Limits| extract(&file, Kind::Pdf, &limits).unwrap();
+    let all = read_with(Limits::default());
+    assert_eq!(all.pages, Some(Pages { read: 5, total: 5 }));
+    assert!(!all.truncated);
+    // The character ceiling ends the reading inside the third page.
+    let cut = read_with(Limits {
+        max_output_chars: 12,
+        ..Limits::default()
+    });
+    assert!(cut.truncated);
+    assert_eq!(cut.pages, Some(Pages { read: 3, total: 5 }));
+    let paged = read_with(Limits {
+        max_pages: 2,
+        ..Limits::default()
+    });
+    assert!(paged.truncated);
+    assert_eq!(paged.pages, Some(Pages { read: 2, total: 5 }));
+}
+
+#[test]
+fn a_text_file_has_no_pages() {
+    let got = extract(b"abc", Kind::Text, &Limits::default()).unwrap();
+    assert_eq!(got.pages, None);
 }

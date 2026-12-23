@@ -41,7 +41,11 @@ export const AGENT = {
 	viewNow: 'These figures were read from your data just now; the assistant neither saw nor wrote them.',
 	viewFailed: 'This view cannot be shown.',
 	viewEmptyTitle: 'There is no data for this view yet',
-	viewEmptyText: 'It will show here once there is some.'
+	viewEmptyText: 'It will show here once there is some.',
+	attach: 'Attach a document',
+	attachNotice: 'The document’s text goes to the assistant with this message only; later questions do not see it. The file itself stays in Files.',
+	attaching: 'Uploading the document…',
+	detach: 'Remove the document'
 };
 
 export const AGENT_EXAMPLES = [
@@ -53,3 +57,7 @@ export const AGENT_EXAMPLES = [
 export const useExampleLabel = (t: string) => `Write this request: ${t}`;
 
 export const viewNth = (n: number) => `The answer's view ${n}`;
+
+export const attachedName = (name: string) => `Attached document: ${name}`;
+export const readPages = (read: number, total: number) => `Only pages 1 to ${read} of ${total} were read.`;
+export const readStart = (chars: number) => `Only the beginning of the document was read (${chars.toLocaleString('en')} characters).`;

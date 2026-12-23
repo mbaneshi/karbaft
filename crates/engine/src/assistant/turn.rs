@@ -3,6 +3,7 @@
 //! with an effect, and it only files: one changeset, the record proposals,
 //! and the history.
 
+use super::document::{self, DOCUMENT_RULE, TurnDocument};
 use super::history::{self, ConversationLocks};
 use super::prompt::{CAPPED_REPLY, STOPPED_REPLY, not_queued_note, system_prompt};
 use super::tools::{self, Drafts};
@@ -36,7 +37,7 @@ use karb_core::proposal::{Provenance, Submitted, Why};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use sqlx::{SqliteConnection, SqlitePool};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 use std::sync::Arc;
 use tokio::sync::Mutex;
 
@@ -172,6 +173,37 @@ struct Chat {
     /// One settle at a time: its "already filed?" checks and its writes must
     /// not interleave with those of another worker of the same run.
     settling: Mutex<()>,
+    /// The documents of the turns now being worked, by run id. Never stored.
+    documents: Documents,
+}
+
+#[derive(Clone, Default)]
+struct Documents(Arc<std::sync::Mutex<HashMap<String, TurnDocument>>>);
+
+impl Documents {
+    fn get(&self, run: &str) -> Option<TurnDocument> {
+        self.0.lock().expect("turn documents").get(run).cloned()
+    }
+
+    /// Holds `document` for `run` until the guard is dropped.
+    fn hold(&self, run: &RunId, document: TurnDocument) -> Held {
+        let mut map = self.0.lock().expect("turn documents");
+        map.insert(run.0.clone(), document);
+        Held(self.clone(), run.0.clone())
+    }
+}
+
+struct Held(Documents, String);
+
+impl Drop for Held {
+    fn drop(&mut self) {
+        self.0.0.lock().expect("turn documents").remove(&self.1);
+    }
+}
+
+/// Whether the run was asked with a document: its input holds the file's id.
+fn has_document(run: &RunRow) -> bool {
+    run.input.get("document").is_some()
 }
 
 fn field<'a>(run: &'a RunRow, name: &str) -> anyhow::Result<&'a str> {
@@ -263,8 +295,11 @@ impl Chat {
                 key: &key,
                 summary,
                 // The text is the owner's own, from the dashboard or their
-                // linked chat.
-                provenance: Provenance::Internal,
+                // linked chat; a document may be anybody's.
+                provenance: match has_document(run) {
+                    true => Provenance::Untrusted,
+                    false => Provenance::Internal,
+                },
             };
             match records
                 .proposals
@@ -322,14 +357,22 @@ impl RunKind for Chat {
 
     async fn opening(&self, run: &RunRow) -> anyhow::Result<Vec<Message>> {
         let brain: Brain = self.deps.settings.get_typed().await?;
-        let mut opening = vec![Message::system(&system_prompt(&brain))];
+        let mut system = system_prompt(&brain);
+        if has_document(run) {
+            system = format!("{system}\n\n{DOCUMENT_RULE}");
+        }
+        let mut opening = vec![Message::system(&system)];
         let seen = run.input["history_seq"].as_i64().unwrap_or(0);
         if seen > 0 {
             let id = field(run, "conversation_id")?;
             let prior = history::read(&self.pool, owner_of(run)?, id, seen).await?;
             opening.extend(prior.unwrap_or_default());
         }
-        opening.push(Message::user(field(run, "text")?));
+        let text = field(run, "text")?;
+        opening.push(match has_document(run) {
+            true => document::message(text, self.documents.get(&run.id.0).as_ref()),
+            false => Message::user(text),
+        });
         Ok(opening)
     }
 
@@ -560,6 +603,7 @@ impl Assistant {
             gate: engine.gate.clone(),
             journal: journal.clone(),
             settling: Mutex::new(()),
+            documents: Documents::default(),
         });
         let gateway = Gateway::new(
             config.routing.clone(),
@@ -633,9 +677,40 @@ impl Assistant {
         conversation_id: Option<&str>,
         text: &str,
     ) -> Result<TurnOutcome, ChatError> {
+        self.ask(owner, conversation_id, text, None).await
+    }
+
+    /// [`Assistant::chat`] with a file's text for this one turn. The caller
+    /// has checked that the site's switch is on and that `owner` may read the
+    /// file.
+    pub async fn chat_with_document(
+        &self,
+        owner: &Actor,
+        conversation_id: Option<&str>,
+        text: &str,
+        document: TurnDocument,
+    ) -> Result<TurnOutcome, ChatError> {
+        self.ask(owner, conversation_id, text, Some(document)).await
+    }
+
+    async fn ask(
+        &self,
+        owner: &Actor,
+        conversation_id: Option<&str>,
+        text: &str,
+        document: Option<TurnDocument>,
+    ) -> Result<TurnOutcome, ChatError> {
         self.door(owner, conversation_id).await?;
-        match self.start(owner, conversation_id, text, None).await? {
-            Claim::New(lease) => self.work(lease).await,
+        let file = document.as_ref().map(|d| d.id.clone());
+        match self
+            .start(owner, conversation_id, text, None, file.as_deref())
+            .await?
+        {
+            Claim::New(lease) => {
+                let documents = &self.inner.chat.documents;
+                let _held = document.map(|d| documents.hold(&lease.run_id, d));
+                self.work(lease).await
+            }
             // A run with no key is always new.
             _ => Err(ChatError::Other(anyhow!("a new chat run was not claimed"))),
         }
@@ -689,7 +764,10 @@ impl Assistant {
                 self.door(owner, conversation_id).await?;
             }
         }
-        match self.start(owner, conversation_id, text, Some(key)).await? {
+        match self
+            .start(owner, conversation_id, text, Some(key), None)
+            .await?
+        {
             Claim::New(lease) | Claim::Resume(lease) => self.work(lease).await,
             Claim::Done(run) => replay::chat_turn(&inner.chat.pool, &run, &owner.sub)
                 .await?
@@ -732,6 +810,7 @@ impl Assistant {
         conversation_id: Option<&str>,
         text: &str,
         key: Option<String>,
+        document: Option<&str>,
     ) -> Result<Claim, ChatError> {
         let inner = &self.inner;
         let ctx = Ctx {
@@ -743,6 +822,11 @@ impl Assistant {
         };
         let conversation_id = conversation_id.map_or_else(|| ctx.ids.new_id(), str::to_owned);
         let source = if key.is_some() { "bot" } else { "dashboard" };
+        let mut input = json!({"conversation_id": conversation_id, "text": text,
+            "source": source});
+        if let Some(file) = document {
+            input["document"] = json!(file);
+        }
         let claim = inner
             .runs
             .start_claimed(
@@ -753,8 +837,7 @@ impl Assistant {
                         pack: "assistant".to_owned(),
                         config_hash: inner.hash.0.clone(),
                         code_version: env!("CARGO_PKG_VERSION").to_owned(),
-                        input: json!({"conversation_id": conversation_id, "text": text,
-                            "source": source}),
+                        input,
                         max_turns: MAX_MODEL_CALLS,
                         budget_usd_micros: 0,
                     },
@@ -987,7 +1070,7 @@ mod tests {
     async fn a_run_ended_under_its_worker_files_nothing() {
         let dir = tempfile::tempdir().unwrap();
         let (a, pool, owner) = assistant(dir.path()).await;
-        let Claim::New(lease) = a.start(&owner, None, "salam", None).await.unwrap() else {
+        let Claim::New(lease) = a.start(&owner, None, "salam", None, None).await.unwrap() else {
             panic!("not claimed");
         };
         let run = a.inner.runs.get(&lease.run_id).await.unwrap().unwrap();
@@ -1025,7 +1108,7 @@ mod tests {
     async fn settle_run_twice_at_once_files_once() {
         let dir = tempfile::tempdir().unwrap();
         let (a, pool, owner) = assistant(dir.path()).await;
-        let Claim::New(lease) = a.start(&owner, None, "salam", None).await.unwrap() else {
+        let Claim::New(lease) = a.start(&owner, None, "salam", None, None).await.unwrap() else {
             panic!("not claimed");
         };
         let journal = &a.inner.chat.journal;

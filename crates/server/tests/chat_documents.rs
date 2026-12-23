@@ -1,0 +1,328 @@
+//! A document attached to a question in the assistant chat.
+
+#[path = "../../docs/tests/support/mod.rs"]
+mod support;
+
+use axum::{
+    Router,
+    body::Body,
+    http::{Request, StatusCode, header},
+};
+use http_body_util::BodyExt;
+use karb_core::{
+    auth::{Actor, create_user},
+    capability::{AiResponse, CapabilityError, FakeAi},
+    config::Config,
+    ctx::Ctx,
+    module::Capabilities,
+    site::SiteModule,
+    storage::{Kind, SITE_SUBJECT},
+};
+use karb_docs::sandbox::{CHILD_COMMAND, Sandbox};
+use karb_server::app::{AppState, build_app_with};
+use serde_json::{Value, json};
+use std::sync::Arc;
+use tower::ServiceExt;
+
+struct T {
+    app: Router,
+    state: AppState,
+    ai: Arc<FakeAi>,
+    cookie: String,
+    owner: Actor,
+    password: String,
+    _dir: tempfile::TempDir,
+}
+
+async fn call(
+    app: &Router,
+    method: &str,
+    uri: &str,
+    cookie: &str,
+    body: Value,
+) -> (StatusCode, Value) {
+    let req = Request::builder()
+        .method(method)
+        .uri(uri)
+        .header(header::CONTENT_TYPE, "application/json")
+        .header(header::COOKIE, cookie)
+        .body(Body::from(body.to_string()))
+        .unwrap();
+    let res = app.clone().oneshot(req).await.unwrap();
+    let status = res.status();
+    let bytes = res.into_body().collect().await.unwrap().to_bytes();
+    (
+        status,
+        serde_json::from_slice(&bytes).unwrap_or(Value::Null),
+    )
+}
+
+async fn login(app: &Router, username: &str, password: &str) -> String {
+    let body = json!({"username": username, "password": password}).to_string();
+    let req = Request::post("/v1/auth/login")
+        .header(header::CONTENT_TYPE, "application/json")
+        .body(Body::from(body))
+        .unwrap();
+    let res = app.clone().oneshot(req).await.unwrap();
+    let cookie = res.headers()[header::SET_COOKIE].to_str().unwrap();
+    cookie.split(';').next().unwrap().to_owned()
+}
+
+/// A site with the assistant's switch as `on`, its owner signed in.
+async fn site(on: bool, script: Vec<Result<AiResponse, CapabilityError>>) -> T {
+    let dir = tempfile::tempdir().unwrap();
+    let ai = Arc::new(FakeAi::default());
+    ai.script.lock().unwrap().extend(script);
+    let caps = Capabilities::default().with_ai(ai.clone());
+    let (app, state) = build_app_with(
+        Config::minimal(dir.path()),
+        vec![Box::new(SiteModule)],
+        caps,
+    )
+    .await
+    .unwrap();
+    // The test program is not `karb`: the reader is started from the binary.
+    let readers = Sandbox::new(assert_cmd::cargo::cargo_bin("karb"), &[CHILD_COMMAND]);
+    assert!(state.readers.set(Box::leak(Box::new(readers))).is_ok());
+    let password = format!("p{}-documents", std::process::id());
+    let owner = create_user(&state.pool, "owner", &password, "admin")
+        .await
+        .unwrap();
+    let cookie = login(&app, "owner", &password).await;
+    if on {
+        let ctx = Ctx::system(owner.clone());
+        state
+            .commands
+            .run(&ctx, "engine.assistant.set", json!({"on": true}))
+            .await
+            .unwrap();
+    }
+    T {
+        app,
+        state,
+        ai,
+        cookie,
+        owner,
+        password,
+        _dir: dir,
+    }
+}
+
+impl T {
+    async fn store(&self, subject: &str, name: &str, bytes: &[u8]) -> String {
+        let ctx = Ctx::system(self.owner.clone());
+        self.state
+            .files
+            .storage
+            .put_small(
+                &ctx,
+                subject,
+                Kind::File,
+                name,
+                "application/octet-stream",
+                bytes.to_vec(),
+            )
+            .await
+            .unwrap()
+            .id
+    }
+
+    async fn chat(&self, body: Value) -> (StatusCode, Value) {
+        call(&self.app, "POST", "/v1/agent/chat", &self.cookie, body).await
+    }
+
+    async fn info(&self, cookie: &str) -> Value {
+        call(&self.app, "GET", "/v1/site/info", cookie, Value::Null)
+            .await
+            .1
+    }
+
+    async fn runs(&self) -> i64 {
+        sqlx::query_scalar("SELECT COUNT(*) FROM engine_run")
+            .fetch_one(&self.state.pool)
+            .await
+            .unwrap()
+    }
+
+    fn calls(&self) -> usize {
+        self.ai.seen.lock().unwrap().len()
+    }
+}
+
+fn says(text: &str) -> Result<AiResponse, CapabilityError> {
+    Ok(AiResponse {
+        content: text.into(),
+        tool_calls: vec![],
+        usage: None,
+    })
+}
+
+#[tokio::test]
+async fn with_the_switch_off_there_is_no_button_and_no_document() {
+    let t = site(false, vec![]).await;
+    assert_eq!(t.info(&t.cookie).await["documents"], false);
+    let file = t.store(SITE_SUBJECT, "a.txt", b"words").await;
+    for views in [false, true] {
+        let (status, body) = t
+            .chat(json!({"text": "بخوان", "document": file, "views": views}))
+            .await;
+        assert_eq!(status, StatusCode::CONFLICT, "{body}");
+        assert_eq!(body["code"], "agent.documents_off");
+    }
+    assert_eq!((t.calls(), t.runs().await), (0, 0));
+}
+
+#[tokio::test]
+async fn a_stored_file_is_read_into_one_turn() {
+    let t = site(true, vec![says("خواندم.")]).await;
+    assert_eq!(t.info(&t.cookie).await["documents"], true);
+    let file = t
+        .store(SITE_SUBJECT, "quote.txt", b"CANARY-DOC total 500")
+        .await;
+    // The assistant screen asks for views: a document turn still takes the
+    // engine's path.
+    let (status, body) = t
+        .chat(json!({"text": "خلاصه کن", "document": file, "views": true}))
+        .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["reply"], "خواندم.");
+    assert_eq!(
+        body["document"],
+        json!({"truncated": false, "chars": 20, "pages_read": null, "pages_total": null})
+    );
+    assert_eq!(t.runs().await, 1);
+    let told = serde_json::to_string(&t.ai.seen.lock().unwrap()[0]).unwrap();
+    assert!(told.contains("CANARY-DOC"), "{told}");
+
+    let id = body["conversation_id"].as_str().unwrap();
+    let uri = format!("/v1/agent/conversations/{id}");
+    let (_, history) = call(&t.app, "GET", &uri, &t.cookie, Value::Null).await;
+    assert_eq!(history["messages"][0]["content"], "خلاصه کن");
+    assert!(!history.to_string().contains("CANARY-DOC"), "{history}");
+}
+
+#[tokio::test]
+async fn a_pdf_is_read_and_a_cut_file_says_which_part() {
+    let t = site(true, vec![says("باشه"), says("باشه")]).await;
+    let page = vec![vec![("P", 100.0), ("a", 105.0), ("i", 110.0), ("d", 115.0)]];
+    let pdf = t
+        .store(
+            SITE_SUBJECT,
+            "bill.pdf",
+            &support::pdf(&[page.clone(), page]),
+        )
+        .await;
+    let (status, body) = t.chat(json!({"text": "بخوان", "document": pdf})).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(
+        body["document"],
+        json!({"truncated": false, "chars": 9, "pages_read": 2, "pages_total": 2})
+    );
+    let long = "a ".repeat(karb_engine::MAX_DOCUMENT_CHARS);
+    let long = t.store(SITE_SUBJECT, "long.txt", long.as_bytes()).await;
+    let (status, body) = t.chat(json!({"text": "بخوان", "document": long})).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["document"]["truncated"], true);
+    assert!(body["document"]["chars"].as_u64().unwrap() <= karb_engine::MAX_DOCUMENT_CHARS as u64);
+}
+
+#[tokio::test]
+async fn a_file_that_cannot_be_read_asks_no_model() {
+    let t = site(true, vec![]).await;
+    let (status, body) = t.chat(json!({"text": "بخوان", "document": "nope"})).await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "{body}");
+    assert_eq!(body["code"], "storage.not_found");
+    let odd = t.store(SITE_SUBJECT, "a.bin", &[0, 1, 2, 3]).await;
+    let (status, body) = t.chat(json!({"text": "بخوان", "document": odd})).await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{body}");
+    assert_eq!(body["code"], "document.unsupported");
+    let broken = t
+        .store(SITE_SUBJECT, "a.pdf", b"%PDF-1.5\nCANARY-DOC")
+        .await;
+    let (status, body) = t.chat(json!({"text": "بخوان", "document": broken})).await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{body}");
+    assert_eq!(body["code"], "document.unreadable");
+    assert!(!body.to_string().contains("CANARY-DOC"), "{body}");
+    // Larger than the reader takes: said as such, before it is fetched.
+    let large = t.store(SITE_SUBJECT, "big.txt", b"words").await;
+    sqlx::query("UPDATE storage_object SET size_bytes = 30000000 WHERE id = ?")
+        .bind(&large)
+        .execute(&t.state.pool)
+        .await
+        .unwrap();
+    let (status, body) = t.chat(json!({"text": "بخوان", "document": large})).await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{body}");
+    assert_eq!(body["code"], "document.too_large");
+    assert_eq!((t.calls(), t.runs().await), (0, 0));
+}
+
+#[tokio::test]
+async fn a_person_who_may_not_read_files_attaches_none() {
+    let t = site(true, vec![]).await;
+    let file = t.store(SITE_SUBJECT, "a.txt", b"words").await;
+    sqlx::query(
+        "INSERT INTO roles (id, name, perms) VALUES ('r-talk', 'talker', '[\"agent:chat\"]')",
+    )
+    .execute(&t.state.pool)
+    .await
+    .unwrap();
+    create_user(&t.state.pool, "talker", &t.password, "talker")
+        .await
+        .unwrap();
+    let talker = login(&t.app, "talker", &t.password).await;
+    assert_eq!(t.info(&talker).await["documents"], false);
+    let (status, body) = call(
+        &t.app,
+        "POST",
+        "/v1/agent/chat",
+        &talker,
+        json!({"text": "بخوان", "document": file}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
+    assert_eq!(body["code"], "auth.forbidden");
+    assert_eq!(t.calls(), 0);
+}
+
+/// What the subscriber wrote, shared with the test.
+#[derive(Clone, Default)]
+struct Log(Arc<std::sync::Mutex<Vec<u8>>>);
+
+impl std::io::Write for Log {
+    fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+        self.0.lock().unwrap().extend_from_slice(buf);
+        Ok(buf.len())
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
+#[tokio::test]
+async fn neither_the_log_nor_an_error_carries_the_text() {
+    let down = Err(CapabilityError::Unavailable("down".into()));
+    let t = site(true, vec![says("باشه"), down]).await;
+    let file = t
+        .store(SITE_SUBJECT, "NAME-CANARY.txt", b"CANARY-DOC")
+        .await;
+    let log = Log::default();
+    let writer = log.clone();
+    let subscriber = tracing_subscriber::fmt()
+        .with_ansi(false)
+        .with_max_level(tracing::Level::TRACE)
+        .with_writer(move || writer.clone())
+        .finish();
+    let _second = tracing::Dispatch::new(tracing_subscriber::registry());
+    let _capture = tracing::subscriber::set_default(subscriber);
+    tracing::callsite::rebuild_interest_cache();
+    let body = json!({"text": "بخوان", "document": file});
+    let (status, answer) = t.chat(body.clone()).await;
+    assert_eq!(status, StatusCode::OK, "{answer}");
+    let (status, error) = t.chat(body).await;
+    assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE, "{error}");
+    assert!(!error.to_string().contains("CANARY"), "{error}");
+    let written = String::from_utf8(log.0.lock().unwrap().clone()).unwrap();
+    assert!(!written.is_empty());
+    assert!(!written.contains("CANARY-DOC"), "{written}");
+}

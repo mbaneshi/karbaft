@@ -6,10 +6,15 @@ vi.mock('$lib/api/agent', async (orig) => ({ ...(await orig<typeof import('$lib/
 const reads = vi.hoisted(() => ({ item: vi.fn(), records: vi.fn(), items: vi.fn() }));
 vi.mock('$lib/view/apiReads', () => ({ apiReads: () => reads }));
 
+vi.mock('$lib/api/site', () => ({ siteInfo: vi.fn() }));
+vi.mock('$lib/api/storage', async (orig) => ({ ...(await orig<typeof import('$lib/api/storage')>()), uploadFile: vi.fn() }));
+
 import * as api from '$lib/api/agent';
+import { siteInfo } from '$lib/api/site';
+import { uploadFile } from '$lib/api/storage';
 import { Problem } from '$lib/api';
 import type { ViewNode } from '$lib/api/views';
-import { AGENT, viewNth } from '$lib/messages/agent';
+import { AGENT, attachedName, readPages, viewNth } from '$lib/messages/agent';
 import { settle } from '$lib/testing/drawing';
 import { VIEWS } from '$lib/view/registry';
 import Conversation from './Conversation.svelte';
@@ -26,6 +31,7 @@ beforeEach(() => {
 	vi.resetAllMocks();
 	sessionStorage.clear();
 	reads.item.mockResolvedValue({ visitors: 7 });
+	vi.mocked(siteInfo).mockResolvedValue({ site_name: 's', operator_name: 'o', bale_bot: false });
 });
 
 async function say(text: string) {
@@ -54,6 +60,46 @@ describe('conversation pattern', () => {
 		await screen.findByText('سلام');
 		const msg = entry.operations!.errors.find((e) => e.code === 'agent.unavailable')!.message;
 		expect(await screen.findByText(msg)).toBeInTheDocument();
+	});
+
+	it('offers no document while the site does not take them', async () => {
+		render(Conversation, { idPrefix: 't' });
+		await settle();
+		expect(screen.queryByRole('group', { name: AGENT.attach })).toBeNull();
+	});
+
+	async function attach() {
+		vi.mocked(siteInfo).mockResolvedValue({ site_name: 's', operator_name: 'o', bale_bot: false, documents: true });
+		vi.mocked(uploadFile).mockResolvedValue({ id: 'f1' } as Awaited<ReturnType<typeof uploadFile>>);
+		const { container } = render(Conversation, { idPrefix: 't' });
+		await screen.findByRole('group', { name: AGENT.attach });
+		const input = container.querySelector('input[type="file"]')!;
+		await fireEvent.change(input, { target: { files: [new File(['x'], 'offer.pdf', { type: 'application/pdf' })] } });
+		await screen.findByRole('button', { name: `${AGENT.detach}: offer.pdf` });
+	}
+
+	it('sends an attached document by its file id and says which pages were read', async () => {
+		vi.mocked(api.chat).mockResolvedValue({
+			conversation_id: 'k1',
+			reply: 'خواندم.',
+			changeset_id: null,
+			document: { truncated: true, chars: 30000, pages_read: 12, pages_total: 80 }
+		});
+		await attach();
+		await say('خلاصه کن');
+		await waitFor(() => expect(api.chat).toHaveBeenCalledWith('خلاصه کن', null, null, { document: 'f1' }));
+		expect(await screen.findByText(readPages(12, 80))).toBeInTheDocument();
+		expect(screen.getByText(attachedName('offer.pdf'))).toBeInTheDocument();
+		// One message only carries it.
+		expect(screen.queryByRole('button', { name: `${AGENT.detach}: offer.pdf` })).toBeNull();
+	});
+
+	it('keeps the document when the turn is refused', async () => {
+		vi.mocked(api.chat).mockRejectedValue(new Problem({ status: 422, title: 'x', detail: 'x', code: 'document.protected' }));
+		await attach();
+		await say('خلاصه کن');
+		expect(await screen.findByText(entry.operations!.errors.find((e) => e.code === 'document.protected')!.message)).toBeInTheDocument();
+		expect(screen.getByRole('button', { name: `${AGENT.detach}: offer.pdf` })).toBeInTheDocument();
 	});
 
 	it('the panel variant scrolls its messages inside the panel', () => {

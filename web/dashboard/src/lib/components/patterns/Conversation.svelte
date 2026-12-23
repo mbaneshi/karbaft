@@ -1,14 +1,17 @@
 <script lang="ts">
 	import { onMount, tick } from 'svelte';
 	import { chat, conversation } from '$lib/api/agent';
+	import { siteInfo } from '$lib/api/site';
+	import { uploadFile } from '$lib/api/storage';
 	import { NETWORK_ERROR, Problem } from '$lib/api';
 	import Button from '../Button.svelte';
 	import EmptyState from '../EmptyState.svelte';
 	import ErrorPanel from '../ErrorPanel.svelte';
 	import Field from '../Field.svelte';
-	import { AGENT, AGENT_EXAMPLES, useExampleLabel, viewNth } from '$lib/messages/agent';
+	import FilePicker from '../FilePicker.svelte';
+	import { AGENT, AGENT_EXAMPLES, attachedName, readPages, readStart, useExampleLabel, viewNth } from '$lib/messages/agent';
 	import { problemMessage } from '$lib/messages';
-	import type { ChatContext, ChatMessage } from '$lib/types';
+	import type { ChatContext, ChatMessage, ChatReply } from '$lib/types';
 	import AnswerView from '$lib/view/AnswerView.svelte';
 
 	/**
@@ -19,7 +22,8 @@
 	 * the screen decides where the proposal is shown. Used by the assistant
 	 * screen and by the page editor (with the page as `context`). With `views`
 	 * a turn says it can draw a view, and a reply that carries one gets it
-	 * under its text (catalog pattern `answer-view`).
+	 * under its text (catalog pattern `answer-view`). Where the server says so
+	 * (`documents` of site info), one document can go with a message.
 	 */
 	let {
 		idPrefix = 'agent',
@@ -61,11 +65,25 @@
 
 	// The props seed the state once; the conversation owns it afterwards.
 	// svelte-ignore state_referenced_locally
-	let messages = $state<ChatMessage[]>([...initial]);
+	let messages = $state<Shown[]>([...initial]);
 	let text = $state('');
 	// svelte-ignore state_referenced_locally
 	let failure = $state(error);
 	let conversationId = $state<string | null>(null);
+	/** The server takes a document from this person on this site. */
+	let documents = $state(false);
+	let attached = $state<{ id: string; name: string } | null>(null);
+	let attaching = $state(false);
+
+	/** A message, with what this screen alone knows about its document. */
+	type Shown = ChatMessage & { file?: string; note?: string };
+
+	/** The line under an answer whose document was not read whole. */
+	function partRead(read: ChatReply['document']) {
+		if (!read?.truncated) return undefined;
+		const { pages_read: n, pages_total: total, chars } = read;
+		return n !== null && total !== null && n < total ? readPages(n, total) : readStart(chars);
+	}
 
 	const visible = $derived(messages.filter((m) => m.content !== '' || (views && !!m.view)));
 	/** The newest answer with a view draws by itself; an older one reads when the person asks. */
@@ -81,7 +99,30 @@
 	const message = (e: unknown) => (e instanceof Problem ? problemMessage(e) : NETWORK_ERROR);
 	const boxId = $derived(`${idPrefix}-message`);
 
+	async function offerDocuments() {
+		try {
+			documents = (await siteInfo()).documents === true;
+		} catch {
+			documents = false;
+		}
+	}
+
+	async function attach(file: File | null) {
+		if (!file) return;
+		attaching = true;
+		failure = '';
+		try {
+			const stored = await uploadFile(file);
+			attached = { id: stored.id, name: file.name };
+		} catch (e) {
+			failure = message(e);
+		} finally {
+			attaching = false;
+		}
+	}
+
 	onMount(async () => {
+		void offerDocuments();
 		const id = storageKey ? sessionStorage.getItem(storageKey) : null;
 		if (!id) return;
 		try {
@@ -95,19 +136,25 @@
 
 	async function send() {
 		const t = text.trim();
-		if (!t || busy) return;
+		if (!t || busy || attaching) return;
 		busy = true;
 		failure = '';
-		messages = [...messages, { role: 'user', content: t }];
+		const sent = attached;
+		messages = [...messages, { role: 'user', content: t, ...(sent ? { file: sent.name } : {}) }];
 		text = '';
+		attached = null;
 		try {
-			const r = views ? await chat(t, conversationId, context, { views: true }) : await chat(t, conversationId, context);
+			const options = { ...(views ? { views: true } : {}), ...(sent ? { document: sent.id } : {}) };
+			const r = views || sent ? await chat(t, conversationId, context, options) : await chat(t, conversationId, context);
 			conversationId = r.conversation_id;
 			if (storageKey) sessionStorage.setItem(storageKey, r.conversation_id);
-			messages = [...messages, { role: 'assistant', content: r.reply, ...(r.view ? { view: r.view } : {}) }];
+			const note = partRead(r.document);
+			messages = [...messages, { role: 'assistant', content: r.reply, ...(r.view ? { view: r.view } : {}), ...(note ? { note } : {}) }];
 			if (r.changeset_id) await onproposal?.(r.changeset_id);
 		} catch (e) {
 			failure = message(e);
+			// A refused turn keeps its document, so it need not be chosen again.
+			attached = sent;
 		} finally {
 			busy = false;
 		}
@@ -131,6 +178,7 @@
 		if (storageKey) sessionStorage.removeItem(storageKey);
 		conversationId = null;
 		messages = [];
+		attached = null;
 		failure = '';
 	}
 </script>
@@ -153,6 +201,8 @@
 				<li class={m.role === 'user' ? 'user' : 'assistant'} class:wide={views && !!m.view}>
 					<span class="who">{m.role === 'user' ? AGENT.you : AGENT.assistant}</span>
 					{#if m.content !== ''}<div class="bubble" dir="auto">{m.content}</div>{/if}
+					{#if m.file}<span class="who">{attachedName(m.file)}</span>{/if}
+					{#if m.note}<span class="who" role="note">{m.note}</span>{/if}
 					{#if views && m.view}
 						<div class="view"><AnswerView root={m.view} open={i === newest} label={viewNames[i]} /></div>
 					{/if}
@@ -186,8 +236,25 @@
 			></textarea>
 		{/snippet}
 	</Field>
+	{#if documents}
+		<FilePicker
+			id="{idPrefix}-document"
+			label={AGENT.attach}
+			accept=".pdf,.docx,.xlsx,.txt,.csv,.tsv,.md"
+			hint={AGENT.attachNotice}
+			disabled={busy || attaching || !!attached}
+			onpick={attach}
+		/>
+		{#if attaching}<p class="thinking" role="status">{AGENT.attaching}</p>{/if}
+		{#if attached}
+			<div class="attached">
+				<bdi>{attached.name}</bdi>
+				<Button variant="secondary" aria-label="{AGENT.detach}: {attached.name}" disabled={busy} onclick={() => (attached = null)}>{AGENT.detach}</Button>
+			</div>
+		{/if}
+	{/if}
 	<div class="send">
-		<Button type="submit" variant="primary" icon="arrow-forward" loading={busy}>{AGENT.send}</Button>
+		<Button type="submit" variant="primary" icon="arrow-forward" disabled={attaching} loading={busy}>{AGENT.send}</Button>
 	</div>
 </form>
 
@@ -280,6 +347,15 @@
 	textarea.kit-input {
 		padding-block: 0.5rem;
 		resize: vertical;
+	}
+	.attached {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: space-between;
+		gap: var(--space-gap-inline);
+		margin-block-end: var(--space-gap-stack);
+		overflow-wrap: anywhere;
 	}
 	.send {
 		display: flex;
