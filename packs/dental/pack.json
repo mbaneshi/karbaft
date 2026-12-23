@@ -13,7 +13,7 @@
     "look": "soft",
     "type_pair": "lalezar-vazirmatn",
     "roundness": "round",
-    "density": "compact",
+    "density": "comfortable",
     "motion": "subtle",
     "derivation_version": 1,
     "scales": {
@@ -65,7 +65,7 @@
     "name": "{{business_name|مطب دندانپزشکی دکتر نمونه}}",
     "tagline": "{{tagline|معاینه و درمان دندان}}",
     "primary_color": "#0E6E6E",
-    "show_tagline": true
+    "show_tagline": false
   },
   "phone": {
     "fold_menu": true
@@ -121,11 +121,22 @@
       "doc": {
         "sections": [
           {
-            "band": "brand",
-            "width": "full",
+            "spacing": "tight",
             "blocks": [
               {
-                "id": "t19",
+                "id": "open-art-phone",
+                "type": "image",
+                "props": {
+                  "image_src": "/static/drawings/room-tooth-still.svg",
+                  "image_alt": "نقاشی اتاق درمان روشن با یونیت دندان‌پزشکی"
+                },
+                "variant": "contained",
+                "style": {
+                  "hide_from": "tablet"
+                }
+              },
+              {
+                "id": "open-grid",
                 "type": "grid",
                 "props": {},
                 "style": {
@@ -138,7 +149,7 @@
                 },
                 "children": [
                   {
-                    "id": "t16",
+                    "id": "open-words",
                     "type": "stack",
                     "props": {},
                     "style": {
@@ -147,49 +158,36 @@
                     },
                     "children": [
                       {
-                        "id": "t1",
+                        "id": "open-h",
                         "type": "heading",
                         "props": {
-                          "text": "{{tagline|معاینه و درمان دندان}}",
+                          "text": "{{business_name|مطب دندانپزشکی دکتر نمونه}}",
                           "level": 1
                         },
                         "style": {
-                          "enter": "rise"
+                          "size": "2xl"
                         }
                       },
                       {
-                        "id": "t2",
+                        "id": "open-p",
                         "type": "paragraph",
                         "props": {
-                          "text": "{{business_name|مطب دندانپزشکی دکتر نمونه}}"
-                        },
-                        "style": {
-                          "enter": "rise"
+                          "text": "دندانپزشکی در {{city|شهر شما}}؛ نوبت را آنلاین بگیرید."
                         },
                         "variant": "lead"
                       },
                       {
-                        "id": "facts",
-                        "type": "text",
-                        "props": {
-                          "markdown": "**کجا** {{address|خیابان نمونه، ساختمان پزشکان نمونه، طبقهٔ ۲ (نشانی نمونه)}}\n\n**کی** {{hours|شنبه تا چهارشنبه ۹ تا ۱۳ و ۱۶ تا ۲۰ (نمونه)}}\n\n**چطور** نوبت را آنلاین بگیرید."
-                        },
-                        "style": {
-                          "enter": "rise"
-                        }
-                      },
-                      {
-                        "id": "t14",
+                        "id": "open-btns",
                         "type": "stack",
                         "props": {},
                         "style": {
                           "direction": "row",
                           "gap": "s",
-                          "enter": "rise"
+                          "align": "center"
                         },
                         "children": [
                           {
-                            "id": "t12",
+                            "id": "open-b1",
                             "type": "button",
                             "props": {
                               "label": "نوبت آنلاین",
@@ -198,7 +196,7 @@
                             }
                           },
                           {
-                            "id": "t13",
+                            "id": "open-b2",
                             "type": "button",
                             "props": {
                               "label": "تماس",
@@ -207,29 +205,56 @@
                             }
                           }
                         ]
+                      },
+                      {
+                        "id": "open-permit",
+                        "type": "box",
+                        "props": {},
+                        "style": {
+                          "surface": "muted",
+                          "pad": "l",
+                          "radius": "card"
+                        },
+                        "children": [
+                          {
+                            "id": "open-permit-h",
+                            "type": "heading",
+                            "props": {
+                              "text": "ساعت کاری",
+                              "level": 2
+                            },
+                            "style": {
+                              "size": "lg"
+                            }
+                          },
+                          {
+                            "id": "open-facts",
+                            "type": "facts",
+                            "variant": "rows",
+                            "props": {
+                              "items": [
+                                {
+                                  "term": "ساعت",
+                                  "value": "{{hours|شنبه تا چهارشنبه ۹ تا ۱۳ و ۱۶ تا ۲۰ (نمونه)}}"
+                                }
+                              ]
+                            }
+                          }
+                        ]
                       }
                     ]
                   },
                   {
-                    "id": "t18",
-                    "type": "box",
-                    "props": {},
-                    "style": {
-                      "surface": "muted",
-                      "pad": "m",
-                      "radius": "card"
+                    "id": "open-art",
+                    "type": "image",
+                    "props": {
+                      "image_src": "/static/drawings/room-tooth-still.svg",
+                      "image_alt": "نقاشی اتاق درمان روشن با یونیت دندان‌پزشکی"
                     },
-                    "children": [
-                      {
-                        "id": "t17",
-                        "type": "image",
-                        "props": {
-                          "image_src": "/static/drawings/hero-tooth.svg",
-                          "image_alt": "نقاشی یک دندان"
-                        },
-                        "variant": "contained"
-                      }
-                    ]
+                    "variant": "contained",
+                    "style": {
+                      "hide_below": "tablet"
+                    }
                   }
                 ]
               }
@@ -262,8 +287,8 @@
                     "id": "t21",
                     "type": "image",
                     "props": {
-                      "image_src": "/static/drawings/room-tooth-still.svg",
-                      "image_alt": "نقاشی اتاق مطب"
+                      "image_src": "/static/drawings/treat-exam-still.svg",
+                      "image_alt": "نقاشی ابزار معاینهٔ دندان"
                     },
                     "variant": "contained"
                   },
