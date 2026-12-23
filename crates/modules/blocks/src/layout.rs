@@ -139,7 +139,7 @@ pub(crate) fn defs() -> Vec<BlockDef> {
                 ),
             ])),
             container(&[
-                "surface", "pad", "radius", "height", "scrim", "gap", "align", "justify",
+                "surface", "pad", "radius", "height", "scrim", "shadow", "gap", "align", "justify",
             ]),
         ),
         def(
