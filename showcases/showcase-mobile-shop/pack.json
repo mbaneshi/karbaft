@@ -461,6 +461,15 @@
                 "variant": "lead"
               },
               {
+                "id": "goods-prices",
+                "type": "shop_products",
+                "props": {
+                  "title": "چند گوشی و قیمتشان (نمونه)",
+                  "category": "phones",
+                  "limit": 2
+                }
+              },
+              {
                 "id": "t90",
                 "type": "grid",
                 "props": {},
@@ -1501,7 +1510,12 @@
         "category": "@phones",
         "price_rial": 125000000,
         "in_stock": true,
-        "photos": [],
+        "photos": [
+          {
+            "image": "media/g0.jpg",
+            "alt": "نقاشی یک گوشی نو"
+          }
+        ],
         "description": "گوشی اقتصادی با صفحه‌نمایش امولد و شارژ سریع ۳۳ وات.",
         "attributes": [
           {
@@ -1542,7 +1556,12 @@
         "category": "@phones",
         "price_rial": 225000000,
         "in_stock": true,
-        "photos": [],
+        "photos": [
+          {
+            "image": "media/g0.jpg",
+            "alt": "نقاشی یک گوشی نو"
+          }
+        ],
         "description": "پردازندهٔ پرقدرت برای بازی و صفحه‌نمایش ۱۲۰ هرتزی.",
         "attributes": [
           {
