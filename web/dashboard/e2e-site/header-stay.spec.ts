@@ -128,6 +128,21 @@ for (const header_variant of ['bar', 'centered'] as const)
 					const box = (await last.boundingBox())!;
 					expect(box.x, `${width}`).toBeGreaterThanOrEqual(0);
 					expect(box.x + box.width, `${width}`).toBeLessThanOrEqual(width);
+					// Tabbing through the row, no focused link lies under the pinned button.
+					await page.locator('.site-nav a.brand').first().focus();
+					for (let i = 0; i < longMenu.length; i++) {
+						await page.keyboard.press('Tab');
+						const hidden = await page.evaluate(() => {
+							const link = document.activeElement as HTMLElement;
+							if (!link.closest('.site-nav') || link.matches('.btn')) return null;
+							const b = [...document.querySelectorAll<HTMLElement>('.site-nav .btn:not(.mode-switch)')]
+								.find((e) => e.offsetParent)!
+								.getBoundingClientRect();
+							const l = link.getBoundingClientRect();
+							return l.left < b.right - 1 && l.right > b.left + 1 ? link.textContent : null;
+						});
+						expect(hidden, `${width}`).toBeNull();
+					}
 					await context.close();
 				}
 			} finally {
