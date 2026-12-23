@@ -86,8 +86,9 @@ pub enum Delivery {
     Send,
     /// Not before this time. No attempt is counted.
     Later(DateTime<Utc>),
-    /// Never: the row becomes `failed` with this reason, which the owner
-    /// reads in the failed messages. It holds no personal data.
+    /// Never. A deliberate stop, not a failure: the row is listed with this
+    /// reason (no personal data), its text is emptied, and it counts toward
+    /// no failure and cannot be sent again.
     Drop(String),
 }
 
@@ -106,6 +107,10 @@ pub type DeliveryChecks = Vec<(String, Arc<dyn DeliveryCheck>)>;
 
 /// `last_error` of a message its module's check could not answer for.
 pub const CHECK_FAILED: &str = "delivery check failed";
+
+/// What `last_error` of a stopped row begins with. A stopped row has the
+/// status `failed`; this is what tells the two apart.
+pub const STOPPED: &str = "stopped: ";
 
 /// The answer of the module named in `id`; a message no module asked to
 /// check goes.
@@ -210,10 +215,10 @@ pub async fn run_due_checked(
                 }
                 Ok(Delivery::Drop(reason)) => {
                     sqlx::query(
-                        "UPDATE outbox SET status = 'failed', last_error = ?
+                        "UPDATE outbox SET status = 'failed', last_error = ?, body = ''
                          WHERE id = ? AND next_at = ?",
                     )
-                    .bind(truncate(&reason))
+                    .bind(truncate(&format!("{STOPPED}{reason}")))
                     .bind(&id)
                     .bind(&lease)
                     .execute(pool)
@@ -261,7 +266,11 @@ pub async fn run_due_checked(
                     }
                 }
             };
-            let error = result.as_ref().err().map(|e| truncate(&e.to_string()));
+            // A provider's own words never read as a stop.
+            let error = result
+                .as_ref()
+                .err()
+                .map(|e| truncate(e.to_string().trim_start_matches(STOPPED)));
             let q = match outcome {
                 Outcome::Sent => sqlx::query(
                     "UPDATE outbox SET status = 'sent', attempts = ?, sent_at = ?,
@@ -322,7 +331,8 @@ fn truncate(s: &str) -> String {
 /// owner can retry it (H0-9); the retention sweep empties it afterwards.
 pub const RETRY_DAYS: i64 = 7;
 
-/// One message that reached a terminal failure, as shown to the owner.
+/// One message that reached a terminal failure, or was stopped, as shown to
+/// the owner.
 /// Never the message text (it can name a lead, K6): only metadata, the
 /// recipient masked and the error with phone numbers, emails and cards
 /// replaced.
@@ -337,8 +347,10 @@ pub struct Failure {
     pub failed_at: String,
     pub attempts: i64,
     pub error: Option<String>,
-    /// False once retention removed the text: nothing is left to send.
+    /// False once the text is gone: nothing is left to send.
     pub retryable: bool,
+    /// Stopped on purpose by a delivery check: `error` is the reason.
+    pub stopped: bool,
 }
 
 fn mask(recipient: &str) -> String {
@@ -376,40 +388,49 @@ type FailureRow = (
     bool,
 );
 
-/// Failed messages, newest failure first, at most `limit`.
+/// Failed messages, newest failure first, then stopped ones, at most `limit`.
 pub async fn failures(pool: &SqlitePool, limit: i64) -> anyhow::Result<Vec<Failure>> {
     let rows: Vec<FailureRow> = sqlx::query_as(
         "SELECT id, channel, recipient, created_at, next_at, attempts, last_error,
                     body != ''
-             FROM outbox WHERE status = 'failed' ORDER BY next_at DESC, id DESC LIMIT ?",
+             FROM outbox WHERE status = 'failed'
+             ORDER BY instr(COALESCE(last_error, ''), ?) = 1, next_at DESC, id DESC LIMIT ?",
     )
+    .bind(STOPPED)
     .bind(limit)
     .fetch_all(pool)
     .await?;
     Ok(rows
         .into_iter()
         .map(
-            |(id, channel, recipient, created_at, failed_at, attempts, error, retryable)| Failure {
-                id,
-                channel,
-                error: error.map(|e| redact_error(&e, &recipient)),
-                recipient: mask(&recipient),
-                created_at,
-                failed_at,
-                attempts,
-                retryable,
+            |(id, channel, recipient, created_at, failed_at, attempts, error, retryable)| {
+                let stopped = error.as_deref().is_some_and(|e| e.starts_with(STOPPED));
+                Failure {
+                    id,
+                    channel,
+                    error: error.map(|e| redact_error(e.trim_start_matches(STOPPED), &recipient)),
+                    recipient: mask(&recipient),
+                    created_at,
+                    failed_at,
+                    attempts,
+                    retryable,
+                    stopped,
+                }
             },
         )
         .collect())
 }
 
-/// How many messages are failed (waiting for a retry or for nothing).
+/// How many messages are failed (waiting for a retry or for nothing); a
+/// stopped one is not.
 pub async fn failed_count(pool: &SqlitePool) -> anyhow::Result<i64> {
-    Ok(
-        sqlx::query_scalar("SELECT COUNT(*) FROM outbox WHERE status = 'failed'")
-            .fetch_one(pool)
-            .await?,
+    Ok(sqlx::query_scalar(
+        "SELECT COUNT(*) FROM outbox
+         WHERE status = 'failed' AND instr(COALESCE(last_error, ''), ?) != 1",
     )
+    .bind(STOPPED)
+    .fetch_one(pool)
+    .await?)
 }
 
 /// `outbox.retry`: puts one failed message back in the queue (K7). Audited;
@@ -443,18 +464,28 @@ impl Command for Retry {
     async fn execute(&self, ctx: &Ctx, input: RetryInput) -> Result<Value, CommandError> {
         let db = |e: sqlx::Error| CommandError::Other(e.into());
         let mut tx = self.pool.begin_with("BEGIN IMMEDIATE").await.map_err(db)?;
-        let row: Option<(String, String, i64, bool)> =
-            sqlx::query_as("SELECT status, channel, attempts, body != '' FROM outbox WHERE id = ?")
-                .bind(&input.id)
-                .fetch_optional(&mut *tx)
-                .await
-                .map_err(db)?;
-        let Some((status, channel, attempts, has_body)) = row else {
+        let row: Option<(String, String, i64, bool, bool)> = sqlx::query_as(
+            "SELECT status, channel, attempts, body != '',
+                    instr(COALESCE(last_error, ''), ?) = 1
+             FROM outbox WHERE id = ?",
+        )
+        .bind(STOPPED)
+        .bind(&input.id)
+        .fetch_optional(&mut *tx)
+        .await
+        .map_err(db)?;
+        let Some((status, channel, attempts, has_body, stopped)) = row else {
             return Err(CommandError::NotFound(format!(
                 "outbox message {}",
                 input.id
             )));
         };
+        if stopped {
+            return Err(CommandError::Invalid(FieldErrors::root(
+                "outbox.stopped",
+                "the message was stopped on purpose and is not sent".into(),
+            )));
+        }
         if status != "failed" {
             return Err(CommandError::Invalid(FieldErrors::root(
                 "outbox.not_failed",

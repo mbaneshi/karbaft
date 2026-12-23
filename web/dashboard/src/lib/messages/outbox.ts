@@ -19,6 +19,7 @@ export const OUTBOX = bilingual({
 	attempts: 'تلاش‌ها',
 	error: 'جزئیات خطا',
 	retry: 'ارسال دوباره',
+	stopped: 'به‌عمد فرستاده نشد؛ خطا نیست.',
 	retried: 'پیام دوباره در صف ارسال قرار گرفت.',
 	expired: 'متن پیام طبق سیاست نگهداری پاک شده و ارسال دوباره ممکن نیست.',
 	channels: {
@@ -29,5 +30,6 @@ export const OUTBOX = bilingual({
 /** Persian copy for the root error code of a refused retry. */
 export const OUTBOX_RETRY_ERRORS: Record<string, string> = bilingual({
 	'outbox.not_failed': 'این پیام دیگر ناموفق نیست.',
+	'outbox.stopped': 'این پیام به‌عمد متوقف شده و فرستاده نمی‌شود.',
 	'outbox.body_removed': 'متن پیام طبق سیاست نگهداری پاک شده و ارسال دوباره ممکن نیست.'
 }, EN_OUTBOX_RETRY_ERRORS);
