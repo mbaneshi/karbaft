@@ -157,7 +157,9 @@ async fn a_wrong_current_password_or_a_weak_new_one_changes_nothing() {
         .change_password(&pool, &user.sub, &OTHER, &SECOND, &here)
         .await;
     assert!(matches!(wrong, Err(AuthError::WrongPassword)), "{wrong:?}");
-    for (new, why) in [("short", "too short"), (&FIRST, "unchanged")] {
+    // Too short for any password rule, and made at run time like the others.
+    let short = made()[..5].to_string();
+    for (new, why) in [(&short, "too short"), (&FIRST, "unchanged")] {
         let weak = gate
             .change_password(&pool, &user.sub, &FIRST, new, &here)
             .await;
