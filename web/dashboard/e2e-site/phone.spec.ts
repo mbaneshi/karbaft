@@ -211,6 +211,29 @@ test('with the menu folded, the header is one row at 360 and nothing overflows',
 	await context.close();
 });
 
+/** The vertical centre of a box. */
+const mid = (b: { y: number; height: number }) => b.y + b.height / 2;
+
+test('the menu button and the header button share one centre, with a tall brand and with a long name', async ({ browser }) => {
+	await save('phone', { ...ON, fold_menu: true });
+	for (const css of [
+		'', // the brand as the theme draws it
+		'.site-nav .brand{font-size:1.9rem;line-height:1.7}', // a font whose line is taller than 44 px (law office, crafts)
+		'.site-nav .brand-name{white-space:normal;max-inline-size:8rem}' // a name on two lines
+	]) {
+		const { page, context } = await open(browser, '/');
+		if (css) await page.addStyleTag({ content: css });
+		const bar = await box(page, 'nav.site-nav');
+		const button = await box(page, '.fold-toggle');
+		const action = await box(page, 'nav.site-nav > .btn');
+		// The two buttons stand on one line: their centres are within a pixel of each other,
+		// and the menu button stays inside the header, above its 3 px line.
+		expect(Math.abs(mid(button) - mid(action)), css || 'plain').toBeLessThanOrEqual(1);
+		expect(button.y + button.height, css || 'plain').toBeLessThanOrEqual(bar.y + bar.height - 3 + 0.5);
+		await context.close();
+	}
+});
+
 for (const mode of ['light', 'dark'] as const)
 	test(`the menu opens and closes from the keyboard: ${mode}`, async ({ browser }) => {
 		const { page, context } = await open(browser, '/', 360, mode);
