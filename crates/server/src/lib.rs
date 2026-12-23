@@ -60,4 +60,5 @@ pub mod translations_view;
 pub mod views;
 pub mod whats_new;
 pub mod wording;
+#[cfg(feature = "work")]
 pub mod work_rules;

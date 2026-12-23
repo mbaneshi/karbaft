@@ -239,9 +239,12 @@ for (const mode of ['light', 'dark'] as const)
 		const { page, context } = await open(browser, '/', 360, mode);
 		const link = page.locator('.site-menu a').first();
 		await expect(link).toBeHidden();
+		const closed = await box(page, '.fold-toggle');
 		await toggle(page).focus();
 		await page.keyboard.press('Enter');
 		await expect(link).toBeVisible();
+		// The button stays where it was pressed: the open menu grows under it.
+		expect(Math.abs(mid(await box(page, '.fold-toggle')) - mid(closed))).toBeLessThanOrEqual(1);
 		// Name and state, as a screen reader gets them.
 		await expect(nav(page)).toMatchAriaSnapshot(`
 			- navigation "اصلی":

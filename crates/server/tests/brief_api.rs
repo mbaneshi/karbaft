@@ -24,6 +24,12 @@ use serde_json::{Value, json};
 use std::sync::Arc;
 use tower::ServiceExt;
 
+/// One password for the run, made here: no secret literal in the source.
+fn password() -> &'static str {
+    static PASSWORD: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    PASSWORD.get_or_init(|| format!("pw-{:016x}", rand::random::<u64>()))
+}
+
 const PHONE: &str = "09125550001";
 
 async fn setup(dir: &std::path::Path) -> (Router, AppState) {
@@ -32,7 +38,7 @@ async fn setup(dir: &std::path::Path) -> (Router, AppState) {
     let (app, state) = build_app_with(Config::minimal(dir), modules, Capabilities::default())
         .await
         .unwrap();
-    create_user(&state.pool, "owner", "pw-123456", "admin")
+    create_user(&state.pool, "owner", password(), "admin")
         .await
         .unwrap();
     sqlx::query(
@@ -41,7 +47,7 @@ async fn setup(dir: &std::path::Path) -> (Router, AppState) {
     .execute(&state.pool)
     .await
     .unwrap();
-    create_user(&state.pool, "editor", "pw-123456", "editor")
+    create_user(&state.pool, "editor", password(), "editor")
         .await
         .unwrap();
     (app, state)
@@ -54,7 +60,7 @@ async fn login(app: &Router, username: &str) -> String {
             Request::post("/v1/auth/login")
                 .header(header::CONTENT_TYPE, "application/json")
                 .body(Body::from(
-                    json!({"username": username, "password": "pw-123456"}).to_string(),
+                    json!({"username": username, "password": password()}).to_string(),
                 ))
                 .unwrap(),
         )
@@ -170,6 +176,35 @@ async fn needs_the_owner() {
     assert_eq!(get(&app, None).await.0, StatusCode::UNAUTHORIZED);
     let editor = login(&app, "editor").await;
     assert_eq!(get(&app, Some(&editor)).await.0, StatusCode::FORBIDDEN);
+}
+
+#[tokio::test]
+async fn no_right_to_the_source_shows_neither_count_nor_card() {
+    let dir = tempfile::tempdir().unwrap();
+    let (app, state) = setup(dir.path()).await;
+    with_cards(&state, &[PHONE]).await;
+    sqlx::query(
+        "INSERT INTO roles (id, name, perms) VALUES ('r-status', 'status', '[\"site:status\"]')",
+    )
+    .execute(&state.pool)
+    .await
+    .unwrap();
+    create_user(&state.pool, "status", password(), "status")
+        .await
+        .unwrap();
+    let cookie = login(&app, "status").await;
+    let (status, b) = get(&app, Some(&cookie)).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(b["waiting"], 0);
+    assert_eq!(b["lines"], json!([]));
+    assert_eq!(b["proposal"], Value::Null);
+
+    // The same day, the owner sees all three.
+    let cookie = login(&app, "owner").await;
+    let (_, b) = get(&app, Some(&cookie)).await;
+    assert_eq!(b["waiting"], 1);
+    assert_eq!(b["lines"].as_array().unwrap().len(), 2);
+    assert_eq!(b["proposal"]["phone"], PHONE);
 }
 
 #[tokio::test]

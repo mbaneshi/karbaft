@@ -25,6 +25,12 @@ use std::sync::Arc;
 use std::time::Duration;
 use tower::ServiceExt;
 
+/// One password for the run, made here: no secret literal in the source.
+fn password() -> &'static str {
+    static PASSWORD: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    PASSWORD.get_or_init(|| format!("pw-{:016x}", rand::random::<u64>()))
+}
+
 const PASS: &str = "4f1c9a7e2b8d40f6a1c3e5d7b9f02468";
 
 struct T {
@@ -46,7 +52,7 @@ async fn setup(switch: Option<&str>) -> T {
     let (app, state) = build_app_with(Config::minimal(dir.path()), modules, caps)
         .await
         .unwrap();
-    create_user(&state.pool, "admin", "pw-123456", "admin")
+    create_user(&state.pool, "admin", password(), "admin")
         .await
         .unwrap();
     T {
@@ -106,7 +112,7 @@ async fn every_door_answers_503_until_the_switch_is_gone() {
     let t = setup(None).await;
     std::fs::write(t.dir.path().join(FILE), PASS).unwrap();
     let (events, sessions) = (count(&t, "event_log").await, count(&t, "sessions").await);
-    let login = json!({"username": "admin", "password": "pw-123456"});
+    let login = json!({"username": "admin", "password": password()});
     for (method, uri) in [
         ("GET", "/"),
         ("GET", "/blog"),
@@ -180,7 +186,7 @@ async fn a_callback_while_closed_is_found_by_the_payment_check_after() {
         "POST",
         "/v1/auth/login",
         &[(HEADER, PASS)],
-        Some(json!({"username": "admin", "password": "pw-123456"})),
+        Some(json!({"username": "admin", "password": password()})),
     )
     .await;
     assert_eq!(status, StatusCode::NO_CONTENT);

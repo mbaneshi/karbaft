@@ -30,6 +30,7 @@
 use async_trait::async_trait;
 use chrono::{DateTime, Duration, Timelike, Utc};
 use chrono_tz::Tz;
+use karb_core::auth::Actor;
 use karb_core::clock::{Clock, to_db};
 use karb_core::command::{Autonomy, Command, CommandError};
 use karb_core::ctx::Ctx;
@@ -175,6 +176,20 @@ fn request_line(
         format!("{} {short}", fa(n)),
         path,
     )
+}
+
+/// Whether `actor` may read what the line for `path` counts. A line this list
+/// does not name is told to nobody: it gets its right here first.
+fn may_read(actor: &Actor, path: &str) -> bool {
+    match path {
+        "admin/e/lead?status=new" => actor.can("lead:read"),
+        "admin/e/shop_request?status=new" => actor.can("shop_request:read"),
+        "admin/appointments" => actor.can("booking:read"),
+        "admin/e/work_task" => actor.can("work_task:read"),
+        // Says only that something could not be counted.
+        "admin/" => true,
+        _ => false,
+    }
 }
 
 fn bookings_line(n: i64) -> Line {
@@ -579,12 +594,35 @@ impl SendBrief {
     }
 
     /// The lines a brief sent at `now` would hold, for the dashboard home:
-    /// each line's words and the dashboard path they are about. Writes
-    /// nothing and needs no channel.
-    pub(crate) async fn today(&self, now: DateTime<Utc>) -> Vec<(String, &'static str)> {
+    /// each line's words and the dashboard path they are about, and the
+    /// inbox's number. Only what `ctx.actor` may read is told or counted.
+    /// Writes nothing and needs no channel.
+    pub(crate) async fn today(
+        &self,
+        ctx: &Ctx,
+        now: DateTime<Utc>,
+    ) -> (Vec<(String, &'static str)>, u64) {
         let today = now.with_timezone(&self.tz).date_naive();
         let (lines, _) = self.lines(now, &today.format("%Y-%m-%d").to_string()).await;
-        lines.into_iter().map(|l| (l.text, l.path)).collect()
+
+        // A source that shows the reader no item gives them no number either.
+        let mut waiting = 0;
+        for source in &self.sources {
+            match source.waiting(ctx, 1).await {
+                Ok(items) if items.is_empty() => {}
+                Ok(_) => waiting += source.count().await.unwrap_or(0),
+                Err(_) => {}
+            }
+        }
+        let lines = lines
+            .into_iter()
+            .filter_map(|l| match l.path {
+                "admin/inbox" => (waiting > 0).then(|| inbox_line(waiting)),
+                path => may_read(&ctx.actor, path).then_some(l),
+            })
+            .map(|l| (l.text, l.path))
+            .collect();
+        (lines, waiting)
     }
 
     fn message(&self, lines: &[Line]) -> anyhow::Result<String> {
