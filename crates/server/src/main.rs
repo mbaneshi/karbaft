@@ -1107,6 +1107,7 @@ async fn pages_flatten(
     Ok(())
 }
 
+#[allow(clippy::too_many_arguments)] // one argument per flag of the command
 async fn pack_apply(
     config: Config,
     name: &str,
