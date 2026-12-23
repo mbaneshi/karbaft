@@ -180,10 +180,11 @@ const HEADING_FACES: [(Face, u16); 4] = [
     (Face::Markazi, 700),
     (Face::Lalezar, 400),
 ];
-const BODY_FACES: [(Face, u16); 3] = [
+const BODY_FACES: [(Face, u16); 4] = [
     (Face::Vazirmatn, 400),
     (Face::Estedad, 400),
     (Face::Markazi, 400),
+    (Face::Lalezar, 400),
 ];
 
 /// The most characters measured; no slot holds this many.
