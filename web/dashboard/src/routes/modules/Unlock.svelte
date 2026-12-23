@@ -1,9 +1,11 @@
 <script lang="ts">
 	import { base } from '$app/paths';
 	import { NETWORK_ERROR, Problem } from '$lib/api';
+	import { me } from '$lib/api/auth';
 	import { runCommand } from '$lib/api/commands';
 	import { wallet } from '$lib/api/wallet';
 	import { Button, Dialog } from '$lib/components';
+	import { allowed } from '$lib/menu';
 	import { problemMessage } from '$lib/messages';
 	import { MODULES } from '$lib/messages/modules';
 	import type { ModuleInfo } from '$lib/types';
@@ -16,6 +18,15 @@
 	let available = $state(0);
 	let error = $state('');
 	let busy = $state(false);
+	/** The sheet shows a price: only for someone who may pay it. Unknown counts as no. */
+	let maySpend = $state(false);
+
+	$effect(() => {
+		me().then(
+			(u) => (maySpend = ['wallet:read', 'entitlement:purchase'].every((p) => allowed(u.perms, p))),
+			() => (maySpend = false)
+		);
+	});
 
 	const explain = (e: unknown) => (e instanceof Problem ? problemMessage(e) : NETWORK_ERROR);
 
@@ -52,7 +63,7 @@
 </script>
 
 <p class="about">{MODULES.locked(module.label, MODULES.about[module.id])}</p>
-<Button variant="primary" onclick={show}>{MODULES.unlock}</Button>
+{#if maySpend}<Button variant="primary" onclick={show}>{MODULES.unlock}</Button>{/if}
 
 <Dialog bind:open title={module.label} description={MODULES.about[module.id]}>
 	{#if offer}

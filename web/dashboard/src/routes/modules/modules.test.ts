@@ -1,10 +1,13 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/svelte';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+vi.mock('$lib/api/auth', () => ({ me: vi.fn() }));
 vi.mock('$lib/api/modules', () => ({ modules: vi.fn() }));
 vi.mock('$lib/api/commands', () => ({ runCommand: vi.fn() }));
 vi.mock('$lib/api/wallet', () => ({ wallet: vi.fn() }));
 
+import * as auth from '$lib/api/auth';
+import type { Me } from '$lib/api/auth';
 import * as mods from '$lib/api/modules';
 import * as cmds from '$lib/api/commands';
 import * as money from '$lib/api/wallet';
@@ -22,7 +25,12 @@ const mod = (id: string, label: string, enabled: boolean): ModuleInfo => ({
 	settings: []
 });
 
-beforeEach(() => vi.resetAllMocks());
+const signedIn = (...perms: string[]) => vi.mocked(auth.me).mockResolvedValue({ perms } as Me);
+
+beforeEach(() => {
+	vi.resetAllMocks();
+	signedIn('*:*');
+});
 
 describe('site features page (#366)', () => {
 	it('lists the switchable modules, never the kernel, and the control room only where it is on', async () => {
@@ -57,6 +65,17 @@ describe('site features page (#366)', () => {
 		await fireEvent.click(await screen.findByRole('button', { name: MODULES.confirm }));
 		expect(cmds.runCommand).toHaveBeenCalledWith('entitlement.purchase', { feature: 'module:shop' });
 		await waitFor(() => expect(reload).toHaveBeenCalled());
+	});
+
+	it('offers no unlock to someone who may not spend from the wallet', async () => {
+		signedIn('modules:read', 'wallet:read');
+		const locked = { feature: 'module:shop', unit: 'feature:module:shop', trial_available: false };
+		vi.mocked(mods.modules).mockResolvedValue([{ ...mod('shop', 'فروشگاه', false), locked }]);
+		render(Page);
+		expect(await screen.findByText(MODULES.locked('فروشگاه', MODULES.about.shop))).toBeInTheDocument();
+		await waitFor(() => expect(auth.me).toHaveBeenCalled());
+		expect(screen.queryByRole('button', { name: MODULES.unlock })).toBeNull();
+		expect(money.wallet).not.toHaveBeenCalled();
 	});
 
 	it('switches a module through the command, then reloads for the new menu', async () => {
