@@ -20,7 +20,7 @@ use chrono_tz::Tz;
 use karb_core::sdk::jalali::{day_label, latin_digits, persian_digits};
 use karb_core::sdk::{
     ActorKind, Autonomy, Command, CommandError, Ctx, Db, PHONE, SqliteConnection, Tx, Value,
-    async_trait, json, normalize_ir_mobile, sqlx,
+    async_trait, json, mobile_in, sqlx,
 };
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -231,8 +231,9 @@ impl Command for Book {
     type Output = Booked;
 
     async fn execute(&self, ctx: &Ctx, input: BookInput) -> Result<Booked, CommandError> {
-        let mobile = normalize_ir_mobile(&latin_digits(&input.mobile))
-            .ok_or_else(|| field("/mobile", PHONE, "not an Iranian mobile number"))?;
+        let mobile = mobile_in(self.db.read().await?.conn(), &latin_digits(&input.mobile))
+            .await?
+            .ok_or_else(|| field("/mobile", PHONE, "not a mobile number this site accepts"))?;
         let name = input.name.trim();
         if name.is_empty() || name.chars().count() > 80 {
             return Err(field("/name", "length", "name must be 1 to 80 characters"));

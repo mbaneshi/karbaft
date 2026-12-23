@@ -8,9 +8,13 @@ export type Locale = 'fa' | 'en';
 
 const KEY = 'karb.dashboard.lang';
 
-/** Only known codes pass; anything else is Persian, the platform default. */
-export function readLocale(raw: string | null | undefined): Locale {
-	return raw === 'en' ? 'en' : 'fa';
+/**
+ * A person's own choice wins; with none, the language the server marked on the
+ * page (English on a Portuguese site), else Persian, the platform default.
+ */
+export function readLocale(raw: string | null | undefined, served?: string | null): Locale {
+	if (raw === 'en' || raw === 'fa') return raw;
+	return served === 'en' ? 'en' : 'fa';
 }
 
 function stored(): string | null {
@@ -22,7 +26,10 @@ function stored(): string | null {
 }
 
 /** The language of this page load. */
-export const LOCALE: Locale = readLocale(stored());
+export const LOCALE: Locale = readLocale(
+	stored(),
+	typeof document === 'undefined' ? null : document.documentElement.dataset.defaultLang
+);
 
 /** `ltr` for English, `rtl` for Persian. */
 export const DIR: 'ltr' | 'rtl' = LOCALE === 'en' ? 'ltr' : 'rtl';

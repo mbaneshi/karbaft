@@ -90,7 +90,7 @@ pub const PT: &[(&str, &str)] = &[
     ("bk_st_confirmed", "A sua marcação está confirmada"),
     (
         "bk_st_pending",
-        "O seu pedido ficou registado; avisamos quando for confirmado",
+        "O seu pedido ficou registado; o estabelecimento responde-lhe",
     ),
     ("bk_st_attended", "Esta marcação já se realizou"),
     ("bk_st_cancelled", "Esta marcação foi cancelada"),

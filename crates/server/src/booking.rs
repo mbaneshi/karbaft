@@ -42,7 +42,7 @@ use karb_core::{
     jalali::{day_label, latin_digits, persian_digits},
     portuguese,
     site::{Block, Page},
-    types::phone::normalize_ir_mobile,
+    types::phone::local_mobile,
 };
 use minijinja::{Value, context, value::Serde};
 use serde_json::{Map, json};
@@ -796,7 +796,7 @@ pub async fn hold(
     // replay, an error) is refunded. An invalid number reserves nothing and
     // hold reports the field error.
     let now = state.clock.now();
-    let phone = normalize_ir_mobile(&latin_digits(&values["mobile"]));
+    let phone = local_mobile(&latin_digits(&values["mobile"]), state.config.country);
     if let Some(phone) = &phone {
         let by_ip = &state.booking_limits.codes_by_ip;
         let by_phone = &state.end_users.codes_by_phone;

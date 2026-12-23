@@ -16,6 +16,10 @@ pub struct Config {
     /// IANA zone name for rendering local time; storage stays UTC.
     #[serde(default = "default_tz")]
     pub timezone: String,
+    /// Whose phone numbers a bare number is read as: `IR` (the default) or
+    /// `PT`. Its own key, not the lane. Changing it rewrites no stored number.
+    #[serde(default)]
+    pub country: crate::types::phone::Country,
     /// The Bale bot (bring-your-own token, ruling S1-R4). Absent: no
     /// messenger capability, and outbox rows for Bale wait.
     #[serde(default)]

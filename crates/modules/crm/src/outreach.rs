@@ -20,7 +20,7 @@ use chrono::{DateTime, Duration, NaiveDate, TimeZone, Timelike, Utc};
 use chrono_tz::Tz;
 use karb_core::sdk::{
     ActorKind, Autonomy, Command, CommandError, Ctx, Db, Entity, SqliteConnection, Tx, Value,
-    anyhow, async_trait, json, outbox, sqlx,
+    anyhow, async_trait, country_in, json, outbox, sqlx,
 };
 use schemars::JsonSchema;
 use serde::Deserialize;
@@ -366,7 +366,7 @@ async fn evaluate(
         Some(id) => Some(parse(&fetch_ref(conn, SQL_CONTACT, id).await?.0)?),
         None => None,
     };
-    let recipient = channel.recipient_for(contact.as_ref());
+    let recipient = channel.recipient_in(contact.as_ref(), country_in(conn).await?);
     let masked = recipient
         .as_ref()
         .ok()

@@ -8,8 +8,8 @@ use chrono::{DateTime, NaiveDate, Utc};
 use chrono_tz::Tz;
 use karb_core::sdk::jalali::{day_label, persian_digits};
 use karb_core::sdk::{
-    CommandError, Ctx, Lang, SqliteConnection, Tx, Value, anyhow, base_lang_in, notify, outbox,
-    portuguese, sqlx,
+    CommandError, Ctx, Lang, SqliteConnection, Tx, Value, anyhow, base_lang_in, messages_go_out,
+    notify, outbox, portuguese, sqlx,
 };
 
 /// «نوبت شما ثبت شد: …» and, with a cancel URL, the link on its own line.
@@ -204,7 +204,7 @@ pub(crate) async fn facts(conn: &mut SqliteConnection, b: &Value) -> Result<Fact
 }
 
 async fn to_patient(tx: &mut Tx, ctx: &Ctx, f: &Facts, body: &str) -> Result<(), CommandError> {
-    if f.mobile.is_empty() {
+    if f.mobile.is_empty() || !messages_go_out(tx.conn()).await? {
         return Ok(());
     }
     outbox::enqueue(tx.conn(), ctx, "sms", &f.mobile, body)
@@ -309,4 +309,16 @@ pub(crate) async fn queue_reminder(
         reminder_sms(&f.service, &f.day, &f.time, &f.code)
     };
     to_patient(tx, ctx, &f, &body).await
+}
+
+#[cfg(test)]
+mod portuguese_tests {
+    #[test]
+    fn the_owners_alerts_are_portuguese() {
+        let text = super::low_slots_pt(2, 7);
+        assert_eq!(
+            text,
+            "Aviso de marcações: nos próximos 7 dias restam 2 horas livres."
+        );
+    }
 }

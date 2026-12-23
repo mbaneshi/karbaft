@@ -16,7 +16,7 @@ use crate::outreach::{check_day, other, queued_body, quiet};
 use crate::said_no::closed;
 use crate::{Channel, OutreachSettings, load_settings};
 use chrono::{DateTime, Utc};
-use karb_core::sdk::{CommandError, Ctx, SqliteConnection, normalize_ir_mobile, outbox, sqlx};
+use karb_core::sdk::{CommandError, Ctx, SqliteConnection, mobile_in, outbox, sqlx};
 
 pub const SETUP: &str = "
     CREATE TABLE IF NOT EXISTS crm_outreach_direct (
@@ -40,7 +40,7 @@ pub async fn check_sms(
     body: &str,
 ) -> Result<Result<String, &'static str>, CommandError> {
     let settings = load_settings(conn).await?;
-    let Some(mobile) = normalize_ir_mobile(phone) else {
+    let Some(mobile) = mobile_in(conn, phone).await? else {
         return Ok(Err("needs_mobile"));
     };
     if closed(conn).await?.number(&mobile) {
@@ -72,7 +72,7 @@ pub async fn send_sms(
         Ok(text) => text,
         Err(code) => return Ok(Err(code)),
     };
-    let Some(mobile) = normalize_ir_mobile(phone) else {
+    let Some(mobile) = mobile_in(conn, phone).await? else {
         return Ok(Err("needs_mobile"));
     };
     let outbox_id = outbox::enqueue(conn, ctx, "sms", &mobile, &text)

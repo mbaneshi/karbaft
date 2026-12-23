@@ -399,14 +399,16 @@ pub(crate) async fn prepare(
 /// errors under `/piece`: the changeset's replay of `composition.save`.
 pub(crate) fn validate(data: Value, lang: crate::text::Lang) -> Result<PieceDef, CommandError> {
     let def = EntityDef::of::<Composition>("site");
-    let data = def.validate(data, lang, false).map_err(|e| match e {
-        CommandError::Invalid(f) => {
-            let under = |p: &String| p.replacen("/data", "/piece", 1);
-            let codes = f.codes.iter().map(|(p, c)| (under(p), c.clone()));
-            invalid(codes.collect(), "")
-        }
-        e => e,
-    })?;
+    let data = def
+        .validate(data, lang, Default::default())
+        .map_err(|e| match e {
+            CommandError::Invalid(f) => {
+                let under = |p: &String| p.replacen("/data", "/piece", 1);
+                let codes = f.codes.iter().map(|(p, c)| (under(p), c.clone()));
+                invalid(codes.collect(), "")
+            }
+            e => e,
+        })?;
     Ok(serde_json::from_value(data).map_err(anyhow::Error::from)?)
 }
 

@@ -567,13 +567,14 @@ async fn main() -> anyhow::Result<()> {
                 setup_link || phone.is_some(),
                 "create-owner needs --phone or --setup-link"
             );
+            let config = Config::load(&config)?;
             let phone = phone
                 .map(|p| {
-                    karb_core::types::phone::normalize_ir_mobile(&p)
-                        .ok_or_else(|| anyhow::anyhow!("--phone is not an Iranian mobile number"))
+                    karb_core::types::phone::local_mobile(&p, config.country).ok_or_else(|| {
+                        anyhow::anyhow!("--phone is not a mobile number this site accepts")
+                    })
                 })
                 .transpose()?;
-            let config = Config::load(&config)?;
             let pool = db::open(&config.data_dir).await?;
             // A random password nobody sees; the setup link replaces it.
             let unusable: String = rand::random::<[u8; 32]>()

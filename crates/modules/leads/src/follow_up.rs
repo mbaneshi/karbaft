@@ -23,7 +23,8 @@
 use crate::{Lead, LeadStatus};
 use karb_core::sdk::{
     ActorKind, Audit, Autonomy, Command, CommandError, Ctx, Db, Entity, FieldErrors, Lane, Once,
-    SqliteConnection, SubscriptionDecl, Value, async_trait, at, json, normalize_ir_mobile, sqlx,
+    SqliteConnection, SubscriptionDecl, Value, async_trait, at, country_in, json, local_mobile,
+    sqlx,
 };
 use karb_module_crm::direct;
 use schemars::JsonSchema;
@@ -101,7 +102,8 @@ async fn number_settled(
     id: &str,
     phone: &str,
 ) -> Result<Option<&'static str>, CommandError> {
-    let Some(mobile) = normalize_ir_mobile(phone) else {
+    let country = country_in(conn).await?;
+    let Some(mobile) = local_mobile(phone, country) else {
         return Ok(None);
     };
     // Stored forms differ (+98, spaces): narrow by the last ten digits, then
@@ -121,7 +123,7 @@ async fn number_settled(
     .map_err(other)?;
     for (data, sent_at) in rows {
         let lead: Lead = serde_json::from_str(&data).map_err(other)?;
-        if normalize_ir_mobile(&lead.phone).as_deref() != Some(mobile.as_str()) {
+        if local_mobile(&lead.phone, country).as_deref() != Some(mobile.as_str()) {
             continue;
         }
         if lead.status != LeadStatus::New || sent_at.is_some() {

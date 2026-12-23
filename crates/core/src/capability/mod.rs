@@ -30,6 +30,7 @@ pub struct Capabilities {
     /// Name-only capabilities (no provider behind them yet).
     names: BTreeSet<String>,
     sms: Vec<Arc<dyn SmsProvider>>,
+    abroad: bool,
     messenger: Vec<Arc<dyn MessengerProvider>>,
     ai: Vec<Arc<dyn AiProvider>>,
     /// At most one: a payment is bound to the provider that issued it.
@@ -66,6 +67,7 @@ impl Capabilities {
                 .filter(|n| n != "sms" && n != "messenger" && n != "ai" && n != "payments")
                 .collect(),
             sms: Vec::new(),
+            abroad: false,
             messenger: Vec::new(),
             ai: Vec::new(),
             payments: None,
@@ -81,6 +83,12 @@ impl Capabilities {
     /// Add a messenger provider; providers are tried in the order added.
     pub fn with_messenger(mut self, p: Arc<dyn MessengerProvider>) -> Capabilities {
         self.messenger.push(p);
+        self
+    }
+
+    /// Text messages may go to `+` numbers: the site is not Iranian.
+    pub fn with_abroad(mut self, abroad: bool) -> Capabilities {
+        self.abroad = abroad;
         self
     }
 
@@ -107,7 +115,7 @@ impl Capabilities {
     }
 
     pub fn sms(&self) -> SmsSender {
-        SmsSender::new(self.sms.clone())
+        SmsSender::new(self.sms.clone()).abroad(self.abroad)
     }
 
     pub fn messenger(&self) -> MessengerSender {

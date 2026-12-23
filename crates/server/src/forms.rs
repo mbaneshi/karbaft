@@ -242,12 +242,20 @@ async fn notice(
 }
 
 pub(crate) async fn closed(state: &AppState) -> Response {
+    let (title, message) = if state.live.base() == Lang::Pt {
+        (
+            "Este formulário não está disponível",
+            "Este formulário foi fechado ou não existe.",
+        )
+    } else {
+        ("این فرم در دسترس نیست", "این فرم بسته شده یا وجود ندارد.")
+    };
     notice(
         state,
         StatusCode::NOT_FOUND,
         "intake.closed",
-        "این فرم در دسترس نیست",
-        "این فرم بسته شده یا وجود ندارد.",
+        title,
+        message,
     )
     .await
 }

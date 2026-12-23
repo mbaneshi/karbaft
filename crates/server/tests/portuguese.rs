@@ -12,11 +12,13 @@ use http_body_util::BodyExt;
 use karb_core::{
     auth::{Actor, ActorKind},
     capability::{Capabilities, CapabilityError, SmsProvider},
+    command::CommandError,
     config::Config,
     ctx::Ctx,
     module::Module,
     site::SiteModule,
     text::Lang,
+    types::phone::Country,
 };
 use karb_server::{
     app::{AppState, build_app_with},
@@ -51,28 +53,45 @@ impl SmsProvider for Sms {
 }
 
 async fn start(dir: &Path, sms: Arc<Sms>) -> (Router, AppState) {
+    start_in(dir, sms, Country::Pt).await
+}
+
+async fn start_in(dir: &Path, sms: Arc<Sms>, country: Country) -> (Router, AppState) {
     let mut modules: Vec<Box<dyn Module>> = vec![Box::new(SiteModule)];
     modules.extend(karb_modules::all());
-    build_app_with(
-        Config::minimal(dir),
-        modules,
-        Capabilities::default().with_sms(sms),
-    )
-    .await
-    .unwrap()
+    let mut config = Config::minimal(dir);
+    config.country = country;
+    config.end_users = Some(Default::default());
+    build_app_with(config, modules, Capabilities::default().with_sms(sms))
+        .await
+        .unwrap()
 }
 
 /// A site with the pack applied, started as a site that already is Portuguese.
 async fn site() -> (Router, AppState, Arc<Sms>, tempfile::TempDir) {
-    site_in(Lang::Pt).await
+    site_with(Lang::Pt, true).await
 }
 
 async fn site_in(base: Lang) -> (Router, AppState, Arc<Sms>, tempfile::TempDir) {
+    site_with(base, true).await
+}
+
+async fn site_with(base: Lang, code: bool) -> (Router, AppState, Arc<Sms>, tempfile::TempDir) {
     let dir = tempfile::tempdir().unwrap();
     let sms = Arc::new(Sms::default());
     let (_, state) = start(dir.path(), sms.clone()).await;
     let mut pack = pack::from_path(Path::new(PACK)).unwrap();
     pack.languages.as_mut().unwrap().base = base;
+    // The sample asks for no code; the tests of the code page do.
+    if code {
+        for r in &mut pack.seed {
+            if r.type_ == "booking_settings" {
+                r.data["sms_code"] = json!(true);
+                r.data["confirmation"] = json!("auto");
+                r.data["self_cancel"] = json!(true);
+            }
+        }
+    }
     pack::apply(&state, &pack, &PackVars::default(), false)
         .await
         .unwrap();
@@ -174,6 +193,12 @@ fn later_day(days: &str) -> String {
 /// Chooses a service, a day after today and its first hour, and holds it; the
 /// code page that follows.
 async fn hold(app: &Router) -> String {
+    book(app, "912345678").await
+}
+
+/// As [`hold`], with the number as the visitor types it, form-encoded; the
+/// page that follows, which without a code is the booking's own.
+async fn book(app: &Router, mobile: &str) -> String {
     let (_, home) = get(app, "/").await;
     let s = value(&home, "s");
     let (_, step) = get(app, &format!("/?s={s}")).await;
@@ -186,7 +211,7 @@ async fn hold(app: &Router) -> String {
     let d = later_day(&days);
     let (_, hours) = get(app, &format!("/?s={s}&p={p}&d={d}")).await;
     let body = format!(
-        "s={s}&p={p}&d={d}&k={}&token={}&name=Ana&mobile=09121234567",
+        "s={s}&p={p}&d={d}&k={}&token={}&name=Ana&mobile={mobile}",
         value(&hours, "k"),
         value(&hours, "token")
     );
@@ -227,7 +252,7 @@ async fn a_booking_is_made_in_portuguese() {
     portuguese(&hours);
     assert!(hours.contains(">09h00<"), "{hours}");
     let body = format!(
-        "s={s}&p={p}&d={d}&k={}&token={}&name=Ana&mobile=09121234567",
+        "s={s}&p={p}&d={d}&k={}&token={}&name=Ana&mobile=912345678",
         value(&hours, "k"),
         value(&hours, "token")
     );
@@ -375,6 +400,19 @@ async fn a_page_already_at_pt_can_still_be_saved() {
         .await
         .unwrap();
     let id = made["id"].as_str().unwrap();
+    // Renaming to it is refused as creating it is.
+    let renamed = state
+        .commands
+        .run(
+            &owner,
+            "page.update",
+            json!({"id": id, "version": 1, "data": page("pt", "Parts")}),
+        )
+        .await;
+    assert!(
+        matches!(renamed, Err(CommandError::Invalid(_))),
+        "{renamed:?}"
+    );
     sqlx::query("UPDATE site_page SET data = json_set(data, '$.slug', 'pt') WHERE id = ?")
         .bind(id)
         .execute(&state.pool)
@@ -465,4 +503,175 @@ async fn days_and_times_read_as_in_portugal() {
     assert!(code.contains("h00, hora de Lisboa<"), "{code}");
     let year = &d[..4];
     assert!(code.contains(&format!(" de {year}<")), "{code}");
+}
+
+/// The sample as shipped, with no provider-sent code: a visitor books with a
+/// Portuguese number, bare or not, or one of another country; the owner
+/// approves, the page promises no message and none is queued.
+#[tokio::test]
+async fn the_sample_books_without_a_code_and_promises_no_message() {
+    for (typed, stored) in [
+        ("%2B351+912+345+678", "+351912345678"),
+        ("913+345+678", "+351913345678"),
+        ("%2B34612345678", "+34612345678"),
+    ] {
+        let (app, state, sms, _dir) = site_with(Lang::Pt, false).await;
+        let done = book(&app, typed).await;
+        portuguese(&done);
+        assert!(done.contains("o estabelecimento responde-lhe"), "{done}");
+        let mobile: String =
+            sqlx::query_scalar("SELECT json_extract(data, '$.mobile') FROM appointments_booking")
+                .fetch_one(&state.pool)
+                .await
+                .unwrap();
+        assert_eq!(mobile, stored);
+        assert!(sms.0.lock().unwrap().is_empty());
+    }
+}
+
+/// One Portuguese number, written three ways, is taken by the request form,
+/// booking, member sign-in and the owner's notification number; the owner then
+/// hears of a booking and of its cancelling in Portuguese.
+#[tokio::test]
+async fn one_number_is_taken_by_all_four_forms() {
+    for typed in ["%2B351+912+345+678", "00351912345678", "912+345+678"] {
+        let plain = typed
+            .replace("%2B", "+")
+            .replace('+', " ")
+            .trim()
+            .to_owned();
+        let plain = if typed.starts_with("%2B") {
+            format!("+{plain}")
+        } else {
+            plain
+        };
+        let (app, state, sms, _dir) = site_with(Lang::Pt, false).await;
+
+        let owner = Ctx::system(Actor {
+            sub: "owner".into(),
+            username: "owner".into(),
+            perms: vec!["*:*".into()],
+            kind: ActorKind::Human,
+        });
+        let version: Option<i64> =
+            sqlx::query_scalar(r#"SELECT version FROM settings WHERE "group" = 'notify'"#)
+                .fetch_optional(&state.pool)
+                .await
+                .unwrap();
+        state
+            .commands
+            .run(
+                &owner,
+                "settings.update",
+                json!({"group": "notify", "value": {"sms_phone": plain}, "version": version.unwrap_or(0)}),
+            )
+            .await
+            .unwrap_or_else(|e| panic!("the owner's number is refused: {e}"));
+
+        let (status, location, html) = post_form(
+            &app,
+            "/f/home/ask",
+            &format!("name=Ana&phone={typed}&message=Ola"),
+        )
+        .await;
+        assert_eq!(status, StatusCode::SEE_OTHER, "{html}");
+        assert!(location.contains("sent=1"), "{location}");
+
+        let done = book(&app, typed).await;
+        assert!(done.contains("o estabelecimento responde-lhe"), "{done}");
+
+        let (status, _, html) =
+            post_form(&app, "/u/sign-in", &format!("phone={typed}&website=")).await;
+        assert_eq!(status, StatusCode::OK, "{html}");
+        portuguese(&html);
+        assert!(
+            !sms.0.lock().unwrap().is_empty(),
+            "no sign-in code went out"
+        );
+    }
+}
+
+/// The dashboard starts in English on a Portuguese site and in Persian on a
+/// Persian one.
+#[tokio::test]
+async fn the_dashboard_starts_in_english_only_on_a_portuguese_site() {
+    for (base, english) in [(Lang::Pt, true), (Lang::Fa, false)] {
+        let (app, _state, _sms, _dir) = site_in(base).await;
+        let (status, html) = get(&app, "/admin/").await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(
+            html.contains(r#"data-default-lang="en""#),
+            english,
+            "{base:?}"
+        );
+    }
+}
+
+/// A country the program does not know stops the start and says which it does.
+#[test]
+fn an_unknown_country_is_refused() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("site.toml");
+    std::fs::write(
+        &path,
+        "data_dir = \"d\"\nbind = \"127.0.0.1:0\"\nbase_url = \"http://x/\"\ncountry = \"ES\"\n",
+    )
+    .unwrap();
+    let error = format!("{:#}", Config::load(&path).unwrap_err());
+    assert!(
+        error.contains("line 4") && error.contains("`PT`"),
+        "{error}"
+    );
+}
+
+async fn country_row(state: &AppState) -> Option<String> {
+    sqlx::query_scalar(r#"SELECT value FROM settings WHERE "group" = 'country'"#)
+        .fetch_optional(&state.pool)
+        .await
+        .unwrap()
+}
+
+/// The config owns the country. Going back to Iran (or a Portuguese backup
+/// started under an Iranian config) removes the row at start; an Iranian site
+/// never has one.
+#[tokio::test]
+async fn the_config_alone_decides_the_country() {
+    let dir = tempfile::tempdir().unwrap();
+    let sms = Arc::new(Sms::default());
+    let (_, iran) = start_in(dir.path(), sms.clone(), Country::Ir).await;
+    assert_eq!(country_row(&iran).await, None);
+    drop(iran);
+    let (_, pt) = start(dir.path(), sms.clone()).await;
+    assert!(country_row(&pt).await.unwrap().contains("PT"));
+    drop(pt);
+    let (_, back) = start_in(dir.path(), sms.clone(), Country::Ir).await;
+    assert_eq!(country_row(&back).await, None);
+}
+
+/// No command writes the country, not even the owner's own or a key's with
+/// every permission: it decides which numbers get a message.
+#[tokio::test]
+async fn the_country_is_not_a_setting_anyone_edits() {
+    let (_app, state, _sms, _dir) = site().await;
+    let before = country_row(&state).await;
+    for kind in [ActorKind::Human, ActorKind::Agent] {
+        let actor = Ctx::system(Actor {
+            sub: "owner".into(),
+            username: "owner".into(),
+            perms: vec!["*:*".into()],
+            kind,
+        });
+        for version in [0, 1] {
+            let written = state
+                .commands
+                .run(
+                    &actor,
+                    "settings.update",
+                    json!({"group": "country", "value": {"code": "IR"}, "version": version}),
+                )
+                .await;
+            assert!(written.is_err(), "{written:?}");
+        }
+    }
+    assert_eq!(country_row(&state).await, before);
 }

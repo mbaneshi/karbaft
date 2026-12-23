@@ -9,6 +9,7 @@ use crate::{
 };
 use anyhow::Context;
 use axum::Router;
+use karb_core::types::phone::Country;
 use karb_core::{
     agent::{AgentDeps, Brain},
     auth::{Actor, PasswordGate},
@@ -722,7 +723,10 @@ async fn build_parts(
     // The page blocks every site has, before any page or module block is read.
     karb_modules::install_catalogue();
     let pool = db::open(&config.data_dir).await?;
+    let caps = caps.with_abroad(config.country != Country::Ir);
+    karb_core::settings::store_country(&pool, config.country, caps.sms().configured()).await?;
     let mut registry = Registry::new();
+    registry.country = config.country;
     registry.register::<SiteSettings>();
     registry.register::<ThemeSettings>();
     registry.register::<karb_core::settings::languages::Languages>();

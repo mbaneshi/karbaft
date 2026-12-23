@@ -205,6 +205,18 @@
   "posts": [],
   "seed": [
     {
+      "type": "booking_settings",
+      "key": "site",
+      "data": {
+        "key": "site",
+        "online": true,
+        "sms_code": false,
+        "confirmation": "staff_approval",
+        "reminder": false,
+        "self_cancel": false
+      }
+    },
+    {
       "type": "location",
       "key": "main",
       "data": {

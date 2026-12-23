@@ -546,7 +546,7 @@ async fn send_code(
         error: Some(error),
         ..View::default()
     };
-    let Ok(phone) = end_user::normalize(&f.phone) else {
+    let Ok(phone) = end_user::normalize_in(&f.phone, state.config.country) else {
         return render(
             &state,
             StatusCode::UNPROCESSABLE_ENTITY,
@@ -657,7 +657,7 @@ async fn verify(
         return not_found(&state).await;
     }
     let next = safe_next(f.next.as_deref());
-    let Ok(phone) = end_user::normalize(&f.phone) else {
+    let Ok(phone) = end_user::normalize_in(&f.phone, state.config.country) else {
         return render(
             &state,
             StatusCode::UNPROCESSABLE_ENTITY,
