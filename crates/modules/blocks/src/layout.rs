@@ -183,7 +183,7 @@ pub(crate) fn defs() -> Vec<BlockDef> {
             "صحنه",
             "سه یا پنج قاب گوشی روی یک صحنه، میانی در جلو.",
             "device-mobile",
-            "Three or five `frame` blocks (a picture of a site each) stood on one stage as a fan: the middle one in front and upright, the others leaning outward, dropped a little and behind it, by their distance to the middle. The lean, drop, depth and the one entrance are the platform's, never page values. Only `frame` children are drawn, at most five; with an even count the middle is the later of the two central ones. One picture with one label for a screen reader; below the tablet screen only the middle frame is shown. Use three or five.",
+            "Three or five `frame` blocks (a picture of a site each) stood on one stage as a fan: the middle one in front and upright, the others leaning outward, dropped a little and behind it, by their distance to the middle. The lean, drop, depth and the one entrance are the platform's, never page values. Only `frame` children are drawn, at most five; with an even count the middle is the later of the two central ones. A labelled group (each frame keeps its own label); below the tablet screen a snapping row of the frames, the middle one drawn first: a frame holds nothing one can tab to (its content is inert), so the drawing order never changes the tab order. Use three or five.",
             schema_of::<StageProps>(),
             one(
                 "blocks/stage.html",

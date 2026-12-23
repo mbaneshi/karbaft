@@ -195,7 +195,7 @@ async fn the_slider_rules_peek_without_arrows_dots_where_drawn_and_nothing_moves
     );
     // On a phone there are no arrows (a swipe and the dots do the work), so the sliver shows.
     assert!(
-        css.contains("{.l-rail[data-variant=\"slider\"]::scroll-button(*){content:none}.l-rail[data-variant=\"slider\"]{margin-inline-end:calc(-1 * var(--space-inset-card));padding-inline-end:var(--space-inset-card)}}"),
+        css.contains("{.l-rail[data-variant=\"slider\"]::scroll-button(*){content:none}.l-rail[data-variant=\"slider\"]{margin-inline:calc(-1 * var(--space-inset-card));padding-inline:var(--space-inset-card);scroll-padding-inline:var(--space-inset-card)}main>section[data-width=\"full\"]>.block.l-rail[data-variant=\"slider\"]{inline-size:auto;margin-inline:0}}"),
         "{css}"
     );
     assert!(css.contains("@media (min-width:"), "{css}");

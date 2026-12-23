@@ -265,3 +265,14 @@ async fn a_lone_frame_keeps_its_picture_s_own_shape() {
         "{css}"
     );
 }
+
+#[tokio::test]
+async fn a_frame_on_a_stage_holds_nothing_one_can_tab_to() {
+    let mut frames = five();
+    frames[0] = json!({"id": "f1", "type": "frame", "variant": "phone", "props": {"label": "نمونه"},
+        "children": [{"id": "f1-b", "type": "button", "props": {"label": "دیدن", "href": "/work"}}]});
+    let html = setup(page(frames)).await.html().await;
+    // The frame's screen is inert: a link inside is neither focusable nor clickable,
+    // so drawing the middle frame first never changes the order of Tab.
+    assert!(html.contains(r#"class="frame-screen" inert>"#), "{html}");
+}

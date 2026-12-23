@@ -529,7 +529,7 @@ pub fn node_css(scales: &Scales, uses: &[StyleUse]) -> String {
     }) {
         let t = scales.screen.tablet.as_str();
         out += &format!(
-            "@media (min-width:{t}){{@supports selector(::scroll-button(*)){{.l-rail[data-variant=\"slider\"]{{grid-auto-columns:100%;anchor-name:--slider}}.l-rail[data-variant=\"slider\"]::scroll-button(*){{position:absolute;position-anchor:--slider;inset-block-start:anchor(center);translate:0 -50%;margin:0;z-index:2;min-inline-size:44px;min-block-size:44px}}.l-rail[data-variant=\"slider\"]::scroll-button(inline-start){{inset-inline-start:calc(anchor(start) + .75rem)}}.l-rail[data-variant=\"slider\"]::scroll-button(inline-end){{inset-inline-end:calc(anchor(end) + .75rem)}}}}}}@media not all and (min-width:{t}){{.l-rail[data-variant=\"slider\"]::scroll-button(*){{content:none}}.l-rail[data-variant=\"slider\"]{{margin-inline-end:calc(-1 * var(--space-inset-card));padding-inline-end:var(--space-inset-card)}}}}"
+            "@media (min-width:{t}){{@supports selector(::scroll-button(*)){{.l-rail[data-variant=\"slider\"]{{grid-auto-columns:100%;anchor-name:--slider}}.l-rail[data-variant=\"slider\"]::scroll-button(*){{position:absolute;position-anchor:--slider;inset-block-start:anchor(center);translate:0 -50%;margin:0;z-index:2;min-inline-size:44px;min-block-size:44px}}.l-rail[data-variant=\"slider\"]::scroll-button(inline-start){{inset-inline-start:calc(anchor(start) + .75rem)}}.l-rail[data-variant=\"slider\"]::scroll-button(inline-end){{inset-inline-end:calc(anchor(end) + .75rem)}}}}}}@media not all and (min-width:{t}){{.l-rail[data-variant=\"slider\"]::scroll-button(*){{content:none}}.l-rail[data-variant=\"slider\"]{{margin-inline:calc(-1 * var(--space-inset-card));padding-inline:var(--space-inset-card);scroll-padding-inline:var(--space-inset-card)}}main>section[data-width=\"full\"]>.block.l-rail[data-variant=\"slider\"]{{inline-size:auto;margin-inline:0}}}}"
         );
     }
     if uses.contains(&StyleUse::Primitive { type_: "stage" }) {
@@ -540,7 +540,7 @@ pub fn node_css(scales: &Scales, uses: &[StyleUse]) -> String {
         out += &format!(
             // Below the tablet screen the stage is a snapping row of the frames,
             // upright, the middle one first (drawn first; the reading order stays the document's).
-            "@media not all and (min-width:{}){{.l-stage .stage-floor{{display:grid;grid-auto-flow:column;grid-auto-columns:min(78%,20rem);gap:var(--space-gap-stack);padding:0 11%;overflow-x:auto;overscroll-behavior-x:contain;scroll-snap-type:inline mandatory;scrollbar-width:none}}.l-stage .stage-item,.l-stage .stage-item[data-d=\"0\"]{{position:relative;inset:auto;inline-size:auto;margin:0;rotate:none;scroll-snap-align:center}}.l-stage .stage-item[data-d=\"0\"]{{order:-1}}}}",
+            "@media not all and (min-width:{}){{.l-stage{{margin-inline:calc(-1 * var(--space-inset-card))}}main>section[data-width=\"full\"]>.block.l-stage{{inline-size:auto;margin-inline:0}}.l-stage .stage-floor{{display:grid;grid-auto-flow:column;grid-auto-columns:min(78%,20rem);gap:var(--space-gap-stack);padding:0 var(--space-inset-card);scroll-padding-inline:var(--space-inset-card);overflow-x:auto;overscroll-behavior-x:contain;scroll-snap-type:inline mandatory;scrollbar-width:none}}.l-stage .stage-item,.l-stage .stage-item[data-d=\"0\"]{{position:relative;inset:auto;inline-size:auto;margin:0;rotate:none;scroll-snap-align:start}}.l-stage .stage-item[data-d=\"0\"]{{order:-1}}}}",
             scales.screen.tablet.as_str()
         );
     }
