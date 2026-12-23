@@ -19,6 +19,7 @@ use karb_core::module::ModuleRegistry;
 use karb_core::settings::{SettingsGroup, SettingsStore};
 use karb_core::subscription::SubscriptionDecl;
 use karb_engine::Workflows;
+use karb_modules::content::claims;
 use karb_modules::content::draft::{self, Draft};
 use karb_modules::content::refusal::{DEFAULT_MONTHLY_DRAFTS, StartRefusal};
 use schemars::JsonSchema;
@@ -97,62 +98,61 @@ fn unfit() -> CommandError {
     )
 }
 
-/// What a source or a subject may be: its type, its table, the field that
-/// names it and what makes it public.
+/// What a source or a subject may be: its type and the field that names it.
 struct Kind {
     type_: &'static str,
-    table: &'static str,
     name: &'static str,
-    public: &'static str,
 }
 
 const PRODUCT: Kind = Kind {
     type_: "shop_product",
-    table: "shop_shop_product",
     name: "name",
-    public: "json_extract(r.data, '$.published') = 1 AND EXISTS (SELECT 1 FROM \
-             shop_shop_category c WHERE c.id = json_extract(r.data, '$.category') \
-             AND json_extract(c.data, '$.published') = 1)",
 };
 const SERVICE: Kind = Kind {
     type_: "service",
-    table: "appointments_service",
     name: "name",
-    public: "COALESCE(json_extract(r.data, '$.active'), 1) = 1",
-};
-const FAQ: Kind = Kind {
-    type_: "faq_item",
-    table: "faq_faq_item",
-    name: "question",
-    public: "json_extract(r.data, '$.published') = 1",
 };
 
 impl Parts {
-    async fn has_table(&self, table: &str) -> Result<bool, CommandError> {
-        let found: Option<i64> =
-            sqlx::query_scalar("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?")
-                .bind(table)
-                .fetch_optional(&self.pool)
-                .await
-                .map_err(failed)?;
-        Ok(found.is_some())
-    }
-
-    /// The name of a public record, or `None`.
-    async fn public_name(&self, kind: &Kind, id: &str) -> Result<Option<String>, CommandError> {
-        if !self.has_table(kind.table).await? {
+    /// What a public reader gets of one record: by the type's own public rule
+    /// (`rows = "public"`), the fields an agent may read of those a visitor
+    /// sees. `None` when there is no such public record.
+    ///
+    /// Read here and not through `<type>.read`, which records each call: a
+    /// filing that fails must leave nothing behind.
+    async fn public_record(&self, type_: &str, id: &str) -> Result<Option<Value>, CommandError> {
+        let Some(def) = self.modules.entity(type_) else {
+            return Ok(None);
+        };
+        let (Some(rule), Some(public)) = (def.public, def.public_condition(&def.table)) else {
+            return Ok(None);
+        };
+        if !self.modules.is_enabled(&def.module) {
             return Ok(None);
         }
         let sql = format!(
-            "SELECT json_extract(r.data, '$.{}') FROM {} r WHERE r.id = ? AND {}",
-            kind.name, kind.table, kind.public
+            "SELECT data FROM {table} WHERE id = ? AND {public}",
+            table = def.table
         );
-        let name: Option<Option<String>> = sqlx::query_scalar(sqlx::AssertSqlSafe(sql))
+        let data: Option<String> = sqlx::query_scalar(sqlx::AssertSqlSafe(sql))
             .bind(id)
             .fetch_optional(&self.pool)
             .await
             .map_err(failed)?;
-        Ok(name.flatten())
+        let Some(data) = data else {
+            return Ok(None);
+        };
+        let data: Value = serde_json::from_str(&data).map_err(|e| CommandError::Other(e.into()))?;
+        // A reference holds another record's id, whose digits say nothing
+        // about this one.
+        let fields = def.agent_fields().iter().filter(|f| {
+            rule.fields.contains(&f.as_str()) && !def.refs.iter().any(|r| r.field == **f)
+        });
+        Ok(Some(Value::Object(
+            fields
+                .filter_map(|f| Some((f.clone(), data.get(f)?.clone())))
+                .collect(),
+        )))
     }
 
     fn commands(&self) -> Result<Arc<Commands>, CommandError> {
@@ -317,19 +317,23 @@ impl Parts {
     /// The record's exact name, when it is public and no other of its kind has
     /// it: the run finds the record by name.
     async fn subject(&self, kind: &Kind, id: &str) -> Result<Option<String>, CommandError> {
-        let Some(name) = self.public_name(kind, id).await? else {
+        let Some(record) = self.public_record(kind.type_, id).await? else {
+            return Ok(None);
+        };
+        let (Some(name), Some(def)) = (record[kind.name].as_str(), self.modules.entity(kind.type_))
+        else {
             return Ok(None);
         };
         let sql = format!(
             "SELECT COUNT(*) FROM {} WHERE json_extract(data, '$.{}') = ?",
-            kind.table, kind.name
+            def.table, kind.name
         );
         let named: i64 = sqlx::query_scalar(sqlx::AssertSqlSafe(sql))
-            .bind(&name)
+            .bind(name)
             .fetch_one(&self.pool)
             .await
             .map_err(failed)?;
-        Ok((named == 1).then_some(name))
+        Ok((named == 1).then(|| name.to_owned()))
     }
 }
 
@@ -467,8 +471,9 @@ impl PublishNew {
         Ok(ids)
     }
 
-    /// What can be refused without a run: every source is a public record and
-    /// no post has this title. The ids of the sources come back.
+    /// What can be refused without a run: every source is a public record,
+    /// every number of the draft is in one of them, and no post has this title
+    /// or text. The ids of the sources come back.
     async fn check(&self, draft: &Draft) -> Result<Vec<String>, CommandError> {
         self.0.content_on()?;
         let unknown = || {
@@ -479,17 +484,13 @@ impl PublishNew {
             )
         };
         let mut ids = Vec::new();
+        let mut records = Vec::new();
         for source in &draft.sources {
             let (type_, id) = draft::source(source).ok_or_else(unknown)?;
-            let kind = [&PRODUCT, &SERVICE, &FAQ]
-                .into_iter()
-                .find(|k| k.type_ == type_)
-                .ok_or_else(unknown)?;
-            if self.0.public_name(kind, id).await?.is_none() {
-                return Err(unknown());
-            }
+            records.push(self.0.public_record(type_, id).await?.ok_or_else(unknown)?);
             ids.push(id.to_owned());
         }
+        claims::check_numbers(draft, &records)?;
         let same: Option<i64> = sqlx::query_scalar(
             "SELECT 1 FROM site_post WHERE json_extract(data, '$.title') = ?1 \
              OR json_extract(data, '$.body') = ?2",

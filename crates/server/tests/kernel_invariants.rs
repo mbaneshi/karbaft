@@ -2234,6 +2234,11 @@ const CAUSE_NOT_APPLICABLE: &[&str] = &[
     "document.get",
     #[cfg(feature = "mcp")]
     "mcp.key.list",
+    // Generated reads of the site's own public content: nothing to change.
+    "faq_item.read",
+    "faq_item.find",
+    "service.read",
+    "service.find",
     // Not read only: sets a flag in job_state, classed as infrastructure, and
     // appends its event, so the probe sees no business change.
     "job.pause",

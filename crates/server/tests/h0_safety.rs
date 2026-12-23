@@ -291,7 +291,19 @@ fn agent_auto_allowed(name: &str) -> bool {
 /// are not among them; a product holds no personal data. Each read is audited with the field
 /// names only, and refuses a visitor.
 const AGENT_READABLE: &[(&str, &[&str])] = &[
+    // What the site shows any visitor: the writer drafts from these.
+    ("faq_item", &["answer", "published", "question"]),
     ("lead", &["page", "status"]),
+    (
+        "service",
+        &[
+            "active",
+            "description",
+            "duration_min",
+            "name",
+            "price_text",
+        ],
+    ),
     (
         "shop_product",
         &[

@@ -50,7 +50,7 @@ async fn records(s: &AppState) {
         (
             "shop_shop_product",
             "p1",
-            json!({"name": "چای", "category": "c1", "published": true}),
+            json!({"name": "چای", "category": "c1", "published": true, "price_rial": 1500000}),
         ),
         (
             "shop_shop_product",
@@ -236,4 +236,51 @@ async fn the_writers_engine_files_load() {
     for name in ["content_post_product", "content_post_service"] {
         assert!(list.contains(name), "{name}: {list}");
     }
+}
+
+/// A draft about p1 that states `claim`.
+fn claiming(claim: &str) -> Value {
+    let body = format!("{}{claim}", body());
+    json!({"title": "عنوان آزمایشی", "body": body, "sources": ["shop_product:p1"]})
+}
+
+#[cfg(all(feature = "shop", feature = "appointments"))]
+#[tokio::test]
+async fn numbers_and_sources_are_checked_on_the_card_and_again_at_publishing() {
+    let dir = tempfile::tempdir().unwrap();
+    let s = state(dir.path()).await;
+    records(&s).await;
+    step(&s, 1, "tool", json!({"items": [{"id": "p1"}]})).await;
+    let owner = ctx(&s, ActorKind::Human, Some("engine:r1:3:for:owner-1"));
+    let name = "content.post.publish_new";
+
+    // A made-up number; "1" is in the category's id only, which is not a fact
+    // about the product. A made-up source.
+    for (input, expected) in [
+        (claiming("قیمت ۹۰٬۰۰۰ تومان است."), "content.unknown_number"),
+        (claiming("ضمانت ۱ ساله دارد."), "content.unknown_number"),
+        (draft("shop_product:none"), "content.source_unknown"),
+    ] {
+        let card = s.commands.dry_run(&owner, name, input.clone()).await;
+        assert_eq!(code(card.unwrap_err()), expected, "card: {input}");
+        let done = s.commands.run(&owner, name, input.clone()).await;
+        assert_eq!(code(done.unwrap_err()), expected, "publish: {input}");
+    }
+
+    // The price changes between the card and the approval.
+    let input = claiming("قیمت ۱۵۰٬۰۰۰ تومان است.");
+    s.commands
+        .dry_run(&owner, name, input.clone())
+        .await
+        .unwrap();
+    sqlx::query(
+        "UPDATE shop_shop_product SET data = json_set(data, '$.price_rial', 1600000) \
+         WHERE id = 'p1'",
+    )
+    .execute(&s.pool)
+    .await
+    .unwrap();
+    let done = s.commands.run(&owner, name, input).await;
+    assert_eq!(code(done.unwrap_err()), "content.unknown_number");
+    assert_eq!(count(&s, "SELECT COUNT(*) FROM site_post").await, 0);
 }

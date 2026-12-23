@@ -476,7 +476,15 @@ async fn a_limited_key_reaches_only_its_record_types() {
         .map(|t| t["name"].as_str().unwrap())
         .collect();
     names.sort_unstable();
-    assert_eq!(names, ["faq_item__create", "faq_item__update"]);
+    assert_eq!(
+        names,
+        [
+            "faq_item__create",
+            "faq_item__find",
+            "faq_item__read",
+            "faq_item__update"
+        ]
+    );
     // Outside the limit a tool does not exist for this key.
     let body = tool(&t, &key, "shop_product__read", json!({"id": id})).await;
     assert_eq!(body["error"]["code"], -32602, "{body}");
@@ -496,7 +504,7 @@ async fn the_keys_screen_learns_which_record_types_a_key_can_reach() {
     };
     assert_eq!(of("shop_product")["read"], true);
     assert_eq!(of("shop_product")["propose"], true);
-    assert_eq!(of("faq_item")["read"], false);
+    assert_eq!(of("faq_item")["read"], true);
     assert_eq!(of("faq_item")["propose"], true);
     assert!(
         of("faq_item")["label"]
