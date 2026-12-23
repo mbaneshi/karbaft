@@ -11,10 +11,12 @@ vi.mock('$lib/api/entities', async (orig) => {
 import { Problem } from '$lib/api';
 import * as commands from '$lib/api/commands';
 import * as entities from '$lib/api/entities';
+import { toasts } from '$lib/components';
 import { CHARGES } from '$lib/messages/charges';
 import Month from './+page.svelte';
 import { menu } from './menu';
 import { message, money, monthOptions, requestId, rials } from './logic';
+import { isoOf, parseTable } from './table';
 
 const row = (id: string, data: Record<string, unknown>) => ({ id, version: 1, data, updated_at: '2026-12-01T00:00:00Z' });
 
@@ -28,6 +30,22 @@ describe('money is typed in toman and kept in rials', () => {
 	it('shows rials as toman', () => {
 		expect(money(12_500_000)).toBe('۱٬۲۵۰٬۰۰۰ تومان');
 		expect(money(-10000)).toBe('-۱٬۰۰۰ تومان');
+	});
+});
+
+describe('a pasted table of leases', () => {
+	it('reads tabs or commas, Persian digits and Jalali days, and skips a heading', () => {
+		const got = parseTable('واحد\tنام\tموبایل\tاجاره\tآغاز\tپایان\n۱\tمستأجر ساختگی\t۰۹۱۲۰۰۰۰۰۰۰\t۸,۵۰۰,۰۰۰\t۱۴۰۵/۰۱/۰۱\t\n2، مستأجر دیگر، ، 100، 1405-7-1، 1406/06/31');
+		expect(got.map((r) => r.problem)).toEqual([null, null]);
+		expect(got[0].row).toEqual({ unit: '1', name: 'مستأجر ساختگی', phone: '09120000000', rent_rial: 85_000_000, from: '2026-03-21', until: '' });
+		expect(got[1].row).toMatchObject({ unit: '2', rent_rial: 1000, from: '2026-09-23' });
+		expect(got[1].line).toBe(3);
+	});
+
+	it('marks what cannot be sent', () => {
+		const lines = ['1,,,100,1405/01/01', '1,a,,x,1405/01/01', '1,a,,100,1405/13/01', '1,a,,100,1405/02/01,1405/01/01', '1,a'];
+		expect(lines.map((l) => parseTable(l)[0].problem)).toEqual(['name', 'amount', 'date', 'before_from', 'columns']);
+		expect(isoOf('1405/12/30')).toBeNull();
 	});
 });
 
@@ -83,6 +101,27 @@ describe('the month screen', () => {
 		expect(screen.getByText(CHARGES.noPhone)).toBeTruthy();
 		expect(screen.queryByRole('button', { name: CHARGES.remind })).toBeNull();
 		expect(screen.queryByRole('button', { name: CHARGES.newMonth })).toBeNull();
+	});
+
+	it('shows the amount grouped under the field and undoes a payment with a reversal', async () => {
+		vi.mocked(commands.runCommand).mockImplementation(async (name) => {
+			if (name === 'charges.payment.record') return { line: 7 } as never;
+			if (name === 'charges.leases.ending') return { leases: [] } as never;
+			if (name === 'charges.expense.list') return { total_rial: 0, expenses: [] } as never;
+			return {
+				month: '1405-10', posted: true, expected_rial: 1_000_000, received_rial: 0, owed_rial: 1_000_000,
+				owing: [{ lease: 'l1', unit: 'u1', unit_label: '1', tenant_name: 'الف', has_phone: false, owed_rial: 1_000_000, reminded_at: null }]
+			} as never;
+		});
+		render(Month);
+		await fireEvent.click(await screen.findByRole('button', { name: CHARGES.paid }));
+		await waitFor(() => expect(screen.getAllByText(money(1_000_000)).length).toBeGreaterThan(0));
+		await fireEvent.click(await screen.findByRole('button', { name: CHARGES.save }));
+		await waitFor(() => expect(toasts.items.at(-1)?.action?.label).toBe(CHARGES.undo));
+		toasts.items.at(-1)?.action?.run();
+		await waitFor(() =>
+			expect(commands.runCommand).toHaveBeenCalledWith('charges.line.reverse', { line: 7, reason: CHARGES.undoReason })
+		);
 	});
 
 	it('records a payment with the amount owed and one request id', async () => {

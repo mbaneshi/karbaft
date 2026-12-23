@@ -5,6 +5,7 @@ use chrono::{DateTime, Utc};
 use karb_core::sdk::testkit::TestSite;
 use karb_core::sdk::{CommandError, Value, json, sqlx};
 use karb_module_charges::Charges;
+use sqlx::AssertSqlSafe;
 
 /// 1405-10-01 is 2026-12-22; noon in Tehran.
 fn noon() -> DateTime<Utc> {
@@ -288,4 +289,226 @@ async fn what_has_money_stays_and_a_module_switched_off_does_nothing() {
         st.pay(0, 1, "pay-00000001").await,
         Err(CommandError::ModuleDisabled)
     ));
+}
+
+#[tokio::test]
+async fn a_building_is_set_up_at_once_and_a_refused_row_saves_nothing() {
+    let site = TestSite::new(vec![Box::new(Charges)]).await;
+    let building = site
+        .create("charges_building", json!({"title": "ساختمان"}))
+        .await
+        .unwrap();
+    let made = site
+        .run(
+            "charges.setup.units",
+            json!({"building": building, "from": 1, "to": 25}),
+        )
+        .await
+        .unwrap();
+    assert_eq!(made["added"], 25);
+    let again = site
+        .run(
+            "charges.setup.units",
+            json!({"building": building, "from": 1, "to": 26}),
+        )
+        .await
+        .unwrap();
+    assert_eq!(again["added"], 1);
+
+    let count = |table: &'static str| {
+        let pool = site.pool().clone();
+        async move {
+            let sql = format!("SELECT COUNT(*) FROM {table}");
+            sqlx::query_scalar::<_, i64>(AssertSqlSafe(sql))
+                .fetch_one(&pool)
+                .await
+                .unwrap()
+        }
+    };
+    let row = |unit: &str| {
+        json!({"unit": unit, "name": "مستأجر ساختگی", "phone": "۰۹۱۲۰۰۰۰۰۰۰",
+               "rent_rial": 1000, "from": "2026-01-01"})
+    };
+    let refused = site
+        .run(
+            "charges.setup.leases",
+            json!({"building": building, "rows": [row("۱"), row("99")]}),
+        )
+        .await
+        .unwrap_err();
+    assert!(
+        format!("{refused:?}").contains("/rows/1/unit"),
+        "{refused:?}"
+    );
+    assert_eq!(count("charges_charges_tenant").await, 0);
+    let twice = site
+        .run(
+            "charges.setup.leases",
+            json!({"building": building, "rows": [row("2"), row("2")]}),
+        )
+        .await
+        .unwrap_err();
+    assert!(format!("{twice:?}").contains("/rows/1/from"), "{twice:?}");
+    assert_eq!(count("charges_charges_lease").await, 0);
+
+    let out = site
+        .run(
+            "charges.setup.leases",
+            json!({"building": building, "rows": [row("۱"), row("2")]}),
+        )
+        .await
+        .unwrap();
+    assert_eq!(out["added"], 2);
+    assert_eq!(count("charges_charges_lease").await, 2);
+}
+
+impl Site {
+    /// The record's update with some fields changed.
+    async fn change(&self, type_: &str, id: &str, with: Value) -> Result<Value, CommandError> {
+        let row = self.s.get(type_, id).await.unwrap();
+        let mut data = row["data"].clone();
+        for (k, v) in with.as_object().unwrap() {
+            data[k] = v.clone();
+        }
+        let input = json!({"id": id, "data": data, "version": row["version"]});
+        self.run(&format!("{type_}.update"), input).await
+    }
+}
+
+#[tokio::test]
+async fn a_unit_in_a_posted_month_stays_in_its_building() {
+    let st = site().await;
+    let other =
+        st.s.create("charges_building", json!({"title": "ساختمان دوم"}))
+            .await
+            .unwrap();
+    st.post("request-0001").await.unwrap();
+    // A let unit has money lines; the empty one is only in the month's run.
+    for unit in [&st.units[0], &st.units[2]] {
+        let out = st
+            .change("charges_unit", unit, json!({"building": other}))
+            .await;
+        assert_eq!(code(out), "has_money");
+    }
+    st.change("charges_unit", &st.units[0], json!({"area": 80.0}))
+        .await
+        .unwrap();
+}
+
+#[tokio::test]
+async fn a_lease_with_money_lines_keeps_its_tenant_and_unit() {
+    let st = site().await;
+    st.change(
+        "charges_lease",
+        &st.leases[0],
+        json!({"tenant": st.tenants[1]}),
+    )
+    .await
+    .unwrap();
+    st.change(
+        "charges_lease",
+        &st.leases[0],
+        json!({"tenant": st.tenants[0]}),
+    )
+    .await
+    .unwrap();
+    st.post("request-0001").await.unwrap();
+    for with in [
+        json!({"tenant": st.tenants[1]}),
+        json!({"unit": st.units[2]}),
+    ] {
+        let out = st.change("charges_lease", &st.leases[0], with).await;
+        assert_eq!(code(out), "fixed");
+    }
+    // It can still be ended, and its rent changed for the months to come.
+    let with = json!({"until": "2027-03-01", "rent_rial": 5});
+    st.change("charges_lease", &st.leases[0], with)
+        .await
+        .unwrap();
+}
+
+#[tokio::test]
+async fn a_day_is_written_in_full() {
+    let st = site().await;
+    for (key, bad) in [("from", "2027-2-01"), ("until", "2026-9-1")] {
+        let mut data = json!({"unit": st.units[2], "tenant": st.tenants[0],
+            "from": "2026-01-01", "rent_rial": 5});
+        data[key] = json!(bad);
+        let out = st.s.create("charges_lease", data).await.map(Value::from);
+        assert_eq!(code(out), "date", "{bad}");
+    }
+    let input = json!({"lease": st.leases[0], "amount_rial": 1, "paid_on": "2027-1-4",
+        "method": "cash", "request_id": "pay-00000001"});
+    assert_eq!(code(st.run("charges.payment.record", input).await), "date");
+}
+
+#[tokio::test]
+async fn an_amount_or_expense_sent_twice_is_written_once() {
+    let st = site().await;
+    let charge = json!({"lease": st.leases[0], "month": "1405-10", "amount_rial": 7,
+        "title": "کلید", "request_id": "charge-000001"});
+    let first = st.run("charges.charge.add", charge.clone()).await.unwrap();
+    let again = st.run("charges.charge.add", charge).await.unwrap();
+    assert_eq!(again["line"], first["line"]);
+    let expense = json!({"building": st.building, "category": "lift", "title": "تعمیر",
+        "amount_rial": 9, "spent_on": "2027-01-02", "request_id": "expense-00001"});
+    let first = st
+        .run("charges.expense.add", expense.clone())
+        .await
+        .unwrap();
+    let again = st.run("charges.expense.add", expense).await.unwrap();
+    assert_eq!(again["expense"], first["expense"]);
+    let account = st
+        .run("charges.unit.account", json!({"unit": st.units[0]}))
+        .await
+        .unwrap();
+    assert_eq!(account["balance_rial"], 7);
+}
+
+#[tokio::test]
+async fn erasing_a_tenant_blanks_what_was_typed_on_their_lines() {
+    let st = site().await;
+    let charge = json!({"lease": st.leases[0], "month": "1405-10", "amount_rial": 7,
+        "title": "کلید برای مستأجر الف", "request_id": "charge-000001"});
+    let line = st.run("charges.charge.add", charge).await.unwrap()["line"].clone();
+    st.run(
+        "charges.line.reverse",
+        json!({"line": line, "reason": "مستأجر الف پس داد"}),
+    )
+    .await
+    .unwrap();
+    st.run("charges.tenant.erase", json!({"tenant": st.tenants[0]}))
+        .await
+        .unwrap();
+    let typed = st
+        .text("SELECT title || tracking FROM charges_line")
+        .await
+        .join(" ");
+    assert!(!typed.contains("الف"), "{typed}");
+    // The amounts stay, and nothing else about a line may change.
+    let sum = st
+        .text("SELECT CAST(SUM(amount_rial) AS TEXT) FROM charges_line")
+        .await;
+    assert_eq!(sum, ["0"]);
+    assert!(
+        sqlx::query("UPDATE charges_line SET title = 'x'")
+            .execute(st.s.pool())
+            .await
+            .is_err()
+    );
+}
+
+#[tokio::test]
+async fn a_tenant_who_never_had_a_lease_is_due_two_years_after_the_record() {
+    let st = site().await;
+    let id =
+        st.s.create("charges_tenant", json!({"name": "مستأجر پ"}))
+            .await
+            .unwrap();
+    let later: DateTime<Utc> = "2030-06-01T08:30:00Z".parse().unwrap();
+    st.s.run_at(st.s.owner(), "charges.retention", json!({}), later)
+        .await
+        .unwrap();
+    let row = st.s.get("charges_tenant", &id).await.unwrap();
+    assert_ne!(row["data"]["name"], "مستأجر پ");
 }

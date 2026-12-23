@@ -59,3 +59,15 @@ for (const mode of MODES) {
 		expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
 	});
 }
+
+for (const mode of MODES) {
+	test(`axe: rent setup with a pasted table ${mode}`, async ({ page, external }) => {
+		void external;
+		await page.route('**/v1/entities/**', (route) => route.fulfill({ json: { items: [row('b1', { title: 'ساختمان نمونه' })] } }));
+		await page.setViewportSize(SIZES[0]);
+		await open(page, '/charges/setup', mode);
+		await page.getByLabel('جدول').fill('1, مستأجر ساختگی, , 8500000, 1405/01/01\n2, , , 100, 1405/01/01');
+		await page.getByText('نام خالی است.').waitFor();
+		expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+	});
+}

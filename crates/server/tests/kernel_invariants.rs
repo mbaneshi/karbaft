@@ -806,7 +806,8 @@ async fn charges_owed(w: &World) {
     run_owner(
         w,
         "charges.charge.add",
-        json!({"lease": "k1-lease", "month": "1405-09", "amount_rial": 1000, "title": "k1"}),
+        json!({"lease": "k1-lease", "month": "1405-09", "amount_rial": 1000, "title": "k1",
+               "request_id": "k1-charge-owed"}),
     )
     .await;
 }
@@ -1068,6 +1069,15 @@ async fn prepare(w: &World, name: &str) -> Value {
             "value": {"primary": "#112233", "accent": "#445566", "radius": 4, "scale": 1.0}}),
         "notify.link_code" => json!({}),
         "job.list" => json!({}),
+        "charges.setup.units" => {
+            charges_parents(w).await;
+            json!({"building": "k1-bld", "from": 5, "to": 6})
+        }
+        "charges.setup.leases" => {
+            charges_parents(w).await;
+            json!({"building": "k1-bld", "rows": [{"unit": "2", "name": "k1",
+                "rent_rial": 1000, "from": "2026-02-01"}]})
+        }
         "charges.month.preview" => {
             charges_parents(w).await;
             json!({"building": "k1-bld", "month": "1405-10"})
@@ -1092,7 +1102,8 @@ async fn prepare(w: &World, name: &str) -> Value {
         "charges.leases.ending" => json!({}),
         "charges.charge.add" => {
             charges_parents(w).await;
-            json!({"lease": "k1-lease", "month": "1405-09", "amount_rial": 1000, "title": "k1"})
+            json!({"lease": "k1-lease", "month": "1405-09", "amount_rial": 1000, "title": "k1",
+                   "request_id": "k1-charge"})
         }
         "charges.payment.record" => {
             charges_parents(w).await;
@@ -1106,7 +1117,7 @@ async fn prepare(w: &World, name: &str) -> Value {
         "charges.expense.add" => {
             charges_parents(w).await;
             json!({"building": "k1-bld", "category": "cleaning", "title": "k1",
-                   "amount_rial": 1000, "spent_on": "2026-12-01"})
+                   "amount_rial": 1000, "spent_on": "2026-12-01", "request_id": "k1-expense"})
         }
         "charges.expense.reverse" => {
             charges_parents(w).await;
@@ -1114,7 +1125,7 @@ async fn prepare(w: &World, name: &str) -> Value {
                 w,
                 "charges.expense.add",
                 json!({"building": "k1-bld", "category": "cleaning", "title": "k1",
-                       "amount_rial": 1000, "spent_on": "2026-12-01"}),
+                       "amount_rial": 1000, "spent_on": "2026-12-01", "request_id": "k1-expense"}),
             )
             .await;
             json!({"expense": 1, "reason": "k1"})

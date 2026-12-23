@@ -7,6 +7,7 @@
 	import { listUpTo } from '../shop/data';
 	import Expenses from './Expenses.svelte';
 	import { day, message, money, monthOptions, run, thisMonth, type MonthView, type Owing } from './logic';
+	import Leases from './Leases.svelte';
 	import MonthDialog from './MonthDialog.svelte';
 	import PayDialog from './PayDialog.svelte';
 
@@ -32,7 +33,7 @@
 	const tabs = [
 		{ value: 'month', label: CHARGES.monthTab },
 		{ value: 'expenses', label: CHARGES.expensesTab },
-		{ value: 'leases', label: CHARGES.leasesTab }
+		{ value: 'leases', label: CHARGES.allLeases }
 	];
 
 	async function start() {
@@ -121,18 +122,7 @@
 			{#if which === 'expenses'}
 				<Expenses {building} />
 			{:else if which === 'leases'}
-				{#if ending.length === 0}
-					<EmptyState title={CHARGES.noEnding} icon="calendar" />
-				{:else}
-					<ul>
-						{#each ending as l (l.lease)}
-							<li>
-								<span><strong>{CHARGES.unit(faDigits(l.unit_label))}</strong> · {l.tenant_name}</span>
-								<span>{CHARGES.endsOn(day(l.until))}</span>
-							</li>
-						{/each}
-					</ul>
-				{/if}
+				<Leases units={mine} {ending} />
 			{:else if view}
 				<dl>
 					<div><dt>{CHARGES.expected}</dt><dd>{money(view.expected_rial)}</dd></div>
@@ -194,9 +184,15 @@
 		gap: var(--space-gap-inline);
 	}
 	dl {
-		display: grid;
-		grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
-		gap: var(--space-gap-stack);
+		margin-block: var(--space-gap-inline);
+	}
+	/* One line a sum: its name at the start, the amount at the end. */
+	dl div {
+		display: flex;
+		justify-content: space-between;
+		align-items: baseline;
+		gap: var(--space-gap-inline);
+		padding-block: 0.25rem;
 	}
 	dt,
 	small {
@@ -204,7 +200,10 @@
 	}
 	dd {
 		margin: 0;
-		font-size: var(--font-size-xl);
+		font-weight: 700;
+	}
+	h2 {
+		margin-block: var(--space-gap-inline);
 	}
 	ul {
 		list-style: none;

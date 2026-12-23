@@ -1,8 +1,9 @@
 <script lang="ts">
-	import { Button, Dialog, Select, TextField } from '$lib/components';
+	import { Button, Dialog, Select } from '$lib/components';
 	import { faDigits } from '$lib/components/digits';
 	import { CHARGES } from '$lib/messages/charges';
 	import { message, money, monthLabel, requestId, rials, run } from './logic';
+	import MoneyField from './MoneyField.svelte';
 
 	interface Item {
 		unit: string;
@@ -104,7 +105,7 @@
 <Dialog bind:open title={`${CHARGES.newMonth} · ${monthLabel(month)}`}>
 	<Select id="month-how" label={CHARGES.sharedHow} options={hows} bind:value={how} />
 	{#if how === 'total'}
-		<TextField id="month-total" label={CHARGES.sharedAmount} bind:value={total} inputmode="numeric" dir="ltr" />
+		<MoneyField id="month-total" label={CHARGES.sharedAmount} bind:value={total} />
 	{/if}
 	{#if preview}
 		<ul class="items">
@@ -118,7 +119,7 @@
 					{/if}
 					<span>{CHARGES.share}: {money(item.share_rial)}</span>
 					{#if how === 'each'}
-						<TextField id={`month-unit-${item.unit}`} label={CHARGES.share} bind:value={each[item.unit]} inputmode="numeric" dir="ltr" />
+						<MoneyField id={`month-unit-${item.unit}`} label={CHARGES.share} bind:value={each[item.unit]} />
 					{/if}
 				</li>
 			{/each}

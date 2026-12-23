@@ -1,7 +1,8 @@
 <script lang="ts">
-	import { Button, DatePicker, Dialog, Select, TextField } from '$lib/components';
+	import { Button, DatePicker, Dialog, Select, TextField, ToggleGroup, toasts } from '$lib/components';
 	import { CHARGES } from '$lib/messages/charges';
-	import { message, requestId, rials, run } from './logic';
+	import { message, money, requestId, rials, run } from './logic';
+	import MoneyField from './MoneyField.svelte';
 
 	/** «پرداخت شد»: what the owner saw arrive. Sent twice with one id, it is recorded once. */
 	let {
@@ -14,6 +15,7 @@
 
 	let open = $state(false);
 	let typed = $state('');
+	let how = $state('full');
 	let paidOn = $state<string | null>(null);
 	let method = $state('card');
 	let tracking = $state('');
@@ -27,6 +29,7 @@
 		typed = String(Math.max(0, Math.trunc(target.owed_rial / 10)) || '');
 		paidOn = new Date().toISOString().slice(0, 10);
 		method = 'card';
+		how = 'full';
 		tracking = error = '';
 		id = requestId();
 	});
@@ -41,6 +44,25 @@
 		{ value: 'cheque', label: CHARGES.cheque }
 	];
 
+	const hows = [
+		{ value: 'full', label: CHARGES.full },
+		{ value: 'part', label: CHARGES.part }
+	];
+	function choose(v: string | string[]) {
+		typed = v === 'part' ? '' : String(Math.max(0, Math.trunc((target?.owed_rial ?? 0) / 10)) || '');
+	}
+
+	/** A wrong tap is put right by a reversal line, never by removing one. */
+	async function undo(line: number) {
+		try {
+			await run('charges.line.reverse', { line, reason: CHARGES.undoReason });
+			toasts.show(CHARGES.undone, 'success');
+			done();
+		} catch (e) {
+			toasts.show(message(e), 'danger', 0);
+		}
+	}
+
 	async function save() {
 		const amount = rials(typed);
 		if (!amount) {
@@ -50,7 +72,7 @@
 		busy = true;
 		error = '';
 		try {
-			await run('charges.payment.record', {
+			const made = await run<{ line: number }>('charges.payment.record', {
 				lease: target?.lease,
 				amount_rial: amount,
 				paid_on: paidOn,
@@ -59,6 +81,10 @@
 				request_id: id
 			});
 			open = false;
+			toasts.show(CHARGES.recorded(money(amount)), 'success', 10_000, {
+				label: CHARGES.undo,
+				run: () => void undo(made.line)
+			});
 			done();
 		} catch (e) {
 			error = message(e);
@@ -69,7 +95,8 @@
 </script>
 
 <Dialog bind:open title={CHARGES.payTitle(target?.unit ?? '')}>
-	<TextField id="pay-amount" label={CHARGES.amount} bind:value={typed} inputmode="numeric" dir="ltr" />
+	<ToggleGroup label={CHARGES.howMuch} items={hows} bind:value={how} onchange={choose} />
+	<MoneyField id="pay-amount" label={CHARGES.amount} bind:value={typed} />
 	<DatePicker id="pay-day" label={CHARGES.paidOn} bind:value={paidOn} />
 	<Select id="pay-method" label={CHARGES.method} options={methods} bind:value={method} />
 	<TextField id="pay-tracking" label={CHARGES.tracking} bind:value={tracking} dir="ltr" />

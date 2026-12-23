@@ -286,8 +286,8 @@ impl Command for Post {
                 }
                 sqlx::query(
                     "INSERT INTO charges_line (kind, unit_id, lease_id, tenant_id, month,
-                         amount_rial, title, run_id, by_user, at)
-                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                         amount_rial, title, run_id, by_user, at, building_id)
+                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 )
                 .bind(kind)
                 .bind(&item.unit)
@@ -299,6 +299,7 @@ impl Command for Post {
                 .bind(run)
                 .bind(&ctx.actor.username)
                 .bind(&at)
+                .bind(&wanted.building)
                 .execute(tx.conn())
                 .await
                 .map_err(other)?;

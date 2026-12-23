@@ -109,7 +109,7 @@ pub struct Lease {
 
 fn day(data: &Value, key: &str) -> Option<Result<chrono::NaiveDate, ()>> {
     let text = data[key].as_str().filter(|t| !t.is_empty())?;
-    Some(text.parse().map_err(|_| ()))
+    Some(crate::real_day(text).ok_or(()))
 }
 
 /// `from` and `until` are days, in that order.
@@ -170,6 +170,59 @@ async fn keeps_its_lines(tx: &mut SqliteConnection, column: &str, id: &str) -> a
     Ok(())
 }
 
+/// A unit that has money lines or is in a posted month keeps its building:
+/// the month's figures and its one-run-a-month rule go by building.
+async fn keeps_its_building(
+    tx: &mut SqliteConnection,
+    id: &str,
+    data: &Value,
+) -> anyhow::Result<()> {
+    let elsewhere: i64 = sqlx::query_scalar(
+        "SELECT (SELECT COUNT(*) FROM charges_line
+                 WHERE unit_id = ?1 AND building_id <> ?2)
+              + (SELECT COUNT(*) FROM charges_run r, json_each(r.items) i
+                 WHERE r.building_id <> ?2 AND json_extract(i.value, '$.unit') = ?1)",
+    )
+    .bind(id)
+    .bind(data["building"].as_str())
+    .fetch_one(tx)
+    .await?;
+    if elsewhere > 0 {
+        return Err(anyhow::Error::new(refused(
+            "building",
+            "has_money",
+            "it has money in this building; it stays",
+        )));
+    }
+    Ok(())
+}
+
+/// Once a lease has money lines its tenant and unit are fixed: end it and
+/// make a new one.
+async fn keeps_its_parties(
+    tx: &mut SqliteConnection,
+    id: &str,
+    data: &Value,
+) -> anyhow::Result<()> {
+    let moved: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM charges_line
+         WHERE lease_id = ?1 AND (unit_id <> ?2 OR tenant_id <> ?3)",
+    )
+    .bind(id)
+    .bind(data["unit"].as_str())
+    .bind(data["tenant"].as_str())
+    .fetch_one(tx)
+    .await?;
+    if moved > 0 {
+        return Err(anyhow::Error::new(refused(
+            "tenant",
+            "fixed",
+            "the lease has money lines; end it and make a new one",
+        )));
+    }
+    Ok(())
+}
+
 impl Entity for Building {
     const TYPE: &'static str = "charges_building";
     const LABEL: &'static str = "ساختمان";
@@ -184,6 +237,15 @@ impl Entity for Unit {
     const LABEL_PLURAL: &'static str = "واحدها";
     const TITLE_FIELD: &'static str = "label";
     const AUDIT_VALUES: &'static [&'static str] = &["label", "building", "area", "active"];
+
+    async fn on_updated(
+        tx: &mut SqliteConnection,
+        _ctx: &Ctx,
+        id: &str,
+        data: &Value,
+    ) -> anyhow::Result<()> {
+        keeps_its_building(tx, id, data).await
+    }
 
     async fn on_deleted(tx: &mut SqliteConnection, _ctx: &Ctx, id: &str) -> anyhow::Result<()> {
         keeps_its_lines(tx, "unit", id).await
@@ -248,6 +310,7 @@ impl Entity for Lease {
         id: &str,
         data: &Value,
     ) -> anyhow::Result<()> {
+        keeps_its_parties(tx, id, data).await?;
         one_at_a_time(tx, id, data).await
     }
 
@@ -277,6 +340,19 @@ async fn blank(
     data["name"] = Value::from(ERASED);
     data["phone"] = Value::Null;
     tx.update(ctx, Tenant::TYPE, id, data, version).await?;
+    // What a person typed on their money lines may name them; the database
+    // allows this blanking and no other change to a line.
+    sqlx::query(
+        "UPDATE charges_line SET tracking = '',
+             title = CASE WHEN kind = 'reversal' OR (kind = 'charge' AND run_id IS NULL)
+                          THEN ?2 ELSE title END
+         WHERE tenant_id = ?1",
+    )
+    .bind(id)
+    .bind(crate::ledger::BLANKED)
+    .execute(tx.conn())
+    .await
+    .map_err(other)?;
     tx.audit(
         ctx,
         Audit {
@@ -302,8 +378,8 @@ pub struct EraseTenant {
 #[async_trait]
 impl Command for EraseTenant {
     const NAME: &'static str = "charges.tenant.erase";
-    const DESCRIPTION: &'static str =
-        "Erase a tenant's name and phone. Their leases and money lines stay.";
+    const DESCRIPTION: &'static str = "Blank a tenant's name and phone in the tenant's record, and the typed text on their money \
+         lines. Their leases and amounts stay.";
     const PERMISSION: &'static str = "charges_tenant:write";
     const AUTONOMY: Autonomy = Autonomy::Never;
     type Input = EraseInput;
@@ -328,8 +404,9 @@ pub struct Retention {
 #[async_trait]
 impl Command for Retention {
     const NAME: &'static str = "charges.retention";
-    const DESCRIPTION: &'static str = "Erase the name and phone of tenants whose last lease ended \
-         more than two years ago and who owe nothing.";
+    const DESCRIPTION: &'static str = "Blank the name and phone in the record of tenants whose last \
+         lease ended (or, with no lease, who were recorded) more than two years ago and who owe \
+         nothing.";
     const PERMISSION: &'static str = "charges_tenant:system";
     const AUTONOMY: Autonomy = Autonomy::Never;
     type Input = RetentionInput;
@@ -352,7 +429,8 @@ impl Command for Retention {
              WHERE json_extract(t.data, '$.name') <> ?2
              GROUP BY t.id
              HAVING MAX(CASE
-                       WHEN l.id IS NULL THEN nullif(json_extract(t.data, '$.until'), '')
+                       WHEN l.id IS NULL THEN
+                           coalesce(nullif(json_extract(t.data, '$.until'), ''), t.created_at)
                        ELSE coalesce(nullif(json_extract(l.data, '$.until'), ''), '9999-12-31')
                     END) < ?1
                 AND coalesce((SELECT SUM(amount_rial) FROM charges_line

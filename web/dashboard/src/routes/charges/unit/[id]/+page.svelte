@@ -6,7 +6,8 @@
 	import { getEntity } from '$lib/api/entities';
 	import { CHARGES } from '$lib/messages/charges';
 	import { listUpTo } from '../../../shop/data';
-	import { day, message, money, monthLabel, rials, run, thisMonth } from '../../logic';
+	import { day, message, money, monthLabel, requestId, rials, run, thisMonth } from '../../logic';
+	import MoneyField from '../../MoneyField.svelte';
 
 	interface Line {
 		id: number;
@@ -37,6 +38,7 @@
 	let lease = $state('');
 	let title = $state('');
 	let typed = $state('');
+	let once = '';
 
 	async function load() {
 		failure = '';
@@ -82,6 +84,7 @@
 	function add() {
 		lease = leases[0]?.value ?? '';
 		title = typed = error = '';
+		once = requestId();
 		adding = true;
 	}
 	function save() {
@@ -90,7 +93,7 @@
 			error = CHARGES.wholeAmount;
 			return;
 		}
-		void act('charges.charge.add', { lease, month: thisMonth(), amount_rial: amount, title }, () => (adding = false));
+		void act('charges.charge.add', { lease, month: thisMonth(), amount_rial: amount, title, request_id: once }, () => (adding = false));
 	}
 </script>
 
@@ -150,7 +153,7 @@
 <Dialog bind:open={adding} title={CHARGES.addCharge}>
 	<Select id="charge-lease" label={CHARGES.lease} options={leases} bind:value={lease} />
 	<TextField id="charge-title" label={CHARGES.chargeTitle} bind:value={title} />
-	<TextField id="charge-amount" label={CHARGES.amount} bind:value={typed} inputmode="numeric" dir="ltr" />
+	<MoneyField id="charge-amount" label={CHARGES.amount} bind:value={typed} />
 	{#if error}<p class="error" role="alert">{error}</p>{/if}
 	{#snippet actions()}
 		<Button onclick={() => (adding = false)}>{CHARGES.cancel}</Button>

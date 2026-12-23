@@ -8,6 +8,9 @@ use karb_core::sdk::{
 use schemars::JsonSchema;
 use serde::Deserialize;
 
+/// What stands where a line's typed text was blanked.
+pub(crate) const BLANKED: &str = "پاک‌شده";
+
 pub(crate) const SETUP: &str = "
     CREATE TABLE IF NOT EXISTS charges_run (
         id INTEGER PRIMARY KEY,
@@ -23,6 +26,7 @@ pub(crate) const SETUP: &str = "
         id INTEGER PRIMARY KEY,
         kind TEXT NOT NULL CHECK (kind IN ('rent', 'charge', 'payment', 'reversal')),
         unit_id TEXT NOT NULL,
+        building_id TEXT NOT NULL,
         lease_id TEXT NOT NULL,
         tenant_id TEXT NOT NULL,
         month TEXT NOT NULL,
@@ -49,12 +53,20 @@ pub(crate) const SETUP: &str = "
         amount_rial INTEGER NOT NULL CHECK (amount_rial <> 0),
         spent_on TEXT NOT NULL,
         reverses INTEGER,
+        request_id TEXT UNIQUE,
         by_user TEXT NOT NULL,
         at TEXT NOT NULL
     );
     CREATE UNIQUE INDEX IF NOT EXISTS charges_expense_once_uq
         ON charges_expense (reverses) WHERE reverses IS NOT NULL;
     CREATE TRIGGER IF NOT EXISTS charges_line_no_update BEFORE UPDATE ON charges_line
+    WHEN NOT (NEW.title IN (OLD.title, 'پاک‌شده') AND NEW.tracking IN (OLD.tracking, '')
+        AND NEW.id IS OLD.id AND NEW.kind IS OLD.kind AND NEW.unit_id IS OLD.unit_id
+        AND NEW.building_id IS OLD.building_id AND NEW.lease_id IS OLD.lease_id
+        AND NEW.tenant_id IS OLD.tenant_id AND NEW.month IS OLD.month
+        AND NEW.amount_rial IS OLD.amount_rial AND NEW.reverses IS OLD.reverses
+        AND NEW.method IS OLD.method AND NEW.paid_on IS OLD.paid_on AND NEW.run_id IS OLD.run_id
+        AND NEW.request_id IS OLD.request_id AND NEW.by_user IS OLD.by_user AND NEW.at IS OLD.at)
     BEGIN SELECT RAISE(ABORT, 'charges_line.append_only'); END;
     CREATE TRIGGER IF NOT EXISTS charges_line_no_delete BEFORE DELETE ON charges_line
     BEGIN SELECT RAISE(ABORT, 'charges_line.append_only'); END;
@@ -86,6 +98,7 @@ pub(crate) const SETUP: &str = "
 /// Who a lease is between.
 pub(crate) struct Party {
     pub unit: String,
+    pub building: String,
     pub tenant: String,
 }
 
@@ -93,16 +106,22 @@ pub(crate) async fn party(
     conn: &mut sqlx::SqliteConnection,
     lease: &str,
 ) -> Result<Party, CommandError> {
-    let found: Option<(String, String)> = sqlx::query_as(
-        "SELECT json_extract(data, '$.unit'), json_extract(data, '$.tenant')
-         FROM charges_charges_lease WHERE id = ?",
+    let found: Option<(String, String, String)> = sqlx::query_as(
+        "SELECT u.id, json_extract(u.data, '$.building'), json_extract(l.data, '$.tenant')
+         FROM charges_charges_lease l
+         JOIN charges_charges_unit u ON u.id = json_extract(l.data, '$.unit')
+         WHERE l.id = ?",
     )
     .bind(lease)
     .fetch_optional(conn)
     .await
     .map_err(other)?;
     found
-        .map(|(unit, tenant)| Party { unit, tenant })
+        .map(|(unit, building, tenant)| Party {
+            unit,
+            building,
+            tenant,
+        })
         .ok_or(CommandError::EntityNotFound)
 }
 
@@ -127,6 +146,10 @@ fn text(field: &str, value: &str, max: usize, needed: bool) -> Result<String, Co
         }
     }
     Ok(value.to_owned())
+}
+
+fn reused() -> CommandError {
+    refused("request_id", "reused", "this id wrote something else")
 }
 
 fn request(id: &str) -> Result<&str, CommandError> {
@@ -154,6 +177,8 @@ pub struct ChargeInput {
     pub month: String,
     pub amount_rial: i64,
     pub title: String,
+    /// Made by the screen: sent twice, one amount is written.
+    pub request_id: String,
 }
 
 /// One more amount owed, on top of the month's run: how a mistake is put
@@ -176,11 +201,26 @@ impl Command for Charge {
         let period = month_name(month("month", &input.month)?);
         let rial = amount("amount_rial", input.amount_rial)?;
         let title = text("title", &input.title, 120, true)?;
+        let request_id = request(&input.request_id)?;
         let mut tx = self.db.write(Self::NAME).await?;
         let p = party(tx.conn(), &input.lease).await?;
+        let held: Option<(i64, String, String, i64)> = sqlx::query_as(
+            "SELECT id, kind, lease_id, amount_rial FROM charges_line WHERE request_id = ?",
+        )
+        .bind(request_id)
+        .fetch_optional(tx.conn())
+        .await
+        .map_err(other)?;
+        if let Some((id, kind, lease, was)) = held {
+            if kind != "charge" || lease != input.lease || was != rial {
+                return Err(reused());
+            }
+            return Ok(json!({ "line": id, "again": true }));
+        }
         let id = sqlx::query(
             "INSERT INTO charges_line (kind, unit_id, lease_id, tenant_id, month, amount_rial,
-                 title, by_user, at) VALUES ('charge', ?, ?, ?, ?, ?, ?, ?, ?)",
+                 title, by_user, at, building_id, request_id)
+             VALUES ('charge', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         )
         .bind(&p.unit)
         .bind(&input.lease)
@@ -190,6 +230,8 @@ impl Command for Charge {
         .bind(&title)
         .bind(&ctx.actor.username)
         .bind(now(ctx))
+        .bind(&p.building)
+        .bind(request_id)
         .execute(tx.conn())
         .await
         .map_err(other)?
@@ -276,18 +318,14 @@ impl Command for Pay {
         .map_err(other)?;
         if let Some((id, lease, was)) = held {
             if lease != input.lease || was != -rial {
-                return Err(refused(
-                    "request_id",
-                    "reused",
-                    "this id made another payment",
-                ));
+                return Err(reused());
             }
             return Ok(json!({ "line": id, "again": true }));
         }
         let id = sqlx::query(
             "INSERT INTO charges_line (kind, unit_id, lease_id, tenant_id, month, amount_rial,
-                 title, method, paid_on, tracking, request_id, by_user, at)
-             VALUES ('payment', ?, ?, ?, ?, ?, 'پرداخت', ?, ?, ?, ?, ?, ?)",
+                 title, method, paid_on, tracking, request_id, by_user, at, building_id)
+             VALUES ('payment', ?, ?, ?, ?, ?, 'پرداخت', ?, ?, ?, ?, ?, ?, ?)",
         )
         .bind(&p.unit)
         .bind(&input.lease)
@@ -300,6 +338,7 @@ impl Command for Pay {
         .bind(request_id)
         .bind(&ctx.actor.username)
         .bind(now(ctx))
+        .bind(&p.building)
         .execute(tx.conn())
         .await
         .map_err(other)?
@@ -359,8 +398,9 @@ impl Command for Reverse {
         }
         let id = sqlx::query(
             "INSERT INTO charges_line (kind, unit_id, lease_id, tenant_id, month, amount_rial,
-                 title, reverses, by_user, at)
-             VALUES ('reversal', ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                 title, reverses, by_user, at, building_id)
+             VALUES ('reversal', ?, ?, ?, ?, ?, ?, ?, ?, ?,
+                     (SELECT building_id FROM charges_line WHERE id = ?))",
         )
         .bind(unit)
         .bind(&lease)
@@ -371,6 +411,7 @@ impl Command for Reverse {
         .bind(input.line)
         .bind(&ctx.actor.username)
         .bind(now(ctx))
+        .bind(input.line)
         .execute(tx.conn())
         .await
         .map_err(other)?
@@ -401,6 +442,8 @@ pub struct ExpenseInput {
     pub amount_rial: i64,
     /// `YYYY-MM-DD`; the expense is counted in this day's Jalali month.
     pub spent_on: String,
+    /// Made by the screen: sent twice, one expense is written.
+    pub request_id: String,
 }
 
 pub struct AddExpense {
@@ -425,6 +468,7 @@ impl Command for AddExpense {
         let title = text("title", &input.title, 120, true)?;
         let rial = amount("amount_rial", input.amount_rial)?;
         let day = past_day(ctx, "spent_on", &input.spent_on)?;
+        let request_id = request(&input.request_id)?;
         let (y, m, _) = jalali::to_jalali(day.year(), day.month(), day.day());
         let mut tx = self.db.write(Self::NAME).await?;
         let building: Option<String> =
@@ -436,9 +480,22 @@ impl Command for AddExpense {
         if building.is_none() {
             return Err(CommandError::EntityNotFound);
         }
+        let held: Option<(i64, String, i64)> = sqlx::query_as(
+            "SELECT id, building_id, amount_rial FROM charges_expense WHERE request_id = ?",
+        )
+        .bind(request_id)
+        .fetch_optional(tx.conn())
+        .await
+        .map_err(other)?;
+        if let Some((id, building, was)) = held {
+            if building != input.building || was != rial {
+                return Err(reused());
+            }
+            return Ok(json!({ "expense": id, "again": true }));
+        }
         let id = sqlx::query(
             "INSERT INTO charges_expense (building_id, month, category, title, amount_rial,
-                 spent_on, by_user, at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                 spent_on, by_user, at, request_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
         )
         .bind(&input.building)
         .bind(month_name((y, m)))
@@ -448,6 +505,7 @@ impl Command for AddExpense {
         .bind(day.to_string())
         .bind(&ctx.actor.username)
         .bind(now(ctx))
+        .bind(request_id)
         .execute(tx.conn())
         .await
         .map_err(other)?

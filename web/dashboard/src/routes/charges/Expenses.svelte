@@ -1,7 +1,8 @@
 <script lang="ts">
 	import { Button, DatePicker, Dialog, EmptyState, Select, TextField } from '$lib/components';
 	import { CHARGES } from '$lib/messages/charges';
-	import { day, message, money, rials, run } from './logic';
+	import { day, message, money, requestId, rials, run } from './logic';
+	import MoneyField from './MoneyField.svelte';
 
 	interface Expense {
 		id: number;
@@ -24,6 +25,7 @@
 	let typed = $state('');
 	let spentOn = $state<string | null>(null);
 	let busy = $state(false);
+	let once = '';
 	let back = $state<Expense | null>(null);
 	let reason = $state('');
 	let reversing = $state(false);
@@ -55,6 +57,7 @@
 	function add() {
 		category = 'cleaning';
 		title = typed = error = '';
+		once = requestId();
 		spentOn = new Date().toISOString().slice(0, 10);
 		open = true;
 	}
@@ -68,7 +71,7 @@
 		busy = true;
 		error = '';
 		try {
-			await run('charges.expense.add', { building, category, title, amount_rial: amount, spent_on: spentOn });
+			await run('charges.expense.add', { building, category, title, amount_rial: amount, spent_on: spentOn, request_id: once });
 			open = false;
 			await load();
 		} catch (e) {
@@ -126,7 +129,7 @@
 <Dialog bind:open title={CHARGES.addExpense}>
 	<Select id="expense-kind" label={CHARGES.category} options={kinds} bind:value={category} />
 	<TextField id="expense-title" label={CHARGES.expenseTitle} bind:value={title} />
-	<TextField id="expense-amount" label={CHARGES.amount} bind:value={typed} inputmode="numeric" dir="ltr" />
+	<MoneyField id="expense-amount" label={CHARGES.amount} bind:value={typed} />
 	<DatePicker id="expense-day" label={CHARGES.spentOn} bind:value={spentOn} />
 	{#if error}<p class="error" role="alert">{error}</p>{/if}
 	{#snippet actions()}

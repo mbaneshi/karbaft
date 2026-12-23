@@ -9,6 +9,7 @@ mod ledger;
 mod records;
 mod remind;
 mod run;
+mod setup;
 mod views;
 
 pub use records::{Building, Lease, Tenant, Unit};
@@ -35,6 +36,8 @@ impl Module for Charges {
         m.setup(ledger::SETUP);
         m.command_with(|db| run::Preview { db });
         m.command_with(|db| run::Post { db });
+        m.command_with(|db| setup::Units { db });
+        m.command_with(|db| setup::Leases { db });
         m.command_with(|db| ledger::Charge { db });
         m.command_with(|db| ledger::Pay { db });
         m.command_with(|db| ledger::Reverse { db });
@@ -94,11 +97,16 @@ fn month_name((y, m): (i32, u32)) -> String {
     format!("{y:04}-{m:02}")
 }
 
+/// A day written in full, `YYYY-MM-DD`: what it parses to prints back as
+/// typed, so days also sort as text.
+fn real_day(text: &str) -> Option<chrono::NaiveDate> {
+    let day: chrono::NaiveDate = text.parse().ok()?;
+    (day.to_string() == text).then_some(day)
+}
+
 /// A `YYYY-MM-DD` day, not after tomorrow (any time zone's today).
 fn past_day(ctx: &Ctx, field: &str, text: &str) -> Result<chrono::NaiveDate, CommandError> {
-    let day: chrono::NaiveDate = text
-        .parse()
-        .map_err(|_| refused(field, "date", "a day, as YYYY-MM-DD"))?;
+    let day = real_day(text).ok_or_else(|| refused(field, "date", "a day, as YYYY-MM-DD"))?;
     if day > (ctx.clock.now() + chrono::Duration::days(1)).date_naive() {
         return Err(refused(field, "future", "that day has not come"));
     }
