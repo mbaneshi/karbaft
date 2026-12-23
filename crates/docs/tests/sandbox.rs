@@ -6,7 +6,6 @@ use std::hint::black_box;
 use std::thread;
 use std::time::{Duration, Instant};
 
-#[allow(dead_code)]
 mod support;
 
 use karb_docs::sandbox::{AT_ONCE, MEMORY_BYTES, Sandbox, child, child_with};

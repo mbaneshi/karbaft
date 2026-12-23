@@ -34,7 +34,7 @@ fn the_child_writes_no_log_line_and_is_not_in_the_help() {
         .unwrap()
         .arg(CHILD_COMMAND)
         .env("RUST_LOG", "trace")
-        .write_stdin("1000 1000 10 10 1000 5000 file.pdf\n%PDF-1.5\nsecret words")
+        .write_stdin("1000 1000 10 10 1000 5000 67108864 file.pdf\n%PDF-1.5\nsecret words")
         .assert()
         .success();
     let output = output.get_output();
